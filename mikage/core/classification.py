@@ -82,7 +82,8 @@ class Level:
     rank: int = 0
     #: What SECURITY_LEVEL holds for it ('' : its name).
     code: str = ""
-    #: Its name in English ('' : none; a file's English column has its name then, never nothing).
+    #: Its name in English ('' : none; a file's English column has its name then, never nothing). Only written out, never
+    #: read back as the level: two levels may share it (tsudo 2026-12-24 「ENはあくまで変換だから重複してOK」).
     en: str = ""
 
     @property
@@ -102,8 +103,8 @@ class Level:
 
     @property
     def keys(self) -> set[str]:
-        """What it is known by in a value read in or a setting: its name, code and English."""
-        return {k for k in (_key(self.name), _key(self.code), _key(self.en)) if k}
+        """What it is known by in a value read in or a setting: its name and code."""
+        return {k for k in (_key(self.name), _key(self.code)) if k}
 
     def said(self, words: str = "name") -> str:
         """It in a file's column: by its "name", its "en" or its "code" (its name when it has none)."""
@@ -130,7 +131,7 @@ class Classification:
         return bool(self.levels)
 
     def find(self, value: Any) -> Optional[Level]:
-        """The level of that name, code or English; None for one not in the list."""
+        """The level of that name or code; None for one not in the list."""
         key = _key(value)
         return next((v for v in self.levels if key in v.keys), None) if key else None
 
@@ -300,13 +301,13 @@ def label(value: Any) -> str:
 def row_label(roles: Mapping[str, Any], words: Words = AS_WRITTEN, settings: Optional[Classification] = None) -> Optional[Callable[[Any], Any]]:
     """
     For a table read as it is (the SQL of データ分析 and ミカゲと話す): what puts the values of its SECURITY_LEVEL (`roles`) as a
-    person sees them, by the levels' names, whichever way they are written (a code, the English, a catalog's own word: `words`),
+    person sees them, by the levels' names, whichever way they are written (a code, a catalog's own word: `words`),
     so that a row of a code and one of a name count as the same. An empty value and one not among the levels stay as they are.
     None where nothing needs it. The server holds other texts: conditions and keys on the column are not sent to it
     (core/analysis_plan.py; the page of 統合データ分析 does the same, its src/core/classification.ts).
     """
     s = settings if settings is not None else _current
-    if not roles.get("securityLevel") or not s or not (words.values or any(v.code or v.en for v in s.levels)):
+    if not roles.get("securityLevel") or not s or not (words.values or any(v.code for v in s.levels)):
         return None
 
     def say(value: Any) -> Any:
@@ -424,15 +425,13 @@ def classification_of(value: Any, problems: list[str]) -> Classification:
         if any(_key(x.name) == _key(level.name) for x in levels):
             problems.append(f"classification.levels の「{level.name}」が重複")
             continue
-        for key, word in (("code", "符号"), ("en", "英語")):
-            mine = getattr(level, key)
-            other = next((x for x in levels if _key(mine) in x.keys), None) if mine else None
-            if other is not None:
-                problems.append(f"classification.levels の「{level.name}」の {key}（{word}）「{mine}」が「{other.name}」と重複。使わない")
-                level = replace(level, **{key: ""})
+        other = next((x for x in levels if _key(level.code) in x.keys), None) if level.code else None
+        if other is not None:
+            problems.append(f"classification.levels の「{level.name}」の code（符号）「{level.code}」が「{other.name}」と重複。使わない")
+            level = replace(level, code="")
         clash = next((x for x in levels if _key(level.name) in x.keys), None)
         if clash is not None:
-            problems.append(f"classification.levels の「{level.name}」が「{clash.name}」の符号か英語と重複")
+            problems.append(f"classification.levels の「{level.name}」が「{clash.name}」の符号と重複")
             continue
         levels.append(level)
     if not levels:

@@ -452,13 +452,13 @@ class TestCodes:
         assert memo.rows[0]["attributes"]["SECURITY_LEVEL"] == "C3"
         client, s, infos, _links = reference.setup()
         infos.types["SECURITY_LEVEL"] = S
-        for title, level in (("a", THREE), ("b", "Level 1"), ("c", "")):
+        for title, level in (("a", THREE), ("b", "C1"), ("c", "")):
             save_info(client, s, reference.info(title, reference.NOW, level=level))
         assert {x.title: x.level for x in load_infos(client, s)} == {"a": "C3", "b": "C2", "c": "C2"}
 
-    def test_a_table_taken_in_may_say_any_of_the_three(self, coded, book):
+    def test_a_table_taken_in_may_say_the_name_or_the_code(self, coded, book):
         book.set_open_images([image("a", "C1")], "L-a")
-        said = [THREE, "level 3", "C3", "C1", ""]
+        said = [THREE, "ｃ3", "C3", "C1", ""]
         source = external_rows(*({"画像ID": "a", "種別": "船舶", "機密区分": x} for x in said), points=[(139.7 + i / 100, 35.6) for i in range(5)])
         planned = ri.plan(source, ri.guess_mapping(["画像ID", "種別", "機密区分"]), book.records)
         assert not any(p.warnings for p in planned) and ri.apply(book, planned).added == 5
@@ -477,7 +477,7 @@ class TestCodes:
         found = {r["attributes"]["IMG_ID"]: record_of(r, catalog) for r in client.query_all(CATALOG, "1=1", None)}
         assert [cell_text(found[i], "securityLevel") for i in "abcd"] == [THREE, ONE, "", "極秘"] and dict(catalog_info(found["b"], catalog))["機密区分"] == ONE
         assert image_levels(client, [catalog], ["a", "b", "c", "d"]) == {"a": "C3", "b": "C1", "c": "C2", "d": "C3"}
-        entry = {"label": "外部", "url": CATALOG, "fields": {"id": "IMG_ID", "source": "PATH", "securityLevel": "CLS"}, "securityLevel": {"values": {"S": "C3"}, "default": "Level 1"}}
+        entry = {"label": "外部", "url": CATALOG, "fields": {"id": "IMG_ID", "source": "PATH", "securityLevel": "CLS"}, "securityLevel": {"values": {"S": "C3"}, "default": "C1"}}
         config, problems = parse_config({"imageCatalogs": [entry], "classification": CODED})
         assert problems == [] and config.image_catalogs[0].words.name_of("s") == "C3"
 
@@ -514,9 +514,9 @@ class TestSql:
 
     def test_codes_and_names_count_as_one(self, coded):
         analysis_cache.clear()
-        fake = self.server("C3", THREE, "Level 2", "C2", None, "極秘")
+        fake = self.server("C3", THREE, TWO, "C2", None, "Level 2")
         rows, sent = self.ask("SELECT SECURITY_LEVEL, COUNT(*) FROM TBL_IMAGE_CATALOG GROUP BY 1 ORDER BY 1", fake)
-        assert dict(rows) == {None: 1, TWO: 2, THREE: 2, "極秘": 1}
+        assert dict(rows) == {None: 1, TWO: 2, THREE: 2, "Level 2": 1}, "the English is not read back"
         rows, sent = self.ask(f"SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE SECURITY_LEVEL = '{THREE}'", fake)
         assert [r[0] for r in rows] == ["i0", "i1"] and sent == [], "asked of the server, the row of the code would be left out"
 
