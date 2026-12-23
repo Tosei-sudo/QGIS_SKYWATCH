@@ -103,6 +103,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_IMAGE_DONE`](#tbl_image_done判読済み) | なし | 書き込み | 新着画像で自分が判読を終えた画像（1 人 1 画像 1 行。2026-12-18 に追加） | `imageDone` |
 | [`TBL_QUOTA_SHARE`](#tbl_quota_shareチームの配分) | なし | 書き込み（統合データ分析のダッシュボードの部品「年間撮像上限」で MIKAGE が書く。撮像計画の担当） | 年間撮像上限の年ごとのチームの配分（上限 × 年 × チームで 1 行。2026-12-19 に追加） | `requestStores[].quotaShares` |
 | [`TBL_QUOTA_SHARE_LOG`](#tbl_quota_share_log配分の記録) | なし | 書き込み（行を足すだけ） | チームの配分を設定した・移した記録（2026-12-19 に追加） | `requestStores[].quotaShareLog` |
+| [`TBL_DASHBOARD_COMMENT`](#tbl_dashboard_commentダッシュボードのコメント) | なし | 書き込み（ダッシュボードを開ける人は全員） | 統合データ分析のダッシュボードのコメント・返信（1 コメント 1 行。2026-12-23 に追加） | `dashboardComments` |
+| [`TBL_DASHBOARD_REVISION`](#tbl_dashboard_revisionダッシュボードの変更履歴) | なし | 書き込み | 統合データ分析のダッシュボードを保存するたびの版（1 版 1 行、新しい 25 版まで。2026-12-23 に追加） | `dashboardRevisions` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -219,6 +221,9 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_IMAGE_DONE` | `DONE_AT` | 判読の履歴（期間）・日ごとの件数（統合データ分析） |
 | `TBL_QUOTA_SHARE` | `YEAR_START` | 年のチームの配分（撮像計画の計算・年間撮像上限の部品を開くたび） |
 | `TBL_QUOTA_SHARE_LOG` | `YEAR_START` | 年の配分の記録（年間撮像上限の部品） |
+| `TBL_DASHBOARD_COMMENT` | `DASHBOARD_ID` | ダッシュボードのコメント（開くたび） |
+| `TBL_DASHBOARD_COMMENT` | `COMMENTED_AT` | 新しいコメント（ダッシュボードの部品「通知の流れ」） |
+| `TBL_DASHBOARD_REVISION` | `DASHBOARD_ID` | ダッシュボードの変更履歴（履歴を開く・保存するたび） |
 
 ほかに:
 
@@ -1388,6 +1393,39 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `ACTOR` | 操作した人 | `String(255)` | 操作した人のユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ） | `actor` |
 | `ACTED_AT` | 操作日時 | `Date` | 操作した日時 | `at` |
 
+### `TBL_DASHBOARD_COMMENT`（ダッシュボードのコメント）
+
+統合データ分析（ブラウザ）の[ダッシュボード](../features/analysis.md#ダッシュボード)に付けるコメント（2026-12-23 に追加。tsudo の選択「4つとも作る」）。1 コメント 1 行で、返信も 1 行。パネル 1 つか、画面全体に付ける。書くのは MIKAGE だけで（ページは MIKAGE に頼む）、ダッシュボードを開ける人は全員書ける。消せるのは書いた本人とダッシュボードの作成者（ほかの人の返信がある最初のコメントは作成者だけ。返信もいっしょに消える）。ダッシュボードを削除すると、そのコメントも消える。設定ファイルに `dashboardComments`（URL か `{ "url", "fields", "where" }`）を書かなければ、ページに「コメント」のボタンは出ない。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `COMMENT_ID` | コメントID | `String(64)` | `DC-` と 8 文字（ページが決めて送る。送り直しても 2 つにならない）。**必須** | `id` |
+| `DASHBOARD_ID` | ダッシュボードID | `String(64)` | [`TBL_DASHBOARD`](#tbl_dashboardダッシュボード) の `DASHBOARD_ID`。**必須** | `dashboard` |
+| `PANEL_ID` | パネルID | `String(64)` | 付けたパネル（構成の `panels[].id`）。空は画面全体。**必須** | `panel` |
+| `PANEL_TITLE` | パネルの題 | `String(255)` | 書いたときのパネルの題（あとでパネルが消えても、何へのコメントか分かるように） | `panelTitle` |
+| `PARENT_ID` | 返信先のコメントID | `String(64)` | 返信なら、最初のコメントの `COMMENT_ID`（返信への返信も最初のコメントに付ける）。**必須** | `parent` |
+| `BODY` | 本文 | `String(2000)` | 本文。`<`・`>` は全角で入る（ArcGIS が HTML とみて断らないように）。**必須** | `body` |
+| `VIEW_STATE` | 書いたときの表示 | `String(20000)` | 書いたときの期間・共通の条件・選択の JSON（「この表示にする」で戻す。結果の行は入れない） | `state` |
+| `AUTHOR_USER` | 書いた人 | `String(255)` | 書いた人のユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ）。**必須** | `author` |
+| `COMMENTED_AT` | 書いた日時 | `Date` | 書いた日時。**必須** | `at` |
+| `RESOLVED_USER` | 対応済みにした人 | `String(255)` | 「対応済みにする」を押した人（最初のコメントだけ） | `doneBy` |
+| `RESOLVED_AT` | 対応済みの日時 | `Date` | 押した日時。空は未対応。**必須** | `doneAt` |
+
+### `TBL_DASHBOARD_REVISION`（ダッシュボードの変更履歴）
+
+統合データ分析（ブラウザ）の[ダッシュボード](../features/analysis.md#ダッシュボード)を保存するたびの版（2026-12-23 に追加。tsudo の選択「4つとも作る」）。1 版 1 行で、ダッシュボードごとに新しい 25 版まで（古いものから消す）。書くのは MIKAGE だけ。表を足したあとの最初の保存では、その前の版も 1 行入れる。前の版に戻せるのは作成者だけで、今の版は消さず、前の版の中身を新しい版として保存する。この表に書けなくてもダッシュボードの保存はできる（画面に理由を出す）。ダッシュボードを削除すると、その履歴も消える。設定ファイルに `dashboardRevisions`（URL か `{ "url", "fields", "where" }`）を書かなければ、ページに「履歴」のボタンは出ない。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `DASHBOARD_ID` | ダッシュボードID | `String(64)` | [`TBL_DASHBOARD`](#tbl_dashboardダッシュボード) の `DASHBOARD_ID`。**必須** | `dashboard` |
+| `REVISION` | 版 | `Integer` | 版の番号（`TBL_DASHBOARD` の `REVISION`）。**必須** | `revision` |
+| `TITLE` | 題名 | `String(255)` | その版の題名 | `title` |
+| `DESCRIPTION` | 説明 | `String(1000)` | その版の説明 | `description` |
+| `LAYOUT` | 構成 | `String(100000)` | その版の構成の JSON（`TBL_DASHBOARD` の `LAYOUT` と同じ書き方）。**必須** | `layout` |
+| `CHANGES` | 変更点 | `String(2000)` | 前の版との違いの文（ページが作る。「パネル「件数」を追加」など） | `changes` |
+| `SAVED_USER` | 保存した人 | `String(255)` | 保存した人のユーザー名 | `user` |
+| `SAVED_AT` | 保存した日時 | `Date` | 保存した日時 | `at` |
+
 ### 上の表の名前で作ったときの設定
 
 既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
@@ -1489,6 +1527,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "users": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/54",                         // TBL_USERS
   "imageJoinRules": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/55",                // TBL_IMAGE_JOIN_RULE
   "dashboards": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/56",                    // TBL_DASHBOARD
+  "dashboardComments": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/60",             // TBL_DASHBOARD_COMMENT
+  "dashboardRevisions": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/61",            // TBL_DASHBOARD_REVISION
   "imageDone": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/57",                     // TBL_IMAGE_DONE
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）

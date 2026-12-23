@@ -471,6 +471,18 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - 属性名は既定の名前で読む。表の名前は `--observations`・`--reviews` で変えられる
 - 編集の記録（エディター トラッキング）を付けた層では、このツールの更新も記録される
 
+## ダッシュボードのコメントと変更履歴の表を足す
+
+統合データ分析のダッシュボードの「コメント」と「履歴」（2026-12-23 に追加。[ダッシュボード](features/analysis.md#ダッシュボード)）に、`TBL_DASHBOARD_COMMENT` と `TBL_DASHBOARD_REVISION`（形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_dashboard_commentダッシュボードのコメント)）を足す。
+
+1. 参照で公開しているなら、`MIKAGE` サービスを止める
+2. プラグインを新しくして `create_tables.py` をもう一度実行する（2 つの表と索引が足される。ほかの表・属性・データはそのまま）
+3. `publish_service.py publish` で上書き公開し、サービスを起動する
+4. 設定ファイルに 2 行足す（番号は公開したサービスのもの。`publish_service.py config` で作り直してもよい）: `"dashboardComments": "…/FeatureServer/60"`、`"dashboardRevisions": "…/FeatureServer/61"`
+
+- 書くまでは前と同じ（「コメント」「履歴」のボタンが出ない）。片方だけでもよい
+- 変更履歴に残るのは、足したあとの保存から（最初の保存では、その前の版も残る）
+
 ## 候補の種別の列を足す
 
 観測記録の `KIND_CANDIDATES`（候補の種別、`Text` 2000、2026-12-10 に追加。[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）は、プラグインを新しくして `create_tables.py` をもう一度実行すると `TBL_OBSERVATION` に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_OBSERVATION` に「フィールドの追加」で名前 `KIND_CANDIDATES`・エイリアス「候補の種別」・型「Text」・長さ 2000・NULL を許可。
