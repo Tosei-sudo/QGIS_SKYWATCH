@@ -69,7 +69,7 @@ def plugin(tmp_path, monkeypatch):
     p.initGui()
     assert p.api.problems == [], p.api.problems
     p.api.observation_dock.show()
-    p.api.ai_results.order.setCurrentIndex(1)
+    p.api.ai_results.set_review_first(False)
     yield p, iface, tmp_path
     p.unload()
     iface.setActiveLayer(None)
@@ -110,7 +110,7 @@ def test_another_systems_results_are_drawn_and_recorded_on_the_moved_image(plugi
     results = lambda: next(x for x in QgsProject.instance().mapLayers().values() if x.customProperty(RESULTS_OF))  # noqa: E731
     assert near(corner(results()), (139.70, 35.60))
 
-    dock.list.topLevelItem(0).setSelected(True)
+    dock.choose([0])
     shift_io.set_shift(image, DX, DY, folder=str(tmp_path))
     assert wait_for(lambda: near(corner(results()), (139.70 + DX, 35.60 + DY)))
     # Still chosen (in the list and on the map), as the person looks at it.
@@ -128,7 +128,7 @@ def test_another_systems_results_are_drawn_and_recorded_on_the_moved_image(plugi
     # Put back: the results with it.
     shift_io.set_shift(image, 0, 0)
     assert wait_for(lambda: near(corner(results()), (139.70, 35.60)))
-    assert [dock.list.topLevelItem(0).text(0)] == ["済"]
+    assert dock.rows[0][1].tag in dock.imported
 
 
 def test_a_detection_layer_moves_with_its_image_and_back(plugin):

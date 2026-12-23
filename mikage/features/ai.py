@@ -10,6 +10,7 @@ from ..core.ai_results import result_sources
 from ..processing_provider import train_algorithm
 from ..qgis_io.ai_shift_io import AiShiftKeeper
 from ..ui.ai_results_dock import AiResultsDock
+from ..ui.ai_results_feed import AiResultsFeed
 from ..ui.segment_tool import SegmentTool
 from ..ui.transfer_dialog import TransferDialog
 from .base import DockSpec, Feature, close, tr
@@ -30,15 +31,18 @@ class Ai(Feature):
         host.transfer_dialog = None
         #: The layers of the plugin's AI moved with their images (位置ずらし).
         host.ai_shift_keeper = None
+        #: The AI results of the image recorded on (ui/ai_results_feed.py), which 観測記録 and 「AI 結果」 show.
+        host.ai_results = None
+        host.ports.ai_results = lambda: host.ai_results
 
     def start(self) -> None:
-        # Before the docks: a layer of the plugin's AI follows its image from the start (the dock reads it once moved).
+        # Before the docks: a layer of the plugin's AI follows its image from the start (the results are read once moved).
         self.host.ai_shift_keeper = AiShiftKeeper()
+        self.host.ai_results = AiResultsFeed(self.iface, self.context, lambda: self.ports.observations(), self.host.allows)
 
     def dock_specs(self) -> dict:
-        iface, context, settings, window, ports = self.iface, self.context, self.host.open_settings, self.window(), self.ports
         return {"SatObsAiResults": DockSpec("AI 結果", "ai_results", lambda: AiResultsDock(
-            iface, context, settings, lambda: ports.observations(), window))}
+            self.host.ai_results, self.context, self.host.open_settings, self.window()))}
 
     def connect(self) -> None:
         # The training reads the records the observation dock read.
@@ -130,7 +134,7 @@ class Ai(Feature):
             return
         sources = result_sources(self.context.config)
         tables = {s.label for s in sources}
-        # The table as the dock 「AI 結果」 names it (「（転記先）」 when an aiResultSources entry has its label).
+        # The table as its results are named (「（転記先）」 when an aiResultSources entry has its label).
         label = next((s.label for s in sources if s.detections and s.url == output.url), output.label)
         moves = [(at, fid, label, oid) for at, fid, _label, oid in moves]
         name = layer.name()
@@ -146,3 +150,10 @@ class Ai(Feature):
         host.segment = None
         close(host.transfer_dialog)
         host.transfer_dialog = None
+
+    def unload_after_docks(self) -> None:
+        # After the docks that show them.
+        if self.host.ai_results is not None:
+            self.host.ai_results.close_down()
+            self.host.ai_results.deleteLater()
+            self.host.ai_results = None

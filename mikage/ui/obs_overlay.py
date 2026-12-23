@@ -49,7 +49,8 @@ PALETTE = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#d
 class Mark:
     """
     A thing on the map: a record of this image (`obs`), one carried over
-    (`ghost`), a step of the chosen flow (`step`), a place something is being
+    (`ghost`), an AI result that is none of the things known (`ai`, its key
+    the result's tag), a step of the chosen flow (`step`), a place something is being
     put down (`slot`, 「見本で記録」: `present` False for one left out).
     """
     role: str
@@ -74,8 +75,13 @@ class Mark:
     unseen: bool = False
     #: Chosen in the dock (a row chosen in the list, the record open in the form): a yellow edge, over the others.
     chosen: bool = False
+    #: A thing carried over that a sure AI result is matched to: a ring of this colour behind it.
+    halo: Optional[str] = None
 
 
+#: The AI results that are none of the things known (`ai`), and the edge of a thing carried over a sure one is matched to.
+AI_COLOR = "#7c3aed"
+AI_SURE_COLOR = "#16a34a"
 #: The colour of what could not be seen (不可範囲, 不可 records).
 UNSEEN_COLOR = "#6b7280"
 #: The edge of the records chosen in the dock, where QGIS's own selection colour is not known (QGIS's default yellow).
@@ -252,7 +258,7 @@ class ScenePainter:
         for group in ([x for x in placed if not x[0].chosen], [x for x in placed if x[0].chosen]):
             for mark, _at, _ends, outline in group:
                 if outline:
-                    self._outline(painter, outline, mark.color, mark.role in ("ghost", "slot"), mark.chosen)
+                    self._outline(painter, outline, mark.halo or mark.color, mark.role in ("ghost", "slot", "ai"), mark.chosen)
             for mark, _at, ends, _outline in group:
                 if ends:
                     self._line(painter, mark, ends)
@@ -366,7 +372,7 @@ class ScenePainter:
     def _line(self, painter, mark: Mark, ends: tuple[QPointF, QPointF]) -> None:
         k = self.scale
         front, rear = ends
-        ghost = mark.role in ("ghost", "slot")
+        ghost = mark.role in ("ghost", "slot", "ai")
         if mark.chosen:
             pen = QPen(QColor(self.chosen_color), 10 * k)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -401,7 +407,7 @@ class ScenePainter:
         k = self.scale
         self.painted.append((at, mark))
         color = QColor(mark.color)
-        if mark.chosen and mark.role in ("obs", "ghost"):
+        if mark.chosen and mark.role in ("obs", "ghost", "ai"):
             # A yellow ring around it (QGIS's selection colour), its label bold and higher.
             painter.setPen(QPen(QColor(self.chosen_color), 4 * k))
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -449,14 +455,21 @@ class ScenePainter:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawPolygon(QPolygonF([QPointF(at.x(), at.y() - d), QPointF(at.x() + d, at.y()), QPointF(at.x(), at.y() + d), QPointF(at.x() - d, at.y())]))
             _halo_text(painter, above, mark.label, "#111111", self._bold)
-        elif mark.role == "ghost":
+        elif mark.role in ("ghost", "ai"):
+            if mark.halo:
+                painter.setPen(QPen(QColor(mark.halo), 3 * k))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(at, 11 * k, 11 * k)
             pen = QPen(color, 2 * k)
             pen.setDashPattern([2, 2])
             painter.setPen(pen)
             painter.setBrush(Qt.BrushStyle.NoBrush if self.hollow else QBrush(QColor(255, 255, 255, 90)))
             r = 9 * k if mark.chosen else 7 * k
             painter.drawEllipse(at, r, r)
-            _halo_text(painter, above, mark.label, "#111111" if mark.chosen else "#555555", self._bold if mark.chosen else self._font)
+            text = "#111111" if mark.chosen else mark.color if mark.role == "ai" else "#166534" if mark.halo else "#555555"
+            if mark.label:
+                _halo_text(painter, self._above(at, 13 * k) if mark.halo and not mark.chosen else above, mark.label, text,
+                           self._bold if mark.chosen or mark.halo else self._font)
         elif mark.role == "slot":
             if mark.present:
                 pen = QPen(color, 2 * k)

@@ -41,6 +41,8 @@ class RecordsPart:
         """「この PC の記録を消去…」 (cannot be undone): the administrators' (core/roles.py); 「分類体系の編集…」 as its dock."""
         self.clear_button.setVisible(self.allows("observations.clear"))
         self.taxonomy_button.setVisible(self.edit_taxonomy is not None and self.allows("分類体系の編集"))
+        self._ai_drawn, self._ai_kept = -1, None  # whether the AI results can be recorded
+        self._ai_changed()
 
     def clear_local(self, deleted_only: Optional[bool] = None) -> Optional[tuple[int, int]]:
         """Removes the local records for good, after asking (`deleted_only` given: without asking)."""
@@ -62,6 +64,8 @@ class RecordsPart:
     def carry(self, object_id: str, present: bool = True) -> None:
         if not self.owns(self.book.current if self.book else None, lambda: self.carry(object_id, present)):
             return
+        if present and self._carry_found(object_id):
+            return  # where the AI found it (ui/obs_dock/ai.py)
         if self.class_first(object_id):
             return
         if self.holds():
@@ -122,8 +126,9 @@ class RecordsPart:
         if not self.owns(self.book.current if self.book else None, self.carry_all):
             return
         only, chosen = self._carry_only()
+        found = self._found_carried(only)
         self.do(self.tr("選択を継続") if chosen else self.tr("範囲内を継続") if self._out_of_view_carried else self.tr("すべて継続"),
-                lambda b: b.carry_all(only), watch=True)
+                lambda b: b.carry_all(only, found), watch=True)
 
     def absent_all(self) -> None:
         if not self.owns(self.book.current if self.book else None, self.absent_all):

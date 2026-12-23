@@ -443,6 +443,8 @@ class ImportEntry:
     building: str = ""
     #: The result it is made from (its AI columns: SOURCE, AI_LAYER, AI_RESULT_ID…).
     ai: Optional[AiOrigin] = None
+    #: The result's tag (AiResult.tag), as the lists know it.
+    tag: str = ""
 
 
 def import_entry(result: AiResult, source: AiResultSource, lon: float, lat: float, length: Optional[float] = None,
@@ -456,7 +458,7 @@ def import_entry(result: AiResult, source: AiResultSource, lon: float, lat: floa
         lon=lon, lat=lat, object=result.name, kind=kind_for(result, source),
         activity=result.activity or source.activity, confidence=result.confidence or source.confidence, note=result.note,
         length=result.length if result.length is not None else length, heading=result.heading,
-        width=result.width if result.width is not None else width, ai=origin_for(result, source, sent),
+        width=result.width if result.width is not None else width, ai=origin_for(result, source, sent), tag=result.tag,
     )
 
 

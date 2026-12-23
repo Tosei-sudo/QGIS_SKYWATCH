@@ -109,10 +109,10 @@ def text_assist_on(monkeypatch):
 def no_class_question(monkeypatch):
     """「分類の選択」 (AI results of a class name the classification does not have) is modal: as cancelled, unless a test answers it."""
     try:
-        from mikage.ui import ai_results_dock
+        from mikage.ui import ai_results_feed
     except ImportError:  # no QGIS
         return
-    monkeypatch.setattr(ai_results_dock, "ask_class_names", lambda *_args: None)
+    monkeypatch.setattr(ai_results_feed, "ask_class_names", lambda *_args: None)
 
 
 @pytest.fixture(autouse=True)

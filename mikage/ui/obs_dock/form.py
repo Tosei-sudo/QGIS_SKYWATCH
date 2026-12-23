@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QToolButton, QWidget
@@ -17,6 +17,7 @@ from ...core import classification, time_display
 from ...core.obs.api import (
     FormValues, KindCandidate, MatchCandidate, js_round, AWAY, now_ms, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
     member_specs_at, name_label_of, origin_text, path_of, quantity_of, read_quantity, size_candidate_text, spec_text, specs_at, time_key,
+    within,
 )
 from ...core.util import read_number
 from ...qgis_io.prefs import observations as obs_prefs
@@ -46,8 +47,11 @@ class FormPart:
     _member_chips: list = []
 
     def open_form(self, lon: float, lat: float, editing: Optional[Observation] = None, source: Optional[Observation] = None,
-                  measured: Optional[tuple] = None) -> None:
-        """Opens the form for a new record at a place, a record to change, or a thing carried over."""
+                  measured: Optional[tuple] = None, found: Optional[Any] = None) -> None:
+        """
+        Opens the form for a new record at a place, a record to change, or a thing carried over. `found`: the AI result
+        there (core/ai_results.ImportEntry): what it says filled in, its AI columns kept with the record (ui/obs_dock/ai.py).
+        """
         if self.book is None:
             return
         if self.measuring:
@@ -55,6 +59,7 @@ class FormPart:
         self.form_measure = None
         self.pending = (lon, lat, editing, source)
         self.picked = None
+        self.form_found = found
         # Kept every few seconds while open (QGIS closed half way: ui/obs_dock/ownership.py).
         self._start_backup()
         #: The image the form is about (its record goes there, asked about when the image changes: _keep_typing).
@@ -64,6 +69,11 @@ class FormPart:
         length = measured[0] if measured else (known.length if known else None)
         heading = measured[1] if measured else (known.heading if known else None)
         width = (measured[2] if len(measured) > 2 else None) if measured else (known.width if known else None)
+        if found is not None:
+            # What the AI measured, else the thing's as it was.
+            length = length if found.length is None else found.length
+            heading = heading if found.heading is None else found.heading
+            width = width if found.width is None else found.width
         self.length_input.setText("" if length is None else f"{length:.1f}")
         self.heading_input.setText("" if heading is None else f"{heading:.1f}")
         self.width_input.setText("" if width is None else f"{width:.1f}")
@@ -74,19 +84,30 @@ class FormPart:
         # A new record: empty, or (「管理 ▸ 設定」, tsudo 2026-12-02: opt-in) the last record's kind, activity and 確度.
         carry = obs_prefs.carry_last_values()
         last = self.book.last if carry else FormValues()
-        self.object_input.setText(known.object_name if known else "")
+        note = known.note if known else ""
         # No class put in by itself (分類の必須化, 2026-12-24): the last one only when it is still a class.
-        self.kind_input.setText(known.kind if known else "" if self.book.kind_problem(last.kind) else last.kind)
+        kind, activity = (known.kind, known.activity) if known else (self._a_class(last.kind), last.activity)
+        if found is not None and known is None:
+            last, note = FormValues(object=found.object, confidence=found.confidence), found.note
+            kind, activity = self._a_class(found.kind), found.activity
+        elif found is not None:
+            # As 継続 in the list makes it (book.add_many): the thing's class unless the AI says it, or one below it.
+            said = self._a_class(found.kind)
+            kind = said if said and (within(said, path_of(kind)) or self.book.kind_problem(kind)) else kind
+            activity, note = found.activity or activity, found.note or note
+        self.object_input.setText(known.object_name if known else last.object)
+        self.kind_input.setText(kind)
         # 候補の種別: the record's (or the thing carried over's) while not settled (ui/obs_dock/kind_candidates.py).
         self._open_kind_candidates(editing, source)
-        self.activity_input.setText(known.activity if known else last.activity)
+        self.activity_input.setText(activity)
         if not known:
             self._fit_activity()
         # 備考: a record's own; a thing carried over, its last record's (tsudo 2026-12-17: 「継続のとき、備考とか活動とか
         # そのへんも引き継いて欲しい」), to keep, change or clear (消失・不可: not kept unless changed, book.record_from).
-        self.note_input.setText(known.note if known else "")
-        # The AI result the record came from (a record changed keeps it; a thing carried over by hand is the person's).
-        origin = origin_text(editing.ai) if editing is not None else ""
+        self.note_input.setText(note)
+        # The AI result the record came from (a record changed keeps it; a thing carried over by hand is the person's), or
+        # the one the form is opened with.
+        origin = origin_text(editing.ai if editing is not None else found.ai if found is not None else None)
         self.origin_text.setText(origin)
         for w in (self.origin_label, self.origin_text):
             w.setVisible(bool(origin))
@@ -257,6 +278,7 @@ class FormPart:
         self.form_measure = None
         self.pending = None
         self.picked = None
+        self.form_found = None
         self._form_image = None
         self._stop_backup()
         self._hide_form()
@@ -328,6 +350,7 @@ class FormPart:
             return
         values = self.form_values()
         draft = self._draft_id
+        found = self._found_now(lon, lat, source) if editing is None and present and not unseen else None
         # Offered first by the next new record, in later sessions too.
         self.book.remember(values.kind, values.activity if present else None, values.confidence)
         self.close_form()
@@ -336,9 +359,12 @@ class FormPart:
         if image is None and self.active and not self.many.mode and obs_prefs.stop_after_record():
             self.set_active(False)
 
+        opened_with = found
+
         def lost(message: str) -> None:
             # Not saved (the network, the token, a conflict): the form comes back as it was typed.
             self.restore_form(lon, lat, editing, source, values, image=target)
+            self.form_found = opened_with if self.pending is not None else None
             self.refresh(force=True)
             self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(self.tr(
                 "記録の保存に失敗。送信待ちに保管: {m}").format(m=message)))
@@ -347,12 +373,16 @@ class FormPart:
             # A shared store: listed and drawn now (送信中), sent behind the screen (a slow server, tsudo 2026-11-28);
             # a typed name of an individual not read here is looked for as it is sent.
             held = self.hold(lambda b: b.hold_submit(lon, lat, values, present, editing, source, draft=draft or None, unseen=unseen,
-                                                     image=target))
+                                                     image=target, found=found))
             if held is not None:
                 self.many.use_record(held.record)
             return
-        self.do(self.tr("記録"), lambda b: b.submit(lon, lat, values, present, editing, source, draft=draft or None, unseen=unseen, image=target),
+        self.do(self.tr("記録"), lambda b: b.submit(lon, lat, values, present, editing, source, draft=draft or None, unseen=unseen, image=target, found=found),
                 lambda saved: lost(self.status.text()) if saved is None else self.many.use_record(saved), watch=True, failed=lost)
+
+    def _a_class(self, kind: str) -> str:
+        """A kind to put in the form by itself ('' when the classification does not have it: chosen by the person)."""
+        return "" if self.book.kind_problem(kind) else kind
 
     def _class_chosen(self, editing: Optional[Observation]) -> bool:
         """

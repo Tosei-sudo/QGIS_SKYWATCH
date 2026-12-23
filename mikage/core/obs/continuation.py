@@ -71,6 +71,8 @@ class Rule:
     label: str = ""
     #: Within this (m) of the thing, or half the longer length.
     near: Optional[float] = None
+    #: `near` as it is, however long the things are (not half their length: two ships side by side are two).
+    near_only: bool = False
     #: The AI's centre (of its polygon) inside the thing's outline (a record measured with its width).
     center_in_record: bool = False
     #: The thing's place inside the AI's polygon (or outline).
@@ -147,6 +149,12 @@ def default_rules(radius: float = CONTINUE_METRES, candidate_radius: float = CAN
     """
     rules = [Rule(near=radius, kind="related", length_gap=LENGTH_GAP, default=True)] if radius > 0 else []
     return Rules(rules, candidate_radius)
+
+
+#: Whether a thing an AI found is one recorded on the same image already (made by hand, or from another AI's result): one
+#: is where the other is (nothing moves within an image), each at most once. Not by half the length, as from image to image:
+#: a ship moored beside a recorded one would be taken for it, and not offered.
+SAME_IMAGE_RULES = Rules([Rule(record_in_ai=True), Rule(center_in_record=True), Rule(near=5.0, near_only=True)], candidate_radius=0, unique=False)
 
 
 @dataclass
@@ -343,7 +351,7 @@ def _holds(rule: Rule, found: Found, source: Observation, d: float, near_by_leng
         return False
     if rule.heading_gap is not None and heading_gap is not None and heading_gap > rule.heading_gap:
         return False
-    if rule.near is not None and rule.near > 0 and d > max(rule.near, near_by_length):
+    if rule.near is not None and rule.near > 0 and d > (rule.near if rule.near_only else max(rule.near, near_by_length)):
         return False
     if rule.center_in_record:
         outline = outline_of_source()
