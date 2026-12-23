@@ -1,6 +1,6 @@
 """
-The help's picture of 観測記録 with AI results (images/obs-ai.png: the map over the dock), from the real dock
-and map canvas with made-up images and results. Unlike make_shots.py it needs no QGIS window, only its Python:
+The help's pictures of 観測記録 with AI results, from the real dock and map canvas with made-up images and results:
+images/obs-ai.png (the map over the dock) and images/obs-ai-check.png (the window of 「点検して完了」 with what goes 継続). Unlike make_shots.py it needs no QGIS window, only its Python:
 
     QT_QPA_PLATFORM=offscreen /usr/bin/python3 scripts/help_shots/obs_ai.py [the folder to write in]
 """
@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -88,6 +89,12 @@ def draw_image(path: Path, ships: list, when: str) -> None:
     ds.FlushCache()
 
 
+def save(picture: QPixmap, folder: Path, name: str) -> None:
+    """Kept in 256 colours, as the others (make_shots.py)."""
+    picture.save(str(folder / name))
+    Image.open(folder / name).convert("RGB").quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(OUT / name, optimize=True)
+
+
 def spin(ms: int) -> None:
     loop = QEventLoop()
     QTimer.singleShot(ms, loop.quit)
@@ -99,8 +106,8 @@ def main() -> None:
     QgsSettings().remove("mikage")
     qsettings.set_pref("local_gpkg", str(folder / "local.gpkg"))
     fields = {"imageId": "IMAGE_ID", "class": "CLS", "score": "SCORE", "id": "DET_ID", "heading": "HEADING"}
-    (folder / "config.json").write_text(json.dumps({"aiResultSources": [
-        {"label": "船舶検出", "url": RESULTS, "fields": fields, "kinds": {"ship": "船舶"}}]}, ensure_ascii=False), encoding="utf-8")
+    config = {"aiResultSources": [{"label": "船舶検出", "url": RESULTS, "fields": fields, "kinds": {"ship": "船舶"}}]}
+    (folder / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
     settings.set_config_source(str(folder / "config.json"))
     fake = FakeEsri()
     PluginContext.esri = lambda self: EsriClient(fake)
@@ -155,9 +162,17 @@ def main() -> None:
     painter.drawPixmap(0, 0, canvas.grab(QRect(0, 0, WIDTH, MAP)))
     painter.drawPixmap(0, MAP + 10, dock.grab())
     painter.end()
-    # 256 colours, as the others (make_shots.py).
-    out.save(str(folder / "obs-ai.png"))
-    Image.open(folder / "obs-ai.png").convert("RGB").quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(OUT / "obs-ai.png", optimize=True)
+    save(out, folder, "obs-ai.png")
+
+    # 「点検して完了」 where the settings file has the surest matches 継続 with it.
+    (folder / "config.json").write_text(json.dumps({**config, "aiContinuation": {"checkScore": 0.9}}, ensure_ascii=False), encoding="utf-8")
+    plugin.context.reload()
+    assert wait_for(lambda: len(dock.feed.rows) == len(second) and not dock.feed.reading and dock.feed.version == dock._ai_drawn)
+    dialog = dock.show_check(SimpleNamespace(image_id="20261224_PORT_02", image_name="20261224_PORT_02", label="20261224_PORT_02"))
+    dialog.resize(640, 460)
+    dialog.matches.setCurrentRow(0)
+    spin(300)
+    save(dialog.grab(), folder, "obs-ai-check.png")
 
 
 if __name__ == "__main__":

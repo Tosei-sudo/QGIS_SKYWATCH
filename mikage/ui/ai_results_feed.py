@@ -861,6 +861,31 @@ class AiResultsFeed(QObject):
         c = self.continued.get(row)
         return next((o for o in c.options if o.object_id == object_id), None) if c is not None else None
 
+    def check_score(self, row: int) -> Optional[float]:
+        """
+        How sure a result must be for the thing matched to it to be 継続 in 「点検して完了」 too (`checkScore` of its source
+        or of `aiContinuation`); None: never without a person's 「継続」.
+        """
+        return rules_for(self.rows[row][0], self.context.config).check_score
+
+    def checks(self) -> bool:
+        """Whether the settings file has matches 継続 in 「点検して完了」 (of some source)."""
+        config = self.context.config
+        return any(rules_for(s, config).check_score is not None for s in [*self.sources(), AiResultSource(label="", url="", fields={})])
+
+    def settles(self, row: int, source) -> bool:
+        """
+        Whether 「点検して完了」 has the thing of a record (`source`, of an image before or after) 継続 by this result:
+        matched to it without asking, as sure as the settings file says, and no known individual (who it is, is for a
+        person to say) nor one without a class that the AI does not say either (分類の必須化: the form asks for one).
+        """
+        book, e = self._book(), self.seen(row)
+        if book is None or e is None or book.unclassed(source) and book.kind_problem(e.kind):
+            return False
+        c, score, least = self.continued.get(row), self.rows[row][1].score, self.check_score(row)
+        return (least is not None and score is not None and score >= least and not source.member_id and c is not None
+                and c.pick is not None and c.pick.object_id == source.object_id)
+
     def _match(self, tell: bool = True) -> None:
         """
         What the rows not recorded yet are: a record of this image already (`recorded`), or what they continue of the

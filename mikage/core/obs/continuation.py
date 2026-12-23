@@ -32,6 +32,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional, Sequence
 
+from .ai_origin import CONTINUED
 from .flows import CarryOver, _heading_gap, outline_of
 from .geo import get_distance, js_round, to_fixed
 from .model import Observation
@@ -134,6 +135,8 @@ class Rules:
     unique: bool = True
     #: False: nothing is matched (each found thing is new).
     on: bool = True
+    #: A sure match by a result at least this sure is 継続 in 「点検して完了」 too, listed there first (None: none is).
+    check_score: Optional[float] = None
 
     @property
     def reach(self) -> float:
@@ -213,7 +216,7 @@ class Continuation:
     def tag(self) -> str:
         """What AI_CONTINUATION of the thing continued without asking says: 「自動継続」, with the rule's name when it has one."""
         rule = self.pick.rule if self.pick is not None else None
-        return f"自動継続:{rule.text}" if rule is not None and not rule.default else "自動継続"
+        return f"{CONTINUED}:{rule.text}" if rule is not None and not rule.default else CONTINUED
 
 
 def class_relation(mine: str, theirs: str, known: Optional[Sequence[Taxon]] = None) -> str:

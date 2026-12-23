@@ -21,7 +21,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QDateTime
 
 from ..core.ai.api import Labelled, Overlap
-from ..core.obs.api import outline_of
+from ..core.obs.api import outline_of, unlooked
 from ..core.util import text_of
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -31,6 +31,8 @@ SCORE_FIELDS = ("score",)
 IMAGE_FIELD = "image_id"
 #: Why a record is not a right answer (the log's words).
 DELETED, GONE, UNSEEN, MANY, OUTSIDE = "削除済み", "消失", "不可", "数量 2 以上", "範囲外"
+#: A record the AI alone says is there (core/obs/ai_origin.unlooked): an AI is not measured by an AI's word.
+UNLOOKED = "点検で自動継続（人が個別に見ていない）"
 
 
 @dataclass
@@ -142,13 +144,16 @@ def layer_shapes(features: Iterable, crs: QgsCoordinateReferenceSystem, transfor
     return Read(out, skipped)
 
 
-def record_shapes(records: Iterable) -> Read:
+def record_shapes(records: Iterable) -> tuple[Read, list[Shape]]:
     """
     The observation records as right answers: a living record of a thing seen
     (not 消失・不可, one thing: 数量 2 or more is a group not placed one by
-    one), as its outline when measured with a width, else its point.
+    one), as its outline when measured with a width, else its point. And those
+    that are neither right nor missing (点検で自動継続, nobody looked at each):
+    what is detected there is not judged.
     """
     out: list[Shape] = []
+    unsure: list[Shape] = []
     skipped: Counter = Counter()
     for o in records:
         if o.deleted_at is not None:
@@ -163,8 +168,13 @@ def record_shapes(records: Iterable) -> Read:
             ring = outline_of(o.lon, o.lat, o.length, o.width, o.heading)
             g = (QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in ring + ring[:1]]]) if ring
                  else QgsGeometry.fromPointXY(QgsPointXY(o.lon, o.lat)))
-            out.append(Shape(o.id, o.kind, None, o.image_id, g, o.object_name))
-    return Read(out, skipped)
+            shape = Shape(o.id, o.kind, None, o.image_id, g, o.object_name)
+            if unlooked(o.ai):
+                skipped[UNLOOKED] += 1
+                unsure.append(shape)
+            else:
+                out.append(shape)
+    return Read(out, skipped), unsure
 
 
 def unseen_areas(areas: Iterable) -> list[tuple[str, QgsGeometry]]:

@@ -17,7 +17,9 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsPointXY, QgsProject, QgsRectangle  # noqa: E402
+from qgis.core import (  # noqa: E402
+    QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsRectangle, QgsVectorLayer,
+)
 
 from mikage.core.ai.review import is_rejection  # noqa: E402
 from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
@@ -26,7 +28,7 @@ from mikage.core.obs.flows import living  # noqa: E402
 from mikage.core.obs.model import Observation, default_taxonomy  # noqa: E402
 from mikage.qgis_io.prefs import ai as ai_prefs  # noqa: E402
 from mikage.qgis_io.ai_io import Grid  # noqa: E402
-from mikage.qgis_io.train_io import area_geometries, labels_from_book, windows_of  # noqa: E402
+from mikage.qgis_io.train_io import area_geometries, labels_from_book, labels_from_features, pixel_boxes, unsure_shapes, windows_of  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_detection_results import (  # noqa: E402,F401 (the fixture)
     WGS84, detection_layer, open_image, plugin, ship_box,
@@ -119,6 +121,50 @@ def test_training_opens_on_the_image_and_the_trained_model(plugin, monkeypatch):
     monkeypatch.setitem(sys.modules, "processing", fake)
     view.train_button.click()
     assert opened == [("mikage:train_detector", dock.training_inputs())]
+
+
+def test_what_the_ai_alone_says_is_neither_learned_nor_background():
+    """点検で自動継続 (tsudo 2026-12-24): no label, and no data where it lies in every window (a model is not taught its own word)."""
+    def record(i, lat, how=""):
+        ai = AiOrigin("AI検出", "検出", str(i), 0.95, continuation=how) if how else None
+        return Observation(f"r{i}", "img", "img", None, f"o{i}", "", "船舶", "", True, "", 139.0100, lat, 0, 0, length=300.0, width=60.0, heading=45.0, ai=ai)
+
+    seen, unseen, by_hand = record(1, 35.010), record(2, 35.012, "点検で自動継続"), record(3, 35.004, "自動継続")
+    gathered = labels_from_book([seen, unseen, by_hand], [], default_taxonomy())
+    assert len(gathered.labels) == 2 and len(gathered.unsure) == 1 and list(gathered.skipped.values()) == [1]
+    context = QgsProject.instance().transformContext()
+    grid = Grid(139.0, 35.02, 0.0001, 0.0001, 200, 200)
+    blank = unsure_shapes(gathered.unsure, grid, WGS84, context, "img")
+    boxes = pixel_boxes(gathered.labels, grid, WGS84, context, ["船舶"], "img")
+    areas = area_geometries(gathered.areas, grid, WGS84, context, "img")
+    whole = np.full((400, 400, 4), 255, np.uint8)
+
+    def read(extent: QgsRectangle, w, h):
+        return whole[:h, :w]
+
+    part = windows_of(read, grid, boxes, areas, 32, np.random.default_rng(0), "img", blank=blank)
+    assert part.windows and (whole == 255).all()  # (what was read is not written on)
+    # The window around the one seen: the other is beside it, blank at its place only (it is slanted: not its whole box).
+    w = next(w for w in part.windows if len(w.boxes) and (w.pixels[..., -1] == 0).any())
+    gone = w.pixels[..., -1] == 0
+    assert (w.pixels[gone] == 0).all() and (w.pixels[~gone] == 255).all()
+    ring = blank[0]
+    assert 0.8 < sum((p.pixels[..., -1] == 0).sum() for p in [windows_of(read, grid, np.array([[100, 80, 4, 4, 0]], np.float32), [], 64,
+                                                                         np.random.default_rng(0), blank=blank).windows[0]]) / polygon_area(ring) < 1.2
+    # A layer of the records says so in its column.
+    layer = QgsVectorLayer("Point?crs=EPSG:4326&field=kind:string&field=ai_continuation:string", "記録", "memory")
+    for how in ("", "自動継続", "点検で自動継続"):
+        f = QgsFeature(layer.fields())
+        f.setAttributes(["船舶", how])
+        f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(139.01, 35.01)))
+        layer.dataProvider().addFeature(f)
+    gathered = labels_from_features(layer.getFeatures(), layer.fields(), WGS84, context, "kind", default_taxonomy())
+    assert len(gathered.labels) == 2 and len(gathered.unsure) == 1
+
+
+def polygon_area(ring) -> float:
+    x, y = ring[:, 0], ring[:, 1]
+    return abs(float((x * np.roll(y, -1) - y * np.roll(x, -1)).sum())) / 2
 
 
 def test_a_rejection_is_a_window_of_background_in_training():

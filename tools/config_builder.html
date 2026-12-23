@@ -2595,6 +2595,7 @@ const CONTINUATION = (help, k = "continuation") => O(k, k === "continuation" ? "
        check: (it, at, p) => { if (!(it.near > 0) && !it.centerInRecord && !it.recordInAi && it.overlap === undefined) p.push(`${at}: 位置の条件（距離・重心が外形の中・記録が AI の中・重なり率）のどれかが必要`); } }),
   N("candidateRadius", "候補の半径（m）", { min: 0, ph: "300", help: "これより近いもの（か長さの 2 倍）を「新規（候補あり）」に。0 でルールに当てはまるものだけ" }),
   B("unique", "紛らわしいものがあれば候補止まり", { help: "既定 true。false で、ルールに当てはまるもののうち最も確からしいものを自動継続" }),
+  N("checkScore", "点検で継続にする確信度（0〜1）", { min: 0.01, max: 1, help: "自動継続に当てはまり、確信度がこれ以上のものは、「継続」を押していなくても「点検して完了」の窓の一覧で確かめて継続にできる（一覧でも緑）。書かなければ点検では継続にしない" }),
 ], { allowFalse: "照合しない（false）", help });
 
 const PRIORITY = { k: "priority", t: "priority", l: "優先度の書き方" };

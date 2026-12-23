@@ -214,13 +214,32 @@ def test_how_results_are_matched_is_set_in_the_settings_file():
     assert table is not None and rules_for(table, config).candidate_radius == 200
 
 
+def test_how_sure_a_result_is_continued_by_the_self_check():
+    from mikage.core.ai_results import rules_for
+
+    config, problems = parse_config({"aiContinuation": {"checkScore": 0.9}})
+    assert problems == []
+    plain, _ = source()
+    r = rules_for(plain, config)
+    assert (r.check_score, r.on, [x.default for x in r.rules]) == (0.9, True, [True])  # (the matching stays the default one)
+    # None written: nothing goes 継続 by the 点検. A source's own, and none for a source.
+    assert rules_for(plain, parse_config({})[0]).check_score is None
+    own, problems = source(continuation={"checkScore": 0.7})
+    assert problems == [] and rules_for(own, config).check_score == 0.7
+    never, problems = source(continuation={"checkScore": False})
+    assert problems == [] and rules_for(never, config).check_score is None
+    for wrong in (0, 1.5, "0.9", True):
+        _, problems = parse_config({"aiContinuation": {"checkScore": wrong}})
+        assert problems == ["aiContinuation の checkScore は 0 より大きく 1 以下の数（確信度）か false で指定"], wrong
+
+
 def test_what_is_wrong_in_a_matching_setting():
     _, problems = parse_config({"aiContinuation": {"rules": [{"kind": "same"}, {"near": -1}, {"centerInRecord": "yes", "overlap": 2},
                                                              {"near": 10, "kind": "all", "lengthGap": 3, "extra": 1}, "x"],
                                                    "candidateRadius": "a", "unique": 1, "radius": 5}})
     at = "aiContinuation"
     assert problems == [
-        f"{at} の radius は使用不可のキー（rules / candidateRadius / unique）",
+        f"{at} の radius は使用不可のキー（rules / candidateRadius / unique / checkScore）",
         f"{at} の rules[0] に位置の条件（near・centerInRecord・recordInAi・overlap のどれか）なし",
         f"{at} の rules[1] の near は 0〜100000（m）で指定",
         f"{at} の rules[1] に位置の条件（near・centerInRecord・recordInAi・overlap のどれか）なし",
@@ -235,4 +254,4 @@ def test_what_is_wrong_in_a_matching_setting():
         f"{at} の unique は true か false で指定",
     ]
     _, problems = source(continuation=[1])
-    assert problems == ["aiResultSources[0] の continuation は false かオブジェクト（rules・candidateRadius・unique）で指定"]
+    assert problems == ["aiResultSources[0] の continuation は false かオブジェクト（rules・candidateRadius・unique・checkScore）で指定"]

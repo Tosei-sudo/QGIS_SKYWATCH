@@ -18,7 +18,7 @@ import threading
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
-from .ai_origin import AiOrigin, of_layer_run
+from .ai_origin import AiOrigin, looked_at, of_layer_run, unlooked
 from .areas import ObsArea, area_contains, area_label, covering_areas, new_area_id
 from .candidates import CANDIDATES_MAX, KindCandidate, candidates_json, candidates_of, common_kind, kept_candidates, open_candidates
 from .candidates import names_text as candidate_names
@@ -1138,12 +1138,12 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         placed = [o for o in here if o.id not in source]
         return things, placed
 
-    def unseen_carried(self, carried: Optional[list[CarryOver]] = None) -> list[CarryOver]:
-        """The carried-over things that lie in one of this image's 不可範囲 (could not be seen there)."""
-        image = self.current
+    def unseen_carried(self, carried: Optional[list[CarryOver]] = None, image: Optional[str] = None) -> list[CarryOver]:
+        """The carried-over things that lie in one of the 不可範囲 of this image (or of `image`, its id): could not be seen there."""
+        image = self._image(image)
         if image is None or not any(a.unseen and a.deleted_at is None and a.image_id == image.id for a in self.areas):
             return []
-        carried = self.carried() if carried is None else carried
+        carried = self.carried_for(image.id) if carried is None else carried
         return [c for c in carried if covering_areas(self.areas, image.id, c.source.lon, c.source.lat)]
 
     def unseen_reason_at(self, lon: float, lat: float, image: Optional[str] = None) -> str:
@@ -1635,7 +1635,8 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
             return replace(editing, object_id=other.object_id if other else editing.object_id,
                            object_name=other.name if other else (name or editing.object_name), kind=kind, activity=activity,
                            present=present, unseen=unseen, confidence=confidence, note=values.note, lon=lon, lat=lat, updated_at=now,
-                           building_id=building, read_kind=kind if kind != editing.kind else editing.read_kind, **measure)
+                           building_id=building, read_kind=kind if kind != editing.kind else editing.read_kind,
+                           ai=looked_at(editing.ai), **measure)
         if source is not None and (not name or name == source.object_name or not self.names_a_thing(name, kind)):
             # 継続・同一候補: the same thing (a name typed for a thing that is not an individual renames it here).
             known = (source.object_id, name or source.object_name)
@@ -2051,18 +2052,21 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         """
         A thing carried over (its last record `source`) recorded as an entry (add_many's: an AI result) says it is on
         `info`: its class unless the AI says it (or one below it), its activity, 確度, note and size when the AI has none,
-        its 数量, 可動部 and 候補の種別 not settled (as the list's 継続, tsudo 2026-12-17).
+        its 数量, 可動部 and 候補の種別 not settled (as the list's 継続, tsudo 2026-12-17). One continued in 「点検して完了」
+        (点検で自動継続) has no activity, note or 可動部 of the record before: nobody looked whether they still hold.
         """
+        seen = not unlooked(getattr(e, "ai", None))
         kind = e.kind if e.kind and within(e.kind, path_of(source.kind)) and not self.kind_problem(e.kind) else source.kind
         if self.kind_problem(kind):
             # The thing had no class (an older record): the AI's.
             kind = e.kind
-        values = FormValues(object="", kind=kind, activity=e.activity or source.activity, confidence=e.confidence or source.confidence or "",
-                            note=e.note or source.note, quantity=_text(source.quantity),
+        values = FormValues(object="", kind=kind, activity=e.activity or (source.activity if seen else ""),
+                            confidence=e.confidence or source.confidence or "",
+                            note=e.note or (source.note if seen else ""), quantity=_text(source.quantity),
                             length=_text(e.length if e.length is not None else source.length),
                             heading=_text(e.heading if e.heading is not None else source.heading),
                             width=_text(_width_of(e) if _width_of(e) is not None else source.width),
-                            building=getattr(e, "building", "") or "", parts=values_json(source.parts) if source.parts else "")
+                            building=getattr(e, "building", "") or "", parts=values_json(source.parts) if source.parts and seen else "")
         record = self.record_from(info, e.lon, e.lat, None, source, values, True)
         # The AI result it was made from (its columns, not the note; 2026-11-27).
         return replace(record, ai=getattr(e, "ai", None), candidates=open_candidates(source) if record.kind == source.kind else ())
@@ -2160,7 +2164,7 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
             changes["unseen"] = ""
         if changes.get("present") is False:
             changes["activity"] = ""
-        record = replace(was, **changes, updated_at=now_ms())
+        record = replace(was, **changes, updated_at=now_ms(), ai=looked_at(was.ai))
         saved = self._save_records([record], f"{record.object_name} を更新", by_hand=True)
         return saved[0] if saved else None
 

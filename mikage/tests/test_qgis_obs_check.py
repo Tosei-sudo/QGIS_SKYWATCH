@@ -129,7 +129,8 @@ def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
     fake, work, _ = _setup(p, tmp_path)
     first = dock.book.current
     dock.set_active(True)
-    assert wait_for(lambda: _own_row(work, first.id) is not None)
+    # (The row written and read back: a busy machine tells the dock a moment after the server has it.)
+    assert wait_for(lambda: _own_row(work, first.id) is not None and dock.assignment_bar.check_button.isVisible())
     dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
     dock.book.list_image("A", "a.tif", None, None)
     assert not dock._went()
