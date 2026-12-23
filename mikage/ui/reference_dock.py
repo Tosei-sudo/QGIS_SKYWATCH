@@ -36,7 +36,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
-from ..core import audit, edit_stamp
+from ..core import audit, classification, edit_stamp
 from ..core import reference_import as ri
 from ..core.organizations import REFERENCE as ORG_REFERENCE
 from ..core.reference_info import (
@@ -1138,9 +1138,10 @@ class ReferenceDock(PluginDock):
         x = self.chosen()
         if x is None:
             return ""
-        text = "\n".join(detail_lines(x, self.area_name(x.area_id), self.links_of(x.id)))
+        level = classification.of("reference-info")
+        text = classification.text("\n".join(detail_lines(x, self.area_name(x.area_id), self.links_of(x.id))), level)
         QApplication.clipboard().setText(text)
-        audit.record("copy", "reference-info", detail={"id": x.id}, text=text)
+        audit.record("copy", "reference-info", detail=classification.detail(level, {"id": x.id}), text=text)
         self.say(self.tr("概要をコピー"))
         return text
 

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Iterable, Optional, Sequence
 
+from ..classification import Level
 from .areas import ObsArea
 from .csv import local_time
 from .flows import ObjectFlow, away_ids, flows, living, time_key
@@ -189,6 +190,22 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
     body = "\n".join(parts)
     return (f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>\n'
             f"<style>\n{STYLE}\n</style></head><body>\n{body}\n</body></html>\n")
+
+
+#: 機密区分's mark on a saved page: the head of a table around it all, which a browser prints again on every page.
+LEVEL_STYLE = """table.paged{width:100%;margin:0;border:0}table.paged>thead>tr>td,table.paged>tbody>tr>td{border:0;padding:0}
+.level{text-align:center;padding:0 0 10px;font-size:13px}.level b{display:inline-block;padding:1px 10px;border-radius:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}"""
+
+
+def marked_page(page: str, level: Optional[Level]) -> str:
+    """The report's page (report_html) with its 機密区分 on top, on every page when printed; as it is without one shown."""
+    if level is None or not level.shown:
+        return page
+    mark = (f'<table class="paged"><thead><tr><td><div class="level"><b style="background:{level.color};color:{level.ink}">{_escape(level.name)}</b>'
+            f"{' ' + _escape(level.note) if level.note else ''}</div></td></tr></thead><tbody><tr><td>\n")
+    head, body = page.split("</style></head><body>\n", 1)
+    body, foot = body.rsplit("\n</body>", 1)
+    return f"{head}{LEVEL_STYLE}\n</style></head><body>\n{mark}{body}\n</td></tr></tbody></table>\n</body>{foot}"
 
 
 _UNSAFE = re.compile(r'[\\/:*?"<>|\s]+')

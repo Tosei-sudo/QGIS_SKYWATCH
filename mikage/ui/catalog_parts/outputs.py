@@ -10,7 +10,7 @@ import os
 from qgis.core import QgsProject
 from qgis.PyQt.QtWidgets import QApplication
 
-from ...core import audit
+from ...core import audit, classification
 from ...core.catalog.api import PathError
 from ...core.external_apps import MOST_AT_ONCE, ExternalApp
 from ...qgis_io.catalog_io import Cancelled, RecordFolder, locate_record, record_folder, results_layer
@@ -48,7 +48,8 @@ class OutputsPart:
             self.status.setText(self.tr("画像の場所なし"))
             return
         QApplication.clipboard().setText("\n".join(paths))
-        audit.record("copy", "image-paths", count=len(paths), ids=[r.id for r in self.chosen() if r.source])
+        audit.record("copy", "image-paths", count=len(paths), ids=[r.id for r in self.chosen() if r.source],
+                     detail=classification.detail(classification.of("image-paths")))
         self.status.setText(self.tr("パス {n} 件をコピー").format(n=len(paths)))
 
     def open_folders(self, records=None) -> list[RecordFolder]:

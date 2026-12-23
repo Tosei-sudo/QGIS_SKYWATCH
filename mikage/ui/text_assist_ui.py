@@ -31,6 +31,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import audit, classification
 from ..core.text_assist import (
     Draft, handover_draft, handover_messages, handover_topics, note_draft, note_messages, note_terms, sentence_limit, sentences_done,
 )
@@ -613,7 +614,10 @@ class SummaryDialog(QDialog):
         return started
 
     def copy(self) -> None:
-        QApplication.clipboard().setText(self.text_edit.toPlainText())
+        level = classification.of("observation-summary")
+        text = classification.text(self.text_edit.toPlainText(), level)
+        QApplication.clipboard().setText(text)
+        audit.record("copy", "observation-summary", count=self.count, detail=classification.detail(level), text=text)
         self.panel.say(self.tr("クリップボードへコピー"))
         self.panel.close_button.hide()
 

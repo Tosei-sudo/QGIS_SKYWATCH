@@ -241,6 +241,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "dailyService",
   "editTracking",
   "auditLog",
+  "classification",
   "featureUse",
   "alertReports",
   "observationExports",
@@ -3224,6 +3225,16 @@ const SPEC = [
         help: "TBL_FEATURE_USE。作成者・更新者の属性は付けない", extra: [
         N("sendMinutes", "送る間隔（分）", { min: 5, ph: "60", help: "増えた分をこの間隔でテーブルに足す（5 以上）" })] }) },
   ] },
+  { group: "機密区分", keys: [
+    { key: "classification", label: "機密区分の表示", doc: "機密区分の表示classification", help: "画面と、保存・コピー・メールするものに機密区分を付ける。地図の上端の帯とステータスバー、ファイル名の頭・文の 1 行目・メールの件名・報告書の各ページ・監査ログに、使った表のうちいちばん高い区分が出る。区分の名前・色・取扱いは所属の規程のとおりに書く。撮像計画ファイルのような他システムが読むファイルには付けない。閲覧や保存は止めない。書かなければ何も出ない。",
+      field: O("classification", "機密区分", [
+        ROWS("levels", "区分（低い順に上から）", [T("name", "名前", { req: true, ph: "機密性2" }),
+          T("mark", "印", { ph: "【機2】", help: "ファイル名の頭と文の 1 行目に付ける。空の区分は画面にもファイルにも出さない（公開の区分など）" }), C("color", "色"),
+          T("note", "取扱い", { ph: "複製・転送は許可制", help: "帯と報告書で、名前の横に出す一文" })]),
+        T("default", "書いていない表の区分", { req: true, ph: "機密性2", help: "区分の名前。読めない名前と空欄は、いちばん高い区分として扱う" }),
+        M("tables", "区分のちがう表", { keyHelp: "表の名前（TBL_BUILDING など）", valueHelp: "区分の名前", help: "書いていない表は上の区分になる" }),
+      ], { allowFalse: "付けない（false）" }) },
+  ] },
   { group: "日時", keys: [
     { key: "timeZones", label: "タイムゾーンの規則", doc: "日時のタイムゾーンtimezonetimezones", help: "URL に合うサービスの日時の本当のタイムゾーン。各項目の timeZone が優先。",
       field: I("timeZones", "規則", [LABEL, T("match", "URL（正規表現）", { req: true }), T("timeZone", "タイムゾーン", { req: true, ph: "Asia/Tokyo" }), T("serviceTimeZone", "サービスの申告")], { title: (it) => it.label || it.match }) },
@@ -3349,6 +3360,7 @@ const DOC_FILES = {
   "画像補正": "docs/features/enhance.md",
   "クイック幾何補正": "docs/features/enhance.md",
   "監査ログauditlog": "docs/admin/operations.md",
+  "機密区分の表示classification": "docs/admin/operations.md",
   "機能の使われ方featureuse": "docs/admin/operations.md",
   "移動体aisads-b": "docs/features/observations.md",
   "背景地図": "docs/features/map.md",

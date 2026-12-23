@@ -1,0 +1,261 @@
+"""
+機密区分の表示 (tsudo, 2026-12-23: 「Webダッシュボードだけじゃ無く、ミカゲ全体で」;
+設計方針「MIKAGE 機密区分の表示」): the settings file's `classification`.
+
+The organisation's levels (`levels`, the lowest first: a name, the mark put
+before a file's name, a colour, a line on how to handle it) and which table
+is which (`default`, and `tables` by their TBL_ names for those that differ).
+What is shown or written takes the highest level of the tables it used:
+
+- the screen: `screen()`, the highest of every table, on the map's band;
+- what is handed on (a file, a copied text, a mail, a report): `of_tables`
+  of the tables it was made of, its mark before the file's name or the first
+  line. A file another system reads (撮像計画ファイル, AI's training data, a
+  web map's JSON) gets none: its name and contents are that system's.
+
+A level without a mark is shown nowhere (the lowest, for what is public);
+without `classification` nothing is shown at all, as before. Nothing here
+keeps anyone from reading or saving: it shows and records, no more.
+
+What cannot be read is taken as the highest level, never as none: a name
+not among `levels`, a `default` left out.
+
+Shared base: every feature that writes a file or shows a screen asks it
+(`of`, set by the plugin when the settings are read, as core/audit's log).
+"""
+from __future__ import annotations
+
+import os
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Mapping, Optional
+
+from .util import is_record
+
+#: A level's colour when the settings file gives none (white text is read on it).
+COLOR = "#334155"
+_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+#: What a file's name cannot hold (Windows).
+_NOT_IN_NAMES = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+_SECOND = re.compile(r"_\d+$")
+#: A table's name (TBL_OBSERVATION, a view's VW_OBS_RECORD).
+_TABLE = re.compile(r"^[^\W\d]\w*$")
+
+
+def _key(text: Any) -> str:
+    """A level's name compared: width, case and spaces around do not matter (機密性２ = 機密性2)."""
+    return unicodedata.normalize("NFKC", "" if text is None else str(text)).strip().casefold()
+
+
+@dataclass(frozen=True)
+class Level:
+    """One level of `classification.levels`."""
+    name: str
+    #: Before a file's name and a text's first line (【機2】); "" : this level is shown nowhere.
+    mark: str = ""
+    color: str = COLOR
+    #: How to handle it (複製・転送は許可制).
+    note: str = ""
+    #: Its place in the list, the lowest 0.
+    rank: int = 0
+
+    @property
+    def shown(self) -> bool:
+        return bool(self.mark)
+
+    @property
+    def ink(self) -> str:
+        """The text's colour on the level's: white, or black on a light one."""
+        r, g, b = (int(self.color[i:i + 2], 16) for i in (1, 3, 5))
+        return "#ffffff" if 0.299 * r + 0.587 * g + 0.114 * b < 150 else "#111111"
+
+    @property
+    def line(self) -> str:
+        """The name and how to handle it, in one line."""
+        return f"{self.name}（{self.note}）" if self.note else self.name
+
+
+@dataclass(frozen=True)
+class Classification:
+    """`classification`; an empty one (no levels) marks nothing."""
+    levels: tuple[Level, ...] = ()
+    #: The level of a table not in `tables`.
+    default: Optional[Level] = None
+    #: By table name (upper case).
+    tables: Mapping[str, Level] = field(default_factory=dict)
+
+    def __bool__(self) -> bool:
+        return bool(self.levels)
+
+    def named(self, name: Any) -> Optional[Level]:
+        """The level of that name; the highest for a name not in the list; None for an empty one (or without levels)."""
+        key = _key(name)
+        if not key or not self.levels:
+            return None
+        return next((v for v in self.levels if _key(v.name) == key), self.levels[-1])
+
+    def of_table(self, table: str) -> Optional[Level]:
+        """A table's level (TBL_IMAGE_CATALOG_2, the analyses' name of a second service of a kind: TBL_IMAGE_CATALOG's)."""
+        name = table.upper()
+        return self.tables.get(name) or self.tables.get(_SECOND.sub("", name)) or self.default
+
+    def of_tables(self, *tables: str) -> Optional[Level]:
+        """The highest level of the tables used (None: no `classification`, or no table)."""
+        return highest(self.of_table(t) for t in tables)
+
+    def screen(self) -> Optional[Level]:
+        """QGIS's screen: the highest of every table (any dock may show any of them)."""
+        return highest([self.default, *self.tables.values()])
+
+
+NONE = Classification()
+
+#: What MIKAGE writes, copies and mails (the audit log's `action`) and the tables it is made of: a new one is added here
+#: (tests/test_classification.py finds one left out).
+USED: dict[str, tuple[str, ...]] = {
+    "observations": ("TBL_OBSERVATION",),
+    "observations-csv": ("TBL_OBSERVATION",),
+    "observation-report": ("TBL_OBSERVATION", "TBL_OBSERVATION_AREA", "TBL_IMAGE_CATALOG"),
+    "observation-summary": ("TBL_OBSERVATION",),
+    "taxonomy-json": ("TBL_TAXONOMY", "TBL_TAXONOMY_MEMBER"),
+    "taxonomy-csv": ("TBL_TAXONOMY", "TBL_TAXONOMY_MEMBER"),
+    "alert-text": ("TBL_ALERT_LOG", "TBL_OBSERVATION"),
+    "alert-log": ("TBL_ALERT_LOG", "TBL_OBSERVATION"),
+    "alert-feed": ("TBL_ALERT_LOG", "TBL_OBSERVATION"),
+    "alert-dashboard": ("TBL_ALERT_LOG", "TBL_OBSERVATION"),
+    "handover-memo": ("TBL_HANDOVER_MEMO", "TBL_OBSERVATION", "TBL_IMAGING_REQUEST", "TBL_ALERT_LOG", "TBL_ASSIGNMENT"),
+    # With the tables of what is linked to the event (core/events.level_of).
+    "event-csv": ("TBL_EVENT", "TBL_EVENT_LINK"),
+    "event-summary": ("TBL_EVENT", "TBL_EVENT_LINK"),
+    "reference-info": ("TBL_REFERENCE_INFO", "TBL_REFERENCE_LINK"),
+    # A plan tells what is to be imaged, as the requests do.
+    "imaging-plan-csv": ("TBL_SATELLITE", "TBL_IMAGING_REQUEST"),
+    "imaging-plan-ics": ("TBL_SATELLITE", "TBL_IMAGING_REQUEST"),
+    "spectrum-csv": ("TBL_IMAGE_CATALOG",),
+    "image-paths": ("TBL_IMAGE_CATALOG",),
+    "exercise-grades": ("TBL_TRAINING_EXERCISE", "TBL_TRAINING_RESULT"),
+    "feature-use": ("TBL_FEATURE_USE",),
+    # The tables its SQL read.
+    "analysis-csv": (), "analysis-result": (), "data-chat-csv": (), "data-chat-result": (),
+}
+#: Read by other systems as they are agreed with them: never marked.
+NOT_MARKED = ("plan-file", "plan-file-removed", "webmap-json")
+
+
+def highest(levels: Iterable[Optional[Level]]) -> Optional[Level]:
+    return max((v for v in levels if v is not None), key=lambda v: v.rank, default=None)
+
+
+# ---------------------------------------------------------------- what is handed on
+
+def mark_of(level: Optional[Level]) -> str:
+    return level.mark if level is not None else ""
+
+
+def file_name(name: str, level: Optional[Level]) -> str:
+    """A file's name (or path) with the level's mark before it, once."""
+    mark = mark_of(level)
+    folder, base = os.path.split(name)
+    return name if not mark or not base or base.startswith(mark) else os.path.join(folder, mark + base)
+
+
+def text(body: str, level: Optional[Level]) -> str:
+    """A text handed on (copied, a mail's subject) with the level's mark before its first line, once."""
+    mark = mark_of(level)
+    return body if not mark or not body or body.startswith(mark) else mark + body
+
+
+def detail(level: Optional[Level], more: Optional[dict] = None) -> Optional[dict]:
+    """An audit record's `detail` with the level's name (`level`); without one, `more` as it is."""
+    return more if level is None else {**(more or {}), "level": level.name}
+
+
+# ---------------------------------------------------------------- the settings in use
+
+_current: Classification = NONE
+
+
+def use(settings: Optional[Classification]) -> None:
+    """The settings every screen and file is marked by (None: none)."""
+    global _current
+    _current = settings or NONE
+
+
+def current() -> Classification:
+    return _current
+
+
+def of(what: str, *tables: str) -> Optional[Level]:
+    """The level `what` (USED) is marked with: the highest of its tables and of `tables`, those used this time besides."""
+    return _current.of_tables(*USED.get(what, ()), *tables)
+
+
+# ---------------------------------------------------------------- the settings file
+
+def _level_of(value: Any, at: str, rank: int, problems: list[str]) -> Optional[Level]:
+    value = {"name": value} if isinstance(value, str) else value
+    name = value.get("name") if is_record(value) else None
+    if not isinstance(name, str) or not name.strip():
+        problems.append(f"{at} は区分の名前（文字列）か {{ name, mark, color, note }} で指定")
+        return None
+    out: dict[str, Any] = {"name": name.strip(), "rank": rank}
+    for key in ("mark", "note"):
+        v = value.get(key)
+        if v is None:
+            continue
+        if isinstance(v, str):
+            out[key] = " ".join(v.split())
+        else:
+            problems.append(f"{at}.{key} は文字列で指定")
+    if _NOT_IN_NAMES.search(out.get("mark", "")):
+        problems.append(f"{at}.mark はファイル名に使える文字で指定（\\ / : * ? \" < > | は不可）")
+        out["mark"] = _NOT_IN_NAMES.sub("", out["mark"])
+    color = value.get("color")
+    if color is not None:
+        if isinstance(color, str) and _COLOR.match(color.strip()):
+            out["color"] = color.strip().lower()
+        else:
+            problems.append(f"{at}.color は #rrggbb で指定")
+    return Level(**out)
+
+
+def classification_of(value: Any, problems: list[str]) -> Classification:
+    """`classification`: { levels: [{ name, mark, color, note }], default, tables: { TBL_…: name } } (false: none)."""
+    if value is None or value is False:
+        return NONE
+    if not is_record(value) or not isinstance(value.get("levels"), list):
+        problems.append("classification は { levels, default, tables } で指定（levels は区分を低い順に並べた配列）")
+        return NONE
+    levels: list[Level] = []
+    for i, v in enumerate(value["levels"]):
+        level = _level_of(v, f"classification.levels[{i}]", len(levels), problems)
+        if level is None:
+            continue
+        if any(_key(x.name) == _key(level.name) for x in levels):
+            problems.append(f"classification.levels の「{level.name}」が重複")
+            continue
+        levels.append(level)
+    if not levels:
+        problems.append("classification.levels に区分なし")
+        return NONE
+    names = {_key(x.name): x for x in levels}
+
+    def named(name: Any, at: str) -> Level:
+        found = names.get(_key(name)) if isinstance(name, str) else None
+        if found is None:
+            problems.append(f"{at} は levels の名前（{'・'.join(x.name for x in levels)}）で指定。いちばん高い「{levels[-1].name}」として扱う")
+        return found or levels[-1]
+
+    default = named(value.get("default"), "classification.default")
+    tables: dict[str, Level] = {}
+    given = value.get("tables")
+    if is_record(given):
+        for table, name in given.items():
+            if not _TABLE.match(str(table)):
+                problems.append(f"classification.tables の「{table}」は表の名前（TBL_OBSERVATION など）で指定")
+                continue
+            tables[str(table).upper()] = named(name, f"classification.tables.{table}")
+    elif given is not None:
+        problems.append("classification.tables は { 表の名前: 区分の名前 } で指定")
+    return Classification(tuple(levels), default, tables)

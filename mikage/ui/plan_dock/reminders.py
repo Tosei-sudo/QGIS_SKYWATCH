@@ -11,6 +11,7 @@ from qgis.PyQt.QtWidgets import (
     QFileDialog, QPushButton,
 )
 
+from ...core import classification
 from ...core.plan.api import due_reminders, merge_reminders, new_reminders, plan_ics, reminder_of, reminder_text
 from ...qgis_io.prefs import plan as plan_prefs
 from ...qgis_io.geometry import fit_map
@@ -99,12 +100,14 @@ class RemindersPart:
         plan = self.plan
         if not plan or not self.shown:
             return
+        level = classification.of("imaging-plan-ics")
         if not path:
-            path, _ = QFileDialog.getSaveFileName(self, self.tr("予定表 (.ics)"), self.default_ics_name(), self.tr("iCalendar (*.ics)"))
+            path, _ = QFileDialog.getSaveFileName(self, self.tr("予定表 (.ics)"), classification.file_name(self.default_ics_name(), level),
+                                                  self.tr("iCalendar (*.ics)"))
         if not path:
             return
         failed = save_text(path, plan_ics(self.shown, plan["sats"], plan["targets"], self.remind_minutes.value(), _now_ms()), newline="",
-                           what="imaging-plan-ics")
+                           what="imaging-plan-ics", level=level)
         if failed:
             self.iface.messageBar().pushWarning(self.tr("撮像計画"), self.tr("予定表は保存不可: {m}").format(m=failed))
             return

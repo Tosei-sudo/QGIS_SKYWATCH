@@ -2,7 +2,7 @@
 The screenshots of the help's 「画面つきの手順書」, taken in a real QGIS
 against scripts/mock_esri (started by make_shots.py, which runs this with
 `qgis --code`). Environment: SHOTS (folder for the pictures), FLOWS (which
-flows, comma-separated: obs, request, plan, check, layer, areas; default all), WORK (a folder
+flows, comma-separated: obs, request, plan, check, layer, areas, level; default all), WORK (a folder
 for files written on the way).
 """
 import json
@@ -59,7 +59,7 @@ from shots_lib import (
 
 OUT = os.environ["SHOTS"]
 WORK = os.environ.get("WORK", OUT)
-FLOWS = [f for f in os.environ.get("FLOWS", "obs,request,plan,check,layer,areas").split(",") if f]
+FLOWS = [f for f in os.environ.get("FLOWS", "obs,request,plan,check,layer,areas,level").split(",") if f]
 LOG = open(os.path.join(OUT, "scenario.log"), "w", encoding="utf-8")
 #: The width of the pictures of the whole window, as shown in the help.
 WIDE = 720
@@ -71,7 +71,7 @@ OBS_MAP = 300
 PLAN_MAP = 260
 #: The main window for each flow (the plan's docks shorter: less empty list below their rows).
 WINDOW = {"obs": (1600, 1000), "request": (1600, 640), "plan": (1600, 800), "check": (1600, 820), "layer": (1600, 640),
-          "areas": (1600, 1050)}
+          "areas": (1600, 1050), "level": (1400, 820)}
 #: The name of the background map added for the pictures.
 BASEMAP_NAME = "背景（見本）"
 
@@ -1531,7 +1531,37 @@ def flow_areas():
     yield 300
 
 
-SCENARIOS = {"obs": flow_obs, "request": flow_request, "plan": flow_plan, "check": flow_check, "layer": flow_layer, "areas": flow_areas}
+def flow_level():
+    """機密区分の表示 (#classification): the band and the status bar's mark over an image (the last: the band stays)."""
+    from mikage.core import classification
+    from mikage.qgis_io.catalog_io import footprint
+    from mikage.ui.level_marks import BAND_NAME, STATUS_NAME
+
+    catalog = dock("SatObsImageCatalog")
+    layout(left=[catalog], widths=(430,))
+    canvas.setExtent(QgsRectangle(139.70, 35.25, 139.80, 35.35))
+    canvas.refresh()
+    yield 800
+    catalog.area_box.setCurrentIndex(catalog.area_box.findData("extent"))
+    catalog.search()
+    yield lambda: catalog.search_button.isEnabled() and catalog.model.rowCount() > 0
+    newest = max(catalog.model.records, key=lambda r: r.attributes["ACQ_TIME"])
+    catalog.table.selectRow(catalog.model.records.index(newest))
+    catalog.open_records([newest])
+    yield 4000
+    canvas.setExtent(footprint(newest.geometry).boundingBox())
+    canvas.refresh()
+    plugin().context.config.classification = classification.classification_of(
+        {"levels": [{"name": "機密性2", "mark": "【機2】", "color": "#5b21b6", "note": "複製・転送は許可制"}], "default": "機密性2"}, [])
+    plugin().context.configChanged.emit()
+    yield 2500
+    quiet_bar()
+    shoot(path("classification"), win, width=WIDE,
+          marks=[(win.findChild(QWidget, BAND_NAME), "1", "bottom"), (win.findChild(QWidget, STATUS_NAME), "2", "top")])
+
+
+SCENARIOS = {"obs": flow_obs, "request": flow_request, "plan": flow_plan, "check": flow_check, "layer": flow_layer, "areas": flow_areas,
+             "level": flow_level}
 
 
 def set_role(name: str) -> None:
@@ -1543,7 +1573,7 @@ def set_role(name: str) -> None:
 
 
 ROLES = {"obs": "観測記録の担当", "request": "撮像を依頼する人", "plan": "撮像計画の担当", "check": "撮像を依頼する人", "layer": "撮像を依頼する人",
-         "areas": "観測記録の担当"}
+         "areas": "観測記録の担当", "level": "観測記録の担当"}
 
 
 def add_basemap() -> None:

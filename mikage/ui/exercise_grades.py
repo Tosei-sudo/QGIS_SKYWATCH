@@ -30,6 +30,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import audit, classification
 from ..core.training.api import advice, Column, confusion, courses_of, grades, grades_csv, in_period, PERIODS
 from ..qgis_io.tasks import error_text
 from .exercise_screens import BAD, GOOD, GREY, minutes_text
@@ -247,7 +248,8 @@ class GradesDialog(QDialog):
     def ask_csv(self) -> Optional[str]:
         course = self._courses[self.course.currentIndex()] if self._courses else ""
         name = f"判読の練習の成績_{course or 'コースなし'}_{datetime.now():%Y%m%d}.csv".replace("/", "_").replace("\\", "_")
-        path, _f = QFileDialog.getSaveFileName(self, self.tr("成績を CSV で保存"), name, self.tr("CSV (*.csv)"))
+        level = classification.of("exercise-grades")
+        path, _f = QFileDialog.getSaveFileName(self, self.tr("成績を CSV で保存"), classification.file_name(name, level), self.tr("CSV (*.csv)"))
         if not path:
             return None
         try:
@@ -256,6 +258,7 @@ class GradesDialog(QDialog):
             self.note.setText(self.tr("保存に失敗: {e}").format(e=error_text(error)))
             self.note.setVisible(True)
             return None
+        audit.record("export", "exercise-grades", path, detail=classification.detail(level), file=path)
         self.note.setText(self.tr("保存: {p}").format(p=path))
         self.note.setVisible(True)
         return path

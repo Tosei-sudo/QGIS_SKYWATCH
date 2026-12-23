@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Sequence
 from urllib.parse import quote
 
+from .. import classification
 from ..util import encodable
 from .alerts import AlertFormat, AlertSettings, LogRow, MailSettings, Moment, fill
 
@@ -69,7 +70,7 @@ def _addresses(addresses: Sequence[str]) -> str:
 
 
 def build_mail(settings: AlertSettings, rows: Sequence[LogRow], at: Moment) -> MailDraft:
-    """The mailto: link of the rows (as reported), its subject and header filled, cut to `maxLength` by rows."""
+    """The mailto: link of the rows (as reported), its subject (機密区分's mark first) and header filled, cut to `maxLength` by rows."""
     mail = settings.mail or MailSettings()
     report = settings.format() or AlertFormat(name="")
     rows = mail_order(rows)
@@ -82,6 +83,9 @@ def build_mail(settings: AlertSettings, rows: Sequence[LogRow], at: Moment) -> M
         return fill(template, report, at, {"name": names}, times).split("\n") if template else []
 
     subject = re.sub(r"\s*[\r\n]+\s*", " ", "\n".join(filled(mail.subject))).strip()
+    # Its 機密区分's mark first (alone when there is no subject).
+    level = classification.of("alert-feed")
+    subject = classification.text(subject, level) or classification.mark_of(level)
     head, foot = filled(mail.header), filled(mail.footer)
     lines = [r.text for r in rows]
     text = NEWLINE.join(head + lines + foot)

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .. import audit, errors
+from .. import audit, classification, errors
 from ..handover_parts import gather
 from ..obs.api import HOUR_MS, HandoverData, handover_text, handover_write_file, keep_memo, last_memo
 from .common import Ask, InputError, field_of, text, whole, wrote
@@ -88,7 +88,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if s.file is not None:
         try:
             path, replaced = handover_write_file(memo_text, s, data.now)
-            audit.record("export", "handover-memo", path, file=path)
+            audit.record("export", "handover-memo", path, detail=classification.detail(classification.of("handover-memo")), file=path)
             said.append(f"ファイル {path}")
             if replaced:
                 said.append(f"{s.file.encoding} で書き込み不可の文字を ? に置き換え")

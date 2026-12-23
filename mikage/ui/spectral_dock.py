@@ -18,6 +18,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolTip, QWidget
 
+from ..core import classification
 from ..core.spectral import (
     COLORS, MAX_SERIES, Spectrum, axis_range, band_labels, band_stats, box_label, format_value, pixel_window, read_size, spectral_csv,
 )
@@ -468,12 +469,13 @@ class SpectralDock(PluginDock):
         """Writes the lines as CSV (UTF-8 with BOM, as the viewer); asks where when `path` is not given."""
         if not self.series:
             return None
+        level = classification.of("spectrum-csv")
         if path is None:
             base = os.path.splitext(file_name(self.image.layer))[0] if self.image else "spectrum"
-            path, _ = QFileDialog.getSaveFileName(self, _tr("CSV で保存"), f"{base}_spectrum.csv", "CSV (*.csv)")
+            path, _ = QFileDialog.getSaveFileName(self, _tr("CSV で保存"), classification.file_name(f"{base}_spectrum.csv", level), "CSV (*.csv)")
             if not path:
                 return None
-        failed = save_text(path, self.csv_text(), "utf-8-sig", "", what="spectrum-csv")
+        failed = save_text(path, self.csv_text(), "utf-8-sig", "", what="spectrum-csv", level=level)
         if failed:
             self.iface.messageBar().pushWarning(_tr("スペクトル"), _tr("CSV は保存不可: {m}").format(m=failed))
             return None

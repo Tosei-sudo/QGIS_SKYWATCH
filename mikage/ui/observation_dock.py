@@ -31,9 +31,10 @@ except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QShortcut
 
 from . import theme
+from ..core import classification
 from ..core.obs.api import (
-    FormValues, MatchCandidate, Observation, ObservationApi, ObservationBook, ObservedImage, OutboxDrafts, RecordQuery, StoreSet, path_of,
-    store_sets,
+    FormValues, MatchCandidate, Observation, ObservationApi, ObservationBook, ObservedImage, OutboxDrafts, RecordQuery, StoreSet, marked_report,
+    path_of, store_sets,
 )
 from ..qgis_io import image_group, settings, shift_io
 from ..qgis_io.users_io import recorder_keeper_of
@@ -1520,7 +1521,7 @@ class ObservationDock(
         return got.get("result")
 
     def report_html(self, options) -> str:
-        """The report with its map drawn (waits for the map; for scripts)."""
+        """The report with its map drawn and its 機密区分 (waits for the map; for scripts)."""
         from .obs_report_dialog import ReportMap
 
         book = self.book
@@ -1541,7 +1542,7 @@ class ObservationDock(
             drawer.start()
             if not url:
                 loop.exec()
-        return book.report(options, url.get("map"))
+        return marked_report(book.report(options, url.get("map")), classification.of("observation-report"))
 
     def api(self) -> ObservationApi:
         """The observations for scripts (plugin.api)."""
