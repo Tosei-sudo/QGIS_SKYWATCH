@@ -509,7 +509,8 @@ INTEREST_FIELDS = {"INTEREST_ID": {"type": S, "length": 64}, "INTEREST_NAME": S,
 #: 担当 (one row per role of a person; empty: each person's ticks on 「担当と個人設定」 write theirs).
 USER_ROLE_FIELDS = {"USER_NAME": S, "ROLE_NAME": {"type": S, "length": 32}}
 DASHBOARD_FIELDS = {"DASHBOARD_ID": {"type": S, "length": 64}, "TITLE": S, "DESCRIPTION": {"type": S, "length": 1000},
-                    "LAYOUT": {"type": S, "length": 100000}, "OWNER_USER": S, "SHARED": F, "REVISION": I}
+                    "LAYOUT": {"type": S, "length": 100000}, "OWNER_USER": S, "SHARED": F, "REVISION": I,
+                    "SHARED_WITH": {"type": S, "length": 4000}}
 _DASHBOARD_ID = {"type": S, "length": 64}
 DASHBOARD_COMMENT_FIELDS = {"COMMENT_ID": _DASHBOARD_ID, "DASHBOARD_ID": _DASHBOARD_ID, "PANEL_ID": _DASHBOARD_ID, "PANEL_TITLE": S,
                             "PARENT_ID": _DASHBOARD_ID, "BODY": {"type": S, "length": 2000}, "VIEW_STATE": {"type": S, "length": 20000},

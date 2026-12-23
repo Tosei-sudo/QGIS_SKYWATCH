@@ -147,6 +147,8 @@ FEATURES: dict[str, frozenset] = {
     "サーバー処理…": frozenset({ADMIN}),
     #: ArcGIS Web マップとして保存: 「ポータルに保存…」 (the JSON file is for everyone).
     "webmap.portal": frozenset({ADMIN}),
+    #: 統合データ分析のダッシュボード: 「作成者を変更…」 of somebody else's (its 作成者 may have left).
+    "dashboards.owner": frozenset({ADMIN}),
     #: 設定…: the settings file's field (once one is set: choosing the first one is for everyone).
     "settings.config": frozenset({ADMIN}),
     #: アペンド: the plugin's own tables (観測記録・撮像依頼…) as the target (written past their screens' checks).
