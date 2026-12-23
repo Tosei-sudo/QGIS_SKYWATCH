@@ -901,6 +901,14 @@ TABLES = (
         F("SAVED_USER", "保存した人", "TEXT", 255, "user"),
         F("SAVED_AT", "保存した日時", "DATE", None, "at"),
     )),
+    # 2026-12-23 に追加: ダッシュボードを編集中の人（MIKAGE が書く。編集をやめると消える）。
+    Table("TBL_DASHBOARD_EDITING", "ダッシュボードの編集中の人", None, writable=True, setting="dashboardEditing", fields=(
+        F("EDITING_ID", "編集中の画面のID", "TEXT", 64, "id"),
+        F("DASHBOARD_ID", "ダッシュボードID", "TEXT", 64, "dashboard"),
+        F("EDIT_USER", "編集中の人", "TEXT", 255, "user"),
+        F("STARTED_AT", "編集を始めた日時", "DATE", None, "since"),
+        F("SEEN_AT", "最後に確かめた日時", "DATE", None, "seen"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -944,6 +952,7 @@ INDEXES = {
     "TBL_QUOTA_SHARE_LOG": ("YEAR_START",),
     "TBL_DASHBOARD_COMMENT": ("DASHBOARD_ID", "COMMENTED_AT"),
     "TBL_DASHBOARD_REVISION": ("DASHBOARD_ID",),
+    "TBL_DASHBOARD_EDITING": ("DASHBOARD_ID",),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_REQUEST_APPROVAL": ("REQ_ID", "ACTED_AT"),
@@ -1093,6 +1102,8 @@ def plugin_config(urls: dict) -> dict:
         config["dashboardComments"] = urls["TBL_DASHBOARD_COMMENT"]
     if has("TBL_DASHBOARD_REVISION"):
         config["dashboardRevisions"] = urls["TBL_DASHBOARD_REVISION"]
+    if has("TBL_DASHBOARD_EDITING"):
+        config["dashboardEditing"] = urls["TBL_DASHBOARD_EDITING"]
     if has("TBL_IMAGE_DONE"):
         config["imageDone"] = urls["TBL_IMAGE_DONE"]
     if has("TBL_NAMED_AREA"):

@@ -516,6 +516,7 @@ DASHBOARD_COMMENT_FIELDS = {"COMMENT_ID": _DASHBOARD_ID, "DASHBOARD_ID": _DASHBO
                             "AUTHOR_USER": S, "COMMENTED_AT": T, "RESOLVED_USER": S, "RESOLVED_AT": T}
 DASHBOARD_REVISION_FIELDS = {"DASHBOARD_ID": _DASHBOARD_ID, "REVISION": I, "TITLE": S, "DESCRIPTION": {"type": S, "length": 1000},
                              "LAYOUT": {"type": S, "length": 100000}, "CHANGES": {"type": S, "length": 2000}, "SAVED_USER": S, "SAVED_AT": T}
+DASHBOARD_EDITING_FIELDS = {"EDITING_ID": _DASHBOARD_ID, "DASHBOARD_ID": _DASHBOARD_ID, "EDIT_USER": S, "STARTED_AT": T, "SEEN_AT": T}
 #: 機能の使われ方 (TBL_FEATURE_USE, 2026-11-28): sums by day, person (a random id) and feature; no edit tracking attributes
 #: (they would hold the user name).
 FEATURE_USE_FIELDS = {"USE_DATE": T, "USER_KEY": {"type": S, "length": 32}, "ROLE_NAMES": S, "DOCK_NAME": S, "FEATURE_NAME": S,
@@ -872,7 +873,8 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
         {"name": "Dashboards", "layers": [
             {"id": 0, "name": "ダッシュボード", "fields": DASHBOARD_FIELDS, "features": []},
             {"id": 1, "name": "ダッシュボードのコメント", "fields": DASHBOARD_COMMENT_FIELDS, "features": []},
-            {"id": 2, "name": "ダッシュボードの変更履歴", "fields": DASHBOARD_REVISION_FIELDS, "features": []}]},
+            {"id": 2, "name": "ダッシュボードの変更履歴", "fields": DASHBOARD_REVISION_FIELDS, "features": []},
+            {"id": 3, "name": "ダッシュボードの編集中の人", "fields": DASHBOARD_EDITING_FIELDS, "features": []}]},
         {"name": "Usage", "layers": [{"id": 0, "name": "機能の使われ方", "fields": FEATURE_USE_FIELDS, "features": []}]},
         {"name": "Glossary", "layers": [{"id": 0, "name": "備考の単語集", "fields": GLOSSARY_FIELDS, "features": feats([
             {"attributes": {"TERM": t, "VARIANTS": v, "READING": r, "ROOT_KIND": k, "DESCRIPTION": d, "SORT_ORDER": o}}
@@ -1161,6 +1163,8 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   // ダッシュボードのコメントと変更履歴（それぞれ、書かなければボタンが出ない）
   "dashboardComments": "{rest}/Dashboards/FeatureServer/1",
   "dashboardRevisions": "{rest}/Dashboards/FeatureServer/2",
+  // ダッシュボードを編集中の人（書かなければ「…も編集中」が出ない）
+  "dashboardEditing": "{rest}/Dashboards/FeatureServer/3",
   // 機能の使われ方（メニュー・ドックのボタンを使った回数を日・担当ごとに。利用者名は入れない）
   "featureUse": "{rest}/Usage/FeatureServer/0",
   // 備考の単語集（観測記録・不可範囲の備考に語の候補を出し、表記ゆれを知らせる）

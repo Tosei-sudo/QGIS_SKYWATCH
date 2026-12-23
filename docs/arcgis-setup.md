@@ -483,6 +483,12 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - 書くまでは前と同じ（「コメント」「履歴」のボタンが出ない）。片方だけでもよい
 - 変更履歴に残るのは、足したあとの保存から（最初の保存では、その前の版も残る）
 
+## ダッシュボードの編集中の人の表を足す
+
+ダッシュボードの編集中に「suzuki も編集中」と出す表 `TBL_DASHBOARD_EDITING`（2026-12-23 に追加。形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_dashboard_editingダッシュボードの編集中の人)）を足す。手順は上の「コメントと変更履歴の表を足す」と同じ（いっしょに足せば `create_tables.py` と公開は 1 度でよい）で、設定ファイルに足すのは 1 行: `"dashboardEditing": "…/FeatureServer/62"`
+
+- 書かなくても、2 人の編集を保存のときに合わせることと、編集中にほかの人が保存した知らせは使える
+
 ## 候補の種別の列を足す
 
 観測記録の `KIND_CANDIDATES`（候補の種別、`Text` 2000、2026-12-10 に追加。[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）は、プラグインを新しくして `create_tables.py` をもう一度実行すると `TBL_OBSERVATION` に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_OBSERVATION` に「フィールドの追加」で名前 `KIND_CANDIDATES`・エイリアス「候補の種別」・型「Text」・長さ 2000・NULL を許可。

@@ -28,6 +28,10 @@ on one screen; MIKAGE keeps each dashboard as one row of the settings file's
   (core/dashboard_comments.py, core/dashboard_revisions.py): without one the
   page has no button for it. Everyone who can open a dashboard comments on it;
   each save leaves its version. Both go when the dashboard is deleted.
+* 同時に編集したとき (tsudo 2026-12-23, card 「全部作る」): while a page edits a
+  dashboard it asks each minute who else does (`dashboardEditing`,
+  core/dashboard_editing.py) and which version there is now. After an E301 the
+  page reads the newer version, puts the two together and saves on top of it.
 
 Plain Python (the plugin and `python3 -m mikage.core.analysis_server` give the
 environment: the table, a client, the user name).
@@ -39,6 +43,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional, Protocol
 
 from .dashboard_comments import Comments
+from .dashboard_editing import ID_HEAD as WINDOW_HEAD, Editing
 from .dashboard_revisions import BEFORE, MISSED, Revisions
 from .dashboard_text import (
     DashboardError, asked_id, clean_id, layout_text, new_id, number_of, of_html, plain_text, same_user, text_of, time_of,
@@ -82,12 +87,15 @@ class Dashboard:
     shared: bool = True
     revision: int = 0
     updated: Optional[int] = None
+    #: Who saved it last ("" where the table does not keep it: editTracking's UPDATED_USER).
+    updated_by: str = ""
     layout: Optional[dict] = None
 
     def value(self, user: str) -> dict[str, Any]:
         """As the page reads it."""
         out = {"id": self.id, "title": self.title, "description": self.description, "owner": self.owner,
-               "shared": self.shared, "revision": self.revision, "updated": self.updated, "mine": same_user(self.owner, user)}
+               "shared": self.shared, "revision": self.revision, "updated": self.updated,
+               "updatedBy": self.updated_by, "mine": same_user(self.owner, user)}
         if self.layout is not None:
             out["layout"] = self.layout
         return out
@@ -97,7 +105,7 @@ class DashboardEnv(Protocol):
     def source(self) -> tuple[Optional[EsriSource], str]: ...  # the table, or None and why
     def client(self) -> Any: ...  # an EsriClient (MIKAGE's sign-in)
     def user(self) -> str: ...  # the person's user name (editTracking's)
-    # Optional: `comments()`, `revisions()` → the tables of コメント and 変更履歴 (EsriSource, or None: none of them).
+    # Optional: `comments()`, `revisions()`, `editing()` → the tables of コメント, 変更履歴 and 編集中の人 (EsriSource, or None: none of them).
     # Optional: `show_on_map(title, wkts)` → {message, shown} (the plugin's: ui/dashboard_map.py; raises DashboardError).
 
 
@@ -109,7 +117,8 @@ class Dashboards:
     コメント: GET `/comments?id=`, POST `/comment` {dashboard, newId, body, panel?, panelTitle?,
     parent?, state?}, POST `/comment-done` {dashboard, id, done}, POST `/comment-delete`
     {dashboard, id} (each answers the dashboard's comments as they are now); 変更履歴: GET
-    `/revisions?id=`, GET `/revision?id=&revision=`. Answers (status, JSON value).
+    `/revisions?id=`, GET `/revision?id=&revision=`; 今の版: GET `/version?id=`; 編集中の人: POST
+    `/editing` {dashboard, window, on}. Answers (status, JSON value).
     """
 
     def __init__(self, env: DashboardEnv):
@@ -128,6 +137,8 @@ class Dashboards:
             ("POST", "/comment"): lambda: self.comments(self._of(body), lambda c: c.add(body), True),
             ("POST", "/comment-done"): lambda: self.comments(self._of(body), lambda c: c.resolve(body.get("id"), body.get("done") is not False)),
             ("POST", "/comment-delete"): lambda: self.comments(self._of(body), lambda c: c.delete(body.get("id"))),
+            ("GET", "/version"): lambda: self.version((query.get("id") or [""])[0]),
+            ("POST", "/editing"): lambda: self.editing(body),
             ("GET", "/revisions"): lambda: {"items": self._revisions((query.get("id") or [""])[0]).listed()},
             ("GET", "/revision"): lambda: {"item": self._revisions((query.get("id") or [""])[0]).one((query.get("revision") or [""])[0])},
         }
@@ -180,6 +191,38 @@ class Dashboards:
         if change is not None:
             change(comments)
         return {"items": comments.listed()}
+
+    def version(self, dashboard_id: Any) -> dict[str, Any]:
+        """Which version of a dashboard there is now (no layout: cheap enough to ask each minute). `gone`: it was deleted."""
+        source, client = self._source(), self.env.client()
+        wanted = clean_id(dashboard_id)
+        _oid_, found = self._by_id(client, source, self._info(client, source), wanted, whole=False) if wanted else (None, None)
+        if found is None:
+            return {"gone": True}
+        return {"revision": found.revision, "updated": found.updated, "updatedBy": found.updated_by}
+
+    def editing(self, body: Any) -> dict[str, Any]:
+        """
+        A page's window edits a dashboard (`on` false: no longer): the others who
+        do (none without the table), and the version there is now, so that the
+        page can say someone saved meanwhile. `gone`: the dashboard was deleted.
+        """
+        dashboard_id, window = clean_id(self._of(body)), asked_id(body.get("window"), WINDOW_HEAD)
+        if not dashboard_id or not window:
+            raise DashboardError("送り方の誤り（dashboard と window の ID）")
+        table, user = self._beside("editing"), self.env.user().strip()
+        if body.get("on") is False:
+            if table is not None:
+                Editing(self.env.client(), table, dashboard_id, user).stop(window)
+            return {"editors": []}
+        out = {"editors": [], **self.version(dashboard_id)}
+        if table is not None and user and not out.get("gone"):
+            try:
+                out["editors"] = Editing(self.env.client(), table, dashboard_id, user).tell(window)
+            except (Coded, DashboardError) as error:
+                # (The version is told even so.)
+                out["note"] = str(error)
+        return out
 
     def _revisions(self, dashboard_id: Any) -> Revisions:
         table = self._beside("revisions")
@@ -244,17 +287,18 @@ class Dashboards:
         if "updatedAt" in stamps:
             when = upper.get(stamps["updatedAt"][0].upper())
             updated = int(when) if isinstance(when, (int, float)) and not isinstance(when, bool) else None
+        by = text_of(upper.get(stamps["updatedBy"][0].upper())) if "updatedBy" in stamps else ""
         shared = get("shared")
         return Dashboard(id=text_of(get("id")), title=text_of(get("title")) or "（無題）", description=text_of(get("description")),
                          owner=text_of(get("owner")), shared=shared is None or number_of(shared) != 0,
-                         revision=number_of(get("revision")), updated=updated, layout=layout)
+                         revision=number_of(get("revision")), updated=updated, updated_by=by, layout=layout)
 
     def _read(self, client, source: EsriSource, info, where: str, whole: bool, limit: int = LIMIT) -> list[tuple[Optional[int], Dashboard]]:
         roles = [r for r in DEFAULT_DASHBOARD_FIELDS if self._has(source, info, r) and (whole or r != "layout")]
         from .edit_stamp import tracked_fields
 
         stamps = tracked_fields(info.field_types)
-        names = [info.object_id_field, *(source.fields[r] for r in roles), *([stamps["updatedAt"][0]] if "updatedAt" in stamps else [])]
+        names = [info.object_id_field, *(source.fields[r] for r in roles), *(stamps[r][0] for r in ("updatedAt", "updatedBy") if r in stamps)]
         features = client.query_all(source.url, self._where(source, where), out_fields=",".join(names), geometry=False,
                                     limit=limit, cut=True)
         rows = []
@@ -451,7 +495,8 @@ class Dashboards:
             raise EsriError(code="E305", detail="ダッシュボードの表: " + "、".join(failures[:3]))
         notes = []
         for name, what, of in (("comments", "コメント", lambda t: Comments(client, t, dashboard_id, user, True)),
-                               ("revisions", "変更履歴", lambda t: Revisions(client, t, dashboard_id))):
+                               ("revisions", "変更履歴", lambda t: Revisions(client, t, dashboard_id)),
+                               ("editing", "編集中の人の記録", lambda t: Editing(client, t, dashboard_id))):
             table = self._beside(name)
             if table is not None:
                 try:
@@ -497,6 +542,9 @@ class PlainDashboardEnv:
 
     def revisions(self) -> Optional[EsriSource]:
         return getattr(self._config(), "dashboard_revisions", None)
+
+    def editing(self) -> Optional[EsriSource]:
+        return getattr(self._config(), "dashboard_editing", None)
 
     def client(self):
         from .esri import EsriClient
