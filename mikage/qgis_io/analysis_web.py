@@ -69,13 +69,14 @@ def settings_of(source: str, text: Optional[str]) -> dict:
 
 
 class ContextDashboardEnv:
-    """ダッシュボード's tables (TBL_DASHBOARD, its コメント and 変更履歴) with a PluginContext's settings file and sign-in (core/dashboards.DashboardEnv)."""
+    """
+    ダッシュボード's tables (TBL_DASHBOARD, its コメント and 変更履歴, 共通の指標) with a PluginContext's settings file and sign-in
+    (core/dashboards.DashboardEnv). `allows`: whether the roles (担当) in use have a feature, none has without.
+    """
 
-    def __init__(self, context, show_on_map: Optional[Callable[[str, list], dict]] = None,
-                 allows: Optional[Callable[[str], bool]] = None):
+    def __init__(self, context, show_on_map: Optional[Callable[[str, list], dict]] = None, allows: Optional[Callable[[str], bool]] = None):
         self.context = context
-        #: Whether the person's 担当 has a feature (「作成者を変更…」 of somebody else's dashboard).
-        self.allows = allows
+        self._allows = allows
         #: 「MIKAGE の地図で見る」 (core/dashboards.Dashboards.show; ui/dashboard_map.py), None without.
         if show_on_map is not None:
             self.show_on_map = show_on_map
@@ -91,6 +92,13 @@ class ContextDashboardEnv:
 
     def revisions(self):
         return getattr(self.context.config, "dashboard_revisions", None)
+
+    def metrics(self):
+        return getattr(self.context.config, "dashboard_metrics", None)
+
+    def allows(self, feature: str) -> bool:
+        # (A thread of the server's: the roles are a list of codes, nothing of Qt.)
+        return self._allows is not None and self._allows(feature)
 
     def client(self):
         # (A thread of the server's: MIKAGE's client, as in a task.)
@@ -114,7 +122,7 @@ class AnalysisWeb:
     `show_on_map`: a dashboard's 「MIKAGE の地図で見る」 (ui/dashboard_map.py), None without.
     `inputs`: gives the dashboards' 入力 addresses (core/dash_inputs.Inputs) when the server starts, None without.
     `views`: gives the dashboards' 表示 addresses (core/dash_views.Views) when the server starts, None without.
-    `allows`: whether the person's 担当 has a feature (core/roles.py).
+    `allows`: whether the roles (担当) in use have a feature (who changes 共通の指標 and hands over somebody else's dashboard), None: nobody.
     """
 
     def __init__(self, context, feed: Optional[Callable[[], Any]] = None,

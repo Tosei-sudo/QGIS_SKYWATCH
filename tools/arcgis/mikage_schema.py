@@ -902,6 +902,24 @@ TABLES = (
         F("SAVED_USER", "保存した人", "TEXT", 255, "user"),
         F("SAVED_AT", "保存した日時", "DATE", None, "at"),
     )),
+    # 2026-12-23 に追加: ダッシュボードの共通の指標と、その元のデータ（MIKAGE が書く。保存ごとに 1 行足す）。
+    Table("TBL_DASHBOARD_METRIC", "ダッシュボードの共通の指標", None, writable=True, setting="dashboardMetrics", fields=(
+        F("METRIC_ID", "指標ID", "TEXT", 64, "id"),
+        F("REVISION", "版", "LONG", None, "revision"),
+        F("ITEM_KIND", "種類", "TEXT", 16, "kind"),
+        F("METRIC_NAME", "名前", "TEXT", 64, "name"),
+        F("SOURCE_ID", "元のデータのID", "TEXT", 64, "source"),
+        F("DEFINITION", "SQL・式", "TEXT", 100000, "definition"),
+        F("KEY_COLUMN", "IDの列", "TEXT", 255, "key"),
+        F("TIME_COLUMN", "期間で使う日時の列", "TEXT", 255, "time"),
+        F("UNIT_NAME", "単位", "TEXT", 64, "unit"),
+        F("DECIMAL_PLACES", "小数の桁", "LONG", None, "digits"),
+        F("DESCRIPTION", "説明", "TEXT", 1000, "note"),
+        F("STATUS", "状態", "TEXT", 16, "status"),
+        F("REASON", "変更の理由", "TEXT", 1000, "reason"),
+        F("SAVED_USER", "保存した人", "TEXT", 255, "user"),
+        F("SAVED_AT", "保存した日時", "DATE", None, "at"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -945,6 +963,7 @@ INDEXES = {
     "TBL_QUOTA_SHARE_LOG": ("YEAR_START",),
     "TBL_DASHBOARD_COMMENT": ("DASHBOARD_ID", "COMMENTED_AT"),
     "TBL_DASHBOARD_REVISION": ("DASHBOARD_ID",),
+    "TBL_DASHBOARD_METRIC": ("METRIC_ID",),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_REQUEST_APPROVAL": ("REQ_ID", "ACTED_AT"),
@@ -1094,6 +1113,8 @@ def plugin_config(urls: dict) -> dict:
         config["dashboardComments"] = urls["TBL_DASHBOARD_COMMENT"]
     if has("TBL_DASHBOARD_REVISION"):
         config["dashboardRevisions"] = urls["TBL_DASHBOARD_REVISION"]
+    if has("TBL_DASHBOARD_METRIC"):
+        config["dashboardMetrics"] = urls["TBL_DASHBOARD_METRIC"]
     if has("TBL_IMAGE_DONE"):
         config["imageDone"] = urls["TBL_IMAGE_DONE"]
     if has("TBL_NAMED_AREA"):

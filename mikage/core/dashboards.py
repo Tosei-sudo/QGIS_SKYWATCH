@@ -31,6 +31,10 @@ on one screen; MIKAGE keeps each dashboard as one row of the settings file's
   (core/dashboard_comments.py, core/dashboard_revisions.py): without one the
   page has no button for it. Everyone who can open a dashboard comments on it;
   each save leaves its version. Both go when the dashboard is deleted.
+* 共通の指標 (tsudo 2026-12-23, card 「2 つとも作る」): what 「撮像率」 means, once for
+  every dashboard, in the settings file's `dashboardMetrics`
+  (core/dashboard_metrics.py). A dashboard keeps its reference and a copy; the
+  page reads the definitions as it opens one.
 * 影響範囲 (tsudo 2026-12-23, card 「2 つとも作る」): the page tries every
   dashboard's queries on empty tables without a column, to say what a change
   of it breaks; GET `/layouts` gives them all with their layouts. Another
@@ -43,9 +47,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Callable, Optional, Protocol
+from typing import Any, Callable, Optional, Protocol, Sequence
 
 from .dashboard_comments import Comments
+from .dashboard_metrics import FEATURE as METRICS_FEATURE, Metrics
 from .dashboard_revisions import BEFORE, MISSED, Revisions
 from .dashboard_sharing import EDIT, NAME_MAX, OWNER, Member, Viewer, asked_members, handed_over, members_of, members_text
 from .dashboard_text import (
@@ -116,7 +121,7 @@ class DashboardEnv(Protocol):
     def user(self) -> str: ...  # the person's user name (editTracking's)
     # Optional: `comments()`, `revisions()` → the tables of コメント and 変更履歴 (EsriSource, or None: none of them).
     # Optional: `teams()` → the names of the person's teams, those above them too (core/request/groups.user_teams; none without).
-    # Optional: `allows(feature)` → whether their 担当 has a feature (core/roles.py; the administrators' only then).
+    # Optional: `metrics()` → the table of 共通の指標 (as those), `allows(feature)` → whether the person's roles (担当) have it.
     # Optional: `show_on_map(title, wkts)` → {message, shown} (the plugin's: ui/dashboard_map.py; raises DashboardError).
 
 
@@ -130,7 +135,8 @@ class Dashboards:
     コメント: GET `/comments?id=`, POST `/comment` {dashboard, newId, body, panel?, panelTitle?,
     parent?, state?}, POST `/comment-done` {dashboard, id, done}, POST `/comment-delete`
     {dashboard, id} (each answers the dashboard's comments as they are now); 変更履歴: GET
-    `/revisions?id=`, GET `/revision?id=&revision=`. Answers (status, JSON value).
+    `/revisions?id=`, GET `/revision?id=&revision=`; 共通の指標: GET `/metrics`, GET
+    `/metric-history?id=`, POST `/metric-save` {items} (answers as `/metrics`). Answers (status, JSON value).
     """
 
     def __init__(self, env: DashboardEnv):
@@ -153,6 +159,9 @@ class Dashboards:
             ("POST", "/comment-done"): lambda: self.comments(self._of(body), lambda c: c.resolve(body.get("id"), body.get("done") is not False)),
             ("POST", "/comment-delete"): lambda: self.comments(self._of(body), lambda c: c.delete(body.get("id"))),
             ("GET", "/revisions"): lambda: {"items": self._revisions((query.get("id") or [""])[0]).listed()},
+            ("GET", "/metrics"): lambda: self._metrics().listed(),
+            ("GET", "/metric-history"): lambda: self._metrics().history((query.get("id") or [""])[0]),
+            ("POST", "/metric-save"): lambda: self._save_metrics(body),
             ("GET", "/revision"): lambda: {"item": self._revisions((query.get("id") or [""])[0]).one((query.get("revision") or [""])[0])},
         }
         work = routes.get((method, path))
@@ -211,6 +220,18 @@ class Dashboards:
             raise DashboardError("設定ファイルに dashboardRevisions（ダッシュボードの変更履歴の表）なし。管理者に連絡")
         found, client, _user = self._known(dashboard_id)
         return Revisions(client, table, found.id)
+
+    def _metrics(self, refresh: bool = False) -> Metrics:
+        table = self._beside("metrics")
+        if table is None:
+            raise DashboardError("設定ファイルに dashboardMetrics（ダッシュボードの共通の指標の表）なし。管理者に連絡")
+        allows = getattr(self.env, "allows", None)
+        return Metrics(self.env.client(), table, self.env.user(), callable(allows) and bool(allows(METRICS_FEATURE)), refresh)
+
+    def _save_metrics(self, body: Any) -> dict[str, Any]:
+        metrics = self._metrics(refresh=True)
+        metrics.save(body)
+        return metrics.listed()
 
     def _known(self, dashboard_id: Any) -> tuple[Dashboard, Any, str]:
         """The dashboard of an id the page sent (no layout), the client and the user."""
@@ -324,6 +345,7 @@ class Dashboards:
         values = [d.value(viewer) for d in items]
         return {"ready": True, "why": "", "user": user, "items": values, "sharing": sharing, "administers": self._administers(),
                 "comments": self._beside("comments") is not None, "revisions": self._beside("revisions") is not None,
+                "metrics": self._beside("metrics") is not None,
                 **({"note": f"チームに共有されたダッシュボードは出せず: {viewer.why}"} if viewer.why else {})}
 
     @staticmethod
@@ -597,9 +619,11 @@ class PlainDashboardEnv:
     the user as editTracking names it.
     """
 
-    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], roles: Optional[list[str]] = None,
+    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], roles: Optional[Sequence[str]] = None,
                  user_teams: Optional[Callable[..., tuple[bool, list[str]]]] = None):
-        self.settings, self._ask, self.roles = settings, ask, roles
+        self.settings, self._ask = settings, ask
+        #: The roles' codes (core/roles.py) the person has; None: every feature.
+        self.roles = roles
         #: core/request/groups.user_teams (given: this module is the settings file's too, below 撮像依頼).
         self._user_teams = user_teams
         self._client = None
@@ -627,6 +651,14 @@ class PlainDashboardEnv:
     def revisions(self) -> Optional[EsriSource]:
         return getattr(self._config(), "dashboard_revisions", None)
 
+    def metrics(self) -> Optional[EsriSource]:
+        return getattr(self._config(), "dashboard_metrics", None)
+
+    def allows(self, feature: str) -> bool:
+        from .roles import allows
+
+        return self.roles is None or allows(feature, self.roles)
+
     def client(self):
         from .esri import EsriClient
 
@@ -647,8 +679,3 @@ class PlainDashboardEnv:
         if self._user_teams is None:
             return []
         return self._user_teams(self.client(), getattr(self._config(), "request_stores", None) or [], self.user())[1]
-
-    def allows(self, feature: str) -> bool:
-        from .roles import allows
-
-        return allows(feature, self.roles or [])

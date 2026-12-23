@@ -1017,7 +1017,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--words", default="", help="言葉で作るの答え（問い → SQL の JSON。生成 AI なし。ブラウザのテスト用）")
     parser.add_argument("--token", default="", help="サーバーのトークン（ページへ渡し、MIKAGE を通す読み込みにも付ける。模擬サーバーの --token）")
     parser.add_argument("--export-folder", default="", help="撮像計画ファイル出力で、出力先のないシステムのファイルを書くフォルダ（既定: 一時フォルダ）")
-    parser.add_argument("--roles", default=None, help="ダッシュボードの入力で使う担当のコード（PLANNER・OBSERVER など、カンマ区切り。既定: すべての機能）")
+    parser.add_argument("--roles", default=None, help="ダッシュボードの入力と共通の指標で使う担当のコード（PLANNER・OBSERVER など、カンマ区切り。既定: すべての機能）")
     parser.add_argument("--qgis-now", default="", help="ダッシュボードの表示に渡す QGIS の今（名前 → 値の JSON。聞かれるたびに読み直す。QGIS なし。ブラウザのテスト用）")
     parser.add_argument("--etl-fake", action="store_true",
                         help="空間 ETL を ArcGIS Pro の代わりに偽の ArcPy（mikage/tests/fake_arcpy_etl.py の見本のデータ）で動かす（ブラウザのテスト用）")
@@ -1073,14 +1073,14 @@ def main(argv: Optional[list] = None) -> None:
     store = FeedStore(args.feed_store or os.path.join(gettempdir(), f"mikage-feed-{os.getpid()}.sqlite"))
     # 新着画像's thumbnails (a URL each, no sign-in here) follow redirects as MIKAGE's own thumbnails do; the check of #545 is the background maps'.
     feed = Feed(PlainEnv(settings, ask, lambda url: _fetch_directly(url, lambda _target: True)), store)
+    roles = [c.strip() for c in args.roles.split(",") if c.strip()] if args.roles is not None else None
+    dashboards = Dashboards(PlainDashboardEnv(settings, ask, roles, user_teams))
     words = None
     if args.words:
         from .dashboard_words import canned
 
         with open(args.words, encoding="utf-8-sig") as f:
             words = canned(json.load(f))
-    roles = [c.strip() for c in args.roles.split(",") if c.strip()] if args.roles is not None else None
-    dashboards = Dashboards(PlainDashboardEnv(settings, ask, roles, user_teams))
     out = args.export_folder or os.path.join(gettempdir(), f"mikage-plan-files-{os.getpid()}")
     inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out,
                                   lambda url, name, data: _upload_directly(url, name, data, args.token)))
