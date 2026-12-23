@@ -54,7 +54,7 @@ def test_what_the_model_is_told_first_is_the_same_for_every_ask():
     one, two = (dp.messages_of("指示", dp.ask_of(b)) for b in (_body(), _body(question="地図に", part="地図", among=["観測記録"])))
     assert one == two
     assert one[0]["content"].startswith("指示\n\n部品の一覧:\n- 棒グラフ: 項目ごとの数の比較\n- 地図: 記録の位置\n- 表\n- 衛星の位置\n- 該当なし: ")
-    assert "\n- 観測記録: 1つが1行\n- 通報: 1件が1行\n" in one[0]["content"]
+    assert "\n- 観測記録: 1つが1行。列は 撮像日時・種別・活動・長さ\n- 通報: 1件が1行。列は 通報の種類\n" in one[0]["content"]
     # The examples: a person's turn, the model's, …, ended by the model's.
     assert [m["role"] for m in one[1:]] == ["user", "assistant"] * (len(one) // 2)
 
@@ -143,3 +143,14 @@ def test_the_servers_address():
         assert status == 404 and "部品を提案しない" in body.decode()
     finally:
         s.stop()
+
+
+def test_the_data_are_told_with_their_columns():
+    # (2026-12-23: without them 「平均のオフナディア角」 was looked for in 観測記録, 18 of 24 asks right.)
+    many = [{"name": f"列{i}", "kind": "text"} for i in range(dp.LISTED_COLUMNS + 3)]
+    ask = dp.ask_of({"parts": PARTS, "prime": True, "data": [*DATA, {"name": "広い表", "columns": many}, {"name": "列なし", "about": "1件が1行"}]})
+    told = dp.messages_of(dp.PROMPT, ask)[0]["content"].splitlines()
+    assert "- 通報: 1件が1行。列は 通報の種類" in told
+    assert "- 列なし: 1件が1行" in told
+    wide = next(line for line in told if line.startswith("- 広い表"))
+    assert wide.endswith(f"・列{dp.LISTED_COLUMNS - 1}・…")

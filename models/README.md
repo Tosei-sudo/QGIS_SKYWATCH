@@ -74,6 +74,24 @@ Windows 版の zip の ONNX Runtime GenAI（Windows ML 版）は、DirectML で 
 
 **gpt-oss-20b は DirectML では動かせない**: builder は DirectML では MoE の専門家（重みの 9 割）を int4 で持てず（int4 の MoE は CPU・CUDA・WebGPU だけ）、fp16 に広げて書く。できるモデルは約 40 GB で、PC の GPU には載らない。gpt-oss-20b を GPU で動かすなら、下の「[gpt-oss-20b を使うとき](#gpt-oss-20b-を使うとき)」の llama.cpp のサーバーを、社内の GPU サーバーか、その PC で動かす。
 
+## 部品の提案のモデル（3〜4B 級）
+
+統合データ分析のダッシュボードの「どう見せたい？」（`textAssist.tasks.dashboardPart`、[説明](../docs/features/analysis.md#どう見せたいdashboardpart)）は、部品・データ・列の一覧から選ぶだけなので 3〜4B 級で足りる。上の sarashina 3B では外れが多い（72 の頼みで 26）。大きいのでここには置かない。
+
+| モデル | 大きさ | 使うメモリー | 当たり |
+|---|---|---|---|
+| [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it)（Google、Apache 2.0）おすすめ | 5.6 GB | 約 8 GB | @@E4B@@ |
+| [Ministral 3 3B](https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512)（Mistral AI、Apache 2.0）軽くするなら | 2.1 GB | 約 5 GB | @@MIN@@ |
+
+**Gemma 4 E4B の作り方**（2026-12-23、Linux の CPU で確かめた。Windows では未確認）。ONNX Runtime GenAI 0.20 の builder は E4B を変換できないので、onnx-community の ONNX（Transformers.js 用）を 1 つのモデルにまとめる:
+
+1. `python -m pip install onnx numpy huggingface_hub`
+2. 元を落とす（約 5.6 GB）: `python -c "from huggingface_hub import snapshot_download as d; d('onnx-community/gemma-4-E4B-it-ONNX', local_dir='gemma-4-e4b-onnx', allow_patterns=['*.json', '*.jinja', 'onnx/embed_tokens_q4.onnx*', 'onnx/decoder_model_merged_q4.onnx*'])"`
+3. `python scripts/make_gemma_e4b.py gemma-4-e4b-onnx gemma-4-e4b-int4`
+4. できたフォルダーを共有フォルダーに置いて `"e4b": "\\\\fileserver\\gis\\models\\gemma-4-e4b-int4"`、タスクに `"dashboardPart": "e4b"`
+
+社内サーバー（llama.cpp・vLLM など OpenAI 互換）でも動く。このときは `{ "url", "model" }` で書き、答えは JSON の形（`response_format`）で一覧の名前に絞らせる。Ministral 3 3B は GGUF（Q4）を llama.cpp で動かして確かめた。ONNX への変換は未確認なので、使うならサーバーで。
+
 ## 「ミカゲと話す」のモデル（9B 級）
 
 「ミカゲと話す」（`textAssist.tasks.chat`。2026-11-28 までの「データに質問」の `dataChat` と「文で操作」の `command` をまとめた）は表の質問を SQL にするので、上の 3B では足りない（検討の 30 問で 3B は 2 問、Qwen3.5-9B は 24〜26 問が正しい SQL。操作の頼みは 32 文のうち 31 文。[ミカゲと話す](../docs/features/analysis.md#ミカゲと話すchat)）。9B は 5.7 GB と大きく、LFS の枠に入らないのでここには置かない。どちらかで用意する:

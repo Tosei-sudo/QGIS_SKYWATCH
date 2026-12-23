@@ -46,6 +46,8 @@ MAX_QUESTION = 200
 MAX_PARTS, MAX_DATA, MAX_COLUMNS = 120, 40, 60
 #: The longest name and description of them (longer descriptions are cut).
 MAX_NAME, MAX_ABOUT = 120, 120
+#: How many of a data's columns are named in the list of the data (what tells 画像 with オフナディア角 from 観測記録).
+LISTED_COLUMNS = 16
 #: How many parts are answered (the first and two others).
 CANDIDATES = 3
 #: What the model answers when no part fits (offered with the parts, never shown as one).
@@ -113,6 +115,12 @@ class Data:
     name: str
     about: str = ""
     columns: tuple[Column, ...] = ()
+
+    @property
+    def said(self) -> str:
+        """Its line in the list of the data: what a row is, and the first columns."""
+        names = [c.name for c in self.columns[:LISTED_COLUMNS]] + (["…"] if len(self.columns) > LISTED_COLUMNS else [])
+        return self.name + (f": {self.about}" if self.about else "") + (f"。列は {'・'.join(names)}" if names else "")
 
 
 @dataclass(frozen=True)
@@ -222,7 +230,7 @@ def messages_of(prompt: str, ask: Ask) -> list[Message]:
     lines = [prompt, "", "部品の一覧:", *(f"- {n}: {about}" if about else f"- {n}" for n, about in ask.parts if n != NONE),
              f"- {NONE}: 衛星画像の判読・撮像の仕事のデータでは作れない頼み"]
     if ask.data:
-        lines += ["", "データの一覧:", *(f"- {d.name}: {d.about}" if d.about else f"- {d.name}" for d in ask.data)]
+        lines += ["", "データの一覧:", *(f"- {d.said}" for d in ask.data)]
     messages: list[Message] = [{"role": "system", "content": "\n".join([*lines, "", RULE])}]
     for turns in EXAMPLES:
         messages += [{"role": "assistant" if i % 2 else "user", "content": t} for i, t in enumerate(turns)]
