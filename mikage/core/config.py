@@ -80,7 +80,7 @@ from .external_apps import ExternalApp, external_apps_of
 from .browser import DEFAULT as DEFAULT_BROWSER, browser_of
 from .util import is_number
 
-#: 統合データ分析's port on 127.0.0.1 (`analysisPort`): one for everybody, so that a dashboard's link opens on any PC
+#: 統合データ分析's port on 127.0.0.1 (`analysisPort`): one for everybody, so that its address and a dashboard's link open on any PC
 #: (shapeReceiver's is the one before).
 ANALYSIS_PORT = 47632
 
@@ -232,7 +232,7 @@ class PluginConfig:
     analysis_cache_minutes: float = ANALYSIS_CACHE_MINUTES
     #: `dashboards`: the table of 統合データ分析's dashboards (TBL_DASHBOARD, core/dashboards.py); None: no dashboards.
     dashboards: Optional[EsriSource] = None
-    #: `analysisPort`: the port of 統合データ分析's server on 127.0.0.1 (the same on every PC: the dashboards' links).
+    #: `analysisPort`: the port of 統合データ分析's server on 127.0.0.1 (the same on every PC: its address, the dashboards' links).
     analysis_port: int = ANALYSIS_PORT
     #: `analysisTables`: tables 統合データ分析 reads besides MIKAGE's (database views' services, core/analysis_tables.py).
     analysis_tables: list[AnalysisTable] = field(default_factory=list)

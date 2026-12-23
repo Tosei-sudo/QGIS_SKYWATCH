@@ -218,8 +218,8 @@ def no_preload(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_analysis_autostart(monkeypatch):
-    """統合データ分析's server does not start with every plugin test's settings file (`dashboards` in the mock's;
-    tests/test_qgis_dashboards.py turns it on)."""
+    """統合データ分析's server does not start with every plugin test's settings file
+    (tests/test_qgis_mock_esri.py turns it on)."""
     try:
         from mikage.qgis_io import analysis_web
     except ImportError:  # no QGIS

@@ -160,16 +160,21 @@ def test_the_analysis_page_reads_through_mikage(plugin, monkeypatch):
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
     p.open_analysis_web()
     url = opened[0]
-    assert url.startswith("http://127.0.0.1:") and url.endswith("/")
+    assert url == f"http://127.0.0.1:{p.analysis_web.server.port}/"
+    from_page = {"Sec-Fetch-Site": "same-origin"}
+
+    def page_settings():
+        return json.loads(urllib.request.urlopen(urllib.request.Request(url + "mikage/config", headers=from_page), timeout=10).read())
+
     assert b'name="mikage-analysis-version"' in urllib.request.urlopen(url, timeout=10).read()
-    settings_value = json.loads(urllib.request.urlopen(url + "mikage/config", timeout=10).read())
+    settings_value = page_settings()
     assert settings_value["name"] == "config.mock.jsonc" and settings_value["problem"] == ""
     # The person's 時刻の表示, asked each time the page opens (2026-12-15).
     assert settings_value["timeZone"] == "jst"
     from mikage.core import time_display
 
     time_display.choose("utc")
-    assert json.loads(urllib.request.urlopen(url + "mikage/config", timeout=10).read())["timeZone"] == "utc"
+    assert page_settings()["timeZone"] == "utc"
     time_display.choose("jst")
     store = settings_value["config"]["observationStores"][0]
     layer = (store["url"] if isinstance(store, dict) else store).split("?")[0].rstrip("/")
@@ -177,7 +182,7 @@ def test_the_analysis_page_reads_through_mikage(plugin, monkeypatch):
 
     def post(target, params):
         body = json.dumps({"url": target, "params": params}).encode()
-        request = urllib.request.Request(url + "mikage/esri", data=body, headers={"Content-Type": "application/json"})
+        request = urllib.request.Request(url + "mikage/esri", data=body, headers={"Content-Type": "application/json", **from_page})
         try:
             with urllib.request.urlopen(request, timeout=30) as reply:
                 return reply.status, json.loads(reply.read())
@@ -198,9 +203,9 @@ def test_the_analysis_page_reads_through_mikage(plugin, monkeypatch):
     assert opened[1] == url
 
 
-def test_dashboards_start_the_server_with_the_settings_and_are_saved_by_mikage(plugin, monkeypatch):
-    """ダッシュボード: with `dashboards` in the settings file the server starts at once (on analysisPort, else a free port), so a
-    shared link opens without opening the page first; the page's saves are written by MIKAGE (off QGIS's main thread)."""
+def test_the_server_starts_with_the_settings_and_dashboards_are_saved_by_mikage(plugin, monkeypatch):
+    """The server starts with the settings file (on analysisPort, else a free port), so the page's address and a dashboard's
+    shared link open without MIKAGE's menu; the page's saves are written by MIKAGE (off QGIS's main thread)."""
     import http.client
     import json
 
@@ -216,7 +221,7 @@ def test_dashboards_start_the_server_with_the_settings_and_are_saved_by_mikage(p
 
     def ask(method, path, body=None, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", server.port, timeout=30)
-        h = {"Host": f"127.0.0.1:{server.port}", **(headers or {})}
+        h = {"Host": f"127.0.0.1:{server.port}", "Sec-Fetch-Site": "same-origin", **(headers or {})}
         if body is not None:
             h["Content-Type"] = "application/json"
         c.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers=h)
@@ -228,9 +233,9 @@ def test_dashboards_start_the_server_with_the_settings_and_are_saved_by_mikage(p
     layout = {"format": "mikage-dashboard", "version": 1, "panels": []}
 
     def work():
-        saved = ask("POST", f"/{server.token}/mikage/dashboards/save", {"title": "観測の様子", "layout": layout})
+        saved = ask("POST", "/mikage/dashboards/save", {"title": "観測の様子", "layout": layout})
         answers["saved"] = json.loads(saved[2])
-        answers["list"] = json.loads(ask("GET", f"/{server.token}/mikage/dashboards/list")[2])
+        answers["list"] = json.loads(ask("GET", "/mikage/dashboards/list")[2])
         answers["link"] = ask("GET", f"/dashboard/{answers['saved']['item']['id']}")
 
     threading.Thread(target=work, daemon=True).start()
@@ -252,9 +257,9 @@ def test_dashboards_start_the_server_with_the_settings_and_are_saved_by_mikage(p
     from mikage.ui.dashboard_map import SENDER
     from mikage.qgis_io.link_shapes_io import SENDER_PROPERTY
 
-    assert json.loads(ask("GET", f"/{server.token}/mikage/config")[2])["qgisMap"] is True
+    assert json.loads(ask("GET", "/mikage/config")[2])["qgisMap"] is True
     shown = {}
-    threading.Thread(target=lambda: shown.update(answer=ask("POST", f"/{server.token}/mikage/dashboards/show",
+    threading.Thread(target=lambda: shown.update(answer=ask("POST", "/mikage/dashboards/show",
                                                             {"title": "観測記録の場所", "shapes": ["POINT (139.7 35.6)", "POINT (139.8 35.7)"]})),
                      daemon=True).start()
     assert wait_for(lambda: "answer" in shown, 30000)

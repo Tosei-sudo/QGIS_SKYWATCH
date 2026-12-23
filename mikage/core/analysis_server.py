@@ -5,10 +5,19 @@ a small web server inside MIKAGE that gives the browser the bundled page
 that page through MIKAGE's own requests (its sign-in, proxy and time zones),
 so the page needs neither a sign-in of its own nor the servers' CORS settings.
 
-* This PC only: bound to 127.0.0.1 on a free port. Every address starts with
-  a word made anew each time the server starts (`/<token>/`), and the Host
-  header must be 127.0.0.1:<port>, so a page of another site can neither
-  guess the addresses nor reach them by a name that points here.
+* This PC only: bound to 127.0.0.1, always at the same address
+  (http://127.0.0.1:<analysisPort>/), so that an open page and a bookmark work
+  on after QGIS starts again (2026-12-23, tsudo 「合言葉の仕組み、QGIS立ち上げ直した
+  ときとかめんどくさい」: until then every address began with a word made anew
+  each time the server started). The page itself holds no data; what it asks
+  (`/mikage/…`) is answered to the page only: the browser says which page a
+  request comes from (Sec-Fetch-Site must be same-origin; a page cannot write
+  that header), and the Host header must be 127.0.0.1:<port>, so a page of
+  another site can neither ask nor reach these addresses by a name that points
+  here. Another program of this PC is not kept out (nor did the word: a
+  dashboard's link gave it to whoever asked).
+* The port taken (another QGIS, or the one before still closing): any free one
+  at first, and the settings' port as soon as it is free (TAKE_OVER_SECONDS).
 * Read only: `mikage/esri` passes a layer's information and its `query`, for
   the layers and tables of the settings file only. applyEdits and every other
   operation are refused here, whatever the page sends.
@@ -37,11 +46,11 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
 * ダッシュボード (2026-12-17): `mikage/dashboards/…` lists, reads and saves the
   page's dashboards in the settings' `dashboards` table (core/dashboards.py:
   MIKAGE writes that table only, and only its user's own rows). A dashboard's
-  link `/dashboard/<ID>` (the one address without the word, so that it is the
-  same on every PC: the port is the settings' `analysisPort`) answers nothing
-  but a move to this server's page on that dashboard, and only to the
-  browser's own navigation (Sec-Fetch-Dest document): never to another page's
-  fetch, image or frame. Its Host may be `localhost` too.
+  link `/dashboard/<ID>` (the same on every PC: the port is the settings'
+  `analysisPort`) answers nothing but a move to this server's page on that
+  dashboard, and only to the browser's own navigation (Sec-Fetch-Dest
+  document): never to another page's fetch, image or frame. Its Host may be
+  `localhost` too, as the page's (moved to 127.0.0.1, the page's own origin).
 * 言葉で作る (2026-12-19): `mikage/words` has 「ミカゲと話す」's model write a
   dashboard panel's SQL from words (core/dashboard_words.py); the page runs it.
 * ArcGIS へ直接 (2026-12-19): `mikage/token` tells the page how to read a
@@ -59,23 +68,24 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   (core/dash_views): what the page cannot read by itself (what QGIS has open, pictures
   MIKAGE makes from the image files, files and feeds without CORS), read only; a
   picture is answered as its bytes and never kept by the browser.
-* Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
-  (JSON: name, config, problem, timeZone, words: whether 言葉で作る is
+* Addresses: `/` the page; `/mikage/alive` {server, page}: which start of the server this is and
+  the version of its page (an open page asks it now and then: QGIS closed, started again, MIKAGE updated);
+  `/mikage/config` the settings (JSON: server, name, config, problem, timeZone, words: whether 言葉で作る is
   offered, inputs: whether the dashboards' 入力 can write, views: whether their 表示 parts
-  can ask MIKAGE); `/<token>/mikage/esri` POST JSON
+  can ask MIKAGE); `/mikage/esri` POST JSON
   {url, params} → the server's JSON, or {error: {code, message}};
-  `/<token>/mikage/base?u=<url>` GET → the background map's bytes;
-  `/<token>/mikage/feed/<what>` GET or POST JSON → core/feed.Feed;
-  `/<token>/mikage/dashboards/<what>` GET or POST JSON → core/dashboards.Dashboards;
-  `/<token>/mikage/input/<part>/<what>` GET or POST JSON → core/dash_inputs.Inputs;
-  `/<token>/mikage/view/<part>/<what>` GET or POST JSON → core/dash_views.Views (JSON, or a picture's bytes);
-  `/<token>/mikage/etl/<what>` GET or POST JSON → core/spatial_etl_jobs.EtlJobs (空間 ETL: 一覧・試し実行・.sd 作り,
+  `/mikage/base?u=<url>` GET → the background map's bytes;
+  `/mikage/feed/<what>` GET or POST JSON → core/feed.Feed;
+  `/mikage/dashboards/<what>` GET or POST JSON → core/dashboards.Dashboards;
+  `/mikage/input/<part>/<what>` GET or POST JSON → core/dash_inputs.Inputs;
+  `/mikage/view/<part>/<what>` GET or POST JSON → core/dash_views.Views (JSON, or a picture's bytes);
+  `/mikage/etl/<what>` GET or POST JSON → core/spatial_etl_jobs.EtlJobs (空間 ETL: 一覧・試し実行・.sd 作り,
   docs/spatial-etl.md; JSON, or an .sd's bytes);
-  `/<token>/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
-  `/<token>/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
+  `/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
+  `/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
   (core/analysis_direct.py; the settings' layers and its portals' Web Maps only, the web tool 「日次の計算」 of
   `dailyService` when it is used (daily_covers), or with base the settings' background maps);
-  `/dashboard/<ID>` → 302 to `/<token>/#dashboard/<ID>`.
+  `/dashboard/<ID>` → 302 to `/#dashboard/<ID>`.
 
 Plain Python: the plugin gives the page, the settings and how to ask
 (qgis_io/analysis_web.py). `python3 -m mikage.core.analysis_server --page …
@@ -86,10 +96,14 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import re
 import secrets
+import socket
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -132,7 +146,13 @@ TOKEN = "/mikage/token"
 WEBMAP_ITEM = re.compile(r"^(https?://[^\s?#/]+)(?:/[^\s?#]*?)?/sharing/rest/content/items/[0-9a-f]{32}(?:/data)?$", re.IGNORECASE)
 #: The most layers and services learned from Web Maps (a map names tens; many is not a map).
 MAX_MAP_LAYERS = 2000
-#: A dashboard's link (no word: the same on every PC), its id (core/dashboards.clean_id).
+#: Whether the server is there, which start of it, and its page's version.
+ALIVE = "/mikage/alive"
+#: The page's version, as its build writes it (scripts/import_mikage_analysis.py).
+PAGE_VERSION = re.compile(rb'<meta name="mikage-analysis-version" content="([^"]*)"')
+#: How often a server on another port tries the settings' port again (the QGIS that held it was closed).
+TAKE_OVER_SECONDS = 3.0
+#: A dashboard's link (the same on every PC), its id (core/dashboards.clean_id).
 SHARE = re.compile(r"^/dashboard/([A-Za-z0-9_-]{1,64})/?$")
 
 
@@ -435,42 +455,74 @@ class AnalysisServer:
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
         self.dashboards, self.words, self.route, self.inputs, self.views = dashboards, words, route, inputs, views
         self.etl = etl
-        self.token = secrets.token_urlsafe(18)
+        #: This start of the server (the page sees that QGIS was started again). Not a secret.
+        self.id = secrets.token_hex(8)
+        self._page_version: Optional[str] = None
         #: Addresses named by the styles read here (sources, tiles, sprites, glyphs).
         self._learned = BaseRoots()
         #: Layers and services named by the Web Maps read here (web_map_layers), and those maps' data URLs.
         self._map_layers: set[str] = set()
         self._maps: set[str] = set()
         self._lock = threading.Lock()
+        #: The ports listened on: the settings', and the free one it began on when that was taken (its pages stay open).
+        self._listening: list[_Server] = []
+        self._stopped = threading.Event()
         try:
-            self._httpd = _Server(("127.0.0.1", port), _Handler)
+            self._listen(port)
         except OSError:
             if not port:
                 raise
-            # The port asked for is taken (another QGIS): any free one.
-            self._httpd = _Server(("127.0.0.1", 0), _Handler)
-        self._httpd.owner = self
-        self._thread = threading.Thread(target=self._httpd.serve_forever, args=(0.1,), name="mikage-analysis-server", daemon=True)
-        self._thread.start()
+            # The port asked for is taken (another QGIS): any free one, and that port once it is free.
+            self._listen(0)
+            threading.Thread(target=self._take_over, args=(port,), name="mikage-analysis-port", daemon=True).start()
+
+    def _listen(self, port: int) -> None:
+        """Answers on `port` too (0: any free one), in a thread of its own; raises OSError when it is taken."""
+        httpd = _Server(("127.0.0.1", port), _Handler)
+        httpd.owner = self
+        httpd.thread = threading.Thread(target=httpd.serve_forever, args=(0.1,), name="mikage-analysis-server", daemon=True)
+        with self._lock:
+            if self._stopped.is_set():
+                httpd.server_close()
+                return
+            self._listening.insert(0, httpd)
+            httpd.thread.start()
+
+    def _take_over(self, port: int) -> None:
+        """Waits for the settings' port (the QGIS that held it closed), so that the page's address answers on this PC."""
+        while not self._stopped.wait(TAKE_OVER_SECONDS):
+            try:
+                return self._listen(port)
+            except OSError:
+                continue
 
     @property
     def port(self) -> int:
-        return self._httpd.server_address[1]
+        """The page's port: the settings' once it is held."""
+        return self._listening[0].port
 
     @property
     def url(self) -> str:
-        """The page's address (with the word that lets it in)."""
-        return f"http://127.0.0.1:{self.port}/{self.token}/"
-
-    @property
-    def origin(self) -> str:
-        """The page's origin as the browser sends it as the referer of its requests to the servers (never the word)."""
+        """The page's address (the same each time, on the settings' port)."""
         return f"http://127.0.0.1:{self.port}/"
 
+    def page_version(self) -> str:
+        """The version of the page given (its build's), read once."""
+        if self._page_version is None:
+            m = PAGE_VERSION.search(self.page())
+            self._page_version = m.group(1).decode("utf-8") if m else ""
+        return self._page_version
+
     def stop(self) -> None:
-        self._httpd.shutdown()
-        self._httpd.server_close()
-        self._thread.join(5)
+        with self._lock:
+            self._stopped.set()
+            listening = list(self._listening)
+        for httpd in listening:
+            httpd.shutdown()
+            httpd.server_close()
+            # A browser keeps its connections open: a page would go on with this server after MIKAGE is loaded again.
+            httpd.drop_connections()
+            httpd.thread.join(5)
 
     def layers(self) -> set[str]:
         """The settings' layers and tables, and those named by the Web Maps read here (lower case)."""
@@ -518,16 +570,57 @@ class AnalysisServer:
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
-    # A port another program holds is never shared (Windows lets SO_REUSEADDR take it over).
-    allow_reuse_address = False
+    # A port another program holds is never shared (Windows lets SO_REUSEADDR take it over; elsewhere it only lets a port
+    # be taken again at once after its server closed).
+    allow_reuse_address = os.name != "nt"
     owner: AnalysisServer
+    thread: threading.Thread
+
+    def __init__(self, address: tuple[str, int], handler: type) -> None:
+        self._connections: set[socket.socket] = set()
+        self._connections_lock = threading.Lock()
+        super().__init__(address, handler)
+
+    @property
+    def port(self) -> int:
+        return self.server_address[1]
+
+    @property
+    def origin(self) -> str:
+        """The page's origin on this port, as the browser sends it (Origin; with a slash after it, the referer of its requests to the servers)."""
+        return f"http://127.0.0.1:{self.port}"
 
     def server_bind(self) -> None:
-        import socket
-
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # (Not HTTPServer's: it asks the name of this PC, which may wait for a DNS server.)
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.port
+
+    def process_request(self, request, client_address) -> None:
+        with self._connections_lock:
+            self._connections.add(request)
+        super().process_request(request, client_address)
+
+    def shutdown_request(self, request) -> None:
+        with self._connections_lock:
+            self._connections.discard(request)
+        super().shutdown_request(request)
+
+    def drop_connections(self) -> None:
+        """Ends the connections still open (each one's thread then ends)."""
+        with self._connections_lock:
+            still = list(self._connections)
+        for request in still:
+            try:
+                request.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def handle_error(self, request, client_address) -> None:
+        """A connection the browser or stop() ended is no error to report; anything else as usual."""
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -546,7 +639,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", extra.pop("Cache-Control", "no-store"))
         self.send_header("X-Content-Type-Options", "nosniff")
-        # The page's address carries the word: never sent to the sites of the background maps.
+        # Which dashboard is open (the page's address) is not told to the sites of the background maps.
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         for k, v in extra.items():
@@ -565,42 +658,52 @@ class _Handler(BaseHTTPRequestHandler):
 
     # ---- who may ask ----------------------------------------------------------------------------------
 
+    def _to(self, address: str) -> None:
+        """Moves the browser to an address of the page's origin."""
+        self._send(302, b"", "text/plain", {"Location": self.server.origin + address})
+
+    def _navigating(self) -> bool:
+        """
+        Whether the browser itself goes there (a link clicked, an address typed, another program), and not another page's
+        fetch, image, script or frame (they could not read the page, but need not reach it either).
+        """
+        return self.headers.get("Sec-Fetch-Dest") in (None, "document")
+
     def _where(self) -> Optional[str]:
-        """The path after `/<token>` ("" for `/<token>`), or None (answered already: not for this server)."""
-        owner = self.server.owner
-        if self.headers.get("Host", "") != f"127.0.0.1:{owner.port}":
+        """The path asked, or None (answered already: not this PC's address, or not the page asking)."""
+        path = urlsplit(self.path).path
+        host = self.headers.get("Host", "")
+        if host == f"localhost:{self.server.port}" and path == "/" and self._navigating():
+            self._to("/")
+            return None
+        if host != f"127.0.0.1:{self.server.port}":
             self._fail(403, "この PC の 127.0.0.1 からのみ接続可能")
             return None
-        path = urlsplit(self.path).path
-        head, _sep, rest = path.lstrip("/").partition("/")
-        if not secrets.compare_digest(head.encode("utf-8"), owner.token.encode("ascii")):
-            self._fail(404, "ない（MIKAGE のメニューから開き直す）")
+        # What the page asks: from the page only. The browser says where a request comes from (the page cannot change it),
+        # so another site's page (cross-site), another port's (same-site) and an address typed (none) get nothing.
+        if path.startswith("/mikage/") and self.headers.get("Sec-Fetch-Site") != "same-origin":
+            self._fail(403, f"統合データ分析のページ（{self.server.origin}/）からのみ使用可能")
             return None
-        return "/" + rest if _sep else ""
+        return path
 
     # ---- the addresses --------------------------------------------------------------------------------
 
     def _share(self) -> bool:
         """
-        A dashboard's link (`/dashboard/<ID>`, no word): a move to the page on
-        that dashboard (its `?name=value` too). True when it was one (answered).
+        A dashboard's link (`/dashboard/<ID>`): a move to the page on that
+        dashboard (its `?name=value` too). True when it was one (answered).
         """
         split = urlsplit(self.path)
         m = SHARE.match(split.path)
         if m is None:
             return False
-        owner = self.server.owner
-        if self.headers.get("Host", "") not in (f"127.0.0.1:{owner.port}", f"localhost:{owner.port}"):
+        if self.headers.get("Host", "") not in (f"127.0.0.1:{self.server.port}", f"localhost:{self.server.port}"):
             self._fail(403, "この PC の 127.0.0.1 からのみ接続可能")
             return True
-        # Only the browser's own navigation (a link clicked, an address typed, another program): never another
-        # page's fetch, image, script or frame (they could not read the page, but need not reach it either).
-        dest = self.headers.get("Sec-Fetch-Dest")
-        if dest is not None and dest != "document":
+        if not self._navigating():
             self._fail(403, "ほかのページからは使用不可")
             return True
-        target = f"http://127.0.0.1:{owner.port}/{owner.token}/#dashboard/{m.group(1)}" + (f"?{split.query}" if split.query else "")
-        self._send(302, b"", "text/plain", {"Location": target})
+        self._to(f"/#dashboard/{m.group(1)}" + (f"?{split.query}" if split.query else ""))
         return True
 
     def do_GET(self) -> None:  # noqa: N802 (the base class's name)
@@ -610,12 +713,12 @@ class _Handler(BaseHTTPRequestHandler):
         if where is None:
             return
         owner = self.server.owner
-        if where == "":
-            self._send(301, b"", "text/plain", {"Location": f"/{owner.token}/"})
-        elif where == "/":
+        if where == "/":
             self._send(200, owner.page(), "text/html; charset=utf-8")
+        elif where == ALIVE:
+            self._json(200, {"server": owner.id, "page": owner.page_version()})
         elif where == "/mikage/config":
-            self._json(200, owner.settings())
+            self._json(200, {**(owner.settings() or {}), "server": owner.id})
         elif where == "/mikage/base":
             self._base()
         elif where.startswith(FEED + "/"):
@@ -682,7 +785,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._fail(404, "この MIKAGE は空間 ETL を動かさない（MIKAGE の「統合データ分析（ブラウザ）」から開き直す）")
         query = parse_qs(urlsplit(self.path).query)
         try:
-            status, value = etl.handle(method, path, query, body, self.server.owner.origin)
+            status, value = etl.handle(method, path, query, body, self.server.origin + "/")
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
             return self._json(500, error_value(error))
         if isinstance(value, SdFile):
@@ -722,7 +825,7 @@ class _Handler(BaseHTTPRequestHandler):
         if owner.route is None:
             return self._json(200, {"direct": False, "why": "この MIKAGE はページから直接読ませない"})
         try:
-            value = for_page(owner.route(clean_url(url), body.get("renew") is True, owner.origin), body.get("zones") is True)
+            value = for_page(owner.route(clean_url(url), body.get("renew") is True, self.server.origin + "/"), body.get("zones") is True)
         except Exception as error:  # noqa: BLE001 (read through MIKAGE then, and why)
             value = {"direct": False, "why": error_value(error)["error"]["message"]}
         self._json(200, value)
@@ -750,7 +853,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(500, error_value(error))
         if kind == "json":
             return self._json(status, value)
-        # A thumbnail: kept by this browser while the server runs (its address carries the word).
+        # A thumbnail: kept by this browser for an hour (its address carries which start of the server the page began with).
         self._send(status, value, kind, {"Cache-Control": "private, max-age=3600"})
 
     def _base(self) -> None:
@@ -783,7 +886,7 @@ class _Handler(BaseHTTPRequestHandler):
         kind, body = kind_of(body)
         if kind.startswith("application/json"):
             owner.learn(url, body)
-        # The address carries the word made at the start: kept by this browser only, while the server runs.
+        # Kept by this browser only, for a day.
         self._send(200, body, kind, {"Cache-Control": "private, max-age=86400"})
 
     def do_HEAD(self) -> None:  # noqa: N802
@@ -795,7 +898,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         owner = self.server.owner
         origin = self.headers.get("Origin")
-        if origin is not None and origin != f"http://127.0.0.1:{owner.port}":
+        if origin is not None and origin != self.server.origin:
             return self._fail(403, "ほかのページからは使用不可")
         if where not in ("/mikage/esri", WORDS, TOKEN) and not where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/",
                                                                                ETL + "/")):
