@@ -182,7 +182,7 @@ def test_the_handover_memo_made_kept_and_read_back(mock):
 def request(s, method, path, body=None, headers=None):
     c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=30)
     c.request(method, path, body=json.dumps(body).encode() if body is not None else None,
-              headers={"Host": f"127.0.0.1:{s.port}", **(headers or {})})
+              headers={"Host": f"127.0.0.1:{s.port}", "Sec-Fetch-Site": "same-origin", **(headers or {})})
     r = c.getresponse()
     out = r.status, json.loads(r.read() or b"null")
     c.close()
@@ -194,25 +194,25 @@ def test_the_input_addresses_on_the_server(mock):
     inputs, env = inputs_of(config)
     s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "c", "config": config, "problem": ""}, _ask_directly, inputs=inputs)
     try:
-        status, value = request(s, "GET", f"/{s.token}/mikage/input/state")
+        status, value = request(s, "GET", "/mikage/input/state")
         assert status == 200 and value["parts"]["work"]["ok"]
         image = first_image(env)
         origin = {"Origin": f"http://127.0.0.1:{s.port}"}
-        # Another page cannot have MIKAGE write; without the word, nothing
-        assert request(s, "POST", f"/{s.token}/mikage/input/work/done", {"images": [image]}, {"Origin": "http://evil.example"})[0] == 403
-        assert request(s, "POST", f"/mikage/input/work/done", {"images": [image]}, origin)[0] == 404
-        status, value = request(s, "POST", f"/{s.token}/mikage/input/work/done", {"images": [image]}, origin)
+        # Another page cannot have MIKAGE write; nor a request that is not the page's
+        assert request(s, "POST", "/mikage/input/work/done", {"images": [image]}, {"Origin": "http://evil.example"})[0] == 403
+        assert request(s, "POST", "/mikage/input/work/done", {"images": [image]}, {**origin, "Sec-Fetch-Site": "none"})[0] == 403
+        status, value = request(s, "POST", "/mikage/input/work/done", {"images": [image]}, origin)
         assert status == 200 and value["items"][image]["marked"]
-        status, value = request(s, "POST", f"/{s.token}/mikage/input/work/take", {"image": {}}, origin)
+        status, value = request(s, "POST", "/mikage/input/work/take", {"image": {}}, origin)
         assert status == 400 and "画像 ID" in value["error"]["message"]
         # mikage/esri stays read-only whatever the parts do
-        status, value = request(s, "POST", f"/{s.token}/mikage/esri", {"url": config["imageDone"] + "/applyEdits", "params": {}}, origin)
+        status, value = request(s, "POST", "/mikage/esri", {"url": config["imageDone"] + "/applyEdits", "params": {}}, origin)
         assert status == 403
     finally:
         s.stop()
     plain = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "c", "config": {}, "problem": ""}, lambda u, p: {})
     try:
-        status, value = request(plain, "GET", f"/{plain.token}/mikage/input/state")
+        status, value = request(plain, "GET", "/mikage/input/state")
         assert status == 404 and "書き込まない" in value["error"]["message"]
     finally:
         plain.stop()

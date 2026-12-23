@@ -137,7 +137,7 @@ def server():
 
 
 def token(s, body, **kw):
-    status, _h, raw = request(s, "POST", f"/{s.token}/mikage/token", body, **kw)
+    status, _h, raw = request(s, "POST", "/mikage/token", body, **kw)
     return status, json.loads(raw)
 
 

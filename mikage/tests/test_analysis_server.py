@@ -55,7 +55,9 @@ def server():
 
 def request(s, method, path, body=None, headers=None, host=None):
     c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=10)
-    h = {"Host": host or f"127.0.0.1:{s.port}", **(headers or {})}
+    # As the page asks (the browser says so itself).
+    h = {"Host": host or f"127.0.0.1:{s.port}", "Sec-Fetch-Site": "same-origin", **(headers or {})}
+    h = {k: v for k, v in h.items() if v is not None}
     data = json.dumps(body).encode() if isinstance(body, (dict, list)) else body
     if data is not None:
         h.setdefault("Content-Type", "application/json")
@@ -67,31 +69,73 @@ def request(s, method, path, body=None, headers=None, host=None):
 
 
 def esri(s, url, params=None, **kw):
-    status, _h, body = request(s, "POST", f"/{s.token}/mikage/esri", {"url": url, "params": params or {}}, **kw)
+    status, _h, body = request(s, "POST", "/mikage/esri", {"url": url, "params": params or {}}, **kw)
     return status, json.loads(body)
 
 
-def test_the_page_and_the_settings_need_the_word_in_the_address(server):
-    status, headers, body = request(server, "GET", f"/{server.token}/")
-    assert status == 200 and body.startswith(b"<!doctype html>")
+def test_the_page_is_always_at_the_same_address(server):
+    assert server.url == f"http://127.0.0.1:{server.port}/"
+    # A bookmark, an address typed, a link: the page.
+    for site in ("none", "cross-site", "same-origin", None):
+        status, headers, body = request(server, "GET", "/", headers={"Sec-Fetch-Site": site, "Sec-Fetch-Dest": "document"})
+        assert status == 200 and body.startswith(b"<!doctype html>")
     assert headers["Content-Type"].startswith("text/html") and headers["Referrer-Policy"] == "no-referrer"
-    assert headers["Cache-Control"] == "no-store"
-    status, _h, body = request(server, "GET", f"/{server.token}/mikage/config")
-    assert status == 200 and json.loads(body)["config"] == CONFIG
-    # Without the word (or another one), nothing.
-    assert request(server, "GET", "/")[0] == 404
-    assert request(server, "GET", "/mikage/config")[0] == 404
-    assert request(server, "GET", f"/{server.token}x/mikage/config")[0] == 404
-    # Without the slash: sent to the page's address (its relative addresses need it).
-    status, headers, _b = request(server, "GET", f"/{server.token}")
-    assert status == 301 and headers["Location"] == f"/{server.token}/"
-    assert server.url == f"http://127.0.0.1:{server.port}/{server.token}/"
+    assert headers["Cache-Control"] == "no-store" and headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+    status, _h, body = request(server, "GET", "/mikage/config")
+    assert status == 200 and json.loads(body)["config"] == CONFIG and json.loads(body)["server"] == server.id
+    # An address of the days of the word: nothing there.
+    assert request(server, "GET", "/Zm9vYmFyYmF6cXV4/")[0] == 404
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "none", None])
+@pytest.mark.parametrize("method, path", [
+    ("GET", "/mikage/config"), ("GET", "/mikage/alive"), ("GET", "/mikage/feed/state"), ("GET", "/mikage/dashboards/list"), ("GET", "/mikage/view/state"),
+    ("GET", "/mikage/base?u=x"), ("HEAD", "/mikage/config"), ("POST", "/mikage/esri"), ("POST", "/mikage/token"), ("POST", "/mikage/input/work/done"),
+])
+def test_only_the_page_itself_is_answered(server, site, method, path):
+    """Another site's page (cross-site), another port of this PC (same-site), an address typed (none), or no browser of ours."""
+    status, _h, body = request(server, method, path, {"url": LAYER, "params": {}} if method == "POST" else None, {"Sec-Fetch-Site": site})
+    assert status == 403 and not server.asked
+    assert method == "HEAD" or "統合データ分析のページ" in json.loads(body)["error"]["message"]
+
+
+def test_the_page_sees_which_start_of_the_server_it_talks_to():
+    page = b'<!doctype html><meta name="mikage-analysis-version" content="0.1.0 (abc1234)">'
+    first = AnalysisServer(lambda: page, lambda: {}, lambda u, p: {})
+    port = first.port
+    # (A connection the browser keeps open.)
+    kept = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+
+    def ask():
+        kept.request("GET", "/mikage/alive", headers={"Sec-Fetch-Site": "same-origin"})
+        return json.loads(kept.getresponse().read())
+
+    try:
+        assert ask() == {"server": first.id, "page": "0.1.0 (abc1234)"}
+    finally:
+        first.stop()
+    # Stopped: the connection kept open is ended too (a page would go on with a MIKAGE that was unloaded).
+    with pytest.raises((ConnectionError, http.client.HTTPException)):
+        ask()
+    kept.close()
+    # QGIS again: at once at the same address, and the page sees it is another start.
+    again = AnalysisServer(lambda: page, lambda: {}, lambda u, p: {}, port=port)
+    try:
+        assert again.port == port and again.url == f"http://127.0.0.1:{port}/" and ask()["server"] == again.id != first.id
+    finally:
+        kept.close()
+        again.stop()
 
 
 def test_only_this_pc_by_its_own_address(server):
     # A name that points here (another site's page in the browser) is refused, and so is another site's POST.
-    assert request(server, "GET", f"/{server.token}/", host=f"evil.example:{server.port}")[0] == 403
-    assert request(server, "GET", f"/{server.token}/", host=f"localhost:{server.port}")[0] == 403
+    assert request(server, "GET", "/", host=f"evil.example:{server.port}")[0] == 403
+    assert request(server, "GET", "/mikage/config", host=f"evil.example:{server.port}")[0] == 403
+    # localhost: moved to the page's own address, for the browser itself only.
+    status, headers, _b = request(server, "GET", "/", host=f"localhost:{server.port}", headers={"Sec-Fetch-Dest": "document"})
+    assert status == 302 and headers["Location"] == server.url
+    assert request(server, "GET", "/", host=f"localhost:{server.port}", headers={"Sec-Fetch-Dest": "iframe"})[0] == 403
+    assert request(server, "GET", "/mikage/config", host=f"localhost:{server.port}")[0] == 403
     status, value = esri(server, LAYER, headers={"Origin": "https://evil.example"})
     assert status == 403 and not server.asked
     status, value = esri(server, LAYER, headers={"Origin": f"http://127.0.0.1:{server.port}"})
@@ -136,11 +180,11 @@ def test_failures_go_back_to_the_page_with_the_servers_code(server):
 
 
 def test_requests_it_cannot_read(server):
-    assert request(server, "POST", f"/{server.token}/mikage/esri", b"not json")[0] == 400
-    assert request(server, "POST", f"/{server.token}/mikage/esri", {"params": {}})[0] == 400
-    assert request(server, "POST", f"/{server.token}/mikage/other", {"url": LAYER})[0] == 404
-    assert request(server, "POST", f"/{server.token}/mikage/esri", b"x" * 10, {"Content-Length": str(64 * 1024 * 1024)})[0] == 413
-    assert request(server, "PUT", f"/{server.token}/mikage/esri", {"url": LAYER})[0] == 501
+    assert request(server, "POST", "/mikage/esri", b"not json")[0] == 400
+    assert request(server, "POST", "/mikage/esri", {"params": {}})[0] == 400
+    assert request(server, "POST", "/mikage/other", {"url": LAYER})[0] == 404
+    assert request(server, "POST", "/mikage/esri", b"x" * 10, {"Content-Length": str(64 * 1024 * 1024)})[0] == 413
+    assert request(server, "PUT", "/mikage/esri", {"url": LAYER})[0] == 501
     assert not server.asked
 
 
@@ -244,7 +288,7 @@ def map_server():
 
 
 def route_of(s, url):
-    status, _h, raw = request(s, "POST", f"/{s.token}/mikage/token", {"url": url})
+    status, _h, raw = request(s, "POST", "/mikage/token", {"url": url})
     return status, json.loads(raw)
 
 
@@ -291,16 +335,50 @@ def test_a_web_map_mikage_cannot_read_sends_the_page_through_mikage():
         s.stop()
 
 
-def test_a_port_in_use_gives_another():
+def test_a_port_in_use_gives_another_until_it_is_free(monkeypatch):
+    """Two QGIS: the second answers on a free port, and on the page's address too once the first is closed."""
+    import time
+
+    from mikage.core import analysis_server
+
+    monkeypatch.setattr(analysis_server, "TAKE_OVER_SECONDS", 0.05)
+    routes = []
+
+    def route(url, renew, referer):
+        routes.append(referer)
+        return {"direct": True, "token": "t", "expires": 5}
+
     first = AnalysisServer(lambda: b"", lambda: {}, lambda u, p: {})
+    port = first.port
+    second = AnalysisServer(lambda: b"", lambda: {"config": CONFIG}, lambda u, p: {}, port=port, route=route)
     try:
-        second = AnalysisServer(lambda: b"", lambda: {}, lambda u, p: {}, port=first.port)
-        try:
-            assert second.port != first.port and second.token != first.token
-        finally:
-            second.stop()
+        other = second.port
+        assert other != port and second.url == f"http://127.0.0.1:{other}/"
+        assert json.loads(request(first, "GET", "/mikage/alive")[2])["server"] == first.id
+        first.stop()
+        end = time.monotonic() + 10
+        while second.port != port and time.monotonic() < end:
+            time.sleep(0.02)
+        assert second.url == f"http://127.0.0.1:{port}/"
+        assert json.loads(request(second, "GET", "/mikage/alive")[2])["server"] == second.id
+        # A page opened on the other port goes on there, with its own origin (its tokens are bound to it).
+        for p in (other, port):
+            c = http.client.HTTPConnection("127.0.0.1", p, timeout=10)
+            c.request("POST", "/mikage/token", body=json.dumps({"url": LAYER}),
+                      headers={"Sec-Fetch-Site": "same-origin", "Origin": f"http://127.0.0.1:{p}"})
+            assert c.getresponse().status == 200
+            c.close()
+        assert routes == [f"http://127.0.0.1:{other}/", f"http://127.0.0.1:{port}/"]
     finally:
         first.stop()
+        second.stop()
+    # Closed while it waits for the port: it does not take it afterwards.
+    first = AnalysisServer(lambda: b"", lambda: {}, lambda u, p: {})
+    second = AnalysisServer(lambda: b"", lambda: {}, lambda u, p: {}, port=first.port)
+    second.stop()
+    first.stop()
+    time.sleep(0.2)
+    AnalysisServer(lambda: b"", lambda: {}, lambda u, p: {}, port=first.port).stop()
 
 
 def test_the_bundled_page_is_one_file_with_its_licenses():
@@ -367,7 +445,7 @@ def base_server():
 
 
 def base(s, url):
-    return request(s, "GET", f"/{s.token}/mikage/base?u={quote(url, safe='')}")
+    return request(s, "GET", f"/mikage/base?u={quote(url, safe='')}")
 
 
 def test_background_map_roots_of_the_settings_and_the_built_in_list():
@@ -522,7 +600,7 @@ def test_without_mikage_a_background_map_is_redirected_within_the_settings_only(
 
 
 def test_without_a_fetch_the_background_maps_are_not_passed(server):
-    status, _h, body = request(server, "GET", f"/{server.token}/mikage/base?u=" + quote("https://tiles.example.jp/1/1/1.png", safe=""))
+    status, _h, body = request(server, "GET", "/mikage/base?u=" + quote("https://tiles.example.jp/1/1/1.png", safe=""))
     assert status == 404
 
 

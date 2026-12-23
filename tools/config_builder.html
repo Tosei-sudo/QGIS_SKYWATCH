@@ -3233,7 +3233,7 @@ const SPEC = [
           if (u && !/\/(FeatureServer|MapServer)(\/\d+)?$/i.test(u)) p.push(`${at}: url は …/FeatureServer か …/FeatureServer/3`);
           if (it.name && /\/(FeatureServer|MapServer)$/i.test(u)) p.push(`${at}: name はレイヤーの URL のときだけ`);
         } }) },
-    { key: "analysisPort", label: "統合データ分析のポート", doc: "ダッシュボード", help: "統合データ分析（ブラウザ）のサーバーのポート。ダッシュボードの共有のリンク http://127.0.0.1:<番号>/dashboard/<ID> に入るので、全員同じ番号に。変えたら QGIS を再起動。",
+    { key: "analysisPort", label: "統合データ分析のポート", doc: "ダッシュボード", help: "統合データ分析（ブラウザ）のサーバーのポート。ページのアドレス http://127.0.0.1:<番号>/ とダッシュボードの共有のリンクに入るので、全員同じ番号に。変えたら QGIS を再起動。",
       field: N("analysisPort", "番号", { min: 1024, max: 65535, ph: "47632" }) },
     { key: "analysisDirect", label: "統合データ分析の直接の読み込み", doc: "統合データ分析ブラウザ", help: "統合データ分析（ブラウザ）のページが表をサーバーへ直接読むか。MIKAGE はページ用のトークンを渡すだけで、読み込みが QGIS を通らない（ダッシュボードの自動更新などで MIKAGE が重くならない）。SAML・「設定…」の認証設定・timeZone のある表と、ページから届かないサーバーは MIKAGE を通す。ポータル・ArcGIS Server で許可するオリジンを絞っているときは http://127.0.0.1:47632 を足す。false ですべて MIKAGE を通す。",
       field: B("analysisDirect", "ページから直接読む", { help: "既定 true" }) },

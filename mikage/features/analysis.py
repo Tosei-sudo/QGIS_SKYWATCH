@@ -47,9 +47,9 @@ class Analysis(Feature):
         host.ports.analysis_web = lambda: self
 
     def connect(self) -> None:
-        # ダッシュボード: the server starts with a settings file that has `dashboards` (its shared links open at once).
-        self.context.configChanged.connect(self._start_for_dashboards)
-        self._start_for_dashboards()
+        # The server starts with the settings file: the page's address (a bookmark, a page left open, a dashboard's link) answers at once.
+        self.context.configChanged.connect(self._start_server)
+        self._start_server()
 
     def dock_specs(self) -> dict:
         iface, context, settings, window = self.iface, self.context, self.host.open_settings, self.window()
@@ -174,12 +174,12 @@ class Analysis(Feature):
             host.dash_views = DashViewsWeb(host.dash_inputs)
         return host.dash_views.views
 
-    def _start_for_dashboards(self) -> None:
-        """With `dashboards` in the settings file: the server now (a shared link opens without opening the page first)."""
+    def _start_server(self) -> None:
+        """With a settings file: the server now (the page opens from its address without MIKAGE's menu, 2026-12-23)."""
         from ..qgis_io import analysis_web
 
         config = self.context.config
-        if not analysis_web.AUTOSTART or config is None or config.dashboards is None or not os.path.isfile(analysis_web.PAGE):
+        if not analysis_web.AUTOSTART or config is None or not os.path.isfile(analysis_web.PAGE):
             return
         try:
             self._web().start()
@@ -203,7 +203,7 @@ class Analysis(Feature):
 
     def unload(self) -> None:
         try:
-            self.context.configChanged.disconnect(self._start_for_dashboards)
+            self.context.configChanged.disconnect(self._start_server)
         except (TypeError, RuntimeError):
             pass
         if self.host.analysis_web is not None:

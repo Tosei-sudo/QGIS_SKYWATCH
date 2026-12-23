@@ -508,7 +508,7 @@ def test_saving_renaming_and_deleting_through_the_addresses(feed):
 
 def request(s, method, path, body=None, headers=None):
     c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=10)
-    h = {"Host": f"127.0.0.1:{s.port}", **(headers or {})}
+    h = {"Host": f"127.0.0.1:{s.port}", "Sec-Fetch-Site": "same-origin", **(headers or {})}
     data = json.dumps(body).encode() if body is not None else None
     c.request(method, path, body=data, headers=h)
     r = c.getresponse()
@@ -520,37 +520,37 @@ def request(s, method, path, body=None, headers=None):
 def test_the_feed_addresses_on_the_server(feed):
     s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "c", "config": {}, "problem": ""}, lambda u, p: {}, feed=feed)
     try:
-        status, _h, body = request(s, "GET", f"/{s.token}/mikage/feed/state")
+        status, _h, body = request(s, "GET", "/mikage/feed/state")
         assert status == 200 and json.loads(body)["catalogs"][0]["label"] == "画像"
         origin = {"Origin": f"http://127.0.0.1:{s.port}"}
         # The page's search: MIKAGE's plan (the query the page sends the catalog), what it found (marks), then the cards
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/plan", {"conditions": {"acquired": {"kind": "days", "days": 30}}}, origin)
+        status, _h, body = request(s, "POST", "/mikage/feed/plan", {"conditions": {"acquired": {"kind": "days", "days": 30}}}, origin)
         plan = json.loads(body)
         assert status == 200 and [c["label"] for c in plan["catalogs"]] == ["画像"] and plan["catalogs"][0]["url"] == URL.format("A")
         assert "ACQ >=" in plan["catalogs"][0]["params"]["where"] and plan["catalogs"][0]["fields"]["id"] == "IMG_ID"
         new_oid = next(r["attributes"]["OBJECTID"] for r in feed.test_env.fake.layers[URL.format("A")].rows if r["attributes"]["IMG_ID"] == "NEW")
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/marks",
+        status, _h, body = request(s, "POST", "/mikage/feed/marks",
                                    {"images": [{"key": "id:new", "id": "NEW", "versions": [{"catalog": "画像", "oid": new_oid}]}]}, origin)
         assert status == 200 and json.loads(body)["records"] == {}
-        status, headers, body = request(s, "GET", f"/{s.token}/mikage/feed/thumb?key=id%3Anew")
+        status, headers, body = request(s, "GET", "/mikage/feed/thumb?key=id%3Anew")
         assert status == 200 and headers["Content-Type"] == "image/png" and body.startswith(b"\x89PNG")
-        # Another page cannot command MIKAGE; without the word, nothing.
+        # Another page can neither command MIKAGE nor ask it.
         sources(feed.test_env)
         rows = lambda: [r["attributes"]["IMAGE_ID"] for r in feed.test_env.fake.layers[DONE].rows]  # noqa: E731
-        assert request(s, "POST", f"/{s.token}/mikage/feed/done", {"keys": ["id:new"], "done": True}, {"Origin": "http://evil.example"})[0] == 403
+        assert request(s, "POST", "/mikage/feed/done", {"keys": ["id:new"], "done": True}, {"Origin": "http://evil.example"})[0] == 403
         assert rows() == ["OLD", "NEW"]
-        assert request(s, "GET", "/mikage/feed/state")[0] == 404
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/done", {"keys": ["id:new"], "done": True}, origin)
+        assert request(s, "GET", "/mikage/feed/state", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
+        status, _h, body = request(s, "POST", "/mikage/feed/done", {"keys": ["id:new"], "done": True}, origin)
         assert status == 200 and json.loads(body)["done"]["id:new"] > 0 and rows() == ["OLD", "NEW", "NEW"]
-        status, _h, body = request(s, "GET", f"/{s.token}/mikage/feed/history?days=3650")
+        status, _h, body = request(s, "GET", "/mikage/feed/history?days=3650")
         assert status == 200 and [i["imageId"] for i in json.loads(body)["items"]][0] == "NEW" and json.loads(body)["days"] == 366
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/plan", {"conditions": {"catalog": "ない"}}, origin)
+        status, _h, body = request(s, "POST", "/mikage/feed/plan", {"conditions": {"catalog": "ない"}}, origin)
         assert status == 400 and "ない" in json.loads(body)["error"]["message"]
     finally:
         s.stop()
     plain = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "c", "config": {}, "problem": ""}, lambda u, p: {})
     try:
-        status, _h, body = request(plain, "GET", f"/{plain.token}/mikage/feed/state")
+        status, _h, body = request(plain, "GET", "/mikage/feed/state")
         assert status == 404 and "新着画像" in json.loads(body)["error"]["message"]
     finally:
         plain.stop()

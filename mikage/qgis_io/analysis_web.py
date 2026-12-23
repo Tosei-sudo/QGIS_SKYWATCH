@@ -2,12 +2,14 @@
 「統合データ分析（ブラウザ）」: opens the bundled page of mikage-analysis
 (web/mikage-analysis.html) in the browser (the default one, or Chrome: browser_io.py), served by MIKAGE's small
 web server on this PC (core/analysis_server.py), so it reads with MIKAGE's
-settings file and sign-in. The server starts the first time it is opened (or
-as MIKAGE reads a settings file with `dashboards`, so that a dashboard's shared
-link http://127.0.0.1:<analysisPort>/dashboard/<ID> opens without opening the
-page first) and stops when the plugin is unloaded. It listens on the settings
-file's `analysisPort` (47632 when not set: the same on every PC, so the links
-work on each one); another free port when that one is taken. The page's
+settings file and sign-in. The server starts as MIKAGE reads a settings file
+(without one, the first time the page is opened) and stops when the plugin is
+unloaded: the page's address http://127.0.0.1:<analysisPort>/ is always the
+same, so a bookmark, a page left open while QGIS starts again and a dashboard's
+shared link …/dashboard/<ID> work without MIKAGE's menu. It listens on the
+settings file's `analysisPort` (47632 when not set: the same on every PC, so
+the links work on each one); while that one is taken (another QGIS), on another
+free port. The page's
 background maps are read through MIKAGE too (QGIS's network: its proxy and the
 portal sign-in). The page reads the layers itself, from the browser, with
 tokens MIKAGE gives it (core/analysis_direct.py: MIKAGE's process does not
@@ -34,7 +36,7 @@ from .settings import _without_tokens, auth_for, cached_config
 
 #: The page (scripts/import_mikage_analysis.py copies it from a build of mikage-analysis).
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "mikage-analysis.html")
-#: Start the server as a settings file with `dashboards` is read (the tests turn it off: tests/conftest.py).
+#: Start the server as a settings file is read (the tests turn it off: tests/conftest.py).
 AUTOSTART = True
 
 

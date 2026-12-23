@@ -122,26 +122,26 @@ def server():
 
 def test_on_the_pages_server_json_and_pictures_never_kept(server):
     s = server
-    status, headers, body = request(s, "GET", f"/{s.token}/mikage/view/state")
+    status, headers, body = request(s, "GET", "/mikage/view/state")
     assert status == 200 and json.loads(body)["parts"]["hello"]["ok"]
-    status, headers, body = request(s, "GET", f"/{s.token}/mikage/view/hello/hello?name=%E8%A1%9B%E6%98%9F")
+    status, headers, body = request(s, "GET", "/mikage/view/hello/hello?name=%E8%A1%9B%E6%98%9F")
     assert status == 200 and json.loads(body)["name"] == "衛星"
-    status, headers, body = request(s, "GET", f"/{s.token}/mikage/view/hello/tile.png")
+    status, headers, body = request(s, "GET", "/mikage/view/hello/tile.png")
     assert status == 200 and body == PNG and headers["Content-Type"] == "image/png" and headers["Cache-Control"] == "no-store"
-    status, headers, body = request(s, "GET", f"/{s.token}/mikage/view/hello/tile.png?size=huge")
+    status, headers, body = request(s, "GET", "/mikage/view/hello/tile.png?size=huge")
     assert status == 400 and json.loads(body)["error"]["message"] == "大きすぎる"
-    # A POST only from the page itself; the word in the address always
+    # Only the page itself
     origin = {"Origin": f"http://127.0.0.1:{s.port}"}
-    assert request(s, "POST", f"/{s.token}/mikage/view/hello/hello", {"ids": [1]}, {"Origin": "http://evil.example"})[0] == 403
-    assert request(s, "POST", "/mikage/view/hello/hello", {"ids": [1]}, origin)[0] == 404
-    status, _h, body = request(s, "POST", f"/{s.token}/mikage/view/hello/hello", {"ids": [1]}, origin)
+    assert request(s, "POST", "/mikage/view/hello/hello", {"ids": [1]}, {"Origin": "http://evil.example"})[0] == 403
+    assert request(s, "POST", "/mikage/view/hello/hello", {"ids": [1]}, {**origin, "Sec-Fetch-Site": "cross-site"})[0] == 403
+    status, _h, body = request(s, "POST", "/mikage/view/hello/hello", {"ids": [1]}, origin)
     assert status == 200 and json.loads(body)["body"] == {"ids": [1]}
 
 
 def test_a_server_without_the_window_says_why():
     s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "c.json", "config": CONFIG, "problem": ""}, lambda url, params: {})
     try:
-        status, _h, body = request(s, "GET", f"/{s.token}/mikage/view/state")
+        status, _h, body = request(s, "GET", "/mikage/view/state")
         assert status == 404 and "表示の部品を出さない" in json.loads(body)["error"]["message"]
     finally:
         s.stop()

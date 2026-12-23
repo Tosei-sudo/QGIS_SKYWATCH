@@ -367,8 +367,8 @@ def test_the_page_gets_a_token_for_the_tool_only_when_it_is_used():
     try:
         def token(url):
             c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=10)
-            c.request("POST", f"/{s.token}/mikage/token", body=json.dumps({"url": url}),
-                      headers={"Host": f"127.0.0.1:{s.port}", "Content-Type": "application/json"})
+            c.request("POST", "/mikage/token", body=json.dumps({"url": url}),
+                      headers={"Host": f"127.0.0.1:{s.port}", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json"})
             r = c.getresponse()
             return r.status, json.loads(r.read())
 
