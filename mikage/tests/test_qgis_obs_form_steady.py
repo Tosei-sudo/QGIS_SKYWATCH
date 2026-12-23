@@ -142,6 +142,7 @@ def test_recording_stops_after_a_record_only_when_chosen(plugin):
     assert not dock.stop_after_check.isChecked() and not obs_prefs.stop_after_record()
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert dock.active and dock.canvas.mapTool() is dock.tool and len(dock.book.living()) == 1
     # On (「管理 ▸ 設定」, kept per PC): the record saved, recording stops and the map's tool is back.
@@ -185,6 +186,7 @@ def test_the_map_has_the_keys_after_a_record_not_the_next_box_of_the_window(plug
     dock.map_clicked(139.7, 35.6, None)
     settle()
     assert QApplication.focusWidget() is dock.object_input
+    dock.kind_input.setText("船舶")
     QTest.keyClick(dock.object_input, Qt.Key.Key_Return)
     settle()
     assert not dock.form.isVisible() and len(dock.book.living()) == 1
