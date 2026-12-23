@@ -1,5 +1,5 @@
 """
-The help's picture of 観測記録 with AI results (images/obs-ai.png: the map and the dock side by side), from the real dock
+The help's picture of 観測記録 with AI results (images/obs-ai.png: the map over the dock), from the real dock
 and map canvas with made-up images and results. Unlike make_shots.py it needs no QGIS window, only its Python:
 
     QT_QPA_PLATFORM=offscreen /usr/bin/python3 scripts/help_shots/obs_ai.py [the folder to write in]
@@ -38,18 +38,19 @@ from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "mikage" / "help" / "images"
 WEST, SOUTH, PIXEL = 139.70, 35.60, 0.00001  # (about 1 m a pixel)
-COLUMNS, ROWS = 1010, 1240
-MAP, DOCK, HEIGHT = 480, 500, 690
+COLUMNS, ROWS = 1900, 700
+#: As wide as the help shows a picture (test_qgis_help.py), the map over the dock.
+WIDTH, MAP, DOCK = 760, 250, 660
 
 RESULTS = "https://example.com/arcgis/rest/services/AI/FeatureServer/0"
 CATALOG = "https://example.com/arcgis/rest/services/Catalog/FeatureServer/0"
 
 #: The first image's ships: name, column, row, length, width (pixels), heading.
-SHIPS = [("第一丸", 130, 205, 120, 20, 90), ("第二丸", 300, 205, 95, 17, 90), ("第三丸", 470, 205, 110, 20, 90), ("第五丸", 650, 205, 130, 22, 90),
-         ("第六丸", 300, 560, 90, 16, 35), ("第七丸", 750, 660, 150, 24, 120), ("第八丸", 850, 420, 80, 15, 60)]
+SHIPS = [("第一丸", 150, 205, 120, 20, 90), ("第二丸", 400, 205, 95, 17, 90), ("第三丸", 650, 205, 110, 20, 90), ("第五丸", 910, 205, 130, 22, 90),
+         ("第六丸", 420, 480, 90, 16, 35), ("第七丸", 1060, 500, 150, 24, 120), ("第八丸", 1500, 390, 80, 15, 60)]
 GONE = "第六丸"
 #: The second image's others, and each result's score in the order of its ships.
-NEW = [(860, 205, 100, 18, 90), (460, 830, 70, 13, 200)]
+NEW = [(1230, 205, 100, 18, 90), (830, 500, 70, 13, 200)]
 SCORES = [0.96, 0.93, 0.97, 0.91, 0.94, 0.62, 0.88, 0.71]
 
 
@@ -118,8 +119,8 @@ def main() -> None:
     project.setCrs(QgsCoordinateReferenceSystem("EPSG:3857"))
     canvas.setDestinationCrs(project.crs())
     canvas.setParent(None)
-    canvas.setMinimumSize(MAP, HEIGHT)
-    canvas.resize(MAP, HEIGHT)
+    canvas.setMinimumSize(WIDTH, MAP)
+    canvas.resize(WIDTH, MAP)
     canvas.show()
     dock.setFloating(True)
     dock.show()
@@ -142,17 +143,17 @@ def main() -> None:
     dock.say("")
     canvas.setLayers([*dock.feed.layers, layer])
     to_map = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), project.crs(), project)
-    canvas.setExtent(to_map.transformBoundingBox(QgsRectangle(*lonlat(30, 1060), *lonlat(980, 60))))
+    canvas.setExtent(to_map.transformBoundingBox(QgsRectangle(*lonlat(40, 620), *lonlat(1850, 60))))
     canvas.refresh()
-    dock.resize(DOCK, HEIGHT)
+    dock.resize(WIDTH, DOCK)
     spin(1500)
     dock.render()
     spin(500)
-    out = QPixmap(MAP + 10 + DOCK, HEIGHT)
+    out = QPixmap(WIDTH, MAP + 10 + DOCK)
     out.fill(QColor("white"))
     painter = QPainter(out)
-    painter.drawPixmap(0, 0, canvas.grab(QRect(0, 0, MAP, HEIGHT)))
-    painter.drawPixmap(MAP + 10, 0, dock.grab())
+    painter.drawPixmap(0, 0, canvas.grab(QRect(0, 0, WIDTH, MAP)))
+    painter.drawPixmap(0, MAP + 10, dock.grab())
     painter.end()
     # 256 colours, as the others (make_shots.py).
     out.save(str(folder / "obs-ai.png"))
