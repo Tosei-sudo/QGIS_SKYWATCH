@@ -5,7 +5,7 @@
 
 * 新しく入れる・直す: 題名・出来事の日時・発表日時・出典・文書番号/URL・確度
   （観測記録の確度の段）・分類・地名（共有の関心地域の管理番号）・要旨・メモ、
-  場所（ページの地図のパネルで置いた点、なければ場所なし）。保存は QGIS の
+  場所（ページの地図のパネルで置いた点、なければ場所なし）、機密区分（区分の設定と列があるとき。表の区分から上）。保存は QGIS の
   「参考情報」ドックと同じ save_info（題名なしは不可、同じ ID の再送は更新）。
 * 紐付け: ページのほかのパネルで選んだ対象物・観測記録・イベント・建物
   （ITEM_TYPES）。同じ情報と項目は 1 行（add_links のまま）。外すのも選んだ項目だけ。
@@ -24,6 +24,8 @@ from ..reference_info import (
     DELETE_ANY, ITEM_LABELS, ITEM_TYPES, LinkTarget, ReferenceInfo, ReferenceSettings, add_links, can_delete, delete_info,
     load_infos, load_links, new_id, remove_links, save_info, source_text,
 )
+from .. import classification
+from ..esri import EsriError
 from .common import Ask, InputError, wrote
 from ..util import is_number, js_string, ms_of
 
@@ -64,12 +66,26 @@ def reliabilities(config) -> list[str]:
     return [c.label for c in vocabulary.confidences or []]
 
 
+def levels_of(ask: Ask, s: ReferenceSettings) -> list[str]:
+    """選べる機密区分の名前（表の区分から上、低い順。区分の設定・表の列がなければ空: 欄を出さない）。"""
+    levels = classification.current()
+    if not levels:
+        return []
+    try:
+        if s.layer.fields["securityLevel"] not in ask.client().layer(s.layer.url).field_types:
+            return []
+    except EsriError:
+        return []  # 表が読めなければ、保存するときに理由が出る
+    lowest = levels.of_table("TBL_REFERENCE_INFO")
+    return [x.name for x in levels.levels[lowest.rank if lowest is not None else 0:]]
+
+
 def state(ask: Ask) -> dict[str, Any]:
-    """部品が最初に読む: 確度の段、紐付けられる項目、ほかの人のものも消せるか、出来事の前後の日数。"""
+    """部品が最初に読む: 確度の段、選べる機密区分、紐付けられる項目、ほかの人のものも消せるか、出来事の前後の日数。"""
     config = ask.config()
     s = _settings(ask)
     return {
-        "reliabilities": reliabilities(config),
+        "reliabilities": reliabilities(config), "levels": levels_of(ask, s),
         "links": s.links is not None, "linkTypes": [[t, ITEM_LABELS[t]] for t in ITEM_TYPES] if s.links is not None else [],
         "deleteAny": bool(ask.env.allows(DELETE_ANY)), "days": s.days,
     }
@@ -80,7 +96,7 @@ def info_value(x: ReferenceInfo, user: str = "", admin: bool = False) -> dict[st
     return {
         "id": x.id, "title": x.title, "time": x.time, "published": x.published, "source": x.source, "sourceRef": x.source_ref,
         "sourceText": source_text(x), "reliability": x.reliability, "summary": x.summary, "kind": x.kind, "areaId": x.area_id,
-        "note": x.note, "lon": x.lon, "lat": x.lat, "createdBy": x.created_by, "createdAt": x.created_at,
+        "note": x.note, "level": x.level, "lon": x.lon, "lat": x.lat, "createdBy": x.created_by, "createdAt": x.created_at,
         "updatedBy": x.updated_by, "updatedAt": x.updated_at, "mayDelete": can_delete(x, user, admin),
     }
 
@@ -145,7 +161,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     # 送られた項目だけ（直すとき、ページの出さない項目（地名など）は表のまま）
     for key, name, most in (("source", "source", MAX_TEXT), ("sourceRef", "source_ref", MAX_TEXT), ("reliability", "reliability", 100),
                             ("summary", "summary", MAX_LONG), ("kind", "kind", MAX_TEXT), ("areaId", "area_id", 255),
-                            ("note", "note", MAX_LONG)):
+                            ("note", "note", MAX_LONG), ("level", "level", 64)):
         if key in v:
             values[name] = _text(v.get(key), most)
     info_id = _text(v.get("id"), 100)

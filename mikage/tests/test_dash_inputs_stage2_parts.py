@@ -115,6 +115,29 @@ def rows(fake, url):
 # ---- 参考情報 ------------------------------------------------------------------------------------
 
 
+def test_reference_level_is_chosen_from_the_tables_up(world):
+    fake, ask = world
+    a = ask()
+    problems = []
+    classification.use(classification.classification_of({"levels": ["公開", "機密性2", {"name": "機密性3", "mark": "【機3】"}], "default": "公開",
+                                             "tables": {"TBL_REFERENCE_INFO": "機密性2"}}, problems))
+    try:
+        assert not problems
+        # 列のない表では選べない（保存しても残らないため）
+        assert reference.state(a)["levels"] == []
+        fake.layers[INFOS].types["SECURITY_LEVEL"] = S
+        a.client().layer(INFOS, refresh=True)
+        assert reference.state(a)["levels"] == ["機密性2", "機密性3"]
+        saved = reference.save(a, {"info": {"title": "x", "time": NOW, "level": "機密性3"}})["info"]
+        assert saved["level"] == "機密性3" and rows(fake, INFOS)[-1]["SECURITY_LEVEL"] == "機密性3"
+        # 送らなければそのまま、表の区分より下にはならない
+        assert reference.save(a, {"info": {"id": saved["id"], "title": "y", "time": NOW}})["info"]["level"] == "機密性3"
+        assert reference.save(a, {"info": {"id": saved["id"], "title": "y", "time": NOW, "level": "公開"}})["info"]["level"] == "機密性2"
+    finally:
+        classification.use(classification.NONE)
+    assert reference.state(a)["levels"] == []
+
+
 def test_reference_is_saved_linked_edited_and_deleted_by_its_creator(world):
     fake, ask = world
     a = ask()

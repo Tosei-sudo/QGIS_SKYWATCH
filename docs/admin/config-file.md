@@ -240,7 +240,7 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 
 | 項目 | 形 | 主な中身 | 既定 | 詳しく |
 | --- | --- | --- | --- | --- |
-| `classification` | オブジェクトか `false` | 機密区分の表示。`levels`（区分を低い順に: `name` 必須・`mark` 印・`color`・`note` 取扱い）、`default`（書いていない表の区分）、`tables`（表の名前 `TBL_…` → 区分の名前）。画像・記録・参考情報は、列 `SECURITY_LEVEL` で[1 件ごと](operations.md#1-件ごとの機密区分)にも付く | 何も出さない | [機密区分の表示](operations.md#機密区分の表示classification) |
+| `classification` | オブジェクトか `false` | 機密区分の表示。`levels`（区分を低い順に: `name` 必須・`mark` 印・`color`・`note` 取扱い）、`default`（書いていない表の区分）、`tables`（表の名前 `TBL_…` → 区分の名前。ビュー `VW_…` も。なければ、もとの表のうちいちばん高い区分）。画像・記録・参考情報は、列 `SECURITY_LEVEL` で[1 件ごと](operations.md#1-件ごとの機密区分)にも付く | 何も出さない | [機密区分の表示](operations.md#機密区分の表示classification) |
 
 #### 日時
 

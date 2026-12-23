@@ -1,5 +1,6 @@
 """機密区分の表示 (core/classification.py): the settings, the highest level of the tables used, and what is written with it."""
 import ast
+import importlib.util
 import os
 import re
 
@@ -13,6 +14,7 @@ from mikage.core.obs.alerts import AlertSettings, LogRow, MailSettings, Moment
 from mikage.core.obs.alerts import FileOutput
 from mikage.core.obs.handover import HandoverSettings, write_file
 from mikage.core.obs.report import marked_page
+from mikage.core.view_tables import VIEWS
 
 SETTINGS = {
     "levels": [{"name": "機密性1"},
@@ -54,6 +56,31 @@ def test_the_highest_level_of_the_tables_used(levels):
     assert levels.of_tables("TBL_EVENT") is low and levels.of_tables("TBL_EVENT", "TBL_OBSERVATION") is middle
     assert levels.screen() is high, "every table may be shown on the screen"
     assert not low.shown and middle.shown and middle.color == "#5b21b6" and middle.line == "機密性2（複製・転送は許可制）"
+
+
+def test_a_database_view_has_the_highest_level_of_the_tables_it_is_made_of(levels):
+    low, middle, high = levels.levels
+    assert levels.of_table("VW_OBS_RECORD") is middle and levels.of_table("MIKAGE.vw_obs_record_2") is middle
+    found, _ = read({**SETTINGS, "default": "機密性1", "tables": {"TBL_ALERT_LOG": "機密性3", "TBL_OBSERVATION": "機密性2", "VW_NAMED_AREA_STATUS": "機密性1"}})
+    assert found.of_table("VW_ALERT_LOG") is found.levels[2] and found.of_table("VW_OBS_THING") is found.levels[1]
+    assert found.of_table("VW_PLAN_SHOT") is found.levels[0] and found.of_table("VW_OTHER") is found.levels[0]
+    assert found.of_table("VW_NAMED_AREA_STATUS") is found.levels[0], "written in `tables`"
+
+
+def test_the_views_are_those_of_the_sql():
+    """core/view_tables.py against tools/arcgis/dashboard_views_oracle.sql (the plugin's zip has no tools)."""
+    tools = os.path.join(os.path.dirname(MIKAGE), "tools", "arcgis")
+    if not os.path.isdir(tools):
+        pytest.skip("the repository only")
+    spec = importlib.util.spec_from_file_location("export_schema", os.path.join(tools, "export_schema.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    views = module.views()
+
+    def tables(name):
+        return {t for v in views[name] for t in (tables(v) if v in views else {v})}
+
+    assert {v: set(t) for v, t in VIEWS.items()} == {v: tables(v) for v in views}
 
 
 def test_a_name_is_compared_whatever_its_width_and_an_unknown_one_is_the_highest(levels):
@@ -136,6 +163,8 @@ def _actions():
                 texts = [a.value if isinstance(a, ast.Constant) else None for a in call.args]
                 if name == "docks.py" and called == "record":
                     continue  # save_text itself: its callers say what they save
+                if name == "page_audit.py":
+                    continue  # 統合データ分析's: the page says its tables and level (tests/test_page_audit.py)
                 if called == "record" and texts[:1] and texts[0] in ("export", "copy", "mail"):
                     yield texts[1], os.path.relpath(path, MIKAGE), ast.get_source_segment(text, call)
                 elif called == "save_text":
