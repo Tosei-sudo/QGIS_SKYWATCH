@@ -422,6 +422,18 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 
 列を足すまでは、移動部品の位置だけが保存されない（記録とほかの可動部は保存し、「移動部品の位置は保存不可」と出す）。平面図は `TBL_TAXONOMY` の `PART_PLAN` に入るので、列は増えない。
 
+## 個体の平面図の列を足す
+
+既知の個体が、分類とは別に自分の可動部の平面図を持てるようにする（2026-12-23。[観測記録](features/observations.md#可動部ハッチブームなど)）。`TBL_TAXONOMY_MEMBER` に `PART_PLAN`（`String(4000)`、NULL を許可。型は[テーブル定義](admin/esri-tables.md#tbl_taxonomy_member分類の既知の個体)）を足す。
+
+1. 参照で公開しているなら、`MIKAGE` サービスを止める
+2. プラグインを新しくして `create_tables.py` をもう一度実行する（`PART_PLAN` が足される。ほかの表・属性・データはそのまま）
+3. `publish_service.py publish` で上書き公開し、サービスを起動する
+4. ダッシュボード用のビューを使っているなら、`dashboard_views_oracle.sql` の `VW_OBS_PART` を流し直す（`STATE_COLOR` が個体の平面図の色を先に見る。列は変わらないので、登録・公開のやり直しは要らない）。`VW_OBS_PART` は `TBL_TAXONOMY_MEMBER` の `PART_PLAN` を読むので、手順 2 のあとに流す
+
+- 列がなくてもプラグインは動く（個体の平面図だけが保存されず、個体の「可動部」タブにそう出る）。設定ファイルは変えなくてよい（属性名を変えているときは `taxonomyTable.members.fields.plan`）
+- ローカルの GeoPackage は個体の情報（`MEMBER_INFO`）の中に持つので、足す列はない
+
 ## 観測記録の確認の流れを入れる
 
 観測記録の品質保証（2026-12-05 に追加。tsudo「データガバナンスの確立に向けた品質保証の機能（特に観測結果）」）。`TBL_OBSERVATION` に判読の種別 `READ_KIND` と確認の状態 `REVIEW_STATE`、確認の記録の表 `TBL_OBS_REVIEW`（形なしのテーブル）を足す（[判読と同定](features/observations.md#判読と同定あとから分かった種別)・[確認の流れ](features/observations.md#確認の流れ)。型は[テーブル定義](admin/esri-tables.md#tbl_obs_review観測記録の確認)）。

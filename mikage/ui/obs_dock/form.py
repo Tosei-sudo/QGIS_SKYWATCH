@@ -689,6 +689,7 @@ class FormPart:
                 path = path_of(self.kind_input.text())
                 self._render_specs(self.book.taxonomy(), path)
                 self._render_measure()
+                self._render_parts()  # an individual with a plan of its own named (or no more)
             self._render_candidates()
             return
         self.kind_input.setText(flow.kind)

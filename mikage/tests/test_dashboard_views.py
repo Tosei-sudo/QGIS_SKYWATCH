@@ -291,6 +291,11 @@ def test_part_state_color_follows_the_plugin():
     written = __import__("json").loads(parts.plan_json(plan))
     assert set(written["parts"][0]) >= {"id", "name", "states", "colors"}
     assert "'$.parts[*]'" in stmt and "'$.states[*]'" in stmt and "'$.colors[*]'" in stmt
+    # 個体が自分の平面図を持てばそれが先（2026-12-23。プラグインの plan_at）: 記録の MEMBER_ID で引き、どの分類の平面図より近い
+    hit = stmt.split("part_hit AS (", 1)[1].split("part_def AS (", 1)[0]
+    assert "KEEP (DENSE_RANK LAST ORDER BY h.CLOSENESS)" in hit and "JOIN taxon x ON x.MEMBER_ID = TRIM(TO_CHAR(o.MEMBER_ID))" in hit
+    assert int(re.search(r"(\d+) AS CLOSENESS", hit).group(1)) > 4000  # パスの長さより大きい
+    assert "FROM TBL_TAXONOMY_MEMBER m" in stmt and "'M' ||" in stmt and "'C' ||" in stmt
 
 
 def test_inout_counts_every_area_in_the_records():

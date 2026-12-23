@@ -15,6 +15,9 @@ plan drawn in the plugin, its front to the right.
 - 下絵: one of the class's reference photos kept locally, or a picture file, under the plan to trace (not saved).
 
 The parts keep their ids (a record's values are joined by them): a name changed, a part moved, are the same part.
+
+An individual's own plan (2026-12-23) is drawn from its class's (`base`): the parts not as the class has them now say so
+(追加・変更, and those it does not have, drawn dashed: なし), and each can be made the class's again.
 """
 from __future__ import annotations
 
@@ -24,7 +27,7 @@ from dataclasses import replace
 from typing import Optional, Sequence
 
 from qgis.PyQt.QtCore import QPointF, QRectF, Qt
-from qgis.PyQt.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap, QTransform
+from qgis.PyQt.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap, QPolygonF, QTransform
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
     QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QScrollArea, QTableWidget,
@@ -33,17 +36,19 @@ from qgis.PyQt.QtWidgets import (
 
 from . import theme
 from ..core.obs.api import (
-    PART_SHAPES, PLAN_LIMIT, PLAN_TEMPLATES, PartDef, PartValue, Plan, copied_part, end_names, new_part_id, parts_on_rail, plan_json,
-    stops_of,
+    PART_SHAPES, PLAN_LIMIT, PLAN_TEMPLATES, PartDef, PartValue, Plan, PlanDiff, copied_part, end_names, new_part_id, parts_on_rail, plan_diff,
+    plan_json, stops_of,
 )
 from ..core.util import read_number
 from .docks import plain_label, plain_tip
 from .fit import fit_text
-from .plan_view import CHOSEN, OUTLINE, PlanView
+from .plan_view import CHOSEN, OUTLINE, PlanView, _segment_distance
 
 #: The handles' size (px) and how near a press takes one.
 HANDLE = 7
 GRAB = 9
+#: A part of the class's plan an individual's does not have.
+GONE = "#6b7280"
 #: The smallest part drawn (plan units); a click makes one of the default size.
 SMALLEST = 6.0
 DEFAULT_SIZE = {"rect": (48.0, 30.0), "circle": (14.0,), "turn": (50.0,), "rail": (120.0,)}
@@ -90,7 +95,9 @@ class PlanCanvas(PlanView):
         """The frame around the plan, with room to draw beside it."""
         if self.plan is None:
             return
-        x0, y0, x1, y1 = self.plan.bounds()
+        boxes = [self.plan.bounds(), *(d.box() for d in self.dialog.diff.gone)]
+        x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
         pad = max(20.0, 0.12 * max(x1 - x0, y1 - y0))
         self.frame = (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
         self._fit_height()
@@ -152,6 +159,7 @@ class PlanCanvas(PlanView):
             p.setBrush(QBrush(QColor(CHOSEN if i == self.vertex else "#ffffff")))
             p.drawRect(QRectF(at.x() - 4, at.y() - 4, 8, 8))
         # The chosen part's handles.
+        self._paint_base(p)
         for _kind, at in self._handles():
             p.setPen(QPen(QColor(CHOSEN), 1.2))
             p.setBrush(QBrush(QColor("#ffffff")))
@@ -171,6 +179,68 @@ class PlanCanvas(PlanView):
                 p.drawLine(a, b)
                 p.drawEllipse(a, 5, 5)
         p.end()
+
+    def _paint_base(self, p: QPainter) -> None:
+        """An individual's plan beside its class's: the parts it does not have (and the chosen one's place there) dashed, and
+        what each is (追加・変更・なし) over it."""
+        diff = self.dialog.diff
+        if not diff:
+            return
+        was = self.dialog.base_part(self.chosen)
+        for d in [*diff.gone, *([was] if was is not None and any(x.id == was.id for x, _ in diff.changed) else [])]:
+            chosen = d.id == self.chosen and d in diff.gone
+            p.setPen(QPen(QColor(CHOSEN if chosen else GONE), 1.6 if chosen else 1.2, Qt.PenStyle.DashLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            if d.moves:
+                # Its rail too, where the plan has none there now.
+                if all(x.at != d.at for x in self.plan.parts):
+                    p.drawPolyline(QPolygonF([self.to_px(x, y) for x, y in d.rail()]))
+                p.drawPolygon(self.mover(d, None))
+            if d.turns:
+                p.drawLine(*self._arm(d))
+            elif d.shape == "circle":
+                p.drawEllipse(self.shape_rect(d))
+            elif not d.moves:
+                p.drawRoundedRect(self.shape_rect(d), 3, 3)
+        for d, word in [*((d, "added") for d in diff.added), *((d, "changed") for d, _ in diff.changed), *((d, "gone") for d in diff.gone)]:
+            self._paint_mark(p, d, word)
+
+    def _arm(self, d: PartDef) -> tuple[QPointF, QPointF]:
+        """A turning part's arm (a moving one's) as the plan has it: from what it turns round to its tip."""
+        return self.to_px(*d.center()), self.to_px(*d.tip(d.rest))
+
+    def _paint_mark(self, p: QPainter, d: PartDef, word: str) -> None:
+        """「追加」「変更」「なし」 over the middle of a part's upper side (over a turning one's pivot; under a moving one, its position
+        being written over it): clear of the handles."""
+        text, color = self.dialog.marks[word]
+        font = QFont(self._small())
+        p.setFont(font)
+        fm = QFontMetrics(font)
+        w, h = fm.horizontalAdvance(text) + 8, fm.height()
+        if d.moves:
+            r = self.mover(d, None).boundingRect()
+            x, y = r.center().x(), min(self.height() - h - 1.0, r.bottom() - 4)
+        elif d.turns:
+            pivot = self.to_px(*d.center())
+            x, y = pivot.x(), pivot.y() - h - 8
+        else:
+            r = self.shape_rect(d)
+            x, y = r.center().x(), r.top() - h + 4
+        box = QRectF(max(1.0, min(self.width() - w - 1.0, x - w / 2)), max(1.0, y), w, h)
+        p.setPen(QPen(QColor("#ffffff"), 1))
+        p.setBrush(QBrush(QColor(color)))
+        p.drawRoundedRect(box, h / 2, h / 2)
+        p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), text)
+
+    def _gone_at(self, pos: QPointF) -> str:
+        """The class's part the individual does not have under a point (its id), '' none."""
+        for d in reversed(self.dialog.diff.gone):
+            if d.turns and _segment_distance(pos, *self._arm(d)) <= GRAB:
+                return d.id
+            if self.mover(d, None).containsPoint(pos, Qt.FillRule.OddEvenFill) if d.moves else (
+                    not d.turns and self.shape_rect(d).contains(pos)):
+                return d.id
+        return ""
 
     def _handles(self) -> list[tuple[str, QPointF]]:
         part = self.plan.part(self.chosen) if self.plan else None
@@ -206,8 +276,6 @@ class PlanCanvas(PlanView):
 
     def _edge_at(self, pos: QPointF) -> int:
         """The outline's edge near a point (its first corner's index), -1 none."""
-        from .plan_view import _segment_distance
-
         pts = list(self.plan.outline if self.plan else ())
         for i in range(len(pts)):
             a, b = self.to_px(*pts[i]), self.to_px(*pts[(i + 1) % len(pts)])
@@ -251,7 +319,7 @@ class PlanCanvas(PlanView):
                           "grip": part.nearest(*self.to_plan(pos)) - part.stand if along else 0.0}
             return
         self.vertex = -1
-        self.dialog.choose("")
+        self.dialog.choose(self._gone_at(pos))
         self.update()
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt)
@@ -350,12 +418,15 @@ class PlanCanvas(PlanView):
             menu.addAction(self.tr("レールのこの角を削除"), lambda: self.dialog.remove_rail_corner(corner))
         elif i >= 0:
             menu.addAction(self.tr("この角を削除"), lambda: self.dialog.remove_vertex(i))
-        elif pid:
-            self.dialog.choose(pid)
-            menu.addAction(self.tr("複製して並べる"), self.dialog.copy_part)
-            if self.dialog.shares_rail():
-                menu.addAction(self.tr("別のレールに分ける"), self.dialog.split_rail)
-            menu.addAction(self.tr("削除"), self.dialog.remove_part)
+        elif pid or self._gone_at(pos):
+            self.dialog.choose(pid or self._gone_at(pos))
+            if pid:
+                menu.addAction(self.tr("複製して並べる"), self.dialog.copy_part)
+                if self.dialog.shares_rail():
+                    menu.addAction(self.tr("別のレールに分ける"), self.dialog.split_rail)
+                menu.addAction(self.dialog.remove_button.text(), self.dialog.remove_part)
+            if self.dialog.restorable():
+                menu.addAction(self.tr("分類と同じに戻す"), self.dialog.restore_part)
         else:
             return
         menu.exec(event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos())
@@ -383,10 +454,12 @@ class PlanCanvas(PlanView):
 
 
 class PlanEditorDialog(QDialog):
-    """A class's plan drawn (see the module): `result_plan()` once accepted."""
+    """A class's (or an individual's: `base` its class's, said by `base_name`) plan drawn (see the module): `result_plan()`
+    once accepted."""
 
     def __init__(self, plan: Optional[Plan], class_name: str, front: str, template: str, state_sets: Sequence[tuple[str, tuple]],
-                 photos: Sequence[tuple[str, QPixmap]] = (), parent: Optional[QWidget] = None):
+                 photos: Sequence[tuple[str, QPixmap]] = (), parent: Optional[QWidget] = None, base: Optional[Plan] = None,
+                 base_name: str = ""):
         super().__init__(parent)
         fit_text(self)
         self.setWindowTitle(self.tr("平面図の編集（{c}）").format(c=class_name))
@@ -399,6 +472,10 @@ class PlanEditorDialog(QDialog):
         self.outline: list[tuple[float, float]] = list(start.outline)
         self.parts: list[PartDef] = list(start.laid_out().parts)
         self.chosen = ""
+        self.base = base.laid_out() if base is not None else None
+        #: How the plan drawn differs from `base` now (nothing without one).
+        self.diff = PlanDiff()
+        self.marks = {"added": (self.tr("追加"), "#1a7f37"), "changed": (self.tr("変更"), "#9a6700"), "gone": (self.tr("なし"), GONE)}
         layout = QVBoxLayout(self)
 
         bar = QHBoxLayout()
@@ -445,6 +522,20 @@ class PlanEditorDialog(QDialog):
         bar.addWidget(turn)
         bar.addStretch(1)
         layout.addLayout(bar)
+        # An individual's: how it differs from its class's, and the outline made the class's again.
+        self.base_box = QWidget()
+        row = QHBoxLayout(self.base_box)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.base_label = plain_label(QLabel())
+        self.base_label.setWordWrap(True)
+        self.base_label.setToolTip(plain_tip(self.tr("この個体の平面図は写し（分類の平面図をあとで直しても変わらない）。違いは、分類の今の平面図と比べたもの")))
+        row.addWidget(self.base_label, 1)
+        self.outline_button = QPushButton(self.tr("輪郭を分類と同じに戻す"))
+        self.outline_button.clicked.connect(lambda _on=False: self.restore_outline())
+        row.addWidget(self.outline_button)
+        self.base_name = base_name
+        self.base_box.setVisible(self.base is not None)
+        layout.addWidget(self.base_box)
 
         body = QHBoxLayout()
         self.canvas = PlanCanvas(self)
@@ -466,6 +557,11 @@ class PlanEditorDialog(QDialog):
         row.addWidget(self.copy_button)
         row.addWidget(self.remove_button)
         side.addLayout(row)
+        self.restore_button = QPushButton(self.tr("分類と同じに戻す"))
+        self.restore_button.setToolTip(self.tr("選んだ部品を、分類の平面図のとおりに戻す"))
+        self.restore_button.clicked.connect(lambda _on=False: self.restore_part())
+        self.restore_button.setVisible(self.base is not None)
+        side.addWidget(self.restore_button)
         self.form_box = QWidget()
         form = QFormLayout(self.form_box)
         self.name_input = QLineEdit()
@@ -602,6 +698,10 @@ class PlanEditorDialog(QDialog):
         return Plan(tuple(self.outline) if len(self.outline) >= 3 else (), tuple(self.parts))
 
     def _render(self, refit: bool = False) -> None:
+        if self.base is not None:
+            self.diff = plan_diff(self._plan(), self.base)
+            self.base_label.setText(self.tr("分類「{c}」の平面図との違い: {d}").format(c=self.base_name, d=self.diff.text() or self.tr("なし")))
+            self.outline_button.setVisible(self.diff.outline)
         self.canvas.show_plan(self._plan(), self.front, refit=refit)
         self.canvas.set_chosen(self.chosen)
         self._render_list()
@@ -610,12 +710,24 @@ class PlanEditorDialog(QDialog):
     def _render_list(self) -> None:
         self.part_list.blockSignals(True)
         self.part_list.clear()
+        said = {**{p.id: self.marks["added"] for p in self.diff.added}, **{p.id: self.marks["changed"] for p, _ in self.diff.changed}}
         for p in self.parts:
-            item = QListWidgetItem(f"{p.name}　{PART_SHAPES.get(p.shape, '')}・{p.summary()}")
+            word, color = said.get(p.id, ("", ""))
+            item = QListWidgetItem((f"［{word}］" if word else "") + f"{p.name}　{PART_SHAPES.get(p.shape, '')}・{p.summary()}")
+            if word:
+                item.setForeground(QColor(color))
             self.part_list.addItem(item)
-        at = next((i for i, p in enumerate(self.parts) if p.id == self.chosen), -1)
-        self.part_list.setCurrentRow(at)
+        for p in self.diff.gone:
+            word, color = self.marks["gone"]
+            item = QListWidgetItem(f"［{word}］{p.name}")
+            item.setForeground(QColor(color))
+            self.part_list.addItem(item)
+        self.part_list.setCurrentRow(self._row_of(self.chosen))
         self.part_list.blockSignals(False)
+
+    def _row_of(self, part_id: str) -> int:
+        """A part's row in the list: the plan's, then the class's it does not have; -1 none."""
+        return next((i for i, p in enumerate([*self.parts, *self.diff.gone]) if p.id == part_id), -1) if part_id else -1
 
     def _check(self) -> bool:
         """Whether the plan can be kept (said under the canvas)."""
@@ -859,15 +971,15 @@ class PlanEditorDialog(QDialog):
         self.canvas.set_chosen(part_id)
         if part_id:
             self.canvas.vertex = -1
-        at = next((i for i, p in enumerate(self.parts) if p.id == part_id), -1)
         self.part_list.blockSignals(True)
-        self.part_list.setCurrentRow(at)
+        self.part_list.setCurrentRow(self._row_of(part_id))
         self.part_list.blockSignals(False)
         self._render_form()
 
     def _list_chosen(self, row: int) -> None:
-        if 0 <= row < len(self.parts):
-            self.choose(self.parts[row].id)
+        rows = [*self.parts, *self.diff.gone]
+        if 0 <= row < len(rows):
+            self.choose(rows[row].id)
 
     def _part(self) -> Optional[PartDef]:
         return next((p for p in self.parts if p.id == self.chosen), None)
@@ -887,9 +999,46 @@ class PlanEditorDialog(QDialog):
         if part is None:
             return
         self.parts = [p for p in self.parts if p.id != part.id]
-        self.chosen = ""
+        # A part of the class's plan stays in the list (なし), chosen: one press brings it back.
+        self.chosen = part.id if self.base_part(part.id) is not None else ""
         self._render()
-        self.choose("")
+        self.choose(self.chosen)
+
+    def base_part(self, part_id: str) -> Optional[PartDef]:
+        """A part as the class's plan has it (an individual's plan drawn), else None."""
+        return self.base.part(part_id) if self.base is not None and part_id else None
+
+    def restorable(self) -> bool:
+        """Whether the chosen part is not as the class has it (変更・なし)."""
+        return any(p.id == self.chosen for p in (*self.diff.gone, *(p for p, _ in self.diff.changed)))
+
+    def restore_part(self) -> None:
+        """「分類と同じに戻す」: the chosen part as the class has it (a moving one's rail for all on it); one the individual did
+        not have, back in its place (a moving one on the rail as the others of it have it now)."""
+        was = self.base_part(self.chosen)
+        if was is None:
+            return
+        now = self._part()
+        if now is not None:
+            self.parts = parts_on_rail(self.parts, now, was)
+        else:
+            before = [p.id for p in self.base.parts]
+            before = set(before[:before.index(was.id)])
+            at = max((i + 1 for i, p in enumerate(self.parts) if p.id in before), default=0)
+            for mate in self.parts:
+                on_class = self.base_part(mate.id)
+                if on_class is not None and on_class.moves and mate.moves:
+                    was = parts_on_rail([was], on_class, mate)[0]
+            self.parts.insert(at, was)
+        self._render()
+        self.choose(was.id)
+
+    def restore_outline(self) -> None:
+        """The outline as the class has it."""
+        if self.base is not None:
+            self.outline = list(self.base.outline)
+            self.canvas.vertex = -1
+            self._render(refit=True)
 
     # ---- the chosen part's form ------------------------------------------------------------------------------------
 
@@ -898,13 +1047,17 @@ class PlanEditorDialog(QDialog):
         self.form_box.setEnabled(part is not None)
         self.copy_button.setEnabled(part is not None)
         self.remove_button.setEnabled(part is not None)
+        self.remove_button.setText(self.tr("この個体になし") if self.base_part(self.chosen) is not None else self.tr("削除"))
+        self.restore_button.setEnabled(self.restorable())
         if part is None:
             for edit in (self.name_input, self.states_input, self.value_input, self.unit_input):
                 edit.setText("")
             self.shape_label.setText("")
             self._render_rail(None)
             self._clear_colors()
-            self.part_note.setText(self.tr("部品を選択、または上の □ ○ ／ ⇔ で描画"))
+            gone = self.base_part(self.chosen)
+            self.part_note.setText(self.tr("「{p}」はこの個体にない部品（分類の平面図にはある）").format(p=gone.name) if gone is not None
+                                   else self.tr("部品を選択、または上の □ ○ ／ ⇔ で描画"))
             return
         self.name_input.setText(part.name)
         self.shape_label.setText(PART_SHAPES.get(part.shape, ""))
@@ -919,7 +1072,7 @@ class PlanEditorDialog(QDialog):
         self.value_input.setText(part.value_name)
         self.unit_input.setText(part.value_unit)
         self._render_colors(part)
-        notes = []
+        notes = [self.tr("分類と違うところ: {w}").format(w="・".join(what)) for p, what in self.diff.changed if p.id == part.id]
         if part.moves:
             notes.append(self.tr("レール上の位置（0〜100%）を記録する"))
         if part.turns:

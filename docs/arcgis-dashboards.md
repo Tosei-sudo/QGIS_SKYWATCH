@@ -351,7 +351,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_OBS_THING` | `AGE_COLOR`・`FADE_PCT` | `AGE_CLASS` の色（1 か月以内 `#16a34a`・1〜3 か月前 `#ca8a04`・3〜12 か月前 `#ea580c`・1 年以上前 `#8d6e63`）と、最後の記録の古さの透明度 |
 | `VW_NAMED_AREA_THING` | `FADE_PCT` | その地名での最後の記録の古さの透明度 |
 | `VW_NAMED_AREA_STATUS` | `PLACE_COLOR`・`TREND_COLOR` | 地名の色（上と同じ決め方）と、`TREND_CLASS` の色（急に増えた `#dc2626`・急に減った `#2563eb`・平常 `#9ca3af`・記録なしは空） |
-| `VW_OBS_PART` | `STATE_COLOR` | 状態の色。プラグインの「可動部の状態」と同じ（`core/obs/parts.py` の `color_of`）: 記録の分類（なければいちばん近い上の分類）の平面図にその可動部・状態があれば、平面図で付けた色、なければ決まった状態の色（開 `#2f9e44`・閉 `#868e96` など）、なければ状態の並び順の既定の色（5 つ目まで）、なければ `#6b7280`。平面図にない状態は決まった状態の色か `#6b7280`。状態の記録なしは空 |
+| `VW_OBS_PART` | `STATE_COLOR` | 状態の色。プラグインの「可動部の状態」と同じ（`core/obs/parts.py` の `color_of`）: 記録の個体（`MEMBER_ID`）が自分の平面図を持てばその平面図（2026-12-23）、なければ記録の分類（なければいちばん近い上の分類）の平面図にその可動部・状態があれば、平面図で付けた色、なければ決まった状態の色（開 `#2f9e44`・閉 `#868e96` など）、なければ状態の並び順の既定の色（5 つ目まで）、なければ `#6b7280`。平面図にない状態は決まった状態の色か `#6b7280`。状態の記録なしは空 |
 
 足していないもの:
 
@@ -406,12 +406,12 @@ return { middleTextColor: DefaultValue($datapoint.TREND_COLOR, ''), attributes: 
 
 [組織の列を足す](#組織の列を足す)と同じ手順で、列が増えた 9 本を登録し直す。ほかのビュー（`VW_PLAN_SHOT`・`VW_PLAN_QUOTA_MONTH`・`VW_OBS_IMAGE_WORK`・`VW_ALERT_LOG`・`VW_NAMED_AREA_WEEK`）は流し直すだけでよい。
 
-1. 前提を確かめる: `TBL_AREA_CATEGORY` があり、`TBL_NAMED_AREA` に `COLOR`・`CATEGORY_ID`、`TBL_TAXONOMY` に `PART_PLAN`、`TBL_OBS_PART` に `PART_POS` がある（なければ、サービスを止めて `create_tables.py` をもう一度実行し、編集用の `MIKAGE` サービスを上書き公開する）
+1. 前提を確かめる: `TBL_AREA_CATEGORY` があり、`TBL_NAMED_AREA` に `COLOR`・`CATEGORY_ID`、`TBL_TAXONOMY` と `TBL_TAXONOMY_MEMBER` に `PART_PLAN`、`TBL_OBS_PART` に `PART_POS` がある（なければ、サービスを止めて `create_tables.py` をもう一度実行し、編集用の `MIKAGE` サービスを上書き公開する）
 2. 開発用のデータベースで、ファイル全体を流して確かめる。`SELECT PLACE_STATE, PLACE_COLOR, COUNT(*) FROM VW_OBS_RECORD GROUP BY PLACE_STATE, PLACE_COLOR` と `SELECT PART_NAME, STATE_LABEL, STATE_COLOR, COUNT(*) FROM VW_OBS_PART GROUP BY PART_NAME, STATE_LABEL, STATE_COLOR` を見て、プラグインの地名の色・「可動部の状態」の色と突き合わせる
 3. 本番: ダッシュボード用のサービス（例 `MIKAGE_DASHBOARD`）を止める
 4. ArcGIS Pro でデータ所有者として接続し、カタログで 9 本を作った順の逆に削除する: `VW_OBS_PART`・`VW_NAMED_AREA_STATUS`・`VW_NAMED_AREA_THING`・`VW_OBS_THING`・`VW_OBS_RECORD`・`VW_PLAN_FIXED_POINT`・`VW_PLAN_QUOTA_USAGE`・`VW_PLAN_REQUEST_DAY`・`VW_PLAN_HISTORY`
 5. `dashboard_views_oracle.sql` の全体を流し、無効なビューが残っていないか見る（[組織の列を足す](#組織の列を足す)の手順 6 の SQL。すべて `VALID`）
-6. 消した 9 本に `GRANT SELECT ON … TO MIKAGE_VIEWER` を付け直す（閲覧する人に `TBL_AREA_CATEGORY`・`TBL_TAXONOMY` の権限は要らない）
+6. 消した 9 本に `GRANT SELECT ON … TO MIKAGE_VIEWER` を付け直す（閲覧する人に `TBL_AREA_CATEGORY`・`TBL_TAXONOMY`・`TBL_TAXONOMY_MEMBER` の権限は要らない）
 7. ArcGIS Pro で 9 本を「ジオデータベースに登録」する（ObjectID は `OBJECTID`。形状のあるビューは元のテーブルと同じ形状の種類・座標系: `VW_PLAN_HISTORY`・`VW_PLAN_FIXED_POINT`・`VW_NAMED_AREA_STATUS` はポリゴン、`VW_OBS_RECORD`・`VW_OBS_THING`・`VW_NAMED_AREA_THING` はポイント、ほかの 3 本は形状なし）
 8. ダッシュボード用の地図でレイヤーのデータ ソースを付け直し（地図のレイヤーの順は変えない）、色を使うレイヤーは[上](#地図を色の列で塗る)のとおりに塗り直して、Web レイヤーを上書きしてサービスを起動する。今のダッシュボードは列を足しただけなのでそのまま動く
 

@@ -41,7 +41,7 @@ from ..core.obs.api import LOCAL_LABEL, LocalPhotoStore, is_local_photo, photo_u
 from ..core.obs.api import (
     ALIAS_FIELD, SpecField, Taxon, activities_at, children_of, find, inherited_fields, kind_of, level_name, member_names, member_photos_at,
     member_specs_at,
-    name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within, front_of, plan_at, state_sets, template_of,
+    name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within, front_of, Plan, plan_at, plan_diff, state_sets, template_of,
 )
 from ..core.organizations import CLASS, MEMBER
 from ..qgis_io import browser_io
@@ -455,7 +455,32 @@ class TaxonomyDock(PluginDock):
         self.member_photo_note.setWordWrap(True)
         pl.addWidget(self.member_photo_note)
         pl.addStretch(1)
+        # 可動部 (tsudo 2026-12-23: 「個体ごとに平面図を変えられるように」): the class's plan, or the individual's own.
+        self.member_parts_box = QWidget()
+        self.member_parts_box.setToolTip(tr("この個体を上から見た図と、その動く部分。自分の平面図がなければ分類の平面図を使う"))
+        pl = QVBoxLayout(self.member_parts_box)
+        pl.setContentsMargins(0, 6, 0, 0)
+        self.member_plan_preview = PlanView(max_height=160, min_height=70)
+        self.member_plan_preview.hide()
+        pl.addWidget(self.member_plan_preview)
+        self.member_parts_text = plain_label(QLabel())
+        self.member_parts_text.setWordWrap(True)
+        pl.addWidget(self.member_parts_text)
+        self.member_parts_note = QLabel()
+        self.member_parts_note.setWordWrap(True)
+        theme.tint(self.member_parts_note, "color: #57606a;")
+        pl.addWidget(self.member_parts_note)
+        row = QHBoxLayout()
+        self.member_edit_plan_button = self._button(tr("この個体用に作成…"), "", self.edit_plan)
+        self.member_remove_plan_button = self._button(tr("分類の平面図に戻す"), tr("この個体の平面図をなくし、分類の平面図を使う（記録済みの値は残る）"),
+                                                      self.remove_plan)
+        row.addWidget(self.member_edit_plan_button)
+        row.addWidget(self.member_remove_plan_button)
+        row.addStretch(1)
+        pl.addLayout(row)
+        pl.addStretch(1)
         self.member_tabs.addTab(self.member_specs_box, tr("諸元"))
+        self.member_tabs.addTab(self.member_parts_box, tr("可動部"))
         self.member_tabs.addTab(self.member_photos_box, tr("写真"))
         self.member_note_input = QPlainTextEdit()
         self.member_note_input.setFixedHeight(52)
@@ -746,42 +771,94 @@ class TaxonomyDock(PluginDock):
             self.tr("上位の分類の平面図をもとに、この分類（と下位の分類）だけの平面図を作る（部品の ID は引き継ぐので、記録は上位の分類と一緒に数えられる）")
             if plan is not None else self.tr("ひな形（船・航空機・車両・建物）から平面図を描き、部品と状態を決める"))
         self.remove_plan_button.setVisible(mine)
+        self._note_parts(self.parts_note, "")
+
+    def _render_member_parts(self, taxa, t: Taxon, name: str) -> None:
+        """The individual's plan: its own (how it differs from its class's now, 編集・分類の平面図に戻す), else its class's."""
+        path = list(t.path)
+        own = t.member(name).plan
+        base, at = plan_at(taxa, path)
+        plan = own if own is not None else base
+        self.member_plan_preview.set_plan(plan, front_of(path))
+        self.member_plan_preview.setVisible(plan is not None)
+        if plan is None:
+            text = self.tr("なし（分類「{c}」にも平面図なし）").format(c=kind_of(path))
+        else:
+            text = "、".join(f"{p.name}（{p.summary()}）" for p in plan.recorded()) or self.tr("記録する部品なし")
+            if own is None:
+                text = self.tr("分類「{c}」の平面図。{p}").format(c=kind_of(at), p=text)
+            elif base is None:
+                text = self.tr("この個体の平面図。{p}").format(p=text)
+            else:
+                text = self.tr("この個体の平面図。{p}\n分類「{c}」との違い: {d}").format(
+                    p=text, c=kind_of(at), d=plan_diff(own, base).text() or self.tr("なし"))
+        self.member_parts_text.setText(text)
+        self.member_edit_plan_button.setText(self.tr("平面図を編集…") if own is not None else self.tr("この個体用に作成…"))
+        self.member_edit_plan_button.setToolTip(
+            self.tr("この個体の平面図と部品・状態を変える") if own is not None else
+            self.tr("分類の平面図の写しをもとに、この個体だけの平面図を作る（部品の ID は引き継ぐので、記録は分類と一緒に数えられる。"
+                    "作ったあとに分類の平面図を直しても、この個体の平面図は変わらない）") if base is not None else
+            self.tr("ひな形（船・航空機・車両・建物）から、この個体だけの平面図を描く"))
+        kept = self.book.members_kept
+        self.member_edit_plan_button.setEnabled(kept)
+        self.member_remove_plan_button.setVisible(own is not None)
+        self.member_remove_plan_button.setText(self.tr("分類の平面図に戻す") if base is not None else self.tr("この個体の平面図を削除"))
+        self.member_remove_plan_button.setEnabled(kept)
+        self._note_parts(self.member_parts_note, name)
+
+    def _note_parts(self, label: QLabel, member: str) -> None:
+        """What keeps a class's (or its individual's, `member`) plan from being kept, or from being used in the record form."""
         notes = []
-        store = self.book.taxonomy_store
-        lacks = getattr(store, "lacks", None)
         try:
-            missing = lacks("plan") if callable(lacks) else None
+            missing = self.book.plan_lacking(member=bool(member))
         except Exception:  # noqa: BLE001 (said when saved)
             missing = None
         if missing:
-            notes.append(self.tr("共有の分類テーブルに {f} がないため、平面図は保存されない（管理者に連絡）").format(f=missing))
+            notes.append(self.tr("{f}がないため、平面図は保存されない（管理者に連絡）").format(f=missing.strip()))
         if not self.book.keeps_parts():
             notes.append(self.tr("観測記録の保存先に可動部の表（parts）がないため、記録のフォームには出ない（管理者に連絡: TBL_OBS_PART）"))
-        self.parts_note.setText("\n".join(notes))
-        self.parts_note.setVisible(bool(notes))
+        label.setText("\n".join(notes))
+        label.setVisible(bool(notes))
 
     def edit_plan(self) -> None:
-        """「平面図を作る…・編集…・この分類用に作る…」: the plan drawn (saved at once, with what is typed in the form)."""
+        """「平面図を作る…・編集…・この分類用（この個体用）に作る…」: the plan drawn, saved at once (a class's with what is typed
+        in its form)."""
         t = self._taxon()
-        if self.book is None or t is None or self.member:
+        if self.book is None or t is None:
             return
-        taxa = self.book.taxonomy()
+        taxa, name = self.book.taxonomy(), self.member
         path = list(t.path)
-        plan, _at = plan_at(taxa, path)
         photos = []
-        refs, _whose = photos_at(taxa, path)
+        refs, _whose = member_photos_at(taxa, path, name) if name else photos_at(taxa, path)
         for i, ref in enumerate(refs):
             pixmap = self._pixmap(ref)
             if pixmap is not None:
                 photos.append((self.tr("参考写真 {n}").format(n=i + 1), pixmap))
-        dialog = PlanEditorDialog(plan, kind_of(path), front_of(path), template_of(path), state_sets(taxa), photos, self)
-        if dialog.exec():
-            self._own_plan = dialog.result_plan()
+        plan, _at = plan_at(taxa, path, name or "")
+        base, at = plan_at(taxa, path) if name else (None, [])
+        dialog = PlanEditorDialog(plan, name or kind_of(path), front_of(path), template_of(path), state_sets(taxa), photos, self,
+                                  base=base, base_name=kind_of(at))
+        if not dialog.exec():
+            return
+        drawn = dialog.result_plan()
+        if not name:
+            self._own_plan = drawn
             self.apply()
+        elif t.member(name).plan is None and base is not None and not plan_diff(drawn, base):
+            self._say(self.tr("分類の平面図と同じなので、「{n}」の平面図は作らない").format(n=name))
+        else:
+            self._save_member_plan(path, name, drawn)
 
     def remove_plan(self) -> None:
+        if self.member:
+            self._save_member_plan(path_of(self.selected or ""), self.member, None)
+            return
         self._own_plan = None
         self.apply()
+
+    def _save_member_plan(self, path: list[str], name: str, plan) -> None:
+        """An individual's own plan kept (None: its class's again)."""
+        self.obs.do(self.tr("個体の平面図"), lambda b: b.update_member(path, name, plan=plan if plan is not None else Plan()))
 
     def _filter_obs(self) -> None:
         """「この画像で絞り込み」: 観測記録's list limited to this class and below."""
@@ -1379,4 +1456,7 @@ class TaxonomyDock(PluginDock):
             self.member_photo_note.setText(self.tr("ファイルの写真はこの QGIS のみ（共有には URL）"))
         else:
             self.member_photo_note.setText(self.tr("クリックで拡大"))
-        self._count_tabs(self.member_tabs, [0, sum(bool(str(v).strip()) for k, v in own.items() if k != ALIAS_FIELD), len(photos)])
+        self._render_member_parts(taxa, t, name)
+        plan, _at = plan_at(taxa, path, name)
+        self._count_tabs(self.member_tabs, [0, sum(bool(str(v).strip()) for k, v in own.items() if k != ALIAS_FIELD),
+                                            len(plan.recorded()) if plan is not None else 0, len(photos)])

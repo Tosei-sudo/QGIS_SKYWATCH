@@ -1596,7 +1596,8 @@ def _member_of_row(a: dict[str, Any], f: dict[str, str], member_id: str, name: s
         specs[ALIAS_FIELD] = "、".join(aliases)
     photos = _lines(a.get(f["photos"])) if f.get("photos") else []
     note = _text(a.get(f["note"])).strip() if f.get("note") else ""
-    return Member(name, specs or None, photos or None, note or None, member_id, _fields_of(a.get(f["fields"])) if f.get("fields") else None)
+    return Member(name, specs or None, photos or None, note or None, member_id, _fields_of(a.get(f["fields"])) if f.get("fields") else None,
+                  plan_of(_text(a.get(f["plan"]))) if f.get("plan") else None)
 
 
 def _row_of_member(path: list[str], m: Member, i: int, f: dict[str, str]) -> dict[str, Any]:
@@ -1612,6 +1613,8 @@ def _row_of_member(path: list[str], m: Member, i: int, f: dict[str, str]) -> dic
         out[f["length"]] = _length_of(specs)
     if f.get("fields"):
         out[f["fields"]] = _fields_text(m.fields)
+    if f.get("plan"):
+        out[f["plan"]] = plan_json(m.plan)
     return out
 
 
@@ -1832,7 +1835,7 @@ class EsriTaxonomyStore:
                 if member_id in wanted:  # The same id twice (a copied class): the second is another individual.
                     member_id = new_member_id()
                 self.member_ids[(kind, name)] = member_id
-                row = _row_of_member(t.path, Member(name, m.specs, m.photos, m.note, member_id, m.fields), i, f)
+                row = _row_of_member(t.path, replace(m, name=name, id=member_id), i, f)
                 wanted[member_id] = {k: v for k, v in row.items() if k in types}
         new = [k for k in wanted if k not in self.member_oids]
         if new:
