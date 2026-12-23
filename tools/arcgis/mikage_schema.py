@@ -855,6 +855,12 @@ TABLES = (
         F("SHARED", "全員の一覧に表示", "SHORT", None, "shared"),
         F("REVISION", "版", "LONG", None, "revision"),
         F("SHARED_WITH", "共有の相手", "TEXT", 4000, "members"),
+        F("PUBLISH_MODE", "公開の仕方", "TEXT", 16, "mode"),
+        F("ASKED_BY", "公開を申請した人", "TEXT", 255, "askedBy"),
+        F("ASKED_AT", "公開の申請日時", "DATE", None, "askedAt"),
+        F("RETURNED_BY", "差し戻した人", "TEXT", 255, "returnedBy"),
+        F("RETURNED_AT", "差し戻し日時", "DATE", None, "returnedAt"),
+        F("REVIEW_NOTE", "申請のメモ・差し戻しの理由", "TEXT", 1000, "note"),
     )),
     # 判読済み (2026-12-18): 新着画像で自分が判読を終えた画像（1 人 1 画像 1 行、自分の進捗・判読の履歴）。
     Table("TBL_IMAGE_DONE", "判読済み", None, writable=True, setting="imageDone", fields=(
@@ -911,6 +917,7 @@ TABLES = (
         F("CHANGES", "変更点", "TEXT", 2000, "changes"),
         F("SAVED_USER", "保存した人", "TEXT", 255, "user"),
         F("SAVED_AT", "保存した日時", "DATE", None, "at"),
+        F("APPROVED_BY", "承認した人", "TEXT", 255, "approved"),
     )),
     # 2026-12-23 に追加: ダッシュボードの共通の指標と、その元のデータ（MIKAGE が書く。保存ごとに 1 行足す）。
     Table("TBL_DASHBOARD_METRIC", "ダッシュボードの共通の指標", None, writable=True, setting="dashboardMetrics", fields=(

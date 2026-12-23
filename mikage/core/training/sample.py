@@ -512,13 +512,15 @@ INTEREST_FIELDS = {"INTEREST_ID": {"type": S, "length": 64}, "INTEREST_NAME": S,
 USER_ROLE_FIELDS = {"USER_NAME": S, "ROLE_NAME": {"type": S, "length": 32}}
 DASHBOARD_FIELDS = {"DASHBOARD_ID": {"type": S, "length": 64}, "TITLE": S, "DESCRIPTION": {"type": S, "length": 1000},
                     "LAYOUT": {"type": S, "length": 100000}, "OWNER_USER": S, "SHARED": F, "REVISION": I,
-                    "SHARED_WITH": {"type": S, "length": 4000}}
+                    "SHARED_WITH": {"type": S, "length": 4000}, "PUBLISH_MODE": {"type": S, "length": 16}, "ASKED_BY": S, "ASKED_AT": T,
+                    "RETURNED_BY": S, "RETURNED_AT": T, "REVIEW_NOTE": {"type": S, "length": 1000}}
 _DASHBOARD_ID = {"type": S, "length": 64}
 DASHBOARD_COMMENT_FIELDS = {"COMMENT_ID": _DASHBOARD_ID, "DASHBOARD_ID": _DASHBOARD_ID, "PANEL_ID": _DASHBOARD_ID, "PANEL_TITLE": S,
                             "PARENT_ID": _DASHBOARD_ID, "BODY": {"type": S, "length": 2000}, "VIEW_STATE": {"type": S, "length": 20000},
                             "AUTHOR_USER": S, "COMMENTED_AT": T, "RESOLVED_USER": S, "RESOLVED_AT": T}
 DASHBOARD_REVISION_FIELDS = {"DASHBOARD_ID": _DASHBOARD_ID, "REVISION": I, "TITLE": S, "DESCRIPTION": {"type": S, "length": 1000},
-                             "LAYOUT": {"type": S, "length": 100000}, "CHANGES": {"type": S, "length": 2000}, "SAVED_USER": S, "SAVED_AT": T}
+                             "LAYOUT": {"type": S, "length": 100000}, "CHANGES": {"type": S, "length": 2000}, "SAVED_USER": S, "SAVED_AT": T,
+                             "APPROVED_BY": S}
 DASHBOARD_METRIC_FIELDS = {"METRIC_ID": _DASHBOARD_ID, "REVISION": I, "ITEM_KIND": {"type": S, "length": 16}, "METRIC_NAME": _DASHBOARD_ID,
                            "SOURCE_ID": _DASHBOARD_ID, "DEFINITION": {"type": S, "length": 100000}, "KEY_COLUMN": S, "TIME_COLUMN": S,
                            "UNIT_NAME": _DASHBOARD_ID, "DECIMAL_PLACES": I, "DESCRIPTION": {"type": S, "length": 1000},

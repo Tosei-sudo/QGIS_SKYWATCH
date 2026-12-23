@@ -1354,6 +1354,14 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SHARED` | 全員の一覧に表示 | `SmallInteger` | 1: 全員の一覧に出す、0: 作成者と共有した相手の一覧だけ（リンクを知っていれば誰でも開く）。空は 1 | `shared` |
 | `REVISION` | 版 | `Integer` | 保存のたびに 1 つ上げる（ほかの画面の保存を上書きしないため） | `revision` |
 | `SHARED_WITH` | 共有の相手 | `String(4000)` | 共有したチームと人の JSON（2026-12-23 に追加。`[{"team": "海上班", "role": "edit"}, {"user": "yamada", "role": "view"}]`。`team` は [`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME` で、上位のチームに共有すると下のチームの人も入る。`user` はユーザー名。`role` は `edit`: 編集できる、`view`: 見るだけ）。だれにも共有していなければ空。変えても `REVISION` は上げない。「チーム…」でチームの名前を変えると、ここの名前も変わる。列がないときは「共有…」に相手を選ぶ欄を出さない（前と同じく作成者だけが変更できる） | `members` |
+| `PUBLISH_MODE` | 公開の仕方 | `String(16)` | `REVIEW`: 承認してから公開（2026-12-23 に追加。[ダッシュボード](../features/analysis.md#ダッシュボード)の「承認してから公開」）、空: 保存したらすぐ全員に反映。公開中の行に入れる | `mode` |
+| `ASKED_BY` | 公開を申請した人 | `String(255)` | 確認用の行だけ: 「公開を申請」を押した人のユーザー名。申請のあとに確認用を保存すると空に戻る | `askedBy` |
+| `ASKED_AT` | 公開の申請日時 | `Date` | 確認用の行だけ: 申請した日時 | `askedAt` |
+| `RETURNED_BY` | 差し戻した人 | `String(255)` | 確認用の行だけ: 差し戻した人のユーザー名（入っていれば差し戻し、空で `ASKED_BY` があれば申請中）。もう一度申請すると空に戻る | `returnedBy` |
+| `RETURNED_AT` | 差し戻し日時 | `Date` | 確認用の行だけ: 差し戻した日時 | `returnedAt` |
+| `REVIEW_NOTE` | 申請のメモ・差し戻しの理由 | `String(1000)` | 確認用の行だけ: 申請のときのメモ（差し戻したあとは、その理由） | `note` |
+
+「承認してから公開」のダッシュボードは、公開中の行（`DB-…`）のほかに、編集中の内容を持つ確認用の行を 1 つまで持つ。確認用の `DASHBOARD_ID` は、公開中の ID の `DB-` を `DR-` にしたもの（`DB-4K7Q2M9X` なら `DR-4K7Q2M9X`）。確認用の `OWNER_USER` は確認用を作った人、`SHARED` は 0 で、共有の相手と作成者は公開中の行のものを使う。公開すると、題名・説明・構成を公開中の行に写し（`REVISION` は 1 つ上がる）、確認用の行を消す。表を直接集計するときは `DASHBOARD_ID NOT LIKE 'DR-%'` で確認用を除く。`PUBLISH_MODE` から `REVIEW_NOTE` までの 6 列がそろうまで、「公開の仕方」は選べない。
 
 ### `TBL_IMAGE_DONE`（判読済み）
 
@@ -1437,6 +1445,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `CHANGES` | 変更点 | `String(2000)` | 前の版との違いの文（ページが作る。「パネル「件数」を追加」など） | `changes` |
 | `SAVED_USER` | 保存した人 | `String(255)` | 保存した人のユーザー名 | `user` |
 | `SAVED_AT` | 保存した日時 | `Date` | 保存した日時 | `at` |
+| `APPROVED_BY` | 承認した人 | `String(255)` | 「承認して公開」を押した人のユーザー名（2026-12-23 に追加。`SAVED_USER` は申請した人）。承認を通さない保存と「承認なしで公開」では空。列がなければ、だれが承認したかは残らない | `approved` |
 
 ### `TBL_DASHBOARD_METRIC`（ダッシュボードの共通の指標）
 
