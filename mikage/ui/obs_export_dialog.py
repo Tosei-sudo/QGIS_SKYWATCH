@@ -21,7 +21,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from ..core import audit, edit_stamp
+from ..core import audit, classification, edit_stamp
 from ..core.obs.api import load_geofences, load_named_areas
 from ..core.obs.api import (
     BASES, FENCE_SOURCES, PLACE_SOURCES, ExportContext, ExportFilter, ExportSettings, items_of, render, select_records, settings_for,
@@ -633,11 +633,13 @@ class ExportDialog(QDialog):
         flt, _ = self.options()
         s = self.settings
         now = now_ms()
+        level = classification.of("observations", *(("TBL_NAMED_AREA",) if f.needs(PLACE_SOURCES) else ()),
+                                  *(("TBL_ALERT_GEOFENCE",) if f.needs(FENCE_SOURCES) else ()))
         if not path:
             from ..core.obs.api import file_name_of
 
             kind = "JSON (*.json)" if f.format == "json" else "CSV (*.csv *.txt)"
-            path, _ = QFileDialog.getSaveFileName(self, self.tr("観測記録の書き出し"), file_name_of(f, now), kind)
+            path, _ = QFileDialog.getSaveFileName(self, self.tr("観測記録の書き出し"), classification.file_name(file_name_of(f, now), level), kind)
         if not path:
             return
         client = self.dock.context.esri()
@@ -671,7 +673,8 @@ class ExportDialog(QDialog):
                 audit.error("file-save", path, "；".join(out.errors[:5]), detail={"what": "observations"})
                 return
             note = self.tr("（注意: {e}）").format(e="；".join(out.errors[:5]) + ("…" if len(out.errors) > 5 else "")) if out.errors else ""
-            audit.record("export", "observations", path, count=out.count, detail={"format": getattr(f, "name", "") or ""}, file=path)
+            audit.record("export", "observations", path, count=out.count,
+                         detail=classification.detail(level, {"format": getattr(f, "name", "") or ""}), file=path)
             self._say(self.tr("{n} 件を保存: {p}{note}").format(n=out.count, p=path, note=note))
             self.dock.say(self.tr("観測記録を書き出し: {p}").format(p=path))
 

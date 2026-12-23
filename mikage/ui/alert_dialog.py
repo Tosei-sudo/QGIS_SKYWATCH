@@ -33,7 +33,7 @@ from qgis.PyQt.QtWidgets import (
     QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from ..core import audit, edit_stamp, errors
+from ..core import audit, classification, edit_stamp, errors
 from ..core.esri import EsriError
 from ..core.obs.api import (
     OBJECT_LAYERS, AlertItem, AlertSettings, LogRow, Moment, build_lines, earlier_query, history_query, layer_key_problems, load_geofences,
@@ -723,20 +723,22 @@ class AlertDialog(QDialog):
             return
         at = self._moment(len(items))
         text = report_text(lines, fmt, at)
+        # The text and its file are as the receivers' format says: the 機密区分 in the audit log only.
+        level = classification.of("alert-text")
         if not record:
             QApplication.clipboard().setText(text)
-            audit.record("copy", "alert-text", count=len(items), text=text)
+            audit.record("copy", "alert-text", count=len(items), detail=classification.detail(level), text=text)
             self._say(self.tr("{n} 件をクリップボードへコピー（通報の表には記録せず）").format(n=len(items)))
             return
         said = []
         if fmt.clipboard:
             QApplication.clipboard().setText(text)
-            audit.record("copy", "alert-text", count=len(items), text=text)
+            audit.record("copy", "alert-text", count=len(items), detail=classification.detail(level), text=text)
             said.append(self.tr("クリップボードへコピー"))
         if fmt.file:
             try:
                 path, replaced = write_file(text, fmt, at)
-                audit.record("export", "alert-text", path, count=len(items), file=path)
+                audit.record("export", "alert-text", path, count=len(items), detail=classification.detail(level), file=path)
                 said.append(self.tr("ファイル {p}").format(p=path))
                 if replaced:
                     said.append(self.tr("{enc} で書き込み不可の文字を ? に置き換え").format(enc=fmt.file.encoding))
@@ -891,7 +893,7 @@ class AlertDialog(QDialog):
         rows = self._selected_log() or self._shown_log()
         text = "".join(r.text + "\r\n" for r in rows)
         QApplication.clipboard().setText(text)
-        audit.record("copy", "alert-log", count=len(rows), text=text)
+        audit.record("copy", "alert-log", count=len(rows), detail=classification.detail(classification.of("alert-log")), text=text)
         self._say(self.tr("{n} 行をクリップボードへコピー").format(n=len(rows)))
 
     def remove_log(self, confirm: bool = True) -> None:

@@ -41,7 +41,7 @@ from qgis.PyQt.QtWidgets import (
 
 from . import theme
 from ..core import time_display
-from ..core import audit, chat, errors
+from ..core import audit, chat, classification, errors
 from ..core.analysis import cell_text, csv_text, tsv_text
 from ..core.text_command import BY_KEY, Operation, Reading, read, word_matches
 from ..core.util import iso_text, ms_of
@@ -723,8 +723,10 @@ class ChatDock(PluginDock):
     def save_csv(self, answer: Answer, path: Optional[str] = None) -> Optional[str]:
         if answer.result is None:
             return None
+        level = classification.of("data-chat-csv", *answer.counts)
         if path is None:
-            path, _f = QFileDialog.getSaveFileName(self, self.tr("答えの表を保存"), "data_chat.csv", self.tr("CSV (*.csv)"))
+            path, _f = QFileDialog.getSaveFileName(self, self.tr("答えの表を保存"), classification.file_name("data_chat.csv", level),
+                                                   self.tr("CSV (*.csv)"))
             if not path:
                 return None
         try:
@@ -735,7 +737,8 @@ class ChatDock(PluginDock):
             self.say(self.tr("保存に失敗: {m}").format(m=reason))
             audit.error("file-save", path, reason, detail={"what": "data-chat-csv", "said": said})
             return None
-        audit.record("export", "data-chat-csv", path, count=len(answer.result.rows), detail={"question": answer.question}, file=path)
+        audit.record("export", "data-chat-csv", path, count=len(answer.result.rows),
+                     detail=classification.detail(level, {"question": answer.question}), file=path)
         self.say(self.tr("{n:,} 行を保存: {p}").format(n=len(answer.result.rows), p=os.path.basename(path)))
         return path
 
@@ -744,7 +747,8 @@ class ChatDock(PluginDock):
             return
         text = tsv_text(answer.result)
         QApplication.clipboard().setText(text)
-        audit.record("copy", "data-chat-result", count=len(answer.result.rows), detail={"question": answer.question}, text=text)
+        audit.record("copy", "data-chat-result", count=len(answer.result.rows),
+                     detail=classification.detail(classification.of("data-chat-result", *answer.counts), {"question": answer.question}), text=text)
         self.say(self.tr("{n:,} 行をコピー").format(n=len(answer.result.rows)))
 
     def close_all(self) -> None:

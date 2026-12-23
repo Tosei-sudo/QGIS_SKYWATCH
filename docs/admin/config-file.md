@@ -236,6 +236,12 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 | `auditLog` | オブジェクト・文字列（送り先）か `false` | 操作の監査ログと自動送信。`folder`（送り先、`{user}`・`{computer}`・`{yyyy}`・`{mm}`・`{dd}`）、`sendMinutes`（既定 10）、`format`（`jsonl`・`csv`）、`encoding`、`events`（`session`・`config`・`edit`・`offline`・`open`・`export`・`copy`・`error`）、`values`、`keepDays`（既定 90）、`localFolder`、`enabled`。`false` で記録しない | この PC にだけ記録（送らない） | [監査ログ](operations.md#監査ログauditlog) |
 | `featureUse` | 文字列（URL）・オブジェクトか `false` | 機能の使われ方の回数と迷った時間（使うまでの時間・使わずに閉じた回数・ヘルプ・エラーコード）を足していくテーブル（`TBL_FEATURE_USE`）。`url`・`fields`（`date`・`user`・`roles`・`dock`・`feature`・`place`・`count`・`minutes`・`version`・`send`）・`where`（集計で読む行）・`sendMinutes`（既定 60、5 以上）・`enabled`。`false` で数えない | この PC の中だけで数える（送らない） | [機能の使われ方](operations.md#機能の使われ方featureuse) |
 
+#### 機密区分
+
+| 項目 | 形 | 主な中身 | 既定 | 詳しく |
+| --- | --- | --- | --- | --- |
+| `classification` | オブジェクトか `false` | 機密区分の表示。`levels`（区分を低い順に: `name` 必須・`mark` 印・`color`・`note` 取扱い）、`default`（書いていない表の区分）、`tables`（表の名前 `TBL_…` → 区分の名前） | 何も出さない | [機密区分の表示](operations.md#機密区分の表示classification) |
+
 #### 日時
 
 | 項目 | 形 | 主な中身 | 既定 | 詳しく |

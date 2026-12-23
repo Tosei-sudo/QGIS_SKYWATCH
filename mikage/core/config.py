@@ -27,6 +27,7 @@ from .edit_stamp import DEFAULT_EDIT_TRACKING, EditTracking, edit_tracking_of
 from .basemaps import DEFAULT_BASE_MAPS, BaseMapConfig, base_maps_of, default_base_map_of
 from .catalog import CatalogConfig, catalog_of
 from .catalog.paths import PathMapping, PathRewrite, path_mappings_of
+from .classification import NONE as NO_CLASSIFICATION, Classification, classification_of
 from .enhance.rules import ImageRule, image_rules_of
 from .geocode import GeocoderConfig, geocoder_of
 from .layer_templates import LayerTemplate, templates_of
@@ -182,6 +183,8 @@ class PluginConfig:
     edit_tracking: EditTracking = DEFAULT_EDIT_TRACKING
     #: `auditLog`: the audit log of operations (監査ログ) and the folder it is sent to.
     audit_log: AuditSettings = DEFAULT_AUDIT
+    #: `classification`: 機密区分の表示 (core/classification.py): the levels and which table is which; empty: nothing is marked.
+    classification: Classification = NO_CLASSIFICATION
     #: `featureUse`: how often each menu entry and dock control is used (機能の使われ方), and the table it is sent to.
     feature_use: FeatureUseSettings = DEFAULT_FEATURE_USE
     #: `alertReports`: notable records as delimited text (通報); None hides it.
@@ -482,6 +485,7 @@ SECTIONS = (
     Section("dailyService", "daily_service", daily_service_of),
     Section("editTracking", "edit_tracking", edit_tracking_of),
     Section("auditLog", "audit_log", audit_log_of),
+    Section("classification", "classification", classification_of),
     Section("featureUse", "feature_use", feature_use_of),
     Section("alertReports", "alert_reports", alert_settings_of),
     Section("observationExports", "observation_exports", export_settings_of),

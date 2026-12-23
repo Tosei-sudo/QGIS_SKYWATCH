@@ -11,7 +11,7 @@ from typing import Optional
 
 from qgis.PyQt.QtCore import QObject, pyqtSignal
 
-from ..core import errors, sign_in, time_display
+from ..core import classification, errors, sign_in, time_display
 from ..core.config import PluginConfig, load_jsonc, parse_config, parse_config_text, read_config_file
 from ..core.esri import EsriClient, LayerInfos
 from ..core.gp import service_root as gp_service_root
@@ -87,6 +87,8 @@ class PluginContext(QObject):
         # First of all who hear it: every request after a reload reads dates by the new file's time zones.
         self.configChanged.connect(lambda: set_rules(self.config.time_zones))
         self.configChanged.connect(lambda: set_tracking(self.config.edit_tracking))
+        # 機密区分の表示 (`classification`): what every file, copy and screen after a reload is marked by.
+        self.configChanged.connect(lambda: classification.use(self.config.classification))
         # 衛星の種別 (`satelliteKinds`): the satellites, requests and sentences read after a reload know the new kinds.
         self.configChanged.connect(lambda: set_kinds(self.config.satellite_kinds))
         #: The layers' information, kept across the clients (esri()) for ten minutes, and forgotten with the settings.

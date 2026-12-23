@@ -10,14 +10,13 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Callable, Optional, Sequence
 
-from qgis.PyQt.QtCore import QEvent, QObject, QPoint, Qt, QTimer
+from qgis.PyQt.QtCore import QEvent, QObject, Qt
 from qgis.PyQt.QtWidgets import (
     QApplication,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -29,6 +28,7 @@ from qgis.PyQt.QtWidgets import (
 
 from . import theme
 from .fit import fit_text
+from .map_band import MapBand
 
 #: The band's colours: amber, as a warning that is not an error.
 AMBER = "#d97706"
@@ -42,19 +42,17 @@ BAND_NAME = "MikageTrainingBand"
 STATUS_NAME = "MikageTrainingStatus"
 
 
-class TrainingBand(QFrame):
+class TrainingBand(MapBand):
     """
     The band across the top of the map while practising, with the practice's
-    buttons on its right. QGIS's message bar lies over the top of the map:
-    while it shows a message (`cover`), the band is just below it.
+    buttons on its right (below the 機密区分's, ui/level_marks.py).
     """
+
+    ORDER = 1
 
     def __init__(self, canvas: QWidget, buttons: Sequence[tuple[str, Callable[[], None]]], text: str,
                  cover: Optional[QWidget] = None):
-        super().__init__(canvas)
-        self.canvas = canvas
-        self.cover = cover
-        self._removed = False
+        super().__init__(canvas, cover)
         self.setObjectName(BAND_NAME)
         theme.tint(self, f"#{BAND_NAME} {{ background: {AMBER_BG}; border-bottom: 2px solid {AMBER}; }}"
                            f" #{BAND_NAME} QLabel {{ color: {AMBER_TEXT}; }}")
@@ -74,47 +72,7 @@ class TrainingBand(QFrame):
             b.clicked.connect(lambda _on=False, run=run: run())
             row.addWidget(b)
             self.buttons[label] = b
-        for w in (canvas, cover):
-            if w is not None:
-                w.installEventFilter(self)
         self.place()
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt's name)
-        if watched is self.canvas and event.type() == QEvent.Type.Resize:
-            self.place()
-        elif watched is self.cover and event.type() in (QEvent.Type.Show, QEvent.Type.Hide, QEvent.Type.Resize, QEvent.Type.Move):
-            # (after the message bar has its size and place)
-            QTimer.singleShot(0, self.place)
-        return False
-
-    def top(self) -> int:
-        """Below the message bar while it shows a message over the map, else 0."""
-        cover = self.cover
-        try:
-            if cover is None or not cover.isVisible():
-                return 0
-            bottom = self.canvas.mapFromGlobal(cover.mapToGlobal(QPoint(0, 0))).y() + cover.height()
-        except RuntimeError:  # (QGIS closing)
-            return 0
-        return bottom if 0 < bottom < self.canvas.height() // 2 else 0
-
-    def place(self) -> None:
-        if self._removed:
-            return
-        self.setGeometry(0, self.top(), self.canvas.width(), self.sizeHint().height())
-        self.raise_()
-        self.show()
-
-    def remove(self) -> None:
-        self._removed = True
-        for w in (self.canvas, self.cover):
-            try:
-                if w is not None:
-                    w.removeEventFilter(self)
-            except RuntimeError:
-                pass
-        self.hide()
-        self.deleteLater()
 
 
 def status_mark() -> QLabel:

@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QMenu, QPushButton, QSpinBox, QWidget,
 )
 
+from ...core import classification
 from ...core.plan.api import (
     local_text, plan_csv, plan_features,
 )
@@ -98,11 +99,13 @@ class OutputsPart:
     def save_csv(self, path: Optional[str] = None) -> None:
         if not self.plan or not (self.shown or self.revisit_shown()):
             return
+        level = classification.of("imaging-plan-csv")
         if not path:
-            path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), self.default_file_name(), self.tr("CSV (*.csv)"))
+            path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), classification.file_name(self.default_file_name(), level),
+                                                  self.tr("CSV (*.csv)"))
         if not path:
             return
-        failed = save_text(path, self.csv_text(), newline="", what="imaging-plan-csv")
+        failed = save_text(path, self.csv_text(), newline="", what="imaging-plan-csv", level=level)
         if failed:
             self.iface.messageBar().pushWarning(self.tr("撮像計画"), self.tr("CSV は保存不可: {m}").format(m=failed))
             return

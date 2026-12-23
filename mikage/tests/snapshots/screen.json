@@ -4607,6 +4607,7 @@
   "baseMaps",
   "browser",
   "buildings",
+  "classification",
   "cloudForecast",
   "columnDrag",
   "complexImages",

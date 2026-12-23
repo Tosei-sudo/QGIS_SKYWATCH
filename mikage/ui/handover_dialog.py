@@ -25,7 +25,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core import time_display
-from ..core import audit, edit_stamp, errors
+from ..core import audit, classification, edit_stamp, errors
 from ..core.obs.api import (
     STATUSES, Assignment, progress_of, progress_text, same_person, with_status,
 )
@@ -448,13 +448,18 @@ class HandoverDialog(QDialog):
     def _text(self) -> str:
         return self.text_edit.toPlainText().replace("\n", self.settings.newline)
 
+    def _copy(self, text: str) -> None:
+        """The memo on the clipboard, its 機密区分's mark before the first line."""
+        level = classification.of("handover-memo")
+        text = classification.text(text, level)
+        QApplication.clipboard().setText(text)
+        audit.record("copy", "handover-memo", detail=classification.detail(level), text=text)
+
     def copy(self) -> None:
         if not self.text_edit.toPlainText().strip():
             self._say(self.tr("メモなし（「作成」で作る）"))
             return
-        text = self._text()
-        QApplication.clipboard().setText(text)
-        audit.record("copy", "handover-memo", text=text)
+        self._copy(self._text())
         self._say(self.tr("クリップボードへコピー"))
 
     def save(self) -> None:
@@ -466,13 +471,12 @@ class HandoverDialog(QDialog):
         s, text = self.settings, self._text()
         data.memo = self.memo_edit.toPlainText()
         said = []
-        QApplication.clipboard().setText(text)
-        audit.record("copy", "handover-memo", text=text)
+        self._copy(text)
         said.append(self.tr("クリップボードへコピー"))
         if s.file:
             try:
                 path, replaced = write_file(text, s, data.now)
-                audit.record("export", "handover-memo", path, file=path)
+                audit.record("export", "handover-memo", path, detail=classification.detail(classification.of("handover-memo")), file=path)
                 said.append(self.tr("ファイル {p}").format(p=path))
                 if replaced:
                     said.append(self.tr("{enc} で書き込み不可の文字を ? に置き換え").format(enc=s.file.encoding))

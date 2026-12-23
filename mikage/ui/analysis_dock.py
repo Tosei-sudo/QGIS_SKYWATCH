@@ -42,7 +42,7 @@ try:
 except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QShortcut
 
-from ..core import analysis_cache, audit, errors
+from ..core import analysis_cache, audit, classification, errors
 from ..core.analysis import (
     AGGREGATES, DEFAULT_TABLE_LIMIT, JOIN_TYPES, PROJECT_KEY, PROJECT_SCOPE, AnalysisError, Analysis, Builder, Column, Figure, Join,
     Result, Table, aliases, analyses_of, analyses_text, build_sql, cell_text, csv_text, esri_columns, esri_tables, examples, parameters,
@@ -990,12 +990,17 @@ class AnalysisDock(PluginDock):
     def csv_text(self) -> str:
         return csv_text(self.result) if self.result else ""
 
+    def level(self) -> Optional[classification.Level]:
+        """The result's 機密区分: the highest of the tables it was read from."""
+        return classification.of("analysis-csv", *self.last_reads[0]) if self.result else None
+
     def save_csv(self, path: Optional[str] = None) -> Optional[str]:
         if not self.result:
             return None
         if path is None:
             safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in (self.current or "analysis"))
-            path, _f = QFileDialog.getSaveFileName(self, self.tr("分析の結果を保存"), f"{safe}.csv", self.tr("CSV (*.csv)"))
+            path, _f = QFileDialog.getSaveFileName(self, self.tr("分析の結果を保存"), classification.file_name(f"{safe}.csv", self.level()),
+                                                   self.tr("CSV (*.csv)"))
             if not path:
                 return None
         try:
@@ -1006,7 +1011,8 @@ class AnalysisDock(PluginDock):
             self.say(self.tr("保存に失敗: {m}").format(m=reason))
             audit.error("file-save", path, reason, detail={"what": "analysis-csv", "said": said})
             return None
-        audit.record("export", "analysis-csv", path, count=len(self.result.rows), detail={"analysis": self.current or ""}, file=path)
+        audit.record("export", "analysis-csv", path, count=len(self.result.rows),
+                     detail=classification.detail(self.level(), {"analysis": self.current or ""}), file=path)
         self.say(self.tr("{n:,} 行を保存: {p}").format(n=len(self.result.rows), p=path))
         return path
 
@@ -1014,7 +1020,8 @@ class AnalysisDock(PluginDock):
         if self.result:
             text = tsv_text(self.result)
             QApplication.clipboard().setText(text)
-            audit.record("copy", "analysis-result", count=len(self.result.rows), detail={"analysis": self.current or ""}, text=text)
+            audit.record("copy", "analysis-result", count=len(self.result.rows),
+                         detail=classification.detail(self.level(), {"analysis": self.current or ""}), text=text)
             self.say(self.tr("{n:,} 行をコピー").format(n=len(self.result.rows)))
 
     def add_layer(self, name: Optional[str] = None) -> Optional[QgsVectorLayer]:

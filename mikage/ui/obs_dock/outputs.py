@@ -11,6 +11,7 @@ from typing import Any, Callable, Optional
 from qgis.core import QgsProject
 from qgis.PyQt.QtWidgets import QFileDialog
 
+from ...core import classification
 from ...core.obs.api import csv_file_name, observations_csv, now_ms, Observation, observation_layers, nest
 from ...qgis_io.obs_layers import observation_memory_layer
 from ...qgis_io.tasks import error_text
@@ -24,10 +25,12 @@ class OutputsPart:
         """The classification as `config.json`'s `observationVocabulary.taxonomy` writes it."""
         if self.book is None:
             return
-        path, _ = QFileDialog.getSaveFileName(self, self.tr("分類体系の JSON 保存"), "observation-taxonomy.json", "JSON (*.json)")
+        level = classification.of("taxonomy-json")
+        path, _ = QFileDialog.getSaveFileName(self, self.tr("分類体系の JSON 保存"), classification.file_name("observation-taxonomy.json", level),
+                                              "JSON (*.json)")
         if not path:
             return
-        failed = save_text(path, json.dumps(nest(self.book.taxonomy()), ensure_ascii=False, indent=2) + "\n", what="taxonomy-json")
+        failed = save_text(path, json.dumps(nest(self.book.taxonomy()), ensure_ascii=False, indent=2) + "\n", what="taxonomy-json", level=level)
         if failed:
             self.say(self.tr("分類体系の保存に失敗: {m}").format(m=failed))
             return
@@ -39,12 +42,15 @@ class OutputsPart:
             return None
         from ...core.obs.api import taxonomy_import
 
+        level = classification.of("taxonomy-csv")
         if not path:
-            path, _ = QFileDialog.getSaveFileName(self, self.tr("分類体系の表に書き出し"), taxonomy_import.taxonomy_csv_name(now_ms()), "CSV (*.csv)")
+            path, _ = QFileDialog.getSaveFileName(self, self.tr("分類体系の表に書き出し"),
+                                                  classification.file_name(taxonomy_import.taxonomy_csv_name(now_ms()), level), "CSV (*.csv)")
         if not path:
             return None
         taxa = self.book.taxonomy()
-        failed = save_text(path, taxonomy_import.taxonomy_csv(taxa, self.book.spec_fields), newline="", what="taxonomy-csv", count=len(taxa))
+        failed = save_text(path, taxonomy_import.taxonomy_csv(taxa, self.book.spec_fields), newline="", what="taxonomy-csv", count=len(taxa),
+                           level=level)
         if failed:
             self.say(self.tr("分類体系の書き出しに失敗: {m}").format(m=failed))
             return None
@@ -140,11 +146,13 @@ class OutputsPart:
         if not rows:
             self.say(self.tr("記録なし"))
             return None
+        level = classification.of("observations-csv")
         if not path:
-            path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), csv_file_name(now_ms()), "CSV (*.csv)")
+            path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), classification.file_name(csv_file_name(now_ms()), level), "CSV (*.csv)")
         if not path:
             return None
-        failed = save_text(path, observations_csv(rows, away=self.book.away_ids()), newline="", what="observations-csv", count=len(rows))
+        failed = save_text(path, observations_csv(rows, away=self.book.away_ids()), newline="", what="observations-csv", count=len(rows),
+                           level=level)
         if failed:
             self.say(self.tr("CSV の保存に失敗: {m}").format(m=failed))
             return None

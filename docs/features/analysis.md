@@ -219,6 +219,8 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 | `mikage_kind_level(種別, 階層)` | 種別の 1 つの階層（1 が大分類、-1 が最も下） |
 | `mikage_place(図形)` | 図形（線・面は内側の点）を含む地名のポリゴンのうち最も小さいものの名前 |
 | `mikage_places(図形)` | 図形を含む地名の配列（小さい順） |
+| `mikage_classification()` | 画面の帯と同じ[機密区分](../admin/operations.md#機密区分の表示classification)の名前（区分の設定がなければ空）。印刷レイアウトのラベルに `[% mikage_classification() %]` |
+| `mikage_classification_note()` | 同じ区分の取扱いの一文 |
 
 例: 画像カタログのレイヤーのラベルを `"IMG_ID" || ' (' || mikage_record_count("IMG_ID") || ' 件)'`、ルールで `mikage_record_count("IMG_ID") = 0`（未記録の画像）。
 

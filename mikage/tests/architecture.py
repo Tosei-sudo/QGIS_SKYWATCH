@@ -45,6 +45,8 @@ FEATURE_PACKAGES = ("core.ai", "core.catalog", "core.enhance", "core.obs", "core
 KERNEL = (
     "core.esri", "core.errors", "core.util", "core.time_zone", "core.time_text", "core.audit", "core.edit_stamp", "core.gpkg", "core.offline",
     "core.auth", "core.json_pieces", "core.coords", "core.shapes", "core.sql", "core.sources", "core.win64",
+    # 機密区分の表示: the marks on the screens and on every file handed on (the settings file's `classification`).
+    "core.classification",
     # 通信の記録: every request counted by layer for the log (core.esri notes them; qgis_io.stall_watch writes the line).
     "core.request_stats",
     # 同時に読む: independent reads at once (qgis_io.tasks hands each read's thread its task).

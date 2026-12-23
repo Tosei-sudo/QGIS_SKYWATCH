@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-from .. import audit
+from .. import audit, classification
 from ..obs.api import (
     AlertItem, AlertLogRepository, LogRow, Moment, RecordQuery, alert_corrected as corrected, alert_read_sensors as read_sensors,
     alert_sensor_needs as sensor_needs, alert_write_file as write_file, areas_at, build_lines, build_mail, history_query, load_geofences,
@@ -155,20 +155,21 @@ def _send(ask, body: Any) -> dict:
     if isinstance(edited, list) and len(edited) == len(items) and all(isinstance(x, str) for x in edited):
         lines = [x.replace("\r", " ").replace("\n", " ") for x in edited]
     text = report_text(lines, fmt, at)
+    level = classification.of("alert-text")
     said: list[str] = []
     wrote: list[str] = []
     if v.get("record") is False:
         ask.env.command("copy", {"text": text})
-        audit.record("copy", "alert-text", count=len(items), text=text)
+        audit.record("copy", "alert-text", count=len(items), detail=classification.detail(level), text=text)
         return {"said": f"{len(items)} 件をクリップボードへコピー（通報の表には記録せず）", "text": text, "wrote": [], "notes": notes}
     if fmt.clipboard:
         ask.env.command("copy", {"text": text})
-        audit.record("copy", "alert-text", count=len(items), text=text)
+        audit.record("copy", "alert-text", count=len(items), detail=classification.detail(level), text=text)
         said.append("クリップボードへコピー")
     if fmt.file:
         try:
             path, replaced = write_file(text, fmt, at)
-            audit.record("export", "alert-text", path, count=len(items), file=path)
+            audit.record("export", "alert-text", path, count=len(items), detail=classification.detail(level), file=path)
             said.append(f"ファイル {path}")
             if replaced:
                 said.append(f"{fmt.file.encoding} で書き込み不可の文字を ? に置き換え")
@@ -210,8 +211,9 @@ def _mail(ask, s, fmt, items: Sequence[AlertItem], lines: Sequence[str], at: Mom
     if draft.cut or not opened:
         ask.env.command("copy", {"text": draft.text})
     audit.record("mail", "alert-dashboard", ", ".join(m.to), result="ok" if opened else "error", count=len(rows),
-                 detail={"cc": ", ".join(m.cc), "bcc": ", ".join(m.bcc), "subject": draft.subject, "inBody": draft.shown,
-                         "linkLength": len(draft.url)},
+                 detail=classification.detail(classification.of("alert-dashboard"), {
+                     "cc": ", ".join(m.cc), "bcc": ", ".join(m.bcc), "subject": draft.subject, "inBody": draft.shown,
+                     "linkLength": len(draft.url)}),
                  error="" if opened else "メールソフトの起動に失敗", text=draft.text)
     if not opened:
         said = f"メールソフトの起動に失敗。本文 {draft.total} 件をクリップボードへコピー（メールに貼り付けて送信）"

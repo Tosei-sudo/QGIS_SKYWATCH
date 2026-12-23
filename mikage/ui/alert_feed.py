@@ -22,7 +22,7 @@ from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ..core import audit, edit_stamp
+from ..core import audit, classification, edit_stamp
 from ..core.obs.api import build_mail
 from ..core.obs.api import AlertLogRepository, AlertSettings, LogRow, Moment
 from ..core.time_zone import format_time
@@ -313,7 +313,7 @@ class AlertFeed(QWidget):
         chosen = self.chosen()
         text = "".join(r.text + "\r\n" for r in chosen)
         QApplication.clipboard().setText(text)
-        audit.record("copy", "alert-feed", count=len(chosen), text=text)
+        audit.record("copy", "alert-feed", count=len(chosen), detail=classification.detail(classification.of("alert-feed")), text=text)
         self.status.setText(self.tr("{n} 行をクリップボードへコピー").format(n=len(chosen)))
 
     def mail(self) -> None:
@@ -338,8 +338,9 @@ class AlertFeed(QWidget):
         if draft.cut or not opened:
             QApplication.clipboard().setText(draft.text)
         audit.record("mail", "alert-feed", ", ".join(m.to), result="ok" if opened else "error", count=len(rows),
-                     detail={"cc": ", ".join(m.cc), "bcc": ", ".join(m.bcc), "subject": draft.subject, "inBody": draft.shown,
-                             "linkLength": len(draft.url)},
+                     detail=classification.detail(classification.of("alert-feed"), {
+                         "cc": ", ".join(m.cc), "bcc": ", ".join(m.bcc), "subject": draft.subject, "inBody": draft.shown,
+                         "linkLength": len(draft.url)}),
                      error="" if opened else "メールソフトの起動に失敗", text=draft.text)
         notes = []
         if not opened:

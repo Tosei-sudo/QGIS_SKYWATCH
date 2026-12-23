@@ -23,7 +23,7 @@ from ..esri import EsriClient, EsriError, fit_value
 from ..time_zone import format_time
 from ..request.model import ImagingRequest
 from ..time_zone import UTC, TimeZone, parse_time_zone
-from .. import sql
+from .. import classification, sql
 from ..util import encodable, is_number, is_record, js_string, ms_of
 from .alerts import ENCODINGS, NEWLINES, FileOutput, LogRow
 from ..sources import EsriSource, esri_source_of
@@ -327,14 +327,16 @@ def write_file(text: str, s: HandoverSettings, now: float, opener: Callable = op
     """
     Writes (or appends) the memo to the settings' file: its path, and True when
     characters the file's encoding cannot hold (cp932: —, é, emoji…) became ?.
+    Its 機密区分's mark is before the file's name and the memo's first line.
     """
     if s.file is None:
         return "", False
-    path = file_path(s, now)
+    level = classification.of("handover-memo")
+    path = classification.file_name(file_path(s, now), level)
     folder = os.path.dirname(path)
     if folder:
         os.makedirs(folder, exist_ok=True)
-    text, replaced = encodable(text, s.file.encoding)
+    text, replaced = encodable(classification.text(text, level), s.file.encoding)
     with opener(path, "a" if s.file.append else "w", encoding=s.file.encoding, newline="") as out:
         out.write(text)
     return path, replaced
