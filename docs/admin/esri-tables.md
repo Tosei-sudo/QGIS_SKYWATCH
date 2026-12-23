@@ -8,6 +8,8 @@ ArcGIS（SDE / Oracle）に作る表と属性、推奨のインデックス。�
 
 この表のとおりにテーブルを作り、ポータルに公開して設定ファイルまで作るスクリプトが `tools/arcgis/` にある（ArcGIS Pro の Python で実行。手順は [docs/arcgis-setup.md](../arcgis-setup.md)）。何度実行してもよく、プラグインを新しくして属性が増えたら足りない属性だけ足す。
 
+属性を消す・名前を変える・値の意味を変えるときは、先に統合データ分析のダッシュボードの一覧の「影響範囲」で、動かなくなるダッシュボードとパネルを確かめる（作成者へコメントで知らせることもできる。仕組みは [docs/features/analysis.md](../features/analysis.md#ダッシュボード)）。
+
 ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地名）の構成案と、そのための読み取り専用のビュー（Oracle、`tools/arcgis/dashboard_views_oracle.sql`）は [docs/arcgis-dashboards.md](../arcgis-dashboards.md)。
 
 ### 命名の決まり
