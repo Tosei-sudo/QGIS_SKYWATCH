@@ -46,6 +46,7 @@ from qgis.PyQt.QtWidgets import (
 
 from . import theme
 from ..core import edit_stamp, portal_groups
+from ..core.errors import Coded
 from ..core.portal_groups import PortalGroup
 from ..core.request.api import (
     GROUP_NAME_MAX, GROUP_NOTE_MAX, MEMBERS_MAX, RequestGroup, RequestRepository, RequestStoreConfig, approvers, below, double_checks,
@@ -899,6 +900,17 @@ class RequestGroupDialog(QDialog):
         self.task = run_task(self.tr("チームの削除"), work, done, failed)
         self._update_buttons()
 
+    def _rename_shared(self, old: str, new: str) -> str:
+        """A renamed team in the 統合データ分析 dashboards shared with it (core/dashboard_sharing.py; in the task): what to say of it."""
+        from ..core.dashboard_sharing import rename_team
+
+        config = self.context.config
+        try:
+            n = rename_team(self.context.esri(), getattr(config, "dashboards", None), old, new)
+        except (Coded, ValueError) as error:
+            return self.tr("ダッシュボードの共有の相手は変更できず: {m}").format(m=error)
+        return self.tr("ダッシュボード {n} 件の共有の相手も変更").format(n=n) if n else ""
+
     def _save(self, group: RequestGroup, before: Optional[RequestGroup], what: str) -> None:
         if self.task is not None or self._missing():
             return
@@ -909,16 +921,18 @@ class RequestGroupDialog(QDialog):
             saved = repo.save_group(group)
             moved = repo.rename_requests(before.name, saved.name, edit_stamp.now_ms, task.isCanceled) if renamed else None
             children = repo.rename_parents(before.name, saved.name) if renamed else 0
-            return saved, moved, children
+            return saved, moved, children, self._rename_shared(before.name, saved.name) if renamed else ""
 
         def done(result):
             self.task = None
-            saved, moved, children = result
+            saved, moved, children, shared = result
             parts = [what]
             if moved is not None and (moved.saved or moved.failed):
                 parts.append(self.tr("依頼のチーム名: {t}").format(t=moved.text()))
             if children:
                 parts.append(self.tr("配下のチーム {n} 件の親チーム名も変更").format(n=children))
+            if shared:
+                parts.append(shared)
             self.note = "・".join(parts)
             self._requests_moved = self._requests_moved or bool(moved is not None and moved.saved)
             self.run()

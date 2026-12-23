@@ -8,9 +8,12 @@ on one screen; MIKAGE keeps each dashboard as one row of the settings file's
 * The row holds the layout only (LAYOUT: JSON the page writes and reads: the
   panels' places, queries and looks). No business rows: whoever opens it
   reads them again with their own sign-in.
-* Only the person who made it (OWNER_USER, compared in capitals as Windows
-  user names are) changes or deletes it; the others copy it (the page saves
-  the copy as a new one of theirs).
+* The person who made it (OWNER_USER, compared in capitals as Windows user
+  names are) and those they shared it with as 「編集できる」 (SHARED_WITH: teams
+  and people, core/dashboard_sharing.py, 2026-12-23) save it; the others copy
+  it (the page saves the copy as a new one of theirs). The 作成者 alone changes
+  with whom it is shared, hands it over (someone with the 担当 「管理者」 too:
+  its 作成者 may have left) and deletes it.
 * SHARED 1: in everyone's list; 0: in its owner's only (anyone with the link
   still opens it).
 * REVISION counts the saves: a save of a dashboard someone saved since it was
@@ -49,8 +52,9 @@ from typing import Any, Callable, Optional, Protocol, Sequence
 from .dashboard_comments import Comments
 from .dashboard_metrics import FEATURE as METRICS_FEATURE, Metrics
 from .dashboard_revisions import BEFORE, MISSED, Revisions
+from .dashboard_sharing import EDIT, NAME_MAX, OWNER, Member, Viewer, asked_members, handed_over, members_of, members_text
 from .dashboard_text import (
-    DashboardError, asked_id, clean_id, layout_text, new_id, number_of, of_html, plain_text, same_user, text_of, time_of,
+    DashboardError, SideTable, asked_id, clean_id, layout_text, new_id, number_of, of_html, plain_text, same_user, text_of, time_of, write_twice,
 )
 from .errors import Coded
 from .esri import ConflictError, EsriError, fit_value, quote
@@ -60,7 +64,7 @@ from .sources import EsriSource, esri_source_of
 #: The attributes of TBL_DASHBOARD by role.
 DEFAULT_DASHBOARD_FIELDS = {
     "id": "DASHBOARD_ID", "title": "TITLE", "description": "DESCRIPTION", "layout": "LAYOUT",
-    "owner": "OWNER_USER", "shared": "SHARED", "revision": "REVISION",
+    "owner": "OWNER_USER", "shared": "SHARED", "revision": "REVISION", "members": "SHARED_WITH",
 }
 #: The roles a table must have (the others are left out when it lacks them).
 NEEDED = ("id", "title", "layout", "owner")
@@ -76,6 +80,8 @@ TITLE_MAX, DESCRIPTION_MAX = 255, 1000
 SHOW_MAX = MAX_SHAPES
 #: Where QGIS's map is not at hand (`python3 -m mikage.core.analysis_server`).
 NO_MAP = "MIKAGE の地図で見るのは、MIKAGE（QGIS）から開いたときのみ可能"
+#: The feature (core/roles.FEATURES) of handing over somebody else's dashboard.
+HAND_OVER = "dashboards.owner"
 
 
 def dashboards_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
@@ -94,11 +100,16 @@ class Dashboard:
     revision: int = 0
     updated: Optional[int] = None
     layout: Optional[dict] = None
+    members: tuple[Member, ...] = ()
+    #: Who changed the row last (the edit tracking's; "" without).
+    updated_by: str = ""
 
-    def value(self, user: str) -> dict[str, Any]:
-        """As the page reads it."""
+    def value(self, viewer: Viewer) -> dict[str, Any]:
+        """As the page reads it (`role`: what the viewer may do with it)."""
+        role = viewer.role(self.owner, self.members)
         out = {"id": self.id, "title": self.title, "description": self.description, "owner": self.owner,
-               "shared": self.shared, "revision": self.revision, "updated": self.updated, "mine": same_user(self.owner, user)}
+               "shared": self.shared, "revision": self.revision, "updated": self.updated, "mine": role == OWNER, "role": role,
+               "members": [m.value() for m in self.members]}
         if self.layout is not None:
             out["layout"] = self.layout
         return out
@@ -109,6 +120,7 @@ class DashboardEnv(Protocol):
     def client(self) -> Any: ...  # an EsriClient (MIKAGE's sign-in)
     def user(self) -> str: ...  # the person's user name (editTracking's)
     # Optional: `comments()`, `revisions()` → the tables of コメント and 変更履歴 (EsriSource, or None: none of them).
+    # Optional: `teams()` → the names of the person's teams, those above them too (core/request/groups.user_teams; none without).
     # Optional: `metrics()` → the table of 共通の指標 (as those), `allows(feature)` → whether the person's roles (担当) have it.
     # Optional: `show_on_map(title, wkts)` → {message, shown} (the plugin's: ui/dashboard_map.py; raises DashboardError).
 
@@ -118,6 +130,8 @@ class Dashboards:
     The page's `mikage/dashboards/…` (core/analysis_server.py): GET `/list`,
     GET `/layouts` (影響範囲), GET `/one?id=`, POST `/save` {id? or newId?, title, description, shared,
     layout, revision, changes?}, POST `/delete` {id, revision}, POST `/show` {title, shapes};
+    共有: POST `/share` {id, members: [{kind, name, role}], shared}, POST `/owner` {id, owner}
+    (each answers the dashboard without its layout; neither counts as a save);
     コメント: GET `/comments?id=`, POST `/comment` {dashboard, newId, body, panel?, panelTitle?,
     parent?, state?}, POST `/comment-done` {dashboard, id, done}, POST `/comment-delete`
     {dashboard, id} (each answers the dashboard's comments as they are now); 変更履歴: GET
@@ -137,6 +151,8 @@ class Dashboards:
             ("GET", "/one"): lambda: self.one((query.get("id") or [""])[0]),
             ("POST", "/save"): lambda: self.save(body),
             ("POST", "/delete"): lambda: self.delete(body),
+            ("POST", "/share"): lambda: self.share(body),
+            ("POST", "/owner"): lambda: self.hand_over(body),
             ("POST", "/show"): lambda: self.show(body),
             ("GET", "/comments"): lambda: self.comments((query.get("id") or [""])[0]),
             ("POST", "/comment"): lambda: self.comments(self._of(body), lambda c: c.add(body), True),
@@ -266,24 +282,22 @@ class Dashboards:
             except ValueError:
                 value = None
             layout = value if isinstance(value, dict) else {}
-        updated = None
         from .edit_stamp import tracked_fields
 
         stamps = tracked_fields(info.field_types)
-        if "updatedAt" in stamps:
-            when = upper.get(stamps["updatedAt"][0].upper())
-            updated = int(when) if isinstance(when, (int, float)) and not isinstance(when, bool) else None
+        updated, updated_by = (upper.get(stamps[role][0].upper()) if role in stamps else None for role in ("updatedAt", "updatedBy"))
         shared = get("shared")
         return Dashboard(id=text_of(get("id")), title=text_of(get("title")) or "（無題）", description=text_of(get("description")),
                          owner=text_of(get("owner")), shared=shared is None or number_of(shared) != 0,
-                         revision=number_of(get("revision")), updated=updated, layout=layout)
+                         revision=number_of(get("revision")), updated=time_of(updated), layout=layout, members=members_of(get("members")),
+                         updated_by=text_of(updated_by))
 
     def _read(self, client, source: EsriSource, info, where: str, whole: bool, limit: int = LIMIT) -> list[tuple[Optional[int], Dashboard]]:
         roles = [r for r in DEFAULT_DASHBOARD_FIELDS if self._has(source, info, r) and (whole or r != "layout")]
         from .edit_stamp import tracked_fields
 
         stamps = tracked_fields(info.field_types)
-        names = [info.object_id_field, *(source.fields[r] for r in roles), *([stamps["updatedAt"][0]] if "updatedAt" in stamps else [])]
+        names = [info.object_id_field, *(source.fields[r] for r in roles), *(stamps[r][0] for r in ("updatedAt", "updatedBy") if r in stamps)]
         features = client.query_all(source.url, self._where(source, where), out_fields=",".join(names), geometry=False,
                                     page=LAYOUT_PAGE if whole else 2000, limit=limit, cut=True)
         rows = []
@@ -299,10 +313,21 @@ class Dashboards:
         # Two rows of one id (added twice by hand): the oldest is the dashboard.
         return rows[0] if rows else (None, None)
 
+    def _viewer(self) -> Viewer:
+        return Viewer(self.env.user(), getattr(self.env, "teams", None))
+
+    def _administers(self) -> bool:
+        allows = getattr(self.env, "allows", None)
+        return bool(callable(allows) and allows(HAND_OVER))
+
     # ---- what the page asks -------------------------------------------------------------------------
 
     def listed(self) -> dict[str, Any]:
-        """Everyone's shared dashboards and the person's own, newest first (no layouts)."""
+        """
+        Everyone's shared dashboards, the person's own and those shared with them or their teams, newest first (no
+        layouts). `sharing`: whether the table keeps with whom one is shared; `administers`: whether they may hand over
+        somebody else's.
+        """
         source, why = self.env.source()
         user = self.env.user()
         if source is None:
@@ -311,11 +336,17 @@ class Dashboards:
         info = self._info(client, source, refresh=True)
         mine = f"UPPER({source.fields['owner']}) = {quote(user.strip().upper())}" if user.strip() else ""
         shared = f"{source.fields['shared']} <> 0" if self._has(source, info, "shared") else ""
-        where = f"({shared}) OR ({mine})" if shared and mine else ("" if not shared else shared)
-        items = self._each(self._read(client, source, info, where, whole=False))
-        return {"ready": True, "why": "", "user": user, "items": [d.value(user) for d in items],
+        sharing = self._has(source, info, "members")
+        given = f"{source.fields['members']} IS NOT NULL" if sharing and mine else ""
+        where = " OR ".join(f"({p})" for p in (shared, mine, given) if p) if shared else ""
+        rows = self._read(client, source, info, where, whole=False)
+        viewer = self._viewer()
+        items = self._each([(oid, d) for oid, d in rows if d.shared or not shared or viewer.role(d.owner, d.members)])
+        values = [d.value(viewer) for d in items]
+        return {"ready": True, "why": "", "user": user, "items": values, "sharing": sharing, "administers": self._administers(),
                 "comments": self._beside("comments") is not None, "revisions": self._beside("revisions") is not None,
-                "metrics": self._beside("metrics") is not None}
+                "metrics": self._beside("metrics") is not None,
+                **({"note": f"チームに共有されたダッシュボードは出せず: {viewer.why}"} if viewer.why else {})}
 
     @staticmethod
     def _each(rows: list[tuple[Optional[int], Dashboard]]) -> list[Dashboard]:
@@ -329,18 +360,19 @@ class Dashboards:
     def layouts(self) -> dict[str, Any]:
         """
         影響範囲: every dashboard with its layout, newest first. Another person's
-        own (not in everyone's list) has no title and no description (`hidden`):
-        the page counts it under its owner.
+        own (not in everyone's list, not shared with the asker) has no title and
+        no description (`hidden`): the page counts it under its owner.
         """
         source = self._source()
         user = self.env.user()
         client = self.env.client()
         info = self._info(client, source, refresh=True)
+        viewer = self._viewer()
         items = []
         for d in self._each(self._read(client, source, info, "", whole=True)):
-            value = d.value(user)
-            if not d.shared and not value["mine"]:
-                value.update(title="", description="", hidden=True)
+            value = d.value(viewer)
+            if not d.shared and not value["role"]:
+                value.update(title="", description="", members=[], hidden=True)
             items.append(value)
         return {"user": user, "items": items}
 
@@ -355,11 +387,11 @@ class Dashboards:
         _oid_, found = self._by_id(client, source, info, dashboard_id, whole=True)
         if found is None:
             raise DashboardError(f"ダッシュボード {dashboard_id} なし（削除済みか、ID の誤り）")
-        return {"item": found.value(self.env.user())}
+        return {"item": found.value(self._viewer())}
 
     def save(self, body: Any) -> dict[str, Any]:
         """
-        Adds a dashboard (no `id`) or changes one of the person's own; the saved
+        Adds a dashboard (no `id`) or changes one the person may edit; the saved
         row as the page reads it. A dashboard saved by another window since
         `revision` was read is not overwritten (E301).
 
@@ -379,6 +411,7 @@ class Dashboards:
         user = self.env.user().strip()
         if not user:
             raise EsriError(code="E205")
+        viewer = self._viewer()
         source = self._source()
         client = self.env.client()
         info = self._info(client, source, refresh=True)
@@ -422,8 +455,15 @@ class Dashboards:
             oid, found = self._by_id(client, source, info, dashboard_id, whole=False)
             if found is None or oid is None:
                 raise EsriError(code="E302", detail=f"ダッシュボード {dashboard_id}")
-            if not same_user(found.owner, user):
-                raise DashboardError(f"作成者（{found.owner}）以外は変更不可。「複製」で自分のダッシュボードとして保存")
+            role = viewer.role(found.owner, found.members)
+            if role not in (OWNER, EDIT):
+                if viewer.why:
+                    raise DashboardError(f"編集できるか確かめられず: {viewer.why}")
+                others = "と「編集できる」で共有された人" if self._has(source, info, "members") else ""
+                raise DashboardError(f"作成者（{found.owner}）{others}以外は変更不可。「複製」で自分のダッシュボードとして保存")
+            if role != OWNER:
+                # Whom it is shown to is the 作成者's to change, not a save's of what the page read before.
+                values.pop("shared", None)
             if self._has(source, info, "revision") and revision != found.revision:
                 raise ConflictError()
             head = {info.object_id_field: oid}
@@ -441,7 +481,8 @@ class Dashboards:
                 if not adding and (found.revision not in {n for n, _row in had} if numbered else not had):
                     _row, was = self._by_id(client, source, info, dashboard_id, whole=True)
                     if was is not None:
-                        kept = [{**self._version(was, was.revision if numbered else 1, MISSED if had else BEFORE), "at": was.updated}]
+                        kept = [{**self._version(was, was.revision if numbered else 1, was.updated_by or was.owner, MISSED if had else BEFORE),
+                                 "at": was.updated}]
         except (Coded, DashboardError) as error:
             history, note = None, str(error)
 
@@ -468,15 +509,72 @@ class Dashboards:
         if history is not None:
             number = saved.revision if numbered else (had[0][0] if had else len(kept)) + 1
             try:
-                history.keep(had, [*kept, self._version(saved, number, text_of(body.get("changes")))])
+                history.keep(had, [*kept, self._version(saved, number, user, text_of(body.get("changes")))])
             except (Coded, DashboardError) as error:
                 note = str(error)
-        return {"item": saved.value(user), **({"note": f"変更履歴に残せず: {note}"} if note else {})}
+        return {"item": saved.value(viewer), **({"note": f"変更履歴に残せず: {note}"} if note else {})}
 
     @staticmethod
-    def _version(d: Dashboard, number: int, changes: str) -> dict[str, Any]:
-        """A dashboard as 変更履歴 keeps it."""
-        return {"revision": number, "title": d.title, "description": d.description, "layout": d.layout or {}, "user": d.owner, "changes": changes}
+    def _version(d: Dashboard, number: int, user: str, changes: str) -> dict[str, Any]:
+        """A dashboard as 変更履歴 keeps it (`user`: who saved it)."""
+        return {"revision": number, "title": d.title, "description": d.description, "layout": d.layout or {}, "user": user, "changes": changes}
+
+    # ---- 共有 ---------------------------------------------------------------------------------------
+
+    def _one_to_change(self, body: Any) -> tuple[SideTable, int, Dashboard]:
+        """The table (its columns read again), and the row of the dashboard whose people are changed."""
+        if not isinstance(body, dict):
+            raise DashboardError("送り方の誤り（JSON のオブジェクトで）")
+        dashboard_id = clean_id(body.get("id"))
+        if not dashboard_id:
+            raise DashboardError("ダッシュボードの ID が不正")
+        if not self.env.user().strip():
+            raise EsriError(code="E205")
+        source = self._source()
+        table = SideTable(self.env.client(), source, NEEDED, "ダッシュボード", refresh=True)
+        oid, found = self._by_id(table.client, source, table.info, dashboard_id, whole=False)
+        if found is None or oid is None:
+            raise EsriError(code="E302", detail=f"ダッシュボード {dashboard_id}")
+        return table, oid, found
+
+    def _change(self, table: SideTable, oid: int, found: Dashboard, values: dict[str, Any], members: Optional[tuple[Member, ...]]) -> dict[str, Any]:
+        """
+        Writes who the dashboard is for (not its layout, and not as a save: whoever is editing it saves on). The row as
+        it is then.
+        """
+        def write(strict: bool) -> None:
+            text = {} if members is None else {"members": members_text(members, strict)}
+            if text.get("members") and table.has("members") and len(text["members"]) > table.room("members", 1_000_000):
+                raise DashboardError("共有の相手が多すぎ（人の代わりにチームを選ぶ）")
+            table.edit(updates=[table.attributes({**values, **text}, oid)])
+
+        write_twice(write)
+        _oid_, now = self._by_id(table.client, table.source, table.info, found.id, whole=False)
+        return {"item": (now or found).value(self._viewer())}
+
+    def share(self, body: Any) -> dict[str, Any]:
+        """With whom the dashboard is shared, and whether it is in everyone's list (its 作成者 only)."""
+        table, oid, found = self._one_to_change(body)
+        if not same_user(found.owner, self.env.user()):
+            raise DashboardError(f"共有の相手の変更は作成者（{found.owner}）のみ可能")
+        members = asked_members(body["members"], found.owner) if "members" in body else None
+        if members and not table.has("members"):
+            raise DashboardError(f"ダッシュボードの表に共有の相手の項目なし（管理者に連絡: {table.source.fields['members']}）")
+        return self._change(table, oid, found, {"shared": int(body["shared"])} if isinstance(body.get("shared"), bool) else {}, members)
+
+    def hand_over(self, body: Any) -> dict[str, Any]:
+        """「作成者を変更…」: another person is the 作成者; the one before stays as 編集できる. By the 作成者, or the 担当 「管理者」."""
+        table, oid, found = self._one_to_change(body)
+        if not same_user(found.owner, self.env.user()) and not self._administers():
+            raise DashboardError(f"作成者の変更は作成者（{found.owner}）か担当「管理者」のみ可能")
+        owner = plain_text(" ".join(text_of(body.get("owner")).split()))
+        if not owner:
+            raise DashboardError("新しい作成者のユーザー名を入力")
+        if len(owner) > table.room("owner", NAME_MAX):
+            raise DashboardError("新しい作成者のユーザー名が長すぎ")
+        if same_user(owner, found.owner):
+            return {"item": found.value(self._viewer())}
+        return self._change(table, oid, found, {"owner": owner}, handed_over(found.members, found.owner, owner))
 
     def delete(self, body: Any) -> dict[str, Any]:
         """Deletes one of the person's own dashboards (every row of its id)."""
@@ -521,10 +619,13 @@ class PlainDashboardEnv:
     the user as editTracking names it.
     """
 
-    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], roles: Optional[Sequence[str]] = None):
+    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], roles: Optional[Sequence[str]] = None,
+                 user_teams: Optional[Callable[..., tuple[bool, list[str]]]] = None):
         self.settings, self._ask = settings, ask
         #: The roles' codes (core/roles.py) the person has; None: every feature.
         self.roles = roles
+        #: core/request/groups.user_teams (given: this module is the settings file's too, below 撮像依頼).
+        self._user_teams = user_teams
         self._client = None
 
     def _config(self):
@@ -573,3 +674,8 @@ class PlainDashboardEnv:
 
         config = self._config()
         return user_name(getattr(config, "edit_tracking", None))
+
+    def teams(self) -> list[str]:
+        if self._user_teams is None:
+            return []
+        return self._user_teams(self.client(), getattr(self._config(), "request_stores", None) or [], self.user())[1]

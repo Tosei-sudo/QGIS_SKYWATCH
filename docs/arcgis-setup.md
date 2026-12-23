@@ -483,6 +483,13 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - 書くまでは前と同じ（「コメント」「履歴」のボタンが出ない）。片方だけでもよい
 - 変更履歴に残るのは、足したあとの保存から（最初の保存では、その前の版も残る）
 
+## ダッシュボードの共有の列を足す
+
+統合データ分析のダッシュボードをチームや人と共有する（2026-12-23 に追加。[ダッシュボード](features/analysis.md#ダッシュボード)の「チームでの共有」）には、`TBL_DASHBOARD` に `SHARED_WITH`（共有の相手、`Text` 4000）を足す。プラグインを新しくして `create_tables.py` をもう一度実行すると足される（参照で公開しているなら、先にサービスを止め、続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_DASHBOARD` に「フィールドの追加」で名前 `SHARED_WITH`・エイリアス「共有の相手」・型「Text」・長さ 4000・NULL を許可。設定ファイルは変えない。
+
+- 前からあるダッシュボードは空のままでよい（作成者だけが変更できる。前と同じ）
+- 列を足すまで、「共有…」の窓に相手を選ぶ欄は出ない
+
 ## ダッシュボードの共通の指標の表を足す
 
 統合データ分析のダッシュボードの「共通の指標」（2026-12-23 に追加。[ダッシュボード](features/analysis.md#ダッシュボード)）に、`TBL_DASHBOARD_METRIC`（形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_dashboard_metricダッシュボードの共通の指標)）を足す。

@@ -107,6 +107,13 @@ class ContextDashboardEnv:
     def user(self) -> str:
         return edit_stamp.user_name()
 
+    def teams(self) -> list[str]:
+        """The person's チーム and those above them (whom a dashboard is shared with)."""
+        from ..core.request.api import user_teams
+
+        config = self.context.config
+        return user_teams(self.client(), config.request_stores if config is not None else [], self.user())[1]
+
 
 class AnalysisWeb:
     """
@@ -115,7 +122,7 @@ class AnalysisWeb:
     `show_on_map`: a dashboard's 「MIKAGE の地図で見る」 (ui/dashboard_map.py), None without.
     `inputs`: gives the dashboards' 入力 addresses (core/dash_inputs.Inputs) when the server starts, None without.
     `views`: gives the dashboards' 表示 addresses (core/dash_views.Views) when the server starts, None without.
-    `allows`: whether the roles (担当) in use have a feature (who changes 共通の指標), None: nobody.
+    `allows`: whether the roles (担当) in use have a feature (who changes 共通の指標 and hands over somebody else's dashboard), None: nobody.
     """
 
     def __init__(self, context, feed: Optional[Callable[[], Any]] = None,

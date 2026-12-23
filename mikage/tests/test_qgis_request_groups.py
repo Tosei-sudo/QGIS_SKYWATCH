@@ -654,3 +654,31 @@ def test_the_planner_picks_a_teams_join_rules(plugin):
     saved = next(r for r in table.rows if r["attributes"]["GROUP_NAME"] == "第1班")["attributes"]
     assert (saved["NOTE"], saved["JOIN_RULES"]) == ("夜勤あり", "ALOS ストリップ, フレーム")
     other.close()
+
+
+def test_a_renamed_team_is_renamed_where_a_dashboard_is_shared_with_it(plugin):
+    """2026-12-23 (ダッシュボードのチームでの共有): the name in TBL_DASHBOARD's SHARED_WITH too; the team is renamed even when that fails."""
+    from mikage.core.dashboards import DEFAULT_DASHBOARD_FIELDS
+    from mikage.core.sources import EsriSource
+
+    p, fake, _history = plugin
+    url = "https://example.com/arcgis/rest/services/Dash/FeatureServer/0"
+    dashboards = fake.add_layer(url, FakeLayer({n: "esriFieldTypeString" for n in DEFAULT_DASHBOARD_FIELDS.values()}, "esriGeometryNull"))
+    dashboards.add({"DASHBOARD_ID": "DB-1", "SHARED_WITH": '[{"team":"第2班","role":"edit"},{"user":"sato","role":"view"}]'})
+    p.context.config.dashboards = EsriSource(url, dict(DEFAULT_DASHBOARD_FIELDS))
+    _dock, dialog = _open_groups(p)
+
+    def rename(old, new):
+        _pick(dialog, old)
+        form = dialog.edit()
+        form.name.setText(new)
+        form._accept()
+        assert wait_for(lambda: dialog.task is None and new in _names(dialog)), dialog.status.text()
+
+    rename("第2班", "第二班")
+    assert "ダッシュボード 1 件の共有の相手も変更" in dialog.status.text()
+    assert json.loads(dashboards.rows[0]["attributes"]["SHARED_WITH"]) == [{"team": "第二班", "role": "edit"}, {"user": "sato", "role": "view"}]
+    del fake.layers[url]
+    rename("第二班", "第2班")
+    assert "ダッシュボードの共有の相手は変更できず" in dialog.status.text()
+    dialog.close()

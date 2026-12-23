@@ -54,7 +54,7 @@ def plain_text(text: str, strict: bool = False) -> str:
     return text.translate(_WIDER if strict else _WIDE)
 
 
-def layout_text(layout: dict, strict: bool = False) -> str:
+def layout_text(layout: Any, strict: bool = False) -> str:
     """
     A layout as LAYOUT keeps it: JSON whose `<`, `>` and `&` are written
     `\\u003c`…, so that ArcGIS finds no HTML in it. Any reader of JSON (the
