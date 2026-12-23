@@ -18,6 +18,10 @@ plugin. An outline (from a template: 船・航空機・車両・建物, then cha
 A class without a plan of its own has the one of the nearest class above it; one of its own starts as a copy of
 that one (its parts keep their ids, so the records of both are counted together).
 
+A known individual (既知の個体) can have a plan of its own too (tsudo 2026-12-23: 「個体ごとに平面図が少し異なるときに対応したい」;
+「分類の写しを丸ごと持つ」): a whole one, started as a copy of its class's, in place of it (`plan_at` with its name). How it
+differs from its class's now is only worked out to be shown (`plan_diff`): nothing of it is kept.
+
 A record keeps what was seen of each part (PartValue; nothing for a part not looked at: 「記録なし」, never 「不明」); a
 shared store keeps them as rows of their own (TBL_OBS_PART, one row a part, a table without shapes), joined to the
 record by its OBS_ID. Nothing of them is drawn on the map.
@@ -29,7 +33,7 @@ import math
 import re
 import uuid
 from dataclasses import dataclass, field, replace
-from typing import Any, Iterable, Mapping, Optional, Sequence
+from typing import Any, Iterable, Mapping, NamedTuple, Optional, Sequence
 
 from ..util import is_number, is_record
 from .geo import js_round
@@ -500,10 +504,23 @@ def plan_json(plan: Optional[Plan]) -> str:
     return json.dumps(plan.to_json(), ensure_ascii=False, separators=(",", ":")) if plan else ""
 
 
-def plan_at(items: Sequence[Any], path: Sequence[str]) -> tuple[Optional[Plan], list[str]]:
-    """A class's plan: its own, else that of the nearest class above it that has one (and that class's path)."""
+class PlanOf(NamedTuple):
+    """A thing's plan and whose it is: a class's (`path`), or one of its known individuals' own (`member`, its name)."""
+    plan: Optional[Plan] = None
+    path: tuple[str, ...] = ()
+    member: str = ""
+
+
+def plan_at(items: Sequence[Any], path: Sequence[str], member: str = "") -> tuple[Optional[Plan], list[str]]:
+    """
+    A class's plan: its own, else that of the nearest class above it that has one (and that class's path). With `member`,
+    a known individual of the class: its own (said by `[*path, member]`), else its class's.
+    """
     from .taxonomy import find
 
+    t = find(list(items), list(path)) if member else None
+    if t is not None and member in (t.members or []) and t.member(member).plan is not None:
+        return t.member(member).plan, [*path, member]
     for d in range(len(path), 0, -1):
         t = find(list(items), list(path[:d]))
         plan = getattr(t, "plan", None) if t else None
@@ -523,11 +540,86 @@ def state_sets(items: Iterable[Any] = ()) -> list[tuple[str, tuple[str, ...]]]:
     out = list(STATE_SETS)
     seen = {s for _, s in out}
     for t in items:
-        plan = getattr(t, "plan", None)
-        for p in plan.parts if plan else ():
-            if len(p.states) >= 2 and p.states not in seen:
-                seen.add(p.states)
-                out.append(("・".join(p.states), p.states))
+        for plan in (getattr(t, "plan", None), *(m.plan for m in (getattr(t, "member_info", None) or {}).values())):
+            for p in plan.parts if plan else ():
+                if len(p.states) >= 2 and p.states not in seen:
+                    seen.add(p.states)
+                    out.append(("・".join(p.states), p.states))
+    return out
+
+
+# ---- an individual's plan beside its class's ---------------------------------------------------------------------
+
+#: What a part says that can differ, by the keys it is written with (to_json); one not here: ほか.
+PART_ASPECTS = {"name": "名前", "shape": "形", "at": "位置・大きさ", "rest": "位置・大きさ", "body": "位置・大きさ", "stand": "位置・大きさ",
+                "arm": "腕", "ends": "端の名前", "length": "全長", "stops": "定位置", "states": "状態", "colors": "色", "value": "数値"}
+
+
+@dataclass(frozen=True)
+class PlanDiff:
+    """How a plan (an individual's) differs from another (its class's), its parts joined by their ids."""
+    #: The parts only it has (追加).
+    added: tuple[PartDef, ...] = ()
+    #: The parts both have, said otherwise (変更), with what of them (「位置・大きさ」).
+    changed: tuple[tuple[PartDef, tuple[str, ...]], ...] = ()
+    #: The other's parts it does not have (なし).
+    gone: tuple[PartDef, ...] = ()
+    #: Whether the outlines differ.
+    outline: bool = False
+
+    def __bool__(self) -> bool:
+        return bool(self.added or self.changed or self.gone or self.outline)
+
+    def text(self) -> str:
+        """In a line: 「追加 サイドランプ・変更 クレーン・なし ハッチ 3・輪郭」 ('' when they are the same)."""
+        bits = [f"{word} {'、'.join(names)}" for word, names in (
+            ("追加", [p.name for p in self.added]), ("変更", [p.name for p, _ in self.changed]), ("なし", [p.name for p in self.gone])) if names]
+        return "／".join([*bits, *(["輪郭"] if self.outline else [])])
+
+
+def part_diff(now: PartDef, was: PartDef) -> tuple[str, ...]:
+    """What of a part differs (PART_ASPECTS), as it would be written."""
+    a, b = now.to_json(), was.to_json()
+    keys = [k for k in dict.fromkeys([*a, *b]) if k != "id" and a.get(k) != b.get(k)]
+    return tuple(dict.fromkeys(PART_ASPECTS.get(k, "ほか") for k in keys))
+
+
+def plan_diff(plan: Optional[Plan], base: Optional[Plan]) -> PlanDiff:
+    """How `plan` differs from `base` (none: one of nothing), the parts of both laid out."""
+    plan, base = (plan or Plan()).laid_out(), (base or Plan()).laid_out()
+    was = {p.id: p for p in base.parts}
+    changed = [(p, part_diff(p, was[p.id])) for p in plan.parts if p.id in was]
+    ids = {p.id for p in plan.parts}
+    return PlanDiff(tuple(p for p in plan.parts if p.id not in was), tuple((p, what) for p, what in changed if what),
+                    tuple(p for p in base.parts if p.id not in ids),
+                    [(_n(x), _n(y)) for x, y in plan.outline] != [(_n(x), _n(y)) for x, y in base.outline])
+
+
+def joined_parts(plans: Iterable[Sequence[PartDef]]) -> list[PartDef]:
+    """
+    The parts of several plans together (a class's, then those of its individuals): each once, by its id or its name (as
+    `match` finds a record's value); one said otherwise by a later plan gets that one's other states (in their colours)
+    and its number when it had none.
+    """
+    out: list[PartDef] = []
+    at: dict[str, int] = {}
+    names: dict[str, int] = {}
+    for parts in plans:
+        for p in parts:
+            i = at.get(p.id, names.get(p.name)) if p.id else names.get(p.name)
+            if i is None:
+                at[p.id], names[p.name] = len(out), len(out)
+                out.append(p)
+                continue
+            had = out[i]
+            at.setdefault(p.id, i)
+            more = [s for s in p.states if s not in had.states]
+            if more:
+                colors = [*had.colors, *[""] * (len(had.states) - len(had.colors))]
+                had = replace(had, states=(*had.states, *more), colors=(*colors, *(p.color_of(s) for s in more)))
+            if p.value_name and not had.value_name:
+                had = replace(had, value_name=p.value_name, value_unit=p.value_unit)
+            out[i] = had
     return out
 
 

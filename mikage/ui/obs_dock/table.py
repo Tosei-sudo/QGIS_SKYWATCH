@@ -322,12 +322,12 @@ class TablePart:
             NONE = self.tr("（記録なし）")
             seen: dict[str, object] = {}
             for o in records:
-                for d in book.parts_for(o.kind):
+                for d in book.parts_of(o):
                     if d.states:
                         seen.setdefault(d.id, d)
             for d in seen.values():
                 fields.append(BulkField(f"part:{d.id}", self.tr("{p}の状態").format(p=d.name), choices=[*d.states, NONE],
-                                        tip=self.tr("{p} のある分類の記録だけ（消失・不可・数量 2 以上は変えない）。角度・数値はそのまま").format(p=d.name)))
+                                        tip=self.tr("{p} のある対象物の記録だけ（消失・不可・数量 2 以上は変えない）。角度・数値はそのまま").format(p=d.name)))
         what = self.tr("選んだ記録 {n} 件（対象物 {m} 件）").format(n=len(records), m=things)
         dialog = BulkEditDialog(self.tr("観測記録の一括編集"), what, fields, self)
         ids = [o.id for o in records]

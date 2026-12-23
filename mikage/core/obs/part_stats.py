@@ -10,16 +10,17 @@ over a period:
   30° or more, its number).
 
 A thing counts once a step: its latest record in it (a record without a thing counts as itself). A record not saying
-the part's state is 記録なし. 消失・不可 records and those of several things (数量 2 or more) have no parts: not counted.
+the part's state is 記録なし; one of a thing whose own plan has no such part (`own`: an individual's, 2026-12-23) is
+neither, unless it says it. 消失・不可 records and those of several things (数量 2 or more) have no parts: not counted.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable, Optional, Sequence
+from typing import Callable, Iterable, Optional, Sequence
 
 from ..dashboard import BASELINE, Trend, add_time, floor_time, trends
 from .model import Observation, quantity_of
-from .parts import TURN, PartDef, PartValue, change_text, changed, match
+from .parts import TURN, PartDef, PartValue, change_text, changed, match, plan_at
 
 #: A record not saying the part's state.
 UNSAID = "記録なし"
@@ -42,6 +43,22 @@ def _order(o: Observation) -> tuple:
     return (time_of(o) or 0, o.created_at or 0)
 
 
+def lacking(o: Observation, defs: Sequence[PartDef], own: Optional[Callable[[Observation], Sequence[PartDef]]]) -> set[str]:
+    """The ids of the parts of `defs` a record's thing does not have (`own`: the parts of its plan), by id or name as `match`."""
+    if own is None:
+        return set()
+    has = own(o)
+    ids, names = {d.id for d in has}, {d.name for d in has}
+    return {d.id for d in defs if d.id not in ids and d.name not in names}
+
+
+def own_parts(o: Observation, defs: Sequence[PartDef], own: Optional[Callable[[Observation], Sequence[PartDef]]]) -> dict[str, PartDef]:
+    """The parts of `defs` as a record's thing has them (its rail's length, its 定位置), by the id in `defs`; as they are there without one."""
+    has = own(o) if own is not None else []
+    ids, names = {d.id: d for d in has}, {d.name: d for d in has}
+    return {d.id: ids.get(d.id) or names.get(d.name) or d for d in defs}
+
+
 def _thing(o: Observation) -> str:
     return o.object_id or "#" + o.id
 
@@ -55,6 +72,8 @@ class PartChange:
     after: PartValue
     #: 「伏せ→起立」, 「角度 前→右 30°」, both 「伏せ→起立・角度 前→右 30°」.
     what: str
+    #: The part as the thing has it (own_parts).
+    defined: Optional[PartDef] = None
 
 
 @dataclass
@@ -89,16 +108,18 @@ def _inside(o: Observation, start: Optional[float], end: Optional[float]) -> boo
 
 
 def part_board(records: Iterable[Observation], part: PartDef, unit: str = "day", start: Optional[float] = None,
-               end: Optional[float] = None, turn: float = TURN) -> PartBoard:
+               end: Optional[float] = None, turn: float = TURN,
+               own: Optional[Callable[[Observation], Sequence[PartDef]]] = None) -> PartBoard:
     """
-    A part's board over the records of its class (any order); `start`, `end` the period (ms; None: the records').
+    A part's board over the records of its class (any order); `start`, `end` the period (ms; None: the records'); `own`
+    the parts a record's thing has (one without the part is not counted).
     Records before `start` only say what a part was before the first change in the period.
     """
     unit = unit if unit in UNITS else "day"
     board = PartBoard(part, unit)
     seen = sorted((o for o in records if counted(o)), key=_order)
     said: list[tuple[Observation, Optional[PartValue]]] = [(o, match(o.parts, [part]).get(part.id)) for o in seen]
-    inside = [(o, v) for o, v in said if _inside(o, start, end)]
+    inside = [(o, v) for o, v in said if _inside(o, start, end) and (v is not None or not lacking(o, [part], own))]
     board.records = len(inside)
     if not inside:
         return board
@@ -128,15 +149,15 @@ def part_board(records: Iterable[Observation], part: PartDef, unit: str = "day",
         rows = [(v.state, time_of(o)) for o, v in latest.values() if v is not None and v.state]
         found = {t.key: t for t in trends(rows, unit, BASELINE, end if end is not None else time_of(inside[-1][0]))[1]}
         board.trends = [found.get(s) or Trend(s, [0] * (BASELINE + 1), 0.0, 1.0, 0.0, False) for s in states]
-    board.changes = part_changes(seen, [part], start, turn)
+    board.changes = part_changes(seen, [part], start, turn, own)
     return board
 
 
 def part_changes(records: Iterable[Observation], defs: Sequence[PartDef], start: Optional[float] = None,
-                 turn: float = TURN) -> list[PartChange]:
+                 turn: float = TURN, own: Optional[Callable[[Observation], Sequence[PartDef]]] = None) -> list[PartChange]:
     """
     Where a thing's part changed from what its record before said (the latest one saying it), in records (any order)
-    from `start` on, of the parts `defs`; the latest first.
+    from `start` on, of the parts `defs`; the latest first. `own`: the parts a record's thing has (what it is said by).
     """
     out = []
     was: dict[tuple[str, str], PartValue] = {}
@@ -150,7 +171,8 @@ def part_changes(records: Iterable[Observation], defs: Sequence[PartDef], start:
                 continue
             before = was.get((o.object_id, d.id))
             if before is not None and changed(v, before, turn) and (start is None or time_of(o) >= start):
-                out.append(PartChange(o, d.name, before, v, change_text(before, v, turn, d)))
+                mine = own_parts(o, [d], own)[d.id]
+                out.append(PartChange(o, d.name, before, v, change_text(before, v, turn, mine), mine))
             # What the thing's next record is compared with: what this one says, and what it does not say kept.
             was[(o.object_id, d.id)] = PartValue(v.part_id, v.name, v.state or (before.state if before else ""),
                                                  v.angle if v.angle is not None else (before.angle if before else None),
@@ -170,33 +192,44 @@ class NowRow:
     values: dict = field(default_factory=dict)
     #: How the parts changed from the thing's record before (「閉→開」), by part id.
     changes: dict = field(default_factory=dict)
+    #: The ids of the parts it does not have (its individual's own plan is without them): not 記録なし.
+    lacks: set = field(default_factory=set)
+    #: The parts as it has them (own_parts), by part id.
+    parts: dict = field(default_factory=dict)
 
 
 def now_table(records: Iterable[Observation], defs: Sequence[PartDef], start: Optional[float] = None,
-              end: Optional[float] = None, turn: float = TURN) -> list[NowRow]:
+              end: Optional[float] = None, turn: float = TURN,
+              own: Optional[Callable[[Observation], Sequence[PartDef]]] = None) -> list[NowRow]:
     """
     「いまの一覧」: each thing's latest record in the period (`start`, `end`; None: any) and its parts, changed from what
-    the thing's records before it said (records before `start` too); by name.
+    the thing's records before it said (records before `start` too); by name. `own`: the parts a record's thing has.
     """
     seen = sorted((o for o in records if counted(o) and (end is None or time_of(o) <= end)), key=_order)
     latest: dict[str, Observation] = {}
     for o in seen:
         if start is None or time_of(o) >= start:
             latest[_thing(o)] = o
-    changes = {(c.record.id, c.part): c.what for c in part_changes(seen, defs, None, turn)}
+    changes = {(c.record.id, c.part): c.what for c in part_changes(seen, defs, None, turn, own)}
     out = []
     for thing, o in latest.items():
         values = match(o.parts, defs)
         out.append(NowRow(thing, o.object_name or o.object_id or "（名前なし）", o, values,
-                          {d.id: changes[(o.id, d.name)] for d in defs if (o.id, d.name) in changes}))
+                          {d.id: changes[(o.id, d.name)] for d in defs if (o.id, d.name) in changes},
+                          lacking(o, defs, own) - set(values), own_parts(o, defs, own)))
     return sorted(out, key=lambda r: (r.name, r.thing))
 
 
 def classes_with_parts(taxa: Sequence) -> list[list[str]]:
-    """The classes whose own plan (分類体系) has parts recorded, in its order."""
+    """
+    The classes whose own plan (分類体系) has parts recorded, in its order; one without a plan (nor one above it) when an
+    individual of its has.
+    """
     out = []
     for t in taxa:
         plan = getattr(t, "plan", None)
+        if plan is None and plan_at(taxa, t.path)[0] is None:
+            plan = next((m.plan for m in (t.member_info or {}).values() if m.plan is not None and m.plan.recorded()), None)
         if plan is not None and plan.recorded():
             out.append(list(t.path))
     return out

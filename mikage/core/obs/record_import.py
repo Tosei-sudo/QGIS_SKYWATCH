@@ -29,7 +29,8 @@ from .flows import flows, living, now_ms
 from .geo import get_distance
 from ..time_text import parse_time
 from .model import Observation, kept_quantity, new_object_id, new_observation_id, read_quantity
-from .parts import PartDef, PartValue, definitions_at, kept_parts, part_columns_of, values_of, values_text
+from .class_ids import MemberPlans
+from .parts import PartDef, PartValue, kept_parts, part_columns_of, plan_at, values_of, values_text
 from .scope import RecordQuery
 from .stores import PartsError
 from .taxonomy import MemberHit, find, kind_of, member_finder, name_label_of, path_of
@@ -201,10 +202,11 @@ _PART_WHATS = {"angle": "角度", "value": "数値", "pos": "位置"}
 
 
 def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef], problems: list[str],
-               warnings: list[str]) -> tuple[Optional[tuple[PartValue, ...]], set[str]]:
+               warnings: list[str], member: str = "") -> tuple[Optional[tuple[PartValue, ...]], set[str]]:
     """
     What a row says of its thing's parts (None: the row does not say; `parts` not chosen) and the names of the parts it
-    speaks of (an empty cell of a part's column: 記録なし). The parts of the record's class only (others told).
+    speaks of (an empty cell of a part's column: 記録なし). The parts of the record's class (or of `member`, the
+    individual whose own plan they are) only (others told).
     """
     column = mapping.get("parts")
     if not column:
@@ -239,10 +241,10 @@ def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef],
     for v in said:
         d = by_id.get(v.part_id) or by_name.get(v.name)
         if d is None:
-            warnings.append(f"可動部「{v.name}」は種別の分類になし（取り込まない）")
+            warnings.append(f"可動部「{v.name}」は{f'「{member}」の平面図' if member else '種別の分類'}になし（取り込まない）")
             continue
         if v.state and d.states and v.state not in d.states:
-            warnings.append(f"{d.name}の状態「{v.state}」は分類の状態（{'・'.join(d.states)}）になし")
+            warnings.append(f"{d.name}の状態「{v.state}」は{f'「{member}」の平面図' if member else '分類'}の状態（{'・'.join(d.states)}）になし")
         if v.angle is not None and not d.turns:
             warnings.append(f"{d.name}は回る部品以外（角度は取り込まない）")
         angle = None if v.angle is None or not d.turns else (v.angle % 360 + 360) % 360
@@ -318,6 +320,8 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
     # Only individuals are told apart by name (tsudo 2026-11-18): a name links to a thing of a class with a `nameLabel`.
     names = {f.name: f for f in flows(records) if _individual(taxonomy, f.name, f.kind)}
     finder = member_finder(list(taxonomy)) if taxonomy else None
+    # The individuals' own plans (2026-12-23): a row's parts are those of its thing's.
+    own_plans = MemberPlans(taxonomy)
     made: dict[str, tuple[str, str]] = {}
     out: list[Planned] = []
     planned_new: list[Observation] = []
@@ -373,10 +377,13 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
 
         # A record there: changed (or left as it is).
         was = by_id.get(record_id) if record_id else None
-        # Its parts: of the class it will be of (the row's, else the record's).
+        # Its parts: of the individual it will be, with a plan of its own, else of its class (the row's, else the record's).
         part_kind = kind if was is None or mapping.get("kind") else was.kind
-        defs = [d for d in definitions_at(list(taxonomy), path_of(part_kind)) if d.records()] if taxonomy and part_kind else []
-        said_parts, spoken = _row_parts(row, mapping, defs, problems, warnings)
+        part_name = name or (was.object_name if was is not None else "")
+        own = own_plans.find(part_name, part_kind, was.member_id if was is not None and part_name == was.object_name else "") if part_kind else None
+        part_plan = own.plan if own is not None else plan_at(list(taxonomy), path_of(part_kind))[0] if taxonomy and part_kind else None
+        defs = part_plan.recorded() if part_plan is not None else []
+        said_parts, spoken = _row_parts(row, mapping, defs, problems, warnings, own.member if own is not None else "")
         if was is not None:
             if problems:
                 out.append(Planned(row.number, ERROR, "、".join(problems), warnings, was))

@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional, Sequence
 
 from .candidates import candidates_json, candidates_of, resolved, with_ids
+from .parts import PlanOf
 from .taxonomy import SpecField, Taxon, default_member_id, kind_of, member_names, path_of, same_name, within
 
 
@@ -128,6 +129,30 @@ class MemberIds:
         if len(ids) == 1:
             return ids[0]
         return current if keep and current and current in self.ids and not ids else ""
+
+
+class MemberPlans:
+    """
+    The known individuals' own plans (平面図, 2026-12-23), found by what a
+    record says of its thing: its 対象物の名前 (the individual's name or
+    another of its names) and 種別, and its 個体 ID (as MemberIds.find).
+    """
+
+    def __init__(self, taxa: Iterable[Taxon], fields: Optional[Sequence[SpecField]] = None):
+        taxa = list(taxa)
+        #: Each plan and whose it is, by the individual's id.
+        self.plans: dict[str, PlanOf] = {}
+        for t in taxa:
+            for name in t.members or []:
+                m = t.member(name)
+                if m.plan is not None:
+                    self.plans[m.id or default_member_id(t.path, name)] = PlanOf(m.plan, tuple(t.path), name)
+        # Looked for among every individual (one of the same name without a plan is not one with), none having one: nothing to look for.
+        self._ids = MemberIds(taxa, fields) if self.plans else None
+
+    def find(self, name: str, kind: str, member_id: str = "") -> Optional[PlanOf]:
+        """The own plan of the individual a thing is; None when it is none, or has none of its own."""
+        return self.plans.get(self._ids.find(name, kind, member_id)) if self._ids is not None else None
 
 
 @dataclass

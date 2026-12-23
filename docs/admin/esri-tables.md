@@ -1015,7 +1015,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_TAXONOMY_MEMBER`（分類の既知の個体）
 
-分類体系の既知の個体（艦名・機番など）が自分で持つもの: 別名・個体の諸元・参考写真・備考（1 個体 1 行、形状なし。2026-11-27 に追加）。「分類体系の編集」でツリーの個体（◆）を選んで編集する。`observationStores[].taxonomyTable.members`（URL か `{ "url", "fields" }`、既定は下の名前。`taxonomyTable` は `{ "url": …, "members": … }` の形で書く）。なければ個体は名前だけ（`TBL_TAXONOMY` の `MEMBERS`）で、個体の画面の別名・諸元は編集できない。
+分類体系の既知の個体（艦名・機番など）が自分で持つもの: 別名・個体の諸元・参考写真・備考・可動部の平面図（1 個体 1 行、形状なし。2026-11-27 に追加）。「分類体系の編集」でツリーの個体（◆）を選んで編集する。`observationStores[].taxonomyTable.members`（URL か `{ "url", "fields" }`、既定は下の名前。`taxonomyTable` は `{ "url": …, "members": … }` の形で書く）。なければ個体は名前だけ（`TBL_TAXONOMY` の `MEMBERS`）で、個体の画面の別名・諸元は編集できない。
 
 - `MEMBER_ID` は名前を変えても、別の分類へ移しても変わらない。行はプラグインが足す・直す・消す（分類の保存と一緒に、変えた行だけ）
 - `TBL_TAXONOMY` の `MEMBERS` にも名前を書き続ける（前の版のプラグインやダッシュボードはそちらを読む）。この表にだけある行は、その分類の個体の最後に並ぶ。`MEMBERS` にだけある名前は、別名・諸元のない個体
@@ -1032,6 +1032,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PHOTOS` | 参考写真 | `String(8000)` | 個体の参考写真（URL を改行区切り） | `photos` |
 | `NOTE` | 備考 | `String(4000)` | 備考 | `note` |
 | `SPEC_FIELDS` | 諸元の項目 | `String(4000)` | この個体だけの諸元の項目と、分類から来る項目のうちこの個体で使わないもの（JSON。`TBL_TAXONOMY` の `SPEC_FIELDS` と同じ形）。個体の「諸元」タブの「この個体の項目…」で書く。無くても動く（2026-12-02 に追加） | `fields` |
+| `PART_PLAN` | 可動部の平面図 | `String(4000)` | この個体だけの平面図と可動部（JSON。`TBL_TAXONOMY` の `PART_PLAN` と同じ形で、分類の平面図の写しを丸ごと持つ。部品の `id` は分類のものを引き継ぐ）。空なら分類の平面図を使う。個体の「可動部」タブで描く。無くても動く（2026-12-23 に追加。[足し方](../arcgis-setup.md#個体の平面図の列を足す)） | `plan` |
 | `SORT_ORDER` | 並び順 | `Integer` | 分類の中での並び順 | `order` |
 
 ### `TBL_FEATURE_USE`（機能の使われ方）
@@ -1193,7 +1194,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_OBS_PART`（観測記録の可動部）
 
-観測記録の可動部（2026-12-01 に追加し、同日に作り直し。tsudo「対象の分類の平面図があって、可動部が選べて、そこがどういう状態かを記録できる」「地図上に表示できる必要はない」）。1 行が 1 記録の 1 可動部で、`OBS_ID` で [`TBL_OBSERVATION`](#tbl_observation観測記録) の記録につながる。形は持たない（テーブル）。可動部の定義（平面図・名前・状態の選択肢・回る部品・数値）は [`TBL_TAXONOMY`](#tbl_taxonomy分類体系) の `PART_PLAN`。`observationStores[].parts`（URL か `{ "url", "fields" }`、既定は下の名前）。書かなければ可動部は記録しない（フォームに可動部の欄が出ない）。
+観測記録の可動部（2026-12-01 に追加し、同日に作り直し。tsudo「対象の分類の平面図があって、可動部が選べて、そこがどういう状態かを記録できる」「地図上に表示できる必要はない」）。1 行が 1 記録の 1 可動部で、`OBS_ID` で [`TBL_OBSERVATION`](#tbl_observation観測記録) の記録につながる。形は持たない（テーブル）。可動部の定義（平面図・名前・状態の選択肢・回る部品・数値）は [`TBL_TAXONOMY`](#tbl_taxonomy分類体系) の `PART_PLAN`（個体が自分の平面図を持てば [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) の `PART_PLAN`）。`observationStores[].parts`（URL か `{ "url", "fields" }`、既定は下の名前）。書かなければ可動部は記録しない（フォームに可動部の欄が出ない）。
 
 - 記録を保存すると、その記録の行を足す・直す・消す（可動部の値が変わった行だけ）。記録を読むと、その記録の行も読む（`OBS_ID IN (…)` で 300 件ずつ）
 - 記録の分類・状態などは持たない（記録の `KIND`・`CLASS_ID` を `OBS_ID` で結んで使う。分類の名前を変えても直す行がない）
