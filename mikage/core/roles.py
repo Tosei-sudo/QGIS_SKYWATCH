@@ -138,6 +138,8 @@ FEATURES: dict[str, frozenset] = {
     "observations.clear": frozenset({ADMIN}),
     #: 結合ルール (2026-12-09): the rules the teams pick from, written by the administrators.
     "結合ルール…": frozenset({ADMIN}),
+    #: 統合データ分析's 共通の指標 added, changed, 廃止 (tsudo 2026-12-23, card; reading and using them is for everyone).
+    "dashboards.metrics": frozenset({ADMIN}),
     "接続と表の点検…": frozenset({ADMIN}),
     "監査ログ…": frozenset({ADMIN}),
     "機能の使われ方…": frozenset({ADMIN}),

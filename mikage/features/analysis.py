@@ -152,7 +152,7 @@ class Analysis(Feature):
             # 新着画像's addresses (core/feed.py), given by features/images.py; a dashboard's 「MIKAGE の地図で見る」.
             host.dashboard_map = DashboardMap(self.iface)
             host.analysis_web = AnalysisWeb(self.context, feed=lambda: getattr(self.ports, "feed", lambda: None)(),
-                                            show_on_map=host.dashboard_map.show, inputs=self._inputs, views=self._views)
+                                            show_on_map=host.dashboard_map.show, inputs=self._inputs, views=self._views, allows=host.allows)
         return host.analysis_web
 
     def _inputs(self):

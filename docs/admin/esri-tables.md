@@ -105,6 +105,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_QUOTA_SHARE_LOG`](#tbl_quota_share_log配分の記録) | なし | 書き込み（行を足すだけ） | チームの配分を設定した・移した記録（2026-12-19 に追加） | `requestStores[].quotaShareLog` |
 | [`TBL_DASHBOARD_COMMENT`](#tbl_dashboard_commentダッシュボードのコメント) | なし | 書き込み（ダッシュボードを開ける人は全員） | 統合データ分析のダッシュボードのコメント・返信（1 コメント 1 行。2026-12-23 に追加） | `dashboardComments` |
 | [`TBL_DASHBOARD_REVISION`](#tbl_dashboard_revisionダッシュボードの変更履歴) | なし | 書き込み | 統合データ分析のダッシュボードを保存するたびの版（1 版 1 行、新しい 25 版まで。2026-12-23 に追加） | `dashboardRevisions` |
+| [`TBL_DASHBOARD_METRIC`](#tbl_dashboard_metricダッシュボードの共通の指標) | なし | 書き込み（担当「管理者」の人） | 統合データ分析のダッシュボードの共通の指標と、その元のデータ（保存ごとに 1 行。2026-12-23 に追加） | `dashboardMetrics` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -224,6 +225,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_DASHBOARD_COMMENT` | `DASHBOARD_ID` | ダッシュボードのコメント（開くたび） |
 | `TBL_DASHBOARD_COMMENT` | `COMMENTED_AT` | 新しいコメント（ダッシュボードの部品「通知の流れ」） |
 | `TBL_DASHBOARD_REVISION` | `DASHBOARD_ID` | ダッシュボードの変更履歴（履歴を開く・保存するたび） |
+| `TBL_DASHBOARD_METRIC` | `METRIC_ID` | 共通の指標の変更履歴（履歴を開く・保存するたび） |
 
 ほかに:
 
@@ -1426,6 +1428,28 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SAVED_USER` | 保存した人 | `String(255)` | 保存した人のユーザー名 | `user` |
 | `SAVED_AT` | 保存した日時 | `Date` | 保存した日時 | `at` |
 
+### `TBL_DASHBOARD_METRIC`（ダッシュボードの共通の指標）
+
+統合データ分析（ブラウザ）の[ダッシュボード](../features/analysis.md#ダッシュボード)の「共通の指標」（2026-12-23 に追加。tsudo の選択「2 つとも作る」）。「撮像率」などの式と、その元のデータ（SQL）を、全ダッシュボードで 1 つの定義にする。**保存ごとに 1 行足し、前の行は変えない・消さない**。同じ `METRIC_ID` のうち `REVISION` のいちばん大きい行が今の定義で、残りが変更履歴になる。使わなくなったものは `STATUS` を `廃止` にした行を足す（使っているダッシュボードは動き続け、新しくは選べない）。書くのは MIKAGE だけで、書けるのは担当「管理者」を選んだ人だけ（[担当と使える機能](../features/screen.md#担当と使える機能userroles)。ほかの担当と同じく権限ではないので、止めたいときはサーバー側で）。名前と種類はあとから変えられない（ダッシュボードの SQL が `指標(名前)` で呼ぶため）。設定ファイルに `dashboardMetrics`（URL か `{ "url", "fields", "where" }`）を書かなければ、ページに「共通の指標」のボタンは出ない。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `METRIC_ID` | 指標ID | `String(64)` | `DM-` と 8 文字（版が変わっても同じ）。**必須** | `id` |
+| `REVISION` | 版 | `Integer` | 1 から。保存のたびに 1 つ上がる。**必須** | `revision` |
+| `ITEM_KIND` | 種類 | `String(16)` | `データ`（1 件 1 行の SQL）か `指標`（データの行の集計の式）。**必須** | `kind` |
+| `METRIC_NAME` | 名前 | `String(64)` | 名前。種類ごとに 1 つだけ（廃止したものも含めて）。**必須** | `name` |
+| `SOURCE_ID` | 元のデータのID | `String(64)` | 指標の元のデータの `METRIC_ID`。データの行では空。**必須** | `source` |
+| `DEFINITION` | SQL・式 | `String(100000)` | データの SQL か、指標の式の JSON（`{"text": "…"}`。`<`・`>`・`&` は `\u003c` などで入る。ArcGIS が HTML とみて断らないように）。**必須** | `definition` |
+| `KEY_COLUMN` | IDの列 | `String(255)` | データの ID の列（パネルの間の絞り込みで使う） | `key` |
+| `TIME_COLUMN` | 期間で使う日時の列 | `String(255)` | データの、ダッシュボードの期間で絞る日時の列 | `time` |
+| `UNIT_NAME` | 単位 | `String(64)` | 指標の単位（`%`・`件` など） | `unit` |
+| `DECIMAL_PLACES` | 小数の桁 | `Integer` | 指標の小数の桁（0〜6。空は自動） | `digits` |
+| `DESCRIPTION` | 説明 | `String(1000)` | 何を数え、何を除くか（パネルの ⓘ に出る） | `note` |
+| `STATUS` | 状態 | `String(16)` | `使用中` か `廃止`。**必須** | `status` |
+| `REASON` | 変更の理由 | `String(1000)` | この版にした理由（2 版目から必ず入る。パネルの ⓘ に出る） | `reason` |
+| `SAVED_USER` | 保存した人 | `String(255)` | 保存した人のユーザー名 | `user` |
+| `SAVED_AT` | 保存した日時 | `Date` | 保存した日時 | `at` |
+
 ### 上の表の名前で作ったときの設定
 
 既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
@@ -1529,6 +1553,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "dashboards": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/56",                    // TBL_DASHBOARD
   "dashboardComments": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/60",             // TBL_DASHBOARD_COMMENT
   "dashboardRevisions": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/61",            // TBL_DASHBOARD_REVISION
+  "dashboardMetrics": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/62",              // TBL_DASHBOARD_METRIC
   "imageDone": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/57",                     // TBL_IMAGE_DONE
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）
