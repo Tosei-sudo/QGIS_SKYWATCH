@@ -108,6 +108,7 @@ def test_removing_a_footprints_layer_takes_its_image_off_the_list_and_keeps_its_
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
     dock.submit()
     book = dock.book
     assert [o.image_id for o in book.living()] == ["IMG1"]
@@ -212,6 +213,7 @@ def test_the_next_qgis_starts_without_them_and_their_records_stay(bare, monkeypa
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert [o.image_id for o in dock.book.living()] == ["IMG1"] and _names() == ["IMG1"]
     # QGIS closed (the plugin unloaded, every layer gone) and started again: a process without this run's mark.

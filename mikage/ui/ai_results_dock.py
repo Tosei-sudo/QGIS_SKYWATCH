@@ -80,6 +80,7 @@ from ..qgis_io.obs_images import IMAGE_ID, background_layer, image_layers, obser
 from ..qgis_io.pixel_place import original_placement, pixel_in
 from ..qgis_io.review_io import rejection_ring
 from ..qgis_io.tasks import Cancelled, current_feedback, error_text, run_task
+from .class_choice import ask_class_names
 from .docks import PluginDock, ask_no, plain_label, plain_tip
 from .emphasis import LIGHT, emphasize
 from .flow_layout import FlowLayout
@@ -167,6 +168,10 @@ class AiResultsDock(PluginDock):
         self.imported: set[str] = set()
         #: The results recorded as wrong (誤検出, an area around each), by tag.
         self.rejected: set[str] = set()
+        #: The classes chosen for class names the classification does not have (「ship」), by name: asked once, until QGIS
+        #: closes (分類の必須化, 2026-12-24); and the window that asks.
+        self.class_kinds: dict[str, str] = {}
+        self.ask_classes = ask_class_names
         #: What each row (not recorded yet) may continue, by row.
         self.continued: dict[int, Continuation] = {}
         #: The thing chosen to continue, by result tag ("" for a new thing), when not the one matched.
@@ -798,7 +803,7 @@ class AiResultsDock(PluginDock):
         try:
             self.list.clear()
             for row, (source, r) in enumerate(self.rows):
-                item = QTreeWidgetItem(["", source.label, r.cls, score_text(r.score), kind_for(r, source), r.name, "", "", ""])
+                item = QTreeWidgetItem(["", source.label, r.cls, score_text(r.score), self._kind_text(r, source), r.name, "", "", ""])
                 if r.geometry is None:
                     item.setToolTip(1, _tr("位置なし（取り込み不可）"))
                 self.list.addTopLevelItem(item)
@@ -890,6 +895,7 @@ class AiResultsDock(PluginDock):
             if place is None:
                 continue
             entry = import_entry(r, source, place[0], place[1], place[2], place[3])
+            entry.kind = self._kind(r, source)
             ring = ring_of(r) or outline_of(entry.lon, entry.lat, entry.length, entry.width, entry.heading)
             rows.append(row)
             found.append(Found(entry.lon, entry.lat, entry.kind, entry.length, entry.heading, score=r.score, ring=ring, rules=rules))
@@ -916,6 +922,50 @@ class AiResultsDock(PluginDock):
             item.setSizeHint(6, box.sizeHint())
         if self.continued:
             self.list.resizeColumnToContents(6)
+
+    def _kind(self, r: AiResult, source: AiResultSource) -> str:
+        """The class a result is recorded as: its own, else the one chosen for its class name (as it is, while it has none)."""
+        kind = kind_for(r, source)
+        book = self._book()
+        return book.settled_kind(self.class_kinds.get(kind, kind)) if book is not None else kind
+
+    def _kind_text(self, r: AiResult, source: AiResultSource) -> str:
+        """The 種別 column: the class it is recorded as; one the classification does not have said so (asked when recorded)."""
+        kind = self._kind(r, source)
+        book = self._book()
+        if book is None or not book.kind_problem(kind):
+            return kind
+        return _tr("{k}（分類体系になし）").format(k=kind) if kind else _tr("分類なし")
+
+    def _classes_asked(self, entries: list, rows: list[int]) -> int:
+        """
+        The results whose class the classification does not have: which class each class name is asked once
+        (class_choice.py), those left without one taken out of what is recorded (`entries`, `rows`). How many were.
+        One continuing a thing with a class is of the thing's.
+        """
+        book = self._book()
+
+        def needs(e) -> bool:
+            return bool(book.kind_problem(e.kind)) and (e.carry is None or book.unclassed(e.carry))
+
+        names: dict[str, int] = {}
+        for e in entries:
+            if needs(e):
+                names[e.kind] = names.get(e.kind, 0) + 1
+        if not names:
+            return 0
+        said = self.ask_classes(self, list(names.items()), book.offered_taxonomy()) or {}
+        self.class_kinds.update(said)
+        for e in entries:
+            e.kind = said.get(e.kind, e.kind)
+        for i, (source, r) in enumerate(self.rows):
+            item = self.list.topLevelItem(i)
+            if item is not None and said:
+                item.setText(4, self._kind_text(r, source))
+        kept = [(e, row) for e, row in zip(entries, rows) if not needs(e)]
+        left = len(entries) - len(kept)
+        entries[:], rows[:] = [e for e, _r in kept], [row for _e, row in kept]
+        return left
 
     def _model_kinds(self, model: str) -> dict:
         """The `kinds` of the settings file's detection model of this label."""
@@ -1094,6 +1144,7 @@ class AiResultsDock(PluginDock):
                 skipped += 1
                 continue
             entry = import_entry(r, source, place[0], place[1], place[2], place[3], sent=self._sent_as(row))
+            entry.kind = self._kind(r, source)
             if not source.local:
                 # Another system's result is placed by the file's own georeferencing: its pixel too, from where it came
                 # (recorded where it is shown, moved with the image by 位置ずらし; its pixel not the image's as corrected now).
@@ -1143,12 +1194,18 @@ class AiResultsDock(PluginDock):
                 text += _tr("（位置なし {k} 件は除外）").format(k=skipped)
             if wrong:
                 text += _tr("（誤検出 {k} 件は除外）").format(k=wrong)
+            if without:
+                text += _tr("（分類なし {k} 件は除外）").format(k=without)
             self.status.setText(text + self._review_text())
             if then is not None:
                 then()
 
         # On one's 担当 of the image (tsudo 2026-12-05): taken now, or one's 担当 on another image closed first (then again).
         if not dock.owns(dock.image_named(image_id), lambda: self.import_rows(rows, then)):
+            return []
+        without = self._classes_asked(entries, done_rows)
+        if not entries:
+            self.status.setText(_tr("取り込みなし: 分類が未選択（{k} 件）").format(k=without))
             return []
         result = dock.do(_tr("AI 結果の取り込み"), lambda b: b.add_many(entries, image=image_id), after)
         return result or []

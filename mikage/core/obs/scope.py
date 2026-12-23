@@ -73,6 +73,8 @@ class RecordQuery:
     #: With `kinds`: the 分類 ID of those classes and the classes below (ObservationBook.fetch adds them): a record kept
     #: with a path no longer the class's (a rename not written to it) is of them too.
     class_ids: tuple = ()
+    #: Whose 種別 is written exactly as one of these ('' none): 「分類なしの記録」 (core/obs/unclassed.py).
+    written: tuple = ()
     #: The period (ms, inclusive; None open) of a time (BASES).
     basis: str = "image"
     start: Optional[float] = None
@@ -90,7 +92,7 @@ class RecordQuery:
 
     def everything(self) -> bool:
         """Whether nothing limits it (every record: refused by the stores that ask a server)."""
-        return not (self.lists or self.kinds or self.start is not None or self.end is not None or self.box or self.observers)
+        return not (self.lists or self.kinds or self.written or self.start is not None or self.end is not None or self.box or self.observers)
 
     def matches(self, o: Observation) -> bool:
         if self.living and o.deleted_at is not None:
@@ -101,6 +103,8 @@ class RecordQuery:
             return False
         if self.kinds and not (any(within(o.kind, path_of(k)) for k in self.kinds)
                                or (o.class_id and o.class_id in self.class_ids)):
+            return False
+        if self.written and kind_of(path_of(o.kind)) not in {kind_of(path_of(k)) for k in self.written}:
             return False
         if self.start is not None or self.end is not None:
             t = basis_time(o, self.basis)
@@ -133,6 +137,8 @@ class RecordQuery:
             ands.append(f"{fields['deleted']} IS NULL")
         if self.kinds and has("kind"):
             ands.append(kind_condition(fields, self.kinds, self.class_ids if has("classId") else ()))
+        if self.written and has("kind"):
+            ands.append(written_condition(fields["kind"], self.written))
         if self.start is not None or self.end is not None:
             ands += self._period(fields, types)
         if self.observers and has("recordedBy"):
@@ -180,6 +186,14 @@ def kind_condition(fields: dict, kinds: Iterable[str], class_ids: Iterable[str] 
     if ids and len(ids) <= MAX_CLASS_IDS:
         c = fields["classId"]
         parts += [f"{c} IN ({','.join(quote(v) for v in ids[i:i + IN_CHUNK])})" for i in range(0, len(ids), IN_CHUNK)]
+    return "(" + " OR ".join(parts) + ")"
+
+
+def written_condition(field: str, kinds: Iterable[str]) -> str:
+    """The where of the 種別 written exactly so ('' none: NULL, or an empty text where the database keeps one)."""
+    said = [k for k in dict.fromkeys(kinds) if k]
+    parts = [f"{field} IS NULL OR {field} = ''"] if "" in set(kinds) else []
+    parts += [f"{field} IN ({','.join(quote(k) for k in said[i:i + IN_CHUNK])})" for i in range(0, len(said), IN_CHUNK)]
     return "(" + " OR ".join(parts) + ")"
 
 

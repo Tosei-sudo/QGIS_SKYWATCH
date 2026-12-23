@@ -112,6 +112,7 @@ def test_a_new_record_takes_the_building_its_point_is_inside(plugin):
     dock._fill_building_menu()
     assert [a.text() for a in dock.building_menu.actions() if a.text()] == ["100 m 以内に建物なし", "解除"]
     dock.object_input.setText("トラック")
+    dock.kind_input.setText("車両")
     dock.submit()
     assert [o.building_id for o in dock.book.living() if o.object_name == "トラック"] == [""]
 

@@ -153,9 +153,17 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     assert dock.list.topLevelItem(0).text(0) == "済"
     assert [f["imported"] for f in result_layers()[0].getFeatures()] == [1]
 
-    # The rest: only the point; then nothing more.
+    # The rest: only the point, of a class name the classification does not have. Which class it is is asked
+    # (分類の必須化, 2026-12-24); none chosen, it is left out.
+    asked = []
+    dock.ask_classes = lambda _parent, names, taxa: asked.append(names)
+    assert dock.list.topLevelItem(1).text(4) == "car（分類体系になし）"
+    assert dock.import_rows(list(range(len(dock.rows)))) == [] and asked == [[("car", 1)]]
+    assert dock.status.text() == "取り込みなし: 分類が未選択（1 件）"
+    dock.ask_classes = lambda _parent, _names, taxa: {"car": "車両"} if "車両" in [t.path[0] for t in taxa] else None
     saved = dock.import_rows(list(range(len(dock.rows))))
-    assert [(o.object_name, o.kind, o.lon, o.lat) for o in saved] == [("トラックA", "car", 139.72, 35.65)]
+    assert [(o.object_name, o.kind, o.lon, o.lat) for o in saved] == [("トラックA", "車両", 139.72, 35.65)]
+    assert dock.list.topLevelItem(1).text(4) == "車両"
     assert dock.import_rows(list(range(len(dock.rows)))) == []
     assert dock.status.text() == "取り込む結果なし（取り込み済み・誤検出か、位置なし）"
     assert len(living(book.records)) == 2

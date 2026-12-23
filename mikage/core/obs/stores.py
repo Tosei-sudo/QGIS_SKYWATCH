@@ -1140,6 +1140,18 @@ class EsriObservationStore:
         features = self.client.query_all(self.config.url, " AND ".join(parts) or "1=1", self.token, limit=200_000)
         return self._with_parts([o for o in (self._record_of(f, oid) for f in features) if o is not None])
 
+    def written_kinds(self) -> list[str]:
+        """Each 種別 as the records not deleted have it ('' for none): distinct values asked of the layer, not the records."""
+        types, _oid = self._layer.ready()
+        f = self.config.fields
+        kind, deleted = f["kind"], f["deleted"]
+        ands = [f"({self.config.where})"] if self.config.where else []
+        if deleted and deleted in types:
+            ands.append(f"{deleted} IS NULL")
+        rows = self.client.query_all(self.config.url, " AND ".join(ands) or "1=1", self.token, out_fields=kind, geometry=False,
+                                     extra={"returnDistinctValues": "true", "orderByFields": kind})
+        return list(dict.fromkeys(_text((r.get("attributes") or {}).get(kind)) for r in rows))
+
     def expect_new(self, record_ids: Iterable[str]) -> None:
         """
         Records made just now, with ids of their own never sent (the book's

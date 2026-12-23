@@ -34,6 +34,7 @@ from mikage.tests.test_qgis_org_exercises import _types, CATALOG, ORG, ORG_CONFI
 from mikage.tests.test_qgis_training import _feature, made, plugin, PRODUCTION  # noqa: E402,F401 (the fixtures)
 from mikage.ui import exercise_authoring  # noqa: E402
 from mikage.ui.exercise_grades import FAIL_BG, PASS_BG  # noqa: E402
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 IMAGE = "PRD-20261118-0142"
 
@@ -90,6 +91,7 @@ def test_an_instructor_makes_an_exercise_of_the_records_writes_it_and_tries_it(i
     e = sample_find()
     opened_image(p, layers, e)
     # An experienced interpreter's records of the image: its ships, and one outside the exercise's area.
+    offer(obs.book, "船舶 > 貨物船", *(a.kind for a in e.answers))
     for a in e.answers:
         p.api.add_observation(a.lon, a.lat, image=IMAGE, kind=a.kind, activity=a.activity or None, length=a.length, note=f"{a.number} の所見")
     xs, ys = [p_[0] for p_ in e.area[0]], [p_[1] for p_ in e.area[0]]

@@ -31,6 +31,7 @@ from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.prefs import observations as obs_prefs  # noqa: E402
 from mikage.qgis_io.obs_images import IMAGE_ID, image_layer, observed_image  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
+from mikage.tests.obs_classes import offer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -118,6 +119,7 @@ def test_a_records_images_in_its_folder_are_one_image_to_record_on(plugin):
     from mikage.qgis_io.obs_images import IMAGE_FILE
 
     p, iface, dock, layers, tmp_path = plugin
+    offer(dock.book, "船舶 > 護衛艦")
     book = dock.book
     project = QgsProject.instance()
     root = project.layerTreeRoot()
@@ -167,6 +169,7 @@ def test_a_records_images_in_its_folder_are_one_image_to_record_on(plugin):
 
 def test_records_by_a_click_carries_over_marks_gone_drags_deletes_and_restores(plugin):
     p, iface, dock, layers, tmp_path = plugin
+    offer(dock.book, "船舶 > 護衛艦")
     book = dock.book
     assert book.current.name == "d1.tif"
     dock.set_active(True)
@@ -222,6 +225,7 @@ def test_records_by_a_click_carries_over_marks_gone_drags_deletes_and_restores(p
 def test_the_form_carrying_a_thing_over_starts_with_its_note_and_activity(plugin):
     """tsudo 2026-12-17: 「継続のとき、備考とか活動とかそのへんも引き継いて欲しい」."""
     p, iface, dock, layers, tmp_path = plugin
+    offer(dock.book, "船舶 > 護衛艦")
     book = dock.book
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
@@ -297,7 +301,9 @@ def test_the_kind_chosen_is_the_next_new_records_default_in_later_sessions_too(p
     dock.carry_check.setChecked(True)
     assert obs_prefs.carry_last_values()
     dock.map_clicked(139.7, 35.6, None)
-    assert dock.kind_input.text() == "船舶"
+    # No class put in by itself when none was chosen before (分類の必須化, 2026-12-24).
+    assert dock.kind_input.text() == ""
+    offer(dock.book, "船舶 > 護衛艦")
     dock.kind_input.setText("船舶 > 護衛艦")
     dock.submit()
     dock.map_clicked(139.71, 35.61, None)
@@ -311,6 +317,7 @@ def test_the_kind_chosen_is_the_next_new_records_default_in_later_sessions_too(p
     dock.close_form()
     # The stores read again (the settings file reloaded, or QGIS started again): kept.
     dock.reset_stores()
+    offer(dock.book, "船舶 > 護衛艦")
     dock.set_active(True)
     dock.map_clicked(139.72, 35.62, None)
     assert dock.kind_input.text() == "航空機"
@@ -548,6 +555,7 @@ def test_a_same_thing_chosen_is_carried_over_though_its_name_is_its_classs(plugi
     dock.map_clicked(139.71003, 35.6, None)
     dock._candidate_key(1)
     dock.object_input.setText("トラックX")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert len(dock.book.flow(b.object_id).observations) == 1
 
@@ -702,6 +710,7 @@ def test_measures_the_width_by_three_or_four_points(plugin):
     dock.map_clicked(139.7099, 35.5992, None)
     assert float(dock.width_input.text()) == pytest.approx(27.15, abs=0.3)
     dock.object_input.setText("タンカーC")
+    dock.kind_input.setText("船舶")
     dock.submit()
     c = next(o for o in dock.book.living() if o.object_name == "タンカーC")
     assert c.width == pytest.approx(27.15, abs=0.3) and c.lon > 139.71
@@ -1052,6 +1061,7 @@ def test_lists_an_image_without_its_file_and_types_a_time(plugin):
 
 def test_saves_csv_adds_layers_and_makes_a_report(plugin):
     p, iface, dock, layers, tmp_path = plugin
+    offer(dock.book, "船舶 > 漁船")
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("A")
@@ -1096,6 +1106,7 @@ def test_saves_and_reads_an_esri_store_in_tasks(plugin, tmp_path):
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("共有の対象物")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert wait_for(lambda: len(layer.rows) == 1)
     assert wait_for(lambda: dock.status.text() == "共有の対象物を記録")
@@ -1155,6 +1166,7 @@ def test_a_record_clicked_stays_chosen_after_the_read_in_a_task(plugin, tmp_path
         dock.set_active(True)
         dock.map_clicked(lon, 35.6, None)
         dock.object_input.setText(name)
+        dock.kind_input.setText("船舶")
         dock.submit()
         assert wait_for(lambda: not dock._running and not dock._queue)
     assert dock.table.rowCount() == 3
@@ -1327,6 +1339,7 @@ def test_records_saved_offline_are_told_and_the_dock_keeps_drawing(plugin, tmp_p
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("オフラインの対象物")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert wait_for(lambda: dock.waiting_ids())
     dock.render()
@@ -1408,6 +1421,7 @@ def test_opens_a_catalog_image_signed_in_by_an_authcfg(tmp_path):
 def test_edits_the_classification_as_a_tree(plugin, tmp_path):
     p, iface, dock, layers, _ = plugin
     editor = p.docks["SatObsTaxonomy"]
+    offer(dock.book, "船舶 > 支援船")
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("A")
@@ -1502,7 +1516,10 @@ def test_gives_scripts_an_esri_store_waiting_for_its_tasks(plugin, tmp_path):
     p.context.esri = lambda: EsriClient(fake)
     p.context.reload()
     dock.store_select.setCurrentIndex(0)
-    a = p.api.add_observation(139.7, 35.6, object="共有A")
+    # A record is of a class (分類の必須化, 2026-12-24).
+    with pytest.raises(RuntimeError, match="分類を選択"):
+        p.api.add_observation(139.7, 35.6, object="共有A")
+    a = p.api.add_observation(139.7, 35.6, object="共有A", kind="船舶")
     assert len(layer.rows) == 1 and a["objectName"] == "共有A"
     assert p.api.delete_observations(a["id"]) == 1 and p.api.observations(object=a["objectId"]) == []
     # A shared store is not read whole (2026-11-18): a script names what it wants.
@@ -1527,6 +1544,7 @@ def test_the_classification_editor_sets_a_classs_activities(plugin):
 
 def test_a_record_that_could_not_be_saved_comes_back_in_the_form(plugin, monkeypatch):
     p, iface, dock, layers, tmp_path = plugin
+    offer(dock.book, "船舶 > 護衛艦")
     book = dock.book
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
@@ -1548,6 +1566,7 @@ def test_the_record_chosen_in_the_list_opens_below_the_list(plugin):
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
     dock.submit()
     dock.parentWidget().resize(400, 300)
     dock.resize(400, 300)
@@ -1570,6 +1589,7 @@ def test_the_record_chosen_in_the_list_opens_below_the_list(plugin):
 def test_the_lists_are_filtered_by_a_top_class(plugin):
     p, iface, dock, layers, _ = plugin
     dock.in_view_check.setChecked(False)  # the whole image (みずほ is east of the map's view)
+    offer(dock.book, "船舶 > 護衛艦")
     dock.set_active(True)
     for name, kind, lon in (("あおば", ["船舶", "護衛艦"], 139.7), ("はやて", ["航空機"], 139.8), ("みずほ", ["船舶"], 139.9)):
         dock.map_clicked(lon, 35.6, None)
@@ -1887,6 +1907,7 @@ def test_others_records_are_read_quietly(plugin, tmp_path):
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("共有の対象物")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert wait_for(lambda: dock.status.text() == "共有の対象物を記録")
     theirs = EsriObservationStore(observation_store_of({"url": URL}, [], 0), EsriClient(fake))
@@ -1973,6 +1994,7 @@ def test_records_not_saved_are_kept_sent_again_and_never_twice(plugin, monkeypat
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
     dock.note_input.setText("一つ目")
     dock.submit()
     assert dock.form.isVisible() and dock.note_input.text() == "一つ目"
@@ -1988,6 +2010,7 @@ def test_records_not_saved_are_kept_sent_again_and_never_twice(plugin, monkeypat
     dock.close_form()
     dock.map_clicked(139.71, 35.61, None)
     dock.object_input.setText("いなづま")
+    dock.kind_input.setText("船舶")
     dock.note_input.setText("二つ目")
     dock.submit()
     assert len(book.drafts()) == 2 and dock.drafts_button.text() == "送信待ち 2 件…"
@@ -2069,6 +2092,7 @@ def test_with_no_image_chosen_only_a_note_is_shown_and_the_records_are_not_read(
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert [o.object_name for o in book.living()] == ["あおば"]
     # A form open and recording on, then the image taken off the list: all of it ends, the note again.
@@ -2087,6 +2111,7 @@ def test_what_uses_every_record_reads_them_when_none_is_chosen(bare):
     for name, lon in (("あおば", 139.7), ("いぶき", 139.75)):
         dock.map_clicked(lon, 35.6, None)
         dock.object_input.setText(name)
+        dock.kind_input.setText("船舶")
         dock.submit()
     dock._unlist()
     dock.reset_stores()  # as in a later session: the store's records not read
@@ -2123,6 +2148,7 @@ def test_an_esri_store_is_not_asked_until_an_image_is_chosen(bare):
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("共有の対象物")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert wait_for(lambda: len(layer.rows) == 1)
     assert wait_for(lambda: not dock._running and not dock._queue)
@@ -2167,6 +2193,7 @@ def test_the_export_of_a_shared_store_reads_again_when_opened_again(bare):
     def record(name, lon):
         dock.map_clicked(lon, 35.6, None)
         dock.object_input.setText(name)
+        dock.kind_input.setText("船舶")
         dock.submit()
         assert wait_for(lambda: name in [r["attributes"]["OBJECT_NAME"] for r in layer.rows] and not dock.sending_ids())
         assert wait_for(lambda: not dock._running and not dock._queue)
@@ -2343,6 +2370,7 @@ def test_something_typed_is_asked_about_before_the_image_changes(plugin, monkeyp
     something was typed.
     """
     p, iface, dock, layers, _ = plugin
+    offer(dock.book, "船舶 > 護衛艦")
     book = dock.book
     asked = []
     answer = ["back"]
@@ -2399,6 +2427,7 @@ def test_something_typed_is_asked_about_before_the_form_goes_otherwise(plugin, m
     only when something was typed; another map tool keeps the form.
     """
     p, iface, dock, layers, _ = plugin
+    offer(dock.book, "船舶 > 護衛艦")
     book = dock.book
     asked = []
     answer = ["back"]
@@ -2452,6 +2481,7 @@ def test_something_typed_is_asked_about_before_the_form_goes_otherwise(plugin, m
     dock.set_active(True)
     dock.map_clicked(139.78, 35.68, None)
     dock.object_input.setText("こんごう")
+    dock.kind_input.setText("船舶")
     iface.canvas.setMapTool(QgsMapToolPan(iface.canvas))
     assert not dock.active and dock.form.isVisible() and dock.object_input.text() == "こんごう" and len(asked) == 8
     dock.submit()
@@ -2479,6 +2509,7 @@ def test_nothing_is_asked_about_a_form_unchanged_after_the_list_is_drawn_again(p
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
     dock.submit()
     [a] = book.living()
     for open_it in (lambda: dock.map_clicked(139.72, 35.62, None), lambda: dock.open_form(a.lon, a.lat, editing=a)):
@@ -2520,6 +2551,7 @@ def test_the_wheel_scrolls_the_dock_and_leaves_the_form_as_it_was(plugin, monkey
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
     dock.submit()
     [a] = book.living()
     dock.map_clicked(a.lon, a.lat, next(m for m in dock.scene().marks if m.key == a.id))
@@ -2542,6 +2574,7 @@ def test_leaving_the_name_as_it_was_keeps_the_kind_and_activity(plugin, monkeypa
     chosen) brings them now.
     """
     p, iface, dock, layers, _ = plugin
+    offer(dock.book, "船舶 > 護衛艦", "船舶 > 補給艦")
     book = dock.book
     asked = []
     monkeypatch.setattr(dock, "ask_leave", lambda title, doing: asked.append(doing) or "back")
@@ -2679,6 +2712,7 @@ def test_a_form_kept_in_the_drafts_is_asked_about_only_when_changed(plugin, monk
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
     dock.note_input.setText("入港")
     dock.submit()
     assert dock.form.isVisible() and dock.note_input.text() == "入港"
@@ -2704,6 +2738,7 @@ def test_a_form_kept_in_the_drafts_is_asked_about_only_when_changed(plugin, monk
     monkeypatch.setattr(type(book), "submit", lambda self, *a, **k: None)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("はるな")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert dock.form.isVisible() and dock.object_input.text() == "はるな" and book.drafts() == []
     dock.map_clicked(139.72, 35.62, None)
@@ -2755,6 +2790,7 @@ def test_a_form_typed_when_its_image_is_closed_is_kept_then_asked_about(plugin, 
         dock.set_active(True)
         dock.map_clicked(139.7, 35.6, None)
         dock.object_input.setText("あおば")
+        dock.kind_input.setText("船舶")
         return again
 
     # 保存: recorded on the image closed.
@@ -2885,6 +2921,7 @@ def test_an_image_of_ones_own_is_shown_by_its_layer_name(plugin, tmp_path):
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
     dock.submit()
     [a] = book.living()
     assert (a.image_id, a.image_name) == ("d2.tif", "港湾図（10月2日）")
@@ -2893,6 +2930,7 @@ def test_an_image_of_ones_own_is_shown_by_its_layer_name(plugin, tmp_path):
 def test_the_form_image_being_removed_is_not_offered_to_go_back_to(plugin, monkeypatch):
     """操作性点検の再検証 F10: the image's layer removed with something typed: 保存 or 破棄, not 元の画像に戻る."""
     p, iface, dock, layers, _ = plugin
+    offer(dock.book, "船舶 > 護衛艦")
     book = dock.book
     asked = []
     monkeypatch.setattr(dock, "ask_unsaved", lambda title, name, back: asked.append((name, back)) or "save")
@@ -2923,6 +2961,7 @@ def test_the_form_image_being_removed_is_not_offered_to_go_back_to(plugin, monke
 def test_a_record_opened_from_its_mark_is_chosen_in_the_list(plugin):
     """操作性点検 4: a mark clicked opened its form, but its row was not chosen in the list."""
     p, iface, dock, layers, _ = plugin
+    offer(dock.book, "船舶 > 護衛艦")
     book = dock.book
     dock.set_active(True)
     for name, lat in (("あおば", 35.6), ("はるな", 35.65)):

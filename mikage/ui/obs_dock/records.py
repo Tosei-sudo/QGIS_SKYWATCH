@@ -62,11 +62,23 @@ class RecordsPart:
     def carry(self, object_id: str, present: bool = True) -> None:
         if not self.owns(self.book.current if self.book else None, lambda: self.carry(object_id, present)):
             return
+        if self.class_first(object_id):
+            return
         if self.holds():
             # Listed now (送信中), sent behind the screen (a slow server, tsudo 2026-11-28).
             self.hold(lambda b: b.hold_carry(object_id, present))
             return
         self.do(self.tr("継続の記録"), lambda b: b.carry(object_id, present), watch=True)
+
+    def class_first(self, object_id: str) -> bool:
+        """A thing without a class (分類なし, an older record's) is not carried over at once: its form opens, asking for one."""
+        c = next((x for x in self.book.carried() if x.source.object_id == object_id), None) if self.book is not None else None
+        if c is None or not self.book.unclassed(c.source):
+            return False
+        self._open_row(c.source, source=c.source)
+        if self._form_holds(source=c.source):
+            self._ask_class(self.book.kind_problem(self.kind_input.text()))
+        return True
 
     def _carry_shown(self, view: bool = True) -> Optional[Callable[[CarryOver], bool]]:
         """
@@ -222,16 +234,21 @@ class RecordsPart:
             return
         name = self.rename_input.text().strip() or flow.name
         kind = self.rekind_input.text().strip()
+        problem = self.book.kind_problem(kind) if kind else ""
+        if problem:
+            self.say(problem)
+            self.rekind_input.setFocus()
+            return
         basis, confidence = self.identify_basis.text().strip(), self.identify_confidence.currentData() or ""
         self.identify_basis.clear()
-        self.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind_of(path_of(kind)) if kind else None, basis, confidence))
+        self.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind or None, basis, confidence))
 
     def _render_rekind(self) -> None:
         """「この対象物の詳細 ▸ 種別」's levels, for the kind in its field (drawn while the box is open)."""
         if self.book is None or not self.flow_more.is_open():
             self.rekind_levels.clear()
             return
-        self.rekind_levels.render(self._once("taxonomy", self.book.taxonomy), self.rekind_input.text(), keep=True)
+        self.rekind_levels.render(self.book.offered_taxonomy(), self.rekind_input.text(), keep=True)
         self._render_flow_member()
         self._render_flow_org()
         self._render_identify()
@@ -430,6 +447,15 @@ class RecordsPart:
             self._reviews_dialog = ReviewDialog(self, self)
         self._reviews_dialog.show_again()
         return self._reviews_dialog
+
+    def open_unclassed(self):
+        """「分類なしの記録」: those kept without a class, over every image, to give each its class (one window per session)."""
+        from ..unclassed_dialog import UnclassedDialog
+
+        if self._unclassed is None:
+            self._unclassed = UnclassedDialog(self, self)
+        self._unclassed.show_again()
+        return self._unclassed
 
     def open_my_records(self):
         """「自分の記録」: the records one made, across the images (a window of its own, one per session)."""

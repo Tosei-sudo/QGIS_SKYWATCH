@@ -33,6 +33,7 @@ from mikage.core.obs.flows import living  # noqa: E402
 from mikage.core.obs.geo import bearing, get_distance  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
+from mikage.tests.obs_classes import offer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.features.ai import Ai  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
@@ -73,6 +74,7 @@ def key(dock, k):
 
 def measured_sample(dock):
     """A car measured by three points (rear, front, side) and saved from the form: the 見本."""
+    offer(dock.book, "車両 > 乗用車")
     dock.set_active(True)
     dock.set_points(3)
     dock.map_clicked(139.70, 35.600, None)
@@ -339,6 +341,10 @@ def test_on_an_esri_store_what_is_put_down_meanwhile_goes_together_and_waits_whe
     assert wait_for(lambda: dock.book is not None and dock.book.loaded)
     dock.set_active(True)
     dock.stamp_button.setChecked(True)
+    # No 見本 and no class chosen before: nothing is put down (分類の必須化, 2026-12-24).
+    double_click(dock, 139.6, 35.61)
+    assert not dock.many.waiting and dock.status.text().startswith("見本の分類が未選択")
+    dock.book.remember(kind="船舶")
     for i in range(6):
         double_click(dock, 139.61 + i * 0.01, 35.61)
     assert wait_for(lambda: len(layer.rows) == 6 and not dock.many._sending and not dock.many.waiting)
@@ -403,6 +409,7 @@ def test_finds_cars_like_the_sample_and_records_them_from_ai_results(plugin, tmp
     book = dock.book
     # The first car recorded by hand (12 × 5 pixels, facing north).
     lon, lat, _h = places[0]
+    offer(book, "車両 > 乗用車")
     sample = book.add(lon, lat, kind="車両 > 乗用車", activity="駐車", confidence="推定", length=6.6, width=2.75, heading=0)
     dock.many.use_record(sample)
     dock.stamp_button.setChecked(True)

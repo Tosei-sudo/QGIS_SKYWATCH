@@ -11,13 +11,14 @@ from mikage.core.edit_stamp import EditTracking
 from mikage.core.esri import EsriClient
 from mikage.core.gpkg import open_local
 from mikage.core.obs.book import ObservationBook, ObservedImage, Prefs
-from mikage.core.obs.model import ObservationVocabulary, observation_store_of
+from mikage.core.obs.model import observation_store_of
 from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalObservationStore, LocalTaxonomyStore
 from mikage.core.request.bulk import RequestChange, apply_change, changed
 from mikage.core.request.store import load_requests, request_store_of, save_request
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 from mikage.tests.test_obs import ALL, DATES, URL, day, obs
 from mikage.tests.test_request import FIRST, H, HISTORY, LEDGER, request, server
+from mikage.tests.obs_classes import vocabulary_with
 
 
 def ledger():
@@ -83,7 +84,7 @@ def test_a_request_deleted_meanwhile_is_not_added_back():
 
 def _book(store, tmp_path, said):
     db = open_local(str(tmp_path / "o.gpkg"))
-    b = ObservationBook(store, LocalAreaStore(db, "x"), LocalTaxonomyStore(db, "x"), ObservationVocabulary(), observer=lambda: "田中",
+    b = ObservationBook(store, LocalAreaStore(db, "x"), LocalTaxonomyStore(db, "x"), vocabulary_with("船舶 > 護衛艦"), observer=lambda: "田中",
                         prefs=Prefs(), say=said.append)
     # The image first: a shared store's records are read around the image recorded on.
     b.set_open_images([ObservedImage("img", "img.tif", day(1), None, "L1")], "L1")

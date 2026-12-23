@@ -158,6 +158,8 @@ class ObservationDock(
         self.catalog: Optional[Callable[[], Any]] = None
         #: 「自分の記録」 (ui/my_records_dialog.py), made when first opened.
         self._my_records = None
+        #: 「分類なしの記録」 (ui/unclassed_dialog.py), once opened.
+        self._unclassed = None
         self._reviews_dialog = None
         #: 「可動部の状態」 (ui/parts_board.py), made when first opened.
         self._parts_board = None
@@ -1059,9 +1061,13 @@ class ObservationDock(
         # 「自分の記録」 (tsudo 2026-11-18: 過去の自分がどの画像のどの観測結果を作ったのかがわかりにくい).
         self.my_records_button = self._button(tr("自分の記録…"), tr("自分の記録を、画像をまたいで一覧で表示。ダブルクリックで画像を開いて記録を編集"),
                                               lambda: self.open_my_records())
+        # 「分類なしの記録」 (分類の必須化, tsudo 2026-12-24): those kept before a class was required, put right here.
+        self.unclassed_button = self._button(tr("分類なしの記録…"), tr("分類が未選択か、分類体系にない種別の記録を、画像をまたいで一覧で表示して、分類を設定"),
+                                             lambda: self.open_unclassed())
         self.reload_button = self._button(tr("最新を取得"), tr("最新の記録を取得（他の人の記録も）"), self.reload)
         line = FlowLayout()
         line.addWidget(self.my_records_button)
+        line.addWidget(self.unclassed_button)
         line.addWidget(self.reload_button)
         lv.addLayout(line)
         self.deleted_check = QCheckBox(tr("削除済みも表示"))
@@ -1825,6 +1831,8 @@ class ObservationDock(
             self._handover.close()
         if self._my_records is not None:
             self._my_records.close()
+        if self._unclassed is not None:
+            self._unclassed.close()
         if self._parts_board is not None:
             self._parts_board.close()
         scene = self.canvas.scene()

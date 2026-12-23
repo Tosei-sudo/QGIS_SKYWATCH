@@ -82,7 +82,10 @@ def test_kinds_not_in_the_classification():
     taxonomy = [Taxon(["船舶"]), Taxon(["船舶", "護衛艦"])]
     r = check_image("B", "b.tif", [obs(), obs(kind="潜水艦")], mine, carried=[], taxonomy=taxonomy)
     assert checks(r) == [UNKNOWN_KIND] and "潜水艦" in r.findings[0].text
-    assert r.summary() == "点検: 分類にない種別 1 件"
+    assert r.summary() == "点検: 分類なし 1 件"
+    # One without any kind (kept before a class was required) too.
+    r = check_image("B", "b.tif", [obs(), obs(kind="")], mine, carried=[], taxonomy=taxonomy)
+    assert checks(r) == [UNKNOWN_KIND] and r.findings[0].text.endswith("の分類が未選択")
     # Left out by the settings.
     r = check_image("B", "b.tif", [obs(), obs(kind="潜水艦")], mine, carried=[], taxonomy=taxonomy,
                     settings=CheckSettings(off=(UNKNOWN_KIND,)))

@@ -25,6 +25,7 @@ from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.tests.test_qgis_observations import FIELDS, TYPES, URL, _listed, bare, geotiff, ms, plugin  # noqa: E402,F401
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 #: The features the plugin fixture starts with here (tests/feature_harness.py): the records' images opened from the catalog.
 PLUGIN_FEATURES = (Images, Observations)
@@ -61,6 +62,7 @@ def _record(dock, lon, observer="田中", **values):
 def test_lists_ones_records_across_the_images_and_opens_them_by_a_double_click(plugin):
     p, iface, dock, layers, tmp_path = plugin
     book = dock.book
+    offer(book, "船舶 > 護衛艦")
     first = _record(dock, 139.65, object="あおば", kind="船舶 > 護衛艦", activity="停泊")
     _record(dock, 139.7, observer="鈴木", object="鈴木さんの対象物", kind="船舶", activity="航行")
     dock.step(1)

@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import QHBoxLayout, QHeaderView, QTableWidget, QTableWi
 from mikage.tests.test_qgis_observations import plugin  # noqa: E402,F401 (the fixture)
 from mikage.ui.obs_overlay import Mark, Scene, ScenePainter  # noqa: E402
 from mikage.ui.row_buttons import CHECKED_STYLE, RowButton, RowButtons  # noqa: E402
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 
 def _entry(i: int, n: int, carry=None):
@@ -34,6 +35,7 @@ def _entry(i: int, n: int, carry=None):
 def _many(dock, n: int):
     """`n` things on the first image, continued on the second (shown), and 5 more carried over."""
     book = dock.book
+    offer(book, "車両 > 乗用車")
     first = book.add_many([_entry(i, n) for i in range(n + 5)])
     dock.step(1)
     book.add_many([_entry(i, n, carry=first[i]) for i in range(n)])

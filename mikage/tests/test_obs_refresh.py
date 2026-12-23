@@ -161,3 +161,30 @@ def test_a_draft_of_a_change_is_not_sent_over_someone_elses_later_change(tmp_pat
     assert book.drop_draft(d.id) and book.drafts() == [] and work.total() == 0
     db.close()
     work.close()
+
+
+def test_a_draft_without_a_class_waits_for_one(tmp_path):
+    """分類の必須化 (2026-12-24): one an older version kept is not sent, chosen or not; with its class it goes."""
+    from mikage.core.obs.drafts import Draft, OutboxDrafts
+    from mikage.core.obs.kind_gate import DRAFT_WAITS
+    from mikage.core.obs.offline_stores import upload_drafts
+    from mikage.core.offline import OfflineWork, UploadReport
+
+    fake = layer()
+    mine, _theirs = stores(fake)
+    work = OfflineWork(str(tmp_path / "offline.sqlite"))
+    shelf = OutboxDrafts(work)
+    without = obs(id="a", object_name="古い船", kind="")
+    for d in (Draft(record=without, reason="接続不可"), Draft(record=obs(id="b"), reason="接続不可")):
+        shelf.keep(mine.label, d)
+    report = UploadReport()
+    upload_drafts(mine, work, report)
+    assert report.sent == {"observation": 1} and [r["attributes"]["OBS_ID"] for r in fake.layers[URL].rows] == ["b"]
+    [d] = shelf.all(mine.label)
+    assert d.needs_check and d.reason == f"古い船: {DRAFT_WAITS}"
+    upload_drafts(mine, work, UploadReport(), only={("draft", mine.label, "a")})
+    assert len(fake.layers[URL].rows) == 1 and shelf.all(mine.label)[0].needs_check
+    shelf.keep(mine.label, replace(d, record=replace(without, kind="船舶"), needs_check=False))
+    upload_drafts(mine, work, UploadReport())
+    assert len(fake.layers[URL].rows) == 2 and shelf.all(mine.label) == []
+    work.close()

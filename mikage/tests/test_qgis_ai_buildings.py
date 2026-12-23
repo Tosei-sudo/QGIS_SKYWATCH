@@ -63,6 +63,7 @@ def test_a_result_in_a_building_shows_it_and_is_recorded_there(plugin):
     assert names == {"d-1": "第1ドック", "d-2": "", "1": ""}
     row = next(i for i, (_s, r) in enumerate(dock.rows) if r.key == "d-1")
     assert dock.list.topLevelItem(row).toolTip(BUILDING_COLUMN) == "第1ドック（BLD-DOCK）の中。取り込むと観測記録の建物になる"
+    dock.ask_classes = lambda _parent, _names, _taxa: {"car": "車両"}
     dock.import_rows(list(range(len(dock.rows))))
     book = p.api.observation_dock.book
     assert wait_for(lambda: len(book.living()) == 3)

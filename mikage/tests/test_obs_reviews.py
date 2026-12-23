@@ -15,12 +15,13 @@ from mikage.core.gpkg import open_local
 from mikage.core.obs import external_import as ei
 from mikage.core.obs.alerts import NamedArea
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
-from mikage.core.obs.model import Observation, ObservationVocabulary, observation_store_of
+from mikage.core.obs.model import Observation, observation_store_of
 from mikage.core.obs.reviews import (
     DEFAULT_REVIEW_FIELDS, DONE, RETURNED, REVIEWING, WAITING, WORKING, UnitArea, read_changed, review_table_of, unit_areas,
 )
 from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalTaxonomyStore, ReviewTaken
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.obs_classes import vocabulary_with
 
 OBS_URL = "https://x/FeatureServer/0"
 REVIEWS = "https://x/FeatureServer/7"
@@ -51,7 +52,7 @@ class World:
 
     def book(self, who: str) -> ObservationBook:
         store = EsriObservationStore(self.config, EsriClient(self.fake))
-        b = ObservationBook(store, LocalAreaStore(self.db, "x"), LocalTaxonomyStore(self.db, "x"), ObservationVocabulary(),
+        b = ObservationBook(store, LocalAreaStore(self.db, "x"), LocalTaxonomyStore(self.db, "x"), vocabulary_with("船舶 > 護衛艦"),
                             observer=lambda: who, prefs=Prefs(), say=self.said.append)
         b.set_open_images([ObservedImage("d1", "d1.tif", day(1), [139.0, 35.0, 140.0, 36.0], "L1")], "L1")
         b.reload()

@@ -40,6 +40,8 @@ class FormPart:
     member_more: Optional[QToolButton] = None
     member_list: Optional[PickList] = None
     _member_rows: tuple = ((), [], "", [])
+    #: Whether the red line asks for a class (_ask_class).
+    _class_asked = False
     #: The individuals' buttons: (name, button).
     _member_chips: list = []
 
@@ -68,12 +70,13 @@ class FormPart:
         # 長さ・幅・向き are always on 「詳細」 (typed there by hand, or put there by 2–4 points on the map).
         self.measure_note.clear()
         self.measure_note.hide()
+        self._class_asked = False
         # A new record: empty, or (「管理 ▸ 設定」, tsudo 2026-12-02: opt-in) the last record's kind, activity and 確度.
         carry = obs_prefs.carry_last_values()
         last = self.book.last if carry else FormValues()
-        first = self.book.vocabulary.kinds[0] if carry and self.book.vocabulary.kinds else ""
         self.object_input.setText(known.object_name if known else "")
-        self.kind_input.setText(known.kind if known else (last.kind or first))
+        # No class put in by itself (分類の必須化, 2026-12-24): the last one only when it is still a class.
+        self.kind_input.setText(known.kind if known else "" if self.book.kind_problem(last.kind) else last.kind)
         # 候補の種別: the record's (or the thing carried over's) while not settled (ui/obs_dock/kind_candidates.py).
         self._open_kind_candidates(editing, source)
         self.activity_input.setText(known.activity if known else last.activity)
@@ -317,6 +320,8 @@ class FormPart:
         if not self._parts_readable():
             self._show_form_tab(self.parts_editor)
             return
+        if not self._class_chosen(editing):
+            return
         # Saved on one's own 担当 of the image (taken now; one's 担当 on another image closed first: the form waits).
         if image is None and not self.owns(target, lambda: self.submit(present, unseen, target) if self.pending is not None else None,
                                            records=[editing] if editing is not None else ()):
@@ -348,6 +353,30 @@ class FormPart:
             return
         self.do(self.tr("記録"), lambda b: b.submit(lon, lat, values, present, editing, source, draft=draft or None, unseen=unseen, image=target),
                 lambda saved: lost(self.status.text()) if saved is None else self.many.use_record(saved), watch=True, failed=lost)
+
+    def _class_chosen(self, editing: Optional[Observation]) -> bool:
+        """
+        The form says a class of the classification (tsudo 2026-12-24: 「分類の選択は必須に」), a 大分類 alone too; one
+        typed short is written out (護衛艦 → 船舶 > 護衛艦). Otherwise the form stays open and says so.
+        """
+        kind = self.book.said_kind(self.form_values(), editing)
+        problem = self.book.kind_problem(kind)
+        if not problem:
+            if not self.form_cands and kind != self.kind_input.text().strip():
+                self.kind_input.setText(kind)
+            return True
+        self._ask_class(problem)
+        return False
+
+    def _ask_class(self, problem: str) -> None:
+        """The form open, asking for a class: said in red until one is chosen (_kind_changed), 「種別」 with the focus."""
+        self.measure_note.setText(problem)
+        self.measure_note.setVisible(True)
+        self._class_asked = True
+        self._show_form_tab(self.kind_input)
+        self.kind_input.setFocus()
+        self.kind_input.selectAll()
+        self._settle_held()
 
     def _numbers_readable(self) -> bool:
         """
@@ -486,12 +515,18 @@ class FormPart:
         self._render_kind_path()
         self._render_candidates()
 
+    def _class_answered(self) -> None:
+        """The red line asking for a class gone once one is chosen."""
+        if self._class_asked and self.book is not None and not self.book.kind_problem(self.kind_input.text()):
+            self._class_asked = False
+            self.measure_note.hide()
+
     def kind_level_rows(self) -> list[tuple[str, list[str], str]]:
         """The kind selector's rows: (the level's name, its choices, the chosen one or ""), narrowed by 「組織」."""
         if self.book is None:
             return []
         scope = self.org_scope()
-        return kind_level_rows(self.book.taxonomy(), self.kind_input.text(), scope.keeps_class if scope is not None else None)
+        return kind_level_rows(self.book.offered_taxonomy(), self.kind_input.text(), scope.keeps_class if scope is not None else None)
 
     def choose_kind(self, path: list[str]) -> None:
         if self.form_cands and kind_of(path) == self._cands_kind:
@@ -512,7 +547,8 @@ class FormPart:
             self.kind_levels.show_head(False)
             self.kind_path_box.hide()
             return
-        taxa = self.book.taxonomy()
+        self._class_answered()
+        taxa = self.book.offered_taxonomy()
         # The levels of the kind, or while there are candidates of the class clicked last (kind_candidates.py).
         view = self._kind_view()
         path = path_of(self.kind_input.text())
@@ -700,7 +736,9 @@ class FormPart:
                 self._render_parts()  # an individual with a plan of its own named (or no more)
             self._render_candidates()
             return
-        self.kind_input.setText(flow.kind)
+        if not self.book.kind_problem(flow.kind) or not self.kind_input.text().strip():
+            # (a thing without a class, an older record's: the class chosen here stays)
+            self.kind_input.setText(flow.kind)
         self._render_kind_path()
         self._fit_activity()
         if not self.activity_input.text():

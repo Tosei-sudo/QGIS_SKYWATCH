@@ -14,6 +14,7 @@ from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalTa
 from mikage.core.dash_inputs.common import InputError
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 from mikage.tests.fake_input_env import FakeInputEnv
+from mikage.tests.obs_classes import offer
 from mikage.tests.test_obs import ALL, DATES, URL, day, obs
 
 
@@ -68,6 +69,18 @@ def test_records_and_save(shared):
     server = {o.id: o for o in theirs.load()}
     assert (server["a"].activity, server["a"].confidence, server["a"].note, server["a"].updated_by) == ("航行", "確定", "直した", "田中")
     assert (server["c"].activity, server["c"].note) == ("", "直した")
+
+
+def test_only_a_class_of_the_classification(shared):
+    """分類の必須化 (2026-12-24): a kind that is none is refused, nothing written; one typed short is written out."""
+    book, theirs, _said = shared
+    offer(book, "船舶 > 護衛艦")
+    _env, ask = ask_of(book)
+    with pytest.raises(part.ObsEditError, match="「潜水艦」は分類体系にない"):
+        part.ROUTES[("POST", "/save")](ask, {"ids": ["a"], "set": {"kind": "潜水艦", "note": "x"}})
+    assert next(o for o in theirs.load() if o.id == "a").note == ""
+    part.ROUTES[("POST", "/save")](ask, {"ids": ["a"], "set": {"kind": "護衛艦"}})
+    assert next(o for o in theirs.load() if o.id == "a").kind == "船舶 > 護衛艦"
 
 
 def test_the_individual_of_one_thing(shared):

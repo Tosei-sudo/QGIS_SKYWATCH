@@ -20,6 +20,7 @@ from mikage.features.images import Images  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 RULES = "https://x/arcgis/rest/services/Alerts/FeatureServer/0"
 FENCES = "https://x/arcgis/rest/services/Alerts/FeatureServer/1"
@@ -71,6 +72,7 @@ def test_alerts_from_rules_to_the_log_clipboard_and_file(plugin):
     p.context.esri = lambda: EsriClient(fake)
     p.context.reload()
     book = dock.book
+    offer(book, "船舶 > 支援船")
     book.add(139.7, 35.6, object="船A", kind="船舶 > 支援船", activity="航行")
     book.add(139.7, 35.6, object="船B", kind="船舶", activity="停泊")
     book.add(140.5, 35.6, object="船C", kind="船舶", activity="航行")

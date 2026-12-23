@@ -36,6 +36,7 @@ def test_a_group_typed_in_the_form_is_one_record_of_its_number(plugin):
     dock.map_clicked(139.65, 35.6, None)
     assert dock.quantity_input.text() == ""
     dock.object_input.setText("トラック")
+    dock.kind_input.setText("車両")
     dock.submit()
     assert [o.quantity for o in book.living() if o.object_name == "トラック"] == [None]
     dock.render()

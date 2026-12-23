@@ -22,6 +22,7 @@ from mikage.features.images import Images  # noqa: E402
 from mikage.features.layers import Layers  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.tests.test_qgis_alerts import plugin  # noqa: E402,F401
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 #: The features the plugin fixture starts with here (tests/feature_harness.py): the expression functions (features/layers.py) over the records.
 PLUGIN_FEATURES = (Images, Layers, Observations)
@@ -64,6 +65,7 @@ def test_records_and_places_in_expressions(plugin, tmp_path):  # noqa: F811
 
     book = dock.book
     image = book.current.id
+    offer(book, "船舶 > 支援船")
     book.add(139.7, 35.3, object="船A", kind="船舶 > 支援船", activity="航行")
     book.add(139.9, 35.5, object="機B", kind="航空機", activity="飛行")
     book.add(139.8, 35.4, object="船C", kind="船舶", activity="停泊", present=False)

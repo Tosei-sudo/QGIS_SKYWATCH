@@ -239,14 +239,21 @@ class ManyPanel(QGroupBox):
         return sample_of(max(rows, key=lambda o: o.updated_at)) if rows else None
 
     def _sample(self) -> Sample:
-        """The 見本, else the form's last values (at a point)."""
+        """The 見本, else the form's last values (at a point); no class put in by itself (分類の必須化, 2026-12-24)."""
         if self.sample is not None:
             return self.sample
         book = self._book()
         last = book.last if book else None
-        kinds = book.vocabulary.kinds if book else []
-        return Sample(kind=(last.kind if last and last.kind else (kinds[0] if kinds else "")),
+        return Sample(kind=last.kind if last and not book.kind_problem(last.kind) else "",
                       activity=last.activity if last else "", confidence=last.confidence if last else "")
+
+    def _class_missing(self) -> bool:
+        """Whether the 見本 has no class (said): nothing is put down until a record with one is the 見本."""
+        book = self._book()
+        problem = book.kind_problem(self._sample().kind) if book else ""
+        if problem:
+            self.dock.say(tr("見本の分類が未選択。1 件をフォームで分類を選んで記録すると見本に"))
+        return bool(problem)
 
     def use_record(self, record) -> None:
         """A record as the 見本 (saved from the form, or 「見本に」)."""
@@ -309,8 +316,9 @@ class ManyPanel(QGroupBox):
         if self.sample is not None:
             self.sample_label.setText(sample_text(self.sample))
         else:
-            kind = (path_of(self._sample().kind) or [tr("種別なし")])[-1] if self._book() else ""
-            self.sample_label.setText(tr("なし: 前回の種別（{kind}）の点で記録。1 件をフォームで記録するとそれが見本に").format(kind=kind))
+            kind = (path_of(self._sample().kind) or [""])[-1] if self._book() else ""
+            self.sample_label.setText(tr("なし: 前回の種別（{kind}）の点で記録。1 件をフォームで記録するとそれが見本に").format(kind=kind) if kind
+                                      else tr("見本なし（1 件をフォームで記録すると見本に）"))
         self.hint.setText(tr(HINT_STAMP) if self.mode == "stamp" else self._row_hint() if self.mode == "row" else "")
         self.undo_button.setEnabled(bool(self._undoable()))
         pending = self.dock.pending
@@ -368,6 +376,8 @@ class ManyPanel(QGroupBox):
         if mark is not None and mark.role == "ghost" and mark.key:
             book = self._book()
             c = next((x for x in book.carried() if x.source.id == mark.key), None)
+            if c is not None and self.dock.class_first(c.source.object_id):
+                return
             if c is not None and self.dock.owns(book.current, lambda: None):
                 image = book.current.id
                 object_id = c.source.object_id
@@ -489,6 +499,8 @@ class ManyPanel(QGroupBox):
         if not places:
             self.dock.say(tr("すべて除外済み"))
             return
+        if self._class_missing():
+            return
         self.restart_row(quiet=True)
         self.put([(lon, lat, heading) for lon, lat in places])
 
@@ -502,6 +514,8 @@ class ManyPanel(QGroupBox):
             return
         if not self.dock.owns(image, lambda: self.put(places)):
             # One's 担当 on another image to close first (tsudo 2026-12-05): put down once it is.
+            return
+        if self._class_missing():
             return
         sample = self._sample()
         self._group += 1
