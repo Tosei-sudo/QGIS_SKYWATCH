@@ -111,8 +111,9 @@ SOURCES = (
     # 候補の種別 (2026-12-10): the candidates' names while not settled (あさぎり型・むらさめ型), and what became of them;
     # those that met a rule the kind did not (tsudo 2026-12-10: 「通報も候補で当てる」).
     "candidates", "candidateState", "candidatesMet",
-    # 機密区分 (2026-12-23): the record's level (its table's when it has none of its own).
-    "securityLevel",
+    # 機密区分 (2026-12-23): the record's level (its table's when it has none of its own), its English and its code
+    # (tsudo 2026-12-24 「書式ごとに決める」; its name where the settings give it none).
+    "securityLevel", "securityLevel.en", "securityLevel.code",
 )
 TIME_SOURCES = ("imageTime", "created", "updated", "reportedAt", "aiDetectedAt")
 NUMBER_SOURCES = ("lon", "lat", "length", "heading", "width", "score", "aiScore")
@@ -1899,6 +1900,7 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         # The kind (同定) is the one reported; its candidates only while they may still be one of them.
         "candidates": joined(c.name() for c in open_candidates(o)), "candidateState": candidate_state(o),
         "candidatesMet": joined(item.candidates_met), "securityLevel": item_level(item),
+        "securityLevel.en": item_level(item, "en"), "securityLevel.code": item_level(item, "code"),
     }.get(s or "")
 
 
@@ -2052,12 +2054,12 @@ def build_lines(items: Sequence[AlertItem], report: AlertFormat, at: Moment) -> 
     return [line_of(item, i, report, at) for i, item in enumerate(items)]
 
 
-def item_level(item: "AlertItem") -> str:
-    """機密区分 of what is reported, by name: the record's (never below its table's); a building's change: its tables'."""
+def item_level(item: "AlertItem", words: str = "name") -> str:
+    """機密区分 of what is reported (`Level.said`): the record's (never below its table's); a building's change: its tables'."""
     if item.item_type == ITEM_BUILDING_CHANGE:
         level = classification.current().of_tables("TBL_BUILDING", "TBL_BUILDING_CHANGE")
-        return level.name if level is not None else ""
-    return classification.own("TBL_OBSERVATION", item.record.level)
+        return level.said(words) if level is not None else ""
+    return classification.own("TBL_OBSERVATION", item.record.level, words)
 
 
 def new_batch() -> str:
@@ -2104,7 +2106,7 @@ def write_log(client: EsriClient, settings: AlertSettings, report: AlertFormat, 
             f["obsId"]: item.record.id, f["report"]: report.name, f["text"]: line, f["reportedAt"]: int(at.now),
             f["reportedBy"]: at.user, f["batch"]: batch, f["manual"]: 1 if item.manual else 0,
             f.get("itemType") or DEFAULT_LOG_FIELDS["itemType"]: item.item_type or None,
-            f.get("securityLevel") or DEFAULT_LOG_FIELDS["securityLevel"]: item_level(item) or None,
+            f.get("securityLevel") or DEFAULT_LOG_FIELDS["securityLevel"]: item_level(item, "code") or None,
         }
         for attr, col in report.columns.items():
             raw, text = value_of(col, item, i, report, at)

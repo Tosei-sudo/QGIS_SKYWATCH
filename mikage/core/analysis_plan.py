@@ -66,7 +66,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from . import analysis_cache, sql
+from . import analysis_cache, classification, sql
 from .analysis import SHAPE, AnalysisError, Column, Database, Table, _reading_only, _sql_message, esri_columns, fold, parameters, read_esri
 from .analysis_condition import NUMBER, columns_of, each, map_operands, operands, simplify, sql_quote, token_name, tokens, tree_sql
 from .analysis_tree import WHY_PARSE, Key, Part, Plan, plan_of
@@ -208,10 +208,15 @@ def _kind(field_type: str) -> Optional[str]:
     return None
 
 
-def fields_of(info_fields: Sequence[dict]) -> dict[str, tuple[str, str]]:
-    """Lower-case name → (name, type) of a layer's fields."""
-    return {f["name"].lower(): (f["name"], str(f.get("type", ""))) for f in info_fields
-            if isinstance(f, dict) and isinstance(f.get("name"), str)}
+#: In place of its type, a 機密区分 column read by the levels' names (classification.row_label): the server holds other
+#: texts, so nothing is compared there (`_kind` None).
+_LEVEL = "mikageSecurityLevel"
+
+
+def fields_of(info_fields: Sequence[dict], level: str = "") -> dict[str, tuple[str, str]]:
+    """Lower-case name → (name, type) of a layer's fields; `level`: its 機密区分 column read by the levels' names ('' none)."""
+    return {f["name"].lower(): (f["name"], _LEVEL if level and f["name"].lower() == level.lower() else str(f.get("type", "")))
+            for f in info_fields if isinstance(f, dict) and isinstance(f.get("name"), str)}
 
 
 def _day(text: str, days: int) -> Optional[str]:
@@ -342,6 +347,8 @@ def esri_text(part: Part, fields: dict[str, tuple[str, str]], values: Optional[d
                 return no(f"表にない列: {c[2]}")
             if not _FIELD.fullmatch(f[0]):
                 return no(f"サーバーに送れない列名: {f[0]}")
+            if f[1] == _LEVEL:
+                return no("機密区分の列（区分の名前に読み替えてから比べる）")
             kinds.add(_kind(f[1]))
         if None in kinds:
             return no("数・文字・日付以外の列（GUID など）")
@@ -801,7 +808,8 @@ def prepare_reads(client: Any, prepared: Sequence[tuple[Table, Any]], sql: str, 
                 r.problem = str(error)
                 continue
             fields = [f for f in r.info.raw.get("fields") or [] if isinstance(f, dict) and isinstance(f.get("name"), str)]
-            r.fields = fields_of(fields)
+            named = classification.row_label(r.table.roles, r.table.level_words) is not None
+            r.fields = fields_of(fields, r.table.roles["securityLevel"] if named else "")
             r.columns = esri_columns(r.table, fields)
             if r.info.geometry_type and shape and not any(c.name.upper() == SHAPE for c in r.columns):
                 r.columns.append(Column(SHAPE, "TEXT", "", "形状（WKT）"))

@@ -8,7 +8,8 @@ from dataclasses import replace
 
 import pytest
 
-from mikage.core import classification as cl
+from mikage.core import analysis_cache, analysis_plan, classification as cl
+from mikage.core.analysis import Database, Table
 from mikage.core.catalog.api import image_levels
 from mikage.core.catalog.cross import merge_records
 from mikage.core.catalog.search import catalog_info, cell_text, list_columns, record_of, sort_value
@@ -18,11 +19,11 @@ from mikage.core.events import LinkItem, add_links, level_of as event_level, loa
 from mikage.core.gpkg import open_local
 from mikage.core.obs import record_import as ri
 from mikage.core.obs.alert_mail import build_mail
-from mikage.core.obs.alerts import Moment, load_log, select, write_log
+from mikage.core.obs.alerts import Moment, build_lines, load_log, select, write_log
 from mikage.core.obs.api import record_out
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.csv import observations_csv
-from mikage.core.obs.export import ExportContext, ExportFilter, items_of, render, settings_for
+from mikage.core.obs.export import ExportContext, ExportFilter, export_format_of, items_of, render, settings_for
 from mikage.core.obs.handover import HandoverData, keep_memo, level_of as memo_level
 from mikage.core.obs.model import DEFAULT_OBSERVATION_FIELDS, ObservationVocabulary, observation_store_of
 from mikage.core.obs.output import observation_layers
@@ -48,6 +49,18 @@ def levels():
     yield config.classification
     cl.watch(None)
     cl.use(None)
+
+
+#: 符号で登録 (tsudo 2026-12-24): the same levels, by code in the tables and by name to a person.
+CODED = {**SETTINGS, "levels": [{**v, "code": f"C{i}", "en": f"Level {i}"} for i, v in enumerate(SETTINGS["levels"], 1)]}
+
+
+@pytest.fixture
+def coded(levels):
+    config, problems = parse_config({"classification": CODED})
+    assert problems == []
+    cl.use(config.classification)
+    return config.classification
 
 
 def image(id: str, level: str = "", on: int = 1) -> ObservedImage:
@@ -77,10 +90,10 @@ class TestWords:
     def test_an_image_may_be_lower_than_its_table_and_a_record_may_not(self, levels):
         assert levels.of_image(ONE).name == ONE and levels.of_image("").name == TWO and levels.of_image("極秘").name == THREE
         assert levels.of_item("TBL_OBSERVATION", ONE).name == TWO and levels.of_item("TBL_OBSERVATION", "", THREE).name == THREE
-        assert (cl.image_name(ONE), cl.image_name(""), cl.image_name("機密性３")) == (ONE, TWO, THREE)
+        assert (cl.image_value(ONE), cl.image_value(""), cl.image_value("機密性３")) == (ONE, TWO, THREE)
         assert (cl.kept("TBL_OBSERVATION", ""), cl.kept("TBL_OBSERVATION", ONE, THREE), cl.kept("TBL_EVENT", "")) == (TWO, THREE, ONE)
         assert (cl.own("TBL_OBSERVATION", ""), cl.own("TBL_OBSERVATION", THREE)) == (TWO, THREE)
-        assert cl.highest_name(["", ONE, THREE, TWO]) == THREE and cl.highest_name([]) == ""
+        assert cl.highest_value(["", ONE, THREE, TWO]) == THREE and cl.highest_value([]) == ""
         assert levels.unknown("極秘").startswith("機密区分「極秘」") and levels.unknown("機密性３") == levels.unknown("") == ""
 
     def test_what_is_made_of_items_is_raised_by_theirs(self, levels):
@@ -88,7 +101,7 @@ class TestWords:
         assert cl.of_images([ONE]).name == ONE and cl.of_images([ONE, ""]).name == TWO and cl.of_images([]) is None
 
     def test_without_the_setting_the_words_stay_as_they_are(self):
-        assert cl.image_name(" 極秘 ") == "極秘" and cl.kept("TBL_OBSERVATION", "極秘", THREE) == "極秘" and cl.own("TBL_OBSERVATION", "") == ""
+        assert cl.image_value(" 極秘 ") == "極秘" and cl.kept("TBL_OBSERVATION", "極秘", THREE) == "極秘" and cl.own("TBL_OBSERVATION", "") == ""
         assert cl.of_items("observations-csv", [THREE]) is None and cl.of_images([THREE]) is None and cl.NONE.unknown("極秘") == ""
 
     def test_the_screen_is_raised_while_something_above_it_is_open(self, levels):
@@ -148,7 +161,7 @@ class TestImages:
         [catalog] = config.image_catalogs
         found = {r["attributes"]["IMG_ID"]: record_of(r, catalog) for r in EsriClient(fake).query_all(CATALOG, "1=1", None)}
         assert [found[i].level for i in "abcd"] == [THREE, ONE, ONE, "9"], "one without a word is the catalog's default"
-        assert [cl.image_name(found[i].level) for i in "abcd"] == [THREE, ONE, ONE, THREE], "a word not told of: the highest"
+        assert [cl.image_value(found[i].level) for i in "abcd"] == [THREE, ONE, ONE, THREE], "a word not told of: the highest"
         assert dict(catalog_info(found["a"], catalog))["機密区分"] == cell_text(found["a"], "securityLevel") == THREE
         assert catalog.words.name_of("2") == TWO and catalog.words.name_of(THREE) == THREE, "the levels' own names stay"
         assert image_levels(EsriClient(fake), [catalog], ["a", "c", "d"]) == {"a": THREE, "c": ONE, "d": THREE}
@@ -380,7 +393,140 @@ class TestTakenIn:
         assert external.rows(layer)["A-2"]["SECURITY_LEVEL"] == THREE and external.rows(layer)["A-2"]["NOTE"] == "直し"
 
 
-def external_rows(*dicts):
+class TestCodes:
+    """tsudo 2026-12-24 「区分の登録、符号だけにして、表示のとき読み替え」「日英を登録しておいて、エクスポート時に対照表翻訳で」."""
+
+    def test_records_are_kept_by_code_and_shown_by_name(self, coded, book):
+        book.set_open_images([image("a", THREE), image("b", "c1", 2)], "L-a")
+        [first] = put(book)
+        assert first.level == "C3" and book.level_floor("b") == "C2" and cl.label(first.level) == THREE
+        put(book, image=book.images[1])
+        other = next(o for o in book.records if o.image_id == "b")
+        book.update_many([other.id], level=THREE)  # 一括編集: by the name chosen
+        assert {o.level for o in book.records} == {"C3"}
+        book.add_area([[139.65, 35.55], [139.7, 35.55], [139.7, 35.6], [139.65, 35.55]], "雲", "")
+        assert [a.level for a in book.areas] == ["C3"]
+        assert (cl.image_value(""), cl.highest_value([ONE, "C2"]), cl.label("極秘"), cl.label("")) == ("C2", "C2", "極秘", "")
+
+    def test_what_was_kept_by_name_is_read_and_goes_to_the_code_when_changed(self, levels, book):
+        book.set_open_images([image("a", THREE)], "L-a")
+        [first] = put(book)
+        assert first.level == THREE
+        cl.use(parse_config({"classification": CODED})[0].classification)
+        assert cl.of_items("observations-csv", [first.level]).name == THREE and cl.own("TBL_OBSERVATION", first.level, "en") == "Level 3"
+        put(book, editing=first, note="見直し")
+        assert book.records[0].level == "C3"
+
+    def test_a_format_says_which_words_a_column_takes(self, coded):
+        rows = [obs(id="a", level="C3"), obs(id="b", object_id="B")]
+        head, *lines = observations_csv(rows).strip().splitlines()
+        assert head.endswith(",機密区分") and [x.rsplit(",", 1)[1] for x in lines] == [THREE, TWO], "the standard one: Japanese"
+        keys = {"日本語": "securityLevel", "EN": "securityLevel.en", "CODE": "securityLevel.code"}
+        problems = []
+        fmt = export_format_of({"name": "日英", "format": "json", "columns": [{"key": k, "source": s} for k, s in keys.items()]}, problems, "f")
+        assert problems == []
+        out = render(items_of(rows), ExportContext(fmt, ExportFilter(), day(3)))
+        assert json.loads(out.text) == [{"日本語": THREE, "EN": "Level 3", "CODE": "C3"}, {"日本語": TWO, "EN": "Level 2", "CODE": "C2"}]
+        assert [v["security_level"] for _g, v in observation_layers(rows, [])[0].features] == [THREE, TWO]
+        assert record_out(rows[0])["securityLevel"] == THREE
+
+    def test_a_report_line_takes_them_and_its_row_the_code(self, coded):
+        fake, _, _, log = test_alerts.esri()
+        log.types["SECURITY_LEVEL"] = S
+        client = EsriClient(fake)
+        s = test_alerts.settings({"formats": [{"name": "日英", "delimiter": "/", "fields": ["securityLevel", "securityLevel.en", "securityLevel.code"]}]})
+        items = select([test_alerts.obs(id="a", level="C3"), test_alerts.obs(id="b")], s, test_alerts.load_rules(client, s.rules),
+                       test_alerts.load_geofences(client, s.geofences), test_alerts.DEFAULT_CONFIDENCES)
+        at = Moment(now=test_alerts.T0, user="tsudo", count=2)
+        lines = build_lines(items, s.format(), at)
+        assert lines == [f"{THREE}/Level 3/C3", f"{TWO}/Level 2/C2"]
+        write_log(client, s, s.format(), items, lines, at)
+        assert [r["attributes"]["SECURITY_LEVEL"] for r in log.rows] == ["C3", "C2"]
+        assert cl.of_items("alert-feed", [r.level for r in load_log(client, s, start=test_alerts.T0 - 1000)]).name == THREE
+
+    def test_a_memo_and_an_info_are_kept_by_code(self, coded):
+        fake, _work, memo, config = test_handover.esri()
+        memo.types["SECURITY_LEVEL"] = S
+        start, end = test_handover.T0, test_handover.T0 + 8 * test_handover.H
+        keep_memo(EsriClient(fake), config.handover.table, "本文", HandoverData(start=start, end=end, now=end, user="sato", memo="", levels=[THREE]))
+        assert memo.rows[0]["attributes"]["SECURITY_LEVEL"] == "C3"
+        client, s, infos, _links = reference.setup()
+        infos.types["SECURITY_LEVEL"] = S
+        for title, level in (("a", THREE), ("b", "Level 1"), ("c", "")):
+            save_info(client, s, reference.info(title, reference.NOW, level=level))
+        assert {x.title: x.level for x in load_infos(client, s)} == {"a": "C3", "b": "C2", "c": "C2"}
+
+    def test_a_table_taken_in_may_say_any_of_the_three(self, coded, book):
+        book.set_open_images([image("a", "C1")], "L-a")
+        said = [THREE, "level 3", "C3", "C1", ""]
+        source = external_rows(*({"画像ID": "a", "種別": "船舶", "機密区分": x} for x in said), points=[(139.7 + i / 100, 35.6) for i in range(5)])
+        planned = ri.plan(source, ri.guess_mapping(["画像ID", "種別", "機密区分"]), book.records)
+        assert not any(p.warnings for p in planned) and ri.apply(book, planned).added == 5
+        assert sorted(o.level for o in book.records) == ["C2", "C2", "C3", "C3", "C3"]
+        # Given back as it was written out (by name): nothing to change; another one: told by name.
+        one = next(o for o in book.records if o.level == "C2")
+        columns = ri.guess_mapping(["観測ID", "機密区分"])
+        for word, changes in ((TWO, None), (THREE, {"level": (TWO, THREE)})):
+            [p] = ri.plan(external_rows({"観測ID": one.id, "機密区分": word}, points=[(one.lon, one.lat)]), columns, book.records, update_existing=True)
+            assert (p.changes or None) == changes
+
+    def test_a_catalog_may_write_the_codes_or_its_words_lead_to_them(self, coded):
+        fake, [catalog] = TestImages().catalog()
+        fake.layers[CATALOG].rows[1]["attributes"]["SECURITY_LEVEL"] = "C1"
+        client = EsriClient(fake)
+        found = {r["attributes"]["IMG_ID"]: record_of(r, catalog) for r in client.query_all(CATALOG, "1=1", None)}
+        assert [cell_text(found[i], "securityLevel") for i in "abcd"] == [THREE, ONE, "", "極秘"] and dict(catalog_info(found["b"], catalog))["機密区分"] == ONE
+        assert image_levels(client, [catalog], ["a", "b", "c", "d"]) == {"a": "C3", "b": "C1", "c": "C2", "d": "C3"}
+        entry = {"label": "外部", "url": CATALOG, "fields": {"id": "IMG_ID", "source": "PATH", "securityLevel": "CLS"}, "securityLevel": {"values": {"S": "C3"}, "default": "Level 1"}}
+        config, problems = parse_config({"imageCatalogs": [entry], "classification": CODED})
+        assert problems == [] and config.image_catalogs[0].words.name_of("s") == "C3"
+
+
+def external_rows(*dicts, points=None):
     from mikage.tests.test_record_import import rows
 
-    return rows(*dicts, points=[(139.7, 35.6)] * len(dicts))
+    return rows(*dicts, points=points or [(139.7, 35.6)] * len(dicts))
+
+
+class TestSql:
+    """データ分析・ミカゲと話す: the column is read by the levels' names, and the server is not asked about it."""
+    CATALOG = "https://example.com/arcgis/rest/services/Images/FeatureServer/0"
+
+    def server(self, *values):
+        fake = FakeEsri()
+        layer = fake.add_layer(self.CATALOG, FakeLayer({"IMG_ID": "esriFieldTypeString", "SECURITY_LEVEL": "esriFieldTypeString"}))
+        for i, v in enumerate(values):
+            layer.add({"IMG_ID": f"i{i}", "SECURITY_LEVEL": v})
+        return fake
+
+    def ask(self, sql, fake, **words):
+        table = Table(name="TBL_IMAGE_CATALOG", title="画像カタログ", source="esri", kind="catalog", url=self.CATALOG,
+                      roles={"id": "IMG_ID", "securityLevel": "SECURITY_LEVEL"}, **words)
+        asked = []
+        found = fake.found
+        fake.found = lambda layer, form: (asked.append(form.get("where") or ""), found(layer, form))[1]
+        client = EsriClient(fake)
+        reading = analysis_plan.prepare_reads(client, [(table, None)], sql, {}, {}, False)
+        db = Database()
+        for r in analysis_plan.read_tables(client, reading, {}, 1000):
+            db.add(r.table.name, r.columns, r.rows)
+        return db.run(sql).rows, [w for w in asked if "SECURITY_LEVEL" in w]
+
+    def test_codes_and_names_count_as_one(self, coded):
+        analysis_cache.clear()
+        fake = self.server("C3", THREE, "Level 2", "C2", None, "極秘")
+        rows, sent = self.ask("SELECT SECURITY_LEVEL, COUNT(*) FROM TBL_IMAGE_CATALOG GROUP BY 1 ORDER BY 1", fake)
+        assert dict(rows) == {None: 1, TWO: 2, THREE: 2, "極秘": 1}
+        rows, sent = self.ask(f"SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE SECURITY_LEVEL = '{THREE}'", fake)
+        assert [r[0] for r in rows] == ["i0", "i1"] and sent == [], "asked of the server, the row of the code would be left out"
+
+    def test_a_catalog_with_its_own_words(self, levels):
+        analysis_cache.clear()
+        fake = self.server("S", "u", TWO)
+        rows, _sent = self.ask("SELECT SECURITY_LEVEL FROM TBL_IMAGE_CATALOG ORDER BY IMG_ID", fake, level_words=cl.Words({"S": THREE, "U": ONE}))
+        assert [r[0] for r in rows] == [THREE, ONE, TWO]
+
+    def test_names_as_they_are_are_still_asked_of_the_server(self, levels):
+        analysis_cache.clear()
+        rows, sent = self.ask(f"SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE SECURITY_LEVEL = '{THREE}'", self.server(THREE, TWO))
+        assert [r[0] for r in rows] == ["i0"] and len(sent) >= 1

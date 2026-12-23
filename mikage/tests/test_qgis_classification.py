@@ -261,6 +261,26 @@ def test_a_record_takes_its_images_level_and_may_be_raised(marked):
     assert {o.object_name: o.level for o in dock.book.records} == {"A": "機密性3", "B": "機密性3", "C": "機密性1"}
 
 
+def test_the_form_has_the_names_and_the_record_the_code(marked):
+    """tsudo 2026-12-24 「区分の登録、符号だけにして、表示のとき読み替え」."""
+    _p, _iface, dock, read, _ = marked
+    read({"levels": [{**v, "code": f"C{i}"} for i, v in enumerate(LEVELS, 1)], "default": "C2"})
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    box = dock.level_select
+    assert [(box.itemText(i), box.itemData(i)) for i in range(box.count())] == [("機密性2", "C2"), ("機密性3", "C3")]
+    dock.object_input.setText("A")
+    dock.submit()
+    assert dock.book.records[0].level == "C2"
+    dock.table.selectAll()
+    dialog = dock.bulk_edit()
+    dialog.tick("level", "機密性3")
+    dialog._ok()
+    assert dock.book.records[0].level == "C3"
+    dock.open_record(dock.book.records[0])
+    assert box.currentText() == "機密性3"
+
+
 def test_records_chosen_together_are_raised(marked):
     _p, _iface, dock, read, _ = marked
     for name, lon in (("A", 139.65), ("B", 139.7)):

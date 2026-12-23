@@ -96,7 +96,7 @@ def info_value(x: ReferenceInfo, user: str = "", admin: bool = False) -> dict[st
     return {
         "id": x.id, "title": x.title, "time": x.time, "published": x.published, "source": x.source, "sourceRef": x.source_ref,
         "sourceText": source_text(x), "reliability": x.reliability, "summary": x.summary, "kind": x.kind, "areaId": x.area_id,
-        "note": x.note, "level": x.level, "lon": x.lon, "lat": x.lat, "createdBy": x.created_by, "createdAt": x.created_at,
+        "note": x.note, "level": classification.label(x.level), "lon": x.lon, "lat": x.lat, "createdBy": x.created_by, "createdAt": x.created_at,
         "updatedBy": x.updated_by, "updatedAt": x.updated_at, "mayDelete": can_delete(x, user, admin),
     }
 

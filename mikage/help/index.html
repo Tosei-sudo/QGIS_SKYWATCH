@@ -320,6 +320,8 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>参考情報: 登録するときに、フォームの <span class="ui">機密区分</span> で選びます</li>
 <li>地図の上端の帯を出しているときは、区分の高い画像や記録を開いている間、帯もその区分に上がります。閉じると元に戻ります。検索結果の一覧に並んだだけでは変わりません</li>
 <li>ファイル・報告書・メール・引き継ぎメモの印も、中に入る記録や画像の区分まで上がります</li>
+<li>画面に出るのは、いつも日本語の区分の名前です。職場によってはデータベースに符号（例: 2）で入っていますが、読み替えて出ます。ArcGIS で表を直接開くと符号のまま見えます</li>
+<li>観測記録の書き出しと通報では、フォーマットによって、区分が日本語・英語・符号のどれかで出ます。標準の CSV・JSON は日本語です。英語の列がほしいときは管理者にフォーマットを足してもらってください（項目 <code>securityLevel.en</code>）</li>
 </ul>
 <h3 id="screen-chat">ミカゲと話す</h3>
 <p>職場で「ミカゲと話す」のモデルを用意しているときに、<a href="#first-setup">個人の設定の「生成 AI の機能」</a> を使うと、メニュー <span class="ui">解析・処理 ▸ ミカゲと話す</span>（とツールバーのボタン）が出ます。ミカゲのデータへの質問も、したい操作も、同じ欄に文で書いて Enter を押します。前の文と答えが上に残り、欄はいちばん下にあります。</p>
@@ -1255,7 +1257,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><code>reliability</code></td><td>確度（確定・推定・不明など、確度と同じ言葉）</td></tr>
 <tr><td><code>summary</code>・<code>note</code></td><td>要旨、メモ</td></tr>
 <tr><td><code>kind</code></td><td>分類（<code>船舶 &gt; 支援船</code>）</td></tr>
-<tr><td><code>securityLevel</code></td><td><a href="#item-levels">機密区分</a>の名前。省くと参考情報の表の区分</td></tr>
+<tr><td><code>securityLevel</code></td><td><a href="#item-levels">機密区分</a>の名前か符号。省くと参考情報の表の区分</td></tr>
 <tr><td><code>area</code></td><td>地名の管理番号か、地名の名前・別名</td></tr>
 <tr><td><code>lon</code>・<code>lat</code></td><td>地点の経度・緯度（両方）</td></tr>
 <tr><td><code>links</code></td><td>紐付け。<code>[ { "type": "event", "id": "…", "label": "…" } ]</code>。type は <code>event</code>（イベント）・<code>thing</code>（対象物）・<code>observation</code>（観測記録）</td></tr>
@@ -2543,6 +2545,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>ダッシュボードは、そのダッシュボードが使う表で決まります。題の横の印を押すと、どの表でその区分になったかが出ます。一覧にも印が付くので、開く前に分かります</li>
 <li>ダッシュボードの作成者は、<span class="ui">編集</span> ▸ <span class="ui">設定…</span> の <span class="ui">機密区分</span> で、より高い区分に上げられます。使う表の区分より低くはできません</li>
 <li>画像や記録に 1 件ごとの区分があるときは、読んだ行のいちばん高い区分まで上がります</li>
+<li id="data-analysis-level-name">SQL とダッシュボードの列 <code>SECURITY_LEVEL</code> には、日本語の区分の名前が出ます（表に符号で入っている職場でも）。条件も <code>SECURITY_LEVEL = '機密性2'</code> のように名前で書きます。英語で出したいときは <code>LEVEL_NAME(SECURITY_LEVEL, 'en')</code>、符号は <code>LEVEL_NAME(SECURITY_LEVEL, 'code')</code> です。英語の列にして <span class="ui">CSV で保存</span> すれば、英語の表になります</li>
 <li>保存したファイルの名前の頭に印（例: 【機2】）が付きます。画像（PNG）と PowerPoint は、右上に区分の名前、右下に取扱いの一文も入ります。観測記録の報告書は各ページの上に出ます</li>
 <li>表や値のコピーには印は付きません。引き継ぎメモのコピーは、文の 1 行目の頭に付きます</li>
 <li>保存とコピーをしたことは、ミカゲの監査ログに残ります（ファイル名・大きさ・使った表・区分。中身は残しません）</li>

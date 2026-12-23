@@ -368,7 +368,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
         if named is not None:
             if classification.current().unknown(level):
                 warnings.append(classification.current().unknown(level))
-            level = named.name
+            level = named.value
         name = _text(_get(row, mapping, "object"))
         written = kind_of(path_of(_text(_get(row, mapping, "kind"))))
         kind, hit = _kind_for(finder, written, name)
@@ -412,7 +412,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
                     wanted["activity"] = ""
             if mapping.get("confidence") and confidence != was.confidence:
                 wanted["confidence"] = confidence
-            if level and level != classification.own("TBL_OBSERVATION", was.level):
+            if level and level != classification.own("TBL_OBSERVATION", was.level, "code"):
                 wanted["level"] = level
             if mapping.get("note") and note != was.note:
                 wanted["note"] = note
@@ -434,6 +434,8 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
                 out.append(Planned(row.number, SAME, "", warnings, was))
                 continue
             changes = {k: (getattr(was, k), v) for k, v in wanted.items()}
+            if "level" in wanted:
+                changes["level"] = (classification.label(was.level), classification.label(level))
             if "parts" in changes:
                 changes["parts"] = (values_text(was.parts, defs), values_text(replace(was, parts=wanted["parts"]).parts, defs))
             out.append(Planned(row.number, UPDATE, "", warnings, replace(was, **wanted, updated_at=now), changes))

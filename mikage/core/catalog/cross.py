@@ -219,7 +219,7 @@ class RecordMerger:
         shown.object_id, shown.catalog = first.object_id, first.catalog
         for name in _FILLED:
             setattr(shown, name, next((getattr(v, name) for v in versions if not _empty(getattr(v, name))), getattr(first, name)))
-        shown.level = classification.highest_name(v.level for v in versions)
+        shown.level = classification.highest_value(v.level for v in versions)
         shown.other_versions = versions[1:]
 
 

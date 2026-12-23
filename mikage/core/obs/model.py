@@ -18,7 +18,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Optional
 
-from ..classification import highest_name
+from ..classification import highest_value
 from ..listed_image import ListedImage, rings_of
 from ..util import is_number, is_record, layer_url, words
 from .ai_origin import AiOrigin, origin_of
@@ -112,7 +112,7 @@ class Observation:
     #: read as one of (あさぎり型 か むらさめ型), its `kind` and `read_kind` their common class; kept as read when the thing
     #: is found out later (同定: candidate_state). () none (one kind read, an older record, a store without it).
     candidates: tuple[KindCandidate, ...] = ()
-    #: 機密区分 (SECURITY_LEVEL; tsudo 2026-12-23): the name of its level (core/classification.py), its image's or raised by a
+    #: 機密区分 (SECURITY_LEVEL; tsudo 2026-12-23): its level's code, or name (Level.value, core/classification.py), its image's or raised by a
     #: person, never below; '' its table's (an older record, a store without it, no `classification`).
     level: str = ""
 
@@ -576,7 +576,7 @@ def recorded_images(records: list[Observation]) -> list[ListedImage]:
                 known.time = o.image_time
             if not known.satellite and o.satellite:
                 known.satellite = o.satellite
-            known.level = highest_name([known.level, o.level])
+            known.level = highest_value([known.level, o.level])
     return sorted(by_id.values(), key=lambda i: (-(i.time if i.time is not None else -math.inf), i.id))
 
 

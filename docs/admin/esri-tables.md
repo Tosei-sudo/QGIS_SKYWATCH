@@ -258,7 +258,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `SAT_AZIMUTH` | 衛星方位角 | `Double` | 地上から見た衛星の方位角（度） | `azimuth` |
 | `FILE_PATH` | ファイルパス | `String(1000)` | 画像（かフォルダ）のパス。**必須**（`source` のどれか 1 つ以上） | `source` |
 | `COG_URL` | 画像URL | `String(1000)` | 画像の URL（COG など）。`source` は配列で複数書け、先に書いたものから使う | `source` |
-| `SECURITY_LEVEL` | 機密区分 | `String(64)` | その画像の機密区分（設定 `classification` の `levels` の名前か、[読み替える](operations.md#外部の画像カタログの区分の読み替え)値。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。連携元が入れ、MIKAGE は読むだけ。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | その画像の機密区分（設定 `classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)か名前、または[読み替える](operations.md#外部の画像カタログの区分の読み替え)値。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。連携元が入れ、MIKAGE は読むだけ。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
 
 ### `TBL_SATELLITE`（衛星カタログ）
 
@@ -456,7 +456,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `AI_MODEL` | AIモデル | `String(255)` | 検出したモデル（似たものを探すは「見本照合」） | `aiModel` |
 | `AI_DETECTED_AT` | AI検出日時 | `Date` | 検出した日時 | `aiDetectedAt` |
 | `AI_CONTINUATION` | 継続の判定 | `String(255)` | 前の画像の対象物の続き（継続）として取り込んだときの判定: `自動継続`、`自動継続:〈ルール名〉`、`選択継続`（一覧で選んだ）。新しい対象物は空 | `aiContinuation` |
-| `SECURITY_LEVEL` | 機密区分 | `String(64)` | 記録の機密区分（`classification` の `levels` の名前。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。保存するときに画像の区分を自動で継ぎ、人は上げるだけ。空ならこの表の区分。無くても動く（表の区分だけになる。2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | 記録の機密区分（`classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)。符号のない区分は名前。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。保存するときに画像の区分を自動で継ぎ、人は上げるだけ。空ならこの表の区分。無くても動く（表の区分だけになる。2026-12-23 に追加） | `securityLevel` |
 
 ### `TBL_OBSERVATION_AREA`（不可範囲・誤検出）
 
@@ -1018,7 +1018,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `KIND` | 分類 | `String(1000)` | 分類体系の種別（`船舶 > 支援船`） | `kind` |
 | `NAMED_AREA_ID` | 地名の管理番号 | `String(255)` | 何についての情報か（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン) の `NAMED_AREA_ID`） | `areaId` |
 | `NOTE` | メモ | `String(2000)` | メモ | `note` |
-| `SECURITY_LEVEL` | 機密区分 | `String(64)` | 参考情報の機密区分（`classification` の `levels` の名前。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。入力欄で選ぶ。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | 参考情報の機密区分（`classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)。符号のない区分は名前。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。入力欄で選ぶ。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
 
 ### `TBL_REFERENCE_LINK`（参考情報の紐付け）
 

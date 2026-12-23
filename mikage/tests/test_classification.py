@@ -114,6 +114,28 @@ def test_what_cannot_be_read_is_the_highest_and_is_told():
         assert not found and len(problems) == 1
 
 
+def test_a_level_is_known_by_its_code_and_its_english_too():
+    """tsudo 2026-12-24 「区分の登録、符号だけにして、表示のとき読み替え」: `levels` is the 対照表."""
+    found, problems = read({"levels": [{"code": 1, "name": "機密性1", "en": "Open"}, {"code": "C2", "name": "機密性2", "en": "Confidential 2"}],
+                            "default": "c2", "tables": {"TBL_EVENT": "機密性1", "TBL_SATELLITE": "open"}})
+    assert problems == [] and found.default is found.levels[1] and found.of_table("TBL_SATELLITE") is found.of_table("TBL_EVENT") is found.levels[0]
+    low, high = found.levels
+    assert [found.find(x) for x in ("１", "ｃ２ ", "CONFIDENTIAL 2", "機密性１", "C9", "", None)] == [low, high, high, low, None, None, None]
+    assert found.named("C9") is high and found.unknown("C2") == "" and "「C9」" in found.unknown("C9")
+    assert (high.value, high.said(), high.said("en"), high.said("code")) == ("C2", "機密性2", "Confidential 2", "C2")
+    plain = cl.Level("機密性2")
+    assert plain.value == plain.said("en") == plain.said("code") == "機密性2", "never nothing: its name"
+
+
+def test_what_is_wrong_with_the_codes_is_told():
+    found, problems = read({"levels": [{"code": "C1", "name": "低", "en": "Low"}, {"code": "c1", "name": "中"}, {"name": "高", "code": ["C3"]}], "default": "低"})
+    assert [v.value for v in found.levels] == ["C1", "中", "高"], "a code that says two levels is used by neither but the first"
+    assert len(problems) == 4 and "code" in problems[0] and "「C1」" in problems[0].upper() and "code は文字列" in problems[1]
+    assert "「中」「高」" in problems[2].replace("・", "") and "名前のまま登録" in problems[2] and "en（英語）なし" in problems[3]
+    found, problems = read({"levels": [{"code": "高", "name": "低"}, {"code": "3", "name": "高"}, {"code": "2", "name": "中"}], "default": "中"})
+    assert [v.name for v in found.levels] == ["低", "中"] and "「低」の符号か英語と重複" in problems[0]
+
+
 def test_an_event_has_the_level_of_what_is_linked_to_it(levels):
     e = Event(id="EVT-1", name="x")
     assert level_of(e, []).name == "機密性1"

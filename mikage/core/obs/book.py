@@ -87,7 +87,7 @@ class ObservedImage:
     rings: Optional[list] = None
     #: A joined image's scenes (結合画像, core/image_joins.py: their catalog ids, the first its own id); () for one image.
     scenes: tuple = ()
-    #: 機密区分: its catalog's level of it by name (core/classification.image_name); '' when not from a catalog.
+    #: 機密区分: its catalog's level of it by name (core/classification.image_value); '' when not from a catalog.
     level: str = ""
 
     @property
@@ -123,7 +123,7 @@ def joined_image(parts: Sequence[ObservedImage], name: str = "") -> ObservedImag
     return ObservedImage(id=first.id, name=name or first.name, time=earliest.time if earliest else None, box=box,
                          layer_id=layers[0] if layers else None, origin=earliest.origin if earliest else "", layers=layers,
                          satellite=named.satellite if named else "", satellite_origin=named.satellite_origin if named else "",
-                         scenes=scenes if len(scenes) > 1 else (), level=classification.highest_name(p.level for p in parts))
+                         scenes=scenes if len(scenes) > 1 else (), level=classification.highest_value(p.level for p in parts))
 
 
 class Prefs:
@@ -1355,7 +1355,7 @@ class ObservationBook(ReviewFlowPart):
 
     def level_floor(self, image_id: str, editing: Optional[Observation] = None) -> str:
         """
-        The lowest 機密区分 (its name) a record of an image may have: its table's, its image's when it is open or listed
+        The lowest 機密区分 (`Level.value`) a record of an image may have: its table's, its image's when it is open or listed
         now; else (the image's is not known: not open, or a file no catalog told of) never below what the record changed
         has. '' without `classification`.
         """

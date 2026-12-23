@@ -533,7 +533,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 `TBL_IMAGE_CATALOG`・`TBL_OBSERVATION`・`TBL_OBSERVATION_AREA`・`TBL_REFERENCE_INFO`・`TBL_ALERT_LOG`・`TBL_HANDOVER_MEMO`・`TBL_EVENT_LINK`
 
 - 前からある行は空のままでよい（表の区分と同じ）。列を足すまでは、MIKAGE はすべて表の区分で扱う（観測記録と参考情報の「機密区分」の欄は出ない）
-- 画像カタログに連携元の区分を入れるのは、画像を登録する側の処理。値は設定ファイルの `classification.levels` の `name` と同じ文字にする（全角・半角の違いは同じとみなす）。同じにできない外部のカタログは、設定ファイルの `imageCatalogs` の `securityLevel` で[読み替える](admin/operations.md#外部の画像カタログの区分の読み替え)。MIKAGE は画像カタログに書かない
+- 画像カタログに連携元の区分を入れるのは、画像を登録する側の処理。値は設定ファイルの `classification.levels` の `code`（[符号](admin/operations.md#区分の符号と日本語英語の名前)。書いていなければ `name`）と同じ文字にする（全角・半角の違いは同じとみなす）。同じにできない外部のカタログは、設定ファイルの `imageCatalogs` の `securityLevel` で[読み替える](admin/operations.md#外部の画像カタログの区分の読み替え)。MIKAGE は画像カタログに書かない
 - 画像の区分を MIKAGE に読ませるには、設定ファイルの `imageCatalogs` のそれぞれの `fields` に `"securityLevel": "SECURITY_LEVEL"`（別のサービスで名前が違うときはその列の名前）を書く。**書かないと、画像ごとの区分は使われず、表の区分になる**
 
 ## 確認範囲をなくす
