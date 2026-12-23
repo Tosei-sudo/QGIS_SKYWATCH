@@ -15,7 +15,7 @@ from mikage.core.gpkg import open_local
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.class_ids import MemberPlans
 from mikage.core.obs.model import ObservationVocabulary
-from mikage.core.obs.part_stats import UNSAID, classes_with_parts, now_table, part_board
+from mikage.core.obs.part_stats import UNSAID, classes_with_parts, now_table, part_board, part_changes
 from mikage.core.obs.parts import PartValue, Plan, PlanDiff, joined_parts, plan_at, plan_diff, plan_json, plan_of, state_sets, values_json
 from mikage.core.obs.stores import EsriTaxonomyStore, LocalAreaStore, LocalObservationStore, LocalTaxonomyStore
 from mikage.core.obs.taxonomy import find, flatten, move_member, nest, rename_member, taxonomy_of, taxonomy_table_of, update_member
@@ -213,6 +213,21 @@ def test_the_board_counts_shared_parts_together_and_not_those_a_thing_does_not_h
     # A value said of a part it does not have any more is still counted.
     said = [replace(records[0], parts=(PartValue("hatch1", "ハッチ 1", "開"),))]
     assert part_board(said, hatch, "day", own=book.parts_of).counts["開"] == [1] and not now_table(said, [hatch], own=book.parts_of)[0].lacks
+
+
+def test_what_a_thing_says_is_read_by_its_own_part():
+    """The rail of the individual is longer, with a 定位置 the class's does not have: its position is said by them."""
+    rail = {"id": "gantry", "name": "門型クレーン", "shape": "rail", "at": [10, 20, 90, 20], "length": 200}
+    defs = plan_of({"parts": [rail]}).recorded()
+    mine = plan_of({"parts": [{**rail, "length": 300, "stops": [["格納位置", 10]]}]}).recorded()
+    at = lambda x: PartValue("gantry", "門型クレーン", pos=float(x))  # noqa: E731
+    records = [obs(id=f"{k}{i}", object_id=k, object_name=k, image_time=day(i), parts=(at(x),)) for k in "AB" for i, x in ((1, 50), (2, 10))]
+    own = lambda o: mine if o.object_name == "A" else defs  # noqa: E731
+    assert {c.record.object_name: (c.what, c.defined.length_m) for c in part_changes(records, defs, own=own)} == {
+        "A": ("位置 50%（150 m）→格納位置（10%）", 300), "B": ("位置 50%（100 m）→10%（20 m）", 200)}
+    rows = {r.name: r for r in now_table(records, defs, own=own)}
+    assert rows["A"].parts["gantry"].length_m == 300 and "格納位置" in rows["A"].changes["gantry"]
+    assert part_changes(records, defs)[0].defined.length_m == 200
 
 
 def test_a_class_without_a_plan_is_listed_when_one_of_its_individuals_has_one():

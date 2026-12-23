@@ -471,7 +471,7 @@ class PartsBoardDialog(QDialog):
         defs = self._defs()
         start, end = self._period
         self.rows = now_table(records, defs, start, end, own=self._own) if records is not None else []
-        self.changes = part_changes(records, defs, start) if records is not None else []
+        self.changes = part_changes(records, defs, start, own=self._own) if records is not None else []
         self._render_now(defs)
         self._render_changes()
         self._count_part()
@@ -501,21 +501,22 @@ class PartsBoardDialog(QDialog):
             name.setData(Qt.ItemDataRole.UserRole, r)
             g.setItem(r, 0, name)
             for c, d in enumerate(defs, start=1):
-                v = row.values.get(d.id)
+                # (Said as the thing has the part: its own rail's length and 定位置.)
+                v, mine = row.values.get(d.id), row.parts[d.id]
                 bits = []
                 if v is not None and v.state:
                     bits.append(v.state)
                 if v is not None and v.pos is not None:
-                    bits.append(pos_text(v.pos, d))
+                    bits.append(pos_text(v.pos, mine))
                 if v is not None and v.angle is not None:
                     bits.append(angle_text(v.angle))
-                if v is not None and v.value is not None and d.value_name:
-                    bits.append(f"{d.value_name} {v.value:g}{d.value_unit}")
+                if v is not None and v.value is not None and mine.value_name:
+                    bits.append(f"{mine.value_name} {v.value:g}{mine.value_unit}")
                 change = row.changes.get(d.id, "")
                 item = QTableWidgetItem("・".join(bits) + (" ●" if change else "") if bits else "—" if d.id in row.lacks else self.tr("記録なし"))
                 item.setTextAlignment(int(Qt.AlignmentFlag.AlignCenter))
                 if v is not None and v.state:
-                    color = QColor(d.color_of(v.state))
+                    color = QColor(mine.color_of(v.state))
                     item.setBackground(QBrush(color))
                     light = (0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue()) > 170
                     item.setForeground(QBrush(QColor("#24292f" if light else "#ffffff")))
@@ -537,10 +538,9 @@ class PartsBoardDialog(QDialog):
     def _render_changes(self) -> None:
         t = self.changes_table
         t.setRowCount(len(self.changes))
-        by_name = {d.name: d for d in self._defs()}
         for r, c in enumerate(self.changes):
             o = c.record
-            cells = [time_display.text(o.image_time), o.object_name or o.object_id, c.part, c.what, part_text(c.after, by_name.get(c.part), with_name=False),
+            cells = [time_display.text(o.image_time), o.object_name or o.object_id, c.part, c.what, part_text(c.after, c.defined, with_name=False),
                      o.recorded_by]
             for col, text in enumerate(cells):
                 t.setItem(r, col, QTableWidgetItem(text or ""))

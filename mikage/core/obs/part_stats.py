@@ -52,6 +52,13 @@ def lacking(o: Observation, defs: Sequence[PartDef], own: Optional[Callable[[Obs
     return {d.id for d in defs if d.id not in ids and d.name not in names}
 
 
+def own_parts(o: Observation, defs: Sequence[PartDef], own: Optional[Callable[[Observation], Sequence[PartDef]]]) -> dict[str, PartDef]:
+    """The parts of `defs` as a record's thing has them (its rail's length, its 定位置), by the id in `defs`; as they are there without one."""
+    has = own(o) if own is not None else []
+    ids, names = {d.id: d for d in has}, {d.name: d for d in has}
+    return {d.id: ids.get(d.id) or names.get(d.name) or d for d in defs}
+
+
 def _thing(o: Observation) -> str:
     return o.object_id or "#" + o.id
 
@@ -65,6 +72,8 @@ class PartChange:
     after: PartValue
     #: 「伏せ→起立」, 「角度 前→右 30°」, both 「伏せ→起立・角度 前→右 30°」.
     what: str
+    #: The part as the thing has it (own_parts).
+    defined: Optional[PartDef] = None
 
 
 @dataclass
@@ -140,15 +149,15 @@ def part_board(records: Iterable[Observation], part: PartDef, unit: str = "day",
         rows = [(v.state, time_of(o)) for o, v in latest.values() if v is not None and v.state]
         found = {t.key: t for t in trends(rows, unit, BASELINE, end if end is not None else time_of(inside[-1][0]))[1]}
         board.trends = [found.get(s) or Trend(s, [0] * (BASELINE + 1), 0.0, 1.0, 0.0, False) for s in states]
-    board.changes = part_changes(seen, [part], start, turn)
+    board.changes = part_changes(seen, [part], start, turn, own)
     return board
 
 
 def part_changes(records: Iterable[Observation], defs: Sequence[PartDef], start: Optional[float] = None,
-                 turn: float = TURN) -> list[PartChange]:
+                 turn: float = TURN, own: Optional[Callable[[Observation], Sequence[PartDef]]] = None) -> list[PartChange]:
     """
     Where a thing's part changed from what its record before said (the latest one saying it), in records (any order)
-    from `start` on, of the parts `defs`; the latest first.
+    from `start` on, of the parts `defs`; the latest first. `own`: the parts a record's thing has (what it is said by).
     """
     out = []
     was: dict[tuple[str, str], PartValue] = {}
@@ -162,7 +171,8 @@ def part_changes(records: Iterable[Observation], defs: Sequence[PartDef], start:
                 continue
             before = was.get((o.object_id, d.id))
             if before is not None and changed(v, before, turn) and (start is None or time_of(o) >= start):
-                out.append(PartChange(o, d.name, before, v, change_text(before, v, turn, d)))
+                mine = own_parts(o, [d], own)[d.id]
+                out.append(PartChange(o, d.name, before, v, change_text(before, v, turn, mine), mine))
             # What the thing's next record is compared with: what this one says, and what it does not say kept.
             was[(o.object_id, d.id)] = PartValue(v.part_id, v.name, v.state or (before.state if before else ""),
                                                  v.angle if v.angle is not None else (before.angle if before else None),
@@ -184,6 +194,8 @@ class NowRow:
     changes: dict = field(default_factory=dict)
     #: The ids of the parts it does not have (its individual's own plan is without them): not 記録なし.
     lacks: set = field(default_factory=set)
+    #: The parts as it has them (own_parts), by part id.
+    parts: dict = field(default_factory=dict)
 
 
 def now_table(records: Iterable[Observation], defs: Sequence[PartDef], start: Optional[float] = None,
@@ -198,13 +210,13 @@ def now_table(records: Iterable[Observation], defs: Sequence[PartDef], start: Op
     for o in seen:
         if start is None or time_of(o) >= start:
             latest[_thing(o)] = o
-    changes = {(c.record.id, c.part): c.what for c in part_changes(seen, defs, None, turn)}
+    changes = {(c.record.id, c.part): c.what for c in part_changes(seen, defs, None, turn, own)}
     out = []
     for thing, o in latest.items():
         values = match(o.parts, defs)
         out.append(NowRow(thing, o.object_name or o.object_id or "（名前なし）", o, values,
                           {d.id: changes[(o.id, d.name)] for d in defs if (o.id, d.name) in changes},
-                          lacking(o, defs, own) - set(values)))
+                          lacking(o, defs, own) - set(values), own_parts(o, defs, own)))
     return sorted(out, key=lambda r: (r.name, r.thing))
 
 
