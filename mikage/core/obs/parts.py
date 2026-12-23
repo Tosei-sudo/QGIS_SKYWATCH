@@ -8,6 +8,10 @@ plugin. An outline (from a template: 船・航空機・車両・建物, then cha
 - 四角 (rect) and 丸 (circle): a door, a hatch, a ramp: their states (開・閉・半開), each with a colour;
 - 回る部品 (turn): a boom, a turret, an antenna: its angle from the thing's front (clockwise seen from above:
   右 90° is the thing's right), and its states too (起立・伏せ);
+- 移動部品 (rail, 2026-12-23, tsudo 「移動部品って感じで、レール上の位置みたいな記録をしたい」): a gantry crane, a sliding roof: how
+  far along its rail it is (0–100% from the rail's first end, so that rails of different lengths compare; in metres too
+  when the rail's length is given), its states, and the angle of its arm when it has one. Places on the rail can be named
+  (定位置: 格納位置), as can its ends (陸側・海側, or 閉・開 for a sliding door). Two parts on one rail each have the rail;
 - one number a part may have (仰角 °);
 - a part with none of these is a 目印 (居住区): drawn, not recorded.
 
@@ -45,11 +49,21 @@ OTHER_STATE_COLOR = "#6b7280"
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 #: The shapes of a part on the plan.
-SHAPES = {"rect": "四角", "circle": "丸", "turn": "回る部品"}
+SHAPES = {"rect": "四角", "circle": "丸", "turn": "回る部品", "rail": "移動部品"}
 #: How long the JSON of a class's plan may be (the shared table's PART_PLAN is text of 4000).
 PLAN_LIMIT = 4000
 #: How far (degrees) a part turns to be a change.
 TURN = 30.0
+#: How far (% of its rail) a part moves to be a change.
+MOVE = 10.0
+#: How near (%) a position is to a named place of its rail to be there.
+AT_PLACE = 0.5
+#: How near (%) one dragged is to a named place to be put there.
+SNAP_PLACE = 2.0
+#: The size of a moving part drawn when its plan gives none (along the rail, across it; plan units).
+BODY = (26.0, 18.0)
+#: The most named places (定位置) of a rail.
+MAX_STOPS = 20
 
 
 def new_part_id() -> str:
@@ -85,18 +99,36 @@ class PartDef:
     #: Its shape on the plan: rect, circle or turn (its angle recorded).
     shape: str = "rect"
     #: Where it is on the plan (plan units, the front to the right, y down): rect (x, y, w, h); circle (cx, cy, r);
-    #: turn (pivot x, pivot y, length). () not placed (laid out under the outline).
+    #: turn (pivot x, pivot y, length); rail (x0, y0, x1, y1, …), the rail's corners from its first end. () not placed
+    #: (laid out under the outline).
     at: tuple[float, ...] = ()
-    #: A turning part's angle drawn when none is recorded (degrees from the front, clockwise).
+    #: A turning part's angle (a moving one's arm's) drawn when none is recorded (degrees from the front, clockwise).
     rest: float = 0.0
     #: Its number (仰角), and that number's unit (°); '' none.
     value_name: str = ""
     value_unit: str = ""
+    #: A moving part's (rail) size on the plan: along its rail, across it.
+    body: tuple[float, float] = BODY
+    #: The length of a moving part's arm (plan units), its angle recorded; 0 no arm.
+    arm: float = 0.0
+    #: Where on its rail a moving part is drawn when no position is recorded (%).
+    stand: float = 50.0
+    #: The rail's ends by name (0%, 100%); '' called by where they are (船尾側・船首側).
+    ends: tuple[str, str] = ("", "")
+    #: The rail's real length (m); 0 not known (positions in % only).
+    length_m: float = 0.0
+    #: The rail's named places (定位置), by position: (name, %).
+    stops: tuple[tuple[str, float], ...] = ()
 
     @property
     def turns(self) -> bool:
-        """Whether its angle is recorded (a turning part)."""
-        return self.shape == "turn"
+        """Whether its angle is recorded (a turning part, a moving one with an arm)."""
+        return self.shape == "turn" or (self.shape == "rail" and self.arm > 0)
+
+    @property
+    def moves(self) -> bool:
+        """Whether its position on a rail is recorded (a moving part)."""
+        return self.shape == "rail"
 
     def color_of(self, state: str) -> str:
         """A state's colour (its own, a well-known state's, else the default of its place; grey past them or not offered)."""
@@ -108,9 +140,11 @@ class PartDef:
 
     def records(self) -> bool:
         """Whether it records anything (a state, an angle or a number); one that does not is a 目印."""
-        return bool(self.states or self.turns or self.value_name)
+        return bool(self.states or self.turns or self.moves or self.value_name)
 
     def placed(self) -> bool:
+        if self.shape == "rail":
+            return len(self.at) >= 4 and len(self.at) % 2 == 0 and all(is_number(v) for v in self.at) and self.rail_length() > 0
         need = 3 if self.shape in ("circle", "turn") else 4
         return len(self.at) == need and all(is_number(v) for v in self.at) and self.at[need - 1] > 0 and (
             self.shape != "rect" or self.at[2] > 0)
@@ -122,16 +156,84 @@ class PartDef:
         if self.shape == "rect":
             x, y, w, h = self.at
             return (x, y, x + w, y + h)
+        if self.shape == "rail":
+            reach = max(self.arm, math.hypot(*self.body) / 2)
+            xs, ys = self.at[::2], self.at[1::2]
+            return (min(xs) - reach, min(ys) - reach, max(xs) + reach, max(ys) + reach)
         x, y, r = self.at
         return (x - r, y - r, x + r, y + r)
 
+    # ---- a moving part's rail ------------------------------------------------------------------------------------
+
+    def rail(self) -> list[tuple[float, float]]:
+        """The rail's corners, from its first end (0%)."""
+        return list(zip(self.at[::2], self.at[1::2])) if self.shape == "rail" else []
+
+    def rail_length(self) -> float:
+        """The rail's length on the plan (plan units)."""
+        points = self.rail()
+        return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+    def along(self, pos: Optional[float] = None) -> tuple[float, float, float]:
+        """Where a position of the rail (%; None: where it is drawn) is: x, y, and the rail's direction there (degrees)."""
+        points = self.rail()
+        left = self.rail_length() * min(100.0, max(0.0, self.stand if pos is None else pos)) / 100
+        x, y, way = (*points[0], 0.0) if points else (0.0, 0.0, 0.0)
+        for a, b in zip(points, points[1:]):
+            d = math.dist(a, b)
+            if d == 0:
+                continue
+            t = min(1.0, left / d)
+            x, y, way = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+            if left <= d:
+                break
+            left -= d
+        return (x, y, way)
+
+    def nearest(self, x: float, y: float) -> float:
+        """The position (%) of the rail nearest a point of the plan."""
+        points, whole = self.rail(), self.rail_length()
+        best, found, before = math.inf, 0.0, 0.0
+        for a, b in zip(points, points[1:]):
+            d = math.dist(a, b)
+            if d == 0:
+                continue
+            t = min(1.0, max(0.0, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (d * d)))
+            away = math.hypot(x - a[0] - (b[0] - a[0]) * t, y - a[1] - (b[1] - a[1]) * t)
+            if away < best:
+                best, found = away, before + d * t
+            before += d
+        return 100 * found / whole if whole > 0 else 0.0
+
+    def places(self) -> list[tuple[str, float]]:
+        """The rail's places with a name, by position: its ends when named (「閉」, 「陸側の端」), and its 定位置."""
+        first, last = (f"{e}の端" if e.endswith("側") else e for e in self.ends)
+        taken = [p for _, p in self.stops]
+        out = [(n, p) for n, p in ((first, 0.0), (last, 100.0)) if n and not any(abs(p - q) <= AT_PLACE for q in taken)]
+        return sorted([*out, *self.stops], key=lambda x: x[1])
+
+    def place_at(self, pos: float) -> str:
+        """The name of the rail's place at a position ('' none there)."""
+        near = [(abs(pos - p), n) for n, p in self.places() if abs(pos - p) <= AT_PLACE]
+        return min(near)[1] if near else ""
+
+    def snapped(self, pos: float) -> float:
+        """A position dragged as kept: a named place near it, else whole %."""
+        near = [(abs(pos - p), p) for _, p in self.places() if abs(pos - p) <= SNAP_PLACE]
+        return min(near)[1] if near else float(js_round(min(100.0, max(0.0, pos))))
+
     def center(self) -> tuple[float, float]:
+        if self.shape == "rail" and self.placed():
+            return self.along()[:2]
         x0, y0, x1, y1 = self.box()
         return ((x0 + x1) / 2, (y0 + y1) / 2) if self.shape == "rect" else (self.at[0], self.at[1]) if self.placed() else (0.0, 0.0)
 
-    def tip(self, angle: Optional[float]) -> tuple[float, float]:
-        """A turning part's tip at an angle (its rest one when None)."""
-        x, y, r = self.at if self.placed() else (0.0, 0.0, 0.0)
+    def tip(self, angle: Optional[float], pos: Optional[float] = None) -> tuple[float, float]:
+        """A turning part's tip at an angle (its rest one when None); a moving one's arm's, at a position of its rail."""
+        if self.shape == "rail":
+            x, y, r = (*self.along(pos)[:2], self.arm) if self.placed() else (0.0, 0.0, 0.0)
+        else:
+            x, y, r = self.at if self.placed() else (0.0, 0.0, 0.0)
         a = math.radians(self.rest if angle is None else angle)
         return (x + r * math.cos(a), y + r * math.sin(a))
 
@@ -146,13 +248,26 @@ class PartDef:
             out["at"] = [_n(v) for v in self.at]
         if self.turns and self.rest:
             out["rest"] = _n(self.rest % 360)
+        if self.moves:
+            out["body"] = [_n(v) for v in self.body]
+            if self.arm > 0:
+                out["arm"] = _n(self.arm)
+            out["stand"] = _n(self.stand)
+            if any(self.ends):
+                out["ends"] = list(self.ends)
+            if self.length_m > 0:
+                out["length"] = _n(self.length_m)
+            if self.stops:
+                out["stops"] = [[n, _n(p)] for n, p in self.stops]
         if self.value_name:
             out["value"] = {"name": self.value_name, **({"unit": self.value_unit} if self.value_unit else {})}
         return out
 
     def summary(self) -> str:
-        """What it records, in a line (「開・閉・半開」, 「起立・伏せ／角度／仰角（°）」, 「目印」)."""
+        """What it records, in a line (「開・閉・半開」, 「起立・伏せ／角度／仰角（°）」, 「稼働・停止／位置」, 「目印」)."""
         bits = ["・".join(self.states)] if self.states else []
+        if self.moves:
+            bits.append("位置")
         if self.turns:
             bits.append("角度")
         if self.value_name:
@@ -174,8 +289,40 @@ def _numbers(value: Any, n: int) -> tuple[float, ...]:
     return ()
 
 
+def _rail_of(value: Any) -> tuple[float, ...]:
+    """A rail's corners as written: `[x0, y0, x1, y1, …]`, or `[[x0, y0], [x1, y1], …]`."""
+    if isinstance(value, (list, tuple)) and value and all(isinstance(v, (list, tuple)) and len(v) == 2 for v in value):
+        value = [c for v in value for c in v]
+    return _numbers(value, len(value)) if isinstance(value, (list, tuple)) and len(value) >= 4 and len(value) % 2 == 0 else ()
+
+
+def stops_of(value: Any) -> tuple[tuple[str, float], ...]:
+    """A rail's named places as written (`[[name, %], …]`), by position; those without a name or outside 0–100 left out."""
+    out: dict[str, float] = {}
+    for v in value if isinstance(value, (list, tuple)) else ():
+        if isinstance(v, (list, tuple)) and len(v) == 2 and isinstance(v[0], str) and v[0].strip() and is_number(v[1]) and 0 <= v[1] <= 100:
+            out.setdefault(v[0].strip()[:50], float(v[1]))
+    return tuple(sorted(out.items(), key=lambda x: x[1])[:MAX_STOPS])
+
+
+def _rail_fields(value: Mapping[str, Any]) -> dict[str, Any]:
+    """What a moving part has besides the others, as written (`body`, `arm`, `stand`, `ends`, `length`, `stops`)."""
+    def positive(key: str) -> float:
+        v = value.get(key)
+        return float(v) if is_number(v) and v > 0 else 0.0
+
+    body = _numbers(value.get("body"), 2)
+    ends = value.get("ends")
+    named = [e.strip()[:50] if isinstance(e, str) else "" for e in ends] if isinstance(ends, (list, tuple)) and len(ends) == 2 else ["", ""]
+    stand = value.get("stand")
+    return {"body": (body[0], body[1]) if body and min(body) > 0 else BODY, "arm": positive("arm"),
+            "stand": min(100.0, max(0.0, float(stand))) if is_number(stand) else 50.0, "ends": (named[0], named[1]),
+            "length_m": positive("length"), "stops": stops_of(value.get("stops"))}
+
+
 def part_of(value: Any, problems: Optional[list[str]] = None, at: str = "parts") -> Optional[PartDef]:
-    """One part as written (`{id, name, states, colors, shape, at, rest, value: {name, unit}}`); None when it has no name."""
+    """One part as written (`{id, name, states, colors, shape, at, rest, value: {name, unit}}`, a moving one's
+    `body, arm, stand, ends, length, stops` too); None when it has no name."""
     problems = problems if problems is not None else []
     if not is_record(value) or not isinstance(value.get("name"), str) or not value["name"].strip():
         problems.append(f"{at} は name のある可動部で指定")
@@ -194,13 +341,13 @@ def part_of(value: Any, problems: Optional[list[str]] = None, at: str = "parts")
     if shape not in SHAPES:
         shape = "rect"
     if value.get("shape") is not None and value.get("shape") not in SHAPES:
-        problems.append(f"{at}.shape は rect・circle・turn のどれか")
-    place = _numbers(value.get("at"), 4 if shape == "rect" else 3)
+        problems.append(f"{at}.shape は rect・circle・turn・rail のどれか")
+    place = _rail_of(value.get("at")) if shape == "rail" else _numbers(value.get("at"), 4 if shape == "rect" else 3)
     pid = value.get("id")
     part = PartDef(name=value["name"].strip()[:100], id=pid.strip()[:64] if isinstance(pid, str) and pid.strip() else "",
                    states=states, colors=colors if any(colors) else (), shape=shape, at=place,
                    rest=float(value["rest"]) % 360 if is_number(value.get("rest")) else 0.0,
-                   value_name=name[:50], value_unit=unit[:20])
+                   value_name=name[:50], value_unit=unit[:20], **(_rail_fields(value) if shape == "rail" else {}))
     return part if part.placed() or not place else replace(part, at=())
 
 
@@ -244,6 +391,7 @@ STATE_SETS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("展開・格納", ("展開", "格納")),
     ("点灯", ("点灯", "消灯")),
     ("有無", ("あり", "なし")),
+    ("稼働", ("稼働", "停止")),
 )
 
 
@@ -301,6 +449,8 @@ class Plan:
                 at: tuple[float, ...] = (x + w / 2, y + h / 2, h / 2)
             elif p.shape == "turn":
                 at = (x + w / 2, y + h / 2, h / 2)  # its sweep within its place
+            elif p.shape == "rail":
+                at = (x, y + h / 2, x + w, y + h / 2)
             else:
                 at = (x, y, w, h)
             out.append(replace(p, at=at))
@@ -392,8 +542,23 @@ def numbered_name(name: str, taken: Iterable[str]) -> str:
     return f"{stem} {k}"
 
 
+def on_rail(parts: Iterable[PartDef], old: PartDef, new: PartDef) -> list[PartDef]:
+    """
+    The parts of a plan with one of them changed (`old` → `new`), the others on its rail given the rail as it is now
+    (its corners, the names of its ends, its length and its 定位置): two cranes on one rail keep one rail.
+    """
+    rail = {"at": new.at, "ends": new.ends, "length_m": new.length_m, "stops": new.stops}
+    return [new if p.id == old.id else replace(p, **rail) if old.moves and new.moves and p.moves and old.at and p.at == old.at else p
+            for p in parts]
+
+
 def copied_part(p: PartDef, taken: Iterable[str]) -> PartDef:
-    """A copy of a part beside it (ハッチ 2): its own id, the next number, as far to the right as it is wide."""
+    """A copy of a part beside it (ハッチ 2): its own id, the next number, as far to the right as it is wide; a moving
+    one's on the same rail, further along it."""
+    if p.moves and p.placed():
+        step = 100 * p.body[0] / p.rail_length() + 4
+        stand = p.stand + step if p.stand + step <= 100 else max(0.0, p.stand - step)
+        return replace(p, id=new_part_id(), name=numbered_name(p.name, taken), stand=float(js_round(stand)))
     x0, _y0, x1, _y1 = p.box()
     dx = max(10.0, x1 - x0 + 8)
     at = (p.at[0] + dx, *p.at[1:]) if p.placed() else ()
@@ -427,23 +592,25 @@ class PartValue:
     angle: Optional[float] = None
     #: The part's number (仰角).
     value: Optional[float] = None
+    #: A moving part's position: % of its rail from the rail's first end (0–100).
+    pos: Optional[float] = None
 
     def says(self) -> bool:
         """Whether it says anything (a part without anything said is not kept)."""
-        return bool(self.state) or self.angle is not None or self.value is not None
+        return bool(self.state) or self.angle is not None or self.value is not None or self.pos is not None
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.part_id, "name": self.name}
         if self.state:
             out["state"] = self.state
-        for k, v in (("angle", self.angle), ("value", self.value)):
+        for k, v in (("angle", self.angle), ("value", self.value), ("pos", self.pos)):
             if v is not None:
                 out[k] = round(v, 6)
         return out
 
 
 def value_of(v: Any) -> Optional[PartValue]:
-    """A part's value as kept in JSON (`{id, name, state, angle, value}`, or `part_id` as a dataclass makes it: a draft, a
+    """A part's value as kept in JSON (`{id, name, state, angle, value, pos}`, or `part_id` as a dataclass makes it: a draft, a
     record kept while offline); None when it names no part or says nothing."""
     if isinstance(v, PartValue):
         return v if v.says() else None
@@ -453,10 +620,11 @@ def value_of(v: Any) -> Optional[PartValue]:
     name = v.get("name")
     if not isinstance(name, str) or not name.strip():
         return None
-    angle = _number(v.get("angle"))
+    angle, pos = _number(v.get("angle")), _number(v.get("pos"))
     out = PartValue(part_id=pid.strip() if isinstance(pid, str) else "", name=name.strip(),
                     state=v.get("state").strip() if isinstance(v.get("state"), str) else "",
-                    angle=None if angle is None else angle % 360, value=_number(v.get("value")))
+                    angle=None if angle is None else angle % 360, value=_number(v.get("value")),
+                    pos=None if pos is None else min(100.0, max(0.0, pos)))
     return out if out.says() else None
 
 
@@ -530,7 +698,68 @@ def read_angle(text: str) -> Optional[float]:
 
 
 def _short(v: float) -> str:
-    return str(int(v)) if float(v).is_integer() else f"{v:.1f}"
+    v = round(float(v), 1)
+    return str(int(v)) if v.is_integer() else f"{v:.1f}"
+
+
+def end_names(d: PartDef, front: str = "前") -> tuple[str, str]:
+    """What a rail's ends are called (0%, 100%): their names, else where they are (船尾側・船首側, 左側・右側)."""
+    points = d.rail()
+    if not points:
+        return d.ends
+    dx, dy = points[-1][0] - points[0][0], points[-1][1] - points[0][1]
+    front = front or "前"
+    # The front to the right, seen from above: down on the plan is the thing's right.
+    pair = (f"{BACKS.get(front, '後ろ')}側", f"{front}側") if abs(dx) >= abs(dy) else ("左側", "右側")
+    if (dx if abs(dx) >= abs(dy) else dy) < 0:
+        pair = (pair[1], pair[0])
+    return (d.ends[0] or pair[0], d.ends[1] or pair[1])
+
+
+def pos_text(pos: Optional[float], d: Optional[PartDef] = None) -> str:
+    """A position on a rail: 「65%」, 「65%（156 m）」 (its length known), 「格納位置（0%）」 (a named place); '' None."""
+    if pos is None:
+        return ""
+    percent = f"{_short(pos)}%"
+    name = d.place_at(pos) if d is not None else ""
+    if name:
+        return f"{name}（{percent}）"
+    return f"{percent}（{_short(pos * d.length_m / 100)} m）" if d is not None and d.length_m > 0 else percent
+
+
+def pos_note(pos: Optional[float], d: PartDef, front: str = "前") -> str:
+    """A position said in the form beside its number: 「船尾側から 156 m（全長 240 m）」, its place's name first; without the
+    rail's length (or a position) what 0% and 100% are."""
+    first, last = end_names(d, front)
+    name = d.place_at(pos) if pos is not None else ""
+    if pos is not None and d.length_m > 0:
+        said = f"{first}から {_short(pos * d.length_m / 100)} m（全長 {_short(d.length_m)} m）"
+    else:
+        said = f"0% {first}〜100% {last}"
+    return f"{name}・{said}" if name else said
+
+
+def read_pos(text: str, d: PartDef) -> Optional[float]:
+    """
+    A position typed: 「65」, 「65%」, 「156 m」 (the rail's length known), a named place (「格納位置」); None when it is
+    empty. ValueError when it cannot be read or is not on the rail.
+    """
+    t = re.sub(r"\s+", "", str(text or ""))
+    if not t:
+        return None
+    named = next((p for n, p in (*d.places(), *zip(d.ends, (0.0, 100.0))) if n and re.sub(r"\s+", "", n) == t), None)
+    if named is not None:
+        return named
+    from ..util import read_number
+
+    metres = re.sub(r"(m|ｍ|M|メートル)$", "", t)
+    n = read_number(metres if metres != t else re.sub(r"[%％]$", "", t))
+    if n is None or (metres != t and d.length_m <= 0):
+        raise ValueError(text)
+    n = n / d.length_m * 100 if metres != t else n
+    if not -1e-6 <= n <= 100 + 1e-6:
+        raise ValueError(text)
+    return min(100.0, max(0.0, n))
 
 
 def value_text(p: PartValue, d: Optional[PartDef] = None, with_name: bool = True) -> str:
@@ -538,6 +767,8 @@ def value_text(p: PartValue, d: Optional[PartDef] = None, with_name: bool = True
     bits = []
     if p.state:
         bits.append(p.state)
+    if p.pos is not None:
+        bits.append(pos_text(p.pos, d))
     if p.angle is not None:
         bits.append(angle_text(p.angle))
     if p.value is not None:
@@ -573,7 +804,8 @@ def turned(a: float, b: float) -> float:
 
 def changed(now: Optional[PartValue], before: Optional[PartValue], turn: float = TURN) -> bool:
     """
-    Whether a part changed from a record before (「!」): its state, its angle by `turn` or more, its number; only what
+    Whether a part changed from a record before (「!」): its state, its position by MOVE or more, its angle by `turn` or
+    more, its number; only what
     both say (a part said now and not then, or not now, is not a change).
     """
     if now is None or before is None:
@@ -582,14 +814,24 @@ def changed(now: Optional[PartValue], before: Optional[PartValue], turn: float =
         return True
     if now.angle is not None and before.angle is not None and turned(now.angle, before.angle) >= turn:
         return True
+    if moved(now, before):
+        return True
     return now.value is not None and before.value is not None and abs(now.value - before.value) > 1e-9
 
 
-def change_text(before: PartValue, now: PartValue, turn: float = TURN) -> str:
-    """How a part changed: 「閉→開」, 「角度 前→右 30°」, both 「伏せ→起立・角度 前→右 30°」."""
+def moved(now: PartValue, before: PartValue) -> bool:
+    """Whether a part is MOVE or more of its rail away from where it was (both said)."""
+    return now.pos is not None and before.pos is not None and abs(now.pos - before.pos) >= MOVE - 1e-9
+
+
+def change_text(before: PartValue, now: PartValue, turn: float = TURN, d: Optional[PartDef] = None) -> str:
+    """How a part changed: 「閉→開」, 「位置 30%→65%」, 「角度 前→右 30°」, both 「伏せ→起立・角度 前→右 30°」 (`d` its part,
+    for the names and the length of its rail)."""
     bits = []
     if now.state and before.state and now.state != before.state:
         bits.append(f"{before.state}→{now.state}")
+    if moved(now, before):
+        bits.append(f"位置 {pos_text(before.pos, d)}→{pos_text(now.pos, d)}")
     if now.angle is not None and before.angle is not None and turned(now.angle, before.angle) >= turn:
         bits.append(f"角度 {angle_text(before.angle)}→{angle_text(now.angle)}")
     if now.value is not None and before.value is not None and abs(now.value - before.value) > 1e-9:
@@ -598,12 +840,13 @@ def change_text(before: PartValue, now: PartValue, turn: float = TURN) -> str:
 
 
 def same_state(a: Optional[PartValue], b: Optional[PartValue], turn: float = TURN) -> bool:
-    """Whether two records say the same of a part: the same state, the angle within `turn` degrees, the same number."""
+    """Whether two records say the same of a part: the same state, the position within MOVE, the angle within
+    `turn` degrees, the same number."""
     if a is None or b is None:
         return a is None and b is None
     if a.state != b.state or (a.value is None) != (b.value is None) or (a.value is not None and abs(a.value - b.value) > 1e-9):
         return False
-    if (a.angle is None) != (b.angle is None):
+    if (a.angle is None) != (b.angle is None) or (a.pos is None) != (b.pos is None) or moved(a, b):
         return False
     return a.angle is None or turned(a.angle, b.angle) < turn
 
@@ -632,7 +875,7 @@ def with_states(values: Iterable[PartValue], defs: Sequence[PartDef], states: Ma
 
 
 #: What the columns of a part are called in 標準（CSV） (core/obs/csv.py), by what they hold: 「ブーム.状態」.
-PART_COLUMN_WHATS = {"状態": "state", "角度（度）": "angle", "角度": "angle", "数値": "value"}
+PART_COLUMN_WHATS = {"状態": "state", "位置（%）": "pos", "位置（％）": "pos", "位置": "pos", "角度（度）": "angle", "角度": "angle", "数値": "value"}
 
 
 def part_columns_of(columns: Iterable[str]) -> dict[tuple[str, str], str]:
@@ -663,6 +906,7 @@ DEFAULT_PART_FIELDS: dict[str, str] = {
     "state": "PART_STATE",
     "angle": "PART_ANGLE",
     "value": "PART_VALUE",
+    "pos": "PART_POS",
 }
 
 

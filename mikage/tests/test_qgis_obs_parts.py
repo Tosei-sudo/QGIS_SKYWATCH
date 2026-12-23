@@ -310,6 +310,141 @@ def test_the_plan_editor():
     dialog.close()
 
 
+RAIL = {"shape": "rail", "at": [30, 20, 270, 20], "ends": ["陸側", "海側"], "length": 240, "stops": [["格納位置", 0], ["中央", 50]]}
+YARD = {"outline": [[0, 0], [300, 0], [300, 100], [0, 100]], "parts": [
+    {"id": "c1", "name": "クレーン 1", "states": ["稼働", "停止"], "arm": 40, "rest": 90, "stand": 20, **RAIL},
+    {"id": "c2", "name": "クレーン 2", "states": ["稼働", "停止"], "arm": 40, "rest": 90, "stand": 70, **RAIL}]}
+
+
+def moved_to(view, part_id, pos):
+    """Where a moving part's middle is on the plan at a position of its rail."""
+    return view.to_px(*view.plan.part(part_id).along(pos)[:2])
+
+
+def test_a_moving_part_in_the_form():
+    """移動部品: dragged along its rail, a 定位置 pressed, typed in % and metres, its arm; the change from before."""
+    from qgis.PyQt.QtWidgets import QToolButton
+
+    from mikage.ui.part_editor import PartsEditor
+
+    editor = PartsEditor()
+    before = [PartValue("c1", "クレーン 1", "停止", None, None, 30.0)]
+    editor.show_for(plan_of(YARD), before, "造船ドック", before, "12-20", "前")
+    editor.resize(400, 640)
+    editor.show()
+    QTest.qWait(30)
+    view = editor.plan_view
+    assert editor.pos_input.text() == "30" and editor.changed_label.isHidden()
+    drag(view, moved_to(view, "c1", 30), moved_to(view, "c1", 64.7))
+    [v] = editor.values()
+    assert (v.name, v.state, v.pos) == ("クレーン 1", "停止", 65.0) and editor.pos_input.text() == "65"
+    assert editor.pos_text.text() == "陸側から 156 m（全長 240 m）" and "変わった 1" in editor.changed_label.text()
+    # Near a named place it is put there; its button is the one pressed.
+    drag(view, moved_to(view, "c1", 65), moved_to(view, "c1", 51.2))
+    buttons = {b.text(): b for b in editor.places_box.findChildren(QToolButton)}
+    assert editor.values()[0].pos == 50.0 and [n for n, b in buttons.items() if b.isChecked()] == ["中央"]
+    buttons["海側の端"].click()
+    assert editor.values()[0].pos == 100.0
+    # Typed: metres, one that cannot be read said when saving and not kept.
+    editor.pos_input.setText("60 m")
+    editor.pos_input.textEdited.emit("60 m")
+    assert editor.values()[0].pos == 25.0 and editor.unreadable() is None
+    editor.pos_input.setText("300 m")
+    editor.pos_input.textEdited.emit("300 m")
+    box, said = editor.unreadable()
+    assert box is editor.pos_input and "クレーン 1の位置は 0〜100 の数字" in said and "全長 240 m まで" in said
+    # Its arm's tip turns; the other crane chosen by its body has no position yet, and its next state by pressing again.
+    editor.set_pos("c1", 25.0)
+    part = view.plan.part("c1")
+    drag(view, view.tip_px(part), view.to_px(part.along(25)[0] + 40, part.along(25)[1]))
+    assert editor.values()[0].angle == 0.0
+    editor.choose("c2")
+    assert editor.pos_input.text() == "" and editor.pos_text.text() == "0% 陸側〜100% 海側"
+    view.grab()
+    editor.close()
+
+
+def test_the_rail_drawn_in_the_plan_editor():
+    """「移動部品」: a rail drawn, bent, the part's place, its size and its arm; the ends, the length, the 定位置; two on one rail."""
+    from mikage.ui.plan_editor import PlanEditorDialog
+
+    dialog = PlanEditorDialog(None, "建物 > 造船ドック", "前", "building", [])
+    dialog.resize(1100, 720)
+    dialog.show()
+    QTest.qWait(50)
+    canvas = dialog.canvas
+    dialog.set_tool("rail")
+    drag(canvas, canvas.to_px(40, 50), canvas.to_px(140, 50))
+    [part] = dialog.parts
+    assert part.shape == "rail" and part.name == "移動部品 1" and part.states == () and part.records()
+    assert part.at == pytest.approx((40, 50, 140, 50), abs=2) and canvas.tool == "select" and dialog.chosen == part.id
+    assert not dialog._rail_rows[0][1].isHidden()
+    dialog.put_part(plan_of({"parts": [dict(YARD["parts"][0], id=part.id, at=[40, 50, 140, 50], arm=0, ends=["", ""], stops=[], length=0)]}).parts[0])
+    # Dragged along its rail; its rail's end; a corner added with a double click and taken off.
+    drag(canvas, moved_to(canvas, part.id, 20), moved_to(canvas, part.id, 60.2))
+    assert dialog.parts[0].stand == 60.0 and dialog.parts[0].at == (40.0, 50.0, 140.0, 50.0)
+    drag(canvas, canvas.to_px(140, 50), canvas.to_px(180, 50))
+    assert dialog.parts[0].at == pytest.approx((40, 50, 180, 50), abs=2)
+    dialog.insert_rail_corner((100, 60))
+    assert len(dialog.parts[0].rail()) == 3 and dialog.parts[0].rail()[1] == (100.0, 60.0)
+    dialog.remove_rail_corner(1)
+    dialog.remove_rail_corner(1)
+    assert len(dialog.parts[0].rail()) == 2
+    body = next(at for k, at in canvas._handles() if k == "body")
+    k = canvas.scale()[0]
+    from qgis.PyQt.QtCore import QPointF
+
+    drag(canvas, body, body + QPointF(5 * k, 4 * k))
+    assert dialog.parts[0].body == pytest.approx((36, 26), abs=2)
+    # The arm, the ends' names, the length, a 定位置 where it stands, one typed over.
+    dialog.arm_check.setChecked(True)
+    assert dialog.parts[0].turns and "tip" in [k for k, _ in canvas._handles()]
+    dialog.end_inputs[0].setText("閉")
+    dialog.end_inputs[1].setText("開")
+    dialog.length_input.setText("240")
+    dialog._rail_typed()
+    dialog.add_stop()
+    assert dialog.parts[0].stops == (("定位置 1", 60.0),)
+    dialog.stop_table.item(0, 0).setText("格納位置")
+    dialog.stop_table.item(0, 1).setText("10%")
+    assert dialog.parts[0].stops == (("格納位置", 10.0),) and dialog.parts[0].ends == ("閉", "開") and dialog.parts[0].length_m == 240
+    # A copy on the same rail: the rail changed for both, till it is given one of its own.
+    dialog.copy_part()
+    first, second = dialog.parts
+    assert second.at == first.at and dialog.shares_rail()
+    dialog.length_input.setText("300")
+    dialog._rail_typed()
+    assert [p.length_m for p in dialog.parts] == [300.0, 300.0]
+    dialog.split_rail()
+    assert dialog.parts[1].at != dialog.parts[0].at and dialog.parts[0].at == first.at and not dialog.shares_rail()
+    # Another shape has none of these rows.
+    dialog.add_drawn("rect", (10, 10), (40, 40))
+    assert dialog._rail_rows[0][1].isHidden()
+    plan = dialog.result_plan()
+    assert plan_of(plan_json_of(plan)) == plan
+    canvas.grab()
+    dialog.close()
+
+
+def test_the_board_and_the_flow_show_positions(dock):
+    from mikage.core.obs.book import FormValues
+    from mikage.core.obs.parts import values_json
+
+    book = dock.book
+    assert book.update_class(("船舶", "作業船", "クレーン船"), plan=plan_of(YARD))
+    rec = None
+    for i, pos in enumerate((0.0, 5.0, 65.0)):
+        v = PartValue("c1", "クレーン 1", "稼働", 90.0, None, pos)
+        rec = book.submit(LON, LAT, FormValues(object="第一", kind=KIND, parts=values_json([v])), source=rec)
+        if i < 2:
+            dock.step(1)
+    board = dock.open_parts_board()
+    board.period_select.setCurrentIndex(3)
+    assert board.now_grid.item(0, 1).text() == "稼働・65%（156 m）・右 90° ●"
+    rows = [[board.changes_table.item(r, c).text() for c in range(5)] for r in range(board.changes_table.rowCount())]
+    assert [r[1:4] for r in rows] == [["第一", "クレーン 1", "位置 5%（12 m）→65%（156 m）"]]
+
+
 def plan_json_of(plan):
     from mikage.core.obs.parts import plan_json
 

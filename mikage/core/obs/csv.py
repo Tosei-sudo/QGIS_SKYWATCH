@@ -38,7 +38,7 @@ def depth_columns(records: Iterable[Observation], name: str = "分類") -> list[
 
 
 #: A part's values as columns: (what, its title after the part's name).
-PART_VALUES = (("state", "状態"), ("angle", "角度（度）"), ("value", "数値"))
+PART_VALUES = (("state", "状態"), ("pos", "位置（%）"), ("angle", "角度（度）"), ("value", "数値"))
 
 
 def part_columns(records: Iterable[Observation]) -> list[tuple[str, str, str]]:
@@ -73,7 +73,7 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
     None: from these records alone, flows.away_ids); 確認の状態 while some record
     has one (2026-12-05); then the 可動部
     (2026-12-01) the records say, a column a part and value (「ブーム.状態」「ブーム.角度（度）」…, those said; the angle
-    from the thing's front, clockwise).
+    from the thing's front, clockwise; a moving part's 「クレーン 1.位置（%）」 from its rail's first end).
     """
     levels = depth_columns(records)
     parts = part_columns(records)

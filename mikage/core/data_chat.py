@@ -93,7 +93,8 @@ NOTES: dict[str, tuple[str, tuple[Col, ...]]] = {
                 "記録IDで結ぶ）", (
         Col("recordId", "観測記録の記録ID"), Col("name", "可動部の名前", read=True),
         Col("state", "状態（開・閉・起立など。NULL は状態の記録なし）", read=True),
-        Col("angle", "回る部品の角度(度。対象物の前から時計回り。90 は右、270 は左)"), Col("value", "数値（仰角など）"))),
+        Col("angle", "回る部品の角度(度。対象物の前から時計回り。90 は右、270 は左)"), Col("value", "数値（仰角など）"),
+        Col("pos", "移動部品のレール上の位置(%。レールの端から 0〜100)"))),
     "namedArea": ("地名", (
         Col("name", "地名", read=True), Col("kind", "種類", read=True), Col("active", "有効（0 は使わない）"), Col("id", "管理番号"))),
     "catalog": ("画像カタログ（1 行 = 1 画像）", (

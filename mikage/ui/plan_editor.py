@@ -6,6 +6,10 @@ plan drawn in the plugin, its front to the right.
   corner, a corner right-clicked (or chosen and Delete) is taken off.
 - 部品: drawn with 四角・丸・回る部品 (dragged: corner to corner, centre to edge, pivot to tip), then moved and sized by
   their handles; 複製 puts a copy beside one (ハッチ 1 → ハッチ 2), Delete takes it off.
+- 移動部品 (2026-12-23): its rail drawn from one end to the other; the part dragged along it is where it is drawn, the
+  rail's line dragged moves the rail, its corners are dragged, added with a double click and taken off as the outline's.
+  Its ends' names, its length in metres, its named places (定位置: where the part stands now, named), an arm whose angle
+  is recorded. A copy stands on the same rail, and what is changed of the rail is changed for all on it.
 - Each part's name, its states (a 状態の組 chosen, or typed: 開閉, 起伏, 上げ下げ…, and those the classification uses),
   their colours, one number; a part without states, not turning and without a number is a 目印 (not recorded).
 - 下絵: one of the class's reference photos kept locally, or a picture file, under the plan to trace (not saved).
@@ -22,14 +26,17 @@ from typing import Optional, Sequence
 from qgis.PyQt.QtCore import QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap, QTransform
 from qgis.PyQt.QtWidgets import (
-    QButtonGroup, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-    QListWidget, QListWidgetItem, QMenu, QPushButton, QToolButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
+    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QScrollArea, QTableWidget,
+    QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import theme
 from ..core.obs.api import (
-    PART_SHAPES, PLAN_LIMIT, PLAN_TEMPLATES, PartDef, PartValue, Plan, copied_part, new_part_id, plan_json,
+    PART_SHAPES, PLAN_LIMIT, PLAN_TEMPLATES, PartDef, PartValue, Plan, copied_part, end_names, new_part_id, parts_on_rail, plan_json,
+    stops_of,
 )
+from ..core.util import read_number
 from .docks import plain_label, plain_tip
 from .fit import fit_text
 from .plan_view import CHOSEN, OUTLINE, PlanView
@@ -39,7 +46,9 @@ HANDLE = 7
 GRAB = 9
 #: The smallest part drawn (plan units); a click makes one of the default size.
 SMALLEST = 6.0
-DEFAULT_SIZE = {"rect": (48.0, 30.0), "circle": (14.0,), "turn": (50.0,)}
+DEFAULT_SIZE = {"rect": (48.0, 30.0), "circle": (14.0,), "turn": (50.0,), "rail": (120.0,)}
+#: The arm a moving part is given (plan units), and its angle on the plan.
+DEFAULT_ARM = (45.0, 90.0)
 #: How many plan units an arrow key moves a part (with Shift: 10).
 NUDGE = 1.0
 
@@ -50,6 +59,13 @@ def _split(text: str) -> list[str]:
 
 def _r(v: float) -> float:
     return float(round(v))
+
+
+def _shifted(part: PartDef, dx: float, dy: float) -> PartDef:
+    """A part moved on the plan (a moving one with its rail)."""
+    if part.moves:
+        return replace(part, at=tuple(v + (dy if i % 2 else dx) for i, v in enumerate(part.at)))
+    return replace(part, at=(part.at[0] + dx, part.at[1] + dy, *part.at[2:]))
 
 
 class PlanCanvas(PlanView):
@@ -87,7 +103,8 @@ class PlanCanvas(PlanView):
         self.plan = plan
         self.front = front
         # Each part drawn in its first state (a turning part at rest), its name and what it records written on it.
-        self.values = {p.id: PartValue(p.id, p.name, p.states[0] if p.states else "", p.rest if p.turns else None)
+        self.values = {p.id: PartValue(p.id, p.name, p.states[0] if p.states else "", p.rest if p.turns else None,
+                                       pos=p.stand if p.moves else None)
                        for p in plan.parts if p.records()}
         if refit:
             self.refit()
@@ -97,6 +114,8 @@ class PlanCanvas(PlanView):
         if not d.records():
             return [d.name, "目印"]
         bits = ["・".join(d.states)] if d.states else []
+        if d.moves:
+            bits.append("位置")
         if d.turns:
             bits.append("角度")
         if d.value_name:
@@ -164,6 +183,10 @@ class PlanCanvas(PlanView):
             c = self.to_px(part.at[0], part.at[1])
             k = self.scale()[0]
             return [("radius", QPointF(c.x() + part.at[2] * k, c.y()))]
+        if part.shape == "rail":
+            box = self.mover(part, part.stand)
+            return ([("tip", self.to_px(*part.tip(part.rest)))] if part.turns else []) + [
+                (f"rail{i}", self.to_px(x, y)) for i, (x, y) in enumerate(part.rail())] + [("body", QPointF(box[2]))]
         return [("tip", self.to_px(*part.tip(part.rest)))]
 
     # ---- the mouse ---------------------------------------------------------------------------------------------------
@@ -217,11 +240,15 @@ class PlanCanvas(PlanView):
             self._drag = {"kind": "vertex", "index": i, "start": at, "was": self.plan.outline[i]}
             self.update()
             return
-        pid, _where = self.part_at(pos, everything=True)
+        pid, where = self.part_at(pos, everything=True)
         if pid:
             self.vertex = -1
             self.dialog.choose(pid)
-            self._drag = {"kind": "move", "part": self.plan.part(pid), "start": at}
+            part = self.plan.part(pid)
+            # A moving part goes along its rail; its rail pressed is moved with all on it.
+            along = part.moves and where != "rail"
+            self._drag = {"kind": "stand" if along else "move", "part": part, "start": at,
+                          "grip": part.nearest(*self.to_plan(pos)) - part.stand if along else 0.0}
             return
         self.vertex = -1
         self.dialog.choose("")
@@ -250,7 +277,21 @@ class PlanCanvas(PlanView):
             return
         part: PartDef = d["part"]
         if d["kind"] == "move":
-            self.dialog.put_part(replace(part, at=(part.at[0] + dx, part.at[1] + dy, *part.at[2:])))
+            self.dialog.put_part(_shifted(part, dx, dy))
+        elif d["kind"] == "stand":
+            self.dialog.put_part(replace(part, stand=part.snapped(part.nearest(*self.to_plan(pos)) - d["grip"])))
+        elif d["kind"].startswith("rail"):
+            i = 2 * int(d["kind"][4:])
+            moved = replace(part, at=(*part.at[:i], *at, *part.at[i + 2:]))
+            if moved.placed():
+                self.dialog.put_part(moved)
+        elif d["kind"] == "body":
+            # Half its size each way from its middle, along the rail and across it.
+            x, y, way = part.along(part.stand)
+            a = math.radians(way)
+            u, v = at[0] - x, at[1] - y
+            self.dialog.put_part(replace(part, body=(max(4.0, _r(2 * abs(u * math.cos(a) + v * math.sin(a)))),
+                                                     max(4.0, _r(2 * abs(v * math.cos(a) - u * math.sin(a)))))))
         elif d["kind"] in ("tl", "tr", "bl", "br"):
             x, y, w, h = part.at
             left, top, right, bottom = x, y, x + w, y + h
@@ -269,10 +310,11 @@ class PlanCanvas(PlanView):
             cx, cy, _r0 = part.at
             self.dialog.put_part(replace(part, at=(cx, cy, max(2.0, _r(math.hypot(at[0] - cx, at[1] - cy))))))
         elif d["kind"] == "tip":
-            px, py, _length = part.at
+            px, py = part.center()
             length = max(4.0, _r(math.hypot(at[0] - px, at[1] - py)))
             rest = round(math.degrees(math.atan2(at[1] - py, at[0] - px)) / 5) * 5 % 360
-            self.dialog.put_part(replace(part, at=(px, py, length), rest=float(rest)))
+            self.dialog.put_part(replace(part, arm=length, rest=float(rest)) if part.moves
+                                 else replace(part, at=(px, py, length), rest=float(rest)))
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt)
         d, self._drag = self._drag, None
@@ -291,16 +333,28 @@ class PlanCanvas(PlanView):
         if i >= 0 and self._vertex_at(pos) < 0:
             self.dialog.insert_vertex(i + 1, self._plan_at(pos))
             self.vertex = i + 1
+            return
+        pid, where = self.part_at(pos, everything=True)
+        if where == "rail":
+            self._drag = None
+            self.dialog.choose(pid)
+            self.dialog.insert_rail_corner(self._plan_at(pos))
 
     def _context(self, pos: QPointF, event) -> None:
         menu = QMenu(self)
         i = self._vertex_at(pos)
         pid, _where = self.part_at(pos, everything=True)
-        if i >= 0:
+        corner = next((int(k[4:]) for k, h in self._handles() if k.startswith("rail") and self._near(pos, h)), -1)
+        chosen = self.plan.part(self.chosen) if self.plan else None
+        if corner >= 0 and chosen is not None and len(chosen.rail()) > 2:
+            menu.addAction(self.tr("レールのこの角を削除"), lambda: self.dialog.remove_rail_corner(corner))
+        elif i >= 0:
             menu.addAction(self.tr("この角を削除"), lambda: self.dialog.remove_vertex(i))
         elif pid:
             self.dialog.choose(pid)
             menu.addAction(self.tr("複製して並べる"), self.dialog.copy_part)
+            if self.dialog.shares_rail():
+                menu.addAction(self.tr("別のレールに分ける"), self.dialog.split_rail)
             menu.addAction(self.tr("削除"), self.dialog.remove_part)
         else:
             return
@@ -320,7 +374,7 @@ class PlanCanvas(PlanView):
             part = self.plan.part(self.chosen)
             dx, dy = moves[key]
             if part is not None and part.placed():
-                self.dialog.put_part(replace(part, at=(part.at[0] + dx * step, part.at[1] + dy * step, *part.at[2:])))
+                self.dialog.put_part(_shifted(part, dx * step, dy * step))
             return
         if key == Qt.Key.Key_Escape and self.tool != "select":
             self.dialog.set_tool("select")
@@ -364,7 +418,8 @@ class PlanEditorDialog(QDialog):
         for key, text, tip in (("select", self.tr("選択"), self.tr("部品・輪郭の角を選んで動かす（角のつまみで大きさ）")),
                                ("rect", self.tr("□ 四角"), self.tr("ドラッグで四角い部品（ドア・ハッチ・ランプ）を描く")),
                                ("circle", self.tr("○ 丸"), self.tr("中心から外へドラッグで丸い部品（砲塔の台座など）を描く")),
-                               ("turn", self.tr("／ 回転部品"), self.tr("回る中心から先端へドラッグで回る部品（ブーム・砲身・アンテナ）を描く"))):
+                               ("turn", self.tr("／ 回転部品"), self.tr("回る中心から先端へドラッグで回る部品（ブーム・砲身・アンテナ）を描く")),
+                               ("rail", self.tr("⇔ 移動部品"), self.tr("レールの端から端へドラッグで、レールの上を動く部品（門型クレーン・移動屋根・スライド扉）を描く"))):
             b = QToolButton()
             b.setText(text)
             b.setToolTip(tip)
@@ -398,6 +453,9 @@ class PlanEditorDialog(QDialog):
         side.addWidget(QLabel(self.tr("部品")))
         self.part_list = QListWidget()
         self.part_list.currentRowChanged.connect(self._list_chosen)
+        self.part_list.setMinimumHeight(4 * self.fontMetrics().height() + 24)
+        self.part_list.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.part_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         side.addWidget(self.part_list, 1)
         row = QHBoxLayout()
         self.copy_button = QPushButton(self.tr("複製して並べる"))
@@ -415,6 +473,7 @@ class PlanEditorDialog(QDialog):
         form.addRow(self.tr("名前"), self.name_input)
         self.shape_label = QLabel()
         form.addRow(self.tr("形"), self.shape_label)
+        self._rail_form(form)
         self.set_select = QComboBox()
         self.set_select.setToolTip(self.tr("よく使う状態の組（一度作った組もここに出る）"))
         self.set_select.activated.connect(self._set_chosen)
@@ -447,15 +506,21 @@ class PlanEditorDialog(QDialog):
         self.part_note.setWordWrap(True)
         theme.tint(self.part_note, "color: #57606a;")
         form.addRow(self.part_note)
-        side.addWidget(self.form_box)
+        # A moving part has more rows than a small screen holds: the form scrolls.
+        self.form_scroll = QScrollArea()
+        self.form_scroll.setWidgetResizable(True)
+        self.form_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.form_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.form_scroll.setWidget(self.form_box)
+        side.addWidget(self.form_scroll, 4)
         holder = QWidget()
         holder.setLayout(side)
-        holder.setFixedWidth(330)
+        holder.setFixedWidth(350)
         body.addWidget(holder)
         layout.addLayout(body, 1)
 
-        hint = QLabel(self.tr("部品はドラッグで動かし、角のつまみで大きさ（回る部品は先端で長さと置いたときの向き）。"
-                              "輪郭の角はドラッグ、辺のダブルクリックで角を足し、右クリックで消す。←↑→↓ で少し動かす"))
+        hint = QLabel(self.tr("部品はドラッグで動かし、角のつまみで大きさ（回る部品は先端で長さと置いたときの向き）。移動部品はレールの上を動き、レールの線をドラッグするとレールごと動く。"
+                              "輪郭・レールの角はドラッグ、線のダブルクリックで角を足し、右クリックで消す。←↑→↓ で少し動かす"))
         hint.setWordWrap(True)
         theme.tint(hint, "color: #57606a;")
         layout.addWidget(hint)
@@ -470,6 +535,57 @@ class PlanEditorDialog(QDialog):
         self.set_tool("select")
         self._render(refit=True)
         self.choose(next((p.id for p in self.parts if p.records()), self.parts[0].id if self.parts else ""))
+
+    def _rail_form(self, form: QFormLayout) -> None:
+        """A moving part's own rows: its rail's ends, length and named places, its arm (hidden for the other shapes)."""
+        self.end_inputs = (QLineEdit(), QLineEdit())
+        ends = QHBoxLayout()
+        for edit, percent in zip(self.end_inputs, ("0%", "100%")):
+            edit.setToolTip(self.tr("レールの {p} の端の名前（陸側・海側、閉・開など。空なら船首側・船尾側のような向き）").format(p=percent))
+            edit.editingFinished.connect(self._rail_typed)
+            ends.addWidget(QLabel(percent))
+            ends.addWidget(edit, 1)
+        self.length_input = QLineEdit()
+        self.length_input.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 9)
+        self.length_input.setToolTip(self.tr("レールの実際の長さ（m）。入れると位置を m でも表示・入力できる。空なら % だけ"))
+        self.length_input.editingFinished.connect(self._rail_typed)
+        length = QHBoxLayout()
+        length.addWidget(self.length_input)
+        length.addWidget(QLabel(self.tr("m（空なら % だけ）")), 1)
+        self.stop_table = QTableWidget(0, 2)
+        self.stop_table.setHorizontalHeaderLabels([self.tr("名前"), "%"])
+        self.stop_table.verticalHeader().setVisible(False)
+        self.stop_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.stop_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.stop_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.stop_table.setColumnWidth(1, self.fontMetrics().horizontalAdvance("0") * 7)
+        self.stop_table.setToolTip(self.tr("名前を付けた位置（格納位置など）。記録のフォームでボタンになる。ダブルクリックで名前と位置を直す"))
+        self.stop_table.cellChanged.connect(lambda _r, _c: self._stops_typed())
+        self.add_stop_button = QPushButton(self.tr("＋ 現在の位置"))
+        self.add_stop_button.setToolTip(self.tr("平面図で部品のある位置を定位置に加える"))
+        self.add_stop_button.clicked.connect(lambda _on=False: self.add_stop())
+        self.remove_stop_button = QPushButton(self.tr("削除"))
+        self.remove_stop_button.clicked.connect(lambda _on=False: self.remove_stop())
+        stops = QVBoxLayout()
+        stops.setSpacing(2)
+        stops.addWidget(self.stop_table)
+        row = QHBoxLayout()
+        row.addWidget(self.add_stop_button)
+        row.addWidget(self.remove_stop_button)
+        stops.addLayout(row)
+        self.arm_check = QCheckBox(self.tr("腕の向き（角度）も記録"))
+        self.arm_check.setToolTip(self.tr("レールの上で回る腕（クレーンのブームなど）。平面図で先端をドラッグして長さと向き"))
+        self.arm_check.toggled.connect(self._arm_toggled)
+        self._rail_rows: list[tuple[QLabel, QWidget]] = []
+        for text, content in ((self.tr("端の名前"), ends), (self.tr("全長"), length), (self.tr("定位置"), stops), (self.tr("腕"), self.arm_check)):
+            box = content
+            if not isinstance(content, QWidget):
+                box = QWidget()
+                content.setContentsMargins(0, 0, 0, 0)
+                box.setLayout(content)
+            label = QLabel(text)
+            form.addRow(label, box)
+            self._rail_rows.append((label, box))
 
     # ---- the plan --------------------------------------------------------------------------------------------------
 
@@ -520,6 +636,7 @@ class PlanEditorDialog(QDialog):
         self._name_typed()
         self._states_typed()
         self._value_typed()
+        self._rail_typed()
         if self._check():
             self.accept()
 
@@ -578,6 +695,11 @@ class PlanEditorDialog(QDialog):
         elif shape == "circle":
             part = PartDef(self._free_name(self.tr("部品")), new_part_id(), ("開", "閉"), shape="circle",
                            at=(x0, y0, far if far >= SMALLEST / 2 else DEFAULT_SIZE["circle"][0]))
+        elif shape == "rail":
+            if far < SMALLEST:
+                half = DEFAULT_SIZE["rail"][0] / 2
+                x0, y0, x1, y1 = x0 - half, y0, x0 + half, y0
+            part = PartDef(self._free_name(self.tr("移動部品")), new_part_id(), shape="rail", at=(x0, y0, x1, y1))
         else:
             length = far if far >= SMALLEST else DEFAULT_SIZE["turn"][0]
             rest = round(math.degrees(math.atan2(y1 - y0, x1 - x0)) / 5) * 5 % 360 if far >= SMALLEST else 0
@@ -593,8 +715,144 @@ class PlanEditorDialog(QDialog):
     def put_part(self, part: PartDef) -> None:
         """A part changed (moved, sized, renamed…): its id kept."""
         part = replace(part, at=tuple(_r(v) for v in part.at)) if part.placed() else part
-        self.parts = [part if p.id == part.id else p for p in self.parts]
+        old = next((p for p in self.parts if p.id == part.id), None)
+        if old is None:
+            return
+        # The rail of a moving part: changed for all on it.
+        self.parts = parts_on_rail(self.parts, old, part)
         self._render()
+
+    # ---- a moving part's rail ------------------------------------------------------------------------------------
+
+    def shares_rail(self) -> bool:
+        """Whether another part is on the chosen one's rail."""
+        part = self._part()
+        return part is not None and part.moves and any(p.moves and p.id != part.id and p.at == part.at for p in self.parts)
+
+    def split_rail(self) -> None:
+        """「別のレールに分ける」: the chosen part on a rail of its own, beside the one it was on."""
+        part = self._part()
+        if part is None or not self.shares_rail():
+            return
+        off = part.body[1] + 6
+        x0, y0, x1, y1 = part.at[0], part.at[1], part.at[-2], part.at[-1]
+        moved = _shifted(part, 0, off) if abs(x1 - x0) >= abs(y1 - y0) else _shifted(part, off, 0)
+        self.parts = [moved if p.id == part.id else p for p in self.parts]
+        self._render(refit=True)
+
+    def insert_rail_corner(self, at: tuple[float, float]) -> None:
+        """A corner added to the chosen part's rail where its line was double-clicked."""
+        part = self._part()
+        if part is None or not part.moves:
+            return
+        rail = part.rail()
+        pos = part.nearest(*at) / 100 * part.rail_length()
+        k = 1
+        while k < len(rail) - 1 and pos > math.dist(rail[k - 1], rail[k]):
+            pos -= math.dist(rail[k - 1], rail[k])
+            k += 1
+        rail.insert(k, at)
+        self.put_part(replace(part, at=tuple(c for p in rail for c in p)))
+
+    def remove_rail_corner(self, i: int) -> None:
+        part = self._part()
+        if part is None or not part.moves or len(part.rail()) <= 2 or not 0 <= i < len(part.rail()):
+            return
+        fewer = replace(part, at=(*part.at[:2 * i], *part.at[2 * i + 2:]))
+        if fewer.placed():
+            self.put_part(fewer)
+
+    def _rail_typed(self) -> None:
+        """The names of the rail's ends and its length."""
+        part = self._part()
+        if part is None or not part.moves:
+            return
+        ends = tuple(e.text().strip()[:50] for e in self.end_inputs)
+        try:
+            length = max(0.0, read_number(self.length_input.text()) or 0.0)
+        except ValueError:
+            length = part.length_m
+            self.length_input.setText(f"{length:g}" if length else "")
+        if (ends, length) != (part.ends, part.length_m):
+            self.put_part(replace(part, ends=ends, length_m=length))
+            self._render_form()
+
+    def _arm_toggled(self, on: bool) -> None:
+        part = self._part()
+        if part is None or not part.moves or on == (part.arm > 0):
+            return
+        self.put_part(replace(part, arm=DEFAULT_ARM[0] if on else 0.0, rest=DEFAULT_ARM[1] if on else 0.0))
+        self.canvas.refit()
+        self._render_form()
+
+    def add_stop(self) -> None:
+        """「＋ 現在の位置」: a 定位置 where the part stands on the plan, its name typed at once."""
+        part = self._part()
+        if part is None or not part.moves:
+            return
+        at = next((i for i, (_n, p) in enumerate(part.stops) if abs(p - part.stand) < 1), None)
+        if at is None:
+            taken, k = {n for n, _ in part.stops}, 1
+            while self.tr("定位置 {k}").format(k=k) in taken:
+                k += 1
+            name = self.tr("定位置 {k}").format(k=k)
+            self.put_part(replace(part, stops=stops_of([*part.stops, (name, part.stand)])))
+            self._render_form()
+            part = self._part()
+            at = next((i for i, (n, _p) in enumerate(part.stops) if n == name), None)
+        if at is not None:
+            self.stop_table.setCurrentCell(at, 0)
+            self.stop_table.editItem(self.stop_table.item(at, 0))
+
+    def remove_stop(self) -> None:
+        part, r = self._part(), self.stop_table.currentRow()
+        if part is None or not 0 <= r < len(part.stops):
+            return
+        self.put_part(replace(part, stops=tuple(s for i, s in enumerate(part.stops) if i != r)))
+        self._render_form()
+
+    def _stops_typed(self) -> None:
+        """A 定位置's name or position typed (one that cannot be read, or without a name, is as it was)."""
+        part = self._part()
+        if part is None or not part.moves or self.stop_table.rowCount() != len(part.stops):
+            return
+        stops = []
+        for r, (name, pos) in enumerate(part.stops):
+            typed = self.stop_table.item(r, 0).text().strip()
+            try:
+                at = read_number(self.stop_table.item(r, 1).text().replace("%", "").replace("％", ""))
+            except ValueError:
+                at = None
+            others = {s for i, (s, _p) in enumerate(part.stops) if i != r}
+            stops.append((typed if typed and typed not in others else name, at if at is not None and 0 <= at <= 100 else pos))
+        self.put_part(replace(part, stops=stops_of(stops)))
+        self._render_form()
+
+    def _render_rail(self, part: Optional[PartDef]) -> None:
+        """The moving part's own rows of the form."""
+        moves = part is not None and part.moves
+        for label, box in self._rail_rows:
+            label.setVisible(moves)
+            box.setVisible(moves)
+        if not moves:
+            return
+        for edit, name, usual in zip(self.end_inputs, part.ends, end_names(replace(part, ends=("", "")), self.front)):
+            edit.setText(name)
+            edit.setPlaceholderText(usual)
+        self.length_input.setText(f"{part.length_m:g}" if part.length_m else "")
+        self.arm_check.blockSignals(True)
+        self.arm_check.setChecked(part.arm > 0)
+        self.arm_check.blockSignals(False)
+        t = self.stop_table
+        t.blockSignals(True)
+        t.setRowCount(len(part.stops))
+        for r, (name, pos) in enumerate(part.stops):
+            t.setItem(r, 0, QTableWidgetItem(name))
+            t.setItem(r, 1, QTableWidgetItem(f"{pos:g}"))
+        t.blockSignals(False)
+        rows = min(max(1, len(part.stops)), 4)
+        t.setFixedHeight(t.horizontalHeader().sizeHint().height() + rows * t.verticalHeader().defaultSectionSize() + 4)
+        self.remove_stop_button.setEnabled(bool(part.stops))
 
     def choose(self, part_id: str) -> None:
         self.chosen = part_id
@@ -644,11 +902,13 @@ class PlanEditorDialog(QDialog):
             for edit in (self.name_input, self.states_input, self.value_input, self.unit_input):
                 edit.setText("")
             self.shape_label.setText("")
+            self._render_rail(None)
             self._clear_colors()
-            self.part_note.setText(self.tr("部品を選択、または上の □ ○ ／ で描画"))
+            self.part_note.setText(self.tr("部品を選択、または上の □ ○ ／ ⇔ で描画"))
             return
         self.name_input.setText(part.name)
         self.shape_label.setText(PART_SHAPES.get(part.shape, ""))
+        self._render_rail(part)
         self.set_select.blockSignals(True)
         self.set_select.clear()
         self.set_select.addItem(self.tr("選択…"), None)
@@ -660,6 +920,8 @@ class PlanEditorDialog(QDialog):
         self.unit_input.setText(part.value_unit)
         self._render_colors(part)
         notes = []
+        if part.moves:
+            notes.append(self.tr("レール上の位置（0〜100%）を記録する"))
         if part.turns:
             notes.append(self.tr("角度を記録する（{f}から時計回り。右 90° が対象物の右）").format(f=self.front))
         if not part.records():
