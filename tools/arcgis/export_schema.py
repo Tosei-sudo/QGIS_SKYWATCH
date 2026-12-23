@@ -13,18 +13,31 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 #: この JSON の形の版（形を変えたら上げる。mikage-analysis はこれを見て古い取り込みを断る）。
 FORMAT = 1
+#: ダッシュボード用のビュー（VW_*）の SQL。
+VIEWS_SQL = os.path.join(HERE, "dashboard_views_oracle.sql")
 
 
 def _field(f) -> dict:
     out = {"name": f.name, "alias": f.alias, "type": f.type, "role": f.role}
     if f.length is not None:
         out["length"] = f.length
+    return out
+
+
+def views() -> dict:
+    """ビュー → その SQL が読む表とビュー（影響範囲の確認が、ビューのもとの表を知るため）。"""
+    with open(VIEWS_SQL, encoding="utf-8") as f:
+        text = re.sub(r"--[^\n]*", "", f.read())
+    out = {}
+    for m in re.finditer(r"CREATE\s+OR\s+REPLACE\s+VIEW\s+(VW_[A-Z0-9_]+)\s+AS\b(.*?);", text, re.S | re.I):
+        out[m[1]] = sorted(set(re.findall(r"\b(?:FROM|JOIN)\s+((?:TBL|VW)_[A-Z0-9_]+)", m[2], re.I)))
     return out
 
 
@@ -50,6 +63,7 @@ def schema() -> dict:
     return {
         "format": FORMAT,
         "tables": tables,
+        "views": views(),
         "editTrackingFields": [_field(f) for f in mikage_schema.EDIT_FIELDS],
         # 紐付けの表の「種類」の列の値（プラグインが書く値）
         "itemTypes": {
