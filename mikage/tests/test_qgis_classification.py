@@ -33,6 +33,9 @@ PLUGIN_FEATURES = (Observations,)
 LEVELS = [{"name": "機密性1"}, {"name": "機密性2", "mark": "【機2】", "color": "#5b21b6", "note": "複製・転送は許可制"},
           {"name": "機密性3", "mark": "【機3】", "color": "#b91c1c", "note": "持出禁止"}]
 
+#: The levels on QGIS's screen too (`qgisBar`: opted in).
+BAR = {"levels": LEVELS, "qgisBar": True}
+
 
 @pytest.fixture
 def marked(plugin, tmp_path, monkeypatch):  # noqa: F811 (the fixture)
@@ -46,7 +49,7 @@ def marked(plugin, tmp_path, monkeypatch):  # noqa: F811 (the fixture)
         APP.processEvents()
 
     settings.set_config_source(str(path))
-    read({"levels": LEVELS, "default": "機密性2"})
+    read({**BAR, "default": "機密性2"})
     records = []
     monkeypatch.setattr(audit, "record", lambda *a, **k: records.append((a, k)))
     yield p, iface, dock, read, records
@@ -69,13 +72,19 @@ def test_the_band_and_the_status_bar_follow_the_settings_file(marked):
     assert (band.x(), band.y(), band.width()) == (0, 0, iface.canvas.width())
     assert band.grab().toImage().pixelColor(2, 2) == QColor("#5b21b6")
     # A table of a higher level: the screen may show it.
-    read({"levels": LEVELS, "default": "機密性2", "tables": {"TBL_BUILDING": "機密性3"}})
+    read({**BAR, "default": "機密性2", "tables": {"TBL_BUILDING": "機密性3"}})
     assert band_of(iface) is band and band.level.name == "機密性3" and mark_of(iface).text() == "機密性3"
     # The lowest has no mark: shown nowhere, as without the setting.
-    read({"levels": LEVELS, "default": "機密性1"})
+    read({**BAR, "default": "機密性1"})
     assert band_of(iface) is None
-    read({"levels": LEVELS, "default": "機密性3"})
+    read({**BAR, "default": "機密性3"})
     assert band_of(iface).level.name == "機密性3"
+    # Opted in only: without `qgisBar` nothing on QGIS's screen, while what is handed on keeps its mark.
+    read({"levels": LEVELS, "default": "機密性3"})
+    assert band_of(iface) is None and classification.of("observations-csv").name == "機密性3"
+    assert wait_for(lambda: mark_of(iface) is None, 3000)
+    read({**BAR, "default": "機密性3"})
+    assert band_of(iface).level.name == "機密性3" and mark_of(iface).text() == "機密性3"
     read(None)
     assert band_of(iface) is None and classification.current().screen() is None
 
@@ -212,7 +221,10 @@ def test_a_record_takes_its_images_level_and_may_be_raised(marked):
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     box = dock.level_select
-    assert not box.isHidden() and not dock.level_label.isHidden()
+    assert not box.isHidden() and not dock.level_label.isHidden() and box.parentWidget() is dock.detail_page
+    assert dock.form_tabs.currentWidget() is dock.basic_page
+    details = lambda: dock.form_tabs.tabText(dock.form_tabs.indexOf(dock.detail_page))  # noqa: E731
+    assert details() == "詳細", "the image's own is put by itself: not counted"
     assert [box.itemText(i) for i in range(box.count())] == ["機密性2", "機密性3"] and box.currentText() == "機密性2", "not below the table's"
     dock.object_input.setText("A")
     dock.submit()
@@ -221,6 +233,7 @@ def test_a_record_takes_its_images_level_and_may_be_raised(marked):
     # Raised by hand; opened again, as it is; a change of something else keeps it.
     dock.open_record(record)
     box.setCurrentIndex(box.findData("機密性3"))
+    assert details() == "詳細 1", "raised by hand"
     dock.submit()
     assert dock.book.records[0].level == "機密性3"
     # The next image's: only its own.

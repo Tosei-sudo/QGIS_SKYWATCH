@@ -65,7 +65,7 @@ IMAGE_FILE = "satobs/imageFile"
 #: 衛星名: the catalog's 「センサー」 (catalog_io), and the one typed for an image that does not say (「衛星不明（入力）」).
 SATELLITE = "satobs/satellite"
 SATELLITE_TYPED = "satobs/satelliteTyped"
-#: 機密区分 as its catalog writes it (`fields.securityLevel`), and the catalog it was opened from.
+#: 機密区分 by the settings' name (what its catalog says, `CatalogRecord.level`), and the catalog it was opened from.
 LEVEL = "satobs/securityLevel"
 CATALOG_URL = "satobs/catalogUrl"
 #: Set from the layer panel's 「観測記録の画像にする」: "1" an image to record on, "0" a background (unset: by its time).

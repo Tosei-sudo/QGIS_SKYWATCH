@@ -206,6 +206,12 @@ def _level_here(book: Any, type_: str, item_id: str) -> str:
     return next((x.level for x in rows if x.id == item_id), "")
 
 
+def _level_said(config: Any, type_: str, layer: str, word: str) -> str:
+    """ページが表から読んだ機密区分の値。画像は、そのカタログの言い方（imageCatalogs の securityLevel）から区分の名前に。"""
+    catalogs = getattr(config, "image_catalogs", None) or [] if type_ == "image" and layer else []
+    return next((c.words.name_of(word) for c in catalogs if _same_url(c.url, layer)), word)
+
+
 def items_of(ask: Ask, value: Any) -> list[LinkItem]:
     """ページで選んだ項目 [{type, id, label, time, layer}] → イベントの項目（種類の違うもの・ID のないものは外す。同じものは 1 つ）。
 
@@ -225,7 +231,7 @@ def items_of(ask: Ask, value: Any) -> list[LinkItem]:
         source = next((u for u in known if layer and _same_url(u, layer)), known[0] if known else "")
         t_ms = ms_of(x.get("time")) if x.get("time") not in (None, "") else None
         out.setdefault((t, i), LinkItem(t, i, label=_text(x.get("label")) or i, time=t_ms, source=source,
-                                         level=highest_name([_text(x.get("level"), 64), _level_here(book, t, i)])))
+                                         level=highest_name([_level_said(config, t, layer, _text(x.get("level"), 64)), _level_here(book, t, i)])))
     if len(out) > MAX_ITEMS:
         raise InputError(f"紐付けは 1 回に {MAX_ITEMS} 件まで")
     return list(out.values())

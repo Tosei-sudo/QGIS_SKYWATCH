@@ -556,7 +556,7 @@ class OpeningPart:
             self.status.setText(self.tr("{id} の前回のファイルが見つからないので、画像カタログで検索").format(id=entry.image_id))
             self.open_from_catalogs(entry.image_id, then, missing)
             return
-        record = record_of(entry.feature, catalog.fields)
+        record = record_of(entry.feature, catalog)
         if not record.id:
             record.id = entry.image_id
         where = located_again(entry)

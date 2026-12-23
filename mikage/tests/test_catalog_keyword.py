@@ -98,7 +98,7 @@ def test_too_many_or_too_long_words_and_non_text_fields_are_refused():
 def test_similar_images_keep_the_free_word():
     from mikage.core.catalog.search import record_of
 
-    reference = record_of({"attributes": {"IMG_ID": "R", "SENSOR": "S1", "PATH": "x"}}, CATALOG.fields)
+    reference = record_of({"attributes": {"IMG_ID": "R", "SENSOR": "S1", "PATH": "x"}}, CATALOG)
     assert similar_search(CATALOG, reference, DEFAULT_TOLERANCE, EMPTY_SEARCH.with_(keyword="臨時")).keyword == "臨時"
 
 

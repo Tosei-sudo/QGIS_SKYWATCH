@@ -804,7 +804,7 @@ def test_a_record_whose_path_is_a_folder_opens_the_images_its_sensor_names(plugi
             geotiff(scene / rel)
     monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
     catalog = dock._shown_catalog
-    record = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, catalog.fields)
+    record = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, catalog)
     asked = []
     monkeypatch.setattr(dock, "choose_images", lambda r, files, more: asked.append((r.id, files, more)) or files[:2])
     layers = dock.open_records([record])
@@ -822,13 +822,13 @@ def test_a_record_whose_path_is_a_folder_opens_the_images_its_sensor_names(plugi
     monkeypatch.setattr(dock, "choose_images", lambda r, files, more: None)
     assert dock.open_records([record]) == []
     # Another sensor: the `*` pattern (.jp2), none here, so the reason is shown.
-    other = record_of({"attributes": {"IMG_ID": "E", "SENSOR": "S7", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, catalog.fields)
+    other = record_of({"attributes": {"IMG_ID": "E", "SENSOR": "S7", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, catalog)
     assert dock.open_records([other]) == []
     assert "E のフォルダ" in dock.status.text() and "画像なし" in dock.status.text()
     # One image only: opened without asking, by itself (no group), named by the record's id (tsudo 2026-11-10).
     (scene / "only").mkdir()
     geotiff(scene / "only" / "x.jp2")
-    one = record_of({"attributes": {"IMG_ID": "F", "SENSOR": "S7", "PATH": "\\\\nas\\images\\2026\\scene_d\\only"}}, catalog.fields)
+    one = record_of({"attributes": {"IMG_ID": "F", "SENSOR": "S7", "PATH": "\\\\nas\\images\\2026\\scene_d\\only"}}, catalog)
     asked.clear()
     [layer] = dock.open_records([one])
     assert layer.name() == "F" and layer.customProperty(IMAGE_FILE) == "x.jp2"
@@ -856,11 +856,11 @@ def test_close_previous_closes_the_images_opened_before_once_the_next_are_open(p
         (scene / rel).parent.mkdir(parents=True, exist_ok=True)
         geotiff(scene / rel)
     a = next(r for r in dock.records if r.id == "A")
-    g = record_of({"attributes": {"IMG_ID": "G", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_g"}}, catalog.fields)
+    g = record_of({"attributes": {"IMG_ID": "G", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_g"}}, catalog)
 
     def a_as(image_id: str):
         """Another catalog image of the same file (an image open is chosen, not added twice: each opening here is another id)."""
-        return record_of({"attributes": {"IMG_ID": image_id, "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\a.tif"}}, catalog.fields)
+        return record_of({"attributes": {"IMG_ID": image_id, "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\a.tif"}}, catalog)
 
     monkeypatch.setattr(dock, "choose_images", lambda r, files, more: files)
     # A record of one file: its layer and its image in 観測記録 are named by its id (tsudo 2026-11-10: not by the file).
@@ -968,7 +968,7 @@ def test_the_map_goes_to_the_images_opened_all_of_them_when_several(plugin, monk
     geotiff(scene / "PAN" / "a_P.tif", west=140.0)
     geotiff(scene / "PAN" / "b_P.tif", west=140.5)
     geotiff(scene / "PAN" / "c_P.tif", west=141.5)
-    z = record_of({"attributes": {"IMG_ID": "Z", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_z"}}, catalog.fields)
+    z = record_of({"attributes": {"IMG_ID": "Z", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_z"}}, catalog)
     monkeypatch.setattr(dock, "choose_images", lambda r, files, more: files[:2])
     assert len(dock.open_records([z])) == 2
     shown(140.0, 35.5, 140.7, 35.7)
@@ -1051,7 +1051,7 @@ def test_a_rewritten_path_is_opened_when_it_is_there_and_the_path_as_written_oth
     catalog = catalog_of({"url": IMAGES, "fields": {"id": "IMG_ID", "source": "PATH"}}, problems, 0)
 
     def where(path):
-        record = record_of({"attributes": {"IMG_ID": "R", "PATH": path}}, catalog.fields)
+        record = record_of({"attributes": {"IMG_ID": "R", "PATH": path}}, catalog)
         return locate_record(record, catalog, mappings, lambda mapping: pytest.fail("no folder to choose"))
 
     # There: the copy opens (a folder with its images, a file), however deep the path was.
@@ -1098,7 +1098,7 @@ def test_a_rewrite_with_overviews_beside_marks_where_it_found_the_images(tmp_pat
     catalog = catalog_of({"url": IMAGES, "fields": {"id": "IMG_ID", "source": "PATH"}}, problems, 0)
 
     def where(path):
-        record = record_of({"attributes": {"IMG_ID": "R", "PATH": path}}, catalog.fields)
+        record = record_of({"attributes": {"IMG_ID": "R", "PATH": path}}, catalog)
         return locate_record(record, catalog, mappings, lambda mapping: pytest.fail("no folder to choose"))
 
     overviews_io._beside.clear()
@@ -1168,7 +1168,7 @@ def test_open_folders_shows_the_folder_of_the_chosen_images_the_rewritten_one_fi
     catalog = dock._shown_catalog
 
     def record(i, at):
-        return record_of({"attributes": {"IMG_ID": i, "SENSOR": "S1", "PATH": at}}, catalog.fields)
+        return record_of({"attributes": {"IMG_ID": i, "SENSOR": "S1", "PATH": at}}, catalog)
 
     shown.clear()
     found = dock.open_folders([record("D", "\\\\nas\\images\\2026\\SCENE_D"), record("E", "//nas/images/2026/11/e.tif")])

@@ -322,7 +322,7 @@ class JoinKeeper(QObject):
                 asked.add(key)
                 read = []
                 for f in features:
-                    c = record_of(f, catalog.fields, layer.object_id_field)
+                    c = record_of(f, catalog, layer.object_id_field)
                     c.catalog = catalog
                     read.append(c)
                 for c in near(r, read):

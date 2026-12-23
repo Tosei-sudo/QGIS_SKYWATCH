@@ -90,7 +90,7 @@ def test_an_image_of_the_catalog(tmp_path):
     catalog = catalog_of({"label": "カタログ", "url": CATALOG_URL_, "fields": {"id": "IMAGE_ID", "sensor": "SENSOR", "source": "PATH"}},
                          problems, 0)
     assert catalog is not None and not problems
-    record = record_of({"attributes": {"IMAGE_ID": "IMG-1", "SENSOR": "GE01", "PATH": "x"}}, catalog.fields)
+    record = record_of({"attributes": {"IMAGE_ID": "IMG-1", "SENSOR": "GE01", "PATH": "x"}}, catalog)
     # Opened now: the catalog's sensor on the layer, even over a name or metadata that say another.
     layer = QgsRasterLayer(image(tmp_path / "WV3_scene.tif", SPACECRAFT_NAME="Sentinel-2A"), "IMG-1")
     remember(layer, record, catalog)

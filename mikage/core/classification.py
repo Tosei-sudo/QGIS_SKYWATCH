@@ -7,7 +7,9 @@ before a file's name, a colour, a line on how to handle it) and which table
 is which (`default`, and `tables` by their TBL_ names for those that differ).
 What is shown or written takes the highest level of the tables it used:
 
-- the screen: `screen()`, the highest of every table, on the map's band;
+- the screen: `screen()`, the highest of every table, on the map's band
+  (only with `qgisBar: true`, tsudo 2026-12-24 「QGISのバーに出すのはオプト
+  インに」);
 - what is handed on (a file, a copied text, a mail, a report): `of_tables`
   of the tables it was made of, its mark before the file's name or the first
   line. A file another system reads (撮像計画ファイル, AI's training data, a
@@ -21,7 +23,8 @@ One item's own level (1件ごと, tsudo 2026-12-23 「観測記録にも」): th
 SECURITY_LEVEL, a level's name, empty for its table's.
 
 - an image (TBL_IMAGE_CATALOG): what its catalog says, lower than the table's
-  too (`of_image`); MIKAGE only reads it.
+  too (`of_image`); MIKAGE only reads it. A catalog with other words for the
+  levels says which is which (`Words`, `imageCatalogs[].securityLevel`).
 - a record (観測記録・不可範囲, 参考情報 …): never below its table's nor its
   image's (`kept`), a person may only raise it.
 
@@ -96,6 +99,8 @@ class Classification:
     default: Optional[Level] = None
     #: By table name (upper case).
     tables: Mapping[str, Level] = field(default_factory=dict)
+    #: `qgisBar`: the screen's level on QGIS's map (the band) and status bar; not unless the settings file says so.
+    qgis_bar: bool = False
 
     def __bool__(self) -> bool:
         return bool(self.levels)
@@ -143,7 +148,30 @@ class Classification:
         return highest([self.default, *self.tables.values()])
 
 
+@dataclass(frozen=True)
+class Words:
+    """
+    An image catalog's own words for the levels (`imageCatalogs[].securityLevel`, tsudo 2026-12-24 「外部のやつもあるから、
+    コンフィグで読み替え」): its values (S・C・U, 1・2・3) by the settings' names, and the level of an image it gives none.
+    """
+    #: The catalog's value → the level's name; the values are compared as the names are (`_key`).
+    values: Mapping[str, str] = field(default_factory=dict)
+    #: An image without a value (an empty one, or a catalog without such a column); '' : its table's.
+    default: str = ""
+    _by_key: Mapping[str, str] = field(init=False, repr=False, compare=False, default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_by_key", {_key(word): name for word, name in self.values.items()})
+
+    def name_of(self, value: str) -> str:
+        """The level's name for a catalog's value (one not among `values`: as it is)."""
+        key = _key(value)
+        return self._by_key.get(key, value.strip()) if key else self.default
+
+
 NONE = Classification()
+#: A catalog whose values are the levels' names themselves.
+AS_WRITTEN = Words()
 
 #: What MIKAGE writes, copies and mails (the audit log's `action`) and the tables it is made of: a new one is added here
 #: (tests/test_classification.py finds one left out).
@@ -325,7 +353,7 @@ def _level_of(value: Any, at: str, rank: int, problems: list[str]) -> Optional[L
 
 
 def classification_of(value: Any, problems: list[str]) -> Classification:
-    """`classification`: { levels: [{ name, mark, color, note }], default, tables: { TBL_…: name } } (false: none)."""
+    """`classification`: { levels: [{ name, mark, color, note }], default, tables: { TBL_…: name }, qgisBar } (false: none)."""
     if value is None or value is False:
         return NONE
     if not is_record(value) or not isinstance(value.get("levels"), list):
@@ -362,4 +390,47 @@ def classification_of(value: Any, problems: list[str]) -> Classification:
             tables[str(table).upper()] = named(name, f"classification.tables.{table}")
     elif given is not None:
         problems.append("classification.tables は { 表の名前: 区分の名前 } で指定")
-    return Classification(tuple(levels), default, tables)
+    bar = value.get("qgisBar", False)
+    if not isinstance(bar, bool):
+        problems.append("classification.qgisBar は true か false で指定（true: QGIS の地図の上端とステータスバーに出す）")
+        bar = False
+    return Classification(tuple(levels), default, tables, bar)
+
+
+def words_of(value: Any, problems: list[str], at: str) -> Words:
+    """`imageCatalogs[].securityLevel`: { values: { the catalog's value: a level's name }, default: a level's name }."""
+    if value is None:
+        return AS_WRITTEN
+    if not is_record(value):
+        problems.append(f"{at} は {{ values: {{ カタログの値: 区分の名前 }}, default: 区分の名前 }} で指定")
+        return AS_WRITTEN
+    values: dict[str, str] = {}
+    given = value.get("values")
+    if is_record(given):
+        for word, name in given.items():
+            if not _key(word):
+                problems.append(f"{at}.values の空の値は {at}.default で指定")
+            elif not isinstance(name, str) or not name.strip():
+                problems.append(f"{at}.values の「{word}」は区分の名前（文字列）で指定")
+            else:
+                values[word.strip()] = name.strip()
+    elif given is not None:
+        problems.append(f"{at}.values は {{ カタログの値: 区分の名前 }} で指定")
+    default = value.get("default")
+    if default is not None and not isinstance(default, str):
+        problems.append(f"{at}.default は区分の名前（文字列）で指定")
+        default = None
+    return Words(values, (default or "").strip())
+
+
+def words_problems(settings: Classification, words: Words, at: str) -> list[str]:
+    """What is wrong with a catalog's `Words` beside the settings' levels: none of them, or names not among them."""
+    if words == AS_WRITTEN:
+        return []
+    if not settings:
+        return [f"{at} は classification（機密区分の表示）がないため使わない"]
+    names = {_key(v.name) for v in settings.levels}
+    said = [(f"{at}.values の「{word}」", name) for word, name in words.values.items()]
+    said += [(f"{at}.default", words.default)] if words.default else []
+    return [f"{where} は classification.levels の名前（{'・'.join(v.name for v in settings.levels)}）で指定。いちばん高い「{settings.levels[-1].name}」として扱う"
+            for where, name in said if _key(name) not in names]

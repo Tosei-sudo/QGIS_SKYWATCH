@@ -120,7 +120,7 @@ class TestImages:
 
     def test_the_catalogs_word_for_an_image_is_shown_and_ordered(self, levels):
         fake, [catalog] = self.catalog()
-        found = {r["attributes"]["IMG_ID"]: record_of(r, catalog.fields) for r in EsriClient(fake).query_all(CATALOG, "1=1", None)}
+        found = {r["attributes"]["IMG_ID"]: record_of(r, catalog) for r in EsriClient(fake).query_all(CATALOG, "1=1", None)}
         assert [found[i].level for i in "abcd"] == [THREE, ONE, "", "極秘"]
         assert ("機密区分", THREE) in catalog_info(found["a"], catalog) and "機密区分" not in dict(catalog_info(found["c"], catalog))
         assert list_columns(catalog)[-1].label == "機密区分" and cell_text(found["a"], "securityLevel") == THREE
@@ -134,6 +134,49 @@ class TestImages:
         cl.use(None)
         assert image_levels(EsriClient(fake), catalogs, ["a"]) == {}, "nothing is asked without the setting"
 
+
+    def test_a_catalog_with_other_words_is_read_by_the_settings_file(self, levels):
+        """tsudo 2026-12-24 「画像カタログ、外部のやつもあるから、コンフィグで読み替え」."""
+        fake = FakeEsri()
+        layer = fake.add_layer(CATALOG, FakeLayer({"IMG_ID": S, "PATH": S, "CLS": "esriFieldTypeInteger"}, "esriGeometryPolygon"))
+        for id, word in (("a", 3), ("b", 1), ("c", None), ("d", 9)):
+            layer.add({"IMG_ID": id, "PATH": f"{id}.tif", "CLS": word}, {"rings": reference_ring()})
+        entry = {"label": "外部", "url": CATALOG, "fields": {"id": "IMG_ID", "source": "PATH", "securityLevel": "CLS"},
+                 "securityLevel": {"values": {"3": THREE, "２": TWO, "1": ONE}, "default": ONE}}
+        config, problems = parse_config({"imageCatalogs": [entry], "classification": SETTINGS})
+        assert problems == []
+        [catalog] = config.image_catalogs
+        found = {r["attributes"]["IMG_ID"]: record_of(r, catalog) for r in EsriClient(fake).query_all(CATALOG, "1=1", None)}
+        assert [found[i].level for i in "abcd"] == [THREE, ONE, ONE, "9"], "one without a word is the catalog's default"
+        assert [cl.image_name(found[i].level) for i in "abcd"] == [THREE, ONE, ONE, THREE], "a word not told of: the highest"
+        assert dict(catalog_info(found["a"], catalog))["機密区分"] == cell_text(found["a"], "securityLevel") == THREE
+        assert catalog.words.name_of("2") == TWO and catalog.words.name_of(THREE) == THREE, "the levels' own names stay"
+        assert image_levels(EsriClient(fake), [catalog], ["a", "c", "d"]) == {"a": THREE, "c": ONE, "d": THREE}
+
+    def test_a_catalog_without_the_column_is_of_one_level(self, levels):
+        fake = FakeEsri()
+        fake.add_layer(CATALOG, FakeLayer({"IMG_ID": S, "PATH": S}, "esriGeometryPolygon")).add({"IMG_ID": "a", "PATH": "a.tif"}, {"rings": reference_ring()})
+        entry = {"url": CATALOG, "fields": {"id": "IMG_ID", "source": "PATH"}}
+        plain, public = (parse_config({"imageCatalogs": [{**entry, **more}]})[0].image_catalogs[0] for more in ({}, {"securityLevel": {"default": ONE}}))
+        client = EsriClient(fake)
+        assert image_levels(client, [plain], ["a"]) == {} and image_levels(client, [public], ["a"]) == {"a": ONE}
+        [record] = [record_of(r, public) for r in client.query_all(CATALOG, "1=1", None)]
+        assert record.level == ONE and dict(catalog_info(record, public))["機密区分"] == ONE
+        assert "機密区分" not in [c.label for c in list_columns(public)], "the same on every row"
+
+    def test_what_is_wrong_with_a_catalogs_words(self):
+        entry = {"label": "外部", "url": CATALOG, "fields": {"id": "IMG_ID", "source": "PATH", "securityLevel": "CLS"}}
+
+        def problems(level, **more):
+            return parse_config({"imageCatalogs": [{**entry, **more, "securityLevel": level}], "classification": SETTINGS})[1]
+
+        assert problems({"values": {"S": THREE}, "default": "機密性１"}) == []
+        [a, b] = problems({"values": {"S": "極秘"}, "default": "公開"})
+        assert "values の「S」" in a and ONE in a and "default" in b and f"いちばん高い「{THREE}」" in b
+        assert len(problems("S")) == len(problems({"values": ["S"]})) == len(problems({"values": {"S": 3}})) == len(problems({"default": 1})) == 1
+        assert ".default で指定" in problems({"values": {" ": ONE}})[0]
+        assert "fields.securityLevel" in problems({"values": {"S": THREE}}, fields={"id": "IMG_ID", "source": "PATH"})[0]
+        assert "classification（機密区分の表示）がない" in parse_config({"imageCatalogs": [{**entry, "securityLevel": {"default": ONE}}]})[1][0]
 
     def test_versions_of_an_image_are_at_the_highest_of_theirs(self, levels):
         fields = {"securityLevel": "LV"}

@@ -29,7 +29,7 @@ def catalog(label, name, **more):
 
 def record(c, attributes, oid=None):
     r = record_of({"attributes": {**attributes, **({"OBJECTID": oid} if oid is not None else {})},
-                   "geometry": {"rings": [[[0, 0], [0, 1], [1, 1], [0, 0]]]}}, c.fields)
+                   "geometry": {"rings": [[[0, 0], [0, 1], [1, 1], [0, 0]]]}}, c)
     r.catalog = c
     return r
 

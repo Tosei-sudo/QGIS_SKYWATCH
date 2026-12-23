@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from mikage.core.catalog.config import CatalogConfig
 from mikage.core.catalog.search import listed_image, record_of
 from mikage.core.esri import EsriClient
 from mikage.core.gpkg import open_local
@@ -171,7 +172,8 @@ class TestTheBook:
         assert book.record("old").satellite == "WV03" and book.record("far").satellite == ""
 
     def test_listed_images_keep_it(self, book):
-        record = record_of({"attributes": {"ID": "IMG-1", "SENSOR": "GE01", "AT": day(2)}}, {"id": "ID", "sensor": "SENSOR", "acquired": "AT"})
+        record = record_of({"attributes": {"ID": "IMG-1", "SENSOR": "GE01", "AT": day(2)}},
+                           CatalogConfig("画像", "", {"id": "ID", "sensor": "SENSOR", "acquired": "AT"}))
         listed = listed_image(record)
         assert listed.satellite == "GE01"
         book.list_images([listed])

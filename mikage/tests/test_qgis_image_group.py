@@ -133,9 +133,9 @@ def test_the_image_of_several_files_opened_and_gone_to_has_its_group_chosen(plug
         geotiff(scene / rel)
     (folder / "2026" / "Scene_E" / "PAN").mkdir(parents=True)
     geotiff(folder / "2026" / "Scene_E" / "PAN" / "a_P.tif")
-    fields = dock._shown_catalog.fields
-    d = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, fields)
-    e = record_of({"attributes": {"IMG_ID": "E", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_e"}}, fields)
+    catalog = dock._shown_catalog
+    d = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, catalog)
+    e = record_of({"attributes": {"IMG_ID": "E", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_e"}}, catalog)
     # A folder's two files: their group chosen, 観測記録 on the image.
     d_layers = dock.open_records([d])
     assert len(d_layers) == 2
@@ -192,9 +192,9 @@ def test_a_group_chosen_in_the_layer_panel_takes_observations_to_the_image_it_ho
     for rel in ("Scene_D/PAN/a_P.tif", "Scene_D/PAN/b_P.tif", "Scene_E/PAN/a_P.tif"):
         (folder / "2026" / rel).parent.mkdir(parents=True, exist_ok=True)
         geotiff(folder / "2026" / rel)
-    fields = dock._shown_catalog.fields
-    d = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, fields)
-    e = record_of({"attributes": {"IMG_ID": "E", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_e"}}, fields)
+    catalog = dock._shown_catalog
+    d = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, catalog)
+    e = record_of({"attributes": {"IMG_ID": "E", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_e"}}, catalog)
     [e_layer] = dock.open_records([e])
     assert wait_for(lambda: obs.book is not None and obs.book.current is not None and obs.book.current.id == "E")
     # An image of several files opened beside another: its group chosen, 観測記録 on it (it stayed on E).

@@ -58,7 +58,7 @@ def page_search(feed, conditions: Any) -> dict:
     for p in plan["catalogs"]:
         c = by_label[p["label"]]
         for f, oid in _read(client, p, plan["max"] + 1):
-            r = record_of(f, c.fields, oid)
+            r = record_of(f, c, oid)
             r.catalog = c
             records.append(r)
     records = merge_records(records, [by_label[p["label"]] for p in plan["catalogs"]])

@@ -143,11 +143,16 @@ class FormPart:
             self.refresh(force=True)
 
     def _detail_count(self) -> int:
-        """How many of 「詳細」's fields say something (数量, 長さ, 幅, 向き, 建物; 組織 is the ledger's, not the form's)."""
+        """
+        How many of 「詳細」's fields say something (数量, 長さ, 幅, 向き, 建物; 機密区分 raised above what is put by itself, its
+        list's first; 組織 is the ledger's, not the form's).
+        """
         n = sum(1 for e in (self.length_input, self.width_input, self.heading_input) if e.text().strip())
         if self.quantity_input.isVisibleTo(self.detail_page) and self.quantity_input.text().strip():
             n += 1
         if self.building_row.isVisibleTo(self.detail_page) and self.building_now():
+            n += 1
+        if self.level_select.isVisibleTo(self.detail_page) and self.level_select.currentIndex() > 0:
             n += 1
         return n
 

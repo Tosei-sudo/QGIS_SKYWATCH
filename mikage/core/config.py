@@ -25,7 +25,7 @@ from .feature_use import DEFAULT_FEATURE_USE, FeatureUseSettings, feature_use_of
 from .training.api import DEFAULT_TRAINING, TrainingSettings, training_settings_of, unused_services
 from .edit_stamp import DEFAULT_EDIT_TRACKING, EditTracking, edit_tracking_of
 from .basemaps import DEFAULT_BASE_MAPS, BaseMapConfig, base_maps_of, default_base_map_of
-from .catalog import CatalogConfig, catalog_of
+from .catalog import CatalogConfig, catalog_of, level_word_problems
 from .catalog.paths import PathMapping, PathRewrite, path_mappings_of
 from .classification import NONE as NO_CLASSIFICATION, Classification, classification_of
 from .enhance.rules import ImageRule, image_rules_of
@@ -544,6 +544,8 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
             m.set_kind(config.satellite_kinds, c.sar_pattern)
     problems.extend(kind_problems(config))
     problems.extend(review_problems(config))
+    # 機密区分: the catalogs' own words for the levels, by the levels' names.
+    problems.extend(level_word_problems(config.image_catalogs, config.classification))
     # 建物台帳: 見通し reads the ledger's tables (its own keys for what the ledger leaves out).
     config.sight = sight_with_buildings(config.sight, config.buildings)
     # 練習モードだけのカタログ: aside (tsudo 2026-11-23).

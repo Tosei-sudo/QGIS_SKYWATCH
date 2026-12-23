@@ -4,6 +4,7 @@
 書けない値・書けない人を理由つきで断ること、書いた表を返すこと。
 """
 import time
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -311,3 +312,19 @@ def test_what_is_linked_to_an_event_keeps_its_level(world):
     finally:
         classification.use(None)
     assert {x["ITEM_ID"]: x["SECURITY_LEVEL"] for x in rows(fake, EV_LINKS)} == {"IMG-1": "高", "OBS-9": "高", "IMG-2": None}
+
+
+def test_a_catalogs_own_word_is_kept_as_the_levels_name(world):
+    """外部のカタログの読み替え (tsudo 2026-12-24): the page sends what the catalog's row says; an image without its row says nothing."""
+    fake, ask = world
+    fake.layers[EV_LINKS].types["SECURITY_LEVEL"] = S
+    a = ask()
+    [catalog] = a.config().image_catalogs
+    a.env.config = lambda c=a.config(): replace(c, image_catalogs=[replace(catalog, words=classification.Words({"S": "高"}, "低"))])
+    classification.use(parse_config({"classification": {"levels": ["低", "中", "高"], "default": "中"}})[0].classification)
+    try:
+        events.save(a, {"event": {"name": "〇〇沖地震", "start": NOW}, "items": [
+            {"type": "image", "id": "IMG-1", "level": "S", "layer": CATALOG}, {"type": "image", "id": "IMG-2", "layer": CATALOG}, {"type": "image", "id": "IMG-3"}]})
+    finally:
+        classification.use(None)
+    assert {x["ITEM_ID"]: x["SECURITY_LEVEL"] for x in rows(fake, EV_LINKS)} == {"IMG-1": "高", "IMG-2": "低", "IMG-3": None}
