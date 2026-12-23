@@ -384,6 +384,29 @@ def test_the_server_writer_asks_and_reads_the_stream():
         reply_text(b'{"error": {"message": "model not found"}}')
 
 
+def test_the_server_writer_picks_one_of_the_names():
+    """部品の提案 on a server: JSON whose only value is one of the names (response_format), looked for among them whatever it did."""
+    sent = []
+    answers = ['{"答え": "棒グラフ"}', "```\n地図（格子で集計） です\n```", "天気"]
+
+    def send(url, body, authcfg, limit_ms):
+        sent.append(body)
+        return json.dumps({"choices": [{"message": {"content": answers[len(sent) - 1]}}]}).encode("utf-8")
+
+    w = ServerWriter(TextModel("gpu", "", 0, "https://llm.local/v1", "gemma"), send, lambda _u: None)
+    messages = [{"role": "system", "content": "一覧"}, {"role": "user", "content": "種別ごとの数"}]
+    assert w.pick(messages, (), ["棒グラフ", "表"]) == "棒グラフ"
+    schema = sent[0]["response_format"]["json_schema"]["schema"]
+    assert schema["properties"]["答え"]["enum"] == ["棒グラフ", "表"] and sent[0]["max_tokens"] < 200
+    assert sent[0]["messages"][-1]["content"].startswith("種別ごとの数\n\n答えを、次の候補から 1 つだけ選び")
+    assert messages[-1]["content"] == "種別ごとの数"  # (the caller's own left as it was)
+    # What was picked before is told; a server that ignores the format: the longest name in what it wrote.
+    assert w.pick(messages, ('{"項目": "', '種別"'), ["地図", "地図（格子で集計）"], '"') == "地図（格子で集計）"
+    assert 'ここまでの答え: {"項目": "種別"\n' in sent[1]["messages"][-1]["content"]
+    with pytest.raises(AiError, match="E611"):
+        w.pick(messages, (), ["棒グラフ", "表"])
+
+
 def test_a_template_that_thinks_is_told_not_to():
     assert no_thinking("<|im_start|>assistant\n<think>\n") == "<|im_start|>assistant\n<think>\n\n</think>\n\n"
     assert no_thinking("<|im_start|>assistant\n") == "<|im_start|>assistant\n<think>\n\n</think>\n\n"

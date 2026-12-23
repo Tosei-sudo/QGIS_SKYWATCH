@@ -15,7 +15,8 @@ portal sign-in). The page reads the layers itself, from the browser, with
 tokens MIKAGE gives it (core/analysis_direct.py: MIKAGE's process does not
 carry its reads), through MIKAGE when it cannot. Dashboards are read and
 written by MIKAGE (core/dashboards.py), with this PC's sign-in. A dashboard's panel asked in
-words (言葉で作る) is written by 「ミカゲと話す」's model (dashboard_words_io.py). A dashboard's 入力
+words (言葉で作る) is written by 「ミカゲと話す」's model (dashboard_words_io.py); which part shows what a person wants to see (どう見せたい？)
+is chosen by 部品の提案's small one (dashboard_propose_io.py). A dashboard's 入力
 parts (画像の評価, 判読済み・分担, …) have MIKAGE write what they say (core/dash_inputs, ui/dash_inputs_web.py); its
 表示 parts ask MIKAGE what the page cannot read by itself (core/dash_views, ui/dash_views_web.py).
 """
@@ -31,6 +32,7 @@ from ..core.config import ANALYSIS_PORT, load_jsonc
 from ..core.dashboards import Dashboards
 from ..core.spatial_etl_jobs import EtlJobs
 from . import browser_io, network
+from .dashboard_propose_io import DashboardPropose
 from .dashboard_words_io import DashboardWords
 from .settings import _without_tokens, auth_for, cached_config
 
@@ -135,6 +137,7 @@ class AnalysisWeb:
         self.server: Optional[AnalysisServer] = None
         self.dashboards = Dashboards(ContextDashboardEnv(context, show_on_map, allows))
         self.words = DashboardWords(context)
+        self.propose = DashboardPropose(context)
         #: 空間 ETL's window: ArcGIS Pro's Python of the settings file (`spatialEtl`) runs the pipelines.
         self.etl = EtlJobs(lambda: context.config.spatial_etl if context.config is not None else None)
         #: The settings the page is given, taken on the main thread (each time MIKAGE reads its settings file).
@@ -148,12 +151,13 @@ class AnalysisWeb:
     def _page_settings(self) -> dict:
         # (A thread of the server's.) The person's 時刻の表示 too (日本時間・UTC, core/time_display.py): the page shows
         # and reads its times in it (as it opens); whether QGIS's map takes a dashboard's shapes (「MIKAGE の地図で見る」).
-        # Whether a panel may be asked in words (「ミカゲと話す」's model set up and used): the page shows 言葉で作る.
+        # Whether a panel may be asked in words (「ミカゲと話す」's model set up and used): the page shows 言葉で作る;
+        # whether どう見せたい？ may (部品の提案's).
         # Whether the page reads the servers itself (`analysisDirect`, core/analysis_direct.py); whether a dashboard's 入力
         # parts can write through MIKAGE (core/dash_inputs); whether their 表示 parts can ask MIKAGE (core/dash_views).
         config = self.context.config
         return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None)),
-                "words": self.words.offered, "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None, "views": self.views is not None,
+                "words": self.words.offered, "propose": self.propose.offered, "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None, "views": self.views is not None,
                 "etl": config is not None and config.spatial_etl is not None}
 
     def _route(self, url: str, renew: bool, referer: str) -> dict:
@@ -185,7 +189,7 @@ class AnalysisWeb:
             inputs = self.inputs() if self.inputs is not None else None
             views = self.views() if self.views is not None else None
             self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words,
-                                         self._route, inputs, views, self.etl)
+                                         self._route, inputs, views, self.etl, self.propose)
         return self.server
 
     def open(self, view: str = "") -> str:
@@ -203,6 +207,7 @@ class AnalysisWeb:
         except (TypeError, RuntimeError):
             pass
         self.words.cancel()
+        self.propose.cancel()
         self.etl.stop()
         if self.server is not None:
             self.server.stop()

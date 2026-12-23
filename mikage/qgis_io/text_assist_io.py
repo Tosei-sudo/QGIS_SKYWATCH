@@ -56,6 +56,7 @@ import time
 from datetime import date
 import zipfile
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable, Optional, Sequence
 from urllib.parse import urlsplit
 
@@ -73,6 +74,8 @@ from .tasks import Cancelled, run_task
 CONFIG_FILE = "genai_config.json"
 #: How often the screen shows the text written so far (ms).
 SHOW_MS = 120
+#: The room kept after what a pick (or a prime for it) reads (tokens): the next picks go on in the same generator.
+PICK_ROOM = 1024
 
 
 def install_hint(system: Optional[str] = None) -> str:
@@ -326,6 +329,8 @@ class GenAiWriter:
         self.context_length = 4096
         #: Its size (billions of parameters, from its settings; None when they do not say).
         self.params: Optional[float] = None
+        #: The tokens that end its answer, as its settings say (eos_token_id: one or several).
+        self._eos: list[int] = []
         model_type = ""
         try:
             with open(os.path.join(folder, CONFIG_FILE), encoding="utf-8") as f:
@@ -333,6 +338,8 @@ class GenAiWriter:
             model_type = str(model.get("type") or "").lower()
             self.context_length = int(model.get("context_length") or 4096)
             self.params = params_of(model)
+            eos = model.get("eos_token_id")
+            self._eos = [int(t) for t in (eos if isinstance(eos, list) else [eos]) if isinstance(t, int)]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
         #: Whether its chat template can think first (Qwen3's 「<think>」): it is told not to (a short reply, and quick).
@@ -432,6 +439,74 @@ class GenAiWriter:
             ids = list(self.tokenizer.encode(self.prompt(messages)))
             if len(ids) + room <= self.context_length:
                 self._read(ids, room, True)
+
+    def pick(self, messages: Sequence[Message], begun: Sequence[str], options: Sequence[str], after: str = "",
+             cancelled: Callable[[], bool] = lambda: False) -> str:
+        """
+        The one of `options` the model finds the likeliest as its answer to
+        `messages`, begun with the pieces `begun` (what it chose before and
+        the words between) and going on with the option and `after` ("": the
+        answer ends there). The options' tokens are walked: where they part,
+        the likeliest next token of those that lead to an option is taken, so
+        nothing else can be answered, and only the tokens where they part are
+        read one by one. What is read is kept (as write(keep=True)): the next
+        pick that begins the same reads only what follows.
+        """
+        with self._lock:
+            ids = list(self.tokenizer.encode(self.prompt(messages)))
+            for piece in begun:
+                ids += self._piece(piece)
+            # The end of the answer tells 「地図」 from 「地図（格子で集計）」.
+            end = [*self._eos, *self._stops] if not after else []
+            paths = {o: self._piece(o + after) for o in options}
+            room = max(len(p) for p in paths.values()) + 1
+            if len(ids) + room > self.context_length:
+                raise AiError(f"入力の長さが上限超過（{len(ids)} トークン、モデルは {self.context_length} まで）", code="E608")
+            generator: Any = None
+            walked: list[int] = []
+            read = 0
+            while True:
+                live = [o for o in options if paths[o][:len(walked)] == walked]
+                if len(live) == 1:
+                    return live[0]
+                nexts = {paths[o][len(walked)] for o in live if len(paths[o]) > len(walked)}
+                whole = next((o for o in live if len(paths[o]) == len(walked)), None)
+                if len(nexts) == 1 and whole is None:
+                    walked.append(nexts.pop())
+                    continue
+                if not nexts:
+                    return live[0]  # (Two options of the same tokens: the first.)
+                if cancelled():
+                    raise Cancelled()
+                try:
+                    if generator is None:
+                        # Read in the generator kept while it has room, else in a new one with room for the next picks.
+                        fits = self._kept is not None and len(ids) + room <= self._kept_length
+                        generator = self._read([*ids, *walked], room - len(walked) if fits else max(room, PICK_ROOM), True)
+                    else:
+                        generator.append_tokens(walked[read:])
+                        self._held += walked[read:]
+                    read = len(walked)
+                    scores = self._scores(generator)
+                except Exception:
+                    self._drop()
+                    raise
+                best = max(nexts, key=lambda t: scores[t])
+                if whole is not None and end and max(scores[t] for t in end) >= scores[best]:
+                    return whole
+                walked.append(best)
+
+    def _piece(self, text: str) -> list[int]:
+        """The tokens of `text` going on after other text (without what a tokenizer puts before the first word)."""
+        before = list(self.tokenizer.encode("\n"))
+        both = list(self.tokenizer.encode("\n" + text))
+        return both[len(before):] if both[:len(before)] == before else list(self.tokenizer.encode(text))
+
+    @staticmethod
+    def _scores(generator: Any) -> Any:
+        """The scores (logits) of the next token, after what the generator has read."""
+        logits = generator.get_logits()
+        return logits.reshape(-1, logits.shape[-1])[-1]
 
     def _drop(self) -> None:
         self._kept, self._held, self._kept_length = None, [], 0
@@ -607,29 +682,73 @@ class ServerWriter:
             body["model"] = self.model.remote
         return body
 
-    def write(self, messages: Sequence[Message], max_tokens: int, cancelled: Callable[[], bool] = lambda: False,
-              wrote: Callable[[str], None] = lambda _t: None, one_line: bool = False,
-              until: Optional[Callable[[str], bool]] = None, keep: bool = False) -> str:
+    def _reply(self, messages: Sequence[Message], max_tokens: int, cancelled: Callable[[], bool], more: Optional[dict] = None) -> str:
+        """The server's whole reply to `messages` (`more`: added to the request)."""
         from ..core.esri import EsriError
 
         if cancelled():
             raise Cancelled()
         try:
-            raw = self._send(self.url, self.body(messages, max_tokens), self._auth_for(self.url), int(self.model.timeout * 1000))
+            raw = self._send(self.url, {**self.body(messages, max_tokens), **(more or {})}, self._auth_for(self.url),
+                             int(self.model.timeout * 1000))
         except Cancelled:
             raise
         except (EsriError, OSError, RuntimeError) as error:
             raise AiError(code="E611", detail=f"{self.url.split('?', 1)[0]}: {error}") from error
-        text = without_thinking(reply_text(raw))
         if cancelled():
             raise Cancelled()
+        return without_thinking(reply_text(raw))
+
+    def write(self, messages: Sequence[Message], max_tokens: int, cancelled: Callable[[], bool] = lambda: False,
+              wrote: Callable[[str], None] = lambda _t: None, one_line: bool = False,
+              until: Optional[Callable[[str], bool]] = None, keep: bool = False) -> str:
+        text = self._reply(messages, max_tokens, cancelled)
         if one_line and "\n" in text.lstrip():
             text = text.lstrip().split("\n", 1)[0] + "\n"
         wrote(text)
         return text
 
+    def pick(self, messages: Sequence[Message], begun: Sequence[str], options: Sequence[str], after: str = "",
+             cancelled: Callable[[], bool] = lambda: False) -> str:
+        """
+        One of `options`, as GenAiWriter.pick: asked for as JSON whose only
+        value is one of them (`response_format`: vLLM's, llama.cpp's and
+        OpenAI's servers keep to it; the answer is looked for among them
+        whatever the server did). What was chosen before is told in the last
+        turn (a chat API begins an answer of its own).
+        """
+        asked = [dict(m) for m in messages]
+        so_far = f"ここまでの答え: {''.join(begun)}\nこの続きに入る" if begun else ""
+        asked[-1]["content"] += (f"\n\n{so_far}答えを、次の候補から 1 つだけ選び、{{\"{PICK_KEY}\": \"候補\"}} の JSON で答える。\n候補: "
+                                 + "・".join(options))
+        schema = {"type": "object", "properties": {PICK_KEY: {"type": "string", "enum": list(options)}},
+                  "required": [PICK_KEY], "additionalProperties": False}
+        text = self._reply(asked, PICK_TOKENS, cancelled, {"response_format": {
+            "type": "json_schema", "json_schema": {"name": "pick", "strict": True, "schema": schema}}})
+        return picked_in(text, options)
+
     def prime(self, messages: Sequence[Message], room: int = 64) -> None:
         """Nothing: the server keeps what it has read (its prefix cache)."""
+
+
+#: A server's pick: the name of the JSON's value, and how long it may be (tokens).
+PICK_KEY = "答え"
+PICK_TOKENS = 96
+
+
+def picked_in(text: str, options: Sequence[str]) -> str:
+    """The option a server answered with: its JSON's value, else the longest option named in the text (AiError: none)."""
+    try:
+        value = json.loads(text)
+    except ValueError:
+        value = None
+    value = value.get(PICK_KEY) if isinstance(value, dict) else value
+    if isinstance(value, str) and value in options:
+        return value
+    named = [o for o in options if o in text]
+    if not named:
+        raise AiError(code="E611", detail=f"答えが候補になし: {text[:200]}")
+    return max(named, key=len)
 
 
 def reply_text(raw: bytes) -> str:
@@ -913,17 +1032,27 @@ class TextAssistant(QObject):
         return self._start(task, title, [messages], lambda texts, seconds: done(texts[0], seconds), failed, one_line, False,
                            until, keep, max_tokens=max_tokens)
 
+    def pick(self, task: str, title: str, use: Callable[[Callable[..., str]], Any], done: Callable[[Any, float], None],
+             failed: Callable[[str], None]) -> Optional[Asked]:
+        """
+        Answers for `task` that are only chosen, never written: `use(pick)`
+        is run in the task with `pick(messages, begun, options, after)` (the
+        writer's: one of `options`) and `done` told what it gives.
+        """
+        return self._start(task, title, [use], lambda values, seconds: done(values[0], seconds), failed, False, False, picks=True)
+
     @property
     def priming(self) -> bool:
         """Whether the model is being made ready (prime): an ask made meanwhile starts once it is."""
         return self.asked is not None and bool(self.asked.extra.get("prime"))
 
-    def prime(self, task: str, messages: Sequence[Message]) -> bool:
+    def prime(self, task: str, messages: Sequence[Message], room: int = 0) -> bool:
         """
         Loads `task`'s model (when it is not) and has it read `messages`
         ahead (ミカゲと話す: the tables, while the sentence is typed),
-        quietly: nothing is said when it cannot. False when it does not start
-        (busy, no model, or ready already).
+        quietly: nothing is said when it cannot; `room` is kept for what
+        follows (tokens; 0: the writer's own). False when it does not start (busy, no model, or
+        ready already).
         """
         s = self.settings
         model = s.model_for(task) if s is not None else None
@@ -953,7 +1082,7 @@ class TextAssistant(QObject):
                 loaded.append(w)
             asked.stage = self.tr("準備中…")
             if hasattr(w, "prime"):
-                w, _ = using(w, model, base, job, lambda w: w.prime(messages), loaded)
+                w, _ = using(w, model, base, job, lambda w: w.prime(messages, room) if room else w.prime(messages), loaded)
             w.primed = list(messages)
             job.check()  # (cancelled while it loaded: turned off, another model chosen)
             return w
@@ -980,7 +1109,8 @@ class TextAssistant(QObject):
     def _start(self, task: str, title: str, conversations: list, done: Callable[[list[str], float], None],
                failed: Callable[[str], None], one_line: bool, counted: bool,
                until: Optional[Callable[[str], bool]] = None, keep: bool = False,
-               asked: Optional[Asked] = None, max_tokens: Optional[int] = None) -> Optional[Asked]:
+               asked: Optional[Asked] = None, max_tokens: Optional[int] = None, picks: bool = False) -> Optional[Asked]:
+        # (`picks`: `conversations` holds what is run with the writer's pick, not what is written an answer to: pick.)
         s = self.settings
         t = s.task(task) if s is not None else None
         model = s.model_for(task) if s is not None else None
@@ -998,7 +1128,7 @@ class TextAssistant(QObject):
                 if waiting.extra.get("cancelled"):
                     failed("取消")
                     return
-                self._start(task, title, conversations, done, failed, one_line, counted, until, keep, waiting, max_tokens)
+                self._start(task, title, conversations, done, failed, one_line, counted, until, keep, waiting, max_tokens, picks)
 
             waiting.task = _Waiting(waiting)
             self._waiting = start
@@ -1028,6 +1158,11 @@ class TextAssistant(QObject):
             texts = []
             for i, messages in enumerate(conversations):
                 asked.stage = f"{writing} {i + 1}/{len(conversations)}" if counted else writing
+                if picks:
+                    w, value = using(w, model, base, job, lambda w, use=messages: use(partial(w.pick, cancelled=job.isCanceled)), loaded)
+                    texts.append(value)
+                    job.check()
+                    continue
 
                 def wrote(text: str) -> None:
                     asked.text = text

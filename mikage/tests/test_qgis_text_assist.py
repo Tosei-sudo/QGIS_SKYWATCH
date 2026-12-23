@@ -166,6 +166,29 @@ def test_what_is_read_is_kept_for_the_next_conversation_that_begins_the_same(gen
     assert writer.write(ask("呉"), 16) == plain and writer._kept is kept
 
 
+def test_a_pick_is_one_of_the_names_given_and_what_is_read_is_kept(genai, tmp_path):
+    """部品の提案 (core/dashboard_propose.py): the names' tokens walked, the likeliest taken (the tiny model: a byte follows a byte)."""
+    writer = text_assist_io.GenAiWriter(write_model(str(tmp_path / "m"), 'A"BC"'), threads=1)
+    asked = [{"role": "system", "content": "部品の一覧"}, {"role": "user", "content": "地図に"}]
+    writer.prime(asked, text_assist_io.PICK_ROOM)
+    kept = writer._kept
+    assert writer.pick(asked, (), ["地図", "A", "棒"]) == "A" and writer._kept is kept
+    # Going on in the answer begun (what was picked, the words between): the same generator, only the new read.
+    assert writer.pick(asked, ("A", '"'), ["B", "BC", "D"], '"') == "BC" and writer._kept is kept
+    # A name that begins another one: the end of the answer (""), or what comes after it, tells them apart.
+    ends = text_assist_io.GenAiWriter(write_model(str(tmp_path / "n"), "AB"), threads=1)
+    assert ends.pick(asked, ("A",), ["BC", "B"]) == "B" and ends.pick(asked, (), ["ABC", "AB"]) == "AB"
+    assert writer.pick(asked, ("A", '"'), ["BC", "B"]) == "BC"
+    # Written after it as ever; nothing read for what there is no choice about; cancelled, too long.
+    assert writer.write(asked, 5) == 'A"BC"'
+    held = writer._held
+    assert writer.pick(asked, (), ["地図"]) == "地図" and writer._held is held
+    with pytest.raises(Cancelled):
+        writer.pick(asked, (), ["A", "B"], cancelled=lambda: True)
+    with pytest.raises(AiError, match="入力の長さが上限超過"):
+        writer.pick([{"role": "user", "content": "a" * 5000}], (), ["A", "B"])
+
+
 def test_gpt_oss_is_asked_in_its_own_format_with_its_answer_opened(genai, tmp_path):
     """gpt-oss (a Harmony template): the prompt as its template writes it, the final channel opened (no thinking first)."""
     from datetime import date
