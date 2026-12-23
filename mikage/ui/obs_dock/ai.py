@@ -6,12 +6,13 @@ the records themselves. A thing of the images before and after an AI result is m
 high; one no result is near says 「AI 該当なし」; the results left are rows and marks of their own (「AI 新規」, violet).
 「継続」 of a matched thing records it where the AI found it, with its AI columns; 「記録」 a new one, 「誤検出」 not a
 thing. A click on one opens the form with what the AI says filled in. The rest (読み直し, the lowest score, 追加学習) is
-in 「AI ▾」. A part of ObservationDock (ui/observation_dock.py).
+in 「AI ▾」. Where the settings file says so (`aiContinuation.checkScore`), the surest matches are 継続 in 「点検して完了」,
+after its window listed them (check_matches, carry_checked). A part of ObservationDock (ui/observation_dock.py).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional, Sequence
 
 from qgis.PyQt.QtGui import QCursor
 from qgis.PyQt.QtWidgets import QInputDialog, QMenu
@@ -22,7 +23,7 @@ except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QAction, QActionGroup
 
 from ...core import time_display
-from ...core.obs.api import CarryOver, Observation, km_text, origin_label, origin_text, path_of, score_text
+from ...core.obs.api import CONTINUED_AT_CHECK, AiMatch, CarryOver, Observation, km_text, origin_label, origin_text, path_of, score_text
 from ..ai_results_feed import BY_HAND, AiResultsFeed
 from ..docks import ask_no, plain_tip
 from ..obs_overlay import AI_COLOR, AI_SURE_COLOR, Mark
@@ -46,8 +47,11 @@ class AiLook:
     records: bool = False
     #: The things of the images before and after a result is matched to (surely, or chosen by hand): object id → row.
     matched: dict[str, int] = field(default_factory=dict)
-    #: Those of them to stand out: matched without asking, by a result as sure as 「確認不要の確信度」.
+    #: Those of them to stand out: matched without asking, by a result as sure as 「確認不要の確信度」 (where the settings
+    #: file has them 継続 in 「点検して完了」: those, `settled`).
     sure: set[str] = field(default_factory=set)
+    #: Those 「点検して完了」 has 継続 by itself (`aiContinuation.checkScore`).
+    settled: set[str] = field(default_factory=set)
     #: The things a result may be, not surely: object id → row.
     maybe: dict[str, int] = field(default_factory=dict)
     #: The results that are none of the things known, the surest first.
@@ -181,7 +185,11 @@ class AiPart:
                 continue
             look.matched[source.object_id] = row
             auto = feed.continued[row].pick
-            if auto is not None and auto.object_id == source.object_id and r.score is not None and r.score >= feed.sure:
+            if auto is None or auto.object_id != source.object_id or r.score is None:
+                continue
+            if look.records and feed.settles(row, source):
+                look.settled.add(source.object_id)
+            if source.object_id in look.settled or feed.check_score(row) is None and r.score >= feed.sure:
                 look.sure.add(source.object_id)
         look.new.sort(key=lambda row: -(feed.rows[row][1].score if feed.rows[row][1].score is not None else -1.0))
         near: dict[str, float] = {}
@@ -237,7 +245,8 @@ class AiPart:
                 tr("\n確信度 {s} 未満の結果は除外中（AI ▾ の「確信度の下限」）").format(s=score_text(feed.least)) if feed.least > 0 else "")
         option, e = feed.option(row, thing), feed.seen(row)
         text = "・".join(x for x in (score_text(feed.rows[row][1].score), km_text(option.distance) if option is not None else "") if x)
-        how = tr("この対象物と一致。「継続」で AI の位置・大きさで記録") if word == tr("AI 一致") else \
+        how = tr("この対象物と一致。「継続」で AI の位置・大きさで記録。そのままでも「点検して完了」の一覧に出て、継続になる（活動・備考は付かない）") \
+            if thing in look.settled else tr("この対象物と一致。「継続」で AI の位置・大きさで記録") if word == tr("AI 一致") else \
             tr("この対象物かもしれない結果（別の行に「AI 新規」としても表示）")
         tip = "\n".join(x for x in (origin_text(e.ai), "・".join(option.reasons) if option is not None else "", how) if x)
         return f"{word} {text}".strip(), tip
@@ -349,8 +358,10 @@ class AiPart:
         self.ai_box.setVisible(on)
         if not on:
             return
-        carried = [c.source for c in getattr(self, "_carry_now", ([], [], ""))[0]]
+        shown, hidden, _text = getattr(self, "_carry_now", ([], [], ""))
+        carried = [c.source for c in shown]
         matched = sum(1 for o in carried if o.object_id in look.matched)
+        settled = len({o.object_id for o in carried if o.object_id in look.settled} - {c.source.object_id for c in hidden})
         none = sum(1 for o in carried if o.object_id in look.none)
         new, everywhere = self._ai_new_shown(), self._ai_new_shown(view=False)
         failed = tr("（一部は取得に失敗）") if feed.problems and feed.total else ""
@@ -363,13 +374,15 @@ class AiPart:
         else:
             out = len(everywhere) - len(new)
             # Those of the image there are none of are left out (everything carried over: 「AI 新規 2」).
-            said = [tr("一致 {m}").format(m=matched)] if look.matched else []
+            said = [tr("一致 {m}").format(m=matched) + (tr("（点検で継続 {k}）").format(k=settled) if settled else "")] if look.matched else []
             said += [tr("新規 {n}").format(n=len(new))] if look.new or not said else []
             said += [tr("該当なし {k}").format(k=none)] if none else []
             text = "AI " + "・".join(said) + (tr("（範囲外の新規 {k}）").format(k=out) if out else "") + failed
         self.ai_label.setText(text)
-        self.ai_label.setToolTip(plain_tip(tr("AI 一致: 前後の画像の対象物と一致した結果（緑は確信度 {s} 以上）\n新規: どの対象物とも一致しない結果\n"
-                                              "該当なし: 近くに AI の結果のない対象物（消失か、AI の見落とし）").format(s=score_text(feed.sure))
+        green = tr("緑は、このまま「点検して完了」を押すと一覧に出て継続になるもの") if feed.checks() else \
+            tr("緑は確信度 {s} 以上").format(s=score_text(feed.sure))
+        self.ai_label.setToolTip(plain_tip(tr("AI 一致: 前後の画像の対象物と一致した結果（{green}）\n新規: どの対象物とも一致しない結果\n"
+                                              "該当なし: 近くに AI の結果のない対象物（消失か、AI の見落とし）").format(green=green)
                                            + (f"\n\n{feed.status}" if feed.status else "")))
         chosen = self._ai_chosen()
         several = len(chosen) > 1
@@ -412,6 +425,77 @@ class AiPart:
         rows = [look.matched[c.source.object_id] for c in self._carried_now(self.book)
                 if c.source.object_id in look.matched and (only is None or only(c))]
         return {e.carry.object_id: e for _row, e in self.feed.entries(rows)[0] if e.carry is not None}
+
+    # ---- 「点検して完了」 (tsudo 2026-12-24: 「一覧を見てから継続」) -----------------------------------
+
+    def check_matches(self, image_id: str, carried: Sequence[CarryOver]) -> tuple[list[AiMatch], str]:
+        """
+        What of the things of the images before and after (`carried`) the AI's results settle in the 点検 of an image
+        (`feed.settles`, not in its 不可範囲), and what the 点検 could not look at ("" for nothing).
+        """
+        feed, book = self.feed, self.book
+        if feed is None or feed.withheld or feed.image_id != image_id or not feed.checks() or \
+                not self.allows("ai_results.import") or book.ai_missing():
+            return [], ""
+        if feed.reading:
+            return [], self.tr("AI の一致による継続（AI の結果を取得中）")
+        self._ai_quiet = True
+        try:
+            feed.follow_book(list(carried))
+        finally:
+            self._ai_quiet = False
+        left = {c.source.object_id for c in carried} - {c.source.object_id for c in book.unseen_carried(list(carried), image_id)}
+        out: dict[str, AiMatch] = {}
+        for row in feed.continued:
+            source, e = feed.chosen_carry(row), feed.seen(row)
+            if source is None or e is None or source.object_id not in left or source.object_id in out or not feed.settles(row, source):
+                continue
+            r, option = feed.rows[row][1], feed.option(row, source.object_id)
+            out[source.object_id] = AiMatch(source.object_id, source.id, r.tag, source.object_name, source.kind, r.score, option.distance, e.lon, e.lat)
+        return list(out.values()), ""
+
+    def carry_checked(self, image_id: str, matches: Sequence[AiMatch], then: Callable[[], None], failed: Callable[[str], None],
+                      again: Callable[[], None]) -> None:
+        """
+        What the person let through in the 点検's list recorded as 継続 (点検で自動継続: nobody looked at each), then `then`;
+        `failed` with why it was not saved. `again`: the results or the records changed while the list was looked at (what
+        it said does not hold): the 点検 once more.
+        """
+        feed, book = self.feed, self.book
+        carried = book.carried_for(image_id)
+        now, _unread = self.check_matches(image_id, carried)
+        open_things = {c.source.object_id for c in carried}
+        same = {(m.object_id, m.result) for m in now}
+        # (Recorded meanwhile, by oneself or someone else: nothing left to do for it.)
+        wanted = {m.object_id: m for m in matches if m.object_id in open_things}
+        if any((m.object_id, m.result) not in same for m in wanted.values()):
+            self.say(self.tr("AI の結果か記録が変わったため、点検をやり直し"))
+            again()
+            return
+        if not wanted:
+            then()
+            return
+        tags = {m.result for m in wanted.values()}
+        made, _skipped, _wrong = feed.entries([i for i, (_s, r) in enumerate(feed.rows) if r.tag in tags])
+        made = [(row, e) for row, e in made if e.carry is not None and e.carry.object_id in wanted]
+        for _row, e in made:
+            e.ai = replace(e.ai, continuation=CONTINUED_AT_CHECK)
+        entries = [e for _row, e in made]
+
+        def after(saved) -> None:
+            if not saved:
+                failed(book.status)
+                return
+            feed.mark_recorded(made, saved)
+            then()
+
+        self.do(self.tr("AI の一致を継続"), lambda b: b.add_many(entries, image=image_id, done=self.tr("AI の一致で {n} の対象物を継続").format(n=len(entries))),
+                after, failed=failed)
+
+    def show_match(self, m: AiMatch) -> None:
+        """One chosen in the 点検's list: the map on where the AI found it, its row chosen."""
+        self._center_on(m.lon, m.lat)
+        self.show_row(f"c:{m.object_id}")
 
     def record_new(self, ask: bool = True) -> list:
         """「新規を記録」 (those the list shows), 「選択を記録」 with several chosen: many asked about first."""

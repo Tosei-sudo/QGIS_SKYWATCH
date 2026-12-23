@@ -6,7 +6,10 @@
   (core/obs/self_check.py), each finding shown on the map when chosen. No
   finding: 「完了」 (Enter); some: 「このまま完了」 with why (kept with the
   完了), or 「取消」 to put them right first (Esc, and Enter: a key pressed by
-  habit does not let them through).
+  habit does not let them through). First the things the AI's results settle
+  (`aiContinuation.checkScore`, tsudo 2026-12-24 「一覧を見てから継続」), the least
+  sure first, each shown on the map when chosen: 継続 with the 完了 unless
+  taken out (then 未処理, a finding again).
 - OpenWorkDialog: one's 担当 not closed (作業中・保留) — asked before
   recording on another image (each closed first: 点検して完了・ほかの人に
   渡す・手放す; 保留 is not closing), and at the start (QGIS closed half way:
@@ -23,7 +26,7 @@ from typing import Callable, Optional, Sequence
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
-    QDialog, QDialogButtonBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
+    QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
     QVBoxLayout, QWidget,
 )
 
@@ -53,7 +56,7 @@ def _bold(label: QLabel) -> QLabel:
 
 
 class CheckDialog(QDialog):
-    """「点検: <画像>」: the findings, then 完了 / このまま完了 / 取消."""
+    """「点検: <画像>」: what goes 継続 by the AI's results, the findings, then 完了 / このまま完了 / 取消."""
 
     def __init__(self, result, parent: Optional[QWidget] = None, show: Optional[Callable] = None, look_only: bool = False):
         super().__init__(parent)
@@ -65,25 +68,30 @@ class CheckDialog(QDialog):
         self.setWindowTitle(self.tr("点検: {name}").format(name=result.image_name or result.image_id))
         self.setMinimumWidth(520)
         layout = QVBoxLayout(self)
-        n = len(result.findings)
-        if n:
-            lead = self.tr("注意 {n} 件。選ぶと地図で表示。直してから完了するか、理由を書いてこのまま完了").format(n=n)
-        elif look_only and not result.skipped:
-            lead = self.tr("注意なし（自分の記録 {n} 件を点検）").format(n=result.own_records)
-        else:
-            lead = self.tr("注意なし（自分の記録 {n} 件を点検）。完了可能").format(n=result.own_records)
-        self.lead = _bold(plain_label(QLabel(lead)))
+        self.matches_label = _bold(plain_label(QLabel()))
+        self.matches_all = QCheckBox(self.tr("すべて"))
+        self.matches_all.setToolTip(self.tr("一覧のすべてを継続にする・すべて外す"))
+        head = QHBoxLayout()
+        head.addWidget(self.matches_label, 1)
+        head.addWidget(self.matches_all)
+        layout.addLayout(head)
+        self.matches = QListWidget()
+        self.matches.setToolTip(self.tr("前後の画像の対象物と、確信度の高い AI の結果が一致したもの。選ぶと地図で表示。\n"
+                                        "チェックを外したものは継続にせず、未処理のまま残る"))
+        for m in result.matches:
+            item = QListWidgetItem(m.text)
+            item.setData(Qt.ItemDataRole.UserRole, m)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked)
+            self.matches.addItem(item)
+        for w in (self.matches_label, self.matches_all, self.matches):
+            w.setVisible(bool(result.matches))
+        layout.addWidget(self.matches, 2)
+        self.lead = _bold(plain_label(QLabel()))
         layout.addWidget(self.lead)
         self.findings = QListWidget()
         # A long finding (ありえない移動 says when and who) wraps rather than runs off to the right.
         self.findings.setWordWrap(True)
-        for f in result.findings:
-            item = QListWidgetItem(f"［{f.label}］ {f.text}")
-            item.setToolTip(plain_tip(f.text))
-            item.setData(Qt.ItemDataRole.UserRole, f)
-            item.setForeground(QColor("#b45309"))
-            self.findings.addItem(item)
-        self.findings.setVisible(bool(n))
         self.findings.currentItemChanged.connect(lambda item, _before: self._chosen(item))
         layout.addWidget(self.findings, 1)
         if result.skipped:
@@ -98,21 +106,77 @@ class CheckDialog(QDialog):
         reason_row.addWidget(self.reason_label)
         reason_row.addWidget(self.reason, 1)
         layout.addLayout(reason_row)
-        for w in (self.reason_label, self.reason):
-            w.setVisible(bool(n))
         buttons = QDialogButtonBox()
-        self.done_button = QPushButton(self.tr("このまま完了") if n else self.tr("完了"))
+        self.done_button = QPushButton()
         self.done_button.setAutoDefault(False)
         buttons.addButton(self.done_button, QDialogButtonBox.ButtonRole.AcceptRole)
         self.cancel_button = buttons.addButton(self.tr("閉じる") if look_only else CANCEL, QDialogButtonBox.ButtonRole.RejectRole)
         self.cancel_button.setAutoDefault(False)
-        # Enter: 完了 when nothing was found; else 取消 (the findings are not let through by habit); 点検だけ: closed.
-        (self.cancel_button if n or look_only else self.done_button).setDefault(True)
-        if not n and not look_only:
-            theme.tint(self.done_button, CHECK_STYLE)
+        # Enter: 完了 when nothing was found; else 取消 (neither the findings nor the AI's matches are let through by habit);
+        # 点検だけ: closed.
+        (self.done_button if result.clean and not look_only else self.cancel_button).setDefault(True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        #: What the 点検 comes to as the list is checked now.
+        self.settled = result
+        self._settle()
+        if result.matches:
+            self.resize(640, 480)  # (two lists)
+        self.matches.itemChanged.connect(lambda _item: self._settle())
+        self.matches.currentItemChanged.connect(lambda item, _before: self._chosen(item))
+        self.matches_all.clicked.connect(lambda _on=False: self._check_all())
+
+    def _match_items(self) -> list[QListWidgetItem]:
+        return [self.matches.item(i) for i in range(self.matches.count())]
+
+    def _check_all(self) -> None:
+        """「すべて」: all of the matches in the list, or none when all are."""
+        items = self._match_items()
+        on = any(i.checkState() != Qt.CheckState.Checked for i in items)
+        self.matches.blockSignals(True)
+        try:
+            for i in items:
+                i.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+        finally:
+            self.matches.blockSignals(False)
+        self._settle()
+
+    def _settle(self) -> None:
+        """The findings, the words and the buttons as the matches are checked now."""
+        checked = [i.data(Qt.ItemDataRole.UserRole).object_id for i in self._match_items() if i.checkState() == Qt.CheckState.Checked]
+        self.settled = result = self.result.settle(checked)
+        n, k = len(result.findings), len(result.matches)
+        self.matches_label.setText(self.tr("AI の一致で継続にする {k} 件（確信度の低い順）。選ぶと地図で表示、違うものはチェックを外す").format(k=k))
+        self.matches_all.setCheckState(Qt.CheckState.Checked if k == self.matches.count() else
+                                       Qt.CheckState.PartiallyChecked if k else Qt.CheckState.Unchecked)
+        if n:
+            lead = self.tr("注意 {n} 件。選ぶと地図で表示。直してから完了するか、理由を書いてこのまま完了").format(n=n)
+        elif self.result.matches:
+            lead = self.tr("ほかに注意なし（自分の記録 {n} 件を点検）").format(n=result.own_records)
+        elif self.look_only and not result.skipped:
+            lead = self.tr("注意なし（自分の記録 {n} 件を点検）").format(n=result.own_records)
+        else:
+            lead = self.tr("注意なし（自分の記録 {n} 件を点検）。完了可能").format(n=result.own_records)
+        self.lead.setText(lead)
+        self.findings.blockSignals(True)
+        try:
+            self.findings.clear()
+            for f in result.findings:
+                item = QListWidgetItem(f"［{f.label}］ {f.text}")
+                item.setToolTip(plain_tip(f.text))
+                item.setData(Qt.ItemDataRole.UserRole, f)
+                item.setForeground(QColor("#b45309"))
+                self.findings.addItem(item)
+        finally:
+            self.findings.blockSignals(False)
+        for w in (self.findings, self.reason_label, self.reason):
+            w.setVisible(bool(n))
+        if k:
+            self.done_button.setText((self.tr("{k} 件を継続して、このまま完了") if n else self.tr("{k} 件を継続して完了")).format(k=k))
+        else:
+            self.done_button.setText(self.tr("このまま完了") if n else self.tr("完了"))
+        theme.tint(self.done_button, CHECK_STYLE if not n and not self.look_only else "")
 
     def _chosen(self, item: Optional[QListWidgetItem]) -> None:
         if item is not None and self._show is not None:
@@ -122,7 +186,7 @@ class CheckDialog(QDialog):
     def note(self) -> str:
         """What the 完了 keeps: the findings counted, and why it went 完了 with them."""
         reason = self.reason.text().strip()
-        return self.result.summary() + (self.tr("。理由: {r}").format(r=reason) if reason else "")
+        return self.settled.summary() + (self.tr("。理由: {r}").format(r=reason) if reason else "")
 
 
 class OpenWorkDialog(QDialog):

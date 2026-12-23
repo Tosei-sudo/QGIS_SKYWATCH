@@ -24,6 +24,7 @@ from qgis.core import (  # noqa: E402
     QgsProject, QgsRasterLayer, QgsVectorLayer,
 )
 
+from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
 from mikage.core.obs.model import Observation, default_taxonomy  # noqa: E402
 from mikage.core.obs.taxonomy import Taxon  # noqa: E402
 from mikage.processing_provider.pixel_box_algorithm import last_result  # noqa: E402
@@ -207,6 +208,17 @@ def test_a_record_not_measured_takes_its_class_sizes_upright_or_is_left_out(prov
     assert by_id["r2"]["properties"]["size_from"] == "既定" and by_id["r2"]["properties"]["length_px"] == pytest.approx(20, abs=0.5)
     _, by_id, _, algorithm = export([layer], tmp_path / "measured.geojson", UNMEASURED=1)
     assert by_id == {} and last_result().skipped == {"長さを測っていない記録": 2}
+
+
+def test_what_the_ai_alone_says_is_written_and_marked(provider, tmp_path):
+    layer = add(utm_image(tmp_path / "a.tif"))
+    lon, lat = lonlat(50, 60)
+    base = record(0, "a.tif", lon, lat, length=20.0, heading=45.0)
+    ai = AiOrigin("AI検出", "検出", "9", 0.95, continuation="点検で自動継続")
+    provider.set_book(lambda: Book([base, replace(base, id="ai", ai=ai)]))
+    _, by_id, _, _algorithm = export([layer], tmp_path / "out.geojson")
+    assert {k: v["properties"]["ai_continuation"] for k, v in by_id.items()} == {"r0": "", "ai": "点検で自動継続"}
+    assert last_result().unlooked == 1
 
 
 def test_records_left_out(provider, tmp_path):

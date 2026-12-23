@@ -31,7 +31,7 @@ from typing import Collection, Optional, Sequence
 
 from ..core.ai.api import METRES_PER_DEGREE, footprint, kind_path, object_size
 from ..core.ai.api import METRE_DIGITS, PixelRect, box_properties, feature, turned_box, upright_box
-from ..core.obs.api import quantity_of
+from ..core.obs.api import quantity_of, unlooked
 from .pixel_place import Placement, choose
 from .shift_io import PIXEL_GRID
 
@@ -82,6 +82,8 @@ class Written:
     sizes: dict[str, int] = field(default_factory=dict)
     #: Features without a polygon (an image placed nowhere, a corner its model cannot reach).
     unplaced: int = 0
+    #: Features of records the AI alone says are there (`ai_continuation` 点検で自動継続).
+    unlooked: int = 0
 
     def skip(self, why: str) -> None:
         self.skipped[why] = self.skipped.get(why, 0) + 1
@@ -166,6 +168,8 @@ def records_as_features(records, files: Sequence[ImageFile], taxonomy, wanted=No
     one box is not 30 cars), those `wanted` (kind → bool) refuses, those not
     measured when `measured_only`, and those whose pixel cannot be found.
     `carried`: the ids of the records whose place is another image's (file_for).
+    One the AI alone says (点検で自動継続) is written, marked in `ai_continuation`: left out, the
+    thing would be taught as background by who does not know of it.
     """
     out = Written()
     by_image: dict[str, list[ImageFile]] = {}
@@ -223,11 +227,13 @@ def records_as_features(records, files: Sequence[ImageFile], taxonomy, wanted=No
             "image_time": _iso(o.image_time),
             "activity": o.activity,
             "confidence": o.confidence,
+            "ai_continuation": o.ai.continuation if o.ai is not None else "",
             "satellite": getattr(o, "satellite", "") or "",
             "recorded_by": o.recorded_by,
             "lon": round(o.lon, 8),
             "lat": round(o.lat, 8),
         }
+        out.unlooked += unlooked(o.ai)
         out.features.append(feature(properties, ring))
         out.positions[position_from] = out.positions.get(position_from, 0) + 1
         out.sizes[size.source] = out.sizes.get(size.source, 0) + 1
