@@ -197,6 +197,10 @@ class AiPart:
                      if o.object_id not in look.matched and o.object_id not in look.maybe and root_of(o.kind) in found - {""}}
         return look
 
+    def _ai_lists(self) -> bool:
+        """Whether the image has AI results (or something they are read from): shown with the records."""
+        return self._ai_now().on and bool(self.feed.total or self.feed.reading or self.feed.sources())
+
     def _ai_row(self, tag: str) -> Optional[int]:
         """The feed's row of a result (its tag), None when it is no longer listed."""
         feed = self.feed
@@ -257,8 +261,8 @@ class AiPart:
                     actions.append((tr("継続…"), tr("前後の画像の対象物の継続として記録（選ぶ）"), lambda t=r.tag: self._ask_continue(t)))
                 actions.append((tr("誤検出"), tr("誤検出として記録（追加学習では背景として学習。記録した誤検出の行を削除すると取り消し）"),
                                 lambda t=r.tag: self.reject_found([t])))
-            self._row([e.object or tr("AI 新規"), e.kind, e.activity, *extra, measure(e), e.note, origin_label(e.ai), "",
-                       time_display.text(r.detected_at) if r.detected_at is not None else "", ""],
+            self._row(self._laid([e.object or tr("AI 新規"), e.kind, e.activity, *extra, measure(e), e.note, origin_label(e.ai), "",
+                       time_display.text(r.detected_at) if r.detected_at is not None else "", ""]),
                       lambda t=r.tag: self.open_found(t), style="ai", buttons=self._small(*actions) if actions else None, key=f"r:{r.tag}")
             self._origin_tip(origin_text(e.ai))
         if len(rows) > ROWS_MAX:
@@ -341,7 +345,7 @@ class AiPart:
     def _render_ai_bar(self) -> None:
         """「AI 一致 12・新規 3」 with 「新規を記録」 and 「AI ▾」, while the image has results (or something they are read from)."""
         tr, feed, look = self.tr, self.feed, self._ai_now()
-        on = look.on and bool(feed.total or feed.reading or feed.sources())
+        on = self._ai_lists()
         self.ai_box.setVisible(on)
         if not on:
             return
@@ -358,8 +362,11 @@ class AiPart:
             text = tr("AI の結果はすべて記録済み") + failed
         else:
             out = len(everywhere) - len(new)
-            text = tr("AI 一致 {m}・新規 {n}").format(m=matched, n=len(new)) + (tr("・該当なし {k}").format(k=none) if none else "") + (
-                tr("（範囲外の新規 {k}）").format(k=out) if out else "") + failed
+            # Those of the image there are none of are left out (everything carried over: 「AI 新規 2」).
+            said = [tr("一致 {m}").format(m=matched)] if look.matched else []
+            said += [tr("新規 {n}").format(n=len(new))] if look.new or not said else []
+            said += [tr("該当なし {k}").format(k=none)] if none else []
+            text = "AI " + "・".join(said) + (tr("（範囲外の新規 {k}）").format(k=out) if out else "") + failed
         self.ai_label.setText(text)
         self.ai_label.setToolTip(plain_tip(tr("AI 一致: 前後の画像の対象物と一致した結果（緑は確信度 {s} 以上）\n新規: どの対象物とも一致しない結果\n"
                                               "該当なし: 近くに AI の結果のない対象物（消失か、AI の見落とし）").format(s=score_text(feed.sure))
@@ -576,8 +583,9 @@ class AiPart:
         row = look.matched.get(o.object_id)
         if row is None:
             return o, "", "", None
-        e, score = self.feed.seen(row), score_text(self.feed.rows[row][1].score)
-        note, color = f"・AI {score}".rstrip(), AI_SURE_COLOR if o.object_id in look.sure else ""
+        e, sure = self.feed.seen(row), o.object_id in look.sure
+        # A sure one is told by its colour (ships side by side: the names are close enough), the others by their score.
+        note, color = "" if sure else f"・AI {score_text(self.feed.rows[row][1].score)}".rstrip(), AI_SURE_COLOR if sure else ""
         if not look.records:
             return o, color, note, None
         shown = replace(o, lon=e.lon, lat=e.lat, length=e.length if e.length is not None else o.length,

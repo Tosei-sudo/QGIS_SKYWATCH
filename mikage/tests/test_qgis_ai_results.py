@@ -139,8 +139,8 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     obs = p.api.observation_dock
     obs.render()
     [row] = [r for r, key in enumerate(obs._row_keys) if key == f"o:{o.id}"]
-    assert obs.table.horizontalHeaderItem(5).text() == "出どころ" and obs.table.item(row, 5).text() == "外部AI 0.90"
-    assert obs.table.item(row, 5).toolTip() == "外部AI（確信度 0.90・船舶検出 #d-1）"
+    assert obs.table.horizontalHeaderItem(1).text() == "出どころ" and obs.table.item(row, 1).text() == "外部AI 0.90"
+    assert obs.table.item(row, 1).toolTip() == "外部AI（確信度 0.90・船舶検出 #d-1）"
     obs.open_form(o.lon, o.lat, editing=o)
     assert obs.origin_text.isVisibleTo(obs.detail_page) and obs.origin_text.text() == "外部AI（確信度 0.90・船舶検出 #d-1）"
     obs.close_form()

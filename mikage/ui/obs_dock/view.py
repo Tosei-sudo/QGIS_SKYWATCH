@@ -336,9 +336,10 @@ class ViewPart:
         # 可動部 (2026-12-01): a column of its own while a record of this image says some.
         with_parts = any(o.parts for o in here)
         extra = [""] if with_parts else []
-        self._origin_column = 6 if with_parts else 5
-        self._set_head(tr("対象物"), tr("種別"), tr("活動"), *([tr("可動部")] if with_parts else []), tr("長さ（× 幅）・向き"), tr("備考"),
-                       tr("出どころ"), tr("記録者"), tr("更新"), "", rows=len(here) + len(carried) + len(found or []) + len(areas))
+        # 出どころ next to the name while there are AI results to read there (at the dock's usual width the rest is off to the right).
+        self._origin_from, self._origin_first = 6 if with_parts else 5, self._ai_lists()
+        self._set_head(*self._laid([tr("対象物"), tr("種別"), tr("活動"), *([tr("可動部")] if with_parts else []), tr("長さ（× 幅）・向き"), tr("備考"),
+                       tr("出どころ"), tr("記録者"), tr("更新"), ""]), rows=len(here) + len(carried) + len(found or []) + len(areas))
 
         def parts(o: Observation) -> list:
             if not with_parts:
@@ -364,27 +365,27 @@ class ViewPart:
             # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
             # 候補の種別 (2026-12-10) while not settled, or when found out to be none of them: 「護衛艦（候補: あさぎり型・むらさめ型）」.
             kind = kind_label(o) + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
-            self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o, o.id in away)), *parts(o), measure(o), o.note,
-                       origin_label(o.ai) or self._ai_origin_here(o), self._made_by(o), self._updated(o), ""],
+            self._row(self._laid([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o, o.id in away)), *parts(o),
+                                  measure(o), o.note, origin_label(o.ai) or self._ai_origin_here(o), self._made_by(o), self._updated(o), ""]),
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),
                       style="deleted" if gone else "unseen" if o.unseen else "", buttons=buttons, records=[] if gone else [o], reported=o.id in self.reported,
                       waiting=o.id in waiting, sending=o.id in sending, key=f"o:{o.id}")
             self._origin_tip(origin_text(o.ai))
         hidden_ids = {id(c) for c in hidden or []}
-        sure = self._ai_now().sure
+        ai = self._ai_now()
         for c in carried:
             s = c.source
             # A thing of an image after only (not come yet): 「不在」, not 「消失」 (tsudo 2026-12-18).
             absent = (tr("不在"), tr("この画像での不在（まだ来ていない）を記録")) if c.side == "after" else (tr("消失"), tr("この画像での消失を記録"))
-            buttons = self._small((tr("継続"), tr("この画像でも継続として記録"), lambda s=s: self.carry(s.object_id, True)),
+            buttons = self._small((tr("継続"), tr("AI が見つけた位置・大きさで継続として記録") if ai.records and s.object_id in ai.matched else
+                                  tr("この画像でも継続として記録"), lambda s=s: self.carry(s.object_id, True)),
                                  (*absent, lambda s=s: self.carry(s.object_id, False)))
             side = tr("前") if c.side == "before" else tr("後")
             said, tip = self._ai_origin(s)
-            self._row([s.object_name + quantity_mark(s), s.kind, f"{s.activity}（{side}の画像 {time_display.text(s.image_time)}）", *extra, measure(s),
-                       tr("不可範囲内（記録なし）") if id(c) in hidden_ids else "",
-                       said, s.recorded_by, "", ""],
+            self._row(self._laid([s.object_name + quantity_mark(s), s.kind, f"{s.activity}（{side}の画像 {time_display.text(s.image_time)}）", *extra,
+                                  measure(s), tr("不可範囲内（記録なし）") if id(c) in hidden_ids else "", said, s.recorded_by, "", ""]),
                       lambda s=s: self._open_row(s, source=s),
-                      style="unseen" if id(c) in hidden_ids else "sure" if s.object_id in sure else "ghost", buttons=buttons, key=f"c:{s.object_id}")
+                      style="unseen" if id(c) in hidden_ids else "sure" if s.object_id in ai.sure else "ghost", buttons=buttons, key=f"c:{s.object_id}")
             self._origin_tip(tip)
         self._ai_rows(found or [], extra, measure)
         for a in areas:
@@ -393,7 +394,7 @@ class ViewPart:
             buttons = self._small((tr("復元"), tr("削除した{what}を復元").format(what=what), lambda a=a: self.restore_areas([a]))) if gone else \
                 self._small((tr("削除"), tr("この不可範囲を削除（中の「不可」の記録も削除）") if a.unseen else tr("この誤検出を削除（誤検出の判定を取り消し）"),
                              lambda a=a: self.remove_areas([a])))
-            self._row([area_label(a), "", "", *extra, "", a.note, origin_label(a.ai), a.recorded_by, time_display.text(a.updated_at), ""],
+            self._row(self._laid([area_label(a), "", "", *extra, "", a.note, origin_label(a.ai), a.recorded_by, time_display.text(a.updated_at), ""]),
                       lambda a=a: self._fit_area(a), style="deleted" if gone else "unseen" if a.unseen else "area", buttons=buttons, key=f"a:{a.id}")
             self._origin_tip(origin_text(a.ai))
         self._end_rows()
@@ -403,9 +404,15 @@ class ViewPart:
                        tr("自分の記録なし。「自分の記録のみ」を外すと全員の記録を表示") if mine else
                        tr("該当する記録なし（大分類の絞り込み中）") if self.class_filter else tr("記録なし。「クリック記録」を押して地図をクリック")])
 
+    def _laid(self, cells: list) -> list:
+        """A row's cells (the list's names) in the order shown: 出どころ after the name while there are AI results."""
+        if self._origin_first:
+            cells.insert(1, cells.pop(self._origin_from))
+        return cells
+
     def _origin_tip(self, text: str) -> None:
         """The 出どころ cell of the row just added says all of it when pointed at (the model, the score, the result's id)."""
-        item = self.table.item(self._rows_filled - 1, getattr(self, "_origin_column", 5)) if text else None
+        item = self.table.item(self._rows_filled - 1, 1 if self._origin_first else self._origin_from) if text else None
         if item is not None:
             item.setToolTip(plain_tip(text))
 

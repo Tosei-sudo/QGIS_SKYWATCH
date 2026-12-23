@@ -4,23 +4,30 @@ matched to says so in 出どころ, is green and drawn where the AI found it, an
 columns; one no result is near says 「AI 該当なし」; the results left are rows and marks of their own, recorded as they
 are, looked at in the form first, or judged wrong.
 """
+import threading
+
 import pytest
 
 pytest.importorskip("qgis.core")
 
 from mikage.core.obs.flows import living  # noqa: E402
+from mikage.tests.fake_esri import FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_ai_results import APP, open_catalog_image, plugin  # noqa: E402,F401 (the fixture)
+from mikage.tests.test_qgis_observations import FIELDS, TYPES  # noqa: E402
+from mikage.tests.test_qgis_observations import URL as RECORDS  # noqa: E402
 from mikage.ui.obs_dock.common import AI_SURE_ROW  # noqa: E402
 from mikage.ui.obs_overlay import AI_COLOR, AI_SURE_COLOR  # noqa: E402
 
-ORIGIN = 5
+#: 出どころ, next to the name while there are AI results.
+ORIGIN = 1
 
 
 def rows(dock) -> dict:
     """The list: each row's key → (what it is of, 出どころ, its buttons)."""
     t = dock.table
-    return {key: (t.item(r, 0).text(), t.item(r, ORIGIN).text() if t.item(r, ORIGIN) else "",
+    at = next(c for c in range(t.columnCount()) if t.horizontalHeaderItem(c).text() == "出どころ")
+    return {key: (t.item(r, 0).text(), t.item(r, at).text() if t.item(r, at) else "",
                   [b.text for b in (dock.row_buttons._rows[r] if r < len(dock.row_buttons._rows) else [])])
             for r, key in enumerate(dock._row_keys)}
 
@@ -78,7 +85,7 @@ def test_the_list_and_the_map_say_what_the_ai_found_of_each_thing(second):
     # On the map: where the AI found it, with its score; the new one in violet.
     marks = {m.key: m for m in dock.scene().marks}
     m = marks[next(c.source.id for c in dock.book.carried() if c.source.object_id == ship.object_id)]
-    assert (m.role, m.label, m.halo) == ("ghost", "第一丸・AI 0.90", AI_SURE_COLOR) and m.lon > ship.lon and m.outline
+    assert (m.role, m.label, m.halo) == ("ghost", "第一丸", AI_SURE_COLOR) and m.lon > ship.lon and m.outline
     assert marks[near.id].halo is None and (marks[near.id].lon, marks[near.id].label) == (near.lon, "第二丸")
     new = marks[d3[2:]]
     assert (new.role, new.color, new.label) == ("ai", AI_COLOR, "船舶・AI 0.80") and len(new.outline) >= 4
@@ -109,7 +116,7 @@ def test_all_carried_over_at_once_go_where_the_ai_found_them(second):
     assert here[ship.object_id].ai.result_id == "d-4" and here[near.object_id].ai is None and here[far.object_id].lon == far.lon
     assert dock.status.text() == "3 の対象物を継続として記録（うち AI の一致 1 件）"
     assert wait_for(lambda: settled(dock))
-    assert dock.ai_label.text() == "AI 一致 0・新規 1"
+    assert dock.ai_label.text() == "AI 新規 1"
     # Taken back: matched again.
     dock.remove([here[ship.object_id]])
     assert rows(dock)[f"c:{ship.object_id}"][1].startswith("AI 一致 0.90")
@@ -212,14 +219,14 @@ def test_the_scores_set_in_the_menu_are_followed(second):
     next(a for a in dock.ai_least_menu.actions() if a.text() == "0.90").trigger()
     assert wait_for(lambda: settled(dock))
     # (The list keeps to the map's view, on the ship now: the others are not counted.)
-    assert d3 not in rows(dock) and dock.ai_label.text() == "AI 一致 1・新規 0"
+    assert d3 not in rows(dock) and dock.ai_label.text() == "AI 一致 1"
 
 
 def test_only_the_new_results_in_view_are_recorded_at_once(second):
     """「一覧は地図の表示範囲の記録だけ」: the buttons say so, as 「範囲内を継続」 does."""
     _p, dock, _ship, _near, _far = second
     dock.unmatch([c.source.object_id for c in dock.book.carried()])
-    assert dock.ai_label.text().startswith("AI 一致 0・新規 2")
+    assert dock.ai_label.text().startswith("AI 新規 2")
     d3 = key_of(dock, "d-3")
     dock.feed.zoom_to([next(i for i, (_s, r) in enumerate(dock.feed.rows) if r.key == "d-3")])
     dock._view_flush()
@@ -262,6 +269,7 @@ def test_nothing_of_the_ai_while_withheld(second):
     p.api.ai_results.withhold("練習中")
     assert wait_for(lambda: dock.ai_box.isHidden())
     assert rows(dock)[f"c:{ship.object_id}"][1] == "" and not any(k.startswith("r:") for k in rows(dock))
+    assert dock.table.horizontalHeaderItem(1).text() == "種別"
     p.api.ai_results.withhold("")
     assert wait_for(lambda: len(dock.feed.rows) == 2 and settled(dock))
     assert rows(dock)[f"c:{ship.object_id}"][1].startswith("AI 一致")
@@ -274,3 +282,39 @@ def test_going_back_to_an_image_shows_its_results(second):
     # The car a table names, the weak ship; the ship recorded says where it came from.
     shown = rows(dock)
     assert {k[:2] for k in shown} == {"o:", "r:"} and "トラックA" in {v[0] for v in shown.values()}
+
+
+@pytest.mark.parametrize("plugin", [{"top": {"observationStores": [{"label": "共有", "url": RECORDS}]}}], indirect=True)
+def test_on_a_shared_store_a_match_carried_over_is_listed_at_once_and_sent_behind(plugin):  # noqa: F811
+    p, iface, tmp_path = plugin
+    dock, esri = p.api.observation_dock, p.context.esri().transport
+    texts = ("SOURCE", "AI_LAYER", "AI_RESULT_ID", "AI_MODEL", "AI_CONTINUATION")
+    layer = esri.add_layer(RECORDS, FakeLayer({**{n: TYPES.get(n, "esriFieldTypeString") for n in (*FIELDS, *texts)},
+                                               "WIDTH_M": "esriFieldTypeDouble", "AI_SCORE": "esriFieldTypeDouble", "AI_DETECTED_AT": "esriFieldTypeDate"}))
+
+    def still() -> bool:
+        return settled(dock) and dock.book.loaded and not dock._running and not dock._queue and not dock.sending_ids()
+
+    iface.setActiveLayer(open_catalog_image(tmp_path, "IMG1"))
+    assert wait_for(lambda: dock.book.current is not None and dock.book.current.id == "IMG1" and len(dock.feed.rows) == 3 and still())
+    dock.record_found([dock.feed.rows[0][1].tag])
+    assert wait_for(lambda: len(layer.rows) == 1 and still())
+    [ship] = living(dock.book.records)
+    iface.setActiveLayer(open_catalog_image(tmp_path, "IMG2"))
+    assert wait_for(lambda: dock.book.current.id == "IMG2" and len(dock.feed.rows) == 2 and still())
+
+    # The server slow to save: what 「継続」 records is there at once, 送信中, and is no match left to carry over.
+    go, answer = threading.Event(), esri.answer
+    esri.answer = lambda url, form: (go.wait(10) if url.endswith("applyEdits") else None, answer(url, form))[1]
+    try:
+        press(dock, f"c:{ship.object_id}", "継続")
+        [o] = [o for o in living(dock.book.records) if o.image_id == "IMG2"]
+        assert dock.sending_ids() == {o.id} and len(layer.rows) == 1
+        assert (o.object_id, o.ai.result_id, o.ai.continuation) == (ship.object_id, "d-4", "自動継続")
+        assert f"o:{o.id}" in rows(dock) and f"c:{ship.object_id}" not in rows(dock)
+    finally:
+        go.set()
+    assert wait_for(lambda: len(layer.rows) == 2 and still())
+    sent = layer.rows[1]["attributes"]
+    assert (sent["IMAGE_ID"], sent["AI_RESULT_ID"], sent["AI_SCORE"], sent["AI_CONTINUATION"]) == ("IMG2", "d-4", 0.9, "自動継続")
+    assert rows(dock)[f"o:{o.id}"][1] == "外部AI 0.90" and dock.ai_label.text() == "AI 新規 1"
