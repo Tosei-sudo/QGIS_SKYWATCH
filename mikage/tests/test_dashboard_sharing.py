@@ -111,6 +111,17 @@ def test_shared_with_teams_and_people(table):
     assert ok(suzuki.handle("GET", "/one", {"id": [own["id"]]}, None))["item"]["members"] == []
 
 
+def test_layouts_name_what_is_shared_with_the_asker(table):
+    """影響範囲: `/layouts` hides the title of somebody else's own dashboard, not of one shared with the asker."""
+    fake, _layer = table
+    suzuki, yamada = of(fake, "suzuki"), of(fake, "yamada")
+    given, own = (suzuki.handle("POST", "/save", {}, {"title": t, "shared": False, "layout": LAYOUT})[1]["item"] for t in ("班の様子", "下書き"))
+    share(suzuki, given, [{"kind": "user", "name": "yamada", "role": "view"}])
+    got = {x["id"]: x for x in yamada.handle("GET", "/layouts", {}, None)[1]["items"]}
+    assert got[given["id"]]["title"] == "班の様子" and "hidden" not in got[given["id"]]
+    assert got[own["id"]]["title"] == "" and got[own["id"]]["hidden"] and got[own["id"]]["members"] == []
+
+
 def test_who_may_edit_saves_it_and_the_rest_is_the_owner_s(table):
     fake, layer = table
     fake.add_layer(ROOT + "2", FakeLayer(dict(REVISIONS), "esriGeometryNull"))

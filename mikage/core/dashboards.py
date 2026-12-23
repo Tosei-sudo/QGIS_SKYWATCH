@@ -31,6 +31,10 @@ on one screen; MIKAGE keeps each dashboard as one row of the settings file's
   (core/dashboard_comments.py, core/dashboard_revisions.py): without one the
   page has no button for it. Everyone who can open a dashboard comments on it;
   each save leaves its version. Both go when the dashboard is deleted.
+* 影響範囲 (tsudo 2026-12-23, card 「2 つとも作る」): the page tries every
+  dashboard's queries on empty tables without a column, to say what a change
+  of it breaks; GET `/layouts` gives them all with their layouts. Another
+  person's own (SHARED 0) comes with its owner alone (`hidden`: no title).
 
 Plain Python (the plugin and `python3 -m mikage.core.analysis_server` give the
 environment: the table, a client, the user name).
@@ -63,6 +67,8 @@ NEEDED = ("id", "title", "layout", "owner")
 LAYOUT_FORMAT = "mikage-dashboard"
 #: The most dashboards listed.
 LIMIT = 5000
+#: The dashboards read at once with their layouts (a layout is up to some 100 KB).
+LAYOUT_PAGE = 100
 #: The most of a title and a description (the table's own length when shorter).
 TITLE_MAX, DESCRIPTION_MAX = 255, 1000
 #: The most shapes 「MIKAGE の地図で見る」 takes at once (as many as 「受け取った図形」 shows: the page sends the first ones).
@@ -117,7 +123,7 @@ class DashboardEnv(Protocol):
 class Dashboards:
     """
     The page's `mikage/dashboards/…` (core/analysis_server.py): GET `/list`,
-    GET `/one?id=`, POST `/save` {id? or newId?, title, description, shared,
+    GET `/layouts` (影響範囲), GET `/one?id=`, POST `/save` {id? or newId?, title, description, shared,
     layout, revision, changes?}, POST `/delete` {id, revision}, POST `/show` {title, shapes};
     共有: POST `/share` {id, members: [{kind, name, role}], shared}, POST `/owner` {id, owner}
     (each answers the dashboard without its layout; neither counts as a save);
@@ -135,6 +141,7 @@ class Dashboards:
     def handle(self, method: str, path: str, query: dict[str, list[str]], body: Any) -> tuple[int, Any]:
         routes: dict[tuple[str, str], Callable[[], Any]] = {
             ("GET", "/list"): self.listed,
+            ("GET", "/layouts"): self.layouts,
             ("GET", "/one"): lambda: self.one((query.get("id") or [""])[0]),
             ("POST", "/save"): lambda: self.save(body),
             ("POST", "/delete"): lambda: self.delete(body),
@@ -271,7 +278,7 @@ class Dashboards:
         stamps = tracked_fields(info.field_types)
         names = [info.object_id_field, *(source.fields[r] for r in roles), *(stamps[r][0] for r in ("updatedAt", "updatedBy") if r in stamps)]
         features = client.query_all(source.url, self._where(source, where), out_fields=",".join(names), geometry=False,
-                                    limit=limit, cut=True)
+                                    page=LAYOUT_PAGE if whole else 2000, limit=limit, cut=True)
         rows = []
         for feature in features:
             a = feature.get("attributes") or {}
@@ -313,17 +320,39 @@ class Dashboards:
         where = " OR ".join(f"({p})" for p in (shared, mine, given) if p) if shared else ""
         rows = self._read(client, source, info, where, whole=False)
         viewer = self._viewer()
-        seen: set[str] = set()
-        items = []
-        for _oid_, d in rows:
-            if d.id and d.id not in seen and (d.shared or not shared or viewer.role(d.owner, d.members)):
-                seen.add(d.id)
-                items.append(d)
-        items.sort(key=lambda d: -(d.updated or 0))
+        items = self._each([(oid, d) for oid, d in rows if d.shared or not shared or viewer.role(d.owner, d.members)])
         values = [d.value(viewer) for d in items]
         return {"ready": True, "why": "", "user": user, "items": values, "sharing": sharing, "administers": self._administers(),
                 "comments": self._beside("comments") is not None, "revisions": self._beside("revisions") is not None,
                 **({"note": f"チームに共有されたダッシュボードは出せず: {viewer.why}"} if viewer.why else {})}
+
+    @staticmethod
+    def _each(rows: list[tuple[Optional[int], Dashboard]]) -> list[Dashboard]:
+        """The dashboards of the rows, one of an id (the oldest row's), newest first."""
+        first: dict[str, Dashboard] = {}
+        for _oid_, d in rows:
+            if d.id:
+                first.setdefault(d.id, d)
+        return sorted(first.values(), key=lambda d: -(d.updated or 0))
+
+    def layouts(self) -> dict[str, Any]:
+        """
+        影響範囲: every dashboard with its layout, newest first. Another person's
+        own (not in everyone's list, not shared with the asker) has no title and
+        no description (`hidden`): the page counts it under its owner.
+        """
+        source = self._source()
+        user = self.env.user()
+        client = self.env.client()
+        info = self._info(client, source, refresh=True)
+        viewer = self._viewer()
+        items = []
+        for d in self._each(self._read(client, source, info, "", whole=True)):
+            value = d.value(viewer)
+            if not d.shared and not value["role"]:
+                value.update(title="", description="", members=[], hidden=True)
+            items.append(value)
+        return {"user": user, "items": items}
 
     def one(self, dashboard_id: str) -> dict[str, Any]:
         """A dashboard with its layout (anyone may open one by its id)."""
