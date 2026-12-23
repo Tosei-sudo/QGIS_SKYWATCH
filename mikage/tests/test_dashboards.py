@@ -94,6 +94,23 @@ def test_saved_by_its_owner_and_seen_by_the_others(table):
     assert len(layer.rows) == 2
 
 
+def test_every_layout_for_the_impact_of_a_change(table):
+    """影響範囲 (tsudo 2026-12-23): all of them with their layouts; another person's own comes without its title."""
+    fake, layer = table
+    suzuki, tanaka = dash.Dashboards(Env(fake, "suzuki")), dash.Dashboards(Env(fake, "TANAKA"))
+    for who, title, shared in ((suzuki, "観測の様子", True), (suzuki, "下書き", False), (tanaka, "田中の下書き", False)):
+        assert who.handle("POST", "/save", {}, {"title": title, "description": "説明", "shared": shared, "layout": LAYOUT})[0] == 200
+    layer.rows.append(json.loads(json.dumps(layer.rows[0])))  # The same id twice (added by hand): once.
+    layer.rows[-1]["attributes"]["OBJECTID"] = 99
+    status, got = tanaka.handle("GET", "/layouts", {}, None)
+    assert status == 200 and got["user"] == "TANAKA"
+    assert sorted((x["title"], x["description"], x["owner"], x["mine"], x.get("hidden", False)) for x in got["items"]) == [
+        ("", "", "suzuki", False, True), ("田中の下書き", "説明", "TANAKA", True, False), ("観測の様子", "説明", "suzuki", False, False)]
+    assert all(x["layout"] == LAYOUT and x["id"].startswith("DB-") for x in got["items"])
+    status, none = dash.Dashboards(Env(fake, "suzuki", None)).handle("GET", "/layouts", {}, None)
+    assert status == 400 and "dashboards" in none["error"]["message"]
+
+
 def test_a_new_one_saved_again_after_a_lost_answer_is_one_row(table):
     """tsudo 2026-12-22 「保存完了まで時間かかると何度か押して重複して新規作成」: the page names a new dashboard itself (`newId`)."""
     fake, layer = table

@@ -491,3 +491,10 @@ def test_export_schema_gives_every_table_and_the_plugin_values(tmp_path):
     assert data["itemTypes"] == {"TBL_ORG_LINK": list(organizations.ITEM_TYPES), "TBL_EVENT_LINK": list(events.TYPES),
                                  "TBL_REFERENCE_LINK": list(reference_info.ITEM_TYPES)}
     assert dict(data["signInMethods"]) == sign_in.METHODS
+    # ビューのもとの表（影響範囲の確認）: どのビューも、表の定義か先に作るビューから
+    views = data["views"]
+    with open(export_schema.VIEWS_SQL, encoding="utf-8") as f:
+        assert list(views) == re.findall(r"CREATE OR REPLACE VIEW (VW_\w+)", f.read())
+    assert views["VW_PLAN_SHOT"] == ["TBL_REQUEST_HISTORY", "TBL_REQUEST_SHOT"]
+    for i, (name, read) in enumerate(views.items()):
+        assert read and set(read) <= set(data["tables"]) | set(list(views)[:i]), name
