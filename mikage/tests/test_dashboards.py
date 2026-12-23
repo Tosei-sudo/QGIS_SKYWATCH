@@ -2,7 +2,7 @@
 ダッシュボード (tsudo 2026-12-17: 「統合データ分析で作れるチャートとか、地図とかを保存して、組み合わせて、ArcGIS ダッシュボードみたいに
 1画面で可視化」「URL共有」「配置や構成はSDEに保存して、localhostのURL」): TBL_DASHBOARD read and written by MIKAGE
 (core/dashboards.py; the page only asks), the owner alone changes one (others 「複製」), a save over a newer one refused (E301),
-and the shared link http://127.0.0.1:<analysisPort>/dashboard/<ID> without the page's word (core/analysis_server.py).
+and the shared link http://127.0.0.1:<analysisPort>/dashboard/<ID> (core/analysis_server.py).
 """
 from __future__ import annotations
 
@@ -209,7 +209,7 @@ def server(table):
 
 def request(s, method, path, body=None, headers=None):
     c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=10)
-    h = {"Host": f"127.0.0.1:{s.port}", **(headers or {})}
+    h = {"Host": f"127.0.0.1:{s.port}", "Sec-Fetch-Site": "same-origin", **(headers or {})}
     data = json.dumps(body).encode() if body is not None else None
     if data is not None:
         h["Content-Type"] = "application/json"
@@ -220,27 +220,26 @@ def request(s, method, path, body=None, headers=None):
     return out
 
 
-def test_the_page_asks_mikage_with_its_word(server):
-    t = server.token
-    status, _h, body = request(server, "POST", f"/{t}/mikage/dashboards/save", {"title": "観測", "layout": LAYOUT})
+def test_the_page_asks_mikage(server):
+    status, _h, body = request(server, "POST", "/mikage/dashboards/save", {"title": "観測", "layout": LAYOUT})
     item = json.loads(body)["item"]
     assert status == 200 and item["revision"] == 1
-    assert json.loads(request(server, "GET", f"/{t}/mikage/dashboards/list")[2])["items"][0]["id"] == item["id"]
+    assert json.loads(request(server, "GET", "/mikage/dashboards/list")[2])["items"][0]["id"] == item["id"]
     # A save over a newer one: the code's words.
-    status, _h, body = request(server, "POST", f"/{t}/mikage/dashboards/save", {"id": item["id"], "revision": 0, "title": "x", "layout": LAYOUT})
+    status, _h, body = request(server, "POST", "/mikage/dashboards/save", {"id": item["id"], "revision": 0, "title": "x", "layout": LAYOUT})
     assert status == 500 and json.loads(body)["error"]["message"] == "ほかの人が先に変更［E301］"
-    # Without the word, or posted by another page: refused.
-    assert request(server, "GET", "/mikage/dashboards/list")[0] == 404
-    assert request(server, "POST", f"/{t}/mikage/dashboards/save", {"title": "x", "layout": LAYOUT}, {"Origin": "https://evil.example"})[0] == 403
+    # Asked or posted by another page: refused.
+    assert request(server, "GET", "/mikage/dashboards/list", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
+    assert request(server, "POST", "/mikage/dashboards/save", {"title": "x", "layout": LAYOUT}, {"Origin": "https://evil.example"})[0] == 403
 
 
-def test_the_shared_link_needs_no_word(server):
+def test_the_shared_link_moves_to_the_page(server):
     status, headers, _b = request(server, "GET", "/dashboard/DB-ABCDEFGH?%E7%A8%AE%E9%A1%9E=%E8%88%B9", headers={"Sec-Fetch-Dest": "document"})
-    assert status == 302 and headers["Location"] == f"http://127.0.0.1:{server.port}/{server.token}/#dashboard/DB-ABCDEFGH?%E7%A8%AE%E9%A1%9E=%E8%88%B9"
+    assert status == 302 and headers["Location"] == f"http://127.0.0.1:{server.port}/#dashboard/DB-ABCDEFGH?%E7%A8%AE%E9%A1%9E=%E8%88%B9"
     # localhost as well (a link written so), never another name.
     assert request(server, "GET", "/dashboard/DB-ABCDEFGH", headers={"Host": f"localhost:{server.port}"})[0] == 302
     assert request(server, "GET", "/dashboard/DB-ABCDEFGH", headers={"Host": f"evil.example:{server.port}"})[0] == 403
-    # Not as a picture or a frame of another page (it would learn the word from the address).
+    # Not as a picture or a frame of another page.
     assert request(server, "GET", "/dashboard/DB-ABCDEFGH", headers={"Sec-Fetch-Dest": "image"})[0] == 403
     assert request(server, "GET", "/dashboard/../x")[0] == 404
 
@@ -248,7 +247,7 @@ def test_the_shared_link_needs_no_word(server):
 def test_without_dashboards_the_server_says_so():
     s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "", "config": {}, "problem": ""}, lambda url, params: {})
     try:
-        status, _h, body = request(s, "GET", f"/{s.token}/mikage/dashboards/list")
+        status, _h, body = request(s, "GET", "/mikage/dashboards/list")
         assert status == 404 and "ダッシュボードを扱わない" in json.loads(body)["error"]["message"]
     finally:
         s.stop()

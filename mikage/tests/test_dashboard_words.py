@@ -96,22 +96,22 @@ def test_the_servers_address():
 
     s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "", "config": {}, "problem": ""}, lambda u, p: {}, words=words)
     try:
-        path = f"/{s.token}/mikage/words"
+        path = "/mikage/words"
         status, _h, body = request(s, "POST", path, {"question": "q"}, headers={"Origin": f"http://127.0.0.1:{s.port}"})
         assert status == 200 and json.loads(body) == {"sql": "SELECT 1", "written": "SELECT 1", "title": "t"}
         status, _h, body = request(s, "POST", path, {"question": "boom"})
         assert status == 200 and json.loads(body)["error"]["message"] == "この問いには表からの回答不可（生成 AI: 天気なし）"
-        # Another site's page, a GET, without the word: refused before the model is asked.
+        # Another site's page (by its Origin, by what the browser says), a GET: refused before the model is asked.
         assert request(s, "POST", path, {"question": "q"}, headers={"Origin": "https://evil.example"})[0] == 403
         assert request(s, "GET", path)[0] == 404
-        assert request(s, "POST", "/mikage/words", {"question": "q"})[0] == 404
+        assert request(s, "POST", "/mikage/words", {"question": "q"}, headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
         assert request(s, "POST", path, b"{nope")[0] == 400
         assert asked == [{"question": "q"}, {"question": "boom"}]
     finally:
         s.stop()
     s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "", "config": {}, "problem": ""}, lambda u, p: {})
     try:
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/words", {"question": "q"})
+        status, _h, body = request(s, "POST", "/mikage/words", {"question": "q"})
         assert status == 404 and "言葉でパネルを作らない" in body.decode()
     finally:
         s.stop()

@@ -289,7 +289,8 @@ def test_the_analysis_page_s_background_map_redirected_outside_the_settings_is_r
 
     def base(url):
         c = http.client.HTTPConnection("127.0.0.1", server.port, timeout=30)
-        c.request("GET", f"/{server.token}/mikage/base?u={quote(url, safe='')}", headers={"Host": f"127.0.0.1:{server.port}"})
+        c.request("GET", f"/mikage/base?u={quote(url, safe='')}",
+                  headers={"Host": f"127.0.0.1:{server.port}", "Sec-Fetch-Site": "same-origin"})
         r = c.getresponse()
         out = r.status, r.read()
         c.close()

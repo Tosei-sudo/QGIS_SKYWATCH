@@ -220,24 +220,24 @@ def test_the_command_refuses_anything_but_a_try(tmp_path, monkeypatch):
 def test_the_window_on_the_pages_server(window):
     s = AnalysisServer(lambda: b"", lambda: {"name": "c.json", "config": {}, "problem": ""}, lambda u, p: {}, etl=window)
     try:
-        status, _h, body = request(s, "GET", f"/{s.token}/mikage/etl/places")
+        status, _h, body = request(s, "GET", "/mikage/etl/places")
         assert status == 200 and json.loads(body)["places"] == [{"name": "本番", "kind": "sde"}]
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/etl/try", {"pipeline": _pipeline()})
+        status, _h, body = request(s, "POST", "/mikage/etl/try", {"pipeline": _pipeline()})
         job = json.loads(body)["job"]
         assert _wait(window, job)["state"] == "done"
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/etl/stage", {"pipeline": _pipeline(), "service": {"name": "X"}})
+        status, _h, body = request(s, "POST", "/mikage/etl/stage", {"pipeline": _pipeline(), "service": {"name": "X"}})
         job = json.loads(body)["job"]
         assert _wait(window, job)["state"] == "done"
-        status, headers, body = request(s, "GET", f"/{s.token}/mikage/etl/sd?id={job}")
+        status, headers, body = request(s, "GET", f"/mikage/etl/sd?id={job}")
         assert status == 200 and headers["Content-Type"] == "application/octet-stream" and b"SVCManifest" in body
-        status, _h, _b = request(s, "POST", f"/{s.token}/mikage/etl/try", {"pipeline": _pipeline()},
+        status, _h, _b = request(s, "POST", "/mikage/etl/try", {"pipeline": _pipeline()},
                                  headers={"Origin": "http://evil.example"})
         assert status == 403
     finally:
         s.stop()
     plain = AnalysisServer(lambda: b"", lambda: {}, lambda u, p: {})
     try:
-        status, _h, body = request(plain, "GET", f"/{plain.token}/mikage/etl/places")
+        status, _h, body = request(plain, "GET", "/mikage/etl/places")
         assert status == 404 and "空間 ETL" in json.loads(body)["error"]["message"]
     finally:
         plain.stop()

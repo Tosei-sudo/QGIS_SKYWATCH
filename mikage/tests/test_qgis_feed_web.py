@@ -355,7 +355,7 @@ def test_the_menu_opens_the_page_on_its_screen(plugin, monkeypatch):
 
     def ask():  # (as the browser: on its own; MIKAGE answers some of it on QGIS's main thread)
         c = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
-        c.request("GET", f"/{server.token}/mikage/feed/state", headers={"Host": f"127.0.0.1:{server.port}"})
+        c.request("GET", "/mikage/feed/state", headers={"Host": f"127.0.0.1:{server.port}", "Sec-Fetch-Site": "same-origin"})
         got.append(json.loads(c.getresponse().read()))
         c.close()
 
