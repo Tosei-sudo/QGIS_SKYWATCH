@@ -14,9 +14,9 @@ from qgis.PyQt.QtWidgets import QApplication, QTableWidgetItem
 from ...core import classification
 from ...core.obs.api import Observation, class_by_name, find, kind_of, path_of, quantity_of, read_quantity
 from ..text_assist_ui import SummaryDialog
-from ..obs_overlay import UNSEEN_COLOR
+from ..obs_overlay import AI_COLOR, UNSEEN_COLOR
 from ..row_buttons import RowButton
-from .common import REPORTED_ROW, WAITING_ROW
+from .common import AI_SURE_ROW, REPORTED_ROW, WAITING_ROW
 from ..docks import SENDING_ROW
 
 
@@ -89,11 +89,17 @@ class TablePart:
             font.setStrikeOut(True)
             item.setFont(font)
             item.setForeground(QColor("#888888"))
-        elif style == "ghost":
+        elif style in ("ghost", "sure"):
             item.setForeground(QColor("#555555"))
             font = item.font()
             font.setItalic(True)
             item.setFont(font)
+            if style == "sure":
+                # A thing a sure AI result is matched to (ui/obs_dock/ai.py): to see at a glance.
+                item.setBackground(QColor(AI_SURE_ROW))
+                item.setForeground(QColor("#14532d"))
+        elif style == "ai":
+            item.setForeground(QColor(AI_COLOR))
         elif style == "area":
             item.setForeground(QColor("#0f766e"))
         elif style == "unseen":
@@ -191,6 +197,8 @@ class TablePart:
         self._render_chosen_more()
         # Several things of the images before and after chosen: 「選択を継続」「選択を消失」 (one row: 「すべて」).
         self._render_carry_buttons()
+        # Several new AI results chosen: 「選択を記録」.
+        self._render_ai_bar()
         # The rows chosen show on the map (a yellow edge, ui/obs_overlay.py): drawn again once the choice settles (a list
         # drawn anew lets go of its rows and chooses them again), only when it changed.
         timer = getattr(self, "_chosen_timer", None)
@@ -218,10 +226,12 @@ class TablePart:
         """The list's right-click: what 「その他 ▾」 offers (and 「一括編集…」 with several chosen), where it was clicked."""
         from qgis.PyQt.QtWidgets import QMenu
 
-        if not any(a.isVisible() for a in self._chosen_actions()):
-            return
         menu = QMenu(self)
         menu.setToolTipsVisible(True)
+        if self._ai_actions(menu):
+            menu.addSeparator()
+        if menu.isEmpty() and not any(a.isVisible() for a in self._chosen_actions()):
+            return
         if self.bulk_button.isVisible():
             menu.addAction(self.bulk_button.text(), lambda: self.bulk_edit()).setToolTip(self.bulk_button.toolTip())
             menu.addSeparator()

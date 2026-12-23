@@ -59,7 +59,7 @@ def plugin(tmp_path, monkeypatch):
     p.initGui()
     assert p.api.problems == [], p.api.problems
     p.api.observation_dock.show()
-    p.api.ai_results.order.setCurrentIndex(1)
+    p.api.ai_results.set_review_first(False)
     yield p, iface, tmp_path, table
     p.unload()
     iface.setActiveLayer(None)
@@ -82,6 +82,7 @@ def send(p, iface, layer) -> None:
 def test_a_detection_sent_to_the_table_is_reviewed_by_others_once(plugin):
     p, iface, tmp_path, table = plugin
     dock = p.api.ai_results
+    view = p.docks["SatObsAiResults"]
     book = p.api.observation_dock.book
     assert [s.label for s in dock.sources()] == ["検出DB"] and dock.sources()[0].detections
     open_image(tmp_path, "d1", "2026-10-01T01:00:00Z")
@@ -111,7 +112,7 @@ def test_a_detection_sent_to_the_table_is_reviewed_by_others_once(plugin):
     # Read again: the table's rows are the person's own layer's, listed once (as the layer's).
     dock.load("d1.tif", again=True)
     assert wait_for(lambda: dock.hidden == 4)
-    assert [s.local for s, _r in dock.rows] == [True] * 4 and "転記先の 4 件は自分の検出レイヤーで表示" in dock.status.text()
+    assert [s.local for s, _r in dock.rows] == [True] * 4 and "転記先の 4 件は自分の検出レイヤーで表示" in dock.status
     # Recorded from the layer after it was sent: it names the table's row at once.
     [second] = dock.import_rows([1])
     assert second.note == "" and second.ai == AiOrigin("AI検出", "検出DB", oid[0.8], 0.8, "港湾モデル", ms)
@@ -134,7 +135,7 @@ def test_a_detection_sent_to_the_table_is_reviewed_by_others_once(plugin):
     QgsProject.instance().addMapLayer(layer)
     assert wait_for(lambda: len(dock.rows) == 4 and all(s.local for s, _r in dock.rows))
     assert [dock.state(i) for i in range(4)] == [ACCEPTED, ACCEPTED, ACCEPTED, REJECTED_STATE]
-    assert dock.import_all(confirm=False) == [] and len(living(book.records)) == 3
+    assert view.import_all(confirm=False) == [] and len(living(book.records)) == 3
 
 
 def test_a_table_can_be_left_out_of_the_ai_results(plugin, tmp_path):

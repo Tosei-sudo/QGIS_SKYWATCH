@@ -30,7 +30,7 @@ from .plan_layer import make_field, qdatetime
 RESULTS_OF = "satobs/aiResultsOf"
 #: Each feature's row in the dock's list.
 ROW = "row"
-COLOR = "#f97316"
+COLOR = "#7c3aed"
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 

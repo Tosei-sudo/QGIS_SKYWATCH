@@ -77,7 +77,7 @@ def plugin(tmp_path, monkeypatch, request):
     obs = p.api.observation_dock
     obs.show()
     # The list as read (the review order is tested in test_qgis_ai_review).
-    p.api.ai_results.order.setCurrentIndex(1)
+    p.api.ai_results.set_review_first(False)
     yield p, iface, tmp_path
     p.unload()
     iface.setActiveLayer(None)
@@ -102,12 +102,13 @@ def result_layers():
 def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
-    assert dock.isHidden()
+    view = p.docks["SatObsAiResults"]
+    assert view.isHidden()
     image = open_catalog_image(tmp_path, "IMG1")
     iface.setActiveLayer(image)
     assert wait_for(lambda: len(dock.rows) == 3)
     # Shown when results came.
-    assert not dock.isHidden() and dock.image_label.text() == "画像: IMG1"
+    assert not view.isHidden() and view.image_label.text() == "画像: IMG1"
     assert [(s.label, r.cls, r.key) for s, r in dock.rows] == [("船舶検出", "ship", "d-1"), ("船舶検出", "ship", "d-2"), ("車両点", "car", "1")]
     layers = result_layers()
     assert [(layer.name(), layer.geometryType(), layer.featureCount()) for layer in layers] == [
@@ -115,11 +116,11 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
         ("外部 AI 結果 車両点（IMG1）", QgsWkbTypes.GeometryType.PointGeometry, 1),
     ]
 
-    dock.min_score.setValue(0.5)
+    dock.set_least(0.5)
     assert [r.key for _s, r in dock.rows] == ["d-1", "1"]
     assert result_layers()[0].featureCount() == 1
     # The list chooses on the map, the map in the list.
-    dock.list.topLevelItem(0).setSelected(True)
+    view.list.topLevelItem(0).setSelected(True)
     polygons, points = result_layers()
     assert polygons.selectedFeatureCount() == 1 and points.selectedFeatureCount() == 0
     points.selectByIds([f.id() for f in points.getFeatures()])
@@ -137,9 +138,9 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     # The observations' list says so in 出どころ (all of it when pointed at), the form in a line of its own.
     obs = p.api.observation_dock
     obs.render()
-    [row] = [r for r in range(obs.table.rowCount()) if obs.table.item(r, 5) and obs.table.item(r, 5).text()]
-    assert obs.table.horizontalHeaderItem(5).text() == "出どころ" and obs.table.item(row, 5).text() == "外部AI 0.90"
-    assert obs.table.item(row, 5).toolTip() == "外部AI（確信度 0.90・船舶検出 #d-1）"
+    [row] = [r for r, key in enumerate(obs._row_keys) if key == f"o:{o.id}"]
+    assert obs.table.horizontalHeaderItem(1).text() == "出どころ" and obs.table.item(row, 1).text() == "外部AI 0.90"
+    assert obs.table.item(row, 1).toolTip() == "外部AI（確信度 0.90・船舶検出 #d-1）"
     obs.open_form(o.lon, o.lat, editing=o)
     assert obs.origin_text.isVisibleTo(obs.detail_page) and obs.origin_text.text() == "外部AI（確信度 0.90・船舶検出 #d-1）"
     obs.close_form()
@@ -150,19 +151,19 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     assert QgsGeometry.fromPolygonXY([[QgsPointXY(*xy) for xy in box(139.70, 35.60, 0.0011, 0.00018)["rings"][0]]]).contains(
         QgsGeometry.fromPointXY(QgsPointXY(o.lon, o.lat)))
     assert 95 < o.length < 105
-    assert dock.list.topLevelItem(0).text(0) == "済"
+    assert view.list.topLevelItem(0).text(0) == "済"
     assert [f["imported"] for f in result_layers()[0].getFeatures()] == [1]
 
     # The rest: only the point; then nothing more.
     saved = dock.import_rows(list(range(len(dock.rows))))
     assert [(o.object_name, o.kind, o.lon, o.lat) for o in saved] == [("トラックA", "car", 139.72, 35.65)]
     assert dock.import_rows(list(range(len(dock.rows)))) == []
-    assert dock.status.text() == "取り込む結果なし（取り込み済み・誤検出か、位置なし）"
+    assert dock.status == "取り込む結果なし（取り込み済み・誤検出か、位置なし）"
     assert len(living(book.records)) == 2
 
     # Shown again later (read from the cache), the recorded ones stay marked.
-    dock.min_score.setValue(0)
-    assert [dock.list.topLevelItem(i).text(0) for i in range(3)] == ["済", "", "済"]
+    dock.set_least(0)
+    assert [view.list.topLevelItem(i).text(0) for i in range(3)] == ["済", "", "済"]
 
     # Another image: its results replace the layers.
     other = open_catalog_image(tmp_path, "IMG2")
@@ -177,23 +178,24 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
 def test_an_image_not_from_the_catalog_reads_by_its_file_name_and_importing_needs_the_image(plugin):
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
-    assert dock.image_label.text() == "画像を開くか「物体検出（AI）」を実行すると、その画像の結果を表示（カタログ外の画像はファイル名で検索）"
+    view = p.docks["SatObsAiResults"]
+    assert view.image_label.text() == "画像を開くか「物体検出（AI）」を実行すると、その画像の結果を表示（カタログ外の画像はファイル名で検索）"
     plain = QgsRasterLayer(geotiff(tmp_path / "plain.tif", "2026-10-01T01:00:00Z"), "plain")
     QgsProject.instance().addMapLayer(plain)
     iface.setActiveLayer(plain)
     # Asked by its file name: nothing there, and the dock stays hidden.
     assert wait_for(lambda: dock.image_id == "plain.tif" and "plain.tif" in dock.cache)
-    assert dock.rows == [] and dock.isHidden()
+    assert dock.rows == [] and view.isHidden()
     # One with results: shown and recorded on the image (its id, the file name, as the observation book's).
     hand = QgsRasterLayer(geotiff(tmp_path / "hand.tif", "2026-10-01T01:00:00Z"), "hand")
     QgsProject.instance().addMapLayer(hand)
     assert wait_for(lambda: len(dock.rows) == 1)
-    assert not dock.isHidden() and dock.rows[0][1].key == "d-5"
+    assert not view.isHidden() and dock.rows[0][1].key == "d-5"
     iface.setActiveLayer(hand)
     made = dock.import_rows([0])
     assert [o.image_id for o in made] == ["hand.tif"]
     # A web basemap is no image to ask of.
-    from mikage.ui.ai_results_dock import source_image_id
+    from mikage.ui.ai_results_feed import source_image_id
 
     web = QgsRasterLayer("type=xyz&url=https://tile.openstreetmap.org/{z}/{x}/{y}.png", "osm", "wms")
     assert source_image_id(web) is None
@@ -201,7 +203,7 @@ def test_an_image_not_from_the_catalog_reads_by_its_file_name_and_importing_need
     dock.load("IMG2")
     assert wait_for(lambda: len(dock.rows) == 2)
     assert dock.import_rows([0]) == []
-    assert dock.status.text() == "画像 IMG2 が観測記録の画像一覧になし（画像を開いて）"
+    assert dock.status == "画像 IMG2 が観測記録の画像一覧になし（画像を開いて）"
 
 
 def test_the_results_go_just_above_their_image_in_its_group(plugin):
@@ -260,6 +262,7 @@ def test_closing_the_image_takes_its_result_layers_with_it(plugin):
 
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
+    view = p.docks["SatObsAiResults"]
     project = QgsProject.instance()
     # A record of two files, and the plugin's own detection of the image.
     first = open_catalog_image(tmp_path, "IMG1")
@@ -277,15 +280,15 @@ def test_closing_the_image_takes_its_result_layers_with_it(plugin):
     assert len(result_layers()) == 2 and dock.image_id == "IMG1" and len(dock.rows) == 4
     # The last one: its results go (a moment later), the detection stays, nothing listed.
     project.removeMapLayer(first.id())
-    assert dock.image_id is None and dock.rows == [] and dock.list.topLevelItemCount() == 0
+    assert dock.image_id is None and dock.rows == [] and view.list.topLevelItemCount() == 0
     # The layer QGIS chooses next as the image goes, the detection of it, does not show the image again.
     iface.setActiveLayer(own)
     assert wait_for(lambda: result_layers() == [])
     QApplication.processEvents()
     assert result_layers() == [] and dock.image_id is None
     assert project.mapLayer(own.id()) is own
-    assert dock.status.text() == "画像 IMG1 を閉じたため、その結果の表示を終了"
-    assert dock.image_label.text().startswith("画像を開くか")
+    assert dock.status == "画像 IMG1 を閉じたため、その結果の表示を終了"
+    assert view.image_label.text().startswith("画像を開くか")
 
     # Opened again: shown again, from the cache.
     again = open_catalog_image(tmp_path, "IMG1")
@@ -304,6 +307,7 @@ def test_closing_the_image_takes_its_result_layers_with_it(plugin):
 def test_a_result_near_a_thing_of_the_image_before_is_recorded_as_it(plugin):
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
+    view = p.docks["SatObsAiResults"]
     book = p.api.observation_dock.book
     first = open_catalog_image(tmp_path, "IMG1")
     iface.setActiveLayer(first)
@@ -314,19 +318,20 @@ def test_a_result_near_a_thing_of_the_image_before_is_recorded_as_it(plugin):
     assert wait_for(lambda: dock.image_id == "IMG2" and len(dock.rows) == 2)
     # d-4 is the ship of IMG1 (sure); d-3 is far from it.
     assert list(dock.continued) == [1] and dock.continued[1].tier == "auto"
-    box_widget = dock.list.itemWidget(dock.list.topLevelItem(1), 6)
+    box_widget = view.list.itemWidget(view.list.topLevelItem(1), 6)
     assert box_widget.currentText().startswith("継続: 船舶（")
-    assert "継続 1 件" in dock.status.text()
+    assert "継続 1 件" in dock.status
     saved = dock.import_rows([0, 1])
     assert [(o.object_id == ship.object_id, o.object_name) for o in saved] == [(False, "船舶"), (True, "船舶")]
     assert (saved[1].ai.result_id, saved[1].ai.continuation, saved[1].note) == ("d-4", "自動継続", "")
-    assert dock.list.topLevelItem(1).text(6) == "継続: 船舶" and dock.status.text() == "2 件を観測記録に取り込み（継続 1 件）"
+    assert view.list.topLevelItem(1).text(6) == "継続: 船舶" and dock.status == "2 件を観測記録に取り込み（継続 1 件）"
     assert [o.image_id for o in living(book.records) if o.object_id == ship.object_id] == ["IMG1", "IMG2"]
 
 
 def test_the_thing_to_continue_can_be_chosen_or_left_new(plugin):
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
+    view = p.docks["SatObsAiResults"]
     first = open_catalog_image(tmp_path, "IMG1")
     iface.setActiveLayer(first)
     assert wait_for(lambda: len(dock.rows) == 3)
@@ -335,7 +340,7 @@ def test_the_thing_to_continue_can_be_chosen_or_left_new(plugin):
     iface.setActiveLayer(second)
     assert wait_for(lambda: dock.image_id == "IMG2" and len(dock.rows) == 2)
     # Left new: chosen in the 継続 column.
-    dock.list.itemWidget(dock.list.topLevelItem(1), 6).setCurrentIndex(0)
+    view.list.itemWidget(view.list.topLevelItem(1), 6).setCurrentIndex(0)
     [o] = dock.import_rows([1])
     assert o.object_name == "船舶" and o.object_id != ship.object_id and o.ai.continuation == ""
 
@@ -348,6 +353,7 @@ INSIDE_AI = {"rules": [{"label": "AIの範囲の中", "recordInAi": True, "kind"
 def test_a_rule_of_the_settings_file_decides_what_continues(plugin):
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
+    view = p.docks["SatObsAiResults"]
     first = open_catalog_image(tmp_path, "IMG1")
     iface.setActiveLayer(first)
     assert wait_for(lambda: len(dock.rows) == 3)
@@ -357,7 +363,7 @@ def test_a_rule_of_the_settings_file_decides_what_continues(plugin):
     assert wait_for(lambda: dock.image_id == "IMG2" and len(dock.rows) == 2)
     # The ship of IMG1 is inside d-4's polygon: the rule holds (and nothing is offered beyond it: d-3 is far).
     assert list(dock.continued) == [1] and dock.continued[1].tier == "auto"
-    widget = dock.list.itemWidget(dock.list.topLevelItem(1), 6)
+    widget = view.list.itemWidget(view.list.topLevelItem(1), 6)
     assert widget.currentText().startswith("継続: 船舶（AIの範囲の中・")
     assert widget.toolTip() == "自動で継続（ルール「AIの範囲の中」に当てはまる）"
     saved = dock.import_rows([1])
@@ -368,6 +374,7 @@ def test_a_rule_of_the_settings_file_decides_what_continues(plugin):
 def test_matching_can_be_turned_off(plugin):
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
+    view = p.docks["SatObsAiResults"]
     first = open_catalog_image(tmp_path, "IMG1")
     iface.setActiveLayer(first)
     assert wait_for(lambda: len(dock.rows) == 3)
@@ -375,7 +382,7 @@ def test_matching_can_be_turned_off(plugin):
     second = open_catalog_image(tmp_path, "IMG2")
     iface.setActiveLayer(second)
     assert wait_for(lambda: dock.image_id == "IMG2" and len(dock.rows) == 2)
-    assert dock.continued == {} and dock.list.itemWidget(dock.list.topLevelItem(1), 6) is None
+    assert dock.continued == {} and view.list.itemWidget(view.list.topLevelItem(1), 6) is None
 
 
 def held_read(monkeypatch, image_id: str):
@@ -421,10 +428,10 @@ def test_an_image_whose_read_was_cancelled_by_the_next_one_is_read_again_when_ch
     assert wait_for(held.is_set) and dock.image_id == "IMG1" and dock._task is not None
     # Another opened meanwhile: its results, the first read stopped.
     open_catalog_image(tmp_path, "IMG2")
-    assert wait_for(lambda: gone.is_set() and dock._task is None and dock.image_id == "IMG2" and len(dock.rows) == 2), dock.status.text()
+    assert wait_for(lambda: gone.is_set() and dock._task is None and dock.image_id == "IMG2" and len(dock.rows) == 2), dock.status
     iface.setActiveLayer(one)
-    assert wait_for(lambda: dock.image_id == "IMG1" and len(dock.rows) == 3), dock.status.text()
-    assert "E901" not in dock.status.text()
+    assert wait_for(lambda: dock.image_id == "IMG1" and len(dock.rows) == 3), dock.status
+    assert "E901" not in dock.status
 
 
 def test_the_read_of_an_image_left_for_one_read_before_stops(plugin, monkeypatch):
@@ -437,11 +444,11 @@ def test_the_read_of_an_image_left_for_one_read_before_stops(plugin, monkeypatch
     dock = p.api.ai_results
     held, gone = held_read(monkeypatch, "IMG2")
     one = open_catalog_image(tmp_path, "IMG1")
-    assert wait_for(lambda: dock._task is None and len(dock.rows) == 3), dock.status.text()
+    assert wait_for(lambda: dock._task is None and len(dock.rows) == 3), dock.status
     open_catalog_image(tmp_path, "IMG2")
     assert wait_for(held.is_set) and dock.image_id == "IMG2" and dock._task is not None
     iface.setActiveLayer(one)
     assert dock.image_id == "IMG1" and len(dock.rows) == 3
     assert wait_for(gone.is_set) and dock._task is None
     assert wait_for(lambda: dock.image_id == "IMG1" and len(dock.rows) == 3 and "IMG2" not in dock.cache)
-    assert "失敗" not in dock.status.text()
+    assert "失敗" not in dock.status

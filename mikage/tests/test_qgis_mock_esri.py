@@ -75,7 +75,6 @@ def test_catalog_image_ai_results_and_observations_from_the_mock(plugin):
     assert isinstance(layer, QgsRasterLayer) and layer.isValid() and layer.width() == sample.PIXELS
     # Its external AI results: the ships and the false alarm (shown from 0.3).
     ai = p.api.ai_results
-    ai.show()
     ai._layer_chosen(layer)
     assert wait_for(lambda: ai.image_id == newest.id and len(ai.rows) >= 2)
     assert {r.cls for _, r in ai.rows} >= {"ship"}

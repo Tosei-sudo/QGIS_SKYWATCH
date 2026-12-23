@@ -11,7 +11,7 @@ from .core.obs.api import ObservationApi
 if TYPE_CHECKING:  # the docks and tools it hands out (named in its annotations only)
     from .plugin import MikagePlugin
     from .qgis_io.catalog_script import CatalogScript
-    from .ui.ai_results_dock import AiResultsDock
+    from .ui.ai_results_feed import AiResultsFeed
     from .ui.analysis_dock import AnalysisDock
     from .ui.catalog_dock import CatalogDock
     from .ui.coordinate_box import CoordinateBox
@@ -253,9 +253,9 @@ class PluginApi:
         return self._plugin.docks["SatObsAnalysis"]
 
     @property
-    def ai_results(self) -> "AiResultsDock":
-        """The dock 「AI 結果」 (its `load(image_id)`, `rows`, `selected_rows()`, `import_rows(rows)`, `zoom_to(rows)`, `withhold(why)`)."""
-        return self._plugin.docks["SatObsAiResults"]
+    def ai_results(self) -> "AiResultsFeed":
+        """The image's AI results (its `load(image_id)`, `rows`, `choose(rows)`, `selected_rows()`, `import_rows(rows)`, `zoom_to(rows)`, `withhold(why)`)."""
+        return self._plugin.ai_results
 
     @property
     def swipe(self) -> "SwipeCompare":
