@@ -11,6 +11,7 @@ from mikage.core.image_join_rules import DEFAULT_RULE_FIELDS as DEFAULT_JOIN_RUL
 from mikage.core.image_joins import DEFAULT_JOIN_FIELDS
 from mikage.core.users import DEFAULT_USER_FIELDS
 from mikage.core.dashboard_comments import DEFAULT_COMMENT_FIELDS
+from mikage.core.dashboard_editing import DEFAULT_EDITING_FIELDS
 from mikage.core.dashboard_metrics import DEFAULT_METRIC_FIELDS
 from mikage.core.dashboard_revisions import DEFAULT_REVISION_FIELDS
 from mikage.core.dashboards import DEFAULT_DASHBOARD_FIELDS
@@ -71,6 +72,7 @@ DEFAULTS = {
     "TBL_DASHBOARD": DEFAULT_DASHBOARD_FIELDS,
     "TBL_DASHBOARD_COMMENT": DEFAULT_COMMENT_FIELDS,
     "TBL_DASHBOARD_REVISION": DEFAULT_REVISION_FIELDS,
+    "TBL_DASHBOARD_EDITING": DEFAULT_EDITING_FIELDS,
     "TBL_DASHBOARD_METRIC": DEFAULT_METRIC_FIELDS,
     "TBL_IMAGE_DONE": DEFAULT_DONE_FIELDS,
     "TBL_IMAGE_REVIEW": DEFAULT_REVIEW_FIELDS,
