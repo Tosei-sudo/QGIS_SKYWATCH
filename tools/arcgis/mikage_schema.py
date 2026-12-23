@@ -877,6 +877,30 @@ TABLES = (
         F("ACTOR", "操作した人", "TEXT", 255, "actor"),
         F("ACTED_AT", "操作日時", "DATE", None, "at"),
     )),
+    # 2026-12-23 に追加: 統合データ分析のダッシュボードのコメントと変更履歴（MIKAGE が書く）。
+    Table("TBL_DASHBOARD_COMMENT", "ダッシュボードのコメント", None, writable=True, setting="dashboardComments", fields=(
+        F("COMMENT_ID", "コメントID", "TEXT", 64, "id"),
+        F("DASHBOARD_ID", "ダッシュボードID", "TEXT", 64, "dashboard"),
+        F("PANEL_ID", "パネルID", "TEXT", 64, "panel"),
+        F("PANEL_TITLE", "パネルの題", "TEXT", 255, "panelTitle"),
+        F("PARENT_ID", "返信先のコメントID", "TEXT", 64, "parent"),
+        F("BODY", "本文", "TEXT", 2000, "body"),
+        F("VIEW_STATE", "書いたときの表示", "TEXT", 20000, "state"),
+        F("AUTHOR_USER", "書いた人", "TEXT", 255, "author"),
+        F("COMMENTED_AT", "書いた日時", "DATE", None, "at"),
+        F("RESOLVED_USER", "対応済みにした人", "TEXT", 255, "doneBy"),
+        F("RESOLVED_AT", "対応済みの日時", "DATE", None, "doneAt"),
+    )),
+    Table("TBL_DASHBOARD_REVISION", "ダッシュボードの変更履歴", None, writable=True, setting="dashboardRevisions", fields=(
+        F("DASHBOARD_ID", "ダッシュボードID", "TEXT", 64, "dashboard"),
+        F("REVISION", "版", "LONG", None, "revision"),
+        F("TITLE", "題名", "TEXT", 255, "title"),
+        F("DESCRIPTION", "説明", "TEXT", 1000, "description"),
+        F("LAYOUT", "構成", "TEXT", 100000, "layout"),
+        F("CHANGES", "変更点", "TEXT", 2000, "changes"),
+        F("SAVED_USER", "保存した人", "TEXT", 255, "user"),
+        F("SAVED_AT", "保存した日時", "DATE", None, "at"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -918,6 +942,8 @@ INDEXES = {
     "TBL_IMAGE_DONE": ("IMAGE_ID", "DONE_USER", "DONE_AT"),
     "TBL_QUOTA_SHARE": ("YEAR_START",),
     "TBL_QUOTA_SHARE_LOG": ("YEAR_START",),
+    "TBL_DASHBOARD_COMMENT": ("DASHBOARD_ID", "COMMENTED_AT"),
+    "TBL_DASHBOARD_REVISION": ("DASHBOARD_ID",),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_REQUEST_APPROVAL": ("REQ_ID", "ACTED_AT"),
@@ -1063,6 +1089,10 @@ def plugin_config(urls: dict) -> dict:
         config["imageJoinRules"] = urls["TBL_IMAGE_JOIN_RULE"]
     if has("TBL_DASHBOARD"):
         config["dashboards"] = urls["TBL_DASHBOARD"]
+    if has("TBL_DASHBOARD_COMMENT"):
+        config["dashboardComments"] = urls["TBL_DASHBOARD_COMMENT"]
+    if has("TBL_DASHBOARD_REVISION"):
+        config["dashboardRevisions"] = urls["TBL_DASHBOARD_REVISION"]
     if has("TBL_IMAGE_DONE"):
         config["imageDone"] = urls["TBL_IMAGE_DONE"]
     if has("TBL_NAMED_AREA"):

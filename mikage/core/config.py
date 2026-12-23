@@ -69,6 +69,8 @@ from .buildings import BuildingSettings, building_settings_of
 from .organizations import OrgSettings, org_settings_of
 from .roles import user_roles_settings_of
 from .users import users_settings_of
+from .dashboard_comments import comments_settings_of
+from .dashboard_revisions import revisions_settings_of
 from .dashboards import dashboards_settings_of
 from .startup_layers import StartupLayer, startup_layers_of
 from .time_zone import TimeZoneRule, time_zones_of
@@ -232,6 +234,10 @@ class PluginConfig:
     analysis_cache_minutes: float = ANALYSIS_CACHE_MINUTES
     #: `dashboards`: the table of 統合データ分析's dashboards (TBL_DASHBOARD, core/dashboards.py); None: no dashboards.
     dashboards: Optional[EsriSource] = None
+    #: `dashboardComments`, `dashboardRevisions`: the dashboards' コメント and 変更履歴 (core/dashboard_comments.py,
+    #: core/dashboard_revisions.py); None: the page has no button for it.
+    dashboard_comments: Optional[EsriSource] = None
+    dashboard_revisions: Optional[EsriSource] = None
     #: `analysisPort`: the port of 統合データ分析's server on 127.0.0.1 (the same on every PC: its address, the dashboards' links).
     analysis_port: int = ANALYSIS_PORT
     #: `analysisTables`: tables 統合データ分析 reads besides MIKAGE's (database views' services, core/analysis_tables.py).
@@ -441,6 +447,8 @@ SECTIONS = (
     Section("analysisPort", "analysis_port", _analysis_port),
     Section("analysisDirect", "analysis_direct", _flag("analysisDirect", True)),
     Section("dashboards", "dashboards", dashboards_settings_of),
+    Section("dashboardComments", "dashboard_comments", comments_settings_of),
+    Section("dashboardRevisions", "dashboard_revisions", revisions_settings_of),
     Section("analysisTables", "analysis_tables", analysis_tables_of),
     Section("preload", "preload", preload_of),
     Section("shapeReceiver", "shape_receiver", receiver_settings_of),

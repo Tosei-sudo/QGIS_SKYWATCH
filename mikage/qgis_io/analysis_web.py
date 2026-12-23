@@ -69,7 +69,7 @@ def settings_of(source: str, text: Optional[str]) -> dict:
 
 
 class ContextDashboardEnv:
-    """ダッシュボード's table (TBL_DASHBOARD) with a PluginContext's settings file and sign-in (core/dashboards.DashboardEnv)."""
+    """ダッシュボード's tables (TBL_DASHBOARD, its コメント and 変更履歴) with a PluginContext's settings file and sign-in (core/dashboards.DashboardEnv)."""
 
     def __init__(self, context, show_on_map: Optional[Callable[[str, list], dict]] = None):
         self.context = context
@@ -82,6 +82,12 @@ class ContextDashboardEnv:
         if config is None or config.dashboards is None:
             return None, "設定ファイルに dashboards（ダッシュボードの表）なし。管理者に連絡"
         return config.dashboards, ""
+
+    def comments(self):
+        return getattr(self.context.config, "dashboard_comments", None)
+
+    def revisions(self):
+        return getattr(self.context.config, "dashboard_revisions", None)
 
     def client(self):
         # (A thread of the server's: MIKAGE's client, as in a task.)
