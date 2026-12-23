@@ -28,6 +28,14 @@ on one screen; MIKAGE keeps each dashboard as one row of the settings file's
   (core/dashboard_comments.py, core/dashboard_revisions.py): without one the
   page has no button for it. Everyone who can open a dashboard comments on it;
   each save leaves its version. Both go when the dashboard is deleted.
+* 共通の指標 (tsudo 2026-12-23, card 「2 つとも作る」): what 「撮像率」 means, once for
+  every dashboard, in the settings file's `dashboardMetrics`
+  (core/dashboard_metrics.py). A dashboard keeps its reference and a copy; the
+  page reads the definitions as it opens one.
+* 影響範囲 (tsudo 2026-12-23, card 「2 つとも作る」): the page tries every
+  dashboard's queries on empty tables without a column, to say what a change
+  of it breaks; GET `/layouts` gives them all with their layouts. Another
+  person's own (SHARED 0) comes with its owner alone (`hidden`: no title).
 
 Plain Python (the plugin and `python3 -m mikage.core.analysis_server` give the
 environment: the table, a client, the user name).
@@ -36,9 +44,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Callable, Optional, Protocol
+from typing import Any, Callable, Optional, Protocol, Sequence
 
 from .dashboard_comments import Comments
+from .dashboard_metrics import FEATURE as METRICS_FEATURE, Metrics
 from .dashboard_revisions import BEFORE, MISSED, Revisions
 from .dashboard_text import (
     DashboardError, asked_id, clean_id, layout_text, new_id, number_of, of_html, plain_text, same_user, text_of, time_of,
@@ -59,6 +68,8 @@ NEEDED = ("id", "title", "layout", "owner")
 LAYOUT_FORMAT = "mikage-dashboard"
 #: The most dashboards listed.
 LIMIT = 5000
+#: The dashboards read at once with their layouts (a layout is up to some 100 KB).
+LAYOUT_PAGE = 100
 #: The most of a title and a description (the table's own length when shorter).
 TITLE_MAX, DESCRIPTION_MAX = 255, 1000
 #: The most shapes 「MIKAGE の地図で見る」 takes at once (as many as 「受け取った図形」 shows: the page sends the first ones).
@@ -98,18 +109,20 @@ class DashboardEnv(Protocol):
     def client(self) -> Any: ...  # an EsriClient (MIKAGE's sign-in)
     def user(self) -> str: ...  # the person's user name (editTracking's)
     # Optional: `comments()`, `revisions()` → the tables of コメント and 変更履歴 (EsriSource, or None: none of them).
+    # Optional: `metrics()` → the table of 共通の指標 (as those), `allows(feature)` → whether the person's roles (担当) have it.
     # Optional: `show_on_map(title, wkts)` → {message, shown} (the plugin's: ui/dashboard_map.py; raises DashboardError).
 
 
 class Dashboards:
     """
     The page's `mikage/dashboards/…` (core/analysis_server.py): GET `/list`,
-    GET `/one?id=`, POST `/save` {id? or newId?, title, description, shared,
+    GET `/layouts` (影響範囲), GET `/one?id=`, POST `/save` {id? or newId?, title, description, shared,
     layout, revision, changes?}, POST `/delete` {id, revision}, POST `/show` {title, shapes};
     コメント: GET `/comments?id=`, POST `/comment` {dashboard, newId, body, panel?, panelTitle?,
     parent?, state?}, POST `/comment-done` {dashboard, id, done}, POST `/comment-delete`
     {dashboard, id} (each answers the dashboard's comments as they are now); 変更履歴: GET
-    `/revisions?id=`, GET `/revision?id=&revision=`. Answers (status, JSON value).
+    `/revisions?id=`, GET `/revision?id=&revision=`; 共通の指標: GET `/metrics`, GET
+    `/metric-history?id=`, POST `/metric-save` {items} (answers as `/metrics`). Answers (status, JSON value).
     """
 
     def __init__(self, env: DashboardEnv):
@@ -120,6 +133,7 @@ class Dashboards:
     def handle(self, method: str, path: str, query: dict[str, list[str]], body: Any) -> tuple[int, Any]:
         routes: dict[tuple[str, str], Callable[[], Any]] = {
             ("GET", "/list"): self.listed,
+            ("GET", "/layouts"): self.layouts,
             ("GET", "/one"): lambda: self.one((query.get("id") or [""])[0]),
             ("POST", "/save"): lambda: self.save(body),
             ("POST", "/delete"): lambda: self.delete(body),
@@ -129,6 +143,9 @@ class Dashboards:
             ("POST", "/comment-done"): lambda: self.comments(self._of(body), lambda c: c.resolve(body.get("id"), body.get("done") is not False)),
             ("POST", "/comment-delete"): lambda: self.comments(self._of(body), lambda c: c.delete(body.get("id"))),
             ("GET", "/revisions"): lambda: {"items": self._revisions((query.get("id") or [""])[0]).listed()},
+            ("GET", "/metrics"): lambda: self._metrics().listed(),
+            ("GET", "/metric-history"): lambda: self._metrics().history((query.get("id") or [""])[0]),
+            ("POST", "/metric-save"): lambda: self._save_metrics(body),
             ("GET", "/revision"): lambda: {"item": self._revisions((query.get("id") or [""])[0]).one((query.get("revision") or [""])[0])},
         }
         work = routes.get((method, path))
@@ -187,6 +204,18 @@ class Dashboards:
             raise DashboardError("設定ファイルに dashboardRevisions（ダッシュボードの変更履歴の表）なし。管理者に連絡")
         found, client, _user = self._known(dashboard_id)
         return Revisions(client, table, found.id)
+
+    def _metrics(self, refresh: bool = False) -> Metrics:
+        table = self._beside("metrics")
+        if table is None:
+            raise DashboardError("設定ファイルに dashboardMetrics（ダッシュボードの共通の指標の表）なし。管理者に連絡")
+        allows = getattr(self.env, "allows", None)
+        return Metrics(self.env.client(), table, self.env.user(), callable(allows) and bool(allows(METRICS_FEATURE)), refresh)
+
+    def _save_metrics(self, body: Any) -> dict[str, Any]:
+        metrics = self._metrics(refresh=True)
+        metrics.save(body)
+        return metrics.listed()
 
     def _known(self, dashboard_id: Any) -> tuple[Dashboard, Any, str]:
         """The dashboard of an id the page sent (no layout), the client and the user."""
@@ -256,7 +285,7 @@ class Dashboards:
         stamps = tracked_fields(info.field_types)
         names = [info.object_id_field, *(source.fields[r] for r in roles), *([stamps["updatedAt"][0]] if "updatedAt" in stamps else [])]
         features = client.query_all(source.url, self._where(source, where), out_fields=",".join(names), geometry=False,
-                                    limit=limit, cut=True)
+                                    page=LAYOUT_PAGE if whole else 2000, limit=limit, cut=True)
         rows = []
         for feature in features:
             a = feature.get("attributes") or {}
@@ -283,16 +312,37 @@ class Dashboards:
         mine = f"UPPER({source.fields['owner']}) = {quote(user.strip().upper())}" if user.strip() else ""
         shared = f"{source.fields['shared']} <> 0" if self._has(source, info, "shared") else ""
         where = f"({shared}) OR ({mine})" if shared and mine else ("" if not shared else shared)
-        rows = self._read(client, source, info, where, whole=False)
-        seen: set[str] = set()
-        items = []
-        for _oid_, d in rows:
-            if d.id and d.id not in seen:
-                seen.add(d.id)
-                items.append(d)
-        items.sort(key=lambda d: -(d.updated or 0))
+        items = self._each(self._read(client, source, info, where, whole=False))
         return {"ready": True, "why": "", "user": user, "items": [d.value(user) for d in items],
-                "comments": self._beside("comments") is not None, "revisions": self._beside("revisions") is not None}
+                "comments": self._beside("comments") is not None, "revisions": self._beside("revisions") is not None,
+                "metrics": self._beside("metrics") is not None}
+
+    @staticmethod
+    def _each(rows: list[tuple[Optional[int], Dashboard]]) -> list[Dashboard]:
+        """The dashboards of the rows, one of an id (the oldest row's), newest first."""
+        first: dict[str, Dashboard] = {}
+        for _oid_, d in rows:
+            if d.id:
+                first.setdefault(d.id, d)
+        return sorted(first.values(), key=lambda d: -(d.updated or 0))
+
+    def layouts(self) -> dict[str, Any]:
+        """
+        影響範囲: every dashboard with its layout, newest first. Another person's
+        own (not in everyone's list) has no title and no description (`hidden`):
+        the page counts it under its owner.
+        """
+        source = self._source()
+        user = self.env.user()
+        client = self.env.client()
+        info = self._info(client, source, refresh=True)
+        items = []
+        for d in self._each(self._read(client, source, info, "", whole=True)):
+            value = d.value(user)
+            if not d.shared and not value["mine"]:
+                value.update(title="", description="", hidden=True)
+            items.append(value)
+        return {"user": user, "items": items}
 
     def one(self, dashboard_id: str) -> dict[str, Any]:
         """A dashboard with its layout (anyone may open one by its id)."""
@@ -471,8 +521,10 @@ class PlainDashboardEnv:
     the user as editTracking names it.
     """
 
-    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict]):
+    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], roles: Optional[Sequence[str]] = None):
         self.settings, self._ask = settings, ask
+        #: The roles' codes (core/roles.py) the person has; None: every feature.
+        self.roles = roles
         self._client = None
 
     def _config(self):
@@ -497,6 +549,14 @@ class PlainDashboardEnv:
 
     def revisions(self) -> Optional[EsriSource]:
         return getattr(self._config(), "dashboard_revisions", None)
+
+    def metrics(self) -> Optional[EsriSource]:
+        return getattr(self._config(), "dashboard_metrics", None)
+
+    def allows(self, feature: str) -> bool:
+        from .roles import allows
+
+        return self.roles is None or allows(feature, self.roles)
 
     def client(self):
         from .esri import EsriClient
