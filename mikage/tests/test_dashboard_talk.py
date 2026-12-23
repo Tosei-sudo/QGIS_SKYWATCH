@@ -20,7 +20,8 @@ ROOT = URL[:-1]
 S, N, D = "esriFieldTypeString", "esriFieldTypeInteger", "esriFieldTypeDate"
 COMMENTS = {"COMMENT_ID": S, "DASHBOARD_ID": S, "PANEL_ID": S, "PANEL_TITLE": S, "PARENT_ID": S, "BODY": S, "VIEW_STATE": S,
             "AUTHOR_USER": S, "COMMENTED_AT": D, "RESOLVED_USER": S, "RESOLVED_AT": D}
-REVISIONS = {"DASHBOARD_ID": S, "REVISION": N, "TITLE": S, "DESCRIPTION": S, "LAYOUT": S, "CHANGES": S, "SAVED_USER": S, "SAVED_AT": D}
+REVISIONS = {"DASHBOARD_ID": S, "REVISION": N, "TITLE": S, "DESCRIPTION": S, "LAYOUT": S, "CHANGES": S, "SAVED_USER": S, "SAVED_AT": D,
+             "APPROVED_BY": S}
 STATE = {"since": "2026-12-01", "until": "2026-12-23", "params": {"港": "千葉港"}, "sql": "a < b"}
 
 
