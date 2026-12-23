@@ -490,6 +490,14 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - 前からあるダッシュボードは空のままでよい（作成者だけが変更できる。前と同じ）
 - 列を足すまで、「共有…」の窓に相手を選ぶ欄は出ない
 
+## ダッシュボードの「承認してから公開」の列を足す
+
+確認用で編集し、ほかの「編集できる」人が承認してから全員に反映する（2026-12-23 に追加。[ダッシュボード](features/analysis.md#ダッシュボード)の「承認してから公開」）には、次の列を足す。プラグインを新しくして `create_tables.py` をもう一度実行すると足される（参照で公開しているなら、先にサービスを止め、続けて `publish_service.py publish` で上書き公開）。上の `SHARED_WITH` も要る。型と中身は[テーブル定義](admin/esri-tables.md#tbl_dashboardダッシュボード)。
+
+- `TBL_DASHBOARD`: `PUBLISH_MODE`・`ASKED_BY`・`ASKED_AT`・`RETURNED_BY`・`RETURNED_AT`・`REVIEW_NOTE`（6 列とも足すまで、「公開の仕方」は選べない）
+- `TBL_DASHBOARD_REVISION`: `APPROVED_BY`（なくても公開できる。だれが承認したかが履歴に残らないだけ）
+- 前からあるダッシュボードは空のままでよい（保存したらすぐ反映。前と同じ）
+
 ## ダッシュボードの共通の指標の表を足す
 
 統合データ分析のダッシュボードの「共通の指標」（2026-12-23 に追加。[ダッシュボード](features/analysis.md#ダッシュボード)）に、`TBL_DASHBOARD_METRIC`（形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_dashboard_metricダッシュボードの共通の指標)）を足す。
@@ -502,6 +510,12 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 
 - 書くまでは前と同じ（「共通の指標」のボタンが出ない）
 - 使うのは全員、足す・変える・廃止は担当「管理者」を選んだ人だけ
+
+## ダッシュボードの編集中の人の表を足す
+
+ダッシュボードの編集中に「suzuki も編集中」と出す表 `TBL_DASHBOARD_EDITING`（2026-12-23 に追加。形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_dashboard_editingダッシュボードの編集中の人)）を足す。手順は上の「コメントと変更履歴の表を足す」と同じ（いっしょに足せば `create_tables.py` と公開は 1 度でよい）で、設定ファイルに足すのは 1 行: `"dashboardEditing": "…/FeatureServer/63"`
+
+- 書かなくても、2 人の編集を保存のときに合わせることと、編集中にほかの人が保存した知らせは使える
 
 ## 候補の種別の列を足す
 

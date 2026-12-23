@@ -6,6 +6,8 @@ file's `dashboardRevisions` (TBL_DASHBOARD_REVISION), one row per saved version.
 * Each save of a dashboard (core/dashboards.py) leaves its new version here:
   title, description, layout, what changed (CHANGES: the page's sentences of the
   difference from the version before), who and when. The newest KEEP stay.
+  A version published after 承認 has who approved it (APPROVED_BY, when the
+  table has it; core/dashboard_review.py).
 * The first save after the table came leaves the version before it too (as it
   was in TBL_DASHBOARD), so that this first save can be taken back as well.
 * Whoever can open the dashboard sees its versions. Going back is a save of the
@@ -26,7 +28,7 @@ from .sources import EsriSource, esri_source_of
 #: The attributes of TBL_DASHBOARD_REVISION by role.
 DEFAULT_REVISION_FIELDS = {
     "dashboard": "DASHBOARD_ID", "revision": "REVISION", "title": "TITLE", "description": "DESCRIPTION", "layout": "LAYOUT",
-    "changes": "CHANGES", "user": "SAVED_USER", "at": "SAVED_AT",
+    "changes": "CHANGES", "user": "SAVED_USER", "at": "SAVED_AT", "approved": "APPROVED_BY",
 }
 #: The roles the table must have.
 NEEDED = ("dashboard", "revision", "layout")
@@ -56,11 +58,11 @@ class Revisions:
     @staticmethod
     def _value(r: dict[str, Any]) -> dict[str, Any]:
         return {"revision": number_of(r.get("revision")), "title": text_of(r.get("title")), "changes": text_of(r.get("changes")),
-                "user": text_of(r.get("user")), "at": time_of(r.get("at"))}
+                "user": text_of(r.get("user")), "at": time_of(r.get("at")), "approved": text_of(r.get("approved"))}
 
     def listed(self) -> list[dict[str, Any]]:
         """As the page reads them (no layouts), newest first."""
-        rows = self.table.rows(self._where(), ["revision", "title", "changes", "user", "at"])
+        rows = self.table.rows(self._where(), ["revision", "title", "changes", "user", "at", "approved"])
         by = {number_of(r.get("revision")): self._value(r) for _oid, r in rows}
         return [by[n] for n in sorted(by, reverse=True)][:KEEP]
 
@@ -95,7 +97,8 @@ class Revisions:
                 adds.append(self.table.attributes({
                     "dashboard": self.dashboard_id, "revision": v["revision"], "title": plain_text(v["title"], strict),
                     "description": plain_text(v["description"], strict) or None, "layout": layout,
-                    "changes": plain_text(text_of(v.get("changes")), strict)[:CHANGES_MAX] or None, "user": v["user"], "at": v.get("at") or now}))
+                    "changes": plain_text(text_of(v.get("changes")), strict)[:CHANGES_MAX] or None, "user": v["user"], "at": v.get("at") or now,
+                    "approved": v.get("approved") or None}))
             self.table.edit(adds=adds)
 
         write_twice(write)

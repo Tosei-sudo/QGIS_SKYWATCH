@@ -72,7 +72,7 @@ def settings_of(source: str, text: Optional[str]) -> dict:
 
 class ContextDashboardEnv:
     """
-    ダッシュボード's tables (TBL_DASHBOARD, its コメント and 変更履歴, 共通の指標) with a PluginContext's settings file and sign-in
+    ダッシュボード's tables (TBL_DASHBOARD, its コメント, 変更履歴 and 編集中の人, 共通の指標) with a PluginContext's settings file and sign-in
     (core/dashboards.DashboardEnv). `allows`: whether the roles (担当) in use have a feature, none has without.
     """
 
@@ -94,6 +94,9 @@ class ContextDashboardEnv:
 
     def revisions(self):
         return getattr(self.context.config, "dashboard_revisions", None)
+
+    def editing(self):
+        return getattr(self.context.config, "dashboard_editing", None)
 
     def metrics(self):
         return getattr(self.context.config, "dashboard_metrics", None)

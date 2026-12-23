@@ -413,9 +413,10 @@ def kind_of(body: bytes) -> tuple[str, bytes]:
 
 
 def error_value(error: BaseException) -> dict:
-    """An error of the request (EsriError or another) as the page reads it: {error: {code, message}}.
+    """An error of the request (EsriError or another) as the page reads it: {error: {code, message, id?}}.
 
-    `code` is the server's own (400, 498, 499…) when its answer said one, 0 when the server could not be reached.
+    `code` is the server's own (400, 498, 499…) when its answer said one, 0 when the server could not be reached;
+    `id` is MIKAGE's (E301: someone else saved first, which the page then puts together).
     """
     from .esri import UnreachableError
 
@@ -425,7 +426,8 @@ def error_value(error: BaseException) -> dict:
     text = str(error) or type(error).__name__
     if detail and detail not in text:
         text = f"{text}（{detail}）"
-    return {"error": {"code": code, "message": text}}
+    own = getattr(error, "code", None)
+    return {"error": {"code": code, "message": text, **({"id": own} if isinstance(own, str) and own else {})}}
 
 
 def not_there(error: BaseException) -> bool:

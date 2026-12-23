@@ -106,6 +106,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_DASHBOARD_COMMENT`](#tbl_dashboard_commentダッシュボードのコメント) | なし | 書き込み（ダッシュボードを開ける人は全員） | 統合データ分析のダッシュボードのコメント・返信（1 コメント 1 行。2026-12-23 に追加） | `dashboardComments` |
 | [`TBL_DASHBOARD_REVISION`](#tbl_dashboard_revisionダッシュボードの変更履歴) | なし | 書き込み | 統合データ分析のダッシュボードを保存するたびの版（1 版 1 行、新しい 25 版まで。2026-12-23 に追加） | `dashboardRevisions` |
 | [`TBL_DASHBOARD_METRIC`](#tbl_dashboard_metricダッシュボードの共通の指標) | なし | 書き込み（担当「管理者」の人） | 統合データ分析のダッシュボードの共通の指標と、その元のデータ（保存ごとに 1 行。2026-12-23 に追加） | `dashboardMetrics` |
+| [`TBL_DASHBOARD_EDITING`](#tbl_dashboard_editingダッシュボードの編集中の人) | なし | 書き込み | 統合データ分析のダッシュボードを今編集している人（編集中の画面 1 つに 1 行。編集をやめると消える。2026-12-23 に追加） | `dashboardEditing` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -226,6 +227,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_DASHBOARD_COMMENT` | `COMMENTED_AT` | 新しいコメント（ダッシュボードの部品「通知の流れ」） |
 | `TBL_DASHBOARD_REVISION` | `DASHBOARD_ID` | ダッシュボードの変更履歴（履歴を開く・保存するたび） |
 | `TBL_DASHBOARD_METRIC` | `METRIC_ID` | 共通の指標の変更履歴（履歴を開く・保存するたび） |
+| `TBL_DASHBOARD_EDITING` | `DASHBOARD_ID` | ダッシュボードを編集中の人（編集の間、1 分ごと） |
 
 ほかに:
 
@@ -1345,6 +1347,14 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SHARED` | 全員の一覧に表示 | `SmallInteger` | 1: 全員の一覧に出す、0: 作成者と共有した相手の一覧だけ（リンクを知っていれば誰でも開く）。空は 1 | `shared` |
 | `REVISION` | 版 | `Integer` | 保存のたびに 1 つ上げる（ほかの画面の保存を上書きしないため） | `revision` |
 | `SHARED_WITH` | 共有の相手 | `String(4000)` | 共有したチームと人の JSON（2026-12-23 に追加。`[{"team": "海上班", "role": "edit"}, {"user": "yamada", "role": "view"}]`。`team` は [`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME` で、上位のチームに共有すると下のチームの人も入る。`user` はユーザー名。`role` は `edit`: 編集できる、`view`: 見るだけ）。だれにも共有していなければ空。変えても `REVISION` は上げない。「チーム…」でチームの名前を変えると、ここの名前も変わる。列がないときは「共有…」に相手を選ぶ欄を出さない（前と同じく作成者だけが変更できる） | `members` |
+| `PUBLISH_MODE` | 公開の仕方 | `String(16)` | `REVIEW`: 承認してから公開（2026-12-23 に追加。[ダッシュボード](../features/analysis.md#ダッシュボード)の「承認してから公開」）、空: 保存したらすぐ全員に反映。公開中の行に入れる | `mode` |
+| `ASKED_BY` | 公開を申請した人 | `String(255)` | 確認用の行だけ: 「公開を申請」を押した人のユーザー名。申請のあとに確認用を保存すると空に戻る | `askedBy` |
+| `ASKED_AT` | 公開の申請日時 | `Date` | 確認用の行だけ: 申請した日時 | `askedAt` |
+| `RETURNED_BY` | 差し戻した人 | `String(255)` | 確認用の行だけ: 差し戻した人のユーザー名（入っていれば差し戻し、空で `ASKED_BY` があれば申請中）。もう一度申請すると空に戻る | `returnedBy` |
+| `RETURNED_AT` | 差し戻し日時 | `Date` | 確認用の行だけ: 差し戻した日時 | `returnedAt` |
+| `REVIEW_NOTE` | 申請のメモ・差し戻しの理由 | `String(1000)` | 確認用の行だけ: 申請のときのメモ（差し戻したあとは、その理由） | `note` |
+
+「承認してから公開」のダッシュボードは、公開中の行（`DB-…`）のほかに、編集中の内容を持つ確認用の行を 1 つまで持つ。確認用の `DASHBOARD_ID` は、公開中の ID の `DB-` を `DR-` にしたもの（`DB-4K7Q2M9X` なら `DR-4K7Q2M9X`）。確認用の `OWNER_USER` は確認用を作った人、`SHARED` は 0 で、共有の相手と作成者は公開中の行のものを使う。公開すると、題名・説明・構成を公開中の行に写し（`REVISION` は 1 つ上がる）、確認用の行を消す。表を直接集計するときは `DASHBOARD_ID NOT LIKE 'DR-%'` で確認用を除く。`PUBLISH_MODE` から `REVIEW_NOTE` までの 6 列がそろうまで、「公開の仕方」は選べない。
 
 ### `TBL_IMAGE_DONE`（判読済み）
 
@@ -1428,6 +1438,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `CHANGES` | 変更点 | `String(2000)` | 前の版との違いの文（ページが作る。「パネル「件数」を追加」など） | `changes` |
 | `SAVED_USER` | 保存した人 | `String(255)` | 保存した人のユーザー名 | `user` |
 | `SAVED_AT` | 保存した日時 | `Date` | 保存した日時 | `at` |
+| `APPROVED_BY` | 承認した人 | `String(255)` | 「承認して公開」を押した人のユーザー名（2026-12-23 に追加。`SAVED_USER` は申請した人）。承認を通さない保存と「承認なしで公開」では空。列がなければ、だれが承認したかは残らない | `approved` |
 
 ### `TBL_DASHBOARD_METRIC`（ダッシュボードの共通の指標）
 
@@ -1450,6 +1461,18 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `REASON` | 変更の理由 | `String(1000)` | この版にした理由（2 版目から必ず入る。パネルの ⓘ に出る） | `reason` |
 | `SAVED_USER` | 保存した人 | `String(255)` | 保存した人のユーザー名 | `user` |
 | `SAVED_AT` | 保存した日時 | `Date` | 保存した日時 | `at` |
+
+### `TBL_DASHBOARD_EDITING`（ダッシュボードの編集中の人）
+
+統合データ分析（ブラウザ）の[ダッシュボード](../features/analysis.md#ダッシュボード)を今編集している人（2026-12-23 に追加。tsudo の選択「全部作る」）。編集中の画面 1 つに 1 行で、編集を始めると入り、保存・「やめる」・画面を閉じると消える。編集の間は 1 分ごとに `SEEN_AT` を書き直し、3 分たっても書き直されない行（PC のスリープなど）は編集中とみなさない（1 日より古い行は、ほかの人が編集するときに消す）。書くのは MIKAGE だけ。編集を止めるための表ではなく、2 人が同時に編集したときは保存のときに合わせる。設定ファイルに `dashboardEditing`（URL か `{ "url", "fields", "where" }`）を書かなければ、「…も編集中」が出ないだけで、同時の編集を合わせることはできる。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `EDITING_ID` | 編集中の画面のID | `String(64)` | `DE-` と 8 文字（ページが画面ごとに決める）。**必須** | `id` |
+| `DASHBOARD_ID` | ダッシュボードID | `String(64)` | [`TBL_DASHBOARD`](#tbl_dashboardダッシュボード) の `DASHBOARD_ID`。**必須** | `dashboard` |
+| `EDIT_USER` | 編集中の人 | `String(255)` | 編集している人のユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ）。**必須** | `user` |
+| `STARTED_AT` | 編集を始めた日時 | `Date` | 編集を始めた日時 | `since` |
+| `SEEN_AT` | 最後に確かめた日時 | `Date` | 編集中と最後に確かめた日時（1 分ごと）。**必須** | `seen` |
 
 ### 上の表の名前で作ったときの設定
 
@@ -1555,6 +1578,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "dashboardComments": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/60",             // TBL_DASHBOARD_COMMENT
   "dashboardRevisions": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/61",            // TBL_DASHBOARD_REVISION
   "dashboardMetrics": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/62",              // TBL_DASHBOARD_METRIC
+  "dashboardEditing": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/63",              // TBL_DASHBOARD_EDITING
   "imageDone": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/57",                     // TBL_IMAGE_DONE
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）

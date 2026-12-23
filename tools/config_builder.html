@@ -208,6 +208,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "dashboardComments",
   "dashboardRevisions",
   "dashboardMetrics",
+  "dashboardEditing",
   "analysisTables",
   "preload",
   "shapeReceiver",
@@ -814,7 +815,13 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "owner": "OWNER_USER",
    "shared": "SHARED",
    "revision": "REVISION",
-   "members": "SHARED_WITH"
+   "members": "SHARED_WITH",
+   "mode": "PUBLISH_MODE",
+   "askedBy": "ASKED_BY",
+   "askedAt": "ASKED_AT",
+   "returnedBy": "RETURNED_BY",
+   "returnedAt": "RETURNED_AT",
+   "note": "REVIEW_NOTE"
   },
   "dashboardComments": {
    "id": "COMMENT_ID",
@@ -837,7 +844,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "layout": "LAYOUT",
    "changes": "CHANGES",
    "user": "SAVED_USER",
-   "at": "SAVED_AT"
+   "at": "SAVED_AT",
+   "approved": "APPROVED_BY"
   },
   "dashboardMetrics": {
    "id": "METRIC_ID",
@@ -855,6 +863,13 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "reason": "REASON",
    "user": "SAVED_USER",
    "at": "SAVED_AT"
+  },
+  "dashboardEditing": {
+   "id": "EDITING_ID",
+   "dashboard": "DASHBOARD_ID",
+   "user": "EDIT_USER",
+   "since": "STARTED_AT",
+   "seen": "SEEN_AT"
   },
   "imageDone": {
    "imageId": "IMAGE_ID",
@@ -3286,6 +3301,8 @@ const SPEC = [
       field: SRC("dashboardRevisions", "変更履歴のテーブル（編集可）", K.roles.dashboardRevisions, { help: "TBL_DASHBOARD_REVISION" }) },
     { key: "dashboardMetrics", label: "ダッシュボードの共通の指標", doc: "ダッシュボード", help: "「撮像率」などの指標の式と元のデータを、全ダッシュボードで 1 つの定義にして置く Esri の編集できるテーブル（保存ごとに 1 行）。書くのは MIKAGE（足す・変える・廃止は担当「管理者」を選んだ人だけ、使うのは全員）。書かなければ「共通の指標」のボタンは出ない。",
       field: SRC("dashboardMetrics", "共通の指標のテーブル（編集可）", K.roles.dashboardMetrics, { help: "TBL_DASHBOARD_METRIC" }) },
+    { key: "dashboardEditing", label: "ダッシュボードを編集中の人", doc: "ダッシュボード", help: "ダッシュボードを今編集している人を置く Esri の編集できるテーブル（編集中の画面 1 つに 1 行。編集をやめると消える）。書くのは MIKAGE。同じダッシュボードをほかの人も編集していることを上の欄に出すのに使う。書かなければ「…も編集中」は出ない（同時に編集した変更を保存のときに合わせるのは、書かなくてもできる）。",
+      field: SRC("dashboardEditing", "編集中の人のテーブル（編集可）", K.roles.dashboardEditing, { help: "TBL_DASHBOARD_EDITING" }) },
     { key: "analysisTables", label: "そのほかの表（ビューなど）", doc: "そのほかの表ビューなど", help: "統合データ分析（ブラウザ）の SQL とダッシュボードで、MIKAGE の表のほかに読む表（読むだけ）。データベースのビューを公開したサービスの URL（…/FeatureServer）なら中のレイヤーと表をすべて、…/FeatureServer/3 ならそれだけ。SQL での名前はサービスでのレイヤーの名前（所有者「MIKAGE.」は外す）。",
       field: I("analysisTables", "表", [URL_("サービス（…/FeatureServer・…/MapServer）かレイヤー（…/FeatureServer/3）", "https://gis.example/server/rest/services/MIKAGE_DASHBOARD/FeatureServer"),
         T("name", "SQL での名前", { ph: "VW_OBS_RECORD", help: "レイヤーの URL のときだけ（省略はサービスでのレイヤーの名前）" }), T("label", "題", { help: "表の一覧に出す題（省略はサービスの名前）" }), WHERE],

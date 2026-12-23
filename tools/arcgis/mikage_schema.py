@@ -845,6 +845,12 @@ TABLES = (
         F("SHARED", "全員の一覧に表示", "SHORT", None, "shared"),
         F("REVISION", "版", "LONG", None, "revision"),
         F("SHARED_WITH", "共有の相手", "TEXT", 4000, "members"),
+        F("PUBLISH_MODE", "公開の仕方", "TEXT", 16, "mode"),
+        F("ASKED_BY", "公開を申請した人", "TEXT", 255, "askedBy"),
+        F("ASKED_AT", "公開の申請日時", "DATE", None, "askedAt"),
+        F("RETURNED_BY", "差し戻した人", "TEXT", 255, "returnedBy"),
+        F("RETURNED_AT", "差し戻し日時", "DATE", None, "returnedAt"),
+        F("REVIEW_NOTE", "申請のメモ・差し戻しの理由", "TEXT", 1000, "note"),
     )),
     # 判読済み (2026-12-18): 新着画像で自分が判読を終えた画像（1 人 1 画像 1 行、自分の進捗・判読の履歴）。
     Table("TBL_IMAGE_DONE", "判読済み", None, writable=True, setting="imageDone", fields=(
@@ -901,6 +907,7 @@ TABLES = (
         F("CHANGES", "変更点", "TEXT", 2000, "changes"),
         F("SAVED_USER", "保存した人", "TEXT", 255, "user"),
         F("SAVED_AT", "保存した日時", "DATE", None, "at"),
+        F("APPROVED_BY", "承認した人", "TEXT", 255, "approved"),
     )),
     # 2026-12-23 に追加: ダッシュボードの共通の指標と、その元のデータ（MIKAGE が書く。保存ごとに 1 行足す）。
     Table("TBL_DASHBOARD_METRIC", "ダッシュボードの共通の指標", None, writable=True, setting="dashboardMetrics", fields=(
@@ -919,6 +926,14 @@ TABLES = (
         F("REASON", "変更の理由", "TEXT", 1000, "reason"),
         F("SAVED_USER", "保存した人", "TEXT", 255, "user"),
         F("SAVED_AT", "保存した日時", "DATE", None, "at"),
+    )),
+    # 2026-12-23 に追加: ダッシュボードを編集中の人（MIKAGE が書く。編集をやめると消える）。
+    Table("TBL_DASHBOARD_EDITING", "ダッシュボードの編集中の人", None, writable=True, setting="dashboardEditing", fields=(
+        F("EDITING_ID", "編集中の画面のID", "TEXT", 64, "id"),
+        F("DASHBOARD_ID", "ダッシュボードID", "TEXT", 64, "dashboard"),
+        F("EDIT_USER", "編集中の人", "TEXT", 255, "user"),
+        F("STARTED_AT", "編集を始めた日時", "DATE", None, "since"),
+        F("SEEN_AT", "最後に確かめた日時", "DATE", None, "seen"),
     )),
 )
 
@@ -964,6 +979,7 @@ INDEXES = {
     "TBL_DASHBOARD_COMMENT": ("DASHBOARD_ID", "COMMENTED_AT"),
     "TBL_DASHBOARD_REVISION": ("DASHBOARD_ID",),
     "TBL_DASHBOARD_METRIC": ("METRIC_ID",),
+    "TBL_DASHBOARD_EDITING": ("DASHBOARD_ID",),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_REQUEST_APPROVAL": ("REQ_ID", "ACTED_AT"),
@@ -1115,6 +1131,8 @@ def plugin_config(urls: dict) -> dict:
         config["dashboardRevisions"] = urls["TBL_DASHBOARD_REVISION"]
     if has("TBL_DASHBOARD_METRIC"):
         config["dashboardMetrics"] = urls["TBL_DASHBOARD_METRIC"]
+    if has("TBL_DASHBOARD_EDITING"):
+        config["dashboardEditing"] = urls["TBL_DASHBOARD_EDITING"]
     if has("TBL_IMAGE_DONE"):
         config["imageDone"] = urls["TBL_IMAGE_DONE"]
     if has("TBL_NAMED_AREA"):
