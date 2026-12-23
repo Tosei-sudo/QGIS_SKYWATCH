@@ -510,6 +510,12 @@ INTEREST_FIELDS = {"INTEREST_ID": {"type": S, "length": 64}, "INTEREST_NAME": S,
 USER_ROLE_FIELDS = {"USER_NAME": S, "ROLE_NAME": {"type": S, "length": 32}}
 DASHBOARD_FIELDS = {"DASHBOARD_ID": {"type": S, "length": 64}, "TITLE": S, "DESCRIPTION": {"type": S, "length": 1000},
                     "LAYOUT": {"type": S, "length": 100000}, "OWNER_USER": S, "SHARED": F, "REVISION": I}
+_DASHBOARD_ID = {"type": S, "length": 64}
+DASHBOARD_COMMENT_FIELDS = {"COMMENT_ID": _DASHBOARD_ID, "DASHBOARD_ID": _DASHBOARD_ID, "PANEL_ID": _DASHBOARD_ID, "PANEL_TITLE": S,
+                            "PARENT_ID": _DASHBOARD_ID, "BODY": {"type": S, "length": 2000}, "VIEW_STATE": {"type": S, "length": 20000},
+                            "AUTHOR_USER": S, "COMMENTED_AT": T, "RESOLVED_USER": S, "RESOLVED_AT": T}
+DASHBOARD_REVISION_FIELDS = {"DASHBOARD_ID": _DASHBOARD_ID, "REVISION": I, "TITLE": S, "DESCRIPTION": {"type": S, "length": 1000},
+                             "LAYOUT": {"type": S, "length": 100000}, "CHANGES": {"type": S, "length": 2000}, "SAVED_USER": S, "SAVED_AT": T}
 #: 機能の使われ方 (TBL_FEATURE_USE, 2026-11-28): sums by day, person (a random id) and feature; no edit tracking attributes
 #: (they would hold the user name).
 FEATURE_USE_FIELDS = {"USE_DATE": T, "USER_KEY": {"type": S, "length": 32}, "ROLE_NAMES": S, "DOCK_NAME": S, "FEATURE_NAME": S,
@@ -863,7 +869,10 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                 for i, n, ne, k, a, p, kind, c, o, note in ORGANIZATIONS])},
             {"id": 1, "name": "組織の紐付け", "fields": ORG_LINK_FIELDS, "features": feats(org_links(now))}]},
         {"name": "Roles", "layers": [{"id": 0, "name": "担当", "fields": USER_ROLE_FIELDS, "features": []}]},
-        {"name": "Dashboards", "layers": [{"id": 0, "name": "ダッシュボード", "fields": DASHBOARD_FIELDS, "features": []}]},
+        {"name": "Dashboards", "layers": [
+            {"id": 0, "name": "ダッシュボード", "fields": DASHBOARD_FIELDS, "features": []},
+            {"id": 1, "name": "ダッシュボードのコメント", "fields": DASHBOARD_COMMENT_FIELDS, "features": []},
+            {"id": 2, "name": "ダッシュボードの変更履歴", "fields": DASHBOARD_REVISION_FIELDS, "features": []}]},
         {"name": "Usage", "layers": [{"id": 0, "name": "機能の使われ方", "fields": FEATURE_USE_FIELDS, "features": []}]},
         {"name": "Glossary", "layers": [{"id": 0, "name": "備考の単語集", "fields": GLOSSARY_FIELDS, "features": feats([
             {"attributes": {"TERM": t, "VARIANTS": v, "READING": r, "ROOT_KIND": k, "DESCRIPTION": d, "SORT_ORDER": o}}
@@ -1149,6 +1158,9 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "userRoles": "{rest}/Roles/FeatureServer/0",
   // 統合データ分析のダッシュボード（表・グラフ・地図・数値・文字を 1 画面に。リンク http://127.0.0.1:47632/dashboard/<ID> で共有）
   "dashboards": "{rest}/Dashboards/FeatureServer/0",
+  // ダッシュボードのコメントと変更履歴（それぞれ、書かなければボタンが出ない）
+  "dashboardComments": "{rest}/Dashboards/FeatureServer/1",
+  "dashboardRevisions": "{rest}/Dashboards/FeatureServer/2",
   // 機能の使われ方（メニュー・ドックのボタンを使った回数を日・担当ごとに。利用者名は入れない）
   "featureUse": "{rest}/Usage/FeatureServer/0",
   // 備考の単語集（観測記録・不可範囲の備考に語の候補を出し、表記ゆれを知らせる）
