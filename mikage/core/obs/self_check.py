@@ -27,6 +27,13 @@ else's (the same thing recorded twice by two people).
   speed as its 諸元 say, the time between, a slack for where records are
   placed), or at two places at the same time.
 
+Before them, what the AI's results settle (tsudo 2026-12-24, 「一覧を見てから継続」):
+a thing of the images before and after matched without asking to a result as
+sure as `aiContinuation.checkScore` says (`AiMatch`, found by the dock) is not
+未処理 but listed to be 継続 with the 完了; one its person takes out of the list is
+未処理 again (`CheckResult.settle`). Not one whose individual (個体) is known: who
+it is, is for a person to say.
+
 同じ対象物を 2 回 also takes one known individual recorded as two things (対象物)
 in the image (its MEMBER_ID).
 
@@ -34,8 +41,8 @@ in the image (its MEMBER_ID).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Optional, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable, Collection, Iterable, Optional, Sequence
 
 from .flows import CarryOver, living
 from .geo import get_distance
@@ -118,12 +125,42 @@ class Finding:
         return CHECK_LABELS.get(self.check, self.check)
 
 
+@dataclass(frozen=True)
+class AiMatch:
+    """A thing of the images before and after to be 継続 with the 完了, by the AI result matched to it."""
+    #: The thing, its last record, and the result (its tag).
+    object_id: str
+    record_id: str
+    result: str
+    name: str
+    kind: str
+    #: The result's 確信度, and how far (m) from the record it is.
+    score: float
+    distance: float
+    #: Where the AI found it.
+    lon: float
+    lat: float
+    #: What is said of it when it is not continued (未処理); None when nothing is (a thing of an image after only).
+    left: Optional[Finding] = None
+
+    @property
+    def text(self) -> str:
+        return f"{self.name or '（名前なし）'}（{self.kind or '種別なし'}）  確信度 {self.score:.2f}・前の位置から {self.distance:.0f} m"
+
+    @property
+    def record_ids(self) -> tuple[str, ...]:
+        """(As a Finding: what the window shows on the map.)"""
+        return (self.record_id,)
+
+
 @dataclass
 class CheckResult:
     """What the 点検 of one image found."""
     image_id: str
     image_name: str
     findings: list[Finding] = field(default_factory=list)
+    #: What goes 継続 with the 完了 by the AI's results, the least sure first.
+    matches: list[AiMatch] = field(default_factory=list)
     #: One's records (living) in the image, counted.
     own_records: int = 0
     #: The checks that could not be done (and why), e.g. the image not open for 前の画像の対象物.
@@ -131,16 +168,23 @@ class CheckResult:
 
     @property
     def clean(self) -> bool:
-        return not self.findings
+        """Nothing to look at before the 完了."""
+        return not self.findings and not self.matches
+
+    def settle(self, kept: Collection[str]) -> "CheckResult":
+        """As the person left the list: only the things `kept` (their ids) are 継続, the others 未処理."""
+        return replace(self, matches=[m for m in self.matches if m.object_id in kept],
+                       findings=self.findings + [m.left for m in self.matches if m.object_id not in kept and m.left is not None])
 
     def summary(self) -> str:
-        """A line for the 担当's record of the 完了 (which checks found what)."""
-        if not self.findings:
-            return "点検: 注意なし"
+        """A line for the 担当's record of the 完了 (which checks found what, how many went 継続 by the AI)."""
         counts: dict[str, int] = {}
         for f in self.findings:
             counts[f.label] = counts.get(f.label, 0) + 1
-        return "点検: " + "、".join(f"{k} {n} 件" for k, n in counts.items())
+        said = [f"{k} {n} 件" for k, n in counts.items()] or ["注意なし"]
+        if self.matches:
+            said.append(f"AI の一致で継続 {len(self.matches)} 件")
+        return "点検: " + "、".join(said)
 
 
 def _root(kind: str) -> str:
@@ -172,7 +216,7 @@ def conflicts_with(read: str, kind: str, taxonomy: Sequence[Any] = ()) -> bool:
 def check_image(image_id: str, image_name: str, records: Iterable[Observation], mine: Callable[[str], bool], *,
                 carried: Optional[Sequence[CarryOver]] = None, taxonomy: Sequence[Any] = (),
                 settings: CheckSettings = CheckSettings(), shared: bool = True,
-                spec_fields: Sequence[SpecField] = ()) -> CheckResult:
+                spec_fields: Sequence[SpecField] = (), matches: Sequence[AiMatch] = ()) -> CheckResult:
     """
     The 点検 of one's work on an image. `records`: those read (any image; the
     image's are picked, and ありえない移動 looks at the others of the same
@@ -180,7 +224,8 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
     may still be there (book.carried_for), None when the image is not open
     (that check is skipped); `shared`: 協業 (others' 大分類 left alone);
     `spec_fields`: the whole classification's 諸元の項目 (the unit of a top
-    speed, when its value says none).
+    speed, when its value says none); `matches`: the things of `carried` the
+    AI's results settle.
     """
     alive = living(records)
     here = [o for o in alive if o.image_id == image_id]
@@ -227,20 +272,24 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
                                        (o.id, x.id), o.lon, o.lat))
                     break
 
-    if settings.on(UNHANDLED):
-        if carried is None:
+    if carried is None:
+        if settings.on(UNHANDLED):
             result.skipped.append("前の画像の対象物（画像が未表示）")
-        else:
-            own_roots = {_root(o.kind) for o in own}
-            their_roots = {_root(o.kind) for o in others} - own_roots
-            for c in carried:
-                if c.side != "before":
-                    continue
-                if shared and _root(c.source.kind) in their_roots:
-                    continue
-                s = c.source
-                out.append(Finding(UNHANDLED, f"{s.object_name or '（名前なし）'}（{s.kind or '種別なし'}）が継続・消失・不可のどれにも該当なし",
-                                   (s.id,), s.lon, s.lat))
+    else:
+        own_roots = {_root(o.kind) for o in own}
+        their_roots = {_root(o.kind) for o in others} - own_roots
+        settled = {m.object_id: m for m in matches}
+        for c in carried:
+            s = c.source
+            if shared and _root(s.kind) in their_roots:
+                continue
+            left = Finding(UNHANDLED, f"{s.object_name or '（名前なし）'}（{s.kind or '種別なし'}）が継続・消失・不可のどれにも該当なし",
+                           (s.id,), s.lon, s.lat) if settings.on(UNHANDLED) and c.side == "before" else None
+            if s.object_id in settled:
+                result.matches.append(replace(settled[s.object_id], left=left))
+            elif left is not None:
+                out.append(left)
+        result.matches.sort(key=lambda m: m.score)
 
     if settings.on(UNKNOWN_KIND) and taxonomy:
         items = list(taxonomy)

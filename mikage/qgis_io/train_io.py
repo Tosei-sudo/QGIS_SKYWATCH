@@ -22,7 +22,7 @@ from qgis.core import (
 from ..core.ai.api import is_rejection
 from ..core.ai.api import class_of, footprint, kind_path, object_size
 from ..core.ai.api import Window
-from ..core.obs.api import Taxon, carried_places, path_of, quantity_of, reviews
+from ..core.obs.api import CONTINUED_AT_CHECK, Taxon, carried_places, path_of, quantity_of, reviews, unlooked
 from .ai_io import Grid
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -71,6 +71,9 @@ class Area:
 class Gathered:
     labels: list[Label] = field(default_factory=list)
     areas: list[Area] = field(default_factory=list)
+    #: Things that are neither labels nor background: the AI's word alone (records continued in 「点検して完了」, not
+    #: looked at by a person since). Blank (no data) in the windows read.
+    unsure: list[Label] = field(default_factory=list)
     #: Objects left out, by reason.
     skipped: dict[str, int] = field(default_factory=dict)
 
@@ -89,7 +92,10 @@ def labels_from_book(records, areas, taxonomy: Sequence[Taxon], depth: int = 0, 
     under a cloud is neither a label nor background), and the wrong AI
     results (誤検出) of `areas`. A record of several things (数量 2 or more:
     車両 ×30, 2026-11-24) is no label (one box cannot be 30 cars), and its
-    image is no background (the 29 others are there unrecorded). `known`:
+    image is no background (the 29 others are there unrecorded). One the AI
+    alone says (点検で自動継続, core/obs/ai_origin.unlooked; tsudo 2026-12-24)
+    is not learned from, lest a model learn its own mistakes: neither a label
+    nor background (`unsure`). `known`:
     other records read (those of other images), to tell the records whose
     place was carried from another image (Label.carried).
     """
@@ -120,8 +126,13 @@ def labels_from_book(records, areas, taxonomy: Sequence[Taxon], depth: int = 0, 
         size = object_size(kind_path(read, taxonomy), taxonomy, o.length, o.heading, default_size, o.width)
         ring = [QgsPointXY(x, y) for x, y in footprint(o.lon, o.lat, size)]
         pixel = (o.image_file or "", o.pixel_x, o.pixel_y) if o.pixel_x is not None and o.pixel_y is not None else None
-        out.labels.append(Label(cls, QgsGeometry.fromPolygonXY([ring + ring[:1]]), WGS84, o.image_id or None, size.source,
-                                pixel, (o.lon, o.lat), o.id in carried))
+        label = Label(cls, QgsGeometry.fromPolygonXY([ring + ring[:1]]), WGS84, o.image_id or None, size.source,
+                      pixel, (o.lon, o.lat), o.id in carried)
+        if unlooked(o.ai):
+            out.skip(UNLOOKED)
+            out.unsure.append(label)
+            continue
+        out.labels.append(label)
     roots = {(path_of(c) or [""])[0] for c in {l.cls for l in out.labels}}
     hidden: dict[str, list] = {}
     for a in areas:
@@ -149,6 +160,10 @@ def labels_from_book(records, areas, taxonomy: Sequence[Taxon], depth: int = 0, 
 
 #: Fields that may say how many things a feature stands for (観測記録's 数量, as its layer and the Esri table write it).
 QUANTITY_FIELDS = ("quantity", "QUANTITY", "数量")
+#: Fields that may say how the AI's record was made (観測記録's 継続の判定, as its layer and the Esri table write it).
+CONTINUATION_FIELDS = ("ai_continuation", "AI_CONTINUATION", "継続の判定")
+#: Why a record is neither learned from nor taken for background.
+UNLOOKED = "点検で自動継続の記録（人が個別に見ていない）"
 #: Fields that may say which image a feature belongs to (as AI layers and observation layers write it).
 IMAGE_FIELDS = ("image_id", "IMAGE_ID")
 
@@ -169,6 +184,7 @@ def labels_from_features(features, fields, crs: QgsCoordinateReferenceSystem, tr
         raise ValueError(f"クラスのフィールド「{class_field}」なし")
     image_index = next((fields.indexFromName(n) for n in IMAGE_FIELDS if fields.indexFromName(n) >= 0), -1)
     many_index = next((fields.indexFromName(n) for n in QUANTITY_FIELDS if fields.indexFromName(n) >= 0), -1)
+    how_index = next((fields.indexFromName(n) for n in CONTINUATION_FIELDS if fields.indexFromName(n) >= 0), -1)
     to_wgs = QgsCoordinateTransform(crs, WGS84, transform_context)
     for f in features:
         g = f.geometry()
@@ -193,9 +209,14 @@ def labels_from_features(features, fields, crs: QgsCoordinateReferenceSystem, tr
             p = to_wgs.transform(g.centroid().asPoint())
             size = object_size(kind_path(str(value), taxonomy), taxonomy, None, None, default_size)
             ring = [QgsPointXY(x, y) for x, y in footprint(p.x(), p.y(), size)]
-            out.labels.append(Label(cls, QgsGeometry.fromPolygonXY([ring + ring[:1]]), WGS84, image, size.source))
+            label = Label(cls, QgsGeometry.fromPolygonXY([ring + ring[:1]]), WGS84, image, size.source)
         else:
-            out.labels.append(Label(cls, QgsGeometry(g), crs, image))
+            label = Label(cls, QgsGeometry(g), crs, image)
+        if how_index >= 0 and f.attribute(how_index) == CONTINUED_AT_CHECK:
+            out.skip(UNLOOKED)
+            out.unsure.append(label)
+        else:
+            out.labels.append(label)
     return out
 
 
@@ -320,15 +341,54 @@ def window_starts(boxes: np.ndarray, tile: int, width: int, height: int) -> list
     return [(gx * tile - tile // 4, gy * tile - tile // 4) for gx, gy in cells]
 
 
+#: How much larger than a thing (`Gathered.unsure`) the pixels left blank around it are (its shadow and wake, a place a little off).
+BLANK_SCALE = 1.3
+
+
+def unsure_shapes(labels: Sequence[Label], grid: Grid, crs: QgsCoordinateReferenceSystem, transform_context,
+                  image_id: Optional[str]) -> list[np.ndarray]:
+    """The outlines (convex) of things to leave blank in an image, in its pixels (n × 2), BLANK_SCALE as large as they are."""
+    out = []
+    for label in labels:
+        if label.image_id is not None and image_id is not None and label.image_id != image_id:
+            continue
+        for shape in _in_pixels(label.geometry, label.crs, grid, crs, transform_context):
+            ring = np.array([(p.x(), p.y()) for p in shape.convexHull().asPolygon()[0][:-1]], float)
+            centre = ring.mean(axis=0)
+            out.append(centre + (ring - centre) * BLANK_SCALE)
+    return out
+
+
+def leave_blank(pixels: np.ndarray, shapes: Sequence[np.ndarray], x0: int, y0: int) -> np.ndarray:
+    """The pixels of a window (its top left corner `x0`, `y0`) without what is inside the convex `shapes`: no data there."""
+    rows, columns = pixels.shape[:2]
+    copied = False
+    for ring in shapes:
+        ring = ring - (x0, y0)
+        (x1, y1), (x2, y2) = np.floor(ring.min(axis=0)).astype(int), np.ceil(ring.max(axis=0)).astype(int)
+        x1, y1, x2, y2 = max(x1, 0), max(y1, 0), min(x2, columns), min(y2, rows)
+        if x1 >= x2 or y1 >= y2:
+            continue
+        x, y = np.meshgrid(np.arange(x1, x2) + 0.5, np.arange(y1, y2) + 0.5)
+        ends = np.roll(ring, -1, axis=0)
+        sides = np.stack([(bx - ax) * (y - ay) - (by - ay) * (x - ax) for (ax, ay), (bx, by) in zip(ring, ends)])
+        inside = (sides >= 0).all(axis=0) | (sides <= 0).all(axis=0)
+        if not copied:
+            pixels, copied = pixels.copy(), True
+        pixels[y1:y2, x1:x2][inside] = 0
+    return pixels
+
+
 def windows_of(read: Callable[[QgsRectangle, int, int], np.ndarray], grid: Grid, boxes: np.ndarray, areas: Sequence[QgsGeometry], tile: int,
                rng: np.random.Generator, image: str = "", cancelled: Callable[[], bool] = lambda: False,
-               hard: Sequence[QgsGeometry] = ()) -> ImageWindows:
+               hard: Sequence[QgsGeometry] = (), blank: Sequence[np.ndarray] = ()) -> ImageWindows:
     """
     The windows of one image: around its objects (each window with every
     object in it), and from its background (`areas`: the image looked over,
     less its 不可範囲), some windows anywhere inside (where whatever is not
     labelled is background); and one around each wrong AI result (`hard`,
-    誤検出), what the model mistook.
+    誤検出), what the model mistook. `blank` (unsure_shapes): what is left
+    without data in all of them, neither an object nor background.
     """
     out = ImageWindows()
     big = (boxes[:, 2] > tile * 0.9) | (boxes[:, 3] > tile * 0.9)
@@ -337,7 +397,7 @@ def windows_of(read: Callable[[QgsRectangle, int, int], np.ndarray], grid: Grid,
     side = tile + tile // 2
 
     def window_at(x0: int, y0: int) -> Window:
-        pixels = read(grid.extent_of(x0, y0, side, side), side, side)
+        pixels = leave_blank(read(grid.extent_of(x0, y0, side, side), side, side), blank, x0, y0)
         inside = boxes[(boxes[:, 0] + boxes[:, 2] / 2 > x0) & (boxes[:, 0] - boxes[:, 2] / 2 < x0 + side)
                        & (boxes[:, 1] + boxes[:, 3] / 2 > y0) & (boxes[:, 1] - boxes[:, 3] / 2 < y0 + side)].copy()
         inside[:, 0] -= x0

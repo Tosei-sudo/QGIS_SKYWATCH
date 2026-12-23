@@ -216,6 +216,8 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
             feedback.pushInfo(tr("位置の出どころ: {t}").format(t="、".join(f"{k} {n}" for k, n in written.positions.items())))
         if written.sizes:
             feedback.pushInfo(tr("大きさの出どころ: {t}").format(t="、".join(f"{k} {n}" for k, n in written.sizes.items())))
+        if written.unlooked:
+            feedback.pushInfo(tr("点検で自動継続の記録（人が個別に見ていない）: {n} 件（ai_continuation の値で見分けて、学習から外せる）").format(n=written.unlooked))
         if written.unplaced:
             feedback.pushWarning(tr("ポリゴンなし（画素だけ）: {n} 件").format(n=written.unplaced))
         feedback.pushInfo(tr("{n} 件を書き出し（画像 {m} 枚、{s:.1f} 秒）: {path}").format(

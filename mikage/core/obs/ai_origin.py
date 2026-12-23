@@ -10,13 +10,15 @@ of their own, the note left to the person.
   name), AI_RESULT_ID (the result's id there: its own id, else its
   OBJECTID; a detection layer's feature id), AI_SCORE (0–1), AI_MODEL,
   AI_DETECTED_AT, and AI_CONTINUATION (継続の判定: 自動継続, 自動継続:〈ルール〉,
-  選択継続; empty for a new thing).
+  選択継続; 点検で自動継続 for one nobody pressed 「継続」 on, let through in the list
+  of 「点検して完了」 (`aiContinuation.checkScore`, tsudo 2026-12-24); empty for a new thing).
 - 誤検出 (TBL_OBSERVATION_AREA, beside the 不可範囲): a result judged wrong
   is a small area around it with SOURCE 「AI誤検出」 and the same AI_
   columns (no continuation).
 
 The values stay as they were made when the record is changed by a person
-(the record still came from that result), and a record continued by hand
+(the record still came from that result; but 点検で自動継続 becomes 自動継続: a
+person has looked at it now, `looked_at`), and a record continued by hand
 from one (継続) is a record of the person's.
 
 A result found by the plugin's own detection and recorded before it was
@@ -25,7 +27,7 @@ feature id; once sent, it is pointed at the table's row (book.repoint_ai).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, fields as dataclass_fields
+from dataclasses import dataclass, fields as dataclass_fields, replace
 from typing import Any, Callable, Optional
 
 #: SOURCE of a record made from a result of the plugin's (or the viewer's) object detection, 「似たものを探す」 too.
@@ -37,6 +39,11 @@ AI_REJECTED = "AI誤検出"
 #: SOURCE of a record another reading system made, written by 観測記録の取り込み (core/obs/external_import.py; tsudo
 #: 2026-12-03): AI_LAYER its system, AI_RESULT_ID its id there. Not an AI result: nothing of the AI's goes by it.
 EXTERNAL_READING = "外部判読"
+#: AI_CONTINUATION of a thing matched to a result without asking, recorded by a person's 「継続」.
+CONTINUED = "自動継続"
+#: AI_CONTINUATION of one continued in 「点検して完了」: seen by a person in its list at most, so neither learned from
+#: (AI 学習) nor a right answer to measure an AI by (精度評価).
+CONTINUED_AT_CHECK = "点検で自動継続"
 #: The SOURCE values a record may have.
 RECORD_SOURCES = (AI_DETECTED, AI_EXTERNAL, EXTERNAL_READING)
 
@@ -140,6 +147,16 @@ def origin_text(ai: Optional[AiOrigin]) -> str:
     parts = [ai.model, f"確信度 {score_text(ai.score)}" if ai.score is not None else "", where, ai.continuation]
     said = "・".join(p for p in parts if p)
     return f"{ai.source}（{said}）" if said else ai.source
+
+
+def unlooked(ai: Optional[AiOrigin]) -> bool:
+    """Whether a record is the AI's word alone: continued in 「点検して完了」, not opened and saved by a person since."""
+    return ai is not None and ai.continuation == CONTINUED_AT_CHECK
+
+
+def looked_at(ai: Optional[AiOrigin]) -> Optional[AiOrigin]:
+    """The origin of a record a person changes: as it was, but 点検で自動継続 is 自動継続 from then on."""
+    return replace(ai, continuation=CONTINUED) if ai is not None and unlooked(ai) else ai
 
 
 def same_time(a: Optional[int], b: Optional[int]) -> bool:

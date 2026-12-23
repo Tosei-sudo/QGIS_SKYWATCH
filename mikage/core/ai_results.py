@@ -197,19 +197,19 @@ def continuation_parts(value: Any, problems: list[str], at: str = "aiContinuatio
     """
     The keys of a matching (継続) setting it writes (`aiContinuation`, or a
     source's `continuation`): `false` matches nothing; an object of `rules`,
-    `candidateRadius` and `unique`.
+    `candidateRadius`, `unique` and `checkScore`.
     """
     if value is False:
         return {"on": False}
     if value is True:
         return {"on": True}
     if not is_record(value):
-        problems.append(f"{at} は false かオブジェクト（rules・candidateRadius・unique）で指定")
+        problems.append(f"{at} は false かオブジェクト（rules・candidateRadius・unique・checkScore）で指定")
         return {}
     out: dict[str, Any] = {"on": True}
     for key in value:
-        if key not in ("rules", "candidateRadius", "unique"):
-            problems.append(f"{at} の {key} は使用不可のキー（rules / candidateRadius / unique）")
+        if key not in ("rules", "candidateRadius", "unique", "checkScore"):
+            problems.append(f"{at} の {key} は使用不可のキー（rules / candidateRadius / unique / checkScore）")
     if "rules" in value:
         rules = value["rules"]
         if isinstance(rules, list):
@@ -227,6 +227,15 @@ def continuation_parts(value: Any, problems: list[str], at: str = "aiContinuatio
             out["unique"] = value["unique"]
         else:
             problems.append(f"{at} の unique は true か false で指定")
+    if "checkScore" in value:
+        v = value["checkScore"]
+        if v is None or v is False:
+            # (A source's own: none of its results, whatever aiContinuation says.)
+            out["check_score"] = None
+        elif is_number(v) and 0 < v <= 1:
+            out["check_score"] = float(v)
+        else:
+            problems.append(f"{at} の checkScore は 0 より大きく 1 以下の数（確信度）か false で指定")
     return out
 
 
@@ -248,6 +257,7 @@ def rules_for(source: AiResultSource, config: Any = None) -> Rules:
         candidate_radius=parts.get("candidate_radius", base.candidate_radius),
         unique=parts.get("unique", base.unique),
         on=parts.get("on", True),
+        check_score=parts.get("check_score"),
     )
 
 

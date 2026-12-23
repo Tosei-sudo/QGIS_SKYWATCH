@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import time
+from dataclasses import replace
 from typing import Optional
 
 from qgis.core import (
@@ -335,7 +336,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
                 notes.append(tr("確信度 {s:g} 未満の検出 {n} 件は対象外").format(s=least, n=len(low)))
         feedback.setProgress(10)
         if self._ids:
-            truth_read, areas = self._read_records()
+            (truth_read, unsure), areas = self._read_records()
             by_image = True
         else:
             tsource = self.parameterAsSource(parameters, self.TRUTHS, context)
@@ -343,7 +344,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
                 raise QgsProcessingException(self.invalidSourceError(parameters, self.TRUTHS))
             truth_read = layer_shapes(tsource.getFeatures(), tsource.sourceCrs(), transform, self._truth_class_field, "",
                                       self._truth_image_field, "", None, feedback.isCanceled, self._truth_id_field)
-            areas = []
+            areas, unsure = [], []
             by_image = bool(self._truth_image_field) and (bool(self._det_image_field) or bool(self._det_image))
         truths = truth_read.shapes
         for what, read in ((tr("検出"), det_read), (tr("正解"), truth_read)):
@@ -378,6 +379,15 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
         pairs = pairs_of(dets, truths, iou_min, near, by_image, transform, feedback.isCanceled)
         if feedback.isCanceled():
             return {}
+        if unsure:
+            # Where only a record nobody looked at is (点検で自動継続): neither right nor wrong.
+            matched = {p.det for p in pairs}
+            there = {p.det for p in pairs_of(dets, unsure, iou_min, near, by_image, transform, feedback.isCanceled)} - matched
+            if there:
+                kept = [i for i in range(len(dets)) if i not in there]
+                at = {i: n for n, i in enumerate(kept)}
+                dets, pairs = [dets[i] for i in kept], [replace(p, det=at[p.det]) for p in pairs]
+                notes.append(tr("点検で自動継続の記録の場所の検出 {n} 件は対象外").format(n=len(there)))
         feedback.setProgress(80)
         det_items, truth_items = [d.item() for d in dets], [t.item() for t in truths]
         evaluation = match(det_items, truth_items, pairs, same_class)
@@ -453,8 +463,8 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
 
         return kind_of
 
-    def _read_records(self) -> tuple[Read, list]:
-        """The records (and 不可範囲) of the detection layer's images: as read, or asked of a shared store."""
+    def _read_records(self) -> tuple[tuple[Read, list], list]:
+        """The records (record_shapes) and 不可範囲 of the detection layer's images: as read, or asked of a shared store."""
         records, areas = self._records, self._areas
         if self._book is not None:
             book, ids = self._book, self._ids

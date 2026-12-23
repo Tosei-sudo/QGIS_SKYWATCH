@@ -52,7 +52,7 @@ from ..qgis_io.dataset_io import DatasetImage, dataset_labels, image_grid, open_
 from ..qgis_io import shift_io
 from ..qgis_io.pixel_place import cached_placement
 from ..qgis_io.train_io import (
-    Gathered, area_geometries, labels_from_book, labels_from_features, pixel_boxes, placed_by_pixels, thin, windows_of,
+    Gathered, area_geometries, labels_from_book, labels_from_features, pixel_boxes, placed_by_pixels, thin, unsure_shapes, windows_of,
 )
 from ..qgis_io.network import on_main_thread
 from ..qgis_io.tasks import error_text, wait
@@ -478,10 +478,13 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         if moved and feedback is not None:
             feedback.pushInfo(tr("{name}: 記録のピクセル位置で置いた物体 {n} 件").format(name=image["name"], n=moved))
 
+        unsure, _moved = placed_by_pixels(gathered.unsure, image["id"], image.get("placement"), image.get("lined_up", False))
+
         def labels(grid, classes):
             return (pixel_boxes(placed, grid, image["crs"], self._transform_context, classes, image["id"]),
                     area_geometries(gathered.areas, grid, image["crs"], self._transform_context, image["id"]),
-                    area_geometries(gathered.areas, grid, image["crs"], self._transform_context, image["id"], hard=True))
+                    area_geometries(gathered.areas, grid, image["crs"], self._transform_context, image["id"], hard=True),
+                    unsure_shapes(unsure, grid, image["crs"], self._transform_context, image["id"]))
         return labels
 
     def _read_external(self, external: DatasetImage, model, pixel_size: float, rng, feedback) -> tuple:
@@ -499,7 +502,8 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
                  "bands": layer.bandCount(), "background": True}
         if external.labels is not None:
             labels = lambda g, classes: (pixel_boxes(external.labels.labels, g, image["crs"], self._transform_context, classes, None),  # noqa: E731
-                                         [whole_image(g)])
+                                         [whole_image(g)], [],
+                                         unsure_shapes(external.labels.unsure, g, image["crs"], self._transform_context, None))
         else:
             labels = lambda g, classes: (pixel_rows(external.boxes, native, g, classes), [whole_image(g)])  # noqa: E731
         found, error = self._read(layer, image, model, labels, rng, feedback, grid)
@@ -531,10 +535,12 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         boxes, areas = got[0], got[1]
         # The wrong AI results recorded in the review (誤検出): a window of background each.
         hard = got[2] if len(got) > 2 else []
+        # What the AI alone says (点検で自動継続): no data in the windows, neither an object nor background.
+        blank = got[3] if len(got) > 3 else []
         if not len(boxes) and not image.get("background") and not hard:
             feedback.pushWarning(tr("{name}: 物体なし（この画像の記録・地物なし）").format(name=image["name"]))
             return None, ""
-        part = windows_of(read, grid, boxes, areas, model.tile, rng, image["name"], feedback.isCanceled, hard)
+        part = windows_of(read, grid, boxes, areas, model.tile, rng, image["name"], feedback.isCanceled, hard, blank)
         if part.too_big:
             feedback.pushWarning(tr("{name}: 入力より大きな物体 {n} 件を除外（画素を大きく、または入力を大きく）").format(name=image["name"], n=part.too_big))
         kept = boxes[(boxes[:, 2] <= model.tile * 0.9) & (boxes[:, 3] <= model.tile * 0.9)]

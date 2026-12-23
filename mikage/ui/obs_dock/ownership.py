@@ -33,7 +33,8 @@ from qgis.PyQt.QtCore import QTimer
 
 from ...core import audit, edit_stamp
 from ...core.obs.api import (
-    IMPOSSIBLE_MOVE, CheckSettings, FormValues, ObservedImage, RecordQuery, check_image, is_mine, open_elsewhere, own_row, same_person,
+    IMPOSSIBLE_MOVE, UNHANDLED, AiMatch, CheckSettings, FormValues, ObservedImage, RecordQuery, check_image, is_mine, open_elsewhere, own_row,
+    same_person,
 )
 from ...core.obs.api import DONE, areas_at, reviews as review_model
 from ...qgis_io.geometry import from_wgs84
@@ -411,10 +412,13 @@ class OwnershipPart:
         with book.lock:
             records = list(book.records)
         carried = book.carried_for(image_id) if open_image is not None else None
+        matches, unread = self.check_matches(image_id, carried) if carried else ([], "")
         result = check_image(image_id, image_name or (open_image.name if open_image else image_id), records,
                              lambda n: is_mine(n, names), carried=carried, taxonomy=book.kept_taxonomy(),
                              settings=getattr(bar.source, "checks", None) or CheckSettings(), shared=bar.shared,
-                             spec_fields=book.spec_fields)
+                             spec_fields=book.spec_fields, matches=matches)
+        if unread and any(f.check == UNHANDLED for f in result.findings):
+            result.skipped.append(unread)
         if image_id in self._moves_unread():
             result.skipped.append("ありえない移動（個体の前後の記録が未取得）")
         return result
@@ -439,13 +443,37 @@ class OwnershipPart:
             return None
         dialog = CheckDialog(result, self, show=self.show_finding, look_only=look_only)
         self._check_dialog = dialog
-        dialog.accepted.connect(lambda: self.finish_check(x, result, dialog.note, then, cancelled))
+        dialog.accepted.connect(lambda: self.pass_check(x, dialog.settled, dialog.note, then, cancelled, look_only))
         dialog.rejected.connect(lambda: cancelled() if cancelled else None)
         dialog.finished.connect(lambda _r: setattr(self, "_check_dialog", None) if getattr(self, "_check_dialog", None) is dialog else None)
         dialog.open()
         if not result.findings:
             self.say(self.tr("{name}: 注意なし").format(name=x.label))
         return dialog
+
+    def pass_check(self, x, result, note: str, then: Optional[Callable[[], None]] = None,
+                   cancelled: Optional[Callable[[], None]] = None, look_only: bool = False) -> None:
+        """「完了」 pressed in the 点検 window: the AI's matches left in its list recorded as 継続 first, then finish_check."""
+        if not result.matches:
+            self.finish_check(x, result, note, then, cancelled)
+            return
+        self._checking().add(x.image_id)
+
+        def go_on() -> None:
+            self._checking().discard(x.image_id)
+            self.finish_check(x, result, note, then, cancelled)
+
+        def failed(message: str) -> None:
+            self._checking().discard(x.image_id)
+            self.say(self.tr("{name}: AI の一致の継続を保存できず（担当は作業中のまま）: {m}").format(name=x.label, m=message))
+            if cancelled:
+                cancelled()
+
+        def again() -> None:
+            self._checking().discard(x.image_id)
+            self.show_check(x, then, cancelled, look_only)
+
+        self.carry_checked(x.image_id, result.matches, go_on, failed, again)
 
     def finish_check(self, x, result, note: str, then: Optional[Callable[[], None]] = None,
                      cancelled: Optional[Callable[[], None]] = None, quiet: bool = False) -> None:
@@ -487,8 +515,9 @@ class OwnershipPart:
             if after_done:
                 after_done()
 
-        audit.record("assignment", "obs-check", x.label, result="ok" if result.clean else "warning", count=len(result.findings),
-                     detail={"image": x.image_id, "findings": [f"{f.label}: {f.text}" for f in result.findings], "note": note})
+        audit.record("assignment", "obs-check", x.label, result="warning" if result.findings else "ok", count=len(result.findings),
+                     detail={"image": x.image_id, "findings": [f"{f.label}: {f.text}" for f in result.findings], "note": note,
+                             **({"continued": [f"{m.object_id}: {m.text}" for m in result.matches]} if result.matches else {})})
         self.say(self.tr("{name}: {s}").format(name=x.label, s=result.summary()))
         book = self.book
         if book is None or book.reviews is None:
@@ -630,23 +659,36 @@ class OwnershipPart:
             return None
 
     def show_finding(self, f) -> None:
-        """A finding chosen in the 点検 window: its record shown (its image, the map on it, its row chosen)."""
+        """A finding (or an AI match) chosen in the 点検 window: its record shown (its image, the map on it, its row chosen)."""
         book = self.book
         if book is None:
             return
+        if isinstance(f, AiMatch):
+            self.show_match(f)
+            return
         record = next((r for r in (book.record(i) for i in f.record_ids) if r is not None), None)
+        if f.check == UNHANDLED:
+            # A thing of an image before, not recorded in this one: where it was, in this image (not the image it was seen in).
+            self._center_on(f.lon, f.lat)
+            if record is not None:
+                self.show_row(f"c:{record.object_id}")
+            return
         if record is not None:
             if self.go_to_record(record, quiet=True) and book.current is not None:
                 here = record.image_id == book.current.id
                 self.show_row(f"o:{record.id}" if here else f"c:{record.object_id}")
             return
         if f.lon is not None and f.lat is not None:
-            transform = from_wgs84(self.canvas.mapSettings().destinationCrs())
-            try:
-                self.canvas.setCenter(transform.transform(f.lon, f.lat))
-                self.canvas.refresh()
-            except Exception:  # noqa: BLE001
-                pass
+            self._center_on(f.lon, f.lat)
+
+    def _center_on(self, lon: float, lat: float) -> None:
+        """The map on a place (longitude / latitude), at the scale it is."""
+        transform = from_wgs84(self.canvas.mapSettings().destinationCrs())
+        try:
+            self.canvas.setCenter(transform.transform(lon, lat))
+            self.canvas.refresh()
+        except Exception:  # noqa: BLE001 (outside the map's CRS)
+            pass
 
     # ---- the form kept every few seconds (QGIS closed half way) ----------------------------
 

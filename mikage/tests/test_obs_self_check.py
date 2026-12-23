@@ -9,7 +9,7 @@ from mikage.core.obs.assignments import Assignment, assignment_source_of, is_sta
 from mikage.core.obs.flows import CarryOver
 from mikage.core.obs.model import Observation
 from mikage.core.obs.self_check import (
-    OVERLAP, TWICE, UNHANDLED, UNKNOWN_KIND, CheckSettings, check_image, check_settings_of,
+    OVERLAP, TWICE, UNHANDLED, UNKNOWN_KIND, AiMatch, CheckSettings, check_image, check_settings_of,
 )
 from mikage.core.obs.taxonomy import Taxon
 
@@ -76,6 +76,30 @@ def test_things_of_an_earlier_image_not_handled():
     # The image not open: that check cannot be done, and says so.
     r = check_image("B", "b.tif", [obs()], mine, carried=None)
     assert r.clean and r.skipped
+
+
+def test_what_the_ai_settles_goes_with_the_completion():
+    """Listed, the least sure first; one taken out of the list is 未処理 again (tsudo 2026-12-24)."""
+    before = [obs(image_id="A", object_id=i, object_name=i) for i in ("P", "Q", "R")]
+    after = obs(image_id="C", object_id="S", object_name="S")
+    carried = [*(CarryOver(o, "before") for o in before), CarryOver(after, "after")]
+
+    def match(o, score) -> AiMatch:
+        return AiMatch(o.object_id, o.id, f"d-{o.object_id}", o.object_name, o.kind, score, 8.4, o.lon, o.lat)
+
+    r = check_image("B", "b.tif", [obs()], mine, carried=carried, matches=[match(before[0], 0.97), match(before[1], 0.91), match(after, 0.95)])
+    assert [m.object_id for m in r.matches] == ["Q", "S", "P"] and checks(r) == [UNHANDLED] and not r.clean
+    assert r.matches[0].text == "Q（船舶 > 護衛艦）  確信度 0.91・前の位置から 8 m"
+    assert r.summary() == "点検: 前の画像の対象物が未処理 1 件、AI の一致で継続 3 件"
+    left = r.settle({"P"})
+    assert [m.object_id for m in left.matches] == ["P"]
+    # (Nothing is said of a thing of an image after only, continued or not.)
+    assert sorted(f.record_ids[0] for f in left.findings) == sorted([before[1].id, before[2].id])
+    assert len(r.matches) == 3 and len(r.findings) == 1  # (as it was)
+    # Someone else's 大分類 here (協業) is theirs to handle, matched or not.
+    theirs = obs(kind="航空機", recorded_by="鈴木", lon=140.5)
+    plane = obs(image_id="A", object_id="J", kind="航空機 > 戦闘機")
+    assert check_image("B", "b.tif", [obs(), theirs], mine, carried=[CarryOver(plane, "before")], matches=[match(plane, 0.99)]).clean
 
 
 def test_kinds_not_in_the_classification():

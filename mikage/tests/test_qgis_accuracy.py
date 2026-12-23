@@ -7,6 +7,8 @@ classes read as the records' kinds, a shared store asked in a task), the
 layers and the report written, the judged layers' look, the dialog's first
 choice.
 """
+from dataclasses import replace
+
 import pytest
 
 pytest.importorskip("qgis.core")
@@ -19,6 +21,7 @@ from qgis.core import (  # noqa: E402
     QgsPointXY, QgsProcessingContext, QgsProcessingFeedback, QgsProject, QgsRectangle, QgsVectorLayer,
 )
 
+from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
 from mikage.core.obs.areas import ObsArea  # noqa: E402
 from mikage.core.obs.model import Observation, default_taxonomy  # noqa: E402
 from mikage.core.obs.taxonomy import Taxon  # noqa: E402
@@ -290,6 +293,23 @@ def test_against_the_records_of_the_detection_layers_images(provider, tmp_path):
     # Class agreement: the aircraft detection does not find a ship even off its classes' agreement (nothing there).
     results, ok, _ = run({"DETECTIONS": dets.id(), "SAME_CLASS": False})
     assert ok and numbers(results) == (2, 1, 1)
+
+
+def test_what_the_ai_alone_says_is_no_right_answer(provider):
+    """点検で自動継続 (tsudo 2026-12-24): the detection there is neither right nor wrong, and the record not missed."""
+    records, areas = records_and_areas()
+    unlooked = AiOrigin("AI検出", "検出", "9", 0.95, continuation="点検で自動継続")
+    records[1] = replace(records[1], ai=unlooked)   # detected
+    records[2] = replace(records[2], ai=unlooked)   # not detected
+    records[0] = replace(records[0], ai=replace(unlooked, continuation="自動継続"))
+    provider.set_book(lambda: Book(records, areas))
+    feedback = Notes()
+    results, ok, context = run({"DETECTIONS": detection_layer().id()}, feedback)
+    assert ok, feedback.errors
+    assert numbers(results) == (1, 1, 0)
+    assert set(rows_of(context, results["JUDGED_DETECTIONS"], "det_id")) == {"1", "4"}
+    text = "\n".join(feedback.notes)
+    assert "点検で自動継続の記録の場所の検出 1 件は対象外" in text and "点検で自動継続（人が個別に見ていない） 2 件" in text
 
 
 def test_a_shared_store_is_asked_in_a_task(provider):
