@@ -17,7 +17,7 @@ BLOCK = re.compile(r'(<script type="application/json" id="plugin-constants">\n)(
 def plugin_constants() -> dict:
     """What the tool needs from the plugin, from the plugin's own definitions."""
     from mikage.core import (
-        ai_results, audit, basemaps, buildings, config, coords, dashboard_comments, dashboard_editing, dashboard_revisions, dashboards, edit_stamp, events, feature_use, geo_fix, geocode, image_done, image_join_rules, image_joins, image_reviews, interests, layer_templates, moving,
+        ai_results, audit, basemaps, buildings, config, coords, dashboard_comments, dashboard_editing, dashboard_metrics, dashboard_revisions, dashboards, edit_stamp, events, feature_use, geo_fix, geocode, image_done, image_join_rules, image_joins, image_reviews, interests, layer_templates, moving,
         named_areas, organizations, overviews, preload, reference_info, roles, sign_in, startup_layers, users,
     )
     from mikage.core.ai import model_config, transfer
@@ -79,6 +79,7 @@ def plugin_constants() -> dict:
             "dashboardComments": dict(dashboard_comments.DEFAULT_COMMENT_FIELDS),
             "dashboardRevisions": dict(dashboard_revisions.DEFAULT_REVISION_FIELDS),
             "dashboardEditing": dict(dashboard_editing.DEFAULT_EDITING_FIELDS),
+            "dashboardMetrics": dict(dashboard_metrics.DEFAULT_METRIC_FIELDS),
             "imageDone": dict(image_done.DEFAULT_DONE_FIELDS),
             "satelliteOutages": dict(outages.DEFAULT_OUTAGE_FIELDS),
             "glossary": dict(glossary.DEFAULT_GLOSSARY_FIELDS),

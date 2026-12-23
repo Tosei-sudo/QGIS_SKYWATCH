@@ -71,6 +71,7 @@ from .roles import user_roles_settings_of
 from .users import users_settings_of
 from .dashboard_comments import comments_settings_of
 from .dashboard_editing import editing_settings_of
+from .dashboard_metrics import metrics_settings_of
 from .dashboard_revisions import revisions_settings_of
 from .dashboards import dashboards_settings_of
 from .startup_layers import StartupLayer, startup_layers_of
@@ -241,6 +242,8 @@ class PluginConfig:
     dashboard_revisions: Optional[EsriSource] = None
     #: `dashboardEditing`: who is editing the dashboards now (core/dashboard_editing.py); None: the page does not tell.
     dashboard_editing: Optional[EsriSource] = None
+    #: `dashboardMetrics`: the dashboards' 共通の指標 (core/dashboard_metrics.py); None: each dashboard has its own only.
+    dashboard_metrics: Optional[EsriSource] = None
     #: `analysisPort`: the port of 統合データ分析's server on 127.0.0.1 (the same on every PC: its address, the dashboards' links).
     analysis_port: int = ANALYSIS_PORT
     #: `analysisTables`: tables 統合データ分析 reads besides MIKAGE's (database views' services, core/analysis_tables.py).
@@ -452,6 +455,7 @@ SECTIONS = (
     Section("dashboards", "dashboards", dashboards_settings_of),
     Section("dashboardComments", "dashboard_comments", comments_settings_of),
     Section("dashboardRevisions", "dashboard_revisions", revisions_settings_of),
+    Section("dashboardMetrics", "dashboard_metrics", metrics_settings_of),
     Section("dashboardEditing", "dashboard_editing", editing_settings_of),
     Section("analysisTables", "analysis_tables", analysis_tables_of),
     Section("preload", "preload", preload_of),
