@@ -108,6 +108,12 @@ def satellite_supported(store: Any) -> bool:
     return bool(can()) if callable(can) else False
 
 
+def level_supported(store: Any) -> bool:
+    """Whether a store keeps the records' 機密区分 (SECURITY_LEVEL, 2026-12-23): as satellite_supported."""
+    can = getattr(store, "keeps_level", None)
+    return bool(can()) if callable(can) else False
+
+
 def quantity_supported(store: Any) -> bool:
     """
     Whether a store keeps 数量 (its layer has QUANTITY, 2026-11-24): the
@@ -213,7 +219,7 @@ class LocalObservationStore:
                 ai=_local_origin(r, RECORD_ROLES), building_id=r.get("BUILDING_ID") or "",
                 class_id=r.get("CLASS_ID") or "", member_id=r.get("MEMBER_ID") or "", parts=values_of(r.get("PARTS") or ""),
                 read_kind=r.get("READ_KIND") or "", review_state=r.get("REVIEW_STATE") or "",
-                candidates=candidates_of(r.get("KIND_CANDIDATES") or ""),
+                candidates=candidates_of(r.get("KIND_CANDIDATES") or ""), level=r.get("SECURITY_LEVEL") or "",
             ))
         return out
 
@@ -225,7 +231,7 @@ class LocalObservationStore:
             "PIXEL_X": o.pixel_x, "PIXEL_Y": o.pixel_y, "IMAGE_FILE": o.image_file or None, "SATELLITE": o.satellite or None,
             "QUANTITY": o.quantity, "BUILDING_ID": o.building_id or None, "CLASS_ID": o.class_id or None, "MEMBER_ID": o.member_id or None,
             "READ_KIND": o.read_kind or None, "REVIEW_STATE": o.review_state or None,
-            "KIND_CANDIDATES": candidates_json(o.candidates) or None,
+            "KIND_CANDIDATES": candidates_json(o.candidates) or None, "SECURITY_LEVEL": o.level or None,
             "PARTS": values_json(o.parts) if o.parts else None, "NOTE": o.note, "OBSERVER": o.recorded_by, "UPDATED_BY": o.updated_by, "CREATED_AT": datetime_text(o.created_at),
             "UPDATED_AT": datetime_text(o.updated_at), "DELETED_AT": datetime_text(o.deleted_at), "geom": encode_point(o.lon, o.lat),
             **_local_origin_values(o.ai, RECORD_ROLES),
@@ -243,6 +249,9 @@ class LocalObservationStore:
         return True
 
     def keeps_quantity(self) -> bool:
+        return True
+
+    def keeps_level(self) -> bool:
         return True
 
     def keeps_building(self) -> bool:
@@ -311,6 +320,7 @@ class LocalAreaStore:
                 created_at=created, updated_at=datetime_ms(r.get("UPDATED_AT")) or created,
                 deleted_at=datetime_ms(r.get("DELETED_AT")), recorded_by=r.get("OBSERVER") or "",
                 unseen=(r.get("UNSEEN_REASON") or "").strip(), satellite=r.get("SATELLITE") or "", ai=_local_origin(r, AREA_ROLES),
+                level=r.get("SECURITY_LEVEL") or "",
             ))
         return [a for a in out if used(a)]
 
@@ -319,7 +329,8 @@ class LocalAreaStore:
             "AREA_ID": a.id, "IMAGE_ID": a.image_id, "IMAGE_NAME": a.image_name, "IMAGE_TIME": datetime_text(a.image_time),
             "NOTE": a.note, "OBSERVER": a.recorded_by, "CREATED_AT": datetime_text(a.created_at),
             "UPDATED_AT": datetime_text(a.updated_at), "DELETED_AT": datetime_text(a.deleted_at), "STORE": self.of,
-            "UNSEEN_REASON": a.unseen or None, "SATELLITE": a.satellite or None, "geom": encode_polygon([a.ring]),
+            "UNSEEN_REASON": a.unseen or None, "SATELLITE": a.satellite or None, "SECURITY_LEVEL": a.level or None,
+            "geom": encode_polygon([a.ring]),
             **_local_origin_values(a.ai, AREA_ROLES),
         } for a in areas])
 
@@ -830,7 +841,7 @@ class EsriObservationStore:
             f["pixelX"]: o.pixel_x, f["pixelY"]: o.pixel_y, f["imageFile"]: o.image_file or None, f["satellite"]: o.satellite or None,
             f["quantity"]: o.quantity, f["buildingId"]: o.building_id or None, f["classId"]: o.class_id or None,
             f["memberId"]: o.member_id or None, f["readKind"]: o.read_kind or None, f["reviewState"]: o.review_state or None,
-            f["candidates"]: candidates_json(o.candidates) or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
+            f["candidates"]: candidates_json(o.candidates) or None, f["securityLevel"]: o.level or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
             f["created"]: o.created_at, f["updated"]: o.updated_at, f["deleted"]: o.deleted_at, f["unseen"]: o.unseen or None,
             **origin_values(o.ai, f, RECORD_ROLES),
         }
@@ -849,6 +860,10 @@ class EsriObservationStore:
     def keeps_satellite(self) -> bool:
         """Whether the layer (as read) has the 衛星名 attribute."""
         return self._layer.has(self.config.fields["satellite"])
+
+    def keeps_level(self) -> bool:
+        """Whether the layer (as read) has the 機密区分 attribute."""
+        return self._layer.has(self.config.fields["securityLevel"])
 
     def keeps_quantity(self) -> bool:
         """Whether the layer (as read) has the 数量 attribute."""
@@ -970,14 +985,15 @@ class EsriObservationStore:
             ai=read_origin(a.get, f, RECORD_ROLES, _text, _number_of, ms_of), building_id=_text(a.get(f["buildingId"])),
             class_id=_text(a.get(f["classId"])).strip(), member_id=_text(a.get(f["memberId"])).strip(),
             read_kind=_text(a.get(f["readKind"])).strip(), review_state=_text(a.get(f["reviewState"])).strip(),
-            candidates=candidates_of(_text(a.get(f["candidates"]))),
+            candidates=candidates_of(_text(a.get(f["candidates"]))), level=_text(a.get(f["securityLevel"])).strip(),
         )
 
     def as_kept(self, records: list[Observation]) -> list[Observation]:
         """
         The records as the layer keeps them: the values of the optional
         attributes it does not have left out (a layer made before PIXEL_X・PIXEL_Y・IMAGE_FILE, 2026-11-19, SATELLITE, 2026-11-20,
-        QUANTITY, 2026-11-24, BUILDING_ID, 2026-11-29, CLASS_ID・MEMBER_ID, 2026-12-01, or READ_KIND, 2026-12-05),
+        QUANTITY, 2026-11-24, BUILDING_ID, 2026-11-29, CLASS_ID・MEMBER_ID, 2026-12-01, READ_KIND, 2026-12-05, or
+        SECURITY_LEVEL, 2026-12-23),
         so a record read back is the one saved (not 「ほかの人の記録」 changed since).
         """
         types = self._layer.known_types()
@@ -990,7 +1006,7 @@ class EsriObservationStore:
             ("pixelY", "pixel_y", None), ("imageFile", "image_file", ""), ("satellite", "satellite", ""), ("quantity", "quantity", None),
             ("confidence", "confidence", ""), ("aiSource", "ai", None), ("buildingId", "building_id", ""), ("classId", "class_id", ""),
             ("memberId", "member_id", ""), ("readKind", "read_kind", ""), ("reviewState", "review_state", ""),
-            ("candidates", "candidates", ()),
+            ("candidates", "candidates", ()), ("securityLevel", "level", ""),
         ) if f[role] not in types}
         if self.parts is None:
             blank["parts"] = ()
@@ -1322,6 +1338,7 @@ class EsriAreaStore:
             f["id"]: a.id, f["imageId"]: a.image_id, f["imageName"]: a.image_name, f["imageTime"]: a.image_time,
             f["note"]: a.note, f["recordedBy"]: a.recorded_by or "", f["created"]: a.created_at,
             f["updated"]: a.updated_at, f["deleted"]: a.deleted_at, f["unseen"]: a.unseen or None, f["satellite"]: a.satellite or None,
+            f["securityLevel"]: a.level or None,
             **origin_values(a.ai, f, AREA_ROLES),
         }
         if a.unseen and f["unseen"] not in types:
@@ -1352,7 +1369,7 @@ class EsriAreaStore:
         types = self._layer.known_types()
         if types is None:
             return areas
-        blank = {name: value for role, name, value in (("satellite", "satellite", ""), ("aiSource", "ai", None))
+        blank = {name: value for role, name, value in (("satellite", "satellite", ""), ("aiSource", "ai", None), ("securityLevel", "level", ""))
                  if self.config.fields[role] not in types}
         return [replace(a, **blank) for a in areas] if blank else areas
 
@@ -1400,6 +1417,7 @@ class EsriAreaStore:
                 recorded_by=_text(a.get(f["recordedBy"])), created_at=created, updated_at=ms_of(a.get(f["updated"])) or created,
                 deleted_at=ms_of(a.get(f["deleted"])), unseen=_text(a.get(f["unseen"])).strip(),
                 satellite=_text(a.get(f["satellite"])), ai=read_origin(a.get, f, AREA_ROLES, _text, _number_of, ms_of),
+                level=_text(a.get(f["securityLevel"])).strip(),
             ))
         # 確認範囲 made before 2026-12-05 (no reason, no AI result) are not read.
         return [a for a in out if used(a)]

@@ -13,10 +13,12 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
+from mikage.core import classification
 from mikage.core.analysis_server import AnalysisServer, _ask_directly
 from mikage.core.config import load_jsonc
-from mikage.core.dash_inputs import PARTS, Inputs
+from mikage.core.dash_inputs import PARTS, Inputs, handover
 from mikage.core.dash_inputs.plain import PlainInputEnv
+from mikage.core.obs.handover import level_of
 from mikage.core.training import sample
 from mikage.core.training import server as mock_esri
 
@@ -216,3 +218,23 @@ def test_the_input_addresses_on_the_server(mock):
         assert status == 404 and "書き込まない" in value["error"]["message"]
     finally:
         plain.stop()
+
+
+def test_the_memo_kept_has_the_level_it_was_made_at(mock, monkeypatch):
+    """1 件ごとの機密区分 (2026-12-23): 「作成」 says it, 「保存」 keeps it, never below the tables' whatever the page says."""
+    _base, config = mock
+    config = {**config, "classification": {"levels": ["低", "中", "高"], "default": "中"}}
+    inputs, env = inputs_of(config)
+    classification.use(env.config().classification)
+    kept = []
+    monkeypatch.setattr(handover, "keep_memo", lambda _c, _t, _x, data, *_a: kept.append(level_of(data).name) or [])
+    try:
+        last = call(inputs, "/handover/last", {})[1]
+        body = {"start": last["start"], "end": last["end"], "memo": "m"}
+        made = call(inputs, "/handover/make", body)[1]
+        assert made["level"] == "中"
+        for level in (made["level"], "高", "低", ""):
+            assert call(inputs, "/handover/save", {**body, "text": made["text"], "level": level})[0] == 200
+    finally:
+        classification.use(None)
+    assert kept == ["中", "高", "中", "中"]

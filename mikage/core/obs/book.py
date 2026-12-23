@@ -35,6 +35,7 @@ from .model import (
     NO_BUILDING, UNSEEN, ConfidenceLevel, Observation, ObservationVocabulary, absent_word, new_object_id, new_observation_id,
     parse_listed_images, kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
 )
+from .. import classification
 from ..listed_image import ListedImage
 from ..shapes import in_rings
 from .parts import PartDef, PartValue, Plan, PlanOf, joined_parts, kept_parts, plan_at, values_json, values_of, with_states
@@ -46,7 +47,7 @@ from .move_check import LOOK_DAYS, compared
 from .size_match import SizeCandidate, size_candidates
 from .stores import (
     AreaStore, ObservationStore, PartsError, TaxonomyStore, ai_missing, building_supported, candidates_supported, parts_supported, quantity_supported,
-    satellite_supported, unseen_supported,
+    level_supported, satellite_supported, unseen_supported,
 )
 from .taxonomy import (
     FieldAt, MemberHit, SpecField, Taxon, activities_at, fields_at, find, find_member, kind_of, known_fields, move_taxon, name_label_of, normalize, path_of, place_taxon,
@@ -86,10 +87,12 @@ class ObservedImage:
     rings: Optional[list] = None
     #: A joined image's scenes (結合画像, core/image_joins.py: their catalog ids, the first its own id); () for one image.
     scenes: tuple = ()
+    #: 機密区分: its catalog's level of it by name (core/classification.image_name); '' when not from a catalog.
+    level: str = ""
 
     @property
     def ref(self) -> ImageRef:
-        return ImageRef(self.id, self.name, self.time, self.satellite)
+        return ImageRef(self.id, self.name, self.time, self.satellite, self.level)
 
     @property
     def file(self) -> bool:
@@ -120,7 +123,7 @@ def joined_image(parts: Sequence[ObservedImage], name: str = "") -> ObservedImag
     return ObservedImage(id=first.id, name=name or first.name, time=earliest.time if earliest else None, box=box,
                          layer_id=layers[0] if layers else None, origin=earliest.origin if earliest else "", layers=layers,
                          satellite=named.satellite if named else "", satellite_origin=named.satellite_origin if named else "",
-                         scenes=scenes if len(scenes) > 1 else ())
+                         scenes=scenes if len(scenes) > 1 else (), level=classification.highest_name(p.level for p in parts))
 
 
 class Prefs:
@@ -202,6 +205,9 @@ class FormValues:
     #: 候補の種別 (core/obs/candidates.py): the candidates the form says (a JSON list; "[]" none: one kind); '' not said (a
     #: record changed keeps its own while its kind stays, a new one has none). Said, the kind is their common class.
     candidates: str = ""
+    #: 機密区分 (a level's name) chosen; '' not said (a record changed keeps its own, a new one its image's). Never below
+    #: the image's and the table's (ObservationBook.level_floor).
+    level: str = ""
 
 
 
@@ -355,6 +361,9 @@ class ObservationBook(ReviewFlowPart):
         #: 衛星名 typed for images that do not say (by image id).
         self.manual_satellites: dict[str, str] = {}
         self.listed: list[ListedImage] = parse_listed_images(self.prefs.get(self._listed_key))
+        #: 機密区分 of images by id, asked of the catalogs (core/catalog image_levels): of those not open, for an import
+        #: (the dock sets it; the server is asked).
+        self.image_levels: Callable[[Sequence[str]], Mapping[str, str]] = lambda ids: {}
         #: What the last record said (offered first next time; kept per store across sessions).
         self.last = self._read_last()
         self.loaded = False
@@ -808,7 +817,8 @@ class ObservationBook(ReviewFlowPart):
             if listed.id not in ids:
                 entries.append(self._with_manual(ObservedImage(listed.id, listed.name, listed.time, listed.box, None,
                                                                "manual" if listed.time is not None else "", satellite=listed.satellite,
-                                                               rings=listed.rings or None, scenes=tuple(listed.scenes))))
+                                                               rings=listed.rings or None, scenes=tuple(listed.scenes),
+                                                               level=listed.level)))
         entries.sort(key=lambda e: (e.time if e.time is not None else float("inf"), e.name))
         was = self.current
         keep = None
@@ -1343,6 +1353,34 @@ class ObservationBook(ReviewFlowPart):
             out.append(replace(o, satellite=satellite) if satellite else o)
         return out
 
+    def level_floor(self, image_id: str, editing: Optional[Observation] = None) -> str:
+        """
+        The lowest 機密区分 (its name) a record of an image may have: its table's, its image's when it is open or listed
+        now; else (the image's is not known: not open, or a file no catalog told of) never below what the record changed
+        has. '' without `classification`.
+        """
+        image = next((e.level for e in self.images if e.id == image_id), "")
+        return classification.kept("TBL_OBSERVATION", "", image or (editing.level if editing is not None else ""))
+
+    def _leveled(self, rows: list[Observation], ask: bool = False) -> list[Observation]:
+        """
+        The records with their 機密区分 not below their table's and their image's (tsudo 2026-12-23: 観測記録にも):
+        of the images open here, and with `ask` (an import) of the others as their catalogs say.
+        """
+        known = {e.id: e.level for e in self.images if e.level}
+        if ask:
+            others = list(dict.fromkeys(o.image_id for o in rows if o.image_id and o.image_id not in known))
+            known.update(self.image_levels(others) if others else {})
+        out = []
+        for o in rows:
+            level = classification.kept("TBL_OBSERVATION", o.level, known.get(o.image_id, ""))
+            out.append(replace(o, level=level) if level != o.level else o)
+        return out
+
+    def keeps_level(self) -> bool:
+        """Whether the store keeps the records' 機密区分 (SECURITY_LEVEL)."""
+        return level_supported(self.store)
+
     def _save_records(self, rows: list[Observation], done: str, by_hand: bool = False) -> Optional[list[Observation]]:
         """
         Saves records in the store and in the list; the records as saved, None
@@ -1355,7 +1393,7 @@ class ObservationBook(ReviewFlowPart):
         known = {o.id for o in self.records}
         # Who made (a new record) and who changed it: the one recording now.
         rows = [replace(o, updated_by=by) if o.id in known else replace(o, recorded_by=by, updated_by=by) for o in rows]
-        rows = self._reviewed(self._classed(self._named(self._placed(_counted(rows)))), by_hand)
+        rows = self._reviewed(self._classed(self._leveled(self._named(self._placed(_counted(rows))))), by_hand)
         problem = ""
         try:
             self._send(rows)
@@ -1493,6 +1531,11 @@ class ObservationBook(ReviewFlowPart):
             # 候補の種別: the record is of their common class (counted, trained and offered as that).
             kind = common_kind(candidates)
         measure["candidates"] = candidates
+        said_level = (values.level or "").strip()
+        measure["level"] = editing.level if editing is not None else image.level
+        if said_level:
+            floor = self.level_floor(editing.image_id if editing is not None else image.id, editing)
+            measure["level"] = classification.kept("TBL_OBSERVATION", said_level, floor)
         measure["parts"] = self._form_parts(values.parts, kind, name or (editing.object_name if editing is not None else ""), editing)
         if editing is not None:
             # The same thing unless another one's name (an individual's) or id was typed.
@@ -1970,11 +2013,12 @@ class ObservationBook(ReviewFlowPart):
 
     def update_many(self, record_ids: Sequence[str], kind: Optional[str] = None, activity: Optional[str] = None,
                     confidence: Optional[str] = None, quantity: Optional[int] = None,
-                    parts: Optional[Mapping[str, str]] = None, note: Optional[str] = None) -> "BulkOutcome":
+                    parts: Optional[Mapping[str, str]] = None, note: Optional[str] = None,
+                    level: Optional[str] = None) -> "BulkOutcome":
         """
         Sets the kind, the activity, the 確度, the 数量 (1: one thing each) or the states of some 可動部 ({part id: state},
         '' 記録なし) of several records at once (一括編集), in one save; `note` (備考: the 手元用ダッシュボード's
-        「観測記録の直し」, 2026-12-19) replaces each record's. A 消失 record keeps no activity, and no 数量 (or a
+        「観測記録の直し」, 2026-12-19) replaces each record's; `level` (機密区分): never below level_floor. A 消失 record keeps no activity, and no 数量 (or a
         不可 one); 消失・不可 records and those of several things keep no parts, nor do records whose class has none of
         them. The store's checks hold: records someone else changed since they were read are not overwritten; those that
         went through are kept here, and the rest told.
@@ -2000,6 +2044,10 @@ class ObservationBook(ReviewFlowPart):
                 outcome.absent += 1
             if confidence is not None and confidence.strip() != o.confidence:
                 values["confidence"] = confidence.strip()
+            if level is not None and self.keeps_level():
+                raised = classification.kept("TBL_OBSERVATION", level.strip(), self.level_floor(o.image_id, o))
+                if raised != o.level:
+                    values["level"] = raised
             if note is not None and note.strip() != (o.note or ""):
                 values["note"] = note.strip()
             if quantity is not None and o.present and not o.unseen and kept_quantity(quantity) != kept_quantity(o.quantity):
@@ -2026,7 +2074,7 @@ class ObservationBook(ReviewFlowPart):
             self._say(outcome.text())
             return outcome
         by = self.observer()
-        rows = self._reviewed(self._classed([replace(o, updated_by=by) for o in rows]), True)
+        rows = self._reviewed(self._classed(self._leveled([replace(o, updated_by=by) for o in rows])), True)
         try:
             self.store.save(rows)
             saved = rows
@@ -2069,7 +2117,7 @@ class ObservationBook(ReviewFlowPart):
         if not rows:
             return outcome
         by = self.observer()
-        rows = self._named(self._placed([replace(o, updated_by=by) for o in rows]))
+        rows = self._leveled(self._named(self._placed([replace(o, updated_by=by) for o in rows])))
         try:
             self.store.save(rows)
             saved = rows
@@ -2442,7 +2490,8 @@ class ObservationBook(ReviewFlowPart):
         now = now_ms()
         return ObsArea(id=new_area_id(), image_id=info.id, image_name=info.name, image_time=info.time, ring=points,
                        note=(note or "").strip(), created_at=now, updated_at=now, deleted_at=None,
-                       recorded_by=self.observer(), unseen=unseen, satellite=info.satellite)
+                       recorded_by=self.observer(), unseen=unseen, satellite=info.satellite,
+                       level=classification.kept("TBL_OBSERVATION_AREA", info.level))
 
     def _send_areas(self, areas: list[ObsArea]) -> None:
         """Areas made just now saved: added without asking the store about them first (one request; a slow server)."""
@@ -2538,7 +2587,7 @@ class ObservationBook(ReviewFlowPart):
                 points.append(list(points[0]))
             made.append(ObsArea(id=new_area_id(), image_id=info.id, image_name=info.name, image_time=info.time, ring=points,
                                 note="", created_at=now, updated_at=now, deleted_at=None, recorded_by=self.observer(),
-                                satellite=info.satellite, ai=ai))
+                                satellite=info.satellite, ai=ai, level=classification.kept("TBL_OBSERVATION_AREA", info.level)))
         if not made:
             return []
         try:

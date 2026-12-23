@@ -24,7 +24,7 @@ import math
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from .. import errors
+from .. import classification, errors
 from .flows import flows, living, now_ms
 from .geo import get_distance
 from ..time_text import parse_time
@@ -47,6 +47,7 @@ TARGETS: list[tuple[str, str, tuple[str, ...]]] = [
     ("activity", "活動", ("活動", "ACTIVITY", "activity")),
     ("present", "有無（あり・なし）", ("有無", "PRESENT", "present", "在不在")),
     ("confidence", "確度", ("確度", "CONFIDENCE", "confidence")),
+    ("level", "機密区分", ("機密区分", "SECURITY_LEVEL", "security_level")),
     ("note", "備考", ("備考", "NOTE", "note", "memo", "メモ", "comment")),
     ("length", "長さ（m）", ("長さ（m）", "長さ", "LENGTH_M", "length", "length_m")),
     ("heading", "向き（度）", ("向き（度）", "向き", "HEADING_DEG", "HEADING", "heading")),
@@ -362,6 +363,12 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
         confidence = _text(_get(row, mapping, "confidence"))
         if confidence and levels and confidence not in levels:
             problems.append(f"確度「{confidence}」なし（{'・'.join(levels)}）")
+        level = _text(_get(row, mapping, "level"))
+        named = classification.current().named(level)
+        if named is not None:
+            if classification.current().unknown(level):
+                warnings.append(classification.current().unknown(level))
+            level = named.name
         name = _text(_get(row, mapping, "object"))
         written = kind_of(path_of(_text(_get(row, mapping, "kind"))))
         kind, hit = _kind_for(finder, written, name)
@@ -405,6 +412,8 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
                     wanted["activity"] = ""
             if mapping.get("confidence") and confidence != was.confidence:
                 wanted["confidence"] = confidence
+            if level and level != classification.own("TBL_OBSERVATION", was.level):
+                wanted["level"] = level
             if mapping.get("note") and note != was.note:
                 wanted["note"] = note
             for key in ("length", "heading", "width"):
@@ -478,7 +487,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             id=new_observation_id(), image_id=image_id, image_name=image_name, image_time=image_time, object_id=object_id,
             object_name=object_name, kind=kind, activity=activity, present=present, note=note, lon=lon, lat=lat, created_at=now,
             updated_at=now, deleted_at=None, length=numbers["length"], heading=numbers["heading"], width=numbers["width"], confidence=confidence,
-            quantity=quantity,
+            quantity=quantity, level=level,
         )
         if said_parts:
             record = replace(record, parts=_kept_parts(said_parts, record, warnings))
@@ -530,6 +539,10 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     reviewed = getattr(book, "_reviewed", None)
     if callable(reviewed):
         rows = reviewed(rows, True, lambda _image_id: True)
+    leveled = getattr(book, "_leveled", None)
+    if callable(leveled):
+        # 機密区分 (2026-12-23): not below their images', open or not.
+        rows = leveled(rows, True)
     try:
         book.store.save(rows)
         saved = rows

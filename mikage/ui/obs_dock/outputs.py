@@ -146,7 +146,7 @@ class OutputsPart:
         if not rows:
             self.say(self.tr("記録なし"))
             return None
-        level = classification.of("observations-csv")
+        level = classification.of_items("observations-csv", (o.level for o in rows))
         if not path:
             path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), classification.file_name(csv_file_name(now_ms()), level), "CSV (*.csv)")
         if not path:
@@ -252,7 +252,7 @@ class OutputsPart:
         for o in records if records is not None else self.selected_records():
             kind = o.kind.split(">")[-1].strip() if o.kind else ""
             label = " / ".join(x for x in (o.object_name or o.object_id, kind, o.activity, o.image_name or o.image_id) if x)
-            out.append(LinkItem("observation", o.id, label=label, time=o.image_time, source=url))
+            out.append(LinkItem("observation", o.id, label=label, time=o.image_time, source=url, level=o.level))
         return out
 
     def image_event_items(self) -> list:
@@ -271,7 +271,7 @@ class OutputsPart:
             source = image_path(layer) or layer.name()
         else:
             source = LISTED
-        return [LinkItem("image", image.id, label=image.name or image.id, time=image.time, source=source)]
+        return [LinkItem("image", image.id, label=image.name or image.id, time=image.time, source=source, level=image.level)]
 
     def add_image_to_event(self):
         """「⚑」: the image shown into an open event (a menu of them)."""

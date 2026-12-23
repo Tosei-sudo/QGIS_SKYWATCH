@@ -313,7 +313,7 @@ class AlertFeed(QWidget):
         chosen = self.chosen()
         text = "".join(r.text + "\r\n" for r in chosen)
         QApplication.clipboard().setText(text)
-        audit.record("copy", "alert-feed", count=len(chosen), detail=classification.detail(classification.of("alert-feed")), text=text)
+        audit.record("copy", "alert-feed", count=len(chosen), detail=classification.detail(classification.of_items("alert-feed", (r.level for r in chosen))), text=text)
         self.status.setText(self.tr("{n} 行をクリップボードへコピー").format(n=len(chosen)))
 
     def mail(self) -> None:
@@ -338,7 +338,7 @@ class AlertFeed(QWidget):
         if draft.cut or not opened:
             QApplication.clipboard().setText(draft.text)
         audit.record("mail", "alert-feed", ", ".join(m.to), result="ok" if opened else "error", count=len(rows),
-                     detail=classification.detail(classification.of("alert-feed"), {
+                     detail=classification.detail(classification.of_items("alert-feed", (r.level for r in rows)), {
                          "cc": ", ".join(m.cc), "bcc": ", ".join(m.bcc), "subject": draft.subject, "inBody": draft.shown,
                          "linkLength": len(draft.url)}),
                      error="" if opened else "メールソフトの起動に失敗", text=draft.text)

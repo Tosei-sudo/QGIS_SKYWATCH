@@ -311,6 +311,15 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>ブラウザの統合データ分析にも、画面の帯と、保存するファイルの印が付きます（<a href="#data-analysis-level">統合データ分析の機密区分</a>）</li>
 <li>区分の名前や色がちがうときは管理者に知らせてください（設定ファイルの <code>classification</code>）</li>
 </ul>
+<h4 id="item-levels">画像や記録ごとの機密区分</h4>
+<p>職場によっては、同じ画像カタログの中でも画像ごとに区分が違います。そのときは次のように動きます。</p>
+<ul>
+<li>画像: 画像カタログの情報に <span class="ui">機密区分</span> が出ます。画像を登録したシステムの値で、MIKAGE では変えられません</li>
+<li>観測記録: 記録すると、開いている画像の区分が自動で付きます。フォームの <span class="ui">機密区分</span> で、より高い区分に変えられます（<a href="#obs-level">観測記録の機密区分</a>）</li>
+<li>参考情報: 登録するときに、フォームの <span class="ui">機密区分</span> で選びます</li>
+<li>区分の高い画像や記録を開いている間は、地図の上端の帯もその区分に上がります。閉じると元に戻ります。検索結果の一覧に並んだだけでは変わりません</li>
+<li>ファイル・報告書・メール・引き継ぎメモの印も、中に入る記録や画像の区分まで上がります</li>
+</ul>
 <h3 id="screen-chat">ミカゲと話す</h3>
 <p>職場で「ミカゲと話す」のモデルを用意しているときに、<a href="#first-setup">個人の設定の「生成 AI の機能」</a> を使うと、メニュー <span class="ui">解析・処理 ▸ ミカゲと話す</span>（とツールバーのボタン）が出ます。ミカゲのデータへの質問も、したい操作も、同じ欄に文で書いて Enter を押します。前の文と答えが上に残り、欄はいちばん下にあります。</p>
 <ul>
@@ -1218,7 +1227,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <p>画像の外から知った情報（発表・航行警報・報道・ほかの部署からの通報など）を、出典と確度をつけて、場所と日時で残します。判読する人が画像を選ぶと、その場所・その頃の情報の数が出ます（<a href="#obs-references">画像・記録の参考情報</a>）。メニューの <a class="open" href="mikage:open/参考情報">基礎情報 ▸ 参考情報</a> かツールバーの <span class="ui">参考情報</span>。</p>
 <ul>
 <li>一覧は出来事の日時がこの期間（ふだんは 30 日）のもの。題名・要旨・出典で絞り込み、<span class="ui">地図の範囲のみ</span> で地図に見えている場所のものだけにできます。ドックを出している間、一覧の参考情報が地図に青い点で、選んだものがオレンジの点で出ます</li>
-<li><span class="ui">新規…</span>: 題名・<span class="ui">出来事の日時</span>（発表の日時ではなく、起きた・見られた日時）・発表日時・出典（前に入れた出典が候補に出ます）・文書番号か URL・確度（確定・推定・不明）・要旨・分類・場所・メモ</li>
+<li><span class="ui">新規…</span>: 題名・<span class="ui">出来事の日時</span>（発表の日時ではなく、起きた・見られた日時）・発表日時・出典（前に入れた出典が候補に出ます）・文書番号か URL・確度（確定・推定・不明）・要旨・分類・場所・メモ。職場で設定しているときは <a href="#item-levels">機密区分</a> も選びます</li>
 <li>場所は、窓を開いたまま <span class="ui">地図で指定</span>、<span class="ui">地名から…</span>（地名や共有の関心地域を選ぶと、その中の点と地名の両方が入ります）、<span class="ui">地図の中心</span>（新規のはじめ）</li>
 <li><span class="ui">地図へ</span> で地点へ移動、<span class="ui">URL を開く</span> で元の記事・文書を開く、<span class="ui">概要をコピー</span> で報告や引き継ぎに貼る数行を作ります</li>
 <li>だれでも登録・編集できます。<span class="ui">削除</span> は登録した人と管理者だけです（紐付けも消えますが、イベント・対象物・記録そのものは残ります）</li>
@@ -1245,6 +1254,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><code>reliability</code></td><td>確度（確定・推定・不明など、確度と同じ言葉）</td></tr>
 <tr><td><code>summary</code>・<code>note</code></td><td>要旨、メモ</td></tr>
 <tr><td><code>kind</code></td><td>分類（<code>船舶 &gt; 支援船</code>）</td></tr>
+<tr><td><code>securityLevel</code></td><td><a href="#item-levels">機密区分</a>の名前。省くと参考情報の表の区分</td></tr>
 <tr><td><code>area</code></td><td>地名の管理番号か、地名の名前・別名</td></tr>
 <tr><td><code>lon</code>・<code>lat</code></td><td>地点の経度・緯度（両方）</td></tr>
 <tr><td><code>links</code></td><td>紐付け。<code>[ { "type": "event", "id": "…", "label": "…" } ]</code>。type は <code>event</code>（イベント）・<code>thing</code>（対象物）・<code>observation</code>（観測記録）</td></tr>
@@ -1645,11 +1655,15 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <p>記録のフォームは 3 つのタブに分かれています。開くといつも <span class="ui">基本</span> が出ます。</p>
 <table>
 <tr><th>タブ</th><th>入れるもの</th></tr>
-<tr><td><span class="ui">基本</span></td><td>対象物・種別・活動・確度・備考。ふつうの記録はここだけ入れて <span class="key">Enter</span></td></tr>
+<tr><td><span class="ui">基本</span></td><td>対象物・種別・活動・確度・備考（職場で設定しているときは <a href="#obs-level">機密区分</a> も）。ふつうの記録はここだけ入れて <span class="key">Enter</span></td></tr>
 <tr><td><span class="ui">詳細</span></td><td>数量・長さ・幅・向き・建物・組織・出どころ。2〜4 点で記録すると長さ・幅・向きが入ります。<span class="ui">地図で測る</span>（<span class="key">M</span>）で開いているフォームの対象物を測ることも、手で入れることもできます</td></tr>
 <tr><td><span class="ui">可動部</span></td><td>平面図で部品を選んで状態を入れます（種別の分類に平面図があるときだけ出ます）</td></tr>
 </table>
 <p>タブ名の数字は、入っている項目の数です（「詳細 2」なら 2 つ、「可動部 1」なら部品 1 つ）。どのタブにいても <span class="key">Enter</span> で記録します。保存のときに読めない値があると、フォームの下に理由が赤で出て、その欄のタブが前に出ます。直している記録の削除と通報は、フォームの <span class="ui">その他 ▾</span>（<span class="ui">この記録を削除</span>・<span class="ui">この記録を通報文に追加</span>）にあります。</p>
+
+<h4 id="obs-level">機密区分の欄</h4>
+<p>職場で機密区分を設定しているときは、確度の下に <span class="ui">機密区分</span> の欄が出ます。開いている画像の区分が最初から入っているので、ふつうはそのままで構いません。内容に応じて、より高い区分に上げられます。画像の区分より低くはできません。継続したときも、いま開いている画像の区分が入ります。画像の区分があとから上がったときは、その記録を次に直したときに上がります。</p>
+<p class="pic"><img src="images/obs-level.png" alt="記録のフォームの、確度の下の機密区分の欄。画像の区分 機密性3 が入り、地図の上端の帯も機密性3 になっている"></p>
 
 <h3 id="obs-flow">1 枚の画像の流れ</h3>
 <ol>
@@ -1871,7 +1885,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>場所を直す: 地図の印をドラッグ。向きを直す: 印を選んで右ボタンを押したままドラッグ（<a href="#obs-drag-turn">回して向きを直す</a>）</li>
 <li>中身を直す: 印をクリックしてフォームで変えて <span class="ui">更新</span>。確認済みの記録を、自分が担当している画像で直すと作業中に戻り、完了でもう一度確かめます。担当していない画像の分は確認済みのままです（<a href="#quality-unit">確認の単位</a>）</li>
 <li>消す: フォームの <span class="ui">その他 ▾ ▸ この記録を削除</span>、または一覧で選んで <span class="ui">その他 ▾ ▸ 削除…</span>（<span class="key">Delete</span>）。ふつうは削除済みとして残り、<span class="ui">管理 ▸ 削除済みも表示</span> から戻せます（一覧の件数に「・削除済みも表示」と出ます）。消えるのはその画像の記録だけです。誤って記録した対象物を、ほかの画像の記録ごと消すときは <a href="#obs-remove-thing">対象物ごと削除</a></li>
-<li>まとめて変える: 一覧で Ctrl・Shift + クリックで複数選んで <span class="ui">一括編集…</span>。チェックした項目（種別・活動・確度・数量）だけが変わります。種別は欄の下の 大分類 → 種別 → 級 のボタンでも選べます（フォームと同じ。押すと <span class="ui">種別</span> にチェックが入ります）</li>
+<li>まとめて変える: 一覧で Ctrl・Shift + クリックで複数選んで <span class="ui">一括編集…</span>。チェックした項目（種別・活動・確度・機密区分・数量）だけが変わります。種別は欄の下の 大分類 → 種別 → 級 のボタンでも選べます（フォームと同じ。押すと <span class="ui">種別</span> にチェックが入ります）</li>
 <li id="obs-summary">数文にまとめる: 「文章の手伝い」を用意しているときは、一覧で記録を選ぶと <span class="ui">その他 ▾</span> に <span class="ui">要約…</span> が出ます。選んだ記録を 3〜6 文にまとめた下書きが窓に出るので、直してから <span class="ui">コピー</span>。件数はプラグインが数えて渡しますが、記録にない数字が出たら「確認」と出ます</li>
 <li>対象物の流れを見る: 一覧の行の <span class="ui">流れ</span> で、その対象物の流れ（帯グラフ・表・地図の軌跡）が一覧の下に出ます。もう一度押すか <span class="ui">×</span> で閉じます。流れの表の行をクリックするとその画像へ移動して場所が点滅し、ダブルクリックでその記録をフォームで直せます（開いていない画像は、ダブルクリックで開いてから）</li>
 <li id="obs-rekind">対象物の名前・種別をまとめて直す: 流れの <span class="ui">この対象物の詳細</span> を開き、<span class="ui">名前</span>・<span class="ui">種別</span> を変えて <span class="ui">名前・種別の変更</span>。その対象物のすべての記録が変わります（押すまでは変わりません）。種別は欄に入れるか、欄の下の 大分類 → 種別 → 級 のボタンで選びます。押し方は記録のフォームと同じで、押してあるボタンをもう一度押すとその段から下が外れます。ここで種別を変えるのは「同定」（あとから分かった、その対象物が何か）で、各記録の判読の種別はそのままです。<span class="ui">同定の根拠</span>・<span class="ui">同定の確度</span> も入れます（<a href="#quality-identify">判読と同定</a>）。「A か B」と記録した対象物は、<span class="ui">〇〇 に同定</span> のボタンで候補から選べます（<a href="#obs-candidates">候補の種別</a>）。ほかに <span class="ui">統合</span>（同じ対象物を別々に記録していたとき）、<span class="ui">対象物ごと削除…</span>（<a href="#obs-remove-thing">誤って記録した対象物を消す</a>）</li>

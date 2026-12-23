@@ -13,7 +13,7 @@ from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QToolButton, QWidget
 
 from .. import theme
-from ...core import time_display
+from ...core import classification, time_display
 from ...core.obs.api import (
     FormValues, KindCandidate, MatchCandidate, js_round, AWAY, now_ms, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
     member_specs_at, name_label_of, origin_text, path_of, quantity_of, read_quantity, size_candidate_text, spec_text, specs_at, time_key,
@@ -88,6 +88,7 @@ class FormPart:
         for w in (self.origin_label, self.origin_text):
             w.setVisible(bool(origin))
         self._fill_confidence((known.confidence or "") if known else last.confidence)
+        self._fill_level(editing)
         # 可動部: a record's own; a thing carried over from here (継続 in the form), its last values to look at.
         self._open_parts(editing, source)
         # 数量: a group's (継続 too, from the record carried over); a new record is of one thing until typed.
@@ -280,7 +281,8 @@ class FormPart:
                           note=self.note_input.text(), confidence=self.confidence_select.currentData() or "",
                           length=self.length_input.text(), heading=self.heading_input.text(), width=self.width_input.text(),
                           quantity=self.quantity_input.text() if self.quantity_input.isVisibleTo(self.detail_page) else "",
-                          building=self.building_value(), parts=self.parts_text(), candidates=self.candidates_said())
+                          building=self.building_value(), parts=self.parts_text(), candidates=self.candidates_said(),
+                          level=self.level_value())
 
     def _unseen_reason(self) -> str:
         """Why the thing in the form could not be seen: the 不可範囲's reason where it is, else the first offered."""
@@ -392,6 +394,7 @@ class FormPart:
         self.activity_input.setText(values.activity)
         self.note_input.setText(values.note)
         self._fill_confidence(values.confidence)
+        self._choose_level(values.level)
         self.quantity_input.setText(values.quantity)
         self._restore_building(values.building)
         self._restore_parts(values.parts)
@@ -881,6 +884,46 @@ class FormPart:
         self.confidence_select.setCurrentIndex(max(0, self.confidence_select.findData(value)))
         self.confidence_select.blockSignals(False)
         self._render_confidence()
+
+    def _fill_level(self, editing: Optional[Observation]) -> None:
+        """
+        「機密区分」: the image's (a record changed: its own), and those above it to choose. A thing carried over takes
+        this image's, not its last record's. Hidden without `classification`, or in a store that does not keep it.
+        """
+        book, levels = self.book, classification.current().levels
+        there = bool(levels) and book is not None and book.keeps_level()
+        for w in (self.level_label, self.level_select):
+            w.setVisible(there)
+        self._level_opened = ""
+        self.level_select.blockSignals(True)
+        self.level_select.clear()
+        if there:
+            image = editing.image_id if editing is not None else self._form_image.id if self._form_image is not None else ""
+            floor = classification.current().named(book.level_floor(image, editing))
+            for v in levels[floor.rank if floor is not None else 0:]:
+                self.level_select.addItem(v.name, v.name)
+            own = classification.current().named(editing.level) if editing is not None else None
+            self.level_select.setCurrentIndex(max(0, self.level_select.findData(own.name) if own is not None else 0))
+            self._level_opened = self.level_select.currentData() or ""
+        self.level_select.blockSignals(False)
+        self._render_level()
+
+    def _choose_level(self, name: str) -> None:
+        """A level said before (a form opened again), when it may still be chosen."""
+        i = self.level_select.findData(name) if name else -1
+        if i >= 0:
+            self.level_select.setCurrentIndex(i)
+
+    def level_value(self) -> str:
+        """The 機密区分 chosen by hand ('' : left as the form opened)."""
+        value = self.level_select.currentData() or ""
+        return "" if value == getattr(self, "_level_opened", "") else value
+
+    def _render_level(self) -> None:
+        level = classification.current().named(self.level_select.currentData())
+        tip = self.tr("画像の区分を自動で付ける。画像と表の区分より下は選択不可")
+        self.level_select.setToolTip(plain_tip(f"{level.line}\n{tip}" if level is not None else tip))
+        theme.tint(self.level_select, f"QComboBox {{ border-left: 4px solid {level.color}; }}" if level is not None and level.shown else "")
 
     def _render_confidence(self) -> None:
         value = self.confidence_select.currentData()

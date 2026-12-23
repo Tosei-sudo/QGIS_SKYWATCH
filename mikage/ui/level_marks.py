@@ -9,11 +9,14 @@ from __future__ import annotations
 
 from typing import Optional
 
-from qgis.PyQt.QtCore import QRect, QSize, Qt
+from qgis.core import QgsProject
+from qgis.PyQt.QtCore import QObject, QRect, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QPainter
 from qgis.PyQt.QtWidgets import QLabel, QWidget
 
+from ..core import classification
 from ..core.classification import Level
+from ..qgis_io.obs_images import image_level
 from .map_band import MapBand
 
 #: The marks' names (the tests and the help's pictures find them by these).
@@ -110,6 +113,35 @@ def status_mark(level: Level) -> LevelBadge:
     mark = LevelBadge(level)
     mark.setObjectName(STATUS_NAME)
     return mark
+
+
+class OpenImages(QObject):
+    """The 機密区分 of the images in the project (opened from a catalog): the screen goes up to the highest of them."""
+
+    def __init__(self, parent: Optional[QObject] = None):
+        super().__init__(parent)
+        # Once after a change of the layers: their properties are set, a group's many layers are told of one by one.
+        self._soon = QTimer(self)
+        self._soon.setSingleShot(True)
+        self._soon.setInterval(0)
+        self._soon.timeout.connect(self.read)
+        self.project = QgsProject.instance()
+        self.project.layersAdded.connect(self._changed)
+        self.project.layersRemoved.connect(self._changed)
+
+    def _changed(self, *_args) -> None:
+        self._soon.start()
+
+    def read(self) -> None:
+        classification.hold("画像", [image_level(layer) for layer in self.project.mapLayers().values()] if classification.current() else ())
+
+    def stop(self) -> None:
+        self._soon.stop()
+        for signal in (self.project.layersAdded, self.project.layersRemoved):
+            try:
+                signal.disconnect(self._changed)
+            except TypeError:
+                pass
 
 
 class ScreenMarks:

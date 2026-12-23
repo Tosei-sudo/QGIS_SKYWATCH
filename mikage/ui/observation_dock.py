@@ -31,10 +31,10 @@ except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QShortcut
 
 from . import theme
-from ..core import classification
+from ..core.catalog.api import image_levels
 from ..core.obs.api import (
     FormValues, MatchCandidate, Observation, ObservationApi, ObservationBook, ObservedImage, OutboxDrafts, RecordQuery, StoreSet, marked_report,
-    path_of, store_sets,
+    path_of, report_level, store_sets,
 )
 from ..qgis_io import image_group, settings, shift_io
 from ..qgis_io.users_io import recorder_keeper_of
@@ -645,6 +645,14 @@ class ObservationDock(
         self.confidence_select = QComboBox()
         self.confidence_select.currentIndexChanged.connect(lambda _i: self._render_confidence())
         f.addRow(tr("確度"), self.confidence_select)
+        # 機密区分 (tsudo 2026-12-23「観測記録にも」): its image's, to be raised (ui/obs_dock/form.py _fill_level).
+        self.level_label = QLabel(tr("機密区分"))
+        self.level_select = QComboBox()
+        self.level_select.setObjectName("obsLevel")
+        self.level_select.currentIndexChanged.connect(lambda _i: self._render_level())
+        f.addRow(self.level_label, self.level_select)
+        self.level_label.hide()
+        self.level_select.hide()
         # 可動部 (2026-12-01, 作り直し): the plan of the class, its parts' states and angles (ui/obs_dock/parts.py).
         self.parts_editor = PartsEditor()
         fp.addWidget(self.parts_editor)
@@ -1215,6 +1223,7 @@ class ObservationDock(
                                    prefs=obs_prefs.SettingsPrefs(), say=self.said.emit,
                                    drafts=OutboxDrafts(self.context.offline))
             book.holds_image = self.holds_image
+            book.image_levels = lambda ids: image_levels(self.context.esri(), self.context.config.image_catalogs, ids)
             self.books[s.label] = book
         return book
 
@@ -1419,7 +1428,7 @@ class ObservationDock(
             # About the image it was recorded on (another may be recorded on by now: its record does not go there).
             rec = again[0].record
             image = next((i for i in self.book.images if i.id == rec.image_id), None) or ObservedImage(
-                rec.image_id, rec.image_name, rec.image_time, satellite=rec.satellite)
+                rec.image_id, rec.image_name, rec.image_time, satellite=rec.satellite, level=rec.level)
             self.restore_form(lon, lat, editing, source, values, image=image)
             self.refresh(force=True)
         n = len(sent.lost)
@@ -1542,7 +1551,7 @@ class ObservationDock(
             drawer.start()
             if not url:
                 loop.exec()
-        return marked_report(book.report(options, url.get("map")), classification.of("observation-report"))
+        return marked_report(book.report(options, url.get("map")), report_level(selection, options))
 
     def api(self) -> ObservationApi:
         """The observations for scripts (plugin.api)."""

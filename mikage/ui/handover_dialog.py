@@ -30,7 +30,7 @@ from ..core.obs.api import (
     STATUSES, Assignment, progress_of, progress_text, same_person, with_status,
 )
 from ..core.obs.api import (
-    HOUR_MS, HandoverData, handover_text, keep_memo, last_memo, handover_write_file as write_file,
+    HOUR_MS, HandoverData, handover_text, handover_level as level_of, keep_memo, last_memo, handover_write_file as write_file,
 )
 from ..core.obs.api import DONE, RecordQuery, is_stale
 from ..qgis_io.tasks import error_text, run_task
@@ -392,7 +392,7 @@ class HandoverDialog(QDialog):
         images = [(i.id, i.name) for i in book.images] if book else []
         now = time.time() * 1000
         data = HandoverData(start=start, end=end, now=now, user=edit_stamp.user_name(), records=records, images=images,
-                            memo=self.memo_edit.toPlainText())
+                            memo=self.memo_edit.toPlainText(), levels=[i.level for i in book.images] if book else [])
         settings = self.settings
 
         def work(task):
@@ -448,9 +448,14 @@ class HandoverDialog(QDialog):
     def _text(self) -> str:
         return self.text_edit.toPlainText().replace("\n", self.settings.newline)
 
+    def _level(self):
+        """The memo's 機密区分 (what it was made of, core/obs/handover.level_of)."""
+        data = getattr(self, "_data", None)
+        return level_of(data) if data is not None else classification.of("handover-memo")
+
     def _copy(self, text: str) -> None:
         """The memo on the clipboard, its 機密区分's mark before the first line."""
-        level = classification.of("handover-memo")
+        level = self._level()
         text = classification.text(text, level)
         QApplication.clipboard().setText(text)
         audit.record("copy", "handover-memo", detail=classification.detail(level), text=text)
@@ -475,8 +480,8 @@ class HandoverDialog(QDialog):
         said.append(self.tr("クリップボードへコピー"))
         if s.file:
             try:
-                path, replaced = write_file(text, s, data.now)
-                audit.record("export", "handover-memo", path, detail=classification.detail(classification.of("handover-memo")), file=path)
+                path, replaced = write_file(text, s, data.now, level=self._level())
+                audit.record("export", "handover-memo", path, detail=classification.detail(self._level()), file=path)
                 said.append(self.tr("ファイル {p}").format(p=path))
                 if replaced:
                     said.append(self.tr("{enc} で書き込み不可の文字を ? に置き換え").format(enc=s.file.encoding))

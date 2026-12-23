@@ -270,7 +270,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "angle",
    "azimuth",
    "source",
-   "keywords"
+   "keywords",
+   "securityLevel"
   ],
   "satelliteCatalogs": [
    "name",
@@ -516,6 +517,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "readKind": "READ_KIND",
    "reviewState": "REVIEW_STATE",
    "candidates": "KIND_CANDIDATES",
+   "securityLevel": "SECURITY_LEVEL",
    "aiSource": "SOURCE",
    "aiLayer": "AI_LAYER",
    "aiResultId": "AI_RESULT_ID",
@@ -544,6 +546,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "deleted": "DELETED_AT",
    "unseen": "UNSEEN_REASON",
    "satellite": "SATELLITE",
+   "securityLevel": "SECURITY_LEVEL",
    "aiSource": "SOURCE",
    "aiLayer": "AI_LAYER",
    "aiResultId": "AI_RESULT_ID",
@@ -709,7 +712,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "reportedBy": "REPORTED_BY",
    "batch": "BATCH_ID",
    "manual": "MANUAL",
-   "itemType": "ITEM_TYPE"
+   "itemType": "ITEM_TYPE",
+   "securityLevel": "SECURITY_LEVEL"
   },
   "assignments": {
    "imageId": "IMAGE_ID",
@@ -742,7 +746,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "start": "PERIOD_START",
    "end": "PERIOD_END",
    "writtenAt": "WRITTEN_AT",
-   "writtenBy": "WRITTEN_BY"
+   "writtenBy": "WRITTEN_BY",
+   "securityLevel": "SECURITY_LEVEL"
   },
   "eventLayer": {
    "id": "EVENT_ID",
@@ -760,7 +765,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "label": "ITEM_LABEL",
    "time": "ITEM_TIME",
    "source": "SOURCE",
-   "note": "NOTE"
+   "note": "NOTE",
+   "securityLevel": "SECURITY_LEVEL"
   },
   "referenceInfo": {
    "id": "INFO_ID",
@@ -773,7 +779,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "summary": "SUMMARY",
    "kind": "KIND",
    "areaId": "NAMED_AREA_ID",
-   "note": "NOTE"
+   "note": "NOTE",
+   "securityLevel": "SECURITY_LEVEL"
   },
   "referenceLinks": {
    "info": "INFO_ID",
@@ -1149,7 +1156,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "correction",
   "candidates",
   "candidateState",
-  "candidatesMet"
+  "candidatesMet",
+  "securityLevel"
  ],
  "alertTimeSources": [
   "imageTime",
@@ -1316,6 +1324,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "memberId",
   "readKind",
   "reviewState",
+  "securityLevel",
   "parts",
   "candidates",
   "candidateIds",
@@ -2216,6 +2225,7 @@ const ROLE_LABELS = {
   timesMin: "1 日の回数の下限", timesMax: "1 日の回数の上限", timesGap: "回の間隔（時間）", occurrence: "その日の何回目か",
   part: "分担の何番目か（広い範囲を衛星で分けたとき。1 から）",
   namedAreaObjectId: "地名の OBJECTID（Esri の属性ルールが入れる。プラグインは書かない）",
+  securityLevel: "機密区分（classification の区分の名前。1 件ごと）",
 };
 const SOURCE_LABELS = {
   id: "依頼 ID", name: "名称", managementNo: "管理番号", identificationNo: "識別番号", category: "区分（定点・臨時）", achieve: "達成条件", start: "開始（その日の窓）", end: "終了（その日の窓）",

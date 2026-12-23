@@ -406,6 +406,8 @@ OBSERVATIONS = TableSpec(
         Column("UPDATED_AT", "DATETIME"),
         Column("DELETED_AT", "DATETIME"),
         Column("UNSEEN_REASON", "TEXT(40)"),
+        # 機密区分 (2026-12-23): the level's name (core/classification.py).
+        Column("SECURITY_LEVEL", "TEXT(64)"),
     ),
     key="OBS_ID",
     description="観測記録",
@@ -428,6 +430,8 @@ AREAS = TableSpec(
         # The observation store (its label) the area belongs to, as the viewer keeps local areas per store.
         Column("STORE", "TEXT(100)"),
         Column("UNSEEN_REASON", "TEXT(40)"),
+        # 機密区分 (2026-12-23): the level's name (core/classification.py).
+        Column("SECURITY_LEVEL", "TEXT(64)"),
         Column("SATELLITE", "TEXT(255)"),
         # The AI result an area records as wrong (誤検出, 2026-11-27).
         Column("SOURCE", "TEXT(20)"),

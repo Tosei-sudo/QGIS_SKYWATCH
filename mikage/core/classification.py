@@ -17,6 +17,17 @@ A level without a mark is shown nowhere (the lowest, for what is public);
 without `classification` nothing is shown at all, as before. Nothing here
 keeps anyone from reading or saving: it shows and records, no more.
 
+One item's own level (1件ごと, tsudo 2026-12-23 「観測記録にも」): the column
+SECURITY_LEVEL, a level's name, empty for its table's.
+
+- an image (TBL_IMAGE_CATALOG): what its catalog says, lower than the table's
+  too (`of_image`); MIKAGE only reads it.
+- a record (観測記録・不可範囲, 参考情報 …): never below its table's nor its
+  image's (`kept`), a person may only raise it.
+
+The screen goes up with what is open (`hold`), a file with what it is made
+of (`of_items`).
+
 What cannot be read is taken as the highest level, never as none: a name
 not among `levels`, a `default` left out.
 
@@ -29,7 +40,7 @@ import os
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 
 from .util import is_record
 from .view_tables import VIEWS, view_of
@@ -96,6 +107,13 @@ class Classification:
             return None
         return next((v for v in self.levels if _key(v.name) == key), self.levels[-1])
 
+    def unknown(self, name: Any) -> str:
+        """What to say of a name read in with a record that is not among the levels ('' for one that is, or an empty one)."""
+        key = _key(name)
+        if not key or not self.levels or any(_key(v.name) == key for v in self.levels):
+            return ""
+        return f"機密区分「{name}」は区分（{'・'.join(v.name for v in self.levels)}）になし。いちばん高い「{self.levels[-1].name}」で登録"
+
     def of_table(self, table: str) -> Optional[Level]:
         """
         A table's level (TBL_IMAGE_CATALOG_2, the analyses' name of a second service of a kind: TBL_IMAGE_CATALOG's); a
@@ -111,6 +129,14 @@ class Classification:
     def of_tables(self, *tables: str) -> Optional[Level]:
         """The highest level of the tables used (None: no `classification`, or no table)."""
         return highest(self.of_table(t) for t in tables)
+
+    def of_item(self, table: str, *names: Any) -> Optional[Level]:
+        """A record's: the highest of its table's and those named (its own SECURITY_LEVEL, its image's; empty ones: none)."""
+        return highest([self.of_table(table), *(self.named(n) for n in names)])
+
+    def of_image(self, name: Any) -> Optional[Level]:
+        """An image's: its catalog's word for it (lower than the table's too), else the table's."""
+        return self.named(name) or self.of_table("TBL_IMAGE_CATALOG")
 
     def screen(self) -> Optional[Level]:
         """QGIS's screen: the highest of every table (any dock may show any of them)."""
@@ -132,6 +158,7 @@ USED: dict[str, tuple[str, ...]] = {
     "alert-log": ("TBL_ALERT_LOG", "TBL_OBSERVATION"),
     "alert-feed": ("TBL_ALERT_LOG", "TBL_OBSERVATION"),
     "alert-dashboard": ("TBL_ALERT_LOG", "TBL_OBSERVATION"),
+    # With the records' and the 通報's own (core/obs/handover.level_of).
     "handover-memo": ("TBL_HANDOVER_MEMO", "TBL_OBSERVATION", "TBL_IMAGING_REQUEST", "TBL_ALERT_LOG", "TBL_ASSIGNMENT"),
     # With the tables of what is linked to the event (core/events.level_of).
     "event-csv": ("TBL_EVENT", "TBL_EVENT_LINK"),
@@ -197,6 +224,75 @@ def current() -> Classification:
 def of(what: str, *tables: str) -> Optional[Level]:
     """The level `what` (USED) is marked with: the highest of its tables and of `tables`, those used this time besides."""
     return _current.of_tables(*USED.get(what, ()), *tables)
+
+
+def of_items(what: str, names: Iterable[Any], *tables: str) -> Optional[Level]:
+    """As `of`, raised by the items' own levels (their SECURITY_LEVEL)."""
+    return highest([of(what, *tables), *(_current.named(n) for n in set(names))])
+
+
+def of_images(names: Iterable[Any]) -> Optional[Level]:
+    """What is made of some images alone (their paths, a spectrum): the highest of theirs."""
+    return highest(_current.of_image(n) for n in set(names))
+
+
+def image_name(name: Any) -> str:
+    """The level's name an image read from its catalog has (`name`: its column's; as it is without `classification`)."""
+    level = _current.of_image(name)
+    return level.name if level is not None else str(name or "").strip()
+
+
+def highest_name(names: Iterable[Any]) -> str:
+    """The highest of some levels' names ('' of none; without `classification`: the first)."""
+    given = [str(n).strip() for n in names if n and str(n).strip()]
+    level = highest(_current.named(n) for n in given)
+    return level.name if level is not None else given[0] if given else ""
+
+
+def kept(table: str, own: str, *names: Any) -> str:
+    """The SECURITY_LEVEL a record of `table` is saved with: never below the table's nor `names`' (as it is without `classification`)."""
+    level = _current.of_item(table, own, *names)
+    return level.name if level is not None else own
+
+
+def own(table: str, name: str) -> str:
+    """The level's name an item of `table` is written out with (its own, else its table's)."""
+    level = _current.of_item(table, name)
+    return level.name if level is not None else name
+
+
+_held: dict[str, Level] = {}
+_watcher: Optional[Callable[[], None]] = None
+
+
+def watch(changed: Optional[Callable[[], None]]) -> None:
+    """Told when what is open changes the screen's level (the plugin's marks; None: no more, and nothing is held)."""
+    global _watcher
+    _watcher = changed
+    if changed is None:
+        _held.clear()
+
+
+def hold(key: str, names: Iterable[Any] = ()) -> None:
+    """The levels (their names) of what a part of the screen shows now (`key`: 画像, 観測記録, 参考情報); none: nothing."""
+    was = screen()
+    _held.pop(key, None)
+    level = highest(_current.named(n) for n in set(names))
+    if level is not None:
+        _held[key] = level
+    if _watcher is not None and screen() != was:
+        _watcher()
+
+
+def held(key: str) -> Optional[Level]:
+    """The highest level of what a part of the screen shows (`hold`): the images open, for a map drawn of the canvas."""
+    return _held.get(key)
+
+
+def screen() -> Optional[Level]:
+    """The screen's level now: the tables' highest, raised while an image or a record above it is open."""
+    base = _current.screen()
+    return base if base is None else highest([base, *(_current.named(v.name) for v in _held.values())])
 
 
 # ---------------------------------------------------------------- the settings file

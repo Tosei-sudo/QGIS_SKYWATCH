@@ -142,7 +142,7 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 
 | 項目 | 形 | 主な中身 | 既定 | 詳しく |
 | --- | --- | --- | --- | --- |
-| `imageCatalogs` | 配列 | `url`（必須）、`imageFiles`（`false` で画像ファイルのないカタログ: 「開く」の代わりに「ファイルなしで記録」、`source` 不要。既定 `true`）、`mode`（出すモード。`production` 本番だけ（既定）・`training` 練習モードだけ（本番では判読練習の指導者にだけ「（練習用）」で出す）・`both` 両方）、`group`（同じカタログの版（画像あり版・画像なし版など）に同じ名前。プルダウンで 1 つにまとめ、同じ画像 ID の画像を 1 行に。`fields.id` が必要）、`crossSearch`（`false` で「すべてのカタログ」の検索に含めない。既定 `true`）、`fields`（`source` 必須。ほかに `id`・`acquired`・`registered`・`systemRegistered`・`sensor`・`angle`・`azimuth`・`keywords`（フリーワード検索の属性）。`source`・`keywords` は配列で複数可）、`labels`（役割ごとの列見出し）、`columns`（追加の列。属性名か `{ "field", "label" }`）、`where`、`maxResults`（検索と「続きを読む」で 1 回に読む件数。既定 500、最大 5000）、`angleKind`（`offNadir`・`incidence`・`elevation`）、`orbitHeight`（km、既定 600）、`imagePatterns`、`thumbnail`（新着画像のカードのサムネイルのアドレスのパターン）、`footprintLayers`（カードに出す写っている地物のレイヤー）、`timeZone` | なし | [画像カタログ](../features/images.md#画像カタログ) |
+| `imageCatalogs` | 配列 | `url`（必須）、`imageFiles`（`false` で画像ファイルのないカタログ: 「開く」の代わりに「ファイルなしで記録」、`source` 不要。既定 `true`）、`mode`（出すモード。`production` 本番だけ（既定）・`training` 練習モードだけ（本番では判読練習の指導者にだけ「（練習用）」で出す）・`both` 両方）、`group`（同じカタログの版（画像あり版・画像なし版など）に同じ名前。プルダウンで 1 つにまとめ、同じ画像 ID の画像を 1 行に。`fields.id` が必要）、`crossSearch`（`false` で「すべてのカタログ」の検索に含めない。既定 `true`）、`fields`（`source` 必須。ほかに `id`・`acquired`・`registered`・`systemRegistered`・`sensor`・`angle`・`azimuth`・`securityLevel`（画像ごとの[機密区分](operations.md#1-件ごとの機密区分)の属性）・`keywords`（フリーワード検索の属性）。`source`・`keywords` は配列で複数可）、`labels`（役割ごとの列見出し）、`columns`（追加の列。属性名か `{ "field", "label" }`）、`where`、`maxResults`（検索と「続きを読む」で 1 回に読む件数。既定 500、最大 5000）、`angleKind`（`offNadir`・`incidence`・`elevation`）、`orbitHeight`（km、既定 600）、`imagePatterns`、`thumbnail`（新着画像のカードのサムネイルのアドレスのパターン）、`footprintLayers`（カードに出す写っている地物のレイヤー）、`timeZone` | なし | [画像カタログ](../features/images.md#画像カタログ) |
 | `imagePatterns`（`imageCatalogs` の中） | オブジェクト・文字列・配列 | `{ "センサー名": "正規表現" か [ … ], "*": … }`。フォルダのレコードから開く画像を選ぶ | ふつうの画像ファイル | [フォルダのレコードの画像](../features/images.md#フォルダのレコードの画像imagepatterns) |
 | `thumbnail`（`imageCatalogs` の中） | 文字列かオブジェクト | サムネイルのアドレスのパターン（`{id}`・`{acquired:%Y%m%d}`・`{attr.属性名}`・`{bbox}`・`{ur.lat}` など）か `{ "url", "width", "height" }` | なし（フットプリントの形） | [サムネイル](../features/images.md#サムネイルimagecatalogsthumbnail) |
 | `footprintLayers`（`imageCatalogs` の中） | 配列 | `{ "label", "url", "fields", "format", "where", "max", "background" }`。フットプリントと重なる地物の名前をカードに（1 件 1 行、`background` で行の背景色を属性から） | なし | [写っている地物](../features/images.md#写っている地物imagecatalogsfootprintlayers) |
@@ -240,7 +240,7 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 
 | 項目 | 形 | 主な中身 | 既定 | 詳しく |
 | --- | --- | --- | --- | --- |
-| `classification` | オブジェクトか `false` | 機密区分の表示。`levels`（区分を低い順に: `name` 必須・`mark` 印・`color`・`note` 取扱い）、`default`（書いていない表の区分）、`tables`（表の名前 `TBL_…` → 区分の名前。ビュー `VW_…` も書ける。なければ、もとの表のうちいちばん高い区分）。統合データ分析（ブラウザ）にも付く | 何も出さない | [機密区分の表示](operations.md#機密区分の表示classification) |
+| `classification` | オブジェクトか `false` | 機密区分の表示。`levels`（区分を低い順に: `name` 必須・`mark` 印・`color`・`note` 取扱い）、`default`（書いていない表の区分）、`tables`（表の名前 `TBL_…` → 区分の名前。ビュー `VW_…` も。なければ、もとの表のうちいちばん高い区分）。画像・記録・参考情報は、列 `SECURITY_LEVEL` で[1 件ごと](operations.md#1-件ごとの機密区分)にも付く | 何も出さない | [機密区分の表示](operations.md#機密区分の表示classification) |
 
 #### 日時
 

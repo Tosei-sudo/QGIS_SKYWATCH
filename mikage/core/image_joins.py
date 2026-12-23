@@ -19,6 +19,7 @@ import math
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional, Sequence
 
+from . import classification
 from .esri import EsriClient, EsriError, fit_value, quote
 from .listed_image import ListedImage
 from .sources import EsriSource, esri_source_of
@@ -279,7 +280,7 @@ def joined_listed(join: ImageJoin, records: Sequence[Any], union: Callable[[list
     box = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)] if boxes else None
     rings = union([p.rings for p in parts]) if all(p.rings for p in parts) else None
     return ListedImage(join.id, join.id, head.time, box, rings or None, satellite=next((p.satellite for p in parts if p.satellite), ""),
-                       scenes=list(join.scenes))
+                       scenes=list(join.scenes), level=classification.highest_name(p.level for p in parts))
 
 
 # ---- the table ---------------------------------------------------------------------------------------

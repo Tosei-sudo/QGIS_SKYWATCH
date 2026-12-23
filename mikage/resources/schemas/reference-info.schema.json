@@ -30,7 +30,8 @@
         "summary": { "$ref": "#/$defs/summary" },
         "kind": { "$ref": "#/$defs/kind" },
         "area": { "$ref": "#/$defs/area" },
-        "note": { "$ref": "#/$defs/note" }
+        "note": { "$ref": "#/$defs/note" },
+        "securityLevel": { "$ref": "#/$defs/securityLevel" }
       }
     },
     "infos": {
@@ -89,6 +90,7 @@
           "maximum": 90
         },
         "note": { "$ref": "#/$defs/note" },
+        "securityLevel": { "$ref": "#/$defs/securityLevel" },
         "links": {
           "type": "array",
           "description": "紐付け（足すだけ。外すことはしない。同じ組は 1 つのまま）",
@@ -170,6 +172,12 @@
       "type": ["string", "null"],
       "description": "メモ",
       "maxLength": 2000
+    },
+    "securityLevel": {
+      "type": ["string", "null"],
+      "description": "機密区分（設定ファイルの classification の levels の名前）。省くか、表の区分より低いときは、参考情報の表の区分になる",
+      "maxLength": 64,
+      "examples": ["機密性2"]
     }
   }
 }

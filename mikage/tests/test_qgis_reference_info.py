@@ -506,3 +506,39 @@ def test_an_info_saved_is_listed_at_once_and_its_form_opens_again_when_it_did_no
     assert wait_for(lambda: dock._form is not None and "保存に失敗" in dock._form.problem.text())
     assert dock._form.title_edit.text() == "別の情報" and dock._form.windowTitle() == "新しい参考情報"
     assert len(dock.infos) == n + 1 and not dock.sending
+
+
+def test_an_infos_level_is_chosen_from_its_tables_up_and_raises_the_screen(plugin):
+    """機密区分 (2026-12-23): the form's list, the row's column, the band while the list shows it."""
+    from mikage.core import classification
+    from mikage.core.config import parse_config
+
+    p, iface, infos, links, tmp_path = plugin
+    dock = p.docks["SatObsReferences"]
+    levels = parse_config({"classification": {"levels": [{"name": "低"}, {"name": "中", "mark": "中"}, {"name": "高", "mark": "高"}], "default": "中"}})[0]
+    classification.use(levels.classification)
+    try:
+        dock.show()
+        assert wait_for(lambda: dock.infos is not None and idle(dock))
+        assert dock.create().level_select.count() == 0, "a layer without the column: no such row"
+        infos.types["SECURITY_LEVEL"] = S
+        dock.reload()
+        assert wait_for(lambda: dock.keeps_level() and idle(dock))
+        form = dock.create()
+        assert [form.level_select.itemText(i) for i in range(form.level_select.count())] == ["中", "高"] and form.level_select.currentText() == "中"
+        form.title_edit.setText("持出禁止の資料")
+        form.level_select.setCurrentText("高")
+        assert classification.screen().name == "中"
+        form._accept()
+        assert wait_for(lambda: any(r["attributes"].get("SECURITY_LEVEL") == "高" for r in infos.rows) and idle(dock))
+        assert classification.screen().name == "高"
+        dock.search.setText("岸壁")
+        assert classification.screen().name == "中", "not in the list"
+        dock.search.setText("")
+        dock.hide()
+        assert classification.screen().name == "中"
+        dock.show()
+        dock.choose(next(x.id for x in dock.shown if x.title == "持出禁止の資料"))
+        assert dock.edit().level_select.currentText() == "高"
+    finally:
+        classification.use(None)
