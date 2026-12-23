@@ -123,6 +123,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .continuation import AUTO, CANDIDATE, SAME_IMAGE_RULES, Continuation, Found as ContinuationFound, class_relation, continuations
     from . import lineup
     from .unclassed import UnclassedThing
+    from .same_thing import Across as ThingAcross, SAID, SPLIT, WHOLE, root_of as large_class, same_writing
     from .thing_removal import deleted_together, question as thing_removal_question, summarize as thing_removal_summary
     from .export import file_name_of
     from .handover import (
@@ -460,8 +461,12 @@ class ObservationApi:
     def update_observation(self, record_id: str, **changes: Any) -> dict[str, Any]:
         """
         Changes a record: kind, activity, confidence, note, present, lon, lat, length, heading, width, quantity (数量; None or 1:
-        one thing) (a thing's name: rename_observed_thing).
+        one thing) (a thing's name: rename_observed_thing). A kind of another 大分類 than the thing's other records is
+        refused unless `across` says "whole" (theirs too) or "split" (this record a thing of its own).
         """
+        across = _str(changes.pop("across", ""), "across") or ""
+        if across not in ("", "whole", "split"):
+            raise ValueError('across は "whole"（対象物のすべての記録）か "split"（別の対象物に分ける）')
         b = self._b()
         self._record(b, record_id)
         allowed = {"kind", "activity", "confidence", "note", "present", "lon", "lat", "length", "heading", "width", "quantity"}
@@ -487,10 +492,11 @@ class ObservationApi:
         if "heading" in changes:
             h = _maybe_num(changes["heading"], "heading", -360, 360)
             out["heading"] = None if h is None else (h % 360 + 360) % 360
-        record = self._run("観測記録の変更", lambda bk: bk.update(record_id, **out))
+        record = self._run("観測記録の変更", lambda bk: bk.update(record_id, across, **out))
         return record_out(self._said(b, record, "観測記録"))
 
-    def rename_observed_thing(self, object_id: str, name: str) -> bool:
+    def rename_observed_thing(self, object_id: str, name: str, apart: bool = False) -> bool:
+        """Renames a thing in all its records; a name another thing has is refused unless `apart` (two things of that name)."""
         b = self._b()
         n = (_str(name, "name") or "").strip()
         if not n:
@@ -499,7 +505,7 @@ class ObservationApi:
             self._run("観測記録の取得", lambda x: x.fetch_things([str(object_id)]))
         if not any(o.object_id == object_id for o in b.records):
             raise LookupError(f"対象物「{object_id}」なし")
-        return self._said(b, self._run("対象物の名前の変更", lambda bk: bk.rename(object_id, n)), "名前")
+        return self._said(b, self._run("対象物の名前の変更", lambda bk: bk.rename(object_id, n, apart=bool(apart))), "名前")
 
     def delete_observations(self, ids: Any) -> int:
         b = self._b()
@@ -623,7 +629,7 @@ __all__ = [
     "AlertLogRepository", "AssignmentRepository", "AREA_USES", "area_use_of", "DEFAULT_COUNTRY_FIELDS", "DEFAULT_PLACE_FIELDS",
     "USE_BOTH", "USE_INTEREST", "USE_PLACE",
     "activities_at", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "Assignment", "BASES",
-    "bearing", "box_ring", "is_box", "ring_km2", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "UnclassedThing", "clean",
+    "bearing", "box_ring", "is_box", "ring_km2", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "UnclassedThing", "ThingAcross", "SAID", "SPLIT", "WHOLE", "large_class", "same_writing", "clean",
     "csv_file_name", "default_count", "ends_of", "entry_of", "ExportContext", "ExportFilter", "ExportSettings",
     "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "NO_BUILDING", "get_distance", "Glossary",
     "heading_text", "image_time", "is_local_photo", "is_mine", "items_of", "joined_image", "js_round", "KIND", "kind_of",

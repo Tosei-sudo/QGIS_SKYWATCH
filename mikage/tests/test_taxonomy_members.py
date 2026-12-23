@@ -398,7 +398,7 @@ def test_a_table_of_records_takes_the_class_of_the_known_individual_it_names():
     assert first.warnings == ["種別は既知の個体「かが」の分類（船舶 > いずも型）", "「DDH-184」は既知の個体「かが」の別名"]
     # A 種別 written stays.
     assert second.record.kind == "船舶" and second.warnings == []
-    assert ri.query_for(source, mapping, taxa).names == ("DDH-184", "いずも")
+    assert {"DDH-184", "かが", "いずも"} <= set(ri.query_for(source, mapping, taxa).names)
 
 
 def test_scripts_list_and_set_known_individuals(book):

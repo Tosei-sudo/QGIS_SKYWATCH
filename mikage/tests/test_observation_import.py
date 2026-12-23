@@ -228,6 +228,17 @@ class TestImport:
         assert second["B-2"]["OBJECT_ID"] == first["A-2"]["OBJECT_ID"]
         assert second["B-3"]["OBJECT_ID"] == first["A-4"]["OBJECT_ID"] and second["B-3"]["OBJECT_NAME"] == "名無し"
 
+    def test_a_name_written_another_way_is_the_same_thing_and_not_that_of_another_class(self):
+        """想定外データ (tsudo 2026-12-24): the name of the thing there is kept; two things of a name under two 大分類."""
+        fake = FakeEsri()
+        layer = obs_layer(fake)
+        run(fake, data(record("A-1", name="DDH-183"), record("A-2", name="ＤＤＨ　１８３")))
+        run(fake, data(record("B-1", name="ddh183", time="2026-12-04T09:00:00+09:00")), now=T0 + 86_400_000)
+        made = rows(layer)
+        assert len({r["OBJECT_ID"] for r in made.values()}) == 1 and {r["OBJECT_NAME"] for r in made.values()} == {"DDH-183"}
+        result = run(fake, data(record("C-1", objectId=made["A-1"]["OBJECT_ID"], kind="航空機")), now=T0 + 86_400_000)
+        assert result.outcomes[0].warnings == ["対象物「DDH-183」のほかの記録は「船舶」"]
+
     def test_a_record_with_a_problem_is_left_and_the_rest_written(self):
         fake = FakeEsri()
         layer = obs_layer(fake)

@@ -1236,7 +1236,9 @@ class AiResultsFeed(QObject):
         here = {o.object_id for o in saved}
         names = {row: e.carry.object_name for row, e in made if e.carry is not None and e.carry.object_id in here}
         self.saved_as.update(names)
-        rows = {row for row, _e in made if row < len(self.rows)}
+        # Not those left out (an individual recorded on the image already: book.add_many).
+        kept = recorded_tags(saved)
+        rows = {row for row, e in made if row < len(self.rows) and (e.ai is None or result_tag(e.ai.layer, e.ai.result_id) in kept)}
         self.imported |= {self.rows[row][1].tag for row in rows}
         for layer in self.layers:
             mark_imported(layer, rows)

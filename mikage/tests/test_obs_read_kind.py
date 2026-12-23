@@ -12,6 +12,7 @@ from mikage.core.obs.book import FormValues
 from mikage.core.obs.class_ids import ClassMark, plan_sync
 from mikage.core.obs.export import ExportColumn, ExportContext, ExportFilter, ExportFormat, items_of, render, settings_for
 from mikage.core.obs.model import read_kind_of
+from mikage.core.obs.same_thing import SAID
 from mikage.core.obs.self_check import READ_CONFLICT, CheckSettings, check_image, conflicts_with
 from mikage.core.obs.taxonomy import Taxon, with_ids
 from mikage.tests.test_obs_class_id import IZUMO, SHIP, book, classes, day, id_of, obs  # noqa: F401
@@ -30,7 +31,7 @@ def test_identifying_the_thing_rewrites_its_kind_but_not_what_each_record_read(b
     logged = []
     monkeypatch.setattr(audit, "record", lambda *a, **k: logged.append((a, k)))
     sar = book.submit(139.7, 35.6, FormValues(object="不明船", kind="船舶"))
-    later = book.submit(139.7, 35.6, FormValues(object="不明船", kind="船舶"), source=sar)
+    later = book.submit(139.7, 35.6, FormValues(object="不明船", kind="船舶", twice=SAID), source=sar)
     assert later.object_id == sar.object_id
     assert book.rename(sar.object_id, "いずも", "船舶 > 護衛艦", basis="光学で艦番号 183 を確認", confidence="確定")
     rows = [o for o in book.records if o.object_id == sar.object_id]

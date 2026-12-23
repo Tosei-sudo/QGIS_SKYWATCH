@@ -199,8 +199,8 @@ def test_only_an_individuals_name_is_its_thing(tmp_path):
     assert book.individual("船舶 > 護衛艦") and not book.individual("車両") and not book.individual("")
     assert book.default_name("船舶 > 護衛艦") == "護衛艦" and book.default_name("車両") == "車両" and book.default_name("") == "対象物"
     a = book.add(139.70, 35.60, object="あおば", kind="船舶 > 護衛艦")
-    b = book.add(139.71, 35.60, object="あおば", kind="船舶 > 護衛艦")
-    assert a.object_id == b.object_id
+    # The same one, on the image already: not a second time (想定外データ, 2026-12-24).
+    assert book.add(139.71, 35.60, object="あおば", kind="船舶 > 護衛艦") is None and "あおば はこの画像に記録済み" in book.status
     # Not individuals: the class's name, each a thing of its own, even typed the same.
     c = book.add(139.72, 35.60, kind="車両")
     d = book.add(139.73, 35.60, kind="車両")
