@@ -490,7 +490,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `LENGTH_M` | 全長（m） | `Double` | 諸元の「全長」の数値（「約 248 m」なら 248）。分類体系を保存すると `SPECS` と一緒に書く。読むときは、`SPECS` の全長と違う数ならこちらを正とする（ArcGIS Pro や SQL で直した値が効き、次の保存で `SPECS` もそろう）。全長のない分類は空。前からある行はツール [`spec_lengths.py`](../arcgis-setup.md#全長の列を足す) で入る。観測記録の「長さからの候補」と、ダッシュボード・SQL での長さの検索・集計に。無くても動く（`SPECS` の中だけ。2026-12-02 に追加） | `length` |
 | `PHOTOS` | 参考写真 | `String(8000)` | 参考写真（JSON） | `photos` |
 | `ACTIVITIES` | 活動 | `String(2000)` | その大分類の活動（カンマ区切り） | `activities` |
-| `PART_PLAN` | 可動部の平面図 | `String(4000)` | その分類の対象物を上から見た平面図と可動部（JSON。`{"outline": [[x, y], …], "parts": [{"id", "name", "shape": "rect"・"circle"・"turn", "at", "states": ["開", "閉"], "colors", "value": {"name": "仰角", "unit": "°"}}]}`）。自分の平面図のない下位の分類にも効く。「分類体系の編集」の「平面図を作る…」で描く。無くても動く（2026-12-01 に追加） | `plan` |
+| `PART_PLAN` | 可動部の平面図 | `String(4000)` | その分類の対象物を上から見た平面図と可動部（JSON。`{"outline": [[x, y], …], "parts": [{"id", "name", "shape": "rect"・"circle"・"turn", "at", "states": ["開", "閉"], "colors", "value": {"name": "仰角", "unit": "°"}}]}`）。移動部品は `"shape": "rail"` で、`at` がレールの折れ線（`[x0, y0, x1, y1, …]`、0% の端から）、`body`（部品の大きさ）・`arm`（腕の長さ）・`rest`（腕の向き）・`stand`（描くときの位置 %）・`ends`（端の名前）・`length`（全長 m）・`stops`（定位置 `[["格納位置", 0], …]`）を持つ（2026-12-23）。自分の平面図のない下位の分類にも効く。「分類体系の編集」の「平面図を作る…」で描く。無くても動く（2026-12-01 に追加） | `plan` |
 | `SPEC_FIELDS` | 諸元の項目 | `String(4000)` | その分類とその下の分類・個体で使う諸元の項目（JSON。`[{"name": "排水量", "type": "number", "unit": "t"}, {"name": "就役", "off": true}]`。形は全体の項目と同じで `use` も書ける。同じ名前を下の分類で書くとそこから種類・単位を上書き、`"off": true` は上の項目をそこ以下で使わない）。大分類の行に書けば大分類ごとの項目。「分類体系の編集」の分類の「諸元」タブの「項目の追加・整理…」で書く。無くても動く（全体の項目だけ。2026-12-02 に追加） | `fields` |
 | `SORT_ORDER` | 並び順 | `Integer` | 並び順 | `order` |
 
@@ -1015,7 +1015,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_TAXONOMY_MEMBER`（分類の既知の個体）
 
-分類体系の既知の個体（艦名・機番など）が自分で持つもの: 別名・個体の諸元・参考写真・備考（1 個体 1 行、形状なし。2026-11-27 に追加）。「分類体系の編集」でツリーの個体（◆）を選んで編集する。`observationStores[].taxonomyTable.members`（URL か `{ "url", "fields" }`、既定は下の名前。`taxonomyTable` は `{ "url": …, "members": … }` の形で書く）。なければ個体は名前だけ（`TBL_TAXONOMY` の `MEMBERS`）で、個体の画面の別名・諸元は編集できない。
+分類体系の既知の個体（艦名・機番など）が自分で持つもの: 別名・個体の諸元・参考写真・備考・可動部の平面図（1 個体 1 行、形状なし。2026-11-27 に追加）。「分類体系の編集」でツリーの個体（◆）を選んで編集する。`observationStores[].taxonomyTable.members`（URL か `{ "url", "fields" }`、既定は下の名前。`taxonomyTable` は `{ "url": …, "members": … }` の形で書く）。なければ個体は名前だけ（`TBL_TAXONOMY` の `MEMBERS`）で、個体の画面の別名・諸元は編集できない。
 
 - `MEMBER_ID` は名前を変えても、別の分類へ移しても変わらない。行はプラグインが足す・直す・消す（分類の保存と一緒に、変えた行だけ）
 - `TBL_TAXONOMY` の `MEMBERS` にも名前を書き続ける（前の版のプラグインやダッシュボードはそちらを読む）。この表にだけある行は、その分類の個体の最後に並ぶ。`MEMBERS` にだけある名前は、別名・諸元のない個体
@@ -1032,6 +1032,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PHOTOS` | 参考写真 | `String(8000)` | 個体の参考写真（URL を改行区切り） | `photos` |
 | `NOTE` | 備考 | `String(4000)` | 備考 | `note` |
 | `SPEC_FIELDS` | 諸元の項目 | `String(4000)` | この個体だけの諸元の項目と、分類から来る項目のうちこの個体で使わないもの（JSON。`TBL_TAXONOMY` の `SPEC_FIELDS` と同じ形）。個体の「諸元」タブの「この個体の項目…」で書く。無くても動く（2026-12-02 に追加） | `fields` |
+| `PART_PLAN` | 可動部の平面図 | `String(4000)` | この個体だけの平面図と可動部（JSON。`TBL_TAXONOMY` の `PART_PLAN` と同じ形で、分類の平面図の写しを丸ごと持つ。部品の `id` は分類のものを引き継ぐ）。空なら分類の平面図を使う。個体の「可動部」タブで描く。無くても動く（2026-12-23 に追加。[足し方](../arcgis-setup.md#個体の平面図の列を足す)） | `plan` |
 | `SORT_ORDER` | 並び順 | `Integer` | 分類の中での並び順 | `order` |
 
 ### `TBL_FEATURE_USE`（機能の使われ方）
@@ -1193,7 +1194,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_OBS_PART`（観測記録の可動部）
 
-観測記録の可動部（2026-12-01 に追加し、同日に作り直し。tsudo「対象の分類の平面図があって、可動部が選べて、そこがどういう状態かを記録できる」「地図上に表示できる必要はない」）。1 行が 1 記録の 1 可動部で、`OBS_ID` で [`TBL_OBSERVATION`](#tbl_observation観測記録) の記録につながる。形は持たない（テーブル）。可動部の定義（平面図・名前・状態の選択肢・回る部品・数値）は [`TBL_TAXONOMY`](#tbl_taxonomy分類体系) の `PART_PLAN`。`observationStores[].parts`（URL か `{ "url", "fields" }`、既定は下の名前）。書かなければ可動部は記録しない（フォームに可動部の欄が出ない）。
+観測記録の可動部（2026-12-01 に追加し、同日に作り直し。tsudo「対象の分類の平面図があって、可動部が選べて、そこがどういう状態かを記録できる」「地図上に表示できる必要はない」）。1 行が 1 記録の 1 可動部で、`OBS_ID` で [`TBL_OBSERVATION`](#tbl_observation観測記録) の記録につながる。形は持たない（テーブル）。可動部の定義（平面図・名前・状態の選択肢・回る部品・数値）は [`TBL_TAXONOMY`](#tbl_taxonomy分類体系) の `PART_PLAN`（個体が自分の平面図を持てば [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) の `PART_PLAN`）。`observationStores[].parts`（URL か `{ "url", "fields" }`、既定は下の名前）。書かなければ可動部は記録しない（フォームに可動部の欄が出ない）。
 
 - 記録を保存すると、その記録の行を足す・直す・消す（可動部の値が変わった行だけ）。記録を読むと、その記録の行も読む（`OBS_ID IN (…)` で 300 件ずつ）
 - 記録の分類・状態などは持たない（記録の `KIND`・`CLASS_ID` を `OBS_ID` で結んで使う。分類の名前を変えても直す行がない）
@@ -1210,6 +1211,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PART_STATE` | 状態 | `String(100)` | 状態（`開`・`閉`・`起立` など。空は記録なし） | `state` |
 | `PART_ANGLE` | 角度 | `Double` | 回る部品の角度（度。対象物の前から時計回り、0〜360。90 は右、270 は左。空は記録なし） | `angle` |
 | `PART_VALUE` | 数値 | `Double` | 可動部の数値（仰角など。名前と単位は分類体系の定義） | `value` |
+| `PART_POS` | レール上の位置（%） | `Double` | 移動部品（門型クレーン・移動屋根など）の位置（レールの端から 0〜100%。端の名前・全長 m・定位置は分類体系の定義。空は記録なし）。無くても動く（位置だけ保存されない。2026-12-23 に追加） | `pos` |
 
 ### `TBL_OBS_REVIEW`（観測記録の確認）
 

@@ -1441,29 +1441,40 @@ LEFT JOIN alert ON alert.NAMED_AREA_OBJECTID = a.OBJECTID;
 --    記録の対象物・分類・見た日時・地名を付ける。削除した記録の可動部の行は残るが、VW_OBS_RECORD と結ぶので出ない。
 --    STATE_LABEL: 状態（空は「状態の記録なし」）。
 --    PART_ANGLE: 回る部品（ブームなど）の角度。対象物の前から時計回り（右 90°なら 90）。ANGLE_LABEL: 「前」「右 30°」「左 45°」「後ろ」。
---    同じ対象物の同じ可動部の前の記録（見た日時の順。状態・角度を記録したもののうち最新）と比べて:
+--    PART_POS（2026-12-23）: 移動部品のレール上の位置（レールの端から 0〜100%）。POS_LABEL: 「65%」（空は位置の記録なし）。
+--    同じ対象物の同じ可動部の前の記録（見た日時の順。状態・角度・位置を記録したもののうち最新）と比べて:
 --      PREV_STATE・STATE_CHANGED（前と違えば 1。前がなければ 0）・CHANGE_LABEL（「閉→開」）、
---      PREV_ANGLE・TURN_DEG（前からの角度の変化。0〜180°）。
+--      PREV_ANGLE・TURN_DEG（前からの角度の変化。0〜180°）、PREV_POS・MOVE_PCT（前から動いた分。0〜100%。10 以上がプラグインの「変わった」）。
 --    IS_LATEST: その対象物のその可動部の最新の行なら 1（いまの状態の数・一覧に使う）。
 --    TBL_OBS_PART を create_tables.py で作ってから流す（docs/admin/esri-tables.md「TBL_OBS_PART」）。
 --    STATE_COLOR（2026-12-03）: 状態の色。プラグインの「可動部の状態」と同じ決め方（core/obs/parts.py の color_of）:
+--      記録の個体（MEMBER_ID）が自分の平面図（TBL_TAXONOMY_MEMBER の PART_PLAN。2026-12-23 に追加）を持てばそれ、なければ
 --      記録の分類（なければいちばん近い上の分類）の平面図（TBL_TAXONOMY の PART_PLAN）で、行の可動部（可動部 ID が合うもの、
 --      なければ名前が合うもの）にその状態があれば、平面図で付けた色 → 決まった状態の色（開 緑・閉 灰など） → 状態の並び順の
 --      既定の色（5 つ目まで） → 灰。平面図にない状態は、決まった状態の色か灰。状態の記録なしは空。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_PART AS
 WITH taxon AS (
-    -- 平面図のある分類（パスの区切り > › ＞ と前後の空白を「 > 」にそろえる。平面図は長い文字の属性なので、NVARCHAR2 でも NCLOB でも読めるよう CLOB にする）
-    SELECT t.OBJECTID AS TAXON_OID,
+    -- 平面図のある分類（PLAN_KEY は 'C' と行の番号）と、自分の平面図のある個体（'M' と行の番号）。
+    -- パスの区切り > › ＞ と前後の空白を「 > 」にそろえる。平面図は長い文字の属性なので、NVARCHAR2 でも NCLOB でも読めるよう CLOB にする
+    SELECT 'C' || TO_CHAR(t.OBJECTID) AS PLAN_KEY,
            REGEXP_REPLACE(TRIM(TO_CHAR(t.PATH)), '\s*[>›＞]\s*', ' > ') AS CLASS_PATH,
+           CAST(NULL AS VARCHAR2(64)) AS MEMBER_ID,
            TO_CLOB(t.PART_PLAN) AS PLAN_TEXT
     FROM TBL_TAXONOMY t
     WHERE t.PATH IS NOT NULL AND t.PART_PLAN IS NOT NULL
+    UNION ALL
+    SELECT 'M' || TO_CHAR(m.OBJECTID) AS PLAN_KEY,
+           CAST(NULL AS VARCHAR2(4000)) AS CLASS_PATH,
+           TRIM(TO_CHAR(m.MEMBER_ID)) AS MEMBER_ID,
+           TO_CLOB(m.PART_PLAN) AS PLAN_TEXT
+    FROM TBL_TAXONOMY_MEMBER m
+    WHERE m.MEMBER_ID IS NOT NULL AND m.PART_PLAN IS NOT NULL
 ),
 plan_row AS (
     -- 平面図の JSON（{"parts": [{"id", "name", "states": [...], "colors": [...]}…]}）を、状態 1 つ・色 1 つ = 1 行に。
     -- 状態と色は並んだ 2 つの配列なので、別々の行（STATE_NO か COLOR_NO の片方だけが入る）で出し、下で番号で結ぶ
-    SELECT x.TAXON_OID, j.PART_NO, j.PART_ID, j.PART_NAME, j.STATE_NO, TRIM(j.STATE) AS STATE,
+    SELECT x.PLAN_KEY, j.PART_NO, j.PART_ID, j.PART_NAME, j.STATE_NO, TRIM(j.STATE) AS STATE,
            j.COLOR_NO, TRIM(j.COLOR) AS COLOR
     FROM taxon x,
          JSON_TABLE(x.PLAN_TEXT, '$.parts[*]' COLUMNS (
@@ -1475,37 +1486,45 @@ plan_row AS (
 ),
 plan_state AS (
     -- 可動部の状態 1 つ = 1 行: 並び順（1 から）と、平面図で付けた色（#RRGGBB だけ。プラグインと同じ）
-    SELECT s.TAXON_OID, s.PART_NO, TRIM(s.PART_ID) AS PART_ID, TRIM(s.PART_NAME) AS PART_NAME, s.STATE_NO, s.STATE,
+    SELECT s.PLAN_KEY, s.PART_NO, TRIM(s.PART_ID) AS PART_ID, TRIM(s.PART_NAME) AS PART_NAME, s.STATE_NO, s.STATE,
            c.COLOR AS OWN_COLOR
     FROM plan_row s
     LEFT JOIN plan_row c
-           ON c.TAXON_OID = s.TAXON_OID AND c.PART_NO = s.PART_NO AND c.COLOR_NO = s.STATE_NO
+           ON c.PLAN_KEY = s.PLAN_KEY AND c.PART_NO = s.PART_NO AND c.COLOR_NO = s.STATE_NO
           AND REGEXP_LIKE(c.COLOR, '^#[0-9A-Fa-f]{6}$')
     WHERE s.STATE_NO IS NOT NULL AND s.STATE IS NOT NULL
 ),
 part_hit AS (
-    -- 可動部の行ごとに、平面図のある分類のうち記録の分類にいちばん近いもの（自分か上の分類。プラグインの plan_at）
-    SELECT p.OBJECTID AS PART_OID,
-           MIN(x.TAXON_OID) KEEP (DENSE_RANK LAST ORDER BY LENGTH(x.CLASS_PATH)) AS TAXON_OID
-    FROM TBL_OBS_PART p
-    JOIN TBL_OBSERVATION o ON o.OBS_ID = p.OBS_ID
-    JOIN taxon x
-      ON x.CLASS_PATH = REGEXP_REPLACE(TRIM(TO_CHAR(o.KIND)), '\s*[>›＞]\s*', ' > ')
-      OR x.CLASS_PATH || ' > ' = SUBSTR(REGEXP_REPLACE(TRIM(TO_CHAR(o.KIND)), '\s*[>›＞]\s*', ' > '), 1, LENGTH(x.CLASS_PATH) + 3)
-    WHERE o.DELETED_AT IS NULL AND p.PART_STATE IS NOT NULL
-    GROUP BY p.OBJECTID
+    -- 可動部の行ごとに使う平面図: 記録の個体のもの、なければ記録の分類にいちばん近い分類（自分か上の分類）のもの（プラグインの plan_at）
+    SELECT h.PART_OID, MIN(h.PLAN_KEY) KEEP (DENSE_RANK LAST ORDER BY h.CLOSENESS) AS PLAN_KEY
+    FROM (
+        SELECT p.OBJECTID AS PART_OID, x.PLAN_KEY, LENGTH(x.CLASS_PATH) AS CLOSENESS
+        FROM TBL_OBS_PART p
+        JOIN TBL_OBSERVATION o ON o.OBS_ID = p.OBS_ID
+        JOIN taxon x
+          ON x.CLASS_PATH = REGEXP_REPLACE(TRIM(TO_CHAR(o.KIND)), '\s*[>›＞]\s*', ' > ')
+          OR x.CLASS_PATH || ' > ' = SUBSTR(REGEXP_REPLACE(TRIM(TO_CHAR(o.KIND)), '\s*[>›＞]\s*', ' > '), 1, LENGTH(x.CLASS_PATH) + 3)
+        WHERE o.DELETED_AT IS NULL AND p.PART_STATE IS NOT NULL
+        UNION ALL
+        SELECT p.OBJECTID AS PART_OID, x.PLAN_KEY, 100000 AS CLOSENESS
+        FROM TBL_OBS_PART p
+        JOIN TBL_OBSERVATION o ON o.OBS_ID = p.OBS_ID
+        JOIN taxon x ON x.MEMBER_ID = TRIM(TO_CHAR(o.MEMBER_ID))
+        WHERE o.DELETED_AT IS NULL AND p.PART_STATE IS NOT NULL
+    ) h
+    GROUP BY h.PART_OID
 ),
 part_def AS (
     -- その平面図の中の、行の可動部（可動部 ID が合うもの、なければ名前が合うもの。プラグインの match）
-    SELECT h.PART_OID, h.TAXON_OID,
+    SELECT h.PART_OID, h.PLAN_KEY,
            MIN(s.PART_NO) KEEP (DENSE_RANK FIRST ORDER BY
                CASE WHEN s.PART_ID = TO_CHAR(p.PART_ID) THEN 0 ELSE 1 END, s.PART_NO) AS PART_NO
     FROM part_hit h
     JOIN TBL_OBS_PART p ON p.OBJECTID = h.PART_OID
     JOIN plan_state s
-      ON s.TAXON_OID = h.TAXON_OID
+      ON s.PLAN_KEY = h.PLAN_KEY
      AND (s.PART_ID = TO_CHAR(p.PART_ID) OR s.PART_NAME = TRIM(TO_CHAR(p.PART_NAME)))
-    GROUP BY h.PART_OID, h.TAXON_OID
+    GROUP BY h.PART_OID, h.PLAN_KEY
 ),
 part_color AS (
     -- 行の状態が、その可動部の状態の何番目か（1 から）と、平面図で付けた色
@@ -1514,7 +1533,7 @@ part_color AS (
     FROM part_def d
     JOIN TBL_OBS_PART p ON p.OBJECTID = d.PART_OID
     JOIN plan_state s
-      ON s.TAXON_OID = d.TAXON_OID AND s.PART_NO = d.PART_NO AND s.STATE = TRIM(TO_CHAR(p.PART_STATE))
+      ON s.PLAN_KEY = d.PLAN_KEY AND s.PART_NO = d.PART_NO AND s.STATE = TRIM(TO_CHAR(p.PART_STATE))
     GROUP BY d.PART_OID
 ),
 r AS (
@@ -1526,6 +1545,7 @@ r AS (
         p.PART_STATE,
         p.PART_ANGLE,
         p.PART_VALUE,
+        p.PART_POS,
         v.OBJECT_ID,
         v.OBJECT_NAME,
         v.KIND,
@@ -1551,6 +1571,9 @@ r AS (
         LAG(p.PART_ANGLE IGNORE NULLS) OVER (
             PARTITION BY NVL(v.OBJECT_ID, v.OBS_ID), NVL(p.PART_ID, p.PART_NAME)
             ORDER BY v.SEEN_AT, v.CREATED_AT, p.OBJECTID)                                     AS PREV_ANGLE,
+        LAG(p.PART_POS IGNORE NULLS) OVER (
+            PARTITION BY NVL(v.OBJECT_ID, v.OBS_ID), NVL(p.PART_ID, p.PART_NAME)
+            ORDER BY v.SEEN_AT, v.CREATED_AT, p.OBJECTID)                                     AS PREV_POS,
         ROW_NUMBER() OVER (
             PARTITION BY NVL(v.OBJECT_ID, v.OBS_ID), NVL(p.PART_ID, p.PART_NAME)
             ORDER BY v.SEEN_AT DESC, v.CREATED_AT DESC, p.OBJECTID DESC)                      AS RN
@@ -1584,6 +1607,8 @@ SELECT
         ELSE '左 ' || TO_CHAR(360 - ROUND(MOD(MOD(r.PART_ANGLE, 360) + 360, 360))) || '°'
     END                                                                AS ANGLE_LABEL,
     r.PART_VALUE,
+    r.PART_POS,
+    CASE WHEN r.PART_POS IS NOT NULL THEN TO_CHAR(ROUND(r.PART_POS)) || '%' END AS POS_LABEL,
     r.OBJECT_ID,
     r.OBJECT_NAME,
     r.KIND,
@@ -1612,6 +1637,9 @@ SELECT
     CASE WHEN r.PART_ANGLE IS NOT NULL AND r.PREV_ANGLE IS NOT NULL
          THEN LEAST(MOD(MOD(r.PART_ANGLE - r.PREV_ANGLE, 360) + 360, 360),
                     360 - MOD(MOD(r.PART_ANGLE - r.PREV_ANGLE, 360) + 360, 360)) END AS TURN_DEG,
+    r.PREV_POS,
+    CASE WHEN r.PART_POS IS NOT NULL AND r.PREV_POS IS NOT NULL
+         THEN ABS(r.PART_POS - r.PREV_POS) END                         AS MOVE_PCT,
     CASE WHEN r.RN = 1 THEN 1 ELSE 0 END                               AS IS_LATEST
 FROM r
 LEFT JOIN part_color pc ON pc.PART_OID = r.OBJECTID;

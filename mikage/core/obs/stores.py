@@ -531,7 +531,7 @@ class _EsriParts:
         f = self.config.fields
         return value_of({"id": _text(a.get(f["partId"])).strip(), "name": _text(a.get(f["name"])).strip(),
                          "state": _text(a.get(f["state"])).strip(), "angle": _number_of(a.get(f["angle"])),
-                         "value": _number_of(a.get(f["value"]))})
+                         "value": _number_of(a.get(f["value"])), "pos": _number_of(a.get(f["pos"]))})
 
     def read(self, records: Sequence[Observation]) -> dict[str, tuple[PartValue, ...]]:
         """The parts of some records (by record id; every one asked for is in it, those without parts with none)."""
@@ -570,7 +570,8 @@ class _EsriParts:
     def _attributes(self, v: PartValue, record_id: str, types: dict[str, str]) -> dict[str, Any]:
         f = self.config.fields
         values = {f["recordId"]: record_id, f["partId"]: v.part_id or None, f["name"]: v.name, f["state"]: v.state or None,
-                  f["angle"]: None if v.angle is None else round(v.angle, 6), f["value"]: v.value}
+                  f["angle"]: None if v.angle is None else round(v.angle, 6), f["value"]: v.value,
+                  f["pos"]: None if v.pos is None else round(v.pos, 6)}
         return {name: fit_value(x, types[name]) for name, x in values.items() if name in types}
 
     def write(self, records: Sequence[Observation], fresh: Iterable[str] = (), skip: Iterable[str] = ()) -> None:
@@ -590,11 +591,17 @@ class _EsriParts:
         adds: list[tuple[str, str, dict, dict]] = []
         updates: list[tuple[str, str, dict, dict]] = []
         deletes: list[tuple[str, str, int]] = []
+        # A table without PART_POS (made before 2026-12-23): all but the positions is saved, and that is said.
+        no_pos = self.config.fields["pos"] not in types
+        unplaced = 0
         for o in records:
             if o.id in skip and not o.parts:
                 continue
             have = self.rows.setdefault(o.id, {})
             want = {_part_key(v): v for v in o.parts}
+            if no_pos and any(v.pos is not None for v in o.parts):
+                unplaced += 1
+                want = {k: v for k, v in ((k, replace(v, pos=None)) for k, v in want.items()) if v.says()}
             for key, v in want.items():
                 attributes = self._attributes(v, o.id, types)
                 if key not in have:
@@ -603,7 +610,10 @@ class _EsriParts:
                     updates.append((o.id, key, {"attributes": {**attributes, oid: have[key][0]}}, attributes))
             deletes += [(o.id, key, row[0]) for key, row in have.items() if key not in want]
             deletes += [(o.id, "", x) for x in self.extra.get(o.id, [])]
+        lost = PartsError(f"移動部品の位置は保存不可（記録とほかの可動部は保存。管理者に連絡: {self.config.fields['pos']}）", code="E305")
         if not (adds or updates or deletes):
+            if unplaced:
+                raise lost
             return
         try:
             result = self.client.apply_edits(self.config.url, [x[2] for x in adds], [x[2] for x in updates], [x[2] for x in deletes],
@@ -635,6 +645,8 @@ class _EsriParts:
                 failed.append((r.get("error") or {}).get("description") or "更新失敗")
         if failed:
             raise PartsError(f"可動部 {len(failed)} 件をサーバーが受け付けない（記録は保存）", code="E305", detail=failed[0])
+        if unplaced:
+            raise lost
 
     def drop(self, record_ids: Iterable[str]) -> None:
         """Removes the rows of records removed for good (best done: rows left behind are joined to no record)."""
@@ -1584,7 +1596,8 @@ def _member_of_row(a: dict[str, Any], f: dict[str, str], member_id: str, name: s
         specs[ALIAS_FIELD] = "、".join(aliases)
     photos = _lines(a.get(f["photos"])) if f.get("photos") else []
     note = _text(a.get(f["note"])).strip() if f.get("note") else ""
-    return Member(name, specs or None, photos or None, note or None, member_id, _fields_of(a.get(f["fields"])) if f.get("fields") else None)
+    return Member(name, specs or None, photos or None, note or None, member_id, _fields_of(a.get(f["fields"])) if f.get("fields") else None,
+                  plan_of(_text(a.get(f["plan"]))) if f.get("plan") else None)
 
 
 def _row_of_member(path: list[str], m: Member, i: int, f: dict[str, str]) -> dict[str, Any]:
@@ -1600,6 +1613,8 @@ def _row_of_member(path: list[str], m: Member, i: int, f: dict[str, str]) -> dic
         out[f["length"]] = _length_of(specs)
     if f.get("fields"):
         out[f["fields"]] = _fields_text(m.fields)
+    if f.get("plan"):
+        out[f["plan"]] = plan_json(m.plan)
     return out
 
 
@@ -1820,7 +1835,7 @@ class EsriTaxonomyStore:
                 if member_id in wanted:  # The same id twice (a copied class): the second is another individual.
                     member_id = new_member_id()
                 self.member_ids[(kind, name)] = member_id
-                row = _row_of_member(t.path, Member(name, m.specs, m.photos, m.note, member_id, m.fields), i, f)
+                row = _row_of_member(t.path, replace(m, name=name, id=member_id), i, f)
                 wanted[member_id] = {k: v for k, v in row.items() if k in types}
         new = [k for k in wanted if k not in self.member_oids]
         if new:

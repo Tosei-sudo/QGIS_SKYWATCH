@@ -325,7 +325,7 @@ class ViewPart:
         def parts(o: Observation) -> list:
             if not with_parts:
                 return []
-            return [parts_text(o.parts, self._once(f"parts:{o.kind}", lambda: book.parts_for(o.kind))) if o.parts else ""]
+            return [parts_text(o.parts, book.parts_of(o)) if o.parts else ""]
         mine = self.my_names() if self.mine_only.isChecked() else None
 
         def measure(o: Observation) -> str:
@@ -440,7 +440,8 @@ class ViewPart:
         many = tr("・数量 {q}").format(q=" → ".join(str(n) for n in shown)) if counts else ""
         self.flow_summary.setText(f"{time_display.text(flow.first)} 〜 {time_display.text(flow.last)}・{flow.seen} 画像で確認・移動 {km_text(flow.distance)}{many}・最新: {latest}")
         self.flow_strip.set_flow(flow)
-        plan = book.plan_for(flow.kind) if book.keeps_parts() else None
+        last = flow.observations[-1] if flow.observations else None
+        plan = book.plan_for(flow.kind, flow.name, last.member_id if last is not None else "") if book.keeps_parts() else None
         defs = plan.recorded() if plan is not None else []
         shown = self.flow_parts.set_records(rows, defs)
         summary = parts_summary(rows, defs) if shown else ""
@@ -453,7 +454,7 @@ class ViewPart:
             now = match_parts(seen[-1].parts, defs)
             before = match_parts(seen[-2].parts, defs) if len(seen) >= 2 else {}
             self.flow_plan.set_plan(plan, front_of(path_of(flow.kind)))
-            self.flow_plan.set_values(now, [d.id for d in defs if part_changed(now.get(d.id), before.get(d.id))])
+            self.flow_plan.set_values(now, [d.id for d in defs if part_changed(now.get(d.id), before.get(d.id))], before)
             self.flow_plan.setToolTip(tr("現在の平面図（{t} の記録。! は前の記録から変わった部品）").format(t=time_display.text(time_key(seen[-1]))))
         self.flow_plan.setVisible(bool(shown and seen))
         self.steps_table.setRowCount(0)
