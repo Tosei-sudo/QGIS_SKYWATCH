@@ -16,7 +16,7 @@ from typing import Any, Sequence
 
 from .. import audit, classification
 from ..obs.api import (
-    AlertItem, AlertLogRepository, LogRow, Moment, RecordQuery, alert_corrected as corrected, alert_read_sensors as read_sensors,
+    AlertItem, AlertLogRepository, LogRow, Moment, RecordQuery, alert_corrected as corrected, alert_item_level as item_level, alert_read_sensors as read_sensors,
     alert_sensor_needs as sensor_needs, alert_write_file as write_file, areas_at, build_lines, build_mail, history_query, load_geofences,
     manual_items, new_alert_batch as new_batch, points_of, report_text, reported_times,
 )
@@ -155,7 +155,7 @@ def _send(ask, body: Any) -> dict:
     if isinstance(edited, list) and len(edited) == len(items) and all(isinstance(x, str) for x in edited):
         lines = [x.replace("\r", " ").replace("\n", " ") for x in edited]
     text = report_text(lines, fmt, at)
-    level = classification.of("alert-text")
+    level = classification.of_items("alert-text", (item_level(i) for i in items))
     said: list[str] = []
     wrote: list[str] = []
     if v.get("record") is False:
@@ -196,7 +196,7 @@ def _mail(ask, s, fmt, items: Sequence[AlertItem], lines: Sequence[str], at: Mom
     """A new mail of the lines put out (the 通知 dock's 「メールを作成」 on them); what became of it."""
     if s.mail is None:
         return {"opened": False, "said": "メールの設定なし（管理者に連絡: alertReports.mail）"}
-    rows = [LogRow(obs_id=i.record.id, format=fmt.name, text=line, reported_at=int(at.now), reported_by=at.user, batch=batch)
+    rows = [LogRow(obs_id=i.record.id, format=fmt.name, text=line, reported_at=int(at.now), reported_by=at.user, batch=batch, level=item_level(i))
             for i, line in zip(items, lines)]
     draft = build_mail(s, rows, Moment(now=at.now, user=at.user))
     m = s.mail
@@ -211,7 +211,7 @@ def _mail(ask, s, fmt, items: Sequence[AlertItem], lines: Sequence[str], at: Mom
     if draft.cut or not opened:
         ask.env.command("copy", {"text": draft.text})
     audit.record("mail", "alert-dashboard", ", ".join(m.to), result="ok" if opened else "error", count=len(rows),
-                 detail=classification.detail(classification.of("alert-dashboard"), {
+                 detail=classification.detail(classification.of_items("alert-dashboard", (r.level for r in rows)), {
                      "cc": ", ".join(m.cc), "bcc": ", ".join(m.bcc), "subject": draft.subject, "inBody": draft.shown,
                      "linkLength": len(draft.url)}),
                  error="" if opened else "メールソフトの起動に失敗", text=draft.text)

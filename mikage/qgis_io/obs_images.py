@@ -46,6 +46,7 @@ from qgis.core import (
     QgsRasterLayer,
 )
 
+from ..core import classification
 from ..core.obs.api import ObservedImage, joined_image
 from ..core.obs.api import image_time, parse_time
 from ..core.obs.api import NO_CHOICES, SatelliteChoices, clean as clean_satellite, satellite_in_metadata
@@ -64,6 +65,9 @@ IMAGE_FILE = "satobs/imageFile"
 #: 衛星名: the catalog's 「センサー」 (catalog_io), and the one typed for an image that does not say (「衛星不明（入力）」).
 SATELLITE = "satobs/satellite"
 SATELLITE_TYPED = "satobs/satelliteTyped"
+#: 機密区分 as its catalog writes it (`fields.securityLevel`), and the catalog it was opened from.
+LEVEL = "satobs/securityLevel"
+CATALOG_URL = "satobs/catalogUrl"
 #: Set from the layer panel's 「観測記録の画像にする」: "1" an image to record on, "0" a background (unset: by its time).
 RECORD_ON = "satobs/recordOn"
 #: A joined image's scene (結合画像, core/image_joins.py): the scene's own catalog id on each of its layers, whose
@@ -337,6 +341,13 @@ def image_satellite(layer: QgsMapLayer, lookup: Optional[SatelliteLookup] = None
     return "", ""
 
 
+def image_level(layer: QgsMapLayer) -> str:
+    """機密区分 of an image opened from a catalog, by name (core/classification.image_name); '' for one opened otherwise."""
+    if not layer.customProperty(CATALOG_URL):
+        return ""
+    return classification.image_name(layer.customProperty(LEVEL))
+
+
 def set_typed_satellite(layer: QgsMapLayer, name: str) -> None:
     """Keeps the 衛星名 typed for an image on its layer (so in the project)."""
     layer.setCustomProperty(SATELLITE_TYPED, clean_satellite(name))
@@ -376,7 +387,7 @@ def observed_image(layer: QgsRasterLayer, satellites: Optional[SatelliteLookup] 
     scene = str(layer.customProperty(SCENE_ID) or "")
     return ObservedImage(id=image_id, name=image_id if catalog_id else shown_name(layer, file), time=t, box=_box(layer),
                          layer_id=layer.id(), origin=origin, satellite=satellite, satellite_origin=satellite_origin,
-                         scenes=(scene,) if scene and catalog_id else ())
+                         scenes=(scene,) if scene and catalog_id else (), level=image_level(layer))
 
 
 def scene_id(layer: QgsMapLayer) -> str:

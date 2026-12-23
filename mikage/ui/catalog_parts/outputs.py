@@ -29,7 +29,7 @@ class OutputsPart:
 
         records = records if records is not None else self.chosen()
         return [LinkItem("image", r.id, label=" ".join(x for x in (r.id, r.sensor) if x), time=ms_of(r.acquired),
-                         source=self.catalog_of(r).url)
+                         source=self.catalog_of(r).url, level=classification.image_name(r.level))
                 for r in records if r.id and self.catalog_of(r) is not None]
 
     def add_to_event(self):
@@ -49,7 +49,7 @@ class OutputsPart:
             return
         QApplication.clipboard().setText("\n".join(paths))
         audit.record("copy", "image-paths", count=len(paths), ids=[r.id for r in self.chosen() if r.source],
-                     detail=classification.detail(classification.of("image-paths")))
+                     detail=classification.detail(classification.of_images(r.level for r in self.chosen() if r.source)))
         self.status.setText(self.tr("パス {n} 件をコピー").format(n=len(paths)))
 
     def open_folders(self, records=None) -> list[RecordFolder]:

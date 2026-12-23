@@ -87,7 +87,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .repository import AlertLogRepository, AssignmentRepository
     from .place_cache import areas_at, points_of
     from .record_import import SourceRow
-    from .report import marked_page as marked_report, report_file_name, ReportSelection
+    from .report import marked_page as marked_report, report_file_name, report_level, ReportSelection
     from .satellites import clean, load_satellite_choices, NO_CHOICES, satellite_in_metadata, SatelliteChoices
     from .scope import merged
     from .setup import LOCAL_LABEL, store_sets, store_vocabulary, StoreSet
@@ -104,6 +104,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         AlertItem, OBJECT_LAYERS, select as alert_select, write_file as alert_write_file, build_lines, earlier_query, history_query,
         layer_key_problems, load_rules, manual_items, name_places, new_batch as new_alert_batch, object_keys, report_text,
         reported_ids, reported_times, corrected as alert_corrected, score_note, uses_source, ITEM_BUILDING_CHANGE, ranked as alert_ranked,
+        item_level as alert_item_level,
     )
     from .alert_buildings import change_items as alert_change_items, pick_changes as alert_pick_changes
     from .alert_sensors import (
@@ -122,7 +123,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .thing_removal import deleted_together, question as thing_removal_question, summarize as thing_removal_summary
     from .export import file_name_of
     from .handover import (
-        HOUR_MS, HandoverData, handover_text, write_file as handover_write_file, keep_memo, last_memo, open_requests,
+        HOUR_MS, HandoverData, handover_text, level_of as handover_level, write_file as handover_write_file, keep_memo, last_memo, open_requests,
     )
     from .image_time import ORIGINS as IMAGE_TIME_ORIGINS
     from .mine import (
@@ -201,6 +202,8 @@ def record_out(o: Observation) -> dict[str, Any]:
         "parts": [p.to_json() for p in o.parts],
         # 候補の種別 (core/obs/candidates.py, 2026-12-10): [{kind, classId, member, memberId}] and what became of them.
         "candidates": [c.to_json() for c in o.candidates], "candidateState": candidate_state(o),
+        # 機密区分 (2026-12-23): the level's name kept on the record ('' none: its table's).
+        "securityLevel": o.level or "",
         "updatedBy": o.updated_by or "", "createdAt": _iso(o.created_at), "updatedAt": _iso(o.updated_at), "deletedAt": _iso(o.deleted_at),
         # The AI result it was made from (2026-11-27); all empty for a record a person made.
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",
@@ -231,7 +234,7 @@ def flow_out(f: ObjectFlow) -> dict[str, Any]:
 def area_out(a: ObsArea) -> dict[str, Any]:
     return {
         "id": a.id, "imageId": a.image_id, "imageName": a.image_name, "imageTime": _iso(a.image_time), "note": a.note,
-        "unseen": a.unseen, "satellite": a.satellite or "", "recordedBy": a.recorded_by or "", "polygon": {"type": "Polygon", "coordinates": [a.ring]}, "createdAt": _iso(a.created_at),
+        "unseen": a.unseen, "satellite": a.satellite or "", "securityLevel": a.level or "", "recordedBy": a.recorded_by or "", "polygon": {"type": "Polygon", "coordinates": [a.ring]}, "createdAt": _iso(a.created_at),
         "deletedAt": _iso(a.deleted_at),
     }
 
@@ -643,7 +646,7 @@ __all__ = [
     "object_keys",
     "observer_names", "open_requests", "own_row", "is_stale", "open_elsewhere", "TakenError", "CHECK_LABELS", "IMPOSSIBLE_MOVE", "CheckResult", "CheckSettings", "CheckFinding", "check_image", "conflicts_with", "reviews", "reviews_superseded", "ReviewTaken", "report_text", "reported_ids", "reported_times", "alert_corrected", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
-    "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
+    "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked", "alert_item_level", "handover_level", "report_level",
     "forget_satellite_rows", "alert_sensor_needs", "alert_read_sensors", "alert_sensor_note",
     "angle_text", "BACKS", "part_change_text", "part_changed", "copied_part", "DEFAULT_STATE_COLORS", "front_of", "match_parts",
     "new_part_id", "OTHER_STATE_COLOR", "PartDef", "PartValue", "Plan", "PLAN_LIMIT", "plan_at", "plan_diff", "PlanDiff", "plan_json", "PlanOf",

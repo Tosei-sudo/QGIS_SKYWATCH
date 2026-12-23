@@ -6,6 +6,7 @@ import re
 from datetime import datetime
 from typing import Collection, Iterable, Optional
 
+from .. import classification
 from ..util import formula_safe, iso_text
 from .flows import away_ids, time_key
 from .geo import to_fixed
@@ -71,7 +72,7 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
     result it was made from (2026-11-27: 出どころ…継続の判定, empty for a record a person made); 消失・不在 (2026-12-18:
     「消失」 or 「不在」 for a record of a thing not there, `away` the ids of the 不在 ones from the things' whole records,
     None: from these records alone, flows.away_ids); 確認の状態 while some record
-    has one (2026-12-05); then the 可動部
+    has one (2026-12-05), 機密区分 with `classification` (2026-12-23); then the 可動部
     (2026-12-01) the records say, a column a part and value (「ブーム.状態」「ブーム.角度（度）」…, those said; the angle
     from the thing's front, clockwise; a moving part's 「クレーン 1.位置（%）」 from its rail's first end).
     """
@@ -81,12 +82,14 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
     reviewed = any(o.review_state for o in records)
     # 候補の種別 (2026-12-10): their names and what became of them, while some record has some.
     candidates = any(o.candidates for o in records)
+    # 機密区分 (2026-12-23): a column with `classification`, or while some record has one.
+    leveled = bool(classification.current()) or any(o.level for o in records)
     away = set(away_ids(records) if away is None else away)
     head = ["観測ID", "対象物ID", "対象物", "種別", *levels, "活動", "有無", "確度", "撮像日時", "画像ID", "画像", "経度", "緯度", "長さ（m）", "向き（度）",
             "幅（m）", "備考", "記録者", "更新者", "登録日時", "更新日時", "削除日時",
             *(("地名", "地名の種別", "含まれる地名") if places is not None else ()), *(("ジオフェンス",) if fences is not None else ()), "数量",
             "出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定", "消失・不在", *(("確認の状態",) if reviewed else ()),
-            *(("候補の種別", "候補の状態") if candidates else ()), *(c[0] for c in parts)]
+            *(("候補の種別", "候補の状態") if candidates else ()), *(("機密区分",) if leveled else ()), *(c[0] for c in parts)]
     rows = []
     for o in sorted(records, key=lambda o: (o.object_id, time_key(o), o.created_at)):
         path = path_of(o.kind)
@@ -111,6 +114,8 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
             rows[-1].append(o.review_state)
         if candidates:
             rows[-1] += [names_text(o.candidates), candidate_state(o)]
+        if leveled:
+            rows[-1].append(classification.own("TBL_OBSERVATION", o.level))
         rows[-1] += [part_cell(o, name, what) for _, name, what in parts]
     return "\ufeff" + "\r\n".join(",".join(_cell(c) for c in r) for r in [head, *rows]) + "\r\n"
 

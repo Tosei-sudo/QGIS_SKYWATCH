@@ -12,7 +12,7 @@ from typing import Any
 
 from .. import audit, classification, errors
 from ..handover_parts import gather
-from ..obs.api import HOUR_MS, HandoverData, handover_text, handover_write_file, keep_memo, last_memo
+from ..obs.api import HOUR_MS, HandoverData, handover_level as level_of, handover_text, handover_write_file, keep_memo, last_memo
 from .common import Ask, InputError, field_of, text, whole, wrote
 
 LABEL = "引き継ぎメモ"
@@ -66,15 +66,17 @@ def make(ask: Ask, body: Any) -> dict[str, Any]:
     def work(b) -> str:
         data.records = list(b.records) if b is not None else []
         data.images = [(i.id, i.name) for i in b.images] if b is not None else []
+        data.levels = [i.level for i in b.images] if b is not None else []
         gather(data, b, config, client)
         return handover_text(data, s)
 
     memo = ask.env.run("引き継ぎメモの作成", work, read=True) if book is not None else work(None)
-    return {"text": memo.replace("\r\n", "\n"), "problems": list(data.problems), "records": book is not None}
+    return {"text": memo.replace("\r\n", "\n"), "problems": list(data.problems), "records": book is not None,
+            "level": getattr(level_of(data), "name", "")}
 
 
 def save(ask: Ask, body: Any) -> dict[str, Any]:
-    """「保存」 ({text, memo, start, end}): kept in the table (and the settings' file); what was cut to fit the table."""
+    """「保存」 ({text, memo, start, end, level}: the `level` 「作成」 said, 機密区分): kept in the table (and the settings' file); what was cut to fit the table."""
     s = _settings(ask)
     ask.need(FEATURE, "引き継ぎメモの保存")
     user = ask.user()
@@ -84,11 +86,16 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         raise InputError("メモなし（「作成」で作る）")
     memo_text = shown.replace("\r\n", "\n").replace("\n", s.newline)
     data = HandoverData(start=start, end=end, now=ask.now, user=user, memo=text(field_of(body, "memo"), 20_000))
+    book = ask.env.book()
+    if book is not None:
+        data.records, data.levels = list(book.records), [i.level for i in book.images]
+    data.levels = [*data.levels, text((body or {}).get("level"), 64)]
+    level = level_of(data)
     said, cut, path = [], [], ""
     if s.file is not None:
         try:
-            path, replaced = handover_write_file(memo_text, s, data.now)
-            audit.record("export", "handover-memo", path, detail=classification.detail(classification.of("handover-memo")), file=path)
+            path, replaced = handover_write_file(memo_text, s, data.now, level=level)
+            audit.record("export", "handover-memo", path, detail=classification.detail(level), file=path)
             said.append(f"ファイル {path}")
             if replaced:
                 said.append(f"{s.file.encoding} で書き込み不可の文字を ? に置き換え")

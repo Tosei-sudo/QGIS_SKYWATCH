@@ -24,7 +24,7 @@ from ..core.spectral import (
 )
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import from_wgs84, to_wgs84
-from ..qgis_io.obs_images import file_name
+from ..qgis_io.obs_images import file_name, image_level
 from ..qgis_io.tasks import error_text
 from .docks import PluginDock, save_text
 
@@ -313,6 +313,8 @@ class SpectralDock(PluginDock):
         self.series: list[Spectrum] = []
         self.labels: list[str] = []
         self.next_number = 1
+        #: Each line's image's 機密区分, by the line's number (the CSV's mark).
+        self._levels: dict[int, str] = {}
         self.image: Optional[Image] = None
         self.marks: Optional[SpectralMarks] = None
         self.tool = SpectralTool(self.canvas, self.add_point, self.add_box, lambda: self.mode.currentData() == "box")
@@ -452,6 +454,7 @@ class SpectralDock(PluginDock):
         self.next_number += 1
         s = Spectrum(number, label, COLORS[(number - 1) % len(COLORS)], stats, pixels, where)
         self.series.append(s)
+        self._levels[number] = image_level(image.layer)
         while len(self.series) > MAX_SERIES:
             self.series.pop(0)
         self._update()
@@ -459,6 +462,7 @@ class SpectralDock(PluginDock):
 
     def clear(self) -> None:
         self.series.clear()
+        self._levels.clear()
         self.next_number = 1
         self._update()
 
@@ -469,7 +473,7 @@ class SpectralDock(PluginDock):
         """Writes the lines as CSV (UTF-8 with BOM, as the viewer); asks where when `path` is not given."""
         if not self.series:
             return None
-        level = classification.of("spectrum-csv")
+        level = classification.of_images(self._levels.get(s.number, "") for s in self.series)
         if path is None:
             base = os.path.splitext(file_name(self.image.layer))[0] if self.image else "spectrum"
             path, _ = QFileDialog.getSaveFileName(self, _tr("CSV で保存"), classification.file_name(f"{base}_spectrum.csv", level), "CSV (*.csv)")

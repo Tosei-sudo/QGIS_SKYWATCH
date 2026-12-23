@@ -84,7 +84,7 @@ def build_mail(settings: AlertSettings, rows: Sequence[LogRow], at: Moment) -> M
 
     subject = re.sub(r"\s*[\r\n]+\s*", " ", "\n".join(filled(mail.subject))).strip()
     # Its 機密区分's mark first (alone when there is no subject).
-    level = classification.of("alert-feed")
+    level = classification.of_items("alert-feed", (r.level for r in rows))
     subject = classification.text(subject, level) or classification.mark_of(level)
     head, foot = filled(mail.header), filled(mail.footer)
     lines = [r.text for r in rows]

@@ -66,6 +66,7 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional, Sequence
 
+from . import classification
 from .esri import EsriClient, EsriError
 from .json_schema import validate
 from .named_areas import OrgArea
@@ -83,15 +84,15 @@ SCHEMA_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 FORMAT = "mikage-reference-info"
 VERSION = 1
 #: The keys `defaults` may give.
-DEFAULT_KEYS = ("published", "source", "sourceRef", "reliability", "summary", "kind", "area", "note")
+DEFAULT_KEYS = ("published", "source", "sourceRef", "reliability", "summary", "kind", "area", "note", "securityLevel")
 #: The texts of a row: its key → the info's attribute and the layer's role.
 TEXTS = {"title": ("title", "title"), "source": ("source", "source"), "sourceRef": ("source_ref", "sourceRef"),
          "reliability": ("reliability", "reliability"), "summary": ("summary", "summary"), "kind": ("kind", "kind"),
-         "note": ("note", "note")}
+         "note": ("note", "note"), "securityLevel": ("level", "securityLevel")}
 TIMES = {"time": "time", "published": "published"}
 #: What the keys are called on screen.
 KEY_LABELS = {"id": "情報ID", "title": "題名", "time": "出来事の日時", "published": "発表日時", "source": "出典", "sourceRef": "文書番号・URL",
-              "reliability": "確からしさ", "summary": "要旨", "kind": "分類", "area": "地名", "lon": "経度", "lat": "緯度", "note": "メモ",
+              "reliability": "確からしさ", "summary": "要旨", "kind": "分類", "area": "地名", "lon": "経度", "lat": "緯度", "note": "メモ", "securityLevel": "機密区分",
               "links": "紐付け", "place": "地点"}
 #: What happens to a row.
 NEW, UPDATE, SAME, DUPLICATE, ERROR = "new", "update", "same", "duplicate", "error"
@@ -771,6 +772,8 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
             p.warnings.append(f"確度「{info.reliability}」は確度の段階（{'・'.join(known.reliabilities)}）になし")
         if info.kind and kinds and _norm(info.kind) not in kinds:
             p.warnings.append(f"分類「{info.kind}」は分類体系になし")
+        if classification.current().unknown(info.level):
+            p.warnings.append(classification.current().unknown(info.level))
         p.title, p.time = info.title, info.time
         targets = []
         for link in row.get("links") or []:

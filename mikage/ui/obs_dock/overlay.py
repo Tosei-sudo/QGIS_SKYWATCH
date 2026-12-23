@@ -265,6 +265,7 @@ class OverlayPart:
 
     def _dock_closed(self) -> None:
         """The dock closed (or the plugin unloading): what was being done on the map ends."""
+        self._hold_level()
         if self.area_mode:
             self.set_area_mode(False)
         self.set_active(False)

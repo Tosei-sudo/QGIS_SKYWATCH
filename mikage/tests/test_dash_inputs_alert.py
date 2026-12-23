@@ -1,10 +1,12 @@
 """手元用ダッシュボードの入力部品「通報」 (core/dash_inputs/alert.py): the chosen records' lines, put out and logged, and the mail."""
 from __future__ import annotations
 
+from dataclasses import replace
 from urllib.parse import unquote
 
 import pytest
 
+from mikage.core import classification
 from mikage.core.config import parse_config
 from mikage.core.dash_inputs import alert as part
 from mikage.core.esri import EsriClient
@@ -31,7 +33,7 @@ def env_of(book, client, s, **kw) -> FakeInputEnv:
 @pytest.fixture
 def setup(tmp_path):
     fake, _rules, _fences, log = esri()
-    fake.add_layer(URL, FakeLayer({n: DATES.get(n, "esriFieldTypeString") for n in ALL + ["CONFIDENCE", "UPDATED_BY"]}))
+    fake.add_layer(URL, FakeLayer({n: DATES.get(n, "esriFieldTypeString") for n in ALL + ["CONFIDENCE", "UPDATED_BY", "SECURITY_LEVEL"]}))
     client = EsriClient(fake)
     store = EsriObservationStore(observation_store_of({"url": URL}, [], 0), client)
     # One inside the geofence 舞鶴 (135, 35), one outside; both picked by hand.
@@ -104,3 +106,22 @@ def test_without_settings_or_role(setup):
         part.state(env.ask(T))
     with pytest.raises(InputError, match="通報は担当"):
         part.ROUTES[("POST", "/send")](env.ask(T), {"ids": ["a"]})
+
+
+def test_each_is_reported_at_its_own_level(setup, monkeypatch):
+    """1 件ごとの機密区分 (2026-12-23): the log's column, the audit log and the mail's subject."""
+    env, log, _s, book = setup
+    log.types["SECURITY_LEVEL"] = "esriFieldTypeString"
+    kept = []
+    monkeypatch.setattr(part.audit, "record", lambda *a, **k: kept.append((a[:2], k.get("detail") or {})))
+    classification.use(parse_config({"classification": {
+        "levels": [{"name": "低", "mark": "【低】"}, {"name": "高", "mark": "【高】"}], "default": "低"}})[0].classification)
+    try:
+        book.store.save([replace(o, level="高") for o in book.store.load() if o.id == "a"])
+        part.ROUTES[("POST", "/send")](env.ask(T), {"ids": ["b"], "mail": True})
+        part.ROUTES[("POST", "/send")](env.ask(T), {"ids": ["a", "b"], "mail": True})
+    finally:
+        classification.use(None)
+    assert sorted((r["attributes"]["OBS_ID"], r["attributes"]["SECURITY_LEVEL"]) for r in log.rows)[0] == ("a", "高")
+    assert [unquote(m).split("subject=")[1][:3] for m in env.mails] == ["【低】", "【高】"]
+    assert {d["level"] for what, d in kept if what == ("copy", "alert-text")} == {"低", "高"}

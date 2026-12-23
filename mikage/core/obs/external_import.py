@@ -31,8 +31,9 @@ import os
 import re
 import uuid
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 
+from .. import classification
 from ..json_schema import validate
 from ..time_text import parse_time
 from .ai_origin import EXTERNAL_READING, AiOrigin
@@ -291,6 +292,11 @@ def points_of(data: ImportFile) -> list[tuple[float, float]]:
     return list(dict.fromkeys(out))
 
 
+def image_ids(data: ImportFile) -> list[str]:
+    """The ids of the images the file's records are of."""
+    return list(dict.fromkeys(i for i in (_text(_image(r).get("id")) for r in data.records if isinstance(r, dict)) if i))
+
+
 def _number(v: Any) -> Optional[float]:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
@@ -366,11 +372,14 @@ def _changes(was: Observation, now: Observation) -> list[str]:
 
 def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now: int,
          buildings: Optional[dict[tuple[float, float], str]] = None,
-         kept: Callable[[Observation], Observation] = lambda o: o) -> list[Outcome]:
+         kept: Callable[[Observation], Observation] = lambda o: o,
+         levels: Optional[Mapping[str, str]] = None) -> list[Outcome]:
     """
     What each record of the file would be (see the module's text). `records`: those read (record_query's and
     thing_query's, the deleted too); `buildings`: the building each point is in, by (lon, lat) (None: not kept or not read:
-    a record there keeps its own); `kept`: a record as the store keeps it (as_kept: the values of columns it lacks left out).
+    a record there keeps its own); `kept`: a record as the store keeps it (as_kept: the values of columns it lacks left out);
+    `levels`: the images' 機密区分 by id (core/catalog image_levels): a record's is never below them nor the table's (a
+    change of them alone writes nothing).
     """
     system = data.system
     taxa = classes.taxa
@@ -478,6 +487,7 @@ def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now
             quantity=kept_quantity(r.get("quantity"), present), ai=AiOrigin(EXTERNAL_READING, layer=system, result_id=external),
             class_id=index.class_id(kind) if classes.keeps_ids else "",
             member_id=classes.members.find(object_name, kind) if classes.keeps_ids and classes.members is not None else "",
+            level=classification.kept("TBL_OBSERVATION", was.level if was is not None else "", (levels or {}).get(image_id, "")),
         )
         at = (values["lon"], values["lat"])
         if buildings is not None:

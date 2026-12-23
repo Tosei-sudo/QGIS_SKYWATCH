@@ -633,8 +633,8 @@ class ExportDialog(QDialog):
         flt, _ = self.options()
         s = self.settings
         now = now_ms()
-        level = classification.of("observations", *(("TBL_NAMED_AREA",) if f.needs(PLACE_SOURCES) else ()),
-                                  *(("TBL_ALERT_GEOFENCE",) if f.needs(FENCE_SOURCES) else ()))
+        level = classification.of_items("observations", (o.level for o in rows), *(("TBL_NAMED_AREA",) if f.needs(PLACE_SOURCES) else ()),
+                                        *(("TBL_ALERT_GEOFENCE",) if f.needs(FENCE_SOURCES) else ()))
         if not path:
             from ..core.obs.api import file_name_of
 

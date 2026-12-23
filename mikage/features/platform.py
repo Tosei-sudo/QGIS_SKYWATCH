@@ -12,13 +12,13 @@ from typing import Optional
 from qgis.core import Qgis
 from qgis.PyQt.QtWidgets import QPushButton
 
-from ..core import edition, errors
+from ..core import classification, edition, errors
 from ..qgis_io import browser_io, settings
 from ..qgis_io.users_io import recorder_keeper_of, team_keeper_of
 from ..ui import error_help, first_setup
 from ..ui.dock_layouts import DockLayoutMenu
 from ..ui.docks import plain_tip, push_message
-from ..ui.level_marks import ScreenMarks
+from ..ui.level_marks import OpenImages, ScreenMarks
 from ..ui.list_views import set_column_drag
 from ..ui.settings_dialog import SettingsDialog
 from ..ui.toolbar_buttons import ToolbarButtonsDialog
@@ -52,6 +52,7 @@ class Platform(Feature):
         self._bar_help: Optional[error_help.BarHelp] = None
         #: 機密区分の表示: the band on the map and the status bar's mark.
         self.level_marks: Optional[ScreenMarks] = None
+        self.level_images: Optional[OpenImages] = None
 
     def start(self) -> None:
         # `columnDrag`: the lists' columns dragged by their header or only moved from its menu. `browser`: where web pages open.
@@ -60,6 +61,8 @@ class Platform(Feature):
         # The docks no longer show the settings file's state: problems go to the message bar, once per file and list.
         self.context.configChanged.connect(self._config_problems)
         self.level_marks = ScreenMarks(self.iface)
+        self.level_images = OpenImages()
+        classification.watch(self._show_levels)
         self.context.configChanged.connect(self._levels_changed)
         # エラーコード: 「対処法」 on the message bar's items with one, and a click on a dock's status line (ui/error_help.py).
         error_help.set_opener(self.open_help)
@@ -154,8 +157,14 @@ class Platform(Feature):
 
     def _levels_changed(self) -> None:
         """The band and the mark of the settings read (left as they are while a settings file is being read)."""
+        if self.level_images is not None:
+            self.level_images.read()
+        self._show_levels()
+
+    def _show_levels(self) -> None:
+        """The screen's 機密区分: the settings' highest, raised by the images and the records open (core/classification.screen)."""
         if self.context is not None and not self.context.loading and self.level_marks is not None:
-            self.level_marks.show(self.context.config.classification.screen())
+            self.level_marks.show(classification.screen())
 
     # ---- the plugin's own dialogs ------------------------------------------------------------------------
 
@@ -260,6 +269,10 @@ class Platform(Feature):
     def unload(self) -> None:
         host = self.host
         error_help.set_opener(None)
+        classification.watch(None)
+        if self.level_images is not None:
+            self.level_images.stop()
+            self.level_images = None
         if self.level_marks is not None:
             self.level_marks.remove()
             self.level_marks = None

@@ -25,7 +25,7 @@ from ..core.obs.api import ObsArea, area_label
 from ..core.obs.api import ObservationBook
 from ..core.obs.api import flows, now_ms
 from ..core.obs.api import Observation
-from ..core.obs.api import ReportOptions, ReportSelection, marked_report, report_file_name
+from ..core.obs.api import ReportOptions, ReportSelection, marked_report, report_file_name, report_level
 from ..core.obs.api import kind_of, path_of
 from ..qgis_io.geometry import from_wgs84
 from ..qgis_io.tasks import error_text
@@ -330,8 +330,12 @@ class ReportDialog(QDialog):
         else:
             done(None, None)
 
+    def _level(self, o: ReportOptions):
+        """The report's 機密区分 (its records', core/obs/report.report_level)."""
+        return report_level(self.book.report_selection(o), o)
+
     def _save_html(self, html: str, o: ReportOptions, _image) -> None:
-        level = classification.of("observation-report")
+        level = self._level(o)
         path, _ = QFileDialog.getSaveFileName(self, self.tr("報告書の保存"), classification.file_name(report_file_name(o.title, now_ms()), level),
                                               "HTML (*.html)")
         if not path:
@@ -358,7 +362,7 @@ class ReportDialog(QDialog):
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         return printer
 
-    def _print(self, html: str, _o: ReportOptions, image: Optional[QImage]) -> None:
+    def _print(self, html: str, o: ReportOptions, image: Optional[QImage]) -> None:
         from qgis.PyQt.QtPrintSupport import QPrintDialog
 
         printer = self._printer()
@@ -366,7 +370,7 @@ class ReportDialog(QDialog):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             self._say("")
             return
-        level = classification.of("observation-report")
+        level = self._level(o)
         print_document(self.document(html, image), printer, level)
         audit.record("export", "observation-report", self.tr("印刷: {p}").format(p=printer.printerName()), detail=classification.detail(level))
         self._say(self.tr("報告書を印刷"))
@@ -374,7 +378,7 @@ class ReportDialog(QDialog):
     def _pdf(self, html: str, o: ReportOptions, image: Optional[QImage], path: Optional[str] = None) -> None:
         from qgis.PyQt.QtPrintSupport import QPrinter
 
-        level = classification.of("observation-report")
+        level = self._level(o)
         if not path:
             name = re.sub(r"\.html$", ".pdf", report_file_name(o.title, now_ms()))
             path, _ = QFileDialog.getSaveFileName(self, self.tr("報告書を PDF で保存"), classification.file_name(name, level), "PDF (*.pdf)")

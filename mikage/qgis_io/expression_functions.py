@@ -229,13 +229,13 @@ def mikage_places(geometry, feature=None, parent=None, context=None):  # noqa: A
 
 @qgsfunction(group=GROUP, register=False, helpText=_help("mikage_classification"))
 def mikage_classification(feature=None, parent=None):  # noqa: ARG001
-    level = classification.current().screen()
+    level = classification.screen()
     return level.name if level is not None and level.shown else ""
 
 
 @qgsfunction(group=GROUP, register=False, helpText=_help("mikage_classification_note"))
 def mikage_classification_note(feature=None, parent=None):  # noqa: ARG001
-    level = classification.current().screen()
+    level = classification.screen()
     return level.note if level is not None and level.shown else ""
 
 

@@ -18,6 +18,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Optional
 
+from ..classification import highest_name
 from ..listed_image import ListedImage, rings_of
 from ..util import is_number, is_record, layer_url, words
 from .ai_origin import AiOrigin, origin_of
@@ -111,6 +112,9 @@ class Observation:
     #: read as one of (あさぎり型 か むらさめ型), its `kind` and `read_kind` their common class; kept as read when the thing
     #: is found out later (同定: candidate_state). () none (one kind read, an older record, a store without it).
     candidates: tuple[KindCandidate, ...] = ()
+    #: 機密区分 (SECURITY_LEVEL; tsudo 2026-12-23): the name of its level (core/classification.py), its image's or raised by a
+    #: person, never below; '' its table's (an older record, a store without it, no `classification`).
+    level: str = ""
 
     def __post_init__(self) -> None:
         if self.ai is not None and not isinstance(self.ai, AiOrigin):
@@ -167,6 +171,8 @@ DEFAULT_OBSERVATION_FIELDS: dict[str, str] = {
     "reviewState": "REVIEW_STATE",
     #: 候補の種別 (2026-12-10): optional, like READ_KIND; JSON of the candidates (core/obs/candidates.py), empty for none.
     "candidates": "KIND_CANDIDATES",
+    #: 機密区分 (2026-12-23): optional, like READ_KIND; a level's name, empty for the table's.
+    "securityLevel": "SECURITY_LEVEL",
     #: 出どころ (2026-11-27): the AI result a record was made from (core/obs/ai_origin.py); empty for a person's record.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",
@@ -564,12 +570,13 @@ def recorded_images(records: list[Observation]) -> list[ListedImage]:
             continue
         known = by_id.get(o.image_id)
         if known is None:
-            by_id[o.image_id] = ListedImage(o.image_id, o.image_name or o.image_id, o.image_time, None, satellite=o.satellite)
+            by_id[o.image_id] = ListedImage(o.image_id, o.image_name or o.image_id, o.image_time, None, satellite=o.satellite, level=o.level)
         else:
             if known.time is None and o.image_time is not None:
                 known.time = o.image_time
             if not known.satellite and o.satellite:
                 known.satellite = o.satellite
+            known.level = highest_name([known.level, o.level])
     return sorted(by_id.values(), key=lambda i: (-(i.time if i.time is not None else -math.inf), i.id))
 
 
@@ -592,10 +599,11 @@ def parse_listed_images(text: Optional[str]) -> list[ListedImage]:
         seen.add(id_)
         ok_box = list(box) if isinstance(box, list) and len(box) == 4 and all(is_number(n) for n in box) else None
         satellite = v.get("satellite")
-        scenes = v.get("scenes")
+        scenes, level = v.get("scenes"), v.get("level")
         out.append(ListedImage(id_, name if isinstance(name, str) and name.strip() else id_, t if is_number(t) else None, ok_box,
                                rings_of(v.get("rings")), satellite.strip() if isinstance(satellite, str) else "",
-                               [x for x in scenes if isinstance(x, str) and x.strip()] if isinstance(scenes, list) else []))
+                               [x for x in scenes if isinstance(x, str) and x.strip()] if isinstance(scenes, list) else [],
+                               level=level.strip() if isinstance(level, str) else ""))
     return out
 
 
