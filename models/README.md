@@ -90,7 +90,7 @@ Windows 版の zip の ONNX Runtime GenAI（Windows ML 版）は、DirectML で 
 3. `python scripts/make_gemma_e4b.py gemma-4-e4b-onnx gemma-4-e4b-int4`
 4. できたフォルダーを共有フォルダーに置いて `"e4b": "\\\\fileserver\\gis\\models\\gemma-4-e4b-int4"`、タスクに `"dashboardPart": "e4b"`
 
-社内サーバー（llama.cpp・vLLM など OpenAI 互換）でも動く。このときは `{ "url", "model" }` で書き、答えは JSON の形（`response_format`）で一覧の名前に絞らせる。候補の名前を毎回送るので、CPU だけのサーバーでは部品 1 つに 15 秒ほどかかる（この PC で動かすより遅い）。GPU のあるサーバー向け。Ministral 3 3B は GGUF（Q4）を llama.cpp で動かして確かめた。ONNX への変換は未確認なので、使うならサーバーで。
+社内サーバー（llama.cpp・vLLM など OpenAI 互換）でも動く。このときは `{ "url", "model" }` で書き、答えは JSON の形（`response_format`）で一覧の名前に絞らせる。候補の名前を毎回送るので、CPU だけのサーバーでは部品 1 つに 15 秒ほどかかる（この PC で動かすより遅い）。GPU のあるサーバー向け。本番のコードで Ministral 3 3B に抜き取りで聞くと、部品は 9 問とも、中身は 8 問中 5 問が正しい。Ministral 3 3B は GGUF（Q4）を llama.cpp で動かして確かめた。ONNX への変換は未確認なので、使うならサーバーで。
 
 ## 「ミカゲと話す」のモデル（9B 級）
 
