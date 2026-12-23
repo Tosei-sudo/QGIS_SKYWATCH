@@ -1068,11 +1068,11 @@ def main(argv: Optional[list] = None) -> None:
     from .dash_views.plain import PlainViewEnv
     from .dashboards import Dashboards, PlainDashboardEnv
     from .feed import Feed, FeedStore, PlainEnv
+    from .request.api import user_teams
 
     store = FeedStore(args.feed_store or os.path.join(gettempdir(), f"mikage-feed-{os.getpid()}.sqlite"))
     # 新着画像's thumbnails (a URL each, no sign-in here) follow redirects as MIKAGE's own thumbnails do; the check of #545 is the background maps'.
     feed = Feed(PlainEnv(settings, ask, lambda url: _fetch_directly(url, lambda _target: True)), store)
-    dashboards = Dashboards(PlainDashboardEnv(settings, ask))
     words = None
     if args.words:
         from .dashboard_words import canned
@@ -1080,6 +1080,7 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.words, encoding="utf-8-sig") as f:
             words = canned(json.load(f))
     roles = [c.strip() for c in args.roles.split(",") if c.strip()] if args.roles is not None else None
+    dashboards = Dashboards(PlainDashboardEnv(settings, ask, roles, user_teams))
     out = args.export_folder or os.path.join(gettempdir(), f"mikage-plan-files-{os.getpid()}")
     inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out,
                                   lambda url, name, data: _upload_directly(url, name, data, args.token)))

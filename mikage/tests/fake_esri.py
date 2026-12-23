@@ -167,7 +167,7 @@ def _like(pattern: str, escape: Optional[str]) -> "re.Pattern[str]":
 
 def _matches(where: Optional[str], a: dict[str, Any]) -> bool:
     """
-    `1=1`, `A = 'x'`, `A = 0`, `A IS NULL`, `A [NOT] IN ('x', 'y')`, `A >= 'x'`,
+    `1=1`, `A = 'x'`, `A = 0`, `A IS [NOT] NULL`, `A [NOT] IN ('x', 'y')`, `A >= 'x'`,
     `F >= TIMESTAMP '…'`, `[UPPER(]A[)] LIKE '…' [ESCAPE '\\']`, `UPPER(A) = 'X'`,
     `UPPER(A) [NOT] IN ('X', …)`, `A [NOT] IN (1, 2)`, `A [NOT] BETWEEN 1 AND 2`, `NOT (…)`, joined by AND / OR
     with parentheses. Parts not understood match (as before).
@@ -202,9 +202,9 @@ def _matches(where: Optional[str], a: dict[str, Any]) -> bool:
         values = [v.replace("''", "'") for v in re.findall(r"'((?:[^']|'')*)'", m.group(3))]
         v = a.get(m.group(1))
         return (v is not None and str(v).upper() in values) != bool(m.group(2))
-    m = re.fullmatch(r"(\w+)\s+IS\s+NULL", part, re.IGNORECASE)
+    m = re.fullmatch(r"(\w+)\s+IS\s+(NOT\s+)?NULL", part, re.IGNORECASE)
     if m:
-        return a.get(m.group(1)) is None
+        return (a.get(m.group(1)) is None) != bool(m.group(2))
     m = re.fullmatch(r"NOT\s+(.+)", part, re.IGNORECASE | re.DOTALL)
     if m:
         return not _matches(m.group(1), a)

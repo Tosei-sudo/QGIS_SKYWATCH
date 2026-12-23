@@ -844,6 +844,7 @@ TABLES = (
         F("OWNER_USER", "作成者", "TEXT", 255, "owner"),
         F("SHARED", "全員の一覧に表示", "SHORT", None, "shared"),
         F("REVISION", "版", "LONG", None, "revision"),
+        F("SHARED_WITH", "共有の相手", "TEXT", 4000, "members"),
     )),
     # 判読済み (2026-12-18): 新着画像で自分が判読を終えた画像（1 人 1 画像 1 行、自分の進捗・判読の履歴）。
     Table("TBL_IMAGE_DONE", "判読済み", None, writable=True, setting="imageDone", fields=(
