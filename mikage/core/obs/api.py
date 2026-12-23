@@ -75,6 +75,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .output import observation_layers, ObservationLayer
     from .parts import (
         angle_text, BACKS, change_text as part_change_text, changed as part_changed, copied_part, DEFAULT_STATE_COLORS, front_of,
+        end_names, on_rail as parts_on_rail, pos_note, pos_text, read_pos, stops_of,
         match as match_parts, new_part_id, OTHER_STATE_COLOR, PartDef, PartValue, Plan, PLAN_LIMIT, plan_at, plan_json, read_angle,
         SHAPES as PART_SHAPES,
         same_state as same_part_state, state_sets, TEMPLATES as PLAN_TEMPLATES, template_of, turned, value_text as part_text,
@@ -648,7 +649,7 @@ __all__ = [
     "new_part_id", "OTHER_STATE_COLOR", "PartDef", "PartValue", "Plan", "PLAN_LIMIT", "plan_at", "plan_json", "read_angle", "PART_SHAPES",
     "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",
     "parts_text", "definitions_at", "NowRow", "now_table", "PartBoard", "part_changes", "PART_UNITS", "classes_with_parts",
-    "part_board",
+    "part_board", "end_names", "parts_on_rail", "pos_note", "pos_text", "read_pos", "stops_of",
     "CANDIDATES_MAX", "KindCandidate", "CANDIDATE_OUTSIDE", "CANDIDATE_SETTLED", "CANDIDATE_UNSETTLED", "candidate_state",
     "candidates_json", "candidates_of", "common_kind", "candidates_full_text", "kept_candidates", "kind_label", "candidate_names",
     "open_candidates", "settled_by", "same_candidate_root", "toggled_candidates",

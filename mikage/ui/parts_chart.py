@@ -1,7 +1,8 @@
 """
 「可動部の推移」 (この対象物の流れ, 2026-12-01, 作り直し; core/obs/parts.py): a thing's movable parts along its images.
 One row of bands a part with states (its state's colour; hatched grey where the image's record says nothing of it:
-記録なし), a turning part's angle as dots from 前 0° (右 90°, 後ろ 180°, 左 270°) down to 前 360°, its number as dots
+記録なし), a moving part's position on its rail as dots from 0% down to 100% (the names of its ends and its places
+beside them), a turning part's angle as dots from 前 0° (右 90°, 後ろ 180°, 左 270°) down to 前 360°, its number as dots
 with their values. The images are placed by their time, as the flow's strip above; the thing's plan as its latest
 record says it is above them (ui/obs_dock/view.py).
 """
@@ -15,7 +16,7 @@ from qgis.PyQt.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from qgis.PyQt.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from ..core import time_display
-from ..core.obs.api import Observation, PartDef, match_parts, part_text, time_key
+from ..core.obs.api import Observation, PartDef, end_names, front_of, match_parts, part_text, path_of, time_key
 
 NO_RECORD = "#9ca3af"
 GRID = "#d0d7de"
@@ -26,6 +27,7 @@ DOT = "#1f2937"
 LEFT = 92
 RIGHT = 14
 ANGLE_H = 120
+POS_H = 96
 VALUE_H = 70
 AXIS_H = 18
 
@@ -123,6 +125,7 @@ class PartsChart(QWidget):
     def _height(self) -> int:
         h = 6
         h += self._band() * sum(1 for d in self.defs if d.states) + (6 if any(d.states for d in self.defs) else 0)
+        h += (POS_H + 8 + self._title_h()) * sum(1 for d in self.defs if d.moves)
         h += (ANGLE_H + 8 + self._title_h()) * sum(1 for d in self.defs if d.turns)
         h += (VALUE_H + 8 + self._title_h()) * sum(1 for d in self.defs if d.value_name)
         return h + AXIS_H + 18 * len(self._legend_rows(max(self.width(), 200))) + 4
@@ -179,6 +182,42 @@ class PartsChart(QWidget):
             y += band
         if any(d.states for d in self.defs):
             y += 6
+        for d in [d for d in self.defs if d.moves]:
+            p.setFont(font)
+            p.setPen(QColor(TEXT))
+            first, last = end_names(d, front_of(path_of(self.columns[-1].record.kind)))
+            p.drawText(QRectF(8, y, width - 16, title_h), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                       f"{d.name}の位置（0% {first}〜100% {last}" + (f"、全長 {d.length_m:g} m）" if d.length_m > 0 else "）"))
+            y += title_h
+            top, bottom = y + 6, y + POS_H - 4
+
+            def yp(pos: float) -> float:
+                return top + min(100.0, max(0.0, pos)) / 100 * (bottom - top)
+
+            p.setFont(small)
+            fm = p.fontMetrics()
+            lines = [(pos, name) for name, pos in d.places()]
+            lines += [(pos, f"{pos}%") for pos in (0, 50, 100) if not any(abs(pos - q) <= 0.5 for q, _ in lines)]
+            taken: list[float] = []
+            for pos, name in lines:
+                yy = yp(pos)
+                p.setPen(QPen(QColor(GRID), 1))
+                p.drawLine(QPointF(LEFT, yy), QPointF(width - RIGHT, yy))
+                if any(abs(yy - t) < fm.height() - 3 for t in taken):
+                    continue  # (its name would run into the one beside it)
+                taken.append(yy)
+                p.setPen(QColor(MUTED))
+                p.drawText(QRectF(0, yy - 8, LEFT - 8, 16), int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                           fm.elidedText(name, Qt.TextElideMode.ElideRight, LEFT - 10))
+            points = [(x, c.values[d.id]) for x, c in zip(xs, self.columns) if d.id in c.values and c.values[d.id].pos is not None]
+            p.setPen(QPen(QColor("#8c959f"), 1.5))
+            for (x0, v0), (x1, v1) in zip(points, points[1:]):
+                p.drawLine(QPointF(x0, yp(v0.pos)), QPointF(x1, yp(v1.pos)))
+            for x, v in points:
+                p.setPen(QPen(QColor("white"), 1.5))
+                p.setBrush(QBrush(QColor(d.color_of(v.state) if v.state else DOT)))
+                p.drawEllipse(QPointF(x, yp(v.pos)), 4.5, 4.5)
+            y += POS_H + 8
         for d in [d for d in self.defs if d.turns]:
             p.setFont(font)
             p.setPen(QColor(TEXT))

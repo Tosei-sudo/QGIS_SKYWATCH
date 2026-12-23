@@ -1441,9 +1441,10 @@ LEFT JOIN alert ON alert.NAMED_AREA_OBJECTID = a.OBJECTID;
 --    記録の対象物・分類・見た日時・地名を付ける。削除した記録の可動部の行は残るが、VW_OBS_RECORD と結ぶので出ない。
 --    STATE_LABEL: 状態（空は「状態の記録なし」）。
 --    PART_ANGLE: 回る部品（ブームなど）の角度。対象物の前から時計回り（右 90°なら 90）。ANGLE_LABEL: 「前」「右 30°」「左 45°」「後ろ」。
---    同じ対象物の同じ可動部の前の記録（見た日時の順。状態・角度を記録したもののうち最新）と比べて:
+--    PART_POS（2026-12-23）: 移動部品のレール上の位置（レールの端から 0〜100%）。POS_LABEL: 「65%」（空は位置の記録なし）。
+--    同じ対象物の同じ可動部の前の記録（見た日時の順。状態・角度・位置を記録したもののうち最新）と比べて:
 --      PREV_STATE・STATE_CHANGED（前と違えば 1。前がなければ 0）・CHANGE_LABEL（「閉→開」）、
---      PREV_ANGLE・TURN_DEG（前からの角度の変化。0〜180°）。
+--      PREV_ANGLE・TURN_DEG（前からの角度の変化。0〜180°）、PREV_POS・MOVE_PCT（前から動いた分。0〜100%。10 以上がプラグインの「変わった」）。
 --    IS_LATEST: その対象物のその可動部の最新の行なら 1（いまの状態の数・一覧に使う）。
 --    TBL_OBS_PART を create_tables.py で作ってから流す（docs/admin/esri-tables.md「TBL_OBS_PART」）。
 --    STATE_COLOR（2026-12-03）: 状態の色。プラグインの「可動部の状態」と同じ決め方（core/obs/parts.py の color_of）:
@@ -1526,6 +1527,7 @@ r AS (
         p.PART_STATE,
         p.PART_ANGLE,
         p.PART_VALUE,
+        p.PART_POS,
         v.OBJECT_ID,
         v.OBJECT_NAME,
         v.KIND,
@@ -1551,6 +1553,9 @@ r AS (
         LAG(p.PART_ANGLE IGNORE NULLS) OVER (
             PARTITION BY NVL(v.OBJECT_ID, v.OBS_ID), NVL(p.PART_ID, p.PART_NAME)
             ORDER BY v.SEEN_AT, v.CREATED_AT, p.OBJECTID)                                     AS PREV_ANGLE,
+        LAG(p.PART_POS IGNORE NULLS) OVER (
+            PARTITION BY NVL(v.OBJECT_ID, v.OBS_ID), NVL(p.PART_ID, p.PART_NAME)
+            ORDER BY v.SEEN_AT, v.CREATED_AT, p.OBJECTID)                                     AS PREV_POS,
         ROW_NUMBER() OVER (
             PARTITION BY NVL(v.OBJECT_ID, v.OBS_ID), NVL(p.PART_ID, p.PART_NAME)
             ORDER BY v.SEEN_AT DESC, v.CREATED_AT DESC, p.OBJECTID DESC)                      AS RN
@@ -1584,6 +1589,8 @@ SELECT
         ELSE '左 ' || TO_CHAR(360 - ROUND(MOD(MOD(r.PART_ANGLE, 360) + 360, 360))) || '°'
     END                                                                AS ANGLE_LABEL,
     r.PART_VALUE,
+    r.PART_POS,
+    CASE WHEN r.PART_POS IS NOT NULL THEN TO_CHAR(ROUND(r.PART_POS)) || '%' END AS POS_LABEL,
     r.OBJECT_ID,
     r.OBJECT_NAME,
     r.KIND,
@@ -1612,6 +1619,9 @@ SELECT
     CASE WHEN r.PART_ANGLE IS NOT NULL AND r.PREV_ANGLE IS NOT NULL
          THEN LEAST(MOD(MOD(r.PART_ANGLE - r.PREV_ANGLE, 360) + 360, 360),
                     360 - MOD(MOD(r.PART_ANGLE - r.PREV_ANGLE, 360) + 360, 360)) END AS TURN_DEG,
+    r.PREV_POS,
+    CASE WHEN r.PART_POS IS NOT NULL AND r.PREV_POS IS NOT NULL
+         THEN ABS(r.PART_POS - r.PREV_POS) END                         AS MOVE_PCT,
     CASE WHEN r.RN = 1 THEN 1 ELSE 0 END                               AS IS_LATEST
 FROM r
 LEFT JOIN part_color pc ON pc.PART_OID = r.OBJECTID;

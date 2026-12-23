@@ -20,6 +20,9 @@ on one screen; MIKAGE keeps each dashboard as one row of the settings file's
 * 「MIKAGE の地図で見る」 (第 3 弾, 2026-12-19): POST `/show` {title, shapes: [WKT…]}
   hands a panel's records' shapes to QGIS's map (the plugin's environment
   only: ui/dashboard_map.py, as layers of 「受け取った図形」).
+* ArcGIS refuses a text it takes for HTML (「信頼できない HTML コンテンツ」,
+  the service's xssPreventionInfo), and a layout is full of `<` (SQL, 式, the
+  colours' rules): it is written without one (layout_text, tsudo 2026-12-23).
 
 Plain Python (the plugin and `python3 -m mikage.core.analysis_server` give the
 environment: the table, a client, the user name).
@@ -27,6 +30,7 @@ environment: the table, a client, the user name).
 from __future__ import annotations
 
 import json
+import re
 import secrets
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, Protocol
@@ -58,6 +62,14 @@ SHOW_MAX = MAX_SHAPES
 NO_MAP = "MIKAGE の地図で見るのは、MIKAGE（QGIS）から開いたときのみ可能"
 
 
+#: The letters of HTML in a title or a description → full width; and those written so only once the server refused.
+_WIDE = {ord(c): chr(ord(c) + 0xFEE0) for c in "<>"}
+_WIDER = {ord(c): chr(ord(c) + 0xFEE0) for c in "<>&\"'"}
+#: In a JSON text: a string; and in a string, what is escaped already, or a mark of ASCII.
+_JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+_JSON_MARK = re.compile(r"\\.|[!#-/:-@\[\]^`{|}~]")
+
+
 class DashboardError(ValueError):
     """What the page is told when a request cannot be done (guidance, not a failure: no code)."""
 
@@ -82,6 +94,29 @@ def clean_id(value: Any) -> str:
     """An id the page sent, or ""."""
     text = str(value or "").strip()
     return text if 0 < len(text) <= 64 and set(text) <= ID_CHARS else ""
+
+
+def layout_text(layout: dict, strict: bool = False) -> str:
+    """
+    A layout as LAYOUT keeps it: JSON whose `<`, `>` and `&` are written
+    `\\u003c`…, so that ArcGIS finds no HTML in it. Any reader of JSON (the
+    page asks the table itself too) reads the same layout, and so do the older
+    versions. `strict`: every mark in its strings (`javascript:`, `onload=`…),
+    for a server that refuses even that.
+    """
+    text = json.dumps(layout, ensure_ascii=False, separators=(",", ":"))
+    if strict:
+        def mark(m: "re.Match[str]") -> str:
+            c = m[0] if len(m[0]) == 1 else '"' if m[0] == '\\"' else ""
+            return f"\\u{ord(c):04x}" if c else m[0]
+
+        return _JSON_STRING.sub(lambda m: '"' + _JSON_MARK.sub(mark, m[0][1:-1]) + '"', text)
+    return re.sub("[<>&]", lambda m: f"\\u{ord(m[0]):04x}", text)
+
+
+def _of_html(reason: str) -> bool:
+    """Whether the server refused a text as HTML (its words are in its own language; `HTML` is in all of them)."""
+    return "html" in reason.lower()
 
 
 def _text(value: Any) -> str:
@@ -310,7 +345,7 @@ class Dashboards:
         client = self.env.client()
         info = self._info(client, source, refresh=True)
         f, types, lengths = source.fields, info.field_types, info.field_lengths
-        text = json.dumps(layout, ensure_ascii=False, separators=(",", ":"))
+        text = layout_text(layout)
         room = lengths.get(f["layout"])
         if room and len(text) > room:
             raise DashboardError(f"構成が過大（{len(text):,} 文字。表の上限は {room:,} 文字）。パネルか式を減らす")
@@ -321,9 +356,9 @@ class Dashboards:
                 value = value[:lengths[name]]
             return fit_value(value, types.get(name))
 
-        values = {"title": title[:TITLE_MAX], "layout": text}
+        values = {"title": title.translate(_WIDE)[:TITLE_MAX], "layout": text}
         if self._has(source, info, "description"):
-            values["description"] = _text(body.get("description"))[:DESCRIPTION_MAX] or None
+            values["description"] = _text(body.get("description")).translate(_WIDE)[:DESCRIPTION_MAX] or None
         if self._has(source, info, "shared"):
             values["shared"] = 0 if body.get("shared") is False else 1
         dashboard_id = clean_id(body.get("id"))
@@ -342,11 +377,9 @@ class Dashboards:
             else:
                 raise EsriError(code="E305", detail="ダッシュボードの ID が 5 回重複")
         if adding:
-            attributes = {f["id"]: fit("id", dashboard_id), f["owner"]: fit("owner", user),
-                          **{f[k]: fit(k, v) for k, v in values.items()}}
+            head = {f["id"]: fit("id", dashboard_id), f["owner"]: fit("owner", user)}
             if self._has(source, info, "revision"):
-                attributes[f["revision"]] = 1
-            result = client.apply_edits(source.url, adds=[{"attributes": attributes}])
+                head[f["revision"]] = 1
         else:
             oid, found = self._by_id(client, source, info, dashboard_id, whole=False)
             if found is None or oid is None:
@@ -355,13 +388,27 @@ class Dashboards:
                 raise DashboardError(f"作成者（{found.owner}）以外は変更不可。「複製」で自分のダッシュボードとして保存")
             if self._has(source, info, "revision") and revision != found.revision:
                 raise ConflictError()
-            attributes = {info.object_id_field: oid, **{f[k]: fit(k, v) for k, v in values.items()}}
+            head = {info.object_id_field: oid}
             if self._has(source, info, "revision"):
-                attributes[f["revision"]] = found.revision + 1
-            result = client.apply_edits(source.url, updates=[{"attributes": attributes}])
-        failures = result.failures()
-        if failures:
-            raise EsriError(code="E305", detail="ダッシュボードの表: " + "、".join(failures[:3]))
+                head[f["revision"]] = found.revision + 1
+
+        def write() -> None:
+            row = {"attributes": {**head, **{f[k]: fit(k, v) for k, v in values.items()}}}
+            result = client.apply_edits(source.url, **{"adds" if adding else "updates": [row]})
+            failures = result.failures()
+            if failures:
+                raise EsriError(code="E305", detail="ダッシュボードの表: " + "、".join(failures[:3]))
+
+        try:
+            write()
+        except EsriError as error:
+            # Refused as HTML even so (nothing was written): once more with every mark escaped.
+            strict = layout_text(layout, strict=True)
+            if not _of_html(error.detail) or (room and len(strict) > room):
+                raise
+            values["layout"] = strict
+            values.update({k: v.translate(_WIDER) for k, v in values.items() if k in ("title", "description") and v})
+            write()
         _oid_, saved = self._by_id(client, source, info, dashboard_id, whole=True)
         if saved is None:
             raise EsriError(code="E305", detail=f"ダッシュボード {dashboard_id} が保存後に見つからない")

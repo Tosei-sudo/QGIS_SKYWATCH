@@ -6,7 +6,8 @@ movable parts of a class's things over a period, in the view or anywhere:
   where it changed from the thing's record before (a double click opens the record);
 - 状態の推移: of one part, how many things were in each state per day or week (stacked bars, 記録なし hatched), and
   how far each state's count of the latest day is from 平常 (the 8 days before it; 急増 in red);
-- 変わった記録: the records whose part changed (its state, its angle by 30° or more, its number).
+- 変わった記録: the records whose part changed (its state, its position by 10% of its rail or more, its angle by 30° or
+  more, its number).
 
 The records are those of the class and below in the period (and the 30 days before it, for what a part was before
 the first change), asked of a shared store in a task, a local store's from those read.
@@ -29,7 +30,7 @@ from ..core.obs.api import Observation, PartDef, RecordQuery
 from ..core import time_display
 from ..core.obs.api import (
     PART_UNITS as UNITS, NowRow, PartBoard, angle_text, classes_with_parts, definitions_at, kind_of, now_table,
-    part_board, part_changes, part_text,
+    part_board, part_changes, part_text, pos_text,
 )
 from ..core.dashboard import BASELINE
 from ..qgis_io.tasks import run_task
@@ -397,7 +398,8 @@ class PartsBoardDialog(QDialog):
         was = self.part_select.currentText()
         self.part_select.blockSignals(True)
         self.part_select.clear()
-        for d in self._defs():
+        # (A moving part without states has none to count: its position in 現在の状態 and 変化の記録.)
+        for d in [d for d in self._defs() if d.states or not d.moves]:
             self.part_select.addItem(d.name, d.id)
         at = self.part_select.findText(was)
         self.part_select.setCurrentIndex(max(0, at))
@@ -499,6 +501,8 @@ class PartsBoardDialog(QDialog):
                 bits = []
                 if v is not None and v.state:
                     bits.append(v.state)
+                if v is not None and v.pos is not None:
+                    bits.append(pos_text(v.pos, d))
                 if v is not None and v.angle is not None:
                     bits.append(angle_text(v.angle))
                 if v is not None and v.value is not None and d.value_name:
@@ -526,9 +530,10 @@ class PartsBoardDialog(QDialog):
     def _render_changes(self) -> None:
         t = self.changes_table
         t.setRowCount(len(self.changes))
+        by_name = {d.name: d for d in self._defs()}
         for r, c in enumerate(self.changes):
             o = c.record
-            cells = [time_display.text(o.image_time), o.object_name or o.object_id, c.part, c.what, part_text(c.after, with_name=False),
+            cells = [time_display.text(o.image_time), o.object_name or o.object_id, c.part, c.what, part_text(c.after, by_name.get(c.part), with_name=False),
                      o.recorded_by]
             for col, text in enumerate(cells):
                 t.setItem(r, col, QTableWidgetItem(text or ""))

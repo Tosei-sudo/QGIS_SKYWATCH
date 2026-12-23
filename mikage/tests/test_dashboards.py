@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 
 import pytest
 
@@ -111,6 +112,64 @@ def test_a_new_one_saved_again_after_a_lost_answer_is_one_row(table):
         assert dash.asked_id(wrong) == ""
         assert dash.clean_id(suzuki.handle("POST", "/save", {}, {**ask, "newId": wrong})[1]["item"]["id"]).startswith("DB-")
     assert suzuki.handle("GET", "/one", {"id": ["DB-0123ABCD"]}, None)[1]["item"]["title"] == "もう一度"
+
+
+#: What a dashboard is full of: SQL, a colour's rule, 式, a text with a link.
+MARKED = {**LAYOUT, "panels": [{**LAYOUT["panels"][0], "text": 'SELECT a.N FROM A a JOIN B b ON a."日" <b."次の日" AND a.N<=:n AND a.S <> \'x\''},
+                               {"id": "p2", "kind": "text", "title": "<b>注意</b> & メモ", "x": 0, "y": 2, "w": 3, "h": 2,
+                                "text": '<a href="https://x/?a=1&b=2" onclick="go()">一覧</a>\n\\<行>\\u003c "引用"',
+                                "script": "const style = (x) => x.value<script.length ? {color: \"#f00\"} : {}; // javascript:"}],
+          "rules": [{"op": "<", "value": "30"}]}
+
+
+class HtmlGuard(FakeEsri):
+    """ArcGIS's check of what is written (xssPreventionInfo): a text with a sign of HTML refused, as a row's failure or the request's."""
+
+    def __init__(self, signs: str, whole: bool = False):
+        super().__init__()
+        self.signs, self.whole, self.refused = signs, whole, 0
+
+    def _apply(self, layer, form):
+        for key, results in (("adds", "addResults"), ("updates", "updateResults")):
+            for name, value in ((n, v) for row in json.loads(form.get(key) or "[]") for n, v in row["attributes"].items()):
+                if isinstance(value, str) and re.search(self.signs, value):
+                    self.refused += 1
+                    why = f"フィールド {name} に信頼できない HTML コンテンツが検出されました"
+                    if self.whole:
+                        return {"error": {"code": 400, "message": "", "details": [why]}}
+                    return {"addResults": [], "updateResults": [], "deleteResults": [], results: [{"success": False, "error": {"code": 1000, "description": why}}]}
+        return super()._apply(layer, form)
+
+
+@pytest.mark.parametrize("whole", [False, True])
+@pytest.mark.parametrize("signs, refusals", [(r"[<>]", 0), (r"[<>&]|=\s*[\"\\]|javascript:", 1)])
+def test_a_layout_with_signs_of_html_is_saved(signs, refusals, whole):
+    """tsudo 2026-12-23 「保存するとき信頼できないHTMLコンテンツと言われ保存できなくなるときがある」."""
+    fake = HtmlGuard(signs, whole)
+    layer = fake.add_layer(URL, FakeLayer(dict(FIELDS), "esriGeometryNull"))
+    suzuki = dash.Dashboards(Env(fake, "suzuki"))
+    status, saved = suzuki.handle("POST", "/save", {}, {"title": "雲量 <30%", "description": "<b>毎朝</b>", "layout": MARKED})
+    item = saved["item"]
+    assert status == 200 and item["layout"] == MARKED and fake.refused == refusals and len(layer.rows) == 1
+    # The page reads the table itself too: plain JSON, whichever way it was written.
+    assert json.loads(layer.rows[0]["attributes"]["LAYOUT"]) == MARKED
+    assert (item["title"], item["description"]) == ("雲量 ＜30%", "＜b＞毎朝＜/b＞")
+    status, again = suzuki.handle("POST", "/save", {}, {"id": item["id"], "revision": 1, "title": item["title"], "layout": MARKED})
+    assert status == 200 and again["item"]["layout"] == MARKED and again["item"]["revision"] == 2 and fake.refused == refusals * 2
+
+
+def test_a_refusal_that_stays_is_said():
+    fake = HtmlGuard("mikage-dashboard|u002d")
+    layer = fake.add_layer(URL, FakeLayer(dict(FIELDS), "esriGeometryNull"))
+    with pytest.raises(EsriError, match="E305") as refused:
+        dash.Dashboards(Env(fake, "suzuki")).handle("POST", "/save", {}, {"title": "x", "layout": LAYOUT})
+    assert "HTML" in refused.value.detail and fake.refused == 2 and not layer.rows
+    # Refused for something else: asked once.
+    fake.refused, fake.signs, asked = 0, "$^", len(fake.asked)
+    fake._apply = lambda layer, form: {"addResults": [{"success": False, "error": {"description": "権限なし"}}]}
+    with pytest.raises(EsriError, match="E305"):
+        dash.Dashboards(Env(fake, "suzuki")).handle("POST", "/save", {}, {"title": "x", "layout": LAYOUT})
+    assert sum(url.endswith("/applyEdits") for url, _form in fake.asked[asked:]) == 1
 
 
 def test_what_is_refused(table):
