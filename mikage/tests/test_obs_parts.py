@@ -81,7 +81,7 @@ class TestPlan:
         problems: list[str] = []
         plan = plan_of({"parts": [{"states": ["x"]}, {"name": "a", "shape": "star"}, {"name": "a"}, {"name": "b", "at": [1, 2]}]}, problems)
         assert [p.name for p in plan.parts] == ["a", "b"] and plan.parts[0].shape == "rect" and plan.parts[1].at == ()
-        assert problems == ["plan.parts[0] は name のある可動部で指定", "plan.parts[1].shape は rect・circle・turn のどれか"]
+        assert problems == ["plan.parts[0] は name のある可動部で指定", "plan.parts[1].shape は rect・circle・turn・rail のどれか"]
         plan_of("{", problems)
         assert problems[-1] == "plan は平面図（JSON）で指定"
         # A list: parts without an outline (written by hand); ids made from their names.
@@ -305,7 +305,8 @@ def obs_layer(fake):
 
 def parts_layer(fake, geometry=""):
     types = {"OBS_ID": "esriFieldTypeString", "PART_ID": "esriFieldTypeString", "PART_NAME": "esriFieldTypeString",
-             "PART_STATE": "esriFieldTypeString", "PART_ANGLE": "esriFieldTypeDouble", "PART_VALUE": "esriFieldTypeDouble"}
+             "PART_STATE": "esriFieldTypeString", "PART_ANGLE": "esriFieldTypeDouble", "PART_VALUE": "esriFieldTypeDouble",
+             "PART_POS": "esriFieldTypeDouble"}
     return fake.add_layer(PARTS_URL, FakeLayer(types, geometry))
 
 
@@ -731,5 +732,141 @@ def test_the_analysis_and_the_data_chat_read_the_parts_table():
     assert suggest_join(parts, records) == ("OBS_ID", "OBS_ID")
     schema = schema_of(offered_tables(tables))
     shown = schema.of("obsPart")
-    assert [c for c, _ in shown.columns] == ["OBS_ID", "PART_NAME", "PART_STATE", "PART_ANGLE", "PART_VALUE"]
+    assert [c for c, _ in shown.columns] == ["OBS_ID", "PART_NAME", "PART_STATE", "PART_ANGLE", "PART_VALUE", "PART_POS"]
     assert "観測記録と記録IDで結ぶ" in shown.title
+
+
+# ---- 移動部品 (rail, 2026-12-23) ----------------------------------------------------------------------------------
+
+DOCK = "建物 > 造船ドック"
+#: A rail of 200 plan units with a corner: 100 to the right, then 100 down; 400 m long.
+CRANE = {"id": "crane", "name": "クレーン 1", "states": ["稼働", "停止"], "shape": "rail", "at": [0, 0, 100, 0, 100, 100],
+         "body": [20, 10], "arm": 40, "rest": 90, "stand": 25, "ends": ["陸側", ""], "length": 400,
+         "stops": [["格納位置", 50], ["", 3], ["外", 120]]}
+ROOF = {"id": "roof", "name": "移動屋根", "shape": "rail", "at": [0, 80, 100, 80], "ends": ["閉", "開"]}
+
+
+def crane():
+    return plan_of({"parts": [CRANE]}).parts[0]
+
+
+class TestRail:
+    def test_the_definition_is_kept_as_written(self):
+        problems: list[str] = []
+        plan = plan_of({"parts": [CRANE, ROOF, HATCH]}, problems)
+        d, roof, hatch = plan.parts
+        assert problems == [] and plan_of(plan_json(plan)) == plan
+        assert d.moves and d.turns and d.records() and not hatch.moves
+        assert d.stops == (("格納位置", 50.0),) and d.ends == ("陸側", "") and (d.body, d.arm, d.stand, d.length_m) == ((20.0, 10.0), 40.0, 25.0, 400.0)
+        assert d.summary() == "稼働・停止／位置／角度" and d.placed()
+        # Without states, a number or an arm its position is still recorded.
+        assert roof.records() and not roof.turns and roof.stand == 50.0 and roof.summary() == "位置"
+        # The corners written in pairs too; a rail without a length is laid out under the outline.
+        assert plan_of({"parts": [dict(ROOF, at=[[0, 80], [100, 80]])]}).parts[0].at == roof.at
+        nowhere = plan_of({"parts": [dict(ROOF, at=[5, 5, 5, 5])]}).parts[0]
+        assert not nowhere.placed()
+
+    def test_a_position_is_along_the_rail(self):
+        d = crane()
+        assert d.along(0) == (0.0, 0.0, 0.0) and d.along(25) == (50.0, 0.0, 0.0) and d.along(75) == (100.0, 50.0, 90.0)
+        assert d.along(100) == (100.0, 100.0, 90.0) and d.along() == d.along(25)
+        assert d.tip(0.0, 25) == pytest.approx((90.0, 0.0)) and d.tip(None, 25) == pytest.approx((50.0, 40.0))
+        for pos in (0, 10, 25, 60, 100):
+            assert d.nearest(*d.along(pos)[:2]) == pytest.approx(pos)
+        assert d.nearest(130, 50) == pytest.approx(75) and d.nearest(-20, -20) == 0.0
+
+    def test_the_named_places(self):
+        d = crane()
+        assert d.places() == [("陸側の端", 0.0), ("格納位置", 50.0)]
+        assert [d.place_at(p) for p in (0.4, 50.5, 51, 100)] == ["陸側の端", "格納位置", "", ""]
+        # Dragged: to a place near it, else whole %.
+        assert [d.snapped(p) for p in (1.2, 48.5, 52.3, 71.6, 104)] == [0.0, 50.0, 52.0, 72.0, 100.0]
+        assert plan_of({"parts": [ROOF]}).parts[0].places() == [("閉", 0.0), ("開", 100.0)]
+
+    def test_the_words_of_a_position(self):
+        from mikage.core.obs.parts import end_names, pos_note, pos_text, value_text
+
+        d, roof = crane(), plan_of({"parts": [ROOF]}).parts[0]
+        assert [pos_text(p, d) for p in (None, 65, 65.25, 50)] == ["", "65%（260 m）", "65.2%（261 m）", "格納位置（50%）"]
+        assert pos_text(65) == "65%" and pos_text(100, roof) == "開（100%）"
+        assert pos_note(65, d) == "陸側から 260 m（全長 400 m）" and pos_note(None, roof) == "0% 閉〜100% 開"
+        bare = replace(roof, ends=("", ""))
+        assert end_names(bare, "船首") == ("船尾側", "船首側") and end_names(replace(bare, at=(100.0, 80.0, 0.0, 80.0)), "船首") == ("船首側", "船尾側")
+        assert end_names(replace(bare, at=(0.0, 0.0, 0.0, 50.0))) == ("左側", "右側")
+        v = PartValue("crane", "クレーン 1", "稼働", 30.0, None, 65.0)
+        assert value_text(v, d) == "クレーン 1 稼働・65%（260 m）・右 30°"
+
+    def test_a_position_typed(self):
+        from mikage.core.obs.parts import read_pos
+
+        d, roof = crane(), plan_of({"parts": [ROOF]}).parts[0]
+        assert [read_pos(t, d) for t in ("", "65", " 65 % ", "６５％", "260 m", "格納位置", "陸側")] == [None, 65.0, 65.0, 65.0, 65.0, 50.0, 0.0]
+        assert read_pos("開", roof) == 100.0
+        for t, part in (("101", d), ("-1", d), ("401m", d), ("あ", d), ("20 m", roof)):
+            with pytest.raises(ValueError):
+                read_pos(t, part)
+
+    def test_two_on_one_rail_keep_one_rail(self):
+        from mikage.core.obs.parts import copied_part, on_rail
+
+        d = crane()
+        other = copied_part(d, [d.name])
+        assert other.name == "クレーン 2" and other.id != d.id and other.at == d.at and other.stand == 39.0
+        roof = plan_of({"parts": [ROOF]}).parts[0]
+        new = replace(d, at=(0.0, 10.0, 100.0, 10.0), length_m=300.0, stops=(("中央", 40.0),), stand=80.0, arm=0.0)
+        out = on_rail([d, other, roof], d, new)
+        assert out[0] == new and out[2] == roof
+        assert (out[1].at, out[1].length_m, out[1].stops) == (new.at, 300.0, new.stops) and (out[1].stand, out[1].arm) == (39.0, 40.0)
+
+    def test_what_is_a_change(self):
+        from mikage.core.obs.parts import change_text, changed, value_of
+
+        a, b, c = (PartValue("crane", "クレーン 1", "停止", None, None, p) for p in (30.0, 39.0, 40.0))
+        assert not changed(b, a) and changed(c, a) and not changed(replace(a, pos=None), c)
+        assert change_text(a, c, d=crane()) == "位置 30%（120 m）→40%（160 m）" and change_text(a, replace(c, state="稼働")) == "停止→稼働・位置 30%→40%"
+        assert value_of({"id": "crane", "name": "クレーン 1", "pos": 130}).pos == 100.0
+        assert value_of(json.loads(values_json([c]))[0]) == c
+
+    def test_the_shared_table_has_the_position(self):
+        fake = FakeEsri()
+        obs_layer(fake)
+        layer = parts_layer(fake)
+        v = PartValue("crane", "クレーン 1", "稼働", 30.0, None, 65.0)
+        store_of(fake).save([obs(id="r1", parts=(v,))])
+        assert layer.rows[0]["attributes"]["PART_POS"] == 65.0 and store_of(fake).load()[0].parts == (v,)
+
+    def test_a_table_without_the_column_keeps_the_rest_and_says_so(self):
+        fake = FakeEsri()
+        obs_layer(fake)
+        layer = parts_layer(fake)
+        del layer.types["PART_POS"]
+        store = store_of(fake)
+        with pytest.raises(PartsError) as raised:
+            store.save([obs(id="r1", parts=(PartValue("crane", "クレーン 1", "稼働", None, None, 65.0), PartValue("roof", "移動屋根", pos=10.0)))])
+        assert "移動部品の位置は保存不可" in str(raised.value) and "PART_POS" in str(raised.value) and "r1" in store.last_saved
+        assert rows(layer) == [["r1", "クレーン 1", "稼働", None]]
+        # Records without a position are saved as before.
+        store.save([obs(id="r2", object_id="B", parts=(PartValue("hatch1", "ハッチ 1", "開"),))])
+        assert len(layer.rows) == 2
+
+    def test_the_csv_is_written_and_read_back(self, book):
+        from mikage.core.obs import record_import as ri
+        from mikage.core.obs.csv import observations_csv
+        from mikage.core.obs.record_import import SourceRow
+
+        assert book.update_class(BIG, plan=plan_of({"parts": [CRANE, HATCH]})) == BIG
+        kind = " > ".join(BIG)
+        rec = book.submit(139.7, 35.6, FormValues(object="K1", kind=kind, parts=said(PartValue("crane", "クレーン 1", "稼働", 30.0, None, 65.0))))
+        head, line = observations_csv([book.record(rec.id)]).lstrip("\ufeff").strip().split("\r\n")
+        values = dict(zip(head.split(","), line.split(",")))
+        assert values["クレーン 1.位置（%）"] == "65.0"
+        columns = [*values, "ハッチ 1.位置（%）"]
+        mapping = ri.guess_mapping(columns)
+
+        def read(pos, hatch=""):
+            row = dict(values, **{"観測ID": "", "画像ID": "d2", "クレーン 1.位置（%）": pos, "ハッチ 1.位置（%）": hatch})
+            return ri.plan([SourceRow(1, row)], mapping, book.records, taxonomy=book.kept_taxonomy())[0]
+
+        assert read("12.5").record.parts == (PartValue("crane", "クレーン 1", "稼働", 30.0, None, 12.5),)
+        assert "クレーン 1の位置が数以外" in read("x").reason and "クレーン 1の位置が 0〜100% 以外" in read("120").reason
+        assert read("5", "10").warnings == ["ハッチ 1は移動部品以外（位置は取り込まない）"]

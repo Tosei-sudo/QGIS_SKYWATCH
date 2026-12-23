@@ -6,7 +6,8 @@ over a period:
   before marked;
 - 状態の推移: of one part, how many things were in each state per day or week, and how far each state's count of the
   latest day (week) is from 平常 (the 8 before it, core/dashboard.trends);
-- 変わった記録: when a thing's part changed (its state, its angle by 30° or more, its number).
+- 変わった記録: when a thing's part changed (its state, its position by 10% of its rail or more, its angle by
+  30° or more, its number).
 
 A thing counts once a step: its latest record in it (a record without a thing counts as itself). A record not saying
 the part's state is 記録なし; one of a thing whose own plan has no such part (`own`: an individual's, 2026-12-23) is
@@ -161,11 +162,12 @@ def part_changes(records: Iterable[Observation], defs: Sequence[PartDef], start:
                 continue
             before = was.get((o.object_id, d.id))
             if before is not None and changed(v, before, turn) and (start is None or time_of(o) >= start):
-                out.append(PartChange(o, d.name, before, v, change_text(before, v, turn)))
+                out.append(PartChange(o, d.name, before, v, change_text(before, v, turn, d)))
             # What the thing's next record is compared with: what this one says, and what it does not say kept.
             was[(o.object_id, d.id)] = PartValue(v.part_id, v.name, v.state or (before.state if before else ""),
                                                  v.angle if v.angle is not None else (before.angle if before else None),
-                                                 v.value if v.value is not None else (before.value if before else None))
+                                                 v.value if v.value is not None else (before.value if before else None),
+                                                 v.pos if v.pos is not None else (before.pos if before else None))
     out.reverse()
     return out
 

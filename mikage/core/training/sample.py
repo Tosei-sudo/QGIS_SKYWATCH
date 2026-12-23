@@ -340,7 +340,7 @@ TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, 
                    "PART_PLAN": {"type": S, "length": 4000}, "SPEC_FIELDS": {"type": S, "length": 4000}, "SORT_ORDER": I}
 #: 観測記録の可動部 (TBL_OBS_PART, 2026-12-01): a part of a record a row (a table: no shape).
 OBS_PART_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "PART_ID": {"type": S, "length": 64}, "PART_NAME": {"type": S, "length": 100},
-                   "PART_STATE": {"type": S, "length": 100}, "PART_ANGLE": D, "PART_VALUE": D}
+                   "PART_STATE": {"type": S, "length": 100}, "PART_ANGLE": D, "PART_VALUE": D, "PART_POS": D}
 #: 観測記録の確認 (TBL_OBS_REVIEW, 2026-12-05): the queue and record of the reviews (a table: no shape).
 OBS_REVIEW_FIELDS = {"REVIEW_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "AREA_ID": S, "AREA_NAME": S,
                      "AREA_SHAPE": {"type": S, "length": 4000}, "SUBJECT_USER": {"type": S, "length": 1000}, "STATE": {"type": S, "length": 20},

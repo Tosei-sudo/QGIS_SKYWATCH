@@ -129,6 +129,34 @@ def test_the_plan_editor_beside_the_class():
     dialog.close()
 
 
+def test_a_moving_part_beside_the_class():
+    """Two cranes on one rail: the individual has one of them, its rail moved."""
+    from mikage.ui.plan_editor import PlanEditorDialog
+
+    rail = {"shape": "rail", "at": [20, 20, 180, 20], "body": [20, 16], "arm": 24, "rest": 90}
+    base = plan_of({**PLAN, "parts": [{**rail, "id": "one", "name": "クレーン 1", "stand": 20}, {**rail, "id": "two", "name": "クレーン 2", "stand": 80}]})
+    own = plan_of({**PLAN, "parts": [{**rail, "id": "one", "name": "クレーン 1", "stand": 20, "at": [20, 40, 180, 40]}]})
+    dialog = PlanEditorDialog(own, "第一", "船首", "ship", state_sets(), base=base, base_name=KIND)
+    dialog.resize(1100, 700)
+    dialog.show()
+    QTest.qWait(50)
+    canvas = dialog.canvas
+    assert dialog.diff.text() == "変更 クレーン 1／なし クレーン 2"
+    # Pressed where the class has it (its box, its arm), not where its rail alone goes.
+    two = base.part("two")
+    assert canvas._gone_at(canvas.to_px(*two.center())) == canvas._gone_at(canvas.to_px(*two.tip(90))) == "two"
+    assert canvas._gone_at(canvas.to_px(*two.along(50)[:2])) == ""
+    # Back: on the rail as the individual has it, with the one that is on it.
+    dialog.choose("two")
+    dialog.grab()  # (painted: its rail and its box dashed)
+    dialog.restore_part()
+    assert names(dialog.parts) == ["クレーン 1", "クレーン 2"] and dialog.parts[0].at == dialog.parts[1].at == (20, 40, 180, 40)
+    # One as the class has it: its rail for both on it.
+    dialog.restore_part()
+    assert dialog.parts == list(base.parts) and not dialog.diff
+    dialog.close()
+
+
 def test_the_form_turns_to_the_individuals_plan_as_its_name_is_typed(plugin):
     p, iface, dock, layers, _ = plugin
     assert dock.book.set_taxonomy(TREE)

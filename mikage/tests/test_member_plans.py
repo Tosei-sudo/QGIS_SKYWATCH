@@ -93,6 +93,13 @@ def test_how_it_differs_from_its_class():
     assert [(p.name, w) for p, w in d.changed] == [("大ブーム", ("名前",))] and d.outline and d.text() == "変更 大ブーム／輪郭"
 
 
+def test_a_moving_part_differs_by_its_rail():
+    rail = {"id": "gantry", "name": "門型クレーン", "shape": "rail", "at": [10, 20, 90, 20], "stand": 50}
+    own = {**rail, "at": [10, 20, 90, 20, 90, 40], "arm": 20, "ends": ["陸側", "海側"], "length": 200, "stops": [["格納位置", 0]]}
+    [(_, what)] = plan_diff(plan_of({"parts": [own]}), plan_of({"parts": [rail]})).changed
+    assert what == ("位置・大きさ", "腕", "端の名前", "全長", "定位置")
+
+
 def test_parts_of_several_plans_together():
     joined = joined_parts([plan_of(PLAN).recorded(), plan_of(OWN).recorded()])
     assert names(joined) == ["ブーム", "ハッチ 1", "サイドランプ"]

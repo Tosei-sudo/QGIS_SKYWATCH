@@ -758,6 +758,8 @@ TABLES = (
         F("PART_STATE", "状態", "TEXT", 100, "state"),
         F("PART_ANGLE", "角度", "DOUBLE", None, "angle"),
         F("PART_VALUE", "数値", "DOUBLE", None, "value"),
+        # 移動部品 (2026-12-23): how far along its rail, 0–100 % from the rail's first end.
+        F("PART_POS", "レール上の位置（%）", "DOUBLE", None, "pos"),
     )),
     # 確認の流れ (2026-12-05 tsudo, 観測記録の品質保証): 画像 × 地域の確認待ち、確認者・指摘（目先の画像だけ: 統合・同定・あとの修正は確認しない）.
     Table("TBL_OBS_REVIEW", "観測記録の確認", None, writable=True, setting="observationStores[].reviews", fields=(

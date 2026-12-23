@@ -1,8 +1,9 @@
 """
 記録フォームの「可動部」 (作り直し 2026-12-01; core/obs/parts.py): the plan of the record's class (ui/plan_view.py).
 A part pressed is chosen, pressed again goes to its next state (then 記録なし); a turning part's tip dragged sets its
-angle (from the thing's front). Under the plan, the chosen part's states as buttons (and 記録なし), its angle and its
-number typed, what the thing's record before said of it; then all the parts in a table (部品・今回・前回).
+angle (from the thing's front); a moving part (移動部品, 2026-12-23) dragged along its rail sets its position. Under the
+plan, the chosen part's states as buttons (and 記録なし), its position (typed in % or metres, or one of the rail's named
+places pressed), its angle and its number typed, what the thing's record before said of it; then all the parts in a table (部品・今回・前回).
 
 With the thing's record before (継続 from the form; the list's 継続 and 「すべて継続」 copy them as they are since
 2026-12-17), its values are filled in; a part changed from it is marked 「!」, counted at the top, with 「前回と同じ」.
@@ -20,7 +21,8 @@ from qgis.PyQt.QtWidgets import (
 
 from . import theme
 from ..core.obs.api import (
-    PartDef, PartValue, Plan, angle_text, js_round, match_parts as match, part_changed, part_text as value_text, read_angle,
+    PartDef, PartValue, Plan, angle_text, js_round, match_parts as match, part_changed, part_text as value_text, pos_note, read_angle,
+    read_pos,
 )
 from ..core.util import read_number
 from .docks import plain_label, plain_tip
@@ -66,11 +68,12 @@ class PartsEditor(QWidget):
         self.changed_label.hide()
         outer.addWidget(self.changed_label)
         self.plan_view = PlanView(interactive=True)
-        self.plan_view.setToolTip(self.tr("部品を押して選び、もう一度押すと次の状態。回る部品は先端をドラッグして角度。"
+        self.plan_view.setToolTip(self.tr("部品を押して選び、もう一度押すと次の状態。回る部品は先端をドラッグして角度。移動部品はレールに沿ってドラッグして位置。"
                                           "キー: ←→ 部品、Space 次の状態、1〜9 状態、0 記録なし"))
         self.plan_view.picked.connect(self.choose)
         self.plan_view.stepped.connect(self.step)
         self.plan_view.turned.connect(self._dragged)
+        self.plan_view.slid.connect(self._slid)
         self.plan_view.keyed.connect(self.set_state)
         outer.addWidget(self.plan_view)
         # The chosen part: its states, its angle, its number, what was said before.
@@ -81,6 +84,24 @@ class PartsEditor(QWidget):
         self.chips_box = QWidget()
         self.chips = FlowLayout(self.chips_box)
         cl.addWidget(self.chips_box)
+        # A moving part's position on its rail, and the rail's named places (定位置) to press.
+        self.pos_row = QWidget()
+        pr = QHBoxLayout(self.pos_row)
+        pr.setContentsMargins(0, 0, 0, 0)
+        pr.addWidget(QLabel(self.tr("位置")))
+        self.pos_input = QLineEdit()
+        self.pos_input.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 10)
+        self.pos_input.textEdited.connect(lambda _t: self._typed())
+        pr.addWidget(self.pos_input)
+        pr.addWidget(QLabel("%"))
+        self.pos_text = plain_label(QLabel())
+        self.pos_text.setWordWrap(True)
+        theme.tint(self.pos_text, "color: #57606a;")
+        pr.addWidget(self.pos_text, 1)
+        cl.addWidget(self.pos_row)
+        self.places_box = QWidget()
+        self.places = FlowLayout(self.places_box)
+        cl.addWidget(self.places_box)
         self.angle_row = QWidget()
         ar = QHBoxLayout(self.angle_row)
         ar.setContentsMargins(0, 0, 0, 0)
@@ -172,7 +193,7 @@ class PartsEditor(QWidget):
     def _render(self) -> None:
         """The plan's values, the chosen part's inputs, the table and the count of changes."""
         changed = self._changed_ids()
-        self.plan_view.set_values(self.current, changed)
+        self.plan_view.set_values(self.current, changed, self.before)
         when = f" {self.previous_when}" if self.previous_when else ""
         self.changed_label.setText(self.tr("前回{w}から変わった {n}").format(w=when, n=len(changed)) if changed else "")
         self.changed_label.setVisible(bool(changed))
@@ -198,6 +219,10 @@ class PartsEditor(QWidget):
                 self.chips.addWidget(self._chip(d, s, s == state, f"{i + 1}"))
             self.chips.addWidget(self._chip(d, "", not state, "0"))
         self._filling = True
+        self.pos_row.setVisible(d.moves)
+        if d.moves and not self.pos_input.hasFocus():
+            self.pos_input.setText(_number_text(v.pos) if v is not None and v.pos is not None else "")
+        self._render_pos(d, v)
         self.angle_row.setVisible(d.turns)
         if d.turns:
             if not self.angle_input.hasFocus():
@@ -215,6 +240,31 @@ class PartsEditor(QWidget):
         when = f" {self.previous_when}" if self.previous_when else ""
         self.before_label.setText(self.tr("前回{w}: {v}").format(w=when, v=value_text(b, d, with_name=False)) if b is not None else "")
         self.before_label.setVisible(b is not None)
+
+    def _render_pos(self, d: PartDef, v: Optional[PartValue]) -> None:
+        """What is said beside a moving part's position, and the rail's named places (the one it is at pressed)."""
+        self.places.clear()
+        places = d.places() if d.moves else []
+        self.places_box.setVisible(bool(places))
+        if not d.moves:
+            return
+        pos = v.pos if v is not None else None
+        self.pos_text.setText(pos_note(pos, d, self.front))
+        self.pos_input.setToolTip(self.tr("レールの端からの位置（0〜100%）。") + (
+            self.tr("「156 m」のように m でも入力可能。") if d.length_m > 0 else "") + self.tr("平面図で部品をドラッグしても入る"))
+        if not places:
+            return
+        self.places.addWidget(QLabel(self.tr("定位置")))
+        at = d.place_at(pos) if pos is not None else ""
+        for name, place in places:
+            b = QToolButton()
+            b.setText(name)
+            b.setCheckable(True)
+            b.setChecked(name == at)
+            b.setToolTip(plain_tip(self.tr("{p}: {s}（{n}%）").format(p=d.name, s=name, n=_number_text(place))))
+            # Pressed again: no position.
+            b.clicked.connect(lambda on=False, pid=d.id, x=place: self.set_pos(pid, x if on else None))
+            self.places.addWidget(b)
 
     def _chip(self, d: PartDef, state: str, on: bool, key: str) -> QToolButton:
         b = QToolButton()
@@ -279,10 +329,10 @@ class PartsEditor(QWidget):
         now = v.state if v is not None else ""
         self.set_state(part_id, order[(order.index(now) + 1) % len(order)] if now in order else order[0])
 
-    def _put(self, d: PartDef, state: Optional[str] = None, angle=..., value=...) -> None:
+    def _put(self, d: PartDef, state: Optional[str] = None, angle=..., value=..., pos=...) -> None:
         v = self.current.get(d.id) or PartValue(d.id, d.name)
         v = PartValue(d.id, d.name, v.state if state is None else state, v.angle if angle is ... else angle,
-                      v.value if value is ... else value)
+                      v.value if value is ... else value, v.pos if pos is ... else pos)
         if v.says():
             self.current[d.id] = v
         else:
@@ -308,14 +358,35 @@ class PartsEditor(QWidget):
         self._render()
         self._changed()
 
+    def _slid(self, part_id: str, pos: float) -> None:
+        self.set_pos(part_id, pos)
+
+    def set_pos(self, part_id: str, pos: Optional[float]) -> None:
+        """A moving part's position (dragged, a named place pressed; None 記録なし)."""
+        d = self._part(part_id)
+        if d is None or not d.moves:
+            return
+        if self.pos_input.hasFocus():
+            self.pos_input.clearFocus()  # (what is typed there is not kept over what is dragged)
+        self.chosen = part_id
+        self.plan_view.set_chosen(part_id)
+        self._put(d, pos=pos)
+        self._render()
+        self._changed()
+
     def _typed(self) -> None:
-        """The angle or the number typed (one that cannot be read is said when saving)."""
+        """The position, the angle or the number typed (one that cannot be read is said when saving)."""
         if self._filling:
             return
         d = self._part(self.chosen)
         if d is None:
             return
-        angle = value = ...
+        angle = value = pos = ...
+        if d.moves:
+            try:
+                pos = read_pos(self.pos_input.text(), d)
+            except ValueError:
+                pos = ...
         if d.turns:
             try:
                 angle = read_angle(self.angle_input.text())
@@ -326,10 +397,11 @@ class PartsEditor(QWidget):
                 value = read_number(self.value_input.text())
             except ValueError:
                 value = ...
-        self._put(d, angle=angle, value=value)
+        self._put(d, angle=angle, value=value, pos=pos)
         changed = self._changed_ids()
-        self.plan_view.set_values(self.current, changed)
+        self.plan_view.set_values(self.current, changed, self.before)
         v = self.current.get(d.id)
+        self._render_pos(d, v)
         if d.turns:
             self.angle_text.setText(angle_text(v.angle, self.front) if v is not None and v.angle is not None else "")
         when = f" {self.previous_when}" if self.previous_when else ""
@@ -349,10 +421,17 @@ class PartsEditor(QWidget):
         self._changed()
 
     def unreadable(self) -> Optional[tuple[QLineEdit, str]]:
-        """The chosen part's angle or number typed that cannot be read (its box and what to say), else None."""
+        """The chosen part's position, angle or number typed that cannot be read (its box and what to say), else None."""
         d = self._part(self.chosen)
         if d is None or self.isHidden():
             return None
+        if d.moves and self.pos_input.text().strip():
+            try:
+                read_pos(self.pos_input.text(), d)
+            except ValueError:
+                return self.pos_input, (self.tr("{p}の位置は 0〜100 の数字（「156 m」なども可、全長 {m} m まで）で入力（「{t}」は読み込み不可）")
+                                        if d.length_m > 0 else self.tr("{p}の位置は 0〜100 の数字で入力（「{t}」は読み込み不可）")).format(
+                    p=d.name, t=self.pos_input.text().strip(), m=_number_text(d.length_m))
         if d.turns and self.angle_input.text().strip():
             try:
                 read_angle(self.angle_input.text())
