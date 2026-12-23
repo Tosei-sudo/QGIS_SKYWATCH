@@ -65,7 +65,7 @@ IMAGE_FILE = "satobs/imageFile"
 #: 衛星名: the catalog's 「センサー」 (catalog_io), and the one typed for an image that does not say (「衛星不明（入力）」).
 SATELLITE = "satobs/satellite"
 SATELLITE_TYPED = "satobs/satelliteTyped"
-#: 機密区分 by the settings' name (what its catalog says, `CatalogRecord.level`), and the catalog it was opened from.
+#: 機密区分, a level's name or code (what its catalog says, `CatalogRecord.level`), and the catalog it was opened from.
 LEVEL = "satobs/securityLevel"
 CATALOG_URL = "satobs/catalogUrl"
 #: Set from the layer panel's 「観測記録の画像にする」: "1" an image to record on, "0" a background (unset: by its time).
@@ -342,10 +342,10 @@ def image_satellite(layer: QgsMapLayer, lookup: Optional[SatelliteLookup] = None
 
 
 def image_level(layer: QgsMapLayer) -> str:
-    """機密区分 of an image opened from a catalog, by name (core/classification.image_name); '' for one opened otherwise."""
+    """機密区分 of an image opened from a catalog (core/classification.image_value); '' for one opened otherwise."""
     if not layer.customProperty(CATALOG_URL):
         return ""
-    return classification.image_name(layer.customProperty(LEVEL))
+    return classification.image_value(layer.customProperty(LEVEL))
 
 
 def set_typed_satellite(layer: QgsMapLayer, name: str) -> None:

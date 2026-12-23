@@ -20,7 +20,13 @@ without `classification` nothing is shown at all, as before. Nothing here
 keeps anyone from reading or saving: it shows and records, no more.
 
 One item's own level (1件ごと, tsudo 2026-12-23 「観測記録にも」): the column
-SECURITY_LEVEL, a level's name, empty for its table's.
+SECURITY_LEVEL, a level's code (its name for one without: `Level.value`),
+empty for its table's. What a person sees is always its name (`own`,
+`label`), and a file's column by its format the name, the English or the
+code (tsudo 2026-12-24 「区分の登録、符号だけにして、表示のとき読み替え」,
+「書式ごとに決める」): `levels` is the 対照表, so a level may be renamed
+without touching what is recorded. A value read in is known by any of the
+three (`find`).
 
 - an image (TBL_IMAGE_CATALOG): what its catalog says, lower than the table's
   too (`of_image`); MIKAGE only reads it. A catalog with other words for the
@@ -42,7 +48,7 @@ from __future__ import annotations
 import os
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Optional
 
 from .util import is_record
@@ -74,6 +80,10 @@ class Level:
     note: str = ""
     #: Its place in the list, the lowest 0.
     rank: int = 0
+    #: What SECURITY_LEVEL holds for it ('' : its name).
+    code: str = ""
+    #: Its name in English ('' : none; a file's English column has its name then, never nothing).
+    en: str = ""
 
     @property
     def shown(self) -> bool:
@@ -84,6 +94,20 @@ class Level:
         """The text's colour on the level's: white, or black on a light one."""
         r, g, b = (int(self.color[i:i + 2], 16) for i in (1, 3, 5))
         return "#ffffff" if 0.299 * r + 0.587 * g + 0.114 * b < 150 else "#111111"
+
+    @property
+    def value(self) -> str:
+        """What a record's SECURITY_LEVEL holds: its code, or its name."""
+        return self.code or self.name
+
+    @property
+    def keys(self) -> set[str]:
+        """What it is known by in a value read in or a setting: its name, code and English."""
+        return {k for k in (_key(self.name), _key(self.code), _key(self.en)) if k}
+
+    def said(self, words: str = "name") -> str:
+        """It in a file's column: by its "name", its "en" or its "code" (its name when it has none)."""
+        return {"en": self.en, "code": self.code}.get(words) or self.name
 
     @property
     def line(self) -> str:
@@ -105,17 +129,20 @@ class Classification:
     def __bool__(self) -> bool:
         return bool(self.levels)
 
-    def named(self, name: Any) -> Optional[Level]:
-        """The level of that name; the highest for a name not in the list; None for an empty one (or without levels)."""
-        key = _key(name)
-        if not key or not self.levels:
+    def find(self, value: Any) -> Optional[Level]:
+        """The level of that name, code or English; None for one not in the list."""
+        key = _key(value)
+        return next((v for v in self.levels if key in v.keys), None) if key else None
+
+    def named(self, value: Any) -> Optional[Level]:
+        """As `find`, but the highest for a value not in the list; None for an empty one (or without levels)."""
+        if not _key(value) or not self.levels:
             return None
-        return next((v for v in self.levels if _key(v.name) == key), self.levels[-1])
+        return self.find(value) or self.levels[-1]
 
     def unknown(self, name: Any) -> str:
-        """What to say of a name read in with a record that is not among the levels ('' for one that is, or an empty one)."""
-        key = _key(name)
-        if not key or not self.levels or any(_key(v.name) == key for v in self.levels):
+        """What to say of a value read in with a record that is not among the levels ('' for one that is, or an empty one)."""
+        if not _key(name) or not self.levels or self.find(name) is not None:
             return ""
         return f"機密区分「{name}」は区分（{'・'.join(v.name for v in self.levels)}）になし。いちばん高い「{self.levels[-1].name}」で登録"
 
@@ -152,9 +179,9 @@ class Classification:
 class Words:
     """
     An image catalog's own words for the levels (`imageCatalogs[].securityLevel`, tsudo 2026-12-24 「外部のやつもあるから、
-    コンフィグで読み替え」): its values (S・C・U, 1・2・3) by the settings' names, and the level of an image it gives none.
+    コンフィグで読み替え」): its values (S・C・U, 1・2・3) by the settings' names or codes, and the level of an image it gives none.
     """
-    #: The catalog's value → the level's name; the values are compared as the names are (`_key`).
+    #: The catalog's value → the level's name (or code); the values are compared as the names are (`_key`).
     values: Mapping[str, str] = field(default_factory=dict)
     #: An image without a value (an empty one, or a catalog without such a column); '' : its table's.
     default: str = ""
@@ -264,29 +291,57 @@ def of_images(names: Iterable[Any]) -> Optional[Level]:
     return highest(_current.of_image(n) for n in set(names))
 
 
-def image_name(name: Any) -> str:
-    """The level's name an image read from its catalog has (`name`: its column's; as it is without `classification`)."""
+def label(value: Any) -> str:
+    """A SECURITY_LEVEL as a person sees it: the level's name (one not among them, and without `classification`: as it is)."""
+    level = _current.find(value)
+    return level.name if level is not None else str(value or "").strip()
+
+
+def row_label(roles: Mapping[str, Any], words: Words = AS_WRITTEN, settings: Optional[Classification] = None) -> Optional[Callable[[Any], Any]]:
+    """
+    For a table read as it is (the SQL of データ分析 and ミカゲと話す): what puts the values of its SECURITY_LEVEL (`roles`) as a
+    person sees them, by the levels' names, whichever way they are written (a code, the English, a catalog's own word: `words`),
+    so that a row of a code and one of a name count as the same. An empty value and one not among the levels stay as they are.
+    None where nothing needs it. The server holds other texts: conditions and keys on the column are not sent to it
+    (core/analysis_plan.py; the page of 統合データ分析 does the same, its src/core/classification.ts).
+    """
+    s = settings if settings is not None else _current
+    if not roles.get("securityLevel") or not s or not (words.values or any(v.code or v.en for v in s.levels)):
+        return None
+
+    def say(value: Any) -> Any:
+        if value is None or not str(value).strip():
+            return value
+        name = words.name_of(str(value))
+        level = s.find(name)
+        return level.name if level is not None else name
+
+    return say
+
+
+def image_value(name: Any) -> str:
+    """The SECURITY_LEVEL of an image read from its catalog (`name`: its column's; as it is without `classification`)."""
     level = _current.of_image(name)
-    return level.name if level is not None else str(name or "").strip()
+    return level.value if level is not None else str(name or "").strip()
 
 
-def highest_name(names: Iterable[Any]) -> str:
-    """The highest of some levels' names ('' of none; without `classification`: the first)."""
+def highest_value(names: Iterable[Any]) -> str:
+    """The highest of some SECURITY_LEVELs ('' of none; without `classification`: the first)."""
     given = [str(n).strip() for n in names if n and str(n).strip()]
     level = highest(_current.named(n) for n in given)
-    return level.name if level is not None else given[0] if given else ""
+    return level.value if level is not None else given[0] if given else ""
 
 
 def kept(table: str, own: str, *names: Any) -> str:
     """The SECURITY_LEVEL a record of `table` is saved with: never below the table's nor `names`' (as it is without `classification`)."""
     level = _current.of_item(table, own, *names)
-    return level.name if level is not None else own
+    return level.value if level is not None else own
 
 
-def own(table: str, name: str) -> str:
-    """The level's name an item of `table` is written out with (its own, else its table's)."""
+def own(table: str, name: str, words: str = "name") -> str:
+    """The level an item of `table` is shown or written out with (its own, else its table's), in those words (`Level.said`)."""
     level = _current.of_item(table, name)
-    return level.name if level is not None else name
+    return level.said(words) if level is not None else name
 
 
 _held: dict[str, Level] = {}
@@ -329,13 +384,15 @@ def _level_of(value: Any, at: str, rank: int, problems: list[str]) -> Optional[L
     value = {"name": value} if isinstance(value, str) else value
     name = value.get("name") if is_record(value) else None
     if not isinstance(name, str) or not name.strip():
-        problems.append(f"{at} は区分の名前（文字列）か {{ name, mark, color, note }} で指定")
+        problems.append(f"{at} は区分の名前（文字列）か {{ code, name, en, mark, color, note }} で指定")
         return None
     out: dict[str, Any] = {"name": name.strip(), "rank": rank}
-    for key in ("mark", "note"):
+    for key in ("code", "en", "mark", "note"):
         v = value.get(key)
         if v is None:
             continue
+        if key == "code" and isinstance(v, int) and not isinstance(v, bool):
+            v = str(v)
         if isinstance(v, str):
             out[key] = " ".join(v.split())
         else:
@@ -353,7 +410,7 @@ def _level_of(value: Any, at: str, rank: int, problems: list[str]) -> Optional[L
 
 
 def classification_of(value: Any, problems: list[str]) -> Classification:
-    """`classification`: { levels: [{ name, mark, color, note }], default, tables: { TBL_…: name }, qgisBar } (false: none)."""
+    """`classification`: { levels: [{ code, name, en, mark, color, note }], default, tables: { TBL_…: name or code }, qgisBar } (false: none)."""
     if value is None or value is False:
         return NONE
     if not is_record(value) or not isinstance(value.get("levels"), list):
@@ -367,16 +424,30 @@ def classification_of(value: Any, problems: list[str]) -> Classification:
         if any(_key(x.name) == _key(level.name) for x in levels):
             problems.append(f"classification.levels の「{level.name}」が重複")
             continue
+        for key, word in (("code", "符号"), ("en", "英語")):
+            mine = getattr(level, key)
+            other = next((x for x in levels if _key(mine) in x.keys), None) if mine else None
+            if other is not None:
+                problems.append(f"classification.levels の「{level.name}」の {key}（{word}）「{mine}」が「{other.name}」と重複。使わない")
+                level = replace(level, **{key: ""})
+        clash = next((x for x in levels if _key(level.name) in x.keys), None)
+        if clash is not None:
+            problems.append(f"classification.levels の「{level.name}」が「{clash.name}」の符号か英語と重複")
+            continue
         levels.append(level)
     if not levels:
         problems.append("classification.levels に区分なし")
         return NONE
-    names = {_key(x.name): x for x in levels}
+    for key, said in (("code", "符号）なし。この区分は名前のまま登録する"), ("en", "英語）なし。書き出しの英語の列には日本語の名前を書く")):
+        without = [x.name for x in levels if not getattr(x, key)]
+        if without and len(without) < len(levels):
+            problems.append(f"classification.levels の{'・'.join(f'「{n}」' for n in without)}に {key}（{said}")
+    names = {k: x for x in reversed(levels) for k in x.keys}
 
     def named(name: Any, at: str) -> Level:
         found = names.get(_key(name)) if isinstance(name, str) else None
         if found is None:
-            problems.append(f"{at} は levels の名前（{'・'.join(x.name for x in levels)}）で指定。いちばん高い「{levels[-1].name}」として扱う")
+            problems.append(f"{at} は levels の名前か符号（{'・'.join(x.name for x in levels)}）で指定。いちばん高い「{levels[-1].name}」として扱う")
         return found or levels[-1]
 
     default = named(value.get("default"), "classification.default")
@@ -429,8 +500,7 @@ def words_problems(settings: Classification, words: Words, at: str) -> list[str]
         return []
     if not settings:
         return [f"{at} は classification（機密区分の表示）がないため使わない"]
-    names = {_key(v.name) for v in settings.levels}
     said = [(f"{at}.values の「{word}」", name) for word, name in words.values.items()]
     said += [(f"{at}.default", words.default)] if words.default else []
-    return [f"{where} は classification.levels の名前（{'・'.join(v.name for v in settings.levels)}）で指定。いちばん高い「{settings.levels[-1].name}」として扱う"
-            for where, name in said if _key(name) not in names]
+    return [f"{where} は classification.levels の名前か符号（{'・'.join(v.name for v in settings.levels)}）で指定。いちばん高い「{settings.levels[-1].name}」として扱う"
+            for where, name in said if settings.find(name) is None]

@@ -906,16 +906,16 @@ class FormPart:
             image = editing.image_id if editing is not None else self._form_image.id if self._form_image is not None else ""
             floor = classification.current().named(book.level_floor(image, editing))
             for v in levels[floor.rank if floor is not None else 0:]:
-                self.level_select.addItem(v.name, v.name)
+                self.level_select.addItem(v.name, v.value)
             own = classification.current().named(editing.level) if editing is not None else None
-            self.level_select.setCurrentIndex(max(0, self.level_select.findData(own.name) if own is not None else 0))
+            self.level_select.setCurrentIndex(max(0, self.level_select.findData(own.value) if own is not None else 0))
             self._level_opened = self.level_select.currentData() or ""
         self.level_select.blockSignals(False)
         self._render_level()
 
-    def _choose_level(self, name: str) -> None:
+    def _choose_level(self, value: str) -> None:
         """A level said before (a form opened again), when it may still be chosen."""
-        i = self.level_select.findData(name) if name else -1
+        i = self.level_select.findData(value) if value else -1
         if i >= 0:
             self.level_select.setCurrentIndex(i)
 

@@ -26,7 +26,7 @@ from ..events import (
     CLOSED, OPEN, STATUSES, TYPE_LABELS, TYPES, Event, EventSettings, LinkItem, add_links, event_of, load_events, load_links,
     new_event, remove_links, save_event, set_status,
 )
-from ..classification import highest_name
+from ..classification import highest_value
 from ..esri import quote
 from .common import Ask, InputError, wrote
 from ..util import is_number, js_string, ms_of
@@ -231,7 +231,7 @@ def items_of(ask: Ask, value: Any) -> list[LinkItem]:
         source = next((u for u in known if layer and _same_url(u, layer)), known[0] if known else "")
         t_ms = ms_of(x.get("time")) if x.get("time") not in (None, "") else None
         out.setdefault((t, i), LinkItem(t, i, label=_text(x.get("label")) or i, time=t_ms, source=source,
-                                         level=highest_name([_level_said(config, t, layer, _text(x.get("level"), 64)), _level_here(book, t, i)])))
+                                         level=highest_value([_level_said(config, t, layer, _text(x.get("level"), 64)), _level_here(book, t, i)])))
     if len(out) > MAX_ITEMS:
         raise InputError(f"紐付けは 1 回に {MAX_ITEMS} 件まで")
     return list(out.values())

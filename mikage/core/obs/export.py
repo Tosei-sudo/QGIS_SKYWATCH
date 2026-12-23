@@ -71,8 +71,9 @@ RECORD_SOURCES = (
     "readKind",
     # 確認の状態 (2026-12-05): 作業中・確認待ち・差し戻し・確認済み ('' kept before the reviews).
     "reviewState",
-    # 機密区分 (2026-12-23): its level's name (its table's when it has none of its own; '' without `classification`).
-    "securityLevel",
+    # 機密区分 (2026-12-23): its level's name (its table's when it has none of its own; '' without `classification`), its
+    # English and its code (tsudo 2026-12-24 「書式ごとに決める」; its name where the settings give it none).
+    "securityLevel", "securityLevel.en", "securityLevel.code",
     # 可動部 (core/obs/parts.py, 2026-12-01): JSON an array of {id, name, state, angle, value}; CSV 「ブーム 起立・右 30°／ランプ 上げ」.
     "parts",
     # 候補の種別 (core/obs/candidates.py, 2026-12-10): their names (あさぎり型・むらさめ型; JSON an array of {kind, classId,
@@ -557,6 +558,8 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
         "satellite": o.satellite or "", "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
         "classId": o.class_id or "", "memberId": o.member_id or "", "reviewState": o.review_state or "",
         "securityLevel": classification.own("TBL_OBSERVATION", o.level),
+        "securityLevel.en": classification.own("TBL_OBSERVATION", o.level, "en"),
+        "securityLevel.code": classification.own("TBL_OBSERVATION", o.level, "code"),
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",
         "aiScore": o.ai.score if o.ai else None, "aiModel": o.ai.model if o.ai else "", "aiDetectedAt": o.ai.detected_at if o.ai else None,
         "aiContinuation": o.ai.continuation if o.ai else "",

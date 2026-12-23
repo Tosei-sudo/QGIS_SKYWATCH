@@ -135,7 +135,7 @@ class HandoverData:
     problems: Sequence[str] = ()
     #: The ids of the records that are 不在, not 消失 (ObservationBook.away_of, 2026-12-18); None: from `records` alone.
     away: Optional[Collection[str]] = None
-    #: 機密区分 of the images open (their levels' names), and of what else the memo was made of.
+    #: 機密区分 of the images open (their levels' values), and of what else the memo was made of.
     levels: Sequence[str] = ()
 
 
@@ -311,7 +311,7 @@ def keep_memo(client: EsriClient, table: EsriSource, text: str, d: HandoverData,
               f["writtenBy"]: d.user}
     level = level_of(d)
     if level is not None:
-        values[f["securityLevel"]] = level.name
+        values[f["securityLevel"]] = level.value
     cut = []
     for k, v in values.items():
         n = lengths.get(k)

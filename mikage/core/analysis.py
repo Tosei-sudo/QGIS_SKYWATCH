@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from . import time_display
+from . import classification, time_display
 from .errors import Coded
 from .util import formula_safe
 
@@ -160,6 +160,8 @@ class Table:
     where: Optional[str] = None
     #: Attribute names by role.
     roles: dict[str, str] = field(default_factory=dict)
+    #: An image catalog's own words for the levels (`imageCatalogs[].securityLevel`).
+    level_words: classification.Words = classification.AS_WRITTEN
     #: The project layer's id.
     layer_id: str = ""
     #: Whether it has shapes (None: not known until read).
@@ -248,7 +250,8 @@ def esri_tables(config: Any) -> list[Table]:
         name = unique_name(base, taken)
         title = f"{what}（{label}）" if label and label != what else what
         out.append(Table(name=name, title=title, source="esri", kind=kind, url=entry.url,
-                         where=getattr(entry, "where", None) or None, roles=roles))
+                         where=getattr(entry, "where", None) or None, roles=roles,
+                         level_words=getattr(entry, "words", None) or classification.AS_WRITTEN))
     return out
 
 
@@ -583,6 +586,7 @@ def read_esri(client: Any, table: Table, where: str = "", shape: bool = False, l
         raise AnalysisError(f"{table.name} の取得に失敗: {error.message}", code=error.code, detail=error.detail) from None
     table.spatial = bool(info.geometry_type)
     dates = {f["name"] for f in layer_fields if str(f.get("type", "")).lower() == "esrifieldtypedate"}
+    level = classification.row_label(table.roles, table.level_words)
     rows = []
     for f in features:
         a = f.get("attributes") or {}
@@ -592,6 +596,8 @@ def read_esri(client: Any, table: Table, where: str = "", shape: bool = False, l
                 row.append(esri_wkt(f.get("geometry")))
             elif c.name in dates:
                 row.append(local_time(a.get(c.name)))
+            elif level is not None and c.role == "securityLevel":
+                row.append(level(a.get(c.name)))
             else:
                 row.append(a.get(c.name))
         rows.append(row)

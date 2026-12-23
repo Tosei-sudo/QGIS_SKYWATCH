@@ -317,7 +317,7 @@ class TablePart:
         if levels and book.keeps_level():
             lowest = classification.current().of_table("TBL_OBSERVATION")
             fields.append(BulkField("level", self.tr("機密区分"), choices=[v.name for v in levels[lowest.rank if lowest else 0:]],
-                                    value=classification.kept("TBL_OBSERVATION", first.level),
+                                    value=classification.own("TBL_OBSERVATION", first.level),
                                     tip=self.tr("画像と表の区分より下にはならない（それより低い区分を選ぶと、画像の区分）")))
         if book.keeps_quantity():
             many = quantity_of(first)

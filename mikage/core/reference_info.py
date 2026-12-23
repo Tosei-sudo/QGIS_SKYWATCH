@@ -99,7 +99,7 @@ class ReferenceInfo:
     created_at: Optional[int] = None
     updated_by: str = ""
     updated_at: Optional[int] = None
-    #: 機密区分 (a level's name, core/classification.py; '' its table's): chosen in the form, never below the table's.
+    #: 機密区分 (a level's code or name, core/classification.py; '' its table's): chosen in the form, never below the table's.
     level: str = ""
 
     @property

@@ -62,7 +62,7 @@ class CatalogRecord:
     #: The same image in the other versions of its catalog's `group` (core/catalog/cross.py merges them; this
     #: record is the version opened, its empty roles filled from them).
     other_versions: list["CatalogRecord"] = field(default_factory=list, repr=False)
-    #: 機密区分 by the settings' name, read from its catalog's word for it (`fields.securityLevel`, `CatalogConfig.words`);
+    #: 機密区分 (a level's name or code), read from its catalog's word for it (`fields.securityLevel`, `CatalogConfig.words`);
     #: '' none: the table's (core/classification.of_image).
     level: str = ""
 
@@ -164,7 +164,7 @@ def records_by_ids(client: EsriClient, catalog: CatalogConfig, ids: Sequence[str
 def image_levels(client: EsriClient, catalogs: Sequence[CatalogConfig], ids: Sequence[str],
                  token: Optional[str] = None) -> dict[str, str]:
     """
-    機密区分 of images by id, by name (core/classification.image_name), as the catalogs that say it (`says_level`)
+    機密区分 of images by id (core/classification.image_value), as the catalogs that say it (`says_level`)
     have it; those of a catalog that cannot be read: the highest level. For records of images not open (取り込み).
     """
     levels = classification.current().levels
@@ -173,11 +173,11 @@ def image_levels(client: EsriClient, catalogs: Sequence[CatalogConfig], ids: Seq
         if not catalog.says_level:
             continue
         try:
-            found = {r.id: classification.image_name(r.level) for r in records_by_ids(client, catalog, ids, token)}
+            found = {r.id: classification.image_value(r.level) for r in records_by_ids(client, catalog, ids, token)}
         except EsriError:
-            found = {i: levels[-1].name for i in ids if i}
+            found = {i: levels[-1].value for i in ids if i}
         for i, name in found.items():
-            out[i] = classification.highest_name([out.get(i, ""), name])
+            out[i] = classification.highest_value([out.get(i, ""), name])
     return out
 
 
@@ -445,7 +445,7 @@ def catalog_info(record: CatalogRecord, catalog: CatalogConfig) -> list[tuple[st
     if f.get("azimuth") and record.azimuth is not None:
         rows.append((catalog.label_of("azimuth"), f"{js_string(record.azimuth)}°"))
     if record.level:
-        rows.append((catalog.label_of("securityLevel"), record.level))
+        rows.append((catalog.label_of("securityLevel"), classification.label(record.level)))
     for c in catalog.columns:
         v = record.attributes.get(c["field"])
         if v is not None and v != "":
@@ -483,7 +483,7 @@ def cell_text(record: CatalogRecord, key: str) -> str:
     if key in ("id", "sensor"):
         return getattr(record, key)
     if key == "securityLevel":
-        return record.level
+        return classification.label(record.level)
     v = column_value(record, key)
     return "" if v is None else js_string(v)
 
@@ -539,7 +539,7 @@ def listed_image(record: CatalogRecord):
     if not record.id:
         return None
     return ListedImage(record.id, record.id, ms_of(record.acquired), footprint_box(record.geometry), footprint_rings(record.geometry),
-                       satellite=(record.sensor or "").strip(), level=classification.image_name(record.level))
+                       satellite=(record.sensor or "").strip(), level=classification.image_value(record.level))
 
 
 #: The most points a footprint keeps as its shape for 「ファイルなしで記録」 (kept with the list in QgsSettings): more, its box only.

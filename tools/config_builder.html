@@ -854,6 +854,13 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "at": "SAVED_AT",
    "approved": "APPROVED_BY"
   },
+  "dashboardEditing": {
+   "id": "EDITING_ID",
+   "dashboard": "DASHBOARD_ID",
+   "user": "EDIT_USER",
+   "since": "STARTED_AT",
+   "seen": "SEEN_AT"
+  },
   "dashboardMetrics": {
    "id": "METRIC_ID",
    "revision": "REVISION",
@@ -870,13 +877,6 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "reason": "REASON",
    "user": "SAVED_USER",
    "at": "SAVED_AT"
-  },
-  "dashboardEditing": {
-   "id": "EDITING_ID",
-   "dashboard": "DASHBOARD_ID",
-   "user": "EDIT_USER",
-   "since": "STARTED_AT",
-   "seen": "SEEN_AT"
   },
   "imageDone": {
    "imageId": "IMAGE_ID",
@@ -1157,7 +1157,9 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "candidates",
   "candidateState",
   "candidatesMet",
-  "securityLevel"
+  "securityLevel",
+  "securityLevel.en",
+  "securityLevel.code"
  ],
  "alertTimeSources": [
   "imageTime",
@@ -1325,6 +1327,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "readKind",
   "reviewState",
   "securityLevel",
+  "securityLevel.en",
+  "securityLevel.code",
   "parts",
   "candidates",
   "candidateIds",
@@ -2225,7 +2229,7 @@ const ROLE_LABELS = {
   timesMin: "1 日の回数の下限", timesMax: "1 日の回数の上限", timesGap: "回の間隔（時間）", occurrence: "その日の何回目か",
   part: "分担の何番目か（広い範囲を衛星で分けたとき。1 から）",
   namedAreaObjectId: "地名の OBJECTID（Esri の属性ルールが入れる。プラグインは書かない）",
-  securityLevel: "機密区分（classification の区分の名前。1 件ごと）",
+  securityLevel: "機密区分（classification の区分の符号か名前。1 件ごと）",
 };
 const SOURCE_LABELS = {
   id: "依頼 ID", name: "名称", managementNo: "管理番号", identificationNo: "識別番号", category: "区分（定点・臨時）", achieve: "達成条件", start: "開始（その日の窓）", end: "終了（その日の窓）",
@@ -2257,6 +2261,7 @@ const GEOMETRY_LABELS = { wkt: "WKT", geojson: "GeoJSON", bbox: "西,南,東,北
   centerGeojson: "中央の GeoJSON（Point）" };
 const OBS_SOURCE_LABELS = {
   id: "観測 ID", objectId: "対象物 ID", objectName: "対象物", kind: "分類（level で階層）", activity: "活動", present: "有無", confidence: "確度",
+  securityLevel: "機密区分（日本語の名前）", "securityLevel.en": "機密区分（英語の名前）", "securityLevel.code": "機密区分（符号）",
   imageTime: "撮像日時", imageId: "画像 ID", imageName: "画像", lon: "経度", lat: "緯度", length: "長さ（m）", heading: "向き（度）",
   width: "幅（m）", pixelX: "画素X", pixelY: "画素Y", imageFile: "画像ファイル", note: "備考", recordedBy: "記録者", updatedBy: "更新者",
   absence: "消失・不在（見えたあとの最初のいないが消失、ほかは不在。所在・不可は空）",
@@ -2684,9 +2689,9 @@ const SPEC = [
         ROWS("columns", "追加の列（columns）", [T("field", "属性名", { req: true, ph: "CLOUD" }), T("label", "見出し", { ph: "雲量" })], { short: "field", help: "一覧に足す列。見出しを書かなければ属性名" }),
         WHERE, N("maxResults", "1 回に読む件数", { min: 1, max: 5000, ph: "500", help: "検索と「続きを読む」で 1 回に読む画像の数（新しい順）。サービスの maxRecordCount より多くても分けて読む" }),
         O("securityLevel", "機密区分の読み替え（securityLevel）", [
-          M("values", "値の読み替え（values）", { keyHelp: "カタログの値（S・3 など）", valueHelp: "区分の名前", help: "書いていない値は、そのまま区分の名前として見る" }),
+          M("values", "値の読み替え（values）", { keyHelp: "カタログの値（S・3 など）", valueHelp: "区分の名前か符号", help: "書いていない値は、そのまま区分の名前・符号として見る" }),
           T("default", "値のない画像の区分（default）", { ph: "機密性2", help: "値が空の画像と、区分の属性のないカタログのすべての画像。書かなければ画像カタログの表の区分" }),
-        ], { help: "外部のカタログの区分の言い方を、「機密区分の表示」（classification）の区分の名前に読み替える。値を読む属性は fields の securityLevel" }),
+        ], { help: "外部のカタログの区分の言い方を、「機密区分の表示」（classification）の区分に読み替える。値を読む属性は fields の securityLevel" }),
         S("angleKind", "角度の種類", [["offNadir", "オフナディア角"], ["incidence", "入射角"], ["elevation", "仰角"]]),
         N("orbitHeight", "軌道高度（km）", { ph: "600" }),
         ROWS("imagePatterns", "フォルダのレコードの画像（imagePatterns）", [T("sensor", "センサー", { req: true, ph: "*（ほかのセンサー）" }),
@@ -3251,10 +3256,12 @@ const SPEC = [
     { key: "classification", label: "機密区分の表示", doc: "機密区分の表示classification", help: "保存・コピー・メールするものと統合データ分析の画面に機密区分を付ける。ファイル名の頭・文の 1 行目・メールの件名・報告書の各ページ・監査ログに、使った表のうちいちばん高い区分が出る。QGIS の画面のバーは下の qgisBar で出す。区分の名前・色・取扱いは所属の規程のとおりに書く。撮像計画ファイルのような他システムが読むファイルには付けない。閲覧や保存は止めない。書かなければ何も出ない。",
       field: O("classification", "機密区分", [
         ROWS("levels", "区分（低い順に上から）", [T("name", "名前", { req: true, ph: "機密性2" }),
+          T("code", "符号", { ph: "2", help: "列 SECURITY_LEVEL に入れる値。書くと、画面では上の名前に読み替えて出す。書かなければ名前のまま入れる。一度使った符号の意味は変えない" }),
+          T("en", "英語の名前", { ph: "Level 2", help: "書き出し・通報の書式の項目 securityLevel.en に出る。書かなければ日本語の名前" }),
           T("mark", "印", { ph: "【機2】", help: "ファイル名の頭と文の 1 行目に付ける。空の区分は画面にもファイルにも出さない（公開の区分など）" }), C("color", "色"),
           T("note", "取扱い", { ph: "複製・転送は許可制", help: "帯と報告書で、名前の横に出す一文" })]),
-        T("default", "書いていない表の区分", { req: true, ph: "機密性2", help: "区分の名前。読めない名前と空欄は、いちばん高い区分として扱う" }),
-        M("tables", "区分のちがう表", { keyHelp: "表の名前（TBL_BUILDING など）", valueHelp: "区分の名前", help: "書いていない表は上の区分になる" }),
+        T("default", "書いていない表の区分", { req: true, ph: "機密性2", help: "区分の名前か符号。読めない名前と空欄は、いちばん高い区分として扱う" }),
+        M("tables", "区分のちがう表", { keyHelp: "表の名前（TBL_BUILDING など）", valueHelp: "区分の名前か符号", help: "書いていない表は上の区分になる" }),
         B("qgisBar", "QGIS の画面にも出す（qgisBar）", { help: "true: 地図の上端の帯とステータスバーの右の印。既定 false" }),
       ], { allowFalse: "付けない（false）" }) },
   ] },

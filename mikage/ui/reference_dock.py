@@ -132,9 +132,9 @@ class ReferenceForm(QDialog):
         if levels and dock.keeps_level():
             lowest, own = levels.of_table("TBL_REFERENCE_INFO"), levels.of_item("TBL_REFERENCE_INFO", info.level if info else "")
             for v in levels.levels[lowest.rank if lowest is not None else 0:]:
-                self.level_select.addItem(v.name, v.name)
+                self.level_select.addItem(v.name, v.value)
                 self.level_select.setItemData(self.level_select.count() - 1, plain_tip(v.line), Qt.ItemDataRole.ToolTipRole)
-            self.level_select.setCurrentIndex(max(0, self.level_select.findData(own.name) if own is not None else 0))
+            self.level_select.setCurrentIndex(max(0, self.level_select.findData(own.value) if own is not None else 0))
             form.addRow(self.tr("機密区分"), self.level_select)
         self.summary_edit = QPlainTextEdit(info.summary if info else "")
         self.summary_edit.setPlaceholderText(self.tr("何が書かれていたか（数行で）"))
