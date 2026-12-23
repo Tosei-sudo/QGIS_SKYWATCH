@@ -1,8 +1,9 @@
 """
 The plugin's own entries (MENU_TOP): 「担当と個人設定…」「ツールバーのボタン…」「ドックのレイアウト」
 「ドックを初期位置に戻す」「接続と表の点検…」「監査ログ…」「機能の使われ方…」「使い方（ヘルプ）…」「Python API リファレンス…」
-「設定…」, the settings file's problems in the message bar, the lists' column drag (`columnDrag`) and the browser web
-pages open in (`browser`, qgis_io/browser_io.py).
+「設定…」, the settings file's problems in the message bar, the lists' column drag (`columnDrag`), the browser web
+pages open in (`browser`, qgis_io/browser_io.py) and 機密区分 on the map and in the status bar (`classification`,
+ui/level_marks.py).
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from ..qgis_io.users_io import recorder_keeper_of, team_keeper_of
 from ..ui import error_help, first_setup
 from ..ui.dock_layouts import DockLayoutMenu
 from ..ui.docks import plain_tip, push_message
+from ..ui.level_marks import ScreenMarks
 from ..ui.list_views import set_column_drag
 from ..ui.settings_dialog import SettingsDialog
 from ..ui.toolbar_buttons import ToolbarButtonsDialog
@@ -48,6 +50,8 @@ class Platform(Feature):
         self._help_menu = None
         self._problems_shown: Optional[tuple] = None
         self._bar_help: Optional[error_help.BarHelp] = None
+        #: 機密区分の表示: the band on the map and the status bar's mark.
+        self.level_marks: Optional[ScreenMarks] = None
 
     def start(self) -> None:
         # `columnDrag`: the lists' columns dragged by their header or only moved from its menu. `browser`: where web pages open.
@@ -55,6 +59,8 @@ class Platform(Feature):
         self.context.configChanged.connect(self._browser_changed)
         # The docks no longer show the settings file's state: problems go to the message bar, once per file and list.
         self.context.configChanged.connect(self._config_problems)
+        self.level_marks = ScreenMarks(self.iface)
+        self.context.configChanged.connect(self._levels_changed)
         # エラーコード: 「対処法」 on the message bar's items with one, and a click on a dock's status line (ui/error_help.py).
         error_help.set_opener(self.open_help)
         self._bar_help = error_help.BarHelp(self.iface.messageBar(), self.window())
@@ -145,6 +151,11 @@ class Platform(Feature):
     def _browser_changed(self) -> None:
         if self.context is not None and self.context.config is not None:
             browser_io.use_config(self.context.config.browser)
+
+    def _levels_changed(self) -> None:
+        """The band and the mark of the settings read (left as they are while a settings file is being read)."""
+        if self.context is not None and not self.context.loading and self.level_marks is not None:
+            self.level_marks.show(self.context.config.classification.screen())
 
     # ---- the plugin's own dialogs ------------------------------------------------------------------------
 
@@ -249,6 +260,9 @@ class Platform(Feature):
     def unload(self) -> None:
         host = self.host
         error_help.set_opener(None)
+        if self.level_marks is not None:
+            self.level_marks.remove()
+            self.level_marks = None
         if self._bar_help is not None:
             self._bar_help.unload()
             self._bar_help.deleteLater()

@@ -27,7 +27,7 @@ import uuid
 from dataclasses import dataclass, replace
 from typing import Any, Iterable, Optional, Sequence
 
-from . import edit_stamp
+from . import classification, edit_stamp
 from .esri import EsriClient, EsriError, fit_value, quote
 from .sources import EsriSource, esri_source_of as _source_of
 from .util import formula_safe, is_number, is_record, js_string, ms_of
@@ -35,6 +35,8 @@ from .util import formula_safe, is_number, is_record, js_string, ms_of
 #: The item types, and what the plugin calls them.
 TYPES = ("image", "observation", "request", "building")
 TYPE_LABELS = {"image": "画像", "observation": "観測記録", "request": "撮像依頼", "building": "建物"}
+#: The table each type's items are of (their 機密区分).
+ITEM_TABLES = {"image": "TBL_IMAGE_CATALOG", "observation": "TBL_OBSERVATION", "request": "TBL_IMAGING_REQUEST", "building": "TBL_BUILDING"}
 #: The types the summary names even with none (建物 only when the event has one).
 SUMMARY_TYPES = ("image", "observation", "request")
 #: The statuses: an event 対応中 is offered for adding items; 終了 ones are listed on demand.
@@ -451,6 +453,12 @@ def export_csv(event: Event, links: Sequence[EventLink]) -> str:
 def _safe_cell(value: str) -> str:
     """A cell Excel won't run as a formula (`=`, `+`, `-`, `@` first are written after a quote)."""
     return formula_safe(value)
+
+
+def level_of(event: Event, links: Sequence[EventLink]) -> Optional[classification.Level]:
+    """What is written of an event is marked with (機密区分): the highest of the events' tables and of its items' (their names)."""
+    used = {x.type for x in links if x.event_id == event.id}
+    return classification.of("event-csv", *(t for k, t in ITEM_TABLES.items() if k in used))
 
 
 def summary_text(event: Event, links: Sequence[EventLink]) -> str:

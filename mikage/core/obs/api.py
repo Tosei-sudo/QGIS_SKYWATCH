@@ -87,7 +87,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .repository import AlertLogRepository, AssignmentRepository
     from .place_cache import areas_at, points_of
     from .record_import import SourceRow
-    from .report import report_file_name, ReportSelection
+    from .report import marked_page as marked_report, report_file_name, ReportSelection
     from .satellites import clean, load_satellite_choices, NO_CHOICES, satellite_in_metadata, SatelliteChoices
     from .scope import merged
     from .setup import LOCAL_LABEL, store_sets, store_vocabulary, StoreSet
@@ -638,7 +638,7 @@ __all__ = [
     "SimilarFound", "SizeCandidate", "size_candidate_text", "UNWORKED", "alert_select", "alert_write_file", "assignment_roots_text", "build_lines", "by_image",
     "changed_by_other", "class_relation", "continuations", "lineup", "deleted_together", "thing_removal_question", "thing_removal_summary",
     "file_name_of", "gray_of", "half_sizes", "handover_text",
-    "earlier_query", "handover_write_file", "history_query", "holder_of", "holders_of", "is_shared", "keep_memo", "last_memo",
+    "earlier_query", "handover_write_file", "history_query", "holder_of", "holders_of", "is_shared", "keep_memo", "last_memo", "marked_report",
     "layer_key_problems", "load_rules", "manual_items", "mine_roots_text", "mine_select", "name_places", "new_alert_batch",
     "object_keys",
     "observer_names", "open_requests", "own_row", "is_stale", "open_elsewhere", "TakenError", "CHECK_LABELS", "IMPOSSIBLE_MOVE", "CheckResult", "CheckSettings", "CheckFinding", "check_image", "conflicts_with", "reviews", "reviews_superseded", "ReviewTaken", "report_text", "reported_ids", "reported_times", "alert_corrected", "root_of", "roots_by_person",

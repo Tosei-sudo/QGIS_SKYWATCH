@@ -38,13 +38,13 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
-from ..core import audit, errors
+from ..core import audit, classification, errors
 from ..core.catalog.api import record_of
 from ..core.esri import quote
 from ..core.organizations import EVENT as ORG_EVENT
 from ..core.events import (
     CLOSED, LISTED, OPEN, STATUSES, TYPE_LABELS, TYPES, Event, EventLink, LinkItem, add_links, counts, delete_event,
-    export_csv, is_url, load_events, load_links, matches, new_event, remove_links, save_event, set_link_note, set_status, summary_text,
+    export_csv, is_url, level_of, load_events, load_links, matches, new_event, remove_links, save_event, set_link_note, set_status, summary_text,
 )
 from ..qgis_io import image_group
 from ..qgis_io.catalog_io import Cancelled, PathError, add_or_choose, footprint, layer_area, open_joined, open_record, tell_opened
@@ -1338,9 +1338,11 @@ class EventsDock(PluginDock):
         e = self.chosen()
         if e is None:
             return None
+        level = level_of(e, self.links)
         if path is None:
             safe = "".join(ch if ch not in '\\/:*?"<>|' else "_" for ch in e.name)
-            path, _f = QFileDialog.getSaveFileName(self, self.tr("イベントの項目を保存"), f"{safe}.csv", self.tr("CSV (*.csv)"))
+            path, _f = QFileDialog.getSaveFileName(self, self.tr("イベントの項目を保存"), classification.file_name(f"{safe}.csv", level),
+                                                   self.tr("CSV (*.csv)"))
             if not path:
                 return None
         try:
@@ -1351,7 +1353,7 @@ class EventsDock(PluginDock):
             self.say(self.tr("保存に失敗: {m}").format(m=reason))
             audit.error("file-save", path, reason, detail={"what": "event-csv", "said": said})
             return None
-        audit.record("export", "event-csv", path, count=len(self.links_of(e)), detail={"event": e.name}, file=path)
+        audit.record("export", "event-csv", path, count=len(self.links_of(e)), detail=classification.detail(level, {"event": e.name}), file=path)
         self.say(self.tr("{n} 件を保存: {p}").format(n=len(self.links_of(e)), p=path))
         return path
 
@@ -1359,9 +1361,10 @@ class EventsDock(PluginDock):
         e = self.chosen()
         if e is None:
             return ""
-        text = summary_text(e, self.links)
+        level = level_of(e, self.links)
+        text = classification.text(summary_text(e, self.links), level)
         QApplication.clipboard().setText(text)
-        audit.record("copy", "event-summary", detail={"event": e.name}, text=text)
+        audit.record("copy", "event-summary", detail=classification.detail(level, {"event": e.name}), text=text)
         self.say(self.tr("概要をコピー"))
         return text
 

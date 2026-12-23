@@ -21,7 +21,8 @@ from qgis.PyQt.QtCore import QCoreApplication, QEvent, QTimer, Qt
 from qgis.PyQt.QtGui import QGuiApplication
 from qgis.PyQt.QtWidgets import QAbstractItemView, QDialogButtonBox, QDockWidget, QFrame, QLabel, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
-from ..core import audit, errors, roles, time_display
+from ..core import audit, classification, errors, roles, time_display
+from ..core.classification import Level
 from ..qgis_io.context import PluginContext
 from . import error_help, theme
 from .wheel_guard import WheelGuard, guard_tabs
@@ -95,12 +96,13 @@ def plain_label(label: QLabel) -> QLabel:
 
 
 def save_text(path: str, text: str, encoding: str = "utf-8", newline: Optional[str] = None, what: str = "file",
-              count: Optional[int] = None) -> Optional[str]:
+              count: Optional[int] = None, level: Optional[Level] = None) -> Optional[str]:
     """
     Writes a file the user chose to save: None when it worked, else why not
     (the CSV still open in Excel, a folder that can't be written), to be told
     in the dock instead of a Python error. Recorded in the audit log as
-    `what` (an export, with how many rows when `count`).
+    `what` (an export, with how many rows when `count`, and its 機密区分 when
+    `level`: its mark is in the name the dialog offered, classification.file_name).
     """
     try:
         with open(path, "w", encoding=encoding, newline=newline) as f:
@@ -109,7 +111,7 @@ def save_text(path: str, text: str, encoding: str = "utf-8", newline: Optional[s
         reason, said = errors.describe(error)
         audit.error("file-save", path, reason, detail={"what": what, "said": said})
         return reason
-    audit.record("export", what, path, count=count, file=path)
+    audit.record("export", what, path, count=count, detail=classification.detail(level), file=path)
     return None
 
 

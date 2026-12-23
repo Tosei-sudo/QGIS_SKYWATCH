@@ -22,6 +22,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core import time_display
+from ..core import classification
 from ..core import feature_use as fu
 from ..core import roles
 from ..qgis_io.tasks import run_task
@@ -326,7 +327,8 @@ class FeatureUseDialog(QDialog):
 
     def export(self) -> None:
         name = "feature_use.csv" if self.tabs.currentIndex() == USES else "feature_waits.csv"
-        path, _f = QFileDialog.getSaveFileName(self, tr("機能の使われ方を保存"), name, tr("CSV (*.csv)"))
+        level = classification.of("feature-use")
+        path, _f = QFileDialog.getSaveFileName(self, tr("機能の使われ方を保存"), classification.file_name(name, level), tr("CSV (*.csv)"))
         if not path:
             return
         if not os.path.splitext(path)[1]:
@@ -336,5 +338,5 @@ class FeatureUseDialog(QDialog):
             text, count = fu.csv_text(summary), len(summary.lines)
         else:
             text, count = fu.wait_csv(self.waits), len(self.waits.lines) + len(self.waits.helps)
-        problem = save_text(path, text, encoding="utf-8-sig", newline="", what="feature-use", count=count)
+        problem = save_text(path, text, encoding="utf-8-sig", newline="", what="feature-use", count=count, level=level)
         self.status.setText(problem or tr("保存: {p}").format(p=path))

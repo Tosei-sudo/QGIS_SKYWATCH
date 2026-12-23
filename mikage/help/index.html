@@ -291,7 +291,25 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><span class="ui">色の付いたボタン</span></td><td>ドックのボタンのうち、作業のたびに押すボタン（画像カタログの <span class="ui">検索</span>・<span class="ui">開く</span>、観測記録の <span class="ui">記録（Enter）</span> など）は青く塗られています。よく押すボタン（<span class="ui">範囲を描く</span>・<span class="ui">消失</span> など）は青い枠です。押せないときは灰色になり、<span class="ui">クリック記録</span> のように押したままにするボタンは、押している間は濃い色になります</td></tr>
 <tr><td><span class="ui">メッセージバー</span></td><td>地図の上に出る帯。保存できなかった・読み込めなかったなどのお知らせと、その場で押せるボタンが出ます</td></tr>
 <tr><td><span class="ui">ステータスバー</span></td><td>画面のいちばん下。右のほうにカーソル位置の緯度経度（または MGRS・UTM）が出ます</td></tr>
+<tr><td><span class="ui">機密区分の帯</span></td><td>地図の上端に出る色の帯と、ステータスバーの右の印。職場で機密区分を設定しているときだけ出ます（<a href="#classification">機密区分の表示</a>）</td></tr>
 </table>
+<h3 id="classification">機密区分の表示</h3>
+<p>職場で機密区分を設定しているとき、地図の上端の帯（下の図の 1）とステータスバーの右（2）に、いま扱っているデータの区分（例: 機密性2）と取扱いの一文が出ます。MIKAGE が読む表のうち、いちばん高い区分です。帯の上をクリックしても、いつもどおり下の地図が反応します。</p>
+<p class="pic"><img src="images/classification.png" alt="地図の上端の機密区分の帯と、ステータスバーの右の印"></p>
+<p>MIKAGE の外へ出すものにも、使った表のうちいちばん高い区分の印が付きます。</p>
+<table>
+<tr><th>出すもの</th><th>印が付くところ</th></tr>
+<tr><td>CSV・予定表・分類体系の JSON</td><td>保存の画面に出るファイル名の頭（例: 【機2】observations.csv）。中身は変わりません</td></tr>
+<tr><td>観測記録の報告書（HTML・PDF・印刷）</td><td>ファイル名の頭と、各ページの上</td></tr>
+<tr><td>引き継ぎメモ・イベントの概要・観測記録の要約のコピー</td><td>文の 1 行目の頭</td></tr>
+<tr><td>通報のメール</td><td>件名の頭</td></tr>
+</table>
+<ul>
+<li>通報文、観測記録の書き出し（受け取る側の書式が決まっているもの）、撮像計画ファイル、表のコピーには付きません</li>
+<li>印は名前や文に付くだけで、見ることや保存を止めるものではありません。ファイル名の印を消して保存しても、区分は監査ログに残ります</li>
+<li>印刷レイアウトで作る地図には、ラベルに <code>[% mikage_classification() %]</code> と書くと区分の名前が入ります（取扱いの一文は <code>[% mikage_classification_note() %]</code>）</li>
+<li>区分の名前や色がちがうときは管理者に知らせてください（設定ファイルの <code>classification</code>）</li>
+</ul>
 <h3 id="screen-chat">ミカゲと話す</h3>
 <p>職場で「ミカゲと話す」のモデルを用意しているときに、<a href="#first-setup">個人の設定の「生成 AI の機能」</a> を使うと、メニュー <span class="ui">解析・処理 ▸ ミカゲと話す</span>（とツールバーのボタン）が出ます。ミカゲのデータへの質問も、したい操作も、同じ欄に文で書いて Enter を押します。前の文と答えが上に残り、欄はいちばん下にあります。</p>
 <ul>

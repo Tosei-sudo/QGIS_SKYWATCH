@@ -12,6 +12,9 @@ virtual fields (group 「MIKAGE」 of the expression builder).
 - mikage_place(図形) / mikage_places(図形): the named area(s) the
   shape's point on surface is in, smallest first (alertReports.namedAreas,
   else observationExports.namedAreas).
+- mikage_classification() / mikage_classification_note(): 機密区分 of the
+  screen (its name, how to handle it; core/classification.py), for a print
+  layout's label: a template with one is marked by the settings file.
 
 The functions only read what the plugin holds (expressions are evaluated in
 the map's render threads too, where no request can wait): the records the
@@ -29,6 +32,7 @@ from typing import Any, Callable, Optional
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsExpression, QgsGeometry, QgsProject, qgsfunction
 from qgis.PyQt.QtCore import QDateTime, QObject, Qt, QTimer, pyqtSignal
 
+from ..core import classification
 from ..core.obs.api import place_cache
 from ..core.obs.api import living
 from ..core.obs.api import path_of, within
@@ -176,6 +180,9 @@ _DOC = {
                        "地名は使った場所（1 度四方）ごとに読んで PC に控える。初めての場所は NULL で、裏で読み終わると地図を描き直す"
                        "（フィールド計算機はもう一度実行）。<br>例: <code>mikage_place($geometry)</code>"),
     "mikage_places": ("mikage_places(図形)", "図形を含む地名の配列（小さい順）。"),
+    "mikage_classification": ("mikage_classification()", "画面の帯と同じ機密区分の名前（設定ファイルの classification。区分がなければ空）。"
+                                "印刷レイアウトのラベルに置くと、印刷した地図にも区分が入る。<br>例: <code>[% mikage_classification() %]</code>"),
+    "mikage_classification_note": ("mikage_classification_note()", "画面の帯と同じ機密区分の取扱いの一文（複製・転送は許可制 など）。"),
 }
 
 
@@ -220,8 +227,20 @@ def mikage_places(geometry, feature=None, parent=None, context=None):  # noqa: A
     return places(geometry, context)
 
 
+@qgsfunction(group=GROUP, register=False, helpText=_help("mikage_classification"))
+def mikage_classification(feature=None, parent=None):  # noqa: ARG001
+    level = classification.current().screen()
+    return level.name if level is not None and level.shown else ""
+
+
+@qgsfunction(group=GROUP, register=False, helpText=_help("mikage_classification_note"))
+def mikage_classification_note(feature=None, parent=None):  # noqa: ARG001
+    level = classification.current().screen()
+    return level.note if level is not None and level.shown else ""
+
+
 FUNCTIONS = [mikage_record_count, mikage_object_names, mikage_last_seen, mikage_last_activity, mikage_kind_level, mikage_place,
-             mikage_places]
+             mikage_places, mikage_classification, mikage_classification_note]
 NAMES = [f.name() for f in FUNCTIONS]
 
 
