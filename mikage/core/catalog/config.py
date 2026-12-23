@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
+from ..classification import AS_WRITTEN, Classification, Words, words_of, words_problems
 from ..util import is_name, is_number, is_record, is_url, layer_url
 from .images import image_patterns_of
 from .thumbnail import FootprintLayer, ThumbnailPattern, footprint_layers_of, thumbnail_of
@@ -54,6 +55,13 @@ class CatalogConfig:
     group: Optional[str] = None
     #: `crossSearch: false`: left out of 「すべてのカタログ」 (a very slow catalog, or one of very many images).
     cross_search: bool = True
+    #: `securityLevel`: the catalog's own words for the 機密区分 (`fields.securityLevel`), and the level of an image without one.
+    words: Words = AS_WRITTEN
+
+    @property
+    def says_level(self) -> bool:
+        """Whether an image's 機密区分 is this catalog's to say (a column, or one level for all of it); else its table's."""
+        return bool(self.fields.get("securityLevel") or self.words.default)
 
     def label_of(self, role: str) -> str:
         """The heading of a role: the settings file's `labels`, else the viewer's default."""
@@ -162,6 +170,9 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
     patterns = image_patterns_of(value["imagePatterns"], problems, f"{at}.imagePatterns") if "imagePatterns" in value else {}
     thumbnail = thumbnail_of(value.get("thumbnail"), problems, f"{at}.thumbnail")
     footprint_layers = footprint_layers_of(value.get("footprintLayers"), problems, f"{at}.footprintLayers")
+    words = words_of(value.get("securityLevel"), problems, f"{at}.securityLevel")
+    if words.values and not mapped.get("securityLevel"):
+        problems.append(f"{at}.securityLevel.values は fields.securityLevel（機密区分の属性名）があるときだけ使用可能")
     label, where, most = value.get("label"), value.get("where"), value.get("maxResults")
     return CatalogConfig(
         label=label if isinstance(label, str) and label else f"カタログ {index + 1}",
@@ -180,4 +191,10 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         mode=mode,
         group=group.strip() if group else None,
         cross_search=cross,
+        words=words,
     )
+
+
+def level_word_problems(catalogs: Iterable[CatalogConfig], classification: Classification) -> list[str]:
+    """The catalogs' `securityLevel` beside `classification` (read apart, so looked at once both are)."""
+    return [p for c in catalogs for p in words_problems(classification, c.words, f"imageCatalogs「{c.label}」の securityLevel")]

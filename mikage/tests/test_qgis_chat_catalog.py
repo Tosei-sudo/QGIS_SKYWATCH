@@ -245,7 +245,7 @@ def test_several_images_opened_from_the_chat_open_together(plugin, monkeypatch):
     card = send(chat, "35.3, 139.7 の今日の画像を見せて", ImagesCard)
     assert [r.id for r in card.found.records] == ["A1", "B0", "A0"]
     dock.close_previous.setChecked(True)
-    dock.open_catalog_records(dock.catalogs()[0], [record_of({"attributes": {"IMAGE_ID": "X", "URL": "u"}}, dock.catalogs()[0].fields)])
+    dock.open_catalog_records(dock.catalogs()[0], [record_of({"attributes": {"IMAGE_ID": "X", "URL": "u"}}, dock.catalogs()[0])])
     assert shown() == ["X"]
     # Found in both catalogs: all three open, the one opened before closes.
     assert chat.send("全部開いて")

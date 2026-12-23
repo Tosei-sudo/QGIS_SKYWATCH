@@ -62,7 +62,8 @@ class CatalogRecord:
     #: The same image in the other versions of its catalog's `group` (core/catalog/cross.py merges them; this
     #: record is the version opened, its empty roles filled from them).
     other_versions: list["CatalogRecord"] = field(default_factory=list, repr=False)
-    #: 機密区分 as its catalog writes it (`fields.securityLevel`; '' none: the table's, core/classification.of_image).
+    #: 機密区分 by the settings' name, read from its catalog's word for it (`fields.securityLevel`, `CatalogConfig.words`);
+    #: '' none: the table's (core/classification.of_image).
     level: str = ""
 
     def feature(self) -> dict[str, Any]:
@@ -80,9 +81,9 @@ def _degrees(v: Any) -> Optional[float]:
     return n if math.isfinite(n) else None
 
 
-def record_of(feature: dict[str, Any], fields: dict[str, Any], object_id_field: Optional[str] = None) -> CatalogRecord:
+def record_of(feature: dict[str, Any], catalog: CatalogConfig, object_id_field: Optional[str] = None) -> CatalogRecord:
     """The roles of a feature's attributes."""
-    a = feature.get("attributes") or {}
+    a, fields = feature.get("attributes") or {}, catalog.fields
 
     def get(role: str) -> Any:
         name = fields.get(role)
@@ -108,7 +109,7 @@ def record_of(feature: dict[str, Any], fields: dict[str, Any], object_id_field: 
         azimuth=_degrees(get("azimuth")),
         source=next((s for s in sources if s is not None), None),
         object_id=oid,
-        level=js_string(get("securityLevel")).strip() if get("securityLevel") is not None else "",
+        level=catalog.words.name_of(js_string(get("securityLevel")) if get("securityLevel") is not None else ""),
     )
 
 
@@ -154,7 +155,7 @@ def records_by_ids(client: EsriClient, catalog: CatalogConfig, ids: Sequence[str
         part = asked[n:n + 100]
         values = ",".join(part if numeric else [quote(v) for v in part])
         for f in client.query_all(catalog.url, f"{id_field} IN ({values})", token, limit=10_000):
-            r = record_of(f, catalog.fields, info.object_id_field)
+            r = record_of(f, catalog, info.object_id_field)
             r.catalog = catalog
             found.setdefault(r.id, r)
     return [found[i] for i in ids if i in found]
@@ -163,13 +164,13 @@ def records_by_ids(client: EsriClient, catalog: CatalogConfig, ids: Sequence[str
 def image_levels(client: EsriClient, catalogs: Sequence[CatalogConfig], ids: Sequence[str],
                  token: Optional[str] = None) -> dict[str, str]:
     """
-    機密区分 of images by id, by name (core/classification.image_name), as the catalogs that say it (`fields.securityLevel`)
+    機密区分 of images by id, by name (core/classification.image_name), as the catalogs that say it (`says_level`)
     have it; those of a catalog that cannot be read: the highest level. For records of images not open (取り込み).
     """
     levels = classification.current().levels
     out: dict[str, str] = {}
     for catalog in catalogs if levels else ():
-        if not catalog.fields.get("securityLevel"):
+        if not catalog.says_level:
             continue
         try:
             found = {r.id: classification.image_name(r.level) for r in records_by_ids(client, catalog, ids, token)}
@@ -303,7 +304,7 @@ def search_catalog(client: EsriClient, catalog: CatalogConfig, layer: CatalogLay
         features = [f for f in answer.get("features") or [] if isinstance(f, dict)]
         if total is None and not answer.get("exceededTransferLimit"):
             total = len(features)
-    records = [record_of(f, catalog.fields, oid) for f in features]
+    records = [record_of(f, catalog, oid) for f in features]
     for r in records:
         r.catalog = catalog
     if not layer.paging:
@@ -443,7 +444,7 @@ def catalog_info(record: CatalogRecord, catalog: CatalogConfig) -> list[tuple[st
         rows.append((catalog.label_of("angle"), f"{js_string(record.angle)}°"))
     if f.get("azimuth") and record.azimuth is not None:
         rows.append((catalog.label_of("azimuth"), f"{js_string(record.azimuth)}°"))
-    if f.get("securityLevel") and record.level:
+    if record.level:
         rows.append((catalog.label_of("securityLevel"), record.level))
     for c in catalog.columns:
         v = record.attributes.get(c["field"])

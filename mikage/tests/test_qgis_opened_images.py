@@ -41,7 +41,7 @@ def test_an_image_opened_once_opens_again_with_its_files_after_one_look(plugin, 
         geotiff(scene / rel)
     monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
     record = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "ACQ": 1_700_000_000_000, "PATH": "\\\\nas\\images\\2026\\scene_d"}},
-                       dock._shown_catalog.fields)
+                       dock._shown_catalog)
     monkeypatch.setattr(dock, "choose_images", lambda r, files, more: files[1:])
     layers = dock.open_records([record])
     assert [l.name() for l in layers] == ["PAN/b_P.tif", "PAN/c_P.tif"]
@@ -158,7 +158,7 @@ def _open_with_a_group_chosen(p, folder, monkeypatch, root, group):
         (scene / rel).parent.mkdir(parents=True, exist_ok=True)
         geotiff(scene / rel)
     monkeypatch.setattr(dock, "choose_images", lambda r, files, more: files)
-    record = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, dock._shown_catalog.fields)
+    record = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, dock._shown_catalog)
     assert len(dock.open_records([record])) == 2
     d = root.findGroup("D")
     assert d.parent() is root and root.children().index(d) == 0
@@ -188,7 +188,7 @@ def test_the_image_opened_is_chosen_and_the_obs_dock_goes_to_it(plugin, monkeypa
         (folder / "2026" / scene / "PAN").mkdir(parents=True, exist_ok=True)
         geotiff(folder / "2026" / scene / "PAN" / "a_P.tif")
         record = record_of({"attributes": {"IMG_ID": image_id, "SENSOR": "S1", "PATH": f"\\\\nas\\images\\2026\\{scene.lower()}"}},
-                           dock._shown_catalog.fields)
+                           dock._shown_catalog)
         [layer] = dock.open_records([record])
         assert iface.activeLayer() is layer
         assert wait_for(lambda: obs.book is not None and obs.book.current is not None and layer.id() in obs.book.current.layer_ids)
@@ -261,7 +261,7 @@ def test_an_image_opened_with_the_one_before_closed_draws_the_obs_dock_once(plug
         (folder / "2026" / scene / "PAN").mkdir(parents=True, exist_ok=True)
         geotiff(folder / "2026" / scene / "PAN" / "a_P.tif")
         record = record_of({"attributes": {"IMG_ID": image_id, "SENSOR": "S1", "PATH": f"\\\\nas\\images\\2026\\{scene.lower()}"}},
-                           dock._shown_catalog.fields)
+                           dock._shown_catalog)
         renders = _counting_renders(obs, monkeypatch)
         [layer] = dock.open_records([record])
         layers[image_id] = layer.id()

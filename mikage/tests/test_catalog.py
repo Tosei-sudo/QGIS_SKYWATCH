@@ -45,7 +45,7 @@ def utc(*args) -> int:
 
 
 def record(attrs, catalog=CATALOG):
-    return record_of({"attributes": attrs}, catalog.fields)
+    return record_of({"attributes": attrs}, catalog)
 
 
 # --------------------------------------------------------------------------- catalog.test.ts
@@ -89,7 +89,7 @@ def test_a_record_as_an_image_listed_without_its_file():
 
     rec = record_of({"attributes": {"IMG_ID": 12, "ACQ_TIME": utc(2026, 11, 1, 2, 3)},
                      "geometry": {"rings": [[[139.6, 35.5], [139.6, 35.7], [139.8, 35.7], [139.8, 35.5], [139.6, 35.5]], [[140, 36], [140, 36.1], [140.1, 36]]]}},
-                    CATALOG.fields)
+                    CATALOG)
     image = listed_image(rec)
     assert (image.id, image.name, image.time) == ("12", "12", utc(2026, 11, 1, 2, 3))
     assert image.box == [139.6, 35.5, 140.1, 36.1]

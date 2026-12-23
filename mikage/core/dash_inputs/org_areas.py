@@ -300,7 +300,7 @@ def images(ask: Ask, body: Any) -> dict[str, Any]:
                                                         "returnGeometry": "false"}, None)
                 features = answer.get("features") or []
                 if features:
-                    rec = record_of(features[0], c.fields, layer.object_id_field)
+                    rec = record_of(features[0], c, layer.object_id_field)
                     shown = listed_image(rec)
                     when = shown.time if shown is not None else None
                     if when is not None and (last is None or when > (last["time"] or 0)):

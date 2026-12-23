@@ -162,9 +162,12 @@ class Platform(Feature):
         self._show_levels()
 
     def _show_levels(self) -> None:
-        """The screen's 機密区分: the settings' highest, raised by the images and the records open (core/classification.screen)."""
+        """
+        The screen's 機密区分: the settings' highest, raised by the images and the records open (core/classification.screen);
+        not shown unless the settings file asks for it (`qgisBar`).
+        """
         if self.context is not None and not self.context.loading and self.level_marks is not None:
-            self.level_marks.show(classification.screen())
+            self.level_marks.show(classification.screen() if classification.current().qgis_bar else None)
 
     # ---- the plugin's own dialogs ------------------------------------------------------------------------
 

@@ -69,7 +69,7 @@ def rasters() -> dict:
 
 
 def record(dock, image_id: str, path: str, sensor: str = "S1"):
-    return record_of({"attributes": {"IMG_ID": image_id, "SENSOR": sensor, "PATH": path}}, dock._shown_catalog.fields)
+    return record_of({"attributes": {"IMG_ID": image_id, "SENSOR": sensor, "PATH": path}}, dock._shown_catalog)
 
 
 def of_a(dock, image_id: str = "A"):
@@ -270,7 +270,7 @@ def test_from_an_event_it_is_opened_in_a_task(made, events_plugin):  # noqa: F81
     image_prefs.set_path_folder(NAS, str(folder))
     p.context.config.path_mappings = [*p.context.config.path_mappings, *path_mappings_of([{"prefix": NAS, "label": "画像"}], [])]
     catalog = p.context.config.image_catalogs[0]
-    image = record_of({"attributes": {"IMG_ID": "IMG0", "SENSOR": "WV03", "PATH": NAS + "\\a.tif"}}, catalog.fields)
+    image = record_of({"attributes": {"IMG_ID": "IMG0", "SENSOR": "WV03", "PATH": NAS + "\\a.tif"}}, catalog)
     dock = p.api.events
     dock._open_images([(catalog, [image])])
     assert rasters() == {}

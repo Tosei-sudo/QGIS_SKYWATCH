@@ -583,13 +583,13 @@ def test_without_qgis_the_commands_are_kept(tmp_path):
 
     c = env.catalogs()[0]
     (tmp_path / "NEW.tif").write_bytes(b"x")
-    here = env.files(record_of({"attributes": {"IMG_ID": "NEW", "PATH": str(tmp_path / "NEW.tif")}}, c.fields), c, lambda: False)
+    here = env.files(record_of({"attributes": {"IMG_ID": "NEW", "PATH": str(tmp_path / "NEW.tif")}}, c), c, lambda: False)
     assert here.place == str(tmp_path / "NEW.tif") and here.files == [] and not here.more
     with pytest.raises(FeedError, match="ファイルなし"):
-        env.files(record_of({"attributes": {"IMG_ID": "OLD", "PATH": str(tmp_path / "OLD.tif")}}, c.fields), c, lambda: False)
-    assert env.files(record_of({"attributes": {"IMG_ID": "U", "PATH": "https://cog.example/U.tif"}}, c.fields), c, lambda: False).place == \
+        env.files(record_of({"attributes": {"IMG_ID": "OLD", "PATH": str(tmp_path / "OLD.tif")}}, c), c, lambda: False)
+    assert env.files(record_of({"attributes": {"IMG_ID": "U", "PATH": "https://cog.example/U.tif"}}, c), c, lambda: False).place == \
         "https://cog.example/U.tif"
-    assert env.files(record_of({"attributes": {"IMG_ID": "N"}}, c.fields), c, lambda: False) is None
+    assert env.files(record_of({"attributes": {"IMG_ID": "N"}}, c), c, lambda: False) is None
 
 
 def image_key_of(images, image_id):
@@ -600,6 +600,6 @@ def test_image_keys_are_the_ids_as_versions_match_them():
     c = catalog("画像", "A")
     from mikage.core.catalog.search import record_of
 
-    assert image_key(record_of({"attributes": {"IMG_ID": " Ａbc ", "OBJECTID": 3}}, c.fields), c) == "id:abc"
+    assert image_key(record_of({"attributes": {"IMG_ID": " Ａbc ", "OBJECTID": 3}}, c), c) == "id:abc"
     no_id = catalog("画像", "B", fields={"id": None})
-    assert image_key(record_of({"attributes": {"OBJECTID": 3}}, no_id.fields), no_id) == f"oid:{URL.format('B').lower()}#3"
+    assert image_key(record_of({"attributes": {"OBJECTID": 3}}, no_id), no_id) == f"oid:{URL.format('B').lower()}#3"

@@ -72,7 +72,7 @@ def scene(folder, dock):
         (place / rel).parent.mkdir(parents=True, exist_ok=True)
         geotiff(place / rel)
     record = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "ACQ": 1_700_000_000_000,
-                                       "PATH": "\\\\nas\\images\\2026\\scene_d"}}, dock._shown_catalog.fields)
+                                       "PATH": "\\\\nas\\images\\2026\\scene_d"}}, dock._shown_catalog)
     return place, record
 
 

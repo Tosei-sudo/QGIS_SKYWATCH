@@ -1532,7 +1532,7 @@ def flow_areas():
 
 
 def flow_level():
-    """機密区分の表示 (#classification): the band and the status bar's mark over an image, and a record's own (the last: the band stays)."""
+    """機密区分の表示 (#classification): the band and the status bar's mark over an image, and a record's own (the last: the levels stay)."""
     from mikage.core import classification
     from mikage.qgis_io.catalog_io import footprint
     from mikage.qgis_io.obs_images import CATALOG_URL, LEVEL
@@ -1553,13 +1553,13 @@ def flow_level():
     canvas.setExtent(footprint(newest.geometry).boundingBox())
     canvas.refresh()
     plugin().context.config.classification = classification.classification_of(
-        {"levels": [{"name": "機密性2", "mark": "【機2】", "color": "#5b21b6", "note": "複製・転送は許可制"}], "default": "機密性2"}, [])
+        {"levels": [{"name": "機密性2", "mark": "【機2】", "color": "#5b21b6", "note": "複製・転送は許可制"}], "default": "機密性2", "qgisBar": True}, [])
     plugin().context.configChanged.emit()
     yield 2500
     quiet_bar()
     shoot(path("classification"), win, width=WIDE,
           marks=[(win.findChild(QWidget, BAND_NAME), "1", "bottom"), (win.findChild(QWidget, STATUS_NAME), "2", "top")])
-    # 観測記録の機密区分 (#obs-level): the image's own level is above the tables'; the form has it, and the band.
+    # 観測記録の機密区分 (#obs-level): the image's own level is above the tables'; the form's 詳細 has it (no band: as most workplaces see it).
     plugin().context.config.classification = classification.classification_of(
         {"levels": [{"name": "機密性2", "mark": "【機2】", "color": "#5b21b6", "note": "複製・転送は許可制"},
                     {"name": "機密性3", "mark": "【機3】", "color": "#b91c1c", "note": "持出禁止"}], "default": "機密性2"}, [])
@@ -1579,15 +1579,16 @@ def flow_level():
     yield lambda: obs.active
     yield 1500
     obs.map_clicked(ship["lon"], ship["lat"], None)
-    yield lambda: obs.form.isVisible() and obs.level_select.isVisible()
+    yield lambda: obs.form.isVisible()
     obs.kind_input.setText("船舶 > 貨物船")
+    obs.form_tabs.setCurrentWidget(obs.detail_page)
+    yield lambda: obs.level_select.isVisible()
     yield 800
     scroll_to(obs, obs.submit_button)
     yield 500
     quiet_bar()
-    # As much of the map as shows the band's words (in its middle).
     shoot(path("obs-level"), win, width=WIDE, crop=window_part(win.width() - OBS_WIDTH - 560, win.width(), rect_in(canvas, win).top(), rect_in(obs, win).bottom()),
-          marks=[(win.findChild(QWidget, BAND_NAME), "1", "bottom"), (with_label(obs.level_select, win, "機密区分"), "2")])
+          marks=[(with_label(obs.level_select, win, "機密区分"), "1")])
 
 
 SCENARIOS = {"obs": flow_obs, "request": flow_request, "plan": flow_plan, "check": flow_check, "layer": flow_layer, "areas": flow_areas,

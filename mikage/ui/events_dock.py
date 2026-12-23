@@ -1013,7 +1013,7 @@ class EventsDock(PluginDock):
                 for i in range(0, len(ids), 100):
                     where = f"{id_field} IN ({','.join(quote(v) for v in ids[i:i + 100])})"
                     for f in client.query_all(c.url, where, token, limit=10_000):
-                        records.append(record_of(f, c.fields, info.object_id_field))
+                        records.append(record_of(f, c, info.object_id_field))
                 out.append((c, records))
                 if joined:
                     scenes.update(keeper.scenes_for(client, c, records, task.isCanceled))

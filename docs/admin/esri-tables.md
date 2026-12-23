@@ -258,7 +258,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `SAT_AZIMUTH` | 衛星方位角 | `Double` | 地上から見た衛星の方位角（度） | `azimuth` |
 | `FILE_PATH` | ファイルパス | `String(1000)` | 画像（かフォルダ）のパス。**必須**（`source` のどれか 1 つ以上） | `source` |
 | `COG_URL` | 画像URL | `String(1000)` | 画像の URL（COG など）。`source` は配列で複数書け、先に書いたものから使う | `source` |
-| `SECURITY_LEVEL` | 機密区分 | `String(64)` | その画像の機密区分（設定 `classification` の `levels` の名前。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。連携元が入れ、MIKAGE は読むだけ。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | その画像の機密区分（設定 `classification` の `levels` の名前か、[読み替える](operations.md#外部の画像カタログの区分の読み替え)値。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。連携元が入れ、MIKAGE は読むだけ。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
 
 ### `TBL_SATELLITE`（衛星カタログ）
 

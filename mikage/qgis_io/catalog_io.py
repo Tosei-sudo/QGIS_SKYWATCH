@@ -953,7 +953,7 @@ def record_of_layer(layer: QgsMapLayer, catalogs: Sequence[CatalogConfig]) -> Op
         feature = json.loads(text)
     except (TypeError, ValueError):
         return None
-    return record_of(feature, catalog.fields), catalog
+    return record_of(feature, catalog), catalog
 
 
 def _kind_of(values: list[Any], field_type: Optional[str]) -> str:

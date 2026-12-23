@@ -2683,6 +2683,10 @@ const SPEC = [
         M("labels", "列見出し（labels）", { keyHelp: "役割（id・acquired …）", valueHelp: "見出し" }),
         ROWS("columns", "追加の列（columns）", [T("field", "属性名", { req: true, ph: "CLOUD" }), T("label", "見出し", { ph: "雲量" })], { short: "field", help: "一覧に足す列。見出しを書かなければ属性名" }),
         WHERE, N("maxResults", "1 回に読む件数", { min: 1, max: 5000, ph: "500", help: "検索と「続きを読む」で 1 回に読む画像の数（新しい順）。サービスの maxRecordCount より多くても分けて読む" }),
+        O("securityLevel", "機密区分の読み替え（securityLevel）", [
+          M("values", "値の読み替え（values）", { keyHelp: "カタログの値（S・3 など）", valueHelp: "区分の名前", help: "書いていない値は、そのまま区分の名前として見る" }),
+          T("default", "値のない画像の区分（default）", { ph: "機密性2", help: "値が空の画像と、区分の属性のないカタログのすべての画像。書かなければ画像カタログの表の区分" }),
+        ], { help: "外部のカタログの区分の言い方を、「機密区分の表示」（classification）の区分の名前に読み替える。値を読む属性は fields の securityLevel" }),
         S("angleKind", "角度の種類", [["offNadir", "オフナディア角"], ["incidence", "入射角"], ["elevation", "仰角"]]),
         N("orbitHeight", "軌道高度（km）", { ph: "600" }),
         ROWS("imagePatterns", "フォルダのレコードの画像（imagePatterns）", [T("sensor", "センサー", { req: true, ph: "*（ほかのセンサー）" }),
@@ -2701,7 +2705,8 @@ const SPEC = [
             help: "1 件ごとの行の背景色を属性から。値ごとの色を書かなければ値そのものを色に。当たらない行は既定の色（なければ背景なし）" }),
         ]),
         TZ, STZ,
-      ], { check: (it, at, p) => { if (it.group && !(it.fields && it.fields.id)) p.push(`${at}: group は fields.id（画像 ID）が必要`); } }) },
+      ], { check: (it, at, p) => { if (it.group && !(it.fields && it.fields.id)) p.push(`${at}: group は fields.id（画像 ID）が必要`);
+           if (it.securityLevel && it.securityLevel.values && !(it.fields && it.fields.securityLevel)) p.push(`${at}: securityLevel.values は fields.securityLevel（機密区分の属性名）が必要`); } }) },
     { key: "pathMappings", label: "パスの読み替え", doc: "パスの読み替えpathmappings", help: "レコードのパスの先頭を、http(s) の URL か各自が選ぶフォルダに読み替える。pattern・to なら先に試す読み替え（なければ元のパス）。",
       field: I("pathMappings", "読み替え", [
         T("prefix", "パスの先頭", { ph: "\\\\fileserver\\images", showIf: (it) => !it.pattern && !it.to }), LABEL,
@@ -3243,13 +3248,14 @@ const SPEC = [
         N("sendMinutes", "送る間隔（分）", { min: 5, ph: "60", help: "増えた分をこの間隔でテーブルに足す（5 以上）" })] }) },
   ] },
   { group: "機密区分", keys: [
-    { key: "classification", label: "機密区分の表示", doc: "機密区分の表示classification", help: "画面と、保存・コピー・メールするものに機密区分を付ける。地図の上端の帯とステータスバー、ファイル名の頭・文の 1 行目・メールの件名・報告書の各ページ・監査ログに、使った表のうちいちばん高い区分が出る。区分の名前・色・取扱いは所属の規程のとおりに書く。撮像計画ファイルのような他システムが読むファイルには付けない。閲覧や保存は止めない。書かなければ何も出ない。",
+    { key: "classification", label: "機密区分の表示", doc: "機密区分の表示classification", help: "保存・コピー・メールするものと統合データ分析の画面に機密区分を付ける。ファイル名の頭・文の 1 行目・メールの件名・報告書の各ページ・監査ログに、使った表のうちいちばん高い区分が出る。QGIS の画面のバーは下の qgisBar で出す。区分の名前・色・取扱いは所属の規程のとおりに書く。撮像計画ファイルのような他システムが読むファイルには付けない。閲覧や保存は止めない。書かなければ何も出ない。",
       field: O("classification", "機密区分", [
         ROWS("levels", "区分（低い順に上から）", [T("name", "名前", { req: true, ph: "機密性2" }),
           T("mark", "印", { ph: "【機2】", help: "ファイル名の頭と文の 1 行目に付ける。空の区分は画面にもファイルにも出さない（公開の区分など）" }), C("color", "色"),
           T("note", "取扱い", { ph: "複製・転送は許可制", help: "帯と報告書で、名前の横に出す一文" })]),
         T("default", "書いていない表の区分", { req: true, ph: "機密性2", help: "区分の名前。読めない名前と空欄は、いちばん高い区分として扱う" }),
         M("tables", "区分のちがう表", { keyHelp: "表の名前（TBL_BUILDING など）", valueHelp: "区分の名前", help: "書いていない表は上の区分になる" }),
+        B("qgisBar", "QGIS の画面にも出す（qgisBar）", { help: "true: 地図の上端の帯とステータスバーの右の印。既定 false" }),
       ], { allowFalse: "付けない（false）" }) },
   ] },
   { group: "日時", keys: [

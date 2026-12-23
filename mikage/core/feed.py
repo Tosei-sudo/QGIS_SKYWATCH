@@ -878,7 +878,7 @@ class Feed:
             oid_field = answer.get("objectIdFieldName") or layer.object_id_field
             for feature in answer.get("features") or []:
                 if isinstance(feature, dict):
-                    r = record_of(feature, c.fields, oid_field)
+                    r = record_of(feature, c, oid_field)
                     r.catalog = c
                     read[(label, js_string(r.object_id))] = r
         order = self.env.catalogs()

@@ -645,14 +645,6 @@ class ObservationDock(
         self.confidence_select = QComboBox()
         self.confidence_select.currentIndexChanged.connect(lambda _i: self._render_confidence())
         f.addRow(tr("確度"), self.confidence_select)
-        # 機密区分 (tsudo 2026-12-23「観測記録にも」): its image's, to be raised (ui/obs_dock/form.py _fill_level).
-        self.level_label = QLabel(tr("機密区分"))
-        self.level_select = QComboBox()
-        self.level_select.setObjectName("obsLevel")
-        self.level_select.currentIndexChanged.connect(lambda _i: self._render_level())
-        f.addRow(self.level_label, self.level_select)
-        self.level_label.hide()
-        self.level_select.hide()
         # 可動部 (2026-12-01, 作り直し): the plan of the class, its parts' states and angles (ui/obs_dock/parts.py).
         self.parts_editor = PartsEditor()
         fp.addWidget(self.parts_editor)
@@ -752,6 +744,14 @@ class ObservationDock(
         f.addRow(self.note_assist.notice)
         f.addRow(self.note_tidy.panel)
         f.addRow(self.note_fields.panel)
+        # 機密区分 (tsudo 2026-12-23「観測記録にも」, 2026-12-24「詳細の方に」): its image's, to be raised (ui/obs_dock/form.py _fill_level).
+        self.level_label = QLabel(tr("機密区分"))
+        self.level_select = QComboBox()
+        self.level_select.setObjectName("obsLevel")
+        self.level_select.currentIndexChanged.connect(lambda _i: (self._render_level(), self._render_form_tabs()))
+        fd.addRow(self.level_label, self.level_select)
+        self.level_label.hide()
+        self.level_select.hide()
         # 出どころ (2026-11-27): the AI result a record was made from (SOURCE, AI_LAYER…), shown, never typed.
         self.origin_label = QLabel(tr("出どころ"))
         self.origin_text = plain_label(QLabel())

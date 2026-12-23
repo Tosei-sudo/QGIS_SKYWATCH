@@ -194,7 +194,7 @@ def test_images_find_their_files_without_a_window_and_layers_are_not_added_to_th
         (scene / rel).parent.mkdir(parents=True, exist_ok=True)
         geotiff(scene / rel)
     catalog = p.api.config.image_catalogs[0]
-    d = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, catalog.fields)
+    d = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, catalog)
     [image] = api.images([d])
     assert [f.file for f in image.files] == ["PAN/a_P.tif", "PAN/b_P.TIF"]
     layers = api.layers([image])
