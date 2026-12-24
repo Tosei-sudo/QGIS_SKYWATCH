@@ -439,3 +439,30 @@ def test_esri_failures_in_tasks_are_errors(tmp_path):
     log.write_queued()
     [rec] = [json.loads(x) for x in lines_of(day_file(log))]
     assert (rec["kind"], rec["action"], rec["target"], rec["error"]) == ("error", "task", "撮像依頼の取得", "サーバーに接続できません")
+
+
+def test_the_values_a_server_refused_are_not_in_the_audit_log(tmp_path):
+    """`auditLog.values` is off unless asked: the numbers of a refused row go to QGIS's log only (2026-12-24)."""
+    pytest.importorskip("qgis.core")
+    from qgis.core import QgsApplication
+
+    from mikage.qgis_io.tasks import FunctionTask
+
+    log = make_log(tmp_path)
+    heard = []
+
+    def got(message, _tag, _level):
+        heard.append(message)
+
+    def work(_task):
+        raise EsriError("1 件をサーバーが受け付けない", code="E305", detail="ORA-01438", values="送った数値: PIXEL_Y 157587.99")
+
+    QgsApplication.messageLog().messageReceived.connect(got)
+    try:
+        assert FunctionTask("観測記録の取り込み", work).run() is False
+    finally:
+        QgsApplication.messageLog().messageReceived.disconnect(got)
+    log.write_queued()
+    text = "\n".join(lines_of(day_file(log)))
+    assert "ORA-01438" in text and "PIXEL_Y" not in text and "157587" not in text
+    assert any("ORA-01438・送った数値: PIXEL_Y 157587.99" in m for m in heard)

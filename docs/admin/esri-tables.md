@@ -26,7 +26,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | --- | --- | --- | --- |
 | `String(n)` | `esriFieldTypeString`（長さ n） | テキスト | 文字列。長さを書いていないものは 255 |
 | `Date` | `esriFieldTypeDate` | 日付 | 日時（UTC で保存。表示のタイムゾーンは[日時のタイムゾーン](operations.md#日時のタイムゾーンtimezonetimezones)） |
-| `Double` | `esriFieldTypeDouble` | Double | 実数 |
+| `Double` | `esriFieldTypeDouble` | Double | 実数。Oracle では `NUMBER(38,8)`（精度 38・スケール 8）で作る。ArcGIS Pro の画面で足すときは精度とスケールを指定する（3.2〜3.6 の画面の既定は精度 7・スケール 1。[数値の桁数を広げる](../arcgis-setup.md#数値の桁数を広げる)） |
 | `Integer` | `esriFieldTypeInteger` | Long | 整数 |
 | `SmallInteger` | `esriFieldTypeSmallInteger` | Short | 0・1 の印など（`ACTIVE`・`PRESENT`・`MANUAL`） |
 
