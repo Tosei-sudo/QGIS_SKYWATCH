@@ -1,8 +1,8 @@
 """
 利用者 (core/users.py) in QGIS: the person's 主たるチーム and 記録者名, each kept in the profile (QgsSettings
 `<plugin id>/primaryTeam`, `<plugin id>/recorder`: at hand at once on the next start) and in their row of the settings
-file's `users` (the same on any PC, and known to the others: 二重確認). Their 担当 are roles_io.py's (a table of their own,
-`userRoles`).
+file's `users` (the same on any PC, and known to the others: 二重確認). Their 担当 are roles_io.py's (groups on
+the portal, `roleGroups`).
 
 As 担当: chosen → the profile at once, then the table in a task; until the table has it (no `users`, or the server did
 not answer) it is marked to be sent (`primaryTeamPending`, `recorderPending`) and sent again on the next start. On each

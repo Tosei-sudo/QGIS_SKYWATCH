@@ -7,6 +7,7 @@ MIKAGE が読み書きする Esri のテーブル・フィーチャクラス（�
 | `mikage_schema.py` | テーブル・属性の定義（docs/admin/esri-tables.md の表と同じ。テストで照合） | 標準ライブラリだけ |
 | `create_tables.py` | テーブル・フィーチャクラスを作る・足りない属性を足す・インデックス・権限 | ArcGIS Pro の ArcPy |
 | `publish_service.py` | フィーチャサービスとして公開し、プラグインの設定ファイルを書き出す | ArcPy（公開）、ArcGIS API for Python（サービスの確認） |
+| `create_role_groups.py` | 担当ごとのグループをポータルに作り、設定ファイルの `roleGroups` を出す（[担当のグループを作る](#担当のグループを作るcreate_role_groupspy)） | ArcGIS API for Python |
 | `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）か PLATEAU の CityGML を建物台帳と見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む建物台帳見通し)・[PLATEAU の建物を取り込む](#plateau-の建物を取り込む建物台帳見通し)）。`--from-ledger` で台帳の数値から 3D を作り直す（[台帳の数値から 3D を作り直す](#台帳の数値から-3d-を作り直すarcgis-pro)） | ArcGIS Pro の ArcPy |
 | `plateau_buildings.py` | PLATEAU の CityGML（建物）を読む（`import_buildings.py --plateau` が使う。データカタログからの取得も） | 標準ライブラリだけ |
 | `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 16 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
@@ -78,7 +79,7 @@ set PROPY="C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat"
 
 すること:
 
-1. 地図 `MIKAGE_SERVICE` にテーブルを一覧の順に入れ、レイヤー名を `TBL_…` にする。レイヤー番号を一覧の順（0 = `TBL_IMAGE_CATALOG` … 19 = `TBL_PLACE_NAME`、20 = `TBL_COUNTRY`、21 = `TBL_REQUEST_GROUP`、22 = `TBL_REQUEST_SHOT`、README の設定の例と同じ番号。あとから足したテーブルは一覧の最後なので、前からのレイヤー番号は変わらない）に固定する（「一意の数値 ID の割り当てを許可」）
+1. 地図 `MIKAGE_SERVICE` にテーブルを一覧の順に入れ、レイヤー名を `TBL_…` にする。レイヤー番号を一覧の順（0 = `TBL_IMAGE_CATALOG` … 19 = `TBL_PLACE_NAME`、20 = `TBL_COUNTRY`、21 = `TBL_REQUEST_GROUP`、22 = `TBL_REQUEST_SHOT`、README の設定の例と同じ番号。あとから足したテーブルは一覧の最後なので、前からのレイヤー番号は変わらない。26 は 2026-12-24 になくした担当の表の番号で、空けておく）に固定する（「一意の数値 ID の割り当てを許可」）
 2. マップ イメージ レイヤーとして共有するドラフトを作り、フィーチャ アクセスを有効にして、機能を `Query,Create,Update,Delete,Uploads,Editing` にする（プラグインは追加・更新・削除をする）。データは参照（コピーしない）
 3. 同じ名前のサービスがあれば上書きして公開する（何度実行してもよい）
 4. 公開したサービスを ArcGIS API for Python で読み、レイヤー名と番号からプラグインの設定ファイル（docs/admin/esri-tables.md 「上の表の名前で作ったときの設定」と同じ形）を書く
@@ -93,6 +94,21 @@ set PROPY="C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat"
 %PROPY% publish_service.py config --url https://gis.example/server/rest/services/MIKAGE/FeatureServer ^
     --portal https://gis.example/portal --config C:\gis\mikage.config.json
 ```
+
+## 担当のグループを作る（`create_role_groups.py`）
+
+[担当](features/screen.md#担当と使える機能rolegroups)ごとのグループをポータルに 7 つ作る（「MIKAGE 撮像計画の担当」「MIKAGE 管理者」など。2026-12-24）。グループを作れる**管理用のアカウント**で 1 回だけ実行する（所有者は自分のグループから抜けられないので、ふだん MIKAGE を使う人のアカウントは避ける）。
+
+```bat
+%PROPY% create_role_groups.py --portal https://gis.example/portal --user mikage_admin
+```
+
+- グループは、組織の人が見つけて招待・承認なしで参加できる設定。コンテンツを入れられるのは所有者と管理者だけ
+- 最後に出る `roleGroups` を設定ファイルに書き写す。利用者は次の起動で、今選んでいる担当のグループに自動で入る（一人ずつ招待する作業は要らない）
+- 参加には、ポータルのロールの「組織のグループに参加」の権限（Join organizational groups。既定のロールにはどれにもある。独自のロールを使っているなら確かめる）と、設定ファイルの [`signIn`](admin/config-file.md#サインインsignin)（`iwa` か `saml`）が要る
+- 何度実行してもよい（同じ名前のグループがあればそれを使い、自分で参加できない設定なら知らせる）。`--dry-run` で作るものだけ、`--prefix` で名前の頭（既定 `MIKAGE`）、`--no-verify` は証明書を確かめない。`--user` を省くと ArcGIS Pro でサインインしているアカウント
+- グループの名前はあとで変えてよい（ID でつなぐ）。管理者だけ招待制にするなど、参加の設定もポータルで変えられる
+- 前の担当の表 `TBL_USER_ROLE` は使わない。全員の MIKAGE を新しくしたあとに削除してよい（自動の参加は各自の PC に残っている担当で行うので、表は読まない。サービスからは次の `publish_service.py publish` で外れ、ほかの表の番号は変わらない）
 
 ## 3. 撮像予定（採否）のダッシュボード
 
@@ -480,7 +496,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 2. プラグインを新しくして `create_tables.py` をもう一度実行する（2 つの列と `TBL_OBS_REVIEW`、索引が足される。ほかの表・属性・データはそのまま）
 3. 下の `obs_quality_migrate.py` で、前からある記録を確認済みにし、判読の種別と同定を入れる
 4. `publish_service.py publish` で上書き公開し、サービスを動かす。設定ファイルの `observationStores[]` に `"reviews": "…/FeatureServer/<TBL_OBS_REVIEW の番号>"` を足す（`publish_service.py config` で作り直してもよい）
-5. 利用者のプラグインを新しくする（確認するのは担当「観測記録の担当」の人。確認だけの担当はない。[担当](features/screen.md#担当と使える機能userroles)）
+5. 利用者のプラグインを新しくする（確認するのは担当「観測記録の担当」の人。確認だけの担当はない。[担当](features/screen.md#担当と使える機能rolegroups)）
 
 - `reviews` を書くまでは前と同じ（確認の流れは使わない。判読の種別は列があれば入る）
 - 3 を飛ばしても動く（状態が空の記録は確認済み、判読の種別が空の記録は種別と同じとみなす）。ダッシュボード・SQL・ほかのシステムから見て値をそろえるために入れる

@@ -33,7 +33,7 @@ SHIPPED = {
         {"label": "研修用カタログ", "url": f"{PRODUCTION}/Practice/FeatureServer/0", "fields": CATALOG_FIELDS, "mode": "training"},
         {"label": "本番カタログ", "url": f"{PRODUCTION}/Catalog/FeatureServer/0", "fields": CATALOG_FIELDS},
     ],
-    "userRoles": f"{PRODUCTION}/Roles/FeatureServer/0",
+    "users": f"{PRODUCTION}/Users/FeatureServer/0",
     "auditLog": {"folder": "//production.invalid/audit"},
 }
 
@@ -112,7 +112,7 @@ def test_it_practises_from_the_start_and_cannot_end(plugin):
     # Of the shipped file, the catalog shown while practising; not the production's, not the one chosen.
     labels = [c.label for c in p.context.config.image_catalogs]
     assert labels == ["練習用画像カタログ", "研修用カタログ"]
-    assert p.context.config.user_roles is None
+    assert p.context.config.role_groups is None
     assert session.production is not None and session.production.source == shipped
     # Not ended: no entry, no button, and asked anyway, refused.
     for text in ("練習モードを開始", "練習モードを終了", "判読の練習の問題を作成…", "判読の練習の成績…", "監査ログ…", "機能の使われ方…"):

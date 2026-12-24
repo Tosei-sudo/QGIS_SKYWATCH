@@ -482,10 +482,6 @@ TABLES = (
         F("COLOR", "色", "TEXT", 32, "color"),
         F("NOTE", "メモ", "TEXT", 4000, "note"),
     )),
-    Table("TBL_USER_ROLE", "担当", None, writable=True, setting="userRoles", fields=(
-        F("USER_NAME", "利用者名", "TEXT", 255, "user"),
-        F("ROLE_NAME", "担当", "TEXT", 32, "role"),
-    )),
     Table("TBL_SATELLITE_OUTAGE", "衛星の障害情報", None, writable=True, setting="satelliteOutages", fields=(
         F("OUTAGE_ID", "障害ID", "TEXT", 64, "id"),
         F("SAT_NAME", "衛星名", "TEXT", 255, "satellite"),
@@ -834,7 +830,7 @@ TABLES = (
         F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),
         F("SORT_ORDER", "順番", "LONG", None, "order"),
     )),
-    # 2026-12-09: 一人ひとりの行（1 人 1 行）。担当は TBL_USER_ROLE（1 人 × 1 担当で 1 行）のまま。
+    # 2026-12-09: 一人ひとりの行（1 人 1 行）。担当はポータルのグループ（roleGroups、create_role_groups.py）。
     Table("TBL_USERS", "利用者", None, writable=True, setting="users", fields=(
         F("USER_NAME", "利用者名", "TEXT", 255, "user"),
         F("PRIMARY_TEAM", "主たるチーム", "TEXT", 255, "team"),
@@ -981,7 +977,6 @@ INDEXES = {
     "TBL_PLACE_NAME": ("PLACE_NAME",),
     "TBL_INTEREST_POINT": ("OWNER_USER",),
     "TBL_INTEREST_AREA": ("OWNER_USER",),
-    "TBL_USER_ROLE": ("USER_NAME",),
     "TBL_SATELLITE_OUTAGE": ("OUTAGE_ID", "SAT_NAME", "SYSTEM_NAME"),
     "TBL_GLOSSARY": ("TERM",),
     "TBL_TRAINING_EXERCISE": ("EXERCISE_ID",),
@@ -1021,6 +1016,29 @@ INDEXES = {
 
 TABLES = tuple(t._replace(indexes=INDEXES.get(t.name, ())) for t in TABLES)
 BY_NAME = {t.name: t for t in TABLES}
+
+#: なくした表のレイヤー番号（空けておき、ほかの表の番号を変えない）: 26 は担当の表（2026-12-24 にポータルのグループへ）。
+RETIRED_LAYER_IDS = frozenset({26})
+
+#: 担当ごとのポータルのグループ（`create_role_groups.py` が作る）: 担当の値 → 担当の名前。プラグインの core/roles.py と同じ
+#: （test_arcgis_tools.py が食い違いを見つける）。
+ROLE_NAMES = {
+    "PLANNER": "撮像計画の担当",
+    "REQUESTER": "撮像を依頼する人",
+    "OBSERVER": "観測記録の担当",
+    "INTERPRETER": "画像判読",
+    "TRAINER": "AI 学習の担当",
+    "INSTRUCTOR": "判読練習の指導者",
+    "ADMIN": "管理者",
+}
+
+
+def layer_ids(tables=TABLES) -> dict:
+    """テーブル名 → サービスのレイヤー番号。一覧の順で、すべての表を公開するときは RETIRED_LAYER_IDS を空ける。"""
+    names = [t.name for t in tables]
+    skipped = RETIRED_LAYER_IDS if len(names) == len(TABLES) else frozenset()
+    numbers = [i for i in range(len(names) + len(skipped)) if i not in skipped]
+    return dict(zip(names, numbers))
 
 
 def all_fields(table: Table, edit_tracking: bool = True) -> tuple:
@@ -1121,8 +1139,6 @@ def plugin_config(urls: dict) -> dict:
     interests = {key: urls[t] for key, t in (("points", "TBL_INTEREST_POINT"), ("areas", "TBL_INTEREST_AREA")) if t in urls}
     if interests:
         config["interests"] = interests
-    if has("TBL_USER_ROLE"):
-        config["userRoles"] = urls["TBL_USER_ROLE"]
     if has("TBL_FEATURE_USE"):
         config["featureUse"] = urls["TBL_FEATURE_USE"]
     if has("TBL_SATELLITE_OUTAGE"):

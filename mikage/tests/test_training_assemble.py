@@ -32,7 +32,7 @@ def production() -> dict:
                          "file": {"path": "\\\\share\\alerts\\alert_{now:%Y%m%d}.txt", "encoding": "cp932"}},
         "handover": {"table": f"{MIKAGE}/4", "file": "\\\\share\\handover\\memo.txt"},
         "geocoders": [{"type": "features", "label": "地名", "url": f"{PROD}/Masters/FeatureServer/2", "field": "NAME"}],
-        "userRoles": f"{MIKAGE}/20",
+        "roleGroups": {"groups": {"PLANNER": "0a1b"}},
         "users": f"{MIKAGE}/21",
         "auditLog": {"table": f"{MIKAGE}/22"},
         "featureUse": {"url": f"{MIKAGE}/23"},
@@ -74,8 +74,8 @@ def test_the_practice_settings_are_the_productions_on_the_practice_services():
     assert value["alertReports"]["rules"] == f"{PRACTICE}/3" and value["handover"]["table"] == f"{PRACTICE}/4"
     assert value["signIn"] == production()["signIn"]
     # The production's only: left out (the image catalogs shown by their mode, as with any practice).
-    assert not {"userRoles", "users", "auditLog", "featureUse", "training", "imageCatalogs"} & set(value)
-    assert made.left_out == ["userRoles", "users", "auditLog", "featureUse", "training", "imageCatalogs"]
+    assert not {"roleGroups", "users", "auditLog", "featureUse", "training", "imageCatalogs"} & set(value)
+    assert made.left_out == ["roleGroups", "users", "auditLog", "featureUse", "training", "imageCatalogs"]
     # The files MIKAGE writes: into the practice's folder (their names kept); a relative path made whole.
     systems = value["requestExports"]
     assert systems[0]["folder"] == os.path.join(OUT, "撮像計画ファイル") and "folder" not in systems[1]
@@ -102,7 +102,7 @@ def test_a_service_named_that_no_url_is_under_is_a_problem_of_the_settings_file(
         f"training.services の「{PROD}/Typo/FeatureServer」は、この設定ファイルのどの URL にもない（練習用に置き換えるものなし）"]
     assert config.training.assembled and not config.training.builtin
     # Only the left-out keys' URLs under it: nothing to make the practice's either.
-    assert unused_services({"userRoles": f"{MIKAGE}/20"}, ((MIKAGE, PRACTICE),)) != []
+    assert unused_services({"users": f"{MIKAGE}/20"}, ((MIKAGE, PRACTICE),)) != []
 
 
 def test_config_or_services_not_both():

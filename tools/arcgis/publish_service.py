@@ -172,7 +172,7 @@ def _build_map(arcpy, aprx, workspace: str, tables) -> object:
 
 def _fix_layer_ids(m, tables):
     """レイヤー番号をテーブルの一覧の順に固定する（「一意の数値 ID の割り当てを許可」）。"""
-    order = {t.name: i for i, t in enumerate(tables)}
+    order = schema.layer_ids(tables)
     try:
         cim = m.getDefinition("V3")
         cim.useServiceLayerIDs = True

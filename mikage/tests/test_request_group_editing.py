@@ -16,14 +16,14 @@ from mikage.core.request.groups import (
     order_changes, rename_requests, save_group, save_orders,
 )
 from mikage.core.request.store import DEFAULT_REQUEST_FIELDS, RequestStoreConfig
-from mikage.core.roles import DEFAULT_USER_ROLE_FIELDS, known_users
 from mikage.core.sources import EsriSource
+from mikage.core.users import DEFAULT_USER_FIELDS, known_users
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
 F = DEFAULT_GROUP_FIELDS
 GROUPS = "https://example.com/arcgis/rest/services/Req/FeatureServer/21"
 LEDGER = "https://example.com/arcgis/rest/services/Req/FeatureServer/0"
-ROLES = "https://example.com/arcgis/rest/services/Req/FeatureServer/30"
+PEOPLE = "https://example.com/arcgis/rest/services/Req/FeatureServer/30"
 TYPES = {"GROUP_NAME": "esriFieldTypeString", "MEMBERS": "esriFieldTypeString", "SORT_ORDER": "esriFieldTypeInteger",
          "ACTIVE": "esriFieldTypeSmallInteger", "NOTE": "esriFieldTypeString", "CREATED_USER": "esriFieldTypeString",
          "UPDATED_USER": "esriFieldTypeString"}
@@ -164,11 +164,9 @@ def test_the_requests_in_each_group_and_a_new_name(esri):
 
 
 def test_the_user_names_offered_as_members():
+    """From 利用者 (TBL_USERS), where choosing 担当 puts everyone's row (qgis_io/roles_io.py)."""
     fake = FakeEsri()
-    layer = fake.add_layer(ROLES, FakeLayer({"USER_NAME": "esriFieldTypeString", "ROLE_NAME": "esriFieldTypeString"}, "esriGeometryNone"))
-    for user, role in (("tsudo", "PLANNER"), ("Tsudo", "ADMIN"), ("yamada", "REQUESTER"), ("", "OBSERVER"), ("ito", "OBSERVER")):
-        layer.add({"USER_NAME": user, "ROLE_NAME": role})
-    source = EsriSource(url=ROLES, fields=dict(DEFAULT_USER_ROLE_FIELDS))
-    assert known_users(EsriClient(fake), source) == ["ito", "tsudo", "yamada"]
-    other = EsriSource(url=ROLES, fields={"user": "PERSON", "role": "ROLE_NAME"})
-    assert known_users(EsriClient(fake), other) == []
+    layer = fake.add_layer(PEOPLE, FakeLayer({n: "esriFieldTypeString" for n in DEFAULT_USER_FIELDS.values()}, "esriGeometryNone"))
+    for user, team in (("tsudo", "第1班"), ("Tsudo", None), ("yamada", None), ("", None), ("ito", "第2班")):
+        layer.add({"USER_NAME": user, "PRIMARY_TEAM": team, "RECORDER_NAME": None})
+    assert known_users(EsriClient(fake), EsriSource(url=PEOPLE, fields=dict(DEFAULT_USER_FIELDS))) == ["ito", "tsudo", "yamada"]

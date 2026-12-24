@@ -69,7 +69,7 @@ from .interests import InterestSettings, interests_settings_of
 from .named_areas import NamedAreaSettings, named_area_settings_of, settings_for as named_areas_for
 from .buildings import BuildingSettings, building_settings_of
 from .organizations import OrgSettings, org_settings_of
-from .roles import user_roles_settings_of
+from .roles import RoleGroups, role_group_problems, role_groups_of
 from .users import users_settings_of
 from .dashboard_comments import comments_settings_of
 from .dashboard_editing import editing_settings_of
@@ -221,8 +221,8 @@ class PluginConfig:
     #: `namedAreas`: the named area layer (TBL_NAMED_AREA) as the organisation's areas of interest (共有の関心地域,
     #: core/named_areas.py), its categories (TBL_AREA_CATEGORY) and countries; without it alertReports' layer.
     named_areas: Optional[NamedAreaSettings] = None
-    #: `userRoles`: the table of each person's roles (担当), which the menus and buttons shown follow (core/roles.py).
-    user_roles: Optional[EsriSource] = None
+    #: `roleGroups`: the portal group of each role (担当), which the menus and buttons shown follow (core/roles.py).
+    role_groups: Optional[RoleGroups] = None
     #: `users`: the people's table (core/users.py): each person's 主たるチーム and 記録者名 (one row a person);
     #: None: kept on this PC only.
     users: Optional[EsriSource] = None
@@ -510,7 +510,7 @@ SECTIONS = (
     Section("sight", "sight", sight_settings_of),
     Section("interests", "interests", interests_settings_of),
     Section("namedAreas", "named_areas", named_area_settings_of),
-    Section("userRoles", "user_roles", user_roles_settings_of),
+    Section("roleGroups", "role_groups", role_groups_of),
     Section("users", "users", users_settings_of),
     Section("training", "training", training_settings_of),
 )
@@ -562,6 +562,8 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
         problems.extend(level_key_problems(config.alert_reports, levels))
         # sensorKind・satellite.<key>: read from the satellite catalogs (core/obs/alert_sensors.py).
         problems.extend(sensor_problems(config.alert_reports, config.satellite_catalogs))
+    # 担当のグループ: on a portal the file signs in to.
+    problems.extend(role_group_problems(config.role_groups, config.sign_in))
     if config.training.services:
         # 練習用のサービス: each one some URL of this file is under (core/training/assemble.py).
         problems.extend(unused_services(value, config.training.services))

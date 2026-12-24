@@ -11,7 +11,7 @@ production's as it is then (`assembled`): nothing else to write and keep in
 step by hand.
 
 * every URL under a service named is the practice's (any key, any depth);
-* what only the production has is left out: 担当 (`userRoles`), 利用者
+* what only the production has is left out: 担当 (`roleGroups`), 利用者
   (`users`), 監査ログ (`auditLog`), 機能の使われ方 (`featureUse`) and
   `training` itself (the production's is what 練習モード reads);
 * the image catalogs are left out: the production's `mode` training/both
@@ -38,9 +38,9 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional, Sequence
 
 #: Left out of the practice's settings (the production's only; image catalogs: by their `mode`, masters.py).
-LEFT_OUT = ("userRoles", "users", "auditLog", "featureUse", "training", "imageCatalogs")
+LEFT_OUT = ("roleGroups", "users", "auditLog", "featureUse", "training", "imageCatalogs")
 #: What the left-out keys are, in Japanese (the file's head).
-LEFT_OUT_NAMES = {"userRoles": "担当", "users": "利用者", "auditLog": "監査ログ", "featureUse": "機能の使われ方", "training": "練習モード",
+LEFT_OUT_NAMES = {"roleGroups": "担当", "users": "利用者", "auditLog": "監査ログ", "featureUse": "機能の使われ方", "training": "練習モード",
                   "imageCatalogs": "画像カタログ（mode で出す）"}
 #: An ArcGIS service's root in a URL (…/rest/services/<folder/>name/FeatureServer).
 _SERVICE = re.compile(r"^(https?://[^?#]*?/rest/services/[^?#]*?/(?:FeatureServer|MapServer|ImageServer|GPServer|GeocodeServer|"

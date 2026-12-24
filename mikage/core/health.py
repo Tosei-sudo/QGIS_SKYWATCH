@@ -9,7 +9,8 @@ The services are found by walking the settings read (core/config.py's
 PluginConfig): any entry with an ArcGIS REST `url`, its `fields` (role →
 attribute). Which entries the plugin writes to is known by
 their kind (WRITTEN) and place (WRITTEN_PATHS). The edit stamps
-(`editTracking`) are looked for on those written to.
+(`editTracking`) are looked for on those written to. The portal's groups of
+the 担当 (`roleGroups`) are asked too: whether people can join them.
 
 Nothing is written: the layers' own descriptions (`?f=json`) say their
 attributes and capabilities.
@@ -19,10 +20,10 @@ from __future__ import annotations
 import dataclasses
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Optional
 
-from . import sign_in
-from .esri import EsriClient, EsriError
+from . import portal_groups, roles, sign_in
+from .esri import EsriClient, EsriError, UnreachableError
 
 #: An ArcGIS REST address (a service or a layer of one).
 _REST = re.compile(r"/rest/services/", re.IGNORECASE)
@@ -38,7 +39,7 @@ WRITTEN = {
 }
 #: Entries written to by where they are in the settings (their path ends so).
 WRITTEN_PATHS = ("assignments", "handover.table", "alertReports.table", "events.layer", "events.links", "history", "interests.points",
-                 "interests.areas", "userRoles", "users", "imageJoins", "imageJoinRules", "satelliteOutages", "imageReviews",
+                 "interests.areas", "users", "imageJoins", "imageJoinRules", "satelliteOutages", "imageReviews",
                  "referenceInfo.layer", "referenceInfo.links", "sight.openings", "sight.targets", "organizations.table",
                  "organizations.links")
 #: Roles without which the entry cannot be used at all (the others: only the feature that uses them).
@@ -201,6 +202,34 @@ def check(client: EsriClient, target: Target, stamps: Iterable[str] = (), stamps
     return result
 
 
+def check_role_groups(client: EsriClient, linked: roles.RoleGroups, portal: Optional[str]) -> Result:
+    """The portal's groups of the 担当 (`roleGroups`): each there, and joined by the people themselves."""
+    result = Result(Target("roleGroups", portal or linked.portal, label="担当のグループ"))
+    say = result.findings.append
+    if portal is None:
+        say(Finding(PROBLEM, "ポータルが signIn にない（担当は各自の PC だけに保存）"))
+        return result
+    for role in roles.ROLES:
+        group_id = linked.groups.get(role.code)
+        if group_id is None:
+            say(Finding(NOTE, f"{role.name}: グループの指定なし（この担当は各自の PC だけに保存）"))
+            continue
+        try:
+            raw = portal_groups.group_info(client, portal, group_id)
+        except EsriError as error:
+            say(Finding(PROBLEM, f"{role.name}: グループ {group_id} は読み込み不可: {error}"))
+            if getattr(error, "code", "") in ("E201", "E203", "E204") or isinstance(error, UnreachableError):
+                break  # (the portal itself: the others would say the same)
+            continue
+        if raw.get("isInvitationOnly") is True:
+            say(Finding(NOTE, f"{role.name}: 招待された人だけのグループ（担当を自分で選べない）"))
+        elif raw.get("autoJoin") is not True:
+            say(Finding(NOTE, f"{role.name}: 参加に承認が要るグループ（承認されるまで担当にならない）"))
+    if not result.findings:
+        say(Finding(OK, "グループあり・自分で参加可"))
+    return result
+
+
 def check_all(client: EsriClient, config: Any,
               cancelled: Callable[[], bool] = lambda: False) -> list[Result]:
     """Every service of the settings, one after another (stops when cancelled)."""
@@ -212,6 +241,9 @@ def check_all(client: EsriClient, config: Any,
         if cancelled():
             break
         out.append(check(client, t, stamps, stamps_on))
+    linked = getattr(config, "role_groups", None)
+    if linked is not None and not cancelled():
+        out.append(check_role_groups(client, linked, roles.portal_for(linked, getattr(config, "sign_in", None) or [])))
     return out
 
 

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mikage.core import edit_stamp
+from mikage.core import edit_stamp, roles
 from mikage.core.config import load_jsonc, parse_config_text
 
 from .test_readme_tables import DEFAULTS, NAME, _section, _tables
@@ -20,6 +20,7 @@ from .test_readme_tables import DEFAULTS, NAME, _section, _tables
 TOOLS = os.path.join(os.path.dirname(__file__), "..", "..", "tools", "arcgis")
 sys.path.insert(0, os.path.abspath(TOOLS))
 
+import create_role_groups  # noqa: E402
 import create_tables  # noqa: E402
 import publish_service  # noqa: E402
 import mikage_schema as schema  # noqa: E402
@@ -102,7 +103,7 @@ def test_names_follow_the_naming_rule():
 
 def test_plugin_config_is_the_readme_example():
     example = _section().split("```jsonc\n", 1)[1].split("```", 1)[0]
-    urls = {t.name: f"https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/{i}" for i, t in enumerate(schema.TABLES)}
+    urls = {t: f"https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/{i}" for t, i in schema.layer_ids().items()}
     assert schema.plugin_config(urls) == load_jsonc(example)
 
 
@@ -119,6 +120,61 @@ def test_plugin_config_of_some_tables_reads_without_problems():
     _, problems = parse_config_text(json.dumps(schema.plugin_config({t.name: f"https://g/x/FeatureServer/{i}"
                                                                      for i, t in enumerate(schema.TABLES)}), ensure_ascii=False))
     assert problems == []
+
+
+def test_the_layer_number_of_a_table_given_up_stays_vacant():
+    ids = schema.layer_ids()
+    # 26 was 担当 (TBL_USER_ROLE): the tables after it keep the numbers of the settings files in use.
+    assert ids["TBL_INTEREST_AREA"] == 25 and ids["TBL_SATELLITE_OUTAGE"] == 27 and ids["TBL_USERS"] == 54
+    assert 26 not in ids.values() and list(ids) == [t.name for t in schema.TABLES] and len(set(ids.values())) == len(ids)
+    # Some tables only: one after another, as ArcGIS Pro numbers them.
+    assert list(schema.layer_ids(schema.TABLES[20:30]).values()) == list(range(10))
+
+
+# --- create_role_groups.py with a stand-in portal --------------------------------------------------------
+
+class FakeGroups:
+    """`gis.groups` of the ArcGIS API for Python: search (by words, not the whole title) and create."""
+
+    def __init__(self):
+        self.made: list = []
+
+    def search(self, query, max_groups=0):
+        words = query.split('"')[1].split()
+        return [g for g in self.made if all(w in g.title for w in words)]
+
+    def create(self, title, tags, snippet, description, access, is_invitation_only, auto_join, is_view_only):
+        assert (access, is_view_only) == ("org", True)
+        self.made.append(SimpleNamespace(id=f"id{len(self.made)}", title=title, isInvitationOnly=is_invitation_only, autoJoin=auto_join))
+        return self.made[-1]
+
+
+def test_the_groups_of_the_roles_are_made_once_and_joined_by_anyone(capsys, monkeypatch):
+    import json
+    assert schema.ROLE_NAMES == {role.code: role.name for role in roles.ROLES}
+    gis = SimpleNamespace(groups=FakeGroups())
+    gis.groups.made.append(SimpleNamespace(id="other", title="MIKAGE 管理者 の連絡", isInvitationOnly=True, autoJoin=False))
+    monkeypatch.setattr(create_role_groups, "_gis", lambda args: gis)
+    portal = ["--portal", "https://gis.example/portal/"]
+    assert create_role_groups.main(portal + ["--dry-run"]) == 0 and len(gis.groups.made) == 1
+    capsys.readouterr()
+    assert create_role_groups.main(portal) == 0
+    out = capsys.readouterr().out
+    assert [g.title for g in gis.groups.made[1:]] == [f"MIKAGE {name}" for name in schema.ROLE_NAMES.values()]
+    assert not [g for g in gis.groups.made[1:] if create_role_groups.joining_problem(g)]
+    # What it prints is read by the plugin as it is.
+    written = json.loads(out[out.index("{"):])
+    written["signIn"] = [{"method": "saml", "portal": "https://gis.example/portal", "clientId": "abc"}]
+    config, problems = parse_config_text(json.dumps(written))
+    assert problems == [] and config.role_groups.groups["ADMIN"] == gis.groups.made[-1].id
+    # Again: the same groups, one that cannot be joined told.
+    gis.groups.made[1].isInvitationOnly = True
+    assert create_role_groups.create_groups(gis) == config.role_groups.groups and len(gis.groups.made) == 8
+    assert "招待された人だけのグループ" in capsys.readouterr().out
+    # Two of one name: which one is not guessed.
+    gis.groups.made.append(gis.groups.made[1])
+    with pytest.raises(SystemExit):
+        create_role_groups.create_groups(gis)
 
 
 # --- create_tables.py with a stand-in ArcPy -------------------------------------------------------------

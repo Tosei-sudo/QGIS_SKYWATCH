@@ -554,10 +554,9 @@ class RequestGroupDialog(QDialog):
             self.render()
             return
         repo = self.repository()
-        roles = self.context.config.user_roles
+        people = self.context.config.users
         rules_source = getattr(self.context.config, "image_join_rules", None)
         client = self.context.esri()
-        roles_token = None
         portal = portal_groups.portal_of(store.groups)
         choose = self.allows(EDIT)
         self.status.setText(self.tr("チームを取得中…"))
@@ -591,11 +590,11 @@ class RequestGroupDialog(QDialog):
             except Exception:  # noqa: BLE001 (the list without the counts; deleting then asks the ledger)
                 counts = None
             users = []
-            if roles is not None:
-                from ..core.roles import known_users
+            if people is not None:
+                from ..core.users import known_users
 
                 try:
-                    users = known_users(client, roles, roles_token)
+                    users = known_users(client, people)
                 except Exception:  # noqa: BLE001 (only hints)
                     users = []
             rule_names, rules_note = None, ""

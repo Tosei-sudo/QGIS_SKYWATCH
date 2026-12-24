@@ -5,7 +5,7 @@ import os
 import re
 import unicodedata
 
-from mikage.core import area_lists, buildings, edit_stamp, events, feature_use, interests, organizations, reference_info, roles
+from mikage.core import area_lists, buildings, edit_stamp, events, feature_use, interests, organizations, reference_info
 from mikage.core.geo_fix import DEFAULT_FIX_FIELDS
 from mikage.core.image_join_rules import DEFAULT_RULE_FIELDS as DEFAULT_JOIN_RULE_FIELDS
 from mikage.core.image_joins import DEFAULT_JOIN_FIELDS
@@ -63,7 +63,6 @@ DEFAULTS = {
     "TBL_EVENT_LINK": events.DEFAULT_LINK_FIELDS,
     "TBL_INTEREST_POINT": interests.DEFAULT_INTEREST_FIELDS,
     "TBL_INTEREST_AREA": interests.DEFAULT_INTEREST_FIELDS,
-    "TBL_USER_ROLE": roles.DEFAULT_USER_ROLE_FIELDS,
     "TBL_SATELLITE_OUTAGE": DEFAULT_OUTAGE_FIELDS,
     "TBL_IMAGE_CORRECTION": DEFAULT_FIX_FIELDS,
     "TBL_IMAGE_JOIN": DEFAULT_JOIN_FIELDS,

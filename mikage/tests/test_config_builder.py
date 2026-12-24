@@ -77,7 +77,6 @@ def plugin_constants() -> dict:
             "referenceLinks": dict(reference_info.DEFAULT_LINK_FIELDS),
             "interests": dict(interests.DEFAULT_INTEREST_FIELDS),
             "areaCategories": dict(named_areas.DEFAULT_CATEGORY_FIELDS),
-            "userRoles": dict(roles.DEFAULT_USER_ROLE_FIELDS),
             "users": dict(users.DEFAULT_USER_FIELDS),
             "dashboards": dict(dashboards.DEFAULT_DASHBOARD_FIELDS),
             "dashboardComments": dict(dashboard_comments.DEFAULT_COMMENT_FIELDS),
