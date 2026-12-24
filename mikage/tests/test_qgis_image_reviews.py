@@ -38,7 +38,7 @@ def box(w, s, e, n):
     return {"rings": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}
 
 
-def _setup(p, tmp_path, work=False, named=True):
+def _setup(p, tmp_path, work=False, named=True, rule=None):
     """The image of the fixture is 139.6–139.8, 35.5–35.7 (test_qgis_observations.geotiff)."""
     fake = FakeEsri()
     reviews = fake.add_layer(REVIEWS, FakeLayer(dict(REVIEW_TYPES), "esriGeometryPolygon"))
@@ -54,7 +54,7 @@ def _setup(p, tmp_path, work=False, named=True):
         fake.add_layer(WORK, FakeLayer({"IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": D, "ASSIGNEE": S, "STATUS": S, "NOTE": S,
                                         "TAKEN_AT": D, "DONE_AT": D}, ""))
     config = tmp_path / "config.json"
-    config.write_text(json.dumps({"imageReviews": REVIEWS, "editTracking": {"user": "田中"},
+    config.write_text(json.dumps({"imageReviews": {"url": REVIEWS, "areas": rule} if rule else REVIEWS, "editTracking": {"user": "田中"},
                                   **({"namedAreas": AREAS} if named else {}),
                                   **({"assignments": {"url": WORK, "mode": "exclusive"}} if work else {})}), encoding="utf-8")
     settings.set_config_source(str(config))
@@ -377,6 +377,64 @@ def test_without_named_areas_only_the_whole_image(plugin):
     _setup(p, tmp_path, named=False)
     _bar, dialog = _open(dock)
     assert [r.name for r in dialog.rows] == [WHOLE] and "namedAreas" in dialog.status.text()
+    dialog.reject()
+
+
+def test_only_the_named_areas_of_the_rule_and_the_others_when_asked(plugin):
+    """tsudo 2026-12-24: 「画像の評価に出す関心地域、基準って決められないんだっけ 種別が〇〇とか」."""
+    p, iface, dock, tmp_path = plugin
+    fake, reviews = _setup(p, tmp_path, rule={"kinds": ["港"]})
+    dock.book.add(139.75, 35.55, object="船A", kind="船舶", activity="航行")  # in 東京湾, not of the rule
+    bar, dialog = _open(dock)
+    assert [r.name for r in dialog.rows] == [WHOLE, "横須賀港"]
+    assert dialog.status.text() == "地名 1 件（基準: 種類 港）"
+    button = dialog.outside_button
+    assert button.isVisible() and button.isEnabled() and "種類 港" in button.toolTip()
+    # The others at the end, what was chosen before kept; no first rating in them.
+    dialog.set_rating(1, GOOD)
+    button.click()
+    assert wait_for(lambda: len(dialog.rows) == 3)
+    bay = dialog.row_of("東京湾")
+    assert bay == 2 and dialog.table.item(bay, 0).text() == "東京湾（記録 1）（基準外）" and dialog.rating_of(bay) == ""
+    assert dialog.rating_of(1) == GOOD and "基準外 1 件" in dialog.status.text()
+    # Put away again; one rated stays seen (it will be saved); not read twice.
+    asked = len(fake.asked)
+    button.click()
+    assert dialog.table.isRowHidden(bay) and dialog.outside_task is None
+    button.click()
+    _choose(dialog, bay, 1, BAD)
+    button.click()
+    assert not dialog.table.isRowHidden(bay) and len(dialog.rows) == 3 and len(fake.asked) == asked
+    dialog.save()
+    assert wait_for(lambda: bar.dialog is None)
+    assert {r["attributes"]["NAMED_AREA_NAME"]: r["attributes"]["RATING"] for r in reviews.rows} == {"東京湾": BAD, "横須賀港": GOOD}
+    # Opened again: the one rated is listed though not of the rule, with its shape to light it on the map.
+    _bar, again = _open(dock)
+    assert [r.name for r in again.rows] == [WHOLE, "横須賀港", "東京湾"] and again.rows[2].rings
+    assert again.rating_of(2) == BAD and not again.table.isRowHidden(2)
+    again.outside_button.click()
+    assert wait_for(lambda: again.outside_read) and len(again.rows) == 3 and "基準外 0 件" in again.status.text()
+    again.reject()
+
+
+def test_the_others_not_read_are_said_and_can_be_asked_again(plugin):
+    p, iface, dock, tmp_path = plugin
+    fake, _reviews = _setup(p, tmp_path, rule={"kinds": ["港"]})
+    _bar, dialog = _open(dock)
+    fake.fail_next = {"error": {"code": 500, "message": "busy"}}
+    dialog.outside_button.click()
+    assert wait_for(lambda: "基準外の地名の取得に失敗" in dialog.status.text())
+    assert not dialog.outside_button.isChecked() and len(dialog.rows) == 2
+    dialog.outside_button.click()
+    assert wait_for(lambda: len(dialog.rows) == 3)
+    dialog.reject()
+
+
+def test_without_a_rule_no_button_for_the_others(plugin):
+    p, iface, dock, tmp_path = plugin
+    _setup(p, tmp_path)
+    _bar, dialog = _open(dock)
+    assert not dialog.outside_button.isVisible() and dialog.status.text() == "地名 2 件"
     dialog.reject()
 
 

@@ -455,16 +455,18 @@ MOST_OVER = 500
 
 
 def areas_over(client: EsriClient, settings: NamedAreaSettings, footprint: Sequence, token: Optional[str] = None,
-               most: int = MOST_OVER) -> tuple[list[tuple], bool]:
+               most: int = MOST_OVER, where: str = "") -> tuple[list[tuple], bool]:
     """
     The active named areas crossing a footprint (each (OrgArea, rings)), of
     every use (地名・関心地域・両方), and whether more were left out. Asked by
-    the footprint (the layer's spatial index), not read whole. (画像の評価's
-    window and the 統合データ分析 page's 「画像の評価」: core/dash_inputs.py.)
+    the footprint (the layer's spatial index), not read whole; `where`: only
+    those of it, besides the settings' own. (参考情報 of an image; 画像の評価 by
+    its rule, core/area_rule.py.)
     """
     source = settings.areas
     geometry = {"rings": esri_rings(footprint), "spatialReference": {"wkid": 4326}}
-    rows = client.query_all(source.url, source.where or "1=1", token, geometry=True, limit=most + 1, cut=True, extra={
+    asked = " AND ".join(f"({c})" for c in (source.where, where) if c) if where else source.where
+    rows = client.query_all(source.url, asked or "1=1", token, geometry=True, limit=most + 1, cut=True, extra={
         "geometry": json.dumps(geometry), "geometryType": "esriGeometryPolygon", "inSR": "4326",
         "spatialRel": "esriSpatialRelIntersects"})
     oid = client.layer(source.url, token).object_id_field

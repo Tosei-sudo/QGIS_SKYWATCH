@@ -18,6 +18,7 @@ from .ai.model_config import AiModelConfig, ai_model_of
 from .ai.transfer import DetectionOutput, detection_output_of
 from .ai_results import AiResultSource, ai_continuation_of, ai_result_source_of
 from .analysis_tables import AnalysisTable, analysis_tables_of
+from .area_rule import rule_problems
 from .auth import ArcgisPortalConfig, arcgis_portal_of
 from .sign_in import SignInRule, sign_in_rules_of
 from .audit import DEFAULT_AUDIT, AuditSettings, audit_log_of
@@ -40,7 +41,7 @@ from .sources import EsriSource
 from .obs.assignments import assignment_source_of
 from .obs.glossary import glossary_source_of
 from .image_done import done_source_of
-from .image_reviews import review_source_of
+from .image_reviews import ReviewSource, review_source_of
 from .geo_fix import DemSettings, dem_settings_of, fix_source_of
 from .image_joins import join_source_of
 from .image_join_rules import rule_source_of
@@ -65,7 +66,7 @@ from .moving import FeedConfig, moving_feeds_of
 from .events import EventSettings, events_settings_of
 from .reference_info import ReferenceSettings, reference_settings_of
 from .interests import InterestSettings, interests_settings_of
-from .named_areas import NamedAreaSettings, named_area_settings_of
+from .named_areas import NamedAreaSettings, named_area_settings_of, settings_for as named_areas_for
 from .buildings import BuildingSettings, building_settings_of
 from .organizations import OrgSettings, org_settings_of
 from .roles import user_roles_settings_of
@@ -195,8 +196,9 @@ class PluginConfig:
     observation_exports: Optional[ExportSettings] = None
     #: `assignments`: the Esri table of who holds which image (分担); None hides it.
     assignments: Optional[EsriSource] = None
-    #: `imageReviews`: the Esri polygon layer of the images' ratings by named area (画像の評価, core/image_reviews.py); None for none.
-    image_reviews: Optional[EsriSource] = None
+    #: `imageReviews`: the Esri polygon layer of the images' ratings by named area and which named areas are rated (画像の評価,
+    #: core/image_reviews.py; its `areas`: core/area_rule.py); None for none.
+    image_reviews: Optional[ReviewSource] = None
     #: `imageDone`: the Esri table of the images each person marked 判読済み (新着画像, core/image_done.py); None: no marks.
     image_done: Optional[EsriSource] = None
     #: `handover`: how the shift handover memo (引き継ぎメモ) is written and kept.
@@ -544,6 +546,9 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
             m.set_kind(config.satellite_kinds, c.sar_pattern)
     problems.extend(kind_problems(config))
     problems.extend(review_problems(config))
+    # 画像の評価に出す地域の基準: of named areas there are, by 種類 that can be chosen.
+    if config.image_reviews is not None:
+        problems.extend(rule_problems(config.image_reviews.areas, named_areas_for(config), "imageReviews.areas"))
     # 機密区分: the catalogs' own words for the levels, by the levels' names.
     problems.extend(level_word_problems(config.image_catalogs, config.classification))
     # 建物台帳: 見通し reads the ledger's tables (its own keys for what the ledger leaves out).

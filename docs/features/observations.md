@@ -959,17 +959,33 @@ URL だけでもよい（`"reviews": "https://…/Obs/FeatureServer/5"`）。記
   - まだ評価していない行には、画像に描いた不可範囲から案を入れる（地名の半分以上が不可範囲なら「不可」、一部なら「一部」、理由は不可範囲の理由、可視率は不可範囲でない割合を 10 刻みに丸めた値。一部でも掛かっていれば 90% まで）。案のボタンは評価の色の点線の枠・斜体・ボタン自身のツールチップ（「不可（不可範囲からの案）」）で示し、保存するまでは案。案のボタンを押すと評価はそのままで確定（案の表示を外す）、確定後にもう一度押すと未選択。評価を確定すると可視率の案の表示（斜体・ツールチップ）も外す。可視率を選ぶと可視率の案の表示を外す（それで評価が変わらなければ、評価の案はそのまま）
   - 「保存」で評価した行を書き、未選択に戻した行は消す。同じ画像と地名をもう一度評価すると（だれが評価しても）同じ行を書き直す
   - 「保存」で窓はすぐ隠れ、分担の行の下は「評価: 送信中…」。保存できなかった（一部でも）ら、評価したままの窓がもう一度出る（2026-11-28、サーバーが遅いとき）
+  - 評価に出す地域の基準（`areas`、2026-12-24、tsudo「画像の評価に出す関心地域、基準って決められないんだっけ 種別が〇〇とか」、カードで「設定ファイルで指定」）: 書いた種類（`kinds`、`KIND`）・用途（`uses`、`AREA_USE`）・カテゴリー（`categories`、`CATEGORY_ID`。下のカテゴリーも）に合う地域だけを並べる。1 つの項目の中はどれか、項目どうしはすべてに合うもの。「画像全体」と評価済みの地域は基準に関係なく出す。ほかの地域は「基準外も表示」で一覧の終わりに出し（名前に「（基準外）」。不可範囲からの案は入れない）、もう一度押すと評価していない行だけ隠す。基準は窓の下に「地名 3 件（基準: 種類 港・施設）」と出る。絞り込みはサーバーで行う（広い画像の 500 件までの上限に、基準外の地名を数えない）。統合データ分析の入力「画像の評価」も同じ（`core/area_rule.py`）
   - 前に評価した地名が今は写っていない（地名の形が直された、無効にされた）ときも、行は残して出す（見て消せる）
 - 分担の点検から完了: まだ評価のない画像なら、この窓が開く（「あとで」で閉じる）
 - 「画像カタログ」ドックの一覧に列「評価」（分担の隣）: 画像全体の評価、なければ地名の評価（揃っていればその評価、違えば「一部（不可 1/3）」）。地名ごとの内訳はツールチップ。列の見出しで可 → 一部 → 不可 の順に並べ替え
 - 撮像依頼の照合（「計画と実績の照合」の「照合」と、定期の照合 `follow_job`）: 依頼の範囲にかかる地名の評価がすべて「不可」の画像（かかる地名がなければ画像全体が「不可」の画像）は撮像済みに数えない。ほかの画像がなければ、いつもどおり日数の後に未撮像になる。「一部」は撮像済みに数える
 - もう撮像済みの行: 画像がその後「不可」と評価されたら、「撮像予定」ドックと「計画と実績の照合」で「撮像済み（要確認）」（橙）と「画像の評価: 不可（雲）」を出す。行は変えない（出し直すか、未撮像にするかは担当が決める）
 
-テーブル（`imageReviews`。URL か `{ "url", "fields", "where" }`。編集できるポリゴンの …/FeatureServer/n）の属性: `REVIEW_ID`（必須）・`IMAGE_ID`（必須）・`IMAGE_NAME`・`IMAGE_TIME`（日付）・`SATELLITE`・`NAMED_AREA_ID`・`NAMED_AREA_NAME`・`RATING`（必須。可・一部・不可）・`VISIBLE_PCT`（可視率 0〜100 の 10 刻み）・`REASONS`・`NOTE`・`REVIEWED_BY`・`REVIEWED_AT`（日付）。名前は `fields` で変更可（役割 `id`・`imageId`・`imageName`・`imageTime`・`satellite`・`areaId`・`areaName`・`rating`・`visible`・`reasons`・`note`・`reviewedBy`・`reviewedAt`）。詳しくは [`TBL_IMAGE_REVIEW`](../admin/esri-tables.md#tbl_image_review画像の評価)。
+テーブル（`imageReviews`。URL か `{ "url", "fields", "where", "areas" }`。編集できるポリゴンの …/FeatureServer/n）の属性: `REVIEW_ID`（必須）・`IMAGE_ID`（必須）・`IMAGE_NAME`・`IMAGE_TIME`（日付）・`SATELLITE`・`NAMED_AREA_ID`・`NAMED_AREA_NAME`・`RATING`（必須。可・一部・不可）・`VISIBLE_PCT`（可視率 0〜100 の 10 刻み）・`REASONS`・`NOTE`・`REVIEWED_BY`・`REVIEWED_AT`（日付）。名前は `fields` で変更可（役割 `id`・`imageId`・`imageName`・`imageTime`・`satellite`・`areaId`・`areaName`・`rating`・`visible`・`reasons`・`note`・`reviewedBy`・`reviewedAt`）。詳しくは [`TBL_IMAGE_REVIEW`](../admin/esri-tables.md#tbl_image_review画像の評価)。
 
 ```jsonc
 "imageReviews": "https://…/Work/FeatureServer/2"
 ```
+
+評価に出す地域を決めるとき（種類が港か施設で、用途が関心地域か両方の地域だけ）:
+
+```jsonc
+"imageReviews": {
+  "url": "https://…/Work/FeatureServer/2",
+  "areas": {
+    "kinds": ["港", "施設"],           // 種類（KIND）。namedAreas.kinds の名前
+    "uses": ["関心地域", "両方"],      // 用途（AREA_USE）: 地名・関心地域・両方。空の用途は地名
+    "categories": ["PORT"]             // カテゴリーの ID（下のカテゴリーも）
+  }
+}
+```
+
+書いた項目だけで絞る（3 つとも任意）。種類・カテゴリーが空の地域は、その項目を書くと出ない。`namedAreas.kinds` にない種類・知らない用途は、設定の問題として出す。
 
 ## イベント（地震対応など・`events`）
 
