@@ -762,7 +762,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
         {"name": "Satellites", "layers": [
             {"id": 0, "name": "衛星", "fields": {"SAT_NAME": S, "NORAD_ID": S, "TLE_LINE1": S, "TLE_LINE2": S, "MAX_OFF_NADIR": D, "MIN_OFF_NADIR": D,
                                                 "SWATH": D, "SCENE_LENGTH": D, "LOOK_SIDE": S, "SENSOR_TYPE": S, "SERIES": S, "SCENES_PER_PASS": I,
-                                                "MIN_INTERVAL_MIN": D, "MAX_PER_DAY": I, "STATUS": S},
+                                                "MIN_INTERVAL_MIN": D, "MAX_PER_DAY": I, "STATUS": S, **LEVEL},
              "features": feats(sats)},
             {"id": 1, "name": "センサーモード", "fields": {"SENSOR": S, "SENSOR_MODE": S, "MIN_OFF_NADIR": D, "MAX_OFF_NADIR": D, "SWATH": D,
                                                        "SCENE_LENGTH": D, "SCENES_PER_PASS": I, "RESOLUTION_M": D, "IS_DEFAULT": F},
