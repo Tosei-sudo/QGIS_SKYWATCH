@@ -12,21 +12,26 @@ person's work does not need (an observer does not write the plan files,
 someone who asks for images does not check the tables' connections).
 
 * No role ticked: everything but the administrators' features.
-* The choice is kept in Esri (`userRoles`, TBL_USER_ROLE): one row per role
-  of a person, the person being the user name `editTracking` writes (the
-  environment variable USERNAME by default), so it follows them to any PC;
-  without the table, on this PC only.
+* The choice is kept on the ArcGIS portal (tsudo 2026-12-24: 「アーク側の
+  ロールにしつつ、参加は自分で」): each role has a group there
+  (`roleGroups`), which its people join and leave themselves by ticking the
+  role. The person is who the portal says is signed in, so it follows them
+  to any PC, and a manager of the groups may add or remove people on the
+  portal's own page. Without the groups, on this PC only.
 
 A feature is named by its menu entry's text, or by a key of the buttons of a
 dock (FEATURES); one not listed is for everyone.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Iterable, Optional, Sequence
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
-from .esri import EsriClient, EsriError, fit_value, quote
-from .sources import EsriSource, esri_source_of
+from . import portal_groups, sign_in
+from .esri import EsriClient, EsriError, UnreachableError
+from .portal_groups import PortalGroup
 
 #: What a role may do (a feature needs one of them).
 REQUEST, PLAN, OBSERVE, TRAIN, ADMIN = "request", "plan", "observe", "train", "admin"
@@ -36,7 +41,7 @@ INSTRUCT = "instruct"
 
 @dataclass(frozen=True)
 class Role:
-    #: Kept in the table (TBL_USER_ROLE.ROLE_NAME) and in the profile.
+    #: The role in the settings file's `roleGroups` and in the profile.
     code: str
     #: What the person sees (also the name of its example of 「ドックのレイアウト」).
     name: str
@@ -174,10 +179,8 @@ ALGORITHM_FEATURES = {
     "detection_accuracy": "AI 検出の精度評価…",
 }
 
-#: The attributes of TBL_USER_ROLE by role (one row per role of a person).
-DEFAULT_USER_ROLE_FIELDS = {"user": "USER_NAME", "role": "ROLE_NAME"}
-#: More rows than this for one person is an error (a person has a handful).
-LIMIT = 1000
+#: The portal's group ids are 32 hexadecimal digits; anything that can stand in a URL's path is taken.
+_GROUP_ID = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 
 
 def clean_codes(codes: Iterable[Any]) -> list[str]:
@@ -229,95 +232,132 @@ def refusal(feature: str) -> str:
     return (f"担当「{'」「'.join(names)}」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用可能）" if names else "")
 
 
-# ---- the settings file and the table --------------------------------------------------------
+# ---- the settings file and the portal's groups ----------------------------------------------
 
-def user_roles_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
-    """`userRoles`: the table of the people's roles (URL or `{ "url", "fields", "where" }`)."""
-    return esri_source_of(value, "userRoles", DEFAULT_USER_ROLE_FIELDS, problems, editable=True)
-
-
-def user_where(source: EsriSource, user: str) -> str:
-    """The rows of `user` (compared in capitals, as Windows user names are), within the settings file's own `where`."""
-    mine = f"UPPER({source.fields['user']}) = {quote(user.strip().upper())}"
-    return f"({source.where}) AND ({mine})" if source.where else mine
+@dataclass(frozen=True)
+class RoleGroups:
+    """`roleGroups`: the portal's group of each role."""
+    #: Role code → the id of its group. A role left out is kept on each PC only.
+    groups: Mapping[str, str] = field(default_factory=dict)
+    #: The portal they are on ("": the first one of `signIn`).
+    portal: str = ""
 
 
-def _rows(client: EsriClient, source: EsriSource, user: str, token: Optional[str]) -> tuple[list[tuple[Optional[int], str]], Any]:
-    if not user.strip():
-        raise EsriError("利用者名が不明（管理者に連絡: editTracking.user）", code="E205")
-    info = client.layer(source.url, token, refresh=True)
-    missing = [source.fields[k] for k in ("user", "role") if source.fields[k] not in info.field_types]
-    if missing:
-        raise EsriError(f"担当の表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
-    oid_field = info.object_id_field
-    features = client.query_all(source.url, user_where(source, user), token,
-                                out_fields=f"{oid_field},{source.fields['role']}", geometry=False, limit=LIMIT)
-    rows = []
-    for f in features:
-        a = f.get("attributes") or {}
-        oid = a.get(oid_field)
-        rows.append((int(oid) if isinstance(oid, (int, float)) and not isinstance(oid, bool) else None,
-                     str(a.get(source.fields["role"]) or "").strip().upper()))
-    return rows, info
+def role_groups_of(value: Any, problems: list[str]) -> Optional[RoleGroups]:
+    """`roleGroups`: `{ "groups": { "PLANNER": "<group id>", … }, "portal": "https://…/portal" }`."""
+    if not isinstance(value, dict) or not isinstance(value.get("groups"), dict):
+        problems.append('roleGroups は { "groups": { "担当": "グループの ID" } } の形で指定')
+        return None
+    portal = ""
+    if value.get("portal") not in (None, ""):
+        portal = (sign_in.portal_root(value["portal"]) if isinstance(value["portal"], str) else None) or ""
+        if not portal:
+            problems.append("roleGroups.portal はポータルの URL（https://…/portal）で指定")
+            return None
+    groups: dict[str, str] = {}
+    for key, group in value["groups"].items():
+        code = str(key).strip().upper()
+        group_id = group.strip() if isinstance(group, str) else ""
+        if code not in BY_CODE:
+            problems.append(f"roleGroups.groups の「{key}」は担当にない（{'・'.join(BY_CODE)}）")
+        elif not _GROUP_ID.match(group_id):
+            problems.append(f"roleGroups.groups.{key} はポータルのグループの ID で指定")
+        elif group_id in groups.values():
+            problems.append(f"roleGroups.groups.{key} のグループはほかの担当と同じ（担当ごとに別のグループを指定）")
+        else:
+            groups[code] = group_id
+    if not groups:
+        problems.append("roleGroups に使えるグループなし")
+        return None
+    return RoleGroups(groups, portal)
 
 
-def known_users(client: EsriClient, source: EsriSource, token: Optional[str] = None, limit: int = 10000) -> list[str]:
-    """
-    The user names the table has (each once, as first written, by name): the
-    people who chose their roles, offered as members of a 依頼グループ.
-    """
-    info = client.layer(source.url, token)
-    name = source.fields["user"]
-    if name not in info.field_types:
+def portal_for(linked: Optional[RoleGroups], rules: Sequence[sign_in.SignInRule]) -> Optional[str]:
+    """The portal the groups are on, one that `signIn` (`rules`) signs in to; None when there is none."""
+    if linked is None:
+        return None
+    portals = [r for r in rules if r.method in ("iwa", "saml") and r.portal]
+    if not linked.portal:
+        return portals[0].portal.rstrip("/") if portals else None
+    return linked.portal if sign_in.match(portals, linked.portal) is not None else None
+
+
+def role_group_problems(linked: Optional[RoleGroups], rules: Sequence[sign_in.SignInRule]) -> list[str]:
+    """`roleGroups` without a portal to sign in to: the roles would silently stay on each PC."""
+    if linked is None or portal_for(linked, rules) is not None:
         return []
-    features = client.query_all(source.url, source.where or "1=1", token,
-                                out_fields=f"{info.object_id_field},{name}", geometry=False, limit=limit, cut=True)
-    out: dict[str, str] = {}
-    for f in features:
-        user = str((f.get("attributes") or {}).get(name) or "").strip()
-        if user:
-            out.setdefault(user.casefold(), user)
-    return sorted(out.values(), key=str.casefold)
+    what = f"roleGroups.portal（{linked.portal}）" if linked.portal else "roleGroups"
+    return [f"{what} のポータルが signIn にない（iwa か saml のポータルを指定。担当は各自の PC だけに保存）"]
 
 
-def load_user_roles(client: EsriClient, source: EsriSource, user: str, token: Optional[str] = None) -> list[str]:
-    """`user`'s roles as the table has them (unknown values left out)."""
-    rows, _info = _rows(client, source, user, token)
-    return clean_codes(code for _oid, code in rows)
+@dataclass(frozen=True)
+class Saved:
+    """What came of sending a person's roles to their groups."""
+    #: The roles in use now: those whose groups the person is in, and those kept on the PC only.
+    codes: list[str]
+    #: What the portal did not do, a line each ([] when all went through).
+    refused: list[str]
 
 
-def save_user_roles(client: EsriClient, source: EsriSource, user: str, codes: Sequence[str],
-                    token: Optional[str] = None) -> list[str]:
+def _in_use(linked: RoleGroups, own: Iterable[PortalGroup], local: Iterable[str]) -> list[str]:
     """
-    Makes the table hold exactly `codes` for `user`: the rows of roles no
-    longer chosen (and repeated ones) deleted, the new ones added. Rows of
-    values the plugin does not know are left as they are (another version's).
+    The person's roles by the groups they are in (`own`). `local`, the PC's
+    choice, decides for a role without a group, and for one whose group the
+    person owns: the owner is always in it and cannot leave.
+    """
+    place = {g.id: g.member_type for g in own}
+    local = set(clean_codes(local))
+    out = []
+    for role in ROLES:
+        group_id = linked.groups.get(role.code)
+        by_pc = group_id is None or place.get(group_id) == "owner"
+        if role.code in local if by_pc else group_id in place:
+            out.append(role.code)
+    return out
+
+
+def _own_groups(client: EsriClient, portal: str) -> list[PortalGroup]:
+    user, own, _org = portal_groups.own_groups(client, portal)
+    portal_groups.set_known(portal, user, own, time.time())
+    return own
+
+
+def load_roles(client: EsriClient, linked: RoleGroups, portal: str, local: Iterable[str]) -> list[str]:
+    """The signed-in person's roles as the portal has them (`local`: the PC's choice, see `_in_use`)."""
+    return _in_use(linked, _own_groups(client, portal), local)
+
+
+def save_roles(client: EsriClient, linked: RoleGroups, portal: str, codes: Sequence[str], leave: bool = True) -> Saved:
+    """
+    Puts the signed-in person into the groups of `codes`, and out of the
+    other roles' (not with `leave` False: what the portal already has is
+    kept). A group that refuses is told in the answer, the others go on;
+    the portal not answering is an error (EsriError: to be sent again).
     """
     codes = clean_codes(codes)
-    rows, info = _rows(client, source, user, token)
-    kept: set = set()
-    deletes = []
-    for oid, code in rows:
-        if code not in BY_CODE:
+    own = _own_groups(client, portal)
+    place = {g.id: g.member_type for g in own}
+    refused: list[str] = []
+    joined: list[str] = []
+    changed = False
+    for code, group_id in linked.groups.items():
+        inside, wanted = group_id in place, code in codes
+        if inside == wanted or place.get(group_id) == "owner" or (inside and not leave):
             continue
-        if code in codes and code not in kept:
-            kept.add(code)
-        elif oid is not None:
-            deletes.append(oid)
-    types, lengths = info.field_types, info.field_lengths
-    f = source.fields
-
-    def value(name: str, v: str) -> Any:
-        if lengths.get(name):
-            v = v[:lengths[name]]
-        return fit_value(v, types.get(name))
-
-    adds = [{"attributes": {f["user"]: value(f["user"], user.strip()), f["role"]: value(f["role"], code)}}
-            for code in codes if code not in kept]
-    if not adds and not deletes:
-        return codes
-    result = client.apply_edits(source.url, adds=adds, deletes=deletes, token=token)
-    failures = result.failures()
-    if failures:
-        raise EsriError(code="E305", detail="担当の表: " + "、".join(failures[:3]))
-    return codes
+        name = BY_CODE[code].name
+        try:
+            if wanted:
+                portal_groups.join(client, portal, group_id)
+                joined.append(code)
+            else:
+                portal_groups.leave(client, portal, group_id)
+            changed = True
+        except UnreachableError:
+            raise
+        except EsriError as error:
+            refused.append(f"「{name}」のグループ{'に参加' if wanted else 'から脱退'}不可: {error}")
+    if changed:
+        own = _own_groups(client, portal)
+        inside_now = {g.id for g in own}
+        refused += [f"「{BY_CODE[c].name}」はグループの管理者の承認待ち" for c in joined if linked.groups[c] not in inside_now]
+    return Saved(_in_use(linked, own, codes), refused)

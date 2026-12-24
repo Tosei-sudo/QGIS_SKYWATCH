@@ -1,22 +1,25 @@
-"""担当と使用できる機能: the roles, what each lets a person see, and the settings file's table of the people's roles."""
+"""担当と使用できる機能: the roles, what each lets a person see, and the portal's groups their people join (roleGroups)."""
 import pytest
 
-from mikage.core import roles
+from mikage.core import audit, portal_groups, roles
 from mikage.core.config import parse_config
-from mikage.core.esri import EsriClient, EsriError
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
-
-URL = "https://x/arcgis/rest/services/MIKAGE/FeatureServer/30"
-S, T = "esriFieldTypeString", "esriFieldTypeDate"
-FIELDS = {"USER_NAME": S, "ROLE_NAME": S, "CREATED_USER": S, "CREATED_DATE": T, "UPDATED_USER": S, "UPDATED_DATE": T}
+from mikage.core.esri import EsriClient, UnreachableError
+from mikage.core.health import NOTE, OK, PROBLEM, check_all
+from mikage.tests.fake_portal import GROUPS, PORTAL, SETTINGS, SIGN_IN, FakePortal
 
 
-def setup(value=URL):
-    fake = FakeEsri()
-    table = fake.add_layer(URL, FakeLayer(dict(FIELDS), ""))
-    config, problems = parse_config({"userRoles": value})
+@pytest.fixture(autouse=True)
+def clean():
+    portal_groups.forget()
+    yield
+    portal_groups.forget()
+
+
+def setup(groups=GROUPS):
+    portal = FakePortal()
+    config, problems = parse_config({"signIn": SIGN_IN, "roleGroups": {"groups": groups}})
     assert problems == []
-    return EsriClient(fake), config.user_roles, table
+    return portal, EsriClient(portal), config.role_groups
 
 
 def test_the_roles_and_their_codes():
@@ -68,57 +71,100 @@ def test_a_feature_not_offered_says_which_roles_have_it():
     assert roles.refusal("画像カタログ") == ""
 
 
-def test_settings_of_the_table():
-    c, problems = parse_config({"userRoles": URL})
-    assert problems == [] and c.user_roles.url == URL and c.user_roles.fields == {"user": "USER_NAME", "role": "ROLE_NAME"}
-    c, problems = parse_config({"userRoles": {"url": URL, "fields": {"user": "WHO"}, "where": "SYSTEM = 'A'"}})
-    assert problems == [] and c.user_roles.fields["user"] == "WHO" and c.user_roles.fields["role"] == "ROLE_NAME"
-    assert roles.user_where(c.user_roles, "tsudo") == "(SYSTEM = 'A') AND (UPPER(WHO) = 'TSUDO')"
-    c, problems = parse_config({"userRoles": "https://x/arcgis/rest/services/M/MapServer/0"})
-    assert c.user_roles is None and any("userRoles" in p for p in problems)
+def test_settings_of_the_groups():
+    c, problems = parse_config(SETTINGS)
+    assert problems == [] and c.role_groups.groups == GROUPS and roles.portal_for(c.role_groups, c.sign_in) == PORTAL
+    # The portal named (from its page's address), codes in any case; a role left out stays on the PC.
+    c, problems = parse_config({"signIn": SIGN_IN, "roleGroups": {"portal": PORTAL + "/home/", "groups": {"planner": " 0a1b "}}})
+    assert problems == [] and c.role_groups == roles.RoleGroups({"PLANNER": "0a1b"}, PORTAL)
+    # What cannot be used is told, and the rest used.
+    c, problems = parse_config({"signIn": SIGN_IN, "roleGroups": {"groups": {
+        "PLANNER": "g1", "NIGHT": "g2", "ADMIN": "https://x/home/group.html?id=g3", "OBSERVER": "g1"}}})
+    assert c.role_groups.groups == {"PLANNER": "g1"} and len(problems) == 3
+    assert "「NIGHT」は担当にない" in problems[0] and "グループの ID で指定" in problems[1] and "ほかの担当と同じ" in problems[2]
+    for bad in ("https://x/arcgis/rest/services/M/FeatureServer/26", {"groups": {}}, {"groups": GROUPS, "portal": "gis"}):
+        c, problems = parse_config({"signIn": SIGN_IN, "roleGroups": bad})
+        assert c.role_groups is None and len(problems) == 1 and "roleGroups" in problems[0]
     c, problems = parse_config({})
-    assert c.user_roles is None and problems == []
+    assert c.role_groups is None and problems == [] and roles.portal_for(None, []) is None
 
 
-def test_each_person_s_roles_are_their_rows(monkeypatch):
-    monkeypatch.setenv("USERNAME", "tsudo")
-    client, source, table = setup()
-    assert roles.load_user_roles(client, source, "tsudo") == []
-    assert roles.save_user_roles(client, source, "tsudo", ["ADMIN", "PLANNER"]) == ["PLANNER", "ADMIN"]
-    rows = sorted((r["attributes"]["USER_NAME"], r["attributes"]["ROLE_NAME"]) for r in table.rows)
-    assert rows == [("tsudo", "ADMIN"), ("tsudo", "PLANNER")]
-    assert table.rows[0]["attributes"]["CREATED_USER"] == "tsudo"  # editTracking
-    # Another person's rows are not touched; the user name in any case.
-    table.add({"USER_NAME": "SATO", "ROLE_NAME": "OBSERVER"})
-    assert roles.load_user_roles(client, source, "TSUDO") == ["PLANNER", "ADMIN"]
-    # Chosen again: what is no longer chosen goes, the new one comes; nothing sent when the same.
-    assert roles.save_user_roles(client, source, "tsudo", ["PLANNER", "OBSERVER"]) == ["PLANNER", "OBSERVER"]
-    assert roles.load_user_roles(client, source, "tsudo") == ["PLANNER", "OBSERVER"]
-    count = len(table.rows)
-    roles.save_user_roles(client, source, "tsudo", ["OBSERVER", "PLANNER"])
-    assert len(table.rows) == count
-    assert roles.load_user_roles(client, source, "sato") == ["OBSERVER"]
-    # A row an administrator added twice, and one of a value this version does not know.
-    table.add({"USER_NAME": "tsudo", "ROLE_NAME": "planner"})
-    table.add({"USER_NAME": "tsudo", "ROLE_NAME": "NIGHT_SHIFT"})
-    assert roles.load_user_roles(client, source, "tsudo") == ["PLANNER", "OBSERVER"]
-    roles.save_user_roles(client, source, "tsudo", ["PLANNER"])
-    mine = sorted(r["attributes"]["ROLE_NAME"] for r in table.rows if r["attributes"]["USER_NAME"].upper() == "TSUDO")
-    assert mine == ["NIGHT_SHIFT", "PLANNER"] or mine == ["NIGHT_SHIFT", "planner"]
-    # None: every known row of the person goes.
-    roles.save_user_roles(client, source, "tsudo", [])
-    assert roles.load_user_roles(client, source, "tsudo") == []
+def test_the_portal_is_one_the_settings_sign_in_to():
+    c, problems = parse_config({"roleGroups": {"groups": GROUPS}})
+    assert roles.portal_for(c.role_groups, c.sign_in) is None and len(problems) == 1 and "signIn" in problems[0]
+    c, problems = parse_config({"signIn": SIGN_IN, "roleGroups": {"groups": GROUPS, "portal": "https://other.example.co.jp/portal"}})
+    assert roles.portal_for(c.role_groups, c.sign_in) is None and "https://other.example.co.jp/portal" in problems[0]
 
 
-def test_the_table_without_its_attributes_or_without_a_user_name():
-    fake = FakeEsri()
-    fake.add_layer(URL, FakeLayer({"WHO": S}, ""))
-    config, _ = parse_config({"userRoles": URL})
-    client = EsriClient(fake)
-    with pytest.raises(EsriError, match="USER_NAME・ROLE_NAME"):
-        roles.load_user_roles(client, config.user_roles, "tsudo")
-    with pytest.raises(EsriError, match="editTracking"):
-        roles.save_user_roles(client, config.user_roles, " ", ["ADMIN"])
+def test_each_person_joins_and_leaves_the_groups_of_their_roles():
+    portal, client, groups = setup()
+    assert roles.load_roles(client, groups, PORTAL, []) == []
+    assert roles.save_roles(client, groups, PORTAL, ["ADMIN", "PLANNER"]) == roles.Saved(["PLANNER", "ADMIN"], [])
+    assert portal.roles() == ["PLANNER", "ADMIN"]
+    # (Known at once to the teams linked to a portal group too.)
+    assert portal_groups.is_member("g-planner") and portal_groups.is_member("g-kacho")
+    # Chosen again: what is no longer chosen is left, the new one joined; groups that are no role's untouched.
+    portal.edits.clear()
+    assert roles.save_roles(client, groups, PORTAL, ["PLANNER", "OBSERVER"]).codes == ["PLANNER", "OBSERVER"]
+    assert sorted(portal.edits) == ["join g-observer", "leave g-admin"] and portal.user in portal.members["g-kacho"]
+    # Nothing asked when the same; none: every role's group left.
+    portal.edits.clear()
+    assert roles.save_roles(client, groups, PORTAL, ["OBSERVER", "PLANNER"]).refused == [] and portal.edits == []
+    assert roles.save_roles(client, groups, PORTAL, []).codes == [] and portal.roles() == []
+    # A manager puts the person in a group on the portal's page.
+    portal.put("TRAINER")
+    assert roles.load_roles(client, groups, PORTAL, ["PLANNER"]) == ["TRAINER"]
+
+
+def test_the_first_time_joins_and_leaves_nothing():
+    portal, client, groups = setup()
+    portal.put("OBSERVER")
+    assert roles.save_roles(client, groups, PORTAL, ["PLANNER"], leave=False).codes == ["PLANNER", "OBSERVER"]
+    assert portal.edits == ["join g-planner"]
+
+
+def test_a_role_without_a_group_and_the_owner_s_go_by_the_pc():
+    portal, client, groups = setup({"PLANNER": GROUPS["PLANNER"], "ADMIN": GROUPS["ADMIN"]})
+    portal.members["g-admin"] = {portal.user: "owner"}
+    # The owner of a group is always in it: ADMIN only when ticked, and never asked to leave.
+    assert roles.load_roles(client, groups, PORTAL, ["TRAINER", "PLANNER"]) == ["TRAINER"]
+    assert roles.load_roles(client, groups, PORTAL, ["ADMIN"]) == ["ADMIN"]
+    assert roles.save_roles(client, groups, PORTAL, ["PLANNER", "TRAINER"]) == roles.Saved(["PLANNER", "TRAINER"], [])
+    assert portal.edits == ["join g-planner"]
+
+
+def test_a_group_that_refuses_is_told_and_the_others_go_on(monkeypatch):
+    portal, client, groups = setup()
+    kept = []
+    monkeypatch.setattr(audit, "record", lambda kind, action, target="", **k: kept.append((kind, action, k.get("result", "ok"))))
+    portal.invited, portal.asking = {"g-admin"}, {"g-trainer"}
+    saved = roles.save_roles(client, groups, PORTAL, ["PLANNER", "TRAINER", "ADMIN"])
+    assert saved.codes == ["PLANNER"]
+    assert saved.refused == ["「管理者」のグループに参加不可: 使う権限なし［E202］", "「AI 学習の担当」はグループの管理者の承認待ち"]
+    # (Joining is an edit in the 監査ログ, refused or not.)
+    assert kept == [("edit", "group-join", "ok"), ("edit", "group-join", "ok"), ("edit", "group-join", "error")]
+    # The portal not answering: an error, to be sent again.
+    portal.down = True
+    with pytest.raises(UnreachableError):
+        roles.save_roles(client, groups, PORTAL, ["PLANNER"])
+
+
+def test_the_check_of_the_services_asks_the_groups_too():
+    portal, client, _groups = setup()
+    config, _ = parse_config(SETTINGS)
+    (result,) = check_all(client, config)
+    assert (result.level, result.target.path, result.target.url) == (OK, "roleGroups", PORTAL)
+    portal.invited, portal.asking = {"g-admin"}, {"g-trainer"}
+    del portal.members["g-planner"]
+    (result,) = check_all(client, config)
+    texts = [(f.level, f.text) for f in result.findings]
+    assert texts[0][0] == PROBLEM and texts[0][1].startswith("撮像計画の担当: グループ g-planner は読み込み不可")
+    assert texts[1:] == [(NOTE, "AI 学習の担当: 参加に承認が要るグループ（承認されるまで担当にならない）"),
+                         (NOTE, "管理者: 招待された人だけのグループ（担当を自分で選べない）")]
+    portal.down = True
+    assert len(check_all(client, config)[0].findings) == 1
+    config, _ = parse_config({"roleGroups": SETTINGS["roleGroups"]})
+    assert "signIn にない" in check_all(client, config)[0].findings[0].text
 
 
 def test_practice_catalogs_in_production_are_for_instructors_who_chose_it_only():

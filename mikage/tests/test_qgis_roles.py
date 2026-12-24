@@ -1,8 +1,8 @@
 """
 担当と使用できる機能 in QGIS (tsudo, 2026-11-15): the roles each person ticks
 (as many as they like) decide the menu entries, toolbar buttons, docks, the
-docks' buttons, keys and Processing tools shown; kept in the settings file's
-Esri table `userRoles` under the person's user name.
+docks' buttons, keys and Processing tools shown; kept as the groups the person
+joins on the ArcGIS portal (the settings file's `roleGroups`, 2026-12-24).
 """
 import json
 
@@ -16,16 +16,17 @@ APP = start_app()
 from qgis.core import QgsApplication, QgsProject, QgsSettings  # noqa: E402
 
 from mikage.qgis_io.context import PluginContext  # noqa: E402
+from mikage.core import portal_groups  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.qgis_io import roles_io, settings  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
+from mikage.tests.fake_portal import PORTAL, SETTINGS, FakePortal  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.ui.settings_dialog import SettingsDialog  # noqa: E402
 from mikage.ui.more_menu import wanted  # noqa: E402
 
-ROLES = "https://example.com/arcgis/rest/services/MIKAGE/FeatureServer/30"
-S, T = "esriFieldTypeString", "esriFieldTypeDate"
-FIELDS = {"USER_NAME": S, "ROLE_NAME": S, "CREATED_USER": S, "CREATED_DATE": T}
+USERS = "https://example.com/arcgis/rest/services/MIKAGE/FeatureServer/54"
+S = "esriFieldTypeString"
 ADMIN_ENTRIES = ("接続と表の点検…", "監査ログ…", "機能の使われ方…", "Python API リファレンス…", "サーバー処理…")
 
 
@@ -33,9 +34,11 @@ ADMIN_ENTRIES = ("接続と表の点検…", "監査ログ…", "機能の使わ
 def clean():
     QgsSettings().remove("mikage")
     settings.set_config_source("")
+    portal_groups.forget()
     yield
     QgsSettings().remove("mikage")
     settings.set_config_source("")
+    portal_groups.forget()
 
 
 def start(iface=None):
@@ -54,17 +57,18 @@ def plugin():
 
 
 @pytest.fixture
-def with_table(tmp_path, monkeypatch):
-    """A settings file with `userRoles`, its table in a fake Esri, the person 「tsudo」."""
+def portal(tmp_path, monkeypatch):
+    """A settings file with `roleGroups` and `users`: the groups on a fake portal, the table (`portal.people`) in a fake Esri."""
     monkeypatch.setenv("USERNAME", "tsudo")
     fake = FakeEsri()
-    table = fake.add_layer(ROLES, FakeLayer(dict(FIELDS), ""))
+    portal = FakePortal(other=fake)
+    portal.people = fake.add_layer(USERS, FakeLayer({n: S for n in ("USER_NAME", "PRIMARY_TEAM", "RECORDER_NAME")}, ""))
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({"userRoles": ROLES}), encoding="utf-8")
+    path.write_text(json.dumps({**SETTINGS, "users": USERS}), encoding="utf-8")
     settings.set_config_source(str(path))
-    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(fake))
+    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(portal))
     QgsProject.instance().removeAllMapLayers()
-    return fake, table
+    return portal
 
 
 def visible(p, text):
@@ -187,30 +191,35 @@ def test_a_menu_entry_run_another_way_says_whose_it_is(plugin, monkeypatch):
     assert told == [("撮像計画ファイル出力", "担当「撮像計画の担当」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用可能）")]
 
 
-def test_the_roles_are_kept_in_the_table_under_the_user_name(with_table):
-    fake, table = with_table
-    table.add({"USER_NAME": "TSUDO", "ROLE_NAME": "OBSERVER"})
-    table.add({"USER_NAME": "sato", "ROLE_NAME": "ADMIN"})
+def settled(p):
+    return wait_for(lambda: not p.role_keeper.busy and not p.role_keeper.waiting)
+
+
+def test_the_roles_are_the_groups_the_person_joins(portal):
+    portal.put("OBSERVER")
     p = start()
     try:
         assert p.api.problems == [], p.api.problems
-        # Read from the table (a read ahead after QGIS has started; here at once).
+        # Read from the portal (a read ahead after QGIS has started; here at once).
         assert p.role_keeper.load()
         assert wait_for(lambda: p.role_keeper.names == ["観測記録の担当"])
         assert not visible(p, "撮像計画ファイル出力") and roles_io.stored_codes() == ["OBSERVER"]
-        # Ticked on the page: in use at once, then into the table (another person's rows untouched).
+        # Ticked on the page: in use at once, then its group joined.
         page = p.open_first_setup()
-        assert page.chosen_roles() == ["観測記録の担当"] and "「tsudo」さんの担当として保存" in page.where.text()
+        assert page.chosen_roles() == ["観測記録の担当"]
+        assert page.where.text() == "「tsudo@CORP」さんとして、担当ごとのポータルのグループに参加（どの PC でも同じ担当）"
         page.role_checks["撮像計画の担当"].setChecked(True)
         page.relayout.setChecked(False)
         page.accept()
         assert visible(p, "撮像計画ファイル出力")
-        assert wait_for(lambda: not p.role_keeper.busy and not roles_io.pending())
-        rows = sorted((r["attributes"]["USER_NAME"].upper(), r["attributes"]["ROLE_NAME"]) for r in table.rows)
-        assert rows == [("SATO", "ADMIN"), ("TSUDO", "OBSERVER"), ("TSUDO", "PLANNER")]
-        # An administrator changes the person's rows: the next read uses them.
-        table.rows = [r for r in table.rows if r["attributes"]["ROLE_NAME"] != "PLANNER"]
-        table.add({"USER_NAME": "tsudo", "ROLE_NAME": "ADMIN"})
+        assert settled(p) and portal.edits == ["join g-planner"] and portal.roles() == ["PLANNER", "OBSERVER"]
+        # The person's row in 利用者 (offered as a member of a team), once.
+        assert [r["attributes"]["USER_NAME"] for r in portal.people.rows] == ["tsudo"]
+        # Unticked: the group left.
+        choose(p, "OBSERVER")
+        assert settled(p) and portal.roles() == ["OBSERVER"] and len(portal.people.rows) == 1
+        # A manager changes the person's groups on the portal: the next read uses them.
+        portal.put("OBSERVER", "ADMIN")
         assert p.role_keeper.load()
         assert wait_for(lambda: p.role_keeper.codes == ["OBSERVER", "ADMIN"])
         assert visible(p, "監査ログ…") and not visible(p, "撮像計画ファイル出力")
@@ -218,38 +227,87 @@ def test_the_roles_are_kept_in_the_table_under_the_user_name(with_table):
         p.unload()
 
 
-def test_a_choice_the_table_did_not_take_is_sent_on_the_next_start(with_table, monkeypatch):
-    fake, table = with_table
-    gone = fake.layers.pop(ROLES)
+def test_the_roles_chosen_before_the_groups_are_joined_on_the_first_start(portal):
+    roles_io.store_codes(["PLANNER", "ADMIN"])
+    portal.put("OBSERVER")  # put there by a manager beforehand: kept
+    p = start()
+    try:
+        assert p.role_keeper.waiting and p.role_keeper.load() and settled(p)
+        assert portal.edits == ["join g-planner", "join g-admin"]
+        assert p.role_keeper.codes == ["PLANNER", "OBSERVER", "ADMIN"] and roles_io.sent_to() == PORTAL
+        # From then on the portal's are used, also when none is left.
+        portal.put()
+        assert p.role_keeper.load() and wait_for(lambda: p.role_keeper.codes == [])
+        assert portal.edits == ["join g-planner", "join g-admin"]
+    finally:
+        p.unload()
+
+
+def test_a_choice_the_portal_did_not_take_is_sent_on_the_next_start(portal):
+    portal.put("OBSERVER")
+    portal.down = True
     p = start()
     said = []
     p.role_keeper.said.connect(said.append)
     try:
         choose(p, "PLANNER")
         assert wait_for(lambda: said)
-        assert "担当の保存に失敗" in said[0] and roles_io.pending()
+        assert "担当のグループへの参加に失敗" in said[0] and p.role_keeper.waiting
         # Still in use here.
         assert p.role_keeper.codes == ["PLANNER"] and visible(p, "撮像計画ファイル出力")
         assert "未送信" in p.open_first_setup().where.text()
         p.setup_dialog.reject()
     finally:
         p.unload()
-    # Next start, the server back: what is waiting is sent instead of reading.
-    fake.layers[ROLES] = gone
+    # Next start, the portal back: what is waiting is sent (the group no longer chosen left) instead of reading.
+    portal.down = False
     p = start()
     try:
         assert p.role_keeper.codes == ["PLANNER"]
-        assert p.role_keeper.load()
-        assert wait_for(lambda: not roles_io.pending() and not p.role_keeper.busy)
-        assert [(r["attributes"]["USER_NAME"], r["attributes"]["ROLE_NAME"]) for r in table.rows] == [("tsudo", "PLANNER")]
+        assert p.role_keeper.load() and settled(p)
+        assert portal.roles() == ["PLANNER"]
     finally:
         p.unload()
 
 
-def test_without_the_table_the_choice_stays_on_this_pc(plugin):
+def test_chosen_again_before_the_first_was_sent_the_last_choice_stays(portal):
+    p = start()
+    try:
+        p.role_keeper.choose(["PLANNER", "ADMIN"])
+        p.role_keeper.choose(["OBSERVER"])
+        assert settled(p) and not p.role_keeper.busy
+        assert portal.roles() == p.role_keeper.codes == ["OBSERVER"] == roles_io.stored_codes()
+    finally:
+        p.unload()
+
+
+def test_a_group_that_refuses_takes_the_role_back_and_says_why(portal):
+    portal.invited = {"g-admin"}
+    p = start()
+    said = []
+    p.role_keeper.said.connect(said.append)
+    try:
+        choose(p, "PLANNER", "ADMIN")
+        assert settled(p) and p.role_keeper.codes == ["PLANNER"] and not visible(p, "監査ログ…")
+        assert said == ["「管理者」のグループに参加不可: 使う権限なし［E202］"]
+    finally:
+        p.unload()
+
+
+def test_practising_joins_no_group(portal, monkeypatch):
+    p = start()
+    try:
+        monkeypatch.setattr(roles_io.training_io, "active", lambda: object())
+        choose(p, "TRAINER")
+        assert p.role_keeper.codes == ["TRAINER"] and not p.role_keeper.load() and portal.edits == []
+    finally:
+        monkeypatch.undo()
+        p.unload()
+
+
+def test_without_the_groups_the_choice_stays_on_this_pc(plugin):
     p = plugin
     assert not p.role_keeper.load()  # nothing to read
     choose(p, "INTERPRETER")
-    # Marked to be sent: into the table once the settings file has one.
-    assert roles_io.stored_codes() == ["INTERPRETER"] and roles_io.pending()
+    assert roles_io.stored_codes() == ["INTERPRETER"] and not p.role_keeper.waiting
     assert p.role_keeper.where_kept().startswith("この PC だけに保存")

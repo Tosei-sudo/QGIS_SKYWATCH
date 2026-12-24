@@ -508,8 +508,6 @@ REFERENCE_LINK_FIELDS = {"INFO_ID": {"type": S, "length": 64}, "ITEM_TYPE": {"ty
 #: 関心地域・地点 (both layers alike; the owner is the plugin's user name).
 INTEREST_FIELDS = {"INTEREST_ID": {"type": S, "length": 64}, "INTEREST_NAME": S, "OWNER_USER": S, "COLOR": {"type": S, "length": 32},
                    "NOTE": {"type": S, "length": 4000}}
-#: 担当 (one row per role of a person; empty: each person's ticks on 「担当と個人設定」 write theirs).
-USER_ROLE_FIELDS = {"USER_NAME": S, "ROLE_NAME": {"type": S, "length": 32}}
 DASHBOARD_FIELDS = {"DASHBOARD_ID": {"type": S, "length": 64}, "TITLE": S, "DESCRIPTION": {"type": S, "length": 1000},
                     "LAYOUT": {"type": S, "length": 100000}, "OWNER_USER": S, "SHARED": F, "REVISION": I,
                     "SHARED_WITH": {"type": S, "length": 4000}, "PUBLISH_MODE": {"type": S, "length": 16}, "ASKED_BY": S, "ASKED_AT": T,
@@ -879,7 +877,6 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                                 "ORG_KIND": kind, "COUNTRY_CODE": c, "ACTIVE": 1, "SORT_ORDER": o, "NOTE": note or None}}
                 for i, n, ne, k, a, p, kind, c, o, note in ORGANIZATIONS])},
             {"id": 1, "name": "組織の紐付け", "fields": ORG_LINK_FIELDS, "features": feats(org_links(now))}]},
-        {"name": "Roles", "layers": [{"id": 0, "name": "担当", "fields": USER_ROLE_FIELDS, "features": []}]},
         {"name": "Dashboards", "layers": [
             {"id": 0, "name": "ダッシュボード", "fields": DASHBOARD_FIELDS, "features": []},
             {"id": 1, "name": "ダッシュボードのコメント", "fields": DASHBOARD_COMMENT_FIELDS, "features": []},
@@ -1019,8 +1016,7 @@ def training_config(base: str, files: str, folder: str) -> str:
     (`base`), every file in the practice folder `folder` (the day's request
     files, the systems' result files, the 通報 file). No production URL, no
     folder outside it, no service on the internet (the 地理院 place search
-    left out), no `userRoles` (担当 switched only on this computer while
-    practising), no `featureUse` (nothing counted while practising) and no
+    left out), no `featureUse` (nothing counted while practising) and no
     `auditLog` (the practice is not audited: the plugin pauses the log while
     practising).
     """
@@ -1031,9 +1027,8 @@ def training_config(base: str, files: str, folder: str) -> str:
     text = text.replace('"system": "MOCK-SAR",', f'"system": "MOCK-SAR", "folder": {exports},', 1)
     text = text.replace(GSI_GEOCODER, "", 1)
     lines = text.split("\n")
-    for key in ("userRoles", "featureUse"):
-        at = next(i for i, line in enumerate(lines) if line.startswith(f'  "{key}":'))
-        del lines[at - 1:at + 1]  # its comment and itself
+    at = next(i for i, line in enumerate(lines) if line.startswith('  "featureUse":'))
+    del lines[at - 1:at + 1]  # its comment and itself
     return "\n".join(lines)
 
 
@@ -1167,8 +1162,6 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
                   "kinds": [{{ "name": "海域", "en": "Sea area" }}, {{ "name": "港", "en": "Port" }}, {{ "name": "施設", "en": "Facility" }}, "島"] }},
   // 個人の関心地域・地点（持ち主の列で一人ずつ。新着画像のカードの「写っている地物」のいちばん上に）
   "interests": {{ "points": "{rest}/Interests/FeatureServer/0", "areas": "{rest}/Interests/FeatureServer/1" }},
-  // 担当（「担当と個人設定…」でチェックしたものを利用者名ごとに。別の PC でも同じ担当）
-  "userRoles": "{rest}/Roles/FeatureServer/0",
   // 統合データ分析のダッシュボード（表・グラフ・地図・数値・文字を 1 画面に。リンク http://127.0.0.1:47632/dashboard/<ID> で共有）
   "dashboards": "{rest}/Dashboards/FeatureServer/0",
   // ダッシュボードのコメントと変更履歴（それぞれ、書かなければボタンが出ない）

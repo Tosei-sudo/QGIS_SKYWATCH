@@ -285,7 +285,7 @@ class MikagePlugin:
         self.offline = OfflineController(self.iface, self.context, lambda: self._after_offline(True), window,
                                          refresh_docks=lambda: self._after_offline(False))
         self.preloader = Preloader(self.context, self.clock, window)
-        # 担当: what the roles ticked do not use is not shown; kept in this profile and in the settings file's `userRoles`.
+        # 担当: what the roles ticked do not use is not shown; kept in this profile and as the portal's groups (`roleGroups`).
         self.role_keeper = RoleKeeper(self.context, window)
         self.role_keeper.said.connect(lambda text: self.iface.messageBar().pushWarning(tr("担当"), text))
         team_keeper_of(self.context).said.connect(lambda text: self.iface.messageBar().pushWarning(tr("主たるチーム"), text))
@@ -319,7 +319,7 @@ class MikagePlugin:
                                               lambda: self.role_keeper.key if self.role_keeper is not None else "", self.allows)
         # Keys for frequent actions, in QGIS's shortcut settings (ui/shortcuts.py).
         self.shortcuts = Shortcuts(self.iface, self.docks, open_feed=self._commands.get("open_feed"))
-        # What the roles in use do not use put away (and again whenever they change: chosen, or read from `userRoles`).
+        # What the roles in use do not use put away (and again whenever they change: chosen, or read from the portal).
         self.role_keeper.changed.connect(self.apply_roles)
         self.apply_roles()
         self._watch_use()
@@ -420,7 +420,7 @@ class MikagePlugin:
     def _add_preload_items(self) -> None:
         """The reads ahead (core/preload.ITEMS and the features' own), each through its dock's own read."""
         # 担当 first: the menus follow what the table holds for the person (or it is sent what was chosen here).
-        self.preloader.add("userRoles", tr("担当"), lambda then, failed: self.role_keeper.load(then, failed), always=True)
+        self.preloader.add("roleGroups", tr("担当"), lambda then, failed: self.role_keeper.load(then, failed), always=True)
         # 利用者 (core/users.py: 主たるチーム, 記録者名): the person's row read once, or what was chosen here sent.
         self.preloader.add("users", tr("利用者"), lambda then, failed: load_person(self.context, then, failed), always=True)
         items = {item[0]: item for feature in self.features for item in feature.preload()}

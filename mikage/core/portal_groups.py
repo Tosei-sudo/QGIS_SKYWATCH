@@ -18,6 +18,8 @@ portal (and, when the portal links the group to an AD group, by AD).
 - The portal is the one of the `signIn` entry (core/sign_in.py, `iwa` or
   `saml`) that the groups table's server belongs to: without one there is
   nothing to link to.
+- The roles' groups (担当, core/roles.py `roleGroups`) are joined and left by
+  the person themselves (`join`, `leave`), as the portal's own page does.
 - The groups to choose from (「依頼グループ…」) are those of the person's
   organization the portal lets them see (`community/groups?q=orgid:…`), and
   a group's members are read from `community/groups/<id>/userList` (or the
@@ -31,7 +33,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional, Sequence
 from urllib.parse import quote
 
-from . import sign_in
+from . import audit, sign_in
 from .esri import EsriClient, EsriError
 
 #: How long the person's groups are used before the portal is asked again (seconds).
@@ -163,6 +165,35 @@ def group_members(client: EsriClient, portal: str, group_id: str, limit: int = U
                 if _text(name):
                     out.setdefault(_text(name).casefold(), PortalMember(_text(name), member_type=kind))
     return sorted(out.values(), key=lambda m: m.username.casefold())
+
+
+def group_info(client: EsriClient, portal: str, group_id: str) -> dict:
+    """What the portal says of a group (its title, whether people join by themselves: `autoJoin`, `isInvitationOnly`)."""
+    return client.ask(f"{_rest(portal)}/community/groups/{quote(group_id)}")
+
+
+def _membership(client: EsriClient, portal: str, group_id: str, operation: str) -> None:
+    url = f"{_rest(portal)}/community/groups/{quote(group_id)}/{operation}"
+    try:
+        if client.ask(url).get("success") is not True:
+            raise EsriError(code="E104", detail=f"{url}：ポータルが受け付けず")
+    except EsriError as error:
+        audit.record("edit", f"group-{operation}", url, result="error", error=f"{error} {error.detail}".strip())
+        if error.code == "E203":
+            # (The portal's 403 to someone signed in, who read their groups just before: not theirs to join.)
+            raise EsriError(code="E202", detail=error.detail) from None
+        raise
+    audit.record("edit", f"group-{operation}", url)
+
+
+def join(client: EsriClient, portal: str, group_id: str) -> None:
+    """The signed-in person into a group that lets people join by themselves (one that asks for approval: applied for)."""
+    _membership(client, portal, group_id, "join")
+
+
+def leave(client: EsriClient, portal: str, group_id: str) -> None:
+    """The signed-in person out of a group (its owner cannot leave)."""
+    _membership(client, portal, group_id, "leave")
 
 
 # --- The signed-in person's groups (module state) ---------------------------------------------

@@ -258,7 +258,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "sight",
   "interests",
   "namedAreas",
-  "userRoles",
+  "roleGroups",
   "users",
   "training"
  ],
@@ -815,10 +815,6 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "color": "COLOR",
    "active": "ACTIVE",
    "note": "NOTE"
-  },
-  "userRoles": {
-   "user": "USER_NAME",
-   "role": "ROLE_NAME"
   },
   "users": {
    "user": "USER_NAME",
@@ -1790,7 +1786,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
  ],
  "trainingLeftOut": [
   [
-   "userRoles",
+   "roleGroups",
    "担当"
   ],
   [
@@ -3258,9 +3254,12 @@ const SPEC = [
       ], { check: (it, at, p) => {
         if (!it.lists !== !it.listItems) p.push(`${at}: lists と listItems は両方書く`);
       } }) },
-    { key: "userRoles", label: "担当と使える機能", doc: "担当と使える機能userroles", help: "一人ひとりが「最初の設定」「担当と個人設定…」でチェックした担当（いくつでも）を、利用者名ごとに置く Esri の編集できるテーブル（1 行 1 人 × 1 担当）。担当で使わない機能はメニュー・ツールバー・ドックのボタンに出さない（サーバー側の権限の代わりではない）。書かなければ担当はこの PC にだけ保存。",
-      field: SRC("userRoles", "担当のテーブル（編集可）", K.roles.userRoles, { help: "TBL_USER_ROLE。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。担当の値: " + K.roleCodes.map(([c, n]) => `${c}（${n}）`).join("・") }) },
-    { key: "users", label: "利用者（主たるチーム・記録者名）", doc: "利用者の表users", help: "一人ひとりの行（1 行 1 人）を利用者名ごとに置く Esri の編集できるテーブル。各自が「担当と個人設定…」で選んだ主たるチーム（自分が入っているチームから 1 つ）と記録者名を置く。観測記録の二重確認は記録者の主たるチーム（とその上のチーム）で決まり、新しい撮像依頼のチームの初期値にもなる。記録者名はどの PC でも同じになる。担当はここではなく userRoles。書かなければ主たるチームと記録者名はこの PC にだけ保存（ほかの人の記録の二重確認には効かない）。",
+    { key: "roleGroups", label: "担当のグループ", doc: "担当と使える機能rolegroups", help: "担当ごとのポータル（ArcGIS Enterprise）のグループ。一人ひとりが「最初の設定」「担当と個人設定…」で担当（いくつでも）をチェックすると、そのグループに自分で参加し、外すと抜ける。担当で使わない機能はメニュー・ツールバー・ドックのボタンに出さない（サーバー側の権限の代わりではない）。書かなければ担当はこの PC にだけ保存。",
+      field: O("roleGroups", "担当のグループ", [
+        T("portal", "ポータル", { ph: "https://gis.example.co.jp/portal", help: "signIn にあるポータル（iwa・saml）。省略すると signIn の最初のポータル" }),
+        O("groups", "グループの ID", K.roleCodes.map(([c, n]) => T(c, n, { ph: "0123456789abcdef0123456789abcdef", help: "グループの画面のアドレス（…/home/group.html?id=）の id。空ならこの担当は各自の PC だけに保存" }))),
+      ], { help: "グループは tools/arcgis/create_role_groups.py で作れる（最後に出る roleGroups と同じ内容）" }) },
+    { key: "users", label: "利用者（主たるチーム・記録者名）", doc: "利用者の表users", help: "一人ひとりの行（1 行 1 人）を利用者名ごとに置く Esri の編集できるテーブル。各自が「担当と個人設定…」で選んだ主たるチーム（自分が入っているチームから 1 つ）と記録者名を置く。観測記録の二重確認は記録者の主たるチーム（とその上のチーム）で決まり、新しい撮像依頼のチームの初期値にもなる。記録者名はどの PC でも同じになる。担当はここではなく roleGroups。書かなければ主たるチームと記録者名はこの PC にだけ保存（ほかの人の記録の二重確認には効かない）。",
       field: SRC("users", "利用者のテーブル（編集可）", K.roles.users, { help: "TBL_USERS。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。主たるチームは撮像依頼のチームの表（requestStores[].groups）の名前" }) },
   ] },
   { group: "地図・レイヤー・場所", keys: [
@@ -3499,7 +3498,7 @@ const DOC_FILES = {
   "地図の描画を速くする設定rasterspeed": "docs/features/images.md",
   "外部から図形を受け取るautomap-などshapereceiver": "docs/features/map.md",
   "座標地名へ移動": "docs/features/map.md",
-  "担当と使える機能userroles": "docs/features/screen.md",
+  "担当と使える機能rolegroups": "docs/features/screen.md",
   "利用者の表users": "docs/features/screen.md",
   "撮像計画": "docs/features/plan.md",
   "文章の手伝い小さな生成-aitextassist": "docs/features/observations.md",

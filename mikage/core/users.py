@@ -3,7 +3,7 @@
 他に管理できる項目があるかもだし？」 then 「担当以外にしよう。担当はそれぞれの行でいいでしょ」): one row per person in
 the settings file's `users` (TBL_USERS), under their user name (editTracking's, USERNAME by default; compared in
 capitals, as Windows user names are), with what follows them to any PC and what the others need to know of them. The
-担当 stay in their own table, a row per person and role (`userRoles`, core/roles.py).
+担当 are not here: each is a group on the portal (`roleGroups`, core/roles.py).
 
 * 主たるチーム (PRIMARY_TEAM, a team of TBL_REQUEST_GROUP): which team decides their records' 二重確認, the 結合ルール
   they use, and the team a new 撮像依頼 starts in.
@@ -15,6 +15,7 @@ twice by hand: the others are deleted when they next save). More may be added as
 """
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Optional, Sequence
 
@@ -29,6 +30,8 @@ ITEMS = ("team", "recorder")
 ONE_LIMIT = 100
 #: Everyone's rows read at most (二重確認 at 完了, the members offered for a team).
 LIMIT = 20000
+#: One save of a person's row at a time here: their items are sent at once (担当と個人設定), and two finding no row would add two.
+_saving = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -104,7 +107,11 @@ def save_user(client: EsriClient, source: EsriSource, user: str, values: Mapping
     """
     Makes `user`'s row hold `values` ({item: value}; "" clears one), the other items as they are: their oldest row changed (any other deleted), or a row added when they have none.
     """
-    values = {k: v for k, v in values.items() if k in ITEMS}
+    with _saving:
+        _save_user(client, source, user, {k: v for k, v in values.items() if k in ITEMS}, token)
+
+
+def _save_user(client: EsriClient, source: EsriSource, user: str, values: Mapping[str, Any], token: Optional[str]) -> None:
     rows, info = _rows(client, source, user, token, needed=tuple(values))
     f, types, lengths = source.fields, info.field_types, info.field_lengths
 
@@ -149,6 +156,11 @@ def load_users(client: EsriClient, source: EsriSource, token: Optional[str] = No
         if row.user:
             out.setdefault(row.user.upper(), row)
     return sorted(out.values(), key=lambda r: r.user.casefold())
+
+
+def known_users(client: EsriClient, source: EsriSource, token: Optional[str] = None) -> list[str]:
+    """The user names the table has, each once, by name: offered as members of a チーム."""
+    return [r.user for r in load_users(client, source, token)]
 
 
 def primary_teams(rows: Sequence[UserRow]) -> dict[str, str]:

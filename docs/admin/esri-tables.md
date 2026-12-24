@@ -71,7 +71,6 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_IMAGING_QUOTA`](#tbl_imaging_quota年間撮像上限) | なし | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)。プラグインは読むだけ） | センサー・モードごとの年間撮像上限（2026-11-11 に追加） | `requestStores[].quotas` |
 | [`TBL_INTEREST_POINT`](#tbl_interest_point関心地点) | ポイント | 書き込み | 個人の関心地点（2026-11-14 に追加） | `interests.points` |
 | [`TBL_INTEREST_AREA`](#tbl_interest_area関心地域) | ポリゴン | 書き込み | 個人の関心地域（2026-11-14 に追加） | `interests.areas` |
-| [`TBL_USER_ROLE`](#tbl_user_role担当) | なし | 書き込み | 一人ひとりの担当（2026-11-15 に追加） | `userRoles` |
 | [`TBL_SATELLITE_OUTAGE`](#tbl_satellite_outage衛星の障害情報) | なし | 書き込み | 衛星・システムの障害情報（理由・期間・影響。2026-11-16 に追加、システムの受付停止・臨時の上限は 2026-11-24） | `satelliteOutages` |
 | [`TBL_GLOSSARY`](#tbl_glossary備考の単語集) | なし | 読み | 観測記録の備考の単語集（候補と表記ゆれ。2026-11-17 に追加） | `glossary` |
 | [`TBL_TRAINING_EXERCISE`](#tbl_training_exercise判読の練習の問題) | ポリゴン | 書き込み（判読の練習の指導者が「判読の練習の問題を作る…」で書く。ほかの人は読むだけ） | 判読の練習の組織の問題（範囲。2026-11-22 に追加） | `training.exercises.exercises` |
@@ -163,7 +162,6 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_PLACE_NAME` | `PLACE_NAME` | 地名で引く（部分一致の検索には効かない） |
 | `TBL_INTEREST_POINT` | `OWNER_USER` | 持ち主ごとの関心地点 |
 | `TBL_INTEREST_AREA` | `OWNER_USER` | 持ち主ごとの関心地域 |
-| `TBL_USER_ROLE` | `USER_NAME` | 本人の担当 |
 | `TBL_SATELLITE_OUTAGE` | `OUTAGE_ID` | 障害 ID で引く・更新する |
 | `TBL_SATELLITE_OUTAGE` | `SAT_NAME` | 衛星ごとの障害 |
 | `TBL_SATELLITE_OUTAGE` | `SYSTEM_NAME` | システムごとの障害 |
@@ -813,15 +811,6 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `COLOR` | 色 | `String(32)` | 色（`#rrggbb`） | `color` |
 | `NOTE` | メモ | `String(4000)` | メモ | `note` |
 
-### `TBL_USER_ROLE`（担当）
-
-一人ひとりの担当（2026-11-15 に追加。[担当と使える機能](../features/screen.md#担当と使える機能userroles)）。1 人 × 1 担当で 1 行。各自が「担当と個人設定…」でチェックすると、自分の行を書き・消す。管理者がこの表を直接直してもよい（次の起動からその担当）。`userRoles.fields`。
-
-| 属性名 | エイリアス | 型 | 中身 | 役割 |
-| --- | --- | --- | --- | --- |
-| `USER_NAME` | 利用者名 | `String(255)` | ユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ。既定は環境変数 `USERNAME`。大文字・小文字は区別しない）。**必須** | `user` |
-| `ROLE_NAME` | 担当 | `String(32)` | `PLANNER`（撮像計画の担当）・`REQUESTER`（撮像を依頼する人）・`OBSERVER`（観測記録の担当）・`INTERPRETER`（画像判読）・`TRAINER`（AI 学習の担当）・`INSTRUCTOR`（判読練習の指導者）・`ADMIN`（管理者）。**必須** | `role` |
-
 ### `TBL_SATELLITE_OUTAGE`（衛星の障害情報）
 
 衛星かシステム（発注先）の障害 1 件で 1 行（2026-11-16 に追加。システムの行は 2026-11-24。[衛星の障害情報](../features/plan.md#衛星の障害情報satelliteoutages)）。プラグインの「衛星・システムの障害情報…」で書く（ArcGIS Pro・Portal で直してもよい）。`SAT_NAME` か `SYSTEM_NAME` のどちらかを入れる（両方あれば衛星の行。`SYSTEM_NAME` の列がない表には衛星の行だけ書ける）。システムの行の影響はそのシステムの衛星すべてにかかり（`STOP_IMAGING` は受付停止）、1 日の件数・枚数の上限はシステムの行だけ。センサー・モードはシステムの行では見ない。復旧しても行は消さない（履歴）。影響のチェックの属性は 1（`はい`・`true` などの文字も可）でその影響あり、空か 0 でなし。上限の属性は空でその影響なし。`satelliteOutages.fields`（既定は下の名前）。
@@ -1325,7 +1314,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_USERS`（利用者）
 
-一人ひとりの行（2026-12-09 に追加。[利用者の表](../features/screen.md#利用者の表users)）。1 人 1 行で、人に付く値を置く（今は主たるチームと記録者名。担当は [`TBL_USER_ROLE`](#tbl_user_role担当) のまま）。各自が「担当と個人設定…」などで選ぶと、自分の行のその項目を書き換える（行がなければ足す。空にした項目は空の値）。起動するたびに自分の行を読み、観測記録の担当を完了するときに全員の行を読んで二重確認を決める。管理者がこの表を直接直してもよい。1 人に行が 2 つ以上あるときは、いちばん古い行（`OBJECTID` が小さい行）を使い、次に本人が選び直したときにほかの行を消す。`users`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。設定がないときは、その PC にだけ残す（ほかの人の記録の二重確認には効かない）。人に付く値を増やすときは列を足す。
+一人ひとりの行（2026-12-09 に追加。[利用者の表](../features/screen.md#利用者の表users)）。1 人 1 行で、人に付く値を置く（今は主たるチームと記録者名。担当は[ポータルのグループ](../features/screen.md#担当のグループ)で、この表には置かない）。各自が「担当と個人設定…」などで選ぶと、自分の行のその項目を書き換える（行がなければ足す。空にした項目は空の値）。起動するたびに自分の行を読み、観測記録の担当を完了するときに全員の行を読んで二重確認を決める。管理者がこの表を直接直してもよい。1 人に行が 2 つ以上あるときは、いちばん古い行（`OBJECTID` が小さい行）を使い、次に本人が選び直したときにほかの行を消す。`users`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。設定がないときは、その PC にだけ残す（ほかの人の記録の二重確認には効かない）。人に付く値を増やすときは列を足す。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -1460,7 +1449,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_DASHBOARD_METRIC`（ダッシュボードの共通の指標）
 
-統合データ分析（ブラウザ）の[ダッシュボード](../features/analysis.md#ダッシュボード)の「共通の指標」（2026-12-23 に追加。tsudo の選択「2 つとも作る」）。「撮像率」などの式と、その元のデータ（SQL）を、全ダッシュボードで 1 つの定義にする。**保存ごとに 1 行足し、前の行は変えない・消さない**。同じ `METRIC_ID` のうち `REVISION` のいちばん大きい行が今の定義で、残りが変更履歴になる。使わなくなったものは `STATUS` を `廃止` にした行を足す（使っているダッシュボードは動き続け、新しくは選べない）。書くのは MIKAGE だけで、書けるのは担当「管理者」を選んだ人だけ（[担当と使える機能](../features/screen.md#担当と使える機能userroles)。ほかの担当と同じく権限ではないので、止めたいときはサーバー側で）。名前と種類はあとから変えられない（ダッシュボードの SQL が `指標(名前)` で呼ぶため）。設定ファイルに `dashboardMetrics`（URL か `{ "url", "fields", "where" }`）を書かなければ、ページに「共通の指標」のボタンは出ない。
+統合データ分析（ブラウザ）の[ダッシュボード](../features/analysis.md#ダッシュボード)の「共通の指標」（2026-12-23 に追加。tsudo の選択「2 つとも作る」）。「撮像率」などの式と、その元のデータ（SQL）を、全ダッシュボードで 1 つの定義にする。**保存ごとに 1 行足し、前の行は変えない・消さない**。同じ `METRIC_ID` のうち `REVISION` のいちばん大きい行が今の定義で、残りが変更履歴になる。使わなくなったものは `STATUS` を `廃止` にした行を足す（使っているダッシュボードは動き続け、新しくは選べない）。書くのは MIKAGE だけで、書けるのは担当「管理者」を選んだ人だけ（[担当と使える機能](../features/screen.md#担当と使える機能rolegroups)。ほかの担当と同じく権限ではないので、止めたいときはサーバー側で）。名前と種類はあとから変えられない（ダッシュボードの SQL が `指標(名前)` で呼ぶため）。設定ファイルに `dashboardMetrics`（URL か `{ "url", "fields", "where" }`）を書かなければ、ページに「共通の指標」のボタンは出ない。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -1565,7 +1554,6 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
     "points": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/24",                       // TBL_INTEREST_POINT
     "areas": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/25"                         // TBL_INTEREST_AREA
   },
-  "userRoles": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/26",                     // TBL_USER_ROLE
   "featureUse": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/39",                    // TBL_FEATURE_USE
   "buildings": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/42",                          // TBL_BUILDING

@@ -4602,6 +4602,7 @@
   "referenceInfo",
   "requestExports",
   "requestStores",
+  "roleGroups",
   "sarSimService",
   "satelliteAliases",
   "satelliteCatalogs",
@@ -4615,7 +4616,6 @@
   "textAssist",
   "timeZones",
   "training",
-  "userRoles",
   "users"
  ],
  "services": [
@@ -4793,7 +4793,7 @@
   "ON_MAP_KEY='orgAreasOnMap'",
   "OPTIONS_KEY='rasterSpeed/options'",
   "PENDING_KEY='primaryTeamPending'",
-  "PENDING_KEY='rolesPending'",
+  "PORTAL_KEY='rolesPortal'",
   "PORTAL_KEY='webmap_portal'",
   "PORT_KEY='training/port'",
   "PREFIX='SatObsKey'",

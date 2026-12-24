@@ -51,7 +51,7 @@ def _copy(made, target: str) -> None:
 def _production_config(tmp_path, extra: dict = None) -> str:
     path = tmp_path / "config.production.json"
     value = {"imageCatalogs": [{"label": "本番カタログ", "url": f"{PRODUCTION}/Catalog/FeatureServer/0"}],
-             "userRoles": f"{PRODUCTION}/Roles/FeatureServer/0"}
+             "users": f"{PRODUCTION}/Users/FeatureServer/0"}
     value.update(extra or {})
     path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
     return str(path)
@@ -117,7 +117,7 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     text = open(session.files.config, encoding="utf-8").read()
     assert "production.invalid" not in text and "msearch.gsi.go.jp" not in text and session.base in text
     assert [c.label for c in p.context.config.image_catalogs] == ["練習用画像カタログ"]
-    assert p.context.config.user_roles is None
+    assert p.context.config.role_groups is None and p.context.config.users is None
     # Its own local files.
     assert settings.local_gpkg_path() == session.files.gpkg
     assert p.context.offline.path == session.files.offline
@@ -229,8 +229,8 @@ def test_qgis_stopped_while_practising_puts_back_what_was_kept_aside(tmp_path, m
     qsettings.set_value(roles_io.KEY, json.dumps(["PLANNER"]))
     qsettings.set_value(training_io.ACTIVE_KEY, "1")
     # (the keys kept aside by their names under the plugin's root)
-    qsettings.set_value(training_io.SAVED_KEY, json.dumps({roles_io.KEY: json.dumps(["OBSERVER"]), roles_io.PENDING_KEY: None}))
-    qsettings.set_value(roles_io.PENDING_KEY, "1")
+    qsettings.set_value(training_io.SAVED_KEY, json.dumps({roles_io.KEY: json.dumps(["OBSERVER"]), roles_io.PORTAL_KEY: None}))
+    qsettings.set_value(roles_io.PORTAL_KEY, roles_io.WAITING)
     settings.set_config_source(_production_config(tmp_path))
     from mikage import classFactory
 
@@ -239,7 +239,7 @@ def test_qgis_stopped_while_practising_puts_back_what_was_kept_aside(tmp_path, m
     p.initGui()
     try:
         assert p.role_keeper.codes == ["OBSERVER"]
-        assert qsettings.value(roles_io.PENDING_KEY, None) is None
+        assert qsettings.value(roles_io.PORTAL_KEY, None) is None
         assert qsettings.value(training_io.ACTIVE_KEY, "") == ""
         assert training_io.active() is None
     finally:
@@ -416,7 +416,7 @@ def test_the_practice_settings_are_assembled_from_the_productions_and_its_tables
         assert store.taxonomy_table.url == f"{PRODUCTION}/Masters/FeatureServer/1"
         assert [c.label for c in config.satellite_catalogs] == ["本番衛星"]
         # The production's only: not there; the catalogs by their mode.
-        assert config.user_roles is None and [c.label for c in config.image_catalogs] == ["共通の画像"]
+        assert config.role_groups is None and [c.label for c in config.image_catalogs] == ["共通の画像"]
         with open(session.files.config, encoding="utf-8") as f:
             text = f.read()
         assert text.startswith("// 練習モードの設定ファイル") and "練習用のサービスに置き換えた URL: 2 件" in text
