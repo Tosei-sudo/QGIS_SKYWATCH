@@ -2602,7 +2602,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で決めた条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td></tr>
 <tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>）</td></tr>
 <tr><td><span class="ui">空間 ETL</span></td><td>読む表やファイルから、絞り込み・結合・空間結合などの部品をつないで処理を組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開します。設定ファイルに空間 ETL の設定があるときだけ出ます（<a href="#data-analysis-etl">データを組み立てて定期的に流す</a>）</td></tr>
-<tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗などの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。担当が「管理者」の人にだけ出ます</td></tr>
+<tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。担当が「管理者」の人にだけ出ます</td></tr>
 </table>
 
 <h3 id="data-analysis-history">実行した SQL を呼び出す（履歴）</h3>
@@ -2677,7 +2677,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>外部の画像カタログは、職場のレベルと情報の種類に振り分けた <code>SECURITY_LEVEL</code>・<code>SECURITY_CATEGORY</code> の列が足されます。カタログの元の列もそのまま残ります</li>
 <li>保存したファイルの名前の頭に印（例: 【機2】）が付きます。画像（PNG）と PowerPoint は、右上に区分の名前、右下に取扱いの一文も入ります。観測記録の報告書は各ページの上に出ます</li>
 <li>表や値のコピーには印は付きません。引き継ぎメモのコピーは、文の 1 行目の頭に付きます</li>
-<li>保存とコピーをしたことは、ミカゲの監査ログに残ります（ファイル名・大きさ・使った表・区分。中身は残しません）</li>
+<li>保存とコピーをしたことは、ミカゲの監査ログに残ります（ファイル名・大きさ・使った表・区分。中身は残しません）。画面で起きたエラーと、開いたダッシュボードなどの主な操作も残ります（<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）</li>
 </ul>
 
 <h3 id="data-analysis-notes">分析ノートで繰り返す</h3>
@@ -3512,6 +3512,17 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>原因は、データベースやサーバーの文からの推定です。<span class="ui">対応するサーバーのログ</span> の上に、結び付けた決め手（同じサービス・同じ人・時刻の差など）が出るので、合っているかを確かめられます。<span class="ui">サーバーのみ</span> は、ミカゲの監査ログに対応する行がない失敗です</li>
 <li>時刻の後ろの「?」は、時計のずれが分からず、直していない行です</li>
 <li><span class="ui">SQL で集計</span> を押すと、読んだ行を表 <code>LOGS</code> として SQL で数えられます（日ごと・人ごとの失敗の数など）。<span class="ui">CSV で保存…</span> は出ている行を、<span class="ui">詳細をコピー</span> は選んだ失敗の内容を、そのまま問い合わせに貼れる文にします。どちらも監査ログに残ります</li>
+</ul>
+
+<h3 id="data-analysis-logs-web">Web の画面で起きたエラーを調べる（ログ分析・管理者向け）</h3>
+<p>統合データ分析（ブラウザ）で起きたエラーと主な操作も、ミカゲの監査ログに残ります。<span class="ui">ログ分析</span> では、出どころに <b>Web</b> と出ます。</p>
+<p class="pic"><img src="images/ana-39-logs-web.png" alt="ログ分析で Web のエラーを選んだところ。右の欄に、操作 Web・エラー（サーバーの読み込み）・6.04 秒、画面 ダッシュボード「朝の確認」、パネル イベントの推移、イベントの地図、イベントの表の名前と、対応するサーバーのログ（ORA-01652）"></p>
+<ul>
+<li>サーバーの表が読めなかったときは、出していた画面とパネルの名前・表・かかった時間が分かり、ArcGIS Server のログとも突き合わせます。画面に赤く出た知らせと、画面のプログラムの誤りも残ります</li>
+<li>操作は、開いたダッシュボード・Web ツールの公開・日次の計算が残ります。<span class="ui">成功した操作も</span> を入れると出ます。Web から保存した記録も「Web」と出ます</li>
+<li>表の中身と SQL の文は残しません</li>
+<li>同じエラーが続いたときは、はじめの 1 回のあとは 10 分ごとに回数だけ残ります</li>
+<li>QGIS を閉じている間のエラーは、ミカゲを起動し直して画面がつながったときに残ります。その前にブラウザの画面を閉じると残りません</li>
 </ul>
 
 <h3 id="data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る（ログ分析・管理者向け）</h3>
