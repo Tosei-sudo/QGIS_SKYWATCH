@@ -55,6 +55,12 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(config, items):
+    # MIKAGE_SHARD=2/4 (GitHub Actions): only the 2nd of 4 parts of the tests, dealt one by one in the collected order
+    # (the same in every pytest-xdist worker), so that the tests of a slow file are in every part.
+    shard = os.environ.get("MIKAGE_SHARD")
+    if shard:
+        number, count = (int(n) for n in shard.split("/"))
+        items[:] = items[number - 1::count]
     if config.getoption("--full") or os.environ.get("MIKAGE_FULL_TESTS") == "1":
         return
     skip = pytest.mark.skip(reason="遅いテスト（--full で実行）")
