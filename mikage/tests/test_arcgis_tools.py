@@ -255,6 +255,28 @@ def test_create_tables_adds_missing_fields_and_leaves_different_ones():
     assert "EXTRA" in {f.name for f in arcpy.tables[obs.name]["fields"]}
 
 
+def test_create_tables_tells_a_double_whose_digits_are_too_few():
+    """ArcGIS Pro 3.2〜3.6 の画面で作った Double（精度 7・スケール 1）などの列を、変えずに知らせる（ORA-01438、2026-12-24）。"""
+    arcpy = FakeArcpy("C:/gis/owner.sde")
+    obs = schema.BY_NAME["TBL_OBSERVATION"]
+    _run_all(arcpy, [obs])
+    fields = {f.name: f for f in arcpy.tables[obs.name]["fields"]}
+    digits = {"PIXEL_X": (6, 2), "PIXEL_Y": (7, 1), "LENGTH_M": (38, 8), "WIDTH_M": (0, 0), "AI_SCORE": (9, 2)}  # 0: ファイル ジオデータベース
+    for name, (precision, scale) in digits.items():
+        fields[name].precision, fields[name].scale = precision, scale
+    arcpy.calls.clear()
+    for dry_run in (True, False):
+        report = _run_all(arcpy, [obs], dry_run=dry_run)
+        assert [w.split("。")[0] for w in report.warnings] == [
+            "TBL_OBSERVATION.PIXEL_X の桁数が足りない: 精度 6・スケール 2（整数が 4 桁を超える値は保存できない）",
+            "TBL_OBSERVATION.PIXEL_Y の桁数が足りない: 精度 7・スケール 1（整数が 6 桁を超える値は保存できない、小数は 1 桁に丸まる）"]
+        assert arcpy.calls == []
+    # Float で作った列は、型の違いと桁数の両方を言う。
+    fields["PIXEL_X"].type = "Single"
+    said = _run_all(arcpy, [obs]).warnings
+    assert any("PIXEL_X は Single" in w for w in said) and any("PIXEL_X の桁数が足りない" in w for w in said)
+
+
 def _old_observation_table(arcpy, missing=("BUILDING_ID",)):
     """前の版で作った観測記録の表（`missing` の属性がまだない）。"""
     obs = schema.BY_NAME["TBL_OBSERVATION"]

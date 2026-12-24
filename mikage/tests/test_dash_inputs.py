@@ -105,6 +105,32 @@ def test_rating_an_image_by_named_area_as_the_window_does(mock):
     assert status == 400 and "担当" in refused["error"]["message"]
 
 
+def test_rating_only_the_named_areas_of_the_rule(mock):
+    """画像の評価に出す地域の基準 (imageReviews.areas): the same rows as the window, the others when the page asks."""
+    _base, config = mock
+    every, env = inputs_of(config)
+    image = first_image(env)
+    rows = call(every, "/review/form", {"image": {"id": image}})[1]["rows"]
+    assert len(rows) > 2 and not any(r["outside"] for r in rows)
+    inputs, _env = inputs_of({**config, "imageReviews": {"url": config["imageReviews"], "areas": {"kinds": ["港"]}}})
+    form = call(inputs, "/review/form", {"image": {"id": image}})[1]
+    assert [r["name"] for r in form["rows"]] == ["画像全体", "横須賀港"] and form["rule"] == "種類 港"
+    assert form["notes"][0] == "地名 1 件（基準: 種類 港）"
+    # 「基準外も表示」: the others after them, one of them rated (known only when asked for).
+    asked = call(inputs, "/review/form", {"image": {"id": image}, "outside": True})[1]["rows"]
+    others = [r["key"] for r in asked if r["outside"]]
+    assert others and {r["key"] for r in asked} == {r["key"] for r in rows}
+    one = [{"key": others[0], "rating": "可", "visible": 100}]
+    assert call(inputs, "/review/save", {"image": {"id": image}, "rows": one})[0] == 400
+    saved = call(inputs, "/review/save", {"image": {"id": image}, "rows": one, "outside": True})[1]
+    assert saved["ok"] and saved["added"] == 1 and saved["rule"] == form["rule"]
+    # Rated: listed from now on without asking, and cleared so.
+    again = call(inputs, "/review/form", {"image": {"id": image}})[1]["rows"]
+    assert [r["key"] for r in again if r["saved"]] == [others[0]] and not again[-1]["outside"]
+    cleared = call(inputs, "/review/save", {"image": {"id": image}, "rows": [{"key": others[0], "rating": ""}]})[1]
+    assert cleared["ok"] and cleared["deleted"] == 1
+
+
 def test_marking_done_and_taking_an_image(mock):
     _base, config = mock
     inputs, env = inputs_of(config)

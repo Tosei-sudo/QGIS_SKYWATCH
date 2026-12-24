@@ -75,6 +75,9 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from ..listed_image import ListedImage
     from .offline_stores import OfflineAreaStore, OfflineObservationStore, upload_drafts
     from .org_scope import classes_up, OrgScope, org_scope, orgs_with_classes
+    from .outline import (
+        aligned as plan_aligned, area as plan_area, box as plan_box, circle as plan_circle, corners_of as plan_corners, tidy as plan_tidy,
+    )
     from .output import observation_layers, ObservationLayer
     from .parts import (
         angle_text, BACKS, change_text as part_change_text, changed as part_changed, copied_part, DEFAULT_STATE_COLORS, front_of,
@@ -663,6 +666,7 @@ __all__ = [
     "read_angle", "PART_SHAPES", "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",
     "parts_text", "definitions_at", "NowRow", "now_table", "PartBoard", "part_changes", "PART_UNITS", "classes_with_parts",
     "part_board", "end_names", "parts_on_rail", "pos_note", "pos_text", "read_pos", "stops_of",
+    "plan_aligned", "plan_area", "plan_box", "plan_circle", "plan_corners", "plan_tidy",
     "CANDIDATES_MAX", "KindCandidate", "CANDIDATE_OUTSIDE", "CANDIDATE_SETTLED", "CANDIDATE_UNSETTLED", "candidate_state",
     "candidates_json", "candidates_of", "common_kind", "candidates_full_text", "kept_candidates", "kind_label", "candidate_names",
     "open_candidates", "settled_by", "same_candidate_root", "toggled_candidates",

@@ -161,7 +161,8 @@ _CODES = (
          "サーバーが行の追加・変更・削除を断りました（値の長さや形、権限、ほかの人が先に削除したなど）。"
          "何件かのうちの一部のときは、ほかの行は保存されています。",
          "「最新を取得」を押してから、残りをもう一度保存してください。" + _ADMIN,
-         _LOG + "サーバーが行ごとに返した理由もそこにある。"),
+         _LOG + "サーバーが行ごとに返した理由もそこにある。観測記録では、「MIKAGE」タブに、断られた記録の数値も列の名前つきで大きい順に出る"
+         "（ORA-01438 のように、列の桁数を超えた値を断られたとき、どの列かを見分けるため。監査ログには数値を残さない）。"),
     # 4xx ファイル・フォルダ
     Code("E401", "ファイル・フォルダなし",
          "指定した場所にファイルかフォルダがありません。移動・削除されたか、共有フォルダにつながっていません。",
@@ -389,17 +390,20 @@ class Coded(Exception):
     (「サーバーに接続できない［E101］」); `detail` (a server's address, its
     own message) goes to the log only. A class sets its own `code`; a raise
     may give another, or none for guidance (「名前を入力」) and 「取消」.
+    `values` (attribute values the server refused) goes to QGIS's log only:
+    the audit log keeps none unless asked (`auditLog.values`).
     """
 
     code: str = ""
 
-    def __init__(self, message: str = "", *, code: Optional[str] = None, detail: str = ""):
+    def __init__(self, message: str = "", *, code: Optional[str] = None, detail: str = "", values: str = ""):
         chosen = type(self).code if code is None else code
         if not message and chosen in CODES:
             message = CODES[chosen].text
         self.code = chosen or ""
         self.message = untagged(message) if chosen else message
         self.detail = detail
+        self.values = values
         super().__init__(tagged(self.message, self.code))
 
 
@@ -455,8 +459,9 @@ def describe(error: BaseException) -> tuple[str, str]:
 
 
 def detailed(error: BaseException) -> str:
-    """The screen's text with its detail, for the log and the administrators' screens (「接続と表の点検」)."""
+    """The screen's text with its detail (and the values refused), for QGIS's log and the administrators' screens (「接続と表の点検」)."""
     shown, detail = describe(error)
+    detail = "・".join(x for x in (detail, getattr(error, "values", "")) if x)
     if not detail:
         return shown
     code = code_of(shown)

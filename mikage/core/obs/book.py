@@ -36,7 +36,7 @@ from .model import (
     NO_BUILDING, UNSEEN, ConfidenceLevel, Observation, ObservationVocabulary, absent_word, new_object_id, new_observation_id,
     parse_listed_images, kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
 )
-from .. import classification
+from .. import classification, errors
 from ..listed_image import ListedImage
 from ..shapes import in_rings
 from .parts import PartDef, PartValue, Plan, PlanOf, joined_parts, kept_parts, plan_at, values_json, values_of, with_states
@@ -426,6 +426,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         #: plugin: qgis_io/image_gaps.py; None: not read, every thing shown).
         self.gaps = GapMemory()
         self.read_gaps: Optional[GapReader] = None
+        #: Where what the screen leaves out of a refused save goes (the server's own words: QGIS's log, set by the plugin; None: nowhere).
+        self.log: Optional[Callable[[str], None]] = None
 
     # ---- what is said --------------------------------------------------
 
@@ -433,6 +435,15 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         self.status = message
         self.say(message)
         return message
+
+    def _why(self, error: Exception) -> str:
+        """
+        Why a save failed, as the screen says it (「1 件をサーバーが受け付けない［E305］」); with the server's own words in
+        the log (tsudo 2026-12-24: a refused save told only how many, nowhere why).
+        """
+        if self.log is not None and errors.describe(error)[1]:
+            self.log(errors.detailed(error))
+        return _error_text(error)
 
     @property
     def label(self) -> str:
@@ -1023,7 +1034,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
             try:
                 self.area_store.save(areas)
             except Exception as error:  # noqa: BLE001 (said; the records still get it)
-                self._say(f"{self.area_store.label} への{_areas_word(areas)}の保存に失敗: {_error_text(error)}")
+                self._say(f"{self.area_store.label} への{_areas_word(areas)}の保存に失敗: {self._why(error)}")
             else:
                 kept = {a.id: a for a in self._kept_areas(areas)}
                 with self.lock:
@@ -1444,9 +1455,9 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
             self._send(rows)
         except PartsError as error:
             # The records were saved, not (all) their 可動部: they are listed as saved, and why is said.
-            problem = f"{self.store.label}: {_error_text(error)}"
+            problem = f"{self.store.label}: {self._why(error)}"
         except Exception as error:  # noqa: BLE001 (said, as the viewer)
-            self._say(f"{self.store.label} への保存に失敗: {_error_text(error)}")
+            self._say(f"{self.store.label} への保存に失敗: {self._why(error)}")
             return None
         rows = self._kept(rows)
         with self.lock:
@@ -1972,7 +1983,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
                 elif mine[o.id].before is not None:
                     listed.append(mine[o.id].before)
             self.records = listed
-        why = _error_text(error) if error is not None else ""
+        why = self._why(error) if error is not None else ""
         for h in batch:
             if h.record.id in saved:
                 out.saved.append(as_kept[h.record.id])
@@ -2328,7 +2339,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
             saved = [o for o in rows if o.id in done]
             outcome.conflicts = len(getattr(self.store, "last_conflicts", set()) & {o.id for o in rows})
             outcome.failed = len(rows) - len(saved)
-            outcome.error = _error_text(error)
+            outcome.error = self._why(error)
         with self.lock:
             by_id = {o.id: o for o in saved}
             self.records = [by_id.get(o.id, o) for o in self.records]
@@ -2367,7 +2378,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
             saved = [o for o in rows if o.id in done]
             outcome.conflicts = len(getattr(self.store, "last_conflicts", set()) & {o.id for o in rows})
             outcome.failed = len(rows) - len(saved)
-            outcome.error = _error_text(error)
+            outcome.error = self._why(error)
         saved = self._kept(saved)
         with self.lock:
             by_id = {o.id: o for o in saved}
@@ -2401,7 +2412,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         try:
             marked = self.store.remove(rows)
         except Exception as error:  # noqa: BLE001
-            self._say(f"削除に失敗: {_error_text(error)}")
+            self._say(f"削除に失敗: {self._why(error)}")
             return False
         with self.lock:
             ids = {o.id for o in rows}
@@ -2442,7 +2453,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
             marked = list(getattr(self.store, "last_marked", []))
             outcome.conflicts = len(getattr(self.store, "last_conflicts", set()) & {o.id for o in targets})
             outcome.failed = len(targets) - len(done)
-            outcome.error = _error_text(error)
+            outcome.error = self._why(error)
         kept = {o.id: o for o in marked if o.id in done}
         with self.lock:
             self.records = [kept.get(o.id, o) for o in self.records if o.id not in done or o.id in kept]
@@ -2756,7 +2767,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         try:
             self._send_areas([area])
         except Exception as error:  # noqa: BLE001
-            self._say(f"{self.area_store.label} への不可範囲の保存に失敗: {_error_text(error)}")
+            self._say(f"{self.area_store.label} への不可範囲の保存に失敗: {self._why(error)}")
             return None
         area = self._kept_areas([area])[0]
         with self.lock:
@@ -2825,7 +2836,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
             with self.lock:
                 self._areas_sending.pop(area.id, None)
                 self.areas = [a for a in self.areas if a.id != area.id]
-            self._say(f"{self.area_store.label} への不可範囲の保存に失敗: {_error_text(error)}")
+            self._say(f"{self.area_store.label} への不可範囲の保存に失敗: {self._why(error)}")
             return None
         kept = self._kept_areas([area])[0]
         with self.lock:
@@ -2883,7 +2894,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         try:
             self._send_areas(made)
         except Exception as error:  # noqa: BLE001
-            self._say(f"{self.area_store.label} への誤検出の保存に失敗: {_error_text(error)}")
+            self._say(f"{self.area_store.label} への誤検出の保存に失敗: {self._why(error)}")
             return None
         made = self._kept_areas(made)
         with self.lock:
@@ -2920,7 +2931,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
             try:
                 self.area_store.save(areas)
             except Exception as error:  # noqa: BLE001
-                self._say(f"{self.area_store.label} への誤検出の保存に失敗: {_error_text(error)}")
+                self._say(f"{self.area_store.label} への誤検出の保存に失敗: {self._why(error)}")
             else:
                 kept = {a.id: a for a in self._kept_areas(areas)}
                 with self.lock:
@@ -2942,7 +2953,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         try:
             marked = self.area_store.remove(rows)
         except Exception as error:  # noqa: BLE001
-            self._say(f"{what}の削除に失敗: {_error_text(error)}")
+            self._say(f"{what}の削除に失敗: {self._why(error)}")
             return False
         with self.lock:
             ids = {a.id for a in rows}
@@ -2973,7 +2984,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         try:
             self.area_store.save(back)
         except Exception as error:  # noqa: BLE001
-            self._say(f"{_areas_word(back)}の復元に失敗: {_error_text(error)}")
+            self._say(f"{_areas_word(back)}の復元に失敗: {self._why(error)}")
             return False
         with self.lock:
             by_id = {a.id: a for a in back}
@@ -3122,7 +3133,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
             done = relabel(plan.records)
         except Exception as error:  # noqa: BLE001
             done = set(getattr(self.store, "last_saved", set()) or ())
-            failed = f"{self.store.label}: {_error_text(error)}"
+            failed = f"{self.store.label}: {self._why(error)}"
         self._apply_record_changes({k: v for k, v in plan.records.items() if k in done})
         from .. import audit
 
@@ -3179,7 +3190,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         try:
             self.taxonomy_store.save(taxa)
         except Exception as error:  # noqa: BLE001
-            self._say(f"{self.taxonomy_store.label} への分類の保存に失敗: {_error_text(error)}")
+            self._say(f"{self.taxonomy_store.label} への分類の保存に失敗: {self._why(error)}")
             return False
         with self.lock:
             self._taxonomy = taxa
@@ -3559,7 +3570,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         try:
             self.taxonomy_store.save_fields(fields)
         except Exception as error:  # noqa: BLE001
-            self._say(f"{self.taxonomy_store.label} への諸元の項目の保存に失敗: {_error_text(error)}")
+            self._say(f"{self.taxonomy_store.label} への諸元の項目の保存に失敗: {self._why(error)}")
             return False
         self.spec_fields = list(fields)
         self._say(f"諸元の項目 {len(fields)} 件を設定")

@@ -7,7 +7,8 @@
 
 何度実行してもよい（冪等）:
 - ないテーブル・フィーチャクラスを作り、ない属性を足し、エイリアスを表のとおりにし、ない属性インデックスを張る
-- 既にある属性の型・長さが表と違っても変えない（データを壊さないため。違いは最後に一覧で出す）
+- 既にある属性の型・長さが表と違っても変えない（データを壊さないため。違いは最後に一覧で出す）。Double の桁数（精度・スケール）が
+  足りない属性も一覧に出す（ArcGIS Pro 3.2〜3.6 の画面で作った Double は精度 7・スケール 1 になる）
 - 表にない属性は消さない
 - 属性・インデックスを足せない表（スキーマのロックが取れない［ERROR 000464］: サービス・ArcGIS Pro などが使用中）は
   飛ばして次の表へ進む。足せなかった表は最後に一覧で出し、終了コード 1 で終わる（使っているものを止めてもう一度実行する）。
@@ -33,6 +34,9 @@ FIELD_TYPES = {
     "LONG": ("Integer",),
     "SHORT": ("SmallInteger",),
 }
+#: Double の属性に要る桁数: 整数の桁（精度 − スケール）と小数の桁。足りないと、大きな値の保存をデータベースが断る
+#: （Oracle は ORA-01438。画素位置 PIXEL_X・PIXEL_Y は数万になる）か、小数が丸まる（AI_SCORE 0.87 → 0.9）。
+DOUBLE_DIGITS = (7, 2)
 #: Describe の shapeType と表の形状。
 SHAPE_TYPES = {"POLYGON": "Polygon", "POINT": "Point", "POLYLINE": "Polyline", "MULTIPATCH": "MultiPatch"}
 #: 形状を変えられるテーブル（README で「ポリゴンかポイント」「なしも可」のもの）と選べる形状。
@@ -95,6 +99,25 @@ def _field_matches(existing, wanted) -> bool:
     if existing.type not in FIELD_TYPES[wanted.type]:
         return False
     return wanted.type != "TEXT" or not wanted.length or int(existing.length or 0) >= wanted.length
+
+
+def _narrow(existing, wanted) -> str:
+    """Double の属性の桁数が足りないとき、どう足りないか（足りていれば空）。
+
+    桁数はエンタープライズ ジオデータベースだけにある（ファイル ジオデータベースは精度 0 と答える）。
+    """
+    if wanted.type != "DOUBLE" or existing.type not in FIELD_TYPES["DOUBLE"] + ("Single",):
+        return ""
+    precision, scale = int(getattr(existing, "precision", 0) or 0), int(getattr(existing, "scale", 0) or 0)
+    if precision <= 0:
+        return ""
+    whole, least = precision - scale, DOUBLE_DIGITS
+    problems = []
+    if whole < least[0]:
+        problems.append(f"整数が {whole} 桁を超える値は保存できない")
+    if scale < least[1]:
+        problems.append(f"小数は {scale} 桁に丸まる")
+    return f"精度 {precision}・スケール {scale}（{'、'.join(problems)}）" if problems else ""
 
 
 def _pending(arcpy, path: str, table, edit_tracking: bool) -> tuple[list, list]:
@@ -190,6 +213,9 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
         if not _field_matches(have, wanted):
             report.warn(f"{table.name}.{have.name} は {have.type}({have.length})（表は {wanted.type}"
                         f"{f'({wanted.length})' if wanted.length else ''}）。変えない")
+        narrow = _narrow(have, wanted)
+        if narrow:
+            report.warn(f"{table.name}.{have.name} の桁数が足りない: {narrow}。変えない（直し方は docs/arcgis-setup.md「数値の桁数を広げる」）")
         if (have.aliasName or "") != wanted.alias and not dry_run:
             try:
                 arcpy.management.AlterField(path, have.name, new_field_alias=wanted.alias)

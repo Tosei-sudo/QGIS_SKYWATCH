@@ -6,14 +6,18 @@ reasons, saved as the window saves them (a row written over by image and
 named area, a rating put back to empty deleted). The named areas are cut by
 the footprint and drafted from the 不可範囲 as the window does when MIKAGE can
 (QGIS); MIKAGE finds them again at the save (the page sends keys and values).
+With 画像の評価に出す地域の基準 (`imageReviews.areas`, core/area_rule.py) the
+named areas of the rule, the others too when the page asks (`outside`: 「基準外も
+表示」), those marked `outside`.
 """
 from __future__ import annotations
 
 from typing import Any, Optional
 
+from ..area_rule import areas_in, areas_outside
 from ..image_reviews import COLORS, RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, rating_of, \
     save_reviews, summary_text, visible_step
-from ..named_areas import areas_over, settings_for
+from ..named_areas import settings_for
 from .common import Ask, InputError, field_of, image_of, number, text, texts, wrote
 
 LABEL = "画像の評価"
@@ -40,19 +44,27 @@ def state(ask: Ask) -> dict[str, Any]:
             "canSave": ask.env.allows(FEATURE)}
 
 
-def _rows(ask: Ask, image, source) -> tuple[list[dict[str, Any]], list[str]]:
+def _rows(ask: Ask, image, source, outside: bool = False) -> tuple[list[dict[str, Any]], list[str], str]:
     """
     The rows as the window lists them (画像全体, the named areas shown — those
     recorded in first, then the smaller —, then rows saved of named areas no
-    longer shown), each with its rings kept here (`_rings`), and the notes.
+    longer shown or not of the rule, then with `outside` the other named areas
+    not of the rule), each with its rings kept here (`_rings`), the notes, and
+    the rule as shown ("" without one).
     """
     client = ask.client()
-    saved = load_reviews(client, source, [image.id]).get(image.id, [])
+    rule = source.areas
+    saved = load_reviews(client, source, [image.id], geometry=rule is not None).get(image.id, [])
     named = settings_for(ask.config())
-    found, more, problem = [], False, ""
+    found, others, more, text, problem = [], [], False, "", ""
     if named is not None and image.footprint:
+        text = rule.text() if rule is not None else ""
         try:
-            found, more = areas_over(client, named, image.footprint)
+            listed = areas_in(client, named, image.footprint, rule)
+            found, more, text = listed.found, listed.more, listed.text
+            if outside and rule is not None:
+                rest = areas_outside(client, named, image.footprint, rule)
+                others, more = rest.found, more or rest.more
         except Exception as error:  # noqa: BLE001 (画像全体 still rated)
             problem = str(error)
     parts, share, reasons = ask.env.cut(found, image.footprint, image.id) if image.footprint else ([], 0.0, ())
@@ -61,10 +73,15 @@ def _rows(ask: Ask, image, source) -> tuple[list[dict[str, Any]], list[str]]:
     for p in parts:
         key = area_key(p.area_id, p.name)
         rows.append(_row(key, p.area_id, p.name, p.rings, by_key.pop(key, None), from_unseen(p.unseen, p.reasons), p.records))
-    # Rows saved of named areas no longer shown (moved, made inactive): listed, to be seen and cleared.
+    # Rows saved of named areas no longer shown (moved, made inactive, not of the rule): listed, to be seen and cleared.
     for r in by_key.values():
         rows.append(_row(r.key, r.area_id, r.area_name, r.rings or [], r, ("", (), None)))
-    notes = [f"地名 {len(rows) - 1} 件"]
+    count = len(rows) - 1
+    for p in ask.env.cut(others, image.footprint, image.id)[0] if others else ():
+        key = area_key(p.area_id, p.name)
+        if key not in by_key:
+            rows.append(_row(key, p.area_id, p.name, p.rings, None, ("", (), None), p.records, outside=True))
+    notes = [f"地名 {count} 件" + (f"（基準: {text}）" if text else "")]
     if named is None:
         notes = ["地名の表が未設定のため画像全体だけ（管理者に連絡: namedAreas）"]
     elif not image.footprint:
@@ -76,14 +93,15 @@ def _rows(ask: Ask, image, source) -> tuple[list[dict[str, Any]], list[str]]:
     drafts = sum(1 for r in rows if r["draft"])
     if drafts:
         notes.append(f"不可範囲から {drafts} 行に案（保存するまでは案）")
-    return rows, notes
+    return rows, notes, text
 
 
-def _row(key: str, area_id: str, name: str, rings: list, saved: Optional[ImageReview], draft: tuple, records: int = 0) -> dict[str, Any]:
+def _row(key: str, area_id: str, name: str, rings: list, saved: Optional[ImageReview], draft: tuple, records: int = 0,
+         outside: bool = False) -> dict[str, Any]:
     rating, reasons, visible = (saved.rating, saved.reasons, saved.visible) if saved is not None else draft
     return {"key": key, "areaId": area_id, "name": name, "whole": key == "", "records": records, "rating": rating or "",
             "visible": visible_step(visible), "reasons": list(reasons or ()), "note": saved.note if saved is not None else "",
-            "saved": saved is not None, "draft": saved is None and bool(rating),
+            "saved": saved is not None, "draft": saved is None and bool(rating), "outside": outside,
             "by": saved.reviewed_by if saved is not None else "", "at": saved.reviewed_at if saved is not None else None, "_rings": rings}
 
 
@@ -92,17 +110,17 @@ def _shown(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def form(ask: Ask, body: Any) -> dict[str, Any]:
-    """The image's rows to rate ({image}: the row chosen's values, its id at least)."""
+    """The image's rows to rate ({image, outside}: the row chosen's values, its id at least; 基準外も表示)."""
     source = _source(ask)
     image = image_of(ask, field_of(body, "image"))
-    rows, notes = _rows(ask, image, source)
-    return {"image": image.value(), "rows": _shown(rows), "notes": notes, "canSave": ask.env.allows(FEATURE)}
+    rows, notes, rule = _rows(ask, image, source, field_of(body, "outside") is True)
+    return {"image": image.value(), "rows": _shown(rows), "notes": notes, "rule": rule, "canSave": ask.env.allows(FEATURE)}
 
 
 def save(ask: Ask, body: Any) -> dict[str, Any]:
     """
-    「保存」 ({image, rows: [{key, rating, visible, reasons, note}]}): the rows
-    rated written, those put back to empty (saved before) deleted; the
+    「保存」 ({image, rows: [{key, rating, visible, reasons, note}], outside}): the
+    rows rated written, those put back to empty (saved before) deleted; the
     image's rows as they are now.
     """
     source = _source(ask)
@@ -112,7 +130,8 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     given = field_of(body, "rows")
     if not isinstance(given, list):
         raise InputError("評価の行なし")
-    rows, _notes = _rows(ask, image, source)
+    outside = field_of(body, "outside") is True
+    rows, _notes, _rule = _rows(ask, image, source, outside)
     known = {r["key"]: r for r in rows}
     wanted, cleared = [], []
     for item in given[:2000]:
@@ -135,8 +154,8 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         raise InputError("変更なし（評価を選んでから保存）")
     result = save_reviews(ask.client(), source, image.id, wanted, cleared, user=user)
     ask.env.changed("review", [image.id])
-    rows, notes = _rows(ask, image, source)
-    return {"ok": not result.problems, "image": image.value(), "rows": _shown(rows), "notes": notes, "summary": summary_text(result.rows),
+    rows, notes, rule = _rows(ask, image, source, outside)
+    return {"ok": not result.problems, "image": image.value(), "rows": _shown(rows), "notes": notes, "rule": rule, "summary": summary_text(result.rows),
             "problems": list(result.problems), "added": result.added, "updated": result.updated, "deleted": result.deleted,
             "canSave": True, "wrote": wrote(source)}
 

@@ -639,6 +639,20 @@ def fit_value(value: Any, field_type: Optional[str]) -> Any:
     return value
 
 
+_NUMBER_TYPES = {"esriFieldTypeDouble", "esriFieldTypeSingle", "esriFieldTypeInteger", "esriFieldTypeSmallInteger", "esriFieldTypeBigInteger"}
+
+
+def numbers_sent(feature: dict[str, Any], types: dict[str, str]) -> str:
+    """
+    The numbers of a row the server refused, with their columns, the largest first (「送った数値: PIXEL_Y 157587.99・…」;
+    "" when it has none), for an error's `values`: a database's 「この列に許容される指定精度より大きな値」 (ORA-01438) names no
+    column, and a column made narrow (NUMBER(6,2)) looks as any other Double from here (tsudo 2026-12-24: 「どのカラムかもわからん」).
+    """
+    numbers = [(n, v) for n, v in (feature.get("attributes") or {}).items() if types.get(n) in _NUMBER_TYPES and is_number(v)]
+    numbers.sort(key=lambda x: -abs(x[1]))
+    return f"送った数値: {'・'.join(f'{n} {v}' for n, v in numbers)}" if numbers else ""
+
+
 def quote(text: str) -> str:
     """An SQL string literal."""
     return "'" + str(text).replace("'", "''") + "'"
