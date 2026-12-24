@@ -24,6 +24,7 @@ without images, would lie over these) and back on when this stops.
 from __future__ import annotations
 
 import time
+import weakref
 from typing import Optional
 
 from qgis.core import (
@@ -255,10 +256,16 @@ class Surround(QObject):
             return
         job = QgsMapRendererSequentialJob(settings)
         picture.job, picture.started = job, time.perf_counter()
-        job.finished.connect(lambda: self._finished(picture, job, then))
+        # What the signal calls must not hold the job: the two would hold each other, and its picture (16 MB and more on a
+        # large screen) stay in memory after every move of the map, until Python next looks for such rings (tasks.py:
+        # after 10,000 new objects, hundreds of moves later). Memory ran out, and no layer was drawn any more.
+        held = weakref.ref(job)
+        job.finished.connect(lambda: self._finished(picture, held(), then))
         job.start()
 
     def _finished(self, picture: _Picture, job, then) -> None:
+        if job is None:
+            return  # (let go of before its signal came)
         # The job is let go of once QGIS is back out of its signal.
         if job not in self._ending:
             self._ending.append(job)
