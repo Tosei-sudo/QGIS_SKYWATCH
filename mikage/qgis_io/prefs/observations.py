@@ -125,6 +125,20 @@ def set_list_in_view(on: bool) -> None:
     set_pref("observations/listInView", "1" if on else "0")
 
 
+def kind_buttons() -> bool:
+    """
+    「分類の選択肢が多いとき」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-25: 「長くなってもボタンがいい人もいるみたいだから、
+    オプションでリストかボタンもできるように」): True 「ボタン」, every class of a level a button however many there are;
+    False 「リスト」 (unless chosen), as before. Every place a class is chosen by its levels follows it
+    (ui/kind_levels.py); the individuals under them do not (「ほか n ▾」 stays: 「あくまで分類のステップだけ」).
+    """
+    return pref("observations/kindButtons") == "1"
+
+
+def set_kind_buttons(on: bool) -> None:
+    set_pref("observations/kindButtons", "1" if on else "0")
+
+
 def form_backup() -> Optional[dict]:
     """
     The form being typed, kept every few seconds (tsudo 2026-12-05: QGIS closed half way): what it said, its

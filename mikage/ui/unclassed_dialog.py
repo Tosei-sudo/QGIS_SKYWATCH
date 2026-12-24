@@ -21,7 +21,7 @@ from ..core.obs.api import UnclassedThing, kind_of
 from . import theme
 from .docks import ask_no, plain_label
 from .fit import fit_text
-from .kind_levels import KindLevels
+from .kind_levels import KindLevels, LevelsScroll
 from .list_views import column_menus
 
 #: More rows than this set at once are asked first.
@@ -77,7 +77,7 @@ class UnclassedDialog(QDialog):
         lay = QVBoxLayout(self.box)
         self.levels = KindLevels()
         self.levels.chosen.connect(self.choose_kind)
-        lay.addWidget(self.levels)
+        lay.addWidget(LevelsScroll(self.levels))
         layout.addWidget(self.box)
 
         row = QHBoxLayout()

@@ -36,6 +36,7 @@ class LookOnlyPart:
             if self._unclassed is not None:
                 self._unclassed.close()
         for w in (self.record_button, self.points_select, self.many_button, self.mine_only, self.flow_more, self.my_records_button, self.unclassed_button,
-                  self.output_box, self.stop_after_check, self.stop_after_done_check, self.carry_check, self.observer_label, self.observer_input):
+                  self.output_box, self.stop_after_check, self.stop_after_done_check, self.carry_check, self.observer_label, self.observer_input,
+                  self.kind_way_label, self.kind_way):
             w.setVisible(records)
         self.list_button.setVisible(records)

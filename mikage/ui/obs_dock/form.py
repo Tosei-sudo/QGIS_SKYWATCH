@@ -27,7 +27,8 @@ from ..kind_levels import chip_button, kind_level_rows
 from ..pick_list import PickItem, PickList
 
 
-#: Known individuals shown as buttons at most (the others are typed, or the kind chosen deeper).
+#: Known individuals shown as buttons at most, the others in 「ほか n ▾」's list (also with 「分類の選択肢が多いとき」 at
+#: 「ボタン」: tsudo 2026-12-25 「個体のその他は残してほしい」「あくまで分類のステップだけ」).
 MEMBER_CHIPS_MAX = 24
 
 #: The activities with a key (1–9, ui/observation_dock.py _install_keys): the first ones; the rest are buttons only.
@@ -646,6 +647,17 @@ class FormPart:
         self._render_specs(taxa, path)
         self._render_measure()
         self._render_parts()
+
+    def set_kind_buttons(self, on: bool) -> None:
+        """「分類の選択肢が多いとき」 chosen: 「ボタン」 or 「リスト」 (kept for next time, per PC); the levels shown drawn again."""
+        obs_prefs.set_kind_buttons(on)
+        (self.kind_buttons_radio if on else self.kind_list_radio).setChecked(True)
+        # The form's height with the other way says nothing now (_hold_form).
+        self._form_tallest = (0, 0)
+        if self.pending is not None:
+            self._render_kind_path()
+            self._settle_held()
+        self._render_rekind()
 
     def _member_tip(self, taxa, path: list[str], at: list[str], m: str) -> str:
         """An individual's button's tooltip: its class when not the kind's, its other names and own specifications."""

@@ -22,7 +22,7 @@ from qgis.PyQt.QtCore import QEventLoop, QStringListModel, Qt, QTimer, pyqtSigna
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QCompleter, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QMenu, QPushButton, QSizePolicy, QTableWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget,
+    QLineEdit, QMenu, QPushButton, QRadioButton, QSizePolicy, QTableWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 try:
@@ -1138,6 +1138,21 @@ class ObservationDock(
         self.observer_input.editingFinished.connect(self._observer_typed)
         self.observer_label = QLabel(tr("記録者"))
         sf.addRow(self.observer_label, self.observer_input)
+        # tsudo 2026-12-25: 「長くなってもボタンがいい人もいるみたいだから、オプションでリストかボタンもできるように」; the list by default.
+        self.kind_list_radio, self.kind_buttons_radio = QRadioButton(tr("リスト")), QRadioButton(tr("ボタン"))
+        self.kind_list_radio.setToolTip(tr("選択肢が 16 を超える分類の段は、リストから選ぶ（PC ごとに記憶）"))
+        self.kind_buttons_radio.setToolTip(tr("分類の段は、選択肢がいくつあっても折り返してすべてボタンで並べる。多いほどフォームは縦に長くなる。\n"
+                                              "個体は変わらず 24 個までで、残りは「ほか n ▾」から（PC ごとに記憶）"))
+        (self.kind_buttons_radio if obs_prefs.kind_buttons() else self.kind_list_radio).setChecked(True)
+        self.kind_buttons_radio.toggled.connect(self.set_kind_buttons)
+        self.kind_way = QWidget()
+        way = QHBoxLayout(self.kind_way)
+        way.setContentsMargins(0, 0, 0, 0)
+        way.addWidget(self.kind_list_radio)
+        way.addWidget(self.kind_buttons_radio)
+        way.addStretch(1)
+        self.kind_way_label = QLabel(tr("分類の選択肢が多いとき"))
+        sf.addRow(self.kind_way_label, self.kind_way)
         # Opt-out (tsudo 2026-12-15: 「表示範囲の観測記録だけを出す方法があってもいいかも」「設定の中にオプトアウトで」).
         self.in_view_check = QCheckBox(tr("一覧は地図の表示範囲の記録だけ"))
         self.in_view_check.setToolTip(tr("オン（最初）のとき、「記録」タブの一覧は地図に見えている範囲の記録・前後の画像の対象物・不可範囲だけを表示し、"
