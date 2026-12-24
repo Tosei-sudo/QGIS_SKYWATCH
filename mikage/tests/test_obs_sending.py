@@ -20,9 +20,10 @@ from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Pre
 from mikage.core.obs.drafts import LEFT_OVER, Draft, OutboxDrafts
 from mikage.core.obs.model import ObservationVocabulary, observation_store_of
 from mikage.core.obs.same_thing import SAID
+from mikage.core.obs.offline_stores import upload_drafts
 from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalTaxonomyStore
 from mikage.core.obs.taxonomy import Taxon
-from mikage.core.offline import OfflineWork
+from mikage.core.offline import OfflineWork, UploadReport
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 from mikage.tests.test_obs import ALL, DATES, URL, day, obs
 
@@ -131,9 +132,11 @@ def test_a_record_not_saved_goes_back_and_is_kept_as_a_draft(tmp_path):
 class NarrowEsri(FakeEsri):
     """A server whose database refuses numbers of 10,000 and more (NUMBER(6,2)), as Oracle does: without the column's name."""
 
+    LIMIT = 10_000
+
     def _apply(self, layer, form):
         rows = json.loads(form.get("adds") or "[]") + json.loads(form.get("updates") or "[]")
-        if not any(layer.types.get(n) == "esriFieldTypeDouble" and abs(v or 0) >= 10_000 for f in rows for n, v in f["attributes"].items()):
+        if not any(layer.types.get(n) == "esriFieldTypeDouble" and abs(v or 0) >= self.LIMIT for f in rows for n, v in f["attributes"].items()):
             return super()._apply(layer, form)
         no = {"success": False, "error": {"code": 1000, "description": "ORA-01438: この列に許容される指定精度より大きな値です"}}
         return {"addResults": [no] * len(json.loads(form.get("adds") or "[]")),
@@ -159,6 +162,26 @@ def test_a_refused_number_is_told_in_the_log_with_its_column(tmp_path):
     assert len(logged) == 1
     assert "ORA-01438: この列に許容される指定精度より大きな値です・送った数値: PIXEL_Y 157587.99・PIXEL_X 1234.5・HEADING 90" in logged[0]
     db.close()
+
+
+def test_a_pixel_of_no_image_is_left_out_rather_than_the_record_refused(tmp_path):
+    """One kept with such a pixel (its image had no CRS, 2026-12-24) goes when sent again; one just outside its image keeps its own."""
+    fake = NarrowEsri()
+    fake.LIMIT = 999_999.95  # NUMBER(7,1), what ArcGIS Pro 3.2-3.6 makes of a Double
+    rows = fake.add_layer(URL, FakeLayer({n: DATES.get(n, "esriFieldTypeDouble" if n in ("PIXEL_X", "PIXEL_Y") else "esriFieldTypeString")
+                                          for n in [*ALL, "PIXEL_X", "PIXEL_Y", "IMAGE_FILE"]}))
+    store = store_of(fake)
+    work = OfflineWork(str(tmp_path / "work"))
+    shelf = OutboxDrafts(work)
+    far = obs(id="far", kind="船舶", pixel_x=-1266200.97, pixel_y=13166547.74, image_file="a.tif")
+    shelf.keep(store.label, Draft(far, {}, True, kept_at=1, reason="1 件をサーバーが受け付けない［E305］"))
+    report = UploadReport()
+    upload_drafts(store, work, report)
+    assert shelf.all(store.label) == [] and [r["attributes"]["OBS_ID"] for r in rows.rows] == ["far"]
+    assert [rows.rows[0]["attributes"][n] for n in ("PIXEL_X", "PIXEL_Y", "IMAGE_FILE")] == [None, None, None]
+    assert store.as_kept([far])[0].pixel_x is None
+    store.save([obs(id="near", pixel_x=-2.5, pixel_y=157587.99, image_file="a.tif")])
+    assert [rows.rows[1]["attributes"][n] for n in ("PIXEL_X", "PIXEL_Y", "IMAGE_FILE")] == [-2.5, 157587.99, "a.tif"]
 
 
 def test_records_being_sent_stay_listed_through_a_read(tmp_path):

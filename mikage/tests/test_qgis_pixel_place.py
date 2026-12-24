@@ -119,6 +119,71 @@ def test_an_image_not_read_here_is_placed_as_qgis_places_it(tmp_path, make, monk
         assert placement.pixel(*at) == pytest.approx(qgis_pixel(layer, *at), abs=1e-6 if make is geo_image else 0.15)
 
 
+@pytest.mark.parametrize("wkt", ["", 'LOCAL_CS["Arbitrary",UNIT["metre",1]]'])
+def test_an_image_without_a_crs_is_placed_in_the_maps(tmp_path, wkt):
+    """
+    QGIS draws it as it is, in the map's coordinates. Its UTM metres were taken for degrees: a place inside it gave pixels
+    in the millions, and the server refused the record (PIXEL_X of NUMBER(7,1): ORA-01438; tsudo 2026-12-24).
+    """
+    path = str(tmp_path / "none.tif")
+    ds = gdal.GetDriverByName("GTiff").Create(path, 400, 300, 1, gdal.GDT_Byte)
+    ds.SetGeoTransform([380000, 0.3, 0, 3950000, 0, -0.3])
+    if wkt:
+        ds.SetProjection(wkt)
+    ds = None
+    layer = QgsRasterLayer(path, "none")
+    project = QgsProject()
+    utm = QgsCoordinateReferenceSystem("EPSG:32654")
+    project.setCrs(utm)
+    # The map's click at pixel (150, 100) of the file, as longitude and latitude.
+    at = QgsCoordinateTransform(utm, WGS84, project).transform(QgsPointXY(380045, 3949970))
+    p = pixel_place.cached_placement(layer, project)
+    assert pixel_place.pixel_in([p], at.x(), at.y()) == ("none.tif", pytest.approx(150, abs=0.01), pytest.approx(100, abs=0.01))
+    assert p.place(150, 100) == pytest.approx((at.x(), at.y()), abs=1e-9)
+    assert p.box[0] < at.x() < p.box[2] and p.box[1] < at.y() < p.box[3]
+    # The map in another CRS: the image lies elsewhere now, and is read again.
+    project.setCrs(QgsCoordinateReferenceSystem("EPSG:32653"))
+    west = pixel_place.cached_placement(layer, project)
+    assert west is not p and west.box[2] < p.box[0] - 5
+    # Its own CRS given to it: that one, whatever the map's.
+    layer.setCrs(utm)
+    own = pixel_place.cached_placement(layer, project)
+    assert own.pixel(at.x(), at.y()) == pytest.approx((150, 100), abs=0.01)
+
+
+def test_an_image_whose_place_cannot_be_read_from_its_file_now_lies_where_qgis_put_it(tmp_path):
+    """Its world file gone since (a share, a copy): QGIS still draws it in place, and its metres are not taken for pixels."""
+    path = tmp_path / "w.tif"
+    gdal.GetDriverByName("GTiff").Create(str(path), 400, 300, 1, gdal.GDT_Byte)
+    world = tmp_path / "w.tfw"
+    world.write_text("0.3\n0\n0\n-0.3\n380000.15\n3949999.85\n")
+    layer = QgsRasterLayer(str(path), "w")
+    utm = QgsCoordinateReferenceSystem("EPSG:32654")
+    layer.setCrs(utm)
+    assert layer.extent().xMinimum() == pytest.approx(380000)
+    world.unlink()
+    at = QgsCoordinateTransform(utm, WGS84, QgsProject.instance()).transform(QgsPointXY(380045, 3949970))
+    assert pixel_place.placement_of(layer).pixel(at.x(), at.y()) == pytest.approx((150, 100), abs=0.01)
+    # An image placed nowhere stays on QGIS's pixel grid.
+    alone = tmp_path / "n.tif"
+    gdal.GetDriverByName("GTiff").Create(str(alone), 400, 300, 1, gdal.GDT_Byte)
+    assert pixel_place.placement_of(QgsRasterLayer(str(alone), "n")).geotransform == shift_io.PIXEL_GRID
+
+
+def test_a_pixel_of_no_image_is_none_and_told_once_in_the_log(monkeypatch):
+    """What to look into: the numbers, the image's size, its CRS and how it is placed (tsudo 2026-12-24)."""
+    from mikage.qgis_io import tasks
+
+    said = []
+    monkeypatch.setattr(tasks, "log_line", said.append)
+    p = pixel_place.Placement(file="a.tif", width=400, height=300, crs=WGS84, geotransform=(380000.0, 0.3, 0.0, 3950000.0, 0.0, -0.3))
+    assert pixel_place.pixel_in([p], 139.7, 35.6) is None and pixel_place.pixel_in([p], 139.8, 35.7) is None
+    [line] = said
+    assert line.startswith("a.tif: 画素の位置が画像からかけ離れているため、画素なしで記録（画素 -1266201.00, 13166548.00、画像 400×300、座標系 EPSG:4326、位置 (380000.0")
+    near = pixel_place.Placement(file="a.tif", width=400, height=300, crs=WGS84, geotransform=(139.6, 0.0005, 0.0, 35.7, 0.0, -0.0005))
+    assert pixel_place.pixel_in([near], 139.5995, 35.7005) == ("a.tif", pytest.approx(-1.0), pytest.approx(-1.0)) and len(said) == 1
+
+
 def test_a_place_outside_the_image_gives_pixels_below_zero_or_past_its_size(tmp_path):
     """tsudo 2026-11-19: 「誤って画像範囲外に作った場合にクラッシュしないように。とりあえずマイナス値とかでいいよ」"""
     layer = QgsRasterLayer(geo_image(tmp_path / "a.tif"), "a")
