@@ -32,6 +32,8 @@ from qgis.core import (
     QgsRasterDataProvider, QgsRasterLayer,
 )
 
+from ..core.obs.api import NO_PIXEL
+
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 
 
@@ -42,7 +44,7 @@ class Placement:
     file: str
     width: int
     height: int
-    #: The layer's CRS (the georeferencing's coordinates are in it) and the project's datum transformations.
+    #: The CRS the map draws the layer in (drawn_crs; the georeferencing's coordinates are in it) and the project's datum transformations.
     crs: QgsCoordinateReferenceSystem
     context: QgsCoordinateTransformContext = field(default_factory=QgsCoordinateTransformContext)
     #: Its footprint [west, south, east, north] (WGS 84), to choose among an image's files.
@@ -61,11 +63,23 @@ class Placement:
 
     def __post_init__(self):
         self._local = threading.local()
+        self._told = False
         _alive.add(self)
 
     def let_go(self) -> None:
         """Its GDAL datasets and transformers (of every thread) closed now; made again when next needed."""
         self._local = threading.local()
+
+    def tell_far(self, x: float, y: float) -> None:
+        """In QGIS's log, once: a pixel of no image was found, with how the image is placed (what to look into)."""
+        if self._told:
+            return
+        self._told = True
+        from .tasks import log_line
+
+        how = f"GCP {len(self.gcps)} 点" if self.gcps else "RPC" if self.rpc else f"位置 {self.geotransform}"
+        log_line(f"{self.file}: 画素の位置が画像からかけ離れているため、画素なしで記録（画素 {x:.2f}, {y:.2f}、画像 {self.width}×{self.height}、"
+                 f"座標系 {self.crs.authid() or 'なし'}、{how}）")
 
     # ---- GDAL, per thread ----
 
@@ -160,16 +174,41 @@ def _affine(provider, w: int, h: int) -> Optional[tuple]:
     return gt
 
 
+def drawn_crs(layer: QgsRasterLayer, project: QgsProject) -> QgsCoordinateReferenceSystem:
+    """
+    The CRS a layer's coordinates are in on the map: its own, or the project's
+    for a layer without one or with one that leads nowhere (LOCAL_CS): QGIS
+    draws those as they are, in the map's coordinates. Taken as longitudes and
+    latitudes, a UTM image's gave pixels in the millions for a place inside it,
+    which the database refused (NUMBER(7,1), ORA-01438; tsudo 2026-12-24).
+    """
+    crs = layer.crs()
+    if crs.isValid() and (crs.authid() or QgsCoordinateTransform(WGS84, crs, project.transformContext()).isValid()):
+        return crs
+    return project.crs() if project.crs().isValid() else crs
+
+
+def _box_in(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, project: QgsProject) -> Optional[tuple]:
+    """The layer's footprint [west, south, east, north] (WGS 84), its coordinates being in `crs`."""
+    extent = layer.extent()
+    if extent.isEmpty() or not crs.isValid():
+        return None
+    try:
+        e = QgsCoordinateTransform(crs, WGS84, project.transformContext()).transformBoundingBox(extent)
+    except Exception:  # noqa: BLE001 (outside what the CRS reaches)
+        return None
+    return e.xMinimum(), e.yMinimum(), e.xMaximum(), e.yMaximum()
+
+
 def placement_of(layer: QgsRasterLayer, project: Optional[QgsProject] = None) -> Optional[Placement]:
     """How a raster layer's file lies on the map now (main thread); None for a layer not of GDAL or not placed."""
-    from .obs_images import _box
     from .shift_io import PIXEL_GRID
 
     if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.providerType() != "gdal":
         return None
     project = project or QgsProject.instance()
-    box = _box(layer)
-    common = dict(file=layer_file(layer), crs=layer.crs(), context=project.transformContext(), box=tuple(box) if box else None)
+    crs = drawn_crs(layer, project)
+    common = dict(file=layer_file(layer), crs=crs, context=project.transformContext(), box=_box_in(layer, crs, project))
     from . import geo_fix_io
 
     fixed = geo_fix_io.placement(layer)
@@ -196,7 +235,9 @@ def placement_of(layer: QgsRasterLayer, project: Optional[QgsProject] = None) ->
         gcps = tuple((g.GCPX, g.GCPY, g.GCPZ, g.GCPPixel, g.GCPLine) for g in ds.GetGCPs() or ())
         rpc = tuple(sorted((ds.GetMetadata("RPC") or {}).items()))
         if gt is None and not gcps and not rpc:
-            gt = PIXEL_GRID
+            # Placed nowhere: QGIS's pixel grid. (QGIS may know better, having read it from a file beside the image that
+            # cannot be read now: its metres taken for pixels would be of no image.)
+            gt = _affine(layer.dataProvider(), ds.RasterXSize, ds.RasterYSize) or PIXEL_GRID
         return Placement(width=ds.RasterXSize, height=ds.RasterYSize, geotransform=tuple(gt) if gt is not None else None,
                          gcps=gcps, gcp_wkt=(ds.GetGCPProjection() or "") if gcps else "", rpc=rpc, **common)
     # The file not read here (a URL): QGIS's own placing, a geotransform when it is one, else sampled on a grid
@@ -218,7 +259,7 @@ def placement_of(layer: QgsRasterLayer, project: Optional[QgsProject] = None) ->
                 samples.append((p[0], p[1], 0.0, x, y))
     if len(samples) < 3:
         return None
-    return Placement(width=w, height=h, gcps=tuple(samples), gcp_wkt=layer.crs().toWkt(), method="GCP_TPS", **common)
+    return Placement(width=w, height=h, gcps=tuple(samples), gcp_wkt=crs.toWkt(), method="GCP_TPS", **common)
 
 
 #: Placements read, by layer id: (its source and CRS then, the placement). Main thread only.
@@ -228,8 +269,9 @@ _alive: weakref.WeakSet[Placement] = weakref.WeakSet()
 
 
 def cached_placement(layer: QgsRasterLayer, project: Optional[QgsProject] = None) -> Optional[Placement]:
-    """placement_of, read again only when the layer's source (a move) or CRS changed."""
-    key = (layer.source(), layer.crs().toWkt(), str(layer.customProperty("satobs/imageFile") or ""))
+    """placement_of, read again only when the layer's source (a move) or CRS (the project's, for a layer without one) changed."""
+    project = project or QgsProject.instance()
+    key = (layer.source(), layer.crs().toWkt(), "" if layer.crs().authid() else project.crs().toWkt(), str(layer.customProperty("satobs/imageFile") or ""))
     known = _read.get(layer.id())
     if known is not None and known[0] == key:
         return known[1]
@@ -264,9 +306,12 @@ DIGITS = 2
 
 
 def pixel_in(placements: Sequence[Placement], lon: float, lat: float) -> Optional[tuple[str, float, float]]:
-    """(file, x, y) of a place in an image of these files (to 1/100 pixel); None when not found."""
+    """(file, x, y) of a place in an image of these files (to 1/100 pixel); None when not found, or a pixel of no image (NO_PIXEL)."""
     p = choose(placements, lon, lat)
     found = p.pixel(lon, lat) if p is not None else None
+    if found is not None and max(abs(found[0]), abs(found[1])) >= NO_PIXEL:
+        p.tell_far(*found)
+        return None
     return (p.file, round(found[0], DIGITS), round(found[1], DIGITS)) if found else None
 
 

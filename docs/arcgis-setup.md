@@ -121,7 +121,7 @@ Oracle の数値の列には桁数（精度 = 全部の桁、スケール = 小�
 
 - `create_tables.py` が作る `Double` は `NUMBER(38,8)` で、桁は足りる
 - ArcGIS Pro 3.2〜3.6 の画面（フィールド ビュー・作成ウィザード）で作ると、`Double` は精度 7・スケール 1、`Float` は精度 6・スケール 1 になる（[BUG-000163813](https://support.esri.com/en-us/bug/when-adding-a-new-field-of-data-type-which-doubles-to-a-bug-000163813)・[BUG-000172505](https://support.esri.com/en-us/bug/a-feature-class-created-in-arcmap-with-default-precisio-bug-000172505)、Esri の扱いは「仕様」）
-- 観測記録（`TBL_OBSERVATION`）で値がいちばん大きいのは画素位置の `PIXEL_X`・`PIXEL_Y`（大きな画像では数万〜十数万）。長さ・幅・向き・確信度は整数 3 桁まで。画像の中の点でも、`NUMBER(6,2)` なら 10,000 画素から、`NUMBER(7,2)` なら 100,000 画素から保存できない
+- 観測記録（`TBL_OBSERVATION`）で値がいちばん大きいのは画素位置の `PIXEL_X`・`PIXEL_Y`（大きな画像では数万〜十数万）。長さ・幅・向き・確信度は整数 3 桁まで。画像の中の点でも、`NUMBER(6,2)` なら 10,000 画素から、`NUMBER(7,2)` なら 100,000 画素から保存できない。`NUMBER(7,1)`（Pro の画面の既定）なら 999,999.9 まで入るので、画素位置は断られない（MIKAGE は ±999,999 以上の画素位置を送らない）。小数は 1 桁に丸まる
 
 今の桁数は、表を持つユーザーで次の SQL を流すと分かる（読むだけ）:
 
