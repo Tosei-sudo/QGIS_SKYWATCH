@@ -20,11 +20,11 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from osgeo import gdal, osr  # noqa: E402
-from qgis.core import QgsMultiBandColorRenderer, QgsProject, QgsRasterLayer  # noqa: E402
+from qgis.core import QgsMultiBandColorRenderer, QgsProject, QgsRasterLayer, QgsRasterRange  # noqa: E402
 
 from mikage.core.local_copy import COG, META, LocalCopyOptions  # noqa: E402
 from mikage.core.overviews import OverviewOptions  # noqa: E402
-from mikage.qgis_io import cog_io, local_copy_io, overviews_io  # noqa: E402
+from mikage.qgis_io import cog_io, local_copy_io, overviews_io, raster_reader, shift_io  # noqa: E402
 from mikage.qgis_io.cog_io import DRAWING, MADE, CogQueue, Throttle, cog_of, is_cog, make_cog  # noqa: E402
 from mikage.qgis_io.local_copy_io import ORIGINAL  # noqa: E402
 from mikage.qgis_io.tasks import Cancelled  # noqa: E402
@@ -195,6 +195,46 @@ def test_an_image_on_the_share_is_copied_given_pyramids_then_made_into_a_cog(pla
     # Opened again: the copy queue reads the COG at once, nothing copied.
     again = added(path, "again")
     assert local_copy_io.queue.request([again]) == set() and overviews_io.local_path(again) == outcome.cog
+
+
+def test_a_copy_a_moved_layer_reads_is_kept(place, tmp_path):
+    """
+    The image twice, one moved by 位置ずらし (its VRT reads the copy): the COG made for the other, the copy was deleted as
+    no longer read, and nothing could be read under the moved one (tsudo 2026-12-24).
+    """
+    path = image(place / "share" / "a.tif")
+    options = local_copy_io.current
+    copy = local_copy_io.make_copy(path, options).copy
+    still, moved = added(path, "そのまま"), added(path, "ずらした")
+    assert len(local_copy_io.switch_layers(path, copy)) == 2
+    (tmp_path / "shifted").mkdir()
+    shift_io.set_shift(moved, 0.001, 0.0, folder=str(tmp_path / "shifted"))
+    folder = local_copy_io.place_key(os.path.dirname(copy))
+    QgsProject.instance().removeMapLayer(still.id())
+    assert folder in local_copy_io.in_use()
+    still = added(copy, "そのまま")
+    cog = make_cog(path, copy, options).cog
+    assert cog_io.switch_layers(path, cog) == [still]
+    assert os.path.isfile(copy)
+    # Read by a reader of its own, its file opened now.
+    assert raster_reader.reader(moved).block(1, moved.extent(), 5, 5).isValid()
+    # Given back to its own place: its copy is read, as before it was moved.
+    shift_io.set_shift(moved, 0.0, 0.0)
+    assert moved.isValid() and local_copy_io.place_key(overviews_io.local_path(moved)) == local_copy_io.place_key(copy)
+
+
+def test_no_data_values_added_stay_on_the_cog(place):
+    """「追加のノーデータ値」 of the layer's properties was lost as the layer was pointed at its copy, then its COG."""
+    path = image(place / "share" / "a.tif")
+    options = local_copy_io.current
+    layer = added(path)
+    layer.dataProvider().setUserNoDataValue(1, [QgsRasterRange(0, 0)])
+    layer.dataProvider().setUseSourceNoDataValue(2, False)
+    copy = local_copy_io.make_copy(path, options).copy
+    assert local_copy_io.switch_layers(path, copy) == [layer]
+    assert layer.dataProvider().userNoDataValues(1) == [QgsRasterRange(0, 0)]
+    assert cog_io.switch_layers(path, make_cog(path, copy, options).cog) == [layer]
+    assert layer.dataProvider().userNoDataValues(1) == [QgsRasterRange(0, 0)] and layer.dataProvider().userNoDataValues(2) == []
 
 
 def test_a_project_saved_names_the_image(place, tmp_path):

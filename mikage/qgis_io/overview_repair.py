@@ -56,8 +56,9 @@ import os
 import shutil
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Callable, Optional, Sequence
+from typing import Callable, Iterator, Optional, Sequence
 
 from qgis.core import (
     Qgis, QgsDataProvider, QgsMessageLog, QgsProject, QgsProviderRegistry, QgsRasterLayer, QgsRasterMinMaxOrigin,
@@ -190,19 +191,22 @@ def _point(layer: QgsRasterLayer, source: str) -> bool:
     Whether it did.
     """
     from . import enhance_renderer as er
+    from .raster_reader import give_no_data, no_data_of
 
-    crs = layer.crs()
+    crs, no_data = layer.crs(), no_data_of(layer.dataProvider())
     options = QgsDataProvider.ProviderOptions()
     options.transformContext = QgsProject.instance().transformContext()
     before = layer.source()
     layer.setDataSource(source, layer.name(), "gdal", options)
     if not layer.isValid():
         layer.setDataSource(before, layer.name(), "gdal", options)
+        give_no_data(layer.dataProvider(), no_data)
         _log(f"レイヤー「{layer.name()}」の読み方を切り替え不可（{layer.error().summary() if layer.error() else '理由不明'}）",
              Qgis.MessageLevel.Warning)
         return False
     if crs.isValid() and layer.crs() != crs:
         layer.setCrs(crs)
+    give_no_data(layer.dataProvider(), no_data)
     if layer.customProperty(er.PROPERTY):
         er.restore_layer(layer, None)
     layer.triggerRepaint()
@@ -447,7 +451,8 @@ class Found:
 class PyramidRepair(QObject):
     """The images' pyramids checked one at a time, and what follows when one is broken (module)."""
 
-    #: Layer ids about to read their image another way: what holds their files lets go (Windows cannot replace an open .ovr).
+    #: Layer ids about to read their image another way (also from its copy or COG: read_another_way): what holds their
+    #: files lets go (Windows cannot replace an open .ovr, nor delete a copy still open).
     switching = pyqtSignal(list)
     #: Layer ids now reading their image another way (観測記録 reads its gaps again).
     switched = pyqtSignal(list)
@@ -865,3 +870,18 @@ class PyramidRepair(QObject):
 
 #: The plugin's checks (one for all the docks).
 repair = PyramidRepair()
+
+
+@contextmanager
+def read_another_way(layer: QgsRasterLayer) -> Iterator[None]:
+    """
+    A layer being pointed at another file of its image (手元のコピー, COG):
+    what holds the file it reads lets go of it before, and 観測記録 reads its
+    gaps on the new one after, as when its pyramid changes.
+    """
+    ids = [layer.id()]
+    repair.switching.emit(ids)
+    try:
+        yield
+    finally:
+        repair.switched.emit(ids)
