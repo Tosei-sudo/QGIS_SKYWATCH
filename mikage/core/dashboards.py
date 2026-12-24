@@ -56,6 +56,7 @@ import json
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional, Protocol, Sequence
 
+from . import page_audit
 from .dashboard_comments import Comments
 from .dashboard_editing import ID_HEAD as WINDOW_HEAD, Editing
 from .dashboard_metrics import FEATURE as METRICS_FEATURE, Metrics
@@ -236,6 +237,7 @@ class Dashboards:
         try:
             return 200, work()
         except DashboardError as error:
+            page_audit.refused("/mikage/dashboards" + path, error)
             return 400, {"error": {"code": 400, "message": str(error)}}
 
     def show(self, body: Any) -> dict[str, Any]:

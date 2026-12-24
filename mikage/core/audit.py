@@ -43,6 +43,10 @@ What is recorded (KINDS):
   counted, not written: one line after (detail `repeated`: how many more,
   at the time of the last) tells them.
 
+What is done from 「統合データ分析（ブラウザ）」 (2026-12-24, tsudo 「web側のログって残せてる？
+無かったらミカゲ経由で収集しよう」) says so in its line (`detail.page`): what MIKAGE does while it
+answers the page (`from_page`), and what the page tells itself (core/page_audit.py).
+
 Never a token or a password: URLs lose their query and user, `token=`-like
 text is masked, the settings file is known by its hash only.
 
@@ -76,9 +80,10 @@ import socket
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Iterator, Optional
 
 from . import edit_stamp, errors
 from .util import encodable
@@ -89,7 +94,7 @@ KINDS: dict[str, str] = {
     "config": "設定ファイルの読み込み",
     "edit": "Esri への書き込み",
     "offline": "送信待ち・破棄",
-    "open": "画像を開く",
+    "open": "画像・ダッシュボードを開く",
     "export": "ファイル出力",
     "copy": "クリップボードへコピー",
     "mail": "メールの作成",
@@ -252,6 +257,22 @@ def current() -> Optional["AuditLog"]:
     return _log
 
 
+#: 「統合データ分析（ブラウザ）」 as the lines name it (`detail.page`).
+PAGE = "統合データ分析"
+_asked = threading.local()
+
+
+@contextmanager
+def from_page(page: str = PAGE) -> Iterator[None]:
+    """What this thread records meanwhile was asked by the page (`detail.page`)."""
+    before = getattr(_asked, "page", "")
+    _asked.page = page
+    try:
+        yield
+    finally:
+        _asked.page = before
+
+
 def record(kind: str, action: str, target: str = "", *, result: str = "ok", count: Optional[int] = None,
            ids: Optional[Iterable[Any]] = None, detail: Optional[dict] = None, error: str = "",
            file: Optional[str] = None, text: Optional[str] = None) -> None:
@@ -267,11 +288,12 @@ def record(kind: str, action: str, target: str = "", *, result: str = "ok", coun
 
 
 def error(action: str, target: str = "", message: str = "", *, detail: Optional[dict] = None, trace: Optional[str] = None,
-          markup: bool = False) -> None:
+          markup: bool = False, repeated: int = 0) -> None:
     """
     Records something that went wrong (any thread; a queue put): `trace`,
     its traceback (else one in `message` is found by the writer); `markup`,
-    the message is a message bar's HTML.
+    the message is a message bar's HTML; `repeated`, how many more times it
+    came since the line it was told in (counted by who tells it: written as it is).
     """
     log = _log
     if log is not None:
@@ -280,8 +302,10 @@ def error(action: str, target: str = "", message: str = "", *, detail: Optional[
         code = errors.code_of(message)
         if code and not (detail or {}).get("code"):
             detail = {"code": code, **(detail or {})}
+        if repeated:
+            detail = {**(detail or {}), "repeated": repeated}
         log.put("error", action, {"target": target, "result": "error", "error": message, "detail": detail, "trace": trace,
-                                  "html": markup})
+                                  "html": markup, "repeated": bool(repeated)})
 
 
 TRACEBACK = "Traceback (most recent call last)"
@@ -649,7 +673,8 @@ class AuditLog:
 
     def put(self, kind: str, action: str, fields: dict) -> None:
         if self.wants(kind):
-            self.queue.put((time.time(), kind, action, fields))
+            page = getattr(_asked, "page", "")
+            self.queue.put((time.time(), kind, action, {**fields, "page": page} if page else fields))
 
     def user(self) -> str:
         return self._user if self._user is not None else edit_stamp.user_name()
@@ -770,6 +795,8 @@ class AuditLog:
                     if fields is None:
                         continue
                 for rec in self.records_of(kind, action, fields):
+                    if fields.get("page"):
+                        rec["detail"] = {"page": fields["page"], **rec["detail"]}
                     self.seq += 1
                     rec.update(time=local_time(when), user=user, computer=computer, session=self.session, seq=self.seq, prev=self.prev)
                     text = line_of(rec, s.format)
@@ -816,7 +843,7 @@ class AuditLog:
             return None
         if len(self._recent_errors) >= 1000:
             return fields  # a storm of different errors: each written
-        self._recent_errors[key] = [when, 0, when, {"target": fields.get("target"), "result": "error", "error": message}]
+        self._recent_errors[key] = [when, 0, when, {"target": fields.get("target"), "result": "error", "error": message, "page": fields.get("page")}]
         return fields
 
     def _repeats(self, now: float, final: bool) -> list:
