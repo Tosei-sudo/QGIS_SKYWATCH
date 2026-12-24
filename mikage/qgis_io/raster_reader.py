@@ -39,6 +39,25 @@ def everyones(provider: QgsRasterDataProvider) -> QgsRasterDataProvider:
     return provider
 
 
+def no_data_of(provider: QgsRasterDataProvider) -> list[tuple]:
+    """What counts as no data in each band, as the layer was told: (its file's value used, the values added)."""
+    return [(provider.useSourceNoDataValue(band), provider.userNoDataValues(band)) for band in range(1, provider.bandCount() + 1)]
+
+
+def give_no_data(provider: Optional[QgsRasterDataProvider], kept: list[tuple]) -> None:
+    """
+    `no_data_of` given to another provider of the same image: QGIS drops it when a layer is pointed at another file.
+    Nothing when its bands are not the same.
+    """
+    if provider is None or provider.bandCount() != len(kept):
+        return
+    for band, (use_source, values) in enumerate(kept, 1):
+        if provider.useSourceNoDataValue(band) != use_source:
+            provider.setUseSourceNoDataValue(band, use_source)
+        if provider.userNoDataValues(band) != values:
+            provider.setUserNoDataValue(band, values)
+
+
 def reader(layer: QgsRasterLayer) -> QgsRasterDataProvider:
     """A provider of the layer's pixels of its own (Python owns it: its file closed when it is let go of)."""
     return _made(layer)() or layer.dataProvider().clone()
@@ -63,7 +82,7 @@ def _made(layer: QgsRasterLayer) -> Callable[[], Optional[QgsRasterDataProvider]
     source, count = layer.source(), provider.bandCount()
     options = QgsDataProvider.ProviderOptions()
     options.transformContext = QgsProject.instance().transformContext()
-    no_data = [(provider.useSourceNoDataValue(band), provider.userNoDataValues(band)) for band in range(1, count + 1)]
+    no_data = no_data_of(provider)
     hint = QgsRasterDataProvider.ProviderCapability.ProviderHintCanPerformProviderResampling
     resampling = (provider.isProviderResamplingEnabled(), provider.zoomedInResamplingMethod(), provider.zoomedOutResamplingMethod(),
                   provider.maxOversampling()) if provider.providerCapabilities() & hint else None
@@ -72,9 +91,7 @@ def _made(layer: QgsRasterLayer) -> Callable[[], Optional[QgsRasterDataProvider]
         fresh = QgsProviderRegistry.instance().createProvider("gdal", source, options)
         if fresh is None or not fresh.isValid() or fresh.bandCount() != count:
             return None
-        for band, (use_source, values) in enumerate(no_data, 1):
-            fresh.setUseSourceNoDataValue(band, use_source)
-            fresh.setUserNoDataValue(band, values)
+        give_no_data(fresh, no_data)
         if resampling is not None and fresh.providerCapabilities() & hint:
             enabled, zoomed_in, zoomed_out, oversampling = resampling
             fresh.enableProviderResampling(enabled)

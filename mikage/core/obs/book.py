@@ -1100,7 +1100,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         """
         Reads (read_gaps: the image's pixels; may be slow, run off the screen's
         thread) whether the things that may be in this image (or `image`) lie
-        in its gap, those not read yet; how many were found in it.
+        in its gap, those not read yet; how many were found in it. An image
+        that cannot be read has all its things shown (gaps.failed says why).
         """
         reader = self.read_gaps
         info = self._image(image)
@@ -1112,7 +1113,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         look = self.gaps.look_of(info.id)
         try:
             found = reader(info.id, places)
-        except Exception:  # noqa: BLE001 (a file that cannot be read: its things are shown)
+        except Exception as error:  # noqa: BLE001 (a file that cannot be read: its things are shown)
+            self.gaps.fail(info.id, str(error) or repr(error), look)
             return 0
         if found is None or len(found) != len(places):
             return 0
