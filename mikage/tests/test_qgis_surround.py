@@ -3,6 +3,9 @@
 once drawn (north up, turned, in another CRS), with the base map under it; the map itself, its layers' stretch and
 QGIS's own previews left as they are.
 """
+import gc
+import weakref
+
 import numpy as np
 import pytest
 
@@ -13,8 +16,9 @@ APP = start_app()
 
 from osgeo import gdal, osr  # noqa: E402
 from qgis.core import (  # noqa: E402
-    QgsContrastEnhancement, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsProject,
-    QgsRasterLayer, QgsRasterMinMaxOrigin, QgsRectangle, QgsVectorLayer, QgsVectorTileLayer,
+    QgsContrastEnhancement, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry,
+    QgsMapRendererSequentialJob, QgsPointXY, QgsProject, QgsRasterLayer, QgsRasterMinMaxOrigin, QgsRectangle, QgsVectorLayer,
+    QgsVectorTileLayer,
 )
 from qgis.gui import QgsMapCanvas, QgsMapToolPan  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
@@ -264,6 +268,42 @@ def test_other_layers_and_the_next_drawing(maps, tif):
     QgsProject.instance().addMapLayer(other)
     canvas.setLayers([other])
     assert s.images.item.pixmap().isNull()
+
+
+def test_a_drawing_done_is_let_go_of(maps, tif):
+    """
+    Moved on and on, the map holds the pictures shown and no drawing done before (each held its picture of 9 screens: QGIS
+    ran out of memory, and drew neither images nor vectors), without Python's garbage collection.
+    """
+    canvas, s = maps([QgsRasterLayer(tif, "a")])
+    ready(s)
+    made = []
+
+    class Job(QgsMapRendererSequentialJob):
+        def __init__(self, settings):
+            super().__init__(settings)
+            made.append(weakref.ref(self))
+
+    gc.collect()
+    gc.disable()
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(surround, "QgsMapRendererSequentialJob", Job)
+            for i in range(6):
+                center = canvas.center()
+                canvas.setCenter(QgsPointXY(center.x() + 20, center.y()))
+                drawn(canvas)
+                if i % 2:
+                    ready(s)
+                else:
+                    assert wait_for(lambda: s.drawing() or not s._timer.isActive())  # (the next move calls it off)
+            ready(s)
+        assert len(made) >= 6
+        assert wait_for(lambda: not s._ending)
+        assert wait_for(lambda: not [job for job in made if job() is not None])
+        assert not s.images.item.pixmap().isNull()
+    finally:
+        gc.enable()
 
 
 def test_off_and_the_canvas_closed(maps, tif):
