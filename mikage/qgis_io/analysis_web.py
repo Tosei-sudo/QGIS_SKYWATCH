@@ -18,7 +18,8 @@ written by MIKAGE (core/dashboards.py), with this PC's sign-in. A dashboard's pa
 words (言葉で作る) is written by 「ミカゲと話す」's model (dashboard_words_io.py); which part shows what a person wants to see (どう見せたい？)
 is chosen by 部品の提案's small one (dashboard_propose_io.py). A dashboard's 入力
 parts (画像の評価, 判読済み・分担, …) have MIKAGE write what they say (core/dash_inputs, ui/dash_inputs_web.py); its
-表示 parts ask MIKAGE what the page cannot read by itself (core/dash_views, ui/dash_views_web.py).
+表示 parts ask MIKAGE what the page cannot read by itself (core/dash_views, ui/dash_views_web.py). The queries run on
+the page are kept in this PC's profile (クエリの履歴, core/query_history.py).
 """
 from __future__ import annotations
 
@@ -30,11 +31,12 @@ from ..core.analysis_direct import route_of
 from ..core.analysis_server import AnalysisServer
 from ..core.config import ANALYSIS_PORT, load_jsonc
 from ..core.dashboards import Dashboards
+from ..core.query_history import QueryHistory
 from ..core.spatial_etl_jobs import EtlJobs
 from . import browser_io, network
 from .dashboard_propose_io import DashboardPropose
 from .dashboard_words_io import DashboardWords
-from .settings import _without_tokens, auth_for, cached_config
+from .settings import _without_tokens, auth_for, cached_config, profile_folder
 
 #: The page (scripts/import_mikage_analysis.py copies it from a build of mikage-analysis).
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "mikage-analysis.html")
@@ -143,6 +145,8 @@ class AnalysisWeb:
         self.propose = DashboardPropose(context)
         #: 空間 ETL's window: ArcGIS Pro's Python of the settings file (`spatialEtl`) runs the pipelines.
         self.etl = EtlJobs(lambda: context.config.spatial_etl if context.config is not None else None)
+        #: クエリの履歴: the SQL and SPARQL run on the page, in this PC's profile (read and written as the page asks).
+        self.history = QueryHistory(os.path.join(profile_folder(), "query_history.sqlite"))
         #: The settings the page is given, taken on the main thread (each time MIKAGE reads its settings file).
         self._settings = {"name": "", "config": None, "problem": ""}
         context.configChanged.connect(self._take_settings)
@@ -161,6 +165,7 @@ class AnalysisWeb:
         config = self.context.config
         return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None)),
                 "words": self.words.offered, "propose": self.propose.offered, "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None, "views": self.views is not None,
+                "history": True,
                 "etl": config is not None and config.spatial_etl is not None,
                 # 「ログ分析」 (core/dash_views/logs.py), for administrators.
                 "logs": config is not None and self.views is not None and self.dashboards.env.allows("logs.read")}
@@ -194,7 +199,7 @@ class AnalysisWeb:
             inputs = self.inputs() if self.inputs is not None else None
             views = self.views() if self.views is not None else None
             self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words,
-                                         self._route, inputs, views, self.etl, self.propose)
+                                         self._route, inputs, views, self.etl, self.propose, self.history)
         return self.server
 
     def open(self, view: str = "") -> str:

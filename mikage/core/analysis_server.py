@@ -73,11 +73,13 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   picture is answered as its bytes and never kept by the browser.
 * 監査ログ (2026-12-23): `mikage/audit` the page tells what it saved and copied (the file's name, size and SHA-256, the rows,
   the tables, 機密区分; never what is in it), and MIKAGE writes the line (core/page_audit.py).
+* クエリの履歴 (2026-12-24): `mikage/history/…` the SQL and SPARQL run on the page's 「SQL・SPARQL」 screen (their text, values and
+  conditions, never the rows), kept in a small SQLite file of this PC's profile (core/query_history.py).
 * Addresses: `/` the page; `/mikage/alive` {server, page}: which start of the server this is and
   the version of its page (an open page asks it now and then: QGIS closed, started again, MIKAGE updated);
   `/mikage/config` the settings (JSON: server, name, config, problem, timeZone, words: whether 言葉で作る is
   offered, propose: whether どう見せたい？ is, inputs: whether the dashboards' 入力 can write, views: whether their 表示 parts
-  can ask MIKAGE); `/mikage/esri` POST JSON
+  can ask MIKAGE, history: whether クエリの履歴 is kept); `/mikage/esri` POST JSON
   {url, params} → the server's JSON, or {error: {code, message}};
   `/mikage/base?u=<url>` GET → the background map's bytes;
   `/mikage/feed/<what>` GET or POST JSON → core/feed.Feed;
@@ -87,6 +89,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   `/mikage/etl/<what>` GET or POST JSON → core/spatial_etl_jobs.EtlJobs (空間 ETL: 一覧・試し実行・.sd 作り,
   docs/spatial-etl.md; JSON, or an .sd's bytes);
   `/mikage/audit` POST JSON {events} → {taken} (core/page_audit.py);
+  `/mikage/history/<what>` GET or POST JSON → {items} (core/query_history.QueryHistory);
   `/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
   `/mikage/propose` POST JSON {question, parts, data, part?, …} → {picks} or {settings} (core/dashboard_propose.py);
   `/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
@@ -151,6 +154,8 @@ VIEW = "/mikage/view"
 AUDIT = "/mikage/audit"
 #: 空間 ETL's window (core/spatial_etl_jobs.EtlJobs).
 ETL = "/mikage/etl"
+#: クエリの履歴 (core/query_history.QueryHistory).
+HISTORY = "/mikage/history"
 #: How the page reads a layer: directly with a token, or through MIKAGE (core/analysis_direct.py).
 TOKEN = "/mikage/token"
 #: A Web Map item of a portal: its information, or its data (the map's JSON). The page reads one to lay its layers over a
@@ -461,15 +466,17 @@ class AnalysisServer:
     `views`: the dashboards' 表示 (core/dash_views.Views), none without. `etl`: 空間 ETL's window
     (core/spatial_etl_jobs.EtlJobs: ArcGIS Pro's Python runs the pipelines), none without.
     `propose(body)`: どう見せたい？'s answer (core/dashboard_propose.py; raises with the reason), none without.
+    `history`: クエリの履歴 (core/query_history.QueryHistory), none without.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
                  fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None,
                  words: Optional[Callable[[Any], dict]] = None, route: Optional[Callable[[str, bool, str], dict]] = None,
-                 inputs: Any = None, views: Any = None, etl: Any = None, propose: Optional[Callable[[Any], dict]] = None):
+                 inputs: Any = None, views: Any = None, etl: Any = None, propose: Optional[Callable[[Any], dict]] = None,
+                 history: Any = None):
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
         self.dashboards, self.words, self.route, self.inputs, self.views = dashboards, words, route, inputs, views
-        self.etl, self.propose = etl, propose
+        self.etl, self.propose, self.history = etl, propose, history
         #: This start of the server (the page sees that QGIS was started again). Not a secret.
         self.id = secrets.token_hex(8)
         self._page_version: Optional[str] = None
@@ -746,6 +753,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._views("GET", where[len(VIEW):], None)
         elif where.startswith(ETL + "/"):
             self._etl("GET", where[len(ETL):], None)
+        elif where.startswith(HISTORY + "/"):
+            self._history("GET", where[len(HISTORY):], None)
         else:
             self._fail(404, "ない")
 
@@ -805,6 +814,17 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(500, error_value(error))
         if isinstance(value, SdFile):
             return self._send(status, value.data, "application/octet-stream")
+        self._json(status, value)
+
+    def _history(self, method: str, path: str, body: Any) -> None:
+        """クエリの履歴 (core/query_history.QueryHistory.handle): its JSON."""
+        history = self.server.owner.history
+        if history is None:
+            return self._fail(404, "この MIKAGE はクエリの履歴を残さない（MIKAGE の「統合データ分析（ブラウザ）」から開き直す）")
+        try:
+            status, value = history.handle(method, path, body)
+        except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
+            return self._json(500, error_value(error))
         self._json(status, value)
 
     def _route(self, body: Any) -> None:
@@ -933,7 +953,7 @@ class _Handler(BaseHTTPRequestHandler):
         if origin is not None and origin != self.server.origin:
             return self._fail(403, "ほかのページからは使用不可")
         if where not in ("/mikage/esri", WORDS, PROPOSE, TOKEN, AUDIT) and not where.startswith(
-                (FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/")):
+                (FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/")):
             return self._fail(404, "ない")
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -941,7 +961,7 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が過大")
-        if where in (WORDS, PROPOSE, TOKEN, AUDIT) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/")):
+        if where in (WORDS, PROPOSE, TOKEN, AUDIT) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
@@ -962,6 +982,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._views("POST", where[len(VIEW):], body)
             if where.startswith(ETL + "/"):
                 return self._etl("POST", where[len(ETL):], body)
+            if where.startswith(HISTORY + "/"):
+                return self._history("POST", where[len(HISTORY):], body)
             return self._feed("POST", where[len(FEED):], body)
         try:
             asked = json.loads(self.rfile.read(size).decode("utf-8"))
@@ -1050,6 +1072,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--config", required=True, help="設定ファイル（.json・.jsonc）")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--feed-store", default="", help="新着画像の保存した条件を置く SQLite（既定: 一時フォルダ）")
+    parser.add_argument("--query-history", default="", help="クエリの履歴を置く SQLite（既定: 一時フォルダ）")
     parser.add_argument("--time-zone", choices=[n for n, _ in time_display.CHOICES], default="jst",
                         help="時刻の表示（日本時間 jst・UTC utc。MIKAGE の個人設定と同じ）")
     parser.add_argument("--words", default="", help="言葉で作るの答え（問い → SQL の JSON。生成 AI なし。ブラウザのテスト用）")
@@ -1078,7 +1101,7 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.config, encoding="utf-8-sig") as f:
             config = load_jsonc(f.read())
         return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
-                "words": bool(args.words), "propose": bool(args.propose), "direct": direct_on(config), "inputs": True, "views": True, "etl": "spatialEtl" in config,
+                "words": bool(args.words), "propose": bool(args.propose), "direct": direct_on(config), "inputs": True, "views": True, "history": True, "etl": "spatialEtl" in config,
                 "logs": roles is None or allows("logs.read", roles)}
 
     def zones() -> None:
@@ -1115,6 +1138,7 @@ def main(argv: Optional[list] = None) -> None:
     from .dash_views.plain import PlainViewEnv
     from .dashboards import Dashboards, PlainDashboardEnv
     from .feed import Feed, FeedStore, PlainEnv
+    from .query_history import QueryHistory
     from .request.api import user_teams
 
     store = FeedStore(args.feed_store or os.path.join(gettempdir(), f"mikage-feed-{os.getpid()}.sqlite"))
@@ -1159,7 +1183,8 @@ def main(argv: Optional[list] = None) -> None:
                                                     "user": "etl-fake", "why": ""})
     etl = EtlJobs(etl_settings, fake_engine() if args.etl_fake else None, needs_python=not args.etl_fake,
                   **({"access": fake_access} if args.etl_fake else {}))
-    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views, etl, propose)
+    history = QueryHistory(args.query_history or os.path.join(gettempdir(), f"mikage-queries-{os.getpid()}.sqlite"))
+    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views, etl, propose, history)
     print(server.url, flush=True)
     try:
         while True:

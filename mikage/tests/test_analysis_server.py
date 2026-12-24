@@ -90,6 +90,7 @@ def test_the_page_is_always_at_the_same_address(server):
 @pytest.mark.parametrize("site", ["cross-site", "same-site", "none", None])
 @pytest.mark.parametrize("method, path", [
     ("GET", "/mikage/config"), ("GET", "/mikage/alive"), ("GET", "/mikage/feed/state"), ("GET", "/mikage/dashboards/list"), ("GET", "/mikage/view/state"),
+    ("GET", "/mikage/history/list"), ("POST", "/mikage/history/add"),
     ("GET", "/mikage/base?u=x"), ("HEAD", "/mikage/config"), ("POST", "/mikage/esri"), ("POST", "/mikage/token"), ("POST", "/mikage/input/work/done"),
 ])
 def test_only_the_page_itself_is_answered(server, site, method, path):
