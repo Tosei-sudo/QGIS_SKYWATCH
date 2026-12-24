@@ -864,7 +864,7 @@ def images_closed(layer_ids: Sequence[str], project: Optional[QgsProject] = None
 def results_of_closed(layer_ids: Sequence[str], project: Optional[QgsProject] = None, detections: bool = True) -> list[str]:
     """
     The AI results that go with images closed (「前の画像を閉じる」): the
-    layers the 「AI 結果」 dock draws for them (external AI results, fetched
+    layers 観測記録 draws for them (external AI results, fetched
     again when the image opens again) and, with `detections`, the plugin's
     「物体検出（AI）」 layers of those images only. Not while another layer of
     the same image stays open, not a layer with changes not saved yet, not

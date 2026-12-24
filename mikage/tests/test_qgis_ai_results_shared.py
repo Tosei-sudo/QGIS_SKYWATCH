@@ -1,5 +1,5 @@
 """
-「AI 結果」 reads the `detectionOutputs` table too (tsudo, 2026-11-09): what
+The AI results of 観測記録 read from the `detectionOutputs` table too (tsudo, 2026-11-09): what
 one person detected and sent with 「検出結果を DB へ転記」 is reviewed by
 others. The person who sent it sees each result once (their layer's row);
 recorded or rejected from the layer (before or after it was sent) or from
@@ -59,7 +59,6 @@ def plugin(tmp_path, monkeypatch):
     p.initGui()
     assert p.api.problems == [], p.api.problems
     p.api.observation_dock.show()
-    p.api.ai_results.set_review_first(False)
     yield p, iface, tmp_path, table
     p.unload()
     iface.setActiveLayer(None)
@@ -82,7 +81,6 @@ def send(p, iface, layer) -> None:
 def test_a_detection_sent_to_the_table_is_reviewed_by_others_once(plugin):
     p, iface, tmp_path, table = plugin
     dock = p.api.ai_results
-    view = p.docks["SatObsAiResults"]
     book = p.api.observation_dock.book
     assert [s.label for s in dock.sources()] == ["検出DB"] and dock.sources()[0].detections
     open_image(tmp_path, "d1", "2026-10-01T01:00:00Z")
@@ -135,7 +133,7 @@ def test_a_detection_sent_to_the_table_is_reviewed_by_others_once(plugin):
     QgsProject.instance().addMapLayer(layer)
     assert wait_for(lambda: len(dock.rows) == 4 and all(s.local for s, _r in dock.rows))
     assert [dock.state(i) for i in range(4)] == [ACCEPTED, ACCEPTED, ACCEPTED, REJECTED_STATE]
-    assert view.import_all(confirm=False) == [] and len(living(book.records)) == 3
+    assert dock.import_rows(list(range(4))) == [] and len(living(book.records)) == 3
 
 
 def test_a_table_can_be_left_out_of_the_ai_results(plugin, tmp_path):

@@ -4,7 +4,7 @@
 IoU・正解レイヤー・検出レイヤー・クラス整合フラグのパラメーターを持つツールに」
 「PR カーブも。確信度フィールドを選ぶパラメーターで」).
 
-A detection layer (the plugin's 物体検出, AI 結果's layers, any layer of
+A detection layer (the plugin's 物体検出, external AI results, any layer of
 polygons or points) matched with the right answers (正解): a layer, or when
 none is given the observation records of the detection layer's images (their
 outline when measured with a width, else their point; the detections in a
@@ -68,7 +68,7 @@ def tr(text: str) -> str:
 
 
 def is_ai_layer(layer) -> bool:
-    """A layer of AI results: the plugin's detection, or AI 結果's layer of an image."""
+    """A layer of AI results: the plugin's detection, or the external AI results of an image."""
     return isinstance(layer, QgsVectorLayer) and (is_detection_layer(layer) or bool(layer.customProperty(RESULTS_OF)))
 
 
@@ -192,7 +192,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
         return tr(
             "AI の検出結果を正解と照らし合わせ、適合率（precision）・再現率（recall）・F1・AP を全体とクラスごとに出す。"
             "PR カーブは報告（HTML）に。観測記録・AI 結果は変えない。\n\n"
-            "検出レイヤー: 物体検出（AI）の結果、AI 結果ドックのレイヤー、ほかのツールの結果（多角形・点）。\n"
+            "検出レイヤー: 物体検出（AI）の結果、外部 AI 結果のレイヤー、ほかのツールの結果（多角形・点）。\n"
             "正解レイヤー: 空なら観測記録（検出レイヤーの画像の記録）。長さ・幅・向きのある記録は外形の矩形、"
             "ほかは記録の点。消失・不可・数量 2 以上・削除済みの記録は正解にしない。不可範囲の中の検出は数えない。"
             "観測記録と比べるときは、AI のクラスを観測記録の種別に読み替え（設定ファイルの aiModels の kinds、分類体系の名前・別名）。\n"

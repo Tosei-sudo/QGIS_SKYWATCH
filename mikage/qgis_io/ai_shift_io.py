@@ -9,7 +9,7 @@ placed by the file's own georeferencing; the plugin's own (物体検出（AI）,
 they are drawn moved as far as their image is moved (shift_io), so they stay
 on the thing:
 
-- the dock 「AI 結果」 draws another system's results moved by the image's
+- 観測記録 draws another system's results moved by the image's
   shift (`shown`), and records them where they are shown (their pixel is the
   file's, as before);
 - a layer the plugin's AI made (fields `image_id` and `class`) is moved with

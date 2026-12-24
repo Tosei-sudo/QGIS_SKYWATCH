@@ -66,19 +66,6 @@ def queue(results: Sequence[AiResult], accepted: set[str], rejected: set[str], s
     return sorted(todo, key=lambda i: (results[i].score is None, results[i].score or 0.0, i))
 
 
-def review_order(results: Sequence[AiResult], accepted: set[str], rejected: set[str], sure: float = SURE_SCORE) -> list[int]:
-    """
-    The order of a list for review: the queue (least sure first), then the
-    sure ones not looked at (most sure last), then those decided (recorded,
-    then rejected), each in their order.
-    """
-    first = queue(results, accepted, rejected, sure)
-    states = [state_of(r, accepted, rejected, sure) for r in results]
-    sure_rows = sorted((i for i, s in enumerate(states) if s == SURE), key=lambda i: (results[i].score or 0.0, i))
-    done = [i for i, s in enumerate(states) if s == ACCEPTED] + [i for i, s in enumerate(states) if s == REJECTED_STATE]
-    return first + sure_rows + done
-
-
 def reject_margin(size_m: float) -> float:
     """How far (m) a wrong result's 誤検出 area reaches beyond it."""
     return max(REJECT_MARGIN_M, REJECT_MARGIN * max(size_m, 0.0))

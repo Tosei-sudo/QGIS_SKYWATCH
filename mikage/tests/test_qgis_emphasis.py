@@ -23,7 +23,6 @@ EXPECTED = {
     "SatObsRequests": {STRONG: {"新規…"}, LIGHT: set()},
     "SatObsPlanFiles": {STRONG: {"計算", "書き出し"}, LIGHT: set()},
     "SatObsSchedule": {STRONG: {"結果ファイルの取り込み…"}, LIGHT: set()},
-    "SatObsAiResults": {STRONG: {"正（記録して次へ）", "誤検出（次へ）"}, LIGHT: {"次の要確認へ"}},
 }
 
 
@@ -92,7 +91,7 @@ def same_size(coloured, plain) -> bool:
 
 
 @pytest.mark.parametrize("level", [STRONG, LIGHT])
-@pytest.mark.parametrize("text", ["検索", "結果ファイルの取り込み…", "◀", "正（記録して次へ）"])
+@pytest.mark.parametrize("text", ["検索", "結果ファイルの取り込み…", "◀", "範囲内の新規を記録"])
 def test_a_coloured_button_keeps_its_size(level, text):
     plain = QPushButton(text)
     coloured = emphasize(QPushButton(text), level)

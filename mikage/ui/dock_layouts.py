@@ -53,7 +53,7 @@ PRESETS = [
     ]),
     ("観測記録の担当", [
         ("left", ["SatObsImageCatalog", "SatObsEnhance"]),
-        ("right", ["SatObsObservations", "SatObsAiResults", "SatObsTaxonomy"]),
+        ("right", ["SatObsObservations", "SatObsTaxonomy"]),
     ]),
     ("画像判読", [
         ("left", ["SatObsImageCatalog", "SatObsNotices"]),
@@ -62,7 +62,7 @@ PRESETS = [
     ]),
     ("AI 学習の担当", [
         ("left", ["SatObsImageCatalog"]),
-        ("right", ["SatObsAiResults"]),
+        ("right", ["SatObsObservations"]),
     ]),
     # 判読の練習の問題づくり: the images and the records taken as answers.
     ("判読練習の指導者", [

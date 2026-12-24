@@ -335,12 +335,6 @@ def filled():
         yield 2000
         yield from at_widths("dashboard", dashboard)
 
-    def ai_steps():
-        ai = p.docks["SatObsAiResults"]
-        show_alone(ai, WIDTHS[0])
-        yield 3000
-        yield from at_widths("ai", ai)
-
     def notices_steps():
         import time as _time
 
@@ -355,7 +349,7 @@ def filled():
         yield from at_widths("notices", notices)
 
     for steps in (catalog_steps, obs_steps, requests_steps, plan_steps, pass_steps, files_steps, places_steps, events_steps,
-                  taxonomy_steps, dashboard_steps, ai_steps, notices_steps):
+                  taxonomy_steps, dashboard_steps, notices_steps):
         if ONLY and steps.__name__.split("_")[0] not in ONLY:
             continue
         log(f"- {steps.__name__}")

@@ -18,7 +18,7 @@ from .common import Ask, InputError, field_of, image_of, number, text, texts, wr
 
 LABEL = "画像の評価"
 #: The roles that rate images (観測記録's 「評価…」).
-FEATURE = "観測記録"
+FEATURE = "observations.record"
 
 
 def _source(ask: Ask):

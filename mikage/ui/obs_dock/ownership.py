@@ -104,8 +104,10 @@ class OwnershipPart:
         (「クリック記録」 its own way), instead of _claim_first. `records`: the
         records changed, when sure ones only: put right afterwards, outside
         the 担当 (tsudo 2026-12-05; reviewed again only on an image one holds
-        the 担当 of: holds_image).
+        the 担当 of: holds_image). Never for someone who only looks (look_only.py).
         """
+        if self.refused():
+            return False
         records = list(records)
         book = getattr(self, "book", None)
         if records and book is not None and book.reviews is not None and all(review_model.is_sure(o) for o in records):

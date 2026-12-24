@@ -56,24 +56,24 @@ def test_a_layout_is_saved_and_brought_back(plugin):
                              "現在の配置を保存…", "削除", "-",
                              "JSON で保存", "ファイルからインポート"]
     assert not menu.actions()[8].menu().isEnabled()
-    # Arranged by hand: observations and taxonomy as tabs at the bottom, the AI results floating, the catalog left.
+    # Arranged by hand: observations and taxonomy as tabs at the bottom, the events floating, the catalog left.
     for name in d:
         d[name].hide()
     w.addDockWidget(BOTTOM, d["SatObsObservations"])
     w.addDockWidget(BOTTOM, d["SatObsTaxonomy"])
     w.tabifyDockWidget(d["SatObsObservations"], d["SatObsTaxonomy"])
     w.addDockWidget(LEFT, d["SatObsImageCatalog"])
-    for name in ("SatObsObservations", "SatObsTaxonomy", "SatObsImageCatalog", "SatObsAiResults"):
+    for name in ("SatObsObservations", "SatObsTaxonomy", "SatObsImageCatalog", "SatObsEvents"):
         d[name].show()
-    d["SatObsAiResults"].setFloating(True)
-    d["SatObsAiResults"].setGeometry(QRect(200, 150, 320, 240))
+    d["SatObsEvents"].setFloating(True)
+    d["SatObsEvents"].setGeometry(QRect(200, 150, 320, 240))
     d["SatObsTaxonomy"].raise_()
     APP.processEvents()
     menu.save_current("観測記録の担当（自分用）")
     saved = menu.store.saved()["観測記録の担当（自分用）"]
     taxonomy = next(g for g in saved["groups"] if any(e["name"] == "SatObsTaxonomy" for e in g["docks"]))
     assert taxonomy["area"] == "bottom" and taxonomy["front"] == "SatObsTaxonomy"
-    assert [f["name"] for f in saved["floating"]] == ["SatObsAiResults"] and saved["floating"][0]["geometry"][:2] == [200, 150]
+    assert [f["name"] for f in saved["floating"]] == ["SatObsEvents"] and saved["floating"][0]["geometry"][:2] == [200, 150]
 
     # Something else in between, then the saved one again.
     plugin.place_docks()
@@ -84,10 +84,10 @@ def test_a_layout_is_saved_and_brought_back(plugin):
     assert d["SatObsImagingPlan"].geometry().y() < d["SatObsRequests"].geometry().y()
     assert menu.use("観測記録の担当（自分用）")
     APP.processEvents()
-    assert open_names(plugin) == ["SatObsAiResults", "SatObsImageCatalog", "SatObsObservations", "SatObsTaxonomy"]
+    assert open_names(plugin) == ["SatObsEvents", "SatObsImageCatalog", "SatObsObservations", "SatObsTaxonomy"]
     assert w.dockWidgetArea(d["SatObsObservations"]) == BOTTOM and tabs(w, d["SatObsObservations"]) == ["SatObsObservations", "SatObsTaxonomy"]
     assert not d["SatObsTaxonomy"].visibleRegion().isEmpty() and d["SatObsObservations"].visibleRegion().isEmpty()
-    assert d["SatObsAiResults"].isFloating() and d["SatObsAiResults"].geometry() == QRect(*saved["floating"][0]["geometry"])
+    assert d["SatObsEvents"].isFloating() and d["SatObsEvents"].geometry() == QRect(*saved["floating"][0]["geometry"])
     assert w.dockWidgetArea(d["SatObsImageCatalog"]) == LEFT and not d["SatObsImageCatalog"].isFloating()
     # The one last used is checked; saved ones can be deleted, the examples not.
     menu.rebuild()

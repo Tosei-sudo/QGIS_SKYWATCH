@@ -69,7 +69,6 @@ def plugin(tmp_path, monkeypatch):
     p.initGui()
     assert p.api.problems == [], p.api.problems
     p.api.observation_dock.show()
-    p.api.ai_results.set_review_first(False)
     yield p, iface, tmp_path
     p.unload()
     iface.setActiveLayer(None)

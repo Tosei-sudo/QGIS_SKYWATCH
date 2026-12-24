@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
+from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtGui import QCursor
 from qgis.PyQt.QtWidgets import QInputDialog, QMenu
 
@@ -76,6 +77,10 @@ class AiPart:
     _ai_drawn = -1
     #: The feed's signals come from the dock itself (it draws them now).
     _ai_quiet = False
+    #: The result 「次の要確認へ」 went to: its tag, and its place among those to look at.
+    _ai_looking: Optional[tuple[str, int]] = None
+    #: The results last chosen in their layer for the rows chosen in the list.
+    _ai_chose: Optional[list[int]] = None
     #: The results as last drawn (and what for), used until something changes.
     _ai_kept: Optional[tuple] = None
 
@@ -98,12 +103,66 @@ class AiPart:
 
     def _ai_signals(self, feed: AiResultsFeed) -> list[tuple]:
         return [(feed.listed, self._ai_changed), (feed.judged, self._ai_changed), (feed.imageChanged, self._ai_changed),
-                (feed.said, self._ai_changed)]
+                (feed.said, self._ai_changed), (feed.placed, self._ai_changed), (feed.chosenChanged, self._ai_picked),
+                (feed.arrived, self._ai_arrived)]
 
     def _ai_changed(self, *_said) -> None:
         """Something of the results changed: shown a moment later, once (a list read says so several times)."""
         if not self._ai_quiet:
             self._ai_timer.start(0)
+
+    def _ai_arrived(self) -> None:
+        """
+        Results came for an image opened (or a detection run ended): the dock comes with them, as a tab behind when
+        another dock of the same tabs is in front (being worked in).
+        """
+        if self.isVisible():
+            return
+        main = self.parentWidget()
+        try:
+            behind = any(d.isVisible() for d in main.tabifiedDockWidgets(self)) if main is not None else False
+        except (AttributeError, RuntimeError):
+            behind = False
+        self.show()
+        if not behind:
+            self.raise_()
+
+    def _ai_picked(self) -> None:
+        """Results chosen in their layer on the map (QGIS's own selection): their rows chosen in the list."""
+        if self._ai_quiet or not self._ai_now().on:
+            return
+        keys = self._ai_keys(self.feed.selected_rows())
+        if keys:
+            self.show_row(keys[0])
+            self._choose_rows(set(keys))
+
+    def _ai_keys(self, rows: Iterable[int]) -> list[str]:
+        """The keys of these results in the list as it is: a matched one's its thing's, those not listed left out."""
+        look, feed = self._ai_now(), self.feed
+        things = {row: thing for thing, row in look.matched.items()}
+        keys = [f"c:{things[r]}" if r in things else f"r:{feed.rows[r][1].tag}" for r in rows if r < len(feed.rows)]
+        return [k for k in keys if k in self._row_keys]
+
+    def _ai_choose(self) -> None:
+        """
+        The results of the rows chosen in the list, chosen in their layer too (its class put right there, or deleted).
+        What the person chose in the layer is let go of only for another result chosen here.
+        """
+        look = self._ai_now()
+        if self._ai_quiet or not look.on:
+            return
+        feed, keys = self.feed, self._chosen_rows()[0]
+        rows = sorted({row for row in (look.matched.get(k[2:]) if k.startswith("c:") else self._ai_row(k[2:]) if k.startswith("r:") else None
+                                       for k in keys) if row is not None})
+        before = feed.selected_rows()
+        if set(self._ai_keys(rows)) == set(self._ai_keys(before)) or not rows and before != self._ai_chose:
+            return
+        self._ai_quiet = True
+        try:
+            feed.choose(rows)
+        finally:
+            self._ai_quiet = False
+        self._ai_chose = rows
 
     def _ai_due(self) -> None:
         """What is to be done about the results now: read for the image come to, or shown as they are."""
@@ -187,9 +246,11 @@ class AiPart:
             auto = feed.continued[row].pick
             if auto is None or auto.object_id != source.object_id or r.score is None:
                 continue
-            if look.records and feed.settles(row, source):
-                look.settled.add(source.object_id)
-            if source.object_id in look.settled or feed.check_score(row) is None and r.score >= feed.sure:
+            if look.records and feed.check_score(row) is not None:
+                if feed.settles(row, source):
+                    look.settled.add(source.object_id)
+                    look.sure.add(source.object_id)
+            elif r.score >= feed.sure:
                 look.sure.add(source.object_id)
         look.new.sort(key=lambda row: -(feed.rows[row][1].score if feed.rows[row][1].score is not None else -1.0))
         near: dict[str, float] = {}
@@ -248,7 +309,14 @@ class AiPart:
         how = tr("この対象物と一致。「継続」で AI の位置・大きさで記録。そのままでも「点検して完了」の一覧に出て、継続になる（活動・備考は付かない）") \
             if thing in look.settled else tr("この対象物と一致。「継続」で AI の位置・大きさで記録") if word == tr("AI 一致") else \
             tr("この対象物かもしれない結果（別の行に「AI 新規」としても表示）")
-        tip = "\n".join(x for x in (origin_text(e.ai), "・".join(option.reasons) if option is not None else "", how) if x)
+        if word == tr("AI 一致") and not look.records:
+            how = tr("この対象物と一致")
+        rule = option.rule if option is not None else None
+        why = ""
+        if rule is not None and not rule.default:
+            why = tr("継続の判定のルール「{r}」に当てはまる").format(r=rule.text) if thing in look.matched else \
+                tr("継続の判定のルール「{r}」に当てはまるが、紛らわしいものがある").format(r=rule.text)
+        tip = "\n".join(x for x in (origin_text(e.ai), "・".join(option.reasons) if option is not None else "", why, how) if x)
         return f"{word} {text}".strip(), tip
 
     def _ai_origin_here(self, o: Observation) -> str:
@@ -273,7 +341,9 @@ class AiPart:
             self._row(self._laid([e.object or tr("AI 新規"), feed.kind_text(row), e.activity, *extra, measure(e), e.note, origin_label(e.ai), "",
                        time_display.text(r.detected_at) if r.detected_at is not None else "", ""]),
                       lambda t=r.tag: self.open_found(t), style="ai", buttons=self._small(*actions) if actions else None, key=f"r:{r.tag}")
-            self._origin_tip(origin_text(e.ai))
+            building = feed.building_at.get(r.tag)
+            self._origin_tip("\n".join(x for x in (origin_text(e.ai), tr("{n}（{id}）の中。記録すると、その建物の記録になる").format(
+                n=building.label, id=building.id) if building is not None else "") if x))
         if len(rows) > ROWS_MAX:
             self._row([tr("ほか {n} 件（AI ▾ の「確信度の下限」で絞り込み可能）").format(n=len(rows) - ROWS_MAX)], style="ai")
 
@@ -414,7 +484,7 @@ class AiPart:
         row = look.matched.get(object_id)
         if row is None or not look.records:
             return False
-        self.feed.import_rows([row], watch=True)
+        self.feed.import_rows([row], then=self._judged([self.feed.rows[row][1].tag]), watch=True)
         return True
 
     def _found_carried(self, only: Optional[Callable[[CarryOver], bool]]) -> dict[str, Any]:
@@ -510,13 +580,15 @@ class AiPart:
 
     def record_found(self, tags: Iterable[str]) -> list:
         """「記録」 of new results: each a new thing, as the AI says."""
+        tags = list(tags)
         rows = [r for r in map(self._ai_row, tags) if r is not None]
-        return self.feed.import_rows(rows, watch=True) if rows else []
+        return self.feed.import_rows(rows, then=self._judged(tags), watch=True) if rows else []
 
     def reject_found(self, tags: Iterable[str]) -> list:
         """「誤検出」 of results: the area around each recorded as wrong."""
+        tags = list(tags)
         rows = [r for r in map(self._ai_row, tags) if r is not None]
-        return self.feed.reject_rows(rows) if rows else []
+        return self.feed.reject_rows(rows, then=self._judged(tags)) if rows else []
 
     def continue_found(self, tag: str, object_id: str) -> list:
         """A result recorded as the 継続 of a thing chosen by hand."""
@@ -589,20 +661,37 @@ class AiPart:
         keys.update({r: f"r:{feed.rows[r][1].tag}" for r in self._ai_new_shown(view=False)[:ROWS_MAX]})
         return [(row, keys[row]) for row in feed.review_queue() if row in keys]
 
-    def next_found(self) -> Optional[int]:
-        """「次の要確認へ」: the least sure result left (the one after the row chosen) chosen in the list and shown on the map."""
+    def next_found(self, judged: bool = False) -> Optional[int]:
+        """
+        「次の要確認へ」 (N): the least sure result left (the one after the row chosen) chosen in the list and shown on the
+        map. Judged there (記録・継続・誤検出), the one after it comes by itself (`judged`), until another row is worked on.
+        """
         todo = self._ai_to_look()
         if not todo:
+            self._ai_looking = None
             self.say(self.tr("要確認の AI の結果なし"))
             return None
-        chosen = self._chosen_rows()[0]
-        at = next((i for i, (_r, key) in enumerate(todo) if key in chosen), -1)
-        row, key = todo[(at + 1) % len(todo)]
+        if judged and self._ai_looking is not None:
+            at = self._ai_looking[1] % len(todo)  # (the one judged is gone from them: the next is where it was)
+        else:
+            chosen = self._chosen_rows()[0]
+            at = (next((i for i, (_r, key) in enumerate(todo) if key in chosen), -1) + 1) % len(todo)
+        row, key = todo[at]
+        self._ai_looking = (self.feed.rows[row][1].tag, at)
         self.feed.zoom_to([row])
         if key not in self._row_keys:
             self.render()
         self.show_row(key)
         return row
+
+    def _judged(self, tags: Iterable[str]) -> Optional[Callable[[], None]]:
+        """What comes after these results are recorded or rejected: the next one to look at, when one of them was gone to by 「次の要確認へ」."""
+        if self._ai_looking is None or self._ai_looking[0] not in tags:
+            return None
+        return lambda: QTimer.singleShot(0, self._next_judged)
+
+    def _next_judged(self) -> None:
+        self.next_found(judged=True)
 
     # ---- the form --------------------------------------------------------------------------
 
@@ -624,7 +713,7 @@ class AiPart:
                 return False
             self._ensure_active()
             self.open_form(e.lon, e.lat, found=replace(e, carry=None))
-            if self.book.kind_problem(e.kind):
+            if self._holds_found(tag) and self.book.kind_problem(e.kind):
                 # What the AI calls it is no class (「car」): said, and one asked for (分類の必須化, 2026-12-24).
                 self._ask_class(self.book.kind_problem(e.kind))
         if center:

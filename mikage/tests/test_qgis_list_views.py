@@ -206,7 +206,7 @@ def test_every_list_of_the_docks_has_the_menu(plugin):  # noqa: F811
         "imaging-plan": d["SatObsImagingPlan"].table_columns, "imaging-plan-revisit": d["SatObsImagingPlan"].revisit_columns,
         "satellite-passes": d["SatObsSatellitePass"].table_columns, "schedule": d["SatObsSchedule"].table_columns,
         "plan-files": d["SatObsPlanFiles"].table_columns, "events": d["SatObsEvents"].table_columns,
-        "ai-results": d["SatObsAiResults"].list_columns, "notices": d["SatObsNotices"].notices_columns,
+        "notices": d["SatObsNotices"].notices_columns,
         "moving-feeds": d["SatObsMoving"].list_columns,
         "observation-steps": dock.steps_columns, "alert-feed": d["SatObsNotices"].alerts.table_columns,
     }
@@ -214,7 +214,7 @@ def test_every_list_of_the_docks_has_the_menu(plugin):  # noqa: F811
     for key, views in lists.items():
         assert views.key == key and views.header.sectionsMovable()
         assert views.header.contextMenuPolicy() == Qt.ContextMenuPolicy.CustomContextMenu
-    assert len({v.key for v in lists.values()}) == len(lists) >= 15
+    assert len({v.key for v in lists.values()}) == len(lists) >= 14
     # The events list: moved from the menu, kept for the next start.
     events = d["SatObsEvents"].table_columns
     first = titles(events)[0]
@@ -252,7 +252,7 @@ def test_the_observations_list_keeps_its_views(plugin):  # noqa: F811
 
 def test_header_drag_turned_off_by_the_settings_file(plugin):  # noqa: F811
     p, _iface, dock, _ = plugin
-    lists = [dock.views, dock.steps_columns, p.docks["SatObsEvents"].table_columns, p.docks["SatObsAiResults"].list_columns,
+    lists = [dock.views, dock.steps_columns, p.docks["SatObsEvents"].table_columns,
              p.api.image_catalog.views, p.api.requests.views]
     assert column_drag() and all(v.header.sectionsMovable() for v in lists)
     # `"columnDrag": false`: the lists open now and those made later are not dragged; the menu still moves the columns.

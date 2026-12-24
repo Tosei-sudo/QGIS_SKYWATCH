@@ -43,8 +43,11 @@ def test_what_each_role_sees():
     observer = ["OBSERVER"]
     assert roles.allows("観測記録", observer) and roles.allows("分類体系の編集", observer)
     assert not roles.allows("撮像計画ファイル出力", observer) and not roles.allows("requests.edit", observer)
-    # AI 結果: the observers' and the trainers'; taking them into the records only the observers'.
-    assert roles.allows("AI 結果", ["TRAINER"]) and not roles.allows("ai_results.import", ["TRAINER"])
+    # 観測記録: the trainers look at the records and the AI results; recording and judging the results only the observers'.
+    trainer = ["TRAINER"]
+    assert roles.allows("観測記録", trainer) and roles.allows("ai_results.train", trainer)
+    assert not roles.allows("observations.record", trainer) and not roles.allows("ai_results.import", trainer)
+    assert roles.allows("observations.record", observer) and not roles.allows("ai_results.train", observer)
     # As many as the person likes: what any of them has.
     both = ["PLANNER", "ADMIN"]
     assert roles.allows("撮像計画ファイル出力", both) and roles.allows("監査ログ…", both) and not roles.allows("観測記録", both)

@@ -422,7 +422,7 @@ def test_finds_cars_like_the_sample_and_records_them_from_ai_results(plugin, tmp
     [layer] = found
     first_id = layer.id()
     assert layer.name() == "似たもの（乗用車・park.tif）"
-    assert dock.status.text().startswith(f"見本に似たもの {len(places) - 1} 件（見本 1 件から。「AI 結果」で確認して取り込み")
+    assert dock.status.text().startswith(f"見本に似たもの {len(places) - 1} 件（見本 1 件から。一覧の「AI 新規」を記録・誤検出で確認")
     features = list(layer.getFeatures())
     # Every other car (the 見本 itself not), each at its place, turned as it is.
     assert len(features) == len(places) - 1
@@ -433,7 +433,7 @@ def test_finds_cars_like_the_sample_and_records_them_from_ai_results(plugin, tmp
         # Its axis (alike cars may be found front to back).
         assert abs((f["heading"] - nearest[2] + 90) % 180 - 90) <= 20
         assert f["class"] == "車両 > 乗用車" and f["model"] == "見本照合" and f["score"] >= 0.7
-    # 「AI 結果」 lists them; four checked right are recorded as the 見本, one is checked wrong.
+    # Listed with the AI results; four checked right are recorded as the 見本, one is checked wrong.
     results = p.api.ai_results
     assert wait_for(lambda: len(results.rows) == len(features))
     saved = results.import_rows([0, 1, 2, 3])

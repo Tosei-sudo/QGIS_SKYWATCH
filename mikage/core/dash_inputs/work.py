@@ -16,7 +16,7 @@ from .common import Ask, InputError, field_of, image_of, text, whole, wrote
 
 LABEL = "判読済み・分担"
 #: The roles that take images (観測記録's 分担).
-FEATURE = "観測記録"
+FEATURE = "observations.record"
 #: Images asked at a time.
 MOST = 200
 WORKING, ON_HOLD = "作業中", "保留"

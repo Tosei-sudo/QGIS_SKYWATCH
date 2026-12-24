@@ -4,7 +4,7 @@ shows it (its style and 色調補正) on a plane in metres round the 見本, nor
 up, over the map's view, and the 見本 drawn the same way; then what is found
 made a layer like 「物体検出（AI）」's (`class`, `score`, `image_id`,
 `model`, `detected_at`, with the 見本's `heading`, `length_m`, `width_m`,
-`activity` and `confidence`), which the dock 「AI 結果」 lists for checking
+`activity` and `confidence`), which 観測記録 lists for checking
 (正・誤検出) and records as observations.
 
 Drawing is quick and done on the main thread (prepare); the search itself
@@ -184,10 +184,14 @@ def found_places(found: Sequence[Found], pictures: SearchPictures, context=None)
     return out
 
 
+#: When the last search ended (seconds since the epoch).
+_last_run = 0
+
+
 def found_layer(places: Sequence[tuple[float, float, float, float]], sample: Sample, image_id: str, image_name: str,
                 image_time: Optional[int] = None) -> QgsVectorLayer:
     """
-    What was found as a layer the dock 「AI 結果」 reads as a detection: the
+    What was found as a layer 観測記録 reads as a detection: the
     見本's outline at each place (a point when the 見本 has no width).
     """
     outlined = bool(sample.width and sample.width > 0)
@@ -202,9 +206,10 @@ def found_layer(places: Sequence[tuple[float, float, float, float]], sample: Sam
         fields.append(QgsField(name, kind_))
     layer.dataProvider().addAttributes(fields.toList())
     layer.updateFields()
-    now = QDateTime.currentDateTimeUtc()
-    # To the second, as a saved layer keeps it (the run's tag).
-    now = QDateTime.fromSecsSinceEpoch(now.toSecsSinceEpoch())
+    # To the second, as a saved layer keeps it (the run's tag); never the search's before, whose results it would be taken for.
+    global _last_run
+    _last_run = max(QDateTime.currentSecsSinceEpoch(), _last_run + 1)
+    now = QDateTime.fromSecsSinceEpoch(_last_run)
     when = QDateTime.fromMSecsSinceEpoch(image_time) if image_time is not None else None
     note = f"見本: {sample.name}" if sample.name else ""
     features = []

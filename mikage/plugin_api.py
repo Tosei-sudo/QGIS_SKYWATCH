@@ -254,7 +254,7 @@ class PluginApi:
 
     @property
     def ai_results(self) -> "AiResultsFeed":
-        """The image's AI results (its `load(image_id)`, `rows`, `choose(rows)`, `selected_rows()`, `import_rows(rows)`, `zoom_to(rows)`, `withhold(why)`)."""
+        """The image's AI results (its `load(image_id)`, `rows`, `choose(rows)`, `selected_rows()`, `import_rows(rows)`, `reject_rows(rows)`, `zoom_to(rows)`, `withhold(why)`), shown by 観測記録."""
         return self._plugin.ai_results
 
     @property

@@ -433,12 +433,6 @@
      "icon": "ai_segment.svg:a13502d650b7"
     },
     {
-     "text": "AI 結果",
-     "name": "",
-     "checkable": true,
-     "icon": "ai_results.svg:8b925e36db15"
-    },
-    {
      "text": "検出結果を DB へ転記…",
      "name": "",
      "checkable": false,
@@ -669,7 +663,6 @@
  "actions": [
   "AI 学習（物体検出）…",
   "AI 検出の精度評価…",
-  "AI 結果",
   "ArcGIS Web マップとして保存…",
   "ArcGIS Web マップを開く…",
   "CMYK を RGB に変換…",
@@ -842,11 +835,6 @@
    "checkable": true
   },
   {
-   "text": "AI 結果",
-   "name": "",
-   "checkable": true
-  },
-  {
    "text": "イベント",
    "name": "",
    "checkable": true
@@ -903,7 +891,6 @@
   "スペクトル",
   "移動体（AIS・ADS-B）",
   "ダッシュボード",
-  "AI 結果",
   "イベント",
   "データ分析",
   "移動目標撮像計画…",
@@ -933,7 +920,6 @@
   "SatObsSarSim",
   "SatObsMoving",
   "SatObsDashboard",
-  "SatObsAiResults",
   "SatObsEvents",
   "SatObsReferences",
   "SatObsBuildings",
@@ -3742,58 +3728,6 @@
     "          QScrollBar",
     "        QWidget",
     "          QScrollBar",
-    "  QWidget (hidden)",
-    "    QScrollBar",
-    "  QWidget (hidden)",
-    "    QScrollBar"
-   ]
-  },
-  "SatObsAiResults": {
-   "title": "AI 結果",
-   "area": 2,
-   "visible": false,
-   "tabs": [],
-   "toggle": {
-    "text": "AI 結果",
-    "name": "",
-    "checkable": true,
-    "icon": "ai_results.svg:8b925e36db15"
-   },
-   "widgets": [
-    "QAbstractButton",
-    "QAbstractButton",
-    "QScrollArea#SatObsAiResultsScroll",
-    "  QWidget",
-    "    QWidget",
-    "      QLabel 「画像を開くか「物体検出（AI）」を実行すると、その画像の結果を表示（カタログ外の画像はファイル名で検索）」",
-    "      QPushButton 「最新を取得」",
-    "      QLabel 「確信度の下限」",
-    "      QDoubleSpinBox",
-    "        QLineEdit",
-    "      QLabel 「並び」",
-    "      QComboBox 「# items」",
-    "      QLabel 「確認不要の確信度」",
-    "      QDoubleSpinBox",
-    "        QLineEdit",
-    "      QTreeWidget",
-    "        QWidget",
-    "        QWidget (hidden)",
-    "          QScrollBar",
-    "        QHeaderView",
-    "          QWidget",
-    "          QWidget (hidden)",
-    "            QScrollBar",
-    "          QWidget (hidden)",
-    "            QScrollBar",
-    "        QWidget",
-    "          QScrollBar",
-    "      QPushButton 「選択を観測記録へ取り込み」",
-    "      QPushButton 「未取り込みをすべて取り込み」",
-    "      QPushButton 「次の要確認へ」",
-    "      QPushButton 「正（記録して次へ）」",
-    "      QPushButton 「誤検出（次へ）」",
-    "      QPushButton 「確認結果で追加学習…」",
-    "      QLabel",
     "  QWidget (hidden)",
     "    QScrollBar",
     "  QWidget (hidden)",

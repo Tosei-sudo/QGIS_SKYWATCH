@@ -1,6 +1,6 @@
 """Active learning (core/ai/review): the queue least sure first, and how a rejection names the result (its AI columns)."""
 from mikage.core.ai.review import (
-    ACCEPTED, REJECTED_STATE, SURE, TO_REVIEW, is_rejection, queue, reject_margin, rejected_tags, review_order, state_of,
+    ACCEPTED, REJECTED_STATE, SURE, TO_REVIEW, is_rejection, queue, reject_margin, rejected_tags, state_of,
 )
 from mikage.core.ai_results import AiResult, AiResultSource, origin_for
 from mikage.core.obs.ai_origin import AI_DETECTED, AI_REJECTED, AiOrigin
@@ -17,7 +17,6 @@ def test_the_queue_is_least_sure_first_without_the_sure_and_the_decided():
     accepted, rejected = {rs[4].tag}, {rs[5].tag}
     assert queue(rs, accepted, rejected, 0.8) == [1, 3, 2]
     assert [state_of(r, accepted, rejected, 0.8) for r in rs] == [SURE, TO_REVIEW, TO_REVIEW, TO_REVIEW, ACCEPTED, REJECTED_STATE, SURE]
-    assert review_order(rs, accepted, rejected, 0.8) == [1, 3, 2, 6, 0, 4, 5]
     # Everything is looked at above 1.
     assert queue(rs, set(), set(), 1.01) == [5, 1, 4, 3, 6, 0, 2]
 

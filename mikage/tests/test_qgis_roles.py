@@ -131,15 +131,17 @@ def test_the_person_who_asks_sees_no_plan_files_nor_records(plugin):
 
 def test_the_observer_does_not_ask_and_the_trainer_does_not_record(plugin):
     p = plugin
-    requests, ai = p.docks["SatObsRequests"], p.docks["SatObsAiResults"]
+    requests, obs = p.docks["SatObsRequests"], p.docks["SatObsObservations"]
     choose(p, "OBSERVER")
     assert not requests.new_button.isVisibleTo(requests) and not wanted(requests.delete_button)
-    assert ai.import_button.isVisibleTo(ai) and not ai.train_button.isVisibleTo(ai)
+    assert wanted(obs.record_button) and wanted(obs.output_box) and not obs.looks_only
     assert not visible(p, "AI 学習（物体検出）…") and "train_detector" not in algorithms(p)
     choose(p, "TRAINER")
-    assert visible(p, "AI 結果") and not ai.import_button.isVisibleTo(ai) and ai.train_button.isVisibleTo(ai)
     assert visible(p, "AI 学習（物体検出）…") and "train_detector" in algorithms(p)
-    assert not visible(p, "観測記録")
+    # The records and the AI results are looked at in 観測記録, nothing recorded there (tsudo 2026-12-24).
+    assert visible(p, "観測記録") and not visible(p, "観測記録の一括取り込み…") and not visible(p, "分類体系の編集")
+    assert obs.looks_only and not wanted(obs.record_button) and not wanted(obs.output_box)
+    assert not p.shortcuts.actions["ToggleRecording"].isEnabled() and p.shortcuts.actions["ShowObservations"].isEnabled()
 
 
 def test_the_settings_file_is_changed_by_the_administrators_only(plugin, tmp_path, monkeypatch):

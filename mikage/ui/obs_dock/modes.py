@@ -51,6 +51,8 @@ class ModesPart:
         `claimed`: the taking was tried already (no second try). `keep_form`:
         turned off, the form stays open (another map tool chosen).
         """
+        if on and self.refused():
+            on = False
         if on and (self.book is None or self.book.current is None):
             self.say(NO_IMAGE)
             on = False
@@ -199,7 +201,7 @@ class ModesPart:
         「連続」 ('stamp'), 「並べる」 ('row') or neither (''): many alike things
         put down as the 見本 (ui/obs_many.py); either starts 「クリック記録」.
         """
-        mode = mode if mode in ("stamp", "row") else ""
+        mode = mode if mode in ("stamp", "row") and not self.refused() else ""
         if mode and (self.book is None or self.book.current is None):
             self.say(NO_IMAGE)
             mode = ""
@@ -250,6 +252,8 @@ class ModesPart:
 
     def set_area_mode(self, on: bool) -> None:
         """Turns 「不可範囲」 on (a polygon drawn on the map, the view or the image, then why: 雲・霞…) or off."""
+        if on and self.refused():
+            on = False
         if on and (self.book is None or self.book.current is None):
             self.say(NO_IMAGE)
             on = False
