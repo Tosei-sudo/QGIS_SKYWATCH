@@ -7,6 +7,7 @@ class's (2026-12-03), at the image's time; and 「組織」's dock opening an
 individual, a thing and a record.
 """
 import json
+import sys
 
 import pytest
 
@@ -26,7 +27,11 @@ from mikage.features.organizations import Organizations  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.ui import last_inputs  # noqa: E402
-from qgis.PyQt.QtWidgets import QToolButton  # noqa: E402
+from mikage.ui.kind_levels import KIND_CHIPS_MAX  # noqa: E402
+from mikage.ui.pick_list import SearchCombo  # noqa: E402
+from qgis.PyQt import sip  # noqa: E402
+from qgis.PyQt.QtCore import QEvent  # noqa: E402
+from qgis.PyQt.QtWidgets import QApplication, QToolButton  # noqa: E402
 from mikage.tests.building_fakes import _types  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -286,6 +291,51 @@ def test_a_class_used_by_an_organisation_keeps_the_classes_below_it(plugin):
     assert dock.open_class(mpa) and editor.selected == "航空機 > 哨戒機"
     assert not dock.open_class("no-such-class")
 
+
+
+def test_a_drop_down_opened_before_is_narrowed_without_an_error(plugin, monkeypatch):
+    # tsudo 2026-12-25: 「何か選択した状態から組織で表示を絞っていくと、Pythonエラーになることがある」「リストボックスに組織の
+    # フィルターが反映されない」. 支援船 has more 級 than buttons: a drop-down. The first half is the 1st group's, the rest the
+    # 2nd's, and 支援船 itself is the 1st's.
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda _kind, value, _tb: errors.append(str(value)))
+    p, fake, dock = plugin
+    half = KIND_CHIPS_MAX + 1
+    names = [f"級{i:02d}" for i in range(2 * half)]
+    assert dock.book.set_taxonomy([{"name": "船舶", "levels": ["大分類", "種別", "級"], "children": [
+        {"name": "支援船", "children": [{"name": n} for n in names]}, {"name": "護衛艦"}]}])
+    taxa = dock.book.taxonomy()
+
+    def cid(*path):
+        return find(taxa, ["船舶", *path]).id
+
+    linked(p, fake, ("ORG-SAMPLE02", CLASS_ITEM, cid("支援船"), "支援船"),
+           *[("ORG-SAMPLE03", CLASS_ITEM, cid("支援船", n), n) for n in names[half:]])
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.choose_kind(["船舶", "支援船", names[0]])
+
+    def look():
+        """The drop-down's list opened, read and closed without a pick; deleted as Qt does a moment later."""
+        [combo] = dock.kind_levels.box.findChildren(SearchCombo)
+        combo.showPopup()
+        pick = combo.pick_list
+        shown = pick.shown()
+        pick.close()
+        QApplication.sendPostedEvents(pick, QEvent.Type.DeferredDelete)
+        assert sip.isdeleted(pick)
+        return shown[1:]
+
+    assert look() == names
+    choose_org(dock, "第1支援群")
+    assert look() == names[:half]
+    # Another organisation's: the 級 chosen stays in the list, whatever it is of.
+    choose_org(dock, "第2支援群")
+    assert look() == [*names[half:], names[0]]
+    choose_org(dock, "サンプル海軍")
+    assert look() == names
+    dock.close_form()
+    assert errors == []
 
 
 def test_a_record_without_an_organisation_of_its_own_takes_its_classes(plugin):

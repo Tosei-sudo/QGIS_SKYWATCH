@@ -23,6 +23,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, Sequence
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QPoint, Qt
 from qgis.PyQt.QtGui import QPalette
 from qgis.PyQt.QtWidgets import (
@@ -216,7 +217,7 @@ class SearchCombo(QComboBox):
     def __init__(self, hint: str = "", parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.hint = hint
-        #: The list open (or last opened), for tests and scripts.
+        #: The list open, or last opened (Qt deletes it a moment after it closes: `hidePopup`).
         self.pick_list: Optional[PickList] = None
 
     def showPopup(self) -> None:  # noqa: N802 (Qt's name)
@@ -225,7 +226,9 @@ class SearchCombo(QComboBox):
         self.pick_list.open_under(self)
 
     def hidePopup(self) -> None:  # noqa: N802 (Qt's name)
-        if self.pick_list is not None and self.pick_list.isVisible():
+        # Qt calls this each time the drop-down is hidden too (its row drawn again: 「組織」 changed), long after a list
+        # once opened was closed and deleted (tsudo 2026-12-25: a Python error on narrowing to an organisation).
+        if self.pick_list is not None and not sip.isdeleted(self.pick_list) and self.pick_list.isVisible():
             self.pick_list.close()
         super().hidePopup()
 
