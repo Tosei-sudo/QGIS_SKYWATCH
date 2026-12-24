@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import html
 import weakref
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 from qgis.core import Qgis, QgsMessageLog
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QTimer, Qt
@@ -134,6 +134,20 @@ def ask_no(parent, title: str, text: str, yes: str = "") -> bool:
     box.setEscapeButton(cancel)
     box.exec()
     return box.clickedButton() is go
+
+
+def ask_which(parent, title: str, text: str, choices: Sequence[tuple[str, str]], back: str = "") -> str:
+    """
+    Asks which of a few things is meant: `choices` (answer, its button's text), and a button that gives up (`back`, else
+    取消; Enter and Esc press it). The answer, '' for none.
+    """
+    box = QMessageBox(QMessageBox.Icon.Question, title, plain_tip(text), parent=parent)
+    buttons = [(box.addButton(label, QMessageBox.ButtonRole.AcceptRole), answer) for answer, label in choices]
+    cancel = box.addButton(back or CANCEL, QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(cancel)
+    box.setEscapeButton(cancel)
+    box.exec()
+    return next((answer for button, answer in buttons if box.clickedButton() is button), "")
 
 
 #: The word on every button that gives up (tsudo 2026-11-23 with `ask_no`; 2026-11-28 the standard ones too, not Qt's 「キャンセル」).

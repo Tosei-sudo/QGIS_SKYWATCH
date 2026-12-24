@@ -41,6 +41,7 @@ from ..listed_image import ListedImage
 from ..shapes import in_rings
 from .parts import PartDef, PartValue, Plan, PlanOf, joined_parts, kept_parts, plan_at, values_json, values_of, with_states
 from .review_flow import ReviewFlowPart
+from .same_thing import SPLIT, WHOLE, SameThingPart, name_key, root_of
 from .unclassed import UnclassedPart
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
@@ -223,6 +224,11 @@ class FormValues:
     #: 機密区分 (a level's name) chosen; '' not said (a record changed keeps its own, a new one its image's). Never below
     #: the image's and the table's (ObservationBook.level_floor).
     level: str = ""
+    #: What the person answered (core/obs/same_thing.py), '' not asked: SAID, the name typed is another thing's than the
+    #: one written alike; WHOLE or SPLIT, the thing given another 大分類; SAID, a second record of the thing on the image.
+    apart: str = ""
+    across: str = ""
+    twice: str = ""
 
 
 
@@ -246,9 +252,13 @@ class BulkOutcome:
     failed: int = 0
     conflicts: int = 0
     error: str = ""
+    #: The things that would be of two 大分類 (same_thing.Across): nothing changed until said which.
+    across: list = field(default_factory=list)
+    #: The other records of those things, changed with them (WHOLE).
+    rest: int = 0
 
     def text(self) -> str:
-        parts = [f"{len(self.saved)} 件の記録を一括変更"]
+        parts = [f"{len(self.saved)} 件の記録を一括変更" + (f"（同じ対象物のほかの記録 {self.rest} 件も）" if self.rest and self.saved else "")]
         if self.unchanged:
             parts.append(f"変更不要 {self.unchanged} 件")
         if self.absent:
@@ -332,7 +342,7 @@ class Sent:
     lost: list[tuple[Held, str, str]] = field(default_factory=list)
 
 
-class ObservationBook(ReviewFlowPart, UnclassedPart):
+class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
     """The records of one store, and what is done with them."""
 
     def __init__(self, store: ObservationStore, area_store: AreaStore, taxonomy_store: TaxonomyStore,
@@ -1533,38 +1543,6 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         """Whether a name typed for a kind names one thing: an individual's own name (not its class's name, given when none is typed)."""
         return bool(name) and name not in path_of(kind) and name != "対象物" and self.individual(kind)
 
-    def flow_by_name(self, name: str, kind: str = "", ask: bool = False, skip: Iterable[str] = ()) -> Optional[ObjectFlow]:
-        """
-        The thing a typed name means: one whose id it is, or an individual of
-        that name (of `kind`'s classes when given). `ask`: looked for in the
-        store too when not among the records read (a shared store; in a task).
-        `skip`: records left out (those being sent, which the name is looked for).
-        """
-        if not name:
-            return None
-        skip = set(skip)
-
-        def pick(records: Iterable[Observation]) -> Optional[ObjectFlow]:
-            everything = flows([o for o in records if o.id not in skip] if skip else records)
-            by_id = next((f for f in everything if f.object_id == name), None)
-            if by_id is not None:
-                return by_id
-            named = [f for f in everything if f.name == name and self.names_a_thing(name, f.kind)]
-            if kind and named:
-                top = (path_of(kind) or [""])[0]
-                named = [f for f in named if (path_of(f.kind) or [""])[0] == top] or named
-            return named[0] if named else None
-
-        found = pick(self.records)
-        if found is None and ask and self.scoped and (name.startswith("OBJ-") or self.names_a_thing(name, kind)):
-            try:
-                rows = self.fetch(RecordQuery(names=(name,), object_ids=(name,), living=True))
-                if rows:
-                    found = pick(self.fetch_things({o.object_id for o in rows}))
-            except Exception:  # noqa: BLE001 (not found then: a new thing)
-                found = None
-        return found
-
     def default_name(self, kind: str) -> str:
         """A new thing's name when none is typed: its class's (車両; 船舶 > 護衛艦 → 護衛艦)."""
         path = path_of(kind)
@@ -1629,19 +1607,27 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
             measure["level"] = classification.kept("TBL_OBSERVATION", said_level, floor)
         measure["parts"] = self._form_parts(values.parts, kind, name or (editing.object_name if editing is not None else ""), editing)
         if editing is not None:
-            # The same thing unless another one's name (an individual's) or id was typed.
-            other = self.flow_by_name(name, kind, ask=ask) if name and name != editing.object_name else None
+            # The same thing unless another one's name (an individual's) or id was typed, or it is made one of its own.
+            split = values.across == SPLIT
+            other = self.flow_by_name(name, kind, ask=ask) if name and (split or name != editing.object_name) and not values.apart else None
             other = other if other is None or other.object_id != editing.object_id else None
-            return replace(editing, object_id=other.object_id if other else editing.object_id,
-                           object_name=other.name if other else (name or editing.object_name), kind=kind, activity=activity,
+            object_id = other.object_id if other else new_object_id() if split else editing.object_id
+            object_name = other.name if other else (name or editing.object_name)
+            if split and object_name in path_of(editing.kind):
+                # Named after its class: after the new one.
+                object_name = self.default_name(kind)
+            return replace(editing, object_id=object_id, object_name=object_name, kind=kind, activity=activity,
                            present=present, unseen=unseen, confidence=confidence, note=values.note, lon=lon, lat=lat, updated_at=now,
                            building_id=building, read_kind=kind if kind != editing.kind else editing.read_kind,
                            ai=looked_at(editing.ai), **measure)
-        if source is not None and (not name or name == source.object_name or not self.names_a_thing(name, kind)):
-            # 継続・同一候補: the same thing (a name typed for a thing that is not an individual renames it here).
-            known = (source.object_id, name or source.object_name)
+        split = source is not None and values.across == SPLIT
+        if source is not None and not split and self._carries_on(values, source, kind):
+            # 継続・同一候補: the same thing (a name typed for a thing that is not an individual renames it).
+            known = (source.object_id, name if name and not self.names_a_thing(name, kind) else source.object_name)
         else:
-            flow = self.flow_by_name(name, kind, ask=ask)
+            if split and name in path_of(source.kind):
+                name = ""  # named after its class: after the new one
+            flow = self.flow_by_name(name, kind, ask=ask) if not values.apart else None
             known = (flow.object_id, flow.name) if flow else None
         note = values.note
         if source is not None and not present and note.strip() == source.note.strip():
@@ -1687,6 +1673,11 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
                                       editing.updated_at, source.id if source else "", now_ms(), self.status, needs_check=True),
                                 replaces=kept.id if kept else None)
                 return None
+        asked = self.not_one_thing(image, values, editing, source)
+        if asked:
+            self._say(asked)
+            return None
+        touches = self.touches_rest(values, editing, source)
         record = _found_by(self.record_from(image, lon, lat, editing, source, values, present, unseen), found)
         present = record.present
         kept = self.draft(draft) if draft else None
@@ -1699,9 +1690,13 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         if saved:
             if kept is not None:
                 self.drop_draft(kept.id)
+            said = self._change_rest(saved[0], editing or source, values.across == WHOLE) if touches else ""
+            if said:
+                self._say(f"{self.status}。{said}")
             return saved[0]
-        # Someone else's change in the way (#74): to be looked at before it is sent again.
-        crossed = record.id in (getattr(self.store, "last_conflicts", None) or ())
+        # Someone else's change in the way (#74), or the thing's other records to change with it: to be looked at before
+        # it is sent again.
+        crossed = touches or record.id in (getattr(self.store, "last_conflicts", None) or ())
         self.keep_draft(Draft(self._by(record), {k: getattr(values, k) for k in FormValues.__dataclass_fields__}, present,
                               editing.id if editing else "", editing.updated_at if editing else None,
                               source.id if source else "", now_ms(), self.status, needs_check=crossed),
@@ -1717,7 +1712,7 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         read (which thing it is). A held record looks for it as it is sent.
         """
         name = values.object.strip()
-        if not name or not self.scoped:
+        if not name or not self.scoped or values.apart:
             return False
         kind = self.settled_kind(values.kind)
         if editing is not None and name == editing.object_name:
@@ -1749,6 +1744,10 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
             now = self.record(editing.id)
             if now is not None and now != editing and editing.id in self.changed_by_others:
                 return self.submit(lon, lat, values, present, editing, source, draft, unseen, image)
+        asked = self.not_one_thing(image, values, editing, source)
+        if asked:
+            self._say(asked)
+            return None
         # A typed name of an individual not read here is looked for when it is sent (in the task), not now.
         resolve = self.needs_store(values, editing, source)
         record = _found_by(self.record_from(image, lon, lat, editing, source, values, present, unseen, ask=False), found)
@@ -1768,6 +1767,27 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         if resolve:
             held.resolve = (values.object.strip(), self.settled_kind(values.kind), editing)
         return held
+
+    def typed_over(self, record: Observation, values: FormValues) -> FormValues:
+        """A new record's form saved on the record its thing has here already (今の記録を更新): what is typed, else as it was."""
+        was = _values_of(record)
+        said = FormValues(**{k: getattr(values, k) or getattr(was, k) for k in FormValues.__dataclass_fields__})
+        # Its name as it is written, and its class unless one below it is said.
+        kind = self.settled_kind(values.kind)
+        return replace(said, object=record.object_name, kind=kind if within(kind, path_of(record.kind)) else record.kind,
+                       apart="", across="", twice="")
+
+    def not_one_thing(self, image: ObservedImage, values: FormValues, editing: Optional[Observation], source: Optional[Observation]) -> str:
+        """Why the form's record is not made before the person says which ('' it is; core/obs/same_thing.py): the form asks first."""
+        if not values.across:
+            split = self.form_across(values, editing, source)
+            if split is not None:
+                return self.across_text([split], self.said_kind(values, editing))
+        if not values.twice:
+            twin = self.form_twice(image.id, values, editing, source)
+            if twin is not None:
+                return f"{twin.object_name} はこの画像に記録済み"
+        return ""
 
     def _not_carried(self, c: CarryOver, kind: Optional[str] = None) -> bool:
         """Whether a thing carried over is not recorded as it is, for want of a class (said): the form asks for one."""
@@ -2044,6 +2064,10 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         if problem:
             self._say(problem)
             return None
+        asked = self.not_one_thing(info, values, None, None)
+        if asked:
+            self._say(f"記録せず。{asked}")
+            return None
         record = self.record_from(info, lon, lat, None, None, values, present)
         saved = self._save_records([record], f"{record.object_name} を記録")
         return saved[0] if saved else None
@@ -2077,7 +2101,8 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         Records several new observations at once on this image (or `image`), in
         one save: each entry has lon, lat, object, kind, activity, confidence,
         note, length, heading, width (as add takes them). Entries without a name are new
-        things named after their class (船舶); the same name typed twice is one thing.
+        things named after their class (船舶); an individual's name (艦名) said twice, or of one recorded here already, is
+        recorded once (the others left out, said).
         `keep`: not saved, each is kept in 送信待ち (as the form's records are);
         `done`: what is said when saved (else 「n 件を記録」); `hold`: listed now, sent
         behind the screen, as hold_carry does (the Held returned).
@@ -2095,7 +2120,8 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         if without:
             self._say(f"記録せず。{len(without)} 件の分類が未選択: {self.kind_problem(without[0].kind)}")
             return None
-        made: dict[str, tuple[str, str]] = {}
+        named: set[tuple[str, str]] = set()
+        twice = 0
         rows: list[Observation] = []
         # The things already in the image, and those continued in this save: each once.
         here = {o.object_id for o in living(self.records) if o.image_id == info.id}
@@ -2118,13 +2144,18 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
             if pixel:
                 # Where the entry is in the file, found before (an AI result of another system: by the file's own place).
                 record = replace(record, image_file=pixel[0], pixel_x=pixel[1], pixel_y=pixel[2])
-            name = e.object.strip()
-            # The same name typed twice in one save is one thing, but a class's name (given when none is typed).
-            if name and name not in path_of(record.kind) and name != "対象物":
-                if name in made:
-                    record = replace(record, object_id=made[name][0], object_name=made[name][1])
-                made.setdefault(name, (record.object_id, record.object_name))
+            if self.names_a_thing(e.object.strip(), record.kind):
+                # An individual is on the image once: named twice in one save, or recorded here already, the rest are left out.
+                key = (name_key(e.object), root_of(record.kind))
+                if key in named or record.object_id in here:
+                    twice += 1
+                    continue
+                named.add(key)
             rows.append(record)
+        left = f"この画像に記録済みの対象物 {twice} 件は除く" if twice else ""
+        if twice and not rows:
+            self._say(f"記録せず。{twice} 件ともこの画像に記録済みの対象物")
+            return [] if hold else None
         if hold:
             sources = {e.carry.object_id: e.carry.id for e in entries if getattr(e, "carry", None) is not None}
             out = []
@@ -2133,7 +2164,8 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
                           sources.get(record.object_id, ""), now_ms(), "送信中")
                 out.append(self._hold(record, d, "", None, done or f"{record.object_name} を{'継続として' if d.source_id else ''}記録"))
             return out
-        saved = self._save_records(rows, done or (f"{len(rows)} 件を記録" + (f"（継続 {carried} 件）" if carried else "")))
+        what = done or (f"{len(rows)} 件を記録" + (f"（継続 {carried} 件）" if carried else ""))
+        saved = self._save_records(rows, "。".join(x for x in (what, left) if x))
         if saved is None and keep:
             # Not lost: sent again from 送信待ち (or opened in the form from there).
             for record in rows:
@@ -2144,8 +2176,12 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
                                       "", None, "", now_ms(), self.status))
         return saved
 
-    def update(self, record_id: str, **changes: Any) -> Optional[Observation]:
-        """Changes a record (its id): kind, activity, present, unseen (不可, why), confidence, note, lon, lat, length, heading, width, quantity (数量)."""
+    def update(self, record_id: str, across: str = "", **changes: Any) -> Optional[Observation]:
+        """
+        Changes a record (its id): kind, activity, present, unseen (不可, why), confidence, note, lon, lat, length, heading, width,
+        quantity (数量), object_name (its thing's: on every record of it). A kind of another 大分類 than the thing's other records
+        is refused unless `across` says WHOLE (theirs too) or SPLIT (this record a thing of its own).
+        """
         was = next((o for o in self.records if o.id == record_id and o.deleted_at is None), None)
         if was is None:
             return None
@@ -2164,21 +2200,40 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
             changes["unseen"] = ""
         if changes.get("present") is False:
             changes["activity"] = ""
+        name = changes.get("object_name", was.object_name)
+        rest = name != was.object_name or root_of(changes.get("kind", was.kind)) != root_of(was.kind)
+        if rest and not self.read_whole([was.object_id]):
+            return None
+        split = self.across({record_id: changes["kind"]}) if "kind" in changes and not across else []
+        if split:
+            self._say(f"変更せず。{self.across_text(split, changes['kind'])}")
+            return None
+        taken = self.who_has(was.object_id, name, changes.get("kind")) if name != was.object_name else None
+        if taken is not None:
+            self._say(f"「{taken.name}」はほかの対象物（{taken.kind}・記録 {len(taken.observations)} 件）の名前。同じ対象物なら統合する")
+            return None
+        if across == SPLIT and "kind" in changes:
+            changes["object_id"] = new_object_id()
         record = replace(was, **changes, updated_at=now_ms(), ai=looked_at(was.ai))
         saved = self._save_records([record], f"{record.object_name} を更新", by_hand=True)
+        said = self._change_rest(saved[0], was, across == WHOLE) if saved and rest else ""
+        if said:
+            self._say(f"{self.status}。{said}")
         return saved[0] if saved else None
 
     def update_many(self, record_ids: Sequence[str], kind: Optional[str] = None, activity: Optional[str] = None,
                     confidence: Optional[str] = None, quantity: Optional[int] = None,
                     parts: Optional[Mapping[str, str]] = None, note: Optional[str] = None,
-                    level: Optional[str] = None) -> "BulkOutcome":
+                    level: Optional[str] = None, across: str = "") -> "BulkOutcome":
         """
         Sets the kind, the activity, the 確度, the 数量 (1: one thing each) or the states of some 可動部 ({part id: state},
         '' 記録なし) of several records at once (一括編集), in one save; `note` (備考: the 手元用ダッシュボード's
         「観測記録の直し」, 2026-12-19) replaces each record's; `level` (機密区分): never below level_floor. A 消失 record keeps no activity, and no 数量 (or a
         不可 one); 消失・不可 records and those of several things keep no parts, nor do records whose class has none of
         them. The store's checks hold: records someone else changed since they were read are not overwritten; those that
-        went through are kept here, and the rest told.
+        went through are kept here, and the rest told. A kind of another 大分類 than the other records of their things have
+        changes nothing until `across` says which (BulkOutcome.across): WHOLE, theirs too; SPLIT, those chosen are things of
+        their own.
         """
         outcome = BulkOutcome()
         wanted = set(record_ids)
@@ -2191,10 +2246,26 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
                 outcome.failed, outcome.error = len(targets), problem
                 self._say(outcome.text())
                 return outcome
+        moved = {o.object_id for o in targets if new_kind is not None and root_of(o.kind) != root_of(new_kind)}
+        if moved:
+            if not self.read_whole(moved):
+                outcome.failed, outcome.error = len(targets), self.status
+                return outcome
+            targets = [o for o in self.records if o.id in wanted and o.deleted_at is None]
+            outcome.across = self.across({o.id: new_kind for o in targets})
+            if outcome.across and not across:
+                outcome.failed, outcome.error = len(targets), self.across_text(outcome.across, new_kind)
+                self._say(outcome.text())
+                return outcome
+        apart = {a.object_id: new_object_id() for a in outcome.across} if across == SPLIT else {}
         now = now_ms()
         rows = []
         for o in targets:
             values: dict[str, Any] = {}
+            if o.object_id in apart:
+                values["object_id"] = apart[o.object_id]
+                if o.object_name in path_of(o.kind):
+                    values["object_name"] = self.default_name(new_kind)
             if new_kind is not None and new_kind != o.kind:
                 # As read (the 判読 put right): its 判読の種別 too, and one kind read (候補の種別 taken off).
                 values["kind"] = new_kind
@@ -2233,6 +2304,11 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
                 rows.append(replace(o, **values, updated_at=now))
             else:
                 outcome.unchanged += 1
+        if across == WHOLE and outcome.across:
+            things, chosen = {a.object_id for a in outcome.across}, {o.id for o in targets}
+            rest = [o for o in self.records if o.object_id in things and o.id not in chosen and root_of(o.kind) != root_of(new_kind)]
+            outcome.rest = len(rest)
+            rows += self._settled([replace(o, kind=new_kind, read_kind=o.read_kind or o.kind, updated_at=now) for o in rest])
         if not rows:
             self._say(outcome.text())
             return outcome
@@ -2435,8 +2511,15 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
     def restore(self, rows: Iterable[Observation]) -> bool:
         """Brings deleted records back."""
         now = now_ms()
-        back = [replace(o, deleted_at=None, updated_at=now) for o in rows]
-        return self._save_records(back, f"{len(back)} 件の記録を復元", by_hand=True) is not None
+        rows = list(rows)
+        restored = self.restorable(rows)
+        left = len(rows) - len(restored)
+        why = f"この画像に今の記録がある {left} 件は復元せず（1 つの対象物は 1 画像に 1 件）" if left else ""
+        if not restored:
+            self._say(why)
+            return False
+        back = [replace(o, deleted_at=None, updated_at=now) for o in restored]
+        return self._save_records(back, "。".join(x for x in (f"{len(back)} 件の記録を復元", why) if x), by_hand=True) is not None
 
     def can_clear(self) -> bool:
         """Whether the store can remove its records for good (the local GeoPackage)."""
@@ -2482,7 +2565,8 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
             self._say(f"{self.store.label} から記録の取得に失敗: {_error_text(error)}")
             return False
 
-    def rename(self, object_id: str, name: str, kind: Optional[str] = None, basis: str = "", confidence: str = "") -> bool:
+    def rename(self, object_id: str, name: str, kind: Optional[str] = None, basis: str = "", confidence: str = "",
+               apart: bool = False) -> bool:
         """
         Renames a thing in all its records, and changes its kind when given:
         同定 (tsudo 2026-12-05), what it was found out to be, written back on
@@ -2492,6 +2576,7 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         候補の種別 the 同定 settles (the kind, or the name, is one of them) or
         finds out to be none of them go (tsudo 2026-12-10: 「同定したら候補は
         消すよ」), said in the audit log; kept while the kind is still above them.
+        A name another thing has already (who_has) is refused: merged instead (merge), or given knowingly (`apart`).
         """
         if kind is not None:
             kind = self.settled_kind(kind)
@@ -2505,6 +2590,11 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         mine = [o for o in self.records if o.object_id == object_id]
         was = flow_of(living(mine)) if living(mine) else None
         before = was.kind if was is not None else ""
+        other = was is not None and (name != was.name or (kind is not None and root_of(kind) != root_of(before)))
+        taken = self.who_has(object_id, name, kind) if other and not apart else None
+        if taken is not None:
+            self._say(f"「{taken.name}」はほかの対象物（{taken.kind}・記録 {len(taken.observations)} 件）の名前。同じ対象物なら統合する")
+            return False
         identified = kind is not None and path_of(kind) != path_of(before)
         rows = self._settled([replace(o, object_name=name, **({"kind": kind, "read_kind": o.read_kind or o.kind} if kind is not None else {}),
                                       updated_at=now)
@@ -2548,10 +2638,14 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
             return False
         target = flow_of(target_rows)
         kind = target.kind
+        said = living(o for o in self.records if o.object_id == source)
+        mine = flow_of(said) if said else None
+        if mine is not None and root_of(mine.kind) and root_of(kind) and root_of(mine.kind) != root_of(kind):
+            self._say(f"大分類が違う対象物は統合不可（「{mine.name}」は{root_of(mine.kind)}、「{target.name}」は{root_of(kind)}）。先に種別を直す")
+            return False
         if self.kind_problem(kind):
             # The thing merged into has no class (分類なし, an older record): the other's, on every record of both.
-            said = living(o for o in self.records if o.object_id == source)
-            other = flow_of(said).kind if said else ""
+            other = mine.kind if mine is not None else ""
             kind = other if other and not self.kind_problem(other) else kind
         now = now_ms()
         # The kind is the thing's (同定); what each record read stays its 判読の種別.
@@ -2577,6 +2671,10 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
         if "kind" in changes:
             changes["kind"] = self.settled_kind(changes["kind"])
         if self._not_carried(c, changes.get("kind")):
+            return None
+        apart = self.carried_across(c.source, changes.get("kind", ""))
+        if apart is not None:
+            self._say(f"継続せず。{self.across_text([apart], changes['kind'])}")
             return None
         record = self._made_now([carried_into(c.source, image.ref, now_ms(), **{"present": present, **({} if present else {"activity": ""}),
                                                                                 "unseen": unseen, **changes})])[0]
@@ -3266,9 +3364,10 @@ class ObservationBook(ReviewFlowPart, UnclassedPart):
             self._note_words = (taxa, member_terms(taxa))
         return self._note_words[1]
 
-    def find_member(self, name: str) -> Optional[MemberHit]:
-        """The known individual a name (its own, or one of its other names) stands for."""
-        return find_member(self.taxonomy(), name, self.known_fields())
+    def find_member(self, name: str, kind: str = "") -> Optional[MemberHit]:
+        """The known individual a name (its own, or one of its other names) stands for; of the 大分類 of `kind`, when given."""
+        taxa, root = self.taxonomy(), root_of(kind)
+        return find_member([t for t in taxa if t.path[:1] == [root]] or taxa, name, self.known_fields())
 
     def _member_edit(self, paths: Sequence[Sequence[str]], change: Callable[[list[Taxon]], list[Taxon]], done: str, action: str,
                      target: str, records: Sequence[Observation] = ()) -> bool:

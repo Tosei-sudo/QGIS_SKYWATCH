@@ -246,7 +246,7 @@ class RecordsPart:
             return
         basis, confidence = self.identify_basis.text().strip(), self.identify_confidence.currentData() or ""
         self.identify_basis.clear()
-        self.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind or None, basis, confidence))
+        self.rename_thing(flow, name, kind or None, basis, confidence)
 
     def _render_rekind(self) -> None:
         """「この対象物の詳細 ▸ 種別」's levels, for the kind in its field (drawn while the box is open)."""
@@ -291,7 +291,7 @@ class RecordsPart:
         """「この対象物の詳細 ▸ 既知の個体」: when the thing's name is a known individual's (or one of its other names), its
         class, other names and own specifications on a line."""
         flow = self._chosen_flow()
-        hit = self.book.find_member(flow.name) if self.book is not None and flow is not None and flow.name else None
+        hit = self.book.find_member(flow.name, flow.kind) if self.book is not None and flow is not None and flow.name else None
         labels = self.flow_member.parentWidget().layout().labelForField(self.flow_member) if self.flow_member.parentWidget() else None
         for w in (self.flow_member, labels):
             if w is not None:

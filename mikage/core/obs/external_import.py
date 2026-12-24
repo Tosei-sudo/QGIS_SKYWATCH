@@ -12,7 +12,8 @@ screens (core/obs/import_job.py: the command import_observations.py and the func
      考えて、上書きの方針で」), unless a person changed it in MIKAGE (its 更新者 is not its 記録者: 人が変更) or it was
      deleted (削除済み).
    - its thing (OBJECT_ID), the first that holds: `objectId`; one made of `system` and `thing` (the same external
-     thing is always the same thing); the latest thing of the known individual its `name` is (as 観測記録の一括取り込み);
+     thing is always the same thing); the latest thing of the known individual its `name` is, of the same 大分類, written
+     another way too (as 観測記録の一括取り込み; its name is then that thing's);
      else a new one. A record there keeps its thing unless `objectId` or `thing` says another.
    - its class: `kind` (a path of the classification) or `classId` (分類 ID); one in neither is an error (no free kinds).
      分類 ID and 個体 ID as the plugin saves them (core/obs/class_ids.py).
@@ -41,6 +42,7 @@ from .class_ids import ClassIndex, MemberIds
 from .flows import flows
 from .geo import get_distance
 from .model import Observation, kept_quantity, new_object_id
+from .same_thing import NamedThings, root_of, spellings
 from .scope import RecordQuery
 from .taxonomy import Taxon, find, kind_of, member_finder, name_label_of, path_of
 
@@ -274,10 +276,10 @@ def thing_query(data: ImportFile, taxa: Sequence[Taxon]) -> Optional[RecordQuery
             name = _text(r.get("name"))
             kind = _text(r.get("kind")) or index.by_id.get(_text(r.get("classId")), "")
             if individual(taxa, name, kind_of(path_of(kind))):
-                names.append(name)
+                names += spellings(name, wide=False)
                 hit = finder(name) if finder is not None else None
                 if hit is not None and hit.name != name:
-                    names.append(hit.name)
+                    names += spellings(hit.name, wide=False)
     if not things and not names:
         return None
     return RecordQuery(object_ids=tuple(dict.fromkeys(things)), names=tuple(dict.fromkeys(names)), living=True)
@@ -390,11 +392,11 @@ def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now
     for o in sorted((o for o in records if o.deleted_at is None), key=lambda o: (o.image_time or o.created_at, o.updated_at)):
         things[o.object_id] = o
     # The known individuals' latest things (flows: the most recently seen first).
-    latest: dict[str, str] = {}
+    latest = NamedThings()
     for f in flows(records):
-        latest.setdefault(f.name, f.object_id)
+        latest.add(f.name, f.kind, f.object_id)
     seen: dict[str, int] = {}
-    made: dict[str, str] = {}
+    made = NamedThings()
     out: list[Outcome] = []
     for i, r in enumerate(data.records):
         external = _text(r.get("id")) if isinstance(r, dict) else ""
@@ -459,11 +461,19 @@ def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now
             # By its name or one of its other names (the individual's own name: one thing for both in a file).
             hit = finder(name) if finder is not None else None
             own = hit.name if hit is not None else name
-            object_id = latest.get(name) or latest.get(own) or made.get(own, "")
-            if not object_id:
-                object_id = made[own] = new_object_id()
+            known = latest.find(name, kind) or latest.find(own, kind) or made.find(own, kind)
+            if known is None:
+                known = (new_object_id(), own)
+                made.add(own, kind, known[0])
+            elif known[1] not in (name, own):
+                warnings.append(f"「{name}」は対象物「{known[1]}」とみなす")
+                name = known[1]
+            object_id = known[0]
         else:
             object_id = new_object_id()
+        there = things.get(object_id)
+        if there is not None and root_of(there.kind) not in ("", root_of(kind)) and (was is None or root_of(was.kind) != root_of(kind)):
+            warnings.append(f"対象物「{there.object_name}」のほかの記録は「{root_of(there.kind)}」")
         if name:
             object_name = name
         elif object_id in things:

@@ -156,14 +156,14 @@ def _save(ask: Ask, body: Any) -> dict:
                 raise ObsEditError(f"個体は 1 つの対象物の記録を選んだときだけ（{len(things)} 個の対象物を選択中）")
             thing = next(iter(things))
             if not book.rename(thing, name):
-                raise ObsEditError("個体の変更を保存できない（観測記録のドックの知らせを確認）")
+                raise ObsEditError(book.status or "個体の変更を保存できない（観測記録のドックの知らせを確認）")
             said.append(f"対象物の個体を「{name}」に（その対象物の記録すべて）")
         if change:
             outcome = book.update_many([o.id for o in records], **change)
             saved = len(outcome.saved)
             said.append(outcome.text())
             if outcome.failed and not outcome.saved:
-                raise ObsEditError(outcome.text())
+                raise ObsEditError(outcome.text() + ("。MIKAGE の観測記録ドックの一括編集で選んで変更" if outcome.across else ""))
         return {"said": "。".join(said), "saved": saved, "missing": len(ids) - len(records),
                 "images": list(dict.fromkeys(o.image_id for o in records if o.image_id))}
 
