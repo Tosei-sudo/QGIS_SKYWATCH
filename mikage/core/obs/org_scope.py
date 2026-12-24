@@ -11,14 +11,18 @@ hold at that time:
 - its known individuals (ITEM_TYPE member) and the classes they are of;
 - the classes of its things (ITEM_TYPE thing, by the thing's kind);
 - the classes linked to it themselves (ITEM_TYPE class: 「使用」, a type of
-  aircraft no individual of which is known), and every class below them.
+  aircraft no individual of which is known), and the classes below them that
+  are not linked to other organisations only.
 
 A class is kept when the organisation has something at it or below it, or when
-it is at or below a class linked to the organisation (`OrgScope.keeps_class`);
-the classes above them are kept too, so the levels lead down to them. A known
-individual is kept when it is linked to the organisation, or when it has no
-link of its own at that time and its class is (its own link first, as a
-record's organisation: core/organizations.resolve).
+the nearest class with links, from it up, is linked to the organisation
+(`OrgScope.keeps_class`); the classes above them are kept too, so the levels
+lead down to them. A known individual is kept when it is linked to the
+organisation, or when it has no link of its own at that time and its class is
+kept that way. An item's own link comes first, then the nearest class's, as a
+record's organisation (core/organizations.resolve): with 駆逐艦 linked to one
+navy and some of its 級 to another, the first navy's list leaves those 級 out
+(tsudo 2026-12-25: 「リストボックスに組織のフィルターが反映されない」).
 """
 from __future__ import annotations
 
@@ -38,7 +42,7 @@ def _at_or_below(path: tuple, top: tuple) -> bool:
 class OrgScope:
     """What an organisation has of the classification at a time (`org_scope`)."""
     org_id: str
-    #: The classes linked to it (and those under it) themselves: they and every class below them.
+    #: The classes linked to it (and those under it) themselves: they and the classes below them, down to one of `apart`.
     linked: frozenset = field(default_factory=frozenset)
     #: The classes its individuals and things are of.
     holding: frozenset = field(default_factory=frozenset)
@@ -46,15 +50,26 @@ class OrgScope:
     members: frozenset = field(default_factory=frozenset)
     #: Known individuals of its linked classes that are linked elsewhere at that time (their own link wins).
     elsewhere: frozenset = field(default_factory=frozenset)
+    #: Classes below its linked ones that are linked to other organisations only at that time (their own link wins).
+    apart: frozenset = field(default_factory=frozenset)
+
+    def _uses(self, path: tuple) -> bool:
+        """Whether the nearest class with links, from `path` up, is linked to the organisation."""
+        for d in range(len(path), 0, -1):
+            if path[:d] in self.linked:
+                return True
+            if path[:d] in self.apart:
+                return False
+        return False
 
     def keeps_class(self, path: Sequence[str]) -> bool:
-        """Whether a class is kept: something of the organisation at it or below it, or it at or below a class linked to it."""
+        """Whether a class is kept: something of the organisation at it or below it, or it is of a class linked to it."""
         p = tuple(path)
         if not p:
             return True
         if any(_at_or_below(c, p) for c in self.linked) or any(_at_or_below(c, p) for c in self.holding):
             return True
-        return any(_at_or_below(p, c) for c in self.linked)
+        return self._uses(p)
 
     def keeps_member(self, path: Sequence[str], name: str) -> bool:
         """Whether a known individual is kept: linked to the organisation, or not linked at all and of a class linked to it."""
@@ -63,7 +78,7 @@ class OrgScope:
             return True
         if key in self.elsewhere:
             return False
-        return any(_at_or_below(tuple(path), c) for c in self.linked)
+        return self._uses(tuple(path))
 
     def keeps(self, path: Sequence[str], member: str = "") -> bool:
         """A class (`member` empty) or a known individual of the class at `path` kept."""
@@ -107,12 +122,14 @@ def org_scope(book: OrgBook, org_id: str, taxa: Iterable[Taxon], things: Iterabl
             if mid and mid in member_ids:
                 members.add((p, m))
                 holding.add(p)
-    elsewhere = set()
+    elsewhere, apart = set(), set()
     if linked:
         for t in taxa:
             p = tuple(t.path)
             if not any(_at_or_below(p, c) for c in linked):
                 continue
+            if p not in linked and t.id and any(x.covers(at) for x in book.links_of(CLASS, t.id)):
+                apart.add(p)
             for m in t.members or []:
                 mid = t.member(m).id
                 if (p, m) not in members and mid and any(x.covers(at) for x in book.links_of(MEMBER, mid)):
@@ -121,7 +138,8 @@ def org_scope(book: OrgBook, org_id: str, taxa: Iterable[Taxon], things: Iterabl
         p = tuple(path_of(kind))
         if object_id in thing_ids and p:
             holding.add(p)
-    return OrgScope(org_id, frozenset(linked), frozenset(holding), frozenset(members), frozenset(elsewhere))
+    return OrgScope(org_id, frozenset(linked), frozenset(holding), frozenset(members), frozenset(elsewhere),
+                    frozenset(apart))
 
 
 def orgs_with_classes(book: OrgBook, taxa: Iterable[Taxon], things: Optional[Iterable[tuple[str, str]]] = None) -> set[str]:

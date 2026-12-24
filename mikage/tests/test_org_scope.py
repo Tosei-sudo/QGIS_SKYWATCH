@@ -90,6 +90,30 @@ def test_a_class_linked_keeps_the_classes_below_and_its_individuals_not_linked_e
     assert org_scope(b, NAVY, TAXA, at=NOW).keeps_class(["航空機", "哨戒機", "P-1"])
 
 
+def test_a_class_below_a_linked_one_that_is_linked_to_another_organisation_is_not_kept():
+    # tsudo 2026-12-25: 「リストボックスに組織のフィルターが反映されない」: 護衛艦 is the air wing's, い級 under it the yard's.
+    # A record of い級 is the yard's (the nearest class's: core/organizations.resolve), so the wing's list has あ級 only.
+    dd, a, i = ["船舶", "護衛艦"], ["船舶", "護衛艦", "あ級"], ["船舶", "護衛艦", "い級"]
+    b = book(link(AIR, CLASS, "c-dd"), link(YARD, CLASS, "c-i"))
+    air, yard = org_scope(b, AIR, TAXA, at=NOW), org_scope(b, YARD, TAXA, at=NOW)
+    assert air.keeps_class(["船舶"]) and air.keeps_class(dd) and air.keeps_class(a) and not air.keeps_class(i)
+    assert air.members_under(TAXA, ["船舶"]) == [(a, "あ1"), (a, "あ2"), (a, "あ3")]
+    assert yard.keeps_class(dd) and yard.keeps_class(i) and not yard.keeps_class(a)
+    assert yard.members_under(TAXA, ["船舶"]) == [(i, "い1")]
+    # Linked to both, to a unit under it, or one of the wing's individuals in it: kept.
+    assert org_scope(book(*b.links, link(AIR, CLASS, "c-i")), AIR, TAXA, at=NOW).keeps_class(i)
+    under = book(link(NAVY, CLASS, "c-dd"), link(GROUP1, CLASS, "c-i"))
+    assert org_scope(under, NAVY, TAXA, at=NOW).keeps_class(i) and org_scope(under, NAVY, TAXA, at=NOW).keeps_member(i, "い1")
+    assert org_scope(book(*b.links, link(AIR, MEMBER, "m-4")), AIR, TAXA, at=NOW).keeps_class(i)
+    # The other's link ended before the image: the class above's holds again.
+    ended = book(link(AIR, CLASS, "c-dd"), link(YARD, CLASS, "c-i", end=NOW - 10 * DAY_MS))
+    assert org_scope(ended, AIR, TAXA, at=NOW).keeps_class(i)
+    # The classes below the other's go with it, down to one linked to the organisation again.
+    b = book(link(AIR, CLASS, "c-ship"), link(YARD, CLASS, "c-dd"), link(AIR, CLASS, "c-a"))
+    air = org_scope(b, AIR, TAXA, at=NOW)
+    assert air.keeps_class(dd) and air.keeps_class(a) and not air.keeps_class(i) and air.keeps_class(["船舶", "補給艦"])
+
+
 def test_a_things_class_is_kept():
     b = book(link(GROUP2, THING, "obj-1"))
     things = [("obj-1", "船舶 > 補給艦"), ("obj-2", "航空機 > 哨戒機")]
