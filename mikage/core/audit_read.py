@@ -316,12 +316,12 @@ def _uses_of(paths: list[str], since: int) -> tuple[list[Use], int, list[str]]:
             break
         if files >= MOST_BACK and all(s in starts for s in last):
             break
-    out: dict[str, Use] = {}
+    out: dict[tuple, Use] = {}
     for session, rec in last.items():
         start = starts.get(session)
         detail = start["detail"] if start else {}
-        tool = str(detail.get("tool") or "")
-        use = out.setdefault(tool, Use(str(rec.get("user") or ""), str(rec.get("computer") or ""), tool))
+        user, computer, tool = str(rec.get("user") or ""), str(rec.get("computer") or ""), str(detail.get("tool") or "")
+        use = out.setdefault((user.lower(), computer.lower(), tool), Use(user, computer, tool))
         use.last = max(use.last, rec["ms"])
         if start and (use.started is None or start["ms"] > use.started):
             use.started, use.version, use.qgis = start["ms"], str(detail.get("plugin") or ""), str(detail.get("qgis") or "")

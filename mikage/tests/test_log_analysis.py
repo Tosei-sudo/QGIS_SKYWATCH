@@ -214,6 +214,15 @@ def test_a_tools_runs_are_rows_of_their_own_and_do_not_hide_the_person(tmp_path)
     assert [(u.tool, u.version, u.last) for u in rows] == [("scheduled_follow", "0.4.0", (NOON + 1205) * 1000), ("", "0.4.1", (NOON - 7100) * 1000)]
 
 
+def test_two_people_in_one_folder_keep_their_own_versions(tmp_path):
+    """A computer's `localFolder` two people share: the one whose start is not there does not take the other's version."""
+    for session, user, action, at in (("a", "sato", "start", NOON), ("b", "ito", "image", NOON + 60)):
+        log = AuditLog(str(tmp_path), AuditSettings(), session=session, user=user, computer="PC-01")
+        log.write([(at, "session" if action == "start" else "open", action, {"result": "ok", "detail": {"plugin": "0.4.1"} if action == "start" else {}})])
+    rows = audit_read.versions([str(tmp_path)], int((NOON - 60) * 1000), now=int((NOON + 600) * 1000)).rows
+    assert [(u.user, u.version) for u in rows] == [("ito", ""), ("sato", "0.4.1")]
+
+
 def test_this_computers_own_files_and_those_it_sent_are_one_row(tmp_path):
     pattern = str(tmp_path / "share")
     now = int(time.time())
