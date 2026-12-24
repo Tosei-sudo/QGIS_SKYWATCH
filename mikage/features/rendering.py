@@ -1,7 +1,7 @@
 """
 地図の描画: 地図の描画を速くする設定 (`rasterSpeed`: GDAL's options, QGIS's once), MIKAGE の速い描画, 拡大時の補間,
 縮小・拡大・回転をなめらかに, 大きな画像を粗い表示から, 縮小時のピラミッド, 座標系の違う画像の置き直し, 周囲の先描き,
-接続の切れた画像の開き直し, the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
+接続の切れた画像の開き直し, 戻らない描画のスレッドの補充, the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
 (`localCopy`), images slow to draw made into a COG in the background and read there (`localCopy.cog`) and complex
 SAR images shown as amplitude (`complexImages`).
 """
@@ -15,8 +15,8 @@ from qgis.PyQt.QtWidgets import QPushButton
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
 from ..qgis_io import (
-    coarser_level, cog_io, complex_sar, fast_draw, image_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed,
-    reconnect, smooth_read, surround, warp_draw,
+    coarser_level, cog_io, complex_sar, draw_threads, fast_draw, image_draw, lagrange, local_copy_io, overviews_io, placement_io,
+    raster_speed, reconnect, smooth_read, surround, warp_draw,
 )
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
@@ -44,6 +44,8 @@ class Rendering(Feature):
         self.reconnect: Optional[reconnect.Reconnect] = None
         #: 周囲の先描き: the images and the base map around the map, for a drag (qgis_io/surround.py).
         self.surround: Optional[surround.SurroundDraw] = None
+        #: 戻らない描画のスレッドの補充: QGIS's drawing threads that wait for good made up for (qgis_io/draw_threads.py).
+        self.draw_threads: Optional[draw_threads.DrawThreads] = None
         self._overviews_ready = False
         self._overviews_waiting: list = []
         #: 裏で COG に変換 (`localCopy.cog`): the COG being made stops while the map is drawn (qgis_io/cog_io.py).
@@ -85,6 +87,8 @@ class Rendering(Feature):
         self.draw_watch.watch(self._map_canvases())
         self.surround = surround.SurroundDraw()
         self.surround.watch(self._map_canvases())
+        self.draw_threads = draw_threads.DrawThreads()
+        self.draw_threads.start()
 
     def qgis_started(self) -> None:
         self._qgis_started = True
@@ -309,3 +313,7 @@ class Rendering(Feature):
             self.draw_watch.stop()
             self.draw_watch.deleteLater()
             self.draw_watch = None
+        if self.draw_threads is not None:
+            self.draw_threads.stop()
+            self.draw_threads.deleteLater()
+            self.draw_threads = None
