@@ -22,6 +22,7 @@ What it answers (as ArcGIS Server 11 does, for what the plugin and QGIS ask):
     /arcgis/rest/services/<name>/FeatureServer/applyEdits   edits of several layers
     /arcgis/tokens/generateToken, /arcgis/sharing/rest/generateToken
     /arcgis/sharing/rest/content/items/<id>[/data]   a Web Map item (mock_esri.py's sample only)
+    /arcgis/admin/logs/query   the server's log (mock_esri.py's `--server-logs` only)
     /files/<path>        the files under <data>/files (HTTP ranges, for /vsicurl/)
 
 Not a full server: geometry filters compare bounding boxes, there are no
@@ -43,6 +44,7 @@ import secrets
 import sqlite3
 import threading
 import time
+import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Iterable, Optional
@@ -662,6 +664,39 @@ class Service:
         self.uploads: dict[str, tuple[str, bytes]] = {}
         self.jobs: dict[str, dict] = {}
         self._gp_lock = threading.Lock()
+        #: ArcGIS Server's log, the oldest first (`logMessages`); None: the administration is not answered (練習モード).
+        self.server_logs: Optional[list[dict]] = None
+        #: How far this server's clock is ahead of this computer's (s): its `Date` headers and its log's times.
+        self.clock_ahead = 0.0
+        #: The whole digits a number column holds, by its name in capitals (an Oracle NUMBER made narrow: ORA-01438 beyond).
+        self.whole_digits: dict[str, int] = {}
+
+    # --- the server's log ----------------------------------------------------------------------------------
+
+    def noted(self, level: str, message: str, source: str, code: int, user: str = "", method: str = "", elapsed: str = "") -> None:
+        if self.server_logs is not None:
+            self.server_logs.append({
+                "type": level, "message": message, "time": now_ms() + round(self.clock_ahead * 1000), "source": source, "machine": "GISSERVER.EXAMPLE",
+                "user": user, "code": code, "elapsed": elapsed, "process": "4392", "thread": "1", "methodName": method, "requestID": str(uuid.uuid4())})
+
+    def _too_wide(self, layer: Layer, feature: dict) -> None:
+        """Refuses (ValueError) a row with a number its column has no room for, as a database does, and logs why."""
+        for name, value in (feature.get("attributes") or {}).items():
+            digits = self.whole_digits.get(str(name).upper())
+            if digits is not None and isinstance(value, (int, float)) and abs(value) >= 10 ** digits:
+                self.noted("SEVERE", "Error performing apply edits operation Error: Underlying DBMS error [ORA-01438: value larger than specified "
+                           f"precision allowed for this column] [MIKAGE.{layer.name}]", f"{layer.service}.MapServer", 10837, method="ApplyEdits")
+                raise ValueError("Unable to complete operation.")
+
+    def logs(self, form: dict[str, str]) -> dict:
+        """`logs/query`: the newest first, those between `endTime` and `startTime`, `pageSize` at most."""
+        ranks = ["SEVERE", "WARNING", "INFO", "FINE", "VERBOSE", "DEBUG"]
+        least = ranks.index(form["level"]) if form.get("level") in ranks else 1
+        newest, oldest = float(form.get("startTime") or "inf"), float(form.get("endTime") or 0)
+        size = int(form.get("pageSize") or 1000)
+        found = [m for m in reversed(self.server_logs or []) if oldest <= m["time"] <= newest and ranks.index(m["type"]) <= least]
+        page = found[:size]
+        return {"hasMore": len(found) > size, "startTime": page[0]["time"] if page else None, "endTime": page[-1]["time"] if page else None, "logMessages": page}
 
     # --- information ------------------------------------------------------------------------------------
 
@@ -898,6 +933,7 @@ class Service:
             try:
                 for f in adds:
                     try:
+                        self._too_wide(layer, f)
                         oid = store.add(layer, f, in_sr, warn)
                         results["addResults"].append({"objectId": oid, "globalId": None, "success": True})
                     except ValueError as error:
@@ -906,6 +942,7 @@ class Service:
                 for f in updates:
                     oid = next((v for k, v in (f.get("attributes") or {}).items() if str(k).upper() == layer.oid.upper()), None)
                     try:
+                        self._too_wide(layer, f)
                         store.update(layer, f, in_sr, warn)
                         results["updateResults"].append({"objectId": oid, "globalId": None, "success": True})
                     except LookupError:
@@ -1095,6 +1132,13 @@ class Service:
             if item is None or len(low) == 7 and low[6] != "data":
                 raise ServiceError("Item does not exist or is inaccessible.", code=400, details=[path])
             return item["data"] if len(low) == 7 else item["item"]
+        if low == ["arcgis", "admin", "logs", "query"] and self.server_logs is not None:
+            try:
+                self.check_token(form, headers)
+            except ServiceError as error:
+                # (The administration's own form of an error.)
+                return {"status": "error", "messages": [str(error)], "code": error.code}
+            return self.logs(form)
         if low[:2] != ["arcgis", "rest"]:
             raise ServiceError("ページなし", code=404, details=[path])
         rest, low = parts[2:], low[2:]
@@ -1151,6 +1195,9 @@ def make_handler(service: Service, files: str, quiet: bool = False):
 
         def log_message(self, fmt, *args):  # noqa: N802 - the base class's name
             pass
+
+        def date_time_string(self, timestamp=None):
+            return super().date_time_string(time.time() + service.clock_ahead if timestamp is None else timestamp)
 
         def _cors(self) -> None:
             self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin") or "*")

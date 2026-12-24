@@ -285,3 +285,14 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 - 非公開のサービスは、設定ファイルの `signIn` のドメインならそのサインイン（IWA・SAML）で入る。それ以外は「認証設定」で QGIS の認証設定を選ぶ（サービスごとに記憶）
 - 処理は Processing の「MIKAGE › サーバー処理」のアルゴリズムになり、入力（文字・選択肢・数値・距離と単位・真偽・日時・地物・表）を Processing のダイアログで入れて実行。地物はどのベクターレイヤーからでも送れ、Esri には Web メルカトルの Esri JSON、OGC には WGS 84 の GeoJSON で送る
 - ジョブは完了まで追跡（進行とメッセージを表示、取り消すとサーバ側も取り消し）。結果の地物はメモリレイヤー、画像はラスターレイヤー、ジョブの結果の地図はマップサービスのレイヤーとして追加し、値とリンクはログに表示
+
+## ログ分析（統合データ分析のタブ）
+
+保存の失敗などの原因を、MIKAGE の監査ログ（この PC・全員）と ArcGIS Server のログを同じ時刻に並べて探す画面（2026-12-24 tsudo「ログ確認するの大変だから、簡易ログ分析ツールを組み込めない？ついでにアークサーバーのログも時間的整合と引っ張る感じで」「web側だけでいいよ」、カード「ブラウザの画面で作る」「列名と値を残す」）。担当「管理者」だけ（roles の `logs.read`。ページの設定の `logs`）。使い方と条件は [運用のログ分析](../admin/operations.md#ログ分析統合データ分析)。
+
+- 窓口（表示の窓口、GET だけ）: `mikage/view/logs/start`（記録と送信先・サーバーの一覧・エラーコードの表）、`…/audit?where=here|shared&from=&to=[&all=1]`（監査ログの行。既定は失敗だけ。時計の差の行は別に）、`…/server?site=&from=&to=&level=`（ArcGIS Server のログ。`offset` にサーバーの時計の差）。時刻はこの PC のミリ秒で、1 回 32 日まで。行は 1 回 20,000 まで（新しい方。切ったら `cut`）
+- `core/audit_read.py`: 期間の日のファイルだけを読み（ファイル名の日付で選ぶ）、共有フォルダは 16 ずつ並べて読む。送り先の `{user}`・`{computer}`・日付の部分はあるフォルダを探す。同じ行（`session`・`seq`）は 1 回
+- `core/server_logs.py`: Administrator API の [`logs/query`](https://developers.arcgis.com/rest/enterprise-administration/server/logsquery/) だけ。ポータルのトークンは `signIn` に入っているサーバーだけに送る
+- `core/server_clock.py`: 応答の `Date`（秒まで）と、頼んだ時刻・受け取った時刻から差の範囲を出し、応答のたびに狭める。範囲に合わない応答が来たら（時計が直された）そこからやり直す
+- 突き合わせ・原因の推定・まとめ・SQL の表 `LOGS` はページの側（mikage-analysis の `src/logs`）
+- 模擬サーバー: `mock_esri.py --server-logs --whole-digits PIXEL_Y=5 --clock-ahead 42`

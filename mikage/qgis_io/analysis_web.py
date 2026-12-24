@@ -161,7 +161,9 @@ class AnalysisWeb:
         config = self.context.config
         return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None)),
                 "words": self.words.offered, "propose": self.propose.offered, "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None, "views": self.views is not None,
-                "etl": config is not None and config.spatial_etl is not None}
+                "etl": config is not None and config.spatial_etl is not None,
+                # 「ログ分析」 (core/dash_views/logs.py), for administrators.
+                "logs": config is not None and self.views is not None and self.dashboards.env.allows("logs.read")}
 
     def _route(self, url: str, renew: bool, referer: str) -> dict:
         # (A thread of the server's.) How the page reads a layer of the settings: directly with a token of the page's own,

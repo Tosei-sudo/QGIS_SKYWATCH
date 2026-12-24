@@ -28,7 +28,7 @@ from qgis.PyQt.QtCore import QByteArray, QThread, QUrl
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 from qgis.PyQt.QtWidgets import QApplication
 
-from ..core import sign_in, windows_auth
+from ..core import server_clock, sign_in, windows_auth
 from ..core.esri import BusyError, EsriError, UnreachableError, form_body
 from .tasks import Cancelled, current_feedback
 
@@ -290,7 +290,7 @@ def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes
         request.setMaximumRedirectsAllowed(0)
     job = _Job(request, authcfg, body)
     line = _take()
-    started = time.monotonic()
+    started, sent = time.monotonic(), time.time()
     line.hand(job)
     while not job.done.wait(0.05):
         cancelled = feedback is not None and feedback.isCanceled()
@@ -319,6 +319,9 @@ def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes
         if again is not None and content_type:
             onward.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, content_type)
         return _send(onward, asked if same_host else None, again, limit_ms, hops + 1, allowed)
+    if body is not None:
+        # (The answer to a POST is made now, never taken from a cache on the way.)
+        server_clock.note(url, bytes(job.reply.rawHeader(b"Date")), sent, time.time())
     return _answer(job.reply, url, authcfg)
 
 

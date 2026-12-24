@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional, Protocol
 from urllib.parse import urlencode
 
-from . import analysis_cache, audit, edit_stamp, json_pieces, request_stats, time_zone
+from . import analysis_cache, audit, edit_stamp, errors, json_pieces, request_stats, time_zone
 from .errors import Coded
 from .util import iso_text, is_number
 
@@ -195,12 +195,15 @@ class EsriClient:
         layer = (self._layers.get(base) or {}).get("name") or ""
         # 「データ分析」 reads the layer again (core/analysis_cache.py).
         analysis_cache.forget(base)
+        started = time.perf_counter()
         try:
             value = self._ask_renewing(url, params, token)
         except EsriError as error:
-            audit.esri_request(url, dict(params), None, str(error) or type(error).__name__, layer)
+            shown, said = errors.describe(error)
+            audit.esri_request(url, dict(params), None, f"{shown}（{said}）" if shown and said else shown or type(error).__name__, layer,
+                               time.perf_counter() - started, refused=not isinstance(error, UnreachableError))
             raise
-        audit.esri_request(url, dict(params), {k: value[k] for k in _RESULTS if k in value}, "", layer)
+        audit.esri_request(url, dict(params), {k: value[k] for k in _RESULTS if k in value}, "", layer, time.perf_counter() - started)
         if times:
             time_zone.from_service(value, times)
         return value

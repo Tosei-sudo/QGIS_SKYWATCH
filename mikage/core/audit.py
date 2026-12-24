@@ -15,6 +15,10 @@ What is recorded (KINDS):
   addFeatures, updateFeatures, deleteFeatures…): the layer, add / update /
   delete, the object ids, how many went through, the error; with `values`
   the attributes written. Saves of ArcGIS layers QGIS edits itself (counts).
+  Of rows the server refused (2026-12-24, tsudo's card 「列名と値を残す」):
+  the numbers sent, by column, and the texts' lengths (`refused`, also
+  without `values`), and how long the answer took (`ms`): a database's
+  「指定精度より大きな値」 names no column.
 - offline: work kept to send later (送信待ち), and work thrown away
 - open: an image opened from the catalog (its image id and files)
 - export: a file written (its path, size and SHA-256)
@@ -114,6 +118,8 @@ EXIT_WAIT = 1.0
 MAX_UNWRITTEN = 50_000
 #: Attribute values recorded per request at most (`values`).
 MAX_VALUES = 1000
+#: Rows refused whose numbers are recorded, per line at most.
+MAX_REFUSED = 50
 #: An edit's features longer than this (characters) are not read back (json.loads holds Python's lock all along):
 #: their count comes from the answer, their values are left out.
 MAX_PARSE = 2_000_000
@@ -308,11 +314,16 @@ def is_edit(url: str) -> bool:
     return bool(_EDIT.search(url.split("?", 1)[0]))
 
 
-def esri_request(url: str, params: dict, answer: Optional[dict], error: str = "", layer: str = "") -> None:
-    """An edit request to Esri and its answer (or error): read by the writer into add / update / delete lines."""
+def esri_request(url: str, params: dict, answer: Optional[dict], error: str = "", layer: str = "",
+                 seconds: Optional[float] = None, refused: bool = False) -> None:
+    """
+    An edit request to Esri and its answer (or error): read by the writer into add / update / delete lines.
+    `seconds`: how long it took; `refused`: with an `error`, the server's refusal (not one it could not be reached with).
+    """
     log = _log
     if log is not None:
-        log.put("edit", "", {"url": url, "params": params, "answer": answer, "error": error, "layer": layer})
+        log.put("edit", "", {"url": url, "params": params, "answer": answer, "error": error, "layer": layer,
+                             "seconds": seconds, "refused": refused})
 
 
 # ---------------------------------------------------------------- lines
@@ -425,7 +436,30 @@ def _id_list(text: Any) -> list:
     return out
 
 
-def edit_records(url: str, params: dict, answer: Optional[dict], error: str, layer: str, values: bool) -> list[dict[str, Any]]:
+def _reason(result: Any) -> str:
+    """The server's own words for a row it refused ("" when it gives none)."""
+    error = result.get("error") if isinstance(result, dict) else None
+    return mask(str(error.get("description") or error.get("message") or "")) if isinstance(error, dict) else ""
+
+
+def refused_row(feature: Any, why: str = "") -> dict[str, Any]:
+    """
+    A row the server refused, for `detail.refused`: its object id, the numbers sent by column (`columns`), the lengths of
+    the texts (`chars`: a note's words stay out of the log), and the server's words when the rows differ (`why`).
+    """
+    attributes = feature.get("attributes") if isinstance(feature, dict) else None
+    attributes = attributes if isinstance(attributes, dict) else {}
+    oid = _object_id(attributes)
+    names = {str(k): v for k, v in attributes.items() if str(k).lower() not in _OID}
+    row = {"id": oid,
+           "columns": {k: v for k, v in names.items() if isinstance(v, (int, float)) and not isinstance(v, bool)},
+           "chars": {k: len(v) for k, v in names.items() if isinstance(v, str) and v},
+           "why": why}
+    return {k: v for k, v in row.items() if v not in (None, "", {})}
+
+
+def edit_records(url: str, params: dict, answer: Optional[dict], error: str, layer: str, values: bool,
+                 seconds: Optional[float] = None, refused: bool = False) -> list[dict[str, Any]]:
     """The lines of an edit request: one per action it holds (add, update, delete)."""
     base = url.split("?", 1)[0].rstrip("/")
     target, _, op = base.rpartition("/")
@@ -456,8 +490,9 @@ def edit_records(url: str, params: dict, answer: Optional[dict], error: str, lay
         if action == "delete":
             items = _id_list(given)
             given_ids = list(items)
-        elif action in ("add", "update") and (error or not isinstance(results, list) or values):
-            # Read back only when the answer does not say it all (or the values are wanted).
+        elif action in ("add", "update") and (error or not isinstance(results, list) or values
+                                              or any(isinstance(r, dict) and not r.get("success") for r in results)):
+            # Read back only when the answer does not say it all (or the values are wanted, or rows were refused).
             items = _features(given)
             if items is None:
                 items, detail["bytes"] = [], len(given)
@@ -465,8 +500,11 @@ def edit_records(url: str, params: dict, answer: Optional[dict], error: str, lay
         else:
             items, given_ids = [], []
         rec: dict[str, Any] = {"kind": "edit", "action": action, "target": clean_url(target)}
+        bad: list[dict[str, Any]] = []
         if error:
             rec.update(result="error", count=len(items) or None, ids=given_ids, error=mask(error))
+            if refused and action != "delete":
+                bad = [refused_row(f) for f in items]
         elif isinstance(results, list):
             done = [r for r in results if isinstance(r, dict) and r.get("success")]
             failed = [r for r in results if isinstance(r, dict) and not r.get("success")]
@@ -474,12 +512,23 @@ def edit_records(url: str, params: dict, answer: Optional[dict], error: str, lay
             rec.update(result="ok" if not failed else ("failed" if not done else "partial"), count=len(results), ids=ids)
             if failed:
                 detail["failed"] = len(failed)
-                why = ((failed[0].get("error") or {}).get("description") or "") if isinstance(failed[0].get("error"), dict) else ""
+                why = _reason(failed[0])
                 if why:
-                    rec["error"] = mask(str(why))
+                    rec["error"] = why
+                if action != "delete" and len(items) == len(results):
+                    # (The answer's rows are in the order of those sent.)
+                    bad = [refused_row(f, "" if _reason(r) == why else _reason(r)) for f, r in zip(items, results)
+                           if isinstance(r, dict) and not r.get("success")]
         else:
             ok = answer is None or answer.get("success") is not False
             rec.update(result="ok" if ok else "failed", count=len(items) or None, ids=given_ids)
+        if rec["result"] != "ok" and seconds is not None:
+            detail["ms"] = round(seconds * 1000)
+        bad = [row for row in bad if row]
+        if bad:
+            detail["refused"] = bad[:MAX_REFUSED]
+            if len(bad) > MAX_REFUSED:
+                detail["refusedCut"] = len(bad) - MAX_REFUSED
         if values and action in ("add", "update") and items:
             kept = [_clean(f.get("attributes")) for f in items[:MAX_VALUES] if isinstance(f, dict)]
             detail["values"] = kept
@@ -681,7 +730,8 @@ class AuditLog:
         s = self.settings
         if kind == "edit" and not action:
             return edit_records(fields.get("url") or "", fields.get("params") or {}, fields.get("answer"),
-                                fields.get("error") or "", fields.get("layer") or "", s.values)
+                                fields.get("error") or "", fields.get("layer") or "", s.values,
+                                fields.get("seconds"), bool(fields.get("refused")))
         detail = dict(_clean(fields.get("detail") or {}))
         path = fields.get("file")
         if path:

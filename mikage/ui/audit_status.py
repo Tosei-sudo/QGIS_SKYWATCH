@@ -30,7 +30,7 @@ from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
 
 from ..core import time_display
-from ..core import audit
+from ..core import audit, server_clock
 from ..qgis_io import qsettings
 from ..qgis_io.tasks import run_task
 from .docks import plain_label
@@ -60,6 +60,10 @@ def plugin_version() -> str:
 
 #: The levels recorded as errors (Info and Success are not).
 ERROR_LEVELS = {Qgis.MessageLevel.Warning: "warning", Qgis.MessageLevel.Critical: "critical"}
+
+#: A server's clock is recorded once known to this many seconds, and again when it has moved this many.
+CLOCK_WITHIN = 1.0
+CLOCK_MOVED = 2.0
 
 
 def plugin_tags() -> set:
@@ -95,6 +99,8 @@ class AuditKeeper(QObject):
         QgsApplication.messageLog().messageReceived[str, str, Qgis.MessageLevel].connect(self._logged)
         self._bar.widgetAdded.connect(self._shown)
         self._told: dict[str, str] = {}
+        #: The servers' clocks as last recorded (s ahead of this computer's, by host name).
+        self._clocks: dict[str, float] = {}
         self.timer = QTimer(self)
         self.timer.setInterval(30_000)
         self.timer.timeout.connect(self.check)
@@ -150,8 +156,21 @@ class AuditKeeper(QObject):
         except (TypeError, RuntimeError, AttributeError):
             pass
 
+    def record_clocks(self) -> None:
+        """
+        How far the servers' clocks are from this computer's (core/server_clock.py), when first known and when one has
+        moved CLOCK_MOVED: ログ分析 puts everyone's lines and the servers' in the same time by it.
+        """
+        if self.log.paused:
+            return
+        now = {host: round(o.seconds, 1) for host, o in server_clock.offsets().items() if o.within <= CLOCK_WITHIN}
+        if any(abs(v - self._clocks.get(h, float("inf"))) >= CLOCK_MOVED for h, v in now.items()):
+            self._clocks.update(now)
+            audit.record("session", "clock", detail={"offsets": dict(self._clocks)})
+
     def check(self) -> None:
         """A message when sending or writing starts to fail (once per run of failures; the details in the log panel)."""
+        self.record_clocks()
         s = self.log.status
         for key, error, title, text in (
             ("send", s.send_error, tr("監査ログ"), tr("送信先フォルダへの送信に失敗: {e}。この PC に残し、送れるようになったら送信")),
@@ -191,6 +210,7 @@ class AuditKeeper(QObject):
             self.dialog.close()
             self.dialog.deleteLater()
             self.dialog = None
+        self.record_clocks()
         audit.record("session", "end")
         audit.set_log(None)
         # The last lines written and sent, waiting a second at most (a folder that does not answer: sent next time).
