@@ -16,7 +16,7 @@ import uuid
 from dataclasses import replace
 from typing import Any, Iterable, Optional, Protocol, Sequence
 
-from ..esri import DELETE_BATCH, ConflictError, EsriClient, EsriError, TooManyError, fit_value, point_geometry, quote, refusal, ring_geometry
+from ..esri import DELETE_BATCH, ConflictError, EsriClient, EsriError, TooManyError, fit_value, numbers_sent, point_geometry, quote, ring_geometry
 from ..gpkg import AREAS, OBSERVATIONS, PHOTOS, TAXONOMY, GeoPackage, datetime_ms, datetime_text, encode_point, encode_polygon
 from ..together import read_together
 from ..util import is_number, js_string, ms_of
@@ -1208,7 +1208,7 @@ class EsriObservationStore:
         if not records:
             return
         types, oid = self._layer.ready()
-        failed: list[str] = []
+        failed: list[tuple[str, str]] = []  # why, and the numbers sent
         fresh = {o.id for o in records if self._unseen_yet(o)}
         try:
             conflicts = set(self._check(records, types, oid))
@@ -1235,20 +1235,20 @@ class EsriObservationStore:
                     self.tried.pop(o.id, None)
                     self.last_saved.add(o.id)
                 elif not r.get("success"):
-                    failed.append(refusal(r, f, types, "追加失敗"))
+                    failed.append(((r.get("error") or {}).get("description") or "追加失敗", numbers_sent(f, types)))
             for o, f, r in zip(updates, changed, result.update_results):
                 if r.get("success"):
                     self.stamps[o.id], _ = o.updated_at, self.pending.pop(o.id, None)
                     self.tried.pop(o.id, None)
                     self.last_saved.add(o.id)
                 else:
-                    failed.append(refusal(r, f, types, "更新失敗"))
+                    failed.append(((r.get("error") or {}).get("description") or "更新失敗", numbers_sent(f, types)))
         if conflicts or failed:
             parts = [f"{len(conflicts)} 件はほかの人が先に変更。「最新を取得」を押してから変更"] if conflicts else []
             if failed:
                 parts.append(f"{len(failed)} 件をサーバーが受け付けない")
             if failed:
-                raise EsriError("・".join(parts), code="E305", detail=failed[0])
+                raise EsriError("・".join(parts), code="E305", detail=failed[0][0], values=failed[0][1])
             raise ConflictError("・".join(parts))
         if self.parts is not None:
             saved = [o for o in records if o.id in self.last_saved]

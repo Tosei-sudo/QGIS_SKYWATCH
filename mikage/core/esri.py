@@ -642,18 +642,15 @@ def fit_value(value: Any, field_type: Optional[str]) -> Any:
 _NUMBER_TYPES = {"esriFieldTypeDouble", "esriFieldTypeSingle", "esriFieldTypeInteger", "esriFieldTypeSmallInteger", "esriFieldTypeBigInteger"}
 
 
-def refusal(result: dict[str, Any], feature: dict[str, Any], types: dict[str, str], otherwise: str) -> str:
+def numbers_sent(feature: dict[str, Any], types: dict[str, str]) -> str:
     """
-    Why the server refused a row (`otherwise`: when it does not say), with the numbers sent, the largest first, for the
-    log: a database's 「この列に許容される指定精度より大きな値」 (ORA-01438) names no column, and a column made narrow
-    (NUMBER(6,2)) looks as any other Double from here (tsudo 2026-12-24: 「どのカラムかもわからん」).
+    The numbers of a row the server refused, with their columns, the largest first (「送った数値: PIXEL_Y 157587.99・…」;
+    "" when it has none), for an error's `values`: a database's 「この列に許容される指定精度より大きな値」 (ORA-01438) names no
+    column, and a column made narrow (NUMBER(6,2)) looks as any other Double from here (tsudo 2026-12-24: 「どのカラムかもわからん」).
     """
-    said = (result.get("error") or {}).get("description") or otherwise
     numbers = [(n, v) for n, v in (feature.get("attributes") or {}).items() if types.get(n) in _NUMBER_TYPES and is_number(v)]
-    if not numbers:
-        return said
     numbers.sort(key=lambda x: -abs(x[1]))
-    return f"{said}（送った数値: {'・'.join(f'{n} {v}' for n, v in numbers)}）"
+    return f"送った数値: {'・'.join(f'{n} {v}' for n, v in numbers)}" if numbers else ""
 
 
 def quote(text: str) -> str:

@@ -157,7 +157,7 @@ def test_a_refused_number_is_told_in_the_log_with_its_column(tmp_path):
     why = sent.lost[0][1]
     assert "1 件をサーバーが受け付けない［E305］" in why and "ORA-01438" not in why
     assert len(logged) == 1
-    assert "ORA-01438: この列に許容される指定精度より大きな値です（送った数値: PIXEL_Y 157587.99・PIXEL_X 1234.5・HEADING 90" in logged[0]
+    assert "ORA-01438: この列に許容される指定精度より大きな値です・送った数値: PIXEL_Y 157587.99・PIXEL_X 1234.5・HEADING 90" in logged[0]
     db.close()
 
 
