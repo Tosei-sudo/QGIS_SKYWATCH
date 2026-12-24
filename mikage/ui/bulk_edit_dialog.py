@@ -18,7 +18,7 @@ from ..core.obs.api import kind_of
 from ..core.request.api import PRIORITY_LEVELS, PRIORITY_MAX, PRIORITY_MIN, level_of
 from .docks import name_cancel
 from .fit import fit_text
-from .kind_levels import KindLevels
+from .kind_levels import KindLevels, LevelsScroll
 
 
 @dataclass
@@ -146,7 +146,7 @@ class BulkEditDialog(QDialog):
         edit.textChanged.connect(lambda text: levels.render(taxa, text, keep=True))
         levels.render(taxa, edit.text())
         # Across the whole row, as in the record form (in the field's column alone the rows got spread apart).
-        form.addRow(levels)
+        form.addRow(LevelsScroll(levels))
         self.levels[key] = levels
 
     def tick(self, key: str, value: Any = None) -> None:

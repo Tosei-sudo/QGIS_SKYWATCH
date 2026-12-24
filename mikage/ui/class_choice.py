@@ -13,7 +13,7 @@ from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, 
 from ..core.obs.api import kind_of
 from .docks import name_cancel
 from .fit import fit_text
-from .kind_levels import KindLevels
+from .kind_levels import KindLevels, LevelsScroll
 from .pick_list import SearchCombo
 
 
@@ -76,7 +76,7 @@ class ClassPickDialog(QDialog):
         lay.addWidget(head)
         self.levels = KindLevels()
         self.levels.chosen.connect(self.choose)
-        lay.addWidget(self.levels)
+        lay.addWidget(LevelsScroll(self.levels))
         lay.addStretch(1)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         name_cancel(self.buttons)
