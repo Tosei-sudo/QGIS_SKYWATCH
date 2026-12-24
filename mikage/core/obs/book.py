@@ -41,7 +41,7 @@ from ..listed_image import ListedImage
 from ..shapes import in_rings
 from .parts import PartDef, PartValue, Plan, PlanOf, joined_parts, kept_parts, plan_at, values_json, values_of, with_states
 from .review_flow import ReviewFlowPart
-from .same_thing import SPLIT, WHOLE, Across, SameThingPart, name_key, root_of
+from .same_thing import SPLIT, WHOLE, SameThingPart, name_key, root_of
 from .unclassed import UnclassedPart
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
