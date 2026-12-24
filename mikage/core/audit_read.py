@@ -7,6 +7,9 @@ everyone's in the settings file's `auditLog.folder`, the lines of a period only.
 * Two hundred people sending every ten minutes make ten thousand small files a day: they are read several at a time,
   and a line is taken apart only when its time and (`failures`) its result are wanted.
 * Nothing is written, moved or deleted. A line that was sent and is here too is given once (its session and number).
+
+「MIKAGE のバージョン」 of the same tab (tsudo 2026-12-24 「ログ分析ツールから見れるようにできる？」: who uses which version now) needs
+each person's last start only (`versions`): their files are read from the newest back until it, not a month of everyone's.
 """
 from __future__ import annotations
 
@@ -30,9 +33,18 @@ MOST_BYTES = 400_000_000
 READERS = 16
 #: A folder's file names are taken from the last listing for this long (s).
 LISTED_FOR = 60.0
+#: `versions`: a start is looked for this many days before the period (a QGIS left open), and at most this many files of one
+#: person back when only a tool's runs (定期照合…) are in them.
+OPEN_DAYS = 31
+MOST_BACK = 500
 
 _LOCAL = re.compile(r"^audit-(\d{8})\.(?:jsonl|csv)$", re.IGNORECASE)
 _SENT = re.compile(rf"^{re.escape(audit.PREFIX)}_.+_(\d{{8}})_\d{{8}}-\d{{6}}(?:_\d+)?\.(?:jsonl|csv)$", re.IGNORECASE)
+#: Who sent a file (its computer and user, as the name has them), the day of its lines, when it was sent.
+_WHO = re.compile(rf"^({re.escape(audit.PREFIX)}_.+)_(\d{{8}})_(\d{{8}}-\d{{6}})(?:_(\d+))?\.(?:jsonl|csv)$", re.IGNORECASE)
+_SESSION = re.compile(r'"session":\s*"([^"]*)"')
+#: A line telling a start (JSON Lines, CSV).
+_START = ('"action":"start"', ",session,start,")
 _TIME = re.compile(r'^\ufeff?(?:\{"time":")?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:[+-]\d\d:?\d\d|Z)?)')
 #: A line telling the servers' clocks (JSON Lines, CSV).
 _CLOCK = ('"action":"clock"', ",session,clock,")
@@ -223,5 +235,139 @@ def read(folders: Iterable[str], start: int, end: int, failures: bool = True, li
     found.rows.sort(key=lambda r: (r["ms"], str(r.get("session") or ""), r.get("seq") or 0))
     if len(found.rows) > most:
         found.rows, found.cut = found.rows[-most:], True
+    found.problems = found.problems[:20]
+    return found
+
+
+# ---------------------------------------------------------------- the versions in use
+
+@dataclass
+class Use:
+    """MIKAGE as one person last started it on one computer (`tool`: a job run without QGIS, 定期照合…)."""
+    user: str
+    computer: str
+    tool: str = ""
+    #: Of the last start; "" when its line was not found (sent before the files there are).
+    version: str = ""
+    qgis: str = ""
+    started: Optional[int] = None
+    #: The last line (ms).
+    last: int = 0
+
+
+@dataclass
+class Uses:
+    rows: list[Use] = field(default_factory=list)
+    files: int = 0
+    problems: list[str] = field(default_factory=list)
+
+
+def _session_in(line: str) -> str:
+    """A line's session, without taking the line apart when it is JSON."""
+    if line.startswith(("{", "\ufeff{")):
+        m = _SESSION.search(line)
+        return m.group(1) if m else ""
+    rec = audit.parse_line(line)
+    return str(rec.get("session") or "") if rec else ""
+
+
+def _told(line: str) -> Optional[dict[str, Any]]:
+    """A line taken apart, `ms` its time and `detail` a dict (None: not a line of the log)."""
+    rec = audit.parse_line(line)
+    at = ms_of(rec.get("time")) if rec and not rec.get("_bad") else None
+    if rec is None or at is None:
+        return None
+    detail = rec.get("detail")
+    if isinstance(detail, str):
+        try:
+            detail = json.loads(detail) if detail else {}
+        except ValueError:
+            detail = {}
+    return {**rec, "ms": at, "detail": detail if isinstance(detail, dict) else {}}
+
+
+def _uses_of(paths: list[str], since: int) -> tuple[list[Use], int, list[str]]:
+    """What one person's files (the newest first) say: read back until the plugin's last start."""
+    last: dict[str, dict[str, Any]] = {}
+    starts: dict[str, dict[str, Any]] = {}
+    files, problems = 0, []
+    for path in paths:
+        try:
+            with open(path, "rb") as f:
+                lines = text_of(f.read()).splitlines()
+        except OSError as error:
+            problems.append(f"{path}: {error.strerror or error}")
+            continue
+        files += 1
+        for line in reversed(lines):
+            session = _session_in(line)
+            start = session not in starts and any(w in line for w in _START)
+            if not session or session in last and not start:
+                continue
+            rec = _told(line)
+            if rec is None:
+                continue
+            last.setdefault(session, rec)
+            if start and rec.get("kind") == "session" and rec.get("action") == "start":
+                starts[session] = rec
+        if any(not r["detail"].get("tool") for r in starts.values()):
+            break
+        if last and max(r["ms"] for r in last.values()) < since:
+            break
+        if files >= MOST_BACK and all(s in starts for s in last):
+            break
+    out: dict[tuple, Use] = {}
+    for session, rec in last.items():
+        start = starts.get(session)
+        detail = start["detail"] if start else {}
+        user, computer, tool = str(rec.get("user") or ""), str(rec.get("computer") or ""), str(detail.get("tool") or "")
+        use = out.setdefault((user.lower(), computer.lower(), tool), Use(user, computer, tool))
+        use.last = max(use.last, rec["ms"])
+        if start and (use.started is None or start["ms"] > use.started):
+            use.started, use.version, use.qgis = start["ms"], str(detail.get("plugin") or ""), str(detail.get("qgis") or "")
+    return [u for u in out.values() if u.last >= since], files, problems
+
+
+def versions(folders: Iterable[str], since: int, listings: Optional[Listings] = None, now: Optional[int] = None) -> Uses:
+    """Who used MIKAGE since `since` (ms), on which computer and of which version, by the logs in `folders`; the last used first."""
+    listings = listings or Listings()
+    found = Uses()
+    days = days_of(since, now if now is not None else round(time.time() * 1000))
+    first, oldest = min(days), min(days_of(since - OPEN_DAYS * 86_400_000, since))
+    people: dict[str, list[tuple[tuple, str]]] = {}
+    for folder in dict.fromkeys(folders):
+        try:
+            names = listings.names(folder)
+        except OSError as error:
+            found.problems.append(f"{folder}: {error.strerror or error}")
+            continue
+        for name, _size in names:
+            day = day_in(name)
+            if day < oldest:
+                continue
+            m = _WHO.match(name)
+            who, order = (m.group(1).lower(), (day, m.group(3), int(m.group(4) or 0))) if m else (folder, (day, "", 0))
+            people.setdefault(who, []).append((order, os.path.join(folder, name)))
+    wanted = []
+    for listed in people.values():
+        listed.sort(reverse=True)
+        if listed[0][0][0] >= first:
+            wanted.append([path for _order, path in listed])
+    merged: dict[tuple, Use] = {}
+    if wanted:
+        with ThreadPoolExecutor(min(READERS, len(wanted)), thread_name_prefix="MIKAGE log reader") as pool:
+            for uses, files, problems in pool.map(lambda paths: _uses_of(paths, since), wanted):
+                found.files += files
+                found.problems.extend(problems)
+                for use in uses:
+                    key = (use.user.lower(), use.computer.lower(), use.tool)
+                    kept = merged.setdefault(key, use)
+                    if kept is use:
+                        continue
+                    # This computer's own files and those it sent: the later start, the later line.
+                    newer, older = (use, kept) if (use.started or 0) > (kept.started or 0) else (kept, use)
+                    newer.last = max(newer.last, older.last)
+                    merged[key] = newer
+    found.rows = sorted(merged.values(), key=lambda u: (-u.last, u.user, u.computer, u.tool))
     found.problems = found.problems[:20]
     return found

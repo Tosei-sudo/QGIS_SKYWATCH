@@ -167,6 +167,85 @@ def test_a_folder_that_is_not_there_is_said(tmp_path):
     assert found.rows == [] and "ない" in found.problems[0]
 
 
+# ---- who uses which version (MIKAGE のバージョン) -----------------------------------------------------------
+
+def used(folder, pattern, session, who, version, at, *more, tool="", fmt="jsonl", encoding="", sends=1):
+    """A session of `who` (user, computer) started at `at` (`version` None: its start not recorded) and used at `more`, sent in `sends` files."""
+    log = AuditLog(str(folder), AuditSettings(folder=pattern, format=fmt, encoding=encoding), session=session, user=who[0], computer=who[1])
+    if version is not None:
+        detail = {"tool": tool, "plugin": version} if tool else {"plugin": version, "qgis": "3.34.4"}
+        log.write([(at, "session", "start", {"result": "ok", "detail": detail})])
+    for i, when in enumerate(more):
+        if i < sends - 1 or version is not None and not i:
+            assert not log.send(when - 1).error
+        log.write([(when, "open", "image", {"target": "IMG", "result": "ok"})])
+    assert not log.send((more or (at,))[-1] + 60).error
+
+
+def test_each_ones_last_start_says_the_version_they_use(tmp_path):
+    share = tmp_path / "share"
+    pattern = str(share / "{yyyy}{mm}" / "{user}")
+    day = 86400
+    # Two starts, the newer version last; sent in several files, one of them CSV in Shift_JIS.
+    used(tmp_path / "a1", pattern, "a1", ("佐藤", "PC-01"), "0.4.0", NOON - 5 * day, NOON - 5 * day + 60)
+    used(tmp_path / "a2", pattern, "a2", ("佐藤", "PC-01"), "0.4.0.20261224093000", NOON, NOON + 60, NOON + 900, NOON + 1800, fmt="csv", encoding="cp932", sends=3)
+    # The same person's other computer; QGIS left open since before the period; a start nobody has; not used in the period.
+    used(tmp_path / "b", pattern, "b", ("佐藤", "PC-11"), "0.4.0", NOON - 9 * day, NOON - 9 * day + 60, NOON - day)
+    used(tmp_path / "c", pattern, "c", ("suzuki", "PC-02"), None, NOON - 2 * day, NOON - 2 * day)
+    used(tmp_path / "d", pattern, "d", ("tanaka", "PC-03"), "0.3.0", NOON - 20 * day, NOON - 20 * day + 60)
+    since, now = int((NOON - 7 * day) * 1000), int((NOON + 3600) * 1000)
+    folders = audit_read.folders_of(pattern, audit_read.days_of(since - audit_read.OPEN_DAYS * 86_400_000, now))
+    found = audit_read.versions(folders, since, now=now)
+    assert [(u.user, u.computer, u.version, u.qgis, u.started, u.last) for u in found.rows] == [
+        ("佐藤", "PC-01", "0.4.0.20261224093000", "3.34.4", NOON * 1000, (NOON + 1800) * 1000),
+        ("佐藤", "PC-11", "0.4.0", "3.34.4", (NOON - 9 * day) * 1000, (NOON - day) * 1000),
+        ("suzuki", "PC-02", "", "", None, (NOON - 2 * day) * 1000)]
+    # 佐藤's five days old files on PC-01 are not opened (today's three tell the start), nor tanaka's.
+    assert found.files == 3 + 3 + 1 and not found.problems
+
+
+def test_a_tools_runs_are_rows_of_their_own_and_do_not_hide_the_person(tmp_path):
+    pattern = str(tmp_path / "share")
+    used(tmp_path / "a", pattern, "a", ("sato", "PC-01"), "0.4.1", NOON - 7200, NOON - 7100)
+    for i in range(3):
+        used(tmp_path / f"t{i}", pattern, f"t{i}", ("sato", "PC-01"), "0.4.0", NOON + i * 600, NOON + i * 600 + 5, tool="scheduled_follow")
+    since, now = int((NOON - 86400) * 1000), int((NOON + 7200) * 1000)
+    rows = audit_read.versions([pattern], since, now=now).rows
+    assert [(u.tool, u.version, u.last) for u in rows] == [("scheduled_follow", "0.4.0", (NOON + 1205) * 1000), ("", "0.4.1", (NOON - 7100) * 1000)]
+
+
+def test_two_people_in_one_folder_keep_their_own_versions(tmp_path):
+    """A computer's `localFolder` two people share: the one whose start is not there does not take the other's version."""
+    for session, user, action, at in (("a", "sato", "start", NOON), ("b", "ito", "image", NOON + 60)):
+        log = AuditLog(str(tmp_path), AuditSettings(), session=session, user=user, computer="PC-01")
+        log.write([(at, "session" if action == "start" else "open", action, {"result": "ok", "detail": {"plugin": "0.4.1"} if action == "start" else {}})])
+    rows = audit_read.versions([str(tmp_path)], int((NOON - 60) * 1000), now=int((NOON + 600) * 1000)).rows
+    assert [(u.user, u.version) for u in rows] == [("ito", ""), ("sato", "0.4.1")]
+
+
+def test_this_computers_own_files_and_those_it_sent_are_one_row(tmp_path):
+    pattern = str(tmp_path / "share")
+    now = int(time.time())
+    used(tmp_path / "here", pattern, "a", ("sato", "PC-01"), "0.4.0", now - 7200, now - 7000)
+    log = make_log(tmp_path / "here", "b", "sato", "PC-01", folder=pattern)
+    log.write([(now - 600, "session", "start", {"result": "ok", "detail": {"plugin": "0.4.1", "qgis": "3.34.4"}})])  # not sent yet
+    used(tmp_path / "other", pattern, "c", ("ito", "PC-04"), "0.4.0", now - 3600, now - 3500)
+    views = views_of({**CONFIG, "auditLog": {"folder": pattern}}, ["ADMIN"])
+    asked = {"from": [str(int((now - 86400) * 1000))], "here": ["1"], "shared": ["1"]}
+    status, value = views.handle("GET", "/logs/versions", asked, None)
+    assert status == 200 and [(r["user"], r["version"]) for r in value["rows"]] == [("sato", "0.4.1"), ("ito", "0.4.0")]
+    assert value["rows"][0]["last"] == value["rows"][0]["started"] == (now - 600) * 1000 and value["problems"] == []
+    status, value = views.handle("GET", "/logs/versions", {**asked, "here": ["0"]}, None)
+    assert [(r["user"], r["version"]) for r in value["rows"]] == [("ito", "0.4.0"), ("sato", "0.4.0")]
+    # Administrators only; a period that makes no sense; a folder that is not there.
+    assert views_of(CONFIG, ["OBSERVER"]).handle("GET", "/logs/versions", asked, None)[0] == 400
+    for since in ("", "0", str(int((now + 9999) * 1000)), "1000"):
+        assert views.handle("GET", "/logs/versions", {"from": [since], "here": ["1"]}, None)[0] == 400
+    gone = views_of({**CONFIG, "auditLog": {"folder": str(tmp_path / "ない")}}, ["ADMIN"])
+    status, value = gone.handle("GET", "/logs/versions", asked, None)
+    assert status == 200 and "フォルダなし" in value["problems"][0] and len(value["rows"]) == 1
+
+
 # ---- the servers' clocks ---------------------------------------------------------------------------------
 
 def dated(when: float) -> bytes:

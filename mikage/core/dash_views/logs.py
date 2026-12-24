@@ -6,12 +6,15 @@ logs (core/server_logs.py), the clocks between them (core/server_clock.py) and t
 in one time, matches the refused saves with the server's lines and groups them by cause (mikage-analysis src/logs).
 
 * For administrators (担当「管理者」: roles.FEATURES "logs.read"): everyone's operations are in them.
+* 「MIKAGE のバージョン」 (tsudo 2026-12-24): who uses which version, by each one's last start in the 監査ログ.
 * Read only; nothing of it stays in the browser (as every 表示 part's answer).
 * Times are this computer's; the server's lines keep the server's own (`offset` tells the difference).
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+import time
+from dataclasses import asdict
+from typing import Any, Iterable, Optional
 
 from .. import audit, audit_read, errors, server_clock, server_logs
 from .common import Ask, ViewError, number
@@ -19,6 +22,8 @@ from .common import Ask, ViewError, number
 LABEL = "ログ分析"
 #: The longest period of one request (ms): the page asks a longer one in pieces.
 LONGEST = 32 * 86_400_000
+#: The longest period of 「MIKAGE のバージョン」 (ms): each person's last files are read, not all of the period's.
+LONGEST_VERSIONS = 400 * 86_400_000
 #: A server whose clock is not known yet is asked for this much more on both sides (ms).
 MARGIN = 60_000
 
@@ -71,22 +76,46 @@ def _start(ask: Ask, body: Any) -> dict[str, Any]:
             "codes": [{"code": c.code, "text": c.text, "cause": c.cause, "remedy": c.remedy, "admin": c.admin} for c in errors.CODES.values()]}
 
 
+def _folders(ask: Ask, where: str, days: Iterable[str]) -> tuple[list[str], list[str]]:
+    """The folders of `where` (here・shared) for these days, and what to say when there are none."""
+    if where != "shared":
+        folder = _here(ask)
+        return [folder] if folder else [], []
+    pattern = _shared(ask)
+    if not pattern:
+        raise ViewError("設定ファイルに監査ログの送信先フォルダなし（auditLog.folder）")
+    folders = audit_read.folders_of(pattern, days)
+    return folders, [] if folders else [f"{pattern}: フォルダなし（共有フォルダへの接続と、この PC の利用者の読み取りの権限を確認）"]
+
+
 def _audit(ask: Ask, body: Any) -> dict[str, Any]:
     """The 監査ログ's lines: `where` here・shared, `from`・`to` (ms), `all` 1 with what went well."""
     _need(ask)
     start, end = _period(ask)
     listings = ask.kept.setdefault("logs.listings", audit_read.Listings())
-    if ask.arg("where") == "shared":
-        pattern = _shared(ask)
-        if not pattern:
-            raise ViewError("設定ファイルに監査ログの送信先フォルダなし（auditLog.folder）")
-        folders = audit_read.folders_of(pattern, audit_read.days_of(start, end))
-        problems = [] if folders else [f"{pattern}: フォルダなし（共有フォルダへの接続と、この PC の利用者の読み取りの権限を確認）"]
-    else:
-        folder = _here(ask)
-        folders, problems = [folder] if folder else [], []
+    folders, problems = _folders(ask, ask.arg("where"), audit_read.days_of(start, end))
     found = audit_read.read(folders, start, end, failures=ask.arg("all") != "1", listings=listings)
     return {"rows": found.rows, "clocks": found.clocks, "files": found.files, "cut": found.cut, "problems": problems + found.problems}
+
+
+def _versions(ask: Ask, body: Any) -> dict[str, Any]:
+    """Who uses which MIKAGE since `from` (ms): `here`・`shared` 1 for the logs to read (both: one row for each person and computer)."""
+    _need(ask)
+    since, now = number(ask.arg("from")), round(time.time() * 1000)
+    if since is None or not 0 < since <= now:
+        raise ViewError("期間の指定が不正")
+    if now - since > LONGEST_VERSIONS:
+        raise ViewError("期間が長すぎる（400 日まで）")
+    listings = ask.kept.setdefault("logs.listings", audit_read.Listings())
+    days = audit_read.days_of(int(since) - audit_read.OPEN_DAYS * 86_400_000, now)
+    folders, problems = [], []
+    for where in ("here", "shared"):
+        if ask.arg(where) == "1":
+            more, said = _folders(ask, where, days)
+            folders += more
+            problems += said
+    found = audit_read.versions(folders, int(since), listings, now)
+    return {"rows": [asdict(u) for u in found.rows], "files": found.files, "problems": problems + found.problems}
 
 
 def _server(ask: Ask, body: Any) -> dict[str, Any]:
@@ -106,6 +135,7 @@ def _server(ask: Ask, body: Any) -> dict[str, Any]:
 ROUTES = {
     ("GET", "/start"): _start,
     ("GET", "/audit"): _audit,
+    ("GET", "/versions"): _versions,
     ("GET", "/server"): _server,
 }
 
