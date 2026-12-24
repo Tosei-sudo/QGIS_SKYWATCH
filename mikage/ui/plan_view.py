@@ -271,7 +271,8 @@ class PlanView(QWidget):
         if self.plan.outline:
             poly = QPolygonF([self.to_px(x, y) for x, y in self.plan.outline])
             p.setPen(QPen(QColor(OUTLINE), 2))
-            p.setBrush(QBrush(QColor(OUTLINE_FILL)))
+            # Over a trace picture only its line: filled, it would hide what is traced.
+            p.setBrush(QBrush(QColor(OUTLINE_FILL)) if self.underlay is None else QBrush(Qt.BrushStyle.NoBrush))
             p.drawPolygon(poly)
         parts = [d for d in self.plan.parts if d.placed()]
         movers = [d for d in parts if d.moves]
