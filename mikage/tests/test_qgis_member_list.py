@@ -2,7 +2,9 @@
 Many known individuals in the record form (tsudo 2026-12-02: 「かなり量が多い個体があるとき、その他でまとめられると
 選べないんだけど」): after MEMBER_CHIPS_MAX buttons, 「ほか n ▾」 opens every individual of the row in a list narrowed
 by name or other name (ui/pick_list.py), the buttons before it staying where they are; and a level with more than
-KIND_CHIPS_MAX classes is a drop-down whose list narrows the same way.
+KIND_CHIPS_MAX classes is a drop-down whose list narrows the same way, or all buttons when the person chose so (tsudo
+2026-12-25: 「長くなってもボタンがいい人もいるみたいだから、オプションでリストかボタンもできるように」; the individuals'
+「ほか n ▾」 stays: 「あくまで分類のステップだけ」).
 """
 import pytest
 
@@ -15,9 +17,12 @@ from qgis.PyQt.QtCore import QEvent, QPoint, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QKeyEvent  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication, QWidget  # noqa: E402
 
+from mikage.core.obs.taxonomy import taxonomy_of  # noqa: E402
+from mikage.qgis_io.prefs import observations as obs_prefs  # noqa: E402
 from mikage.tests.test_qgis_obs_form_steady import at, docked, settle  # noqa: E402,F401
 from mikage.tests.test_qgis_observations import plugin  # noqa: E402,F401
-from mikage.ui.kind_levels import KIND_CHIPS_MAX  # noqa: E402
+from mikage.ui.class_choice import ClassPickDialog  # noqa: E402
+from mikage.ui.kind_levels import KIND_CHIPS_MAX, KindLevels, LevelsScroll  # noqa: E402
 from mikage.ui.obs_dock.form import MEMBER_CHIPS_MAX  # noqa: E402
 from mikage.ui.pick_list import PickItem, PickList, SearchCombo, fold, narrowed  # noqa: E402
 
@@ -144,3 +149,71 @@ def test_every_individual_is_had_from_the_more_button_and_the_buttons_do_not_mov
     dock.kind_levels.press(SHIPS[3])
     assert dock.object_input.text() == SHIPS[3] and not dock.member_more.isChecked()
     assert {s: at(dock, s) for s in before} == before
+
+
+def test_many_classes_are_all_buttons_when_the_person_chose_so_and_the_individuals_stay(docked):
+    dock = docked(1100)
+    assert dock.book.set_taxonomy(TREE)
+    # 「管理 ▸ 設定」: 「リスト」 until chosen.
+    assert dock.kind_way_label.text() == "分類の選択肢が多いとき" and dock.kind_list_radio.isChecked() and not obs_prefs.kind_buttons()
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    settle()
+    dock.choose_kind(["船舶", "護衛艦", "いずも型"])
+    assert len(dock.kind_levels.findChildren(SearchCombo)) == 1
+    first = at(dock, "船舶")
+    # Chosen while the form is open: the row is buttons at once, the chosen class pressed, the rows above where they were.
+    dock.kind_buttons_radio.click()
+    assert obs_prefs.kind_buttons() and not dock.kind_list_radio.isChecked()
+    assert dock.kind_levels.findChildren(SearchCombo) == []
+    classes = ["いずも型", *(f"型{i:02d}" for i in range(KIND_CHIPS_MAX + 3))]
+    shown = {b.text(): b for b in dock.kind_levels.buttons()}
+    assert [t for t in shown if t in classes] == classes and shown["いずも型"].isChecked()
+    assert at(dock, "船舶") == first
+    # The individuals as before: 24 buttons and 「ほか 16 ▾」.
+    assert list(shown)[-MEMBER_CHIPS_MAX - 1:] == [*SHIPS[:MEMBER_CHIPS_MAX], "ほか 16 ▾"] and dock.member_more is not None
+    # One click picks a class, however far down it is, the others staying where they are.
+    here = at(dock, "型00")
+    dock.kind_levels.press(classes[-1])
+    assert dock.kind_input.text() == f"船舶 > 護衛艦 > {classes[-1]}" and at(dock, "型00") == here
+    # Back to the list.
+    dock.kind_list_radio.click()
+    [combo] = dock.kind_levels.findChildren(SearchCombo)
+    assert not obs_prefs.kind_buttons() and combo.currentText() == classes[-1]
+
+
+def test_every_place_a_class_is_chosen_by_its_levels_follows_the_choice(plugin):
+    taxa = taxonomy_of(TREE, [])
+    levels = KindLevels()
+    levels.render(taxa, "船舶 > 護衛艦")
+    [combo] = levels.findChildren(SearchCombo)
+    # The same rows are kept (an open drop-down stays) until the choice changes.
+    levels.render(taxa, "船舶 > 護衛艦", keep=True)
+    assert levels.findChildren(SearchCombo) == [combo]
+    obs_prefs.set_kind_buttons(True)
+    levels.render(taxa, "船舶 > 護衛艦", keep=True)
+    assert levels.findChildren(SearchCombo) == [] and len(levels.buttons()) == 2 + KIND_CHIPS_MAX + 4
+    levels.deleteLater()
+
+
+def test_a_dialog_with_many_class_buttons_scrolls_them_and_keeps_its_own_buttons_on_the_screen(plugin):
+    obs_prefs.set_kind_buttons(True)
+    taxa = taxonomy_of([{"name": "船舶", "children": [{"name": f"なになに型{i:03d}"} for i in range(150)]}], [])
+    dialog = ClassPickDialog("分類の選択", "分類を選択", taxa, "設定")
+    dialog.show()
+    settle()
+    few = dialog.levels.height()
+    dialog.choose(["船舶"])
+    settle()
+    [scroll] = dialog.findChildren(LevelsScroll)
+    bar = scroll.verticalScrollBar()
+    assert dialog.levels.height() > 1000 > few and bar.maximum() > 0
+    assert dialog.height() < dialog.screen().availableGeometry().height()
+    # The rows end above 「設定」, and one far down is picked without the rows going back to the top.
+    assert scroll.geometry().bottom() < dialog.buttons.geometry().top()
+    bar.setValue(bar.maximum())
+    down = bar.value()
+    dialog.levels.press("なになに型149")
+    settle()
+    assert dialog.kind == "船舶 > なになに型149" and bar.value() == down and dialog.go.isEnabled()
+    dialog.close()

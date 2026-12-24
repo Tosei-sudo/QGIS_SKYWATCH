@@ -393,6 +393,37 @@ def test_the_activities_switch_with_the_top_class(plugin):
     assert dock.book.update_class(["航空機"], activities=["給油", "駐機"])
     dock._kind_changed()
     assert chips()[:2] == ["給油", "駐機"] and dock.activity_input.text() == "駐機"
+
+
+def test_every_activity_has_a_button_and_the_first_nine_a_key(plugin):
+    """tsudo 2026-12-25: 「9まではショートカットとして動くようにしつつ、10以降も、ショートカットはないけどボタンで押せるように」."""
+    p, iface, dock, layers, tmp_path = plugin
+    dock.set_active(True)
+    words = [f"活動{c}" for c in "あいうえおかきくけこさし"]
+    assert dock.book.update_class(["船舶"], activities=words)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.choose_kind(["船舶"])
+
+    def buttons():
+        layout = dock.chips_layout
+        return [layout.itemAt(i).widget() for i in range(layout.count())]
+
+    # The number is shown only where the key works.
+    assert [b.text() for b in buttons()] == [f"{i} {w}" for i, w in enumerate(words[:9], 1)] + words[9:]
+    assert dock.activity_words() == words
+    buttons()[10].click()
+    assert dock.activity_input.text() == words[10]
+    assert [b.text() for b in buttons() if b.isChecked()] == [words[10]]
+    dock._chip(9)
+    assert dock.activity_input.text() == words[8]
+    dock._chip(10)
+    assert dock.activity_input.text() == words[8]
+    # One typed for a record is offered after the class's own, as a button too.
+    dock.activity_input.setText("手入力の活動")
+    dock.submit()
+    dock.map_clicked(139.72, 35.6, None)
+    dock.choose_kind(["船舶"])
+    assert [b.text() for b in buttons()][9:] == [*words[9:], "手入力の活動"]
     dock.close_form()
 
 

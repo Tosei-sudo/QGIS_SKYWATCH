@@ -3,8 +3,9 @@
 each (the level's name, its choices, the chosen one pressed). A click picks at
 that level; a click on the pressed one clears that level and the ones below.
 A level with more than KIND_CHIPS_MAX choices is a drop-down instead, its list
-narrowed by what is typed in it once open (ui/pick_list.py SearchCombo). A
-kind outside the classification still shows on its level.
+narrowed by what is typed in it once open (ui/pick_list.py SearchCombo), unless
+the person chose 「ボタン」 for 「分類の選択肢が多いとき」 (観測記録 ▸ 管理 ▸ 設定,
+prefs kind_buttons). A kind outside the classification still shows on its level.
 
 With `picking` (the record form's 候補の種別, tsudo 2026-12-10: Ctrl held or
 「候補」 pressed), a click says that class instead (`candidate`), to add it to
@@ -18,16 +19,18 @@ from __future__ import annotations
 
 from typing import Callable, Optional, Sequence
 
-from qgis.PyQt.QtCore import Qt, pyqtSignal
-from qgis.PyQt.QtWidgets import QFrame, QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtCore import QSize, Qt, pyqtSignal
+from qgis.PyQt.QtWidgets import QFrame, QGridLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from . import theme
 from ..core.obs.api import children_of, kind_of, level_name, path_of
+from ..qgis_io.prefs import observations as obs_prefs
+from .fit import VerticalScroll
 from .flow_layout import FlowLayout, show_now
 from .pick_list import SearchCombo
 from .docks import plain_tip
 
-#: More choices than this at a level go in a drop-down instead of buttons.
+#: More choices than this at a level go in a drop-down instead of buttons (「リスト」, prefs kind_buttons).
 KIND_CHIPS_MAX = 16
 
 
@@ -147,6 +150,8 @@ class KindLevels(QWidget):
         self.captions: list[QLabel] = []
         #: The levels drawn (kind_level_rows), None when cleared.
         self.drawn: Optional[list] = None
+        #: Whether they were drawn with every choice a button (prefs kind_buttons).
+        self.all_buttons = False
         #: Captions of rows the caller adds after the levels (the form's 「個体」), counted in the captions' width.
         self.more_captions: tuple[str, ...] = ()
         #: The captions' width for the classification drawn last (and what it was worked out from).
@@ -252,19 +257,20 @@ class KindLevels(QWidget):
     def render(self, taxa: Sequence, kind: str, keep: bool = False, only: Optional[Callable[[list], bool]] = None) -> int:
         """Draws the rows of `kind` in the classification `taxa`; how many there are. With `keep`, rows the same as those
         drawn are left as they are (an open drop-down stays open while the dock draws again); with `only`, the
-        classes it keeps (kind_level_rows)."""
+        classes it keeps (kind_level_rows). Many choices as the person chose: a drop-down, or all of them buttons."""
         taxa = list(taxa)
         levels = kind_level_rows(taxa, kind, only)
-        if keep and levels == self.drawn:
+        all_buttons = obs_prefs.kind_buttons()
+        if keep and levels == self.drawn and all_buttons == self.all_buttons:
             return self.rows
         self._room_for(taxa)
         self.clear()
-        self.drawn = levels
+        self.drawn, self.all_buttons = levels, all_buttons
         path = path_of(kind)
         known = {kind_of(t.path) for t in taxa}
         for d, (name, choices, chosen) in enumerate(levels):
             up = path[:d]
-            if len(choices) > KIND_CHIPS_MAX:
+            if len(choices) > KIND_CHIPS_MAX and not all_buttons:
                 combo = SearchCombo(f"{name}を名前で絞り込み")
                 combo.addItem(self.tr("（指定なし）"), "")
                 for c in choices:
@@ -310,3 +316,39 @@ class KindLevels(QWidget):
         """Clicks the shown button with that text, as a person would (for tests and scripts)."""
         [b] = [b for b in self.buttons() if b.text() == text]
         b.click()
+
+
+class LevelsScroll(VerticalScroll):
+    """
+    A dialog's KindLevels: as tall as its rows, at most SHARE of the screen, the rest scrolled to (every class a button,
+    prefs kind_buttons: a hundred of them would push the dialog's own buttons off the screen). The dock scrolls by itself.
+    """
+
+    SHARE = 0.4
+
+    def __init__(self, levels: KindLevels, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        self.setWidget(levels)
+        # Nothing drawn behind the rows: the dialog as it is without it.
+        self.viewport().setAutoFillBackground(False)
+        levels.setAutoFillBackground(False)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 (Qt's name)
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 (Qt's name)
+        levels = self.widget()
+        rows = levels.heightForWidth(width) if levels.hasHeightForWidth() else levels.sizeHint().height()
+        screen = self.screen()
+        return min(rows, int(screen.availableGeometry().height() * self.SHARE)) if screen is not None else rows
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt's name)
+        return QSize(super().minimumSizeHint().width(), 0)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt's name)
+        width = super().sizeHint().width()
+        return QSize(width, self.heightForWidth(max(width, self.width())))
