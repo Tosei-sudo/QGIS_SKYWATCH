@@ -162,7 +162,7 @@ _CODES = (
          "何件かのうちの一部のときは、ほかの行は保存されています。",
          "「最新を取得」を押してから、残りをもう一度保存してください。" + _ADMIN,
          _LOG + "サーバーが行ごとに返した理由もそこにある。観測記録では、「MIKAGE」タブに、断られた記録の数値も列の名前つきで大きい順に出る"
-         "（ORA-01438 のように、列の桁数を超えた値を断られたとき、どの列かを見分けるため。監査ログには数値を残さない）。"),
+         "（ORA-01438 のように、列の桁数を超えた値を断られたとき、どの列かを見分けるため）。監査ログにも送った数値が列の名前つきで残り、統合データ分析の「ログ分析」が、同じ時刻のサーバーのログと並べて原因を出す。"),
     # 4xx ファイル・フォルダ
     Code("E401", "ファイル・フォルダなし",
          "指定した場所にファイルかフォルダがありません。移動・削除されたか、共有フォルダにつながっていません。",
@@ -391,7 +391,8 @@ class Coded(Exception):
     own message) goes to the log only. A class sets its own `code`; a raise
     may give another, or none for guidance (「名前を入力」) and 「取消」.
     `values` (attribute values the server refused) goes to QGIS's log only:
-    the audit log keeps none unless asked (`auditLog.values`).
+    the audit log keeps them in the line of the refused save, by column
+    (core/audit.py `refused_row`), not in the error's.
     """
 
     code: str = ""

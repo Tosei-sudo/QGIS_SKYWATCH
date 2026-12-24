@@ -144,6 +144,8 @@ FEATURES: dict[str, frozenset] = {
     "dashboards.metrics": frozenset({ADMIN}),
     "接続と表の点検…": frozenset({ADMIN}),
     "監査ログ…": frozenset({ADMIN}),
+    #: 統合データ分析's 「ログ分析」 (tsudo 2026-12-24): everyone's 監査ログ and ArcGIS Server's logs side by side.
+    "logs.read": frozenset({ADMIN}),
     "機能の使われ方…": frozenset({ADMIN}),
     "Python API リファレンス…": frozenset({ADMIN}),
     "サーバー処理…": frozenset({ADMIN}),

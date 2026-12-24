@@ -441,8 +441,8 @@ def test_esri_failures_in_tasks_are_errors(tmp_path):
     assert (rec["kind"], rec["action"], rec["target"], rec["error"]) == ("error", "task", "撮像依頼の取得", "サーバーに接続できません")
 
 
-def test_the_values_a_server_refused_are_not_in_the_audit_log(tmp_path):
-    """`auditLog.values` is off unless asked: the numbers of a refused row go to QGIS's log only (2026-12-24)."""
+def test_the_line_of_an_error_does_not_repeat_the_values_a_server_refused(tmp_path):
+    """The numbers of a refused row are in the line of the save (test_log_analysis), and in QGIS's log; not in the task's error line."""
     pytest.importorskip("qgis.core")
     from qgis.core import QgsApplication
 

@@ -109,12 +109,13 @@ import secrets
 import socket
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import parse_qs, urljoin, urlsplit
 
-from . import time_display, time_zone
+from . import server_clock, time_display, time_zone
 from .analysis_tables import SERVICE_URL, services_of
 
 #: A layer or table of a feature or map service (as the settings file names them).
@@ -993,7 +994,9 @@ def _ask_directly(url: str, form: dict, token: str = "") -> dict:
 
     request = Request(url, data=urlencode({**form, "f": "json", **({"token": token} if token else {})}).encode("utf-8"), method="POST",
                       headers={"Content-Type": "application/x-www-form-urlencoded"})
+    sent = time.time()
     with urlopen(request, timeout=60) as reply:  # noqa: S310 (a layer of the settings file only: refusal())
+        server_clock.note(url, reply.headers.get("Date"), sent, time.time())
         return json.loads(reply.read().decode("utf-8-sig"))
 
 
@@ -1037,10 +1040,10 @@ def _fetch_directly(url: str, allowed: Callable[[str], bool]) -> bytes:
 def main(argv: Optional[list] = None) -> None:
     import argparse
     import os
-    import time
 
     from .analysis_direct import direct_on, route_of
     from .config import load_jsonc
+    from .roles import allows
 
     parser = argparse.ArgumentParser(description="統合データ分析のページを MIKAGE なしで出す（サインインのないサーバー向け。ブラウザのテスト用）")
     parser.add_argument("--page", required=True, help="mikage-analysis の HTML")
@@ -1075,7 +1078,8 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.config, encoding="utf-8-sig") as f:
             config = load_jsonc(f.read())
         return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
-                "words": bool(args.words), "propose": bool(args.propose), "direct": direct_on(config), "inputs": True, "views": True, "etl": "spatialEtl" in config}
+                "words": bool(args.words), "propose": bool(args.propose), "direct": direct_on(config), "inputs": True, "views": True, "etl": "spatialEtl" in config,
+                "logs": roles is None or allows("logs.read", roles)}
 
     def zones() -> None:
         # The settings file's time zones (timeZone, timeZones), as MIKAGE sets them when its settings change.

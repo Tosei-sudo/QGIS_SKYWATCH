@@ -19,7 +19,7 @@ APP = start_app()
 from qgis.core import QgsApplication, QgsAuthMethodConfig, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QObject, pyqtSignal  # noqa: E402
 
-from mikage.core import sign_in, windows_auth  # noqa: E402
+from mikage.core import server_clock, sign_in, windows_auth  # noqa: E402
 from mikage.core.config import parse_config  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.qgis_io import network, settings, sign_in_io  # noqa: E402
@@ -306,3 +306,15 @@ def test_the_analysis_page_s_background_map_redirected_outside_the_settings_is_r
         assert status == 200 and json.loads(body) == LAYER and len(Handler.heard) == 2
     finally:
         server.stop()
+
+
+def test_a_servers_clock_is_learned_from_its_answers(port):
+    """Every answer to a form tells the server's clock (core/server_clock.py), with nothing asked for it."""
+    server_clock.forget()
+    done = []
+    client = EsriClient(qgis_transport())
+    run_task("t", lambda _task: client.ask(f"http://127.0.0.1:{port}/arcgis/rest/services/A/FeatureServer/0", {}), done=done.append)
+    assert wait_for(lambda: done)
+    o = server_clock.offset("127.0.0.1")
+    assert o is not None and o.answers == 1 and abs(o.seconds) <= o.within <= 1.5
+    server_clock.forget()

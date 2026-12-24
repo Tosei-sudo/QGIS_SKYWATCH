@@ -1,6 +1,8 @@
 """監査ログ in QGIS (ui/audit_status.py and the places that record): started with the plugin, sent, checked."""
 import json
 import os
+import time
+from email.utils import formatdate
 
 import pytest
 
@@ -11,7 +13,7 @@ APP = start_app()
 
 from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsRasterLayer, QgsSettings, QgsVectorLayer  # noqa: E402
 
-from mikage.core import audit  # noqa: E402
+from mikage.core import audit, server_clock  # noqa: E402
 from mikage.core.audit import AuditLog, AuditSettings  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.prefs import maps as map_prefs  # noqa: E402
@@ -71,6 +73,31 @@ def test_the_plugin_records_its_start_the_settings_and_its_end_and_sends_them(pl
     assert wait_for(lambda: any(r["kind"] == "session" and r["action"] == "end" for r in records(share)), 3000)
     text, fine = audit.check_text(str(share))
     assert fine, text
+
+
+def test_the_servers_clocks_are_recorded_once_known_and_when_one_moves(plugin):
+    """ログ分析 (2026-12-24) puts everyone's lines and the servers' in one time by these."""
+    p, _iface, tmp_path = plugin
+    keeper = p.audit
+
+    def clocks():
+        return [r["detail"]["offsets"] for r in records(tmp_path / "here") if r["action"] == "clock"]
+
+    def answered(ahead):
+        server_clock.forget()
+        now = time.time()
+        server_clock.note("https://gis.example/arcgis/x", formatdate(int(now + ahead), usegmt=True), now, now + 0.05)
+
+    server_clock.forget()
+    keeper.record_clocks()
+    answered(42)
+    for _ in range(3):
+        keeper.record_clocks()  # (every 30 s)
+    assert wait_for(lambda: len(clocks()) == 1) and abs(clocks()[0]["gis.example"] - 42) <= 1
+    answered(0)
+    keeper.record_clocks()
+    assert wait_for(lambda: len(clocks()) == 2) and abs(clocks()[1]["gis.example"]) <= 1
+    server_clock.forget()
 
 
 def test_a_folder_that_cannot_be_written_is_told_once(plugin, monkeypatch):

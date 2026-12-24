@@ -27,6 +27,9 @@ python scripts/mock_esri/mock_esri.py
 | `--token secret` | トークン必須にする（`token=` か `X-Esri-Authorization: Bearer` で `secret`、または `generateToken` で発行したもの）。プラグインでは「設定…」の表で、このサーバーに認証設定 ESRI-Token（このトークン）を選ぶ（設定ファイルに `token` は書かない） |
 | `--services 定義.json` | レイヤーを足す（下記）。複数可 |
 | `--no-daily` | Web ツール「日次の計算」（下記）を出さない。設定ファイルの `dailyService` も書かない |
+| `--server-logs` | ArcGIS Server のログ（`/arcgis/admin/logs/query`）にも答える（統合データ分析の「ログ分析」の確認用） |
+| `--whole-digits PIXEL_Y=5` | 数値の列の整数の桁。超えた値の保存を断り、サーバーのログに `ORA-01438` を書く。複数可 |
+| `--clock-ahead 42` | サーバーの時計を 42 秒進める（応答の `Date` とログの時刻） |
 
 ```
 python scripts/mock_esri/mock_esri.py new-image   # 画像カタログに「いま登録された」画像を 1 件足す（新着通知・外部 AI 結果の確認）
