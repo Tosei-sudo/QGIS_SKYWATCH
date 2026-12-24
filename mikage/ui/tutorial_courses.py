@@ -386,7 +386,7 @@ def obs_course(p) -> Course:
           target=lambda: (obs.kind_levels or obs.kind_input) if obs.form.isVisible() else None, reveal=form_reveal,
           done=lambda _b: obs.form.isVisible() and bool(obs.kind_input.text().strip()), demo=choose_kind),
         S("6-2", "活動と確度を選ぶ",
-          "活動のボタンを押すと、<b>活動</b> の欄に入ります。数字キー 1〜9 でも選べます。<b>確度</b> の ▼ で、どのくらい確かかを選びます。",
+          "活動のボタンを押すと、<b>活動</b> の欄に入ります。番号のついた 9 番目までは、数字キー 1〜9 でも選べます。<b>確度</b> の ▼ で、どのくらい確かかを選びます。",
           target=lambda: [obs.chips_box, obs.activity_input, obs.confidence_select] if obs.form.isVisible() else None, reveal=form_reveal,
           done=lambda _b: obs.form.isVisible() and bool(obs.activity_input.text().strip()), demo=choose_activity),
         S("6-3", "備考を入れて記録する",
