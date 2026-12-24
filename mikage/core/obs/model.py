@@ -136,6 +136,19 @@ def read_kind_of(o: "Observation") -> str:
     return o.read_kind or o.kind
 
 
+#: A pixel this far from the image's corner is of no image (the longest are some 300,000 pixels): its place could not be
+#: read. A Double made in ArcGIS Pro 3.2–3.6 holds up to 999,999.9 (NUMBER(7,1)), and one number past it has the
+#: whole record refused (ORA-01438; tsudo 2026-12-24).
+NO_PIXEL = 999_999
+
+
+def sound_pixel(o: Observation) -> Observation:
+    """The record, without its pixel when that is of no image (NO_PIXEL): saved without it rather than refused."""
+    if all(v is None or abs(v) < NO_PIXEL for v in (o.pixel_x, o.pixel_y)):
+        return o
+    return replace(o, pixel_x=None, pixel_y=None, image_file="")
+
+
 #: The record's attributes by role, the names used when the settings do not map them.
 #: The form's (FormValues.building) word for a record taken off its building (「外す」); '' is not said.
 NO_BUILDING = "-"

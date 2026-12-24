@@ -26,7 +26,7 @@ from .candidates import candidates_json, candidates_of
 from .areas import AreaStoreConfig, ObsArea, used
 from .class_ids import ClassMark
 from .flows import now_ms, time_key
-from .model import Observation, ObservationStoreConfig, kept_quantity
+from .model import Observation, ObservationStoreConfig, kept_quantity, sound_pixel
 from .parts import PartTableConfig, PartValue, plan_json, plan_of, value_of, values_json, values_of
 from .scope import RecordQuery, envelope, kind_condition, merged, time_condition
 from .size_match import LENGTH_SPEC, spec_number
@@ -857,6 +857,7 @@ class EsriObservationStore:
         return [replace(o, parts=read.get(o.id, ())) if read.get(o.id, ()) != o.parts else o for o in records]
 
     def _feature_of(self, o: Observation, types: dict[str, str], oid: str) -> dict[str, Any]:
+        o = sound_pixel(o)
         f = self.config.fields
         values = {
             f["id"]: o.id, f["imageId"]: o.image_id, f["imageName"]: o.image_name, f["imageTime"]: o.image_time,
@@ -1022,8 +1023,9 @@ class EsriObservationStore:
         attributes it does not have left out (a layer made before PIXEL_X・PIXEL_Y・IMAGE_FILE, 2026-11-19, SATELLITE, 2026-11-20,
         QUANTITY, 2026-11-24, BUILDING_ID, 2026-11-29, CLASS_ID・MEMBER_ID, 2026-12-01, READ_KIND, 2026-12-05, or
         SECURITY_LEVEL, 2026-12-23, SECURITY_CATEGORY, 2026-12-24),
-        so a record read back is the one saved (not 「ほかの人の記録」 changed since).
+        and a pixel of no image (sound_pixel), so a record read back is the one saved (not 「ほかの人の記録」 changed since).
         """
+        records = [sound_pixel(o) for o in records]
         types = self._layer.known_types()
         if types is None:
             # No table of parts: none kept.
