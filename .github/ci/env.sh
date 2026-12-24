@@ -78,9 +78,9 @@ pack() {
   sudo find /usr /etc /var/lib /var/cache/fontconfig "$HOME/.local" "$HOME/.cache/fontconfig" -xdev \
     \( -path /var/lib/apt -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/lib/systemd -o -path /var/lib/waagent \
        -o -path '/etc/passwd*' -o -path '/etc/shadow*' -o -path '/etc/group*' -o -path '/etc/gshadow*' -o -path '/etc/sub[ug]id*' \
-       -o -path /etc/hosts -o -path /etc/hostname -o -path /etc/resolv.conf -o -path /etc/machine-id \) -prune \
+       -o -path /usr/share/doc -o -path /usr/share/man -o -path /etc/hosts -o -path /etc/hostname -o -path /etc/resolv.conf -o -path /etc/machine-id \) -prune \
     -o -cnewer "$MARK" ! -type s -print0 |
-    sudo tar --null --no-recursion -T - -C / -I 'zstd -T0 -6' -cf - > "$1"
+    sudo tar -C / --no-recursion -I 'zstd -T0 -3' -cf - --null -T - > "$1"
   ls -lh "$1"
 }
 

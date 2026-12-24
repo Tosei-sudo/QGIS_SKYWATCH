@@ -75,6 +75,16 @@ jobs:
           path: ~/ci-env.tar.zst
           key: ${{ steps.env.outputs.key }}
 
+      # pytest は、テストを初めて読むときに assert を書き直した .pyc を作る（500 ファイルで約 30 秒）。main の前の実行のものを
+      # 使う（中身のハッシュで見分けるので、変わったファイルだけ作り直される）
+      - name: 書き直し済みのテスト（.pyc）を取ってくる
+        id: pyc
+        uses: actions/cache/restore@v6
+        with:
+          path: mikage/tests/__pycache__
+          key: ${{ steps.env.outputs.key }}-pyc-${{ hashFiles('mikage/tests/*.py') }}
+          restore-keys: ${{ steps.env.outputs.key }}-pyc-
+
       - name: 画面の部品と文字の環境
         # テストが手元と違う結果になったときに見比べるため
         run: |
@@ -175,6 +185,13 @@ jobs:
             grep -E '^(FAILED|ERROR) mikage/' second.log | sed -E 's/^/- /'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
+
+      - name: 書き直し済みのテスト（.pyc）を残す
+        if: always() && steps.pyc.outcome == 'success' && steps.pyc.outputs.cache-hit != 'true' && matrix.shard == 1 && github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: mikage/tests/__pycache__
+          key: ${{ steps.pyc.outputs.cache-primary-key }}
 
       - name: ログを残す
         if: failure() || cancelled()
