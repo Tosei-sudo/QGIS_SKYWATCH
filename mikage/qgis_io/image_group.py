@@ -5,7 +5,7 @@ files open together goes into a group of its own (catalog_io.add_record_layers).
 goes to it (◀ ▶), that group is chosen rather than one of its files, so 画像補正 and 位置ずらし take all of its files
 (they take the rasters under the group chosen: enhance_group, ui/shift.py).
 
-Its first layer is made the active one just before: what follows the active layer (観測記録, AI 結果) goes to the
+Its first layer is made the active one just before: what follows the active layer (観測記録) goes to the
 image as before, and stays on it while the group is chosen (QGIS has no active layer then). Without the layer panel
 (tests' stand-in for QGIS), the first layer stays the one chosen.
 

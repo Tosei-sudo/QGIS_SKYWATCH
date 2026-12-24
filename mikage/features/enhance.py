@@ -117,7 +117,7 @@ class Enhance(Feature):
         # 「クイック幾何補正」: the active image put where it is, for the terrain (DEM) and landmarks dragged to their places.
         geo = self.entry("geo_fix", "クイック幾何補正", name="SatObsGeoFix")
         host.geo_fix = LayerFix(self.iface, geo, host.geo_fix_keeper,
-                                lambda: host.ports.observations() if host.allows(tr("観測記録")) else None, self.window())
+                                lambda: host.ports.observations() if host.allows("observations.record") else None, self.window())
         # 「この画像の向きで SAR シミュレーション」: every image's right-click (the dock says when its file has no direction).
         if "SatObsSarSim" in self.docks:
             host.sar_sim_action = QAction(icon("sar_sim"), tr("この画像の向きで SAR シミュレーション"), self.window())

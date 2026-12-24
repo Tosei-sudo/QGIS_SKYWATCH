@@ -38,11 +38,15 @@ class RecordsPart:
         return False if clicked is everything else True if clicked is deleted else None
 
     def roles_changed(self) -> None:
-        """「この PC の記録を消去…」 (cannot be undone): the administrators' (core/roles.py); 「分類体系の編集…」 as its dock."""
+        """
+        「この PC の記録を消去…」 (cannot be undone): the administrators' (core/roles.py); 「分類体系の編集…」 as its dock;
+        recording for those who record (look_only.py).
+        """
         self.clear_button.setVisible(self.allows("observations.clear"))
         self.taxonomy_button.setVisible(self.edit_taxonomy is not None and self.allows("分類体系の編集"))
         self._ai_drawn, self._ai_kept = -1, None  # whether the AI results can be recorded
-        self._ai_changed()
+        self._render_look_only()
+        self.render()
 
     def clear_local(self, deleted_only: Optional[bool] = None) -> Optional[tuple[int, int]]:
         """Removes the local records for good, after asking (`deleted_only` given: without asking)."""
@@ -457,6 +461,8 @@ class RecordsPart:
         """「分類なしの記録」: those kept without a class, over every image, to give each its class (one window per session)."""
         from ..unclassed_dialog import UnclassedDialog
 
+        if self.refused():
+            return None
         if self._unclassed is None:
             self._unclassed = UnclassedDialog(self, self)
         self._unclassed.show_again()

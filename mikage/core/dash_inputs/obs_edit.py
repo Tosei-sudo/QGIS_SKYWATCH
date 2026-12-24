@@ -18,7 +18,7 @@ from ..obs.api import RecordQuery, kind_of, path_of
 from .common import Ask, InputError, field_of, text, wrote
 
 LABEL = "観測記録の直し"
-FEATURE = "観測記録"
+FEATURE = "observations.record"
 #: Records changed at once at most (the dock's 一括編集 has no limit; a page's choice should be a handful).
 MOST = 500
 #: What may be set (the page sends only those it changes).

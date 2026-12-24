@@ -45,7 +45,7 @@ OPENS = {"ShowObservations": "SatObsObservations", "ShowCatalog": "SatObsImageCa
 
 #: The keys of a feature some roles only use (core/roles.FEATURES): off while the roles in use do not have it.
 FEATURES = {
-    "ShowObservations": "観測記録", "NextImage": "観測記録", "PreviousImage": "観測記録", "ToggleRecording": "観測記録",
+    "ShowObservations": "観測記録", "NextImage": "観測記録", "PreviousImage": "観測記録", "ToggleRecording": "observations.record",
     "ToggleMarks": "観測記録",
 }
 

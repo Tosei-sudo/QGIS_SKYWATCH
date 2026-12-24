@@ -72,6 +72,7 @@ from .obs_dock.alerts import AlertsPart
 from .obs_dock.images import ImagesPart
 from .obs_dock.in_view import InViewPart
 from .obs_dock.lineup import LineupPart
+from .obs_dock.look_only import LookOnlyPart
 from .obs_dock.modes import ModesPart
 from .obs_dock.map_input import MapInputPart
 from .obs_dock.outside import OutsidePart
@@ -99,7 +100,7 @@ def read_something(said: Optional[str]) -> bool:
 
 class ObservationDock(
         AiPart, AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, OneThingPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
-        ThingRemovalPart, DraftsPart, ViewPart, InViewPart, OverlayPart, OwnershipPart, PluginDock):
+        ThingRemovalPart, DraftsPart, ViewPart, InViewPart, OverlayPart, OwnershipPart, LookOnlyPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
     #: A message of the book, from any thread (shown on this one).
@@ -1111,7 +1112,7 @@ class ObservationDock(
         self.deleted_check.toggled.connect(lambda _on: self.render())
         lv.addWidget(self.deleted_check)
         manage.addWidget(look)
-        out = QGroupBox(tr("出力"))
+        self.output_box = out = QGroupBox(tr("出力"))
         line = FlowLayout()
         QVBoxLayout(out).addLayout(line)
         line.addWidget(self._button(tr("報告書…"), tr("期間・分類・確度で絞って報告書を作成（保存・印刷）"), self.open_report))
@@ -1125,7 +1126,8 @@ class ObservationDock(
         self.observer_input = QLineEdit(settings.recorder_shown())
         self.observer_input.setToolTip(tr("記録に付ける名前。既定は Windows のユーザー名。空欄にするとユーザー名に戻る"))
         self.observer_input.editingFinished.connect(self._observer_typed)
-        sf.addRow(tr("記録者"), self.observer_input)
+        self.observer_label = QLabel(tr("記録者"))
+        sf.addRow(self.observer_label, self.observer_input)
         # Opt-out (tsudo 2026-12-15: 「表示範囲の観測記録だけを出す方法があってもいいかも」「設定の中にオプトアウトで」).
         self.in_view_check = QCheckBox(tr("一覧は地図の表示範囲の記録だけ"))
         self.in_view_check.setToolTip(tr("オン（最初）のとき、「記録」タブの一覧は地図に見えている範囲の記録・前後の画像の対象物・不可範囲だけを表示し、"
@@ -1183,6 +1185,7 @@ class ObservationDock(
         key(self, "ObsMarks", "観測記録（ドック内）: 地図の印の表示・非表示", "H", self.toggle_marks)
         key(self, "ObsStamp", "観測記録（ドック内）: 連続（見本で続けて記録）", "S", lambda: self.stamp_button.setChecked(not self.stamp_button.isChecked()))
         key(self, "ObsRow", "観測記録（ドック内）: 並べる（見本を列・格子に）", "G", lambda: self.row_button.setChecked(not self.row_button.isChecked()))
+        key(self, "ObsNextFound", "観測記録（ドック内）: AI の次の要確認へ", "N", lambda: self.next_found() if self._ai_lists() else None)
         key(self, "ObsUndoMany", "観測記録（ドック内）: 連続・並べるの 1 つ取り消し、不可範囲の頂点の 1 点戻し", "Backspace",
             lambda: self.area_undo() if self.area_mode else self.many.undo() if self.many.mode else None)
         key(self, "ObsRowMore", "観測記録（ドック内）: 並べる数を 1 つ増やす", "+", lambda: self.many.step(1))

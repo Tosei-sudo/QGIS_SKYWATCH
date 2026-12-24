@@ -89,7 +89,7 @@ AREAS = {
                 "SatObsSarSim"),
     "#38bdf8": ("SatObsImagingPlan", "SatObsSatellitePass", "SatObsSight", "SatObsRequests", "SatObsPlanFiles", "SatObsSchedule",
                 "SatObsPlaceSchedule", "SatObsCloud"),
-    "#a78bfa": ("SatObsObservations", "SatObsTaxonomy", "SatObsMoving", "SatObsAiResults", "SatObsEvents", "SatObsReferences",
+    "#a78bfa": ("SatObsObservations", "SatObsTaxonomy", "SatObsMoving", "SatObsEvents", "SatObsReferences",
                 "SatObsBuildings", "SatObsOrganizations"),
     "#fbbf24": ("SatObsDashboard", "SatObsAnalysis", "SatObsDataChat"),
 }

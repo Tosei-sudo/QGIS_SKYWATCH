@@ -280,7 +280,7 @@ def output_source(output: Any) -> Optional[AiResultSource]:
 
 def result_sources(config: Any) -> list[AiResultSource]:
     """
-    Where the dock 「AI 結果」 reads: `aiResultSources`, then the
+    Where the AI results of 観測記録 are read: `aiResultSources`, then the
     `detectionOutputs` tables not already among them (a label taken is given
     「（転記先）」).
     """

@@ -52,7 +52,7 @@ class FormPart:
         Opens the form for a new record at a place, a record to change, or a thing carried over. `found`: the AI result
         there (core/ai_results.ImportEntry): what it says filled in, its AI columns kept with the record (ui/obs_dock/ai.py).
         """
-        if self.book is None:
+        if self.book is None or self.refused():
             return
         if self.measuring:
             self._clear_points()
@@ -369,6 +369,12 @@ class FormPart:
             self.set_active(False)
 
         opened_with = found
+        go_on = self._judged([found.tag]) if found is not None else None  # 「次の要確認へ」 goes on by itself (ui/obs_dock/ai.py)
+
+        def kept(record) -> None:
+            self.many.use_record(record)
+            if go_on is not None:
+                go_on()
 
         def lost(message: str) -> None:
             # Not saved (the network, the token, a conflict): the form comes back as it was typed.
@@ -385,10 +391,10 @@ class FormPart:
             held = self.hold(lambda b: b.hold_submit(lon, lat, values, present, editing, source, draft=draft or None, unseen=unseen,
                                                      image=target, found=found))
             if held is not None:
-                self.many.use_record(held.record)
+                kept(held.record)
             return
         self.do(self.tr("記録"), lambda b: b.submit(lon, lat, values, present, editing, source, draft=draft or None, unseen=unseen, image=target, found=found),
-                lambda saved: lost(self.status.text()) if saved is None else self.many.use_record(saved), watch=True, failed=lost)
+                lambda saved: lost(self.status.text()) if saved is None else kept(saved), watch=True, failed=lost)
 
     def _a_class(self, kind: str) -> str:
         """A kind to put in the form by itself ('' when the classification does not have it: chosen by the person)."""

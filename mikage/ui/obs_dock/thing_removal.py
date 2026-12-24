@@ -49,6 +49,8 @@ class ThingRemovalPart:
 
     def delete_key(self) -> Any:
         """Delete in the list: the records chosen (選んだ記録を削除); with only white rows chosen, their things (対象物ごと削除)."""
+        if self.refused():
+            return None
         if self.selected_records():
             return self.remove_selected()
         if self.chosen_things():

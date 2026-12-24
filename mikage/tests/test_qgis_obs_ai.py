@@ -263,6 +263,105 @@ def test_who_does_not_record_ai_results_sees_them_only(second, monkeypatch):
     assert (o.lon, o.ai) == (ship.lon, None)
 
 
+def test_those_who_train_the_ai_only_look(second, monkeypatch):
+    """AI 学習の担当 (tsudo 2026-12-24): the records and the AI results are there to be seen, nothing records, changes or deletes."""
+    from qgis.PyQt.QtWidgets import QAbstractButton
+
+    from mikage.core import roles
+
+    _p, dock, ship, near, _far = second
+    monkeypatch.setattr(dock, "allows", lambda feature: roles.allows(feature, ["TRAINER"]))
+    dock.roles_changed()
+    assert wait_for(lambda: settled(dock)) and dock.looks_only
+    shown = rows(dock)
+    d3 = key_of(dock, "d-3")
+    assert shown[f"c:{ship.object_id}"] == ("第一丸", "AI 一致 0.90・9 m", []) and shown[d3] == ("AI 新規", "外部AI 0.80", [])
+    dock.show_row(f"c:{ship.object_id}")
+    APP.processEvents()
+
+    def buttons() -> set:
+        return {b.text() for b in dock.findChildren(QAbstractButton) if b.isVisibleTo(dock) and b.text()}
+
+    assert buttons() == {"◀", "▶", "画像", "AI", "ビュー"}
+    assert dock.unclassed_button.isHidden() and dock.open_unclassed() is None
+    dock.ai_menu.aboutToShow.emit()
+    assert dock.ai_train_action.isVisible() and dock.ai_next_action.isVisible() and not dock.ai_carry_action.isVisible()
+
+    # However it is asked (a key, a mark on the map, a list's double click, another window): said why, and nothing recorded.
+    before = [(o.id, o.updated_at) for o in dock.book.records]
+    dock.set_active(True)
+    assert not dock.active and "観測記録" in dock.status.text()
+    dock.set_area_mode(True)
+    dock.set_many_mode("stamp")
+    dock.open_form(139.7, 35.6)
+    dock.open_carried(near)
+    dock.open_found(d3[2:])
+    assert not dock.area_mode and not dock.many.mode and dock.pending is None and not dock.form.isVisible()
+    dock.carry_all()
+    dock.record_new(ask=False)
+    dock.reject_found([d3[2:]])
+    dock.remove([ship])
+    assert [(o.id, o.updated_at) for o in dock.book.records] == before and not dock.book.areas
+
+    # The flow of a thing is there to be looked at (its row's only button), a record's double click opens no form.
+    dock.step(-1)
+    assert wait_for(lambda: dock.book.current.id == "IMG1" and settled(dock))
+    [record] = [k for k, v in rows(dock).items() if v[0] == "第一丸"]
+    assert rows(dock)[record][2] == ["流れ"]
+    press(dock, record, "流れ")
+    dock._row_double_clicked(dock._row_keys.index(record), 0)
+    assert dock.pending is None and buttons() == {"◀", "▶", "画像", "AI", "ビュー", "×"}
+
+    # The one who records again: as before.
+    monkeypatch.setattr(dock, "allows", lambda feature: roles.allows(feature, ["TRAINER", "OBSERVER"]))
+    dock.roles_changed()
+    assert "クリック記録" in buttons() and "すべて継続" not in buttons() and not dock.looks_only
+
+
+def test_recording_ends_when_the_role_goes(second, monkeypatch):
+    _p, dock, _ship, near, _far = second
+    dock.set_active(True)
+    dock.open_carried(near)
+    assert dock.active and dock.pending is not None
+    monkeypatch.setattr(dock, "allows", lambda feature: feature != "observations.record")
+    dock.roles_changed()
+    assert not dock.active and dock.pending is None and dock.record_button.isHidden()
+
+
+def test_the_next_one_to_look_at_comes_once_one_is_judged(second):
+    """N: the least sure result; recorded or continued there, the next comes by itself (tsudo 2026-12-24)."""
+    _p, dock, ship, _near, _far = second
+    dock.feed.set_sure(0.95)
+    assert wait_for(lambda: settled(dock))
+    d3 = key_of(dock, "d-3")
+    dock.next_found()
+    assert dock._chosen_rows()[0] == {d3}
+    # Continued as one of the things: on to the one matched, which 「継続」 records where the AI found it; none left then.
+    dock.continue_found(d3[2:], _near.object_id)
+    assert wait_for(lambda: dock._chosen_rows()[0] == {f"c:{ship.object_id}"})
+    press(dock, f"c:{ship.object_id}", "継続")
+    assert wait_for(lambda: dock.status.text() == "要確認の AI の結果なし")
+    assert len([o for o in living(dock.book.records) if o.image_id == "IMG2"]) == 2
+
+
+def test_the_dock_comes_with_the_results_and_the_map_chooses_in_the_list(second):
+    _p, dock, ship, _near, _far = second
+    [layer] = dock.feed.layers
+    ids = {f["result_id"] if "result_id" in f.fields().names() else f.id(): f.id() for f in layer.getFeatures()}
+    assert len(ids) == 2
+    layer.selectAll()
+    assert dock._chosen_rows()[0] == {f"c:{ship.object_id}", key_of(dock, "d-3")}
+    # Chosen in the list: chosen in the layer.
+    dock.show_row(key_of(dock, "d-3"))
+    assert wait_for(lambda: layer.selectedFeatureCount() == 1)
+    # A row of no result lets go of it; what the person chose in the layer stays for such a row.
+    dock.table.clearSelection()
+    assert wait_for(lambda: layer.selectedFeatureCount() == 0)
+    dock.hide()
+    dock.feed.arrived.emit()
+    assert not dock.isHidden()
+
+
 def test_nothing_of_the_ai_while_withheld(second):
     """判読の練習: the results would tell the answers."""
     p, dock, ship, _near, _far = second

@@ -1,5 +1,5 @@
 """
-AI: AI 結果, 「物体検出（AI）…」「AI 学習（物体検出）…」「教師データセットの作成…」, 「観測記録をピクセル座標で
+AI: the AI results of the image recorded on (shown by 観測記録), 「物体検出（AI）…」「AI 学習（物体検出）…」「教師データセットの作成…」, 「観測記録をピクセル座標で
 書き出す…」, the annotations' conversions, 「クリック抽出（AI）」, 「検出結果を DB へ転記…」 and 「AI 検出の精度評価…」.
 """
 from __future__ import annotations
@@ -9,11 +9,10 @@ from qgis.core import QgsProject
 from ..core.ai_results import result_sources
 from ..processing_provider import train_algorithm
 from ..qgis_io.ai_shift_io import AiShiftKeeper
-from ..ui.ai_results_dock import AiResultsDock
 from ..ui.ai_results_feed import AiResultsFeed
 from ..ui.segment_tool import SegmentTool
 from ..ui.transfer_dialog import TransferDialog
-from .base import DockSpec, Feature, close, tr
+from .base import Feature, close, tr
 
 
 def _layers() -> list:
@@ -31,7 +30,7 @@ class Ai(Feature):
         host.transfer_dialog = None
         #: The layers of the plugin's AI moved with their images (位置ずらし).
         host.ai_shift_keeper = None
-        #: The AI results of the image recorded on (ui/ai_results_feed.py), which 観測記録 and 「AI 結果」 show.
+        #: The AI results of the image recorded on (ui/ai_results_feed.py), which 観測記録 shows.
         host.ai_results = None
         host.ports.ai_results = lambda: host.ai_results
 
@@ -39,10 +38,6 @@ class Ai(Feature):
         # Before the docks: a layer of the plugin's AI follows its image from the start (the results are read once moved).
         self.host.ai_shift_keeper = AiShiftKeeper()
         self.host.ai_results = AiResultsFeed(self.iface, self.context, lambda: self.ports.observations(), self.host.allows)
-
-    def dock_specs(self) -> dict:
-        return {"SatObsAiResults": DockSpec("AI 結果", "ai_results", lambda: AiResultsDock(
-            self.host.ai_results, self.context, self.host.open_settings, self.window()))}
 
     def connect(self) -> None:
         # The training reads the records the observation dock read.

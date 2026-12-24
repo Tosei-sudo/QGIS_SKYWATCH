@@ -1,8 +1,8 @@
 """
-Active learning in the dock 「AI 結果」: the results the AI is least sure of
-come first (要確認); 「誤検出」 records a checked area around the result
-(nothing there), 「正」 records it as an observation, each going to the next
-one to look at; deleting the area takes a rejection back; training reads a
+Active learning in 観測記録: 「次の要確認へ」 goes to the result the AI is least
+sure of (要確認); 「誤検出」 records a checked area around the result (nothing
+there), 「記録」 records it as an observation, each going to the next one to
+look at; deleting the area takes a rejection back; training reads a
 rejection as a window of background around it; 「確認結果で追加学習」 opens
 the training on the image and the trained model that found the results.
 """
@@ -21,7 +21,7 @@ from qgis.core import (  # noqa: E402
     QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsRectangle, QgsVectorLayer,
 )
 
-from mikage.core.ai.review import is_rejection  # noqa: E402
+from mikage.core.ai.review import ACCEPTED, is_rejection, REJECTED_STATE, SURE, TO_REVIEW  # noqa: E402
 from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
 from mikage.core.obs.areas import ObsArea  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
@@ -33,32 +33,37 @@ from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_detection_results import (  # noqa: E402,F401 (the fixture)
     WGS84, detection_layer, open_image, plugin, ship_box,
 )
+from mikage.tests.test_qgis_obs_ai import settled  # noqa: E402
 
 
-def found(view):
-    return [(r.score, view.list.topLevelItem(i).text(7), view.list.topLevelItem(i).text(0)) for i, (_s, r) in enumerate(view.feed.rows)]
+def states(feed) -> list:
+    """The results as read: their score and what became of them."""
+    return [(r.score, feed.state(i)) for i, (_s, r) in enumerate(feed.rows)]
 
 
 def test_the_least_sure_first_and_the_judgements_kept(plugin, monkeypatch):
     p, iface, tmp_path = plugin
-    dock = p.api.ai_results
-    view = p.docks["SatObsAiResults"]
-    book = p.api.observation_dock.book
+    obs, feed = p.api.observation_dock, p.api.ai_results
+    book = obs.book
+    iface.mapCanvas().setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:3857"))
     image = open_image(tmp_path, "d1", "2026-10-01T01:00:00Z")
     iface.setActiveLayer(image)
-    dock.set_review_first(True)
-    assert dock.sure == 0.8
+    assert feed.sure == 0.8
     layer = detection_layer("d1.tif", [("boat", 0.9, ship_box(139.70, 35.60)), ("boat", 0.3, ship_box(139.65, 35.62)),
-                                       ("boat", 0.6, ship_box(139.66, 35.63)), ("boat", 0.85, ship_box(139.67, 35.64))])
+                                       ("boat", 0.6, ship_box(139.66, 35.63)), ("boat", 0.85, ship_box(139.67, 35.64)),
+                                       ("boat", 0.7, ship_box(139.68, 35.65))])
     QgsProject.instance().addMapLayer(layer)
-    assert wait_for(lambda: len(dock.rows) == 4)
-    assert found(view) == [(0.3, "要確認", ""), (0.6, "要確認", ""), (0.85, "", ""), (0.9, "", "")]
-    assert "要確認 2 件" in dock.status
-    # Choosing in the list still chooses the feature it is.
-    assert dock.next_to_review() == 0 and layer.selectedFeatureIds() == [2]
+    assert wait_for(lambda: len(feed.rows) == 5 and settled(obs))
+    assert states(feed) == [(0.9, SURE), (0.3, TO_REVIEW), (0.6, TO_REVIEW), (0.85, SURE), (0.7, TO_REVIEW)]
+    assert "要確認 3 件" in feed.status
 
-    dock.reject_rows([0], then=dock.next_to_review)
-    [area] = [a for a in book.areas if a.deleted_at is None]
+    def chosen() -> list:
+        """The scores of the results whose rows are chosen in the list."""
+        return [feed.rows[obs._ai_row(tag)][1].score for tag in obs._ai_chosen()]
+
+    # The least sure one: its row, and the feature it is.
+    assert obs.next_found() == 1 and chosen() == [0.3] and wait_for(lambda: layer.selectedFeatureIds() == [2])
+    [area] = obs.reject_found(obs._ai_chosen())
     # The wrong result in the area's AI columns (SOURCE 「AI誤検出」), the note left to the person (2026-11-27).
     assert is_rejection(area) and area.note == "" and area.unseen == "" and area.image_id == "d1.tif"
     assert (area.ai.source, area.ai.layer, area.ai.result_id, area.ai.score, area.ai.model) == ("AI誤検出", layer.name(), "2", 0.3, "港湾モデル")
@@ -67,46 +72,53 @@ def test_the_least_sure_first_and_the_judgements_kept(plugin, monkeypatch):
     wrong = ship_box(139.65, 35.62)
     wrong.transform(QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:3857"), WGS84, QgsProject.instance()))
     assert ring.contains(wrong) and ring.area() < wrong.area() * 5
-    assert found(view)[0] == (0.3, "", "誤") and dock.selected_rows() == [1]
-    assert "要確認 1 件・誤検出 1 件" in dock.status
+    # The next one to look at comes by itself.
+    assert wait_for(lambda: chosen() == [0.6]) and feed.state(1) == REJECTED_STATE
+    assert "要確認 2 件・誤検出 1 件" in feed.status
     # Not twice.
-    assert dock.reject_rows([0]) == [] and len(book.areas) == 1
+    assert feed.reject_rows([1]) == [] and len(book.areas) == 1
 
-    [o] = dock.accept_rows([1])
-    assert o.kind == "船舶" and len(living(book.records)) == 1
-    assert found(view)[1] == (0.6, "", "済")
-    assert dock.selected_rows() == [] and dock.next_to_review() is None and dock.status.startswith("要確認の結果なし")
+    # Looked at in the form, saved there: the next one as well.
+    obs.open_found(obs._ai_chosen()[0])
+    obs.submit()
+    assert wait_for(lambda: chosen() == [0.7]) and feed.state(2) == ACCEPTED
+    [o] = living(book.records)
+    assert o.kind == "船舶" and o.ai.score == 0.6
+    # One worked on beside it does not: the one looked at stays chosen until it is judged.
+    assert len(obs.record_found([feed.rows[3][1].tag])) == 1
+    APP.processEvents()
+    assert feed.state(3) == ACCEPTED and obs._ai_looking[0] == feed.rows[4][1].tag
+    # The last one: nothing left to look at.
+    [last] = obs.record_found([feed.rows[4][1].tag])
+    assert wait_for(lambda: obs.status.text() == "要確認の AI の結果なし") and obs._ai_looking is None
+    obs.remove([last])
 
-    # Read again: the judgements are the book's; the decided go last.
-    dock.load("d1.tif", again=True)
-    assert found(view) == [(0.85, "", ""), (0.9, "", ""), (0.6, "", "済"), (0.3, "", "誤")]
-    dock.set_sure(1.01)
-    assert [s for s, *_ in found(view)] == [0.85, 0.9, 0.6, 0.3] and found(view)[0][1] == "要確認"
+    # Read again: the judgements are the book's.
+    feed.load("d1.tif", again=True)
+    assert states(feed) == [(0.9, SURE), (0.3, REJECTED_STATE), (0.6, ACCEPTED), (0.85, ACCEPTED), (0.7, TO_REVIEW)]
+    feed.set_sure(1.01)
+    assert states(feed)[0] == (0.9, TO_REVIEW)
     # Deleting the checked area takes the rejection back.
     book.remove_areas([area])
-    dock.show_results()
-    assert found(view)[0] == (0.3, "要確認", "")
-    # Read as loaded, the list keeps its order.
-    dock.set_review_first(False)
-    assert [s for s, *_ in found(view)] == [0.9, 0.3, 0.6, 0.85]
-    # 「未取り込みをすべて取り込み」 leaves the wrong one out (and asks first only when there are many).
-    from mikage.ui import ai_results_dock
+    feed.show_results()
+    assert states(feed)[1] == (0.3, TO_REVIEW)
+    # 「新規を記録」 leaves the wrong one out (and asks first only when there are many).
+    from mikage.ui.obs_dock import ai
 
-    assert dock.reject_rows([1])
+    assert feed.reject_rows([1])
+    obs.set_list_in_view(False)  # (all of the image, not only what the map is zoomed to)
     asked = []
-    monkeypatch.setattr(ai_results_dock, "ask_no", lambda parent, title, text, **_k: asked.append(text) or False)
-    monkeypatch.setattr(ai_results_dock, "ASK_OVER", 1)
-    assert view.import_all() == [] and asked == ["未取り込み 2 件を観測記録に取り込み（誤検出は除外）"]
-    assert dock.import_rows([1]) == [] and "誤検出" in dock.status
-    saved = view.import_all(confirm=False)
-    assert len(saved) == 2 and len(living(book.records)) == 3
-    assert all(o.ai.score != 0.3 and o.note == "" for o in saved)
+    monkeypatch.setattr(ai, "ask_no", lambda parent, title, text, **_k: asked.append(text) or False)
+    monkeypatch.setattr(ai, "ASK_OVER", 1)
+    assert obs.record_new() == [] and asked == ["AI 新規 2 件を、新しい対象物として記録"]
+    assert feed.import_rows([1]) == [] and "誤検出" in feed.status
+    saved = obs.record_new(ask=False)
+    assert sorted(o.ai.score for o in saved) == [0.7, 0.9] and len(living(book.records)) == 4
 
 
 def test_training_opens_on_the_image_and_the_trained_model(plugin, monkeypatch):
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
-    view = p.docks["SatObsAiResults"]
     model = tmp_path / "harbour2.onnx"
     model.write_bytes(b"onnx")
     ai_prefs.remember_trained_model("harbour2", str(model))
@@ -119,7 +131,10 @@ def test_training_opens_on_the_image_and_the_trained_model(plugin, monkeypatch):
     fake = types.ModuleType("processing")
     fake.execAlgorithmDialog = lambda name, inputs: opened.append((name, inputs))
     monkeypatch.setitem(sys.modules, "processing", fake)
-    view.train_button.click()
+    obs = p.api.observation_dock
+    obs.ai_menu.aboutToShow.emit()
+    assert obs.ai_train_action.isVisible()
+    obs.ai_train_action.trigger()
     assert opened == [("mikage:train_detector", dock.training_inputs())]
 
 

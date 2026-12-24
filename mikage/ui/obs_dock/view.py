@@ -59,13 +59,15 @@ class ViewPart:
         many = bool(book and len(book.images) > 1)
         self.prev_button.setEnabled(many)
         self.next_button.setEnabled(many)
-        self.time_row.setVisible(image is not None and image.time is None)
-        self.satellite_row.setVisible(image is not None and not image.satellite and book.keeps_satellite())
+        records = not self.looks_only
+        self.time_row.setVisible(records and image is not None and image.time is None)
+        self.satellite_row.setVisible(records and image is not None and not image.satellite and book.keeps_satellite())
         self.image_select.setToolTip(plain_tip(self._image_tip(image)))
-        self.assignment_bar.show_image(image)
-        self.review_bar.show_image(image)
+        # 分担 and 画像の評価 are of those who record.
+        self.assignment_bar.show_image(image if records else None)
+        self.review_bar.show_image(image if records else None)
         self.reference_line.show_image(image)
-        self.image_event_button.setVisible(image is not None and self.context.config.events is not None)
+        self.image_event_button.setVisible(records and image is not None and self.context.config.events is not None)
         self.clear_button.setEnabled(bool(book and self.store_set and not self.store_set.remote and book.can_clear()))
         self.only.setEnabled(image is not None)
         self.list_button.setEnabled(book is not None)
@@ -146,8 +148,8 @@ class ViewPart:
             self.carry_all_button.setToolTip(tr("前後の画像の対象物（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"))
             self.absent_all_button.setText(tr("すべて{w}").format(w=word))
             self.absent_all_button.setToolTip(tr("前後の画像の対象物（白抜きの印）を、{a}。不可範囲内のものは除く").format(a=as_word))
-        self.carry_all_button.setVisible(bool(rest))
-        self.absent_all_button.setVisible(bool(rest))
+        self.carry_all_button.setVisible(bool(rest) and not self.looks_only)
+        self.absent_all_button.setVisible(bool(rest) and not self.looks_only)
 
     def _gaps_later(self, book, image) -> None:
         """
@@ -198,16 +200,16 @@ class ViewPart:
                            if carried or gaps or out_note else "")
         self._gaps_later(book, image)
         self._render_carry_buttons()
-        self.unseen_inside_button.setVisible(bool(hidden))
+        self.unseen_inside_button.setVisible(bool(hidden) and not self.looks_only)
         self.unseen_inside_button.setText(self.tr("不可範囲内 {n} 件を不可に").format(n=len(hidden)))
-        self.unseen_area_button.setVisible(book.keeps_unseen_areas())
+        self.unseen_area_button.setVisible(book.keeps_unseen_areas() and not self.looks_only)
         shown = book.records if self.deleted_check.isChecked() else self._once("living", book.living)
         here = sorted((o for o in shown if image and o.image_id == image.id), key=lambda o: o.object_name)
         objects = self._once("flows", book.flows)
         taxa = self._once("taxonomy", book.taxonomy)
         every = len([o for o in here if o.deleted_at is None])
         # 「自動位置補正」: an image open as a file, with things of the images before (to carry, or carried here).
-        self.lineup_button.setVisible(self.can_line_up(image, len(carried), every))
+        self.lineup_button.setVisible(not self.looks_only and self.can_line_up(image, len(carried), every))
         # What the form offers.
         # Things' names, then the known individuals' (and 「いずも（DDH-183）」 for each other name: chosen, its own name goes in).
         known = []
@@ -336,7 +338,7 @@ class ViewPart:
         with_parts = any(o.parts for o in here)
         extra = [""] if with_parts else []
         # 出どころ next to the name while there are AI results to read there (at the dock's usual width the rest is off to the right).
-        self._origin_from, self._origin_first = 6 if with_parts else 5, self._ai_lists()
+        self._origin_from, self._origin_first = 6 if with_parts else 5, self._ai_lists() and bool(self.feed.total)
         self._set_head(*self._laid([tr("対象物"), tr("種別"), tr("活動"), *([tr("可動部")] if with_parts else []), tr("長さ（× 幅）・向き"), tr("備考"),
                        tr("出どころ"), tr("記録者"), tr("更新"), ""]), rows=len(here) + len(carried) + len(found or []) + len(areas))
 
@@ -401,7 +403,8 @@ class ViewPart:
             every = len([o for o in book.records if o.image_id == (book.current.id if book.current else None) and o.deleted_at is None])
             self._row([tr("表示範囲に記録なし（この画像 {n} 件）。地図を動かすか縮小すると表示").format(n=every) if out_of_view else
                        tr("自分の記録なし。「自分の記録のみ」を外すと全員の記録を表示") if mine else
-                       tr("該当する記録なし（大分類の絞り込み中）") if self.class_filter else tr("記録なし。「クリック記録」を押して地図をクリック")])
+                       tr("該当する記録なし（大分類の絞り込み中）") if self.class_filter else tr("記録なし") if self.looks_only else
+                       tr("記録なし。「クリック記録」を押して地図をクリック")])
 
     def _laid(self, cells: list) -> list:
         """A row's cells (the list's names) in the order shown: 出どころ after the name while there are AI results."""
@@ -440,9 +443,10 @@ class ViewPart:
         """
         A row of the list chosen: its record (or the thing carried over) in the
         form, the map on it; something typed in another form asked about first
-        (操作性点検の再検証 R3), the same one kept as typed.
+        (操作性点検の再検証 R3), the same one kept as typed. For someone who only
+        looks (look_only.py): the map on it.
         """
-        if not self._form_holds(editing=editing, source=source):
+        if not self.looks_only and not self._form_holds(editing=editing, source=source):
             if not self._let_form_go(self.tr("「{n}」を開く").format(n=self._named(o))):
                 return
             self._ensure_active()
@@ -533,7 +537,8 @@ class ViewPart:
             if 0 <= row < self.steps_table.rowCount():
                 self.steps_table.selectRow(row)  # the flow was shown anew for the other image
             self._flash(o)
-            self.say(self.tr("{when} の画像へ移動。ダブルクリックでこの記録を編集").format(when=time_display.text(time_key(o))))
+            when = time_display.text(time_key(o))
+            self.say((self.tr("{when} の画像へ移動") if self.looks_only else self.tr("{when} の画像へ移動。ダブルクリックでこの記録を編集")).format(when=when))
 
     def _step_double_clicked(self, row: int, _col: int) -> None:
         steps = getattr(self, "_steps", [])

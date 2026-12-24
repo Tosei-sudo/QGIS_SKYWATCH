@@ -449,6 +449,8 @@ class ImagesPart:
         (image_order.bring_up; 操作性点検 10, tsudo 2026-11-23): the map shows
         the image the marks go on. The layer chosen stays chosen.
         """
+        if sip.isdeleted(self):
+            return  # the plugin turned off meanwhile
         book = self.book
         image = book.current if book else None
         if image is None or image.id != image_id or not image.file or not self.isVisible():

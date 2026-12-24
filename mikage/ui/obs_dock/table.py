@@ -184,7 +184,7 @@ class TablePart:
         return list(out.values())
 
     def _selection_changed(self) -> None:
-        rows = {i.row() for i in self.table.selectionModel().selectedRows()}
+        rows = {i.row() for i in self.table.selectionModel().selectedRows()} if not self.looks_only else set()
         self.bulk_button.setVisible(len(rows) > 1 and bool(self.selected_records()))
         self.remove_chosen_button.setVisible(len(rows) > 1 and bool(self.selected_records()))
         # 対象物ごと削除: the things of the rows chosen, a white row's (a thing of the images before) too.
@@ -213,6 +213,7 @@ class TablePart:
         """The map drawn again when what is chosen in the list is not what it shows."""
         if self._chosen_keys() != getattr(self, "_chosen_drawn", None):
             self.draw()
+            self._ai_choose()
 
     def _render_chosen_more(self) -> None:
         """「その他 ▾」 under the list: there while something in it can be done with the records chosen."""
@@ -389,5 +390,8 @@ class TablePart:
             return self.tr("数量は 1 以上の整数で入力（「{text}」は読み込み不可）").format(text=text.strip())
 
     def _small(self, *buttons: tuple) -> list[RowButton]:
-        """A row's buttons (text, tip, slot, and for a toggle like 「流れ」 whether it is pressed), painted in its last cell."""
-        return [RowButton(text, tip, slot, bool(on[0]) if on else None) for text, tip, slot, *on in buttons]
+        """
+        A row's buttons (text, tip, slot, and for a toggle like 「流れ」 whether it is pressed), painted in its last cell.
+        For someone who only looks, only the toggles: the others record, change or delete.
+        """
+        return [RowButton(text, tip, slot, bool(on[0]) if on else None) for text, tip, slot, *on in buttons if on or not self.looks_only]

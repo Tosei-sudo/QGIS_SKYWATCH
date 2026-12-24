@@ -50,9 +50,9 @@ ROLES: tuple[Role, ...] = (
     Role("PLANNER", "撮像計画の担当", frozenset({REQUEST, PLAN}), "撮像計画・撮像依頼・計画ファイルの出力と採否の入力・年間撮像上限・衛星・システムの障害情報"),
     Role("REQUESTER", "撮像を依頼する人", frozenset({REQUEST}), "撮像依頼の登録と、撮像予定（採否）の確認"),
     Role("OBSERVER", "観測記録の担当", frozenset({OBSERVE}),
-         "観測記録の記録・ほかの人の記録の確認・通報・分担・画像の評価・引き継ぎ・分類体系の編集・AI 結果の取り込み"),
+         "観測記録の記録・ほかの人の記録の確認・通報・分担・画像の評価・引き継ぎ・分類体系の編集・AI の結果の確認と記録"),
     Role("INTERPRETER", "画像判読", frozenset({OBSERVE}), "画像補正・影から高さ・スペクトルで判読して観測記録へ"),
-    Role("TRAINER", "AI 学習の担当", frozenset({TRAIN}), "教師データセットの作成・アノテーション変換・AI 学習"),
+    Role("TRAINER", "AI 学習の担当", frozenset({TRAIN}), "教師データセットの作成・アノテーション変換・AI 学習・精度評価と、観測記録と AI の結果を見る（記録はしない）"),
     #: (the records of the images are the answers taken: the observation dock too)
     Role("INSTRUCTOR", "判読練習の指導者", frozenset({INSTRUCT, OBSERVE}),
          "判読の練習の問題づくり（組織の画像と正解）と、みんなの成績・取り違えやすい種別の確認"),
@@ -93,7 +93,10 @@ FEATURES: dict[str, frozenset] = {
     #: 建物台帳: 建物の新規・編集・外形・出典の値に戻す・削除 (tsudo 2026-11-29: as 見通し's openings, 計画担当と判読担当).
     "building.edit": frozenset({PLAN, OBSERVE}),
     # 観測記録
-    "観測記録": frozenset({OBSERVE}),
+    #: (those who train look at the records and the AI results there, tsudo 2026-12-24)
+    "観測記録": frozenset({OBSERVE, TRAIN}),
+    #: 観測記録: recording, changing, deleting (without it the dock is only looked at, ui/obs_dock/look_only.py).
+    "observations.record": frozenset({OBSERVE}),
     "自分の記録…": frozenset({OBSERVE}),
     #: 可動部の状態 (the records' movable parts over a period; opened from 観測記録's book).
     "可動部の状態…": frozenset({OBSERVE}),
@@ -111,8 +114,7 @@ FEATURES: dict[str, frozenset] = {
     "分類体系の編集": frozenset({OBSERVE}),
     #: The classification from a table (as its editor's 「取り込み ▾」).
     "分類体系の取り込み…": frozenset({OBSERVE}),
-    "AI 結果": frozenset({OBSERVE, TRAIN}),
-    #: AI 結果: 観測記録へ取り込み・正・誤検出.
+    #: 観測記録's AI results: 記録・継続・誤検出.
     "ai_results.import": frozenset({OBSERVE}),
     #: 画像カタログ: 「ファイルなしで記録」.
     "catalog.record": frozenset({OBSERVE}),
@@ -125,7 +127,7 @@ FEATURES: dict[str, frozenset] = {
     "観測記録をピクセル座標で書き出す…": frozenset({TRAIN}),
     "AI 学習（物体検出）…": frozenset({TRAIN}),
     "AI 検出の精度評価…": frozenset({TRAIN}),
-    #: AI 結果: 「確認結果で追加学習…」.
+    #: 観測記録: 「AI ▾」の「確認結果で追加学習…」.
     "ai_results.train": frozenset({TRAIN}),
     # 判読練習の指導
     "判読の練習の問題を作成…": frozenset({INSTRUCT}),

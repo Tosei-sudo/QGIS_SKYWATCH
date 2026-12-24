@@ -64,7 +64,7 @@ def _spot(g: QgsGeometry, crs, kind: str, length=None) -> Optional[lineup.Spot]:
 def ai_spots(image_id: str, taxonomy: Sequence = (), project: Optional[QgsProject] = None) -> list[lineup.Spot]:
     """
     The AI results of an image where they are drawn (moved with it): the
-    「AI 結果」 dock's layers of it (external results, those above its lowest
+    layers of its external results (観測記録 draws them: those above its lowest
     score) and the layers of the plugin's own AI (物体検出, 似たもの, AI 抽出);
     the 種別 the classification gives a class, the long side as the length.
     """

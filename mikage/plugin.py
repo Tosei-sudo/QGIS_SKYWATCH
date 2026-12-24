@@ -65,7 +65,7 @@ MENU_GROUPS = [
     ("画像", ["画像カタログ", "通知", "新着画像（ブラウザ）", "関心地域・地点", "外部ソフトで開く…", None, "画像補正", "影から高さ", "スペクトル", "SAR シミュレーション", "移動体（AIS・ADS-B）", None, "スワイプ比較", "位置ずらし", "位置ずらしの解除", "クイック幾何補正"]),
     ("解析・処理", ["データ分析", "統合データ分析（ブラウザ）", "ミカゲと話す", "ダッシュボード", "可動部の状態…", None, "パンシャープン…", "クイックパンシャープン", "変化抽出（2 時期）…", "自動位置合わせ…", "土地被覆分類…", "簡易オルソ補正…", "CMYK を RGB に変換…", None,
                 "測地線バッファ…", "正距方位での重心…", "移動体と検出の照合…", None, "サーバー処理…"]),
-    ("AI", ["物体検出（AI）…", "クリック抽出（AI）", "AI 結果", "検出結果を DB へ転記…", None, "教師データセットの作成…", "観測記録をピクセル座標で書き出す…", "アノテーション変換（点→矩形）…", "アノテーション変換（教師データセット）…",
+    ("AI", ["物体検出（AI）…", "クリック抽出（AI）", "検出結果を DB へ転記…", None, "教師データセットの作成…", "観測記録をピクセル座標で書き出す…", "アノテーション変換（点→矩形）…", "アノテーション変換（教師データセット）…",
             "AI 学習（物体検出）…", "AI 検出の精度評価…"]),
     ("地図・レイヤー", ["背景地図", "設定ファイルのレイヤーを追加", "新規スクラッチレイヤー（テンプレート）…", "アペンド（既存レイヤーへ追加）…", None,
                    "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…"]),
@@ -80,7 +80,7 @@ DOCK_GROUPS = [
                                              "SatObsSchedule", "SatObsCloud"]),
     (Qt.DockWidgetArea.LeftDockWidgetArea, ["SatObsImageCatalog", "SatObsNotices", "SatObsInterests", "SatObsEnhance", "SatObsShadowHeight", "SatObsSpectral",
                                             "SatObsSarSim", "SatObsDashboard", "SatObsAnalysis", "SatObsDataChat"]),
-    (Qt.DockWidgetArea.RightDockWidgetArea, ["SatObsObservations", "SatObsTaxonomy", "SatObsMoving", "SatObsAiResults", "SatObsEvents",
+    (Qt.DockWidgetArea.RightDockWidgetArea, ["SatObsObservations", "SatObsTaxonomy", "SatObsMoving", "SatObsEvents",
                                              "SatObsReferences", "SatObsBuildings", "SatObsOrganizations"]),
     # A timeline: under the map, as wide as it (tsudo, 2026-11-14: 「複数地点は縦に並べ、横に時間が伸びる」).
     (Qt.DockWidgetArea.BottomDockWidgetArea, ["SatObsPlaceSchedule"]),
@@ -92,7 +92,7 @@ INITIAL_DOCKS = ("SatObsImageCatalog", "SatObsImagingPlan")
 DOCK_ORDER = (
     "SatObsImageCatalog", "SatObsImagingPlan", "SatObsRequests", "SatObsPlanFiles", "SatObsSchedule", "SatObsPlaceSchedule",
     "SatObsSatellitePass", "SatObsSight", "SatObsCloud", "SatObsObservations", "SatObsTaxonomy", "SatObsNotices", "SatObsInterests",
-    "SatObsEnhance", "SatObsShadowHeight", "SatObsSpectral", "SatObsSarSim", "SatObsMoving", "SatObsDashboard", "SatObsAiResults",
+    "SatObsEnhance", "SatObsShadowHeight", "SatObsSpectral", "SatObsSarSim", "SatObsMoving", "SatObsDashboard",
     "SatObsEvents", "SatObsReferences", "SatObsBuildings", "SatObsOrganizations", "SatObsAnalysis", "SatObsDataChat",
 )
 #: The map's right-click menu, at the point clicked (the features' entries by their text).

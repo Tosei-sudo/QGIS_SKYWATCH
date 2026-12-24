@@ -5,8 +5,8 @@ layers of points or polygons, by the image id), and what the plugin's own
 「物体検出（AI）」 found (its layers in the project); drawn on the map, matched
 with the things of the images before and after, and recorded as observations
 (観測記録), a polygon at its point inside with its long side as the length.
-What is listed is shown by 観測記録 (ui/obs_dock/ai.py) and, until it goes,
-by the dock 「AI 結果」 (ui/ai_results_dock.py): this holds no widget.
+What is listed is shown by 観測記録 in its own list and on its map
+(ui/obs_dock/ai.py): this holds no widget.
 
 A detection run shows its image's results here when its layer comes; the
 layer is the list's own (no copy): choosing there chooses here, and what the
@@ -62,7 +62,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
 from ..core import buildings as bl
 from ..core import roles
 from ..core.ai.api import DetectModelConfig
-from ..core.ai.api import SURE_SCORE, is_rejection, queue, rejected_tags, review_order, state_of
+from ..core.ai.api import SURE_SCORE, is_rejection, queue, rejected_tags, state_of
 from ..core.ai_results import (
     AiResult, AiResultSource, detected_kind, import_entry, kind_for, origin_for, recorded_tags, result_sources, result_tag, rules_for, same_run,
 )
@@ -83,8 +83,6 @@ from .class_choice import ask_class_names
 
 #: The edits of a detection layer that read its results again.
 EDITS = ("featureAdded", "featuresDeleted", "attributeValueChanged", "geometryChanged", "editingStopped")
-#: The list's orders: for review (要確認 first, least sure first), as read.
-ORDERS = ("確認優先（確信度の低い順）", "取得順")
 #: What AI_CONTINUATION says of a thing chosen by a person to be continued (not the one matched).
 BY_HAND = "選択継続"
 #: A table's point result is the one recorded from a detection layer this near (m).
@@ -187,8 +185,6 @@ class AiResultsFeed(QObject):
         self.version = 0
         #: Another dock draws the results on the map (観測記録): the layers' own labels are off.
         self.drawn_elsewhere = False
-        #: The things continued by the last results recorded (their names), by row.
-        self.saved_as: dict[int, str] = {}
         #: The rows of the plugin's own detection: the layer and the feature, by row.
         self.local_rows: dict[int, tuple[QgsVectorLayer, int]] = {}
         #: Another system's results as they came (where the image's file puts them), by tag, for those drawn moved with
@@ -241,11 +237,10 @@ class AiResultsFeed(QObject):
         self._building_asked: set[str] = set()
         self._building_task = None
 
-        # 確信度の下限, 確認不要の確信度 and the order as last set (入力の初期値の記憶).
+        # 確信度の下限 and 確認不要の確信度 as last set (入力の初期値の記憶).
         kept, review = last_inputs.read("ai_results"), last_inputs.read("ai_results_review")
         self.least = _score_in(kept.get("min_score"), 0.0, 1.0)
         self.sure = _score_in(review.get("sure"), SURE_SCORE, 1.01)
-        self.review_first = review.get("order") != ORDERS[1]
 
         project = QgsProject.instance()
         project.layersAdded.connect(self._layers_added)
@@ -285,16 +280,7 @@ class AiResultsFeed(QObject):
     def set_sure(self, score: float) -> None:
         """「確認不要の確信度」: results from it up are not 要確認 (kept for next time)."""
         self.sure = _score_in(score, SURE_SCORE, 1.01)
-        self._keep_review()
-
-    def set_review_first(self, on: bool) -> None:
-        """The order: 要確認 first, least sure first (`on`), or as read (kept for next time)."""
-        self.review_first = bool(on)
-        self._keep_review()
-
-    def _keep_review(self) -> None:
-        last_inputs.write("ai_results_review", {**last_inputs.read("ai_results_review"), "sure": self.sure,
-                                                "order": ORDERS[0 if self.review_first else 1]})
+        last_inputs.write("ai_results_review", {"sure": self.sure})
         self.show_results()
 
     # ---- the image ---------------------------------------------------------
@@ -443,7 +429,7 @@ class AiResultsFeed(QObject):
         self.say(_tr("画像 {id} を閉じたため、その結果の表示を終了").format(id=image_id))
 
     def _no_rows(self) -> None:
-        self.rows, self.local_rows, self.continued, self.recorded, self.saved_as, self.chosen = [], {}, {}, {}, {}, []
+        self.rows, self.local_rows, self.continued, self.recorded, self.chosen = [], {}, {}, {}, []
         self.problems = []
         self._matched_for = None
         self.version += 1
@@ -746,18 +732,13 @@ class AiResultsFeed(QObject):
         self.rows = [(source, r) for source, r, _w in read]
         self.local_rows = {row: where for row, (_s, _r, where) in enumerate(read) if isinstance(where, tuple)}
         self._places, self._seen = {}, {}
-        # Recorded or rejected (by the AI columns of the records and areas) before the order: the decided go last.
+        # Recorded or rejected (by the AI columns of the records and areas).
         self._expand_states()
-        if self.review_first:
-            # For review: what to look at first, least sure first.
-            read = [read[i] for i in review_order([r for _s, r, _w in read], self.imported, self.rejected, self.sure)]
-            self.rows = [(source, r) for source, r, _w in read]
-            self.local_rows = {row: where for row, (_s, _r, where) in enumerate(read) if isinstance(where, tuple)}
         per_source: list[tuple[AiResultSource, list[AiResult], list[int]]] = []
         for index, (source, _results, _error) in enumerate(found):
             rows = [row for row, (_s, _r, where) in enumerate(read) if not isinstance(where, tuple) and where == index]
             per_source.append((source, [self.rows[row][1] for row in rows], rows))
-        self.chosen, self.saved_as = [], {}
+        self.chosen = []
         self._match(tell=False)
         self._ask_buildings()
         self._replace_layers(per_source)
@@ -1093,11 +1074,6 @@ class AiResultsFeed(QObject):
 
     # ---- recording -----------------------------------------------------------
 
-    def unrecorded(self) -> list[int]:
-        """The rows neither recorded nor recorded as wrong."""
-        self._refresh_imported()
-        return [i for i, (_s, r) in enumerate(self.rows) if r.tag not in self.imported and r.tag not in self.rejected]
-
     @staticmethod
     def _own_placements(book, image_id: str) -> list:
         """How the image's own files place it (before any 位置ずらし); [] when not open."""
@@ -1234,8 +1210,7 @@ class AiResultsFeed(QObject):
     def mark_recorded(self, made: list[tuple[int, Any]], saved: list) -> int:
         """The rows of `made` (`entries`) recorded as `saved`; how many of them continue a thing."""
         here = {o.object_id for o in saved}
-        names = {row: e.carry.object_name for row, e in made if e.carry is not None and e.carry.object_id in here}
-        self.saved_as.update(names)
+        continued = sum(1 for _row, e in made if e.carry is not None and e.carry.object_id in here)
         # Not those left out (an individual recorded on the image already: book.add_many).
         kept = recorded_tags(saved)
         rows = {row for row, e in made if row < len(self.rows) and (e.ai is None or result_tag(e.ai.layer, e.ai.result_id) in kept)}
@@ -1244,7 +1219,7 @@ class AiResultsFeed(QObject):
             mark_imported(layer, rows)
         # What the rest may continue, without the things now in this image.
         self._match()
-        return len(names)
+        return continued
 
     # ---- 建物台帳: the building each result is in (段階 3) -------------------------------------
 
@@ -1284,6 +1259,7 @@ class AiResultsFeed(QObject):
             if s is not self.context.config.buildings:
                 return
             self.building_at.update(zip(tags, found))
+            self.version += 1
             self.placed.emit()
             # Those listed meanwhile are asked next.
             self._ask_buildings()
@@ -1309,24 +1285,6 @@ class AiResultsFeed(QObject):
         if not left and not wrong:
             return ""
         return _tr("・要確認 {n} 件・誤検出 {k} 件").format(n=left, k=wrong)
-
-    def next_to_review(self) -> Optional[int]:
-        """Chooses (and shows) the least sure result still to look at; None when none is left."""
-        todo = self.review_queue()
-        if not todo:
-            self.choose([])
-            self.say(_tr("要確認の結果なし") + self._review_text())
-            return None
-        self.choose([todo[0]])
-        self.zoom_to([todo[0]])
-        return todo[0]
-
-    def accept_rows(self, rows: list[int]) -> list:
-        """Records the chosen results as right (observations), then goes to the next one to look at."""
-        if not rows:
-            self.say(_tr("結果を選択"))
-            return []
-        return self.import_rows(rows, then=self.next_to_review)
 
     def reject_rows(self, rows: list[int], then: Optional[Callable[[], Any]] = None) -> list:
         """

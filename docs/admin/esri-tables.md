@@ -63,7 +63,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_EVENT`](#tbl_eventイベント) | ポリゴン（なしも可） | 書き込み | イベント（地震対応など） | `events.layer` |
 | [`TBL_EVENT_LINK`](#tbl_event_linkイベントの紐付け) | なし | 書き込み | イベントと画像・記録・依頼の紐付け | `events.links` |
 | [`TBL_AI_RESULT`](#tbl_ai_result外部-ai-の結果) | ポリゴンかポイント | 読み | 外部 AI の結果 | `aiResultSources[].url` |
-| [`TBL_DETECTION`](#tbl_detection検出結果の転記先) | ポリゴンかポイント | 書き込み | プラグインの物体検出の転記先（「AI 結果」でも読む） | `detectionOutputs[].url` |
+| [`TBL_DETECTION`](#tbl_detection検出結果の転記先) | ポリゴンかポイント | 書き込み | プラグインの物体検出の転記先（観測記録ドックの AI の結果としても読む） | `detectionOutputs[].url` |
 | [`TBL_PLACE_NAME`](#tbl_place_name地名検索) | ポイント（何でも可） | 読み | 地名検索（閉域） | `geocoders[]`（`type: "features"`） |
 | [`TBL_COUNTRY`](#tbl_country国) | ポリゴン | 読み | 国（通報の国コード・国名） | `alertReports.countries` |
 | [`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) | なし | 書き込み（「チーム…」。2026-11-23 から。それまでは読みだけ） | 撮像依頼のチームとメンバー（2026-11-11 に追加。レイヤー番号を変えないよう一覧の最後） | `requestStores[].groups` |
@@ -460,7 +460,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 
 ### `TBL_OBSERVATION_AREA`（不可範囲・誤検出）
 
-雲などで見えなかった範囲（不可範囲、`UNSEEN_REASON` に理由）と、ドック「AI 結果」で誤検出にした結果のまわり（`SOURCE` が `AI誤検出`）のポリゴン。`observationStores[].areas.fields`（既定は下の名前）。
+雲などで見えなかった範囲（不可範囲、`UNSEEN_REASON` に理由）と、観測記録ドックで誤検出にした AI の結果のまわり（`SOURCE` が `AI誤検出`）のポリゴン。`observationStores[].areas.fields`（既定は下の名前）。
 
 - 確認範囲（確認した範囲）は 2026-12-05 に廃止した（担当の完了で、画像全体を見たことにする）。`UNSEEN_REASON` も `SOURCE` の `AI誤検出` もない行（前からある確認範囲）は読まない。消すなら `DELETE FROM TBL_OBSERVATION_AREA WHERE UNSEEN_REASON IS NULL AND SOURCE IS NULL`（サービスを止めてから）。前からある `KIND`・`CLASS_ID` の列は使わない（残っていても動く）
 
@@ -485,7 +485,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `AI_DETECTED_AT` | AI検出日時 | `Date` | 検出した日時 | `aiDetectedAt` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | 範囲の機密区分（観測記録と同じ。画像の区分を自動で継ぐ）。無くても動く（2026-12-23 に追加） | `securityLevel` |
 
-AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION` まで）がない層には、ドック「AI 結果」から取り込めない・誤検出にできない（理由と足す列の名前を出す［E704］）。人の記録はそのまま保存できる。前からある記録の備考の印 `[AI:…]` は読まない（列へ移すときは [docs/arcgis-setup.md](../arcgis-setup.md#観測記録に-ai-の出どころの列を足す)）。
+AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION` まで）がない層には、AI の結果を記録できない・誤検出にできない（理由と足す列の名前を出す［E704］）。人の記録はそのまま保存できる。前からある記録の備考の印 `[AI:…]` は読まない（列へ移すときは [docs/arcgis-setup.md](../arcgis-setup.md#観測記録に-ai-の出どころの列を足す)）。
 
 ### `TBL_TAXONOMY`（分類体系）
 
@@ -660,7 +660,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_DETECTION`（検出結果の転記先）
 
-プラグインの物体検出の結果を転記するレイヤー（ポリゴンか、中心点を書くポイント）。`detectionOutputs[].fields` で指定（既定なし。書いた役割だけ書き込む）。`constants` で決まった値を書く属性（`SOURCE` など）も足せる。ドック「AI 結果」がこのレイヤーも画像 ID で読み、ほかの人の検出を確かめられる（`IMAGE_ID` が要る。読まないなら `"aiResults": false`。[AI 結果](../features/ai.md#ai-結果外部aiプラグイン内の物体検出)）。
+プラグインの物体検出の結果を転記するレイヤー（ポリゴンか、中心点を書くポイント）。`detectionOutputs[].fields` で指定（既定なし。書いた役割だけ書き込む）。`constants` で決まった値を書く属性（`SOURCE` など）も足せる。観測記録ドックがこのレイヤーも画像 ID で読み、ほかの人の検出を確かめられる（`IMAGE_ID` が要る。読まないなら `"aiResults": false`。[AI 結果](../features/ai.md#ai-結果外部aiプラグイン内の物体検出)）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |

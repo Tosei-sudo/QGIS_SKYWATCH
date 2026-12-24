@@ -85,7 +85,7 @@ def test_a_role_with_docks_in_windows_of_their_own_and_own_settings():
     page.notation.setCurrentIndex(page.notation.findData("mgrs"))
     page.accept()
     APP.processEvents()
-    assert open_names(plugin) == ["SatObsAiResults", "SatObsEnhance", "SatObsImageCatalog", "SatObsObservations", "SatObsTaxonomy"]
+    assert open_names(plugin) == ["SatObsEnhance", "SatObsImageCatalog", "SatObsObservations", "SatObsTaxonomy"]
     # Every dock in its own window, the closed ones too (so they open as windows later), within the screen.
     assert all(d.isFloating() for d in plugin.docks.values())
     shown = [plugin.docks[n].geometry().topLeft() for n in open_names(plugin)]
