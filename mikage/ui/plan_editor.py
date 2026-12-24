@@ -2,8 +2,9 @@
 「平面図の編集」 (分類体系の編集 ▸ 可動部, 作り直し 2026-12-01; tsudo 「プラグインで描く」; core/obs/parts.py): a class's
 plan drawn in the plugin, its front to the right.
 
-- 輪郭: from a template (船・航空機・車両・建物（四角）・なし), then its corners dragged; an edge double-clicked adds a
-  corner, a corner right-clicked (or chosen and Delete) is taken off.
+- 輪郭: from a template (船・航空機・車両・建物（四角）・なし), or drawn (ペン・四角・丸・多角形: ui/plan_outline.py, 2026-12-24) anew,
+  added to the outline there is (足す) or cut off it (削る); then its corners dragged; an edge double-clicked adds a corner,
+  a corner right-clicked (or chosen and Delete) is taken off.
 - 部品: drawn with 四角・丸・回る部品 (dragged: corner to corner, centre to edge, pivot to tip), then moved and sized by
   their handles; 複製 puts a copy beside one (ハッチ 1 → ハッチ 2), Delete takes it off.
 - 移動部品 (2026-12-23): its rail drawn from one end to the other; the part dragged along it is where it is drawn, the
@@ -12,7 +13,9 @@ plan drawn in the plugin, its front to the right.
   is recorded. A copy stands on the same rail, and what is changed of the rail is changed for all on it.
 - Each part's name, its states (a 状態の組 chosen, or typed: 開閉, 起伏, 上げ下げ…, and those the classification uses),
   their colours, one number; a part without states, not turning and without a number is a 目印 (not recorded).
-- 下絵: one of the class's reference photos kept locally, or a picture file, under the plan to trace (not saved).
+- 下絵: one of the class's reference photos kept locally, or a picture file, under the plan to trace (not saved); it stays where
+  it was laid while the outline is drawn on it.
+- 元に戻す・やり直し (Ctrl+Z, Ctrl+Y): every change of the outline and the parts, one by one.
 
 The parts keep their ids (a record's values are joined by them): a name changed, a part moved, are the same part.
 
@@ -26,13 +29,18 @@ import re
 from dataclasses import replace
 from typing import Optional, Sequence
 
-from qgis.PyQt.QtCore import QPointF, QRectF, Qt
-from qgis.PyQt.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap, QPolygonF, QTransform
+from qgis.PyQt.QtCore import QEvent, QPointF, QRectF, QSize, Qt
+from qgis.PyQt.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPen, QPixmap, QPolygonF, QTransform
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
-    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QScrollArea, QTableWidget,
-    QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
+    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QRadioButton, QScrollArea,
+    QSizePolicy, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
+
+try:  # Qt 6 moved QShortcut
+    from qgis.PyQt.QtGui import QShortcut
+except ImportError:
+    from qgis.PyQt.QtWidgets import QShortcut
 
 from . import theme
 from ..core.obs.api import (
@@ -40,8 +48,10 @@ from ..core.obs.api import (
     plan_json, stops_of,
 )
 from ..core.util import read_number
+from ..qgis_io.outline_io import ADD, APART, CUT, HOLE, NEW, NOTHING, OPEN, SAME, SPLIT, drawn_on
 from .docks import plain_label, plain_tip
 from .fit import fit_text
+from .plan_outline import BOX, CIRCLE, OUTLINE_TOOLS, PEN, POLYGON, OutlineDrawing
 from .plan_view import CHOSEN, OUTLINE, PlanView, _segment_distance
 
 #: The handles' size (px) and how near a press takes one.
@@ -56,6 +66,8 @@ DEFAULT_SIZE = {"rect": (48.0, 30.0), "circle": (14.0,), "turn": (50.0,), "rail"
 DEFAULT_ARM = (45.0, 90.0)
 #: How many plan units an arrow key moves a part (with Shift: 10).
 NUDGE = 1.0
+#: How many changes 元に戻す goes back.
+MOST_STEPS = 200
 
 
 def _split(text: str) -> list[str]:
@@ -77,7 +89,7 @@ class PlanCanvas(PlanView):
     """The editor's plan: drawn on (see the module). Its dialog keeps the plan; the canvas changes it and says so."""
 
     def __init__(self, dialog: "PlanEditorDialog"):
-        super().__init__(interactive=False, max_height=560, min_height=320)
+        super().__init__(interactive=False)
         self.dialog = dialog
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.tool = "select"
@@ -85,9 +97,27 @@ class PlanCanvas(PlanView):
         self.frame: tuple[float, float, float, float] = (0.0, 0.0, 300.0, 120.0)
         self.vertex = -1
         self._drag: Optional[dict] = None
+        #: What is being drawn of the outline (ui/plan_outline.py).
+        self.drawing = OutlineDrawing(self)
         self.underlay_pixmap: Optional[QPixmap] = None
         self.underlay_turn = 0
+        #: Where the 下絵 lies (plan units: its middle and its longer side): where the outline was when it was chosen.
+        self.underlay_at = (0.0, 0.0, 200.0)
+        #: The 下絵 as last drawn (its turn, its size), so that a large photo is not made small at every move of the pen.
+        self._underlay_drawn: Optional[tuple[int, QSize, QPixmap]] = None
         self.setMinimumWidth(480)
+        # As high as the window has room for (a plan only shown is as high as it needs): more to draw on, and it does not move
+        # under the pointer when the plan becomes higher.
+        self.setMinimumHeight(320)
+        self.setMaximumHeight(16777215)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+    def _fit_height(self) -> None:
+        """The window's (see above)."""
+
+    def dragging(self) -> bool:
+        """Whether something is being dragged (a change not done yet)."""
+        return self._drag is not None
 
     # ---- the frame and the shapes as drawn -------------------------------------------------------------------------
 
@@ -96,11 +126,14 @@ class PlanCanvas(PlanView):
         if self.plan is None:
             return
         boxes = [self.plan.bounds(), *(d.box() for d in self.dialog.diff.gone)]
+        if self.underlay is not None:
+            boxes.append(self.underlay_box())
         x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
         x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
-        pad = max(20.0, 0.12 * max(x1 - x0, y1 - y0))
+        # 足す draws past the outline: more room round it.
+        beside = self.drawing.active() and self.dialog.outline_mode() == ADD
+        pad = max(20.0, (0.4 if beside else 0.12) * max(x1 - x0, y1 - y0))
         self.frame = (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
-        self._fit_height()
         self.update()
 
     def _bounds(self):
@@ -129,19 +162,42 @@ class PlanCanvas(PlanView):
             bits.append(d.value_name)
         return [d.name, "／".join(bits)]
 
-    def paint_underlay(self, p: QPainter) -> None:
-        pix = self.underlay_pixmap
-        if pix is None or pix.isNull():
-            return
-        if self.underlay_turn:
-            pix = pix.transformed(QTransform().rotate(self.underlay_turn))
+    def set_underlay(self, pixmap: Optional[QPixmap], turn: int = 0) -> None:
+        """The 下絵 laid as long as the outline is now (None: taken off); it stays there while the outline is drawn on it."""
+        self.underlay = self.underlay_pixmap = pixmap if pixmap is not None and not pixmap.isNull() else None
+        self.underlay_turn = turn
+        self._underlay_drawn = None
         x0, y0, x1, y1 = self.dialog.outline_box()
-        a, b = self.to_px(x0, y0), self.to_px(x1, y1)
-        box = QRectF(a, b).normalized()
-        w = box.width()
-        h = w * pix.height() / max(1, pix.width())
+        self.underlay_at = ((x0 + x1) / 2, (y0 + y1) / 2, max(1.0, x1 - x0, y1 - y0))
+        self.refit()
+
+    def turn_underlay(self) -> None:
+        self.underlay_turn = (self.underlay_turn + 90) % 360
+        self.refit()
+
+    def underlay_box(self) -> tuple[float, float, float, float]:
+        """What the 下絵 covers (plan units)."""
+        cx, cy, longer = self.underlay_at
+        pw, ph = max(1, self.underlay_pixmap.width()), max(1, self.underlay_pixmap.height())
+        if self.underlay_turn % 180:
+            pw, ph = ph, pw
+        w, h = longer * pw / max(pw, ph), longer * ph / max(pw, ph)
+        return (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+
+    def paint_underlay(self, p: QPainter) -> None:
+        x0, y0, x1, y1 = self.underlay_box()
+        box = QRectF(self.to_px(x0, y0), self.to_px(x1, y1))
+        dpr = self.devicePixelRatioF()
+        size = QSize(max(1, round(box.width() * dpr)), max(1, round(box.height() * dpr)))
+        if self._underlay_drawn is None or self._underlay_drawn[:2] != (self.underlay_turn, size):
+            pix = self.underlay_pixmap
+            if self.underlay_turn:
+                pix = pix.transformed(QTransform().rotate(self.underlay_turn))
+            self._underlay_drawn = (self.underlay_turn, size, pix.scaled(
+                size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        pix = self._underlay_drawn[2]
         p.setOpacity(0.45)
-        p.drawPixmap(QRectF(box.center().x() - w / 2, box.center().y() - h / 2, w, h), pix, QRectF(pix.rect()))
+        p.drawPixmap(box, pix, QRectF(pix.rect()))
         p.setOpacity(1.0)
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
@@ -178,6 +234,7 @@ class PlanCanvas(PlanView):
             else:
                 p.drawLine(a, b)
                 p.drawEllipse(a, 5, 5)
+        self.drawing.paint(p)
         p.end()
 
     def _paint_base(self, p: QPainter) -> None:
@@ -289,9 +346,15 @@ class PlanCanvas(PlanView):
         pos = self._pos(event)
         self.setFocus()
         if event.button() == Qt.MouseButton.RightButton:
-            self._context(pos, event)
+            if self.drawing.points:
+                self.drawing.close()
+            else:
+                self._context(pos, event)
             return
         if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self.drawing.active():
+            self.drawing.press(pos)
             return
         at = self._plan_at(pos)
         if self.tool != "select":
@@ -324,6 +387,10 @@ class PlanCanvas(PlanView):
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt)
         pos = self._pos(event)
+        if self.drawing.active():
+            self.setCursor(Qt.CursorShape.CrossCursor)
+            self.drawing.move(pos)
+            return
         d = self._drag
         if d is None or self.plan is None:
             if self.plan is not None and self.tool == "select":
@@ -385,15 +452,23 @@ class PlanCanvas(PlanView):
                                  else replace(part, at=(px, py, length), rest=float(rest)))
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt)
+        if self.drawing.active():
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.drawing.release(self._pos(event))
+            return
         d, self._drag = self._drag, None
         if d is None or self.plan is None:
             return
         if d["kind"] == "new":
             self.dialog.add_drawn(self.tool, d["start"], d["now"])
             self.dialog.set_tool("select")
+        self.dialog.remember()
         self.refit()
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 (Qt)
+        if self.plan is not None and self.tool == POLYGON and event.button() == Qt.MouseButton.LeftButton:
+            self.drawing.close()
+            return
         if self.plan is None or self.tool != "select":
             return
         pos = self._pos(event)
@@ -433,6 +508,8 @@ class PlanCanvas(PlanView):
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt)
         key = event.key()
+        if self.drawing.key(key):
+            return
         if key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
             if self.vertex >= 0:
                 self.dialog.remove_vertex(self.vertex)
@@ -475,53 +552,13 @@ class PlanEditorDialog(QDialog):
         self.base = base.laid_out() if base is not None else None
         #: How the plan drawn differs from `base` now (nothing without one).
         self.diff = PlanDiff()
+        #: The outline and the parts after each change, and which of them is shown (元に戻す・やり直し).
+        self.steps: list[tuple[tuple, tuple]] = []
+        self.step = -1
         self.marks = {"added": (self.tr("追加"), "#1a7f37"), "changed": (self.tr("変更"), "#9a6700"), "gone": (self.tr("なし"), GONE)}
         layout = QVBoxLayout(self)
 
-        bar = QHBoxLayout()
-        bar.addWidget(QLabel(self.tr("輪郭のひな形")))
-        self.template_select = QComboBox()
-        for key, (label, _pts) in PLAN_TEMPLATES.items():
-            self.template_select.addItem(label, key)
-        self.template_select.setCurrentIndex(max(0, self.template_select.findData(template)))
-        bar.addWidget(self.template_select)
-        use = QPushButton(self.tr("この輪郭を適用"))
-        use.setToolTip(self.tr("輪郭をひな形に置き換える（部品はそのまま）"))
-        use.clicked.connect(self._use_template)
-        bar.addWidget(use)
-        bar.addSpacing(16)
-        self.tools = QButtonGroup(self)
-        self.tool_buttons: dict[str, QToolButton] = {}
-        for key, text, tip in (("select", self.tr("選択"), self.tr("部品・輪郭の角を選んで動かす（角のつまみで大きさ）")),
-                               ("rect", self.tr("□ 四角"), self.tr("ドラッグで四角い部品（ドア・ハッチ・ランプ）を描く")),
-                               ("circle", self.tr("○ 丸"), self.tr("中心から外へドラッグで丸い部品（砲塔の台座など）を描く")),
-                               ("turn", self.tr("／ 回転部品"), self.tr("回る中心から先端へドラッグで回る部品（ブーム・砲身・アンテナ）を描く")),
-                               ("rail", self.tr("⇔ 移動部品"), self.tr("レールの端から端へドラッグで、レールの上を動く部品（門型クレーン・移動屋根・スライド扉）を描く"))):
-            b = QToolButton()
-            b.setText(text)
-            b.setToolTip(tip)
-            b.setCheckable(True)
-            self.tools.addButton(b)
-            b.clicked.connect(lambda _on=False, k=key: self.set_tool(k))
-            self.tool_buttons[key] = b
-            bar.addWidget(b)
-        bar.addSpacing(16)
-        bar.addWidget(QLabel(self.tr("下絵")))
-        self.photo_select = QComboBox()
-        self.photo_select.setToolTip(self.tr("なぞるための写真（保存はされない）"))
-        self.photo_select.addItem(self.tr("なし"), None)
-        for i, (title, _pix) in enumerate(self.photos):
-            self.photo_select.addItem(title, i)
-        self.photo_select.addItem(self.tr("ファイルから…"), "file")
-        self.photo_select.currentIndexChanged.connect(self._photo_chosen)
-        bar.addWidget(self.photo_select)
-        turn = QToolButton()
-        turn.setText(self.tr("↻ 回転"))
-        turn.setToolTip(self.tr("下絵を 90° 回す"))
-        turn.clicked.connect(self._turn_photo)
-        bar.addWidget(turn)
-        bar.addStretch(1)
-        layout.addLayout(bar)
+        layout.addLayout(self._tool_rows())
         # An individual's: how it differs from its class's, and the outline made the class's again.
         self.base_box = QWidget()
         row = QHBoxLayout(self.base_box)
@@ -611,15 +648,17 @@ class PlanEditorDialog(QDialog):
         side.addWidget(self.form_scroll, 4)
         holder = QWidget()
         holder.setLayout(side)
-        holder.setFixedWidth(350)
+        holder.setFixedWidth(370)
         body.addWidget(holder)
         layout.addLayout(body, 1)
 
-        hint = QLabel(self.tr("部品はドラッグで動かし、角のつまみで大きさ（回る部品は先端で長さと置いたときの向き）。移動部品はレールの上を動き、レールの線をドラッグするとレールごと動く。"
-                              "輪郭・レールの角はドラッグ、線のダブルクリックで角を足し、右クリックで消す。←↑→↓ で少し動かす"))
-        hint.setWordWrap(True)
-        theme.tint(hint, "color: #57606a;")
-        layout.addWidget(hint)
+        self.hint = plain_label(QLabel())
+        self.hint.setWordWrap(True)
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        # As high for each tool's words as for the longest: the canvas stays where it is.
+        self.hint.setMinimumHeight(2 * self.fontMetrics().lineSpacing() + 4)
+        theme.tint(self.hint, "color: #57606a;")
+        layout.addWidget(self.hint)
         self.problem = plain_label(QLabel())
         theme.tint(self.problem, "color: #b91c1c;")
         self.problem.setWordWrap(True)
@@ -628,9 +667,130 @@ class PlanEditorDialog(QDialog):
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        for keys, slot in (("Ctrl+Z", self.undo), ("Ctrl+Y", self.redo), ("Ctrl+Shift+Z", self.redo)):
+            QShortcut(QKeySequence(keys), self, slot)
+        for edit in self.form_box.findChildren(QLineEdit):
+            edit.installEventFilter(self)
+        self.mode_buttons[NEW].setChecked(True)
         self.set_tool("select")
         self._render(refit=True)
         self.choose(next((p.id for p in self.parts if p.records()), self.parts[0].id if self.parts else ""))
+
+    def _tool_rows(self) -> QGridLayout:
+        """選択, and beside it a row for the outline's tools and one for the parts'."""
+        rows = QGridLayout()
+        rows.setHorizontalSpacing(12)
+        rows.setVerticalSpacing(6)
+        rows.setColumnStretch(2, 1)
+        self.tools = QButtonGroup(self)
+        self.tool_buttons: dict[str, QToolButton] = {}
+
+        def tool(key: str, text: str, tip: str) -> QToolButton:
+            b = QToolButton()
+            b.setText(text)
+            b.setToolTip(tip)
+            b.setCheckable(True)
+            self.tools.addButton(b)
+            b.clicked.connect(lambda _on=False: self.set_tool(key))
+            self.tool_buttons[key] = b
+            return b
+
+        def head(text: str) -> QLabel:
+            label = QLabel(text)
+            font = QFont(label.font())
+            font.setBold(True)
+            label.setFont(font)
+            return label
+
+        select = tool("select", self.tr("選択"), self.tr("部品・輪郭の角を選んで動かす（角のつまみで大きさ）"))
+        select.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        select.setMinimumWidth(self.fontMetrics().horizontalAdvance(select.text()) + 24)
+        rows.addWidget(select, 0, 0, 2, 1)
+
+        bar = QHBoxLayout()
+        bar.setSpacing(6)
+        self.template_select = QComboBox()
+        self.template_select.setToolTip(self.tr("輪郭をひな形に置き換える（部品はそのまま）"))
+        self.template_select.addItem(self.tr("ひな形…"), None)
+        for key, (label, _pts) in PLAN_TEMPLATES.items():
+            self.template_select.addItem(label, key)
+        self.template_select.activated.connect(self._use_template)
+        bar.addWidget(self.template_select)
+        bar.addSpacing(8)
+        for key, text, tip in ((PEN, self.tr("✎ ペン"), self.tr("一筆で囲んで輪郭を描く。離すと閉じて、角に整う")),
+                               (BOX, self.tr("□ 四角"), self.tr("角から反対の角へドラッグで輪郭を描く")),
+                               (CIRCLE, self.tr("○ 丸"), self.tr("中心から外へドラッグで輪郭を描く（円形のタンクなど）")),
+                               (POLYGON, self.tr("⬠ 多角形"), self.tr("クリックで頂点、ダブルクリックか右クリックで確定、Esc でやり直し"))):
+            bar.addWidget(tool(key, text, tip))
+        bar.addSpacing(8)
+        self.modes = QButtonGroup(self)
+        self.mode_buttons: dict[str, QRadioButton] = {}
+        for key, text, tip in ((NEW, self.tr("描き直す"), self.tr("描いた形を新しい輪郭にする（部品はそのまま）")),
+                               (ADD, self.tr("足す"), self.tr("描いた形を今の輪郭に足して 1 つにする（L 字の建物など）。重ねて描く")),
+                               (CUT, self.tr("削る"), self.tr("今の輪郭から、描いた形の分を切り取る（切り欠き）"))):
+            r = QRadioButton(text)
+            r.setToolTip(tip)
+            self.modes.addButton(r)
+            self.mode_buttons[key] = r
+            r.toggled.connect(lambda on: self._mode_chosen() if on else None)
+            bar.addWidget(r)
+        bar.addStretch(1)
+        self.undo_button, self.redo_button = QToolButton(), QToolButton()
+        for b, text, tip, slot in ((self.undo_button, self.tr("↶ 元に戻す"), self.tr("輪郭と部品の変更を 1 つ戻す（Ctrl+Z）"), self.undo),
+                                   (self.redo_button, self.tr("↷ やり直し"), self.tr("戻した変更をもう一度する（Ctrl+Y）"), self.redo)):
+            b.setText(text)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _on=False, slot=slot: slot())
+            bar.addWidget(b)
+        rows.addWidget(head(self.tr("輪郭")), 0, 1)
+        rows.addLayout(bar, 0, 2)
+
+        bar = QHBoxLayout()
+        bar.setSpacing(6)
+        for key, text, tip in (("rect", self.tr("□ 四角"), self.tr("ドラッグで四角い部品（ドア・ハッチ・ランプ）を描く")),
+                               ("circle", self.tr("○ 丸"), self.tr("中心から外へドラッグで丸い部品（砲塔の台座など）を描く")),
+                               ("turn", self.tr("／ 回転部品"), self.tr("回る中心から先端へドラッグで回る部品（ブーム・砲身・アンテナ）を描く")),
+                               ("rail", self.tr("⇔ 移動部品"), self.tr("レールの端から端へドラッグで、レールの上を動く部品（門型クレーン・移動屋根・スライド扉）を描く"))):
+            bar.addWidget(tool(key, text, tip))
+        bar.addSpacing(16)
+        bar.addWidget(QLabel(self.tr("下絵")))
+        self.photo_select = QComboBox()
+        self.photo_select.setToolTip(self.tr("なぞるための写真（保存はされない）。選んだときの輪郭の大きさに合わせて敷く"))
+        self.photo_select.addItem(self.tr("なし"), None)
+        for i, (title, _pix) in enumerate(self.photos):
+            self.photo_select.addItem(title, i)
+        self.photo_select.addItem(self.tr("ファイルから…"), "file")
+        self.photo_select.currentIndexChanged.connect(self._photo_chosen)
+        bar.addWidget(self.photo_select)
+        turn = QToolButton()
+        turn.setText(self.tr("↻ 回転"))
+        turn.setToolTip(self.tr("下絵を 90° 回す"))
+        turn.clicked.connect(self._turn_photo)
+        bar.addWidget(turn)
+        bar.addStretch(1)
+        rows.addWidget(head(self.tr("部品")), 1, 1)
+        rows.addLayout(bar, 1, 2)
+        return rows
+
+    def _mode_chosen(self) -> None:
+        """描き直す・足す・削る: said under the canvas, and its room (what is being drawn stays)."""
+        self._show_hint()
+        self.canvas.refit()
+
+    def _show_hint(self) -> None:
+        """How the tool chosen is used."""
+        tool = self.canvas.tool
+        words = {
+            "select": self.tr("部品はドラッグで動かし、角のつまみで大きさ（回る部品は先端で長さと向き）。移動部品はレールの上を動き、レールの線をドラッグするとレールごと動く。"
+                              "輪郭・レールの角はドラッグ、線のダブルクリックで角を足し、右クリックで消す。←↑→↓ で少し動かす"),
+            PEN: self.tr("輪郭を一筆で囲む。離すと始点とつながって閉じ、角に整う（角はあとから 1 つずつ直せる）"),
+            BOX: self.tr("輪郭の四角を、角から反対の角へドラッグで描く"),
+            CIRCLE: self.tr("輪郭の丸を、中心から外へドラッグで描く"),
+            POLYGON: self.tr("輪郭の頂点をクリック。ダブルクリック・右クリック・Enter・始点のクリックで確定、Backspace で 1 つ戻り、Esc でやり直し"),
+        }
+        how = {NEW: self.tr("今の輪郭と置き換わる"), ADD: self.tr("今の輪郭に重ねて描くと 1 つになる"), CUT: self.tr("今の輪郭から、描いた分がなくなる")}
+        text = words.get(tool, self.tr("平面図の上をドラッグで部品を描く（クリックだけなら決まった大きさ）。Esc で選択に戻る"))
+        self.hint.setText(f"{text}。{how[self.outline_mode()]}" if tool in OUTLINE_TOOLS else text)
 
     def _rail_form(self, form: QFormLayout) -> None:
         """A moving part's own rows: its rail's ends, length and named places, its arm (hidden for the other shapes)."""
@@ -706,6 +866,8 @@ class PlanEditorDialog(QDialog):
         self.canvas.set_chosen(self.chosen)
         self._render_list()
         self._check()
+        if not self.canvas.dragging():
+            self.remember()
 
     def _render_list(self) -> None:
         self.part_list.blockSignals(True)
@@ -744,20 +906,98 @@ class PlanEditorDialog(QDialog):
         self.problem.setVisible(bool(problems))
         return not problems
 
-    def _accept(self) -> None:
+    def _typed(self) -> None:
+        """What is typed in the form taken (its fields say so only when left)."""
         self._name_typed()
         self._states_typed()
         self._value_typed()
         self._rail_typed()
+
+    def _accept(self) -> None:
+        self._typed()
         if self._check():
             self.accept()
 
+    # ---- 元に戻す・やり直し ------------------------------------------------------------------------------------------
+
+    def remember(self) -> None:
+        """The plan as it is now, a step of its own when it is not the last one's (a drag: once let go)."""
+        now = (tuple(self.outline), tuple(self.parts))
+        if not 0 <= self.step < len(self.steps) or self.steps[self.step] != now:
+            self.steps = [*self.steps[:self.step + 1], now][-MOST_STEPS:]
+            self.step = len(self.steps) - 1
+        self.undo_button.setEnabled(self.step > 0)
+        self.redo_button.setEnabled(self.step < len(self.steps) - 1)
+
+    def undo(self) -> None:
+        """「元に戻す」: the change before (while a 多角形 is drawn, its last corner)."""
+        if self.canvas.dragging() or self.canvas.drawing.held or self.canvas.drawing.back():
+            return
+        self._typed()
+        self._go(self.step - 1)
+
+    def redo(self) -> None:
+        if not (self.canvas.dragging() or self.canvas.drawing.points):
+            self._typed()
+            self._go(self.step + 1)
+
+    def _go(self, step: int) -> None:
+        if not 0 <= step < len(self.steps):
+            return
+        self.step = step
+        outline, parts = self.steps[step]
+        self.outline, self.parts = list(outline), list(parts)
+        self.canvas.vertex = -1
+        if self._part() is None and self.base_part(self.chosen) is None:
+            self.chosen = ""
+        self._render(refit=True)
+        self.choose(self.chosen)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 (Qt)
+        """Ctrl+Z in a field of the form with nothing typed to take back is the plan's."""
+        if event.type() == QEvent.Type.ShortcutOverride and isinstance(obj, QLineEdit):
+            keys = QKeySequence.StandardKey
+            if (event.matches(keys.Undo) and not obj.isUndoAvailable()) or (event.matches(keys.Redo) and not obj.isRedoAvailable()):
+                event.ignore()
+                return True
+        return super().eventFilter(obj, event)
+
     # ---- the outline -----------------------------------------------------------------------------------------------
 
-    def _use_template(self) -> None:
+    def _use_template(self, _i: int = 0) -> None:
+        """「ひな形…」: the outline one of the templates'."""
         key = self.template_select.currentData()
-        self.outline = list(PLAN_TEMPLATES.get(key, PLAN_TEMPLATES["none"])[1])
+        self.template_select.setCurrentIndex(0)
+        if key is None:
+            return
+        self.outline = list(PLAN_TEMPLATES[key][1])
         self.canvas.vertex = -1
+        self._render(refit=True)
+
+    def outline_mode(self) -> str:
+        """How what is drawn of the outline is put on it (描き直す・足す・削る)."""
+        return next((k for k, r in self.mode_buttons.items() if r.isChecked()), NEW)
+
+    def outline_drawn(self, shape: Sequence[tuple[float, float]]) -> None:
+        """A shape drawn with one of the outline's tools (its corners) put on it, or why it cannot be said."""
+        how = self.outline_mode()
+        outline, why = drawn_on(self.outline, shape, how)
+        if why:
+            self.problem.setText({
+                OPEN: self.tr("囲まれた形がない（線で囲んで描く）"),
+                APART: self.tr("今の輪郭と離れているため、足せない（重ねて描く）"),
+                SPLIT: self.tr("輪郭が 2 つに分かれるため、削れない（輪郭は 1 つながりの形）"),
+                HOLE: self.tr("中に穴のある輪郭にはできない（輪郭は 1 本の線）"),
+                NOTHING: self.tr("輪郭が残らないため、削れない") if self.outline else self.tr("削る輪郭がない（「描き直す」で描く）"),
+                SAME: self.tr("今の輪郭の中なので、足しても変わらない") if how == ADD else self.tr("今の輪郭にかかっていないので、削っても変わらない"),
+            }[why])
+            self.problem.show()
+            return
+        self.outline = outline
+        self.canvas.vertex = -1
+        # Drawn anew, its corners are moved next; added to or cut, more may follow.
+        if how == NEW:
+            self.set_tool("select")
         self._render(refit=True)
 
     def move_vertex(self, i: int, at: tuple[float, float]) -> None:
@@ -781,9 +1021,15 @@ class PlanEditorDialog(QDialog):
     # ---- the parts ---------------------------------------------------------------------------------------------------
 
     def set_tool(self, key: str) -> None:
+        self.canvas.drawing.clear()
         self.canvas.tool = key
         for k, b in self.tool_buttons.items():
             b.setChecked(k == key)
+        self._show_hint()
+        self._check()  # what was said of the tool before is over
+        self.canvas.refit()
+        if key != "select":
+            self.canvas.setFocus()  # its keys (Esc, Enter, Backspace), not the window's
         self.canvas.setCursor(Qt.CursorShape.ArrowCursor if key == "select" else Qt.CursorShape.CrossCursor)
 
     def _free_name(self, stem: str) -> str:
@@ -1057,7 +1303,7 @@ class PlanEditorDialog(QDialog):
             self._clear_colors()
             gone = self.base_part(self.chosen)
             self.part_note.setText(self.tr("「{p}」はこの個体にない部品（分類の平面図にはある）").format(p=gone.name) if gone is not None
-                                   else self.tr("部品を選択、または上の □ ○ ／ ⇔ で描画"))
+                                   else self.tr("部品を選択、または上の「部品」の □ ○ ／ ⇔ で描画"))
             return
         self.name_input.setText(part.name)
         self.shape_label.setText(PART_SHAPES.get(part.shape, ""))
@@ -1163,14 +1409,10 @@ class PlanEditorDialog(QDialog):
             if pix.isNull():
                 self.photo_select.setCurrentIndex(0)
                 return
-            self.canvas.underlay_pixmap = pix
-        elif isinstance(data, int) and 0 <= data < len(self.photos):
-            self.canvas.underlay_pixmap = self.photos[data][1]
+            self.canvas.set_underlay(pix)
         else:
-            self.canvas.underlay_pixmap = None
-        self.canvas.underlay = self.canvas.underlay_pixmap
-        self.canvas.update()
+            self.canvas.set_underlay(self.photos[data][1] if isinstance(data, int) and 0 <= data < len(self.photos) else None)
 
     def _turn_photo(self) -> None:
-        self.canvas.underlay_turn = (self.canvas.underlay_turn + 90) % 360
-        self.canvas.update()
+        if self.canvas.underlay is not None:
+            self.canvas.turn_underlay()

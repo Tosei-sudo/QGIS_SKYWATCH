@@ -16,7 +16,10 @@ out only when all its surroundings are gap (half its length, at least
 MIN_REACH_M): one on the edge is still shown.
 
 The plugin reads the pixels (qgis_io/image_gaps.py), off the screen's
-thread; until a place is read, its thing is shown.
+thread; until a place is read, its thing is shown. When an image cannot be
+read, every thing is shown (tsudo 2026-12-24 「安全側に倒したいので、失敗時は
+すべて出す」): a read that failed once was taken for no data, and every record
+was left out until the image was read from another file (its COG made).
 """
 from __future__ import annotations
 
@@ -31,8 +34,12 @@ MIN_REACH_M = 10.0
 #: A place asked about: (longitude, latitude, how far around it in metres).
 Place = tuple
 #: Reads whether places lie wholly in an image's gap: (image id, places) → one answer each; None when the image
-#: cannot say (not open as a file here).
+#: cannot say (not open as a file here); GapsUnread when its pixels could not be read.
 GapReader = Callable[[str, Sequence[Place]], Optional[list]]
+
+
+class GapsUnread(RuntimeError):
+    """An image's pixels could not be read (its file, its place on the map): nothing is known of its gap. Why, as text."""
 
 
 def reach_of(o: Observation) -> float:
@@ -56,6 +63,8 @@ class GapMemory:
     def __init__(self) -> None:
         self._known: dict[str, dict[Place, bool]] = {}
         self._looks: dict[str, Any] = {}
+        #: The images whose pixels could not be read when last asked: why.
+        self._failed: dict[str, str] = {}
         self._lock = threading.Lock()
 
     def look(self, image_id: str, look: Any) -> bool:
@@ -64,6 +73,7 @@ class GapMemory:
             if image_id in self._looks and self._looks[image_id] == look:
                 return False
             self._looks[image_id] = look
+            self._failed.pop(image_id, None)
             return self._known.pop(image_id, None) is not None
 
     def keep_only(self, image_ids: Sequence[str]) -> None:
@@ -72,6 +82,7 @@ class GapMemory:
         with self._lock:
             for key in [k for k in self._looks if k not in ids]:
                 self._looks.pop(key, None)
+                self._failed.pop(key, None)
                 self._known.pop(key, None)
 
     def in_gap(self, image_id: str, o: Observation) -> bool:
@@ -90,9 +101,26 @@ class GapMemory:
         with self._lock:
             if look is not None and self._looks.get(image_id) != look:
                 return
+            self._failed.pop(image_id, None)
             known = self._known.setdefault(image_id, {})
             for p, f in zip(places, found):
                 known[p] = bool(f)
+
+    def fail(self, image_id: str, why: str, look: Any = None) -> None:
+        """
+        The image could not be read (`why`): what was known of its gap is forgotten, so every thing is shown until it is
+        read; nothing when the image's look changed meanwhile (`look` given).
+        """
+        with self._lock:
+            if look is not None and self._looks.get(image_id) != look:
+                return
+            self._known.pop(image_id, None)
+            self._failed[image_id] = why
+
+    def failed(self, image_id: str) -> str:
+        """Why the image could not be read when last asked ('' when it was, or was not asked)."""
+        with self._lock:
+            return self._failed.get(image_id, "")
 
     def look_of(self, image_id: str) -> Any:
         with self._lock:

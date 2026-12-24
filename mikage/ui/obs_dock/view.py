@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from qgis.core import QgsCoordinateReferenceSystem, QgsGeometry, QgsPointXY, QgsProject
+from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsGeometry, QgsMessageLog, QgsPointXY, QgsProject
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
@@ -19,11 +19,15 @@ from ...core.obs.api import (
     part_changed, path_of, reviews as rv,
 )
 from ...core import edit_stamp
-from ...qgis_io.tasks import run_task
+from ...qgis_io.tasks import LOG_TAG, run_task
 from ..obs_overlay import UNSEEN_COLOR
 from ..parts_chart import parts_summary
 from .common import NO_IMAGE
 from ..docks import plain_tip
+
+
+#: 画像の欠け: an image that could not be read is asked again after these times (ms), then no more until it changes.
+GAPS_AGAIN_MS = (3_000, 15_000, 60_000)
 
 
 class ViewPart:
@@ -155,7 +159,9 @@ class ViewPart:
         """
         画像の欠け (core/obs/gaps.py): the places of the things that may be in
         the image, not read yet, read in a task (each set once); shown again
-        when it is done, the things in the gap left out. Until then they are shown.
+        when it is done, the things in the gap left out. Until then they are
+        shown; also when the image cannot be read (tsudo 2026-12-24: 「失敗時は
+        すべて出す」), which is then tried again (GAPS_AGAIN_MS).
         """
         if image is None or not image.file or not book.loaded or self._gaps_reading is not None:
             return
@@ -171,13 +177,40 @@ class ViewPart:
 
         def done(found) -> None:
             self._gaps_reading = None
-            if self.book is book and (found or forgot):
+            if self.book is not book:
+                return
+            why = book.gaps.failed(image.id)
+            self._gaps_read(book, image, why)
+            if found or forgot or why:
                 self.render()
 
         def failed(_message) -> None:
             self._gaps_reading = None
 
         run_task(self.tr("画像の欠けの確認"), lambda _task: book.find_gaps(image.id), done, failed, hidden=True)
+
+    def _gaps_read(self, book, image, why: str) -> None:
+        """An image's gap was read, or could not be (`why`): said once in the log, and asked again a little later."""
+        what = (id(book), image.id, book.gaps.look_of(image.id))
+        if not why:
+            if self._gaps_failed[0] == what:
+                self._gaps_failed = (None, 0)
+                self._gaps_timer.stop()
+            return
+        times = self._gaps_failed[1] if self._gaps_failed[0] == what else 0
+        if not times:
+            QgsMessageLog.logMessage(self.tr("{name} の画像の欠けは確認できず、前後の画像の対象物をすべて表示（読み込みに失敗: {why}）").format(
+                name=image.name, why=why), LOG_TAG, Qgis.MessageLevel.Warning, notifyUser=False)
+        self._gaps_failed = (what, times + 1)
+        if times < len(GAPS_AGAIN_MS):
+            self._gaps_timer.start(GAPS_AGAIN_MS[times])
+
+    def _gaps_again(self) -> None:
+        """The image recorded on asked for its gap again (it could not be read a moment ago)."""
+        book = self.book
+        self._gaps_asked = None
+        if book is not None and book.current is not None:
+            self._gaps_later(book, book.current)
 
     def _render_shown(self, book, image) -> None:
         """The image's list, its counts and buttons, the form's offers, the flow and the map (render, an image chosen)."""

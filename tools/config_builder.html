@@ -1872,6 +1872,11 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "shared",
   "exclusive"
  ],
+ "areaUses": [
+  "地名",
+  "関心地域",
+  "両方"
+ ],
  "specUses": [
   "both",
   "class",
@@ -3155,7 +3160,13 @@ const SPEC = [
           L("speedFields", "ありえない移動: 最大の速さの諸元の項目", { help: "既定は「最大速度」「最大速力」。値に単位（kn・ノット・km/h・m/s・マッハ）がなければ項目の単位、それもなければ km/h" }),
         ])] }) },
     { key: "imageReviews", label: "画像の評価", doc: "画像の評価imagereviews", help: "画像が判読に使用できるか（可・一部・不可）を地名ごとに置く Esri の編集できるポリゴンのレイヤー（1 行 1 画像 × 1 地名。形状は地名のうち画像に写っている部分）。観測記録の分担の行の下の「評価…」で付け、分担の「完了」でまだ評価のない画像なら窓が開く。画像カタログの「評価」の列に出て、撮像依頼の照合ではすべて「不可」の画像を撮像済みに数えない。地名は namedAreas から読む。",
-      field: SRC("imageReviews", "画像の評価のレイヤー（編集可）", K.roles.imageReviews, { help: "TBL_IMAGE_REVIEW" }) },
+      field: SRC("imageReviews", "画像の評価のレイヤー（編集可）", K.roles.imageReviews, { help: "TBL_IMAGE_REVIEW", extra: [
+        O("areas", "評価に出す地域の基準", [
+          L("kinds", "種類", { help: "KIND の値（港・施設など。namedAreas の kinds の名前）。書いた種類の地域だけ出す。種類が空の地域は出ない" }),
+          PICK("uses", "用途", K.areaUses.map((u) => [u, u]), { only: true, help: "AREA_USE の値。関心地域として使う地域をすべて出すなら「関心地域」と「両方」" }),
+          L("categories", "カテゴリー", { help: "カテゴリーの ID（CATEGORY_ID。PORT など）。下のカテゴリーの地域も出す" }),
+        ], { help: "書かなければ画像に写っている地域をすべて出す。2 つ以上書くと、すべてに合う地域だけ。画像全体と評価済みの地域は基準に関係なく出し、ほかの地域は窓の「基準外も表示」で出せる",
+             check: checkReviewAreas })] }) },
     { key: "handover", label: "引き継ぎメモ", doc: "分担と引き継ぎメモassignmentshandover", help: "交代時の引き継ぎメモ（期間の観測記録・通報・未処理の撮像依頼・分担・申し送り）。すべて任意。",
       field: O("handover", "引き継ぎメモ", [
         SRC("table", "保存先のテーブル（編集可）", K.roles.handoverMemos, { help: "次の担当者が前回のメモを読み、期間がその終わりから始まる" }),
@@ -5094,6 +5105,12 @@ function sampleBox(sys) {
 }
 let sampleRefreshers = new Set();
 
+/** 画像の評価に出す地域の基準: 種類は namedAreas の kinds（書いてあれば）にあるもの。 */
+function checkReviewAreas(it, at, p) {
+  const named = isObj(state.namedAreas) && Array.isArray(state.namedAreas.kinds) ? state.namedAreas.kinds.map((k) => isObj(k) ? k.name : k) : [];
+  const bad = named.length && Array.isArray(it.kinds) ? it.kinds.filter((k) => !named.includes(k)) : [];
+  if (bad.length) p.push(`${at}.kinds: 「${bad.join("・")}」は namedAreas の kinds にない種類`);
+}
 function checkObsExport(it, at, p) {
   const fmt = it.format || "csv";
   if (K.obsBuiltinFormats.includes(it.name)) p.push(`${at}: 名前「${it.name}」は組み込みのフォーマット`);

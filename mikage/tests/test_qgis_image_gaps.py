@@ -5,6 +5,7 @@ black edges with no no-data value, tsudo 「しない」) its things of the imag
 """
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -17,9 +18,11 @@ APP = start_app()
 from osgeo import gdal, osr  # noqa: E402
 from qgis.core import QgsProject, QgsRasterLayer, QgsRasterRange, QgsSettings  # noqa: E402
 
+from mikage.core.local_copy import LocalCopyOptions  # noqa: E402
 from mikage.core.obs.book import ObservedImage  # noqa: E402
+from mikage.core.obs.gaps import GapsUnread  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
-from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io import cog_io, local_copy_io, overviews_io, qsettings, settings  # noqa: E402
 from mikage.qgis_io.image_gaps import ImageGaps  # noqa: E402
 from mikage.qgis_io.obs_images import image_layer, observed_image  # noqa: E402
 from mikage.tests import windows_files  # noqa: E402
@@ -99,6 +102,8 @@ def _read(project, *layers, places):
 
 
 LAT = 35.68
+#: Another row of the images, about 1 km south.
+LOWER = 35.67
 #: Deep in the gap, deep in the image, just in the gap (5 m from the edge: its surroundings reach the image), off the file.
 PLACES = [(WEST + 0.005, LAT, 10.0), (EAST - 0.005, LAT, 10.0), (EDGE - 0.00005, LAT, 10.0), (EAST + 0.01, LAT, 10.0)]
 
@@ -166,15 +171,59 @@ def test_an_image_not_prepared_cannot_say(project, tmp_path):
     assert gaps(image.id, PLACES) is None
 
 
-def test_an_image_whose_file_went_away_has_no_gap(project, tmp_path):
+def test_an_image_whose_file_went_away_cannot_be_read_until_it_is_back(project, tmp_path):
     """Its file is opened when its gap is first read, away from the main thread (2026-12-22): gone by then, its things are shown."""
     path = tif(tmp_path / "a.tif", nodata=0)
     layer = QgsRasterLayer(path, "a")
     project.addMapLayer(layer)
     gaps, image = ImageGaps(), observed_image(layer)
     gaps.prepare([image], project)
-    os.remove(path)
-    assert gaps(image.id, PLACES[:1]) == [False]
+    os.rename(path, path + ".away")
+    with pytest.raises(GapsUnread):
+        gaps(image.id, PLACES[:1])
+    os.rename(path + ".away", path)
+    assert gaps(image.id, PLACES) == [True, False, False, True]
+
+
+@pytest.mark.parametrize("kind", ["nodata", "alpha", "plain"])
+def test_a_read_that_fails_is_not_the_gap(project, tmp_path, kind):
+    """
+    QGIS gives a read that failed as a block of no data: every record of the image was taken for one in its gap (tsudo
+    2026-12-24, while its COG was made). Read again once the file can be.
+    """
+    path = tif(tmp_path / f"{kind}.tif", nodata=0 if kind == "nodata" else None, alpha=kind == "alpha")
+    layer = QgsRasterLayer(path, kind)
+    found, gaps, image = _read(project, layer, places=PLACES[1:2])
+    assert found == [False]
+    whole = Path(path).read_bytes()
+    os.truncate(path, 1024)  # (open, its pixels no longer there: as a share that stops answering)
+    lower = [(lon, LOWER, reach) for lon, _lat, reach in PLACES]  # (rows not read yet: GDAL keeps the others)
+    with pytest.raises(GapsUnread):
+        gaps(image.id, lower)
+    with open(path, "r+b") as f:
+        f.write(whole)
+    assert gaps(image.id, lower) == [kind != "plain", False, False, True]
+
+
+def test_an_image_in_an_unknown_crs_cannot_be_read(project, tmp_path):
+    """Its CRS is lost for a moment as its layer is pointed at its COG: every place was then taken for one outside it."""
+    from qgis.core import QgsCoordinateReferenceSystem
+
+    layer = QgsRasterLayer(utm_tif(tmp_path / "utm.tif"), "utm")
+    layer.setCrs(QgsCoordinateReferenceSystem())
+    with pytest.raises(GapsUnread):
+        _read(project, layer, places=PLACES)
+
+
+def test_a_place_on_the_very_edge_is_read(project, tmp_path):
+    """A block with no pixel's middle on the image says it failed too: such a place is outside, not one that cannot be read."""
+    path = tif(tmp_path / "edge.tif", nodata=0)
+    layer = QgsRasterLayer(path, "edge")
+    metre = 1 / 111_320 / np.cos(np.radians(LAT))
+    places = [(EAST + metres * metre, LAT, 10.0) for metres in (0, 5, 9.9, 9.999999, 10, 10.000001, 10.1, 11, 12, 12.4, 12.6, 20)]
+    found, _, _ = _read(project, layer, places=places)
+    assert found[0] is False and found[-1] is True
+    assert found == sorted(found)
 
 
 def test_an_image_read_and_closed_leaves_no_file_open(project, tmp_path):
@@ -281,3 +330,87 @@ def test_the_images_are_let_go_of_when_the_plugin_stops(plugin, monkeypatch):
     gc.collect()
     files, _ = windows_files.open_now()
     assert sorted(os.path.basename(f) for f in files if f.startswith(folder + os.sep)) == []
+
+
+def _two_things(dock):
+    """One thing in d2's gap and one out of it, recorded on d1; d2 chosen, its gap read."""
+    book = dock.book
+    book.add(WEST + 0.005, LAT, object="西の対象物", kind="船舶", activity="停泊")
+    book.add(EAST - 0.005, LAT, object="東の対象物", kind="船舶", activity="停泊")
+    dock.step(1)
+    assert wait_for(lambda: "画像の欠けの 1 件を除く" in dock.carry_label.text())
+    return book
+
+
+def test_an_image_that_cannot_be_read_shows_every_thing_and_is_read_again_later(plugin, monkeypatch):
+    """tsudo 2026-12-24: every record was left out as in the gap while the COG was made. 「失敗時はすべて出す」."""
+    from mikage.ui.obs_dock import view
+
+    monkeypatch.setattr(view, "GAPS_AGAIN_MS", (400, 400))
+    p, iface, dock, layers = plugin
+    book = _two_things(dock)
+    path = layers[1].source()
+    whole = Path(path).read_bytes()
+    dock.step(-1)
+    book.add(EAST - 0.004, LOWER, object="東の二つ目", kind="船舶", activity="停泊")
+    os.truncate(path, 1024)
+    dock.step(1)
+    # (The one just added is read, and cannot be: all three shown, also the one known to be in the gap.)
+    assert wait_for(lambda: dock.carry_label.text() == "前後の画像の対象物 3 件")
+    assert book.gaps.failed(book.current.id)
+    with open(path, "r+b") as f:
+        f.write(whole)
+    # Read again by itself.
+    assert wait_for(lambda: dock.carry_label.text() == "前後の画像の対象物 2 件（画像の欠けの 1 件を除く）")
+    assert book.gaps.failed(book.current.id) == "" and not dock._gaps_timer.isActive()
+
+
+def test_an_image_never_read_is_asked_a_few_times_only(plugin, monkeypatch):
+    from mikage.ui.obs_dock import view
+
+    monkeypatch.setattr(view, "GAPS_AGAIN_MS", (30, 30))
+    p, iface, dock, layers = plugin
+    book = _two_things(dock)
+    asked = []
+
+    def broken(image_id, places):
+        asked.append(len(places))
+        raise GapsUnread("読み込み不可")
+
+    monkeypatch.setattr(dock, "_prepare_gaps", lambda b: setattr(b, "read_gaps", broken) or False)
+    dock.step(-1)
+    book.add(EAST - 0.004, LOWER, object="東の二つ目", kind="船舶", activity="停泊")
+    dock.step(1)
+    assert wait_for(lambda: dock.carry_label.text() == "前後の画像の対象物 3 件")
+    wait_for(lambda: False, 600)
+    # The new one, then all of them as nothing is known any more, and twice later... then no more.
+    n = len(asked)
+    assert asked[0] == 1 and set(asked[1:]) == {3} and n <= 4
+    wait_for(lambda: False, 300)
+    dock.render()
+    wait_for(lambda: False, 200)
+    assert len(asked) == n
+
+
+@pytest.mark.skipif(overviews_io.gdal_program("gdal_translate") is None or not windows_files.available(), reason="gdal_translate・/proc なし")
+def test_an_image_read_from_its_cog_is_read_again_and_its_copy_let_go_of(plugin, tmp_path, monkeypatch):
+    """
+    The copy on this PC its COG takes the place of is deleted (Windows refused: the dock still read its gap there), and
+    the gap read on the COG without anything pressed.
+    """
+    p, iface, dock, layers = plugin
+    layer = layers[1]
+    path = layer.source()
+    monkeypatch.setattr(local_copy_io, "current", LocalCopyOptions(min_mb=0, folder=str(tmp_path / "copies"), cog_min_mb=0))
+    copy = local_copy_io.make_copy(path, local_copy_io.current).copy
+    assert local_copy_io.switch_layers(path, copy) == [layer]
+    book = _two_things(dock)
+    cog = cog_io.make_cog(path, copy, local_copy_io.current).cog
+    iface.canvas.waitWhileRendering()  # (a map being drawn reads the copy too)
+    held = windows_files.Held().install(monkeypatch)
+    assert cog_io.switch_layers(path, cog) == [layer]
+    assert held.refused == [], held.report()
+    assert not os.path.exists(os.path.dirname(copy))
+    assert wait_for(lambda: book.gaps.look_of(book.current.id) and cog in book.gaps.look_of(book.current.id)[0][1]
+                    and "画像の欠けの 1 件を除く" in dock.carry_label.text())
+    assert [c.source.object_name for c in book.carried()] == ["東の対象物"]

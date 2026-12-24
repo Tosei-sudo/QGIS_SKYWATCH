@@ -11,7 +11,7 @@ import pytest
 from mikage.core.gpkg import open_local
 from mikage.core.listed_image import ListedImage
 from mikage.core.obs.book import ObservationBook, ObservedImage, Prefs
-from mikage.core.obs.gaps import MIN_REACH_M, GapMemory, place_of, reach_of
+from mikage.core.obs.gaps import MIN_REACH_M, GapMemory, GapsUnread, place_of, reach_of
 from mikage.core.obs.model import Observation, ObservationVocabulary
 from mikage.core.obs.self_check import UNHANDLED, check_image
 from mikage.core.obs.stores import LocalAreaStore, LocalObservationStore, LocalTaxonomyStore
@@ -83,6 +83,13 @@ class TestMemory:
         # A read on the old look comes back late: dropped.
         m.note("d3", [place_of(obs())], [True], "a")
         assert not m.in_gap("d3", obs())
+        # A read that failed on the old look says nothing of the new one; on this one, until its look changes.
+        m.fail("d3", "読み込み不可", "a")
+        assert m.failed("d3") == ""
+        m.fail("d3", "読み込み不可", "b")
+        assert m.failed("d3") == "読み込み不可"
+        m.look("d3", "c")
+        assert m.failed("d3") == ""
         m.keep_only(["d1"])
         assert m.look_of("d3") is None
 
@@ -138,8 +145,30 @@ class TestCarried:
 
         book.read_gaps = broken
         assert book.find_gaps() == 0 and len(book.carried()) == 2
+        assert book.gaps.failed("d3") == "読み込み不可"
         book.read_gaps = None
         assert book.find_gaps() == 0 and len(book.carried()) == 2
+
+    def test_an_image_that_can_no_longer_be_read_shows_every_thing_until_it_is_read_again(self, book):
+        """tsudo 2026-12-24: 「失敗時はすべて出す」, those already known to be in the gap too."""
+        reads = book.read_gaps
+        book.go_to("d3")
+        book.find_gaps()
+        assert names(book.carried()) == ["東の対象物"] and book.gaps.failed("d3") == ""
+
+        def broken(image_id, places):
+            raise GapsUnread("共有フォルダが応答しない")
+
+        book.go_to("d1")
+        book.add(139.66, 35.6, object="もう一つの西", kind="船舶", activity="停泊")
+        book.go_to("d3")
+        book.read_gaps = broken
+        assert book.find_gaps() == 0 and book.gaps.failed("d3") == "共有フォルダが応答しない"
+        assert names(book.carried()) == ["もう一つの西", "東の対象物", "西の対象物"] and book.gap_carried() == []
+        assert len(book.unknown_gaps()) == 3
+        book.read_gaps = reads
+        assert book.find_gaps() == 2 and book.gaps.failed("d3") == ""
+        assert names(book.carried()) == ["東の対象物"]
 
     def test_a_long_thing_asks_for_its_length(self, book):
         book.go_to("d1")

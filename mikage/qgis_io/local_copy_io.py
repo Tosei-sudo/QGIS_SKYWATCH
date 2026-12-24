@@ -454,17 +454,29 @@ def working() -> set:
 def in_use(project: Optional[QgsProject] = None) -> set:
     """
     The folders of the copies in use (place_key): read by the project's
-    layers (also through a pyramid built on this PC for one), or by its
-    pyramid's build or check now (working).
+    layers (also through a pyramid built on this PC for one, or moved by
+    位置ずらし or corrected by クイック幾何補正), or by its pyramid's build or
+    check now (working).
     """
     project = project or QgsProject.instance()
     out = working()
     for layer in project.mapLayers().values():
-        path = overviews_io.local_path(layer)
-        copy = _copy_read(path) if path else None
-        if copy:
-            out.add(place_key(os.path.dirname(copy)))
+        for path in (overviews_io.local_path(layer), _moved_from(layer)):
+            copy = _copy_read(path) if path else None
+            if copy:
+                out.add(place_key(os.path.dirname(copy)))
     return out
+
+
+def _moved_from(layer: QgsMapLayer) -> Optional[str]:
+    """
+    The file read through the VRT of a layer moved by 位置ずらし or corrected by クイック幾何補正 (shift_io.SOURCE), else
+    None. Its copy was taken for one no layer reads, and deleted for another image's copy or COG (2026-12-24).
+    """
+    from .shift_io import SOURCE
+
+    source = layer.customProperty(SOURCE) if isinstance(layer, QgsRasterLayer) else None
+    return QgsProviderRegistry.instance().decodeUri("gdal", str(source)).get("path") or None if source else None
 
 
 def clear_unused(project: Optional[QgsProject] = None) -> tuple[int, int]:
@@ -647,13 +659,22 @@ def _without_broken_pyramid(image: str, folder: str, names: list[str]) -> list[s
 def switch_layer(layer: QgsRasterLayer, copy: str, original: str, back: Optional[str] = None) -> bool:
     """
     The layer reads the copy instead of the image, keeping its style, its
-    correction's state and its CRS (as 位置ずらし does); back on the image
+    correction's state, its no-data values and its CRS (as 位置ずらし does); back on the image
     (or on `back`, what it read: a COG in place of a copy, cog_io) when the
     copy cannot be opened. Whether it reads the copy.
     """
+    from .overview_repair import read_another_way
+
+    with read_another_way(layer):
+        return _switch_layer(layer, copy, original, back)
+
+
+def _switch_layer(layer: QgsRasterLayer, copy: str, original: str, back: Optional[str]) -> bool:
     from . import enhance_renderer as er
+    from .raster_reader import give_no_data, no_data_of
 
     crs = layer.crs()
+    no_data = no_data_of(layer.dataProvider())
     corrected = er.enhance_renderer(layer)
     state = corrected.state if corrected is not None else None
     options = QgsDataProvider.ProviderOptions()
@@ -679,6 +700,7 @@ def switch_layer(layer: QgsRasterLayer, copy: str, original: str, back: Optional
         ok = True
     if crs.isValid() and layer.crs() != crs:
         layer.setCrs(crs)
+    give_no_data(layer.dataProvider(), no_data)
     if layer.customProperty(er.PROPERTY):
         er.restore_layer(layer, state)
     layer.triggerRepaint()
@@ -702,6 +724,7 @@ def switch_layers(original: str, copy: str, project: Optional[QgsProject] = None
     of the copy: placement_io).
     """
     from . import placement_io
+    from .overview_repair import read_another_way
 
     project = project or QgsProject.instance()
     key = place_key(original)
@@ -713,8 +736,10 @@ def switch_layers(original: str, copy: str, project: Optional[QgsProject] = None
         placed = placement_io.read_by(path)
         if place_key(path) == key and switch_layer(layer, copy, original):
             out.append(layer)
-        elif placed and place_key(placed) == key and placement_io.switch_to_copy(layer, copy, original):
-            out.append(layer)
+        elif placed and place_key(placed) == key:
+            with read_another_way(layer):
+                if placement_io.switch_to_copy(layer, copy, original):
+                    out.append(layer)
     return out
 
 

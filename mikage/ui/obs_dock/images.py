@@ -178,8 +178,9 @@ class ImagesPart:
     def _pyramid_switching(self, layer_ids) -> None:
         """
         Layers about to read their image without (or again with) its pyramid
-        (壊れたピラミッド, qgis_io/overview_repair.py): their files let go of
-        (Windows cannot replace a broken .ovr still open).
+        (壊れたピラミッド, qgis_io/overview_repair.py), or from its copy or COG
+        (手元のコピー): their files let go of (Windows cannot replace a broken
+        .ovr still open, nor delete the copy its COG takes the place of).
         """
         self._image_gaps.let_go(list(layer_ids))
 

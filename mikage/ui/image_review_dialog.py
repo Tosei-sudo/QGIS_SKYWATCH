@@ -15,6 +15,11 @@ the window shows on opening): 可 → 100%, 不可 → 0%, 一部 → —; 100% 
 10–90% → 一部, 0% → 不可; the other kept when it goes with the one chosen
 (core/image_reviews.py fits).
 
+With 画像の評価に出す地域の基準 (the settings file's `imageReviews.areas`,
+core/area_rule.py) only the named areas of the rule are listed, and those
+rated already; 「基準外も表示」 adds the others at the end (read when first
+pressed), put away again when released but for those rated meanwhile.
+
 A row not rated yet takes a first rating from the 不可範囲 drawn on the
 image (half or more of it covered → 不可, some → 一部; their reasons; the
 share not covered as its 可視率), marked by a dotted border in its colour, italics and the button's tip until confirmed or saved. Saving writes the rows rated and deletes those
@@ -36,7 +41,8 @@ from qgis.PyQt.QtWidgets import (
 from . import theme
 from ..core import edit_stamp
 from ..core.esri import EsriError
-from ..core.named_areas import areas_over, settings_for
+from ..core.area_rule import areas_in, areas_outside
+from ..core.named_areas import settings_for
 from ..core.image_reviews import (
     COLORS, RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, rating_for, save_reviews, visible_for,
     visible_step,
@@ -133,9 +139,11 @@ class _Row:
     """One row of the window: what it rates, what was saved, and its first rating from the 不可範囲."""
 
     def __init__(self, key: str, area_id: str, name: str, rings: list, saved: Optional[ImageReview],
-                 draft: tuple = ("", (), None), records: int = 0):
+                 draft: tuple = ("", (), None), records: int = 0, outside: bool = False):
         self.key, self.area_id, self.name, self.rings = key, area_id, name, rings
         self.saved, self.draft, self.records = saved, draft, records
+        #: Not of 画像の評価に出す地域の基準 (「基準外も表示」).
+        self.outside = outside
 
 
 class ImageReviewDialog(QDialog):
@@ -154,6 +162,9 @@ class ImageReviewDialog(QDialog):
         self.points, self.unseen, self.vocabulary = list(points), list(unseen), list(reasons)
         self.rows: list[_Row] = []
         self.task = None
+        #: The named areas not of the rule read already (「基準外も表示」 pressed before), and their reading.
+        self.outside_read = False
+        self.outside_task = None
         self.band: Optional[QgsRubberBand] = None
         self.setWindowTitle(self.tr("画像の評価"))
         self.resize(900, 520)
@@ -176,6 +187,14 @@ class ImageReviewDialog(QDialog):
         self.only_rated.setCheckable(True)
         self.only_rated.toggled.connect(lambda _on: self._filter())
         top.addWidget(self.only_rated)
+        self.outside_button = QToolButton()
+        self.outside_button.setText(self.tr("基準外も表示"))
+        self.outside_button.setCheckable(True)
+        self.outside_button.setEnabled(False)
+        self.outside_button.toggled.connect(self._show_outside)
+        if self._rule() is None:
+            self.outside_button.hide()
+        top.addWidget(self.outside_button)
         layout.addLayout(top)
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels([self.tr(c) for c in COLUMNS])
@@ -210,6 +229,10 @@ class ImageReviewDialog(QDialog):
     def source(self):
         return self.context.config.image_reviews
 
+    def _rule(self):
+        """画像の評価に出す地域の基準 (None: every named area listed)."""
+        return getattr(self.source, "areas", None)
+
     def load(self) -> None:
         """Reads the image's rows and the named areas it shows (in a task), then lists them."""
         source, image, footprint = self.source, self.image, self.footprint
@@ -218,23 +241,25 @@ class ImageReviewDialog(QDialog):
             return
         client = self.context.esri()
         token = None
-        named = settings_for(self.context.config)
+        named, rule = settings_for(self.context.config), self._rule()
         named_token = None
 
         def work(_task):
-            saved = load_reviews(client, source, [image.id], token).get(image.id, [])
-            found, more, problem = [], False, ""
+            # (With a rule: their shapes too, to light those rated that are not of it.)
+            saved = load_reviews(client, source, [image.id], token, geometry=rule is not None).get(image.id, [])
+            found, more, text, problem = [], False, rule.text() if rule is not None else "", ""
             if named is not None and footprint:
                 try:
-                    found, more = areas_over(client, named, footprint, named_token)
+                    listed = areas_in(client, named, footprint, rule, named_token)
+                    found, more, text = listed.found, listed.more, listed.text
                 except EsriError as error:
                     problem = error_text(error)
-            return saved, found, more, problem
+            return saved, found, more, text, problem
 
         def done(result) -> None:
             self.task = None
-            saved, found, more, problem = result
-            self._fill(saved, found, more, problem, named is not None)
+            saved, found, more, text, problem = result
+            self._fill(saved, found, more, problem, named is not None, text)
 
         def failed(message: str) -> None:
             self.task = None
@@ -242,7 +267,7 @@ class ImageReviewDialog(QDialog):
 
         self.task = run_task(self.tr("画像の評価の取得"), work, done, failed)
 
-    def _fill(self, saved: list[ImageReview], found: list, more: bool, problem: str, named: bool) -> None:
+    def _fill(self, saved: list[ImageReview], found: list, more: bool, problem: str, named: bool, rule: str = "") -> None:
         by_key = {r.key: r for r in saved}
         choices: list[AreaChoice] = choices_of(found, self.footprint, self.points, self.unseen) if found and self.footprint else []
         share, reasons = whole_unseen(self.footprint, self.unseen) if self.footprint and self.unseen else (0.0, ())
@@ -250,7 +275,7 @@ class ImageReviewDialog(QDialog):
         for c in choices:
             key = area_key(c.area_id, c.name)
             rows.append(_Row(key, c.area_id, c.name, c.rings, by_key.pop(key, None), from_unseen(c.unseen, c.reasons), c.records))
-        # Rows saved of named areas no longer shown (moved, made inactive): kept in the list, to be seen and cleared.
+        # Rows saved of named areas no longer shown (moved, made inactive, not of the rule): kept in the list, to be seen and cleared.
         for r in by_key.values():
             rows.append(_Row(r.key, r.area_id, r.area_name, r.rings or [], r))
         self.rows = rows
@@ -261,7 +286,7 @@ class ImageReviewDialog(QDialog):
         self.table.resizeColumnToContents(RATING)
         self.table.resizeColumnToContents(VISIBLE)
         self.table.resizeColumnToContents(LAST)
-        notes = [self.tr("地名 {n} 件").format(n=len(rows) - 1)]
+        notes = [self.tr("地名 {n} 件").format(n=len(rows) - 1) + (self.tr("（基準: {r}）").format(r=rule) if rule else "")]
         if not named:
             notes = [self.tr("地名の表が未設定のため画像全体だけ（管理者に連絡: namedAreas）")]
         elif not self.footprint:
@@ -274,16 +299,58 @@ class ImageReviewDialog(QDialog):
             notes.append(self.tr("不可範囲から {n} 行に案を入れた（保存するまでは案）").format(n=drafts))
         self.status.setText("。".join(notes))
         self.save_button.setEnabled(True)
+        self.outside_button.setEnabled(named and bool(self.footprint))
+        self.outside_button.setToolTip(plain_tip(self.tr("評価に出す地域の基準（{r}）に合わない地名も並べる").format(r=rule)) if rule else "")
         self._filter()
         if self.table.rowCount():
             self.table.selectRow(0)
+
+    def _show_outside(self, on: bool) -> None:
+        """「基準外も表示」: the named areas not of the rule at the end (read the first time), or put away again."""
+        named, rule, footprint = settings_for(self.context.config), self._rule(), self.footprint
+        if not on or self.outside_read or self.outside_task is not None or named is None or rule is None or not footprint:
+            self._filter()
+            return
+        client, before = self.context.esri(), self.status.text()
+        self.status.setText(self.tr("基準外の地名の取得中…"))
+
+        def done(listed) -> None:
+            self.outside_task = None
+            self.outside_read = True
+            n = self._add_outside(listed.found)
+            self.status.setText("。".join([before, self.tr("基準外 {n} 件").format(n=n)]
+                                         + ([self.tr("多いため一部のみ（検索で絞り込み）")] if listed.more else [])))
+
+        def failed(message: str) -> None:
+            self.outside_task = None
+            self.outside_button.setChecked(False)
+            self.status.setText("。".join([before, self.tr("基準外の地名の取得に失敗: {m}").format(m=message)]))
+
+        self.outside_task = run_task(self.tr("基準外の地名の取得"), lambda _t: areas_outside(client, named, footprint, rule), done, failed)
+
+    def _add_outside(self, found: list) -> int:
+        """The named areas not of the rule put after the rows (what was chosen in them stays; no first rating); how many."""
+        listed = {r.key for r in self.rows}
+        added = [_Row(area_key(c.area_id, c.name), c.area_id, c.name, c.rings, None, records=c.records, outside=True)
+                 for c in choices_of(found, self.footprint, self.points)]
+        added = [r for r in added if r.key not in listed]
+        start = len(self.rows)
+        self.rows += added
+        self.table.setRowCount(len(self.rows))
+        for i, row in enumerate(added, start):
+            self._put(i, row)
+        self._filter()
+        if added and self.outside_button.isChecked():
+            self.table.scrollToItem(self.table.item(start, NAME))  # (at the end: out of sight in a long list)
+        return len(added)
 
     def _put(self, i: int, row: _Row) -> bool:
         """Fills one row's cells; whether it took a first rating from the 不可範囲."""
         s = row.saved
         rating, reasons, visible = (s.rating, s.reasons, s.visible) if s is not None else row.draft
         drafted = s is None and bool(rating)
-        name = QTableWidgetItem(row.name + (self.tr("（記録 {n}）").format(n=row.records) if row.records else ""))
+        name = QTableWidgetItem(row.name + (self.tr("（記録 {n}）").format(n=row.records) if row.records else "")
+                                + (self.tr("（基準外）") if row.outside else ""))
         name.setFlags(name.flags() & ~Qt.ItemFlag.ItemIsEditable)
         if row.key == "":
             font = QFont(name.font())
@@ -381,11 +448,11 @@ class ImageReviewDialog(QDialog):
 
     def _filter(self) -> None:
         text = self.search.text().strip().casefold()
-        only = self.only_rated.isChecked()
+        only, outside = self.only_rated.isChecked(), self.outside_button.isChecked()
         for i, row in enumerate(self.rows):
             rated = bool(self.rating_of(i))
             hide = (bool(text) and text not in row.name.casefold() and text not in row.area_id.casefold() and row.key != "") \
-                or (only and not rated)
+                or (only and not rated) or (row.outside and not outside and not rated)  # (rated: it will be saved, so it is seen)
             self.table.setRowHidden(i, hide)
 
     def _light(self, i: int) -> None:

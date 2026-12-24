@@ -115,6 +115,40 @@ set PROPY="C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat"
 
 「その日の計画に入ったもの」は `ADOPTION` = `採用`（要求外を含む）。依頼だけなら、さらに `RESULT` = `採用`。
 
+### 数値の桁数を広げる
+
+Oracle の数値の列には桁数（精度 = 全部の桁、スケール = 小数の桁）があり、整数の桁（精度 − スケール）を超える値の保存は `ORA-01438`（この列に許容される指定精度より大きな値です）で断られる。小数の桁を超えた分は断られずに丸まる。Oracle 19c のエラーには列の名前が出ない。
+
+- `create_tables.py` が作る `Double` は `NUMBER(38,8)` で、桁は足りる
+- ArcGIS Pro 3.2〜3.6 の画面（フィールド ビュー・作成ウィザード）で作ると、`Double` は精度 7・スケール 1、`Float` は精度 6・スケール 1 になる（[BUG-000163813](https://support.esri.com/en-us/bug/when-adding-a-new-field-of-data-type-which-doubles-to-a-bug-000163813)・[BUG-000172505](https://support.esri.com/en-us/bug/a-feature-class-created-in-arcmap-with-default-precisio-bug-000172505)、Esri の扱いは「仕様」）
+- 観測記録（`TBL_OBSERVATION`）で値がいちばん大きいのは画素位置の `PIXEL_X`・`PIXEL_Y`（大きな画像では数万〜十数万）。長さ・幅・向き・確信度は整数 3 桁まで。画像の中の点でも、`NUMBER(6,2)` なら 10,000 画素から、`NUMBER(7,2)` なら 100,000 画素から保存できない
+
+今の桁数は、表を持つユーザーで次の SQL を流すと分かる（読むだけ）:
+
+```sql
+SELECT column_name, data_precision, data_scale, data_precision - data_scale AS whole_digits
+  FROM user_tab_columns
+ WHERE table_name = 'TBL_OBSERVATION' AND data_type = 'NUMBER'
+ ORDER BY whole_digits;
+```
+
+`create_tables.py --dry-run` でも、桁の足りない `Double` の属性が「桁数が足りない」と出る。
+
+足りない列は、同じ名前で桁の足りる列に作り直す。ジオデータベースの表の形を SQL（`ALTER TABLE`）で変えるのは Esri が勧めていないので、ArcGIS Pro の Python で行う。先にデータベースのバックアップを取り、MIKAGE のサービスを停止する（[属性を足す](#属性を足すポリゴンにする)と同じ順）。`PIXEL_X`・`PIXEL_Y` の例:
+
+```python
+import arcpy
+table = r"C:\gis\connections\mikage_owner.sde\TBL_OBSERVATION"
+for name, alias in (("PIXEL_X", "画素X"), ("PIXEL_Y", "画素Y")):
+    new = name + "_W"
+    arcpy.management.AddField(table, new, "DOUBLE", 38, 8, field_alias=alias, field_is_nullable="NULLABLE")
+    arcpy.management.CalculateField(table, new, f"!{name}!", "PYTHON3")
+    arcpy.management.DeleteField(table, name)
+    arcpy.management.AlterField(table, new, new_field_name=name, new_field_alias=alias)
+```
+
+終わったら上の SQL で 38・8 になったことを確かめ、`publish_service.py publish` で上書き公開する。保存できなかった記録は MIKAGE の「送信待ちの一覧」に残っているので、公開のあとに送り直せる。（この手順は実物の ArcGIS Enterprise ではまだ確かめていない。）
+
 ### 属性を足す・ポリゴンにする
 
 既にテーブルを作ってあるなら、プラグインを新しくしてから `create_tables.py` をもう一度実行する（足りない属性だけ足す）。参照で公開したサービスは属性を足しただけでは見えないので、続けて `publish_service.py publish` で上書き公開する（レイヤー番号は変わらない）。
@@ -557,7 +591,7 @@ COMMIT;
 
 本番の移行の手順:
 
-1. プラグインを新しくして `create_tables.py` をもう一度実行する（`VISIBLE_PCT` が足される。参照で公開しているなら、サービスを止めてから実行し、続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_IMAGE_REVIEW` に「フィールドの追加」で名前 `VISIBLE_PCT`・エイリアス「可視率（%）」・型「Double」・NULL を許可
+1. プラグインを新しくして `create_tables.py` をもう一度実行する（`VISIBLE_PCT` が足される。参照で公開しているなら、サービスを止めてから実行し、続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_IMAGE_REVIEW` に「フィールドの追加」で名前 `VISIBLE_PCT`・エイリアス「可視率（%）」・型「Double」（精度 38・スケール 8）・NULL を許可
 2. 前からある行の雲量を可視率に移す（100 − 雲量 を 10 刻みに丸める）。サービスを止めてから:
 
 ```sql
@@ -788,6 +822,8 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 | 「データがサーバーに登録されていない」（公開のとき） | ジオデータベースをフェデレーションしたサーバーのデータストアに登録する（前提 1） |
 | `! … の形状が …（表は …）。作り直さない` | 既にあるフィーチャクラスの形状が違う。そのまま使うか、中身を退避して消してから作り直す |
 | `! ….… は String(255)（表は TEXT(4000)）。変えない` | 既にある属性が短い・型が違う。長さが足りないと長い値の保存に失敗する。ArcGIS Pro で属性を作り直す（データの移し替えが要る） |
+| `! ….… の桁数が足りない: 精度 …・スケール …` | 数値の列の桁が足りず、大きな値の保存が断られる（`ORA-01438`）か、小数が丸まる。[数値の桁数を広げる](#数値の桁数を広げる) |
+| 観測記録の保存が「… 件をサーバーが受け付けない［E305］」で、サーバーのログに `ORA-01438`（指定精度より大きな値） | ログメッセージの「MIKAGE」タブに、断られた記録の数値が列の名前つきで大きい順に出る（「送った数値: PIXEL_Y 157587.99・…」）。その列の桁数を確かめて広げる（[数値の桁数を広げる](#数値の桁数を広げる)） |
 | `! レイヤー番号を固定できない` | 古い ArcGIS Pro。公開はでき、設定ファイルは実際の番号で書くので、そのまま使える |
 | 建物の取り込みで `× TBL_…（…）の「…」で止まった: …` | どの表のどの段階で止まったか。.sde ではその回の書き込みは全部取り消してある。`ORA-01031` などは書き込みの権限（`create_tables.py --grant-edit`）、`ORA-00942` は表が見えない（接続のユーザー）。この出力と `--check` の出力を貼って相談する |
 | 建物の取り込みで `× TBL_BUILDING_3D（建物の 3D）: 形状が…（マルチパッチのはず…）` | 3D の表が別の形状で作られている。中身を退避して消し、`create_tables.py --tables TBL_BUILDING_3D` で作り直す（台帳・口・紐付けはそのまま入る） |
