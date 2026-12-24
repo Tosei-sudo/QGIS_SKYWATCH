@@ -72,7 +72,8 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   MIKAGE makes from the image files, files and feeds without CORS), read only; a
   picture is answered as its bytes and never kept by the browser.
 * 監査ログ (2026-12-23): `mikage/audit` the page tells what it saved and copied (the file's name, size and SHA-256, the rows,
-  the tables, 機密区分; never what is in it), and MIKAGE writes the line (core/page_audit.py).
+  the tables, 機密区分; never what is in it), and MIKAGE writes the line (core/page_audit.py). Its errors and main operations
+  too (2026-12-24); what MIKAGE does and cannot do while it answers the page says so in its line (audit.from_page).
 * クエリの履歴 (2026-12-24): `mikage/history/…` the SQL and SPARQL run on the page's 「SQL・SPARQL」 screen (their text, values and
   conditions, never the rows), kept in a small SQLite file of this PC's profile (core/query_history.py).
 * Addresses: `/` the page; `/mikage/alive` {server, page}: which start of the server this is and
@@ -678,6 +679,13 @@ class _Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         self._json(status, {"error": {"code": status, "message": message}})
 
+    def _broke(self, error: Exception) -> None:
+        """What MIKAGE could not do for the page: the page shows the reason, and the 監査ログ keeps it (core/page_audit.broke)."""
+        from .page_audit import broke
+
+        broke(urlsplit(self.path).path, error, time.perf_counter() - self._started)
+        self._json(500, error_value(error))
+
     # ---- who may ask ----------------------------------------------------------------------------------
 
     def _to(self, address: str) -> None:
@@ -728,7 +736,21 @@ class _Handler(BaseHTTPRequestHandler):
         self._to(f"/#dashboard/{m.group(1)}" + (f"?{split.query}" if split.query else ""))
         return True
 
+    #: When the request being answered came (time.perf_counter).
+    _started = 0.0
+
     def do_GET(self) -> None:  # noqa: N802 (the base class's name)
+        self._for_page(self._get)
+
+    def _for_page(self, answer: Callable[[], None]) -> None:
+        """Answers a request: what MIKAGE records meanwhile (a dashboard's 入力 part writing…) was asked by the page."""
+        from .audit import from_page
+
+        self._started = time.perf_counter()
+        with from_page():
+            answer()
+
+    def _get(self) -> None:
         if self._share():
             return
         where = self._where()
@@ -767,7 +789,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             status, value = dashboards.handle(method, path, query, body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
-            return self._json(500, error_value(error))
+            return self._broke(error)
         self._json(status, value)
 
     def _inputs(self, method: str, path: str, body: Any) -> None:
@@ -779,7 +801,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             status, value = inputs.handle(method, path, query, body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
-            return self._json(500, error_value(error))
+            return self._broke(error)
         self._json(status, value)
 
     def _views(self, method: str, path: str, body: Any) -> None:
@@ -793,7 +815,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             status, value = views.handle(method, path, query, body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
-            return self._json(500, error_value(error))
+            return self._broke(error)
         if isinstance(value, Picture):
             if len(value.data) > MAX_PICTURE:
                 return self._fail(502, "画像が過大")
@@ -811,7 +833,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             status, value = etl.handle(method, path, query, body, self.server.origin + "/")
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
-            return self._json(500, error_value(error))
+            return self._broke(error)
         if isinstance(value, SdFile):
             return self._send(status, value.data, "application/octet-stream")
         self._json(status, value)
@@ -824,7 +846,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             status, value = history.handle(method, path, body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
-            return self._json(500, error_value(error))
+            return self._broke(error)
         self._json(status, value)
 
     def _route(self, body: Any) -> None:
@@ -902,7 +924,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             status, value, kind = feed.handle(method, path, query, body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
-            return self._json(500, error_value(error))
+            return self._broke(error)
         if kind == "json":
             return self._json(status, value)
         # A thumbnail: kept by this browser for an hour (its address carries which start of the server the page began with).
@@ -945,6 +967,9 @@ class _Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_POST(self) -> None:  # noqa: N802
+        self._for_page(self._post)
+
+    def _post(self) -> None:
         where = self._where()
         if where is None:
             return

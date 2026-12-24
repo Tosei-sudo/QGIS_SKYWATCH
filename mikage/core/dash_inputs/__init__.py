@@ -39,6 +39,7 @@ import threading
 import time
 from typing import Any, Callable, Optional
 
+from .. import page_audit
 from .common import Ask, InputEnv, InputError
 
 #: The parts, by the name of their module (and address): one line each, under their 段
@@ -109,6 +110,7 @@ class Inputs:
         try:
             return 200, work(self.ask(query), body)
         except InputError as error:
+            page_audit.refused("/mikage/input" + path, error)
             return _error(400, str(error))
 
     def state(self) -> dict[str, Any]:
