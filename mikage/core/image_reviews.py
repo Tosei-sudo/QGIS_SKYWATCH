@@ -31,10 +31,11 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Optional, Sequence
 
+from .area_rule import AreaRule, area_rule_of
 from .esri import EsriClient, EsriError, fit_value, quote
 from .shapes import esri_rings, rings_overlap
 from .sources import EsriSource, esri_source_of
-from .util import is_number, js_string, ms_of
+from .util import is_number, is_record, js_string, ms_of
 from . import edit_stamp
 
 #: The ratings, best first; 不可 is what the follow-up of requests leaves aside.
@@ -186,9 +187,17 @@ def area_key(area_id: str, area_name: str) -> str:
 # ---- the settings ----------------------------------------------------------------------------------
 
 
-def review_source_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
-    """`imageReviews`: the URL of the editable polygon layer (TBL_IMAGE_REVIEW), or { url, fields, where, token }."""
-    return esri_source_of(value, "imageReviews", DEFAULT_REVIEW_FIELDS, problems, editable=True)
+@dataclass
+class ReviewSource(EsriSource):
+    """`imageReviews`: the ratings' layer, and which named areas are rated (画像の評価に出す地域の基準; None: every one)."""
+    areas: Optional[AreaRule] = None
+
+
+def review_source_of(value: Any, problems: list[str]) -> Optional[ReviewSource]:
+    """`imageReviews`: the URL of the editable polygon layer (TBL_IMAGE_REVIEW), or { url, fields, where, areas }."""
+    source = esri_source_of(value, "imageReviews", DEFAULT_REVIEW_FIELDS, problems, editable=True)
+    rule = area_rule_of(value.get("areas"), "imageReviews.areas", problems) if is_record(value) else None
+    return ReviewSource(source.url, source.fields, source.where, rule) if source is not None else None
 
 
 # ---- reading and writing ---------------------------------------------------------------------------
