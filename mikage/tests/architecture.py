@@ -50,6 +50,8 @@ KERNEL = (
     "core.classification", "core.view_tables",
     # 通信の記録: every request counted by layer for the log (core.esri notes them; qgis_io.stall_watch writes the line).
     "core.request_stats",
+    # The servers' clocks: qgis_io.network notes each answer's Date (the 監査ログ and ログ分析 read the difference).
+    "core.server_clock",
     # 同時に読む: independent reads at once (qgis_io.tasks hands each read's thread its task).
     "core.together",
     # Which plugin this is: MIKAGE or MIKAGE 練習版 (its settings' root and folder, 練習モード only).
