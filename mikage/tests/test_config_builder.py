@@ -204,7 +204,7 @@ def test_the_trial_reads_a_catalogs_words_as_the_plugin_does():
                        {"match": "TS*", "level": "極秘"}, {"match": "x.y+(1)", "level": "公開"}, {"field": "REMARKS", "match": "*PATENT*", "categories": ["特許"]}],
              "default": {"level": "公開", "categories": ["特許"]}}
     given = [{"CLS": c, "REMARKS": r, "KIND": k} for c in ("", "S-TEC", "Ｓ－ＴＥＣ-02", "S-TEC-BIZ", "ts", "X.Y+(1)", "xzy+(1)", "O", "極秘", "？") for r in ("", "a Patent b")
-             for k in ("", "T,営業情報", "営業情報・技術情報", "未知、P")]
+             for k in ("", "T,営業情報", "営業情報・技術情報", "未知、P", "謎・B・別の謎・ ・T")]
     settings = classification_of(marks, [])
     problems = []
     read = words_of(words, problems, "x", "CLS", "KIND")

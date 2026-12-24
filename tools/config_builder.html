@@ -2427,8 +2427,16 @@ function wordsValue(words, fields, marks, get) {
   if (level === null || !levels.length) return null;
   const names = [];
   for (const word of more.flatMap((x) => text(x).split(/[,、;]/)).map(text).filter(Boolean)) {
-    const parts = find(kinds, word) ? [word] : word.split("・").every((p) => find(kinds, p)) ? word.split("・") : [word];
-    for (const p of parts) { const e = find(kinds, p) || { name: p }; if (!names.some((n) => key(n) === key(e.name))) names.push(e.name); }
+    // 「営業情報・技術情報」は 1 つずつに（長い名前から当てる）。一覧にないものは書いたまま
+    const parts = word.split("・").filter((p) => key(p)), read = [], rest = [];
+    const written = () => { const n = text(rest.splice(0).join("・")); if (n) read.push(n); };
+    for (let i = 0, j; i < parts.length; i = j) {
+      for (j = parts.length; j > i && !find(kinds, parts.slice(i, j).join("・")); j--);
+      if (j === i) rest.push(parts[j++]);
+      else { written(); read.push(parts.slice(i, j).join("・")); }
+    }
+    written();
+    for (const p of read) { const e = find(kinds, p) || { name: p }; if (!names.some((n) => key(n) === key(e.name))) names.push(e.name); }
   }
   const at = (n) => { const i = kinds.findIndex((e) => key(e.name) === key(n)); return i < 0 ? kinds.length : i; };
   return { level: levels[level].name, categories: names.sort((a, b) => at(a) - at(b) || (key(a) < key(b) ? -1 : 1)) };

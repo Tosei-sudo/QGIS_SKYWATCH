@@ -57,6 +57,15 @@ def names(value):
 
 
 class TestOneText:
+    def test_several_as_a_person_reads_them_are_taken_apart(self, levels):
+        def said(text):
+            return [c.name for c in levels.categories_of(text)]
+
+        assert said("営業情報・技術情報") == said("B,T") == ["営業情報", "技術情報"]
+        assert said("謎・B") == ["営業情報", "謎"] and said("謎・別の謎") == ["謎・別の謎"] and said("・, ") == []
+        config, _ = parse_config({"classification": {**SETTINGS, "categories": ["人事・労務", "人事"]}})
+        assert [c.name for c in config.classification.categories_of("人事・労務・人事・法務")] == ["人事・労務", "人事", "法務"]
+
     def test_a_level_and_its_kinds_go_as_one_text(self):
         assert cl.join("S", "B,T") == "S//B,T" and cl.join("S") == cl.join("S", None) == "S" and cl.join("", "B") == "//B"
         assert cl.split("S//B,T") == ("S", "B,T") and cl.split("S") == ("S", "") and cl.split(None) == ("", "") and cl.split("//B") == ("", "B")

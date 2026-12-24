@@ -261,17 +261,31 @@ class Classification:
     def categories_of(self, text: Any) -> tuple[Category, ...]:
         """The kinds of information of a SECURITY_CATEGORY (names or codes between commas), each once; one not in the list as written."""
         found: dict[str, Category] = {}
-
-        def known(word: str) -> Optional[Category]:
-            return next((c for c in self.categories if _key(word) in c.keys), None)
-
         for word in _LIST.split(_text(text)):
-            # As a person reads several (営業情報・技術情報), when each of them is one.
-            parts = [known(p) for p in word.split("・")] if known(word) is None else []
-            for c in parts if parts and all(parts) else [known(word) or Category(word.strip(), rank=len(self.categories))]:
-                if _key(c.name):
-                    found.setdefault(_key(c.name), c)
+            for c in self._read(word):
+                found.setdefault(_key(c.name), c)
         return _in_order(found.values())
+
+    def _read(self, word: str) -> list[Category]:
+        """A word's: one, or several as a person reads them (営業情報・技術情報; the longest of the names first), the rest as written."""
+        known = {k: c for c in reversed(self.categories) for k in c.keys}
+        parts, out, i = [p for p in word.split("・") if _key(p)], [], 0
+        rest: list[str] = []
+
+        def written() -> list[Category]:
+            name = "・".join(rest).strip()
+            rest.clear()
+            return [Category(name, rank=len(self.categories))] if name else []
+
+        while i < len(parts):
+            j = next((j for j in range(len(parts), i, -1) if _key("・".join(parts[i:j])) in known), None)
+            if j is None:
+                rest.append(parts[i])
+                i += 1
+            else:
+                out += [*written(), known[_key("・".join(parts[i:j]))]]
+                i = j
+        return out + written()
 
     def named(self, value: Any) -> Optional[Marking]:
         """
