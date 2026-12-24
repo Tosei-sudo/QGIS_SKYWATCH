@@ -13,6 +13,12 @@ or クイック幾何補正). Around each place SAMPLES × SAMPLES pixels are re
 from the place out to its reach (the thing's size) each way (QGIS reads
 them from the pyramid when the file has one); the place is in the gap when
 all of them are, in every file of the image.
+
+QGIS gives a read that failed as a block of no data: taken for one, a share
+that did not answer for a moment, or a file deleted under a VRT, put every
+record in the gap (2026-12-24, seen while the image's COG was made: until it
+was read from another file). Such a read is tried once more with the file
+opened anew, then said (GapsUnread): every thing is shown.
 """
 from __future__ import annotations
 
@@ -20,11 +26,13 @@ import math
 import threading
 from typing import Any, Optional, Sequence
 
+from osgeo import gdal
 from qgis.core import (
     Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCoordinateTransformContext, QgsPointXY, QgsProject,
     QgsRasterLayer, QgsRectangle, QgsUnitTypes,
 )
 
+from ..core.obs.api import GapsUnread
 from .obs_images import image_layers
 from .raster_reader import reader_later
 
@@ -52,12 +60,22 @@ def layer_look(layer: QgsRasterLayer) -> tuple:
     return (layer.id(), layer.source(), layer.crs().authid() or layer.crs().toWkt(), layer.extent().toString(9), used, tuple(bands))
 
 
+def _block(provider, band: int, rect: QgsRectangle):
+    """SAMPLES × SAMPLES pixels of a band; GapsUnread when the read failed (QGIS gives those as no data)."""
+    gdal.ErrorReset()
+    block = provider.block(band, rect, SAMPLES, SAMPLES)
+    if block is None or not block.isValid():
+        why = block.error().summary() if block is not None else ""
+        raise GapsUnread(gdal.GetLastErrorMsg() or why or "画素を読めない")
+    return block
+
+
 class _LayerGaps:
     """One layer's gap, read in any thread (one read at a time)."""
 
     def __init__(self, layer: QgsRasterLayer, context: QgsCoordinateTransformContext):
         self._open = reader_later(layer)
-        #: Its file, opened when first read (`_reader`).
+        #: Its file, opened when first read (`_reader`), and anew after a read that failed.
         self.provider = None
         self.crs = QgsCoordinateReferenceSystem(layer.crs())
         self.extent = QgsRectangle(layer.extent())
@@ -80,21 +98,21 @@ class _LayerGaps:
         self.lock = threading.Lock()
 
     def _reader(self):
-        """The layer's own reader (under `lock`); None when its file cannot be opened."""
-        if self._open is not None:
-            self.provider, self._open = self._open(), None
+        """The layer's own reader (under `lock`); GapsUnread when its file cannot be opened (tried again the next time)."""
+        if self.provider is None:
+            self.provider = self._open()
+        if self.provider is None:
+            raise GapsUnread(gdal.GetLastErrorMsg() or "ファイルを開けない")
         return self.provider
 
-    def _around(self, lon: float, lat: float, reach_m: float) -> Optional[QgsRectangle]:
-        """
-        The place's surroundings in the layer's coordinates, wide enough that the
-        middles of the outer pixels read are at its reach; None when they cannot be found.
-        """
-        reach_m = reach_m * SAMPLES / (SAMPLES - 1)
+    def _around(self, lon: float, lat: float, reach_m: float) -> QgsRectangle:
+        """The place's surroundings, to its reach, in the layer's coordinates; GapsUnread when they cannot be found."""
+        if not self.crs.isValid():
+            raise GapsUnread("座標系が不明")
         try:
             at = self.to_layer.transform(QgsPointXY(lon, lat))
-        except Exception:  # noqa: BLE001 (a place the layer's CRS cannot hold)
-            return None
+        except Exception as error:  # noqa: BLE001 (a place the layer's CRS cannot hold)
+            raise GapsUnread(f"座標を変換できない（{error}）") from None
         if self.geographic:
             dy = reach_m / METRES_PER_DEGREE
             dx = reach_m / (METRES_PER_DEGREE * max(0.01, math.cos(math.radians(lat))))
@@ -103,30 +121,44 @@ class _LayerGaps:
         return QgsRectangle(at.x() - dx, at.y() - dy, at.x() + dx, at.y() + dy)
 
     def in_gap(self, lon: float, lat: float, reach_m: float) -> bool:
-        """Whether every pixel read around a place is not drawn (outside the layer too)."""
+        """Whether every pixel read around a place is not drawn (outside the layer too); GapsUnread when they cannot be read."""
         rect = self._around(lon, lat, reach_m)
-        if rect is None or not rect.intersects(self.extent):
+        if not rect.intersects(self.extent):
+            # (No middle of a pixel read lies on the image: QGIS says so of such a block as of one it failed to read.)
             return True
-        n = SAMPLES
+        # Wide enough that the middles of the outer pixels read are at the reach.
+        rect.scale(SAMPLES / (SAMPLES - 1))
         with self.lock:
-            open_ = [[True] * n for _ in range(n)]
-            provider = self._reader()
-            if provider is None:
-                return False
-            if self.alpha:
-                block = provider.block(self.alpha, rect, n, n)
-                for r in range(n):
-                    for c in range(n):
-                        if block.isNoData(r, c) or block.value(r, c) == 0:
-                            open_[r][c] = False
-            for band in self.bands:
-                if not any(any(row) for row in open_):
-                    break
-                block = provider.block(band, rect, n, n)
-                for r in range(n):
-                    for c in range(n):
-                        if open_[r][c] and block.isNoData(r, c):
-                            open_[r][c] = False
+            try:
+                return self._all_gap(rect)
+            except GapsUnread:
+                # The file opened anew: a share back after a break does not read through what was open before it.
+                self.provider = None
+            try:
+                return self._all_gap(rect)
+            except GapsUnread:
+                self.provider = None
+                raise
+
+    def _all_gap(self, rect: QgsRectangle) -> bool:
+        """Whether no pixel read in `rect` is drawn (under `lock`)."""
+        n = SAMPLES
+        provider = self._reader()
+        open_ = [[True] * n for _ in range(n)]
+        if self.alpha:
+            block = _block(provider, self.alpha, rect)
+            for r in range(n):
+                for c in range(n):
+                    if block.isNoData(r, c) or block.value(r, c) == 0:
+                        open_[r][c] = False
+        for band in self.bands:
+            if not any(any(row) for row in open_):
+                break
+            block = _block(provider, band, rect)
+            for r in range(n):
+                for c in range(n):
+                    if open_[r][c] and block.isNoData(r, c):
+                        open_[r][c] = False
         return not any(any(row) for row in open_)
 
 
@@ -135,7 +167,8 @@ class ImageGaps:
     The open images' gaps (book.read_gaps): `prepare` on the main thread (the
     layers as they are now), then called in any thread with (image id,
     places (lon, lat, reach m)) → whether each lies wholly in the image's gap;
-    None for an image not prepared (not open as a file).
+    None for an image not prepared (not open as a file); GapsUnread when one
+    of its files cannot be read.
     """
 
     def __init__(self) -> None:
