@@ -13,6 +13,12 @@ what the screen costs (QGIS reads the overview that fits).
   warped into the map's (qgis_io/warp_draw.py: `statistics_from`).
 - Without DRA, 16-bit and float images stretch on the whole image's 2–98 %
   (QGIS's default), 8-bit images are shown as they are.
+- A range is never made up: a view it cannot be taken from (off the image, a
+  border of one value, a file that cannot be read now: qgis_io/reconnect.py)
+  is drawn with the last DRA range there was, else the whole image's, else
+  that of the pixels drawn. From 0 to 1, as before, a 16-bit image was all
+  white, at every pan and zoom (2026-12-24). What could not be read is not
+  kept: the next drawing reads it again.
 - Sharpen reads `margin` pixels more around the area drawn, so there are no
   seams between parts.
 - 「グループで範囲を共通にする」: layers whose settings name the same `share`
@@ -39,11 +45,14 @@ correction back.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from typing import Optional
 
@@ -62,10 +71,10 @@ from ..core.enhance.api import Pipeline
 from ..core.enhance.api import channel_tables, process
 from ..core.enhance.api import (
     RasterHistogram, code_table, compute_raster_stretch, look_up, sample_raster_histogram, stretch_to_rgba, to_codes,
-    valid_mask,
+    valid_mask, without_fill,
 )
 from ..core.enhance.api import count_pixels, resolve_ops
-from . import coarser_level, lagrange, raster_block, smooth_read, strips
+from . import coarser_level, lagrange, raster_block, reconnect, smooth_read, strips
 from .raster_reader import reader
 
 RENDERER_TYPE = "satobsEnhance"
@@ -101,12 +110,31 @@ class CalledOff(Exception):
     """The drawing was called off while its statistics were read (none are kept)."""
 
 
+class ReadFailed(Exception):
+    """The image could not be read, its file opened anew or not (qgis_io/reconnect.py): there are no statistics now."""
+
+
 def canceled(feedback) -> bool:
     """Whether QGIS called the drawing off (a newer one is on its way: the view or the correction changed)."""
     try:
         return feedback is not None and feedback.isCanceled()
     except RuntimeError:  # the feedback is gone with its drawing
         return True
+
+
+@contextmanager
+def held(lock, feedback=None):
+    """
+    Under `lock`; CalledOff when the drawing is while another holds it (statistics read from a share that does not answer
+    for a minute: the drawings called off meanwhile took all of QGIS's threads, and nothing was drawn).
+    """
+    while not lock.acquire(timeout=0.05):
+        if canceled(feedback):
+            raise CalledOff()
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 EIGHT_BIT = {Qgis.DataType.Byte, Qgis.DataType.Int8}
@@ -243,6 +271,8 @@ class GroupShare:
         self.members: dict = {}
         #: Statistics by what they were taken for.
         self.cache: dict = {}
+        #: Those of them taken without the members that could not be read: until when they do.
+        self.until: dict = {}
         #: The last DRA result, kept while locked.
         self.kept: Optional[tuple] = None
 
@@ -274,6 +304,13 @@ def _join(layer: QgsRasterLayer, renderer: "EnhanceRenderer", moved: bool = Fals
                 share.cache.clear()
 
 
+def opened_again(layer: QgsRasterLayer) -> None:
+    """The layer's file has been opened again (qgis_io/reconnect.py): its share reads it anew too."""
+    renderer = enhance_renderer(layer)
+    if renderer is not None:
+        _join(layer, renderer, moved=True)
+
+
 def _leave(key: str, layer_id: str) -> None:
     share = _shares.get(key)
     if share is None:
@@ -290,6 +327,12 @@ def forget(layer_ids) -> None:
     for layer_id in list(layer_ids):
         for key in [k for k, share in _shares.items() if layer_id in share.members]:
             _leave(key, layer_id)
+
+
+@atexit.register
+def _at_exit() -> None:
+    # The shares' providers closed while GDAL is there (Python would delete them after: a crash at the end).
+    _shares.clear()
 
 
 def share_members(key: str) -> list:
@@ -339,17 +382,25 @@ def alpha_band(provider) -> int:
         return 0
 
 
-def read_bands(provider, bands, extent: QgsRectangle, width: int, height: int, no_data=(), feedback=None) -> tuple:
+def read_bands(provider, bands, extent: QgsRectangle, width: int, height: int, no_data=(), feedback=None,
+               strict: bool = False) -> tuple:
     """
     The picture bands as H×W arrays of their own type (float64 where
     unreadable) and the mask of pixels that count: not no data, and inside
-    the image where the provider has an alpha band (`alpha_band`).
+    the image where the provider has an alpha band (`alpha_band`). None counts
+    where the image cannot be read; `strict`: ReadFailed then.
     """
     arrays = []
     valid = np.ones((height, width), dtype=bool)
     for b in bands:
-        block = provider.block(b, extent, width, height, feedback)
+        block = reconnect.block(provider, b, extent, width, height, feedback)
         dtype = _NUMPY.get(block.dataType())
+        if reconnect.failed(block):
+            if strict:
+                raise ReadFailed()
+            valid[:] = False
+            arrays.append(np.zeros((height, width), dtype=dtype or np.float64))
+            continue
         if dtype is None or block.isEmpty():
             a = np.full((height, width), np.nan)
         else:
@@ -364,12 +415,35 @@ def read_bands(provider, bands, extent: QgsRectangle, width: int, height: int, n
         arrays.append(a)
     alpha = alpha_band(provider)
     if alpha and alpha not in bands:
-        block = provider.block(alpha, extent, width, height, feedback)
+        block = reconnect.block(provider, alpha, extent, width, height, feedback)
         dtype = _NUMPY.get(block.dataType())
+        if strict and reconnect.failed(block):
+            raise ReadFailed()
         if dtype is not None and not block.isEmpty():
             valid &= np.frombuffer(bytes(block.data()), dtype=dtype, count=width * height).reshape(height, width) > 0
     valid &= valid_mask(arrays, no_data)
     return arrays, valid
+
+
+def _statistics(read: Optional[tuple], eight: bool, options: Optional[dict], whole: bool = False):
+    """
+    The statistics of what was read (bands, valid): a histogram of 8-bit codes (`eight`), or the raw stretch; None when
+    there is no range to take from it: off the image, no data, one value (nearly) everywhere (without_fill; the `whole`
+    image's stretch is then that value's).
+    """
+    if read is None or not read[1].any():
+        return None
+    bands, valid = read
+    seen = without_fill(bands, valid)
+    if seen is None:
+        if not whole:
+            return None
+        seen = valid
+    if eight:
+        rgba = stretch_to_rgba(bands, seen, [0.0] * len(bands), [255.0] * len(bands))
+        return count_pixels(rgba, "gray" if len(bands) == 1 else "rgb")
+    stats = sample_raster_histogram(bands, seen)
+    return compute_raster_stretch(stats, options) if stats else None
 
 
 def _coarse_size(extent: QgsRectangle, layer_extent: QgsRectangle, xres: float, yres: float) -> tuple:
@@ -583,7 +657,7 @@ class EnhanceRenderer(QgsRasterRenderer):
         if canceled(feedback):
             return None
         try:
-            black, white, ops = self.ranges(extent, correction, feedback)
+            black, white, ops = self.ranges(extent, correction, feedback, (bands, valid))
         except CalledOff:
             return None
         if canceled(feedback):
@@ -709,8 +783,11 @@ class EnhanceRenderer(QgsRasterRenderer):
             _LUTS[key] = luts
         return luts
 
-    def ranges(self, extent: QgsRectangle, correction: Pipeline, feedback=None) -> tuple:
-        """The raw black and white per band, and the steps with DRA resolved; CalledOff once the drawing is."""
+    def ranges(self, extent: QgsRectangle, correction: Pipeline, feedback=None, drawn: Optional[tuple] = None) -> tuple:
+        """
+        The raw black and white per band, and the steps with DRA resolved; CalledOff once the drawing is. `drawn`: what is
+        drawn (bands, valid), its own range the last resort.
+        """
         s = self.settings
         if s.classes:
             # Classes take the values as read, stretched over the classes' own range (no correction).
@@ -728,10 +805,14 @@ class EnhanceRenderer(QgsRasterRenderer):
         if dra:
             stretch = self._view_stats(extent, eight=False, options=dra, feedback=feedback)
             ops = [op for op in ops if op["op"] != "autoStretch"]
+            if stretch is None:
+                stretch = self._whole_stretch(feedback)
         else:
             stretch = self._whole_stretch(feedback)
         if stretch is None:
-            return [0.0] * n, [1.0] * n, ops
+            stretch = _statistics(drawn, False, dra or WHOLE_STRETCH, whole=True)
+        if stretch is None:
+            return [0.0] * n, [1.0] * n, ops  # (nothing to draw)
         return stretch["black"], stretch["white"], ops
 
     def _statistics_input(self):
@@ -748,6 +829,7 @@ class EnhanceRenderer(QgsRasterRenderer):
         the image. `provider` is another layer's (a share's member). For a
         drawing (`feedback`), a large image without a pyramid is read in strips
         (qgis_io/strips.py): CalledOff between two once it is called off.
+        ReadFailed when the image cannot be read.
         """
         p = provider if provider is not None else self._statistics_input()
         if any(b > p.bandCount() for b in self.settings.bands):
@@ -768,12 +850,12 @@ class EnhanceRenderer(QgsRasterRenderer):
             levels = getattr(self, coarser_level.ATTRIBUTE, None) if provider is None else None
             rows = strips.rows_at_once(p, area, w, h, levels or ())
         if rows >= h:
-            return read_bands(p, self.settings.bands, area, w, h, self.settings.no_data)
+            return read_bands(p, self.settings.bands, area, w, h, self.settings.no_data, strict=True)
         parts = []
         for _y, n, part in strips.cut(area, h, rows):
             if canceled(feedback):
                 raise CalledOff()
-            parts.append(read_bands(p, self.settings.bands, part, w, n, self.settings.no_data))
+            parts.append(read_bands(p, self.settings.bands, part, w, n, self.settings.no_data, strict=True))
         return [np.concatenate(band) for band in zip(*(arrays for arrays, _v in parts))], np.concatenate([v for _a, v in parts])
 
     def _share(self) -> Optional[GroupShare]:
@@ -786,10 +868,12 @@ class EnhanceRenderer(QgsRasterRenderer):
         The statistics over every member of `share` (as `_view_stats` and
         `_whole_stretch` take them for one layer): each member's view (the
         canvas's, in its CRS) read at one ground size, or (`whole`, or no view
-        known) each whole image at most STATS_SIZE a side.
+        known) each whole image at most STATS_SIZE a side. Those of a view
+        there is no range in are the last there were; those without a member
+        that could not be read are taken again after reconnect.AGAIN seconds.
         """
         opts = json.dumps(options, sort_keys=True) if options else ""
-        with share.lock:
+        with held(share.lock, feedback):
             members = list(share.members.items())
             views = [None if whole else st.view for _id, (_p, st) in members]
             if not any(v is not None and not v.isEmpty() for v in views):
@@ -799,34 +883,42 @@ class EnhanceRenderer(QgsRasterRenderer):
             key = what + (areas,)
             if not whole and self.settings.locked and share.kept is not None and share.kept[0] == what:
                 return share.kept[1]
+            if share.until.get(key, float("inf")) <= time.monotonic():
+                share.cache.pop(key, None)
             if key not in share.cache:
+                missing: list = []
+
                 def one(item):
-                    (_id, (provider, _st)), view = item
-                    if whole:
-                        return self._coarse(provider.extent(), provider, feedback=feedback)
-                    if view is not None and not view.isEmpty():
-                        return self._coarse(view, provider, max(view.width(), view.height()) / STATS_SIZE, feedback)
+                    (layer_id, (provider, _st)), view = item
+                    try:
+                        if whole:
+                            return self._coarse(provider.extent(), provider, feedback=feedback)
+                        if view is not None and not view.isEmpty():
+                            return self._coarse(view, provider, max(view.width(), view.height()) / STATS_SIZE, feedback)
+                    except ReadFailed:
+                        missing.append(layer_id)
                     return None
 
                 # Each member from its own provider, so in threads (in the members' order: the same statistics).
                 items = list(zip(members, views))
                 reads = list(_reads().map(one, items)) if len(items) > 1 else [one(item) for item in items]
-                read = _flat(reads)
-                if read is None:
-                    result = None
-                elif eight:
-                    bands, valid = read
-                    rgba = stretch_to_rgba(bands, valid, [0.0] * len(bands), [255.0] * len(bands))
-                    result = count_pixels(rgba, "gray" if len(bands) == 1 else "rgb")
-                else:
-                    stats = sample_raster_histogram(*read)
-                    result = compute_raster_stretch(stats, options) if stats else None
+                result = _statistics(_flat(reads), eight, options, whole)
                 for old in [k for k in share.cache if k[0] == "view"][:-8]:
                     del share.cache[old]
                 share.cache[key] = result
-            if not whole and share.cache[key] is not None:
-                share.kept = (what, share.cache[key])
-            return share.cache[key]
+                for old in [k for k in share.until if k not in share.cache]:
+                    del share.until[old]
+                share.until.pop(key, None)
+                if missing:
+                    share.until[key] = time.monotonic() + reconnect.AGAIN
+            result = share.cache[key]
+            if whole:
+                return result
+            if result is not None and key not in share.until:
+                share.kept = (what, result)
+            elif result is None and share.kept is not None and share.kept[0] == what:
+                return share.kept[1]
+            return result
 
     def _whole_stretch(self, feedback=None) -> Optional[dict]:
         share = self._share()
@@ -834,15 +926,20 @@ class EnhanceRenderer(QgsRasterRenderer):
             return self._shared_stats(share, False, WHOLE_STRETCH, whole=True, feedback=feedback)
         key = ("whole",) + self._key()
         st = self.state
-        with st.lock:
+        with held(st.lock, feedback):
             if key not in st.cache:
-                read = self._coarse(self._statistics_input().extent(), feedback=feedback)
-                stats = sample_raster_histogram(*read) if read else None
-                st.cache[key] = compute_raster_stretch(stats, WHOLE_STRETCH) if stats else None
+                try:
+                    read = self._coarse(self._statistics_input().extent(), feedback=feedback)
+                except ReadFailed:
+                    return None  # (not kept)
+                st.cache[key] = _statistics(read, False, WHOLE_STRETCH, whole=True)
             return st.cache[key]
 
     def _view_stats(self, extent: QgsRectangle, eight: bool, options: Optional[dict] = None, feedback=None):
-        """The DRA statistics of the view: a histogram of 8-bit codes, or the raw stretch."""
+        """
+        The DRA statistics of the view: a histogram of 8-bit codes, or the raw stretch. The last there were where the
+        view has none (off the image, one value everywhere) or cannot be read now; None without any.
+        """
         share = self._share()
         if share is not None:
             return self._shared_stats(share, eight, options, whole=False, feedback=feedback)
@@ -852,28 +949,25 @@ class EnhanceRenderer(QgsRasterRenderer):
         else:
             area = extent if self._own is None else self._own[1] or self._own[0].extent()
         opts = json.dumps(options, sort_keys=True) if options else ""
+        what = (eight, opts) + self._key()
         key = ("view", eight, opts, area.toString(6)) + self._key()
-        with st.lock:
-            if self.settings.locked and st.kept is not None and st.kept[0] == (eight, opts) + self._key():
-                return st.kept[1]
+        with held(st.lock, feedback):
+            last = st.kept[1] if st.kept is not None and st.kept[0] == what else None
+            if self.settings.locked and last is not None:
+                return last
             if key not in st.cache:
-                read = self._coarse(area, feedback=feedback)
-                if read is None:
-                    result = None
-                elif eight:
-                    bands, valid = read
-                    rgba = stretch_to_rgba(bands, valid, [0.0] * len(bands), [255.0] * len(bands))
-                    result = count_pixels(rgba, "gray" if len(bands) == 1 else "rgb")
-                else:
-                    stats = sample_raster_histogram(*read)
-                    result = compute_raster_stretch(stats, options) if stats else None
+                try:
+                    result = _statistics(self._coarse(area, feedback=feedback), eight, options)
+                except ReadFailed:
+                    return last  # (not kept)
                 # Views come and go; keep only the latest few.
                 for old in [k for k in st.cache if k[0] == "view"][:-8]:
                     del st.cache[old]
                 st.cache[key] = result
-            if st.cache[key] is not None:
-                # (A view off the image has no range: 範囲を固定 keeps the last one there was.)
-                st.kept = ((eight, opts) + self._key(), st.cache[key])
+            if st.cache[key] is None:
+                # (範囲を固定 turned on over such a view keeps the last range there was too.)
+                return last
+            st.kept = (what, st.cache[key])
             return st.cache[key]
 
     # ---- in the project ----
@@ -925,6 +1019,8 @@ class EnhanceRenderer(QgsRasterRenderer):
                 stretch = self._whole_stretch()
             except Exception:  # noqa: BLE001 (no statistics: QGIS's own min and max)
                 stretch = None
+            if stretch is None and self.state.kept is not None and isinstance(self.state.kept[1], dict):
+                stretch = self.state.kept[1]  # (the image cannot be read now: DRA's last)
 
         def enhancement(i: int, band: int) -> QgsContrastEnhancement:
             ce = QgsContrastEnhancement(p.dataType(band))
@@ -1047,11 +1143,14 @@ def view_histograms(provider, settings: EnhanceSettings, state: EnhanceState, vi
     main thread).
     """
     r = EnhanceRenderer(provider, settings, state)
-    read = r._coarse(view)
+    try:
+        read = r._coarse(view)
+    except ReadFailed:
+        read = None
     if read is None:
         return {"before": [], "after": []}
     bands, valid = read
-    black, white, ops = r.ranges(view.intersect(provider.extent()), settings.correction)
+    black, white, ops = r.ranges(view.intersect(provider.extent()), settings.correction, None, read)
     gray = len(settings.bands) == 1
     before = stretch_to_rgba(bands, valid, black, white)
     after = process(before, ops, mode="gray" if gray else "rgb")
@@ -1089,7 +1188,10 @@ def value_histogram(provider, settings: EnhanceSettings) -> Optional[RasterHisto
     """
     one = replace(settings, bands=settings.bands[:1], color=None)
     r = EnhanceRenderer(provider, one, EnhanceState())
-    read = r._coarse(provider.extent())
+    try:
+        read = r._coarse(provider.extent())
+    except ReadFailed:
+        read = None
     if read is None:
         return None
     bands, valid = read

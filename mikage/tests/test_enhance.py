@@ -10,7 +10,7 @@ import pytest
 
 from mikage.core.enhance import OP_INFO, PRESETS, Pipeline, normalize_op, process
 from mikage.core.enhance.pipeline import enhance_of
-from mikage.core.enhance.raster import compute_raster_stretch, sample_raster_histogram, stretch_to_rgba, valid_mask
+from mikage.core.enhance.raster import compute_raster_stretch, sample_raster_histogram, stretch_to_rgba, valid_mask, without_fill
 from mikage.core.enhance.srgb import SRGB_TO_LINEAR, quantize
 from mikage.core.enhance.stats import count_pixels, resolve_ops
 
@@ -109,6 +109,21 @@ def test_raw_stretch_leaves_out_an_untagged_fill_value():
     rgba = stretch_to_rgba([band], valid_mask([band]), s["black"], s["white"])
     assert (rgba[:, :15, :3] == 0).all() and rgba[:, 15:, 0].mean() > 100
 
+
+
+def test_a_border_of_one_value_is_left_out_of_the_range():
+    a = np.full((200, 200), 0, np.uint16)
+    valid = np.ones(a.shape, dtype=bool)
+    assert without_fill([a], valid) is None  # (one colour: no range)
+    a[:, 195:] = np.arange(1000, 2000).reshape(200, 5)
+    assert (without_fill([a], valid) == (a > 0)).all()
+    assert (without_fill([65535 - a], valid) == (a > 0)).all()
+    a[:, 150:] = 1500
+    assert without_fill([a], valid) is valid  # (three quarters only: part of the picture)
+    a[:] = 0
+    a[0, :10] = np.arange(10) + 1000
+    assert without_fill([a], valid) is None  # (a few stray pixels)
+    assert without_fill([a], np.zeros(a.shape, dtype=bool)) is None
 
 def test_image_rules_by_file_name():
     from mikage.core.enhance.rules import file_name_of, image_rule_for, image_rules_of, resolve_bands

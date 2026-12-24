@@ -1,7 +1,7 @@
 """
 地図の描画: 地図の描画を速くする設定 (`rasterSpeed`: GDAL's options, QGIS's once), MIKAGE の速い描画, 拡大時の補間,
 縮小・拡大・回転をなめらかに, 大きな画像を粗い表示から, 縮小時のピラミッド, 座標系の違う画像の置き直し, 周囲の先描き,
-the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
+接続の切れた画像の開き直し, the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
 (`localCopy`), images slow to draw made into a COG in the background and read there (`localCopy.cog`) and complex
 SAR images shown as amplitude (`complexImages`).
 """
@@ -15,8 +15,8 @@ from qgis.PyQt.QtWidgets import QPushButton
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
 from ..qgis_io import (
-    coarser_level, cog_io, complex_sar, fast_draw, image_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed, smooth_read,
-    surround, warp_draw,
+    coarser_level, cog_io, complex_sar, fast_draw, image_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed,
+    reconnect, smooth_read, surround, warp_draw,
 )
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
@@ -40,6 +40,8 @@ class Rendering(Feature):
         self.warp_draw: Optional[warp_draw.WarpDraw] = None
         #: 縮小・拡大をなめらかに: the images' files read by MIKAGE, let go of in time (qgis_io/smooth_read.py).
         self.smooth_read: Optional[smooth_read.SmoothRead] = None
+        #: 接続の切れた画像を開き直す: the layers whose file can no longer be read as it is open (qgis_io/reconnect.py).
+        self.reconnect: Optional[reconnect.Reconnect] = None
         #: 周囲の先描き: the images and the base map around the map, for a drag (qgis_io/surround.py).
         self.surround: Optional[surround.SurroundDraw] = None
         self._overviews_ready = False
@@ -62,6 +64,8 @@ class Rendering(Feature):
         image_draw.set_on(raster_speed.in_use().turned(), raster_speed.in_use().in_parts())
         self.smooth_read = smooth_read.SmoothRead()
         self.smooth_read.start()
+        self.reconnect = reconnect.Reconnect()
+        self.reconnect.start()
         self.fast_draw = fast_draw.FastDraw()
         self.fast_draw.refresh()
         self.warp_draw = warp_draw.WarpDraw()
@@ -70,6 +74,7 @@ class Rendering(Feature):
         from ..qgis_io.overview_repair import repair
         repair.switching.connect(self.warp_draw.let_go)
         repair.switching.connect(self.smooth_read.let_go)
+        repair.switching.connect(self.reconnect.let_go)
         # Images added in any way get overviews too (`overviews.scope` "all"), once the settings file is read;
         # complex SAR images are shown as amplitude first (`complexImages`). Before the docks' own layersAdded (imageRules).
         QgsProject.instance().layersAdded.connect(self._overview_layers_added)
@@ -288,6 +293,12 @@ class Rendering(Feature):
             self.smooth_read.stop()
             self.smooth_read.deleteLater()
             self.smooth_read = None
+        if self.reconnect is not None:
+            from ..qgis_io.overview_repair import repair
+            disconnect(repair.switching, self.reconnect.let_go)
+            self.reconnect.stop()
+            self.reconnect.deleteLater()
+            self.reconnect = None
         # (The catalog's image layers left are drawn by QGIS from here on.)
         image_draw.set_on(False, False)
         image_draw.stop()

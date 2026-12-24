@@ -63,7 +63,7 @@ from qgis.core import (
     QgsRasterResampleFilter,
 )
 
-from . import fast_draw, lagrange, smooth_read, strips
+from . import fast_draw, lagrange, reconnect, smooth_read, strips
 from .raster_reader import everyones
 
 #: Whether images in another CRS are drawn warped by GDAL (`rasterSpeed.gdalWarp`, off with the speed settings).
@@ -128,6 +128,10 @@ def _crs_key(crs) -> str:
     return authid if authid.upper().startswith("EPSG:") else crs.toWkt()
 
 
+class Away(Exception):
+    """The image cannot be opened now (its server is down)."""
+
+
 @dataclass(frozen=True)
 class Warp:
     """A warped image: its VRT, its alpha band, how many bands, its pixel size, its size in pixels and its bounds."""
@@ -163,6 +167,8 @@ def warped(source: str, crs, source_crs=None, pixel: Optional[tuple] = None, how
     made = None
     try:
         made = _make(source, crs, source_crs, pixel, how, around, bounds)
+    except Away:
+        return None  # (not for good: tried again at the next drawing)
     except Exception as e:  # noqa: BLE001 (QGIS's projector draws it)
         if not pixel:
             fast_draw._tell(f"MIKAGE の置き直し: {os.path.basename(source)} は QGIS の再投影で描画", e)
@@ -205,9 +211,12 @@ def finer(made: Warp, extent, width: int, height: int) -> Optional[tuple]:
 
 def _make(source: str, crs, source_crs, pixel: Optional[tuple] = None, how: str = "near", around=None,
           bounds: Optional[tuple] = None) -> Optional[Warp]:
-    src = gdal.Open(source)
+    try:
+        src = gdal.Open(source)
+    except RuntimeError as e:
+        raise Away() from e
     if src is None:
-        return None
+        raise Away()
     options = {}
     rpc = src.GetMetadata("RPC")
     gt = src.GetGeoTransform(can_return_null=True)
@@ -339,8 +348,26 @@ def _chain(projector) -> tuple:
     return interface, filters
 
 
+#: File → when its warps were made anew because they could no longer be read.
+_anew: dict = {}
+
+
 def drawn(projector, source: str, band_no, extent, width, height, feedback):
-    """The pixels of `extent` (the map's CRS) read from the image warped by GDAL; None for QGIS's projector to draw."""
+    """
+    The pixels of `extent` (the map's CRS) read from the image warped by GDAL; None for QGIS's projector to draw. Warps
+    that can no longer read their file (its connection was cut: qgis_io/reconnect.py) are made anew, once.
+    """
+    before = reconnect.misses()
+    block = _drawn(projector, source, band_no, extent, width, height, feedback)
+    now = time.monotonic()
+    if reconnect.misses() == before or strips.called_off(feedback) or now - _anew.get(source, -reconnect.AGAIN) < reconnect.AGAIN:
+        return block
+    _anew[source] = now
+    forget(source)
+    return _drawn(projector, source, band_no, extent, width, height, feedback)
+
+
+def _drawn(projector, source: str, band_no, extent, width, height, feedback):
     renderer, filters = _chain(projector)
     if renderer is None or renderer.type() not in RENDERERS or not getattr(renderer, "warpable", lambda: True)():
         return None
@@ -349,6 +376,8 @@ def drawn(projector, source: str, band_no, extent, width, height, feedback):
         return None
     crs, source_crs = projector.destinationCrs(), projector.sourceCrs()
     smooth = mixes(renderer, like)
+    if reconnect.no_file(like):
+        reconnect.check(like)  # (drawn from a file opened here: the layer's own would stay without one, not smooth)
     made = warped(source, crs, source_crs, how=HOW if smooth else "near", around=_around(like, source_crs, crs))
     if made is None or any(b > made.count for b in renderer.usesBands()):
         return None
@@ -380,8 +409,8 @@ def drawn(projector, source: str, band_no, extent, width, height, feedback):
         read = smooth_read.read(reader, [], extent, width, height, feedback, alpha) if smooth else None
         if read is not None:
             return _cut(block, read.alpha.ravel() == 0, width, height)  # (from what the renderer read just now)
-        mask = reader.block(alpha, extent, width, height, feedback)
-        if mask is None or mask.isEmpty():
+        mask = reconnect.block(reader, alpha, extent, width, height, feedback)
+        if mask is None or mask.isEmpty() or reconnect.failed(mask):
             return block
         kind = ALPHA_TYPES.get(Qgis.DataType(mask.dataType()).name)
         if kind is None:

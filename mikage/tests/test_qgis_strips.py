@@ -169,11 +169,11 @@ def test_the_statistics_are_read_in_strips_and_none_kept_when_called_off(tmp_pat
     er.set_view(layer, layer.extent())
     read, real, feedback = [], er.read_bands, QgsRasterBlockFeedback()
 
-    def counted(*args):
+    def counted(*args, **more):
         read.append(args[4])
         if len(read) == 2 and stop:
             feedback.cancel()
-        return real(*args)
+        return real(*args, **more)
 
     monkeypatch.setattr(er, "read_bands", counted)
     stop = True

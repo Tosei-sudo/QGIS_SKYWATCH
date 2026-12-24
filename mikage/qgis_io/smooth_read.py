@@ -136,6 +136,10 @@ class Gone(Exception):
     """A warped image let go of while it was drawn (its layer reads another file now)."""
 
 
+class Lost(RuntimeError):
+    """An image open here can no longer be read (its share's connection was cut: qgis_io/reconnect.py)."""
+
+
 def _open(key: tuple, turn: int) -> Image:
     if key[0].startswith(WARPED) and gdal.VSIStatL(key[0]) is None:
         raise Gone()
@@ -231,7 +235,12 @@ def read(provider, bands, extent: QgsRectangle, width: int, height: int, feedbac
     if not on() or width <= 0 or height <= 0 or extent is None or extent.isEmpty() or not usable(provider):
         return None
     try:
-        return _read(provider, list(bands), extent, width, height, feedback, alpha, tuple(no_data))
+        try:
+            return _read(provider, list(bands), extent, width, height, feedback, alpha, tuple(no_data))
+        except Lost:
+            # (Those kept open of the file are closed: opened anew, once.)
+            forget(key_of(provider)[0])
+            return _read(provider, list(bands), extent, width, height, feedback, alpha, tuple(no_data))
     except Gone:
         return None
     except Exception as e:  # noqa: BLE001 (drawn as before instead of an empty area)
@@ -336,8 +345,12 @@ def _pixels(dataset, bands, types, x: math.Axis, y: math.Axis) -> list:
 def _fill(dataset, bands: list, kind: int, column: int, row: int, planes: np.ndarray) -> None:
     """`planes` (bands×H×W, of GDAL's type `kind`) filled with the dataset's pixels from (column, row)."""
     _bands, h, w = planes.shape
-    if dataset.ReadRaster(column, row, w, h, buf_type=kind, band_list=bands, buf_obj=planes) is None:
-        raise RuntimeError(f"読み込めない: {gdal.GetLastErrorMsg()}")
+    try:
+        read = dataset.ReadRaster(column, row, w, h, buf_type=kind, band_list=bands, buf_obj=planes)
+    except RuntimeError as e:  # (gdal.UseExceptions)
+        raise Lost(f"読み込めない: {e}") from e
+    if read is None:
+        raise Lost(f"読み込めない: {gdal.GetLastErrorMsg()}")
 
 
 def _warped_pixels(image: Image, at: int, bands, types, x: math.Axis, y: math.Axis) -> list:
@@ -528,7 +541,7 @@ class SmoothRead(QObject):
             if not sip.isdeleted(layer):
                 _disconnect(layer.dataSourceChanged, slot)
                 self._leave(layer_id, layer.dataProvider())
-                _close(layer)
+                close(layer)
         self._watched.clear()
         self._reads.clear()
         forget()
@@ -539,7 +552,7 @@ class SmoothRead(QObject):
             path = self._reads.get(layer_id, ("", None))[0]
             if path:
                 forget(path)
-            _close(self._watched.get(layer_id, (None,))[0])
+            close(self._watched.get(layer_id, (None,))[0])
 
     def _added(self, layers) -> None:
         for layer in layers:
@@ -556,7 +569,7 @@ class SmoothRead(QObject):
 
     def _follow(self, layer) -> None:
         """What the layer reads now: the file it read before let go of unless another layer reads it."""
-        _close(layer)
+        close(layer)
         provider = layer.dataProvider()
         before = self._leave(layer.id(), provider)
         key = key_of(provider) if provider is not None else None
@@ -578,7 +591,7 @@ class SmoothRead(QObject):
 
     def _removed(self, layer_ids) -> None:
         for layer_id in layer_ids:
-            _close(self._watched.pop(layer_id, (None,))[0])
+            close(self._watched.pop(layer_id, (None,))[0])
             path = self._leave(layer_id, None)
             if path:
                 self._forget_unless_read(path)
@@ -588,7 +601,7 @@ class SmoothRead(QObject):
             forget(path)
 
 
-def _close(layer) -> None:
+def close(layer) -> None:
     """The files an ImageLayer keeps open for its drawings closed (nothing for QGIS's own layer)."""
     let_go = getattr(layer, "let_go", None)
     if let_go is not None and not sip.isdeleted(layer):

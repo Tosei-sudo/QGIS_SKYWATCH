@@ -33,6 +33,7 @@ from qgis.core import (
 )
 
 from ..core.obs.api import GapsUnread
+from . import reconnect
 from .obs_images import image_layers
 from .raster_reader import reader_later
 
@@ -63,7 +64,7 @@ def layer_look(layer: QgsRasterLayer) -> tuple:
 def _block(provider, band: int, rect: QgsRectangle):
     """SAMPLES × SAMPLES pixels of a band; GapsUnread when the read failed (QGIS gives those as no data)."""
     gdal.ErrorReset()
-    block = provider.block(band, rect, SAMPLES, SAMPLES)
+    block = reconnect.told(provider, provider.block(band, rect, SAMPLES, SAMPLES))
     if block is None or not block.isValid():
         why = block.error().summary() if block is not None else ""
         raise GapsUnread(gdal.GetLastErrorMsg() or why or "画素を読めない")

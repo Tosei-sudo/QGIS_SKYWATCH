@@ -399,3 +399,39 @@ def test_the_enhance_dock_shows_the_box_while_the_layer_is_in_it(tmp_path):
         assert qp.link_of(ms) is None and box.isHidden()
     finally:
         dock.close_down()
+
+
+@pytest.mark.parametrize("pan_epsg", [32654, 3857])
+@pytest.mark.parametrize("lost", ["cut", "read anew while away"])
+def test_a_pan_whose_connection_was_cut_is_opened_again_though_it_is_hidden(tmp_path, monkeypatch, pan_epsg, lost):
+    import os
+
+    from mikage.qgis_io import reconnect
+    from mikage.tests.test_qgis_reconnect import cut
+
+    monkeypatch.setattr(reconnect, "REST", 0.0)
+    keeper = reconnect.Reconnect()
+    keeper.start()
+    try:
+        pan, ms = images(tmp_path, pan_epsg=pan_epsg)
+        link = started(ms, pan)
+        view = QgsRectangle(X0 + 40, Y0 - 160, X0 + 200, Y0 - 40)
+
+        def seen() -> bool:
+            values, valid = link._read_pan(view, 160, 120)
+            return values is not None and bool(valid.any())
+
+        before = link._read_pan(view, 160, 120)
+        assert seen()
+        path = pan.source()
+        assert cut(path)
+        if lost != "cut":
+            os.rename(path, path + ".away")
+            pan.reload()
+            assert not seen()
+            os.rename(path + ".away", path)
+            reconnect.forget()
+        assert wait_for(seen, 3000)
+        assert (link._read_pan(view, 160, 120)[0] == before[0]).all()
+    finally:
+        keeper.stop()
