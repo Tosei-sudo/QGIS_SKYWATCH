@@ -30,6 +30,9 @@ from ..pick_list import PickItem, PickList
 #: Known individuals shown as buttons at most (the others are typed, or the kind chosen deeper).
 MEMBER_CHIPS_MAX = 24
 
+#: The activities with a key (1–9, ui/observation_dock.py _install_keys): the first ones; the rest are buttons only.
+ACTIVITY_KEYS = 9
+
 
 class FormPart:
     """観測記録ドックの入力欄."""
@@ -514,7 +517,7 @@ class FormPart:
     def _activity_words(self) -> list[str]:
         if self.book is None:
             return []
-        return self.book.activity_words(self.kind_input.text())[:9]
+        return self.book.activity_words(self.kind_input.text())
 
     def _fit_activity(self) -> None:
         """The activity left out when the kind's class has its own activities and they do not include it."""
@@ -534,15 +537,17 @@ class FormPart:
             self.activities_model.setStringList(self.book.activity_words(kind))
             self.activity_input.setPlaceholderText(self.tr("{c}の活動").format(c=at[-1]) if at else "")
             self.chips_box.setToolTip(plain_tip(self.tr("分類「{c}」の活動（分類の編集で変更）").format(c=kind_of(at))) if at else self.tr("既定の活動"))
-        for i, w in enumerate(self._activity_words()):
-            self.chips_layout.addWidget(self._chip_button(f"{i + 1} {w}", f"{w}（{i + 1}）", lambda w=w: self._pick_activity(w), value == w))
+        for i, w in enumerate(self._activity_words(), 1):
+            # The first ones have a key (1–9) and show it; the ones after are only pressed (tsudo 2026-12-25).
+            text, tip = (f"{i} {w}", f"{w}（{i}）") if i <= ACTIVITY_KEYS else (w, w)
+            self.chips_layout.addWidget(self._chip_button(text, tip, lambda w=w: self._pick_activity(w), value == w))
 
     def _pick_activity(self, word: str) -> None:
         self.activity_input.setText(word)
         self._render_chips()
 
     def activity_words(self) -> list[str]:
-        """The activities offered for the form's kind (its buttons 1–9)."""
+        """The activities offered for the form's kind (its buttons)."""
         return self._activity_words()
 
     def pick_activity(self, word: str) -> None:
@@ -551,7 +556,7 @@ class FormPart:
 
     def _chip(self, n: int) -> None:
         words = self._activity_words()
-        if self.form.isVisible() and 0 < n <= len(words):
+        if self.form.isVisible() and 0 < n <= min(len(words), ACTIVITY_KEYS):
             self._pick_activity(words[n - 1])
 
     def _kind_changed(self) -> None:
