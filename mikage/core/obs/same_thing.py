@@ -27,7 +27,6 @@ from .flows import ObjectFlow, flows, living
 from .model import Observation
 from .scope import RecordQuery
 from .taxonomy import path_of
-from .thing_removal import TOGETHER_MS
 
 #: A record given another 大分類 than its thing's other records: every record of the thing, or a thing of its own.
 WHOLE, SPLIT = "whole", "split"
@@ -302,17 +301,13 @@ class SameThingPart:
 
     def restorable(self, rows: Sequence[Observation]) -> list[Observation]:
         """
-        Of deleted records, those brought back: not one whose thing has a record on the image now (made since), nor the
-        older of two deleted one after the other (one deleted, made again, deleted).
+        Of deleted records, those brought back: not one whose thing was recorded on the image again after it was deleted
+        (that record is there now, or is brought back with it). Two there side by side before (2 件目として記録) both come back.
         """
         with self.lock:
-            here = {(o.object_id, o.image_id): None for o in living(self.records) if o.image_id}
-        out = []
-        for o in sorted(rows, key=lambda o: -(o.deleted_at or 0)):
+            here = [o for o in living(self.records) if o.image_id]
+        made: dict[tuple[str, str], int] = {}
+        for o in [*here, *rows]:
             key = (o.object_id, o.image_id)
-            if o.image_id and key in here and (here[key] is None or abs(here[key] - (o.deleted_at or 0)) > TOGETHER_MS):
-                continue
-            here.setdefault(key, o.deleted_at)
-            out.append(o)
-        ids = {o.id for o in out}
-        return [o for o in rows if o.id in ids]
+            made[key] = max(made.get(key, 0), o.created_at or 0)
+        return [o for o in rows if not o.image_id or made[(o.object_id, o.image_id)] <= (o.deleted_at or 0)]

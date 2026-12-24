@@ -1,5 +1,7 @@
 """One 対象物 stays one (想定外データの優先度 高, tsudo 2026-12-24): names written another way, the same name under another
 大分類, a kind of another 大分類, a name another thing has, the same thing twice on an image."""
+from dataclasses import replace
+
 import pytest
 
 from mikage.core.esri import EsriClient
@@ -210,9 +212,22 @@ class TestOnceAnImage:
         book.remove([a, b])
         gone = [book.record(i) for i in (a.id, b.id)]
         # Made again (its thing's, as 継続 makes it).
-        book.store.save([obs(id="again", object_id=a.object_id, object_name="いずも", kind=SHIP, image_id="d1", image_time=day(1))])
+        book.store.save([obs(id="again", object_id=a.object_id, object_name="いずも", kind=SHIP, image_id="d1", image_time=day(1),
+                             created_at=gone[0].deleted_at + 60_000)])
         book.reload()
         assert book.restore(gone)
         assert book.record(a.id).deleted_at is not None and book.record(b.id).deleted_at is None
         assert "今の記録がある 1 件は復元せず" in book.status
         assert not book.restore([book.record(a.id)])
+        # That one deleted too: both chosen, the later one comes back; the first alone does.
+        book.store.save([replace(book.record("again"), deleted_at=gone[0].deleted_at + 120_000)])
+        book.reload()
+        assert [o.id for o in book.restorable([book.record(a.id), book.record("again")])] == ["again"]
+        assert book.restore([book.record(a.id)])
+
+    def test_two_kept_side_by_side_come_back(self, book):
+        a = on(book, 1).add(139.7, 35.6, object="いずも", kind=SHIP)
+        b = book.submit(139.71, 35.6, FormValues(object="いずも", kind=SHIP, twice=SAID))
+        for gone in ([a], [b], [a, b]):
+            book.remove(gone)
+            assert book.restore([book.record(o.id) for o in gone]) and len(book.living()) == 2
