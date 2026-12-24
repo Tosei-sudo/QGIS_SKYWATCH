@@ -307,16 +307,19 @@ def _point(layer, vrt: str) -> bool:
     from qgis.core import QgsDataProvider, QgsProject, QgsProviderRegistry
 
     from . import enhance_renderer as er
+    from .raster_reader import give_no_data, no_data_of
 
     corrected = er.enhance_renderer(layer)
     state = corrected.state if corrected is not None else None
     options = QgsDataProvider.ProviderOptions()
     options.transformContext = QgsProject.instance().transformContext()
-    before = layer.source()
+    before, no_data = layer.source(), no_data_of(layer.dataProvider())
     layer.setDataSource(QgsProviderRegistry.instance().encodeUri("gdal", {"path": vrt}), layer.name(), "gdal", options)
     if not layer.isValid():
         layer.setDataSource(before, layer.name(), "gdal", options)
+        give_no_data(layer.dataProvider(), no_data)
         return False
+    give_no_data(layer.dataProvider(), no_data)
     from .shift_io import _alpha_as_source
 
     # QGIS shows it warped (turned) with an alpha band when the file has no no-data value: clear around it, not black.

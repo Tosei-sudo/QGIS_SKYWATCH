@@ -7,9 +7,12 @@ waiting.
 import json
 import threading
 
+from qgis.core import QgsApplication
+
 from mikage.tests.test_qgis_observations import FIELDS, TYPES, URL, _listed, bare  # noqa: F401 (the fixture)
 from mikage.core.esri import EsriClient
 from mikage.qgis_io import settings
+from mikage.qgis_io.tasks import LOG_TAG
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 from mikage.tests.qgis_fakes import wait_for
 
@@ -99,6 +102,36 @@ def test_a_record_not_saved_comes_back_in_the_form(bare):
     dock.submit()
     assert wait_for(lambda: len(layer.rows) == 1 and not dock.sending_ids())
     assert wait_for(lambda: dock.book.drafts() == [])
+
+
+def test_why_the_server_refused_a_record_goes_to_the_log(bare, monkeypatch):
+    """The bar says how many and the code; the server's own reason is in the log's 「MIKAGE」 tab (tsudo 2026-12-24)."""
+    p, iface, dock, tmp_path = bare
+    fake = SlowEsri()
+    layer = _shared(p, dock, tmp_path, fake)
+    said = "ORA-01438: この列に許容される指定精度より大きな値です"
+    monkeypatch.setattr(fake, "_apply", lambda layer, form: {
+        "addResults": [{"success": False, "error": {"code": 1000, "description": said}} for _ in json.loads(form["adds"])]})
+    heard = []
+    log = QgsApplication.messageLog()
+
+    def got(message, tag, _level):
+        if tag == LOG_TAG:
+            heard.append(message)
+
+    log.messageReceived.connect(got)
+    try:
+        dock.set_active(True)
+        dock.map_clicked(139.7, 35.6, None)
+        dock.object_input.setText("あおば")
+        dock.kind_input.setText("車両")
+        dock.submit()
+        assert wait_for(lambda: dock.form.isVisible() and any(said in m for m in heard))
+    finally:
+        log.messageReceived.disconnect(got)
+    assert not layer.rows
+    [line] = [m for m in heard if said in m]
+    assert line.startswith("共有: ") and "［E305］" in line
 
 
 def test_a_record_not_saved_comes_back_in_the_form_on_the_image_it_was_recorded_on(bare):

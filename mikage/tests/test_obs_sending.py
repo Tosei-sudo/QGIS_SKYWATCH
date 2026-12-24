@@ -6,6 +6,7 @@ send_held); what is being sent is kept on this computer until the server takes
 it (OfflineWork.hold, OutboxDrafts.left_over); how slow the servers answer
 (OfflineWork.slowness).
 """
+import json
 import threading
 import time
 from dataclasses import replace
@@ -124,6 +125,39 @@ def test_a_record_not_saved_goes_back_and_is_kept_as_a_draft(tmp_path):
     assert again.record.id == new.record.id
     book.send_held()
     assert len(rows.rows) == 2 and book.draft(new.record.id) is None
+    db.close()
+
+
+class NarrowEsri(FakeEsri):
+    """A server whose database refuses numbers of 10,000 and more (NUMBER(6,2)), as Oracle does: without the column's name."""
+
+    def _apply(self, layer, form):
+        rows = json.loads(form.get("adds") or "[]") + json.loads(form.get("updates") or "[]")
+        if not any(layer.types.get(n) == "esriFieldTypeDouble" and abs(v or 0) >= 10_000 for f in rows for n, v in f["attributes"].items()):
+            return super()._apply(layer, form)
+        no = {"success": False, "error": {"code": 1000, "description": "ORA-01438: この列に許容される指定精度より大きな値です"}}
+        return {"addResults": [no] * len(json.loads(form.get("adds") or "[]")),
+                "updateResults": [no] * len(json.loads(form.get("updates") or "[]")), "deleteResults": []}
+
+
+def test_a_refused_number_is_told_in_the_log_with_its_column(tmp_path):
+    """tsudo 2026-12-24: the server refused a value over its column's digits, and nothing said which column."""
+    fake = NarrowEsri()
+    doubles = {"PIXEL_X", "PIXEL_Y", "HEADING"}
+    rows = fake.add_layer(URL, FakeLayer({n: DATES.get(n, "esriFieldTypeDouble" if n in doubles else "esriFieldTypeString")
+                                          for n in [*ALL, *doubles]}))
+    book, db = book_of(store_of(fake), tmp_path)
+    logged = []
+    book.log = logged.append
+    book.locate = lambda image, lon, lat: ("img.tif", 1234.5, 157587.99)
+    book.hold_submit(139.7, 35.6, FormValues(object="あおば", kind="船舶", heading="90"))
+    sent = book.send_held()
+    # The screen says how many and the code; the log, the server's reason and the numbers sent, the largest first.
+    assert not rows.rows and len(sent.lost) == 1
+    why = sent.lost[0][1]
+    assert "1 件をサーバーが受け付けない［E305］" in why and "ORA-01438" not in why
+    assert len(logged) == 1
+    assert "ORA-01438: この列に許容される指定精度より大きな値です・送った数値: PIXEL_Y 157587.99・PIXEL_X 1234.5・HEADING 90" in logged[0]
     db.close()
 
 

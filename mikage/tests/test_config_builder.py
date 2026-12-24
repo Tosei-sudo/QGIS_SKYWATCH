@@ -162,6 +162,7 @@ def plugin_constants() -> dict:
         "buildingStates": list(buildings.STATES),
         "selfChecks": [[c, self_check.CHECK_LABELS[c]] for c in self_check.CHECKS],
         "assignmentModes": list(assignments.MODES),
+        "areaUses": list(named_areas.AREA_USES),
         "specUses": list(obs_taxonomy.SPEC_USES),
         "satelliteDefaults": dict(satellites.BUILT_IN_DEFAULTS),
         "enhanceOps": {op: {"params": {k: dict(v) for k, v in info["params"].items()}, "value": info["value"]} for op, info in enhance_ops.OP_INFO.items()},

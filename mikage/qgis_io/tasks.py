@@ -39,6 +39,11 @@ def _coded(shown: str, detail: str = "") -> Optional[dict]:
     return out or None
 
 
+def log_line(text: str) -> None:
+    """A line for whoever looks into a failure (any thread): QGIS's log, the tab 「MIKAGE」, without a notice."""
+    QgsMessageLog.logMessage(text, LOG_TAG, Qgis.MessageLevel.Info, notifyUser=False)
+
+
 def error_text(error: BaseException) -> str:
     """
     What a screen shows for an error it caught itself (not in a task): its
@@ -47,7 +52,7 @@ def error_text(error: BaseException) -> str:
     """
     shown, detail = errors.describe(error)
     if detail:
-        QgsMessageLog.logMessage(f"{shown}（{detail}）", LOG_TAG, Qgis.MessageLevel.Info, notifyUser=False)
+        log_line(f"{shown}（{detail}）")
     return shown
 
 

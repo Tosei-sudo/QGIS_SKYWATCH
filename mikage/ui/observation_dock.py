@@ -44,7 +44,7 @@ from ..qgis_io.image_gaps import ImageGaps
 from ..qgis_io.overview_repair import repair as pyramid_repair
 from ..qgis_io.listed_layers import ListedLayers
 from ..qgis_io.pixel_place import locator as pixel_locator
-from ..qgis_io.tasks import error_text, run_task
+from ..qgis_io.tasks import error_text, log_line, run_task
 from .time_edit import ZoneTimeEdit
 from . import shortcuts
 from .docks import PluginDock, ask_no, plain_label, plain_tip
@@ -276,6 +276,11 @@ class ObservationDock(
         self._image_gaps = ImageGaps()
         self._gaps_reading: Optional[str] = None
         self._gaps_asked: Optional[tuple] = None
+        # An image that could not be read: asked again a little later, a few times (what was asked, how often it failed).
+        self._gaps_failed: tuple = (None, 0)
+        self._gaps_timer = QTimer(self)
+        self._gaps_timer.setSingleShot(True)
+        self._gaps_timer.timeout.connect(self._gaps_again)
         self.reset_stores()
         self.assignment_bar.reset()
 
@@ -1268,6 +1273,7 @@ class ObservationDock(
                                    prefs=obs_prefs.SettingsPrefs(), say=self.said.emit,
                                    drafts=OutboxDrafts(self.context.offline))
             book.holds_image = self.holds_image
+            book.log = lambda text, label=s.label: log_line(f"{label}: {text}")
             book.image_levels = lambda ids: image_levels(self.context.esri(), self.context.config.image_catalogs, ids)
             self.books[s.label] = book
         return book
@@ -1860,6 +1866,7 @@ class ObservationDock(
                 pass
         self._lineup_timer.stop()
         self._view_timer.stop()
+        self._gaps_timer.stop()
         # The images' readers let go of (their files closed, whatever still holds the dock).
         self._image_gaps.forget()
         self.footprints.close()

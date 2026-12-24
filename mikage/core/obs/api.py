@@ -66,6 +66,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         absent_word_of, CarryOver, carried_places, ends_of, flow_of, flows, heading_text, MatchCandidate, Measure, away_ids, now_ms, outline_of,
         side_points, two_point,
     )
+    from .gaps import GapsUnread
     from .geo import bearing, get_distance, km_text
     from .glossary import Glossary, load_glossary, NO_GLOSSARY, Suggestion, Variant
     from .image_time import image_time
@@ -74,6 +75,9 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from ..listed_image import ListedImage
     from .offline_stores import OfflineAreaStore, OfflineObservationStore, upload_drafts
     from .org_scope import classes_up, OrgScope, org_scope, orgs_with_classes
+    from .outline import (
+        aligned as plan_aligned, area as plan_area, box as plan_box, circle as plan_circle, corners_of as plan_corners, tidy as plan_tidy,
+    )
     from .output import observation_layers, ObservationLayer
     from .parts import (
         angle_text, BACKS, change_text as part_change_text, changed as part_changed, copied_part, DEFAULT_STATE_COLORS, front_of,
@@ -642,7 +646,7 @@ __all__ = [
     "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_kind_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",
     "same_name", "satellite_in_metadata", "SatelliteChoices", "select_records", "settings_for", "side_points", "SourceRow", "spec_text",
-    "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "absent_word", "absent_word_of", "GONE", "AWAY", "away_ids", "STATUSES", "store_sets", "store_vocabulary", "StoreSet", "Suggestion", "Taxon",
+    "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "absent_word", "absent_word_of", "GapsUnread", "GONE", "AWAY", "away_ids", "STATUSES", "store_sets", "store_vocabulary", "StoreSet", "Suggestion", "Taxon",
     "time_key", "two_point", "UNSEEN", "unseen_label", "update", "upload_drafts", "Variant", "with_status", "within",
     "work_text",
     "AUTO", "AlertItem", "CANDIDATE", "SAME_IMAGE_RULES", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",
@@ -662,6 +666,7 @@ __all__ = [
     "read_angle", "PART_SHAPES", "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",
     "parts_text", "definitions_at", "NowRow", "now_table", "PartBoard", "part_changes", "PART_UNITS", "classes_with_parts",
     "part_board", "end_names", "parts_on_rail", "pos_note", "pos_text", "read_pos", "stops_of",
+    "plan_aligned", "plan_area", "plan_box", "plan_circle", "plan_corners", "plan_tidy",
     "CANDIDATES_MAX", "KindCandidate", "CANDIDATE_OUTSIDE", "CANDIDATE_SETTLED", "CANDIDATE_UNSETTLED", "candidate_state",
     "candidates_json", "candidates_of", "common_kind", "candidates_full_text", "kept_candidates", "kind_label", "candidate_names",
     "open_candidates", "settled_by", "same_candidate_root", "toggled_candidates",
