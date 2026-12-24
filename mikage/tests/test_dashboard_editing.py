@@ -85,6 +85,46 @@ def test_a_window_not_heard_of_is_of_nobody(four):
     assert [r["attributes"]["EDITING_ID"] for r in rows.rows] == [B]
 
 
+def test_a_row_dropped_by_another_at_the_same_time(four, monkeypatch):
+    # The page may say twice at once that it stopped (2026-12-24, a 500 now and then in mikage-analysis's e2e tests).
+    fake, rows = four
+    item = save(dash.Dashboards(EditEnv(fake, "suzuki")))
+    client = EsriClient(fake)
+    suzuki, tanaka = (edit.Editing(client, SOURCE, item["id"], n) for n in ("suzuki", "tanaka"))
+    suzuki.tell(A)
+    read = suzuki._rows
+
+    def then_dropped():
+        found = read()
+        monkeypatch.setattr(suzuki, "_rows", read)
+        tanaka.stop(A)
+        return found
+
+    monkeypatch.setattr(suzuki, "_rows", then_dropped)
+    suzuki.stop(A)
+    assert not rows.rows
+    # The deleted dashboard's: the rest goes all the same, also where the server takes all or none.
+    suzuki.tell(A)
+    tanaka.tell(B)
+    sent, edit_rows = [], suzuki.table.edit
+
+    def all_or_none(deletes):
+        sent.append(deletes)
+        if len(deletes) > 1:
+            raise EsriError(code="E305")
+        edit_rows(deletes=deletes)
+
+    monkeypatch.setattr(suzuki.table, "edit", all_or_none)
+    monkeypatch.setattr(suzuki, "_rows", then_dropped)
+    suzuki.clear()
+    assert [len(s) for s in sent] == [2, 1] and not rows.rows
+    # Refused for another reason: said.
+    tanaka.tell(B)
+    monkeypatch.setattr(suzuki.table, "edit", lambda deletes: (_ for _ in ()).throw(EsriError(code="E305")))
+    with pytest.raises(EsriError):
+        suzuki.clear()
+
+
 def test_a_version_saved_meanwhile_and_a_deleted_dashboard(four):
     fake, rows = four
     suzuki = dash.Dashboards(EditEnv(fake, "suzuki"))
