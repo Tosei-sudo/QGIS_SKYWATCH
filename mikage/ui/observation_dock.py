@@ -80,6 +80,7 @@ from .obs_dock.building import BuildingPart
 from .obs_dock.organization import OrganizationPart
 from .obs_dock.form import FormPart
 from .obs_dock.kind_candidates import KindCandidatesPart
+from .obs_dock.one_thing import OneThingPart
 from .obs_dock.parts import PartsPart
 from .obs_dock.records import RecordsPart
 from .obs_dock.outputs import OutputsPart
@@ -98,7 +99,7 @@ def read_something(said: Optional[str]) -> bool:
 
 
 class ObservationDock(
-        AiPart, AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
+        AiPart, AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, OneThingPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
         ThingRemovalPart, DraftsPart, ViewPart, InViewPart, OverlayPart, OwnershipPart, LookOnlyPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
@@ -631,6 +632,17 @@ class ObservationDock(
         hint.addWidget(self.member_hint_button)
         self.member_hint.hide()
         f.addRow(self.member_hint)
+        # The name typed written another way than a thing's recorded, or one's of another 大分類 (ui/obs_dock/one_thing.py).
+        self.thing_hint = QWidget()
+        hint = QHBoxLayout(self.thing_hint)
+        hint.setContentsMargins(0, 0, 0, 0)
+        self.thing_hint_label = plain_label(QLabel())
+        self.thing_hint_label.setWordWrap(True)
+        hint.addWidget(self.thing_hint_label, 1)
+        self.thing_hint_button = self._button("", "", self._thing_hint_pressed)
+        hint.addWidget(self.thing_hint_button)
+        self.thing_hint.hide()
+        f.addRow(self.thing_hint)
         self.candidates_box = QWidget()
         self.candidates_layout = FlowLayout(self.candidates_box)
         f.addRow(self.candidates_box)
@@ -1787,11 +1799,16 @@ class ObservationDock(
         into = self.merge_select.currentData()
         if flow is None or not into:
             return
-        if not ask_no(self, self.tr("統合"), self.tr("「{a}」の記録 {n} 件を「{b}」に統合。元に戻すには 1 件ずつ修正が必要").format(
-                a=flow.name, n=len(flow.observations), b=self.merge_select.currentText()), yes=self.tr("統合")):
+        other = self.book.flow(into)
+        if other is None:
             return
-        self.chosen = into
-        self.do(self.tr("統合"), lambda b: b.merge(flow.object_id, into))
+        text = self.tr("「{a}」の記録 {n} 件を「{b}」に統合。元に戻すには 1 件ずつ修正が必要").format(
+            a=flow.name, n=len(flow.observations), b=self.merge_select.currentText())
+        both = self.both_on(flow, other)
+        if both:
+            text += "\n" + self.tr("両方の記録がある画像が {n} 枚（統合すると、同じ対象物の記録が 1 画像に 2 件。どちらかの削除が必要）").format(n=both)
+        if ask_no(self, self.tr("統合"), text, yes=self.tr("統合")):
+            self.merge_things(flow, other)
 
     def ask_remove(self, records: list[Observation]) -> bool:
         """Asks before deleting the chosen records (取消 by default)."""

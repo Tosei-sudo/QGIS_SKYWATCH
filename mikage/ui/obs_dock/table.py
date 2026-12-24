@@ -354,9 +354,12 @@ class TablePart:
         dialog.open()
         return dialog
 
-    def apply_bulk(self, ids: list[str], values: dict) -> Any:
-        """Sets the values on the records (in a task for an Esri store); what went through and what not is told."""
-        none = self.tr("（記録なし）")
+    def apply_bulk(self, ids: list[str], values: dict, across: str = "") -> Any:
+        """
+        Sets the values on the records (in a task for an Esri store); what went through and what not is told. `across`: what
+        was answered about things that would be of two 大分類 (ui/obs_dock/one_thing.py), asked when some would be.
+        """
+        said, none = values, self.tr("（記録なし）")
         parts = {k[len("part:"):]: ("" if v == none else v) for k, v in values.items() if k.startswith("part:")}
         values = {k: v for k, v in values.items() if k in ("kind", "activity", "confidence", "level", "quantity")}
         if parts:
@@ -369,7 +372,14 @@ class TablePart:
                 return None
         if not values:
             return None
-        return self.do(self.tr("観測記録の一括編集"), lambda book: book.update_many(ids, **values), watch=True)
+        again: list = []
+
+        def after(outcome) -> None:
+            if outcome is not None and outcome.across and not across:
+                again.append(self._bulk_across(ids, said, outcome))
+
+        done = self.do(self.tr("観測記録の一括編集"), lambda book: book.update_many(ids, across=across, **values), after, watch=True)
+        return again[0] if again and again[0] is not None else done
 
     def _quantity_problem(self, text: str) -> str:
         """What is wrong with a 数量 typed ('' when it reads)."""

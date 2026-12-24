@@ -306,9 +306,12 @@ def test_a_record_without_an_organisation_of_its_own_takes_its_classes(plugin):
     linked(p, fake, ("ORG-SAMPLE03", CLASS_ITEM, p1, "航空機 > 哨戒機 > P-1"))
     assert wait_for(lambda: field.text.text() == "分類「P-1」から: 第2支援群（サンプル海軍）・所属")
     # A known individual's own link comes before its class's; one without a link takes the class's.
+    # (Of another 大分類 than the one chosen: its class comes when it is said to be meant, 2026-12-24.)
     dock.object_input.setText("△△")
     dock._object_typed()
-    assert dock.kind_input.text() == "船舶 > 支援船 > 〇〇級"
+    assert dock.kind_input.text() == "航空機 > 哨戒機 > P-1" and dock.thing_hint_button.text() == "船舶の「△△」にする"
+    dock.thing_hint_button.click()
+    assert dock.kind_input.text() == "船舶 > 支援船 > 〇〇級" and not dock.thing_hint.isVisibleTo(dock.form)
     assert field.text.text() == "個体「△△」から: 第1支援群（サンプル海軍）・所属"
     dock.object_input.setText("□□")
     dock._object_typed()

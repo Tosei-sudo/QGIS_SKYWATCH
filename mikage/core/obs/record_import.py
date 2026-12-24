@@ -14,8 +14,9 @@ observation records of the chosen store.
 A row names its image by its id (the image does not need to be open). The
 point is the layer's point (on its surface, for lines and polygons) or the
 columns 経度・緯度. A thing named in a row is the thing of that name already
-recorded (継続), else a new one (the same new name in several rows: one thing);
-without a name, a new thing is named in turn (船舶-1, 船舶-2 …).
+recorded (継続; of the same 大分類, its name written another way too), else a new one (the same new name in several
+rows: one thing); without a name, a new thing is named in turn (船舶-1, 船舶-2 …). A record's name changed is its
+thing's: every record of it is given it (core/obs/same_thing.py).
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ from .model import Observation, kept_quantity, new_object_id, new_observation_id
 from .class_ids import MemberPlans
 from .kind_gate import kind_problem, settled_kind
 from .parts import PartDef, PartValue, kept_parts, part_columns_of, plan_at, values_of, values_text
+from .same_thing import NamedThings, root_of, same_writing, spellings
 from .scope import RecordQuery
 from .stores import PartsError
 from .taxonomy import MemberHit, find, kind_of, member_finder, name_label_of, path_of
@@ -123,6 +125,9 @@ class ImportOutcome:
     failed: int = 0
     conflicts: int = 0
     error: str = ""
+    #: Other records of the things renamed (名前), given the new name with them; how many could not be.
+    renamed: int = 0
+    not_renamed: int = 0
     #: The records were saved but not their 可動部: why.
     parts_problem: str = ""
     #: 確認の流れ (submit_imported): the reviews put in the queue, and why some image's records could not be.
@@ -133,6 +138,10 @@ class ImportOutcome:
 
     def text(self) -> str:
         parts = [f"新規 {self.added} 件・更新 {self.updated} 件を保存"]
+        if self.renamed:
+            parts.append(f"名前を変えた対象物のほかの記録 {self.renamed} 件の名前も変更")
+        if self.not_renamed:
+            parts.append(f"名前を変えた対象物のほかの記録 {self.not_renamed} 件の名前は変更できず")
         if self.queued:
             parts.append(f"確認待ちに {self.queued} 件")
         if self.sure:
@@ -187,12 +196,20 @@ def _time(value: Any) -> Optional[int]:
         return None
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         n = float(value)
+        if 19000101 <= n <= 21001231 and parse_time(str(int(n))) is not None:
+            return parse_time(str(int(n)))  # a date as a number (20261224), not seconds of 1970
         return int(n if n > 1e11 else n * 1000) if math.isfinite(n) else None
     if hasattr(value, "toMSecsSinceEpoch"):
         return int(value.toMSecsSinceEpoch()) if (not hasattr(value, "isValid") or value.isValid()) else None
     if hasattr(value, "timestamp"):
         return int(value.timestamp() * 1000)
     return parse_time(str(value))
+
+
+def _time_wrong(value: Any) -> str:
+    """Why a 撮像日時 can not be read ('' when it can, or nothing is said)."""
+    said = _text(value) if isinstance(value, (str, int, float)) else ""
+    return f"撮像日時が読み込み不可（{said}）" if said and _time(value) is None else ""
 
 
 def _get(row: SourceRow, mapping: dict[str, str], key: str) -> Any:
@@ -311,14 +328,32 @@ def query_for(rows: Iterable[SourceRow], mapping: dict[str, str], taxonomy: Sequ
     for row in rows:
         record_id, image_id = _text(_get(row, mapping, "id")), _text(_get(row, mapping, "image_id"))
         name = _text(_get(row, mapping, "object"))
-        kind, _hit = _kind_for(finder, kind_said(row, mapping), name)
+        kind, hit = _kind_for(finder, kind_said(row, mapping), name)
         if record_id:
             ids.append(record_id)
         if image_id:
             images.append(image_id)
         if _individual(taxonomy, name, kind):
-            names.append(name)
+            names += spellings(name, wide=False)
+            if hit is not None and hit.name != name:
+                names += spellings(hit.name, wide=False)
     return RecordQuery(ids=tuple(dict.fromkeys(ids)), image_ids=tuple(dict.fromkeys(images)), names=tuple(dict.fromkeys(names)))
+
+
+def records_for(book: Any, rows: Sequence[SourceRow], mapping: dict[str, str], query: Any = None) -> list[Observation]:
+    """
+    The records of a shared store to plan against, read (in a task): `query_for`'s, and every record of the things of the
+    rows' 観測ID (their names and 大分類 are the things': _of_whole_things).
+    """
+    query = query if query is not None else query_for(rows, mapping, book.kept_taxonomy())
+    if query.everything():
+        book.know_classes()
+        return []
+    found = {o.id: o for o in book.fetch(query)}
+    things = {found[i].object_id for i in query.ids if i in found}
+    if things:
+        found.update((o.id, o) for o in book.fetch_things(things))
+    return list(found.values())
 
 
 def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[Observation], confidences: Sequence[str] = (),
@@ -341,12 +376,15 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
     image_names = dict(image_names or {})
     levels = [c for c in confidences if c]
     # Only individuals are told apart by name (tsudo 2026-11-18): a name links to a thing of a class with a `nameLabel`.
-    names = {f.name: f for f in flows(records) if _individual(taxonomy, f.name, f.kind)}
+    names = NamedThings()
+    for f in flows(records):
+        if _individual(taxonomy, f.name, f.kind):
+            names.add(f.name, f.kind, f.object_id)
     finder = member_finder(list(taxonomy)) if taxonomy else None
     # The individuals' own plans (2026-12-23): a row's parts are those of its thing's.
     own_plans = MemberPlans(taxonomy)
     kind_said = _kind_reader(taxonomy)
-    made: dict[str, tuple[str, str]] = {}
+    made = NamedThings()
     out: list[Planned] = []
     planned_new: list[Observation] = []
     for row in rows:
@@ -480,6 +518,8 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             problems.append("位置なし（点のレイヤーか経度・緯度の列）")
         elif not (-180 <= lon <= 180 and -90 <= lat <= 90):
             problems.append("位置が経緯度の範囲外")
+        if mapping.get("image_time") and _time_wrong(_get(row, mapping, "image_time")):
+            problems.append(_time_wrong(_get(row, mapping, "image_time")))
         if problems:
             out.append(Planned(row.number, ERROR, "、".join(problems), warnings))
             continue
@@ -493,7 +533,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
 
         # The same record already there (or earlier in this file): left out.
         def same(o: Observation) -> bool:
-            return (o.image_id == image_id and o.kind == kind and (not name or o.object_name == name)
+            return (o.image_id == image_id and o.kind == kind and (not name or same_writing(o.object_name, name))
                     and get_distance([o.lon, o.lat], [lon, lat]) <= SAME_PLACE_M)
 
         twin = next((o for o in alive if same(o)), None) or next((o for o in planned_new if same(o)), None)
@@ -501,16 +541,24 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             out.append(Planned(row.number, DUPLICATE, f"同じ画像・種別・場所に記録あり（{twin.object_name}）", warnings, twin))
             continue
         default = not name or name in path_of(kind) or name == "対象物"
-        if name and name in names and _individual(taxonomy, name, kind):
-            object_id, object_name = names[name].object_id, names[name].name
-        elif not default and name in made:
+        known = None
+        if _individual(taxonomy, name, kind):
+            # The thing recorded, or named earlier in the file: as written, written alike, by its other name (別名).
+            known = names.find(name, kind) or made.find(name, kind)
+            if known is None and hit is not None and hit.alias:
+                known = names.find(hit.name, kind) or made.find(hit.name, kind)
+        elif not default:
             # The same name twice in the file: one thing (but a class's name, given when none is typed).
-            object_id, object_name = made[name]
+            known = made.find(name, kind, alike=False)
+        if known is not None:
+            object_id, object_name = known
+            if object_name != name:
+                warnings.append(f"「{name}」は対象物「{object_name}」とみなす")
         else:
             object_id = new_object_id()
             object_name = name or (path_of(kind)[-1] if path_of(kind) else "対象物")
             if not default:
-                made[object_name] = (object_id, object_name)
+                made.add(object_name, kind, object_id)
         if any(o.image_id == image_id and o.object_id == object_id for o in alive) or any(
                 o.image_id == image_id and o.object_id == object_id for o in planned_new):
             out.append(Planned(row.number, DUPLICATE, f"{object_name} はこの画像に記録済み", warnings))
@@ -525,7 +573,45 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             record = replace(record, parts=_kept_parts(said_parts, record, warnings))
         planned_new.append(record)
         out.append(Planned(row.number, NEW, "", warnings, record))
-    return out
+    return _of_whole_things(out, alive, names, taxonomy)
+
+
+def _of_whole_things(planned: list[Planned], alive: Sequence[Observation], names: NamedThings, taxonomy: Sequence[Any]) -> list[Planned]:
+    """
+    The changes of a thing's name or 大分類 looked at over the whole thing (core/obs/same_thing.py): a new name is every
+    record's (`apply` gives it them), so two rows may not say two, nor one another thing has; a 種別 of another 大分類
+    must be said of every record of it.
+    """
+    by_thing: dict[str, list[Observation]] = {}
+    for o in alive:
+        by_thing.setdefault(o.object_id, []).append(o)
+    changed: dict[str, list[Planned]] = {}
+    for p in planned:
+        if p.action == UPDATE and ("object_name" in p.changes or "kind" in p.changes):
+            changed.setdefault(p.record.object_id, []).append(p)
+    for object_id, ps in changed.items():
+        said = {p.record.id: p.record for p in ps}
+        after = [said.get(o.id, o) for o in by_thing.get(object_id, [])]
+        news = list(dict.fromkeys(p.record.object_name for p in ps if "object_name" in p.changes))
+        moved = [p for p in ps if "kind" in p.changes and root_of(p.changes["kind"][0]) != root_of(p.record.kind)]
+        tops = {root_of(p.record.kind) for p in moved}
+        rest = [o for o in after if root_of(o.kind) and root_of(o.kind) not in tops] if len(tops) == 1 else after if tops else []
+        for p in ps:
+            wrong = ""
+            if "object_name" in p.changes:
+                taken = names.find(p.record.object_name, p.record.kind) if _individual(taxonomy, p.record.object_name, p.record.kind) else None
+                if len(news) > 1:
+                    wrong = f"同じ対象物の名前が行によって違う（{'・'.join(news[:4])}）"
+                elif taken is not None and taken[0] != object_id:
+                    wrong = f"「{taken[1]}」はほかの対象物の名前（同じ対象物なら、観測記録ドックで統合）"
+                elif len(after) > 1:
+                    p.warnings.append(f"名前は対象物の記録 {len(after)} 件すべてに反映")
+            if not wrong and p in moved and rest:
+                wrong = (f"対象物「{p.record.object_name}」のほかの記録は「{'・'.join(dict.fromkeys(root_of(o.kind) for o in rest))}」。"
+                         "対象物のすべての記録の種別を変えるか、観測記録ドックで別の対象物に分ける")
+            if wrong:
+                p.action, p.reason, p.changes = ERROR, wrong, {}
+    return planned
 
 
 def _kept_parts(parts: tuple, record: Observation, warnings: list[str]) -> tuple:
@@ -562,6 +648,8 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     outcome = ImportOutcome()
     if not rows:
         return outcome
+    named = {p.record.object_id: p.record.object_name for p in planned if p.action == UPDATE and "object_name" in p.changes}
+    others = _others_named(book, named, {o.id for o in rows}, outcome)
     known = {o.id for o in book.records}
     by = book.observer()
     rows = [replace(o, updated_by=by) if o.id in known else replace(o, recorded_by=by, updated_by=by) for o in rows]
@@ -571,6 +659,9 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     reviewed = getattr(book, "_reviewed", None)
     if callable(reviewed):
         rows = reviewed(rows, True, lambda _image_id: True)
+    # The name alone of the thing's other records: not reviewed again (as 名前の変更).
+    also = {o.id for o in others}
+    rows += [replace(o, updated_by=by) for o in others]
     leveled = getattr(book, "_leveled", None)
     if callable(leveled):
         # 機密区分 (2026-12-23): not below their images', open or not.
@@ -585,17 +676,32 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     except Exception as error:  # noqa: BLE001 (told; the part that went through is kept)
         done = getattr(book.store, "last_saved", set())
         saved = [o for o in rows if o.id in done]
-        outcome.conflicts = len(getattr(book.store, "last_conflicts", set()) & {o.id for o in rows})
-        outcome.failed = max(0, len(rows) - len(saved) - outcome.conflicts)
+        outcome.conflicts = len(getattr(book.store, "last_conflicts", set()) & {o.id for o in rows if o.id not in also})
+        outcome.failed = max(0, sum(1 for o in rows if o.id not in also) - sum(1 for o in saved if o.id not in also) - outcome.conflicts)
         outcome.error = str(error) or type(error).__name__
     with book.lock:
         by_id = {o.id: o for o in saved}
         book.records = [by_id.pop(o.id, o) for o in book.records] + list(by_id.values())
+    outcome.renamed = sum(1 for o in saved if o.id in also)
+    outcome.not_renamed += len(others) - outcome.renamed
+    saved = [o for o in saved if o.id not in also]
     outcome.saved = saved
     outcome.added = sum(1 for o in saved if o.id not in known)
     outcome.updated = len(saved) - outcome.added
     book._say(outcome.text())
     return outcome
+
+
+def _others_named(book: Any, named: dict[str, str], planned: set[str], outcome: ImportOutcome) -> list[Observation]:
+    """The other records of the things a plan renames ({object id: name}), with the new name: read whole first (a shared store)."""
+    if not named:
+        return []
+    if not book.read_whole(named):
+        outcome.not_renamed = len([o for o in living(book.records) if o.object_id in named and o.id not in planned])
+        return []
+    now = now_ms()
+    return [replace(o, object_name=named[o.object_id], updated_at=now) for o in living(book.records)
+            if o.object_id in named and o.id not in planned and o.object_name != named[o.object_id]]
 
 
 def submit_imported(book: Any, outcome: ImportOutcome, mine: Callable[[str], bool],

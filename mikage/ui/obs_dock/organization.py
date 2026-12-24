@@ -59,9 +59,9 @@ class OrganizationPart:
     def _org_ledger(self):
         return self.organizations() if self.organizations is not None else None
 
-    def _member_level(self, name: str) -> list:
-        """The known individual a thing's name stands for, as a level of `resolve` (none when it is not one or has no id)."""
-        hit = self.book.find_member(name) if self.book is not None and name else None
+    def _member_level(self, name: str, kind: str) -> list:
+        """The known individual a thing's name stands for (of its 大分類), as a level of `resolve` (none when it is not one or has no id)."""
+        hit = self.book.find_member(name, kind) if self.book is not None and name else None
         if hit is None:
             return []
         t = find(self.book.taxonomy(), hit.path)
@@ -93,7 +93,7 @@ class OrganizationPart:
         image = getattr(self, "_form_image", None)
         at = editing.image_time if editing is not None else (getattr(image, "time", None) if image is not None else None)
         kind = self.kind_input.text().strip() or (known.kind if known is not None else "")
-        levels = ([(THING, object_id, self.tr("対象物"))] if object_id else []) + self._member_level(name) + self._class_levels(kind)
+        levels = ([(THING, object_id, self.tr("対象物"))] if object_id else []) + self._member_level(name, kind) + self._class_levels(kind)
         field.set_item(OBSERVATION, editing.id if editing is not None else "", self._record_label(editing, name), levels, at)
         field.add_button.setEnabled(field.add_button.isEnabled() and editing is not None)
         field.add_button.setToolTip(self.tr("この記録だけ別の組織にする（他の記録は対象物・個体の組織のまま）")
@@ -115,7 +115,7 @@ class OrganizationPart:
             if w is not None:
                 w.setVisible(shown)
         if shown:
-            field.set_item(THING, flow.object_id, flow.name or flow.object_id, self._member_level(flow.name) + self._class_levels(flow.kind))
+            field.set_item(THING, flow.object_id, flow.name or flow.object_id, self._member_level(flow.name, flow.kind) + self._class_levels(flow.kind))
 
     # ---- 組織で絞る: the form's 種別 and 個体 (and 長さからの候補) -------------------------------------
 

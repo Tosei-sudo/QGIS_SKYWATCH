@@ -116,6 +116,16 @@ def no_class_question(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_thing_question(monkeypatch):
+    """What 観測記録 asks before one 対象物 would become two (ui/obs_dock/one_thing.py) is modal: as 入力に戻る, unless a test answers it."""
+    try:
+        from mikage.ui.obs_dock import one_thing
+    except ImportError:  # no QGIS
+        return
+    monkeypatch.setattr(one_thing, "ask_which", lambda *_args, **_kw: "")
+
+
+@pytest.fixture(autouse=True)
 def no_upload_question(monkeypatch):
     """
     The question about the work waiting (a modal box) never opens by itself in a test: nobody answers it, and

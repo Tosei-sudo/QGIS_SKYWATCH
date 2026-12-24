@@ -1211,7 +1211,9 @@ class AiResultsFeed(QObject):
         """The rows of `made` (`entries`) recorded as `saved`; how many of them continue a thing."""
         here = {o.object_id for o in saved}
         continued = sum(1 for _row, e in made if e.carry is not None and e.carry.object_id in here)
-        rows = {row for row, _e in made if row < len(self.rows)}
+        # Not those left out (an individual recorded on the image already: book.add_many).
+        kept = recorded_tags(saved)
+        rows = {row for row, e in made if row < len(self.rows) and (e.ai is None or result_tag(e.ai.layer, e.ai.result_id) in kept)}
         self.imported |= {self.rows[row][1].tag for row in rows}
         for layer in self.layers:
             mark_imported(layer, rows)

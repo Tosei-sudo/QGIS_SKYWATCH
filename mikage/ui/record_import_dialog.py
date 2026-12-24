@@ -238,7 +238,7 @@ class RecordImportDialog(QDialog):
                         self._asking = None
                         self.status.setText(self.tr("観測記録の取得に失敗: {m}").format(m=message))
 
-                    self.dock.fetch(self.tr("取り込み先の記録の取得"), lambda b: b.fetch(query) if not query.everything() else b.know_classes(), done, failed)
+                    self.dock.fetch(self.tr("取り込み先の記録の取得"), lambda b: ri.records_for(b, self.rows, mapping, query), done, failed)
                 self.status.setText(self.tr("観測記録を取得中…（取得後に試行）"))
                 return []
             records = list(self._read_rows)

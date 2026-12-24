@@ -18,6 +18,7 @@ from mikage.core.gpkg import open_local
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.drafts import LEFT_OVER, Draft, OutboxDrafts
 from mikage.core.obs.model import ObservationVocabulary, observation_store_of
+from mikage.core.obs.same_thing import SAID
 from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalTaxonomyStore
 from mikage.core.obs.taxonomy import Taxon
 from mikage.core.offline import OfflineWork
@@ -298,7 +299,8 @@ def test_the_same_new_name_typed_twice_while_it_is_sent_is_one_thing(tmp_path):
     taxa = [Taxon(["船舶"]), Taxon(["船舶", "護衛艦"], name_label="艦名")]
     book, db = book_of(store, tmp_path, taxonomy=taxa)
     book.hold_submit(139.7, 35.6, FormValues(object="あおば", kind="船舶 > 護衛艦"))
-    book.hold_submit(139.71, 35.6, FormValues(object="あおば", kind="船舶 > 護衛艦"))
+    assert book.hold_submit(139.71, 35.6, FormValues(object="あおば", kind="船舶 > 護衛艦")) is None  # on the image already: asked
+    book.hold_submit(139.71, 35.6, FormValues(object="あおば", kind="船舶 > 護衛艦", twice=SAID))
     book.send_held()
     assert [r["attributes"]["OBJECT_ID"] for r in rows.rows].count("OBJ-AOBA") == 3
     db.close()

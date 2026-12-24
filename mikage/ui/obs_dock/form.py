@@ -97,6 +97,7 @@ class FormPart:
             activity, note = found.activity or activity, found.note or note
         self.object_input.setText(known.object_name if known else last.object)
         self.kind_input.setText(kind)
+        self._kind_brought, self._apart_name = kind, ""
         # 候補の種別: the record's (or the thing carried over's) while not settled (ui/obs_dock/kind_candidates.py).
         self._open_kind_candidates(editing, source)
         self.activity_input.setText(activity)
@@ -150,7 +151,8 @@ class FormPart:
         self._render_form_tabs()
         self.form.show()
         typed = self.object_input.text().strip()
-        self._render_member_hint(typed, self.book.find_member(typed) if typed else None)
+        self._render_member_hint(typed, self.member_typed(typed))
+        self._render_thing_hint()
         self._render_chips()
         self._render_kind_path()
         self._render_candidates()
@@ -312,7 +314,7 @@ class FormPart:
                           length=self.length_input.text(), heading=self.heading_input.text(), width=self.width_input.text(),
                           quantity=self.quantity_input.text() if self.quantity_input.isVisibleTo(self.detail_page) else "",
                           building=self.building_value(), parts=self.parts_text(), candidates=self.candidates_said(),
-                          level=self.level_value())
+                          level=self.level_value(), apart=self._apart_said())
 
     def _unseen_reason(self) -> str:
         """Why the thing in the form could not be seen: the 不可範囲's reason where it is, else the first offered."""
@@ -349,6 +351,13 @@ class FormPart:
                                            records=[editing] if editing is not None else ()):
             return
         values = self.form_values()
+        # One thing stays one: asked what the record would do to it (ui/obs_dock/one_thing.py), the form open meanwhile.
+        if image is None and not self._whole_thing_first(values, editing, source, lambda: self.submit(present, unseen)):
+            return
+        settled = self._one_thing(target, values, editing, source)
+        if settled is None:
+            return
+        values, editing, source = settled
         draft = self._draft_id
         found = self._found_now(lon, lat, source) if editing is None and present and not unseen else None
         # Offered first by the next new record, in later sessions too.
@@ -375,9 +384,10 @@ class FormPart:
             self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(self.tr(
                 "記録の保存に失敗。送信待ちに保管: {m}").format(m=message)))
 
-        if self.holds():
+        if self.holds() and not self.book.touches_rest(values, editing, source):
             # A shared store: listed and drawn now (送信中), sent behind the screen (a slow server, tsudo 2026-11-28);
-            # a typed name of an individual not read here is looked for as it is sent.
+            # a typed name of an individual not read here is looked for as it is sent. One that changes the thing's other
+            # records too (its name, its 大分類): in a task, all of them read first.
             held = self.hold(lambda b: b.hold_submit(lon, lat, values, present, editing, source, draft=draft or None, unseen=unseen,
                                                      image=target, found=found))
             if held is not None:
@@ -459,6 +469,7 @@ class FormPart:
         self._draft_id = self.book.last_draft_id
         self.object_input.setText(values.object)
         self._object_said = values.object.strip()
+        self._apart_name = values.object.strip() if values.apart else ""
         self.kind_input.setText(values.kind)
         self._restore_kind_candidates(values.candidates)
         self.activity_input.setText(values.activity)
@@ -468,6 +479,7 @@ class FormPart:
         self.quantity_input.setText(values.quantity)
         self._restore_building(values.building)
         self._restore_parts(values.parts)
+        self._render_thing_hint()
         for edit, text in ((self.length_input, values.length), (self.heading_input, values.heading), (self.width_input, values.width)):
             edit.setText(text)
             if text:
@@ -550,6 +562,7 @@ class FormPart:
         self._render_chips()
         self._render_kind_path()
         self._render_candidates()
+        self._render_thing_hint()
 
     def _class_answered(self) -> None:
         """The red line asking for a class gone once one is chosen."""
@@ -691,7 +704,7 @@ class FormPart:
 
     def _member_typed(self, path: list[str]) -> Optional[str]:
         """The known individual of the class at `path` whose name (or other name) is in 「対象物」, else None."""
-        hit = self.book.find_member(self.object_input.text()) if self.book and path else None
+        hit = self.book.find_member(self.object_input.text(), kind_of(path)) if self.book and path else None
         return hit.name if hit is not None and kind_of(hit.path) == kind_of(path) else None
 
     def _specs_here(self, taxa, path: list[str]) -> dict:
@@ -751,19 +764,21 @@ class FormPart:
             if hit is not None and hit.name == picked.group(1).strip():
                 name = hit.name
                 self.object_input.setText(name)
-        hit = self.book.find_member(name) if name else None
+        hit = self.member_typed(name)
         self._render_member_hint(name, hit)
         self._mark_member()
         self._render_record_org()
+        self._render_thing_hint()
         if name == self._object_said and not chosen:
             # Left (the focus out, Enter) as it was (tsudo 2026-12-02, 更新していないのに保存・破棄を聞かれる): the kind and
             # activity stay as the record has them or as chosen since, not those of the thing's latest record.
             return
         self._object_said = name
-        flow = self.book.flow_by_name(name)
+        flow = self.flow_typed(name)
         if flow is None:
-            if hit is not None and kind_of(hit.path) != self.kind_input.text().strip():
+            if hit is not None and kind_of(hit.path) != self.kind_input.text().strip() and self._may_bring(hit.path):
                 self.kind_input.setText(kind_of(hit.path))
+                self._kind_brought = kind_of(hit.path)
                 self._render_kind_path()
             else:
                 path = path_of(self.kind_input.text())
@@ -775,6 +790,8 @@ class FormPart:
         if not self.book.kind_problem(flow.kind) or not self.kind_input.text().strip():
             # (a thing without a class, an older record's: the class chosen here stays)
             self.kind_input.setText(flow.kind)
+            self._kind_brought = flow.kind
+            self._render_thing_hint()
         self._render_kind_path()
         self._fit_activity()
         if not self.activity_input.text():
@@ -784,7 +801,8 @@ class FormPart:
 
     def _render_member_hint(self, typed: str, hit) -> None:
         """Under 「対象物」: an other name (or another way of writing) of a known individual typed, with a button for its own name."""
-        if hit is None or hit.name == typed:
+        if hit is None or hit.name == typed or not self._may_bring(hit.path):
+            # (one of another 大分類 than the class chosen: said by _render_thing_hint)
             self.member_hint.hide()
             return
         if hit.alias:
@@ -840,8 +858,9 @@ class FormPart:
         self.picked = c
         self.object_input.setText(c.name)
         self._object_typed(chosen=True)
-        if self.book is not None and c.kind and self.book.flow_by_name(c.name) is None:
+        if self.book is not None and c.kind and getattr(self.flow_typed(c.name), "object_id", None) != c.object_id:
             self.kind_input.setText(c.kind)
+            self._kind_brought = c.kind
             self._render_kind_path()
             self._fit_activity()
             if not self.activity_input.text():
@@ -873,7 +892,7 @@ class FormPart:
         length = self._number(self.length_input)
         new = self.book is not None and p is not None and p[2] is None and p[3] is None
         if (not new or not length or length <= 0
-                or name and (any(c.name == name for c in self.offered) or self.book.flow_by_name(name) is not None)):
+                or name and (any(c.name == name for c in self.offered) or self.flow_typed(name) is not None)):
             self.size_offered = []
             self.size_box.hide()
             return

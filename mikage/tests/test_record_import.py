@@ -140,3 +140,72 @@ def test_a_local_store_takes_the_import(tmp_path):
     out = ri.apply(book, planned)
     assert out.added == 1 and book.records[0].object_name == "船舶"
     assert ri.apply(book, []).added == 0
+
+
+# ---- one 対象物 stays one (想定外データの優先度 高, tsudo 2026-12-24; core/obs/same_thing.py) ---------------------------
+
+NAMED = [Taxon(["船舶"], name_label="艦名"), Taxon(["船舶", "護衛艦"]), Taxon(["航空機"], name_label="機番"), Taxon(["航空機", "輸送機"])]
+MAPPING = {"id": "ID", "image_id": "IMG", "image_time": "T", "object": "NAME", "kind": "KIND"}
+
+
+def row(image="d9", name="", kind="", time="", record_id=""):
+    return {"ID": record_id, "IMG": image, "T": time, "NAME": name, "KIND": kind}
+
+
+def planned_of(there, *dicts, update=True):
+    return ri.plan(rows(*dicts, points=[(None, None) if d["ID"] else (139.0 + i / 10, 35.0) for i, d in enumerate(dicts)]), MAPPING, there, (), NAMED, update)
+
+
+def test_a_time_that_can_not_be_read_is_an_error():
+    planned = planned_of([], row(name="あ", kind="船舶", time="昨日"), row(name="い", kind="船舶", time=""), row(name="う", kind="船舶", time="2026/12/24"),
+                         row(name="え", kind="船舶", time=20261224))
+    assert [p.action for p in planned] == ["error", "new", "new", "new"] and planned[0].reason == "撮像日時が読み込み不可（昨日）"
+    # A date as a number is that day, not a second of 1970.
+    assert planned[2].record.image_time == planned[3].record.image_time
+
+
+def test_a_name_written_another_way_is_the_same_thing_but_not_under_another_class():
+    there = [obs(id="s", object_id="S", object_name="DDH-183", kind="船舶 > 護衛艦"), obs(id="p", object_id="P", object_name="5123", kind="航空機")]
+    planned = planned_of(there, row("d1", "ＤＤＨ－１８３", "船舶"), row("d2", "ddh 183", "船舶 > 護衛艦"), row("d1", "5123", "船舶"), row("d1", "5-123", "航空機"),
+                         row("d2", "新-1", "船舶"), row("d3", "新１", "船舶"), row("d3", "新 1", "航空機"))
+    assert [p.action for p in planned] == ["new"] * 7
+    made = [(p.record.object_id, p.record.object_name) for p in planned]
+    assert made[:2] == [("S", "DDH-183")] * 2 and made[3] == ("P", "5123")
+    assert made[2][0] not in ("S", "P") and made[2][1] == "5123"
+    # Two of the file itself, too; the plane of that name is another thing.
+    assert made[4] == made[5] and made[6][0] != made[4][0]
+    assert planned[0].warnings == ["「ＤＤＨ－１８３」は対象物「DDH-183」とみなす"] and planned[2].warnings == []
+    assert {"DDH-183", "ddh183", "ＤＤＨ－１８３"} <= set(ri.query_for(rows(row("d1", "ＤＤＨ－１８３", "船舶")), MAPPING, NAMED).names)
+
+
+def test_a_name_changed_on_one_row_is_given_to_every_record_of_the_thing(tmp_path):
+    there = [obs(id=f"r{i}", object_id="S", object_name="不明船", kind="船舶", image_id=f"d{i}", updated_at=5) for i in (1, 2, 3)]
+    there += [obs(id="k", object_id="K", object_name="かが", kind="船舶", image_id="d1")]
+    [p, same] = planned_of(there, row("d1", "いずも", record_id="r1"), row("d2", "不明船", record_id="r2"))
+    assert (p.action, same.action) == ("update", "same") and p.warnings == ["名前は対象物の記録 3 件すべてに反映"]
+    # Two names for one thing, and a name another thing has (written another way too).
+    planned = planned_of(there, row("d1", "いずも", record_id="r1"), row("d2", "ひゅうが", record_id="r2"))
+    assert [p.reason for p in planned] == ["同じ対象物の名前が行によって違う（いずも・ひゅうが）"] * 2
+    [p] = planned_of(there, row("d1", "か が", record_id="r1"))
+    assert p.action == "error" and p.reason.startswith("「かが」はほかの対象物の名前")
+
+    from mikage.core.gpkg import open_local
+
+    db = open_local(str(tmp_path / "s.gpkg"))
+    book, _db = _book(LocalObservationStore(db), tmp_path, [])
+    book.store.save(there)
+    book.reload()
+    outcome = ri.apply(book, planned_of(book.records, row("d1", "いずも", record_id="r1")))
+    assert {o.id: o.object_name for o in book.records} == {"r1": "いずも", "r2": "いずも", "r3": "いずも", "k": "かが"}
+    assert (outcome.updated, outcome.renamed, outcome.not_renamed) == (1, 2, 0) and [o.id for o in outcome.saved] == ["r1"]
+    assert outcome.text() == "新規 0 件・更新 1 件を保存、名前を変えた対象物のほかの記録 2 件の名前も変更"
+    db.close()
+
+
+def test_one_record_is_not_given_another_large_class_than_its_thing():
+    there = [obs(id=f"r{i}", object_id="S", object_name="甲", kind="船舶", image_id=f"d{i}") for i in (1, 2)]
+    [p] = planned_of(there, row("d1", "甲", "航空機", record_id="r1"))
+    assert p.action == "error" and p.reason.startswith("対象物「甲」のほかの記録は「船舶」。")
+    # Every record of it, or a class below the same 大分類: as said.
+    assert [p.action for p in planned_of(there, row("d1", "甲", "航空機", record_id="r1"), row("d2", "甲", "航空機", record_id="r2"))] == ["update"] * 2
+    assert [p.action for p in planned_of(there, row("d1", "甲", "護衛艦", record_id="r1"))] == ["update"]

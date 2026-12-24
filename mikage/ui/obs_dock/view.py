@@ -518,7 +518,7 @@ class ViewPart:
         self.merge_select.clear()
         self.merge_select.addItem(tr("統合先の対象物…"), "")
         for f in self._once("flows", book.flows):
-            if f.object_id != flow.object_id:
+            if self.may_merge(flow, f):
                 self.merge_select.addItem(f"{f.name}（{f.kind}・{time_display.text(f.last)}）", f.object_id)
         self._render_flow_candidates(rows)
 
