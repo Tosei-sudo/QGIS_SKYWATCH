@@ -291,6 +291,7 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 保存の失敗などの原因を、MIKAGE の監査ログ（この PC・全員）と ArcGIS Server のログを同じ時刻に並べて探す画面（2026-12-24 tsudo「ログ確認するの大変だから、簡易ログ分析ツールを組み込めない？ついでにアークサーバーのログも時間的整合と引っ張る感じで」「web側だけでいいよ」、カード「ブラウザの画面で作る」「列名と値を残す」）。担当「管理者」だけ（roles の `logs.read`。ページの設定の `logs`）。使い方と条件は [運用のログ分析](../admin/operations.md#ログ分析統合データ分析)。
 
 - 窓口（表示の窓口、GET だけ）: `mikage/view/logs/start`（記録と送信先・サーバーの一覧・エラーコードの表）、`…/audit?where=here|shared&from=&to=[&all=1]`（監査ログの行。既定は失敗だけ。時計の差の行は別に）、`…/server?site=&from=&to=&level=`（ArcGIS Server のログ。`offset` にサーバーの時計の差）。時刻はこの PC のミリ秒で、1 回 32 日まで。行は 1 回 20,000 まで（新しい方。切ったら `cut`）
+- 「MIKAGE のバージョン」の窓口: `mikage/view/logs/versions?from=[&here=1][&shared=1]`（`from` から今までに使った人と PC ごとに、いちばん後の起動のバージョン・QGIS のバージョン・起動の時刻・最後の行の時刻。400 日まで）。`core/audit_read.versions` は、ファイル名の人と PC ごとに新しいファイルから起動の行までさかのぼって読む（全員の 30 日分を読まない）。起動したままの QGIS のため、起動は期間の 31 日前まで探す。QGIS なしで動く処理（定期照合など、起動の行に `tool`）は別の行
 - `core/audit_read.py`: 期間の日のファイルだけを読み（ファイル名の日付で選ぶ）、共有フォルダは 16 ずつ並べて読む。送り先の `{user}`・`{computer}`・日付の部分はあるフォルダを探す。同じ行（`session`・`seq`）は 1 回
 - `core/server_logs.py`: Administrator API の [`logs/query`](https://developers.arcgis.com/rest/enterprise-administration/server/logsquery/) だけ。ポータルのトークンは `signIn` に入っているサーバーだけに送る
 - `core/server_clock.py`: 応答の `Date`（秒まで）と、頼んだ時刻・受け取った時刻から差の範囲を出し、応答のたびに狭める。範囲に合わない応答が来たら（時計が直された）そこからやり直す
