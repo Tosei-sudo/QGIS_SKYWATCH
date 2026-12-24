@@ -16,7 +16,7 @@ import uuid
 from dataclasses import replace
 from typing import Any, Iterable, Optional, Protocol, Sequence
 
-from ..esri import DELETE_BATCH, ConflictError, EsriClient, EsriError, TooManyError, fit_value, point_geometry, quote, ring_geometry
+from ..esri import DELETE_BATCH, ConflictError, EsriClient, EsriError, TooManyError, fit_value, point_geometry, quote, refusal, ring_geometry
 from ..gpkg import AREAS, OBSERVATIONS, PHOTOS, TAXONOMY, GeoPackage, datetime_ms, datetime_text, encode_point, encode_polygon
 from ..together import read_together
 from ..util import is_number, js_string, ms_of
@@ -1221,28 +1221,28 @@ class EsriObservationStore:
             batch = records[i:i + 200]
             adds = [o for o in batch if o.id not in self.oids]
             updates = [o for o in batch if o.id in self.oids]
+            added, changed = ([self._feature_of(o, types, oid) for o in rows] for rows in (adds, updates))
             try:
-                result = self.client.apply_edits(self.config.url, [self._feature_of(o, types, oid) for o in adds],
-                                                 [self._feature_of(o, types, oid) for o in updates], token=self.token)
+                result = self.client.apply_edits(self.config.url, added, changed, token=self.token)
             except EsriError:
                 for o in batch:
                     self.pending[o.id] = o.updated_at
                 raise
-            for o, r in zip(adds, result.add_results):
+            for o, f, r in zip(adds, added, result.add_results):
                 if r.get("success") and is_number(r.get("objectId")):
                     self.oids[o.id] = int(r["objectId"])
                     self.stamps[o.id], _ = o.updated_at, self.pending.pop(o.id, None)
                     self.tried.pop(o.id, None)
                     self.last_saved.add(o.id)
                 elif not r.get("success"):
-                    failed.append((r.get("error") or {}).get("description") or "追加失敗")
-            for o, r in zip(updates, result.update_results):
+                    failed.append(refusal(r, f, types, "追加失敗"))
+            for o, f, r in zip(updates, changed, result.update_results):
                 if r.get("success"):
                     self.stamps[o.id], _ = o.updated_at, self.pending.pop(o.id, None)
                     self.tried.pop(o.id, None)
                     self.last_saved.add(o.id)
                 else:
-                    failed.append((r.get("error") or {}).get("description") or "更新失敗")
+                    failed.append(refusal(r, f, types, "更新失敗"))
         if conflicts or failed:
             parts = [f"{len(conflicts)} 件はほかの人が先に変更。「最新を取得」を押してから変更"] if conflicts else []
             if failed:

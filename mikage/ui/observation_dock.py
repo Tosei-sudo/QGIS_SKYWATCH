@@ -44,7 +44,7 @@ from ..qgis_io.image_gaps import ImageGaps
 from ..qgis_io.overview_repair import repair as pyramid_repair
 from ..qgis_io.listed_layers import ListedLayers
 from ..qgis_io.pixel_place import locator as pixel_locator
-from ..qgis_io.tasks import error_text, run_task
+from ..qgis_io.tasks import error_text, log_line, run_task
 from .time_edit import ZoneTimeEdit
 from . import shortcuts
 from .docks import PluginDock, ask_no, plain_label, plain_tip
@@ -1268,6 +1268,7 @@ class ObservationDock(
                                    prefs=obs_prefs.SettingsPrefs(), say=self.said.emit,
                                    drafts=OutboxDrafts(self.context.offline))
             book.holds_image = self.holds_image
+            book.log = lambda text, label=s.label: log_line(f"{label}: {text}")
             book.image_levels = lambda ids: image_levels(self.context.esri(), self.context.config.image_catalogs, ids)
             self.books[s.label] = book
         return book
