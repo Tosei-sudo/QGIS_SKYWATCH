@@ -21,7 +21,7 @@ from typing import Any, Optional
 
 from .dashboard_text import SideTable, same_user, text_of, time_of
 from .edit_stamp import now_ms
-from .esri import quote
+from .esri import EsriError, quote
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_DASHBOARD_EDITING by role.
@@ -59,8 +59,7 @@ class Editing:
         else:
             self.table.edit(adds=[self.table.attributes({"id": window, "dashboard": self.dashboard_id, "user": self.user, "since": now, "seen": now})])
         old = own[1:] + [oid for oid, r in rows if oid not in own and (time_of(r.get("seen")) or 0) < now - DROP_MS]
-        if old:
-            self.table.edit(deletes=old)
+        self._drop(old)
         out: dict[str, dict[str, Any]] = {}
         for oid, r in rows:
             name, seen = text_of(r.get("user")), time_of(r.get("seen")) or 0
@@ -81,8 +80,23 @@ class Editing:
         self._drop([oid for oid, _r in self._rows()])
 
     def _drop(self, oids: list[int]) -> None:
-        if oids:
+        """
+        Drops rows. One that is gone by now is as wished: a window may say twice
+        at once that it no longer edits, and two windows drop the same old rows.
+        """
+        if not oids:
+            return
+        try:
             self.table.edit(deletes=oids)
+        except EsriError as error:
+            if error.code != "E305":
+                raise
+            left = [oid for oid, _r in self._rows() if oid in oids]
+            if len(left) == len(oids):
+                raise
+            if left:
+                # (A server that took none of them for the one that was gone.)
+                self.table.edit(deletes=left)
 
 
 __all__ = ["ALIVE_MS", "DEFAULT_EDITING_FIELDS", "DROP_MS", "Editing", "ID_HEAD", "editing_settings_of"]
