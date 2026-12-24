@@ -208,15 +208,15 @@ def _kind(field_type: str) -> Optional[str]:
     return None
 
 
-#: In place of its type, a 機密区分 column read by the levels' names (classification.row_label): the server holds other
+#: In place of its type, a 機密区分 column read by the names or made of the row (classification.row_says): the server holds other
 #: texts, so nothing is compared there (`_kind` None).
 _LEVEL = "mikageSecurityLevel"
 
 
-def fields_of(info_fields: Sequence[dict], level: str = "") -> dict[str, tuple[str, str]]:
-    """Lower-case name → (name, type) of a layer's fields; `level`: its 機密区分 column read by the levels' names ('' none)."""
-    return {f["name"].lower(): (f["name"], _LEVEL if level and f["name"].lower() == level.lower() else str(f.get("type", "")))
-            for f in info_fields if isinstance(f, dict) and isinstance(f.get("name"), str)}
+def fields_of(info_fields: Sequence[dict], levels: Iterable[str] = ()) -> dict[str, tuple[str, str]]:
+    """Lower-case name → (name, type) of a layer's fields; `levels`: its 機密区分 columns read by the names or made of the row."""
+    return {**{f["name"].lower(): (f["name"], str(f.get("type", ""))) for f in info_fields if isinstance(f, dict) and isinstance(f.get("name"), str)},
+            **{n.lower(): (n, _LEVEL) for n in levels}}
 
 
 def _day(text: str, days: int) -> Optional[str]:
@@ -808,8 +808,8 @@ def prepare_reads(client: Any, prepared: Sequence[tuple[Table, Any]], sql: str, 
                 r.problem = str(error)
                 continue
             fields = [f for f in r.info.raw.get("fields") or [] if isinstance(f, dict) and isinstance(f.get("name"), str)]
-            named = classification.row_label(r.table.roles, r.table.level_words) is not None
-            r.fields = fields_of(fields, r.table.roles["securityLevel"] if named else "")
+            said = classification.row_says(r.table.roles, r.table.level_words)
+            r.fields = fields_of(fields, said.columns if said is not None else ())
             r.columns = esri_columns(r.table, fields)
             if r.info.geometry_type and shape and not any(c.name.upper() == SHAPE for c in r.columns):
                 r.columns.append(Column(SHAPE, "TEXT", "", "形状（WKT）"))

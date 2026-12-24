@@ -31,7 +31,8 @@
         "kind": { "$ref": "#/$defs/kind" },
         "area": { "$ref": "#/$defs/area" },
         "note": { "$ref": "#/$defs/note" },
-        "securityLevel": { "$ref": "#/$defs/securityLevel" }
+        "securityLevel": { "$ref": "#/$defs/securityLevel" },
+        "securityCategory": { "$ref": "#/$defs/securityCategory" }
       }
     },
     "infos": {
@@ -91,6 +92,7 @@
         },
         "note": { "$ref": "#/$defs/note" },
         "securityLevel": { "$ref": "#/$defs/securityLevel" },
+        "securityCategory": { "$ref": "#/$defs/securityCategory" },
         "links": {
           "type": "array",
           "description": "紐付け（足すだけ。外すことはしない。同じ組は 1 つのまま）",
@@ -178,6 +180,12 @@
       "description": "機密区分（設定ファイルの classification の levels の名前）。省くか、表の区分より低いときは、参考情報の表の区分になる",
       "maxLength": 64,
       "examples": ["機密性2"]
+    },
+    "securityCategory": {
+      "type": ["array", "null"],
+      "description": "情報の種類（設定ファイルの classification の categories の名前か符号。いくつでも）。省くと、参考情報の表の区分に付いた種類だけになる",
+      "items": { "type": "string" },
+      "examples": [["営業情報", "技術情報"]]
     }
   }
 }

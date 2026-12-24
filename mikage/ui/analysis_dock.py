@@ -990,7 +990,7 @@ class AnalysisDock(PluginDock):
     def csv_text(self) -> str:
         return csv_text(self.result) if self.result else ""
 
-    def level(self) -> Optional[classification.Level]:
+    def level(self) -> Optional[classification.Marking]:
         """The result's 機密区分: the highest of the tables it was read from."""
         return classification.of("analysis-csv", *self.last_reads[0]) if self.result else None
 

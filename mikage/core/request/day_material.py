@@ -290,7 +290,8 @@ def outage_of(d: dict) -> Any:
 
 
 def satellite_json(s: Any) -> dict:
-    return _plain(s)
+    # (Its 機密区分 takes no part in the day's plan: it stays here.)
+    return {k: v for k, v in _plain(s).items() if k != "level"}
 
 
 def satellite_of(d: dict) -> Any:

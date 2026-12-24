@@ -100,7 +100,7 @@ class RemindersPart:
         plan = self.plan
         if not plan or not self.shown:
             return
-        level = classification.of("imaging-plan-ics")
+        level = classification.of_items("imaging-plan-ics", self.satellite_levels())
         if not path:
             path, _ = QFileDialog.getSaveFileName(self, self.tr("予定表 (.ics)"), classification.file_name(self.default_ics_name(), level),
                                                   self.tr("iCalendar (*.ics)"))

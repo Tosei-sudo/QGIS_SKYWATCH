@@ -149,13 +149,13 @@ class TestImages:
 
 
     def test_a_catalog_with_other_words_is_read_by_the_settings_file(self, levels):
-        """tsudo 2026-12-24 「画像カタログ、外部のやつもあるから、コンフィグで読み替え」."""
+        """tsudo 2026-12-24 「画像カタログ、外部のやつもあるから、コンフィグで読み替え」, by a 対比表 of its field."""
         fake = FakeEsri()
         layer = fake.add_layer(CATALOG, FakeLayer({"IMG_ID": S, "PATH": S, "CLS": "esriFieldTypeInteger"}, "esriGeometryPolygon"))
         for id, word in (("a", 3), ("b", 1), ("c", None), ("d", 9)):
             layer.add({"IMG_ID": id, "PATH": f"{id}.tif", "CLS": word}, {"rings": reference_ring()})
         entry = {"label": "外部", "url": CATALOG, "fields": {"id": "IMG_ID", "source": "PATH", "securityLevel": "CLS"},
-                 "securityLevel": {"values": {"3": THREE, "２": TWO, "1": ONE}, "default": ONE}}
+                 "securityLevel": {"rules": [{"match": 3, "level": THREE}, {"match": "２", "level": TWO}, {"match": "1", "level": ONE}], "default": ONE}}
         config, problems = parse_config({"imageCatalogs": [entry], "classification": SETTINGS})
         assert problems == []
         [catalog] = config.image_catalogs
@@ -163,7 +163,7 @@ class TestImages:
         assert [found[i].level for i in "abcd"] == [THREE, ONE, ONE, "9"], "one without a word is the catalog's default"
         assert [cl.image_value(found[i].level) for i in "abcd"] == [THREE, ONE, ONE, THREE], "a word not told of: the highest"
         assert dict(catalog_info(found["a"], catalog))["機密区分"] == cell_text(found["a"], "securityLevel") == THREE
-        assert catalog.words.name_of("2") == TWO and catalog.words.name_of(THREE) == THREE, "the levels' own names stay"
+        assert catalog.words.value_of({"CLS": "2"}.get) == TWO and catalog.words.value_of({"CLS": THREE}.get) == THREE, "the levels' own names stay"
         assert image_levels(EsriClient(fake), [catalog], ["a", "c", "d"]) == {"a": THREE, "c": ONE, "d": THREE}
 
     def test_a_catalog_without_the_column_is_of_one_level(self, levels):
@@ -183,12 +183,19 @@ class TestImages:
         def problems(level, **more):
             return parse_config({"imageCatalogs": [{**entry, **more, "securityLevel": level}], "classification": SETTINGS})[1]
 
-        assert problems({"values": {"S": THREE}, "default": "機密性１"}) == []
-        [a, b] = problems({"values": {"S": "極秘"}, "default": "公開"})
-        assert "values の「S」" in a and ONE in a and "default" in b and f"いちばん高い「{THREE}」" in b
-        assert len(problems("S")) == len(problems({"values": ["S"]})) == len(problems({"values": {"S": 3}})) == len(problems({"default": 1})) == 1
-        assert ".default で指定" in problems({"values": {" ": ONE}})[0]
-        assert "fields.securityLevel" in problems({"values": {"S": THREE}}, fields={"id": "IMG_ID", "source": "PATH"})[0]
+        def rule(**r):
+            return problems({"rules": [r]})
+
+        assert problems({"rules": [{"match": "S", "level": THREE}], "default": "機密性１"}) == []
+        [a, b] = problems({"rules": [{"match": "S", "level": "極秘"}], "default": "公開"})
+        assert "rules の「S」" in a and ONE in a and "default" in b and f"いちばん高い「{THREE}」" in b
+        [kind] = rule(match="S-TEC*", level=THREE, categories=["技術情報"])
+        assert "情報の種類「技術情報」" in kind and "classification.categories（なし）" in kind
+        assert len(problems("S")) == len(problems({"rules": {"S": THREE}})) == len(problems({"rules": ["S"]})) == len(problems({"default": 1})) == 1
+        assert len(rule(match="S", level=3)) == len(rule(match="S")) == len(rule(match="S", categories="技術情報")) == len(rule(level=ONE)) == 1
+        assert ".default で指定" in rule(match=" ", level=ONE)[0]
+        assert "fields.securityLevel" in problems({"rules": [{"match": "S", "level": THREE}]}, fields={"id": "IMG_ID", "source": "PATH"})[0]
+        assert problems({"rules": [{"field": "GRP", "match": "S", "level": THREE}]}, fields={"id": "IMG_ID", "source": "PATH"}) == []
         assert "classification（機密区分の表示）がない" in parse_config({"imageCatalogs": [{**entry, "securityLevel": {"default": ONE}}]})[1][0]
 
     def test_versions_of_an_image_are_at_the_highest_of_theirs(self, levels):
@@ -477,9 +484,9 @@ class TestCodes:
         found = {r["attributes"]["IMG_ID"]: record_of(r, catalog) for r in client.query_all(CATALOG, "1=1", None)}
         assert [cell_text(found[i], "securityLevel") for i in "abcd"] == [THREE, ONE, "", "極秘"] and dict(catalog_info(found["b"], catalog))["機密区分"] == ONE
         assert image_levels(client, [catalog], ["a", "b", "c", "d"]) == {"a": "C3", "b": "C1", "c": "C2", "d": "C3"}
-        entry = {"label": "外部", "url": CATALOG, "fields": {"id": "IMG_ID", "source": "PATH", "securityLevel": "CLS"}, "securityLevel": {"values": {"S": "C3"}, "default": "C1"}}
+        entry = {"label": "外部", "url": CATALOG, "fields": {"id": "IMG_ID", "source": "PATH", "securityLevel": "CLS"}, "securityLevel": {"rules": [{"match": "S", "level": "C3"}], "default": "C1"}}
         config, problems = parse_config({"imageCatalogs": [entry], "classification": CODED})
-        assert problems == [] and config.image_catalogs[0].words.name_of("s") == "C3"
+        assert problems == [] and config.image_catalogs[0].words.value_of({"CLS": "s"}.get) == "C3"
 
 
 def external_rows(*dicts, points=None):
@@ -522,9 +529,9 @@ class TestSql:
 
     def test_a_catalog_with_its_own_words(self, levels):
         analysis_cache.clear()
-        fake = self.server("S", "u", TWO)
-        rows, _sent = self.ask("SELECT SECURITY_LEVEL FROM TBL_IMAGE_CATALOG ORDER BY IMG_ID", fake, level_words=cl.Words({"S": THREE, "U": ONE}))
-        assert [r[0] for r in rows] == [THREE, ONE, TWO]
+        words = cl.Words("SECURITY_LEVEL", rules=(cl.Rule("SECURITY_LEVEL", "S", THREE), cl.Rule("SECURITY_LEVEL", "U", ONE)))
+        rows, sent = self.ask("SELECT SECURITY_LEVEL FROM TBL_IMAGE_CATALOG ORDER BY IMG_ID", self.server("S", "u", TWO), level_words=words)
+        assert [r[0] for r in rows] == [THREE, ONE, TWO] and sent == []
 
     def test_names_as_they_are_are_still_asked_of_the_server(self, levels):
         analysis_cache.clear()

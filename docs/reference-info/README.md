@@ -33,6 +33,7 @@
 | `lon`・`lat` | | 地点の経度・緯度（WGS 84、両方） |
 | `note` | | メモ（2000） |
 | `securityLevel` | | 機密区分（64）。設定 `classification` の `levels` の名前。省くか、表の区分より低いときは表の区分 |
+| `securityCategory` | | 情報の種類の配列（例 `["営業情報", "技術情報"]`）。設定 `classification` の `categories` の名前か符号。表の区分に付いた種類は、書かなくても付く |
 | `links` | | 紐付け。`{ "type": "event" / "thing" / "observation" / "building", "id", "label" }` の配列（`building` は建物台帳の建物 ID） |
 
 - 更新で変わるのはファイルに書いたキーだけ。`""` か `null` で消す（`title`・`time` は消せない）。紐付けは足すだけ

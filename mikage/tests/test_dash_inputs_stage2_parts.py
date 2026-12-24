@@ -315,16 +315,16 @@ def test_what_is_linked_to_an_event_keeps_its_level(world):
 
 
 def test_a_catalogs_own_word_is_kept_as_the_levels_name(world):
-    """外部のカタログの読み替え (tsudo 2026-12-24): the page sends what the catalog's row says; an image without its row says nothing."""
+    """外部のカタログの対比表 (tsudo 2026-12-24): the page puts the catalog's own fields into ours; one that says nothing is the catalog's `default`, an image without its row nothing."""
     fake, ask = world
     fake.layers[EV_LINKS].types["SECURITY_LEVEL"] = S
     a = ask()
     [catalog] = a.config().image_catalogs
-    a.env.config = lambda c=a.config(): replace(c, image_catalogs=[replace(catalog, words=classification.Words({"S": "高"}, "低"))])
+    a.env.config = lambda c=a.config(): replace(c, image_catalogs=[replace(catalog, words=classification.Words(default="低"))])
     classification.use(parse_config({"classification": {"levels": ["低", "中", "高"], "default": "中"}})[0].classification)
     try:
         events.save(a, {"event": {"name": "〇〇沖地震", "start": NOW}, "items": [
-            {"type": "image", "id": "IMG-1", "level": "S", "layer": CATALOG}, {"type": "image", "id": "IMG-2", "layer": CATALOG}, {"type": "image", "id": "IMG-3"}]})
+            {"type": "image", "id": "IMG-1", "level": "高", "layer": CATALOG}, {"type": "image", "id": "IMG-2", "layer": CATALOG}, {"type": "image", "id": "IMG-3"}]})
     finally:
         classification.use(None)
     assert {x["ITEM_ID"]: x["SECURITY_LEVEL"] for x in rows(fake, EV_LINKS)} == {"IMG-1": "高", "IMG-2": "低", "IMG-3": None}

@@ -327,9 +327,12 @@ class TablePart:
         levels = classification.current().levels
         if levels and book.keeps_level():
             lowest = classification.current().of_table("TBL_OBSERVATION")
-            fields.append(BulkField("level", self.tr("機密区分"), choices=[v.name for v in levels[lowest.rank if lowest else 0:]],
-                                    value=classification.own("TBL_OBSERVATION", first.level),
+            fields.append(BulkField("level", self.tr("機密区分"), choices=[v.name for v in levels[lowest.rank if lowest is not None else 0:]],
+                                    value=classification.own("TBL_OBSERVATION", first.level, part="level"),
                                     tip=self.tr("画像と表の区分より下にはならない（それより低い区分を選ぶと、画像の区分）")))
+            if classification.current().categories and book.keeps_category():
+                fields.append(BulkField("category", self.tr("情報の種類に追加"), choices=[c.name for c in classification.current().categories],
+                                        tip=self.tr("選んだ記録の情報の種類に加える（今あるものは残る）")))
         if book.keeps_quantity():
             many = quantity_of(first)
             fields.append(BulkField("quantity", self.tr("数量"), value=str(many) if many >= 2 else "",
@@ -361,7 +364,7 @@ class TablePart:
         """
         said, none = values, self.tr("（記録なし）")
         parts = {k[len("part:"):]: ("" if v == none else v) for k, v in values.items() if k.startswith("part:")}
-        values = {k: v for k, v in values.items() if k in ("kind", "activity", "confidence", "level", "quantity")}
+        values = {k: v for k, v in values.items() if k in ("kind", "activity", "confidence", "level", "category", "quantity")}
         if parts:
             values["parts"] = parts
         if "quantity" in values:

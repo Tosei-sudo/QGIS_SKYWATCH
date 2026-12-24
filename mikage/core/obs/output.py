@@ -37,6 +37,11 @@ def _levels(depth: int) -> list[LayerField]:
     return [LayerField(f"kind_{i + 1}", "string", f"分類{i + 1}") for i in range(depth)]
 
 
+def _level(level: str, table: str) -> dict[str, str]:
+    """機密区分 and its kinds of information, by their names."""
+    return {"security_level": classification.own(table, level, part="level"), "security_category": classification.own(table, level, part="category")}
+
+
 def _level_values(kind: str, depth: int) -> dict[str, str]:
     path = path_of(kind)
     return {f"kind_{i + 1}": path[i] if i < len(path) else "" for i in range(depth)}
@@ -63,7 +68,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
         LayerField("ai_score", "double", "AI確信度"), LayerField("ai_model", "string", "AIモデル"), LayerField("ai_detected_at", "date", "AI検出日時"),
         LayerField("ai_continuation", "string", "継続の判定"),
         # 消失・不在 (2026-12-18): 「消失」 the first record not there after the thing was seen, 「不在」 any other (away_ids).
-        LayerField("absence", "string", "消失・不在"), LayerField("security_level", "string", "機密区分"),
+        LayerField("absence", "string", "消失・不在"), LayerField("security_level", "string", "機密区分"), LayerField("security_category", "string", "情報の種類"),
     ], [((o.lon, o.lat), {
         **_level_values(o.kind, depth), "obs_id": o.id, "object_id": o.object_id, "object": o.object_name, "kind": o.kind,
         "activity": o.activity, "present": "不可" if o.unseen else "あり" if o.present else "なし", "unseen": o.unseen,
@@ -75,7 +80,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
         "ai_score": o.ai.score if o.ai else None, "ai_model": o.ai.model if o.ai else "", "ai_detected_at": o.ai.detected_at if o.ai else None,
         "ai_continuation": o.ai.continuation if o.ai else "",
         "absence": "" if o.present or o.unseen else absent_word(o.id in away),
-        "security_level": classification.own("TBL_OBSERVATION", o.level),
+        **_level(o.level, "TBL_OBSERVATION"),
     }) for o in rows], time_field="image_time")
     out = [points]
     outlines = []
@@ -86,7 +91,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
                 **_level_values(o.kind, depth), "obs_id": o.id, "object_id": o.object_id, "object": o.object_name, "kind": o.kind,
                 "activity": o.activity, "confidence": o.confidence or "", "image_time": o.image_time, "image_id": o.image_id,
                 "image": o.image_name, "length_m": o.length, "width_m": o.width, "heading_deg": o.heading,
-                "security_level": classification.own("TBL_OBSERVATION", o.level),
+                **_level(o.level, "TBL_OBSERVATION"),
             }))
     if outlines:
         out.append(ObservationLayer("観測の外形", "polygon", [
@@ -94,7 +99,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
             LayerField("kind", "string", "種別"), *levels, LayerField("activity", "string", "活動"), LayerField("confidence", "string", "確度"),
             LayerField("image_time", "date", "撮像日時"), LayerField("image_id", "string", "画像ID"), LayerField("image", "string", "画像"),
             LayerField("length_m", "double", "長さ（m）"), LayerField("width_m", "double", "幅（m）"), LayerField("heading_deg", "double", "向き（度）"),
-            LayerField("security_level", "string", "機密区分"),
+            LayerField("security_level", "string", "機密区分"), LayerField("security_category", "string", "情報の種類"),
         ], outlines, time_field="image_time"))
     hidden = [a for a in areas if a.deleted_at is None and a.unseen]
     if hidden:
@@ -102,11 +107,11 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
             LayerField("area_id", "string", "不可範囲ID"), LayerField("unseen", "string", "不可の理由"), LayerField("note", "string", "備考"),
             LayerField("image_time", "date", "撮像日時"), LayerField("image_id", "string", "画像ID"), LayerField("image", "string", "画像"),
             LayerField("satellite", "string", "衛星名"), LayerField("recorded_by", "string", "記録者"), LayerField("created_at", "date", "登録日時"),
-            LayerField("security_level", "string", "機密区分"),
+            LayerField("security_level", "string", "機密区分"), LayerField("security_category", "string", "情報の種類"),
         ], [([tuple(p[:2]) for p in a.ring], {
             "area_id": a.id, "unseen": a.unseen, "note": a.note, "image_time": a.image_time, "image_id": a.image_id,
             "image": a.image_name, "satellite": a.satellite or "", "recorded_by": a.recorded_by or "", "created_at": a.created_at,
-            "security_level": classification.own("TBL_OBSERVATION_AREA", a.level),
+            **_level(a.level, "TBL_OBSERVATION_AREA"),
         }) for a in hidden], time_field="image_time"))
     lines = []
     for flow in flows(rows):

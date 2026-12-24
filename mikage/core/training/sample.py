@@ -305,7 +305,7 @@ def ai_features(plan: dict) -> list[dict]:
 
 S, I, D, T, F = "string", "integer", "double", "date", "smallinteger"
 #: 1 件ごとの機密区分 (2026-12-23): a level's name of the settings' `classification`; empty in the sample (its table's).
-LEVEL = {"SECURITY_LEVEL": {"type": S, "length": 64}}
+LEVEL = {"SECURITY_LEVEL": {"type": S, "length": 64}, "SECURITY_CATEGORY": {"type": S, "length": 255}}
 
 OBSERVATION_FIELDS = {
     "OBS_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T, "OBJECT_ID": {"type": S, "length": 64},
@@ -762,7 +762,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
         {"name": "Satellites", "layers": [
             {"id": 0, "name": "衛星", "fields": {"SAT_NAME": S, "NORAD_ID": S, "TLE_LINE1": S, "TLE_LINE2": S, "MAX_OFF_NADIR": D, "MIN_OFF_NADIR": D,
                                                 "SWATH": D, "SCENE_LENGTH": D, "LOOK_SIDE": S, "SENSOR_TYPE": S, "SERIES": S, "SCENES_PER_PASS": I,
-                                                "MIN_INTERVAL_MIN": D, "MAX_PER_DAY": I, "STATUS": S},
+                                                "MIN_INTERVAL_MIN": D, "MAX_PER_DAY": I, "STATUS": S, **LEVEL},
              "features": feats(sats)},
             {"id": 1, "name": "センサーモード", "fields": {"SENSOR": S, "SENSOR_MODE": S, "MIN_OFF_NADIR": D, "MAX_OFF_NADIR": D, "SWATH": D,
                                                        "SCENE_LENGTH": D, "SCENES_PER_PASS": I, "RESOLUTION_M": D, "IS_DEFAULT": F},

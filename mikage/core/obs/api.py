@@ -210,8 +210,8 @@ def record_out(o: Observation) -> dict[str, Any]:
         "parts": [p.to_json() for p in o.parts],
         # 候補の種別 (core/obs/candidates.py, 2026-12-10): [{kind, classId, member, memberId}] and what became of them.
         "candidates": [c.to_json() for c in o.candidates], "candidateState": candidate_state(o),
-        # 機密区分 (2026-12-23): the level's name kept on the record ('' none: its table's).
-        "securityLevel": classification.label(o.level),
+        # 機密区分 (2026-12-23) and its kinds of information (2026-12-24): their names kept on the record ('' none: its table's).
+        "securityLevel": classification.label(o.level, "level"), "securityCategory": classification.label(o.level, "category"),
         "updatedBy": o.updated_by or "", "createdAt": _iso(o.created_at), "updatedAt": _iso(o.updated_at), "deletedAt": _iso(o.deleted_at),
         # The AI result it was made from (2026-11-27); all empty for a record a person made.
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",
@@ -242,7 +242,8 @@ def flow_out(f: ObjectFlow) -> dict[str, Any]:
 def area_out(a: ObsArea) -> dict[str, Any]:
     return {
         "id": a.id, "imageId": a.image_id, "imageName": a.image_name, "imageTime": _iso(a.image_time), "note": a.note,
-        "unseen": a.unseen, "satellite": a.satellite or "", "securityLevel": classification.label(a.level), "recordedBy": a.recorded_by or "", "polygon": {"type": "Polygon", "coordinates": [a.ring]}, "createdAt": _iso(a.created_at),
+        "unseen": a.unseen, "satellite": a.satellite or "", "securityLevel": classification.label(a.level, "level"),
+        "securityCategory": classification.label(a.level, "category"), "recordedBy": a.recorded_by or "", "polygon": {"type": "Polygon", "coordinates": [a.ring]}, "createdAt": _iso(a.created_at),
         "deletedAt": _iso(a.deleted_at),
     }
 

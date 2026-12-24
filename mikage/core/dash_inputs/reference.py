@@ -66,18 +66,24 @@ def reliabilities(config) -> list[str]:
     return [c.label for c in vocabulary.confidences or []]
 
 
-def levels_of(ask: Ask, s: ReferenceSettings) -> list[str]:
-    """選べる機密区分の名前（表の区分から上、低い順。区分の設定・表の列がなければ空: 欄を出さない）。"""
-    levels = classification.current()
+def levels_of(ask: Ask, s: ReferenceSettings) -> dict[str, list[str]]:
+    """選べる機密区分の名前（levels: 表の区分から上、低い順。区分の設定・表の列がなければ空: 欄を出さない）と、選べる情報の種類
+    （categories。表の区分に付いたもの fixed は外せない）。"""
+    levels, out = classification.current(), {"levels": [], "categories": [], "fixedCategories": []}
     if not levels:
-        return []
+        return out
     try:
-        if s.layer.fields["securityLevel"] not in ask.client().layer(s.layer.url).field_types:
-            return []
+        types = ask.client().layer(s.layer.url).field_types
     except EsriError:
-        return []  # 表が読めなければ、保存するときに理由が出る
+        return out  # 表が読めなければ、保存するときに理由が出る
+    if s.layer.fields["securityLevel"] not in types:
+        return out
     lowest = levels.of_table("TBL_REFERENCE_INFO")
-    return [x.name for x in levels.levels[lowest.rank if lowest is not None else 0:]]
+    out["levels"] = [x.name for x in levels.levels[lowest.rank if lowest is not None else 0:]]
+    if s.layer.fields["securityCategory"] in types:
+        out["fixedCategories"] = [c.name for c in lowest.categories] if lowest is not None else []
+        out["categories"] = list(dict.fromkeys([*(c.name for c in levels.categories), *out["fixedCategories"]]))
+    return out
 
 
 def state(ask: Ask) -> dict[str, Any]:
@@ -85,7 +91,7 @@ def state(ask: Ask) -> dict[str, Any]:
     config = ask.config()
     s = _settings(ask)
     return {
-        "reliabilities": reliabilities(config), "levels": levels_of(ask, s),
+        "reliabilities": reliabilities(config), **levels_of(ask, s),
         "links": s.links is not None, "linkTypes": [[t, ITEM_LABELS[t]] for t in ITEM_TYPES] if s.links is not None else [],
         "deleteAny": bool(ask.env.allows(DELETE_ANY)), "days": s.days,
     }
@@ -96,7 +102,8 @@ def info_value(x: ReferenceInfo, user: str = "", admin: bool = False) -> dict[st
     return {
         "id": x.id, "title": x.title, "time": x.time, "published": x.published, "source": x.source, "sourceRef": x.source_ref,
         "sourceText": source_text(x), "reliability": x.reliability, "summary": x.summary, "kind": x.kind, "areaId": x.area_id,
-        "note": x.note, "level": classification.label(x.level), "lon": x.lon, "lat": x.lat, "createdBy": x.created_by, "createdAt": x.created_at,
+        "note": x.note, "level": classification.label(x.level, "level"), "categories": [c.name for c in classification.current().categories_of(classification.split(x.level)[1])],
+        "lon": x.lon, "lat": x.lat, "createdBy": x.created_by, "createdAt": x.created_at,
         "updatedBy": x.updated_by, "updatedAt": x.updated_at, "mayDelete": can_delete(x, user, admin),
     }
 
@@ -161,7 +168,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     # 送られた項目だけ（直すとき、ページの出さない項目（地名など）は表のまま）
     for key, name, most in (("source", "source", MAX_TEXT), ("sourceRef", "source_ref", MAX_TEXT), ("reliability", "reliability", 100),
                             ("summary", "summary", MAX_LONG), ("kind", "kind", MAX_TEXT), ("areaId", "area_id", 255),
-                            ("note", "note", MAX_LONG), ("level", "level", 64)):
+                            ("note", "note", MAX_LONG)):
         if key in v:
             values[name] = _text(v.get(key), most)
     info_id = _text(v.get("id"), 100)
@@ -171,6 +178,11 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     ask.user()
     client = ask.client()
     base = _one(ask, s, info_id) if info_id else ReferenceInfo(id=new_id(), title=title)
+    level, categories = classification.split(base.level)
+    level = _text(v.get("level"), 64) if "level" in v else level
+    if isinstance(v.get("categories"), list):
+        categories = ",".join(_text(c, 100) for c in v["categories"][:50])
+    values["level"] = classification.join(level, categories)
     saved = save_info(client, s, replace(base, **values))
     # 表のとおり（作った人・日時は編集の記録が付ける）
     saved = next(iter(load_infos(client, s, ids=[saved.id])), saved)

@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import (
     QPlainTextEdit, QPushButton, QTableView, QWidget,
 )
 
+from ..core import classification
 from ..core.plan.api import PlanLayer, local_text, wrap_polygon
 from ..core.plan.api import BUILT_IN_DEFAULTS, platform_key, satellite_label, satellites_from_text
 from ..core.plan.api import (
@@ -376,6 +377,11 @@ class SatellitePassDock(PluginDock):
             self.cancel()
             self.overlay.clear()
             self.canvas.refresh()
+        self._hold_level()
+
+    def _hold_level(self) -> None:
+        """The screen's 機密区分 up to that of the satellites whose tracks are shown."""
+        classification.hold("衛星パス", (t.sat.level for t, _ in self.tracks) if self.isVisible() else ())
 
     def _daylight_texts(self) -> None:
         """The words of 日照条件 for the kinds in use (光学 only in daylight; SAR・IR always)."""
@@ -586,6 +592,7 @@ class SatellitePassDock(PluginDock):
         # The columns as wide as what is in them now (in QGIS the header kept the titles' widths: 「78.…」, no names).
         self.table.resizeColumnsToContents()
         self._update_buttons()
+        self._hold_level()
 
     def _update_buttons(self) -> None:
         self.layer_button.setEnabled(bool(self.tracks))

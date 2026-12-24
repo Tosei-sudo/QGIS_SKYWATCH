@@ -88,6 +88,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .rows tr.more-row > td { padding: 2px 4px 8px 16px; }
 .rows tr.more-row .row:not(.wide) { grid-template-columns: 170px minmax(0, 1fr); }
 .color { display: flex; gap: 4px; align-items: center; }
+.marking { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.marking .cell { flex: 1 1 110px; }
 .color input[type=color] { width: 30px; height: 28px; padding: 0 2px; border: 1px solid var(--line); border-radius: 4px; flex: none; background: var(--panel); }
 .enh { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; align-items: start; }
 .enh > label { display: inline-flex; gap: 4px; align-items: center; padding-top: 4px; white-space: nowrap; }
@@ -271,7 +273,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "azimuth",
    "source",
    "keywords",
-   "securityLevel"
+   "securityLevel",
+   "securityCategory"
   ],
   "satelliteCatalogs": [
    "name",
@@ -296,7 +299,9 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "system",
    "shotsPerPass",
    "minSunElevation",
-   "maxSquint"
+   "maxSquint",
+   "securityLevel",
+   "securityCategory"
   ],
   "sensorCatalogs": [
    "sensor",
@@ -518,6 +523,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "reviewState": "REVIEW_STATE",
    "candidates": "KIND_CANDIDATES",
    "securityLevel": "SECURITY_LEVEL",
+   "securityCategory": "SECURITY_CATEGORY",
    "aiSource": "SOURCE",
    "aiLayer": "AI_LAYER",
    "aiResultId": "AI_RESULT_ID",
@@ -547,6 +553,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "unseen": "UNSEEN_REASON",
    "satellite": "SATELLITE",
    "securityLevel": "SECURITY_LEVEL",
+   "securityCategory": "SECURITY_CATEGORY",
    "aiSource": "SOURCE",
    "aiLayer": "AI_LAYER",
    "aiResultId": "AI_RESULT_ID",
@@ -713,7 +720,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "batch": "BATCH_ID",
    "manual": "MANUAL",
    "itemType": "ITEM_TYPE",
-   "securityLevel": "SECURITY_LEVEL"
+   "securityLevel": "SECURITY_LEVEL",
+   "securityCategory": "SECURITY_CATEGORY"
   },
   "assignments": {
    "imageId": "IMAGE_ID",
@@ -747,7 +755,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "end": "PERIOD_END",
    "writtenAt": "WRITTEN_AT",
    "writtenBy": "WRITTEN_BY",
-   "securityLevel": "SECURITY_LEVEL"
+   "securityLevel": "SECURITY_LEVEL",
+   "securityCategory": "SECURITY_CATEGORY"
   },
   "eventLayer": {
    "id": "EVENT_ID",
@@ -766,7 +775,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "time": "ITEM_TIME",
    "source": "SOURCE",
    "note": "NOTE",
-   "securityLevel": "SECURITY_LEVEL"
+   "securityLevel": "SECURITY_LEVEL",
+   "securityCategory": "SECURITY_CATEGORY"
   },
   "referenceInfo": {
    "id": "INFO_ID",
@@ -780,7 +790,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "kind": "KIND",
    "areaId": "NAMED_AREA_ID",
    "note": "NOTE",
-   "securityLevel": "SECURITY_LEVEL"
+   "securityLevel": "SECURITY_LEVEL",
+   "securityCategory": "SECURITY_CATEGORY"
   },
   "referenceLinks": {
    "info": "INFO_ID",
@@ -1159,7 +1170,10 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "candidatesMet",
   "securityLevel",
   "securityLevel.en",
-  "securityLevel.code"
+  "securityLevel.code",
+  "securityCategory",
+  "securityCategory.en",
+  "securityCategory.code"
  ],
  "alertTimeSources": [
   "imageTime",
@@ -1329,6 +1343,9 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "securityLevel",
   "securityLevel.en",
   "securityLevel.code",
+  "securityCategory",
+  "securityCategory.en",
+  "securityCategory.code",
   "parts",
   "candidates",
   "candidateIds",
@@ -2234,7 +2251,7 @@ const ROLE_LABELS = {
   timesMin: "1 日の回数の下限", timesMax: "1 日の回数の上限", timesGap: "回の間隔（時間）", occurrence: "その日の何回目か",
   part: "分担の何番目か（広い範囲を衛星で分けたとき。1 から）",
   namedAreaObjectId: "地名の OBJECTID（Esri の属性ルールが入れる。プラグインは書かない）",
-  securityLevel: "機密区分（classification の区分の符号か名前。1 件ごと）",
+  securityLevel: "機密区分（classification の区分の符号か名前。1 件ごと）", securityCategory: "情報の種類（classification の情報の種類の符号か名前。カンマ区切り）",
 };
 const SOURCE_LABELS = {
   id: "依頼 ID", name: "名称", managementNo: "管理番号", identificationNo: "識別番号", category: "区分（定点・臨時）", achieve: "達成条件", start: "開始（その日の窓）", end: "終了（その日の窓）",
@@ -2267,6 +2284,7 @@ const GEOMETRY_LABELS = { wkt: "WKT", geojson: "GeoJSON", bbox: "西,南,東,北
 const OBS_SOURCE_LABELS = {
   id: "観測 ID", objectId: "対象物 ID", objectName: "対象物", kind: "分類（level で階層）", activity: "活動", present: "有無", confidence: "確度",
   securityLevel: "機密区分（日本語の名前）", "securityLevel.en": "機密区分（英語の名前）", "securityLevel.code": "機密区分（符号）",
+  securityCategory: "情報の種類（日本語の名前）", "securityCategory.en": "情報の種類（英語の名前）", "securityCategory.code": "情報の種類（符号）",
   imageTime: "撮像日時", imageId: "画像 ID", imageName: "画像", lon: "経度", lat: "緯度", length: "長さ（m）", heading: "向き（度）",
   width: "幅（m）", pixelX: "画素X", pixelY: "画素Y", imageFile: "画像ファイル", note: "備考", recordedBy: "記録者", updatedBy: "更新者",
   absence: "消失・不在（見えたあとの最初のいないが消失、ほかは不在。所在・不可は空）",
@@ -2373,6 +2391,79 @@ function objectKey(src) {
   if (typeof src !== "string" || K.alertSources.includes(src)) return null;
   const m = src.match(/^([A-Za-z]+)\.([A-Za-z_][A-Za-z0-9_]*)$/);
   return m && K.alertObjectSources.includes(m[1]) ? [m[1], m[2]] : null;
+}
+/** 「機密区分の表示」に書いた区分（levels）・情報の種類（categories）の名前。 */
+function markingNames(key) {
+  const c = state.classification;
+  return (isObj(c) && Array.isArray(c[key]) ? c[key] : []).map((x) => (isObj(x) ? x.name : x)).filter((x) => typeof x === "string" && x.trim());
+}
+/* --- 機密区分の対比表の読み方（core/classification.py の Words.value_of と同じ。test_config_builder.py が node で比べる） --- */
+/**
+ * 画像の区分 { level, categories }（名前。どちらも書いていなければ null）。words: { rules, default }、fields: { securityLevel, securityCategory }
+ * （属性名）、marks: classification、get: 属性名 → 値。
+ */
+function wordsValue(words, fields, marks, get) {
+  const text = (x) => (x === null || x === undefined ? "" : String(x)).trim();
+  const key = (x) => text(text(x).normalize("NFKC")).toLowerCase();
+  const list = (x) => (Array.isArray(x) ? x : []).map((e) => (e !== null && typeof e === "object" ? e : { name: e })).filter((e) => text(e.name));
+  const levels = list(marks.levels), kinds = list(marks.categories);
+  const find = (all, x) => all.find((e) => key(x) && [e.name, e.code].some((k) => key(k) === key(x)));
+  const meets = (match, value) => new RegExp("^" + key(match).split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^]*") + "$").test(key(value));
+  let said = fields.securityLevel ? text(get(fields.securityLevel)) : "";
+  const found = [], more = fields.securityCategory ? [text(get(fields.securityCategory))] : [];
+  for (const r of Array.isArray(words.rules) ? words.rules : []) {
+    const value = text(get(r.field || fields.securityLevel));
+    if (!value) continue;
+    if (!said && r.level) said = value;
+    if (!text(r.match) || !meets(r.match, value)) continue;
+    if (r.level) found.push(r.level);
+    more.push(...(r.categories || []));
+  }
+  const rank = (x) => { const l = find(levels, x); return l ? levels.indexOf(l) : levels.length - 1; };
+  const own = typeof words.default === "object" && words.default ? words.default : { level: words.default };
+  if (!found.length && said) found.push(said);
+  else if (!found.length) { if (text(own.level)) found.push(own.level); more.push(...(own.categories || [])); }
+  const level = found.length ? Math.max(...found.map(rank)) : more.some(text) ? 0 : null;
+  if (level === null || !levels.length) return null;
+  const names = [];
+  for (const word of more.flatMap((x) => text(x).split(/[,、;]/)).map(text).filter(Boolean)) {
+    // 「営業情報・技術情報」は 1 つずつに（長い名前から当てる）。一覧にないものは書いたまま
+    const parts = word.split("・").filter((p) => key(p)), read = [], rest = [];
+    const written = () => { const n = text(rest.splice(0).join("・")); if (n) read.push(n); };
+    for (let i = 0, j; i < parts.length; i = j) {
+      for (j = parts.length; j > i && !find(kinds, parts.slice(i, j).join("・")); j--);
+      if (j === i) rest.push(parts[j++]);
+      else { written(); read.push(parts.slice(i, j).join("・")); }
+    }
+    written();
+    for (const p of read) { const e = find(kinds, p) || { name: p }; if (!names.some((n) => key(n) === key(e.name))) names.push(e.name); }
+  }
+  const at = (n) => { const i = kinds.findIndex((e) => key(e.name) === key(n)); return i < 0 ? kinds.length : i; };
+  return { level: levels[level].name, categories: names.sort((a, b) => at(a) - at(b) || (key(a) < key(b) ? -1 : 1)) };
+}
+/* --- 機密区分の対比表の読み方 ここまで --- */
+/** 機密区分の対比表の試し読み: カタログの値を入れると、どの区分になるか。 */
+const WORDS_TRIED = {};
+function wordsTryBox(words) {
+  const box = el("div", {}), out = el("div", {});
+  const draw = () => {
+    const catalog = (Array.isArray(state.imageCatalogs) ? state.imageCatalogs : []).find((c) => isObj(c) && c.securityLevel === words);
+    const fields = catalog && isObj(catalog.fields) ? catalog.fields : {};
+    const names = [...new Set([fields.securityLevel, fields.securityCategory, ...(Array.isArray(words.rules) ? words.rules : []).map((r) => isObj(r) && r.field)])]
+      .filter((n) => typeof n === "string" && n);
+    const say = () => {
+      const marks = state.classification;
+      if (!isObj(marks) || !markingNames("levels").length) { out.replaceChildren(el("small", { class: "note", text: "「機密区分の表示」に区分を書くと試せる" })); return; }
+      const m = wordsValue(words, fields, marks, (n) => WORDS_TRIED[n]);
+      out.replaceChildren(el("b", { text: m ? [m.level, ...m.categories].join("・") : "画像カタログの表の区分" }));
+    };
+    box.replaceChildren(el("div", { class: "roles" }, ...names.flatMap((n) => [el("code", { text: n }),
+      el("input", { type: "text", value: WORDS_TRIED[n] || "", placeholder: "カタログの値", oninput: (e) => { WORDS_TRIED[n] = e.target.value; say(); } })])), out);
+    say();
+  };
+  draw();
+  return el("div", { class: "row" }, el("div", { class: "lab" }, "試し読み"),
+    el("div", {}, box, el("button", { type: "button", class: "small", text: "上の対比表で読み直す", onclick: draw }), el("small", { text: "カタログの値を入れると、どの区分になるかを出す（設定ファイルには書かない）" })));
 }
 /** Every 確度 level written (observationVocabulary's and the stores' own; the defaults have no other keys). */
 function confidenceLevels() {
@@ -2564,6 +2655,9 @@ const C = (k, l, o = {}) => ({ k, t: "color", l, ...o });
  * anyKey: 文字列・配列だけの値をこのキーの値として読む（imagePatterns の "*"）。
  */
 const ROWS = (k, l, cols, o = {}) => ({ k, t: "rows", l, cols, ...o });
+/** 機密区分（classification）1 つ: 区分の名前か符号だけなら文字列、情報の種類も書けば { level, categories }。 */
+const MARKING = (k, l, o = {}) => ({ k, t: "marking", l, ...o });
+const KINDS_COL = L("categories", "情報の種類", { list: () => markingNames("categories"), ph: "営業情報, 技術情報", help: "名前か符号。いくつでも（カンマ区切り）" });
 /** 画像ごとの補正の no data: 数・数の配列・{ auto: false, values }。 */
 const NODATA = { k: "noData", t: "noData", l: "no data（noData）" };
 /** ArcGIS のイメージサーバーのモザイクの方法（mosaicRule.mosaicMethod）。 */
@@ -2694,10 +2788,14 @@ const SPEC = [
         M("labels", "列見出し（labels）", { keyHelp: "役割（id・acquired …）", valueHelp: "見出し" }),
         ROWS("columns", "追加の列（columns）", [T("field", "属性名", { req: true, ph: "CLOUD" }), T("label", "見出し", { ph: "雲量" })], { short: "field", help: "一覧に足す列。見出しを書かなければ属性名" }),
         WHERE, N("maxResults", "1 回に読む件数", { min: 1, max: 5000, ph: "500", help: "検索と「続きを読む」で 1 回に読む画像の数（新しい順）。サービスの maxRecordCount より多くても分けて読む" }),
-        O("securityLevel", "機密区分の読み替え（securityLevel）", [
-          M("values", "値の読み替え（values）", { keyHelp: "カタログの値（S・3 など）", valueHelp: "区分の名前か符号", help: "書いていない値は、そのまま区分の名前・符号として見る" }),
-          T("default", "値のない画像の区分（default）", { ph: "機密性2", help: "値が空の画像と、区分の属性のないカタログのすべての画像。書かなければ画像カタログの表の区分" }),
-        ], { help: "外部のカタログの区分の言い方を、「機密区分の表示」（classification）の区分に読み替える。値を読む属性は fields の securityLevel" }),
+        O("securityLevel", "機密区分の対比表（securityLevel）", [
+          ROWS("rules", "対比表（rules）", [T("field", "カタログの属性名", { ph: "CLS", w: 110, help: "書かなければ fields の securityLevel" }),
+            T("match", "カタログの値", { req: true, ph: "S-TEC*", w: 120, help: "丸ごと同じか、* を使った前方一致（S-TEC*）・部分一致（*PATENT*）。全角・半角と大文字・小文字は区別しない" }),
+            T("level", "区分", { list: () => markingNames("levels"), ph: "秘密", w: 110, help: "区分の名前か符号。情報の種類だけを決める行は空" }), KINDS_COL],
+            { help: "カタログの機密の値の書き方を、「機密区分の表示」の区分と情報の種類に分ける。当たった行はすべて重ねる（区分はいちばん高いもの、種類は足し合わせ）。どの行でも区分が決まらない値は、書いたままの名前か符号として見て、一覧になければいちばん高い区分" }),
+          MARKING("default", "値のない画像の区分（default）", { ph: "機密性2", help: "値が空の画像と、区分の属性のないカタログのすべての画像。書かなければ画像カタログの表の区分" }),
+          { k: "", t: "wordsTry", l: "試し読み" },
+        ], { help: "外部のカタログの機密の値を、「機密区分の表示」（classification）の区分と情報の種類に読み替える" }),
         S("angleKind", "角度の種類", [["offNadir", "オフナディア角"], ["incidence", "入射角"], ["elevation", "仰角"]]),
         N("orbitHeight", "軌道高度（km）", { ph: "600" }),
         ROWS("imagePatterns", "フォルダのレコードの画像（imagePatterns）", [T("sensor", "センサー", { req: true, ph: "*（ほかのセンサー）" }),
@@ -2717,7 +2815,11 @@ const SPEC = [
         ]),
         TZ, STZ,
       ], { check: (it, at, p) => { if (it.group && !(it.fields && it.fields.id)) p.push(`${at}: group は fields.id（画像 ID）が必要`);
-           if (it.securityLevel && it.securityLevel.values && !(it.fields && it.fields.securityLevel)) p.push(`${at}: securityLevel.values は fields.securityLevel（機密区分の属性名）が必要`); } }) },
+           const rules = isObj(it.securityLevel) && Array.isArray(it.securityLevel.rules) ? it.securityLevel.rules.filter(isObj) : [];
+           rules.forEach((r, i) => {
+             if (!r.field && !(it.fields && it.fields.securityLevel)) p.push(`${at}: securityLevel.rules の ${i + 1} 行目は属性名（field）か fields.securityLevel が必要`);
+             if (!r.level && !(Array.isArray(r.categories) && r.categories.length)) p.push(`${at}: securityLevel.rules の ${i + 1} 行目は区分（level）か情報の種類（categories）が必要`);
+           }); } }) },
     { key: "pathMappings", label: "パスの読み替え", doc: "パスの読み替えpathmappings", help: "レコードのパスの先頭を、http(s) の URL か各自が選ぶフォルダに読み替える。pattern・to なら先に試す読み替え（なければ元のパス）。",
       field: I("pathMappings", "読み替え", [
         T("prefix", "パスの先頭", { ph: "\\\\fileserver\\images", showIf: (it) => !it.pattern && !it.to }), LABEL,
@@ -3267,13 +3369,19 @@ const SPEC = [
   { group: "機密区分", keys: [
     { key: "classification", label: "機密区分の表示", doc: "機密区分の表示classification", help: "保存・コピー・メールするものと統合データ分析の画面に機密区分を付ける。ファイル名の頭・文の 1 行目・メールの件名・報告書の各ページ・監査ログに、使った表のうちいちばん高い区分が出る。QGIS の画面のバーは下の qgisBar で出す。区分の名前・色・取扱いは所属の規程のとおりに書く。撮像計画ファイルのような他システムが読むファイルには付けない。閲覧や保存は止めない。書かなければ何も出ない。",
       field: O("classification", "機密区分", [
-        ROWS("levels", "区分（低い順に上から）", [T("name", "名前", { req: true, ph: "機密性2" }),
+        ROWS("levels", "区分（低い順に上から）", [T("name", "名前", { req: true, ph: "秘密" }),
           T("code", "符号", { ph: "2", help: "列 SECURITY_LEVEL に入れる値。書くと、画面では上の名前に読み替えて出す。書かなければ名前のまま入れる。一度使った符号の意味は変えない" }),
           T("en", "英語の名前", { ph: "Level 2", help: "書き出し・通報の書式の項目 securityLevel.en に出る。ちがう区分と同じ英語でもよい。書かなければ日本語の名前" }),
           T("mark", "印", { ph: "【機2】", help: "ファイル名の頭と文の 1 行目に付ける。空の区分は画面にもファイルにも出さない（公開の区分など）" }), C("color", "色"),
           T("note", "取扱い", { ph: "複製・転送は許可制", help: "帯と報告書で、名前の横に出す一文" })]),
-        T("default", "書いていない表の区分", { req: true, ph: "機密性2", help: "区分の名前か符号。読めない名前と空欄は、いちばん高い区分として扱う" }),
-        M("tables", "区分のちがう表", { keyHelp: "表の名前（TBL_BUILDING など）", valueHelp: "区分の名前か符号", help: "書いていない表は上の区分になる" }),
+        ROWS("categories", "情報の種類（出す順に上から）", [T("name", "名前", { req: true, ph: "営業情報" }),
+          T("code", "符号", { ph: "B", help: "列 SECURITY_CATEGORY に入れる値。使い方は区分の符号と同じ" }),
+          T("en", "英語の名前", { ph: "Business", help: "書き出し・通報の書式の項目 securityCategory.en に出る。書かなければ日本語の名前" }),
+          T("mark", "印の中の短い字", { ph: "営業", help: "【秘】に続けて【秘・営業】のように出る。書かなければ名前" })],
+          { short: "name", help: "営業情報・技術情報・特許など。1 つの画像や記録にいくつでも付き、画面と印には、使ったものの種類がすべて並ぶ。使わないなら書かない" }),
+        MARKING("default", "書いていない表の区分", { req: true, ph: "秘密", help: "区分の名前か符号。読めない名前と空欄は、いちばん高い区分として扱う" }),
+        ROWS("tables", "区分のちがう表", [T("table", "表の名前", { req: true, ph: "TBL_BUILDING" }), T("level", "区分", { req: true, list: () => markingNames("levels"), ph: "秘密" }), KINDS_COL],
+          { keyed: "table", valueKey: "level", help: "書いていない表は上の区分になる" }),
         B("qgisBar", "QGIS の画面にも出す（qgisBar）", { help: "true: 地図の上端の帯とステータスバーの右の印。既定 false" }),
       ], { allowFalse: "付けない（false）" }) },
   ] },
@@ -3457,6 +3565,7 @@ function field(f, obj, commit, item, bare) {
   const v = obj[f.k];
   if (f.t === "sample") return sampleBox(obj);
   if (f.t === "resultSample") return resultSampleBox(obj);
+  if (f.t === "wordsTry") return wordsTryBox(obj);
   if (f.t === "priority") return priorityField(f, obj, commit);
   if (f.t === "columns") return columnsField(f, obj, commit);
   if (f.t === "schema") return schemaField(f, obj, commit);
@@ -3533,6 +3642,8 @@ function field(f, obj, commit, item, bare) {
     control = pickField(f, v, set);
   } else if (t === "autoNumber") {
     control = autoNumberField(f, v, set);
+  } else if (t === "marking") {
+    control = markingField(f, v, set);
   } else if (t === "noData") {
     control = noDataField(v, set);
   } else if (t === "roles") {
@@ -3577,6 +3688,8 @@ function fits(f, v) {
     case "lines": return typeof v === "string" || (Array.isArray(v) && v.every((x) => typeof x === "string"));
     case "pick": return (typeof v === "boolean" && !f.only) || (Array.isArray(v) && v.every((x) => typeof x === "string"));
     case "autoNumber": return v === "auto" || v === false || typeof v === "number";
+    case "marking": return typeof v === "string" || (isObj(v) && Object.keys(v).every((k) => k === "level" || k === "categories")
+      && (v.level === undefined || typeof v.level === "string") && (v.categories === undefined || (Array.isArray(v.categories) && v.categories.every((x) => typeof x === "string"))));
     case "noData": return typeof v === "number" || (Array.isArray(v) && v.every((x) => typeof x === "number")) || (isObj(v) && Object.keys(v).every((k) => k === "auto" || k === "values"));
     default: return true;
   }
@@ -4182,6 +4295,12 @@ function autoNumberField(f, v, set) {
 }
 
 /** no data: 値（カンマ区切りで複数）と「自動で探さない」（{ auto: false, values }）。 */
+function markingField(f, v, set) {
+  const own = isObj(v) ? { ...v } : { level: v };
+  const store = () => set(own.categories ? { ...(own.level ? { level: own.level } : {}), categories: own.categories } : own.level);
+  return el("div", { class: "marking" }, field(T("level", "区分", { list: () => markingNames("levels"), ph: f.ph }), own, store, own, true),
+    el("span", { class: "note", text: KINDS_COL.l }), field(KINDS_COL, own, store, own, true));
+}
 function noDataField(v, set) {
   const values = isObj(v) ? (Array.isArray(v.values) ? v.values : []) : Array.isArray(v) ? v : typeof v === "number" ? [v] : [];
   let auto = !(isObj(v) && v.auto === false);

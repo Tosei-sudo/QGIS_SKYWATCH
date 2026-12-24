@@ -50,7 +50,7 @@ from .move_check import LOOK_DAYS, compared
 from .size_match import SizeCandidate, size_candidates
 from .stores import (
     AreaStore, ObservationStore, PartsError, TaxonomyStore, ai_missing, building_supported, candidates_supported, parts_supported, quantity_supported,
-    level_supported, satellite_supported, unseen_supported,
+    category_supported, level_supported, satellite_supported, unseen_supported,
 )
 from .taxonomy import (
     FieldAt, MemberHit, SpecField, Taxon, activities_at, fields_at, find, find_member, kind_of, known_fields, move_taxon, name_label_of, normalize, path_of, place_taxon,
@@ -221,7 +221,7 @@ class FormValues:
     #: 候補の種別 (core/obs/candidates.py): the candidates the form says (a JSON list; "[]" none: one kind); '' not said (a
     #: record changed keeps its own while its kind stays, a new one has none). Said, the kind is their common class.
     candidates: str = ""
-    #: 機密区分 (a level's name) chosen; '' not said (a record changed keeps its own, a new one its image's). Never below
+    #: 機密区分 (classification.join) chosen; '' not said (a record changed keeps its own, a new one its image's). Never below
     #: the image's and the table's (ObservationBook.level_floor).
     level: str = ""
     #: What the person answered (core/obs/same_thing.py), '' not asked: SAID, the name typed is another thing's than the
@@ -1407,7 +1407,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
 
     def level_floor(self, image_id: str, editing: Optional[Observation] = None) -> str:
         """
-        The lowest 機密区分 (`Level.value`) a record of an image may have: its table's, its image's when it is open or listed
+        The lowest 機密区分 (`Marking.value`) a record of an image may have: its table's, its image's when it is open or listed
         now; else (the image's is not known: not open, or a file no catalog told of) never below what the record changed
         has. '' without `classification`.
         """
@@ -1432,6 +1432,10 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
     def keeps_level(self) -> bool:
         """Whether the store keeps the records' 機密区分 (SECURITY_LEVEL)."""
         return level_supported(self.store)
+
+    def keeps_category(self) -> bool:
+        """Whether it keeps their kinds of information too (SECURITY_CATEGORY)."""
+        return category_supported(self.store)
 
     def _save_records(self, rows: list[Observation], done: str, by_hand: bool = False) -> Optional[list[Observation]]:
         """
@@ -2237,11 +2241,11 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
     def update_many(self, record_ids: Sequence[str], kind: Optional[str] = None, activity: Optional[str] = None,
                     confidence: Optional[str] = None, quantity: Optional[int] = None,
                     parts: Optional[Mapping[str, str]] = None, note: Optional[str] = None,
-                    level: Optional[str] = None, across: str = "") -> "BulkOutcome":
+                    level: Optional[str] = None, category: Optional[str] = None, across: str = "") -> "BulkOutcome":
         """
         Sets the kind, the activity, the 確度, the 数量 (1: one thing each) or the states of some 可動部 ({part id: state},
         '' 記録なし) of several records at once (一括編集), in one save; `note` (備考: the 手元用ダッシュボード's
-        「観測記録の直し」, 2026-12-19) replaces each record's; `level` (機密区分): never below level_floor. A 消失 record keeps no activity, and no 数量 (or a
+        「観測記録の直し」, 2026-12-19) replaces each record's; `level` (機密区分): never below level_floor, `category` (情報の種類): added to theirs. A 消失 record keeps no activity, and no 数量 (or a
         不可 one); 消失・不可 records and those of several things keep no parts, nor do records whose class has none of
         them. The store's checks hold: records someone else changed since they were read are not overwritten; those that
         went through are kept here, and the rest told. A kind of another 大分類 than the other records of their things have
@@ -2291,8 +2295,10 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
                 outcome.absent += 1
             if confidence is not None and confidence.strip() != o.confidence:
                 values["confidence"] = confidence.strip()
-            if level is not None and self.keeps_level():
-                raised = classification.kept("TBL_OBSERVATION", level.strip(), self.level_floor(o.image_id, o))
+            if (level is not None or category is not None) and self.keeps_level():
+                own, kinds = classification.split(o.level)
+                said = classification.join(own if level is None else level, ",".join(x for x in (kinds, category) if x))
+                raised = classification.kept("TBL_OBSERVATION", said, self.level_floor(o.image_id, o))
                 if raised != o.level:
                     values["level"] = raised
             if note is not None and note.strip() != (o.note or ""):

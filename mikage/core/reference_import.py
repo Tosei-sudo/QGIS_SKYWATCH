@@ -84,7 +84,7 @@ SCHEMA_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 FORMAT = "mikage-reference-info"
 VERSION = 1
 #: The keys `defaults` may give.
-DEFAULT_KEYS = ("published", "source", "sourceRef", "reliability", "summary", "kind", "area", "note", "securityLevel")
+DEFAULT_KEYS = ("published", "source", "sourceRef", "reliability", "summary", "kind", "area", "note", "securityLevel", "securityCategory")
 #: The texts of a row: its key → the info's attribute and the layer's role.
 TEXTS = {"title": ("title", "title"), "source": ("source", "source"), "sourceRef": ("source_ref", "sourceRef"),
          "reliability": ("reliability", "reliability"), "summary": ("summary", "summary"), "kind": ("kind", "kind"),
@@ -92,7 +92,7 @@ TEXTS = {"title": ("title", "title"), "source": ("source", "source"), "sourceRef
 TIMES = {"time": "time", "published": "published"}
 #: What the keys are called on screen.
 KEY_LABELS = {"id": "情報ID", "title": "題名", "time": "出来事の日時", "published": "発表日時", "source": "出典", "sourceRef": "文書番号・URL",
-              "reliability": "確からしさ", "summary": "要旨", "kind": "分類", "area": "地名", "lon": "経度", "lat": "緯度", "note": "メモ", "securityLevel": "機密区分",
+              "reliability": "確からしさ", "summary": "要旨", "kind": "分類", "area": "地名", "lon": "経度", "lat": "緯度", "note": "メモ", "securityLevel": "機密区分", "securityCategory": "情報の種類",
               "links": "紐付け", "place": "地点"}
 #: What happens to a row.
 NEW, UPDATE, SAME, DUPLICATE, ERROR = "new", "update", "same", "duplicate", "error"
@@ -719,6 +719,15 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
             if text and name in lengths and lengths[name] and len(text) > lengths[name]:
                 problems.append(f"{KEY_LABELS[key]}が {lengths[name]} 文字を超える（{len(text)} 文字）")
             values[attr] = text
+        if "securityLevel" in row or "securityCategory" in row:
+            # The two columns as one text; the part the row does not say: as it was.
+            level, kinds_ = classification.split(base.level)
+            said = row.get("securityCategory") or [] if "securityCategory" in row else [kinds_]
+            level = classification.join(values.get("level", level), ",".join(x.strip() for x in said if x.strip()))
+            if classification.current().unknown(level):
+                p.warnings.append(classification.current().unknown(level))
+            # As it is saved (a name and its code are the same).
+            values["level"] = classification.kept("TBL_REFERENCE_INFO", level) if level else ""
         if info_id and len(info_id) > lengths.get(f["id"], 64) > 0:
             problems.append(f"情報IDが {lengths[f['id']]} 文字を超える")
         # The named area, and the place: lon/lat, else a point inside the area (as 「地名から…」), else as it was.
@@ -772,8 +781,6 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
             p.warnings.append(f"確度「{info.reliability}」は確度の段階（{'・'.join(known.reliabilities)}）になし")
         if info.kind and kinds and _norm(info.kind) not in kinds:
             p.warnings.append(f"分類「{info.kind}」は分類体系になし")
-        if classification.current().unknown(info.level):
-            p.warnings.append(classification.current().unknown(info.level))
         p.title, p.time = info.title, info.time
         targets = []
         for link in row.get("links") or []:

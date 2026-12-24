@@ -84,12 +84,13 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
     candidates = any(o.candidates for o in records)
     # 機密区分 (2026-12-23): a column with `classification`, or while some record has one.
     leveled = bool(classification.current()) or any(o.level for o in records)
+    level_parts = {"level": "機密区分", **({"category": "情報の種類"} if classification.current().categories or any(classification.split(o.level)[1] for o in records) else {})}
     away = set(away_ids(records) if away is None else away)
     head = ["観測ID", "対象物ID", "対象物", "種別", *levels, "活動", "有無", "確度", "撮像日時", "画像ID", "画像", "経度", "緯度", "長さ（m）", "向き（度）",
             "幅（m）", "備考", "記録者", "更新者", "登録日時", "更新日時", "削除日時",
             *(("地名", "地名の種別", "含まれる地名") if places is not None else ()), *(("ジオフェンス",) if fences is not None else ()), "数量",
             "出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定", "消失・不在", *(("確認の状態",) if reviewed else ()),
-            *(("候補の種別", "候補の状態") if candidates else ()), *(("機密区分",) if leveled else ()), *(c[0] for c in parts)]
+            *(("候補の種別", "候補の状態") if candidates else ()), *(level_parts.values() if leveled else ()), *(c[0] for c in parts)]
     rows = []
     for o in sorted(records, key=lambda o: (o.object_id, time_key(o), o.created_at)):
         path = path_of(o.kind)
@@ -115,7 +116,7 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
         if candidates:
             rows[-1] += [names_text(o.candidates), candidate_state(o)]
         if leveled:
-            rows[-1].append(classification.own("TBL_OBSERVATION", o.level))
+            rows[-1] += [classification.own("TBL_OBSERVATION", o.level, part=part) for part in level_parts]
         rows[-1] += [part_cell(o, name, what) for _, name, what in parts]
     return "\ufeff" + "\r\n".join(",".join(_cell(c) for c in r) for r in [head, *rows]) + "\r\n"
 

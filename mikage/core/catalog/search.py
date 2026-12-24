@@ -62,7 +62,7 @@ class CatalogRecord:
     #: The same image in the other versions of its catalog's `group` (core/catalog/cross.py merges them; this
     #: record is the version opened, its empty roles filled from them).
     other_versions: list["CatalogRecord"] = field(default_factory=list, repr=False)
-    #: 機密区分 (a level's name or code), read from its catalog's word for it (`fields.securityLevel`, `CatalogConfig.words`);
+    #: 機密区分 (classification.join: a level's name or code and its kinds of information), as its catalog says it (`CatalogConfig.words`);
     #: '' none: the table's (core/classification.of_image).
     level: str = ""
 
@@ -109,7 +109,7 @@ def record_of(feature: dict[str, Any], catalog: CatalogConfig, object_id_field: 
         azimuth=_degrees(get("azimuth")),
         source=next((s for s in sources if s is not None), None),
         object_id=oid,
-        level=catalog.words.name_of(js_string(get("securityLevel")) if get("securityLevel") is not None else ""),
+        level=catalog.words.value_of(lambda name: js_string(a[name]) if a.get(name) is not None else ""),
     )
 
 
@@ -466,7 +466,7 @@ LIST_ROLES = ("id", "acquired", "registered", "systemRegistered", "sensor", "ang
 
 def list_columns(catalog: CatalogConfig) -> list[Column]:
     """The list's columns: the roles the catalog maps (画像ID・撮像日時・登録日時・システム登録日時・センサー・角度・方位角・機密区分), then its `columns`."""
-    roles = [Column(r, catalog.label_of(r)) for r in LIST_ROLES if catalog.fields.get(r)]
+    roles = [Column(r, catalog.label_of(r)) for r in LIST_ROLES if catalog.fields.get(r) or r == "securityLevel" and catalog.words.columns]
     return roles + [Column(f"column:{c['field']}", c["label"]) for c in catalog.columns]
 
 

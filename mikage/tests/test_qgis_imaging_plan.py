@@ -15,6 +15,7 @@ sys.excepthook = lambda *a: traceback.print_exception(*a)
 
 from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsSettings, QgsVectorLayer  # noqa: E402
 from qgis.PyQt.QtCore import QDateTime, QTimeZone  # noqa: E402
+from qgis.PyQt.QtWidgets import QFileDialog  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
@@ -495,3 +496,40 @@ def test_a_utm_map_follows_and_a_place_it_cannot_show(plugin):
         # The layer keeps every scene (WGS84 data; QGIS draws what the map can show).
         added = dock.add_layer()
         assert added.featureCount() == len(dock.shown)
+
+
+def test_the_satellites_level_is_on_their_plan_and_passes(plugin, monkeypatch):
+    """衛星ごとの機密区分 (tsudo 2026-12-24 「衛星にも機密区分を追加」 → 「衛星の情報だけ」)."""
+    from dataclasses import replace
+
+    from mikage.core import classification
+    from mikage.core.config import parse_config
+
+    p, iface, tmp = plugin
+    levels = {"levels": [{"name": "秘密", "mark": "【秘】"}, {"name": "極秘", "mark": "【極秘】"}],
+              "categories": [{"name": "技術情報", "mark": "技術"}, "特許"], "default": "秘密", "tables": {"TBL_SATELLITE": {"level": "秘密", "categories": ["技術情報"]}}}
+    offered = []
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda _p, _t, name, *_a: (offered.append(name), ("", ""))[1]))
+    classification.use(parse_config({"classification": levels})[0].classification)
+    try:
+        points_layer([("東京", 139.7, 35.68)])
+        dock = p.api.imaging_plan
+        dock.show()
+        assert wait_for(lambda: dock.loading_task is None)
+        start_at(dock, EPOCH)
+        plan(dock)
+        assert classification.screen().name == "秘密・技術情報"
+        dock.save_csv()
+        # The SAR satellite's own is above its table's.
+        dock.plan["sats"][:] = [replace(s, level="極秘//特許") if s.name == "SAR-1" else s for s in dock.plan["sats"]]
+        dock.render()
+        assert any(dock.plan["sats"][op.satellite].name == "SAR-1" for op in dock.shown)
+        assert classification.screen().name == "極秘・技術情報・特許"
+        dock.save_csv()
+        dock.save_ics()
+        assert [n.split("imaging-plan")[0] for n in offered] == ["【秘・技術】", "【極秘・技術・特許】", "【極秘・技術・特許】"]
+        dock.hide()
+        assert classification.screen().name == "秘密・技術情報", "not shown now"
+    finally:
+        classification.watch(None)
+        classification.use(None)

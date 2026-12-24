@@ -178,7 +178,7 @@ class FormPart:
             n += 1
         if self.building_row.isVisibleTo(self.detail_page) and self.building_now():
             n += 1
-        if self.level_select.isVisibleTo(self.detail_page) and self.level_select.currentIndex() > 0:
+        if self.level_select.isVisibleTo(self.detail_page) and self.level_fields.raised():
             n += 1
         return n
 
@@ -475,7 +475,7 @@ class FormPart:
         self.activity_input.setText(values.activity)
         self.note_input.setText(values.note)
         self._fill_confidence(values.confidence)
-        self._choose_level(values.level)
+        self.level_fields.choose(values.level)
         self.quantity_input.setText(values.quantity)
         self._restore_building(values.building)
         self._restore_parts(values.parts)
@@ -985,43 +985,24 @@ class FormPart:
 
     def _fill_level(self, editing: Optional[Observation]) -> None:
         """
-        「機密区分」: the image's (a record changed: its own), and those above it to choose. A thing carried over takes
-        this image's, not its last record's. Hidden without `classification`, or in a store that does not keep it.
+        「機密区分」 and 「情報の種類」: the image's (a record changed: its own), and those above it to choose. A thing carried over
+        takes this image's, not its last record's. Hidden without `classification`, or in a store that does not keep them.
         """
-        book, levels = self.book, classification.current().levels
+        book, levels = self.book, classification.current()
         there = bool(levels) and book is not None and book.keeps_level()
-        for w in (self.level_label, self.level_select):
-            w.setVisible(there)
-        self._level_opened = ""
-        self.level_select.blockSignals(True)
-        self.level_select.clear()
+        kinds = False
         if there:
             image = editing.image_id if editing is not None else self._form_image.id if self._form_image is not None else ""
-            floor = classification.current().named(book.level_floor(image, editing))
-            for v in levels[floor.rank if floor is not None else 0:]:
-                self.level_select.addItem(v.name, v.value)
-            own = classification.current().named(editing.level) if editing is not None else None
-            self.level_select.setCurrentIndex(max(0, self.level_select.findData(own.value) if own is not None else 0))
-            self._level_opened = self.level_select.currentData() or ""
-        self.level_select.blockSignals(False)
-        self._render_level()
-
-    def _choose_level(self, value: str) -> None:
-        """A level said before (a form opened again), when it may still be chosen."""
-        i = self.level_select.findData(value) if value else -1
-        if i >= 0:
-            self.level_select.setCurrentIndex(i)
+            self.level_fields.fill(book.level_floor(image, editing), editing.level if editing is not None else "", book.keeps_category())
+            kinds = bool(self.level_fields.boxes)
+        else:
+            self.level_fields.clear()
+        for w, shown in ((self.level_label, there), (self.level_select, there), (self.category_label, kinds), (self.level_fields.checks, kinds)):
+            w.setVisible(shown)
 
     def level_value(self) -> str:
         """The 機密区分 chosen by hand ('' : left as the form opened)."""
-        value = self.level_select.currentData() or ""
-        return "" if value == getattr(self, "_level_opened", "") else value
-
-    def _render_level(self) -> None:
-        level = classification.current().named(self.level_select.currentData())
-        tip = self.tr("画像の区分を自動で付ける。画像と表の区分より下は選択不可")
-        self.level_select.setToolTip(plain_tip(f"{level.line}\n{tip}" if level is not None else tip))
-        theme.tint(self.level_select, f"QComboBox {{ border-left: 4px solid {level.color}; }}" if level is not None and level.shown else "")
+        return self.level_fields.said()
 
     def _render_confidence(self) -> None:
         value = self.confidence_select.currentData()

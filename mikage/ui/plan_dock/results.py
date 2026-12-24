@@ -192,6 +192,7 @@ class ResultsPart:
         self._select_chosen()
         self._update_buttons()
         self.draw_timeline()
+        self.hold_level()
 
     def draw_timeline(self) -> None:
         """Draws the timeline of the listed shots (when it is asked for)."""

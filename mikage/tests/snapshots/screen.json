@@ -2420,6 +2420,8 @@
     "                      QLabel 「#〜# 点の記録では地図から入る。手でも入力可能」",
     "                      QLabel 「機密区分」 (hidden)",
     "                      QComboBox#obsLevel 「# items」 (hidden)",
+    "                      QLabel 「情報の種類」 (hidden)",
+    "                      QWidget (hidden)",
     "                      QLabel 「出どころ」",
     "                      QLabel",
     "                    QWidget",
