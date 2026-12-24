@@ -194,6 +194,8 @@ def _point(layer: QgsRasterLayer, source: str) -> bool:
     from .raster_reader import give_no_data, no_data_of
 
     crs, no_data = layer.crs(), no_data_of(layer.dataProvider())
+    corrected = er.enhance_renderer(layer)
+    view = corrected.state.view if corrected is not None else None
     options = QgsDataProvider.ProviderOptions()
     options.transformContext = QgsProject.instance().transformContext()
     before = layer.source()
@@ -209,6 +211,7 @@ def _point(layer: QgsRasterLayer, source: str) -> bool:
     give_no_data(layer.dataProvider(), no_data)
     if layer.customProperty(er.PROPERTY):
         er.restore_layer(layer, None)
+        er.set_view(layer, view)  # (DRA's: told again only as the map moves)
     layer.triggerRepaint()
     return True
 

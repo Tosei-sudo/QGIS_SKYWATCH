@@ -60,7 +60,7 @@ from qgis.core import (
     QgsSingleBandGrayRenderer,
 )
 
-from . import coarser_level, lagrange, qsettings, raster_block, smooth_read, strips
+from . import coarser_level, lagrange, qsettings, raster_block, reconnect, smooth_read, strips
 
 KEY = "rasterSpeed/fastDraw"
 #: On unless the person turned it off (tsudo, 2026-12-18: 案 1 of 「画像の描画をさらに速くする」; before, off unless
@@ -209,8 +209,8 @@ def band_type(provider, band: int):
 
 def read(provider, band: int, data_type, extent, width: int, height: int, feedback) -> tuple:
     """A band as QGIS's renderer reads it: (values H·W of its type, no data H·W bool or None); Unsupported otherwise."""
-    block = provider.block(band, extent, width, height, feedback)
-    if block is None or block.isEmpty() or block.dataType() != data_type:
+    block = reconnect.block(provider, band, extent, width, height, feedback)
+    if block is None or block.isEmpty() or block.dataType() != data_type or reconnect.failed(block):
         raise Unsupported()
     values = np.frombuffer(bytes(block.data()), dtype=TYPES[data_type][0], count=width * height)
     if block.hasNoDataValue():
@@ -662,6 +662,8 @@ def _colours(renderer, base, argb_of, band_no, extent, width, height, feedback) 
     block = base.block(renderer, band_no, extent, width, height, feedback)
     if block is None or block.isEmpty() or block.dataType() != Qgis.DataType.ARGB32_Premultiplied:
         return None
+    if reconnect.no_file(renderer.input()):
+        return None
     return np.frombuffer(bytes(block.data()), dtype=np.uint32, count=width * height)
 
 
@@ -718,7 +720,10 @@ def _drawn_by(renderer, base, argb_of, band_no, extent, width, height, feedback)
                 raise
             except Exception as e:  # noqa: BLE001 (QGIS's own drawing instead of an empty area)
                 _tell("MIKAGE の速い描画: QGIS の描画に切り替え", e)
-    return base.block(renderer, band_no, extent, width, height, feedback)
+    block = base.block(renderer, band_no, extent, width, height, feedback)
+    if reconnect.no_file(renderer.input()):
+        return _output(np.zeros(width * height, dtype=np.uint32), width, height)  # (not what was in memory)
+    return block
 
 
 class FastMultiBand(QgsMultiBandColorRenderer):

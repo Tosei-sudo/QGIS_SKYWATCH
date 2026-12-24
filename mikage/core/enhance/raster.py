@@ -17,6 +17,11 @@ from .ops import normalize_auto_stretch
 from .stats import range_of
 
 BINS = 4096
+#: One value in this share of the pixels is not the image (`without_fill`).
+FILL = 0.95
+#: The fewest other pixels a range is taken from, and their fewest share.
+FEWEST = 16
+FEWEST_SHARE = 0.0005
 
 
 @dataclass
@@ -170,6 +175,28 @@ def compute_raster_stretch(stats: RasterHistogram, options: Optional[dict] = Non
         return {"black": [r[0]] * len(stats.bins), "white": [r[1]] * len(stats.bins)}
     ranges = [range_of(*distribution([b]), o) or fallback for b in stats.bins]
     return {"black": [r[0] for r in ranges], "white": [r[1] for r in ranges]}
+
+
+def without_fill(bands: Sequence[np.ndarray], valid: np.ndarray) -> Optional[np.ndarray]:
+    """
+    The pixels of `valid` a range is taken from. Where one value, the lowest or the highest, is nearly all there is
+    (FILL: a border the file does not declare as no data, its edge just in view), the few others alone: with it, black
+    and white are both that value, and the image is all white. None where there are no others: one colour, no range.
+    """
+    filled = valid
+    for band in bands:
+        v = np.asarray(band)[valid]
+        if v.size == 0:
+            return None
+        most = next((x for x in (v.min(), v.max()) if np.count_nonzero(v == x) >= FILL * v.size), None)
+        if most is None:
+            return valid
+        filled = filled & (band == most)
+    rest = valid & ~filled
+    if np.count_nonzero(rest) < max(FEWEST, FEWEST_SHARE * np.count_nonzero(valid)):
+        return None
+    left = [np.asarray(band)[rest] for band in bands]
+    return rest if any(v.min() < v.max() for v in left) else None
 
 
 def _convert(v: np.ndarray, black: float, white: float) -> np.ndarray:

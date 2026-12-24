@@ -408,11 +408,12 @@ class Files:
                 self._free[name] = opened
             self._changed.notify_all()
 
-    def wait(self, seconds: float) -> None:
-        """Until one comes back, at most `seconds`."""
+    def wait(self, seconds: float) -> bool:
+        """Until one comes back, at most `seconds`; False when none will (`forget`: the layer closed, another file)."""
         with self._changed:
-            if not self._free:
+            if not self._free and self._names:
                 self._changed.wait(seconds)
+            return bool(self._names)
 
     def forget(self) -> None:
         """All closed (those being read as they end)."""
@@ -424,6 +425,7 @@ class Files:
         self._names.clear()
         self.read_by.clear()
         self._of = ()
+        self._changed.notify_all()
 
 
 @atexit.register
@@ -679,7 +681,8 @@ class ImageDrawing(QgsMapLayerRenderer):
     def _read(self, left: list, read, take, show) -> bool:
         """
         The parts read, several at once: `take(part, image)` as each comes, `show(parts)` (None: not) those new since
-        the last showing; False when called off (the parts being read are left to end by themselves).
+        the last showing; False when called off (the parts being read are left to end by themselves), or the readers
+        were let go of meanwhile (the layer was closed, or is drawn anew from its file).
         """
         files, stopped = self.files, self.stopped
         if len(left) == 1:
@@ -717,7 +720,8 @@ class ImageDrawing(QgsMapLayerRenderer):
                     _reading.add(future)
                     future.add_done_callback(_reading.discard)
                 if not going:
-                    files.wait(SHOW)
+                    if not files.wait(SHOW):
+                        return False
                     continue
                 ended, _still = wait(going, timeout=SHOW, return_when=FIRST_COMPLETED)
                 for future in ended:
@@ -754,7 +758,8 @@ class ImageDrawing(QgsMapLayerRenderer):
                     return False
                 take(part, image)
                 return True
-            files.wait(SHOW)
+            if not files.wait(SHOW):
+                return False  # (QGIS waited for it without an end, the map standing still, 2026-12-24)
         return False
 
 

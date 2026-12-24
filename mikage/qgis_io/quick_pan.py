@@ -54,6 +54,7 @@ from ..core.enhance.api import METHODS, PanSharpenModel, fit_model, pan_sharpen,
 from ..core.errors import Coded
 from . import enhance_renderer as er
 from . import fast_draw
+from . import reconnect
 from . import shift_io
 from .pansharpen_io import Overlap, sample_windows
 from .raster_reader import reader as image_reader
@@ -245,6 +246,11 @@ class PanLink:
 
     def _read_pan(self, extent: QgsRectangle, width: int, height: int, feedback=None) -> tuple:
         pan, valid = _values(self._pan.block(self.pan_band, extent, width, height, feedback), width, height)
+        if (pan is None or not valid.any() or reconnect.no_file(self._pan_provider)) and not er.canceled(feedback):
+            # (Its layer is hidden: nothing else would find out that its connection was cut.)
+            reconnect.check(self._pan_provider)
+            if reconnect.no_file(self._pan_provider):
+                return None, None
         if pan is not None and self.pan_alpha is not None:
             alpha, _ = _values(self._pan.block(self.pan_alpha, extent, width, height, feedback), width, height)
             if alpha is not None:
@@ -487,6 +493,12 @@ def _source_changed(ms_id: str) -> None:
         link.start_fit(_fitted, keep=True)
     ms.triggerRepaint()
     signals().changed.emit(ms_id)
+
+
+def opened_again(layer) -> None:
+    """A layer's file has been opened again (qgis_io/reconnect.py): the links with it read both their images anew."""
+    for ms_id in [ms_id for ms_id, link in _links.items() if layer.id() in (link.ms_id, link.pan_id)]:
+        _source_changed(ms_id)
 
 
 def _moved(ms_id: str, layer_id: str) -> None:
