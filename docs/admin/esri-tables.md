@@ -258,7 +258,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `SAT_AZIMUTH` | 衛星方位角 | `Double` | 地上から見た衛星の方位角（度） | `azimuth` |
 | `FILE_PATH` | ファイルパス | `String(1000)` | 画像（かフォルダ）のパス。**必須**（`source` のどれか 1 つ以上） | `source` |
 | `COG_URL` | 画像URL | `String(1000)` | 画像の URL（COG など）。`source` は配列で複数書け、先に書いたものから使う | `source` |
-| `SECURITY_LEVEL` | 機密区分 | `String(64)` | その画像の機密区分（設定 `classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)か名前、または[読み替える](operations.md#外部の画像カタログの区分の読み替え)値。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。連携元が入れ、MIKAGE は読むだけ。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | その画像の機密区分（設定 `classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)か名前、または[対比表](operations.md#外部の画像カタログの対比表)で振り分ける値。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。連携元が入れ、MIKAGE は読むだけ。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | その画像の情報の種類（設定 `classification` の `categories` の符号か名前。いくつかは `,` で区切る。[レベルと情報の種類](operations.md#レベルと情報の種類)）。空なら種類なし。MIKAGE は読むだけ。無くても動く（2026-12-24 に追加） | `securityCategory` |
 
 ### `TBL_SATELLITE`（衛星カタログ）
 
@@ -289,6 +290,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `SENSOR_MODE` | センサーモード | `String(255)` | この行のモード（モードごとに行を分けるとき） | `mode` |
 | `RESOLUTION_M` | 分解能 | `Double` | 分解能（m） | `resolution` |
 | `SAT_SYSTEM` | 衛星システム | `String(255)` | 発注するシステム（`requestExports` の `system`） | `system` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | 衛星の機密区分（`classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)。符号のない区分は名前）。[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)で選ぶ。衛星パス・撮像計画の画面と書き出しだけに効き、画像と観測記録は継がない（[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。空ならこの表の区分。無くても動く（2026-12-24 に追加） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 衛星の情報の種類（`categories` の符号。符号のない種類は名前。`,` 区切り）。無くても動く（2026-12-24 に追加） | `securityCategory` |
 
 ### `TBL_SENSOR_MODE`（センサーモード）
 
@@ -457,6 +460,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `AI_DETECTED_AT` | AI検出日時 | `Date` | 検出した日時 | `aiDetectedAt` |
 | `AI_CONTINUATION` | 継続の判定 | `String(255)` | 前の画像の対象物の続き（継続）として取り込んだときの判定: `自動継続`、`自動継続:〈ルール名〉`、`選択継続`（一覧で選んだ）、`点検で自動継続`（「継続」を押さず、「点検して完了」の一覧でまとめて継続にした。人が 1 件ずつ見た記録ではないので、AI 学習の教師データと精度評価の正解に使わない。フォームで開いて保存すると `自動継続` に替わる）。新しい対象物は空 | `aiContinuation` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | 記録の機密区分（`classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)。符号のない区分は名前。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。保存するときに画像の区分を自動で継ぎ、人は上げるだけ。空ならこの表の区分。無くても動く（表の区分だけになる。2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 記録の情報の種類（`categories` の符号。符号のない種類は名前。`,` 区切り。[レベルと情報の種類](operations.md#レベルと情報の種類)）。画像の種類を自動で継ぎ、人は足すだけ。無くても動く（2026-12-24 に追加） | `securityCategory` |
 
 ### `TBL_OBSERVATION_AREA`（不可範囲・誤検出）
 
@@ -484,6 +488,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `AI_MODEL` | AIモデル | `String(255)` | 検出したモデル | `aiModel` |
 | `AI_DETECTED_AT` | AI検出日時 | `Date` | 検出した日時 | `aiDetectedAt` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | 範囲の機密区分（観測記録と同じ。画像の区分を自動で継ぐ）。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 範囲の情報の種類（観測記録と同じ）。無くても動く（2026-12-24 に追加） | `securityCategory` |
 
 AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION` まで）がない層には、AI の結果を記録できない・誤検出にできない（理由と足す列の名前を出す［E704］）。人の記録はそのまま保存できる。前からある記録の備考の印 `[AI:…]` は読まない（列へ移すときは [docs/arcgis-setup.md](../arcgis-setup.md#観測記録に-ai-の出どころの列を足す)）。
 
@@ -579,6 +584,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `MANUAL` | 手動 | `SmallInteger` | 手動で追加した記録は 1 | `manual` |
 | `ITEM_TYPE` | 項目の種類 | `String(32)` | 建物台帳の建物の状態の変化は `buildingChange`、観測記録は空（2026-11-30 追加。なくても通報できるが、通知ドック・通報記録から建物を開けない） | `itemType` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | 通報した記録の、通報したときの機密区分（[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。MIKAGE が自動で書く。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 通報した記録の、通報したときの情報の種類。MIKAGE が自動で書く。無くても動く（2026-12-24 に追加） | `securityCategory` |
 
 ### `TBL_ASSIGNMENT`（分担）
 
@@ -608,6 +614,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `WRITTEN_AT` | 作成日時 | `Date` | 書いた日時 | `writtenAt` |
 | `WRITTEN_BY` | 作成者名 | `String(255)` | 書いた人 | `writtenBy` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | メモに入った記録・通報・画像の、いちばん高い機密区分（[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。MIKAGE が自動で書く。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | メモに入った記録・通報・画像の情報の種類を足し合わせたもの。MIKAGE が自動で書く。無くても動く（2026-12-24 に追加） | `securityCategory` |
 
 ### `TBL_EVENT`（イベント）
 
@@ -637,6 +644,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SOURCE` | 出典 | `String(1000)` | カタログ・保存先・台帳（撮像依頼・建物）の URL | `source` |
 | `NOTE` | メモ | `String(4000)` | メモ | `note` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | 紐付けた画像・観測記録の、紐付けたときの機密区分（[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。MIKAGE が自動で書く。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 紐付けた画像・観測記録の、紐付けたときの情報の種類。MIKAGE が自動で書く。無くても動く（2026-12-24 に追加） | `securityCategory` |
 
 ### `TBL_AI_RESULT`（外部 AI の結果）
 
@@ -1019,6 +1027,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `NAMED_AREA_ID` | 地名の管理番号 | `String(255)` | 何についての情報か（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン) の `NAMED_AREA_ID`） | `areaId` |
 | `NOTE` | メモ | `String(2000)` | メモ | `note` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | 参考情報の機密区分（`classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)。符号のない区分は名前。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。入力欄で選ぶ。空ならこの表の区分。無くても動く（2026-12-23 に追加） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 参考情報の情報の種類（`categories` の符号。符号のない種類は名前。`,` 区切り）。登録する人が選ぶ。無くても動く（2026-12-24 に追加） | `securityCategory` |
 
 ### `TBL_REFERENCE_LINK`（参考情報の紐付け）
 
@@ -1492,7 +1501,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "imageCatalogs": [
     { "label": "衛星画像", "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/0",   // TBL_IMAGE_CATALOG
       "fields": { "id": "IMAGE_ID", "acquired": "ACQUIRED_AT", "registered": "REGISTERED_AT", "systemRegistered": "SYSTEM_REGISTERED_AT",
-                  "sensor": "SENSOR", "angle": "OFF_NADIR", "azimuth": "SAT_AZIMUTH", "source": ["COG_URL", "FILE_PATH"], "securityLevel": "SECURITY_LEVEL" } }
+                  "sensor": "SENSOR", "angle": "OFF_NADIR", "azimuth": "SAT_AZIMUTH", "source": ["COG_URL", "FILE_PATH"],
+                  "securityLevel": "SECURITY_LEVEL", "securityCategory": "SECURITY_CATEGORY" } }
   ],
   "satelliteCatalogs": [
     { "label": "衛星", "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/1",       // TBL_SATELLITE
@@ -1500,7 +1510,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
                   "minOffNadir": "MIN_OFF_NADIR", "swath": "SWATH", "length": "SCENE_LENGTH", "lookSide": "LOOK_SIDE", "kind": "SENSOR_TYPE",
                   "scenesPerPass": "SCENES_PER_PASS", "minInterval": "MIN_INTERVAL_MIN", "maxPerDay": "MAX_PER_DAY",
                   "shotsPerPass": "SHOTS_PER_PASS", "series": "SERIES", "leadTime": "LEAD_TIME_H", "minSunElevation": "MIN_SUN_ELEVATION",
-                  "maxSquint": "MAX_SQUINT", "sensor": "SENSOR", "mode": "SENSOR_MODE", "resolution": "RESOLUTION_M", "system": "SAT_SYSTEM" } }
+                  "maxSquint": "MAX_SQUINT", "sensor": "SENSOR", "mode": "SENSOR_MODE", "resolution": "RESOLUTION_M", "system": "SAT_SYSTEM",
+                  "securityLevel": "SECURITY_LEVEL", "securityCategory": "SECURITY_CATEGORY" } }
   ],
   "sensorCatalogs": [
     { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/2",                         // TBL_SENSOR_MODE

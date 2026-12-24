@@ -41,6 +41,8 @@ DEFAULT_AREA_FIELDS: dict[str, str] = {
     "satellite": "SATELLITE",
     #: 機密区分 (2026-12-23): optional, as the records'.
     "securityLevel": "SECURITY_LEVEL",
+    #: Its kinds of information (2026-12-24): optional, their codes or names between commas.
+    "securityCategory": "SECURITY_CATEGORY",
     #: A result judged wrong (誤検出, 2026-11-27): SOURCE 「AI誤検出」 and the result (core/obs/ai_origin.py); empty for others.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",

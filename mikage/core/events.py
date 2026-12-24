@@ -54,6 +54,7 @@ DEFAULT_EVENT_FIELDS = {
 DEFAULT_LINK_FIELDS = {
     "event": "EVENT_ID", "type": "ITEM_TYPE", "item": "ITEM_ID", "label": "ITEM_LABEL", "time": "ITEM_TIME", "source": "SOURCE",
     "note": "NOTE", "securityLevel": "SECURITY_LEVEL",
+    "securityCategory": "SECURITY_CATEGORY",
 }
 
 
@@ -324,7 +325,7 @@ def load_links(client: EsriClient, settings: EventSettings, event_ids: Optional[
                 label=_text(a.get(f["label"])), time=ms_of(a.get(f["time"])), source=_text(a.get(f["source"])),
                 note=_text(a.get(f["note"])), oid=int(a[oid]) if is_number(a.get(oid)) else None,
                 linked_by=_text(a.get(tracking.get("createdBy", ""))), linked_at=ms_of(a.get(tracking.get("createdAt", ""))),
-                level=_text(a.get(f["securityLevel"])),
+                level=classification.join(a.get(f["securityLevel"]), a.get(f["securityCategory"])),
             )
             if link.event_id and link.item_id and link.type in TYPES:
                 out.append(link)
@@ -353,7 +354,8 @@ def add_links(client: EsriClient, settings: EventSettings, event_ids: Sequence[s
                 continue
             seen.add(key)
             values = {f["event"]: event_id, f["type"]: item.type, f["item"]: item.item_id, f["label"]: item.label,
-                      f["time"]: item.time, f["source"]: item.source, f["note"]: note, f["securityLevel"]: item.level or None}
+                      f["time"]: item.time, f["source"]: item.source, f["note"]: note,
+                      **dict(zip((f["securityLevel"], f["securityCategory"]), classification.cells(item.level)))}
             adds.append({"attributes": {k: fit_value(v, types[k]) for k, v in values.items() if k in types}})
     added, failures = 0, []
     for start in range(0, len(adds), 200):
@@ -459,7 +461,7 @@ def _safe_cell(value: str) -> str:
     return formula_safe(value)
 
 
-def level_of(event: Event, links: Sequence[EventLink]) -> Optional[classification.Level]:
+def level_of(event: Event, links: Sequence[EventLink]) -> Optional[classification.Marking]:
     """What is written of an event is marked with (機密区分): the highest of the events' tables and of its items' (their tables', and their own)."""
     mine = [x for x in links if x.event_id == event.id]
     used = {x.type for x in mine}

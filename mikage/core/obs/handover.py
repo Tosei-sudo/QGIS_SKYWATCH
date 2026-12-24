@@ -38,6 +38,7 @@ DEFAULT_TIME_ZONE = "Asia/Tokyo"
 DEFAULT_HANDOVER_FIELDS = {
     "text": "TEXT", "memo": "MEMO", "start": "PERIOD_START", "end": "PERIOD_END", "writtenAt": "WRITTEN_AT", "writtenBy": "WRITTEN_BY",
     "securityLevel": "SECURITY_LEVEL",
+    "securityCategory": "SECURITY_CATEGORY",
 }
 
 
@@ -254,7 +255,7 @@ def handover_text(d: HandoverData, s: HandoverSettings) -> str:
     return "".join(line + s.newline for line in lines)
 
 
-def level_of(d: HandoverData) -> Optional[classification.Level]:
+def level_of(d: HandoverData) -> Optional[classification.Marking]:
     """What the memo is marked with: its tables', raised by the records of the period, the 通報 and the images open (their own)."""
     touched = (o.level for o in d.records if any(_in(t, d.start, d.end) for t in (o.created_at, o.updated_at, o.deleted_at)))
     return classification.of_items("handover-memo", [*touched, *(r.level for r in d.alerts or ()), *d.levels])
@@ -311,7 +312,7 @@ def keep_memo(client: EsriClient, table: EsriSource, text: str, d: HandoverData,
               f["writtenBy"]: d.user}
     level = level_of(d)
     if level is not None:
-        values[f["securityLevel"]] = level.value
+        values.update(zip((f["securityLevel"], f["securityCategory"]), classification.cells(level.value)))
     cut = []
     for k, v in values.items():
         n = lengths.get(k)
@@ -336,7 +337,7 @@ def file_path(s: HandoverSettings, now: float) -> str:
 
 
 def write_file(text: str, s: HandoverSettings, now: float, opener: Callable = open,
-               level: Optional[classification.Level] = None) -> tuple[str, bool]:
+               level: Optional[classification.Marking] = None) -> tuple[str, bool]:
     """
     Writes (or appends) the memo to the settings' file: its path, and True when
     characters the file's encoding cannot hold (cp932: —, é, emoji…) became ?.

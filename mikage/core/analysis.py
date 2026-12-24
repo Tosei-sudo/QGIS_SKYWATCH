@@ -160,7 +160,7 @@ class Table:
     where: Optional[str] = None
     #: Attribute names by role.
     roles: dict[str, str] = field(default_factory=dict)
-    #: An image catalog's own words for the levels (`imageCatalogs[].securityLevel`).
+    #: How an image catalog says its images' 機密区分 (`imageCatalogs[].securityLevel`).
     level_words: classification.Words = classification.AS_WRITTEN
     #: The project layer's id.
     layer_id: str = ""
@@ -249,9 +249,9 @@ def esri_tables(config: Any) -> list[Table]:
         base, what = KINDS[kind]
         name = unique_name(base, taken)
         title = f"{what}（{label}）" if label and label != what else what
+        words = getattr(entry, "words", None) or classification.AS_WRITTEN
         out.append(Table(name=name, title=title, source="esri", kind=kind, url=entry.url,
-                         where=getattr(entry, "where", None) or None, roles=roles,
-                         level_words=getattr(entry, "words", None) or classification.AS_WRITTEN))
+                         where=getattr(entry, "where", None) or None, roles=classification.analysis_roles(roles, words), level_words=words))
     return out
 
 
@@ -277,10 +277,18 @@ def table_name(text: str) -> str:
 
 
 def esri_columns(table: Table, fields: Iterable[dict]) -> list[Column]:
-    """A table's columns of its layer's fields (those SQLite can hold: no shape, blob, raster)."""
-    return [Column(f["name"], esri_type(f.get("type", "")), table.role_of(f["name"]), str(f.get("alias") or ""),
+    """
+    A table's columns of its layer's fields (those SQLite can hold: no shape, blob, raster), then those made of its rows
+    that the layer lacks (what a catalog's 対比表 says of its images, classification.row_says).
+    """
+    out = [Column(f["name"], esri_type(f.get("type", "")), table.role_of(f["name"]), str(f.get("alias") or ""),
                    str(f.get("type", "")).lower() == "esrifieldtypeoid")
             for f in fields if str(f.get("type", "")).lower() not in ("esrifieldtypegeometry", "esrifieldtypeblob", "esrifieldtyperaster")]
+    said, there = classification.row_says(table.roles, table.level_words), {c.name.lower() for c in out}
+    if said is not None and table.level_words.rules:
+        out += [Column(name, "TEXT", table.role_of(name), {"level": "機密区分", "category": "情報の種類"}[part])
+                for name, part in said.columns.items() if name.lower() not in there]
+    return out
 
 
 def esri_type(field_type: str) -> str:
@@ -564,9 +572,12 @@ def read_esri(client: Any, table: Table, where: str = "", shape: bool = False, l
         if drawn:
             full.append(Column(SHAPE, "TEXT", "", "形状（WKT）"))
         columns = full if fields is None else [c for c in full if fold(c.name) in fields or c.oid]
+        said = classification.row_says(table.roles, table.level_words)
         out = None
         if len(columns) < len(full):
-            out = [c.name for c in columns if not (drawn and c.name == SHAPE)]
+            out = [c.name for c in columns if c.name in info.field_types]
+            if said is not None and any(c.name in said.columns for c in columns):
+                out += [n for n in said.reads if n in info.field_types and n not in out]
             if info.object_id_field not in out and info.object_id_field in info.field_types:
                 out.append(info.object_id_field)
         try:
@@ -586,18 +597,17 @@ def read_esri(client: Any, table: Table, where: str = "", shape: bool = False, l
         raise AnalysisError(f"{table.name} の取得に失敗: {error.message}", code=error.code, detail=error.detail) from None
     table.spatial = bool(info.geometry_type)
     dates = {f["name"] for f in layer_fields if str(f.get("type", "")).lower() == "esrifieldtypedate"}
-    level = classification.row_label(table.roles, table.level_words)
+    said = said if said is not None and any(c.name in said.columns for c in columns) else None
     rows = []
     for f in features:
         a = f.get("attributes") or {}
+        a = {**a, **said.of(a.get)} if said is not None else a
         row = []
         for c in columns:
             if c.name == SHAPE and drawn:
                 row.append(esri_wkt(f.get("geometry")))
             elif c.name in dates:
                 row.append(local_time(a.get(c.name)))
-            elif level is not None and c.role == "securityLevel":
-                row.append(level(a.get(c.name)))
             else:
                 row.append(a.get(c.name))
         rows.append(row)

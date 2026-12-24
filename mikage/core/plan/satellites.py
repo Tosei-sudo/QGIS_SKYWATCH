@@ -10,13 +10,14 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from .. import classification
 from ..util import is_name, is_number, is_record, is_url, layer_url
 
 #: Roles of the satellite catalog's attributes.
 SATELLITE_ROLES = (
     "name", "id", "tle", "tle1", "tle2", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "kind",
     "scenesPerPass", "minInterval", "maxPerDay", "series", "leadTime", "sensor", "mode", "resolution", "system", "shotsPerPass",
-    "minSunElevation", "maxSquint",
+    "minSunElevation", "maxSquint", "securityLevel", "securityCategory",
 )
 DEFAULT_KEYS = ("maxOffNadir", "minOffNadir", "swath", "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "shotsPerPass",
                 "maxSquint")
@@ -204,6 +205,9 @@ class SatelliteSpec:
     #: how far it can look forward or back from across its track (SAR のスクイント角, 光学の前後の傾き): the angle between
     #: the line of sight and the plane square to its flight. 0: only across the track (真横), as before.
     maxSquint: float = 0.0
+    #: Its 機密区分 (classification.join; tsudo 2026-12-24 「衛星にも機密区分を追加」, 「衛星の情報だけ」: what shows or writes out
+    #: its passes and plans is raised by it, its images and their records are not); "": its table's.
+    level: str = ""
 
     @property
     def kind_name(self) -> str:
@@ -358,6 +362,7 @@ def satellite_of(attributes: dict, catalog: SatelliteCatalogConfig):
         shotsPerPass=max(0, _js_round(num("shotsPerPass", defaults.get("shotsPerPass", 0)))),
         minSunElevation=sun_of(get("minSunElevation")),
         maxSquint=_own_or(squint_of(get("maxSquint")), min(MAX_SQUINT, defaults.get("maxSquint", 0))),
+        level=classification.join(_text(get("securityLevel")), _text(get("securityCategory"))),
     )
 
 

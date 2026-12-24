@@ -898,6 +898,7 @@ class ImagingPlanDock(
             for button in (self.pick, self.move_button):
                 if button.isChecked():
                     button.setChecked(False)
+        self.hold_level()
 
     def close_down(self) -> None:
         """Called when the plugin unloads."""

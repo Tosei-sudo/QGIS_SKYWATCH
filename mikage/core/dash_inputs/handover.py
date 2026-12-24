@@ -72,7 +72,7 @@ def make(ask: Ask, body: Any) -> dict[str, Any]:
 
     memo = ask.env.run("引き継ぎメモの作成", work, read=True) if book is not None else work(None)
     return {"text": memo.replace("\r\n", "\n"), "problems": list(data.problems), "records": book is not None,
-            "level": getattr(level_of(data), "name", "")}
+            "level": getattr(level_of(data), "value", "")}
 
 
 def save(ask: Ask, body: Any) -> dict[str, Any]:
@@ -89,7 +89,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     book = ask.env.book()
     if book is not None:
         data.records, data.levels = list(book.records), [i.level for i in book.images]
-    data.levels = [*data.levels, text((body or {}).get("level"), 64)]
+    data.levels = [*data.levels, text((body or {}).get("level"), 400)]
     level = level_of(data)
     said, cut, path = [], [], ""
     if s.file is not None:

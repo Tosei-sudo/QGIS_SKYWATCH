@@ -51,6 +51,7 @@ TARGETS: list[tuple[str, str, tuple[str, ...]]] = [
     ("present", "有無（あり・なし）", ("有無", "PRESENT", "present", "在不在")),
     ("confidence", "確度", ("確度", "CONFIDENCE", "confidence")),
     ("level", "機密区分", ("機密区分", "SECURITY_LEVEL", "security_level")),
+    ("category", "情報の種類", ("情報の種類", "SECURITY_CATEGORY", "security_category")),
     ("note", "備考", ("備考", "NOTE", "note", "memo", "メモ", "comment")),
     ("length", "長さ（m）", ("長さ（m）", "長さ", "LENGTH_M", "length", "length_m")),
     ("heading", "向き（度）", ("向き（度）", "向き", "HEADING_DEG", "HEADING", "heading")),
@@ -424,12 +425,17 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
         confidence = _text(_get(row, mapping, "confidence"))
         if confidence and levels and confidence not in levels:
             problems.append(f"確度「{confidence}」なし（{'・'.join(levels)}）")
-        level = _text(_get(row, mapping, "level"))
-        named = classification.current().named(level)
-        if named is not None:
-            if classification.current().unknown(level):
-                warnings.append(classification.current().unknown(level))
-            level = named.value
+        said_level, said_kinds = _text(_get(row, mapping, "level")), _text(_get(row, mapping, "category"))
+        if classification.current().unknown(said_level):
+            warnings.append(classification.current().unknown(said_level))
+
+        def level_after(own: str = "") -> str:
+            """The 機密区分 the row gives a record that has `own` (a part it does not say: kept)."""
+            level, kinds = classification.split(own)
+            level = classification.join(said_level or level, said_kinds or kinds)
+            named = classification.current().named(level)
+            return named.value if named is not None else level
+
         name = _text(_get(row, mapping, "object"))
         written = kind_said(row, mapping)
         kind, hit = _kind_for(finder, written, name)
@@ -480,7 +486,8 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
                     wanted["activity"] = ""
             if mapping.get("confidence") and confidence != was.confidence:
                 wanted["confidence"] = confidence
-            if level and level != classification.own("TBL_OBSERVATION", was.level, "code"):
+            level = classification.kept("TBL_OBSERVATION", level_after(was.level))
+            if (said_level or said_kinds) and level != classification.kept("TBL_OBSERVATION", was.level):
                 wanted["level"] = level
             if mapping.get("note") and note != was.note:
                 wanted["note"] = note
@@ -567,7 +574,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             id=new_observation_id(), image_id=image_id, image_name=image_name, image_time=image_time, object_id=object_id,
             object_name=object_name, kind=kind, activity=activity, present=present, note=note, lon=lon, lat=lat, created_at=now,
             updated_at=now, deleted_at=None, length=numbers["length"], heading=numbers["heading"], width=numbers["width"], confidence=confidence,
-            quantity=quantity, level=level,
+            quantity=quantity, level=level_after(),
         )
         if said_parts:
             record = replace(record, parts=_kept_parts(said_parts, record, warnings))

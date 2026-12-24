@@ -189,7 +189,7 @@ class TestOutputs:
         assert first.split(",")[-2] == "自動継続" and first.split(",")[-3] and second.split(",")[-8:-1] == [""] * 7
         out = render(items_of(self.rows()), ExportContext(settings_for(None).format("標準（JSON）"), ExportFilter(), day(20)))
         data = json.loads(out.text)
-        assert list(data[0])[-14:-7] == AI_COLUMNS and data[0]["AI_SCORE"] == 0.87 and (data[1]["SOURCE"], data[1]["AI_SCORE"]) == ("", None)
+        assert list(data[0])[-15:-8] == AI_COLUMNS and data[0]["AI_SCORE"] == 0.87 and (data[1]["SOURCE"], data[1]["AI_SCORE"]) == ("", None)
         points = observation_layers(self.rows(), [])[0]
         assert [values["source"] for _g, values in points.features] == ["AI検出", ""]
         assert record_out(self.rows()[0])["aiResultId"] == "3" and record_out(self.rows()[1])["aiSource"] == ""

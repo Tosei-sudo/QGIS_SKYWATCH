@@ -50,6 +50,7 @@ DEFAULT_INFO_FIELDS = {
     "id": "INFO_ID", "title": "TITLE", "time": "INFO_TIME", "published": "PUBLISHED_AT", "source": "SOURCE",
     "sourceRef": "SOURCE_REF", "reliability": "RELIABILITY", "summary": "SUMMARY", "kind": "KIND", "areaId": "NAMED_AREA_ID",
     "note": "NOTE", "securityLevel": "SECURITY_LEVEL",
+    "securityCategory": "SECURITY_CATEGORY",
 }
 #: The link table's attributes by role.
 DEFAULT_LINK_FIELDS = {"info": "INFO_ID", "type": "ITEM_TYPE", "item": "ITEM_ID", "label": "LABEL"}
@@ -99,7 +100,7 @@ class ReferenceInfo:
     created_at: Optional[int] = None
     updated_by: str = ""
     updated_at: Optional[int] = None
-    #: 機密区分 (a level's code or name, core/classification.py; '' its table's): chosen in the form, never below the table's.
+    #: 機密区分 (core/classification.join; '' its table's): chosen in the form, never below the table's.
     level: str = ""
 
     @property
@@ -219,7 +220,7 @@ def info_of(feature: dict[str, Any], fields: dict[str, str], oid_field: str = "O
         lon=float(x) if is_number(x) else None, lat=float(y) if is_number(y) else None, oid=_oid(a, oid_field),
         created_by=_text(a.get(tracking.get("createdBy", ""))), created_at=ms_of(a.get(tracking.get("createdAt", ""))),
         updated_by=_text(a.get(tracking.get("updatedBy", ""))), updated_at=ms_of(a.get(tracking.get("updatedAt", ""))),
-        level=_text(get("securityLevel")),
+        level=classification.join(get("securityLevel"), get("securityCategory")),
     )
 
 
@@ -230,7 +231,7 @@ def attributes_of(info: ReferenceInfo, fields: dict[str, str], types: dict[str, 
         "id": info.id, "title": info.title, "time": info.time, "published": info.published, "source": info.source or None,
         "sourceRef": info.source_ref or None, "reliability": info.reliability or None, "summary": info.summary or None,
         "kind": info.kind or None, "areaId": info.area_id or None, "note": info.note or None,
-        "securityLevel": classification.kept("TBL_REFERENCE_INFO", info.level) or None,
+        **dict(zip(("securityLevel", "securityCategory"), classification.cells(classification.kept("TBL_REFERENCE_INFO", info.level)))),
     }
     lengths = lengths or {}
     out = {}
@@ -522,7 +523,7 @@ def source_text(info: ReferenceInfo) -> str:
     return info.source or ref
 
 
-def level_of(info: ReferenceInfo) -> Optional[classification.Level]:
+def level_of(info: ReferenceInfo) -> Optional[classification.Marking]:
     """What is written of an info is marked with (機密区分): its tables', raised by its own."""
     return classification.of_items("reference-info", [info.level])
 

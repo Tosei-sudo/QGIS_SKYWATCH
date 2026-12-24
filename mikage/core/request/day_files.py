@@ -29,7 +29,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Callable, Optional, Sequence
 
-from .. import audit, errors
+from .. import audit, classification, errors
 from ..esri import EsriError
 from ..plan.api import attach, fetch_clouds, on_day, summary_text
 from .chances import ahead_span, chances_of, wanted
@@ -508,6 +508,16 @@ class Writing:
     cleared: int = 0
 
 
+def level_of(plan: Any, system: str) -> Optional[classification.Marking]:
+    """
+    The 機密区分 of a system's file, for the audit log alone (another system reads the file: never marked): its tables' and
+    its satellites' own.
+    """
+    levels = classification.current()
+    mine = {c.satellite.level for c in getattr(plan, "candidates", ()) if c.satellite is not None and c.system is not None and c.system.system == system}
+    return classification.highest([levels.of_tables("TBL_IMAGING_REQUEST", "TBL_SATELLITE"), *map(levels.named, mine)])
+
+
 def write_files(plan: Any, ready: Ready, made: Optional[dict] = None) -> Writing:
     """
     Writes the files (the audit log told; `made`: where they were made, added to its lines),
@@ -522,8 +532,8 @@ def write_files(plan: Any, ready: Ready, made: Optional[dict] = None) -> Writing
             path = write(w, folder)
             paths.append(path)
             done.append(w)
-            audit.record("export", "plan-file", path, count=w.count,
-                         detail={"system": w.system.system, "day": plan.day.isoformat(), **(made or {})}, file=path)
+            detail = {"system": w.system.system, "day": plan.day.isoformat(), **(made or {})}
+            audit.record("export", "plan-file", path, count=w.count, detail=classification.detail(level_of(plan, w.system.system), detail), file=path)
         except OSError as error:
             reason, said = errors.describe(error)
             problems.append(f"{file_label(w)}: {reason}")

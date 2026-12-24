@@ -33,6 +33,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import classification
 from ..core.plan.api import PlanOptions, PlanTarget, attach, leave_out, squint_text, squint_title, squinting
 from ..core.plan.api import (
     SIGHT_TEMPLATES, SightBox, asks_of, compass, depth_text, is_box, overlap_text, pass_time, sight_pass, sight_search, swung,
@@ -1436,6 +1437,7 @@ class SightDock(PluginDock):
                     button.setChecked(False)
             self.overlay.clear()
             self.canvas.refresh()
+        self._hold_level()
 
     def _config_changed(self) -> None:
         self._targets_read = False
@@ -1559,6 +1561,7 @@ class SightDock(PluginDock):
             self._pending = []
             self.chart.set_dots([])
             self._update_buttons()
+            self._hold_level()
             return
         every = result["passes"]
         inside = [p for p in every if p.inside]
@@ -1603,6 +1606,12 @@ class SightDock(PluginDock):
         self.status.setText(text)
         self._chosen_changed()
         self._update_buttons()
+        self._hold_level()
+
+    def _hold_level(self) -> None:
+        """The screen's 機密区分 up to that of the satellites whose passes are on the chart."""
+        passes = self.result["passes"] if self.result is not None and self.isVisible() else ()
+        classification.hold("見通し", (p.sat.level for p in passes))
 
     def chosen(self) -> list:
         """The passes chosen in the list (all of them when none is)."""

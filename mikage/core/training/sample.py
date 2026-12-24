@@ -305,7 +305,7 @@ def ai_features(plan: dict) -> list[dict]:
 
 S, I, D, T, F = "string", "integer", "double", "date", "smallinteger"
 #: 1 件ごとの機密区分 (2026-12-23): a level's name of the settings' `classification`; empty in the sample (its table's).
-LEVEL = {"SECURITY_LEVEL": {"type": S, "length": 64}}
+LEVEL = {"SECURITY_LEVEL": {"type": S, "length": 64}, "SECURITY_CATEGORY": {"type": S, "length": 255}}
 
 OBSERVATION_FIELDS = {
     "OBS_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T, "OBJECT_ID": {"type": S, "length": 64},

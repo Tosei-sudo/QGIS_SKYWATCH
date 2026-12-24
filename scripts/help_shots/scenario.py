@@ -1531,6 +1531,11 @@ def flow_areas():
     yield 300
 
 
+LEVELS = [{"name": "機密性2", "mark": "【機2】", "color": "#5b21b6", "note": "複製・転送は許可制"},
+          {"name": "機密性3", "mark": "【機3】", "color": "#b91c1c", "note": "持出禁止"}]
+KINDS = [{"name": "営業情報", "mark": "営業"}, {"name": "技術情報", "mark": "技術"}, "特許"]
+
+
 def flow_level():
     """機密区分の表示 (#classification): the band and the status bar's mark over an image, and a record's own (the last: the levels stay)."""
     from mikage.core import classification
@@ -1553,7 +1558,7 @@ def flow_level():
     canvas.setExtent(footprint(newest.geometry).boundingBox())
     canvas.refresh()
     plugin().context.config.classification = classification.classification_of(
-        {"levels": [{"name": "機密性2", "mark": "【機2】", "color": "#5b21b6", "note": "複製・転送は許可制"}], "default": "機密性2", "qgisBar": True}, [])
+        {"levels": LEVELS[:1], "categories": KINDS, "default": {"level": "機密性2", "categories": ["営業情報"]}, "qgisBar": True}, [])
     plugin().context.configChanged.emit()
     yield 2500
     quiet_bar()
@@ -1561,11 +1566,10 @@ def flow_level():
           marks=[(win.findChild(QWidget, BAND_NAME), "1", "bottom"), (win.findChild(QWidget, STATUS_NAME), "2", "top")])
     # 観測記録の機密区分 (#obs-level): the image's own level is above the tables'; the form's 詳細 has it (no band: as most workplaces see it).
     plugin().context.config.classification = classification.classification_of(
-        {"levels": [{"name": "機密性2", "mark": "【機2】", "color": "#5b21b6", "note": "複製・転送は許可制"},
-                    {"name": "機密性3", "mark": "【機3】", "color": "#b91c1c", "note": "持出禁止"}], "default": "機密性2"}, [])
+        {"levels": LEVELS, "categories": KINDS, "default": "機密性2"}, [])
     for layer in QgsProject.instance().mapLayers().values():
         if layer.customProperty(CATALOG_URL):
-            layer.setCustomProperty(LEVEL, "機密性3")
+            layer.setCustomProperty(LEVEL, classification.join("機密性3", "技術情報"))
     plugin().context.configChanged.emit()
     obs = dock("SatObsObservations")
     layout(right=[obs], widths=(OBS_WIDTH,))
@@ -1588,7 +1592,7 @@ def flow_level():
     yield 500
     quiet_bar()
     shoot(path("obs-level"), win, width=WIDE, crop=window_part(win.width() - OBS_WIDTH - 560, win.width(), rect_in(canvas, win).top(), rect_in(obs, win).bottom()),
-          marks=[(with_label(obs.level_select, win, "機密区分"), "1")])
+          marks=[(with_label(obs.level_select, win, "機密区分"), "1"), (with_label(obs.level_fields.checks, win, "情報の種類"), "2")])
 
 
 SCENARIOS = {"obs": flow_obs, "request": flow_request, "plan": flow_plan, "check": flow_check, "layer": flow_layer, "areas": flow_areas,

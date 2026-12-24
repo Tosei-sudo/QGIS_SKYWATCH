@@ -87,6 +87,30 @@ def test_the_catalog_and_pasted_tles(plugin):
     assert QgsProject.instance().count() == 0
 
 
+def test_the_screens_level_goes_up_to_the_satellites_shown(plugin, monkeypatch):
+    """衛星ごとの機密区分 (2026-12-24)."""
+    from mikage.core import classification
+    from mikage.core.config import parse_config
+
+    p, _iface, _tmp = plugin
+    dock = p.api.satellite_pass
+    dock.show()
+    assert wait_for(lambda: len(dock.tree.items()) == 2 and dock.task is None and len(dock.tracks) == 2, 30000), dock.status.text()
+    classification.use(parse_config({"classification": {"levels": ["低", {"name": "高", "mark": "高"}], "default": "低"}})[0].classification)
+    try:
+        for level, screen in (("高", "高"), ("", "低")):
+            dock.tracks[0][0].sat.level = level
+            dock._show(dock.tracks, "", None)
+            assert classification.screen().name == screen
+        dock.tracks[0][0].sat.level = "高"
+        dock._show(dock.tracks, "", None)
+        dock.hide()
+        assert classification.screen().name == "低"
+    finally:
+        classification.watch(None)
+        classification.use(None)
+
+
 def _on_the_map(extent) -> bool:
     """A box (map units) the map can show: finite and this side of the pole (UTM's far side comes back past 10,000 km)."""
     import math

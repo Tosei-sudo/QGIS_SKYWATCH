@@ -54,6 +54,7 @@ from .fit import close_hidden_rows
 from .flow_layout import FlowLayout
 from .fold import Fold
 from .kind_levels import KindLevels
+from .level_fields import LevelFields
 from .note_assist import NoteAssist
 from .org_widgets import OrgField
 from .part_editor import PartsEditor
@@ -785,12 +786,16 @@ class ObservationDock(
         f.addRow(self.note_fields.panel)
         # 機密区分 (tsudo 2026-12-23「観測記録にも」, 2026-12-24「詳細の方に」): its image's, to be raised (ui/obs_dock/form.py _fill_level).
         self.level_label = QLabel(tr("機密区分"))
-        self.level_select = QComboBox()
+        self.level_fields = LevelFields(self, tr("画像の区分を自動で付ける。画像と表の区分より下は選択不可"))
+        self.level_select = self.level_fields.select
         self.level_select.setObjectName("obsLevel")
-        self.level_select.currentIndexChanged.connect(lambda _i: (self._render_level(), self._render_form_tabs()))
+        self.level_fields.changed.connect(self._render_form_tabs)
         fd.addRow(self.level_label, self.level_select)
-        self.level_label.hide()
-        self.level_select.hide()
+        # Its kinds of information (tsudo 2026-12-24「レベルと、営業情報・技術情報・特許の組み合わせ」).
+        self.category_label = QLabel(tr("情報の種類"))
+        fd.addRow(self.category_label, self.level_fields.checks)
+        for w in (self.level_label, self.level_select, self.category_label, self.level_fields.checks):
+            w.hide()
         # 出どころ (2026-11-27): the AI result a record was made from (SOURCE, AI_LAYER…), shown, never typed.
         self.origin_label = QLabel(tr("出どころ"))
         self.origin_text = plain_label(QLabel())

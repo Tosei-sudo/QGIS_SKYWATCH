@@ -80,6 +80,17 @@ class OutputsPart:
             return None
         return self.make_requests(ops, plan["sats"], plan["targets"])
 
+    def satellite_levels(self) -> set[str]:
+        """The 機密区分 of the satellites of what is listed (the revisit map: of every satellite it was made with)."""
+        plan = self.plan
+        if not plan:
+            return set()
+        return {s.level for s in (plan["sats"] if self.revisit_shown() else [plan["sats"][op.satellite] for op in self.shown])}
+
+    def hold_level(self) -> None:
+        """The screen's 機密区分 up to the satellites' while their plan is shown."""
+        classification.hold("撮像計画", self.satellite_levels() if self.isVisible() else ())
+
     def csv_text(self) -> str:
         plan = self.plan
         if self.revisit_shown():
@@ -99,7 +110,7 @@ class OutputsPart:
     def save_csv(self, path: Optional[str] = None) -> None:
         if not self.plan or not (self.shown or self.revisit_shown()):
             return
-        level = classification.of("imaging-plan-csv")
+        level = classification.of_items("imaging-plan-csv", self.satellite_levels())
         if not path:
             path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), classification.file_name(self.default_file_name(), level),
                                                   self.tr("CSV (*.csv)"))

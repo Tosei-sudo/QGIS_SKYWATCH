@@ -11,13 +11,13 @@ from typing import Optional
 from qgis.PyQt.QtCore import QCoreApplication, QRectF, QSizeF, Qt
 from qgis.PyQt.QtGui import QAbstractTextDocumentLayout, QColor, QFont, QFontMetricsF, QGuiApplication, QPainter, QPalette, QTextDocument
 
-from ..core.classification import Level
+from ..core.classification import Marking
 
 #: The page's margins (cm).
 MARGIN = 2.0
 
 
-def print_document(document: QTextDocument, printer, level: Optional[Level]) -> int:
+def print_document(document: QTextDocument, printer, level: Optional[Marking]) -> int:
     """Prints it with the level on every page (as QTextDocument.print does without one shown); how many pages (0: not counted)."""
     if level is None or not level.shown:
         document.print(printer)
@@ -64,7 +64,7 @@ def _source_dpi() -> float:
     return 96.0 if screen is None or QCoreApplication.testAttribute(Qt.ApplicationAttribute.AA_Use96Dpi) else round(screen.logicalDotsPerInchY())
 
 
-def _mark(painter: QPainter, page: QRectF, margin: float, per_cm: float, level: Level) -> None:
+def _mark(painter: QPainter, page: QRectF, margin: float, per_cm: float, level: Marking) -> None:
     """The level's name on its colour and how to handle it, in the middle of the top margin."""
     bold, plain = QFont(painter.font()), QFont(painter.font())
     for font in (bold, plain):

@@ -193,7 +193,9 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "system",
   "shotsPerPass",
   "minSunElevation",
-  "maxSquint"
+  "maxSquint",
+  "securityLevel",
+  "securityCategory"
  ],
  "satelliteDefaultKeys": [
   "maxOffNadir",
@@ -343,6 +345,8 @@ const SAT_INFO = {
   mode: { label: "センサーモード", list: "modes", hint: "モードごとに行を分けるときだけ" },
   resolution: { label: "分解能", unit: "m", num: true },
   system: { label: "衛星システム", list: "systems", hint: "発注するシステム（requestExports の system）" },
+  securityLevel: { label: "機密区分", hint: "この衛星の衛星パス・撮像計画の画面と書き出しに付く。画像と観測記録には付かない" },
+  securityCategory: { label: "情報の種類", hint: "いくつでも。表の区分に付いた種類は外せない" },
 };
 const SENSOR_INFO = {
   sensor: { label: "センサー名", list: "sensors" },
@@ -381,6 +385,7 @@ const SAT_GROUPS = [
   ["TLE", ["tle"]],
   ["撮像の諸元", ["maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "maxSquint", "resolution"]],
   ["撮像の制約", ["scenesPerPass", "minInterval", "maxPerDay", "shotsPerPass", "leadTime", "minSunElevation"]],
+  ["機密区分", ["securityLevel", "securityCategory"]],
 ];
 const SENSOR_GROUPS = [
   ["基本", ["sensor", "mode", "kind", "primary"]],
@@ -781,6 +786,7 @@ function parseConfig(v) {
   out.kinds = Array.isArray(v.satelliteKinds) && v.satelliteKinds.length
     ? v.satelliteKinds.map((k) => (isObj(k) ? k.name : k)).filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim())
     : [...PC.kindNames];
+  out.classification = classificationOf(v.classification);
   out.tracking = trackingOf(v.editTracking, problems);
   for (const e of Array.isArray(v.requestExports) ? v.requestExports : []) if (isObj(e) && typeof e.system === "string" && e.system.trim()) out.systems.push(e.system.trim());
   out.timeZones = timeZoneRules(v, problems);
@@ -789,6 +795,29 @@ function parseConfig(v) {
   if (!out.sensors.length && !out.inline.length) problems.push(warnP("sensorCatalogs（センサーモード）なし: センサーは編集できない"));
   if (!out.aliases.length) problems.push(warnP("satelliteAliases（衛星名の対応表）なし: 別名は編集できない"));
   return out;
+}
+/**
+ * classification（機密区分、core/classification.py）のうち、この表で選べるもの: levels・categories（低い順・並べた順の { name, value }。
+ * value は表に入れる符号か名前）と、TBL_SATELLITE の区分（下限）の rank・fixed（種類の名前）。書いていなければ null（ただの文字の欄）。
+ */
+function classificationOf(v) {
+  const same = (x) => jsString(x).normalize("NFKC").trim().toLowerCase();
+  const entries = (list) => (Array.isArray(list) ? list : []).map((e) => (isObj(e) ? e : { name: e }))
+    .filter((e) => typeof e.name === "string" && e.name.trim())
+    .map((e) => ({ name: e.name.trim(), value: jsString(e.code).trim() || e.name.trim() }));
+  const levels = entries(isObj(v) ? v.levels : null), categories = entries(isObj(v) ? v.categories : null);
+  if (!levels.length) return null;
+  const find = (list, x) => list.find((e) => same(x) && [e.name, e.value].some((k) => same(k) === same(x)));
+  const tables = isObj(v.tables) ? v.tables : {};
+  const own = tables[Object.keys(tables).find((k) => k.toUpperCase() === "TBL_SATELLITE")] ?? v.default;
+  const level = find(levels, isObj(own) ? own.level : own);
+  return {
+    levels, categories, rank: level ? levels.indexOf(level) : levels.length - 1,
+    fixed: (isObj(own) && Array.isArray(own.categories) ? own.categories : []).map((c) => (find(categories, c) || { name: jsString(c) }).name),
+    level: (x) => find(levels, x),
+    /** 「,」で並べた値の種類（一覧にないものは書いたまま）。 */
+    categoriesOf: (x) => jsString(x).split(/[,、;]/).map((c) => c.trim()).filter(Boolean).map((c) => find(categories, c) || { name: c, value: c }),
+  };
 }
 /** signIn（core/sign_in.py の sign_in_rules_of）: サーバーのドメインごとのサインインの仕方。 */
 function signInRules(v, problems) {
@@ -1276,6 +1305,27 @@ function fieldInput(src, f, value, opt = {}) {
     input.checked = yes(value);
     current = () => String(input.checked);
     read = () => ({ value: input.checked ? (numeric ? 1 : "1") : (numeric ? 0 : null) });
+  } else if (opt.levels) {
+    // 機密区分: 表の区分から上だけ。低い値・一覧にない値が入っていれば、そのまま残せるように足す。
+    const c = opt.levels, own = c.level(value);
+    const offered = c.levels.slice(c.rank);
+    input = el("select", {}, el("option", { value: "", text: `（表の区分: ${c.levels[c.rank].name}）` }), offered.map((x) => el("option", { value: x.value, text: x.name })));
+    if (jsString(value).trim() && !offered.includes(own)) input.append(el("option", { value: jsString(value), text: own ? `${own.name}（表の区分より低い。${c.levels[c.rank].name}として扱う）` : `${value}（一覧にない値。いちばん高い区分として扱う）` }));
+    input.value = own && offered.includes(own) ? own.value : jsString(value);
+    current = () => input.value;
+    read = () => ({ value: input.value || null });
+  } else if (opt.categories) {
+    // 情報の種類: いくつでも。表の区分に付いたものは付けたまま（表には入れない）。
+    const c = opt.categories, own = c.categoriesOf(value);
+    const offered = [...c.categories, ...own.filter((x) => !c.categories.includes(x))];
+    const boxes = offered.map((x) => {
+      const fixed = c.fixed.includes(x.name), box = el("input", { type: "checkbox", disabled: fixed });
+      box.checked = fixed || own.includes(x);
+      return { x, fixed, box };
+    });
+    input = el("div", { class: "choices" }, boxes.map((b) => el("label", {}, b.box, b.x.name)));
+    current = () => boxes.filter((b) => b.box.checked && !b.fixed).map((b) => b.x.value).join(",");
+    read = () => (f.length && current().length > f.length ? { error: `${f.length} 文字まで` } : { value: current() || null });
   } else if (coded) {
     input = el("select", {}, el("option", { value: "", text: "（空）" }), coded.map((c) => el("option", { value: jsString(c.code), text: `${c.name}${jsString(c.code) !== c.name ? `（${c.code}）` : ""}` })));
     if (value !== null && value !== undefined && !coded.some((c) => jsString(c.code) === jsString(value))) input.append(el("option", { value: jsString(value), text: `${value}（一覧にない値）` }));
@@ -1333,7 +1383,7 @@ function fieldInput(src, f, value, opt = {}) {
     read,
     mark() { input.classList.toggle("changed", self.dirty()); },
   };
-  input.addEventListener(opt.bool || coded ? "change" : "input", () => { self.mark(); err.textContent = ""; input.classList.remove("invalid"); if (opt.onchange) opt.onchange(); });
+  input.addEventListener(opt.bool || coded || opt.levels || opt.categories ? "change" : "input", () => { self.mark(); err.textContent = ""; input.classList.remove("invalid"); if (opt.onchange) opt.onchange(); });
   return self;
 }
 /** 日付の属性の日（プラグインと同じく日本時間の日: quota.py の _day）。 */
@@ -1429,6 +1479,12 @@ function renderSide() {
     for (const r of recs) list.append(satItem(r));
   }
 }
+/** 衛星に付けた機密区分（空なら表の区分なので出さない）。 */
+function classificationText(r) {
+  const c = S.cfg.classification, level = text(get(r, "securityLevel")), categories = text(get(r, "securityCategory"));
+  if (!c) return "";
+  return [level && (c.level(level) || { name: level }).name, ...c.categoriesOf(categories).map((x) => x.name)].filter(Boolean).join("・");
+}
 function satItem(r) {
   const v = r.v;
   const tags = [];
@@ -1443,6 +1499,8 @@ function satItem(r) {
     if (days >= TLE_OLD_DAYS) tags.push(el("span", { class: "tag warn", text: `TLE ${days} 日前` }));
   }
   if (r.out) tags.push(el("span", { class: "tag warn", text: "where 外" }));
+  const marked = classificationText(r);
+  if (marked) tags.push(el("span", { class: "tag", text: marked }));
   const sub = [v.id !== v.name ? v.id : "", v.series, v.kind, v.sensorKey && v.sensorKey !== keyOf(v.series) ? `センサー ${sensorShown(v)}` : ""].filter(Boolean).join(" · ");
   const current = S.sel && S.sel.kind === "sat" && S.sel.rec === r;
   return el("button", { type: "button", class: `item${current ? " current" : ""}`, onclick: () => select({ kind: "sat", rec: r }) },
@@ -1575,7 +1633,11 @@ function satForm(src, rec, start) {
       const f = roleField(src, role);
       if (!f) continue;
       const info = SAT_INFO[role];
-      const fi = fieldInput(src, f, attr(a, f.name), { label: info.label, unit: unitOf(info, src), list: info.list, num: info.num, hint: info.hint, placeholder: placeholders[role] });
+      const marks = S.cfg.classification;
+      const fi = fieldInput(src, f, attr(a, f.name), {
+        label: info.label, unit: unitOf(info, src), list: info.list, num: info.num, hint: info.hint, placeholder: placeholders[role],
+        levels: role === "securityLevel" ? marks : null, categories: role === "securityCategory" && marks && marks.categories.length ? marks : null,
+      });
       byRole[role] = fi;
       grid.append(fi.node);
       items.push({ role, info, fi });

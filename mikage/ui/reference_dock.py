@@ -50,6 +50,7 @@ from ..qgis_io.tasks import run_task
 from .docks import SENDING_ROW, PluginDock, ask_no, name_cancel, plain_label, plain_tip
 from .fit import fit_text
 from .flow_layout import FlowLayout
+from .level_fields import LevelFields
 from .list_views import column_menus
 from .org_widgets import OrgField
 from .ports import Ports
@@ -125,17 +126,14 @@ class ReferenceForm(QDialog):
         self.reliability.setCurrentText(info.reliability if info else "")
         form.addRow(self.tr("確度"), self.reliability)
         # 機密区分 (2026-12-23): chosen by hand, from the table's up; without `classification` no row.
-        self.level_select = QComboBox()
+        self.level_fields = LevelFields(self, self.tr("この参考情報の区分。表の区分より下は選択不可"))
+        self.level_select = self.level_fields.select
         self.level_select.setObjectName("referenceLevel")
-        self.level_select.setToolTip(self.tr("この参考情報の区分。表の区分より下は選択不可"))
-        levels = classification.current()
-        if levels and dock.keeps_level():
-            lowest, own = levels.of_table("TBL_REFERENCE_INFO"), levels.of_item("TBL_REFERENCE_INFO", info.level if info else "")
-            for v in levels.levels[lowest.rank if lowest is not None else 0:]:
-                self.level_select.addItem(v.name, v.value)
-                self.level_select.setItemData(self.level_select.count() - 1, plain_tip(v.line), Qt.ItemDataRole.ToolTipRole)
-            self.level_select.setCurrentIndex(max(0, self.level_select.findData(own.value) if own is not None else 0))
+        if classification.current() and dock.keeps_level():
+            self.level_fields.fill(classification.kept("TBL_REFERENCE_INFO", ""), info.level if info else "", dock.keeps_category())
             form.addRow(self.tr("機密区分"), self.level_select)
+            if self.level_fields.boxes:
+                form.addRow(self.tr("情報の種類"), self.level_fields.checks)
         self.summary_edit = QPlainTextEdit(info.summary if info else "")
         self.summary_edit.setPlaceholderText(self.tr("何が書かれていたか（数行で）"))
         self.summary_edit.setMinimumHeight(70)
@@ -332,7 +330,7 @@ class ReferenceForm(QDialog):
             kind=self.kind.currentText().strip(), area_id=self.area_id, note=self.note_edit.toPlainText().strip(),
             lon=self.place[0] if self.place else None, lat=self.place[1] if self.place else None,
             oid=base.oid if base else None, created_by=base.created_by if base else "", created_at=base.created_at if base else None,
-            level=self.level_select.currentData() or (base.level if base else ""),
+            level=self.level_fields.value() or (base.level if base else ""),
         )
 
     def _accept(self) -> None:
@@ -595,6 +593,12 @@ class ReferenceDock(PluginDock):
     def keeps_level(self) -> bool:
         return self._keeps_level
 
+    #: And its 情報の種類.
+    _keeps_category = False
+
+    def keeps_category(self) -> bool:
+        return self._keeps_category
+
     def _config_changed(self) -> None:
         self.infos, self.link_cache, self.focus = None, {}, None
         s = self.settings
@@ -714,10 +718,11 @@ class ReferenceDock(PluginDock):
 
         def work(_task):
             infos = load_infos(client, s, token, since=since)
-            return infos, s.layer.fields["securityLevel"] in client.layer(s.layer.url, token).field_types
+            types = client.layer(s.layer.url, token).field_types
+            return infos, *(s.layer.fields[role] in types for role in ("securityLevel", "securityCategory"))
 
         def done(result) -> None:
-            infos, self._keeps_level = result
+            infos, self._keeps_level, self._keeps_category = result
             self.task = None
             if s is not self.settings or self._again:
                 self.reload(keep=chosen)

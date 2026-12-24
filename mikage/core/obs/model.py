@@ -112,8 +112,8 @@ class Observation:
     #: read as one of (あさぎり型 か むらさめ型), its `kind` and `read_kind` their common class; kept as read when the thing
     #: is found out later (同定: candidate_state). () none (one kind read, an older record, a store without it).
     candidates: tuple[KindCandidate, ...] = ()
-    #: 機密区分 (SECURITY_LEVEL; tsudo 2026-12-23): its level's code, or name (Level.value, core/classification.py), its image's or raised by a
-    #: person, never below; '' its table's (an older record, a store without it, no `classification`).
+    #: 機密区分 (SECURITY_LEVEL and SECURITY_CATEGORY as one text, core/classification.join; tsudo 2026-12-23, 12-24): its
+    #: image's or raised by a person, never below; '' its table's (an older record, a store without it, no `classification`).
     level: str = ""
 
     def __post_init__(self) -> None:
@@ -173,6 +173,8 @@ DEFAULT_OBSERVATION_FIELDS: dict[str, str] = {
     "candidates": "KIND_CANDIDATES",
     #: 機密区分 (2026-12-23): optional, like READ_KIND; a level's name, empty for the table's.
     "securityLevel": "SECURITY_LEVEL",
+    #: Its kinds of information (2026-12-24): optional, their codes or names between commas.
+    "securityCategory": "SECURITY_CATEGORY",
     #: 出どころ (2026-11-27): the AI result a record was made from (core/obs/ai_origin.py); empty for a person's record.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",

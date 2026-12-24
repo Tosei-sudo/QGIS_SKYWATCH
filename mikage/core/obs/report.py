@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Iterable, Optional, Sequence
 
 from .. import classification
-from ..classification import Level
+from ..classification import Marking
 from .areas import ObsArea
 from .csv import local_time
 from .flows import ObjectFlow, away_ids, flows, living, time_key
@@ -57,7 +57,7 @@ class ReportSelection:
     images: list[ReportImage] = field(default_factory=list)
 
 
-def report_level(selection: ReportSelection, options: ReportOptions) -> Optional[Level]:
+def report_level(selection: ReportSelection, options: ReportOptions) -> Optional[Marking]:
     """The report's 機密区分: its tables', raised by its records', its 不可範囲's and (with a map) the open images' own."""
     level = classification.of_items("observation-report", [*(o.level for o in selection.records),
                                                            *(a.level for a in selection.areas if options.areas)])
@@ -205,7 +205,7 @@ LEVEL_STYLE = """table.paged{width:100%;margin:0;border:0}table.paged>thead>tr>t
 .level{text-align:center;padding:0 0 10px;font-size:13px}.level b{display:inline-block;padding:1px 10px;border-radius:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}"""
 
 
-def marked_page(page: str, level: Optional[Level]) -> str:
+def marked_page(page: str, level: Optional[Marking]) -> str:
     """The report's page (report_html) with its 機密区分 on top, on every page when printed; as it is without one shown."""
     if level is None or not level.shown:
         return page

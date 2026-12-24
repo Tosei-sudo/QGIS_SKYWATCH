@@ -408,6 +408,8 @@ OBSERVATIONS = TableSpec(
         Column("UNSEEN_REASON", "TEXT(40)"),
         # 機密区分 (2026-12-23): the level's name (core/classification.py).
         Column("SECURITY_LEVEL", "TEXT(64)"),
+        # Its kinds of information (2026-12-24).
+        Column("SECURITY_CATEGORY", "TEXT(255)"),
     ),
     key="OBS_ID",
     description="観測記録",
@@ -432,6 +434,8 @@ AREAS = TableSpec(
         Column("UNSEEN_REASON", "TEXT(40)"),
         # 機密区分 (2026-12-23): the level's name (core/classification.py).
         Column("SECURITY_LEVEL", "TEXT(64)"),
+        # Its kinds of information (2026-12-24).
+        Column("SECURITY_CATEGORY", "TEXT(255)"),
         Column("SATELLITE", "TEXT(255)"),
         # The AI result an area records as wrong (誤検出, 2026-11-27).
         Column("SOURCE", "TEXT(20)"),

@@ -22,7 +22,7 @@ from qgis.PyQt.QtGui import QGuiApplication
 from qgis.PyQt.QtWidgets import QAbstractItemView, QDialogButtonBox, QDockWidget, QFrame, QLabel, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
 from ..core import audit, classification, errors, roles, time_display
-from ..core.classification import Level
+from ..core.classification import Marking
 from ..qgis_io.context import PluginContext
 from . import error_help, theme
 from .wheel_guard import WheelGuard, guard_tabs
@@ -96,7 +96,7 @@ def plain_label(label: QLabel) -> QLabel:
 
 
 def save_text(path: str, text: str, encoding: str = "utf-8", newline: Optional[str] = None, what: str = "file",
-              count: Optional[int] = None, level: Optional[Level] = None) -> Optional[str]:
+              count: Optional[int] = None, level: Optional[Marking] = None) -> Optional[str]:
     """
     Writes a file the user chose to save: None when it worked, else why not
     (the CSV still open in Excel, a folder that can't be written), to be told

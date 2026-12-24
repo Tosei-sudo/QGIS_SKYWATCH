@@ -9,6 +9,10 @@ To update it after changing the plugin:
 import json
 import os
 import re
+import shutil
+import subprocess
+
+import pytest
 
 HTML = os.path.join(os.path.dirname(__file__), "..", "..", "tools", "config_builder.html")
 BLOCK = re.compile(r'(<script type="application/json" id="plugin-constants">\n)(.*?)(\n</script>)', re.S)
@@ -183,6 +187,36 @@ def test_constants_match_the_plugin():
     assert m, "plugin-constants の script なし"
     assert json.loads(m.group(2)) == plugin_constants(), (
         "tools/config_builder.html の定数が古い: python3 -m mikage.tests.test_config_builder で更新")
+
+
+#: The builder's reading of a catalog's 対比表 (試し読み), between its two marks.
+WORDS = re.compile(r"/\* --- 機密区分の対比表の読み方（.*?\*/\n(.*?)/\* --- 機密区分の対比表の読み方 ここまで", re.S)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node only here")
+def test_the_trial_reads_a_catalogs_words_as_the_plugin_does():
+    from mikage.core.classification import classification_of, words_of
+
+    marks = {"levels": [{"code": "O", "name": "公開"}, {"code": "S", "name": "秘密"}, "極秘"],
+             "categories": [{"code": "B", "name": "営業情報"}, {"code": "T", "name": "技術情報"}, "特許"], "default": "秘密"}
+    words = {"rules": [{"match": "S-TEC*", "level": "秘密", "categories": ["T"]}, {"match": "s-*biz*", "level": "S", "categories": ["営業情報", "社外秘"]},
+                       {"match": "TS*", "level": "極秘"}, {"match": "x.y+(1)", "level": "公開"}, {"field": "REMARKS", "match": "*PATENT*", "categories": ["特許"]}],
+             "default": {"level": "公開", "categories": ["特許"]}}
+    given = [{"CLS": c, "REMARKS": r, "KIND": k} for c in ("", "S-TEC", "Ｓ－ＴＥＣ-02", "S-TEC-BIZ", "ts", "X.Y+(1)", "xzy+(1)", "O", "極秘", "？") for r in ("", "a Patent b")
+             for k in ("", "T,営業情報", "営業情報・技術情報", "未知、P")]
+    settings = classification_of(marks, [])
+    problems = []
+    read = words_of(words, problems, "x", "CLS", "KIND")
+    assert problems == []
+    expected = []
+    for row in given:
+        m = settings.named(read.value_of(row.get, settings))
+        expected.append(m and {"level": m.level.name, "categories": [c.name for c in m.categories]})
+    script = (f"{WORDS.search(_read()).group(1)}\nconst d = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+              "console.log(JSON.stringify(d.given.map((r) => wordsValue(d.words, { securityLevel: 'CLS', securityCategory: 'KIND' }, d.marks, (n) => r[n]))));")
+    out = subprocess.run(["node", "-e", script], input=json.dumps({"given": given, "words": words, "marks": marks}), capture_output=True, text=True, encoding="utf-8", check=True)
+    for row, plugin, page in zip(given, expected, json.loads(out.stdout)):
+        assert page == plugin, row
 
 
 def test_every_key_has_a_page():

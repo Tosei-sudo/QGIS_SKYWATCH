@@ -15,9 +15,10 @@ from .images import image_patterns_of
 from .thumbnail import FootprintLayer, ThumbnailPattern, footprint_layers_of, thumbnail_of
 
 ROLE_LABELS = {"id": "画像 ID", "acquired": "撮像日時", "registered": "登録日時", "systemRegistered": "システム登録日時", "sensor": "センサー", "angle": "角度", "azimuth": "方位角",
-               "securityLevel": "機密区分"}
+               "securityLevel": "機密区分", "securityCategory": "情報の種類"}
 #: Every role of `fields` (`source` and `keywords` may be several names).
-FIELD_ROLES = ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth", "source", "keywords", "securityLevel")
+FIELD_ROLES = ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth", "source", "keywords", "securityLevel",
+               "securityCategory")
 ANGLE_KINDS = ("offNadir", "incidence", "elevation")
 #: `mode` (tsudo 2026-11-23): where a catalog is shown: 本番だけ (the default, as before), 練習モードだけ, or both.
 MODES = ("production", "training", "both")
@@ -55,13 +56,14 @@ class CatalogConfig:
     group: Optional[str] = None
     #: `crossSearch: false`: left out of 「すべてのカタログ」 (a very slow catalog, or one of very many images).
     cross_search: bool = True
-    #: `securityLevel`: the catalog's own words for the 機密区分 (`fields.securityLevel`), and the level of an image without one.
+    #: How it says its images' 機密区分: `fields.securityLevel`・`securityCategory`, and `securityLevel` (an outside catalog's
+    #: 対比表, and the 区分 of an image without one).
     words: Words = AS_WRITTEN
 
     @property
     def says_level(self) -> bool:
         """Whether an image's 機密区分 is this catalog's to say (a column, or one level for all of it); else its table's."""
-        return bool(self.fields.get("securityLevel") or self.words.default)
+        return bool(self.words.columns or self.words.default)
 
     def label_of(self, role: str) -> str:
         """The heading of a role: the settings file's `labels`, else the viewer's default."""
@@ -100,7 +102,7 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         problems.append(f"{at} に fields（属性名の対応）なし")
         return None
     mapped: dict[str, Any] = {"source": []}
-    for role in ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth", "securityLevel"):
+    for role in ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth", "securityLevel", "securityCategory"):
         name = fields.get(role)
         if name is None or name == "":
             continue
@@ -170,9 +172,7 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
     patterns = image_patterns_of(value["imagePatterns"], problems, f"{at}.imagePatterns") if "imagePatterns" in value else {}
     thumbnail = thumbnail_of(value.get("thumbnail"), problems, f"{at}.thumbnail")
     footprint_layers = footprint_layers_of(value.get("footprintLayers"), problems, f"{at}.footprintLayers")
-    words = words_of(value.get("securityLevel"), problems, f"{at}.securityLevel")
-    if words.values and not mapped.get("securityLevel"):
-        problems.append(f"{at}.securityLevel.values は fields.securityLevel（機密区分の属性名）があるときだけ使用可能")
+    words = words_of(value.get("securityLevel"), problems, f"{at}.securityLevel", mapped.get("securityLevel", ""), mapped.get("securityCategory", ""))
     label, where, most = value.get("label"), value.get("where"), value.get("maxResults")
     return CatalogConfig(
         label=label if isinstance(label, str) and label else f"カタログ {index + 1}",

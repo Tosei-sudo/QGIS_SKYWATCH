@@ -544,3 +544,32 @@ def test_an_infos_level_is_chosen_from_its_tables_up_and_raises_the_screen(plugi
         assert dock.edit().level_select.currentText() == "高"
     finally:
         classification.use(None)
+
+
+def test_an_infos_kinds_of_information_are_ticked(plugin):
+    """情報の種類 (2026-12-24): its table's ticked and kept, any other by hand."""
+    from mikage.core import classification
+    from mikage.core.config import parse_config
+
+    p, iface, infos, links, tmp_path = plugin
+    dock = p.docks["SatObsReferences"]
+    value = {"levels": [{"code": "S", "name": "秘密", "mark": "秘"}, {"code": "TS", "name": "極秘", "mark": "極秘"}],
+             "categories": [{"code": "B", "name": "営業情報"}, {"code": "T", "name": "技術情報"}], "default": {"level": "S", "categories": ["B"]}}
+    classification.use(parse_config({"classification": value})[0].classification)
+    try:
+        infos.types["SECURITY_LEVEL"] = S
+        dock.show()
+        assert wait_for(lambda: dock.infos is not None and dock.keeps_level() and idle(dock))
+        assert dock.create().level_fields.boxes == {}, "a layer without the column"
+        infos.types["SECURITY_CATEGORY"] = S
+        dock.reload()
+        assert wait_for(lambda: dock.keeps_category() and idle(dock))
+        form = dock.create()
+        assert {b.text(): (b.isChecked(), b.isEnabled()) for b in form.level_fields.boxes.values()} == {"営業情報": (True, False), "技術情報": (False, True)}
+        form.title_edit.setText("図面")
+        form.level_fields.boxes["T"].setChecked(True)
+        form._accept()
+        assert wait_for(lambda: any(r["attributes"].get("SECURITY_CATEGORY") == "B,T" for r in infos.rows) and idle(dock))
+        assert classification.screen().name == "秘密・営業情報・技術情報"
+    finally:
+        classification.use(None)

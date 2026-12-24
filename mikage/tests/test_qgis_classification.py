@@ -24,7 +24,7 @@ from mikage.qgis_io import expression_functions, settings  # noqa: E402
 from mikage.qgis_io.obs_images import CATALOG_URL, IMAGE_ID, LEVEL  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_observations import geotiff, plugin  # noqa: E402,F401 (the fixture)
-from mikage.ui.level_marks import STATUS_NAME, LevelBand  # noqa: E402
+from mikage.ui.level_marks import STATUS_NAME, LevelBand, made_of  # noqa: E402
 from mikage.ui.marked_print import print_document  # noqa: E402
 from mikage.ui.obs_report_dialog import ReportDialog  # noqa: E402
 from mikage.ui.training_mode import TrainingBand  # noqa: E402
@@ -156,7 +156,7 @@ class Paper(QImage):
 
 
 def test_every_printed_page_has_the_level_on_top():
-    level = classification.Level("機密性3", "【機3】", "#b91c1c", "持出禁止", 2)
+    level = classification.Marking(classification.Level("機密性3", "【機3】", "#b91c1c", "持出禁止", 2))
     doc = QTextDocument()
     doc.setHtml("".join(f"<p>記録 {i}</p>" for i in range(120)))
     paper = Paper()
@@ -299,3 +299,62 @@ def test_records_chosen_together_are_raised(marked):
     read(None)
     dock.table.selectAll()
     assert "level" not in dock.bulk_edit().ticks
+
+
+#: 情報の種類 (tsudo 2026-12-24): the levels, and under them any number of these.
+KINDS = {**BAR, "categories": [{"code": "B", "name": "営業情報"}, {"code": "T", "name": "技術情報"}, "特許"], "default": "機密性2",
+         "tables": {"TBL_IMAGING_REQUEST": {"level": "機密性2", "categories": ["営業情報"]}}}
+
+
+def test_the_screen_says_every_kind_of_information_and_what_it_is_made_of(marked, tmp_path):
+    """「秘密の営業情報と、秘密の技術情報があったら、画面としては秘密、営業情報、技術情報」."""
+    _p, iface, _dock, read, _ = marked
+    read(KINDS)
+    plain = band_of(iface).grab().toImage()
+    assert mark_of(iface).text() == "機密性2・営業情報"
+    image = QgsRasterLayer(geotiff(tmp_path / "image.tif", "2026-10-05T01:00:00Z"), "image")
+    from_catalog(image, "機密性3//T")
+    QgsProject.instance().addMapLayer(image)
+    assert wait_for(lambda: mark_of(iface).text() == "機密性3・営業情報・技術情報", 3000), mark_of(iface).text()
+    band = band_of(iface)
+    assert band.accessibleName() == "機密性3・営業情報・技術情報（持出禁止）" and band.grab().toImage() != plain
+    assert made_of(band.level).splitlines() == [
+        "機密区分: 機密性3・営業情報・技術情報（持出禁止）", "内訳:", "　開いている観測記録: 機密性3・技術情報", "　開いている画像: 機密性3・技術情報",
+        "　撮像依頼台帳: 機密性2・営業情報", "　ほかの表: 機密性2"]
+
+
+def test_a_records_kinds_are_its_images_and_those_ticked(marked):
+    _p, _iface, dock, read, _ = marked
+    read(KINDS)
+    first = dock.book.images[0]
+    from_catalog(QgsProject.instance().mapLayer(first.layer_id), "機密性2//T")
+    dock.refresh_images()
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    boxes = lambda: {b.text(): (b.isChecked(), b.isEnabled()) for b in dock.level_fields.boxes.values()}  # noqa: E731
+    details = lambda: dock.form_tabs.tabText(dock.form_tabs.indexOf(dock.detail_page))  # noqa: E731
+    assert not dock.category_label.isHidden() and details() == "詳細"
+    assert boxes() == {"営業情報": (False, True), "技術情報": (True, False), "特許": (False, True)}, "its image's: ticked, not to be taken away"
+    dock.level_fields.boxes["特許"].setChecked(True)
+    assert details() == "詳細 1"
+    dock.object_input.setText("A")
+    dock.kind_input.setText("船舶")
+    dock.submit()
+    assert dock.book.records[0].level == "機密性2//T,特許"
+    dock.open_record(dock.book.records[0])
+    assert boxes()["特許"] == (True, True)
+    dock.level_fields.boxes["特許"].setChecked(False)
+    dock.submit()
+    assert dock.book.records[0].level == "機密性2//T"
+    dock.table.selectAll()
+    dialog = dock.bulk_edit()
+    dialog.tick("category", "営業情報")
+    dialog._ok()
+    assert dock.book.records[0].level == "機密性2//B,T", "added to what it has"
+    # Without kinds in the settings: no such row.
+    from_catalog(QgsProject.instance().mapLayer(first.layer_id), "機密性2")
+    dock.refresh_images()
+    read({**BAR, "default": "機密性2"})
+    dock.set_active(True)
+    dock.map_clicked(139.72, 35.62, None)
+    assert dock.category_label.isHidden() and dock.level_fields.checks.isHidden() and not dock.level_select.isHidden()
