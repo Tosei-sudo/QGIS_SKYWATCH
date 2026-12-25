@@ -211,6 +211,16 @@ def _read_gaps(ask: Ask, target: Target, image: ObservedImage) -> None:
     book.gaps.note(image.id, places[:len(found)], found)
 
 
+def _name_scenes(ask: Ask, target: Target, carried: list[dict]) -> None:
+    """Of a 結合画像: the scene each thing's place is on (`scene`, its picture is cut from that one's file)."""
+    if len(target.files) < 2 or not carried:
+        return
+    files = _files(ask, target)[0]
+    for c in carried:
+        c["scene"] = next((x.file.partition("/")[0] for x in files if x.facts.box[0] <= c["lon"] <= x.facts.box[2]
+                           and x.facts.box[1] <= c["lat"] <= x.facts.box[3]), "")
+
+
 def around(ask: Ask, body: Any) -> dict:
     """
     The image ({image}) with its records, its 不可範囲 and the things of the images before and after that may be there, as
@@ -247,6 +257,7 @@ def around(ask: Ask, body: Any) -> dict:
         }
 
     out = ask.env.run("この画像の記録の一覧", work, read=True)
+    _name_scenes(ask, target, out["carried"])
     return {"image": _image_value(Target(image, target.files, target.shown)), "recordId": ask.book().new_record_id(),
             "confidence": _first_confidence(ask, ask.book(), image.satellite), "work": obs_work.work_value(ask, image.id), **out}
 
@@ -360,11 +371,18 @@ def _pixel(body: Any, target: Target) -> Optional[tuple]:
     return file, x, y
 
 
+def _pixel_at(ask: Ask, target: Target, lon: float, lat: float) -> Optional[tuple]:
+    """Where a place is in the image's files (put on a map, or the place of the record it goes on from); None: not in one, or not read."""
+    from ..dash_views.places import pixel_at
+
+    return pixel_at(_files(ask, target)[0], lon, lat)
+
+
 def save(ask: Ask, body: Any) -> dict:
     """
     A new record: {image, recordId (the form's: `around` and the last save gave it), lon, lat, values, seen, reason, source
-    (the record of another image it goes on from), pixel, across: "whole" | "split", twice: "over" | "second"}. {ok: True,
-    said, record, recordId: the next form's}, or {ok: False, ask, …}: what has to be answered first ("across", "twice":
+    (the record of another image it goes on from, or the one of this image to set right), pixel, across: "whole" | "split",
+    twice: "over" (with `move`: to the place sent too) | "second"}. {ok: True, said, record, recordId: the next form's}, or {ok: False, ask, …}: what has to be answered first ("across", "twice":
     core/obs/same_thing.py; "open": one's 担当 of another image not closed).
     """
     ask.need(FEATURE, "観測記録の作成")
@@ -402,11 +420,18 @@ def save(ask: Ask, body: Any) -> dict:
     if first is not None:
         return {"ok": False, "ask": "open", "text": "ほかの画像の担当が未完了（先に点検して完了するか、手放す）", "work": first}
 
+    over = asked is not None and twice == "over"
+    pixel = None
+    if not over or field_of(body, "move") is True:
+        # (An image open in QGIS: the book finds the pixel on its layers.)
+        pixel = _pixel(body, target) or (None if image.file else _pixel_at(ask, target, lon, lat))
+    place = (lon, lat, pixel) if over and field_of(body, "move") is True else None
+
     def work(book: Any) -> tuple:
-        if asked is not None and twice == "over":
-            saved = book.change_elsewhere(asked.record, values, present, unseen)
+        if over:
+            saved = book.change_elsewhere(asked.record, values, present, unseen, place)
         else:
-            saved = book.record_elsewhere(image, lon, lat, values, record_id, source, present, unseen, _pixel(body, target))
+            saved = book.record_elsewhere(image, lon, lat, values, record_id, source, present, unseen, pixel)
         if saved is None:
             raise InputError(book.status or "保存できず")
         return saved, book.status

@@ -48,6 +48,9 @@ class World:
         assert status == 400, value
         return value["error"]["message"]
 
+    def chip(self, **query):
+        return self.views.handle("GET", "/obs_flow/chip", {k: [str(v)] for k, v in query.items()}, None)
+
     def rows(self, url):
         return [r["attributes"] for r in self.env.client().query_all(url, "1=1", None, geometry=False)]
 
@@ -116,6 +119,23 @@ def test_a_new_record_as_the_docks_form_makes_it(world):
     assert book.drafts() == [] and book.last.kind == ""
     after = world.ok("around", {"image": {"id": SECOND}, "again": False})
     assert [r["id"] for r in after["records"]] == [form["recordId"]] and after["work"]["mine"] == "作業中"
+
+
+def test_put_on_a_map_its_pixel_is_found_and_a_record_of_the_image_is_set_right(world):
+    form = world.form()
+    form["values"].update(activity="停泊", length="100", heading="10", note="はじめ")
+    saved = world.ok("save", form)["record"]
+    assert saved["file"] == f"{SECOND}.tif" and saved["px"] > 0 and saved["py"] > 0
+    # The record's own form: asked nothing with `over`, the same record changed where it is, then to a new place
+    right = {**form, "recordId": world.ok("around", {"image": {"id": SECOND}})["recordId"], "source": saved["id"], "twice": "over", "lon": 139.743}
+    right["values"] = {**form["values"], "object": saved["name"], "confidence": "推定", "length": "110"}
+    got = world.ok("save", right)["record"]
+    assert (got["id"], got["length"], got["confidence"], got["note"]) == (saved["id"], 110, "推定", "はじめ")
+    assert (got["lon"], got["px"]) == (saved["lon"], saved["px"])
+    moved = world.ok("save", {**right, "move": True})["record"]
+    assert moved["id"] == saved["id"] and moved["lon"] == pytest.approx(139.743) and moved["px"] > saved["px"]
+    gone = world.ok("save", {**right, "seen": "gone"})["record"]
+    assert gone["id"] == saved["id"] and not gone["present"] and len(world.records(SECOND)) == 1
 
 
 def test_pressed_again_it_is_the_same_record(world):
@@ -308,8 +328,15 @@ def test_a_scene_is_recorded_on_as_its_joined_image(world, monkeypatch):
     monkeypatch.setattr(image_joins, "load_joins", lambda client, source, ids: [image_joins.ImageJoin(SECOND, (SECOND, THIRD))])
     got = world.ok("around", {"image": {"id": THIRD}})
     assert (got["image"]["id"], got["image"]["scenes"]) == (SECOND, 2) and len(got["carried"]) == 2 and got["gapWhy"] == ""
+    assert {c["scene"] for c in got["carried"]} == {SECOND}
     world.ok("save", {**world.form(THIRD), "pixel": {"file": f"{THIRD}.tif", "x": 1, "y": 2}})
     world.ok("carry", {"image": {"id": THIRD}, "things": [got["carried"][0]["objectId"]], "seen": "present"})
+    # The picture of a record of the joined image is cut from its scene's file, not from the first scene's
+    seen = []
+    whole = obs_flow._pick_file
+    monkeypatch.setattr(obs_flow, "_pick_file", lambda ask, found, *rest: seen.append((found.id, rest[0])) or whole(ask, found, *rest))
+    status, _picture = world.chip(image=SECOND, file=f"{THIRD}/{THIRD}.tif", lon=139.7423, lat=35.3122, span=200)
+    assert status == 200 and seen == [(THIRD, f"{THIRD}.tif")]
     assert sorted(r["IMAGE_FILE"] for r in world.records(SECOND)) == [f"{THIRD}/{THIRD}.tif", f"{SECOND}/{SECOND}.tif"] and world.records(THIRD) == []
 
 

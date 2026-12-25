@@ -233,6 +233,17 @@ def _pick_file(ask: Ask, found: FoundImage, wanted: str, lon: float, lat: float)
     return first
 
 
+def _scene(ask: Ask, found: FoundImage, wanted: str) -> tuple[FoundImage, str]:
+    """A record of a 結合画像 keeps its file as 「scene/file」: that scene's image and the file's own name (else as given)."""
+    scene, _slash, name = wanted.partition("/")
+    if name and scene != found.id and not any((x[1] or file_label(x[0])).replace("\\", "/") == wanted for x in found.files):
+        try:
+            return _image(ask, scene, ""), name
+        except ViewError:
+            pass
+    return found, wanted
+
+
 def _no_data(rule) -> list[float]:
     """The no-data values an image rule adds."""
     values = rule.no_data.get("values") if rule is not None and isinstance(rule.no_data, dict) else None
@@ -349,8 +360,8 @@ def chip(ask: Ask, _body: Any) -> Picture:
     stretch = text(ask.arg("stretch", 10)) or STRETCHES[0]
     if stretch not in STRETCHES:
         raise ViewError("明るさの合わせ方が不正（image か chip）")
-    found = _image(ask, text(ask.arg("image", 500)), text(ask.arg("name", 500)))
-    f, _name, rule, own = _pick_file(ask, found, text(ask.arg("file", 1000)), lon, lat)
+    found, wanted = _scene(ask, _image(ask, text(ask.arg("image", 500)), text(ask.arg("name", 500))), text(ask.arg("file", 1000)))
+    f, _name, rule, own = _pick_file(ask, found, wanted, lon, lat)
     px, py = number(ask.arg("px", 40)), number(ask.arg("py", 40))
     if own and px is not None and py is not None and math.isfinite(px) and math.isfinite(py):
         lon, lat = place_of(f, px, py) or (lon, lat)

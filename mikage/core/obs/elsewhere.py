@@ -142,15 +142,22 @@ class ElsewherePart:
         return replace(record, id=record_id, created_at=before.created_at, recorded_by=before.recorded_by, review_state=before.review_state,
                        **same_thing)
 
-    def change_elsewhere(self, twin: Observation, values: Any, present: bool = True, unseen: str = "") -> Optional[Observation]:
-        """「今の記録を更新」: the form saved on the record its thing has on the image already (typed_over); None: not saved."""
+    def change_elsewhere(self, twin: Observation, values: Any, present: bool = True, unseen: str = "",
+                         place: Optional[tuple] = None) -> Optional[Observation]:
+        """
+        「今の記録を更新」: the form saved on the record its thing has on the image already (typed_over). `place`: moved to
+        (longitude, latitude, its Pixel or None), as measured again. None: not saved.
+        """
         now = self.record(twin.id)
         image = self._known_image(twin.image_id)
         if now is None or now.deleted_at is not None or image is None:
             self._say("記録済みの記録が見つからない（最新を取得）")
             return None
         values = self.typed_over(now, values)
-        record = self.record_from(image, now.lon, now.lat, now, None, values, present, unseen)
+        lon, lat, pixel = place or (now.lon, now.lat, None)
+        record = self.record_from(image, lon, lat, now, None, values, present, unseen)
+        if pixel is not None:
+            record = replace(record, image_file=pixel[0], pixel_x=pixel[1], pixel_y=pixel[2])
         saved = self._save_records([record], f"{record.object_name} の記録を更新", by_hand=True)
         return saved[0] if saved else None
 
