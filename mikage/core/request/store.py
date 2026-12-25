@@ -58,18 +58,18 @@ DEFAULT_SHOT_FIELDS: dict[str, str] = {
 #: The yearly quotas' names (TBL_IMAGING_QUOTA: one row a sensor, or a mode of it; core/request/quota.py).
 DEFAULT_QUOTA_FIELDS: dict[str, str] = {
     "sensor": "SENSOR", "mode": "SENSOR_MODE", "limit": "ANNUAL_LIMIT", "startMonth": "YEAR_START_MONTH",
-    "initialUsed": "INITIAL_USED", "countFrom": "COUNT_FROM", "note": "NOTE",
+    "initialUsed": "INITIAL_USED", "countFrom": "COUNT_FROM", "note": "NOTE", "id": "QUOTA_ID",
 }
 #: The teams' shares of a quota's year (TBL_QUOTA_SHARE: one row a quota × year × team; core/request/quota.py, 2026-12-19).
 DEFAULT_QUOTA_SHARE_FIELDS: dict[str, str] = {
     "sensor": "SENSOR", "mode": "SENSOR_MODE", "yearStart": "YEAR_START", "team": "REQUEST_GROUP", "share": "SHARE_SCENES", "note": "NOTE",
-    "teamId": "TEAM_ID",
+    "teamId": "TEAM_ID", "quotaId": "QUOTA_ID",
 }
 #: The log of the shares set and moved (TBL_QUOTA_SHARE_LOG: one row an action, only added).
 DEFAULT_QUOTA_LOG_FIELDS: dict[str, str] = {
     "id": "LOG_ID", "sensor": "SENSOR", "mode": "SENSOR_MODE", "yearStart": "YEAR_START", "action": "ACTION", "fromTeam": "FROM_GROUP",
     "toTeam": "TO_GROUP", "scenes": "SCENES", "shares": "SHARES", "reason": "REASON", "actor": "ACTOR", "at": "ACTED_AT",
-    "fromTeamId": "FROM_TEAM_ID", "toTeamId": "TO_TEAM_ID",
+    "fromTeamId": "FROM_TEAM_ID", "toTeamId": "TO_TEAM_ID", "quotaId": "QUOTA_ID",
 }
 #: The changes of the requests' areas made to follow their areas (TBL_REQUEST_AREA_CHANGE, core/request/area_follow.py;
 #: the row's shape is the request's area before the change).

@@ -1,5 +1,5 @@
 """
-Rows that point at a team by its ID (core/name_links.py, tsudo 2026-12-25「ミカゲで管理するデータは全て識別符号があるべき」):
+Rows that point at a team (or a 年間撮像上限, a 結合ルール, a ジオフェンス) by its ID (core/name_links.py, tsudo 2026-12-25「ミカゲで管理するデータは全て識別符号があるべき」):
 read with the name the team has now, written with the ID of the name given, by names where there is no ID; a new name carried
 to whatever points at the team; the logs keep the name they were written with.
 """
@@ -22,7 +22,8 @@ CONFIG = {
     "requestStores": [{"label": "撮像依頼", "url": S + "4", "history": S + "5", "groups": S + "21", "shots": S + "22", "quotas": S + "30",
                        "quotaShares": S + "50", "quotaShareLog": S + "51", "approvals": S + "40"}],
     "namedAreas": {"url": S + "11", "lists": S + "38", "listItems": S + "39"},
-    "users": S + "41", "dashboards": S + "48",
+    "users": S + "41", "dashboards": S + "48", "imageJoinRules": S + "46",
+    "alertReports": {"rules": S + "7", "geofences": S + "8", "table": S + "9", "formats": [{"name": "既定", "fields": ["kind"]}]},
 }
 TEXT = "esriFieldTypeString"
 
@@ -45,7 +46,10 @@ def server(config):
                         (store.quota_log, store.quota_log_fields), (config.named_areas.areas.url, config.named_areas.areas.fields),
                         (config.named_areas.lists.lists.url, config.named_areas.lists.lists.fields),
                         (config.named_areas.lists.items.url, config.named_areas.lists.items.fields),
-                        (config.users.url, config.users.fields), (config.dashboards.url, config.dashboards.fields)):
+                        (config.users.url, config.users.fields), (config.dashboards.url, config.dashboards.fields),
+                        (store.quotas, store.quota_fields), (config.image_join_rules.url, config.image_join_rules.fields),
+                        (config.alert_reports.rules.url, config.alert_reports.rules.fields),
+                        (config.alert_reports.geofences.url, config.alert_reports.geofences.fields)):
         fake.add_layer(url, FakeLayer({n: TEXT for n in fields.values()}, "esriGeometryNone"))
     teams = fake.add_layer(store.groups, FakeLayer({n: TEXT for n in store.group_fields.values()}, "esriGeometryNone"))
     teams.add({"TEAM_ID": "TEAM-000001", "GROUP_NAME": "第1班"})
@@ -261,6 +265,79 @@ def test_an_answer_without_rows_is_left(server):
     with pytest.raises(EsriError):
         client.ask(S + "50/query", {"where": "", "outFields": "*"})
     assert client.ask(S + "50/query", {"where": "1=1", "returnCountOnly": "true"}) == {"count": 0}
+
+
+def test_the_quota_a_share_is_of(server):
+    """A quota is named by its sensor and mode: its sensor renamed in the editor, the shares and their log are its own still."""
+    from datetime import date
+
+    from mikage.core.request.shares import SET, ShareLog, add_log, load_log, load_shares, save_shares
+
+    client, store = EsriClient(server), parse_config(CONFIG)[0].request_stores[0]
+    quotas = server.layers[S + "30"]
+    quotas.add({"QUOTA_ID": "QUOTA-000001", "SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト"})
+    quotas.add({"QUOTA_ID": "QUOTA-000002", "SENSOR": "SAR-Y", "SENSOR_MODE": None})
+    year = date(2026, 4, 1)
+    save_shares(client, store, None, "SAR-Y", "スポットライト", year, {"第1班": 100})
+    save_shares(client, store, None, "SAR-Y", "", year, {"第1班": 30})
+    add_log(client, store, None, [ShareLog(action=SET, sensor="SAR-Y", mode="スポットライト", year=year)])
+    assert [r["QUOTA_ID"] for r in rows(server, "50")] == ["QUOTA-000001", "QUOTA-000002"]
+    client.apply_edits(S + "30", updates=[{"attributes": {"OBJECTID": i, "SENSOR": "SAR-Y2"}} for i in (1, 2)])
+    assert {(s.sensor, s.mode, s.share) for s in load_shares(client, store, None)} == {("SAR-Y2", "スポットライト", 100), ("SAR-Y2", "", 30)}
+    assert [x.sensor for x in load_log(client, store, None)] == ["SAR-Y2"] and rows(server, "51")[0]["SENSOR"] == "SAR-Y"
+    # Changed after that: the same row, not a second one.
+    save_shares(client, store, None, "SAR-Y2", "スポットライト", year, {"第1班": 120})
+    assert [r["SHARE_SCENES"] for r in rows(server, "50")] == [120, 30]
+
+
+def test_the_rules_a_team_uses(server):
+    """A team's 結合ルール are a list: an ID for each name in its order; a rule renamed keeps its teams."""
+    from mikage.core.image_join_rules import rename_rule
+
+    client, store = EsriClient(server), parse_config(CONFIG)[0].request_stores[0]
+    rules = server.layers[S + "46"]
+    for n in (1, 2):
+        rules.add({"JOIN_RULE_ID": f"JR-00000{n}", "RULE_NAME": f"規則{n}"})
+
+    def first():
+        return next(g for g in load_groups(client, store.groups, store.group_fields, None) if g.name == "第1班")
+
+    save_group(client, store.groups, store.group_fields, RequestGroup("第1班", object_ids=(1,), join_rules=("規則2", "なくした規則", "規則1")), None)
+    assert (rows(server, "21")[0]["JOIN_RULES"], rows(server, "21")[0]["JOIN_RULE_IDS"]) == ("規則2, なくした規則, 規則1", "JR-000002, , JR-000001")
+    assert rows(server, "21")[0]["TEAM_ID"] == "TEAM-000001"
+    # Renamed in ArcGIS Pro: read with the new name; then in 「結合ルール…」, written to the team too.
+    client.apply_edits(S + "46", updates=[{"attributes": {"OBJECTID": 2, "RULE_NAME": "隣り合うシーン"}}])
+    assert first().join_rules == ("隣り合うシーン", "なくした規則", "規則1")
+    client.apply_edits(S + "46", updates=[{"attributes": {"OBJECTID": 1, "RULE_NAME": "同じ衛星"}}])
+    source = parse_config(CONFIG)[0].image_join_rules
+    assert rename_rule(client, source, "規則1", "同じ衛星") == ({"チームの結合ルール": 1}, [])
+    assert rows(server, "21")[0]["JOIN_RULES"] == "隣り合うシーン, なくした規則, 同じ衛星"
+    # A name added in ArcGIS Pro without its ID: the names say it.
+    server.layers[S + "21"].rows[0]["attributes"]["JOIN_RULES"] = "同じ衛星, 隣り合うシーン, もう 1 つ, ほか"
+    assert first().join_rules == ("同じ衛星", "隣り合うシーン", "もう 1 つ", "ほか")
+    # None used: no ID either.
+    save_group(client, store.groups, store.group_fields, RequestGroup("第1班", object_ids=(1,)), None)
+    assert rows(server, "21")[0]["JOIN_RULE_IDS"] is None
+
+
+def test_a_rule_renamed_where_there_are_no_ids_yet(server):
+    client = EsriClient(server)
+    del server.layers[S + "21"].types["JOIN_RULE_IDS"]
+    server.layers[S + "21"].rows[1]["attributes"]["JOIN_RULES"] = "規則1、 規則2"
+    assert name_links.rename(client, S + "46", ("規則1",), ("同じ衛星",)) == ({"チームの結合ルール": 1}, [])
+    assert rows(server, "21")[1]["JOIN_RULES"] == "同じ衛星, 規則2"
+
+
+def test_the_geofence_of_an_alert_rule(server, config):
+    """The rules are typed in ArcGIS Pro: a geofence's name typed there goes before the ID left as it was; a name of none is an old one."""
+    from mikage.core.obs.alerts import load_rules
+
+    fences, table = server.layers[S + "8"], server.layers[S + "7"]
+    for n, name in enumerate(("横須賀", "呉"), start=1):
+        fences.add({"GEOFENCE_ID": f"GF-00000{n}", "NAME": name})
+    for name in ("横須賀（旧）", "呉", "*", None, "どこか"):
+        table.add({"KIND": "船舶", "GEOFENCE_NAME": name, "GEOFENCE_ID": None if name == "どこか" else "GF-000001"})
+    assert [r.area for r in load_rules(EsriClient(server), config.alert_reports.rules)] == ["横須賀", "呉", "*", "", "どこか"]
 
 
 def test_the_attribute_table_of_a_layer_in_qgis(server, monkeypatch):

@@ -75,7 +75,7 @@ DEFAULT_GROUP_FIELDS: dict[str, str] = {
     # 2026-12-09: the 結合ルール its people use (names, commas; core/image_join_rules.py), the teams below too.
     "joinRules": "JOIN_RULES",
     # 2026-12-25: the team's 識別符号, which the other tables point at (core/name_links.py), and its parent's.
-    "id": "TEAM_ID", "parentId": "PARENT_TEAM_ID",
+    "id": "TEAM_ID", "parentId": "PARENT_TEAM_ID", "joinRuleIds": "JOIN_RULE_IDS",
 }
 #: The filter's values besides a group's name: every request (None), the user's groups, and those with no group.
 ALL: Optional[str] = None

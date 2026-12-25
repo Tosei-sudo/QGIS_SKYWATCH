@@ -390,11 +390,11 @@ SHOT_FIELDS = {"SHOT_ID": {"type": S, "length": 64}, "RUN_ID": {"type": S, "leng
                "SENSOR": S, "SENSOR_MODE": S, "CAPTURED": {"type": S, "length": 16}, "IMAGE_ID": S, "UNCOUNTED_SCENES": I,
                "UNCOUNTED_REASON": {"type": S, "length": 1000}, "REQUEST_GROUP": S, "TEAM_ID": CODE}
 #: 年間撮像上限 (TBL_IMAGING_QUOTA, core/request/quota.py), the teams' shares of its years and their log (2026-12-19).
-QUOTA_FIELDS = {"SENSOR": S, "SENSOR_MODE": S, "ANNUAL_LIMIT": I, "YEAR_START_MONTH": I, "INITIAL_USED": I, "COUNT_FROM": T,
+QUOTA_FIELDS = {"QUOTA_ID": CODE, "SENSOR": S, "SENSOR_MODE": S, "ANNUAL_LIMIT": I, "YEAR_START_MONTH": I, "INITIAL_USED": I, "COUNT_FROM": T,
                 "NOTE": {"type": S, "length": 1000}}
-QUOTA_SHARE_FIELDS = {"SENSOR": S, "SENSOR_MODE": S, "YEAR_START": {"type": S, "length": 16}, "REQUEST_GROUP": S, "SHARE_SCENES": I,
+QUOTA_SHARE_FIELDS = {"SENSOR": S, "SENSOR_MODE": S, "QUOTA_ID": CODE, "YEAR_START": {"type": S, "length": 16}, "REQUEST_GROUP": S, "SHARE_SCENES": I,
                       "TEAM_ID": CODE, "NOTE": {"type": S, "length": 1000}, "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
-QUOTA_LOG_FIELDS = {"LOG_ID": {"type": S, "length": 64}, "SENSOR": S, "SENSOR_MODE": S, "YEAR_START": {"type": S, "length": 16},
+QUOTA_LOG_FIELDS = {"LOG_ID": {"type": S, "length": 64}, "SENSOR": S, "SENSOR_MODE": S, "QUOTA_ID": CODE, "YEAR_START": {"type": S, "length": 16},
                     "ACTION": {"type": S, "length": 16}, "FROM_GROUP": S, "TO_GROUP": S, "SCENES": I, "SHARES": {"type": S, "length": 4000},
                     "REASON": {"type": S, "length": 1000}, "ACTOR": S, "ACTED_AT": T, "FROM_TEAM_ID": CODE, "TO_TEAM_ID": CODE,
                     "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
@@ -454,7 +454,7 @@ def _area_lists() -> tuple[list, list]:
     return rows, items
 
 
-ALERT_RULE_FIELDS = {"KIND": {"type": S, "length": 1000}, "ACTIVITIES": {"type": S, "length": 2000}, "MIN_CONFIDENCE": S, "GEOFENCE_NAME": S,
+ALERT_RULE_FIELDS = {"KIND": {"type": S, "length": 1000}, "ACTIVITIES": {"type": S, "length": 2000}, "MIN_CONFIDENCE": S, "GEOFENCE_NAME": S, "GEOFENCE_ID": CODE,
                      "ACTIVE": F, "NOTE": {"type": S, "length": 1000}, "WEIGHT": D, "PART_NAME": {"type": S, "length": 100},
                      "PART_STATES": {"type": S, "length": 1000}, "PART_CHANGE": F, "PART_TURN_DEG": D}
 ALERT_LOG_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "REPORT_NAME": S, "TEXT": {"type": S, "length": 4000}, "REPORTED_AT": T,
@@ -462,7 +462,7 @@ ALERT_LOG_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "REPORT_NAME": S, "TEXT
                     "ITEM_TYPE": {"type": S, "length": 32}, **LEVEL}
 #: 通報条件 (alertReports.rules): ships moving in the 横須賀 geofence, and every aircraft.
 ALERT_RULES = [
-    {"KIND": "船舶", "ACTIVITIES": "航行,入港,出港", "MIN_CONFIDENCE": "推定", "GEOFENCE_NAME": "横須賀", "ACTIVE": 1, "NOTE": "港内の船舶の動き",
+    {"KIND": "船舶", "ACTIVITIES": "航行,入港,出港", "MIN_CONFIDENCE": "推定", "GEOFENCE_NAME": "横須賀", "GEOFENCE_ID": "GF-000001", "ACTIVE": 1, "NOTE": "港内の船舶の動き",
      "WEIGHT": 1.0},
     {"KIND": "航空機", "ACTIVITIES": "*", "MIN_CONFIDENCE": "", "GEOFENCE_NAME": "", "ACTIVE": 1, "NOTE": "航空機", "WEIGHT": 0.6},
     {"KIND": "車両", "ACTIVITIES": "集積", "MIN_CONFIDENCE": "確定", "GEOFENCE_NAME": "*", "ACTIVE": 0, "NOTE": "（停止中の条件の例）"},
@@ -850,18 +850,18 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 5, "name": "撮像依頼の承認の記録", "fields": APPROVAL_FIELDS, "features": []},
             # 年間撮像上限: SAR-Y のスポットライト（4 月から）は第1班・第2班に配分、ストリップマップは配分なし、OPT-X1 は数えるだけ.
             {"id": 6, "name": "年間撮像上限", "fields": QUOTA_FIELDS, "features": feats([{"attributes": a} for a in (
-                {"SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "ANNUAL_LIMIT": 400, "YEAR_START_MONTH": 4, "NOTE": "契約 A-1"},
-                {"SENSOR": "SAR-Y", "SENSOR_MODE": "ストリップマップ", "ANNUAL_LIMIT": 300, "YEAR_START_MONTH": 1},
-                {"SENSOR": "OPT-X1", "YEAR_START_MONTH": 1, "NOTE": "上限なし（数えるだけ）"})])},
+                {"QUOTA_ID": "QUOTA-000001", "SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "ANNUAL_LIMIT": 400, "YEAR_START_MONTH": 4, "NOTE": "契約 A-1"},
+                {"QUOTA_ID": "QUOTA-000002", "SENSOR": "SAR-Y", "SENSOR_MODE": "ストリップマップ", "ANNUAL_LIMIT": 300, "YEAR_START_MONTH": 1},
+                {"QUOTA_ID": "QUOTA-000003", "SENSOR": "OPT-X1", "YEAR_START_MONTH": 1, "NOTE": "上限なし（数えるだけ）"})])},
             {"id": 7, "name": "チームの配分", "fields": QUOTA_SHARE_FIELDS, "features": feats([{"attributes": {
-                "SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "YEAR_START": _year_start(now, 4), "REQUEST_GROUP": team,
+                "SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "QUOTA_ID": "QUOTA-000001", "YEAR_START": _year_start(now, 4), "REQUEST_GROUP": team,
                 "TEAM_ID": TEAM_IDS[team], "SHARE_SCENES": n}}
                 for team, n in (("第1班", 150), ("第2班", 150))])},
             {"id": 8, "name": "配分の記録", "fields": QUOTA_LOG_FIELDS, "features": []}]},
         {"name": "Alerts", "layers": [
             {"id": 0, "name": "通報条件", "fields": ALERT_RULE_FIELDS, "features": feats([{"attributes": r} for r in ALERT_RULES])},
-            {"id": 1, "name": "ジオフェンス", "geometryType": "polygon", "fields": {"NAME": S, "ACTIVE": F, "WEIGHT": D, "NAME_EN": S},
-             "features": feats([{"attributes": {"NAME": "横須賀", "ACTIVE": 1, "WEIGHT": 1.0, "NAME_EN": "Yokosuka"},
+            {"id": 1, "name": "ジオフェンス", "geometryType": "polygon", "fields": {"GEOFENCE_ID": CODE, "NAME": S, "ACTIVE": F, "WEIGHT": D, "NAME_EN": S},
+             "features": feats([{"attributes": {"GEOFENCE_ID": "GF-000001", "NAME": "横須賀", "ACTIVE": 1, "WEIGHT": 1.0, "NAME_EN": "Yokosuka"},
                                  "geometry": {"rings": [_box_ring(AREA)]}}])},
             {"id": 2, "name": "通報記録", "fields": ALERT_LOG_FIELDS, "features": []},
             {"id": 3, "name": "地名", "geometryType": "polygon", "fields": NAMED_AREA_FIELDS, "attributeRules": NAMED_AREA_RULES,
