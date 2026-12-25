@@ -2733,7 +2733,7 @@ const CONFIDENCES = ROWS("confidences", "確度", [T("label", "名前", { req: t
 const DEFAULT_CONFIDENCE = ROWS("defaultConfidence", "確度の初期値", [
   T("kind", "センサーの種別", { req: true, ph: "*（すべて・ほかの種別）" }), T("level", "確度", { ph: "推定" })],
 { keyed: "kind", valueKey: "level", anyKey: "*", soleAny: true, check: checkDefaultConfidence,
-  help: "新規の記録のフォームの確度の始まりの値。種別は 光学・SAR・IR など（satelliteKinds の名前）、* はほかの種別と種別の分からない画像。* の行だけならすべての画像で同じ。書かなければ「確度なし」" });
+  help: "新規の記録のフォームの確度の始まりの値。種別は 光学・SAR・IR など（satelliteKinds の名前）、* はほかの種別と種別の分からない画像。* の行だけならすべての画像で同じ。「新規の記録は前回の値から始める」の前回の確度より優先。書かなければ「確度なし」（か前回の確度）" });
 /** 通報の項目（formats[].fields・columns）の選べる項目。 */
 const alertSourceList = () => [...new Set([...K.alertSources, ...K.alertListSources, ...K.alertPlaceSources, ...K.alertObjectSources.map((o) => o + ".属性名")])];
 const ALERT_FIELD_COLS = [

@@ -5,7 +5,8 @@
 
 One level for every image (`"推定"`), or one for each kind of sensor (`{ "光学": "確定", "SAR": "推定", "*": "不明" }`: the
 names of `satelliteKinds`, `*` the others and an image whose kind is not known). None written, or a kind neither named
-nor under `*`: 「確度なし」, as before. The image's kind is read as 通報's `sensorKind` (alert_sensors.sensor_of: its 衛星名
+nor under `*`: 「確度なし」, as before, or the last record's with 「新規の記録は前回の値から始める」. One written comes before the
+last record's, `""` (確度なし) too (tsudo 2026-12-25: 「前のやつよりも既定値を優先してほしい」). The image's kind is read as 通報's `sensorKind` (alert_sensors.sensor_of: its 衛星名
 in the satellite catalogs, else what the name's own letters say).
 
 Only the form of a new record starts with it: a thing carried over, a record changed and an AI result say their own.
@@ -28,14 +29,14 @@ def _name(text: Any) -> str:
 
 @dataclass(frozen=True)
 class FirstConfidence:
-    """The 確度 new records start with ('' : 確度なし)."""
+    """The 確度 new records start with ('' : 確度なし; None: the settings do not say)."""
     #: For every image, or those of a kind not in `kinds`.
-    other: str = ""
+    other: Optional[str] = None
     #: By the kind of the sensor (a name of `satelliteKinds`).
     kinds: dict[str, str] = field(default_factory=dict)
 
-    def of(self, kind: str = "") -> str:
-        """The level for an image of that kind ('' : its kind is not known)."""
+    def of(self, kind: str = "") -> Optional[str]:
+        """The level for an image of that kind ('' : its kind is not known), None when none is given for it."""
         return self.kinds.get(kind, self.other)
 
     @property
@@ -55,7 +56,7 @@ def first_confidence_of(value: Any, problems: list[str], at: str) -> Optional[Fi
     if not is_record(value):
         problems.append(f"{at} は確度の名前か、センサーの種別ごとの {{ \"光学\": \"確定\", \"SAR\": \"推定\", \"*\": \"不明\" }} で指定")
         return None
-    other, by_kind = "", {}
+    other, by_kind = None, {}
     for key, label in value.items():
         if not isinstance(label, str):
             problems.append(f"{at} の「{key}」は確度の名前（文字列）で指定")
@@ -73,7 +74,7 @@ def checked(first: FirstConfidence, levels: Iterable[str], kinds: Any, problems:
     """
     levels = list(dict.fromkeys(levels))
 
-    def level(label: str) -> bool:
+    def level(label: Optional[str]) -> bool:
         if not label or label in levels:
             return True
         problems.append(f"{at} の「{label}」は確度（confidences）になし（{'・'.join(levels)}）")
@@ -86,7 +87,7 @@ def checked(first: FirstConfidence, levels: Iterable[str], kinds: Any, problems:
             problems.append(f"{at} の「{name}」は衛星の種別（satelliteKinds）になし（{'・'.join(kinds.names)}。ほかは *）")
         elif level(label):
             by_kind[kind.name] = label
-    return FirstConfidence(first.other if level(first.other) else "", by_kind)
+    return FirstConfidence(first.other if level(first.other) else None, by_kind)
 
 
 def check_first_confidences(vocabulary: Any, stores: Sequence[Any], kinds: Any) -> list[str]:

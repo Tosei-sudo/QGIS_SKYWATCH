@@ -1,6 +1,6 @@
 """
 確度の初期値 in the 観測記録 dock (settings file `defaultConfidence`, tsudo 2026-12-25): a new record's form starts with it, for
-every image or by the kind of the image's sensor; a thing carried over, a record changed and the last record's values say their own.
+every image or by the kind of the image's sensor, before the last record's value; a thing carried over and a record changed say their own.
 """
 import pytest
 
@@ -124,15 +124,43 @@ def test_a_new_record_starts_with_it_and_the_others_say_their_own(dock):
     assert shown(dock) == "推定"
 
 
-def test_the_last_records_value_comes_first_when_it_is_carried(dock):
+def test_it_comes_before_the_last_records_value(dock):
+    """tsudo 2026-12-25: 「観測記録の確度については、前のやつよりも既定値を優先してほしい」 (新規の記録は前回の値から始める)."""
     configure(dock, "推定")
     dock.carry_check.setChecked(True)
-    # Nothing recorded yet: the settings'.
-    assert opened(dock, "IMG-1") == "推定"
     dock.book.remember("船舶 > 護衛艦", "停泊", "確定")
-    assert opened(dock, "IMG-1") == "確定"
+    assert dock.book.go_to("IMG-1")
+    dock.map_clicked(139.7, 35.6, None)
+    # The last record's kind and activity all the same.
+    assert (dock.kind_input.text(), dock.activity_input.text(), shown(dock)) == ("船舶 > 護衛艦", "停泊", "推定")
+    dock.close_form()
+    # 確度なし written: that too.
+    configure(dock, "")
+    dock.book.remember("船舶 > 護衛艦", "停泊", "確定")
+    assert opened(dock, "IMG-1") == ""
+
+
+def test_the_last_records_value_where_the_settings_say_nothing(dock):
+    fake = esri()
+    configure(dock, {"SAR": "推定"}, fake)
+    dock.carry_check.setChecked(True)
+    dock.book.remember("船舶 > 護衛艦", "停泊", "確定")
+    assert dock.book.go_to("IMG-2")
+    dock.render()
+    assert wait_for(lambda: dock._sensor_rows_whole)
+    assert [opened(dock, i) for i in ("IMG-1", "IMG-2", "IMG-3")] == ["確定", "推定", "確定"]
+    # The last record's is the person's own: 「項目を抽出」 leaves it, the settings' it may change.
+    assert dock.book.go_to("IMG-3")
+    dock.render()
+    dock.map_clicked(139.7, 35.6, None)
+    assert dock.fields_values()["confidence"] == "確定"
+    # The satellite typed: SAR now, the settings' level.
+    dock.satellite_input.setEditText("ICEYE-X2")
+    dock._set_image_satellite()
+    assert shown(dock) == "推定" and not dock._typed() and dock.fields_values()["confidence"] == ""
+    dock.close_form()
     dock.carry_check.setChecked(False)
-    assert opened(dock, "IMG-1") == "推定"
+    assert opened(dock, "IMG-1") == ""
 
 
 def test_by_the_kind_of_the_images_sensor(dock):
