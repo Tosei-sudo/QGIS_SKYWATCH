@@ -2461,6 +2461,19 @@ function wordsTryBox(words) {
   return el("div", { class: "row" }, el("div", { class: "lab" }, "試し読み"),
     el("div", {}, box, el("button", { type: "button", class: "small", text: "上の対比表で読み直す", onclick: draw }), el("small", { text: "カタログの値を入れると、どの区分になるかを出す（設定ファイルには書かない）" })));
 }
+/** 衛星の種別の名前（satelliteKinds。書かなければ 光学・SAR・IR）。 */
+const satelliteKindNames = () => Array.isArray(state.satelliteKinds) && state.satelliteKinds.length
+  ? state.satelliteKinds.map((k) => (isObj(k) ? k.name : k)).filter((n) => typeof n === "string") : ["光学", "SAR", "IR"];
+/** 確度の初期値の 1 行: 種別は satelliteKinds、確度は確度の一覧（書かなければ既定の 3 つ）にあるもの。 */
+function checkDefaultConfidence(r, at, p) {
+  const same = (a, b) => a.normalize("NFKC").trim().toLowerCase() === b.normalize("NFKC").trim().toLowerCase();
+  const names = satelliteKindNames();
+  if (typeof r.kind === "string" && r.kind.normalize("NFKC").trim() !== "*" && !names.some((n) => same(n, r.kind)))
+    p.push(`${at}: 種別は satelliteKinds の名前（${names.join("・")}）か *`);
+  const labels = [...new Set([...confidenceLevels().map((c) => (isObj(c) ? c.label : c)).filter((c) => typeof c === "string"),
+    ...(state.observationVocabulary && Array.isArray(state.observationVocabulary.confidences) ? [] : ["確定", "推定", "不明"])])];
+  if (typeof r.level === "string" && r.level.trim() && !labels.includes(r.level.trim())) p.push(`${at}: 確度「${r.level}」は確度の一覧になし（${labels.join("・")}）`);
+}
 /** Every 確度 level written (observationVocabulary's and the stores' own; the defaults have no other keys). */
 function confidenceLevels() {
   const lists = [state.observationVocabulary && state.observationVocabulary.confidences,
@@ -2648,7 +2661,7 @@ const C = (k, l, o = {}) => ({ k, t: "color", l, ...o });
  * 行の表: cols は 1 行の欄（T・N・S・B・C・L・LINES）、more は行の「詳しく」で開く欄。
  * short: そのキーだけの行は値そのもので書く（"確実" = { "label": "確実" }）。
  * keyed: 値がオブジェクト（キー → 値）のときのキーの欄の名前。valueKey: そのほかがこのキーだけなら値そのものを書く。
- * anyKey: 文字列・配列だけの値をこのキーの値として読む（imagePatterns の "*"）。
+ * anyKey: 文字列・配列だけの値をこのキーの値として読む（imagePatterns の "*"）。soleAny: そのキーの行だけなら値そのもので書く。
  */
 const ROWS = (k, l, cols, o = {}) => ({ k, t: "rows", l, cols, ...o });
 /** 機密区分（classification）1 つ: 区分の名前か符号だけなら文字列、情報の種類も書けば { level, categories }。 */
@@ -2716,6 +2729,11 @@ const RESULT_FILE = O("resultFile", "採否の結果ファイル", [
 const CONFIDENCES = ROWS("confidences", "確度", [T("label", "名前", { req: true, ph: "推定" }), C("color", "色"), T("en", "英語の名前", { ph: "Probable" }),
   T("note", "説明"), T("code", "コード", { help: "通報の confidence.code（ほかのキーも confidence.キー名）" })],
   { short: "label", help: "上から順にフォームに出る。名前だけの行は文字列で書き出す。英語の名前は通報の confidence.en。既定の確定・推定・不明は Confirmed・Probable・Unknown" });
+/** 新規の記録の確度の初期値（同じ 2 か所の defaultConfidence）: センサーの種別ごと。「*」だけの行なら確度の名前だけで書き出す。 */
+const DEFAULT_CONFIDENCE = ROWS("defaultConfidence", "確度の初期値", [
+  T("kind", "センサーの種別", { req: true, ph: "*（すべて・ほかの種別）" }), T("level", "確度", { ph: "推定" })],
+{ keyed: "kind", valueKey: "level", anyKey: "*", soleAny: true, check: checkDefaultConfidence,
+  help: "新規の記録のフォームの確度の始まりの値。種別は 光学・SAR・IR など（satelliteKinds の名前）、* はほかの種別と種別の分からない画像。* の行だけならすべての画像で同じ。書かなければ「確度なし」" });
 /** 通報の項目（formats[].fields・columns）の選べる項目。 */
 const alertSourceList = () => [...new Set([...K.alertSources, ...K.alertListSources, ...K.alertPlaceSources, ...K.alertObjectSources.map((o) => o + ".属性名")])];
 const ALERT_FIELD_COLS = [
@@ -3011,7 +3029,7 @@ const SPEC = [
         N("refreshMinutes", "読み直しの間隔（分）", { min: 0.5, max: 1440, ph: "なし", help: "ほかの人の記録をこの間隔でも読み直す。書かなければ、画像の切り替え・記録を直すときだけ" }),
         B("rerunRulesOnAreaChange", "地域を直したら記録の属性ルールを動かす", { help: "既定 false。true で、地名・共有の関心地域の形・有効・用途をプラグインで変えたあと、まわりの記録を値を変えずに更新し、Esri の属性ルール（NAMED_AREA_OBJECTID など）を計算し直させる" }),
         L("kinds", "種別"), L("activities", "活動"),
-        CONFIDENCES, { k: "taxonomy", t: "taxonomy", l: "分類の木（taxonomy）", help: "この保存先だけの分類の木（書かなければ observationVocabulary・共有の分類テーブル）" },
+        CONFIDENCES, DEFAULT_CONFIDENCE, { k: "taxonomy", t: "taxonomy", l: "分類の木（taxonomy）", help: "この保存先だけの分類の木（書かなければ observationVocabulary・共有の分類テーブル）" },
         SRC("areas", "不可範囲・誤検出のレイヤー", K.roles.observationAreas, { where: false, help: "編集できるポリゴンレイヤー（記録と別のレイヤー）",
           extra: [B("softDelete", "削除は印だけ（softDelete）", { help: "既定 true" })] }),
         SRC("taxonomyTable", "共有の分類テーブル", K.roles.taxonomyTable, { where: false, extra: [
@@ -3037,7 +3055,7 @@ const SPEC = [
       field: O("observationVocabulary", "語彙", [
         { k: "taxonomy", t: "taxonomy", l: "分類の木", help: "大分類 ▸ 分類 ▸ … の木。名前だけの分類は文字列で書き出す" },
         L("kinds", "種別（taxonomy がないとき）"), L("activities", "既定の活動"),
-        CONFIDENCES,
+        CONFIDENCES, DEFAULT_CONFIDENCE,
         ROWS("specFields", "諸元の項目", SPEC_COLS(false), { short: "name", help: "全体（すべての分類・個体）の項目。大分類・分類ごとの項目は分類の木の「詳しく」の「諸元の項目」（上の項目を外すこともできる）" }),
         N("matchRadius", "同一候補の半径（m）"),
         N("lengthTolerance", "長さからの候補の許容（%）", { min: 1, max: 100, ph: "10", help: "新しい記録で測った長さと、分類体系の全長との差がこの割合までの分類・個体を「長さから:」に出す（既定 10）" }),
@@ -3940,7 +3958,8 @@ function rowsField(f, obj, commit) {
         const x = rowValue(f, r);
         if (key && x !== undefined) m[key] = x;
       }
-      if (isEmpty(m)) delete obj[f.k]; else obj[f.k] = m;
+      if (isEmpty(m)) delete obj[f.k];
+      else obj[f.k] = f.soleAny && Object.keys(m).length === 1 && f.anyKey in m ? m[f.anyKey] : m;
     } else {
       const list = rows.map((r) => rowValue(f, r)).filter((x) => x !== undefined);
       if (list.length) obj[f.k] = list; else delete obj[f.k];
@@ -5149,8 +5168,7 @@ function checkExport(it, at, p) {
   if (fmt === "json" && isObj(it.schema) && !JSON.stringify(it.schema).includes('"x-source":"requests"')) p.push({ warn: true, text: `${at}: スキーマに x-source: requests の配列がない（依頼が出ない）` });
   if (it.kind !== undefined) {
     // 種別: satelliteKinds の名前（書かなければ 光学・SAR・IR）、その配列、または 両方（すべて）。
-    const names = Array.isArray(state.satelliteKinds) && state.satelliteKinds.length
-      ? state.satelliteKinds.map((k) => (isObj(k) ? k.name : k)).filter((n) => typeof n === "string") : ["光学", "SAR", "IR"];
+    const names = satelliteKindNames();
     const given = Array.isArray(it.kind) ? it.kind : [it.kind];
     const odd = given.filter((k) => typeof k !== "string" || (!["両方", "すべて", "任意"].includes(k) && !names.some((n) => n.toLowerCase() === k.trim().toLowerCase())));
     if (odd.length) p.push(`${at}: kind は 両方 か satelliteKinds の名前（${names.join("・")}）`);

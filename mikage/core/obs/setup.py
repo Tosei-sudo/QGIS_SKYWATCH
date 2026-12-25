@@ -49,6 +49,7 @@ def store_vocabulary(config: Optional[ObservationStoreConfig], base: Observation
         kinds=list(config.kinds) if config.kinds else list(base.kinds),
         activities=list(config.activities) if config.activities else list(base.activities),
         confidences=list(config.confidences) if config.confidences else list(base.confidences),
+        first_confidence=config.first_confidence if config.first_confidence is not None else base.first_confidence,
         # A store's own activities without its own classification are offered for every class.
         taxonomy=list(config.taxonomy) if config.taxonomy else without_activities(base.taxonomy) if config.activities else list(base.taxonomy),
     )
