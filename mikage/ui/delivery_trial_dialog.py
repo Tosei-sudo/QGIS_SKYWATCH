@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
-from datetime import datetime
 from typing import Any, Optional
 
 from qgis.PyQt.QtCore import QPointF, QRect, QRectF, Qt, QTime
@@ -474,7 +473,7 @@ class DeliveryTrialDialog(QDialog):
         box.setObjectName("stop")
         line = _muted(box)
         edge = f"border-left: 4px solid {colour.name()};" if colour is not None else ""
-        box.setStyleSheet(f"QFrame#stop {{ border: 1px solid rgba({line.red()},{line.green()},{line.blue()},90); border-radius: 4px; {edge} }}")
+        theme.tint(box, f"QFrame#stop {{ border: 1px solid rgba({line.red()},{line.green()},{line.blue()},90); border-radius: 4px; {edge} }}")
         inside = QVBoxLayout(box)
         inside.setContentsMargins(8, 4, 8, 4)
         inside.setSpacing(1)
@@ -703,7 +702,7 @@ class DeliveryTrialDialog(QDialog):
             return
         level = classification.of_items("delivery-trial-csv", {self.flows[s.flow].level for s in self.shots})
         if not path:
-            day = datetime.fromtimestamp(self.start.ms() / 1000).strftime("%Y%m%d")
+            day = time_display.day_text(self.start.ms()).replace("-", "")
             path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), classification.file_name(f"delivery-trial_{day}.csv", level),
                                                   self.tr("CSV (*.csv)"))
         if not path:
