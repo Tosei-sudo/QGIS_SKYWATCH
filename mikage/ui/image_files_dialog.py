@@ -130,4 +130,6 @@ class ImageFilesDialog(QDialog):
 def choose_image_files(parent: Optional[QWidget], record, files: list[str], more: bool) -> Optional[list[str]]:
     """The images of a record the person chose to open; None when cancelled."""
     dialog = ImageFilesDialog(record.id, files, more, parent)
-    return dialog.chosen() if dialog.exec() == QDialog.DialogCode.Accepted else None
+    chosen = dialog.chosen() if dialog.exec() == QDialog.DialogCode.Accepted else None
+    dialog.deleteLater()
+    return chosen

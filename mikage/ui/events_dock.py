@@ -784,6 +784,7 @@ class EventsDock(PluginDock):
             self.reload(lambda: self.offer(anchor, items))
             return None
         menu = QMenu(anchor)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         chosen = self.chosen()
         listed = sorted(self.open_events(), key=lambda e: e is not chosen)
         for e in listed:

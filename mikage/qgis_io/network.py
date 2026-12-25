@@ -100,12 +100,15 @@ class _Job:
         self.error: Optional[BaseException] = None
         self.done = threading.Event()
 
+    def ask(self):
+        """The request itself. No QgsFeedback goes with it: one made in Python can stop QGIS for good (calm_cancel.py)."""
+        if self.body is None:
+            return QgsNetworkAccessManager.blockingGet(self.request, self.authcfg, True)
+        return QgsNetworkAccessManager.blockingPost(self.request, QByteArray(self.body), self.authcfg, True)
+
     def run(self) -> None:
         try:
-            if self.body is None:
-                self.reply = QgsNetworkAccessManager.blockingGet(self.request, self.authcfg, True)
-            else:
-                self.reply = QgsNetworkAccessManager.blockingPost(self.request, QByteArray(self.body), self.authcfg, True)
+            self.reply = self.ask()
         except BaseException as error:  # noqa: BLE001 (handed to the waiting thread)
             self.error = error
         finally:
@@ -200,6 +203,31 @@ def close_lines(wait_ms: int = 2000) -> None:
 atexit.register(close_lines)
 
 
+def answered(job: _Job, url: str, limit: int = 0, feedback=None):
+    """
+    What came back for `job` (off the main thread), made on a line kept for requests; Cancelled as soon as `feedback` is
+    called off, BusyError after `limit` ms (0: none). The wait is watched from here (QgsBlockingNetworkRequest's own
+    cancel could leave it waiting for good): quitting the line's thread ends the event loop QGIS waits in, and the
+    request is dropped with it (the line is not used again).
+    """
+    line = _take()
+    started = time.monotonic()
+    line.hand(job)
+    while not job.done.wait(0.05):
+        cancelled = feedback is not None and feedback.isCanceled()
+        if cancelled or limit > 0 and (time.monotonic() - started) * 1000 > limit:
+            _retire(line, quit_request=True)
+            if cancelled:
+                raise Cancelled()
+            raise BusyError(detail=f"{_address(url)}：{limit / 1000:g} 秒たっても応答なし")
+    _give_back(line)
+    if feedback is not None and feedback.isCanceled():
+        raise Cancelled()
+    if job.error is not None:
+        raise job.error
+    return job.reply
+
+
 #: Edit requests (applyEdits and the like) wait at least this long (ms).
 EDIT_TIMEOUT_MS = 180_000
 _EDITS = re.compile(r"/(applyEdits|addFeatures|updateFeatures|deleteFeatures)/?$", re.IGNORECASE)
@@ -241,12 +269,8 @@ REDIRECTS = (301, 302, 303, 307, 308)
 def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes] = None, limit_ms: Optional[int] = None,
           hops: int = 0, allowed: Optional[Callable[[str], bool]] = None) -> bytes:
     """
-    Makes a request (on a line kept for requests) and waits for its answer;
-    it stops as soon as the task running it is cancelled or it takes too
-    long. The wait is watched from here (QgsBlockingNetworkRequest's own
-    cancel could leave it waiting for good): quitting the line's thread ends
-    the event loop QGIS waits in, and the request is dropped with it (the
-    line is not used again).
+    Makes a request and waits for its answer (`answered`); it stops as soon
+    as the task running it is cancelled or it takes too long.
 
     A sign-in goes only where it is meant (2026-12-17): a request with one
     (an `iwa` portal's token in its headers, an authentication
@@ -289,21 +313,8 @@ def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes
         # Every redirect back here as an error (TooManyRedirectsError) with its Location: checked before it is followed.
         request.setMaximumRedirectsAllowed(0)
     job = _Job(request, authcfg, body)
-    line = _take()
-    started, sent = time.monotonic(), time.time()
-    line.hand(job)
-    while not job.done.wait(0.05):
-        cancelled = feedback is not None and feedback.isCanceled()
-        if cancelled or limit > 0 and (time.monotonic() - started) * 1000 > limit:
-            _retire(line, quit_request=True)
-            if cancelled:
-                raise Cancelled()
-            raise BusyError(detail=f"{_address(url)}：{limit / 1000:g} 秒たっても応答なし")
-    _give_back(line)
-    if feedback is not None and feedback.isCanceled():
-        raise Cancelled()
-    if job.error is not None:
-        raise job.error
+    sent = time.time()
+    answered(job, url, limit, feedback)
     target = redirect_target(job.reply, url)
     if target is not None:
         if hops >= MAX_REDIRECTS:

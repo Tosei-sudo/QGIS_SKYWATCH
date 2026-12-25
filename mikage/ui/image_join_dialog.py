@@ -118,4 +118,6 @@ def ask_join(records: Sequence[Any], joined: Callable[[str], Optional[ImageJoin]
              parent: Optional[QWidget] = None) -> Optional[list[Any]]:
     """The scenes to join, as ticked in the window; None when cancelled."""
     dialog = ImageJoinDialog(records, joined, where, files, parent)
-    return dialog.chosen() if dialog.exec() == QDialog.DialogCode.Accepted else None
+    chosen = dialog.chosen() if dialog.exec() == QDialog.DialogCode.Accepted else None
+    dialog.deleteLater()
+    return chosen

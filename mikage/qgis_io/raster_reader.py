@@ -4,13 +4,16 @@ reading a raster layer's pixels away from its renderer (in a task, in any
 thread): the observation dock's image gaps (画像の欠け), the 画像補正's
 histogram and group range, 着色's histogram, クイックパンシャープン.
 
-QGIS 3.34's `dataProvider().clone()` of a GDAL layer, once the clone has
-read pixels, keeps the file open (and its .ovr) after the clone and the
-layer are both gone, until QGIS closes: the clone's GDAL handles are kept for
-the layer's provider to use again, and never closed (found by the Windows
-check of the 2026-12-16 sequence audit: on Windows a file open cannot be
-deleted, renamed nor replaced, so an image closed in MIKAGE kept its local
-copy from being deleted and its broken pyramid from being replaced).
+QGIS 3.34's `dataProvider().clone()`, once it has read pixels, keeps the
+file open (and its .ovr) after the layer is gone, until QGIS closes: unlike
+QGIS's other clones it is not Python's, and nothing ever deletes it (found by
+the Windows check of the 2026-12-16 sequence audit: on Windows a file open
+cannot be deleted, renamed nor replaced, so an image closed in MIKAGE kept its
+local copy from being deleted and its broken pyramid from being replaced).
+Even one that never reads does so now and then: it takes over a file that a
+drawing of the layer has just left for the next one (a turned map's spare
+copies: one image in ten or so stayed open, 2026-12-26). `copied` makes a
+clone Python's.
 
 `reader(layer)` (`reader_later`: when first read) makes a new provider from the layer's source, with what the
 layer's provider was told beyond its source (no-data values, the provider's
@@ -23,6 +26,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication
 from qgis.core import QgsDataProvider, QgsProject, QgsProviderRegistry, QgsRasterDataProvider, QgsRasterLayer
 
@@ -37,6 +41,14 @@ def everyones(provider: QgsRasterDataProvider) -> QgsRasterDataProvider:
     if provider.thread() is not main:
         provider.moveToThread(main)
     return provider
+
+
+def copied(provider: QgsRasterDataProvider) -> QgsRasterDataProvider:
+    """QGIS's own copy of a provider (main thread), deleted when Python lets go of it, in any thread."""
+    copy = provider.clone()
+    if not sip.ispyowned(copy):
+        sip.transferback(copy)
+    return copy
 
 
 def no_data_of(provider: QgsRasterDataProvider) -> list[tuple]:
@@ -60,7 +72,7 @@ def give_no_data(provider: Optional[QgsRasterDataProvider], kept: list[tuple]) -
 
 def reader(layer: QgsRasterLayer) -> QgsRasterDataProvider:
     """A provider of the layer's pixels of its own (Python owns it: its file closed when it is let go of)."""
-    return _made(layer)() or layer.dataProvider().clone()
+    return _made(layer)() or copied(layer.dataProvider())
 
 
 def reader_later(layer: QgsRasterLayer) -> Callable[[], Optional[QgsRasterDataProvider]]:
@@ -69,7 +81,7 @@ def reader_later(layer: QgsRasterLayer) -> Callable[[], Optional[QgsRasterDataPr
     stopped the screen for each image added: 40–130 ms, 2026-12-22); that gives None when it cannot be opened.
     """
     if layer.providerType() != "gdal":
-        clone = layer.dataProvider().clone()
+        clone = copied(layer.dataProvider())
         return lambda: clone
     return _made(layer)
 

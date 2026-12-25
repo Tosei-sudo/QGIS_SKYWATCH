@@ -539,6 +539,7 @@ class CatalogDock(
         """
         view = view or self.table
         menu = QMenu(view)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)  # (one for every right-click otherwise stays)
         for key in ("open", "record", "zoom", None, "copy", "folder", "external", "externals", "layer", "similar", "event", None,
                     "join", "unjoin"):
             if key is None:

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional, Sequence
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
@@ -290,6 +291,8 @@ class OpenWorkDialog(QDialog):
         self._update()
 
         def then(ok: bool = True) -> None:
+            if sip.isdeleted(self):  # (closed meanwhile: nothing waits for it any more)
+                return
             self.busy = False
             if ok:
                 self.rows = [r for r in self.rows if r.image_id != x.image_id]

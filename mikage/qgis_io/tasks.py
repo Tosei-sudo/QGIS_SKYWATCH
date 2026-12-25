@@ -18,10 +18,12 @@ import sys
 import threading
 import time
 import traceback
+import weakref
 from typing import Any, Callable, Optional
 
 from qgis.core import Qgis, QgsApplication, QgsFeedback, QgsMessageLog, QgsTask
-from qgis.PyQt.QtCore import QEventLoop, QTimer
+from qgis.PyQt import sip
+from qgis.PyQt.QtCore import QEventLoop, QThread, QTimer
 
 from ..core import audit, errors, together
 from ..core.esri import EsriError
@@ -94,6 +96,13 @@ class FunctionTask(QgsTask):
         #: The progress last shown, and when (PROGRESS_EVERY).
         self._shown = -1.0
         self._shown_at = 0.0
+        #: Which of QGIS's tasks runs the work: this one, or the one that stands in for it (_StandIn); None: not begun.
+        self._by: Optional[QgsTask] = None
+        self._begin_lock = threading.Lock()
+        #: Answered (`finished`): what comes later is not told again.
+        self._over = False
+        #: Cancelled while another task runs its work.
+        self._stop = False
 
     # Called by the work.
     def progress(self, percent: float) -> None:
@@ -110,21 +119,55 @@ class FunctionTask(QgsTask):
         if percent == self._shown:
             return
         self._shown, self._shown_at = percent, now
-        self.setProgress(percent)
+        try:
+            self.setProgress(percent)
+        except RuntimeError:  # (as in isCanceled)
+            pass
 
     def check(self) -> None:
         """Raises Cancelled when the person cancelled."""
         if self.isCanceled():
             raise Cancelled()
 
+    def isCanceled(self) -> bool:
+        try:
+            return self._stop or super().isCanceled()
+        except RuntimeError:  # (QGIS is through with this one: its work runs in another's place)
+            return self.feedback.isCanceled()
+
     def cancel(self) -> None:
         self.feedback.cancel()
+        if isinstance(self._by, _StandIn) and not self._over:
+            # (Its work is under way there: the answer comes once it has stopped.)
+            self._stop = True
+            return
+        self._end()
+
+    def _end(self) -> None:
         try:
             super().cancel()
         except RuntimeError:
             pass  # already ended and deleted by the task manager
 
     def run(self) -> bool:
+        return self.begin(self)
+
+    def begin(self, by: QgsTask) -> bool:
+        """The work, run by the first of QGIS's tasks that comes to it (this one or a _StandIn), and by no other."""
+        with self._begin_lock:
+            if self._by is not None or self._over:
+                return True
+            self._by = by
+        return self._run()
+
+    def begun(self) -> bool:
+        return self._by is not None or self._over
+
+    def wait_ended(self, ms: int) -> None:
+        """Waits for the work under way to stop (on the main thread; its answer is not told by then)."""
+        (self._by or self).waitForFinished(ms)
+
+    def _run(self) -> bool:
         _current.task = self
         try:
             self.result = self._work(self)
@@ -151,6 +194,21 @@ class FunctionTask(QgsTask):
             _current.task = None
 
     def finished(self, ok: bool) -> None:
+        self.ended(self, ok)
+
+    def ended(self, by: QgsTask, ok: bool) -> None:
+        """One of QGIS's tasks for the work is over: told when it is the one that ran it (or none did: cancelled)."""
+        if self._over or self._by is not by and (self._by is not None or by is not self):
+            return
+        self._over = True
+        self._answer(ok)
+        if by is not self:
+            self._end()  # (QGIS still has this one in its list)
+            for other in [s for s in _stand_ins if s.task is self]:  # (one that was lost as well)
+                _stand_ins.discard(other)
+                other.cancel()
+
+    def _answer(self, ok: bool) -> None:
         global _answering
         started = time.perf_counter()
         _answering += 1
@@ -183,6 +241,28 @@ class FunctionTask(QgsTask):
                 QgsMessageLog.logMessage(f"{self.description()}: 結果の表示先が閉じられていたため表示せず", LOG_TAG, Qgis.MessageLevel.Info)
         except Exception:  # noqa: BLE001 (a failing callback is logged, never taken down with QGIS)
             QgsMessageLog.logMessage(f"{self.description()}: 結果の表示で失敗\n{traceback.format_exc()}", LOG_TAG, Qgis.MessageLevel.Critical)
+
+
+class _StandIn(QgsTask):
+    """Runs the work of a task QGIS has lost (_look_after)."""
+
+    def __init__(self, task: FunctionTask):
+        flags = QgsTask.Flag.CancelWithoutPrompt
+        for name in ("Hidden", "Silent"):  # (the task itself is still in the status bar's list. Hidden: QGIS 3.26+)
+            flags = flags | getattr(QgsTask.Flag, name, flags)
+        super().__init__(task.description(), flags)
+        self.task = task
+
+    def run(self) -> bool:
+        return self.task.begin(self)
+
+    def finished(self, ok: bool) -> None:
+        _stand_ins.discard(self)
+        self.task.ended(self, ok)
+
+
+#: Kept until they are over (_running has the tasks they stand in for).
+_stand_ins: set[_StandIn] = set()
 
 
 #: A task's result shown on the main thread for at least this long (ms) is told in the log (the screen stops meanwhile).
@@ -282,7 +362,7 @@ def release_tasks() -> None:
             task.error = task.error or "取消"
             task.finished(False)
         else:
-            QgsApplication.taskManager().addTask(task)
+            _add(task)
 
 
 def holding() -> bool:
@@ -327,8 +407,72 @@ def run_task(description: str, work: Callable[[FunctionTask], Any], done: Option
         if len(_after_answer) == 1:
             QTimer.singleShot(0, _hand_over)
     else:
-        QgsApplication.taskManager().addTask(task)
+        _add(task)
     return task
+
+
+#: A task that waits this long (ms) though QGIS has a thread free for it is lost (a free one takes it at once).
+LOST_MS = 1000
+#: The tasks to be looked after, each with when (time.monotonic), the next first; the one timer for all of them.
+_to_look: list[tuple[float, weakref.ref]] = []
+_look_timer: Optional[QTimer] = None
+
+
+def _add(task: FunctionTask) -> None:
+    QgsApplication.taskManager().addTask(task)
+    _look_later(task)
+
+
+def _look_later(task: FunctionTask) -> None:
+    global _look_timer
+    _to_look.append((time.monotonic() + LOST_MS / 1000, weakref.ref(task)))
+    if _look_timer is None:
+        _look_timer = QTimer()
+        _look_timer.setSingleShot(True)
+        _look_timer.timeout.connect(_look)
+    if not _look_timer.isActive():
+        _look_timer.start(LOST_MS)
+
+
+def _look() -> None:
+    """The tasks whose time has come looked after, and the timer set for the next (no timer while none waits)."""
+    now = time.monotonic()
+    due = [task for at, task in _to_look if at <= now]
+    _to_look[:] = [(at, task) for at, task in _to_look if at > now]
+    for task in due:
+        _look_after(task())
+    if _to_look and _look_timer is not None:
+        _look_timer.start(max(1, int((_to_look[0][0] - now) * 1000) + 1))
+
+
+def _look_no_more() -> None:
+    """Nothing is looked after any more (the plugin is unloaded: its timers go with it)."""
+    global _look_timer
+    _to_look.clear()
+    if _look_timer is not None:
+        _look_timer.stop()
+        _look_timer = None
+
+
+def _look_after(task: Optional[FunctionTask]) -> None:
+    """
+    A task QGIS has lost is run by another in its place. QGIS 3.34's task manager, told that a task began or ended, takes
+    back from its threads the runnable it kept for that one, though it was deleted as its work ended: when a new task's
+    runnable has come to lie at the same address and no thread has taken it up yet, that one is taken back and deleted,
+    and its task stays queued for good. Under load one task in several thousand (2026-12-26; `_hand_over` keeps it from
+    the most likely case only): the records' sending waited behind such a one, and none was sent until QGIS was started
+    again.
+    """
+    if task is None or task not in _running or task.begun() or sip.isdeleted(task) or task.status() != QgsTask.TaskStatus.Queued:
+        return
+    at_work = sum(1 for t in QgsApplication.taskManager().tasks() if t.status() == QgsTask.TaskStatus.Running)
+    if at_work < QThread.idealThreadCount():
+        QgsMessageLog.logMessage(f"{task.description()}: QGIS の中で始まらないままになっていたため、改めて開始",
+                                 LOG_TAG, Qgis.MessageLevel.Info, notifyUser=False)
+        stand_in = _StandIn(task)
+        _stand_ins.add(stand_in)
+        QgsApplication.taskManager().addTask(stand_in)
+    _look_later(task)  # (it may be lost too)
 
 
 def _hand_over() -> None:
@@ -344,7 +488,7 @@ def _hand_over() -> None:
             task.error = task.error or "取消"
             task.finished(False)
         else:
-            QgsApplication.taskManager().addTask(task)
+            _add(task)
 
 
 class WaitFailed(RuntimeError):
@@ -400,6 +544,7 @@ def cancel_all(wait_ms: int = 5000) -> int:
     `wait_ms` in all for them to stop (the plugin is unloaded: its docks and
     the local store go next, #88). The number cancelled.
     """
+    _look_no_more()
     held = set(_held) | set(_after_answer)
     _held.clear()
     _after_answer.clear()
@@ -418,5 +563,5 @@ def cancel_all(wait_ms: int = 5000) -> int:
         if not task.waited:
             # (Once: QGIS's wait begins with the task's start, told only once, and a second wait never ended.)
             task.waited = True
-            task.waitForFinished(left)
+            task.wait_ended(left)
     return len(tasks)

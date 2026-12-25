@@ -236,7 +236,7 @@ def test_recording_takes_each_image_it_goes_to(plugin):
     assert gate is not None and [x.image_id for x in gate.rows] == [first.id] and dock.pending is None
     assert gate.release_button.isEnabled() and gate.check_button.isEnabled()
     gate._do("release")
-    assert wait_for(lambda: not gate.isVisible() and not work.rows)
+    assert wait_for(lambda: dock.open_work_dialog() is None and not work.rows)
     dock.map_clicked(139.7, 35.6, None)
     assert wait_for(lambda: {r["attributes"]["IMAGE_ID"] for r in work.rows} == {"A"})
 

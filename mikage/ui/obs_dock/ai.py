@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from qgis.PyQt.QtCore import QTimer
+from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QCursor
 from qgis.PyQt.QtWidgets import QInputDialog, QMenu
 
@@ -535,6 +535,7 @@ class AiPart:
     def _ask_continue(self, tag: str) -> None:
         """「継続…」 of a new result: the things it may be, in a menu under the pointer."""
         menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         menu.setToolTipsVisible(True)
         self._fill_continue(menu, tag)
         self._continue_menu = menu

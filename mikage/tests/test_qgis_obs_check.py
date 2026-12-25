@@ -17,6 +17,7 @@ from mikage.qgis_io.prefs import observations as obs_prefs  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_alerts import plugin  # noqa: E402,F401
 from mikage.tests.test_qgis_handover import _setup  # noqa: E402
+from mikage.ui.obs_check_dialog import CheckDialog  # noqa: E402
 
 
 def _own_row(work, image_id: str):
@@ -51,6 +52,8 @@ def test_check_shows_what_was_found_and_finishes_from_its_window(plugin):
     assert dialog.note.endswith("理由: 2 隻並んで停泊")
     dialog.accept()
     assert wait_for(lambda: _own_row(work, image.id)["STATUS"] == "完了")
+    # Closed, the window is gone (2026-12-26: one for every image stayed with the dock).
+    assert wait_for(lambda: not dock.findChildren(CheckDialog)) and dock.check_dialog() is None
 
 
 def test_nothing_found_finishes_without_a_window(plugin):
@@ -77,6 +80,35 @@ def test_nothing_found_finishes_without_a_window(plugin):
     assert [k.get("result") for a, k in seen if a[:2] == ("assignment", "obs-check")] == ["ok"]
     assert wait_for(lambda: "注意なしで担当を完了" in dock.status.text() and "クリック記録を止めた" in dock.status.text())
     assert not dock.active
+
+
+def test_who_asks_for_a_check_under_way_is_told_how_it_ends(plugin):
+    """
+    2026-12-26: 「点検して完了」 pressed in the window of the 担当 not closed (OpenWorkDialog) while the same image's 点検 was
+    under way: the window waited for good, its buttons off.
+    """
+    p, iface, dock, tmp_path = plugin
+    fake, work, _ = _setup(p, tmp_path, mode="exclusive")
+    dock.set_active(True)
+    image = dock.book.current
+    assert wait_for(lambda: _own_row(work, image.id) is not None and dock.assignment_bar.check_button.isVisible())
+    dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
+    mine, told = dock.assignment_bar.holder(), []
+    dock.check_assignment(mine, then=lambda: told.append("first"))
+    assert mine.image_id in dock._checking()
+    window = dock.ask_open_work([mine], "leave", image)
+    window.accepted.connect(lambda: told.append("window"))
+    window.check_button.click()
+    assert window.busy and not told
+    assert wait_for(lambda: dock.open_work_dialog() is None)
+    assert told == ["first", "window"] and _own_row(work, image.id)["STATUS"] == "完了"
+    assert not dock._check_followers
+    # One that does not end well.
+    dock._checking().add(image.id)
+    dock.check_assignment(mine, then=lambda: told.append("完了"), cancelled=lambda: told.append("取消"))
+    dock._told_too(image.id, None, None)[1]()
+    assert told == ["first", "window", "取消"]
+    dock._checking().discard(image.id)
 
 
 def test_looking_over_only_shows_the_window_and_leaves_it_open(plugin):
@@ -149,7 +181,7 @@ def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
     # Nothing found: 完了 without the 点検 window (tsudo 2026-12-07).
     assert dock.check_dialog() is None
     # 完了 written: the window closes, the dock goes on to the image asked for, 「クリック記録」 stopped.
-    assert wait_for(lambda: _own_row(work, first.id)["STATUS"] == "完了" and not leave.isVisible())
+    assert wait_for(lambda: _own_row(work, first.id)["STATUS"] == "完了" and dock.open_work_dialog() is None)
     assert wait_for(lambda: dock.book.current.id == "A" and not dock.active)
 
 
@@ -183,7 +215,7 @@ def test_an_assignment_without_ones_records_is_left_freely_and_given_back_at_the
     gate = dock.open_work_dialog()
     assert gate is not None and "a.tif で記録する前に" in gate.lead.text() and gate.release_button.isEnabled()
     gate._do("release")
-    assert wait_for(lambda: _own_row(work, first.id) is None and not gate.isVisible())
+    assert wait_for(lambda: _own_row(work, first.id) is None and dock.open_work_dialog() is None)
     assert wait_for(lambda: dock.active and _own_row(work, "A") is not None)
 
 
@@ -200,7 +232,7 @@ def test_handing_over_closes_it_too(plugin):
     gate = dock.open_work_dialog()
     assert gate is not None and dock.book.current.id == first.id
     gate.hand_chosen("佐藤")
-    assert wait_for(lambda: work.rows[0]["attributes"]["ASSIGNEE"] == "佐藤" and not gate.isVisible())
+    assert wait_for(lambda: work.rows[0]["attributes"]["ASSIGNEE"] == "佐藤" and dock.open_work_dialog() is None)
     # Then on to the image asked for; 「すべて継続」 there takes it.
     assert wait_for(lambda: dock.book.current.id == "A")
     dock.carry_all()

@@ -6,6 +6,7 @@ the map not painted; the list filled in one go, its buttons painted (no
 widget per row) and answering a click as the tool buttons did; the flows and
 the classification worked out once per showing.
 """
+import gc
 from types import SimpleNamespace
 
 import pytest
@@ -162,6 +163,22 @@ def test_the_list_is_filled_in_one_go_and_its_flows_worked_out_once(plugin, monk
     dock.class_filter = ["船舶"]
     dock.render()
     assert dock.table.rowCount() == 1 and "該当する記録なし" in dock.table.item(0, 0).text()
+
+
+def test_the_list_drawn_again_and_again_leaves_nothing_of_its_cells_in_python(plugin):
+    """2026-12-26: what Python kept for each cell stayed after the cell was deleted (one image after another for a day)."""
+    p, iface, dock, layers, _ = plugin
+    _many(dock, 40)
+    gc.collect()
+    before, held = sum(type(o) is QTableWidgetItem for o in gc.get_objects()), []
+    for _ in range(8):
+        dock.render()
+        held.append([QTableWidgetItem("x") for _ in range(400)])  # (the places of the cells deleted taken by others)
+    held.clear()
+    gc.collect()
+    assert dock.table.item(3, 1) is not None and dock.table.rowCount() == 45
+    # (At most each row's last cell, asked for by its buttons.)
+    assert sum(type(o) is QTableWidgetItem for o in gc.get_objects()) - before <= 8 * 45 + 1
 
 
 def test_the_rows_buttons_are_painted_as_the_tool_buttons_were_and_answer_a_click(plugin):

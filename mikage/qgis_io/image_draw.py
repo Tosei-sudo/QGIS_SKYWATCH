@@ -358,8 +358,7 @@ _all: "weakref.WeakSet[Files]" = weakref.WeakSet()
 class Files:
     """
     A layer's image opened several times over, for the parts read at once, kept between drawings: GDAL keeps in memory
-    what each has read. Those of a drawing called off come back as they end. Each opens the file for itself (not a copy
-    of the layer's provider: QGIS keeps the files of those open after the layer is gone, see raster_reader.py).
+    what each has read. Those of a drawing called off come back as they end. Each opens the file for itself.
     """
 
     def __init__(self):
@@ -386,7 +385,7 @@ class Files:
                 one.follow(make, provider)
             while len(self._free) < free and len(self._names) < most:
                 self._names.add(self._next)
-                self._free[self._next] = Opened(make, provider.clone())
+                self._free[self._next] = Opened(make, raster_reader.copied(provider))
                 self._next += 1
 
     def free(self) -> list:

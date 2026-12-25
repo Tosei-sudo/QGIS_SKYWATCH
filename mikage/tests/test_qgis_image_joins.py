@@ -197,6 +197,8 @@ def test_the_records_the_scenes_had_move_onto_the_joined_image_when_asked(plugin
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda _p, title, text, *a: asked.append(text) or QMessageBox.StandardButton.Yes))
     dock.choose([rows["T-1"], rows["T-2"]])
     dock.join_chosen()
+    # (A group T-1 may be there from an earlier test: the move itself is waited for.)
+    assert wait_for(lambda: [o.image_id for o in book.store.find(RecordQuery(ids=("r-2",)))] == ["T-1"])
     assert wait_for(lambda: QgsProject.instance().layerTreeRoot().findGroup("T-1") is not None)
     assert len(asked) == 1 and "観測記録 1 件・不可範囲 0 件" in asked[0]
     [moved] = book.store.find(RecordQuery(ids=("r-2",)))

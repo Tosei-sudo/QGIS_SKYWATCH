@@ -13,16 +13,17 @@ from typing import Optional
 
 from qgis.core import (
     QgsArcGisRestContext, QgsArcGisRestUtils, QgsBlockingNetworkRequest, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature,
-    QgsFeatureRequest, QgsField, QgsFields, QgsGeometry, QgsJsonUtils, QgsProject, QgsRasterLayer, QgsVectorLayer, QgsWkbTypes,
+    QgsFeatureRequest, QgsField, QgsFields, QgsGeometry, QgsJsonUtils, QgsNetworkReplyContent, QgsProject, QgsRasterLayer,
+    QgsVectorLayer, QgsWkbTypes,
 )
-from qgis.PyQt.QtCore import QByteArray, QUrl, QVariant
-from qgis.PyQt.QtNetwork import QNetworkRequest
+from qgis.PyQt.QtCore import QUrl, QVariant
+from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
 from ..core import sign_in
 from ..core.esri import EsriError
-from ..core.gp import FeatureInput, GpError, GpOutput
+from ..core.gp import FeatureInput, GpCancelled, GpError, GpOutput
 from . import network, settings
-from .tasks import current_feedback
+from .tasks import Cancelled, current_feedback
 from .webmap_io import _attribute
 
 WEB_MERCATOR = QgsCoordinateReferenceSystem("EPSG:3857")
@@ -65,28 +66,47 @@ def http(method: str, url: str, body: Optional[bytes], headers: dict, feedback=N
     raise GpError(code="E104", detail=f"{url.split('?', 1)[0]}：転送が {network.MAX_REDIRECTS} 回を超えた")
 
 
+class _Job(network._Job):
+    """A request as network.py makes them, and DELETE."""
+
+    def __init__(self, method: str, request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes]):
+        super().__init__(request, authcfg, (body or b"") if method == "POST" else None)
+        self.method = method
+
+    def ask(self):
+        if self.method != "DELETE":
+            return super().ask()
+        blocking = QgsBlockingNetworkRequest()
+        blocking.setAuthCfg(self.authcfg)
+        blocking.deleteResource(self.request)
+        return QgsNetworkReplyContent(blocking.reply())
+
+
 def _once(method: str, url: str, body: Optional[bytes], headers: dict, authcfg: Optional[str], feedback) -> tuple:
     """One request (Qt following redirects to the same origin only): (status, headers, body, where it was redirected or None)."""
     request = QNetworkRequest(QUrl(url))
     for name, value in headers.items():
         request.setRawHeader(name.encode(), value.encode())
     request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute, QNetworkRequest.RedirectPolicy.SameOriginRedirectPolicy)
-    blocking = QgsBlockingNetworkRequest()
-    if authcfg:
-        blocking.setAuthCfg(authcfg)
-    if method == "GET":
-        error = blocking.get(request, True, feedback)
-    elif method == "POST":
-        error = blocking.post(request, QByteArray(body or b""), True, feedback)
-    elif method == "DELETE":
-        error = blocking.deleteResource(request, feedback)
-    else:
+    if method not in ("GET", "POST", "DELETE"):
         raise GpError(f"{method} には非対応")
-    reply = blocking.reply()
+    job = _Job(method, request, authcfg, body)
+    if network.on_main_thread():
+        # (A Processing run QGIS keeps there: QGIS waits itself, able to ask for a password meanwhile.)
+        job.run()
+        if job.error is not None:
+            raise job.error
+    else:
+        try:
+            # (Called off already, it is the server that is told so: sent all the same.)
+            network.answered(job, url, 0, None if feedback is None or feedback.isCanceled() else feedback)
+        except Cancelled:
+            raise GpCancelled() from None
+    reply = job.reply
     status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
-    if error != QgsBlockingNetworkRequest.ErrorCode.NoError and not isinstance(status, int):
+    if not isinstance(status, int) and reply.error() != QNetworkReply.NetworkError.NoError:
         # No answer at all; the message may repeat the address with a token in its query.
-        detail = re.sub(r"\?\S*", "", blocking.errorMessage())
+        detail = re.sub(r"\?\S*", "", reply.errorString())
         raise GpError(code="E101", detail=f"{url.split('?', 1)[0]}{'：' + detail if detail else ''}")
     try:
         target = network.redirect_target(reply, url)

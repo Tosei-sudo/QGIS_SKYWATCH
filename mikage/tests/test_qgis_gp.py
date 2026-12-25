@@ -22,9 +22,10 @@ from qgis.core import (  # noqa: E402
 )
 
 from mikage.core.config import parse_config_text  # noqa: E402
-from mikage.core.gp import GpClient, GpError, GpOutput  # noqa: E402
+from mikage.core.gp import GpCancelled, GpClient, GpError, GpOutput  # noqa: E402
 from mikage.processing_provider import gp_algorithm  # noqa: E402
 from mikage.qgis_io import gp_io  # noqa: E402
+from mikage.qgis_io.tasks import current_feedback, run_task  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 
 TOOLS = "/arcgis/rest/services/Tools/GPServer"
@@ -53,6 +54,7 @@ class Server:
     def __init__(self):
         self.asked = []
         self.polls = 0
+        self.go = threading.Event()
         owner = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -81,11 +83,16 @@ class Server:
             def do_POST(self):  # noqa: N802
                 self.answer("POST")
 
+            def do_DELETE(self):  # noqa: N802
+                self.answer("DELETE")
+
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.root = f"http://127.0.0.1:{self.httpd.server_port}"
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
     def route(self, method, path, body, root):
+        if path == "/slow":
+            self.go.wait(20)
         if path == TOOLS:
             return 200, {}, {"tasks": ["Buffer"], "serviceDescription": "道具"}
         if path == f"{TOOLS}/Buffer":
@@ -121,6 +128,7 @@ class Server:
         return 404, {}, {"title": "なし"}
 
     def close(self):
+        self.go.set()
         self.httpd.shutdown()
         self.httpd.server_close()
 
@@ -163,6 +171,29 @@ def test_requests_through_qgis_answer_even_on_errors(server):
     assert status == 200 and json.loads(body)["tasks"] == ["Buffer"] and server.asked[-1][2] == {"f": "json"}
     with pytest.raises(GpError, match="接続不可"):
         gp_io.http("GET", "http://127.0.0.1:9/x?token=secret", None, {})
+
+
+def test_a_run_called_off_stops_its_request_and_still_tells_the_server(server):
+    """In a task (the dialog). No QgsFeedback made in Python goes with a request: it could stop QGIS for good (2026-12-26)."""
+    seen = []
+
+    def work(_task):
+        try:
+            gp_io.http("GET", f"{server.root}/slow", None, {})
+        except GpCancelled:
+            seen.append(current_feedback().isCanceled())
+        for method in ("POST", "DELETE"):
+            seen.append(gp_io.http(method, f"{server.root}/ogc/jobs/7", None, {"x-a": "1"})[0])
+        try:
+            gp_io.http("PUT", f"{server.root}/slow", None, {})
+        except GpError:
+            seen.append("PUT")
+
+    task = run_task("実行", work)
+    assert wait_for(lambda: server.asked)
+    task.cancel()
+    assert wait_for(lambda: len(seen) == 4) and seen == [True, 200, 200, "PUT"]
+    assert [(m, p, h.get("x-a")) for m, p, _b, h in server.asked[1:]] == [("POST", "/ogc/jobs/7", "1"), ("DELETE", "/ogc/jobs/7", "1")]
 
 
 def test_a_layers_features_in_both_forms():
