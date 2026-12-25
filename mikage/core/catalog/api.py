@@ -18,6 +18,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         unmet, versions_text,
     )
     from .images import find_images, FolderImages, patterns_for
+    from .map_icons import common_sign, icon_places, IconPlace, IMAGE_SIGN, OPTICAL_SIGN, RADAR_SIGN, sign_of, THERMAL_SIGN
     from .opened import OpenedImage, OpenedImages
     from .paths import folder_key, path_mappings_of, PathError, PathMapping, PathRewrite, possible_places, resolve_path, rewrites_of
     from .query import CatalogSearch, time_text
@@ -50,4 +51,5 @@ __all__ = [
     "sensor_kind", "sensor_list", "sensors_named", "SENSOR_SEPARATOR", "sensor_words_of",
     "ALL_LABEL", "catalog_entries", "CatalogEntry", "entry_columns", "has_file", "image_key", "lookup_order", "merge_records", "RecordMerger",
     "unmet", "versions_text",
+    "common_sign", "icon_places", "IconPlace", "IMAGE_SIGN", "OPTICAL_SIGN", "RADAR_SIGN", "sign_of", "THERMAL_SIGN",
 ]

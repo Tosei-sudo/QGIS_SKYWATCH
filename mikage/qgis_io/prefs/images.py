@@ -51,6 +51,18 @@ def set_footprint_style(style: str) -> None:
     set_pref("catalog/footprints", style if style in FOOTPRINT_STYLES else "outline")
 
 
+def group_icons() -> bool:
+    """
+    「重なったアイコンをまとめる」 (tsudo 2026-12-25: 「クラスタリングを外せるようにもしておいて」): the icons at the middle of the
+    footprints put together where they overlap, with how many they are. On unless turned off.
+    """
+    return pref("catalog/groupIcons") != "0"
+
+
+def set_group_icons(on: bool) -> None:
+    set_pref("catalog/groupIcons", "1" if on else "0")
+
+
 def close_previous() -> bool:
     """
     「前の画像を閉じる」 (tsudo, 2026-11-10: looking through images one after

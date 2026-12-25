@@ -37,6 +37,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
+from qgis.core import QgsProject
 from qgis.gui import QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QStringListModel, Qt, QTimer
 from qgis.PyQt.QtWidgets import (
@@ -463,7 +464,14 @@ class CatalogDock(
         self.footprint_box.setToolTip(self.tr("地図上の画像の範囲（フットプリント）の表示\n"
                                               "塗りつぶし: 範囲を薄く塗る\n"
                                               "枠だけ: 塗らずに枠線だけ（画像 ID は範囲の上端に）\n"
-                                              "非表示: 地図に出さない（「地図で選択」のクリックは効く）"))
+                                              "非表示: 中心のアイコンも含めて地図に出さない（「地図で選択」のクリックは効く）"))
+        # The icons at the footprints' middle (tsudo 2026-12-25, ui/catalog_icons.py).
+        self.group_icons = QCheckBox(self.tr("重なったアイコンをまとめる"))
+        self.group_icons.setToolTip(self.tr("フットプリントの中心のアイコン（光学・SAR・IR）が重なるとき、1 つにまとめて件数を表示。"
+                                            "オフにすると画像ごとに 1 つずつ表示（PC ごとに記憶）"))
+        self.group_icons.setChecked(image_prefs.group_icons())
+        self.group_icons.setEnabled(self.footprint_box.currentData() != "hidden")
+        self.group_icons.toggled.connect(self.set_group_icons)
         self.footprint_box.currentIndexChanged.connect(lambda _i: self.set_footprint_style(self.footprint_box.currentData()))
         holder = QWidget()
         holder.setLayout(buttons)
@@ -491,18 +499,26 @@ class CatalogDock(
         footprint_row.addWidget(self.footprint_box)
         footprint_row.addStretch(1)
         options.addWidget(footprints)
+        options.addWidget(self.group_icons)
         # 「ENVI と連携」 (tsudo 2026-12-22, qgis_io/external_auto.py): the images MIKAGE opens handed to that program too.
         self.link_boxes = LinkBoxes()
         self.link_boxes.changed.connect(self._summarize_options)
         options.addWidget(self.link_boxes)
         self.body.addWidget(self.options_fold)
-        for check in (self.close_previous, self.zoom_opened, self.match_crs):
+        for check in (self.close_previous, self.zoom_opened, self.match_crs, self.group_icons):
             check.toggled.connect(self._summarize_options)
         for box in (self.orientation_box, self.footprint_box):
             box.currentIndexChanged.connect(self._summarize_options)
         self._summarize_options()
 
         self.overlay: Optional[FootprintOverlay] = None
+        #: Images opened or closed: their icons go and come once the layers are all there.
+        self._opened_timer = QTimer(self)
+        self._opened_timer.setSingleShot(True)
+        self._opened_timer.setInterval(0)
+        self._opened_timer.timeout.connect(self._mark_opened)
+        QgsProject.instance().layersAdded.connect(self._layers_changed)
+        QgsProject.instance().layersRemoved.connect(self._layers_changed)
         self.tool = FootprintTool(self.canvas, self._picked)
         self.draw_tool = DrawTool(self.canvas, self.set_drawn)
         # Another map tool chosen: the buttons pop up.
@@ -544,6 +560,8 @@ class CatalogDock(
             parts.append(self.orientation_box.currentText())
         if self.footprint_box.currentData() != "outline":
             parts.append(self.footprint_box.currentText())
+        if not self.group_icons.isChecked():
+            parts.append(self.tr("アイコンをまとめない"))
         parts += self.link_boxes.on_texts()
         self.options_fold.set_summary("・".join(parts))
 
@@ -710,6 +728,12 @@ class CatalogDock(
         self.buttons["pick"].setChecked(False)
         self.draw_button.setChecked(False)
         self.draw_tool.remove()
+        self._opened_timer.stop()
+        for signal in (QgsProject.instance().layersAdded, QgsProject.instance().layersRemoved):
+            try:
+                signal.disconnect(self._layers_changed)
+            except (TypeError, RuntimeError):
+                pass
         try:
             self.orienter.said.disconnect(self._orienter_said)
         except (TypeError, RuntimeError):
