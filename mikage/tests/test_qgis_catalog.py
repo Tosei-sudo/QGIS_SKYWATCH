@@ -16,7 +16,7 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.core import QgsProject, QgsSettings  # noqa: E402
+from qgis.core import QgsProject, QgsRectangle, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QPoint, Qt, QTimer  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
@@ -151,6 +151,8 @@ def test_search_list_footprints_and_sorting(plugin):
     dock.table.sortByColumn(3, Qt.SortOrder.DescendingOrder)
     assert [r.id for r in dock.records] == ["C", "B", "A"]
     # The footprints are drawn; a click on the map chooses (Ctrl adds), and the list follows.
+    # (The map close to C: the footprints of A and B fill it, so only C has an icon to click.)
+    iface.canvas.setExtent(QgsRectangle(139.69, 35.59, 139.76, 35.66))
     assert dock.overlay is not None and dock.overlay.all.numberOfVertices() > 0
     dock._picked(139.72, 35.62, 0.001, False)
     assert [r.id for r in dock.chosen()] == ["C"]
@@ -271,6 +273,7 @@ def test_the_footprints_filled_as_outlines_or_hidden(plugin):
     # Outlines unless chosen otherwise.
     assert dock.footprint_box.currentData() == "outline" and image_prefs.footprint_style() == "outline"
     searched(dock)
+    iface.canvas.setExtent(QgsRectangle(139.69, 35.59, 139.76, 35.66))
     overlay = dock.overlay
     assert overlay.style == "outline"
     assert overlay.all.numberOfVertices() > 0 and overlay.all.fillColor().alpha() == 0
@@ -414,7 +417,6 @@ def test_the_polygon_shows_while_it_is_drawn(plugin):
     double click. The corners clicked and the shape up to the mouse show now,
     and the double click closes it on its last release (the map does not move).
     """
-    from qgis.core import QgsRectangle
     from qgis.gui import QgsMapMouseEvent
     from qgis.PyQt.QtCore import QEvent, QPoint
 
@@ -466,7 +468,7 @@ def test_the_polygon_shows_while_it_is_drawn(plugin):
 
 def test_an_area_drawn_is_saved_and_chosen_again_later(plugin, monkeypatch):
     """tsudo 2026-11-19: the area drawn kept, and chosen from 「保存した範囲」 for later searches."""
-    from qgis.core import QgsPointXY, QgsRectangle
+    from qgis.core import QgsPointXY
     from mikage.ui.catalog_parts import saved_areas as saved_part
 
     p, iface, folder, fake, _ = plugin
@@ -934,7 +936,7 @@ def test_close_previous_closes_the_images_opened_before_once_the_next_are_open(p
 
 def test_the_map_goes_to_the_images_opened_all_of_them_when_several(plugin, monkeypatch):
     """tsudo 2026-11-10: opening from the catalog moves and zooms the map to the opened files (the box around all of them)."""
-    from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsRectangle
+    from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform
     from mikage.core.catalog.search import record_of
 
     p, iface, folder, fake, _ = plugin
@@ -1388,8 +1390,6 @@ def test_the_free_word_box_of_a_catalog_with_keyword_fields(plugin, tmp_path):
 
 
 def _in_view(iface, box) -> bool:
-    from qgis.core import QgsRectangle
-
     from mikage.qgis_io.geometry import to_wgs84
 
     view = to_wgs84(iface.canvas.mapSettings().destinationCrs()).transformBoundingBox(iface.canvas.extent())

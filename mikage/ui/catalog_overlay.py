@@ -13,20 +13,31 @@ the footprints' top so the image's middle stays clear), 'hidden' (no
 footprints; picking by a click still works, the area drawn stays as a
 frame).
 
+At the middle of each footprint an icon says the kind of the image's sensor (tsudo 2026-12-25; ui/catalog_icons.py), seen
+where the map shows so wide an area that the footprints are a few pixels; a click on it picks its images. 'hidden' hides
+the icons too.
+
 Drawn again when the map's CRS changes (「投影法を画像に合わせる」 puts the map
 in an image's UTM): rubber bands and labels keep map coordinates.
 """
 from __future__ import annotations
 
+import math
 from typing import Callable, Optional, Sequence
 
 from qgis.core import QgsGeometry, QgsPointXY, QgsRectangle, QgsWkbTypes
 from qgis.gui import QgsMapCanvas, QgsMapTool, QgsRubberBand
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QCoreApplication, Qt
 from qgis.PyQt.QtGui import QColor
 
+from ..core.catalog.api import IMAGE_SIGN
 from ..qgis_io.geometry import WGS84, clip_to_map, from_wgs84, map_point, place_of, rings_geometry
+from .catalog_icons import CHOSEN_SCALE, RADIUS, FootprintIcons
 from .plan_overlay import LabelItem
+
+
+def tr(text: str) -> str:
+    return QCoreApplication.translate("Mikage", text)
 
 
 def _band(canvas: QgsMapCanvas, stroke: str, width: int, fill: QColor, z: float, dash=None) -> QgsRubberBand:
@@ -48,26 +59,41 @@ STYLES = ("fill", "outline", "hidden")
 
 
 class FootprintOverlay:
-    def __init__(self, canvas: QgsMapCanvas, style: str = "fill"):
+    def __init__(self, canvas: QgsMapCanvas, style: str = "fill", grouped: bool = True):
         self.canvas = canvas
         self.all = _band(canvas, "#2563eb", 1, _FILLS["all"], 950)
         self.chosen = _band(canvas, "#f59e0b", 3, _FILLS["chosen"], 952)
         self.reference = _band(canvas, "#dc2626", 2, _FILLS["reference"], 951, Qt.PenStyle.DashLine)
         self.area = _band(canvas, "#16a34a", 2, _FILLS["area"], 949, Qt.PenStyle.DashLine)
+        self.icons = FootprintIcons(canvas, grouped)
         self._labels: list = []
+        #: The view of the icons (FootprintIcons.view) the labels were put for: those beside a small footprint's icon move with the scale.
+        self._labels_view: Optional[tuple] = None
+        self._signs: list[str] = []
         self._geometries: list[Optional[QgsGeometry]] = []
         self._reference: Optional[QgsGeometry] = None
         self._chosen: tuple[list, list] = ([], [])
         self._area_rings: Optional[Sequence] = None
         self.style = style if style in STYLES else "fill"
         self._fill()
+        self.icons.setVisible(self.style != "hidden")
         canvas.destinationCrsChanged.connect(self._crs_changed)
+        canvas.extentsChanged.connect(self._view_changed)
+        canvas.rotationChanged.connect(self._view_changed)
+
+    def _view_changed(self, *_args) -> None:
+        """The map zoomed or turned: the chosen footprints' labels put by their icons as they are now."""
+        try:
+            if self._labels and self._labels_view != self.icons.view():
+                self._put_labels()
+        except RuntimeError:  # (QGIS closing)
+            pass
 
     def _crs_changed(self) -> None:
         """Everything drawn again in the map's new CRS."""
         try:
             chosen = self._chosen
-            self.show(self._geometries, self._reference)
+            self.show(self._geometries, self._reference, self._signs)
             self.choose(*chosen)
             self.show_area(self._area_rings)
         except RuntimeError:
@@ -90,14 +116,35 @@ class FootprintOverlay:
             return
         self.style = style
         self._fill()
+        self.icons.setVisible(self.style != "hidden")
         chosen = self._chosen
-        self.show(self._geometries, self._reference)
+        self.show(self._geometries, self._reference, self._signs)
         self.choose(*chosen)
         self.area.update()
 
-    def show(self, geometries: Sequence[Optional[QgsGeometry]], reference: Optional[QgsGeometry] = None) -> None:
-        """Draws the footprints of the list (WGS 84; None for an image without one) and the image compared with."""
+    def set_signs(self, signs: Sequence[str]) -> None:
+        """The signs of the images' icons (core/catalog/map_icons.py), by row: their kinds known now."""
+        self._signs = list(signs)
+        self.icons.set_signs(self._signs)
+
+    def set_opened(self, rows: Sequence[int]) -> None:
+        """The images opened: their middle stays clear (no icon)."""
+        self.icons.set_opened(rows)
+        self._put_labels()
+
+    def set_grouped(self, grouped: bool) -> None:
+        """「重なったアイコンをまとめる」."""
+        self.icons.set_grouped(grouped)
+        self._put_labels()
+
+    def show(self, geometries: Sequence[Optional[QgsGeometry]], reference: Optional[QgsGeometry] = None,
+             signs: Sequence[str] = ()) -> None:
+        """
+        Draws the footprints of the list (WGS 84; None for an image without one), their icons (`signs`; a picture when not
+        given) and the image compared with.
+        """
         self._geometries = list(geometries)
+        self._signs = list(signs) or [IMAGE_SIGN] * len(self._geometries)
         self._reference = reference
         drawn = self.style != "hidden"
         self.all.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
@@ -107,35 +154,62 @@ class FootprintOverlay:
         self.reference.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         if reference is not None and drawn:
             self._put(self.reference, reference)
+        self.icons.show_images(self._geometries if drawn else [], self._signs)
         self.choose([], [])
 
     def choose(self, indexes: Sequence[int], labels: Sequence[str]) -> None:
         """Marks the chosen footprints with their labels (kept, not drawn, while hidden)."""
         self._chosen = (list(indexes), list(labels))
         self.chosen.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
+        if self.style != "hidden":
+            for i in self._chosen[0]:
+                g = self._geometry(i)
+                if g is not None:
+                    self._put(self.chosen, g)
+        self.icons.choose(self._chosen[0])
+        self._put_labels()
+
+    def _geometry(self, row: int) -> Optional[QgsGeometry]:
+        return self._geometries[row] if 0 <= row < len(self._geometries) else None
+
+    def _put_labels(self) -> None:
+        """
+        The chosen images' ids: just above the footprint's top corner (the image's middle stays clear), in its middle when
+        filled; above its icon where that would cover the id, one for the images of an icon (「A ほか 2 件」).
+        """
         for item in self._labels:
             self.canvas.scene().removeItem(item)
         self._labels = []
+        self._labels_view = self.icons.view()
         if self.style == "hidden":
             return
         crs = self.canvas.mapSettings().destinationCrs()
-        for i, label in zip(indexes, labels):
-            g = self._geometries[i] if 0 <= i < len(self._geometries) else None
-            if g is None:
+        beside: dict = {}
+        for i, label in zip(*self._chosen):
+            g = self._geometry(i)
+            if g is None or not label:
                 continue
-            self._put(self.chosen, g)
-            if not label:
+            outline = self.style == "outline"
+            c = g.pointOnSurface().asPoint()
+            p = _top_vertex(g, crs) if outline else map_point(crs, c.x(), c.y())
+            if p is None:
                 continue
-            if self.style == "outline":
-                # Just above the footprint's top corner: the image's middle stays clear.
-                p = _top_vertex(g, crs)
-                if p is not None:
-                    self._labels.append(LabelItem(self.canvas, p, label, "#111111", False, offset_y=-6))
+            icon = self.icons.icon_of(i)
+            if icon is not None and not (outline and self._clear_of(p, icon)):
+                beside.setdefault(icon, []).append(label)
             else:
-                c = g.pointOnSurface().asPoint()
-                p = map_point(crs, c.x(), c.y())
-                if p is not None:
-                    self._labels.append(LabelItem(self.canvas, p, label, "#111111", False))
+                self._labels.append(LabelItem(self.canvas, p, label, "#111111", False, offset_y=-6 if outline else 0))
+        for icon, labels in beside.items():
+            text = labels[0] if len(labels) == 1 else tr("{id} ほか {n} 件").format(id=labels[0], n=len(labels) - 1)
+            # (Higher over a count, at the icon's top right.)
+            above = -(RADIUS * CHOSEN_SCALE + (12 if len(icon.rows) > 1 else 8))
+            self._labels.append(LabelItem(self.canvas, self.icons.point_of(icon), text, "#111111", False, offset_y=above))
+
+    def _clear_of(self, top: QgsPointXY, icon) -> bool:
+        """Whether a footprint's top is out of its icon (chosen), so that the id over it is not covered (on a turned map, beside it)."""
+        at, middle = (self.icons.toCanvasCoordinates(p) for p in (top, self.icons.point_of(icon)))
+        up = middle.y() - at.y()
+        return up >= RADIUS * CHOSEN_SCALE + (6 if len(icon.rows) > 1 else 2) or math.hypot(up, middle.x() - at.x()) >= 5 * RADIUS
 
     @property
     def labels(self) -> list:
@@ -161,6 +235,15 @@ class FootprintOverlay:
         hits = [(g.area(), i) for i, g in enumerate(self._geometries) if g is not None and g.intersects(point)]
         return min(hits)[1] if hits else None
 
+    def rows_at(self, lon: float, lat: float, tolerance: float) -> list[int]:
+        """The images a click picks: all those of the icon there, else the one whose footprint is under it (`at`)."""
+        p = map_point(self.canvas.mapSettings().destinationCrs(), lon, lat)
+        rows = self.icons.rows_at(p) if p is not None else []
+        if rows:
+            return rows
+        row = self.at(lon, lat, tolerance)
+        return [row] if row is not None else []
+
     def show_area(self, rings: Optional[Sequence]) -> None:
         """The area drawn for the search (its rings; green, dashed); None hides it."""
         self._area_rings = rings
@@ -173,12 +256,14 @@ class FootprintOverlay:
 
     def remove(self) -> None:
         self.clear()
-        for band in (self.all, self.chosen, self.reference, self.area):
-            self.canvas.scene().removeItem(band)
-        try:
-            self.canvas.destinationCrsChanged.disconnect(self._crs_changed)
-        except (TypeError, RuntimeError):
-            pass
+        for item in (self.all, self.chosen, self.reference, self.area, self.icons):
+            self.canvas.scene().removeItem(item)
+        for signal, slot in ((self.canvas.destinationCrsChanged, self._crs_changed), (self.canvas.extentsChanged, self._view_changed),
+                             (self.canvas.rotationChanged, self._view_changed)):
+            try:
+                signal.disconnect(slot)
+            except (TypeError, RuntimeError):
+                pass
 
 
 def _top_vertex(g: QgsGeometry, crs) -> Optional[QgsPointXY]:
