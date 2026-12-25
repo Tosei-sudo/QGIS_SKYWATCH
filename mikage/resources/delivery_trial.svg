@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 入手時間の試算: a ground station's dish, and a clock -->
+  <path d="M3 6 A 11 11 0 0 0 17 20 Z" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.8" stroke-linejoin="round"/>
+  <line x1="10" y1="13" x2="16" y2="7" stroke="#1d4ed8" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="16.5" cy="6.5" r="2" fill="#f59e0b"/>
+  <path d="M8 18 L4 29 H14 L11 20" fill="#e2e8f0" stroke="#1d4ed8" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="23.5" cy="22.5" r="7.5" fill="#ffffff" stroke="#c2410c" stroke-width="2"/>
+  <path d="M23.5 18 V22.5 H27" fill="none" stroke="#c2410c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

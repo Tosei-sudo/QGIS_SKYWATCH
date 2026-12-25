@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from .orbit import RAD, Orbit, dot, ecef_of, norm, sub, up_of
 from .output import local_text
@@ -218,14 +218,10 @@ class Route:
     steps: tuple[ProcessStep, ...]
 
 
-def routes_of(network: DownlinkNetwork, sat: Any, system: str, without: Iterable[tuple] = ()) -> list[Route]:
-    """
-    A satellite's (SatelliteSpec's) stations with their steps; empty: 下ろせる地上局なし. `without`: the (SAT_ID, STATION_ID)
-    pairs left out (the ones unticked in 「入手時間の試算」).
-    """
-    left_out = set(without)
+def routes_of(network: DownlinkNetwork, sat: Any, system: str) -> list[Route]:
+    """A satellite's (SatelliteSpec's) stations with their steps; empty: 下ろせる地上局なし."""
     return [Route(station, link, tuple(network.steps_of(sat.satId, system, station.id, sat.kind_name)))
-            for station, link in network.links_of(sat.satId, system) if (sat.satId, station.id) not in left_out]
+            for station, link in network.links_of(sat.satId, system)]
 
 
 def _way(contact: float, route: Route, long: bool) -> Way:
@@ -257,15 +253,14 @@ def deliver(imaged: float, routes: Sequence[Route], contacts: Optional[Contacts]
 
 
 def add_deliveries(ops: Sequence[Any], sats: Sequence[Any], network: DownlinkNetwork, system_of: Callable[[Any], str],
-                   without: Iterable[tuple] = (), progress: Optional[Callable[[float], None]] = None) -> set[int]:
+                   progress: Optional[Callable[[float], None]] = None) -> set[int]:
     """
     Tells each opportunity (Opportunity.delivery) when its picture would be registered; the satellites (their places in
     `sats`) that have a station to use. `system_of`: the system a satellite is ordered through (core/request's
     route.system_names).
     """
     contacts: dict[tuple, Contacts] = {}
-    without = set(without)
-    routes = {s: routes_of(network, sat, system_of(sat) or "", without) for s, sat in enumerate(sats)}
+    routes = {s: routes_of(network, sat, system_of(sat) or "") for s, sat in enumerate(sats)}
     ordered = sorted(ops, key=lambda o: o.time)
     for n, op in enumerate(ordered):
         if progress and n % 50 == 0:

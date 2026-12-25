@@ -623,6 +623,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 ```
 
 4. 参照で公開しているなら、`publish_service.py publish` で上書き公開する（足した列は、公開し直すまで MIKAGE から見えない）
+5. ダッシュボード用のビューを使っているなら、`dashboard_views_oracle.sql` を流し直す（`VW_PLAN_HISTORY`・`VW_PLAN_REQUEST_DAY`・`VW_PLAN_FIXED_POINT` がチームを `TEAM_ID` で引き、いまの名前で出す。[ダッシュボード](arcgis-dashboards.md)）
 
 `assign_ids.py` がすること（ArcGIS Pro の Python、データ所有者の .sde。何度実行してもよく、2 回目からは足りないものだけ）:
 
@@ -639,6 +640,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - 名前の横の ID は MIKAGE が書くたびに入れる。ダッシュボードの共有の相手（`SHARED_WITH`）は、次に共有を変えたとき・チームを改名したときに入る
 - ArcGIS Pro で依頼などのチームを直すときは、名前だけでなく `TEAM_ID` も直す（空にすれば名前で判定する）。ID が残っていると ID のほうが勝つ。もう一度 `assign_ids.py` を実行すると、名前と ID が違う行を一覧に出す。ArcGIS Pro だけで直す通報の条件は、名前だけ直せばよい（MIKAGE は今ある名前を先に見る。ID は次の `assign_ids.py` で名前に合わせる）
 - ArcGIS Pro でチームの名前を変えても、紐付けは切れない（MIKAGE では今の名前で出る）。ほかの表に書いてある名前の列もそろえるなら、MIKAGE の「チーム…」で変える
+- ArcGIS のダッシュボードが表（`TBL_REQUEST_HISTORY` など）を直接読むと、書いたときの名前が出る。いまの名前で数えるなら、ダッシュボード用のビューを使う
 
 ## 地上局・処理の工程の表を足す
 
@@ -648,7 +650,8 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 2. [`assign_ids.py`](#衛星とモードの-id-を振る) を実行する。衛星に `SAT_ID` が振られ（地上局の紐付けは衛星を `SAT_ID` で指す）、地上局・工程の行を足したときに `GS-000001`・`STEP-000001` の形の番号を振る仕組みができる
 3. `publish_service.py publish` で上書き公開する（新しい表のレイヤー番号は 65〜67）
 4. 設定ファイルに `groundStations`（`url` が 65、`links` が 66、`steps` が 67）と、`satelliteCatalogs` の `fields` に `"satId": "SAT_ID"` を足す。前の書き方（座標の配列）は使えないので、その地上局は次の手順で入れ直す
-5. `tools/satellite_editor.html` で、地上局・下ろせる衛星とシステム・処理の工程を入れる
+5. `tools/satellite_editor.html` で入れる: 左上の「地上局」で地上局と、システムごとの下ろせる地上局。1 機だけ違うなら、その衛星の「下ろせる地上局」で選ぶ。「処理の工程」で画像化処理・システム間転送・検疫などの標準と長めの分
+6. QGIS の「入手時間の試算…」で、衛星ごとの流れが思ったとおりかを確かめる
 
 - システムごとの紐付けの行は、`requestExports` の `system` と、衛星カタログの衛星システム（`SAT_SYSTEM`）で決まる
 - `groundStations` を書くまで、撮像計画の一覧に「登録見込み」の列は出ない

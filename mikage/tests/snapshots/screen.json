@@ -81,6 +81,12 @@
      "checkable": false,
      "icon": "moving_targets.svg:136b0fc88daf"
     },
+    {
+     "text": "入手時間の試算…",
+     "name": "SatObsDeliveryTrialAction",
+     "checkable": false,
+     "icon": "delivery_trial.svg:b265d7af1aef"
+    },
     "-",
     {
      "text": "雲量マップ",
@@ -691,6 +697,7 @@
   "位置ずらしの解除",
   "使い方（ヘルプ）…",
   "依頼の承認…",
+  "入手時間の試算…",
   "分担…",
   "分類体系の取り込み…",
   "分類体系の編集",
@@ -1414,7 +1421,8 @@
     "  QPushButton 「CSV で保存」",
     "  QPushButton 「撮像範囲を移動」",
     "  QPushButton 「予定・通知…」",
-    "  QPushButton 「この撮像で SAR シミュレーション」"
+    "  QPushButton 「この撮像で SAR シミュレーション」",
+    "  QPushButton 「入手時間の試算…」"
    ]
   },
   "SatObsRequests": {

@@ -63,6 +63,9 @@ KINDS: dict[str, tuple[str, str]] = {
     "satellite": ("TBL_SATELLITE", "衛星カタログ"),
     "sensor": ("TBL_SENSOR_MODE", "センサーモード"),
     "satelliteMode": ("TBL_SATELLITE_MODE_LINK", "衛星とモードの紐付け"),
+    "groundStation": ("TBL_GROUND_STATION", "地上局"),
+    "stationLink": ("TBL_GROUND_STATION_LINK", "地上局の紐付け"),
+    "processStep": ("TBL_PROCESS_STEP", "処理の工程"),
     "alias": ("TBL_SATELLITE_ALIAS", "衛星名の対応表"),
     "request": ("TBL_IMAGING_REQUEST", "撮像依頼台帳"),
     "requestHistory": ("TBL_REQUEST_HISTORY", "撮像依頼の出力履歴"),
@@ -116,6 +119,11 @@ RELATIONS: list[tuple[tuple[str, str], tuple[str, str]]] = [
     # 衛星とモードの紐付け (core/plan/modes.py, 2026-12-25): the modes a satellite has, by the two's IDs.
     (("satelliteMode", "satellite"), ("satellite", "satId")),
     (("satelliteMode", "mode"), ("sensor", "modeId")),
+    # 地上局と処理の工程 (core/plan/stations.py, 2026-12-25): the satellites that can use a station, a step's satellite and station.
+    (("stationLink", "station"), ("groundStation", "id")),
+    (("stationLink", "satellite"), ("satellite", "satId")),
+    (("processStep", "satellite"), ("satellite", "satId")),
+    (("processStep", "station"), ("groundStation", "id")),
     (("observation", "namedAreaObjectId"), ("namedArea", OBJECT_ID)),
 ]
 
@@ -207,6 +215,11 @@ def esri_tables(config: Any) -> list[Table]:
     for x in getattr(c, "sensor_catalogs", []) or []:
         add("sensor", x.label, x)
     add("satelliteMode", "", getattr(c, "satellite_modes", None))
+    stations = getattr(c, "ground_stations", None)
+    if stations is not None:
+        add("groundStation", "", stations.table)
+        add("stationLink", "", stations.links)
+        add("processStep", "", stations.steps)
     for x in getattr(c, "satellite_aliases", []) or []:
         add("alias", x.label, x)
     for x in getattr(c, "request_stores", []) or []:
@@ -546,13 +559,13 @@ def _sql_message(error: Exception) -> str:
 
 def read_esri(client: Any, table: Table, where: str = "", shape: bool = False, limit: int = DEFAULT_TABLE_LIMIT,
               token: Optional[str] = None, cancelled: Optional[Callable[[], bool]] = None, pushed: Sequence[str] = (),
-              key: Optional[tuple[str, Sequence[str]]] = None, notes: Optional[list[str]] = None, fields: Optional[set[str]] = None,
-              cache_minutes: float = 0) -> tuple[list[Column], list[list[Any]]]:
+              key: Optional[tuple[Callable[[Sequence[str]], str], Sequence[str]]] = None, notes: Optional[list[str]] = None,
+              fields: Optional[set[str]] = None, cache_minutes: float = 0) -> tuple[list[Column], list[list[Any]]]:
     """
     The columns and rows of an Esri table (the settings file's condition and
     `where` both apply). What core/analysis_plan.py lets the server leave
-    out: `pushed` (Esri WHERE texts), `key` (a field and its values as Esri
-    literals: only those rows) and `fields` (the columns read, as `fold`
+    out: `pushed` (Esri WHERE texts), `key` (values as Esri literals, and the
+    condition some of them make: only those rows) and `fields` (the columns read, as `fold`
     writes them; the object id always; None for all). When the server refuses them, the
     table is read without them ("fallback" in `notes`). Answers within
     `cache_minutes` come from core/analysis_cache.py ("cache:<seconds>" in
@@ -620,7 +633,7 @@ def read_esri(client: Any, table: Table, where: str = "", shape: bool = False, l
     return columns, rows
 
 
-def _esri_features(client: Any, table: Table, info: Any, clauses: Sequence[str], key: Optional[tuple[str, Sequence[str]]],
+def _esri_features(client: Any, table: Table, info: Any, clauses: Sequence[str], key: Optional[tuple[Callable[[Sequence[str]], str], Sequence[str]]],
                    token: Optional[str], geometry: bool, limit: int, cancelled: Optional[Callable[[], bool]],
                    names: Optional[Sequence[str]] = None, cache_minutes: float = 0,
                    notes: Optional[list[str]] = None) -> list[dict[str, Any]]:
@@ -649,14 +662,13 @@ def _esri_features(client: Any, table: Table, info: Any, clauses: Sequence[str],
     if key is None:
         return query(" AND ".join(clauses) or "1=1")
     from .analysis_plan import CHUNK
-    name, values = key
+    among, values = key
     out: dict[Any, dict[str, Any]] = {}
     oid = info.object_id_field
     for start in range(0, len(values), CHUNK):
         if cancelled and cancelled():
             raise EsriError("取消")
-        chunk = ", ".join(values[start:start + CHUNK])
-        for i, f in enumerate(query(" AND ".join(list(clauses) + [f"{name} IN ({chunk})"]))):
+        for i, f in enumerate(query(" AND ".join([*clauses, among(values[start:start + CHUNK])]))):
             a = f.get("attributes") or {}
             # A value of two requests may match the same row (a server that compares text in any case).
             out[a[oid] if a.get(oid) is not None else ("row", start, i)] = f

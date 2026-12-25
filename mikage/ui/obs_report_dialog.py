@@ -28,6 +28,7 @@ from ..core.obs.api import Observation
 from ..core.obs.api import ReportOptions, ReportSelection, marked_report, report_file_name, report_level
 from ..core.obs.api import kind_of, path_of, thing_title
 from ..qgis_io.geometry import from_wgs84
+from ..qgis_io.layer_reach import shown_only
 from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.tasks import error_text
 from .docks import save_text
@@ -105,7 +106,8 @@ class ReportMap:
         self.settings = settings
         self.job = QgsMapRendererParallelJob(settings)
         self.job.finished.connect(self._finished)
-        self.job.start()
+        with shown_only(settings):
+            self.job.start()
 
     def _finished(self) -> None:
         job, self.job = self.job, None

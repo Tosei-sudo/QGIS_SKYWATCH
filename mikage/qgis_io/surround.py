@@ -37,7 +37,7 @@ from qgis.PyQt.QtGui import QColor, QPixmap, QPolygonF, QTransform
 from qgis.PyQt.QtWidgets import QGraphicsPixmapItem
 
 from ..core import surround as math
-from . import qsettings
+from . import layer_reach, qsettings
 from .basemap_layer import PROPERTY as BASE_MAP
 from .preload import LOG_TAG
 
@@ -261,7 +261,8 @@ class Surround(QObject):
         # after 10,000 new objects, hundreds of moves later). Memory ran out, and no layer was drawn any more.
         held = weakref.ref(job)
         job.finished.connect(lambda: self._finished(picture, held(), then))
-        job.start()
+        with layer_reach.shown_only(settings):
+            job.start()
 
     def _finished(self, picture: _Picture, job, then) -> None:
         if job is None:

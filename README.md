@@ -84,7 +84,7 @@ mikage/
   tests/     pytest（architecture.py が依存のきまり、snapshots/screen.json が画面の写し、feature_harness.py が機能ごとの小さな組み立て）
 tools/
   config_builder.html  設定ファイル作成ツール（ブラウザで開く）
-  satellite_editor.html  衛星・センサーモード・その紐付け・別名のテーブルの編集ツール（ブラウザで開く。設定ファイルを読み込む）
+  satellite_editor.html  衛星・センサーモード・その紐付け・別名・地上局・処理の工程のテーブルの編集ツール（ブラウザで開く。設定ファイルを読み込む）
   osm_buildings.html   OSM 建物 3D 作成ツール（ブラウザで開く。OSM の建物から見通しの建物の表に入れるファイルを作る。docs/arcgis-setup.md）
   arcgis/              ArcGIS でテーブルを作り、ポータルに公開するスクリプト（docs/arcgis-setup.md）・ダッシュボード用のビュー（docs/arcgis-dashboards.md）・統合データ分析（mikage-analysis）に渡す表の定義（export_schema.py）
   audit_check.py       監査ログの送り先のフォルダの欠け・書き換えの点検（python tools/audit_check.py <フォルダ>）

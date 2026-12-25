@@ -1,0 +1,393 @@
+"""
+見えている範囲だけを描く: a web service's layer (背景地図, 関心地域の地図サービス) in another CRS than the map's, WGS 84 or Web
+Mercator on a UTM map, is asked for what the map shows and not for the whole earth.
+
+QGIS works out where a layer is to be drawn by carrying the map's view into the layer's CRS and back. When the view's
+lower left corner comes out east of its upper right one, it takes the view to cross the 180th meridian and goes on with
+−180 … 180° (QgsMapRendererJob::reprojectToLayerExtent; in Web Mercator x runs from one end to the other there, with the
+same result): the layer is drawn around the whole earth at the map's scale, in pieces of 2000 × 2000 pixels, hundreds to
+thousands of them one after the other. The drawing does not end, and every such layer is missing at once. Around Tokyo
+(UTM 54N, 1900 × 1000 pixels) it begins at about 1 : 13,000,000; near the meridian, or away from the zone's own part of
+the earth, at larger scales too, and sooner when the map is turned (measured on 3.34.4, 2026-12-25). The layer's extent
+does not limit it: `arcgismapserver` has QGIS ignore it.
+
+QGIS draws a layer in the map's own CRS over the view and nothing else. So while a drawing is prepared (the layers'
+renderers are made, each with a copy of its layer's pipe, in the main thread as it starts) such a layer is said to be in
+the map's CRS, with a projector of MIKAGE's in its pipe that carries the pixels over from the layer's real one
+(`ShownProjector`); right after, the layer is as it was. Only a layer that would be drawn over more than TOO_MUCH times the
+view is drawn so. A canvas gives no signal before it prepares a drawing; the timer it does so by is watched instead
+(`LayerReach`).
+"""
+from __future__ import annotations
+
+import math
+from contextlib import contextmanager
+from typing import Optional
+
+import numpy as np
+from qgis.core import (
+    Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsMapSettings, QgsMessageLog, QgsPointXY,
+    QgsRasterDataProvider, QgsRasterInterface, QgsRasterLayer, QgsRasterProjector, QgsRectangle,
+)
+from qgis.PyQt import sip
+from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
+
+from .preload import LOG_TAG
+from .raster_block import new_block
+
+#: The layers drawn so: pictures from a web service (ArcGIS のマップサービス, WMS・WMTS・XYZ).
+PROVIDERS = {"arcgismapserver", "wms"}
+#: A layer QGIS would draw over more than this many times the view is drawn over the view alone (at the scales people work
+#: at, 1.1 on its own UTM zone, 1.3 at most).
+TOO_MUCH = 1.5
+#: Points across a piece looked at to see whether it crosses the 180th meridian (a side per this many).
+STEPS = 8
+#: Projections whose x is a multiple of the longitude.
+STRAIGHT = {"merc", "webmerc", "eqc", "cea", "mill"}
+
+_BACK = Qgis.TransformDirection.Reverse
+
+
+def _finite(box: QgsRectangle) -> bool:
+    return not box.isNull() and all(math.isfinite(v) for v in (box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()))
+
+
+# ---- how far QGIS would draw a layer ----------------------------------------------------------------------
+
+def _asked(view: QgsRectangle, to_map: QgsCoordinateTransform) -> Optional[QgsRectangle]:
+    """Where QGIS draws a layer (its CRS to the map's: `to_map`), but for the layer's extent; None: without any limit."""
+    try:
+        there = to_map.transformBoundingBox(view, _BACK)
+        if to_map.sourceCrs().isGeographic():
+            low = to_map.transform(QgsPointXY(view.xMinimum(), view.yMinimum()), _BACK)
+            high = to_map.transform(QgsPointXY(view.xMaximum(), view.yMaximum()), _BACK)
+            if low.x() > high.x():
+                there = QgsRectangle(-180, there.yMinimum(), 180, there.yMaximum())
+        elif to_map.destinationCrs().isGeographic() and not QgsRectangle(-180, -90, 180, 90).contains(view):
+            return None
+        back = to_map.transformBoundingBox(there)
+    except QgsCsException:
+        return None
+    return back if _finite(back) else None
+
+
+def times(settings: QgsMapSettings, layer: QgsRasterLayer) -> float:
+    """How many times the view QGIS would draw the layer over."""
+    view = settings.visibleExtent()
+    if view.isEmpty():
+        return 0.0
+    to_map = QgsCoordinateTransform(layer.crs(), settings.destinationCrs(), settings.transformContext())
+    # (As QGIS carries extents: without asking the person for a transformation's grid file.)
+    to_map.setBallparkTransformsAreAppropriate(True)
+    drawn = _asked(view, to_map)
+    if not layer.ignoreExtents():
+        try:
+            own = to_map.transformBoundingBox(layer.extent())
+        except QgsCsException:
+            return 0.0  # (QGIS draws nothing)
+        if _finite(own):
+            drawn = own if drawn is None else drawn.intersect(own)
+    if drawn is None:
+        return math.inf
+    return 0.0 if drawn.isEmpty() else drawn.width() * drawn.height() / (view.width() * view.height())
+
+
+# ---- the pixels ------------------------------------------------------------------------------------------
+
+def _half_round(crs: QgsCoordinateReferenceSystem) -> float:
+    """How far x goes half round the earth: 180 in degrees, 20,037,508 in Web Mercator; 0 when that is not the same everywhere."""
+    if crs.isGeographic():
+        return 180.0
+    if crs.projectionAcronym() not in STRAIGHT:
+        return 0.0
+    to = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), crs, QgsMapSettings().transformContext())
+    try:
+        return 2 * abs(to.transform(QgsPointXY(45, 0)).x() - to.transform(QgsPointXY(-45, 0)).x())
+    except QgsCsException:
+        return 0.0
+
+
+def _turned(crs: QgsCoordinateReferenceSystem) -> QgsCoordinateReferenceSystem:
+    """The CRS with its x counted from the 180th meridian (one from Greenwich, x of which is the longitude's multiple)."""
+    words = [w for w in crs.toProj().split() if not w.startswith(("+pm=", "+lon_0="))]
+    words.append("+pm=180" if crs.isGeographic() else "+lon_0=180")
+    return QgsCoordinateReferenceSystem.fromProj(" ".join(words))
+
+
+class OtherSide(QgsRasterDataProvider):
+    """
+    A layer's pixels with x counted from the 180th meridian (`_turned`): what lies west of it and what lies east of it
+    read each from its own end of the layer, and put side by side. Carried over from the layer's own CRS, a piece of the
+    map across the meridian is read from one end of the earth to the other instead. (A data provider, because QGIS's
+    projector reads nothing of anything that does not say how far it reaches.)
+    """
+
+    def __init__(self, source: QgsRasterInterface, half: float, reach: QgsRectangle):
+        super().__init__()
+        self.source = source
+        self.half = half
+        self.reach = reach
+
+    def clone(self):
+        return OtherSide(self.source, self.half, self.reach)
+
+    def name(self) -> str:
+        return "mikage"
+
+    def description(self) -> str:
+        return ""
+
+    def isValid(self) -> bool:
+        return True
+
+    def crs(self) -> QgsCoordinateReferenceSystem:
+        return QgsCoordinateReferenceSystem()
+
+    def extent(self) -> QgsRectangle:
+        return self.reach
+
+    def bandCount(self) -> int:
+        return self.source.bandCount()
+
+    def dataType(self, band_no: int):
+        return self.source.dataType(band_no)
+
+    def sourceDataType(self, band_no: int):
+        return self.source.dataType(band_no)
+
+    def block(self, band_no, extent, width, height, feedback=None):
+        west, size = extent.xMinimum(), extent.width() / width
+        cut = min(max(round(-west / size), 0), width)
+        at = west + cut * size
+        parts = []
+        for x0, x1, by, first, last in ((west, at, self.half, 0, cut), (at, extent.xMaximum(), -self.half, cut, width)):
+            if last <= first:
+                continue
+            box = QgsRectangle(max(x0 + by, -self.half), extent.yMinimum(), min(x1 + by, self.half), extent.yMaximum())
+            block = self.source.block(band_no, box, last - first, height, feedback)
+            if last - first == width:
+                return block
+            parts.append((first, last, block))
+        kind = self.dataType(band_no)
+        out = np.zeros((height, width), np.uint32)  # (a colour picture: PROVIDERS' only kind)
+        for first, last, block in parts:
+            if block is not None and not block.isEmpty():
+                out[:, first:last] = np.frombuffer(bytes(block.data()), np.uint32).reshape(height, last - first)
+        block = new_block(width, height, kind)
+        block.setData(out.tobytes())
+        return block
+
+
+class ShownProjector(QgsRasterProjector):
+    """The projector of a layer said to be in the map's CRS: carries its pixels over from its own."""
+
+    def __init__(self, crs: QgsCoordinateReferenceSystem, map_crs: QgsCoordinateReferenceSystem, context):
+        super().__init__()
+        self.crs, self.map_crs, self.context = crs, map_crs, context
+        self.half = _half_round(crs)
+        self.turned = _turned(crs) if self.half else None
+
+    def clone(self):
+        copy = ShownProjector(self.crs, self.map_crs, self.context)
+        copy.setPrecision(self.precision())
+        _keep(copy)
+        return copy
+
+    def _across(self, extent: QgsRectangle) -> bool:
+        """Whether a piece of the map is narrower with x counted from the 180th meridian: it lies across it."""
+        if self.turned is None or not self.turned.isValid():
+            return False
+        back = QgsCoordinateTransform(self.map_crs, self.crs, self.context)
+        xs = []
+        for i in range(STEPS + 1):
+            for j in range(STEPS + 1):
+                try:
+                    x = back.transform(QgsPointXY(extent.xMinimum() + extent.width() * i / STEPS,
+                                                  extent.yMinimum() + extent.height() * j / STEPS)).x()
+                except QgsCsException:
+                    continue  # (off the earth: a wide view's corner)
+                if math.isfinite(x):
+                    xs.append(x)
+        if not xs or max(xs) - min(xs) <= self.half:
+            return False
+        turned = [x - math.copysign(self.half, x) for x in xs]
+        return max(turned) - min(turned) < max(xs) - min(xs)
+
+    def block(self, band_no, extent, width, height, feedback=None):
+        source = self.input()
+        try:
+            if self._across(extent):
+                provider = source.sourceInput()
+                whole = provider.extent() if isinstance(provider, QgsRasterDataProvider) else QgsRectangle(0, -math.inf, 0, math.inf)
+                other = OtherSide(source, self.half, QgsRectangle(-self.half, whole.yMinimum(), self.half, whole.yMaximum()))
+                return self._carried(other, self.turned, band_no, extent, width, height, feedback)
+        except Exception as error:  # noqa: BLE001 (read from one end of the earth to the other)
+            _tell(error)
+        return self._carried(source, self.crs, band_no, extent, width, height, feedback)
+
+    def _carried(self, source, crs, band_no, extent, width, height, feedback):
+        projector = QgsRasterProjector()
+        projector.setPrecision(self.precision())
+        projector.setCrs(crs, self.map_crs, self.context)
+        projector.setInput(source)
+        return projector.block(band_no, extent, width, height, feedback)
+
+
+#: Projectors put in pipes (Python's half of an object C++ owns lives while Python holds it: fast_draw._kept).
+_kept: set = set()
+
+
+def _keep(projector) -> None:
+    for p in [p for p in _kept if sip.isdeleted(p)]:
+        _kept.discard(p)
+    _kept.add(projector)
+
+
+# ---- the layers while a drawing is prepared ---------------------------------------------------------------
+
+_told: set = set()
+
+
+def _tell(error: Exception) -> None:
+    if repr(error) not in _told:
+        _told.add(repr(error))
+        QgsMessageLog.logMessage(f"見えている範囲だけの描画: {error!r}", LOG_TAG, Qgis.MessageLevel.Warning, notifyUser=False)
+
+
+def _say(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, projector: QgsRasterProjector) -> bool:
+    """The layer said to be in `crs`, with `projector` in its pipe: for the drawing alone, nobody told."""
+    before = layer.pipe().projector()
+    if before is not None:
+        projector.setPrecision(before.precision())
+    if not layer.pipe().set(projector):
+        return False
+    blocked = layer.blockSignals(True)
+    try:
+        layer.setCrs(crs, False)
+    finally:
+        layer.blockSignals(blocked)
+    return True
+
+
+def prepare(settings: QgsMapSettings) -> list:
+    """The layers QGIS would draw far beyond the view made to be drawn over the view alone: [(layer, its own CRS)]."""
+    changed: list = []
+    try:
+        crs = settings.destinationCrs()
+        if not settings.hasValidSettings() or not crs.isValid():
+            return changed
+        for layer in settings.layers():
+            if (not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.providerType() not in PROVIDERS
+                    or not layer.crs().isValid() or layer.crs() == crs or times(settings, layer) <= TOO_MUCH):
+                continue
+            own = QgsCoordinateReferenceSystem(layer.crs())
+            projector = ShownProjector(own, crs, settings.transformContext())
+            _keep(projector)
+            if _say(layer, crs, projector):
+                changed.append((layer, own))
+    except Exception as error:  # noqa: BLE001 (drawn as QGIS does)
+        _tell(error)
+    return changed
+
+
+def put_back(changed: list) -> None:
+    """The layers as they were (prepare)."""
+    while changed:
+        layer, own = changed.pop()
+        if not sip.isdeleted(layer):
+            _say(layer, own, QgsRasterProjector())
+
+
+@contextmanager
+def shown_only(settings: QgsMapSettings):
+    """A drawing of `settings` started within asks for its layers over the view alone."""
+    changed = prepare(settings)
+    try:
+        yield
+    finally:
+        put_back(changed)
+
+
+# ---- the canvases ----------------------------------------------------------------------------------------
+
+class CanvasReach(QObject):
+    """One map canvas: its layers prepared from its timer's going off to the drawing's start."""
+
+    def __init__(self, canvas, parent=None):
+        super().__init__(parent)
+        self.canvas = canvas
+        self._changed: list = []
+        #: QGIS's own timers of the canvas: a drawing asked for (QgsMapCanvas::refresh) starts as one goes off.
+        self.timers = [t for t in canvas.findChildren(QTimer, options=Qt.FindChildOption.FindDirectChildrenOnly) if t.isSingleShot()]
+        for timer in self.timers:
+            timer.installEventFilter(self)
+        canvas.renderStarting.connect(self.put_back)
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() == QEvent.Type.Timer and self.canvas is not None:
+            self.put_back()
+            self._changed = prepare(self.canvas.mapSettings())
+            if self._changed:
+                QTimer.singleShot(0, self._over)
+        return False
+
+    def _over(self) -> None:
+        """The timer's work is done: the layers as they were, though no drawing came of it (one starting may let events in)."""
+        if self._changed and self.canvas is not None and self.canvas.isDrawing():
+            QTimer.singleShot(20, self._over)
+        else:
+            self.put_back()
+
+    def put_back(self) -> None:
+        put_back(self._changed)
+
+    def forget(self) -> None:
+        """The canvas is gone: not to be asked anything."""
+        self.canvas = None
+        self.timers = []
+        self.put_back()
+
+    def stop(self) -> None:
+        canvas, timers = self.canvas, self.timers
+        self.forget()
+        if canvas is None or sip.isdeleted(canvas):
+            return
+        for timer in timers:
+            if not sip.isdeleted(timer):
+                timer.removeEventFilter(self)
+        try:
+            canvas.renderStarting.disconnect(self.put_back)
+        except (RuntimeError, TypeError):
+            pass
+
+
+class LayerReach(QObject):
+    """見えている範囲だけを描く on QGIS's map canvases, while the plugin is loaded."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.canvases: list = []
+
+    def watch(self, canvases) -> None:
+        for canvas in canvases:
+            if canvas is None or any(c.canvas is canvas for c, _gone in self.canvases):
+                continue
+            reach = CanvasReach(canvas, self)
+
+            def gone(*_args, reach=reach) -> None:
+                reach.forget()
+                self.canvases = [(c, g) for c, g in self.canvases if c is not reach]
+
+            canvas.destroyed.connect(gone)
+            self.canvases.append((reach, gone))
+
+    def stop(self) -> None:
+        for reach, gone in self.canvases:
+            canvas = reach.canvas
+            reach.stop()
+            try:
+                canvas.destroyed.disconnect(gone)
+            except (AttributeError, RuntimeError, TypeError):
+                pass
+            reach.deleteLater()
+        self.canvases = []

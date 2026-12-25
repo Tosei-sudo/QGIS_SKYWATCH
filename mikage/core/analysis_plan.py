@@ -52,6 +52,10 @@ shows the second (`describe`).
    id: what takes fewer requests (tsudo, 2026-12-23).
 4. Answers kept a few minutes: core/analysis_cache.py.
 
+A column of names kept beside an ID (a request's チーム, core/name_links.py)
+is read with the name the ID has now, which the server's row may not have:
+what goes there asks for the IDs of the name too (`_or_ids`).
+
 A statement not understood (main.T …) keeps all rows (only the columns are
 left out). The page of 統合データ分析 (mikage-analysis)
 has the same rules in src/sql/plan.ts: change both.
@@ -66,7 +70,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from . import analysis_cache, classification, sql
+from . import analysis_cache, classification, name_links, sql
 from .analysis import SHAPE, AnalysisError, Column, Database, Table, _reading_only, _sql_message, esri_columns, fold, parameters, read_esri
 from .analysis_condition import NUMBER, columns_of, each, map_operands, operands, simplify, sql_quote, token_name, tokens, tree_sql
 from .analysis_tree import WHY_PARSE, Key, Part, Plan, plan_of
@@ -101,6 +105,7 @@ WHY_REFUSED = "サーバーが受け付けない"
 WHY_ALWAYS = "指定なし（すべての行で真）"
 WHY_SMALL = "SQL に同じ表が 2 回以上あり、使い方ごとに分けて読んでも早くならない（行が少ない）"
 WHY_LATE = "副問い合わせの答えが、表を読む前に決まらない"
+WHY_NOT = "NOT・<> の中の文字・日付の条件（Oracle で残る行が SQLite と違うことがある）"
 WHY_NONE_SENT = "SQL の条件に、サーバーへ送れるものなし（理由は下に）"
 WHY_NONE = "SQL に、この表の行を絞る条件なし"
 
@@ -211,12 +216,36 @@ def _kind(field_type: str) -> Optional[str]:
 #: In place of its type, a 機密区分 column read by the names or made of the row (classification.row_says): the server holds other
 #: texts, so nothing is compared there (`_kind` None).
 _LEVEL = "mikageSecurityLevel"
+#: The same of a column of names whose IDs' names are not known (name_links.shown: a list of them, or no answer).
+_NAMES = "mikageNames"
 
 
-def fields_of(info_fields: Sequence[dict], levels: Iterable[str] = ()) -> dict[str, tuple[str, str]]:
-    """Lower-case name → (name, type) of a layer's fields; `levels`: its 機密区分 columns read by the names or made of the row."""
-    return {**{f["name"].lower(): (f["name"], str(f.get("type", ""))) for f in info_fields if isinstance(f, dict) and isinstance(f.get("name"), str)},
-            **{n.lower(): (n, _LEVEL) for n in levels}}
+def fields_of(info_fields: Sequence[dict], levels: Iterable[str] = (),
+              shown: Optional[dict[str, Optional[name_links.Shown]]] = None) -> dict[str, tuple]:
+    """
+    Lower-case name → (name, type) of a layer's fields; `levels`: its 機密区分
+    columns read by the names or made of the row, `shown`: its columns of
+    names kept beside an ID ((name, type, Shown)).
+    """
+    out: dict[str, tuple] = {f["name"].lower(): (f["name"], str(f.get("type", ""))) for f in info_fields
+                             if isinstance(f, dict) and isinstance(f.get("name"), str)}
+    for name, names in (shown or {}).items():
+        if name.lower() in out:
+            out[name.lower()] = (*out[name.lower()], names) if names is not None else (name, _NAMES)
+    return {**out, **{n.lower(): (n, _LEVEL) for n in levels}}
+
+
+def _or_ids(text: str, shown: Optional[name_links.Shown], holds: Callable[[str], bool]) -> str:
+    """A condition on a column of names, or the ID of a row whose name now holds."""
+    ids = [sql_quote(i) for i, name in shown.names.items() if holds(name)] if shown is not None else []
+    if not ids:
+        return text
+    return f"({text} OR " + (f"UPPER({shown.id}) IN ({', '.join(ids)}))" if len(ids) <= CHUNK else f"{shown.id} IS NOT NULL)")
+
+
+def among(name: str, values: Sequence[str], shown: Optional[name_links.Shown] = None) -> str:
+    """`F IN (…)` of values as Esri literals."""
+    return _or_ids(f"{name} IN ({', '.join(values)})", shown, lambda n: sql_quote(n) in values)
 
 
 def _day(text: str, days: int) -> Optional[str]:
@@ -275,8 +304,15 @@ def like_text(name: str, pattern: str, escape: Optional[str]) -> tuple[Optional[
     return f"{name} LIKE {sql_quote(pattern)}{end}", ""
 
 
+def _like(pattern: str, escape: Optional[str]) -> re.Pattern:
+    """What `F LIKE pattern` matches (at least)."""
+    parts, chars = [], iter(pattern)
+    for ch in chars:
+        parts.append(re.escape(next(chars, "")) if ch == escape else ".*" if ch == "%" else "." if ch == "_" else re.escape(ch))
+    return re.compile("".join(parts), re.IGNORECASE | re.DOTALL)
 
-def esri_text(part: Part, fields: dict[str, tuple[str, str]], values: Optional[dict[str, Any]] = None) -> tuple[Optional[str], str]:
+
+def esri_text(part: Part, fields: dict[str, tuple], values: Optional[dict[str, Any]] = None) -> tuple[Optional[str], str]:
     """
     The part as an Esri WHERE for Oracle (field names as the layer has them,
     `:name` as its value), and "" — or None and why, when the server might
@@ -336,6 +372,39 @@ def esri_text(part: Part, fields: dict[str, tuple[str, str]], values: Optional[d
             return no("空文字（Oracle では NULL）")
         return sql_quote(text)
 
+    def compared(p: tuple) -> Optional[str]:
+        """A condition on a text column."""
+        if p[0] == "cmp" and p[1] == "=":
+            return tree_sql(p, text_value)
+        if p[0] == "in" and p[1][0] == "col" and all(o[0] != "col" for o in p[2]):
+            return tree_sql(p, text_value)
+        if p[0] == "like" and p[1][0] == "col":
+            pattern = value(p[2])
+            escape = value(p[3]) if p[3] else None
+            if pattern is None or (p[3] and escape is None):
+                return no("LIKE のパターンが値でない（未入力・列）")
+            text, reason = like_text(field_name(p[1]), pattern, escape)
+            return text if text else no(reason)
+        return no("文字の大小比較・<>（Oracle の並び順や NULL の扱いが SQLite と違うことがある）")
+
+    def by_id(p: tuple, positive: bool, shown: name_links.Shown) -> Optional[str]:
+        """A condition on a column of names kept beside an ID: the rows with the name, and those whose ID has it now."""
+        if not positive or p[0] != "null" and p[-1] is True:
+            return no(WHY_NOT)
+        if p[0] == "null":
+            if p[1][0] != "col":
+                return no("列のない式")
+            name = field_name(p[1])
+            return f"({name} IS NOT NULL OR {shown.id} IS NOT NULL)" if p[2] else _or_ids(f"{name} IS NULL", shown, lambda n: not n)
+        text = compared(p)
+        if text is None:
+            return None
+        if p[0] == "like":
+            pattern = _like(value(p[2]) or "", value(p[3]) if p[3] else None)
+            return _or_ids(text, shown, lambda n: pattern.fullmatch(n) is not None)
+        given = {value(o) for o in (p[2] if p[0] == "in" else p[2:4])}
+        return _or_ids(text, shown, lambda n: n in given)
+
     def predicate(p: tuple, positive: bool) -> Optional[str]:
         columns = columns_of(p)
         if not columns:
@@ -349,12 +418,17 @@ def esri_text(part: Part, fields: dict[str, tuple[str, str]], values: Optional[d
                 return no(f"サーバーに送れない列名: {f[0]}")
             if f[1] == _LEVEL:
                 return no("機密区分の列（区分の名前に読み替えてから比べる）")
+            if f[1] == _NAMES:
+                return no("ID から名前を引く列（いまの名前にしてから比べる）")
             kinds.add(_kind(f[1]))
         if None in kinds:
             return no("数・文字・日付以外の列（GUID など）")
         if len(kinds) > 1:
             return no("型の違う列どうしの比較")
         kind = kinds.pop()
+        shown = next((f[2] for f in (fields[c[2].lower()] for c in columns) if len(f) > 2), None)
+        if shown is not None:
+            return by_id(p, positive, shown) if len(columns) == 1 else no("ID から名前を引く列と、ほかの列の比較")
         if p[0] == "null":
             return f"{field_name(p[1])} IS {'NOT ' if p[2] else ''}NULL" if p[1][0] == "col" else no("列のない式")
         if kind == "number":
@@ -362,20 +436,9 @@ def esri_text(part: Part, fields: dict[str, tuple[str, str]], values: Optional[d
                 return no("数の列の LIKE")
             return tree_sql(p, number)
         if not positive or p[-1] is True:
-            return no("NOT・<> の中の文字・日付の条件（Oracle で残る行が SQLite と違うことがある）")
+            return no(WHY_NOT)
         if kind == "text":
-            if p[0] == "cmp" and p[1] == "=":
-                return tree_sql(p, text_value)
-            if p[0] == "in" and p[1][0] == "col" and all(o[0] != "col" for o in p[2]):
-                return tree_sql(p, text_value)
-            if p[0] == "like" and p[1][0] == "col":
-                pattern = value(p[2])
-                escape = value(p[3]) if p[3] else None
-                if pattern is None or (p[3] and escape is None):
-                    return no("LIKE のパターンが値でない（未入力・列）")
-                text, reason = like_text(field_name(p[1]), pattern, escape)
-                return text if text else no(reason)
-            return no("文字の大小比較・<>（Oracle の並び順や NULL の扱いが SQLite と違うことがある）")
+            return compared(p)
         # Dates: the PC's text is local time ('YYYY-MM-DD HH:MM:SS'), the server's an instant: a day more each side. A text of
         # a year or a month only: the first and the last day of it.
         def bounds(o: tuple, column: tuple) -> Optional[tuple[str, str, str]]:
@@ -809,7 +872,8 @@ def prepare_reads(client: Any, prepared: Sequence[tuple[Table, Any]], sql: str, 
                 continue
             fields = [f for f in r.info.raw.get("fields") or [] if isinstance(f, dict) and isinstance(f.get("name"), str)]
             said = classification.row_says(r.table.roles, r.table.level_words)
-            r.fields = fields_of(fields, said.columns if said is not None else ())
+            r.fields = fields_of(fields, said.columns if said is not None else (),
+                                 name_links.shown(client, r.table.url, [f["name"] for f in fields]))
             r.columns = esri_columns(r.table, fields)
             if r.info.geometry_type and shape and not any(c.name.upper() == SHAPE for c in r.columns):
                 r.columns.append(Column(SHAPE, "TEXT", "", "形状（WKT）"))
@@ -997,6 +1061,11 @@ class _Values:
     kind: str
     values: list[str]
     nulls: bool
+    #: The names' IDs, when the column is one of names.
+    shown: Optional[name_links.Shown] = None
+
+    def among(self, values: Sequence[str]) -> str:
+        return among(self.name, values, self.shown)
 
 
 @dataclass
@@ -1056,7 +1125,7 @@ class _Tables:
         """The values of the reading's join keys (those not known yet, or that the server cannot compare, left out)."""
         plan, unread, out = self.reading.plan, self._unread(), []
         for k in s.leg.keys:
-            name, field_type = s.r.fields[k.target_column.lower()]
+            name, field_type, *shown = s.r.fields[k.target_column.lower()]
             kind = _kind(field_type) or ""
             answer = None
             if k.ask is not None and plan.asks[k.ask].kind in ("none", kind) and unread.isdisjoint(plan.asks[k.ask].uses):
@@ -1074,7 +1143,7 @@ class _Tables:
             else:
                 values = [] if k.source in plan.dead else None
             if values is not None:
-                out.append(_Values(name, kind, values, k.nulls))
+                out.append(_Values(name, kind, values, k.nulls, *shown))
         return out
 
     def pick(self) -> _Step:
@@ -1097,7 +1166,7 @@ class _Tables:
             if not key.values or len(key.values) > CHUNK:
                 sizes[s] = min(s.leg.count, len(key.values))
                 continue
-            clauses = base + [f"({p})" for p in [*s.r.pushed, *s.leg.pushed]] + [f"{key.name} IN ({', '.join(key.values)})"]
+            clauses = base + [f"({p})" for p in [*s.r.pushed, *s.leg.pushed]] + [key.among(key.values)]
             n = _count(self.client, s.r.table, clauses, None, analysis_cache.stamp_of(s.r.info.raw), self.cache_minutes)
             if n is not None:
                 sizes[s] = n
@@ -1147,18 +1216,18 @@ class _Tables:
             # A table one request reads is read by its keys too, when its rows are the keys of another (as many requests, fewer keys).
             passed = n <= CHUNK and not main.nulls and self._feeds(s)
             if span is None and (passed or worth(n + (CHUNK if main.nulls else 0), leg.count, _page(r), self.limit)):
-                key = (main.name, main.values)
+                key = (main.among, main.values)
         if span or (key and key[1]):
             # The keys of other columns too, when one request takes them.
-            sent += [f"{v.name} IN ({', '.join(v.values)})" for v in every[1:] if len(v.values) <= CHUNK]
+            sent += [v.among(v.values) for v in every[1:] if len(v.values) <= CHUNK]
 
-        def read(pushed: list[str], by: Optional[tuple[str, list[str]]]) -> tuple[list[Column], list[list[Any]]]:
+        def read(pushed: list[str], by: Optional[tuple[Callable[[Sequence[str]], str], list[str]]]) -> tuple[list[Column], list[list[Any]]]:
             return read_esri(self.client, r.table, self._condition(r), self.reading.shape, self.limit, None, self.cancelled, pushed=pushed,
                              key=by, notes=notes, fields=r.wanted, cache_minutes=self.cache_minutes)
 
         columns, rows = read(sent + ([span[0]] if span else []), key)
         if key and main.nulls and "fallback" not in notes:
-            columns, more = read([*sent, f"{main.name} IS NULL"], None)
+            columns, more = read([*sent, _or_ids(f"{main.name} IS NULL", main.shown, lambda n: not n)], None)
             rows = more if "fallback" in notes else [*rows, *more]
         at = next((i for i, c in enumerate(columns) if c.oid), None)
         if key and at is not None:
