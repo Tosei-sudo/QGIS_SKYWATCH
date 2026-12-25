@@ -25,14 +25,12 @@ from ..docks import plain_tip, settle_layouts
 from ..flow_layout import FlowLayout
 from ..kind_levels import chip_button, kind_level_rows
 from ..pick_list import PickItem, PickList
+from .activity_rows import ACTIVITY_KEYS
 
 
 #: Known individuals shown as buttons at most, the others in 「ほか n ▾」's list (also with 「分類の選択肢が多いとき」 at
 #: 「ボタン」: tsudo 2026-12-25 「個体のその他は残してほしい」「あくまで分類のステップだけ」).
 MEMBER_CHIPS_MAX = 24
-
-#: The activities with a key (1–9, ui/observation_dock.py _install_keys): the first ones; the rest are buttons only.
-ACTIVITY_KEYS = 9
 
 
 class FormPart:
@@ -520,11 +518,6 @@ class FormPart:
         if self._form_held:
             settle_layouts()
 
-    def _activity_words(self) -> list[str]:
-        if self.book is None:
-            return []
-        return self.book.activity_words(self.kind_input.text())
-
     def _fit_activity(self) -> None:
         """The activity left out when the kind's class has its own activities and they do not include it."""
         if self.book is None:
@@ -535,18 +528,16 @@ class FormPart:
             self.activity_input.clear()
 
     def _render_chips(self) -> None:
-        self._clear(self.chips_layout)
-        value = self.activity_input.text()
+        rows = []
         if self.book is not None:
             kind = self.kind_input.text()
             _offered, at = self.book.activities_for(kind)
-            self.activities_model.setStringList(self.book.activity_words(kind))
+            rows = self.book.activity_rows(kind)
+            self.activities_model.setStringList([w for r in rows for w in r.words])
             self.activity_input.setPlaceholderText(self.tr("{c}の活動").format(c=at[-1]) if at else "")
             self.chips_box.setToolTip(plain_tip(self.tr("分類「{c}」の活動（分類の編集で変更）").format(c=kind_of(at))) if at else self.tr("既定の活動"))
-        for i, w in enumerate(self._activity_words(), 1):
-            # The first ones have a key (1–9) and show it; the ones after are only pressed (tsudo 2026-12-25).
-            text, tip = (f"{i} {w}", f"{w}（{i}）") if i <= ACTIVITY_KEYS else (w, w)
-            self.chips_layout.addWidget(self._chip_button(text, tip, lambda w=w: self._pick_activity(w), value == w))
+        # The first ones have a key (1–9) and show it; the ones after are only pressed (tsudo 2026-12-25).
+        self.chips_box.render(rows, self.activity_input.text())
 
     def _pick_activity(self, word: str) -> None:
         self.activity_input.setText(word)
@@ -554,14 +545,14 @@ class FormPart:
 
     def activity_words(self) -> list[str]:
         """The activities offered for the form's kind (its buttons)."""
-        return self._activity_words()
+        return self.book.activity_words(self.kind_input.text()) if self.book is not None else []
 
     def pick_activity(self, word: str) -> None:
         """An activity chosen, as when its button is pressed."""
         self._pick_activity(word)
 
     def _chip(self, n: int) -> None:
-        words = self._activity_words()
+        words = self.activity_words()
         if self.form.isVisible() and 0 < n <= min(len(words), ACTIVITY_KEYS):
             self._pick_activity(words[n - 1])
 
@@ -646,6 +637,7 @@ class FormPart:
         self._mark_kind_candidates(self._member_chips)
         self._render_kind_candidates()
         self.kind_path_box.setVisible(self.kind_levels.rows > 0 or self.kind_levels.head_shown())
+        self.chips_box.line_up(self.kind_levels.caption_room)
         label = name_label_of(taxa, kind_path)
         self.object_label.setText(f"対象物（{label}）" if label else "対象物")
         path = kind_path

@@ -377,8 +377,7 @@ def test_the_activities_switch_with_the_top_class(plugin):
     dock.map_clicked(139.7, 35.6, None)
 
     def chips():
-        layout = dock.chips_layout
-        return [layout.itemAt(i).widget().text().split(" ", 1)[1] for i in range(layout.count())]
+        return dock.chips_box.words()
 
     dock.choose_kind(["船舶"])
     assert "航行" in chips() and "駐機" not in chips()
@@ -404,10 +403,7 @@ def test_every_activity_has_a_button_and_the_first_nine_a_key(plugin):
     dock.map_clicked(139.7, 35.6, None)
     dock.choose_kind(["船舶"])
 
-    def buttons():
-        layout = dock.chips_layout
-        return [layout.itemAt(i).widget() for i in range(layout.count())]
-
+    buttons = dock.chips_box.buttons
     # The number is shown only where the key works.
     assert [b.text() for b in buttons()] == [f"{i} {w}" for i, w in enumerate(words[:9], 1)] + words[9:]
     assert dock.activity_words() == words
@@ -424,6 +420,44 @@ def test_every_activity_has_a_button_and_the_first_nine_a_key(plugin):
     dock.map_clicked(139.72, 35.6, None)
     dock.choose_kind(["船舶"])
     assert [b.text() for b in buttons()][9:] == [*words[9:], "手入力の活動"]
+    # In a row of its own (「手入力」), those of the class without a heading across the form as before.
+    assert dock.chips_box.captions() == ["手入力"]
+
+
+def test_the_activities_are_in_a_row_per_heading(plugin):
+    """tsudo 2026-12-25: 「活動の候補…あまりにも多くなりがちで」, card 「A 見出しで分ける」: headings written in the classification
+    editor, the words records used that it does not name in the last row; the record keeps the word alone."""
+    p, iface, dock, layers, tmp_path = plugin
+    p.edit_taxonomy(["船舶"])
+    editor = p.docks["SatObsTaxonomy"]
+    editor.activities_input.setPlainText("停止： 停泊、錨泊\n移動: 航行、入港、出港\n作業: 荷役、給油、補給、整備、訓練\n停止: 接岸")
+    editor.apply()
+    assert dock.book.activities_for("船舶 > 護衛艦") == (
+        ["停泊", "錨泊", "接岸", "航行", "入港", "出港", "荷役", "給油", "補給", "整備", "訓練"], ["船舶"])
+    # Shown again as a line per heading; kept with each heading before its first word.
+    assert editor.activities_input.toPlainText() == "停止: 停泊、錨泊、接岸\n移動: 航行、入港、出港\n作業: 荷役、給油、補給、整備、訓練"
+    dock.book.reload()
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.choose_kind(["船舶"])
+    rows = dock.chips_box
+    assert rows.captions() == ["停止", "移動", "作業"]
+    assert [b.text() for b in rows.buttons()] == ["1 停泊", "2 錨泊", "3 接岸", "4 航行", "5 入港", "6 出港", "7 荷役", "8 給油", "9 補給", "整備", "訓練"]
+    # A click presses it (the rows are not made again); the key's number runs on over the rows.
+    train = rows.buttons()[-1]
+    train.click()
+    assert dock.activity_input.text() == "訓練" and rows.buttons()[-1] is train and train.isChecked()
+    dock._chip(4)
+    assert dock.activity_input.text() == "航行" and [b.text() for b in rows.buttons() if b.isChecked()] == ["4 航行"]
+    dock.activity_input.setText("停泊中")
+    dock.submit()
+    assert [o.activity for o in dock.book.living()] == ["停泊中"]
+    dock.map_clicked(139.72, 35.6, None)
+    dock.choose_kind(["船舶"])
+    assert rows.captions() == ["停止", "移動", "作業", "手入力"] and rows.words()[-1] == "停泊中"
+    # Another class has its own; none of the ships'.
+    dock.choose_kind(["航空機"])
+    assert rows.captions() == [] and "停泊中" not in rows.words()
     dock.close_form()
 
 
@@ -1563,14 +1597,14 @@ def test_the_classification_editor_sets_a_classs_activities(plugin):
     p, iface, dock, layers, tmp_path = plugin
     p.edit_taxonomy(["船舶"])
     editor = p.docks["SatObsTaxonomy"]
-    assert editor.activities_input.text().startswith("停泊")
-    editor.activities_input.setText("停泊、曳航")
+    assert editor.activities_input.toPlainText().startswith("停泊")
+    editor.activities_input.setPlainText("停泊、曳航")
     editor.apply()
     assert dock.book.activities_for("船舶 > 護衛艦") == (["停泊", "曳航"], ["船舶"])
     dock.book.add_class(["船舶", "護衛艦"])
     p.edit_taxonomy(["船舶", "護衛艦"])
     # Empty: the class above's, shown faintly.
-    assert editor.activities_input.text() == "" and editor.activities_input.placeholderText() == "停泊、曳航（船舶）"
+    assert editor.activities_input.toPlainText() == "" and editor.activities_input.placeholderText() == "停泊、曳航（船舶）"
 
 
 def test_a_record_that_could_not_be_saved_comes_back_in_the_form(plugin, monkeypatch):

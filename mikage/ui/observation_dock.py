@@ -68,6 +68,7 @@ from .obs_many import ManyPanel
 from .obs_overlay import ObservationOverlay
 from .obs_tool import ObservationTool
 from .row_buttons import RowButtons
+from .obs_dock.activity_rows import ActivityRows
 from .obs_dock.ai import AiPart
 from .obs_dock.alerts import AlertsPart
 from .obs_dock.images import ImagesPart
@@ -681,8 +682,8 @@ class ObservationDock(
         self.specs_label = plain_label(QLabel())
         self.specs_label.setWordWrap(True)
         f.addRow(self.specs_label)
-        self.chips_box = QWidget()
-        self.chips_layout = FlowLayout(self.chips_box)
+        # The activities by heading (ui/obs_dock/activity_rows.py).
+        self.chips_box = ActivityRows(lambda word: (self._pick_activity(word), self._settle_held()))
         f.addRow(self.chips_box)
         self.activity_input = QLineEdit()
         self.activities_model = self._completer(self.activity_input)
