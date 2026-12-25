@@ -390,8 +390,9 @@ def test_the_web_tool_writes_when_called(tmp_path, clean_modules):
     folder.mkdir()
     for name, text in etl.toolbox_files(p, PLACES).items():
         (folder / name).write_text(text, encoding="utf-8")
-    result = a.ImportToolbox(str(folder / "MikageEtl.pyt")).Run(param2=40)
-    assert len(a.rows(os.path.join(SDE, "TBL_OUT"))) == 5  # 40 日前からなので A4 も入る
+    days = (dt.datetime.now() - NOW).days + 40  # 呼んだ日時から数える
+    result = a.ImportToolbox(str(folder / "MikageEtl.pyt")).Run(param2=days)
+    assert len(a.rows(os.path.join(SDE, "TBL_OUT"))) == 5  # NOW の 40 日前からなので A4 も入る
     assert result.params[3].value == str(tmp_path / "結果.csv")
     assert os.path.exists(tmp_path / "結果.csv")
 

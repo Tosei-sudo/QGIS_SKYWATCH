@@ -91,6 +91,8 @@ class FunctionTask(QgsTask):
         self.feedback = QgsFeedback()
         #: The plugin is going (unloaded): the answer is dropped, its docks are gone (#88).
         self.discarded = False
+        #: Waited for already (cancel_all).
+        self.waited = False
         #: The progress last shown, and when (PROGRESS_EVERY).
         self._shown = -1.0
         self._shown_at = 0.0
@@ -558,5 +560,8 @@ def cancel_all(wait_ms: int = 5000) -> int:
         left = int((deadline - time.monotonic()) * 1000)
         if left <= 0:
             break
-        task.wait_ended(left)
+        if not task.waited:
+            # (Once: QGIS's wait begins with the task's start, told only once, and a second wait never ended.)
+            task.waited = True
+            task.wait_ended(left)
     return len(tasks)
