@@ -36,6 +36,7 @@ def plugin_constants() -> dict:
         "timeZoneSources": list(time_zone.TIME_ZONE_SOURCES),
         "signInMethods": [[k, v] for k, v in sign_in.METHODS.items()],
         "kindNames": list(kinds.DEFAULT_KINDS.names),
+        "kindMatch": {k.name: k.match.pattern for k in kinds.DEFAULT_KINDS if k.match is not None},
     }
 
 

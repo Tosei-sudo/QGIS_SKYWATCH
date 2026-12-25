@@ -5,6 +5,10 @@ of `satelliteAliases` (Esri tables, so the names are kept with the data,
 not in the settings file) give a satellite's other names, a row each (or
 several in one row, separated by commas). Names are compared by their
 letters and digits only, regardless of case (`WorldView-3` = `worldview3`).
+
+A row may also say the kind (`kind`: 種別, a name of `satelliteKinds`) of the images of that name (tsudo 2026-12-25:
+「光学衛星で、IRも積んでる場合の最適な登録方法」, card 「センサー名が別」): a satellite carrying a camera and an infrared
+sensor is one row of the satellite catalog, and its images 「K3A」 are 光学, 「K3A-IR」 IR (kind_of).
 """
 from __future__ import annotations
 
@@ -15,8 +19,10 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 from ..esri import EsriClient
 from ..util import is_name, is_record, is_url, layer_url
 
-ALIAS_ROLES = ("satellite", "alias")
-ALIAS_ROLE_LABELS = {"satellite": "衛星名", "alias": "別名"}
+#: `kind` may be left out (the images of the name are then of the satellite's kind, as before).
+ALIAS_ROLES = ("satellite", "alias", "kind")
+NEEDED_ROLES = ("satellite", "alias")
+ALIAS_ROLE_LABELS = {"satellite": "衛星名", "alias": "別名", "kind": "種別"}
 _TABLE = re.compile(r"/(FeatureServer|MapServer)/\d+/?$", re.IGNORECASE)
 _SEPARATORS = re.compile(r"[,、，;；\r\n]+")
 
@@ -43,16 +49,18 @@ def aliases_of(value: Any) -> tuple[str, ...]:
 class SatelliteNames:
     """Which names are one satellite's: each group holds a satellite's name, id and aliases (plain)."""
     groups: list[frozenset] = field(default_factory=list)
+    #: (a name as written, the kind the table gives its images as written): the rows with a kind only.
+    kinds: tuple = ()
 
     @staticmethod
-    def of(entries: Iterable[Sequence[Any]]) -> "SatelliteNames":
-        """The groups of (name, id, *aliases) entries; entries without aliases add nothing."""
+    def of(entries: Iterable[Sequence[Any]], kinds: Iterable[Sequence[str]] = ()) -> "SatelliteNames":
+        """The groups of (name, id, *aliases) entries; entries without aliases add nothing. `kinds`: (name, kind) of the names with one."""
         groups: list[frozenset] = []
         for entry in entries:
             names = frozenset(p for p in (plain(n) for n in entry) if p)
             if len(names) > 1 and names not in groups:
                 groups.append(names)
-        return SatelliteNames(groups)
+        return SatelliteNames(groups, tuple(dict.fromkeys((str(n), str(k)) for n, k in kinds if plain(n) and str(k).strip())))
 
     def __bool__(self) -> bool:
         return bool(self.groups)
@@ -73,6 +81,27 @@ class SatelliteNames:
         if not pa or not pb:
             return False
         return pa == pb or any(pa in g and pb in g for g in self.groups)
+
+    def kind_of(self, value: Any) -> Optional[str]:
+        """
+        The kind (its name in `satelliteKinds`) the table gives the images a catalog calls `value` (an image's sensor):
+        that of the same name, else of the longest name `value` begins with as a satellite's (「K3A-IR 2」 of 「K3A-IR」, not of
+        「K3A」; names_satellite). None when the table says none (a name it lists without a kind too), or several.
+        """
+        p = plain(value)
+        if not p or not self.kinds:
+            return None
+        found = [k for n, k in self.kinds if plain(n) == p]
+        if not found and any(p in g for g in self.groups):
+            return None
+        if not found:
+            near = [(len(plain(n)), k) for n, k in self.kinds if names_satellite(value, {plain(n)}, (n,))]
+            longest = max((size for size, _k in near), default=0)
+            found = [k for size, k in near if size == longest]
+        from .kinds import kinds
+
+        named = {kinds().of_text(k).name for k in found}
+        return named.pop() if len(named) == 1 else None
 
 
 NO_NAMES = SatelliteNames()
@@ -139,7 +168,8 @@ class AliasTableConfig:
     """One table of `satelliteAliases`: a row per other name of a satellite."""
     label: str
     url: str
-    #: `satellite`: the satellite's name (or id) in the satellite catalog; `alias`: its other name(s).
+    #: `satellite`: the satellite's name (or id) in the satellite catalog; `alias`: its other name(s); `kind`: the kind of
+    #: the images of that name (left out: the satellite's).
     fields: dict[str, str]
     where: Optional[str] = None
 
@@ -165,12 +195,13 @@ def alias_tables_of(value: Any, problems: list[str]) -> list[AliasTableConfig]:
         for role in ALIAS_ROLES:
             name = fields.get(role)
             if name is None or name == "":
-                problems.append(f"{at} に fields.{role}（{ALIAS_ROLE_LABELS[role]}の属性）なし")
+                if role in NEEDED_ROLES:
+                    problems.append(f"{at} に fields.{role}（{ALIAS_ROLE_LABELS[role]}の属性）なし")
             elif is_name(name):
                 mapped[role] = name
             else:
                 problems.append(f"{at} の fields.{role} は属性名（英数字と _）で指定")
-        if len(mapped) < len(ALIAS_ROLES):
+        if any(role not in mapped for role in NEEDED_ROLES):
             continue
         label, where = item.get("label"), item.get("where")
         out.append(AliasTableConfig(
@@ -182,14 +213,28 @@ def alias_tables_of(value: Any, problems: list[str]) -> list[AliasTableConfig]:
 
 def load_satellite_names(client: EsriClient, tables: Sequence[AliasTableConfig],
                          cancelled: Optional[Callable[[], bool]] = None) -> tuple[SatelliteNames, list[str]]:
-    """The names of the alias tables (rows of one satellite grouped together), and what failed."""
+    """
+    The names of the alias tables (rows of one satellite grouped together) with their kinds, and what failed. A table whose
+    kind attribute cannot be read (the column not added yet) is read without it, and that is said.
+    """
     by_satellite: dict[str, list[str]] = {}
+    kinds: list[tuple[str, str]] = []
     problems: list[str] = []
     for table in tables:
         f = table.fields
+
+        def read(*roles: str, table: AliasTableConfig = table, f: dict = f) -> list[dict]:
+            return client.query_all(table.url, table.where or "1=1", out_fields=",".join(f[r] for r in roles), geometry=False,
+                                    cancelled=cancelled)
+
         try:
-            rows = client.query_all(table.url, table.where or "1=1",
-                                    out_fields=f"{f['satellite']},{f['alias']}", geometry=False, cancelled=cancelled)
+            try:
+                rows = read(*(r for r in ALIAS_ROLES if r in f))
+            except Exception as error:  # noqa: BLE001 (the names alone, when they can be read)
+                if "kind" not in f:
+                    raise
+                rows = read(*NEEDED_ROLES)
+                problems.append(f"{table.label} の種別（{f['kind']}）は読み込み不可: {error}")
         except Exception as error:  # noqa: BLE001 (reported, the others still read)
             problems.append(f"{table.label} の取得に失敗: {error}")
             continue
@@ -197,5 +242,9 @@ def load_satellite_names(client: EsriClient, tables: Sequence[AliasTableConfig],
             a = row.get("attributes") or {}
             satellite = str(a.get(f["satellite"]) or "").strip()
             if plain(satellite):
-                by_satellite.setdefault(plain(satellite), [satellite]).extend(aliases_of(a.get(f["alias"])))
-    return SatelliteNames.of(by_satellite.values()), problems
+                names = aliases_of(a.get(f["alias"]))
+                by_satellite.setdefault(plain(satellite), [satellite]).extend(names)
+                kind = str(a.get(f["kind"]) or "").strip() if "kind" in f else ""
+                if kind:
+                    kinds.extend((n, kind) for n in names)
+    return SatelliteNames.of(by_satellite.values(), kinds), problems

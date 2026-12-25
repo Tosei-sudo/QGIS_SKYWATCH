@@ -673,7 +673,7 @@
 
 #### 通報のセンサーの種類（`sensorKind`）
 
-2026-12-02 tsudo「通報で、画像の情報と衛星カタログ、衛星読み替えを活用して、どのセンサー(光学か、SARか〜)みたいな情報を入れたい」。記録の画像を撮ったセンサーの種類を、通報の項目 `sensorKind`（[`satelliteKinds`](plan.md#衛星の種別satellitekinds) の名前。既定は `光学`・`SAR`・`IR`）、`sensorKind.en`（英語名。`satelliteKinds` の `en`、既定は `Optical`・`SAR`・`IR`）、`satellite.属性名`（衛星カタログのその衛星の値）で書く。次の順で最初にわかったもの:
+2026-12-02 tsudo「通報で、画像の情報と衛星カタログ、衛星読み替えを活用して、どのセンサー(光学か、SARか〜)みたいな情報を入れたい」。記録の画像を撮ったセンサーの種類を、通報の項目 `sensorKind`（[`satelliteKinds`](plan.md#衛星の種別satellitekinds) の名前。既定は `光学`・`SAR`・`IR`）、`sensorKind.en`（英語名。`satelliteKinds` の `en`、既定は `Optical`・`SAR`・`IR`）、`satellite.属性名`（衛星カタログのその衛星の値）で書く。次の順で最初にわかったもの（衛星名が[衛星名の対応表](plan.md#衛星名の対応表satellitealiases)で種別の書いてある名前なら、先にその種別。[光学と IR の両方を積む衛星](plan.md#光学と-ir-の両方を積む衛星)の `K3A-IR` は IR。2026-12-25）:
 
 1. 記録の衛星名（`SATELLITE`。画像カタログのセンサー・画像のメタデータ・ファイル名・手入力で入ったもの）を、[衛星名の対応表](plan.md#衛星名の対応表satellitealiases)で読み替えて衛星カタログ（`satelliteCatalogs`）の衛星に結び（名前・ID・別名。`WV03` は WorldView-3）、なければそのシリーズの衛星（`ICEYE-X27` は ICEYE の衛星）。その衛星の種別の属性（`fields.kind`、`SENSOR_TYPE`）の種別。画像カタログの「SAR」「光学」の検索と同じ結び方
 2. 衛星名のない記録（衛星名を残す前の記録、建物の状態の変化）は、画像 ID で画像カタログ（`imageCatalogs` の `fields.id`・`fields.sensor`）を引き、そのセンサー名で 1 と同じ。このとき `satellite` にもそのセンサー名を書く

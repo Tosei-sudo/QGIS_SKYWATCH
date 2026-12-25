@@ -252,7 +252,8 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
  ],
  "aliasRoles": [
   "satellite",
-  "alias"
+  "alias",
+  "kind"
  ],
  "quotaRoles": [
   "sensor",
@@ -312,7 +313,11 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "光学",
   "SAR",
   "IR"
- ]
+ ],
+ "kindMatch": {
+  "SAR": "SAR|radar|レーダ",
+  "IR": "赤外|サーマル|(?<![A-Za-z])(?:T|LW|MW)?IR(?![A-Za-z])|thermal|infrared"
+ }
 }
 </script>
 <script>
@@ -370,6 +375,7 @@ const SENSOR_INFO = {
 const ALIAS_INFO = {
   satellite: { label: "衛星名", list: "satNames", hint: "衛星カタログの名前か ID" },
   alias: { label: "別名", hint: "画像カタログでの名前。カンマ区切りで複数も可（WV03, WV3）" },
+  kind: { label: "種別", list: "kinds", hint: "この名前の画像の種別。光学と IR の両方を積む衛星で、画像の名前ごとに指定（空なら衛星の種別）" },
 };
 const QUOTA_INFO = {
   sensor: { label: "センサー", list: "sensors", hint: "センサーモードのセンサー名（センサーがなければ衛星名か ID）" },
@@ -755,7 +761,7 @@ function parseConfig(v) {
       if (typeof e.url !== "string" || !/^https?:\/\//i.test(e.url) || !LAYER_URL.test(e.url.split("?")[0])) return problems.push(badP(`${at} の url は …/FeatureServer/2 のようなテーブルの URL で指定`));
       if (!isObj(e.fields)) return problems.push(badP(`${at} に fields（属性名の対応）なし`));
       const fields = mappedFields(e.fields, PC.aliasRoles, at, problems);
-      const missing = PC.aliasRoles.filter((r) => !fields[r]);
+      const missing = ["satellite", "alias"].filter((r) => !fields[r]); // kind（種別）はなくてもよい
       if (missing.length) return problems.push(badP(`${at} に fields.${missing.join("・fields.")} なし`));
       const src = sourceOf("alias", e, i, at, fields, problems);
       src.label = src.label || `衛星名の対応表 ${i + 1}`;
@@ -786,6 +792,7 @@ function parseConfig(v) {
   out.kinds = Array.isArray(v.satelliteKinds) && v.satelliteKinds.length
     ? v.satelliteKinds.map((k) => (isObj(k) ? k.name : k)).filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim())
     : [...PC.kindNames];
+  out.kindRules = kindRulesOf(v.satelliteKinds);
   out.classification = classificationOf(v.classification);
   out.tracking = trackingOf(v.editTracking, problems);
   for (const e of Array.isArray(v.requestExports) ? v.requestExports : []) if (isObj(e) && typeof e.system === "string" && e.system.trim()) out.systems.push(e.system.trim());
@@ -1192,6 +1199,33 @@ function modeSensor(m) { return text(attr(m.a, m.src.fields.sensor)); }
 function modeName(m) { return text(attr(m.a, m.src.fields.mode)); }
 function aliasSat(r) { return text(attr(r.a, r.src.fields.satellite)); }
 function aliasText(r) { return text(attr(r.a, r.src.fields.alias)); }
+function aliasKind(r) { return r.src.fields.kind ? text(attr(r.a, r.src.fields.kind)) : ""; }
+/** 種別ごとの名前と、当たる文字（match）。書いていなければ同じ名前の組み込みのもの（kinds.py の satellite_kinds_of）。 */
+function kindRulesOf(value) {
+  const list = Array.isArray(value) && value.length ? value : PC.kindNames;
+  const known = (name) => Object.keys(PC.kindMatch).find((k) => keyOf(k) === keyOf(name));
+  const rules = [];
+  for (const k of list) {
+    const name = text(isObj(k) ? k.name : k);
+    if (!name) continue;
+    const match = isObj(k) && k.match ? k.match : PC.kindMatch[known(name)];
+    let re = null;
+    try { re = match ? new RegExp(match, "i") : null; } catch { /* 読めない式は名前だけで見る */ }
+    rules.push({ name, match: re });
+  }
+  return rules;
+}
+/** 種別の属性に書いた文字の種別の名前（kinds.py の of_text: 同じ名前、match の順、match のない種別）。 */
+function kindOf(value) {
+  const rules = S.cfg ? S.cfg.kindRules : [], t = text(value).normalize("NFKC");
+  if (!t || !rules.length) return "";
+  const found = rules.find((k) => keyOf(k.name.normalize("NFKC")) === keyOf(t)) || rules.find((k) => k.match && k.match.test(t)) || rules.find((k) => !k.match) || rules[0];
+  return found.name;
+}
+/** 衛星のセンサーモードの種別（空のモードは衛星の種別）。2 つ以上なら、光学と IR の両方を積む衛星。 */
+function modeKinds(v) {
+  return [...new Set(v.modes.map((m) => kindOf((m.inline ? text(m.inline.values.kind) : text(attr(m.a, m.src.fields.kind))) || v.kind)).filter(Boolean))];
+}
 
 /** センサーモードのセンサー名（小文字）ごとの行。 */
 let byKey = new Map();
@@ -2111,16 +2145,23 @@ function aliasCard(rec) {
   for (const t of S.cfg.aliases) { const p = srcProblems(t); if (p && (t.error || t.problems.some((x) => x.level === "bad"))) body.append(p); }
   if (!v.aliases.length) body.append(el("p", { class: "empty", text: "別名なし" }));
   else {
-    const table = el("table", { class: "list" }, el("tr", {}, el("th", { text: "別名" }), el("th", { text: "表の衛星名" }), el("th", {})));
+    const withKind = v.aliases.some((r) => r.src.fields.kind);
+    const table = el("table", { class: "list" }, el("tr", {}, el("th", { text: "別名" }), withKind ? el("th", { text: "種別" }) : null, el("th", { text: "表の衛星名" }), el("th", {})));
     for (const r of v.aliases) {
       const shared = nameOwners(plain(aliasSat(r)), rec);
-      table.append(el("tr", {}, el("td", { text: aliasText(r) || "（空）" }),
+      table.append(el("tr", {}, el("td", { text: aliasText(r) || "（空）" }), withKind ? el("td", { text: aliasKind(r) }) : null,
         el("td", {}, aliasSat(r), shared.length ? el("span", { class: "note", text: `（${shared.map((x) => x.v.name + (x.v.mode ? `・${x.v.mode}` : "")).join("、")} とも共通）` }) : null),
         el("td", { class: "tools" }, r.out ? el("span", { class: "tag warn", text: "where 外", title: r.src.where }) : null, " ",
           el("button", { type: "button", class: "small", text: "編集", onclick: () => editAlias(rec, r) }), " ",
           el("button", { type: "button", class: "small danger", text: "削除", onclick: () => deleteAlias(rec, r) }))));
     }
     body.append(table);
+  }
+  const several = modeKinds(v);
+  if (several.length > 1 && (!v.aliases.length || v.aliases.some((r) => !aliasKind(r)))) {
+    const place = aliasTables().some((t) => roleField(t, "kind"));
+    body.append(el("div", { class: "box warn" }, `センサーモードの種別が ${several.length} つ（${several.join("・")}）。画像カタログでの名前を 1 行ずつ書き、それぞれに種別を指定`
+      + (place ? "" : "（対応表に種別の列なし: 属性 SENSOR_TYPE と、設定ファイルの satelliteAliases の fields.kind を足す）")));
   }
   if (aliasTables().some((t) => roleField(t, "satellite") && roleField(t, "alias"))) body.append(el("div", { class: "bar" }, el("button", { type: "button", text: "＋ 別名を追加", onclick: () => editAlias(rec, null) })));
   return card;
@@ -2159,7 +2200,7 @@ async function editAlias(rec, r) {
     const owners = S.sats.filter((x) => plain(sat) && (plain(x.v.name) === plain(sat) || plain(x.v.id) === plain(sat)));
     if (sat && !owners.length) msgs.push(`衛星名「${sat}」の衛星がカタログにない（つながらない）`);
     for (const n of names) {
-      if (owners.some((o) => plain(o.v.name) === plain(n) || plain(o.v.id) === plain(n))) msgs.push(`「${n}」は衛星自身の名前（別名に入れなくても合う）`);
+      if (!value("kind") && owners.some((o) => plain(o.v.name) === plain(n) || plain(o.v.id) === plain(n))) msgs.push(`「${n}」は衛星自身の名前（別名に入れなくても合う）`);
       const others = S.sats.filter((x) => !owners.includes(x) && (plain(x.v.name) === plain(n) || x.v.aliases.some((a) => a !== r && aliasesOf(aliasText(a)).some((y) => plain(y) === plain(n)))));
       if (others.length) msgs.push(`「${n}」はほかの衛星（${others.map((x) => x.v.name).join("・")}）の名前か別名にもある（両方の衛星の画像として合う）`);
     }

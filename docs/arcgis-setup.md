@@ -576,6 +576,17 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - ダッシュボードのビュー `VW_OBS_RECORD` が読むので、列を足してからビューを作り直し、新しいビュー `VW_OBS_CANDIDATE` を作る（[ダッシュボード](arcgis-dashboards.md#候補の種別)）
 - 中身は JSON の配列（`[{"kind": "…", "classId": "…", "member": "…", "memberId": "…"}]`）。ArcGIS 側で候補ごとに数えるときは `VW_OBS_CANDIDATE`（Oracle の `JSON_TABLE` で開いてある）を使う
 
+## 衛星名の対応表に種別の列を足す
+
+`TBL_SATELLITE_ALIAS` の `SENSOR_TYPE`（種別、`Text` 64、2026-12-25 に追加）は、[光学と IR の両方を積む衛星](features/plan.md#光学と-ir-の両方を積む衛星)の画像を、画像カタログでの名前ごとに光学か IR かに分ける列。
+
+1. プラグインを新しくして `create_tables.py` をもう一度実行する（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_SATELLITE_ALIAS` に「フィールドの追加」で名前 `SENSOR_TYPE`・エイリアス「種別」・型「Text」・長さ 64・NULL を許可
+2. 設定ファイルの `satelliteAliases` の `fields` に `"kind": "SENSOR_TYPE"` を足す
+3. `tools/satellite_editor.html` で、その衛星の別名ごとに種別を入れる
+
+- 前からある行は空のままでよい（衛星カタログの種別と同じ）。両方を積む衛星がなければ、足さなくてよい
+- 日次の計算の Web ツールを使っているなら、新しい版で[公開し直す](daily-webtool.md)
+
 ## 1 件ごとの機密区分の列を足す
 
 機密区分（[運用](admin/operations.md#1-件ごとの機密区分)）を 1 件ごとに付けるための列 `SECURITY_LEVEL`（`Text` 64、2026-12-23 に追加）と、[情報の種類](admin/operations.md#レベルと情報の種類)の列 `SECURITY_CATEGORY`（`Text` 255、2026-12-24 に追加）は、プラグインを新しくして `create_tables.py` をもう一度実行すると、次の 8 つの表に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、それぞれに「フィールドの追加」で名前 `SECURITY_LEVEL`・エイリアス「機密区分」・型「Text」・長さ 64・NULL を許可と、名前 `SECURITY_CATEGORY`・エイリアス「情報の種類」・型「Text」・長さ 255・NULL を許可。

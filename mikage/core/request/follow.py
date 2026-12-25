@@ -15,7 +15,7 @@ from typing import Callable, Optional, Sequence
 
 from ..catalog.api import CatalogConfig
 from ..esri import EsriClient, EsriError
-from ..plan.api import NO_NAMES, SatelliteNames, best_named, names_satellite
+from ..plan.api import ANY_KIND, NO_NAMES, SatelliteNames, best_named, names_satellite, plain
 from .. import time_zone
 from ..time_query import between_condition, text_sample
 from ..time_zone import read_text_instant
@@ -201,8 +201,17 @@ def fitting_images(found: Sequence[dict], sensor: str, row: HistoryRow, req: Opt
     The images that count for a row: all of them for a request open to any
     satellite, else those whose sensor names an accepted satellite (an
     image of another satellite over the area does not settle a request
-    that named its satellites).
+    that named its satellites). An image the alias table gives a kind
+    (種別, SatelliteNames.kind_of: 「K3A-IR」 is IR) does not count for a
+    request of another kind (2026-12-25: a satellite with a camera and an
+    infrared sensor).
     """
+    if req is not None and req.kind and req.kind != ANY_KIND:
+        def of_kind(f: dict) -> bool:
+            kind = names.kind_of((f.get("attributes") or {}).get(sensor))
+            return kind is None or plain(kind) == plain(req.kind)
+
+        found = [f for f in found if of_kind(f)]
     wanted = accepted_names(row, req, names)
     if not wanted:
         return list(found)

@@ -310,12 +310,19 @@ def names_json(names: Any) -> Optional[list]:
     return [sorted(g) for g in getattr(names, "groups", []) or []]
 
 
-def names_of(value: Any) -> Any:
+def name_kinds_json(names: Any) -> dict:
+    """{"nameKinds": [[name, kind], …]} (the alias table's 種別), nothing when no name has one (as materials were before)."""
+    kinds = [list(x) for x in getattr(names, "kinds", ()) or ()]
+    return {"nameKinds": kinds} if kinds else {}
+
+
+def names_of(value: Any, kinds: Any = None) -> Any:
     from ..plan.api import SatelliteNames
 
     if value is None:
         return None
-    return SatelliteNames([frozenset(str(n) for n in g) for g in value if isinstance(g, list)])
+    return SatelliteNames([frozenset(str(n) for n in g) for g in value if isinstance(g, list)],
+                          tuple((str(x[0]), str(x[1])) for x in kinds or [] if isinstance(x, list) and len(x) == 2))
 
 
 def _number(v: Any) -> Optional[float]:
@@ -464,7 +471,7 @@ def read_material(repo: ScheduleRepository, systems: Sequence, sats: list, day: 
         "day": day.isoformat(), "now": now, "store": repo.store.label, "target": target or None,
         "timeDisplay": time_display.choice(), "settings": material_settings(settings),
         "satellites": [satellite_json(s) for s in sats], "outages": [outage_json(o) for o in outages], "outageProblem": problem or "",
-        "names": names_json(names), "forecast": clouds,
+        "names": names_json(names), **name_kinds_json(names), "forecast": clouds,
         "reads": recorder.material_reads(), "notes": list(early), "schemas": schemas,
     }
     return Read(material, followed, list(outages))
@@ -528,7 +535,7 @@ def gather_material(material: dict, *, use: bool = True, cancelled: Optional[Cal
     replay = Replay(material.get("reads") or {})
     outages = [outage_of(o) for o in material.get("outages") or []]
     problem = str(material.get("outageProblem") or "")
-    names = names_of(material.get("names"))
+    names = names_of(material.get("names"), material.get("nameKinds"))
     sats = [satellite_of(s) for s in material.get("satellites") or []]
     forecast = material.get("forecast") or {}
 
@@ -604,6 +611,6 @@ def unpack(data: bytes) -> tuple[dict, str]:
 __all__ = [
     "KIND", "VERSION", "FromMaterial", "MaterialError", "Missing", "Read", "Recorder", "Replay", "ask_key", "catalog_of", "check",
     "clouds_json", "clouds_of", "material_schema",
-    "gather_material", "material_text", "names_json", "names_of", "outage_json", "outage_of", "pack", "query_key", "read_material",
+    "gather_material", "material_text", "name_kinds_json", "names_json", "names_of", "outage_json", "outage_of", "pack", "query_key", "read_material",
     "material_settings", "satellite_json", "satellite_of", "SETTINGS_KEYS", "settings_of", "stamp", "store_of", "unpack",
 ]

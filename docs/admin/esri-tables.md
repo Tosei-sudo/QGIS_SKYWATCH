@@ -317,12 +317,13 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 
 ### `TBL_SATELLITE_ALIAS`（衛星名の対応表）
 
-1 行に 1 つ（かカンマ区切りで複数）の別名。`satelliteAliases.fields` で指定（既定なし。2 つとも必須）。
+1 行に 1 つ（かカンマ区切りで複数）の別名。`satelliteAliases.fields` で指定（既定なし。`satellite`・`alias` は必須）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `SAT_NAME` | 衛星名 | `String(255)` | 衛星カタログの名前か ID。**必須** | `satellite` |
 | `ALIAS` | 別名 | `String(1000)` | 画像カタログでの名前（`WV03, WV3`）。**必須** | `alias` |
+| `SENSOR_TYPE` | 種別 | `String(64)` | その名前の画像の種別（`光学`・`IR` など、[`satelliteKinds`](../features/plan.md#衛星の種別satellitekinds) の名前）。[光学と IR の両方を積む衛星](../features/plan.md#光学と-ir-の両方を積む衛星)で、画像の名前ごとに書く。空なら衛星カタログの種別 | `kind` |
 
 ### `TBL_IMAGING_REQUEST`（撮像依頼台帳）
 
@@ -1510,7 +1511,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
                   "minSunElevation": "MIN_SUN_ELEVATION", "maxSquint": "MAX_SQUINT", "resolution": "RESOLUTION_M", "primary": "IS_DEFAULT" } }
   ],
   "satelliteAliases": { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/3",       // TBL_SATELLITE_ALIAS
-                        "fields": { "satellite": "SAT_NAME", "alias": "ALIAS" } },
+                        "fields": { "satellite": "SAT_NAME", "alias": "ALIAS", "kind": "SENSOR_TYPE" } },
   "requestStores": [
     { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/4",                         // TBL_IMAGING_REQUEST
       "history": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/5",                     // TBL_REQUEST_HISTORY
