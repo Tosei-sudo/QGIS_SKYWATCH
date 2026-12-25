@@ -128,7 +128,7 @@ def _box_of(files: Sequence[Any]) -> Optional[list[float]]:
 
 def _image_value(target: Target) -> dict:
     i = target.image
-    return {"id": i.id, "name": i.name or i.id, "time": i.time, "satellite": i.satellite, "scenes": len(i.scenes), "qgis": i.file, "level": i.level}
+    return {"id": i.id, "name": i.name or i.id, "time": i.time, "satellite": i.satellite, "scenes": len(i.scenes), "ids": list(dict.fromkeys((i.id, *i.scenes))), "qgis": i.file, "level": i.level}
 
 
 # ---- what the page needs to know ----------------------------------------------------------------------
@@ -381,8 +381,9 @@ def _pixel_at(ask: Ask, target: Target, lon: float, lat: float) -> Optional[tupl
 def save(ask: Ask, body: Any) -> dict:
     """
     A new record: {image, recordId (the form's: `around` and the last save gave it), lon, lat, values, seen, reason, source
-    (the record of another image it goes on from, or the one of this image to set right), pixel, across: "whole" | "split",
-    twice: "over" (with `move`: to the place sent too) | "second"}. {ok: True, said, record, recordId: the next form's}, or {ok: False, ask, …}: what has to be answered first ("across", "twice":
+    (the record of another image it goes on from), edit (instead: a record of this image set right) and updatedAt (of it, as the
+    page has it), move (it goes to the place sent), pixel, across: "whole" | "split", twice: "over" | "second"}. {ok: True,
+    said, record, recordId: the next form's}, or {ok: False, ask, …}: what has to be answered first ("across", "twice":
     core/obs/same_thing.py; "open": one's 担当 of another image not closed).
     """
     ask.need(FEATURE, "観測記録の作成")
@@ -395,12 +396,20 @@ def save(ask: Ask, body: Any) -> dict:
     values = _values(body)
     across, twice = text(field_of(body, "across"), 20), text(field_of(body, "twice"), 20)
     values = replace(values, across=across if across in (WHOLE, SPLIT) else "", twice=SAID if twice in ("over", "second") else "")
-    source_id, names = text(field_of(body, "source"), 100), ask.env.names()
+    edit_id, names = text(field_of(body, "edit"), 100), ask.env.names()
+    source_id = "" if edit_id else text(field_of(body, "source"), 100)
     present, unseen = _seen(body, ask.book())
 
     def look(book: Any) -> tuple:
         image = book.read_elsewhere(target.image, again=False)
-        problem = book.kind_problem(book.said_kind(values))
+        editing = book.record(edit_id) if edit_id else None
+        if edit_id and (editing is None or editing.deleted_at is not None or editing.image_id != image.id):
+            raise InputError("直す記録が見つからない（最新を取得）")
+        if editing is not None and not ask.shows("TBL_OBSERVATION", editing.level):
+            raise InputError("表示の上限を超える記録")
+        if editing is not None and editing.updated_at != number(field_of(body, "updatedAt")):
+            raise InputError(f"{editing.object_name} は開いた後に更新されたため保存せず（開き直してから変更）")
+        problem = book.kind_problem(book.said_kind(values, editing))
         if problem:
             raise InputError(problem)
         source = book.record(source_id) if source_id else None
@@ -410,26 +419,27 @@ def save(ask: Ask, body: Any) -> dict:
                 raise InputError("引き継ぐ対象物の記録が見つからない（最新を取得）")
         if source is not None and book.scoped and large_class(book.said_kind(values)) != large_class(source.kind):
             book.fetch_things([source.object_id])
-        asked = book.asks_elsewhere(image, replace(values, twice=""), source, record_id)
-        return image, source, asked
+        asked = book.asks_elsewhere(image, replace(values, twice=""), source, record_id, editing)
+        return image, source, asked, editing
 
-    image, source, asked = ask.env.run("記録の確認", look, read=True)
+    image, source, asked, editing = ask.env.run("記録の確認", look, read=True)
     if asked is not None and not (asked.what == "twice" and twice in ("over", "second")):
         return {"ok": False, "ask": asked.what, "text": asked.text, "record": _full_value(asked.record, names) if asked.record is not None else None}
     first, warn = obs_work.take_first(ask, image)
     if first is not None:
         return {"ok": False, "ask": "open", "text": "ほかの画像の担当が未完了（先に点検して完了するか、手放す）", "work": first}
 
-    over = asked is not None and twice == "over"
+    over, moved = asked is not None and twice == "over", field_of(body, "move") is True
     pixel = None
-    if not over or field_of(body, "move") is True:
+    if not over and (editing is None or moved):
         # (An image open in QGIS: the book finds the pixel on its layers.)
         pixel = _pixel(body, target) or (None if image.file else _pixel_at(ask, target, lon, lat))
-    place = (lon, lat, pixel) if over and field_of(body, "move") is True else None
 
     def work(book: Any) -> tuple:
         if over:
-            saved = book.change_elsewhere(asked.record, values, present, unseen, place)
+            saved = book.change_elsewhere(asked.record, values, present, unseen)
+        elif editing is not None:
+            saved = book.revise_elsewhere(editing, values, present, unseen, (lon, lat, pixel) if moved else None)
         else:
             saved = book.record_elsewhere(image, lon, lat, values, record_id, source, present, unseen, pixel)
         if saved is None:

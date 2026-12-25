@@ -43,6 +43,9 @@ class World:
         assert status == 200, value
         return value
 
+    def ok_state(self):
+        return self.inputs.state()["parts"]["obs_new"]
+
     def no(self, path, body, cap=""):
         status, value = self.ask(path, body, cap)
         assert status == 400, value
@@ -126,16 +129,30 @@ def test_put_on_a_map_its_pixel_is_found_and_a_record_of_the_image_is_set_right(
     form["values"].update(activity="停泊", length="100", heading="10", note="はじめ")
     saved = world.ok("save", form)["record"]
     assert saved["file"] == f"{SECOND}.tif" and saved["px"] > 0 and saved["py"] > 0
-    # The record's own form: asked nothing with `over`, the same record changed where it is, then to a new place
-    right = {**form, "recordId": world.ok("around", {"image": {"id": SECOND}})["recordId"], "source": saved["id"], "twice": "over", "lon": 139.743}
-    right["values"] = {**form["values"], "object": saved["name"], "confidence": "推定", "length": "110"}
+    # The record's own form: the same record, where it is, then moved to where it was measured again; then gone
+    right = {**form, "recordId": world.ok("around", {"image": {"id": SECOND}})["recordId"], "edit": saved["id"], "updatedAt": saved["updatedAt"], "lon": 139.743}
+    right["values"] = {**form["values"], "object": saved["name"], "activity": "", "confidence": "推定", "length": "110"}
     got = world.ok("save", right)["record"]
-    assert (got["id"], got["length"], got["confidence"], got["note"]) == (saved["id"], 110, "推定", "はじめ")
+    assert (got["id"], got["activity"], got["length"], got["confidence"], got["note"]) == (saved["id"], "", 110, "推定", "はじめ")
     assert (got["lon"], got["px"]) == (saved["lon"], saved["px"])
-    moved = world.ok("save", {**right, "move": True})["record"]
+    assert "開いた後に更新" in world.no("save", right)
+    moved = world.ok("save", {**right, "updatedAt": got["updatedAt"], "move": True})["record"]
     assert moved["id"] == saved["id"] and moved["lon"] == pytest.approx(139.743) and moved["px"] > saved["px"]
-    gone = world.ok("save", {**right, "seen": "gone"})["record"]
+    gone = world.ok("save", {**right, "updatedAt": moved["updatedAt"], "seen": "gone"})["record"]
     assert gone["id"] == saved["id"] and not gone["present"] and len(world.records(SECOND)) == 1
+    assert "見つからない" in world.no("save", {**right, "image": {"id": THIRD}})
+
+
+def test_a_record_set_right_to_another_large_class_is_asked_about(world):
+    thing = world.ok("around", {"image": {"id": SECOND}})["carried"][0]
+    here = world.ok("carry", {"image": {"id": SECOND}, "things": [thing["objectId"]], "seen": "present"})["records"][0]
+    other = next(k for k in world.ok_state()["kinds"] if not k.startswith("船舶"))
+    body = {"image": {"id": SECOND}, "recordId": world.ok("around", {"image": {"id": SECOND}})["recordId"], "edit": here["id"], "updatedAt": here["updatedAt"],
+            "lon": here["lon"], "lat": here["lat"], "values": {"kind": other, "object": here["name"]}}
+    asked = world.ok("save", body)
+    assert (asked["ok"], asked["ask"]) == (False, "across")
+    assert "ほかの記録 1 件" in world.ok("save", {**body, "across": "whole"})["said"]
+    assert {r["KIND"] for r in world.records() if r["OBJECT_ID"] == thing["objectId"]} == {other}
 
 
 def test_pressed_again_it_is_the_same_record(world):
@@ -328,7 +345,7 @@ def test_a_scene_is_recorded_on_as_its_joined_image(world, monkeypatch):
     monkeypatch.setattr(image_joins, "load_joins", lambda client, source, ids: [image_joins.ImageJoin(SECOND, (SECOND, THIRD))])
     got = world.ok("around", {"image": {"id": THIRD}})
     assert (got["image"]["id"], got["image"]["scenes"]) == (SECOND, 2) and len(got["carried"]) == 2 and got["gapWhy"] == ""
-    assert {c["scene"] for c in got["carried"]} == {SECOND}
+    assert {c["scene"] for c in got["carried"]} == {SECOND} and got["image"]["ids"] == [SECOND, THIRD]
     world.ok("save", {**world.form(THIRD), "pixel": {"file": f"{THIRD}.tif", "x": 1, "y": 2}})
     world.ok("carry", {"image": {"id": THIRD}, "things": [got["carried"][0]["objectId"]], "seen": "present"})
     # The picture of a record of the joined image is cut from its scene's file, not from the first scene's

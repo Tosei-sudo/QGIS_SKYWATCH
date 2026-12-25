@@ -90,14 +90,15 @@ class ElsewherePart:
             return None
         return next((o for o in self.fetch(RecordQuery(ids=(record_id,))) if o.id == record_id), None)
 
-    def asks_elsewhere(self, image: Any, values: Any, source: Optional[Observation] = None, record_id: str = "") -> Optional[Asked]:
-        """What has to be answered before `record_elsewhere` (values.across, values.twice); None: nothing."""
+    def asks_elsewhere(self, image: Any, values: Any, source: Optional[Observation] = None, record_id: str = "",
+                       editing: Optional[Observation] = None) -> Optional[Asked]:
+        """What has to be answered before `record_elsewhere`, `revise_elsewhere` (`editing`) (values.across, values.twice); None: nothing."""
         if not values.across:
-            across = self.form_across(values, None, source)
+            across = self.form_across(values, editing, source)
             if across is not None:
-                return Asked("across", self.across_text([across], self.said_kind(values)))
+                return Asked("across", self.across_text([across], self.said_kind(values, editing)))
         if not values.twice:
-            twin = self.form_twice(image.id, values, None, source)
+            twin = self.form_twice(image.id, values, editing, source)
             if twin is not None and twin.id != record_id:
                 return Asked("twice", f"「{twin.object_name}」はこの画像に記録済み", twin)
         return None
@@ -142,24 +143,37 @@ class ElsewherePart:
         return replace(record, id=record_id, created_at=before.created_at, recorded_by=before.recorded_by, review_state=before.review_state,
                        **same_thing)
 
-    def change_elsewhere(self, twin: Observation, values: Any, present: bool = True, unseen: str = "",
-                         place: Optional[tuple] = None) -> Optional[Observation]:
-        """
-        「今の記録を更新」: the form saved on the record its thing has on the image already (typed_over). `place`: moved to
-        (longitude, latitude, its Pixel or None), as measured again. None: not saved.
-        """
+    def change_elsewhere(self, twin: Observation, values: Any, present: bool = True, unseen: str = "") -> Optional[Observation]:
+        """「今の記録を更新」: the form saved on the record its thing has on the image already (typed_over); None: not saved."""
         now = self.record(twin.id)
-        image = self._known_image(twin.image_id)
-        if now is None or now.deleted_at is not None or image is None:
+        if now is None or now.deleted_at is not None:
             self._say("記録済みの記録が見つからない（最新を取得）")
             return None
-        values = self.typed_over(now, values)
+        return self.revise_elsewhere(now, self.typed_over(now, values), present, unseen)
+
+    def revise_elsewhere(self, now: Observation, values: Any, present: bool = True, unseen: str = "",
+                         place: Optional[tuple] = None) -> Optional[Observation]:
+        """
+        A record of an image as its form says now. `place`: moved to (longitude, latitude, its Pixel or None), as measured
+        again. None: not saved, `status` says why.
+        """
+        image = self._known_image(now.image_id)
+        problem = self.kind_problem(self.said_kind(values, now)) if image is not None else "画像が不明（最新を取得）"
+        if problem:
+            self._say(problem)
+            return None
+        touches = self.touches_rest(values, now, None)
         lon, lat, pixel = place or (now.lon, now.lat, None)
         record = self.record_from(image, lon, lat, now, None, values, present, unseen)
         if pixel is not None:
             record = replace(record, image_file=pixel[0], pixel_x=pixel[1], pixel_y=pixel[2])
         saved = self._save_records([record], f"{record.object_name} の記録を更新", by_hand=True)
-        return saved[0] if saved else None
+        if not saved:
+            return None
+        said = self._change_rest(saved[0], now, values.across == WHOLE) if touches else ""
+        if said:
+            self._say(f"{self.status}。{said}")
+        return saved[0]
 
     # ---- the things of the images before and after ------------------------------------------------
 
