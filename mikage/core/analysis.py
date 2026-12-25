@@ -63,6 +63,9 @@ KINDS: dict[str, tuple[str, str]] = {
     "satellite": ("TBL_SATELLITE", "衛星カタログ"),
     "sensor": ("TBL_SENSOR_MODE", "センサーモード"),
     "satelliteMode": ("TBL_SATELLITE_MODE_LINK", "衛星とモードの紐付け"),
+    "groundStation": ("TBL_GROUND_STATION", "地上局"),
+    "stationLink": ("TBL_GROUND_STATION_LINK", "地上局の紐付け"),
+    "processStep": ("TBL_PROCESS_STEP", "処理の工程"),
     "alias": ("TBL_SATELLITE_ALIAS", "衛星名の対応表"),
     "request": ("TBL_IMAGING_REQUEST", "撮像依頼台帳"),
     "requestHistory": ("TBL_REQUEST_HISTORY", "撮像依頼の出力履歴"),
@@ -116,6 +119,11 @@ RELATIONS: list[tuple[tuple[str, str], tuple[str, str]]] = [
     # 衛星とモードの紐付け (core/plan/modes.py, 2026-12-25): the modes a satellite has, by the two's IDs.
     (("satelliteMode", "satellite"), ("satellite", "satId")),
     (("satelliteMode", "mode"), ("sensor", "modeId")),
+    # 地上局と処理の工程 (core/plan/stations.py, 2026-12-25): the satellites that can use a station, a step's satellite and station.
+    (("stationLink", "station"), ("groundStation", "id")),
+    (("stationLink", "satellite"), ("satellite", "satId")),
+    (("processStep", "satellite"), ("satellite", "satId")),
+    (("processStep", "station"), ("groundStation", "id")),
     (("observation", "namedAreaObjectId"), ("namedArea", OBJECT_ID)),
 ]
 
@@ -207,6 +215,11 @@ def esri_tables(config: Any) -> list[Table]:
     for x in getattr(c, "sensor_catalogs", []) or []:
         add("sensor", x.label, x)
     add("satelliteMode", "", getattr(c, "satellite_modes", None))
+    stations = getattr(c, "ground_stations", None)
+    if stations is not None:
+        add("groundStation", "", stations.table)
+        add("stationLink", "", stations.links)
+        add("processStep", "", stations.steps)
     for x in getattr(c, "satellite_aliases", []) or []:
         add("alias", x.label, x)
     for x in getattr(c, "request_stores", []) or []:

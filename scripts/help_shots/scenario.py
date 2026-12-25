@@ -2,7 +2,7 @@
 The screenshots of the help's 「画面つきの手順書」, taken in a real QGIS
 against scripts/mock_esri (started by make_shots.py, which runs this with
 `qgis --code`). Environment: SHOTS (folder for the pictures), FLOWS (which
-flows, comma-separated: obs, request, plan, check, layer, areas, level; default all), WORK (a folder
+flows, comma-separated: obs, request, plan, check, layer, areas, screen, trial, level; default all), WORK (a folder
 for files written on the way).
 """
 import json
@@ -33,6 +33,7 @@ from qgis.PyQt.QtCore import QDate, QPoint, QRect, Qt, QVariant
 from qgis.PyQt.QtGui import QColor, QImage, QPainter
 from qgis.PyQt.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QDockWidget,
@@ -61,7 +62,7 @@ from shots_lib import (
 
 OUT = os.environ["SHOTS"]
 WORK = os.environ.get("WORK", OUT)
-FLOWS = [f for f in os.environ.get("FLOWS", "obs,request,plan,check,layer,areas,screen,level").split(",") if f]
+FLOWS = [f for f in os.environ.get("FLOWS", "obs,request,plan,check,layer,areas,screen,trial,level").split(",") if f]
 LOG = open(os.path.join(OUT, "scenario.log"), "w", encoding="utf-8")
 #: The width of the pictures of the whole window, as shown in the help.
 WIDE = 720
@@ -73,7 +74,7 @@ OBS_MAP = 300
 PLAN_MAP = 260
 #: The main window for each flow (the plan's docks shorter: less empty list below their rows).
 WINDOW = {"obs": (1600, 1000), "request": (1600, 640), "plan": (1600, 800), "check": (1600, 820), "layer": (1600, 640),
-          "areas": (1600, 1050), "screen": (1400, 1050), "level": (1400, 820)}
+          "areas": (1600, 1050), "screen": (1400, 1050), "trial": (1600, 1000), "level": (1400, 820)}
 #: The name of the background map added for the pictures.
 BASEMAP_NAME = "背景（見本）"
 
@@ -1597,6 +1598,25 @@ def flow_level():
           marks=[(with_label(obs.level_select, win, "機密区分"), "1"), (with_label(obs.level_fields.checks, win, "情報の種類"), "2")])
 
 
+def flow_trial():
+    """入手時間の試算 (#delivery-trial): the window over a place of the sample, a picture that waits for the working hours chosen."""
+    plan = dock("SatObsImagingPlan")
+    layout(right=[plan], widths=(560,))
+    yield 500
+    plan.set_point(139.75, 35.30)
+    yield lambda: plan.plan_task is None and plan.loaded
+    dialog = plugin().open_delivery_trial()
+    dialog.resize(1160, 700)
+    yield lambda: dialog.task is None and dialog.run_button.isEnabled() and bool(dialog.shots)
+    waits = [s for s in dialog.shots if s.delivery and any(leg.waited for leg in s.delivery.usual.legs)]
+    dialog._choose(waits[0] if waits else None)
+    yield 500
+    boxes = dialog.flow_area.widget().findChildren(QCheckBox)
+    shoot(path("delivery-trial"), dialog, width=900,
+          marks=[(dialog.run_button, "1", "bottom"), (boxes[0], "2"), (dialog.table.horizontalHeader(), "3", "bottom"), (dialog.path, "4", "top")])
+    dialog.close()
+
+
 def whole_dock(d: QDockWidget) -> QImage:
     """The dock's title bar and all of its body (a dock's own picture has only what is scrolled to)."""
     scroll = d.widget()
@@ -1680,7 +1700,7 @@ def flow_screen():
 
 
 SCENARIOS = {"obs": flow_obs, "request": flow_request, "plan": flow_plan, "check": flow_check, "layer": flow_layer, "areas": flow_areas,
-             "screen": flow_screen, "level": flow_level}
+             "screen": flow_screen, "trial": flow_trial, "level": flow_level}
 
 
 def set_role(name: str) -> None:
@@ -1692,7 +1712,7 @@ def set_role(name: str) -> None:
 
 
 ROLES = {"obs": "観測記録の担当", "request": "撮像を依頼する人", "plan": "撮像計画の担当", "check": "撮像を依頼する人", "layer": "撮像を依頼する人",
-         "areas": "観測記録の担当", "screen": "観測記録の担当", "level": "観測記録の担当"}
+         "areas": "観測記録の担当", "screen": "観測記録の担当", "trial": "撮像計画の担当", "level": "観測記録の担当"}
 
 
 def add_basemap() -> None:

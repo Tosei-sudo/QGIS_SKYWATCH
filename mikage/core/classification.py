@@ -448,6 +448,7 @@ USED: dict[str, tuple[str, ...]] = {
     "reference-info": ("TBL_REFERENCE_INFO", "TBL_REFERENCE_LINK"),
     # A plan tells what is to be imaged, as the requests do.
     "imaging-plan-csv": ("TBL_SATELLITE", "TBL_IMAGING_REQUEST"),
+    "delivery-trial-csv": ("TBL_SATELLITE", "TBL_GROUND_STATION", "TBL_GROUND_STATION_LINK", "TBL_PROCESS_STEP"),
     "imaging-plan-ics": ("TBL_SATELLITE", "TBL_IMAGING_REQUEST"),
     "spectrum-csv": ("TBL_IMAGE_CATALOG",),
     "image-paths": ("TBL_IMAGE_CATALOG",),

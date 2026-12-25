@@ -110,7 +110,9 @@ class OutputsPart:
     def save_csv(self, path: Optional[str] = None) -> None:
         if not self.plan or not (self.shown or self.revisit_shown()):
             return
-        level = classification.of_items("imaging-plan-csv", self.satellite_levels())
+        # (With 登録見込み: the stations' tables too.)
+        more = ("TBL_GROUND_STATION", "TBL_PROCESS_STEP") if self.plan.get("reachable") is not None and not self.revisit_shown() else ()
+        level = classification.of_items("imaging-plan-csv", self.satellite_levels(), *more)
         if not path:
             path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), classification.file_name(self.default_file_name(), level),
                                                   self.tr("CSV (*.csv)"))

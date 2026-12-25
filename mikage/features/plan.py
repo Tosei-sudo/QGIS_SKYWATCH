@@ -1,5 +1,5 @@
 """
-撮像計画: 撮像計画, 衛星パス, 見通し, 雲量マップ, 「移動目標撮像計画…」, 「雲量を属性に付与…」,
+撮像計画: 撮像計画, 衛星パス, 見通し, 雲量マップ, 「移動目標撮像計画…」, 「入手時間の試算…」, 「雲量を属性に付与…」,
 「ここを撮像計画」 and 「ここの見通し」 on the map, and the satellite catalog read ahead.
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ from ..ui.imaging_plan_dock import ImagingPlanDock
 from ..ui.moving_target_dialog import MovingTargetDialog
 from ..ui.satellite_pass_dock import SatellitePassDock
 from ..ui.sight_dock import SightDock
-from .base import DockSpec, Feature, close
+from .base import DockSpec, Feature, close, tr
 
 
 class PlanSatellites:
@@ -34,12 +34,14 @@ class PlanSatellites:
 
 
 class Plan(Feature):
-    COMMANDS = ("open_moving_targets", "open_cloud_cover")
+    COMMANDS = ("open_moving_targets", "open_delivery_trial", "open_cloud_cover")
 
     def __init__(self, host):
         super().__init__(host)
         #: 「移動目標撮像計画」, once opened (plugin.api.moving_targets).
         host.moving_targets = None
+        #: 「入手時間の試算」 (ui/delivery_trial_dialog.py), once opened.
+        host.delivery_trial = None
         # Its port: the satellites (撮像依頼, 撮像計画ファイル出力, 撮像予定 and 衛星の障害情報 use them).
         host.ports.satellites = lambda: PlanSatellites(host.docks["SatObsImagingPlan"]) if "SatObsImagingPlan" in host.docks else None
 
@@ -63,6 +65,8 @@ class Plan(Feature):
             plan.on_reminder = notices.add_plan_notice
         # 「臨時依頼を作成」: what the plan finds goes to the ledger, through the 「撮像依頼」 form (tsudo, 2026-11-09).
         plan.make_requests = self._requests_from_plan
+        # 「入手時間の試算…」 in its 「その他 ▾」, too.
+        plan.open_delivery_trial = self.open_delivery_trial
         # 「この撮像で SAR シミュレーション」: a candidate's look in SAR シミュレーション's dock.
         sar = self.ports.sar_sim()
         if sar is not None:
@@ -91,6 +95,8 @@ class Plan(Feature):
 
     def add_actions(self) -> None:
         self.entry("moving_targets", "移動目標撮像計画…", "open_moving_targets")
+        # 「入手時間の試算…」: when each satellite's pictures would be registered (tsudo, 2026-12-25).
+        self.entry("delivery_trial", "入手時間の試算…", "open_delivery_trial", name="SatObsDeliveryTrialAction")
         # 「雲量を属性に付与…」: each feature's cover at its time and place (the 「雲量マップ」 dock shows the forecast).
         self.entry("cloud_cover", "雲量を属性に付与…", "open_cloud_cover")
 
@@ -129,6 +135,19 @@ class Plan(Feature):
         host.moving_targets.open_for(layer)
         return host.moving_targets
 
+    def open_delivery_trial(self):
+        """Opens 「入手時間の試算」 (once; the tables read and calculated again each time it is opened)."""
+        host = self.host
+        if self.context.config.ground_stations is None:
+            self.iface.messageBar().pushInfo("MIKAGE", tr("地上局の表が未設定（管理者に連絡: groundStations）［E703］"))
+            return None
+        if host.delivery_trial is None:
+            from ..ui.delivery_trial_dialog import DeliveryTrialDialog
+
+            host.delivery_trial = DeliveryTrialDialog(self.context, self.docks["SatObsImagingPlan"], self.window())
+        host.delivery_trial.open_for()
+        return host.delivery_trial
+
     def open_cloud_cover(self) -> None:
         """「雲量を属性に付与」's dialog, with the active vector layer and its date-time field."""
         import processing  # QGIS's Processing plugin (loaded with QGIS)
@@ -145,3 +164,5 @@ class Plan(Feature):
     def unload_after_docks(self) -> None:
         close(self.host.moving_targets)
         self.host.moving_targets = None
+        close(self.host.delivery_trial)
+        self.host.delivery_trial = None

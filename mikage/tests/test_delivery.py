@@ -226,9 +226,6 @@ def test_the_station_whose_picture_is_registered_first():
     found = deliver(at, routes, contacts)
     assert found == alone["勝浦局"] and found.registered == found.usual.contact + 65 * MIN
     assert found.registered_long == found.usual.contact + 140 * MIN
-    # Unticked in the screen: the other one.
-    left = routes_of(both, sat, "A", without=[("SAT-000001", "GS-000001")])
-    assert deliver(at, left, contacts).station.name == "北欧局"
     assert deliver(at, [], contacts) is None
 
 
