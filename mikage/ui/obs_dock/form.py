@@ -83,8 +83,8 @@ class FormPart:
         self.measure_note.clear()
         self.measure_note.hide()
         self._class_asked = False
-        # A new record: empty (its 確度 as the settings file says), or (「管理 ▸ 設定」, tsudo 2026-12-02: opt-in) the last
-        # record's kind, activity and 確度.
+        # A new record: empty, or (「管理 ▸ 設定」, tsudo 2026-12-02: opt-in) the last record's kind, activity and 確度; its
+        # 確度 as the settings file says when it does.
         carry = obs_prefs.carry_last_values()
         last = self.book.last if carry else FormValues()
         note = known.note if known else ""
@@ -115,9 +115,9 @@ class FormPart:
         self.origin_text.setText(origin)
         for w in (self.origin_label, self.origin_text):
             w.setVisible(bool(origin))
-        if known is None and found is None and not last.confidence:
-            # A new record: 確度の初期値 of the settings file (ui/obs_dock/first_confidence.py).
-            self._put_first_confidence()
+        if known is None and found is None:
+            # A new record: 確度の初期値 of the settings file, else the last record's (ui/obs_dock/first_confidence.py).
+            self._put_first_confidence(last.confidence)
         else:
             self._fill_confidence((known.confidence or "") if known else last.confidence)
         self._fill_level(editing)

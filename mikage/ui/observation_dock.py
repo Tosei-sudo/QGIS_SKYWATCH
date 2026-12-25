@@ -1166,7 +1166,8 @@ class ObservationDock(
         sf.addRow(self.in_view_check)
         # Opt-in (tsudo 2026-12-02: 次の観測記録を作るとき、モノの引き継ぎ…をオプトインにしたい): a new record starts empty.
         self.carry_check = QCheckBox(tr("新規の記録は前回の値から始める"))
-        self.carry_check.setToolTip(tr("オンのとき、新規の記録は前回記録した種別・活動・確度から始まる（同じ種類を続けて記録するとき）。\n"
+        self.carry_check.setToolTip(tr("オンのとき、新規の記録は前回記録した種別・活動・確度から始まる（同じ種類を続けて記録するとき）。"
+                                       "確度は、設定ファイルに初期値があればそちらを優先。\n"
                                        "オフ（最初）は空から始まる。継続・記録の編集・連続記録には関係しない（PC ごとに記憶）"))
         self.carry_check.setChecked(obs_prefs.carry_last_values())
         self.carry_check.toggled.connect(obs_prefs.set_carry_last_values)

@@ -1,6 +1,7 @@
 """
 記録フォームの確度の初期値 (settings file `defaultConfidence`, core/obs/first_confidence.py; tsudo 2026-12-25): what 「確度」 of a
-new record starts with, for all images or by the kind of the image's sensor (光学・SAR・IR).
+new record starts with, for all images or by the kind of the image's sensor (光学・SAR・IR). It comes before the last record's
+(「新規の記録は前回の値から始める」), which is for the images it says nothing about (tsudo 2026-12-25).
 
 The kind is found as 通報's `sensorKind`: the image's 衛星名 in the satellite catalogs (with the alias table). They are read
 in the background, once per settings file and only when a level is given by kind; a form opened before they came gets its
@@ -20,8 +21,11 @@ from ...qgis_io.tasks import run_task
 class FirstConfidencePart:
     """観測記録ドックの記録フォームの確度の初期値."""
 
-    #: The level put in the open form by itself (None: the record's, the thing's, the AI's, or the last record's).
+    #: The level put in the open form by itself (None: the record's, the thing's or the AI's).
     _first_put: Optional[str] = None
+    #: Whether the settings say it (else it is the last record's, or 確度なし), and the last record's ('' unless carried).
+    _first_given = False
+    _first_last = ""
     #: The satellite catalogs' rows and the other names, of which settings file, and whether every catalog was read.
     _sensor_rows: Sequence[Any] = ()
     _sensor_names: Any = NO_NAMES
@@ -30,11 +34,11 @@ class FirstConfidencePart:
     #: The settings file and the image they were asked for (a catalog that failed is asked again on another image).
     _sensor_rows_asked: tuple = (None, "")
 
-    def _first_confidence(self) -> str:
-        """The level a new record on the form's image starts with ('' : 確度なし)."""
+    def _first_confidence(self) -> Optional[str]:
+        """The settings' level for a new record on the form's image ('' : 確度なし; None: they do not say)."""
         book = self.book
         if book is None:
-            return ""
+            return None
         if not book.vocabulary.first_confidence.by_kind:
             return book.first_confidence()
         image = self._form_image
@@ -45,23 +49,30 @@ class FirstConfidencePart:
                                  self._sensor_names if read else NO_NAMES)
         return book.first_confidence(sensor.kind)
 
-    def _put_first_confidence(self) -> None:
-        """A new record's 「確度」 as it starts."""
-        value = self._first_confidence()
-        self._fill_confidence(value)
-        self._first_put = value
+    def _put_first_confidence(self, last: str = "") -> None:
+        """A new record's 「確度」 as it starts: the settings', else the last record's (`last`, '' unless carried)."""
+        self._first_last = last
+        self._put_level(self._first_confidence())
         self._read_sensor_rows()
+
+    def _put_level(self, given: Optional[str]) -> None:
+        value = self._first_last if given is None else given
+        self._fill_confidence(value)
+        self._first_put, self._first_given = value, given is not None
+
+    def _confidence_from_settings(self) -> bool:
+        """Whether the form's 「確度」 is the settings' one, not looked at by the person (項目の提案 may say another)."""
+        return self._first_given and (self.confidence_select.currentData() or "") == self._first_put
 
     def _first_confidence_again(self) -> None:
         """The open form's level as its image's kind says now, while it is the one put in by itself."""
         if self.pending is None or self._first_put is None or (self.confidence_select.currentData() or "") != self._first_put:
             return
-        value = self._first_confidence()
-        if value == self._first_put:
+        given = self._first_confidence()
+        if (self._first_last if given is None else given) == self._first_put and (given is not None) == self._first_given:
             return
         unchanged = self._filled == self.form_values()
-        self._fill_confidence(value)
-        self._first_put = value
+        self._put_level(given)
         if unchanged:
             # Not typed by the person: changing images asks nothing about it (_keep_typing).
             self._filled = self.form_values()
