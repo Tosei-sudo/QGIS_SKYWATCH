@@ -244,9 +244,11 @@ def test_the_project_layers_are_drawn_by_mikage_and_saved_as_qgis_own(tmp_path, 
     real = fast_draw.multiband_argb
     monkeypatch.setattr(fast_draw, "multiband_argb", lambda *a, **k: used.append(1) or real(*a, **k))
     assert draw(project.mapLayersByName("later.tif")[0]) is not None and used
-    # Off: QGIS's own renderers with the same settings.
-    controller.stop()
+    # Off: QGIS's own renderers with the same settings, nothing of MIKAGE's called by the layers any more.
     reopened = project.mapLayersByName("rgb.tif")[0]
+    going = reopened.receivers(reopened.willBeDeleted)
+    controller.stop()
+    assert reopened.receivers(reopened.willBeDeleted) == going - 1
     assert type(reopened.renderer()) is QgsMultiBandColorRenderer and reopened.renderer().redBand() == 3
     assert reopened.renderer().redContrastEnhancement().contrastEnhancementAlgorithm() == CE.StretchAndClipToMinimumMaximum
     assert controller.count() == 0

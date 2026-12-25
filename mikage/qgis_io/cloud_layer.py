@@ -12,6 +12,7 @@ the layer's renderer is switched to the band of the time shown.
 """
 from __future__ import annotations
 
+import itertools
 import math
 import os
 import tempfile
@@ -66,11 +67,15 @@ def cloud_file(path: str) -> CloudFile:
     return CloudFile(path, bands, grid.issued)
 
 
+#: The files written so far, for their names: two within a second are not the same file.
+_FILES = itertools.count(1)
+
+
 def service_file_path(folder: Optional[str] = None) -> str:
     """Where a map of the service's forecast is written: a new file in the temp folder each time (an open one stays locked on Windows)."""
     folder = folder or os.path.join(tempfile.gettempdir(), "satobs_cloud")
     os.makedirs(folder, exist_ok=True)
-    return os.path.join(folder, f"service_cloud_{time.strftime('%Y%m%d_%H%M%S')}_{os.getpid()}.tif")
+    return os.path.join(folder, f"service_cloud_{time.strftime('%Y%m%d_%H%M%S')}_{os.getpid()}_{next(_FILES)}.tif")
 
 
 def write_service_file(path: str, step: float, lons: list, lats: list, forecasts: CloudForecasts) -> CloudFile:

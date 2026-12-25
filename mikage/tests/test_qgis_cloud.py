@@ -16,7 +16,7 @@ from qgis.PyQt.QtCore import QDateTime, QTimeZone  # noqa: E402
 
 from mikage.core.plan.weather import CloudForecastConfig, CloudForecasts, CloudSeries, key_of  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
-from mikage.qgis_io.cloud_layer import PROPERTY, cloud_file  # noqa: E402
+from mikage.qgis_io.cloud_layer import PROPERTY, cloud_file, service_file_path  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -158,6 +158,11 @@ def test_the_cloud_map_moves_through_the_times(plugin):
     assert len([l for l in QgsProject.instance().mapLayers().values() if l.customProperty(PROPERTY)]) == 1
     QgsProject.instance().removeMapLayer(dock.layer().id())
     assert dock.file is None and not dock.slider.isEnabled()
+
+
+def test_two_maps_of_the_service_within_a_second_are_two_files(tmp_path):
+    """(The first is open as a layer: on Windows it cannot be written over.)"""
+    assert len({service_file_path(str(tmp_path)) for _ in range(3)}) == 3
 
 
 def test_the_cloud_map_of_the_service(plugin, monkeypatch):

@@ -22,13 +22,14 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core import classification, time_display
+from ..core.esri import EsriError
 from ..core.plan.api import (
     assumed_shots, attach, day_clock, deliver_shots, flows_of, js_round, leave_out, minutes_text, OFF_HOURS, path_parts, plan_access,
     RECEIVE, receive_text, Shot, shots_of, span_text, STEP, step_names, stretches, taken_ms, trial_csv, typical, WAIT, wait_text,
     way_lines,
 )
 from ..core.request.api import system_names
-from ..qgis_io.tasks import run_task
+from ..qgis_io.tasks import abandon, run_task
 from . import theme
 from .docks import plain_tip, save_text
 from .emphasis import STRONG, emphasize
@@ -392,6 +393,7 @@ class DeliveryTrialDialog(QDialog):
         options = replace(dock.plan_options(), start=start, end=start + self.days.currentData() * 24 * HOUR)
         assumed, without = self._assumed_ms(start), set(self.without)
         client, systems = self.context.esri(), system_names(self.context.config.request_exports)
+        abandon(self.task)
         self.status.setText(self.tr("計算中…"))
 
         def work(task):
@@ -400,8 +402,9 @@ class DeliveryTrialDialog(QDialog):
                 task.progress(share * 100)
 
             network, problem = self.context.read_network(client, task.isCanceled, anew=True)
+            task.check()
             if network is None:
-                raise RuntimeError(problem or self.tr("地上局の表が未設定（管理者に連絡: groundStations）"))
+                raise EsriError(problem or self.tr("地上局の表が未設定（管理者に連絡: groundStations）"))
             notes = [problem] if problem else []
             flows, of = flows_of(chosen, network, systems)
             notes += network.problems
@@ -716,6 +719,8 @@ class DeliveryTrialDialog(QDialog):
         classification.hold("入手時間の試算", ())
 
     def done(self, result: int) -> None:
-        if self.task is not None:
-            self.task.cancel()
+        # (Its answer dropped: opened again before it has stopped, the window calculates anew.)
+        abandon(self.task)
+        self.task = None
+        self._running(False)
         super().done(result)
