@@ -115,6 +115,7 @@ def frame(img: QImage, rects: Iterable[tuple], scale: float = 1.0) -> None:
                 badge.moveLeft(max(1.0, min(badge.left(), img.width() - d - 1.0)))
             elif badge.left() < 1:
                 badge = QRectF(r.left() + 4, r.top() - 26, d, 24) if r.top() > 27 else QRectF(r.left() + 4, r.top() + 4, d, 24)
+            badge.moveLeft(min(badge.left(), img.width() - d - 1.0))
             badge.moveTop(max(1.0, min(badge.top(), img.height() - 25.0)))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(RED)
@@ -177,6 +178,44 @@ def shoot(path: str, target: QWidget, marks: Iterable[Mark] = (), crop: QRect | 
     os.makedirs(os.path.dirname(path), exist_ok=True)
     img.save(path)
     return img
+
+
+def without_blank_end(img: QImage, keep: int = 10) -> QImage:
+    """The picture without its blank rows at the bottom (but `keep` of them)."""
+    y = img.height() - 1
+    blank = img.pixel(img.width() // 2, y)
+    while y > 0 and all(img.pixel(x, y) == blank for x in range(4, img.width() - 4, 3)):
+        y -= 1
+    return img.copy(0, 0, img.width(), min(img.height(), y + 1 + keep))
+
+
+def side_by_side(path: str, columns: list, width: int | None = None, gap: int = 18) -> QImage:
+    """Pictures in columns of one width, each ((its heading, the picture)) under the one before, on white (`width` in all)."""
+    width = min(width or MAX_WIDTH, MAX_WIDTH)
+    each = (width - gap * (len(columns) - 1)) // len(columns)
+    font = QFont(QApplication.font())
+    font.setPixelSize(15)
+    font.setBold(True)
+    head = 26
+    placed, bottom = [], 0
+    for c, column in enumerate(columns):
+        y = 0
+        for text, img in column:
+            small = img.scaledToWidth(each, Qt.TransformationMode.SmoothTransformation) if img.width() > each else img
+            placed.append((c * (each + gap), y, text, small))
+            y += head + small.height() + gap
+        bottom = max(bottom, y - gap)
+    out = QImage(width, bottom, QImage.Format.Format_RGB32)
+    out.fill(Qt.GlobalColor.white)
+    p = QPainter(out)
+    p.setFont(font)
+    for x, y, text, img in placed:
+        p.drawText(QRect(x, y, each, head - 4), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
+        p.drawImage(x, y + head, img)
+    p.end()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    out.save(path)
+    return out
 
 
 def map_rect(canvas, west: float, south: float, east: float, north: float) -> QRect:

@@ -27,6 +27,7 @@ from ..core.obs.api import children_of, kind_of, level_name, path_of
 from ..qgis_io.prefs import observations as obs_prefs
 from .fit import VerticalScroll
 from .flow_layout import FlowLayout, show_now
+from .form_section import ChipButton, Hue
 from .pick_list import SearchCombo
 from .docks import plain_tip
 
@@ -82,9 +83,9 @@ def level_captions(taxa: Sequence) -> set[str]:
     return out
 
 
-def chip_button(text: str, tip: str, run: Callable, pressed: bool = False) -> QToolButton:
-    """A button that stays pressed when chosen (a level's choice, an activity, an individual)."""
-    b = QToolButton()
+def chip_button(text: str, tip: str, run: Callable, pressed: bool = False, hue: Optional[Hue] = None) -> QToolButton:
+    """A button that stays pressed when chosen (a level's choice, an activity, an individual), then in `hue`'s colour."""
+    b = ChipButton(hue)
     b.setText(text)
     # Names of the classification, other people's (#546).
     b.setToolTip(plain_tip(tip))
@@ -125,8 +126,10 @@ class KindLevels(QWidget):
     #: Text before a candidate's name on its button.
     CANDIDATE_MARK = "？"
 
-    def __init__(self, parent: Optional[QWidget] = None):
+    def __init__(self, parent: Optional[QWidget] = None, hue: Optional[Hue] = None):
         super().__init__(parent)
+        #: The colour of the chosen buttons (the record form's 分類, ui/form_section.py); None: as Qt draws them.
+        self.hue = hue
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -254,6 +257,10 @@ class KindLevels(QWidget):
         self.head_line.setVisible(bool(self.rows))
         self.head_grid.setContentsMargins(0, 0, 0, max(self.grid.verticalSpacing(), 0) if self.rows else 0)
 
+    def captions_width(self) -> int:
+        """The width of the captions' column as drawn (the buttons start after it and `grid`'s spacing)."""
+        return self.grid.columnMinimumWidth(0) if self.grid is not None else 0
+
     def render(self, taxa: Sequence, kind: str, keep: bool = False, only: Optional[Callable[[list], bool]] = None) -> int:
         """Draws the rows of `kind` in the classification `taxa`; how many there are. With `keep`, rows the same as those
         drawn are left as they are (an open drop-down stays open while the dock draws again); with `only`, the
@@ -287,7 +294,7 @@ class KindLevels(QWidget):
                 pressed = c == chosen
                 outside = kind_of([*up, c]) not in known
                 tip = (f"{name}の選択の解除" if pressed else f"{kind_of([*up, c])} を選択") + ("（分類体系になし）" if outside else "")
-                b = chip_button(c, tip, lambda p=up + ([] if pressed else [c]), full=up + [c]: self._clicked(full, p), pressed)
+                b = chip_button(c, tip, lambda p=up + ([] if pressed else [c]), full=up + [c]: self._clicked(full, p), pressed, self.hue)
                 b.setProperty("kindPath", kind_of([*up, c]))
                 flow.addWidget(b)
             self.add_row(name, chips)

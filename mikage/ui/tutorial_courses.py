@@ -381,12 +381,12 @@ def obs_course(p) -> Course:
           "記録する対象物（赤い枠の船など）が見分けられるところまで拡大して、対象物の上をクリックします。ドックに記録のフォームが開きます。",
           target=lambda: ship_rect() or canvas, done=lambda _b: form_new(), demo=click_ship, ok="ドックに記録のフォームが開きます"),
         S("6-1", "種別をたどる",
-          "フォームのボタンを、大分類 → 種別 → 級 の順に押して種別をたどります。押した順に、上の <b>種別</b> の欄に「船舶 > 貨物船」のように入ります。"
+          "フォームの青い枠のボタンを、大分類 → 種別 → 級 の順に押して種別をたどります。押した順に、上の <b>分類</b> の欄に「船舶 > 貨物船」のように入ります。"
           "押したボタンをもう一度押すと、その段の選択が外れます。",
           target=lambda: (obs.kind_levels or obs.kind_input) if obs.form.isVisible() else None, reveal=form_reveal,
           done=lambda _b: obs.form.isVisible() and bool(obs.kind_input.text().strip()), demo=choose_kind),
         S("6-2", "活動と確度を選ぶ",
-          "活動のボタンを押すと、<b>活動</b> の欄に入ります。番号のついた 9 番目までは、数字キー 1〜9 でも選べます。<b>確度</b> の ▼ で、どのくらい確かかを選びます。",
+          "橙の枠の活動のボタンを押すと、上の <b>活動</b> の欄に入ります。番号のついた 9 番目までは、数字キー 1〜9 でも選べます。<b>確度</b> の ▼ で、どのくらい確かかを選びます。",
           target=lambda: [obs.chips_box, obs.activity_input, obs.confidence_select] if obs.form.isVisible() else None, reveal=form_reveal,
           done=lambda _b: obs.form.isVisible() and bool(obs.activity_input.text().strip()), demo=choose_activity),
         S("6-3", "備考を入れて記録する",

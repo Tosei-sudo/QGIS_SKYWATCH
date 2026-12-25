@@ -21,6 +21,7 @@ from ...core.obs.api import (
     common_kind, find, kind_of, open_candidates, path_of, same_candidate_root, toggled_candidates,
 )
 from ..flow_layout import FlowLayout
+from ..form_section import FormSection
 from ..kind_levels import KindLevels, chip_button
 from ..docks import plain_tip
 
@@ -40,8 +41,8 @@ class KindCandidatesPart:
     #: A record's candidates not shown (settled or found out to be another: kept as they are while its kind stays).
     _cands_past: tuple = ()
 
-    def _init_kind_candidates(self, f: QFormLayout) -> None:
-        """「種別」 with 「候補」 after it, then the row of the candidates (in the form's 「基本」)."""
+    def _init_kind_candidates(self, section: FormSection) -> None:
+        """The kind's field with 「候補」 after it, then the row of the candidates (in the form's 「分類」)."""
         row = QWidget()
         line = QHBoxLayout(row)
         line.setContentsMargins(0, 0, 0, 0)
@@ -55,11 +56,11 @@ class KindCandidatesPart:
             "Ctrl を押しながら（ペンのボタン 1 を Ctrl にしていればそれでも）押しても同じ。候補は同じ大分類の中で {n} つまで。\n"
             "種別は候補に共通の上の分類になる").format(n=CANDIDATES_MAX))
         line.addWidget(self.cands_button)
-        f.addRow(self.tr("種別"), row)
+        section.set_field(row)
         self.cands_box = QWidget()
         self.cands_box.setObjectName("obsKindCandidates")
         self.cands_layout = FlowLayout(self.cands_box)
-        f.addRow(self.cands_box)
+        section.add(self.cands_box)
         self.cands_box.hide()
 
     def _wire_kind_candidates(self) -> None:

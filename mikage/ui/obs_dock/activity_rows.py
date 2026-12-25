@@ -15,6 +15,7 @@ from qgis.PyQt.QtWidgets import QGridLayout, QLabel, QToolButton, QVBoxLayout, Q
 from ...core.obs.api import ActivityRow
 from ..docks import plain_tip
 from ..flow_layout import FlowLayout, show_now
+from ..form_section import Hue
 from ..kind_levels import chip_button, level_line
 
 #: The activities with a key (1–9, ui/observation_dock.py): the first ones; the rest are buttons only.
@@ -24,8 +25,10 @@ ACTIVITY_KEYS = 9
 class ActivityRows(QWidget):
     """The rows; `pick(word)` on a click."""
 
-    def __init__(self, pick: Callable[[str], None], parent: Optional[QWidget] = None):
+    def __init__(self, pick: Callable[[str], None], parent: Optional[QWidget] = None, hue: Optional[Hue] = None):
         super().__init__(parent)
+        #: The colour of the chosen one (ui/form_section.py).
+        self.hue = hue
         self._pick = pick
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -59,10 +62,8 @@ class ActivityRows(QWidget):
         show_now(self.box, self)
         self.drawn, self._buttons, self._captions = list(rows), [], []
         at = 0
-        # With headings, a line before the first row too: they are under the kind's levels, which look the same.
-        headed = any(r.heading and not r.extra for r in rows[:1])
         for row in rows:
-            if at or headed:
+            if at:
                 line = level_line()
                 self.grid.addWidget(line, at, 0, 1, 2)
                 show_now(line, self.box)
@@ -72,7 +73,7 @@ class ActivityRows(QWidget):
             for word in row.words:
                 n = len(self._buttons) + 1
                 text, tip = (f"{n} {word}", f"{word}（{n}）") if n <= ACTIVITY_KEYS else (word, word)
-                b = chip_button(text, tip, lambda word=word: self._pick(word))
+                b = chip_button(text, tip, lambda word=word: self._pick(word), hue=self.hue)
                 flow.addWidget(b)
                 self._buttons.append((word, b))
             heading = self.tr("手入力") if row.extra else row.heading
@@ -97,6 +98,10 @@ class ActivityRows(QWidget):
         self._room = room
         if self.grid is not None:
             self.grid.setColumnMinimumWidth(0, room if self._captions else 0)
+
+    def captions_width(self) -> int:
+        """The width of the headings' column (`line_up`'s, or the widest heading's)."""
+        return max([self._room, *(c.sizeHint().width() for c in self._captions)])
 
     def words(self) -> list[str]:
         """The activities shown, in their order (the first ones have the keys)."""

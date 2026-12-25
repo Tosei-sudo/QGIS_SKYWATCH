@@ -23,6 +23,7 @@ from ...core.util import read_number
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip, settle_layouts
 from ..flow_layout import FlowLayout
+from ..form_section import KIND_HUE, Hue
 from ..kind_levels import chip_button, kind_level_rows
 from ..pick_list import PickItem, PickList
 from .activity_rows import ACTIVITY_KEYS
@@ -509,8 +510,8 @@ class FormPart:
     def _clear(layout: FlowLayout) -> None:
         layout.clear()
 
-    def _chip_button(self, text: str, tip: str, run: Callable, pressed: bool = False) -> QToolButton:
-        return chip_button(text, tip, lambda: (run(), self._settle_held()), pressed)
+    def _chip_button(self, text: str, tip: str, run: Callable, pressed: bool = False, hue: Optional[Hue] = None) -> QToolButton:
+        return chip_button(text, tip, lambda: (run(), self._settle_held()), pressed, hue)
 
     def _settle_held(self) -> None:
         """After a click in the held form (_hold_form), its new rows laid out before the screen is drawn: the dock
@@ -538,6 +539,13 @@ class FormPart:
             self.chips_box.setToolTip(plain_tip(self.tr("分類「{c}」の活動（分類の編集で変更）").format(c=kind_of(at))) if at else self.tr("既定の活動"))
         # The first ones have a key (1–9) and show it; the ones after are only pressed (tsudo 2026-12-25).
         self.chips_box.render(rows, self.activity_input.text())
+        self._line_up_sections()
+
+    def _line_up_sections(self) -> None:
+        """The kind's and the activity's fields start where the buttons under them do."""
+        spacing = self.kind_levels.grid.horizontalSpacing()
+        self.kind_section.line_up(self.kind_levels.captions_width(), spacing)
+        self.activity_section.line_up(self.chips_box.captions_width(), spacing)
 
     def _pick_activity(self, word: str) -> None:
         self.activity_input.setText(word)
@@ -620,7 +628,8 @@ class FormPart:
             chips = QWidget()
             flow = FlowLayout(chips)
             for at, m in members[:MEMBER_CHIPS_MAX]:
-                b = self._chip_button(m, self._member_tip(taxa, path, at, m), lambda m=m, at=list(at): self._pick_member(m, at))
+                b = self._chip_button(m, self._member_tip(taxa, path, at, m), lambda m=m, at=list(at): self._pick_member(m, at),
+                                      hue=KIND_HUE)
                 flow.addWidget(b)
                 self._member_chips.append((m, b))
             rest = members[MEMBER_CHIPS_MAX:]
@@ -638,6 +647,7 @@ class FormPart:
         self._render_kind_candidates()
         self.kind_path_box.setVisible(self.kind_levels.rows > 0 or self.kind_levels.head_shown())
         self.chips_box.line_up(self.kind_levels.caption_room)
+        self._line_up_sections()
         label = name_label_of(taxa, kind_path)
         self.object_label.setText(f"対象物（{label}）" if label else "対象物")
         path = kind_path

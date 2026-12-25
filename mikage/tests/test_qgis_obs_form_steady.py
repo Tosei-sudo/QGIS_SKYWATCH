@@ -196,3 +196,67 @@ def test_the_map_has_the_keys_after_a_record_not_the_next_box_of_the_window(plug
     dock.record_button.setFocus()
     dock.close_form()
     assert QApplication.focusWidget() is dock.record_button
+
+
+def test_the_kind_and_the_activity_are_each_in_a_strip_of_their_colour(docked, monkeypatch):
+    """tsudo 2026-12-25: 「どこが活動の選択で分類がどこかわかりにくくなった」, card 「A 色つきの枠で囲む」 (ui/form_section.py)."""
+    from mikage.ui import form_section, theme
+
+    monkeypatch.setattr(theme, "is_dark", lambda: False)
+    dock = docked(1400)
+    assert dock.book.set_taxonomy(MANY)
+    assert dock.book.update_class(["船舶"], activities=["停止: 停泊", "錨泊", "移動: 航行", "入港"])
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.kind_levels.press("船舶")
+    settle()
+    kind, activity = dock.kind_section, dock.activity_section
+
+    def place(widget, corner="topLeft"):
+        return widget.mapTo(dock.form, getattr(widget.rect(), corner)())
+
+    # Each strip has its field first, the buttons under it; one strip after the other.
+    assert kind.isAncestorOf(dock.kind_input) and kind.isAncestorOf(dock.kind_levels)
+    assert activity.isAncestorOf(dock.activity_input) and activity.isAncestorOf(dock.chips_box)
+    assert [kind.name.text(), activity.name.text()] == ["分類", "活動"]
+    tops = [place(w).y() for w in (dock.kind_input, dock.kind_levels, dock.activity_input, dock.chips_box, dock.confidence_select)]
+    assert tops == sorted(tops) and place(kind, "bottomLeft").y() < place(activity).y()
+    # The fields and the buttons start at one place across.
+    ship = next(b for b in dock.kind_levels.buttons() if b.text() == "船舶")
+    berth, anchor, sail, _in = dock.chips_box.buttons()
+    assert len({place(w).x() for w in (dock.kind_input, ship, dock.activity_input, berth, sail)}) == 1
+
+    # Choosing colours the button and moves none, itself neither.
+    before = [(place(b), b.size()) for b in dock.chips_box.buttons()]
+    berth.click()
+    settle()
+    assert berth.isChecked() and [(place(b), b.size()) for b in dock.chips_box.buttons()] == before
+
+    def colour(widget, x, y):
+        return widget.grab().toImage().pixelColor(x, y).name()
+
+    assert colour(berth, 4, 4) == form_section.ACTIVITY_HUE.chosen and colour(ship, 4, 4) == form_section.KIND_HUE.chosen
+    assert colour(anchor, 4, 4) not in (form_section.ACTIVITY_HUE.chosen, form_section.KIND_HUE.chosen)
+    for section in (kind, activity):
+        assert (colour(section, 1, 20), colour(section, form_section.BAR + 2, 2)) == (section.hue.bar[0], section.hue.strip[0])
+    monkeypatch.setattr(theme, "is_dark", lambda: True)
+    assert colour(activity, form_section.BAR + 2, 2) == activity.hue.strip[1]
+    dock.close_form()
+
+
+def test_the_keyboard_goes_from_the_kind_to_the_activity_and_on(docked):
+    dock = docked(1400)
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    settle()
+    dock.kind_input.setFocus()
+    met = []
+    at = dock.kind_input
+    for _ in range(400):
+        at = at.nextInFocusChain()
+        if at in (dock.object_input, dock.activity_input, dock.confidence_select, dock.note_input):
+            met.append(at)
+        if at is dock.note_input:
+            break
+    assert met == [dock.activity_input, dock.confidence_select, dock.note_input]
+    dock.close_form()
