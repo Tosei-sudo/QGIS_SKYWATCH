@@ -31,7 +31,7 @@ from ..core.obs.api import areas_at, points_of
 from ..core.obs.api import RecordQuery, reviews as rv
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import from_wgs84, shape_of, to_wgs84, view_box
-from .time_edit import ZoneTimeEdit
+from .time_edit import NowBoxes, ZoneTimeEdit
 from ..core import time_display
 from ..qgis_io.tasks import run_task
 from .docks import plain_label
@@ -44,10 +44,14 @@ PLACES = (("all", "すべての場所"), ("extent", "地図の表示範囲"), ("
           ("named", "地名"))
 
 
+def _today_at(t: QTime) -> Optional[int]:
+    today = time_display.today()
+    return time_display.ms_at(today.year, today.month, today.day, t.hour(), t.minute())
+
+
 def _time_edit(t: QTime) -> ZoneTimeEdit:
     """A time box in the person's zone (日本時間・UTC, ui/time_edit.py): today at `t`."""
-    today = time_display.today()
-    e = ZoneTimeEdit(time_display.ms_at(today.year, today.month, today.day, t.hour(), t.minute()))
+    e = ZoneTimeEdit(_today_at(t))
     e.setCalendarPopup(True)
     e.setEnabled(False)
     return e
@@ -92,6 +96,7 @@ class ExportDialog(QDialog):
         form.addRow(self.tr("期間の基準"), self.basis_select)
         self.start_check, self.start_edit = QCheckBox(self.tr("指定")), _time_edit(QTime(0, 0))
         self.end_check, self.end_edit = QCheckBox(self.tr("指定")), _time_edit(QTime(23, 59))
+        self.days_now = NowBoxes(self, (self.start_edit, lambda: _today_at(QTime(0, 0))), (self.end_edit, lambda: _today_at(QTime(23, 59))))
         for check, edit, label in ((self.start_check, self.start_edit, self.tr("期間（から）")), (self.end_check, self.end_edit, self.tr("期間（まで）"))):
             check.toggled.connect(edit.setEnabled)
             check.toggled.connect(lambda _on: self.count())
@@ -535,6 +540,7 @@ class ExportDialog(QDialog):
     def forget_read(self) -> None:
         """Opened again: the records read before are asked for again (others may have been recorded since)."""
         self._read = (None, [])
+        self.days_now.refresh()
 
     def _records_read(self) -> None:
         """The records just read: the 大分類 they use listed, and those that match counted."""

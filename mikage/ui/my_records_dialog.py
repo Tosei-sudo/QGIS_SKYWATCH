@@ -47,6 +47,7 @@ from ..core.obs.api import RecordQuery
 from .docks import plain_label, plain_tip
 from .fit import fit_text
 from .list_views import column_menus
+from .time_edit import NowBoxes
 
 #: The rows' colours (the dock's for 通報済み and 送信待ち).
 REPORTED_ROW = "#fde68a"
@@ -113,6 +114,7 @@ class MyRecordsDialog(QDialog):
         today = QDate.currentDate()
         self.since_edit = QDateEdit(today.addDays(-DEFAULT_DAYS))
         self.until_edit = QDateEdit(today)
+        self.range_now = NowBoxes(self, (self.since_edit, lambda: QDate.currentDate().addDays(-DEFAULT_DAYS)), (self.until_edit, QDate.currentDate))
         for edit in (self.since_edit, self.until_edit):
             edit.setCalendarPopup(True)
             edit.setDisplayFormat("yyyy-MM-dd")
@@ -293,6 +295,7 @@ class MyRecordsDialog(QDialog):
 
     def _period_chosen(self) -> None:
         custom = self.period.currentData() is None
+        self.range_now.refresh()
         for w in (self.since_edit, self.range_dash, self.until_edit):
             w.setVisible(custom)
         self.reload()
@@ -302,6 +305,7 @@ class MyRecordsDialog(QDialog):
     def show_again(self) -> None:
         """Shown (read again when it was closed), in front."""
         if not self.isVisible():
+            self.range_now.refresh()
             self._fill_who()
             self.reload()
             self.dock.refresh_reported()

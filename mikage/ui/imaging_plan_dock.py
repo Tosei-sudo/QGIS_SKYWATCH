@@ -36,7 +36,7 @@ from ..core.request.api import system_names
 from ..core.plan.api import BUILT_IN_DEFAULTS, SatelliteSpec, sample_satellites
 from ..qgis_io.prefs import plan as plan_prefs
 from ..qgis_io.tasks import run_task
-from .time_edit import ZoneTimeEdit
+from .time_edit import NowBoxes, ZoneTimeEdit
 from . import shortcuts
 from .docks import PluginDock, plain_label
 from .emphasis import LIGHT, emphasize
@@ -160,6 +160,7 @@ class ImagingPlanDock(
         # In the person's zone (日本時間・UTC, ui/time_edit.py).
         self.start = ZoneTimeEdit()
         self.start.setCalendarPopup(True)
+        self.start_now = NowBoxes(self, (self.start, _now_ms))
         form.addRow(self.tr("開始"), self.start)
         self.days = QComboBox()
         for d in DAYS:
@@ -671,6 +672,7 @@ class ImagingPlanDock(
         if not self._loaded:
             self.load_catalog(self.run)
             return
+        self.start_now.refresh()
         sats = self.tree.checked()
         ships = self.ships()
         targets = [] if ships else self.targets()

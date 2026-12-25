@@ -324,7 +324,8 @@ class OwnershipPart:
         self._open_work_asked = True
         image = self.book.current if self.book is not None else None
         rows = [x for x in open_elsewhere(bar.items, bar.user()) if image is None or x.image_id != image.id]
-        if rows:
+        # (Not in place of a window already asked for: an image closed or left before this first reading came.)
+        if rows and self.open_work_dialog() is None:
             self.ask_open_work(rows, START)
 
     def back_online(self) -> None:

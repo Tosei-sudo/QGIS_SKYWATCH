@@ -88,6 +88,19 @@ def no_freeze_at_the_first_request():
 
 
 @pytest.fixture(autouse=True)
+def windows_put_away():
+    """
+    The windows a test put away (deleteLater) go with it, as they do in QGIS as soon as its event loop goes on. Left for
+    a later test, their Python side was collected first, and an event still queued for one crashed that test's process
+    (the 点検 window closed at the end of a test: the first window shown after it).
+    """
+    yield
+    core = sys.modules.get("qgis.PyQt.QtCore")
+    if core is not None and core.QCoreApplication.instance() is not None:
+        core.QCoreApplication.sendPostedEvents(None, core.QEvent.Type.DeferredDelete)
+
+
+@pytest.fixture(autouse=True)
 def no_esri_network(monkeypatch):
     """
     No request leaves the tests: the plugin's Esri client fails at once until a

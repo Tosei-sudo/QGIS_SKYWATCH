@@ -56,6 +56,7 @@ from .fold import Fold
 from .last_inputs import InputMemory
 from .list_views import column_menus
 from .satellite_tree import SatelliteTree
+from .time_edit import NowBoxes
 
 #: The days a search covers at most, and at first.
 MAX_DAYS = 30
@@ -564,6 +565,7 @@ class SightDock(PluginDock):
 
         search = QFormLayout()
         self.start = QDateEdit(QDate.currentDate())
+        self.start_now = NowBoxes(self, (self.start, QDate.currentDate))
         self.start.setCalendarPopup(True)
         self.start.setDisplayFormat("yyyy-MM-dd")
         self.days = QSpinBox()
@@ -1504,6 +1506,7 @@ class SightDock(PluginDock):
         target_id = self.target.id if self.target is not None and not self.target.local else ""
         closed = self.opening is not None and self.opening.state == CLOSED
         lon_lat = self.lon_lat()
+        self.start_now.refresh()
         start = QDateTime(self.start.date(), QTime(0, 0)).toMSecsSinceEpoch()
         end = start + self.days.value() * 86400000
         label = self.label()

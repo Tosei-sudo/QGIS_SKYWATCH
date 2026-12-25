@@ -77,6 +77,7 @@ from .list_views import column_menus
 from .memo_column import MEMO, memo_item
 from .more_menu import MoreMenu
 from .plan_overlay import PlanOverlay
+from .time_edit import NowBoxes
 from .check_filter import CheckFilter
 from .request_groups import GroupFilter
 
@@ -92,6 +93,11 @@ _NO_SYSTEM_KEPT = "*none*"
 
 def _now_ms() -> float:
     return time.time() * 1000
+
+
+def _today() -> QDate:
+    today = jst_day(_now_ms())
+    return QDate(today.year, today.month, today.day)
 
 
 class PlanFileDock(PluginDock):
@@ -152,8 +158,8 @@ class PlanFileDock(PluginDock):
         self.day = QDateEdit()
         self.day.setCalendarPopup(True)
         self.day.setDisplayFormat("yyyy-MM-dd")
-        today = jst_day(_now_ms())
-        self.day.setDate(QDate(today.year, today.month, today.day))
+        # (A day worked out stays while its list is shown.)
+        self.day_now = NowBoxes(self, (self.day, _today), held=lambda: self.plan is not None)
         top.addWidget(self.day)
         self.run_button = emphasize(QPushButton(self.tr("計算")))
         self.run_button.setToolTip(self.tr("撮像済みの確認、最新の依頼の取得、雲量予報のあと、その日の依頼を枠に詰める"))
@@ -450,6 +456,7 @@ class PlanFileDock(PluginDock):
         """Works the day out (satellites first, then the services in a task)."""
         if self.task is not None or self.store is None:
             return
+        self.day_now.refresh()
         self.status.setText(self.tr("衛星カタログを取得中…"))
         self.run_button.setEnabled(False)
         self.satellites(self._run_with, self._satellites_failed)

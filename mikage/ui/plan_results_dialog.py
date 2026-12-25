@@ -38,6 +38,7 @@ from .memo_column import MEMO, memo_item
 from .check_filter import CheckFilter
 from .fit import fit_text
 from .docks import plain_tip
+from .time_edit import NowBoxes
 
 #: 「メモ」: the request's note, hidden until shown from the header's menu (tsudo 2026-11-24).
 COLUMNS = ("対象日", "システム", "衛星", "依頼 ID", "依頼", "撮像", "画像 ID", "この先", MEMO)
@@ -89,6 +90,7 @@ class PlanResultsDialog(QDialog):
         today = jst_day(_now_ms())
         self.first = QDateEdit(_qdate(today - timedelta(days=14)))
         self.last = QDateEdit(_qdate(today))
+        self.span_now = NowBoxes(self, (self.first, lambda: _qdate(jst_day(_now_ms()) - timedelta(days=14))), (self.last, lambda: _qdate(jst_day(_now_ms()))))
         for d in (self.first, self.last):
             d.setCalendarPopup(True)
             d.setDisplayFormat("yyyy-MM-dd")
@@ -159,6 +161,7 @@ class PlanResultsDialog(QDialog):
         if not store.history:
             self.status.setText(self.tr("{s} に出力履歴（history）なし").format(s=store.label))
             return
+        self.span_now.refresh()
         catalog = dock.catalog() if follow else None
         repo = dock.repository()
         catalog_token = None
