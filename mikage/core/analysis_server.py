@@ -1,7 +1,7 @@
 """
 「統合データ分析（ブラウザ）」 (2026-12-06, the tool of Tosei-sudo/mikage-analysis):
 a small web server inside MIKAGE that gives the browser the bundled page
-(web/mikage-analysis.html), the settings file MIKAGE uses, and the reads of
+(web/analysis/: index.html and its parts in assets/, PageFolder), the settings file MIKAGE uses, and the reads of
 that page through MIKAGE's own requests (its sign-in, proxy and time zones),
 so the page needs neither a sign-in of its own nor the servers' CORS settings.
 
@@ -16,6 +16,10 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   another site can neither ask nor reach these addresses by a name that points
   here. Another program of this PC is not kept out (nor did the word: a
   dashboard's link gave it to whoever asked).
+* The page's parts (`/assets/<name>`, 2026-12-26, tsudo 「1ファイル…限界が来たと思うので、適切に分割していい」): the scripts,
+  styles and WebAssembly the page loads when they are used, to the page only (as `/mikage/…`). A part's name carries a
+  mark of its contents, so the browser keeps it for good and a page of another version never gets the wrong one: 404,
+  and the page says that MIKAGE was updated. index.html itself is never kept.
 * The port taken (another QGIS, or the one before still closing): any free one
   at first, and the settings' port as soon as it is free (TAKE_OVER_SECONDS).
 * Read only: `mikage/esri` passes a layer's information and its `query`, for
@@ -168,6 +172,14 @@ MAX_MAP_LAYERS = 2000
 ALIVE = "/mikage/alive"
 #: The page's version, as its build writes it (scripts/import_mikage_analysis.py).
 PAGE_VERSION = re.compile(rb'<meta name="mikage-analysis-version" content="([^"]*)"')
+#: The page's parts, beside its index.html.
+ASSETS = "/assets/"
+#: What a part is served as. Fixed here: on Windows `mimetypes` reads the registry, where `.js` can be text/plain (the
+#: browser then runs no module), and `nosniff` is on. A file of another kind is not served.
+PART_KINDS = {
+    ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2",
+}
 #: How often a server on another port tries the settings' port again (the QGIS that held it was closed).
 TAKE_OVER_SECONDS = 3.0
 #: A dashboard's link (the same on every PC), its id (core/dashboards.clean_id).
@@ -447,10 +459,36 @@ def not_there(error: BaseException) -> bool:
     return getattr(error, "code", None) in (404, 410) or bool(re.search(r"：HTTP (404|410)\b", str(getattr(error, "detail", "") or "")))
 
 
+class PageFolder:
+    """
+    The page as mikage-analysis builds it: its index.html (`path`) and, in the folder `assets` beside it, its parts.
+    Read again each time (a build can be replaced while the server runs).
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+
+    def page(self) -> bytes:
+        with open(self.path, "rb") as f:
+            return f.read()
+
+    def part(self, name: str) -> Optional[bytes]:
+        """The bytes of a part, None when the folder has no such file (`name` is only ever compared with its files' names)."""
+        folder = os.path.join(os.path.dirname(os.path.abspath(self.path)), "assets")
+        try:
+            if name not in os.listdir(folder):
+                return None
+            with open(os.path.join(folder, name), "rb") as f:
+                return f.read()
+        except OSError:
+            return None
+
+
 class AnalysisServer:
     """
     The server, running in a thread of its own (requests each in a thread)
-    until stop(). `page()`: the HTML's bytes. `settings()`: {name, config,
+    until stop(). `page()`: the HTML's bytes. `part(name)`: a part's of the page (PageFolder),
+    None when there is none. `settings()`: {name, config,
     problem, timeZone} (config: the settings file's value, None without one;
     timeZone: 時刻の表示 `jst` or `utc`, core/time_display.py). `ask(url,
     params)`: the server's JSON of a read (raises with the reason when there
@@ -474,7 +512,8 @@ class AnalysisServer:
                  fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None,
                  words: Optional[Callable[[Any], dict]] = None, route: Optional[Callable[[str, bool, str], dict]] = None,
                  inputs: Any = None, views: Any = None, etl: Any = None, propose: Optional[Callable[[Any], dict]] = None,
-                 history: Any = None):
+                 history: Any = None, part: Optional[Callable[[str], Optional[bytes]]] = None):
+        self.part = part
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
         self.dashboards, self.words, self.route, self.inputs, self.views = dashboards, words, route, inputs, views
         self.etl, self.propose, self.history = etl, propose, history
@@ -711,7 +750,7 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         # What the page asks: from the page only. The browser says where a request comes from (the page cannot change it),
         # so another site's page (cross-site), another port's (same-site) and an address typed (none) get nothing.
-        if path.startswith("/mikage/") and self.headers.get("Sec-Fetch-Site") != "same-origin":
+        if path.startswith(("/mikage/", ASSETS)) and self.headers.get("Sec-Fetch-Site") != "same-origin":
             self._fail(403, f"統合データ分析のページ（{self.server.origin}/）からのみ使用可能")
             return None
         return path
@@ -759,6 +798,8 @@ class _Handler(BaseHTTPRequestHandler):
         owner = self.server.owner
         if where == "/":
             self._send(200, owner.page(), "text/html; charset=utf-8")
+        elif where.startswith(ASSETS):
+            self._part(where[len(ASSETS):])
         elif where == ALIVE:
             self._json(200, {"server": owner.id, "page": owner.page_version()})
         elif where == "/mikage/config":
@@ -779,6 +820,15 @@ class _Handler(BaseHTTPRequestHandler):
             self._history("GET", where[len(HISTORY):], None)
         else:
             self._fail(404, "ない")
+
+    def _part(self, name: str) -> None:
+        """A part of the page: kept by the browser for good (its name says its contents); 404 when this version has none so named."""
+        kind = PART_KINDS.get(os.path.splitext(name)[1].lower())
+        part = self.server.owner.part
+        data = part(name) if kind and part is not None else None
+        if kind is None or data is None:
+            return self._fail(404, "この版の MIKAGE のページにない部品（MIKAGE の更新あり。ページを再読み込み）")
+        self._send(200, data, kind, {"Cache-Control": "private, max-age=31536000, immutable"})
 
     def _dashboards(self, method: str, path: str, body: Any) -> None:
         """ダッシュボード's address (core/dashboards.Dashboards.handle): its JSON."""
@@ -1086,14 +1136,13 @@ def _fetch_directly(url: str, allowed: Callable[[str], bool]) -> bytes:
 
 def main(argv: Optional[list] = None) -> None:
     import argparse
-    import os
 
     from .analysis_direct import direct_on, route_of
     from .config import load_jsonc
     from .roles import allows
 
     parser = argparse.ArgumentParser(description="統合データ分析のページを MIKAGE なしで出す（サインインのないサーバー向け。ブラウザのテスト用）")
-    parser.add_argument("--page", required=True, help="mikage-analysis の HTML")
+    parser.add_argument("--page", required=True, help="mikage-analysis のページ（ビルドの index.html。部品は隣の assets/）")
     parser.add_argument("--config", required=True, help="設定ファイル（.json・.jsonc）")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--feed-store", default="", help="新着画像の保存した条件を置く SQLite（既定: 一時フォルダ）")
@@ -1118,9 +1167,7 @@ def main(argv: Optional[list] = None) -> None:
         audit.set_log(log)
         log.start()
 
-    def page() -> bytes:
-        with open(args.page, "rb") as f:
-            return f.read()
+    folder = PageFolder(args.page)
 
     def settings() -> dict:
         with open(args.config, encoding="utf-8-sig") as f:
@@ -1210,7 +1257,8 @@ def main(argv: Optional[list] = None) -> None:
     etl = EtlJobs(etl_settings, fake_engine() if args.etl_fake else None, needs_python=not args.etl_fake,
                   **({"access": fake_access} if args.etl_fake else {}))
     history = QueryHistory(args.query_history or os.path.join(gettempdir(), f"mikage-queries-{os.getpid()}.sqlite"))
-    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views, etl, propose, history)
+    server = AnalysisServer(folder.page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views, etl, propose, history,
+                            folder.part)
     print(server.url, flush=True)
     try:
         while True:
