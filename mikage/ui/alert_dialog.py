@@ -52,7 +52,7 @@ from ..core.obs.api import areas_at, points_of
 from ..core.obs.api import AlertLogRepository, RecordQuery, reviews as rv
 from ..core.time_zone import format_time
 from ..qgis_io.tasks import run_task
-from .time_edit import ZoneTimeEdit
+from .time_edit import NowBoxes, ZoneTimeEdit
 from . import theme
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
@@ -148,6 +148,8 @@ class AlertDialog(QDialog):
         self.by_select.addItem(self.tr("登録日時"), "created")
         self.by_select.addItem(self.tr("撮像日時"), "imageTime")
         self.start_edit, self.end_edit = _time_edit(now - DAY_MS), _time_edit(now)
+        self.period_now = NowBoxes(self, (self.start_edit, lambda: QDateTime.currentMSecsSinceEpoch() - DAY_MS),
+                                   (self.end_edit, QDateTime.currentMSecsSinceEpoch))
         period = QHBoxLayout()
         period.addWidget(self.by_select)
         period.addWidget(self.start_edit, 1)
@@ -221,6 +223,8 @@ class AlertDialog(QDialog):
         g = QVBoxLayout(log)
         form = QFormLayout()
         self.log_start, self.log_end = _time_edit(now - 7 * DAY_MS), _time_edit(now + DAY_MS)
+        self.log_now = NowBoxes(self, (self.log_start, lambda: QDateTime.currentMSecsSinceEpoch() - 7 * DAY_MS),
+                                (self.log_end, lambda: QDateTime.currentMSecsSinceEpoch() + DAY_MS))
         period = QHBoxLayout()
         period.addWidget(self.log_start, 1)
         period.addWidget(QLabel("〜"))
@@ -380,6 +384,7 @@ class AlertDialog(QDialog):
             return
         client = self.dock.context.esri()
         records, levels = list(book.records), book.confidences()
+        self.period_now.refresh()
         start, end, by = _ms(self.start_edit), _ms(self.end_edit), self.by_select.currentData()
         again = self.again_check.isChecked()
         held = self._not_logged()
@@ -857,6 +862,7 @@ class AlertDialog(QDialog):
         if s is None or s.table is None:
             return
         repo = self.log_repository()
+        self.log_now.refresh()
         start, end = _ms(self.log_start), _ms(self.log_end)
 
         def finished(rows) -> None:

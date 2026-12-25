@@ -4,14 +4,15 @@ QDateTimeEdit shows the zone's clock (日本時間 or UTC, not the PC's) and is 
 The boxes made here (`ZoneTimeEdit`) follow a change of zone at once: the same instant, shown in the other zone.
 
 `qdatetime_of` / `ms_of` turn an instant into a box's date and time and back for the boxes made elsewhere;
-`qdate_today` and `day_ms` the same for the boxes of days.
+`qdate_today` and `day_ms` the same for the boxes of days. `NowBoxes` keeps a window's 「今」 boxes at now until a
+person sets one (QGIS stays open for days, and its windows are kept).
 """
 from __future__ import annotations
 
 import weakref
-from typing import Optional
+from typing import Any, Callable, Optional
 
-from qgis.PyQt.QtCore import QDate, QDateTime, QTime
+from qgis.PyQt.QtCore import QDate, QDateTime, QEvent, QObject, QTime
 from qgis.PyQt.QtWidgets import QDateTimeEdit, QWidget
 
 from ..core import time_display
@@ -108,6 +109,60 @@ def _zone_changed() -> None:
 
 
 time_display.on_change(_zone_changed)
+
+
+class NowBoxes(QObject):
+    """
+    A window's boxes that start at 「今」 (now, today, a day back): `boxes` are (box, its value now), a period's
+    start before its end. A window is kept as long as QGIS is open, for days: made once, its 「今」 would stay the
+    moment it was first opened (a 通報 or 引き継ぎメモ up to then, without what was recorded since). So they are
+    now's again each time the window is shown, and when its button is pressed (`refresh`), until a person sets one:
+    that box stays, and those before it (the start of a period whose end was set). No change of value is told.
+    `held`: true while the window shows a result of the boxes as they are (not put right when shown then).
+    """
+
+    def __init__(self, window: QWidget, *boxes: tuple[QDateTimeEdit, Callable[[], Any]], held: Optional[Callable[[], bool]] = None):
+        super().__init__(window)
+        self._boxes, self._held = boxes, held
+        self._given: dict[int, Any] = {}
+        self.reset()
+        window.installEventFilter(self)
+
+    def reset(self) -> None:
+        """All of them now's, those a person set too."""
+        for box, now in self._boxes:
+            self.put(box, now())
+
+    def refresh(self) -> None:
+        """Those no person set now's again."""
+        for box, now in reversed(self._boxes):
+            if self.set_by_hand(box):
+                return
+            self.put(box, now())
+
+    def set_by_hand(self, box: QDateTimeEdit) -> bool:
+        return self._value(box) != self._given.get(id(box))
+
+    def put(self, box: QDateTimeEdit, value: Any) -> None:
+        """Gives a box a value that is not a person's (an instant in ms, or a day for a box of days)."""
+        blocked = box.blockSignals(True)
+        try:
+            if isinstance(box, ZoneTimeEdit):
+                box.set_ms(value)
+            else:
+                box.setDate(value)
+        finally:
+            box.blockSignals(blocked)
+        self._given[id(box)] = self._value(box)
+
+    @staticmethod
+    def _value(box: QDateTimeEdit) -> Any:
+        return box.ms() if isinstance(box, ZoneTimeEdit) else box.date()
+
+    def eventFilter(self, _obj, event) -> bool:  # noqa: N802 (Qt's name)
+        if event.type() == QEvent.Type.Show and not event.spontaneous() and not (self._held is not None and self._held()):
+            self.refresh()
+        return False
 
 
 __all__ = ["day_ms", "MINUTES", "ms_of", "qdate_today", "qdatetime_of", "ZoneTimeEdit", "zone_format"]
