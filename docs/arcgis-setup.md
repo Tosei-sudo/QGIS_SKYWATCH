@@ -623,6 +623,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 ```
 
 4. 参照で公開しているなら、`publish_service.py publish` で上書き公開する（足した列は、公開し直すまで MIKAGE から見えない）
+5. ダッシュボード用のビューを使っているなら、`dashboard_views_oracle.sql` を流し直す（`VW_PLAN_HISTORY`・`VW_PLAN_REQUEST_DAY`・`VW_PLAN_FIXED_POINT` がチームを `TEAM_ID` で引き、いまの名前で出す。[ダッシュボード](arcgis-dashboards.md)）
 
 `assign_ids.py` がすること（ArcGIS Pro の Python、データ所有者の .sde。何度実行してもよく、2 回目からは足りないものだけ）:
 
@@ -639,6 +640,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - 名前の横の ID は MIKAGE が書くたびに入れる。ダッシュボードの共有の相手（`SHARED_WITH`）は、次に共有を変えたとき・チームを改名したときに入る
 - ArcGIS Pro で依頼などのチームを直すときは、名前だけでなく `TEAM_ID` も直す（空にすれば名前で判定する）。ID が残っていると ID のほうが勝つ。もう一度 `assign_ids.py` を実行すると、名前と ID が違う行を一覧に出す。ArcGIS Pro だけで直す通報の条件は、名前だけ直せばよい（MIKAGE は今ある名前を先に見る。ID は次の `assign_ids.py` で名前に合わせる）
 - ArcGIS Pro でチームの名前を変えても、紐付けは切れない（MIKAGE では今の名前で出る）。ほかの表に書いてある名前の列もそろえるなら、MIKAGE の「チーム…」で変える
+- ArcGIS のダッシュボードが表（`TBL_REQUEST_HISTORY` など）を直接読むと、書いたときの名前が出る。いまの名前で数えるなら、ダッシュボード用のビューを使う
 
 ## 地上局・処理の工程の表を足す
 

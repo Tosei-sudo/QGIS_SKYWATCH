@@ -559,13 +559,13 @@ def _sql_message(error: Exception) -> str:
 
 def read_esri(client: Any, table: Table, where: str = "", shape: bool = False, limit: int = DEFAULT_TABLE_LIMIT,
               token: Optional[str] = None, cancelled: Optional[Callable[[], bool]] = None, pushed: Sequence[str] = (),
-              key: Optional[tuple[str, Sequence[str]]] = None, notes: Optional[list[str]] = None, fields: Optional[set[str]] = None,
-              cache_minutes: float = 0) -> tuple[list[Column], list[list[Any]]]:
+              key: Optional[tuple[Callable[[Sequence[str]], str], Sequence[str]]] = None, notes: Optional[list[str]] = None,
+              fields: Optional[set[str]] = None, cache_minutes: float = 0) -> tuple[list[Column], list[list[Any]]]:
     """
     The columns and rows of an Esri table (the settings file's condition and
     `where` both apply). What core/analysis_plan.py lets the server leave
-    out: `pushed` (Esri WHERE texts), `key` (a field and its values as Esri
-    literals: only those rows) and `fields` (the columns read, as `fold`
+    out: `pushed` (Esri WHERE texts), `key` (values as Esri literals, and the
+    condition some of them make: only those rows) and `fields` (the columns read, as `fold`
     writes them; the object id always; None for all). When the server refuses them, the
     table is read without them ("fallback" in `notes`). Answers within
     `cache_minutes` come from core/analysis_cache.py ("cache:<seconds>" in
@@ -633,7 +633,7 @@ def read_esri(client: Any, table: Table, where: str = "", shape: bool = False, l
     return columns, rows
 
 
-def _esri_features(client: Any, table: Table, info: Any, clauses: Sequence[str], key: Optional[tuple[str, Sequence[str]]],
+def _esri_features(client: Any, table: Table, info: Any, clauses: Sequence[str], key: Optional[tuple[Callable[[Sequence[str]], str], Sequence[str]]],
                    token: Optional[str], geometry: bool, limit: int, cancelled: Optional[Callable[[], bool]],
                    names: Optional[Sequence[str]] = None, cache_minutes: float = 0,
                    notes: Optional[list[str]] = None) -> list[dict[str, Any]]:
@@ -662,14 +662,13 @@ def _esri_features(client: Any, table: Table, info: Any, clauses: Sequence[str],
     if key is None:
         return query(" AND ".join(clauses) or "1=1")
     from .analysis_plan import CHUNK
-    name, values = key
+    among, values = key
     out: dict[Any, dict[str, Any]] = {}
     oid = info.object_id_field
     for start in range(0, len(values), CHUNK):
         if cancelled and cancelled():
             raise EsriError("取消")
-        chunk = ", ".join(values[start:start + CHUNK])
-        for i, f in enumerate(query(" AND ".join(list(clauses) + [f"{name} IN ({chunk})"]))):
+        for i, f in enumerate(query(" AND ".join([*clauses, among(values[start:start + CHUNK])]))):
             a = f.get("attributes") or {}
             # A value of two requests may match the same row (a server that compares text in any case).
             out[a[oid] if a.get(oid) is not None else ("row", start, i)] = f
