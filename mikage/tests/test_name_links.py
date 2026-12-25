@@ -12,6 +12,8 @@ from mikage.core.area_lists import load_lists, new_list, save_list
 from mikage.core.config import parse_config
 from mikage.core.dashboard_sharing import EDIT, Member, members_of, rename_team
 from mikage.core.esri import EsriClient, EsriError
+from mikage.core.plan.names import load_satellite_names
+from mikage.core.plan.outages import Outage, load_outages, save_outage
 from mikage.core.request.groups import RequestGroup, group_counts, load_groups, save_group
 from mikage.core.request.repository import RequestRepository
 from mikage.core.users import load_user, save_user
@@ -367,3 +369,60 @@ def test_the_attribute_table_of_a_layer_in_qgis(server, monkeypatch):
     edit_stamp_layers.EditStampLayers()._before_commit(layer)
     assert layer.commitChanges()
     assert saved() == [("第1班", "TEAM-000001", None), ("第1班", "TEAM-000001", None), ("第1班", "TEAM-000001", "メモ")]
+
+
+SATELLITES = {"satelliteCatalogs": [
+    {"url": S + "60", "fields": {"name": "SAT_NAME", "tle": "TLE"}},
+    {"url": S + "61", "fields": {"name": "SAT_NAME", "id": "NORAD_ID", "tle": "TLE", "satId": "SAT_ID"}}],
+    "satelliteAliases": {"url": S + "62", "fields": {"satellite": "SAT_NAME", "alias": "ALIAS"}}, "satelliteOutages": S + "63"}
+
+
+@pytest.fixture
+def satellites():
+    """Three satellites (K3A with a row for each of its two ways of imaging, by names of their own), no other name and no outage yet."""
+    config, problems = parse_config(SATELLITES)
+    assert problems == []
+    config_links.use(config)
+    fake = FakeEsri()
+    for layer, columns in (("61", ("SAT_ID", "SAT_NAME", "NORAD_ID", "TLE")), ("62", ("SAT_NAME", "SAT_ID", "ALIAS")),
+                           ("63", [n for n in config.satellite_outages.fields.values() if n != "START_TIME"])):
+        fake.add_layer(S + layer, FakeLayer({n: TEXT for n in columns}, "esriGeometryNone"))
+    fake.layers[S + "63"].types["START_TIME"] = "esriFieldTypeDate"
+    for sat_id, name in (("SAT-000001", "ICEYE-X27"), ("SAT-000002", "K3A"), ("SAT-000002", "K3A-IR"), ("SAT-000003", "OPT-X1")):
+        fake.layers[S + "61"].add({"SAT_ID": sat_id, "SAT_NAME": name})
+    return fake, config
+
+
+def test_the_satellite_of_another_name_and_of_an_outage(satellites):
+    """衛星の別名・障害情報: the satellite of the SAT_ID, whatever it is called now; a series and a system by what the row says."""
+    fake, config = satellites
+    client, source = EsriClient(fake), config.satellite_outages
+    save_outage(client, source, Outage(id="O1", satellite="ICEYE-X27", start=1000.0, stop=True))
+    save_outage(client, source, Outage(id="O2", satellite="OPT-X", start=1000.0, stop=True))
+    save_outage(client, source, Outage(id="O3", satellite="", system="SYS-A", start=1000.0, stop=True))
+    assert [(r["SAT_NAME"], r["SAT_ID"]) for r in rows(fake, "63")] == [("ICEYE-X27", "SAT-000001"), ("OPT-X", None), (None, None)]
+    for name, sat_id, alias in (("ICEYE-X27", "SAT-000001", "IX27"), ("K3A-IR", "SAT-000002", "K3 IR"), ("OPT-X1", None, "OX1")):
+        fake.layers[S + "62"].add({"SAT_NAME": name, "SAT_ID": sat_id, "ALIAS": alias})
+    # The satellite gets a new name in the catalog: its other names and its outage are still its.
+    rows(fake, "61")[0]["SAT_NAME"] = "ICEYE-X27R"
+    name_links.forget(S + "61")
+    names, problems = load_satellite_names(client, config.satellite_aliases)
+    assert problems == [] and names.same("IX27", "ICEYE-X27R") and not names.same("IX27", "ICEYE-X27")
+    assert [o.target for o in load_outages(client, source)] == ["ICEYE-X27R", "OPT-X", "システム SYS-A"]
+    # Two rows of one satellite under names of their own: the one written stays, and OPT-X1 has no ID yet.
+    assert names.same("K3 IR", "K3A-IR") and not names.same("K3 IR", "K3A") and names.same("OX1", "OPT-X1")
+    client.apply_edits(S + "62", updates=[{"attributes": {"OBJECTID": 2, "SAT_NAME": "K3A-IR"}}, {"attributes": {"OBJECTID": 3, "SAT_NAME": "opt-x1"}}])
+    assert [(r["SAT_NAME"], r["SAT_ID"]) for r in rows(fake, "62")[1:]] == [("K3A-IR", "SAT-000002"), ("OPT-X1", "SAT-000003")]
+    # A name none of its rows has any more: the first row's.
+    rows(fake, "62")[1]["SAT_NAME"] = "KOMPSAT"
+    assert [f["attributes"]["SAT_NAME"] for f in client.query_all(S + "62", geometry=False)] == ["ICEYE-X27R", "K3A", "OPT-X1"]
+
+
+def test_which_catalog_the_satellites_are_of():
+    def of(**change):
+        return {(x.url[len(S):], x.to.url[len(S):], x.to.id) for x in config_links.links_of(parse_config({**SATELLITES, **change})[0])}
+
+    # The first that says its ID, else the first (its SAT_ID, once there is one).
+    assert of() == {("62", "61", "SAT_ID"), ("63", "61", "SAT_ID")}
+    assert of(satelliteCatalogs=SATELLITES["satelliteCatalogs"][:1]) == {("62", "60", "SAT_ID"), ("63", "60", "SAT_ID")}
+    assert of(satelliteCatalogs=[]) == of(satelliteCatalogs=[{"url": S + "60", "fields": {"tle": "TLE"}}]) == set()

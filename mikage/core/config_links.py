@@ -9,10 +9,11 @@ from typing import Any, Iterator, Optional
 from . import name_links
 from .name_links import Directory, Link
 from .named_areas import settings_for
+from .plan.names import SAT_ID
 
 
 def links_of(config: Any) -> list[Link]:
-    """The links of the settings: what names a チーム (TBL_REQUEST_GROUP), a 年間撮像上限, a 結合ルール or a ジオフェンス."""
+    """The links of the settings: what names a チーム (TBL_REQUEST_GROUP), a 年間撮像上限, a 結合ルール, a ジオフェンス or a 衛星."""
     out: list[Link] = []
     shared: Optional[Directory] = None
     for store in config.request_stores:
@@ -32,7 +33,25 @@ def links_of(config: Any) -> list[Link]:
     if alerts is not None and alerts.rules is not None and alerts.geofences is not None:
         fences = Directory(alerts.geofences.url, alerts.geofences.fields["id"], (alerts.geofences.fields["name"],))
         out.append(Link(alerts.rules.url, alerts.rules.fields["areaId"], (alerts.rules.fields["area"],), fences, typed=True))
+    out += _of_satellites(config)
     return out
+
+
+def _of_satellites(config: Any) -> Iterator[Link]:
+    """
+    The satellites' other names and their outages: which satellite, of the first catalog that says its ID (else the first with
+    names). A row that names a series, a NORAD number or a system has no ID and is judged by what it says.
+    """
+    named = [c for c in config.satellite_catalogs if c.url and c.fields.get("name")]
+    catalog = next((c for c in named if c.fields.get("satId")), named[0] if named else None)
+    if catalog is None:
+        return
+    satellites = Directory(catalog.url, catalog.fields.get("satId") or SAT_ID, (catalog.fields["name"],))
+    for table in config.satellite_aliases:
+        yield Link(table.url, table.fields["satId"], (table.fields["satellite"],), satellites, "衛星の別名")
+    if config.satellite_outages is not None:
+        f = config.satellite_outages.fields
+        yield Link(config.satellite_outages.url, f["satId"], (f["satellite"],), satellites, "衛星の障害情報")
 
 
 def _of_quotas(store: Any) -> Iterator[Link]:

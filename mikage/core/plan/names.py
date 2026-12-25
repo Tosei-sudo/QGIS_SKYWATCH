@@ -19,10 +19,12 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 from ..esri import EsriClient
 from ..util import is_name, is_record, is_url, layer_url
 
-#: `kind` may be left out (the images of the name are then of the satellite's kind, as before).
-ALIAS_ROLES = ("satellite", "alias", "kind")
+#: `kind` may be left out (the images of the name are then of the satellite's kind, as before), and so may `satId` (SAT_ID):
+#: the satellite's ID beside its name (2026-12-25; core/name_links.py reads and writes it, nobody else asks for it).
+ALIAS_ROLES = ("satellite", "alias", "kind", "satId")
 NEEDED_ROLES = ("satellite", "alias")
-ALIAS_ROLE_LABELS = {"satellite": "衛星名", "alias": "別名", "kind": "種別"}
+ALIAS_ROLE_LABELS = {"satellite": "衛星名", "alias": "別名", "kind": "種別", "satId": "衛星 ID"}
+SAT_ID = "SAT_ID"
 _TABLE = re.compile(r"/(FeatureServer|MapServer)/\d+/?$", re.IGNORECASE)
 _SEPARATORS = re.compile(r"[,、，;；\r\n]+")
 
@@ -169,7 +171,7 @@ class AliasTableConfig:
     label: str
     url: str
     #: `satellite`: the satellite's name (or id) in the satellite catalog; `alias`: its other name(s); `kind`: the kind of
-    #: the images of that name (left out: the satellite's).
+    #: the images of that name (left out: the satellite's); `satId`: the satellite's ID.
     fields: dict[str, str]
     where: Optional[str] = None
 
@@ -191,7 +193,7 @@ def alias_tables_of(value: Any, problems: list[str]) -> list[AliasTableConfig]:
         if not is_record(fields):
             problems.append(f"{at} に fields（属性名の対応）なし")
             continue
-        mapped: dict[str, str] = {}
+        mapped: dict[str, str] = {"satId": SAT_ID}
         for role in ALIAS_ROLES:
             name = fields.get(role)
             if name is None or name == "":
@@ -229,7 +231,7 @@ def load_satellite_names(client: EsriClient, tables: Sequence[AliasTableConfig],
 
         try:
             try:
-                rows = read(*(r for r in ALIAS_ROLES if r in f))
+                rows = read(*(r for r in ALIAS_ROLES if r in f and r != "satId"))
             except Exception as error:  # noqa: BLE001 (the names alone, when they can be read)
                 if "kind" not in f:
                     raise

@@ -33,6 +33,8 @@ SATELLITES = [
     ("SAR-Y2", 99012, "SAR-Y", "SAR", "right", 35, 30, 225.0),
 ]
 
+SATELLITE_IDS = {row[0]: f"SAT-{k + 1:06d}" for k, row in enumerate(SATELLITES)}
+
 #: Other names of the sample satellites (satellite, alias as written in the table: one, or several with commas).
 SATELLITE_ALIASES = [("OPT-X1", "OX1, OPTX-01"), ("OPT-X2", "OX2"), ("SAR-Y1", "SY1")]
 
@@ -724,7 +726,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
     epoch, turn = tle_epoch(now)
     for k, (name, number, series, kind, side, max_ona, swath, raan) in enumerate(SATELLITES):
         l1, l2 = tle(number, epoch, 97.8, 300 + raan + turn, number * 37.0, 14.9)
-        sats.append({"attributes": {"SAT_ID": f"SAT-{k + 1:06d}", "SAT_NAME": name, "NORAD_ID": str(number), "TLE_LINE1": l1, "TLE_LINE2": l2, "MAX_OFF_NADIR": max_ona,
+        sats.append({"attributes": {"SAT_ID": SATELLITE_IDS[name], "SAT_NAME": name, "NORAD_ID": str(number), "TLE_LINE1": l1, "TLE_LINE2": l2, "MAX_OFF_NADIR": max_ona,
                                     "MIN_OFF_NADIR": 15 if kind == "SAR" else 0, "SWATH": swath, "SCENE_LENGTH": swath, "LOOK_SIDE": side,
                                     "SENSOR_TYPE": kind, "SERIES": series, "SCENES_PER_PASS": 3 if kind == "光学" else 1,
                                     "MIN_INTERVAL_MIN": 0, "MAX_PER_DAY": 0, "STATUS": "ACTIVE"}})
@@ -786,11 +788,11 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 1, "name": "センサーモード", "fields": {"SENSOR": S, "SENSOR_MODE": S, "MIN_OFF_NADIR": D, "MAX_OFF_NADIR": D, "SWATH": D,
                                                        "SCENE_LENGTH": D, "SCENES_PER_PASS": I, "RESOLUTION_M": D, "IS_DEFAULT": F},
              "features": feats(sensors)},
-            {"id": 2, "name": "衛星名の対応表", "fields": {"SAT_NAME": S, "ALIAS": {"type": S, "length": 1000}, "SENSOR_TYPE": S},
-             "features": feats([{"attributes": {"SAT_NAME": n, "ALIAS": a, "SENSOR_TYPE": None}} for n, a in SATELLITE_ALIASES])},
+            {"id": 2, "name": "衛星名の対応表", "fields": {"SAT_NAME": S, "SAT_ID": S, "ALIAS": {"type": S, "length": 1000}, "SENSOR_TYPE": S},
+             "features": feats([{"attributes": {"SAT_NAME": n, "SAT_ID": SATELLITE_IDS[n], "ALIAS": a, "SENSOR_TYPE": None}} for n, a in SATELLITE_ALIASES])},
             # 衛星の障害情報 (core/plan/outages.py; empty: entered in the practice, and by the dashboards' 入力).
             {"id": 3, "name": "衛星の障害情報", "fields": {
-                "OUTAGE_ID": S, "SAT_NAME": S, "SENSOR": S, "SENSOR_MODE": S, "OUTAGE_REASON": S, "START_TIME": T, "EXPECTED_END": T,
+                "OUTAGE_ID": S, "SAT_NAME": S, "SAT_ID": S, "SENSOR": S, "SENSOR_MODE": S, "OUTAGE_REASON": S, "START_TIME": T, "EXPECTED_END": T,
                 "RECOVERED_AT": T, "STOP_IMAGING": F, "NO_ASC_RIGHT": F, "NO_ASC_LEFT": F, "NO_DESC_RIGHT": F, "NO_DESC_LEFT": F,
                 "LIMIT_OFF_NADIR": D, "LIMIT_PER_DAY": I, "LIMIT_SCENES_PER_PASS": I, "LIMIT_INTERVAL_MIN": D, "NO_NIGHT": F,
                 "OTHER_IMPACT": S, "NOTE": {"type": S, "length": 1000}, "SYSTEM_NAME": S, "LIMIT_ORDERS_PER_DAY": I,
@@ -1102,7 +1104,7 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
       "swathUnit": "km" }}
   ],
   "satelliteAliases": {{ "label": "モック衛星名の対応表", "url": "{rest}/Satellites/FeatureServer/2",
-                        "fields": {{ "satellite": "SAT_NAME", "alias": "ALIAS", "kind": "SENSOR_TYPE" }} }},
+                        "fields": {{ "satellite": "SAT_NAME", "alias": "ALIAS", "kind": "SENSOR_TYPE", "satId": "SAT_ID" }} }},
   "satelliteOutages": "{rest}/Satellites/FeatureServer/3",
   // 閉じたネットワークでも動くよう雲量予報は使わない（使うなら {{ "url": "https://api.open-meteo.com/v1/forecast" }}）
   "cloudForecast": false,

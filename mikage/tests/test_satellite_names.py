@@ -41,7 +41,7 @@ def test_config_reads_the_tables():
                                                           "fields": {"satellite": "SAT", "alias": "ALIAS"}}})
     assert problems == []
     t = config.satellite_aliases[0]
-    assert (t.label, t.url, t.fields, t.where) == ("対応表", TABLE, {"satellite": "SAT", "alias": "ALIAS"}, "USE = 1")
+    assert (t.label, t.url, t.fields, t.where) == ("対応表", TABLE, {"satellite": "SAT", "alias": "ALIAS", "satId": "SAT_ID"}, "USE = 1")
     config, problems = parse_config({"satelliteAliases": [{"url": TABLE, "fields": {"satellite": "SAT"}}, {"url": "x"}]})
     assert config.satellite_aliases == []
     assert problems == ["satelliteAliases[0] に fields.alias（別名の属性）なし",

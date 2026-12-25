@@ -262,8 +262,14 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
  "aliasRoles": [
   "satellite",
   "alias",
-  "kind"
+  "kind",
+  "satId"
  ],
+ "aliasSatId": "SAT_ID",
+ "outageFields": {
+  "satellite": "SAT_NAME",
+  "satId": "SAT_ID"
+ },
  "quotaRoles": [
   "sensor",
   "mode",
@@ -423,6 +429,7 @@ const ALIAS_INFO = {
   satellite: { label: "衛星名", list: "satNames", hint: "衛星カタログの名前か ID" },
   alias: { label: "別名", hint: "画像カタログでの名前。カンマ区切りで複数も可（WV03, WV3）" },
   kind: { label: "種別", list: "kinds", hint: "この名前の画像の種別。光学と IR の両方を積む衛星で、画像の名前ごとに指定（空なら衛星の種別）" },
+  satId: { label: "衛星 ID", fixed: true, hint: "どの衛星の別名か。保存すると衛星名から入る" },
 };
 const QUOTA_INFO = {
   sensor: { label: "センサー", list: "sensors", hint: "センサーモードのセンサー名（センサーがなければ衛星名か ID）" },
@@ -786,7 +793,7 @@ function sourceOf(kind, entry, i, at, fields, problems) {
 /** 設定ファイルのうち、このツールが使う項目（config.py と同じ読み方）。 */
 function parseConfig(v) {
   const problems = [];
-  const out = { sats: [], sensors: [], inline: [], aliases: [], quotas: [], links: [], stations: [], stationLinks: [], steps: [], tracking: null, systems: [], systemRules: [], timeZones: [], signIn: [], kinds: [], problems };
+  const out = { sats: [], sensors: [], inline: [], aliases: [], outages: [], quotas: [], links: [], stations: [], stationLinks: [], steps: [], tracking: null, systems: [], systemRules: [], timeZones: [], signIn: [], kinds: [], problems };
   if (!isObj(v)) { problems.push(badP("設定はオブジェクトで指定")); return out; }
   const listed = (key) => {
     if (!(key in v)) return [];
@@ -838,6 +845,7 @@ function parseConfig(v) {
       const fields = mappedFields(e.fields, PC.aliasRoles, at, problems);
       const missing = ["satellite", "alias"].filter((r) => !fields[r]); // kind（種別）はなくてもよい
       if (missing.length) return problems.push(badP(`${at} に fields.${missing.join("・fields.")} なし`));
+      fields.satId = fields.satId || PC.aliasSatId; // 衛星 ID（列がなければ名前だけで）
       const src = sourceOf("alias", e, i, at, fields, problems);
       src.label = src.label || `衛星名の対応表 ${i + 1}`;
       out.aliases.push(src);
@@ -856,23 +864,25 @@ function parseConfig(v) {
       if (!out.sensors.some((s) => s.fields.modeId)) problems.push(warnP(`${at} には sensorCatalogs の fields.modeId（モード ID の属性）が必要`));
     }
   }
+  const table = (e, at, defaults, kind, label, example) => {
+    if (typeof e === "string") e = { url: e };
+    if (!isObj(e) || typeof e.url !== "string" || !/^https?:\/\//i.test(e.url) || !LAYER_URL.test(e.url.split("?")[0])) { problems.push(badP(`${at} は …/FeatureServer/${example} のようなレイヤー（テーブル）の URL で指定`)); return []; }
+    const src = sourceOf(kind, e, 0, at, { ...defaults, ...mappedFields(isObj(e.fields) ? e.fields : {}, Object.keys(defaults), at, problems) }, problems);
+    src.label = label;
+    return [src];
+  };
+  // 障害情報（satelliteOutages: outages.py）。ここでは直さず、衛星の名前・番号を変えたときに合わせるために読む。
+  if (v.satelliteOutages) out.outages = table(v.satelliteOutages, "satelliteOutages", PC.outageFields, "outage", "衛星・システムの障害情報", 27);
   // 地上局・下ろせる衛星とシステム・処理の工程（groundStations: stations.py の station_settings_of。url は地上局の表、links・steps は URL か { url, fields, where }）。
   if (v.groundStations !== undefined && v.groundStations !== null) {
     const g = typeof v.groundStations === "string" ? { url: v.groundStations } : v.groundStations;
-    const table = (e, at, defaults, kind, label) => {
-      if (typeof e === "string") e = { url: e };
-      if (!isObj(e) || typeof e.url !== "string" || !/^https?:\/\//i.test(e.url) || !LAYER_URL.test(e.url.split("?")[0])) { problems.push(badP(`${at} は …/FeatureServer/65 のようなレイヤー（テーブル）の URL で指定`)); return []; }
-      const src = sourceOf(kind, e, 0, at, { ...defaults, ...mappedFields(isObj(e.fields) ? e.fields : {}, Object.keys(defaults), at, problems) }, problems);
-      src.label = label;
-      return [src];
-    };
     if (Array.isArray(g)) problems.push(badP("groundStations の座標の配列は使えない。地上局の表（TBL_GROUND_STATION）の URL を指定し、地上局はこのツールで入れ直す"));
     else {
-      out.stations = table(g, "groundStations", PC.stationFields, "station", "地上局");
+      out.stations = table(g, "groundStations", PC.stationFields, "station", "地上局", 65);
       if (out.stations.length) {
-        if (g.links) out.stationLinks = table(g.links, "groundStations.links", PC.stationLinkFields, "stationLink", "地上局の紐付け");
+        if (g.links) out.stationLinks = table(g.links, "groundStations.links", PC.stationLinkFields, "stationLink", "地上局の紐付け", 66);
         else problems.push(warnP("groundStations.links（地上局の紐付け）なし: 衛星が使う地上局を決められない"));
-        if (g.steps) out.steps = table(g.steps, "groundStations.steps", PC.stepFields, "step", "処理の工程");
+        if (g.steps) out.steps = table(g.steps, "groundStations.steps", PC.stepFields, "step", "処理の工程", 67);
       }
       if (out.stationLinks.length && out.sats.length && !out.sats.some((s) => s.fields.satId)) problems.push(warnP("衛星ごとに地上局を選ぶには、satelliteCatalogs の fields.satId（衛星 ID の属性）が必要"));
     }
@@ -1231,7 +1241,7 @@ function showSignState() {
 
 const S = {
   cfg: null, fileName: "", loading: false,
-  sats: [], modes: [], aliases: [], quotas: [], links: [], stations: [], stationLinks: [], steps: [],
+  sats: [], modes: [], aliases: [], outages: [], quotas: [], links: [], stations: [], stationLinks: [], steps: [],
   /** { kind: "sat", rec } | { kind: "new", src, start } | { kind: "stations" } | { kind: "steps" } | { kind: "orphans" } | null */
   sel: null,
   form: null,
@@ -1239,7 +1249,7 @@ const S = {
 };
 
 /** 設定ファイルにあるこのツールのテーブルすべて。 */
-const allSources = () => [...S.cfg.sats, ...S.cfg.sensors, ...S.cfg.links, ...S.cfg.aliases, ...S.cfg.quotas, ...S.cfg.stations, ...S.cfg.stationLinks, ...S.cfg.steps];
+const allSources = () => [...S.cfg.sats, ...S.cfg.sensors, ...S.cfg.links, ...S.cfg.aliases, ...S.cfg.outages, ...S.cfg.quotas, ...S.cfg.stations, ...S.cfg.stationLinks, ...S.cfg.steps];
 
 async function openConfigText(src, name, remember = true) {
   if (S.form && S.form.dirty() && !(await discardChanges())) return;
@@ -1264,6 +1274,7 @@ async function loadAll(keep) {
   S.sats = S.cfg.sats.flatMap((s) => s.records);
   S.modes = S.cfg.sensors.flatMap((s) => s.records);
   S.aliases = S.cfg.aliases.flatMap((s) => s.records);
+  S.outages = S.cfg.outages.flatMap((s) => s.records);
   S.quotas = S.cfg.quotas.flatMap((s) => s.records);
   S.links = S.cfg.links.flatMap((s) => s.records);
   S.stations = S.cfg.stations.flatMap((s) => s.records);
@@ -1325,6 +1336,7 @@ function modeName(m) { return text(attr(m.a, m.src.fields.mode)); }
 function modeIdOf(m) { return m.src.fields.modeId ? text(attr(m.a, m.src.fields.modeId)) : ""; }
 const linkGet = (l, role) => attr(l.a, l.src.fields[role]);
 function aliasSat(r) { return text(attr(r.a, r.src.fields.satellite)); }
+function aliasSatId(r) { return text(attr(r.a, r.src.fields.satId)); }
 function aliasText(r) { return text(attr(r.a, r.src.fields.alias)); }
 function aliasKind(r) { return r.src.fields.kind ? text(attr(r.a, r.src.fields.kind)) : ""; }
 /** 種別ごとの名前と、当たる文字（match）。書いていなければ同じ名前の組み込みのもの（kinds.py の satellite_kinds_of）。 */
@@ -1371,22 +1383,47 @@ function relink() {
   for (const m of S.modes) { const k = keyOf(modeIdOf(m)); if (k && !byModeId.has(k)) byModeId.set(k, m); }
   const linksOf = new Map();
   for (const l of S.links) { const k = keyOf(linkGet(l, "satellite")); if (k) (linksOf.get(k) || linksOf.set(k, []).get(k)).push(l); }
+  for (const r of S.sats) r.v = { ...satView(r), aliases: [] };
+  for (const a of S.aliases) for (const r of satsOfAlias(a)) r.v.aliases.push(a);
   for (const r of S.sats) {
-    r.v = satView(r);
     // 紐付けの行がある衛星はその行のモードだけ（モードのない行は数えない）、ない衛星はセンサー名のモード全部（modes.py の with_modes）。
     r.v.links = (r.v.satId && linksOf.get(keyOf(r.v.satId))) || [];
     const own = new Set(r.v.links.map((l) => byModeId.get(keyOf(linkGet(l, "mode")))).filter(Boolean));
     r.v.linked = own.size > 0;
     r.v.sensorKey = r.v.linked ? null : sensorKeyOf(r.v);
     r.v.modes = r.v.linked ? S.modes.filter((m) => own.has(m)) : r.v.sensorKey ? byKey.get(r.v.sensorKey) : [];
-    const names = new Set([plain(r.v.name), plain(r.v.id)].filter(Boolean));
-    r.v.aliases = S.aliases.filter((a) => names.has(plain(aliasSat(a))));
     r.v.quotas = quotasOf(r.v);
     r.v.system = systemOf(r);
     // 使う地上局: 衛星の行があればその行だけ、なければシステムの行（stations.py の links_of）。
     r.v.ownStations = S.stationLinks.filter((l) => r.v.satId && keyOf(linkGet(l, "satellite")) === keyOf(r.v.satId));
     r.v.stationLinks = r.v.ownStations.length ? r.v.ownStations : linksOfSystem(r.v.system);
   }
+}
+/** 衛星名か ID（NORAD 番号）が name の衛星。 */
+function satsNamed(name) {
+  const p = plain(name);
+  return p ? S.sats.filter((r) => plain(r.v.name) === p || plain(r.v.id) === p) : [];
+}
+/**
+ * 衛星名の対応表・障害情報の行の衛星（name_links.py と同じ）: 衛星 ID の衛星。モードごとに名前を変えて行を分けた衛星なら、書いてある名前の行、
+ * なければはじめの行の名前の行。衛星 ID が空・どの衛星のものでもなければ、書いてある名前の衛星。
+ */
+function satsOfAlias(a) {
+  const id = keyOf(aliasSatId(a)), own = id ? S.sats.filter((r) => keyOf(r.v.satId) === id) : [];
+  const named = satsNamed(aliasSat(a));
+  if (!own.length) return named;
+  const written = own.filter((r) => named.includes(r));
+  return written.length ? written : own.filter((r) => plain(r.v.name) === plain(own[0].v.name));
+}
+/** 表 src の行に衛星 ID を書く値（{ 属性: 値 }。衛星 ID の列のない表は {}）。 */
+function satIdValue(src, satId) {
+  const f = roleField(src, "satId");
+  return f ? { [f.name]: satId || null } : {};
+}
+/** 名前の衛星の衛星 ID（番号がまだない・違う番号の衛星が 2 つ以上なら空で、名前で判定する）。 */
+function satIdNamed(name) {
+  const ids = [...new Set(satsNamed(name).map((r) => r.v.satId))];
+  return ids.length === 1 ? ids[0] : "";
 }
 /** 衛星の発注先のシステム（route.py の system_of_satellite: 衛星カタログの衛星システム、なければ requestExports の satellites・series）。なければ空。 */
 function systemOf(rec) {
@@ -1764,7 +1801,7 @@ function overview(all) {
   if (cfgProblems.length) box.append(el("div", { class: `box ${cfgProblems.some((p) => p.level === "bad") ? "bad" : "warn"}` }, el("b", { text: "設定ファイル" }), el("ul", {}, cfgProblems.map((p) => el("li", { text: p.text })))));
   for (const src of all) { const p = srcProblems(src); if (p) box.append(p); }
   const rows = all.map((src) => el("tr", {},
-    el("td", { text: { sat: "衛星", sensor: "センサーモード", link: "モードの紐付け", alias: "別名", quota: "年間撮像上限", station: "地上局", stationLink: "地上局の紐付け", step: "処理の工程" }[src.kind] }),
+    el("td", { text: { sat: "衛星", sensor: "センサーモード", link: "モードの紐付け", alias: "別名", outage: "障害情報", quota: "年間撮像上限", station: "地上局", stationLink: "地上局の紐付け", step: "処理の工程" }[src.kind] }),
     el("td", { text: src.label }),
     el("td", { text: src.error ? "読み込めない" : `${src.records.length} 行${src.where ? `（where に合うのは ${src.records.filter((r) => !r.out).length}）` : ""}` }),
     el("td", {}, el("code", { text: src.shownUrl }))));
@@ -1972,8 +2009,11 @@ async function saveSatellite(form) {
     for (const [what, old, neu] of [["衛星名", before.name, after.name], ["ID", before.id, after.id]]) {
       const p = plain(old);
       if (!p || p === plain(neu) || nameOwners(p, rec).length) continue;
-      const rows = S.aliases.filter((r) => plain(aliasSat(r)) === p);
+      const rows = before.aliases.filter((r) => plain(aliasSat(r)) === p);
       if (rows.length) follow.push({ role: "satellite", rows, neu, text: `別名 ${rows.length} 行の衛星名「${rows.map(aliasSat).filter((x, i, xs) => xs.indexOf(x) === i).join("・")}」を「${neu}」に変える（${what}を変えたので）`, done: `別名 ${rows.length} 行の衛星名を「${neu}」に` });
+      // 障害情報は衛星 ID で続く。衛星 ID のない行だけ、名前を合わせる。
+      const outages = S.outages.filter((r) => !aliasSatId(r) && plain(aliasSat(r)) === p);
+      if (outages.length) follow.push({ role: "satellite", rows: outages, neu, text: `障害情報 ${outages.length} 件の衛星名「${aliasSat(outages[0])}」を「${neu}」に変える（${what}を変えたので）`, done: `障害情報 ${outages.length} 件の衛星名を「${neu}」に` });
       // 衛星名・ID をセンサーとして書いた年間撮像上限（センサー名で書いた上限はそのまま）。
       const quotas = plain(before.sensor || sensorShown(before)) === p ? [] : S.quotas.filter((q) => plain(quotaSensor(q)) === p);
       if (quotas.length) follow.push({ role: "sensor", rows: quotas, neu, text: `年間撮像上限 ${quotas.length} 行のセンサー「${quotaSensor(quotas[0])}」を「${neu}」に変える（${what}を変えたので）`, done: `年間撮像上限 ${quotas.length} 行のセンサーを「${neu}」に` });
@@ -2010,7 +2050,7 @@ async function saveSatellite(form) {
       for (const f of chosen) {
         for (const t of new Set(f.rows.map((r) => r.src))) {
           const sf = roleField(t, f.role);
-          if (sf) await applyEdits(t, { updates: f.rows.filter((r) => r.src === t).map((r) => ({ [t.oidField]: r.oid, [sf.name]: f.neu })) });
+          if (sf) await applyEdits(t, { updates: f.rows.filter((r) => r.src === t).map((r) => ({ [t.oidField]: r.oid, [sf.name]: f.neu, ...(f.role === "satellite" ? satIdValue(t, rec.v.satId) : {}) })) });
         }
         done.push(f.done);
       }
@@ -2086,7 +2126,8 @@ async function deleteSatellite(rec) {
   const links = alone ? v.links : [], stationLinks = alone ? v.ownStations : [], steps = alone && v.satId ? S.steps.filter((r) => keyOf(get(r, "satellite")) === keyOf(v.satId)) : [];
   const names = (ms) => ms.map((m) => modeName(m) || "モード名なし").join("・");
   const delAliases = [], keepAliases = [];
-  for (const r of v.aliases) (nameOwners(plain(aliasSat(r)), rec).length ? keepAliases : delAliases).push(r);
+  const otherSats = (r) => satsOfAlias(r).filter((x) => x !== rec);
+  for (const r of v.aliases) (otherSats(r).length ? keepAliases : delAliases).push(r);
   const lines = [el("li", {}, el("b", { text: `衛星「${v.name}」` }), v.mode ? `（モード ${v.mode}）` : "", `（${rec.src.label}）`)];
   if (modes.length) lines.push(el("li", { text: `センサーモード ${modes.length} 件（センサー「${[...new Set(modes.map(modeSensor))].join("・")}」: ${names(modes)}）` }));
   if (links.length) lines.push(el("li", { text: `モードの紐付け ${links.length} 行` }));
@@ -2095,7 +2136,7 @@ async function deleteSatellite(rec) {
   if (shared.length) lines.push(el("li", { class: "note", text: `モード「${names(shared)}」はほかの衛星（${satNames(shared.flatMap((m) => modeUsers(m, rec)))}）も使うので残す` }));
   if (v.modes.some((m) => m.inline)) lines.push(el("li", { class: "note", text: "設定ファイルに書かれたモードは消さない（設定ファイルで）" }));
   if (delAliases.length) lines.push(el("li", { text: `別名 ${delAliases.length} 行（${delAliases.map(aliasText).join("・")}）` }));
-  if (keepAliases.length) lines.push(el("li", { class: "note", text: `別名 ${keepAliases.length} 行は同じ名前のほかの行（${nameOwners(plain(aliasSat(keepAliases[0])), rec).map((r) => r.v.name + (r.v.mode ? `・${r.v.mode}` : "")).join("、")}）も使うので残す` }));
+  if (keepAliases.length) lines.push(el("li", { class: "note", text: `別名 ${keepAliases.length} 行は同じ名前のほかの行（${otherSats(keepAliases[0]).map((r) => r.v.name + (r.v.mode ? `・${r.v.mode}` : "")).join("、")}）も使うので残す` }));
   const ok = await confirmBox("衛星の削除", [el("p", { text: "次を削除する。元に戻せない。" }), el("ul", {}, lines)], "削除する", true);
   if (!ok) return;
   const done = [];
@@ -2223,7 +2264,7 @@ function wouldUse(sensorName) {
  * uses: その番号でものを指す表と、番号の入る役割。
  */
 const ID_KINDS = {
-  satId: { prefix: "SAT-", label: "衛星 ID", column: "SAT_ID", sources: () => S.cfg.sats, uses: () => [...S.cfg.links, ...S.cfg.stationLinks, ...S.cfg.steps].map((t) => [t, "satellite"]) },
+  satId: { prefix: "SAT-", label: "衛星 ID", column: "SAT_ID", sources: () => S.cfg.sats, uses: () => [...[...S.cfg.links, ...S.cfg.stationLinks, ...S.cfg.steps].map((t) => [t, "satellite"]), ...[...S.cfg.aliases, ...S.cfg.outages].map((t) => [t, "satId"])] },
   modeId: { prefix: "MODE-", label: "モード ID", column: "MODE_ID", sources: () => S.cfg.sensors, uses: () => S.cfg.links.map((t) => [t, "mode"]) },
   stationId: { role: "id", prefix: "GS-", label: "地上局 ID", column: "STATION_ID", sources: () => S.cfg.stations, uses: () => [...S.cfg.stationLinks, ...S.cfg.steps].map((t) => [t, "station"]) },
   stepId: { role: "id", prefix: "STEP-", label: "工程 ID", column: "STEP_ID", sources: () => S.cfg.steps, uses: () => [] },
@@ -2289,13 +2330,18 @@ async function ensureIds(name, things) {
 /** この衛星の SAT_ID（なければ振って保存する）。紐付けの表で衛星を指すときは、いつもこれで番号を取る。 */
 async function satIdOf(rec) { return (await ensureIds("satId", [rowsOfSat(rec)]))[0]; }
 async function renumberSatellite(rec) {
-  const ok = await confirmBox("衛星 ID の振り直し", [el("p", { text: `衛星「${rec.v.name}」に新しい衛星 ID を振る。いまの番号「${rec.v.satId}」はほかの衛星に残り、紐付けの行もそちらに付く。「${rec.v.name}」のモード・下ろせる地上局・この衛星だけの工程は、振り直してから入れ直す。` })], "振り直す");
+  // この衛星の名前で書いてある別名・障害情報は、新しい番号に付け替える。
+  const named = [...S.aliases, ...S.outages].filter((r) => aliasSatId(r) && keyOf(aliasSatId(r)) === keyOf(rec.v.satId) && satsNamed(aliasSat(r)).includes(rec));
+  const ok = await confirmBox("衛星 ID の振り直し", [el("p", { text: `衛星「${rec.v.name}」に新しい衛星 ID を振る。いまの番号「${rec.v.satId}」はほかの衛星に残り、紐付けの行もそちらに付く。「${rec.v.name}」のモード・下ろせる地上局・この衛星だけの工程は、振り直してから入れ直す。` }),
+    named.length ? el("p", { text: `「${rec.v.name}」と書いてある別名・障害情報 ${named.length} 行は、新しい番号に付け替える。` }) : null].filter(Boolean), "振り直す");
   if (!ok) return;
   try {
-    requireUser([rec.src]);
+    requireUser([rec.src, ...named.map((r) => r.src)]);
     const f = roleField(rec.src, "satId");
     await applyEdits(rec.src, { updates: rowsOfSat(rec).map((r) => ({ [rec.src.oidField]: r.oid, [f.name]: null })) });
-    status(`衛星 ID を「${await satIdOf(rec)}」にした（${rec.v.name}）`);
+    const satId = await satIdOf(rec);
+    for (const t of new Set(named.map((r) => r.src))) await applyEdits(t, { updates: named.filter((r) => r.src === t).map((r) => ({ [t.oidField]: r.oid, ...satIdValue(t, satId) })) });
+    status(`衛星 ID を「${satId}」にした（${rec.v.name}）`);
   } catch (e) { status(e.message, "bad"); }
   await loadAll(() => findSel(rec));
 }
@@ -2660,7 +2706,7 @@ function aliasCard(rec) {
   const v = rec.v;
   const body = el("div", { class: "body" });
   const card = el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: "別名" }),
-    el("span", { class: "sub", text: "画像カタログでの名前（WV03 など）。衛星名か ID で表とつながる" })), body);
+    el("span", { class: "sub", text: "画像カタログでの名前（WV03 など）。衛星 ID（なければ衛星名か NORAD 番号）で表とつながる" })), body);
   if (!S.cfg.aliases.length) { body.append(el("p", { class: "empty", text: "設定ファイルに satelliteAliases（衛星名の対応表）がない" })); return card; }
   for (const t of S.cfg.aliases) { const p = srcProblems(t); if (p && (t.error || t.problems.some((x) => x.level === "bad"))) body.append(p); }
   if (!v.aliases.length) body.append(el("p", { class: "empty", text: "別名なし" }));
@@ -2668,7 +2714,7 @@ function aliasCard(rec) {
     const withKind = v.aliases.some((r) => r.src.fields.kind);
     const table = el("table", { class: "list" }, el("tr", {}, el("th", { text: "別名" }), withKind ? el("th", { text: "種別" }) : null, el("th", { text: "表の衛星名" }), el("th", {})));
     for (const r of v.aliases) {
-      const shared = nameOwners(plain(aliasSat(r)), rec);
+      const shared = satsOfAlias(r).filter((x) => x !== rec);
       table.append(el("tr", {}, el("td", { text: aliasText(r) || "（空）" }), withKind ? el("td", { text: aliasKind(r) }) : null,
         el("td", {}, aliasSat(r), shared.length ? el("span", { class: "note", text: `（${shared.map((x) => x.v.name + (x.v.mode ? `・${x.v.mode}` : "")).join("、")} とも共通）` }) : null),
         el("td", { class: "tools" }, r.out ? el("span", { class: "tag warn", text: "where 外", title: r.src.where }) : null, " ",
@@ -2695,14 +2741,16 @@ async function editAlias(rec, r) {
   const container = el("div", {});
   const note = el("div", {});
   let items = [];
+  // 衛星の名前が変わったあとの行（つながりは衛星 ID で）は、いまの名前で出す
+  const moved = r && aliasSatId(r) && !satsNamed(aliasSat(r)).some((x) => satsOfAlias(r).includes(x)) ? satsOfAlias(r)[0] : null;
   const build = () => {
-    const start = r ? r.a : { ...whereDefaults(src) };
-    if (!r && v) start[fieldOf(src, src.fields.satellite).name] = v.name;
+    const start = { ...(r ? r.a : whereDefaults(src)) };
+    if (r ? moved : v) start[fieldOf(src, src.fields.satellite).name] = r ? moved.v.name : v.name;
     items = [];
     const grid = el("div", { class: "grid" });
     for (const role of PC.aliasRoles) {
       const f = roleField(src, role);
-      if (!f) continue;
+      if (!f || role === "satId") continue;
       const info = ALIAS_INFO[role];
       const fi = fieldInput(src, f, attr(start, f.name), { label: info.label, list: info.list, hint: info.hint, wide: role === "alias", textarea: false, onchange: check });
       grid.append(fi.node);
@@ -2717,7 +2765,7 @@ async function editAlias(rec, r) {
   function check() {
     const sat = value("satellite"), names = aliasesOf(value("alias"));
     const msgs = [];
-    const owners = S.sats.filter((x) => plain(sat) && (plain(x.v.name) === plain(sat) || plain(x.v.id) === plain(sat)));
+    const owners = satsNamed(sat);
     if (sat && !owners.length) msgs.push(`衛星名「${sat}」の衛星がカタログにない（つながらない）`);
     for (const n of names) {
       if (!value("kind") && owners.some((o) => plain(o.v.name) === plain(n) || plain(o.v.id) === plain(n))) msgs.push(`「${n}」は衛星自身の名前（別名に入れなくても合う）`);
@@ -2743,7 +2791,10 @@ async function editAlias(rec, r) {
     if (!value("satellite")) errors.push("衛星名を入れる");
     if (!value("alias")) errors.push("別名を入れる");
     if (errors.length) throw new Error(errors.join("\n"));
+    const satName = fieldOf(src, src.fields.satellite).name;
     if (r && !Object.keys(changes).length) return true;
+    if (moved && !(satName in changes)) changes[satName] = value("satellite");
+    if (satName in changes || !aliasSatId(r)) Object.assign(changes, satIdValue(src, satIdNamed(value("satellite"))));
     requireUser([src]);
     if (r) {
       const latest = await fetchRow(src, r.oid);
@@ -3298,8 +3349,7 @@ function orphanRows() {
   const modes = S.modes.filter((m) => !used.has(m));
   const satIds = new Set(S.sats.map((r) => keyOf(r.v.satId)).filter(Boolean));
   const links = S.links.filter((l) => !satIds.has(keyOf(linkGet(l, "satellite"))) || !byModeId.has(keyOf(linkGet(l, "mode"))));
-  const names = new Set(S.sats.flatMap((r) => [plain(r.v.name), plain(r.v.id)]).filter(Boolean));
-  const aliases = S.aliases.filter((r) => !names.has(plain(aliasSat(r))));
+  const aliases = S.aliases.filter((r) => !satsOfAlias(r).length);
   const linked = new Set(S.sats.flatMap((r) => r.v.quotas));
   const quotas = S.quotas.filter((q) => !linked.has(q));
   const stationIds = new Set(S.stations.map((r) => keyOf(get(r, "id"))).filter(Boolean));

@@ -800,6 +800,15 @@ def test_which_ids_go_beside_the_names():
         {1: "QUOTA-000002", 2: "QUOTA-000001"}, {"OPT": 1})
     with pytest.raises(SystemExit):
         assign_ids.old_names_of([["年間撮像上限", "a=b"]], argparse.ArgumentParser())
+    # A satellite: its letters and digits; one with a row for each of its modes (one NORAD number) is one, before it has its ID too.
+    outage = next(k for k in assign_ids.LINKS if k.table == "TBL_SATELLITE_OUTAGE")
+    satellites = [(1, None, "K3A", "40536"), (2, None, "K3A-IR", "40536"), (3, None, "WorldView-3", "40115"), (4, None, "WV-1", ""), (5, None, "WV1", "")]
+    ids3, twice3 = ids_by_name([(*r, r[2]) for r in satellites], outage.to)
+    rows = [(1, None, "k3a ir"), (2, None, "WORLDVIEW3"), (3, None, "WV1"), (4, None, "OPT-X"), (5, None, None), (6, "SAT-000001", "K3A"), (7, "SAT-000001", "WorldView-3")]
+    old = assign_ids.old_names_of([["衛星", "OPT X=WorldView-3"]], argparse.ArgumentParser())["TBL_SATELLITE"]
+    assert [dict(x) for x in plan_links(rows, ids3, twice3, {}, outage)] == [
+        {1: "SAT-000001", 2: "SAT-000002"}, {"OPT-X": 1}, {"WV1": 1}, {"WorldView-3（SAT-000001）": 1}]
+    assert plan_links(rows, ids3, twice3, old, outage)[0][4] == "SAT-000002"
 
 
 def test_export_schema_gives_every_table_and_the_plugin_values(tmp_path):
