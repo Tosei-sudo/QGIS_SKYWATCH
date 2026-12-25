@@ -149,13 +149,31 @@ class SatelliteChoices:
         return bool(self.catalog or self.satellites or self.names)
 
     def offered(self) -> list[str]:
-        """The names to choose from: the catalogs' first, then the satellites none of them names."""
+        """
+        The names to choose from: the catalogs' first, then the satellites none of them names. A satellite's images of
+        several kinds (the alias table's 種別: 「K3A」 光学, 「K3A-IR」 IR) are each a choice.
+        """
         out: list[str] = []
-        for name in [*self.catalog, *self.satellites]:
+        for name in self.catalog:
+            text = clean(name)
+            if text and not any(self._one(text, o) and self._kind(text) == self._kind(o) for o in out):
+                out.append(text)
+        for name in self.satellites:
             text = clean(name)
             if text and not any(self._one(text, o) for o in out):
                 out.append(text)
         return out
+
+    def _kind(self, name: str) -> Optional[str]:
+        return self.names.kind_of(name)
+
+    def _of_kind(self, name: str, others: Iterable[str]) -> Optional[str]:
+        """The first of `others` (names of one satellite) for images of the kind `name` is of; None when only its own name says which."""
+        others = list(others)
+        kinds = {self._kind(o) for o in others}
+        if len(kinds) < 2 and self._kind(name) in (None, *kinds):
+            return next(iter(others), None)
+        return next((o for o in others if self._kind(o) == self._kind(name)), None)
 
     def _one(self, a: str, b: str) -> bool:
         return plain(a) == plain(b) or self.names.same(a, b)
@@ -168,7 +186,7 @@ class SatelliteChoices:
         key = plain(text)
         same = next((c for c in self.catalog if plain(c) == key), None)
         if same is None:
-            same = next((c for c in self.catalog if self.names.same(text, c)), None)
+            same = self._of_kind(text, (c for c in self.catalog if self.names.same(text, c)))
         if same is None:
             same = next((s for s in self.satellites if plain(s) == key), None)
         return clean(same) if same else text
@@ -206,8 +224,8 @@ class SatelliteChoices:
                 group = found[0] if len(found) == 1 else None
                 if group is not None:
                     # One of the alias table's names: the catalog's spelling of it, else the satellite catalog's, else as the file writes it.
-                    named = next((known[k] for k in known if k in group), None)
-                    return self.spelled(named or stem[spans[i][0]:spans[i + n - 1][1]])
+                    written = stem[spans[i][0]:spans[i + n - 1][1]]
+                    return self.spelled(self._of_kind(written, (known[k] for k in known if k in group)) or written)
         return ""
 
 

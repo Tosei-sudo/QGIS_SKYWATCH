@@ -471,7 +471,8 @@ class SensorOf:
     from_catalog: bool = False
     #: The satellite catalogs' rows of that satellite (alert_sensors.SatelliteRow; its modes may be rows of their own).
     rows: list = field(default_factory=list)
-    #: How the kind was known: "catalog" (the satellite catalog's kind), "name" (its name says it: TerraSAR-X), "".
+    #: How the kind was known: "alias" (the alias table's 種別 of that name), "catalog" (the satellite catalog's kind),
+    #: "name" (its name says it: TerraSAR-X), "".
     by: str = ""
 
 

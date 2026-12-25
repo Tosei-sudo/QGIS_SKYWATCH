@@ -68,6 +68,7 @@ JSON Schema: `mikage/core/request/daily_material.schema.json`。ツールは形�
 | `satellites` | 撮像計画の衛星（センサーのモードごと、別名つき）: `SatelliteSpec` の項目そのまま（`outages` は空でよい。ツールが付け直す） |
 | `outages`・`outageProblem` | 衛星の障害情報（`Outage` の項目そのまま。`closed` は `[[昇交か, "right" \| "left"], …]`。`plan/outages.py` の `DIRECTIONS`）と、読めなかった理由 |
 | `names` | 衛星の別名の組（名前の配列の配列）。`null` は別名の表なし |
+| `nameKinds` | 別名の種別（`[別名, 種別]` の配列。衛星名の対応表に種別のある別名だけ。なければ項目なし） |
 | `forecast` | 雲量予報: `asked`（予報を取りに行けるか。ページは取れるなら `true`）、`series`（格子のキー → `{"times": [ミリ秒], "cover": [% か null]}`）、`issued`、取れなかったら `error`（文） |
 | `reads` | フィーチャーサービスから読んだもの（下） |
 | `notes` | 読む前の「地域の形に合わせる」が言ったこと（MIKAGE だけ。ページは空） |

@@ -9,7 +9,9 @@ WorldView-3 by its other names, 「WorldView-3 PAN」, 「ICEYE-X27」 of the se
 satellite, a series' (「ALOS-4」 of ALOS). Its kind is that of its satellites in the satellite catalog (衛星の種別,
 `satelliteKinds`: 光学・SAR・IR by default, read from their kind attribute, core/plan/kinds.py); a sensor of no
 satellite there, of satellites the catalog gives no kind, or of satellites of several kinds is of no known kind
-(left out of every kind, and said), unless its own name says one (TerraSAR-X: a kind's `match`).
+(left out of every kind, and said), unless its own name says one (TerraSAR-X: a kind's `match`). A satellite with
+sensors of several kinds (光学 and IR modes, `sensorCatalogs`; 2026-12-25): the kind the alias table gives that name of its
+images (「K3A-IR」: IR; SatelliteNames.kind_of), else that of its usual mode.
 
 The kinds and the words for them (2026-11-26: IR, and the kinds of the settings) are those in use (kinds()).
 
@@ -87,8 +89,12 @@ def satellites_of_sensor(value: str, sats: Sequence[Any], names: SatelliteNames 
 
 
 def sensor_kind(value: str, sats: Sequence[Any], names: SatelliteNames = NO_NAMES) -> Optional[str]:
-    """A catalog's sensor's kind (SAR, 光学), None when it is not known."""
-    found = {satellite_kind(s) for s in satellites_of_sensor(value, sats, names)} - {None}
+    """A catalog's sensor's kind (SAR, 光学), None when it is not known: the alias table's first, then its satellites'."""
+    said = names.kind_of(value)
+    if said is not None:
+        return said
+    # (A satellite's modes: its usual one. `primary` is False on the others only.)
+    found = {satellite_kind(s) for s in satellites_of_sensor(value, sats, names) if getattr(s, "primary", None) is not False} - {None}
     if len(found) == 1:
         return found.pop()
     if not found:

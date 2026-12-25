@@ -6,6 +6,8 @@ satellite catalog's row of it: `satellite.name` its name there, `satellite.serie
 
 A record's kind is the first found of:
 
+0. the kind the alias table gives that name of the satellite's images (`satelliteAliases` `kind`, 2026-12-25: 「K3A-IR」 is
+   IR, a satellite with a camera and an infrared sensor);
 1. its 衛星名 (SATELLITE: the image catalog's sensor, the file's metadata or name, or typed; core/obs/satellites.py)
    as a satellite of the satellite catalogs (`satelliteCatalogs`), by its name, id or other names (`satelliteAliases`:
    「WV03」 is WorldView-3), else the satellites of the series it names (「ICEYE-X27」 of ICEYE), as 画像カタログ's
@@ -171,13 +173,14 @@ def image_sensors(client: Any, catalogs: Sequence[Any], image_ids: Iterable[str]
 
 def sensor_of(satellite: str, rows: Sequence[SatelliteRow], names: SatelliteNames = NO_NAMES,
               from_catalog: bool = False) -> SensorOf:
-    """What a satellite's name says of the sensor: its catalog rows and its kind (that of the rows, else of its letters)."""
+    """What a satellite's name says of the sensor: its catalog rows and its kind (the alias table's, the rows', else its letters')."""
     satellite = clean(satellite)
     if not satellite:
         return SensorOf()
     matched = satellites_of_sensor(satellite, rows, names) if rows else []
     found = {satellite_kind(r) for r in matched} - {None}
-    kind, by = (found.pop(), "catalog") if len(found) == 1 else ("", "")
+    said = names.kind_of(satellite)
+    kind, by = (said, "alias") if said else (found.pop(), "catalog") if len(found) == 1 else ("", "")
     if not kind and not found:
         own = kinds().matched(satellite)
         kind, by = (own.name, "name") if own is not None else ("", "")

@@ -31,6 +31,11 @@
       "type": ["array", "null"],
       "items": { "type": "array", "items": { "type": "string" } }
     },
+    "nameKinds": {
+      "description": "衛星名の対応表の種別: [別名, 種別] の配列（種別のある別名だけ。なければ項目ごと省く）。",
+      "type": "array",
+      "items": { "type": "array", "items": { "type": "string" } }
+    },
     "forecast": {
       "description": "雲量予報。asked: 予報を取りに行ける（MIKAGE の中）。series: 格子（plan.weather.key_of）ごとの時刻と雲量。error: 取れなかった理由の文。",
       "type": "object",

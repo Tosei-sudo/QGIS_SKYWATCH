@@ -25,7 +25,7 @@ class Listed:
     sat: SatelliteSpec
     key: str
     checked: bool
-    #: Listed under its satellite's name, as one of several modes.
+    #: Listed under its satellite's name, as one of several modes (of one kind: the tree's top level).
     mode_only: bool = False
 
 
@@ -92,7 +92,9 @@ class SatelliteChoice:
         first = not self.listed
         platforms: dict = {}
         for sat in sats:
-            platforms[platform_key(sat)] = platforms.get(platform_key(sat), 0) + 1
+            # (By kind: a satellite with one 光学 and one IR mode is listed under both, each with its name; 2026-12-25.)
+            own = (platform_key(sat), sat.kind_name)
+            platforms[own] = platforms.get(own, 0) + 1
         added = set()
         listed = []
         for sat in sats:
@@ -100,7 +102,7 @@ class SatelliteChoice:
             checked = before[key] if key in before else (sat.primary is not False and check_new(sat, first))
             if not first and key not in before and checked:
                 added.add(key)
-            listed.append(Listed(sat, key, checked, platforms[platform_key(sat)] > 1))
+            listed.append(Listed(sat, key, checked, platforms[(platform_key(sat), sat.kind_name)] > 1))
         self.listed = listed
         return added
 
