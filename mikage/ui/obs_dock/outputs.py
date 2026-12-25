@@ -325,11 +325,13 @@ class OutputsPart:
 
     def reference_menu(self, at=None):
         """「その他 ▸ 参考情報」 on its own: link the records or their things to infos, or list theirs."""
-        from qgis.PyQt.QtCore import QPoint
+        from qgis.PyQt.QtCore import QPoint, Qt
         from qgis.PyQt.QtWidgets import QMenu
 
         menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         if not self._fill_reference_menu(menu):
+            menu.deleteLater()
             return None
         anchor = self.chosen_more_button
         menu.popup(at if at is not None else anchor.mapToGlobal(QPoint(0, anchor.height())))

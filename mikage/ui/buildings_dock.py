@@ -1529,6 +1529,7 @@ class BuildingsDock(PluginDock):
         if b is None or not b.manual or self.denied(bl.EDIT):
             return None
         menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         fields = self.settings.ledger.fields
         for name in b.manual:
             if name == bl.SHAPE:

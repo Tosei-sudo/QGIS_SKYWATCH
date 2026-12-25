@@ -485,6 +485,7 @@ class PlanCanvas(PlanView):
 
     def _context(self, pos: QPointF, event) -> None:
         menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         i = self._vertex_at(pos)
         pid, _where = self.part_at(pos, everything=True)
         corner = next((int(k[4:]) for k, h in self._handles() if k.startswith("rail") and self._near(pos, h)), -1)

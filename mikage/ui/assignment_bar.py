@@ -16,7 +16,7 @@ from __future__ import annotations
 import time
 from typing import Callable, Optional
 
-from qgis.PyQt.QtCore import pyqtSignal
+from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QMenu, QSizePolicy, QToolButton, QWidget
 
 try:  # Qt6
@@ -106,6 +106,7 @@ class AssignmentBar(QWidget):
             super().contextMenuEvent(event)
             return
         menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         menu.addAction(self.check_only_action)
         self._menu = menu
         menu.popup(event.globalPos())

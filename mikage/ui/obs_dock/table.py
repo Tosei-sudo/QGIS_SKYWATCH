@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QApplication, QTableWidgetItem
@@ -68,6 +69,9 @@ class TablePart:
             item = look.clone()
             item.setText("" if c is None else str(c))
             self.table.setItem(r, i, item)
+            # The list's now: Python lets go of its side of it. Nothing tells Python that such a copy was deleted, and what it
+            # kept for each cell stayed for as long as QGIS ran (21,000 of them after 120 images, 2026-12-26).
+            sip.setdeleted(item)
         if buttons:
             self.row_buttons.set_row(r, buttons)
         self._row_actions.append((on_click, on_double))
@@ -228,10 +232,12 @@ class TablePart:
         from qgis.PyQt.QtWidgets import QMenu
 
         menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)  # (one for every right-click otherwise stays)
         menu.setToolTipsVisible(True)
         if self._ai_actions(menu):
             menu.addSeparator()
         if menu.isEmpty() and not any(a.isVisible() for a in self._chosen_actions()):
+            menu.deleteLater()
             return
         if self.bulk_button.isVisible():
             menu.addAction(self.bulk_button.text(), lambda: self.bulk_edit()).setToolTip(self.bulk_button.toolTip())

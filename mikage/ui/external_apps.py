@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Optional, Sequence
 
-from qgis.PyQt.QtCore import QCoreApplication, pyqtSignal
+from qgis.PyQt.QtCore import QCoreApplication, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QCursor
 from qgis.PyQt.QtWidgets import QCheckBox, QFileDialog, QMenu, QVBoxLayout, QWidget
 
@@ -140,6 +140,7 @@ def pick_app(apps: Sequence[ExternalApp], parent: Optional[QWidget] = None) -> O
     if len(apps) <= 1:
         return apps[0] if apps else None
     menu = QMenu(parent)
+    menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     menu.setToolTipsVisible(True)
     title = menu.addAction(tr("どの外部ソフトで開くか"))
     title.setEnabled(False)

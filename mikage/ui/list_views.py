@@ -407,10 +407,11 @@ class ListViews(QObject):
     def ask_columns(self) -> bool:
         """「列の表示と順番…」: the columns to tick and to move up and down; True when changed."""
         dialog = ColumnsDialog(self, self.view)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return False
-        dialog.accept_into()
-        return True
+        changed = dialog.exec() == QDialog.DialogCode.Accepted
+        if changed:
+            dialog.accept_into()
+        dialog.deleteLater()
+        return changed
 
     # ---- menus -------------------------------------------------------------------------------------
 
@@ -433,7 +434,9 @@ class ListViews(QObject):
         return menu
 
     def _header_menu_requested(self, pos) -> None:
-        self.columns_menu(column=self.header.logicalIndexAt(pos)).exec(self.header.mapToGlobal(pos))
+        menu = self.columns_menu(column=self.header.logicalIndexAt(pos))
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        menu.exec(self.header.mapToGlobal(pos))
 
     def ask_save(self) -> Optional[str]:
         name, ok = QInputDialog.getText(self.view, self.tr("ビューの保存"), self.tr("ビューの名前（列・並べ替え・絞り込みを保存。自分の PC だけ）"),
@@ -444,6 +447,8 @@ class ListViews(QObject):
 
     def _fill(self, menu: QMenu) -> None:
         menu.clear()
+        for old in menu.findChildren(QMenu):  # (clear leaves the menus under it)
+            old.deleteLater()
         names = self.names()
         chosen = self.current.get(self.key)
         for n in names:

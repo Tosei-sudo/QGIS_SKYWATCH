@@ -236,6 +236,7 @@ class OwnershipPart:
         if again is not None:
             dialog.accepted.connect(lambda: QTimer.singleShot(0, again))
         dialog.finished.connect(lambda _r: setattr(self, "_open_work", None) if getattr(self, "_open_work", None) is dialog else None)
+        dialog.finished.connect(lambda _r: dialog.deleteLater())  # (one for every image otherwise stays with the dock)
         dialog.open()
         self._read_for(rows, dialog)
         return dialog
@@ -473,6 +474,7 @@ class OwnershipPart:
         dialog.accepted.connect(lambda: self.pass_check(x, dialog.settled, dialog.note, then, cancelled, look_only))
         dialog.rejected.connect(lambda: cancelled() if cancelled else None)
         dialog.finished.connect(lambda _r: setattr(self, "_check_dialog", None) if getattr(self, "_check_dialog", None) is dialog else None)
+        dialog.finished.connect(lambda _r: dialog.deleteLater())  # (one for every image otherwise stays with the dock)
         dialog.open()
         if not result.findings:
             self.say(self.tr("{name}: 注意なし").format(name=x.label))
