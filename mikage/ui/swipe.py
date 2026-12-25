@@ -21,6 +21,7 @@ from qgis.PyQt.QtCore import QObject, QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QImage, QPen
 
 from ..qgis_io import map_tools
+from ..qgis_io.layer_reach import shown_only
 
 VERTICAL, HORIZONTAL = "vertical", "horizontal"
 #: Pixels from the line where a press grabs it.
@@ -291,7 +292,8 @@ class SwipeCompare(QObject):
                 self.overlay.changed()
 
         self.job.finished.connect(finished)
-        self.job.start()
+        with shown_only(settings):
+            self.job.start()
 
     def _cancel_job(self) -> None:
         if self.job is not None:
