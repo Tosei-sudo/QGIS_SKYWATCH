@@ -6,6 +6,7 @@ import json
 import math
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -22,10 +23,11 @@ from qgis.core import (  # noqa: E402
     QgsRasterLayer, QgsRasterProjector, QgsRectangle,
 )
 from qgis.gui import QgsMapCanvas  # noqa: E402
-from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QSize  # noqa: E402
+from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QSize, QThreadPool  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
 
 from mikage.qgis_io import layer_reach  # noqa: E402
+from mikage.qgis_io.calm_cancel import CalmProjector  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 
 WGS84 = "EPSG:4326"
@@ -252,7 +254,10 @@ def test_a_layer_drawn_by_qgis_over_about_the_view_is_left_to_it(service):
         settings.setOutputSize(QSize(*SIZE))
         settings.setExtent(box)
         assert 0.9 < layer_reach.times(settings, layer) <= layer_reach.TOO_MUCH
-        assert layer_reach.prepare(settings) == []
+        changed = layer_reach.prepare(settings)
+        assert layer.crs().authid() == WGS84 and type(layer.pipe().projector()) is CalmProjector
+        layer_reach.put_back(changed)
+        assert type(layer.pipe().projector()) is QgsRasterProjector
 
 
 def test_a_layer_read_from_a_project_is_drawn_too(service, maps, tmp_path):
@@ -296,7 +301,6 @@ def test_the_layers_are_as_they_were_when_no_drawing_starts(service, maps):
 
 
 def test_a_drawing_called_off_again_and_again_ends(service, maps):
-    # (Tiles: of an ArcGIS layer drawn anew each time, QGIS itself can lose the thread, qgis_io/draw_threads.py.)
     layers = [layer_of(service, "xyz"), layer_of(service, "cached")]
     crs, box = view(139.7, 35.6, 8000, 54)
     canvas = maps(layers, crs, box)
@@ -307,6 +311,31 @@ def test_a_drawing_called_off_again_and_again_ends(service, maps):
     blank, worst = shown(canvas)
     assert blank <= 0.01 and worst < 30
     assert [layer.crs().authid() for layer in layers] == ["EPSG:3857", WGS84]
+
+
+def test_no_thread_is_lost_by_drawings_called_off(service, maps):
+    """Called off just as they ask (qgis_io/calm_cancel.py): QGIS alone lost one of its threads in 5 to 50 such drawings."""
+    pool = QThreadPool.globalInstance()
+    assert pool.waitForDone(20000)
+    most = pool.maxThreadCount()
+    pool.setMaxThreadCount(max(most, 8))
+    try:
+        for metres in (100, 8000):  # (as QGIS draws them; over the view alone)
+            canvas = maps([layer_of(service, "areas") for _ in range(3)], *view(139.7, 35.6, metres, 54))
+            canvas.setParallelRenderingEnabled(True)
+            for i in range(40):
+                began = []
+                canvas.renderStarting.connect(lambda: began.append(1))
+                canvas.setExtent(view(139.7 - i / 1000, 35.6, metres, 54)[1])
+                canvas.refresh()
+                assert wait_for(lambda: began)
+                time.sleep(0.0005 * (i % 20))
+                canvas.stopRendering()
+            blank, worst = shown(canvas)
+            assert blank <= 0.01 and worst < 30
+        assert pool.waitForDone(20000)
+    finally:
+        pool.setMaxThreadCount(most)
 
 
 def test_once_stopped_the_canvas_is_qgis_s_own(service, maps):

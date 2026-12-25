@@ -20,7 +20,7 @@ from qgis.gui import QgsMapCanvas, QgsMapCanvasItem, QgsMapTool
 from qgis.PyQt.QtCore import QObject, QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QImage, QPen
 
-from ..qgis_io import map_tools
+from ..qgis_io import draw_jobs, map_tools
 from ..qgis_io.layer_reach import shown_only
 
 VERTICAL, HORIZONTAL = "vertical", "horizontal"
@@ -182,7 +182,6 @@ class SwipeCompare(QObject):
         #: What is swiped: a layer, or a group of the layer tree.
         self.target = None
         self.job: Optional[QgsMapRendererParallelJob] = None
-        self._again = False
         self.canvas.mapToolSet.connect(self._tool_set)
         self.canvas.renderStarting.connect(self.draw)
         self.iface.currentLayerChanged.connect(self._current_changed)
@@ -268,10 +267,7 @@ class SwipeCompare(QObject):
         """Draws the map again without the swiped layers, for the far side of the line."""
         if not self.active:
             return
-        if self.job is not None:
-            self._again = True
-            self.job.cancelWithoutBlocking()
-            return
+        self._cancel_job()
         swiped = {layer.id() for layer in self.swiped_layers()}
         settings = QgsMapSettings(self.canvas.mapSettings())
         settings.setLayers([layer for layer in self.canvas.layers() if layer.id() not in swiped])
@@ -280,13 +276,7 @@ class SwipeCompare(QObject):
 
         def finished() -> None:
             job, self.job = self.job, None
-            if job is None:
-                return
-            if self._again:
-                self._again = False
-                self.draw()
-                return
-            if self.active:
+            if job is not None and self.active:
                 self.overlay.image = job.renderedImage()
                 self.overlay.drawn_for = drawn_for
                 self.overlay.changed()
@@ -298,8 +288,7 @@ class SwipeCompare(QObject):
     def _cancel_job(self) -> None:
         if self.job is not None:
             job, self.job = self.job, None
-            self._again = False
-            job.cancel()
+            draw_jobs.let_go(job)
 
     def ready(self) -> bool:
         """Whether the far side shows what the canvas shows now (for scripts and tests)."""
@@ -310,6 +299,7 @@ class SwipeCompare(QObject):
 
     def close(self) -> None:
         self.set_active(False)
+        draw_jobs.wait_out()
         for signal, slot in ((self.canvas.mapToolSet, self._tool_set), (self.canvas.renderStarting, self.draw),
                              (self.iface.currentLayerChanged, self._current_changed)):
             try:

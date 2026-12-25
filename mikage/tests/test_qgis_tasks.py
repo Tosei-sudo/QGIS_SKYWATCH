@@ -347,6 +347,116 @@ def test_a_task_started_while_an_answer_is_shown_runs_once_it_is_shown():
     assert "待った" not in seen and tasks._after_answer == []
 
 
+@pytest.fixture
+def losing(monkeypatch):
+    """QGIS's task manager losing the next task given to it (`losing.append(1)`), as it does now and then under load."""
+    from qgis.core import QgsApplication, QgsTask
+
+    from mikage.qgis_io import tasks
+
+    lose = []
+
+    class Manager:
+        def addTask(self, task):
+            if not lose:
+                return QgsApplication.taskManager().addTask(task)
+            # Queued, and never started; still told of its end, as QGIS tells it.
+            lose.pop()
+            over = {int(QgsTask.TaskStatus.Complete): True, int(QgsTask.TaskStatus.Terminated): False}
+            task.statusChanged.connect(lambda status: task.finished(over[status]) if status in over else None)
+
+        def tasks(self):
+            return QgsApplication.taskManager().tasks()
+
+    class Application:
+        taskManager = staticmethod(Manager)
+
+    monkeypatch.setattr(tasks, "QgsApplication", Application)
+    monkeypatch.setattr(tasks, "LOST_MS", 100)
+    return lose
+
+
+def test_a_task_qgis_lost_runs_all_the_same(losing):
+    """2026-12-26: the records' sending waited behind such a task until QGIS was started again."""
+    from mikage.qgis_io import tasks
+
+    seen, over = [], []
+
+    def work(task):
+        task.progress(50)
+        seen.append("走った")
+        return "答え"
+
+    losing.append(1)
+    task = run_task("まわりの記録の取得", work, seen.append, lambda m: seen.append(f"失敗: {m}"))
+    task.taskTerminated.connect(lambda: over.append(list(seen)))
+    assert wait_for(lambda: over, 5000)
+    # Its answer, then its end; what comes late (QGIS had it after all) neither runs nor tells anything again.
+    assert over == [["走った", "答え"]] and task not in tasks._running and not tasks._stand_ins
+    assert task.run() is True
+    task.finished(True)
+    assert seen == ["走った", "答え"]
+    # Lost twice, and failing.
+    losing.extend([1, 1])
+    run_task("だめ", lambda t: 1 / 0, seen.append, lambda m: seen.append("失敗"))
+    assert wait_for(lambda: seen[-1] == "失敗", 5000)
+    wait_for(lambda: False, 300)
+    assert seen == ["走った", "答え", "失敗"] and not tasks._running and not tasks._stand_ins
+
+
+def test_a_task_qgis_lost_is_cancelled(losing):
+    from mikage.qgis_io import tasks
+
+    seen, begun = [], threading.Event()
+
+    def work(task):
+        begun.set()
+        while True:
+            task.check()
+            time.sleep(0.01)
+
+    losing.append(1)
+    task = run_task("長い処理", work, seen.append, seen.append)
+    assert wait_for(begun.is_set, 5000)
+    task.cancel()
+    assert task.isCanceled() and not seen  # (told once its work has stopped)
+    assert wait_for(lambda: seen, 5000)
+    assert seen == ["取消"] and wait_for(lambda: task not in tasks._running)
+    # Before it was found lost.
+    losing.append(1)
+    ran = []
+    task = run_task("始まる前", lambda t: ran.append(1), seen.append, seen.append)
+    task.cancel()
+    wait_for(lambda: False, 400)
+    assert seen == ["取消", "取消"] and not ran and task not in tasks._running
+    # The plugin unloaded meanwhile: waited for, its answer dropped.
+    begun.clear()
+    losing.append(1)
+    task = run_task("長い処理", work, seen.append, seen.append)
+    assert wait_for(begun.is_set, 5000)
+    assert tasks.cancel_all() == 1 and task.error == "取消"
+    wait_for(lambda: False, 200)
+    assert seen == ["取消", "取消"] and not tasks._running and not tasks._stand_ins
+
+
+def test_a_task_waiting_for_a_free_thread_is_not_taken_for_lost(monkeypatch):
+    from qgis.PyQt.QtCore import QThread
+
+    from mikage.qgis_io import tasks
+
+    monkeypatch.setattr(tasks, "LOST_MS", 50)
+    free, at_work, seen, stood_in = threading.Event(), [], [], []
+    monkeypatch.setattr(tasks, "_StandIn", type("Never", (tasks._StandIn,), {"__init__": lambda self, task: stood_in.append(task)}))
+    for i in range(QThread.idealThreadCount()):
+        run_task(f"長い処理 {i}", lambda t: (at_work.append(1), free.wait(20)))
+    assert wait_for(lambda: len(at_work) == QThread.idealThreadCount())
+    run_task("待つ処理", lambda t: "答え", seen.append)
+    wait_for(lambda: False, 400)
+    assert not seen and not stood_in
+    free.set()
+    assert wait_for(lambda: seen == ["答え"]) and not stood_in
+
+
 class KeepAlive(Handler):
     """HTTP/1.1: the connection stays open between requests (as ArcGIS Server's, IIS's)."""
 

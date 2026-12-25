@@ -79,6 +79,34 @@ def test_nothing_found_finishes_without_a_window(plugin):
     assert not dock.active
 
 
+def test_who_asks_for_a_check_under_way_is_told_how_it_ends(plugin):
+    """
+    2026-12-26: 「点検して完了」 pressed in the window of the 担当 not closed (OpenWorkDialog) while the same image's 点検 was
+    under way: the window waited for good, its buttons off.
+    """
+    p, iface, dock, tmp_path = plugin
+    fake, work, _ = _setup(p, tmp_path, mode="exclusive")
+    dock.set_active(True)
+    image = dock.book.current
+    assert wait_for(lambda: _own_row(work, image.id) is not None and dock.assignment_bar.check_button.isVisible())
+    dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
+    mine, told = dock.assignment_bar.holder(), []
+    dock.check_assignment(mine, then=lambda: told.append("first"))
+    assert mine.image_id in dock._checking()
+    window = dock.ask_open_work([mine], "leave", image)
+    window.check_button.click()
+    assert window.busy and not told
+    assert wait_for(lambda: not window.isVisible())
+    assert told == ["first"] and window.result() == window.DialogCode.Accepted and _own_row(work, image.id)["STATUS"] == "完了"
+    assert not dock._check_followers
+    # One that does not end well.
+    dock._checking().add(image.id)
+    dock.check_assignment(mine, then=lambda: told.append("完了"), cancelled=lambda: told.append("取消"))
+    dock._told_too(image.id, None, None)[1]()
+    assert told == ["first", "取消"]
+    dock._checking().discard(image.id)
+
+
 def test_looking_over_only_shows_the_window_and_leaves_it_open(plugin):
     """「点検だけ（完了しない）」 (the 分担 row's right-click, tsudo 2026-12-07): the window even with nothing found, Enter closes it."""
     p, iface, dock, tmp_path = plugin

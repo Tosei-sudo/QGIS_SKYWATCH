@@ -352,8 +352,11 @@ class OwnershipPart:
             return None
         image_id = x.image_id
         if image_id in self._checking():
-            # Pressed again while its records are read or its 完了 written (no window between now): once is enough.
+            # Pressed again while its records are read or its 完了 written (no window between now): once is enough, and who
+            # pressed is told how that one ends (the window of the 担当 not closed waited for good, its buttons off).
+            self._check_followers.setdefault(image_id, []).append((then, cancelled))
             return None
+        then, cancelled = self._told_too(image_id, then, cancelled)
         self._checking().add(image_id)
 
         def run(_found=None) -> None:
@@ -385,7 +388,9 @@ class OwnershipPart:
                         unread.add(image_id)
 
             self.say(self.tr("{name} の記録を点検中…").format(name=x.label))
-            self.do(self.tr("点検する記録の取得"), read, after=run, failed=not_read, read=True)
+            # (`after` and `failed` are not called once another store is recorded on.)
+            self.do(self.tr("点検する記録の取得"), read, after=run, failed=not_read, read=True,
+                    ended=lambda _m: None if self.book is book else run())
             return None
         self._prepare_gaps(book)
         book.find_gaps(image_id)
@@ -398,6 +403,26 @@ class OwnershipPart:
         if unread is None:
             unread = self._moves_not_read = set()
         return unread
+
+    @property
+    def _check_followers(self) -> dict:
+        """Who pressed 「点検して完了」 for an image while its 点検 was under way: {image id: [(then, cancelled)]}."""
+        if getattr(self, "_checks_followed", None) is None:
+            self._checks_followed: dict = {}
+        return self._checks_followed
+
+    def _told_too(self, image_id: str, then: Optional[Callable[[], None]],
+                  cancelled: Optional[Callable[[], None]]) -> tuple[Callable[[], None], Callable[[], None]]:
+        """`then` and `cancelled` of a 点検, and with them those of who asked for the same one meanwhile."""
+        def ended(at: int, own: Optional[Callable[[], None]]) -> Callable[[], None]:
+            def tell() -> None:
+                followers = self._check_followers.pop(image_id, [])
+                for call in (own, *(f[at] for f in followers)):
+                    if call:
+                        call()
+            return tell
+
+        return ended(0, then), ended(1, cancelled)
 
     def _checking(self) -> set:
         """The images whose 点検 is under way (records being read, 完了 being written): a second press waits for it."""
@@ -556,7 +581,8 @@ class OwnershipPart:
             cancelled()
 
         self.do(self.tr("確認待ちにする"), lambda b: b.submit_work(x.image_id, x.image_name, lambda n: is_mine(n, names), note,
-                                                            areas_for, holders, double_check()), after=queued, failed=failed)
+                                                            areas_for, holders, double_check()), after=queued, failed=failed,
+                ended=lambda _m: None if self.book is book else cancelled())
 
     # ---- 観測記録の二重確認 (tsudo 2026-12-07: チームごとのオプトイン) -------------------------------------------------
 

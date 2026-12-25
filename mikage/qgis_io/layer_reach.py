@@ -16,7 +16,8 @@ renderers are made, each with a copy of its layer's pipe, in the main thread as 
 the map's CRS, with a projector of MIKAGE's in its pipe that carries the pixels over from the layer's real one
 (`ShownProjector`); right after, the layer is as it was. Only a layer that would be drawn over more than TOO_MUCH times the
 view is drawn so. A canvas gives no signal before it prepares a drawing; the timer it does so by is watched instead
-(`LayerReach`).
+(`LayerReach`). The map services whose requests a drawing called off may leave without an answer are given their
+projector (calm_cancel.CalmProjector) in the same moment.
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ from qgis.core import (
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
 
+from .calm_cancel import CalmProjector, ear, heard_here, keep, may_be_lost
 from .preload import LOG_TAG
 from .raster_block import new_block
 
@@ -181,16 +183,16 @@ class OtherSide(QgsRasterDataProvider):
 class ShownProjector(QgsRasterProjector):
     """The projector of a layer said to be in the map's CRS: carries its pixels over from its own."""
 
-    def __init__(self, crs: QgsCoordinateReferenceSystem, map_crs: QgsCoordinateReferenceSystem, context):
+    def __init__(self, crs: QgsCoordinateReferenceSystem, map_crs: QgsCoordinateReferenceSystem, context, calm: bool = False, mine=None):
         super().__init__()
-        self.crs, self.map_crs, self.context = crs, map_crs, context
+        self.crs, self.map_crs, self.context, self.calm, self._ear = crs, map_crs, context, calm, mine
         self.half = _half_round(crs)
         self.turned = _turned(crs) if self.half else None
 
     def clone(self):
-        copy = ShownProjector(self.crs, self.map_crs, self.context)
+        copy = ShownProjector(self.crs, self.map_crs, self.context, self.calm, ear() if self.calm else None)
         copy.setPrecision(self.precision())
-        _keep(copy)
+        keep(copy)
         return copy
 
     def _across(self, extent: QgsRectangle) -> bool:
@@ -214,6 +216,12 @@ class ShownProjector(QgsRasterProjector):
         return max(turned) - min(turned) < max(xs) - min(xs)
 
     def block(self, band_no, extent, width, height, feedback=None):
+        if feedback is not None:
+            with heard_here(feedback, self._ear) as own:
+                return self._block(band_no, extent, width, height, own)
+        return self._block(band_no, extent, width, height, None)
+
+    def _block(self, band_no, extent, width, height, feedback):
         source = self.input()
         try:
             if self._across(extent):
@@ -231,16 +239,6 @@ class ShownProjector(QgsRasterProjector):
         projector.setCrs(crs, self.map_crs, self.context)
         projector.setInput(source)
         return projector.block(band_no, extent, width, height, feedback)
-
-
-#: Projectors put in pipes (Python's half of an object C++ owns lives while Python holds it: fast_draw._kept).
-_kept: set = set()
-
-
-def _keep(projector) -> None:
-    for p in [p for p in _kept if sip.isdeleted(p)]:
-        _kept.discard(p)
-    _kept.add(projector)
 
 
 # ---- the layers while a drawing is prepared ---------------------------------------------------------------
@@ -261,6 +259,8 @@ def _say(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, projector: Qg
         projector.setPrecision(before.precision())
     if not layer.pipe().set(projector):
         return False
+    if layer.crs() == crs:
+        return True
     blocked = layer.blockSignals(True)
     try:
         layer.setCrs(crs, False)
@@ -270,20 +270,27 @@ def _say(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, projector: Qg
 
 
 def prepare(settings: QgsMapSettings) -> list:
-    """The layers QGIS would draw far beyond the view made to be drawn over the view alone: [(layer, its own CRS)]."""
+    """
+    The layers QGIS would draw far beyond the view made to be drawn over the view alone, and those of calm_cancel.py asked
+    for in its way: [(layer, its own CRS)].
+    """
     changed: list = []
     try:
         crs = settings.destinationCrs()
         if not settings.hasValidSettings() or not crs.isValid():
             return changed
         for layer in settings.layers():
-            if (not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.providerType() not in PROVIDERS
-                    or not layer.crs().isValid() or layer.crs() == crs or times(settings, layer) <= TOO_MUCH):
+            if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.providerType() not in PROVIDERS:
                 continue
-            own = QgsCoordinateReferenceSystem(layer.crs())
-            projector = ShownProjector(own, crs, settings.transformContext())
-            _keep(projector)
-            if _say(layer, crs, projector):
+            own, calm = QgsCoordinateReferenceSystem(layer.crs()), may_be_lost(layer)
+            if own.isValid() and own != crs and times(settings, layer) > TOO_MUCH:
+                projector, said = ShownProjector(own, crs, settings.transformContext(), calm), crs
+            elif calm:
+                projector, said = CalmProjector(), own
+            else:
+                continue
+            keep(projector)
+            if _say(layer, said, projector):
                 changed.append((layer, own))
     except Exception as error:  # noqa: BLE001 (drawn as QGIS does)
         _tell(error)

@@ -1,10 +1,11 @@
 """
 画像の画素を読むためのプロバイダー (qgis_io/raster_reader.py, 2026-12-16): a provider of a layer's own for
-reading its pixels in a task. A provider clone of QGIS 3.34, once it had read, kept the file and its .ovr open after
-the image was closed, until QGIS closed (Windows: the copy could not be deleted, the pyramid not replaced).
+reading its pixels in a task. A provider clone of QGIS 3.34, never deleted, kept the file and its .ovr open after the
+image was closed, until QGIS closed (Windows: the copy could not be deleted, the pyramid not replaced).
 """
 import ast
 import os
+import threading
 
 import numpy as np
 import pytest
@@ -15,9 +16,10 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from osgeo import gdal  # noqa: E402
-from qgis.core import QgsProject, QgsRasterLayer, QgsRasterRange, QgsRectangle  # noqa: E402
+from qgis.PyQt.QtCore import QEvent, QSize  # noqa: E402
+from qgis.core import QgsMapRendererParallelJob, QgsMapSettings, QgsProject, QgsRasterLayer, QgsRasterRange, QgsRectangle  # noqa: E402
 
-from mikage.qgis_io.raster_reader import reader  # noqa: E402
+from mikage.qgis_io.raster_reader import copied, reader  # noqa: E402
 from mikage.tests import windows_files  # noqa: E402
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -77,8 +79,43 @@ def test_it_reads_what_the_layer_shows(project, tmp_path):
     assert mine.userNoDataValues(1)[0].min() == 1
 
 
+def test_a_copy_of_the_layers_provider_is_deleted(project, tmp_path):
+    """
+    2026-12-26: a turned map's spare copies (image_draw.Files), though never read, took over the file a drawing had just
+    left, and kept it open for good.
+    """
+    layer = QgsRasterLayer(tif(tmp_path / "c.tif"), "c")
+    project.addMapLayer(layer)
+    settings = QgsMapSettings()
+    settings.setLayers([layer])
+    settings.setDestinationCrs(layer.crs())
+    settings.setExtent(layer.extent())
+    settings.setOutputSize(QSize(100, 100))
+    job = QgsMapRendererParallelJob(settings)
+    job.start()
+    job.waitForFinished()
+    del job
+    unread, read, gone = copied(layer.dataProvider()), copied(layer.dataProvider()), []
+    read.block(1, WHOLE, 5, 5)
+    for one in (unread, read):
+        one.destroyed.connect(lambda *_a: gone.append(1))
+    # In a thread of a drawing, and in the main one.
+    held = [unread]
+    del one, unread
+    thread = threading.Thread(target=held.clear)
+    thread.start()
+    thread.join()
+    del read
+    APP.processEvents()
+    APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert gone == [1, 1]
+    settings.setLayers([])
+    project.removeMapLayer(layer.id())
+    assert open_under(tmp_path) == []
+
+
 def test_the_plugin_reads_no_layer_by_a_provider_clone():
-    """Every reader of a layer's pixels outside its renderer goes through raster_reader.reader."""
+    """Every reader of a layer's pixels outside its renderer goes through raster_reader (`reader`, `copied`)."""
     found = []
     for folder, dirs, files in os.walk(PLUGIN):
         dirs[:] = [d for d in dirs if d not in ("tests", "ext", "__pycache__")]
@@ -90,7 +127,8 @@ def test_the_plugin_reads_no_layer_by_a_provider_clone():
                 tree = ast.parse(f.read())
             for node in ast.walk(tree):
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "clone"
-                        and isinstance(node.func.value, ast.Call) and isinstance(node.func.value.func, ast.Attribute)
-                        and node.func.value.func.attr == "dataProvider"):
+                        and (isinstance(node.func.value, ast.Call) and isinstance(node.func.value.func, ast.Attribute)
+                             and node.func.value.func.attr == "dataProvider"
+                             or isinstance(node.func.value, ast.Name) and "provider" in node.func.value.id)):
                     found.append(f"{os.path.relpath(path, PLUGIN)}:{node.lineno}")
     assert found == []
