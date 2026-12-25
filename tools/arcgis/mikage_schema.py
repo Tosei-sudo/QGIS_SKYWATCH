@@ -35,6 +35,8 @@ class Table(NamedTuple):
     indexes: tuple = ()
     #: 書き込みのテーブルでも作成者・更新者の 4 属性を足さない（False）: 機能の使われ方（利用者名を入れない表）。
     stamped: bool = True
+    #: 行の識別符号を ArcGIS のグローバル ID にするテーブル（ほかの表から指さない行。`GLOBAL_ID_TABLES`）。
+    global_id: bool = False
 
 
 #: 作成者・更新者の 4 属性（設定ファイルの `editTracking` の既定）。書き込みのテーブルの最後に足す。
@@ -121,6 +123,7 @@ TABLES = (
         F("MANAGEMENT_NO", "管理番号", "TEXT", 255, "managementNo"),
         F("IDENTIFICATION_NO", "識別番号", "TEXT", 255, "identificationNo"),
         F("REQUEST_GROUP", "チーム", "TEXT", 255, "group"),
+        F("TEAM_ID", "チームID", "TEXT", 64, "groupId"),
         F("CATEGORY", "区分", "TEXT", 16, "category"),
         F("ACHIEVE", "達成条件", "TEXT", 16, "achieve"),
         F("START_AT", "開始", "DATE", None, "start"),
@@ -160,6 +163,7 @@ TABLES = (
         F("APPROVED_AT", "承認日時", "DATE", None, "approvedAt"),
     )),
     Table("TBL_REQUEST_HISTORY", "撮像依頼の出力履歴", "POLYGON", writable=True, setting="requestStores[].history", fields=(
+        F("HISTORY_ID", "履歴ID", "TEXT", 64),
         F("RUN_ID", "出力ID", "TEXT", 64, "runId"),
         F("RUN_DATE", "出力日時", "DATE", None, "runDate"),
         F("TARGET_DAY", "対象日", "TEXT", 16, "day"),
@@ -169,6 +173,7 @@ TABLES = (
         F("MANAGEMENT_NO", "管理番号", "TEXT", 255, "managementNo"),
         F("REQUESTER", "依頼者", "TEXT", 255, "requester"),
         F("REQUEST_GROUP", "チーム", "TEXT", 255, "group"),
+        F("TEAM_ID", "チームID", "TEXT", 64, "groupId"),
         F("SYSTEM", "システム", "TEXT", 255, "system"),
         F("SATELLITE", "衛星", "TEXT", 255, "satellite"),
         F("PRIORITY_OUT", "出力優先度", "TEXT", 64, "priority"),
@@ -279,6 +284,7 @@ TABLES = (
         F("SORT_ORDER", "並び順", "LONG", None, "order"),
     )),
     Table("TBL_ALERT_RULE", "通報の条件", None, writable=False, setting="alertReports.rules", fields=(
+        F("ALERT_RULE_ID", "条件ID", "TEXT", 64),
         F("KIND", "分類", "TEXT", 1000, "kind"),
         F("ACTIVITIES", "活動", "TEXT", 2000, "activities"),
         F("MIN_CONFIDENCE", "確度の下限", "TEXT", 64, "minConfidence"),
@@ -292,6 +298,7 @@ TABLES = (
         F("PART_TURN_DEG", "角度の変化（度）", "DOUBLE", None, "partTurn"),
     )),
     Table("TBL_ALERT_GEOFENCE", "ジオフェンス", "POLYGON", writable=False, setting="alertReports.geofences", fields=(
+        F("GEOFENCE_ID", "ジオフェンスID", "TEXT", 64),
         F("NAME", "名前", "TEXT", 255, "name"),
         F("ACTIVE", "有効", "SHORT", None, "active"),
         F("WEIGHT", "重み", "DOUBLE", None, "weight"),
@@ -311,11 +318,13 @@ TABLES = (
         F("CATEGORY_ID", "カテゴリー", "TEXT", 64, "category"),
         F("PARENT_ID", "上位の管理番号", "TEXT", 255, "parent"),
         F("OWNER_GROUP", "担当チーム", "TEXT", 255, "ownerGroup"),
+        F("OWNER_TEAM_ID", "担当チームID", "TEXT", 64, "ownerGroupId"),
         F("PRIORITY", "重要度", "LONG", None, "priority"),
         F("COLOR", "色", "TEXT", 32, "color"),
         F("NOTE", "メモ", "TEXT", 4000, "note"),
     )),
     Table("TBL_ALERT_LOG", "通報記録", None, writable=True, setting="alertReports.table", fields=(
+        F("REPORT_ID", "通報記録ID", "TEXT", 64),
         F("OBS_ID", "記録ID", "TEXT", 64, "obsId"),
         F("REPORT_NAME", "フォーマット名", "TEXT", 255, "report"),
         F("TEXT", "通報文", "TEXT", 4000, "text"),
@@ -329,6 +338,7 @@ TABLES = (
         F("SECURITY_CATEGORY", "情報の種類", "TEXT", 255, "securityCategory"),
     )),
     Table("TBL_ASSIGNMENT", "分担", None, writable=True, setting="assignments", fields=(
+        F("ASSIGNMENT_ID", "分担ID", "TEXT", 64),
         F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),
         F("IMAGE_NAME", "画像名", "TEXT", 255, "imageName"),
         F("IMAGE_TIME", "撮像日時", "DATE", None, "imageTime"),
@@ -339,6 +349,7 @@ TABLES = (
         F("DONE_AT", "完了日時", "DATE", None, "doneAt"),
     )),
     Table("TBL_HANDOVER_MEMO", "引き継ぎメモ", None, writable=True, setting="handover.table", fields=(
+        F("MEMO_ID", "メモID", "TEXT", 64),
         F("TEXT", "本文", "TEXT", 100000, "text"),
         F("MEMO", "申し送り", "TEXT", 4000, "memo"),
         F("PERIOD_START", "期間開始", "DATE", None, "start"),
@@ -384,6 +395,7 @@ TABLES = (
         F("NOTE", "備考", "TEXT", 4000, "note"),
     )),
     Table("TBL_DETECTION", "検出結果の転記先", "POLYGON", writable=True, setting="detectionOutputs[].url", fields=(
+        F("DETECTION_ID", "検出ID", "TEXT", 64),
         F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),
         F("FILE_NAME", "ファイル名", "TEXT", 255, "fileName"),
         F("IMAGE_TIME", "撮像日時", "DATE", None, "imageTime"),
@@ -415,6 +427,7 @@ TABLES = (
     )),
     # 一覧の最後に足した（既に公開したサービスのレイヤー番号を変えないため）。
     Table("TBL_REQUEST_GROUP", "チーム", None, writable=True, setting="requestStores[].groups", fields=(
+        F("TEAM_ID", "チームID", "TEXT", 64, "id"),
         F("GROUP_NAME", "チーム名", "TEXT", 255, "name"),
         F("MEMBERS", "メンバー", "TEXT", 4000, "users"),
         F("SORT_ORDER", "表示順", "LONG", None, "order"),
@@ -422,6 +435,7 @@ TABLES = (
         F("NOTE", "メモ", "TEXT", 1000, "note"),
         # 2026-12-05 に追加（撮像依頼の承認制）: 上のグループ（部の下の課など）と、メンバーを持つポータルのグループ。
         F("PARENT_GROUP", "親チーム", "TEXT", 255, "parent"),
+        F("PARENT_TEAM_ID", "親チームID", "TEXT", 64, "parentId"),
         F("PORTAL_GROUP", "ポータルのグループ", "TEXT", 64, "portalGroup"),
         # まとめ役（依頼を承認する人）: まとめ役用のポータルのグループ、なければ利用者名のカンマ区切り。
         F("COORDINATOR_GROUP", "まとめ役のポータルのグループ", "TEXT", 64, "coordinatorGroup"),
@@ -464,8 +478,10 @@ TABLES = (
         F("PASS_ID", "パス番号", "TEXT", 20, "passId"),
         # 2026-12-19 に追加（年間撮像上限のチームの配分）: ファイルの行になった依頼のチーム（まとめは先頭の依頼のチーム）。
         F("REQUEST_GROUP", "チーム", "TEXT", 255, "team"),
+        F("TEAM_ID", "チームID", "TEXT", 64, "teamId"),
     )),
     Table("TBL_IMAGING_QUOTA", "年間撮像上限", None, writable=True, setting="requestStores[].quotas", fields=(
+        F("QUOTA_ID", "上限ID", "TEXT", 64),
         F("SENSOR", "センサー", "TEXT", 255, "sensor"),
         F("SENSOR_MODE", "センサーモード", "TEXT", 255, "mode"),
         F("ANNUAL_LIMIT", "年間上限", "LONG", None, "limit"),
@@ -514,6 +530,7 @@ TABLES = (
         F("NOTE", "メモ", "TEXT", 4000, "note"),
     )),
     Table("TBL_GLOSSARY", "備考の単語集", None, writable=False, setting="glossary", fields=(
+        F("TERM_ID", "語ID", "TEXT", 64),
         F("TERM", "語", "TEXT", 255, "term"),
         F("VARIANTS", "表記ゆれ", "TEXT", 1000, "variants"),
         F("READING", "よみ", "TEXT", 255, "reading"),
@@ -544,6 +561,7 @@ TABLES = (
         F("ACTIVE", "出す", "SHORT"),
     )),
     Table("TBL_TRAINING_ANSWER", "判読の練習の正解", "POINT", writable=True, setting="training.exercises.answers", fields=(
+        F("ANSWER_ID", "正解ID", "TEXT", 64),
         F("EXERCISE_ID", "問題ID", "TEXT", 64),
         F("ANSWER_NO", "番号", "LONG"),
         F("KIND", "種別", "TEXT", 1000),
@@ -559,6 +577,7 @@ TABLES = (
         F("REFERENCE_IMAGE", "参考写真", "TEXT", 1000),
     )),
     Table("TBL_TRAINING_RESULT", "判読の練習の結果", None, writable=True, setting="training.exercises.results", fields=(
+        F("TRAINING_RESULT_ID", "結果ID", "TEXT", 64),
         F("EXERCISE_ID", "問題ID", "TEXT", 64),
         F("TITLE", "題名", "TEXT", 255),
         F("COURSE_NAME", "コース", "TEXT", 255),
@@ -578,6 +597,7 @@ TABLES = (
         F("DETAIL", "答えごとの結果", "TEXT", 30000),
     )),
     Table("TBL_IMAGE_CORRECTION", "画像の幾何補正", None, writable=True, setting="imageCorrections", fields=(
+        F("CORRECTION_ID", "補正ID", "TEXT", 64),
         F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),
         F("IMAGE_FILE", "画像のファイル", "TEXT", 1000, "imageFile"),
         F("TIE_POINTS", "目印の点", "TEXT", 4000, "points"),
@@ -720,6 +740,7 @@ TABLES = (
         F("ROOF_DIRECTION", "棟の向き（度）", "DOUBLE", None, "roofDirection"),
     )),
     Table("TBL_BUILDING_3D", "建物の 3D", "MULTIPATCH", writable=True, setting="buildings.threeD", fields=(
+        F("BUILDING_3D_ID", "3D ID", "TEXT", 64),
         F("BUILDING_ID", "建物ID", "TEXT", 64, "id"),
         F("BUILDING_NAME", "建物名", "TEXT", 255, "name"),
         F("LOD", "詳細度", "SHORT", None, "lod"),
@@ -810,6 +831,7 @@ TABLES = (
         F("LIST_NAME", "リスト名", "TEXT", 255, "name"),
         F("SHARE_LEVEL", "公開範囲", "TEXT", 16, "share"),
         F("TEAM_NAME", "チーム", "TEXT", 255, "team"),
+        F("TEAM_ID", "チームID", "TEXT", 64, "teamId"),
         F("OWNER_USER", "作成者", "TEXT", 255, "owner"),
         F("NOTE", "メモ", "TEXT", 1000, "note"),
     )),
@@ -825,6 +847,7 @@ TABLES = (
         F("REQ_ID", "依頼ID", "TEXT", 64, "requestId"),
         F("REQ_NAME", "依頼の名称", "TEXT", 255, "name"),
         F("REQUEST_GROUP", "チーム", "TEXT", 255, "group"),
+        F("TEAM_ID", "チームID", "TEXT", 64, "groupId"),
         F("ACTION", "操作", "TEXT", 32, "action"),
         F("ACTOR", "操作した人", "TEXT", 255, "actor"),
         F("ACTED_AT", "操作日時", "DATE", None, "at"),
@@ -840,10 +863,12 @@ TABLES = (
     Table("TBL_USERS", "利用者", None, writable=True, setting="users", fields=(
         F("USER_NAME", "利用者名", "TEXT", 255, "user"),
         F("PRIMARY_TEAM", "主たるチーム", "TEXT", 255, "team"),
+        F("PRIMARY_TEAM_ID", "主たるチームID", "TEXT", 64, "teamId"),
         F("RECORDER_NAME", "記録者名", "TEXT", 255, "recorder"),
     )),
     # 2026-12-09 に追加: 分割されたシーンを自動で 1 枚の画像にまとめるルール（管理者が「結合ルール…」で編集）。
     Table("TBL_IMAGE_JOIN_RULE", "結合ルール", None, writable=True, setting="imageJoinRules", fields=(
+        F("JOIN_RULE_ID", "結合ルールID", "TEXT", 64),
         F("RULE_NAME", "名前", "TEXT", 255, "name"),
         F("CATALOG", "カタログ", "TEXT", 255, "catalog"),
         F("SENSORS", "センサー", "TEXT", 1000, "sensors"),
@@ -888,6 +913,7 @@ TABLES = (
         F("SENSOR_MODE", "センサーモード", "TEXT", 255, "mode"),
         F("YEAR_START", "年の始まりの日", "TEXT", 16, "yearStart"),
         F("REQUEST_GROUP", "チーム", "TEXT", 255, "team"),
+        F("TEAM_ID", "チームID", "TEXT", 64, "teamId"),
         F("SHARE_SCENES", "配分の枚数", "LONG", None, "share"),
         F("NOTE", "メモ", "TEXT", 1000, "note"),
     )),
@@ -898,7 +924,9 @@ TABLES = (
         F("YEAR_START", "年の始まりの日", "TEXT", 16, "yearStart"),
         F("ACTION", "操作", "TEXT", 16, "action"),
         F("FROM_GROUP", "移したチーム", "TEXT", 255, "fromTeam"),
+        F("FROM_TEAM_ID", "移したチームID", "TEXT", 64, "fromTeamId"),
         F("TO_GROUP", "移した先のチーム", "TEXT", 255, "toTeam"),
+        F("TO_TEAM_ID", "移した先のチームID", "TEXT", 64, "toTeamId"),
         F("SCENES", "枚数", "LONG", None, "scenes"),
         F("SHARES", "設定した配分", "TEXT", 4000, "shares"),
         F("REASON", "理由", "TEXT", 1000, "reason"),
@@ -1067,7 +1095,84 @@ INDEXES = {
     "TBL_PROCESS_STEP": ("STEP_ID",),
 }
 
-TABLES = tuple(t._replace(indexes=INDEXES.get(t.name, ())) for t in TABLES)
+#: 行の識別符号の属性（1 行を指す ID。国は国コード、利用者はユーザー名。共通の指標は `REVISION`（版）と合わせて 1 行）。
+#: ここにないテーブルはグローバル ID（`GLOBAL_ID_TABLES`）。表を足すときはどちらかに入れる（テストが漏れを見つける）。
+ROW_CODES = {
+    "TBL_IMAGE_CATALOG": "IMAGE_ID",
+    "TBL_SATELLITE": "SAT_ID",
+    "TBL_SENSOR_MODE": "MODE_ID",
+    "TBL_IMAGING_REQUEST": "REQ_ID",
+    "TBL_REQUEST_HISTORY": "HISTORY_ID",
+    "TBL_OBSERVATION": "OBS_ID",
+    "TBL_OBSERVATION_AREA": "AREA_ID",
+    "TBL_TAXONOMY": "CLASS_ID",
+    "TBL_ALERT_RULE": "ALERT_RULE_ID",
+    "TBL_ALERT_GEOFENCE": "GEOFENCE_ID",
+    "TBL_NAMED_AREA": "NAMED_AREA_ID",
+    "TBL_ALERT_LOG": "REPORT_ID",
+    "TBL_ASSIGNMENT": "ASSIGNMENT_ID",
+    "TBL_HANDOVER_MEMO": "MEMO_ID",
+    "TBL_EVENT": "EVENT_ID",
+    "TBL_AI_RESULT": "RESULT_ID",
+    "TBL_DETECTION": "DETECTION_ID",
+    "TBL_COUNTRY": "COUNTRY_CODE",
+    "TBL_REQUEST_GROUP": "TEAM_ID",
+    "TBL_REQUEST_SHOT": "SHOT_ID",
+    "TBL_IMAGING_QUOTA": "QUOTA_ID",
+    "TBL_INTEREST_POINT": "INTEREST_ID",
+    "TBL_INTEREST_AREA": "INTEREST_ID",
+    "TBL_SATELLITE_OUTAGE": "OUTAGE_ID",
+    "TBL_GLOSSARY": "TERM_ID",
+    "TBL_TRAINING_EXERCISE": "EXERCISE_ID",
+    "TBL_TRAINING_ANSWER": "ANSWER_ID",
+    "TBL_TRAINING_RESULT": "TRAINING_RESULT_ID",
+    "TBL_IMAGE_CORRECTION": "CORRECTION_ID",
+    "TBL_AREA_CATEGORY": "CATEGORY_ID",
+    "TBL_REQUEST_AREA_CHANGE": "CHANGE_ID",
+    "TBL_IMAGE_REVIEW": "REVIEW_ID",
+    "TBL_REFERENCE_INFO": "INFO_ID",
+    "TBL_TAXONOMY_MEMBER": "MEMBER_ID",
+    "TBL_BUILDING_OPENING": "OPENING_ID",
+    "TBL_SIGHT_TARGET": "TARGET_ID",
+    "TBL_BUILDING": "BUILDING_ID",
+    "TBL_BUILDING_3D": "BUILDING_3D_ID",
+    "TBL_BUILDING_CHANGE": "CHANGE_ID",
+    "TBL_ORGANIZATION": "ORG_ID",
+    "TBL_ORG_LINK": "LINK_ID",
+    "TBL_OBS_REVIEW": "REVIEW_ID",
+    "TBL_NAMED_AREA_LIST": "LIST_ID",
+    "TBL_REQUEST_APPROVAL": "APPROVAL_ID",
+    "TBL_USERS": "USER_NAME",
+    "TBL_IMAGE_JOIN_RULE": "JOIN_RULE_ID",
+    "TBL_DASHBOARD": "DASHBOARD_ID",
+    "TBL_QUOTA_SHARE_LOG": "LOG_ID",
+    "TBL_DASHBOARD_COMMENT": "COMMENT_ID",
+    "TBL_DASHBOARD_METRIC": "METRIC_ID",
+    "TBL_DASHBOARD_EDITING": "EDITING_ID",
+    "TBL_SATELLITE_MODE_LINK": "LINK_ID",
+    "TBL_GROUND_STATION": "STATION_ID",
+    "TBL_GROUND_STATION_LINK": "LINK_ID",
+    "TBL_PROCESS_STEP": "STEP_ID",
+}
+
+#: 行の識別符号が ArcGIS のグローバル ID のテーブル（2026-12-25 tsudo「ミカゲで管理するデータは全て識別符号があるべき」）:
+#: 紐付け・明細・利用の記録など、ほかの表から指さない行。指す行は `…_ID` の属性を持つ（docs/admin/esri-tables.md「識別符号」）。
+GLOBAL_ID_TABLES = frozenset({
+    "TBL_FEATURE_USE",
+    "TBL_IMAGE_DONE",
+    "TBL_DASHBOARD_REVISION",
+    "TBL_EVENT_LINK",
+    "TBL_REFERENCE_LINK",
+    "TBL_BUILDING_AREA_LINK",
+    "TBL_OBS_PART",
+    "TBL_NAMED_AREA_LIST_ITEM",
+    "TBL_IMAGE_JOIN",
+    "TBL_QUOTA_SHARE",
+    "TBL_SATELLITE_ALIAS",
+    "TBL_PLACE_NAME",
+})
+
+TABLES = tuple(t._replace(indexes=INDEXES.get(t.name, ()), global_id=t.name in GLOBAL_ID_TABLES) for t in TABLES)
 BY_NAME = {t.name: t for t in TABLES}
 
 #: なくした表のレイヤー番号（空けておき、ほかの表の番号を変えない）: 26 は担当の表（2026-12-24 にポータルのグループへ）。

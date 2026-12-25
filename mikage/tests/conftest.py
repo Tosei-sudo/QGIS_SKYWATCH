@@ -223,6 +223,15 @@ def default_edit_tracking():
 
 
 @pytest.fixture(autouse=True)
+def no_name_links():
+    """Each test starts with every table judged by names (core/name_links.py: module state, set from the settings file)."""
+    from mikage.core import name_links
+
+    yield
+    name_links.use([])
+
+
+@pytest.fixture(autouse=True)
 def no_first_setup_page(monkeypatch):
     """「最初の設定」 does not pop up in every plugin test (tests/test_qgis_first_setup.py turns it on)."""
     try:

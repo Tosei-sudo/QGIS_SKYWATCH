@@ -357,7 +357,7 @@ def test_groups_added_renamed_ordered_and_deleted(plugin):
     assert form.renamed.isVisibleTo(form) and "依頼 1 件のチーム名も「第一班」に変更" in form.renamed.text()
     form._accept()
     assert wait_for(lambda: dialog.task is None and "第一班" in _names(dialog)), dialog.status.text()
-    assert dialog.status.text().startswith("「第1班」を「第一班」に変更・依頼のチーム名: 1 件を変更")
+    assert dialog.status.text().startswith("「第1班」を「第一班」に変更・依頼 1 件に新しい名前を反映")
     ledger = {r["attributes"]["REQ_NAME"]: r["attributes"].get("REQUEST_GROUP") for r in fake.layers[LEDGER].rows}
     assert ledger["東京湾"] == "第一班" and ledger["大阪湾"] == "第2班"
     assert wait_for(lambda: dock.task is None and any(r.group == "第一班" for r in dock.requests)), dock.status.text()
@@ -507,7 +507,7 @@ def test_groups_under_others_and_linked_to_a_portal_group(plugin, monkeypatch):
         form.name.setText("第一班")
         form._accept()
         assert wait_for(lambda: dialog.task is None and "第一班" in _names(dialog)), dialog.status.text()
-        assert "配下のチーム 1 件の親チーム名も変更" in dialog.status.text()
+        assert "配下のチーム 1 件" in dialog.status.text() and "に新しい名前を反映" in dialog.status.text()
         assert next(r for r in table.rows if r["attributes"]["GROUP_NAME"] == "第1課")["attributes"]["PARENT_GROUP"] == "第一班"
         dialog.close()
     finally:

@@ -44,7 +44,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .groups import (
         ancestors, below, check_group, children_of, depths, direct, find as find_group, first_group, listed, load_groups, matches,
         MEMBERS_MAX, members_text, MINE, mine, move_in_tree, NAME_MAX as GROUP_NAME_MAX, NO_GROUP, NOTE_MAX as GROUP_NOTE_MAX,
-        offered, order_changes, read_groups, rename_parents, RequestGroup, same, shown_mine, tree as group_tree, users_of, user_teams, widen,
+        offered, order_changes, read_groups, RequestGroup, same, shown_mine, tree as group_tree, users_of, user_teams, widen,
         approvers, coordinated, coordinates, needs_approval, own_choices, double_checks, double_checked_by, DoubleCheck, double_check_of,
         join_rules_picked,
         primary_team,
@@ -146,7 +146,7 @@ __all__ = [
     "QUOTA_REJECTED", "QuotaData", "add_share_log", "load_share_log", "plan_share_move", "plan_share_set", "save_shares", "SHARE_MOVE",
     "SHARE_SET", "ShareError", "ShareLog", "shares_text", "team_key", "TEAM_QUOTA", "TeamUse", "UNSHARED_WORD", "radar_of", "read_answers", "read_covered", "read_groups", "read_last_looks",
     "read_other_uses", "read_quota_data", "read_window", "Reading", "Ready", "redo_count", "redo_mark", "redo_text", "REJECT",
-    "remembered", "rename_parents", "render", "reset_plan", "Repeat", "repeat_of", "repeat_text", "read_material", "replaced_where", "REQUEST",
+    "remembered", "render", "reset_plan", "Repeat", "repeat_of", "repeat_text", "read_material", "replaced_where", "REQUEST",
     "REQUEST_KINDS", "request_of_row", "REQUEST_ACTIVE", "REQUEST_PENDING", "REQUEST_REJECTED", "REQUEST_RETURNED", "REQUEST_STOPPED", "RequestChange",
     "RequestGroup", "RequestRepository", "requests_of", "requests_of_plan", "RequestStoreConfig", "RESULT_REJECTED",
     "ResultColumn", "ResultFile", "Rewrite", "rings_moved", "room_text", "ROW", "row_of", "row_problems", "row_rings", "rows_of", "rows_of_json",

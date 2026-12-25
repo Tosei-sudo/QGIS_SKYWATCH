@@ -35,8 +35,8 @@ HEADINGS = {
 }
 #: Headings used before (2026-12-07: 依頼グループ is called チーム now), still read.
 OLD_HEADINGS = {"group": "依頼グループ"}
-#: The items written out (the ledger's own times, and who approved it and when, left out: the approving decides those).
-WRITTEN = [k for k in DEFAULT_REQUEST_FIELDS if k not in ("created", "updated", "approvedBy", "approvedAt")]
+#: The items written out (the ledger's own times, who approved it and when, and the ID beside its team, left out: the ledger decides those).
+WRITTEN = [k for k in DEFAULT_REQUEST_FIELDS if k not in ("created", "updated", "approvedBy", "approvedAt", "groupId")]
 NUMBERS = ("priority", "boost", "offNadirMin", "offNadirMax", "incidenceMin", "incidenceMax", "resolution", "cloudNoGo",
            "timesMin", "timesMax", "timesGap", "areaFollow")
 

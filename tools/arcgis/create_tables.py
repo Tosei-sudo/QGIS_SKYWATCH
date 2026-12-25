@@ -7,6 +7,7 @@
 
 何度実行してもよい（冪等）:
 - ないテーブル・フィーチャクラスを作り、ない属性を足し、エイリアスを表のとおりにし、ない属性インデックスを張る
+- 行の識別符号がグローバル ID の表（`mikage_schema.GLOBAL_ID_TABLES`）に、グローバル ID がなければ足す（既にある行に付いたかも確かめる）
 - 既にある属性の型・長さが表と違っても変えない（データを壊さないため。違いは最後に一覧で出す）。Double の桁数（精度・スケール）が
   足りない属性も一覧に出す（ArcGIS Pro 3.2〜3.6 の画面で作った Double は精度 7・スケール 1 になる）
 - 表にない属性は消さない
@@ -136,9 +137,11 @@ def _pending(arcpy, path: str, table, edit_tracking: bool) -> tuple[list, list]:
 def _check_lock(arcpy, path: str, table, edit_tracking: bool, report: Report) -> None:
     """`--dry-run`: 属性・インデックスを足すのに要る排他のスキーマのロックが今取れないなら、そう出す。"""
     fields, indexes = _pending(arcpy, path, table, edit_tracking)
-    if (fields or indexes) and not arcpy.TestSchemaLock(path):
-        todo = "・".join([f.name for f in fields] + [f"インデックス {name}" for name in indexes])
-        report.fail(f"{table.name}: スキーマのロックが取れない（今実行すると足せない: {todo}）")
+    todo = [f.name for f in fields] + [f"インデックス {name}" for name in indexes]
+    if table.global_id and not getattr(arcpy.Describe(path), "hasGlobalID", False):
+        todo.append("グローバル ID")
+    if todo and not arcpy.TestSchemaLock(path):
+        report.fail(f"{table.name}: スキーマのロックが取れない（今実行すると足せない: {'・'.join(todo)}）")
 
 
 def _is_lock_error(error) -> bool:
@@ -168,6 +171,8 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
                 report.did(f"属性を足す {f.name}")
             for field in table.indexes:
                 report.did(f"インデックスを張る {field}")
+            if table.global_id:
+                report.did("グローバル ID を足す")
             return path
         try:
             if table.geometry == "MULTIPATCH":
@@ -238,7 +243,32 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
                 _cannot(report, table, f"インデックス {field} を張れない", e)
                 return path
         report.did(f"インデックスを張った {field}")
+    if table.global_id:
+        ensure_global_ids(arcpy, path, table, report, dry_run)
     return path
+
+
+def ensure_global_ids(arcpy, path: str, table, report: Report, dry_run: bool = False) -> None:
+    """グローバル ID がなければ足し、既にある行にも付いたかを確かめる（付いていない行があれば「表と違うところ」に出す）。"""
+    if getattr(arcpy.Describe(path), "hasGlobalID", False):
+        return
+    if dry_run:
+        report.did("グローバル ID を足す")
+        return
+    try:
+        arcpy.management.AddGlobalIDs(path)
+    except Exception as e:  # noqa: BLE001 - ほかの表は続けて直す
+        _cannot(report, table, "グローバル ID を足せない", e)
+        return
+    report.did("グローバル ID を足した")
+    try:
+        with arcpy.da.SearchCursor(path, [arcpy.Describe(path).globalIDFieldName]) as cursor:
+            blank = sum(1 for (value,) in cursor if not value)
+    except Exception as e:  # noqa: BLE001 - 足せてはいる
+        report.warn(f"{table.name} の行にグローバル ID が付いたか確かめられない: {e}")
+        return
+    if blank:
+        report.warn(f"{table.name} のグローバル ID が空の行 {blank} 件")
 
 
 def grant(arcpy, path: str, table, view_users=(), edit_users=(), report: Report = None, dry_run: bool = False):

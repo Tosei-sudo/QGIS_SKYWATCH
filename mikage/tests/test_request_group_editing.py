@@ -1,7 +1,7 @@
 """
 依頼グループの追加・編集 (tsudo, 2026-11-23: 「撮像依頼のグループをミカゲから追加、編集できる機能が欲しい」):
 the checks, the rows written, adding and saving over (a name given twice, one deleted on another PC), the order,
-deleting, the requests in each group, a new name carried to the ledger, and the user names offered as members.
+deleting, the requests in each group, and the user names offered as members (a new name: test_name_links.py).
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from mikage.core import edit_stamp
 from mikage.core.esri import EsriClient, EsriError
 from mikage.core.request.groups import (
     DEFAULT_GROUP_FIELDS, RequestGroup, check_group, delete_groups, group_attributes, group_counts, load_groups, members_text,
-    order_changes, rename_requests, save_group, save_orders,
+    order_changes, save_group, save_orders,
 )
 from mikage.core.request.store import DEFAULT_REQUEST_FIELDS, RequestStoreConfig
 from mikage.core.sources import EsriSource
@@ -147,20 +147,13 @@ def test_deleted(esri):
     assert delete_groups(client, GROUPS, [old], None) == ([], ["旧体制: 削除失敗"])
 
 
-def test_the_requests_in_each_group_and_a_new_name(esri):
+def test_the_requests_in_each_group(esri):
     fake, client = esri
     store = RequestStoreConfig(label="撮像依頼", url=LEDGER, groups=GROUPS)
     # Only the group is read; names as the filters compare them (case and surrounding spaces aside).
     assert group_counts(client, store, None) == {"第1班": 2, "第2班": 1, "": 1, "第１班": 1}
     query = next(form for url, form in reversed(fake.asked) if url == LEDGER + "/query")
     assert query["outFields"] == "OBJECTID,REQUEST_GROUP" and query["returnGeometry"] == "false"
-    # Renamed: the ledger's requests of it in the new group (the other groups' left as they are).
-    result = rename_requests(client, store, None, "第1班", " 第一班 ", lambda: time.time() * 1000)
-    assert len(result.saved) == 2 and result.failed == []
-    groups = {r["attributes"]["REQ_ID"]: r["attributes"]["REQUEST_GROUP"] for r in fake.layers[LEDGER].rows}
-    assert groups == {"R-1": "第一班", "R-2": "第一班", "R-3": "第2班", "R-4": None, "R-5": "第１班"}
-    # The same name in another case: nothing to carry.
-    assert rename_requests(client, store, None, "第2班", "第2班 ", lambda: 0).saved == []
 
 
 def test_the_user_names_offered_as_members():

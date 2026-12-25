@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional, Protocol
 from urllib.parse import urlencode
 
-from . import analysis_cache, audit, edit_stamp, errors, json_pieces, request_stats, time_zone
+from . import analysis_cache, audit, edit_stamp, errors, json_pieces, name_links, request_stats, time_zone
 from .errors import Coded
 from .util import iso_text, is_number
 
@@ -174,10 +174,15 @@ class EsriClient:
         """
         The JSON answer of a request; raises EsriError with the reason when
         there is none. A layer whose dates are in another zone than the service
-        says (the settings file's timeZone) has them converted both ways.
+        says (the settings file's timeZone) has them converted both ways, and a
+        row that points at another table's by its ID is read with the name that
+        has now (core/name_links.py).
         """
         params = params or {}
         op = time_zone.esri_operation(url)
+        links = name_links.links_at(op[0]) if op and op[1] == "query" else ()
+        if links:
+            params, links = name_links.asked(params, links, self._columns(op[0], token))
         rule = time_zone.rule_for(op[0]) if op else None
         times = self.layer_times(op[0], rule, token) if rule else None
         if times:
@@ -187,7 +192,16 @@ class EsriClient:
         value = self._ask_renewing(url, params, token)
         if times:
             time_zone.from_service(value, times)
+        if links:
+            name_links.put_names(self, value, links, token)
         return value
+
+    def _columns(self, url: str, token: Optional[str]) -> dict[str, str]:
+        """A layer's attributes and their types ({} when its information cannot be read)."""
+        try:
+            return self.layer(url, token).field_types
+        except EsriError:
+            return {}
 
     def _ask_edit(self, url: str, params: dict[str, str], token: Optional[str], times) -> dict[str, Any]:
         """An edit request, recorded in the audit log with its answer (core/audit.py: only queued here)."""
@@ -199,10 +213,12 @@ class EsriClient:
         try:
             value = self._ask_renewing(url, params, token)
         except EsriError as error:
+            name_links.forget(base)
             shown, said = errors.describe(error)
             audit.esri_request(url, dict(params), None, f"{shown}（{said}）" if shown and said else shown or type(error).__name__, layer,
                                time.perf_counter() - started, refused=not isinstance(error, UnreachableError))
             raise
+        name_links.forget(base)
         audit.esri_request(url, dict(params), {k: value[k] for k in _RESULTS if k in value}, "", layer, time.perf_counter() - started)
         if times:
             time_zone.from_service(value, times)
@@ -483,14 +499,15 @@ class EsriClient:
         requests, its results one list in the order given. Adds and updates
         get the layer's tracking fields (who and when, core/edit_stamp.py)
         unless `stamp` is false (an update that is nobody's edit: the
-        attribute rules of records run again, core/area_rules.py).
+        attribute rules of records run again, core/area_rules.py), and the ID
+        of each name that points at another table's row (core/name_links.py).
         """
         adds, updates, deletes = list(adds), list(updates), list(deletes)
+        if (adds or updates) and name_links.links_at(url):
+            columns = self._columns(url, token)
+            adds, updates = (name_links.with_ids(self, url, features, columns, token) for features in (adds, updates))
         if stamp and (adds or updates) and edit_stamp.tracking().enabled:
-            try:
-                types = self.layer(url, token).field_types
-            except EsriError:
-                types = {}
+            types = self._columns(url, token)
             when, user = edit_stamp.now_ms(), edit_stamp.user_name()
             adds = edit_stamp.stamp(adds, types, True, when, user=user)
             updates = edit_stamp.stamp(updates, types, False, when, user=user)

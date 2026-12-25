@@ -185,6 +185,7 @@ DEFAULT_PLACE_FIELDS = {
     "name": "NAME", "kind": "KIND", "active": "ACTIVE", "nameEn": "NAME_EN", "kindEn": "KIND_EN", "id": "NAMED_AREA_ID",
     "use": "AREA_USE", "kana": "NAME_KANA", "alias": "NAME_ALIAS", "country": "COUNTRY_CODE", "category": "CATEGORY_ID",
     "parent": "PARENT_ID", "ownerGroup": "OWNER_GROUP", "priority": "PRIORITY", "color": "COLOR", "note": "NOTE",
+    "ownerGroupId": "OWNER_TEAM_ID",
 }
 #: 用途 (AREA_USE): a place name (地名, also when empty: the rows from before 2026-11-24), an area of interest only
 #: (関心地域: never the place of a record or a report), or both (両方).

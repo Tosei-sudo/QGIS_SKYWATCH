@@ -438,6 +438,36 @@ def test_the_mock_passes_the_connection_check(server):
     assert [r.target.name for r in results if r.level != OK and "127.0.0.1" in r.target.url] == [], text
 
 
+def test_a_team_renamed_keeps_everything_that_points_at_it(server):
+    """The sample's tables have the teams' IDs (as the database after assign_ids.py): a new name reaches them, the log keeps the old one."""
+    from mikage.core import config_links
+    from mikage.core.request.api import RequestRepository, load_requests
+
+    base, store, _, path = server
+    config, _ = read_config_file(path)
+    config_links.use(config)
+    client = EsriClient(transport)
+    ledger = config.request_stores[0]
+    client.apply_edits(ledger.history, adds=[{"attributes": {"RUN_ID": "R1", "REQ_NAME": "横須賀 定点", "REQUEST_GROUP": "第1班"}}])
+    repo = RequestRepository(client, ledger, None)
+    first = next(g for g in repo.load_groups() if g.name == "第1班")
+    repo.save_group(replace(first, name="港湾班"))
+    assert repo.rename_group("第1班", "港湾班") == ({"依頼": 1, "年間撮像上限の配分": 1, "共有の関心地域": 2, "管理番号リスト": 1}, [])
+
+    def written(service: str, layer: int, column: str) -> list:
+        """What the table itself says."""
+        return sorted({f["attributes"][column] or "" for f in EsriClient(transport).ask(
+            f"{base}/arcgis/rest/services/{service}/FeatureServer/{layer}/query?x=1", {"where": "1=1", "outFields": column, "f": "json"})["features"]})
+
+    assert {r.name: r.group for r in load_requests(client, ledger, None)} == {"横須賀 定点": "港湾班", "木更津 臨時": "第2班", "浦賀水道 夜間": ""}
+    history = client.query_all(ledger.history, "1=1", out_fields="REQUEST_GROUP,TEAM_ID", geometry=False)
+    assert [r["attributes"]["REQUEST_GROUP"] for r in history] == ["港湾班"] and history[0]["attributes"]["TEAM_ID"] == "TEAM-000001"
+    config_links.name_links.use([])
+    assert written("Requests", 1, "REQUEST_GROUP") == ["第1班"]
+    assert written("Requests", 0, "REQUEST_GROUP") == ["", "港湾班", "第2班"]
+    assert written("Alerts", 6, "TEAM_NAME") == ["", "港湾班"]
+
+
 def test_the_mock_portals_web_map_and_the_service_only_it_names(tmp_path, files):
     """mock_esri.py's Web Map (the dashboards' 重ねるレイヤー): its item and data, nothing else of a portal; 練習モード has none."""
     store = mock_esri.Store(str(tmp_path / "mock.sqlite"))
