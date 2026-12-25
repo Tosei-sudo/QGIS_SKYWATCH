@@ -34,6 +34,10 @@ class Placed:
     #: クイック幾何補正: the VRT and GDAL's transformer options that find the file's own pixels (`path`'s pixels are the map's then).
     model: str = ""
     options: tuple = ()
+    #: What GDAL opens for the file as its own georeferencing places it, when `path` is moved or corrected ('' `path` does).
+    own: str = ""
+    #: 位置ずらし: how far it is moved (dx, dy) and the CRS of that (WKT); () not moved.
+    shift: tuple = ()
 
 
 @dataclass

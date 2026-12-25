@@ -18,7 +18,7 @@ import threading
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
-from .ai_origin import AiOrigin, looked_at, of_layer_run, unlooked
+from .ai_origin import AiOrigin, found_by, looked_at, of_layer_run, unlooked
 from .areas import ObsArea, area_contains, area_label, covering_areas, new_area_id
 from .candidates import CANDIDATES_MAX, KindCandidate, candidates_json, candidates_of, common_kind, kept_candidates, open_candidates
 from .candidates import names_text as candidate_names
@@ -162,19 +162,6 @@ def _same(a: Optional[Observation], b: Observation) -> bool:
 def _width_of(entry: Any) -> Optional[float]:
     """An entry's width, when it has one (entries made before widths have none)."""
     return getattr(entry, "width", None)
-
-
-def _found_by(record: Observation, found: Optional[Any]) -> Observation:
-    """
-    A record the form made of an AI result (`found`: its `ai`, and `pixel`, where it is in the image's file, for the place
-    it was found at): with its AI columns. One recorded as not there is not the result's.
-    """
-    if found is None or not record.present or record.unseen:
-        return record
-    record = replace(record, ai=found.ai)
-    if found.pixel and (record.lon, record.lat) == (found.lon, found.lat):
-        record = replace(record, image_file=found.pixel[0], pixel_x=found.pixel[1], pixel_y=found.pixel[2])
-    return record
 
 
 def _areas_word(areas: Iterable[ObsArea]) -> str:
@@ -1719,7 +1706,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             self._say(asked)
             return None
         touches = self.touches_rest(values, editing, source)
-        record = _found_by(self.record_from(image, lon, lat, editing, source, values, present, unseen), found)
+        record = found_by(self.record_from(image, lon, lat, editing, source, values, present, unseen), found)
         present = record.present
         kept = self.draft(draft) if draft else None
         if kept is not None and editing is None:
@@ -1791,7 +1778,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             return None
         # A typed name of an individual not read here is looked for when it is sent (in the task), not now.
         resolve = self.needs_store(values, editing, source)
-        record = _found_by(self.record_from(image, lon, lat, editing, source, values, present, unseen, ask=False), found)
+        record = found_by(self.record_from(image, lon, lat, editing, source, values, present, unseen, ask=False), found)
         present = record.present
         kept = self.draft(draft) if draft else None
         if kept is not None and editing is None:

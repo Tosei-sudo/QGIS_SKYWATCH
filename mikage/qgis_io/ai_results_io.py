@@ -19,8 +19,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtGui import QColor
 
-from ..core.ai_results import AiResult, AiResultSource, image_where, kind_for, result_of
-from ..core.esri import EsriClient
+from ..core.ai_results import AiResult, AiResultSource, fetch, kind_for
 from ..core.util import is_number
 from .catalog_io import footprint
 from .pinned_layers import top_index
@@ -33,15 +32,6 @@ ROW = "row"
 COLOR = "#7c3aed"
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
-
-
-def fetch(client: EsriClient, source: AiResultSource, image_id: str, token: Optional[str] = None,
-          cancelled: Optional[Callable[[], bool]] = None) -> list[AiResult]:
-    """The results of one image in a source (use inside a task)."""
-    info = client.layer(source.url, token)
-    where = image_where(source, image_id, info.field_types.get(source.fields["imageId"]))
-    features = client.query_all(source.url, where, token, limit=source.max_results, cancelled=cancelled, cut=True)
-    return [result_of(source, f, info.object_id_field) for f in features]
 
 
 def geometry_of(esri: Optional[dict[str, Any]]) -> Optional[QgsGeometry]:

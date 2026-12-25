@@ -260,14 +260,16 @@ def on_map(ask: Ask, image_id: str, name: str = "") -> tuple[list[OnMap], str]:
         file = label or file_label(path)
         rule = _rule_for(config, file)
         try:
-            f = _facts(ask, _placed(ask, found, k), _complex_mode(config, rule))
+            placed, mode = _placed(ask, found, k), _complex_mode(config, rule)
+            f = _facts(ask, placed, mode)
+            own = _facts(ask, Placed(placed.own), mode) if placed.own else None
         except ViewError as error:
             why = why or f"{file}: {error}"
             continue
         if f.box is None:
             why = why or f"{file} は地図上の位置が不明"
             continue
-        out.append(OnMap(file, f, tuple(_bands(f, rule)), tuple(_no_data(rule))))
+        out.append(OnMap(file, f, tuple(_bands(f, rule)), tuple(_no_data(rule)), own, placed.shift))
     return out, why
 
 

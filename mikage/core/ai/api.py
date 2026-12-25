@@ -16,7 +16,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .accuracy_report import report_html
     from .annotation_boxes import (
-        Box, convert, ConvertError, dota_row, is_point_box, mask_shape, parse_lengths, Rules, Shape, threshold_mask, UNKNOWN_MODES,
+        Box, convert, ConvertError, dota_row, is_point_box, mask_shape, min_area_rect, parse_lengths, Rules, Shape, threshold_mask, UNKNOWN_MODES,
         WIDTH_MODES, window_at, window_side,
     )
     from .detect import (
@@ -61,7 +61,7 @@ __all__ = [
     "SamModelConfig", "SamPoint", "save_dataset", "Shape", "signature_of", "split", "state_of", "status_of", "SURE_SCORE",
     "Target", "target_of", "threshold_mask", "TILE_SIZES", "tiles_of", "TO_REVIEW", "train", "TrainError", "TrainOptions",
     "transfer_attributes", "TRANSFER_ROLES", "UNKNOWN_MODES", "wanted", "WIDTH_MODES", "Window", "window_at", "window_side",
-    "length_for", "positive_or_none",
+    "length_for", "min_area_rect", "positive_or_none",
     "box_properties", "collection", "feature", "METRE_DIGITS", "PixelRect", "turned_box", "upright_box",
     "ACCURACY_ALL", "classes_agree", "JUDGEMENT_CODES", "Counts", "Evaluation", "FN", "FP", "Judged", "Labelled", "match", "number_text",
     "Overlap", "PrPoint", "accuracy_summary", "TP", "report_html",

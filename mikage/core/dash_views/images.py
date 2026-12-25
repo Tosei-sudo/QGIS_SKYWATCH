@@ -74,7 +74,8 @@ def open_layers(ask: Ask) -> list[dict]:
 
 def layer_placed(layer: dict) -> Placed:
     """An image open in QGIS as its layer shows it (moved, corrected)."""
-    return Placed(str(layer["path"]), str(layer.get("note") or ""), str(layer.get("model") or ""), tuple(layer.get("options") or ()))
+    return Placed(str(layer["path"]), str(layer.get("note") or ""), str(layer.get("model") or ""), tuple(layer.get("options") or ()),
+                  str(layer.get("own") or ""), tuple(layer.get("shift") or ()))
 
 
 def same_file(label: str, wanted: str) -> bool:

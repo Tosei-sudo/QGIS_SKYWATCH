@@ -61,12 +61,12 @@ from qgis.PyQt.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
 
 from ..core import buildings as bl
 from ..core import roles
-from ..core.ai.api import DetectModelConfig
 from ..core.ai.api import SURE_SCORE, is_rejection, queue, rejected_tags, state_of
+from ..core.ai_match import continued_as, matched, model_kinds, settles, thing_chosen
 from ..core.ai_results import (
     AiResult, AiResultSource, detected_kind, import_entry, kind_for, origin_for, recorded_tags, result_sources, result_tag, rules_for, same_run,
 )
-from ..core.obs.api import AUTO, SAME_IMAGE_RULES, CarryOver, Continuation, ContinuationFound as Found, Observation, continuations
+from ..core.obs.api import AUTO, Continuation, ContinuationFound as Found, Observation
 from ..core.obs.api import living, of_layer_run, outline_of
 from ..qgis_io import ai_shift_io, shift_io
 from ..qgis_io.image_joins_io import keeper_of
@@ -83,8 +83,6 @@ from .class_choice import ask_class_names
 
 #: The edits of a detection layer that read its results again.
 EDITS = ("featureAdded", "featuresDeleted", "attributeValueChanged", "geometryChanged", "editingStopped")
-#: What AI_CONTINUATION says of a thing chosen by a person to be continued (not the one matched).
-BY_HAND = "選択継続"
 #: A table's point result is the one recorded from a detection layer this near (m).
 SAME_POINT_M = 2.0
 
@@ -856,16 +854,11 @@ class AiResultsFeed(QObject):
 
     def settles(self, row: int, source) -> bool:
         """
-        Whether 「点検して完了」 has the thing of a record (`source`, of an image before or after) 継続 by this result:
-        matched to it without asking, as sure as the settings file says, and no known individual (who it is, is for a
-        person to say) nor one without a class that the AI does not say either (分類の必須化: the form asks for one).
+        Whether 「点検して完了」 has the thing of a record (`source`, of an image before or after) 継続 by this result
+        (core/ai_match.settles).
         """
-        book, e = self._book(), self.seen(row)
-        if book is None or e is None or book.unclassed(source) and book.kind_problem(e.kind):
-            return False
-        c, score, least = self.continued.get(row), self.rows[row][1].score, self.check_score(row)
-        return (least is not None and score is not None and score >= least and not source.member_id and c is not None
-                and c.pick is not None and c.pick.object_id == source.object_id)
+        book = self._book()
+        return book is not None and settles(book, self.seen(row), self.continued.get(row), self.rows[row][1].score, self.check_score(row), source)
 
     def _match(self, tell: bool = True) -> None:
         """
@@ -884,7 +877,7 @@ class AiResultsFeed(QObject):
             # A shared store: the records around this image are read first (its own, and the things near it then).
             self._read_around(image_id)
             return self._told(tell)
-        rows, found = [], []
+        found = []
         rules_of: dict[int, Any] = {}
         for row, (source, r) in enumerate(self.rows):
             if r.tag in self.imported or r.tag in self.rejected:
@@ -895,22 +888,8 @@ class AiResultsFeed(QObject):
             if entry is None:
                 continue
             ring = self.ring(row) or outline_of(entry.lon, entry.lat, entry.length, entry.width, entry.heading)
-            rows.append(row)
-            found.append(Found(entry.lon, entry.lat, entry.kind, entry.length, entry.heading, score=r.score, ring=ring, rules=rules))
-        if not found:
-            return self._told(tell)
-        taxonomy = book.kept_taxonomy()
-        # Where this image has a record already: that thing, not another one.
-        here = [CarryOver(o, "before") for o in living(book.records) if o.image_id == image_id and o.present]
-        if here:
-            for row, c in zip(rows, continuations([replace(f, rules=SAME_IMAGE_RULES) for f in found], here, taxonomy)):
-                if c.pick is not None:
-                    self.recorded[row] = c.pick.source
-        left = [(row, f) for row, f in zip(rows, found) if row not in self.recorded and f.rules.on]
-        if left:
-            for (row, _f), c in zip(left, continuations([f for _r, f in left], carried, taxonomy)):
-                if c.options:
-                    self.continued[row] = c
+            found.append((row, Found(entry.lon, entry.lat, entry.kind, entry.length, entry.heading, score=r.score, ring=ring, rules=rules)))
+        self.recorded, self.continued = matched(found, image_id, book.records, carried, book.kept_taxonomy())
         self._told(tell)
 
     def _told(self, tell: bool) -> None:
@@ -952,11 +931,7 @@ class AiResultsFeed(QObject):
         return True
 
     def _model_kinds(self, model: str) -> dict:
-        """The `kinds` of the settings file's detection model of this label."""
-        for m in self.context.config.ai_models:
-            if isinstance(m, DetectModelConfig) and m.label == model:
-                return m.kinds
-        return {}
+        return model_kinds(self.context.config, model)
 
     def pick(self, tag: str, object_id: str) -> None:
         """What a result (its tag) is recorded as continuing: a thing's id, "" for a new thing (not the one matched)."""
@@ -965,12 +940,7 @@ class AiResultsFeed(QObject):
 
     def chosen_carry(self, row: int):
         """The record of the thing a row is recorded as continuing (継続), None for a new thing."""
-        c = self.continued.get(row)
-        if c is None:
-            return None
-        tag = self.rows[row][1].tag
-        chosen = self.picks.get(tag, c.pick.object_id if c.pick else "")
-        return next((o.source for o in c.options if o.object_id == chosen), None)
+        return thing_chosen(self.continued.get(row), self.picks.get(self.rows[row][1].tag))
 
     def _replace_layers(self, per_source) -> None:
         project = QgsProject.instance()
@@ -1139,13 +1109,11 @@ class AiResultsFeed(QObject):
                 entry.pixel = pixel_in(own, at[0], at[1]) if own and at else None
             if entry.confidence and entry.confidence not in levels:
                 entry.confidence = ""
-            entry.carry = self.chosen_carry(row)
             known = self.building_at.get(r.tag)
             entry.building = known.id if known is not None else ""
-            if entry.carry is not None:
-                c = self.continued[row]
-                how = c.tag if c.pick is not None and c.pick.object_id == entry.carry.object_id else BY_HAND
-                entry.ai = replace(entry.ai, continuation=how)
+            source_record = self.chosen_carry(row)
+            if source_record is not None:
+                entry = continued_as(entry, self.continued[row], source_record)
             out.append((row, entry))
         return out, skipped, wrong
 

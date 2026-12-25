@@ -54,6 +54,10 @@ class PlacedFiles:
             return path, f"クイック幾何補正を適用不可（{error}）。ファイルの位置情報どおりに表示", "", ()
         return shown, "保存されたクイック幾何補正を反映", model, options
 
+    def uncorrected(self, path: str) -> str:
+        """What GDAL opens for the file with no クイック幾何補正: as its own georeferencing places it."""
+        return self._replaced(path)
+
     def _replaced(self, path: str) -> str:
         """The placing VRT of a file whose georeferencing GDAL reads in part, else the file."""
         decision = placement_io.decide_path(path)

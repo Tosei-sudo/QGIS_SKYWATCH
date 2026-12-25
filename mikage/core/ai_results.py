@@ -29,9 +29,9 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, Callable, Iterable, Optional, Sequence
 
-from .esri import quote
+from .esri import EsriClient, quote
 from .obs.api import AI_DETECTED, AI_EXTERNAL, AI_REJECTED, AiOrigin
 from .obs.continuation import KIND_LEVELS, Rule, Rules, default_rules
 from .util import is_name, is_number, is_record, is_url, layer_url, ms_of, text_of
@@ -386,6 +386,15 @@ def result_of(source: AiResultSource, feature: dict[str, Any], oid_field: str) -
         note=text_of(_get(a, f.get("note"))), geometry=feature.get("geometry"), attributes=dict(a),
         width=width if width is not None and width > 0 else None,
     )
+
+
+def fetch(client: EsriClient, source: AiResultSource, image_id: str, token: Optional[str] = None,
+          cancelled: Optional[Callable[[], bool]] = None) -> list[AiResult]:
+    """The results of one image in a source (it asks the server: not on the screen's thread)."""
+    info = client.layer(source.url, token)
+    where = image_where(source, image_id, info.field_types.get(source.fields["imageId"]))
+    features = client.query_all(source.url, where, token, limit=source.max_results, cancelled=cancelled, cut=True)
+    return [result_of(source, f, info.object_id_field) for f in features]
 
 
 def result_tag(source: str, key: str) -> str:

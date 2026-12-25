@@ -13,8 +13,9 @@ A part of ObservationBook (its records, images, store and messages).
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
+from .ai_origin import found_by
 from .flows import CarryOver, absent_word_of, carried_into, now_ms
 from .model import Observation, new_observation_id, unseen_label
 from .same_thing import WHOLE
@@ -104,13 +105,14 @@ class ElsewherePart:
         return None
 
     def record_elsewhere(self, image: Any, lon: float, lat: float, values: Any, record_id: str = "", source: Optional[Observation] = None,
-                         present: bool = True, unseen: str = "", pixel: Optional[Pixel] = None) -> Optional[Observation]:
+                         present: bool = True, unseen: str = "", pixel: Optional[Pixel] = None, found: Optional[Any] = None) -> Optional[Observation]:
         """
         A new record on `image` (visited: `visit`) as the form says, saved under `record_id`; `source`: the thing of
-        another image it is (継続・同一候補). `pixel`: where it was put in the image's file. None: not saved, `status` says why.
+        another image it is (継続・同一候補). `pixel`: where it was put in the image's file. `found`: the AI result the form was
+        opened with (core/ai_results.ImportEntry), its columns kept. None: not saved, `status` says why.
         """
         image = self.visit(image)
-        problem = self.kind_problem(self.said_kind(values))
+        problem = self.kind_problem(self.said_kind(values)) or (self._ai_refused() if found is not None else "")
         asked = None if problem else self.asks_elsewhere(image, values, source, record_id)
         if problem or asked is not None:
             self._say(problem or asked.text)
@@ -120,6 +122,7 @@ class ElsewherePart:
         record = self.record_from(image, lon, lat, None, source, values, present, unseen)
         if pixel is not None:
             record = replace(record, image_file=pixel[0], pixel_x=pixel[1], pixel_y=pixel[2])
+        record = found_by(record, found)
         if record_id:
             record = self._as_given(record, record_id, before)
         what = f"（{record.activity}）" if record.present and record.activity else "" if record.present else f"（{self._said_absent(record)}）"
@@ -130,6 +133,11 @@ class ElsewherePart:
         if said:
             self._say(f"{self.status}。{said}")
         return saved[0]
+
+    def _ai_refused(self) -> str:
+        """Why no AI result is recorded in the store ('' when it is)."""
+        missing = self.ai_missing(ask=True)
+        return f"{self.store.label} には AI の結果は記録不可（管理者に連絡: 列 {'・'.join(missing)} を追加）［E704］" if missing else ""
 
     def _as_given(self, record: Observation, record_id: str, before: Optional[Observation]) -> Observation:
         """A record just made, under the id its form was given; `before`: as it was saved already (the answer did not come)."""
@@ -178,11 +186,13 @@ class ElsewherePart:
     # ---- the things of the images before and after ------------------------------------------------
 
     def carry_elsewhere(self, image: Any, object_ids: Iterable[str], present: bool = True, unseen: str = "",
-                        pixel: Callable[[Observation], Optional[Pixel]] = lambda _o: None) -> tuple[list[Observation], int]:
+                        pixel: Callable[[Observation], Optional[Pixel]] = lambda _o: None,
+                        found: Optional[Mapping[str, Any]] = None) -> tuple[list[Observation], int]:
         """
         Things of the images before and after recorded on `image`, saved at once: still there, gone (消失・不在) or 不可
         (`unseen`: why). Several at once leave out those in a 不可範囲 (as 「すべて継続」), one alone does not. `pixel`:
-        where a thing's place is in the image's file. (The records saved, how many of the things asked for were not among
+        where a thing's place is in the image's file. `found`: the AI results that are some of them (add_many's entries, by
+        object id), those still there recorded where and as large as those say, with their AI columns. (The records saved, how many of the things asked for were not among
         those that may be there: recorded meanwhile, or in the image's gap.)
         """
         image = self.visit(image)
@@ -192,15 +202,30 @@ class ElsewherePart:
         gone = len(wanted) - len(asked)
         unseen = unseen.strip()
         hidden = self.unseen_carried(asked, image.id) if len(asked) > 1 and not unseen else []
-        rows, without = self._carried_apart([c for c in asked if c not in hidden])
+        still = present and not unseen
+        by_ai = dict(found or {}) if still else {}
+        refused = self._ai_refused() if by_ai else ""
+        if refused:
+            self._say(refused)
+            return [], gone
+        rows, without = self._carried_apart([c for c in asked if c not in hidden], by_ai)
         if not rows:
             self._say(f"継続・消失は分類なしの {without} 件だけ。「観測記録の直し」か QGIS で分類を選択" if without
                       else f"不可範囲内の {len(hidden)} 件だけ。1 件ずつ記録するか、不可にする" if hidden else "この画像に記録済み（最新を取得）")
             return [], gone
-        changes: dict[str, Any] = {} if present and not unseen else {"present": False, "activity": "", "unseen": unseen}
+        changes: dict[str, Any] = {} if still else {"present": False, "activity": "", "unseen": unseen}
         now = now_ms()
-        made = self._made_now(self._pixeled(carried_into(c.source, image.ref, now, **changes), pixel) for c in rows)
-        saved = self._save_records(made, f"{self._carried_words(made, rows, unseen, present)}{self._left_out(len(hidden), without)}")
+
+        def carried(source: Observation) -> Observation:
+            e = by_ai.get(source.object_id)
+            if e is not None:
+                return found_by(self._continued_as(image, source, e), e)
+            return self._pixeled(carried_into(source, image.ref, now, **changes), pixel)
+
+        made = self._made_now(carried(c.source) for c in rows)
+        count = sum(1 for c in rows if c.source.object_id in by_ai)
+        said = "（AI の位置で）" if count == len(rows) == 1 else f"（うち AI の一致 {count} 件）" if count else ""
+        saved = self._save_records(made, f"{self._carried_words(made, rows, unseen, present)}{said}{self._left_out(len(hidden), without)}")
         return saved or [], gone
 
     @staticmethod

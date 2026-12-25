@@ -159,6 +159,19 @@ def looked_at(ai: Optional[AiOrigin]) -> Optional[AiOrigin]:
     return replace(ai, continuation=CONTINUED) if ai is not None and unlooked(ai) else ai
 
 
+def found_by(record: Any, found: Optional[Any]) -> Any:
+    """
+    A record the form made of an AI result (`found`: its `ai`, and `pixel`, where it is in the image's file, for the place
+    it was found at): with its AI columns. One recorded as not there is not the result's.
+    """
+    if found is None or not record.present or record.unseen:
+        return record
+    record = replace(record, ai=found.ai)
+    if found.pixel and (record.lon, record.lat) == (found.lon, found.lat):
+        record = replace(record, image_file=found.pixel[0], pixel_x=found.pixel[1], pixel_y=found.pixel[2])
+    return record
+
+
 def same_time(a: Optional[int], b: Optional[int]) -> bool:
     """Whether two 検出日時 are of one run: to the second (a database may keep no less); both unknown too."""
     if a is None or b is None:

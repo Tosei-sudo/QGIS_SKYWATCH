@@ -11,7 +11,7 @@ after its window listed them (check_matches, carry_checked). A part of Observati
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from qgis.PyQt.QtCore import QTimer
@@ -24,8 +24,9 @@ except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QAction, QActionGroup
 
 from ...core import time_display
+from ...core.ai_match import AiLook, Row, in_form, look_of, match_of
 from ...core.obs.api import CONTINUED_AT_CHECK, AiMatch, CarryOver, Observation, km_text, origin_label, origin_text, path_of, score_text
-from ..ai_results_feed import BY_HAND, AiResultsFeed
+from ..ai_results_feed import AiResultsFeed
 from ..docks import ask_no, plain_tip
 from ..obs_overlay import AI_COLOR, AI_SURE_COLOR, Mark
 from .overlay import mark_shape
@@ -37,30 +38,6 @@ ROWS_MAX = 300
 #: The choices of 「確信度の下限」 and 「確認不要の確信度」 (another: 数値で指定).
 LEAST_CHOICES = (0.0, 0.3, 0.5, 0.7, 0.8, 0.9)
 SURE_CHOICES = (0.6, 0.7, 0.8, 0.9, 0.95)
-
-
-@dataclass
-class AiLook:
-    """The image's AI results as the dock shows them now (rows: the feed's)."""
-    #: Whether the results are the image's recorded on.
-    on: bool = False
-    #: Whether they can be recorded here (the roles in use, the layer's AI columns).
-    records: bool = False
-    #: The things of the images before and after a result is matched to (surely, or chosen by hand): object id → row.
-    matched: dict[str, int] = field(default_factory=dict)
-    #: Those of them to stand out: matched without asking, by a result as sure as 「確認不要の確信度」 (where the settings
-    #: file has them 継続 in 「点検して完了」: those, `settled`).
-    sure: set[str] = field(default_factory=set)
-    #: Those 「点検して完了」 has 継続 by itself (`aiContinuation.checkScore`).
-    settled: set[str] = field(default_factory=set)
-    #: The things a result may be, not surely: object id → row.
-    maybe: dict[str, int] = field(default_factory=dict)
-    #: The results that are none of the things known, the surest first.
-    new: list[int] = field(default_factory=list)
-    #: The records of the image a result (not recorded) is where: record id → row.
-    seen: dict[str, int] = field(default_factory=dict)
-    #: The things no result is near (「AI 該当なし」): only those of a 大分類 there are results of.
-    none: set[str] = field(default_factory=set)
 
 
 class AiPart:
@@ -209,62 +186,16 @@ class AiPart:
         return look
 
     def _ai_look(self) -> AiLook:
-        look = AiLook()
         feed, book = self.feed, self.book
         image = book.current if book is not None else None
         if feed is None or image is None or feed.withheld or feed.image_id != image.id:
-            return look
-        look.on = True
-        look.records = self.allows("ai_results.import") and not book.ai_missing()
-        taxa = self._once("taxonomy", book.taxonomy)
-        carried = [c.source for c in self._carried_now(book)]
-        there = {o.object_id for o in carried}
-        roots: dict[str, str] = {}
-
-        def root_of(kind: str) -> str:
-            if kind not in roots:
-                roots[kind] = (self.kind_path(kind, taxa) or [""])[0]
-            return roots[kind]
-
-        found: set[str] = set()
-        for row, (_source, r) in enumerate(feed.rows):
-            e = feed.seen(row)
-            if e is None:
-                continue
-            found.add(root_of(e.kind))
-            if r.tag in feed.imported or r.tag in feed.rejected:
-                continue
-            here = feed.recorded.get(row)
-            if here is not None:
-                look.seen.setdefault(here.id, row)
-                continue
-            source = feed.chosen_carry(row)
-            if source is None or source.object_id not in there or source.object_id in look.matched:
-                look.new.append(row)
-                continue
-            look.matched[source.object_id] = row
-            auto = feed.continued[row].pick
-            if auto is None or auto.object_id != source.object_id or r.score is None:
-                continue
-            if look.records and feed.check_score(row) is not None:
-                if feed.settles(row, source):
-                    look.settled.add(source.object_id)
-                    look.sure.add(source.object_id)
-            elif r.score >= feed.sure:
-                look.sure.add(source.object_id)
-        look.new.sort(key=lambda row: -(feed.rows[row][1].score if feed.rows[row][1].score is not None else -1.0))
-        near: dict[str, float] = {}
-        for row in look.new:
-            c = feed.continued.get(row)
-            if c is None or feed.picks.get(feed.rows[row][1].tag) == "":
-                continue  # said to be none of them
-            for o in c.options:
-                if o.object_id in there and o.object_id not in look.matched and o.distance < near.get(o.object_id, float("inf")):
-                    near[o.object_id] = o.distance
-                    look.maybe[o.object_id] = row
-        look.none = {o.object_id for o in carried
-                     if o.object_id not in look.matched and o.object_id not in look.maybe and root_of(o.kind) in found - {""}}
-        return look
+            return AiLook()
+        # (Asked once for each source: there may be thousands of rows.)
+        check = {id(source): feed.check_score(i) for i, source in {id(s): (i, s) for i, (s, _r) in enumerate(feed.rows)}.values()}
+        rows = [Row(r.tag, feed.seen(i), r.score, r.tag in feed.imported or r.tag in feed.rejected, feed.recorded.get(i), feed.continued.get(i),
+                    feed.picks.get(r.tag), check[id(source)]) for i, (source, r) in enumerate(feed.rows)]
+        return look_of(book, rows, [c.source for c in self._carried_now(book)], self._once("taxonomy", book.taxonomy),
+                       self.allows("ai_results.import") and not book.ai_missing(), feed.sure)
 
     def _ai_lists(self) -> bool:
         """Whether the image has AI results (or something they are read from): shown with the records."""
@@ -520,8 +451,8 @@ class AiPart:
             source, e = feed.chosen_carry(row), feed.seen(row)
             if source is None or e is None or source.object_id not in left or source.object_id in out or not feed.settles(row, source):
                 continue
-            r, option = feed.rows[row][1], feed.option(row, source.object_id)
-            out[source.object_id] = AiMatch(source.object_id, source.id, r.tag, source.object_name, source.kind, r.score, option.distance, e.lon, e.lat)
+            r = feed.rows[row][1]
+            out[source.object_id] = match_of(Row(r.tag, e, r.score, continued=feed.continued[row]), source)
         return list(out.values()), ""
 
     def carry_checked(self, image_id: str, matches: Sequence[AiMatch], then: Callable[[], None], failed: Callable[[str], None],
@@ -739,14 +670,7 @@ class AiPart:
         measured again too; that of the thing carried over only where the AI found it (elsewhere: found by the person).
         """
         e = self.form_found
-        if e is None or not self._ai_now().records:
-            return None
-        if e.carry is not None:
-            return e if source is not None and source.object_id == e.carry.object_id and (lon, lat) == (e.lon, e.lat) else None
-        if source is not None:
-            # A 同一候補 chosen in the form.
-            return replace(e, carry=source, ai=replace(e.ai, continuation=BY_HAND))
-        return e
+        return None if e is None or not self._ai_now().records else in_form(e, lon, lat, source)
 
     # ---- the map ---------------------------------------------------------------------------
 
