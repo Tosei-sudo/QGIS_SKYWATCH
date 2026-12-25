@@ -27,6 +27,7 @@ from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest, QSslSocket, QTcp
 
 from ..core import errors
 from ..core.moving import FeedConfig, feed_url
+from .closing import delete_later
 
 
 def _status_code(status: int) -> str:
@@ -116,7 +117,7 @@ class MiniWebSocket(QObject):
         if self.socket is None:
             return
         socket, self.socket = self.socket, None
-        socket.deleteLater()
+        delete_later(socket)
         self.disconnected.emit()
 
     def close(self) -> None:
@@ -129,7 +130,7 @@ class MiniWebSocket(QObject):
             except (TypeError, RuntimeError):
                 pass
             socket.abort()
-            socket.deleteLater()
+            delete_later(socket)
 
     def _send(self, opcode: int, payload: bytes) -> None:
         mask = os.urandom(4)
@@ -333,7 +334,7 @@ class FeedConnection(QObject):
                 return
             self._reply = None
             status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
-            reply.deleteLater()
+            delete_later(reply)
             if self.closed:
                 return
             if status is not None and int(status) >= 400:
@@ -360,7 +361,7 @@ class FeedConnection(QObject):
             if reply is not self._reply:
                 return
             self._reply = None
-            reply.deleteLater()
+            delete_later(reply)
             if self.closed:
                 return
             try:
@@ -405,7 +406,7 @@ class FeedConnection(QObject):
             if reply is not self._reply:
                 return
             self._reply = None
-            reply.deleteLater()
+            delete_later(reply)
             if self.closed:
                 return
             try:
@@ -427,7 +428,7 @@ class FeedConnection(QObject):
         if self._reply is not None:
             reply, self._reply = self._reply, None
             reply.abort()
-            reply.deleteLater()
+            delete_later(reply)
         if self._socket is not None:
             socket, self._socket = self._socket, None
             try:

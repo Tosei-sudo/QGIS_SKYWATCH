@@ -32,6 +32,7 @@ from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, 
 from ..core import time_display
 from ..core import audit, server_clock
 from ..qgis_io import qsettings
+from ..qgis_io.closing import delete_later
 from ..qgis_io.tasks import run_task
 from .docks import plain_label
 from .fit import fit_text
@@ -208,7 +209,7 @@ class AuditKeeper(QObject):
                 pass
         if self.dialog is not None:
             self.dialog.close()
-            self.dialog.deleteLater()
+            delete_later(self.dialog)
             self.dialog = None
         self.record_clocks()
         audit.record("session", "end")

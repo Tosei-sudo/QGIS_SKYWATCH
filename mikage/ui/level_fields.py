@@ -11,6 +11,7 @@ from qgis.PyQt.QtCore import QObject, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QCheckBox, QComboBox, QWidget
 
 from ..core import classification
+from ..qgis_io.closing import delete_later
 from . import theme
 from .docks import plain_tip
 from .flow_layout import FlowLayout
@@ -50,7 +51,7 @@ class LevelFields(QObject):
             self.select.setItemData(self.select.count() - 1, plain_tip(classification.Marking(v).line), Qt.ItemDataRole.ToolTipRole)
         self.select.setCurrentIndex(max(0, self.select.findData(now.level.value) if now is not None else 0))
         while self._row.count():
-            self._row.takeAt(0).widget().deleteLater()
+            delete_later(self._row.takeAt(0).widget())
         self.boxes = {}
         held = {c.value for c in least.categories} if least is not None else set()
         there = now.categories if now is not None else ()

@@ -39,6 +39,7 @@ from qgis.PyQt.QtWidgets import QGraphicsPixmapItem
 from ..core import surround as math
 from . import layer_reach, qsettings
 from .basemap_layer import PROPERTY as BASE_MAP
+from .closing import delete_later
 from .preload import LOG_TAG
 
 #: Used at all (the settings file's `rasterSpeed.surround`, off with the speed settings).
@@ -375,7 +376,7 @@ class SurroundDraw(QObject):
     def _stop_all(self) -> None:
         for surround in self.surrounds:
             surround.stop()
-            surround.deleteLater()
+            delete_later(surround)
         self.surrounds = []
 
     def stop(self) -> None:

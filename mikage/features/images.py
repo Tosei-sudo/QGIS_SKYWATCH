@@ -16,6 +16,7 @@ except ImportError:  # Qt5
 
 from ..core.errors import Failed
 from ..qgis_io.catalog_io import FEATURE
+from ..qgis_io.closing import delete_later
 from ..qgis_io.external_apps_io import hand_over, layer_file
 from ..qgis_io.external_auto import ExternalLink
 from ..qgis_io.interests_io import InterestBook
@@ -261,7 +262,7 @@ class Images(Feature):
         """「ENVI で開く」 (one program) or 「外部ソフトで開く ▸ ENVI・…」 in every raster layer's right-click menu."""
         for action in self.layer_external:
             self.iface.removeCustomActionForLayerType(action)
-            action.deleteLater()
+            delete_later(action)
         self.layer_external = []
         for app in apps:
             action = QAction(external_ui.one_text(app) if len(apps) == 1 else app.label, self.window())
@@ -438,7 +439,7 @@ class Images(Feature):
         self.layer_external = []
         if self.external_link is not None:
             self.external_link.close_down()
-            self.external_link.deleteLater()
+            delete_later(self.external_link)
             self.external_link = None
         if host.similar_action is not None:
             disconnect(QgsProject.instance().layersAdded, self._layers_added)
@@ -453,12 +454,12 @@ class Images(Feature):
         self.host.join_rules_dialog = None
         area_list_dialog.forget()
         if self.host.area_lists is not None:
-            self.host.area_lists.deleteLater()
+            delete_later(self.host.area_lists)
             self.host.area_lists = None
         if self.host.interests is not None:
-            self.host.interests.deleteLater()
+            delete_later(self.host.interests)
             self.host.interests = None
         if self.host.org_areas is not None:
-            self.host.org_areas.deleteLater()
+            delete_later(self.host.org_areas)
             self.host.org_areas = None
 

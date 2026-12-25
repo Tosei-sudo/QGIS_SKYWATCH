@@ -30,6 +30,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..qgis_io.tasks import error_text
 from .fit import fit_text
@@ -526,9 +527,9 @@ class Tutorial(QObject):
         self.frame.show_rect(None)
         try:
             self.guide.close()
-            self.guide.deleteLater()
+            delete_later(self.guide)
             self.frame.close()
-            self.frame.deleteLater()
+            delete_later(self.frame)
         except RuntimeError:
             pass
         self.ended.emit(self.course.key, self.finished)

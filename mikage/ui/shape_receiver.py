@@ -25,6 +25,7 @@ from ..core.link_shapes import read_link_shapes
 from ..core.shape_receiver import (
     MAX_CONNECTIONS, READ_TIMEOUT_MS, HttpError, ReceiverSettings, Response, Sender, handle, json_response, parse_request,
 )
+from ..qgis_io.closing import delete_later
 from ..qgis_io.link_shapes_io import add_layers, layers_of_shapes, zoom_to
 from ..qgis_io.preload import LOG_TAG
 from .docks import plain_tip
@@ -88,7 +89,7 @@ class ShapeReceiver(QObject):
                 p=settings.port), "E110")
             QgsMessageLog.logMessage(self.tr("外部から図形を受け取る: ") + f"{self.problem}（{server.errorString()}）", LOG_TAG,
                                      Qgis.MessageLevel.Info, notifyUser=False)
-            server.deleteLater()
+            delete_later(server)
             return False
         server.newConnection.connect(self._new_connection)
         self.server = server
@@ -107,7 +108,7 @@ class ShapeReceiver(QObject):
             except (TypeError, RuntimeError):
                 pass
             self.server.close()
-            self.server.deleteLater()
+            delete_later(self.server)
             self.server = None
         self.settings = None
         self.problem = ""
@@ -130,7 +131,7 @@ class ShapeReceiver(QObject):
                 break
             if len(self._connections) >= MAX_CONNECTIONS or not socket.peerAddress().isLoopback():
                 socket.abort()
-                socket.deleteLater()
+                delete_later(socket)
                 continue
             timer = QTimer(self)
             timer.setSingleShot(True)
@@ -163,7 +164,7 @@ class ShapeReceiver(QObject):
         entry = self._connections.pop(socket, None)
         if entry is not None:
             entry[1].stop()
-            entry[1].deleteLater()
+            delete_later(entry[1])
         try:
             socket.readyRead.disconnect()
         except (TypeError, RuntimeError):
@@ -172,17 +173,17 @@ class ShapeReceiver(QObject):
         socket.write(response.to_bytes())
         socket.disconnectFromHost()
         if socket.state() == QTcpSocket.SocketState.UnconnectedState:
-            socket.deleteLater()
+            delete_later(socket)
 
     def _drop(self, socket: QTcpSocket, closing: bool = False) -> None:
         entry = self._connections.pop(socket, None)
         if entry is None:
             return
         entry[1].stop()
-        entry[1].deleteLater()
+        delete_later(entry[1])
         if not closing:
             socket.abort()
-        socket.deleteLater()
+        delete_later(socket)
 
     # --- The shapes ----------------------------------------------------------------------------------------
 

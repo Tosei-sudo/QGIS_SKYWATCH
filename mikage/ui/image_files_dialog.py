@@ -16,6 +16,7 @@ from qgis.PyQt.QtWidgets import (
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from .docks import name_cancel, plain_tip
 from .fit import fit_text
 
@@ -131,5 +132,5 @@ def choose_image_files(parent: Optional[QWidget], record, files: list[str], more
     """The images of a record the person chose to open; None when cancelled."""
     dialog = ImageFilesDialog(record.id, files, more, parent)
     chosen = dialog.chosen() if dialog.exec() == QDialog.DialogCode.Accepted else None
-    dialog.deleteLater()
+    delete_later(dialog)
     return chosen

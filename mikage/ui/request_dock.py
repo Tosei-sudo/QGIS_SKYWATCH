@@ -42,6 +42,7 @@ from ..core.request.api import code_text, field_roles, request_of_row, row_probl
 from ..core.request.api import (RequestStoreConfig, new_request_id, waiting_ids)
 from ..core.request.api import from_area, previous_for
 from ..core.request.api import FOLLOW_CHANGED, FOLLOW_SKIP, FOLLOW_UPDATE, follow_area, follows
+from ..qgis_io.closing import delete_later
 from ..qgis_io.geometry import fit_map
 from ..qgis_io.org_areas_io import LAYER_PROPERTY as ORG_LAYER_PROPERTY
 from ..qgis_io.request_layers import layer_rows, requests_layer
@@ -1174,7 +1175,7 @@ class RequestDock(PluginDock):
                                     tip=self.tr("空欄でチームなし")))
         dialog = BulkEditDialog(self.tr("撮像依頼の一括編集"), self.tr("選んだ依頼 {n} 件").format(n=len(chosen)), fields, self)
         dialog.accepted.connect(lambda: self.apply_bulk(chosen, RequestChange(**group_value(dialog.values()))))
-        dialog.finished.connect(lambda _r: dialog.deleteLater())
+        dialog.finished.connect(lambda _r: delete_later(dialog))
         dialog.open()
         return dialog
 
@@ -1248,7 +1249,7 @@ class RequestDock(PluginDock):
         def gone(_result) -> None:
             if self.import_dialog is dialog:
                 self.import_dialog = None
-            dialog.deleteLater()
+            delete_later(dialog)
 
         dialog.accepted.connect(chosen)
         dialog.finished.connect(gone)
@@ -1490,6 +1491,6 @@ class RequestDock(PluginDock):
         """Closes the form and takes the areas off the map (when the plugin is unloaded)."""
         if self.form is not None:
             self.form.close()
-            self.form.deleteLater()
+            delete_later(self.form)
         self.form = None
         self.overlay.remove()

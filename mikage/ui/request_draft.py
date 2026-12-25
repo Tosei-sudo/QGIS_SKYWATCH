@@ -31,6 +31,7 @@ from qgis.PyQt.QtWidgets import (
     QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core.named_areas import settings_for as named_area_settings
 from ..core.obs.api import load_named_areas, settings_for
@@ -165,7 +166,7 @@ class DraftPanel(ProposalPanel):
             while layout.count():
                 w = layout.takeAt(0).widget()
                 if w is not None:
-                    w.deleteLater()
+                    delete_later(w)
         self.checks, self.rows = {}, []
 
     def offer_draft(self, draft: RequestDraft, rows: list[_AreaRow], notes: Sequence[str], seconds: float = 0.0,

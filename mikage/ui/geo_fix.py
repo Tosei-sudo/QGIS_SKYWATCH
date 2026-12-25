@@ -31,6 +31,7 @@ from qgis.PyQt.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import time_display
 from ..core.geo_fix import MAX_POINTS, GeoFix, TiePoint, compass, kind_name
@@ -746,7 +747,7 @@ class LayerFix(QObject):
                 pass
         self.tool.close()
         if self.panel is not None:
-            self.panel.deleteLater()
+            delete_later(self.panel)
             self.panel = None
 
     def deleteLater(self) -> None:  # noqa: N802 (Qt's name; features.base.close calls it)

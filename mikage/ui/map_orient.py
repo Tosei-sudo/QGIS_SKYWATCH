@@ -47,6 +47,7 @@ from qgis.PyQt.QtGui import QColor, QPainter, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import QToolButton
 
 from ..core.map_view import ORIENTATION_LABELS, bearing_up, rotation_for, turned_text
+from ..qgis_io.closing import delete_later
 from ..qgis_io.geometry import WGS84
 from ..qgis_io.listed_layers import STORE_PROPERTY, listed_image_of
 from ..qgis_io.map_view_io import centre_of, crs_for, directions_of, fitted_extent, grid_bearing
@@ -199,7 +200,7 @@ class MapOrienter(QObject):
                 pass
         try:
             self.canvas.removeEventFilter(self.arrow)
-            self.arrow.deleteLater()
+            delete_later(self.arrow)
         except RuntimeError:
             pass
 
@@ -296,7 +297,7 @@ class MapOrienter(QObject):
         try:
             for old in self.canvas.findChildren(QObject, HANDED_OVER):
                 old.setObjectName("")
-                old.deleteLater()
+                delete_later(old)
             keeper = QObject(self.canvas)
             keeper.setObjectName(HANDED_OVER)
             keeper.setProperty("kept", kept)
@@ -335,7 +336,7 @@ class MapOrienter(QObject):
         for keeper in keepers:
             kept = keeper.property("kept")
             keeper.setObjectName("")
-            keeper.deleteLater()
+            delete_later(keeper)
             try:
                 self._take(kept)
             except Exception:  # noqa: BLE001 (another version's, read as it may be: never keeps the plugin from starting)

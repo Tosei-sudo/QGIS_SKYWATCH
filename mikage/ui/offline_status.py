@@ -18,6 +18,7 @@ from qgis.core import Qgis, QgsMessageLog
 from qgis.PyQt.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox, QToolButton, QWidget
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import time_display
 from ..core import audit
@@ -389,7 +390,7 @@ class OfflineController(QObject):
             self.iface.mainWindow().statusBar().removeWidget(self.button)
         except (AttributeError, RuntimeError):
             pass
-        self.button.deleteLater()
+        delete_later(self.button)
 
 
 __all__ = ["OfflineController", "KINDS", "ask_upload", "ask_discard", "counts_text"]

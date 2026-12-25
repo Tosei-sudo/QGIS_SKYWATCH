@@ -37,6 +37,7 @@ from qgis.PyQt.QtWidgets import (
     QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import audit, classification, errors
 from ..core.catalog.api import record_of
@@ -675,7 +676,7 @@ class EventsDock(PluginDock):
                                                         new=shown is None if new is None else new))
 
         form.saver = saver
-        form.finished.connect(lambda _r: form.deleteLater())
+        form.finished.connect(lambda _r: delete_later(form))
         form.open()
         self.form = form
         return form

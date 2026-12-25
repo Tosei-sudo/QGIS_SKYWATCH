@@ -19,6 +19,7 @@ from ..core.plan.api import ONGOING, OVERDUE, PLANNED
 from ..core.plan.api import SatelliteSpec
 from ..core.plan.api import Group, Listed, SatelliteChoice, facts_of, is_old, label_of, source_text, tle_age_days
 from ..core.plan.api import js_round
+from ..qgis_io.closing import delete_later
 from .last_inputs import checked_satellites, keep_checked_satellites
 from .docks import plain_tip
 
@@ -216,7 +217,7 @@ class SatelliteTree(QWidget):
         while self.modes.count():
             w = self.modes.takeAt(0).widget()
             if w:
-                w.deleteLater()
+                delete_later(w)
         self._mode_boxes = []
         names = self.choice.mode_names()
         if not names:

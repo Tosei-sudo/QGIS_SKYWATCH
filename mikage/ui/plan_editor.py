@@ -42,6 +42,7 @@ try:  # Qt 6 moved QShortcut
 except ImportError:
     from qgis.PyQt.QtWidgets import QShortcut
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core.obs.api import (
     PART_SHAPES, PLAN_LIMIT, PLAN_TEMPLATES, PartDef, PartValue, Plan, PlanDiff, copied_part, end_names, new_part_id, parts_on_rail, plan_diff,
@@ -1332,7 +1333,7 @@ class PlanEditorDialog(QDialog):
         while self.colors_layout.count():
             item = self.colors_layout.takeAt(0)
             if item.widget() is not None:
-                item.widget().deleteLater()
+                delete_later(item.widget())
 
     def _render_colors(self, part: PartDef) -> None:
         self._clear_colors()

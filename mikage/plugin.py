@@ -32,6 +32,7 @@ from .plugin_api import PluginApi  # noqa: F401 (scripts and tests import it fro
 from .processing_provider import analysis_algorithm, append_algorithm, cloud_algorithm, detect_algorithm
 from .processing_provider.provider import SatObsProvider
 from .qgis_io import cog_io, crash_log, local_copy_io, map_tools, network, overview_repair, overviews_io, tasks
+from .qgis_io.closing import delete_later
 from .qgis_io.context import PluginContext
 from .qgis_io.geometry import to_wgs84
 from .qgis_io.preload import LOG_TAG, Preloader
@@ -746,7 +747,7 @@ class MikagePlugin:
                 disconnect(self.context.configChanged, self._config_read_for_preload)
             disconnect(getattr(self.iface, "initializationCompleted", None), self._qgis_ready)
             disconnect(getattr(self.iface, "initializationCompleted", None), self._restore_views)
-            self.preloader.deleteLater()
+            delete_later(self.preloader)
             self.preloader = None
         if self.shortcuts is not None:
             self.shortcuts.unload()
@@ -778,7 +779,7 @@ class MikagePlugin:
         tasks.restore_collection()
         if self.stall_watch is not None:
             self.stall_watch.stop()
-            self.stall_watch.deleteLater()
+            delete_later(self.stall_watch)
             self.stall_watch = None
         disconnect(QCoreApplication.instance().aboutToQuit, self._qgis_closes)
         crash_log.stop(self._quitting)
@@ -797,7 +798,7 @@ class MikagePlugin:
             self._menu_separator = None
         for menu in self._submenus:
             self.iface.removePluginMenu(menu_name(), menu.menuAction())
-            menu.deleteLater()
+            delete_later(menu)
         self._submenus, self._menu_top, self._menu_entries = [], [], []
         self._entry_titles = {}
         self.toolbar_buttons = None
@@ -806,7 +807,7 @@ class MikagePlugin:
             if hasattr(dock, "close_down"):
                 dock.close_down()
             self.iface.removeDockWidget(dock)
-            dock.deleteLater()
+            delete_later(dock)
         self.docks = {}
         for feature in features:
             feature.unload_after_docks()
@@ -814,20 +815,20 @@ class MikagePlugin:
         # would still answer the map's clicks (qgis_io/map_tools.py).
         map_tools.leave(self.iface.mapCanvas())
         if self.role_keeper is not None:
-            self.role_keeper.deleteLater()
+            delete_later(self.role_keeper)
             self.role_keeper = None
         if self.toolbar is not None:
-            self.toolbar.deleteLater()
+            delete_later(self.toolbar)
             self.toolbar = None
         if self.audit is not None:
             self.audit.unload()
             self.audit = None
         if self.feature_use is not None:
-            self.feature_use.deleteLater()
+            delete_later(self.feature_use)
             self.feature_use = None
         if self.context is not None:
             self.context.close()
-            self.context.deleteLater()
+            delete_later(self.context)
             self.context = None
         # Last: the request threads kept with their connections end (the tasks that used them were cancelled above).
         network.close_lines()

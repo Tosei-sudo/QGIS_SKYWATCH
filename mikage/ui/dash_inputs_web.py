@@ -22,6 +22,7 @@ from typing import Any, Callable, Optional, Sequence
 from ..core import edit_stamp
 from ..core.dash_inputs import Inputs
 from ..core.dash_inputs.common import AreaPart, InputError
+from ..qgis_io.closing import delete_later
 from ..qgis_io.reviews_io import choices_of, whole_unseen
 from .feed_web import MainThread, bring_to_front
 
@@ -95,7 +96,7 @@ class DashInputsWeb:
     def close_down(self) -> None:
         """The plugin unloaded (the page's server stops with features/analysis.py)."""
         self.ports = None
-        self.main.deleteLater()
+        delete_later(self.main)
 
     def dock(self) -> Any:
         """観測記録's dock (None without)."""

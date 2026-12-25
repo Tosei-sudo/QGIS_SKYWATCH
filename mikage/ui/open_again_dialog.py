@@ -20,6 +20,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core import time_display
 from ..core.catalog.api import OpenedImage
+from ..qgis_io.closing import delete_later
 from .docks import plain_label
 from .fit import fit_text
 
@@ -135,4 +136,4 @@ def ask_open_again(parent: Optional[QWidget], entry: OpenedImage) -> Union[None,
             return None
         return dialog.answer
     finally:
-        dialog.deleteLater()
+        delete_later(dialog)

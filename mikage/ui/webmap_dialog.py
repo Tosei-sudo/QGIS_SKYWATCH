@@ -28,6 +28,7 @@ from ..core.webmap import (
     DEFAULT_PORTAL, MAX_WEBMAP_READ, SaveResult, WebMapItemRef, item_extent, item_page, parse_item_input, plan_web_map, portal_root,
 )
 from ..qgis_io import qsettings, settings
+from ..qgis_io.closing import delete_later
 from ..qgis_io.tasks import error_text, run_task
 from ..qgis_io.webmap_io import (
     add_opened, auth_with_portal, fetch_web_map, open_plan, project_web_map, save_to_portal, view_in_degrees,
@@ -452,4 +453,4 @@ class WebMapDialogs(QObject):
             self.task.cancel()
         for dialog in (self.open_dialog, self.save_dialog):
             dialog.close()
-            dialog.deleteLater()
+            delete_later(dialog)

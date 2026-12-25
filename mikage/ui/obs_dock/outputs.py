@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import QFileDialog
 
 from ...core import classification
 from ...core.obs.api import csv_file_name, observations_csv, now_ms, Observation, observation_layers, nest
+from ...qgis_io.closing import delete_later
 from ...qgis_io.obs_layers import observation_memory_layer
 from ...qgis_io.tasks import error_text
 from ..docks import save_text
@@ -331,7 +332,7 @@ class OutputsPart:
         menu = QMenu(self)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         if not self._fill_reference_menu(menu):
-            menu.deleteLater()
+            delete_later(menu)
             return None
         anchor = self.chosen_more_button
         menu.popup(at if at is not None else anchor.mapToGlobal(QPoint(0, anchor.height())))

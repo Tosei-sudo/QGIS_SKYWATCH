@@ -24,6 +24,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core.layer_templates import (
     BUILTIN_TEMPLATES, GEOMETRY_NAMES, TYPE_NAMES, FieldDesign, LayerTemplate, copy_template, design_fields, summary,
@@ -438,7 +439,7 @@ class ScratchDialogHook(QObject):
         rows, self._rows = self._rows, []
         for row in rows:
             if not sip.isdeleted(row):
-                row.deleteLater()
+                delete_later(row)
 
     def _focus(self, _old, new) -> None:
         if new is None:
@@ -481,7 +482,7 @@ class ScratchDialogHook(QObject):
             else:
                 layout.insertWidget(0, row)
         except Exception:  # noqa: BLE001 (QGIS's dialog may change; the row is a convenience)
-            row.deleteLater()
+            delete_later(row)
             return None
         # (the rows of dialogs closed since are gone with them)
         self._rows = [r for r in self._rows if not sip.isdeleted(r)] + [row]

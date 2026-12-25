@@ -45,6 +45,7 @@ from ..core.catalog.api import CatalogRecord, catalog_info, record_of, sensor_vi
 from ..core.catalog.api import areas_of
 from ..core.util import is_number, ms_of
 from . import settings
+from .closing import delete_later
 from .prefs import images as image_prefs
 from .obs_images import CATALOG_URL, IMAGE_FILE, IMAGE_ID, LEVEL, SATELLITE, SCENE_ID, file_name, image_layer, image_path
 from . import image_group, local_copy_io
@@ -326,7 +327,7 @@ def scan_folder(folder: str, patterns: Sequence[str], find: Callable[..., Folder
     finally:
         if dialog is not None:
             dialog.close()
-            dialog.deleteLater()
+            delete_later(dialog)
     if "error" in result:
         raise result["error"]
     found = result["found"]

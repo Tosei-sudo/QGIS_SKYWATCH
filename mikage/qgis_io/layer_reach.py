@@ -34,6 +34,7 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
 
 from .calm_cancel import CalmProjector, ear, heard_here, keep, may_be_lost
+from .closing import delete_later
 from .preload import LOG_TAG
 from .raster_block import new_block
 
@@ -396,5 +397,5 @@ class LayerReach(QObject):
                 canvas.destroyed.disconnect(gone)
             except (AttributeError, RuntimeError, TypeError):
                 pass
-            reach.deleteLater()
+            delete_later(reach)
         self.canvases = []

@@ -14,6 +14,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core import classification, edition, errors
 from ..qgis_io import browser_io, settings
+from ..qgis_io.closing import delete_later
 from ..qgis_io.users_io import recorder_keeper_of, team_keeper_of
 from ..ui import error_help, first_setup
 from ..ui.dock_layouts import DockLayoutMenu
@@ -123,7 +124,7 @@ class Platform(Feature):
                     obs.set_observer(settings.recorder_shown())
         finally:
             # Made anew each time: the closed one goes, with its auth lists (#87).
-            dialog.deleteLater()
+            delete_later(dialog)
 
     def _config_problems(self) -> None:
         """「設定ファイルの問題 n 件」 in the message bar after a read that found any (the list is in 「設定…」)."""
@@ -243,7 +244,7 @@ class Platform(Feature):
         if self.context is None:  # unloaded meanwhile
             return None
         if host.setup_dialog is not None:
-            host.setup_dialog.deleteLater()
+            delete_later(host.setup_dialog)
         host.setup_dialog = first_setup.FirstSetupDialog(
             self.window(), lambda: host.allowed_docks(), first=first,
             observation_dock=host.ports.observations, coordinates=lambda: host.coordinates,
@@ -264,7 +265,7 @@ class Platform(Feature):
         if self.context is None:
             return None
         if host.toolbar_dialog is not None:
-            host.toolbar_dialog.deleteLater()
+            delete_later(host.toolbar_dialog)
         host.toolbar_dialog = ToolbarButtonsDialog(host.toolbar_buttons, self.window())
         host.toolbar_dialog.open()
         return host.toolbar_dialog
@@ -281,7 +282,7 @@ class Platform(Feature):
             self.level_marks = None
         if self._bar_help is not None:
             self._bar_help.unload()
-            self._bar_help.deleteLater()
+            delete_later(self._bar_help)
             self._bar_help = None
         close(host.help_dialog)
         host.help_dialog = None
@@ -302,5 +303,5 @@ class Platform(Feature):
         close(host.health_dialog)
         host.health_dialog = None
         if host.dock_layouts is not None:
-            host.dock_layouts.deleteLater()
+            delete_later(host.dock_layouts)
             host.dock_layouts = None

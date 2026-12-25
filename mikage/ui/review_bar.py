@@ -14,6 +14,7 @@ from typing import Callable, Optional
 from qgis.PyQt.QtCore import pyqtSignal
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core.image_reviews import BAD, COLORS, GOOD, PART, ImageReview, counts_of, lines_of, load_reviews, summary_text
 from ..qgis_io.reviews_io import footprint_of
@@ -159,7 +160,7 @@ class ReviewBar(QWidget):
     def _closed(self, dialog) -> None:
         if self.dialog is dialog:
             self.dialog = None
-            dialog.deleteLater()
+            delete_later(dialog)
         self.render()
 
     def _saved(self, image_id: str, rows: list) -> None:

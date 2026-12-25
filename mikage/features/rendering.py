@@ -18,6 +18,7 @@ from ..qgis_io import (
     coarser_level, cog_io, complex_sar, draw_threads, fast_draw, image_draw, lagrange, layer_reach, local_copy_io, overviews_io,
     placement_io, raster_speed, reconnect, smooth_read, surround, warp_draw,
 )
+from ..qgis_io.closing import delete_later
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
 from .base import Feature, disconnect, tr
@@ -196,10 +197,10 @@ class Rendering(Feature):
             try:
                 dialog.exec()
             finally:
-                dialog.deleteLater()
+                delete_later(dialog)
             return None
         if self.raster_dialog is not None:
-            self.raster_dialog.deleteLater()
+            delete_later(self.raster_dialog)
         self.raster_dialog = RasterSpeedDialog(lambda: context.config.raster_speed, self._map_canvases, self.window(),
                                                self.fast_draw, self.follow_speed, self.surround)
         self.raster_dialog.show()
@@ -281,35 +282,35 @@ class Rendering(Feature):
         disconnect(self.context.configChanged, self._raster_speed_changed)
         if self.raster_dialog is not None:
             self.raster_dialog.close()
-            self.raster_dialog.deleteLater()
+            delete_later(self.raster_dialog)
             self.raster_dialog = None
         # (Its drawings read the layers through the renderers below: they end first.)
         if self.surround is not None:
             self.surround.stop()
-            self.surround.deleteLater()
+            delete_later(self.surround)
             self.surround = None
         # QGIS's own renderers back on the layers (the plugin's code goes with it).
         if self.fast_draw is not None:
             self.fast_draw.stop()
-            self.fast_draw.deleteLater()
+            delete_later(self.fast_draw)
             self.fast_draw = None
         if self.warp_draw is not None:
             from ..qgis_io.overview_repair import repair
             disconnect(repair.switching, self.warp_draw.let_go)
             self.warp_draw.stop()
-            self.warp_draw.deleteLater()
+            delete_later(self.warp_draw)
             self.warp_draw = None
         if self.smooth_read is not None:
             from ..qgis_io.overview_repair import repair
             disconnect(repair.switching, self.smooth_read.let_go)
             self.smooth_read.stop()
-            self.smooth_read.deleteLater()
+            delete_later(self.smooth_read)
             self.smooth_read = None
         if self.reconnect is not None:
             from ..qgis_io.overview_repair import repair
             disconnect(repair.switching, self.reconnect.let_go)
             self.reconnect.stop()
-            self.reconnect.deleteLater()
+            delete_later(self.reconnect)
             self.reconnect = None
         # (The catalog's image layers left are drawn by QGIS from here on.)
         image_draw.set_on(False, False)
@@ -319,13 +320,13 @@ class Rendering(Feature):
         disconnect(QgsProject.instance().writeMapLayer, self._layer_written)
         if self.draw_watch is not None:
             self.draw_watch.stop()
-            self.draw_watch.deleteLater()
+            delete_later(self.draw_watch)
             self.draw_watch = None
         if self.draw_threads is not None:
             self.draw_threads.stop()
-            self.draw_threads.deleteLater()
+            delete_later(self.draw_threads)
             self.draw_threads = None
         if self.layer_reach is not None:
             self.layer_reach.stop()
-            self.layer_reach.deleteLater()
+            delete_later(self.layer_reach)
             self.layer_reach = None

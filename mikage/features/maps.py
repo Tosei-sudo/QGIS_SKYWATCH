@@ -11,6 +11,7 @@ try:  # Qt6
 except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction
 
+from ..qgis_io.closing import delete_later
 from ..ui import command_runs as runs
 from ..ui.append_dialog import AppendDialog
 from ..ui.basemap_switch import BaseMapSwitch
@@ -110,14 +111,14 @@ class Maps(Feature):
             host.append_dialog = None
         if host.webmaps is not None:
             host.webmaps.close()
-            host.webmaps.deleteLater()
+            delete_later(host.webmaps)
             host.webmaps = None
         if host.base_maps is not None:
             host.base_maps.close()
             host.base_maps = None
         if host.scratch_hook is not None:
             host.scratch_hook.close_down()
-            host.scratch_hook.deleteLater()
+            delete_later(host.scratch_hook)
             host.scratch_hook = None
         if host.new_layer_action is not None and hasattr(self.iface, "newLayerMenu") and self.iface.newLayerMenu() is not None:
             self.iface.newLayerMenu().removeAction(host.new_layer_action)

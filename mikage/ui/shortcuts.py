@@ -23,6 +23,8 @@ try:  # Qt 6
 except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QAction, QShortcut
 
+from ..qgis_io.closing import delete_later
+
 #: Every object name (QGIS's settings key for the key chosen) starts with this.
 PREFIX = "SatObsKey"
 
@@ -160,7 +162,7 @@ class Shortcuts:
                 except (RuntimeError, TypeError):
                     pass
             window.removeAction(action)
-            action.deleteLater()
+            delete_later(action)
         self.actions.clear()
         unload_dock_keys()
 

@@ -37,6 +37,7 @@ from ...core.obs.api import (
     same_person,
 )
 from ...core.obs.api import DONE, areas_at, reviews as review_model
+from ...qgis_io.closing import delete_later
 from ...qgis_io.geometry import from_wgs84
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
@@ -236,7 +237,7 @@ class OwnershipPart:
         if again is not None:
             dialog.accepted.connect(lambda: QTimer.singleShot(0, again))
         dialog.finished.connect(lambda _r: setattr(self, "_open_work", None) if getattr(self, "_open_work", None) is dialog else None)
-        dialog.finished.connect(lambda _r: dialog.deleteLater())  # (one for every image otherwise stays with the dock)
+        dialog.finished.connect(lambda _r: delete_later(dialog))  # (one for every image otherwise stays with the dock)
         dialog.open()
         self._read_for(rows, dialog)
         return dialog
@@ -474,7 +475,7 @@ class OwnershipPart:
         dialog.accepted.connect(lambda: self.pass_check(x, dialog.settled, dialog.note, then, cancelled, look_only))
         dialog.rejected.connect(lambda: cancelled() if cancelled else None)
         dialog.finished.connect(lambda _r: setattr(self, "_check_dialog", None) if getattr(self, "_check_dialog", None) is dialog else None)
-        dialog.finished.connect(lambda _r: dialog.deleteLater())  # (one for every image otherwise stays with the dock)
+        dialog.finished.connect(lambda _r: delete_later(dialog))  # (one for every image otherwise stays with the dock)
         dialog.open()
         if not result.findings:
             self.say(self.tr("{name}: 注意なし").format(name=x.label))

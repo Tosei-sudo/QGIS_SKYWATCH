@@ -22,6 +22,7 @@ from typing import Callable, Optional, Sequence
 from qgis.PyQt.QtCore import QSize, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QFrame, QGridLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core.obs.api import children_of, kind_of, level_name, path_of
 from ..qgis_io.prefs import observations as obs_prefs
@@ -170,7 +171,7 @@ class KindLevels(QWidget):
             # so a showing Qt still has queued does not make it a window of its own.
             self.box.hide()
             self.box.setParent(None)
-            self.box.deleteLater()
+            delete_later(self.box)
         self.box = QWidget()
         self.grid = QGridLayout(self.box)
         self.grid.setContentsMargins(0, 0, 0, 0)
@@ -237,7 +238,7 @@ class KindLevels(QWidget):
         for text in texts:
             probe.setText(f"{text}:")
             width = max(width, probe.sizeHint().width())
-        probe.deleteLater()
+        delete_later(probe)
         self.caption_room = width
 
     def _line_up(self) -> None:

@@ -26,6 +26,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from .fit import fit_text
 from .map_band import MapBand
@@ -119,7 +120,7 @@ class TitleMarks(QObject):
                     w.setWindowTitle(title[:-len(DOCK_MARK)])
             except RuntimeError:  # (a dock deleted meanwhile)
                 pass
-        self.deleteLater()
+        delete_later(self)
 
 
 def _bullets(lines: Sequence[str]) -> QLabel:

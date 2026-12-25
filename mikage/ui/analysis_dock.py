@@ -51,6 +51,7 @@ from ..core.analysis import (
 from ..core.esri import EsriError
 from ..processing_provider import analysis_algorithm
 from ..qgis_io import analysis_io
+from ..qgis_io.closing import delete_later
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock, ask_no, plain_tip
 from .flow_layout import FlowLayout
@@ -463,7 +464,7 @@ class AnalysisDock(PluginDock):
     def remove_join(self, row: dict) -> None:
         if row in self.join_rows:
             self.join_rows.remove(row)
-            row["widget"].deleteLater()
+            delete_later(row["widget"])
             self._builder_changed()
 
     def add_figure(self, figure: Optional[Figure] = None) -> None:
@@ -497,7 +498,7 @@ class AnalysisDock(PluginDock):
     def remove_figure(self, row: dict) -> None:
         if row in self.figure_rows:
             self.figure_rows.remove(row)
-            row["widget"].deleteLater()
+            delete_later(row["widget"])
             self._builder_changed()
 
     def _group_changed(self, item: QListWidgetItem) -> None:
@@ -590,9 +591,9 @@ class AnalysisDock(PluginDock):
         self._building = True
         try:
             for r in list(self.join_rows):
-                r["widget"].deleteLater()
+                delete_later(r["widget"])
             for r in list(self.figure_rows):
-                r["widget"].deleteLater()
+                delete_later(r["widget"])
             self.join_rows, self.figure_rows = [], []
             i = self.base.findData(b.table)
             if i < 0 and b.table:
