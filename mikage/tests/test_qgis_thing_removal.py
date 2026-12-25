@@ -182,3 +182,15 @@ def test_the_message_and_its_undo_go_when_the_plugin_stops(plugin, monkeypatch):
     p.unload()
     monkeypatch.setattr(p, "unload", lambda: None)
     assert [b.text() for w in bar.items() for b in w.findChildren(QPushButton)] == []
+
+
+def test_undone_after_the_settings_were_read_again_says_where_they_are_restored(plugin, monkeypatch):
+    """The message still there once the store was read again (設定…, another 保存先): its 「元に戻す」 did nothing, and said nothing."""
+    p, iface, dock, layers, _ = plugin
+    ids = _recorded(dock)
+    _asked(monkeypatch, True)
+    dock.remove_things([ids["さざなみ"]])
+    [button] = [b for w in iface.messageBar().items() for b in w.findChildren(QPushButton) if b.text() == "元に戻す"]
+    dock.reset_stores()
+    button.click()
+    assert dock.status.text().startswith("保存先を変えたか設定を読み直したため、元に戻すのは不可。「削除済みも表示」")

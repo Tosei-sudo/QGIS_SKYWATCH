@@ -6,6 +6,7 @@ To update it after changing the plugin:
 
     python3 -m mikage.tests.test_config_builder
 """
+import glob
 import json
 import os
 import re
@@ -230,6 +231,57 @@ def test_every_key_has_a_page():
 
     for key in KEYS:
         assert re.search(r'\{ key: "%s",' % key, text), f"{key} の画面なし"
+
+
+#: Enough of a page for the tool's script to load in node: every element, and whatever is asked of it, is an `any()`.
+PAGE = """
+const any = () => { const own = {}; return new Proxy(function () {}, {
+  get: (_t, k) => (k === Symbol.toPrimitive ? () => "" : k === Symbol.iterator ? () => [][Symbol.iterator]() : k in own ? own[k] : (own[k] = any())),
+  set: (_t, k, v) => ((own[k] = v), true), apply: () => any(), construct: () => any() }); };
+const [constants, script, given] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const document = { getElementById: (id) => (id === "plugin-constants" ? { textContent: constants } : any()), createElement: any, addEventListener: any };
+const localStorage = { getItem: () => null, setItem: () => {} }, location = { hash: "" }, window = any();
+eval(script + `;console.log(JSON.stringify(given.map((c) => { state = c; return check().filter((x) => !x.warn).map((x) => x.text); })));`);
+"""
+
+
+def documented_settings() -> list[tuple[str, dict]]:
+    """The settings the documents show (a whole file, or `"key": …` of one), with where."""
+    from mikage.core.config import KEYS, load_jsonc
+
+    root = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    out = []
+    for path in [os.path.join(root, "README.md"), *sorted(glob.glob(os.path.join(root, "docs", "**", "*.md"), recursive=True))]:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        for m in re.finditer(r"```jsonc?\n(.*?)```", text, re.S):
+            for block in (m.group(1), "{" + m.group(1) + "\n}"):
+                try:
+                    value = load_jsonc(block)
+                except ValueError:
+                    continue
+                if isinstance(value, dict) and set(value) & set(KEYS):
+                    out.append((f"{os.path.relpath(path, root)}:{text[:m.start()].count(chr(10)) + 1}", value))
+                break
+    return out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node only here")
+def test_settings_the_plugin_reads_are_no_problem_here():
+    from mikage.core.config import parse_config
+
+    given = [(at, value) for at, value in documented_settings() if not parse_config(value)[1]]
+    assert len(given) > 30
+    field = {"source": "place", "fallback": {"source": ["imageName", {"source": "imageTime", "format": "%H%M"}]}}
+    given += [("placeKinds", {"alertReports": {"formats": [{"name": "速報", "fields": ["kind", {**field, "placeKinds": kinds}], "columns": {"PLACE": field}}]}}) for kinds in ("港", ["港", 3])]
+    bad = {"alertReports": {"formats": [{"name": "速報", "fields": [{"source": "place", "fallback": {"source": "nothing"}}, {"source": "place", "fallback": 5}]}]}}
+    text = _read()
+    script = re.search(r"<script>\n(.*)\(function start\(\) ", text, re.S).group(1)  # without drawing the page
+    out = subprocess.run(["node", "-e", PAGE], input=json.dumps([BLOCK.search(text).group(2), script, [v for _at, v in given] + [bad]]),
+                         capture_output=True, text=True, encoding="utf-8", check=True)
+    *said, wrong = json.loads(out.stdout)
+    assert {at: problems for (at, _v), problems in zip(given, said) if problems} == {}
+    assert len(wrong) == 2 and "nothing" in wrong[0]
 
 
 def write():

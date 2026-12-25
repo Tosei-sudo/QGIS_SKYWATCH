@@ -235,6 +235,43 @@ def test_the_dock_opens_a_history_file_and_follows_an_images_time(dock):
     assert moving.list.topLevelItemCount() == 0 and not OPEN
 
 
+def test_a_project_closed_takes_both_layers_and_nothing_is_removed_inside_that(dock):
+    """
+    A project closed (or another opened) with a feed on the map: its points and trails go together. The trails were
+    removed again while QGIS was removing both, and QGIS went on with the layer deleted already: it crashed, or not,
+    by the order the two were in (sequence audit 2026-12-25).
+    """
+    moving, iface, tmp_path = dock
+    path = tmp_path / "ais.csv"
+    rows = history([(0, 139.0, 35), (20, 139.1, 35)])
+    path.write_text("mmsi,timestamp,lat,lon\n" + "".join(f"{r['mmsi']},{r['timestamp']},{r['lat']},{r['lon']}\n" for r in rows))
+    project = QgsProject.instance()
+    depth, deepest = [0], [0]
+
+    def going(_ids) -> None:
+        depth[0] += 1
+        deepest[0] = max(deepest[0], depth[0])
+
+    def gone(_ids) -> None:
+        depth[0] -= 1
+
+    project.layersWillBeRemoved.connect(going)
+    project.layersRemoved.connect(gone)
+    try:
+        for _ in range(4):
+            moving.open_history(str(path))
+        project.clear()
+        assert deepest[0] == 1 and project.mapLayers() == {} and moving.layers == [] and moving.list.topLevelItemCount() == 0
+        # The points removed alone: the trails go too, once that is done.
+        layer = moving.open_history(str(path))
+        trails = layer.trails.id()
+        project.removeMapLayer(layer.points.id())
+        assert wait_for(lambda: project.mapLayer(trails) is None) and moving.layers == []
+    finally:
+        project.layersWillBeRemoved.disconnect(going)
+        project.layersRemoved.disconnect(gone)
+
+
 def test_detections_checked_against_a_feed(dock):
     moving, iface, tmp_path = dock
     path = tmp_path / "ais.csv"

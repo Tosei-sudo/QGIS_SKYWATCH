@@ -362,8 +362,10 @@ def test_the_project_layers_are_drawn_so(tmp_path):
     assert not warp_draw.installed(third)
     warp_draw.set_on(True)
     assert controller.refresh() == 2
+    # Stopped: nothing of MIKAGE's called by the layers any more.
+    going = first.receivers(first.willBeDeleted)
     controller.stop()
-    assert controller.count() == 0
+    assert controller.count() == 0 and first.receivers(first.willBeDeleted) == going - 1
     controller.deleteLater()
 
 

@@ -208,8 +208,9 @@ def test_the_trial_closed_while_it_reads_is_no_failure_and_calculates_when_opene
     dialog.close()
     # Opened again before the first has stopped: calculated, not 「計算の取消」.
     assert p.open_delivery_trial() is dialog
+    assert dialog.task is not None
     go_on.set()
-    assert wait_for(lambda: dialog.task is not None) and calculated(dialog)
+    assert calculated(dialog)
     assert dialog.flows and "撮像機会" in dialog.status.text()
     wait_for(lambda: False, 200)
     assert "撮像機会" in dialog.status.text() and not [text for text, level in logged if "入手時間の試算" in text and level == Qgis.MessageLevel.Warning]

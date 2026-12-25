@@ -6,6 +6,7 @@ window's addresses as `python3 -m mikage.core.analysis_server` serves them (Plai
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date, timedelta
 
 from mikage.core.dash_inputs import PARTS
 from mikage.core.named_areas import settings_for
@@ -97,7 +98,9 @@ def test_asking_for_pictures(mock):
     store = env.config().request_stores[0]
     _status, state = call(inputs, "/state")
     leaf = state["parts"]["request"]["satellites"][0]["children"][0]["children"][0]
-    body = {"name": "港の様子", "start": "2026-12-20", "end": "2026-12-25", "kind": "光学", "level": "高", "group": "第1班",
+    # From today on: a period over is refused, whatever day this runs.
+    today = date.today()
+    body = {"name": "港の様子", "start": today.isoformat(), "end": (today + timedelta(days=5)).isoformat(), "kind": "光学", "level": "高", "group": "第1班",
             "satellites": [leaf["key"]], "area": {"rings": SQUARE}, "note": "ダッシュボードから"}
     status, out = call(inputs, "/request/save", body)
     assert status == 200 and out["status"] == "有効" and out["said"] == "「港の様子」を保存（有効）" and out["wrote"] == [store.url], out

@@ -121,6 +121,8 @@ class ThingRemovalPart:
                 bar.popWidget(widget)
                 if self.book is book:
                     self.restore(kept)
+                else:
+                    self.say(self.tr("保存先を変えたか設定を読み直したため、元に戻すのは不可。「削除済みも表示」の行の「復元」で復元可能"))
 
             button.clicked.connect(undo)
             widget.layout().addWidget(button)
