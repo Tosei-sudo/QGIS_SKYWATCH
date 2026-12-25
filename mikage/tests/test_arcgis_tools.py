@@ -534,19 +534,124 @@ def test_the_readme_lists_the_indexes_the_script_makes():
 
 
 def test_named_area_ids_number_the_blanks_after_the_largest():
-    import named_area_ids
+    import numbering
+    from named_area_ids import NAMED_AREA
     from mikage.core.named_areas import DEFAULT_ID_DIGITS, DEFAULT_ID_PREFIX
 
     # The plugin's form and the script's are the same (NA-000123).
-    assert (named_area_ids.PREFIX, named_area_ids.DIGITS) == (DEFAULT_ID_PREFIX, DEFAULT_ID_DIGITS)
-    plan, largest = named_area_ids.plan_numbers([(3, None), (1, "NA-000101"), (2, " "), (4, "PORT-9"), (5, "na-7")])
+    assert (NAMED_AREA.prefix, NAMED_AREA.digits) == (DEFAULT_ID_PREFIX, DEFAULT_ID_DIGITS)
+    plan, largest = numbering.plan_numbers([(3, None), (1, "NA-000101"), (2, " "), (4, "PORT-9"), (5, "na-7")], NAMED_AREA)
     assert plan == {2: "NA-000102", 3: "NA-000103"} and largest == 103
-    assert named_area_ids.plan_numbers([]) == ({}, 0)
-    calc = named_area_ids.calculation_rule("MIKAGE")
+    assert numbering.plan_numbers([], NAMED_AREA) == ({}, 0)
+    calc = numbering.calculation_rule(NAMED_AREA, "MIKAGE")
     assert "NextSequenceValue('MIKAGE.SEQ_NAMED_AREA_ID')" in calc and "'000000'" in calc and "return $feature.NAMED_AREA_ID" in calc
-    unique = named_area_ids.unique_rule("MIKAGE")
+    unique = numbering.unique_rule(NAMED_AREA, "MIKAGE")
     assert "'MIKAGE.TBL_NAMED_AREA'" in unique and "UPPER(NAMED_AREA_ID) = UPPER(@id)" in unique
-    assert NAME.match(named_area_ids.SEQUENCE) and NAME.match(named_area_ids.UNIQUE_RULE)
+    # The names of what is already in the production geodatabase.
+    assert (NAMED_AREA.sequence, NAMED_AREA.calc_rule, NAMED_AREA.unique_name) == (
+        "SEQ_NAMED_AREA_ID", "MIKAGE_NAMED_AREA_ID", "MIKAGE_NAMED_AREA_ID_UNIQUE")
+    assert numbering.number_problems([(1, "NA-1"), (2, "na-1"), (3, None)], NAMED_AREA) == ["管理番号が重なっている（直してからもう一度）: NA-1"]
+
+
+def test_satellites_and_modes_are_numbered_once_each():
+    """assign_ids.py: SAT_ID and MODE_ID (2026-12-25), a satellite's rows (one a mode) with one ID."""
+    import assign_ids
+    import numbering
+
+    for spec in assign_ids.TABLES:
+        table = schema.BY_NAME[spec.table]
+        names = {f.name for f in table.fields}
+        assert spec.field in names and set(spec.same) <= names and spec.field in table.indexes
+        assert all(NAME.match(n) for n in (spec.sequence, spec.calc_rule, spec.unique_name))
+    sat, mode = assign_ids.TABLES
+    # (OBJECTID, SAT_ID, NORAD_ID, SAT_NAME): the same NORAD number, or without one the same name, is one satellite.
+    rows = [(4, None, "33333", "C"), (1, None, "11111", "A"), (2, "", "11111", "A 広域"), (3, "SAT-000007", "22222", "B"),
+            (5, None, "22222", "B"), (6, None, None, "TLE なし"), (7, None, " ", "TLE なし"), (8, None, None, None), (9, None, None, None)]
+    plan, largest = numbering.plan_numbers(rows, sat)
+    assert plan == {1: "SAT-000008", 2: "SAT-000008", 4: "SAT-000009", 5: "SAT-000007", 6: "SAT-000010", 7: "SAT-000010",
+                    8: "SAT-000011", 9: "SAT-000012"} and largest == 12
+    done = [(r[0], plan.get(r[0], r[1]), *r[2:]) for r in rows]
+    assert numbering.plan_numbers(done, sat) == ({}, 12) and numbering.number_problems(done, sat) == []
+    assert numbering.number_problems([(1, "SAT-1", "1", "A"), (2, "SAT-1", "2", "B"), (3, "SAT-2", "1", "A")], sat) == [
+        "衛星 IDが重なっている（直してからもう一度）: SAT-1", "同じ衛星の行の衛星 IDが違う（どちらかにそろえる）: SAT-1・SAT-2"]
+    assert numbering.plan_numbers([(1, None), (2, None)], mode)[0] == {1: "MODE-000001", 2: "MODE-000002"}
+
+
+class _Numbers:
+    """The little of ArcPy numbering.run uses, over one table."""
+
+    def __init__(self, fields, rows):
+        self.names, self.rows, self.calls = fields, rows, []
+        self.sequences, self.rules, self.global_id = [], [], False
+        self.da = SimpleNamespace(SearchCursor=self._search, UpdateCursor=self._update,
+                                  ListDatabaseSequences=lambda _w: [SimpleNamespace(name=f"MIKAGE.{s}") for s in self.sequences])
+        self.management = SimpleNamespace(CreateDatabaseSequence=self._sequence, AddGlobalIDs=self._ids, AddAttributeRule=self._rule)
+
+    def Exists(self, _path):  # noqa: N802 (ArcPy's name)
+        return True
+
+    def ListFields(self, _path):  # noqa: N802
+        return [SimpleNamespace(name=n) for n in self.names]
+
+    def Describe(self, path):  # noqa: N802
+        return SimpleNamespace(connectionProperties=SimpleNamespace(user="mikage"), hasGlobalID=self.global_id,
+                               attributeRules=[SimpleNamespace(name=r) for r in self.rules])
+
+    def _cursor(self, fields, write):
+        numbers, at = self, [self.names.index(f) for f in fields]
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_a):
+                return False
+
+            def __iter__(self):
+                for self.now in numbers.rows:
+                    yield [self.now[i] for i in at]
+
+            def updateRow(self, values):  # noqa: N802
+                assert write
+                for i, v in zip(at, values):
+                    self.now[i] = v
+
+        return Cursor()
+
+    def _search(self, _path, fields):
+        return self._cursor(fields, False)
+
+    def _update(self, _path, fields):
+        return self._cursor(fields, True)
+
+    def _sequence(self, _workspace, name, start, step):
+        self.sequences.append(name)
+        self.calls.append((name, start, step))
+
+    def _ids(self, _path):
+        self.global_id = True
+
+    def _rule(self, _path, name, kind, *_a, **_k):
+        self.rules.append(name)
+
+
+def test_numbering_run_fills_and_makes_the_rules_once(capsys):
+    import assign_ids
+    import numbering
+
+    sat = assign_ids.TABLES[0]
+    arcpy = _Numbers(["OBJECTID", "SAT_ID", "NORAD_ID", "SAT_NAME"], [[1, None, "11111", "A"], [2, None, None, "B"]])
+    numbering.run(arcpy, "C:/gis/owner.sde", sat, dry_run=True)
+    assert [r[1] for r in arcpy.rows] == [None, None] and arcpy.sequences == arcpy.rules == []
+    numbering.run(arcpy, "C:/gis/owner.sde", sat)
+    assert [r[1] for r in arcpy.rows] == ["SAT-000001", "SAT-000002"]
+    assert arcpy.calls == [("SEQ_SAT_ID", 3, 1)] and arcpy.global_id
+    assert arcpy.rules == ["MIKAGE_SAT_ID"]  # a satellite may be in several rows: no rule against the same ID
+    numbering.run(arcpy, "C:/gis/owner.sde", sat)
+    assert arcpy.calls == [("SEQ_SAT_ID", 3, 1)] and arcpy.rules == ["MIKAGE_SAT_ID"]
+    with pytest.raises(SystemExit, match="MODE_ID の列がない"):
+        numbering.run(arcpy, "C:/gis/owner.sde", assign_ids.TABLES[1])
+    capsys.readouterr()
 
 
 def test_export_schema_gives_every_table_and_the_plugin_values(tmp_path):

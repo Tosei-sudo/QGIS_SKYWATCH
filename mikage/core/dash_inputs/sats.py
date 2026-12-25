@@ -1,7 +1,7 @@
 """
 The satellites the 3 段目's parts offer (撮像依頼（簡易）'s tree, 衛星の障害情報's choices, the
 sensors of a 通報): 撮像計画's satellite catalog (the first of `satelliteCatalogs`) with the
-sensors' modes, and the satellites' other names (`satelliteAliases`), read as 撮像計画's dock and
+sensors' modes (`satelliteModes`' links too), and the satellites' other names (`satelliteAliases`), read as 撮像計画's dock and
 MIKAGE read them (core/plan), kept a while between the page's requests (Ask.kept).
 """
 from __future__ import annotations
@@ -10,7 +10,7 @@ import json
 import time
 from typing import Any
 
-from ..plan.api import NO_NAMES, load_satellite_names, load_satellites, load_sensor_modes, with_modes
+from ..plan.api import NO_NAMES, load_satellite_names, load_satellites, load_with_modes
 from .common import Ask
 
 #: How long what was read is kept (s): the form and its save ask once.
@@ -33,13 +33,13 @@ def satellites(ask: Ask) -> list:
     if not catalogs:
         return []
     sensors = list(getattr(config, "sensor_catalogs", None) or [])
-    stamp = json.dumps([catalogs[0].url, [(s.label, getattr(s, "url", "")) for s in sensors]], default=str)
+    links = getattr(config, "satellite_modes", None)
+    stamp = json.dumps([catalogs[0].url, [(s.label, getattr(s, "url", "")) for s in sensors], getattr(links, "url", "")], default=str)
 
     def read() -> list:
         client = ask.client()
         sats, _problems = load_satellites(client, catalogs[0])
-        modes, _more = load_sensor_modes(client, sensors)
-        return with_modes(sats, modes)
+        return load_with_modes(client, sats, sensors, links)[0]
 
     return _kept(ask, "sats:satellites", stamp, read)
 

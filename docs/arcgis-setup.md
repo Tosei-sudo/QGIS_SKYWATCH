@@ -587,6 +587,37 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - 前からある行は空のままでよい（衛星カタログの種別と同じ）。両方を積む衛星がなければ、足さなくてよい
 - 日次の計算の Web ツールを使っているなら、新しい版で[公開し直す](daily-webtool.md)
 
+## 衛星とモードの紐付けの表を足す
+
+[衛星とモードの紐付け](features/plan.md#衛星とモードの紐付けsatellitemodes)（2026-12-25 に追加）は、同じモードを何機かで使うときに、モードの性能を 1 行だけで持つためのもの。使わなければ足さなくてよい（今まで通りセンサー名で決まる）。
+
+1. プラグインを新しくして `create_tables.py` をもう一度実行する。`TBL_SATELLITE` に `SAT_ID`、`TBL_SENSOR_MODE` に `MODE_ID`（どちらも `Text` 64）と、形なしのテーブル [`TBL_SATELLITE_MODE_LINK`](admin/esri-tables.md#tbl_satellite_mode_link衛星とモードの紐付け) が足される
+2. [ID を振る](#衛星とモードの-id-を振る)
+3. `publish_service.py publish` で上書き公開する（新しい表のレイヤー番号は 64）
+4. 設定ファイルに 3 か所足す: `"satelliteModes": "…/FeatureServer/64"`、`satelliteCatalogs` の `fields` に `"satId": "SAT_ID"`、`sensorCatalogs` の `fields` に `"modeId": "MODE_ID"`
+5. `tools/satellite_editor.html` で、モードを共有したい衛星だけ紐付ける
+
+- 紐付けの行を入れるまで、計算は何も変わらない
+
+### 衛星とモードの ID を振る
+
+`tools/arcgis/assign_ids.py`（ArcGIS Pro の Python、データ所有者の .sde）が、前からあるすべての行に `SAT-000001`・`MODE-000001` の形の番号をまとめて振り、足した行にも振る仕組みを作る。はじめに `--dry-run` で件数を確かめる。何度実行してもよい:
+
+```bat
+"C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat" assign_ids.py --workspace C:\gis\connections\mikage_owner.sde --dry-run
+"C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat" assign_ids.py --workspace C:\gis\connections\mikage_owner.sde
+```
+
+1. ID が空の行に、`OBJECTID` の順で、今ある番号のいちばん大きいものの次から振る（今ある番号は変えない）。モードごとに行を分けた衛星（`NORAD_ID` が同じ行。空なら `SAT_NAME` が同じ行）には同じ `SAT_ID` を振る
+2. Oracle のシーケンス `SEQ_SAT_ID`・`SEQ_MODE_ID` を、その次の番号から作る
+3. 2 つの表にグローバル ID を足し、属性ルールを足す: 挿入・更新で ID が空なら次の番号を振る計算ルール（`MIKAGE_SAT_ID`・`MIKAGE_MODE_ID`）と、ほかの行と同じモード ID を止める制約ルール（`MIKAGE_MODE_ID_UNIQUE`）
+4. サービスを上書き公開する
+
+- 衛星は 1 機を何行かに分けられるので、同じ `SAT_ID` を止めるルールは作らない。違う衛星の行が同じ番号のとき・同じ衛星の行の番号が違うときは、実行のたびに一覧で出す（ArcGIS Pro で行をコピーすると番号も写る）
+- `--table TBL_SATELLITE` でその表だけ、`--fill-only` で番号を振るだけ（シーケンス・ルールなし）
+- ルールがなくても、編集ツールは衛星・モードを足すときと紐付けるときに、空の ID に番号を振る（いちばん大きい番号の次なので、最後の番号の行を消すと、その番号がまた使われることがある。ルールならシーケンスなので使い回さない）
+- 番号を振る仕組みは[地名の管理番号](#属性ルール地名の管理番号の自動付番)と同じ（`tools/arcgis/numbering.py`）
+
 ## 1 件ごとの機密区分の列を足す
 
 機密区分（[運用](admin/operations.md#1-件ごとの機密区分)）を 1 件ごとに付けるための列 `SECURITY_LEVEL`（`Text` 64、2026-12-23 に追加）と、[情報の種類](admin/operations.md#レベルと情報の種類)の列 `SECURITY_CATEGORY`（`Text` 255、2026-12-24 に追加）は、プラグインを新しくして `create_tables.py` をもう一度実行すると、次の 8 つの表に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、それぞれに「フィールドの追加」で名前 `SECURITY_LEVEL`・エイリアス「機密区分」・型「Text」・長さ 64・NULL を許可と、名前 `SECURITY_CATEGORY`・エイリアス「情報の種類」・型「Text」・長さ 255・NULL を許可。

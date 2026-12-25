@@ -104,15 +104,14 @@ class Inputs:
 
 def sample_inputs(s: Sample) -> Inputs:
     """The sample's store, systems, satellites (modes, other names), outages and catalog, read as MIKAGE reads them."""
-    from ..plan.api import load_outages, load_satellite_names, load_satellites, load_sensor_modes, with_modes
+    from ..plan.api import load_outages, load_satellite_names, load_satellites, load_with_modes
     from .day_material import catalog_of
     from .repository import ScheduleRepository
 
     config = s.config
     store = config.request_stores[0]
     sats, _ = load_satellites(s.client, config.satellite_catalogs[0])
-    modes, _ = load_sensor_modes(s.client, list(config.sensor_catalogs or []))
-    sats = with_modes(sats, modes)
+    sats, _ = load_with_modes(s.client, sats, list(config.sensor_catalogs or []), config.satellite_modes)
     names, _ = load_satellite_names(s.client, list(config.satellite_aliases or []))
     sats = [replace(x, aliases=tuple(sorted(names.expand(x.name, x.id)))) for x in sats] if names else sats
     source = config.satellite_outages

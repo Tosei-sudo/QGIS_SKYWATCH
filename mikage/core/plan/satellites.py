@@ -17,7 +17,7 @@ from ..util import is_name, is_number, is_record, is_url, layer_url
 SATELLITE_ROLES = (
     "name", "id", "tle", "tle1", "tle2", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "kind",
     "scenesPerPass", "minInterval", "maxPerDay", "series", "leadTime", "sensor", "mode", "resolution", "system", "shotsPerPass",
-    "minSunElevation", "maxSquint", "securityLevel", "securityCategory",
+    "minSunElevation", "maxSquint", "securityLevel", "securityCategory", "satId",
 )
 DEFAULT_KEYS = ("maxOffNadir", "minOffNadir", "swath", "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "shotsPerPass",
                 "maxSquint")
@@ -208,6 +208,9 @@ class SatelliteSpec:
     #: Its 機密区分 (classification.join; tsudo 2026-12-24 「衛星にも機密区分を追加」, 「衛星の情報だけ」: what shows or writes out
     #: its passes and plans is raised by it, its images and their records are not); "": its table's.
     level: str = ""
+    #: Its 衛星 ID (SAT_ID, 「SAT-000001」: never changed or used again, TLE or not), which the links to its modes
+    #: name it by (`satelliteModes`, modes.ModeLink); "": none.
+    satId: str = ""
 
     @property
     def kind_name(self) -> str:
@@ -363,6 +366,7 @@ def satellite_of(attributes: dict, catalog: SatelliteCatalogConfig):
         minSunElevation=sun_of(get("minSunElevation")),
         maxSquint=_own_or(squint_of(get("maxSquint")), min(MAX_SQUINT, defaults.get("maxSquint", 0))),
         level=classification.join(_text(get("securityLevel")), _text(get("securityCategory"))),
+        satId=_text(get("satId")),
     )
 
 

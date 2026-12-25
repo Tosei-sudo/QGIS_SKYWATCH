@@ -28,6 +28,7 @@ def plugin_constants() -> dict:
         "satelliteDefaults": dict(satellites.BUILT_IN_DEFAULTS),
         "sensorRoles": list(modes.SENSOR_ROLES),
         "sensorNumberRoles": list(modes.NUMBER_ROLES),
+        "modeLinkFields": dict(modes.DEFAULT_MODE_LINK_FIELDS),
         "aliasRoles": list(names.ALIAS_ROLES),
         "quotaRoles": list(store.DEFAULT_QUOTA_FIELDS),
         "quotaFields": dict(store.DEFAULT_QUOTA_FIELDS),
