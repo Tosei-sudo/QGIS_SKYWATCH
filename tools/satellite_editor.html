@@ -270,7 +270,8 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "startMonth",
   "initialUsed",
   "countFrom",
-  "note"
+  "note",
+  "id"
  ],
  "quotaFields": {
   "sensor": "SENSOR",
@@ -279,7 +280,8 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "startMonth": "YEAR_START_MONTH",
   "initialUsed": "INITIAL_USED",
   "countFrom": "COUNT_FROM",
-  "note": "NOTE"
+  "note": "NOTE",
+  "id": "QUOTA_ID"
  },
  "editTrackingFields": {
   "createdAt": "CREATED_DATE",
@@ -395,6 +397,7 @@ const QUOTA_INFO = {
   initialUsed: { label: "当初の消費枚数", unit: "枚", num: true, int: true, hint: "途中から使い始めた年に、それまでに使った枚数" },
   countFrom: { label: "数え始める日", day: true, hint: "当初の消費枚数の時点。この日からの撮像をプラグインが数える" },
   note: { label: "備考" },
+  id: { label: "上限 ID", fixed: true, hint: "変わらない番号。データベースのルールが付ける。チームの配分はこの番号で上限を指すので、センサー名を変えても切れない" },
 };
 const SAT_GROUPS = [
   ["基本", ["name", "id", "satId", "series", "kind", "sensor", "mode", "system"]],
@@ -2700,7 +2703,7 @@ async function editQuota(rec, q) {
       const f = roleField(src, role);
       if (!f) continue;
       const info = QUOTA_INFO[role];
-      const fi = fieldInput(src, f, attr(start, f.name), { label: info.label, unit: info.unit, list: info.list, hint: info.hint, day: info.day, wide: role === "note", textarea: false, onchange: () => changed(role) });
+      const fi = fieldInput(src, f, attr(start, f.name), { label: info.label, unit: info.unit, list: info.list, hint: info.hint, day: info.day, fixed: info.fixed, placeholder: info.fixed ? "保存すると付く" : undefined, wide: role === "note", textarea: false, onchange: () => changed(role) });
       grid.append(fi.node);
       items.push({ role, fi, info });
     }

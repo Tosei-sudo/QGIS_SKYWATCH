@@ -21,8 +21,9 @@ Since 2026-11-23 (tsudo: 「撮像依頼のグループをミカゲから追加�
 the groups are also added, changed, put in order, stopped and deleted from
 the plugin (「依頼グループ…」, ui/request_group_dialog.py) by those who ask
 for images or plan (`request_groups.edit`): `save_group`, `save_orders`,
-`delete_groups` here, and `rename_requests` carrying a new name to the
-ledger's requests (the history keeps the name it was written with).
+`delete_groups` here. A new name reaches whatever points at the group
+(core/name_links.rename: requests, children, lists, areas …; the history
+keeps the name it was written with).
 
 Since 2026-12-05 (撮像依頼の承認制, tsudo: 「依頼グループも階層にするべきかな」,
 「依頼グループなんだけど、メンバーさ、ポータル側のチーム？グループ？と連接できないかな」):
@@ -36,7 +37,6 @@ Since 2026-12-05 (撮像依頼の承認制, tsudo: 「依頼グループも階�
   groups, those above (their own requests, not their other 課) and those
   below one's groups (`shown_mine`). The lists show the groups as a tree
   (`tree`); 上へ・下へ move a group among its siblings (`move_in_tree`).
-  Renaming a group carries the name to its children (`rename_parents`).
 - A group may be linked to a group of the portal (PORTAL_GROUP, the portal
   group's id; core/portal_groups.py): its people are then the portal
   group's, MEMBERS is not used. Only the signed-in person's own portal
@@ -63,7 +63,6 @@ from ..esri import EsriClient, EsriError, fit_value
 from ..util import is_number
 
 if TYPE_CHECKING:
-    from .bulk import BulkResult
     from .store import RequestStoreConfig
 
 #: The attribute names used when the settings do not map a role.
@@ -75,6 +74,8 @@ DEFAULT_GROUP_FIELDS: dict[str, str] = {
     "doubleCheck": "DOUBLE_CHECK",
     # 2026-12-09: the 結合ルール its people use (names, commas; core/image_join_rules.py), the teams below too.
     "joinRules": "JOIN_RULES",
+    # 2026-12-25: the team's 識別符号, which the other tables point at (core/name_links.py), and its parent's.
+    "id": "TEAM_ID", "parentId": "PARENT_TEAM_ID", "joinRuleIds": "JOIN_RULE_IDS",
 }
 #: The filter's values besides a group's name: every request (None), the user's groups, and those with no group.
 ALL: Optional[str] = None
@@ -729,24 +730,6 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
     return replace(g, object_ids=(first,))
 
 
-def rename_parents(client: EsriClient, url: str, fields: dict, old: str, new: str, token: Optional[str] = None) -> int:
-    """Puts the groups under the group `old` under `new` (the group renamed): how many were changed."""
-    name = fields.get("parent")
-    if same(old, new) or not name:
-        return 0
-    info = _table(client, url, fields, token)
-    if name not in info.field_types:
-        return 0
-    oid = info.object_id_field
-    rows = client.query_all(url, "1=1", token, geometry=False, limit=LIMIT)
-    updates = [{"attributes": {oid: a.get(oid), name: new.strip()}} for a in (r.get("attributes") or {} for r in rows)
-               if same(_text(a.get(name)), old) and is_number(a.get(oid))]
-    if not updates:
-        return 0
-    results = client.apply_edits(url, updates=updates, token=token).update_results
-    return sum(1 for r in results if r.get("success"))
-
-
 def move_in_tree(groups: Sequence[RequestGroup], name: str, step: int) -> list[RequestGroup]:
     """
     The groups whose 表示順 changes when a group moves `step` places (-1 up,
@@ -849,22 +832,6 @@ def group_counts(client: EsriClient, store: RequestStoreConfig, token: Optional[
         key = _text((r.get("attributes") or {}).get(name)).casefold()
         out[key] = out.get(key, 0) + 1
     return out
-
-
-def rename_requests(client: EsriClient, store: RequestStoreConfig, token: Optional[str], old: str, new: str,
-                    now: Callable[[], float], canceled: Callable[[], bool] = lambda: False) -> BulkResult:
-    """
-    Puts the ledger's requests of group `old` in `new` (the group renamed):
-    read again, saved together as 「一括編集」 does (one changed by someone
-    else since is told, not overwritten). The history is left as written.
-    """
-    from .bulk import BulkResult, RequestChange, apply_change
-    from .store import load_requests
-
-    if same(old, new):
-        return BulkResult()
-    requests = [r for r in load_requests(client, store, token, canceled) if same(r.group, old)]
-    return apply_change(client, store, token, requests, RequestChange(group=new.strip()), now, canceled)
 
 
 @dataclass(frozen=True)

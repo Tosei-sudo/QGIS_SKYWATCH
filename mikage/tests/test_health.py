@@ -66,3 +66,19 @@ def test_missing_attributes_a_read_only_layer_and_a_refused_sign_in_are_told():
     assert signed.startswith("接続と表の点検\nサインイン: x: 統合 Windows 認証（IWA） ・ サインイン中: tsudo\n")
     # Problems first.
     assert text.index("[問題]") < text.index("alertReports.table")
+
+
+def test_a_table_without_the_ids_beside_its_names_is_told_to_go_by_the_names():
+    """Before create_tables.py and assign_ids.py are run (2026-12-25): the ledger's team is judged by its name."""
+    from mikage.core import config_links
+
+    rest = "https://x/arcgis/rest/services/Requests/FeatureServer"
+    c, problems = parse_config({"requestStores": [{"url": f"{rest}/0", "groups": f"{rest}/2"}]})
+    assert problems == []
+    store = c.request_stores[0]
+    fake = FakeEsri()
+    fake.add_layer(store.url, FakeLayer({n: S for role, n in store.fields.items() if role != "groupId"}))
+    config_links.use(c)
+    ledger = next(r for r in check_all(EsriClient(fake), c) if r.target.path == "requestStores[0]")
+    assert [f.text for f in ledger.findings if "TEAM_ID" in f.text] == [
+        "属性 TEAM_ID なし（役割 groupId。ID ではなく名前で判定。create_tables.py と assign_ids.py で足す）"]

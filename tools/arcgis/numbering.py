@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+from collections import Counter
 from typing import NamedTuple
 
 
@@ -24,6 +25,9 @@ class Numbered(NamedTuple):
     #: 1 つのものを何行かに分けられる表（モードごとに行を分けた衛星）で、同じものと見る属性（先に書いた、空でないもの）。
     #: 同じものの行には同じ番号を振る。空なら 1 行に 1 つで、重なりを制約ルールで止める。
     same: tuple = ()
+    #: False: 重なりを止める制約ルールを作らない。人が番号を手で入れることのない記録の表で、行が多く（履歴・検出結果）、
+    #: 足すたびに全部の行と比べると遅い。シーケンスの番号どうしは重ならない。
+    unique: bool = True
 
     @property
     def sequence(self) -> str:
@@ -87,15 +91,17 @@ def number_problems(rows, spec: Numbered) -> list:
     """番号の誤り: 違うものの行が同じ番号、同じものの行が違う番号。"""
     by_number: dict = {}
     by_thing: dict = {}
+    count: Counter = Counter()
     for i, r in enumerate(rows):
         number = (r[1] or "").strip().upper()
         if not number:
             continue
         key = _same_key(r[2:]) or f"行 {i}"
+        count[number] += 1
         by_number.setdefault(number, set()).add(key)
         by_thing.setdefault(key, set()).add(number)
     twice = sorted(n for n, keys in by_number.items() if len(keys) > 1) if spec.same else \
-        sorted(n for n in by_number if sum((r[1] or "").strip().upper() == n for r in rows) > 1)
+        sorted(n for n, times in count.items() if times > 1)
     out = []
     if twice:
         out.append(f"{spec.title}が重なっている（直してからもう一度）: " + "、".join(twice[:10]))
@@ -184,7 +190,7 @@ def ensure_rules(arcpy, path: str, spec: Numbered, owner: str, dry_run: bool) ->
                 path, spec.calc_rule, "CALCULATION", calculation_rule(spec, owner), "EDITABLE", "INSERT;UPDATE",
                 description=f"空の{spec.title}に {spec.text(123)} の形の番号を振る（MIKAGE）", field=spec.field,
                 exclude_from_client_evaluation="EXCLUDE")
-    if not spec.same and spec.unique_name not in have:
+    if spec.unique and not spec.same and spec.unique_name not in have:
         done.append(spec.unique_name)
         if not dry_run:
             arcpy.management.AddAttributeRule(
@@ -194,13 +200,22 @@ def ensure_rules(arcpy, path: str, spec: Numbered, owner: str, dry_run: bool) ->
     return done
 
 
+def missing(arcpy, workspace: str, spec: Numbered) -> str:
+    """番号を振れない理由（表か列がない）。振れれば空。"""
+    path = workspace.rstrip("\\/") + "\\" + spec.table
+    if not arcpy.Exists(path):
+        return f"表がない: {path}（create_tables.py で作る）"
+    if spec.field.upper() not in {f.name.upper() for f in arcpy.ListFields(path)}:
+        return f"{spec.table} に {spec.field} の列がない（create_tables.py をもう一度実行すると足される）"
+    return ""
+
+
 def run(arcpy, workspace: str, spec: Numbered, fill_only: bool = False, dry_run: bool = False) -> None:
     """1 つの表: 空の行に振り、シーケンスと属性ルールを作る（何度実行してもよい。2 回目からは足りないものだけ）。"""
     path = workspace.rstrip("\\/") + "\\" + spec.table
-    if not arcpy.Exists(path):
-        raise SystemExit(f"表がない: {path}（create_tables.py で作る）")
-    if spec.field.upper() not in {f.name.upper() for f in arcpy.ListFields(path)}:
-        raise SystemExit(f"{spec.table} に {spec.field} の列がない（create_tables.py をもう一度実行すると足される）")
+    problem = missing(arcpy, workspace, spec)
+    if problem:
+        raise SystemExit(problem)
     print(f"{spec.table}（{spec.title}）")
     filled, largest, problems = fill_blanks(arcpy, path, spec, dry_run)
     print(f"  空の{spec.title}に付番: {filled} 件（いちばん大きい番号 {spec.text(largest)}）")

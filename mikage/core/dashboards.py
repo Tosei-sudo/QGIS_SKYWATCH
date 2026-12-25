@@ -64,7 +64,7 @@ from .dashboard_review import (
     ALONE, DRAFT_ID, NOT_ASKED, NO_DRAFT, REVIEW, ROLES, Asked, approver, asked_of, draft_id, mode_of, note_of, original_id,
 )
 from .dashboard_revisions import BEFORE, MISSED, Revisions
-from .dashboard_sharing import EDIT, NAME_MAX, OWNER, Member, Viewer, asked_members, handed_over, members_of, members_text
+from .dashboard_sharing import EDIT, NAME_MAX, OWNER, Member, Viewer, asked_members, handed_over, members_of, members_text, teams_of
 from .dashboard_text import (
     DashboardError, SideTable, asked_id, clean_id, layout_text, new_id, number_of, of_html, plain_text, same_user, text_of, time_of, write_twice,
 )
@@ -376,7 +376,7 @@ class Dashboards:
         parts = [p for p in (source.where, more) if p]
         return " AND ".join(f"({p})" for p in parts) if parts else "1=1"
 
-    def _row(self, a: dict, source: EsriSource, info, whole: bool) -> Dashboard:
+    def _row(self, a: dict, source: EsriSource, info, whole: bool, teams=None) -> Dashboard:
         f = source.fields
         upper = {str(k).upper(): v for k, v in a.items()}
 
@@ -397,7 +397,7 @@ class Dashboards:
         shared = get("shared")
         return Dashboard(id=text_of(get("id")), title=text_of(get("title")) or "（無題）", description=text_of(get("description")),
                          owner=text_of(get("owner")), shared=shared is None or number_of(shared) != 0,
-                         revision=number_of(get("revision")), updated=time_of(updated), layout=layout, members=members_of(get("members")),
+                         revision=number_of(get("revision")), updated=time_of(updated), layout=layout, members=members_of(get("members"), teams),
                          updated_by=text_of(updated_by), mode=text_of(get("mode")).upper(), asked=asked_of(get))
 
     def _read(self, client, source: EsriSource, info, where: str, whole: bool, limit: int = LIMIT) -> list[tuple[Optional[int], Dashboard]]:
@@ -409,10 +409,11 @@ class Dashboards:
         features = client.query_all(source.url, self._where(source, where), out_fields=",".join(names), geometry=False,
                                     page=LAYOUT_PAGE if whole else 2000, limit=limit, cut=True)
         rows = []
+        teams = teams_of(client, source) if features and "members" in roles else None
         for feature in features:
             a = feature.get("attributes") or {}
             oid = time_of(next((v for k, v in a.items() if str(k).upper() == info.object_id_field.upper()), None))
-            rows.append((oid, self._row(a, source, info, whole)))
+            rows.append((oid, self._row(a, source, info, whole, teams)))
         rows.sort(key=lambda r: (r[0] is None, r[0] or 0))
         return rows
 
@@ -702,10 +703,17 @@ class Dashboards:
         Writes who the dashboard is for (not its layout, and not as a save: whoever is editing it saves on). The row as
         it is then.
         """
+        teams = teams_of(table.client, table.source) if members else None
+
         def write(strict: bool) -> None:
-            text = {} if members is None else {"members": members_text(members, strict)}
-            if text.get("members") and table.has("members") and len(text["members"]) > table.room("members", 1_000_000):
-                raise DashboardError("共有の相手が多すぎ（人の代わりにチームを選ぶ）")
+            text = {} if members is None else {"members": members_text(members, strict, teams)}
+            if text.get("members") and table.has("members"):
+                room = table.room("members", 1_000_000)
+                if len(text["members"]) > room:
+                    # (Without the teams' IDs: told by their names.)
+                    text = {"members": members_text(members, strict)}
+                if len(text["members"]) > room:
+                    raise DashboardError("共有の相手が多すぎ（人の代わりにチームを選ぶ）")
             table.edit(updates=[table.attributes({**values, **text}, oid)])
 
         write_twice(write)

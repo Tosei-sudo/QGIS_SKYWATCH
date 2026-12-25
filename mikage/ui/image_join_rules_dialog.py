@@ -19,7 +19,7 @@ from . import theme
 from ..core.esri import EsriError
 from ..core.image_join_rules import (
     NAME_MAX, NOTE_MAX, WITHIN_MAX, JoinRule, check_rule, delete_rules, load_rules, names_of, order_changes, rule_joins,
-    same_keys_of, save_rule,
+    rename_rule, same_keys_of, save_rule,
 )
 from ..core.request.api import load_groups
 from ..qgis_io.catalog_io import footprints_overlap
@@ -330,12 +330,23 @@ class JoinRulesDialog(QDialog):
         self.form = JoinRuleForm(self.rules, rule, self.catalogs(), self)
         return self.form
 
-    def _save(self, rule: JoinRule, what: str) -> None:
+    def _save(self, rule: JoinRule, what: str, before: str = "") -> None:
+        """Saves a rule; `before`: the name it had, for the teams that use it."""
         source, client = self.source, self.context.esri()
 
-        def done(saved) -> None:
+        def work(_task):
+            saved = save_rule(client, source, rule)
+            return (saved, *(rename_rule(client, source, before, saved.name) if before and before != saved.name else ({}, [])))
+
+        def done(result) -> None:
             self.task = None
-            self.note = what.format(n=saved.name)
+            saved, moved, problems = result
+            parts = [what.format(n=saved.name)]
+            if moved:
+                parts.append(self.tr("{n} チームに新しい名前を反映").format(n=sum(moved.values())))
+            if problems:
+                parts.append(self.tr("新しい名前を反映できず: {m}").format(m="、".join(problems)))
+            self.note = "・".join(parts)
             self.changed()
             self.run()
 
@@ -344,7 +355,7 @@ class JoinRulesDialog(QDialog):
             self.status.setText(self.tr("保存に失敗: {m}").format(m=message))
             self._update_buttons()
 
-        self.task = run_task(self.tr("結合ルールの保存"), lambda _task: save_rule(client, source, rule), done, failed)
+        self.task = run_task(self.tr("結合ルールの保存"), work, done, failed)
         self._update_buttons()
 
     def add(self) -> Optional[JoinRuleForm]:
@@ -369,7 +380,7 @@ class JoinRulesDialog(QDialog):
 
         def save() -> None:
             rule, _p = form.rule()
-            self._save(rule, self.tr("「{n}」を保存"))
+            self._save(rule, self.tr("「{n}」を保存"), chosen[0].name)
 
         form.accepted.connect(save)
         form.open()

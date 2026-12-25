@@ -313,6 +313,8 @@ def ai_features(plan: dict) -> list[dict]:
 # --- the services -----------------------------------------------------------------------------------------
 
 S, I, D, T, F = "string", "integer", "double", "date", "smallinteger"
+#: An ID attribute (識別符号).
+CODE = {"type": S, "length": 64}
 #: 1 件ごとの機密区分 (2026-12-23): a level's name of the settings' `classification`; empty in the sample (its table's).
 LEVEL = {"SECURITY_LEVEL": {"type": S, "length": 64}, "SECURITY_CATEGORY": {"type": S, "length": 255}}
 
@@ -333,7 +335,7 @@ OBSERVATION_RULES = [{"field": "NAMED_AREA_OBJECTID", "smallestContaining": "Ale
 NAMED_AREA_FIELDS = {"NAME": S, "KIND": S, "ACTIVE": F, "NAME_EN": S, "KIND_EN": S, "NAMED_AREA_ID": S,
                      "AREA_USE": {"type": S, "length": 16}, "NAME_KANA": S, "NAME_ALIAS": {"type": S, "length": 1000},
                      "COUNTRY_CODE": {"type": S, "length": 8}, "CATEGORY_ID": {"type": S, "length": 64}, "PARENT_ID": S, "OWNER_GROUP": S,
-                     "PRIORITY": I, "COLOR": {"type": S, "length": 32}, "NOTE": {"type": S, "length": 4000}}
+                     "OWNER_TEAM_ID": CODE, "PRIORITY": I, "COLOR": {"type": S, "length": 32}, "NOTE": {"type": S, "length": 4000}}
 #: 管理番号: the stand-in of the attribute rule on the Oracle sequence SEQ_NAMED_AREA_ID (docs/arcgis-setup.md).
 NAMED_AREA_RULES = [{"field": "NAMED_AREA_ID", "sequence": {"prefix": "NA-", "digits": 6}}]
 AREA_CATEGORY_FIELDS = {"CATEGORY_ID": {"type": S, "length": 64}, "CATEGORY_NAME": S, "CATEGORY_NAME_EN": S,
@@ -370,7 +372,7 @@ REQUEST_FIELDS = {
     "INCIDENCE_MIN": D, "INCIDENCE_MAX": D, "LOOK_SIDE": S, "ORBIT_DIR": S, "RESOLUTION_MAX": D, "TIME_OF_DAY": S,
     "TIME_FROM": {"type": S, "length": 5}, "TIME_TO": {"type": S, "length": 5}, "CLOUD_NO_GO": I,
     "TIMES_MIN": I, "TIMES_MAX": I, "TIMES_GAP": D, "SYSTEMS": S, "SHAPE_KIND": S, "REQUESTER": S, "NOTE": {"type": S, "length": 4000}, "CREATED_AT": T, "UPDATED_AT": T,
-    "NAMED_AREA_ID": S, "AREA_FOLLOW": F, "APPROVED_BY": S, "APPROVED_AT": T,
+    "NAMED_AREA_ID": S, "AREA_FOLLOW": F, "APPROVED_BY": S, "APPROVED_AT": T, "TEAM_ID": CODE,
 }
 HISTORY_FIELDS = {"RUN_ID": {"type": S, "length": 64}, "RUN_DATE": T, "TARGET_DAY": S, "TARGET_DATE": T, "REQ_ID": {"type": S, "length": 64},
                   "REQ_NAME": S, "MANAGEMENT_NO": S, "REQUESTER": S, "REQUEST_GROUP": S, "SYSTEM": S,
@@ -378,7 +380,7 @@ HISTORY_FIELDS = {"RUN_ID": {"type": S, "length": 64}, "RUN_DATE": T, "TARGET_DA
                   "OUTPUT_FILE": {"type": S, "length": 1000}, "CAPTURED": S, "IMAGE_ID": S, "BOOST_DONE": I,
                   "ADOPTION": S, "ADOPTION_REASON": {"type": S, "length": 1000}, "PLANNED_AT": T, "EXTERNAL_ID": S,
                   "ADOPTION_SOURCE": {"type": S, "length": 1000}, "MERGED_INTO": S, "SHOT_ID": {"type": S, "length": 64},
-                  "OCCURRENCE": I, "LINK_ID": {"type": S, "length": 32}, "PART_NO": I, "NAMED_AREA_ID": S}
+                  "OCCURRENCE": I, "LINK_ID": {"type": S, "length": 32}, "PART_NO": I, "NAMED_AREA_ID": S, "TEAM_ID": CODE}
 SHOT_FIELDS = {"SHOT_ID": {"type": S, "length": 64}, "RUN_ID": {"type": S, "length": 64}, "RUN_DATE": T, "TARGET_DAY": S, "TARGET_DATE": T,
                "SYSTEM": S, "SATELLITE": S, "PASS_TIME": T, "OFF_NADIR": D, "INCIDENCE": D, "ORBIT_DIR": S, "LOOK_SIDE": S, "SCENES": I,
                "SHOT_COUNT": I, "COVERAGE": D, "REQ_ID": {"type": S, "length": 64}, "REQ_IDS": {"type": S, "length": 4000},
@@ -386,31 +388,35 @@ SHOT_FIELDS = {"SHOT_ID": {"type": S, "length": 64}, "RUN_ID": {"type": S, "leng
                "USE_START": T, "USE_END": T, "PASS_ID": {"type": S, "length": 20},
                # 年間撮像上限 (2026-12-19: the practice and the dashboards' part count the shots per sensor and team).
                "SENSOR": S, "SENSOR_MODE": S, "CAPTURED": {"type": S, "length": 16}, "IMAGE_ID": S, "UNCOUNTED_SCENES": I,
-               "UNCOUNTED_REASON": {"type": S, "length": 1000}, "REQUEST_GROUP": S}
+               "UNCOUNTED_REASON": {"type": S, "length": 1000}, "REQUEST_GROUP": S, "TEAM_ID": CODE}
 #: 年間撮像上限 (TBL_IMAGING_QUOTA, core/request/quota.py), the teams' shares of its years and their log (2026-12-19).
-QUOTA_FIELDS = {"SENSOR": S, "SENSOR_MODE": S, "ANNUAL_LIMIT": I, "YEAR_START_MONTH": I, "INITIAL_USED": I, "COUNT_FROM": T,
+QUOTA_FIELDS = {"QUOTA_ID": CODE, "SENSOR": S, "SENSOR_MODE": S, "ANNUAL_LIMIT": I, "YEAR_START_MONTH": I, "INITIAL_USED": I, "COUNT_FROM": T,
                 "NOTE": {"type": S, "length": 1000}}
-QUOTA_SHARE_FIELDS = {"SENSOR": S, "SENSOR_MODE": S, "YEAR_START": {"type": S, "length": 16}, "REQUEST_GROUP": S, "SHARE_SCENES": I,
-                      "NOTE": {"type": S, "length": 1000}, "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
-QUOTA_LOG_FIELDS = {"LOG_ID": {"type": S, "length": 64}, "SENSOR": S, "SENSOR_MODE": S, "YEAR_START": {"type": S, "length": 16},
+QUOTA_SHARE_FIELDS = {"SENSOR": S, "SENSOR_MODE": S, "QUOTA_ID": CODE, "YEAR_START": {"type": S, "length": 16}, "REQUEST_GROUP": S, "SHARE_SCENES": I,
+                      "TEAM_ID": CODE, "NOTE": {"type": S, "length": 1000}, "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
+QUOTA_LOG_FIELDS = {"LOG_ID": {"type": S, "length": 64}, "SENSOR": S, "SENSOR_MODE": S, "QUOTA_ID": CODE, "YEAR_START": {"type": S, "length": 16},
                     "ACTION": {"type": S, "length": 16}, "FROM_GROUP": S, "TO_GROUP": S, "SCENES": I, "SHARES": {"type": S, "length": 4000},
-                    "REASON": {"type": S, "length": 1000}, "ACTOR": S, "ACTED_AT": T, "CREATED_DATE": T, "CREATED_USER": S,
-                    "UPDATED_DATE": T, "UPDATED_USER": S}
+                    "REASON": {"type": S, "length": 1000}, "ACTOR": S, "ACTED_AT": T, "FROM_TEAM_ID": CODE, "TO_TEAM_ID": CODE,
+                    "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
 #: 依頼の範囲の変更記録 (TBL_REQUEST_AREA_CHANGE, 地域の形に合わせる): with the edit tracking attributes (who and when).
 AREA_CHANGE_FIELDS = {"CHANGE_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": S, "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S,
                       "CHANGE_ACTION": {"type": S, "length": 16}, "REASON": {"type": S, "length": 1000},
                       "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
 #: 管理番号リスト (TBL_NAMED_AREA_LIST, TBL_NAMED_AREA_LIST_ITEM; core/area_lists.py, 2026-12-04).
 AREA_LIST_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "LIST_NAME": S, "SHARE_LEVEL": {"type": S, "length": 16}, "TEAM_NAME": S,
-                    "OWNER_USER": S, "NOTE": {"type": S, "length": 1000}}
+                    "OWNER_USER": S, "NOTE": {"type": S, "length": 1000}, "TEAM_ID": CODE}
 AREA_LIST_ITEM_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": S, "SORT_ORDER": I}
 GROUP_FIELDS = {"GROUP_NAME": S, "MEMBERS": {"type": S, "length": 4000}, "SORT_ORDER": I, "ACTIVE": F, "NOTE": {"type": S, "length": 1000},
                 "PARENT_GROUP": S, "PORTAL_GROUP": {"type": S, "length": 64}, "COORDINATOR_GROUP": {"type": S, "length": 64},
-                "COORDINATORS": {"type": S, "length": 4000}, "DOUBLE_CHECK": F}
+                "COORDINATORS": {"type": S, "length": 4000}, "DOUBLE_CHECK": F, "TEAM_ID": CODE, "PARENT_TEAM_ID": CODE}
+#: チームの識別符号, numbered as the database's rule does (tools/arcgis/assign_ids.py), and the sample teams'.
+GROUP_RULES = [{"field": "TEAM_ID", "sequence": {"prefix": "TEAM-", "digits": 6}}]
+TEAM_IDS = {"第1班": "TEAM-000001", "第2班": "TEAM-000002", "旧体制": "TEAM-000003"}
 #: 撮像依頼の承認の記録 (TBL_REQUEST_APPROVAL, core/request/approval.py, 2026-12-05).
 APPROVAL_FIELDS = {"APPROVAL_ID": {"type": S, "length": 64}, "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S, "REQUEST_GROUP": S,
                    "ACTION": {"type": S, "length": 32}, "ACTOR": S, "ACTED_AT": T, "NOTE": {"type": S, "length": 1000},
-                   "CHANGES": {"type": S, "length": 4000}, "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
+                   "CHANGES": {"type": S, "length": 4000}, "TEAM_ID": CODE,
+                   "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
 
 
 def _year_start(now: float, month: int) -> str:
@@ -428,6 +434,11 @@ def _user() -> str:
     except Exception:  # noqa: BLE001
         return "mock"
 
+def _owned(area: dict) -> dict:
+    """An area's attributes with the ID of the team that has it."""
+    return {**area, "OWNER_TEAM_ID": TEAM_IDS[area["OWNER_GROUP"]]} if "OWNER_GROUP" in area else area
+
+
 def _area_lists() -> tuple[list, list]:
     """
     The sample 管理番号リスト: one for everyone, one for the team 第1班 (the user's), one of the user's own (with a
@@ -436,14 +447,14 @@ def _area_lists() -> tuple[list, list]:
     lists = [(str(uuid.UUID(int=9500)), "横須賀の定点", "全員", "", "モック", "毎日見る港と施設", ["NA-000101", "NA-000102", "NA-000103"]),
              (str(uuid.UUID(int=9501)), "東京湾の広域", "チーム", "第1班", "モック", "", ["NA-000001", "NA-000101"]),
              (str(uuid.UUID(int=9502)), "自分の確認用", "個人", "", _user(), "練習用", ["NA-000102", "NA-999999"])]
-    rows = [{"attributes": {"LIST_ID": i, "LIST_NAME": n, "SHARE_LEVEL": s, "TEAM_NAME": t or None, "OWNER_USER": o, "NOTE": note or None}}
+    rows = [{"attributes": {"LIST_ID": i, "LIST_NAME": n, "SHARE_LEVEL": s, "TEAM_NAME": t or None, "TEAM_ID": TEAM_IDS.get(t), "OWNER_USER": o, "NOTE": note or None}}
             for i, n, s, t, o, note, _ids in lists]
     items = [{"attributes": {"LIST_ID": i, "NAMED_AREA_ID": a, "SORT_ORDER": k}}
              for i, *_rest, ids in lists for k, a in enumerate(ids, start=1)]
     return rows, items
 
 
-ALERT_RULE_FIELDS = {"KIND": {"type": S, "length": 1000}, "ACTIVITIES": {"type": S, "length": 2000}, "MIN_CONFIDENCE": S, "GEOFENCE_NAME": S,
+ALERT_RULE_FIELDS = {"KIND": {"type": S, "length": 1000}, "ACTIVITIES": {"type": S, "length": 2000}, "MIN_CONFIDENCE": S, "GEOFENCE_NAME": S, "GEOFENCE_ID": CODE,
                      "ACTIVE": F, "NOTE": {"type": S, "length": 1000}, "WEIGHT": D, "PART_NAME": {"type": S, "length": 100},
                      "PART_STATES": {"type": S, "length": 1000}, "PART_CHANGE": F, "PART_TURN_DEG": D}
 ALERT_LOG_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "REPORT_NAME": S, "TEXT": {"type": S, "length": 4000}, "REPORTED_AT": T,
@@ -451,7 +462,7 @@ ALERT_LOG_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "REPORT_NAME": S, "TEXT
                     "ITEM_TYPE": {"type": S, "length": 32}, **LEVEL}
 #: 通報条件 (alertReports.rules): ships moving in the 横須賀 geofence, and every aircraft.
 ALERT_RULES = [
-    {"KIND": "船舶", "ACTIVITIES": "航行,入港,出港", "MIN_CONFIDENCE": "推定", "GEOFENCE_NAME": "横須賀", "ACTIVE": 1, "NOTE": "港内の船舶の動き",
+    {"KIND": "船舶", "ACTIVITIES": "航行,入港,出港", "MIN_CONFIDENCE": "推定", "GEOFENCE_NAME": "横須賀", "GEOFENCE_ID": "GF-000001", "ACTIVE": 1, "NOTE": "港内の船舶の動き",
      "WEIGHT": 1.0},
     {"KIND": "航空機", "ACTIVITIES": "*", "MIN_CONFIDENCE": "", "GEOFENCE_NAME": "", "ACTIVE": 1, "NOTE": "航空機", "WEIGHT": 0.6},
     {"KIND": "車両", "ACTIVITIES": "集積", "MIN_CONFIDENCE": "確定", "GEOFENCE_NAME": "*", "ACTIVE": 0, "NOTE": "（停止中の条件の例）"},
@@ -747,6 +758,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
         d = 0.02
         requests.append({"attributes": {
             "REQ_ID": str(uuid.UUID(int=5000 + k)), "REQ_NAME": name, "MANAGEMENT_NO": f"M-{k + 1:04d}", "REQUEST_GROUP": group,
+            "TEAM_ID": TEAM_IDS.get(group),
             "IDENTIFICATION_NO": f"{20261100 + k + 1}", "CATEGORY": cat, "ACHIEVE": achieve, "START_AT": _day_start(now) - 2 * DAY,
             "END_AT": _day_start(now) + 14 * DAY, "REPEAT": "毎日" if cat == "定点" else "", "STATUS": "有効", "PRIORITY": priority, "BOOST": 0,
             "KIND": kind, "SERIES": "", "LOOK_SIDE": "任意", "ORBIT_DIR": "任意", "TIME_OF_DAY": "夜" if kind == "SAR" else "任意",
@@ -827,7 +839,8 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
         {"name": "Requests", "layers": [
             {"id": 0, "name": "撮像依頼台帳", "geometryType": "polygon", "fields": REQUEST_FIELDS, "features": feats(requests)},
             {"id": 1, "name": "出力履歴", "geometryType": "polygon", "fields": HISTORY_FIELDS, "features": []},
-            {"id": 2, "name": "チーム", "fields": GROUP_FIELDS, "features": feats([{"attributes": a} for a in (
+            {"id": 2, "name": "チーム", "fields": GROUP_FIELDS, "attributeRules": GROUP_RULES, "features": feats([
+                {"attributes": {**a, "TEAM_ID": TEAM_IDS[a["GROUP_NAME"]]}} for a in (
                 # 第1班 double-checks its records (観測記録の二重確認, 2026-12-07): the practice shows the 確認待ち.
                 {"GROUP_NAME": "第1班", "MEMBERS": f"{_user()}, yamada", "SORT_ORDER": 1, "ACTIVE": 1, "NOTE": "港湾の定点", "DOUBLE_CHECK": 1},
                 {"GROUP_NAME": "第2班", "MEMBERS": "sato", "SORT_ORDER": 2, "ACTIVE": 1, "NOTE": "臨時の依頼"},
@@ -837,24 +850,25 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 5, "name": "撮像依頼の承認の記録", "fields": APPROVAL_FIELDS, "features": []},
             # 年間撮像上限: SAR-Y のスポットライト（4 月から）は第1班・第2班に配分、ストリップマップは配分なし、OPT-X1 は数えるだけ.
             {"id": 6, "name": "年間撮像上限", "fields": QUOTA_FIELDS, "features": feats([{"attributes": a} for a in (
-                {"SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "ANNUAL_LIMIT": 400, "YEAR_START_MONTH": 4, "NOTE": "契約 A-1"},
-                {"SENSOR": "SAR-Y", "SENSOR_MODE": "ストリップマップ", "ANNUAL_LIMIT": 300, "YEAR_START_MONTH": 1},
-                {"SENSOR": "OPT-X1", "YEAR_START_MONTH": 1, "NOTE": "上限なし（数えるだけ）"})])},
+                {"QUOTA_ID": "QUOTA-000001", "SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "ANNUAL_LIMIT": 400, "YEAR_START_MONTH": 4, "NOTE": "契約 A-1"},
+                {"QUOTA_ID": "QUOTA-000002", "SENSOR": "SAR-Y", "SENSOR_MODE": "ストリップマップ", "ANNUAL_LIMIT": 300, "YEAR_START_MONTH": 1},
+                {"QUOTA_ID": "QUOTA-000003", "SENSOR": "OPT-X1", "YEAR_START_MONTH": 1, "NOTE": "上限なし（数えるだけ）"})])},
             {"id": 7, "name": "チームの配分", "fields": QUOTA_SHARE_FIELDS, "features": feats([{"attributes": {
-                "SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "YEAR_START": _year_start(now, 4), "REQUEST_GROUP": team, "SHARE_SCENES": n}}
+                "SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "QUOTA_ID": "QUOTA-000001", "YEAR_START": _year_start(now, 4), "REQUEST_GROUP": team,
+                "TEAM_ID": TEAM_IDS[team], "SHARE_SCENES": n}}
                 for team, n in (("第1班", 150), ("第2班", 150))])},
             {"id": 8, "name": "配分の記録", "fields": QUOTA_LOG_FIELDS, "features": []}]},
         {"name": "Alerts", "layers": [
             {"id": 0, "name": "通報条件", "fields": ALERT_RULE_FIELDS, "features": feats([{"attributes": r} for r in ALERT_RULES])},
-            {"id": 1, "name": "ジオフェンス", "geometryType": "polygon", "fields": {"NAME": S, "ACTIVE": F, "WEIGHT": D, "NAME_EN": S},
-             "features": feats([{"attributes": {"NAME": "横須賀", "ACTIVE": 1, "WEIGHT": 1.0, "NAME_EN": "Yokosuka"},
+            {"id": 1, "name": "ジオフェンス", "geometryType": "polygon", "fields": {"GEOFENCE_ID": CODE, "NAME": S, "ACTIVE": F, "WEIGHT": D, "NAME_EN": S},
+             "features": feats([{"attributes": {"GEOFENCE_ID": "GF-000001", "NAME": "横須賀", "ACTIVE": 1, "WEIGHT": 1.0, "NAME_EN": "Yokosuka"},
                                  "geometry": {"rings": [_box_ring(AREA)]}}])},
             {"id": 2, "name": "通報記録", "fields": ALERT_LOG_FIELDS, "features": []},
             {"id": 3, "name": "地名", "geometryType": "polygon", "fields": NAMED_AREA_FIELDS, "attributeRules": NAMED_AREA_RULES,
              "features": feats([{"attributes": {"NAME": n, "KIND": k, "ACTIVE": 1, "NAME_EN": ne, "KIND_EN": ke, "NAMED_AREA_ID": i,
-                                                **NAMED_AREA_EXTRA.get(n, {})},
+                                                **_owned(NAMED_AREA_EXTRA.get(n, {}))},
                                  "geometry": {"rings": [_box_ring(b)]}} for n, k, b, ne, ke, i in NAMED_AREAS]
-                               + [{"attributes": {"NAME": n, "ACTIVE": 1, **extra}, "geometry": {"rings": [_box_ring(b)]}}
+                               + [{"attributes": {"NAME": n, "ACTIVE": 1, **_owned(extra)}, "geometry": {"rings": [_box_ring(b)]}}
                                   for n, b, extra in ORG_AREAS])},
             {"id": 4, "name": "国", "geometryType": "polygon",
              "fields": {"COUNTRY_CODE": S, "COUNTRY_NAME": S, "COUNTRY_NAME_EN": S, "ACTIVE": F},

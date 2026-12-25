@@ -1256,14 +1256,14 @@ tsudo「撮像依頼のグループをミカゲから追加、編集できる機
 - **一覧**: グループ名・メンバー・依頼（台帳でそのグループに入っている依頼の件数。グループの属性だけを読む）・状態（使用中・使用停止）・メモ。表示順のとおり。自分がメンバーのグループは太字、使用停止は灰色。開くたびに取得し直す（「最新を取得」でも）。
 - **だれが**: 一覧はだれでも見られる。新規…・編集…・上へ・下へ・削除…は撮像を依頼する人と撮像計画の担当（`request_groups.edit`、依頼の新規・編集と同じ）。どの担当も選んでいなければ全部。テーブルの URL がマップサービス（`…/MapServer/n`）なら書けないので一覧だけ（そう伝える）。
 - **新規…・編集…**: グループ名・メンバー（ユーザー名をカンマ区切り。「自分を追加」、「候補」は利用者の表 `users` にいる人のユーザー名）・使用中（外すと使用停止）・メモ。新規は自分がメンバーに入った状態で始まり、表示順はいちばん後ろ。同じ名前（大文字・小文字と前後の空白は区別しない）のグループは作れない。保存の前にテーブルを取得し直して確かめる（別の PC で同時に作った名前や、別の PC で削除済みのグループも伝える）。同じ名前の行が 2 行以上あったグループ（ArcGIS で作ったもの）は、1 行目に保存してほかの行を消す（読むときはもともと 1 つのグループにまとめていた）。
-- **名前の変更**: 台帳でそのグループに入っている依頼のグループ名も新しい名前にする（台帳を取得し直し、一括編集と同じ保存。ほかの人が先に変えた依頼は上書きしない）。入力画面に「依頼 n 件のグループ名も変更」と出る。出力履歴は書き出したときの名前のまま（ダッシュボードの過去の分は古い名前）。
+- **名前の変更**: 台帳でそのグループに入っている依頼のグループ名も新しい名前にする（台帳を取得し直し、一括編集と同じ保存。ほかの人が先に変えた依頼は上書きしない）。入力画面に「依頼 n 件のグループ名も変更」と出る。2026-12-25 から、下のチーム・上限の配分・共有の関心地域の担当チーム・管理番号リスト・利用者の主たるチーム・ダッシュボードの共有の相手も新しい名前にする（`core/name_links.py` の `rename`）。出力履歴・撮像の範囲・承認の記録は書いたときの名前のまま（ArcGIS のダッシュボードの過去の分は古い名前。MIKAGE の画面では、`TEAM_ID` があれば今の名前で出る。[識別符号](admin/esri-tables.md#識別符号)）。
 - **上へ・下へ**: 選んだグループを 1 つ動かし、全グループの表示順を 1, 2, 3… に振り直す（番号が変わる行だけ保存）。表示順の属性（`SORT_ORDER`）がなければ押せない。
 - **使用停止**: 編集…で「使用中」を外す。新しい依頼では選べなくなり、絞り込みには「（使用停止）」付きで残る。
 - **削除…**: 依頼が 1 件もないグループだけ（1 件でもあれば使用停止を案内）。件数を取得できていなければ、削除の前に台帳に聞く。
 - **ほかの画面へ**: 取得・保存のたびに、同じテーブルを使う 4 つのドック（撮像依頼・撮像計画ファイル出力・撮像予定・地点ごとの撮像予定）の絞り込みの欄と、次に開く依頼の入力画面・一括編集の選択肢にすぐ反映する（依頼は取得し直さない）。名前の変更で依頼が変わったときは、「撮像依頼」「撮像予定」ドックが依頼を取得し直す。
 - **Esri**: `TBL_REQUEST_GROUP` を書き込みのテーブルに（`tools/arcgis/mikage_schema.py` の `writable`）。作成者・更新者の 4 属性も入る。前からの環境は `create_tables.py --grant-edit` をもう一度実行し、サービスで編集を許可する。
 
-実装: `core/request/groups.py`（`check_group`・`save_group`・`order_changes`・`save_orders`・`delete_groups`・`group_counts`・`rename_requests`）、`core/roles.py`（`known_users`）、`ui/request_group_dialog.py`（一覧と入力画面）、`features/requests.py`（メニュー・ドックへの反映）。
+実装: `core/request/groups.py`（`check_group`・`save_group`・`order_changes`・`save_orders`・`delete_groups`・`group_counts`）、`core/request/repository.py`（`rename_group`）、`core/roles.py`（`known_users`）、`ui/request_group_dialog.py`（一覧と入力画面）、`features/requests.py`（メニュー・ドックへの反映）。
 
 ## 39. 依頼のメモの列（2026-11-24 追加）
 
@@ -1361,7 +1361,7 @@ tsudo「既存の他に管理できそうなデータ、情報がないか検討
 
 撮像依頼の承認制（まとめ役が申請を承認する。承認はこのあと別に作る）の 1 本目。tsudo「依頼グループなんだけど、メンバーさ、ポータル側のチーム？グループ？と連接できないかな」「依頼グループも階層にするべきかな…依頼以外にも共有の関心地域の管理とかにも使われてる」。設計方針は承認済み（2026-12-05）。
 
-- **親グループ**: `TBL_REQUEST_GROUP.PARENT_GROUP`（親のグループ名。空はいちばん上。`requestStores[].groupFields.parent`）。親は 1 つ。自分自身・自分の下のグループは親にできない（輪）。一覧にない親は保存しない。名前を変えると子の `PARENT_GROUP` も変える（`rename_parents`）。下のグループがあるグループは削除できない。
+- **親グループ**: `TBL_REQUEST_GROUP.PARENT_GROUP`（親のグループ名。空はいちばん上。`requestStores[].groupFields.parent`）。親は 1 つ。自分自身・自分の下のグループは親にできない（輪）。一覧にない親は保存しない。名前を変えると子の `PARENT_GROUP` も変える。下のグループがあるグループは削除できない。
 - **人の数え方**: 下のグループの人は上のグループの人でもある（`mine` = 直接入っているグループ + その上）。管理番号リストの「チーム」・地域の持ち主グループ（`OWNER_GROUP`）はこの `mine` で判定する。新しい依頼の最初のグループは直接入っているもの（`direct`）。
 - **絞り込み**: あるグループを選ぶと、その下のグループの依頼も出る（`widen`）。「自分のグループ」は `mine` に、直接入っているグループの下を足したもの（`shown_mine`）。欄と一覧は木の順に字下げ（全角空白）で並ぶ。
 - **並べ替え**: 上へ・下へは同じ親の中で動かし、木の順に表示順を振り直す（`move_in_tree`）。
@@ -1369,7 +1369,7 @@ tsudo「既存の他に管理できそうなデータ、情報がないか検討
 - **ダッシュボード**: `VW_PLAN_HISTORY`・`VW_PLAN_REQUEST_DAY`・`VW_PLAN_FIXED_POINT` に `TOP_GROUP`（いちばん上のグループ。4 段まで）。
 - **Esri**: `create_tables.py` をもう一度実行して 2 つの属性を足す。属性がないテーブルでは、親・ポータルのグループを付けて保存しようとすると「依頼グループの表に項目がない」と止める（ほかは今までどおり）。
 
-実装: `core/portal_groups.py`（ポータルへの問い合わせと覚えておく分）、`qgis_io/portal_groups_io.py`、`core/request/groups.py`（`tree`・`mine`・`shown_mine`・`widen`・`below`・`ancestors`・`move_in_tree`・`rename_parents`）、`ui/request_group_dialog.py`、`ui/request_groups.py`、`tools/arcgis/dashboard_views_oracle.sql`。テスト: `tests/test_request_group_tree.py`、`tests/test_qgis_request_groups.py`。
+実装: `core/portal_groups.py`（ポータルへの問い合わせと覚えておく分）、`qgis_io/portal_groups_io.py`、`core/request/groups.py`（`tree`・`mine`・`shown_mine`・`widen`・`below`・`ancestors`・`move_in_tree`）、`ui/request_group_dialog.py`、`ui/request_groups.py`、`tools/arcgis/dashboard_views_oracle.sql`。テスト: `tests/test_request_group_tree.py`、`tests/test_qgis_request_groups.py`。
 
 ## 46. まとめ役の承認（申請・承認・差し戻し）（2026-12-05 追加）
 

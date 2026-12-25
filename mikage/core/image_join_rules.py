@@ -19,7 +19,7 @@ The scenes alike and close in time make chains; a chain of two or more is a join
 (core/image_joins.new_join). Rules go in their order (SORT_ORDER): a scene joined by one is left out of the next.
 Joined by hand (TBL_IMAGE_JOIN) goes first: those scenes are no rule's.
 
-Which rules: the teams (TBL_REQUEST_GROUP.JOIN_RULES, by name) pick them, a team's people use those of their team and
+Which rules: the teams (TBL_REQUEST_GROUP.JOIN_RULE_IDS, or the names in JOIN_RULES) pick them, a team's people use those of their team and
 of the teams above it; a person's 主たるチーム (core/users.py) and those above it when they have one, else all
 their teams (core/request/groups.join_rules_picked, then `rules_for`). When a scene opens, the rest of its take is read from its catalog (the same keys, an hour
 either side: `rule_where`), so its joined image is the same whichever scene, or search, it was found by.
@@ -31,6 +31,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional, Sequence
 
+from . import name_links
 from .esri import EsriClient, EsriError, fit_value, like_text, quote
 from .image_joins import MOST_SCENES, ImageJoin, new_join, scene_order
 from .sources import EsriSource, esri_source_of
@@ -40,6 +41,8 @@ from .util import is_number, js_string, ms_of
 DEFAULT_RULE_FIELDS = {
     "name": "RULE_NAME", "catalog": "CATALOG", "sensors": "SENSORS", "same": "SAME_KEYS", "consecutive": "CONSECUTIVE",
     "step": "STEP", "within": "WITHIN_MIN", "overlap": "OVERLAP_ONLY", "active": "ACTIVE", "order": "SORT_ORDER", "note": "NOTE",
+    # The rule's 識別符号, which the teams' JOIN_RULE_IDS point at (core/name_links.py).
+    "id": "JOIN_RULE_ID",
 }
 #: The attributes without which the table cannot be used.
 NEEDED = ("name", "same")
@@ -137,13 +140,8 @@ def same_keys_of(text: Any) -> tuple[tuple, list[str]]:
 
 
 def names_of(value: Any) -> tuple:
-    """The sensors of SENSORS: 「ALOS-2, ASNARO-2」 (commas, 、 or lines)."""
-    out: list[str] = []
-    for n in re.split(r"[,、，\n]+", _text(value)):
-        n = n.strip()
-        if n and n.casefold() not in (x.casefold() for x in out):
-            out.append(n)
-    return tuple(out)
+    """The sensors of SENSORS: 「ALOS-2, ASNARO-2」 (commas, 、 or lines), or a team's rules (JOIN_RULES)."""
+    return tuple(name_links.names_in(value))
 
 
 def check_rule(rule: JoinRule, others: Sequence[JoinRule] = ()) -> list[str]:
@@ -289,6 +287,11 @@ def save_rule(client: EsriClient, source: EsriSource, rule: JoinRule, token: Opt
         return replace(rule, object_ids=(oids[0],))
     added = [r.get("objectId") for r in result.add_results if isinstance(r, dict)]
     return replace(rule, object_ids=tuple(int(o) for o in added if is_number(o))[:1])
+
+
+def rename_rule(client: EsriClient, source: EsriSource, old: str, new: str, token: Optional[str] = None) -> tuple[dict[str, int], list[str]]:
+    """A rule saved under a new name: the teams that use it have the new name too (how many, and why others not)."""
+    return name_links.rename(client, source.url, (old,), (new,), token)
 
 
 def delete_rules(client: EsriClient, source: EsriSource, rules: Sequence[JoinRule], token: Optional[str] = None) -> int:

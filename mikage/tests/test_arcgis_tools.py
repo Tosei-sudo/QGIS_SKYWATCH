@@ -5,6 +5,8 @@ test_readme_tables.py）と 1 属性ずつ同じであること。
 """
 from __future__ import annotations
 
+import argparse
+import contextlib
 import os
 import re
 import sys
@@ -190,9 +192,12 @@ class FakeArcpy:
         self.calls: list = []
         m = SimpleNamespace(CreateFeatureclass=self._create_fc, CreateTable=self._create_table, AddField=self._add_field,
                             AlterField=self._alter_field, AddIndex=self._add_index, ChangePrivileges=self._privileges,
-                            CalculateField=self._calculate)
+                            CalculateField=self._calculate, AddGlobalIDs=self._add_global_ids)
         self.rows: dict = {}
         self.management = m
+        self.da = SimpleNamespace(SearchCursor=self._search)
+        #: グローバル ID を足しても付かない行がある表（行の数）。
+        self.blank_global_ids: dict = {}
         #: 排他のスキーマのロックが取れない表（サービスなどが使用中）: 属性・インデックスを足すと ERROR 000464。
         self.locked: set = set()
 
@@ -248,13 +253,25 @@ class FakeArcpy:
         by_name = {f.name: f for f in table["fields"]}
         table["indexes"].append(SimpleNamespace(name=name, fields=[by_name[f] for f in fields]))
 
+    def _add_global_ids(self, path):
+        self._lock_error(path)
+        self.calls.append(("AddGlobalIDs", self._name(path)))
+        self.tables[self._name(path)]["fields"].append(SimpleNamespace(name="GLOBALID", type="GlobalID", length=38, aliasName="GLOBALID"))
+
+    @contextlib.contextmanager
+    def _search(self, path, fields):
+        assert fields == ["GLOBALID"]
+        yield iter([("{1}",)] + [(None,)] * self.blank_global_ids.get(self._name(path), 0))
+
     def _privileges(self, path, user, view, edit):
         self.calls.append(("ChangePrivileges", self._name(path), user, view, edit))
         self.tables[self._name(path)]["grants"][user] = (view, edit)
 
     def Describe(self, path):  # noqa: N802
         t = self.tables[self._name(path)]
-        return SimpleNamespace(dataType="FeatureClass" if t["shape"] else "Table", shapeType=t["shape"])
+        has = any(f.type == "GlobalID" for f in t["fields"])
+        return SimpleNamespace(dataType="FeatureClass" if t["shape"] else "Table", shapeType=t["shape"], hasGlobalID=has,
+                               globalIDFieldName="GLOBALID" if has else "")
 
     def ListFields(self, path):  # noqa: N802
         return list(self.tables[self._name(path)]["fields"])
@@ -288,9 +305,35 @@ def test_create_tables_makes_everything_and_a_second_run_changes_nothing(capsys)
             if f.type == "TEXT":
                 assert fields[f.name].length == f.length
         assert sorted(i.fields[0].name for i in made["indexes"]) == sorted(table.indexes)
+        assert ("GLOBALID" in fields) == (table.name in schema.GLOBAL_ID_TABLES), table.name
     arcpy.calls.clear()
     report = _run_all(arcpy)
     assert arcpy.calls == [] and report.done == [] and report.warnings == []
+
+
+def test_every_table_has_a_code_that_tells_its_rows_apart():
+    """2026-12-25 tsudo「ミカゲで管理するデータは全て識別符号があるべき」: an ID of the row's own, or the GlobalID."""
+    assert set(schema.ROW_CODES) | schema.GLOBAL_ID_TABLES == set(schema.BY_NAME)
+    assert not set(schema.ROW_CODES) & schema.GLOBAL_ID_TABLES
+    for table, column in schema.ROW_CODES.items():
+        assert column in {f.name for f in schema.BY_NAME[table].fields}, table
+
+
+def test_global_ids_are_added_and_the_rows_left_without_one_told():
+    arcpy = FakeArcpy("C:/gis/owner.sde")
+    table = schema.BY_NAME["TBL_EVENT_LINK"]
+    _run_all(arcpy, [table._replace(global_id=False)])
+    # A dry run tells it, and the lock it would need.
+    arcpy.locked = {table.name}
+    report = _run_all(arcpy, [table], dry_run=True)
+    assert report.done == ["グローバル ID を足す"] and "グローバル ID" in report.failed[0]
+    # Locked: told, and the rest goes on.
+    report = _run_all(arcpy, [table])
+    assert "グローバル ID を足せない（スキーマのロックが取れない）" in report.failed[0] and report.done == []
+    arcpy.locked, arcpy.blank_global_ids = set(), {table.name: 2}
+    report = _run_all(arcpy, [table])
+    assert report.done == ["グローバル ID を足した"] and report.warnings == ["TBL_EVENT_LINK のグローバル ID が空の行 2 件"]
+    assert _run_all(arcpy, [table]).done == []
 
 
 def test_create_tables_adds_missing_fields_and_leaves_different_ones():
@@ -561,10 +604,14 @@ def test_satellites_and_modes_are_numbered_once_each():
     for spec in assign_ids.TABLES:
         table = schema.BY_NAME[spec.table]
         names = {f.name for f in table.fields}
-        assert spec.field in names and set(spec.same) <= names and spec.field in table.indexes
-        assert all(NAME.match(n) for n in (spec.sequence, spec.calc_rule, spec.unique_name))
-    sat, mode, *others = assign_ids.TABLES
-    assert [(s.table, s.field, s.prefix) for s in others] == [("TBL_GROUND_STATION", "STATION_ID", "GS-"), ("TBL_PROCESS_STEP", "STEP_ID", "STEP-")]
+        assert spec.field in names and set(spec.same) <= names and schema.ROW_CODES[spec.table] == spec.field
+        made = (spec.sequence, spec.calc_rule, *([spec.unique_name] if spec.unique and not spec.same else []))
+        assert all(NAME.match(n) for n in made), made
+    sat, mode = assign_ids.TABLES[:2]
+    assert all(s.field in schema.BY_NAME[s.table].indexes for s in (sat, mode))
+    # One form of number a table: a TEAM-000001 is never something else's.
+    assert len({s.prefix for s in assign_ids.TABLES}) == len({s.field for s in assign_ids.TABLES}) == len(assign_ids.TABLES)
+    assert "NA-" not in {s.prefix for s in assign_ids.TABLES}
     # (OBJECTID, SAT_ID, NORAD_ID, SAT_NAME): the same NORAD number, or without one the same name, is one satellite.
     rows = [(4, None, "33333", "C"), (1, None, "11111", "A"), (2, "", "11111", "A 広域"), (3, "SAT-000007", "22222", "B"),
             (5, None, "22222", "B"), (6, None, None, "TLE なし"), (7, None, " ", "TLE なし"), (8, None, None, None), (9, None, None, None)]
@@ -652,7 +699,107 @@ def test_numbering_run_fills_and_makes_the_rules_once(capsys):
     assert arcpy.calls == [("SEQ_SAT_ID", 3, 1)] and arcpy.rules == ["MIKAGE_SAT_ID"]
     with pytest.raises(SystemExit, match="MODE_ID の列がない"):
         numbering.run(arcpy, "C:/gis/owner.sde", assign_ids.TABLES[1])
+    # A ledger refuses the same ID twice; a log (many rows, its numbers never typed) is not looked through on each row added.
+    for table, rules in (("TBL_REQUEST_GROUP", ["MIKAGE_TEAM_ID", "MIKAGE_TEAM_ID_UNIQUE"]), ("TBL_REQUEST_HISTORY", ["MIKAGE_HISTORY_ID"])):
+        spec = next(s for s in assign_ids.TABLES if s.table == table)
+        arcpy = _Numbers(["OBJECTID", spec.field], [[1, None]])
+        numbering.run(arcpy, "C:/gis/owner.sde", spec)
+        assert arcpy.rules == rules
     capsys.readouterr()
+
+
+def test_the_script_links_what_the_plugin_links():
+    """assign_ids.LINKS: the same tables and columns core/config_links.py reads and writes the IDs of."""
+    import assign_ids
+    from mikage.core import config_links
+    from mikage.core.config import parse_config
+
+    config, problems = parse_config(schema.plugin_config({t.name: f"https://g/FeatureServer/{i}" for i, t in enumerate(schema.TABLES)}))
+    assert problems == []
+    plugin = {(x.url.rsplit("/", 1)[1], x.id, x.names, x.to.url.rsplit("/", 1)[1], x.to.id, x.to.names)
+              for x in config_links.links_of(config) if not x.inside}
+    assert {(x.id, x.written, x.many, x.typed) for x in config_links.links_of(config) if not x.inside} == {
+        (k.field, k.log, k.many, k.typed) for k in assign_ids.LINKS}
+    number = {t.name: str(i) for i, t in enumerate(schema.TABLES)}
+    assert plugin == {(number[k.table], k.field, k.names, number[k.to.numbered.table], k.to.numbered.field, k.to.names)
+                      for k in assign_ids.LINKS}
+
+
+def test_the_ids_beside_names_are_filled(capsys):
+    import assign_ids
+    import linking
+
+    class Tables:
+        """Several of _Numbers's tables by name."""
+        def __init__(self, **tables):
+            self.tables = tables
+            self.da = SimpleNamespace(SearchCursor=self._open("SearchCursor"), UpdateCursor=self._open("UpdateCursor"))
+
+        def _open(self, kind):
+            def cursor(path, fields, where=None):
+                table = self.tables[path.rsplit("\\", 1)[1]]
+                rows = table.rows
+                if where:
+                    at = table.names.index(where.split(" ")[0])
+                    table = _Numbers(table.names, [r for r in rows if r[at] is None])
+                return getattr(table.da, kind)(path, fields)
+            return cursor
+
+        def Exists(self, path):  # noqa: N802 (ArcPy's name)
+            return path.rsplit("\\", 1)[1] in self.tables
+
+        def ListFields(self, path):  # noqa: N802
+            return self.tables[path.rsplit("\\", 1)[1]].ListFields(path)
+
+    teams = _Numbers(["OBJECTID", "TEAM_ID", "GROUP_NAME"], [[1, None, "第1班"], [2, "TEAM-000005", "第2班"], [3, None, "Team A"], [4, None, "team a "]])
+    requests = _Numbers(["OBJECTID", "TEAM_ID", "REQUEST_GROUP"], [
+        [1, None, " 第1班"], [2, None, "旧第2班"], [3, None, "team a"], [4, None, None], [5, "TEAM-000009", "第1班"], [6, None, "旧第2班"]])
+    arcpy = Tables(TBL_REQUEST_GROUP=teams, TBL_IMAGING_REQUEST=requests)
+    links = [k for k in assign_ids.LINKS if k.table in ("TBL_IMAGING_REQUEST", "TBL_USERS")]
+    linking.run(arcpy, "C:/gis/owner.sde", links, {}, dry_run=True)
+    said = capsys.readouterr().out
+    # Before the teams have numbers: what they will get. Nothing guessed for a name nobody has, or two teams have.
+    assert "TBL_IMAGING_REQUEST の REQUEST_GROUP → TEAM_ID: 1 件" in said and "チームの表にない名前: 「旧第2班」2 件" in said
+    assert "同じ名前のチームが 2 つ以上: 「team a」1 件" in said and "TBL_USERS: 表か PRIMARY_TEAM_ID の列がない" in said
+    assert [r[1] for r in requests.rows] == [None, None, None, None, "TEAM-000009", None]
+    parser = argparse.ArgumentParser()
+    old = assign_ids.old_names_of([["チーム", "旧第2班=第2班"]], parser)
+    linking.run(arcpy, "C:/gis/owner.sde", links, old)
+    assert [r[1] for r in requests.rows] == ["TEAM-000006", "TEAM-000005", None, None, "TEAM-000009", "TEAM-000005"]
+    for wrong in (["地上局", "a=b"], ["チーム", "a"], ["チーム", "a="]):
+        with pytest.raises(SystemExit):
+            assign_ids.old_names_of([wrong], parser)
+    capsys.readouterr()
+
+
+def test_which_ids_go_beside_the_names():
+    import assign_ids
+    from linking import Named, Pointing, ids_by_name, plan_links
+    from numbering import Numbered
+
+    to = Named(Numbered("T", "ID", "X-", title="ID", row="もの"), ("NAME",))
+    ids, twice = ids_by_name([(1, "X-000001", "A"), (2, "X-000002", "B"), (3, "X-000003", "C"), (4, "X-000004", "c")], to)
+
+    def plan(rows, **kind):
+        out, *told = plan_links(rows, ids, twice, {("前の a",): ("a",)}, Pointing("P", "ID", ("NAME",), to, **kind))
+        return out, *(dict(t) for t in told)
+
+    # The name was changed in ArcGIS Pro and the ID left: told (a log's name is of its time; a row of no team any more is let be).
+    rows = [(1, "X-000001", "b"), (2, "X-000001", "a "), (3, "X-000009", "Z"), (4, None, "前の A"), (5, None, "*")]
+    assert plan(rows) == ({4: "X-000001"}, {}, {}, {"b（X-000001）": 1})
+    assert plan(rows, log=True) == ({4: "X-000001"}, {}, {}, {})
+    # Only ever changed there: the ID follows the name.
+    assert plan(rows, typed=True) == ({1: "X-000002", 4: "X-000001"}, {}, {}, {})
+    # A list: the IDs in the names' order, when all are known.
+    rows = [(1, None, "B、 前の A"), (2, None, "A, なし, c"), (3, "X-000001, X-000002", "a, b"), (4, "X-000002", "A")]
+    assert plan(rows, many=True) == ({1: "X-000002, X-000001"}, {"なし": 1}, {"c": 1}, {"A（X-000002）": 1})
+    # Two names (a quota's sensor and mode): one thing, and never given by --old-name.
+    quota = next(k for k in assign_ids.LINKS if k.table == "TBL_QUOTA_SHARE" and k.field == "QUOTA_ID")
+    ids2, twice2 = ids_by_name([(1, "QUOTA-000001", "SAR-Y", None), (2, None, "SAR-Y", "広域")], quota.to)
+    assert plan_links([(1, None, "sar-y", "広域"), (2, None, "SAR-Y", ""), (3, None, "OPT", None)], ids2, twice2, {}, quota)[:2] == (
+        {1: "QUOTA-000002", 2: "QUOTA-000001"}, {"OPT": 1})
+    with pytest.raises(SystemExit):
+        assign_ids.old_names_of([["年間撮像上限", "a=b"]], argparse.ArgumentParser())
 
 
 def test_export_schema_gives_every_table_and_the_plugin_values(tmp_path):

@@ -16,7 +16,7 @@ from mikage.core.esri import EsriClient, EsriError
 from mikage.core.portal_groups import PortalGroup
 from mikage.core.request.groups import (
     DEFAULT_GROUP_FIELDS, MINE, NO_GROUP, RequestGroup, ancestors, below, check_group, children_of, depths, direct, first_group,
-    group_attributes, listed, load_groups, matches, mine, move_in_tree, rename_parents, save_group, shown_mine, tree, widen,
+    group_attributes, listed, load_groups, matches, mine, move_in_tree, save_group, shown_mine, tree, widen,
 )
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
@@ -104,7 +104,7 @@ def test_moving_among_siblings():
     assert {g.name for g in move_in_tree(TREE, "運用部", 1)} == {"運用部", "第1課", "第1係", "第2課", "企画部"}
 
 
-def test_rows_written_and_children_renamed():
+def test_rows_written():
     g = RequestGroup("第3課", ("a",), 6.0, parent=" 運用部 ", portal_group=" 0123abcd ")
     assert group_attributes(g, F, TYPES, {}) == {"GROUP_NAME": "第3課", "MEMBERS": "a", "SORT_ORDER": 6, "ACTIVE": 1,
                                                  "NOTE": None, "PARENT_GROUP": "運用部", "PORTAL_GROUP": "0123abcd"}
@@ -115,14 +115,11 @@ def test_rows_written_and_children_renamed():
     client = EsriClient(fake)
     assert {g.name: g.parent for g in load_groups(client, GROUPS, F, None)} == {"運用部": "", "第1課": "運用部", "第2課": "運用部",
                                                                                  "企画部": ""}
-    assert rename_parents(client, GROUPS, F, "運用部", "運用本部") == 2
-    assert [r["attributes"]["PARENT_GROUP"] for r in layer.rows] == [None, "運用本部", "運用本部", None]
     # A table made before 2026-12-05 (no PARENT_GROUP): told, not saved without it.
     old = FakeEsri()
     old.add_layer(GROUPS, FakeLayer({k: v for k, v in TYPES.items() if k not in ("PARENT_GROUP", "PORTAL_GROUP")}, "esriGeometryNone"))
     with pytest.raises(ValueError, match="PARENT_GROUP"):
         save_group(EsriClient(old), GROUPS, F, RequestGroup("第3課", parent="運用部"))
-    assert rename_parents(EsriClient(old), GROUPS, F, "a", "b") == 0
 
 
 # --- ポータルのグループ ------------------------------------------------------------------------

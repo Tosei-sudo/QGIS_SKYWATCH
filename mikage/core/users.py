@@ -23,7 +23,7 @@ from .esri import EsriClient, EsriError, fit_value, quote
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_USERS by role.
-DEFAULT_USER_FIELDS = {"user": "USER_NAME", "team": "PRIMARY_TEAM", "recorder": "RECORDER_NAME"}
+DEFAULT_USER_FIELDS = {"user": "USER_NAME", "team": "PRIMARY_TEAM", "recorder": "RECORDER_NAME", "teamId": "PRIMARY_TEAM_ID"}
 #: What a person's row holds besides their name.
 ITEMS = ("team", "recorder")
 #: More rows than this for one person is an error (they have one).
