@@ -44,6 +44,7 @@ from ..core.dashboard import (
     format_time, grid_cell, grid_key, grid_label, grid_size, histogram, in_values, number_value, pick_group, pick_measure, short,
     time_bins, trend_step, trends,
 )
+from ..qgis_io.closing import delete_later
 from ..qgis_io.pinned_layers import top_index
 from .docks import PluginDock, plain_tip
 from .list_views import column_menus
@@ -1169,7 +1170,7 @@ class DashboardDock(PluginDock):
         while self.tiles.count():
             item = self.tiles.takeAt(0)
             if item.widget() is not None:
-                item.widget().deleteLater()
+                delete_later(item.widget())
         self.figures = {}
         for i, (label, n) in enumerate(tiles):
             tile = QLabel(f"<span style='font-size:15pt;font-weight:600'>{short(n)}</span><br/>{label}")

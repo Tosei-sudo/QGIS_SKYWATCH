@@ -60,6 +60,7 @@ from qgis.PyQt.QtWidgets import (
     QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import time_display
 from ..core import building_3d as b3
@@ -1429,7 +1430,7 @@ class BuildingsDock(PluginDock):
             tool.remove()
         except RuntimeError:
             pass
-        tool.deleteLater()
+        delete_later(tool)
 
     def _drawn(self, corners: list) -> None:
         """An outline drawn: the form of a new building with it, or of the building drawn again."""
@@ -1458,7 +1459,7 @@ class BuildingsDock(PluginDock):
             self.save(value, before, source, image, lambda _saved: done(), failed)
 
         form.saver = saver
-        form.finished.connect(lambda _r: (form.deleteLater(), setattr(self, "_form", None) if self._form is form else None))
+        form.finished.connect(lambda _r: (delete_later(form), setattr(self, "_form", None) if self._form is form else None))
         self._form = form
         form.show()
         return form

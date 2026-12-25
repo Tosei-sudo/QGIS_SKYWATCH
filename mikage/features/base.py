@@ -37,6 +37,8 @@ try:  # Qt6
 except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction
 
+from ..qgis_io.closing import delete_later
+
 PLUGIN_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -54,7 +56,7 @@ def close(widget) -> None:
     if widget is None:
         return
     widget.close()
-    widget.deleteLater()
+    delete_later(widget)
 
 
 def disconnect(signal, slot) -> None:

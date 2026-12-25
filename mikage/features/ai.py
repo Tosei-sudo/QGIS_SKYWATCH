@@ -9,6 +9,7 @@ from qgis.core import QgsProject
 from ..core.ai_results import result_sources
 from ..processing_provider import train_algorithm
 from ..qgis_io.ai_shift_io import AiShiftKeeper
+from ..qgis_io.closing import delete_later
 from ..ui.ai_results_feed import AiResultsFeed
 from ..ui.segment_tool import SegmentTool
 from ..ui.transfer_dialog import TransferDialog
@@ -150,5 +151,5 @@ class Ai(Feature):
         # After the docks that show them.
         if self.host.ai_results is not None:
             self.host.ai_results.close_down()
-            self.host.ai_results.deleteLater()
+            delete_later(self.host.ai_results)
             self.host.ai_results = None

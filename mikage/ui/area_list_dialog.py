@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import (
     QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import time_display
 from ..core.area_lists import (
@@ -699,7 +700,7 @@ def forget() -> None:
     global _open
     if _open is not None:
         _open.close()
-        _open.deleteLater()
+        delete_later(_open)
         _open = None
 
 

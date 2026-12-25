@@ -10,6 +10,8 @@ from typing import Optional
 from qgis.PyQt.QtCore import QEvent, QObject, QPoint, QTimer
 from qgis.PyQt.QtWidgets import QFrame, QWidget
 
+from ..qgis_io.closing import delete_later
+
 
 class MapBand(QFrame):
     """A band on the map `canvas`; `cover`: QGIS's message bar."""
@@ -82,4 +84,4 @@ class MapBand(QFrame):
                 pass
         self.hide()
         self._place_below()
-        self.deleteLater()
+        delete_later(self)

@@ -18,6 +18,7 @@ except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction
 
 from ..core.external_apps import MOST_AT_ONCE, ExternalApp
+from ..qgis_io.closing import delete_later
 from ..qgis_io.prefs import images as image_prefs
 from .docks import plain_tip
 
@@ -104,7 +105,7 @@ class LinkBoxes(QWidget):
         for box in self.boxes:
             self._rows.removeWidget(box)
             box.setParent(None)
-            box.deleteLater()
+            delete_later(box)
         self.boxes = []
         ticked = image_prefs.linked_apps()
         for app, text in zip(apps, texts):

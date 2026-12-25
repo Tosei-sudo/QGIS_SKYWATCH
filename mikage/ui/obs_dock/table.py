@@ -14,6 +14,7 @@ from qgis.PyQt.QtWidgets import QApplication, QTableWidgetItem
 
 from ...core import classification
 from ...core.obs.api import Observation, class_by_name, find, kind_of, path_of, quantity_of, read_quantity
+from ...qgis_io.closing import delete_later
 from ..text_assist_ui import SummaryDialog
 from ..obs_overlay import AI_COLOR, UNSEEN_COLOR
 from ..row_buttons import RowButton
@@ -237,7 +238,7 @@ class TablePart:
         if self._ai_actions(menu):
             menu.addSeparator()
         if menu.isEmpty() and not any(a.isVisible() for a in self._chosen_actions()):
-            menu.deleteLater()
+            delete_later(menu)
             return
         if self.bulk_button.isVisible():
             menu.addAction(self.bulk_button.text(), lambda: self.bulk_edit()).setToolTip(self.bulk_button.toolTip())
@@ -360,7 +361,7 @@ class TablePart:
         dialog = BulkEditDialog(self.tr("観測記録の一括編集"), what, fields, self)
         ids = [o.id for o in records]
         dialog.accepted.connect(lambda: self.apply_bulk(ids, dialog.values()))
-        dialog.finished.connect(lambda _r: dialog.deleteLater())
+        dialog.finished.connect(lambda _r: delete_later(dialog))
         dialog.open()
         return dialog
 

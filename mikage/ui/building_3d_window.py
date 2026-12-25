@@ -31,6 +31,7 @@ from qgis.PyQt.QtWidgets import (
     QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import building_3d as b3
 from ..core import building_shape as bs
@@ -623,7 +624,7 @@ class Building3DWindow(QWidget):
         """The plugin unloaded: closed without asking (changes not saved are lost)."""
         self.initial = None
         self.close()
-        self.deleteLater()
+        delete_later(self)
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         if self.dirty() and not ask_no(self, self.tr(TITLE), self.tr("「{b}」の未保存の変更を破棄して閉じる").format(

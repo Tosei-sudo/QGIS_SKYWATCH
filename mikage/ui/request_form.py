@@ -37,6 +37,7 @@ from qgis.PyQt.QtWidgets import (
     QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTabWidget, QTimeEdit, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core.request.api import FORM_DAYS, form_span, form_text
 from ..core.request.api import conditions_of, from_area, rings_moved
@@ -982,7 +983,7 @@ class RequestForm(QDialog):
                                   lambda m: self.message.setText(self.tr("地域の形は取得不可: {m}").format(m=m)))
 
         dialog.accepted.connect(chosen)
-        dialog.finished.connect(lambda _r: dialog.deleteLater())
+        dialog.finished.connect(lambda _r: delete_later(dialog))
         self.area_dialog = dialog
         dialog.open()
         return dialog

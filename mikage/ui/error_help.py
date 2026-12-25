@@ -27,6 +27,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QEvent, QObject, Qt
 from qgis.PyQt.QtWidgets import QLabel, QPushButton, QToolTip
 
 from ..core import errors
+from ..qgis_io.closing import delete_later
 
 #: The code as the plugin shows it (full-width brackets): another plugin's 「[E101]」 is not taken for one.
 _SHOWN = re.compile(r"［(E\d{3})］")
@@ -173,7 +174,7 @@ class BarHelp(QObject):
             if code is None:
                 if button is not None:
                     layout.removeWidget(button)
-                    button.deleteLater()
+                    delete_later(button)
                 return
             if button is None:
                 button = QPushButton(tr("対処法"), item)

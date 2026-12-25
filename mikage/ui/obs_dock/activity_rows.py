@@ -13,6 +13,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
 from ...core.obs.api import ActivityRow
+from ...qgis_io.closing import delete_later
 from ..docks import plain_tip
 from ..flow_layout import FlowLayout, show_now
 from ..form_section import Hue
@@ -53,7 +54,7 @@ class ActivityRows(QWidget):
             # one of its buttons may be being handled).
             self.box.hide()
             self.box.setParent(None)
-            self.box.deleteLater()
+            delete_later(self.box)
         self.box = QWidget()
         self.grid = QGridLayout(self.box)
         self.grid.setContentsMargins(0, 0, 0, 0)

@@ -46,6 +46,7 @@ from ..qgis_io.catalog_io import (
     Cancelled, add_or_choose, close_layers, footprint, layer_area, listed_record, mark_scene, open_joined, open_located, open_record,
     record_files,
 )
+from ..qgis_io.closing import delete_later
 from ..qgis_io.geometry import fit_map
 from ..qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
 from ..qgis_io.network import on_main_thread
@@ -164,7 +165,7 @@ class FeedWeb:
     def close_down(self) -> None:
         """The plugin unloaded (the page's server stops with features/analysis.py)."""
         self.observations = self.catalog = self.choose_folder = self.choose_images = self.saved_areas_changed = None
-        self.main.deleteLater()
+        delete_later(self.main)
 
     # ---- what the feed reads (a thread of the page's server) ---------------------------------------
 

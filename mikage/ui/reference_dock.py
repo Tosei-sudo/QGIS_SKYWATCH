@@ -35,6 +35,7 @@ from qgis.PyQt.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import audit, classification, edit_stamp
 from ..core import reference_import as ri
@@ -946,7 +947,7 @@ class ReferenceDock(PluginDock):
         dialog = ReferencePickDialog(self, what, parent or self)
 
         def closed(result: int) -> None:
-            dialog.deleteLater()
+            delete_later(dialog)
             if result != QDialog.DialogCode.Accepted:
                 return
             if dialog.wants_new:
@@ -1034,7 +1035,7 @@ class ReferenceDock(PluginDock):
             self.save(value, saved, lambda m: self._open_form(value, link, then, self.tr("保存に失敗: {m}").format(m=m)))
 
         form.saver = saver
-        form.finished.connect(lambda _r: (form.deleteLater(), setattr(self, "_form", None) if self._form is form else None))
+        form.finished.connect(lambda _r: (delete_later(form), setattr(self, "_form", None) if self._form is form else None))
         self._form = form
         form.show()
         return form

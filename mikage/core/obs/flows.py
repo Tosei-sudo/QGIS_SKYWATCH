@@ -149,7 +149,7 @@ def flow_of(records: Iterable[Observation], away: Optional[Collection[str]] = No
     written = next((o for o in reversed(rows) if o.kind), named)
     kind = written.kind
     for o in rows:
-        if within(o.kind, path_of(kind)) and len(path_of(o.kind)) > len(path_of(kind)):
+        if o.kind != kind and within(o.kind, path_of(kind)) and len(path_of(o.kind)) > len(path_of(kind)):
             kind = o.kind
     # What is known of it now: its latest record that looked (a 不可 one says nothing of it).
     known = next((o for o in reversed(rows) if not o.unseen), None)

@@ -18,6 +18,7 @@ from qgis.PyQt.QtWidgets import QLabel, QToolTip, QWidget
 from ..core import classification
 from ..core.analysis import KINDS
 from ..core.classification import Marking
+from ..qgis_io.closing import delete_later
 from ..qgis_io.obs_images import image_level
 from .docks import plain_tip
 from .map_band import MapBand
@@ -201,7 +202,7 @@ class ScreenMarks:
         if self.mark is not None:
             try:
                 self.iface.mainWindow().statusBar().removeWidget(self.mark)
-                self.mark.deleteLater()
+                delete_later(self.mark)
             except RuntimeError:  # (QGIS closing)
                 pass
             self.mark = None

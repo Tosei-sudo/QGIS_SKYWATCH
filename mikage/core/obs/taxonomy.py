@@ -14,6 +14,7 @@ import re
 import unicodedata
 import uuid
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from typing import Any, Iterable, Optional
 
 from ..util import is_number, is_record, js_string
@@ -199,7 +200,13 @@ DEFAULT_SPEC_FIELDS: list[SpecField] = [
 
 def path_of(kind: str) -> list[str]:
     """The path of a kind (`船舶 > 支援船`, also › / ＞ between)."""
-    return [s.strip() for s in _SPLIT.split(kind or "") if s.strip()]
+    return list(_levels(kind or ""))
+
+
+@lru_cache(maxsize=4096)
+def _levels(kind: str) -> tuple[str, ...]:
+    # (Kept: the same few hundred kinds are asked for several times for each record read, whenever the dock is shown anew.)
+    return tuple(s.strip() for s in _SPLIT.split(kind) if s.strip())
 
 
 def kind_of(path: Iterable[str]) -> str:

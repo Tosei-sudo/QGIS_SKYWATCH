@@ -29,6 +29,7 @@ from ..core.plan.api import (
     way_lines,
 )
 from ..core.request.api import system_names
+from ..qgis_io.closing import delete_later
 from ..qgis_io.tasks import abandon, run_task
 from . import theme
 from .docks import plain_tip, save_text
@@ -584,7 +585,7 @@ class DeliveryTrialDialog(QDialog):
     def _render_legend(self) -> None:
         layout = self.legend.layout()
         while layout.count():
-            layout.takeAt(0).widget().deleteLater()
+            delete_later(layout.takeAt(0).widget())
         dark = _dark(self)
         ink = self.palette().color(QPalette.ColorRole.Text)
         entries = [(WAIT, "", self.tr("受信が始まるまで")), (RECEIVE, "", self.tr("受信")), *((STEP, n, n) for n in self.bars.names)]

@@ -38,6 +38,7 @@ from qgis.PyQt.QtWidgets import (
     QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QSpinBox, QDoubleSpinBox, QStyle, QToolButton, QTreeView, QVBoxLayout, QWidget,
 )
 from ..qgis_io import qsettings
+from ..qgis_io.closing import delete_later
 from .docks import name_cancel
 from .fit import fit_text
 
@@ -410,7 +411,7 @@ class ListViews(QObject):
         changed = dialog.exec() == QDialog.DialogCode.Accepted
         if changed:
             dialog.accept_into()
-        dialog.deleteLater()
+        delete_later(dialog)
         return changed
 
     # ---- menus -------------------------------------------------------------------------------------
@@ -448,7 +449,7 @@ class ListViews(QObject):
     def _fill(self, menu: QMenu) -> None:
         menu.clear()
         for old in menu.findChildren(QMenu):  # (clear leaves the menus under it)
-            old.deleteLater()
+            delete_later(old)
         names = self.names()
         chosen = self.current.get(self.key)
         for n in names:

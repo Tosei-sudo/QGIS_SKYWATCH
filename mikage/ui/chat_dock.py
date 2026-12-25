@@ -39,6 +39,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import time_display
 from ..core import audit, chat, classification, errors
@@ -418,7 +419,7 @@ class ChatDock(PluginDock):
         while len(self.items) > ITEMS:
             old = self.items.pop(0)
             self.list.removeWidget(old)
-            old.deleteLater()
+            delete_later(old)
         self._at_bottom = True
         QTimer.singleShot(0, self._to_bottom)
         self._update_buttons()
@@ -696,7 +697,7 @@ class ChatDock(PluginDock):
     def clear(self) -> None:
         for w in self.items:
             self.list.removeWidget(w)
-            w.deleteLater()
+            delete_later(w)
         self.items = []
         self.chat.new_conversation()
         self.shown, self._found = None, None

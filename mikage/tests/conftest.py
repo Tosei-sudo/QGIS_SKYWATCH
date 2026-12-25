@@ -445,3 +445,20 @@ def pytest_unconfigure(config):
     pixel_place = sys.modules.get("mikage.qgis_io.pixel_place")
     if pixel_place is not None:
         pixel_place.forget()
+    _end_the_maps()
+
+
+def _end_the_maps() -> None:
+    """
+    The maps of the tests ended while QGIS is still there. A drawing under way at the end otherwise closed its image after
+    QGIS had closed them all (the same "corrupted size vs. prev_size" after every test had passed, one run in two of
+    test_qgis_pixel_place's carried record; QGIS itself deletes its map first).
+    """
+    gui, widgets = sys.modules.get("qgis.gui"), sys.modules.get("qgis.PyQt.QtWidgets")
+    if gui is None or widgets is None or widgets.QApplication.instance() is None:
+        return
+    from qgis.PyQt import sip
+
+    for widget in widgets.QApplication.allWidgets():
+        if not sip.isdeleted(widget) and isinstance(widget, gui.QgsMapCanvas):
+            sip.delete(widget)

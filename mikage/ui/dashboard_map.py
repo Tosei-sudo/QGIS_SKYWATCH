@@ -18,6 +18,7 @@ from qgis.core import QgsProject
 from ..core import audit
 from ..core.dashboards import DashboardError
 from ..core.link_shapes import MAX_BODY_VALUE, read_link_shapes
+from ..qgis_io.closing import delete_later
 from ..qgis_io.link_shapes_io import SENDER_PROPERTY, add_layers, layers_of_shapes, zoom_to
 from .feed_web import MainThread, bring_to_front
 
@@ -37,7 +38,7 @@ class DashboardMap:
         self.main = MainThread()
 
     def close_down(self) -> None:
-        self.main.deleteLater()
+        delete_later(self.main)
 
     def show(self, title: str, wkts: list[str]) -> dict[str, Any]:
         """(A thread of the page's server.) The shapes on the map: {message, shown}; DashboardError when none can be read."""

@@ -50,6 +50,7 @@ from ..core.training.api import (
 )
 from ..qgis_io import settings, training_io
 from ..qgis_io.catalog_io import local_path
+from ..qgis_io.closing import delete_later
 from ..qgis_io.tasks import Cancelled, error_text, run_task
 from ..ui.exercise_authoring import ExerciseAuthoring
 from ..ui.exercise_grades import GradesDialog
@@ -659,7 +660,7 @@ class Training(Feature):
         if self.mark is not None:
             try:
                 window.statusBar().removeWidget(self.mark)
-                self.mark.deleteLater()
+                delete_later(self.mark)
             except RuntimeError:
                 pass
             self.mark = None

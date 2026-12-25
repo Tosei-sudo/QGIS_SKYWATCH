@@ -37,6 +37,7 @@ from ..qgis_io import map_tools
 from ..qgis_io.ai_io import image_rgba
 from ..qgis_io.ai_transfer_io import mark_origin
 from ..qgis_io.ai_runtime import AiError, LoadedModel, local_model, model_from, name_of
+from ..qgis_io.closing import delete_later
 from ..qgis_io.pinned_layers import top_index
 from ..qgis_io.tasks import error_text, run_task
 
@@ -547,7 +548,7 @@ class SegmentTool(QObject):
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):
                 pass
-        self.panel.deleteLater()
+        delete_later(self.panel)
 
 
 def encode(encoder: LoadedModel, rgba: np.ndarray, side: int, config: Optional[SamModelConfig]) -> np.ndarray:

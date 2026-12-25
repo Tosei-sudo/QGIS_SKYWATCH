@@ -47,6 +47,7 @@ from qgis.PyQt.QtWidgets import (
     QPlainTextEdit, QPushButton, QSpinBox, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import time_display
 from ..core import area_rules
@@ -1842,7 +1843,7 @@ class OrgAreasPanel(QWidget):
             setattr(self, name, None)
             if d is not None and not sip.isdeleted(d):
                 d.close()
-                d.deleteLater()
+                delete_later(d)
 
 
 def _swatch(colour: QColor):

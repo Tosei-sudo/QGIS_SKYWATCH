@@ -30,6 +30,7 @@ except ImportError:  # Qt5
 from ..core.coords import NOTATIONS, LonLat, format_as, format_lat_lon, format_mgrs, format_utm, parse_coordinate, utm_epsg, utm_zone
 from ..core.geocode import Place, PlaceSearch
 from ..qgis_io import qsettings
+from ..qgis_io.closing import delete_later
 from ..qgis_io.context import PluginContext
 from ..qgis_io.geometry import crs_name, map_box, map_point
 from ..qgis_io.place_search import place_search_of
@@ -420,5 +421,5 @@ class CoordinateBox(QObject):
             self.canvas.scene().removeItem(self._marker)
             self._marker = None
         self.iface.statusBarIface().removeWidget(self.position)
-        self.position.deleteLater()
-        self.toolbar.deleteLater()
+        delete_later(self.position)
+        delete_later(self.toolbar)

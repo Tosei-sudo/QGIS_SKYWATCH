@@ -20,6 +20,7 @@ except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction
 
 from ..core.map_view import ORIENTATIONS, ORIENTATION_LABELS
+from ..qgis_io.closing import delete_later
 from .orient_icons import orient_icon
 
 TITLE = "地図の向き・補正"
@@ -68,7 +69,7 @@ class OrientToolbar(QObject):
                 pass
         try:
             self.iface.mainWindow().removeToolBar(self.toolbar)
-            self.toolbar.deleteLater()
+            delete_later(self.toolbar)
         except RuntimeError:
             pass
 

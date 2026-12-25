@@ -16,6 +16,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core import time_display
 from ..core.image_joins import ImageJoin, check_join, new_join, scene_order
 from ..core.util import ms_of
+from ..qgis_io.closing import delete_later
 from . import theme
 from .docks import plain_label
 from .fit import fit_text
@@ -119,5 +120,5 @@ def ask_join(records: Sequence[Any], joined: Callable[[str], Optional[ImageJoin]
     """The scenes to join, as ticked in the window; None when cancelled."""
     dialog = ImageJoinDialog(records, joined, where, files, parent)
     chosen = dialog.chosen() if dialog.exec() == QDialog.DialogCode.Accepted else None
-    dialog.deleteLater()
+    delete_later(dialog)
     return chosen

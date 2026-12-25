@@ -4,6 +4,8 @@ from __future__ import annotations
 from qgis.PyQt.QtCore import QPoint, QRect, QSize, Qt
 from qgis.PyQt.QtWidgets import QLayout
 
+from ..qgis_io.closing import delete_later
+
 
 def show_now(widget, parent) -> None:
     """
@@ -71,7 +73,7 @@ class FlowLayout(QLayout):
                 # which would show it as a window of its own once it has no parent.
                 w.hide()
                 w.setParent(None)
-                w.deleteLater()
+                delete_later(w)
         self.invalidate()
 
     def _place(self, rect: QRect, test: bool) -> int:
