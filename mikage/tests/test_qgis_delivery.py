@@ -8,10 +8,10 @@ pytest.importorskip("qgis.core")
 from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
-import json, sys, traceback  # noqa: E401
+import json, sys, threading, traceback  # noqa: E401
 sys.excepthook = lambda *a: traceback.print_exception(*a)
 
-from qgis.core import QgsProject, QgsSettings  # noqa: E402
+from qgis.core import Qgis, QgsApplication, QgsProject, QgsSettings  # noqa: E402
 from qgis.PyQt.QtWidgets import QCheckBox, QLabel  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
@@ -185,6 +185,44 @@ def test_the_trial_without_a_place_still_shows_the_ways(plugin):
     assert calculated(dialog)
     assert "対象の地点が未指定" in dialog.status.text() and set(column(dialog, 1)) == {"委託-1"}
     assert sorted(dialog.results) == [0, 2] and dialog.results[0][1].text() == "撮像機会なし"
+
+
+def test_the_trial_closed_while_it_reads_is_no_failure_and_calculates_when_opened_again(plugin, monkeypatch):
+    p, _fake, _layers, _tmp = plugin
+    points_layer([("東京", 139.7, 35.68)])
+    reading, go_on = threading.Event(), threading.Event()
+    real = PluginContext.read_network
+
+    def slow(self, client=None, cancelled=None, anew=False):
+        first = not reading.is_set()
+        reading.set()
+        if first:
+            go_on.wait(5)
+        return (None, "地上局の表は読み込み不可（取消）") if cancelled() else real(self, client, cancelled, anew)
+
+    monkeypatch.setattr(PluginContext, "read_network", slow)
+    logged = []
+    QgsApplication.messageLog().messageReceived.connect(lambda text, _tag, level: logged.append((text, level)))
+    dialog = p.open_delivery_trial()
+    assert wait_for(reading.is_set)
+    dialog.close()
+    # Opened again before the first has stopped: calculated, not 「計算の取消」.
+    assert p.open_delivery_trial() is dialog
+    go_on.set()
+    assert wait_for(lambda: dialog.task is not None) and calculated(dialog)
+    assert dialog.flows and "撮像機会" in dialog.status.text()
+    wait_for(lambda: False, 200)
+    assert "撮像機会" in dialog.status.text() and not [text for text, level in logged if "入手時間の試算" in text and level == Qgis.MessageLevel.Warning]
+
+
+def test_a_missing_station_table_is_told_without_a_warning_in_the_log(plugin):
+    p, _fake, layers, _tmp = plugin
+    del layers["steps"].types["TYPICAL_MIN"]
+    logged = []
+    QgsApplication.messageLog().messageReceived.connect(lambda text, _tag, level: logged.append((text, level)))
+    dialog = p.open_delivery_trial()
+    assert calculated(dialog) and "地上局の表は読み込み不可" in dialog.status.text() and "TYPICAL_MIN" in dialog.status.text()
+    assert not [text for text, level in logged if "Traceback" in text]
 
 
 def test_no_station_tables_no_trial(plugin):

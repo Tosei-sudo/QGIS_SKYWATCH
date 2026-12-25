@@ -915,12 +915,13 @@ class FastDraw(QObject):
                 self.project.layersAdded.disconnect(self._added)
             except (TypeError, RuntimeError):
                 pass
-        for layer_id, (layer, slot) in list(self._watched.items()):
+        for layer, *slots in list(self._watched.values()):
             if not sip.isdeleted(layer):
-                try:
-                    layer.rendererChanged.disconnect(slot)
-                except (TypeError, RuntimeError):
-                    pass
+                for signal, slot in zip((layer.rendererChanged, layer.willBeDeleted), slots):
+                    try:
+                        signal.disconnect(slot)
+                    except (TypeError, RuntimeError):
+                        pass
                 if put_back:
                     unwrap(layer)
         self._watched.clear()
@@ -938,9 +939,12 @@ class FastDraw(QObject):
                     # (not inside QGIS's own setRenderer).
                     QTimer.singleShot(0, lambda: self._again(layer))
 
+                def going(layer_id=layer.id()) -> None:
+                    self._watched.pop(layer_id, None)
+
                 layer.rendererChanged.connect(changed)
-                layer.willBeDeleted.connect(lambda layer_id=layer.id(): self._watched.pop(layer_id, None))
-                self._watched[layer.id()] = (layer, changed)
+                layer.willBeDeleted.connect(going)
+                self._watched[layer.id()] = (layer, changed, going)
             place(layer)
 
     def _again(self, layer) -> None:
