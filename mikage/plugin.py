@@ -831,6 +831,8 @@ class MikagePlugin:
             self.context = None
         # Last: the request threads kept with their connections end (the tasks that used them were cancelled above).
         network.close_lines()
+        if self._quitting:
+            tasks.end_threads()
         win64.set_reporter(None)
 
     def _let_models_go(self) -> None:

@@ -23,7 +23,7 @@ from typing import Any, Callable, Optional
 
 from qgis.core import Qgis, QgsApplication, QgsFeedback, QgsMessageLog, QgsTask
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QEventLoop, QThread, QTimer
+from qgis.PyQt.QtCore import QEventLoop, QThread, QThreadPool, QTimer
 
 from ..core import audit, errors, together
 from ..core.esri import EsriError
@@ -565,3 +565,22 @@ def cancel_all(wait_ms: int = 5000) -> int:
             task.waited = True
             task.wait_ended(left)
     return len(tasks)
+
+
+def end_threads(wait_ms: int = 2000) -> bool:
+    """
+    QGIS is closing: the threads of its tasks and of its drawings end now, while what they clean up is still there. Whether
+    all did within `wait_ms` (one still at work: QGIS waits for it as it always does).
+
+    A thread that asked QGIS's authentication manager for something (its first request to an https address does) tells it
+    when it ends. A thread idle for 30 s ends and is started again for a later task, and from then on the manager no longer
+    knows of it: closing, QGIS deletes the manager and then ends the threads, and that one tells the deleted manager. QGIS
+    then waited for good for a lock that is no more, or crashed (2026-12-26, after 151 images; with QGIS alone too, 3.34.4).
+    """
+    deadline = time.monotonic() + wait_ms / 1000
+    manager = QgsApplication.taskManager()
+    ended = True
+    for pool in (manager.threadPool() if hasattr(manager, "threadPool") else None, QThreadPool.globalInstance()):
+        if pool is not None:
+            ended = pool.waitForDone(max(0, int((deadline - time.monotonic()) * 1000))) and ended
+    return ended
