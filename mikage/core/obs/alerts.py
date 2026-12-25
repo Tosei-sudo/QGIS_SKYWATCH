@@ -174,9 +174,10 @@ DEFAULT_RULE_FIELDS = {
     "kind": "KIND", "activities": "ACTIVITIES", "minConfidence": "MIN_CONFIDENCE", "area": "GEOFENCE_NAME",
     "active": "ACTIVE", "note": "NOTE", "weight": "WEIGHT",
     "part": "PART_NAME", "partStates": "PART_STATES", "partChange": "PART_CHANGE", "partTurn": "PART_TURN_DEG",
+    "areaId": "GEOFENCE_ID",
 }
 #: The geofence layer's attributes by role.
-DEFAULT_FENCE_FIELDS = {"name": "NAME", "active": "ACTIVE", "weight": "WEIGHT", "nameEn": "NAME_EN"}
+DEFAULT_FENCE_FIELDS = {"name": "NAME", "active": "ACTIVE", "weight": "WEIGHT", "nameEn": "NAME_EN", "id": "GEOFENCE_ID"}
 #: The named area layer's attributes by role (place and facility names; `id` the organisation's own management
 #: number, 2026-11-17: a field's `place.id`). Since 2026-11-24 the layer also holds the organisation's areas of
 #: interest (共有の関心地域, core/named_areas.py): `use` 用途, `kana` よみがな, `alias` 別名, `country` 国,

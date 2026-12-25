@@ -69,12 +69,19 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 - **国**は国コード（`COUNTRY_CODE`）、**利用者**はユーザー名（`USER_NAME`）がそのまま符号
 - **衛星**の `SAT_ID`（`SAT-000001`）・**センサーモード**の `MODE_ID`（`MODE-000001`）も同じ仕組みの番号。モードごとに行を分けた衛星は、どの行も同じ `SAT_ID`
 
-**名前の横の ID**: チームのように名前で指している属性の横には、指す行の ID の属性がある（`REQUEST_GROUP` の横の `TEAM_ID` など）。
+**名前の横の ID**: 名前でほかの表の行を指している属性の横には、指す行の ID の属性がある。
 
-- ID があれば ID で、空なら名前で判定する。ID が入っていれば、チームの名前を変えても紐付けは切れない
-- MIKAGE は、行を書くたびに名前から ID を引いて入れる。行を読むときは、名前を ID の指すチームの今の名前に読み替える（読み替えは画面だけで、表の値は変えない）
-- 名前の属性は、ArcGIS のダッシュボード・属性テーブルで人が読むために残す。「チーム…」で名前を変えると、台帳などの名前もそろえる。出力履歴・撮像の範囲・承認の記録・配分の記録は、書いたときの名前のまま残す（ID で同じチームと分かる）
-- ID の属性や指す先の `TEAM_ID` がない・空なら、これまで通り名前だけで動く
+| 指すもの | ID の属性 | 横の名前 |
+| --- | --- | --- |
+| チーム | `TEAM_ID`（親チームは `PARENT_TEAM_ID`、担当チームは `OWNER_TEAM_ID`、主たるチームは `PRIMARY_TEAM_ID`、配分の記録は `FROM_TEAM_ID`・`TO_TEAM_ID`） | `REQUEST_GROUP` など |
+| 年間撮像上限 | チームの配分とその記録の `QUOTA_ID` | `SENSOR`・`SENSOR_MODE` |
+| 結合ルール | チームの `JOIN_RULE_IDS` | `JOIN_RULES` |
+| ジオフェンス | 通報の条件の `GEOFENCE_ID` | `GEOFENCE_NAME` |
+
+- ID があれば ID で、空なら名前で判定する。ID が入っていれば、指す先の名前を変えても紐付けは切れない
+- MIKAGE は、行を書くたびに名前から ID を引いて入れる。行を読むときは、名前を ID の指す行の今の名前に読み替える（読み替えは画面だけで、表の値は変えない）
+- 名前の属性は、ArcGIS のダッシュボード・属性テーブルで人が読むために残す。「チーム…」「結合ルール…」で名前を変えると、台帳などの名前もそろえる。出力履歴・撮像の範囲・承認の記録・配分の記録は、書いたときの名前のまま残す（ID で同じチームと分かる）
+- ID の属性や指す先の ID がない・空なら、これまで通り名前だけで動く
 - ArcGIS Pro などで行のチームを直すときは、名前と ID の両方を直す（ID を空にして名前だけ直してもよい。次に MIKAGE で保存したときに ID が入る）。ID が前のチームのままだと、前のチームとして扱う
 
 ### テーブルの一覧
@@ -576,6 +583,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `ACTIVITIES` | 活動 | `String(2000)` | 活動（カンマ区切り。空欄か `*` ですべて） | `activities` |
 | `MIN_CONFIDENCE` | 確度の下限 | `String(64)` | 確度の下限 | `minConfidence` |
 | `GEOFENCE_NAME` | ジオフェンス | `String(255)` | ジオフェンスの `NAME`（`*` でどれかの中、空欄で問わない） | `area` |
+| `GEOFENCE_ID` | ジオフェンスID | `String(64)` | `GEOFENCE_NAME` のジオフェンスの `GEOFENCE_ID`（[識別符号](#識別符号)）。ジオフェンスの名前を変えても条件が付いてくる。ここに別のジオフェンスの名前・`*`・空欄を入れたときは名前のほうを使うので、直すのは名前だけでよい | `areaId` |
 | `ACTIVE` | 有効 | `SmallInteger` | 0 で停止 | `active` |
 | `NOTE` | 備考 | `String(1000)` | 条件の説明 | `note` |
 | `WEIGHT` | 重み | `Double` | 重要度スコアの条件の重み（0〜1 か 0〜100、空欄は 1） | `weight` |
@@ -592,7 +600,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
-| `GEOFENCE_ID` | ジオフェンスID | `String(64)` | ジオフェンスの ID（`GF-000001`。[識別符号](#識別符号)） |  |
+| `GEOFENCE_ID` | ジオフェンスID | `String(64)` | ジオフェンスの ID（`GF-000001`。[識別符号](#識別符号)） | `id` |
 | `NAME` | 名前 | `String(255)` | ジオフェンスの名前（条件の `GEOFENCE_NAME`） | `name` |
 | `ACTIVE` | 有効 | `SmallInteger` | 0 で使わない | `active` |
 | `WEIGHT` | 重み | `Double` | 重要度スコアの場所の重み（空欄は 1） | `weight` |
@@ -789,6 +797,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `COORDINATORS` | まとめ役 | `String(4000)` | まとめ役のユーザー名（カンマ区切り。`COORDINATOR_GROUP` が空のとき）。まとめ役のいるチームと、その下のチームの依頼は、まとめ役が承認するまで `申請中`（下のチームにまとめ役がいなければ、いちばん近い上のチームのまとめ役が承認する。上のチームのまとめ役は下の依頼も承認できる）。両方空なら承認なし。プラグインでは撮像計画の担当だけが直せる | `coordinators` |
 | `DOUBLE_CHECK` | 二重確認 | `SmallInteger` | 1 ならこのチームとその下のチームの人の観測記録を二重確認する（担当の完了で確認待ち。2026-12-07 に追加、tsudo「オプトインで、単位を依頼グループごとに」）。空・0 はしない（記録者のチームと上のチームのどれもしなければ、完了でそのまま確認済み）。この列がない表では、今までどおり全員の記録を確認に回す。プラグインでは撮像計画の担当だけが直せる。[だれの記録を確認に回すか](../features/observations.md#だれの記録を確認に回すかチームの二重確認) | `doubleCheck` |
 | `JOIN_RULES` | 結合ルール | `String(1000)` | このチームとその下のチームの人が使う[結合ルール](#tbl_image_join_rule結合ルール)の `RULE_NAME`（カンマ・読点・改行で区切る。2026-12-09 に追加）。開く人の主たるチームとその上のチームのルールを使う（主たるチームを決めていない人は、入っているチームとその上のチームのすべてのルール）。空はルールなし（「結合して開く」で手で作った結合だけ）。この列がない表では結合ルールを使わない。プラグインでは撮像計画の担当だけが直せる | `joinRules` |
+| `JOIN_RULE_IDS` | 結合ルールID | `String(1000)` | `JOIN_RULES` のルールの `JOIN_RULE_ID` を同じ順に並べたもの（`JR-000001, JR-000003`。[識別符号](#識別符号)）。名前と数が違うときは名前で判定 | `joinRuleIds` |
 
 「チーム…」でチームの名前を変えると、このチームを指す行の名前もすべて直す: 台帳の `REQUEST_GROUP`・下のチームの `PARENT_GROUP`・上限の配分・共有の関心地域の担当チーム・管理番号リスト・利用者の主たるチーム・ダッシュボードの共有の相手（直せなかった表があれば伝える）。出力履歴・撮像の範囲・承認の記録・配分の記録は、書いたときの名前のまま。ArcGIS Pro などで名前を変えても、[名前の横の ID](#識別符号) が入っていれば紐付けは切れない（入っていない行は旧い名前のチームのまま残るので、`assign_ids.py --old-name チーム 旧い名前=新しい名前` で ID を入れる）。依頼が 1 件でも入っているグループは「チーム…」で削除できない（使わなくなったら `ACTIVE` を 0 にする）。
 
@@ -841,7 +850,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
-| `QUOTA_ID` | 上限ID | `String(64)` | 上限の ID（`QUOTA-000001`。[識別符号](#識別符号)） |  |
+| `QUOTA_ID` | 上限ID | `String(64)` | 上限の ID（`QUOTA-000001`。[識別符号](#識別符号)） | `id` |
 | `SENSOR` | センサー | `String(255)` | センサー名（[`TBL_SENSOR_MODE`](#tbl_sensor_modeセンサーモード) の `SENSOR`）か、モードのない衛星なら衛星名。大文字・小文字・記号は区別しない。**必須** | `sensor` |
 | `SENSOR_MODE` | センサーモード | `String(255)` | モード名（`TBL_SENSOR_MODE` の `SENSOR_MODE`）。空はそのセンサーの全モード | `mode` |
 | `ANNUAL_LIMIT` | 年間上限 | `Integer` | 1 年の枚数（シーン数）。空は上限なし（消費だけ数える） | `limit` |
@@ -1401,7 +1410,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
-| `JOIN_RULE_ID` | 結合ルールID | `String(64)` | 結合ルールの ID（`JR-000001`。[識別符号](#識別符号)） |  |
+| `JOIN_RULE_ID` | 結合ルールID | `String(64)` | 結合ルールの ID（`JR-000001`。[識別符号](#識別符号)） | `id` |
 | `RULE_NAME` | 名前 | `String(255)` | ルールの名前（チームの `JOIN_RULES` にこの名前が入る。大文字・小文字と前後の空白は区別しない）。**必須** | `name` |
 | `CATALOG` | カタログ | `String(255)` | 当てる画像カタログ（`imageCatalogs[].label` か `group`）。空はすべてのカタログ | `catalog` |
 | `SENSORS` | センサー | `String(1000)` | 当てるセンサー（カンマ区切り）。空はすべて | `sensors` |
@@ -1463,6 +1472,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | --- | --- | --- | --- | --- |
 | `SENSOR` | センサー | `String(255)` | 上限の `SENSOR`（大文字・小文字・記号は区別しない）。**必須** | `sensor` |
 | `SENSOR_MODE` | センサーモード | `String(255)` | 上限の `SENSOR_MODE`（空は全モードの上限） | `mode` |
+| `QUOTA_ID` | 上限ID | `String(64)` | `SENSOR`・`SENSOR_MODE` の上限の `QUOTA_ID`（[識別符号](#識別符号)。あれば名前より優先） | `quotaId` |
 | `YEAR_START` | 年の始まりの日 | `String(16)` | 上限の年の最初の日（`2026-04-01`）。**必須** | `yearStart` |
 | `REQUEST_GROUP` | チーム | `String(255)` | チーム名（`TBL_REQUEST_GROUP` の `GROUP_NAME`）。**必須** | `team` |
 | `TEAM_ID` | チームID | `String(64)` | `REQUEST_GROUP` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `teamId` |
@@ -1478,6 +1488,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `LOG_ID` | 記録ID | `String(64)` | 記録の ID（UUID） | `id` |
 | `SENSOR` | センサー | `String(255)` | 上限の `SENSOR` | `sensor` |
 | `SENSOR_MODE` | センサーモード | `String(255)` | 上限の `SENSOR_MODE` | `mode` |
+| `QUOTA_ID` | 上限ID | `String(64)` | `SENSOR`・`SENSOR_MODE` の上限の `QUOTA_ID`（[識別符号](#識別符号)。あれば名前より優先） | `quotaId` |
 | `YEAR_START` | 年の始まりの日 | `String(16)` | 上限の年の最初の日（`2026-04-01`） | `yearStart` |
 | `ACTION` | 操作 | `String(16)` | `設定`（年の配分をまとめて設定）・`移す`（あるチームの残りを別のチームへ）。**必須** | `action` |
 | `FROM_GROUP` | 移したチーム | `String(255)` | 移したチーム（空は未配分から） | `fromTeam` |

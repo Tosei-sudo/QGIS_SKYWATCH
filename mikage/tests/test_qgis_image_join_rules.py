@@ -15,6 +15,7 @@ APP = start_app()
 
 from qgis.core import QgsProject  # noqa: E402
 
+from mikage.core import config_links, name_links  # noqa: E402
 from mikage.core.config import parse_config  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
 from mikage.qgis_io import users_io  # noqa: E402
@@ -139,7 +140,7 @@ def test_the_administrators_window_makes_orders_tries_and_deletes_rules(plugin, 
     p, iface, folder, fake, layer = plugin
     dock = p.api.image_catalog
     keeper_of(dock.context).local = LocalJoins(str(tmp_path / "image_joins.json"))
-    rules, _teams = with_rules(dock, fake, monkeypatch, picked=("テイク", "使わない"))
+    rules, teams = with_rules(dock, fake, monkeypatch, picked=("テイク", "使わない"))
     scenes(layer, folder, time.time() * 1000 - 5 * DAY)
     searched(dock)
     dialog = p.feature(Images).open_join_rules()
@@ -184,6 +185,20 @@ def test_the_administrators_window_makes_orders_tries_and_deletes_rules(plugin, 
     assert wait_for(lambda: dialog.task is None and dialog.status.text().startswith("「テイク」を保存")), dialog.status.text()
     assert rules.rows[0]["attributes"]["NOTE"] == "ALOS のストリップ"
     assert next(r for r in dialog.rules if r.name == "テイク").same == same_keys_of("sensor, id:2")[0]
+
+    # Under a new name: the team that uses it has the new name too.
+    config_links.use(dock.context.config)
+    dialog.table.clearSelection()
+    dialog.table.selectRow(0)
+    form = dialog.edit()
+    form.name.setText("撮像のテイク")
+    form._accept()
+    assert wait_for(lambda: dialog.task is None and dialog.status.text().startswith("「撮像のテイク」を保存・1 チームに新しい名前を反映")), dialog.status.text()
+    assert teams.rows[0]["attributes"]["JOIN_RULES"] == "撮像のテイク, 使わない"
+    assert name_links.rename(dock.context.esri(), RULES, ("撮像のテイク",), ("テイク",)) == ({"チームの結合ルール": 1}, [])
+    rules.rows[0]["attributes"]["RULE_NAME"] = "テイク"
+    dialog.run()
+    assert wait_for(lambda: dialog.task is None and names()[0] == "テイク"), dialog.status.text()
 
     # 上へ: numbered again, the same rule chosen.
     dialog.table.clearSelection()

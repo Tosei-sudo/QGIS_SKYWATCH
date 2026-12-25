@@ -289,6 +289,7 @@ TABLES = (
         F("ACTIVITIES", "活動", "TEXT", 2000, "activities"),
         F("MIN_CONFIDENCE", "確度の下限", "TEXT", 64, "minConfidence"),
         F("GEOFENCE_NAME", "ジオフェンス", "TEXT", 255, "area"),
+        F("GEOFENCE_ID", "ジオフェンスID", "TEXT", 64, "areaId"),
         F("ACTIVE", "有効", "SHORT", None, "active"),
         F("NOTE", "備考", "TEXT", 1000, "note"),
         F("WEIGHT", "重み", "DOUBLE", None, "weight"),
@@ -298,7 +299,7 @@ TABLES = (
         F("PART_TURN_DEG", "角度の変化（度）", "DOUBLE", None, "partTurn"),
     )),
     Table("TBL_ALERT_GEOFENCE", "ジオフェンス", "POLYGON", writable=False, setting="alertReports.geofences", fields=(
-        F("GEOFENCE_ID", "ジオフェンスID", "TEXT", 64),
+        F("GEOFENCE_ID", "ジオフェンスID", "TEXT", 64, "id"),
         F("NAME", "名前", "TEXT", 255, "name"),
         F("ACTIVE", "有効", "SHORT", None, "active"),
         F("WEIGHT", "重み", "DOUBLE", None, "weight"),
@@ -444,6 +445,7 @@ TABLES = (
         F("DOUBLE_CHECK", "二重確認", "SHORT", None, "doubleCheck"),
         # 2026-12-09 に追加（結合画像の結合ルール）: このチームと下のチームの人が使う結合ルールの名前のカンマ区切り。
         F("JOIN_RULES", "結合ルール", "TEXT", 1000, "joinRules"),
+        F("JOIN_RULE_IDS", "結合ルールID", "TEXT", 1000, "joinRuleIds"),
     )),
     # 2026-11-11 に追加（一覧の最後: 既に公開したサービスのレイヤー番号を変えないため）。
     Table("TBL_REQUEST_SHOT", "撮像の範囲", "POLYGON", writable=True, setting="requestStores[].shots", fields=(
@@ -481,7 +483,7 @@ TABLES = (
         F("TEAM_ID", "チームID", "TEXT", 64, "teamId"),
     )),
     Table("TBL_IMAGING_QUOTA", "年間撮像上限", None, writable=True, setting="requestStores[].quotas", fields=(
-        F("QUOTA_ID", "上限ID", "TEXT", 64),
+        F("QUOTA_ID", "上限ID", "TEXT", 64, "id"),
         F("SENSOR", "センサー", "TEXT", 255, "sensor"),
         F("SENSOR_MODE", "センサーモード", "TEXT", 255, "mode"),
         F("ANNUAL_LIMIT", "年間上限", "LONG", None, "limit"),
@@ -868,7 +870,7 @@ TABLES = (
     )),
     # 2026-12-09 に追加: 分割されたシーンを自動で 1 枚の画像にまとめるルール（管理者が「結合ルール…」で編集）。
     Table("TBL_IMAGE_JOIN_RULE", "結合ルール", None, writable=True, setting="imageJoinRules", fields=(
-        F("JOIN_RULE_ID", "結合ルールID", "TEXT", 64),
+        F("JOIN_RULE_ID", "結合ルールID", "TEXT", 64, "id"),
         F("RULE_NAME", "名前", "TEXT", 255, "name"),
         F("CATALOG", "カタログ", "TEXT", 255, "catalog"),
         F("SENSORS", "センサー", "TEXT", 1000, "sensors"),
@@ -911,6 +913,7 @@ TABLES = (
     Table("TBL_QUOTA_SHARE", "チームの配分", None, writable=True, setting="requestStores[].quotaShares", fields=(
         F("SENSOR", "センサー", "TEXT", 255, "sensor"),
         F("SENSOR_MODE", "センサーモード", "TEXT", 255, "mode"),
+        F("QUOTA_ID", "上限ID", "TEXT", 64, "quotaId"),
         F("YEAR_START", "年の始まりの日", "TEXT", 16, "yearStart"),
         F("REQUEST_GROUP", "チーム", "TEXT", 255, "team"),
         F("TEAM_ID", "チームID", "TEXT", 64, "teamId"),
@@ -921,6 +924,7 @@ TABLES = (
         F("LOG_ID", "記録ID", "TEXT", 64, "id"),
         F("SENSOR", "センサー", "TEXT", 255, "sensor"),
         F("SENSOR_MODE", "センサーモード", "TEXT", 255, "mode"),
+        F("QUOTA_ID", "上限ID", "TEXT", 64, "quotaId"),
         F("YEAR_START", "年の始まりの日", "TEXT", 16, "yearStart"),
         F("ACTION", "操作", "TEXT", 16, "action"),
         F("FROM_GROUP", "移したチーム", "TEXT", 255, "fromTeam"),

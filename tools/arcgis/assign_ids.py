@@ -38,6 +38,9 @@ from linking import Named, Pointing  # noqa: E402
 from numbering import Numbered, missing, run  # noqa: E402
 
 TEAM = Numbered("TBL_REQUEST_GROUP", "TEAM_ID", "TEAM-", title="チーム ID", row="チーム")
+QUOTA = Numbered("TBL_IMAGING_QUOTA", "QUOTA_ID", "QUOTA-", title="上限 ID", row="年間撮像上限")
+JOIN_RULE = Numbered("TBL_IMAGE_JOIN_RULE", "JOIN_RULE_ID", "JR-", title="結合ルール ID", row="結合ルール")
+GEOFENCE = Numbered("TBL_ALERT_GEOFENCE", "GEOFENCE_ID", "GF-", title="ジオフェンス ID", row="ジオフェンス")
 
 #: 番号を振る表。ほかの表を足すときはここに 1 行足す。
 TABLES = (
@@ -46,10 +49,7 @@ TABLES = (
     Numbered("TBL_GROUND_STATION", "STATION_ID", "GS-", title="地上局 ID", row="地上局"),
     Numbered("TBL_PROCESS_STEP", "STEP_ID", "STEP-", title="工程 ID", row="処理の工程"),
     # 人が指す台帳
-    TEAM,
-    Numbered("TBL_IMAGING_QUOTA", "QUOTA_ID", "QUOTA-", title="上限 ID", row="年間撮像上限"),
-    Numbered("TBL_IMAGE_JOIN_RULE", "JOIN_RULE_ID", "JR-", title="結合ルール ID", row="結合ルール"),
-    Numbered("TBL_ALERT_GEOFENCE", "GEOFENCE_ID", "GF-", title="ジオフェンス ID", row="ジオフェンス"),
+    TEAM, QUOTA, JOIN_RULE, GEOFENCE,
     Numbered("TBL_ALERT_RULE", "ALERT_RULE_ID", "ALERT-", title="条件 ID", row="通報の条件"),
     Numbered("TBL_GLOSSARY", "TERM_ID", "TERM-", title="語 ID", row="備考の単語集"),
     # 記録（あとで指すことがありうるもの）
@@ -65,26 +65,33 @@ TABLES = (
 )
 
 TEAMS = Named(TEAM, ("GROUP_NAME",))
+QUOTAS = Named(QUOTA, ("SENSOR", "SENSOR_MODE"))
+JOIN_RULES = Named(JOIN_RULE, ("RULE_NAME",))
+GEOFENCES = Named(GEOFENCE, ("NAME",))
 
 #: 名前で指していた所（MIKAGE の core/config_links.py と同じ）。
 LINKS = (
     Pointing("TBL_REQUEST_GROUP", "PARENT_TEAM_ID", ("PARENT_GROUP",), TEAMS),
     Pointing("TBL_IMAGING_REQUEST", "TEAM_ID", ("REQUEST_GROUP",), TEAMS),
-    Pointing("TBL_REQUEST_HISTORY", "TEAM_ID", ("REQUEST_GROUP",), TEAMS),
-    Pointing("TBL_REQUEST_SHOT", "TEAM_ID", ("REQUEST_GROUP",), TEAMS),
-    Pointing("TBL_REQUEST_APPROVAL", "TEAM_ID", ("REQUEST_GROUP",), TEAMS),
+    Pointing("TBL_REQUEST_HISTORY", "TEAM_ID", ("REQUEST_GROUP",), TEAMS, log=True),
+    Pointing("TBL_REQUEST_SHOT", "TEAM_ID", ("REQUEST_GROUP",), TEAMS, log=True),
+    Pointing("TBL_REQUEST_APPROVAL", "TEAM_ID", ("REQUEST_GROUP",), TEAMS, log=True),
     Pointing("TBL_QUOTA_SHARE", "TEAM_ID", ("REQUEST_GROUP",), TEAMS),
-    Pointing("TBL_QUOTA_SHARE_LOG", "FROM_TEAM_ID", ("FROM_GROUP",), TEAMS),
-    Pointing("TBL_QUOTA_SHARE_LOG", "TO_TEAM_ID", ("TO_GROUP",), TEAMS),
+    Pointing("TBL_QUOTA_SHARE_LOG", "FROM_TEAM_ID", ("FROM_GROUP",), TEAMS, log=True),
+    Pointing("TBL_QUOTA_SHARE_LOG", "TO_TEAM_ID", ("TO_GROUP",), TEAMS, log=True),
     Pointing("TBL_NAMED_AREA", "OWNER_TEAM_ID", ("OWNER_GROUP",), TEAMS),
     Pointing("TBL_NAMED_AREA_LIST", "TEAM_ID", ("TEAM_NAME",), TEAMS),
     Pointing("TBL_USERS", "PRIMARY_TEAM_ID", ("PRIMARY_TEAM",), TEAMS),
+    Pointing("TBL_REQUEST_GROUP", "JOIN_RULE_IDS", ("JOIN_RULES",), JOIN_RULES, many=True),
+    Pointing("TBL_QUOTA_SHARE", "QUOTA_ID", ("SENSOR", "SENSOR_MODE"), QUOTAS),
+    Pointing("TBL_QUOTA_SHARE_LOG", "QUOTA_ID", ("SENSOR", "SENSOR_MODE"), QUOTAS, log=True),
+    Pointing("TBL_ALERT_RULE", "GEOFENCE_ID", ("GEOFENCE_NAME",), GEOFENCES, typed=True),
 )
 
 
 def old_names_of(pairs, parser) -> dict:
     """`--old-name チーム 旧第1班=第1班` の並びから、指される表 → {前の名前: 今の名前}。"""
-    tables = {link.to.numbered.row: link.to.numbered.table for link in LINKS}
+    tables = {link.to.numbered.row: link.to.numbered.table for link in LINKS if len(link.names) == 1}
     out: dict = {}
     for row, text in pairs or ():
         old, sign, new = text.partition("=")

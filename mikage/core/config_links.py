@@ -12,18 +12,36 @@ from .named_areas import settings_for
 
 
 def links_of(config: Any) -> list[Link]:
-    """The links of the settings: what names a チーム (TBL_REQUEST_GROUP)."""
+    """The links of the settings: what names a チーム (TBL_REQUEST_GROUP), a 年間撮像上限, a 結合ルール or a ジオフェンス."""
     out: list[Link] = []
     shared: Optional[Directory] = None
     for store in config.request_stores:
+        out += _of_quotas(store)
         if not store.groups:
             continue
         teams = Directory(store.groups, store.group_fields["id"], (store.group_fields["name"],))
         shared = shared or teams
         out += _of_store(store, teams)
+        if config.image_join_rules is not None:
+            f, rules = store.group_fields, config.image_join_rules
+            out.append(Link(store.groups, f["joinRuleIds"], (f["joinRules"],), Directory(rules.url, rules.fields["id"], (rules.fields["name"],)),
+                            "チームの結合ルール", many=True))
     if shared is not None:
         out += _of_the_rest(config, shared)
+    alerts = config.alert_reports
+    if alerts is not None and alerts.rules is not None and alerts.geofences is not None:
+        fences = Directory(alerts.geofences.url, alerts.geofences.fields["id"], (alerts.geofences.fields["name"],))
+        out.append(Link(alerts.rules.url, alerts.rules.fields["areaId"], (alerts.rules.fields["area"],), fences, typed=True))
     return out
+
+
+def _of_quotas(store: Any) -> Iterator[Link]:
+    """The teams' shares of the yearly quotas and their log: which quota, by its sensor and mode."""
+    if store.quotas:
+        quota = Directory(store.quotas, store.quota_fields["id"], (store.quota_fields["sensor"], store.quota_fields["mode"]))
+        for url, f, written in ((store.quota_shares, store.quota_share_fields, False), (store.quota_log, store.quota_log_fields, True)):
+            if url:
+                yield Link(url, f["quotaId"], (f["sensor"], f["mode"]), quota, "" if written else "年間撮像上限の配分", written)
 
 
 def _of_store(store: Any, teams: Directory) -> Iterator[Link]:

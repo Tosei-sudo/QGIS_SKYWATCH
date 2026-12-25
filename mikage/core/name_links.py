@@ -14,6 +14,11 @@ Rows that point at another table's row by its ID (tsudo 2026-12-25「ミカゲ�
   (`Rows.former`): the form saves under the row it was opened with.
 * `rename` writes a new name beside the ID too, and to the rows judged by the
   name; the logs (`Link.written`) keep the name they were written with.
+* A list of names (a team's 結合ルール, `Link.many`) has a list of IDs beside
+  it, one for each name in its order; of another length (the names were
+  changed in ArcGIS Pro), it is judged by the names.
+* A table edited in ArcGIS Pro only (`Link.typed`: the 通報の条件): a name that
+  is a row's now was typed there, and goes before an ID left as it was.
 
 Which tables point at which is module state (as time_zone's rules): set from
 the settings file (core/config_links.py), used by core/esri.py and by the
@@ -21,6 +26,7 @@ layers QGIS edits itself (qgis_io/edit_stamp_layers.py).
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -39,6 +45,10 @@ LIMIT = 100_000
 #: What a query asks for besides rows of attributes: nothing to put a name in, or values put together by the server.
 _NO_ROWS = ("returnCountOnly", "returnIdsOnly", "returnExtentOnly", "returnDistinctValues")
 _NO_ROW_TEXT = ("outStatistics", "groupByFieldsForStatistics")
+#: Instead of a name: any row (a 通報の条件 for whichever geofence).
+ANY = "*"
+#: What stands between the names of a list.
+_SEPARATORS = re.compile(r"[,、，\n]+")
 
 
 @dataclass(frozen=True)
@@ -62,6 +72,10 @@ class Link:
     written: bool = False
     #: Names and IDs are inside one attribute's text: whoever writes that reads and writes them (core/dashboard_sharing.py).
     inside: bool = False
+    #: The (one) name and the ID are lists: `第1規則, 第2規則` and `JR-000001, JR-000002`.
+    many: bool = False
+    #: Written by people in ArcGIS Pro, never by MIKAGE.
+    typed: bool = False
 
 
 @dataclass
@@ -137,6 +151,20 @@ def _key(names: Sequence[Any]) -> tuple[str, ...]:
 
 def _id(value: Any) -> str:
     return _text(value).upper()
+
+
+def names_in(value: Any) -> list[str]:
+    """The names of a list 「第1規則, 第2規則」 (commas, 、 or lines), each once (case aside)."""
+    out: dict[str, str] = {}
+    for name in _SEPARATORS.split(_text(value)):
+        if name.strip():
+            out.setdefault(name.strip().casefold(), name.strip())
+    return list(out.values())
+
+
+def _ids_in(value: Any) -> list[str]:
+    """The IDs of a list, one for each name (`""` for a name of no row)."""
+    return [_id(i) for i in _text(value).split(",")]
 
 
 # ---- the table pointed at ----------------------------------------------------------------------------------
@@ -227,9 +255,21 @@ def put_names(client: Any, value: dict[str, Any], named: Sequence[Link], token: 
         if rows is None:
             continue
         for a in pointing:
-            now = rows.names.get(_id(a[link.id]))
+            now = _names_now(a, link, rows)
             if now is not None:
                 a.update({column: name or None for column, name in zip(link.names, now) if column in a})
+
+
+def _names_now(a: dict[str, Any], link: Link, rows: Rows) -> Optional[tuple[str, ...]]:
+    """The names a row read with an ID is shown with; None: those it has."""
+    if link.many:
+        names, ids = names_in(a.get(link.names[0])), _ids_in(a[link.id])
+        return (", ".join(rows.names[i][0] if i in rows.names else n for n, i in zip(names, ids)),) if len(names) == len(ids) else None
+    if link.typed:
+        names = tuple(_text(a.get(n)) for n in link.names)
+        if not any(names) or names == (ANY,) or _key(names) in rows.ids:
+            return None
+    return rows.names.get(_id(a[link.id]))
 
 
 # ---- writing ------------------------------------------------------------------------------------------------
@@ -242,6 +282,11 @@ def id_values(attributes: dict[str, Any], link: Link, rows: Optional[Rows]) -> d
     names = [attributes[n] for n in link.names]
     if rows is None or not any(_text(n) for n in names):
         return {link.id: None}
+    if link.many:
+        listed = names_in(names[0])
+        ids = [rows.id_of((n,)) or "" for n in listed]
+        return {link.id: ", ".join(ids), link.names[0]: ", ".join(rows.names[i][0] if i else n for n, i in zip(listed, ids))} \
+            if any(ids) else {link.id: None}
     # An ID given with them (a row copied whole) is the row's unless the name is another one's.
     given = _id(attributes.get(link.id))
     same = given in rows.names and _key(rows.names[given]) == _key(names)
@@ -258,10 +303,11 @@ def with_ids(client: Any, url: str, features: list[dict[str, Any]], columns: Ite
     for link in links_at(url):
         if link.inside or link.id not in columns:
             continue
-        given = {_key([a[n] for n in link.names]) for a in (f.get("attributes") or {} for f in features) if all(n in a for n in link.names)}
-        if not given:
+        named = [a for a in (f.get("attributes") or {} for f in features) if all(n in a for n in link.names)]
+        if not named:
             continue
-        for key in given:
+        for key in {_key(names) for a in named
+                    for names in ([(n,) for n in names_in(a[link.names[0]])] if link.many else [[a[n] for n in link.names]])}:
             # (The first name not known has the table read again: every name there is, is then known.)
             if any(key):
                 id_of(client, link.to, key, _token_for(link.to, url, token))
@@ -321,6 +367,8 @@ def _rename_at(client: Any, link: Link, old: Sequence[str], new: Sequence[str], 
     if any(n not in info.field_types for n in link.names):
         return 0
     oid = info.object_id_field
+    if link.many:
+        return _rename_in_lists(client, link, oid, old, new, token)
     has_id = link.id in info.field_types
     row_id = id_of(client, link.to, new, token) if has_id else None
     values = {**dict(zip(link.names, (n or None for n in new))), **({link.id: row_id} if row_id else {})}
@@ -338,11 +386,26 @@ def _rename_at(client: Any, link: Link, old: Sequence[str], new: Sequence[str], 
         a = r.get("attributes") or {}
         if _key([a.get(n) for n in link.names]) == _key(old):
             todo.append(a.get(oid))
-    updates = [{"attributes": {oid: i, **values}} for i in todo if is_number(i)]
+    return _saved(client, link, [{"attributes": {oid: i, **values}} for i in todo if is_number(i)], token)
+
+
+def _rename_in_lists(client: Any, link: Link, oid: str, old: Sequence[str], new: Sequence[str], token: Optional[str]) -> int:
+    """`_rename_at` of a list of names: the whole list written again (its IDs with it, `with_ids`)."""
+    column, updates = link.names[0], []
+    for r in client.query_all(link.url, f"{column} IS NOT NULL", token, out_fields=f"{oid},{column}", geometry=False, limit=LIMIT):
+        a = r.get("attributes") or {}
+        # (Read by its ID, the row has its new name here already: the one written in the table is still the old one.)
+        listed = [new[0] if _key((n,)) == _key(old) else n for n in names_in(a.get(column))]
+        if any(_key((n,)) == _key(new) for n in listed) and is_number(a.get(oid)):
+            updates.append({"attributes": {oid: a[oid], column: ", ".join(names_in(", ".join(listed)))}})
+    return _saved(client, link, updates, token)
+
+
+def _saved(client: Any, link: Link, updates: list[dict[str, Any]], token: Optional[str]) -> int:
     if not updates:
         return 0
     return sum(1 for r in client.apply_edits(link.url, updates=updates, token=token, stamp=False).update_results if r.get("success"))
 
 
-__all__ = ["Directory", "Link", "Rows", "asked", "forget", "id_of", "ids_of", "known_ids", "links_at", "links_to", "put_names", "rename",
-           "rows_of", "use", "with_ids"]
+__all__ = ["ANY", "Directory", "Link", "Rows", "asked", "forget", "id_of", "ids_of", "known_ids", "links_at", "links_to", "names_in", "put_names",
+           "rename", "rows_of", "use", "with_ids"]

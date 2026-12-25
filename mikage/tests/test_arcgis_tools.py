@@ -718,6 +718,8 @@ def test_the_script_links_what_the_plugin_links():
     assert problems == []
     plugin = {(x.url.rsplit("/", 1)[1], x.id, x.names, x.to.url.rsplit("/", 1)[1], x.to.id, x.to.names)
               for x in config_links.links_of(config) if not x.inside}
+    assert {(x.id, x.written, x.many, x.typed) for x in config_links.links_of(config) if not x.inside} == {
+        (k.field, k.log, k.many, k.typed) for k in assign_ids.LINKS}
     number = {t.name: str(i) for i, t in enumerate(schema.TABLES)}
     assert plugin == {(number[k.table], k.field, k.names, number[k.to.numbered.table], k.to.numbered.field, k.to.names)
                       for k in assign_ids.LINKS}
@@ -768,6 +770,36 @@ def test_the_ids_beside_names_are_filled(capsys):
         with pytest.raises(SystemExit):
             assign_ids.old_names_of([wrong], parser)
     capsys.readouterr()
+
+
+def test_which_ids_go_beside_the_names():
+    import assign_ids
+    from linking import Named, Pointing, ids_by_name, plan_links
+    from numbering import Numbered
+
+    to = Named(Numbered("T", "ID", "X-", title="ID", row="もの"), ("NAME",))
+    ids, twice = ids_by_name([(1, "X-000001", "A"), (2, "X-000002", "B"), (3, "X-000003", "C"), (4, "X-000004", "c")], to)
+
+    def plan(rows, **kind):
+        out, *told = plan_links(rows, ids, twice, {("前の a",): ("a",)}, Pointing("P", "ID", ("NAME",), to, **kind))
+        return out, *(dict(t) for t in told)
+
+    # The name was changed in ArcGIS Pro and the ID left: told (a log's name is of its time; a row of no team any more is let be).
+    rows = [(1, "X-000001", "b"), (2, "X-000001", "a "), (3, "X-000009", "Z"), (4, None, "前の A"), (5, None, "*")]
+    assert plan(rows) == ({4: "X-000001"}, {}, {}, {"b（X-000001）": 1})
+    assert plan(rows, log=True) == ({4: "X-000001"}, {}, {}, {})
+    # Only ever changed there: the ID follows the name.
+    assert plan(rows, typed=True) == ({1: "X-000002", 4: "X-000001"}, {}, {}, {})
+    # A list: the IDs in the names' order, when all are known.
+    rows = [(1, None, "B、 前の A"), (2, None, "A, なし, c"), (3, "X-000001, X-000002", "a, b"), (4, "X-000002", "A")]
+    assert plan(rows, many=True) == ({1: "X-000002, X-000001"}, {"なし": 1}, {"c": 1}, {"A（X-000002）": 1})
+    # Two names (a quota's sensor and mode): one thing, and never given by --old-name.
+    quota = next(k for k in assign_ids.LINKS if k.table == "TBL_QUOTA_SHARE" and k.field == "QUOTA_ID")
+    ids2, twice2 = ids_by_name([(1, "QUOTA-000001", "SAR-Y", None), (2, None, "SAR-Y", "広域")], quota.to)
+    assert plan_links([(1, None, "sar-y", "広域"), (2, None, "SAR-Y", ""), (3, None, "OPT", None)], ids2, twice2, {}, quota)[:2] == (
+        {1: "QUOTA-000002", 2: "QUOTA-000001"}, {"OPT": 1})
+    with pytest.raises(SystemExit):
+        assign_ids.old_names_of([["年間撮像上限", "a=b"]], argparse.ArgumentParser())
 
 
 def test_export_schema_gives_every_table_and_the_plugin_values(tmp_path):
