@@ -62,6 +62,7 @@ KINDS: dict[str, tuple[str, str]] = {
     "catalog": ("TBL_IMAGE_CATALOG", "画像カタログ"),
     "satellite": ("TBL_SATELLITE", "衛星カタログ"),
     "sensor": ("TBL_SENSOR_MODE", "センサーモード"),
+    "satelliteMode": ("TBL_SATELLITE_MODE_LINK", "衛星とモードの紐付け"),
     "alias": ("TBL_SATELLITE_ALIAS", "衛星名の対応表"),
     "request": ("TBL_IMAGING_REQUEST", "撮像依頼台帳"),
     "requestHistory": ("TBL_REQUEST_HISTORY", "撮像依頼の出力履歴"),
@@ -112,6 +113,9 @@ RELATIONS: list[tuple[tuple[str, str], tuple[str, str]]] = [
     (("building", "category"), ("areaCategory", "id")),
     (("requestHistory", "requestId"), ("request", "id")),
     (("requestHistory", "satellite"), ("satellite", "name")),
+    # 衛星とモードの紐付け (core/plan/modes.py, 2026-12-25): the modes a satellite has, by the two's IDs.
+    (("satelliteMode", "satellite"), ("satellite", "satId")),
+    (("satelliteMode", "mode"), ("sensor", "modeId")),
     (("observation", "namedAreaObjectId"), ("namedArea", OBJECT_ID)),
 ]
 
@@ -202,6 +206,7 @@ def esri_tables(config: Any) -> list[Table]:
         add("satellite", x.label, x)
     for x in getattr(c, "sensor_catalogs", []) or []:
         add("sensor", x.label, x)
+    add("satelliteMode", "", getattr(c, "satellite_modes", None))
     for x in getattr(c, "satellite_aliases", []) or []:
         add("alias", x.label, x)
     for x in getattr(c, "request_stores", []) or []:

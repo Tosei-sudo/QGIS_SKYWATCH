@@ -2,13 +2,19 @@
 Imaging modes of sensors (`sensorCatalogs`), as the viewer reads them
 (sensor-modes.ts). A satellite names its sensor, and is listed once per mode
 of that sensor, the mode's values in place of its own.
+
+衛星とモードの紐付け (tsudo, 2026-12-25: 「衛星Aにはモードαとβ、衛星Bにはβ、衛星Cにはモード
+αとθのとき、どう作るのが正解？」, 「必要な衛星だけ紐付ける」): a table of links
+(`satelliteModes`, TBL_SATELLITE_MODE_LINK) says which modes a satellite has, by the
+two's IDs (SAT_ID, MODE_ID), so that a mode several satellites share is one row. A
+satellite with links has those modes only; one without has its sensor's, as before.
 """
 from __future__ import annotations
 
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Sequence
 
 from ..util import is_name, is_record, layer_url, text_of
 from .satellites import compile_pattern, look_side_of, squint_of, sun_of
@@ -16,8 +22,10 @@ from .satellites import compile_pattern, look_side_of, squint_of, sun_of
 SENSOR_ROLES = (
     "sensor", "mode", "kind", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide",
     "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "resolution", "primary", "shotsPerPass", "minSunElevation",
-    "maxSquint",
+    "maxSquint", "modeId",
 )
+#: `satelliteModes`' roles and the attributes they are by default (TBL_SATELLITE_MODE_LINK).
+DEFAULT_MODE_LINK_FIELDS = {"id": "LINK_ID", "satellite": "SAT_ID", "mode": "MODE_ID", "primary": "IS_DEFAULT"}
 NUMBER_ROLES = ("maxOffNadir", "minOffNadir", "swath", "length", "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "resolution",
                 "shotsPerPass")
 _TABLE = re.compile(r"/(FeatureServer|MapServer)/\d+/?$", re.IGNORECASE)
@@ -54,6 +62,8 @@ class SensorMode:
     minSunElevation: Optional[float] = None
     #: 前後の傾きの上限 (satellites.SatelliteSpec.maxSquint).
     maxSquint: Optional[float] = None
+    #: Its モード ID (MODE_ID, 「MODE-000001」), which the links name it by (ModeLink); "": none.
+    modeId: str = ""
 
     def values(self) -> dict[str, Any]:
         """The values it gives (as the viewer's object, without the absent ones)."""
@@ -70,7 +80,16 @@ class SensorMode:
 
 
 #: SensorMode's values the viewer's object has not.
-_OWN = ("kind_name", "daylight", "raw_kind")
+_OWN = ("kind_name", "daylight", "raw_kind", "modeId")
+
+
+@dataclass(frozen=True)
+class ModeLink:
+    """One row of `satelliteModes`: the satellite of a SAT_ID has the mode of a MODE_ID."""
+    satellite: str
+    mode: str
+    #: Whether the mode is this satellite's usual one (IS_DEFAULT).
+    primary: bool = False
 
 
 @dataclass
@@ -131,6 +150,19 @@ def mode_from(get: Callable[[str], Any], scale: float, sar: Optional[re.Pattern]
     if _yes(get("primary")):
         mode.primary = True
     return mode
+
+
+def satellite_modes_of(value: Any, problems: list[str]):
+    """`satelliteModes`: the table of links (URL or `{ "url", "fields", "where" }`)."""
+    from ..sources import esri_source_of
+
+    return esri_source_of(value, "satelliteModes", DEFAULT_MODE_LINK_FIELDS, problems)
+
+
+def mode_link_of(attributes: dict[str, Any], fields: dict[str, str]) -> Optional[ModeLink]:
+    """The link of a row; None when it names no satellite or no mode."""
+    satellite, mode = (text_of(attributes.get(fields[role])) for role in ("satellite", "mode"))
+    return ModeLink(satellite, mode, _yes(attributes.get(fields["primary"]))) if satellite and mode else None
 
 
 def sensor_catalog_of(value: Any, problems: list[str], index: int) -> Optional[SensorCatalogConfig]:
@@ -205,20 +237,43 @@ def sensor_mode_of(attributes: dict[str, Any], catalog: SensorCatalogConfig) -> 
         name = catalog.fields.get(role)
         return attributes.get(name) if name else None
 
-    return mode_from(get, 0.001 if catalog.swath_unit == "m" else 1, catalog.sar_pattern, catalog.kinds)
+    mode = mode_from(get, 0.001 if catalog.swath_unit == "m" else 1, catalog.sar_pattern, catalog.kinds)
+    if mode:
+        mode.modeId = text_of(get("modeId"))
+    return mode
 
 
 def _key(text: Optional[str]) -> str:
     return (text or "").strip().lower()
 
 
-def with_modes(sats: list, modes: list[SensorMode]) -> list:
+def _by_id(modes: Sequence[SensorMode]) -> dict[str, SensorMode]:
+    """The modes with an ID, in their order (the first, when a table has one twice)."""
+    out: dict[str, SensorMode] = {}
+    for m in modes:
+        if m.modeId:
+            out.setdefault(_key(m.modeId), m)
+    return out
+
+
+def link_problems(modes: Sequence[SensorMode], links: Sequence[ModeLink]) -> list[str]:
+    """What is wrong with the links read: those to a mode the sensor catalogs do not have (left out by with_modes)."""
+    known = _by_id(modes)
+    lost = sorted({link.mode for link in links if _key(link.mode) not in known})
+    if not lost:
+        return []
+    return [f"衛星とモードの紐付け: センサーモードにないモード ID {'、'.join(lost[:3])}{' …' if len(lost) > 3 else ''}（{len(lost)} 件）"]
+
+
+def with_modes(sats: list, modes: list[SensorMode], links: Sequence[ModeLink] = ()) -> list:
     """
-    The satellites listed once per imaging mode of their sensor (its
-    `sensor`, else its series, else its name), the mode's values in place of
-    their own. A satellite with a `mode` already takes that mode's values.
-    Of the entries of one satellite, one is `primary` (the mode marked so, or
-    the first); a satellite with one entry has none.
+    The satellites listed once per imaging mode: the modes linked to it
+    (`links`, by its `satId`), else those of their sensor (its `sensor`, else
+    its series, else its name), the mode's values in place of their own. A
+    satellite with a `mode` already takes that mode's values. Of the entries
+    of one satellite, one is `primary` (the link marked so, else the mode
+    marked so, or the first); a satellite with one entry has none. A link to
+    a mode there is not is left out (link_problems tells of it).
     """
     from dataclasses import replace
 
@@ -227,6 +282,22 @@ def with_modes(sats: list, modes: list[SensorMode]) -> list:
     by_sensor: dict[str, list[SensorMode]] = {}
     for m in modes:
         by_sensor.setdefault(_key(m.sensor), []).append(m)
+    by_id = _by_id(modes)
+    linked: dict[str, dict[str, bool]] = {}
+    for link in links:
+        if _key(link.mode) in by_id:
+            own = linked.setdefault(_key(link.satellite), {})
+            own[_key(link.mode)] = own.get(_key(link.mode), False) or link.primary
+
+    def modes_of(sat) -> list[SensorMode]:
+        own = linked.get(_key(sat.satId)) if sat.satId else None
+        if not own:
+            return next((by_sensor[_key(k)] for k in (sat.sensor, sat.series, sat.name) if by_sensor.get(_key(k))), [])
+        found = [(k, m) for k, m in by_id.items() if k in own]
+        if not any(own.values()):
+            return [m for _k, m in found]
+        # The satellite's own usual mode, whatever the shared mode says of itself.
+        return [replace(m, primary=own[k] or None) for k, m in found]
 
     def apply(sat, m: SensorMode):
         swath = m.swath if m.swath is not None else sat.swath
@@ -258,7 +329,7 @@ def with_modes(sats: list, modes: list[SensorMode]) -> list:
 
     out = []
     for sat in sats:
-        found = next((by_sensor[_key(k)] for k in (sat.sensor, sat.series, sat.name) if by_sensor.get(_key(k))), None)
+        found = modes_of(sat)
         if not found:
             out.append(sat)
         elif sat.mode:

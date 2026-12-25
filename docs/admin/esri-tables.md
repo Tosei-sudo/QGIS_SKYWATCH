@@ -108,6 +108,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_DASHBOARD_REVISION`](#tbl_dashboard_revisionダッシュボードの変更履歴) | なし | 書き込み | 統合データ分析のダッシュボードを保存するたびの版（1 版 1 行、新しい 25 版まで。2026-12-23 に追加） | `dashboardRevisions` |
 | [`TBL_DASHBOARD_METRIC`](#tbl_dashboard_metricダッシュボードの共通の指標) | なし | 書き込み（担当「管理者」の人） | 統合データ分析のダッシュボードの共通の指標と、その元のデータ（保存ごとに 1 行。2026-12-23 に追加） | `dashboardMetrics` |
 | [`TBL_DASHBOARD_EDITING`](#tbl_dashboard_editingダッシュボードの編集中の人) | なし | 書き込み | 統合データ分析のダッシュボードを今編集している人（編集中の画面 1 つに 1 行。編集をやめると消える。2026-12-23 に追加） | `dashboardEditing` |
+| [`TBL_SATELLITE_MODE_LINK`](#tbl_satellite_mode_link衛星とモードの紐付け) | なし | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)。プラグインは読むだけ） | どの衛星がどのモードを持つか（1 行 1 組。2026-12-25 に追加） | `satelliteModes` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -123,6 +124,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_IMAGE_CATALOG` | `REGISTERED_AT` | 新着画像、登録日での検索 |
 | `TBL_IMAGE_CATALOG` | `ACQUIRED_AT` | 撮像日での検索（追加） |
 | `TBL_SATELLITE` | `SAT_NAME` | 衛星名で引く |
+| `TBL_SATELLITE` | `SAT_ID` | 衛星 ID で引く（モードの紐付け） |
+| `TBL_SENSOR_MODE` | `MODE_ID` | モード ID で引く（モードの紐付け） |
 | `TBL_SATELLITE_ALIAS` | `SAT_NAME` | 衛星名で引く |
 | `TBL_IMAGING_REQUEST` | `REQ_ID` | 依頼 ID で引く・更新する |
 | `TBL_IMAGING_REQUEST` | `NAMED_AREA_ID` | 地域から作った依頼（地域の形が直されたときに合わせる依頼） |
@@ -228,6 +231,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_DASHBOARD_REVISION` | `DASHBOARD_ID` | ダッシュボードの変更履歴（履歴を開く・保存するたび） |
 | `TBL_DASHBOARD_METRIC` | `METRIC_ID` | 共通の指標の変更履歴（履歴を開く・保存するたび） |
 | `TBL_DASHBOARD_EDITING` | `DASHBOARD_ID` | ダッシュボードを編集中の人（編集の間、1 分ごと） |
+| `TBL_SATELLITE_MODE_LINK` | `SAT_ID` | 衛星のモード |
+| `TBL_SATELLITE_MODE_LINK` | `MODE_ID` | モードを使う衛星 |
 
 ほかに:
 
@@ -290,10 +295,11 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `SAT_SYSTEM` | 衛星システム | `String(255)` | 発注するシステム（`requestExports` の `system`） | `system` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | 衛星の機密区分（`classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)。符号のない区分は名前）。[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)で選ぶ。衛星パス・撮像計画の画面と書き出しだけに効き、画像と観測記録は継がない（[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。空ならこの表の区分。無くても動く（2026-12-24 に追加） | `securityLevel` |
 | `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 衛星の情報の種類（`categories` の符号。符号のない種類は名前。`,` 区切り）。無くても動く（2026-12-24 に追加） | `securityCategory` |
+| `SAT_ID` | 衛星ID | `String(64)` | 変わらない衛星の番号（`SAT-000001`）。TLE のない衛星にも付け、名前や NORAD 番号を変えても同じ。モードごとに行を分けた衛星はどの行も同じ値。[まとめて振るスクリプト](../arcgis-setup.md#衛星とモードの-id-を振る)と編集ツールが入れる。無くても動く（[紐付けの表](#tbl_satellite_mode_link衛星とモードの紐付け)を使うときに要る。2026-12-25 に追加） | `satId` |
 
 ### `TBL_SENSOR_MODE`（センサーモード）
 
-1 センサー・モード 1 行。空の値は衛星の値を使う。`sensorCatalogs[].fields` で指定（既定なし）。
+1 センサー・モード 1 行。空の値は衛星の値を使う。`sensorCatalogs[].fields` で指定（既定なし）。どの衛星がこのモードを使うかは、衛星に[紐付けの行](#tbl_satellite_mode_link衛星とモードの紐付け)があればその行、なければ `SENSOR` の名前で決まる。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -314,6 +320,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `MAX_SQUINT` | 前後の傾きの上限 | `Double` | 前後の傾きの上限（度、0〜60。空なら衛星の値） | `maxSquint` |
 | `RESOLUTION_M` | 分解能 | `Double` | 分解能（m） | `resolution` |
 | `IS_DEFAULT` | 既定モード | `SmallInteger` | そのセンサーのふだんのモードなら 1（`はい`・`true` などの文字も可） | `primary` |
+| `MODE_ID` | モードID | `String(64)` | 変わらないモードの番号（`MODE-000001`）。1 行に 1 つ。入れ方は衛星の `SAT_ID` と同じ。無くても動く（2026-12-25 に追加） | `modeId` |
 
 ### `TBL_SATELLITE_ALIAS`（衛星名の対応表）
 
@@ -1482,9 +1489,24 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `STARTED_AT` | 編集を始めた日時 | `Date` | 編集を始めた日時 | `since` |
 | `SEEN_AT` | 最後に確かめた日時 | `Date` | 編集中と最後に確かめた日時（1 分ごと）。**必須** | `seen` |
 
+### `TBL_SATELLITE_MODE_LINK`（衛星とモードの紐付け）
+
+どの衛星がどのモードを持つか（形なしのテーブル。衛星 1 つとモード 1 つの組で 1 行。2026-12-25 に追加）。`satelliteModes`（既定は下の名前）。同じモードを何機かで使うとき、モードの性能を `TBL_SENSOR_MODE` の 1 行だけで持てる。使い方は[撮像計画](../features/plan.md#衛星とモードの紐付けsatellitemodes)。
+
+- 行のある衛星は、その行のモードだけを使う。行のない衛星はこれまでどおり、センサー名（`SENSOR`、なければシリーズ、なければ衛星名）が同じモードを全部使う。必要な衛星だけに書けばよく、表がなくても動く
+- 衛星とモードは名前ではなく ID（`SAT_ID`・`MODE_ID`）で指すので、名前を変えても、TLE のない衛星でも切れない
+- 行の追加・削除は[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)で。衛星・モードを消すと、その行も消す
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `LINK_ID` | 紐付けID | `String(64)` | 行の ID（UUID。編集ツールが付ける）。**必須** | `id` |
+| `SAT_ID` | 衛星ID | `String(64)` | 衛星カタログの `SAT_ID`。**必須** | `satellite` |
+| `MODE_ID` | モードID | `String(64)` | センサーモードの `MODE_ID`。**必須** | `mode` |
+| `IS_DEFAULT` | 既定モード | `SmallInteger` | この衛星のふだんのモードなら 1。衛星のどの行にもなければ、モードの `IS_DEFAULT` | `primary` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星とモードの紐付け・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1501,15 +1523,17 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
                   "scenesPerPass": "SCENES_PER_PASS", "minInterval": "MIN_INTERVAL_MIN", "maxPerDay": "MAX_PER_DAY",
                   "shotsPerPass": "SHOTS_PER_PASS", "series": "SERIES", "leadTime": "LEAD_TIME_H", "minSunElevation": "MIN_SUN_ELEVATION",
                   "maxSquint": "MAX_SQUINT", "sensor": "SENSOR", "mode": "SENSOR_MODE", "resolution": "RESOLUTION_M", "system": "SAT_SYSTEM",
-                  "securityLevel": "SECURITY_LEVEL", "securityCategory": "SECURITY_CATEGORY" } }
+                  "securityLevel": "SECURITY_LEVEL", "securityCategory": "SECURITY_CATEGORY", "satId": "SAT_ID" } }
   ],
   "sensorCatalogs": [
     { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/2",                         // TBL_SENSOR_MODE
       "fields": { "sensor": "SENSOR", "mode": "SENSOR_MODE", "kind": "SENSOR_TYPE", "maxOffNadir": "MAX_OFF_NADIR", "minOffNadir": "MIN_OFF_NADIR",
                   "swath": "SWATH", "length": "SCENE_LENGTH", "lookSide": "LOOK_SIDE", "scenesPerPass": "SCENES_PER_PASS",
                   "minInterval": "MIN_INTERVAL_MIN", "maxPerDay": "MAX_PER_DAY", "shotsPerPass": "SHOTS_PER_PASS", "leadTime": "LEAD_TIME_H",
-                  "minSunElevation": "MIN_SUN_ELEVATION", "maxSquint": "MAX_SQUINT", "resolution": "RESOLUTION_M", "primary": "IS_DEFAULT" } }
+                  "minSunElevation": "MIN_SUN_ELEVATION", "maxSquint": "MAX_SQUINT", "resolution": "RESOLUTION_M", "primary": "IS_DEFAULT",
+                  "modeId": "MODE_ID" } }
   ],
+  "satelliteModes": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/64",                // TBL_SATELLITE_MODE_LINK
   "satelliteAliases": { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/3",       // TBL_SATELLITE_ALIAS
                         "fields": { "satellite": "SAT_NAME", "alias": "ALIAS", "kind": "SENSOR_TYPE" } },
   "requestStores": [

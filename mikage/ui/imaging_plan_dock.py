@@ -28,7 +28,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.plan.api import Opportunity, PlanOptions, PlanResult, plan_access
-from ..core.plan.api import load_satellites, load_sensor_modes
+from ..core.plan.api import load_satellites, load_with_modes
 from ..core.plan.api import sample_sensor_modes, with_modes
 from ..core.plan.api import MAX_HORIZON, MAX_SHIPS, ShipState, plan_ships
 from ..core.plan.api import attach, leave_out
@@ -577,7 +577,7 @@ class ImagingPlanDock(
                 self._waiting_failed.append(failed)
             return
         catalog = config.satellite_catalogs[self.catalog_index]
-        sensors = config.sensor_catalogs
+        sensors, links = config.sensor_catalogs, config.satellite_modes
         client = self.context.esri()
         read = self._settings_read
         self.status.setText(self.tr("衛星カタログを取得中…"))
@@ -588,9 +588,9 @@ class ImagingPlanDock(
             if names:
                 sats = [replace(s, aliases=tuple(sorted(names.expand(s.name, s.id)))) for s in sats]
             task.progress(70)
-            modes, more = load_sensor_modes(client, sensors, task.isCanceled)
+            moded, more = load_with_modes(client, sats, sensors, links, task.isCanceled)
             outages, problem = self.context.read_outages(client, task.isCanceled)
-            return sats, modes, problems + more + ([problem] if problem else []), outages
+            return len(sats), moded, problems + more + ([problem] if problem else []), outages
 
         def done(result):
             self.loading_task = None
@@ -598,14 +598,14 @@ class ImagingPlanDock(
                 # The settings changed meanwhile (their satellites, defaults): read again; whoever waits is told then.
                 self.load_catalog(then, failed)
                 return
-            sats, modes, problems, outages = result
+            n_sats, moded, problems, outages = result
             # Each mode with the outages that hit it (衛星の障害情報): marked in the list, its passes left out.
-            self.catalog_sats = attach(with_modes(sats, modes), outages, system_names(self.context.config.request_exports))
+            self.catalog_sats = attach(moded, outages, system_names(self.context.config.request_exports))
             self._loaded = True
             self.context.set_outages(outages)
             self.list_sats()
             n_modes = len(self.tree.choice.mode_names())
-            text = self.tr("{label}: {n} 機").format(label=catalog.label, n=len(sats))
+            text = self.tr("{label}: {n} 機").format(label=catalog.label, n=n_sats)
             if n_modes:
                 text += self.tr("（撮像モード {n} 種）").format(n=n_modes)
             if problems:

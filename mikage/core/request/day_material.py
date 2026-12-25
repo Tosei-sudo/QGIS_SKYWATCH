@@ -290,8 +290,8 @@ def outage_of(d: dict) -> Any:
 
 
 def satellite_json(s: Any) -> dict:
-    # (Its 機密区分 takes no part in the day's plan: it stays here.)
-    return {k: v for k, v in _plain(s).items() if k != "level"}
+    # (Its 機密区分 takes no part in the day's plan: it stays here; nor does its 衛星 ID, its modes being given already.)
+    return {k: v for k, v in _plain(s).items() if k not in ("level", "satId")}
 
 
 def satellite_of(d: dict) -> Any:

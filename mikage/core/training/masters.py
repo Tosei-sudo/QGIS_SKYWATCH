@@ -4,8 +4,8 @@ from the main (production) settings file: the organisation's own satellites,
 classes, places, events' kinds and notes' glossary, while every table written
 stays on the practice server (settings.py's `fromProduction`).
 
-* satellites: satelliteCatalogs, sensorCatalogs, satelliteAliases and
-  groundStations, and the imaging systems they are ordered from
+* satellites: satelliteCatalogs, sensorCatalogs, satelliteModes,
+  satelliteAliases and groundStations, and the imaging systems they are ordered from
   (requestExports, their files written into the practice folder instead);
 * taxonomy: observationVocabulary, and the first observation store's classes
   (taxonomy, taxonomyTable, kinds, activities, confidences) on the practice
@@ -42,7 +42,7 @@ from .settings import MASTERS, resolve_config
 
 #: The production's image catalogs shown while practising (imageCatalogs[].mode).
 PRACTICE_MODES = ("training", "both")
-SATELLITE_KEYS = ("satelliteCatalogs", "sensorCatalogs", "satelliteAliases", "groundStations", "requestExports")
+SATELLITE_KEYS = ("satelliteCatalogs", "sensorCatalogs", "satelliteModes", "satelliteAliases", "groundStations", "requestExports")
 #: An observation store's own classes (core/obs/model.py's observation_store_of).
 STORE_VOCABULARY = ("taxonomy", "taxonomyTable", "kinds", "activities", "confidences", "defaultConfidence")
 _RELATIVE = re.compile(r"^\.{1,2}[\\/]")
