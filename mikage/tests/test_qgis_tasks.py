@@ -1,5 +1,8 @@
 """Requests through QGIS in a task: answers, errors, and a task cancelled while its request waits ends at once (a dock closed, the plugin unloaded)."""
+import os
 import socket
+import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -454,6 +457,53 @@ def test_a_task_qgis_lost_is_cancelled(losing):
     assert not tasks._to_look and tasks._look_timer is None  # (no timer of an unloaded plugin's is left)
     wait_for(lambda: False, 200)
     assert seen == ["取消", "取消"] and not tasks._running and not tasks._stand_ins
+
+
+#: QGIS alone, its tasks asking its authentication manager; every thread ended once and started again; closed.
+CLOSING = """
+import sys
+from qgis.core import QgsApplication, QgsTask
+from qgis.PyQt.QtCore import QEventLoop, QTimer
+from mikage.qgis_io import tasks
+
+app = QgsApplication([], True)
+QgsApplication.initQgis()
+manager, pool = QgsApplication.authManager(), QgsApplication.taskManager().threadPool()
+
+def wait(ms):
+    loop = QEventLoop()
+    QTimer.singleShot(ms, loop.quit)
+    loop.exec()
+
+def ask():
+    for asked in [QgsTask.fromFunction("ask", lambda task: manager.configIds() and None) for _ in range(3)]:
+        QgsApplication.taskManager().addTask(asked)
+    wait(200)
+
+assert not manager.isDisabled()
+pool.setExpiryTimeout(20)
+ask()
+wait(200)
+pool.setExpiryTimeout(30000)
+ask()
+assert tasks.end_threads()
+QgsApplication.exitQgis()
+print("閉じる", flush=True)
+del app
+"""
+
+
+def test_qgis_closes_after_its_threads_ended_once_and_were_used_again(tmp_path):
+    """2026-12-26: a thread told the authentication manager already deleted that it ended: QGIS waited for good, or crashed."""
+    from qgis.core import QgsTaskManager
+
+    if not hasattr(QgsTaskManager, "threadPool"):
+        pytest.skip("this QGIS does not give its tasks' threads")
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    # (What was freed overwritten, on Linux: without it, whether QGIS hangs, crashes or closes is a matter of luck.)
+    env = {**os.environ, "QGIS_AUTH_DB_DIR_PATH": str(tmp_path), "MALLOC_PERTURB_": "85", "PYTHONIOENCODING": "utf-8"}
+    result = subprocess.run([sys.executable, "-c", CLOSING], cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert "閉じる" in result.stdout and result.returncode == 0, (result.returncode, result.stderr[-2000:])
 
 
 def test_a_task_waiting_for_a_free_thread_is_not_taken_for_lost(monkeypatch):
