@@ -20,13 +20,13 @@ from .dash_inputs_web import WAIT_S, DashInputsWeb
 def _image_layers(env: "DashViewsWeb", value: dict) -> list[dict]:
     """
     画像を見る: the project's images open now (GDAL rasters, top of the layer tree first): the layer, its name, the
-    catalog's image id, its time (ms, as 観測記録 reads it), the file GDAL draws (a moved image's VRT, a complex
+    catalog's image id and 機密区分, its time (ms, as 観測記録 reads it), the file GDAL draws (a moved image's VRT, a complex
     image's amplitude VRT: what the map shows) and its 画像補正 (the layer's settings JSON, "" without).
     """
     from qgis.core import QgsProject, QgsProviderRegistry, QgsRasterLayer
 
     from ..qgis_io.enhance_renderer import PROPERTY as ENHANCE
-    from ..qgis_io.obs_images import IMAGE_ID, observed_image
+    from ..qgis_io.obs_images import IMAGE_ID, image_level, observed_image
 
     project = QgsProject.instance()
     order = {layer_id: i for i, layer_id in enumerate(project.layerTreeRoot().findLayerIds())}
@@ -41,7 +41,7 @@ def _image_layers(env: "DashViewsWeb", value: dict) -> list[dict]:
             time = observed_image(layer).time
         except Exception:  # noqa: BLE001 (listed without its time)
             time = None
-        out.append({"layer": layer.id(), "name": layer.name(), "image": str(layer.customProperty(IMAGE_ID) or ""), "time": time,
+        out.append({"layer": layer.id(), "name": layer.name(), "image": str(layer.customProperty(IMAGE_ID) or ""), "level": image_level(layer), "time": time,
                     "path": path, "enhance": str(layer.customProperty(ENHANCE) or "")})
     return out
 
@@ -74,8 +74,9 @@ def _follow(env: "DashViewsWeb") -> dict:
     chosen = dock.selected_records() if dock is not None and book is not None else []
     box = view_box(env.iface.mapCanvas()) if env.iface is not None else None
     return {
-        "image": {"id": image.id, "name": image.name, "time": image.time, "satellite": getattr(image, "satellite", "")} if image is not None else None,
-        "records": [{"id": o.id, "image": o.image_id} for o in chosen[:MOST]],
+        "image": {"id": image.id, "name": image.name, "time": image.time, "satellite": getattr(image, "satellite", ""),
+                  "level": getattr(image, "level", "")} if image is not None else None,
+        "records": [{"id": o.id, "image": o.image_id, "level": o.level} for o in chosen[:MOST]],
         "extent": None if box is None or box.isNull() else [box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()],
     }
 

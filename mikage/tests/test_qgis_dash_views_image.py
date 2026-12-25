@@ -78,7 +78,7 @@ def test_an_image_by_its_id_has_its_files_found_as_the_catalog_opens_them(monkey
 
     config, _ = parse_config({"imageCatalogs": [{"label": "カタログ", "url": "https://x/FeatureServer/0", "fields": {"id": "ID", "source": ["PATH"]}}]})
     catalog = config.image_catalogs[0]
-    record = type("R", (), {"id": "IMG-1", "acquired": 1734660000000, "source": CatalogSource("path", "/share/IMG-1"), "catalog": catalog})()
+    record = type("R", (), {"id": "IMG-1", "acquired": 1734660000000, "source": CatalogSource("path", "/share/IMG-1"), "catalog": catalog, "level": "秘密"})()
     monkeypatch.setattr("mikage.core.dash_views.images.records_by_ids", lambda client, c, ids, token: [record] if ids == ["IMG-1"] else [])
     where = {"value": RecordImages(str(tmp_path), False, ["sub/pan.tif", "ms.tif"])}
 

@@ -60,7 +60,7 @@ def views_of(env=None, parts=None):
 def test_the_page_learns_the_parts_and_why_one_cannot_be_used():
     status, value = views_of().handle("GET", "/state", {}, None)
     assert status == 200 and value["problem"] == ""
-    assert value["parts"]["hello"] == {"label": "あいさつ", "ok": True, "why": "", "sizes": [1, 2]}
+    assert value["parts"]["hello"] == {"label": "あいさつ", "ok": True, "why": "", "sizes": [1, 2], "capped": False}
     assert value["parts"]["broken"] == {"label": "壊れた部品", "ok": False, "why": "設定ファイルに forecast なし"}
     # Without a settings file: nothing can be shown, why told (and every route says it)
     views = views_of(PlainViewEnv(lambda: {"config": None}, _ask_directly), {"hello": HELLO})

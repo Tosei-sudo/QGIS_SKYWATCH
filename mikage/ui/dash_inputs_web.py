@@ -166,11 +166,14 @@ class DashInputsWeb:
             raise InputError(f"{label}に失敗: {box['error']}")
         return box.get("value")
 
-    def cut(self, found: Sequence[tuple], footprint: Optional[list], image_id: str) -> tuple[list[AreaPart], float, tuple]:
+    def cut(self, found: Sequence[tuple], footprint: Optional[list], image_id: str,
+            shows: Optional[Callable[[str, str], bool]] = None) -> tuple[list[AreaPart], float, tuple]:
         """As 画像の評価's window: cut by the footprint, the records in each and the 不可範囲 over each (of the image's read)."""
         book = self.book()
-        points = [(o.lon, o.lat) for o in getattr(book, "records", ()) if o.image_id == image_id and o.deleted_at is None]
-        unseen = [([a.ring], a.unseen) for a in getattr(book, "areas", ()) if a.image_id == image_id and a.unseen and a.deleted_at is None]
+        points = [(o.lon, o.lat) for o in getattr(book, "records", ()) if o.image_id == image_id and o.deleted_at is None
+                  and (shows is None or shows("TBL_OBSERVATION", o.level))]
+        unseen = [([a.ring], a.unseen) for a in getattr(book, "areas", ()) if a.image_id == image_id and a.unseen and a.deleted_at is None
+                  and (shows is None or shows("TBL_OBSERVATION_AREA", a.level))]
         choices = choices_of(found, footprint, points, unseen) if found and footprint else []
         share, reasons = whole_unseen(footprint, unseen) if footprint and unseen else (0.0, ())
         return ([AreaPart(c.area_id, c.name, c.rings, c.records, c.unseen, c.reasons) for c in choices], share, reasons)

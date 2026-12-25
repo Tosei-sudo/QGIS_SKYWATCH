@@ -21,6 +21,8 @@ from ..moving import display_url, feed_url
 from .common import Ask, ViewError
 
 LABEL = "移動体（AIS・ADS-B）"
+#: A feed is none of the tables 機密区分 is said of.
+CAPPED = True
 
 #: The most bytes of one answer of a feed (as the page reads it directly: src/moving/feeds.ts MAX_POLL).
 MAX_POLL = 20_000_000

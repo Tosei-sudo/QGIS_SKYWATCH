@@ -27,7 +27,7 @@ def _kept(ask: Ask, key: str, stamp: str, read) -> Any:
 
 
 def satellites(ask: Ask) -> list:
-    """撮像計画's satellites (with their modes); [] without a satellite catalog."""
+    """撮像計画's satellites (with their modes), without those over the 表示の上限; [] without a satellite catalog."""
     config = ask.config()
     catalogs = list(getattr(config, "satellite_catalogs", None) or [])
     if not catalogs:
@@ -41,7 +41,8 @@ def satellites(ask: Ask) -> list:
         modes, _more = load_sensor_modes(client, sensors)
         return with_modes(sats, modes)
 
-    return _kept(ask, "sats:satellites", stamp, read)
+    found = _kept(ask, "sats:satellites", stamp, read)
+    return found if ask.cap is None else [s for s in found if ask.shows("TBL_SATELLITE", s.level)]
 
 
 def satellite_names(ask: Ask, client: Any = None) -> Any:

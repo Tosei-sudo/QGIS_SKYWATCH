@@ -63,7 +63,7 @@ from .catalog.api import (
     contents_lines, contents_of, merge_records, read_catalog_layer, record_of, search_query, sensors_of, thumbnail_address, unmet,
 )
 from .esri import quote
-from . import time_display
+from . import classification, time_display
 from .feed_areas import CHOSEN, area_choice, shown
 from .map_view import ORIENTATIONS, ORIENTATION_LABELS
 from .util import js_string
@@ -752,7 +752,8 @@ class Feed:
         The images the page's search found (its cards, MAX_IMAGES at most): kept
         by key (read again from their catalogs when a card first needs more:
         its thumbnail, files, features or a command), and by image id the
-        person's 判読済み, 画像の評価 and how many 観測記録 each has.
+        person's 判読済み, 画像の評価 and how many 観測記録 each has (`cap`: a
+        dashboard's 表示の上限; the records within it).
         """
         why = self.env.ready()
         if why:
@@ -776,7 +777,7 @@ class Feed:
                 self._known.pop(gone, None)
         client = self.env.client()
         ids = [r.id for r in refs.values() if r.id]
-        counts, count_problem = self._counts(client, ids)
+        counts, count_problem = self._counts(client, ids, classification.cap_of(_field(body, "cap")))
         done, done_problem = self._done(client, ids)
         reviews, review_problem = self._reviews(client, ids)
         return {
@@ -819,13 +820,13 @@ class Feed:
             out.setdefault(image_id.strip(), []).extend(rows)
         return out, ""
 
-    def _counts(self, client, ids: Sequence[str]) -> tuple[Optional[dict[str, int]], str]:
+    def _counts(self, client, ids: Sequence[str], cap: Optional[classification.Cap] = None) -> tuple[Optional[dict[str, int]], str]:
         """How many 観測記録 (not deleted) each image id has (None without a store), and why not counted."""
         store = self.env.observation_store()
         if store is None:
             return None, ""
         try:
-            return record_counts(client, store, ids), ""
+            return record_counts(client, store, ids, cap), ""
         except Exception as error:  # noqa: BLE001 (the cards without the counts)
             return None, f"観測記録の数の集計に失敗（{error}）"
 
@@ -1068,11 +1069,11 @@ def picture_type(body: bytes) -> str:
     return "application/octet-stream"
 
 
-def record_counts(client, store, ids: Sequence[str]) -> dict[str, int]:
+def record_counts(client, store, ids: Sequence[str], cap: Optional[classification.Cap] = None) -> dict[str, int]:
     """
     How many 観測記録 each image id has in a store (ObservationStoreConfig):
-    those not deleted, within its `where`, counted by the server (a question
-    per COUNT_CHUNK ids).
+    those not deleted, within its `where` (and `cap`, by their own 機密区分),
+    counted by the server (a question per COUNT_CHUNK ids).
     """
     from .esri import own_condition
 
@@ -1086,18 +1087,22 @@ def record_counts(client, store, ids: Sequence[str]) -> dict[str, int]:
     base = [f"({own_condition(store.where)})"] if store.where else []
     if f.get("deleted") in types:
         base.append(f"{f['deleted']} IS NULL")
+    leveled = [f[role] for role in ("securityLevel", "securityCategory") if cap is not None and f.get(role) in types]
     out: dict[str, int] = {}
     for n in range(0, len(ids), COUNT_CHUNK):
         part = ids[n:n + COUNT_CHUNK]
         where = " AND ".join([*base, f"{image_field} IN ({','.join(quote(i) for i in part)})"])
         answer = client.ask(f"{store.url}/query", {
-            "where": where, "groupByFieldsForStatistics": image_field, "returnGeometry": "false",
+            "where": where, "groupByFieldsForStatistics": ",".join([image_field, *leveled]), "returnGeometry": "false",
             "outStatistics": json.dumps([{"statisticType": "count", "onStatisticField": info.object_id_field or image_field,
                                           "outStatisticFieldName": "RECORD_COUNT"}]),
         }, None)
         for feature in answer.get("features") or []:
             a = {str(k).upper(): v for k, v in ((feature or {}).get("attributes") or {}).items()}
             key, count = a.get(image_field.upper()), a.get("RECORD_COUNT")
+            level = classification.join(*(a.get(c.upper()) if c in leveled else None for c in (f.get("securityLevel"), f.get("securityCategory"))))
+            if cap is not None and not cap.allows(classification.current().of_item("TBL_OBSERVATION", level)):
+                continue
             if key is not None and isinstance(count, (int, float)):
                 out[str(key).strip()] = out.get(str(key).strip(), 0) + int(count)
     return out

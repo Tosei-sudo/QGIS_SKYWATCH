@@ -84,6 +84,9 @@ DEFAULT_DASHBOARD_FIELDS = {
 NEEDED = ("id", "title", "layout", "owner")
 #: What the page writes in LAYOUT (mikage-analysis src/dash/model.ts).
 LAYOUT_FORMAT = "mikage-dashboard"
+#: One with a 表示の上限 (機密区分, 2026-12-25): another name, so that a page and a MIKAGE from before it, which would show
+#: everything, do not open it.
+CAPPED_FORMAT = "mikage-dashboard-capped"
 #: The most dashboards listed.
 LIMIT = 5000
 #: The dashboards read at once with their layouts (a layout is up to some 100 KB).
@@ -549,7 +552,7 @@ class Dashboards:
         if not title:
             raise DashboardError("題名を入力")
         layout = body.get("layout")
-        if not isinstance(layout, dict) or layout.get("format") != LAYOUT_FORMAT:
+        if not isinstance(layout, dict) or layout.get("format") not in (LAYOUT_FORMAT, CAPPED_FORMAT):
             raise DashboardError("構成の形式が不正（format が mikage-dashboard 以外）")
         user = self.env.user().strip()
         if not user:

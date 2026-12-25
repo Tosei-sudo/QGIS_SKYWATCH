@@ -32,6 +32,8 @@ from .common import Ask, InputError, field_of, text, wrote
 from .sats import satellites
 
 LABEL = "撮像依頼（簡易）"
+#: Without the satellites over the 表示の上限 (sats.satellites).
+CAPPED = True
 FEATURE = "requests.edit"
 #: The most vertices an area drawn may have, and the longest period (days).
 MOST_POINTS, MOST_DAYS = 20_000, 3660

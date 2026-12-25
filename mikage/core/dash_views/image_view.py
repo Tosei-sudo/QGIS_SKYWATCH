@@ -37,6 +37,8 @@ from .raster import (
 )
 
 LABEL = "画像を見る"
+#: Not the images over the 表示の上限 (_open_layers, Ask.image).
+CAPPED = True
 
 #: How many images and corrections are kept (the oldest goes).
 HANDLES = 24
@@ -91,14 +93,19 @@ def state(ask: Ask) -> dict[str, Any]:
 
 # ---- the images ---------------------------------------------------------------------------------
 
+def _open_layers(ask: Ask) -> list[dict]:
+    """The images open in QGIS (its LOOK `image_layers`) within the 表示の上限."""
+    return [x for x in ask.qgis("image_layers") or [] if isinstance(x, dict) and ask.shows_image(x.get("level"))]
+
+
 def layers(ask: Ask, _body: Any) -> dict[str, Any]:
     """The images open in QGIS (none, with why, without QGIS)."""
     try:
-        found = ask.qgis("image_layers") or []
+        found = _open_layers(ask)
     except ViewError as error:
         return {"layers": [], "why": str(error)}
     return {"layers": [{"layer": x.get("layer"), "name": x.get("name"), "image": x.get("image") or "", "time": x.get("time")}
-                       for x in found if isinstance(x, dict)], "why": ""}
+                       for x in found], "why": ""}
 
 
 def _rule_for(config: Any, name: str):
@@ -154,7 +161,7 @@ def open_image(ask: Ask, body: Any) -> dict[str, Any]:
     index = whole(body.get("file")) or 0
     enhance = ""
     if layer_id:
-        found = next((x for x in ask.qgis("image_layers") or [] if isinstance(x, dict) and x.get("layer") == layer_id), None)
+        found = next((x for x in _open_layers(ask) if x.get("layer") == layer_id), None)
         if found is None:
             raise ViewError("そのレイヤーは QGIS で閉じられた（選び直す）")
         files, index = [(str(found.get("path") or ""), str(found.get("name") or ""))], 0

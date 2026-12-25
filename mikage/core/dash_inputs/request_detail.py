@@ -21,6 +21,8 @@ from .approval import _text, request_value
 from .common import Ask, InputError
 
 LABEL = "撮像依頼の詳細"
+#: None of its tables says 機密区分 one row at a time (one over the 表示の上限 as a whole: the page hides the part).
+CAPPED = True
 #: 項目の文字の上限（範囲の角の座標など）。
 ITEM_MOST = 160
 #: 出す重なる依頼・承認の記録の上限。

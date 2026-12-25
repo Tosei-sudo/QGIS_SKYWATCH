@@ -94,6 +94,17 @@ def test_saved_by_its_owner_and_seen_by_the_others(table):
     assert len(layer.rows) == 2
 
 
+def test_a_layout_with_a_cap_has_a_format_of_its_own(table):
+    """表示の上限 (tsudo 2026-12-25): a MIKAGE (page) that knows no cap must not open it and show all; what neither writes is refused."""
+    fake, layer = table
+    suzuki = dash.Dashboards(Env(fake, "suzuki"))
+    capped = {**LAYOUT, "format": dash.CAPPED_FORMAT, "cap": {"level": "秘密", "categories": ["営業情報"]}}
+    status, saved = suzuki.handle("POST", "/save", {}, {"title": "上限つき", "layout": capped})
+    assert status == 200 and saved["item"]["layout"] == capped and json.loads(layer.rows[0]["attributes"]["LAYOUT"]) == capped
+    assert dash.CAPPED_FORMAT == "mikage-dashboard-capped" != dash.LAYOUT_FORMAT
+    assert suzuki.handle("POST", "/save", {}, {"title": "x", "layout": {**LAYOUT, "format": "mikage-dashboard-9"}})[0] == 400
+
+
 def test_every_layout_for_the_impact_of_a_change(table):
     """影響範囲 (tsudo 2026-12-23): all of them with their layouts; another person's own comes without its title."""
     fake, layer = table

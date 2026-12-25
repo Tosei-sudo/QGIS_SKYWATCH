@@ -49,7 +49,7 @@ def test_listed_and_says_which_feeds_it_relays():
     views, _ = views_of(lambda url: b"{}")
     status, value = views.handle("GET", "/state", {}, None)
     assert status == 200
-    assert value["parts"]["moving"] == {"label": "移動体（AIS・ADS-B）", "ok": True, "why": "", "feeds": ["AIS（定期）", "港の船（相対）"]}
+    assert value["parts"]["moving"] == {"label": "移動体（AIS・ADS-B）", "ok": True, "why": "", "feeds": ["AIS（定期）", "港の船（相対）"], "capped": True}
 
 
 def test_relays_a_polled_feed_of_the_settings_file_by_its_label():

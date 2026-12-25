@@ -29,6 +29,8 @@ from .common import Ask, InputError, field_of, text, whole, wrote
 
 LABEL = "年間撮像上限"
 FEATURE = "年間撮像上限…"
+#: None of its tables says 機密区分 one row at a time (one over the 表示の上限 as a whole: the page hides the part).
+CAPPED = True
 #: The years offered: last year, this year, next year (offset from today's).
 YEARS = (-1, 0, 1)
 #: The log rows shown at most.

@@ -21,6 +21,8 @@ from ..plan.api import forecast_file, read_band, read_grid
 from .common import MAX_PICTURE, Ask, Picture, ViewError
 
 LABEL = "雲量マップ"
+#: A forecast is none of the tables 機密区分 is said of.
+CAPPED = True
 
 
 def _config(ask: Ask) -> Any:

@@ -137,6 +137,21 @@ def test_the_english_is_only_written_out_so_levels_may_share_it():
     assert problems == [] and cl.row_says({"securityLevel": "SECURITY_LEVEL"}, settings=only) is None, "nothing to read otherwise without codes"
 
 
+def test_a_cap_lets_through_what_is_up_to_it(levels):
+    """表示の上限 of a dashboard of 統合データ分析 (tsudo 2026-12-25): `level`, or `level//` with the kinds of information allowed alone."""
+    low, middle, high = map(cl.Marking, levels.levels)
+    assert cl.cap_of(None) is None and cl.cap_of(" ") is None
+    cap = cl.cap_of("機密性２")
+    assert [cap.allows(m) for m in (low, middle, high, None)] == [True, True, False, False]
+    assert not any(cl.cap_of("極秘").allows(m) for m in (low, middle, high)), "a level the settings do not list: nothing"
+    found, _ = read({**SETTINGS, "categories": ["営業情報", {"name": "技術情報", "code": "T"}]})
+    cl.use(found)
+    both, sales, plain = (found.named(f"機密性1{kinds}") for kinds in ("//営業情報,T", "//営業情報", ""))
+    for said, want in (("機密性3", [True, True, True]), ("機密性3//営業情報", [False, True, True]), ("機密性3//T,営業情報", [True, True, True]),
+                       ("機密性3//", [False, False, True])):
+        assert [cl.cap_of(said).allows(m) for m in (both, sales, plain)] == want, said
+
+
 def test_what_is_wrong_with_the_codes_is_told():
     found, problems = read({"levels": [{"code": "C1", "name": "低", "en": "Low"}, {"code": "c1", "name": "中"}, {"name": "高", "code": ["C3"]}], "default": "低"})
     assert [v.value for v in found.levels] == ["C1", "中", "高"], "a code that says two levels is used by neither but the first"

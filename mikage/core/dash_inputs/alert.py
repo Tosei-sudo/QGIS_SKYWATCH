@@ -25,6 +25,8 @@ from .sats import satellite_names
 
 LABEL = "通報"
 FEATURE = "通報文の作成…"
+#: Leaves out what is over the 表示の上限 (common.Capped).
+CAPPED = True
 #: What MIKAGE's 「mail」 command says while practising (練習モード: no mail program opened, ui/dash_inputs_web.py).
 PRACTICE = "練習モード"
 #: Records made into one 通報 at most (the dialog has no limit; a page's choice should be a handful).
@@ -66,6 +68,11 @@ def state(ask: Ask) -> dict:
             "mail": s.mail is not None}
 
 
+def _shown(ask: Ask, records: Sequence) -> list:
+    """The records within the 表示の上限."""
+    return [o for o in records if ask.shows("TBL_OBSERVATION", o.level)]
+
+
 def _items(ask, ids: Sequence[str]) -> tuple[list[AlertItem], set[str], list[str], int]:
     """
     The records of `ids` as manual items (geofences, places, countries, score, sensors read as in the
@@ -76,7 +83,7 @@ def _items(ask, ids: Sequence[str]) -> tuple[list[AlertItem], set[str], list[str
 
     def read(book) -> tuple:
         # (In the dock's order: the records as saved, their 確度 and the history the score's rarity counts.)
-        found = book.fetch(RecordQuery(ids=tuple(ids)))
+        found = _shown(ask, book.fetch(RecordQuery(ids=tuple(ids))))
         by_id = {o.id: o for o in found if o.deleted_at is None}
         records = [by_id[i] for i in ids if i in by_id]
         notes: list[str] = []
@@ -88,7 +95,7 @@ def _items(ask, ids: Sequence[str]) -> tuple[list[AlertItem], set[str], list[str
             except Exception as error:  # noqa: BLE001 (the score's rarity only)
                 notes.append(f"珍しさの計算に失敗: {error}")
                 history = records
-        return records, book.confidences(), history, notes
+        return records, book.confidences(), _shown(ask, history), notes
 
     records, levels, history, notes = ask.env.run("通報する記録の取得", read, read=True)
     if not records:

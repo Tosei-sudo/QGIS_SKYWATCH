@@ -23,6 +23,8 @@ from .common import Ask, InputError, field_of, image_of, number, text, texts, wr
 LABEL = "画像の評価"
 #: The roles that rate images (観測記録's 「評価…」).
 FEATURE = "observations.record"
+#: Leaves out what is over the 表示の上限 (common.Capped).
+CAPPED = True
 
 
 def _source(ask: Ask):
@@ -67,7 +69,8 @@ def _rows(ask: Ask, image, source, outside: bool = False) -> tuple[list[dict[str
                 others, more = rest.found, more or rest.more
         except Exception as error:  # noqa: BLE001 (画像全体 still rated)
             problem = str(error)
-    parts, share, reasons = ask.env.cut(found, image.footprint, image.id) if image.footprint else ([], 0.0, ())
+    shows = ask.shows if ask.cap is not None else None
+    parts, share, reasons = ask.env.cut(found, image.footprint, image.id, shows) if image.footprint else ([], 0.0, ())
     by_key = {r.key: r for r in saved}
     rows = [_row("", "", WHOLE, image.footprint or [], by_key.pop("", None), from_unseen(share, reasons))]
     for p in parts:
@@ -77,7 +80,7 @@ def _rows(ask: Ask, image, source, outside: bool = False) -> tuple[list[dict[str
     for r in by_key.values():
         rows.append(_row(r.key, r.area_id, r.area_name, r.rings or [], r, ("", (), None)))
     count = len(rows) - 1
-    for p in ask.env.cut(others, image.footprint, image.id)[0] if others else ():
+    for p in ask.env.cut(others, image.footprint, image.id, shows)[0] if others else ():
         key = area_key(p.area_id, p.name)
         if key not in by_key:
             rows.append(_row(key, p.area_id, p.name, p.rings, None, ("", (), None), p.records, outside=True))

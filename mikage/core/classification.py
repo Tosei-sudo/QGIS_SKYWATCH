@@ -401,6 +401,28 @@ class Words:
         return join(own, ",".join(c for c in categories if c))
 
 
+@dataclass(frozen=True)
+class Cap:
+    """
+    表示の上限 of a dashboard of 統合データ分析 (tsudo 2026-12-25 「設定しだいでは、機密区分を設定しておいて、それを超える
+    データは出さない」「1 件ごとに除く」): the highest level shown on it and the kinds of information it may show. What the page
+    reads by itself it leaves out itself; the page's windows (core/dash_inputs・core/dash_views・core/feed.py) leave out the
+    same (`cap` of the request). It keeps nobody from reading elsewhere (SQL, ArcGIS). The page's rule: src/core/limit.ts.
+    """
+    #: As the page sends it: `level`, or `level//category,category` with the kinds of information allowed alone (none after `//`: none).
+    key: str
+    #: None: not in the settings' list (nothing is shown then).
+    level: Optional[Level] = None
+    #: The keys of the kinds of information allowed (None: any).
+    categories: Optional[frozenset[str]] = None
+
+    def allows(self, marking: Optional[Marking]) -> bool:
+        """Whether what has this 区分 may be shown (one that cannot be told: no)."""
+        if self.level is None or marking is None or marking.rank > self.level.rank:
+            return False
+        return self.categories is None or all(_key(c.name) in self.categories for c in marking.categories)
+
+
 NONE = Classification()
 #: A table that is no image catalog (its columns by its roles).
 AS_WRITTEN = Words()
@@ -499,6 +521,15 @@ def of_items(what: str, names: Iterable[Any], *tables: str) -> Optional[Marking]
 def of_images(names: Iterable[Any]) -> Optional[Marking]:
     """What is made of some images alone (their paths, a spectrum): the highest of theirs."""
     return highest(_current.of_image(n) for n in set(names))
+
+
+def cap_of(value: Any) -> Optional[Cap]:
+    """The 表示の上限 a request of the page says (None without one)."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    level, limited, categories = value.strip().partition(_PARTS)
+    kinds = frozenset(_key(c.name) for c in _current.categories_of(categories)) if limited else None
+    return Cap(value.strip(), _current.find(level), kinds)
 
 
 def label(value: Any, part: str = "") -> str:

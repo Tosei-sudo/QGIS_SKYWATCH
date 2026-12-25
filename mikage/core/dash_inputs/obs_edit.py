@@ -19,6 +19,8 @@ from .common import Ask, InputError, field_of, text, wrote
 
 LABEL = "観測記録の直し"
 FEATURE = "observations.record"
+#: Leaves out what is over the 表示の上限 (common.Capped).
+CAPPED = True
 #: Records changed at once at most (the dock's 一括編集 has no limit; a page's choice should be a handful).
 MOST = 500
 #: What may be set (the page sends only those it changes).
@@ -110,8 +112,8 @@ def state(ask: Ask) -> dict:
     }
 
 
-def _fetch(book, ids: Sequence[str]) -> list:
-    found = {o.id: o for o in book.fetch(RecordQuery(ids=tuple(ids)))}
+def _fetch(ask: Ask, book, ids: Sequence[str]) -> list:
+    found = {o.id: o for o in book.fetch(RecordQuery(ids=tuple(ids))) if ask.shows("TBL_OBSERVATION", o.level)}
     return [found[i] for i in ids if i in found and found[i].deleted_at is None]
 
 
@@ -121,7 +123,7 @@ def _records(ask: Ask, body: Any) -> dict:
     ask.book()
 
     def work(book) -> dict:
-        records = _fetch(book, ids)
+        records = _fetch(ask, book, ids)
         kinds = list(dict.fromkeys(o.kind for o in records if o.kind))
         asked = text(field_of(body, "kind"), 500)
         if asked and asked not in kinds:
@@ -145,7 +147,7 @@ def _save(ask: Ask, body: Any) -> dict:
     book = ask.book()
 
     def work(book) -> dict:
-        records = _fetch(book, ids)
+        records = _fetch(ask, book, ids)
         if not records:
             raise ObsEditError("選んだ記録が MIKAGE の観測記録に見つからない（削除済みか、保存先が別）")
         said: list[str] = []

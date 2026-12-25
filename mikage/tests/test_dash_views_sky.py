@@ -47,7 +47,7 @@ def ok(views, body):
 def test_the_part_is_listed_and_offered_with_the_sight_targets(mock):
     assert "sky" in PARTS
     v = Views(PlainViewEnv(lambda: {"config": mock}, _ask_directly))
-    assert v.state()["parts"]["sky"] == {"label": "天空図", "ok": True, "why": "", "days": sky.DAYS, "maxDays": sky.MAX_DAYS}
+    assert v.state()["parts"]["sky"] == {"label": "天空図", "ok": True, "why": "", "days": sky.DAYS, "maxDays": sky.MAX_DAYS, "capped": True}
     # Without 見通し's targets in the settings file: not offered, why told
     bare = {k: v for k, v in mock.items() if k != "sight"}
     part = Views(PlainViewEnv(lambda: {"config": bare}, _ask_directly)).state()["parts"]["sky"]

@@ -108,7 +108,7 @@ class PlainInputEnv:
             except Exception as error:  # noqa: BLE001 (said as QGIS's dock says a task's failure)
                 raise InputError(f"{label}に失敗: {error}") from None
 
-    def cut(self, found, footprint, image_id: str) -> tuple[list[AreaPart], float, tuple]:
+    def cut(self, found, footprint, image_id: str, shows=None) -> tuple[list[AreaPart], float, tuple]:
         """The named areas as they are (not cut by the footprint), the smaller first; no 不可範囲 read."""
         from ..shapes import ring_area
 
