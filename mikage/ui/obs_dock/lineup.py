@@ -115,13 +115,17 @@ class LineupPart:
             bar.popWidget(self._lineup_widget)
         widget = bar.createMessage(self.tr(TITLE), text + (self.tr("・記録 {n} 件も移動").format(n=len(records)) if records else ""))
         button = QPushButton(self.tr("元に戻す"))
+        book = self.book
 
         def undo() -> None:
             n = lineup_io.put_back(moved)
-            if records and self.book is not None:
+            said = ""
+            if records and book is not None and self.book is book:
                 self.do(self.tr("記録を元の位置へ"), lambda b: b.move_many(records))
-            self.say(self.tr("自動位置補正を元に戻した（画像 {n} 枚{r}）").format(
-                n=n, r=self.tr("・記録 {k} 件").format(k=len(records)) if records else ""))
+                said = self.tr("・記録 {k} 件").format(k=len(records))
+            elif records:
+                said = self.tr("。保存先を変えたか設定を読み直したため、記録 {k} 件は動かした位置のまま").format(k=len(records))
+            self.say(self.tr("自動位置補正を元に戻した（画像 {n} 枚{r}）").format(n=n, r=said))
             bar.popWidget(widget)
 
         button.clicked.connect(undo)

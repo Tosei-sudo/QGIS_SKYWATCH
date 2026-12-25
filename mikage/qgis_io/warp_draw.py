@@ -632,9 +632,9 @@ class WarpDraw(QObject):
                 except (TypeError, RuntimeError):
                     pass
             self._timer.stop()
-        for layer_id, (layer, slot) in list(self._watched.items()):
+        for layer, again, going in list(self._watched.values()):
             if not sip.isdeleted(layer):
-                for signal in (layer.dataSourceChanged, layer.rendererChanged):
+                for signal, slot in ((layer.dataSourceChanged, again), (layer.rendererChanged, again), (layer.willBeDeleted, going)):
                     try:
                         signal.disconnect(slot)
                     except (TypeError, RuntimeError):
@@ -666,10 +666,13 @@ class WarpDraw(QObject):
                     # moment later, the old file's warps let go of.
                     QTimer.singleShot(0, lambda: self._again(layer))
 
+                def going(layer_id=layer.id()) -> None:
+                    self._watched.pop(layer_id, None)
+
                 layer.dataSourceChanged.connect(again)
                 layer.rendererChanged.connect(again)
-                layer.willBeDeleted.connect(lambda layer_id=layer.id(): self._watched.pop(layer_id, None))
-                self._watched[layer.id()] = (layer, again)
+                layer.willBeDeleted.connect(going)
+                self._watched[layer.id()] = (layer, again, going)
             self._install(layer)
 
     def _install(self, layer) -> None:

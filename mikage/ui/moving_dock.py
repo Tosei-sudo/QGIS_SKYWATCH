@@ -16,7 +16,8 @@ import os
 from typing import Callable, Optional
 
 from qgis.core import QgsDateTimeRange, QgsProject, QgsRasterLayer, QgsTemporalNavigationObject
-from qgis.PyQt.QtCore import QCoreApplication, QDateTime, QTimeZone
+from qgis.PyQt import sip
+from qgis.PyQt.QtCore import QCoreApplication, QDateTime, QTimer, QTimeZone
 from qgis.PyQt.QtWidgets import (
     QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem,
     QWidget,
@@ -275,12 +276,10 @@ class MovingDock(PluginDock):
         layer.close()
         if layer in self.layers:
             self.layers.remove(layer)
-        trails = layer.trails
-        try:
-            if QgsProject.instance().mapLayer(trails.id()) is not None:
-                QgsProject.instance().removeMapLayer(trails.id())
-        except RuntimeError:
-            pass
+        # Its trails once QGIS is through with the removal that took the points: both go when the project is closed, and
+        # the trails removed inside it had QGIS read a layer deleted already (it crashed; sequence audit 2026-12-25).
+        if not sip.isdeleted(layer.trails):
+            QTimer.singleShot(0, lambda layer_id=layer.trails.id(): _take_off(layer_id))
         self._refresh()
 
     def close_selected(self) -> None:
@@ -352,6 +351,13 @@ class MovingDock(PluginDock):
             self.iface.mapCanvas().temporalRangeChanged.disconnect(self.follow_time)
         except (TypeError, RuntimeError):
             pass
+
+
+def _take_off(layer_id: str) -> None:
+    """Removes a layer that is still in the project."""
+    project = QgsProject.instance()
+    if project.mapLayer(layer_id) is not None:
+        project.removeMapLayer(layer_id)
 
 
 def _qdt(ms: float) -> QDateTime:
