@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Optional, Sequence
 
-from .common import FoundImage, ViewError
+from .common import FoundImage, Placed, ViewError
 
 #: What a part that needs QGIS is told here.
 NO_QGIS = "QGIS なし（MIKAGE のプラグインから開いたときに使用可）"
@@ -80,6 +80,10 @@ class PlainViewEnv:
 
         config = self._parsed()
         return image_of(list(config.image_catalogs) if config is not None else [], self.client(), image_id)
+
+    def placed(self, image_id: str, path: str, file: str) -> Placed:
+        """The file as GDAL reads it (the VRTs of 画像の置き直し and クイック幾何補正 are kept in QGIS's profile)."""
+        return Placed(path)
 
     def qgis(self, name: str, value: dict) -> Any:
         looks = self.looks() if callable(self.looks) else self.looks

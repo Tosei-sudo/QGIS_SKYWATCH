@@ -15,6 +15,7 @@ files as 画像カタログ's 「開く」 does) or by a layer open in QGIS (`la
   (WGS 84) or of the whole image, the stretch of 16-bit and float images as the dock takes it): its key.
 * GET `tile?look&z&x&y`: a PNG tile of 256 px (XYZ, Web Mercator); transparent outside the image.
 * GET `value?handle&lon&lat` (or `box=w,s,e,n`): the file's values (not the corrected picture).
+* GET `pixel?handle&lon&lat`: the file's own pixel there, for a record made on the page (dash_inputs/obs_new.py).
 * GET `sun?handle&lon&lat`: the Sun when the image was taken (its metadata, else its time and the place).
 * GET `layers`: the images open in QGIS.
 
@@ -31,9 +32,10 @@ from collections import OrderedDict
 from typing import Any, Optional
 
 from .common import Ask, Picture, ViewError, number, text, whole
+from .images import layer_placed, placed_file
 from .raster import (
-    EMPTY_TILE, TILE, box_of, coarse, facts, file_label, gdal_module, gdal_path, overlaps, png_bytes, read_box, stats_in, tile_box,
-    values_at,
+    EMPTY_TILE, TILE, box_of, coarse, file_label, gdal_module, overlaps, pixel_of, pixel_size, placed_facts, png_bytes, read_box, stats_in,
+    tile_box, values_at,
 )
 
 LABEL = "画像を見る"
@@ -166,30 +168,32 @@ def open_image(ask: Ask, body: Any) -> dict[str, Any]:
             raise ViewError("そのレイヤーは QGIS で閉じられた（選び直す）")
         files, index = [(str(found.get("path") or ""), str(found.get("name") or ""))], 0
         image_id, time, catalog, enhance = str(found.get("image") or ""), found.get("time"), "", str(found.get("enhance") or "")
-        path = files[0][0]
+        placed = layer_placed(found)
+        record, record_file = str(found.get("record") or "") or image_id, str(found.get("file") or "")
     elif image_id:
         found = ask.image(image_id)
         files = found.files
         index = max(0, min(len(files) - 1, index))
         image_id, time, catalog = found.id, found.acquired, found.catalog
-        path = gdal_path(files[index][0])
+        placed = placed_file(ask, found, index)
+        record, record_file = image_id, files[index][1] or file_label(files[index][0])
     else:
         raise ViewError("画像なし（ほかのパネルで画像を選ぶか、QGIS で開いている画像を選ぶ）")
-    name = files[index][1] or file_label(path)
+    name = files[index][1] or file_label(files[index][0])
     rule = _rule_for(config, name)
     mode = config.complex_images
     if rule is not None and rule.complex_images is not None:
         mode = rule.complex_images or None
-    f = facts(path, mode)
+    f = placed_facts(placed, mode)
     if f.box is None:
         raise ViewError(f"{name} は地図上の位置が不明（座標・GCP・RPC なし）")
     handle = secrets.token_urlsafe(12)
-    _put(_kept(ask).handles, handle, {"facts": f, "name": name, "time": time}, HANDLES)
+    _put(_kept(ask).handles, handle, {"facts": f, "name": name, "time": time, "file": record_file}, HANDLES)
     return {
         "handle": handle, "name": name, "image": image_id, "catalog": catalog, "files": [n for _p, n in files], "file": index,
         "bands": f.labels, "types": f.types, "eight": f.eight_bit, "complex": f.complex, "placed": f.placed, "size": [f.width, f.height],
         "footprint": f.footprint, "box": list(f.box), "resolution": f.resolution, "time": time if isinstance(time, (int, float)) else None,
-        "sun": _sun_of(f), "look": _first_look(f, enhance, rule),
+        "sun": _sun_of(f), "look": _first_look(f, enhance, rule), "note": placed.note, "record": record,
     }
 
 
@@ -322,6 +326,18 @@ def value(ask: Ask, _body: Any) -> dict[str, Any]:
     return {"labels": f.labels, **found}
 
 
+def pixel(ask: Ask, _body: Any) -> dict[str, Any]:
+    """Where a place is in the image's file (観測記録の PIXEL_X・PIXEL_Y・IMAGE_FILE), as the page showed it; x and y null when unknown."""
+    h = _handle(ask, ask.arg("handle", 100))
+    f = h["facts"]
+    lon, lat = _place(ask)
+    found = pixel_of(f, lon, lat)
+    if found is None:
+        return {"file": h["file"], "x": None, "y": None, "inside": False}
+    (x, y), (width, height) = found, pixel_size(f)
+    return {"file": h["file"], "x": round(x, 2), "y": round(y, 2), "inside": 0 <= x <= width and 0 <= y <= height}
+
+
 def sun(ask: Ask, _body: Any) -> dict[str, Any]:
     """影から高さ: the Sun when the image was taken, from its metadata, else from its time at the place; null when neither says."""
     from ..plan.api import sun_angles
@@ -345,6 +361,7 @@ ROUTES = {
     ("POST", "/look"): make_look,
     ("GET", "/tile"): tile,
     ("GET", "/value"): value,
+    ("GET", "/pixel"): pixel,
     ("GET", "/sun"): sun,
 }
 

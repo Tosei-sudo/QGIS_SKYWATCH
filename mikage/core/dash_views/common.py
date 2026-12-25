@@ -22,6 +22,20 @@ OVER = "表示の上限を超える画像"
 MAX_PICTURE = 32 * 1024 * 1024
 
 
+@dataclass(frozen=True)
+class Placed:
+    """
+    An image's file as QGIS shows it on the map (ViewEnv.placed): what GDAL opens for it (the file itself, or a VRT of it:
+    画像の置き直し, 位置ずらし, クイック幾何補正).
+    """
+    path: str
+    #: Said on the page: the move or the correction shown, or why the one kept could not be ('' neither).
+    note: str = ""
+    #: クイック幾何補正: the VRT and GDAL's transformer options that find the file's own pixels (`path`'s pixels are the map's then).
+    model: str = ""
+    options: tuple = ()
+
+
 @dataclass
 class FoundImage:
     """An image of the image catalogs found by its id (ViewEnv.image): its files here, and what the catalog says of it."""
@@ -34,6 +48,8 @@ class FoundImage:
     catalog: str = ""
     #: 機密区分 as its catalog says ('' its table's).
     level: str = ""
+    #: An image open in QGIS that no catalog has: as its layer shows it.
+    placed: Optional[Placed] = None
 
 
 @dataclass
@@ -63,6 +79,8 @@ class ViewEnv(Protocol):
     def qgis(self, name: str, value: dict) -> Any: ...  # what QGIS has now (LOOKS of ui/dash_views_web.py); ViewError without QGIS
 
     def image(self, image_id: str) -> FoundImage: ...  # an image of the catalogs by its id, its files found here; ViewError why not
+
+    def placed(self, image_id: str, path: str, file: str) -> Placed: ...  # a file of an image as QGIS places it when opened (`file`: as shown)
 
 
 @dataclass
@@ -115,4 +133,4 @@ class Ask(Capped):
         return found
 
 
-__all__ = ["Ask", "FoundImage", "MAX_PICTURE", "OVER", "Picture", "ViewEnv", "ViewError", "field_of", "number", "text", "texts", "whole"]
+__all__ = ["Ask", "FoundImage", "MAX_PICTURE", "OVER", "Picture", "Placed", "ViewEnv", "ViewError", "field_of", "number", "text", "texts", "whole"]

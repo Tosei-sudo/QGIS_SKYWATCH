@@ -31,8 +31,9 @@ import time
 from collections import OrderedDict
 from typing import Any, Optional
 
-from .common import OVER, Ask, FoundImage, Picture, ViewError, number, text
-from .raster import Facts, coarse, facts, file_label, gdal_module, gdal_path, mercator, png_bytes, read_box
+from .common import OVER, Ask, FoundImage, Picture, Placed, ViewError, number, text
+from .images import layer_placed, open_layers, placed_in, placed_shut, same_file
+from .raster import Facts, coarse, file_label, gdal_module, mercator, place_of, placed_facts, png_bytes, read_box
 
 LABEL = "対象物の流れ"
 #: Not cut from an image over the 表示の上限 (_image).
@@ -45,6 +46,8 @@ SPANS = (10.0, 20000.0)
 IMAGES = 128
 FILES = 32
 IMAGE_S = 300
+#: For how long the images open in QGIS are trusted as listed (s): one may be moved (位置ずらし) or corrected meanwhile.
+LAYERS_S = 20
 #: The stretch of an image whose rule has no 画像補正 (as 画像補正's renderer: 2 to 98 %).
 CHIP_STRETCH = {"op": "autoStretch", "lowPercent": 2, "highPercent": 2}
 #: Whose statistics the stretch takes: the whole image's (as it opens in MIKAGE) or the chip's (DRA on the record).
@@ -59,7 +62,9 @@ class _Kept:
     def __init__(self):
         #: image id (and name) → (when, FoundImage or the reason it was not found).
         self.images: OrderedDict = OrderedDict()
-        #: path → Facts.
+        #: (when, the images open in QGIS); (image id, file) → (when, Placed) of those not open; (Placed, complex mode) → Facts.
+        self.layers: tuple = (-math.inf, [])
+        self.placed: OrderedDict = OrderedDict()
         self.files: OrderedDict = OrderedDict()
         #: (path, bands, no data, correction) → the whole image's look (black, white, ops, mode).
         self.looks: OrderedDict = OrderedDict()
@@ -106,18 +111,12 @@ def _stem(name: str) -> str:
 
 def _from_qgis(ask: Ask, image_id: str, name: str) -> Optional[FoundImage]:
     """An image open in QGIS of this id (its layer's catalog id) or name (the layer's or its file's), None when none is (or no QGIS)."""
-    try:
-        layers = ask.qgis("image_layers") or []
-    except ViewError:
-        return None
     wanted = {s for s in (_stem(image_id), _stem(name)) if s}
-    for x in layers:
-        if not isinstance(x, dict) or not x.get("path"):
-            continue
+    for x in open_layers(ask):
         if (image_id and str(x.get("image") or "") == image_id) or {_stem(str(x.get("name") or "")), _stem(str(x.get("path")))} & wanted:
             path = str(x["path"])
             return FoundImage(image_id or str(x.get("image") or ""), [(path, file_label(path))], x.get("time") if isinstance(x.get("time"), (int, float)) else None, "QGIS",
-                              str(x.get("level") or ""))
+                              str(x.get("level") or ""), layer_placed(x))
     return None
 
 
@@ -147,20 +146,32 @@ def _within(ask: Ask, found: Any) -> FoundImage:
     return found
 
 
-def _facts(ask: Ask, path: str, mode: Optional[str]) -> Facts:
+def _placed(ask: Ask, found: FoundImage, index: int) -> Placed:
+    """A file of the image as the map shows it (as images.placed_file), what was asked for it kept a while."""
+    kept = _kept(ask)
+    when, layers = kept.layers
+    if time.monotonic() - when >= LAYERS_S:
+        layers = open_layers(ask)
+        kept.layers = (time.monotonic(), layers)
+    placed = placed_in(layers, found, index)
+    if placed is not None:
+        return placed
+    key = (found.id, *found.files[index])
+    had = _get(kept.placed, key)
+    if had is None or time.monotonic() - had[0] >= IMAGE_S:
+        had = (time.monotonic(), placed_shut(ask, found, index))
+        _put(kept.placed, key, had, IMAGES)
+    return had[1]
+
+
+def _facts(ask: Ask, placed: Placed, mode: Optional[str]) -> Facts:
     store = _kept(ask).files
-    key = (path, mode)
+    key = (placed, mode)
     f = _get(store, key)
     if f is None:
-        f = facts(path, mode)
+        f = placed_facts(placed, mode)
         _put(store, key, f, FILES)
     return f
-
-
-def _same_file(label: str, wanted: str) -> bool:
-    """A file of the image is the record's (IMAGE_FILE: a catalog folder's file below it, else the file's name)."""
-    a, b = label.replace("\\", "/").strip("/").lower(), wanted.replace("\\", "/").strip("/").lower()
-    return bool(b) and (a == b or a.endswith("/" + b) or b.endswith("/" + a) or os.path.basename(a) == os.path.basename(b))
 
 
 def _inside(f: Facts, lon: float, lat: float) -> bool:
@@ -192,46 +203,33 @@ def _pick_file(ask: Ask, found: FoundImage, wanted: str, lon: float, lat: float)
     files = found.files
     if not files:
         raise ViewError(f"{found.id} のファイルが見つからない")
-    order = list(files)
-    own = next((x for x in files if wanted and _same_file(x[1] or file_label(x[0]), wanted)), None)
+    order = list(range(len(files)))
+    own = next((k for k, x in enumerate(files) if wanted and same_file(x[1] or file_label(x[0]), wanted)), None)
     if own is not None:
-        order = [own] + [x for x in files if x is not own]
+        order = [own] + [k for k in order if k != own]
     elif len(files) == 1 and not wanted:
-        own = files[0]
+        own = 0
     first: Optional[tuple] = None
-    for i, (path, label) in enumerate(order):
+    for i, k in enumerate(order):
+        path, label = files[k]
         name = label or file_label(path)
         rule = _rule_for(config, name)
         try:
-            f = _facts(ask, gdal_path(path), _complex_mode(config, rule))
+            f = _facts(ask, _placed(ask, found, k), _complex_mode(config, rule))
         except ViewError:
             if i == 0 and len(order) == 1:
                 raise
             continue
         if f.box is None:
             continue
-        here = (f, name, rule, (path, label) == own)
+        here = (f, name, rule, k == own)
         if first is None:
             first = here
-        if (path, label) == own or _inside(f, lon, lat) or len(order) == 1:
+        if k == own or _inside(f, lon, lat) or len(order) == 1:
             return here
     if first is None:
         raise ViewError(f"{found.id} は地図上の位置が不明（座標・GCP・RPC なし）")
     return first
-
-
-def _place_of_pixel(f: Facts, x: float, y: float) -> Optional[tuple[float, float]]:
-    """Where a pixel of the file is (WGS 84), by its own placing (geotransform, GCPs or RPC); None when it cannot say."""
-    gdal = gdal_module()
-    try:
-        ds = gdal.Open(f.path, gdal.GA_ReadOnly)
-        t = gdal.Transformer(ds, None, ["DST_SRS=EPSG:4326"]) if ds is not None else None
-    except RuntimeError:
-        return None
-    if t is None:
-        return None
-    ok, p = t.TransformPoint(0, x, y)
-    return (p[0], p[1]) if ok and math.isfinite(p[0]) and math.isfinite(p[1]) and abs(p[1]) <= 90 else None
 
 
 # ---- the chip -----------------------------------------------------------------------------------------------
@@ -327,7 +325,7 @@ def chip(ask: Ask, _body: Any) -> Picture:
     f, _name, rule, own = _pick_file(ask, found, text(ask.arg("file", 1000)), lon, lat)
     px, py = number(ask.arg("px", 40)), number(ask.arg("py", 40))
     if own and px is not None and py is not None and math.isfinite(px) and math.isfinite(py):
-        lon, lat = _place_of_pixel(f, px, py) or (lon, lat)
+        lon, lat = place_of(f, px, py) or (lon, lat)
     half = span / 2 / max(0.01, math.cos(math.radians(lat)))
     x, y = mercator(lon, lat)
     values = rule.no_data.get("values") if rule is not None and isinstance(rule.no_data, dict) else None
