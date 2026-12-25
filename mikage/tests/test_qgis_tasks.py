@@ -138,6 +138,22 @@ def test_unloading_cancels_the_tasks_and_drops_their_answers(silent_server):
     assert not wait_for(lambda: told, 300) and told == []
 
 
+def test_work_that_does_not_stop_is_waited_for_once():
+    """Work still going after the wait (GDAL waiting for a server) froze QGIS for good at the next unload: its start is told once."""
+    from mikage.qgis_io import tasks
+
+    go_on = threading.Event()
+    stuck = run_task("止まらない処理", lambda task: go_on.wait(30))
+    try:
+        assert wait_for(lambda: stuck.status() == stuck.TaskStatus.Running)
+        for _ in range(2):
+            begun = time.monotonic()
+            assert tasks.cancel_all(100) >= 1 and time.monotonic() - begun < 2
+    finally:
+        go_on.set()
+    assert wait_for(lambda: stuck not in tasks._running)
+
+
 def test_an_answer_for_a_closed_window_is_not_an_error():
     """#88: a done() that touches a widget already deleted is logged as a note, not a critical error."""
     from qgis.core import Qgis, QgsApplication

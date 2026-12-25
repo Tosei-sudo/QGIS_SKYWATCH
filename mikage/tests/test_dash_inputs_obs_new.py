@@ -22,7 +22,8 @@ from mikage.core.training import sample  # noqa: E402
 from mikage.tests.test_dash_inputs import mock  # noqa: E402,F401 (the fixture)
 
 #: The sample's images: the first has the records of two ships (船舶-1 of its own, …), all of one place.
-FIRST, SECOND, THIRD = "OPTX1_20261219_0130", "SARY1_20261220_2048", "OPTX2_20261221_0142"
+#: The stand-in's three oldest images (their days go with today's).
+FIRST, SECOND, THIRD = (plan["id"] for plan in sample.image_plans()[:3])
 KIND = "船舶 > 貨物船"
 
 

@@ -7,6 +7,7 @@ a building drawn on the map, its outline drawn again, deleted, one chosen by
 a click, the search, and the buttons only for 計画担当・判読担当.
 """
 import json
+from datetime import date
 
 import pytest
 
@@ -161,7 +162,7 @@ def test_a_value_edited_by_hand_is_marked_kept_and_put_back(plugin):
     assert set(bl.manual_names(row["MANUAL_FIELDS"])) == {"HEIGHT_M", "BUILDING_STATE", "STATE_DATE"}
     changes = [r["attributes"] for r in rows(fake, 5) if r["attributes"]["BUILDING_ID"] == "BLD-0001"]
     assert sorted((c["FIELD_NAME"], c["OLD_VALUE"] or "", c["NEW_VALUE"][:4]) for c in changes) == [
-        ("BUILDING_STATE", "使用中", "建設中"), ("HEIGHT_M", "10", "11.5"), ("STATE_DATE", "", "2026")]
+        ("BUILDING_STATE", "使用中", "建設中"), ("HEIGHT_M", "10", "11.5"), ("STATE_DATE", "", str(date.today().year))]
     assert {c["CHANGE_SOURCE"] for c in changes} == {"画像 2026-11-28 の判読"} and {c["IMAGE_ID"] for c in changes} == {"IMG-1"}
     assert "変更の記録 3 件" in dock.status.text() and dock.history.rowCount() == 3
     assert dock.bands[bl.BUILDING_UP].numberOfVertices() > 0
