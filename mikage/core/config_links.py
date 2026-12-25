@@ -9,7 +9,7 @@ from typing import Any, Iterator, Optional
 from . import name_links
 from .name_links import Directory, Link
 from .named_areas import settings_for
-from .plan.names import SAT_ID
+from .plan.api import SAT_ID
 
 
 def links_of(config: Any) -> list[Link]:

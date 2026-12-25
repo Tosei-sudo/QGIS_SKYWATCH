@@ -29,7 +29,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         DEFAULT_UNCERTAINTY, guess_speed_unit, guess_target_fields, MAX_HORIZON, MAX_SHIPS, places_layers, plan_ships, Report,
         ShipState, SPEED_UNITS, targets_of, UncertaintyModel,
     )
-    from .names import best_named, load_satellite_names, names_satellite, NO_NAMES, plain, SatelliteNames
+    from .names import best_named, load_satellite_names, names_satellite, NO_NAMES, plain, SAT_ID, SatelliteNames
     from .orbit import ecef_of, Frame, frame_of, lon_lat_of, norm, Orbit, point_at, R, sun_angles, track_angles, track_rate, unit
     from .outages import (
         attach, blocking, check_outage, delete_outages, DIRECTIONS, handed_hit, leave_out, load_outages, new_id, on_day, ONGOING,
@@ -97,7 +97,7 @@ __all__ = [
     "plan_ics", "plan_ships", "PlanLayer", "PLANNED", "PlanOptions", "PlanResult", "PlanTarget", "platform_key", "point_at",
     "priority_of", "R", "reach_of", "read_band", "read_grid", "RECOVERED", "reminder_of", "reminder_text", "repeat_pairs", "RepeatOptions",
     "Report", "revisit_color", "revisit_csv", "revisit_layer", "revisit_stats", "ROW", "sample_at", "sample_satellites",
-    "sample_sensor_modes", "satellite_label", "satellite_track", "SatelliteChoice", "SatelliteNames", "satellites_from_text", "series_of", "tle_lines",
+    "sample_sensor_modes", "SAT_ID", "satellite_label", "satellite_track", "SatelliteChoice", "SatelliteNames", "satellites_from_text", "series_of", "tle_lines",
     "SatelliteSpec", "satrec_of", "save_outage", "shift_scene", "ShipState", "short_text", "side_text", "sorted_ops", "source_text",
     "SPEED_UNITS", "split_antimeridian", "spread_out", "stereo_pairs", "StereoOptions", "stopped", "summary_all",
     "summary_cover", "summary_text", "sun_angles", "SYSTEM_OUTAGE", "SYSTEM_STOP", "SYSTEM_WARNING", "system_limits",
