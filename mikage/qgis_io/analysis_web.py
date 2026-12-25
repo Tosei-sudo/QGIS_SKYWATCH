@@ -1,6 +1,6 @@
 """
 「統合データ分析（ブラウザ）」: opens the bundled page of mikage-analysis
-(web/mikage-analysis.html) in the browser (the default one, or Chrome: browser_io.py), served by MIKAGE's small
+(web/analysis/) in the browser (the default one, or Chrome: browser_io.py), served by MIKAGE's small
 web server on this PC (core/analysis_server.py), so it reads with MIKAGE's
 settings file and sign-in. The server starts as MIKAGE reads a settings file
 (without one, the first time the page is opened) and stops when the plugin is
@@ -28,7 +28,7 @@ from typing import Any, Callable, Optional
 
 from ..core import edit_stamp, time_display
 from ..core.analysis_direct import route_of
-from ..core.analysis_server import AnalysisServer
+from ..core.analysis_server import AnalysisServer, PageFolder
 from ..core.config import ANALYSIS_PORT, load_jsonc
 from ..core.dashboards import Dashboards
 from ..core.query_history import QueryHistory
@@ -38,15 +38,10 @@ from .dashboard_propose_io import DashboardPropose
 from .dashboard_words_io import DashboardWords
 from .settings import _without_tokens, auth_for, cached_config, profile_folder
 
-#: The page (scripts/import_mikage_analysis.py copies it from a build of mikage-analysis).
-PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "mikage-analysis.html")
+#: The page, its parts in assets/ beside it (scripts/import_mikage_analysis.py copies them from a build of mikage-analysis).
+PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "analysis", "index.html")
 #: Start the server as a settings file is read (the tests turn it off: tests/conftest.py).
 AUTOSTART = True
-
-
-def page_bytes() -> bytes:
-    with open(PAGE, "rb") as f:
-        return f.read()
 
 
 def settings_of(source: str, text: Optional[str]) -> dict:
@@ -198,8 +193,9 @@ class AnalysisWeb:
             feed = self.feed() if self.feed is not None else None
             inputs = self.inputs() if self.inputs is not None else None
             views = self.views() if self.views is not None else None
-            self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words,
-                                         self._route, inputs, views, self.etl, self.propose, self.history)
+            folder = PageFolder(PAGE)
+            self.server = AnalysisServer(folder.page, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words,
+                                         self._route, inputs, views, self.etl, self.propose, self.history, folder.part)
         return self.server
 
     def open(self, view: str = "") -> str:

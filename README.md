@@ -75,7 +75,7 @@ mikage/
     request/repository.py・obs/repository.py  Esri の表の読み書きの窓口（リポジトリ）。sql.py が SQL の日時の書き方
   ext/       同梱の純 Python 版 sgp4（Windows 版の zip では win64/ に onnxruntime・onnxruntime-genai と C++ 版 sgp4 と tzdata も）
   qgis_io/   QGIS の通信（QgsNetworkAccessManager）・QgsTask・設定・画像補正のレンダラー・パンシャープンのファイル処理
-  web/       統合データ分析（ブラウザ）のページ mikage-analysis.html と、その中のライブラリのライセンスの全文（scripts/import_mikage_analysis.py で取り込む）
+  web/       統合データ分析（ブラウザ）のページ analysis/（index.html と部品の assets/）と、その中のライブラリのライセンスの全文（scripts/import_mikage_analysis.py で取り込む）
     prefs/       機能ごとの個人設定（qsettings.py の pref / set_pref で読み書き）
   processing_provider/  Processing のアルゴリズム（パンシャープン・物体検出・AI 学習・教師データセットほか）
   ui/        ドック・ダイアログ

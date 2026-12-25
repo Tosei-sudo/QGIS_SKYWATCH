@@ -2,12 +2,13 @@
 「統合データ分析（ブラウザ）」's web server (core/analysis_server.py): this PC
 only, the word in the address, read only (a layer's information and its
 query, of the settings file's layers), errors as the page reads them; and the
-bundled page (web/mikage-analysis.html) is one file with its licenses; the
+bundled page (web/analysis/) is all in the plugin, with its licenses, its parts given to it only; the
 background maps of the settings (and only those) through MIKAGE.
 """
 from __future__ import annotations
 
 import http.client
+import importlib.util
 import http.server
 import json
 import os
@@ -20,7 +21,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 
 from mikage.core.analysis_server import (
-    BASE_ONLY, AnalysisServer, _fetch_directly, base_map_roots, clean_url, error_value, kind_of, layer_urls, map_data_url, refusal, style_addresses,
+    BASE_ONLY, AnalysisServer, PageFolder, _fetch_directly, base_map_roots, clean_url, error_value, kind_of, layer_urls, map_data_url, refusal, style_addresses,
     web_map_hosts, web_map_layers, not_there,
 )
 from mikage.core.esri import EsriError, UnreachableError
@@ -33,6 +34,7 @@ CONFIG = {
     "label": "not a URL",
 }
 WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
+ROOT = os.path.dirname(os.path.dirname(WEB))
 
 
 @pytest.fixture
@@ -382,20 +384,82 @@ def test_a_port_in_use_gives_another_until_it_is_free(monkeypatch):
     AnalysisServer(lambda: b"", lambda: {}, lambda u, p: {}, port=first.port).stop()
 
 
-def test_the_bundled_page_is_one_file_with_its_licenses():
-    page = os.path.join(WEB, "mikage-analysis.html")
-    with open(page, encoding="utf-8") as f:
-        text = f.read()
-    # Nothing from another file or site (the scripts and WebAssembly are inside).
-    assert not re.search(r"<script[^>]+\bsrc=", text, re.IGNORECASE)
-    assert not re.search(r"<link[^>]+\bhref=", text, re.IGNORECASE)
-    assert re.search(r'<meta name="mikage-analysis-version" content="[^"]+"', text)
+def importer():
+    spec = importlib.util.spec_from_file_location("import_mikage_analysis", os.path.join(ROOT, "scripts", "import_mikage_analysis.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_bundled_page_is_all_here_with_its_licenses():
+    folder = os.path.join(WEB, "analysis")
+    # Nothing from another site: what it loads is among its parts, all of kinds the server gives; it says its version.
+    assert importer().problems_of(folder) == []
+    texts = []
+    for at, _dirs, files in os.walk(folder):
+        for name in files:
+            if name.endswith((".html", ".js")):
+                with open(os.path.join(at, name), encoding="utf-8") as f:
+                    texts.append(f.read())
     # Reads through MIKAGE when served by it; never writes (as the server refuses).
-    assert "mikage/esri" in text and "applyEdits" not in text
+    assert any("mikage/esri" in t for t in texts) and not any("applyEdits" in t for t in texts)
     with open(os.path.join(WEB, "THIRD_PARTY_LICENSES"), encoding="utf-8") as f:
         licenses = f.read()
     for name in ("SQLite", "Oxigraph", "React", "Radix UI", "Tailwind CSS", "OpenLayers", "ol-mapbox-style"):
         assert name in licenses
+
+
+def test_the_pages_parts_are_given_to_the_page_only_and_kept(tmp_path):
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (tmp_path / "index.html").write_bytes(b"<!doctype html><title>t</title>")
+    (tmp_path / "secret.js").write_bytes(b"outside")
+    for name in ("main-aB_3-x.js", "main-1.css", "sqlite3-1.wasm", "note.md"):
+        (assets / name).write_bytes(name.encode())
+    folder = PageFolder(str(tmp_path / "index.html"))
+    s = AnalysisServer(folder.page, lambda: {}, lambda u, p: {}, part=folder.part)
+    try:
+        assert request(s, "GET", "/")[2] == b"<!doctype html><title>t</title>"
+        # The browser runs a script and compiles WebAssembly only as these kinds; it keeps them (index.html: never).
+        for name, kind in (("main-aB_3-x.js", "text/javascript; charset=utf-8"), ("main-1.css", "text/css; charset=utf-8"), ("sqlite3-1.wasm", "application/wasm")):
+            status, headers, body = request(s, "GET", f"/assets/{name}")
+            assert (status, body, headers["Content-Type"]) == (200, name.encode(), kind)
+            assert "immutable" in headers["Cache-Control"] and headers["X-Content-Type-Options"] == "nosniff"
+        assert request(s, "GET", "/")[1]["Cache-Control"] == "no-store"
+        # A part of the version before, another kind, a file outside the folder: none, and the answer is not kept.
+        for name in ("main-old.js", "note.md", "../secret.js", "..%2Fsecret.js", "..\\secret.js", "", "."):
+            status, headers, _body = request(s, "GET", f"/assets/{name}")
+            assert (status, headers["Cache-Control"]) == (404, "no-store"), name
+        # Another site's page, or this address by another name: refused.
+        assert request(s, "GET", "/assets/main-1.css", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
+        assert request(s, "GET", "/assets/main-1.css", host=f"evil.example:{s.port}")[0] == 403
+    finally:
+        s.stop()
+
+
+def test_taking_in_a_page_replaces_the_one_before(tmp_path, monkeypatch):
+    script = importer()
+    web, built = tmp_path / "web", tmp_path / "built"
+    monkeypatch.setattr(script, "WEB", str(web))
+    (web / "analysis" / "assets").mkdir(parents=True)
+    (web / "analysis" / "assets" / "main-old.js").write_text("old")
+    (built / "dist" / "assets").mkdir(parents=True)
+    (built / "THIRD_PARTY_LICENSES").write_text("licenses")
+    (built / "dist" / "assets" / "main-new.js").write_text("new")
+
+    def build(head):
+        (built / "dist" / "index.html").write_text(f"<!doctype html><head>{head}</head>")
+
+    version, own = '<meta name="mikage-analysis-version" content="1 (abc)">', '<script type="module" crossorigin src="./assets/main-new.js"></script>'
+    for head, wrong in ((own, "版"), (version + own.replace("new", "gone"), "main-gone.js"), (version + '<link rel="stylesheet" href="https://cdn.example.jp/x.css">', "cdn")):
+        build(head)
+        with pytest.raises(SystemExit, match=wrong):
+            script.main(str(built))
+    assert (web / "analysis" / "assets" / "main-old.js").exists()
+    build(version + own)
+    assert script.main(str(built)) == "1 (abc)"
+    assert os.listdir(web / "analysis" / "assets") == ["main-new.js"]
+    assert (web / "THIRD_PARTY_LICENSES").read_text() == "licenses"
 
 
 # ---- background maps through MIKAGE ------------------------------------------------------------------------
