@@ -11,16 +11,29 @@ Use `delete_later(widget)`, not `widget.deleteLater()`. (`Qt.WidgetAttribute.WA_
 """
 from __future__ import annotations
 
-from typing import Dict
+from typing import Dict, List
 
-#: The objects on their way out, until Qt has deleted them.
+from qgis.PyQt.QtCore import QTimer
+
+#: The objects on their way out, until Qt has deleted them; then, until it is back in its event loop.
 _going: Dict[int, object] = {}
+_gone: List[object] = []
 
 
 def delete_later(obj) -> None:
     """The object deleted once Qt is back in its event loop, its Python part kept until then."""
     key = id(obj)
     if key not in _going:
-        obj.destroyed.connect(lambda *_: _going.pop(key, None))  # (not the object: it would hold itself)
+        obj.destroyed.connect(lambda *_: _deleted(key))  # (not the object: it would hold itself)
         _going[key] = obj
     obj.deleteLater()
+
+
+def _deleted(key: int) -> None:
+    """
+    Qt is deleting it now: let go of a little later. What it held goes with it, and a window or map of the plugin's own
+    holding it as its part would be deleted in the middle of this (a crash too).
+    """
+    _gone.append(_going.pop(key, None))
+    if len(_gone) == 1:
+        QTimer.singleShot(0, _gone.clear)

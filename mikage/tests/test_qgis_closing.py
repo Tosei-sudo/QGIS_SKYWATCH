@@ -14,7 +14,7 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.PyQt.QtCore import QCoreApplication, QEvent  # noqa: E402
-from qgis.PyQt.QtWidgets import QDialog, QListWidget, QMainWindow, QVBoxLayout  # noqa: E402
+from qgis.PyQt.QtWidgets import QDialog, QLabel, QListWidget, QMainWindow, QVBoxLayout  # noqa: E402
 
 from mikage.qgis_io import closing  # noqa: E402
 
@@ -61,7 +61,24 @@ def test_a_window_on_its_way_out_still_hears_its_list_after_a_garbage_collection
         _deleted_now()
         APP.processEvents()
     gc.collect()
-    assert part() is None and not closing._going
+    assert part() is None and not closing._going and not closing._gone
+
+
+def test_a_part_holding_its_window_is_deleted_before_the_window():
+    # Let go of while Qt deleted it, the label took the window it held (the last to hold it) with it: deleted twice.
+    window = QMainWindow()
+    label = QLabel(window)
+    label.window_held = window
+    held = weakref.ref(window)
+    closing.delete_later(label)
+    del window, label
+    _deleted_now()
+    gc.collect()
+    assert held() is not None
+    for _ in range(2):
+        APP.processEvents()
+    gc.collect()
+    assert held() is None
 
 
 def test_the_plugin_deletes_its_parts_this_way_only():
