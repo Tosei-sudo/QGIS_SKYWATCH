@@ -129,7 +129,8 @@ jobs:
           WHY: ${{ steps.mode.outputs.why }}
         run: |
           set +e
-          args="-p no:nose -ra"
+          # 1 件が 5 分を超えたら、そのときの場所（全スレッド）をログに出す（並列でまれに止まるのを、次に調べられるように。止めはしない）
+          args="-p no:nose -ra -o faulthandler_timeout=300"
           if [ "$FULL" = "1" ]; then args="$args --full"; fi
 
           {
