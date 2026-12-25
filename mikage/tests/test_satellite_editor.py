@@ -19,7 +19,7 @@ BLOCK = re.compile(r'(<script type="application/json" id="plugin-constants">\n)(
 def plugin_constants() -> dict:
     """What the tool needs from the plugin, from the plugin's own definitions."""
     from mikage.core import edit_stamp, sign_in, time_zone
-    from mikage.core.plan import kinds, modes, names, satellites, stations
+    from mikage.core.plan import kinds, modes, names, outages, satellites, stations
     from mikage.core.request import store
 
     return {
@@ -30,6 +30,8 @@ def plugin_constants() -> dict:
         "sensorNumberRoles": list(modes.NUMBER_ROLES),
         "modeLinkFields": dict(modes.DEFAULT_MODE_LINK_FIELDS),
         "aliasRoles": list(names.ALIAS_ROLES),
+        "aliasSatId": names.SAT_ID,
+        "outageFields": {role: outages.DEFAULT_OUTAGE_FIELDS[role] for role in ("satellite", "satId")},
         "quotaRoles": list(store.DEFAULT_QUOTA_FIELDS),
         "quotaFields": dict(store.DEFAULT_QUOTA_FIELDS),
         "stationFields": dict(stations.DEFAULT_STATION_FIELDS),

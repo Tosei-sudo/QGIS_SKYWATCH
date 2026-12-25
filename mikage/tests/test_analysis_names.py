@@ -97,8 +97,10 @@ def test_a_teams_table_without_ids_yet_is_judged_by_names():
 
 def _random_case(rng):
     fake = server(page=3)
+    if rng.random() < 0.5:  # one ID of two rows
+        fake.layers[TEAMS].add({"TEAM_ID": "TEAM-000001", "GROUP_NAME": "第1班 夜"})
     teams, quotas = ["TEAM-000001", "TEAM-000002", "TEAM-000009", None], ["QUOTA-000001", "QUOTA-000002", None]
-    names = [None, "第1班", "Alpha", "ALPHA", "旧第1班"]
+    names = [None, "第1班", "Alpha", "ALPHA", "旧第1班", "第1班 夜"]
     history(fake, *[(rng.choice(names), rng.choice(teams)) for _ in range(rng.randint(0, 14))])
     for _ in range(rng.randint(0, 14)):
         fake.layers[SHARES].add({"REQUEST_GROUP": rng.choice(names), "TEAM_ID": rng.choice(teams), "SENSOR": rng.choice([None, "光学", "SAR", "旧"]),
@@ -107,7 +109,7 @@ def _random_case(rng):
     def condition(x):
         columns = {"h": ["REQUEST_GROUP"], "s": ["REQUEST_GROUP", "SENSOR", "MODE"], "t": ["GROUP_NAME", "JOIN_RULES"]}
         c = f"{x}.{rng.choice(columns[x])}"
-        value = rng.choice(["第1班", "Alpha", "旧第1班", "光学", "Spot", "SAR", "規則", ""])
+        value = rng.choice(["第1班", "Alpha", "旧第1班", "第1班 夜", "光学", "Spot", "SAR", "規則", ""])
         return rng.choice([
             f"{c} = '{value}'", f"'{value}' = {c}", f"{c} <> '{value}'", f"{c} IN ('{value}', 'Alpha')", f"{c} NOT IN ('{value}')", f"{c} IS NULL",
             f"{c} IS NOT NULL", f"NOT {c} IS NULL", f"{c} LIKE 'a%'", f"{c} LIKE '%班'", f"{c} LIKE 'S_\\ot' ESCAPE '\\'", f"{c} NOT LIKE 's%'",

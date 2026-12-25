@@ -6,7 +6,8 @@
 
 An outage is one row of an Esri table (`satelliteOutages`,
 TBL_SATELLITE_OUTAGE; data that changes stays out of the settings file): the
-satellite it hits (its name, NORAD id, another name or its series: then every
+satellite it hits (its name, with its SAT_ID beside it since 2026-12-25:
+core/name_links.py; or a NORAD id, another name or a series: then every
 satellite of it), optionally one sensor and one mode, the reason, when it
 started (a later moment for a planned stop), when it is expected to be over
 (none: not known) and when it was (復旧日時). Its impacts are columns, an empty
@@ -61,7 +62,7 @@ from .names import plain
 JST = timezone(timedelta(hours=9))
 #: The attributes by role.
 DEFAULT_OUTAGE_FIELDS = {
-    "id": "OUTAGE_ID", "satellite": "SAT_NAME", "sensor": "SENSOR", "mode": "SENSOR_MODE", "reason": "OUTAGE_REASON",
+    "id": "OUTAGE_ID", "satellite": "SAT_NAME", "satId": "SAT_ID", "sensor": "SENSOR", "mode": "SENSOR_MODE", "reason": "OUTAGE_REASON",
     "start": "START_TIME", "expected": "EXPECTED_END", "recovered": "RECOVERED_AT",
     "stop": "STOP_IMAGING", "noAscRight": "NO_ASC_RIGHT", "noAscLeft": "NO_ASC_LEFT", "noDescRight": "NO_DESC_RIGHT",
     "noDescLeft": "NO_DESC_LEFT", "maxOffNadir": "LIMIT_OFF_NADIR", "maxPerDay": "LIMIT_PER_DAY",

@@ -37,6 +37,7 @@ import linking  # noqa: E402
 from linking import Named, Pointing  # noqa: E402
 from numbering import Numbered, missing, run  # noqa: E402
 
+SATELLITE = Numbered("TBL_SATELLITE", "SAT_ID", "SAT-", title="衛星 ID", row="衛星", same=("NORAD_ID", "SAT_NAME"))
 TEAM = Numbered("TBL_REQUEST_GROUP", "TEAM_ID", "TEAM-", title="チーム ID", row="チーム")
 QUOTA = Numbered("TBL_IMAGING_QUOTA", "QUOTA_ID", "QUOTA-", title="上限 ID", row="年間撮像上限")
 JOIN_RULE = Numbered("TBL_IMAGE_JOIN_RULE", "JOIN_RULE_ID", "JR-", title="結合ルール ID", row="結合ルール")
@@ -44,7 +45,7 @@ GEOFENCE = Numbered("TBL_ALERT_GEOFENCE", "GEOFENCE_ID", "GF-", title="ジオフ
 
 #: 番号を振る表。ほかの表を足すときはここに 1 行足す。
 TABLES = (
-    Numbered("TBL_SATELLITE", "SAT_ID", "SAT-", title="衛星 ID", row="衛星", same=("NORAD_ID", "SAT_NAME")),
+    SATELLITE,
     Numbered("TBL_SENSOR_MODE", "MODE_ID", "MODE-", title="モード ID", row="センサーモード"),
     Numbered("TBL_GROUND_STATION", "STATION_ID", "GS-", title="地上局 ID", row="地上局"),
     Numbered("TBL_PROCESS_STEP", "STEP_ID", "STEP-", title="工程 ID", row="処理の工程"),
@@ -68,6 +69,7 @@ TEAMS = Named(TEAM, ("GROUP_NAME",))
 QUOTAS = Named(QUOTA, ("SENSOR", "SENSOR_MODE"))
 JOIN_RULES = Named(JOIN_RULE, ("RULE_NAME",))
 GEOFENCES = Named(GEOFENCE, ("NAME",))
+SATELLITES = Named(SATELLITE, ("SAT_NAME",), plain=True, besides="シリーズ名・NORAD 番号・別名で書いた行")
 
 #: 名前で指していた所（MIKAGE の core/config_links.py と同じ）。
 LINKS = (
@@ -86,18 +88,21 @@ LINKS = (
     Pointing("TBL_QUOTA_SHARE", "QUOTA_ID", ("SENSOR", "SENSOR_MODE"), QUOTAS),
     Pointing("TBL_QUOTA_SHARE_LOG", "QUOTA_ID", ("SENSOR", "SENSOR_MODE"), QUOTAS, log=True),
     Pointing("TBL_ALERT_RULE", "GEOFENCE_ID", ("GEOFENCE_NAME",), GEOFENCES, typed=True),
+    Pointing("TBL_SATELLITE_ALIAS", "SAT_ID", ("SAT_NAME",), SATELLITES),
+    Pointing("TBL_SATELLITE_OUTAGE", "SAT_ID", ("SAT_NAME",), SATELLITES),
 )
 
 
 def old_names_of(pairs, parser) -> dict:
     """`--old-name チーム 旧第1班=第1班` の並びから、指される表 → {前の名前: 今の名前}。"""
-    tables = {link.to.numbered.row: link.to.numbered.table for link in LINKS if len(link.names) == 1}
+    tables = {link.to.numbered.row: link.to for link in LINKS if len(link.names) == 1}
     out: dict = {}
     for row, text in pairs or ():
         old, sign, new = text.partition("=")
         if row not in tables or not sign or not old.strip() or not new.strip():
             parser.error(f"--old-name は「{'・'.join(tables)}」のどれかと「前の名前=今の名前」で指定（{row} {text}）")
-        out.setdefault(tables[row], {})[linking.key_of([old])] = linking.key_of([new])
+        to = tables[row]
+        out.setdefault(to.numbered.table, {})[linking.key_of([old], to.plain)] = linking.key_of([new], to.plain)
     return out
 
 

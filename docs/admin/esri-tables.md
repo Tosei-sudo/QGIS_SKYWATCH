@@ -77,6 +77,7 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | 年間撮像上限 | チームの配分とその記録の `QUOTA_ID` | `SENSOR`・`SENSOR_MODE` |
 | 結合ルール | チームの `JOIN_RULE_IDS` | `JOIN_RULES` |
 | ジオフェンス | 通報の条件の `GEOFENCE_ID` | `GEOFENCE_NAME` |
+| 衛星 | 衛星名の対応表と障害情報の `SAT_ID` | `SAT_NAME`（NORAD 番号・シリーズ名で書いた行は ID が空で、書いてある名前で判定） |
 
 - ID があれば ID で、空なら名前で判定する。ID が入っていれば、指す先の名前を変えても紐付けは切れない
 - MIKAGE は、行を書くたびに名前から ID を引いて入れる。行を読むときは、名前を ID の指す行の今の名前に読み替える（読み替えは画面だけで、表の値は変えない）
@@ -374,11 +375,12 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 
 ### `TBL_SATELLITE_ALIAS`（衛星名の対応表）
 
-1 行に 1 つ（かカンマ区切りで複数）の別名。`satelliteAliases.fields` で指定（既定なし。`satellite`・`alias` は必須）。
+1 行に 1 つ（かカンマ区切りで複数）の別名。`satelliteAliases.fields` で指定（`satellite`・`alias` は必須。`satId` は書かなければ `SAT_ID`）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `SAT_NAME` | 衛星名 | `String(255)` | 衛星カタログの名前か ID。**必須** | `satellite` |
+| `SAT_ID` | 衛星ID | `String(64)` | `SAT_NAME` の衛星の `SAT_ID`（[識別符号](#識別符号)。あれば名前より優先）。衛星の名前を変えても別名は切れない | `satId` |
 | `ALIAS` | 別名 | `String(1000)` | 画像カタログでの名前（`WV03, WV3`）。**必須** | `alias` |
 | `SENSOR_TYPE` | 種別 | `String(64)` | その名前の画像の種別（`光学`・`IR` など、[`satelliteKinds`](../features/plan.md#衛星の種別satellitekinds) の名前）。[光学と IR の両方を積む衛星](../features/plan.md#光学と-ir-の両方を積む衛星)で、画像の名前ごとに書く。空なら衛星カタログの種別 | `kind` |
 
@@ -893,6 +895,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | --- | --- | --- | --- | --- |
 | `OUTAGE_ID` | 障害ID | `String(64)` | ID（`OUT-20261116-181530-1a2b`）。**必須** | `id` |
 | `SAT_NAME` | 衛星名 | `String(255)` | 衛星カタログの名前・ID・別名か、シリーズ名（そのシリーズの全機）。**これか `SYSTEM_NAME` が必須** | `satellite` |
+| `SAT_ID` | 衛星ID | `String(64)` | `SAT_NAME` の衛星の `SAT_ID`（[識別符号](#識別符号)。あれば名前より優先）。シリーズ・システムの障害は空 | `satId` |
 | `SYSTEM_NAME` | システム名 | `String(255)` | システム（設定ファイルの `requestExports` の `system`）。そのシステムの衛星すべてにかかる。2026-11-24 に追加 | `system` |
 | `SENSOR` | センサー | `String(255)` | このセンサーだけ（空は全センサー） | `sensor` |
 | `SENSOR_MODE` | センサーモード | `String(255)` | このモードだけ（空は全モード） | `mode` |
@@ -1663,7 +1666,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   ],
   "satelliteModes": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/64",                // TBL_SATELLITE_MODE_LINK
   "satelliteAliases": { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/3",       // TBL_SATELLITE_ALIAS
-                        "fields": { "satellite": "SAT_NAME", "alias": "ALIAS", "kind": "SENSOR_TYPE" } },
+                        "fields": { "satellite": "SAT_NAME", "satId": "SAT_ID", "alias": "ALIAS", "kind": "SENSOR_TYPE" } },
   "requestStores": [
     { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/4",                         // TBL_IMAGING_REQUEST
       "history": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/5",                     // TBL_REQUEST_HISTORY

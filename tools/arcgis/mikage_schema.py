@@ -113,6 +113,7 @@ TABLES = (
     )),
     Table("TBL_SATELLITE_ALIAS", "衛星名の対応表", None, writable=True, setting="satelliteAliases.url", fields=(
         F("SAT_NAME", "衛星名", "TEXT", 255, "satellite"),
+        F("SAT_ID", "衛星ID", "TEXT", 64, "satId"),
         F("ALIAS", "別名", "TEXT", 1000, "alias"),
         # 光学と IR の両方を積む衛星（2026-12-25 tsudo）: その別名の画像の種別。空なら衛星カタログの種別。
         F("SENSOR_TYPE", "種別", "TEXT", 64, "kind"),
@@ -509,6 +510,7 @@ TABLES = (
     Table("TBL_SATELLITE_OUTAGE", "衛星の障害情報", None, writable=True, setting="satelliteOutages", fields=(
         F("OUTAGE_ID", "障害ID", "TEXT", 64, "id"),
         F("SAT_NAME", "衛星名", "TEXT", 255, "satellite"),
+        F("SAT_ID", "衛星ID", "TEXT", 64, "satId"),
         F("SYSTEM_NAME", "システム名", "TEXT", 255, "system"),
         F("SENSOR", "センサー", "TEXT", 255, "sensor"),
         F("SENSOR_MODE", "センサーモード", "TEXT", 255, "mode"),

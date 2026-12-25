@@ -19,6 +19,8 @@ Rows that point at another table's row by its ID (tsudo 2026-12-25「ミカゲ�
   changed in ArcGIS Pro), it is judged by the names.
 * A table edited in ArcGIS Pro only (`Link.typed`: the 通報の条件): a name that
   is a row's now was typed there, and goes before an ID left as it was.
+* One ID may be several rows' (a satellite has a row for each of its modes): a
+  name that is one of theirs stays; another is read as the first row's.
 
 Which tables point at which is module state (as time_zone's rules): set from
 the settings file (core/config_links.py), used by core/esri.py and by the
@@ -81,7 +83,7 @@ class Link:
 @dataclass
 class Rows:
     """A Directory's rows as read."""
-    #: ID → names, as the table writes them.
+    #: ID → names, as the table writes them (the first row's of an ID several have).
     names: dict[str, tuple[str, ...]] = field(default_factory=dict)
     #: Names (without case and outer spaces) → ID, the first row's for a name given twice.
     ids: dict[tuple[str, ...], str] = field(default_factory=dict)
@@ -92,6 +94,11 @@ class Rows:
     def id_of(self, names: Sequence[Any]) -> Optional[str]:
         key = _key(names)
         return self.ids.get(key) or self.former.get(key)
+
+    def named(self, row_id: str, said: Sequence[Any]) -> Optional[tuple[str, ...]]:
+        """The names of an ID's row now; None for an ID of no row, or when `said` is another of its rows' names (it stays)."""
+        now = self.names.get(row_id)
+        return None if now is None or (_key(said) != _key(now) and self.ids.get(_key(said)) == row_id) else now
 
 
 @dataclass(frozen=True)
@@ -204,10 +211,11 @@ def rows_of(client: Any, to: Directory, token: Optional[str] = None, within: Opt
         a = feature.get("attributes") or {}
         row_id = _id(a.get(to.id))
         if row_id:
-            rows.names[row_id] = tuple(_text(a.get(n)) for n in to.names)
-            rows.ids.setdefault(_key(rows.names[row_id]), row_id)
+            names = tuple(_text(a.get(n)) for n in to.names)
+            rows.names.setdefault(row_id, names)
+            rows.ids.setdefault(_key(names), row_id)
     if kept is not None:
-        before = {**kept.former, **{_key(names): row_id for row_id, names in kept.names.items()}}
+        before = {**kept.former, **kept.ids}
         rows.former = {key: row_id for key, row_id in before.items() if key not in rows.ids and row_id in rows.names}
     with _lock:
         _kept[to] = rows
@@ -289,11 +297,10 @@ def _names_now(a: dict[str, Any], link: Link, rows: Rows) -> Optional[tuple[str,
     if link.many:
         names, ids = names_in(a.get(link.names[0])), _ids_in(a[link.id])
         return (", ".join(rows.names[i][0] if i in rows.names else n for n, i in zip(names, ids)),) if len(names) == len(ids) else None
-    if link.typed:
-        names = tuple(_text(a.get(n)) for n in link.names)
-        if not any(names) or names == (ANY,) or _key(names) in rows.ids:
-            return None
-    return rows.names.get(_id(a[link.id]))
+    names = tuple(_text(a.get(n)) for n in link.names)
+    if link.typed and (not any(names) or names == (ANY,) or _key(names) in rows.ids):
+        return None
+    return rows.named(_id(a[link.id]), names)
 
 
 # ---- writing ------------------------------------------------------------------------------------------------
@@ -317,7 +324,8 @@ def id_values(attributes: dict[str, Any], link: Link, rows: Optional[Rows]) -> d
     found = given if same else rows.id_of(names) or (given if given in rows.names else None)
     if found is None:
         return {link.id: None}
-    return {link.id: found, **{n: name or None for n, name in zip(link.names, rows.names[found])}}
+    now = rows.named(found, names)
+    return {link.id: found, **({n: name or None for n, name in zip(link.names, now)} if now is not None else {})}
 
 
 def with_ids(client: Any, url: str, features: list[dict[str, Any]], columns: Iterable[str],

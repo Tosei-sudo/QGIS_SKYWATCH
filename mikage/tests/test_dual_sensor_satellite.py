@@ -97,9 +97,9 @@ def test_the_kinds_of_the_settings():
 
 def test_the_kind_may_be_left_out():
     config, problems = parse_config({"satelliteAliases": {"url": TABLE, "fields": {"satellite": "SAT", "alias": "ALIAS"}}})
-    assert problems == [] and config.satellite_aliases[0].fields == {"satellite": "SAT", "alias": "ALIAS"}
+    assert problems == [] and config.satellite_aliases[0].fields == {"satellite": "SAT", "alias": "ALIAS", "satId": "SAT_ID"}
     config, problems = parse_config({"satelliteAliases": {"url": TABLE, "fields": FIELDS}})
-    assert problems == [] and config.satellite_aliases[0].fields == FIELDS
+    assert problems == [] and config.satellite_aliases[0].fields == {**FIELDS, "satId": "SAT_ID"}
     config, problems = parse_config({"satelliteAliases": {"url": TABLE, "fields": {**FIELDS, "kind": "1 = 1"}}})
     assert problems == ["satelliteAliases の fields.kind は属性名（英数字と _）で指定"]
 
