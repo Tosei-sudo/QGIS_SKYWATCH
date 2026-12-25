@@ -127,10 +127,10 @@ def test_unconfirmed_records_are_reported_marked_and_a_change_after_is_told(bare
     dialog = dock._alerts
     dialog.pick()
     assert wait_for(lambda: dialog.status.text().startswith("2 件を抽出"))
-    rows = {dialog.lines_table.item(r, 1).text().split("|")[2]: r for r in range(2)}
+    rows = {dialog.lines_table.item(r, 1).text().split("|")[1]: r for r in range(2)}
     # (After the mark, the 重要度 score.)
-    assert dialog.lines_table.item(rows["あおば"], 0).text().startswith("未確認") and dialog.lines_table.item(rows["あおば"], 1).text().endswith("|未確認")
-    assert "未確認" not in dialog.lines_table.item(rows["いずも"], 0).text() + dialog.lines_table.item(rows["いずも"], 1).text()
+    assert dialog.lines_table.item(rows["船舶(あおば)"], 0).text().startswith("未確認") and dialog.lines_table.item(rows["船舶(あおば)"], 1).text().endswith("|未確認")
+    assert "未確認" not in dialog.lines_table.item(rows["船舶(いずも)"], 0).text() + dialog.lines_table.item(rows["船舶(いずも)"], 1).text()
     dialog.send()
     assert wait_for(lambda: len(log.rows) == 2)
     # Changed after it was reported: 「通報後」 says so.

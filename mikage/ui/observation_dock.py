@@ -360,6 +360,13 @@ class ObservationDock(
             self.mark_style_select.addItem(text, style)
         self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(obs_prefs.mark_style())))
         self.mark_style_select.currentIndexChanged.connect(lambda _i: self.set_mark_style(self.mark_style_select.currentData()))
+        # Opt-out (tsudo 2026-12-25: 通報と同じ「分類名(名前)」を地図でも, 「オプトアウトにして」): on by default.
+        self.class_label_check = self.image_menu.addAction(tr("地図のラベルに分類名を表示"))
+        self.class_label_check.setToolTip(tr("オン（最初）のとき、地図の記録のラベルは、いちばん細かい分類名と名前「いずも型(かが)」。\n"
+                                             "名前のない対象物は分類名だけ。オフのとき、名前だけ。報告書の地図も同じ（PC ごとに記憶）"))
+        self.class_label_check.setCheckable(True)
+        self.class_label_check.setChecked(obs_prefs.class_in_labels())
+        self.class_label_check.toggled.connect(self.set_class_in_labels)
         #: The style 「H」 comes back to from 「非表示」.
         self._shown_style = obs_prefs.mark_style() if obs_prefs.mark_style() != "hidden" else "normal"
         for w in (self.prev_button, self.image_select, self.next_button, self.image_menu_button):

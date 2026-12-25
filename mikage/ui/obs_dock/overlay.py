@@ -11,7 +11,7 @@ from typing import Optional
 from ...core import time_display
 from ...core.obs.api import (
     absent_word, area_label, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
-    unseen_label, path_of, quantity_mark,
+    unseen_label, path_of, quantity_mark, thing_title,
 )
 from ...qgis_io.prefs import observations as obs_prefs
 from ..obs_overlay import Mark, Scene, color_of
@@ -130,13 +130,17 @@ class OverlayPart:
         """The record (or thing carried over) dragged or turned now: drawn as it goes (_live_scene), not where it was."""
         return self.dragging[0] if self.dragging else self.rotating[0] if self.rotating else None
 
+    def _map_name(self, o) -> str:
+        """A record's thing as its label says it: 「いずも型(かが)」, or its name alone (「地図のラベルに分類名を表示」 off)."""
+        return thing_title(o) if self.class_label_check.isChecked() else o.object_name
+
     def _ghost_mark(self, o, lon: float, lat: float, heading: Optional[float], chosen: bool, sure: str = "", note: str = "") -> Mark:
         """
         A thing carried over (白抜きの印), the earlier record `o` shown at `lon`, `lat` facing `heading`; `sure`: the
         colour of one an AI result is surely matched to, `note`: what the AI adds to its label.
         """
         ends, outline = _shape(lon, lat, o.length, o.width, heading)
-        return Mark("ghost", lon, lat, self._mark_color(o.kind), o.object_name + quantity_mark(o) + note, ends=ends, heading=heading, key=o.id,
+        return Mark("ghost", lon, lat, self._mark_color(o.kind), self._map_name(o) + quantity_mark(o) + note, ends=ends, heading=heading, key=o.id,
                     outline=outline, chosen=chosen, halo=sure or None)
 
     def _record_mark(self, o, lon: float, lat: float, color, ring_of: dict, surest: Optional[str], editing: Optional[str],
@@ -147,7 +151,7 @@ class OverlayPart:
         sure = f"（{o.confidence}）" if o.confidence and o.confidence != surest else ""
         late = self.tr("（送信中）") if o.id in sending else self.tr("（送信待ち）") if o.id in waiting else ""
         ends, outline = _shape(lon, lat, o.length, o.width, o.heading)
-        return Mark("obs", lon, lat, color(o.kind), f"{o.object_name}{quantity_mark(o)}{what}{sure}{late}", o.present, ring_of.get(o.confidence or ""),
+        return Mark("obs", lon, lat, color(o.kind), f"{self._map_name(o)}{quantity_mark(o)}{what}{sure}{late}", o.present, ring_of.get(o.confidence or ""),
                     ends=None if o.unseen else ends, heading=o.heading, editing=o.id == editing,
                     key=o.id, outline=outline if o.present else None, reported=o.id in self.reported, unseen=bool(o.unseen),
                     chosen=f"o:{o.id}" in chosen)
@@ -246,6 +250,11 @@ class OverlayPart:
             self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(style)))
         if hasattr(self, "overlay"):
             self.overlay.set_style(style)
+
+    def set_class_in_labels(self, on: bool) -> None:
+        """「地図のラベルに分類名を表示」 turned on or off (kept for next time, per PC): the marks drawn with it."""
+        obs_prefs.set_class_in_labels(on)
+        self.draw()
 
     def toggle_marks(self) -> None:
         """「H」 (and Ctrl+Alt+D anywhere): the marks hidden, or back as they were shown."""

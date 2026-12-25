@@ -11,7 +11,7 @@ from typing import Callable, Optional
 from qgis.core import Qgis, QgsMessageLog
 from qgis.PyQt.QtWidgets import QPushButton
 
-from ...core.obs.api import AlertLogRepository, ObservationBook, Observation
+from ...core.obs.api import AlertLogRepository, ObservationBook, Observation, thing_title
 from ...qgis_io.tasks import run_task
 from ..docks import push_message
 from .common import _Saved
@@ -112,7 +112,8 @@ class AlertsPart:
         whats = [("・".join(i.parts_met) or i.record.activity) for i in items[:3]]
         # Reported before and changed now: a 訂正 to report.
         whats = [(self.tr("訂正") + (f"・{w}" if w else "")) if i.correction else w for i, w in zip(items, whats)]
-        names = "・".join(f"{i.record.object_name}（{w}）" if w else i.record.object_name for i, w in zip(items, whats))
+        # The thing as the 通報 says it (分類名(名前), tsudo 2026-12-25), then what: 「いずも型(かが)・停泊」.
+        names = "、".join("・".join(x for x in (thing_title(i.record), w) if x) for i, w in zip(items, whats))
         more = self.tr(" 他 {n} 件").format(n=len(items) - 3) if len(items) > 3 else ""
         widget = bar.createMessage(self.tr("注目の記録"), self.tr("通報の条件に合う記録: {r}{m}").format(r=names, m=more))
         button = QPushButton(self.tr("通報文を作成"))

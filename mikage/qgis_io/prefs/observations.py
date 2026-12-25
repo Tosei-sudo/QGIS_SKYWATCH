@@ -77,6 +77,19 @@ def set_mark_style(style: str) -> None:
     set_pref("observations/marks", style if style in MARK_STYLES else "normal")
 
 
+def class_in_labels() -> bool:
+    """
+    「地図のラベルに分類名を表示」 (観測記録 ▸ 画像 ▾; tsudo 2026-12-25: 通報と同じ「分類名(名前)」を地図でも, 「オプトアウトにして」): the
+    things' labels on the map (and the report's map) by their finest class and name, いずも型(かが); on unless turned off
+    (the name alone).
+    """
+    return pref("observations/classInLabels") != "0"
+
+
+def set_class_in_labels(on: bool) -> None:
+    set_pref("observations/classInLabels", "1" if on else "0")
+
+
 def carry_last_values() -> bool:
     """
     「新規の記録に前回の種別・活動・確度を入れる」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-02: the last ones carried over

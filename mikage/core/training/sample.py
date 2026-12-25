@@ -1125,7 +1125,7 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
     "minConfidence": "推定", "default": "速報",
     "formats": [
       {{ "name": "速報", "delimiter": "|", "timeZone": "Asia/Tokyo", "dateFormat": "%m/%d %H:%M",
-        "fields": ["imageTime", {{ "source": "kind", "level": 1 }}, "objectName", "activity", "confidence",
+        "fields": ["imageTime", {{ "source": "kind", "level": 1 }}, "objectTitle", "activity", "confidence",
                    {{ "source": "place", "empty": "（地名なし）" }}, {{ "source": "lat", "digits": 4 }}, {{ "source": "lon", "digits": 4 }}, "area", "rule"],
         "header": "【注目】{{date}} {{count}}件", "footer": "以上", "columns": {{ "KIND": "kind" }} }},
       // 英語・国コード・度分秒（地名がなければ座標）

@@ -1103,6 +1103,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "imageTime",
   "objectId",
   "objectName",
+  "objectTitle",
   "kind",
   "activity",
   "present",
@@ -1290,6 +1291,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "id",
   "objectId",
   "objectName",
+  "objectTitle",
   "kind",
   "activity",
   "present",
@@ -2278,7 +2280,7 @@ const SOURCE_LABELS = {
 const GEOMETRY_LABELS = { wkt: "WKT", geojson: "GeoJSON", bbox: "西,南,東,北", center: "緯度,経度", centerRadius: "緯度,経度,半径km", vertices: "頂点の緯度経度",
   centerGeojson: "中央の GeoJSON（Point）" };
 const OBS_SOURCE_LABELS = {
-  id: "観測 ID", objectId: "対象物 ID", objectName: "対象物", kind: "分類（level で階層）", activity: "活動", present: "有無", confidence: "確度",
+  id: "観測 ID", objectId: "対象物 ID", objectName: "対象物", objectTitle: "分類名(名前)（いずも型(かが)）", kind: "分類（level で階層）", activity: "活動", present: "有無", confidence: "確度",
   securityLevel: "機密区分（日本語の名前）", "securityLevel.en": "機密区分（英語の名前）", "securityLevel.code": "機密区分（符号）",
   securityCategory: "情報の種類（日本語の名前）", "securityCategory.en": "情報の種類（英語の名前）", "securityCategory.code": "情報の種類（符号）",
   imageTime: "撮像日時", imageId: "画像 ID", imageName: "画像", lon: "経度", lat: "緯度", length: "長さ（m）", heading: "向き（度）",
