@@ -6,13 +6,13 @@
 <title>衛星・センサー編集ツール</title>
 <!--
   MIKAGE の衛星カタログ（satelliteCatalogs）・センサーモード（sensorCatalogs）・衛星名の対応表
-  （satelliteAliases）・年間撮像上限（requestStores[].quotas）を、ArcGIS（ポータル・サーバー）のテーブルの上で
-  直接編集するツール。
+  （satelliteAliases）・年間撮像上限（requestStores[].quotas）・地上局と受信から登録までの処理の工程（groundStations）を、
+  ArcGIS（ポータル・サーバー）のテーブルの上で直接編集するツール。
   ブラウザでこのファイルを開き、プラグインの設定ファイル（config.json）を読み込ませる。どのテーブルの
   どの属性を使うかは設定ファイルの url・fields・where のとおり（プラグインと同じ読み方）。
   ライブラリ・インストール不要（閉じたネットワークでも動く）。使うのは ArcGIS REST の query と applyEdits だけ。
   衛星とセンサーモードのつながり・別名のつながりはプラグインと同じ決まり（mikage/core/plan/modes.py with_modes、
-  names.py、年間撮像上限は core/request/quota.py）。下の plugin-constants はプラグインの定数の写し: mikage/tests/test_satellite_editor.py が一致を確かめる。
+  names.py、年間撮像上限は core/request/quota.py、衛星が使う地上局は core/plan/stations.py）。下の plugin-constants はプラグインの定数の写し: mikage/tests/test_satellite_editor.py が一致を確かめる。
 -->
 <style>
 :root {
@@ -160,6 +160,7 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
     <div class="top">
       <input id="search" type="text" placeholder="衛星名・ID・シリーズ・センサー・別名で絞り込み" autocomplete="off">
       <div class="bar"><button id="btnAdd" type="button" disabled>＋ 衛星を追加</button><span class="spacer"></span><button id="btnOrphans" type="button" class="small" disabled>つながりのない行</button></div>
+      <div class="bar hidden" id="stationBar"><button id="btnStations" type="button" class="small">地上局</button><button id="btnSteps" type="button" class="small">処理の工程</button></div>
     </div>
     <div id="satList"></div>
   </nav>
@@ -283,6 +284,40 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "note": "NOTE",
   "id": "QUOTA_ID"
  },
+ "stationFields": {
+  "id": "STATION_ID",
+  "name": "STATION_NAME",
+  "operator": "OPERATOR_NAME",
+  "minElevation": "MIN_ELEVATION",
+  "note": "NOTE"
+ },
+ "stationLinkFields": {
+  "id": "LINK_ID",
+  "station": "STATION_ID",
+  "satellite": "SAT_ID",
+  "system": "SYSTEM_NAME",
+  "receive": "RECEIVE_MIN",
+  "wait": "WAIT_MIN",
+  "waitLong": "WAIT_LONG_MIN",
+  "note": "NOTE"
+ },
+ "stepFields": {
+  "id": "STEP_ID",
+  "name": "STEP_NAME",
+  "order": "STEP_ORDER",
+  "satellite": "SAT_ID",
+  "system": "SYSTEM_NAME",
+  "station": "STATION_ID",
+  "kind": "SENSOR_TYPE",
+  "typical": "TYPICAL_MIN",
+  "long": "LONG_MIN",
+  "from": "TIME_FROM",
+  "to": "TIME_TO",
+  "weekdays": "WEEKDAYS_ONLY",
+  "source": "SOURCE",
+  "note": "NOTE"
+ },
+ "stationMinElevation": 5.0,
  "editTrackingFields": {
   "createdAt": "CREATED_DATE",
   "createdBy": "CREATED_USER",
@@ -399,6 +434,33 @@ const QUOTA_INFO = {
   note: { label: "備考" },
   id: { label: "上限 ID", fixed: true, hint: "変わらない番号。データベースのルールが付ける。チームの配分はこの番号で上限を指すので、センサー名を変えても切れない" },
 };
+const STATION_INFO = {
+  name: { label: "地上局名" },
+  id: { label: "地上局 ID", fixed: true, hint: "変わらない番号。自動で付く。衛星・システム・工程はこの番号で地上局を指す" },
+  operator: { label: "運用者", hint: "運用している組織・会社" },
+  minElevation: { label: "最低仰角", unit: "度", num: true, min: 0, max: 89, hint: `受信できる最も低い仰角。空なら ${PC.stationMinElevation}` },
+  note: { label: "メモ", wide: true },
+};
+const STEP_INFO = {
+  name: { label: "工程名", list: "stepNames", hint: "画像化処理・システム間転送・検疫など" },
+  order: { label: "順番", num: true, int: true, hint: "小さい順に通る" },
+  id: { label: "工程 ID", fixed: true, hint: "変わらない番号。自動で付く" },
+  satellite: { label: "衛星" }, system: { label: "システム" }, station: { label: "地上局", hint: "この地上局で受信したときだけ" }, kind: { label: "センサー種別" },
+  typical: { label: "標準", unit: "分", num: true, hint: "いつもかかる時間（中央値など）。0 なら「この工程を通らない」" },
+  long: { label: "長め", unit: "分", num: true, hint: "長くかかるときの時間（90 パーセンタイルなど）。空なら標準と同じ" },
+  from: { label: "稼働の始まり", clock: true, hint: "08:00 のように（日本時間）。始まりも終わりも空なら 24 時間" },
+  to: { label: "稼働の終わり", clock: true, hint: "始まりより前なら翌日の時刻。中で始めた処理は最後まで続ける" },
+  weekdays: { label: "平日だけ", bool: true, hint: "土曜・日曜は始めない（祝日は平日とみなす）" },
+  source: { label: "統計の出典", wide: true, hint: "分の元にした統計の期間と件数（計算には使わない）" },
+  note: { label: "メモ", wide: true },
+};
+const STATION_GROUPS = [["基本", ["name", "id", "operator", "minElevation", "note"]]];
+const STEP_GROUPS = [
+  ["工程", ["name", "order", "id"]],
+  ["対象（空ならすべて）", ["satellite", "system", "station", "kind"]],
+  ["かかる時間と稼働時間", ["typical", "long", "from", "to", "weekdays"]],
+  ["その他", ["source", "note"]],
+];
 const SAT_GROUPS = [
   ["基本", ["name", "id", "satId", "series", "kind", "sensor", "mode", "system"]],
   ["TLE", ["tle"]],
@@ -724,7 +786,7 @@ function sourceOf(kind, entry, i, at, fields, problems) {
 /** 設定ファイルのうち、このツールが使う項目（config.py と同じ読み方）。 */
 function parseConfig(v) {
   const problems = [];
-  const out = { sats: [], sensors: [], inline: [], aliases: [], quotas: [], links: [], tracking: null, systems: [], timeZones: [], signIn: [], kinds: [], problems };
+  const out = { sats: [], sensors: [], inline: [], aliases: [], quotas: [], links: [], stations: [], stationLinks: [], steps: [], tracking: null, systems: [], systemRules: [], timeZones: [], signIn: [], kinds: [], problems };
   if (!isObj(v)) { problems.push(badP("設定はオブジェクトで指定")); return out; }
   const listed = (key) => {
     if (!(key in v)) return [];
@@ -794,6 +856,27 @@ function parseConfig(v) {
       if (!out.sensors.some((s) => s.fields.modeId)) problems.push(warnP(`${at} には sensorCatalogs の fields.modeId（モード ID の属性）が必要`));
     }
   }
+  // 地上局・下ろせる衛星とシステム・処理の工程（groundStations: stations.py の station_settings_of。url は地上局の表、links・steps は URL か { url, fields, where }）。
+  if (v.groundStations !== undefined && v.groundStations !== null) {
+    const g = typeof v.groundStations === "string" ? { url: v.groundStations } : v.groundStations;
+    const table = (e, at, defaults, kind, label) => {
+      if (typeof e === "string") e = { url: e };
+      if (!isObj(e) || typeof e.url !== "string" || !/^https?:\/\//i.test(e.url) || !LAYER_URL.test(e.url.split("?")[0])) { problems.push(badP(`${at} は …/FeatureServer/65 のようなレイヤー（テーブル）の URL で指定`)); return []; }
+      const src = sourceOf(kind, e, 0, at, { ...defaults, ...mappedFields(isObj(e.fields) ? e.fields : {}, Object.keys(defaults), at, problems) }, problems);
+      src.label = label;
+      return [src];
+    };
+    if (Array.isArray(g)) problems.push(badP("groundStations の座標の配列は使えない。地上局の表（TBL_GROUND_STATION）の URL を指定し、地上局はこのツールで入れ直す"));
+    else {
+      out.stations = table(g, "groundStations", PC.stationFields, "station", "地上局");
+      if (out.stations.length) {
+        if (g.links) out.stationLinks = table(g.links, "groundStations.links", PC.stationLinkFields, "stationLink", "地上局の紐付け");
+        else problems.push(warnP("groundStations.links（地上局の紐付け）なし: 衛星が使う地上局を決められない"));
+        if (g.steps) out.steps = table(g.steps, "groundStations.steps", PC.stepFields, "step", "処理の工程");
+      }
+      if (out.stationLinks.length && out.sats.length && !out.sats.some((s) => s.fields.satId)) problems.push(warnP("衛星ごとに地上局を選ぶには、satelliteCatalogs の fields.satId（衛星 ID の属性）が必要"));
+    }
+  }
   // 年間撮像上限（requestStores[].quotas: store.py の request_store_of）。台帳が同じテーブルを指せば 1 つ。
   const quotaUrls = new Set();
   listed("requestStores").forEach((e, i) => {
@@ -821,7 +904,12 @@ function parseConfig(v) {
   out.kindRules = kindRulesOf(v.satelliteKinds);
   out.classification = classificationOf(v.classification);
   out.tracking = trackingOf(v.editTracking, problems);
-  for (const e of Array.isArray(v.requestExports) ? v.requestExports : []) if (isObj(e) && typeof e.system === "string" && e.system.trim()) out.systems.push(e.system.trim());
+  for (const e of Array.isArray(v.requestExports) ? v.requestExports : []) {
+    if (!isObj(e) || typeof e.system !== "string" || !e.system.trim()) continue;
+    const texts = (x) => (Array.isArray(x) ? x : [x]).filter((t) => typeof t === "string" && t.trim()).map((t) => t.trim());
+    out.systems.push(e.system.trim());
+    out.systemRules.push({ system: e.system.trim(), kinds: texts(e.kind).filter((k) => k !== "両方"), satellites: texts(e.satellites), series: texts(e.series) });
+  }
   out.timeZones = timeZoneRules(v, problems);
   out.signIn = signInRules(v.signIn, problems);
   if (!out.sats.length) problems.push(badP("設定ファイルに使える satelliteCatalogs（衛星カタログ）なし"));
@@ -957,11 +1045,14 @@ async function layerInfo(src) {
 }
 const fieldOf = (src, name) => (name ? src.byLower.get(name.toLowerCase()) || null : null);
 const roleField = (src, role) => fieldOf(src, src.fields[role]);
-/** where に合う行すべて（ページに分けて。ページできないレイヤーは ID から）: esri.py の query_all。 */
-async function queryAll(src, where) {
+/** where に合う行すべての属性。 */
+async function queryAll(src, where) { return (await queryFeatures(src, where)).map((f) => f.attributes || {}); }
+/** where に合う行すべて（ページに分けて。ページできないレイヤーは ID から）: esri.py の query_all。地上局は位置（緯度・経度）も。 */
+async function queryFeatures(src, where) {
   const info = src.info;
   const size = Math.max(1, Math.min(2000, info.maxRecordCount || 1000));
-  const base = { where: where || "1=1", outFields: "*", returnGeometry: "false" };
+  const shape = src.kind === "station" ? { returnGeometry: "true", outSR: "4326" } : { returnGeometry: "false" };
+  const base = { where: where || "1=1", outFields: "*", ...shape };
   const out = [];
   if (info.advancedQueryCapabilities && info.advancedQueryCapabilities.supportsPagination) {
     for (let offset = 0; offset < 1e6;) {
@@ -974,11 +1065,11 @@ async function queryAll(src, where) {
   } else {
     const ids = await queryIds(src, where);
     for (let i = 0; i < ids.length; i += size) {
-      const r = await esri(`${src.url}/query`, { objectIds: ids.slice(i, i + size).join(","), outFields: "*", returnGeometry: "false" });
+      const r = await esri(`${src.url}/query`, { objectIds: ids.slice(i, i + size).join(","), outFields: "*", ...shape });
       out.push(...(r.features || []));
     }
   }
-  return out.map((f) => f.attributes || {});
+  return out;
 }
 async function queryIds(src, where) {
   const r = await esri(`${src.url}/query`, { where: where || "1=1", returnIdsOnly: "true" });
@@ -1027,13 +1118,14 @@ function requireUser(srcs) {
     throw new EsriError("右上の「作業者」に名前を入れる（作成者・更新者の属性に入る。プラグインでは Windows のユーザー名）");
   }
 }
-/** applyEdits（1 テーブルの追加・更新・削除をまとめて。失敗が 1 つでもあれば全部取り消す）。 */
-async function applyEdits(src, { adds = [], updates = [], deletes = [] }) {
+/** applyEdits（1 テーブルの追加・更新・削除をまとめて。失敗が 1 つでもあれば全部取り消す）。geometry: 追加・更新する行の位置（1 行のときだけ）。 */
+async function applyEdits(src, { adds = [], updates = [], deletes = [], geometry = null }) {
   if (!adds.length && !updates.length && !deletes.length) return null;
   const when = Date.now();
   const params = { rollbackOnFailure: src.info.supportsRollbackOnFailureParameter === false ? "false" : "true" };
-  if (adds.length) params.adds = JSON.stringify(adds.map((a) => ({ attributes: { ...a, ...stampValues(src, true, when) } })));
-  if (updates.length) params.updates = JSON.stringify(updates.map((a) => ({ attributes: { ...a, ...stampValues(src, false, when) } })));
+  const row = (a, adding) => ({ attributes: { ...a, ...stampValues(src, adding, when) }, ...(geometry ? { geometry } : {}) });
+  if (adds.length) params.adds = JSON.stringify(adds.map((a) => row(a, true)));
+  if (updates.length) params.updates = JSON.stringify(updates.map((a) => row(a, false)));
   if (deletes.length) params.deletes = deletes.join(",");
   const r = await esri(`${src.url}/applyEdits`, params);
   const results = [...(r.addResults || []), ...(r.updateResults || []), ...(r.deleteResults || [])];
@@ -1139,15 +1231,15 @@ function showSignState() {
 
 const S = {
   cfg: null, fileName: "", loading: false,
-  sats: [], modes: [], aliases: [], quotas: [], links: [],
-  /** { kind: "sat", rec } | { kind: "new", src, start } | { kind: "orphans" } | null */
+  sats: [], modes: [], aliases: [], quotas: [], links: [], stations: [], stationLinks: [], steps: [],
+  /** { kind: "sat", rec } | { kind: "new", src, start } | { kind: "stations" } | { kind: "steps" } | { kind: "orphans" } | null */
   sel: null,
   form: null,
   filter: "",
 };
 
 /** 設定ファイルにあるこのツールのテーブルすべて。 */
-const allSources = () => [...S.cfg.sats, ...S.cfg.sensors, ...S.cfg.links, ...S.cfg.aliases, ...S.cfg.quotas];
+const allSources = () => [...S.cfg.sats, ...S.cfg.sensors, ...S.cfg.links, ...S.cfg.aliases, ...S.cfg.quotas, ...S.cfg.stations, ...S.cfg.stationLinks, ...S.cfg.steps];
 
 async function openConfigText(src, name, remember = true) {
   if (S.form && S.form.dirty() && !(await discardChanges())) return;
@@ -1174,6 +1266,9 @@ async function loadAll(keep) {
   S.aliases = S.cfg.aliases.flatMap((s) => s.records);
   S.quotas = S.cfg.quotas.flatMap((s) => s.records);
   S.links = S.cfg.links.flatMap((s) => s.records);
+  S.stations = S.cfg.stations.flatMap((s) => s.records);
+  S.stationLinks = S.cfg.stationLinks.flatMap((s) => s.records);
+  S.steps = S.cfg.steps.flatMap((s) => s.records);
   S.loading = false;
   relink();
   if (keep) S.sel = keep();
@@ -1193,13 +1288,13 @@ async function loadSource(src) {
     await layerInfo(src);
     for (const [role, name] of Object.entries(src.fields)) if (!fieldOf(src, name)) src.problems.push(warnP(`fields.${role} の「${name}」がテーブルにない（この項目は編集できない）`));
     if (src.info.capabilities && !/\b(Update|Editing)\b/i.test(src.info.capabilities)) src.problems.push(badP(`このテーブルは編集できない設定（capabilities: ${src.info.capabilities}）。サービスで「作成・更新・削除」を許す`));
-    const rows = await queryAll(src, "1=1");
+    const rows = await queryFeatures(src, "1=1");
     let inWhere = null;
     if (src.where) {
       try { inWhere = new Set(await queryIds(src, src.where)); }
       catch (e) { src.problems.push(warnP(`where「${src.where}」で絞り込めない（${e.message}）`)); }
     }
-    src.records = rows.map((a) => ({ src, oid: attr(a, src.oidField), a, out: inWhere ? !inWhere.has(attr(a, src.oidField)) : false }));
+    src.records = rows.map(({ attributes: a = {}, geometry: g = null }) => ({ src, oid: attr(a, src.oidField), a, g, out: inWhere ? !inWhere.has(attr(a, src.oidField)) : false }));
   } catch (e) {
     src.error = e.message;
   }
@@ -1287,8 +1382,23 @@ function relink() {
     const names = new Set([plain(r.v.name), plain(r.v.id)].filter(Boolean));
     r.v.aliases = S.aliases.filter((a) => names.has(plain(aliasSat(a))));
     r.v.quotas = quotasOf(r.v);
+    r.v.system = systemOf(r);
+    // 使う地上局: 衛星の行があればその行だけ、なければシステムの行（stations.py の links_of）。
+    r.v.ownStations = S.stationLinks.filter((l) => r.v.satId && keyOf(linkGet(l, "satellite")) === keyOf(r.v.satId));
+    r.v.stationLinks = r.v.ownStations.length ? r.v.ownStations : linksOfSystem(r.v.system);
   }
 }
+/** 衛星の発注先のシステム（route.py の system_of_satellite: 衛星カタログの衛星システム、なければ requestExports の satellites・series）。なければ空。 */
+function systemOf(rec) {
+  const v = rec.v, rules = S.cfg.systemRules, own = plain(get(rec, "system"));
+  if (own) return (rules.find((s) => plain(s.system) === own) || { system: "" }).system;
+  const named = (names, ...values) => names.some((n) => plain(n) && values.some((x) => plain(x) === plain(n)));
+  const kinds = [...modeKinds(v), kindOf(v.kind)];
+  const found = rules.find((s) => (!s.kinds.length || named(s.kinds, ...kinds)) && (named(s.satellites, v.name, v.id, ...v.aliases.flatMap((a) => aliasesOf(aliasText(a)))) || named(s.series, v.series)));
+  return found ? found.system : "";
+}
+/** システムの行（衛星の行ではないもの）。 */
+const linksOfSystem = (system) => (plain(system) ? S.stationLinks.filter((l) => !text(linkGet(l, "satellite")) && plain(linkGet(l, "system")) === plain(system)) : []);
 /** 衛星が使うセンサーの名前（書かれたとおり）。 */
 function sensorShown(v) {
   const t = v.modes.find((m) => !m.inline), f = v.modes.find((m) => m.inline);
@@ -1324,6 +1434,7 @@ function buildLists() {
     modes: uniq(S.modes.map(modeName)),
     systems: uniq([...(S.cfg ? S.cfg.systems : []), ...S.sats.map((r) => text(get(r, "system")))]),
     satNames: uniq(S.sats.map((r) => r.v.name)),
+    stepNames: uniq(S.steps.map((r) => text(get(r, "name")))),
   };
   for (const [id, values] of Object.entries(lists)) box.append(el("datalist", { id: `list-${id}` }, values.map((v) => el("option", { value: v }))));
 }
@@ -1385,7 +1496,7 @@ const unitOf = (info, src) => (info.unit === "swath" ? src.swathUnit : info.unit
  * 元の値の文字のまま触らなければ「変更なし」（書き込まない）。
  */
 function fieldInput(src, f, value, opt = {}) {
-  const coded = f.domain && f.domain.type === "codedValue" && Array.isArray(f.domain.codedValues) ? f.domain.codedValues : null;
+  const coded = opt.choices || (f.domain && f.domain.type === "codedValue" && Array.isArray(f.domain.codedValues) ? f.domain.codedValues : null);
   const numeric = INT_TYPES.has(f.type) || REAL_TYPES.has(f.type);
   let input, initial, current, read;
   if (opt.bool) {
@@ -1415,7 +1526,7 @@ function fieldInput(src, f, value, opt = {}) {
     current = () => boxes.filter((b) => b.box.checked && !b.fixed).map((b) => b.x.value).join(",");
     read = () => (f.length && current().length > f.length ? { error: `${f.length} 文字まで` } : { value: current() || null });
   } else if (coded) {
-    input = el("select", {}, el("option", { value: "", text: "（空）" }), coded.map((c) => el("option", { value: jsString(c.code), text: `${c.name}${jsString(c.code) !== c.name ? `（${c.code}）` : ""}` })));
+    input = el("select", {}, el("option", { value: "", text: opt.blank || "（空）" }), coded.map((c) => el("option", { value: jsString(c.code), text: c.text || `${c.name}${jsString(c.code) !== c.name ? `（${c.code}）` : ""}` })));
     if (value !== null && value !== undefined && !coded.some((c) => jsString(c.code) === jsString(value))) input.append(el("option", { value: jsString(value), text: `${value}（一覧にない値）` }));
     input.value = jsString(value);
     current = () => input.value;
@@ -1547,6 +1658,8 @@ function renderSide() {
   $("btnReload").disabled = !S.cfg || S.loading;
   $("btnAdd").disabled = !ready || !S.cfg.sats.some((s) => s.info && !s.error);
   $("btnOrphans").disabled = !ready;
+  $("stationBar").classList.toggle("hidden", !(ready && S.cfg.stations.length));
+  $("btnSteps").classList.toggle("hidden", !(ready && S.cfg.steps.length));
   if (!S.cfg) return list.append(el("p", { class: "empty", style: "padding: 8px 12px", text: "設定ファイルを開くと衛星の一覧が出る" }));
   if (S.loading) return list.append(el("p", { class: "empty spin", style: "padding: 8px 12px", text: "読み込み中" }));
   const words = S.filter.toLowerCase().split(/\s+/).filter(Boolean);
@@ -1556,9 +1669,13 @@ function renderSide() {
     return words.every((w) => hay.includes(w));
   };
   const orphans = orphanRows();
-  const n = orphans.modes.length + orphans.links.length + orphans.aliases.length + orphans.quotas.length;
+  const n = Object.values(orphans).reduce((sum, rows) => sum + rows.length, 0);
   $("btnOrphans").textContent = n ? `つながりのない行（${n}）` : "つながりのない行";
   $("btnOrphans").classList.toggle("current", Boolean(S.sel && S.sel.kind === "orphans"));
+  $("btnStations").textContent = `地上局（${S.stations.length}）`;
+  $("btnSteps").textContent = `処理の工程（${S.steps.length}）`;
+  $("btnStations").classList.toggle("current", Boolean(S.sel && S.sel.kind === "stations"));
+  $("btnSteps").classList.toggle("current", Boolean(S.sel && S.sel.kind === "steps"));
   for (const src of S.cfg.sats) {
     const recs = src.records.filter(hit).sort((a, b) => natural.compare(a.v.name, b.v.name) || natural.compare(a.v.mode, b.v.mode));
     if (S.cfg.sats.length > 1 || src.error) list.append(el("h2", { text: `${src.label}（${src.records.length}）` }));
@@ -1580,6 +1697,10 @@ function satItem(r) {
   if (nModes) tags.push(el("span", { class: "tag on", text: `モード ${nModes}${v.linked ? "（紐付け）" : ""}` }));
   if (v.aliases.length) tags.push(el("span", { class: "tag on", text: `別名 ${v.aliases.reduce((s, a) => s + aliasesOf(aliasText(a)).length, 0)}` }));
   if (v.quotas.length) tags.push(el("span", { class: "tag on", text: `年間上限 ${v.quotas.length}` }));
+  if (stationTable() && stationLinkTable()) {
+    if (v.ownStations.length) tags.push(el("span", { class: "tag on", text: `地上局 ${v.ownStations.length}（この衛星だけ）` }));
+    else if (!v.stationLinks.length) tags.push(el("span", { class: "tag warn", text: "地上局なし" }));
+  }
   if (v.check.empty) tags.push(el("span", { class: "tag bad", text: "TLE なし" }));
   else if (v.check.errors.length) tags.push(el("span", { class: "tag bad", text: "TLE 不正" }));
   else if (isNum(v.check.epoch)) {
@@ -1619,6 +1740,8 @@ function renderMain() {
   if (S.sel.kind === "sat") return page.append(...satPage(S.sel.rec));
   if (S.sel.kind === "new") return page.append(...newSatPage(S.sel.src, S.sel.start));
   if (S.sel.kind === "orphans") return page.append(...orphansPage());
+  if (S.sel.kind === "stations") return page.append(...stationsPage());
+  if (S.sel.kind === "steps") return page.append(...stepsPage());
 }
 function welcome() {
   const last = (() => { try { return JSON.parse(store.get(STORE_LAST) || "null"); } catch (e) { return null; } })();
@@ -1641,7 +1764,7 @@ function overview(all) {
   if (cfgProblems.length) box.append(el("div", { class: `box ${cfgProblems.some((p) => p.level === "bad") ? "bad" : "warn"}` }, el("b", { text: "設定ファイル" }), el("ul", {}, cfgProblems.map((p) => el("li", { text: p.text })))));
   for (const src of all) { const p = srcProblems(src); if (p) box.append(p); }
   const rows = all.map((src) => el("tr", {},
-    el("td", { text: { sat: "衛星", sensor: "センサーモード", link: "モードの紐付け", alias: "別名", quota: "年間撮像上限" }[src.kind] }),
+    el("td", { text: { sat: "衛星", sensor: "センサーモード", link: "モードの紐付け", alias: "別名", quota: "年間撮像上限", station: "地上局", stationLink: "地上局の紐付け", step: "処理の工程" }[src.kind] }),
     el("td", { text: src.label }),
     el("td", { text: src.error ? "読み込めない" : `${src.records.length} 行${src.where ? `（where に合うのは ${src.records.filter((r) => !r.out).length}）` : ""}` }),
     el("td", {}, el("code", { text: src.shownUrl }))));
@@ -1793,9 +1916,11 @@ function satPage(rec) {
       el("button", { type: "button", class: "danger", text: "この衛星を削除…", onclick: () => deleteSatellite(rec) })))));
   const same = v.satId ? S.sats.filter((r) => keyOf(r.v.satId) === keyOf(v.satId) && !rowsOfSat(rec).includes(r)) : [];
   if (same.length) out.push(el("div", { class: "box bad" }, el("b", { text: `衛星 ID「${v.satId}」がほかの衛星（${satNames(same)}）と同じ` }),
-    el("p", { text: "行をコピーすると番号も写る。同じままだと、モードの紐付けが両方の衛星に効く。" }),
+    el("p", { text: "行をコピーすると番号も写る。同じままだと、モードと地上局の紐付けが両方の衛星に効く。" }),
     el("button", { type: "button", text: "この衛星に新しい番号を振る…", onclick: () => renumberSatellite(rec) })));
-  out.push(sensorCard(rec), aliasCard(rec));
+  out.push(sensorCard(rec));
+  if (S.cfg.stationLinks.length) out.push(stationCard(rec));
+  out.push(aliasCard(rec));
   if (S.cfg.quotas.length) out.push(quotaCard(rec));
   return out;
 }
@@ -1812,7 +1937,7 @@ function newSatPage(src, start) {
   form.copyOf = copyOf;
   S.form = form;
   out.push(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: "衛星" }), el("span", { class: "sub", text: "保存するとセンサーモードと別名も足せる" })),
-    el("div", { class: "body" }, form.node, copyOf ? el("p", { class: "note", text: `モードの紐付けも「${copyOf.v.name}」から写す（${satModes(copyOf.v).join("・")}）` }) : null, src.where ? el("p", { class: "note", text: `where（${src.where}）の値は最初から入れてある（プラグインが使う行になるように）` }) : null,
+    el("div", { class: "body" }, form.node, copyOf ? el("p", { class: "note", text: `「${copyOf.v.name}」から${[copiesModes(copyOf) ? `モードの紐付け（${satModes(copyOf.v).join("・")}）` : "", copyOf.v.ownStations.length ? `下ろせる地上局（${copyOf.v.ownStations.map(linkStation).join("・")}）` : ""].filter(Boolean).join("と")}も写す` }) : null, src.where ? el("p", { class: "note", text: `where（${src.where}）の値は最初から入れてある（プラグインが使う行になるように）` }) : null,
       el("div", { class: "bar" }, el("button", { type: "button", class: "primary", text: "追加", onclick: () => saveSatellite(form) }),
         el("button", { type: "button", text: "やめる", onclick: () => { S.form = null; select(null); } })))));
   return out;
@@ -1826,9 +1951,11 @@ function duplicate(rec) {
   delete start[src.oidField];
   for (const f of Object.values(trackedFields(src))) delete start[f.name];
   if (src.info.globalIdField) delete start[src.info.globalIdField];
-  // 紐付けのある衛星は、同じモードに紐付ける（センサー名だけでは同じモードにならない）。
-  select({ kind: "new", src, start, copyOf: rec.v.linked && canLink(rec) ? rec : null });
+  // 紐付けのある衛星は、同じモードに紐付ける（センサー名だけでは同じモードにならない）。この衛星だけの地上局も同じに。
+  select({ kind: "new", src, start, copyOf: copiesModes(rec) || (rec.v.ownStations.length && roleField(src, "satId")) ? rec : null });
 }
+/** 複製するとモードの紐付けも写す衛星か。 */
+const copiesModes = (rec) => rec.v.linked && canLink(rec);
 
 /** 衛星を保存（新しい行なら追加）。名前・ID を変えたら別名の衛星名（と衛星名で書いた年間撮像上限のセンサー）も合わせる。 */
 async function saveSatellite(form) {
@@ -1870,7 +1997,7 @@ async function saveSatellite(form) {
   }
   const chosen = follow.filter((f, i) => checks[i].checked);
   const copyOf = form.copyOf;
-  try { requireUser([src, ...(copyOf ? linkSources(copyOf, copyOf.v.modes) : []), ...chosen.flatMap((f) => f.rows.map((r) => r.src))]); } catch (e) { return status(e.message, "bad"); }
+  try { requireUser([src, ...(copyOf && copiesModes(copyOf) ? linkSources(copyOf, copyOf.v.modes) : []), ...(copyOf && copyOf.v.ownStations.length ? [stationLinkTable()] : []), ...chosen.flatMap((f) => f.rows.map((r) => r.src))]); } catch (e) { return status(e.message, "bad"); }
   let wrote = false, select_ = () => (rec ? findSel(rec) : null);
   try {
     if (rec) {
@@ -1898,8 +2025,17 @@ async function saveSatellite(form) {
       select_ = () => findSel({ src, oid });
       const rows = [...peers, { src, oid, v: view }];
       if (idField) await ensureIds("satId", [rows]);
-      if (copyOf && !peers.length) await saveLinks({ src, oid, v: view }, copyOf.v.modes, usualMode(copyOf.v), rows);
-      status(`追加した（${view.name || "名前なし"}${copyOf && !peers.length ? `。「${copyOf.v.name}」と同じモードに紐付け` : ""}）`);
+      const copied = [];
+      if (copyOf && !peers.length && copiesModes(copyOf)) {
+        await saveLinks({ src, oid, v: view }, copyOf.v.modes, usualMode(copyOf.v), rows);
+        copied.push("モードに紐付け");
+      }
+      if (copyOf && !peers.length && copyOf.v.ownStations.length) {
+        const [satId] = await ensureIds("satId", [rows]);
+        await saveStationLinks({ satellite: satId }, copyOf.v.ownStations.map((l) => ({ ...Object.fromEntries(LINK_VALUES.map((role) => [role, linkGet(l, role) ?? null])), station: text(linkGet(l, "station")) })));
+        copied.push("地上局");
+      }
+      status(`追加した（${view.name || "名前なし"}${copied.length ? `。「${copyOf.v.name}」と同じ${copied.join("・")}` : ""}）`);
     }
   } catch (e) {
     status(e.message, "bad");
@@ -1915,7 +2051,7 @@ async function saveSatellite(form) {
  */
 async function resolveConflict(src, loaded, latest) {
   const skip = new Set(Object.values(trackedFields(src)).map((f) => f.name.toLowerCase()));
-  for (const role of Object.keys(ID_KINDS)) if (src.fields[role]) skip.add(src.fields[role].toLowerCase()); // 番号が振られただけ
+  for (const [name, kind] of Object.entries(ID_KINDS)) if (kind.sources().includes(src)) skip.add(jsString(src.fields[kind.role || name]).toLowerCase()); // 番号が振られただけ
   const efi = isObj(src.info.editFieldsInfo) ? src.info.editFieldsInfo : {};
   for (const k of ["creationDateField", "creatorField", "editDateField", "editorField"]) if (efi[k]) skip.add(efi[k].toLowerCase());
   const differ = [];
@@ -1946,13 +2082,16 @@ async function deleteSatellite(rec) {
   const tableModes = v.modes.filter((m) => !m.inline);
   const modes = tableModes.filter((m) => !modeUsers(m, rec).length), shared = tableModes.filter((m) => !modes.includes(m));
   // 紐付けは衛星 ID で: 同じ衛星のほかの行（モードごとに分けた行）が残るなら残す。
-  const links = S.sats.some((r) => r !== rec && keyOf(r.v.satId) === keyOf(v.satId)) ? [] : v.links;
+  const alone = !S.sats.some((r) => r !== rec && keyOf(r.v.satId) === keyOf(v.satId));
+  const links = alone ? v.links : [], stationLinks = alone ? v.ownStations : [], steps = alone && v.satId ? S.steps.filter((r) => keyOf(get(r, "satellite")) === keyOf(v.satId)) : [];
   const names = (ms) => ms.map((m) => modeName(m) || "モード名なし").join("・");
   const delAliases = [], keepAliases = [];
   for (const r of v.aliases) (nameOwners(plain(aliasSat(r)), rec).length ? keepAliases : delAliases).push(r);
   const lines = [el("li", {}, el("b", { text: `衛星「${v.name}」` }), v.mode ? `（モード ${v.mode}）` : "", `（${rec.src.label}）`)];
   if (modes.length) lines.push(el("li", { text: `センサーモード ${modes.length} 件（センサー「${[...new Set(modes.map(modeSensor))].join("・")}」: ${names(modes)}）` }));
   if (links.length) lines.push(el("li", { text: `モードの紐付け ${links.length} 行` }));
+  if (stationLinks.length) lines.push(el("li", { text: `下ろせる地上局の紐付け ${stationLinks.length} 行（${stationLinks.map(linkStation).join("・")}）` }));
+  if (steps.length) lines.push(el("li", { text: `この衛星だけの処理の工程 ${steps.length} 行（${steps.map((r) => text(get(r, "name"))).join("・")}）` }));
   if (shared.length) lines.push(el("li", { class: "note", text: `モード「${names(shared)}」はほかの衛星（${satNames(shared.flatMap((m) => modeUsers(m, rec)))}）も使うので残す` }));
   if (v.modes.some((m) => m.inline)) lines.push(el("li", { class: "note", text: "設定ファイルに書かれたモードは消さない（設定ファイルで）" }));
   if (delAliases.length) lines.push(el("li", { text: `別名 ${delAliases.length} 行（${delAliases.map(aliasText).join("・")}）` }));
@@ -1966,6 +2105,11 @@ async function deleteSatellite(rec) {
     if (links.length) {
       await applyEdits(links[0].src, { deletes: links.map((l) => l.oid) });
       done.push(`モードの紐付け ${links.length} 行`);
+    }
+    for (const [rows, what] of [[stationLinks, "下ろせる地上局の紐付け"], [steps, "処理の工程"]]) {
+      if (!rows.length) continue;
+      await applyEdits(rows[0].src, { deletes: rows.map((r) => r.oid) });
+      done.push(`${what} ${rows.length} 行`);
     }
     if (modes.length) {
       await removeModes(modes);
@@ -2072,23 +2216,26 @@ function wouldUse(sensorName) {
   return S.sats.filter((r) => !r.v.linked && sensorKeyOf(r.v, keys) === k);
 }
 
-// ---- 変わらない番号（衛星 ID・モード ID）と、衛星とモードの紐付け（satelliteModes）
+// ---- 変わらない番号（衛星 ID・モード ID・地上局 ID・工程 ID）と、衛星とモードの紐付け（satelliteModes）
 
-/** 番号の形（tools/arcgis/assign_ids.py と同じ）。 */
+/**
+ * 番号の形（tools/arcgis/assign_ids.py と同じ）。sources: 番号を持つ表、role: その表での役割（書かなければキーと同じ）、
+ * uses: その番号でものを指す表と、番号の入る役割。
+ */
 const ID_KINDS = {
-  satId: { prefix: "SAT-", label: "衛星 ID", column: "SAT_ID", sources: () => S.cfg.sats },
-  modeId: { prefix: "MODE-", label: "モード ID", column: "MODE_ID", sources: () => S.cfg.sensors },
+  satId: { prefix: "SAT-", label: "衛星 ID", column: "SAT_ID", sources: () => S.cfg.sats, uses: () => [...S.cfg.links, ...S.cfg.stationLinks, ...S.cfg.steps].map((t) => [t, "satellite"]) },
+  modeId: { prefix: "MODE-", label: "モード ID", column: "MODE_ID", sources: () => S.cfg.sensors, uses: () => S.cfg.links.map((t) => [t, "mode"]) },
+  stationId: { role: "id", prefix: "GS-", label: "地上局 ID", column: "STATION_ID", sources: () => S.cfg.stations, uses: () => [...S.cfg.stationLinks, ...S.cfg.steps].map((t) => [t, "station"]) },
+  stepId: { role: "id", prefix: "STEP-", label: "工程 ID", column: "STEP_ID", sources: () => S.cfg.steps, uses: () => [] },
 };
-/** 紐付けの行でその番号を持つ属性の役割。 */
-const LINK_ROLES = { satId: "satellite", modeId: "mode" };
 const ID_DIGITS = 6;
 /**
- * 番号（role: satId・modeId）を返す。なければ振って保存する。things は「同じものの行」の並び（モードごとに行を分けた衛星は
+ * 番号（name: ID_KINDS のキー）を返す。なければ振って保存する。things は「同じものの行」の並び（モードごとに行を分けた衛星は
  * その行すべてで 1 つ）で、返すのは同じ順の番号。はじめに空のまま更新して、データベースの属性ルール（assign_ids.py）に振ってもらう。
  * ルールがなければ、いちばん大きい番号の次を書き、ほかの人が同時に振った番号と重なったら OBJECTID の大きいほうが次の番号にする。
  */
-async function ensureIds(role, things) {
-  const kind = ID_KINDS[role], rows = things.flat(), now = new Map();
+async function ensureIds(name, things) {
+  const kind = ID_KINDS[name], role = kind.role || name, rows = things.flat(), now = new Map();
   for (const src of new Set(rows.map((r) => r.src))) if (!roleField(src, role)) throw new EsriError(`${src.label} に${kind.label}の列（${src.fields[role] || `${kind.column}、設定ファイルの fields.${role}`}）がない`);
   const bySource = (list) => [...new Set(list.map((r) => r.src))].map((src) => [src, list.filter((r) => r.src === src)]);
   const read = async (list) => {
@@ -2123,8 +2270,9 @@ async function ensureIds(role, things) {
   };
   for (let round = 0; blank.length; round++) {
     if (round > 4) throw new EsriError(`${kind.label}を振れない（ほかの人が同時に振っている）。少し待ってもう一度`);
-    // 紐付けの行に残っている番号も使ったものとして数える（消えた衛星・モードの番号を、別のものに付けない）。
-    const link = linkTable(), linked = link ? (await queryAll(link, "1=1")).map((a) => text(attr(a, link.fields[LINK_ROLES[role]])).toUpperCase()) : [];
+    // 紐付けなどの行に残っている番号も使ったものとして数える（消えた衛星・モード・地上局の番号を、別のものに付けない）。
+    const linked = [];
+    for (const [t, use] of kind.uses()) if (t.info && !t.error && roleField(t, use)) linked.push(...(await queryAll(t, "1=1")).map((a) => text(attr(a, t.fields[use])).toUpperCase()));
     const taken = [...(await all()).map((x) => x.id), ...linked].map((id) => (id.startsWith(kind.prefix) && /^\d+$/.test(id.slice(kind.prefix.length)) ? Number(id.slice(kind.prefix.length)) : 0));
     const largest = taken.reduce((a, b) => Math.max(a, b), 0);
     await write(new Map(blank.map((t, i) => [t[0], `${kind.prefix}${pad(largest + 1 + i, ID_DIGITS)}`])));
@@ -2141,7 +2289,7 @@ async function ensureIds(role, things) {
 /** この衛星の SAT_ID（なければ振って保存する）。紐付けの表で衛星を指すときは、いつもこれで番号を取る。 */
 async function satIdOf(rec) { return (await ensureIds("satId", [rowsOfSat(rec)]))[0]; }
 async function renumberSatellite(rec) {
-  const ok = await confirmBox("衛星 ID の振り直し", [el("p", { text: `衛星「${rec.v.name}」に新しい衛星 ID を振る。いまの番号「${rec.v.satId}」はほかの衛星に残り、紐付けの行もそちらに付く。「${rec.v.name}」のモードは、振り直してから紐付け直す。` })], "振り直す");
+  const ok = await confirmBox("衛星 ID の振り直し", [el("p", { text: `衛星「${rec.v.name}」に新しい衛星 ID を振る。いまの番号「${rec.v.satId}」はほかの衛星に残り、紐付けの行もそちらに付く。「${rec.v.name}」のモード・下ろせる地上局・この衛星だけの工程は、振り直してから入れ直す。` })], "振り直す");
   if (!ok) return;
   try {
     requireUser([rec.src]);
@@ -2781,6 +2929,368 @@ async function deleteQuota(rec, q) {
   await loadAll(() => (rec ? findSel(rec) : S.sel));
 }
 
+// ---- 地上局・下ろせる衛星とシステム・処理の工程（groundStations、mikage/core/plan/stations.py）
+
+/** 読めていて、その役割の列がある表（なければ null）。 */
+const usableTable = (srcs, ...roles) => srcs.find((s) => s.info && !s.error && roles.every((r) => roleField(s, r))) || null;
+const stationTable = () => usableTable(S.cfg.stations, "id");
+const stationLinkTable = () => usableTable(S.cfg.stationLinks, "station", "satellite", "system");
+const stepTable = () => usableTable(S.cfg.steps, "name", "typical");
+/** 地上局の紐付けの行のうち、入力する値の役割。 */
+const LINK_VALUES = ["receive", "wait", "waitLong", "note"];
+const stationId = (r) => text(get(r, "id"));
+const stationName = (r) => text(get(r, "name")) || stationId(r) || "（名前なし）";
+const byStationName = (a, b) => natural.compare(stationName(a), stationName(b));
+/** 番号の指す地上局・衛星の名前（なければ番号と、そのわけ）。 */
+function stationOfId(id) {
+  const r = S.stations.find((x) => stationId(x) && keyOf(stationId(x)) === keyOf(id));
+  return r ? stationName(r) : `${text(id) || "（空）"}（この地上局 ID の地上局がない）`;
+}
+function satOfId(id) {
+  if (!text(id)) return "";
+  const sats = S.sats.filter((r) => keyOf(r.v.satId) === keyOf(id));
+  return sats.length ? satNames(sats) : `${text(id)}（この衛星 ID の衛星がない）`;
+}
+const linkStation = (l) => stationOfId(linkGet(l, "station"));
+const minutesText = (v) => (text(v) ? `${text(v)} 分` : "");
+/** 「08:00」を分に（24:00 まで。util.py の clock_minutes）。読めなければ null。 */
+function clockMinutes(v) {
+  const m = text(v).normalize("NFKC").match(/^(\d{1,2})\s*[:時]\s*(\d{1,2})?\s*分?$/);
+  const n = m ? Number(m[1]) * 60 + Number(m[2] || 0) : NaN;
+  return m && Number(m[2] || 0) < 60 && n <= 1440 ? n : null;
+}
+const clockText = (n) => `${pad(Math.floor(n / 60))}:${pad(n % 60)}`;
+/** 設定ファイルのシステムと、紐付けの行にだけあるシステム。 */
+function stationSystems() {
+  const out = [...S.cfg.systems];
+  for (const l of S.stationLinks) { const s = text(linkGet(l, "system")); if (s && !text(linkGet(l, "satellite")) && !out.some((x) => plain(x) === plain(s))) out.push(s); }
+  return out;
+}
+/** 読めない・編集できない表の知らせ（カードの中に）。 */
+const tableTroubles = (srcs) => srcs.filter((t) => t.error || t.problems.some((x) => x.level === "bad")).map(srcProblems);
+
+/** 地上局の並びの表（受信の分・TLE のないときの撮像から受信までの分・メモ）。 */
+function linksTable(links, waits) {
+  const cols = [["地上局", linkStation], ["受信", (l) => minutesText(linkGet(l, "receive"))],
+    ...(waits ? [["撮像から受信まで", (l) => (text(linkGet(l, "wait")) ? `${minutesText(linkGet(l, "wait"))}${text(linkGet(l, "waitLong")) ? `（長め ${minutesText(linkGet(l, "waitLong"))}）` : ""}` : "（なし）")]] : []),
+    ["メモ", (l) => text(linkGet(l, "note"))]];
+  return el("table", { class: "list" }, el("tr", {}, cols.map(([t]) => el("th", { text: t }))),
+    links.map((l) => el("tr", {}, cols.map(([, of]) => el("td", { text: of(l) })))));
+}
+/** 衛星の「下ろせる地上局」: この衛星だけの行、なければシステムの行。 */
+function stationCard(rec) {
+  const v = rec.v, own = v.ownStations.length > 0, body = el("div", { class: "body" });
+  const how = own ? "この衛星だけの地上局" : v.stationLinks.length ? `システム「${v.system}」の地上局（このシステムの衛星に共通）` : "";
+  const card = el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: "下ろせる地上局" }), el("span", { class: "sub", text: how })), body);
+  body.append(...tableTroubles([...S.cfg.stations, ...S.cfg.stationLinks]));
+  if (!v.stationLinks.length) body.append(el("p", { class: "empty", text: `下ろせる地上局なし（${v.system ? `この衛星にも、システム「${v.system}」にもない` : "この衛星にはなく、発注先のシステムも決まっていない"}）。入手時間の試算では、登録の見込みが出ない` }));
+  else {
+    body.append(linksTable(v.stationLinks, v.check.empty));
+    if (v.check.empty && v.stationLinks.some((l) => !text(linkGet(l, "wait")))) body.append(el("p", { class: "note", text: "TLE がないので通過を計算できない。撮像から受信までの分を入れると、撮像からの時間で試算できる（なければ、受信から登録までの時間だけ）" }));
+  }
+  if (!stationTable() || !stationLinkTable()) return card;
+  const bar = [];
+  if (roleField(rec.src, "satId")) {
+    bar.push(el("button", { type: "button", text: own ? "地上局を選ぶ…" : "この衛星だけ地上局を選ぶ…", onclick: () => pickStations({ rec }) }));
+    if (own) bar.push(el("button", { type: "button", text: "システムと同じに戻す…", onclick: () => dropOwnStations(rec) }));
+  } else body.append(el("p", { class: "note", text: "衛星ごとに地上局を選ぶには、衛星カタログの衛星 ID（fields.satId）とその列が要る" }));
+  if (!own && v.system) bar.push(el("button", { type: "button", text: `システム「${v.system}」の地上局を選ぶ…`, onclick: () => pickStations({ system: v.system, rec }) }));
+  if (bar.length) body.append(el("div", { class: "bar" }, bar));
+  return card;
+}
+/** 衛星（rec だけ）かシステム（system）の、下ろせる地上局を選ぶ。 */
+async function pickStations({ rec = null, system = "" }) {
+  const t = stationLinkTable(), v = rec ? rec.v : null, own = system ? linksOfSystem(system) : v.ownStations;
+  // はじめて選ぶ衛星は、いま使っているシステムの地上局から。
+  const start = own.length || system ? own : v.stationLinks;
+  const members = system ? S.sats.filter((r) => plain(r.v.system) === plain(system)) : rowsOfSat(rec);
+  const waits = members.some((r) => r.v.check.empty) || start.some((l) => text(linkGet(l, "wait")) || text(linkGet(l, "waitLong")));
+  const cols = [["receive", "受信（分）"], ...(waits ? [["wait", "撮像から受信まで（分）"], ["waitLong", "同じく長め（分）"]] : []), ["note", "メモ"]].filter(([role]) => roleField(t, role));
+  const rows = [...S.stations].sort(byStationName).map((r) => {
+    const link = start.find((l) => stationId(r) && keyOf(linkGet(l, "station")) === keyOf(stationId(r)));
+    const box = el("input", { type: "checkbox", checked: Boolean(link) });
+    const inputs = cols.map(([role, label]) => {
+      const input = el("input", { type: "text", value: link ? jsString(linkGet(link, role)) : "", inputmode: role === "note" ? undefined : "decimal", style: role === "note" ? undefined : "width: 90px", "aria-label": `${stationName(r)} ${label}` });
+      input.addEventListener("input", () => { box.checked = true; input.classList.remove("invalid"); });
+      return { role, label, input };
+    });
+    return { r, box, inputs };
+  });
+  const who = system ? `システム「${system}」` : `衛星「${v.name}」`;
+  const notes = [system ? `このシステムの衛星（${satNames(members.filter((r) => !r.v.ownStations.length)) || "いまはなし"}）に効く。自分の地上局を選んだ衛星には効かない` : "チェックした地上局だけを使う（システムの地上局は使わなくなる）",
+    "受信: 1 回の受信にかかる分。衛星がこの長さ以上続けて見える回だけを使う"];
+  if (waits) notes.push("撮像から受信まで: TLE のない衛星だけに使う（通過を計算できないため）");
+  let tried = false;
+  const done = await modal(`${who}の下ろせる地上局`, [
+    el("ul", { class: "note" }, notes.map((n) => el("li", { text: n }))),
+    rows.length ? el("div", { style: "max-height: 50vh; overflow: auto" }, el("table", { class: "list" }, el("tr", {}, ["使う", "地上局", ...cols.map((c) => c[1])].map((x) => el("th", { text: x }))),
+      rows.map(({ r, box, inputs }) => el("tr", {}, el("td", {}, box), el("td", {}, stationName(r), r.out ? el("span", { class: "tag warn", text: "where 外" }) : null), inputs.map((i) => el("td", {}, i.input))))))
+      : el("p", { class: "empty", text: "地上局がまだない。左の「地上局」で足してから選ぶ" }),
+  ], [{ label: "やめる", value: null }, ...(rows.length ? [{ label: "保存", value: true, cls: "primary" }] : [])], async () => {
+    const chosen = rows.filter((x) => x.box.checked), errors = [];
+    if (!chosen.length && !system) throw new Error("地上局を 1 つ以上選ぶ（システムの地上局を使うなら「システムと同じに戻す…」）");
+    const values = chosen.map((x) => {
+      const out = {};
+      for (const { role, label, input } of x.inputs) {
+        const s = input.value.trim(), n = Number(s.normalize("NFKC"));
+        const bad = role !== "note" && s && !(Number.isFinite(n) && n >= 0);
+        input.classList.toggle("invalid", Boolean(bad));
+        if (bad) errors.push(`${stationName(x.r)} の${label}: 0 以上の数で入れる`);
+        out[role] = !s ? null : role === "note" ? s : n;
+      }
+      if (out.waitLong && out.waitLong < (out.wait || 0)) errors.push(`${stationName(x.r)}: 撮像から受信までの長めの分は、標準の分以上に`);
+      if (out.waitLong && out.wait === null) errors.push(`${stationName(x.r)}: 撮像から受信までの標準の分も入れる`);
+      return out;
+    });
+    if (errors.length) throw new Error(errors.join("\n"));
+    requireUser([t, ...chosen.filter((x) => !stationId(x.r)).map((x) => x.r.src), ...(system || v.satId ? [] : [rec.src])]);
+    tried = true;
+    const ids = await ensureIds("stationId", chosen.map((x) => [x.r]));
+    await saveStationLinks(system ? { system } : { satellite: await satIdOf(rec) }, values.map((x, i) => ({ ...x, station: ids[i] })));
+    status(`保存した（${who}の下ろせる地上局: ${chosen.map((x) => stationName(x.r)).join("・") || "なし"}）`);
+    return true;
+  });
+  if (done || tried) await loadAll(() => (S.sel && S.sel.kind === "sat" ? findSel(S.sel.rec) : S.sel));
+}
+/** 衛星かシステムの行を wanted（{ station: 地上局 ID, 値の役割… }）だけにする: 足す・直す・消す。wanted にない値の役割はそのまま。 */
+async function saveStationLinks({ satellite = "", system = "" }, wanted) {
+  const t = stationLinkTable(), field = (role) => (roleField(t, role) || {}).name, value = (a, role) => attr(a, field(role));
+  const mine = (a) => (satellite ? keyOf(value(a, "satellite")) === keyOf(satellite) : !text(value(a, "satellite")) && plain(value(a, "system")) === plain(system));
+  const want = new Map(wanted.map((w) => [keyOf(w.station), w])), kept = new Set(), adds = [], updates = [], deletes = [];
+  const values = (w, differs) => Object.fromEntries(LINK_VALUES.filter((r) => field(r) && r in w && differs(r)).map((r) => [field(r), w[r]]));
+  for (const a of (await queryAll(t, "1=1")).filter(mine)) {
+    const k = keyOf(value(a, "station")), w = want.get(k), oid = attr(a, t.oidField);
+    if (!w || kept.has(k)) { deletes.push(oid); continue; }
+    kept.add(k);
+    const changes = values(w, (r) => text(value(a, r)) !== text(w[r]));
+    if (Object.keys(changes).length) updates.push({ [t.oidField]: oid, ...changes });
+  }
+  for (const [k, w] of want) if (!kept.has(k)) adds.push({ ...whereDefaults(t), ...(field("id") ? { [field("id")]: newUuid() } : {}), [field("station")]: w.station, ...(satellite ? { [field("satellite")]: satellite } : { [field("system")]: system }), ...values(w, (r) => w[r] !== null) });
+  await applyEdits(t, { adds, updates, deletes });
+}
+async function dropOwnStations(rec) {
+  const v = rec.v, shared = linksOfSystem(v.system);
+  const ok = await confirmBox("システムと同じに戻す", [el("p", { text: `衛星「${v.name}」だけの地上局 ${v.ownStations.length} 行（${v.ownStations.map(linkStation).join("・")}）を消す。` }),
+    el("div", { class: `box ${shared.length ? "info" : "warn"}`, text: shared.length ? `システム「${v.system}」の地上局を使う: ${shared.map(linkStation).join("・")}` : "システムの地上局がないので、下ろせる地上局がなくなる" })], "戻す");
+  if (!ok) return;
+  try {
+    await applyEdits(v.ownStations[0].src, { deletes: v.ownStations.map((l) => l.oid) });
+    status(`戻した（衛星「${v.name}」）`);
+  } catch (e) { status(e.message, "bad"); }
+  await loadAll(() => findSel(rec));
+}
+
+function stationsPage() {
+  const t = stationTable(), linked = stationLinkTable();
+  const out = [el("h2", { class: "title", text: "地上局" }),
+    el("p", { class: "help", text: "衛星が画像を下ろす地上局と、システムごとの下ろせる地上局。1 機だけ違う地上局を使う衛星は、その衛星の画面の「下ろせる地上局」で選ぶ。プラグインの「入手時間の試算」と撮像計画の「登録見込み」で使う。" }),
+    ...tableTroubles([...S.cfg.stations, ...S.cfg.stationLinks])];
+  const body = el("div", { class: "body" });
+  out.push(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: `地上局（${S.stations.length}）` })), body));
+  if (!S.stations.length) body.append(el("p", { class: "empty", text: "地上局なし" }));
+  else body.append(el("table", { class: "list" }, el("tr", {}, ["地上局", "地上局 ID", "運用者", "最低仰角", "緯度・経度", "使うシステム・衛星", ""].map((x) => el("th", { text: x }))),
+    [...S.stations].sort(byStationName).map((r) => {
+      const links = S.stationLinks.filter((l) => stationId(r) && keyOf(linkGet(l, "station")) === keyOf(stationId(r)));
+      const twin = stationId(r) && S.stations.some((x) => x !== r && keyOf(stationId(x)) === keyOf(stationId(r)));
+      return el("tr", {}, el("td", { text: stationName(r) }),
+        el("td", {}, stationId(r) || el("span", { class: "note", text: "まだない（選ぶと付く）" }), twin ? el("span", { class: "tag bad", text: "ほかの地上局と同じ番号" }) : null),
+        el("td", { text: text(get(r, "operator")) }), el("td", { text: `${text(get(r, "minElevation")) || PC.stationMinElevation} 度` }),
+        el("td", {}, positionOf(r) ? positionOf(r).map((x) => +x.toFixed(5)).join(", ") : el("span", { class: "tag bad", text: "位置なし（使われない）" })),
+        el("td", { text: links.map((l) => satOfId(linkGet(l, "satellite")) || `システム「${text(linkGet(l, "system"))}」`).join("・") }),
+        el("td", { class: "tools" }, r.out ? el("span", { class: "tag warn", text: "where 外", title: r.src.where }) : null, " ",
+          el("button", { type: "button", class: "small", text: "編集", onclick: () => editStation(r) }), " ",
+          el("button", { type: "button", class: "small danger", text: "削除", onclick: () => deleteStation(r) })));
+    })));
+  if (t) body.append(el("div", { class: "bar" }, el("button", { type: "button", text: "＋ 地上局を追加", onclick: () => editStation(null) })));
+  if (!linked) return out;
+  const sbody = el("div", { class: "body" }), systems = stationSystems();
+  out.push(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: "システムごとの下ろせる地上局" }), el("span", { class: "sub", text: "自分の地上局を選んでいない衛星に効く" })), sbody));
+  if (!systems.length) sbody.append(el("p", { class: "empty", text: "システムなし（設定ファイルの requestExports の system）" }));
+  else sbody.append(el("table", { class: "list" }, el("tr", {}, ["システム", "衛星", "下ろせる地上局", ""].map((x) => el("th", { text: x }))), systems.map((system) => {
+    const links = linksOfSystem(system);
+    return el("tr", {}, el("td", {}, system, S.cfg.systems.includes(system) ? null : el("span", { class: "tag warn", text: "設定ファイルにないシステム" })),
+      el("td", { text: satNames(S.sats.filter((r) => plain(r.v.system) === plain(system) && !r.v.ownStations.length)) }),
+      el("td", { text: links.map((l) => `${linkStation(l)}${text(linkGet(l, "receive")) ? `（受信 ${minutesText(linkGet(l, "receive"))}）` : ""}`).join("・") || "なし" }),
+      el("td", { class: "tools" }, el("button", { type: "button", class: "small", text: "選ぶ…", onclick: () => pickStations({ system }) })));
+  })));
+  const none = S.sats.filter((r) => !r.v.stationLinks.length);
+  if (none.length) sbody.append(el("p", { class: "note", text: `下ろせる地上局のない衛星: ${satNames(none)}` }));
+  return out;
+}
+/** 地上局の [緯度, 経度]（なければ null）。 */
+function positionOf(r) {
+  return r && r.g && isNum(r.g.x) && isNum(r.g.y) ? [r.g.y, r.g.x] : null;
+}
+/** 1 行のフォーム（地上局・工程）: 役割の組ごとの欄と、その他の属性。start の値を入れておく。 */
+function rowForm(src, rec, start, groups, infos, choices = {}) {
+  const box = el("div", {}), items = [], byRole = {};
+  const add = (grid, role, f, info) => {
+    const fi = fieldInput(src, f, attr(start, f.name), { ...info, textarea: false, choices: choices[role], blank: choices[role] ? "（すべて）" : undefined, placeholder: info.fixed ? "保存すると付く" : undefined });
+    grid.append(fi.node);
+    items.push({ info, fi });
+    if (role) byRole[role] = fi;
+  };
+  for (const [legend, roles] of groups) {
+    const grid = el("div", { class: "grid" });
+    for (const role of roles) { const f = roleField(src, role); if (f) add(grid, role, f, infos[role]); }
+    if (grid.children.length) box.append(el("fieldset", {}, el("legend", { text: legend }), grid));
+  }
+  const others = otherFields(src);
+  if (others.length) {
+    const grid = el("div", { class: "grid" });
+    for (const f of others) add(grid, null, f, {});
+    box.append(el("fieldset", {}, el("legend", { text: "その他の属性" }), grid));
+  }
+  return {
+    node: box, byRole,
+    /** いま入っている文字（前後の空白なし、全角の数字は半角に）。 */
+    value: (role) => (byRole[role] ? byRole[role].input.value.normalize("NFKC").trim() : ""),
+    /** { changes: 属性名 → 値（変えたものだけ。新しい行は入れたものすべて）, errors } */
+    read() {
+      const changes = {}, errors = [];
+      for (const { info, fi } of items) {
+        if (rec && !fi.dirty()) continue;
+        const r = fi.read();
+        const bad = r.error || checkRole(info, r.value) || (info.clock && r.value && clockMinutes(r.value) === null ? "08:00 のように入れる（24:00 まで）" : null);
+        fi.err.textContent = bad || "";
+        fi.input.classList.toggle("invalid", Boolean(bad));
+        if (bad) { errors.push(`${info.label || fi.field.alias || fi.field.name}: ${bad}`); continue; }
+        if (!rec && (r.value === null || r.value === "")) continue;
+        changes[fi.field.name] = info.clock && r.value ? clockText(clockMinutes(r.value)) : r.value;
+      }
+      return { changes, errors };
+    },
+  };
+}
+/** フォームの 1 行を保存（rec がなければ追加して番号を振る）。modal の act の返し方で（true: 済んだ、false: 開いたまま、null: 読み直した）。 */
+async function writeRow(src, rec, changes, idName, geometry = null) {
+  requireUser([src]);
+  if (rec) {
+    const latest = await fetchRow(src, rec.oid);
+    if (!latest) throw new Error("この行はほかの人が削除した（閉じて読み直す）");
+    const c = await resolveConflict(src, rec.a, latest);
+    if (c !== true) return c === "reload" ? null : false;
+    await applyEdits(src, { updates: [{ [src.oidField]: rec.oid, ...changes }], geometry });
+    return true;
+  }
+  const r = await applyEdits(src, { adds: [changes], geometry });
+  try { if (roleField(src, "id")) await ensureIds(idName, [[{ src, oid: r.addResults[0].objectId }]]); } catch (e) { status(`追加したが、番号を振れなかった: ${e.message}`, "bad"); }
+  return true;
+}
+async function editStation(r) {
+  const src = r ? r.src : stationTable();
+  const form = rowForm(src, r, r ? r.a : whereDefaults(src), STATION_GROUPS, STATION_INFO);
+  const at = positionOf(r) || ["", ""];
+  const [lat, lon] = at.map((x) => el("input", { type: "text", inputmode: "decimal", value: String(x) }));
+  // 「35.15, 140.3」と貼り付けたら 2 つに分ける。
+  lat.addEventListener("input", () => { const m = lat.value.normalize("NFKC").trim().match(/^(-?\d+(?:\.\d+)?)[\s,、]+(-?\d+(?:\.\d+)?)$/); if (m) { lat.value = m[1]; lon.value = m[2]; } });
+  const done = await modal(r ? "地上局の編集" : "地上局の追加", [form.node,
+    el("fieldset", {}, el("legend", { text: "位置（世界測地系の度。北緯・東経が正）" }), el("div", { class: "grid" }, field2("緯度", lat), field2("経度", lon)), el("p", { class: "note", text: "「35.15, 140.3」のように緯度の欄に貼り付けてもよい" })),
+  ], [{ label: "やめる", value: null }, { label: r ? "保存" : "追加", value: true, cls: "primary" }], async () => {
+    const { changes, errors } = form.read(), name = form.value("name");
+    const [y, x] = [lat, lon].map((i) => (i.value.trim() ? Number(i.value.normalize("NFKC")) : NaN));
+    if (!name) errors.push("地上局名を入れる");
+    if (name && S.stations.some((o) => o !== r && plain(stationName(o)) === plain(name))) errors.push(`地上局「${name}」はもうある`);
+    if (!(Math.abs(y) <= 90)) errors.push("緯度: −90〜90 の数で入れる");
+    if (!(Math.abs(x) <= 180)) errors.push("経度: −180〜180 の数で入れる");
+    if (errors.length) throw new Error(errors.join("\n"));
+    const moved = !positionOf(r) || y !== at[0] || x !== at[1];
+    if (r && !Object.keys(changes).length && !moved) return true;
+    const ok = await writeRow(src, r, changes, "stationId", moved ? { x, y, spatialReference: { wkid: 4326 } } : null);
+    if (ok) status(`${r ? "保存" : "追加"}した（地上局「${name}」）`);
+    return ok;
+  });
+  if (done) await loadAll(() => S.sel);
+}
+/** 地上局を消す: 下ろせる衛星・システムの紐付けと、この地上局だけの工程も。 */
+async function deleteStation(r) {
+  const id = stationId(r), twin = S.stations.some((x) => x !== r && id && keyOf(stationId(x)) === keyOf(id));
+  const of = (rows) => (id && !twin ? rows.filter((x) => keyOf(linkGet(x, "station")) === keyOf(id)) : []), links = of(S.stationLinks), steps = of(S.steps);
+  const ok = await confirmBox("地上局の削除", [el("p", { text: "次を削除する。元に戻せない。" }), el("ul", {}, el("li", {}, el("b", { text: `地上局「${stationName(r)}」` })),
+    links.length ? el("li", { text: `下ろせる地上局の紐付け ${links.length} 行（${links.map((l) => satOfId(linkGet(l, "satellite")) || `システム「${text(linkGet(l, "system"))}」`).join("・")}）` }) : null,
+    steps.length ? el("li", { text: `この地上局だけの処理の工程 ${steps.length} 行（${steps.map((x) => text(get(x, "name"))).join("・")}）` }) : null)], "削除する", true);
+  if (!ok) return;
+  const done = [];
+  try {
+    for (const [rows, what] of [[[r], `地上局「${stationName(r)}」`], [links, `紐付け ${links.length} 行`], [steps, `処理の工程 ${steps.length} 行`]]) {
+      if (!rows.length) continue;
+      await applyEdits(rows[0].src, { deletes: rows.map((x) => x.oid) });
+      done.push(what);
+    }
+    status(`削除した: ${done.join("・")}`);
+  } catch (e) { status(`${done.length ? `削除できたのは ${done.join("・")} まで。` : ""}${e.message}${done.length ? "\n残った行は「つながりのない行」から消せる" : ""}`, "bad"); }
+  await loadAll(() => S.sel);
+}
+
+/** 工程の対象の言葉（空ならすべて）。 */
+function stepTarget(r) {
+  const at = (role) => text(get(r, role));
+  return [satOfId(at("satellite")), at("system") && `システム「${at("system")}」`, at("station") && `${stationOfId(at("station"))}で受信`, at("kind")].filter(Boolean).join("・") || "すべて";
+}
+function stepHours(r) {
+  const [from, to] = ["from", "to"].map((role) => text(get(r, role)));
+  return [yes(get(r, "weekdays")) ? "平日" : "", from || to ? `${from}〜${to}` : ""].filter(Boolean).join(" ") || "24 時間";
+}
+const stepOrder = (a, b) => (Number(get(a, "order")) || 0) - (Number(get(b, "order")) || 0) || natural.compare(text(get(a, "id")), text(get(b, "id")));
+function stepsPage() {
+  const body = el("div", { class: "body" });
+  const out = [el("h2", { class: "title", text: "処理の工程" }),
+    el("p", { class: "help", text: "受信のあと、画像カタログに登録されるまでに通る処理。順番の小さい順に通る。時間は、統計を取って登録した値をそのまま使う。" }), ...tableTroubles(S.cfg.steps),
+    el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: `処理の工程（${S.steps.length}）` })), body)];
+  if (!S.steps.length) body.append(el("p", { class: "empty", text: "工程なし（受信が終わったらすぐ登録とみなす）" }));
+  else body.append(el("table", { class: "list" }, el("tr", {}, ["順番", "工程", "対象", "標準", "長め", "稼働時間", "統計の出典", ""].map((x) => el("th", { text: x }))), [...S.steps].sort(stepOrder).map((r) => {
+    const typical = Number(get(r, "typical")), skipped = text(get(r, "typical")) && typical === 0 && !(Number(get(r, "long")) > 0);
+    return el("tr", {}, el("td", { text: text(get(r, "order")) }), el("td", { text: text(get(r, "name")) || "（名前なし）" }), el("td", { text: stepTarget(r) }),
+      el("td", {}, skipped ? "通らない" : minutesText(get(r, "typical")) || el("span", { class: "tag bad", text: "なし（使われない）" })), el("td", { text: skipped ? "" : minutesText(get(r, "long")) }), el("td", { text: skipped ? "" : stepHours(r) }), el("td", { text: text(get(r, "source")) }),
+      el("td", { class: "tools" }, r.out ? el("span", { class: "tag warn", text: "where 外", title: r.src.where }) : null, " ",
+        el("button", { type: "button", class: "small", text: "編集", onclick: () => editStep(r) }), " ",
+        el("button", { type: "button", class: "small", text: "複製…", title: "対象や時間だけが違う行を足す", onclick: () => editStep(null, r) }), " ",
+        el("button", { type: "button", class: "small danger", text: "削除", onclick: () => deleteRows([r], `処理の工程「${text(get(r, "name"))}」（${stepTarget(r)}）`) })));
+  })));
+  body.append(el("p", { class: "note", text: "同じ工程名の行がいくつか当てはまるときは、対象をいちばん細かく書いた 1 行だけを使う（例: 「検疫」すべて 40 分と、「検疫」システム B 90 分）。その工程を通らない衛星・システムは、同じ工程名で標準 0 分の行を足す。" }));
+  if (stepTable()) body.append(el("div", { class: "bar" }, el("button", { type: "button", text: "＋ 工程を追加", onclick: () => editStep(null) })));
+  return out;
+}
+/** 工程の編集・追加（copy: 写す行）。 */
+async function editStep(r, copy = null) {
+  const src = r ? r.src : copy ? copy.src : stepTable();
+  const start = r ? r.a : { ...whereDefaults(src) };
+  if (copy) for (const role of Object.keys(PC.stepFields)) { const f = roleField(src, role); if (f && role !== "id") start[f.name] = attr(copy.a, f.name); }
+  else if (!r && roleField(src, "order")) start[roleField(src, "order").name] = S.steps.reduce((n, x) => Math.max(n, Number(get(x, "order")) || 0), 0) + 1;
+  // 対象の衛星・地上局は名前で選ぶ。番号がまだないものは、保存のときに振る。
+  const unnumbered = new Map(), seen = new Set();
+  const choice = (idName, rec, id, name) => { const code = id || `new:${unnumbered.size}`; if (!id) unnumbered.set(code, { idName, rec }); return { code, name, text: name }; };
+  const sats = [...S.sats].sort((a, b) => natural.compare(a.v.name, b.v.name)).filter((x) => { const k = `${x.src.id}\n${keyOf(x.v.id)}`; return roleField(x.src, "satId") && !seen.has(k) && seen.add(k); });
+  const plainChoices = (names) => [...new Set(names)].map((n) => ({ code: n, name: n }));
+  const form = rowForm(src, r, start, STEP_GROUPS, STEP_INFO, {
+    satellite: sats.map((x) => choice("satId", x, x.v.satId, x.v.name)), station: [...S.stations].sort(byStationName).map((x) => choice("stationId", x, stationId(x), stationName(x))),
+    system: plainChoices(stationSystems()), kind: plainChoices(S.cfg.kinds),
+  });
+  const targets = ["satellite", "system", "station", "kind"];
+  const done = await modal(r ? "処理の工程の編集" : "処理の工程の追加", [form.node], [{ label: "やめる", value: null }, { label: r ? "保存" : "追加", value: true, cls: "primary" }], async () => {
+    const { changes, errors } = form.read(), name = form.value("name"), [typical, long] = ["typical", "long"].map(form.value);
+    if (!name) errors.push("工程名を入れる");
+    if (!typical) errors.push("標準の分を入れる（通らない工程なら 0）");
+    if (long && Number(long) < Number(typical)) errors.push("長めの分は、標準の分以上に");
+    if (Boolean(form.value("from")) !== Boolean(form.value("to"))) errors.push("稼働時間は、始まりと終わりの両方を入れる");
+    const twin = S.steps.find((x) => x !== r && text(get(x, "name")) === name && targets.every((role) => plain(get(x, role)) === plain(form.value(role))));
+    if (name && twin) errors.push(`同じ対象（${stepTarget(twin)}）の「${name}」の行がもうある（その行を直す）`);
+    if (errors.length) throw new Error(errors.join("\n"));
+    if (r && !Object.keys(changes).length) return true;
+    requireUser([src]);
+    for (const role of ["satellite", "station"]) {
+      const f = roleField(src, role), chosen = f && unnumbered.get(changes[f.name]);
+      if (!chosen) continue;
+      requireUser([chosen.rec.src]);
+      changes[f.name] = (await ensureIds(chosen.idName, [chosen.idName === "satId" ? rowsOfSat(chosen.rec) : [chosen.rec]]))[0];
+    }
+    const ok = await writeRow(src, r, changes, "stepId");
+    if (ok) status(`${r ? "保存" : "追加"}した（処理の工程「${name}」）`);
+    return ok;
+  });
+  if (done) await loadAll(() => S.sel);
+}
+
 // ---- つながりのない行
 
 function orphanRows() {
@@ -2792,12 +3302,18 @@ function orphanRows() {
   const aliases = S.aliases.filter((r) => !names.has(plain(aliasSat(r))));
   const linked = new Set(S.sats.flatMap((r) => r.v.quotas));
   const quotas = S.quotas.filter((q) => !linked.has(q));
-  return { modes, links, aliases, quotas };
+  const stationIds = new Set(S.stations.map((r) => keyOf(get(r, "id"))).filter(Boolean));
+  const lost = (r, role, ids) => Boolean(text(linkGet(r, role))) && !ids.has(keyOf(linkGet(r, role)));
+  // 表を読めていないときは、つながりがないとは言えない。
+  const known = !S.cfg.sats.some((s) => s.error) && !S.cfg.stations.some((s) => s.error);
+  const stationLinks = known ? S.stationLinks.filter((l) => !stationIds.has(keyOf(linkGet(l, "station"))) || lost(l, "satellite", satIds) || (!text(linkGet(l, "satellite")) && !text(linkGet(l, "system")))) : [];
+  const steps = known ? S.steps.filter((r) => lost(r, "satellite", satIds) || lost(r, "station", stationIds)) : [];
+  return { modes, links, aliases, quotas, stationLinks, steps };
 }
 function orphansPage() {
-  const { modes, links, aliases, quotas } = orphanRows();
+  const { modes, links, aliases, quotas, stationLinks, steps } = orphanRows();
   const out = [el("h2", { class: "title", text: "つながりのない行" }),
-    el("p", { class: "help", text: "どの衛星にも使われないセンサーモード、衛星かモードのない紐付け、カタログにない衛星名の別名、どの衛星のセンサーにも合わない年間撮像上限。衛星を消した残り・名前の打ち間違いなど。衛星の名前・センサー名を直すか、ここで消す。" })];
+    el("p", { class: "help", text: "どの衛星にも使われないセンサーモード、衛星かモードのない紐付け、カタログにない衛星名の別名、どの衛星のセンサーにも合わない年間撮像上限、なくなった衛星・地上局を指す地上局の紐付けと処理の工程。衛星を消した残り・名前の打ち間違いなど。衛星の名前・センサー名を直すか、ここで消す。" })];
   const sbody = el("div", { class: "body" });
   out.push(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: `センサーモード（${modes.length}）` })), sbody));
   if (!modes.length) sbody.append(el("p", { class: "empty", text: "なし" }));
@@ -2850,6 +3366,19 @@ function orphansPage() {
       qbody.append(t);
     }
   }
+  for (const [srcs, rows, what, columns] of [
+    [S.cfg.stationLinks, stationLinks, "地上局の紐付け", { 地上局: linkStation, "衛星・システム": (l) => satOfId(linkGet(l, "satellite")) || (text(linkGet(l, "system")) ? `システム「${text(linkGet(l, "system"))}」` : "（どちらも空）") }],
+    [S.cfg.steps, steps, "処理の工程", { 工程: (r) => text(get(r, "name")), 対象: stepTarget }],
+  ]) {
+    if (!srcs.length) continue;
+    const b = el("div", { class: "body" });
+    out.push(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: `${what}（${rows.length}）` })), b));
+    if (!rows.length) { b.append(el("p", { class: "empty", text: "なし" })); continue; }
+    b.append(el("table", { class: "list" }, el("tr", {}, Object.keys(columns).map((t) => el("th", { text: t })), el("th", {})),
+      rows.map((r) => el("tr", {}, Object.values(columns).map((of) => el("td", { text: of(r) })),
+        el("td", { class: "tools" }, r.src.kind === "step" ? [el("button", { type: "button", class: "small", text: "編集", onclick: () => editStep(r) }), " "] : null,
+          el("button", { type: "button", class: "small danger", text: "削除", onclick: () => deleteRows([r], `${what} 1 行`) }))))));
+  }
   return out;
 }
 async function deleteRows(rows, what) {
@@ -2872,10 +3401,12 @@ $("configInput").addEventListener("change", async (e) => {
 $("btnReload").addEventListener("click", async () => {
   if (S.form && S.form.dirty() && !(await discardChanges())) return;
   S.form = null;
-  await loadAll(() => (S.sel && S.sel.kind === "sat" ? findSel(S.sel.rec) : S.sel && S.sel.kind === "orphans" ? S.sel : null));
+  await loadAll(() => (S.sel && S.sel.kind === "sat" ? findSel(S.sel.rec) : S.sel && S.sel.kind !== "new" ? S.sel : null));
 });
 $("btnAdd").addEventListener("click", () => { const s = S.cfg.sats.find((x) => x.info && !x.error); if (s) startNew(s); });
 $("btnOrphans").addEventListener("click", () => select({ kind: "orphans" }));
+$("btnStations").addEventListener("click", () => select({ kind: "stations" }));
+$("btnSteps").addEventListener("click", () => select({ kind: "steps" }));
 $("btnSignIn").addEventListener("click", async () => {
   const roots = signInRoots();
   if (!roots.length) return status("先に設定ファイルを開く（サインイン先は設定ファイルのサービスのサーバー）", "warn");

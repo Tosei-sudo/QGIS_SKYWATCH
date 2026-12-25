@@ -1,5 +1,5 @@
 """
-tools/satellite_editor.html (the satellite, sensor, alias and annual quota table editor)
+tools/satellite_editor.html (the satellite, sensor, alias, annual quota and ground station table editor)
 carries a copy of the plugin's field roles and defaults, and reads the tables
 the way the plugin does. This checks the copy is current and that every role
 has an input.
@@ -19,7 +19,7 @@ BLOCK = re.compile(r'(<script type="application/json" id="plugin-constants">\n)(
 def plugin_constants() -> dict:
     """What the tool needs from the plugin, from the plugin's own definitions."""
     from mikage.core import edit_stamp, sign_in, time_zone
-    from mikage.core.plan import kinds, modes, names, satellites
+    from mikage.core.plan import kinds, modes, names, satellites, stations
     from mikage.core.request import store
 
     return {
@@ -32,6 +32,10 @@ def plugin_constants() -> dict:
         "aliasRoles": list(names.ALIAS_ROLES),
         "quotaRoles": list(store.DEFAULT_QUOTA_FIELDS),
         "quotaFields": dict(store.DEFAULT_QUOTA_FIELDS),
+        "stationFields": dict(stations.DEFAULT_STATION_FIELDS),
+        "stationLinkFields": dict(stations.DEFAULT_STATION_LINK_FIELDS),
+        "stepFields": dict(stations.DEFAULT_STEP_FIELDS),
+        "stationMinElevation": stations.MIN_ELEVATION,
         "editTrackingFields": dict(edit_stamp.DEFAULT_FIELDS),
         "editTrackingUpdateRoles": list(edit_stamp.UPDATE_ROLES),
         "timeZoneSources": list(time_zone.TIME_ZONE_SOURCES),
@@ -60,16 +64,22 @@ def test_constants_match_the_plugin():
 
 
 def test_every_role_has_an_input():
-    from mikage.core.plan import modes, names, satellites
+    from mikage.core.plan import modes, names, satellites, stations
     from mikage.core.request.store import DEFAULT_QUOTA_FIELDS
 
     text = _read()
     for table, roles in (("SAT_INFO", satellites.SATELLITE_ROLES), ("SENSOR_INFO", modes.SENSOR_ROLES), ("ALIAS_INFO", names.ALIAS_ROLES),
-                         ("QUOTA_INFO", DEFAULT_QUOTA_FIELDS)):
+                         ("QUOTA_INFO", DEFAULT_QUOTA_FIELDS), ("STATION_INFO", stations.DEFAULT_STATION_FIELDS),
+                         ("STEP_INFO", stations.DEFAULT_STEP_FIELDS)):
         block = _object(text, table)
         for role in roles:
             assert re.search(rf"\b{role}: \{{ label: ", block), f"{table} に {role} なし"
+    links = re.search(r"const LINK_VALUES = \[(.*?)\];", text).group(1)
+    assert set(re.findall(r'"(\w+)"', links)) == set(stations.DEFAULT_STATION_LINK_FIELDS) - {"id", "station", "satellite", "system"}
     # Every role is placed in a group of the forms (the TLE roles share one box).
+    for groups, roles in (("STATION_GROUPS", stations.DEFAULT_STATION_FIELDS), ("STEP_GROUPS", stations.DEFAULT_STEP_FIELDS)):
+        start = text.index(f"const {groups} = [")
+        assert set(re.findall(r'"([a-zA-Z]+)"', text[start:text.index("];\n", start)])) == set(roles), groups
     groups = text[text.index("const SAT_GROUPS = ["):text.index("const SENSOR_GROUPS = [")]
     for role in satellites.SATELLITE_ROLES:
         assert f'"{"tle" if role.startswith("tle") else role}"' in groups, f"SAT_GROUPS に {role} なし"
@@ -92,6 +102,10 @@ def test_the_number_roles_are_checked_as_numbers():
     for role in ("limit", "startMonth", "initialUsed"):
         m = re.search(rf"\b{role}: \{{[^}}]*\}}", block)
         assert m and "num: true" in m.group(0) and "int: true" in m.group(0), f"QUOTA_INFO.{role} が整数の入力以外"
+    for table, roles in (("STATION_INFO", ("minElevation",)), ("STEP_INFO", ("order", "typical", "long"))):
+        block = _object(text, table)
+        for role in roles:
+            assert "num: true" in re.search(rf"\b{role}: \{{ [^\n]*", block).group(0), f"{table}.{role} が数の入力以外"
 
 
 def test_the_page_loads_nothing_from_outside():
