@@ -24,6 +24,7 @@ from ..util import is_number, is_record, layer_url, words
 from .ai_origin import AiOrigin, origin_of
 from .areas import AreaStoreConfig, area_store_of
 from .candidates import KindCandidate, candidates_of
+from .first_confidence import FirstConfidence, first_confidence_of
 from .parts import PartTableConfig, PartValue, part_table_of, values_of
 from .size_match import DEFAULT_LENGTH_TOLERANCE
 from .taxonomy import DEFAULT_SPEC_FIELDS, SpecField, Taxon, TaxonomyTableConfig, from_kinds, spec_fields_of, taxonomy_of, taxonomy_table_of
@@ -335,6 +336,8 @@ class ObservationVocabulary:
     spec_fields: list[SpecField] = field(default_factory=lambda: list(DEFAULT_SPEC_FIELDS))
     #: Why a thing could not be seen (「不可」), the first offered first.
     unseen_reasons: list[str] = field(default_factory=lambda: list(DEFAULT_UNSEEN_REASONS))
+    #: 確度の初期値 (`defaultConfidence`, first_confidence.py): what a new record's form starts with; 確度なし unless given.
+    first_confidence: FirstConfidence = field(default_factory=FirstConfidence)
 
 
 #: The map's labels of the records (their names, activities…), in points: 12 since tsudo 2026-12-02 (9 before, small).
@@ -375,6 +378,8 @@ class ObservationStoreConfig:
     kinds: Optional[list[str]] = None
     activities: Optional[list[str]] = None
     confidences: Optional[list[ConfidenceLevel]] = None
+    #: 確度の初期値 of this store (`defaultConfidence`); None: the vocabulary's.
+    first_confidence: Optional[FirstConfidence] = None
     areas: Optional[AreaStoreConfig] = None
     taxonomy: Optional[list[Taxon]] = None
     taxonomy_table: Optional[TaxonomyTableConfig] = None
@@ -463,6 +468,7 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
             problems.append(f"{at}.reviews は観測記録とは別のテーブルで指定")
             reviews = None
     levels = confidences_of(value["confidences"], problems, f"{at}.confidences") if "confidences" in value else None
+    first = first_confidence_of(value["defaultConfidence"], problems, f"{at}.defaultConfidence") if "defaultConfidence" in value else None
     areas = area_store_of(value["areas"], problems, f"{at}.areas") if "areas" in value else None
     mapped = dict(DEFAULT_OBSERVATION_FIELDS)
     fields = value.get("fields")
@@ -493,6 +499,7 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
         kinds=kinds or None,
         activities=activities or None,
         confidences=levels,
+        first_confidence=first,
         areas=areas,
         taxonomy=classes or None,
         taxonomy_table=table,
@@ -520,6 +527,8 @@ def vocabulary_of(value: Any, problems: list[str]) -> ObservationVocabulary:
         base.taxonomy = without_activities(base.taxonomy)
     spec_fields = spec_fields_of(value["specFields"], problems, "observationVocabulary.specFields") if "specFields" in value else None
     confidences = confidences_of(value["confidences"], problems, "observationVocabulary.confidences") if "confidences" in value else None
+    first = first_confidence_of(value["defaultConfidence"], problems, "observationVocabulary.defaultConfidence") \
+        if "defaultConfidence" in value else None
     return ObservationVocabulary(
         kinds=list(dict.fromkeys(t.path[0] for t in taxonomy)) if taxonomy else kinds if kinds else base.kinds,
         activities=activities if activities else base.activities,
@@ -529,6 +538,7 @@ def vocabulary_of(value: Any, problems: list[str]) -> ObservationVocabulary:
         match_radius=_match_radius_of(value.get("matchRadius"), "matchRadius" in value, problems),
         length_tolerance=_length_tolerance_of(value.get("lengthTolerance"), "lengthTolerance" in value, problems),
         unseen_reasons=_unseen_reasons_of(value["unseenReasons"], problems) if "unseenReasons" in value else base.unseen_reasons,
+        first_confidence=first if first is not None else base.first_confidence,
     )
 
 

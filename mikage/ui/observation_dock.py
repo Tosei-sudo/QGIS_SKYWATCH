@@ -79,6 +79,7 @@ from .obs_dock.map_input import MapInputPart
 from .obs_dock.outside import OutsidePart
 from .obs_dock.building import BuildingPart
 from .obs_dock.organization import OrganizationPart
+from .obs_dock.first_confidence import FirstConfidencePart
 from .obs_dock.form import FormPart
 from .obs_dock.kind_candidates import KindCandidatesPart
 from .obs_dock.one_thing import OneThingPart
@@ -100,7 +101,7 @@ def read_something(said: Optional[str]) -> bool:
 
 
 class ObservationDock(
-        AiPart, AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, OneThingPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
+        AiPart, AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, FirstConfidencePart, KindCandidatesPart, OneThingPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
         ThingRemovalPart, DraftsPart, ViewPart, InViewPart, OverlayPart, OwnershipPart, LookOnlyPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 

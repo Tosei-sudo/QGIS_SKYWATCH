@@ -39,6 +39,7 @@ from .complex_images import DEFAULT_MODE as DEFAULT_COMPLEX_MODE, complex_images
 from .obs.alerts import AlertSettings, alert_settings_of, level_key_problems, sensor_problems
 from .sources import EsriSource
 from .obs.assignments import assignment_source_of
+from .obs.api import check_first_confidences
 from .obs.glossary import glossary_source_of
 from .image_done import done_source_of
 from .image_reviews import ReviewSource, review_source_of
@@ -546,6 +547,8 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
             m.set_kind(config.satellite_kinds, c.sar_pattern)
     problems.extend(kind_problems(config))
     problems.extend(review_problems(config))
+    # 確度の初期値: of the levels and the kinds of sensors there are.
+    problems.extend(check_first_confidences(config.observation_vocabulary, config.observation_stores, config.satellite_kinds))
     # 画像の評価に出す地域の基準: of named areas there are, by 種類 that can be chosen.
     if config.image_reviews is not None:
         problems.extend(rule_problems(config.image_reviews.areas, named_areas_for(config), "imageReviews.areas"))

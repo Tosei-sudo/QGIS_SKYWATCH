@@ -85,7 +85,8 @@ class FormPart:
         self.measure_note.clear()
         self.measure_note.hide()
         self._class_asked = False
-        # A new record: empty, or (「管理 ▸ 設定」, tsudo 2026-12-02: opt-in) the last record's kind, activity and 確度.
+        # A new record: empty (its 確度 as the settings file says), or (「管理 ▸ 設定」, tsudo 2026-12-02: opt-in) the last
+        # record's kind, activity and 確度.
         carry = obs_prefs.carry_last_values()
         last = self.book.last if carry else FormValues()
         note = known.note if known else ""
@@ -116,7 +117,11 @@ class FormPart:
         self.origin_text.setText(origin)
         for w in (self.origin_label, self.origin_text):
             w.setVisible(bool(origin))
-        self._fill_confidence((known.confidence or "") if known else last.confidence)
+        if known is None and found is None and not last.confidence:
+            # A new record: 確度の初期値 of the settings file (ui/obs_dock/first_confidence.py).
+            self._put_first_confidence()
+        else:
+            self._fill_confidence((known.confidence or "") if known else last.confidence)
         self._fill_level(editing)
         # 可動部: a record's own; a thing carried over from here (継続 in the form), its last values to look at.
         self._open_parts(editing, source)
@@ -986,6 +991,7 @@ class FormPart:
             self.pick_candidate(self.offered[n - 1])
 
     def _fill_confidence(self, value: str) -> None:
+        self._first_put = None
         self.confidence_select.blockSignals(True)
         self.confidence_select.clear()
         self.confidence_select.addItem(self.tr("確度なし"), "")

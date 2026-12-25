@@ -453,6 +453,14 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         """The levels of 確度 offered, the surest first."""
         return self.vocabulary.confidences
 
+    def first_confidence(self, kind: str = "") -> str:
+        """
+        確度の初期値 of a new record's form for an image of a kind of sensor (first_confidence.py), '' for 確度なし: none
+        given, or a level this store does not have (the vocabulary's, with the store's own levels).
+        """
+        label = self.vocabulary.first_confidence.of(kind)
+        return label if any(c.label == label for c in self.confidences()) else ""
+
     # ---- reading -------------------------------------------------------
 
     def reload(self) -> str:

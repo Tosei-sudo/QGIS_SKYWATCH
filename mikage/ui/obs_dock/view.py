@@ -78,6 +78,10 @@ class ViewPart:
         if book is None or image is None:
             self._render_idle()
             return
+        # 確度の初期値 by the kind of the image's sensor (first_confidence.py): the kinds read ahead of the form, and the
+        # open form's level again (the image's 衛星名 found or typed since).
+        self._read_sensor_rows()
+        self._first_confidence_again()
         if self._idle is not False:
             self._idle = False
             self.idle_note.hide()

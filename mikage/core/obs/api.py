@@ -114,7 +114,8 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .alert_buildings import change_items as alert_change_items, pick_changes as alert_pick_changes
     from .alert_sensors import (
-        forget_satellite_rows, needs as alert_sensor_needs, read_sensors as alert_read_sensors, sensor_note as alert_sensor_note,
+        forget_satellite_rows, load_satellite_rows as alert_load_satellite_rows, needs as alert_sensor_needs,
+        read_sensors as alert_read_sensors, sensor_note as alert_sensor_note, sensor_of as alert_sensor_of,
     )
     from .assignments import (
         DONE, UNWORKED, roots_text as assignment_roots_text, holder_of, holders_of, is_shared, is_stale, open_elsewhere, own_row,
@@ -130,6 +131,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .same_thing import Across as ThingAcross, SAID, SPLIT, WHOLE, root_of as large_class, same_writing
     from .thing_removal import deleted_together, question as thing_removal_question, summarize as thing_removal_summary
     from .export import file_name_of
+    from .first_confidence import check_first_confidences
     from .handover import (
         HOUR_MS, HandoverData, handover_text, level_of as handover_level, write_file as handover_write_file, keep_memo, last_memo, open_requests,
     )
@@ -661,7 +663,7 @@ __all__ = [
     "observer_names", "open_requests", "own_row", "is_stale", "open_elsewhere", "TakenError", "AiMatch", "UNHANDLED", "CONTINUED_AT_CHECK", "unlooked", "CHECK_LABELS", "IMPOSSIBLE_MOVE", "CheckResult", "CheckSettings", "CheckFinding", "check_image", "conflicts_with", "reviews", "reviews_superseded", "ReviewTaken", "report_text", "reported_ids", "reported_times", "alert_corrected", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
     "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked", "alert_item_level", "handover_level", "report_level",
-    "forget_satellite_rows", "alert_sensor_needs", "alert_read_sensors", "alert_sensor_note",
+    "forget_satellite_rows", "alert_sensor_needs", "alert_read_sensors", "alert_sensor_note", "alert_load_satellite_rows", "alert_sensor_of", "check_first_confidences",
     "angle_text", "BACKS", "part_change_text", "part_changed", "copied_part", "DEFAULT_STATE_COLORS", "front_of", "match_parts",
     "new_part_id", "OTHER_STATE_COLOR", "PartDef", "PartValue", "Plan", "PLAN_LIMIT", "plan_at", "plan_diff", "PlanDiff", "plan_json", "PlanOf",
     "read_angle", "PART_SHAPES", "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",

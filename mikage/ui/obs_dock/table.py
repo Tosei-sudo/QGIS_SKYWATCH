@@ -278,9 +278,10 @@ class TablePart:
         }
 
     def fields_values(self) -> dict:
-        """The record form's fields as they are (for 項目の提案: only the empty ones are filled)."""
+        """The record form's fields as they are (for 項目の提案: only the empty ones are filled; 確度の初期値 counts as empty)."""
+        sure = self.confidence_select.currentData() or ""
         return {"kind": self.kind_input.text().strip(), "activity": self.activity_input.text().strip(),
-                "confidence": self.confidence_select.currentData() or "", "length": self.length_input.text().strip(),
+                "confidence": "" if sure == self._first_put else sure, "length": self.length_input.text().strip(),
                 "width": self.width_input.text().strip(), "heading": self.heading_input.text().strip(),
                 "object": self.object_input.text().strip()}
 

@@ -44,7 +44,7 @@ from .settings import MASTERS, resolve_config
 PRACTICE_MODES = ("training", "both")
 SATELLITE_KEYS = ("satelliteCatalogs", "sensorCatalogs", "satelliteAliases", "groundStations", "requestExports")
 #: An observation store's own classes (core/obs/model.py's observation_store_of).
-STORE_VOCABULARY = ("taxonomy", "taxonomyTable", "kinds", "activities", "confidences")
+STORE_VOCABULARY = ("taxonomy", "taxonomyTable", "kinds", "activities", "confidences", "defaultConfidence")
 _RELATIVE = re.compile(r"^\.{1,2}[\\/]")
 
 
