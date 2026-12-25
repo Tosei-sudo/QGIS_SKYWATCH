@@ -18,7 +18,7 @@ from .. import audit, classification
 from ..obs.api import (
     AlertItem, AlertLogRepository, LogRow, Moment, RecordQuery, alert_corrected as corrected, alert_item_level as item_level, alert_read_sensors as read_sensors,
     alert_sensor_needs as sensor_needs, alert_write_file as write_file, areas_at, build_lines, build_mail, history_query, load_geofences,
-    manual_items, new_alert_batch as new_batch, points_of, report_text, reported_times,
+    manual_items, near_in, new_alert_batch as new_batch, points_of, report_text, reported_times,
 )
 from .common import Ask, InputError, field_of
 from .sats import satellite_names
@@ -103,7 +103,7 @@ def _items(ask, ids: Sequence[str]) -> tuple[list[AlertItem], set[str], list[str
     try:
         fences = load_geofences(client, s.geofences, None) if s.geofences else []
         points = points_of(records)
-        named = areas_at(client, s.named_areas, points, None)
+        named = areas_at(client, s.named_areas, points, None, near_km=s.near_km)
         countries = areas_at(client, s.countries, points, None)
         items = manual_items(records, fences, s, levels, history, named, countries)
     except Exception as error:  # noqa: BLE001 (made all the same: only the names are missing, as the dialog)
@@ -139,7 +139,9 @@ def _lines(ask: Ask, body: Any) -> dict:
     return {
         "format": fmt.name,
         "items": [{"id": i.record.id, "line": line, "name": i.record.object_name, "kind": i.record.kind,
-                   "reported": i.record.id in reported, "correction": i.correction}
+                   "reported": i.record.id in reported, "correction": i.correction,
+                   # 近傍で引いた地域 (`nearKm`, 2026-12-25): the page colours the line (the text does not say so).
+                   "near": [n.text() for n in near_in(i, fmt, at)]}
                   for i, line in zip(items, lines)],
         "text": report_text(lines, fmt, at), "notes": notes, "missing": missing,
     }

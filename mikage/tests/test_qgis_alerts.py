@@ -178,6 +178,48 @@ def test_records_added_by_hand_whatever_the_conditions(plugin):
     assert "船A|停泊|手動|至急" in [r["attributes"]["TEXT"] for r in log.rows]
 
 
+def test_a_line_with_a_near_place_is_orange(plugin):
+    """近傍 (`nearKm`, tsudo 2026-12-25): the text as for a place holding the record; the row orange, its distance in the tooltip, the ticked ones counted."""
+    from mikage.ui.alert_dialog import NEAR_ROW
+
+    p, iface, dock, tmp_path = plugin
+    named = "https://x/arcgis/rest/services/Alerts/FeatureServer/3"
+    port = {"source": "place", "placeKinds": "港", "empty": "-"}
+    fake, log = _setup(p, tmp_path, {"notifyOnSave": False, "namedAreas": named})
+    layer = fake.add_layer(named, FakeLayer({"NAME": "esriFieldTypeString", "KIND": "esriFieldTypeString"}, "esriGeometryPolygon"))
+    layer.add({"NAME": "川崎港", "KIND": "港"}, {"rings": [[[139.6, 35.5], [139.6, 35.7], [139.7, 35.7], [139.7, 35.5], [139.6, 35.5]]]})
+    config = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
+    config["alertReports"]["formats"] = [{"name": "近く", "fields": ["objectName", {**port, "nearKm": 5}]},
+                                         {"name": "中だけ", "fields": ["objectName", port]}]
+    (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    p.context.reload()
+    book = dock.book
+    for name, lon in (("船内", 139.65), ("船近", 139.72), ("船遠", 139.9)):
+        book.add(lon, 35.6, object=name, kind="船舶", activity="航行")
+    dialog = dock.open_alerts()
+    dialog.pick()
+    assert wait_for(lambda: "件を抽出" in dialog.status.text())
+    table = dialog.lines_table
+
+    def rows():
+        return {table.item(r, 1).text(): (table.item(r, 0).text().split(" ")[0] == "近傍", table.item(r, 1).background().color().name() == NEAR_ROW)
+                for r in range(table.rowCount())}
+
+    assert rows() == {"船内|川崎港": (False, False), "船近|川崎港": (True, True), "船遠|-": (False, False)}
+    near = next(r for r in range(3) if table.item(r, 1).text().startswith("船近"))
+    assert "川崎港の東 1.8 km" in table.item(near, 1).toolTip() and table.item(near, 0).background().color().name() == NEAR_ROW
+    assert not dialog.near_note.isHidden() and "1 件" in dialog.near_note.text()
+    assert "近傍" not in dialog.preview.toPlainText()
+    # Unticked: not going out, not counted; the row stays orange.
+    table.item(near, 0).setCheckState(Qt.CheckState.Unchecked)
+    assert dialog.near_note.isHidden()
+    table.item(near, 0).setCheckState(Qt.CheckState.Checked)
+    assert not dialog.near_note.isHidden()
+    # A format without the limit: only the areas holding the records.
+    dialog.format_select.setCurrentIndex(dialog.format_select.findData("中だけ"))
+    assert rows() == {"船内|川崎港": (False, False), "船近|-": (False, False), "船遠|-": (False, False)} and dialog.near_note.isHidden()
+
+
 def test_rows_taken_off_the_list_before_sending(plugin):
     p, iface, dock, tmp_path = plugin
     _, log = _setup(p, tmp_path, {"notifyOnSave": False})

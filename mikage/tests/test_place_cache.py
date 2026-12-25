@@ -7,7 +7,7 @@ import pytest
 from mikage.core.esri import EsriClient, EsriError
 from mikage.core.obs.alerts import DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, NamedArea, inside_rings, places_of
 from mikage.core.sources import EsriSource
-from mikage.core.obs.place_cache import CHECK_SECONDS, KEEP_SECONDS, PlaceCache, cell_of, runs_of
+from mikage.core.obs.place_cache import CHECK_SECONDS, KEEP_SECONDS, PlaceCache, cell_of, cells_around, runs_of
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
 URL = "https://x/arcgis/rest/services/Alerts/FeatureServer/3"
@@ -46,6 +46,24 @@ def queries(fake, since=0):
 
 def names(areas, lon, lat):
     return [a.name for a in places_of(lon, lat, areas)]
+
+
+def test_the_squares_within_a_distance():
+    """near_km (近傍の地名, 2026-12-25): the squares around a point too, over the 180° line, and nothing more asked once kept."""
+    assert cells_around(139.5, 35.5, 0) == cells_around(139.5, 35.5, 5) == {(139, 35)}
+    assert cells_around(139.99, 35.5, 5) == {(139, 35), (140, 35)}
+    assert cells_around(139.99, 35.99, 5) == {(139, 35), (140, 35), (139, 36), (140, 36)}
+    assert cells_around(179.99, 0.5, 5) == {(179, 0), (-180, 0)} == cells_around(-179.99, 0.5, 5)
+    assert cells_around(0.5, 89.99, 1)  <= {(x, 89) for x in range(-180, 180)}
+
+    fake, _layer, source = places_layer()
+    cache = PlaceCache(clock=lambda: 1_000_000.0)
+    client = EsriClient(fake)
+    # Just west of 大阪湾's square and south of nothing: not read without the distance, read with it.
+    assert cache.areas_at(client, source, [(133.99, 34.5)]) == []
+    assert [a.name for a in cache.areas_at(client, source, [(133.99, 34.5)], near_km=90)] == ["大阪湾"]
+    n = len(fake.asked)
+    assert [a.name for a in cache.areas_at(client, source, [(133.99, 34.5)], near_km=90)] == ["大阪湾"] and len(fake.asked) == n
 
 
 def test_squares_and_polygons_read_once_then_from_the_cache(tmp_path):

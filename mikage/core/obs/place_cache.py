@@ -52,6 +52,7 @@ import numpy as np
 from ..esri import EsriClient, EsriError
 from ..util import is_number
 from .alerts import NamedArea, named_area_of, places_of
+from .near_places import box_around
 from ..sources import EsriSource
 
 #: The side of a square (degrees).
@@ -90,6 +91,20 @@ def cell_of(lon: float, lat: float) -> tuple[int, int]:
 
 def cell_box(cx: int, cy: int) -> tuple[float, float, float, float]:
     return cx * CELL_DEGREES, cy * CELL_DEGREES, (cx + 1) * CELL_DEGREES, (cy + 1) * CELL_DEGREES
+
+
+def cells_around(lon: float, lat: float, km: float) -> set[tuple[int, int]]:
+    """The square a point is in and those within `km` of it (over the 180° line too)."""
+    own = cell_of(lon, lat)
+    if not km > 0:
+        return {own}
+    w, s, e, n = box_around(lon, lat, km)
+    across = int(round(360 / CELL_DEGREES))
+    out = {own}
+    for cy in range(cell_of(0, s)[1], cell_of(0, n)[1] + 1):
+        for cx in range(int(math.floor(w / CELL_DEGREES)), int(math.floor(e / CELL_DEGREES)) + 1):
+            out.add(((cx + across // 2) % across - across // 2, cy))
+    return out
 
 
 def runs_of(cells: Iterable[tuple[int, int]]) -> list[tuple[int, int, int]]:
@@ -470,17 +485,19 @@ class PlaceCache:
     # ---- looking up ---------------------------------------------------------------------------
 
     def areas_at(self, client: EsriClient, source: Optional[EsriSource], points: Iterable[tuple[float, float]],
-                 token: Optional[str] = None, fresh: bool = False) -> list[NamedArea]:
+                 token: Optional[str] = None, fresh: bool = False, near_km: float = 0.0) -> list[NamedArea]:
         """
-        The named areas (or countries) of the squares the points are in, read
+        The named areas (or countries) of the squares the points are in (and
+        those within `near_km` of them: 近傍の地名, near_places.py), read
         from the server only where not kept (or no longer good); `fresh`: the
         layer's last edit asked now (抽出). When the server cannot be asked,
         what is kept is used if every square is there (else the error).
         """
         if source is None:
             return []
-        cells = sorted({cell_of(lon, lat) for lon, lat in points
-                        if is_number(lon) and is_number(lat) and math.isfinite(lon) and math.isfinite(lat)})
+        cells = sorted({cell for lon, lat in points
+                        if is_number(lon) and is_number(lat) and math.isfinite(lon) and math.isfinite(lat)
+                        for cell in cells_around(lon, lat, near_km)})
         if not cells:
             return []
         layer = self._layer(source)
@@ -619,9 +636,9 @@ PLACES = PlaceCache()
 
 
 def areas_at(client: EsriClient, source: Optional[EsriSource], points: Iterable[tuple[float, float]],
-             token: Optional[str] = None, fresh: bool = False) -> list[NamedArea]:
+             token: Optional[str] = None, fresh: bool = False, near_km: float = 0.0) -> list[NamedArea]:
     """The named areas (or countries) around the points, from the plugin's cache (PlaceCache.areas_at)."""
-    return PLACES.areas_at(client, source, points, token, fresh)
+    return PLACES.areas_at(client, source, points, token, fresh, near_km)
 
 
 def points_of(records: Iterable[Any]) -> list[tuple[float, float]]:

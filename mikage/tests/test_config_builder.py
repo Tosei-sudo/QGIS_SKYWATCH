@@ -30,7 +30,7 @@ def plugin_constants() -> dict:
     from mikage.core.obs import export as obs_export
     from mikage.core.obs import alerts, assignments, continuation, glossary, handover, model as obs_model, self_check
     from mikage.core.obs import areas as obs_areas
-    from mikage.core.obs import parts as obs_parts
+    from mikage.core.obs import near_places, parts as obs_parts
     from mikage.core.obs import reviews as obs_reviews
     from mikage.core.obs import taxonomy as obs_taxonomy
     from mikage.core.plan import modes, names, outages, satellites, sight_data, stations
@@ -117,6 +117,7 @@ def plugin_constants() -> dict:
         "alertListObjects": list(alerts.LIST_OBJECTS),
         "alertPlaceSources": list(alerts.PLACE_FIELD_SOURCES),
         "alertPlaceObjects": list(alerts.PLACE_OBJECTS),
+        "alertNearMaxKm": near_places.MAX_NEAR_KM,
         "alertObjectLayers": {what: {"key": LAYER_KEYS[name][0], "label": label, "roles": LAYER_KEYS[name][1]}
                               for what, (name, label) in alerts.OBJECT_LAYERS.items()},
         "alertLevelKeys": list(alerts.LEVEL_KEYS),
