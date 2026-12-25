@@ -217,7 +217,7 @@ def _box_arg(value: Any) -> Optional[list[float]]:
 def make_look(ask: Ask, body: Any) -> dict[str, Any]:
     """A correction made ready for the tiles: DRA's statistics taken (of `view`, else the whole image) and resolved."""
     from ..enhance.api import (
-        Pipeline, compute_raster_stretch, count_pixels, resolve_ops, sample_raster_histogram, stretch_to_rgba,
+        Pipeline, compute_raster_stretch, count_pixels, resolve_ops, sample_raster_histogram, stretch_to_rgba, without_border,
     )
 
     body = body if isinstance(body, dict) else {}
@@ -243,12 +243,12 @@ def make_look(ask: Ask, body: Any) -> dict[str, Any]:
             read = coarse(f, bands, view, no_data)
             hist = None
             if read is not None:
-                rgba = stretch_to_rgba(read[0], read[1], black, white)
+                rgba = stretch_to_rgba(read[0], without_border(*read), black, white)
                 hist = count_pixels(rgba, mode)
             ops = resolve_ops(ops, hist)
     else:
         read = coarse(f, bands, view if dra else None, no_data)
-        stats = sample_raster_histogram(*read) if read is not None else None
+        stats = sample_raster_histogram(read[0], without_border(*read)) if read is not None else None
         stretch = compute_raster_stretch(stats, dra or WHOLE_STRETCH) if stats else None
         ops = [op for op in ops if op["op"] != "autoStretch"]
         black, white = (stretch["black"], stretch["white"]) if stretch else ([0.0] * n, [1.0] * n)

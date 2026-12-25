@@ -22,6 +22,10 @@ FILL = 0.95
 #: The fewest other pixels a range is taken from, and their fewest share.
 FEWEST = 16
 FEWEST_SHARE = 0.0005
+#: Pixels beside a border left out with it (`without_border`).
+BESIDE = 2
+#: An image of fewer values than this (classes, a mask) has no border told by its value.
+FEW_VALUES = 8
 
 
 @dataclass
@@ -175,6 +179,72 @@ def compute_raster_stretch(stats: RasterHistogram, options: Optional[dict] = Non
         return {"black": [r[0]] * len(stats.bins), "white": [r[1]] * len(stats.bins)}
     ranges = [range_of(*distribution([b]), o) or fallback for b in stats.bins]
     return {"black": [r[0] for r in ranges], "white": [r[1] for r in ranges]}
+
+
+def _grown(mask: np.ndarray, pixels: int) -> np.ndarray:
+    """`mask` and the pixels up to `pixels` away from it (squares)."""
+    out = mask.copy()
+    for _ in range(pixels):
+        rows = out.copy()
+        rows[1:] |= out[:-1]
+        rows[:-1] |= out[1:]
+        out = rows.copy()
+        out[:, 1:] |= rows[:, :-1]
+        out[:, :-1] |= rows[:, 1:]
+    return out
+
+
+def _ends(band: np.ndarray, seen: np.ndarray, low: float, high: float) -> tuple:
+    """The values `low` and `high` % of a band's pixels lie below (of 65536 of them at most)."""
+    v = band[seen]
+    a, b = np.percentile(v[::max(1, v.size // 65536)].astype(np.float64), (low, high))
+    return float(a), float(b)
+
+
+def without_border(bands: Sequence[np.ndarray], valid: np.ndarray) -> np.ndarray:
+    """
+    `valid` without the image's border where the file does not declare it as no data: an area of one value, the lowest
+    (0, -9999 …) or a highest far above the image (65535), with the BESIDE pixels next to it. Beside a border an averaged
+    pyramid's pixels are mixtures of it and the image: with -9999 around a SAR image in dB (-30 to 0), one pixel in 200 of
+    them set DRA's black to about -500 and the whole image was white (2026-12-25). A border thinner than a pyramid's
+    pixel leaves mixtures alone: pixels at the image's edge far below the rest are left out too. The bands as they are
+    read (H×W, their neighbours in place).
+    """
+    if min(valid.shape) < 3 or not valid.any():
+        return valid
+    bands = [np.asarray(b) for b in bands]
+    seen = valid
+    for lowest in (True, False):
+        border = seen.copy()
+        for b in bands:
+            v = b[seen]
+            border &= b == (v.min() if lowest else v.max())
+        # An area: where it is one 3×3 pixels large at least (single dark or bright pixels are the image's).
+        border &= _grown(~_grown(~border, 1), 1)
+        if not border.any():
+            continue
+        alone = seen & ~border
+        enough = max(FEWEST, np.count_nonzero(alone) // 2)
+        # (Hardly any image left without the pixels beside: a narrow strip, or dark areas all over it.)
+        rest = next((r for n in range(BESIDE, 0, -1) if np.count_nonzero(r := seen & ~_grown(border, n)) >= enough), alone)
+        if np.count_nonzero(rest) < max(FEWEST, FEWEST_SHARE * np.count_nonzero(valid)):
+            continue
+        if all(len(np.unique(b[rest][::max(1, np.count_nonzero(rest) // 4096)])) < FEW_VALUES for b in bands):
+            continue
+        if not lowest:
+            # (The brightest of an image is its own unless it stands apart: saturated targets, clouds.)
+            ends = [(float(b[border][0]), *_ends(b, rest, 1, 99)) for b in bands]
+            if not all(x - high > high - low for x, low, high in ends):
+                continue
+        seen = rest
+    edge = _grown(~valid, BESIDE)
+    edge[:BESIDE] = edge[-BESIDE:] = edge[:, :BESIDE] = edge[:, -BESIDE:] = True
+    for b in bands:
+        low, high = _ends(b, seen, 5, 95)
+        far = edge & (b < low - (high - low))
+        if high > low and far.any():
+            seen = seen & ~far
+    return seen
 
 
 def without_fill(bands: Sequence[np.ndarray], valid: np.ndarray) -> Optional[np.ndarray]:

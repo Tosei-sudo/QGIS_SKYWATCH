@@ -276,6 +276,46 @@ def test_the_image_beside_a_border_is_not_white(tmp_path):
     assert white(draw(layer, box(300, 0, 600, 300))) < 0.2
 
 
+def sar_db(path, fill=-9999.0, declared=False):
+    """A SAR image in dB turned in its north-up box, `fill` around it, with an averaged pyramid (as MIKAGE makes one)."""
+    side = 2400
+    y, x = np.mgrid[0:side, 0:side] - side / 2
+    inside = (abs(x * 0.98 + y * 0.199) < 950) & (abs(y * 0.98 - x * 0.199) < 950)
+    power = np.random.default_rng(3).exponential(np.where(x < 0, 0.004, 0.08))
+    ds = gdal.GetDriverByName("GTiff").Create(str(path), side, side, 1, gdal.GDT_Float32, ["TILED=YES"])
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(32654)
+    ds.SetProjection(srs.ExportToWkt())
+    ds.SetGeoTransform((LEFT, 10, 0, TOP, 0, -10))
+    if declared:
+        ds.GetRasterBand(1).SetNoDataValue(fill)
+    ds.GetRasterBand(1).WriteArray(np.where(inside, 10 * np.log10(power + 1e-6), fill).astype(np.float32))
+    ds = None
+    ds = gdal.Open(str(path))
+    ds.BuildOverviews("AVERAGE", [2, 4, 8])
+    ds = None
+    return str(path)
+
+
+@pytest.mark.parametrize("share", ["", "k"])
+@pytest.mark.parametrize("fill", [-9999.0, -999.0])
+def test_a_sar_image_in_db_with_a_border_not_declared_is_not_white(tmp_path, fill, share):
+    """2026-12-25: white with DRA, seen with 補正 off: the pyramid's pixels at its edge, border and image mixed, gave black."""
+    looks = []
+    for declared in (True, False):
+        layer = QgsRasterLayer(sar_db(tmp_path / f"{declared}.tif", fill, declared), "sar", "gdal")
+        QgsProject.instance().addMapLayer(layer)
+        er.apply(layer, er.EnhanceSettings(bands=(1,), pipeline=DRA, share=f"{share}{declared}" if share else ""))
+        # All of it, its corner (half of it border), and its middle.
+        looks.append([draw(layer, view)[..., 0].astype(int)
+                      for view in (box(-100, -100, 2500, 2500), box(100, 300, 900, 1100), box(900, 900, 1500, 1500))])
+    for told, untold in zip(*looks):
+        assert (untold >= 250).mean() < 0.05
+        # As with the border declared (the pixels at the edge aside).
+        seen = (told > 0) & (untold > 0)
+        assert seen.mean() > 0.3 and np.percentile(abs(untold - told)[seen], 90) < 8
+
+
 def test_a_drawing_called_off_does_not_wait_for_another_s_reading():
     lock, feedback, ended = threading.Lock(), QgsRasterBlockFeedback(), []
 
