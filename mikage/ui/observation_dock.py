@@ -52,6 +52,7 @@ from .elided_combo import ElidedCombo, ShortCombo
 from .emphasis import LIGHT, emphasize
 from .fit import close_hidden_rows
 from .flow_layout import FlowLayout
+from .form_section import ACTIVITY_HUE, KIND_HUE, FormSection
 from .fold import Fold
 from .kind_levels import KindLevels
 from .level_fields import LevelFields
@@ -665,12 +666,16 @@ class ObservationDock(
         self.kinds_model = self._completer(self.kind_input)
         self.kind_input.textEdited.connect(lambda _t: self._kind_changed())
         # 「候補」 after it and the row of the candidates under it (候補の種別, 2026-12-10; ui/obs_dock/kind_candidates.py).
-        self._init_kind_candidates(f)
+        # The kind and the activity each in a strip of their colour, the field first and its buttons under it (tsudo
+        # 2026-12-25: 「どこが活動の選択で分類がどこかわかりにくくなった」; ui/form_section.py).
+        self.kind_section = FormSection(tr("分類"), KIND_HUE)
+        self.activity_section = FormSection(tr("活動"), ACTIVITY_HUE)
+        self._init_kind_candidates(self.kind_section)
         # One row per level (大分類, 種別, 級…), each with its choices and the chosen one pressed.
         self.kind_path_box = QWidget()
         self.kind_path_layout = QVBoxLayout(self.kind_path_box)
         self.kind_path_layout.setContentsMargins(0, 0, 0, 0)
-        self.kind_levels = KindLevels()
+        self.kind_levels = KindLevels(hue=KIND_HUE)
         # The individuals' row (form.py) counted in the captions' width: the buttons stay where they are when it comes.
         self.kind_levels.more_captions = ("個体",)
         self.kind_levels.chosen.connect(self.choose_kind)
@@ -678,17 +683,19 @@ class ObservationDock(
         self.kind_path_layout.addWidget(self.kind_levels)
         # 「組織」 above 大分類 (組織で絞る, 2026-12-02; ui/obs_dock/organization.py).
         self._init_org_filter()
-        f.addRow(self.kind_path_box)
+        self.kind_section.add(self.kind_path_box)
         self.specs_label = plain_label(QLabel())
         self.specs_label.setWordWrap(True)
-        f.addRow(self.specs_label)
+        self.kind_section.add(self.specs_label)
+        f.addRow(self.kind_section)
         # The activities by heading (ui/obs_dock/activity_rows.py).
-        self.chips_box = ActivityRows(lambda word: (self._pick_activity(word), self._settle_held()))
-        f.addRow(self.chips_box)
+        self.chips_box = ActivityRows(lambda word: (self._pick_activity(word), self._settle_held()), hue=ACTIVITY_HUE)
         self.activity_input = QLineEdit()
         self.activities_model = self._completer(self.activity_input)
         self.activity_input.textEdited.connect(lambda _t: self._render_chips())
-        f.addRow(tr("活動"), self.activity_input)
+        self.activity_section.set_field(self.activity_input)
+        self.activity_section.add(self.chips_box)
+        f.addRow(self.activity_section)
         self.confidence_select = QComboBox()
         self.confidence_select.currentIndexChanged.connect(lambda _i: self._render_confidence())
         f.addRow(tr("確度"), self.confidence_select)
@@ -856,8 +863,8 @@ class ObservationDock(
         form_box.addLayout(actions)
         # The rows shown only sometimes (建物, 組織, 長さ・幅・向き, 備考's proposals, 出どころ…) leave no blank while hidden
         # (Qt 5 kept 6 px for each: 42 px above 備考 for a point, 2026-11-30).
-        close_hidden_rows(f)
-        close_hidden_rows(fd)
+        for rows in (f, fd, self.kind_section.rows, self.activity_section.rows):
+            close_hidden_rows(rows)
         for edit in (self.object_input, self.kind_input, self.activity_input, self.quantity_input, self.length_input, self.width_input,
                      self.heading_input, self.note_input):
             edit.returnPressed.connect(lambda: self.submit(True))

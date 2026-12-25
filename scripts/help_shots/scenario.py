@@ -30,7 +30,7 @@ from qgis.core import (
     QgsVectorLayerSimpleLabeling,
 )
 from qgis.PyQt.QtCore import QDate, QPoint, QRect, Qt, QVariant
-from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtGui import QColor, QImage, QPainter
 from qgis.PyQt.QtWidgets import (
     QApplication,
     QDialog,
@@ -54,12 +54,14 @@ from shots_lib import (
     settle,
     shoot,
     shoot_screen,
+    side_by_side,
     table_rows,
+    without_blank_end,
 )
 
 OUT = os.environ["SHOTS"]
 WORK = os.environ.get("WORK", OUT)
-FLOWS = [f for f in os.environ.get("FLOWS", "obs,request,plan,check,layer,areas,level").split(",") if f]
+FLOWS = [f for f in os.environ.get("FLOWS", "obs,request,plan,check,layer,areas,screen,level").split(",") if f]
 LOG = open(os.path.join(OUT, "scenario.log"), "w", encoding="utf-8")
 #: The width of the pictures of the whole window, as shown in the help.
 WIDE = 720
@@ -71,7 +73,7 @@ OBS_MAP = 300
 PLAN_MAP = 260
 #: The main window for each flow (the plan's docks shorter: less empty list below their rows).
 WINDOW = {"obs": (1600, 1000), "request": (1600, 640), "plan": (1600, 800), "check": (1600, 820), "layer": (1600, 640),
-          "areas": (1600, 1050), "level": (1400, 820)}
+          "areas": (1600, 1050), "screen": (1400, 1050), "level": (1400, 820)}
 #: The name of the background map added for the pictures.
 BASEMAP_NAME = "背景（見本）"
 
@@ -388,13 +390,13 @@ def flow_obs():
     grid, levels = obs.kind_levels.grid, obs.kind_levels
     marks = [(grid_row(grid, levels.row_at[r], obs.form), str(r + 1)) for r in range(min(3, levels.rows))] if grid is not None else []
     shoot(path("obs-12-kind"), obs.form, marks=marks + [(obs.kind_input, "")],
-          crop=[obs.object_input, obs.kind_input, obs.kind_path_box], margin=(8, 6))
+          crop=[obs.object_label, obs.object_input, obs.kind_section], margin=(8, 6))
     # 6-2 活動・確度.
     obs._pick_activity("停泊")
     obs.confidence_select.setCurrentIndex(max(0, obs.confidence_select.findData("推定")))
     yield 500
-    shoot(path("obs-13-activity"), obs.form, marks=[(obs.chips_box, "1"), (obs.activity_input, "2"), (obs.confidence_select, "3")],
-          crop=[obs.chips_box, obs.confidence_select], margin=(8, 6))
+    shoot(path("obs-13-activity"), obs.form, marks=[(obs.chips_box, "1"), (obs.activity_input, "2", "right"), (obs.confidence_select, "3")],
+          crop=[obs.activity_section, obs.confidence_select], margin=(8, 6))
     # 6-3 備考・記録.
     obs.note_input.setText("岸壁の沖で停泊")
     yield 500
@@ -1595,8 +1597,90 @@ def flow_level():
           marks=[(with_label(obs.level_select, win, "機密区分"), "1"), (with_label(obs.level_fields.checks, win, "情報の種類"), "2")])
 
 
+def whole_dock(d: QDockWidget) -> QImage:
+    """The dock's title bar and all of its body (a dock's own picture has only what is scrolled to)."""
+    scroll = d.widget()
+    title = d.grab(QRect(0, 0, d.width(), scroll.geometry().top())).toImage()
+    body = scroll.widget().grab().toImage()
+    out = QImage(body.width(), title.height() + body.height(), QImage.Format.Format_RGB32)
+    p = QPainter(out)
+    # The right end of the title (its buttons) kept, the scroll bar's width of it left out before them.
+    p.drawImage(0, 0, title)
+    p.drawImage(body.width() - TITLE_END, 0, title.copy(title.width() - TITLE_END, 0, TITLE_END, title.height()))
+    p.drawImage(0, title.height(), body)
+    p.end()
+    return out
+
+
+#: The part of a dock's title bar with its two buttons.
+TITLE_END = 44
+#: The 観測記録 dock's width in the pictures of the whole of it.
+SCREEN_DOCK = 480
+
+
+def flow_screen():
+    """観測記録ドックの並び (#obs-screen) and 画面の見た目 (020-first.html): the dock's tabs side by side, and the dock in 標準 and スマート."""
+    from mikage.ui import theme
+
+    catalog, obs = dock("SatObsImageCatalog"), dock("SatObsObservations")
+    layout(left=[catalog], widths=(430,))
+    canvas.setExtent(QgsRectangle(139.70, 35.25, 139.80, 35.35))
+    canvas.refresh()
+    yield 800
+    catalog.area_box.setCurrentIndex(catalog.area_box.findData("extent"))
+    catalog.search()
+    yield lambda: catalog.search_button.isEnabled() and catalog.model.rowCount() > 0
+    newest = max(catalog.model.records, key=lambda r: r.attributes["ACQ_TIME"])
+    catalog.table.selectRow(catalog.model.records.index(newest))
+    catalog.open_records([newest])
+    yield 4000
+    layout(right=[obs], widths=(SCREEN_DOCK,))
+    if obs.store_select.findText("モック観測記録") >= 0:
+        obs.store_select.setCurrentIndex(obs.store_select.findText("モック観測記録"))
+    yield lambda: obs.book is not None and obs.book.loaded and obs.book.current is not None
+    ships = next(p for p in sample_images() if p["id"] == newest.id)["ships"]
+    lons, lats = [s["lon"] for s in ships], [s["lat"] for s in ships]
+    canvas.setExtent(QgsRectangle(min(lons) - 0.02, min(lats) - 0.02, max(lons) + 0.02, max(lats) + 0.02))
+    canvas.refresh()
+    obs.record_button.setChecked(True)
+    yield lambda: obs.active
+    yield 1500
+    ship = ships[1]
+    obs.map_clicked(ship["lon"], ship["lat"], None)
+    yield lambda: obs.form.isVisible()
+    obs.choose_kind(["船舶"])
+    obs.pick_activity("停泊")
+    yield 800
+    basic = obs.widget().widget().grab().toImage()
+    looks = [("標準", whole_dock(obs))]
+    theme.set_look(theme.SMART)
+    yield 1200
+    looks.append(("スマート", whole_dock(obs)))
+    theme.set_look(theme.STANDARD)
+    yield 800
+    side_by_side(path("look-smart"), [[looks[0]], [looks[1]]])
+    # 「詳細」 with the length and heading of two points; then 「管理」.
+    obs.close_form()
+    obs.set_two_point(True)
+    obs.map_clicked(ship["lon"] - 0.0003, ship["lat"] - 0.0004, None)
+    obs.map_clicked(ship["lon"] + 0.0003, ship["lat"] + 0.0004, None)
+    yield lambda: obs.form.isVisible()
+    obs.form_tabs.setCurrentWidget(obs.detail_page)
+    yield 800
+    detail = obs.form.grab().toImage()
+    obs.close_form()
+    obs.set_two_point(False)
+    obs.tabs.setCurrentIndex(1)
+    yield 800
+    manage = without_blank_end(obs.tabs.grab().toImage())
+    obs.tabs.setCurrentIndex(0)
+    obs.record_button.setChecked(False)
+    side_by_side(path("obs-screen"), [[("タブ「記録」（新しい記録のフォームは「基本」）", basic)],
+                                      [("フォームのタブ「詳細」（2 点で記録）", detail), ("タブ「管理」（設定は PC ごと）", manage)]])
+
+
 SCENARIOS = {"obs": flow_obs, "request": flow_request, "plan": flow_plan, "check": flow_check, "layer": flow_layer, "areas": flow_areas,
-             "level": flow_level}
+             "screen": flow_screen, "level": flow_level}
 
 
 def set_role(name: str) -> None:
@@ -1608,7 +1692,7 @@ def set_role(name: str) -> None:
 
 
 ROLES = {"obs": "観測記録の担当", "request": "撮像を依頼する人", "plan": "撮像計画の担当", "check": "撮像を依頼する人", "layer": "撮像を依頼する人",
-         "areas": "観測記録の担当", "level": "観測記録の担当"}
+         "areas": "観測記録の担当", "screen": "観測記録の担当", "level": "観測記録の担当"}
 
 
 def add_basemap() -> None:
