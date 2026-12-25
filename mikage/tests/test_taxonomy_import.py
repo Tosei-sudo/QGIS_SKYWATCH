@@ -230,6 +230,17 @@ def test_the_table_written_reads_back_as_the_same_classification(tmp_path):
         assert not ti.plan_import(taxa, fields, read, columns, uses, mode).changed
 
 
+def test_the_activities_headings_are_a_line_each_in_the_table_and_read_back():
+    """tsudo 2026-12-25 (core/obs/activities.py): 「停止: 停泊、錨泊」, a line per heading in the 「活動」 cell."""
+    taxa = [Taxon(["船舶"], activities=["停止: 停泊", "錨泊", "移動: 航行"])]
+    head, rows = ti.taxonomy_table(taxa, [])
+    assert rows[0][head.index("活動")] == "停止: 停泊、錨泊\n移動: 航行"
+    p = plan(rows=rows, columns=head, existing=taxa)
+    assert not p.changed
+    p = plan(rows=[["船舶", "停止：停泊、接岸\n移動: 航行"]], columns=["大分類", "活動"], existing=taxa)
+    assert p.taxa[0].activities == ["停止: 停泊", "接岸", "移動: 航行"]
+
+
 def test_export_level_names_join_the_branches_names_and_never_repeat_one():
     assert ti.export_level_names(EXISTING, 3) == ["大分類", "種別", "級・型式"]
     assert ti.export_level_names([*EXISTING, Taxon(["X"], levels=["大分類", "種別", "級・型式"])], 3) == ["大分類", "種別", "級・型式"]

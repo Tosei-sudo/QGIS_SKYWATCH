@@ -46,6 +46,7 @@ from dataclasses import dataclass, field, replace as dc_replace
 from typing import Any, Iterable, Optional, Sequence
 
 from ..util import is_number, js_string
+from .activities import activity_entries, activity_text
 from .taxonomy import ALIAS_FIELD, SpecField, Taxon, kind_of, known_fields, move_taxon, normalize, path_of, segment_name, within
 
 #: What a column is.
@@ -705,7 +706,10 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
                 continue
             value = single.get(use, ("", 0))[0]
             old = getattr(t, attr)
-            want: Any = (_split(value) or None) if attr in ("activities", "levels") else (value or None)
+            want: Any = (_split(value) or None) if attr == "levels" else (value or None)
+            if attr == "activities":
+                # With their headings (core/obs/activities.py), written the one way on both sides.
+                want, old = activity_entries(value) or None, activity_entries(activity_text(old)) or None
             if want is None and not replace:
                 continue
             if want != (old or None):
@@ -886,7 +890,7 @@ def taxonomy_table(taxa: Sequence[Taxon], spec_fields: Sequence[SpecField]) -> t
         rows.append([
             *levels, "、".join(t.levels or []), t.name_label or "",
             "" if own and t.members else "、".join(t.members or []),
-            "、".join(t.activities or []), "\n".join(p for p in (t.photos or []) if not p.startswith("local:")),
+            activity_text(t.activities), "\n".join(p for p in (t.photos or []) if not p.startswith("local:")),
             *((t.specs or {}).get(n, "") for n in specs), *("" for _ in own), *([t.id or ""] if ids else []),
         ])
         for name in (t.members or []) if own else ():

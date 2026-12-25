@@ -39,9 +39,8 @@ from qgis.PyQt.QtWidgets import (
 from . import theme
 from ..core.obs.api import LOCAL_LABEL, LocalPhotoStore, is_local_photo, photo_url
 from ..core.obs.api import (
-    ALIAS_FIELD, SpecField, Taxon, activities_at, children_of, find, inherited_fields, kind_of, level_name, member_names, member_photos_at,
-    member_specs_at,
-    name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within, front_of, Plan, plan_at, plan_diff, state_sets, template_of,
+    ALIAS_FIELD, SpecField, Taxon, activities_at, activity_entries, activity_text, children_of, find, inherited_fields, kind_of,
+    level_name, member_names, member_photos_at, member_specs_at, name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within, front_of, Plan, plan_at, plan_diff, state_sets, template_of,
 )
 from ..core.organizations import CLASS, MEMBER
 from ..qgis_io import browser_io
@@ -55,6 +54,7 @@ from .org_widgets import OrgField
 from .plan_editor import PlanEditorDialog
 from .plan_view import PlanView
 from .flow_layout import FlowLayout
+from .lines_edit import LinesEdit
 from .spec_fields_dialog import SpecFieldsDialog, where_tip
 
 KIND_ROLE = Qt.ItemDataRole.UserRole
@@ -252,8 +252,10 @@ class TaxonomyDock(PluginDock):
         f.addRow(tr("個体名の呼称"), self.label_input)
         self.members_label = QLabel(tr("既知の個体"))
         f.addRow(self.members_label, members)
-        self.activities_input = QLineEdit()
-        self.activities_input.setToolTip(tr("この分類以下で選択可能な活動、読点区切り（大分類に設定すれば大分類ごとに切り替え）。空なら上位の分類、なければ既定の活動"))
+        # A line per heading (core/obs/activities.py); Enter is a new line here.
+        self.activities_input = LinesEdit()
+        self.activities_input.setToolTip(tr("この分類以下で選択可能な活動、読点区切り（大分類に設定すれば大分類ごとに切り替え）。空なら上位の分類、なければ既定の活動。\n"
+                                            "「停止: 停泊、錨泊」のように前に見出しを書くと、記録のボタンが見出しごとの行に分かれる（1 行に見出し 1 つ）"))
         f.addRow(tr("活動"), self.activities_input)
         # 組織 (2026-12-02): the organisations that use this type (and the classes below it), for the classes whose
         # individuals are not known one by one; 観測記録's 「組織」 narrows to them (core/obs/org_scope.py).
@@ -331,7 +333,7 @@ class TaxonomyDock(PluginDock):
         self.delete_button = self._button(tr("削除"), "", self._delete_key)
         actions.addWidget(self.delete_button)
         form_layout.addLayout(actions)
-        for edit in (self.name_input, self.levels_input, self.label_input, self.activities_input):
+        for edit in (self.name_input, self.levels_input, self.label_input):
             edit.returnPressed.connect(self.apply)
         self.detail.addWidget(self.form)
         self._build_member_form()
@@ -901,7 +903,7 @@ class TaxonomyDock(PluginDock):
         parent = path_of(self.parent_select.currentData() or "")
         specs = {k: e.text().strip() for k, e in self._spec_inputs.items() if e.text().strip()}
         own = {"levels": _split(self.levels_input.text()), "name_label": self.label_input.text().strip(), "specs": specs,
-               "activities": _split(self.activities_input.text()), "plan": self._own_plan}
+               "activities": activity_entries(self.activities_input.toPlainText()), "plan": self._own_plan}
         self.selected = kind_of([*parent, name])
         self.obs.do(self.tr("分類の変更"), lambda b: b.update_class(path, name=name, parent=parent, **own))
 
@@ -1333,11 +1335,11 @@ class TaxonomyDock(PluginDock):
         self.members_label.setText(self.tr("既知の個体（{n}）").format(n=len(members)) if members else self.tr("既知の個体"))
         shown = "・".join(members[:12]) + (self.tr(" 他 {n}").format(n=len(members) - 12) if len(members) > 12 else "")
         self.members_line.setText(shown or self.tr("なし（{l}を登録すると、記録の対象物欄で選択可能）").format(l=label or self.tr("個体名")))
-        self.activities_input.setText("、".join(t.activities or []))
+        self.activities_input.setPlainText(activity_text(t.activities))
         self._render_class_org(taxa, t)
         self._render_parts(taxa, t)
         above, at = activities_at(taxa, path[:-1])
-        self.activities_input.setPlaceholderText(f"{'、'.join(above)}（{at[-1]}）" if above else "、".join(book.vocabulary.activities) + "（既定）")
+        self.activities_input.setPlaceholderText(f"{activity_text(above)}（{at[-1]}）" if above else activity_text(book.vocabulary.activities) + "（既定）")
         self.parent_select.clear()
         self.parent_select.addItem(self.tr("（なし: 大分類）"), "")
         for x in taxa:

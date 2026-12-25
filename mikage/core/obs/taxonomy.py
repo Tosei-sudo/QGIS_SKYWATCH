@@ -93,7 +93,8 @@ class Taxon:
     specs: Optional[dict[str, str]] = None
     #: Reference photos: URLs, or `local:` ids of photos kept locally.
     photos: Optional[list[str]] = None
-    #: The activities (活動) offered for this class and below, when it names them.
+    #: The activities (活動) offered for this class and below, when it names them; a heading before the first of its
+    #: words (「停止: 停泊」, core/obs/activities.py).
     activities: Optional[list[str]] = None
     #: What its known individuals say of themselves (別名・諸元・参考写真・備考, their ids), by name: only those that
     #: say something or have an id.
@@ -726,7 +727,8 @@ def specs_at(items: list[Taxon], path: list[str]) -> dict[str, tuple[str, list[s
 
 
 def activities_at(items: list[Taxon], path: list[str]) -> tuple[list[str], list[str]]:
-    """The activities offered for a path: those of the nearest class on it that names some (and that class), else ([], [])."""
+    """The activities offered for a path, as kept (headings too, core/obs/activities.py): those of the nearest class on it
+    that names some (and that class), else ([], [])."""
     for d in range(len(path), 0, -1):
         t = find(items, path[:d])
         if t and t.activities:
