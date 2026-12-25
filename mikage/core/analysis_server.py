@@ -632,6 +632,8 @@ class AnalysisServer:
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
+    # A page in parts opens several connections at once, and so does every tab: with the usual 5 waiting, Windows can refuse the next.
+    request_queue_size = 64
     # A port another program holds is never shared (Windows lets SO_REUSEADDR take it over; elsewhere it only lets a port
     # be taken again at once after its server closed).
     allow_reuse_address = os.name != "nt"
