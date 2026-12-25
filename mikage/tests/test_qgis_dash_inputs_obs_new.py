@@ -43,10 +43,10 @@ def test_a_record_from_the_page_through_the_dock(plugin, monkeypatch, tmp_path):
     try:
         assert web.views() is not None and web.finishing()[0] is None
         first = dock.book.current
-        kind = web.inputs.state()["parts"]["obs_new"]["kinds"][0]
 
         # An image of its own
         got = call(web, "around", {"image": {"id": "A"}})
+        kind = got["kinds"][0]
         assert got["image"]["id"] == "A" and not got["image"]["qgis"] and got["records"] == [] and got["work"]["on"] is False
         saved = call(web, "save", {"image": {"id": "A"}, "recordId": got["recordId"], "lon": 139.7, "lat": 35.6, "values": {"kind": kind},
                                    "pixel": {"file": "A.TIF", "x": 3, "y": 4}})

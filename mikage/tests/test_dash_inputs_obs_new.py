@@ -146,7 +146,7 @@ def test_put_on_a_map_its_pixel_is_found_and_a_record_of_the_image_is_set_right(
 def test_a_record_set_right_to_another_large_class_is_asked_about(world):
     thing = world.ok("around", {"image": {"id": SECOND}})["carried"][0]
     here = world.ok("carry", {"image": {"id": SECOND}, "things": [thing["objectId"]], "seen": "present"})["records"][0]
-    other = next(k for k in world.ok_state()["kinds"] if not k.startswith("船舶"))
+    other = next(k for k in world.ok("around", {"image": {"id": SECOND}})["kinds"] if not k.startswith("船舶"))
     body = {"image": {"id": SECOND}, "recordId": world.ok("around", {"image": {"id": SECOND}})["recordId"], "edit": here["id"], "updatedAt": here["updatedAt"],
             "lon": here["lon"], "lat": here["lat"], "values": {"kind": other, "object": here["name"]}}
     asked = world.ok("save", body)

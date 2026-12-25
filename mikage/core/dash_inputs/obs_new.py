@@ -142,7 +142,7 @@ def state(ask: Ask) -> dict:
     ask.need(FEATURE, "観測記録の作成")
     book = ask.book()
     return {
-        "store": book.store.label, "kinds": kinds_of(book), "confidences": [c.label for c in book.confidences()],
+        "store": book.store.label, "confidences": [c.label for c in book.confidences()],
         "unseen": list(book.vocabulary.unseen_reasons) or [UNSEEN], "work": obs_work.on(ask),
     }
 
@@ -224,7 +224,8 @@ def _name_scenes(ask: Ask, target: Target, carried: list[dict]) -> None:
 def around(ask: Ask, body: Any) -> dict:
     """
     The image ({image}) with its records, its 不可範囲 and the things of the images before and after that may be there, as
-    the store has them now (`again` false: as read before, after one's own change), and its 担当.
+    the store has them now (`again` false: as read before, after one's own change), its 担当 and the classes to choose from
+    (here and not in `state`: that is asked before the store's classification is read).
     """
     ask.need(FEATURE, "観測記録の作成")
     target = target_of(ask, field_of(body, "image"))
@@ -234,6 +235,7 @@ def around(ask: Ask, body: Any) -> dict:
     _read_gaps(ask, target, image)
 
     def work(book: Any) -> dict:
+        book.know_classes()
         with book.lock:
             records = [o for o in book.records if o.image_id == image.id and o.deleted_at is None and ask.shows("TBL_OBSERVATION", o.level)]
             areas = [a for a in book.areas if a.image_id == image.id and a.unseen and a.deleted_at is None
@@ -247,6 +249,7 @@ def around(ask: Ask, body: Any) -> dict:
             return max(over, key=lambda a: a.created_at).unseen if over else ""
 
         return {
+            "kinds": kinds_of(book),
             "records": [_full_value(o, names) for o in sorted(records, key=lambda o: -(o.created_at or 0))],
             "carried": [{**_full_value(c.source, names), "side": c.side, "imageName": c.source.image_name, "satellite": c.source.satellite,
                          "area": hidden(c.source), "unclassed": book.unclassed(c.source)} for c in carried[:MOST_THINGS]],
