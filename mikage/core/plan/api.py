@@ -19,7 +19,11 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         ANY_KIND, DEFAULT_KINDS, kind_of_sat, kinds, request_kinds, satellite_kinds_of, SatelliteKind, SatelliteKinds, set_kinds,
     )
     from .cover import cover_plan
-    from .delivery import add_deliveries, way_lines
+    from .delivery import add_deliveries, span_text, way_lines
+    from .delivery_trial import (
+        assumed_shots, day_clock, deliver_shots, Flow, flows_of, minutes_text, OFF_HOURS, path_parts, RECEIVE, receive_text, Shot,
+        shots_of, STEP, step_names, stretches, taken_ms, trial_csv, typical, WAIT, wait_text,
+    )
     from .modes import sample_sensor_modes, with_modes
     from .moving import (
         DEFAULT_UNCERTAINTY, guess_speed_unit, guess_target_fields, MAX_HORIZON, MAX_SHIPS, places_layers, plan_ships, Report,
@@ -76,6 +80,8 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
 __getattr__, __dir__ = lazy(__name__)
 
 __all__ = [
+    "assumed_shots", "day_clock", "deliver_shots", "Flow", "flows_of", "minutes_text", "OFF_HOURS", "path_parts", "RECEIVE", "receive_text",
+    "Shot", "shots_of", "STEP", "step_names", "span_text", "stretches", "taken_ms", "trial_csv", "typical", "WAIT", "wait_text",
     "add_deliveries", "DownlinkNetwork", "load_network", "station_settings_of", "StationSettings", "way_lines",
     "apply_clouds", "attach", "bar_at", "best_named", "best_scene", "blocking", "box_of", "BUILT_IN_DEFAULTS", "cell_targets",
     "check_outage", "cloud_at", "CloudForecastConfig", "CloudForecasts", "CloudSeries", "cover_plan", "cover_text",

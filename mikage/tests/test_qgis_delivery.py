@@ -12,6 +12,7 @@ import json, sys, traceback  # noqa: E401
 sys.excepthook = lambda *a: traceback.print_exception(*a)
 
 from qgis.core import QgsProject, QgsSettings  # noqa: E402
+from qgis.PyQt.QtWidgets import QCheckBox, QLabel  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
@@ -21,6 +22,7 @@ from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.tests.test_plan import EPOCH, LINE1, LINE2  # noqa: E402
+from mikage.ui.delivery_trial_dialog import SHOT  # noqa: E402
 from mikage.tests.test_qgis_imaging_plan import SAR1, SAR2, plan, points_layer, start_at  # noqa: E402
 
 BASE = "https://example.com/arcgis/rest/services/Sats/FeatureServer"
@@ -112,3 +114,85 @@ def test_unreadable_tables_are_said_and_the_passes_stay(plugin, monkeypatch):
     dock = planned(p)
     assert dock.shown and all(c.key != "registered" for c in dock.columns())
     assert "地上局の表は読み込み不可" in dock.status.text() and "TYPICAL_MIN" in dock.status.text()
+
+
+# --- 入手時間の試算 ---------------------------------------------------------------------------------------
+
+
+def trial(p):
+    """The dialog opened over Tokyo from EPOCH on, calculated."""
+    points_layer([("東京", 139.7, 35.68)])
+    dialog = p.open_delivery_trial()
+    assert calculated(dialog)
+    dialog.start.set_ms(EPOCH)
+    dialog.run()
+    assert calculated(dialog)
+    return dialog
+
+
+def calculated(dialog) -> bool:
+    return wait_for(lambda: dialog.task is None and dialog.run_button.isEnabled())
+
+
+def column(dialog, k: int) -> list[str]:
+    return [dialog.table.item(r, k).text() for r in range(dialog.table.rowCount())]
+
+
+def test_the_trial_shows_each_satellites_way_and_its_pictures(plugin):
+    p, _fake, _layers, tmp_path = plugin
+    dialog = trial(p)
+    assert [f.name for f in dialog.flows] == ["OPT-1", "SAR-1", "委託-1"]
+    # A result a satellite with stations; the one without is named.
+    assert sorted(dialog.results) == [0, 2]
+    assert [w.text() for w in dialog.results[2]] == ["撮像から登録まで", "2 時間 10 分"]
+    assert any("下ろせる地上局なし: SAR-1" == w.text() for w in dialog.flow_area.widget().findChildren(QLabel))
+    assert {"OPT-1", "委託-1"} == set(column(dialog, 1))
+    # In time order, one target: its column is not shown.
+    times = [dialog.table.item(r, 0).data(SHOT).imaged for r in range(dialog.table.rowCount())]
+    assert times == sorted(times) and dialog.table.isColumnHidden(2)
+    given = next(t for t in column(dialog, 0) if "仮定" in t)
+    assert given.endswith("10:00（仮定）")
+    # The chosen row's way under the table.
+    assert dialog.chosen() is not None and "登録" in dialog.path.text() and "→" in dialog.path.text()
+    assert dialog.grab().width() > 0
+    dialog.save_csv(str(tmp_path / "trial.csv"))
+    rows = (tmp_path / "trial.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert len(rows) == 1 + len(dialog.shots) and "検疫の終わり（ローカル）" in rows[0] and "システム A" in rows[1]
+
+
+def test_a_station_unticked_is_left_out_of_the_trial_only(plugin):
+    p, fake, layers, _tmp = plugin
+    dialog = trial(p)
+    before = repr({k: layer.rows for k, layer in layers.items()})
+    own = {s.delivery.station.name for s in dialog.shots if s.flow == 0 and s.delivery}
+    assert "勝浦局" in own
+    first = next(b for b in dialog.flow_area.widget().findChildren(QCheckBox) if b.text() == "勝浦局")
+    first.setChecked(False)
+    assert wait_for(lambda: dialog.task is None and "勝浦局" not in column(dialog, 3))
+    assert "北海道局" in column(dialog, 3)
+    # Kept when calculated again; ticked again, as it was.
+    dialog.run()
+    assert calculated(dialog) and "勝浦局" not in column(dialog, 3)
+    next(b for b in dialog.flow_area.widget().findChildren(QCheckBox) if b.text() == "勝浦局").setChecked(True)
+    assert wait_for(lambda: dialog.task is None and "勝浦局" in column(dialog, 3))
+    # Nothing written to the tables.
+    assert before == repr({k: layer.rows for k, layer in layers.items()})
+
+
+def test_the_trial_without_a_place_still_shows_the_ways(plugin):
+    p, _fake, _layers, _tmp = plugin
+    dialog = p.open_delivery_trial()
+    assert calculated(dialog)
+    assert "対象の地点が未指定" in dialog.status.text() and set(column(dialog, 1)) == {"委託-1"}
+    assert sorted(dialog.results) == [0, 2] and dialog.results[0][1].text() == "撮像機会なし"
+
+
+def test_no_station_tables_no_trial(plugin):
+    p, _fake, _layers, _tmp = plugin
+    dock = p.api.imaging_plan
+    # In the dock's 「その他 ▾」 with the tables set, not without them.
+    assert any(a.text() == "入手時間の試算…" for a in dock.actions_more.actions())
+    dock.context.config.ground_stations = None
+    dock._config_changed()
+    assert all(a.text() != "入手時間の試算…" for a in dock.actions_more.actions())
+    assert p.open_delivery_trial() is None

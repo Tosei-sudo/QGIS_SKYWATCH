@@ -74,6 +74,8 @@ class ImagingPlanDock(
         self.canvas = iface.mapCanvas()
         self.overlay = PlanOverlay(self.canvas)
         self.catalog_sats: list[SatelliteSpec] = []
+        #: Those of the catalog without a TLE (no pass to plan; 「入手時間の試算」 takes their imaging at a given time).
+        self.orbitless: list[SatelliteSpec] = []
         self.catalog_index = 0
         self.loading_task = None
         #: Counts the settings read (a catalog read under earlier settings is read again).
@@ -448,7 +450,13 @@ class ImagingPlanDock(
         self.sar_button.setToolTip(self.tr("選んだ回の入射角と衛星の方位で、目標のまわりの建物と地形の SAR 画像を計算する"))
         self.sar_button.clicked.connect(self._sar_sim)
         self._sar_sim_with: Optional[Callable] = None
-        self.actions_more = MoreMenu(self, [self.csv_button, None, self.move_button, None, self.remind_button, None, self.sar_button])
+        # 入手時間の試算 with these targets and conditions (set by features/plan.py; shown with the stations' tables set).
+        self.open_delivery_trial: Callable = lambda: None
+        self.trial_button = QPushButton(self.tr("入手時間の試算…"))
+        self.trial_button.setToolTip(self.tr("この対象と条件で、撮った画像がどの地上局・処理を通っていつ登録されるかを衛星ごとに試算"))
+        self.trial_button.clicked.connect(lambda: self.open_delivery_trial())
+        self.actions_more = MoreMenu(self, [self.csv_button, None, self.move_button, None, self.remind_button, None, self.sar_button,
+                                            self.trial_button])
         self.sar_button.hide()
         for b in (self.layer_button, self.zoom_button, self.request_button, self.actions_more.button):
             actions.addWidget(b)
@@ -532,7 +540,7 @@ class ImagingPlanDock(
         self.catalogs.setVisible(many)
         self.catalog_row.setVisible(many)
         self.catalog_index = 0
-        self.catalog_sats = []
+        self.catalog_sats, self.orbitless = [], []
         self._loaded = False
         # A read still running is of the settings before: it reads again when done.
         self._settings_read += 1
@@ -543,6 +551,7 @@ class ImagingPlanDock(
             self.cloud.setToolTip(self.tr("光学衛星の撮像機会ごとに、その時刻と地点の雲量予報（16 日先まで）を表示。取り込んだ予報ファイルを使用（どこにも送信しない）") if forecast.local else
                                   self.tr("光学衛星の撮像機会ごとに、その時刻・地点の雲量予報（16 日先まで）を表示。対象の位置を予報サービスへ送信"))
         self.request_button.setVisible(bool(config.request_stores) and self.allows("requests.edit"))
+        self.trial_button.setVisible(config.ground_stations is not None)
         if not config.satellite_catalogs:
             # Without a catalog, two fixed sample satellites stand in (the SAR one with three made-up modes, unless the settings have sensors).
             self.catalog_sats = with_modes(sample_satellites(), [] if config.sensor_catalogs else sample_sensor_modes())
@@ -583,14 +592,15 @@ class ImagingPlanDock(
         self.status.setText(self.tr("衛星カタログを取得中…"))
 
         def work(task):
-            sats, problems = load_satellites(client, catalog, task.isCanceled)
+            sats, problems = load_satellites(client, catalog, task.isCanceled, orbitless=True)
+            problems += [f"{s.name}: TLE なし" for s in sats if not s.tle1]
             names = self.context.satellite_names(client, task.isCanceled)
             if names:
                 sats = [replace(s, aliases=tuple(sorted(names.expand(s.name, s.id)))) for s in sats]
             task.progress(70)
             moded, more = load_with_modes(client, sats, sensors, links, task.isCanceled)
             outages, problem = self.context.read_outages(client, task.isCanceled)
-            return len(sats), moded, problems + more + ([problem] if problem else []), outages
+            return sum(1 for s in sats if s.tle1), moded, problems + more + ([problem] if problem else []), outages
 
         def done(result):
             self.loading_task = None
@@ -600,7 +610,8 @@ class ImagingPlanDock(
                 return
             n_sats, moded, problems, outages = result
             # Each mode with the outages that hit it (衛星の障害情報): marked in the list, its passes left out.
-            self.catalog_sats = attach(moded, outages, system_names(self.context.config.request_exports))
+            self.catalog_sats = attach([s for s in moded if s.tle1], outages, system_names(self.context.config.request_exports))
+            self.orbitless = [s for s in moded if not s.tle1]
             self._loaded = True
             self.context.set_outages(outages)
             self.list_sats()
