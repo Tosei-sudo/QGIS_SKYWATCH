@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from ..core.dash_views import Views
-from ..core.dash_views.common import FoundImage, ViewError
+from ..core.dash_views.common import FoundImage, Placed, ViewError
 from .dash_inputs_web import WAIT_S, DashInputsWeb
 
 
@@ -21,12 +21,18 @@ def _image_layers(env: "DashViewsWeb", value: dict) -> list[dict]:
     """
     画像を見る: the project's images open now (GDAL rasters, top of the layer tree first): the layer, its name, the
     catalog's image id and 機密区分, its time (ms, as 観測記録 reads it), the file GDAL draws (a moved image's VRT, a complex
-    image's amplitude VRT: what the map shows) and its 画像補正 (the layer's settings JSON, "" without).
+    image's amplitude VRT: what the map shows) and its 画像補正 (the layer's settings JSON, "" without). For a record made
+    on it from a dashboard: the image as 観測記録 knows it (`record`, its `file`), the image and file it is of (`of`: a joined
+    image's scene its own), and how it was moved or corrected (`note`, the `model` and `options` of クイック幾何補正).
     """
     from qgis.core import QgsProject, QgsProviderRegistry, QgsRasterLayer
 
     from ..qgis_io.enhance_renderer import PROPERTY as ENHANCE
+    from ..qgis_io import geo_fix_io
+    from ..qgis_io.geo_fix_keeper import image_key
     from ..qgis_io.obs_images import IMAGE_ID, image_level, observed_image
+    from ..qgis_io.pixel_place import layer_file
+    from ..qgis_io.shift_io import get_shift
 
     project = QgsProject.instance()
     order = {layer_id: i for i, layer_id in enumerate(project.layerTreeRoot().findLayerIds())}
@@ -38,11 +44,18 @@ def _image_layers(env: "DashViewsWeb", value: dict) -> list[dict]:
         if not path:
             continue
         try:
-            time = observed_image(layer).time
+            image = observed_image(layer)
+            record, time = image.id, image.time
         except Exception:  # noqa: BLE001 (listed without its time)
+            record = str(layer.customProperty(IMAGE_ID) or "")
             time = None
+        model, options = geo_fix_io.placement(layer) or ("", ())
+        moved = "位置ずらし" if get_shift(layer) != (0.0, 0.0) else ""
+        fixed = "クイック幾何補正" if geo_fix_io.is_fixed(layer) else ""
+        note = f"QGIS で開いている画像の{'・'.join(x for x in (moved, fixed) if x)}を反映" if moved or fixed else ""
         out.append({"layer": layer.id(), "name": layer.name(), "image": str(layer.customProperty(IMAGE_ID) or ""), "level": image_level(layer), "time": time,
-                    "path": path, "enhance": str(layer.customProperty(ENHANCE) or "")})
+                    "path": path, "enhance": str(layer.customProperty(ENHANCE) or ""), "record": record, "file": layer_file(layer),
+                    "of": list(image_key(layer)), "note": note, "model": model, "options": list(options)})
     return out
 
 
@@ -91,7 +104,9 @@ class DashViewsWeb:
     def __init__(self, inputs: DashInputsWeb):
         self._inputs = inputs
         self.iface, self.context, self.main = inputs.iface, inputs.context, inputs.main
+        self._placed: Any = None
         self.views = Views(self)
+        inputs.dash_views = self.views
 
     @property
     def ports(self) -> Any:
@@ -146,6 +161,15 @@ class DashViewsWeb:
 
         config = context.config
         return image_of(list(config.image_catalogs) if config is not None else [], self.client(), image_id, files)
+
+    def placed(self, image_id: str, path: str, file: str) -> Placed:
+        """A file of an image not open in QGIS as it would lie on the map when opened (置き直し, the クイック幾何補正 kept for it)."""
+        from ..qgis_io.placed_file import PlacedFiles
+
+        if self._placed is None:
+            self._placed = PlacedFiles(self.context)
+        path, note, model, options = self._placed.placed(image_id, path, file)
+        return Placed(path, note, model, options)
 
     def qgis(self, name: str, value: dict) -> Any:
         look = LOOKS.get(name)

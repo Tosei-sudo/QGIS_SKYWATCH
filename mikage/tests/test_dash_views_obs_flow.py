@@ -23,7 +23,7 @@ from mikage.core.analysis_server import _ask_directly  # noqa: E402
 from mikage.core.config import load_jsonc, parse_config  # noqa: E402
 from mikage.core.dash_views import PARTS, Views  # noqa: E402
 from mikage.core.dash_views import obs_flow  # noqa: E402
-from mikage.core.dash_views.common import FoundImage, ViewError  # noqa: E402
+from mikage.core.dash_views.common import FoundImage, Placed, ViewError  # noqa: E402
 from mikage.core.dash_views.plain import NO_QGIS, PlainViewEnv  # noqa: E402
 from mikage.core.dash_views.raster import coarse, facts, mercator, read_box  # noqa: E402
 from mikage.core.enhance.api import PRESETS  # noqa: E402
@@ -82,6 +82,9 @@ class Env:
         if image_id not in self.images:
             raise ViewError(f"{image_id} は画像カタログになし")
         return self.images[image_id]
+
+    def placed(self, image_id, path, file):
+        return Placed(path)
 
     def qgis(self, name, value):
         if self.layers is None:

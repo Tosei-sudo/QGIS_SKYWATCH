@@ -22,6 +22,9 @@ class FakeInputEnv:
         self.mails: list[str] = []
         self.outages: list[list] = []
         self.commands: list[tuple[str, dict]] = []
+        #: The 表示の窓口 (core/dash_views.Views) when the test gives one; the joined images by a scene's id.
+        self.dash_views: Any = None
+        self.joined: dict[str, Any] = {}
 
     def ask(self, now: float) -> Ask:
         return Ask(self, int(now))
@@ -73,3 +76,14 @@ class FakeInputEnv:
         elif name == "outages":
             self.outages.append(list(value["outages"]))
         return {"message": ""}
+
+    def views(self) -> Any:
+        return self.dash_views
+
+    def listed(self, record: Any) -> Any:
+        from mikage.core.catalog.api import listed_image
+
+        return self.joined.get(record.id) or listed_image(record)
+
+    def finishing(self) -> tuple:
+        return None, None

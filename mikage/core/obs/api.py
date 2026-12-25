@@ -48,7 +48,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         AlertSettings, AREA_USES, area_use_of, DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, load_geofences, load_named_areas, LogRow,
         Moment, poll_log, USE_BOTH, USE_INTEREST, USE_PLACE,
     )
-    from .areas import area_label
+    from .areas import area_label, covering_areas
     from .assignments import Assignment, progress_of, progress_text, same_person, STATUSES, update, with_status, work_text
     from .book import FormValues, joined_image, NO_BUILDING, ObservedImage
     from .candidates import (
@@ -637,7 +637,7 @@ __all__ = [
     "score_text", "external_import", "import_file", "ImportTarget", "read_data", "result_path", "store_config", "write_result",
     "AlertLogRepository", "AssignmentRepository", "AREA_USES", "area_use_of", "DEFAULT_COUNTRY_FIELDS", "DEFAULT_PLACE_FIELDS",
     "USE_BOTH", "USE_INTEREST", "USE_PLACE",
-    "activities_at", "ActivityRow", "activity_entries", "activity_text", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "Assignment", "BASES",
+    "activities_at", "ActivityRow", "activity_entries", "activity_text", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "covering_areas", "Assignment", "BASES",
     "bearing", "box_ring", "is_box", "ring_km2", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "UnclassedThing", "ThingAcross", "SAID", "SPLIT", "WHOLE", "large_class", "same_writing", "clean",
     "csv_file_name", "default_count", "ends_of", "entry_of", "ExportContext", "ExportFilter", "ExportSettings",
     "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "NO_BUILDING", "get_distance", "Glossary",

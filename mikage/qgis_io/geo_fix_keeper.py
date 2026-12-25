@@ -101,6 +101,31 @@ class LocalFixes:
         return len(fixes) - len(kept)
 
 
+def dem_over(context, box: tuple, cancelled: Callable[[], bool] = lambda: False, progress=lambda _p: None) -> str:
+    """The DEM's file over an area [west, south, east, north] (WGS 84), off the main thread: '' without `dem`."""
+    from . import settings
+    from .dem_io import fetch_dem
+    from .network import qgis_transport
+
+    dem = getattr(context.config, "dem", None)
+    if dem is None or not dem.configured:
+        return ""
+    token = None
+    client = context.esri() if dem.url else None
+    post = qgis_transport(settings.auth_for)
+    return fetch_dem(dem, box, lambda url, params: client.ask(url, params, token), post, token, cancelled=cancelled, progress=progress)
+
+
+def image_box(source: str) -> tuple:
+    """The area whose heights an image's file needs [west, south, east, north] (WGS 84): its own and a margin."""
+    box = geo_fix_io.open_base(source).footprint()
+    if box is None:
+        raise geo_fix_io.GeoFixError("画像の範囲が算出不可", code="E508")
+    west, south, east, north = box
+    mx, my = (east - west) * 0.2 + 0.03, (north - south) * 0.2 + 0.03
+    return west - mx, south - my, east + mx, north + my
+
+
 class FixKeeper(QObject):
     """Reads, saves and puts back the images' corrections (main thread; the network and the DEM in tasks)."""
 
@@ -242,19 +267,7 @@ class FixKeeper(QObject):
 
     def fetch_dem(self, box: tuple, cancelled: Callable[[], bool] = lambda: False, progress=lambda _p: None) -> str:
         """The DEM's file over an area (in a task): '' without `dem`."""
-        from . import settings
-        from .dem_io import fetch_dem
-        from .network import qgis_transport
-
-        dem = self.dem
-        if dem is None or not dem.configured:
-            return ""
-        context = self.context
-        token = None
-        client = context.esri() if dem.url else None
-        post = qgis_transport(settings.auth_for)
-        return fetch_dem(dem, box, lambda url, params: client.ask(url, params, token), post, token, cancelled=cancelled,
-                         progress=progress)
+        return dem_over(self.context, box, cancelled, progress)
 
     def prepare(self, layer: QgsRasterLayer, fix: GeoFix, done: Callable[[object], None],
                 failed: Optional[Callable[[str], None]] = None) -> None:
@@ -286,13 +299,7 @@ class FixKeeper(QObject):
         self._preparing.add(layer_id)
 
         def work(task):
-            base = geo_fix_io.open_base(source)
-            box = base.footprint()
-            if box is None:
-                raise geo_fix_io.GeoFixError("画像の範囲が算出不可", code="E508")
-            west, south, east, north = box
-            mx, my = (east - west) * 0.2 + 0.03, (north - south) * 0.2 + 0.03
-            return self.fetch_dem((west - mx, south - my, east + mx, north + my), task.isCanceled, lambda p: task.progress(p * 100))
+            return self.fetch_dem(image_box(source), task.isCanceled, lambda p: task.progress(p * 100))
 
         def gone(message: str) -> None:
             self._preparing.discard(layer_id)

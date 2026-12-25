@@ -24,7 +24,7 @@ from typing import Any, Optional, Sequence
 
 import numpy as np
 
-from .common import ViewError
+from .common import Placed, ViewError
 
 #: Web Mercator's half width (m): the tiles' world.
 HALF = 20037508.342789244
@@ -98,6 +98,10 @@ class Facts:
     metadata: list = field(default_factory=list)
     #: dB / amplitude when it is a complex image ("" when not).
     complex: str = ""
+    #: GDAL's transformer options that place it as QGIS does (an RPC model at its own height).
+    options: tuple = ()
+    #: クイック幾何補正 (common.Placed): the VRT and the options that find the file's own pixels, () when `path` does.
+    model: tuple = ()
 
     @property
     def eight_bit(self) -> bool:
@@ -151,11 +155,17 @@ def _placed(ds) -> str:
     return ""
 
 
-def _transformer(ds, to: str = "EPSG:4326"):
+def _place_options(ds, placed: str) -> tuple:
+    """GDAL's transformer options placing a dataset as QGIS does: an RPC model at its own height (HEIGHT_OFF), not at 0 m."""
+    height = str((ds.GetMetadata("RPC") or {}).get("HEIGHT_OFF") or "").split() if placed == "rpc" else []
+    return (f"RPC_HEIGHT={height[0]}",) if height else ()
+
+
+def _transformer(ds, options: Sequence[str] = (), to: str = "EPSG:4326"):
     """GDAL's transformer from the file's pixels to `to` (a file placed by GCPs or RPC alike), None placed nowhere."""
     gdal = gdal_module()
     try:
-        t = gdal.Transformer(ds, None, [f"DST_SRS={to}"])
+        t = gdal.Transformer(ds, None, [f"DST_SRS={to}", *options])
     except RuntimeError:
         return None
     return t
@@ -203,7 +213,8 @@ def facts(path: str, complex_mode: Optional[str] = "dB") -> Facts:
     for i in range(1, ds.RasterCount + 1):
         items += [(k, str(v)) for k, v in (ds.GetRasterBand(i).GetMetadata() or {}).items()]
     out.metadata = items
-    t = _transformer(ds) if out.placed else None
+    out.options = _place_options(ds, out.placed)
+    t = _transformer(ds, out.options) if out.placed else None
     if t is not None:
         out.footprint = _outline(ds, t)
         if out.footprint:
@@ -217,6 +228,14 @@ def facts(path: str, complex_mode: Optional[str] = "dB") -> Facts:
         if ok0 and ok1 and ok2:
             out.resolution = (metres_between(p0, p1) + metres_between(p0, p2)) / 2 or None
     return out
+
+
+def placed_facts(placed: Placed, complex_mode: Optional[str] = "dB") -> Facts:
+    """facts of an image's file as QGIS places it (common.Placed)."""
+    f = facts(gdal_path(placed.path), complex_mode)
+    if placed.model:
+        f.model = (placed.model, tuple(placed.options))
+    return f
 
 
 # ---- Web Mercator ---------------------------------------------------------------------------------
@@ -272,6 +291,8 @@ def read_box(f: Facts, shown: Sequence[int], box: Sequence[float], width: int, h
     exact = any(b.kind for b in bands)
     options: dict[str, Any] = dict(format="MEM", outputBounds=tuple(box), dstSRS="EPSG:3857", width=int(width), height=int(height),
                                    dstAlpha=True, resampleAlg="near" if exact else resample, multithread=False)
+    if f.options:
+        options["transformerOptions"] = list(f.options)
     try:
         ds = gdal.Warp("", f.path, srcBands=sources, **options)
         picked = {s: i + 1 for i, s in enumerate(sources)}
@@ -331,12 +352,45 @@ def coarse(f: Facts, shown: Sequence[int], lon_lat_box: Optional[Sequence[float]
     return (bands, valid) if valid.any() else None
 
 
-def _pixel(ds, lon: float, lat: float) -> Optional[tuple[float, float]]:
-    t = _transformer(ds)
+def _pixel(ds, options: Sequence[str], lon: float, lat: float) -> Optional[tuple[float, float]]:
+    t = _transformer(ds, options)
     if t is None:
         return None
     ok, p = t.TransformPoint(1, lon, lat)
     return (p[0], p[1]) if ok and math.isfinite(p[0]) and math.isfinite(p[1]) else None
+
+
+def _grid(f: Facts) -> tuple[Any, tuple]:
+    """The dataset and the options that place the file's own pixels (a corrected image's model, else as it is read)."""
+    path, options = f.model or (f.path, f.options)
+    return _open(path), options
+
+
+def pixel_of(f: Facts, lon: float, lat: float) -> Optional[tuple[float, float]]:
+    """The file's own pixel (x right, y down from its top left corner) at a place (WGS 84), outside the image too; None when unknown."""
+    ds, options = _grid(f)
+    return _pixel(ds, options, lon, lat)
+
+
+def pixel_size(f: Facts) -> tuple[int, int]:
+    """The file's own size in pixels (a corrected image's model is the file's; `f`'s own is the map's then)."""
+    if not f.model:
+        return f.width, f.height
+    ds, _options = _grid(f)
+    return ds.RasterXSize, ds.RasterYSize
+
+
+def place_of(f: Facts, x: float, y: float) -> Optional[tuple[float, float]]:
+    """Where a pixel of the file is (WGS 84), by its own placing (geotransform, GCPs or RPC); None when it cannot say."""
+    try:
+        ds, options = _grid(f)
+    except ViewError:
+        return None
+    t = _transformer(ds, options)
+    if t is None:
+        return None
+    ok, p = t.TransformPoint(0, x, y)
+    return (p[0], p[1]) if ok and math.isfinite(p[0]) and math.isfinite(p[1]) and abs(p[1]) <= 90 else None
 
 
 def _read(ds, f: Facts, band: Band, c0: int, r0: int, w: int, h: int, bw: int, bh: int) -> np.ndarray:
@@ -363,7 +417,7 @@ def _no_data_mask(f: Facts, extra: Sequence[float]):
 def values_at(f: Facts, lon: float, lat: float, no_data: Sequence[float] = ()) -> Optional[dict[str, Any]]:
     """Every shown band's value at a place (the file's own values, not the corrected picture); None outside the image."""
     ds = _open(f.path)
-    p = _pixel(ds, lon, lat)
+    p = _pixel(ds, f.options, lon, lat)
     if p is None:
         return None
     col, row = math.floor(p[0]), math.floor(p[1])
@@ -383,7 +437,7 @@ def stats_in(f: Facts, lon_lat_box: Sequence[float], no_data: Sequence[float] = 
     from ..spectral import band_stats, pixel_window, read_size
 
     ds = _open(f.path)
-    corners = [_pixel(ds, x, y) for x, y in ((lon_lat_box[0], lon_lat_box[1]), (lon_lat_box[2], lon_lat_box[1]),
+    corners = [_pixel(ds, f.options, x, y) for x, y in ((lon_lat_box[0], lon_lat_box[1]), (lon_lat_box[2], lon_lat_box[1]),
                                               (lon_lat_box[2], lon_lat_box[3]), (lon_lat_box[0], lon_lat_box[3]))]
     if any(c is None for c in corners):
         return None
@@ -430,5 +484,6 @@ def file_label(path: str) -> str:
 
 __all__ = [
     "Band", "EMPTY_TILE", "Facts", "HALF", "STATS_SIZE", "TILE", "box_of", "coarse", "facts", "file_label", "gdal_module", "gdal_path",
-    "mercator", "metres_between", "overlaps", "png_bytes", "read_box", "read_pixels", "stats_in", "tile_box", "values_at",
+    "mercator", "metres_between", "overlaps", "pixel_of", "pixel_size", "place_of", "placed_facts", "png_bytes", "read_box", "read_pixels", "stats_in",
+    "tile_box", "values_at",
 ]

@@ -616,13 +616,17 @@ def report_of(layer) -> dict:
     return dict(record.get("report") or {}) if record else {}
 
 
+def model_options(options) -> tuple:
+    """GDAL's transformer options to find a pixel of a corrected image: those of its warp, to a thousandth of a pixel, not its 0.1."""
+    return tuple(str(o) for o in options or ()) + ("RPC_PIXEL_ERROR_THRESHOLD=0.001",)
+
+
 def placement(layer) -> Optional[tuple]:
     """For pixel_place: (the RPC VRT, GDAL's transformer options) of a corrected layer, None for another."""
     record = record_of(layer)
     if not record or not record.get("rpc") or not os.path.exists(str(record["rpc"])):
         return None
-    # (A pixel's place is GDAL's iteration over the DEM: to a thousandth of a pixel, not its 0.1.)
-    return str(record["rpc"]), tuple(str(o) for o in record.get("options") or ()) + ("RPC_PIXEL_ERROR_THRESHOLD=0.001",)
+    return str(record["rpc"]), model_options(record.get("options"))
 
 
 def ours(path: str) -> bool:
