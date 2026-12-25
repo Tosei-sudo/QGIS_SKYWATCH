@@ -69,6 +69,24 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+@pytest.fixture(autouse=True, scope="session")
+def no_freeze_at_the_first_request():
+    """
+    A run froze for good now and then, every thread waiting (no timeout either: pytest-timeout's thread waits too):
+    QGIS's request ending in a thread disconnects from the application, holding one of Qt's locks, and an application
+    made in Python (start_app; QGIS makes its own in C++) looks with the GIL for a Python `disconnectNotify`, while
+    the main thread, holding the GIL, waits for that lock. Only its first time: that is here, in the main thread.
+    """
+    core = sys.modules.get("qgis.core")
+    app = core.QgsApplication.instance() if core is not None else None
+    if app is not None:
+        def nothing():
+            pass
+
+        app.aboutToQuit.connect(nothing)
+        app.aboutToQuit.disconnect(nothing)
+
+
 @pytest.fixture(autouse=True)
 def no_esri_network(monkeypatch):
     """
