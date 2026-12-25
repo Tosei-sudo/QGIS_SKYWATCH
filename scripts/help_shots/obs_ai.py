@@ -47,11 +47,11 @@ RESULTS = "https://example.com/arcgis/rest/services/AI/FeatureServer/0"
 CATALOG = "https://example.com/arcgis/rest/services/Catalog/FeatureServer/0"
 
 #: The first image's ships: name, column, row, length, width (pixels), heading.
-SHIPS = [("第一丸", 150, 205, 120, 20, 90), ("第二丸", 400, 205, 95, 17, 90), ("第三丸", 650, 205, 110, 20, 90), ("第五丸", 910, 205, 130, 22, 90),
-         ("第六丸", 420, 480, 90, 16, 35), ("第七丸", 1060, 500, 150, 24, 120), ("第八丸", 1500, 390, 80, 15, 60)]
+SHIPS = [("第一丸", 170, 205, 120, 20, 90), ("第二丸", 500, 205, 95, 17, 90), ("第三丸", 830, 205, 110, 20, 90), ("第五丸", 1160, 205, 130, 22, 90),
+         ("第六丸", 420, 480, 90, 16, 35), ("第七丸", 1190, 500, 150, 24, 120), ("第八丸", 1500, 390, 80, 15, 60)]
 GONE = "第六丸"
 #: The second image's others, and each result's score in the order of its ships.
-NEW = [(1230, 205, 100, 18, 90), (830, 500, 70, 13, 200)]
+NEW = [(1500, 205, 100, 18, 90), (830, 500, 70, 13, 200)]
 SCORES = [0.96, 0.93, 0.97, 0.91, 0.94, 0.62, 0.88, 0.71]
 
 
