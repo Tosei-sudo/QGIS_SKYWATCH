@@ -24,6 +24,7 @@ from .candidates import CANDIDATES_MAX, KindCandidate, candidates_json, candidat
 from .candidates import names_text as candidate_names
 from .candidates import moved as moved_candidates, removed as removed_candidates, resolved as resolved_candidates
 from .candidates import with_ids as candidates_with_ids
+from .activities import ActivityRow, activity_names, activity_rows
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .gaps import GapMemory, GapReader
@@ -3161,15 +3162,41 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         """
         The activities offered for a kind: those of the nearest class on its
         path that names some, with that class; else the vocabulary's, with [].
+        The words alone (their headings: activity_rows).
         """
-        own, at = activities_at(self.taxonomy(), path_of(kind))
+        own, at = self._activities_kept(self.taxonomy(), kind)
+        return activity_names(own), at
+
+    def _activities_kept(self, taxa: list[Taxon], kind: str) -> tuple[list[str], list[str]]:
+        """activities_for, as kept (with the headings, core/obs/activities.py)."""
+        own, at = activities_at(taxa, path_of(kind))
         return (own, at) if own else (list(self.vocabulary.activities), [])
 
+    def activity_rows(self, kind: str) -> list[ActivityRow]:
+        """
+        The activities offered for a kind by heading, then a row (`extra`) of the other words its records have used: those
+        whose kinds are offered the same activities. Not the ones of a class below with its own list, nor, for a class
+        without any, everything recorded of the others.
+        """
+        taxa = self.taxonomy()
+        offered, at = self._activities_kept(taxa, kind)
+        rows = activity_rows(offered)
+        seen = {w for r in rows for w in r.words}
+        places: dict[str, list[str]] = {}
+        used: list[str] = []
+        for o in self.living():
+            if not o.activity or o.activity in seen or (at and not within(o.kind, at)):
+                continue
+            if o.kind not in places:
+                places[o.kind] = self._activities_kept(taxa, o.kind)[1]
+            if places[o.kind] == at:
+                seen.add(o.activity)
+                used.append(o.activity)
+        return [*rows, ActivityRow("", used, extra=True)] if used else rows
+
     def activity_words(self, kind: str) -> list[str]:
-        """The activities offered for a kind, then those its records (under the same class) have used."""
-        offered, at = self.activities_for(kind)
-        used = [o.activity for o in self.living() if o.activity and (not at or within(o.kind, at))]
-        return list(dict.fromkeys([*offered, *used]))
+        """The activities offered for a kind, then those its records have used (activity_rows, the words alone)."""
+        return [w for r in self.activity_rows(kind) for w in r.words]
 
     def kept_taxonomy(self) -> list[Taxon]:
         return list(self._taxonomy)

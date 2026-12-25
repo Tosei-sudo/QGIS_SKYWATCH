@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from mikage.core.gpkg import open_local
+from mikage.core.obs.activities import ActivityRow, activity_entries, activity_text
 from mikage.core.obs.areas import box_ring
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs, joined_image
 from mikage.core.obs.image_time import image_time, metadata_items_of_xml, nitf_time, time_from_metadata, time_from_name
@@ -566,12 +567,39 @@ def test_offers_the_activities_of_the_kinds_class(book):
     book.submit(139.7, 35.6, FormValues(object="A", kind="船舶", activity="給油"))
     book.submit(139.7, 35.6, FormValues(object="B", kind="航空機", activity="離陸"))
     assert book.activity_words("船舶 > 護衛艦") == ["停泊", "曳航", "給油"]
+    # A class below with its own list is not the ships': its words stay with it, one typed for it too.
+    book.submit(139.7, 35.6, FormValues(object="C", kind="船舶 > 潜水艦", activity="浮上"))
+    book.submit(139.7, 35.6, FormValues(object="D", kind="船舶 > 潜水艦", activity="充電"))
+    assert book.activity_words("船舶 > 護衛艦") == ["停泊", "曳航", "給油"]
+    assert book.activity_rows("船舶 > 潜水艦") == [ActivityRow("", ["浮上", "潜航"]), ActivityRow("", ["充電"], extra=True)]
+    # Nor is everything recorded offered before a class is chosen: only what was typed for classes without activities.
+    book.submit(139.7, 35.6, FormValues(object="E", kind="その他", activity="点灯"))
+    assert book.activity_words("") == [*book.vocabulary.activities, "点灯"]
     # Kept with the classification.
     book.reload()
     assert find_activities(book, ["船舶"]) == ["停泊", "曳航"]
     # Cleared: the 大分類's again.
     assert book.update_class(["船舶", "潜水艦"], activities=[])
     assert book.activities_for("船舶 > 潜水艦")[1] == ["船舶"]
+
+
+def test_a_classs_activities_have_headings(book):
+    """tsudo 2026-12-25, card 「A 見出しで分ける」 (core/obs/activities.py): written before the first of their words."""
+    kept = activity_entries("活動なし\n停止:停泊、錨泊,移動： 航行、停泊、入港\n\n停止: 接岸、空: ")
+    assert kept == ["活動なし", "停止: 停泊", "錨泊", "接岸", "移動: 航行", "入港"]
+    assert activity_text(kept) == "活動なし\n停止: 停泊、錨泊、接岸\n移動: 航行、入港"
+    assert activity_entries(activity_text(kept)) == kept
+    assert activity_entries("停泊、航行") == ["停泊", "航行"] and activity_text(["停泊", "航行"]) == "停泊、航行"
+    assert activity_text(None) == "" and activity_entries("") == []
+    assert book.update_class(["船舶"], activities=kept)
+    book.submit(139.7, 35.6, FormValues(object="A", kind="船舶", activity="給油"))
+    book.reload()
+    assert find_activities(book, ["船舶"]) == kept
+    assert book.activity_rows("船舶 > 護衛艦") == [
+        ActivityRow("", ["活動なし"]), ActivityRow("停止", ["停泊", "錨泊", "接岸"]), ActivityRow("移動", ["航行", "入港"]),
+        ActivityRow("", ["給油"], extra=True)]
+    # The words alone everywhere else.
+    assert book.activities_for("船舶")[0] == ["活動なし", "停泊", "錨泊", "接岸", "航行", "入港"]
 
 
 def find_activities(book, path):

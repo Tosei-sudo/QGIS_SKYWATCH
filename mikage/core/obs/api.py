@@ -57,6 +57,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         names_text as candidate_names, open_candidates, same_root as same_candidate_root, settled_by, toggled as toggled_candidates,
     )
     from .csv import csv_file_name, local_time, observations_csv
+    from .activities import ActivityRow, activity_entries, activity_text
     from .drafts import KIND, OutboxDrafts
     from .export import (
         BASES, ExportContext, ExportFilter, ExportSettings, FENCE_SOURCES, items_of, PLACE_SOURCES, render, select_records,
@@ -633,7 +634,7 @@ __all__ = [
     "score_text", "external_import", "import_file", "ImportTarget", "read_data", "result_path", "store_config", "write_result",
     "AlertLogRepository", "AssignmentRepository", "AREA_USES", "area_use_of", "DEFAULT_COUNTRY_FIELDS", "DEFAULT_PLACE_FIELDS",
     "USE_BOTH", "USE_INTEREST", "USE_PLACE",
-    "activities_at", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "Assignment", "BASES",
+    "activities_at", "ActivityRow", "activity_entries", "activity_text", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "Assignment", "BASES",
     "bearing", "box_ring", "is_box", "ring_km2", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "UnclassedThing", "ThingAcross", "SAID", "SPLIT", "WHOLE", "large_class", "same_writing", "clean",
     "csv_file_name", "default_count", "ends_of", "entry_of", "ExportContext", "ExportFilter", "ExportSettings",
     "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "NO_BUILDING", "get_distance", "Glossary",

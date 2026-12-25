@@ -506,7 +506,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SPECS` | 諸元 | `String(16000)` | 諸元（JSON） | `specs` |
 | `LENGTH_M` | 全長（m） | `Double` | 諸元の「全長」の数値（「約 248 m」なら 248）。分類体系を保存すると `SPECS` と一緒に書く。読むときは、`SPECS` の全長と違う数ならこちらを正とする（ArcGIS Pro や SQL で直した値が効き、次の保存で `SPECS` もそろう）。全長のない分類は空。前からある行はツール [`spec_lengths.py`](../arcgis-setup.md#全長の列を足す) で入る。観測記録の「長さからの候補」と、ダッシュボード・SQL での長さの検索・集計に。無くても動く（`SPECS` の中だけ。2026-12-02 に追加） | `length` |
 | `PHOTOS` | 参考写真 | `String(8000)` | 参考写真（JSON） | `photos` |
-| `ACTIVITIES` | 活動 | `String(2000)` | その大分類の活動（カンマ区切り） | `activities` |
+| `ACTIVITIES` | 活動 | `String(2000)` | その大分類の活動（カンマ区切り）。見出しは最初の活動の前に書く（`停止: 停泊,錨泊,移動: 航行`。[書き方](../features/observations.md#活動大分類ごとの切り替え)） | `activities` |
 | `PART_PLAN` | 可動部の平面図 | `String(4000)` | その分類の対象物を上から見た平面図と可動部（JSON。`{"outline": [[x, y], …], "parts": [{"id", "name", "shape": "rect"・"circle"・"turn", "at", "states": ["開", "閉"], "colors", "value": {"name": "仰角", "unit": "°"}}]}`）。移動部品は `"shape": "rail"` で、`at` がレールの折れ線（`[x0, y0, x1, y1, …]`、0% の端から）、`body`（部品の大きさ）・`arm`（腕の長さ）・`rest`（腕の向き）・`stand`（描くときの位置 %）・`ends`（端の名前）・`length`（全長 m）・`stops`（定位置 `[["格納位置", 0], …]`）を持つ（2026-12-23）。自分の平面図のない下位の分類にも効く。「分類体系の編集」の「平面図を作る…」で描く。無くても動く（2026-12-01 に追加） | `plan` |
 | `SPEC_FIELDS` | 諸元の項目 | `String(4000)` | その分類とその下の分類・個体で使う諸元の項目（JSON。`[{"name": "排水量", "type": "number", "unit": "t"}, {"name": "就役", "off": true}]`。形は全体の項目と同じで `use` も書ける。同じ名前を下の分類で書くとそこから種類・単位を上書き、`"off": true` は上の項目をそこ以下で使わない）。大分類の行に書けば大分類ごとの項目。「分類体系の編集」の分類の「諸元」タブの「項目の追加・整理…」で書く。無くても動く（全体の項目だけ。2026-12-02 に追加） | `fields` |
 | `SORT_ORDER` | 並び順 | `Integer` | 並び順 | `order` |
