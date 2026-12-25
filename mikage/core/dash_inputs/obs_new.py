@@ -30,7 +30,7 @@ from ..util import read_number
 from . import obs_ai, obs_work
 from .common import IMAGE_S, Ask, InputError, field_of, number, text, texts, wrote
 from .obs_edit import kinds_of, members_of
-from .obs_image import FEATURE, Target, files_of, full_value, target_of, writing, wrote_records
+from .obs_image import FEATURE, Target, files_of, full_value, name_scenes, target_of, writing, wrote_records
 
 LABEL = "観測記録の作成"
 #: Leaves out what is over the 表示の上限 (common.Capped).
@@ -68,7 +68,8 @@ def state(ask: Ask) -> dict:
 
 
 def of_kind(ask: Ask, body: Any) -> dict:
-    """What the form offers for a class ({kind}): its activities, its known individuals and what their names are called ('' no individuals)."""
+    """What the form offers for a class ({kind}): its activities (`own`: the class's, not the vocabulary's), its known
+    individuals and what their names are called ('' no individuals)."""
     ask.book()
     kind = text(field_of(body, "kind"), 500)
 
@@ -76,7 +77,8 @@ def of_kind(ask: Ask, body: Any) -> dict:
         book.know_classes()
         said = book.settled_kind(kind)
         return {"kind": said, "problem": book.kind_problem(said) if kind else "", "activities": book.activity_words(said),
-                "members": members_of(book, [said])[:2000] if said else [], "nameLabel": name_label_of(book.kept_taxonomy(), path_of(said)) or ""}
+                "own": bool(book.activities_for(said)[1]), "members": members_of(book, [said])[:2000] if said else [],
+                "nameLabel": name_label_of(book.kept_taxonomy(), path_of(said)) or ""}
 
     return ask.env.run("分類の取得", work, read=True)
 
@@ -124,16 +126,6 @@ def _read_gaps(ask: Ask, target: Target, image: ObservedImage) -> None:
     book.gaps.note(image.id, places[:len(found)], found)
 
 
-def _name_scenes(ask: Ask, target: Target, carried: list[dict]) -> None:
-    """Of a 結合画像: the scene each thing's place is on (`scene`, its picture is cut from that one's file)."""
-    if len(target.files) < 2 or not carried:
-        return
-    files = files_of(ask, target)[0]
-    for c in carried:
-        c["scene"] = next((x.file.partition("/")[0] for x in files if x.facts.box[0] <= c["lon"] <= x.facts.box[2]
-                           and x.facts.box[1] <= c["lat"] <= x.facts.box[3]), "")
-
-
 def around(ask: Ask, body: Any) -> dict:
     """
     The image ({image}) with its records, its 不可範囲 and the things of the images before and after that may be there, as
@@ -173,7 +165,7 @@ def around(ask: Ask, body: Any) -> dict:
         }
 
     out = ask.env.run("この画像の記録の一覧", work, read=True)
-    _name_scenes(ask, target, out["carried"])
+    name_scenes(ask, target, out["carried"])
     return {"image": _image_value(Target(image, target.files, target.shown)), "recordId": ask.book().new_record_id(),
             "confidence": _first_confidence(ask, ask.book(), image.satellite), "work": obs_work.work_value(ask, image.id), **out}
 

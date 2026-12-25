@@ -85,6 +85,16 @@ def files_of(ask: Ask, target: Target) -> tuple[list, str]:
     return out, why
 
 
+def name_scenes(ask: Ask, target: Target, things: list[dict]) -> None:
+    """Of a 結合画像: the scene the place of each thing (or AI result) is on (`scene`, its picture is cut from that one's file)."""
+    if len(target.files) < 2 or not things:
+        return
+    files = files_of(ask, target)[0]
+    for c in things:
+        c["scene"] = next((x.file.partition("/")[0] for x in files if x.facts.box[0] <= c["lon"] <= x.facts.box[2]
+                           and x.facts.box[1] <= c["lat"] <= x.facts.box[3]), "")
+
+
 def _box_of(files: Sequence[Any]) -> Optional[list[float]]:
     boxes = [x.facts.box for x in files]
     return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)] if boxes else None
@@ -110,4 +120,4 @@ def wrote_records(ask: Ask) -> list[str]:
     return wrote(getattr(getattr(ask.book().store, "config", None), "url", None), getattr(ask.config(), "assignments", None))
 
 
-__all__ = ["FEATURE", "Target", "files_of", "full_value", "target_of", "writing", "wrote_records"]
+__all__ = ["FEATURE", "Target", "files_of", "full_value", "name_scenes", "target_of", "writing", "wrote_records"]

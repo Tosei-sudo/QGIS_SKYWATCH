@@ -34,7 +34,7 @@ from ..obs.api import (
 from ..roles import refusal
 from . import obs_work
 from .common import IMAGE_S, Ask, InputError, field_of, number, text, texts, wrote
-from .obs_image import FEATURE as RECORD, Target, files_of, full_value, target_of, writing, wrote_records
+from .obs_image import FEATURE as RECORD, Target, files_of, full_value, name_scenes, target_of, writing, wrote_records
 
 #: What the roles (担当) are asked for.
 FEATURE = "ai_results.import"
@@ -301,7 +301,9 @@ def look(ask: Ask, body: Any) -> dict:
                 "maybe": {thing: found.rows[i].tag for thing, i in look.maybe.items() if shown(there[thing])},
                 "none": [thing for thing in look.none if shown(there[thing])], "more": max(0, len(look.new) - MOST_RESULTS), "over": over}
 
-    return ask.env.run("AI の結果と記録の照合", work, read=True)
+    out = ask.env.run("AI の結果と記録の照合", work, read=True)
+    name_scenes(ask, target, out["results"])
+    return out
 
 
 # ---- recording --------------------------------------------------------------------------------------------

@@ -261,6 +261,8 @@ def test_a_joined_image_has_the_results_of_all_its_scenes(world, monkeypatch):  
     monkeypatch.setattr(image_joins, "load_joins", lambda client, source, ids: [image_joins.ImageJoin(SECOND, (SECOND, THIRD))])
     got = look(world, THIRD)
     assert got["total"] == 8 and {SECOND, THIRD} == {t.split("#")[1].rsplit("-", 1)[0] for t in by_tag(got)}
+    # (The scene its picture is cut from.)
+    assert by_tag(got)[NEW]["scene"] == SECOND
     world.ok("ai_record", {"image": {"id": THIRD}, "tags": [NEW]})
     (row,) = world.records(SECOND)
     assert (row["AI_RESULT_ID"], row["IMAGE_FILE"]) == (f"{SECOND}-2", f"{SECOND}/{SECOND}.tif")
