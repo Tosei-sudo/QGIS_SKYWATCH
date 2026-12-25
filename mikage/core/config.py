@@ -52,9 +52,9 @@ from .obs.model import (
 )
 from .plan.names import AliasTableConfig, alias_tables_of
 from .plan.outages import satellite_outages_of
-from .plan.api import DEFAULT_KINDS, SatelliteKinds, satellite_kinds_of, SightSettings, sight_settings_of
+from .plan.api import DEFAULT_KINDS, SatelliteKinds, satellite_kinds_of, SightSettings, sight_settings_of, station_settings_of, StationSettings
 from .plan.modes import SensorCatalogConfig, sensor_catalog_of
-from .plan.satellites import GroundStation, SatelliteCatalogConfig, ground_stations_of, satellite_catalog_of
+from .plan.satellites import SatelliteCatalogConfig, satellite_catalog_of
 from .plan.weather import DEFAULT_CLOUD_FORECAST, CloudForecastConfig, cloud_forecast_of
 from .request.store import RequestStoreConfig, request_store_of
 from .request.systems import ExportSystem, export_systems_of
@@ -123,7 +123,8 @@ class PluginConfig:
     satellite_outages: Optional[EsriSource] = None
     #: None hides the choice.
     cloud_forecast: Optional[CloudForecastConfig] = DEFAULT_CLOUD_FORECAST
-    ground_stations: list[GroundStation] = field(default_factory=list)
+    #: `groundStations`: 地上局・紐付け・処理の工程の表 (core/plan/stations.py); None: no 登録見込み.
+    ground_stations: Optional[StationSettings] = None
     observation_stores: list[ObservationStoreConfig] = field(default_factory=list)
     #: `localObservations`: whether the local GeoPackage is offered as a store of records (false: only `observationStores`).
     local_observations: bool = True
@@ -449,7 +450,7 @@ SECTIONS = (
     Section("satelliteAliases", "satellite_aliases", alias_tables_of),
     Section("satelliteOutages", "satellite_outages", satellite_outages_of),
     Section("cloudForecast", "cloud_forecast", cloud_forecast_of),
-    Section("groundStations", "ground_stations", ground_stations_of),
+    Section("groundStations", "ground_stations", station_settings_of),
     Section("observationStores", "observation_stores", observation_store_of, listed=True),
     Section("localObservations", "local_observations", _flag("localObservations", True)),
     Section("offlineWork", "offline_work", offline_settings_of),

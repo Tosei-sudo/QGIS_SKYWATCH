@@ -60,7 +60,6 @@ for (const c of cases) {
     satellite: op.satellite, target: op.target, time: op.time, offNadir: op.offNadir, incidence: op.incidence, elevation: op.elevation,
     side: op.side, ascending: op.ascending, sunElevation: op.sunElevation, coverage: op.coverage, width: op.width, strips: op.strips, frames: op.frames,
     window: op.window, along: op.along, azimuth: op.azimuth,
-    ...(op.downlink ? { downlink: [op.downlink.time, op.downlink.station] } : {}),
     ...(op.shot !== undefined ? { shot: op.shot, gain: op.gain, cumulative: op.cumulative, shotTargets: op.shotTargets } : {}),
   });
   const entryOut = { opportunities: result.opportunities.map(plain), problems: result.problems, tooSoon: result.tooSoon, ms };

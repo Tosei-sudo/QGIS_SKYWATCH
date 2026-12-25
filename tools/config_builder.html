@@ -301,7 +301,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "minSunElevation",
    "maxSquint",
    "securityLevel",
-   "securityCategory"
+   "securityCategory",
+   "satId"
   ],
   "sensorCatalogs": [
    "sensor",
@@ -994,6 +995,39 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "new": "NEW_VALUE",
    "source": "CHANGE_SOURCE",
    "image": "IMAGE_ID"
+  },
+  "groundStations": {
+   "id": "STATION_ID",
+   "name": "STATION_NAME",
+   "operator": "OPERATOR_NAME",
+   "minElevation": "MIN_ELEVATION",
+   "note": "NOTE"
+  },
+  "groundStationLinks": {
+   "id": "LINK_ID",
+   "station": "STATION_ID",
+   "satellite": "SAT_ID",
+   "system": "SYSTEM_NAME",
+   "receive": "RECEIVE_MIN",
+   "wait": "WAIT_MIN",
+   "waitLong": "WAIT_LONG_MIN",
+   "note": "NOTE"
+  },
+  "processSteps": {
+   "id": "STEP_ID",
+   "name": "STEP_NAME",
+   "order": "STEP_ORDER",
+   "satellite": "SAT_ID",
+   "system": "SYSTEM_NAME",
+   "station": "STATION_ID",
+   "kind": "SENSOR_TYPE",
+   "typical": "TYPICAL_MIN",
+   "long": "LONG_MIN",
+   "from": "TIME_FROM",
+   "to": "TIME_TO",
+   "weekdays": "WEEKDAYS_ONLY",
+   "source": "SOURCE",
+   "note": "NOTE"
   },
   "organizations": {
    "id": "ORG_ID",
@@ -2960,8 +2994,14 @@ const SPEC = [
       field: I("satelliteAliases", "対応表", [LABEL, URL_("対応表のテーブル", "https://…/FeatureServer/2"), R("fields", "属性名", K.roles.satelliteAliases, { required: ["satellite", "alias"] }), WHERE]) },
     { key: "satelliteOutages", label: "衛星・システムの障害情報", doc: "衛星の障害情報satelliteoutages", help: "衛星の障害（理由・発生日時・復旧見込み・影響）と、システム（発注先）の受付停止・臨時の 1 日の上限を 1 件 1 行で置く Esri の編集できるテーブル。メニュー「撮像依頼」→「衛星・システムの障害情報…」で撮像計画の担当が登録し、撮像計画・撮像計画ファイル出力・上限シミュレーションの計算が影響を守る。障害そのものはテーブルに置き、ここにはテーブルと属性名だけを書く。",
       field: SRC("satelliteOutages", "障害情報のテーブル（編集可）", K.roles.satelliteOutages, { help: "TBL_SATELLITE_OUTAGE" }) },
-    { key: "groundStations", label: "地上局", doc: "撮像計画", help: "受信可能を判定する地上局。",
-      field: I("groundStations", "地上局", [T("name", "名前", { req: true }), N("lon", "経度", { req: true }), N("lat", "緯度", { req: true }), N("minElevation", "最低仰角（°）", { ph: "5" })], { title: (it) => it.name }) },
+    { key: "groundStations", label: "地上局・処理の工程", doc: "入手時間の試算groundstations", help: "衛星が画像を下ろす地上局、下ろせる衛星・システム、受信から登録までの処理の工程を置く Esri の表。撮像計画の「登録見込み」と「入手時間の試算」が使う。行は衛星・センサー編集ツールで直し、ここには表と属性名だけを書く。",
+      field: O("groundStations", "地上局・処理の工程", [
+        URL_("地上局のレイヤー", "https://…/FeatureServer/65"),
+        R("fields", "属性名", K.roles.groundStations),
+        SRC("links", "地上局の紐付けのテーブル", K.roles.groundStationLinks, { help: "TBL_GROUND_STATION_LINK。下ろせる衛星・システムと受信にかかる分" }),
+        SRC("steps", "処理の工程のテーブル", K.roles.processSteps, { help: "TBL_PROCESS_STEP。画像化処理・検疫などの分と稼働時間" }),
+        WHERE,
+      ]) },
     { key: "cloudForecast", label: "雲量予報", doc: "", ext: "docs/cloud-forecast-file.md", help: "既定は Open-Meteo。閉じたネットワークでは予報ファイル（file）か、いちばん新しいファイルを読むフォルダ（folder）。url・file・folder のどれか 1 つ。",
       field: O("cloudForecast", "雲量予報", [LABEL, T("url", "API の URL", { ph: "https://api.open-meteo.com/v1/forecast" }), T("file", "予報ファイル"), T("folder", "予報のフォルダ")],
         { allowFalse: "出さない（false）", check: (o, at, p) => { const n = ["url", "file", "folder"].filter((k) => o[k]).length; if (n > 1) p.push(`${at}: url・file・folder は 1 つだけ`); } }) },
@@ -3485,6 +3525,7 @@ const DOC_FILES = {
   "地図の表示observationmap": "docs/features/observations.md",
   "建物台帳buildings": "docs/features/buildings.md",
   "組織台帳organizations": "docs/features/organizations.md",
+  "入手時間の試算groundstations": "docs/features/plan.md",
   "見通し開口部すき間から中が見える回": "docs/features/plan.md",
   "サインインsignin": "docs/admin/config-file.md",
   "ai物体検出クリック抽出": "docs/features/ai.md",

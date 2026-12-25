@@ -195,7 +195,8 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "minSunElevation",
   "maxSquint",
   "securityLevel",
-  "securityCategory"
+  "securityCategory",
+  "satId"
  ],
  "satelliteDefaultKeys": [
   "maxOffNadir",
@@ -352,6 +353,7 @@ const SAT_INFO = {
   system: { label: "衛星システム", list: "systems", hint: "発注するシステム（requestExports の system）" },
   securityLevel: { label: "機密区分", hint: "この衛星の衛星パス・撮像計画の画面と書き出しに付く。画像と観測記録には付かない" },
   securityCategory: { label: "情報の種類", hint: "いくつでも。表の区分に付いた種類は外せない" },
+  satId: { label: "識別符号", hint: "SAT-000001。ほかの表がこの衛星を指す符号。変えない・使い回さない" },
 };
 const SENSOR_INFO = {
   sensor: { label: "センサー名", list: "sensors" },
@@ -387,7 +389,7 @@ const QUOTA_INFO = {
   note: { label: "備考" },
 };
 const SAT_GROUPS = [
-  ["基本", ["name", "id", "series", "kind", "sensor", "mode", "system"]],
+  ["基本", ["name", "id", "satId", "series", "kind", "sensor", "mode", "system"]],
   ["TLE", ["tle"]],
   ["撮像の諸元", ["maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "maxSquint", "resolution"]],
   ["撮像の制約", ["scenesPerPass", "minInterval", "maxPerDay", "shotsPerPass", "leadTime", "minSunElevation"]],

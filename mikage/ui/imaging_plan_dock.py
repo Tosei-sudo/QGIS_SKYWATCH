@@ -28,7 +28,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.plan.api import Opportunity, PlanOptions, PlanResult, plan_access
-from ..core.plan.api import load_satellites, load_sensor_modes
+from ..core.plan.api import add_deliveries, load_satellites, load_sensor_modes
 from ..core.plan.api import sample_sensor_modes, with_modes
 from ..core.plan.api import MAX_HORIZON, MAX_SHIPS, ShipState, plan_ships
 from ..core.plan.api import attach, leave_out
@@ -651,7 +651,6 @@ class ImagingPlanDock(
             maxIncidence=angle(self.max_incidence),
             pass_=self.pass_.currentData(),
             side=self.side.currentData(),
-            stations=list(self.context.config.ground_stations),
             azimuth=self.azimuths(),
             squintSpans=True,
         )
@@ -691,9 +690,10 @@ class ImagingPlanDock(
             planned = attach(sats, outages, system_names(self.context.config.request_exports))
             result = plan_access(planned, targets, options, progress)
             leave_out(result, planned, time.time() * 1000)
-            return result
+            return result, self._deliveries(client, planned, result, task)
 
-        def done(result: PlanResult):
+        def done(found):
+            result, reachable = found
             if self.plan_task is not task:
                 return
             self.plan_task = None
@@ -703,7 +703,7 @@ class ImagingPlanDock(
             for op in result.opportunities:
                 if op.cells is not None:
                     best[op.target] = max(best.get(op.target, 0), op.coverage)
-            self.show_plan({"sats": sats, "targets": targets, "result": result, "options": options},
+            self.show_plan({"sats": sats, "targets": targets, "result": result, "options": options, "reachable": reachable},
                            "cover" if any(c < 0.95 for c in best.values()) else "all")
 
         def failed(message: str):
@@ -716,6 +716,19 @@ class ImagingPlanDock(
         task = run_task(what, work, done, failed)
         self.plan_task = task
         self._running(True)
+
+    def _deliveries(self, client, sats: list[SatelliteSpec], result: PlanResult, task) -> Optional[set]:
+        """
+        登録見込み of the opportunities found (inside a task; core/plan/delivery.py): the satellites (their places in `sats`)
+        that have a station to use; None when no station table is set or read.
+        """
+        network, problem = self.context.read_network(client, task.isCanceled)
+        if problem:
+            result.notes.append(problem)
+        if network is None:
+            return None
+        return add_deliveries(result.opportunities, sats, network, system_names(self.context.config.request_exports),
+                              progress=lambda _done: task.check())
 
     def ships(self) -> Optional[list[ShipState]]:
         """The moving targets when the target choice holds them; None otherwise."""
@@ -751,6 +764,7 @@ class ImagingPlanDock(
         self.cancel()
         what = self.tr("{s} 機 × 移動目標 {n} 件の推測位置を計算中…").format(s=len(sats), n=min(len(ships), MAX_SHIPS))
         self.status.setText(what)
+        client = self.context.esri()
 
         def work(task):
             def progress(done: float) -> None:
@@ -758,9 +772,10 @@ class ImagingPlanDock(
                 task.progress(done * 100)
 
             out = plan_ships(sats, ships, options, progress, task.isCanceled)
-            if not isinstance(out, str):
-                leave_out(out[1], sats, time.time() * 1000)
-            return out
+            if isinstance(out, str):
+                return out
+            leave_out(out[1], sats, time.time() * 1000)
+            return (*out, self._deliveries(client, sats, out[1], task))
 
         def done(out):
             if self.plan_task is not task:
@@ -770,8 +785,8 @@ class ImagingPlanDock(
             if isinstance(out, str):
                 self.status.setText(out)
                 return
-            circles, result, planned = out
-            self.show_plan({"sats": sats, "targets": circles, "result": result, "options": planned}, "all")
+            circles, result, planned, reachable = out
+            self.show_plan({"sats": sats, "targets": circles, "result": result, "options": planned, "reachable": reachable}, "all")
 
         def failed(message: str):
             if self.plan_task is not task:

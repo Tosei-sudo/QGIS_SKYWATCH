@@ -6,7 +6,7 @@ import re
 import unicodedata
 import uuid
 from datetime import date, datetime, timezone
-from typing import Any, Iterable
+from typing import Any, Iterable, Optional
 
 _NAME = re.compile(r"^[\w.]+$", re.ASCII)
 _URL = re.compile(r"^(https?:)?//|^\.{0,2}/")
@@ -185,6 +185,29 @@ def read_day(text: str) -> str:
     if not m:
         raise ValueError(text)
     return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
+
+
+#: A time of day of a table (a window's end, 24:00 too).
+_WINDOW_CLOCK = re.compile(r"(\d{1,2})\s*[:：時]\s*(\d{1,2})?\s*分?")
+
+
+def clock_minutes(text) -> Optional[int]:
+    """「10:00」「9:30」「24:00」「10時」 → minutes of the day (0 … 1440); None for anything else."""
+    t = unicodedata.normalize("NFKC", str(text or "")).strip()
+    m = _WINDOW_CLOCK.fullmatch(t)
+    if not m:
+        return None
+    h, mi = int(m.group(1)), int(m.group(2) or 0)
+    if h > 24 or mi > 59 or h * 60 + mi > 1440:
+        return None
+    return h * 60 + mi
+
+
+def clock_text(minutes: Optional[int]) -> str:
+    """Minutes of the day as 「HH:MM」 ("" for None)."""
+    if minutes is None:
+        return ""
+    return f"{int(minutes) // 60:02d}:{int(minutes) % 60:02d}"
 
 
 #: A time of day typed: `10:30`, `10:30:15`, `10時`, `10時30分`, `10時30分15秒`, `1030`, `103015`.

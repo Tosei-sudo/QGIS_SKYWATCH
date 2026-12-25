@@ -10,7 +10,7 @@ from mikage.core.plan.modes import sample_sensor_modes, sensor_catalog_of, with_
 from mikage.core.plan.output import (
     cover_text, first_only, js_round, natural_key, percent, plan_csv, plan_features, sorted_ops, split_antimeridian,
 )
-from mikage.core.plan.satellites import GroundStation, sample_satellites, satellite_catalog_of
+from mikage.core.plan.satellites import sample_satellites, satellite_catalog_of
 from mikage.core.plan.targets import CELLS, Shape, cells_of, in_polygon, name_of, priority_of, spread_out, target_of
 from mikage.core.plan.tree import SatelliteChoice, facts_of, label_of
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -66,14 +66,14 @@ def test_texts():
 def _plan():
     sats = with_modes(sample_satellites(), sample_sensor_modes())
     targets = [PlanTarget("東京", (139.7, 35.68)), PlanTarget("面", (139.5, 35.5), SQUARE, cells_of([[SQUARE]]))]
-    options = PlanOptions(EPOCH, EPOCH + 7 * DAY, None, "optical", 10, stations=[GroundStation("勝浦", 140.3, 35.15, 5)])
+    options = PlanOptions(EPOCH, EPOCH + 7 * DAY, None, "optical", 10)
     return sats, targets, options, plan_access(sats, targets, options)
 
 
 def test_csv_like_the_viewer():
     sats, targets, options, result = _plan()
-    csv = plan_csv(result.opportunities, sats, targets, options.stations)
-    assert csv.startswith("﻿日時（UTC）,日時（ローカル）,発注期限（ローカル）,衛星,撮像モード,衛星ID,対象,経度,緯度,オフナディア角,入射角,前後の傾き（前が正）,視線の方位,方向,軌道,太陽高度,幅km,長さkm,シーン数,被覆率%,受信見込み（ローカル）,地上局,TLE経過日数\r\n")
+    csv = plan_csv(result.opportunities, sats, targets)
+    assert csv.startswith("﻿日時（UTC）,日時（ローカル）,発注期限（ローカル）,衛星,撮像モード,衛星ID,対象,経度,緯度,オフナディア角,入射角,前後の傾き（前が正）,視線の方位,方向,軌道,太陽高度,幅km,長さkm,シーン数,被覆率%,TLE経過日数\r\n")
     lines = csv.split("\r\n")
     assert len(lines) == len(result.opportunities) + 2 and lines[-1] == ""
     first = lines[1].split(",")
@@ -85,9 +85,9 @@ def test_csv_like_the_viewer():
 
 def test_layer_rows():
     sats, targets, options, result = _plan()
-    layer = plan_features(result.opportunities, sats, targets, False, options.stations)
+    layer = plan_features(result.opportunities, sats, targets, False)
     assert [f.name for f in layer.fields][:5] == ["time", "satellite", "mode", "satellite_id", "target"]
-    assert "downlink" in [f.name for f in layer.fields]
+    assert "registered" not in [f.name for f in layer.fields]
     assert len(layer.features) == len(result.opportunities)
     rings, a = layer.features[0]
     assert rings and rings[0][0] == rings[0][-1]

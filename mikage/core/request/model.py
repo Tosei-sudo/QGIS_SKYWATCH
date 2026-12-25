@@ -24,12 +24,12 @@ from __future__ import annotations
 
 import math
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional, Sequence
 
 from ..shapes import polygons_of
+from ..util import clock_minutes, clock_text
 
 #: Days are cut in Japan Standard Time.
 JST = timezone(timedelta(hours=9))
@@ -235,28 +235,6 @@ class ImagingRequest:
         """The least time between two of its shots on one day (ms)."""
         hours = self.times_gap if self.times_gap is not None and self.times_gap >= 0 else DEFAULT_TIMES_GAP
         return hours * 3600000
-
-
-_CLOCK = re.compile(r"(\d{1,2})\s*[:：時]\s*(\d{1,2})?\s*分?")
-
-
-def clock_minutes(text) -> Optional[int]:
-    """「10:00」「9:30」「24:00」「10時」 → minutes of the day (0 … 1440); None for anything else."""
-    t = unicodedata.normalize("NFKC", str(text or "")).strip()
-    m = _CLOCK.fullmatch(t)
-    if not m:
-        return None
-    h, mi = int(m.group(1)), int(m.group(2) or 0)
-    if h > 24 or mi > 59 or h * 60 + mi > 1440:
-        return None
-    return h * 60 + mi
-
-
-def clock_text(minutes: Optional[int]) -> str:
-    """Minutes of the day as 「HH:MM」 ("" for None)."""
-    if minutes is None:
-        return ""
-    return f"{int(minutes) // 60:02d}:{int(minutes) % 60:02d}"
 
 
 def in_window(req: ImagingRequest, ms: float) -> bool:
