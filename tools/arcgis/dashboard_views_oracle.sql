@@ -27,6 +27,8 @@
 --   * 列の型: 日付は DATE、数は NUMBER（ArcGIS では Double か Integer）
 --   * 文字コード: データベースは AL32UTF8 の前提。文字の列（Oracle のジオデータベースの既定で NVARCHAR2）を
 --     文字の定数と CASE・LISTAGG で混ぜるところは TO_CHAR で揃えている（ORA-12704 を避けるため）
+--   * チーム: 行の TEAM_ID で TBL_REQUEST_GROUP を引き、いまの名前を REQUEST_GROUP に出す（MIKAGE の画面と同じ。
+--     改名しても、前の履歴が別のチームに分かれない）。TEAM_ID のない行は REQUEST_GROUP の名前で引く
 --   * 色・透明度（2026-12-03）: 地図やダッシュボードの色を列で持つ。..._COLOR は '#RRGGBB' の文字（ArcGIS Pro の
 --     「属性による色」と Dashboards の Arcade の書式設定にそのまま渡せる）。状態の色はプラグインの画面と同じ
 --     （撮像予定 = ui/schedule_dock.py の STATE_COLORS、可動部 = core/obs/parts.py の color_of、地名 =
@@ -67,14 +69,34 @@ shot AS (
     WHERE SHOT_ID IS NOT NULL
     GROUP BY SHOT_ID
 ),
-grp AS (
-    -- 依頼グループの表（同じ名前の行は 1 つに）: 上位の名前を 4 段までたどって最上位のグループ TOP_GROUP を出す
-    SELECT UPPER(TRIM(GROUP_NAME))                             AS GROUP_KEY,
+team AS (
+    -- チームの表: 1 チーム 1 行（TEAM_KEY は TEAM_ID。番号のまだない行は名前）
+    SELECT NVL(UPPER(TRIM(TEAM_ID)), UPPER(TRIM(GROUP_NAME)))  AS TEAM_KEY,
            MAX(TRIM(GROUP_NAME))                               AS GROUP_NAME,
-           MAX(UPPER(TRIM(PARENT_GROUP)))                      AS PARENT_KEY
+           MAX(UPPER(TRIM(PARENT_TEAM_ID)))                    AS PARENT_ID,
+           MAX(UPPER(TRIM(PARENT_GROUP)))                      AS PARENT_NAME
     FROM TBL_REQUEST_GROUP
     WHERE GROUP_NAME IS NOT NULL
-    GROUP BY UPPER(TRIM(GROUP_NAME))
+    GROUP BY NVL(UPPER(TRIM(TEAM_ID)), UPPER(TRIM(GROUP_NAME)))
+),
+team_name AS (
+    -- 名前 → チーム（同じ名前のチームが 2 つあれば、番号の小さいほう）
+    SELECT UPPER(GROUP_NAME) AS NAME_KEY, MIN(TEAM_KEY) AS TEAM_KEY FROM team GROUP BY UPPER(GROUP_NAME)
+),
+team_parent AS (
+    -- チーム → 親チーム（ID で。ID のない行は名前で）
+    SELECT t.TEAM_KEY, t.GROUP_NAME, COALESCE(p.TEAM_KEY, n.TEAM_KEY) AS PARENT_KEY
+    FROM team t
+    LEFT JOIN team p ON p.TEAM_KEY = t.PARENT_ID
+    LEFT JOIN team_name n ON n.NAME_KEY = t.PARENT_NAME
+),
+grp AS (
+    -- チーム → 親チームを 4 段までたどった、いちばん上のチーム TOP_GROUP
+    SELECT g1.TEAM_KEY, g1.GROUP_NAME, COALESCE(g4.GROUP_NAME, g3.GROUP_NAME, g2.GROUP_NAME, g1.GROUP_NAME) AS TOP_GROUP
+    FROM team_parent g1
+    LEFT JOIN team_parent g2 ON g2.TEAM_KEY = g1.PARENT_KEY
+    LEFT JOIN team_parent g3 ON g3.TEAM_KEY = g2.PARENT_KEY
+    LEFT JOIN team_parent g4 ON g4.TEAM_KEY = g3.PARENT_KEY
 )
 SELECT
     h.OBJECTID,
@@ -86,9 +108,9 @@ SELECT
     h.REQ_NAME,
     h.MANAGEMENT_NO,
     h.REQUESTER,
-    h.REQUEST_GROUP,
-    NVL(h.REQUEST_GROUP, '（グループなし）')                   AS GROUP_LABEL,
-    COALESCE(g4.GROUP_NAME, g3.GROUP_NAME, g2.GROUP_NAME, TRIM(h.REQUEST_GROUP)) AS TOP_GROUP,
+    NVL(gi.GROUP_NAME, h.REQUEST_GROUP)                        AS REQUEST_GROUP,
+    NVL(NVL(gi.GROUP_NAME, h.REQUEST_GROUP), '（グループなし）') AS GROUP_LABEL,
+    COALESCE(gi.TOP_GROUP, gn.TOP_GROUP, TRIM(h.REQUEST_GROUP)) AS TOP_GROUP,
     h.SYSTEM,
     h.SATELLITE,
     h.PRIORITY_OUT,
@@ -134,10 +156,9 @@ FROM (
 ) h
 CROSS JOIN clock c
 LEFT JOIN shot s ON s.SHOT_ID = h.SHOT_ID
-LEFT JOIN grp g1 ON g1.GROUP_KEY = UPPER(TRIM(h.REQUEST_GROUP))
-LEFT JOIN grp g2 ON g2.GROUP_KEY = g1.PARENT_KEY
-LEFT JOIN grp g3 ON g3.GROUP_KEY = g2.PARENT_KEY
-LEFT JOIN grp g4 ON g4.GROUP_KEY = g3.PARENT_KEY;
+LEFT JOIN grp gi ON gi.TEAM_KEY = UPPER(TRIM(h.TEAM_ID))
+LEFT JOIN team_name tn ON tn.NAME_KEY = UPPER(TRIM(h.REQUEST_GROUP))
+LEFT JOIN grp gn ON gn.TEAM_KEY = tn.TEAM_KEY;
 
 
 -- ---------------------------------------------------------------------------------------------
@@ -534,14 +555,34 @@ g AS (
     CROSS JOIN clock c
     LEFT JOIN x ON x.REQ_ID = r.REQ_ID
 ),
-grp AS (
-    -- 依頼グループの表（同じ名前の行は 1 つに）: 上位の名前を 4 段までたどって最上位のグループ TOP_GROUP を出す
-    SELECT UPPER(TRIM(GROUP_NAME))                             AS GROUP_KEY,
+team AS (
+    -- チームの表: 1 チーム 1 行（TEAM_KEY は TEAM_ID。番号のまだない行は名前）
+    SELECT NVL(UPPER(TRIM(TEAM_ID)), UPPER(TRIM(GROUP_NAME)))  AS TEAM_KEY,
            MAX(TRIM(GROUP_NAME))                               AS GROUP_NAME,
-           MAX(UPPER(TRIM(PARENT_GROUP)))                      AS PARENT_KEY
+           MAX(UPPER(TRIM(PARENT_TEAM_ID)))                    AS PARENT_ID,
+           MAX(UPPER(TRIM(PARENT_GROUP)))                      AS PARENT_NAME
     FROM TBL_REQUEST_GROUP
     WHERE GROUP_NAME IS NOT NULL
-    GROUP BY UPPER(TRIM(GROUP_NAME))
+    GROUP BY NVL(UPPER(TRIM(TEAM_ID)), UPPER(TRIM(GROUP_NAME)))
+),
+team_name AS (
+    -- 名前 → チーム（同じ名前のチームが 2 つあれば、番号の小さいほう）
+    SELECT UPPER(GROUP_NAME) AS NAME_KEY, MIN(TEAM_KEY) AS TEAM_KEY FROM team GROUP BY UPPER(GROUP_NAME)
+),
+team_parent AS (
+    -- チーム → 親チーム（ID で。ID のない行は名前で）
+    SELECT t.TEAM_KEY, t.GROUP_NAME, COALESCE(p.TEAM_KEY, n.TEAM_KEY) AS PARENT_KEY
+    FROM team t
+    LEFT JOIN team p ON p.TEAM_KEY = t.PARENT_ID
+    LEFT JOIN team_name n ON n.NAME_KEY = t.PARENT_NAME
+),
+grp AS (
+    -- チーム → 親チームを 4 段までたどった、いちばん上のチーム TOP_GROUP
+    SELECT g1.TEAM_KEY, g1.GROUP_NAME, COALESCE(g4.GROUP_NAME, g3.GROUP_NAME, g2.GROUP_NAME, g1.GROUP_NAME) AS TOP_GROUP
+    FROM team_parent g1
+    LEFT JOIN team_parent g2 ON g2.TEAM_KEY = g1.PARENT_KEY
+    LEFT JOIN team_parent g3 ON g3.TEAM_KEY = g2.PARENT_KEY
+    LEFT JOIN team_parent g4 ON g4.TEAM_KEY = g3.PARENT_KEY
 )
 SELECT
     g.OBJECTID,
@@ -549,9 +590,9 @@ SELECT
     g.REQ_ID,
     g.REQ_NAME,
     g.MANAGEMENT_NO,
-    g.REQUEST_GROUP,
-    NVL(g.REQUEST_GROUP, '（グループなし）')                           AS GROUP_LABEL,
-    COALESCE(p4.GROUP_NAME, p3.GROUP_NAME, p2.GROUP_NAME, TRIM(g.REQUEST_GROUP)) AS TOP_GROUP,
+    NVL(gi.GROUP_NAME, g.REQUEST_GROUP)                                AS REQUEST_GROUP,
+    NVL(NVL(gi.GROUP_NAME, g.REQUEST_GROUP), '（グループなし）')       AS GROUP_LABEL,
+    COALESCE(gi.TOP_GROUP, gn.TOP_GROUP, TRIM(g.REQUEST_GROUP))        AS TOP_GROUP,
     g.REQUESTER,
     g.PRIORITY,
     g.KIND,
@@ -584,10 +625,9 @@ SELECT
     NVL(g.HELD_30, 0)                                                  AS HELD_30,
     NVL(g.CAPTURED_30, 0)                                              AS CAPTURED_30
 FROM g
-LEFT JOIN grp p1 ON p1.GROUP_KEY = UPPER(TRIM(g.REQUEST_GROUP))
-LEFT JOIN grp p2 ON p2.GROUP_KEY = p1.PARENT_KEY
-LEFT JOIN grp p3 ON p3.GROUP_KEY = p2.PARENT_KEY
-LEFT JOIN grp p4 ON p4.GROUP_KEY = p3.PARENT_KEY;
+LEFT JOIN grp gi ON gi.TEAM_KEY = UPPER(TRIM(g.TEAM_ID))
+LEFT JOIN team_name tn ON tn.NAME_KEY = UPPER(TRIM(g.REQUEST_GROUP))
+LEFT JOIN grp gn ON gn.TEAM_KEY = tn.TEAM_KEY;
 
 
 -- ---------------------------------------------------------------------------------------------

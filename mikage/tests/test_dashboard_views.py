@@ -298,6 +298,34 @@ def test_part_state_color_follows_the_plugin():
     assert "FROM TBL_TAXONOMY_MEMBER m" in stmt and "'M' ||" in stmt and "'C' ||" in stmt
 
 
+@pytest.mark.parametrize("name, row, table", [("VW_PLAN_HISTORY", "h", "TBL_REQUEST_HISTORY"), ("VW_PLAN_FIXED_POINT", "g", "TBL_IMAGING_REQUEST")])
+def test_a_team_is_the_one_of_its_id(name, row, table):
+    """チーム（2026-12-25）: TEAM_ID の行のいまの名前と、いちばん上のチーム。ID のない行は名前で。"""
+    sqlglot = pytest.importorskip("sqlglot")
+    import sqlite3
+
+    stmt = _statements()[name]
+    teams = re.search(r"\bteam AS \(.*?\nLEFT JOIN team_parent g4 [^\n]*\n\)", re.sub(r"(?m)^ +(?=LEFT JOIN)", "", stmt), re.DOTALL).group(0)
+    joins = stmt[stmt.rindex("LEFT JOIN grp gi"):]
+    columns = ", ".join(f"{_expr(_final(name), c)} AS {c}" for c in ("REQUEST_GROUP", "GROUP_LABEL", "TOP_GROUP"))
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE TBL_REQUEST_GROUP (TEAM_ID TEXT, GROUP_NAME TEXT, PARENT_TEAM_ID TEXT, PARENT_GROUP TEXT)")
+    db.executemany("INSERT INTO TBL_REQUEST_GROUP VALUES (?, ?, ?, ?)", [
+        ("TEAM-000001", "本部", None, None),
+        ("TEAM-000002", "第1班", "TEAM-000001", "前の本部"),   # 親は ID で
+        (None, "番号なし", None, "第1班 "),                    # 番号のないチーム・親は名前で
+        ("TEAM-000004", "同じ名前", None, None), ("TEAM-000003", "同じ名前", "TEAM-000001", None),
+        ("TEAM-000005", None, None, None)])
+    db.execute(f"CREATE TABLE {table} (OBJECTID INTEGER, REQUEST_GROUP TEXT, TEAM_ID TEXT)")
+    db.executemany(f"INSERT INTO {table} VALUES (?, ?, ?)", [
+        (1, "前の名前", "team-000002"), (2, "第1班", None), (3, "番号なし", None), (4, "なくなった班", "TEAM-000009"), (5, None, None),
+        (6, "同じ名前", None), (7, "同じ名前", "TEAM-000004"), (8, "本部", "TEAM-000002")])
+    sql = f"WITH {teams} SELECT {columns} FROM {table} {row} {joins} ORDER BY {row}.OBJECTID"
+    assert db.execute(sqlglot.transpile(sql, read="oracle", write="sqlite")[0]).fetchall() == [
+        ("第1班", "第1班", "本部"), ("第1班", "第1班", "本部"), ("番号なし", "番号なし", "本部"), ("なくなった班", "なくなった班", "なくなった班"),
+        (None, "（グループなし）", None), ("同じ名前", "同じ名前", "本部"), ("同じ名前", "同じ名前", "同じ名前"), ("第1班", "第1班", "本部")]
+
+
 def test_inout_counts_every_area_in_the_records():
     """地名の内と外（2026-12-06）: 用途・有効にかかわらず、記録に入っている NAMED_AREA_OBJECTID ごとに数える。"""
     stmt = _statements()["VW_NAMED_AREA_INOUT"]

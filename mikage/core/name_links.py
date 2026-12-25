@@ -94,6 +94,13 @@ class Rows:
         return self.ids.get(key) or self.former.get(key)
 
 
+@dataclass(frozen=True)
+class Shown:
+    """A column of names as its rows are read (`put_names`): the column of the ID beside it, and the name of each ID now."""
+    id: str
+    names: dict[str, str]
+
+
 _links: dict[str, tuple[Link, ...]] = {}
 _kept: dict[Directory, Rows] = {}
 #: The directories that could not be read, and when.
@@ -172,8 +179,8 @@ def _ids_in(value: Any) -> list[str]:
 
 def rows_of(client: Any, to: Directory, token: Optional[str] = None, within: Optional[float] = None) -> Optional[Rows]:
     """
-    A directory's rows, read at most `within` (KEEP) seconds ago; None when they
-    were never read (no such column yet, or no answer): judged by names.
+    A directory's rows, read at most `within` (KEEP) seconds ago (none when it
+    has no such column yet: judged by names); None when they were never read.
     """
     now = time.monotonic()
     with _lock:
@@ -185,7 +192,7 @@ def rows_of(client: Any, to: Directory, token: Optional[str] = None, within: Opt
     try:
         info = client.layer(to.url, token)
         if any(n not in info.field_types for n in (to.id, *to.names)):
-            return None
+            return Rows(read=now)
         found = client.query_all(to.url, "1=1", token, out_fields=",".join((info.object_id_field, to.id, *to.names)),
                                  geometry=False, limit=LIMIT)
     except Coded:
@@ -258,6 +265,23 @@ def put_names(client: Any, value: dict[str, Any], named: Sequence[Link], token: 
             now = _names_now(a, link, rows)
             if now is not None:
                 a.update({column: name or None for column, name in zip(link.names, now) if column in a})
+
+
+def shown(client: Any, url: str, columns: Iterable[str], token: Optional[str] = None) -> dict[str, Optional[Shown]]:
+    """
+    The columns of names of a layer's rows, which are read with names the
+    server does not have there; None for one whose names cannot be told
+    before (a list, or the table pointed at has no answer).
+    """
+    out: dict[str, Optional[Shown]] = {}
+    columns = set(columns)
+    for link in links_at(url):
+        if link.inside or link.id not in columns:
+            continue
+        rows = None if link.many else rows_of(client, link.to, _token_for(link.to, link.url, token))
+        for i, column in enumerate(link.names):
+            out[column] = Shown(link.id, {row_id: names[i] for row_id, names in rows.names.items()}) if rows is not None else None
+    return out
 
 
 def _names_now(a: dict[str, Any], link: Link, rows: Rows) -> Optional[tuple[str, ...]]:
@@ -407,5 +431,5 @@ def _saved(client: Any, link: Link, updates: list[dict[str, Any]], token: Option
     return sum(1 for r in client.apply_edits(link.url, updates=updates, token=token, stamp=False).update_results if r.get("success"))
 
 
-__all__ = ["ANY", "Directory", "Link", "Rows", "asked", "forget", "id_of", "ids_of", "known_ids", "links_at", "links_to", "names_in", "put_names",
-           "rename", "rows_of", "use", "with_ids"]
+__all__ = ["ANY", "Directory", "Link", "Rows", "Shown", "asked", "forget", "id_of", "ids_of", "known_ids", "links_at", "links_to", "names_in", "put_names",
+           "rename", "rows_of", "shown", "use", "with_ids"]

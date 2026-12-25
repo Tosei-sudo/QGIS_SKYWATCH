@@ -307,7 +307,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 | ビュー | 1 行は | 形状 | 元のテーブル | 足した主な列 | 使うダッシュボード |
 | --- | --- | --- | --- | --- | --- |
-| `VW_PLAN_HISTORY` | 出力履歴の 1 行 | ポリゴン | `TBL_REQUEST_HISTORY`・`TBL_REQUEST_SHOT`・`TBL_REQUEST_GROUP` | `PLAN_STATE`（撮像予定ドックと同じ状態）・`IN_PLAN`・`DAY_OFFSET`（0 = 今日）・`GROUP_LABEL`・`TOP_GROUP`（チームのいちばん上の親チーム。親を 4 段までたどる。2026-12-05）・`PASS_TIME` | P1・P2 |
+| `VW_PLAN_HISTORY` | 出力履歴の 1 行 | ポリゴン | `TBL_REQUEST_HISTORY`・`TBL_REQUEST_SHOT`・`TBL_REQUEST_GROUP` | `PLAN_STATE`（撮像予定ドックと同じ状態）・`IN_PLAN`・`DAY_OFFSET`（0 = 今日）・`GROUP_LABEL`・`TOP_GROUP`（チームのいちばん上の親チーム。親を 4 段までたどる。2026-12-05。チームは `TEAM_ID` で引いたいまの名前: 改名しても、前の履歴が別のチームに分かれない。2026-12-25）・`PASS_TIME` | P1・P2 |
 | `VW_PLAN_REQUEST_DAY` | 依頼 × 対象日 | なし | `VW_PLAN_HISTORY` | その日のいちばん良い `PLAN_STATE`・`CAPTURED`・行数・`SYSTEMS`・`TOP_GROUP` | P1・P2 |
 | `VW_PLAN_SHOT` | 撮像（ファイルの 1 行） | ポリゴン | `TBL_REQUEST_SHOT`・`TBL_REQUEST_HISTORY` | `QUOTA_STATE`（撮像済み・見込み・未撮像・不採用）・`SENSOR_LABEL` | P1・P3 |
 | `VW_PLAN_QUOTA_USAGE` | 年間上限の行（今年度） | なし | `TBL_IMAGING_QUOTA`・`VW_PLAN_SHOT` | `CONSUMED`・`PENDING_SCENES`・`REMAINING`・`USED_PCT`・`YEAR_PCT`・`PACE`・`RUNS_OUT_DATE`・`QUOTA_STATE` | P3 |
