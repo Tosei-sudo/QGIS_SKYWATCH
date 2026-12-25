@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any, Optional
 
 #: How many images are kept (the oldest dropped).
@@ -65,7 +65,8 @@ class OpenedImage:
         return [rel for rel in chosen if not os.path.exists(os.path.join(self.place, *rel.split("/")))]
 
     def to_json(self) -> dict[str, Any]:
-        return asdict(self)
+        # (As they are, to be written at once: asdict copies everything in them, and the list is written at every opening.)
+        return {f.name: getattr(self, f.name) for f in fields(self)}
 
 
 def _entry_of(value: Any) -> Optional[OpenedImage]:
@@ -117,7 +118,8 @@ class OpenedImages:
             os.makedirs(folder, exist_ok=True)
         part = self.path + ".part"
         with open(part, "w", encoding="utf-8") as f:
-            json.dump([e.to_json() for e in self._items or []], f, ensure_ascii=False)
+            # (json.dumps, not dump: written in C, a tenth of the time.)
+            f.write(json.dumps([e.to_json() for e in self._items or []], ensure_ascii=False))
         os.replace(part, self.path)
 
     def add(self, entry: OpenedImage, now: Optional[float] = None) -> OpenedImage:
