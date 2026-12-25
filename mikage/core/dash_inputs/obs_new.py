@@ -7,32 +7,32 @@ core/dash_views/image_view.py), without opening it in QGIS.
   the image's file as the page showed it (image_view `pixel`).
 * The things of the images before and after (白抜きの印): still there, gone or 不可, one or several at once; not those in the
   image's gap (画像の欠け, read by GDAL as QGIS would place the file).
+* What the AI found in the image, beside those things and for new records (obs_ai.py).
 * 担当 as the dock takes it, closed by 「点検して完了」 (obs_work.py).
 
 Written with 観測記録's book, in the dock's queue (core/obs/elsewhere.py): the same checks, 機密区分, 確認の流れ and
 editTracking as the dock's form; QGIS's own image and form stay as they are. Not here (QGIS's dock has them): 不可範囲, 可動部,
-候補の種別, several records at once by a sample, the AI's results.
+候補の種別, several records at once by a sample.
 """
 from __future__ import annotations
 
 import math
 import re
 import time
-from collections import OrderedDict
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Any, Optional, Sequence
 
 from ..obs.api import (
-    SAID, SPLIT, UNSEEN, WHOLE, FormValues, ObservedImage, RecordQuery, alert_load_satellite_rows, alert_sensor_of, covering_areas, is_mine, large_class,
+    SAID, SPLIT, UNSEEN, WHOLE, FormValues, ObservedImage, RecordQuery, alert_load_satellite_rows, alert_sensor_of, covering_areas, large_class,
     name_label_of, path_of, read_quantity, side_points,
 )
 from ..util import read_number
-from . import obs_work
-from .common import IMAGE_S, Ask, InputError, field_of, image_of, number, text, texts, wrote
-from .obs_edit import kinds_of, members_of, record_value
+from . import obs_ai, obs_work
+from .common import IMAGE_S, Ask, InputError, field_of, number, text, texts, wrote
+from .obs_edit import kinds_of, members_of
+from .obs_image import FEATURE, Target, files_of, full_value, name_scenes, target_of, writing, wrote_records
 
 LABEL = "観測記録の作成"
-FEATURE = "observations.record"
 #: Leaves out what is over the 表示の上限 (common.Capped).
 CAPPED = True
 #: The most things of the images before and after sent to the page, and recorded at once.
@@ -50,92 +50,12 @@ RECORD_ID = re.compile(r"[0-9A-Za-z][0-9A-Za-z-]{7,63}")
 NUMBERS = {"length": "長さ", "width": "幅", "heading": "向き"}
 
 
-# ---- the image ------------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Target:
-    """The image the page records on, as 観測記録 knows it."""
-    image: ObservedImage
-    #: The ids its files are found by (a 結合画像: its scenes'), and the one the page shows.
-    files: tuple
-    shown: str
-
-
-def _here(book: Any, image_id: str) -> Optional[ObservedImage]:
-    return next((e for e in list(book.images) if e.id == image_id or image_id in e.scenes), None)
-
-
-def _within(ask: Ask, target: Target) -> Target:
-    if not ask.shows_image(target.image.level):
-        raise InputError("表示の上限を超える画像")
-    return target
-
-
-def target_of(ask: Ask, item: Any) -> Target:
-    """The image the page shows ({id, …}): the one open or listed in QGIS, else as the image catalog has it (the 結合画像 it is a scene of)."""
-    image_id = text(field_of(item, "id"), 500)
-    if not image_id:
-        raise InputError("画像なし（「画像を見る」などで画像を選ぶ）")
-    here = _here(ask.book(), image_id)
-    if here is not None:
-        return _within(ask, Target(here, tuple(here.scenes) or (here.id,), image_id))
-    kept: OrderedDict = ask.kept.setdefault("obs_new_images", OrderedDict())
-    old = kept.get(image_id)
-    if old is None or time.monotonic() - old[0] >= IMAGE_S:
-        found = image_of(ask, item)
-        if not found.found:
-            raise InputError(f"{image_id} は画像カタログになし（QGIS で開くと記録可能）")
-        listed = ask.env.listed(found.record)
-        if listed is None:
-            raise InputError(f"{image_id} の画像カタログの情報が読めない")
-        image = ObservedImage(listed.id, listed.name, listed.time, listed.box, None, "layer" if listed.time is not None else "",
-                              satellite=listed.satellite, satellite_origin="layer" if listed.satellite else "", rings=listed.rings or None,
-                              scenes=tuple(listed.scenes), level=listed.level)
-        target = Target(image, tuple(image.scenes) or (image.id,), image_id)
-        if not image.box:
-            # (Without a footprint every thing read would be taken for one that may be there.)
-            target = replace(target, image=replace(image, box=_box_of(_files(ask, target)[0])))
-        old = kept[image_id] = (time.monotonic(), target)
-        while len(kept) > 200:
-            kept.popitem(last=False)
-    return _within(ask, old[1])
-
-
-def _files(ask: Ask, target: Target) -> tuple[list, str]:
-    """The image's files as the map shows them (dash_views/places.OnMap; a 結合画像's named 「scene/file」), and why one is not read ('' all)."""
-    from ..dash_views.common import ViewError
-    from ..dash_views.obs_flow import on_map
-
-    views = ask.env.views()
-    if views is None:
-        return [], "画像の読み込みは不可（MIKAGE の表示の窓口なし）"
-    view, out, why = views.ask(ask.query), [], ""
-    for scene in target.files:
-        try:
-            files, problem = on_map(view, scene, target.image.name)
-        except ViewError as error:
-            files, problem = [], str(error)
-        why = why or problem
-        out += [replace(x, file=f"{scene}/{x.file}") for x in files] if len(target.files) > 1 else files
-    return out, why
-
-
-def _box_of(files: Sequence[Any]) -> Optional[list[float]]:
-    boxes = [x.facts.box for x in files]
-    return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)] if boxes else None
-
-
 def _image_value(target: Target) -> dict:
     i = target.image
     return {"id": i.id, "name": i.name or i.id, "time": i.time, "satellite": i.satellite, "scenes": len(i.scenes), "ids": list(dict.fromkeys((i.id, *i.scenes))), "qgis": i.file, "level": i.level}
 
 
 # ---- what the page needs to know ----------------------------------------------------------------------
-
-
-def _store_url(book: Any) -> Any:
-    return getattr(getattr(book.store, "config", None), "url", None)
 
 
 def state(ask: Ask) -> dict:
@@ -148,7 +68,8 @@ def state(ask: Ask) -> dict:
 
 
 def of_kind(ask: Ask, body: Any) -> dict:
-    """What the form offers for a class ({kind}): its activities, its known individuals and what their names are called ('' no individuals)."""
+    """What the form offers for a class ({kind}): its activities (`own`: the class's, not the vocabulary's), its known
+    individuals and what their names are called ('' no individuals)."""
     ask.book()
     kind = text(field_of(body, "kind"), 500)
 
@@ -156,7 +77,8 @@ def of_kind(ask: Ask, body: Any) -> dict:
         book.know_classes()
         said = book.settled_kind(kind)
         return {"kind": said, "problem": book.kind_problem(said) if kind else "", "activities": book.activity_words(said),
-                "members": members_of(book, [said])[:2000] if said else [], "nameLabel": name_label_of(book.kept_taxonomy(), path_of(said)) or ""}
+                "own": bool(book.activities_for(said)[1]), "members": members_of(book, [said])[:2000] if said else [],
+                "nameLabel": name_label_of(book.kept_taxonomy(), path_of(said)) or ""}
 
     return ask.env.run("分類の取得", work, read=True)
 
@@ -176,13 +98,6 @@ def _first_confidence(ask: Ask, book: Any, satellite: str) -> Optional[str]:
     return book.first_confidence(kind)
 
 
-def _full_value(o: Any, names: Sequence[str]) -> dict:
-    """A record as the picture and the list show it."""
-    return {**record_value(o), "lon": o.lon, "lat": o.lat, "length": o.length, "width": o.width, "heading": o.heading, "file": o.image_file or "",
-            "px": o.pixel_x, "py": o.pixel_y, "building": o.building_id or "", "by": o.recorded_by or "", "mine": is_mine(o.recorded_by, names),
-            "review": o.review_state or "", "createdAt": o.created_at}
-
-
 def _read_gaps(ask: Ask, target: Target, image: ObservedImage) -> None:
     """The image's gap at the things that may be in it (画像の欠け), read outside the dock's queue; not read: every thing is shown."""
     from ..dash_views.common import ViewError
@@ -195,7 +110,7 @@ def _read_gaps(ask: Ask, target: Target, image: ObservedImage) -> None:
     places = book.unknown_gaps(image.id)
     if not places:
         return
-    files, why = _files(ask, target)
+    files, why = files_of(ask, target)
     if why or not files:
         book.gaps.fail(image.id, why or "ファイルなし")
         return
@@ -209,16 +124,6 @@ def _read_gaps(ask: Ask, target: Target, image: ObservedImage) -> None:
         book.gaps.fail(image.id, str(error))
         return
     book.gaps.note(image.id, places[:len(found)], found)
-
-
-def _name_scenes(ask: Ask, target: Target, carried: list[dict]) -> None:
-    """Of a 結合画像: the scene each thing's place is on (`scene`, its picture is cut from that one's file)."""
-    if len(target.files) < 2 or not carried:
-        return
-    files = _files(ask, target)[0]
-    for c in carried:
-        c["scene"] = next((x.file.partition("/")[0] for x in files if x.facts.box[0] <= c["lon"] <= x.facts.box[2]
-                           and x.facts.box[1] <= c["lat"] <= x.facts.box[3]), "")
 
 
 def around(ask: Ask, body: Any) -> dict:
@@ -250,8 +155,8 @@ def around(ask: Ask, body: Any) -> dict:
 
         return {
             "kinds": kinds_of(book),
-            "records": [_full_value(o, names) for o in sorted(records, key=lambda o: -(o.created_at or 0))],
-            "carried": [{**_full_value(c.source, names), "side": c.side, "imageName": c.source.image_name, "satellite": c.source.satellite,
+            "records": [full_value(o, names) for o in sorted(records, key=lambda o: -(o.created_at or 0))],
+            "carried": [{**full_value(c.source, names), "side": c.side, "imageName": c.source.image_name, "satellite": c.source.satellite,
                          "area": hidden(c.source), "unclassed": book.unclassed(c.source)} for c in carried[:MOST_THINGS]],
             "more": max(0, len(carried) - MOST_THINGS), "gap": len([c for c in gap if ask.shows("TBL_OBSERVATION", c.source.level)]),
             "gapWhy": book.gaps.failed(image.id),
@@ -260,7 +165,7 @@ def around(ask: Ask, body: Any) -> dict:
         }
 
     out = ask.env.run("この画像の記録の一覧", work, read=True)
-    _name_scenes(ask, target, out["carried"])
+    name_scenes(ask, target, out["carried"])
     return {"image": _image_value(Target(image, target.files, target.shown)), "recordId": ask.book().new_record_id(),
             "confidence": _first_confidence(ask, ask.book(), image.satellite), "work": obs_work.work_value(ask, image.id), **out}
 
@@ -318,7 +223,7 @@ def measure(ask: Ask, body: Any) -> dict:
         image = book.read_elsewhere(target.image, again=False)
         found = [c for c in book.candidates(lon, lat, kind, length, heading, image=image.id) if ask.shows("TBL_OBSERVATION", c.source.level)]
         here = {o.object_id for o in list(book.records) if o.image_id == image.id and o.deleted_at is None}
-        return {"candidates": [{**_full_value(c.source, names), "distance": c.distance, "reasons": list(c.reasons), "imageName": c.source.image_name,
+        return {"candidates": [{**full_value(c.source, names), "distance": c.distance, "reasons": list(c.reasons), "imageName": c.source.image_name,
                                 "here": c.object_id in here} for c in found[:10]],
                 "area": book.unseen_reason_at(lon, lat, image.id)}
 
@@ -378,13 +283,14 @@ def _pixel_at(ask: Ask, target: Target, lon: float, lat: float) -> Optional[tupl
     """Where a place is in the image's files (put on a map, or the place of the record it goes on from); None: not in one, or not read."""
     from ..dash_views.places import pixel_at
 
-    return pixel_at(_files(ask, target)[0], lon, lat)
+    return pixel_at(files_of(ask, target)[0], lon, lat)
 
 
 def save(ask: Ask, body: Any) -> dict:
     """
     A new record: {image, recordId (the form's: `around` and the last save gave it), lon, lat, values, seen, reason, source
-    (the record of another image it goes on from), edit (instead: a record of this image set right) and updatedAt (of it, as the
+    (the record of another image it goes on from), found (the tag of the AI result the form was opened with, with `ai`:
+    obs_ai.Said), edit (instead: a record of this image set right) and updatedAt (of it, as the
     page has it), move (it goes to the place sent), pixel, across: "whole" | "split", twice: "over" | "second"}. {ok: True,
     said, record, recordId: the next form's}, or {ok: False, ask, …}: what has to be answered first ("across", "twice":
     core/obs/same_thing.py; "open": one's 担当 of another image not closed).
@@ -427,10 +333,10 @@ def save(ask: Ask, body: Any) -> dict:
 
     image, source, asked, editing = ask.env.run("記録の確認", look, read=True)
     if asked is not None and not (asked.what == "twice" and twice in ("over", "second")):
-        return {"ok": False, "ask": asked.what, "text": asked.text, "record": _full_value(asked.record, names) if asked.record is not None else None}
+        return {"ok": False, "ask": asked.what, "text": asked.text, "record": full_value(asked.record, names) if asked.record is not None else None}
     first, warn = obs_work.take_first(ask, image)
     if first is not None:
-        return {"ok": False, "ask": "open", "text": "ほかの画像の担当が未完了（先に点検して完了するか、手放す）", "work": first}
+        return obs_work.open_first(first)
 
     over, moved = asked is not None and twice == "over", field_of(body, "move") is True
     pixel = None
@@ -438,51 +344,60 @@ def save(ask: Ask, body: Any) -> dict:
         # (An image open in QGIS: the book finds the pixel on its layers.)
         pixel = _pixel(body, target) or (None if image.file else _pixel_at(ask, target, lon, lat))
 
+    tag = text(field_of(body, "found"), 500) if editing is None and not over and present and not unseen else ""
+    found = obs_ai.form_entry(ask, target, image, obs_ai.said_of(body), tag, lon, lat, source, record_id) if tag else None
+
     def work(book: Any) -> tuple:
         if over:
             saved = book.change_elsewhere(asked.record, values, present, unseen)
         elif editing is not None:
             saved = book.revise_elsewhere(editing, values, present, unseen, (lon, lat, pixel) if moved else None)
         else:
-            saved = book.record_elsewhere(image, lon, lat, values, record_id, source, present, unseen, pixel)
+            saved = book.record_elsewhere(image, lon, lat, values, record_id, source, present, unseen, pixel, found)
         if saved is None:
             raise InputError(book.status or "保存できず")
         return saved, book.status
 
     saved, said = ask.env.run("観測記録の作成（ダッシュボード）", work)
     ask.env.changed("obs_new", [image.id])
-    return {"ok": True, "said": "。".join(x for x in (said, warn) if x), "record": _full_value(saved, names), "recordId": ask.book().new_record_id(),
-            "wrote": wrote(_store_url(ask.book()), getattr(ask.config(), "assignments", None))}
+    return {"ok": True, "said": "。".join(x for x in (said, warn) if x), "record": full_value(saved, names), "recordId": ask.book().new_record_id(),
+            "wrote": wrote_records(ask)}
 
 
 # ---- the things of the images before and after ---------------------------------------------------------
 
 
 def carry(ask: Ask, body: Any) -> dict:
-    """Things of the images before and after ({image, things: their object ids, seen, reason}) recorded on the image at once: {ok, said, …}."""
+    """
+    Things of the images before and after ({image, things: their object ids, seen, reason}) recorded on the image at once:
+    {ok, said, …}. `found` ({thing: an AI result's tag}, with `ai`: obs_ai.Said): those still there recorded where the AI found them.
+    """
     from ..dash_views.places import pixel_at
 
-    ask.need(FEATURE, "観測記録の作成")
-    ask.user()
-    target = target_of(ask, field_of(body, "image"))
     things = texts(field_of(body, "things"), MOST_AT_ONCE, 100)
     if not things:
         raise InputError("対象物を選択")
     present, unseen = _seen(body, ask.book())
     names = ask.env.names()
-    image = ask.env.run("記録の確認", lambda b: b.read_elsewhere(target.image, again=False), read=True)
+    target, image = writing(ask, body)
+    given = field_of(body, "found")
+    try:
+        by_ai = obs_ai.carried_entries(ask, target, image, obs_ai.said_of(body), {
+            thing: tag for thing, tag in obs_ai.pairs(given).items() if thing in things} if present else {})
+    except obs_ai.AskClasses as asked:
+        return asked.value()
     first, warn = obs_work.take_first(ask, image)
     if first is not None:
-        return {"ok": False, "ask": "open", "text": "ほかの画像の担当が未完了（先に点検して完了するか、手放す）", "work": first}
+        return obs_work.open_first(first)
     chosen = [c.source for c in ask.book().carried_for(image.id) if c.source.object_id in things]
     over = {o.object_id for o in chosen if not ask.shows("TBL_OBSERVATION", o.level)}
     things = [i for i in things if i not in over]
     # (An image open in QGIS: the book finds the pixels on its layers.)
-    files = [] if image.file else _files(ask, target)[0]
+    files = [] if image.file else files_of(ask, target)[0]
     pixels = {o.object_id: pixel_at(files, o.lon, o.lat) for o in chosen} if files else {}
 
     def work(book: Any) -> tuple:
-        saved, missing = book.carry_elsewhere(image, things, present, unseen, lambda o: pixels.get(o.object_id))
+        saved, missing = book.carry_elsewhere(image, things, present, unseen, lambda o: pixels.get(o.object_id), by_ai)
         if not saved:
             raise InputError(book.status or "保存できず")
         return saved, missing, book.status
@@ -490,14 +405,14 @@ def carry(ask: Ask, body: Any) -> dict:
     saved, missing, said = ask.env.run("継続・消失の記録（ダッシュボード）", work)
     ask.env.changed("obs_new", [image.id])
     lost = f"{missing} 件は記録済みか画像の欠け" if missing else ""
-    return {"ok": True, "said": "。".join(x for x in (said, lost, warn) if x), "records": [_full_value(o, names) for o in saved],
-            "wrote": wrote(_store_url(ask.book()), getattr(ask.config(), "assignments", None))}
+    return {"ok": True, "said": "。".join(x for x in (said, lost, warn) if x), "records": [full_value(o, names) for o in saved],
+            "wrote": wrote_records(ask)}
 
 
 # ---- 担当 -------------------------------------------------------------------------------------------------
 
 
-def _own_image(ask: Ask, body: Any) -> tuple[Optional[ObservedImage], str]:
+def _own_image(ask: Ask, body: Any) -> tuple[Optional[Target], str]:
     """The image of a 担当 to close ({image}), None (its id alone) when the catalogs do not have it (any more)."""
     item = field_of(body, "image")
     image_id = text(field_of(item, "id"), 500)
@@ -508,7 +423,7 @@ def _own_image(ask: Ask, body: Any) -> tuple[Optional[ObservedImage], str]:
     except InputError:
         return None, image_id
     _read_gaps_of(ask, target)
-    return target.image, target.image.id
+    return target, target.image.id
 
 
 def _read_gaps_of(ask: Ask, target: Target) -> None:
@@ -517,13 +432,18 @@ def _read_gaps_of(ask: Ask, target: Target) -> None:
 
 
 def finish(ask: Ask, body: Any) -> dict:
-    """「点検して完了」 ({image, sure?, why?}): {ok: True, said, work}, or {ok: False, check} with what the 点検 found."""
+    """
+    「点検して完了」 ({image, sure?, why?, keep?: {thing: tag} of `check.matches` still listed, ai?: obs_ai.Said}): {ok: True, said,
+    work}, or {ok: False, check} with what the 点検 found.
+    """
     ask.need(FEATURE, "分担")
-    image, image_id = _own_image(ask, body)
-    out = obs_work.finish(ask, image, image_id, text(field_of(body, "why"), 1000), field_of(body, "sure") is True)
+    target, image_id = _own_image(ask, body)
+    ai = obs_ai.at_check(ask, target, body) if target is not None else None
+    out = obs_work.finish(ask, target.image if target is not None else None, image_id, text(field_of(body, "why"), 1000),
+                          field_of(body, "sure") is True, ai)
     reviews = getattr(getattr(ask.book(), "reviews", None), "config", None)
     return {**out, "work": obs_work.work_value(ask, image_id),
-            "wrote": wrote(getattr(ask.config(), "assignments", None), getattr(reviews, "url", None), _store_url(ask.book())) if out["ok"] else []}
+            "wrote": wrote(getattr(ask.config(), "assignments", None), getattr(reviews, "url", None), *wrote_records(ask)) if out["ok"] else []}
 
 
 def release(ask: Ask, body: Any) -> dict:
@@ -549,4 +469,5 @@ ROUTES = {
     ("POST", "/finish"): finish,
     ("POST", "/release"): release,
     ("POST", "/open"): open_in_qgis,
+    **obs_ai.ROUTES,
 }

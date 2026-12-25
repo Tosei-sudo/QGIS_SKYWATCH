@@ -194,6 +194,13 @@ def test_what_the_form_stops_on(world):
     assert world.records(SECOND) == [] and world.work() == []
 
 
+def test_what_the_form_offers_for_a_class(world):
+    got = world.ok("kind", {"kind": KIND})
+    # The sample's classes name their activities: one of another class goes when the class is chosen again (`own`)
+    assert (got["kind"], got["problem"], got["own"]) == (KIND, "", True) and "停泊" in got["activities"]
+    assert world.ok("kind", {"kind": ""})["own"] is False
+
+
 def test_a_thing_carried_over_and_asked_about_when_it_is_there(world):
     carried = world.ok("around", {"image": {"id": SECOND}})["carried"]
     source = next(c for c in carried if c["name"] == "船舶-1")

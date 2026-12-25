@@ -6,8 +6,8 @@ makes on an image not open in QGIS (core/dash_inputs/obs_new.py), as 観測記�
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
-from typing import Any, Optional, Sequence
+from dataclasses import dataclass, replace
+from typing import Any, Callable, Optional, Sequence
 
 from .common import ViewError
 from .raster import Facts, mercator, pixel_of, pixel_size, read_box
@@ -25,6 +25,10 @@ class OnMap:
     #: The bands drawn (0-based) and the no-data values the image rule adds.
     shown: tuple = ()
     no_data: tuple = ()
+    #: The file as its own georeferencing places it, when the map shows it moved or corrected (None: `facts`).
+    own: Optional[Facts] = None
+    #: 位置ずらし (common.Placed.shift).
+    shift: tuple = ()
 
 
 def _near(f: Facts, lon: float, lat: float, reach: float = 0.0) -> bool:
@@ -47,6 +51,59 @@ def pixel_at(files: Sequence[OnMap], lon: float, lat: float) -> Optional[tuple[s
     return None
 
 
+def own_pixel_at(files: Sequence[OnMap], lon: float, lat: float) -> Optional[tuple[str, float, float]]:
+    """As pixel_at, of a place another system found in the file as it is: by the file's own georeferencing (no 位置ずらし, no correction)."""
+    return pixel_at([replace(x, facts=x.own) if x.own is not None else x for x in files], lon, lat)
+
+
+def mover(files: Sequence[OnMap]) -> Optional[Callable[[float, float], tuple[float, float]]]:
+    """
+    Where a place found in the image's files as they are is drawn on the map: moved as far as the file it lies in is by
+    位置ずらし (as qgis_io/ai_shift_io.py `shown` moves another system's AI results); None when none of them is moved.
+    """
+    if not any(x.shift for x in files):
+        return None
+    ways = [(x.own or x.facts, *_ways(x.shift)) for x in files]
+
+    def move(lon: float, lat: float) -> tuple[float, float]:
+        f, to, back = next((w for w in ways if w[0].box is not None and w[0].box[0] <= lon <= w[0].box[2] and w[0].box[1] <= lat <= w[0].box[3]), ways[0])
+        if to is None:
+            return lon, lat
+        try:
+            x, y = to(lon, lat)
+            x, y = back(x, y)
+        except RuntimeError:  # (Outside what the CRS reaches.)
+            return lon, lat
+        return (x, y) if math.isfinite(x) and math.isfinite(y) else (lon, lat)
+
+    return move
+
+
+def _ways(shift: tuple) -> tuple:
+    """(to the shift's CRS and moved, back to WGS 84), (None, None) for a file not moved."""
+    if not shift:
+        return None, None
+    from osgeo import osr
+
+    dx, dy, crs = shift
+    there, wgs = osr.SpatialReference(), osr.SpatialReference()
+    there.SetFromUserInput(str(crs))
+    wgs.ImportFromEPSG(4326)
+    for s in (there, wgs):
+        s.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    out, home = osr.CoordinateTransformation(wgs, there), osr.CoordinateTransformation(there, wgs)
+
+    def to(lon: float, lat: float) -> tuple[float, float]:
+        x, y, _z = out.TransformPoint(lon, lat)
+        return x + float(dx), y + float(dy)
+
+    def back(x: float, y: float) -> tuple[float, float]:
+        lon, lat, _z = home.TransformPoint(x, y)
+        return lon, lat
+
+    return to, back
+
+
 def _drawn(x: OnMap, lon: float, lat: float, reach: float) -> bool:
     """Whether any pixel read around a place, out to `reach` m, is drawn. ViewError when they cannot be read."""
     if not _near(x.facts, lon, lat, reach):
@@ -64,4 +121,4 @@ def in_gap(files: Sequence[OnMap], place: Any) -> bool:
     return not any(_drawn(x, lon, lat, reach) for x in files)
 
 
-__all__ = ["OnMap", "in_gap", "pixel_at"]
+__all__ = ["OnMap", "in_gap", "mover", "own_pixel_at", "pixel_at"]

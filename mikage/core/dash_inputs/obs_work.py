@@ -11,12 +11,13 @@ and closed by 「点検して完了」, by the rules of 観測記録's dock (ui/
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional, Sequence
 
 from .. import audit
 from ..esri import EsriError
 from ..obs.api import (
-    DONE, IMPOSSIBLE_MOVE, Assignment, AssignmentRepository, CheckSettings, RecordQuery, TakenError, check_image, holders_of, is_mine, open_elsewhere,
+    DONE, IMPOSSIBLE_MOVE, UNHANDLED, Assignment, AssignmentRepository, CheckSettings, RecordQuery, TakenError, check_image, holders_of, is_mine, open_elsewhere,
     own_row, same_person, with_status,
 )
 from .common import Ask, InputError
@@ -98,6 +99,11 @@ def take_first(ask: Ask, image: Any) -> tuple[Optional[dict], str]:
     return None, ""
 
 
+def open_first(first: dict) -> dict:
+    """What a write answers instead of writing (take_first)."""
+    return {"ok": False, "ask": "open", "text": "ほかの画像の担当が未完了（先に点検して完了するか、手放す）", "work": first}
+
+
 def _mine(ask: Ask, image_id: str) -> tuple[Any, AssignmentRepository, Assignment]:
     source = _source(ask)
     if source is None:
@@ -109,14 +115,26 @@ def _mine(ask: Ask, image_id: str) -> tuple[Any, AssignmentRepository, Assignmen
     return source, repo, x
 
 
-def check(ask: Ask, x: Assignment, image: Any, source: Any) -> Any:
+@dataclass
+class AiAtCheck:
+    """What the AI's results settle in a 点検 (obs_ai.py)."""
+    #: The things of the images before and after they settle, and what could not be looked at ('' nothing).
+    matches: Callable[[], tuple[list, str]]
+    #: Those left in the list recorded as 継続; InputError when they are not saved.
+    carry: Callable[[Sequence[Any]], None]
+    #: Those the person left in the list: {thing's id: the result's tag}.
+    keep: dict[str, str] = field(default_factory=dict)
+
+
+def check(ask: Ask, x: Assignment, image: Any, source: Any, ai: Optional[AiAtCheck] = None) -> Any:
     """
     点検 of one's work on a 担当's image (its records read again, those of its individuals before and after it too): a
     CheckResult. `image`: the ObservedImage with its gap read (obs_new.py), None when not found (what may still be there is
-    not looked for, as in QGIS for an image not open).
+    not looked for, as in QGIS for an image not open). `ai`: what the AI's results settle of it, listed (`matches`).
     """
     settings = getattr(source, "checks", None) or CheckSettings()
     names = ask.env.names()
+    matches, not_looked = ai.matches() if ai is not None else ([], "")
 
     def work(book) -> Any:
         if image is not None:
@@ -132,7 +150,10 @@ def check(ask: Ask, x: Assignment, image: Any, source: Any) -> Any:
         with book.lock:
             records = list(book.records)
         result = check_image(x.image_id, x.image_name or x.image_id, records, lambda n: is_mine(n, names),
-                             carried=book.carried_for(x.image_id) if image is not None else None, taxonomy=book.kept_taxonomy(), settings=settings, shared=bool(source.shared), spec_fields=book.spec_fields)
+                             carried=book.carried_for(x.image_id) if image is not None else None, taxonomy=book.kept_taxonomy(), settings=settings, shared=bool(source.shared), spec_fields=book.spec_fields,
+                             matches=[m for m in matches if ask.shows("TBL_OBSERVATION", next((o.level for o in records if o.id == m.record_id), ""))])
+        if not_looked and any(f.check == UNHANDLED for f in result.findings):
+            result.skipped.append(not_looked)
         if unread:
             result.skipped.append(unread)
         return result
@@ -149,22 +170,44 @@ def check_value(ask: Ask, book: Any, result: Any) -> dict:
         return {"check": f.check, "label": f.label, "text": f.text if shown else "表示の上限を超える記録（QGIS で確認）",
                 "records": list(f.record_ids) if shown else [], "lon": f.lon if shown else None, "lat": f.lat if shown else None}
 
-    return {"findings": [finding(f) for f in result.findings], "skipped": list(result.skipped), "own": result.own_records, "summary": result.summary()}
+    # (`matches`: only those that may be shown; the least sure first.)
+    return {"findings": [finding(f) for f in result.findings], "skipped": list(result.skipped), "own": result.own_records, "summary": result.summary(),
+            "matches": [{"object": m.object_id, "record": m.record_id, "tag": m.result, "name": m.name, "kind": m.kind, "score": m.score,
+                         "distance": m.distance, "lon": m.lon, "lat": m.lat, "text": m.text} for m in result.matches]}
 
 
-def finish(ask: Ask, image: Any, image_id: str, why: str, sure: bool) -> dict:
+def _kept(ask: Ask, image: Any, result: Any, keep: dict[str, str]) -> Any:
+    """The 点検 as the person left its list (`keep`), None when what it said no longer holds: the results or the records changed."""
+    now = {m.object_id: m.result for m in result.matches}
+    # (One recorded meanwhile, by oneself or someone else: nothing left to do for it.)
+    left = {c.source.object_id for c in ask.book().carried_for(image.id)} if image is not None and keep else set()
+    if any(thing in left and now.get(thing) != tag for thing, tag in keep.items()):
+        return None
+    return result.settle({thing for thing in keep if thing in now})
+
+
+def finish(ask: Ask, image: Any, image_id: str, why: str, sure: bool, ai: Optional[AiAtCheck] = None) -> dict:
     """
     「点検して完了」 of one's 担当 of an image: {ok: True, said} once 完了, or {ok: False, check} with what was found (`sure`:
-    the person's word to go on, `why`: their reason). What fails on the way leaves the 担当 作業中, done again when pressed again.
+    the person's word to go on, `why`: their reason). What the AI settles (`ai`) and the person left in the list is recorded
+    first. What fails on the way leaves the 担当 作業中, done again when pressed again.
     """
     source, repo, x = _mine(ask, image_id)
-    result = check(ask, x, image, source)
+    result = check(ask, x, image, source, ai)
     if not sure and not (result.clean and not result.skipped):
         return {"ok": False, "check": check_value(ask, ask.book(), result)}
+    if result.matches or ai is not None and ai.keep:
+        settled = _kept(ask, image, result, ai.keep)
+        if settled is None:
+            return {"ok": False, "check": check_value(ask, ask.book(), result), "text": "AI の結果か記録が変わったため、点検をやり直し"}
+        result = settled
+        ai.carry(result.matches)
     note = result.summary() + (f"。理由: {why}" if why else "")
     audit.record("assignment", "obs-check", x.label, result="warning" if result.findings else "ok", count=len(result.findings),
-                 detail={"image": image_id, "findings": [f"{f.label}: {f.text}" for f in result.findings], "note": note, "from": "dashboard"})
-    said = [f"{x.label}: {'注意なしで' if result.clean else ''}担当を完了"]
+                 detail={"image": image_id, "findings": [f"{f.label}: {f.text}" for f in result.findings], "note": note, "from": "dashboard",
+                         **({"continued": [f"{m.object_id}: {m.text}" for m in result.matches]} if result.matches else {})})
+    said = [f"AI の一致で {len(result.matches)} の対象物を継続"] if result.matches else []
+    said.append(f"{x.label}: {'注意なしで' if result.clean else ''}担当を完了")
     book = ask.book()
     if book.reviews is not None:
         names = ask.env.names()
