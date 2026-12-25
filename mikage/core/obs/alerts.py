@@ -30,8 +30,10 @@ them smallest first `places`); a field can say what to write when it is in
 none (`empty`), or leave itself out (`omitEmpty`), and add text around a
 value only when there is one (`prefix`, `suffix`). A field can take its
 place among the areas of some kinds only (`placeKinds`, KIND: the 港 and
-the 桟橋 holding a record in two fields, 2026-11-11). Likewise a polygon
-layer of countries (`countries`) gives a record's country code and name.
+the 桟橋 holding a record in two fields, 2026-11-11). A field can also take
+the nearest area when none holds the record, up to a limit in km (`nearKm`,
+2026-12-25, near_places.py; written as one holding it, and said on the
+screen 通報 is made on: `near_in`). Likewise a polygon layer of countries (`countries`) gives a record's country code and name.
 
 A field can hold several values (`source` as an array, joined by `join`:
 the latitude and longitude together), take another field when its own value
@@ -89,6 +91,7 @@ from .. import classification, sql
 from ..util import encodable, is_name, is_number, is_record, js_string, ms_of
 from .geo import get_distance, to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of
+from .near_places import NearArea, NearFinder, near_km_of
 from .parts import PartValue, angle_text, turned, value_text, values_text
 from .reviews import unconfirmed
 from .candidates import candidate_state, open_candidates
@@ -247,6 +250,8 @@ class AlertField:
     #: A field of the named areas (`place`, `places`, `place.<key>`…): only the areas of these kinds
     #: (KIND, any case) are the record's places for it — the smallest of them its place; all when empty.
     place_kinds: tuple[str, ...] = ()
+    #: A field of the named areas: when none (of its kinds) holds the record, the nearest up to this far (km); None: none.
+    near_km: Optional[float] = None
 
 
 @dataclass
@@ -368,6 +373,12 @@ class AlertSettings:
         by = {f.name: f for f in self.formats}
         return by.get(name) or by.get(self.default) or (self.formats[0] if self.formats else None)
 
+    @property
+    def near_km(self) -> float:
+        """The farthest limit (km) a field of the formats takes the nearest named area up to (`nearKm`); 0 when none does."""
+        return max((f.near_km for fmt in self.formats for top in (*fmt.fields, *fmt.columns.values())
+                    for f in _fields_in(top) if f.near_km), default=0.0)
+
 
 @dataclass
 class AlertRule:
@@ -455,9 +466,16 @@ class NamedArea:
         b = self.box
         if not (b[0] <= lon <= b[2] and b[1] <= lat <= b[3]):
             return False
+        return inside_fast(lon, lat, self._fast())
+
+    def _fast(self) -> list:
         if self._rings_fast is None:
             self._rings_fast = [_fast_ring(r) for r in self.rings if len(r)]
-        return inside_fast(lon, lat, self._rings_fast)
+        return self._rings_fast
+
+    def ring_arrays(self) -> list:
+        """The rings as (n, 2) arrays of longitudes and latitudes."""
+        return [a for a, _box in self._fast()]
 
 
 @dataclass
@@ -496,6 +514,8 @@ class AlertItem:
     rule_weight: Optional[float] = None
     #: The named areas it is in, smallest first (the first is its place).
     places: list[NamedArea] = field(default_factory=list)
+    #: The named areas it is not in, up to the formats' farthest `nearKm`, the nearest first (near_places.py).
+    near: list[NearArea] = field(default_factory=list)
     #: The geofences' names in English (those that have one).
     areas_en: list[str] = field(default_factory=list)
     #: The countries it is in, smallest first (the first is its country).
@@ -537,7 +557,7 @@ def manual_items(records: Iterable[Observation], fences: Sequence[Geofence] = ()
         out.append(AlertItem(o, list(dict.fromkeys(g.name for g in inside)), [MANUAL_RULE], True,
                              area_weight=max((g.weight for g in inside), default=0.0) if fences else None, rule_weight=1.0,
                              areas_en=_names_en(inside), fences=inside))
-    name_places(out, named, countries, levels)
+    name_places(out, named, countries, levels, settings.near_km if settings is not None else 0.0)
     if settings is not None and settings.score is not None:
         score_items(out, settings.score, levels, history)
     return out
@@ -547,7 +567,9 @@ def manual_items(records: Iterable[Observation], fences: Sequence[Geofence] = ()
 
 
 #: What a part of a field of several (`source` as an array) takes from the field when the part is a name.
-_INHERITED = ("format", "timeZone", "digits", "level", "map", "placeKinds")
+_INHERITED = ("format", "timeZone", "digits", "level", "map", "placeKinds", "nearKm")
+#: The options of the fields that name the record's named areas only.
+_PLACE_OPTIONS = ("placeKinds", "nearKm")
 
 
 def _applies(key: str, source: str, value: Any) -> bool:
@@ -561,13 +583,13 @@ def _applies(key: str, source: str, value: Any) -> bool:
         return source in NUMBER_SOURCES or (source not in SOURCES and _OBJECT_KEY.match(source) is not None)
     if key == "level":
         return source == "kind"
-    if key == "placeKinds":
+    if key in _PLACE_OPTIONS:
         return names_places(source)
     return True
 
 
 def names_places(source: Any) -> bool:
-    """Whether a source names the record's named areas (`place`, `places.en`, `place.PIER_NO`…): one that takes `placeKinds`."""
+    """Whether a source names the record's named areas (`place`, `places.en`, `place.PIER_NO`…): one that takes `placeKinds` and `nearKm`."""
     if not isinstance(source, str):
         return False
     if source in PLACE_FIELD_SOURCES:
@@ -650,11 +672,13 @@ def _field_of(v: Any, at: str, problems: list[str]) -> Optional[AlertField]:
         problems.append(f"{at} の join は source が配列のときか、名前を並べる項目（{'・'.join(LIST_SOURCES)}・"
                         f"{'・'.join(o + '.属性名' for o in LIST_OBJECTS)}）だけに指定")
         join = None
-    kinds = place_kinds_of(v.get("placeKinds"), at, problems)
-    if kinds and not names_places(source):
-        problems.append(f"{at} の placeKinds は地名の項目（{'・'.join(PLACE_FIELD_SOURCES)}・"
-                        f"{'・'.join(o + '.属性名' for o in PLACE_OBJECTS)}）だけに指定")
-        kinds = ()
+    kinds, near_km = place_kinds_of(v.get("placeKinds"), at, problems), near_km_of(v.get("nearKm"), at, problems)
+    if not names_places(source):
+        for key, given in zip(_PLACE_OPTIONS, (kinds, near_km)):
+            if given:
+                problems.append(f"{at} の {key} は地名の項目（{'・'.join(PLACE_FIELD_SOURCES)}・"
+                                f"{'・'.join(o + '.属性名' for o in PLACE_OBJECTS)}）だけに指定")
+        kinds, near_km = (), None
     return AlertField(
         source=source,
         format=fmt if isinstance(fmt, str) and fmt else None,
@@ -669,6 +693,7 @@ def _field_of(v: Any, at: str, problems: list[str]) -> Optional[AlertField]:
         join=join,
         fallback=_fallback_of(v, at, problems),
         place_kinds=kinds,
+        near_km=near_km,
     )
 
 
@@ -1344,11 +1369,16 @@ def places_of(lon: float, lat: float, areas: Sequence[NamedArea]) -> list[NamedA
 
 
 def name_places(items: Iterable[AlertItem], areas: Sequence[NamedArea], countries: Sequence[NamedArea] = (),
-                levels: Sequence[ConfidenceLevel] = ()) -> None:
-    """Sets each item's places and countries (those it is in, smallest first) and its 確度 in English."""
+                levels: Sequence[ConfidenceLevel] = (), near_km: float = 0.0) -> None:
+    """
+    Sets each item's places and countries (those it is in, smallest first) and its 確度 in English; with `near_km`
+    (AlertSettings.near_km) the named areas up to that far too, for the fields that take the nearest.
+    """
     by_label = {c.label: c for c in levels}
+    finder = NearFinder(areas, near_km) if areas and near_km > 0 else None
     for item in items:
         item.places = places_of(item.record.lon, item.record.lat, areas) if areas else []
+        item.near = finder.of(item.record.lon, item.record.lat) if finder is not None else []
         item.countries = places_of(item.record.lon, item.record.lat, countries) if countries else []
         item.level = by_label.get(item.record.confidence)
         item.confidence_en = (item.level.en or "") if item.level else ""
@@ -1716,7 +1746,7 @@ def select(
                                  rule_weight=max(r.weight for r in met), areas_en=_names_en(inside), fences=inside, met=met,
                                  parts_met=list(dict.fromkeys(said)), correction=fixed, candidates_met=by_candidates))
     out.sort(key=_time_key)
-    name_places(out, named, countries, levels)
+    name_places(out, named, countries, levels, settings.near_km)
     if settings.score is None:
         return out
     score_items(out, settings.score, levels, records if history is None else history)
@@ -1842,6 +1872,19 @@ def uses_source(report: AlertFormat, source: str) -> bool:
     return any(walk(f) for f in [*report.fields, *report.columns.values()])
 
 
+def places_for(f: AlertField, item: AlertItem) -> tuple[list[NamedArea], Optional[NearArea]]:
+    """
+    A field's named areas of the record: those holding it (of the field's kinds), smallest first; when none does,
+    the nearest one up to the field's `nearKm`, which the second value is then (None for one holding it, or none).
+    """
+    places = of_kinds(item.places, f.place_kinds)
+    if places or not f.near_km:
+        return places, None
+    kinds = {k.casefold() for k in f.place_kinds}
+    near = next((n for n in item.near if n.km <= f.near_km and (not kinds or n.area.kind.casefold() in kinds)), None)
+    return ([near.area], near) if near is not None else ([], None)
+
+
 def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, at: Moment) -> Any:
     """A field's value before it is written (times ms, numbers float; the names of a list joined)."""
     o = item.record
@@ -1857,7 +1900,7 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         sep = f.join if f.join is not None else ", " if _english(s or "") else "・"
         return sep.join(dict.fromkeys(n for n in names if n))
 
-    places = of_kinds(item.places, f.place_kinds) if f.place_kinds else item.places
+    places = places_for(f, item)[0]
     keyed = _OBJECT_KEY.match(s or "") if s not in SOURCES else None
     if keyed:
         what, key = keyed.groups()
@@ -1988,6 +2031,31 @@ def value_of(f: AlertField, item: AlertItem, index: int, report: AlertFormat, at
 def written(f: AlertField, item: AlertItem, index: int, report: AlertFormat, at: Moment) -> str:
     """A field as text."""
     return value_of(f, item, index, report, at)[1]
+
+
+def near_in(item: AlertItem, report: AlertFormat, at: Moment) -> list[NearArea]:
+    """
+    The named areas a format writes of a record that is not in them (`nearKm`), in its line or its columns of the log,
+    each once: the line does not tell them from those holding it, so the screen 通報 is made on does.
+    """
+    def used(f: AlertField) -> Iterator[NearArea]:
+        if f.source is None and not f.parts:
+            return
+        if _own_value(f, item, 0, report, at)[1] == "":
+            if f.fallback is not None:
+                yield from used(f.fallback)
+        elif f.parts:
+            for part in f.parts:
+                yield from used(part)
+        elif names_places(f.source):
+            near = places_for(f, item)[1]
+            if near is not None:
+                yield near
+
+    out: list[NearArea] = []
+    for top in (*report.fields, *report.columns.values()):
+        out.extend(n for n in used(top) if not any(n is o for o in out))
+    return out
 
 
 def escaped(text: str, report: AlertFormat) -> str:

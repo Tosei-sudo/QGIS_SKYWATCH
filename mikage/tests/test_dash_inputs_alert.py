@@ -62,6 +62,23 @@ def test_state_and_lines(setup):
         part.ROUTES[("POST", "/lines")](ask, {"ids": ["zz"]})
 
 
+def test_a_near_place_is_said_beside_its_line(setup):
+    """近傍 (`nearKm`, 2026-12-25): the line says only the area's name; the page is told it is near, not holding the record."""
+    env, _log, _s, _book = setup
+    ask = env.ask(T)
+    url = "https://x/arcgis/rest/services/Alerts/FeatureServer/3"
+    layer = ask.client().transport.add_layer(url, FakeLayer({"NAME": "esriFieldTypeString"}, "esriGeometryPolygon"))
+    # 「い」 is 1.8 km east of it, 「あ」 in none.
+    layer.add({"NAME": "川崎港"}, {"rings": [[[139.6, 35.5], [139.6, 35.7], [139.68, 35.7], [139.68, 35.5], [139.6, 35.5]]]})
+    env.config().alert_reports = settings({"namedAreas": url, "formats": [
+        {"name": "近く", "fields": ["objectName", {"source": "place", "nearKm": 5}]}, {"name": "中だけ", "fields": ["objectName", "place"]}],
+        "default": "近く"})
+    got = part.ROUTES[("POST", "/lines")](ask, {"ids": ["a", "b"]})
+    assert [(i["line"], i["near"]) for i in got["items"]] == [("あ|", []), ("い|川崎港", ["川崎港の東 1.8 km"])]
+    got = part.ROUTES[("POST", "/lines")](ask, {"ids": ["a", "b"], "format": "中だけ"})
+    assert [(i["line"], i["near"]) for i in got["items"]] == [("あ|", []), ("い|", [])]
+
+
 def test_send_logs_copies_and_mails(setup):
     env, log, s, _book = setup
     ask = env.ask(T)

@@ -13,6 +13,11 @@ hold the 通報 back, tsudo 2026-11-28); when that fails, 「再記録」 tries
 again (the rows that went in are not added twice). 「コピーのみ」 copies
 without recording anything.
 
+A line with a named area the record is only near (近傍, a field's `nearKm`;
+tsudo 2026-12-25: the text says it as one holding the record, the screen
+draws attention) is orange with 「近傍」 and how far it is, and the count of
+those ticked is said over the list.
+
 With 建物台帳 (tsudo 2026-11-30 「通報の方にも入れようやっぱり」,
 core/obs/alert_buildings.py): 「抽出」 lists, with the records, the buildings
 meeting a geofence whose state became 建設中・解体済み in the period
@@ -40,7 +45,7 @@ from ..core.obs.api import (
     load_rules, manual_items, name_places, new_alert_batch, object_keys, report_text, reported_ids, score_note, alert_select as select,
     uses_source, alert_write_file as write_file, alert_change_items, alert_pick_changes, alert_ranked, alert_read_sensors,
     alert_sensor_needs, alert_sensor_note, alert_corrected, reported_times,
-    alert_item_level as item_level,
+    alert_item_level as item_level, near_in,
 )
 from ..core.obs.api import living
 from ..core.obs.api import areas_at, points_of
@@ -48,12 +53,15 @@ from ..core.obs.api import AlertLogRepository, RecordQuery, reviews as rv
 from ..core.time_zone import format_time
 from ..qgis_io.tasks import run_task
 from .time_edit import ZoneTimeEdit
+from . import theme
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import column_menus
 from .text_assist_ui import NoteTranslator
 
 DAY_MS = 86_400_000
+#: A line with a named area the record is near, not in (its background and text; 通報済み is yellow elsewhere).
+NEAR_ROW, NEAR_TEXT = "#fed7aa", "#7c2d12"
 
 
 def layer_fields(client, s: AlertSettings, tokens: dict) -> dict[str, list[str]]:
@@ -114,6 +122,8 @@ class AlertDialog(QDialog):
         #: The rows shown: (record id, the line as made) and the format they were made in.
         self._shown_lines: list[tuple[str, str]] = []
         self._shown_format = ""
+        #: The rows shown with a named area the record is only near (近傍).
+        self._near_rows: set[int] = set()
         self._filling = False
         #: 通報 put out but not in the log table yet (its write failed): (format, items, lines, moment, batch), for 「再記録」.
         self._unlogged: list[tuple] = []
@@ -170,6 +180,11 @@ class AlertDialog(QDialog):
         self.drop_button.clicked.connect(lambda _on=False: self.drop_rows())
         row.addWidget(self.drop_button)
         m.addLayout(row)
+        self.near_note = plain_label(QLabel())
+        self.near_note.setWordWrap(True)
+        theme.tint(self.near_note, "color: #b45309;")
+        self.near_note.hide()
+        m.addWidget(self.near_note)
         self.lines_table = QTableWidget(0, 2)
         self.lines_table.setHorizontalHeaderLabels([self.tr("通報・重要度"), self.tr("行（編集可）")])
         self.lines_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -401,9 +416,9 @@ class AlertDialog(QDialog):
             # The places and countries of the records picked: from the squares kept (place_cache), the server
             # asked only for squares not kept; 抽出 asks whether the layers changed since (`fresh`).
             points = points_of(picked)
-            named = areas_at(client, s.named_areas, points, tokens["named_areas"], fresh=True)
+            named = areas_at(client, s.named_areas, points, tokens["named_areas"], fresh=True, near_km=s.near_km)
             countries = areas_at(client, s.countries, points, tokens["countries"], fresh=True)
-            name_places(picked, named, countries, levels)
+            name_places(picked, named, countries, levels, s.near_km)
             # What took their images (センサーの種類) when a format writes it.
             notes = sensors(client, picked) if sensors is not None else []
             return picked, rules, layer_key_problems(s, layer_fields(client, s, tokens)), notes
@@ -468,7 +483,7 @@ class AlertDialog(QDialog):
             times = reported_times(client, s, tokens["table"], ids=[o.id for o in records]) if s.table else {}
             done = set(times) | held
             points = points_of(records)
-            named = areas_at(client, s.named_areas, points, tokens["named_areas"])
+            named = areas_at(client, s.named_areas, points, tokens["named_areas"], near_km=s.near_km)
             countries = areas_at(client, s.countries, points, tokens["countries"])
             items = manual_items(records, fences, s, levels, history, named, countries)
             for i in items:
@@ -520,9 +535,9 @@ class AlertDialog(QDialog):
             done = reported_ids(client, s, tokens["table"], ids=[i.record.id for i in first]) | held if s.table else set()
             items = alert_change_items(chosen, fences, s, categories, manual=True)
             points = points_of(items)
-            named = areas_at(client, s.named_areas, points, tokens["named_areas"])
+            named = areas_at(client, s.named_areas, points, tokens["named_areas"], near_km=s.near_km)
             countries = areas_at(client, s.countries, points, tokens["countries"])
-            name_places(items, named, countries)
+            name_places(items, named, countries, near_km=s.near_km)
             if sensors is not None:
                 sensors(client, items)  # (the image the change was seen on: the image catalog's sensor)
             return items, done
@@ -643,7 +658,9 @@ class AlertDialog(QDialog):
         self._filling = True
         self.lines_table.blockSignals(True)
         self.lines_table.setRowCount(0)
-        lines = build_lines(self.items, fmt, self._moment(len(self.items))) if fmt else []
+        at = self._moment(len(self.items))
+        lines = build_lines(self.items, fmt, at) if fmt else []
+        self._near_rows = set()
         self._shown_lines = [(i.record.id, line) for i, line in zip(self.items, lines)]
         self._shown_format = self.format_select.currentData() or ""
         for r, line in enumerate(lines):
@@ -656,6 +673,11 @@ class AlertDialog(QDialog):
             self.lines_table.setItem(r, 0, check)
             cell = QTableWidgetItem(edited if edited is not None else line)
             marks, tips = [], []
+            near = near_in(item, fmt, at) if item is not None else []
+            if near:
+                self._near_rows.add(r)
+                marks.append(self.tr("近傍"))
+                tips.append(self.tr("近傍の地域: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in near)))
             if item is not None and item.change is not None:
                 marks.append(self.tr("建物"))
                 tips.append(self.tr("建物の状態の変化: {b} {n}（ダブルクリックで建物ドック）").format(b=item.record.object_name, n=item.record.note))
@@ -684,6 +706,10 @@ class AlertDialog(QDialog):
             if tips:
                 check.setToolTip(plain_tip("\n".join(tips)))
                 cell.setToolTip(plain_tip("\n".join(tips)))
+            if near:
+                for c in (check, cell):
+                    c.setBackground(QColor(NEAR_ROW))
+                    c.setForeground(QColor(NEAR_TEXT))
             self.lines_table.setItem(r, 1, cell)
         self.lines_table.blockSignals(False)
         self._filling = False
@@ -708,6 +734,13 @@ class AlertDialog(QDialog):
     def _render_text(self) -> None:
         if not self._filling:
             self.preview.setPlainText(self.text().replace("\r\n", "\n"))
+            self._render_near()
+
+    def _render_near(self) -> None:
+        """How many of the lines ticked have a named area the record is only near (近傍)."""
+        n = sum(1 for r in self._near_rows if self.lines_table.item(r, 0).checkState() == Qt.CheckState.Checked)
+        self.near_note.setText(self.tr("近傍の地域を使った行 {n} 件（橙）: 記録は範囲の外。地域と距離は行にマウスを重ねて確認").format(n=n) if n else "")
+        self.near_note.setVisible(bool(n))
 
     def send(self, record: bool = True, after: Optional[Callable[[str], None]] = None) -> None:
         """

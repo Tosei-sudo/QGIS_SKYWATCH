@@ -109,7 +109,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .alerts import (
         AlertItem, OBJECT_LAYERS, select as alert_select, write_file as alert_write_file, build_lines, earlier_query, history_query,
-        layer_key_problems, load_rules, manual_items, name_places, new_batch as new_alert_batch, object_keys, report_text,
+        layer_key_problems, load_rules, manual_items, name_places, near_in, new_batch as new_alert_batch, object_keys, report_text,
         reported_ids, reported_times, corrected as alert_corrected, score_note, uses_source, ITEM_BUILDING_CHANGE, ranked as alert_ranked,
         item_level as alert_item_level,
     )
@@ -660,7 +660,7 @@ __all__ = [
     "changed_by_other", "class_relation", "continuations", "lineup", "deleted_together", "thing_removal_question", "thing_removal_summary",
     "file_name_of", "gray_of", "half_sizes", "handover_text",
     "earlier_query", "handover_write_file", "history_query", "holder_of", "holders_of", "is_shared", "keep_memo", "last_memo", "marked_report",
-    "layer_key_problems", "load_rules", "manual_items", "mine_roots_text", "mine_select", "name_places", "new_alert_batch",
+    "layer_key_problems", "load_rules", "manual_items", "mine_roots_text", "mine_select", "name_places", "near_in", "new_alert_batch",
     "object_keys",
     "observer_names", "open_requests", "own_row", "is_stale", "open_elsewhere", "TakenError", "AiMatch", "UNHANDLED", "CONTINUED_AT_CHECK", "unlooked", "CHECK_LABELS", "IMPOSSIBLE_MOVE", "CheckResult", "CheckSettings", "CheckFinding", "check_image", "conflicts_with", "reviews", "reviews_superseded", "ReviewTaken", "report_text", "reported_ids", "reported_times", "alert_corrected", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",

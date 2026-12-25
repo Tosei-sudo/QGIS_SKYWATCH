@@ -78,9 +78,9 @@ class AlertsPart:
             if items and (s.named_areas or s.countries):
                 # Only for those notable: their squares from the cache (place_cache), the server asked for the others.
                 points = points_of(items)
-                named = areas_at(client, s.named_areas, points, None) if s.named_areas else []
+                named = areas_at(client, s.named_areas, points, None, near_km=s.near_km) if s.named_areas else []
                 countries = areas_at(client, s.countries, points, None) if s.countries else []
-                name_places(items, named, countries, levels)
+                name_places(items, named, countries, levels, s.near_km)
             if items and sensors is not None:
                 # What took their images (センサーの種類), for the lines 「通報文を作成」 makes.
                 sensors(client, items)
