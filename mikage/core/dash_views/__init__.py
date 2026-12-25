@@ -21,6 +21,9 @@ shape: what does not fit an address); neither writes. A route raises ViewError f
 can put right (said on the page, 400). What only QGIS has (the image open, the selection, the
 map's extent) a part asks with Ask.qgis(name, value): QGIS's LOOKS (ui/dash_views_web.py).
 
+Under a dashboard's 表示の上限 (`?cap=…`) only the parts with `CAPPED = True` answer, leaving out what is over it
+(Ask.shows, Ask.shows_image): as the 入力 parts (core/dash_inputs/__init__.py).
+
 The page lists the parts in its own order (mikage-analysis src/dash/views.ts VIEW_PARTS); here
 each thread of the work adds its lines under its own heading.
 """
@@ -31,6 +34,7 @@ import time
 from typing import Any, Callable, Optional
 
 from .. import page_audit
+from ..dash_inputs.common import NOT_CAPPED
 from .common import Ask, Picture, ViewEnv, ViewError
 
 #: The parts, by the name of their module (and address): one line each, under their heading.
@@ -91,7 +95,7 @@ class Views:
     def handle(self, method: str, path: str, query: dict, body: Any) -> tuple[int, Any]:
         """One request (`path` after `mikage/view`): (status, its JSON value or a Picture)."""
         if (method, path) == ("GET", "/state"):
-            return 200, self.state()
+            return 200, self.state(query)
         name, _, rest = path.lstrip("/").partition("/")
         module = self.module(name)
         work = getattr(module, "ROUTES", {}).get((method, "/" + rest)) if module is not None else None
@@ -100,13 +104,16 @@ class Views:
         why = self.env.ready()
         if why:
             return _error(400, why)
+        ask = self.ask(query)
+        if ask.cap is not None and not getattr(module, "CAPPED", False):
+            return _error(400, NOT_CAPPED)
         try:
-            return 200, work(self.ask(query), body)
+            return 200, work(ask, body)
         except ViewError as error:
             page_audit.refused("/mikage/view" + path, error)
             return _error(400, str(error))
 
-    def state(self) -> dict[str, Any]:
+    def state(self, query: Optional[dict] = None) -> dict[str, Any]:
         """What the page asks first: why nothing can be shown (''), and each part's {label, ok, why, …}."""
         why = self.env.ready() or ""
         parts: dict[str, Any] = {}
@@ -117,7 +124,7 @@ class Views:
                 parts[name] = {"label": label, "ok": False, "why": why}
                 continue
             try:
-                parts[name] = {"label": label, "ok": True, "why": "", **module.state(self.ask())}
+                parts[name] = {"label": label, "ok": True, "why": "", **module.state(self.ask(query)), "capped": bool(getattr(module, "CAPPED", False))}
             except Exception as error:  # noqa: BLE001 (that part is not offered, why told)
                 parts[name] = {"label": label, "ok": False, "why": str(error) or type(error).__name__}
         return {"problem": why, "parts": parts}

@@ -37,6 +37,10 @@ from ..util import is_color, is_number, js_string
 from .common import Ask, InputError, field_of, wrote
 
 LABEL = "共有の関心地域"
+#: 最後の画像・枚数は、表示の上限までの画像だけ（_shown_images）。
+CAPPED = True
+#: そのとき、1 つのカタログから読む新しい画像の数。
+CAP_PAGE = 1000
 #: 一覧を読み直さずに使う間（秒）: 一覧のあとの 1 つ・保存の点検が同じものを読む。
 KEEP_S = 20
 #: 上位の地域の候補の上限（地名は数千: 打って絞る）。
@@ -265,6 +269,24 @@ def get(ask: Ask, body: Any) -> dict[str, Any]:
     return {"area": area_value(a, None, links, rings=True), "requests": linked, "problems": problems}
 
 
+def _shown_images(ask: Ask, client, c, base: dict, order: str, object_id: str, since: int) -> tuple[Optional[dict], int, str]:
+    """
+    1 件ごとの区分のあるカタログの、表示の上限までの最後の画像・直近の枚数と、言うこと（新しい順に CAP_PAGE 枚まで読む）。
+    """
+    from ..catalog.api import listed_image, record_of
+
+    answer = client.ask(f"{c.url}/query", {**base, "orderByFields": f"{order} DESC", "resultRecordCount": str(CAP_PAGE),
+                                            "returnGeometry": "false"}, None)
+    records = [record_of(f, c, object_id) for f in answer.get("features") or []]
+    times = {id(r): shown.time for r in records if (shown := listed_image(r)) is not None and shown.time is not None}
+    within = [r for r in records if id(r) in times and ask.shows_image(r.level)]
+    oldest = min(times.values(), default=since)
+    short = f"{c.label}: 新しい {CAP_PAGE} 枚までの集計" if len(records) >= CAP_PAGE and oldest >= since else ""
+    last = max(within, key=lambda r: times[id(r)], default=None)
+    return (None if last is None else {"id": last.id, "time": times[id(last)], "sensor": (last.sensor or "").strip(), "catalog": c.label},
+            sum(1 for r in within if times[id(r)] >= since), short)
+
+
 def images(ask: Ask, body: Any) -> dict[str, Any]:
     """
     この地域の画像（body = {oid} か {rings}）: 画像カタログごとに、形に重なる最後の画像と直近 RECENT_DAYS 日の枚数。
@@ -289,7 +311,19 @@ def images(ask: Ask, body: Any) -> dict[str, Any]:
     last, recent, problems = None, 0, []
     for c in getattr(ask.config(), "image_catalogs", None) or []:
         try:
+            if not c.says_level and not ask.shows_image(""):
+                continue
             layer = read_catalog_layer(client, c, None)
+            if ask.cap is not None and c.says_level:
+                base, order = search_query(client, c, layer, CatalogSearch(), shape, None)
+                if order:
+                    newest, n, short = _shown_images(ask, client, c, base, order, layer.object_id_field, ask.now - RECENT_DAYS * 86_400_000)
+                    recent += n
+                    if newest is not None and (last is None or newest["time"] > (last["time"] or 0)):
+                        last = newest
+                    if short:
+                        problems.append(short)
+                continue
             base, order = search_query(client, c, layer, CatalogSearch(acquired_from=since), shape, None)
             spatial = {k: base[k] for k in ("geometry", "geometryType", "inSR", "spatialRel") if k in base}
             got = client.ask(f"{c.url}/query", {"where": base["where"], **spatial, "returnCountOnly": "true"}, None).get("count")

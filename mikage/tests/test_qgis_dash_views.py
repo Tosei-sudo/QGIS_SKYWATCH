@@ -82,12 +82,12 @@ def test_once_the_plugin_unloaded_nothing_is_asked_of_qgis(monkeypatch):
 
 
 class Image:
-    id, name, time, satellite = "IMG-1", "画像 1", 1765000000000, "OPT-1"
+    id, name, time, satellite, level = "IMG-1", "画像 1", 1765000000000, "OPT-1", "秘密"
 
 
 class Record:
     def __init__(self, rid):
-        self.id, self.image_id = rid, "IMG-1"
+        self.id, self.image_id, self.level = rid, "IMG-1", {"R2": "極秘"}.get(rid, "")
 
 
 class Book:
@@ -126,8 +126,8 @@ def test_mikage_to_follow_reads_the_image_the_records_and_the_view():
     inputs = DashInputsWeb(Iface(canvas), Context(), WithDock(), lambda feature: True)
     views = DashViewsWeb(inputs)
     seen = dash_views_web.LOOKS["follow"](views, {})
-    assert seen["image"] == {"id": "IMG-1", "name": "画像 1", "time": 1765000000000, "satellite": "OPT-1"}
-    assert seen["records"] == [{"id": "R1", "image": "IMG-1"}, {"id": "R2", "image": "IMG-1"}]
+    assert seen["image"] == {"id": "IMG-1", "name": "画像 1", "time": 1765000000000, "satellite": "OPT-1", "level": "秘密"}
+    assert seen["records"] == [{"id": "R1", "image": "IMG-1", "level": ""}, {"id": "R2", "image": "IMG-1", "level": "極秘"}]
     west, south, east, north = seen["extent"]
     assert west < 139.701 and east > 139.799 and south < 35.601 and north > 35.699 and east - west < 1
     # No dock (観測記録 not in the roles): no image, no records, the view still

@@ -32,6 +32,8 @@ from .common import Ask, InputError, wrote
 from ..util import is_number, js_string, ms_of
 
 LABEL = "イベント"
+#: 表示の上限を超える項目は数えない（1 件ごと。_links）。イベントそのものに 1 件ごとの区分はない。
+CAPPED = True
 MAX_TEXT, MAX_LONG = 255, 4000
 MAX_ITEMS = 500
 #: 開いているイベントをページに出す上限。
@@ -53,6 +55,11 @@ def _settings(ask: Ask) -> EventSettings:
     if s is None:
         raise InputError("設定ファイルに events（イベントの表）なし。管理者に連絡")
     return s
+
+
+def _links(ask: Ask, s: EventSettings, *ids: Any, **what: Any) -> list:
+    """イベントの項目（load_links）のうち、ダッシュボードの表示の上限までのもの。"""
+    return [x for x in load_links(ask.client(), s, *ids, **what) if ask.shows("TBL_EVENT_LINK", x.level)]
 
 
 def event_value(e: Event, area: bool = False) -> dict[str, Any]:
@@ -248,7 +255,7 @@ def link(ask: Ask, body: Any) -> dict[str, Any]:
     client = ask.client()
     if body.get("unlink") is True:
         keys = {(x.type, x.item_id) for x in items}
-        gone = [x for x in load_links(client, s, ids) if (x.type, x.item_id) in keys]
+        gone = [x for x in _links(ask, s, ids) if (x.type, x.item_id) in keys]
         removed = remove_links(client, s, gone)
         ask.env.changed("events", ids)
         return {"ok": True, "removed": removed, "wrote": wrote(s.links)}
@@ -262,13 +269,12 @@ def of_items(ask: Ask, body: Any) -> dict[str, Any]:
     body = _body(body)
     s = _settings(ask)
     items = items_of(ask, body.get("items"))
-    client = ask.client()
     found: dict[str, list[str]] = {}
     by_type: dict[str, list[str]] = {}
     for x in items:
         by_type.setdefault(x.type, []).append(x.item_id)
     for t, ids in by_type.items():
-        for x in load_links(client, s, item_type=t, item_ids=ids):
+        for x in _links(ask, s, item_type=t, item_ids=ids):
             found.setdefault(f"{t}:{x.item_id}", []).append(x.event_id)
     return {"items": found}
 
@@ -280,7 +286,7 @@ def get(ask: Ask, body: Any) -> dict[str, Any]:
     client = ask.client()
     e = one(client, s, _text(body.get("id"), 100))
     counts: dict[str, int] = {}
-    for x in load_links(client, s, [e.id]):
+    for x in _links(ask, s, [e.id]):
         counts[x.type] = counts.get(x.type, 0) + 1
     return {"event": event_value(e, area=True), "counts": counts}
 

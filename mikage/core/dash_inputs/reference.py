@@ -30,6 +30,8 @@ from .common import Ask, InputError, wrote
 from ..util import is_number, js_string, ms_of
 
 LABEL = "参考情報"
+#: 表示の上限を超える参考情報は出さない（1 件ごと。_load）。
+CAPPED = True
 #: 文字の長さの上限（ページから来る値。表の長さはさらに save_info が切る）。
 MAX_TEXT, MAX_LONG = 500, 4000
 #: 「最近の参考情報」の件数の上限（ページに出すもの）と、読む上限。
@@ -79,10 +81,12 @@ def levels_of(ask: Ask, s: ReferenceSettings) -> dict[str, list[str]]:
     if s.layer.fields["securityLevel"] not in types:
         return out
     lowest = levels.of_table("TBL_REFERENCE_INFO")
-    out["levels"] = [x.name for x in levels.levels[lowest.rank if lowest is not None else 0:]]
+    # （ダッシュボードの表示の上限を超えるものは選べない: 保存したとたんに見えなくなる）
+    out["levels"] = [x.name for x in levels.levels[lowest.rank if lowest is not None else 0:] if ask.shows("TBL_REFERENCE_INFO", x.name)]
     if s.layer.fields["securityCategory"] in types:
         out["fixedCategories"] = [c.name for c in lowest.categories] if lowest is not None else []
-        out["categories"] = list(dict.fromkeys([*(c.name for c in levels.categories), *out["fixedCategories"]]))
+        out["categories"] = list(dict.fromkeys([*(c.name for c in levels.categories if ask.shows("TBL_REFERENCE_INFO", classification.join("", c.name))),
+                                                *out["fixedCategories"]]))
     return out
 
 
@@ -140,8 +144,13 @@ def targets_of(items: Any) -> list[LinkTarget]:
     return list(out.values())
 
 
+def _load(ask: Ask, s: ReferenceSettings, **what: Any) -> list[ReferenceInfo]:
+    """参考情報（load_infos）のうち、ダッシュボードの表示の上限までのもの。"""
+    return [x for x in load_infos(ask.client(), s, **what) if ask.shows("TBL_REFERENCE_INFO", x.level)]
+
+
 def _one(ask: Ask, s: ReferenceSettings, info_id: str) -> ReferenceInfo:
-    found = load_infos(ask.client(), s, ids=[info_id]) if info_id else []
+    found = _load(ask, s, ids=[info_id]) if info_id else []
     if not found:
         raise InputError("この参考情報はもうない（ほかの人が削除済みか）")
     return found[0]
@@ -215,6 +224,11 @@ def link(ask: Ask, body: Any) -> dict[str, Any]:
     if not ids or not targets:
         raise InputError("参考情報と紐付ける項目を選択")
     client = ask.client()
+    if ask.cap is not None:
+        shown = {x.id for x in _load(ask, s, ids=ids)}
+        ids = [i for i in ids if i in shown]
+        if not ids:
+            raise InputError("この参考情報はもうない（ほかの人が削除済みか）")
     if body.get("unlink") is True:
         keys = {(t.type, t.item_id) for t in targets}
         gone = [x for x in load_links(client, s, ids) if (x.type, x.item_id) in keys]
@@ -235,11 +249,12 @@ def of_items(ask: Ask, body: Any) -> dict[str, Any]:
         return {"infos": [], "links": []}
     client = ask.client()
     links = load_links(client, s, items=[(t.type, t.item_id) for t in targets])
-    infos = load_infos(client, s, ids=list(dict.fromkeys(x.info_id for x in links))) if links else []
+    infos = _load(ask, s, ids=list(dict.fromkeys(x.info_id for x in links))) if links else []
+    shown = {x.id for x in infos}
     user, admin = ask.user(), bool(ask.env.allows(DELETE_ANY))
     return {
         "infos": [info_value(x, user, admin) for x in infos],
-        "links": [{"info": x.info_id, "type": x.type, "id": x.item_id, "label": x.label} for x in links],
+        "links": [{"info": x.info_id, "type": x.type, "id": x.item_id, "label": x.label} for x in links if x.info_id in shown],
     }
 
 
@@ -249,7 +264,7 @@ def recent(ask: Ask, body: Any) -> dict[str, Any]:
     s = _settings(ask)
     days = body.get("days") if is_number(body.get("days")) else 30
     days = min(max(float(days), 1.0), 3660.0)
-    infos = load_infos(ask.client(), s, since=ask.now - days * 86_400_000, most=MOST)
+    infos = _load(ask, s, since=ask.now - days * 86_400_000, most=MOST)
     user, admin = ask.user(), bool(ask.env.allows(DELETE_ANY))
     return {"infos": [info_value(x, user, admin) for x in infos[:RECENT]], "more": len(infos) > RECENT}
 

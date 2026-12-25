@@ -21,6 +21,8 @@ from .common import Ask, InputError, wrote
 from ..util import is_color, is_number, js_string
 
 LABEL = "個人の関心地域・地点"
+#: None of its tables says 機密区分 one row at a time (one over the 表示の上限 as a whole: the page hides the part).
+CAPPED = True
 MAX_TEXT, MAX_LONG = 255, 2000
 MAX_VERTICES = 20_000
 MAX_DELETE = 500

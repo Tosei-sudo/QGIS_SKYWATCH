@@ -9,13 +9,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional, Protocol
 
-from ..dash_inputs.common import field_of, number, text, texts, whole
+from ..dash_inputs.common import Capped, field_of, number, text, texts, whole
 
 
 class ViewError(ValueError):
     """What the page asked cannot be shown now: why, said on the page as it is (400)."""
 
 
+#: What is said of an image over the 表示の上限 of the dashboard.
+OVER = "表示の上限を超える画像"
 #: The most bytes a picture may have (a tile, a chip, a sky chart: far less).
 MAX_PICTURE = 32 * 1024 * 1024
 
@@ -30,6 +32,8 @@ class FoundImage:
     acquired: Optional[int] = None
     #: The catalog it was found in (its label).
     catalog: str = ""
+    #: 機密区分 as its catalog says ('' its table's).
+    level: str = ""
 
 
 @dataclass
@@ -62,7 +66,7 @@ class ViewEnv(Protocol):
 
 
 @dataclass
-class Ask:
+class Ask(Capped):
     """One request of the page: the env, its moment (ms), the query of its address, and what the parts keep between requests."""
     env: ViewEnv
     now: int
@@ -101,8 +105,14 @@ class Ask:
         return self.env.qgis(name, dict(value or {}))
 
     def image(self, image_id: str) -> FoundImage:
-        """An image of the image catalogs by its id, with its files found on this PC (as 画像カタログ's 「開く」 finds them)."""
-        return self.env.image(image_id)
+        """
+        An image of the image catalogs by its id, with its files found on this PC (as 画像カタログ's 「開く」 finds them).
+        Refused when it is over the 表示の上限.
+        """
+        found = self.env.image(image_id)
+        if not self.shows_image(found.level):
+            raise ViewError(OVER)
+        return found
 
 
-__all__ = ["Ask", "FoundImage", "MAX_PICTURE", "Picture", "ViewEnv", "ViewError", "field_of", "number", "text", "texts", "whole"]
+__all__ = ["Ask", "FoundImage", "MAX_PICTURE", "OVER", "Picture", "ViewEnv", "ViewError", "field_of", "number", "text", "texts", "whole"]

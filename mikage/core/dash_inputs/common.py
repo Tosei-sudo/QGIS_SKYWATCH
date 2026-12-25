@@ -10,7 +10,10 @@ import math
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any, Callable, Optional, Protocol, Sequence
+
+from .. import classification
 
 
 class InputError(ValueError):
@@ -50,8 +53,10 @@ class InputEnv(Protocol):
     def run(self, label: str, work: Callable[[Any], Any], read: bool = False) -> Any: ...
     # work(book) in the book's order (`read`: it only reads), its value; InputError with why when it fails
 
-    def cut(self, found: Sequence[tuple], footprint: Optional[list], image_id: str) -> tuple[list[AreaPart], float, tuple]: ...
+    def cut(self, found: Sequence[tuple], footprint: Optional[list], image_id: str,
+            shows: Optional[Callable[[str, str], bool]] = None) -> tuple[list[AreaPart], float, tuple]: ...
     # named areas (OrgArea, rings) cut by the footprint; the share of the whole image the 不可範囲 cover, their reasons
+    # (`shows(table, 機密区分)`: only the records and 不可範囲 it says)
 
     def changed(self, part: str, ids: Sequence[str]) -> None: ...  # written: what QGIS shows of `ids` read again
 
@@ -112,10 +117,34 @@ def wrote(*sources: Any) -> list[str]:
 
 #: An image found again by its id kept this long (s): the form and its save ask once.
 IMAGE_S = 300
+#: What a part that cannot leave out one item at a time (no `CAPPED`) says under a 表示の上限.
+NOT_CAPPED = "表示の上限のあるダッシュボードでは使用不可（1 件ごとに除けない部品）"
+
+
+class Capped:
+    """The 表示の上限 of a request (`cap` of its address: core/classification.Cap), of both windows' Ask. Without one everything is shown."""
+    query: dict
+
+    @cached_property
+    def cap(self) -> Optional[classification.Cap]:
+        given = self.query.get("cap") if isinstance(self.query, dict) else None
+        if isinstance(given, (list, tuple)):
+            given = given[0] if given else ""
+        return classification.cap_of(given)
+
+    def shows(self, table: str, *levels: Any) -> bool:
+        """Whether an item of `table` with these 機密区分 (its own, its image's) may be shown."""
+        cap = self.cap
+        return cap is None or cap.allows(classification.current().of_item(table, *levels))
+
+    def shows_image(self, level: Any) -> bool:
+        """Whether an image with the 機密区分 its catalog says may be shown."""
+        cap = self.cap
+        return cap is None or cap.allows(classification.current().of_image(level))
 
 
 @dataclass
-class Ask:
+class Ask(Capped):
     """One request of the page: the env, its moment (ms), the query of its address, and what the parts keep between requests."""
     env: InputEnv
     now: int
@@ -167,6 +196,8 @@ class InputImage:
     catalog: str = ""
     #: The footprint (WGS 84 rings), None when not known.
     footprint: Optional[list] = None
+    #: 機密区分 as its catalog says ('' when not found, or its table's).
+    level: str = ""
 
     @property
     def found(self) -> bool:
@@ -183,8 +214,15 @@ def image_of(ask: Ask, item: Any) -> InputImage:
     The image the page chose ({id, name?, time?, sensor?, catalog?}: the
     row's values): read from the settings' image catalogs by its id (the
     catalog named first; its time, sensor and footprint as the catalog has
-    them), else as the page gave it (no footprint).
+    them), else as the page gave it (no footprint). Refused when it is over the 表示の上限.
     """
+    image = _image_of(ask, item)
+    if not ask.shows_image(image.level):
+        raise InputError("表示の上限を超える画像")
+    return image
+
+
+def _image_of(ask: Ask, item: Any) -> InputImage:
     if isinstance(item, str):
         item = {"id": item}
     image_id = text(field_of(item, "id"), 500)
@@ -218,11 +256,11 @@ def image_of(ask: Ask, item: Any) -> InputImage:
         if rings is None and box:
             rings = [[[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]], [box[0], box[1]]]]
         when = listed.time if listed is not None and listed.time is not None else given_time
-        image = InputImage(r.id, r.id, when, (r.sensor or "").strip(), c.label, rings)
+        image = InputImage(r.id, r.id, when, (r.sensor or "").strip(), c.label, rings, r.level)
     kept[image_id] = (time.monotonic(), image)
     while len(kept) > 200:
         kept.popitem(last=False)
     return image
 
 
-__all__ = ["AreaPart", "Ask", "InputEnv", "InputError", "InputImage", "field_of", "image_of", "number", "text", "texts", "whole", "wrote"]
+__all__ = ["NOT_CAPPED", "AreaPart", "Ask", "Capped", "InputEnv", "InputError", "InputImage", "field_of", "image_of", "number", "text", "texts", "whole", "wrote"]

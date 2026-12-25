@@ -22,6 +22,8 @@ from .common import Ask, InputError, field_of, wrote
 from .sats import satellites
 
 LABEL = "衛星の障害情報"
+#: Without the satellites over the 表示の上限 (sats.satellites).
+CAPPED = True
 #: The feature that shows the list, and the one that changes it (core/roles.py).
 SEE, EDIT = "衛星・システムの障害情報…", "outages.edit"
 #: The outages listed at most (the newest first).

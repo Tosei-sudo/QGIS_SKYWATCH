@@ -37,7 +37,8 @@ def find_record(catalogs: Sequence[Any], client: Any, image_id: str) -> tuple[An
 
 def found_image(record: Any, catalog: Any, files: Sequence[tuple[str, str]]) -> FoundImage:
     """What the part is told of an image found: its id, files, time and catalog."""
-    return FoundImage(record.id, list(files), ms_of(record.acquired) if record.acquired not in (None, "") else None, catalog.label)
+    return FoundImage(record.id, list(files), ms_of(record.acquired) if record.acquired not in (None, "") else None, catalog.label,
+                      record.level)
 
 
 def files_as_written(record: Any, exists: Callable[[str], bool] = os.path.isfile) -> list[tuple[str, str]]:

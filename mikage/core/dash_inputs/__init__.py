@@ -24,6 +24,14 @@ in PARTS): `LABEL` (the page's name of it), `state(ask)` → {ok, why, …}
 `ROUTES` {(method, "/path"): fn(ask, body) → JSON value}. A route raises
 InputError for what the person can put right (said on the page, 400).
 
+A dashboard with a 表示の上限 (機密区分: core/classification.Cap) says it with
+every request (`?cap=…`). A part whose answers leave out what is over it, one
+item at a time (Ask.shows, Ask.shows_image, image_of), says so with
+`CAPPED = True`; the others are refused under one (what they put together
+cannot be told apart, or would be wrong with items missing: a 引き継ぎメモ, a
+day's plan written to files). The page hides those, and any part reading a
+table that is over it as a whole.
+
 The parts (段 1, this package; 段 2・3 add theirs): 画像の評価 (review.py),
 判読済み・分担 (work.py), 観測記録の確認 (check.py), 引き継ぎメモ (handover.py).
 Added later, one at a time as tsudo thinks of them: 撮像依頼の有効・無効
@@ -40,7 +48,7 @@ import time
 from typing import Any, Callable, Optional
 
 from .. import page_audit
-from .common import Ask, InputEnv, InputError
+from .common import NOT_CAPPED, Ask, InputEnv, InputError
 
 #: The parts, by the name of their module (and address): one line each, under their 段
 #: (the page lists them in its own order: mikage-analysis src/dash/inputs.ts INPUT_PARTS).
@@ -98,7 +106,7 @@ class Inputs:
     def handle(self, method: str, path: str, query: dict, body: Any) -> tuple[int, Any]:
         """One request (`path` after `mikage/input`): (status, its JSON value)."""
         if (method, path) == ("GET", "/state"):
-            return 200, self.state()
+            return 200, self.state(query)
         name, _, rest = path.lstrip("/").partition("/")
         module = part_module(name)
         work = getattr(module, "ROUTES", {}).get((method, "/" + rest)) if module is not None else None
@@ -107,13 +115,16 @@ class Inputs:
         why = self.env.ready()
         if why:
             return _error(400, why)
+        ask = self.ask(query)
+        if ask.cap is not None and not getattr(module, "CAPPED", False):
+            return _error(400, NOT_CAPPED)
         try:
-            return 200, work(self.ask(query), body)
+            return 200, work(ask, body)
         except InputError as error:
             page_audit.refused("/mikage/input" + path, error)
             return _error(400, str(error))
 
-    def state(self) -> dict[str, Any]:
+    def state(self, query: Optional[dict] = None) -> dict[str, Any]:
         """What the page asks first: why nothing can be written (''), who writes, and each part's {label, ok, why, …}."""
         why = self.env.ready() or ""
         parts: dict[str, Any] = {}
@@ -124,7 +135,7 @@ class Inputs:
                 parts[name] = {"label": label, "ok": False, "why": why}
                 continue
             try:
-                parts[name] = {"label": label, "ok": True, "why": "", **module.state(self.ask())}
+                parts[name] = {"label": label, "ok": True, "why": "", **module.state(self.ask(query)), "capped": bool(getattr(module, "CAPPED", False))}
             except Exception as error:  # noqa: BLE001 (that part is not offered, why told)
                 parts[name] = {"label": label, "ok": False, "why": str(error) or type(error).__name__}
         user = ""

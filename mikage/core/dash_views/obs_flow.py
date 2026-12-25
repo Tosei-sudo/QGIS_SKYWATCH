@@ -31,10 +31,12 @@ import time
 from collections import OrderedDict
 from typing import Any, Optional
 
-from .common import Ask, FoundImage, Picture, ViewError, number, text
+from .common import OVER, Ask, FoundImage, Picture, ViewError, number, text
 from .raster import Facts, coarse, facts, file_label, gdal_module, gdal_path, mercator, png_bytes, read_box
 
 LABEL = "対象物の流れ"
+#: Not cut from an image over the 表示の上限 (_image).
+CAPPED = True
 
 #: The side of a chip the page may ask (px), and the ground it may cover (m).
 SIZES = (32, 512)
@@ -114,7 +116,8 @@ def _from_qgis(ask: Ask, image_id: str, name: str) -> Optional[FoundImage]:
             continue
         if (image_id and str(x.get("image") or "") == image_id) or {_stem(str(x.get("name") or "")), _stem(str(x.get("path")))} & wanted:
             path = str(x["path"])
-            return FoundImage(image_id or str(x.get("image") or ""), [(path, file_label(path))], x.get("time") if isinstance(x.get("time"), (int, float)) else None, "QGIS")
+            return FoundImage(image_id or str(x.get("image") or ""), [(path, file_label(path))], x.get("time") if isinstance(x.get("time"), (int, float)) else None, "QGIS",
+                              str(x.get("level") or ""))
     return None
 
 
@@ -124,18 +127,23 @@ def _image(ask: Ask, image_id: str, name: str) -> FoundImage:
     key = (image_id, name)
     had = _get(store, key)
     if had is not None and time.monotonic() - had[0] < IMAGE_S:
-        if isinstance(had[1], str):
-            raise ViewError(had[1])
-        return had[1]
+        return _within(ask, had[1])
     try:
         if not image_id:
             raise ViewError("画像 ID なし")
-        found: Any = ask.image(image_id)
+        # (Kept for every dashboard: the 表示の上限 is looked at below.)
+        found: Any = ask.env.image(image_id)
     except ViewError as error:
         found = _from_qgis(ask, image_id, name) or str(error)
     _put(store, key, (time.monotonic(), found), IMAGES)
+    return _within(ask, found)
+
+
+def _within(ask: Ask, found: Any) -> FoundImage:
     if isinstance(found, str):
         raise ViewError(found)
+    if not ask.shows_image(found.level):
+        raise ViewError(OVER)
     return found
 
 

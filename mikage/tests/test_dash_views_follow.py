@@ -67,4 +67,4 @@ def test_now_answers_at_once_or_waits_for_a_change(monkeypatch):
 def test_without_qgis_it_says_so():
     status, value = views_of({}).handle("GET", "/follow/now", {}, None)
     assert status == 400 and value["error"]["message"] == NO_QGIS
-    assert views_of({}).handle("GET", "/state", {}, None)[1]["parts"]["follow"] == {"label": "MIKAGE と連動", "ok": True, "why": "", "most": 500, "wait": 25}
+    assert views_of({}).handle("GET", "/state", {}, None)[1]["parts"]["follow"] == {"label": "MIKAGE と連動", "ok": True, "why": "", "most": 500, "wait": 25, "capped": True}

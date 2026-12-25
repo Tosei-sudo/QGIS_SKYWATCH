@@ -32,7 +32,7 @@ def test_the_newest_file_of_a_folder(tmp_path):
     _write(str(tmp_path / "gfs_tcdc_2026110600.tif"), [t0, t0 + 3 * HOUR], [90, 90])
     _write(str(tmp_path / "gfs_tcdc_2026110700.tif"), [t0 + 3 * HOUR, t0], [60, 20])
     views = views_of({"folder": str(tmp_path), "label": "GFS"})
-    assert views.state()["parts"]["cloud_map"] == {"label": "雲量マップ", "ok": True, "why": "", "source": "GFS", "local": True}
+    assert views.state()["parts"]["cloud_map"] == {"label": "雲量マップ", "ok": True, "why": "", "source": "GFS", "local": True, "capped": True}
     status, got = views.handle("GET", "/cloud_map/info", {}, None)
     assert status == 200 and got["file"] == "gfs_tcdc_2026110700.tif"
     # Asked again: the file not read again.
@@ -109,7 +109,7 @@ def test_what_cannot_be_read_is_told(tmp_path):
     assert status == 400 and "使わない" in got["error"]["message"]
     assert views_of(False).state()["parts"]["cloud_map"]["ok"] is False
     service = {"url": "https://api.open-meteo.com/v1/forecast", "label": "Open-Meteo"}
-    assert views_of(service).state()["parts"]["cloud_map"] == {"label": "雲量マップ", "ok": True, "why": "", "source": "Open-Meteo", "local": False}
+    assert views_of(service).state()["parts"]["cloud_map"] == {"label": "雲量マップ", "ok": True, "why": "", "source": "Open-Meteo", "local": False, "capped": True}
     for path in ("info", "frame"):
         status, got = views_of(service).handle("GET", f"/cloud_map/{path}", {}, None)
         assert status == 400 and "ページから直接" in got["error"]["message"]

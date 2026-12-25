@@ -1357,7 +1357,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `DASHBOARD_ID` | ダッシュボードID | `String(64)` | `DB-` と 8 文字（MIKAGE が決める。共有のリンク `http://127.0.0.1:<analysisPort>/dashboard/<ID>` に入る）。**必須** | `id` |
 | `TITLE` | 題名 | `String(255)` | 一覧と画面の上に出す名前。**必須** | `title` |
 | `DESCRIPTION` | 説明 | `String(1000)` | 一覧に出す説明 | `description` |
-| `LAYOUT` | 構成 | `String(100000)` | パネルの並び・問い・見せ方・式・共通の条件の既定の値・自動更新の JSON（`{"format": "mikage-dashboard", "version": 1, …}`）。`<`・`>`・`&` は `\u003c` などと書く（ArcGIS が HTML とみて断らないように。JSON として読めば元の文字）。長さを超える構成は保存しない（理由を出す）。**必須** | `layout` |
+| `LAYOUT` | 構成 | `String(100000)` | パネルの並び・問い・見せ方・式・共通の条件の既定の値・自動更新の JSON（`{"format": "mikage-dashboard", "version": 1, …}`。[表示の上限](operations.md#ダッシュボードの表示の上限)のあるものは `format` が `mikage-dashboard-capped`）。`<`・`>`・`&` は `\u003c` などと書く（ArcGIS が HTML とみて断らないように。JSON として読めば元の文字）。長さを超える構成は保存しない（理由を出す）。**必須** | `layout` |
 | `OWNER_USER` | 作成者 | `String(255)` | 作った人のユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ。大文字・小文字は区別しない）。共有の相手を変える・作成者を変える・削除するのはこの人（作成者の変更は担当「管理者」も）。**必須** | `owner` |
 | `SHARED` | 全員の一覧に表示 | `SmallInteger` | 1: 全員の一覧に出す、0: 作成者と共有した相手の一覧だけ（リンクを知っていれば誰でも開く）。空は 1 | `shared` |
 | `REVISION` | 版 | `Integer` | 保存のたびに 1 つ上げる（ほかの画面の保存を上書きしないため） | `revision` |

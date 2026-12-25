@@ -30,6 +30,8 @@ from .approval import FEATURE, MAX_IDS, NOTE_MAX, _store, _stores, _text, reques
 from .common import Ask, InputError, wrote
 
 LABEL = "撮像依頼の有効・無効"
+#: None of its tables says 機密区分 one row at a time (one over the 表示の上限 as a whole: the page hides the part).
+CAPPED = True
 #: 却下を出す日数（数と一覧だけ。却下は変えられない）。
 REJECTED_DAYS = 30
 #: 枠ごとの上限（多すぎるときは古いものを出さない）。

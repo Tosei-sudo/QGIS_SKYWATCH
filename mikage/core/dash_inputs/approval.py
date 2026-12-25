@@ -28,6 +28,8 @@ from .. import time_display
 from .common import Ask, InputError, wrote
 
 LABEL = "撮像依頼の承認"
+#: None of its tables says 機密区分 one row at a time (one over the 表示の上限 as a whole: the page hides the part).
+CAPPED = True
 #: 機能の決まり（core/roles.FEATURES）。
 FEATURE = "依頼の承認…"
 MAX_IDS = 200

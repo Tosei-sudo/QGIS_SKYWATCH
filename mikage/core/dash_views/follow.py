@@ -21,6 +21,8 @@ from typing import Any, Optional
 from .common import Ask, ViewError, number, text, whole
 
 LABEL = "MIKAGE と連動"
+#: Not the image nor the records over the 表示の上限 (_within).
+CAPPED = True
 #: The most records chosen that are passed on.
 MOST = 500
 #: The longest a `now` waits for a change (s), and how often it looks meanwhile.
@@ -75,12 +77,21 @@ def key_of(seen: dict) -> str:
     return hashlib.sha1(json.dumps(same, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
+def _within(ask: Ask, value: Any) -> Any:
+    """What QGIS shows without the image and the records over the 表示の上限 (`level` of each, as the LOOK says it)."""
+    if ask.cap is None or not isinstance(value, dict):
+        return value
+    image = value.get("image")
+    return {**value, "image": image if isinstance(image, dict) and ask.shows_image(image.get("level")) else None,
+            "records": [r for r in value.get("records") or [] if isinstance(r, dict) and ask.shows("TBL_OBSERVATION", r.get("level"))]}
+
+
 def _now(ask: Ask, body: Any) -> dict[str, Any]:
     had = ask.arg("key", 40)
     wait = min(max(number(ask.arg("wait")) or 0.0, 0.0), WAIT_S) if had else 0.0
     end = time.monotonic() + wait
     while True:
-        seen = seen_of(ask.qgis("follow"))
+        seen = seen_of(_within(ask, ask.qgis("follow")))
         key = key_of(seen)
         if key != had or time.monotonic() >= end:
             return {"key": key, **seen}

@@ -28,6 +28,8 @@ from ..dash_inputs.sats import satellite_names, satellites
 from .common import Ask, ViewError, field_of, text, texts, whole
 
 LABEL = "天空図"
+#: Without the satellites over the 表示の上限 (dash_inputs/sats.satellites).
+CAPPED = True
 #: The period's days: at first, and at most (the 見通し dock's).
 DAYS = 7
 MAX_DAYS = 14
