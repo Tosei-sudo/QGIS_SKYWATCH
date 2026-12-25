@@ -95,7 +95,7 @@ class OutputsPart:
         plan = self.plan
         if self.revisit_shown():
             return revisit_csv(self.revisit["cells"], self.revisit["stats"])
-        return plan_csv(self.shown, plan["sats"], plan["targets"], plan["options"].stations)
+        return plan_csv(self.shown, plan["sats"], plan["targets"], plan.get("reachable") is not None)
 
     def default_file_name(self) -> str:
         options = self.plan["options"]
@@ -141,6 +141,7 @@ class OutputsPart:
         if not self.plan or not self.shown:
             return None
         plan = self.plan
-        layer = memory_layer(plan_features(self.shown, plan["sats"], plan["targets"], self.combining(), plan["options"].stations), self.layer_name())
+        layer = memory_layer(plan_features(self.shown, plan["sats"], plan["targets"], self.combining(), plan.get("reachable") is not None),
+                             self.layer_name())
         QgsProject.instance().addMapLayer(layer)
         return layer

@@ -109,6 +109,9 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_DASHBOARD_METRIC`](#tbl_dashboard_metricダッシュボードの共通の指標) | なし | 書き込み（担当「管理者」の人） | 統合データ分析のダッシュボードの共通の指標と、その元のデータ（保存ごとに 1 行。2026-12-23 に追加） | `dashboardMetrics` |
 | [`TBL_DASHBOARD_EDITING`](#tbl_dashboard_editingダッシュボードの編集中の人) | なし | 書き込み | 統合データ分析のダッシュボードを今編集している人（編集中の画面 1 つに 1 行。編集をやめると消える。2026-12-23 に追加） | `dashboardEditing` |
 | [`TBL_SATELLITE_MODE_LINK`](#tbl_satellite_mode_link衛星とモードの紐付け) | なし | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)。プラグインは読むだけ） | どの衛星がどのモードを持つか（1 行 1 組。2026-12-25 に追加） | `satelliteModes` |
+| [`TBL_GROUND_STATION`](#tbl_ground_station地上局) | ポイント | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)。プラグインは読むだけ） | 衛星が画像を下ろす地上局（1 局 1 行。2026-12-25 に追加） | `groundStations` |
+| [`TBL_GROUND_STATION_LINK`](#tbl_ground_station_link地上局の紐付け) | なし | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)） | 地上局に下ろせる衛星・システムと、受信にかかる分（2026-12-25 に追加） | `groundStations.links` |
+| [`TBL_PROCESS_STEP`](#tbl_process_step処理の工程) | なし | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)） | 受信から登録までの処理の工程（画像化処理・検疫など）の時間と稼働時間（2026-12-25 に追加） | `groundStations.steps` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -233,6 +236,10 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_DASHBOARD_EDITING` | `DASHBOARD_ID` | ダッシュボードを編集中の人（編集の間、1 分ごと） |
 | `TBL_SATELLITE_MODE_LINK` | `SAT_ID` | 衛星のモード |
 | `TBL_SATELLITE_MODE_LINK` | `MODE_ID` | モードを使う衛星 |
+| `TBL_GROUND_STATION` | `STATION_ID` | 地上局を ID で引く・更新する |
+| `TBL_GROUND_STATION_LINK` | `STATION_ID` | 地上局ごとの衛星・システム |
+| `TBL_GROUND_STATION_LINK` | `SAT_ID` | 衛星ごとの地上局 |
+| `TBL_PROCESS_STEP` | `STEP_ID` | 工程を ID で引く・更新する |
 
 ほかに:
 
@@ -1504,9 +1511,57 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `MODE_ID` | モードID | `String(64)` | センサーモードの `MODE_ID`。**必須** | `mode` |
 | `IS_DEFAULT` | 既定モード | `SmallInteger` | この衛星のふだんのモードなら 1。衛星のどの行にもなければ、モードの `IS_DEFAULT` | `primary` |
 
+### `TBL_GROUND_STATION`（地上局）
+
+衛星が画像を下ろす地上局（2026-12-25 に追加。tsudo「地上局に関する情報を増強したいから、SDEテーブルに移そうか」）。1 局 1 行のポイント。[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml) で直し、プラグインは読むだけ（[入手時間の試算](../features/plan.md#入手時間の試算groundstations)）。前に設定ファイルの `groundStations` に書いていた座標の配列は使えない（この表に入れ直す）。`groundStations.fields`（既定は下の名前）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `STATION_ID` | 地上局ID | `String(64)` | ID（`GS-000001`）。変えない・使い回さない。**必須** | `id` |
+| `STATION_NAME` | 地上局名 | `String(255)` | 画面に出す名前（空なら ID） | `name` |
+| `OPERATOR_NAME` | 運用者 | `String(255)` | 運用している組織・会社 | `operator` |
+| `MIN_ELEVATION` | 最低仰角 | `Double` | 受信できる最も低い仰角（度、0 以上 90 未満）。空は 5 | `minElevation` |
+| `NOTE` | メモ | `String(2000)` | メモ | `note` |
+
+### `TBL_GROUND_STATION_LINK`（地上局の紐付け）
+
+地上局に下ろせる衛星・システム（2026-12-25 に追加）。地上局 × 衛星か、地上局 × システムで 1 行。衛星の行が 1 つでもある衛星は、その行の地上局だけを使う。衛星の行がない衛星は、発注先のシステムの行の地上局を使う。どちらもない衛星は「下ろせる地上局なし」。`groundStations.links.fields`（既定は下の名前）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `LINK_ID` | 紐付けID | `String(64)` | ID（UUID） | `id` |
+| `STATION_ID` | 地上局ID | `String(64)` | [`TBL_GROUND_STATION`](#tbl_ground_station地上局) の `STATION_ID`。**必須** | `station` |
+| `SAT_ID` | 衛星ID | `String(64)` | [`TBL_SATELLITE`](#tbl_satellite衛星カタログ) の `SAT_ID`（衛星の行）。**これか `SYSTEM_NAME` が必須**（両方あれば衛星の行） | `satellite` |
+| `SYSTEM_NAME` | システム名 | `String(255)` | システム（設定ファイルの `requestExports` の `system`）。自分の行のない、そのシステムの衛星すべて | `system` |
+| `RECEIVE_MIN` | 受信にかかる分 | `Double` | 1 回の受信にかかる分。衛星がこの長さ以上続けて最低仰角より上にいる回だけを使う（空は 0） | `receive` |
+| `WAIT_MIN` | 撮像から受信までの分 | `Double` | TLE のない衛星だけに使う: 撮像から受信が始まるまでの標準の分。空なら受信から登録までの時間だけを出す | `wait` |
+| `WAIT_LONG_MIN` | 撮像から受信までの長めの分 | `Double` | 同じく、長めの場合の分（空は標準と同じ） | `waitLong` |
+| `NOTE` | メモ | `String(2000)` | メモ | `note` |
+
+### `TBL_PROCESS_STEP`（処理の工程）
+
+受信のあと画像カタログに登録されるまでの処理の工程（画像化処理・システム間転送・検疫など。2026-12-25 に追加。tsudo「画像化処理とか、システム間転送の検疫処理、その辺は統計を取ってフェーズを登録できるといいな」「統計取るのはこっちでやるよ」）。分は人が登録した値をそのまま使い、MIKAGE は集計しない。対象の列（衛星・システム・地上局・種別）は空なら全部。同じ工程名の行が複数当たるときは、対象の列が多く埋まった行を使う（同じ数なら衛星・地上局・システム・種別の順に優先）。標準の分が 0（長めも 0 か空）の行は「その工程を通らない」の意味。`groundStations.steps.fields`（既定は下の名前）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `STEP_ID` | 工程ID | `String(64)` | ID（`STEP-000001`）。変えない・使い回さない | `id` |
+| `STEP_NAME` | 工程名 | `String(255)` | 工程の名前（「検疫」）。**必須** | `name` |
+| `STEP_ORDER` | 順番 | `Integer` | 小さい順に通る | `order` |
+| `SAT_ID` | 衛星ID | `String(64)` | この衛星だけ（空は全衛星） | `satellite` |
+| `SYSTEM_NAME` | システム名 | `String(255)` | このシステムの衛星だけ（空は全システム） | `system` |
+| `STATION_ID` | 地上局ID | `String(64)` | この地上局で受信したときだけ（空は全局） | `station` |
+| `SENSOR_TYPE` | センサー種別 | `String(64)` | この種別の衛星だけ（`光学`・`SAR` など。空は全種別） | `kind` |
+| `TYPICAL_MIN` | 標準の分 | `Double` | いつもかかる分（中央値など）。**必須** | `typical` |
+| `LONG_MIN` | 長めの分 | `Double` | 長くかかるときの分（90 パーセンタイルなど。空は標準と同じ） | `long` |
+| `TIME_FROM` | 稼働の始まり | `String(8)` | 稼働時間の始まり（`08:00`、日本時間）。始まりも終わりも空なら 24 時間 | `from` |
+| `TIME_TO` | 稼働の終わり | `String(8)` | 稼働時間の終わり（`20:00`）。始まりより前なら翌日の時刻。稼働時間の中で始めた処理は最後まで続ける | `to` |
+| `WEEKDAYS_ONLY` | 平日だけ | `SmallInteger` | 1 で土曜・日曜は始めない（祝日は平日とみなす） | `weekdays` |
+| `SOURCE` | 統計の出典 | `String(255)` | 分の元にした統計の期間と件数（メモとして出すだけ） | `source` |
+| `NOTE` | メモ | `String(2000)` | メモ | `note` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星とモードの紐付け・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星とモードの紐付け・衛星の障害情報・地上局・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1595,6 +1650,11 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
     "links": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/47"                         // TBL_ORG_LINK
   },
   "satelliteOutages": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/27",              // TBL_SATELLITE_OUTAGE
+  "groundStations": {
+    "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/65",                          // TBL_GROUND_STATION
+    "links": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/66",                        // TBL_GROUND_STATION_LINK
+    "steps": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/67"                         // TBL_PROCESS_STEP
+  },
   "glossary": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/28",                      // TBL_GLOSSARY
   "training": {
     "exercises": {

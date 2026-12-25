@@ -187,10 +187,10 @@
   ],
   // 撮像計画の雲量予報（Open-Meteo 形式の API。既定は Open-Meteo）。false で「雲量予報」の選択肢を出しません
   "cloudForecast": { "url": "https://api.open-meteo.com/v1/forecast", "label": "Open-Meteo" },
-  // 地上局（撮像のあと衛星が最初に上を通る時刻を「受信見込み」に出します）。minElevation は受信できる最低仰角（度。既定 5）
-  "groundStations": [
-    { "name": "勝浦", "lon": 140.3, "lat": 35.15, "minElevation": 5 }
-  ],
+  // 地上局・下ろせる衛星とシステム・処理の工程の表（撮像計画の「登録見込み」）。中身は Esri の表に置きます
+  "groundStations": { "url": "https://example.com/arcgis/rest/services/GroundStations/FeatureServer/0",
+                      "links": "https://example.com/arcgis/rest/services/GroundStations/FeatureServer/1",
+                      "steps": "https://example.com/arcgis/rest/services/GroundStations/FeatureServer/2" },
   // 撮像計画の保存先（編集できるポリゴンのフィーチャーレイヤー）。1 撮像 1 地物で、撮れたかを imageCatalogs で追跡します
   "planStores": [
     { "label": "撮像計画", "url": "https://example.com/arcgis/rest/services/ImagingPlans/FeatureServer/0",

@@ -10,14 +10,17 @@ from .modes import (
 from .satellites import SatelliteCatalogConfig, SatelliteSpec, satellite_of
 
 
-def load_satellites(client: EsriClient, catalog: SatelliteCatalogConfig,
-                    cancelled: Optional[Callable[[], bool]] = None) -> tuple[list[SatelliteSpec], list[str]]:
-    """The satellites of a catalog, and the records that could not be read (every page, without geometry)."""
+def load_satellites(client: EsriClient, catalog: SatelliteCatalogConfig, cancelled: Optional[Callable[[], bool]] = None,
+                    orbitless: bool = False) -> tuple[list[SatelliteSpec], list[str]]:
+    """
+    The satellites of a catalog, and the records that could not be read (every page, without geometry). `orbitless`:
+    those without a TLE too (satellite_of).
+    """
     rows = client.query_all(catalog.url, catalog.where or "1=1", geometry=False, cancelled=cancelled)
     satellites: list[SatelliteSpec] = []
     problems: list[str] = []
     for row in rows:
-        sat = satellite_of(row.get("attributes") or {}, catalog)
+        sat = satellite_of(row.get("attributes") or {}, catalog, orbitless)
         if isinstance(sat, str):
             problems.append(sat)
         else:

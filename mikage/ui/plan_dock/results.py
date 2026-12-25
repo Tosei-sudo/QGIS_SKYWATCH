@@ -4,7 +4,6 @@
 """
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 
 from qgis.PyQt.QtCore import Qt
@@ -13,7 +12,7 @@ from ...core.plan.api import Opportunity
 from ...core.plan.api import cover_plan
 from ...core.plan.api import (
     NO_OPPORTUNITY, cover_text, cover_title, describe_problems, first_only, is_old_tle, js_round, local_text, mode_facts, short_text,
-    percent, side_text, sorted_ops, squint_text, squint_title, squinting, summary_all, summary_cover,
+    percent, side_text, sorted_ops, squint_text, squint_title, squinting, summary_all, summary_cover, way_lines,
 )
 from ...core.plan.api import (
     hours_text,
@@ -67,7 +66,7 @@ class ResultsPart:
             self.sort = ("time", False)
         self.render()
         result, sats, targets = plan["result"], plan["sats"], plan["targets"]
-        problems = describe_problems(result.problems, result.tooSoon, result.outaged)
+        problems = describe_problems(result.problems, result.tooSoon, result.outaged, result.notes)
         if not result.opportunities:
             self.status.setText(self.tr(NO_OPPORTUNITY) + problems)
         elif pairing:
@@ -108,11 +107,12 @@ class ResultsPart:
             text = tr("{source}{mode}・TLE {days} 日").format(source=sat.source, mode=mode_facts(sat), days=js_round(op.tleAge, 0))
             return text + (tr("（古い TLE。予測がずれる場合あり）") if is_old_tle(op, sat) else "")
 
-        def downlink_title(op: Opportunity) -> str:
-            if not op.downlink:
-                return tr("撮像から 24 時間以内の地上局上空の通過なし")
-            return tr("{station}・撮像から {minutes} 分（衛星が地上局の上に来る時刻。データの処理・配信の時間は含まず）").format(
-                station=options.stations[op.downlink[1]].name, minutes=math.floor((op.downlink[0] - op.time) / 60000 + 0.5))
+        def delivery_title(op: Opportunity) -> str:
+            d = op.delivery
+            if d is None:
+                return (tr("撮像から 24 時間以内に受信できる地上局なし") if op.satellite in plan["reachable"]
+                        else tr("下ろせる地上局なし（衛星・センサー編集ツールで登録）"))
+            return "\n".join([*way_lines(d), tr("長めの場合の登録: {t}").format(t=local_text(d.registered_long))])
 
         cols = [
             Column("time", tr("日時"), lambda op: local_text(op.time) + (" ✎" if op.adjusted else ""), time_title),
@@ -149,8 +149,8 @@ class ResultsPart:
             cols.append(Column("cloud", tr("雲量"), lambda op: "—" if op.cloud is None else f"{js_round(op.cloud, 0)}%",
                                lambda op: (tr("{k} は雲を通して撮像").format(k=sats[op.satellite].kind_name) if sats[op.satellite].sar else tr("予報の範囲外（16 日先まで）")) if op.cloud is None
                                else tr("{label} の雲量予報").format(label=label)))
-        if options.stations:
-            cols.append(Column("downlink", tr("受信見込み"), lambda op: local_text(op.downlink[0]) if op.downlink else tr("1 日以内なし"), downlink_title))
+        if plan.get("reachable") is not None:
+            cols.append(Column("registered", tr("登録見込み"), lambda op: local_text(op.delivery.registered) if op.delivery else "—", delivery_title))
         if self.pairing():
             cols += self.pair_columns()
         elif self.combining():

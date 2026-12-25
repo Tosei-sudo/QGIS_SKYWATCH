@@ -122,12 +122,14 @@ def _cell(v: Any) -> str:
     return '"' + text.replace('"', '""') + '"' if any(c in text for c in '",\r\n') else text
 
 
-def plan_csv(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], targets: Sequence[PlanTarget], stations: Sequence = ()) -> str:
-    """The CSV of a plan's opportunities (UTF-8 with a BOM and CRLF, for spreadsheets), as the viewer's."""
+def plan_csv(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], targets: Sequence[PlanTarget], delivered: bool = False) -> str:
+    """
+    The CSV of a plan's opportunities (UTF-8 with a BOM and CRLF, for spreadsheets), as the viewer's; `delivered`: with
+    the 登録見込み of each (core/plan/delivery.py).
+    """
     combined = any(op.cumulative is not None for op in ops)
     prioritized = any(t.priority is not None for t in targets)
     clouded = any(op.cloud is not None for op in ops)
-    downlinked = len(stations) > 0
     paired = any(op.pair for op in ops)
     moving = any(t.uncertainty is not None for t in targets)
     moded = any(s.mode for s in sats)
@@ -143,7 +145,7 @@ def plan_csv(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], targets:
         *(["前後の傾き（前が正）", "視線の方位"] if squinted else []),
         "方向", "軌道", "太陽高度", "幅km", "長さkm", "シーン数", "被覆率%",
         *(["雲量予報%"] if clouded else []),
-        *(["受信見込み（ローカル）", "地上局"] if downlinked else []),
+        *(["受信見込み（ローカル）", "地上局", "登録見込み（ローカル）", "登録見込み・長め（ローカル）", "撮像から登録まで（分）"] if delivered else []),
         *(["追加%", "累計%", "シーン番号", "同じシーンの地点数"] if combined else []),
         *(["2回目（UTC）", "2回目の衛星", "2回目のオフナディア角", "2回目の入射角", "交会角", "B/H", "垂直基線m", "間隔日"] if paired else []),
         "TLE経過日数",
@@ -177,8 +179,10 @@ def plan_csv(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], targets:
         ]
         if clouded:
             row.append(js_number(op.cloud) if op.cloud is not None else "")
-        if downlinked:
-            row += [local_text(op.downlink[0], True), stations[op.downlink[1]].name] if op.downlink else ["", ""]
+        if delivered:
+            d = op.delivery
+            row += [local_text(d.usual.contact, True), d.station.name, local_text(d.registered, True), local_text(d.registered_long, True),
+                    js_round((d.registered - op.time) / 60000, 0)] if d else [""] * 5
         if combined:
             row += [js_round((op.gain or 0) * 100, 1), js_round((op.cumulative or 0) * 100, 1),
                     "" if op.shot is None else op.shot, "" if op.shotTargets is None else op.shotTargets]
@@ -213,8 +217,11 @@ def _r(v: float, digits: int) -> float:
 
 
 def plan_features(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], targets: Sequence[PlanTarget], combined: bool,
-                  stations: Sequence = ()) -> PlanLayer:
-    """Opportunities' scenes as a layer: one feature per opportunity (a multipolygon), with its time and angles."""
+                  delivered: bool = False) -> PlanLayer:
+    """
+    Opportunities' scenes as a layer: one feature per opportunity (a multipolygon), with its time and angles
+    (`delivered`: and its 登録見込み).
+    """
     clouded = any(op.cloud is not None for op in ops)
     moded = any(s.mode for s in sats)
     paired = any(op.pair for op in ops)
@@ -240,9 +247,10 @@ def plan_features(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], tar
             a.update(squint=_r(op.squint, 2) if sat.maxSquint > 0 else None, azimuth=_r(op.azimuth, 1))
         if clouded:
             a["cloud"] = op.cloud
-        if stations:
-            a["downlink"] = op.downlink[0] if op.downlink else None
-            a["station"] = stations[op.downlink[1]].name if op.downlink else None
+        if delivered:
+            d = op.delivery
+            a.update(downlink=d.usual.contact if d else None, station=d.station.name if d else None,
+                     registered=d.registered if d else None, registered_long=d.registered_long if d else None)
         if paired:
             p = op.pair
             a.update(pair_time=p.b.time if p else None, pair_satellite=satellite_label(sats[p.b.satellite]) if p else None,
@@ -267,7 +275,8 @@ def plan_features(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], tar
         LayerField("scenes", "integer", "シーン数"),
         LayerField("coverage", "double", "被覆率%"),
         *([LayerField("cloud", "double", "雲量予報%")] if clouded else []),
-        *([LayerField("downlink", "date", "受信見込み"), LayerField("station", "string", "地上局")] if stations else []),
+        *([LayerField("downlink", "date", "受信見込み"), LayerField("station", "string", "地上局"),
+           LayerField("registered", "date", "登録見込み"), LayerField("registered_long", "date", "登録見込み（長め）")] if delivered else []),
         *([LayerField("pair_time", "date", "2回目"), LayerField("pair_satellite", "string", "2回目の衛星"), LayerField("convergence", "double", "交会角"),
            LayerField("bh", "double", "B/H"), LayerField("baseline", "double", "垂直基線m"), LayerField("days", "double", "間隔日")] if paired else []),
         *([LayerField("gain", "double", "追加%"), LayerField("cumulative", "double", "累計%"), LayerField("shot", "integer", "シーン番号"),
@@ -307,8 +316,8 @@ def sort_value(key: str, op: Opportunity, sats: Sequence[SatelliteSpec], targets
         return op.sunElevation
     if key == "cloud":
         return 1000 if op.cloud is None else op.cloud
-    if key == "downlink":
-        return op.downlink[0] if op.downlink else math.inf
+    if key == "registered":
+        return op.delivery.registered if op.delivery else math.inf
     if key == "cover":
         return op.coverage if op.cells is not None else op.strips * op.frames * 1e6 + op.width
     if key == "gain":
@@ -372,10 +381,11 @@ def is_old_tle(op: Opportunity, sat: SatelliteSpec) -> bool:
     return sat.source != SAMPLE_SOURCE and abs(op.tleAge) > OLD_TLE
 
 
-def describe_problems(problems: Sequence[str], too_soon: int, outaged: int = 0) -> str:
+def describe_problems(problems: Sequence[str], too_soon: int, outaged: int = 0, notes: Sequence[str] = ()) -> str:
     return (f"（計算できなかった衛星: {'、'.join(problems)}）" if problems else "") + \
            (f"（発注リードタイムに間に合わない機会 {too_soon} 回を除外）" if too_soon else "") + \
-           (f"（衛星の障害で使用不可の機会 {outaged} 回を除外）" if outaged else "")
+           (f"（衛星の障害で使用不可の機会 {outaged} 回を除外）" if outaged else "") + \
+           "".join(f"（{n}）" for n in notes)
 
 
 def summary_all(ops: Sequence[Opportunity], sats, problems_text: str) -> str:

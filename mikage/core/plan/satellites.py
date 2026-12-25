@@ -1,7 +1,6 @@
 """
-Satellite catalogs (`satelliteCatalogs`) and ground stations
-(`groundStations`) of the settings file, as the viewer reads them
-(imaging-plan.ts: satelliteCatalogOf, groundStationsOf, lookSideOf).
+Satellite catalogs (`satelliteCatalogs`) of the settings file, as the viewer reads them (imaging-plan.ts:
+satelliteCatalogOf, lookSideOf). The ground stations: core/plan/stations.py.
 """
 from __future__ import annotations
 
@@ -119,39 +118,6 @@ def look_side_of(value: Any) -> str:
     if re.match(r"^(l|left|左)", text, re.IGNORECASE):
         return "left"
     return "both"
-
-
-@dataclass
-class GroundStation:
-    """A ground station: where satellites send their pictures down."""
-    name: str
-    lon: float
-    lat: float
-    #: The lowest elevation (degrees) at which it can receive.
-    min_elevation: float = 5
-
-
-def ground_stations_of(value: Any, problems: list[str]) -> list[GroundStation]:
-    """The stations of `groundStations`, each checked on its own."""
-    if not isinstance(value, list):
-        problems.append("groundStations は配列で指定")
-        return []
-    out: list[GroundStation] = []
-    for i, v in enumerate(value):
-        at = f"groundStations[{i}]"
-        if not is_record(v):
-            problems.append(f"{at} はオブジェクトで指定")
-            continue
-        lon, lat, minimum = v.get("lon"), v.get("lat"), v.get("minElevation")
-        if not is_number(lon) or not is_number(lat) or abs(lat) > 90 or abs(lon) > 180:
-            problems.append(f"{at} の lon・lat は経度・緯度の数で指定")
-            continue
-        low = minimum if is_number(minimum) and 0 <= minimum < 90 else 5
-        if "minElevation" in v and low != minimum:
-            problems.append(f"{at} の minElevation は 0〜90 の数で指定")
-        name = v.get("name")
-        out.append(GroundStation(name if isinstance(name, str) and name else f"地上局 {i + 1}", lon, lat, low))
-    return out
 
 
 # --- Satellites ready for planning ----------------------------------------------------
@@ -303,8 +269,11 @@ def _text(value: Any) -> str:
     return "" if value is None else js_string(value).strip()
 
 
-def satellite_of(attributes: dict, catalog: SatelliteCatalogConfig):
-    """The satellite of a catalog record's attributes; a problem (text) when its TLE cannot be read."""
+def satellite_of(attributes: dict, catalog: SatelliteCatalogConfig, orbitless: bool = False):
+    """
+    The satellite of a catalog record's attributes; a problem (text) when its TLE cannot be read. `orbitless`: such a
+    satellite too, its TLE lines "" (for what needs no pass: 入手時間の試算).
+    """
     fields, defaults = catalog.fields, catalog.defaults
 
     def get(role: str):
@@ -322,7 +291,7 @@ def satellite_of(attributes: dict, catalog: SatelliteCatalogConfig):
     name = (js_string(raw_name) if raw_name is not None else (tle["name"] if tle else "")).strip()
     if not name and tle:
         name = f"NORAD {tle['tle1'][2:7].strip()}"
-    if not tle:
+    if not tle and not (orbitless and name):
         return f"{name or '名前のない衛星'}: TLE なし"
     scale = 0.001 if catalog.swath_unit == "m" else 1
     width = _number(get("swath"))
@@ -341,8 +310,8 @@ def satellite_of(attributes: dict, catalog: SatelliteCatalogConfig):
     return SatelliteSpec(
         name=name,
         id=_text(get("id")) or name,
-        tle1=tle["tle1"],
-        tle2=tle["tle2"],
+        tle1=tle["tle1"] if tle else "",
+        tle2=tle["tle2"] if tle else "",
         maxOffNadir=num("maxOffNadir", defaults["maxOffNadir"]),
         minOffNadir=num("minOffNadir", defaults["minOffNadir"]),
         swath=swath,

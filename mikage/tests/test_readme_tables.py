@@ -25,7 +25,7 @@ from mikage.core.obs.model import DEFAULT_OBSERVATION_FIELDS
 from mikage.core.obs.parts import DEFAULT_PART_FIELDS
 from mikage.core.obs.reviews import DEFAULT_REVIEW_FIELDS as DEFAULT_OBS_REVIEW_FIELDS
 from mikage.core.obs.taxonomy import DEFAULT_MEMBER_FIELDS, DEFAULT_TAXONOMY_FIELDS
-from mikage.core.plan import sight_data
+from mikage.core.plan import sight_data, stations
 from mikage.core.plan.modes import DEFAULT_MODE_LINK_FIELDS
 from mikage.core.plan.outages import DEFAULT_OUTAGE_FIELDS
 from mikage.core.request.groups import DEFAULT_GROUP_FIELDS
@@ -66,6 +66,9 @@ DEFAULTS = {
     "TBL_INTEREST_AREA": interests.DEFAULT_INTEREST_FIELDS,
     "TBL_SATELLITE_OUTAGE": DEFAULT_OUTAGE_FIELDS,
     "TBL_SATELLITE_MODE_LINK": DEFAULT_MODE_LINK_FIELDS,
+    "TBL_GROUND_STATION": stations.DEFAULT_STATION_FIELDS,
+    "TBL_GROUND_STATION_LINK": stations.DEFAULT_STATION_LINK_FIELDS,
+    "TBL_PROCESS_STEP": stations.DEFAULT_STEP_FIELDS,
     "TBL_IMAGE_CORRECTION": DEFAULT_FIX_FIELDS,
     "TBL_IMAGE_JOIN": DEFAULT_JOIN_FIELDS,
     "TBL_IMAGE_JOIN_RULE": DEFAULT_JOIN_RULE_FIELDS,

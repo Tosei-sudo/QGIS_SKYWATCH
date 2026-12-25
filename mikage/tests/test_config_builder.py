@@ -33,7 +33,7 @@ def plugin_constants() -> dict:
     from mikage.core.obs import parts as obs_parts
     from mikage.core.obs import reviews as obs_reviews
     from mikage.core.obs import taxonomy as obs_taxonomy
-    from mikage.core.plan import modes, names, outages, satellites, sight_data
+    from mikage.core.plan import modes, names, outages, satellites, sight_data, stations
     from mikage.core.request import export, groups as request_groups, link_id, result_file, store as request_store, systems
     from mikage.core.training import assemble as training_assemble, exercises as training_exercises, settings as training_settings
 
@@ -93,6 +93,9 @@ def plugin_constants() -> dict:
             "featureUse": dict(feature_use.DEFAULT_FIELDS),
             "buildings": dict(buildings.DEFAULT_BUILDING_FIELDS),
             "buildingChanges": dict(buildings.DEFAULT_CHANGE_FIELDS),
+            "groundStations": dict(stations.DEFAULT_STATION_FIELDS),
+            "groundStationLinks": dict(stations.DEFAULT_STATION_LINK_FIELDS),
+            "processSteps": dict(stations.DEFAULT_STEP_FIELDS),
             "organizations": dict(organizations.DEFAULT_ORG_FIELDS),
             "orgLinks": dict(organizations.DEFAULT_LINK_FIELDS),
             "sightOpenings": dict(sight_data.DEFAULT_OPENING_FIELDS),

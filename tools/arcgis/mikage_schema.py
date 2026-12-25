@@ -963,6 +963,41 @@ TABLES = (
         F("MODE_ID", "モードID", "TEXT", 64, "mode"),
         F("IS_DEFAULT", "既定モード", "SHORT", None, "primary"),
     )),
+    # 2026-12-25 に追加（tsudo「地上局に関する情報を増強したいから、SDEテーブルに移そうか」）: 地上局、下ろせる衛星・システム、
+    # 受信から登録までの処理の工程。衛星・センサー編集ツールで直し、プラグインは読むだけ（入手時間の試算）。
+    Table("TBL_GROUND_STATION", "地上局", "POINT", writable=True, setting="groundStations", fields=(
+        F("STATION_ID", "地上局ID", "TEXT", 64, "id"),
+        F("STATION_NAME", "地上局名", "TEXT", 255, "name"),
+        F("OPERATOR_NAME", "運用者", "TEXT", 255, "operator"),
+        F("MIN_ELEVATION", "最低仰角", "DOUBLE", None, "minElevation"),
+        F("NOTE", "メモ", "TEXT", 2000, "note"),
+    )),
+    Table("TBL_GROUND_STATION_LINK", "地上局の紐付け", None, writable=True, setting="groundStations.links", fields=(
+        F("LINK_ID", "紐付けID", "TEXT", 64, "id"),
+        F("STATION_ID", "地上局ID", "TEXT", 64, "station"),
+        F("SAT_ID", "衛星ID", "TEXT", 64, "satellite"),
+        F("SYSTEM_NAME", "システム名", "TEXT", 255, "system"),
+        F("RECEIVE_MIN", "受信にかかる分", "DOUBLE", None, "receive"),
+        F("WAIT_MIN", "撮像から受信までの分", "DOUBLE", None, "wait"),
+        F("WAIT_LONG_MIN", "撮像から受信までの長めの分", "DOUBLE", None, "waitLong"),
+        F("NOTE", "メモ", "TEXT", 2000, "note"),
+    )),
+    Table("TBL_PROCESS_STEP", "処理の工程", None, writable=True, setting="groundStations.steps", fields=(
+        F("STEP_ID", "工程ID", "TEXT", 64, "id"),
+        F("STEP_NAME", "工程名", "TEXT", 255, "name"),
+        F("STEP_ORDER", "順番", "LONG", None, "order"),
+        F("SAT_ID", "衛星ID", "TEXT", 64, "satellite"),
+        F("SYSTEM_NAME", "システム名", "TEXT", 255, "system"),
+        F("STATION_ID", "地上局ID", "TEXT", 64, "station"),
+        F("SENSOR_TYPE", "センサー種別", "TEXT", 64, "kind"),
+        F("TYPICAL_MIN", "標準の分", "DOUBLE", None, "typical"),
+        F("LONG_MIN", "長めの分", "DOUBLE", None, "long"),
+        F("TIME_FROM", "稼働の始まり", "TEXT", 8, "from"),
+        F("TIME_TO", "稼働の終わり", "TEXT", 8, "to"),
+        F("WEEKDAYS_ONLY", "平日だけ", "SHORT", None, "weekdays"),
+        F("SOURCE", "統計の出典", "TEXT", 255, "source"),
+        F("NOTE", "メモ", "TEXT", 2000, "note"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -1027,6 +1062,9 @@ INDEXES = {
     "TBL_ORG_LINK": ("ORG_ID", "ITEM_ID"),
     "TBL_NAMED_AREA_LIST": ("LIST_ID", "OWNER_USER"),
     "TBL_NAMED_AREA_LIST_ITEM": ("LIST_ID", "NAMED_AREA_ID"),
+    "TBL_GROUND_STATION": ("STATION_ID",),
+    "TBL_GROUND_STATION_LINK": ("STATION_ID", "SAT_ID"),
+    "TBL_PROCESS_STEP": ("STEP_ID",),
 }
 
 TABLES = tuple(t._replace(indexes=INDEXES.get(t.name, ())) for t in TABLES)
@@ -1160,6 +1198,10 @@ def plugin_config(urls: dict) -> dict:
         config["featureUse"] = urls["TBL_FEATURE_USE"]
     if has("TBL_SATELLITE_OUTAGE"):
         config["satelliteOutages"] = urls["TBL_SATELLITE_OUTAGE"]
+    if has("TBL_GROUND_STATION"):
+        # 地上局・下ろせる衛星とシステム・処理の工程 (2026-12-25): 入手時間の試算.
+        config["groundStations"] = {"url": urls["TBL_GROUND_STATION"], **{key: urls[t] for key, t in (
+            ("links", "TBL_GROUND_STATION_LINK"), ("steps", "TBL_PROCESS_STEP")) if t in urls}}
     if has("TBL_GLOSSARY"):
         config["glossary"] = urls["TBL_GLOSSARY"]
     if has("TBL_TRAINING_EXERCISE", "TBL_TRAINING_ANSWER"):

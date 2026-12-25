@@ -618,6 +618,19 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - ルールがなくても、編集ツールは衛星・モードを足すときと紐付けるときに、空の ID に番号を振る（いちばん大きい番号の次なので、最後の番号の行を消すと、その番号がまた使われることがある。ルールならシーケンスなので使い回さない）
 - 番号を振る仕組みは[地名の管理番号](#属性ルール地名の管理番号の自動付番)と同じ（`tools/arcgis/numbering.py`）
 
+## 地上局・処理の工程の表を足す
+
+[入手時間の試算](features/plan.md#入手時間の試算groundstations)（2026-12-25 に追加）は、衛星ごとに使える地上局と、受信から登録までの処理の工程を表に持つ。[衛星とモードの紐付け](#衛星とモードの紐付けの表を足す)の表と一度に足せる（`create_tables.py`・`assign_ids.py`・上書き公開はどれも 1 回でよい）。
+
+1. プラグインを新しくして `create_tables.py` をもう一度実行する。[`TBL_GROUND_STATION`](admin/esri-tables.md#tbl_ground_station地上局)（ポイント）・[`TBL_GROUND_STATION_LINK`](admin/esri-tables.md#tbl_ground_station_link地上局の紐付け)・[`TBL_PROCESS_STEP`](admin/esri-tables.md#tbl_process_step処理の工程) が足される
+2. [`assign_ids.py`](#衛星とモードの-id-を振る) を実行する。衛星に `SAT_ID` が振られ（地上局の紐付けは衛星を `SAT_ID` で指す）、地上局・工程の行を足したときに `GS-000001`・`STEP-000001` の形の番号を振る仕組みができる
+3. `publish_service.py publish` で上書き公開する（新しい表のレイヤー番号は 65〜67）
+4. 設定ファイルに `groundStations`（`url` が 65、`links` が 66、`steps` が 67）と、`satelliteCatalogs` の `fields` に `"satId": "SAT_ID"` を足す。前の書き方（座標の配列）は使えないので、その地上局は次の手順で入れ直す
+5. `tools/satellite_editor.html` で、地上局・下ろせる衛星とシステム・処理の工程を入れる
+
+- システムごとの紐付けの行は、`requestExports` の `system` と、衛星カタログの衛星システム（`SAT_SYSTEM`）で決まる
+- `groundStations` を書くまで、撮像計画の一覧に「登録見込み」の列は出ない
+
 ## 1 件ごとの機密区分の列を足す
 
 機密区分（[運用](admin/operations.md#1-件ごとの機密区分)）を 1 件ごとに付けるための列 `SECURITY_LEVEL`（`Text` 64、2026-12-23 に追加）と、[情報の種類](admin/operations.md#レベルと情報の種類)の列 `SECURITY_CATEGORY`（`Text` 255、2026-12-24 に追加）は、プラグインを新しくして `create_tables.py` をもう一度実行すると、次の 8 つの表に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、それぞれに「フィールドの追加」で名前 `SECURITY_LEVEL`・エイリアス「機密区分」・型「Text」・長さ 64・NULL を許可と、名前 `SECURITY_CATEGORY`・エイリアス「情報の種類」・型「Text」・長さ 255・NULL を許可。

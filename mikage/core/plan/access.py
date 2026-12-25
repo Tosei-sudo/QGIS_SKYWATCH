@@ -33,15 +33,12 @@ from .orbit import (
     DEG, POLAR_RADIUS, R, Orbit, azimuth_of, dot, ecef_of, frame_of, ground_range,
     lon_lat_of, norm, off_nadir_for, sub, sun_elevation, track_angles, unit, up_of,
 )
-from .satellites import GroundStation, SatelliteSpec, side_for, sun_limit
+from .satellites import SatelliteSpec, side_for, sun_limit
 
 #: Slack (radians) on the horizon test of a group of targets.
 HORIZON_MARGIN = 0.5 * (math.pi / 180)
 #: Size (degrees) of the cells that group targets for the horizon test.
 GROUP_CELL = 4
-#: How long after a shot to look for a ground station, and the step of that search.
-DOWNLINK_WINDOW = 86400000
-DOWNLINK_STEP = 30
 #: Seconds between the moments tried along a pass when looking forward or back (前後の傾き).
 SQUINT_STEP = 1.0
 
@@ -87,7 +84,6 @@ class PlanOptions:
     pass_: Optional[str] = None
     #: `left` or `right`; None for both.
     side: Optional[str] = None
-    stations: list = field(default_factory=list)
     #: 視線の方位: (from, to) degrees clockwise from north of the satellite seen from the target (from > to goes
     #: through north); None for any. Satellites that can look forward or back (`maxSquint`) do so to see it from there.
     azimuth: Optional[tuple] = None
@@ -136,8 +132,9 @@ class Opportunity:
     #: For a scene shared by several points: from and to along the track, as moments (ms).
     scene: Optional[tuple] = None
     adjusted: bool = False
-    #: (time ms, station index) when the satellite next comes over a ground station.
-    downlink: Optional[tuple] = None
+    #: 登録見込み (core/plan/delivery.py's Delivery): the station, the steps and when it would be registered; None when not
+    #: calculated, or when no station it can use receives it within a day.
+    delivery: Any = None
     cloud: Optional[float] = None
     pair: Any = None
     #: 前後の傾き (degrees, forward positive): how far it looks forward or back from across the track; 0 across it.
@@ -157,6 +154,8 @@ class PlanResult:
     tooSoon: int = 0
     #: Opportunities left out by the satellites' outages (衛星の障害情報, outages.leave_out).
     outaged: int = 0
+    #: What else the person is told of the calculation (the ground stations' tables not read …).
+    notes: list = field(default_factory=list)
 
 
 def satrec_of(sat: SatelliteSpec):
@@ -494,10 +493,6 @@ def plan_access(sats: Sequence[SatelliteSpec], targets: Sequence[PlanTarget], op
                         too_soon += 1
                     elif op:
                         opportunities.append(op)
-        if options.stations:
-            mine = [op for op in opportunities if op.satellite == s]
-            if mine:
-                add_downlinks(orbit, mine, options.stations)
         progress(s)
     opportunities.sort(key=lambda o: o.time)
     return PlanResult(opportunities, problems, too_soon)
@@ -549,53 +544,6 @@ def _refine(position: Callable[[float], Optional[tuple]], t: _Prepared, a: float
             f2 = f(x2)
     best = _js_round((a + b) / 2)
     return best if f(best) > -2 else None
-
-
-def add_downlinks(orbit: Orbit, ops: list[Opportunity], stations: Sequence[GroundStation]) -> None:
-    """Tells each opportunity (of one satellite) when it next comes over a station high enough (to within a second)."""
-    from .orbit import RAD
-
-    sites = [(ecef_of((g.lon, g.lat)), up_of((g.lon, g.lat)), math.sin(g.min_elevation * RAD)) for g in stations]
-
-    def in_view(ms: float) -> int:
-        st = orbit.state(ms)
-        if not st:
-            return -1
-        for i, (r, up, sn) in enumerate(sites):
-            d = sub(st.r, r)
-            if dot(d, up) / norm(d) >= sn:
-                return i
-        return -1
-
-    step = DOWNLINK_STEP * 1000
-    seen: dict[float, int] = {}
-
-    def sample(ms: float) -> int:
-        if ms not in seen:
-            seen[ms] = in_view(ms)
-        return seen[ms]
-
-    for op in sorted(ops, key=lambda o: o.time):
-        if sample(op.time) >= 0:
-            op.downlink = (op.time, sample(op.time))
-            continue
-        first = math.ceil(op.time / step) * step
-        t = first
-        while t <= op.time + DOWNLINK_WINDOW:
-            station = sample(t)
-            if station >= 0:
-                a = max(op.time, t - step)
-                b = t
-                while b - a > 1000:
-                    m = _js_round((a + b) / 2)
-                    if in_view(m) >= 0:
-                        b = m
-                    else:
-                        a = m
-                v = in_view(b)
-                op.downlink = (b, v if v >= 0 else station)
-                break
-            t += step
 
 
 # --- Scenes -------------------------------------------------------------------------

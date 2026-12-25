@@ -30,7 +30,7 @@ from mikage.core.plan.moving import ShipState, refine_shots, sample_targets, shi
 from mikage.core.plan.track import satellite_track  # noqa: E402
 from mikage.core.plan.pairs import RepeatOptions, StereoOptions, repeat_pairs, stereo_pairs  # noqa: E402
 from mikage.core.plan.revisit import box_of, cell_targets, grid_cells, revisit_stats  # noqa: E402
-from mikage.core.plan.satellites import GroundStation, satellites_from_text  # noqa: E402
+from mikage.core.plan.satellites import satellites_from_text  # noqa: E402
 
 ISS = "ISS\n1 25544U 98067A   26280.50000000  .00016717  00000-0  10270-3 0  9994\n2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.49815399432717"
 ISS2 = ISS.replace("325.0288", "145.0288").replace("ISS\n", "ISS-2\n")
@@ -74,8 +74,7 @@ CASES = [
     {"name": "conditions", "satellites": [{"tle": ISS, "spec": {"maxOffNadir": 45, "leadTime": 24}}, {"tle": SAR, "spec": {"maxOffNadir": 45, "minOffNadir": 20, "lookSide": "both", "sar": True}}],
      "targets": [point("osaka", 135.5, 34.7), point("sapporo", 141.35, 43.06)],
      "options": {"start": EPOCH, "end": EPOCH + 10 * DAY, "maxOffNadir": 35, "daylight": "optical", "minSunElevation": 5, "now": EPOCH + 2 * DAY,
-                 "minIncidence": 10, "maxIncidence": 40, "pass": "descending", "side": "left",
-                 "stations": [{"name": "勝浦", "lon": 140.3, "lat": 35.15, "minElevation": 5}]}},
+                 "minIncidence": 10, "maxIncidence": 40, "pass": "descending", "side": "left"}},
     {"name": "area-cover", "satellites": [{"tle": ISS, "spec": {"maxOffNadir": 45, "swath": 30, "length": 30, "scenesPerPass": 4}}, {"tle": ISS2, "spec": {"maxOffNadir": 45, "swath": 30, "length": 30, "scenesPerPass": 4}}],
      "targets": [box("wide", 139.7, 35.7, 150, 60)],
      "options": {"start": EPOCH, "end": EPOCH + 14 * DAY, "maxOffNadir": None, "daylight": "none", "minSunElevation": 10},
@@ -146,8 +145,7 @@ def python_run(case):
         targets = cell_targets(cells)
     o = case["options"]
     options = PlanOptions(o["start"], o["end"], o.get("maxOffNadir"), o["daylight"], o["minSunElevation"], now=o.get("now"),
-                          minIncidence=o.get("minIncidence"), maxIncidence=o.get("maxIncidence"), pass_=o.get("pass"), side=o.get("side"),
-                          stations=[GroundStation(g["name"], g["lon"], g["lat"], g["minElevation"]) for g in o.get("stations", [])])
+                          minIncidence=o.get("minIncidence"), maxIncidence=o.get("maxIncidence"), pass_=o.get("pass"), side=o.get("side"))
     t0 = time.perf_counter()
     result = plan_access(sats, targets, options)
     out = {"opportunities": result.opportunities, "problems": result.problems, "tooSoon": result.tooSoon, "ms": (time.perf_counter() - t0) * 1000}
@@ -197,8 +195,6 @@ def compare_ops(label, theirs, ours, errors):
         worst = {"time": max(worst["time"], dt), "angle": max(worst["angle"], da), "coverage": max(worst["coverage"], dc)}
         if dt > 1 or da > 0.05 or dc > 0.01:
             errors.append(f"{label}: {a['time']} の差 時刻 {dt:.3f} s・角度 {da:.4f}°・被覆 {dc * 100:.2f}%")
-        if ("downlink" in a) != (b.downlink is not None) or ("downlink" in a and (abs(a["downlink"][0] - b.downlink[0]) > 1000 or a["downlink"][1] != b.downlink[1])):
-            errors.append(f"{label}: {a['time']} の受信見込みの差")
         if "shot" in a and (a["shot"], a["shotTargets"]) != (b.shot, b.shotTargets):
             errors.append(f"{label}: {a['time']} の撮像番号の差 {a['shot']}/{b.shot}")
     return worst

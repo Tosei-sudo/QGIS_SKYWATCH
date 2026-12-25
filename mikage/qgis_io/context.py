@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -21,13 +22,17 @@ from ..core.obs.api import SatelliteChoices, load_satellite_choices
 from ..core.offline import OfflineWork
 from ..core.plan.api import DEFAULT_CLOUD_FORECAST
 from ..core.plan.api import NO_NAMES, SatelliteNames, load_satellite_names
-from ..core.plan.api import Outage, load_outages
+from ..core.plan.api import DownlinkNetwork, load_network, Outage, load_outages
 from ..core.edit_stamp import set_tracking
 from ..core.time_zone import set_rules
 from ..core.plan.api import set_kinds
 from . import settings, training_io
 from .network import get_bytes, qgis_transport
 from .tasks import run_task
+
+
+#: Seconds the ground stations read are used again (read_network).
+NETWORK_FRESH = 300
 
 
 def _web(url: object) -> bool:
@@ -82,6 +87,9 @@ class PluginContext(QObject):
         #: 衛星の障害情報 (`satelliteOutages`) as last read (read again for each calculation; outagesChanged when they change).
         self._outages: tuple = ()
         self.configChanged.connect(lambda: self.set_outages(()))
+        #: 地上局・下ろせる衛星とシステム・処理の工程 (`groundStations`) as last read, and when (time.monotonic).
+        self._network: Optional[tuple[DownlinkNetwork, float]] = None
+        self.configChanged.connect(self._forget_network)
         # 時刻の表示 (日本時間・UTC): the person's choice before any screen shows a time (core/time_display.py).
         settings.use_time_zone_choice()
         # First of all who hear it: every request after a reload reads dates by the new file's time zones.
@@ -276,6 +284,30 @@ class PluginContext(QObject):
             self._outages = outages
             self.outagesChanged.emit()
 
+    def _forget_network(self) -> None:
+        self._network = None
+
+    def read_network(self, client: Optional[EsriClient] = None, cancelled=None,
+                     anew: bool = False) -> tuple[Optional[DownlinkNetwork], str]:
+        """
+        The ground stations, who can use them and the steps after the reception (`groundStations`; use inside a task),
+        and why they could not be read ("" when they were, or none is set: then None). Kept for NETWORK_FRESH seconds
+        (they change now and then; three tables a calculation would wait for), read again when `anew`. Unreadable:
+        those read last time.
+        """
+        source, kept = self.config.ground_stations, self._network
+        if source is None:
+            return None, ""
+        if kept is not None and not anew and time.monotonic() - kept[1] < NETWORK_FRESH:
+            return kept[0], ""
+        try:
+            network = load_network(client or self.esri(), source, cancelled)
+        except Exception as error:  # noqa: BLE001 (the passes are told without their 登録見込み, said so)
+            return (kept[0] if kept is not None else None), f"地上局の表は読み込み不可{'、前に読んだ内容で計算' if kept is not None else ''}（{error}）"
+        if self.config.ground_stations is source:
+            self._network = (network, time.monotonic())
+        return network, ""
+
     def known_names(self) -> SatelliteNames:
         """The other names already read (for the main thread, which does not wait for the tables)."""
         with self._names_lock:
@@ -328,6 +360,10 @@ class PluginContext(QObject):
         out += [Service("衛星名の対応表", x.label, x.url) for x in c.satellite_aliases]
         if c.satellite_outages is not None:
             out.append(Service("衛星の障害情報", "衛星の障害情報", c.satellite_outages.url))
+        if c.ground_stations is not None:
+            for name, source in (("地上局", c.ground_stations.table), ("地上局の紐付け", c.ground_stations.links), ("処理の工程", c.ground_stations.steps)):
+                if source is not None:
+                    out.append(Service("地上局", name, source.url))
         for x in c.observation_stores:
             out.append(Service("観測記録の保存先", x.label, x.url))
             if x.areas:

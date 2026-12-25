@@ -11,7 +11,7 @@ from mikage.core.obs.model import confidences_of, observation_store_of, vocabula
 from mikage.core.obs.setup import store_vocabulary
 from mikage.core.obs.taxonomy import kind_of, nest, spec_fields_of, taxonomy_of, SpecField, Taxon
 from mikage.core.plan.modes import sensor_catalog_of, sensor_mode_of
-from mikage.core.plan.satellites import BUILT_IN_DEFAULTS, ground_stations_of, look_side_of, satellite_catalog_of, GroundStation
+from mikage.core.plan.satellites import BUILT_IN_DEFAULTS, look_side_of, satellite_catalog_of
 from mikage.core.plan.weather import DEFAULT_CLOUD_FORECAST, cloud_forecast_of, CloudForecastConfig
 
 HERE = os.path.dirname(__file__)
@@ -44,7 +44,7 @@ class TestJsonc:
         assert [c.label for c in config.satellite_catalogs] == ["衛星カタログ"]
         assert config.satellite_catalogs[0].fields["tle1"] == "TLE_LINE1"
         assert [m.mode for m in config.sensor_catalogs[1].modes] == ["ストリップマップ", "スポットライト", "スキャンSAR"]
-        assert config.ground_stations == [GroundStation("勝浦", 140.3, 35.15, 5)]
+        assert config.ground_stations.table.url.endswith("/GroundStations/FeatureServer/0")
         assert config.observation_stores[0].fields["activity"] == "ACT"
         assert config.observation_stores[0].areas.url.endswith("/FeatureServer/2")
         assert config.observation_vocabulary.match_radius == 3000
@@ -145,16 +145,8 @@ class TestSensorCatalogs:
 
 
 class TestStationsForecast:
-    def test_reads_ground_stations_with_a_default_lowest_elevation(self):
-        problems = []
-        assert ground_stations_of([{"name": "勝浦", "lon": 140.3, "lat": 35.15}, {"lon": 200, "lat": 0}, {"name": "S", "lon": 15.4, "lat": 78.2, "minElevation": 10}], problems) == [
-            GroundStation("勝浦", 140.3, 35.15, 5),
-            GroundStation("S", 15.4, 78.2, 10),
-        ]
-        assert len(problems) == 1
-        config = parse_config({"groundStations": [{"name": "A", "lon": 1, "lat": 2}], "cloudForecast": False})[0]
-        assert len(config.ground_stations) == 1
-        assert config.cloud_forecast is None
+    def test_reads_the_cloud_forecast_or_none(self):
+        assert parse_config({"cloudForecast": False})[0].cloud_forecast is None
         assert parse_config({})[0].cloud_forecast == DEFAULT_CLOUD_FORECAST
 
     def test_checks_the_cloud_forecast(self):

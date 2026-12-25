@@ -36,6 +36,15 @@ SATELLITES = [
 #: Other names of the sample satellites (satellite, alias as written in the table: one, or several with commas).
 SATELLITE_ALIASES = [("OPT-X1", "OX1, OPTX-01"), ("OPT-X2", "OX2"), ("SAR-Y1", "SY1")]
 
+#: The sample ground stations: id, name, lon, lat, lowest elevation (made up, as the minutes below).
+GROUND_STATIONS = [("GS-000001", "房総局", 140.3, 35.15, 5), ("GS-000002", "北海道局", 143.2, 42.6, 5), ("GS-000003", "北欧局", 15.4, 78.2, 5)]
+#: Who can use them: station, satellite (else None), system (else None), the minutes of a reception. OPT-X2 has rows of its own.
+STATION_LINKS = [("GS-000001", None, "MOCK-OPT", 5), ("GS-000002", None, "MOCK-OPT", 5), ("GS-000002", None, "MOCK-SAR", 6),
+                 ("GS-000003", "SAT-000002", None, 5)]
+#: The steps after the reception: name, order, kind (None: all), usual and longer minutes, working hours (None: any time).
+PROCESS_STEPS = [("画像化処理", 1, "光学", 20, 45, None, None), ("画像化処理", 1, "SAR", 50, 110, None, None),
+                 ("システム間転送", 2, None, 15, 30, None, None), ("検疫", 3, None, 40, 90, "08:00", "20:00")]
+
 #: The sample satellites' elements are for this time (UTC, ms after midnight) of the day before the data is made (the
 #: day of the PC's calendar), their nodes turned with the Earth from those at TLE_REFERENCE (UTC ms): the passes over the
 #: sample area on the next days (JST, as the plan's days) come at the same hours whenever and wherever the data is made.
@@ -702,9 +711,9 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
 
     sats, sensors = [], []
     epoch, turn = tle_epoch(now)
-    for name, number, series, kind, side, max_ona, swath, raan in SATELLITES:
+    for k, (name, number, series, kind, side, max_ona, swath, raan) in enumerate(SATELLITES):
         l1, l2 = tle(number, epoch, 97.8, 300 + raan + turn, number * 37.0, 14.9)
-        sats.append({"attributes": {"SAT_NAME": name, "NORAD_ID": str(number), "TLE_LINE1": l1, "TLE_LINE2": l2, "MAX_OFF_NADIR": max_ona,
+        sats.append({"attributes": {"SAT_ID": f"SAT-{k + 1:06d}", "SAT_NAME": name, "NORAD_ID": str(number), "TLE_LINE1": l1, "TLE_LINE2": l2, "MAX_OFF_NADIR": max_ona,
                                     "MIN_OFF_NADIR": 15 if kind == "SAR" else 0, "SWATH": swath, "SCENE_LENGTH": swath, "LOOK_SIDE": side,
                                     "SENSOR_TYPE": kind, "SERIES": series, "SCENES_PER_PASS": 3 if kind == "光学" else 1,
                                     "MIN_INTERVAL_MIN": 0, "MAX_PER_DAY": 0, "STATUS": "ACTIVE"}})
@@ -758,7 +767,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                        **LEVEL},
             "features": feats([catalog_feature(p, files, base) for p in plans])}]},
         {"name": "Satellites", "layers": [
-            {"id": 0, "name": "衛星", "fields": {"SAT_NAME": S, "NORAD_ID": S, "TLE_LINE1": S, "TLE_LINE2": S, "MAX_OFF_NADIR": D, "MIN_OFF_NADIR": D,
+            {"id": 0, "name": "衛星", "fields": {"SAT_ID": S, "SAT_NAME": S, "NORAD_ID": S, "TLE_LINE1": S, "TLE_LINE2": S, "MAX_OFF_NADIR": D, "MIN_OFF_NADIR": D,
                                                 "SWATH": D, "SCENE_LENGTH": D, "LOOK_SIDE": S, "SENSOR_TYPE": S, "SERIES": S, "SCENES_PER_PASS": I,
                                                 "MIN_INTERVAL_MIN": D, "MAX_PER_DAY": I, "STATUS": S, **LEVEL},
              "features": feats(sats)},
@@ -774,7 +783,24 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                 "LIMIT_OFF_NADIR": D, "LIMIT_PER_DAY": I, "LIMIT_SCENES_PER_PASS": I, "LIMIT_INTERVAL_MIN": D, "NO_NIGHT": F,
                 "OTHER_IMPACT": S, "NOTE": {"type": S, "length": 1000}, "SYSTEM_NAME": S, "LIMIT_ORDERS_PER_DAY": I,
                 "LIMIT_SCENES_PER_DAY": I},
-             "features": []}]},
+             "features": []},
+            # 地上局・下ろせる衛星とシステム・処理の工程 (core/plan/stations.py): the 登録見込み of the practice's passes.
+            {"id": 4, "name": "地上局", "geometryType": "point", "fields": {"STATION_ID": S, "STATION_NAME": S, "OPERATOR_NAME": S,
+                                                                      "MIN_ELEVATION": D, "NOTE": S},
+             "features": feats([{"attributes": {"STATION_ID": i, "STATION_NAME": n, "OPERATOR_NAME": "モック", "MIN_ELEVATION": low, "NOTE": None},
+                                 "geometry": {"x": x, "y": y}} for i, n, x, y, low in GROUND_STATIONS])},
+            {"id": 5, "name": "地上局の紐付け", "fields": {"LINK_ID": S, "STATION_ID": S, "SAT_ID": S, "SYSTEM_NAME": S, "RECEIVE_MIN": D,
+                                                        "WAIT_MIN": D, "WAIT_LONG_MIN": D, "NOTE": S},
+             "features": feats([{"attributes": {"LINK_ID": str(uuid.UUID(int=9500 + i)), "STATION_ID": g, "SAT_ID": s, "SYSTEM_NAME": y,
+                                                "RECEIVE_MIN": r, "WAIT_MIN": None, "WAIT_LONG_MIN": None, "NOTE": None}}
+                                for i, (g, s, y, r) in enumerate(STATION_LINKS)])},
+            {"id": 6, "name": "処理の工程", "fields": {"STEP_ID": S, "STEP_NAME": S, "STEP_ORDER": I, "SAT_ID": S, "SYSTEM_NAME": S, "STATION_ID": S,
+                                                    "SENSOR_TYPE": S, "TYPICAL_MIN": D, "LONG_MIN": D, "TIME_FROM": S, "TIME_TO": S,
+                                                    "WEEKDAYS_ONLY": F, "SOURCE": S, "NOTE": S},
+             "features": feats([{"attributes": {"STEP_ID": f"STEP-{i + 1:06d}", "STEP_NAME": n, "STEP_ORDER": o, "SAT_ID": None, "SYSTEM_NAME": None,
+                                                "STATION_ID": None, "SENSOR_TYPE": k, "TYPICAL_MIN": t, "LONG_MIN": m, "TIME_FROM": a, "TIME_TO": b,
+                                                "WEEKDAYS_ONLY": 0, "SOURCE": "サンプルの値", "NOTE": None}}
+                                for i, (n, o, k, t, m, a, b) in enumerate(PROCESS_STEPS)])}]},
         {"name": "Observations", "layers": [
             {"id": 0, "name": "観測記録", "geometryType": "point", "fields": OBSERVATION_FIELDS, "attributeRules": OBSERVATION_RULES,
              "features": feats(observations)},
@@ -1052,7 +1078,7 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
       "fields": {{ "name": "SAT_NAME", "id": "NORAD_ID", "tle1": "TLE_LINE1", "tle2": "TLE_LINE2",
                   "maxOffNadir": "MAX_OFF_NADIR", "minOffNadir": "MIN_OFF_NADIR", "swath": "SWATH", "length": "SCENE_LENGTH",
                   "lookSide": "LOOK_SIDE", "kind": "SENSOR_TYPE", "series": "SERIES", "scenesPerPass": "SCENES_PER_PASS",
-                  "minInterval": "MIN_INTERVAL_MIN", "maxPerDay": "MAX_PER_DAY" }},
+                  "minInterval": "MIN_INTERVAL_MIN", "maxPerDay": "MAX_PER_DAY", "satId": "SAT_ID" }},
       "swathUnit": "km", "sarPattern": "SAR", "where": "STATUS = 'ACTIVE'" }}
   ],
   "sensorCatalogs": [
@@ -1066,7 +1092,8 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "satelliteOutages": "{rest}/Satellites/FeatureServer/3",
   // 閉じたネットワークでも動くよう雲量予報は使わない（使うなら {{ "url": "https://api.open-meteo.com/v1/forecast" }}）
   "cloudForecast": false,
-  "groundStations": [{{ "name": "勝浦", "lon": 140.3, "lat": 35.15, "minElevation": 5 }}],
+  "groundStations": {{ "url": "{rest}/Satellites/FeatureServer/4", "links": "{rest}/Satellites/FeatureServer/5",
+                      "steps": "{rest}/Satellites/FeatureServer/6" }},
   "observationStores": [
     {{ "label": "モック観測記録", "url": "{rest}/Observations/FeatureServer/0",
       "areas": "{rest}/Observations/FeatureServer/2",

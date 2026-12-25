@@ -1444,6 +1444,12 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>光学・IR など雲で写らない種別の衛星は <span class="ui">詳細条件</span> のタブ <span class="ui">条件</span> の <span class="ui">天候</span> をオンにすると、16 日先までの雲量が付き、雲の多い機会を外せます。地図で雲を見るなら <a class="open" href="mikage:open/雲量マップ">雲量マップ</a></li>
 <li><span class="ui">その他 ▸ 撮像範囲を移動</span> で、選んだ回の撮像範囲を地図でドラッグして向きを変えられます（角度と覆う割合は計算し直し）</li>
 <li><span class="ui">タイムライン</span> で衛星ごとの撮像を時間の帯で見られます</li>
+<li id="plan-registered">一覧の <span class="ui">登録見込み</span> は、その回に撮った画像が画像カタログに登録される見込みの日時です。撮像のあと、その衛星が使える地上局で受信し、画像化処理・検疫などの工程を順に通った時刻を、標準の時間で数えます。見出しを押すと早く手に入る順に並びます
+<ul>
+<li>マウスを重ねると、受信する地上局と時刻、工程ごとの時刻、長くかかった場合の登録の日時が出ます。稼働時間の外に着いた工程は、次に開く時刻まで待ちます</li>
+<li>「—」は、その衛星に下ろせる地上局が登録されていないか、撮像から 24 時間以内に受信できる回がないときです</li>
+<li>地上局・下ろせる衛星とシステム・工程の時間は管理者が衛星・センサーの編集ツールで入れます。設定ファイルに地上局の表（<code>groundStations</code>）がなければ、列は出ません</li>
+</ul></li>
 <li>結果は <span class="ui">レイヤーとして追加</span>・<span class="ui">その他 ▸ CSV で保存</span>。<span class="ui">その他 ▸ 予定・通知…</span> で予定表（.ics）に保存するか、撮像の何分前かに QGIS で知らせます。一覧の下のボタンは <span class="ui">レイヤーとして追加</span>・<span class="ui">範囲へ移動</span>・<span class="ui">臨時依頼を作成</span> と <span class="ui">その他 ▾</span> で、<span class="ui">その他</span> の中身は一覧の右クリックでも出ます</li>
 </ul>
 

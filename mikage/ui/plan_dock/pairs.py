@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import math
-from dataclasses import replace
 from typing import Optional
 
 from qgis.core import QgsRectangle
@@ -136,7 +135,7 @@ class PairsPart:
             self.revisit_task.cancel()
         cells = grid_cells(box_of(plan["targets"]), size)
         sats = plan["sats"]
-        options = replace(plan["options"], stations=[])
+        options = plan["options"]
         what = self.tr("再訪間隔を {n} セルで計算中…").format(n=len(cells))
         self.status.setText(what)
 

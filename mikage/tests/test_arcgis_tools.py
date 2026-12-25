@@ -563,7 +563,8 @@ def test_satellites_and_modes_are_numbered_once_each():
         names = {f.name for f in table.fields}
         assert spec.field in names and set(spec.same) <= names and spec.field in table.indexes
         assert all(NAME.match(n) for n in (spec.sequence, spec.calc_rule, spec.unique_name))
-    sat, mode = assign_ids.TABLES
+    sat, mode, *others = assign_ids.TABLES
+    assert [(s.table, s.field, s.prefix) for s in others] == [("TBL_GROUND_STATION", "STATION_ID", "GS-"), ("TBL_PROCESS_STEP", "STEP_ID", "STEP-")]
     # (OBJECTID, SAT_ID, NORAD_ID, SAT_NAME): the same NORAD number, or without one the same name, is one satellite.
     rows = [(4, None, "33333", "C"), (1, None, "11111", "A"), (2, "", "11111", "A 広域"), (3, "SAT-000007", "22222", "B"),
             (5, None, "22222", "B"), (6, None, None, "TLE なし"), (7, None, " ", "TLE なし"), (8, None, None, None), (9, None, None, None)]

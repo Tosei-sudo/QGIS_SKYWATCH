@@ -157,13 +157,11 @@ def refine_shots(first: PlanResult, samples: Sequence[tuple], ships: Sequence[Sh
         found = None
         for _ in range(2):
             target = circle_target(ship, t)
-            near = plan_access([sat], [target], replace(options, start=t - 20 * 60000, end=t + 20 * 60000, stations=[])).opportunities
+            near = plan_access([sat], [target], replace(options, start=t - 20 * 60000, end=t + 20 * 60000)).opportunities
             if not near:
                 break
             op = min(near, key=lambda o: abs(o.time - t))
             op.satellite = candidate.satellite
-            if candidate.downlink:
-                op.downlink = candidate.downlink
             found = (op, target)
             if abs(op.time - t) < 1000:
                 break
