@@ -26,8 +26,9 @@ from ..core.obs.api import ObservationBook
 from ..core.obs.api import flows, now_ms
 from ..core.obs.api import Observation
 from ..core.obs.api import ReportOptions, ReportSelection, marked_report, report_file_name, report_level
-from ..core.obs.api import kind_of, path_of
+from ..core.obs.api import kind_of, path_of, thing_title
 from ..qgis_io.geometry import from_wgs84
+from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.tasks import error_text
 from .docks import save_text
 from .fit import fit_text
@@ -41,8 +42,11 @@ MAP_SIZE = QSize(1400, 900)
 MAP_RESOURCE = "satobs-report-map"
 
 
-def report_scene(records: list[Observation], areas: list[ObsArea], kinds: list[str]) -> Scene:
-    """The report map's marks: the latest record of each thing named, its earlier ones as steps, its track, the areas."""
+def report_scene(records: list[Observation], areas: list[ObsArea], kinds: list[str], classes: bool = True) -> Scene:
+    """
+    The report map's marks: the latest record of each thing named (`classes`: by its class too, 「いずも型(かが)」, as the
+    map's labels are), its earlier ones as steps, its track, the areas.
+    """
     s = Scene(areas=[(a.ring, area_label(a)) for a in areas if not a.unseen],
               unseen_areas=[(a.ring, area_label(a)) for a in areas if a.unseen])
     for flow in flows(records):
@@ -52,7 +56,7 @@ def report_scene(records: list[Observation], areas: list[ObsArea], kinds: list[s
         last = flow.observations[-1]
         for o in flow.observations:
             if o is last:
-                s.marks.append(Mark("obs", o.lon, o.lat, color_of((path_of(o.kind) or [""])[0], kinds), o.object_name, o.present,
+                s.marks.append(Mark("obs", o.lon, o.lat, color_of((path_of(o.kind) or [""])[0], kinds), thing_title(o) if classes else o.object_name, o.present,
                                     unseen=bool(o.unseen)))
             else:
                 s.marks.append(Mark("step", o.lon, o.lat, present=o.present, unseen=bool(o.unseen)))
@@ -123,7 +127,7 @@ class ReportMap:
                 return QPointF(-1e6, -1e6)
             return QPointF(p.x(), p.y())
 
-        scene = report_scene(self.records, self.areas, self.kinds)
+        scene = report_scene(self.records, self.areas, self.kinds, obs_prefs.class_in_labels())
         painter = QPainter(image)
         ScenePainter(to_pixel, scale=1.4).paint(painter, scene)
         painter.end()

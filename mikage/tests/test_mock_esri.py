@@ -389,7 +389,7 @@ def test_alerts_rules_geofence_and_log_over_http(server):
     assert write_log(client, s, s.format(), items, build_lines(items, s.format(), at), at) == 1
     assert reported_ids(client, s) == {"mock-a"}
     rows = load_log(client, s, start=now - 60_000)
-    assert [(r.obs_id, r.format) for r in rows] == [("mock-a", "速報")] and rows[0].text.split("|")[2] == "船X" and rows[0].text.split("|")[5] == "横須賀本港"
+    assert [(r.obs_id, r.format) for r in rows] == [("mock-a", "速報")] and rows[0].text.split("|")[2] == "護衛艦(船X)" and rows[0].text.split("|")[5] == "横須賀本港"
     # The countries and the English names; the coordinates where no place has an English name.
     countries = load_named_areas(client, s.countries, max_age=0)
     assert [(c.code, c.name_en) for c in countries] == [("JP", "Japan")]

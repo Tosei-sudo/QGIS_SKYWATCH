@@ -85,8 +85,8 @@ def test_the_list_and_the_map_say_what_the_ai_found_of_each_thing(second):
     # On the map: where the AI found it, with its score; the new one in violet.
     marks = {m.key: m for m in dock.scene().marks}
     m = marks[next(c.source.id for c in dock.book.carried() if c.source.object_id == ship.object_id)]
-    assert (m.role, m.label, m.halo) == ("ghost", "第一丸", AI_SURE_COLOR) and m.lon > ship.lon and m.outline
-    assert marks[near.id].halo is None and (marks[near.id].lon, marks[near.id].label) == (near.lon, "第二丸")
+    assert (m.role, m.label, m.halo) == ("ghost", "船舶(第一丸)", AI_SURE_COLOR) and m.lon > ship.lon and m.outline
+    assert marks[near.id].halo is None and (marks[near.id].lon, marks[near.id].label) == (near.lon, "船舶(第二丸)")
     new = marks[d3[2:]]
     assert (new.role, new.color, new.label) == ("ai", AI_COLOR, "船舶・AI 0.80") and len(new.outline) >= 4
     # The results' own layers leave the labels to them; they have theirs again once the dock is closed.

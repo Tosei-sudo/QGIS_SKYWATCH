@@ -55,10 +55,11 @@ from .parts import values_text
 from .reviews import taken_by
 from .candidates import SEPARATOR, candidate_state, names_text
 from .taxonomy import kind_of, path_of
+from .thing_title import thing_title
 
 #: What a column (or a schema's `x-source`) can take.
 RECORD_SOURCES = (
-    "id", "objectId", "objectName", "kind", "activity", "present", "unseen", "confidence", "imageTime", "imageId", "imageName",
+    "id", "objectId", "objectName", "objectTitle", "kind", "activity", "present", "unseen", "confidence", "imageTime", "imageId", "imageName",
     "satellite", "lon", "lat", "length", "heading", "width", "pixelX", "pixelY", "imageFile", "note", "recordedBy", "updatedBy", "created",
     "updated", "deleted", "quantity", "place", "placeKind", "places", "geofences", "latLon", "dms", "mgrs", "utm", "geometry", "index",
     # The AI result the record was made from (2026-11-27).
@@ -552,8 +553,8 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
     places = of_kinds(item.places, col.place_kinds) if col.place_kinds else item.places
     return {
         # 不可: neither あり nor なし (empty; `unseen` says why).
-        "id": o.id, "objectId": o.object_id, "objectName": o.object_name, "activity": o.activity, "present": None if o.unseen else o.present,
-        "unseen": o.unseen,
+        "id": o.id, "objectId": o.object_id, "objectName": o.object_name, "objectTitle": thing_title(o), "activity": o.activity,
+        "present": None if o.unseen else o.present, "unseen": o.unseen,
         "confidence": o.confidence or "", "imageTime": o.image_time, "imageId": o.image_id, "imageName": o.image_name,
         "satellite": o.satellite or "", "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
         "classId": o.class_id or "", "memberId": o.member_id or "", "reviewState": o.review_state or "",

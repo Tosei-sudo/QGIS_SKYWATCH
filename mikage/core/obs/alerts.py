@@ -93,10 +93,11 @@ from .parts import PartValue, angle_text, turned, value_text, values_text
 from .reviews import unconfirmed
 from .candidates import candidate_state, open_candidates
 from .taxonomy import kind_of, path_of, within
+from .thing_title import thing_title
 
 #: What a field can take (`source`).
 SOURCES = (
-    "id", "imageId", "imageName", "imageTime", "objectId", "objectName", "kind", "activity", "present", "confidence", "note",
+    "id", "imageId", "imageName", "imageTime", "objectId", "objectName", "objectTitle", "kind", "activity", "present", "confidence", "note",
     "lon", "lat", "length", "heading", "width", "recordedBy", "updatedBy", "created", "updated", "satellite", "sensorKind", "quantity",
     "aiSource", "aiLayer", "aiResultId", "aiScore", "aiModel", "aiDetectedAt", "aiContinuation",
     "area", "rule", "manual", "report", "reportedAt", "reportedBy", "index", "count", "score", "similar",
@@ -157,7 +158,8 @@ UNCONFIRMED = "未確認"
 #: What `correction` writes when a format does not say (`correctionText`).
 CORRECTION_TEXT = "訂正"
 #: The fields written when the settings give none (and `unconfirmed`, left out when empty: a sure record's line as before).
-DEFAULT_FIELDS = ("imageTime", "kind", "objectName", "activity", "confidence", "lat", "lon", "area", "note")
+#: The thing by its finest class and its name in one (いずも型(かが), tsudo 2026-12-25), not its whole kind and its name.
+DEFAULT_FIELDS = ("imageTime", "objectTitle", "activity", "confidence", "lat", "lon", "area", "note")
 DEFAULT_DATE_FORMAT = "%Y-%m-%d %H:%M"
 DEFAULT_TIME_ZONE = "Asia/Tokyo"
 ENCODINGS = {"utf-8": "utf-8", "utf8": "utf-8", "utf-8-sig": "utf-8-sig", "utf-8-bom": "utf-8-sig",
@@ -261,7 +263,7 @@ class AlertFormat:
     """One of `alertReports.formats`: how the text is written, and where it goes."""
     name: str
     fields: list[AlertField] = field(default_factory=lambda: [*(AlertField(source=s) for s in DEFAULT_FIELDS[:2]),
-                                                              # 候補の種別 after the kind (their common class), only when not settled.
+                                                              # 候補の種別 after the thing (its class theirs in common), only when not settled.
                                                               AlertField(source="candidates", prefix="候補: ", omit_empty=True),
                                                               *(AlertField(source=s) for s in DEFAULT_FIELDS[2:]),
                                                               AlertField(source="correction", omit_empty=True),
@@ -1875,7 +1877,7 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
     c = n.change if n is not None else None
     return {
         "id": o.id, "imageId": o.image_id, "imageName": o.image_name, "imageTime": o.image_time, "objectId": o.object_id,
-        "objectName": o.object_name, "activity": o.activity, "present": o.present, "confidence": o.confidence,
+        "objectName": o.object_name, "objectTitle": thing_title(o), "activity": o.activity, "present": o.present, "confidence": o.confidence,
         "note": o.note, "lon": o.lon, "lat": o.lat, "length": o.length, "heading": o.heading, "width": o.width,
         "recordedBy": o.recorded_by, "updatedBy": o.updated_by, "created": o.created_at, "updated": o.updated_at,
         "satellite": o.satellite or (sensor.satellite if sensor is not None else ""), "quantity": quantity_of(o) or None,

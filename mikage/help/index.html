@@ -1672,7 +1672,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <p class="pic"><img src="images/obs-screen.png" alt="観測記録ドックの記録・管理のタブと、記録のフォームの基本・詳細のタブ"></p>
 <ul>
 <li>いちばん上: 保存先（2 つ以上あるとき）、画像の行（◀ 画像 ▶ と <span class="ui">画像 ▾</span>）、分担・評価の行</li>
-<li><span class="ui">画像 ▾</span>: <span class="ui">ファイルのない画像を一覧に追加…</span>・<span class="ui">この画像をイベントに追加…</span>（イベントを使っているとき）・<span class="ui">この画像のみ地図に表示</span>・<span class="ui">地図の記録の印（H）</span></li>
+<li><span class="ui">画像 ▾</span>: <span class="ui">ファイルのない画像を一覧に追加…</span>・<span class="ui">この画像をイベントに追加…</span>（イベントを使っているとき）・<span class="ui">この画像のみ地図に表示</span>・<span class="ui">地図の記録の印（H）</span>・<span class="ui">地図のラベルに分類名を表示</span></li>
 <li>タブ <span class="ui">記録</span>: 記録の道具（<span class="ui">クリック記録</span>・点数・<span class="ui">不可範囲</span>・<span class="ui">連続記録 ▾</span>）、前後の画像の対象物（<span class="ui">すべて継続</span>・<span class="ui">すべて消失</span>・<span class="ui">自動位置補正</span>）、この画像の一覧（地図の表示範囲の分。<a href="#obs-in-view">表示範囲の記録だけを出す</a>）、記録のフォーム、対象物の流れ</li>
 <li>タブ <span class="ui">管理</span>: 閲覧（<span class="ui">自分の記録…</span>・<span class="ui">分類なしの記録…</span>・<span class="ui">最新を取得</span>・<span class="ui">削除済みも表示</span>）、出力（<span class="ui">報告書…</span>・<span class="ui">通報…</span>・<span class="ui">書き出し…</span>・<span class="ui">レイヤーとして追加</span>）、設定（<span class="ui">記録者</span>・<span class="ui">分類の選択肢が多いとき</span>・<span class="ui">一覧は地図の表示範囲の記録だけ</span>・<span class="ui">新規の記録は前回の値から始める</span>・<span class="ui">記録したらクリック記録を止める</span>・<span class="ui">分類体系の編集…</span>・<span class="ui">この PC の記録を消去…</span>）。画像を選ぶ前でも使用できます</li>
 <li>一覧で記録を選ぶと、一覧の下に <span class="ui">一括編集…</span>（2 件以上のとき）と <span class="ui">その他 ▾</span>（<span class="ui">削除…</span>・<span class="ui">通報に追加</span>・<span class="ui">イベントに追加…</span>・<span class="ui">参考情報</span>・<span class="ui">要約…</span>。使用できるものだけ）が出ます。一覧の右クリックでも同じものが出ます</li>
@@ -1832,7 +1832,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>あとで分かったら、流れの <span class="ui">この対象物の詳細</span> の <span class="ui">候補の種別</span> にある <span class="ui">〇〇 に同定</span> を押します。種別（個体なら名前も）が欄に入るので、<span class="ui">同定の根拠</span> を入れて <span class="ui">名前・種別の変更</span>（<a href="#obs-fix">直す・消す・まとめて変える</a>）。その個体が別の対象物として記録されていれば、統合先に選ばれて「統合」の案内が出ます</li>
 <li>同定で種別（個体の候補なら名前）が決まると、その対象物の記録から候補が消えます。候補のどれかに決まったときも、どれでもなかったときも同じです。消した候補は監査ログに残ります。名前だけ変えて種別がまだ候補の上のままなら残ります。統合で統合先の種別になったときも同じです</li>
 <li>件数・AI の学習・長さからの候補は、共通の上の分類（護衛艦）で数えます。書き出しの「候補の種別」「候補の状態」、ダッシュボードの <code>VW_OBS_CANDIDATE</code> で候補ごとにも見られます</li>
-<li>通報の条件は、まだ決まっていない候補でも当たります（「あさぎり型」の条件に「あさぎり型か むらさめ型」の記録が当たる）。通報の行には種別の後に「候補: あさぎり型・むらさめ型」と出ます。同定して決まったら、決まった種別だけで当てます</li>
+<li>通報の条件は、まだ決まっていない候補でも当たります（「あさぎり型」の条件に「あさぎり型か むらさめ型」の記録が当たる）。通報の行には対象物の後に「候補: あさぎり型・むらさめ型」と出ます。同定して決まったら、決まった種別だけで当てます</li>
 <li>共有の観測記録に「候補の種別」の列がないと <span class="ui">候補</span> は出ません（管理者が列を足します）</li>
 </ul>
 <h3 id="obs-points">長さ・向き・幅も測る（2〜4 点）</h3>
@@ -1990,7 +1990,6 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <h3 id="obs-fix">直す・消す・まとめて変える</h3>
 <ul>
 <li id="obs-chosen">一覧で選んだ記録（複数でも）と、フォームで開いている記録は、地図で黄色の縁取りで出ます（点は大きな黄色の輪、3・4 点の外形は太い黄色の枠）。ほかの記録の色はそのままです。黄色は QGIS の選択色の設定に合わせます</li>
-<li id="obs-label">地図のラベル（対象物の名前・活動）の大きさは 12 ポイントです。職場で変えるときは、管理者が設定ファイルの <code>observationMap.labelSize</code>（6〜36）で決めます</li>
 <li>印が画像の邪魔なとき: <span class="ui">画像 ▾ ▸ 地図の記録の印（H）</span> で <span class="ui">枠のみ</span>（塗らずに輪と枠線だけ）か <span class="ui">非表示</span>。<span class="key">H</span>（どこからでも <span class="key">Ctrl+Alt+D</span>）で隠す・戻すを切り替えられます</li>
 <li>場所を直す: 地図の印をドラッグ。向きを直す: 印を選んで右ボタンを押したままドラッグ（<a href="#obs-drag-turn">回して向きを直す</a>）</li>
 <li>中身を直す: 印をクリックしてフォームで変えて <span class="ui">更新</span>。確認済みの記録を、自分が担当している画像で直すと作業中に戻り、完了でもう一度確かめます。担当していない画像の分は確認済みのままです（<a href="#quality-unit">確認の単位</a>）</li>
@@ -2028,6 +2027,12 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>中かどうかは描いた形どおりに決まります。形の外の対象物は、すぐそばにあっても不可になりません。雲が 2 か所なら不可範囲を 2 つ記録します</li>
 <li>記録した不可範囲の形はあとから直せません。違ったら一覧の不可範囲の行の <span class="ui">削除</span> で消して描き直します（中の「不可」の記録もいっしょに消えます）</li>
 <li>ペン（MIKAGE ペン）では、タップで頂点を打ち、最初の頂点か最後の頂点をもう一度タップして閉じます</li>
+</ul>
+
+<h3 id="obs-title">地図のラベル（分類名と名前）</h3>
+<ul>
+<li>地図のラベルは、いちばん細かい分類名に名前を付けて「いずも型(かが)・停泊」のように出ます。名前を入れていない対象物は分類名だけ、「第3格納庫」のように名前に分類名が入っていれば名前だけです。名前だけでよいときは <span class="ui">画像 ▾ ▸ 地図のラベルに分類名を表示</span> をオフにします（PC ごと。報告書の地図も同じ）</li>
+<li>地図のラベルの大きさは 12 ポイントです。職場で変えるときは、管理者が設定ファイルの <code>observationMap.labelSize</code>（6〜36）で決めます</li>
 </ul>
 
 <h3 id="obs-in-view">表示範囲の記録だけを出す</h3>
@@ -2086,6 +2091,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <h3 id="obs-alert">通報する</h3>
 <ul>
 <li>メニュー <a class="open" href="mikage:open/通報文の作成…">観測記録 ▸ 通報文の作成…</a>。フォーマットと期間を選んで <span class="ui">抽出</span> すると、決められた条件に合う記録が重要度の高い順に並びます</li>
+<li>対象物は、ふつう「いずも型(かが)」のように、いちばん細かい分類名と名前で書きます（<a href="#obs-title">地図のラベルと同じ決まり</a>）。職場のフォーマットの決め方によっては名前だけです</li>
 <li>送らない行はチェックを外す。一覧から外すなら、行を選んで <span class="ui">選択を一覧から削除</span>（条件に合う記録は次の <span class="ui">抽出</span> でまた出ます）。行は手で直せます</li>
 <li><span class="ui">記録してコピー</span> で通報文をクリップボードへコピーし、通報記録に残します。ファイルに書き出すフォーマットではボタンが <span class="ui">記録してファイルに保存</span>（両方なら <span class="ui">記録してコピー・保存</span>）になります。どれも外へは送りません。貼り付けた先（メールなど）から送ります。<span class="ui">記録せずにコピー</span> は通報記録に残しません</li>
 <li>コピーとファイル出力が先で、通報記録への記録はそのあと裏で行います（サーバーが遅くても待ちません）。記録に失敗すると警告が出て、<span class="ui">再記録</span> が出ます。押すともう一度記録します（記録済みの行は増えません）。記録するまでは、ほかの人には通報済みと出ません。自分の画面では、記録中・記録に失敗した通報も通報済みとして扱うので、もう一度 <span class="ui">抽出</span> しても出ず、<span class="ui">通報に追加</span> では「通報済み」と数えます（<span class="ui">通報済みを含む</span> で出せます）</li>

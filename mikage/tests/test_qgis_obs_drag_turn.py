@@ -65,7 +65,7 @@ def record(dock, lon, lat, name, length="", heading="") -> None:
 
 
 def ghost_of(dock, name):
-    return next(m for m in dock.scene().marks if m.role == "ghost" and m.label.startswith(name))
+    return next(m for m in dock.scene().marks if m.role == "ghost" and f"({name})" in m.label)
 
 
 def test_a_chosen_thing_carried_over_dragged_is_carried_over_where_let_go(plugin):

@@ -4758,6 +4758,7 @@
   "'external_apps/linked'",
   "'local_gpkg'",
   "'observations/carryLast'",
+  "'observations/classInLabels'",
   "'observations/formBackup'",
   "'observations/kindButtons'",
   "'observations/listInView'",

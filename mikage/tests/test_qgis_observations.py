@@ -93,6 +93,35 @@ def plugin(tmp_path, request):
     QgsSettings().remove("mikage")
 
 
+def test_the_maps_labels_say_the_class_with_the_name_unless_turned_off(plugin):
+    """tsudo 2026-12-25: 「〇〇(個体名)」 on the map too, 「オプトアウトにして」; the report's map as the map."""
+    from mikage.qgis_io.prefs import observations as obs_prefs
+    from mikage.ui.obs_report_dialog import report_scene
+
+    p, iface, dock, layers, _ = plugin
+    book, on = dock.book, dock.class_label_check
+    offer(book, "船舶 > 護衛艦 > いずも型", "船舶 > 支援船")
+    assert on.isChecked() and on.text() == "地図のラベルに分類名を表示" and on in dock.image_menu.actions()
+    p.api.add_observation(139.70, 35.60, object="かが", kind="船舶 > 護衛艦 > いずも型", activity="停泊")
+    p.api.add_observation(139.71, 35.61, object="", kind="船舶 > 支援船")
+    assert sorted(m.label for m in dock.scene().marks) == ["いずも型(かが)・停泊", "支援船"]
+    # What is kept, and the list (種別 has its own column), say the name alone.
+    assert sorted(o.object_name for o in book.living()) == ["かが", "支援船"]
+    assert not any("いずも型(かが)" in dock.table.item(r, c).text() for r in range(dock.table.rowCount())
+                   for c in range(dock.table.columnCount()) if dock.table.item(r, c))
+    # Turned off: the name alone, at once, for the things carried over too, and next time.
+    on.trigger()
+    assert sorted(m.label for m in dock.scene().marks) == ["かが・停泊", "支援船"] and obs_prefs.class_in_labels() is False
+    dock.step(1)
+    assert sorted(m.label for m in dock.scene().marks if m.role == "ghost") == ["かが", "支援船"]
+    on.trigger()
+    assert sorted(m.label for m in dock.scene().marks if m.role == "ghost") == ["いずも型(かが)", "支援船"] and obs_prefs.class_in_labels() is True
+    # The report's map.
+    records = book.living()
+    assert sorted(m.label for m in report_scene(records, [], ["船舶"]).marks) == ["いずも型(かが)", "支援船"]
+    assert sorted(m.label for m in report_scene(records, [], ["船舶"], False).marks) == ["かが", "支援船"]
+
+
 def test_reads_the_images_in_time_order_and_follows_the_chosen_layer(plugin):
     p, iface, dock, layers, _ = plugin
     book = dock.book
@@ -185,7 +214,7 @@ def test_records_by_a_click_carries_over_marks_gone_drags_deletes_and_restores(p
     assert (a.object_name, a.kind, a.activity, a.confidence, a.recorded_by, a.image_name) == ("あおば", "船舶 > 護衛艦", "停泊", "推定", "田中", "d1.tif")
     assert not dock.form.isVisible() and dock.status.text() == "あおば（停泊）を記録"
     marks = dock.scene().marks
-    assert [(m.role, m.label, m.ring) for m in marks] == [("obs", "あおば・停泊（推定）", "#d97706")]
+    assert [(m.role, m.label, m.ring) for m in marks] == [("obs", "護衛艦(あおば)・停泊（推定）", "#d97706")]
     # The next image: carried over (a hollow mark), then still there.
     dock.step(1)
     assert dock.carry_label.text() == "前後の画像の対象物 1 件" and dock.carry_all_button.isVisible()
@@ -200,7 +229,7 @@ def test_records_by_a_click_carries_over_marks_gone_drags_deletes_and_restores(p
     dock.step(1)
     dock.carry(a.object_id, False)
     assert book.flow(a.object_id).present is False
-    assert [m.label for m in dock.scene().marks] == ["あおば（消失）（推定）"]
+    assert [m.label for m in dock.scene().marks] == ["護衛艦(あおば)（消失）（推定）"]
     # Dragged: its place corrected.
     [here] = book.here()
     mark = dock.scene().marks[0]
@@ -638,7 +667,7 @@ def test_a_thing_recorded_by_a_point_is_measured_by_three_points_as_it_is_carrie
     a = dock.book.flow_by_name("タンカーP")
     # 1 点: a click on the mark carries over at once, nothing measured.
     dock.step(1)
-    ghost = next(m for m in dock.scene().marks if m.label.startswith("タンカーP"))
+    ghost = next(m for m in dock.scene().marks if "タンカーP" in m.label)
     dock.map_clicked(ghost.lon, ghost.lat, ghost)
     assert dock.submit_button.text() == "継続（Enter）" and dock.measuring == 0
     dock.close_form()
@@ -671,7 +700,7 @@ def test_a_thing_recorded_by_a_point_is_measured_by_three_points_as_it_is_carrie
     last = flow.observations[-1]
     assert last.width == pytest.approx(36.2, abs=0.3) and last.lat == pytest.approx(35.59925, abs=1e-6) and dock.scene().rubber_outline is None
     # Another thing's mark clicked before the rear: that one's form instead.
-    other = next(m for m in dock.scene().marks if m.label.startswith("タンカーQ"))
+    other = next(m for m in dock.scene().marks if "タンカーQ" in m.label)
     dock.map_clicked(other.lon, other.lat, other)
     assert dock.object_input.text() == "タンカーQ" and dock.measuring == 3
     # Enter alone: carried over as it was.
@@ -940,7 +969,7 @@ def test_a_cloud_and_one_thing_not_seen_are_recorded_neither_there_nor_gone(plug
     assert (a.object_name, a.unseen, a.present, a.activity) == ("A", "霞", False, "")
     scene = dock.scene()
     assert len(scene.unseen_areas) == 1 and scene.areas == []
-    assert [(m.label, m.unseen) for m in scene.marks if m.role == "obs"] == [("A（不可（霞））", True)]
+    assert [(m.label, m.unseen) for m in scene.marks if m.role == "obs"] == [("船舶(A)（不可（霞））", True)]
     # 「すべて継続」 leaves nothing in the cloud; the form's 「不可」 (▼ a reason) records one thing alone.
     ghost = next(m for m in dock.scene().marks if m.role == "ghost" and m.lon == 139.75)
     dock.map_clicked(ghost.lon, ghost.lat, ghost)
@@ -1561,7 +1590,7 @@ def test_gives_scripts_the_observations_through_plugin_api(plugin, tmp_path):
     p, iface, dock, layers, _ = plugin
     api = p.api
     a = api.add_observation(139.7, 35.6, object="A", kind="船舶")
-    assert a["imageName"] == "d1.tif" and [m.label for m in dock.scene().marks] == ["A"]
+    assert a["imageName"] == "d1.tif" and [m.label for m in dock.scene().marks] == ["船舶(A)"]
     assert api.observe_image("d2.tif") and dock.book.current.name == "d2.tif"
     area = api.add_unseen_area(bbox=[139.69, 35.59, 139.72, 35.62], reason="雲")
     assert (area["imageId"], area["unseen"]) == ("d2.tif", "雲")
@@ -1843,7 +1872,7 @@ def test_a_thing_of_an_image_after_is_not_there_yet(plugin):
     gone_b = next(o for o in book.here() if o.object_name == "B")
     row = dock._row_keys.index(f"o:{gone_b.id}")
     assert dock.table.item(row, 2).text() == "不在"
-    assert any(m.label == "B（不在）" for m in dock._base_scene().marks)
+    assert any(m.label == "船舶(B)（不在）" for m in dock._base_scene().marks)
     # Its flow: 不在 then seen.
     dock.toggle_flow(gone_b.object_id)
     assert [dock.steps_table.item(r, 1).text() for r in range(dock.steps_table.rowCount())] == ["不在", "—"]
