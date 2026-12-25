@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional
 
-from . import portal_groups, roles, sign_in
+from . import name_links, portal_groups, roles, sign_in
 from .esri import EsriClient, EsriError, UnreachableError
 
 #: An ArcGIS REST address (a service or a layer of one).
@@ -176,6 +176,7 @@ def check(client: EsriClient, target: Target, stamps: Iterable[str] = (), stamps
         say(Finding(OK, "応答あり"))
         return result
     types = {n.lower(): t for n, t in info.field_types.items()}
+    linked = {link.id for link in name_links.links_at(target.url)}
     if not types:
         say(Finding(NOTE, "属性の一覧が返らない（レイヤーの URL か確認）"))
     else:
@@ -184,6 +185,8 @@ def check(client: EsriClient, target: Target, stamps: Iterable[str] = (), stamps
             if missing and len(missing) == len(names):
                 level = PROBLEM if role in NEEDED_ROLES else NOTE
                 what = "この表は使用不可" if level == PROBLEM else "その項目を使う機能が働かない"
+                if set(missing) <= linked:
+                    what = "ID ではなく名前で判定。create_tables.py と assign_ids.py で足す"
                 say(Finding(level, f"属性 {'・'.join(missing)} なし（役割 {role}。{what}）"))
             elif missing:
                 say(Finding(NOTE, f"属性 {'・'.join(missing)} なし（役割 {role}。ほかの名前は有る）"))

@@ -35,14 +35,16 @@ class PlainInputEnv:
         self._lock = threading.RLock()
 
     def _parsed(self):
-        from .. import classification
+        from .. import classification, config_links
         from ..config import parse_config
 
         value = (self.settings() or {}).get("config")
         if value is None:
             return None
         config, _problems = parse_config(value)
-        classification.use(config.classification)  # (as qgis_io/context.py does)
+        # (As qgis_io/context.py does.)
+        classification.use(config.classification)
+        config_links.use(config)
         return config
 
     def ready(self) -> Optional[str]:

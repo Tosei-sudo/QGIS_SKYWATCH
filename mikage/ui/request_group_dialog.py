@@ -918,22 +918,21 @@ class RequestGroupDialog(QDialog):
 
         def work(task):
             saved = repo.save_group(group)
-            moved = repo.rename_requests(before.name, saved.name, edit_stamp.now_ms, task.isCanceled) if renamed else None
-            children = repo.rename_parents(before.name, saved.name) if renamed else 0
-            return saved, moved, children, self._rename_shared(before.name, saved.name) if renamed else ""
+            moved, problems = repo.rename_group(before.name, saved.name) if renamed else ({}, [])
+            return moved, problems, self._rename_shared(before.name, saved.name) if renamed else ""
 
         def done(result):
             self.task = None
-            saved, moved, children, shared = result
+            moved, problems, shared = result
             parts = [what]
-            if moved is not None and (moved.saved or moved.failed):
-                parts.append(self.tr("依頼のチーム名: {t}").format(t=moved.text()))
-            if children:
-                parts.append(self.tr("配下のチーム {n} 件の親チーム名も変更").format(n=children))
+            if moved:
+                parts.append(self.tr("{tables}に新しい名前を反映").format(tables="、".join(f"{t} {n} 件" for t, n in moved.items())))
+            if problems:
+                parts.append(self.tr("新しい名前を反映できず: {m}").format(m="、".join(problems)))
             if shared:
                 parts.append(shared)
             self.note = "・".join(parts)
-            self._requests_moved = self._requests_moved or bool(moved is not None and moved.saved)
+            self._requests_moved = self._requests_moved or bool(moved)
             self.run()
 
         def failed(message):

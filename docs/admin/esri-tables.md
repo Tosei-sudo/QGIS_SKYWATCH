@@ -41,6 +41,42 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `UPDATED_DATE` | 更新日時 | `Date` | 最後に更新した日時 | `updatedAt` |
 | `UPDATED_USER` | 更新者 | `String(255)` | 最後に更新した人 | `updatedBy` |
 
+### 識別符号
+
+MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持つ（2026-12-25 tsudo「ミカゲで管理するデータは全て識別符号があるべき」）。符号は一度付けたら変えず、消した行の符号は使い回さない。名前は変わることがあるので、ほかの表の行は名前ではなく符号で指す。
+
+- **ID の属性**（`…_ID`）: ほかの表や人が指す行。多くは MIKAGE が行を足すときに付ける。次の表の ID は、データベースのシーケンスと属性ルールが番号を付けるので、ArcGIS Pro で足した行にも付く（`tools/arcgis/assign_ids.py`。手順は [docs/arcgis-setup.md](../arcgis-setup.md#識別符号を付ける)）。手で入れない
+
+| 表 | 属性 | 番号 |
+| --- | --- | --- |
+| チーム | `TEAM_ID` | `TEAM-000001` |
+| 年間撮像上限 | `QUOTA_ID` | `QUOTA-000001` |
+| 結合ルール | `JOIN_RULE_ID` | `JR-000001` |
+| ジオフェンス | `GEOFENCE_ID` | `GF-000001` |
+| 通報の条件 | `ALERT_RULE_ID` | `ALERT-000001` |
+| 備考の単語集 | `TERM_ID` | `TERM-000001` |
+| 検出結果の転記先 | `DETECTION_ID` | `DET-000001` |
+| 通報記録 | `REPORT_ID` | `RPT-000001` |
+| 撮像依頼の出力履歴 | `HISTORY_ID` | `HIST-000001` |
+| 引き継ぎメモ | `MEMO_ID` | `MEMO-000001` |
+| 分担 | `ASSIGNMENT_ID` | `ASSIGN-000001` |
+| 画像の幾何補正 | `CORRECTION_ID` | `CORR-000001` |
+| 判読の練習の正解 | `ANSWER_ID` | `ANS-000001` |
+| 判読の練習の結果 | `TRAINING_RESULT_ID` | `TRES-000001` |
+| 建物の 3D | `BUILDING_3D_ID` | `B3D-000001` |
+
+- **グローバル ID**（`GLOBALID`）: ほかの表から指さない行（紐付け・明細・利用の記録）。ArcGIS が付け、書き換えられない。`TBL_FEATURE_USE`・`TBL_IMAGE_DONE`・`TBL_DASHBOARD_REVISION`・`TBL_EVENT_LINK`・`TBL_REFERENCE_LINK`・`TBL_BUILDING_AREA_LINK`・`TBL_OBS_PART`・`TBL_NAMED_AREA_LIST_ITEM`・`TBL_IMAGE_JOIN`・`TBL_QUOTA_SHARE`・`TBL_SATELLITE_ALIAS`・`TBL_PLACE_NAME` の 12 表。`create_tables.py` が足す。表の中身を別の表へ入れ直すと、標準の設定では付け直される。これらの行を指すことになったら、`…_ID` の属性を足す
+- **国**は国コード（`COUNTRY_CODE`）、**利用者**はユーザー名（`USER_NAME`）がそのまま符号
+- **衛星**の `SAT_ID`（`SAT-000001`）・**センサーモード**の `MODE_ID`（`MODE-000001`）も同じ仕組みの番号。モードごとに行を分けた衛星は、どの行も同じ `SAT_ID`
+
+**名前の横の ID**: チームのように名前で指している属性の横には、指す行の ID の属性がある（`REQUEST_GROUP` の横の `TEAM_ID` など）。
+
+- ID があれば ID で、空なら名前で判定する。ID が入っていれば、チームの名前を変えても紐付けは切れない
+- MIKAGE は、行を書くたびに名前から ID を引いて入れる。行を読むときは、名前を ID の指すチームの今の名前に読み替える（読み替えは画面だけで、表の値は変えない）
+- 名前の属性は、ArcGIS のダッシュボード・属性テーブルで人が読むために残す。「チーム…」で名前を変えると、台帳などの名前もそろえる。出力履歴・撮像の範囲・承認の記録・配分の記録は、書いたときの名前のまま残す（ID で同じチームと分かる）
+- ID の属性や指す先の `TEAM_ID` がない・空なら、これまで通り名前だけで動く
+- ArcGIS Pro などで行のチームを直すときは、名前と ID の両方を直す（ID を空にして名前だけ直してもよい。次に MIKAGE で保存したときに ID が入る）。ID が前のチームのままだと、前のチームとして扱う
+
 ### テーブルの一覧
 
 | 推奨の名前 | 形状 | 読み書き | 中身 | 設定ファイルの項目 |
@@ -350,6 +386,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `MANAGEMENT_NO` | 管理番号 | `String(255)` | 依頼の管理番号（文字列。システム向けファイルの項目 `managementNo`） | `managementNo` |
 | `IDENTIFICATION_NO` | 識別番号 | `String(255)` | 依頼の識別番号（文字列。項目 `identificationNo`） | `identificationNo` |
 | `REQUEST_GROUP` | チーム | `String(255)` | チームの名前（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`。空はチームなし。項目 `group`） | `group` |
+| `TEAM_ID` | チームID | `String(64)` | `REQUEST_GROUP` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `groupId` |
 | `CATEGORY` | 区分 | `String(16)` | `定点`・`臨時` | `category` |
 | `ACHIEVE` | 達成条件 | `String(16)` | `毎回`・`期間内1回` | `achieve` |
 | `START_AT` | 開始 | `Date` | 期間の始まり | `start` |
@@ -395,6 +432,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `HISTORY_ID` | 履歴ID | `String(64)` | 出力履歴の行の ID（出力 1 回の ID は `RUN_ID`）（`HIST-000001`。[識別符号](#識別符号)） |  |
 | `RUN_ID` | 出力ID | `String(64)` | 出力 1 回の ID | `runId` |
 | `RUN_DATE` | 出力日時 | `Date` | 出力した日時 | `runDate` |
 | `TARGET_DAY` | 対象日 | `String(16)` | 対象の日（`2026-11-08`）。**必須** | `day` |
@@ -404,6 +442,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `MANAGEMENT_NO` | 管理番号 | `String(255)` | 出力したときの管理番号 | `managementNo` |
 | `REQUESTER` | 依頼者 | `String(255)` | 出力したときの依頼者 | `requester` |
 | `REQUEST_GROUP` | チーム | `String(255)` | 出力したときのチーム（ダッシュボード・撮像予定ドックの絞り込み用。要求外は名前の依頼のグループ） | `group` |
+| `TEAM_ID` | チームID | `String(64)` | `REQUEST_GROUP` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `groupId` |
 | `SYSTEM` | システム | `String(255)` | 出力した衛星システム（見送りは空。システムごとに書き出したときは、そのシステム） | `system` |
 | `SATELLITE` | 衛星 | `String(255)` | 割り当てた衛星 | `satellite` |
 | `PRIORITY_OUT` | 出力優先度 | `String(64)` | システムに渡した優先度（`High` など） | `priority` |
@@ -532,6 +571,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `ALERT_RULE_ID` | 条件ID | `String(64)` | 通報の条件の ID（`ALERT-000001`。[識別符号](#識別符号)） |  |
 | `KIND` | 分類 | `String(1000)` | 分類（その分類以下。空欄ですべて。記録の決着していない候補の種別が当たっても合う） | `kind` |
 | `ACTIVITIES` | 活動 | `String(2000)` | 活動（カンマ区切り。空欄か `*` ですべて） | `activities` |
 | `MIN_CONFIDENCE` | 確度の下限 | `String(64)` | 確度の下限 | `minConfidence` |
@@ -552,6 +592,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `GEOFENCE_ID` | ジオフェンスID | `String(64)` | ジオフェンスの ID（`GF-000001`。[識別符号](#識別符号)） |  |
 | `NAME` | 名前 | `String(255)` | ジオフェンスの名前（条件の `GEOFENCE_NAME`） | `name` |
 | `ACTIVE` | 有効 | `SmallInteger` | 0 で使わない | `active` |
 | `WEIGHT` | 重み | `Double` | 重要度スコアの場所の重み（空欄は 1） | `weight` |
@@ -578,6 +619,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `CATEGORY_ID` | カテゴリー | `String(64)` | カテゴリーの ID（[`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) の `CATEGORY_ID`。名前ではなく ID でつなぐ） | `category` |
 | `PARENT_ID` | 上位の管理番号 | `String(255)` | この地域を含む地域の `NAMED_AREA_ID`（「共有」の一覧の「上位の地域別」の木。「カテゴリー別」でも上位の地域の下にぶら下げる） | `parent` |
 | `OWNER_GROUP` | 担当チーム | `String(255)` | 受け持つチーム（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`） | `ownerGroup` |
+| `OWNER_TEAM_ID` | 担当チームID | `String(64)` | 受け持つチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `ownerGroupId` |
 | `PRIORITY` | 重要度 | `Integer` | 1（最も高い）〜1000。空は依頼の既定と同じ 500 | `priority` |
 | `COLOR` | 色 | `String(32)` | 地図とカードの色（`#rrggbb`）。空はカテゴリーの色 | `color` |
 | `NOTE` | メモ | `String(4000)` | メモ | `note` |
@@ -588,6 +630,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `REPORT_ID` | 通報記録ID | `String(64)` | 通報記録の行の ID（通報 1 回の ID は `BATCH_ID`）（`RPT-000001`。[識別符号](#識別符号)） |  |
 | `OBS_ID` | 記録ID | `String(64)` | 観測記録の `OBS_ID`（建物の状態の変化は [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) の `CHANGE_ID`）。**必須** | `obsId` |
 | `REPORT_NAME` | フォーマット名 | `String(255)` | 使ったフォーマットの名前 | `report` |
 | `TEXT` | 通報文 | `String(4000)` | 通報した行 | `text` |
@@ -605,6 +648,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `ASSIGNMENT_ID` | 分担ID | `String(64)` | 分担の ID（`ASSIGN-000001`。[識別符号](#識別符号)） |  |
 | `IMAGE_ID` | 画像ID | `String(255)` | 画像の ID。**必須** | `imageId` |
 | `IMAGE_NAME` | 画像名 | `String(255)` | 画像の名前 | `imageName` |
 | `IMAGE_TIME` | 撮像日時 | `Date` | 画像の撮像日時 | `imageTime` |
@@ -620,6 +664,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `MEMO_ID` | メモID | `String(64)` | 引き継ぎメモの ID（`MEMO-000001`。[識別符号](#識別符号)） |  |
 | `TEXT` | 本文 | `String(100000)` | メモの全文。**必須** | `text` |
 | `MEMO` | 申し送り | `String(4000)` | 手で書いた申し送り | `memo` |
 | `PERIOD_START` | 期間開始 | `Date` | メモの期間の始まり | `start` |
@@ -685,6 +730,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `DETECTION_ID` | 検出ID | `String(64)` | 検出結果の ID（`DET-000001`。[識別符号](#識別符号)） |  |
 | `IMAGE_ID` | 画像ID | `String(255)` | 画像の ID | `imageId` |
 | `FILE_NAME` | ファイル名 | `String(255)` | 画像のファイル名 | `fileName` |
 | `IMAGE_TIME` | 撮像日時 | `Date` | 撮像日時 | `imageTime` |
@@ -730,19 +776,21 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `TEAM_ID` | チームID | `String(64)` | チームの ID（`TEAM-000001`。[識別符号](#識別符号)） | `id` |
 | `GROUP_NAME` | チーム名 | `String(255)` | チームの名前。台帳・出力履歴の `REQUEST_GROUP` にこの名前が入る（大文字・小文字と前後の空白は区別しない）。**必須** | `name` |
 | `MEMBERS` | メンバー | `String(4000)` | メンバーのユーザー名（環境変数 `USERNAME` と同じ。`editTracking.user` を使っていればその名前）。カンマ・読点・空白・改行で区切る。「自分のチーム」の絞り込みと、新しい依頼の最初のチームに使う | `users` |
 | `SORT_ORDER` | 表示順 | `Integer` | 一覧に出す順（小さいほど先。空は後ろで名前順） | `order` |
 | `ACTIVE` | 有効 | `SmallInteger` | 0 なら新しい依頼には選べない（そのチームの依頼は絞り込みで「（使用停止）」として残る）。空・1 は使う | `active` |
 | `NOTE` | メモ | `String(1000)` | チームの説明（絞り込みの吹き出し） | `note` |
 | `PARENT_GROUP` | 親チーム | `String(255)` | 上のチームの `GROUP_NAME`（部の下の課など。空はいちばん上。2026-12-05 に追加）。下のチームの人は上のチームの人でもあり（「自分のチーム」・管理番号リストの「チーム」）、上のチームで絞り込むと下のチームの依頼も出る。輪になる親は「チーム…」で保存できない | `parent` |
+| `PARENT_TEAM_ID` | 親チームID | `String(64)` | 上のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `parentId` |
 | `PORTAL_GROUP` | ポータルのグループ | `String(64)` | メンバーを持つポータル（ArcGIS Enterprise）のグループの ID（2026-12-05 に追加）。入っていれば、そのグループの人がメンバーで `MEMBERS` は使わない（人の出入りはポータルで行う）。プラグインはサインインした人が入っているグループをポータルの `community/self` で知る（`signIn` の `iwa`・`saml` のポータル） | `portalGroup` |
 | `COORDINATOR_GROUP` | まとめ役のポータルのグループ | `String(64)` | まとめ役（依頼を承認する人）を持つポータルのグループの ID（2026-12-05 に追加。撮像依頼の承認制）。入っていれば、そのグループの人がまとめ役で `COORDINATORS` は使わない | `coordinatorGroup` |
 | `COORDINATORS` | まとめ役 | `String(4000)` | まとめ役のユーザー名（カンマ区切り。`COORDINATOR_GROUP` が空のとき）。まとめ役のいるチームと、その下のチームの依頼は、まとめ役が承認するまで `申請中`（下のチームにまとめ役がいなければ、いちばん近い上のチームのまとめ役が承認する。上のチームのまとめ役は下の依頼も承認できる）。両方空なら承認なし。プラグインでは撮像計画の担当だけが直せる | `coordinators` |
 | `DOUBLE_CHECK` | 二重確認 | `SmallInteger` | 1 ならこのチームとその下のチームの人の観測記録を二重確認する（担当の完了で確認待ち。2026-12-07 に追加、tsudo「オプトインで、単位を依頼グループごとに」）。空・0 はしない（記録者のチームと上のチームのどれもしなければ、完了でそのまま確認済み）。この列がない表では、今までどおり全員の記録を確認に回す。プラグインでは撮像計画の担当だけが直せる。[だれの記録を確認に回すか](../features/observations.md#だれの記録を確認に回すかチームの二重確認) | `doubleCheck` |
 | `JOIN_RULES` | 結合ルール | `String(1000)` | このチームとその下のチームの人が使う[結合ルール](#tbl_image_join_rule結合ルール)の `RULE_NAME`（カンマ・読点・改行で区切る。2026-12-09 に追加）。開く人の主たるチームとその上のチームのルールを使う（主たるチームを決めていない人は、入っているチームとその上のチームのすべてのルール）。空はルールなし（「結合して開く」で手で作った結合だけ）。この列がない表では結合ルールを使わない。プラグインでは撮像計画の担当だけが直せる | `joinRules` |
 
-「チーム…」でチームの名前を変えると、台帳の `REQUEST_GROUP` もその名前に直す（一括編集と同じ保存。ほかの人が先に変えた依頼は上書きせずに伝える）。統合データ分析のダッシュボードの共有の相手（`TBL_DASHBOARD` の `SHARED_WITH`）も直す。ArcGIS Pro などで名前を変えたときは、台帳も同じ名前に直す（「撮像依頼」ドックで古いチームで絞り込み、全件を選んで「一括編集…」）。出力履歴の過去の行は書き出したときの名前のまま。依頼が 1 件でも入っているグループは「チーム…」で削除できない（使わなくなったら `ACTIVE` を 0 にする）。
+「チーム…」でチームの名前を変えると、このチームを指す行の名前もすべて直す: 台帳の `REQUEST_GROUP`・下のチームの `PARENT_GROUP`・上限の配分・共有の関心地域の担当チーム・管理番号リスト・利用者の主たるチーム・ダッシュボードの共有の相手（直せなかった表があれば伝える）。出力履歴・撮像の範囲・承認の記録・配分の記録は、書いたときの名前のまま。ArcGIS Pro などで名前を変えても、[名前の横の ID](#識別符号) が入っていれば紐付けは切れない（入っていない行は旧い名前のチームのまま残るので、`assign_ids.py --old-name チーム 旧い名前=新しい名前` で ID を入れる）。依頼が 1 件でも入っているグループは「チーム…」で削除できない（使わなくなったら `ACTIVE` を 0 にする）。
 
 ### `TBL_REQUEST_SHOT`（撮像の範囲）
 
@@ -780,6 +828,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `USE_END` | 使用終了 | `Date` | 衛星を使い終わる時刻（撮像の終わり） | `useEnd` |
 | `PASS_ID` | パス番号 | `String(20)` | 撮像のパス（半周）の番号: TLE の周回番号から数えた周回番号と向き（`45123昇`・`45123降`） | `passId` |
 | `REQUEST_GROUP` | チーム | `String(255)` | ファイルの行になった依頼のチーム（まとめた撮像は先頭の依頼のチーム）。年間撮像上限の[チームの配分](#tbl_quota_shareチームの配分)の数え先（2026-12-19 に追加。空の前からの撮像は台帳のその依頼のチームで数える。ない表でも動く） | `team` |
+| `TEAM_ID` | チームID | `String(64)` | `REQUEST_GROUP` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `teamId` |
 
 ### `TBL_IMAGING_QUOTA`（年間撮像上限）
 
@@ -792,6 +841,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `QUOTA_ID` | 上限ID | `String(64)` | 上限の ID（`QUOTA-000001`。[識別符号](#識別符号)） |  |
 | `SENSOR` | センサー | `String(255)` | センサー名（[`TBL_SENSOR_MODE`](#tbl_sensor_modeセンサーモード) の `SENSOR`）か、モードのない衛星なら衛星名。大文字・小文字・記号は区別しない。**必須** | `sensor` |
 | `SENSOR_MODE` | センサーモード | `String(255)` | モード名（`TBL_SENSOR_MODE` の `SENSOR_MODE`）。空はそのセンサーの全モード | `mode` |
 | `ANNUAL_LIMIT` | 年間上限 | `Integer` | 1 年の枚数（シーン数）。空は上限なし（消費だけ数える） | `limit` |
@@ -862,6 +912,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `TERM_ID` | 語ID | `String(64)` | 語の ID（`TERM-000001`。[識別符号](#識別符号)） |  |
 | `TERM` | 語 | `String(255)` | 備考に使う語（`入港`・`停泊中`）。**必須** | `term` |
 | `VARIANTS` | 表記ゆれ | `String(1000)` | この語に直す別の書き方（`入航,入湊`。カンマ・読点区切り） | `variants` |
 | `READING` | よみ | `String(255)` | よみ（ひらがな、カンマ区切りで複数）。よみを打っても候補に出す | `reading` |
@@ -901,6 +952,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `ANSWER_ID` | 正解ID | `String(64)` | 正解の ID（`ANS-000001`。[識別符号](#識別符号)） |  |
 | `EXERCISE_ID` | 問題ID | `String(64)` | 問題の ID（`TBL_TRAINING_EXERCISE`）。**必須** |  |
 | `ANSWER_NO` | 番号 | `Integer` | 地図と答え合わせの番号（空は表の順に空いている番号） |  |
 | `KIND` | 種別 | `String(1000)` | 分類体系の種別（`船舶 > 貨物船 > コンテナ船`）。近い種別には部分点 |  |
@@ -921,6 +973,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `TRAINING_RESULT_ID` | 結果ID | `String(64)` | 練習の結果の ID（`TRES-000001`。[識別符号](#識別符号)） |  |
 | `EXERCISE_ID` | 問題ID | `String(64)` | 問題の ID（組織の問題。見本の問題は `見本:sample-find` のように頭に `見本:`） |  |
 | `TITLE` | 題名 | `String(255)` | 問題の題名（そのときの） |  |
 | `COURSE_NAME` | コース | `String(255)` | コース |  |
@@ -945,6 +998,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `CORRECTION_ID` | 補正ID | `String(64)` | 幾何補正の ID（`CORR-000001`。[識別符号](#識別符号)） |  |
 | `IMAGE_ID` | 画像ID | `String(255)` | 画像カタログの画像 ID（カタログ外の画像はファイル名。観測記録の `IMAGE_ID` と同じ）。**必須** | `imageId` |
 | `IMAGE_FILE` | 画像のファイル | `String(1000)` | 画像のファイル（フォルダのレコードはフォルダからのパス、ほかはファイル名。観測記録の `IMAGE_FILE` と同じ）。空はその画像のどのファイルにも | `imageFile` |
 | `TIE_POINTS` | 目印の点 | `String(4000)` | 目印の点（JSON: `[[画素X, 画素Y, 経度, 緯度], …]`。画素は元のファイルの左上から右・下、経緯度は本当の位置（WGS 84）。40 点まで）。**必須**（目印なしは `[]`） | `points` |
@@ -1151,6 +1205,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `BUILDING_3D_ID` | 3D ID | `String(64)` | 3D の行の ID（同じ建物の行が 2 つ以上になることがあるので `BUILDING_ID` とは別）（`B3D-000001`。[識別符号](#識別符号)） |  |
 | `BUILDING_ID` | 建物ID | `String(64)` | 建物の ID。**必須** | `id` |
 | `BUILDING_NAME` | 建物名 | `String(255)` | 建物の名前 | `name` |
 | `LOD` | 詳細度 | `SmallInteger` | 1・2・3 | `lod` |
@@ -1288,6 +1343,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `LIST_NAME` | リスト名 | `String(255)` | 名前（見えるリストの中で重ならない）。**必須** | `name` |
 | `SHARE_LEVEL` | 公開範囲 | `String(16)` | `全員`・`チーム`・`個人` | `share` |
 | `TEAM_NAME` | チーム | `String(255)` | 公開範囲が `チーム` のときのチームの名前（`GROUP_NAME`） | `team` |
+| `TEAM_ID` | チームID | `String(64)` | `TEAM_NAME` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `teamId` |
 | `OWNER_USER` | 作成者 | `String(255)` | 作った人の利用者名（`editTracking` の利用者名。公開範囲と削除はこの人だけ）。**必須** | `owner` |
 | `NOTE` | メモ | `String(1000)` | メモ（何のリストか） | `note` |
 
@@ -1311,6 +1367,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `REQ_ID` | 依頼ID | `String(64)` | 依頼の `REQ_ID`。**必須** | `requestId` |
 | `REQ_NAME` | 依頼の名称 | `String(255)` | そのときの依頼の名称 | `name` |
 | `REQUEST_GROUP` | チーム | `String(255)` | そのときのチーム | `group` |
+| `TEAM_ID` | チームID | `String(64)` | `REQUEST_GROUP` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `groupId` |
 | `ACTION` | 操作 | `String(32)` | `申請`・`出し直し`・`調整`（まとめ役が直した）・`承認`・`差し戻し`・`却下`・`取り下げ`・`停止`・`再開`・`まとめ役の依頼`（まとめ役が出してそのまま有効）・`自動`（地域の形に合わせる・撮像済みで完了。承認はそのまま） | `action` |
 | `ACTOR` | 操作した人 | `String(255)` | ユーザー名（`自動` は空） | `actor` |
 | `ACTED_AT` | 操作日時 | `Date` | 操作した日時 | `at` |
@@ -1335,6 +1392,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | --- | --- | --- | --- | --- |
 | `USER_NAME` | 利用者名 | `String(255)` | ユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ。既定は環境変数 `USERNAME`。大文字・小文字は区別しない）。**必須** | `user` |
 | `PRIMARY_TEAM` | 主たるチーム | `String(255)` | チームの名前（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`。大文字・小文字と前後の空白は区別しない）。空は決めていない | `team` |
+| `PRIMARY_TEAM_ID` | 主たるチームID | `String(64)` | `PRIMARY_TEAM` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `teamId` |
 | `RECORDER_NAME` | 記録者名 | `String(255)` | 観測記録に付ける名前。空はユーザー名 | `recorder` |
 
 ### `TBL_IMAGE_JOIN_RULE`（結合ルール）
@@ -1343,6 +1401,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
+| `JOIN_RULE_ID` | 結合ルールID | `String(64)` | 結合ルールの ID（`JR-000001`。[識別符号](#識別符号)） |  |
 | `RULE_NAME` | 名前 | `String(255)` | ルールの名前（チームの `JOIN_RULES` にこの名前が入る。大文字・小文字と前後の空白は区別しない）。**必須** | `name` |
 | `CATALOG` | カタログ | `String(255)` | 当てる画像カタログ（`imageCatalogs[].label` か `group`）。空はすべてのカタログ | `catalog` |
 | `SENSORS` | センサー | `String(1000)` | 当てるセンサー（カンマ区切り）。空はすべて | `sensors` |
@@ -1368,7 +1427,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `OWNER_USER` | 作成者 | `String(255)` | 作った人のユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ。大文字・小文字は区別しない）。共有の相手を変える・作成者を変える・削除するのはこの人（作成者の変更は担当「管理者」も）。**必須** | `owner` |
 | `SHARED` | 全員の一覧に表示 | `SmallInteger` | 1: 全員の一覧に出す、0: 作成者と共有した相手の一覧だけ（リンクを知っていれば誰でも開く）。空は 1 | `shared` |
 | `REVISION` | 版 | `Integer` | 保存のたびに 1 つ上げる（ほかの画面の保存を上書きしないため） | `revision` |
-| `SHARED_WITH` | 共有の相手 | `String(4000)` | 共有したチームと人の JSON（2026-12-23 に追加。`[{"team": "海上班", "role": "edit"}, {"user": "yamada", "role": "view"}]`。`team` は [`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME` で、上位のチームに共有すると下のチームの人も入る。`user` はユーザー名。`role` は `edit`: 編集できる、`view`: 見るだけ）。だれにも共有していなければ空。変えても `REVISION` は上げない。「チーム…」でチームの名前を変えると、ここの名前も変わる。列がないときは「共有…」に相手を選ぶ欄を出さない（前と同じく作成者だけが変更できる） | `members` |
+| `SHARED_WITH` | 共有の相手 | `String(4000)` | 共有したチームと人の JSON（2026-12-23 に追加。`[{"team": "海上班", "teamId": "TEAM-000003", "role": "edit"}, {"user": "yamada", "role": "view"}]`。`team` は [`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`、`teamId` はその `TEAM_ID`（あれば名前より優先。長さに収まらないときは入れない）で、上位のチームに共有すると下のチームの人も入る。`user` はユーザー名。`role` は `edit`: 編集できる、`view`: 見るだけ）。だれにも共有していなければ空。変えても `REVISION` は上げない。「チーム…」でチームの名前を変えると、ここの名前も変わる。列がないときは「共有…」に相手を選ぶ欄を出さない（前と同じく作成者だけが変更できる） | `members` |
 | `PUBLISH_MODE` | 公開の仕方 | `String(16)` | `REVIEW`: 承認してから公開（2026-12-23 に追加。[ダッシュボード](../features/analysis.md#ダッシュボード)の「承認してから公開」）、空: 保存したらすぐ全員に反映。公開中の行に入れる | `mode` |
 | `ASKED_BY` | 公開を申請した人 | `String(255)` | 確認用の行だけ: 「公開を申請」を押した人のユーザー名。申請のあとに確認用を保存すると空に戻る | `askedBy` |
 | `ASKED_AT` | 公開の申請日時 | `Date` | 確認用の行だけ: 申請した日時 | `askedAt` |
@@ -1406,6 +1465,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SENSOR_MODE` | センサーモード | `String(255)` | 上限の `SENSOR_MODE`（空は全モードの上限） | `mode` |
 | `YEAR_START` | 年の始まりの日 | `String(16)` | 上限の年の最初の日（`2026-04-01`）。**必須** | `yearStart` |
 | `REQUEST_GROUP` | チーム | `String(255)` | チーム名（`TBL_REQUEST_GROUP` の `GROUP_NAME`）。**必須** | `team` |
+| `TEAM_ID` | チームID | `String(64)` | `REQUEST_GROUP` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `teamId` |
 | `SHARE_SCENES` | 配分の枚数 | `Integer` | その年のチームの枚数（0 はそのチームは撮れない。行がなければ上のチームの配分か未配分から） | `share` |
 | `NOTE` | メモ | `String(1000)` | メモ | `note` |
 
@@ -1421,7 +1481,9 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `YEAR_START` | 年の始まりの日 | `String(16)` | 上限の年の最初の日（`2026-04-01`） | `yearStart` |
 | `ACTION` | 操作 | `String(16)` | `設定`（年の配分をまとめて設定）・`移す`（あるチームの残りを別のチームへ）。**必須** | `action` |
 | `FROM_GROUP` | 移したチーム | `String(255)` | 移したチーム（空は未配分から） | `fromTeam` |
+| `FROM_TEAM_ID` | 移したチームID | `String(64)` | `FROM_GROUP` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `fromTeamId` |
 | `TO_GROUP` | 移した先のチーム | `String(255)` | 移した先のチーム（空は未配分へ） | `toTeam` |
+| `TO_TEAM_ID` | 移した先のチームID | `String(64)` | `TO_GROUP` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `toTeamId` |
 | `SCENES` | 枚数 | `Integer` | 移した枚数 | `scenes` |
 | `SHARES` | 設定した配分 | `String(4000)` | 設定したあとのチームの配分（`第1班 130・第2班 170・第3班 60`） | `shares` |
 | `REASON` | 理由 | `String(1000)` | 理由 | `reason` |

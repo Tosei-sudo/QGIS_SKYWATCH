@@ -2,7 +2,8 @@
 Esri layers QGIS edits itself (ArcGIS feature service layers opened from the
 settings file's `layers`, a web map, or the data source manager): when an
 edit is saved, the features added get every tracking field and the features
-changed the "updated" ones (core/edit_stamp.py), as the plugin's own
+changed the "updated" ones (core/edit_stamp.py), and a name that points at
+another table's row the ID beside it (core/name_links.py), as the plugin's own
 writes do. A save that went through is recorded in the audit log (how many
 features were added, changed and deleted: core/audit.py).
 """
@@ -13,7 +14,7 @@ from typing import Any, Optional
 from qgis.core import QgsMapLayer, QgsVectorLayer
 from qgis.PyQt.QtCore import QDateTime, Qt, QVariant
 
-from ..core import audit, edit_stamp
+from ..core import audit, edit_stamp, name_links
 from ..core.time_zone import UTC, TimeShift, rule_for, write_instant
 from .time_zone_fields import layer_url
 
@@ -84,6 +85,27 @@ def stamp_buffer(layer: QgsVectorLayer, when: Optional[int] = None, user: Option
     return count
 
 
+def link_buffer(layer: QgsVectorLayer) -> int:
+    """Sets the ID beside each name written in the edit buffer that points at another table's row; how many features got one."""
+    buffer, url = layer.editBuffer(), layer_url(layer) or ""
+    if buffer is None or not name_links.links_at(url):
+        return 0
+    fields = layer.fields()
+    names = [f.name() for f in fields]
+    written = {fid: dict(zip(names, f.attributes())) for fid, f in buffer.addedFeatures().items()}
+    for fid, values in buffer.changedAttributeValues().items():
+        written.setdefault(fid, {names[i]: v for i, v in values.items() if 0 <= i < len(names)})
+    count = 0
+    for fid, values in written.items():
+        # (An empty value of QGIS's own is no text: core knows None.)
+        ids = name_links.known_ids(url, {k: v if isinstance(v, str) else None for k, v in values.items()})
+        ids = {k: v for k, v in ids.items() if k in names and values.get(k) != v}
+        for name, value in ids.items():
+            layer.changeAttributeValue(fid, fields.indexOf(name), value)
+        count += bool(ids)
+    return count
+
+
 class EditStampLayers:
     """Watches the Esri layers added to the project and stamps their edits before they are saved."""
 
@@ -115,6 +137,7 @@ class EditStampLayers:
             counts = buffer_counts(layer)
             if counts:
                 self._saving[layer.id()] = counts
+            link_buffer(layer)
             stamp_buffer(layer)
         except RuntimeError:
             # The layer was deleted under the signal.

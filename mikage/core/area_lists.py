@@ -24,7 +24,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from . import edit_stamp
+from . import edit_stamp, name_links
 from .esri import EsriClient, EsriError, fit_value, quote
 from .image_reviews import ImageReview
 from .sources import EsriSource, esri_source_of
@@ -39,6 +39,7 @@ __all__ = [
 #: The list table's attributes by role.
 DEFAULT_LIST_FIELDS = {
     "id": "LIST_ID", "name": "LIST_NAME", "share": "SHARE_LEVEL", "team": "TEAM_NAME", "owner": "OWNER_USER", "note": "NOTE",
+    "teamId": "TEAM_ID",
 }
 #: The item table's attributes by role.
 DEFAULT_ITEM_FIELDS = {"list": "LIST_ID", "areaId": "NAMED_AREA_ID", "order": "SORT_ORDER"}
@@ -191,16 +192,19 @@ def copy_name(name: str, lists: Sequence[AreaIdList]) -> str:
     return f"{base} {n}"
 
 
-def visible_where(source: EsriSource, user: str, teams: Sequence[str]) -> str:
+def visible_where(source: EsriSource, user: str, teams: Sequence[str], team_ids: Sequence[str] = ()) -> str:
     """
-    The lists `user` sees: everyone's, theirs, and their teams' (the table's own `where` too). Who sees what is the
+    The lists `user` sees: everyone's, theirs, and their teams' (by name or ID; the table's own `where` too). Who sees what is the
     plugin's courtesy, not a guard: anyone with the service can read the table.
     """
     f = source.fields
     parts = [f"{f['share']} = {quote(EVERYONE)}", f"{f['share']} IS NULL", f"UPPER({f['owner']}) = {quote(user.strip().upper())}"]
     names = [t.strip().upper() for t in teams if t.strip()]
     if names and "team" in f:
-        parts.append(f"({f['share']} = {quote(TEAM)} AND UPPER({f['team']}) IN ({', '.join(quote(n) for n in names)}))")
+        named = f"UPPER({f['team']}) IN ({', '.join(quote(n) for n in names)})"
+        if team_ids:
+            named = f"({named} OR {f['teamId']} IN ({', '.join(quote(i) for i in team_ids)}))"
+        parts.append(f"({f['share']} = {quote(TEAM)} AND {named})")
     mine = "(" + " OR ".join(parts) + ")"
     return f"({source.where}) AND {mine}" if source.where else mine
 
@@ -289,7 +293,9 @@ def load_lists(client: EsriClient, sources: ListSources, user: str, teams: Seque
     source = sources.lists
     info = client.layer(source.url, token, refresh=True)
     _need(info.field_types, source, NEEDED_LIST, "管理番号リストの表")
-    rows = client.query_all(source.url, visible_where(source, user, teams), token, geometry=False, limit=LIMIT, cancelled=cancelled)
+    link = next((x for x in name_links.links_at(source.url) if x.id in info.field_types), None)
+    where = visible_where(source, user, teams, name_links.ids_of(client, link, teams, token) if link is not None else ())
+    rows = client.query_all(source.url, where, token, geometry=False, limit=LIMIT, cancelled=cancelled)
     lists = [x for x in (list_of(r.get("attributes") or {}, source.fields, info.object_id_field) for r in rows) if x is not None]
     lists = [x for x in lists if x.seen_by(user, teams)]
     by_list: dict[str, list[_Item]] = {}

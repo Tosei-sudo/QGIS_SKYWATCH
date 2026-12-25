@@ -34,7 +34,7 @@ DEFAULT_REQUEST_FIELDS: dict[str, str] = {
     "cloudNoGo": "CLOUD_NO_GO", "timesMin": "TIMES_MIN", "timesMax": "TIMES_MAX", "timesGap": "TIMES_GAP", "systems": "SYSTEMS",
     "shapeKind": "SHAPE_KIND", "namedAreaId": "NAMED_AREA_ID", "areaFollow": "AREA_FOLLOW",
     "requester": "REQUESTER", "note": "NOTE", "created": "CREATED_AT", "updated": "UPDATED_AT",
-    "approvedBy": "APPROVED_BY", "approvedAt": "APPROVED_AT",
+    "approvedBy": "APPROVED_BY", "approvedAt": "APPROVED_AT", "groupId": "TEAM_ID",
 }
 DEFAULT_HISTORY_FIELDS: dict[str, str] = {
     "runId": "RUN_ID", "runDate": "RUN_DATE", "day": "TARGET_DAY", "targetDate": "TARGET_DATE", "requestId": "REQ_ID",
@@ -43,7 +43,7 @@ DEFAULT_HISTORY_FIELDS: dict[str, str] = {
     "reason": "REASON", "file": "OUTPUT_FILE", "captured": "CAPTURED", "imageId": "IMAGE_ID", "boostDone": "BOOST_DONE",
     "adoption": "ADOPTION", "adoptionReason": "ADOPTION_REASON", "plannedAt": "PLANNED_AT", "externalId": "EXTERNAL_ID",
     "adoptionSource": "ADOPTION_SOURCE", "mergedInto": "MERGED_INTO", "shotId": "SHOT_ID", "occurrence": "OCCURRENCE",
-    "linkId": "LINK_ID", "part": "PART_NO", "namedAreaId": "NAMED_AREA_ID",
+    "linkId": "LINK_ID", "part": "PART_NO", "namedAreaId": "NAMED_AREA_ID", "groupId": "TEAM_ID",
 }
 #: The shot layer's names (TBL_REQUEST_SHOT: one row a row of a file, its polygon the outline of the scenes taken).
 DEFAULT_SHOT_FIELDS: dict[str, str] = {
@@ -53,7 +53,7 @@ DEFAULT_SHOT_FIELDS: dict[str, str] = {
     "requestId": "REQ_ID", "requestIds": "REQ_IDS", "names": "REQ_NAMES", "count": "REQ_COUNT", "file": "OUTPUT_FILE",
     "sensor": "SENSOR", "mode": "SENSOR_MODE", "captured": "CAPTURED", "imageId": "IMAGE_ID",
     "uncounted": "UNCOUNTED_SCENES", "uncountedReason": "UNCOUNTED_REASON",
-    "useStart": "USE_START", "useEnd": "USE_END", "passId": "PASS_ID", "team": "REQUEST_GROUP",
+    "useStart": "USE_START", "useEnd": "USE_END", "passId": "PASS_ID", "team": "REQUEST_GROUP", "teamId": "TEAM_ID",
 }
 #: The yearly quotas' names (TBL_IMAGING_QUOTA: one row a sensor, or a mode of it; core/request/quota.py).
 DEFAULT_QUOTA_FIELDS: dict[str, str] = {
@@ -63,11 +63,13 @@ DEFAULT_QUOTA_FIELDS: dict[str, str] = {
 #: The teams' shares of a quota's year (TBL_QUOTA_SHARE: one row a quota × year × team; core/request/quota.py, 2026-12-19).
 DEFAULT_QUOTA_SHARE_FIELDS: dict[str, str] = {
     "sensor": "SENSOR", "mode": "SENSOR_MODE", "yearStart": "YEAR_START", "team": "REQUEST_GROUP", "share": "SHARE_SCENES", "note": "NOTE",
+    "teamId": "TEAM_ID",
 }
 #: The log of the shares set and moved (TBL_QUOTA_SHARE_LOG: one row an action, only added).
 DEFAULT_QUOTA_LOG_FIELDS: dict[str, str] = {
     "id": "LOG_ID", "sensor": "SENSOR", "mode": "SENSOR_MODE", "yearStart": "YEAR_START", "action": "ACTION", "fromTeam": "FROM_GROUP",
     "toTeam": "TO_GROUP", "scenes": "SCENES", "shares": "SHARES", "reason": "REASON", "actor": "ACTOR", "at": "ACTED_AT",
+    "fromTeamId": "FROM_TEAM_ID", "toTeamId": "TO_TEAM_ID",
 }
 #: The changes of the requests' areas made to follow their areas (TBL_REQUEST_AREA_CHANGE, core/request/area_follow.py;
 #: the row's shape is the request's area before the change).
@@ -77,7 +79,7 @@ DEFAULT_AREA_CHANGE_FIELDS: dict[str, str] = {
 #: The log of 申請・承認 (TBL_REQUEST_APPROVAL, core/request/approval.py): one row an action on a request.
 DEFAULT_APPROVAL_FIELDS: dict[str, str] = {
     "id": "APPROVAL_ID", "requestId": "REQ_ID", "name": "REQ_NAME", "group": "REQUEST_GROUP", "action": "ACTION",
-    "actor": "ACTOR", "at": "ACTED_AT", "note": "NOTE", "changes": "CHANGES",
+    "actor": "ACTOR", "at": "ACTED_AT", "note": "NOTE", "changes": "CHANGES", "groupId": "TEAM_ID",
 }
 #: The history's 採否 (the system's own answer to what was handed out; core/request/adoption.py).
 ADOPTION_ROLES = ("adoption", "adoptionReason", "plannedAt", "externalId", "adoptionSource")

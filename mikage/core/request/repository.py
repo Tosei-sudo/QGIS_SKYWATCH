@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Callable, Optional, Sequence
 
+from .. import name_links
 from ..esri import EsriClient
 from ..plan.api import NO_NAMES, SatelliteNames
 from .approval import add_records, load_records
@@ -19,7 +20,7 @@ from .bulk import apply_change
 from .covered import read_covered
 from .follow import follow_and_save, save_marked, with_settled_times
 from .geometry import read_last_looks
-from .groups import delete_groups, group_counts, load_groups, read_groups, rename_parents, rename_requests, save_group, save_orders
+from .groups import delete_groups, group_counts, load_groups, read_groups, save_group, save_orders
 from .linking import links_of
 from .quota import read_quota_data
 from .store import (
@@ -72,8 +73,8 @@ class RequestRepository:
     def save_group(self, group: RequestGroup) -> RequestGroup:
         return save_group(self.client, self.store.groups, self.store.group_fields, group, self.token)
 
-    def rename_parents(self, old: str, new: str) -> int:
-        return rename_parents(self.client, self.store.groups, self.store.group_fields, old, new, self.token)
+    def rename_group(self, old: str, new: str) -> tuple[dict[str, int], list[str]]:
+        return name_links.rename(self.client, self.store.groups, (old,), (new,), self.token)
 
     def save_group_orders(self, groups: Sequence[RequestGroup]) -> tuple[int, list[str]]:
         return save_orders(self.client, self.store.groups, self.store.group_fields, groups, self.token)
@@ -83,9 +84,6 @@ class RequestRepository:
 
     def group_counts(self, cancelled=None) -> dict[str, int]:
         return group_counts(self.client, self.store, self.token, cancelled)
-
-    def rename_requests(self, old: str, new: str, now: Callable[[], float], canceled: Callable[[], bool] = lambda: False) -> BulkResult:
-        return rename_requests(self.client, self.store, self.token, old, new, now, canceled)
 
     def waiting_ids(self) -> set[str]:
         return waiting_ids(self.client, self.store)
