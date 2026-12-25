@@ -2808,14 +2808,14 @@ const DEFAULT_CONFIDENCE = ROWS("defaultConfidence", "確度の初期値", [
 /** 通報の項目（formats[].fields・columns）の選べる項目。 */
 const alertSourceList = () => [...new Set([...K.alertSources, ...K.alertListSources, ...K.alertPlaceSources, ...K.alertObjectSources.map((o) => o + ".属性名")])];
 const ALERT_FIELD_COLS = [
-  L("source", "項目", { single: true, list: alertSourceList, ph: "kind・lat, lon", w: 150, help: "複数はカンマ区切り（つなぐ文字は詳しくの join）" }),
+  L("source", "項目", { single: true, list: alertSourceList, ph: "kind・lat, lon", w: 150, ownCheck: true, help: "複数はカンマ区切り（つなぐ文字は詳しくの join）" }),
   T("text", "固定の文字", { help: "項目を空けた行だけ" }), T("format", "書式", { ph: "%Y/%m/%d・dms", help: "日時（%Y/%m/%d %H:%M）か緯度経度（dms・dm）" }),
   N("digits", "桁", { min: 0, max: 12, help: "小数の桁数" }), N("level", "段", { help: "分類の段（1 が大分類、-1 がいちばん下）" })];
 const ALERT_FIELD_MORE = [
   T("prefix", "前に付ける（prefix）"), T("suffix", "後に付ける（suffix）"), T("empty", "空のときの文字（empty）"),
   B("omitEmpty", "空なら前後の区切りごと省く（omitEmpty）"), T("join", "複数の値をつなぐ文字（join）", { ph: "、" }),
-  L("fallback", "空のときの代わりの項目（fallback）", { single: true, list: alertSourceList, ph: "lat, lon" }),
-  M("map", "値の読み替え（map）", { keyHelp: "元の値", valueHelp: "書く値" }), L("placeKinds", "地名の種類（placeKinds）", { ph: "港, 飛行場" }),
+  L("fallback", "空のときの代わりの項目（fallback）", { single: true, list: alertSourceList, ph: "lat, lon", ownCheck: true }),
+  M("map", "値の読み替え（map）", { keyHelp: "元の値", valueHelp: "書く値" }), L("placeKinds", "地名の種類（placeKinds）", { single: true, ph: "港, 飛行場", ownCheck: true }),
   N("nearKm", "近傍の限度 km（nearKm）", { min: 0, max: K.alertNearMaxKm, ph: "5", help: "地名の項目だけ。記録を含む地域がないとき、この距離までのいちばん近い地域を使う（外形からの距離）。空なら含む地域だけ" }),
   T("timeZone", "タイムゾーン（timeZone）", { ph: "Asia/Tokyo・UTC" })];
 /** 諸元の項目（specFields と分類ごとの fields）の欄。off: 分類・個体で上の項目を外す。 */
@@ -3452,7 +3452,7 @@ const SPEC = [
         T("folder", "送り先フォルダ", { ph: "\\\\fileserver\\audit\\{yyyy}{mm}", help: "共有フォルダなど。{user}・{computer}・{yyyy}・{mm}・{dd} で分けられる。なしでこの PC だけ" }),
         N("sendMinutes", "送る間隔（分）", { min: 1, ph: "10", help: "QGIS を閉じるときにも送る（1 秒以内に送れたとき）" }),
         S("format", "形式", K.auditFormats.map((f) => [f, f === "jsonl" ? "JSON Lines（既定）" : "CSV"])),
-        S("encoding", "文字コード", K.encodings, { ph: "jsonl は utf-8、csv は utf-8-sig" }),
+        S("encoding", "文字コード", K.encodings, { ph: "jsonl は utf-8、csv は utf-8-sig", emptyOk: true }),
         L("events", "記録するもの", { help: "既定すべて: " + Object.entries(K.auditKinds).map(([k, v]) => `${k}（${v}）`).join("・") }),
         B("values", "書き込んだ属性の値も記録", { help: "既定 false（ID と件数・結果だけ）" }),
         N("keepDays", "この PC に残す日数", { min: 1, ph: "90", help: "送り終えたものだけ消す" }),
@@ -5678,7 +5678,7 @@ function checkField(f, obj, at, p) {
   else if (f.t === "bool" && typeof v !== "boolean") p.push(`${at}: true か false で指定`);
   else if (f.t === "select") {
     const opts = (typeof f.opts === "function" ? f.opts() : f.opts).map(opt).map(([x]) => x);
-    if (!(v === null && f.nullLabel) && !(v === false && f.falseLabel) && !opts.includes(v)) p.push(`${at}: ${opts.join("・")} のどれか`);
+    if (!(v === null && f.nullLabel) && !(v === false && f.falseLabel) && !(v === "" && f.emptyOk) && !opts.includes(v)) p.push(`${at}: ${opts.join("・")} のどれか`);
   } else if (f.t === "roles") {
     if (!isObj(v)) { p.push(`${at}: { 役割: 属性名 } で指定`); return; }
     for (const [role, name] of Object.entries(v)) for (const n of Array.isArray(name) ? name : [name]) if (typeof n !== "string" || !ATTR.test(n)) p.push(`${at}.${role}: 属性名は英数字と _`);
@@ -5737,7 +5737,8 @@ function checkField(f, obj, at, p) {
   } else if (f.t === "noData") {
     if (!fits(f, v)) p.push(`${at}: 数・数の配列・{ "auto": false, "values": [0] } のどれか`);
   } else if (f.t === "list") {
-    if (!fits(f, v)) p.push(`${at}: ` + (f.numbers ? "数" : "文字列") + "の配列で指定");
+    // ownCheck: 項目の確認（checkAlertField など）が { source, … } の形まで見る。
+    if (!f.ownCheck && !fits(f, v)) p.push(`${at}: ` + (f.numbers ? "数" : "文字列") + "の配列で指定");
   } else if (f.t === "object") {
     if (v === false && f.allowFalse) return;
     if (typeof v === "number" && f.shorthand) return;
