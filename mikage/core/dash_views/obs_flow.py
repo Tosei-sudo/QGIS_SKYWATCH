@@ -248,18 +248,21 @@ def look_of(f: Facts, shown: list[int], read: Optional[tuple], rule) -> tuple:
     coarse): (black, white, ops, mode), as 画像補正's renderer: 8-bit bands as they are and its DRA from their
     histogram; others stretched (the rule's DRA, else 2 to 98 %). The rule's correction, else that stretch.
     """
-    from ..enhance.api import Pipeline, compute_raster_stretch, count_pixels, resolve_ops, sample_raster_histogram, stretch_to_rgba
+    from ..enhance.api import (
+        Pipeline, compute_raster_stretch, count_pixels, resolve_ops, sample_raster_histogram, stretch_to_rgba, without_border,
+    )
 
     n = len(shown)
+    seen = without_border(*read) if read else None
     mode = "gray" if n == 1 else "rgb"
     ops = list(rule.pipeline.ops) if rule is not None and rule.pipeline is not None else [dict(CHIP_STRETCH)]
     dra = Pipeline(ops).get("autoStretch")
     if all(f.types[b] == "Byte" for b in shown):
         black, white = [0.0] * n, [255.0] * n
         if dra:
-            ops = resolve_ops(ops, count_pixels(stretch_to_rgba(read[0], read[1], black, white), mode) if read else None)
+            ops = resolve_ops(ops, count_pixels(stretch_to_rgba(read[0], seen, black, white), mode) if read else None)
     else:
-        stats = sample_raster_histogram(*read) if read else None
+        stats = sample_raster_histogram(read[0], seen) if read else None
         stretch = compute_raster_stretch(stats, dra or CHIP_STRETCH) if stats else None
         black, white = (stretch["black"], stretch["white"]) if stretch else ([0.0] * n, [1.0] * n)
         ops = [op for op in ops if op["op"] != "autoStretch"]

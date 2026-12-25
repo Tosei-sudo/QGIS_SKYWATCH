@@ -10,7 +10,7 @@ import pytest
 
 from mikage.core.enhance import OP_INFO, PRESETS, Pipeline, normalize_op, process
 from mikage.core.enhance.pipeline import enhance_of
-from mikage.core.enhance.raster import compute_raster_stretch, sample_raster_histogram, stretch_to_rgba, valid_mask, without_fill
+from mikage.core.enhance.raster import compute_raster_stretch, sample_raster_histogram, stretch_to_rgba, valid_mask, without_border, without_fill
 from mikage.core.enhance.srgb import SRGB_TO_LINEAR, quantize
 from mikage.core.enhance.stats import count_pixels, resolve_ops
 
@@ -124,6 +124,72 @@ def test_a_border_of_one_value_is_left_out_of_the_range():
     a[0, :10] = np.arange(10) + 1000
     assert without_fill([a], valid) is None  # (a few stray pixels)
     assert without_fill([a], np.zeros(a.shape, dtype=bool)) is None
+
+
+def sar_db(size=1600, fill=-9999.0, turned=0.2, beside=0):
+    """
+    A SAR image in dB turned in its north-up box, `fill` around it not declared as no data, and that averaged 8 × 8 as a
+    pyramid's level is: (the level, where it is the image alone, where it holds any of it).
+    """
+    y, x = np.mgrid[0:size, 0:size] - size / 2
+    inside = (abs(x * np.cos(turned) + y * np.sin(turned)) < size * 0.4) & (abs(y * np.cos(turned) - x * np.sin(turned)) < size * 0.4)
+    power = np.random.default_rng(3).exponential(np.where(x < 0, 0.004, 0.08))
+    a = np.where(inside, 10 * np.log10(power + 1e-6), fill)
+    mean = lambda v: v.reshape(size // 8, 8, size // 8, 8).mean(axis=(1, 3))  # noqa: E731
+    share = mean(inside.astype(np.float64))
+    return mean(a).astype(np.float32), share == 1, share > 0
+
+
+@pytest.mark.parametrize("fill", [-9999.0, -999.0, -3.4028234663852886e38, 65535.0])
+@pytest.mark.parametrize("method", ["percentClip", "minMax", "standardDeviation"])
+def test_a_border_and_the_pixels_a_pyramid_mixed_with_it_are_left_out(fill, method):
+    a, image, some = sar_db(fill=fill)
+    valid = np.ones(a.shape, dtype=bool)
+    assert 0.005 < (some & ~image).mean() < 0.02  # (more than DRA leaves out: with them the image was white)
+    seen = without_border([a], valid)
+    assert not (seen & ~image).any() and (seen & image).sum() > 0.9 * image.sum()
+    s = compute_raster_stretch(sample_raster_histogram([a], seen), {"method": method})
+    assert -60 < s["black"][0] < -20 and -15 < s["white"][0] < 5
+    # Three bands are left out together.
+    assert (without_border([a, a, a], valid) == seen).all()
+
+
+def test_a_border_thinner_than_a_pyramid_s_pixel_is_left_out():
+    a, _image, _some = sar_db(fill=-15.0)
+    a[0] = a[:, 0] = a[0] * 0.8 - 9999 * 0.2  # (two of the ten rows and columns)
+    seen = without_border([a], np.ones(a.shape, dtype=bool))
+    assert not seen[0].any() and not seen[:, 0].any() and seen[1:, 1:].all()
+
+
+def test_what_is_not_a_border_stays():
+    rng = np.random.default_rng(4)
+    valid = np.ones((200, 200), dtype=bool)
+    # Dark pixels all over calm water, and bright targets (saturated) as large as they may be.
+    sea = np.where(rng.random(valid.shape) < 0.3, 0, rng.integers(1, 60, valid.shape)).astype(np.uint8)
+    assert without_border([sea], valid).mean() > 0.99
+    city = rng.gamma(2, 60, valid.shape).clip(0, 255).astype(np.uint8)
+    city[50:60, 50:60] = 255
+    assert without_border([city], valid)[50:60, 50:60].all()
+    # Classes and masks.
+    classes = np.repeat(np.repeat(rng.integers(0, 5, (10, 10)), 20, 0), 20, 1).astype(np.uint8)
+    assert without_border([classes], valid).all()
+    # What the file says is no data already, one colour, nothing at all, and several images' pixels in one row.
+    for a, v in ((sea, ~valid), (np.zeros_like(sea), valid), (sea[:1], valid[:1])):
+        assert (without_border([a], v) == v).all()
+
+
+def test_the_border_does_not_brighten_the_little_image_in_view():
+    """Standard deviation: 0 over most of the view made half of the image white."""
+    a = np.zeros((200, 200), dtype=np.uint16)
+    a[:, 175:] = np.random.default_rng(6).rayleigh(500, (200, 25)) + 1
+    valid = np.ones(a.shape, dtype=bool)
+
+    def white_share(seen):
+        s = compute_raster_stretch(sample_raster_histogram([a], seen), {"method": "standardDeviation"})
+        return (stretch_to_rgba([a], valid, s["black"], s["white"])[:, 175:, 0] >= 250).mean()
+
+    assert white_share(valid) > 0.3 and white_share(without_border([a], valid)) < 0.05
+
 
 def test_image_rules_by_file_name():
     from mikage.core.enhance.rules import file_name_of, image_rule_for, image_rules_of, resolve_bands

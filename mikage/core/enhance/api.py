@@ -22,7 +22,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .process import channel_tables, process
     from .raster import (
         code_table, compute_raster_stretch, look_up, RasterHistogram, sample_raster_histogram, stretch_to_rgba, to_codes,
-        valid_mask, without_fill,
+        valid_mask, without_border, without_fill,
     )
     from .rules import image_rule_for, resolve_bands
     from .stats import count_pixels, resolve_ops
@@ -36,5 +36,5 @@ __all__ = [
     "is_identity_curve", "look_up", "METHODS", "normalize_curve", "OP_INFO", "pan_sharpen", "PanSharpenModel", "pick_pan",
     "Pipeline", "PRESET_NAMES", "PRESETS", "process", "RasterHistogram", "recolor", "resize_classes", "resolve_bands",
     "resolve_ops", "sample_raster_histogram", "set_bound", "stretch_to_rgba", "to_codes", "valid_mask", "valid_pixels",
-    "without_fill",
+    "without_border", "without_fill",
 ]

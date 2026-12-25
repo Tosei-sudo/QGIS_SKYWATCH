@@ -71,7 +71,7 @@ from ..core.enhance.api import Pipeline
 from ..core.enhance.api import channel_tables, process
 from ..core.enhance.api import (
     RasterHistogram, code_table, compute_raster_stretch, look_up, sample_raster_histogram, stretch_to_rgba, to_codes,
-    valid_mask, without_fill,
+    valid_mask, without_border, without_fill,
 )
 from ..core.enhance.api import count_pixels, resolve_ops
 from . import coarser_level, lagrange, raster_block, reconnect, smooth_read, strips
@@ -342,10 +342,11 @@ def share_members(key: str) -> list:
 
 
 def _flat(reads: list) -> Optional[tuple]:
-    """Several reads (bands, valid) as one 1×N read."""
+    """Several reads (bands, valid) as one 1×N read, each without its image's border (told by the pixels beside: before)."""
     reads = [r for r in reads if r is not None and r[1].any()]
     if not reads:
         return None
+    reads = [(bands, without_border(bands, valid)) for bands, valid in reads]
     n = len(reads[0][0])
     bands = [np.concatenate([np.asarray(r[0][c]).ravel() for r in reads]).reshape(1, -1) for c in range(n)]
     valid = np.concatenate([r[1].ravel() for r in reads]).reshape(1, -1)
@@ -429,11 +430,12 @@ def _statistics(read: Optional[tuple], eight: bool, options: Optional[dict], who
     """
     The statistics of what was read (bands, valid): a histogram of 8-bit codes (`eight`), or the raw stretch; None when
     there is no range to take from it: off the image, no data, one value (nearly) everywhere (without_fill; the `whole`
-    image's stretch is then that value's).
+    image's stretch is then that value's). A border the file does not declare is not the image (without_border).
     """
     if read is None or not read[1].any():
         return None
     bands, valid = read
+    valid = without_border(bands, valid)
     seen = without_fill(bands, valid)
     if seen is None:
         if not whole:
