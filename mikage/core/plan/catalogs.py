@@ -4,7 +4,9 @@ from __future__ import annotations
 from typing import Callable, Optional, Sequence
 
 from ..esri import EsriClient
-from .modes import SensorCatalogConfig, SensorMode, sensor_mode_of
+from .modes import (
+    link_problems, mode_link_of, ModeLink, SensorCatalogConfig, SensorMode, sensor_mode_of, with_modes,
+)
 from .satellites import SatelliteCatalogConfig, SatelliteSpec, satellite_of
 
 
@@ -45,3 +47,28 @@ def load_sensor_modes(client: EsriClient, catalogs: Sequence[SensorCatalogConfig
             if mode:
                 modes.append(mode)
     return modes, problems
+
+
+def load_mode_links(client: EsriClient, source, cancelled: Optional[Callable[[], bool]] = None) -> list[ModeLink]:
+    """The links of satellites and modes (`source`: `satelliteModes`; None: none)."""
+    if source is None:
+        return []
+    rows = client.query_all(source.url, source.where or "1=1", geometry=False, cancelled=cancelled)
+    links = (mode_link_of(row.get("attributes") or {}, source.fields) for row in rows)
+    return [link for link in links if link is not None]
+
+
+def load_with_modes(client: EsriClient, sats: Sequence[SatelliteSpec], catalogs: Sequence[SensorCatalogConfig], source=None,
+                    cancelled: Optional[Callable[[], bool]] = None) -> tuple[list[SatelliteSpec], list[str]]:
+    """
+    `sats` listed once per imaging mode (modes.with_modes): the modes of `catalogs` (`sensorCatalogs`) and the
+    links of `source` (`satelliteModes`), read now; and what could not be read.
+    """
+    modes, problems = load_sensor_modes(client, catalogs, cancelled)
+    links: list[ModeLink] = []
+    try:
+        links = load_mode_links(client, source, cancelled)
+        problems += link_problems(modes, links) if modes else []
+    except Exception as error:  # noqa: BLE001 (reported; the satellites have their sensors' modes, as without links)
+        problems.append(f"衛星とモードの紐付けの取得に失敗: {error}")
+    return with_modes(list(sats), modes, links), problems

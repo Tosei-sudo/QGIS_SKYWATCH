@@ -174,7 +174,8 @@ class SatelliteSpec:
     #: Its 機密区分 (classification.join; tsudo 2026-12-24 「衛星にも機密区分を追加」, 「衛星の情報だけ」: what shows or writes out
     #: its passes and plans is raised by it, its images and their records are not); "": its table's.
     level: str = ""
-    #: 衛星 ID (SAT_ID, SAT-000001: never changed nor used again), what the other tables name it by; "" when it has none.
+    #: Its 衛星 ID (SAT_ID, 「SAT-000001」: never changed or used again, TLE or not), which the links to its modes
+    #: name it by (`satelliteModes`, modes.ModeLink); "": none.
     satId: str = ""
 
     @property

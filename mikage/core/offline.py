@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import urlsplit
 
-from . import audit
+from . import audit, errors
 from .esri import BusyError, Transport, UnreachableError
 
 #: Reads that only timed out or met a 5xx (BusyError) within STRIKE_MS before a server is marked down.
@@ -73,6 +73,8 @@ CHECK = "check"
 _EDITS = re.compile(r"/(applyEdits|addFeatures|updateFeatures|deleteFeatures|calculate|append)/?$", re.IGNORECASE)
 #: Reads kept in the cache: layer / service information and queries.
 _READS = re.compile(r"(/(FeatureServer|MapServer)(/\d+)?|/query|/queryRelatedRecords)/?$", re.IGNORECASE)
+#: The service (and its layer) a request is for: `…/FeatureServer/0` of `…/FeatureServer/0/query`.
+_SERVICE = re.compile(r"^.*?/(?:Feature|Map|Image|GP|Geocode)Server(?:/\d+)?(?=/|$)", re.IGNORECASE)
 #: Form values left out of the cache key (they change between sessions but not the answer).
 _NOT_KEYED = {"token"}
 
@@ -94,6 +96,21 @@ def is_edit(url: str) -> bool:
 def is_cached_read(url: str) -> bool:
     path = url.split("?", 1)[0]
     return not is_edit(path) and bool(_READS.search(path))
+
+
+def probe_url(url: str) -> str:
+    """
+    What a server down is asked to see whether it answers again: the
+    information of the layer (or service) the failed request was for, not
+    that request's own operation. Asked without its form, a query is one
+    without criteria (the server refuses it, and its log fills with
+    「クエリ条件のない操作は許可されていません」 every probeSeconds: read there
+    as the reason of the outage, 2026-12-25) and applyEdits or
+    deleteFeatures an edit nobody made.
+    """
+    path = url.split("?", 1)[0].rstrip("/")
+    m = _SERVICE.match(path)
+    return m.group(0) if m else path
 
 
 def cache_key(url: str, form: dict) -> str:
@@ -178,8 +195,8 @@ class OfflineWork:
         #: being trimmed) never holds up the screens asking whether a server is down or what waits to be sent.
         self._cache_lock = threading.Lock()
         self._cache_db: Optional[sqlite3.Connection] = None
-        #: Servers down: host → (since when, the URL that failed, why).
-        self.down_hosts: dict[str, tuple[int, str, str]] = {}
+        #: Servers down: host → (since when, the URL that failed, why, the same with its detail for the log).
+        self.down_hosts: dict[str, tuple[int, str, str, str]] = {}
         #: Worked offline by choice (every server treated as down until switched back).
         self.forced = False
         #: Called (from any thread) when a server goes down or comes back, or the outbox changes.
@@ -310,14 +327,15 @@ class OfflineWork:
     def offline(self) -> bool:
         return self.down()
 
-    def mark_down(self, url: str, reason: str = "") -> None:
+    def mark_down(self, url: str, reason: str = "", detailed: str = "") -> None:
+        """The server of `url` is down: `reason` for the screen, `detailed` (the address, the HTTP status…) for the log."""
         if not self.enabled:
             return
         host = host_of(url)
         with self.lock:
             fresh = host not in self.down_hosts
             if fresh:
-                self.down_hosts[host] = (self.clock(), url, reason)
+                self.down_hosts[host] = (self.clock(), url, reason, detailed or reason)
         if fresh:
             self._changed()
 
@@ -351,9 +369,9 @@ class OfflineWork:
             self._changed()
 
     def probes(self) -> list[tuple[str, str]]:
-        """The servers down and a URL of each to ask whether it answers again."""
+        """The servers down and a URL of each to ask whether it answers again (probe_url)."""
         with self.lock:
-            return [(host, url) for host, (_since, url, _why) in self.down_hosts.items()]
+            return [(host, probe_url(url)) for host, (_since, url, _why, _detailed) in self.down_hosts.items()]
 
     def probe(self, send: Transport) -> list[str]:
         """
@@ -376,11 +394,16 @@ class OfflineWork:
     def since(self) -> Optional[int]:
         """Since when work has been offline (the first server down), None when online."""
         with self.lock:
-            return min((s for s, _u, _w in self.down_hosts.values()), default=None)
+            return min((s for s, _u, _w, _d in self.down_hosts.values()), default=None)
 
     def reasons(self) -> list[str]:
         with self.lock:
-            return [f"{host}（{why}）" if why else host for host, (_s, _u, why) in self.down_hosts.items()]
+            return [f"{host}（{why}）" if why else host for host, (_s, _u, why, _d) in self.down_hosts.items()]
+
+    def causes(self) -> dict[str, str]:
+        """The servers down and why, in full (for the log)."""
+        with self.lock:
+            return {host: detailed for host, (_s, _u, _w, detailed) in self.down_hosts.items()}
 
     # ---- the cache ------------------------------------------------------
 
@@ -544,7 +567,7 @@ class OfflineWork:
                 if not self.enabled:
                     raise
                 if not background and (not (read and isinstance(error, BusyError)) or self.strike(url)):
-                    self.mark_down(url, str(error))
+                    self.mark_down(url, str(error), errors.detailed(error))
                 kept = self.cached(url, form) if read else None
                 if kept is not None:
                     return kept[0]

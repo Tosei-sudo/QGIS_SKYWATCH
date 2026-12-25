@@ -7,7 +7,7 @@ or thrown away once it answers again, without saving over others' changes.
 from dataclasses import replace
 
 from mikage.core.config import parse_config
-from mikage.core.esri import BusyError, EsriClient, UnreachableError
+from mikage.core.esri import BusyError, EsriClient, EsriError, UnreachableError
 from mikage.core.gpkg import open_local
 from mikage.core.obs.book import ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.drafts import OutboxDrafts
@@ -15,10 +15,10 @@ from mikage.core.obs.model import ObservationVocabulary, observation_store_of
 from mikage.core.obs.offline_stores import OfflineObservationStore
 from mikage.core.obs.setup import store_sets
 from mikage.core.obs.stores import EsriObservationStore
-from mikage.core.offline import STRIKE_MS, OfflineWork, cache_key, host_of, is_edit
+from mikage.core.offline import STRIKE_MS, OfflineWork, cache_key, host_of, is_edit, probe_url
 from mikage.core.offline_upload import upload_all
 from mikage.core.request.store import delete_request, load_requests, request_store_of, save_request, waiting_ids
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import NO_CRITERIA, FakeEsri, FakeLayer
 from mikage.tests.test_obs import ALL, DATES, URL, day, obs
 from mikage.tests.test_request import LEDGER, request, server
 
@@ -72,6 +72,49 @@ def test_reads_come_from_the_cache_while_the_server_is_down(tmp_path):
     assert work.probe(switch) == [] and work.offline
     switch.down = False
     assert work.probe(switch) == [host_of(URL)] and not work.offline
+
+
+def test_a_server_down_is_asked_for_its_layer_not_a_query_without_criteria(tmp_path):
+    """
+    The check whether a server answers again asks the layer's information: the failed query (or edit) asked again
+    without its form was one without criteria, refused by the server and written in its log every 30 s (2026-12-25).
+    """
+    fake = obs_layer()
+    switch = Switch(fake)
+    work = OfflineWork(str(tmp_path / "offline.sqlite"))
+    client = client_of(work, switch)
+    for fail in (lambda: client.query_all(URL, "OBS_ID = 'x'"), lambda: client.apply_edits(URL, adds=[{"attributes": {"OBS_ID": "x"}}])):
+        client.layer(URL)
+        switch.down = True
+        try:
+            fail()
+            raise AssertionError("the server is down")
+        except UnreachableError:
+            pass
+        switch.down = False
+        fake.asked.clear()
+        assert work.offline and work.probe(switch) == [host_of(URL)] and not work.offline
+        assert fake.asked == [(URL, {"f": "json"})]
+    base = "https://gis.example.jp/arcgis/rest/services"
+    for asked, probed in ((f"{base}/M/FeatureServer/7/query", f"{base}/M/FeatureServer/7"), (f"{base}/M/FeatureServer/7/deleteFeatures/", f"{base}/M/FeatureServer/7"),
+                          (f"{base}/M/MapServer/3/query?token=a", f"{base}/M/MapServer/3"), (f"{base}/M/FeatureServer", f"{base}/M/FeatureServer"),
+                          (f"{base}/Dem/ImageServer/exportImage", f"{base}/Dem/ImageServer"), (f"{base}/Day/GPServer/DailyPlan/submitJob", f"{base}/Day/GPServer"),
+                          ("https://gis.example.jp/portal/sharing/rest/portals/self", "https://gis.example.jp/portal/sharing/rest/portals/self")):
+        assert probe_url(asked) == probed
+
+
+def test_a_request_the_server_refuses_is_not_an_outage(tmp_path):
+    """The server's answer 「クエリ条件のない操作は許可されていません」 (as any refusal) does not put MIKAGE offline."""
+    fake = obs_layer()
+    work = OfflineWork(str(tmp_path / "offline.sqlite"))
+    client = client_of(work, Switch(fake))
+    for _ in range(3):
+        try:
+            client.ask(f"{URL}/query", {"outFields": "*"})
+            raise AssertionError("a query without criteria is refused")
+        except EsriError as error:
+            assert not isinstance(error, UnreachableError) and error.code == "E104" and NO_CRITERIA in error.detail
+    assert not work.offline
 
 
 def test_one_slow_read_is_not_enough_to_work_offline(tmp_path):

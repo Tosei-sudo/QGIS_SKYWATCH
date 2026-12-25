@@ -237,7 +237,8 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "primary",
   "shotsPerPass",
   "minSunElevation",
-  "maxSquint"
+  "maxSquint",
+  "modeId"
  ],
  "sensorNumberRoles": [
   "maxOffNadir",
@@ -251,6 +252,12 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "resolution",
   "shotsPerPass"
  ],
+ "modeLinkFields": {
+  "id": "LINK_ID",
+  "satellite": "SAT_ID",
+  "mode": "MODE_ID",
+  "primary": "IS_DEFAULT"
+ },
  "aliasRoles": [
   "satellite",
   "alias",
@@ -331,7 +338,8 @@ const STORE_LOGIN = "mikage.satelliteEditor.login";
 /** 役割の見出し・単位・入力の候補（list は候補の datalist の名前）。 */
 const SAT_INFO = {
   name: { label: "衛星名", hint: "空なら TLE の名前" },
-  id: { label: "衛星 ID", hint: "NORAD 番号など。空なら衛星名" },
+  id: { label: "NORAD 番号", hint: "なければ衛星を見分ける番号。空なら衛星名" },
+  satId: { label: "衛星 ID", fixed: true, hint: "変わらない番号。自動で付く（TLE のない衛星にも）。モードの紐付けはこの番号で衛星を指す" },
   tle: { label: "TLE" }, tle1: { label: "TLE 1 行目" }, tle2: { label: "TLE 2 行目" },
   maxOffNadir: { label: "最大オフナディア角", unit: "度", num: true },
   minOffNadir: { label: "最小オフナディア角", unit: "度", num: true },
@@ -353,7 +361,6 @@ const SAT_INFO = {
   system: { label: "衛星システム", list: "systems", hint: "発注するシステム（requestExports の system）" },
   securityLevel: { label: "機密区分", hint: "この衛星の衛星パス・撮像計画の画面と書き出しに付く。画像と観測記録には付かない" },
   securityCategory: { label: "情報の種類", hint: "いくつでも。表の区分に付いた種類は外せない" },
-  satId: { label: "識別符号", hint: "SAT-000001。ほかの表がこの衛星を指す符号。変えない・使い回さない" },
 };
 const SENSOR_INFO = {
   sensor: { label: "センサー名", list: "sensors" },
@@ -373,6 +380,7 @@ const SENSOR_INFO = {
   leadTime: { label: "発注リードタイム", unit: "時間", num: true },
   resolution: { label: "分解能", unit: "m", num: true },
   primary: { label: "既定モード", bool: true, hint: "そのセンサーのふだんのモード（1 つだけ）" },
+  modeId: { label: "モード ID", fixed: true, hint: "変わらない番号。自動で付く。衛星との紐付けはこの番号でモードを指す" },
 };
 const ALIAS_INFO = {
   satellite: { label: "衛星名", list: "satNames", hint: "衛星カタログの名前か ID" },
@@ -396,7 +404,7 @@ const SAT_GROUPS = [
   ["機密区分", ["securityLevel", "securityCategory"]],
 ];
 const SENSOR_GROUPS = [
-  ["基本", ["sensor", "mode", "kind", "primary"]],
+  ["基本", ["sensor", "mode", "kind", "primary", "modeId"]],
   ["撮像の諸元", ["maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "maxSquint", "resolution"]],
   ["撮像の制約", ["scenesPerPass", "minInterval", "maxPerDay", "shotsPerPass", "leadTime", "minSunElevation"]],
 ];
@@ -713,7 +721,7 @@ function sourceOf(kind, entry, i, at, fields, problems) {
 /** 設定ファイルのうち、このツールが使う項目（config.py と同じ読み方）。 */
 function parseConfig(v) {
   const problems = [];
-  const out = { sats: [], sensors: [], inline: [], aliases: [], quotas: [], tracking: null, systems: [], timeZones: [], signIn: [], kinds: [], problems };
+  const out = { sats: [], sensors: [], inline: [], aliases: [], quotas: [], links: [], tracking: null, systems: [], timeZones: [], signIn: [], kinds: [], problems };
   if (!isObj(v)) { problems.push(badP("設定はオブジェクトで指定")); return out; }
   const listed = (key) => {
     if (!(key in v)) return [];
@@ -769,6 +777,19 @@ function parseConfig(v) {
       src.label = src.label || `衛星名の対応表 ${i + 1}`;
       out.aliases.push(src);
     });
+  }
+  // 衛星とモードの紐付け（satelliteModes: modes.py の satellite_modes_of。URL か { url, fields, where }）。
+  if (v.satelliteModes !== undefined && v.satelliteModes !== null) {
+    const e = typeof v.satelliteModes === "string" ? { url: v.satelliteModes } : v.satelliteModes, at = "satelliteModes";
+    if (!isObj(e) || typeof e.url !== "string" || !/^https?:\/\//i.test(e.url) || !LAYER_URL.test(e.url.split("?")[0])) problems.push(badP(`${at} は …/FeatureServer/64 のようなテーブルの URL で指定`));
+    else {
+      const fields = { ...PC.modeLinkFields, ...mappedFields(isObj(e.fields) ? e.fields : {}, Object.keys(PC.modeLinkFields), at, problems) };
+      const src = sourceOf("link", e, 0, at, fields, problems);
+      src.label = "衛星とモードの紐付け";
+      out.links.push(src);
+      if (out.sats.length && !out.sats.some((s) => s.fields.satId)) problems.push(warnP(`${at} には satelliteCatalogs の fields.satId（衛星 ID の属性）が必要`));
+      if (!out.sensors.some((s) => s.fields.modeId)) problems.push(warnP(`${at} には sensorCatalogs の fields.modeId（モード ID の属性）が必要`));
+    }
   }
   // 年間撮像上限（requestStores[].quotas: store.py の request_store_of）。台帳が同じテーブルを指せば 1 つ。
   const quotaUrls = new Set();
@@ -1026,7 +1047,7 @@ async function applyEdits(src, { adds = [], updates = [], deletes = [] }) {
 
 function signInRoots() {
   const roots = new Set();
-  if (S.cfg) for (const s of [...S.cfg.sats, ...S.cfg.sensors, ...S.cfg.aliases]) roots.add(serverRoot(s.url));
+  if (S.cfg) for (const s of allSources()) roots.add(serverRoot(s.url));
   return [...roots];
 }
 function signIn(root, reason, url) {
@@ -1115,12 +1136,15 @@ function showSignState() {
 
 const S = {
   cfg: null, fileName: "", loading: false,
-  sats: [], modes: [], aliases: [], quotas: [],
+  sats: [], modes: [], aliases: [], quotas: [], links: [],
   /** { kind: "sat", rec } | { kind: "new", src, start } | { kind: "orphans" } | null */
   sel: null,
   form: null,
   filter: "",
 };
+
+/** 設定ファイルにあるこのツールのテーブルすべて。 */
+const allSources = () => [...S.cfg.sats, ...S.cfg.sensors, ...S.cfg.links, ...S.cfg.aliases, ...S.cfg.quotas];
 
 async function openConfigText(src, name, remember = true) {
   if (S.form && S.form.dirty() && !(await discardChanges())) return;
@@ -1140,12 +1164,13 @@ async function loadAll(keep) {
   S.loading = true;
   renderSide();
   if (!keep) renderMain();
-  const all = [...S.cfg.sats, ...S.cfg.sensors, ...S.cfg.aliases, ...S.cfg.quotas];
+  const all = allSources();
   await Promise.all(all.map(loadSource));
   S.sats = S.cfg.sats.flatMap((s) => s.records);
   S.modes = S.cfg.sensors.flatMap((s) => s.records);
   S.aliases = S.cfg.aliases.flatMap((s) => s.records);
   S.quotas = S.cfg.quotas.flatMap((s) => s.records);
+  S.links = S.cfg.links.flatMap((s) => s.records);
   S.loading = false;
   relink();
   if (keep) S.sel = keep();
@@ -1193,12 +1218,14 @@ function satView(rec) {
   if (!name && tle) name = `NORAD ${tle.tle1.slice(2, 7).trim()}`;
   return {
     name, id: text(get(rec, "id")) || name, series: text(get(rec, "series")) || seriesOf(name),
-    sensor: text(get(rec, "sensor")), mode: text(get(rec, "mode")), kind: text(get(rec, "kind")),
+    sensor: text(get(rec, "sensor")), mode: text(get(rec, "mode")), kind: text(get(rec, "kind")), satId: text(get(rec, "satId")),
     tleText, tle, check: tleCheck(tleText),
   };
 }
 function modeSensor(m) { return text(attr(m.a, m.src.fields.sensor)); }
 function modeName(m) { return text(attr(m.a, m.src.fields.mode)); }
+function modeIdOf(m) { return m.src.fields.modeId ? text(attr(m.a, m.src.fields.modeId)) : ""; }
+const linkGet = (l, role) => attr(l.a, l.src.fields[role]);
 function aliasSat(r) { return text(attr(r.a, r.src.fields.satellite)); }
 function aliasText(r) { return text(attr(r.a, r.src.fields.alias)); }
 function aliasKind(r) { return r.src.fields.kind ? text(attr(r.a, r.src.fields.kind)) : ""; }
@@ -1231,6 +1258,8 @@ function modeKinds(v) {
 
 /** センサーモードのセンサー名（小文字）ごとの行。 */
 let byKey = new Map();
+/** モード ID（小文字）ごとの行。 */
+let byModeId = new Map();
 /** 衛星が使うセンサー: センサー名、なければシリーズ、なければ衛星名（modes.py の with_modes）。 */
 function sensorKeyOf(v, keys = byKey) {
   for (const k of [v.sensor, v.series, v.name].map(keyOf)) if (k && keys.has(k)) return k;
@@ -1240,10 +1269,18 @@ function relink() {
   byKey = new Map();
   for (const m of S.modes) { const k = keyOf(modeSensor(m)); if (k) (byKey.get(k) || byKey.set(k, []).get(k)).push(m); }
   for (const m of S.cfg ? S.cfg.inline : []) { const k = keyOf(m.sensor); if (k) (byKey.get(k) || byKey.set(k, []).get(k)).push({ inline: m }); }
+  byModeId = new Map();
+  for (const m of S.modes) { const k = keyOf(modeIdOf(m)); if (k && !byModeId.has(k)) byModeId.set(k, m); }
+  const linksOf = new Map();
+  for (const l of S.links) { const k = keyOf(linkGet(l, "satellite")); if (k) (linksOf.get(k) || linksOf.set(k, []).get(k)).push(l); }
   for (const r of S.sats) {
     r.v = satView(r);
-    r.v.sensorKey = sensorKeyOf(r.v);
-    r.v.modes = r.v.sensorKey ? byKey.get(r.v.sensorKey) : [];
+    // 紐付けの行がある衛星はその行のモードだけ（モードのない行は数えない）、ない衛星はセンサー名のモード全部（modes.py の with_modes）。
+    r.v.links = (r.v.satId && linksOf.get(keyOf(r.v.satId))) || [];
+    const own = new Set(r.v.links.map((l) => byModeId.get(keyOf(linkGet(l, "mode")))).filter(Boolean));
+    r.v.linked = own.size > 0;
+    r.v.sensorKey = r.v.linked ? null : sensorKeyOf(r.v);
+    r.v.modes = r.v.linked ? S.modes.filter((m) => own.has(m)) : r.v.sensorKey ? byKey.get(r.v.sensorKey) : [];
     const names = new Set([plain(r.v.name), plain(r.v.id)].filter(Boolean));
     r.v.aliases = S.aliases.filter((a) => names.has(plain(aliasSat(a))));
     r.v.quotas = quotasOf(r.v);
@@ -1253,6 +1290,18 @@ function relink() {
 function sensorShown(v) {
   const t = v.modes.find((m) => !m.inline), f = v.modes.find((m) => m.inline);
   return t ? modeSensor(t) : f ? f.inline.sensor : v.sensorKey || "";
+}
+/** そのモードの行を使う衛星（紐付けでもセンサー名でも。rec 以外）。 */
+const modeUsers = (m, except) => S.sats.filter((r) => r !== except && r.v.modes.includes(m));
+/** 衛星の名前の並び（モードごとに行を分けた衛星は 1 つに）。 */
+const satNames = (recs) => [...new Set(recs.map((r) => r.v.name))].join("・");
+/** 同じ衛星の行（モードごとに分けた行も。satellites.py の platform_key: 同じカタログの同じ番号）。 */
+const rowsOfSat = (rec) => { const v = rec.v || satView(rec); return S.sats.filter((r) => r.src === rec.src && keyOf(r.v.id) === keyOf(v.id)); };
+/** この衛星のふだんのモード: 紐付けの行の既定、なければモードの既定、なければはじめのモード。 */
+function usualMode(v) {
+  const marked = v.linked ? v.links.find((l) => yes(linkGet(l, "primary")) && byModeId.has(keyOf(linkGet(l, "mode")))) : null;
+  if (marked) return byModeId.get(keyOf(linkGet(marked, "mode")));
+  return v.modes.find((m) => !m.inline && m.src.fields.primary && yes(attr(m.a, m.src.fields.primary))) || v.modes[0] || null;
 }
 /** そのセンサー名を使う衛星（rec 以外）。 */
 const sensorUsers = (key, except) => S.sats.filter((r) => r !== except && r.v.sensorKey === key);
@@ -1407,7 +1456,7 @@ function fieldInput(src, f, value, opt = {}) {
     };
   }
   initial = current();
-  if (f.editable === false) input.disabled = true;
+  if (f.editable === false || opt.fixed) input.disabled = true;
   if (opt.placeholder && "placeholder" in input) input.placeholder = opt.placeholder;
   if (opt.list) input.setAttribute("list", `list-${opt.list}`);
   const err = el("div", { class: "err" });
@@ -1504,7 +1553,7 @@ function renderSide() {
     return words.every((w) => hay.includes(w));
   };
   const orphans = orphanRows();
-  const n = orphans.modes.length + orphans.aliases.length + orphans.quotas.length;
+  const n = orphans.modes.length + orphans.links.length + orphans.aliases.length + orphans.quotas.length;
   $("btnOrphans").textContent = n ? `つながりのない行（${n}）` : "つながりのない行";
   $("btnOrphans").classList.toggle("current", Boolean(S.sel && S.sel.kind === "orphans"));
   for (const src of S.cfg.sats) {
@@ -1525,7 +1574,7 @@ function satItem(r) {
   const v = r.v;
   const tags = [];
   const nModes = v.modes.length;
-  if (nModes) tags.push(el("span", { class: "tag on", text: `モード ${nModes}` }));
+  if (nModes) tags.push(el("span", { class: "tag on", text: `モード ${nModes}${v.linked ? "（紐付け）" : ""}` }));
   if (v.aliases.length) tags.push(el("span", { class: "tag on", text: `別名 ${v.aliases.reduce((s, a) => s + aliasesOf(aliasText(a)).length, 0)}` }));
   if (v.quotas.length) tags.push(el("span", { class: "tag on", text: `年間上限 ${v.quotas.length}` }));
   if (v.check.empty) tags.push(el("span", { class: "tag bad", text: "TLE なし" }));
@@ -1561,7 +1610,7 @@ function renderMain() {
   const page = el("div", { class: "page" });
   main.append(page);
   if (!S.cfg) return page.append(welcome());
-  const all = [...S.cfg.sats, ...S.cfg.sensors, ...S.cfg.aliases, ...S.cfg.quotas];
+  const all = allSources();
   if (S.loading) return page.append(el("p", { class: "empty spin", text: "テーブルを読み込み中" }));
   if (!S.sel) return page.append(overview(all));
   if (S.sel.kind === "sat") return page.append(...satPage(S.sel.rec));
@@ -1572,7 +1621,7 @@ function welcome() {
   const last = (() => { try { return JSON.parse(store.get(STORE_LAST) || "null"); } catch (e) { return null; } })();
   return el("div", {},
     el("h2", { class: "title", text: "衛星・センサー・別名をテーブルの上で直す" }),
-    el("p", { class: "help", text: "プラグインの設定ファイル（config.json）の satelliteCatalogs・sensorCatalogs・satelliteAliases のテーブルを読み、衛星ごとにセンサーモードと別名をまとめて編集する。書き込みはすぐ ArcGIS のテーブルに入る（プラグインは次に読んだときから使う）。" }),
+    el("p", { class: "help", text: "プラグインの設定ファイル（config.json）の satelliteCatalogs・sensorCatalogs・satelliteAliases のテーブルを読み、衛星ごとにセンサーモードと別名をまとめて編集する。同じモードを何機かで使うなら、satelliteModes（衛星とモードの紐付け）で 1 行にまとめられる。書き込みはすぐ ArcGIS のテーブルに入る（プラグインは次に読んだときから使う）。" }),
     el("ol", { class: "steps" },
       el("li", {}, "右上の「設定ファイルを開く…」でプラグインの設定ファイルを選ぶ（ここに落としてもよい）"),
       el("li", {}, "サインインを求められたら、ポータル（サーバー）のアカウントで入る"),
@@ -1589,13 +1638,18 @@ function overview(all) {
   if (cfgProblems.length) box.append(el("div", { class: `box ${cfgProblems.some((p) => p.level === "bad") ? "bad" : "warn"}` }, el("b", { text: "設定ファイル" }), el("ul", {}, cfgProblems.map((p) => el("li", { text: p.text })))));
   for (const src of all) { const p = srcProblems(src); if (p) box.append(p); }
   const rows = all.map((src) => el("tr", {},
-    el("td", { text: { sat: "衛星", sensor: "センサーモード", alias: "別名", quota: "年間撮像上限" }[src.kind] }),
+    el("td", { text: { sat: "衛星", sensor: "センサーモード", link: "モードの紐付け", alias: "別名", quota: "年間撮像上限" }[src.kind] }),
     el("td", { text: src.label }),
     el("td", { text: src.error ? "読み込めない" : `${src.records.length} 行${src.where ? `（where に合うのは ${src.records.filter((r) => !r.out).length}）` : ""}` }),
     el("td", {}, el("code", { text: src.shownUrl }))));
   if (S.cfg.inline.length) rows.push(el("tr", {}, el("td", { text: "センサーモード" }), el("td", { text: "設定ファイルに書かれたモード" }), el("td", { text: `${S.cfg.inline.length} 行（ここでは直せない）` }), el("td", { text: "sensorCatalogs[].sensors" })));
   box.append(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: "テーブル" })),
     el("div", { class: "body" }, el("table", { class: "list" }, el("tr", {}, ["種類", "名前", "行", "URL"].map((t) => el("th", { text: t }))), rows))));
+  const twins = linkTable() ? twinGroups() : [];
+  if (twins.length) box.append(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: `同じ中身のモード（${twins.length}）` }), el("span", { class: "sub", text: "1 行にまとめて衛星と紐付けると、性能を直すのが 1 か所で済む" })),
+    el("div", { class: "body" }, el("table", { class: "list" }, el("tr", {}, ["モード", "諸元", "センサー", "使う衛星"].map((x) => el("th", { text: x }))),
+      twins.map((g) => el("tr", {}, el("td", { text: modeName(g[0]) }), el("td", { text: modeFacts(g[0]) }), el("td", { text: g.map(modeSensor).join("・") }), el("td", { text: satNames(g.flatMap((m) => modeUsers(m))) || "なし" })))),
+    el("div", { class: "bar" }, el("button", { type: "button", text: "1 行にまとめる…", onclick: () => mergeModes(null, twins) })))));
   const t = S.cfg.tracking;
   box.append(el("p", { class: "note", text: t.enabled ? `作成者・更新者: ${Object.values(t.fields).filter(Boolean).join("・")}（テーブルにある属性だけ書く）${t.user ? `。名前は設定ファイルの「${t.user}」` : "。名前は右上の「作業者」"}` : "作成者・更新者の記録なし（editTracking: false）" }));
   return box;
@@ -1613,7 +1667,7 @@ function satForm(src, rec, start) {
   const placeholders = {
     maxOffNadir: `空なら ${d.maxOffNadir}`, minOffNadir: `空なら ${d.minOffNadir}`, swath: `空なら ${+(d.swath / scale).toPrecision(6)}`,
     scenesPerPass: `空なら ${d.scenesPerPass}`, minInterval: `空なら ${d.minInterval}`, maxPerDay: `空なら ${d.maxPerDay}`, shotsPerPass: `空なら ${d.shotsPerPass}`, leadTime: `空なら ${d.leadTime}`,
-    minSunElevation: "空なら撮像計画の値", maxSquint: `空なら ${d.maxSquint ?? 0}`,
+    minSunElevation: "空なら撮像計画の値", maxSquint: `空なら ${d.maxSquint ?? 0}`, satId: rec ? "まだない（モードを紐付けると付く）" : "保存すると付く",
   };
   let tleBox = null, tleInfo = null, tleTargets = [];
   const byRole = {};
@@ -1671,7 +1725,7 @@ function satForm(src, rec, start) {
       const info = SAT_INFO[role];
       const marks = S.cfg.classification;
       const fi = fieldInput(src, f, attr(a, f.name), {
-        label: info.label, unit: unitOf(info, src), list: info.list, num: info.num, hint: info.hint, placeholder: placeholders[role],
+        label: info.label, unit: unitOf(info, src), list: info.list, num: info.num, hint: info.hint, placeholder: placeholders[role], fixed: info.fixed,
         levels: role === "securityLevel" ? marks : null, categories: role === "securityCategory" && marks && marks.categories.length ? marks : null,
       });
       byRole[role] = fi;
@@ -1734,6 +1788,10 @@ function satPage(rec) {
       el("button", { type: "button", text: "複製して追加…", title: "名前・ID・TLE のほかを写した新しい衛星", onclick: () => duplicate(rec) }),
       el("span", { class: "spacer" }),
       el("button", { type: "button", class: "danger", text: "この衛星を削除…", onclick: () => deleteSatellite(rec) })))));
+  const same = v.satId ? S.sats.filter((r) => keyOf(r.v.satId) === keyOf(v.satId) && !rowsOfSat(rec).includes(r)) : [];
+  if (same.length) out.push(el("div", { class: "box bad" }, el("b", { text: `衛星 ID「${v.satId}」がほかの衛星（${satNames(same)}）と同じ` }),
+    el("p", { text: "行をコピーすると番号も写る。同じままだと、モードの紐付けが両方の衛星に効く。" }),
+    el("button", { type: "button", text: "この衛星に新しい番号を振る…", onclick: () => renumberSatellite(rec) })));
   out.push(sensorCard(rec), aliasCard(rec));
   if (S.cfg.quotas.length) out.push(quotaCard(rec));
   return out;
@@ -1747,10 +1805,11 @@ function newSatPage(src, start) {
   }
   const p = srcProblems(src);
   if (p) out.push(p);
-  const form = satForm(src, null, start);
+  const form = satForm(src, null, start), copyOf = S.sel.copyOf || null;
+  form.copyOf = copyOf;
   S.form = form;
   out.push(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: "衛星" }), el("span", { class: "sub", text: "保存するとセンサーモードと別名も足せる" })),
-    el("div", { class: "body" }, form.node, src.where ? el("p", { class: "note", text: `where（${src.where}）の値は最初から入れてある（プラグインが使う行になるように）` }) : null,
+    el("div", { class: "body" }, form.node, copyOf ? el("p", { class: "note", text: `モードの紐付けも「${copyOf.v.name}」から写す（${satModes(copyOf.v).join("・")}）` }) : null, src.where ? el("p", { class: "note", text: `where（${src.where}）の値は最初から入れてある（プラグインが使う行になるように）` }) : null,
       el("div", { class: "bar" }, el("button", { type: "button", class: "primary", text: "追加", onclick: () => saveSatellite(form) }),
         el("button", { type: "button", text: "やめる", onclick: () => { S.form = null; select(null); } })))));
   return out;
@@ -1760,11 +1819,12 @@ function startNew(src) {
 }
 function duplicate(rec) {
   const src = rec.src, start = { ...rec.a };
-  for (const role of ["name", "id", "tle", "tle1", "tle2"]) { const f = roleField(src, role); if (f) delete start[f.name]; }
+  for (const role of ["name", "id", "satId", "tle", "tle1", "tle2"]) { const f = roleField(src, role); if (f) delete start[f.name]; }
   delete start[src.oidField];
   for (const f of Object.values(trackedFields(src))) delete start[f.name];
   if (src.info.globalIdField) delete start[src.info.globalIdField];
-  select({ kind: "new", src, start });
+  // 紐付けのある衛星は、同じモードに紐付ける（センサー名だけでは同じモードにならない）。
+  select({ kind: "new", src, start, copyOf: rec.v.linked && canLink(rec) ? rec : null });
 }
 
 /** 衛星を保存（新しい行なら追加）。名前・ID を変えたら別名の衛星名（と衛星名で書いた年間撮像上限のセンサー）も合わせる。 */
@@ -1806,7 +1866,8 @@ async function saveSatellite(form) {
     if (!ok) return;
   }
   const chosen = follow.filter((f, i) => checks[i].checked);
-  try { requireUser([src, ...chosen.flatMap((f) => f.rows.map((r) => r.src))]); } catch (e) { return status(e.message, "bad"); }
+  const copyOf = form.copyOf;
+  try { requireUser([src, ...(copyOf ? linkSources(copyOf, copyOf.v.modes) : []), ...chosen.flatMap((f) => f.rows.map((r) => r.src))]); } catch (e) { return status(e.message, "bad"); }
   let wrote = false, select_ = () => (rec ? findSel(rec) : null);
   try {
     if (rec) {
@@ -1825,11 +1886,17 @@ async function saveSatellite(form) {
       }
       status(done.join("、"));
     } else {
-      const r = await applyEdits(src, { adds: [changes] });
+      // モードごとに行を分けた衛星の新しい行には、ほかの行と同じ衛星 ID。
+      const view = { ...satView({ src, a: changes }), modes: [], links: [] }, peers = rowsOfSat({ src, v: view }), known = peers.find((r) => r.v.satId);
+      const idField = roleField(src, "satId");
+      const r = await applyEdits(src, { adds: [{ ...changes, ...(idField && known ? { [idField.name]: known.v.satId } : {}) }] });
       wrote = true;
       const oid = r.addResults[0].objectId;
       select_ = () => findSel({ src, oid });
-      status(`追加した（${satView({ src, a: changes }).name || "名前なし"}）`);
+      const rows = [...peers, { src, oid, v: view }];
+      if (idField) await ensureIds("satId", [rows]);
+      if (copyOf && !peers.length) await saveLinks({ src, oid, v: view }, copyOf.v.modes, usualMode(copyOf.v), rows);
+      status(`追加した（${view.name || "名前なし"}${copyOf && !peers.length ? `。「${copyOf.v.name}」と同じモードに紐付け` : ""}）`);
     }
   } catch (e) {
     status(e.message, "bad");
@@ -1845,6 +1912,7 @@ async function saveSatellite(form) {
  */
 async function resolveConflict(src, loaded, latest) {
   const skip = new Set(Object.values(trackedFields(src)).map((f) => f.name.toLowerCase()));
+  for (const role of Object.keys(ID_KINDS)) if (src.fields[role]) skip.add(src.fields[role].toLowerCase()); // 番号が振られただけ
   const efi = isObj(src.info.editFieldsInfo) ? src.info.editFieldsInfo : {};
   for (const k of ["creationDateField", "creatorField", "editDateField", "editorField"]) if (efi[k]) skip.add(efi[k].toLowerCase());
   const differ = [];
@@ -1869,20 +1937,21 @@ async function resolveConflict(src, loaded, latest) {
   return choice === "write";
 }
 
-/** 衛星を削除: ほかの衛星が使わないセンサーモードと別名も消す。 */
+/** 衛星を削除: ほかの衛星が使わないセンサーモード・モードの紐付け・別名も消す。 */
 async function deleteSatellite(rec) {
   const v = rec.v;
   const tableModes = v.modes.filter((m) => !m.inline);
-  const users = v.sensorKey ? sensorUsers(v.sensorKey, rec) : [];
-  const modes = users.length ? [] : tableModes;
+  const modes = tableModes.filter((m) => !modeUsers(m, rec).length), shared = tableModes.filter((m) => !modes.includes(m));
+  // 紐付けは衛星 ID で: 同じ衛星のほかの行（モードごとに分けた行）が残るなら残す。
+  const links = S.sats.some((r) => r !== rec && keyOf(r.v.satId) === keyOf(v.satId)) ? [] : v.links;
+  const names = (ms) => ms.map((m) => modeName(m) || "モード名なし").join("・");
   const delAliases = [], keepAliases = [];
   for (const r of v.aliases) (nameOwners(plain(aliasSat(r)), rec).length ? keepAliases : delAliases).push(r);
   const lines = [el("li", {}, el("b", { text: `衛星「${v.name}」` }), v.mode ? `（モード ${v.mode}）` : "", `（${rec.src.label}）`)];
-  if (v.sensorKey) {
-    if (modes.length) lines.push(el("li", { text: `センサーモード ${modes.length} 件（センサー「${modeSensor(modes[0])}」: ${modes.map((m) => modeName(m) || "モード名なし").join("・")}）` }));
-    if (users.length) lines.push(el("li", { class: "note", text: `センサー「${sensorShown(v)}」はほかの衛星（${users.map((r) => r.v.name).join("・")}）も使うので残す` }));
-    if (!users.length && v.modes.some((m) => m.inline)) lines.push(el("li", { class: "note", text: "設定ファイルに書かれたモードは消さない（設定ファイルで）" }));
-  }
+  if (modes.length) lines.push(el("li", { text: `センサーモード ${modes.length} 件（センサー「${[...new Set(modes.map(modeSensor))].join("・")}」: ${names(modes)}）` }));
+  if (links.length) lines.push(el("li", { text: `モードの紐付け ${links.length} 行` }));
+  if (shared.length) lines.push(el("li", { class: "note", text: `モード「${names(shared)}」はほかの衛星（${satNames(shared.flatMap((m) => modeUsers(m, rec)))}）も使うので残す` }));
+  if (v.modes.some((m) => m.inline)) lines.push(el("li", { class: "note", text: "設定ファイルに書かれたモードは消さない（設定ファイルで）" }));
   if (delAliases.length) lines.push(el("li", { text: `別名 ${delAliases.length} 行（${delAliases.map(aliasText).join("・")}）` }));
   if (keepAliases.length) lines.push(el("li", { class: "note", text: `別名 ${keepAliases.length} 行は同じ名前のほかの行（${nameOwners(plain(aliasSat(keepAliases[0])), rec).map((r) => r.v.name + (r.v.mode ? `・${r.v.mode}` : "")).join("、")}）も使うので残す` }));
   const ok = await confirmBox("衛星の削除", [el("p", { text: "次を削除する。元に戻せない。" }), el("ul", {}, lines)], "削除する", true);
@@ -1891,10 +1960,13 @@ async function deleteSatellite(rec) {
   try {
     await applyEdits(rec.src, { deletes: [rec.oid] });
     done.push(`衛星「${v.name}」`);
-    for (const t of new Set(modes.map((m) => m.src))) {
-      const ids = modes.filter((m) => m.src === t).map((m) => m.oid);
-      await applyEdits(t, { deletes: ids });
-      done.push(`センサーモード ${ids.length} 件`);
+    if (links.length) {
+      await applyEdits(links[0].src, { deletes: links.map((l) => l.oid) });
+      done.push(`モードの紐付け ${links.length} 行`);
+    }
+    if (modes.length) {
+      await removeModes(modes);
+      done.push(`センサーモード ${modes.length} 件`);
     }
     for (const t of new Set(delAliases.map((r) => r.src))) {
       const ids = delAliases.filter((r) => r.src === t).map((r) => r.oid);
@@ -1913,23 +1985,41 @@ async function deleteSatellite(rec) {
 // ---- センサーモード
 
 function sensorTables() { return S.cfg.sensors.filter((s) => s.info && !s.error); }
+/** 使える紐付けの表（satelliteModes）。設定にない・読めない・ID の列がないときは null。 */
+function linkTable() {
+  const t = S.cfg.links.find((s) => s.info && !s.error);
+  return t && roleField(t, "satellite") && roleField(t, "mode") && sensorTables().some((s) => roleField(s, "modeId")) ? t : null;
+}
+const canLink = (rec) => Boolean(linkTable() && roleField(rec.src, "satId"));
+/** オフナディア角・観測幅・分解能を短く（モードを選ぶとき）。 */
+function modeFacts(m) {
+  const val = (role) => (m.src.fields[role] ? jsString(attr(m.a, m.src.fields[role])).trim() : "");
+  const angle = val("minOffNadir") || val("maxOffNadir") ? `${val("minOffNadir") || "—"}〜${val("maxOffNadir") || "—"} 度` : "";
+  return [val("kind"), angle, val("swath") && `幅 ${val("swath")} ${m.src.swathUnit}`, val("resolution") && `分解能 ${val("resolution")} m`].filter(Boolean).join("・");
+}
 function sensorCard(rec) {
   const v = rec.v;
   const tables = sensorTables();
   const body = el("div", { class: "body" });
   const card = el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: "センサー（撮像モード）" }),
-    el("span", { class: "sub", text: v.sensorKey ? sensorHow(v) : "" })), body);
+    el("span", { class: "sub", text: v.linked ? "紐付けの表で決まる（下のモードだけを使う）" : v.sensorKey ? sensorHow(v) : "" })), body);
   if (!S.cfg.sensors.length && !S.cfg.inline.length) { body.append(el("p", { class: "empty", text: "設定ファイルに sensorCatalogs（センサーモードのテーブル）がない" })); return card; }
-  for (const t of S.cfg.sensors) { const p = srcProblems(t); if (p && (t.error || t.problems.some((x) => x.level === "bad"))) body.append(p); }
+  for (const t of [...S.cfg.sensors, ...S.cfg.links]) { const p = srcProblems(t); if (p && (t.error || t.problems.some((x) => x.level === "bad"))) body.append(p); }
   const users = v.sensorKey ? sensorUsers(v.sensorKey, rec) : [];
   if (users.length) body.append(el("p", { class: "note", text: `このセンサーはほかに ${users.length} 機（${users.map((r) => r.v.name).join("・")}）が使う。モードの変更はそれらの衛星にも効く` }));
+  const others = v.linked ? [] : v.modes.filter((m) => !m.inline).flatMap((m) => modeUsers(m, rec)).filter((r) => r.v.linked && !rowsOfSat(rec).includes(r));
+  if (others.length) body.append(el("p", { class: "note", text: `${satNames(others)} も、紐付けでここのモードを使う` }));
+  const lost = v.links.filter((l) => !byModeId.has(keyOf(linkGet(l, "mode"))));
+  if (lost.length) body.append(el("div", { class: "box warn", text: `紐付け先のモードがない行が ${lost.length} 行（${lost.map((l) => text(linkGet(l, "mode")) || "空").join("・")}）。使われない。「モードを選んで紐付ける…」で保存すると消える` }));
   if (!v.modes.length) {
     body.append(el("p", { class: "empty", text: `センサーモードなし（センサー名${v.sensor ? `「${v.sensor}」` : ""}・シリーズ「${v.series}」・衛星名「${v.name}」のどれもセンサーモードにない）。衛星の値だけで撮像計画を立てる。` }));
   } else {
     const t0 = v.modes.find((m) => !m.inline);
     const fieldsOf = t0 ? t0.src.fields : {};
-    const cols = ["mode", "kind", "offNadir", "swath", "length", "resolution", "primary"].filter((c) => c === "offNadir" ? fieldsOf.minOffNadir || fieldsOf.maxOffNadir : c === "mode" || fieldsOf[c]);
-    const headers = { mode: "モード", kind: "種別", offNadir: "オフナディア角（度）", swath: "観測幅", length: "シーン長", resolution: "分解能（m）", primary: "既定" };
+    const cols = ["mode", "kind", "offNadir", "swath", "length", "resolution", "primary"].filter((c) => c === "offNadir" ? fieldsOf.minOffNadir || fieldsOf.maxOffNadir : c === "mode" || fieldsOf[c] || (c === "primary" && v.linked));
+    if (v.linked) cols.push("shared");
+    const headers = { mode: "モード", kind: "種別", offNadir: "オフナディア角（度）", swath: "観測幅", length: "シーン長", resolution: "分解能（m）", primary: "既定", shared: "ほかに使う衛星" };
+    const usual = usualMode(v);
     const table = el("table", { class: "list" }, el("tr", {}, cols.map((c) => el("th", { text: headers[c] })), el("th", {})));
     for (const m of v.modes) {
       if (m.inline) {
@@ -1940,7 +2030,8 @@ function sensorCard(rec) {
       const cell = (c) => {
         if (c === "mode") return modeName(m) || "（モード名なし）";
         if (c === "offNadir") return `${jsString(val("minOffNadir")) || "—"} 〜 ${jsString(val("maxOffNadir")) || "—"}`;
-        if (c === "primary") return yes(val("primary")) ? "●" : "";
+        if (c === "primary") return (v.linked ? m === usual : yes(val("primary"))) ? "●" : "";
+        if (c === "shared") return satNames(modeUsers(m, rec).filter((r) => !rowsOfSat(rec).includes(r)));
         if (c === "swath" || c === "length") return jsString(val(c)) ? `${val(c)} ${m.src.swathUnit}` : "";
         return jsString(val(c));
       };
@@ -1948,12 +2039,21 @@ function sensorCard(rec) {
       table.append(el("tr", { class: match ? "match" : "" }, cols.map((c) => el("td", { text: cell(c) })),
         el("td", { class: "tools" }, m.out ? el("span", { class: "tag warn", text: "where 外", title: m.src.where }) : null, " ",
           el("button", { type: "button", class: "small", text: "編集", onclick: () => editMode(rec, m) }), " ",
-          el("button", { type: "button", class: "small danger", text: "削除", onclick: () => deleteMode(rec, m) }))));
+          v.linked ? el("button", { type: "button", class: "small", text: "外す", title: "この衛星との紐付けだけを外す（モードの行は残る）", onclick: () => unlinkMode(rec, m) })
+            : el("button", { type: "button", class: "small danger", text: "削除", onclick: () => deleteMode(rec, m) }))));
     }
     body.append(table);
     if (v.mode) body.append(el("p", { class: "note", text: `この行はモード「${v.mode}」の行なので、太字のモードの値を使う` }));
   }
-  if (tables.length) body.append(el("div", { class: "bar" }, el("button", { type: "button", text: "＋ モードを追加", onclick: () => editMode(rec, null) })));
+  const twins = linkTable() ? twinGroups().filter((g) => g.some((m) => v.modes.includes(m))) : [];
+  if (twins.length) body.append(el("div", { class: "box" }, el("p", { text: `モード「${twins.map((g) => modeName(g[0])).join("・")}」は、${satNames(twins.flat().flatMap((m) => modeUsers(m, rec)).filter((r) => !rowsOfSat(rec).includes(r))) || "ほかの行"} のモードと中身が同じ。1 行にまとめて衛星と紐付けると、性能を直すのが 1 か所で済む。` }),
+    el("button", { type: "button", text: "1 行にまとめる…", onclick: () => mergeModes(rec, twins) })));
+  const bar = [];
+  if (tables.length) bar.push(el("button", { type: "button", text: "＋ モードを追加", onclick: () => editMode(rec, null) }));
+  if (canLink(rec) && S.modes.length) bar.push(el("button", { type: "button", text: "モードを選んで紐付ける…", title: "ほかの衛星と同じモードの行を使う", onclick: () => pickModes(rec) }));
+  if (v.linked) bar.push(el("button", { type: "button", text: "紐付けをやめる…", title: "センサー名で決まるモードに戻す", onclick: () => unlinkAll(rec) }));
+  if (bar.length) body.append(el("div", { class: "bar" }, bar));
+  if (S.cfg.links.length && !canLink(rec) && !S.cfg.links[0].error) body.append(el("p", { class: "note", text: "モードの紐付けには、衛星カタログの衛星 ID（fields.satId）・センサーモードのモード ID（fields.modeId）と、その列が要る" }));
   return card;
 }
 function sensorHow(v) {
@@ -1961,18 +2061,271 @@ function sensorHow(v) {
   const by = keyOf(v.sensor) === k ? "センサー名" : keyOf(v.series) === k ? "シリーズ" : "衛星名";
   return `センサー「${sensorShown(v)}」（衛星の${by}で一致）`;
 }
-/** センサー名を書いたとき、そのモードを使うことになる衛星。 */
+/** センサー名を書いたとき、そのモードを使うことになる衛星（紐付けのある衛星は、センサー名では変わらない）。 */
 function wouldUse(sensorName) {
   const k = keyOf(sensorName);
   if (!k) return [];
   const keys = new Set([...byKey.keys(), k]);
-  return S.sats.filter((r) => sensorKeyOf(r.v, keys) === k);
+  return S.sats.filter((r) => !r.v.linked && sensorKeyOf(r.v, keys) === k);
+}
+
+// ---- 変わらない番号（衛星 ID・モード ID）と、衛星とモードの紐付け（satelliteModes）
+
+/** 番号の形（tools/arcgis/assign_ids.py と同じ）。 */
+const ID_KINDS = {
+  satId: { prefix: "SAT-", label: "衛星 ID", column: "SAT_ID", sources: () => S.cfg.sats },
+  modeId: { prefix: "MODE-", label: "モード ID", column: "MODE_ID", sources: () => S.cfg.sensors },
+};
+/** 紐付けの行でその番号を持つ属性の役割。 */
+const LINK_ROLES = { satId: "satellite", modeId: "mode" };
+const ID_DIGITS = 6;
+/**
+ * 番号（role: satId・modeId）を返す。なければ振って保存する。things は「同じものの行」の並び（モードごとに行を分けた衛星は
+ * その行すべてで 1 つ）で、返すのは同じ順の番号。はじめに空のまま更新して、データベースの属性ルール（assign_ids.py）に振ってもらう。
+ * ルールがなければ、いちばん大きい番号の次を書き、ほかの人が同時に振った番号と重なったら OBJECTID の大きいほうが次の番号にする。
+ */
+async function ensureIds(role, things) {
+  const kind = ID_KINDS[role], rows = things.flat(), now = new Map();
+  for (const src of new Set(rows.map((r) => r.src))) if (!roleField(src, role)) throw new EsriError(`${src.label} に${kind.label}の列（${src.fields[role] || `${kind.column}、設定ファイルの fields.${role}`}）がない`);
+  const bySource = (list) => [...new Set(list.map((r) => r.src))].map((src) => [src, list.filter((r) => r.src === src)]);
+  const read = async (list) => {
+    for (const [src, own] of bySource(list)) {
+      const name = roleField(src, role).name;
+      for (let i = 0; i < own.length; i += 200) {
+        const r = await esri(`${src.url}/query`, { objectIds: own.slice(i, i + 200).map((x) => x.oid).join(","), outFields: `${src.oidField},${name}`, returnGeometry: "false" });
+        const got = new Map((r.features || []).map((f) => [attr(f.attributes || {}, src.oidField), text(attr(f.attributes || {}, name))]));
+        for (const x of own.slice(i, i + 200)) now.set(x, got.get(x.oid) || "");
+      }
+    }
+  };
+  const write = async (ids) => {
+    for (const [src, own] of bySource([...ids.keys()])) await applyEdits(src, { updates: own.map((r) => ({ [src.oidField]: r.oid, [roleField(src, role).name]: ids.get(r) })) });
+    for (const [r, id] of ids) now.set(r, id || "");
+  };
+  const idOf = (thing) => thing.map((r) => now.get(r)).find(Boolean) || "";
+  await read(rows);
+  let blank = things.filter((t) => !idOf(t));
+  if (blank.length) {
+    await write(new Map(blank.map((t) => [t[0], null])));
+    await read(blank.map((t) => t[0]));
+    blank = blank.filter((t) => !idOf(t));
+  }
+  const all = async () => {
+    const out = [];
+    for (const src of kind.sources()) {
+      const f = src.info && !src.error ? roleField(src, role) : null;
+      if (f) for (const a of await queryAll(src, "1=1")) out.push({ src, oid: attr(a, src.oidField), id: text(attr(a, f.name)).toUpperCase() });
+    }
+    return out;
+  };
+  for (let round = 0; blank.length; round++) {
+    if (round > 4) throw new EsriError(`${kind.label}を振れない（ほかの人が同時に振っている）。少し待ってもう一度`);
+    // 紐付けの行に残っている番号も使ったものとして数える（消えた衛星・モードの番号を、別のものに付けない）。
+    const link = linkTable(), linked = link ? (await queryAll(link, "1=1")).map((a) => text(attr(a, link.fields[LINK_ROLES[role]])).toUpperCase()) : [];
+    const taken = [...(await all()).map((x) => x.id), ...linked].map((id) => (id.startsWith(kind.prefix) && /^\d+$/.test(id.slice(kind.prefix.length)) ? Number(id.slice(kind.prefix.length)) : 0));
+    const largest = taken.reduce((a, b) => Math.max(a, b), 0);
+    await write(new Map(blank.map((t, i) => [t[0], `${kind.prefix}${pad(largest + 1 + i, ID_DIGITS)}`])));
+    const order = (x) => [kind.sources().indexOf(x.src), x.oid], after = await all();
+    blank = blank.filter((t) => {
+      const [s, o] = order(t[0]), id = now.get(t[0]).toUpperCase();
+      return after.some((x) => { const [xs, xo] = order(x); return x.id === id && (xs < s || (xs === s && xo < o)); });
+    });
+  }
+  const rest = things.flatMap((t) => t.filter((r) => !now.get(r)).map((r) => [r, idOf(t)]));
+  if (rest.length) await write(new Map(rest));
+  return things.map(idOf);
+}
+/** この衛星の SAT_ID（なければ振って保存する）。紐付けの表で衛星を指すときは、いつもこれで番号を取る。 */
+async function satIdOf(rec) { return (await ensureIds("satId", [rowsOfSat(rec)]))[0]; }
+async function renumberSatellite(rec) {
+  const ok = await confirmBox("衛星 ID の振り直し", [el("p", { text: `衛星「${rec.v.name}」に新しい衛星 ID を振る。いまの番号「${rec.v.satId}」はほかの衛星に残り、紐付けの行もそちらに付く。「${rec.v.name}」のモードは、振り直してから紐付け直す。` })], "振り直す");
+  if (!ok) return;
+  try {
+    requireUser([rec.src]);
+    const f = roleField(rec.src, "satId");
+    await applyEdits(rec.src, { updates: rowsOfSat(rec).map((r) => ({ [rec.src.oidField]: r.oid, [f.name]: null })) });
+    status(`衛星 ID を「${await satIdOf(rec)}」にした（${rec.v.name}）`);
+  } catch (e) { status(e.message, "bad"); }
+  await loadAll(() => findSel(rec));
+}
+/** 新しい行の ID（UUID v4。http のページでも使える getRandomValues で）。 */
+function newUuid() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join("-");
+}
+/** 紐付けで書き込むテーブル（作業者の名前を確かめる）。 */
+const linkSources = (rec, modes) => [rec.src, linkTable(), ...modes.map((m) => m.src)];
+/** はじめて紐付ける衛星の「センサー」が空なら入れる名前: いままでのセンサー名、なければ衛星名（年間撮像上限・障害情報はこの名前で照合する）。 */
+const sensorToFill = (v) => (v.linked || v.sensor ? "" : sensorShown(v) || v.name);
+/** この衛星（rows: その行すべて）のモードを targets（センサーモードの行）だけにする: 紐付けの行を足す・消す・既定の印を合わせる。 */
+async function saveLinks(rec, targets, usual, rows = rowsOfSat(rec)) {
+  const t = linkTable(), field = (role) => (roleField(t, role) || {}).name;
+  const [satId] = await ensureIds("satId", [rows]);
+  const ids = await ensureIds("modeId", targets.map((m) => [m]));
+  const fill = sensorToFill(rec.v), sf = roleField(rec.src, "sensor");
+  const blank = fill && sf ? rows.filter((r) => !r.v.sensor) : [];
+  if (blank.length) await applyEdits(rec.src, { updates: blank.map((r) => ({ [rec.src.oidField]: r.oid, [sf.name]: fill })) });
+  const primary = roleField(t, "primary"), numeric = primary && !TEXT_TYPES.has(primary.type);
+  const mark = (on) => (primary ? { [primary.name]: numeric ? (on ? 1 : 0) : on ? "1" : null } : {});
+  const want = new Map(ids.map((id, i) => [keyOf(id), { id, on: targets[i] === usual }]));
+  const adds = [], updates = [], deletes = [], kept = new Set();
+  for (const a of await queryAll(t, `${field("satellite")} = '${satId.replace(/'/g, "''")}'`)) {
+    const k = keyOf(attr(a, field("mode"))), oid = attr(a, t.oidField), w = want.get(k);
+    if (!w || kept.has(k)) { deletes.push(oid); continue; }
+    kept.add(k);
+    if (primary && yes(attr(a, primary.name)) !== w.on) updates.push({ [t.oidField]: oid, ...mark(w.on) });
+  }
+  for (const [k, w] of want) if (!kept.has(k)) adds.push({ ...whereDefaults(t), ...(field("id") ? { [field("id")]: newUuid() } : {}), [field("satellite")]: satId, [field("mode")]: w.id, ...mark(w.on) });
+  await applyEdits(t, { adds, updates, deletes });
+}
+/** センサーモードの行を選んで、この衛星に紐付ける。 */
+async function pickModes(rec) {
+  const v = rec.v, chosen = new Set(v.modes.filter((m) => !m.inline)), usual0 = usualMode(v);
+  const list = S.modes.filter((m) => roleField(m.src, "modeId") && (!m.out || chosen.has(m)))
+    .sort((a, b) => natural.compare(modeSensor(a), modeSensor(b)) || natural.compare(modeName(a), modeName(b)));
+  const table = el("table", { class: "list" }, el("tr", {}, ["使う", "既定", "センサー", "モード", "諸元", "ほかに使う衛星"].map((t) => el("th", { text: t }))));
+  const rows = list.map((m) => {
+    const box = el("input", { type: "checkbox", checked: chosen.has(m) }), usual = el("input", { type: "radio", name: "usual", checked: m === usual0 && chosen.has(m) });
+    usual.addEventListener("change", () => { box.checked = true; });
+    box.addEventListener("change", () => { if (!box.checked) usual.checked = false; });
+    const users = satNames(modeUsers(m, rec).filter((r) => !rowsOfSat(rec).includes(r)));
+    const tr = el("tr", {}, el("td", {}, box), el("td", {}, usual), el("td", { text: modeSensor(m) }), el("td", { text: modeName(m) || "（モード名なし）" }), el("td", { text: modeFacts(m) }), el("td", { class: "note", text: users }));
+    table.append(tr);
+    return { m, box, usual, tr, hay: `${modeSensor(m)} ${modeName(m)} ${modeFacts(m)} ${users}`.toLowerCase() };
+  });
+  const find = el("input", { type: "search", placeholder: "センサー・モード・衛星で絞り込み", oninput: () => {
+    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const r of rows) r.tr.classList.toggle("hidden", !words.every((w) => r.hay.includes(w)));
+  } });
+  const notes = ["チェックしたモードだけを使う（センサー名では決まらなくなる）。既定は、この衛星のふだんのモード"];
+  if (v.modes.some((m) => m.inline)) notes.push("設定ファイルに書かれたモードは紐付けられない。紐付けると、この衛星はそのモードを使わなくなる");
+  if (sensorToFill(v)) notes.push(roleField(rec.src, "sensor") ? `衛星の「センサー」が空なので「${sensorToFill(v)}」を入れる（年間撮像上限・障害情報はこの名前で照合する）` : "衛星カタログの fields に sensor がないので、撮像のセンサー名は紐付けたモードのセンサー名になる");
+  let tried = false;
+  const done = await modal(`衛星「${v.name}」のモード`, [
+    el("ul", { class: "note" }, notes.map((n) => el("li", { text: n }))),
+    list.length > 8 ? el("div", { class: "fld", style: "max-width: 360px" }, find) : null,
+    el("div", { style: "max-height: 50vh; overflow: auto" }, table),
+  ], [{ label: "やめる", value: null }, { label: "紐付ける", value: true, cls: "primary" }], async () => {
+    const targets = rows.filter((r) => r.box.checked).map((r) => r.m);
+    if (!targets.length) throw new Error("モードを 1 つ以上選ぶ（センサー名で決まるモードに戻すなら「紐付けをやめる…」）");
+    const usual = (rows.find((r) => r.usual.checked) || {}).m || targets[0];
+    requireUser(linkSources(rec, targets));
+    tried = true;
+    await saveLinks(rec, targets, usual);
+    status(`紐付けた（衛星「${v.name}」: ${targets.map((m) => modeName(m) || "モード名なし").join("・")}）`);
+    return true;
+  });
+  if (done || tried) await loadAll(() => findSel(rec)); // 途中で止まっても、書けたところまでを読み直す
+}
+/** 紐付けの行がなくなったときに、その衛星がセンサー名で使うことになるモードの説明。 */
+function withoutLinks(v) {
+  const key = sensorKeyOf(v);
+  return key ? `センサー「${key}」のモード ${byKey.get(key).length} 件（${byKey.get(key).map((m) => (m.inline ? m.inline.mode : modeName(m)) || "モード名なし").join("・")}）を使う` : "使うモードがなくなり、衛星の値だけで撮像計画を立てる";
+}
+async function unlinkMode(rec, m) {
+  const v = rec.v, rest = v.modes.filter((x) => x !== m), alone = !modeUsers(m, rec).some((r) => !rowsOfSat(rec).includes(r));
+  const drop = el("input", { type: "checkbox" });
+  const ok = await confirmBox("モードを外す", [
+    el("p", { text: `衛星「${v.name}」からモード「${modeName(m) || "モード名なし"}」を外す。` }),
+    !rest.length ? el("div", { class: "box warn", text: `最後の紐付けなので、外すとセンサー名で決まる: ${withoutLinks(v)}` }) : null,
+    alone ? el("label", { class: "check" }, drop, "このモードを使う衛星はほかにない。モードの行も削除する（元に戻せない）") : null,
+  ], "外す");
+  if (!ok) return;
+  try {
+    const gone = v.links.filter((l) => keyOf(linkGet(l, "mode")) === keyOf(modeIdOf(m)));
+    requireUser(linkSources(rec, [m]));
+    await applyEdits(linkTable(), { deletes: gone.map((l) => l.oid) });
+    if (drop.checked) await removeModes([m]);
+    status(`外した（衛星「${v.name}」のモード「${modeName(m) || "モード名なし"}」${drop.checked ? "。モードの行も削除" : ""}）`);
+  } catch (e) { status(e.message, "bad"); }
+  await loadAll(() => findSel(rec));
+}
+async function unlinkAll(rec) {
+  const v = rec.v;
+  const ok = await confirmBox("紐付けをやめる", [el("p", { text: `衛星「${v.name}」のモードの紐付け ${v.links.length} 行を消す（モードの行は残る）。` }), el("div", { class: "box warn", text: `センサー名で決まるようになる: ${withoutLinks(v)}` })], "紐付けを消す");
+  if (!ok) return;
+  try {
+    await applyEdits(linkTable(), { deletes: v.links.map((l) => l.oid) });
+    status(`紐付けをやめた（衛星「${v.name}」）`);
+  } catch (e) { status(e.message, "bad"); }
+  await loadAll(() => findSel(rec));
+}
+/** 同じ中身か見るときに比べない属性: センサー名・既定の印（衛星ごとに紐付けの行で持つ）・番号・作成者など。 */
+function modeValues(m, a = m.a) {
+  const src = m.src, skip = new Set([src.oidField, src.info.globalIdField, src.fields.sensor, src.fields.primary, src.fields.modeId, ...Object.values(trackedFields(src)).map((f) => f.name)].filter(Boolean).map((n) => n.toLowerCase()));
+  const efi = isObj(src.info.editFieldsInfo) ? src.info.editFieldsInfo : {};
+  for (const k of ["creationDateField", "creatorField", "editDateField", "editorField"]) if (efi[k]) skip.add(efi[k].toLowerCase());
+  return JSON.stringify(src.info.fields.filter((f) => !skip.has(f.name.toLowerCase()) && !SYSTEM_TYPES.has(f.type)).map((f) => text(attr(a, f.name))));
+}
+/** 中身が同じモードの行の組（2 行以上。同じ表の中で、モード名も諸元もすべて同じもの）。 */
+function twinGroups() {
+  const groups = new Map();
+  for (const m of S.modes) {
+    if (m.out || !modeName(m) || !roleField(m.src, "modeId")) continue;
+    const k = `${m.src.id}\n${modeValues(m)}`;
+    (groups.get(k) || groups.set(k, []).get(k)).push(m);
+  }
+  return [...groups.values()].filter((g) => g.length > 1);
+}
+/** 中身が同じモードを 1 行にまとめる: 消す行を使う衛星を残す行に紐付け（その衛星のほかのモードもそのまま紐付け）、残りの行を消す。 */
+async function mergeModes(rec, groups) {
+  const linkedBy = (m) => S.links.filter((l) => modeIdOf(m) && keyOf(linkGet(l, "mode")) === keyOf(modeIdOf(m))).length;
+  const plans = groups.map((g) => {
+    const [keep, ...drop] = [...g].sort((a, b) => linkedBy(b) - linkedBy(a) || a.oid - b.oid);
+    const moved = S.sats.filter((r) => drop.some((m) => r.v.modes.includes(m)));
+    const stuck = moved.filter((r) => !canLink(r) || r.v.modes.some((m) => m.inline));
+    return { keep, drop, moved, stuck, box: el("input", { type: "checkbox", checked: !stuck.length, disabled: stuck.length > 0 }) };
+  });
+  const line = (p) => el("div", {}, el("label", { class: "check" }, p.box, el("span", {}, el("b", { text: modeName(p.keep) }), `（${modeFacts(p.keep)}）: ${[p.keep, ...p.drop].map((m) => `センサー「${modeSensor(m)}」`).join("・")} の ${p.drop.length + 1} 行を 1 行に。使う衛星: ${satNames([p.keep, ...p.drop].flatMap((m) => modeUsers(m))) || "なし"}`)),
+    p.stuck.length ? el("div", { class: "note", text: `${satNames(p.stuck)} は紐付けられない（設定ファイルに書かれたモードを使うか、衛星 ID の列がない）ので、まとめられない` }) : null);
+  let tried = false;
+  await modal("同じモードを 1 行にまとめる", [
+    el("p", { text: "中身（モード名と諸元）がすべて同じ行を 1 行だけ残し、使っていた衛星をその行に紐付ける。どの衛星のモード・既定・性能も変わらない。" }),
+    ...plans.map(line),
+    el("p", { class: "note", text: "まとめる行を使う衛星は、ほかのモードもいっしょに紐付ける（紐付けのある衛星は、その行のモードだけを使うので）。まとめたあとにモードの諸元を直すと、使う衛星すべてに効く。" }),
+  ], [{ label: "やめる", value: null }, { label: "まとめる", value: true, cls: "primary" }], async () => {
+    const chosen = plans.filter((p) => p.box.checked);
+    if (!chosen.length) throw new Error("まとめるモードを選ぶ");
+    const into = new Map(chosen.flatMap((p) => p.drop.map((m) => [m, p.keep])));
+    const recs = [];
+    for (const r of new Set(chosen.flatMap((p) => p.moved))) if (!recs.some((x) => rowsOfSat(x).includes(r))) recs.push(r);
+    requireUser([...recs.flatMap((r) => linkSources(r, r.v.modes)), ...chosen.map((p) => p.keep.src)]);
+    // 読み込んでからだれかが直していないか（違う中身の行を消さないように）。
+    for (const p of chosen) for (const m of [p.keep, ...p.drop]) {
+      const a = await fetchRow(m.src, m.oid);
+      if (!a || modeValues(m, a) !== modeValues(p.keep)) throw new Error(`モード「${modeName(m)}」（センサー「${modeSensor(m)}」）は、読み込んだあとにほかの人が変えた。「最新を取得」してからもう一度`);
+    }
+    // 先に紐付け、終わってから行を消す（途中で止まっても、どの衛星もモードを失わない）。
+    tried = true;
+    for (const r of recs) {
+      const at = (m) => into.get(m) || m;
+      await saveLinks(r, [...new Set(r.v.modes.map(at))], at(usualMode(r.v)));
+    }
+    const drop = [...into.keys()];
+    await removeModes(drop);
+    status(`まとめた（モード「${chosen.map((p) => modeName(p.keep)).join("・")}」。${drop.length} 行を消し、衛星 ${recs.length} 機を紐付けた）`);
+    return true;
+  });
+  if (tried) await loadAll(() => (rec ? findSel(rec) : S.sel)); // 途中で止まっても、書けたところまでを読み直す
+}
+/** センサーモードの行を消す（そのモードを指す紐付けの行も。読み直した紐付けの表で）。 */
+async function removeModes(modes) {
+  const t = linkTable(), ids = new Set(modes.map(modeIdOf).filter(Boolean).map(keyOf));
+  if (t && ids.size) {
+    const name = roleField(t, "mode").name;
+    await applyEdits(t, { deletes: (await queryAll(t, "1=1")).filter((a) => ids.has(keyOf(attr(a, name)))).map((a) => attr(a, t.oidField)) });
+  }
+  for (const src of new Set(modes.map((m) => m.src))) await applyEdits(src, { deletes: modes.filter((m) => m.src === src).map((m) => m.oid) });
 }
 async function editMode(rec, m) {
-  const tables = sensorTables();
+  const v = rec ? rec.v : null;
+  // 紐付けのある衛星に足すモードは、足したあとに紐付ける（モード ID の列がある表に）。
+  const link = Boolean(!m && v && v.linked && linkTable());
+  const tables = sensorTables().filter((t) => !link || roleField(t, "modeId"));
   let src = m ? m.src : tables[0];
   if (!src) return status("センサーモードのテーブルを読み込めていない", "bad");
-  const v = rec ? rec.v : null;
   const container = el("div", {});
   let form;
   const build = () => {
@@ -1982,13 +2335,14 @@ async function editMode(rec, m) {
       // いまつながっているセンサー名、なければ衛星の「センサー」、なければ衛星名。
       start[f.name] = v.sensorKey ? sensorShown(v) : v.sensor || v.name;
     }
-    form = modeForm(src, m, start);
+    form = modeForm(src, m, start, link);
     container.replaceChildren(form.node);
   };
   const pick = !m && tables.length > 1 ? el("select", { onchange: () => { src = tables.find((t) => t.id === pick.value); build(); } }, tables.map((t) => el("option", { value: t.id, text: t.label }))) : null;
   build();
   const done = await modal(m ? "センサーモードの編集" : "センサーモードの追加", [
     pick ? el("div", { class: "fld", style: "max-width: 360px" }, el("div", { class: "lab", text: "追加するテーブル" }), pick) : null,
+    link ? el("p", { class: "note", text: `追加したモードを衛星「${v.name}」に紐付ける（ほかの衛星にもあるモードなら「モードを選んで紐付ける…」で）` }) : null,
     container,
   ], [{ label: "やめる", value: null }, { label: m ? "保存" : "追加", value: true, cls: "primary" }], async () => {
     const { changes, errors, sensorName } = form.read();
@@ -2001,7 +2355,8 @@ async function editMode(rec, m) {
     if (m && keyOf(oldName) !== keyOf(sensorName)) {
       const sameSensor = S.modes.filter((x) => x !== m && keyOf(modeSensor(x)) === keyOf(oldName));
       const quotaRows = S.quotas.filter((q) => roleField(q.src, "sensor") && plain(quotaSensor(q)) === plain(oldName));
-      const users = S.sats.filter((r) => r.v.sensorKey === keyOf(oldName));
+      // 紐付けのある衛星も「センサー」がこの名前なら（年間撮像上限・障害情報はこの名前で照合する）。
+      const users = S.sats.filter((r) => r.v.sensorKey === keyOf(oldName) || (r.v.linked && keyOf(r.v.sensor) === keyOf(oldName)));
       const settable = users.filter((r) => roleField(r.src, "sensor"));
       const lost = users.filter((r) => !roleField(r.src, "sensor"));
       if (sameSensor.length || users.length || quotaRows.length) {
@@ -2033,36 +2388,44 @@ async function editMode(rec, m) {
       for (const o of S.modes) if (o.src === src && o !== m && keyOf(modeSensor(o)) === keyOf(sensorName) && yes(attr(o.a, pf.name))) cleared.push({ [src.oidField]: o.oid, [pf.name]: INT_TYPES.has(pf.type) || REAL_TYPES.has(pf.type) ? 0 : null });
     }
     const updates = [...(m ? [{ [src.oidField]: m.oid, ...changes }] : []), ...cleared];
-    await applyEdits(src, { adds: m ? [] : [changes], updates });
+    const written = await applyEdits(src, { adds: m ? [] : [changes], updates });
     const extra = [];
     try {
+      if (!m && roleField(src, "modeId")) {
+        const added = { src, oid: written.addResults[0].objectId, a: changes };
+        await ensureIds("modeId", [[added]]);
+        if (link) {
+          await saveLinks(rec, [...v.modes, added], pf && yes(changes[pf.name]) ? added : usualMode(v));
+          extra.push(`衛星「${v.name}」に紐付け`);
+        }
+      }
       for (const t of new Set(siblings.map((x) => x.src))) {
         const sf = roleField(t, "sensor");
         await applyEdits(t, { updates: siblings.filter((x) => x.src === t).map((x) => ({ [t.oidField]: x.oid, [sf.name]: sensorName })) });
       }
-      if (siblings.length) extra.push(`ほかのモード ${siblings.length} 件のセンサー名`);
+      if (siblings.length) extra.push(`ほかのモード ${siblings.length} 件のセンサー名を「${sensorName}」に`);
       for (const t of new Set(sats.map((r) => r.src))) {
         const sf = roleField(t, "sensor");
         await applyEdits(t, { updates: sats.filter((r) => r.src === t).map((r) => ({ [t.oidField]: r.oid, [sf.name]: sensorName })) });
       }
-      if (sats.length) extra.push(`衛星 ${sats.length} 機の「センサー」`);
+      if (sats.length) extra.push(`衛星 ${sats.length} 機の「センサー」を「${sensorName}」に`);
       for (const t of new Set(quotas.map((q) => q.src))) {
         const sf = roleField(t, "sensor");
         await applyEdits(t, { updates: quotas.filter((q) => q.src === t).map((q) => ({ [t.oidField]: q.oid, [sf.name]: sensorName })) });
       }
-      if (quotas.length) extra.push(`年間撮像上限 ${quotas.length} 行のセンサー`);
+      if (quotas.length) extra.push(`年間撮像上限 ${quotas.length} 行のセンサーを「${sensorName}」に`);
     } catch (e) {
-      status(`モードは${m ? "保存" : "追加"}したが、${extra.length ? `${extra.join("・")}を変えたあと、` : ""}${e.message}`, "bad");
+      status(`モードは${m ? "保存" : "追加"}したが、${extra.length ? `${extra.join("・")}のあと、` : ""}${e.message}`, "bad");
       return true;
     }
     const mf = roleField(src, "mode");
     const label = text(mf && mf.name in changes ? changes[mf.name] : m ? modeName(m) : "");
-    status(`${m ? "保存" : "追加"}した（センサー「${sensorName}」${label ? `のモード「${label}」` : ""}）${cleared.length ? "。ほかのモードの既定の印を外した" : ""}${extra.length ? `。${extra.join("・")}も「${sensorName}」に` : ""}`);
+    status(`${m ? "保存" : "追加"}した（センサー「${sensorName}」${label ? `のモード「${label}」` : ""}）${cleared.length ? "。ほかのモードの既定の印を外した" : ""}${extra.length ? `。${extra.join("、")}` : ""}`);
     return true;
   });
   if (done) await loadAll(() => (rec ? findSel(rec) : S.sel));
 }
-function modeForm(src, m, start) {
+function modeForm(src, m, start, link = false) {
   const items = [];
   const box = el("div", {});
   const byRole = {};
@@ -2074,8 +2437,8 @@ function modeForm(src, m, start) {
       if (!f) continue;
       const info = SENSOR_INFO[role];
       const fi = fieldInput(src, f, attr(start, f.name), {
-        label: info.label, unit: unitOf(info, src), list: info.list, num: info.num, bool: info.bool, hint: info.hint,
-        placeholder: role === "sensor" ? "" : info.bool ? undefined : "空なら衛星の値",
+        label: info.label, unit: unitOf(info, src), list: info.list, num: info.num, bool: info.bool, hint: info.hint, fixed: info.fixed,
+        placeholder: role === "sensor" ? "" : info.bool ? undefined : info.fixed ? "保存すると付く" : "空なら衛星の値",
         onchange: role === "sensor" ? () => showUsers() : undefined,
       });
       byRole[role] = fi;
@@ -2085,10 +2448,12 @@ function modeForm(src, m, start) {
     if (grid.children.length) box.append(el("fieldset", {}, el("legend", { text: legend }), grid));
     if (legend === "基本") box.append(usersNote);
   }
+  const linked = m ? modeUsers(m).filter((r) => r.v.linked) : [];
   const showUsers = () => {
     const name = byRole.sensor ? byRole.sensor.input.value.trim() : "";
     const users = wouldUse(name);
-    usersNote.textContent = name ? (users.length ? `センサー「${name}」のモードを使う衛星: ${users.map((r) => r.v.name).join("・")}` : `センサー「${name}」を使う衛星はまだない（衛星の「センサー」かシリーズ・衛星名をこの名前にするとつながる）`) : "";
+    const byName = !name ? "" : users.length ? `センサー「${name}」のモードを使う衛星: ${users.map((r) => r.v.name).join("・")}` : linked.length || link ? "" : `センサー「${name}」を使う衛星はまだない（衛星の「センサー」かシリーズ・衛星名をこの名前にするとつながる）`;
+    usersNote.textContent = [linked.length ? `紐付けでこのモードを使う衛星: ${satNames(linked)}` : "", byName].filter(Boolean).join("。");
   };
   showUsers();
   const others = otherFields(src);
@@ -2122,14 +2487,16 @@ async function deleteMode(rec, m) {
   const k = keyOf(modeSensor(m));
   const users = S.sats.filter((r) => r.v.sensorKey === k);
   const rest = (byKey.get(k) || []).filter((x) => x !== m);
+  const linked = modeUsers(m).filter((r) => r.v.linked), last = linked.filter((r) => r.v.modes.length === 1);
   const ok = await confirmBox("センサーモードの削除", [
     el("p", { text: `センサー「${modeSensor(m)}」のモード「${modeName(m) || "モード名なし"}」を削除する。元に戻せない。` }),
     users.length > 1 ? el("p", { class: "note", text: `このセンサーを使う衛星: ${users.map((r) => r.v.name).join("・")}` }) : null,
-    !rest.length ? el("p", { class: "note", text: "最後のモードなので、消すとこのセンサーを使う衛星は衛星の値だけで撮像計画を立てる" }) : null,
+    users.length && !rest.length ? el("p", { class: "note", text: "最後のモードなので、消すとこのセンサーを使う衛星は衛星の値だけで撮像計画を立てる" }) : null,
+    linked.length ? el("div", { class: "box warn", text: `紐付けでこのモードを使う衛星: ${satNames(linked)}。その紐付けの行も消す${last.length ? `（${satNames(last)} は最後の紐付けなので、センサー名で決まるようになる）` : ""}` }) : null,
   ], "削除する", true);
   if (!ok) return;
   try {
-    await applyEdits(m.src, { deletes: [m.oid] });
+    await removeModes([m]);
     status(`削除した（モード「${modeName(m) || "モード名なし"}」）`);
   } catch (e) { status(e.message, "bad"); }
   await loadAll(() => (rec ? findSel(rec) : S.sel));
@@ -2258,7 +2625,10 @@ const quotaSensor = (q) => text(quotaGet(q, "sensor"));
 const quotaMode = (q) => text(quotaGet(q, "mode"));
 const quotaLabel = (q) => `${quotaSensor(q) || "（センサーなし）"}（${quotaMode(q) || "全モード"}）`;
 /** その衛星の撮像を数える名前（quota.py の matches_satellite: 衛星のセンサー、なければセンサーモードのセンサー名、衛星名・ID。英数字だけで比べる）。 */
-function quotaKeys(v) { return new Set([v.sensor || sensorShown(v), v.name, v.id].map(plain).filter(Boolean)); }
+function quotaKeys(v) {
+  const sensors = v.sensor ? [v.sensor] : v.linked ? v.modes.map(modeSensor) : [sensorShown(v)];
+  return new Set([...sensors, v.name, v.id].map(plain).filter(Boolean));
+}
 /** 衛星のモード名（モードの行ならそのモード、なければセンサーのモード）。 */
 function satModes(v) { return (v.mode ? [v.mode] : v.modes.map((m) => (m.inline ? m.inline.mode : modeName(m)))).filter(Boolean); }
 function quotasOf(v) { const keys = quotaKeys(v); return S.quotas.filter((q) => keys.has(plain(quotaSensor(q)))); }
@@ -2411,18 +2781,20 @@ async function deleteQuota(rec, q) {
 // ---- つながりのない行
 
 function orphanRows() {
-  const used = new Set(S.sats.map((r) => r.v.sensorKey).filter(Boolean));
-  const modes = S.modes.filter((m) => !used.has(keyOf(modeSensor(m))));
+  const used = new Set(S.sats.flatMap((r) => r.v.modes));
+  const modes = S.modes.filter((m) => !used.has(m));
+  const satIds = new Set(S.sats.map((r) => keyOf(r.v.satId)).filter(Boolean));
+  const links = S.links.filter((l) => !satIds.has(keyOf(linkGet(l, "satellite"))) || !byModeId.has(keyOf(linkGet(l, "mode"))));
   const names = new Set(S.sats.flatMap((r) => [plain(r.v.name), plain(r.v.id)]).filter(Boolean));
   const aliases = S.aliases.filter((r) => !names.has(plain(aliasSat(r))));
   const linked = new Set(S.sats.flatMap((r) => r.v.quotas));
   const quotas = S.quotas.filter((q) => !linked.has(q));
-  return { modes, aliases, quotas };
+  return { modes, links, aliases, quotas };
 }
 function orphansPage() {
-  const { modes, aliases, quotas } = orphanRows();
+  const { modes, links, aliases, quotas } = orphanRows();
   const out = [el("h2", { class: "title", text: "つながりのない行" }),
-    el("p", { class: "help", text: "どの衛星にも使われないセンサーモード、カタログにない衛星名の別名、どの衛星のセンサーにも合わない年間撮像上限。衛星を消した残り・名前の打ち間違いなど。衛星の名前・センサー名を直すか、ここで消す。" })];
+    el("p", { class: "help", text: "どの衛星にも使われないセンサーモード、衛星かモードのない紐付け、カタログにない衛星名の別名、どの衛星のセンサーにも合わない年間撮像上限。衛星を消した残り・名前の打ち間違いなど。衛星の名前・センサー名を直すか、ここで消す。" })];
   const sbody = el("div", { class: "body" });
   out.push(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: `センサーモード（${modes.length}）` })), sbody));
   if (!modes.length) sbody.append(el("p", { class: "empty", text: "なし" }));
@@ -2437,6 +2809,21 @@ function orphansPage() {
       el("td", { class: "tools" }, el("button", { type: "button", class: "small", text: "編集", onclick: () => editMode(null, m) }), " ",
         el("button", { type: "button", class: "small danger", text: "削除", onclick: () => deleteMode(null, m) }))));
     sbody.append(t);
+  }
+  if (S.cfg.links.length) {
+    const lbody = el("div", { class: "body" });
+    out.push(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: `モードの紐付け（${links.length}）` })), lbody));
+    if (!links.length) lbody.append(el("p", { class: "empty", text: "なし" }));
+    else {
+      const t = el("table", { class: "list" }, el("tr", {}, el("th", { text: "衛星" }), el("th", { text: "モード" }), el("th", {})));
+      for (const l of links) {
+        const id = text(linkGet(l, "satellite")), sats = S.sats.filter((r) => id && keyOf(r.v.satId) === keyOf(id)), mode = byModeId.get(keyOf(linkGet(l, "mode")));
+        t.append(el("tr", {}, el("td", { text: sats.length ? satNames(sats) : `${id || "（空）"}（この衛星 ID の衛星がない）` }),
+          el("td", { text: mode ? `${modeSensor(mode)}・${modeName(mode) || "モード名なし"}` : `${text(linkGet(l, "mode")) || "（空）"}（このモード ID のモードがない）` }),
+          el("td", { class: "tools" }, el("button", { type: "button", class: "small danger", text: "削除", onclick: () => deleteRows([l], "モードの紐付け 1 行") }))));
+      }
+      lbody.append(t, el("div", { class: "bar" }, el("button", { type: "button", class: "small danger", text: "この紐付けを全部削除", onclick: () => deleteRows(links, `モードの紐付け ${links.length} 行`) })));
+    }
   }
   const abody = el("div", { class: "body" });
   out.push(el("div", { class: "card" }, el("div", { class: "head" }, el("h3", { text: `別名（${aliases.length}）` })), abody));
@@ -2465,7 +2852,8 @@ function orphansPage() {
 async function deleteRows(rows, what) {
   if (!(await confirmBox("削除", [el("p", { text: `${what}を削除する。元に戻せない。` })], "削除する", true))) return;
   try {
-    for (const t of new Set(rows.map((r) => r.src))) await applyEdits(t, { deletes: rows.filter((r) => r.src === t).map((r) => r.oid) });
+    if (rows.some((r) => r.src.kind === "sensor")) await removeModes(rows);
+    else for (const t of new Set(rows.map((r) => r.src))) await applyEdits(t, { deletes: rows.filter((r) => r.src === t).map((r) => r.oid) });
     status(`削除した（${what}）`);
   } catch (e) { status(e.message, "bad"); }
   await loadAll(() => S.sel);

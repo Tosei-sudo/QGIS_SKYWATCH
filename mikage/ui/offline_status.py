@@ -14,6 +14,7 @@ from __future__ import annotations
 import random
 from typing import Callable, Optional
 
+from qgis.core import Qgis, QgsMessageLog
 from qgis.PyQt.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox, QToolButton, QWidget
 
@@ -25,7 +26,7 @@ from ..core.offline import KINDS, OfflineWork, UploadReport
 from ..core.offline_upload import upload_all
 from ..qgis_io import settings
 from ..qgis_io.network import qgis_transport
-from ..qgis_io.tasks import run_task
+from ..qgis_io.tasks import LOG_TAG, run_task
 from .docks import ask_no, plain_tip
 from .list_views import MenuToolButton
 
@@ -101,6 +102,8 @@ class OfflineController(QObject):
         #: A server back with nothing sent or thrown away: the docks read what changed meanwhile (else reload_docks).
         self.refresh_docks = refresh_docks or reload_docks
         self._was_down = False
+        #: The servers down whose cause is in the log already.
+        self._logged_down: set[str] = set()
         self._probing = False
         self._uploading = False
         self._asked_at_start = False
@@ -193,9 +196,22 @@ class OfflineController(QObject):
             self._slow_text = text
             self._update()
 
+    def _log_causes(self) -> None:
+        """
+        Why each server was taken as down, once an outage, in QGIS's log and so the audit log (ui/audit_status.py): a
+        read answered from the cache shows no error anywhere, and the cause could only be guessed from the server's log.
+        """
+        causes = self.work.causes()
+        for host, why in causes.items():
+            if host not in self._logged_down:
+                QgsMessageLog.logMessage(tr("オフラインに切り替え: {why}").format(why=why or host), LOG_TAG,
+                                         Qgis.MessageLevel.Warning, notifyUser=False)
+        self._logged_down = set(causes)
+
     def _update(self) -> None:
         work = self.work
         down = work.offline
+        self._log_causes()
         # The drafts wait here even with the offline work off.
         total = work.total()
         slow = self._slow_text if not down else ""

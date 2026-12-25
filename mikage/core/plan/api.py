@@ -14,7 +14,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         best_scene, framed, in_azimuths, least_squint, Look, look_at, look_once, looks, Opportunity, plan_access, PlanOptions,
         PlanResult, PlanTarget, reach_of, satrec_of, squint_span,
     )
-    from .catalogs import load_satellites, load_sensor_modes
+    from .catalogs import load_mode_links, load_satellites, load_sensor_modes, load_with_modes
     from .kinds import (
         ANY_KIND, DEFAULT_KINDS, kind_of_sat, kinds, request_kinds, satellite_kinds_of, SatelliteKind, SatelliteKinds, set_kinds,
     )
@@ -84,7 +84,7 @@ __all__ = [
     "frame_of", "framed", "GRID", "grid_cells", "Group", "guess_speed_unit", "guess_target_fields", "handed_hit", "HEAD",
     "hours_text", "in_polygon", "is_old", "is_old_tle", "js_round", "key_of", "label_of", "LayerField", "Layout", "layout",
     "leave_out", "Listed", "load_outages", "load_satellite_names", "load_satellites", "load_sensor_modes", "local_text",
-    "lon_lat_of", "look_at", "MAX_DAYS", "MAX_HORIZON", "MAX_POINTS", "MAX_SHIPS", "MAX_TARGETS", "merge_reminders",
+    "load_mode_links", "load_with_modes", "lon_lat_of", "look_at", "MAX_DAYS", "MAX_HORIZON", "MAX_POINTS", "MAX_SHIPS", "MAX_TARGETS", "merge_reminders",
     "mode_facts", "name_of", "names_satellite", "natural_key", "new_id", "new_reminders", "NO_NAMES", "NO_OPPORTUNITY", "norm",
     "on_day", "ONGOING", "Opportunity", "Orbit", "OUTAGE", "Outage", "outage_reason", "OUTAGE_REASONS", "OUTAGE_WARNING", "OVERDUE",
     "pass_shapes", "PAST_DAYS", "percent", "places_for", "places_layers", "plain", "plan_access", "plan_csv", "plan_features",

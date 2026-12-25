@@ -355,6 +355,8 @@ class PluginContext(QObject):
         out += [Service("画像カタログ", f"{x.label}（練習用）", x.url) for x in c.practice_catalogs]
         out += [Service("衛星カタログ", x.label, x.url) for x in c.satellite_catalogs]
         out += [Service("センサーカタログ", x.label, x.url) for x in c.sensor_catalogs if x.url]
+        if c.satellite_modes is not None:
+            out.append(Service("衛星とモードの紐付け", "衛星とモードの紐付け", c.satellite_modes.url))
         out += [Service("衛星名の対応表", x.label, x.url) for x in c.satellite_aliases]
         if c.satellite_outages is not None:
             out.append(Service("衛星の障害情報", "衛星の障害情報", c.satellite_outages.url))

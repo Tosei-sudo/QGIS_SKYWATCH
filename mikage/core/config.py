@@ -53,7 +53,7 @@ from .obs.model import (
 from .plan.names import AliasTableConfig, alias_tables_of
 from .plan.outages import satellite_outages_of
 from .plan.api import DEFAULT_KINDS, SatelliteKinds, satellite_kinds_of, SightSettings, sight_settings_of, station_settings_of, StationSettings
-from .plan.modes import SensorCatalogConfig, sensor_catalog_of
+from .plan.modes import satellite_modes_of, SensorCatalogConfig, sensor_catalog_of
 from .plan.satellites import SatelliteCatalogConfig, satellite_catalog_of
 from .plan.weather import DEFAULT_CLOUD_FORECAST, CloudForecastConfig, cloud_forecast_of
 from .request.store import RequestStoreConfig, request_store_of
@@ -119,6 +119,8 @@ class PluginConfig:
     sensor_catalogs: list[SensorCatalogConfig] = field(default_factory=list)
     #: `satelliteAliases`: Esri tables of satellites' other names (the image catalog's 「WV03」 for 「WorldView-3」).
     satellite_aliases: list[AliasTableConfig] = field(default_factory=list)
+    #: `satelliteModes`: the Esri table of which modes a satellite has (衛星とモードの紐付け, core/plan/modes.py); None for none.
+    satellite_modes: Optional[EsriSource] = None
     #: `satelliteOutages`: the Esri table of satellite outages (衛星の障害情報, core/plan/outages.py); None for none.
     satellite_outages: Optional[EsriSource] = None
     #: None hides the choice.
@@ -448,6 +450,7 @@ SECTIONS = (
     Section("satelliteCatalogs", "satellite_catalogs", satellite_catalog_of, listed=True),
     Section("sensorCatalogs", "sensor_catalogs", sensor_catalog_of, listed=True),
     Section("satelliteAliases", "satellite_aliases", alias_tables_of),
+    Section("satelliteModes", "satellite_modes", satellite_modes_of),
     Section("satelliteOutages", "satellite_outages", satellite_outages_of),
     Section("cloudForecast", "cloud_forecast", cloud_forecast_of),
     Section("groundStations", "ground_stations", station_settings_of),
@@ -547,6 +550,8 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
         for m in c.modes:
             m.set_kind(config.satellite_kinds, c.sar_pattern)
     problems.extend(kind_problems(config))
+    # 衛星とモードの紐付け: by the IDs of the two tables, read by their own `fields`.
+    problems.extend(mode_link_problems(config))
     problems.extend(review_problems(config))
     # 確度の初期値: of the levels and the kinds of sensors there are.
     problems.extend(check_first_confidences(config.observation_vocabulary, config.observation_stores, config.satellite_kinds))
@@ -584,6 +589,18 @@ def sight_with_buildings(sight: Optional[SightSettings], buildings: Optional[Bui
     base = sight if sight is not None else SightSettings()
     return replace(base, footprints=buildings.ledger, buildings3d=buildings.three_d, area_links=buildings.area_links,
                    openings=buildings.openings)
+
+
+def mode_link_problems(config: PluginConfig) -> list[str]:
+    """`satelliteModes` without the attributes of the IDs it names satellites and modes by: every link would be left out."""
+    if config.satellite_modes is None:
+        return []
+    out = []
+    if config.satellite_catalogs and not any(c.fields.get("satId") for c in config.satellite_catalogs):
+        out.append("satelliteModes には satelliteCatalogs の fields.satId（衛星 ID の属性）が必要")
+    if not any(c.fields.get("modeId") for c in config.sensor_catalogs):
+        out.append("satelliteModes には sensorCatalogs の fields.modeId（モード ID の属性）が必要")
+    return out
 
 
 def review_problems(config: PluginConfig) -> list[str]:

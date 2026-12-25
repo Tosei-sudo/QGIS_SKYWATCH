@@ -85,6 +85,8 @@ TABLES = (
         F("SAT_SYSTEM", "衛星システム", "TEXT", 255, "system"),
         F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
         F("SECURITY_CATEGORY", "情報の種類", "TEXT", 255, "securityCategory"),
+        # 変わらない ID（SAT-000001。2026-12-25 tsudo、assign_ids.py が振る）: TLE のない衛星も、名前を変えた衛星も指せる。
+        F("SAT_ID", "衛星ID", "TEXT", 64, "satId"),
     )),
     Table("TBL_SENSOR_MODE", "センサーモード", None, writable=True, setting="sensorCatalogs[].url", fields=(
         F("SENSOR", "センサー", "TEXT", 255, "sensor"),
@@ -104,6 +106,8 @@ TABLES = (
         F("MAX_SQUINT", "前後の傾きの上限", "DOUBLE", None, "maxSquint"),
         F("RESOLUTION_M", "分解能", "DOUBLE", None, "resolution"),
         F("IS_DEFAULT", "既定モード", "SHORT", None, "primary"),
+        # 変わらない ID（MODE-000001。2026-12-25 tsudo、assign_ids.py が振る）。
+        F("MODE_ID", "モードID", "TEXT", 64, "modeId"),
     )),
     Table("TBL_SATELLITE_ALIAS", "衛星名の対応表", None, writable=True, setting="satelliteAliases.url", fields=(
         F("SAT_NAME", "衛星名", "TEXT", 255, "satellite"),
@@ -952,6 +956,13 @@ TABLES = (
         F("STARTED_AT", "編集を始めた日時", "DATE", None, "since"),
         F("SEEN_AT", "最後に確かめた日時", "DATE", None, "seen"),
     )),
+    # 2026-12-25 に追加: 衛星とモードの紐付け（tools/satellite_editor.html が書く。行のある衛星はその行のモードだけ）。
+    Table("TBL_SATELLITE_MODE_LINK", "衛星とモードの紐付け", None, writable=True, setting="satelliteModes", fields=(
+        F("LINK_ID", "紐付けID", "TEXT", 64, "id"),
+        F("SAT_ID", "衛星ID", "TEXT", 64, "satellite"),
+        F("MODE_ID", "モードID", "TEXT", 64, "mode"),
+        F("IS_DEFAULT", "既定モード", "SHORT", None, "primary"),
+    )),
     # 2026-12-25 に追加（tsudo「地上局に関する情報を増強したいから、SDEテーブルに移そうか」）: 地上局、下ろせる衛星・システム、
     # 受信から登録までの処理の工程。衛星・センサー編集ツールで直し、プラグインは読むだけ（入手時間の試算）。
     Table("TBL_GROUND_STATION", "地上局", "POINT", writable=True, setting="groundStations", fields=(
@@ -993,7 +1004,9 @@ TABLES = (
 #: 撮像日時・修正日時・記録日時・通報日時を足した）。README「推奨のインデックス」の表と同じ（test_arcgis_tools.py）。
 INDEXES = {
     "TBL_IMAGE_CATALOG": ("IMAGE_ID", "REGISTERED_AT", "ACQUIRED_AT"),
-    "TBL_SATELLITE": ("SAT_NAME",),
+    "TBL_SATELLITE": ("SAT_NAME", "SAT_ID"),
+    "TBL_SENSOR_MODE": ("MODE_ID",),
+    "TBL_SATELLITE_MODE_LINK": ("SAT_ID", "MODE_ID"),
     "TBL_SATELLITE_ALIAS": ("SAT_NAME",),
     "TBL_IMAGING_REQUEST": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_REQUEST_HISTORY": ("REQ_ID", "TARGET_DAY", "TARGET_DATE", "SHOT_ID", "NAMED_AREA_ID"),
@@ -1122,6 +1135,8 @@ def plugin_config(urls: dict) -> dict:
         config["satelliteCatalogs"] = [{"label": "衛星", "url": urls["TBL_SATELLITE"], "fields": _fields_of("TBL_SATELLITE")}]
     if has("TBL_SENSOR_MODE"):
         config["sensorCatalogs"] = [{"url": urls["TBL_SENSOR_MODE"], "fields": _fields_of("TBL_SENSOR_MODE")}]
+    if has("TBL_SATELLITE", "TBL_SENSOR_MODE", "TBL_SATELLITE_MODE_LINK"):
+        config["satelliteModes"] = urls["TBL_SATELLITE_MODE_LINK"]
     if has("TBL_SATELLITE_ALIAS"):
         config["satelliteAliases"] = {"url": urls["TBL_SATELLITE_ALIAS"], "fields": _fields_of("TBL_SATELLITE_ALIAS")}
     if has("TBL_IMAGING_REQUEST"):

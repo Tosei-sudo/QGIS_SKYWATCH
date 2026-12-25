@@ -195,6 +195,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "satelliteCatalogs",
   "sensorCatalogs",
   "satelliteAliases",
+  "satelliteModes",
   "satelliteOutages",
   "cloudForecast",
   "groundStations",
@@ -321,7 +322,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "primary",
    "shotsPerPass",
    "minSunElevation",
-   "maxSquint"
+   "maxSquint",
+   "modeId"
   ],
   "satelliteAliases": [
    "satellite",
@@ -894,6 +896,12 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "imageTime": "IMAGE_TIME",
    "user": "DONE_USER",
    "at": "DONE_AT"
+  },
+  "satelliteModes": {
+   "id": "LINK_ID",
+   "satellite": "SAT_ID",
+   "mode": "MODE_ID",
+   "primary": "IS_DEFAULT"
   },
   "satelliteOutages": {
    "id": "OUTAGE_ID",
@@ -2258,6 +2266,7 @@ const ROLE_LABELS = {
   tle: "TLE（2 行まとめて）", tle1: "TLE 1 行目", tle2: "TLE 2 行目", maxOffNadir: "最大オフナディア角", minOffNadir: "最小オフナディア角",
   swath: "観測幅", length: "シーンの長さ", lookSide: "観測方向", kind: "種別", scenesPerPass: "1 パスのシーン数",
   minInterval: "撮像の最小間隔（分）", maxPerDay: "1 日の上限", shotsPerPass: "1 パスの撮像回数", minSunElevation: "太陽高度の下限（度）", maxSquint: "前後の傾きの上限（度）", series: "シリーズ", leadTime: "リードタイム", mode: "モード",
+  satId: "衛星 ID（SAT-000001。変わらない番号）", modeId: "モード ID（MODE-000001。変わらない番号）",
   resolution: "分解能", system: "システム", primary: "既定のモード", satellite: "衛星（衛星カタログの名前か ID）",
   alias: "別名（画像カタログでの名前）", planId: "計画 ID", planName: "計画名", shotTime: "撮像時刻", satelliteId: "衛星 ID",
   target: "目標", offNadir: "オフナディア角", incidence: "入射角", pass: "軌道方向", side: "観測方向", status: "状態",
@@ -2992,6 +3001,8 @@ const SPEC = [
       ], { check: (it, at, p) => { if (!it.url && !it.sensors) p.push(`${at}: url か sensors が必要`); if (it.url && !(it.fields && it.fields.sensor)) p.push(`${at}: fields.sensor が必要`); } }) },
     { key: "satelliteAliases", label: "衛星名の対応表", doc: "衛星名の対応表satellitealiases", help: "衛星カタログの名前と画像カタログでの名前（WV03 など）の対応。対応表のデータは Esri のテーブルに置き、ここにはテーブルと属性名だけを書く。",
       field: I("satelliteAliases", "対応表", [LABEL, URL_("対応表のテーブル", "https://…/FeatureServer/2"), R("fields", "属性名", K.roles.satelliteAliases, { required: ["satellite", "alias"] }), WHERE]) },
+    { key: "satelliteModes", label: "衛星とモードの紐付け", doc: "衛星とモードの紐付けsatellitemodes", help: "どの衛星がどのモードを持つかを、衛星 ID とモード ID で書く Esri のテーブル（1 行 1 組）。同じモードを何機かで使うとき、モードの性能を 1 行だけにできる。行のある衛星はその行のモードだけ、行のない衛星はこれまでどおりセンサー名で決まる。衛星カタログの fields.satId とセンサーモードの fields.modeId が要る。中身は衛星・センサー編集ツールで直す。",
+      field: SRC("satelliteModes", "紐付けのテーブル", K.roles.satelliteModes, { help: "TBL_SATELLITE_MODE_LINK" }) },
     { key: "satelliteOutages", label: "衛星・システムの障害情報", doc: "衛星の障害情報satelliteoutages", help: "衛星の障害（理由・発生日時・復旧見込み・影響）と、システム（発注先）の受付停止・臨時の 1 日の上限を 1 件 1 行で置く Esri の編集できるテーブル。メニュー「撮像依頼」→「衛星・システムの障害情報…」で撮像計画の担当が登録し、撮像計画・撮像計画ファイル出力・上限シミュレーションの計算が影響を守る。障害そのものはテーブルに置き、ここにはテーブルと属性名だけを書く。",
       field: SRC("satelliteOutages", "障害情報のテーブル（編集可）", K.roles.satelliteOutages, { help: "TBL_SATELLITE_OUTAGE" }) },
     { key: "groundStations", label: "地上局・処理の工程", doc: "入手時間の試算groundstations", help: "衛星が画像を下ろす地上局、下ろせる衛星・システム、受信から登録までの処理の工程を置く Esri の表。撮像計画の「登録見込み」と「入手時間の試算」が使う。行は衛星・センサー編集ツールで直し、ここには表と属性名だけを書く。",
@@ -3576,6 +3587,7 @@ const DOC_FILES = {
   "移動体aisads-b": "docs/features/observations.md",
   "背景地図": "docs/features/map.md",
   "衛星の障害情報satelliteoutages": "docs/features/plan.md",
+  "衛星とモードの紐付けsatellitemodes": "docs/features/plan.md",
   "衛星名の対応表satellitealiases": "docs/features/plan.md",
   "複素-sar-画像sicdの表示compleximages": "docs/features/images.md",
   "外部ソフトで開くexternalapps": "docs/features/images.md",

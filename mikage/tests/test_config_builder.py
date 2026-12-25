@@ -84,6 +84,7 @@ def plugin_constants() -> dict:
             "dashboardEditing": dict(dashboard_editing.DEFAULT_EDITING_FIELDS),
             "dashboardMetrics": dict(dashboard_metrics.DEFAULT_METRIC_FIELDS),
             "imageDone": dict(image_done.DEFAULT_DONE_FIELDS),
+            "satelliteModes": dict(modes.DEFAULT_MODE_LINK_FIELDS),
             "satelliteOutages": dict(outages.DEFAULT_OUTAGE_FIELDS),
             "glossary": dict(glossary.DEFAULT_GLOSSARY_FIELDS),
             "imageCorrections": dict(geo_fix.DEFAULT_FIX_FIELDS),
