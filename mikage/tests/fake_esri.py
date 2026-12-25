@@ -17,6 +17,10 @@ from typing import Any, Optional
 from mikage.core.esri import EsriError
 
 
+#: ArcGIS's words for a query with neither a where, object ids nor an area.
+NO_CRITERIA = "クエリ条件のない操作は許可されていません"
+
+
 class FakeLayer:
     def __init__(self, fields: dict[str, str], geometry: str = "esriGeometryPoint", max_record_count: int = 1000,
                  pagination: bool = True, oid: str = "OBJECTID", token: Optional[str] = None, ordered: bool = False):
@@ -316,6 +320,9 @@ class FakeEsri:
         return [r for r in layer.rows if _matches(form.get("where"), r["attributes"])]
 
     def _query(self, layer: FakeLayer, form: dict[str, str]) -> dict[str, Any]:
+        if not any(str(form.get(k) or "").strip() for k in ("where", "objectIds", "geometry", "time")):
+            # As ArcGIS answers (and writes in its log).
+            return {"error": {"code": 400, "message": "Unable to complete operation.", "details": [NO_CRITERIA]}}
         try:
             found = self.found(layer, form)
         except EsriError as error:

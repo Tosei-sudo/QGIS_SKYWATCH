@@ -11,7 +11,7 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from mikage.core.config import parse_config  # noqa: E402
-from mikage.core.esri import EsriClient  # noqa: E402
+from mikage.core.esri import BusyError, EsriClient  # noqa: E402
 from mikage.core.obs.model import observation_store_of  # noqa: E402
 from mikage.core.obs.offline_stores import OfflineObservationStore  # noqa: E402
 from mikage.core.obs.stores import EsriObservationStore  # noqa: E402
@@ -72,6 +72,33 @@ def test_offline_then_back_asks_and_sends(setup, monkeypatch):
     assert [r["attributes"]["OBJECT_NAME"] for r in fake.layers[URL].rows] == ["船舶-9"]
     APP.processEvents()
     assert not controller.button.isVisibleTo(iface.window) and not controller.timer.isActive()
+
+
+def test_why_a_server_was_taken_as_down_is_in_the_log(setup, monkeypatch):
+    """Once an outage, with the address and what happened, also when the reads were answered from the cache (no error shown)."""
+    context, controller, switch, fake, reloaded, iface = setup
+    lines = []
+    monkeypatch.setattr(offline_status.QgsMessageLog, "logMessage", lambda text, tag, level, notifyUser=True: lines.append((tag, level, text)))
+    client = context.esri()
+    assert client.query_all(URL, "1=1") == []  # (kept in the cache)
+
+    def cut(url, form):
+        raise BusyError(detail=f"{url}：60 秒たっても応答なし")
+
+    slow = context.offline.transport(cut)
+    for _ in range(3):
+        slow(f"{URL}/query", {**fake.asked[-1][1]})  # answered from the cache
+        APP.processEvents()
+    assert context.offline.offline
+    down = [x for x in lines if "オフラインに切り替え" in x[2]]
+    assert down == [("MIKAGE", qgis_core.Qgis.MessageLevel.Warning,
+                     f"オフラインに切り替え: サーバーの応答なし（時間切れ）（{URL}/query：60 秒たっても応答なし）［E102］")]
+    controller.probe()
+    assert wait_for(lambda: not context.offline.offline)
+    APP.processEvents()
+    context.offline.mark_down(URL, "もう一度")
+    APP.processEvents()
+    assert [x[2] for x in lines if "オフラインに切り替え" in x[2]][1:] == ["オフラインに切り替え: もう一度"]
 
 
 def test_waiting_work_is_thrown_away_when_asked(setup, monkeypatch):
