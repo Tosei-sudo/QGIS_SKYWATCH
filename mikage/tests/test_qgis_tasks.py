@@ -435,6 +435,7 @@ def test_a_task_qgis_lost_is_cancelled(losing):
     task = run_task("長い処理", work, seen.append, seen.append)
     assert wait_for(begun.is_set, 5000)
     assert tasks.cancel_all() == 1 and task.error == "取消"
+    assert not tasks._to_look and tasks._look_timer is None  # (no timer of an unloaded plugin's is left)
     wait_for(lambda: False, 200)
     assert seen == ["取消", "取消"] and not tasks._running and not tasks._stand_ins
 

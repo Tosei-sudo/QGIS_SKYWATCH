@@ -411,6 +411,9 @@ def run_task(description: str, work: Callable[[FunctionTask], Any], done: Option
 
 #: A task that waits this long (ms) though QGIS has a thread free for it is lost (a free one takes it at once).
 LOST_MS = 1000
+#: The tasks to be looked after, each with when (time.monotonic), the next first; the one timer for all of them.
+_to_look: list[tuple[float, weakref.ref]] = []
+_look_timer: Optional[QTimer] = None
 
 
 def _add(task: FunctionTask) -> None:
@@ -419,8 +422,34 @@ def _add(task: FunctionTask) -> None:
 
 
 def _look_later(task: FunctionTask) -> None:
-    held = weakref.ref(task)
-    QTimer.singleShot(LOST_MS, lambda: _look_after(held()))
+    global _look_timer
+    _to_look.append((time.monotonic() + LOST_MS / 1000, weakref.ref(task)))
+    if _look_timer is None:
+        _look_timer = QTimer()
+        _look_timer.setSingleShot(True)
+        _look_timer.timeout.connect(_look)
+    if not _look_timer.isActive():
+        _look_timer.start(LOST_MS)
+
+
+def _look() -> None:
+    """The tasks whose time has come looked after, and the timer set for the next (no timer while none waits)."""
+    now = time.monotonic()
+    due = [task for at, task in _to_look if at <= now]
+    _to_look[:] = [(at, task) for at, task in _to_look if at > now]
+    for task in due:
+        _look_after(task())
+    if _to_look and _look_timer is not None:
+        _look_timer.start(max(1, int((_to_look[0][0] - now) * 1000) + 1))
+
+
+def _look_no_more() -> None:
+    """Nothing is looked after any more (the plugin is unloaded: its timers go with it)."""
+    global _look_timer
+    _to_look.clear()
+    if _look_timer is not None:
+        _look_timer.stop()
+        _look_timer = None
 
 
 def _look_after(task: Optional[FunctionTask]) -> None:
@@ -513,6 +542,7 @@ def cancel_all(wait_ms: int = 5000) -> int:
     `wait_ms` in all for them to stop (the plugin is unloaded: its docks and
     the local store go next, #88). The number cancelled.
     """
+    _look_no_more()
     held = set(_held) | set(_after_answer)
     _held.clear()
     _after_answer.clear()
