@@ -467,6 +467,101 @@ def test_place_fields_by_kind():
     assert layer_key_problems(s, {"named_areas": ["NAME", "KIND", "PIER_NO"]}) == []
 
 
+def test_the_nearest_place_up_to_a_limit():
+    """
+    nearKm (tsudo, 2026-12-25: 「今の内接に加えて、最近傍で」「限度は決めたい」): a field takes the nearest named
+    area when none (of its kinds) holds the record, up to its own limit; written as one holding it, said by near_in.
+    """
+    from mikage.core.obs.alerts import DEFAULT_PLACE_FIELDS, name_places, named_areas_of_features, near_in
+
+    def area(name, kind, box, **extra):
+        return {"attributes": {"NAME": name, "KIND": kind, **extra}, "geometry": {"rings": _box(*box)}}
+
+    areas = named_areas_of_features([
+        area("舞鶴湾", "湾", (134.8, 34.8, 135.6, 35.6)),
+        area("舞鶴港", "港", (134.9, 34.9, 135.3, 35.3), NAMED_AREA_ID="NA-000001"),
+        area("北吸桟橋", "桟橋", (135.25, 35.25, 135.3, 35.3), PIER_NO="3"),
+        area("関心だけ", "港", (135.31, 35.3, 135.32, 35.31), AREA_USE="関心地域"),
+    ], DEFAULT_PLACE_FIELDS)
+    problems = []
+    s = alert_settings_of({"namedAreas": PLACE_URL, "minConfidence": "", "score": False, "formats": [{"name": "a", "fields": [
+        {"source": "place", "nearKm": 50},
+        {"source": "place", "placeKinds": "港", "nearKm": 5},
+        {"source": "place.id", "placeKinds": "港", "nearKm": 5},
+        {"source": "place", "placeKinds": "桟橋", "nearKm": 0.5, "empty": "-"},
+        {"source": "place", "placeKinds": "港"},
+        {"source": ["place", "lat"], "placeKinds": "港", "nearKm": 2, "digits": 2},
+        {"source": "place", "placeKinds": "桟橋", "nearKm": 1, "fallback": {"source": "places", "placeKinds": "港", "nearKm": 5}},
+    ]}]}, problems)
+    assert problems == [] and s.near_km == 50
+    fmt = s.format()
+    assert fmt.fields[5].parts[0].near_km == 2 and fmt.fields[5].parts[1].near_km is None
+    # 135.33 is 2.7 km east of the 港 and its 桟橋 (edges shared: the smaller first), in the 湾; 135.31 is 0.9 km; 135.7 is out of all.
+    records = [obs(id="east", lon=135.33, lat=35.28), obs(id="by", lon=135.31, lat=35.28), obs(id="in", lon=135.0, lat=35.0),
+               obs(id="out", lon=135.7, lat=35.28), obs(id="far", lon=138.0, lat=35.0)]
+    items = select(records, s, None, (), DEFAULT_CONFIDENCES, named=areas)
+    by = {i.record.id: i for i in items}
+    lines = {k: build_lines([i], fmt, Moment(now=T0))[0] for k, i in by.items()}
+    assert lines["in"] == "舞鶴港|舞鶴港|NA-000001|-|舞鶴港|舞鶴港 35.00|舞鶴港"
+    assert lines["east"] == "舞鶴湾|舞鶴港|NA-000001|-||35.28|舞鶴港"
+    assert lines["by"] == "舞鶴湾|舞鶴港|NA-000001|-||舞鶴港 35.28|北吸桟橋"
+    assert lines["out"] == "舞鶴湾|||-||35.28|" and lines["far"] == "|||-||35.00|"
+    # What the screen says of them: only those near and not holding the record, each once.
+    said = {k: [n.text() for n in near_in(i, fmt, Moment(now=T0))] for k, i in by.items()}
+    assert said == {"in": [], "east": ["舞鶴港の東 2.7 km"], "by": ["舞鶴港の東 909 m", "北吸桟橋の東 909 m"], "out": ["舞鶴湾の東 9.1 km"], "far": []}
+    # By hand too, and without the limit given to name_places nothing is near.
+    assert [n.area.name for n in manual_items(records[:1], (), s, named=areas)[0].near][:2] == ["北吸桟橋", "舞鶴港"]
+    name_places(items, areas)
+    assert all(i.near == [] for i in items)
+
+    for fields, said in (
+        ([{"source": "place", "nearKm": 0}], "nearKm（近傍の限度 km）は 0 より大きく 100 まで"),
+        ([{"source": "place", "nearKm": "5"}], "nearKm（近傍の限度 km）は"),
+        ([{"source": "place", "nearKm": 101}], "nearKm（近傍の限度 km）は"),
+        ([{"source": "objectName", "nearKm": 5}], "nearKm は地名の項目"),
+        ([{"source": "area.name", "nearKm": 5}], "nearKm は地名の項目"),
+        ([{"source": ["lat", "lon"], "nearKm": 5}], "nearKm は source のどの項目にも使われない"),
+    ):
+        problems = []
+        f = _one(fields, problems)
+        assert any(said in p for p in problems), (fields, problems)
+        assert all(not x.near_km for x in f.fields)
+
+
+def test_the_distance_to_an_outline():
+    """The nearest by the outline, not the centre; over the 180° line, in a hole, and near a pole."""
+    import math
+
+    from mikage.core.obs.alerts import NamedArea, rings_box
+    from mikage.core.obs.geo import bearing, get_distance
+    from mikage.core.obs.near_places import NearFinder
+
+    def area(name, *rings):
+        return NamedArea(name, list(rings), size=1.0, box=rings_box(rings))
+
+    # A long harbour whose edge is nearer than the small one's centre and edge.
+    long_one, small = area("長い港", *_box(139.0, 35.0, 139.9, 35.1)), area("小さい港", *_box(139.95, 35.05, 139.96, 35.06))
+    near = NearFinder([small, long_one], 20).of(139.92, 35.05)
+    assert [n.area.name for n in near] == ["長い港", "小さい港"]
+    for n, edge in zip(near, ((139.9, 35.05), (139.95, 35.05))):
+        assert abs(n.km * 1000 - get_distance(edge, (139.92, 35.05))) < 10
+        assert abs((n.bearing - bearing(edge, (139.92, 35.05)) + 180) % 360 - 180) < 0.1
+    assert [n.area.name for n in NearFinder([small, long_one], 2).of(139.92, 35.05)] == ["長い港"]
+    # Over the 180° line, both ways.
+    east = area("東", *_box(179.9, 10.0, 179.99, 10.1))
+    west = area("西", *_box(-179.99, 10.0, -179.9, 10.1))
+    assert [(n.area.name, n.text()) for n in NearFinder([east], 10).of(-179.97, 10.05)] == [("東", "東の東 4.4 km")]
+    assert [n.text() for n in NearFinder([west], 10).of(179.97, 10.05)] == ["西の西 4.4 km"]
+    # A lake in an island: the lake's shore (the point is not in the island).
+    island = area("島", _box(135.0, 35.0, 136.0, 36.0)[0], _box(135.4, 35.4, 135.6, 35.6)[0][::-1])
+    lake = NearFinder([island], 50).of(135.41, 35.5)
+    assert len(lake) == 1 and abs(lake[0].km - 0.01 * 111.32 * math.cos(math.radians(35.5))) < 0.01 and round(lake[0].bearing) == 90
+    assert NearFinder([island], 50).of(135.2, 35.2) == [] and NearFinder([], 50).of(135.2, 35.2) == []
+    # On the edge: no direction to say.
+    assert NearFinder([east], 10).of(179.99, 10.05)[0].text() == "東の境界上"
+    assert len(NearFinder([area("北", *_box(10.0, 88.0, 20.0, 89.0))], 100).of(25.0, 88.5)) == 1
+
+
 def test_the_management_number_of_a_place():
     """NAMED_AREA_ID (tsudo, 2026-11-17: the organisation's own number of a named area) is the role id: `place.id`, `places.id`."""
     from mikage.core.obs.alerts import DEFAULT_PLACE_FIELDS, layer_key_problems, named_areas_of_features
