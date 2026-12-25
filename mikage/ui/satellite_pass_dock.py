@@ -32,7 +32,7 @@ from ..core.plan.api import (
 from ..qgis_io.geometry import LOCAL_REACH, WGS84, clip_to_map, crs_name, fit_map, line_of, map_point, map_reach, polygon_of
 from ..qgis_io.pinned_layers import top_index
 from ..qgis_io.plan_layer import memory_layer
-from .time_edit import ZoneTimeEdit
+from .time_edit import NowBoxes, ZoneTimeEdit
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock
 from .fold import Fold
@@ -240,6 +240,7 @@ class SatellitePassDock(PluginDock):
         form.addRow(self.tr("表示"), self.mode)
         now = _now_ms()
         self.at = self._time_edit(now)
+        self.at_now = NowBoxes(self, (self.at, _now_ms))
         now_button = QPushButton(self.tr("今"))
         now_button.setToolTip(self.tr("現在時刻に設定"))
         now_button.clicked.connect(self.set_now)
@@ -253,6 +254,7 @@ class SatellitePassDock(PluginDock):
         form.addRow(self.at_label, self.at_row)
         self.start = self._time_edit(now)
         self.end = self._time_edit(now + 86_400_000)
+        self.range_now = NowBoxes(self, (self.start, _now_ms), (self.end, lambda: _now_ms() + 86_400_000))
         self.start_label = QLabel(self.tr("開始"))
         self.end_label = QLabel(self.tr("終了"))
         form.addRow(self.start_label, self.start)
@@ -460,7 +462,7 @@ class SatellitePassDock(PluginDock):
             self.timer.start()
 
     def set_now(self) -> None:
-        self.at.set_ms(_now_ms())
+        self.at_now.reset()
         self.schedule()
 
     def set_live(self, on: bool) -> None:
@@ -474,9 +476,7 @@ class SatellitePassDock(PluginDock):
             self.live_timer.start()
 
     def _tick(self) -> None:
-        self.at.blockSignals(True)
-        self.at.set_ms(_now_ms())
-        self.at.blockSignals(False)
+        self.at_now.reset()
         self.draw()
 
     def set_time(self, at=None, start: Optional[float] = None, end: Optional[float] = None) -> None:

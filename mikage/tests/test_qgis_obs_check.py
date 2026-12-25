@@ -207,7 +207,7 @@ def test_an_assignment_without_ones_records_is_left_freely_and_given_back_at_the
     fake, work, _ = _setup(p, tmp_path)
     first = dock.book.current
     dock.set_active(True)
-    assert wait_for(lambda: _own_row(work, first.id) is not None)
+    assert wait_for(lambda: _own_row(work, first.id) is not None and dock.assignment_bar.items)
     dock.set_active(False)
     dock.book.list_image("A", "a.tif", None, None)
     assert dock._went() and dock.book.current.id == "A" and dock.open_work_dialog() is None
@@ -308,7 +308,7 @@ def test_offline_the_work_goes_on_and_the_images_are_taken_when_back(plugin):
     assert dock.active and first.id in bar.owed and _own_row(work, first.id) is None
     down["on"] = False
     dock.back_online()
-    assert wait_for(lambda: _own_row(work, first.id) is not None)
+    assert wait_for(lambda: _own_row(work, first.id) is not None and dock.assignment_bar.items)
     assert wait_for(lambda: dock.open_work_dialog() is not None)
     dialog = dock.open_work_dialog()
     assert "オフラインの間" in dialog.lead.text() and {x.image_id for x in dialog.rows} == {first.id, "OLD"}
@@ -323,7 +323,8 @@ def test_the_image_closed_with_the_assignment_open_asks_it_closed(plugin):
     fake, work, _ = _setup(p, tmp_path)
     first = dock.book.current
     dock.set_active(True)
-    assert wait_for(lambda: _own_row(work, first.id) is not None)
+    # (Taken as the dock knows it too: the row is on the server a moment before the answer is here.)
+    assert wait_for(lambda: _own_row(work, first.id) is not None and dock.assignment_bar.items)
     dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
     dock.set_active(False)
     # The next image opened from the catalog with 「前の画像を閉じる」: the first one's layer goes.
@@ -336,6 +337,10 @@ def test_the_image_closed_with_the_assignment_open_asks_it_closed(plugin):
     assert "閉じたが、担当は未完了" in dock.status.text()
     # Not open any more: 開く brings it back to go on (or 点検 / 渡す from here).
     assert dialog.open_button.isEnabled() and not dialog.release_button.isEnabled()
+    # The first reading of the 分担 coming only now: this window stays (not the one of a QGIS that ended half way).
+    dock._open_work_asked = False
+    dock._assignments_read()
+    assert dock.open_work_dialog() is dialog and dialog.isVisible()
 
 
 def test_check_says_a_known_individual_moved_faster_than_it_can(plugin):

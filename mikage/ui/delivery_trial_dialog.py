@@ -38,7 +38,7 @@ from .flow_layout import FlowLayout
 from .last_inputs import InputMemory
 from .plan_dock.common import DAYS, MAX_ROWS
 from .satellite_tree import SatelliteTree
-from .time_edit import MINUTES, ZoneTimeEdit
+from .time_edit import MINUTES, NowBoxes, ZoneTimeEdit
 
 HOUR = 3_600_000
 #: The colours, on a light and on a dark ground: the reception, then the steps in their order (told apart by every colour vision).
@@ -237,6 +237,7 @@ class DeliveryTrialDialog(QDialog):
         pair(self.tr("対象"), self.target)
         self.start = ZoneTimeEdit(fmt=MINUTES)
         self.start.setCalendarPopup(True)
+        self.start_now = NowBoxes(self, (self.start, lambda: None))
         self.days = QComboBox()
         for d in DAYS:
             self.days.addItem(self.tr("{n} 日").format(n=d), d)
@@ -389,6 +390,7 @@ class DeliveryTrialDialog(QDialog):
             self.status.setText(self.tr("衛星が未選択"))
             return
         targets = self._targets()
+        self.start_now.refresh()
         start = float(self.start.ms())
         options = replace(dock.plan_options(), start=start, end=start + self.days.currentData() * 24 * HOUR)
         assumed, without = self._assumed_ms(start), set(self.without)

@@ -35,7 +35,7 @@ from ..core.obs.api import (
 from ..core.obs.api import DONE, RecordQuery, is_stale
 from ..qgis_io.tasks import error_text, run_task
 from .list_views import column_menus
-from .time_edit import ZoneTimeEdit
+from .time_edit import NowBoxes, ZoneTimeEdit
 from .docks import ask_no
 from .fit import fit_text
 from .text_assist_ui import HandoverDraft
@@ -123,12 +123,13 @@ class HandoverDialog(QDialog):
         form = QFormLayout()
         now = time.time() * 1000
         self.start_edit, self.end_edit = _time_edit(now - self.settings.hours * HOUR_MS), _time_edit(now)
+        self.period_now = NowBoxes(self, (self.start_edit, self._start), (self.end_edit, lambda: time.time() * 1000))
         period = QHBoxLayout()
         period.addWidget(self.start_edit, 1)
         period.addWidget(QLabel("〜"))
         period.addWidget(self.end_edit, 1)
         self.now_button = QPushButton(self.tr("終了を今に"))
-        self.now_button.clicked.connect(lambda: self.end_edit.set_ms(None))
+        self.now_button.clicked.connect(lambda: self.period_now.put(self.end_edit, time.time() * 1000))
         period.addWidget(self.now_button)
         form.addRow(self.tr("期間"), period)
         self.memo_edit = QPlainTextEdit()
@@ -192,7 +193,7 @@ class HandoverDialog(QDialog):
         self.save_button.setToolTip(self.tr("引き継ぎメモを保存し、コピー"))
         self.last = None
         self.render_assignments()
-        self._read_last()
+        self.read_last()
 
     def _tab_changed(self, index: int) -> None:
         if index == 0 and self.bar.source is not None:
@@ -342,8 +343,13 @@ class HandoverDialog(QDialog):
 
     # ---- 引き継ぎメモ ------------------------------------------------------------------------
 
-    def _read_last(self) -> None:
-        """The last memo kept (its end becomes this one's start)."""
+    def _start(self) -> float:
+        """Where the memo starts when no one set it: the last memo's end, else the shift's length back."""
+        now, last = time.time() * 1000, self.last
+        return last.end if last is not None and last.end is not None and last.end < now else now - self.settings.hours * HOUR_MS
+
+    def read_last(self) -> None:
+        """The last memo kept (its end becomes this one's start, unless a person set it)."""
         table = self.settings.table
         if table is None:
             self.last_label.setText(self.tr("前回の引き継ぎメモ: 保存先が未設定（管理者に連絡: handover.table）［E703］"))
@@ -362,8 +368,8 @@ class HandoverDialog(QDialog):
             when = "" if memo.written_at is None else time_display.text(memo.written_at)
             self.last_label.setText(self.tr("前回の引き継ぎメモ（{who}・{when}）").format(who=memo.written_by or "—", when=when))
             self.last_text.setPlainText(memo.text.replace("\r\n", "\n"))
-            if memo.end is not None and memo.end < time.time() * 1000:
-                self.start_edit.set_ms(memo.end)
+            if not self.period_now.set_by_hand(self.start_edit):
+                self.period_now.put(self.start_edit, self._start())
 
         run_task(self.tr("前回の引き継ぎメモ"), lambda _t: last_memo(client, table, token, since), finished,
                  lambda m: self.last_label.setText(self.tr("前回の引き継ぎメモの取得に失敗: {m}").format(m=m)))
@@ -372,6 +378,7 @@ class HandoverDialog(QDialog):
         """Reads what goes in (in a task) and writes the memo."""
         from ..core.handover_parts import gather
 
+        self.period_now.refresh()
         start = self.start_edit.ms()
         end = self.end_edit.ms()
         if end <= start:
@@ -500,7 +507,9 @@ class HandoverDialog(QDialog):
             if cut:
                 kept += self.tr("（長すぎるため切り詰め: {f}。全文はコピー・ファイルに）").format(f="・".join(cut))
             self._say("・".join([kept] + said))
-            self._read_last()
+            # The next memo: from this one's end to now again.
+            self.period_now.reset()
+            self.read_last()
 
         def failed(message: str) -> None:
             self.save_button.setEnabled(True)

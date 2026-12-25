@@ -230,6 +230,9 @@ class OutputsPart:
         if self._handover is None:
             self._handover = HandoverDialog(self, self)
             self.context.configChanged.connect(self._handover.reset)
+        elif not self._handover.isVisible():
+            # Kept since: the last memo may be another person's by now.
+            self._handover.read_last()
         if tab == 0 and self.assignment_bar.source is None:
             tab = 1
         self._handover.tabs.setCurrentIndex(tab)
