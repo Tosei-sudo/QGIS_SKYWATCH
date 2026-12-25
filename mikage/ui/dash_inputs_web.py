@@ -65,7 +65,7 @@ REREAD: dict[str, Callable[[Any, str, list], None]] = {
     "approval": lambda ports, part, ids: ports.requests() and ports.requests().reload(),
     "interests": lambda ports, part, ids: ports.interests() and ports.interests().load(),
 
-    # 段 3 (観測記録の直し: written through the dock's own queue, which draws again)
+    # 段 3 (観測記録の直し, 観測記録の作成: written through the dock's own queue, which draws again)
     "alert": _observations,
     "request": _requests,
 
@@ -88,6 +88,8 @@ class DashInputsWeb:
         self.iface, self.context = iface, context
         self.ports, self._allows = ports, allows
         self.main = MainThread()
+        #: The 表示の窓口 (core/dash_views.Views; ui/dash_views_web.DashViewsWeb sets it).
+        self.dash_views: Any = None
         self.inputs = Inputs(self)
 
     def close_down(self) -> None:
@@ -255,6 +257,35 @@ class DashInputsWeb:
         return PlanTools(sats, lambda url: get_bytes(url, settings.auth_for(url)), context.read_outages, context.satellite_names,
                          load_schema, lambda: main.call(request_prefs.request_export_folder, WAIT_S, late="") or "", follow, followed,
                          outages_read, settings_json, upload)
+
+    def views(self) -> Any:
+        return self.dash_views
+
+    def listed(self, record: Any) -> Any:
+        """A catalog's record as 観測記録 records on it without its file (ListedImage): the 結合画像 it is a scene of, joined by hand or by a 結合ルール."""
+        from ..core.catalog.api import listed_image
+        from ..core.esri import EsriError
+        from ..qgis_io.image_joins_io import joined_image, keeper_of, units_of
+
+        keeper = self.main.call(lambda: keeper_of(self.context), WAIT_S, late=None)
+        if keeper is None:
+            raise InputError("QGIS の応答待ちのまま（QGIS の画面を確認）")
+        try:
+            scenes = keeper.scenes_for(self.client(), record.catalog, [record])
+        except EsriError as error:
+            raise InputError(f"結合画像の表は取得不可: {error}") from None
+        join, records = units_of(keeper, [record], scenes)[0]
+        return joined_image(join, records) if join is not None else listed_image(record)
+
+    def finishing(self) -> tuple:
+        """The dock's named areas of a review (`reviews.areaWhere`) and its reading of the teams' 二重確認."""
+        dock = self.dock()
+        if dock is None or dock.book is None:
+            return None, None
+        found = self.main.call(lambda: (dock.review_areas_for(dock.book), dock.double_check_reader(dock.book)), WAIT_S, late=None)
+        if found is None:
+            raise InputError("QGIS の応答待ちのまま（QGIS の画面を確認）")
+        return found
 
     def changed(self, part: str, ids: Sequence[str]) -> None:
         reread, ports, ids = REREAD.get(part), self.ports, list(ids)

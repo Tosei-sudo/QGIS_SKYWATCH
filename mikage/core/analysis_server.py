@@ -1197,6 +1197,7 @@ def main(argv: Optional[list] = None) -> None:
             return {}
 
     views = Views(PlainViewEnv(settings, ask, lambda url: _fetch_directly(url, lambda _target: True), roles, looks))
+    inputs.env.dash_views = views
     from .spatial_etl_jobs import EtlJobs, etl_settings_of, fake_engine
 
     def etl_settings():

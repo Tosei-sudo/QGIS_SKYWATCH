@@ -33,6 +33,7 @@ from typing import Any, Optional
 
 from .common import OVER, Ask, FoundImage, Picture, Placed, ViewError, number, text
 from .images import layer_placed, open_layers, placed_in, placed_shut, same_file
+from .places import OnMap
 from .raster import Facts, coarse, file_label, gdal_module, mercator, place_of, placed_facts, png_bytes, read_box
 
 LABEL = "対象物の流れ"
@@ -232,6 +233,33 @@ def _pick_file(ask: Ask, found: FoundImage, wanted: str, lon: float, lat: float)
     return first
 
 
+def _no_data(rule) -> list[float]:
+    """The no-data values an image rule adds."""
+    values = rule.no_data.get("values") if rule is not None and isinstance(rule.no_data, dict) else None
+    return [float(v) for v in values or [] if isinstance(v, (int, float)) and not isinstance(v, bool)]
+
+
+def on_map(ask: Ask, image_id: str, name: str = "") -> tuple[list[OnMap], str]:
+    """An image's files as the map shows them (as the chips are cut from them), and why one could not be read ('' all were)."""
+    found = _image(ask, image_id, name)
+    config = ask.config()
+    out: list[OnMap] = []
+    why = ""
+    for k, (path, label) in enumerate(found.files):
+        file = label or file_label(path)
+        rule = _rule_for(config, file)
+        try:
+            f = _facts(ask, _placed(ask, found, k), _complex_mode(config, rule))
+        except ViewError as error:
+            why = why or f"{file}: {error}"
+            continue
+        if f.box is None:
+            why = why or f"{file} は地図上の位置が不明"
+            continue
+        out.append(OnMap(file, f, tuple(_bands(f, rule)), tuple(_no_data(rule))))
+    return out, why
+
+
 # ---- the chip -----------------------------------------------------------------------------------------------
 
 def _bands(f: Facts, rule) -> list[int]:
@@ -328,8 +356,7 @@ def chip(ask: Ask, _body: Any) -> Picture:
         lon, lat = place_of(f, px, py) or (lon, lat)
     half = span / 2 / max(0.01, math.cos(math.radians(lat)))
     x, y = mercator(lon, lat)
-    values = rule.no_data.get("values") if rule is not None and isinstance(rule.no_data, dict) else None
-    no_data = [float(v) for v in values or [] if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    no_data = _no_data(rule)
     shown = _bands(f, rule)
     arrays, valid = read_box(f, shown, (x - half, y - half, x + half, y + half), size, size, no_data)
     if not valid.any():
@@ -342,4 +369,4 @@ ROUTES = {
     ("GET", "/chip"): chip,
 }
 
-__all__ = ["LABEL", "ROUTES", "chip", "corrected", "drawn", "look_of", "state"]
+__all__ = ["LABEL", "ROUTES", "chip", "corrected", "drawn", "look_of", "on_map", "state"]

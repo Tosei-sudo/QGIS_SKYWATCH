@@ -7,7 +7,7 @@ every record of it, as 観測記録's 「名前の変更」: book.rename, the �
 
 * For those who record (`観測記録`), through MIKAGE's 観測記録 dock (its book and its queue of
   saves): the dock shows what was saved.
-* The shape (位置・向き・長さ・不可範囲) and new records stay in QGIS (looked at on the image).
+* New records: 「観測記録の作成」 (obs_new.py). The shape (位置・向き・長さ・不可範囲) stays in QGIS (looked at on the image).
 """
 from __future__ import annotations
 

@@ -106,6 +106,7 @@ class DashViewsWeb:
         self.iface, self.context, self.main = inputs.iface, inputs.context, inputs.main
         self._placed: Any = None
         self.views = Views(self)
+        inputs.dash_views = self.views
 
     @property
     def ports(self) -> Any:

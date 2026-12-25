@@ -62,6 +62,12 @@ class InputEnv(Protocol):
 
     def command(self, name: str, value: dict) -> dict: ...  # 「MIKAGE で開く」 and the like: {message}
 
+    def views(self) -> Any: ...  # the 表示の窓口 (core/dash_views.Views), whose images a record is put on; None without
+
+    def listed(self, record: Any) -> Any: ...  # a catalog's record as 観測記録 records on it (ListedImage): the 結合画像 it is a scene of
+
+    def finishing(self) -> tuple: ...  # 完了: (areas_for, double_check) of book.submit_work, None each without
+
 
 # ---- the values the page sends ----------------------------------------------------------------------
 
@@ -198,6 +204,8 @@ class InputImage:
     footprint: Optional[list] = None
     #: 機密区分 as its catalog says ('' when not found, or its table's).
     level: str = ""
+    #: The catalog's record (core/catalog CatalogRecord), None when not found.
+    record: Any = field(default=None, repr=False)
 
     @property
     def found(self) -> bool:
@@ -256,7 +264,7 @@ def _image_of(ask: Ask, item: Any) -> InputImage:
         if rings is None and box:
             rings = [[[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]], [box[0], box[1]]]]
         when = listed.time if listed is not None and listed.time is not None else given_time
-        image = InputImage(r.id, r.id, when, (r.sensor or "").strip(), c.label, rings, r.level)
+        image = InputImage(r.id, r.id, when, (r.sensor or "").strip(), c.label, rings, r.level, r)
     kept[image_id] = (time.monotonic(), image)
     while len(kept) > 200:
         kept.popitem(last=False)

@@ -27,6 +27,8 @@ class PlainInputEnv:
         self.files, self.out = files, out
         #: The roles' codes (core/roles.py) the person has; None: every feature (no roles ticked, admin's too).
         self.roles = roles
+        #: The 表示の窓口 beside it (analysis_server sets it).
+        self.dash_views: Any = None
         self.changes: list[tuple[str, list[str]]] = []
         self.commands: list[tuple[str, dict]] = []
         self._client = None
@@ -124,6 +126,24 @@ class PlainInputEnv:
     def command(self, name: str, value: dict) -> dict:
         self.commands.append((name, dict(value)))
         return {"message": f"MIKAGE なし: {name} を記録"}
+
+    def views(self) -> Any:
+        return self.dash_views
+
+    def listed(self, record: Any) -> Any:
+        """The record, or the 結合画像 of the table (`imageJoins`) it is a scene of (a box around its scenes; no 結合ルール here)."""
+        from ..catalog.api import listed_image, records_by_ids
+        from ..image_joins import joined_listed, load_joins
+
+        source = getattr(self._parsed(), "image_joins", None)
+        joins = load_joins(self.client(), source, [record.id]) if source is not None and record.id else []
+        if not joins:
+            return listed_image(record)
+        return joined_listed(joins[0], records_by_ids(self.client(), record.catalog, list(joins[0].scenes), None), lambda _rings: [])
+
+    def finishing(self) -> tuple:
+        """No named areas (the 地域 made from the records), everyone's records reviewed."""
+        return None, None
 
 
 __all__ = ["PlainInputEnv"]

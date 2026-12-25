@@ -27,6 +27,7 @@ from .candidates import with_ids as candidates_with_ids
 from .activities import ActivityRow, activity_names, activity_rows
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync
 from .drafts import Draft, PrefsDrafts
+from .elsewhere import ElsewherePart
 from .gaps import GapMemory, GapReader
 from .kind_gate import kind_problem, settled_kind
 from .flows import (
@@ -343,7 +344,7 @@ class Sent:
     lost: list[tuple[Held, str, str]] = field(default_factory=list)
 
 
-class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
+class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePart):
     """The records of one store, and what is done with them."""
 
     def __init__(self, store: ObservationStore, area_store: AreaStore, taxonomy_store: TaxonomyStore,
@@ -386,6 +387,9 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         self.images: list[ObservedImage] = []
         self.current: Optional[ObservedImage] = None
         self._open: list[ObservedImage] = []
+        #: Images recorded on from a dashboard, neither open nor listed (elsewhere.py), by id; the ids given to its forms.
+        self.visitors: dict[str, ObservedImage] = {}
+        self._given: dict[str, None] = {}
         #: Times typed for images that do not say (by image id).
         self.manual_times: dict[str, int] = {}
         #: 衛星名 typed for images that do not say (by image id).
@@ -594,18 +598,24 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         if not self.needs_around(image_id):
             return None
         try:
-            records = self.store.load_around([self._around_key(image)])
-            areas = self._find_areas(image_ids=[image.id])
+            records = self._load_around(image)
         except Exception as error:  # noqa: BLE001
             self._around_failed[image.id] = (self._around_key(image), now_ms())
             return self._say(f"{self.store.label} から記録の取得に失敗: {_error_text(error)}")
+        here = sum(1 for o in records if o.image_id == image.id and o.deleted_at is None)
+        return self._say(f"{self.store.label}: この画像 {here} 件、まわりの記録 {len(living(records)) - here} 件")
+
+    def _load_around(self, image: ObservedImage) -> list[Observation]:
+        """The records around an image and its 不可範囲 read from a shared store and merged; the records. Raises what the store raises."""
+        key = self._around_key(image)
+        records = self.store.load_around([key])
+        areas = self._find_areas(image_ids=[image.id])
         self._around_failed.pop(image.id, None)
         with self.lock:
             self.records = self._with_sending(merged(self.records, records))
             self.areas = merged(self.areas, areas)
-            self._around[image.id] = self._around_key(image)
-        here = sum(1 for o in records if o.image_id == image.id and o.deleted_at is None)
-        return self._say(f"{self.store.label}: この画像 {here} 件、まわりの記録 {len(living(records)) - here} 件")
+            self._around[image.id] = key
+        return records
 
     def fetch(self, query: RecordQuery) -> list[Observation]:
         """
@@ -1085,13 +1095,17 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         if info is None:
             return [], []
         every = carry_overs(self.records, info.ref, self._footprint(info))
-        if not every or not info.file:
+        if not every or not self._has_pixels(info):
             return every, []
         gap = [c for c in every if self.gaps.in_gap(info.id, c.source)]
         if not gap:
             return every, []
         left = {id(c) for c in gap}
         return [c for c in every if id(c) not in left], gap
+
+    def _has_pixels(self, info: ObservedImage) -> bool:
+        """Whether an image's gap may be known: open as a file, or visited (its file read by the dashboard: elsewhere.py)."""
+        return info.file or info.id in self.visitors
 
     def carried(self) -> list[CarryOver]:
         """What may still be there in this image (the things of the images before and after; not those in its gap)."""
@@ -1112,7 +1126,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
     def unknown_gaps(self, image: Optional[str] = None) -> list:
         """The places of the things that may be in this image (or `image`) whose gap is not read yet ([] for one with no file)."""
         info = self._image(image)
-        if info is None or not info.file:
+        if info is None or not self._has_pixels(info):
             return []
         return self.gaps.unknown(info.id, [c.source for c in self._carry_split(info)[0]])
 
@@ -1305,9 +1319,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         return size_candidates(taxa, length, width, root, self.vocabulary.length_tolerance, keep=keep)
 
     def _image(self, image: Optional[str]) -> Optional[ObservedImage]:
-        if image:
-            return next((e for e in self.images if e.id == image), None)
-        return self.current
+        return self._known_image(image) if image else self.current
 
     # ---- writing records -----------------------------------------------
 
@@ -1318,8 +1330,9 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         place or image) from the image as it lies on the map now (moved by
         位置ずらし too: the file's own pixels), none when the image is not open
         (an old value is not kept for a new place). A record not moved keeps
-        its own (an older one without them stays so); a new one given them
-        (an AI result found in the file) keeps those.
+        its own (an older one without them stays so); one given them now
+        (an AI result found in the file, a place pressed on a dashboard's
+        picture of it) keeps those.
         """
         before = {o.id: o for o in self.records}
         out = []
@@ -1328,7 +1341,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
             if was is not None and (was.lon, was.lat, was.image_id) == (o.lon, o.lat, o.image_id):
                 out.append(o)
                 continue
-            if was is None and o.pixel_x is not None and o.pixel_y is not None:
+            if o.pixel_x is not None and o.pixel_y is not None and (
+                    was is None or (o.image_file, o.pixel_x, o.pixel_y) != (was.image_file, was.pixel_x, was.pixel_y)):
                 out.append(o)
                 continue
             found = None
@@ -1399,7 +1413,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
 
     def _satellite_of(self, image_id: str) -> str:
         """衛星名 of an image open or listed now ('' when not known or not there)."""
-        entry = next((e for e in self.images if e.id == image_id), None)
+        entry = self._known_image(image_id)
         return entry.satellite if entry is not None else ""
 
     def _named(self, rows: list[Observation]) -> list[Observation]:
@@ -1420,7 +1434,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         now; else (the image's is not known: not open, or a file no catalog told of) never below what the record changed
         has. '' without `classification`.
         """
-        image = next((e.level for e in self.images if e.id == image_id), "")
+        known = self._known_image(image_id)
+        image = known.level if known is not None else ""
         return classification.kept("TBL_OBSERVATION", "", image or (editing.level if editing is not None else ""))
 
     def _leveled(self, rows: list[Observation], ask: bool = False) -> list[Observation]:
@@ -1428,7 +1443,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart):
         The records with their 機密区分 not below their table's and their image's (tsudo 2026-12-23: 観測記録にも):
         of the images open here, and with `ask` (an import) of the others as their catalogs say.
         """
-        known = {e.id: e.level for e in self.images if e.level}
+        known = {e.id: e.level for e in (*self.visitors.values(), *self.images) if e.level}
         if ask:
             others = list(dict.fromkeys(o.image_id for o in rows if o.image_id and o.image_id not in known))
             known.update(self.image_levels(others) if others else {})
