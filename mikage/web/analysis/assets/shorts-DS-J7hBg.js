@@ -1,1 +1,0 @@
-import{n as e,t}from"./sql-DaqakXhb.js";var n=e=>new Map(e.flatMap(e=>(e.keys??[]).map(t=>[t,e.short.replace(/\*\*|`/g,``)]))),r={sql:n(t),sparql:n(e)};export{r as SHORTS};

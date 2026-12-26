@@ -1,6 +1,6 @@
 """
 クエリの履歴 (tsudo, 2026-12-24: 「統合データ分析、実行したクエリの履歴がほしい再呼び出ししたい」; the card: 「この設計で
-作る（PCに保存）」): the SQL and SPARQL run on the 「SQL・SPARQL」 screen of the 統合データ分析 page (Tosei-sudo/mikage-analysis),
+作る（PCに保存）」): the SQL and SPARQL run on the 「SQL・地図」 screen of the 統合データ分析 page (Tosei-sudo/mikage-analysis),
 kept for the page to list and call back (core/analysis_server.py, `/mikage/history/…`).
 
 * What is kept: the text, the values of its `:名前`, the tables' 読み込み条件, when it last ran, how long it took, how many

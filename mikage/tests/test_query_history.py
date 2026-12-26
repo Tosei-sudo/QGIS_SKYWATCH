@@ -1,5 +1,5 @@
 """
-クエリの履歴 (core/query_history.py, tsudo 2026-12-24): what the 統合データ分析 page ran on its 「SQL・SPARQL」 screen, kept in
+クエリの履歴 (core/query_history.py, tsudo 2026-12-24): what the 統合データ分析 page ran on its 「SQL・地図」 screen, kept in
 this PC's profile, listed and called back.
 """
 import http.client

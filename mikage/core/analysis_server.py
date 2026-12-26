@@ -78,7 +78,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
 * 監査ログ (2026-12-23): `mikage/audit` the page tells what it saved and copied (the file's name, size and SHA-256, the rows,
   the tables, 機密区分; never what is in it), and MIKAGE writes the line (core/page_audit.py). Its errors and main operations
   too (2026-12-24); what MIKAGE does and cannot do while it answers the page says so in its line (audit.from_page).
-* クエリの履歴 (2026-12-24): `mikage/history/…` the SQL and SPARQL run on the page's 「SQL・SPARQL」 screen (their text, values and
+* クエリの履歴 (2026-12-24): `mikage/history/…` the SQL and SPARQL run on the page's 「SQL・地図」 screen (their text, values and
   conditions, never the rows), kept in a small SQLite file of this PC's profile (core/query_history.py).
 * Addresses: `/` the page; `/mikage/alive` {server, page}: which start of the server this is and
   the version of its page (an open page asks it now and then: QGIS closed, started again, MIKAGE updated);
