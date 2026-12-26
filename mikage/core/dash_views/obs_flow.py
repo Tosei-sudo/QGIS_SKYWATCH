@@ -250,6 +250,11 @@ def _no_data(rule) -> list[float]:
     return [float(v) for v in values or [] if isinstance(v, (int, float)) and not isinstance(v, bool)]
 
 
+def image_level(ask: Ask, image_id: str, name: str = "") -> str:
+    """An image's 機密区分 as its catalog (or its layer in QGIS) says."""
+    return _image(ask, image_id, name).level
+
+
 def on_map(ask: Ask, image_id: str, name: str = "") -> tuple[list[OnMap], str]:
     """An image's files as the map shows them (as the chips are cut from them), and why one could not be read ('' all were)."""
     found = _image(ask, image_id, name)
@@ -382,4 +387,4 @@ ROUTES = {
     ("GET", "/chip"): chip,
 }
 
-__all__ = ["LABEL", "ROUTES", "chip", "corrected", "drawn", "look_of", "on_map", "state"]
+__all__ = ["LABEL", "ROUTES", "chip", "corrected", "drawn", "image_level", "look_of", "on_map", "state"]

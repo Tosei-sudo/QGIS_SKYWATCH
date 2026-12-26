@@ -86,6 +86,8 @@ class ViewEnv(Protocol):
 
     def placed(self, image_id: str, path: str, file: str) -> Placed: ...  # a file of an image as QGIS places it when opened (`file`: as shown)
 
+    def inputs(self) -> Any: ...  # the 入力の窓口 (core/dash_inputs.Inputs), whose book of 観測記録 is read; None without
+
 
 @dataclass
 class Ask(Capped):

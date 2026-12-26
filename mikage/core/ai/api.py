@@ -24,7 +24,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         tiles_of, wanted,
     )
     from .mask_outline import mask_outline, ring_area
-    from .pixel_boxes import box_properties, collection, feature, METRE_DIGITS, PixelBox as PixelRect, turned_box, upright_box
+    from .pixel_boxes import box_properties, collection, feature, geojson_text, METRE_DIGITS, PixelBox as PixelRect, turned_box, upright_box
     from .model_config import DetectModelConfig, detector_spec, DetectorSpec, OnnxSignature, OnnxValue, SamModelConfig
     from .review import (
         ACCEPTED, is_rejection, queue, reject_margin, REJECT_POINT_M, REJECTED_STATE, rejected_tags,
@@ -52,7 +52,7 @@ __all__ = [
     "ACCEPTED", "action_of", "add_classes", "add_group", "band_picture", "band_statistics", "BATCH", "bearing_text",
     "blocks_of", "Box", "box_corners", "by_top_class", "class_filter", "class_name", "class_of", "class_order", "convert", "ConvertError",
     "count_classes", "crop_of", "Dataset", "DatasetError", "detect_tile", "Detection", "DetectionOutput", "DetectModelConfig",
-    "detector_spec", "DetectorSpec", "dota_row", "footprint", "Group", "history_entry", "InputSpec", "is_empty",
+    "detector_spec", "DetectorSpec", "dota_row", "footprint", "geojson_text", "Group", "history_entry", "InputSpec", "is_empty",
     "is_point_box", "is_rejection", "Item", "kind_path", "load_dataset", "load_model", "make_group", "mask_outline",
     "mask_shape", "METRES_PER_DEGREE", "missing_fields", "missing_files", "new_model", "nms", "normalize", "object_size",
     "offset", "OnnxSignature", "OnnxValue", "parse_class_map", "parse_lengths", "part_at", "PixelBox", "Plan", "queue",

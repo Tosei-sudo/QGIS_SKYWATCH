@@ -33,6 +33,7 @@ from qgis.core import (
 )
 
 from ..core.obs.api import NO_PIXEL
+from ..core.record_boxes import choose
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 
@@ -290,15 +291,6 @@ def forget() -> None:
     _read.clear()
     for placement in list(_alive):
         placement.let_go()
-
-
-def choose(placements: Sequence[Placement], lon: float, lat: float) -> Optional[Placement]:
-    """Of an image's files, the one over a place (else the first), as obs_images.layer_at."""
-    for p in placements:
-        b = p.box
-        if b and b[0] <= lon <= b[2] and b[1] <= lat <= b[3]:
-            return p
-    return placements[0] if placements else None
 
 
 #: Decimals kept of a record's pixel: 1/100 pixel (a record's lon, lat is kept to about 1 cm).

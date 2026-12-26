@@ -312,6 +312,115 @@ def test_no_book_no_run(provider, tmp_path):
     assert not ok and not (tmp_path / "x.geojson").exists()
 
 
+class Page:
+    """The windows of the dashboards' page (表示・入力) with one image by its id, QGIS's layers as the plugin lists them, and a book."""
+
+    def __init__(self, book, image, path):
+        from mikage.core.config import parse_config
+        from mikage.core.dash_inputs import Inputs
+        from mikage.core.dash_views import Views, teach_export
+
+        self.held, self.found, self.path = book, image, path
+        self._config, _ = parse_config({})
+        self._inputs = Inputs(self)
+        self.window = Views(self, parts={"teach_export": teach_export})
+
+    def ready(self):
+        return None
+
+    def allows(self, feature):
+        return True
+
+    def config(self):
+        return self._config
+
+    def book(self):
+        return self.held
+
+    def image(self, image_id):
+        from mikage.core.dash_views.common import FoundImage, ViewError
+
+        if image_id != self.found:
+            raise ViewError("画像カタログになし")
+        return FoundImage(image_id, [(self.path, image_id)])
+
+    def placed(self, image_id, path, file):
+        from mikage.core.dash_views.common import Placed
+
+        return Placed(path)
+
+    def qgis(self, name, value):
+        from mikage.ui.dash_views_web import LOOKS
+
+        return LOOKS[name](self, value)
+
+    def inputs(self):
+        return self._inputs
+
+    def views(self):
+        return self.window
+
+    def written(self, **more):
+        status, value = self.window.handle("POST", "/teach_export/boxes", {}, {"images": [self.found], **more})
+        assert status == 200, value
+        assert value["images"][0]["why"] == ""
+        return value["images"][0]
+
+
+class WebBook(Book):
+    """A book as the page's window asks it."""
+    images = ()
+
+    def fetch(self, query):
+        return [o for o in self.records if query.matches(o)]
+
+    def fetch_things(self, ids):
+        ids = set(ids)
+        return [o for o in self.records if o.object_id in ids]
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_dashboard_writes_the_same_without_opening_the_image(provider, tmp_path, moved):
+    """AI教師データの書き出し (core/dash_views/teach_export.py): the tool's file, feature for feature, on an image as it is and one moved."""
+    from mikage.qgis_io import shift_io
+
+    path = utm_image(tmp_path / "a.tif", step_y=3.0)
+    at = lambda x, y: lonlat(x, y, step_y=3.0)  # noqa: E731
+    lon, lat = at(130, 80)
+    records = [
+        record(1, "a.tif", lon, lat, length=40.0, heading=70.0, width=10.0, pixel_x=100.5, pixel_y=90.5, image_file="a.tif"),
+        record(2, "a.tif", *at(230, 60), length=30.0, heading=200.0),
+        record(3, "a.tif", *at(60, 40), kind="航空機 > 輸送機"),
+        # Carried from another image: on the image as lined up, its place there, not the pixel it kept
+        replace(record(4, "b.tif", *at(300, 50)), object_id="o9"),
+        replace(record(5, "a.tif", *at(300, 50), length=20.0, heading=10.0, pixel_x=300.0, pixel_y=50.0, image_file="a.tif"), object_id="o9", created_at=9),
+        replace(record(6, "a.tif", lon, lat), present=False),
+    ]
+    layer = add(path, "a.tif")
+    layer.setCustomProperty("satobs/imageId", "a.tif")
+    if moved:
+        shift_io.set_shift(layer, 30, 20, folder=str(tmp_path))
+    provider.set_book(lambda: WebBook(records))
+    data, by_id, _, _ = export([layer], tmp_path / "out.geojson", KINDS="船舶")
+    page = Page(WebBook(records), "a.tif", path)
+    if not moved:
+        QgsProject.instance().removeMapLayer(layer.id())
+    got = page.written(kinds=["船舶"])
+    text = json.loads(got["text"])
+    assert (got["count"], got["moved"], got["skipped"]) == (3, moved, last_result().skipped) and set(by_id) == {"r1", "r2", "r5"}
+    assert by_id["r5"]["properties"]["position_from"] == ("記録の経緯度" if moved else "記録時の画素")
+    assert text["mikage"]["images"] == data["mikage"]["images"] and text["mikage"]["notes"] == data["mikage"]["notes"]
+    for mine, its in zip(text["features"], data["features"]):
+        a, b = mine["properties"], its["properties"]
+        numbers = ("cx", "cy", "length_px", "width_px", "angle", "corners_px")
+        assert {k: v for k, v in a.items() if k not in numbers} == {k: v for k, v in b.items() if k not in numbers}
+        # (Two ways through PROJ: to a hundredth of a pixel, a millimetre on the ground.)
+        for k in numbers:
+            assert a[k] == pytest.approx(b[k], abs=0.011), k
+        for p, q in zip(mine["geometry"]["coordinates"][0], its["geometry"]["coordinates"][0]):
+            assert p == pytest.approx(q, abs=2e-8)
+
+
 def test_the_dialog_starts_with_the_active_image(tmp_path):
     from mikage.processing_provider.pixel_box_algorithm import default_inputs
 

@@ -4,13 +4,12 @@
 in the image file's own pixels (centre x, y, length, width, angle, the four
 corners), written as GeoJSON (EPSG:4326): the box's polygon placed by the
 file's own georeferencing (before any 位置ずらし or クイック幾何補正), so the
-raw image and the file lie on each other in any tool (qgis_io/pixel_box_io).
+raw image and the file lie on each other in any tool (core/record_boxes).
 
 `mikage:records_to_pixel_boxes`; the file is added to the map when done.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import time
@@ -24,8 +23,9 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QCoreApplication
 from qgis.PyQt.QtGui import QIcon
 
-from ..core.ai.api import class_of, collection
+from ..core.ai.api import collection, geojson_text
 from ..core.obs.api import RecordQuery, carried_places
+from ..core.record_boxes import DEFAULT_SIZE, wanted_kinds
 from ..qgis_io.pixel_box_io import ImageFile, placed, records_as_features
 from ..qgis_io.pixel_place import cached_placement, original_placement
 from ..qgis_io.shift_io import SOURCE
@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.dirname(__file__))
 UNMEASURED = ("sizes", "skip")
 #: Post-processors waiting for their layer (QGIS keeps only a pointer).
 _waiting: set = set()
-#: What the last run wrote (pixel_box_io.Written), for scripts and tests (Processing runs a copy of the algorithm).
+#: What the last run wrote (record_boxes.Written), for scripts and tests (Processing runs a copy of the algorithm).
 _last = None
 
 
@@ -72,16 +72,11 @@ def geojson_path(path: str) -> str:
 
 
 def write_geojson(path: str, data: dict) -> None:
-    """The collection written as UTF-8, one feature per line (readable, and short enough)."""
-    features = data.get("features") or []
-    head = {k: v for k, v in data.items() if k != "features"}
-    text = json.dumps(head, ensure_ascii=False)[:-1]
-    lines = ",\n".join(json.dumps(f, ensure_ascii=False) for f in features)
-    text += ',\n"features": [\n' + lines + ("\n" if lines else "") + "]}\n"
+    """The collection written as UTF-8 (pixel_boxes.geojson_text)."""
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+        f.write(geojson_text(data))
 
 
 class PixelBoxAlgorithm(QgsProcessingAlgorithm):
@@ -131,7 +126,7 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterEnum(self.UNMEASURED, tr("長さを測っていない記録"),
                                                      [tr("分類体系の全長・全幅で書く（なければ既定の大きさ）"), tr("書かない")], defaultValue=0))
         size = QgsProcessingParameterNumber(self.DEFAULT_SIZE, tr("大きさの不明な物体の枠（m）"), QgsProcessingParameterNumber.Type.Double,
-                                            20, False, 0.1)
+                                            DEFAULT_SIZE, False, 0.1)
         size.setFlags(size.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)
         self.addParameter(size)
         self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT, tr("書き出す GeoJSON"), tr("GeoJSON (*.geojson *.json)")))
@@ -194,10 +189,9 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
                     records = self._book.fetch(query)
             except Exception as error:  # noqa: BLE001
                 raise QgsProcessingException(tr("観測記録の取得に失敗: {e}").format(e=error_text(error)))
-        taxonomy, kinds = self._taxonomy, self._kinds
-        wanted = (lambda kind: class_of(kind, taxonomy, 0, kinds) is not None) if kinds else None
+        taxonomy, wanted = self._taxonomy, wanted_kinds(self._kinds, self._taxonomy)
         measured_only = UNMEASURED[self.parameterAsEnum(parameters, self.UNMEASURED, context)] == "skip"
-        default_size = self.parameterAsDouble(parameters, self.DEFAULT_SIZE, context) or 20.0
+        default_size = self.parameterAsDouble(parameters, self.DEFAULT_SIZE, context) or DEFAULT_SIZE
         carried = carried_places(list({o.id: o for o in [*self._known, *records]}.values()))
         written = records_as_features(records, self._files, taxonomy, wanted, default_size, measured_only, carried)
         global _last

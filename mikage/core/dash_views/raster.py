@@ -393,6 +393,35 @@ def place_of(f: Facts, x: float, y: float) -> Optional[tuple[float, float]]:
     return (p[0], p[1]) if ok and math.isfinite(p[0]) and math.isfinite(p[1]) and abs(p[1]) <= 90 else None
 
 
+class Grid:
+    """
+    A file's own pixels and their places (core/record_boxes.Lying), its dataset and transformer opened once: for many
+    places of one file (pixel_of and place_of open it each time). For one thread.
+    """
+
+    def __init__(self, file: str, f: Facts):
+        self._ds, options = _grid(f)
+        self._t = _transformer(self._ds, options)
+        self.file, self.width, self.height, self.box = file, self._ds.RasterXSize, self._ds.RasterYSize, f.box
+
+    def _to(self, back: int, x: float, y: float) -> Optional[tuple[float, float]]:
+        if self._t is None:
+            return None
+        try:
+            ok, p = self._t.TransformPoint(back, x, y)
+        except RuntimeError:  # (Outside what the CRS or the model reaches.)
+            return None
+        return (p[0], p[1]) if ok and math.isfinite(p[0]) and math.isfinite(p[1]) else None
+
+    def pixel(self, lon: float, lat: float) -> Optional[tuple[float, float]]:
+        """The file's pixel at a place (WGS 84), None when it cannot be found."""
+        return self._to(1, lon, lat)
+
+    def place(self, x: float, y: float) -> Optional[tuple[float, float]]:
+        """The place (WGS 84 lon, lat) of a pixel, None when it cannot be found."""
+        return self._to(0, x, y)
+
+
 def _read(ds, f: Facts, band: Band, c0: int, r0: int, w: int, h: int, bw: int, bh: int) -> np.ndarray:
     def one(s: int) -> np.ndarray:
         return ds.GetRasterBand(s).ReadAsArray(c0, r0, w, h, buf_xsize=bw, buf_ysize=bh)
@@ -483,7 +512,7 @@ def file_label(path: str) -> str:
 
 
 __all__ = [
-    "Band", "EMPTY_TILE", "Facts", "HALF", "STATS_SIZE", "TILE", "box_of", "coarse", "facts", "file_label", "gdal_module", "gdal_path",
+    "Band", "EMPTY_TILE", "Facts", "Grid", "HALF", "STATS_SIZE", "TILE", "box_of", "coarse", "facts", "file_label", "gdal_module", "gdal_path",
     "mercator", "metres_between", "overlaps", "pixel_of", "pixel_size", "place_of", "placed_facts", "png_bytes", "read_box", "read_pixels", "stats_in",
     "tile_box", "values_at",
 ]
