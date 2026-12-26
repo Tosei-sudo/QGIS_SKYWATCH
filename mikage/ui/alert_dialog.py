@@ -41,7 +41,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core import audit, classification, edit_stamp, errors
 from ..core.esri import EsriError
 from ..core.obs.api import (
-    OBJECT_LAYERS, AlertItem, AlertSettings, LogRow, Moment, build_lines, earlier_query, history_query, layer_key_problems, load_geofences,
+    OBJECT_LAYERS, OWN_NAMES, AlertItem, AlertSettings, LogRow, Moment, build_lines, earlier_query, history_query, layer_key_problems, load_geofences,
     load_rules, manual_items, name_places, new_alert_batch, object_keys, report_text, reported_ids, score_note, alert_select as select,
     uses_source, alert_write_file as write_file, alert_change_items, alert_pick_changes, alert_ranked, alert_read_sensors,
     alert_sensor_needs, alert_sensor_note, alert_corrected, reported_times,
@@ -592,7 +592,9 @@ class AlertDialog(QDialog):
         self._say(self.tr("{n} 件を一覧から削除（通報の表はそのまま）").format(n=len(rows)))
 
     def _moment(self, count: int) -> Moment:
-        return Moment(now=QDateTime.currentMSecsSinceEpoch(), user=edit_stamp.user_name(), count=count)
+        book = self.dock.book
+        return Moment(now=QDateTime.currentMSecsSinceEpoch(), user=edit_stamp.user_name(), count=count,
+                      names=book.class_names if book is not None else OWN_NAMES)
 
     def _kept_rows(self) -> dict[str, tuple[bool, Optional[str]]]:
         """

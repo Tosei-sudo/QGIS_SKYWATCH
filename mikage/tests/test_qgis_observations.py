@@ -119,7 +119,7 @@ def test_the_maps_labels_say_the_class_with_the_name_unless_turned_off(plugin):
     # The report's map.
     records = book.living()
     assert sorted(m.label for m in report_scene(records, [], ["船舶"]).marks) == ["いずも型(かが)", "支援船"]
-    assert sorted(m.label for m in report_scene(records, [], ["船舶"], False).marks) == ["かが", "支援船"]
+    assert sorted(m.label for m in report_scene(records, [], ["船舶"], None).marks) == ["かが", "支援船"]
 
 
 def test_reads_the_images_in_time_order_and_follows_the_chosen_layer(plugin):

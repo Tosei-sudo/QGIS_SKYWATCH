@@ -58,6 +58,7 @@ from .taxonomy import (
     FieldAt, MemberHit, SpecField, Taxon, activities_at, fields_at, find, find_member, kind_of, known_fields, move_taxon, name_label_of, normalize, path_of, place_taxon,
     remove_taxon, rewrite, segment_name, taxonomy_of, update_taxon, with_ids, with_kinds, within,
 )
+from .thing_title import OWN_NAMES, ClassNames
 from . import taxonomy as _tx
 from ..together import read_together
 from ..util import read_number
@@ -369,6 +370,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         self._note_words: tuple[Optional[list[Taxon]], tuple] = (None, ())
         #: known_fields() as made last: (the classification, the whole's fields, the fields).
         self._known_fields: tuple[Any, Any, list[SpecField]] = (None, None, [])
+        #: class_names of the classification they were made from.
+        self._class_names: tuple[Any, ClassNames] = (None, OWN_NAMES)
         self.spec_fields: list[SpecField] = list(vocabulary.spec_fields)
         #: The images in time order: the open ones and those listed without their file.
         self.images: list[ObservedImage] = []
@@ -3211,6 +3214,14 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
     def kept_taxonomy(self) -> list[Taxon]:
         return list(self._taxonomy)
 
+    @property
+    def class_names(self) -> ClassNames:
+        """How its classes are called by themselves (thing_title.ClassNames; the same one while nothing changes)."""
+        taxa = self._taxonomy
+        if self._class_names[0] is not taxa:
+            self._class_names = (taxa, ClassNames(taxa))
+        return self._class_names[1]
+
     def _editable(self, *paths: Sequence[str]) -> list[Taxon]:
         """
         The classification to change and save: the kept one, with only the classes named here (`paths`) that it shows for
@@ -3271,8 +3282,9 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         Changes a class: its name or parent (the records under it follow), its
         place among its siblings (`before`: a sibling's path, None last), the
         names of its branch's levels, what an individual's name is called, its
-        known individuals, specifications, photos, activities, plan (平面図と可動部) and its own specification fields
-        (fields: 諸元の項目 for it and below). Its new path, or None.
+        known individuals, specifications, photos, activities, plan (平面図と可動部), its own specification fields
+        (fields: 諸元の項目 for it and below) and the levels called with the class above (parent_name_levels: 上の分類名も
+        表示). Its new path, or None.
         """
         path = list(path)
         if find(self.taxonomy(), path) is None:
@@ -3283,7 +3295,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
 
         new_name = re.sub(r"\s*[>›＞]\s*", " ", (name or "").strip()) or path[-1]
         to = [*(list(parent) if parent is not None else path[:-1]), new_name]
-        bad = set(own) - {"levels", "name_label", "members", "specs", "photos", "activities", "plan", "fields"}
+        bad = set(own) - {"levels", "parent_name_levels", "name_label", "members", "specs", "photos", "activities", "plan", "fields"}
         if bad:
             raise ValueError(f"変更不可の項目: {', '.join(sorted(bad))}")
         taxa = update_taxon(taxa, path, **own)
@@ -3322,6 +3334,9 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         missing = self.fields_lacking() if own.get("fields") else None
         if missing:
             done += f"（{missing}がなく、諸元の項目は未保存）"
+        missing = self.parent_names_lacking() if own.get("parent_name_levels") else None
+        if missing:
+            done += f"（{missing}がなく、「上の分類名も表示」は未保存）"
         if not self._save_taxonomy(taxa, records, done):
             return None
         return to
@@ -3381,6 +3396,10 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
     def plan_lacking(self, member: bool = False) -> Optional[str]:
         """What the classification's store lacks to keep a class's (or an individual's own, `member`) plan, as fields_lacking."""
         return self._lacking("plan", member)
+
+    def parent_names_lacking(self) -> Optional[str]:
+        """What the classification's store lacks to keep 「上の分類名も表示」 (parent_name_levels), as fields_lacking."""
+        return self._lacking("parentNameLevels", False)
 
     def _lacking(self, role: str, member: bool) -> Optional[str]:
         store = self.taxonomy_store

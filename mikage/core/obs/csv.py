@@ -13,6 +13,7 @@ from .geo import to_fixed
 from .candidates import candidate_state, names_text
 from .model import Observation, absent_word, quantity_of, unseen_label
 from .taxonomy import kind_of, path_of
+from .thing_title import OWN_NAMES, ClassNames
 
 
 def local_time(t: Optional[float]) -> str:
@@ -63,7 +64,7 @@ def part_cell(o: Observation, name: str, what: str) -> str:
 
 
 def observations_csv(records: list[Observation], places: Optional[dict] = None, fences: Optional[dict] = None,
-                     away: Optional[Collection[str]] = None) -> str:
+                     away: Optional[Collection[str]] = None, names: ClassNames = OWN_NAMES) -> str:
     """
     The CSV of observations (with a BOM, for spreadsheets), by thing and in
     flow order; with `places` (record id → its named areas, smallest first)
@@ -72,7 +73,7 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
     result it was made from (2026-11-27: 出どころ…継続の判定, empty for a record a person made); 消失・不在 (2026-12-18:
     「消失」 or 「不在」 for a record of a thing not there, `away` the ids of the 不在 ones from the things' whole records,
     None: from these records alone, flows.away_ids); 確認の状態 while some record
-    has one (2026-12-05), 機密区分 with `classification` (2026-12-23); then the 可動部
+    has one (2026-12-05), 候補の種別 while some record has some (their classes as `names` calls them), 機密区分 with `classification` (2026-12-23); then the 可動部
     (2026-12-01) the records say, a column a part and value (「ブーム.状態」「ブーム.角度（度）」…, those said; the angle
     from the thing's front, clockwise; a moving part's 「クレーン 1.位置（%）」 from its rail's first end).
     """
@@ -114,7 +115,7 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
         if reviewed:
             rows[-1].append(o.review_state)
         if candidates:
-            rows[-1] += [names_text(o.candidates), candidate_state(o)]
+            rows[-1] += [names_text(o.candidates, names=names), candidate_state(o)]
         if leveled:
             rows[-1] += [classification.own("TBL_OBSERVATION", o.level, part=part) for part in level_parts]
         rows[-1] += [part_cell(o, name, what) for _, name, what in parts]

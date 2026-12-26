@@ -75,7 +75,7 @@ def test_candidates_are_picked_in_the_form_and_the_kind_is_their_common_class(pl
     level(dock, "補給艦").click()
     assert dock.kind_input.text() == "船舶"
     level(dock, "ましゅう型").click()
-    assert [c.name() for c in dock.form_cands] == ["あさぎり型", "むらさめ型", "ましゅう型"]
+    assert [dock.book.class_names.candidate(c) for c in dock.form_cands] == ["あさぎり型", "むらさめ型", "ましゅう型"]
     assert dock.kind_input.text() == "船舶"
     # Another 大分類: refused, said.
     level(dock, "航空機").click()
@@ -83,7 +83,7 @@ def test_candidates_are_picked_in_the_form_and_the_kind_is_their_common_class(pl
     # One taken off with ×.
     [x] = [b for b in dock.cands_box.findChildren(QToolButton) if b.text() == "ましゅう型 ×"]
     x.click()
-    assert dock.kind_input.text() == "船舶 > 護衛艦" and [c.name() for c in dock.form_cands] == ["あさぎり型", "むらさめ型"]
+    assert dock.kind_input.text() == "船舶 > 護衛艦" and [dock.book.class_names.candidate(c) for c in dock.form_cands] == ["あさぎり型", "むらさめ型"]
     dock.cands_button.setChecked(False)
     dock.object_input.setText("不明艦A")
     dock.submit()
@@ -141,7 +141,7 @@ def test_size_candidates_all_at_once(plugin):
     [every] = [b for b in dock.size_box.findChildren(QToolButton) if b.objectName() == "obsSizeAllCandidates"]
     assert every.isVisibleTo(dock.basic_page)
     every.click()
-    assert {c.name() for c in dock.form_cands} == {"あさぎり型", "むらさめ型"}
+    assert {dock.book.class_names.candidate(c) for c in dock.form_cands} == {"あさぎり型", "むらさめ型"}
     assert dock.kind_input.text() == "船舶 > 護衛艦"
 
 

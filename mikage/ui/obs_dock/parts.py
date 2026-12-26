@@ -52,7 +52,7 @@ class PartsPart:
             values = editor.values()
         path = path_of(kind)
         previous, when = self._parts_previous
-        title = self.tr("{n}の平面図").format(n=whose.member) if whose.member else path[-1] if path else ""
+        title = self.tr("{n}の平面図").format(n=whose.member) if whose.member else self.book.class_names.of(path)
         editor.show_for(whose.plan, values, title,
                         previous=previous, previous_when=when, front=front_of(path))
 

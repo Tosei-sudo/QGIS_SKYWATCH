@@ -241,7 +241,7 @@ def test_alert_rules_are_met_by_the_candidates_while_open():
     asagiri = KindCandidate("船舶 > 護衛艦 > あさぎり型")
     r = obs(id="r", kind="船舶 > 護衛艦", candidates=(asagiri, KindCandidate("船舶 > 護衛艦 > むらさめ型")), image_time=day(2))
     rule = AlertRule(kind=["船舶", "護衛艦", "あさぎり型"], note="あさぎり型")
-    assert rule_matches(rule, r, [], []) and candidates_meeting(rule, r) == ["あさぎり型"]
+    assert rule_matches(rule, r, [], []) and candidates_meeting(rule, r) == [asagiri]
     # Its kind meets it: not by the candidates.
     assert rule_matches(AlertRule(kind=["船舶"]), r, [], []) and candidates_meeting(AlertRule(kind=["船舶"]), r) == []
     assert not rule_matches(AlertRule(kind=["船舶", "補給艦"]), r, [], [])
@@ -250,7 +250,7 @@ def test_alert_rules_are_met_by_the_candidates_while_open():
     assert not rule_matches(rule, obs(kind="船舶 > 補給艦", candidates=r.candidates), [], [])
     # The items say which candidates met, and the default line shows the candidates after the thing (its class theirs in common).
     [item] = select([r, obs(id="plain", object_id="B", kind="船舶 > 支援船", image_time=day(2))], AlertSettings(), [rule])
-    assert item.record.id == "r" and item.candidates_met == ["あさぎり型"]
+    assert item.record.id == "r" and item.candidates_met == [asagiri]
     fmt = AlertFormat("独自", fields=[AlertField(source="candidatesMet")])
     assert build_lines([item], fmt, Moment(now=day(3))) == ["あさぎり型"]
     line = build_lines([item], AlertFormat("既定"), Moment(now=day(3)))[0].split("|")

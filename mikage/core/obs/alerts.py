@@ -94,9 +94,9 @@ from .model import ConfidenceLevel, Observation, quantity_of
 from .near_places import NearArea, NearFinder, near_km_of
 from .parts import PartValue, angle_text, turned, value_text, values_text
 from .reviews import unconfirmed
-from .candidates import candidate_state, open_candidates
+from .candidates import KindCandidate, candidate_state, open_candidates
 from .taxonomy import kind_of, path_of, within
-from .thing_title import thing_title
+from .thing_title import OWN_NAMES, ClassNames
 
 #: What a field can take (`source`).
 SOURCES = (
@@ -538,8 +538,8 @@ class AlertItem:
     sensor: Optional["SensorOf"] = None
     #: Reported before and changed since (訂正): its lines say so (`correction`).
     correction: bool = False
-    #: The 候補の種別 that met a rule its kind did not (their names; `candidatesMet`).
-    candidates_met: list[str] = field(default_factory=list)
+    #: The 候補の種別 that met a rule its kind did not (`candidatesMet`).
+    candidates_met: list[KindCandidate] = field(default_factory=list)
 
     @property
     def item_type(self) -> str:
@@ -1599,11 +1599,11 @@ def rule_matches(rule: AlertRule, o: Observation, areas: list[str], levels: Sequ
     return parts_met(rule, o, things) is not None
 
 
-def candidates_meeting(rule: AlertRule, o: Observation) -> list[str]:
-    """The names of a record's 候補の種別 (not settled) that meet a rule's class its kind does not (none when it does)."""
+def candidates_meeting(rule: AlertRule, o: Observation) -> list[KindCandidate]:
+    """Those of a record's 候補の種別 (not settled) that meet a rule's class its kind does not (none when it does)."""
     if not rule.kind or within(o.kind, rule.kind):
         return []
-    return [c.name() for c in open_candidates(o) if within(c.kind, rule.kind)]
+    return [c for c in open_candidates(o) if within(c.kind, rule.kind)]
 
 
 def _when(o: Observation) -> tuple:
@@ -1864,6 +1864,8 @@ class Moment:
     now: float
     user: str = ""
     count: int = 0
+    #: How the classes are called by themselves (ObservationBook.class_names).
+    names: ClassNames = OWN_NAMES
 
 
 def uses_source(report: AlertFormat, source: str) -> bool:
@@ -1923,7 +1925,7 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
     c = n.change if n is not None else None
     return {
         "id": o.id, "imageId": o.image_id, "imageName": o.image_name, "imageTime": o.image_time, "objectId": o.object_id,
-        "objectName": o.object_name, "objectTitle": thing_title(o), "activity": o.activity, "present": o.present, "confidence": o.confidence,
+        "objectName": o.object_name, "objectTitle": at.names.thing(o), "activity": o.activity, "present": o.present, "confidence": o.confidence,
         "note": o.note, "lon": o.lon, "lat": o.lat, "length": o.length, "heading": o.heading, "width": o.width,
         "recordedBy": o.recorded_by, "updatedBy": o.updated_by, "created": o.created_at, "updated": o.updated_at,
         "satellite": o.satellite or (sensor.satellite if sensor is not None else ""), "quantity": quantity_of(o) or None,
@@ -1947,8 +1949,8 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         "stateAfter": c.new if c is not None else "", "changeSource": c.source if c is not None else "",
         "parts": values_text(o.parts) if n is None else "", "partsMet": joined(item.parts_met),
         # The kind (同定) is the one reported; its candidates only while they may still be one of them.
-        "candidates": joined(c.name() for c in open_candidates(o)), "candidateState": candidate_state(o),
-        "candidatesMet": joined(item.candidates_met), "securityLevel": item_level(item, "name", "level"),
+        "candidates": joined(at.names.candidate(c) for c in open_candidates(o)), "candidateState": candidate_state(o),
+        "candidatesMet": joined(at.names.candidate(c) for c in item.candidates_met), "securityLevel": item_level(item, "name", "level"),
         "securityLevel.en": item_level(item, "en", "level"), "securityLevel.code": item_level(item, "code", "level"),
         "securityCategory": item_level(item, "name", "category"), "securityCategory.en": item_level(item, "en", "category"),
         "securityCategory.code": item_level(item, "code", "category"),

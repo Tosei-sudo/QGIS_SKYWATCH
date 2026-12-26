@@ -134,7 +134,7 @@ def _lines(ask: Ask, body: Any) -> dict:
     ask.need(FEATURE, "通報")
     fmt = _format(s, body)
     items, reported, notes, missing = _items(ask, _ids(body))
-    at = Moment(now=ask.now, user=ask.user(), count=len(items))
+    at = Moment(now=ask.now, user=ask.user(), count=len(items), names=ask.book().class_names)
     lines = build_lines(items, fmt, at)
     return {
         "format": fmt.name,
@@ -158,7 +158,7 @@ def _send(ask, body: Any) -> dict:
     v = body if isinstance(body, dict) else {}
     fmt = _format(s, v)
     items, _reported, notes, missing = _items(ask, _ids(v))
-    at = Moment(now=ask.now, user=ask.user(), count=len(items))
+    at = Moment(now=ask.now, user=ask.user(), count=len(items), names=ask.book().class_names)
     lines = build_lines(items, fmt, at)
     edited = v.get("lines")
     if isinstance(edited, list) and len(edited) == len(items) and all(isinstance(x, str) for x in edited):

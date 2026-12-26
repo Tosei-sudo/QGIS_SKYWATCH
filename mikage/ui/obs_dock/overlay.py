@@ -11,7 +11,7 @@ from typing import Optional
 from ...core import time_display
 from ...core.obs.api import (
     absent_word, area_label, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
-    unseen_label, path_of, quantity_mark, thing_title,
+    unseen_label, path_of, quantity_mark,
 )
 from ...qgis_io.prefs import observations as obs_prefs
 from ..obs_overlay import Mark, Scene, color_of
@@ -132,7 +132,7 @@ class OverlayPart:
 
     def _map_name(self, o) -> str:
         """A record's thing as its label says it: 「いずも型(かが)」, or its name alone (「地図のラベルに分類名を表示」 off)."""
-        return thing_title(o) if self.class_label_check.isChecked() else o.object_name
+        return self.book.class_names.thing(o) if self.class_label_check.isChecked() else o.object_name
 
     def _ghost_mark(self, o, lon: float, lat: float, heading: Optional[float], chosen: bool, sure: str = "", note: str = "") -> Mark:
         """

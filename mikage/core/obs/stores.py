@@ -1538,7 +1538,7 @@ class EsriAreaStore:
 #: The local table's attribute names (the default role names; the individuals' details as JSON in MEMBER_INFO).
 DEFAULT_LOCAL_FIELDS = {"path": "PATH", "levels": "LEVELS", "nameLabel": "NAME_LABEL", "members": "MEMBERS", "specs": "SPECS",
                         "photos": "PHOTOS", "activities": "ACTIVITIES", "order": "SORT_ORDER", "memberInfo": "MEMBER_INFO", "id": "CLASS_ID",
-                        "plan": "PART_PLAN", "fields": "SPEC_FIELDS"}
+                        "plan": "PART_PLAN", "fields": "SPEC_FIELDS", "parentNameLevels": "PARENT_NAME_LEVELS"}
 
 
 def _list(text: Any) -> list[str]:
@@ -1611,6 +1611,7 @@ def _taxon_of_row(a: dict[str, Any], f: dict[str, str]) -> Taxon:
         plan=plan_of(_text(a.get(f["plan"]))) if f.get("plan") else None,
         id=(_text(a.get(f["id"])).strip() or None) if f.get("id") else None,
         fields=_fields_of(a.get(f["fields"])) if f.get("fields") else None,
+        parent_name_levels=(_list(a.get(f["parentNameLevels"])) or None) if f.get("parentNameLevels") else None,
     )
 
 
@@ -1637,6 +1638,8 @@ def _row_of_taxon(t: Taxon, i: int, f: dict[str, str]) -> dict[str, Any]:
         out[f["plan"]] = plan_json(t.plan)
     if f.get("fields"):
         out[f["fields"]] = _fields_text(t.fields)
+    if f.get("parentNameLevels"):
+        out[f["parentNameLevels"]] = ",".join(t.parent_name_levels or [])
     if f.get("memberInfo"):
         details = {}
         for m in t.members or []:
