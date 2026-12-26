@@ -6,6 +6,7 @@ To update it after changing the plugin:
 
     python3 -m mikage.tests.test_config_builder
 """
+import copy
 import glob
 import json
 import os
@@ -23,7 +24,7 @@ def plugin_constants() -> dict:
     """What the tool needs from the plugin, from the plugin's own definitions."""
     from mikage.core import (
         ai_results, audit, basemaps, buildings, config, coords, dashboard_comments, dashboard_editing, dashboard_metrics, dashboard_revisions, dashboards, edit_stamp, events, feature_use, geo_fix, geocode, image_done, image_join_rules, image_joins, image_reviews, interests, layer_templates, moving,
-        named_areas, organizations, overviews, preload, reference_info, roles, sign_in, startup_layers, users,
+        named_areas, organizations, overviews, preload, reference_info, roles, sign_in, startup_layers, text_assist, time_zone, users,
     )
     from mikage.core.ai import model_config, transfer
     from mikage.core.catalog import config as catalog_config
@@ -34,12 +35,13 @@ def plugin_constants() -> dict:
     from mikage.core.obs import near_places, parts as obs_parts
     from mikage.core.obs import reviews as obs_reviews
     from mikage.core.obs import taxonomy as obs_taxonomy
-    from mikage.core.plan import modes, names, outages, satellites, sight_data, stations
-    from mikage.core.request import export, groups as request_groups, link_id, result_file, store as request_store, systems
+    from mikage.core.plan import kinds as plan_kinds, modes, names, outages, satellites, sight_data, stations
+    from mikage.core.request import chances, export, groups as request_groups, link_id, result_file, store as request_store, systems
     from mikage.core.training import assemble as training_assemble, exercises as training_exercises, settings as training_settings
 
     return {
         "keys": list(config.KEYS),
+        "windowsZones": sorted(time_zone._WINDOWS),
         "roles": {
             "imageCatalogs": list(catalog_config.FIELD_ROLES),
             "satelliteCatalogs": list(satellites.SATELLITE_ROLES),
@@ -106,6 +108,13 @@ def plugin_constants() -> dict:
         },
         "buildingsViewWidth": [buildings.VIEW_WIDTH, buildings.MAX_VIEW_WIDTH],
         "sightRadius": [sight_data.RADIUS, sight_data.MAX_RADIUS],
+        "satelliteKindName": plan_kinds.NAME_LIMIT,
+        "lookAheadDaysMax": chances.MOST_DAYS,
+        "partShapes": list(obs_parts.SHAPES),
+        "textTasks": list(text_assist.TASKS),
+        "commandNames": dict(text_assist.COMMAND_NAMES),
+        "auditPlaces": list(audit.PLACEHOLDERS),
+        "feedProtocols": dict(moving.PROTOCOLS),
         "roleCodes": [[r.code, r.name] for r in roles.ROLES],
         "alertSources": list(alerts.SOURCES),
         "alertTimeSources": list(alerts.TIME_SOURCES),
@@ -116,6 +125,7 @@ def plugin_constants() -> dict:
         "alertMailLength": [alerts.DEFAULT_MAIL_LENGTH, alerts.MIN_MAIL_LENGTH],
         "alertObjectSources": list(alerts.OBJECT_SOURCES),
         "alertListObjects": list(alerts.LIST_OBJECTS),
+        "alertKindSources": list(alerts.KIND_SOURCES),
         "alertPlaceSources": list(alerts.PLACE_FIELD_SOURCES),
         "alertPlaceObjects": list(alerts.PLACE_OBJECTS),
         "alertNearMaxKm": near_places.MAX_NEAR_KM,
@@ -143,6 +153,7 @@ def plugin_constants() -> dict:
         "resultWords": {result_file.ADOPTED: list(result_file.DEFAULT_ADOPTED), result_file.REJECTED: list(result_file.DEFAULT_REJECTED),
                         result_file.WAITING: list(result_file.DEFAULT_WAITING)},
         "encodings": sorted(set(systems.ENCODINGS.values())),
+        "encodingNames": sorted(systems.ENCODINGS),
         "areaShapes": dict(systems.AREA_SHAPES),
         "auditKinds": {k: v for k, v in audit.KINDS.items()},
         "auditFormats": list(audit.FORMATS),
@@ -245,6 +256,16 @@ eval(script + `;console.log(JSON.stringify(given.map((c) => { state = c; return 
 """
 
 
+def page_says(settings: list) -> list[list[str]]:
+    """The problems 「確認」 tells of each settings file (`settings`; one may be given as its JSON text)."""
+    text = _read()
+    script = re.search(r"<script>\n(.*)\(function start\(\) ", text, re.S).group(1)  # without drawing the page
+    given = ",".join(v if isinstance(v, str) else json.dumps(v) for v in settings)
+    out = subprocess.run(["node", "-e", PAGE], input=f"[{json.dumps(BLOCK.search(text).group(2))},{json.dumps(script)},[{given}]]",
+                         capture_output=True, text=True, encoding="utf-8", check=True)
+    return json.loads(out.stdout)
+
+
 def documented_settings() -> list[tuple[str, dict]]:
     """The settings the documents show (a whole file, or `"key": …` of one), with where."""
     from mikage.core.config import KEYS, load_jsonc
@@ -275,13 +296,83 @@ def test_settings_the_plugin_reads_are_no_problem_here():
     field = {"source": "place", "fallback": {"source": ["imageName", {"source": "imageTime", "format": "%H%M"}]}}
     given += [("placeKinds", {"alertReports": {"formats": [{"name": "速報", "fields": ["kind", {**field, "placeKinds": kinds}], "columns": {"PLACE": field}}]}}) for kinds in ("港", ["港", 3])]
     bad = {"alertReports": {"formats": [{"name": "速報", "fields": [{"source": "place", "fallback": {"source": "nothing"}}, {"source": "place", "fallback": 5}]}]}}
-    text = _read()
-    script = re.search(r"<script>\n(.*)\(function start\(\) ", text, re.S).group(1)  # without drawing the page
-    out = subprocess.run(["node", "-e", PAGE], input=json.dumps([BLOCK.search(text).group(2), script, [v for _at, v in given] + [bad]]),
-                         capture_output=True, text=True, encoding="utf-8", check=True)
-    *said, wrong = json.loads(out.stdout)
+    *said, wrong = page_says([v for _at, v in given] + [bad])
     assert {at: problems for (at, _v), problems in zip(given, said) if problems} == {}
     assert len(wrong) == 2 and "nothing" in wrong[0]
+
+
+#: What each value of a setting is changed to, one at a time (besides taking it out).
+WRONG = (5, -1, 1.5, 10**9, "x", " ", True, None, [], {}, [5], ["x", "x"], {"a": 1}, "https://x.example/y")
+
+
+def one_changed(settings: list[dict]):
+    """
+    Each setting with one value changed, taken out, written twice (in a list) or under another key: (how, the setting). The setting is
+    changed in place and put back after: use it before asking for the next. A kind of place (its keys, whichever of a list) is changed
+    in the first setting that has it.
+    """
+    def places(v, at=()):
+        for k in list(v) if isinstance(v, dict) else range(min(len(v), 2)):
+            yield v, k, (*at, k)
+            if isinstance(v[k], (dict, list)):
+                yield from places(v[k], (*at, k))
+
+    seen = set()
+    for setting in settings:
+        for holder, k, at in list(places(setting)):
+            kind = tuple("#" if isinstance(x, int) else x for x in at)
+            if kind in seen:
+                continue
+            seen.add(kind)
+            where, kept = ".".join(map(str, at)), copy.copy(holder)
+
+            def put_back():
+                holder.clear()
+                (holder.update if isinstance(holder, dict) else holder.extend)(kept)
+
+            for x in WRONG:
+                holder[k] = x
+                yield f"{where} = {json.dumps(x)}", setting
+            put_back()
+            del holder[k]
+            yield f"{where} なし", setting
+            put_back()
+            if isinstance(holder, list):
+                holder.append(holder[k])
+                yield f"{where} を 2 つ", setting
+            else:
+                holder.clear()
+                holder.update(("x y" if name == k else name, v) for name, v in kept.items())
+                yield f"{where} のキーを「x y」", setting
+            put_back()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node only here")
+def test_the_check_tells_what_the_plugin_tells():
+    """
+    Whatever the plugin tells of a settings file when it reads it, 「確認」 tells before (tsudo, 2026-12-26). A new check of the plugin's
+    needs the tool's too (SPEC's marks, or a `check`); a new kind of setting, an example in the documents or in config_builder_settings.json:
+    `fine`, settings neither finds a problem in, are changed one value at a time; `wrong` has the problems no such change brings out.
+    """
+    from mikage.core.config import load_jsonc, parse_config
+
+    data = os.path.join(os.path.dirname(__file__), "data")
+    whole = []
+    for name in ("config_builder_settings.json", "viewer-config.jsonc", "request_config.jsonc"):
+        with open(os.path.join(data, name), encoding="utf-8") as f:
+            whole.append(load_jsonc(f.read()))
+    given = whole.pop(0)
+    settings = [*given["fine"], *whole, *(v for _at, v in documented_settings())]
+    fine = [v for v, said in zip(settings, page_says(settings)) if not said and not parse_config(v)[1]]
+    assert fine[:len(given["fine"])] == given["fine"]
+    told = [(json.dumps(v, ensure_ascii=False), parse_config(v)[1][0], json.dumps(v)) for v in given["wrong"]]
+    for how, setting in one_changed(sorted(fine, key=lambda v: len(json.dumps(v)))):
+        problems = parse_config(setting)[1]
+        if problems:
+            told.append((how, problems[0], json.dumps(setting)))
+    assert len(told) > 5000
+    silent = [f"{how} → {problem}" for (how, problem, _text), said in zip(told, page_says([text for *_x, text in told])) if not said]
+    assert silent == []
 
 
 def write():

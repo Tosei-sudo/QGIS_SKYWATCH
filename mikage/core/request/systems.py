@@ -268,7 +268,7 @@ def export_system_of(value: Any, problems: list[str], index: int) -> Optional[Ex
         problems.append(f"{at} の mergeMargin は 0 以上の数（メートル）で指定")
         margin = 500
     area_shape = value.get("areaShape", "polygon")
-    if area_shape not in AREA_SHAPES:
+    if not isinstance(area_shape, str) or area_shape not in AREA_SHAPES:
         problems.append(f"{at} の areaShape は {'・'.join(AREA_SHAPES)} のどれかで指定")
         area_shape = "polygon"
     zone = UTC
