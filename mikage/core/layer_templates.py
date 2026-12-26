@@ -164,7 +164,7 @@ def template_of(value: Any, problems: list[str], at: str) -> Optional[LayerTempl
         problems.append(f"{at} の name は文字列で指定")
         return None
     geometry = value.get("geometryType")
-    if geometry is not None and geometry not in GEOMETRY_NAMES:
+    if geometry is not None and (not isinstance(geometry, str) or geometry not in GEOMETRY_NAMES):
         problems.append(f"{at} の geometryType は {'・'.join(GEOMETRY_NAMES)}・null のいずれかで指定")
         return None
     if not isinstance(value.get("fields"), list):
