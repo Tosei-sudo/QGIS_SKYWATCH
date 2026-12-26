@@ -183,7 +183,7 @@ def _rule_of(value: Any, problems: list[str], at: str) -> Optional[Rule]:
         else:
             problems.append(f"{at} の {key} は true か false で指定")
     kind = value.get("kind")
-    if kind in KIND_LEVELS:
+    if isinstance(kind, str) and kind in KIND_LEVELS:
         rule.kind = kind
     elif kind not in (None, ""):
         problems.append(f"{at} の kind は {' / '.join(KIND_LEVELS)} で指定")

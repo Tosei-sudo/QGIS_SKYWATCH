@@ -17,12 +17,12 @@
 - 分類体系（`observationVocabulary.taxonomy`）は木で入れる。▸ で開閉し、「＋ 下に分類」で下の段を足す。分類 ID・下の段の名前・既知の個体・諸元・写真・活動などは分類の「詳しく」に入れる。名前だけの分類は文字で書き出す。平面図（`plan`）はプラグインの「分類体系」の画面で描くので、ここでは JSON のまま見せて残す
 - 画像ごとの補正（`enhance`）は補正の名前のチェックと値の欄で入れる（値 1 つの補正は数で書き出す）。色の項目は色の選択と文字の欄で入れる
 - 欄の形と違う値を読み込んだときは、その欄を JSON のまま見せて値は壊さない（保存した補正の手順 `{ "version", "ops" }` を `enhance` に書いた場合など）
-- 必須の項目・属性名の形・数の範囲・重複などを「確認」に出す（最後はプラグインの「設定…」の問題の一覧で確かめる）
+- 「確認」に、この設定ファイルを QGIS で読んだときにプラグインの「設定…」が知らせる問題をすべて出す（必須の項目・URL とレイヤーの形・属性名・数の範囲・使用不可のキー・ほかの項目との食い違いなど）。プラグインが黙って無視する値（型の違い・`null`）と、属性名などの大文字・小文字の違いなども出す。サーバーやファイルを開かないと分からないこと（レイヤーに属性がない・スキーマのファイルがないなど）は出ないので、QGIS で読み込んで確かめる
 - 撮像依頼の日次出力（`requestExports`、オーダー用ファイル）: CSV の列（`columns`）を表で、JSON の JSON Schema（`x-source` など）を木で組める。システムから受け取ったスキーマを読み込んで `x-source` を書き添え、`.schema.json` として保存もできる。架空の依頼 2 件での出力の見本と、スキーマでの検査結果を出す
   - 項目ごとに「既定値」（`default`。値が空のときに書く。必須の項目に）と固定値（`const`）を指定できる。配列は JSON で書く（`[]`・`[""]`・`["On"]`）。型が `string` の固定値・既定値は書いたとおりの文字（`001` も `001`）
   - 管理番号・識別番号（`managementNo`・`identificationNo`）、衛星シリーズ配下の衛星の配列（`seriesSatellites`）、範囲の中央の GeoJSON（`centerGeojson`）、軌道から出した撮像（`passTime`・`passOffNadir`・`passIncidence`・`passDirection`・`passLookSide`・前後の傾き `passSquint`）、まとめた依頼（`mergedIds`・`mergedNames`・`mergedCount`）、1 日に何回も撮る依頼の何回目か（`occurrence`・回つきの ID `occurrenceId`・`timesMin`・`timesMax`）、出力の行の外部連携ID（`linkId`）、広い範囲を分担したショットの番号・数・割合（`shareNo`・`shareCount`・`shareCoverage`）とその回で撮れる範囲の割合（`coverage`）。数値の書式（`%03d`・`%.1f` など）の書き方は [docs/imaging-requests.md](../imaging-requests.md) の「8.6 数値の書式」
 - 入力途中の内容はブラウザに残り、次に開いたとき続きから
-- 項目の役割・選択肢はプラグインの定数の写し。プラグインを変えたら `python3 -m mikage.tests.test_config_builder` で更新する（テストが食い違いを見つける）
+- 項目の役割・選択肢はプラグインの定数の写し。プラグインを変えたら `python3 -m mikage.tests.test_config_builder` で更新する（テストが食い違いを見つける）。確認も同じで、プラグインに確認を足したら作成ツールにも足す（`SPEC` の欄の印か `check`）。テストが、例の設定を 1 か所ずつ変えて両方の答えを比べ、作成ツールだけが黙る所を見つける
 
 ### 衛星・センサー編集ツール（`tools/satellite_editor.html`）
 

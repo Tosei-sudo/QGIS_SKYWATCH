@@ -95,7 +95,7 @@ QGIS なしで動くツール（`scheduled_follow.py`・`import_observations.py`
 
 ## 設定
 
-- 設定ファイル: `core/config.py` の `SECTIONS` が、キー・`PluginConfig` の項目・読み方の一覧表（読む順 = 問題を知らせる順）。`KEYS` はそこから作る。ほかの項目から作る項目（`imageCatalogs` の練習モードだけのカタログ `practice_catalogs`）は `DERIVED` に並べる。新しいキーは `PluginConfig` の項目と `SECTIONS` の 1 行、設定ビルダー（`tools/config_builder.html`）の画面を足し、`python3 -m mikage.tests.test_config_builder` で定数を書き直す
+- 設定ファイル: `core/config.py` の `SECTIONS` が、キー・`PluginConfig` の項目・読み方の一覧表（読む順 = 問題を知らせる順）。`KEYS` はそこから作る。ほかの項目から作る項目（`imageCatalogs` の練習モードだけのカタログ `practice_catalogs`）は `DERIVED` に並べる。新しいキーは `PluginConfig` の項目と `SECTIONS` の 1 行、設定ビルダー（`tools/config_builder.html`）の画面を足し、`python3 -m mikage.tests.test_config_builder` で定数を書き直す。読み方が知らせる問題は、設定ビルダーの「確認」にも同じものを足し、例を `tests/data/config_builder_settings.json` に入れる（`test_the_check_tells_what_the_plugin_tells` が両方を比べる）
 - 個人設定（QgsSettings）: 機能ごとのモジュール `qgis_io/prefs/<機能>.py`（画像・観測記録・撮像計画・地図・AI・撮像依頼）。読み書きは `qgis_io/qsettings.py` の `pref` / `set_pref`（キーは `mikage/<キー>`）。呼ぶ側は機能のモジュールを直接読む（`from ..qgis_io.prefs import images as image_prefs`）。`qgis_io/settings.py` は設定ファイルの場所・記録者・認証設定など、機能に属さないものだけ
 - 版（`core/edition.py`、2026-11-26）: 同じコードから MIKAGE（`mikage`）と MIKAGE 練習版（`mikage_training`、`scripts/build_zip.py --training-only`、練習モードだけ）を作る。個人設定のキーの頭（`mikage/` か `mikage_training/`）とプロファイルの中のフォルダ（`qsettings.profile_folder`）は版ごとなので、モジュールは `QgsSettings()` や `qgisSettingsDirPath()` を直接使わず、`qgis_io/qsettings.py` の `value` / `set_value` / `remove` / `contains` / `pref` / `set_pref` / `profile_folder` に頭なしのキー・名前を渡す（`tests/test_edition.py` が確かめる。QGIS 自身のキーを変える `qgis_io/raster_speed.py` だけ例外）
 

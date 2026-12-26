@@ -341,10 +341,9 @@ def part_of(value: Any, problems: Optional[list[str]] = None, at: str = "parts")
     elif is_record(number):
         name = number.get("name").strip() if isinstance(number.get("name"), str) else ""
         unit = number.get("unit").strip() if isinstance(number.get("unit"), str) else ""
-    shape = value.get("shape") if value.get("shape") in SHAPES else "rect"
-    if shape not in SHAPES:
-        shape = "rect"
-    if value.get("shape") is not None and value.get("shape") not in SHAPES:
+    known = isinstance(value.get("shape"), str) and value["shape"] in SHAPES
+    shape = value["shape"] if known else "rect"
+    if value.get("shape") is not None and not known:
         problems.append(f"{at}.shape は rect・circle・turn・rail のどれか")
     place = _rail_of(value.get("at")) if shape == "rail" else _numbers(value.get("at"), 4 if shape == "rect" else 3)
     pid = value.get("id")
@@ -491,7 +490,12 @@ def plan_of(value: Any, problems: Optional[list[str]] = None, at: str = "plan") 
         if value is not None and problems is not None:
             problems.append(f"{at} は平面図（outline と parts）で指定")
         return None
-    outline = tuple((float(p[0]), float(p[1])) for p in value.get("outline") or []
+    corners = value.get("outline")
+    if corners is not None and not isinstance(corners, (list, tuple)):
+        if problems is not None:
+            problems.append(f"{at}.outline は [[x, y], …] の一覧で指定")
+        corners = None
+    outline = tuple((float(p[0]), float(p[1])) for p in corners or []
                     if isinstance(p, (list, tuple)) and len(p) == 2 and all(is_number(x) for x in p))
     if len(outline) < 3:
         outline = ()

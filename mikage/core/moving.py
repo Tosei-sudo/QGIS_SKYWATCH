@@ -648,7 +648,7 @@ def moving_feed_of(value: Any, problems: list[str], index: int) -> Optional[Feed
                 else:
                     problems.append(f"{at} の fields.{role} は属性名で指定")
     if "kind" in value:
-        if value["kind"] in KINDS:
+        if isinstance(value["kind"], str) and value["kind"] in KINDS:
             feed.kind = value["kind"]
         else:
             problems.append(f"{at} の kind は ship か aircraft で指定")
