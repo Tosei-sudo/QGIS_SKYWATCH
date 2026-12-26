@@ -271,6 +271,8 @@ TABLES = (
         F("PATH", "分類", "TEXT", 1000, "path"),
         F("CLASS_ID", "分類ID", "TEXT", 64, "id"),
         F("LEVELS", "階層名", "TEXT", 1000, "levels"),
+        # 上の分類名も表示する階層 (2026-12-26。LEVELS の中の名前: 派生型の「改良型」を「〇〇級 改良型」と呼ぶ)。
+        F("PARENT_NAME_LEVELS", "上の分類名も表示する階層", "TEXT", 1000, "parentNameLevels"),
         F("NAME_LABEL", "名前の見出し", "TEXT", 255, "nameLabel"),
         F("MEMBERS", "個体", "TEXT", 8000, "members"),
         F("SPECS", "諸元", "TEXT", 16000, "specs"),

@@ -330,12 +330,14 @@ def member_terms(taxa: Sequence[Any]) -> tuple[Term, ...]:
     """The classification's known individuals and their other names as words offered (never pointed out), each for
     its 大分類: 「かが　いずも型の艦名」, 「DDH-184　かがの別名（いずも型）」."""
     from .taxonomy import name_label_of
+    from .thing_title import ClassNames
 
     out: list[Term] = []
+    called = ClassNames(taxa)
     for t in taxa:
         if not t.members:
             continue
-        root, cls = (t.path[0],), t.path[-1]
+        root, cls = (t.path[0],), called.of(t.path)
         label = name_label_of(taxa, t.path) or "個体"
         for name in t.members:
             out.append(Term(name, kinds=root, description=f"{cls}の{label}", fixes=False))

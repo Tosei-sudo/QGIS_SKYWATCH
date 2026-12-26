@@ -444,6 +444,20 @@ COMMIT;
 - 何度実行してもよい（2 回目からは足りないものだけ）。`SPECS`・修正日時は変えない
 - 表の名前は `--taxonomy`・`--members` で変えられる（属性名は既定の名前で読む）
 
+## 上の分類名も表示する階層の列を足す
+
+分類の階層ごとに、上の分類の名前を付けて表示できるようにする（「改良型(個体名)」→「〇〇級 改良型(個体名)」。2026-12-26。[観測記録](features/observations.md#上の分類名も表示)）。`TBL_TAXONOMY` に `PARENT_NAME_LEVELS`（`String(1000)`、NULL を許可。型は[テーブル定義](admin/esri-tables.md#tbl_taxonomy分類体系)）を足す。
+
+[2026-12-25 の変更](#2026-12-25-の変更をまとめて入れる識別符号衛星とモードの紐付け地上局)をまだ入れていなければ、その手順の `create_tables.py` でこの列も一緒に足されるので、下の作業は要らない。
+
+1. 参照で公開しているなら、`MIKAGE` サービスを止める（属性を足す間、表がロックされるため）
+2. プラグインを新しくして `create_tables.py` をもう一度実行する（`PARENT_NAME_LEVELS` が足される。ほかの表・属性・データはそのまま）
+3. `publish_service.py publish` で上書き公開し、サービスを起動する
+4. 「分類体系の編集」で大分類を選び、「上の分類名も表示」で階層を選んで「変更」
+
+- 列がなくてもプラグインは動く（分類名だけの表示のまま。「上の分類名も表示」は選べず、列がないことが出る）。設定ファイルは変えなくてよい（属性名を変えているときは `taxonomyTable.fields.parentNameLevels`）
+- 前からある観測記録は書き換えない（表示のときに種別のパスから上の分類名を取り出す）。前の版の MIKAGE は分類名だけの表示のまま
+
 ## 観測記録に可動部の表を足す
 
 可動部（2026-12-01 に追加し、同日に作り直し）。分類ごとの平面図で選んだ部品（ハッチ・ドア・クレーンのブームなど）の状態（開・閉など）・角度（回る部品）・数値（仰角など）を、記録とは別の表 `TBL_OBS_PART`（1 記録の 1 可動部 1 行、形なしのテーブル）に持つ（[観測記録](features/observations.md#可動部ハッチブームなど)）。平面図と部品の定義は `TBL_TAXONOMY` の `PART_PLAN`。プラグインを新しくして `create_tables.py` をもう一度実行すると、`TBL_OBS_PART`（テーブル、属性インデックス付き）が作られ `TBL_TAXONOMY` に `PART_PLAN` が足される（型は[テーブル定義](admin/esri-tables.md#tbl_obs_part観測記録の可動部)）。続けて `publish_service.py publish` で上書き公開し、設定ファイルの `observationStores[]` に `"parts": "…/FeatureServer/<TBL_OBS_PART の番号>"` を足す（`publish_service.py config` で作り直してもよい）。
@@ -593,7 +607,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 
 1. 全員の MIKAGE を新しい版にする（前の版は ID を書かないので、先に）
 2. ArcGIS Server のサービスを止める（参照で公開しているとき）
-3. `create_tables.py`: 番号の列・名前の横の ID の列・表 4 つ（レイヤー番号 64〜67）が足される
+3. `create_tables.py`: 番号の列・名前の横の ID の列・表 4 つ（レイヤー番号 64〜67）が足される（あとで入った[上の分類名も表示する階層の列](#上の分類名も表示する階層の列を足す)も一緒に）
 4. `assign_ids.py --dry-run` で一覧を確かめ、`--dry-run` を外して実行する
 5. `publish_service.py publish` で上書き公開する（`--config` に、いまの設定ファイルとは別の名前を書く）
 6. ダッシュボード用のビューを使っているなら `dashboard_views_oracle.sql` を流し直す

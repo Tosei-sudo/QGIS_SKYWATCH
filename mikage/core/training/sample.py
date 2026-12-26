@@ -352,7 +352,9 @@ AREA_FIELDS = {"AREA_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME"
 TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, "length": 64}, "LEVELS": S, "NAME_LABEL": S, "MEMBERS": {"type": S, "length": 8000},
                    "SPECS": {"type": S, "length": 16000}, "LENGTH_M": D, "PHOTOS": {"type": S, "length": 8000}, "ACTIVITIES": {"type": S, "length": 2000},
                    # 可動部の平面図 (core/obs/parts.py, 2026-12-01).
-                   "PART_PLAN": {"type": S, "length": 4000}, "SPEC_FIELDS": {"type": S, "length": 4000}, "SORT_ORDER": I}
+                   "PART_PLAN": {"type": S, "length": 4000}, "SPEC_FIELDS": {"type": S, "length": 4000},
+                   # 上の分類名も表示する階層 (2026-12-26).
+                   "PARENT_NAME_LEVELS": {"type": S, "length": 1000}, "SORT_ORDER": I}
 #: 観測記録の可動部 (TBL_OBS_PART, 2026-12-01): a part of a record a row (a table: no shape).
 OBS_PART_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "PART_ID": {"type": S, "length": 64}, "PART_NAME": {"type": S, "length": 100},
                    "PART_STATE": {"type": S, "length": 100}, "PART_ANGLE": D, "PART_VALUE": D, "PART_POS": D}

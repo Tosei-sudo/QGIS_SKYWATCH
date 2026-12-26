@@ -55,7 +55,7 @@ from .parts import values_text
 from .reviews import taken_by
 from .candidates import SEPARATOR, candidate_state, names_text
 from .taxonomy import kind_of, path_of
-from .thing_title import thing_title
+from .thing_title import OWN_NAMES, ClassNames
 
 #: What a column (or a schema's `x-source`) can take.
 RECORD_SOURCES = (
@@ -507,6 +507,8 @@ class ExportContext:
     #: Whether the named areas / geofences were looked up (the built-in CSV then has their columns).
     places: bool = False
     fences: bool = False
+    #: How the classes are called by themselves (ObservationBook.class_names).
+    names: ClassNames = OWN_NAMES
 
 
 def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: ExportContext, as_object: bool = False) -> Any:
@@ -541,7 +543,7 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
     if s == "parts":
         return [v.to_json() for v in o.parts] if as_object else values_text(o.parts)
     if s == "candidates":
-        return [c.to_json() for c in o.candidates] if as_object else names_text(o.candidates)
+        return [c.to_json() for c in o.candidates] if as_object else names_text(o.candidates, names=ctx.names)
     if s == "candidateIds":
         ids = [c.member_id or c.class_id for c in o.candidates if c.member_id or c.class_id]
         return ids if as_object else SEPARATOR.join(ids)
@@ -553,7 +555,7 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
     places = of_kinds(item.places, col.place_kinds) if col.place_kinds else item.places
     return {
         # 不可: neither あり nor なし (empty; `unseen` says why).
-        "id": o.id, "objectId": o.object_id, "objectName": o.object_name, "objectTitle": thing_title(o), "activity": o.activity,
+        "id": o.id, "objectId": o.object_id, "objectName": o.object_name, "objectTitle": ctx.names.thing(o), "activity": o.activity,
         "present": None if o.unseen else o.present, "unseen": o.unseen,
         "confidence": o.confidence or "", "imageTime": o.image_time, "imageId": o.image_id, "imageName": o.image_name,
         "satellite": o.satellite or "", "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
@@ -732,7 +734,7 @@ def render(items: Sequence[ExportItem], ctx: ExportContext, load_schema: Optiona
             [it.record for it in items],
             places={it.record.id: it.places for it in items} if ctx.places else None,
             fences={it.record.id: it.fences for it in items} if ctx.fences else None,
-            away={it.record.id for it in items if it.away},
+            away={it.record.id for it in items if it.away}, names=ctx.names,
         )
     elif fmt.format == "json":
         schema = fmt.schema

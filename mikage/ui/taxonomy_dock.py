@@ -26,6 +26,7 @@ import re
 
 import mimetypes
 import os
+from dataclasses import replace
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QByteArray, QPointF, QTimer, Qt, QUrl
@@ -39,7 +40,7 @@ from qgis.PyQt.QtWidgets import (
 from . import theme
 from ..core.obs.api import LOCAL_LABEL, LocalPhotoStore, is_local_photo, photo_url
 from ..core.obs.api import (
-    ALIAS_FIELD, SpecField, Taxon, activities_at, activity_entries, activity_text, children_of, find, inherited_fields, kind_of,
+    ALIAS_FIELD, ClassNames, SpecField, Taxon, activities_at, activity_entries, activity_text, children_of, find, inherited_fields, kind_of,
     level_name, member_names, member_photos_at, member_specs_at, name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within, front_of, Plan, plan_at, plan_diff, state_sets, template_of,
 )
 from ..core.organizations import CLASS, MEMBER
@@ -51,6 +52,7 @@ from .docks import PluginDock, plain_label, plain_tip
 from .list_views import MenuToolButton
 from .more_menu import MoreMenu
 from .org_widgets import OrgField
+from .parent_names import ParentNameLevels
 from .plan_editor import PlanEditorDialog
 from .plan_view import PlanView
 from .flow_layout import FlowLayout
@@ -152,6 +154,8 @@ class TaxonomyDock(PluginDock):
         self._member_armed: Optional[tuple[str, str]] = None
         self._rendering = False
         self._armed: Optional[str] = None
+        #: What the classification's table lacks to keep 「上の分類名も表示」 ('' nothing).
+        self._parent_names_missing = ""
         #: The window that asks which class the records of a 大分類 deleted go to.
         self.ask_class = ask_class
         self._spec_inputs: dict[str, QLineEdit] = {}
@@ -249,6 +253,12 @@ class TaxonomyDock(PluginDock):
         f.addRow(tr("名前"), self.name_input)
         f.addRow(tr("上位"), self.parent_select)
         f.addRow(tr("この枝の階層名"), self.levels_input)
+        # 上の分類名も表示 (2026-12-26): the levels whose classes are called with the class above.
+        self.parent_names_label = QLabel(tr("上の分類名も表示"))
+        self.parent_names = ParentNameLevels()
+        self.parent_names.changed.connect(self._render_parent_example)
+        self.levels_input.textChanged.connect(self._levels_typed)
+        f.addRow(self.parent_names_label, self.parent_names)
         f.addRow(tr("個体名の呼称"), self.label_input)
         self.members_label = QLabel(tr("既知の個体"))
         f.addRow(self.members_label, members)
@@ -902,7 +912,7 @@ class TaxonomyDock(PluginDock):
         name = self.name_input.text().strip() or path[-1]
         parent = path_of(self.parent_select.currentData() or "")
         specs = {k: e.text().strip() for k, e in self._spec_inputs.items() if e.text().strip()}
-        own = {"levels": _split(self.levels_input.text()), "name_label": self.label_input.text().strip(), "specs": specs,
+        own = {"levels": _split(self.levels_input.text()), "parent_name_levels": self.parent_names.chosen(), "name_label": self.label_input.text().strip(), "specs": specs,
                "activities": activity_entries(self.activities_input.toPlainText()), "plan": self._own_plan}
         self.selected = kind_of([*parent, name])
         self.obs.do(self.tr("分類の変更"), lambda b: b.update_class(path, name=name, parent=parent, **own))
@@ -1330,6 +1340,7 @@ class TaxonomyDock(PluginDock):
         self.levels_note.setText(f"階層: {' › '.join(levels)}{f' › {label}' if label else ''}")
         self.name_input.setText(path[-1])
         self.levels_input.setText("、".join(t.levels or []))
+        self._render_parent_names(t)
         self.label_input.setText(t.name_label or "")
         members = t.members or []
         self.members_label.setText(self.tr("既知の個体（{n}）").format(n=len(members)) if members else self.tr("既知の個体"))
@@ -1387,6 +1398,45 @@ class TaxonomyDock(PluginDock):
         plan, _at = plan_at(taxa, path)
         self._count_tabs(self.form_tabs, [0, sum(bool(str(v).strip()) for v in (t.specs or {}).values()),
                                           len(plan.recorded()) if plan is not None else 0, len(own or above_photos)])
+
+    def _render_parent_names(self, t: Taxon) -> None:
+        """「上の分類名も表示」: the boxes of the levels the chosen class names, as kept."""
+        try:
+            missing = self.book.parent_names_lacking()
+        except Exception:  # noqa: BLE001 (said when saved)
+            missing = None
+        self._parent_names_missing = missing or ""
+        self.parent_names.show_for(t.levels or [], t.parent_name_levels or [], usable=not missing)
+        self._render_parent_example()
+
+    def _levels_typed(self, text: str) -> None:
+        """「この枝の階層名」 typed: its levels' boxes follow."""
+        self.parent_names.follow(_split(text))
+        self._render_parent_example()
+
+    def _render_parent_example(self) -> None:
+        """
+        Under the boxes, how a class of this branch is called with them as they are now (not saved yet): one called with
+        the class above when there is one, the deepest, with a known individual's name; hidden for a class that names no levels.
+        """
+        t, w = self._taxon(), self.parent_names
+        shown = t is not None and (len(t.path) == 1 or bool(w.boxes))
+        self.parent_names_label.setVisible(shown)
+        w.setVisible(shown)
+        if not shown:
+            return
+        if self._parent_names_missing:
+            w.note.setText(self.tr("{f}がないため使えない（管理者に連絡）").format(f=self._parent_names_missing))
+            return
+        if not w.boxes:
+            w.note.setText(self.tr("階層名を入れると、階層ごとに選べる"))
+            return
+        typed = replace(t, levels=_split(self.levels_input.text()), parent_name_levels=w.chosen())
+        taxa = self.book.taxonomy()
+        names = ClassNames([typed if x.path == t.path else x for x in taxa])
+        below = [x for x in taxa if len(x.path) > 1 and within(kind_of(x.path), t.path)]
+        x = max(below, key=lambda x: (bool(names.above(x.path)), len(x.path), bool(x.members)), default=None)
+        w.note.setText(self.tr("例: {t}").format(t=names.title(kind_of(x.path), (x.members or [""])[0])) if x is not None else "")
 
     def _spec_rows(self, used: list, values: dict) -> list[tuple[SpecField, str]]:
         """

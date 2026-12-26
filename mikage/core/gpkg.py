@@ -473,6 +473,8 @@ TAXONOMY = TableSpec(
         Column("PART_PLAN", "TEXT"),
         # Added later (2026-12-02): the class's own 諸元の項目 as JSON (taxonomy.SpecField; individuals' in MEMBER_INFO).
         Column("SPEC_FIELDS", "TEXT"),
+        # Added later (2026-12-26): those of LEVELS whose classes are called with the class above, comma separated.
+        Column("PARENT_NAME_LEVELS", "TEXT(255)"),
     ),
     key="ROW_KEY",
     description="分類体系",

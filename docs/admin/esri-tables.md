@@ -564,6 +564,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PATH` | 分類 | `String(1000)` | 分類のパス（`船舶 > 貨物船`）。**必須** | `path` |
 | `CLASS_ID` | 分類ID | `String(64)` | 分類の ID（UUID）。名前・場所を変えても変わらない。新しい分類は乱数の UUID、この列を足す前からある分類はパスから決まる UUID（v5。だれの PC でもツールでも同じ値）を、次に分類体系を保存したとき・ツールで入れる。観測記録の `CLASS_ID` がこれを指す。無ければ分類 ID は使わない（前と同じ動き。2026-12-01 に追加） | `id` |
 | `LEVELS` | 階層名 | `String(1000)` | 階層の名前（`大分類,種別,級`。大分類の行） | `levels` |
+| `PARENT_NAME_LEVELS` | 上の分類名も表示する階層 | `String(1000)` | `LEVELS` のうち、分類を上の分類の名前を付けて呼ぶ階層（`派生型`。カンマ区切り。派生型の「改良型」を「〇〇級 改良型」と表示する。[上の分類名も表示](../features/observations.md#上の分類名も表示)）。空なら分類名だけ。なくてもよい（[列を足す](../arcgis-setup.md#上の分類名も表示する階層の列を足す)） | `parentNameLevels` |
 | `NAME_LABEL` | 名前の見出し | `String(255)` | 対象物の名前の見出し（船名・機番） | `nameLabel` |
 | `MEMBERS` | 個体 | `String(8000)` | その分類の既知の個体の名前（カンマ区切り）。別名・個体の諸元は [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) | `members` |
 | `SPECS` | 諸元 | `String(16000)` | 諸元（JSON） | `specs` |

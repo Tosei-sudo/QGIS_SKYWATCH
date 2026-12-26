@@ -29,6 +29,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from .taxonomy import kind_of, path_of, rewrite, same_name, within
+from .thing_title import OWN_NAMES, ClassNames
 
 #: How many candidates a record may have.
 CANDIDATES_MAX = 5
@@ -56,11 +57,6 @@ class KindCandidate:
     @property
     def path(self) -> list[str]:
         return path_of(self.kind)
-
-    def name(self) -> str:
-        """What it is called: the individual's name, else the class's own name (あさぎり型)."""
-        path = self.path
-        return self.member or (path[-1] if path else "")
 
     def text(self) -> str:
         """It in full: the class's path (and the individual: 「船舶 > 護衛艦 > あさぎり型 の DD-151」)."""
@@ -239,11 +235,14 @@ def open_candidates(o: Any) -> tuple[KindCandidate, ...]:
     return tuple(getattr(o, "candidates", ()) or ()) if candidate_state(o) == UNSETTLED else ()
 
 
-def names_text(candidates: Iterable[KindCandidate], sep: str = SEPARATOR) -> str:
-    """The candidates' names (あさぎり型・むらさめ型); the full path of one whose name two share."""
+def names_text(candidates: Iterable[KindCandidate], sep: str = SEPARATOR, names: ClassNames = OWN_NAMES) -> str:
+    """
+    The candidates' names (あさぎり型・むらさめ型; the classes as `names` calls them by themselves); the full path of one
+    whose name two share.
+    """
     items = list(candidates)
-    names = [c.name() for c in items]
-    return sep.join(c.text() if names.count(c.name()) > 1 else c.name() for c in items)
+    said = [names.candidate(c) for c in items]
+    return sep.join(c.text() if said.count(name) > 1 else name for c, name in zip(items, said))
 
 
 def full_text(candidates: Iterable[KindCandidate], sep: str = SEPARATOR) -> str:
@@ -251,7 +250,7 @@ def full_text(candidates: Iterable[KindCandidate], sep: str = SEPARATOR) -> str:
     return sep.join(c.text() for c in candidates)
 
 
-def kind_label(o: Any) -> str:
+def kind_label(o: Any, names: ClassNames = OWN_NAMES) -> str:
     """
     A record's kind as the lists show it: with its candidates while they are
     not settled (「船舶 > 護衛艦（候補: あさぎり型・むらさめ型）」) or when it
@@ -260,9 +259,9 @@ def kind_label(o: Any) -> str:
     kind = getattr(o, "kind", "") or ""
     state = candidate_state(o)
     if state == UNSETTLED:
-        return f"{kind}（候補: {names_text(o.candidates)}）"
+        return f"{kind}（候補: {names_text(o.candidates, names=names)}）"
     if state == OUTSIDE:
-        return f"{kind}（候補外: {names_text(o.candidates)}）"
+        return f"{kind}（候補外: {names_text(o.candidates, names=names)}）"
     return kind
 
 

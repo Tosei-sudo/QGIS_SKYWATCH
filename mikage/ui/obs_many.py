@@ -316,7 +316,7 @@ class ManyPanel(QGroupBox):
         if self.sample is not None:
             self.sample_label.setText(sample_text(self.sample))
         else:
-            kind = (path_of(self._sample().kind) or [""])[-1] if self._book() else ""
+            kind = self._book().class_names.of(path_of(self._sample().kind)) if self._book() else ""
             self.sample_label.setText(tr("なし: 前回の種別（{kind}）の点で記録。1 件をフォームで記録するとそれが見本に").format(kind=kind) if kind
                                       else tr("見本なし（1 件をフォームで記録すると見本に）"))
         self.hint.setText(tr(HINT_STAMP) if self.mode == "stamp" else self._row_hint() if self.mode == "row" else "")
@@ -742,7 +742,7 @@ class ManyPanel(QGroupBox):
 
         self.searching = True
         self.render()
-        kind = (path_of(sample.kind) or [""])[-1]
+        kind = self._book().class_names.of(path_of(sample.kind))
         self.dock.say(tr("{kind}に似たものを検索中…").format(kind=kind))
         run_task(tr("似たものを探す"), work, done, failed)
 

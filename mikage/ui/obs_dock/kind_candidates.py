@@ -198,7 +198,7 @@ class KindCandidatesPart:
         self.cands_layout.addWidget(QLabel(self.tr("候補の種別:")))
         for c in cands:
             tip = self.tr("{c}\n押すと候補から外す").format(c=c.text())
-            b = chip_button(f"{c.name()} ×", tip, lambda c=c: self.toggle_kind_candidate(c.kind, c.member))
+            b = chip_button(f"{self.book.class_names.candidate(c)} ×", tip, lambda c=c: self.toggle_kind_candidate(c.kind, c.member))
             b.setCheckable(False)
             self.cands_layout.addWidget(b)
         if cands:
@@ -214,7 +214,7 @@ class KindCandidatesPart:
         elif self._cands_past:
             o = self.pending[2] if self.pending is not None else None
             state = candidate_state(o) if o is not None else ""
-            past = QLabel(self.tr("{names}（{state}）").format(names=candidate_names(self._cands_past), state=state or "決着"))
+            past = QLabel(self.tr("{names}（{state}）").format(names=candidate_names(self._cands_past, names=self.book.class_names), state=state or "決着"))
             past.setToolTip(self.tr("判読のときの候補。同定で種別が決まった（{s}）。種別を変えると消える").format(
                 s=self.tr("候補にない種別") if state == CANDIDATE_OUTSIDE else self.tr("候補のどれか")))
             theme.tint(past, "color: #6b7280;")
@@ -296,7 +296,7 @@ class KindCandidatesPart:
             return
         for key, c in cands.items():
             b = QToolButton()
-            b.setText(self.tr("{c} に同定").format(c=c.name()))
+            b.setText(self.tr("{c} に同定").format(c=self.book.class_names.candidate(c)))
             b.setToolTip(plain_tip(self.tr("{c}（記録 {n} 件の候補）\n押すと種別{name}に入れる。保存は「名前・種別の変更」").format(
                 c=c.text(), n=counts[key], name=self.tr("と名前") if c.member else "")))
             b.clicked.connect(lambda _on=False, c=c: self.identify_as(c))

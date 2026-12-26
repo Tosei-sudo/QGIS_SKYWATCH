@@ -3,6 +3,7 @@ import pytest
 
 from mikage.core.obs.model import vocabulary_of
 from mikage.core.obs.size_match import candidate_text, size_candidates, spec_number
+from mikage.core.obs.thing_title import OWN_NAMES
 from mikage.core.obs.taxonomy import Member, Taxon
 
 
@@ -25,7 +26,7 @@ def taxa():
 
 
 def names(found):
-    return [c.name for c in found]
+    return [OWN_NAMES.candidate(c) for c in found]
 
 
 def test_reads_the_number_a_specification_says():
@@ -71,7 +72,7 @@ def test_only_under_the_top_class_chosen():
 def test_individuals_with_their_own_length_sisters_alike_as_their_class():
     # そうりゅう and うんりゅう 84 m (the class says none): the class, once, for them; おうりゅう 84.5 m on its own.
     found = size_candidates(taxa(), 84)
-    assert [(c.name, c.members) for c in found] == [("そうりゅう型", ["そうりゅう", "うんりゅう"]), ("おうりゅう", [])]
+    assert [(OWN_NAMES.candidate(c), c.members) for c in found] == [("そうりゅう型", ["そうりゅう", "うんりゅう"]), ("おうりゅう", [])]
     assert found[1].kind == "船舶 > 潜水艦 > そうりゅう型" and found[1].member == "おうりゅう"
 
 
@@ -81,7 +82,7 @@ def test_an_individual_longer_than_its_class_is_offered_by_name():
                  member_info={"かが": Member("かが", {"全長": "250"}), "いずも": Member("いずも", {"全長": "248"})})
     found = size_candidates(t, 250)
     # かが's own 250 m first; いずも (the class's 248 m) is the class.
-    assert [(c.name, c.member) for c in found] == [("かが", "かが"), ("いずも型", "")]
+    assert [(OWN_NAMES.candidate(c), c.member) for c in found] == [("かが", "かが"), ("いずも型", "")]
     assert found[0].width == 38
 
 

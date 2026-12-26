@@ -829,10 +829,11 @@ class FormPart:
             # (one of another 大分類 than the class chosen: said by _render_thing_hint)
             self.member_hint.hide()
             return
+        kind = self.book.class_names.of(hit.path)
         if hit.alias:
-            text = self.tr("「{t}」は「{n}」の別名（{k}）").format(t=typed, n=hit.name, k=hit.path[-1])
+            text = self.tr("「{t}」は「{n}」の別名（{k}）").format(t=typed, n=hit.name, k=kind)
         else:
-            text = self.tr("「{t}」は既知の個体「{n}」（{k}）").format(t=typed, n=hit.name, k=hit.path[-1])
+            text = self.tr("「{t}」は既知の個体「{n}」（{k}）").format(t=typed, n=hit.name, k=kind)
         self.member_hint_label.setText(text)
         self.member_hint_button.setText(self.tr("{n} にする").format(n=hit.name))
         self.member_hint_button.setToolTip(plain_tip(self.tr("対象物の名前を既知の個体の名前「{n}」に（語彙をそろえる）").format(n=hit.name)))
@@ -930,7 +931,7 @@ class FormPart:
         said = {c.key() for c in self.form_cands}
         for c in self.size_offered:
             chosen = kind == c.kind and (c.member == name if c.member else True) and not said
-            text = size_candidate_text(c)
+            text = size_candidate_text(c, self.book.class_names)
             if KindCandidate(c.kind, member=c.member or "").key() in said:
                 text = "？" + text
             self.size_layout.addWidget(self._chip_button(text, self._size_tip(c, length, width),
