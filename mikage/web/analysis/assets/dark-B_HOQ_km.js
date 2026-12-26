@@ -1,1 +1,0 @@
-import{Dt as e}from"./colors-CWrQFtgB.js";var t=typeof window>`u`?null:window.matchMedia?.(`(prefers-color-scheme: dark)`)??null,n=e(t?.matches??!1);t?.addEventListener(`change`,e=>{n.value=e.matches});var r=(e=``)=>e?e===`dark`:n.value;export{n,r as t};

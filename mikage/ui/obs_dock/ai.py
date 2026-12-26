@@ -700,7 +700,7 @@ class AiPart:
         for row in look.new:
             e, r = feed.seen(row), feed.rows[row][1]
             ends, outline = mark_shape(e.lon, e.lat, e.length, e.width, e.heading)
-            name = e.object or (path_of(e.kind) or [self.tr("AI 新規")])[-1]
+            name = e.object or self.book.class_names.of(path_of(e.kind)) or self.tr("AI 新規")
             out.append(Mark("ai", e.lon, e.lat, AI_COLOR, f"{name}・AI {score_text(r.score)}".rstrip() if len(look.new) <= ROWS_MAX else "",
                             ends=ends, heading=e.heading, key=r.tag, outline=feed.ring(row) or outline, chosen=f"r:{r.tag}" in chosen))
         return out

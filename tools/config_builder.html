@@ -619,7 +619,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "plan": "PART_PLAN",
    "id": "CLASS_ID",
    "length": "LENGTH_M",
-   "fields": "SPEC_FIELDS"
+   "fields": "SPEC_FIELDS",
+   "parentNameLevels": "PARENT_NAME_LEVELS"
   },
   "taxonomyMembers": {
    "id": "MEMBER_ID",
@@ -2405,7 +2406,7 @@ const ROLE_LABELS = {
   boostDone: "繰り上げ済み", imageName: "画像名", imageTime: "撮像日時", objectId: "対象物の ID", objectName: "対象物の名前",
   activity: "活動", present: "有無", heading: "向き（°）", width: "幅（m）", confidence: "確度", recordedBy: "記録者",
   pixelX: "画素X（画像ファイルの左上から右へ）", pixelY: "画素Y（下へ）", imageFile: "画素位置の画像ファイル",
-  updatedBy: "更新者", deleted: "削除日時", path: "分類のパス", levels: "階層名", nameLabel: "名前の見出し",
+  updatedBy: "更新者", deleted: "削除日時", path: "分類のパス", levels: "階層名", parentNameLevels: "上の分類名も表示する階層", nameLabel: "名前の見出し",
   members: "構成", specs: "諸元", photos: "写真", activities: "活動", order: "並び順", time: "時刻", lat: "緯度",
   lon: "経度", course: "針路（COG）", speed: "速度", fileName: "ファイル名", detectedAt: "検出日時", sentAt: "転記日時",
   class: "クラス", classId: "クラス番号", score: "確信度", model: "モデル", area: "面積（m²）", angleDeg: "向き（°）",
@@ -3299,6 +3300,7 @@ const TAXON_FIELDS = [
   L("activities", "活動", { ph: "停泊, 航行", help: "この分類の活動（書かなければ上の分類のもの）。「停止: 停泊, 錨泊, 移動: 航行」のように見出しを付けると、記録のボタンが見出しごとの行に分かれる" }),
   T("id", "分類 ID", { ph: "C-0001" }),
   L("levels", "下の段の名前", { ph: "艦種, 艦級", help: "フォームの段の名前（上から）" }),
+    L("parentNameLevels", "上の分類名も表示する段", { ph: "派生型", help: "「改良型」を「〇〇級 改良型」のように、上の分類の名前を付けて呼ぶ段（段の名前のうちから）" }),
   T("nameLabel", "個体名の見出し", { ph: "艦名" }),
   ROWS("members", "既知の個体", [T("name", "名前", { req: true }), T("id", "個体 ID"), T("note", "備考")], { short: "name", help: "諸元・写真などは「この表にないキー」として残す" }),
   M("specs", "諸元の値", { keyHelp: "項目", valueHelp: "値" }),

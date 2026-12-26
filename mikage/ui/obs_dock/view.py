@@ -402,7 +402,7 @@ class ViewPart:
                              lambda o=o: self.toggle_flow(o.object_id), o.object_id == self.chosen))
             # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
             # 候補の種別 (2026-12-10) while not settled, or when found out to be none of them: 「護衛艦（候補: あさぎり型・むらさめ型）」.
-            kind = kind_label(o) + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
+            kind = kind_label(o, book.class_names) + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
             self._row(self._laid([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o, o.id in away)), *parts(o),
                                   measure(o), o.note, origin_label(o.ai) or self._ai_origin_here(o), self._made_by(o), self._updated(o), ""]),
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),

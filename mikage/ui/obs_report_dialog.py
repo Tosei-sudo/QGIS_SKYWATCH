@@ -26,7 +26,7 @@ from ..core.obs.api import ObservationBook
 from ..core.obs.api import flows, now_ms
 from ..core.obs.api import Observation
 from ..core.obs.api import ReportOptions, ReportSelection, marked_report, report_file_name, report_level
-from ..core.obs.api import kind_of, path_of, thing_title
+from ..core.obs.api import ClassNames, OWN_NAMES, kind_of, path_of
 from ..qgis_io.geometry import from_wgs84
 from ..qgis_io.layer_reach import shown_only
 from ..qgis_io.prefs import observations as obs_prefs
@@ -43,10 +43,10 @@ MAP_SIZE = QSize(1400, 900)
 MAP_RESOURCE = "satobs-report-map"
 
 
-def report_scene(records: list[Observation], areas: list[ObsArea], kinds: list[str], classes: bool = True) -> Scene:
+def report_scene(records: list[Observation], areas: list[ObsArea], kinds: list[str], names: Optional[ClassNames] = OWN_NAMES) -> Scene:
     """
-    The report map's marks: the latest record of each thing named (`classes`: by its class too, 「いずも型(かが)」, as the
-    map's labels are), its earlier ones as steps, its track, the areas.
+    The report map's marks: the latest record of each thing named (by its class too, as `names` calls it, 「いずも型(かが)」, as
+    the map's labels are; None: by its name alone), its earlier ones as steps, its track, the areas.
     """
     s = Scene(areas=[(a.ring, area_label(a)) for a in areas if not a.unseen],
               unseen_areas=[(a.ring, area_label(a)) for a in areas if a.unseen])
@@ -57,7 +57,7 @@ def report_scene(records: list[Observation], areas: list[ObsArea], kinds: list[s
         last = flow.observations[-1]
         for o in flow.observations:
             if o is last:
-                s.marks.append(Mark("obs", o.lon, o.lat, color_of((path_of(o.kind) or [""])[0], kinds), thing_title(o) if classes else o.object_name, o.present,
+                s.marks.append(Mark("obs", o.lon, o.lat, color_of((path_of(o.kind) or [""])[0], kinds), names.thing(o) if names is not None else o.object_name, o.present,
                                     unseen=bool(o.unseen)))
             else:
                 s.marks.append(Mark("step", o.lon, o.lat, present=o.present, unseen=bool(o.unseen)))
@@ -77,8 +77,8 @@ class ReportMap:
     """Draws a report's map, then calls `done(data_url, image)` (None, None when nothing to draw or it failed)."""
 
     def __init__(self, canvas, records: list[Observation], areas: list[ObsArea], kinds: list[str],
-                 done: Callable[[Optional[str], Optional[QImage]], None], say: Callable[[str], None]):
-        self.canvas, self.records, self.areas, self.kinds, self.done, self.say = canvas, records, areas, kinds, done, say
+                 done: Callable[[Optional[str], Optional[QImage]], None], say: Callable[[str], None], names: ClassNames = OWN_NAMES):
+        self.canvas, self.records, self.areas, self.kinds, self.done, self.say, self.names = canvas, records, areas, kinds, done, say, names
         self.job: Optional[QgsMapRendererParallelJob] = None
 
     def start(self) -> None:
@@ -129,7 +129,7 @@ class ReportMap:
                 return QPointF(-1e6, -1e6)
             return QPointF(p.x(), p.y())
 
-        scene = report_scene(self.records, self.areas, self.kinds, obs_prefs.class_in_labels())
+        scene = report_scene(self.records, self.areas, self.kinds, self.names if obs_prefs.class_in_labels() else None)
         painter = QPainter(image)
         ScenePainter(to_pixel, scale=1.4).paint(painter, scene)
         painter.end()
@@ -331,7 +331,7 @@ class ReportDialog(QDialog):
 
         if o.map and (selection.records or selection.areas):
             kinds = list(dict.fromkeys([*self.book.vocabulary.kinds, *(t.path[0] for t in self.book.taxonomy())]))
-            self._map = ReportMap(self.canvas, selection.records, selection.areas if o.areas else [], kinds, done, self._say)
+            self._map = ReportMap(self.canvas, selection.records, selection.areas if o.areas else [], kinds, done, self._say, self.book.class_names)
             self._map.start()
         else:
             done(None, None)

@@ -86,6 +86,9 @@ class Taxon:
     path: list[str]
     #: The names of the depths from the root, when this class sets them.
     levels: Optional[list[str]] = None
+    #: Those of its `levels` whose classes are called with the class above (上の分類名も表示, tsudo 2026-12-26: 「〇〇級
+    #: 改良型」 for a 派生型 「改良型」, which says nothing by itself): thing_title.ClassNames.
+    parent_name_levels: Optional[list[str]] = None
     #: What an individual's name is called below this class (艦名, 機番).
     name_label: Optional[str] = None
     #: Known individuals of this class.
@@ -113,7 +116,7 @@ class Taxon:
     def own(self) -> dict[str, Any]:
         """Its own settings, without the empty ones."""
         return _own_of(self.levels, self.name_label, self.members, self.specs, self.photos, self.activities, self.member_info,
-                       self.plan, self.fields)
+                       self.plan, self.fields, self.parent_name_levels)
 
     def member(self, name: str) -> Member:
         """A known individual's details (a bare one when it says nothing)."""
@@ -129,9 +132,9 @@ class Taxon:
         if self.id:
             out["id"] = self.id
         own = self.own()
-        for k in ("levels", "name_label", "members", "specs", "photos", "activities"):
+        for k in ("levels", "parent_name_levels", "name_label", "members", "specs", "photos", "activities"):
             if k in own:
-                out["nameLabel" if k == "name_label" else k] = self.members_json(True) if k == "members" else own[k]
+                out[_JSON_KEYS.get(k, k)] = self.members_json(True) if k == "members" else own[k]
         if "plan" in own:
             out["plan"] = own["plan"].to_json()
         if "fields" in own:
@@ -305,10 +308,18 @@ def _fields_copy(fields: Optional[Iterable[SpecField]]) -> Optional[list[SpecFie
     return out or None
 
 
-def _own_of(levels, name_label, members, specs, photos, activities=None, member_info=None, plan=None, fields=None) -> dict[str, Any]:
+#: How a class's own settings are written in JSON, where the key is not the attribute's name.
+_JSON_KEYS = {"name_label": "nameLabel", "parent_name_levels": "parentNameLevels"}
+
+
+def _own_of(levels, name_label, members, specs, photos, activities=None, member_info=None, plan=None, fields=None,
+            parent_name_levels=None) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if levels:
         out["levels"] = list(levels)
+    above = _words(parent_name_levels)
+    if above:
+        out["parent_name_levels"] = above
     if name_label:
         out["name_label"] = name_label
     if members:
@@ -359,6 +370,8 @@ def normalize(items: Iterable[Taxon]) -> list[Taxon]:
             return
         if t.levels and not had.levels:
             had.levels = list(t.levels)
+        if t.parent_name_levels and not had.parent_name_levels:
+            had.parent_name_levels = list(t.parent_name_levels)
         if t.name_label and not had.name_label:
             had.name_label = t.name_label
         if t.members:
@@ -412,7 +425,8 @@ def flatten(trees: list[dict[str, Any]], parent: Optional[list[str]] = None) -> 
             path = [*above, t["name"]]
             names, info = members_of(t.get("members"))
             out.append(Taxon(path=path, **_own_of(t.get("levels"), t.get("nameLabel"), names, t.get("specs"), t.get("photos"),
-                                                         t.get("activities"), info, t.get("plan"), t.get("fields")), id=_id_of(t.get("id"))))
+                                                         t.get("activities"), info, t.get("plan"), t.get("fields"), t.get("parentNameLevels")),
+                             id=_id_of(t.get("id"))))
             if t.get("children"):
                 out.extend(walk(t["children"], path))
         return out
@@ -432,7 +446,7 @@ def nest(items: Iterable[Taxon]) -> list[dict[str, Any]]:
             elif k == "fields":
                 node["fields"] = fields_json(v)
             elif k != "member_info":
-                node["nameLabel" if k == "name_label" else k] = t.members_json() if k == "members" else v
+                node[_JSON_KEYS.get(k, k)] = t.members_json() if k == "members" else v
         nodes[_key(t.path)] = node
         parent = nodes.get(_key(t.path[:-1]))
         if parent is not None:
@@ -470,6 +484,8 @@ def taxonomy_of(value: Any, problems: list[str], at: str = "observationTaxonomy"
             node["id"] = _id_of(v.get("id"))
         if _words(v.get("levels")):
             node["levels"] = _words(v.get("levels"))
+        if _words(v.get("parentNameLevels")):
+            node["parentNameLevels"] = _words(v.get("parentNameLevels"))
         if isinstance(v.get("nameLabel"), str) and v["nameLabel"].strip():
             node["nameLabel"] = v["nameLabel"].strip()
         names, info = members_of(v.get("members"))
@@ -598,10 +614,12 @@ def update_taxon(items: list[Taxon], path: list[str], **changes: Any) -> list[Ta
     for t in items:
         if _key(t.path) == k:
             own = {"levels": t.levels, "name_label": t.name_label, "members": t.members, "specs": t.specs, "photos": t.photos,
-                   "activities": t.activities, "member_info": t.member_info, "plan": t.plan, "fields": t.fields}
+                   "activities": t.activities, "member_info": t.member_info, "plan": t.plan, "fields": t.fields,
+                   "parent_name_levels": t.parent_name_levels}
             own.update(changes)
             out.append(Taxon(path=list(t.path), **_own_of(own["levels"], own["name_label"], own["members"], own["specs"], own["photos"],
-                                                          own["activities"], own["member_info"], own["plan"], own["fields"]), id=t.id))
+                                                          own["activities"], own["member_info"], own["plan"], own["fields"],
+                                                          own["parent_name_levels"]), id=t.id))
         else:
             out.append(t)
     return normalize(out)
@@ -1052,7 +1070,8 @@ def taxa_from_json(value: Any) -> list[Taxon]:
         if is_record(t) and isinstance(t.get("path"), list):
             names, info = members_of(t.get("members"))
             out.append(Taxon(path=[js_string(p) for p in t["path"]], **_own_of(t.get("levels"), t.get("nameLabel"), names, t.get("specs"), t.get("photos"),
-                                                                                   t.get("activities"), info, t.get("plan"), t.get("fields")),
+                                                                                   t.get("activities"), info, t.get("plan"), t.get("fields"),
+                                                                                   t.get("parentNameLevels")),
                              id=_id_of(t.get("id"))))
     return normalize(out)
 
@@ -1078,6 +1097,9 @@ DEFAULT_TAXONOMY_FIELDS: dict[str, str] = {
     #: 諸元の項目 of the class (tsudo 2026-12-02: per 大分類, per class), JSON as `specFields` with {name, off: true}; for
     #: it and below. Optional (a table without it: the fields of the whole classification only).
     "fields": "SPEC_FIELDS",
+    #: 上の分類名も表示する階層 (tsudo 2026-12-26): those of LEVELS, comma separated as LEVELS. Optional (a table without it:
+    #: every class is called by its own name).
+    "parentNameLevels": "PARENT_NAME_LEVELS",
 }
 #: The table row that holds the specification fields of the whole classification (its PATH), not a class.
 FIELDS_ROW = "#諸元項目"

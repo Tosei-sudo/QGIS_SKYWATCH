@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterable, Optional
 
 from .taxonomy import kind_of, specs_at, Taxon
+from .thing_title import OWN_NAMES, ClassNames
 
 #: The specification fields of a thing's size (the classification's 諸元; also the columns LENGTH_M of the tables).
 LENGTH_SPEC = "全長"
@@ -58,10 +59,6 @@ class SizeCandidate:
     score: float
     #: Individuals of the class with this same length, when it is offered for them (no length of its own).
     members: list[str] = field(default_factory=list)
-
-    @property
-    def name(self) -> str:
-        return self.member or self.path[-1]
 
     @property
     def kind(self) -> str:
@@ -123,8 +120,8 @@ def size_candidates(taxa: Iterable[Taxon], length: Optional[float], width: Optio
     return ranked[:max(0, limit)]
 
 
-def candidate_text(c: SizeCandidate) -> str:
+def candidate_text(c: SizeCandidate, names: ClassNames = OWN_NAMES) -> str:
     """A candidate's button: its name, 全長 and how far the measured length is from it (「いずも型 248 m（−1%）」)."""
     pct = round(c.gap * 100)
     sign = "±" if pct == 0 else "+" if pct > 0 else "−"
-    return f"{c.name} {c.length:g} m（{sign}{abs(pct)}%）"
+    return f"{names.candidate(c)} {c.length:g} m（{sign}{abs(pct)}%）"

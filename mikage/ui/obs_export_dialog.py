@@ -652,7 +652,8 @@ class ExportDialog(QDialog):
         named_source = s.named_areas if f.needs(PLACE_SOURCES) else None
         fence_source = s.geofences if f.needs(FENCE_SOURCES) else None
         tokens = (self._token(named_source), self._token(fence_source))
-        ctx = ExportContext(f, flt, now, edit_stamp.user_name(), places=named_source is not None, fences=fence_source is not None)
+        ctx = ExportContext(f, flt, now, edit_stamp.user_name(), places=named_source is not None, fences=fence_source is not None,
+                            names=self.dock.book.class_names)
 
         def load_schema(where: str) -> dict:
             with open(where, encoding="utf-8-sig") as fh:

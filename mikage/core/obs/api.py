@@ -129,7 +129,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .continuation import AUTO, CANDIDATE, SAME_IMAGE_RULES, Continuation, Found as ContinuationFound, class_relation, continuations
     from . import lineup
     from .unclassed import UnclassedThing
-    from .thing_title import thing_title
+    from .thing_title import OWN_NAMES, ClassNames
     from .same_thing import Across as ThingAcross, SAID, SPLIT, WHOLE, root_of as large_class, same_writing
     from .thing_removal import deleted_together, question as thing_removal_question, summarize as thing_removal_summary
     from .export import file_name_of
@@ -674,5 +674,5 @@ __all__ = [
     "plan_aligned", "plan_area", "plan_box", "plan_circle", "plan_corners", "plan_tidy",
     "CANDIDATES_MAX", "KindCandidate", "CANDIDATE_OUTSIDE", "CANDIDATE_SETTLED", "CANDIDATE_UNSETTLED", "candidate_state",
     "candidates_json", "candidates_of", "common_kind", "candidates_full_text", "kept_candidates", "kind_label", "candidate_names",
-    "thing_title", "open_candidates", "settled_by", "same_candidate_root", "toggled_candidates",
+    "ClassNames", "OWN_NAMES", "open_candidates", "settled_by", "same_candidate_root", "toggled_candidates",
 ]
