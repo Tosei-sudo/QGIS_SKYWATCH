@@ -11,7 +11,7 @@ from qgis.PyQt.QtCore import pyqtSignal
 from qgis.PyQt.QtWidgets import QCheckBox, QLabel, QVBoxLayout, QWidget
 
 from . import theme
-from .docks import plain_label
+from .docks import plain_label, plain_tip
 from .flow_layout import FlowLayout
 
 
@@ -34,12 +34,14 @@ class ParentNameLevels(QWidget):
         theme.tint(self.note, "color: #57606a;")
         lay.addWidget(self.note)
         self.boxes: list[QCheckBox] = []
+        #: The boxes' levels.
+        self._names: list[str] = []
         self._levels: list[str] = []
         self._usable = True
 
     def chosen(self) -> list[str]:
         """The levels checked, from the top."""
-        return [b.text() for b in self.boxes if b.isChecked()]
+        return [name for name, box in zip(self._names, self.boxes) if box.isChecked()]
 
     def show_for(self, levels: Sequence[str], chosen: Sequence[str], usable: bool = True) -> None:
         """The boxes of a class's levels (`usable` False: shown, not to be changed)."""
@@ -58,12 +60,13 @@ class ParentNameLevels(QWidget):
     def _draw(self, chosen: set) -> None:
         self._boxes_layout.clear()
         self.boxes = []
-        for name in dict.fromkeys(self._levels[1:]):
-            box = QCheckBox(name)
+        self._names = list(dict.fromkeys(self._levels[1:]))
+        for name in self._names:
+            box = QCheckBox(name.replace("&", "&&"))
             box.setChecked(name in chosen)
             box.setEnabled(self._usable)
-            box.setToolTip(self.tr("「{n}」の分類を、上の分類の名前を付けて表示する（通報・地図・報告書・書き出し）。"
-                                   "「改良型」のように、それだけでは何の型か分からない名前の階層に").format(n=name))
+            box.setToolTip(plain_tip(self.tr("「{n}」の分類を、上の分類の名前を付けて表示する（通報・地図・報告書・書き出し）。"
+                                             "「改良型」のように、それだけでは何の型か分からない名前の階層に").format(n=name)))
             box.toggled.connect(lambda _on: self.changed.emit())
             self._boxes_layout.addWidget(box)
             self.boxes.append(box)
