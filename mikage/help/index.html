@@ -175,6 +175,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td>たくさんの場所をまとめて依頼する（レイヤーから取り込み）</td><td>撮像を依頼する人</td><td>4（手順書の 4-1〜4-4。練習用の場所のレイヤーを地図に入れて始める）</td></tr>
 <tr><td>撮像計画を計算して出し、採否を入れる</td><td>撮像計画の担当</td><td>8（手順書の 1-1〜5-1。返ってくる採否のファイルは練習用に作る）</td></tr>
 </table>
+<p class="tip">グラフや集計の画面（ブラウザのダッシュボード）を作る練習は、別のチュートリアルです（<a href="#data-analysis-dashboard-tutorial">チュートリアルで練習する</a>）。練習モードにしなくても始められます。</p>
 <ul>
 <li>QGIS の上に小さな案内の窓が出て、手順の番号・名前・することを言います（番号と言葉は手順書と同じ）。押す所・見る所は赤い枠で囲みます</li>
 <li>言われたとおりに操作すると「できました」と出て、次の手順に進みます。読むだけの手順は <span class="ui">次へ</span> で進みます</li>
@@ -2660,7 +2661,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><span class="ui">SPARQL</span></td><td>記録どうしのつながりを、何段もたどって問います（ある地域の下のすべての地域の記録、ある組織に紐付いた対象物、など）。左の <span class="ui">例</span> から始められます。結果はネットワーク図でも見られます</td></tr>
 <tr><td><span class="ui">地図</span></td><td>結果を点・線（動き・2 点を結ぶ）・面・ヒートマップ・格子で描き、レイヤーを重ねます。時刻のあるレイヤーは、下の時間の帯で期間を絞ったり再生したりできます。レイヤーの設定の <span class="ui">ラベル</span> で、列の値を文字で出せます（<a href="#data-analysis-dashboard-labels">地図のラベル</a>）。背景地図は設定ファイルの背景地図から選びます</td></tr>
 <tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で決めた条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td></tr>
-<tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>）</td></tr>
+<tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>。はじめての方は<a href="#data-analysis-dashboard-tutorial">チュートリアル</a>から）</td></tr>
 <tr><td><span class="ui">空間 ETL</span></td><td>読む表やファイルから、絞り込み・結合・空間結合などの部品をつないで処理を組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開します。設定ファイルに空間 ETL の設定があるときだけ出ます（<a href="#data-analysis-etl">データを組み立てて定期的に流す</a>）</td></tr>
 <tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。担当が「管理者」の人にだけ出ます</td></tr>
 </table>
@@ -2771,6 +2772,26 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>自動更新: <span class="ui">自動更新</span> で 1・5・10・30 分ごとに読み直します（ページを開いている間だけ）。秒単位で動かすときは、パネルの <span class="ui">更新の間隔</span> とデータの <span class="ui">読み直す間隔</span> です（<a href="#data-analysis-dashboard-satellites">衛星の今の位置・更新の間隔</a>）。<span class="ui">全画面</span> で、壁の画面に出しておく使い方もできます。<span class="ui">設定…</span> の <span class="ui">明るさ</span> を <span class="ui">暗い</span> にすると、落ち着いた灰色の画面になり、暗い部屋の壁の画面でも見やすくなります</li>
 <li>開いたときの案内: <span class="ui">設定…</span> の <span class="ui">開いたときの案内</span> に書いた文が、開くたびに最初に出ます（見方やデータの説明に）</li>
 <li>見せる相手: 上の <span class="ui">共有…</span> で、チームや人に見せたり、いっしょに編集できるようにしたりします（<a href="#data-analysis-dashboard-share">チームで共有する</a>）。共有されていないほかの人のダッシュボードを直したいときは <span class="ui">複製</span> で自分のものにします</li>
+</ul>
+<h4 id="data-analysis-dashboard-tutorial">チュートリアルで練習する</h4>
+<p>ダッシュボードを作るのがはじめての方は、一覧の <span class="ui">チュートリアル</span> から始めてください。右の欄の案内に沿って、本物の画面で 1 枚ずつ作りながら覚えます。グラフや集計の経験がなくても進められます。</p>
+<p class="pic"><img src="images/ana-45-tutorial-courses.png" alt="チュートリアルのコースを選ぶ窓。はじめてのダッシュボード（12 手順、済み）・選んで絞り込む（9 手順、手順 3 まで。最初から・続きから）・地図と一覧で確かめる・伝わる見せ方に直す・自分のデータで作る（各 8 手順、開始）の 5 コース"></p>
+<table>
+<tr><th>コース</th><th>作るもの</th><th>身につく考え方</th><th>手順</th></tr>
+<tr><td>1 はじめてのダッシュボード</td><td>数値・棒・折れ線を作り、並べて題を付ける</td><td>1 行 = 1 件の記録。項目 = 何ごとに、値 = 何を数えるか</td><td>12</td></tr>
+<tr><td>2 選んで絞り込む</td><td>棒を押して連動を見る。条件の欄と期間を付ける</td><td>全体 → 気になる所 → その中身の順に見る</td><td>9</td></tr>
+<tr><td>3 地図と一覧で確かめる</td><td>地図と一覧を足し、元の記録まで開く</td><td>気になる数は、元の記録まで戻って確かめる</td><td>8</td></tr>
+<tr><td>4 伝わる見せ方に直す</td><td>読みにくい画面を、グラフの種類・色・題・並べ方で直す</td><td>比べるなら棒、移り変わりなら折れ線。色は意味があるときだけ</td><td>8</td></tr>
+<tr><td>5 自分のデータで作る</td><td>本物の観測記録で 1 枚作り、保存して共有する</td><td>問いを先に決めてから作る</td><td>8</td></tr>
+</table>
+<p class="pic"><img src="images/ana-45-tutorial-step.png" alt="コース 1 の手順 5 港ごとの件数を棒グラフに。中央の パネルの編集 の窓で 項目 の欄が 1 番の赤い枠で囲まれ、右の欄に タスク（項目で 港 を選ぶ・値は 件数 のまま・反映 を押す）と 考え方、下に 戻る・実演・とばす のボタン。左上に 練習中 の帯"></p>
+<ul>
+<li>進め方: 右の欄の <b>タスク</b> のとおりに操作します。次に押す所は、番号の付いた赤い枠で囲まれます。終わると <b>タスク完了</b> に変わり、分かったことが出るので、<span class="ui">次へ</span> を押します。違う所を押したときは、直し方が出ます</li>
+<li>困ったとき: <span class="ui">実演</span> は、代わりに操作して見せます。<span class="ui">とばす</span> は、その手順を済ませた形にして次へ進みます。<span class="ui">戻る</span> は、前の手順のはじめの画面に戻します</li>
+<li>腕試し: コース 1〜4 の終わりの近くに、赤い枠のない手順があります。手が止まったら <span class="ui">ヒント</span> を押します</li>
+<li>途中でやめる: 右の欄の × か、一覧に戻ると終わります。次に開いたとき、<span class="ui">続きから</span> で同じ手順から始められます（覚えているのは、このブラウザの中だけです）</li>
+<li>コース 1〜4 は、架空の 5 つの港の、練習用の記録を使います。上に <b>練習中</b> の帯が出ている間は、<span class="ui">保存</span> を押しても MIKAGE の表には何も書き込みません</li>
+<li>コース 5 は、本物の観測記録を読んで作ります。<b>保存は本物</b>で、自分のダッシュボードとして残ります。手順のとおり <span class="ui">全員の一覧に表示</span> を外しておけば、ほかの人の一覧には出ません。いらなくなったら、<span class="ui">編集</span> ▸ 上の <span class="ui">…</span> ▸ <span class="ui">削除…</span> で消せます。MIKAGE から開いたときにだけ始められます</li>
 </ul>
 <h4 id="data-analysis-dashboard-look">大きさ・文字・色を変える</h4>
 <p><span class="ui">編集</span> ▸ <span class="ui">大きさと見た目</span> で右に欄が出ます。<span class="ui">このパネル</span> は押したパネルだけ、<span class="ui">全体</span> は画面とすべてのパネルです。変えるとすぐ画面に出るので、見ながら決めます。元に戻すのは Ctrl+Z です。</p>
