@@ -1,0 +1,1 @@
+import{t as e}from"./sql-DnoAYkIK.js";var t=new Map(e.flatMap(e=>(e.keys??[]).map(t=>[t,e.short.replace(/\*\*|`/g,``)])));export{t as SHORTS};
