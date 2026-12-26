@@ -2211,6 +2211,8 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>共有の分類体系では、古い版の MIKAGE を使っている人のボタンに「停止: 停泊」と見出しごと出て、そのまま記録に入ってしまいます。全員が新しい版になってから見出しを付けてください</li>
 </ul>
 
+<div class="tip" id="obs-taxonomy-review">分類や活動が増えすぎたら、統合データ分析のダッシュボード <a href="#data-analysis-dashboard-taxonomy-review">分類体系と活動の棚卸し</a> で、使っていないもの・似た名前のものを探せます。</div>
+
 <h3 id="obs-taxonomy-import">分類体系を表から取り込む</h3>
 <p>Excel などで作った分類の一覧を、そのまま分類体系にできます。大分類・種別・級のように、左から階層ごとに列が並んだ表（1 行目が列名）を使います。メニュー <a class="open" href="mikage:open/分類体系の取り込み…">基礎情報 ▸ 分類体系の取り込み…</a>、または <span class="ui">分類体系の編集</span> ドックの <span class="ui">取り込み ▾ ▸ 表から取り込み</span>。</p>
 <p class="pic"><img src="images/tax-01-dialog.png" alt="分類体系の取り込みの画面（試行のあと）"></p>
@@ -3052,6 +3054,19 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>選ぶ: 絵を押すとその記録を選び、ほかのパネルが絞られます（<span class="key">Ctrl</span> を押しながらで足す・外す）。選んだ記録の絵は黒い輪です</li>
 <li>パネルの編集: <span class="ui">切り出す広さ</span>（自動は流れの中でいちばん長い記録の 2.5 倍。50 m〜5 km からも選べます）・<span class="ui">絵の大きさ</span>（小・中・大・特大）・<span class="ui">明るさ</span>・<span class="ui">前端を上に</span>（向きのある記録の絵を回して前端を上にそろえる）・<span class="ui">記録の印を重ねる</span> を決めます。<span class="ui">明るさ</span> の <span class="ui">画像全体で合わせる</span>（はじめ）は MIKAGE で画像を開いたときと同じ明るさで、船の去った海は暗いままです。<span class="ui">絵ごとに合わせる（DRA）</span> は絵の中で引き伸ばすので、かすかなものも見えますが、何もない海はざらついて見えます。大画面では <span class="ui">対象の個体</span> の欄を隠します</li>
 </ul>
+<h4 id="data-analysis-dashboard-taxonomy-review">分類体系と活動の棚卸し（使っていない・重なっている分類を見つける）</h4>
+<p>使う人が増えると、分類体系と活動には、使われていないものや同じ意味のものがたまります。このダッシュボードは、分類と活動ごとの使われ方を並べ、減らす・まとめる候補を見つけるためのものです。ダッシュボードの一覧の <span class="ui">テンプレートから</span> ▸ <span class="ui">品質と報告</span> ▸ <span class="ui">分類体系と活動の棚卸し</span> で作ります。見るだけで、分類は変わりません。直すのは <a class="open" href="mikage:open/分類体系の編集">分類体系の編集</a> です。</p>
+<p class="pic"><img src="images/ana-47-taxonomy-review.png" alt="テンプレート 分類体系と活動の棚卸し から作ったダッシュボード。上に 大分類 の条件。1 段目に 分類 43・未使用の分類 4・1 年以上記録のない分類 3・似た名前の分類 9 組・1 チームだけが使う分類 28・手入力の活動 10 の数。2 段目に 分類の使われ方（未使用は赤、1 年以上なし・90 日以上なしは黄色）と 似た名前の分類 の表。3 段目に 大分類ごとの使われ方 と 月ごとに増えた分類 の棒グラフ"></p>
+<ul>
+<li><span class="ui">使われ方</span>: 最後に記録した日で分けます。<span class="ui">未使用</span>（記録が 1 件もない）・<span class="ui">1 年以上なし</span>・<span class="ui">90 日以上なし</span>・<span class="ui">使用中</span>。追加から 90 日以内で、まだ記録のない分類は <span class="ui">追加したばかり</span> です。件数には、下の分類の記録も入ります</li>
+<li><span class="ui">似た名前の分類</span>・<span class="ui">似た名前の活動</span>: 名前の文字の重なりで見つけます。左が記録の多い方です。<span class="ui">同じ名前</span> は「コンテナ船」と「コンテナー船」のような書き方だけの違いです。意味が同じでも文字の違う名前（「給油」と「燃料補給」など）は出ません</li>
+<li><span class="ui">1 チームだけが使う分類</span>: 記録者の主たるチームで数えます。1 チームだけが使う分類は、重複ではなく仕事の違いかもしれません。消す前に、<span class="ui">使うチーム</span> の列のチームに確かめてください</li>
+<li><span class="ui">手入力の活動</span>: その大分類のどの分類の <span class="ui">活動</span> にもない言葉です。よく使うものは分類の <span class="ui">活動</span> に足し、書き方の違うだけのものは記録の方を直します</li>
+<li>画面を下に送ると、<span class="ui">活動の使われ方</span>・<span class="ui">似た名前の活動</span> の表と、<span class="ui">選んだ分類の記録</span> があります</li>
+<li>分類の行を押すと、いちばん下の <span class="ui">選んだ分類の記録</span> がその分類（とその下）の記録になります。もう一度押すと外れます</li>
+<li>観測記録をすべて読みます。10 万件を超えると、上限を超えた旨が出て表示されません</li>
+</ul>
+
 <h4 id="data-analysis-dashboard-teach-export">AI教師データの書き出し（画像を選び、画像ごとの GeoJSON を ZIP で保存）</h4>
 <p>観測記録のある画像の一覧から画像を選び、観測記録を画像ファイルの画素での枠にした GeoJSON を、画像ごとに作って ZIP で保存します。QGIS で画像を開かずに、何枚もまとめて書き出せます。中身は QGIS の <a href="#pixel-boxes">観測記録をピクセル座標で書き出す</a> と同じです。ダッシュボードの一覧の <span class="ui">テンプレートから</span> ▸ <span class="ui">品質と報告</span> ▸ <span class="ui">AI教師データの書き出し</span> で、分類体系のツリー・衛星のツリーといっしょに作れます。部品だけなら、<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の表示: 観測記録と基礎情報</span> ▸ <span class="ui">AI教師データの書き出し</span> です。MIKAGE から開いたダッシュボードで、QGIS のメニューに <span class="ui">AI ▸ 観測記録をピクセル座標で書き出す…</span> が出る担当だけが使えます。</p>
 <p class="pic"><img src="images/ana-46-teach-export.png" alt="テンプレート AI教師データの書き出し から作ったダッシュボード。期間は 90 日。左に 分類体系 のツリー（船舶 を選択）と 衛星 のツリー（光学 を選択）。中央の 観測記録のある画像 は 画像 4 枚（全 6 枚から）で、画像名・撮像日時・衛星・該当・記録 の表のすべてに印が付き、下に 書く種別（すべて）・長さを測っていない記録（分類体系の全長・全幅で書く）・ZIP で保存（4 枚）のボタンと、保存: 画像 4 枚・記録 12 件 の知らせ。右に 押した画像 の表示と、種別ごとの記録（在）の棒グラフ"></p>
@@ -3540,9 +3555,10 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><span class="ui">時間と場所の傾向</span></td><td>いつ・どこに多いか: 曜日 × 時刻の色の表、集まっている場所（ホットスポット）、個体と地名のつながり。在の記録だけを数えます</td></tr>
 <tr><td><span class="ui">組織ごとの動き</span></td><td>組織の木で選んだ組織とその下の組織の、カード・記録の推移・地図・一覧です。紐付けの期間の中にある、個体・対象物・分類・記録をその組織の記録とします（分類の決め方は <a href="#data-analysis-dashboard-mikage-parts">分類のツリー</a> の「組織」と同じ）</td></tr>
 <tr><td><span class="ui">建物の状態</span></td><td>状態ごとの棟数と地図、変更記録（いつ・何が・どう変わったか）。地図の隣のタブ <span class="ui">3D マップ</span> では、建物の立体を状態の色で塗ります。選んだ建物は、変更の前と後の立体も見られます</td></tr>
-<tr><td rowspan="4">品質と報告</td><td><span class="ui">画像の評価</span></td><td>可・一部・不可の割合を、日ごと・衛星ごと・地名ごと・理由ごとに。地図は地名ごとの最後の評価</td></tr>
+<tr><td rowspan="5">品質と報告</td><td><span class="ui">画像の評価</span></td><td>可・一部・不可の割合を、日ごと・衛星ごと・地名ごと・理由ごとに。地図は地名ごとの最後の評価</td></tr>
 <tr><td><span class="ui">AI 検出の精度</span></td><td>外部 AI の検出を観測記録（正解）と照合し、正検出・誤検出・見落とし、適合率・再現率、モデルごとの推移、検出の場所を出します。正解は、検出のある画像の観測記録です</td></tr>
 <tr><td><span class="ui">AI教師データの書き出し</span></td><td>分類体系のツリーと衛星のツリーで、観測記録のある画像を絞って選び、画像ごとの GeoJSON（画像ファイルの画素での枠）を ZIP で保存します（<a href="#data-analysis-dashboard-teach-export">AI教師データの書き出し</a>）</td></tr>
+<tr><td><span class="ui">分類体系と活動の棚卸し</span></td><td>分類と活動ごとの件数・最後の記録・使う人とチーム、使っていない分類、似た名前の組、手入力の活動を出します。分類と活動を減らす・まとめるときの材料に（<a href="#data-analysis-dashboard-taxonomy-review">見方</a>）</td></tr>
 <tr><td><span class="ui">週のまとめ</span></td><td>この 7 日の画像・判読・観測記録・通報・撮像率を前の 7 日と比べ、曜日ごと・大分類ごとの件数と、増えた・消えた・動いた個体を 1 画面に。<span class="ui">書き出す</span> で画像や PowerPoint にすれば、そのまま週の報告に使えます</td></tr>
 </table>
 <p>テンプレート <span class="ui">イベント対応</span>・<span class="ui">撮像依頼の状況</span>・<span class="ui">個体カルテ</span>・<span class="ui">建物の状態</span>・<span class="ui">週のまとめ</span> から作ったところです。</p>
