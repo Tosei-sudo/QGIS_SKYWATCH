@@ -179,6 +179,9 @@ class DashViewsWeb:
         own = self._placed.uncorrected(path)
         return Placed(shown, note, model, options, own if own != shown else "")
 
+    def inputs(self) -> Any:
+        return self._inputs.inputs
+
     def qgis(self, name: str, value: dict) -> Any:
         look = LOOKS.get(name)
         if look is None:

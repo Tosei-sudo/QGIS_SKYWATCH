@@ -25,6 +25,8 @@ class PlainViewEnv:
         #: The roles' codes (core/roles.py) the person has; None: every feature.
         self.roles = roles
         self.looks = looks if callable(looks) else dict(looks or {})
+        #: The 入力の窓口 beside it (analysis_server sets it).
+        self.dash_inputs: Any = None
         self._client = None
 
     def _parsed(self):
@@ -84,6 +86,9 @@ class PlainViewEnv:
     def placed(self, image_id: str, path: str, file: str) -> Placed:
         """The file as GDAL reads it (the VRTs of 画像の置き直し and クイック幾何補正 are kept in QGIS's profile)."""
         return Placed(path)
+
+    def inputs(self) -> Any:
+        return self.dash_inputs
 
     def qgis(self, name: str, value: dict) -> Any:
         looks = self.looks() if callable(self.looks) else self.looks

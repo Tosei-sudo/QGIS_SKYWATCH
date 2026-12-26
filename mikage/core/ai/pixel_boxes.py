@@ -21,6 +21,7 @@ written x1, y1, … x4, y4.
 """
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -160,3 +161,11 @@ def collection(features: Sequence[dict], images: Sequence[dict], name: str = "",
     out["mikage"] = {"format": FORMAT, "version": VERSION, "created": created, "images": [dict(i) for i in images], "notes": dict(NOTES)}
     out["features"] = list(features)
     return out
+
+
+def geojson_text(data: dict) -> str:
+    """The collection as the file's text: one feature per line (readable, and short enough)."""
+    features = data.get("features") or []
+    head = {k: v for k, v in data.items() if k != "features"}
+    lines = ",\n".join(json.dumps(f, ensure_ascii=False) for f in features)
+    return json.dumps(head, ensure_ascii=False)[:-1] + ',\n"features": [\n' + lines + ("\n" if lines else "") + "]}\n"

@@ -115,6 +115,7 @@ MIKAGE での操作と起きたエラーを「いつ・だれが（どの PC で
   | `web-stats` | 空間・時空間の分析の図と表 |
   | `web-dashboard` | ダッシュボードの全体（PNG・PowerPoint）、パネルとデータの CSV |
   | `web-report` | 観測記録の報告書（保存と、印刷を押したこと） |
+  | `web-teach` | AI教師データ（画像ごとの GeoJSON の ZIP） |
   | `web-spectrum`・`web-impact` | 画像のスペクトルの CSV、影響範囲の CSV |
   | `web-work`・`web-note` | 作業データ（.sqlite）、分析ノート（.json） |
   | `web-text` | 値・引き継ぎメモなどの文のコピー |
