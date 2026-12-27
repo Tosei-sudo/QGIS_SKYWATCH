@@ -507,11 +507,348 @@ def _by_ids(existing: list[Taxon], rows: Sequence[RowClass]) -> tuple[list[Taxon
     return normalize(taxa), notes, unknown
 
 
+class _Draft:
+    """The classification as an import makes it: the classes by key, in the order they came, and what happens to each."""
+
+    def __init__(self, taxa: list[Taxon]):
+        self.taxa: dict[str, Taxon] = {_key(t.path): t for t in taxa}
+        self.order: list[str] = [_key(t.path) for t in taxa]
+        self.status: dict[str, ClassResult] = {}
+        self.children: dict[tuple, str] = {(_key(t.path[:-1]), norm(t.path[-1])): k for k, t in self.taxa.items()}
+        #: The classes the table names, in its order.
+        self.seen: dict[str, None] = {}
+        #: The rows of each class (not of those below it).
+        self.rows: dict[str, list[RowClass]] = {}
+        #: The 大分類 the table's rows are under (one alone: the fields the table adds are that 大分類's).
+        self.tops: list[str] = []
+        self._noted: set[tuple[str, str]] = set()
+
+    def result(self, k: str) -> ClassResult:
+        if k not in self.status:
+            self.status[k] = ClassResult(list(self.taxa[k].path), SAME)
+        return self.status[k]
+
+    def changed(self, k: str) -> ClassResult:
+        """The result of a class that is no longer as it was (a new one stays 新規)."""
+        c = self.result(k)
+        if c.status != NEW:
+            c.status = CHANGED
+        return c
+
+    def place(self, r: RowClass) -> None:
+        """The class of a row, and those above it: found, or made."""
+        actual: list[str] = []
+        for name in r.path or ():
+            k = self._child(actual, name, r.number)
+            actual = list(self.taxa[k].path)
+            c = self.result(k)
+            if r.number not in c.rows:
+                c.rows.append(r.number)
+            self.seen.setdefault(k)
+        self.rows.setdefault(_key(actual), []).append(r)
+        if _key(actual[:1]) not in self.tops:
+            self.tops.append(_key(actual[:1]))
+
+    def _child(self, above: list[str], name: str, number: int) -> str:
+        """The key of the class of this name below a path (one differing only by width or case is it, noted once)."""
+        k = self.children.get((_key(above), norm(name)))
+        if k is None:
+            path = [*above, name]
+            k = _key(path)
+            self.taxa[k] = Taxon(path=path)
+            self.order.append(k)
+            self.children[(_key(above), norm(name))] = k
+            self.status[k] = ClassResult(list(path), NEW)
+        elif self.taxa[k].path[-1] != name and (k, name) not in self._noted:
+            self._noted.add((k, name))
+            self.result(k).notes.append(f"行 {number} の「{name}」を「{self.taxa[k].path[-1]}」とみなす（全角・半角などの違い）")
+        return k
+
+
+def _moves_told(draft: _Draft, kind_moves: dict[str, str], kinds_before: set[str], id_notes: dict[str, list[str]]) -> None:
+    """What the 分類 ID column did to the classes there: those moved, those made above a moved one, and the notes."""
+    before = {new: old for old, new in reversed(kind_moves.items())}
+    for k, t in draft.taxa.items():
+        kind = kind_of(t.path)
+        if kind in before:
+            old = before[kind]
+            above = kind_of(path_of(old)[:-1])
+            moved = above not in kind_moves or kind_moves[above] != kind_of(t.path[:-1])
+            draft.status[k] = ClassResult(list(t.path), CHANGED, [f"「{old}」から{'名前・場所を変更' if moved else '上の分類と移動'}"])
+        elif kind not in kinds_before:
+            draft.status[k] = ClassResult(list(t.path), NEW)
+        for note in id_notes.get(kind, []):
+            draft.result(k).notes.append(note)
+
+
+def _fields_added(columns: Sequence[str], uses: Sequence[Use], rows: Sequence[RowClass], known_names: set[str]) -> list[SpecField]:
+    """The specification fields of the 諸元に追加 columns no field is there for: a number's when every value is one."""
+    out: list[SpecField] = []
+    known_names = set(known_names)
+    for i, u in enumerate(uses):
+        if u.kind not in (NEW_SPEC, NEW_MEMBER_SPEC):
+            continue
+        name, unit = (column_name if u.kind == NEW_SPEC else member_column_name)(columns[i])
+        if not name or name in known_names:
+            continue
+        written = [v for r in rows if r.path is not None and (v := r.values.get(Use(u.kind, name), ""))]
+        kind = "number" if written and all(is_number(_number(v)) for v in written) else "text"
+        out.append(SpecField(name, kind, unit, use="both" if u.kind == NEW_SPEC else "member"))
+        known_names.add(name)
+    return out
+
+
+@dataclass
+class _Table:
+    """What the table has for the classes: the items it has columns for (in the columns' order), the fields' units, the mode."""
+    uses: list[Use]
+    units: dict[str, str]
+    replace: bool
+
+    def spec_text(self, name: str, value: str) -> str:
+        return f"{value} {self.units[name]}" if self.units.get(name) and value else value
+
+    def specs(self, *kinds: str) -> list[Use]:
+        """The columns of 諸元 (of a class, or of an individual)."""
+        return [u for u in self.uses if u.kind in kinds]
+
+
+@dataclass
+class _Written:
+    """The table's values of one class: individuals and photos together, the others the first written, with its row."""
+    members: list[str] = field(default_factory=list)
+    photos: list[str] = field(default_factory=list)
+    single: dict[Use, tuple[str, int]] = field(default_factory=dict)
+    #: An individual's values: from the rows naming it alone (the first written).
+    own: dict[str, dict[Use, tuple[str, int]]] = field(default_factory=dict)
+
+    def value(self, u: Use) -> str:
+        return self.single.get(u, ("", 0))[0]
+
+
+def _unused(r: RowClass, u: Use, v: str, had: tuple[str, int], of: str = "") -> str:
+    """The note of a value another row wrote first."""
+    return f"行 {r.number} の{of}{_use_word(u)}「{v}」は使わない（行 {had[1]} の「{had[0]}」）"
+
+
+def _written(rows: Sequence[RowClass], notes: list[str]) -> _Written:
+    """The values of a class's rows; what is not used of them noted."""
+    out = _Written()
+    for r in rows:
+        _member_values(r, out, notes)
+        for u, v in r.values.items():
+            if u.kind in (MEMBER_SPEC, NEW_MEMBER_SPEC):
+                continue
+            if u.kind == MEMBERS:
+                out.members.extend(m for m in _split(v) if m not in out.members)
+            elif u.kind == PHOTOS:
+                out.photos.extend(p for p in _photos(v) if p not in out.photos)
+            elif v:
+                had = out.single.setdefault(u, (v, r.number))
+                if had[0] != v:
+                    notes.append(_unused(r, u, v, had))
+    return out
+
+
+def _member_values(r: RowClass, out: _Written, notes: list[str]) -> None:
+    """個体の別名・個体の諸元 of a row: the one individual's it names."""
+    named = _split(r.values.get(Use(MEMBERS), ""))
+    written = {u: v for u, v in r.values.items() if u.kind in (MEMBER_SPEC, NEW_MEMBER_SPEC) and u.arg}
+    if len(named) != 1:
+        if any(written.values()):
+            why = "個体が 2 つ以上。1 行に 1 個体で" if named else "既知の個体が空欄"
+            notes.append(f"行 {r.number} の個体の別名・諸元は使わない（{why}）")
+        return
+    mine = out.own.setdefault(named[0], {})
+    for u, v in written.items():
+        had = mine.get(u)
+        if had is None or not had[0]:
+            mine[u] = (v, r.number)
+        elif v and had[0] != v:
+            notes.append(_unused(r, u, v, had, f"{named[0]}の"))
+
+
+def _take_members(t: Taxon, table: _Table, written: _Written, new: bool, notes: list[str]) -> list[str]:
+    """既知の個体 of the table put into the class; what changes."""
+    now = list(t.members or [])
+    add = [m for m in written.members if m not in now]
+    gone = [m for m in now if m not in written.members] if table.replace else []
+    after = [m for m in now if m not in gone] + add
+    if len(",".join(after)) > MAX_MEMBERS:
+        notes.append(f"既知の個体が長すぎて保存不可のため取り込まない（{MAX_MEMBERS} 文字まで）")
+        return []
+    changes = []
+    if add:
+        changes.append(f"既知の個体 {_names(add)}" if new else f"既知の個体に {_names(add)} を追加")
+    if gone:
+        changes.append(f"既知の個体から {_names(gone)} を外す")
+    if changes:
+        t.members = after or None
+    return changes
+
+
+def _take_photos(t: Taxon, table: _Table, written: _Written) -> list[str]:
+    """参考写真 (those kept in the plugin stay)."""
+    now = list(t.photos or [])
+    add = [p for p in written.photos if p not in now]
+    gone = [p for p in now if p not in written.photos and not p.startswith("local:")] if table.replace else []
+    if add or gone:
+        t.photos = [p for p in now if p not in gone] + add or None
+    return [*([f"参考写真 {len(add)} 枚を追加"] if add else []), *([f"参考写真 {len(gone)} 枚を外す"] if gone else [])]
+
+
+def _specs_after(specs: Optional[dict[str, str]], values: Iterable[tuple[str, str]], table: _Table, of: str = "") -> tuple[dict[str, str], list[str]]:
+    """The specifications with the table's values (by field), and what changes (`of`: whose, before each)."""
+    specs, changes = dict(specs or {}), []
+    for name, value in values:
+        old = specs.get(name, "")
+        if value and value != old:
+            specs[name] = value
+            changes.append(f"{of}{name} {table.spec_text(name, old)} → {table.spec_text(name, value)}" if old else f"{of}{name} {table.spec_text(name, value)}")
+        elif table.replace and not value and old:
+            del specs[name]
+            changes.append(f"{of}{name}を消す")
+    return specs, changes
+
+
+def _too_long(specs: dict[str, str]) -> bool:
+    return len(json.dumps(specs, ensure_ascii=False, separators=(",", ":"))) > MAX_SPECS
+
+
+def _take_specs(t: Taxon, table: _Table, written: _Written, notes: list[str]) -> list[str]:
+    """諸元 of the class."""
+    specs, changes = _specs_after(t.specs, ((u.arg, written.value(u)) for u in table.specs(SPEC, NEW_SPEC)), table)
+    if changes and _too_long(specs):
+        notes.append(f"諸元が長すぎて保存不可のため取り込まない（{MAX_SPECS} 文字まで）")
+        return []
+    if changes:
+        t.specs = specs or None
+    return changes
+
+
+def _take_member_specs(t: Taxon, table: _Table, written: _Written, notes: list[str]) -> list[str]:
+    """個体の別名・個体の諸元 of the class's individuals."""
+    uses = [u for u in table.specs(MEMBER_SPEC, NEW_MEMBER_SPEC) if u.arg]
+    out: list[str] = []
+    for name, values in written.own.items() if uses else ():
+        if name not in (t.members or []):
+            continue
+        m = t.member(name)
+        mine, said = _specs_after(m.specs, ((u.arg, values.get(u, ("", 0))[0]) for u in uses), table, f"{name}の")
+        if said and _too_long(mine):
+            notes.append(f"{name}の諸元が長すぎて保存不可のため取り込まない（{MAX_SPECS} 文字まで）")
+        elif said:
+            t.member_info = {**(t.member_info or {}), name: dc_replace(m, name=name, specs=mine or None)}
+            out.extend(said)
+    return out
+
+
+def _take_texts(t: Taxon, table: _Table, written: _Written) -> list[str]:
+    """階層名・活動・個体名の呼称 of the class."""
+    changes = []
+    for use, attr, word in ((Use(LEVEL_NAMES), "levels", "階層名"), (Use(ACTIVITIES), "activities", "活動"),
+                            (Use(NAME_LABEL), "name_label", "個体名の呼称")):
+        if use not in table.uses:
+            continue
+        value, old = written.value(use), getattr(t, attr)
+        want: Any = (_split(value) or None) if attr == "levels" else (value or None)
+        if attr == "activities":
+            # With their headings (core/obs/activities.py), written the one way on both sides.
+            want, old = activity_entries(value) or None, activity_entries(activity_text(old)) or None
+        if want is None and not table.replace or want == (old or None):
+            continue
+        setattr(t, attr, want)
+        shown = (" › " if attr == "levels" else "、").join(want) if isinstance(want, list) else want
+        changes.append(f"{word}を「{shown}」に" if want else f"{word}を消す")
+    return changes
+
+
+def _take_class(draft: _Draft, k: str, table: _Table) -> None:
+    """The table's values of a class put into it."""
+    t, c = draft.taxa[k], draft.result(k)
+    written = _written(draft.rows[k], c.notes)
+    changes = _take_members(t, table, written, c.status == NEW, c.notes) if Use(MEMBERS) in table.uses else []
+    if Use(PHOTOS) in table.uses:
+        changes += _take_photos(t, table, written)
+    changes += _take_specs(t, table, written, c.notes)
+    changes += _take_member_specs(t, table, written, c.notes)
+    changes += _take_texts(t, table, written)
+    if changes:
+        draft.changed(k).changes.extend(changes)
+
+
+def _name_levels(draft: _Draft, names: list[str]) -> None:
+    """The level columns' names (not 分類1, LEVEL2…) for the 大分類 without level names."""
+    if not names or any(generic_level_name(n) for n in names):
+        return
+    for k in draft.seen:
+        t = draft.taxa[k]
+        if len(t.path) == 1 and not t.levels:
+            t.levels = list(names)
+            c = draft.changed(k)
+            shown = " › ".join(names)
+            c.changes.insert(0, f"階層名「{shown}」" if c.status == NEW else f"階層名を「{shown}」に")
+
+
+def _not_in_table(draft: _Draft, replace: bool, used_kinds: Iterable[str]) -> list[str]:
+    """The classes the table does not name: a 置き換え removes them, but for those records use; the keys of the removed ones."""
+    used = [k for k in used_kinds if k]
+    removed: list[str] = []
+    for k in draft.order:
+        if k in draft.seen:
+            continue
+        c = draft.result(k)
+        c.in_table = False
+        if not replace:
+            continue
+        if any(within(u, draft.taxa[k].path) for u in used):
+            c.status = KEPT
+            c.notes.append("表にないが、記録があるので残す")
+        else:
+            c.status = REMOVED
+            c.notes.append("表にないので削除")
+            removed.append(k)
+    return removed
+
+
+def _give_ids(draft: _Draft, unknown_ids: dict[str, str]) -> None:
+    """An id no class has: the new class of its row takes it (a classification written elsewhere keeps its ids)."""
+    held = {t.id for t in draft.taxa.values() if t.id}
+    for kind, cid in unknown_ids.items():
+        k = next((x for x, t in draft.taxa.items() if _same_path(t.path, path_of(kind))), None)
+        if k is None or cid in held:
+            continue
+        if draft.taxa[k].id:
+            draft.result(k).notes.append("表の分類 ID は使わない（この分類にはもう ID がある）")
+            continue
+        draft.taxa[k].id = cid
+        held.add(cid)
+
+
+def _place_fields(draft: _Draft, added: list[SpecField], spec_fields: Sequence[SpecField]) -> Optional[list[SpecField]]:
+    """
+    The fields the table adds: its 大分類's when its rows are under one (tsudo 2026-12-02: 大分類ごとの諸元の項目), else the
+    whole classification's (given back: all of them).
+    """
+    if added and len(draft.tops) == 1 and draft.tops[0] in draft.taxa:
+        top = draft.taxa[draft.tops[0]]
+        top.fields = [*(top.fields or []), *added]
+        draft.changed(draft.tops[0]).changes.append(f"諸元の項目「{'・'.join(f.name for f in added)}」を追加")
+        return None
+    return [*spec_fields, *added] if added else None
+
+
+def _told(draft: _Draft, removed: list[str], replace: bool) -> tuple[list[Taxon], list[ClassResult]]:
+    """The classes after the import (a 置き換え: in the table's order), and what happens to each, the removed ones last."""
+    kept = [*draft.seen, *(k for k in draft.order if k not in draft.seen and k not in removed)] if replace else draft.order
+    after = [draft.taxa[k] for k in kept]
+    shown = normalize([*after, *(draft.taxa[k] for k in removed)])
+    return normalize(after), [draft.result(_key(t.path)) for t in shown]
+
+
 def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], rows: Sequence[RowClass], columns: Sequence[str],
                 uses: Sequence[Use], mode: str = ADD, level_names: bool = True, used_kinds: Iterable[str] = ()) -> ImportPlan:
     """The classification after the import (see the module's 3.); `used_kinds` the kinds records use (a 置き換え keeps them)."""
-    taxa: dict[str, Taxon] = {}
-    order: list[str] = []
     before = normalize(copy.deepcopy(list(existing)))
     kinds_before = {kind_of(t.path) for t in before}
     ids_before = {t.id: kind_of(t.path) for t in before if t.id}
@@ -520,268 +857,25 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
     if Use(CLASS_ID) in uses:
         before, id_notes, unknown_ids = _by_ids(before, rows)
     kind_moves = {old: kind_of(t.path) for t in before if t.id in ids_before and (old := ids_before[t.id]) != kind_of(t.path)}
-    for t in before:
-        taxa[_key(t.path)] = t
-        order.append(_key(t.path))
-    status: dict[str, ClassResult] = {}
-    for t in before:
-        k, kind = _key(t.path), kind_of(t.path)
-        if kind in kind_moves.values():
-            old = next(o for o, n in kind_moves.items() if n == kind)
-            moved = kind_of(path_of(old)[:-1]) not in kind_moves or kind_moves[kind_of(path_of(old)[:-1])] != kind_of(t.path[:-1])
-            status[k] = ClassResult(list(t.path), CHANGED, [f"「{old}」から{'名前・場所を変更' if moved else '上の分類と移動'}"])
-        elif kind not in kinds_before:
-            # A class above a moved one, made by the move.
-            status[k] = ClassResult(list(t.path), NEW)
-        for note in id_notes.get(kind, []):
-            status.setdefault(k, ClassResult(list(t.path), SAME)).notes.append(note)
-    children: dict[tuple, str] = {(_key(t.path[:-1]), norm(t.path[-1])): k for k, t in taxa.items()}
-    seen_order: list[str] = []
-    own_rows: dict[str, list[RowClass]] = {}
-    noted: set[tuple[str, str]] = set()
-    # The 大分類 the table's rows are under (one alone: the fields the table adds are that 大分類's).
-    tops: list[str] = []
+    # The fields set anywhere (全体's, a class's, an individual's) are known: a column of one is its values.
+    every = known_fields(list(spec_fields), before)
+    added = _fields_added(columns, uses, rows, {f.name for f in every} | {ALIAS_FIELD})
+    table = _Table(list(dict.fromkeys(_resolved(u, columns[i]) for i, u in enumerate(uses))), {f.name: f.unit for f in [*every, *added]}, mode == REPLACE)
 
-    def result(k: str) -> ClassResult:
-        if k not in status:
-            status[k] = ClassResult(list(taxa[k].path), SAME)
-        return status[k]
-
+    draft = _Draft(before)
+    _moves_told(draft, kind_moves, kinds_before, id_notes)
     for r in rows:
-        if r.path is None:
-            continue
-        actual: list[str] = []
-        for name in r.path:
-            parent = _key(actual)
-            k = children.get((parent, norm(name)))
-            if k is None:
-                path = [*actual, name]
-                k = _key(path)
-                taxa[k] = Taxon(path=path)
-                order.append(k)
-                children[(parent, norm(name))] = k
-                status[k] = ClassResult(list(path), NEW)
-            elif taxa[k].path[-1] != name and (k, name) not in noted:
-                noted.add((k, name))
-                result(k).notes.append(f"行 {r.number} の「{name}」を「{taxa[k].path[-1]}」とみなす（全角・半角などの違い）")
-            actual = list(taxa[k].path)
-            c = result(k)
-            if r.number not in c.rows:
-                c.rows.append(r.number)
-            if k not in seen_order:
-                seen_order.append(k)
-        own_rows.setdefault(_key(actual), []).append(r)
-        if _key(actual[:1]) not in tops:
-            tops.append(_key(actual[:1]))
-
-    # The items the table has columns for, in the columns' order.
-    columns_used = list(dict.fromkeys(_resolved(u, columns[i]) for i, u in enumerate(uses)))
-    fields = list(spec_fields)
-    # Those set anywhere (全体's, a class's, an individual's) are known: a column of one is its values.
-    every = known_fields(fields, before)
-    known_names = {f.name for f in every} | {ALIAS_FIELD}
-    added_fields: list[SpecField] = []
-    for i, u in enumerate(uses):
-        if u.kind not in (NEW_SPEC, NEW_MEMBER_SPEC):
-            continue
-        name, unit = (column_name if u.kind == NEW_SPEC else member_column_name)(columns[i])
-        if name and name not in known_names:
-            values = [r.values.get(Use(u.kind, name), "") for r in rows if r.path is not None]
-            numeric = [v for v in values if v]
-            kind = "number" if numeric and all(is_number(_number(v)) for v in numeric) else "text"
-            added_fields.append(SpecField(name, kind, unit, use="both" if u.kind == NEW_SPEC else "member"))
-            known_names.add(name)
-    member_uses = [u for u in columns_used if u.kind in (MEMBER_SPEC, NEW_MEMBER_SPEC) and u.arg]
-    units = {f.name: f.unit for f in [*every, *added_fields]}
-
-    def spec_text(name: str, value: str) -> str:
-        return f"{value} {units[name]}" if units.get(name) and value else value
-
-    for k, rs in own_rows.items():
-        t = taxa[k]
-        c = result(k)
-        changes: list[str] = []
-        # The table's values of this class: individuals and photos together, the others the first written (a different one is noted).
-        members: list[str] = []
-        photos: list[str] = []
-        single: dict[Use, tuple[str, int]] = {}
-        # An individual's values: from the rows naming it alone (the first written; a different one noted).
-        own: dict[str, dict[Use, tuple[str, int]]] = {}
-        for r in rs:
-            named = _split(r.values.get(Use(MEMBERS), ""))
-            written = {u: v for u, v in r.values.items() if u.kind in (MEMBER_SPEC, NEW_MEMBER_SPEC) and u.arg}
-            if len(named) == 1:
-                mine = own.setdefault(named[0], {})
-                for u, v in written.items():
-                    had = mine.get(u)
-                    if had is None or not had[0]:
-                        mine[u] = (v, r.number)
-                    elif v and had[0] != v:
-                        c.notes.append(f"行 {r.number} の{named[0]}の{_use_word(u)}「{v}」は使わない（行 {had[1]} の「{had[0]}」）")
-            elif any(written.values()):
-                why = "個体が 2 つ以上。1 行に 1 個体で" if named else "既知の個体が空欄"
-                c.notes.append(f"行 {r.number} の個体の別名・諸元は使わない（{why}）")
-            for u, v in r.values.items():
-                if u.kind in (MEMBER_SPEC, NEW_MEMBER_SPEC):
-                    continue
-                if u.kind == MEMBERS:
-                    members.extend(m for m in _split(v) if m not in members)
-                elif u.kind == PHOTOS:
-                    photos.extend(p for p in _photos(v) if p not in photos)
-                elif v:
-                    had = single.get(u)
-                    if had is None:
-                        single[u] = (v, r.number)
-                    elif had[0] != v:
-                        c.notes.append(f"行 {r.number} の{_use_word(u)}「{v}」は使わない（行 {had[1]} の「{had[0]}」）")
-        new = c.status == NEW
-        replace = mode == REPLACE
-        if Use(MEMBERS) in columns_used:
-            now = list(t.members or [])
-            add = [m for m in members if m not in now]
-            gone = [m for m in now if m not in members] if replace else []
-            after = [m for m in now if m not in gone] + add
-            if len(",".join(after)) > MAX_MEMBERS:
-                c.notes.append(f"既知の個体が長すぎて保存不可のため取り込まない（{MAX_MEMBERS} 文字まで）")
-            elif add or gone:
-                t.members = after or None
-                if add:
-                    changes.append(f"既知の個体に {_names(add)} を追加" if not new else f"既知の個体 {_names(add)}")
-                if gone:
-                    changes.append(f"既知の個体から {_names(gone)} を外す")
-        if Use(PHOTOS) in columns_used:
-            now = list(t.photos or [])
-            add = [p for p in photos if p not in now]
-            gone = [p for p in now if p not in photos and not p.startswith("local:")] if replace else []
-            if add or gone:
-                t.photos = [p for p in now if p not in gone] + add or None
-                if add:
-                    changes.append(f"参考写真 {len(add)} 枚を追加")
-                if gone:
-                    changes.append(f"参考写真 {len(gone)} 枚を外す")
-        specs = dict(t.specs or {})
-        spec_changes = []
-        for u in [x for x in columns_used if x.kind in (SPEC, NEW_SPEC)]:
-            name = u.arg
-            value = single.get(u, ("", 0))[0]
-            old = specs.get(name, "")
-            if value and value != old:
-                specs[name] = value
-                spec_changes.append(f"{name} {spec_text(name, old)} → {spec_text(name, value)}" if old else f"{name} {spec_text(name, value)}")
-            elif replace and not value and old:
-                del specs[name]
-                spec_changes.append(f"{name}を消す")
-        if spec_changes:
-            if len(json.dumps(specs, ensure_ascii=False, separators=(",", ":"))) > MAX_SPECS:
-                c.notes.append(f"諸元が長すぎて保存不可のため取り込まない（{MAX_SPECS} 文字まで）")
-            else:
-                t.specs = specs or None
-                changes.extend(spec_changes)
-        for name, values in own.items() if member_uses else ():
-            if name not in (t.members or []):
-                continue
-            m = t.member(name)
-            mine = dict(m.specs or {})
-            said = []
-            for u in member_uses:
-                value = values.get(u, ("", 0))[0]
-                old = mine.get(u.arg, "")
-                if value and value != old:
-                    mine[u.arg] = value
-                    said.append(f"{name}の{u.arg} {spec_text(u.arg, old)} → {spec_text(u.arg, value)}" if old else
-                                f"{name}の{u.arg} {spec_text(u.arg, value)}")
-                elif replace and not value and old:
-                    del mine[u.arg]
-                    said.append(f"{name}の{u.arg}を消す")
-            if not said:
-                continue
-            if len(json.dumps(mine, ensure_ascii=False, separators=(",", ":"))) > MAX_SPECS:
-                c.notes.append(f"{name}の諸元が長すぎて保存不可のため取り込まない（{MAX_SPECS} 文字まで）")
-                continue
-            t.member_info = {**(t.member_info or {}), name: dc_replace(m, name=name, specs=mine or None)}
-            changes.extend(said)
-        for use, attr, word in ((Use(LEVEL_NAMES), "levels", "階層名"), (Use(ACTIVITIES), "activities", "活動"),
-                                (Use(NAME_LABEL), "name_label", "個体名の呼称")):
-            if use not in columns_used:
-                continue
-            value = single.get(use, ("", 0))[0]
-            old = getattr(t, attr)
-            want: Any = (_split(value) or None) if attr == "levels" else (value or None)
-            if attr == "activities":
-                # With their headings (core/obs/activities.py), written the one way on both sides.
-                want, old = activity_entries(value) or None, activity_entries(activity_text(old)) or None
-            if want is None and not replace:
-                continue
-            if want != (old or None):
-                setattr(t, attr, want)
-                shown = (" › " if attr == "levels" else "、").join(want) if isinstance(want, list) else want
-                changes.append(f"{word}を「{shown}」に" if want else f"{word}を消す")
-        c.changes.extend(changes)
-        if changes and not new:
-            c.status = CHANGED
-
-    # The level columns' names for the 大分類 without level names (not when a column gives them: 階層名).
-    names = level_names_of(columns, uses)
-    if level_names and names and not any(generic_level_name(n) for n in names) and Use(LEVEL_NAMES) not in columns_used:
-        for k in seen_order:
-            t = taxa[k]
-            if len(t.path) == 1 and not t.levels:
-                t.levels = list(names)
-                c = result(k)
-                if c.status == NEW:
-                    c.changes.insert(0, f"階層名「{' › '.join(names)}」")
-                else:
-                    c.changes.insert(0, f"階層名を「{' › '.join(names)}」に")
-                    c.status = CHANGED
-
-    seen = set(seen_order)
-    used = [k for k in used_kinds if k]
-    removed: list[str] = []
-    for k in order:
-        if k in seen:
-            continue
-        c = result(k)
-        c.in_table = False
-        if mode == REPLACE:
-            path = taxa[k].path
-            if any(within(u, path) for u in used):
-                c.status = KEPT
-                c.notes.append("表にないが、記録があるので残す")
-            else:
-                c.status = REMOVED
-                c.notes.append("表にないので削除")
-                removed.append(k)
-    if mode == REPLACE:
-        kept_order = [*seen_order, *(k for k in order if k not in seen and k not in removed)]
-    else:
-        kept_order = [k for k in order if k not in removed]
-    # An id no class has: the new class of its row takes it (a classification written elsewhere keeps its ids).
-    held = {t.id for t in taxa.values() if t.id}
-    for kind, cid in unknown_ids.items():
-        k = next((x for x in taxa if _same_path(taxa[x].path, path_of(kind))), None)
-        if k is None or cid in held:
-            continue
-        if taxa[k].id:
-            result(k).notes.append("表の分類 ID は使わない（この分類にはもう ID がある）")
-            continue
-        taxa[k].id = cid
-        held.add(cid)
-    # The fields the table adds: its 大分類's when its rows are under one (tsudo 2026-12-02: 大分類ごとの諸元の項目), else the whole's.
-    whole_fields = None
-    if added_fields and len(tops) == 1 and tops[0] in taxa:
-        top = taxa[tops[0]]
-        top.fields = [*(top.fields or []), *added_fields]
-        c = result(tops[0])
-        c.changes.append(f"諸元の項目「{'・'.join(f.name for f in added_fields)}」を追加")
-        if c.status != NEW:
-            c.status = CHANGED
-    elif added_fields:
-        whole_fields = [*fields, *added_fields]
-    after = normalize(taxa[k] for k in kept_order)
-    shown = normalize([*(taxa[k] for k in kept_order), *(taxa[k] for k in removed)])
-    classes = [result(_key(t.path)) for t in shown]
-    errors = [(r.number, r.error) for r in rows if r.path is None]
-    return ImportPlan(mode, after, classes, errors, whole_fields, len(rows), kind_moves)
+        if r.path is not None:
+            draft.place(r)
+    for k in draft.rows:
+        _take_class(draft, k, table)
+    if level_names and Use(LEVEL_NAMES) not in table.uses:
+        _name_levels(draft, level_names_of(columns, uses))
+    removed = _not_in_table(draft, table.replace, used_kinds)
+    _give_ids(draft, unknown_ids)
+    whole_fields = _place_fields(draft, added, spec_fields)
+    after, classes = _told(draft, removed, table.replace)
+    return ImportPlan(mode, after, classes, [(r.number, r.error) for r in rows if r.path is None], whole_fields, len(rows), kind_moves)
 
 
 @dataclass
