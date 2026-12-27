@@ -54,6 +54,8 @@ REPORTERS = frozenset({"title", "body", "impact", "level"})
 MAKERS = REPORTERS | {"kind", "priority", "part", "labels", "start", "due", "foundVersion", "parent", "custom", "context", "errorCode", "errorKey"}
 SETTABLE = MAKERS | {"state", "assignee", "fixedVersion", "sprint", "release", "estimate", "rank", "project"}
 ONLY_NEW = frozenset({"context", "errorCode", "errorKey"})
+#: The files the reporter attaches this soon are the report's own (ms).
+SENDING = 10 * MINUTE
 #: The row of TBL_TICKET_WATCH that says how far a person read the notices as a whole.
 ALL_NOTICES = "*"
 #: One write at a time from this MIKAGE (the page's requests come in threads).
@@ -589,6 +591,10 @@ class TicketDesk:
     def _rules(self, board: Board, project: str) -> list[tuple[str, dict]]:
         return [(s["name"], s["body"]) for s in board.many(project, "RULE")]
 
+    @staticmethod
+    def _gate(board: Board, project: str, new: bool = False) -> rules.Gate:
+        return rules.Gate({s["id"]: s for s in board.states(project, active=False)}, *(board.setting(project, kind) for kind in ("FLOW", "FIELD", "APPROVAL")), new)
+
     def _add(self, board: Board, project: Mapping[str, Any], given: Mapping[str, Any], i: str, actor: str, checked: bool = True) -> dict[str, Any]:
         """A new ticket's row and its first change; the row as the table has it."""
         p, now = project["id"], self.now()
@@ -602,7 +608,8 @@ class TicketDesk:
         kinds = board.of(p, KIND)
         values["kind"] = values["kind"] or (kinds[0]["id"] if kinds else "")
         values["state"] = values.get("state") or next((s["id"] for s in states if s["stateClass"] == TODO), states[0]["id"])
-        ran = rules.effects(self._rules(board, p), ["CREATE", *(["ASSIGN"] if values["assignee"] else [])], values)
+        values["stateClass"] = board.options[values["state"]]["stateClass"]
+        ran = rules.effects(self._rules(board, p), ["CREATE", *(["ASSIGN"] if values["assignee"] else [])], values, self._gate(board, p, new=True))
         if ran.set:
             values |= self._clean(board, p, ran.set, {**values, "id": i})
         if checked:
@@ -624,7 +631,7 @@ class TicketDesk:
         self._own()[i] = now
         self._record([{"ticket": i, "project": p, "action": "CREATE", "actor": actor, "at": now, "toState": values["state"], "changes": [
             {"field": "assignee", "label": "担当", "to": values["assignee"], "toText": self.people().name(values["assignee"]), "rev": 1}] if values["assignee"] else [],
-                       "note": f"自動化: {'・'.join(ran.names)}" if ran.names else ""}])
+                       "note": ran.note()}])
         self._after(ran, made)
         return made
 
@@ -759,29 +766,30 @@ class TicketDesk:
         if not changed:
             return None
         events = [*(["STATE"] if "state" in changed else []), *(["ASSIGN"] if changed.get("assignee") else [])]
-        after = {**ticket, **changed}
-        if "state" in changed and not moved:
-            allowed = rules.moves(board.setting(project, "FLOW"), [s["id"] for s in board.states(project)], ticket["state"])
-            if changed["state"] not in allowed:
-                raise TicketError(f"「{self._option(board, ticket['state'])}」から「{self._option(board, changed['state'])}」へは進めない（プロジェクトの「進める順番」）")
-        ran = rules.effects(self._rules(board, project), events, after)
-        if ran.set:
-            more = self._clean(board, project, ran.set, after)
-            changed |= {k: v for k, v in more.items() if v != after.get(k)}
-            after = {**ticket, **changed}
-        if "state" in changed:
-            lacking = rules.missing(board.setting(project, "FIELD"), after["state"], after)
-            if lacking:
-                raise TicketError(f"「{self._option(board, after['state'])}」に進むには入力が必要: {'・'.join(lacking)}")
-        changed |= self._clock(board, project, ticket, after, now)
+        own, gate = changed.get("state"), self._gate(board, project)
+        why = gate.order(ticket["state"], own) if own and not moved else ""
+        if why:
+            raise TicketError(why)
+
+        def asked(kind: str) -> dict[str, Any]:
+            """承認 as the project asks it of a ticket of another kind (or from another project)."""
+            needs = rules.needs_approval(gate.approval, kind)
+            return {"approval": "NEEDED" if needs else ""} if needs != bool(ticket.get("approval")) else {}
+
         if "kind" in changed or moved:
-            needs = rules.needs_approval(board.setting(project, "APPROVAL"), after["kind"])
-            if needs != bool(ticket.get("approval")):
-                changed["approval"] = "NEEDED" if needs else ""
-        approval = board.setting(project, "APPROVAL")
-        if "state" in changed and rules.needs_approval(approval, after["kind"]) and changed["state"] in approval["states"] \
-                and changed.get("approval", ticket.get("approval")) != "APPROVED":
-            raise TicketError(f"「{self._option(board, after['state'])}」に進むには承認が必要（チケットの「承認を申請」）")
+            changed |= asked(new.get("kind", ticket.get("kind") or ""))
+        after = {**ticket, **changed, "stateClass": (gate.states.get(own or ticket["state"]) or ticket).get("stateClass") or TODO}
+        ran = rules.effects(self._rules(board, project), events, after, gate)
+        if ran.set:
+            changed |= {k: v for k, v in self._clean(board, project, ran.set, after).items() if v != after.get(k)}
+            if "kind" in ran.set:
+                changed |= asked(changed.get("kind", after["kind"]))
+            changed = {k: v for k, v in changed.items() if v != ticket.get(k)}
+        after = {**ticket, **changed}
+        why = gate.entry(own, after) if own else ""
+        if why:
+            raise TicketError(why)
+        changed |= self._clock(board, project, ticket, after, now)
         revision = ticket["revision"] + 1
         words = self._words(board, self._numbers([ticket.get("parent"), changed.get("parent")]) if "parent" in changed else {})
         items = self._items(board, project, ticket, changed, words, revision)
@@ -792,8 +800,12 @@ class TicketDesk:
             changed["respondedAt"] = now
         record = {"ticket": ticket["id"], "project": project, "action": "UPDATE", "actor": self.user, "at": now, "changes": items,
                   "fromState": ticket["state"] if "state" in changed else "", "toState": changed.get("state", ""),
-                  "note": "。".join(x for x in (note, f"自動化: {'・'.join(ran.names)}" if ran.names else "") if x)}
-        return {"ticket": ticket, "values": changed, "record": record if items or note else None, "ran": ran}
+                  "note": "。".join(x for x in (note, ran.note()) if x)}
+        for text in ran.refused:
+            self._note(text)
+        # (What a 自動化 finished starts no others: only what the person did.)
+        finishing = bool(own) and not finished(ticket) and gate.states[own]["stateClass"] == DONE and changed.get("stateClass") == DONE
+        return {"ticket": ticket, "values": changed, "record": record if items or note or ran.refused else None, "ran": ran, "finished": finishing}
 
     @staticmethod
     def _option(board: Board, i: str) -> str:
@@ -866,6 +878,9 @@ class TicketDesk:
         for p in planned:
             if p.get("ran") is not None:
                 self._after(p["ran"], {**p["ticket"], **p["values"]})
+        done = [p["ticket"] for p in planned if p.get("finished")]
+        if done:
+            self._others(done)
 
     def bulk(self, body: Mapping[str, Any]) -> dict[str, Any]:
         """The same change on many tickets; those that cannot take it are told, the others written."""
@@ -933,31 +948,66 @@ class TicketDesk:
                 self._own()[ticket["id"]] = now
                 if not self._watching(ticket):
                     self._watch(ticket["id"], self.user, watching=True)
-                self._run(board, {**ticket, **values}, "COMMENT")
+                self._run(board, {**ticket, **values}, "COMMENT", *(["REPLY"] if same_user(ticket["reporter"], self.user) else []))
             return self._answer(comment={"id": i, "author": self.user, "body": text, "at": now, "editedAt": None, "mentions": row["mentions"],
                                          "files": [int(x) for x in files], "mine": True, "canDelete": True})
 
-    def _run(self, board: Board, ticket: Mapping[str, Any], event: str, only: str = "") -> bool:
-        """The 自動化 (`only`: one of them) of an event that changes nothing itself (コメント・期限切れ…), written as MIKAGE's change."""
+    def _run(self, board: Board, ticket: Mapping[str, Any], *events: str, only: str = "", told: Sequence[Mapping[str, Any]] = ()) -> Optional[dict[str, Any]]:
+        """
+        The 自動化 (`only`: one of them) of events that change nothing on the ticket themselves (コメント・承認・期限切れ…),
+        written as MIKAGE's change with `told` (what happened to its data) before it; what changed on the ticket (None: none ran).
+        """
+        if (board.projects.get(ticket["project"]) or {"archived": True})["archived"]:
+            return None
         found = [(s["name"], s["body"]) for s in board.many(ticket["project"], "RULE") if only in ("", s["id"])]
-        ran = rules.effects(found, [event], ticket)
+        ran = rules.effects(found, events, ticket, self._gate(board, ticket["project"]))
         if not ran.names:
-            return False
+            return None
         now, values = self.now(), {}
         if ran.set:
-            new = self._clean(board, ticket["project"], ran.set, ticket)
-            values = {k: v for k, v in new.items() if v != ticket.get(k)}
-        if values:
+            values = {k: v for k, v in self._clean(board, ticket["project"], ran.set, ticket).items() if v != ticket.get(k)}
+        if values or told or ran.refused:
             after = {**ticket, **values}
             values |= self._clock(board, ticket["project"], ticket, after, now)
             revision = ticket["revision"] + 1
-            items = self._items(board, ticket["project"], ticket, values, self._words(board), revision)
-            values |= {"revision": revision, "activityAt": now}
-            self._write("url", updates=[(ticket["oid"], values)])
-            self._record([{"ticket": ticket["id"], "project": ticket["project"], "action": "AUTO", "actor": self.user, "at": now, "changes": items,
-                           "fromState": ticket["state"] if "state" in values else "", "toState": values.get("state", ""), "note": f"自動化: {'・'.join(ran.names)}"}])
+            items = [*told, *self._items(board, ticket["project"], ticket, values, self._words(board), revision)]
+            state = {"fromState": ticket["state"], "toState": values["state"]} if "state" in values else {}
+            values = {**values, "revision": revision, "activityAt": now} if values else {}
+            if values:
+                self._write("url", updates=[(ticket["oid"], values)])
+            self._record([{"ticket": ticket["id"], "project": ticket["project"], "action": "AUTO", "actor": self.user, "at": now, "changes": items, **state,
+                           "note": ran.note()}])
         self._after(ran, ticket)
-        return bool(values or ran.comments)
+        return values
+
+    def _others(self, done: Sequence[Mapping[str, Any]]) -> None:
+        """
+        The 自動化 of the tickets that waited for those a person just finished: the 親チケット whose サブチケット are all
+        finished (CHILDREN), and those whose 「先に終わらせる」 are (UNBLOCKED). One step only, and never what was asked for that fails.
+        """
+        t, board = self.tables, self.board()
+        wanted = {key for s in board.settings.values() if s["type"] == "RULE" and s["active"] and (key := rules.key_of(s["body"])) in ("CHILDREN", "UNBLOCKED")}
+        waiting: dict[str, list[str]] = {}
+        try:
+            if "CHILDREN" in wanted:
+                for i in dict.fromkeys(p["parent"] for p in done if p.get("parent")):
+                    if all(finished(c) for c in unique(t.rows("url", t.equals("url", "parent", i), ("id", "stateClass")))):
+                        waiting.setdefault(i, []).append("CHILDREN")
+            if "UNBLOCKED" in wanted:
+                blocks = t.equals("links", "type", "BLOCKS")
+                after = {r["to"] for where in t.is_in("links", "ticket", [p["id"] for p in done]) for r in t.rows("links", f"{blocks} AND {where}", ("ticket", "to"))}
+                by, still = self._blockers(sorted(after))
+                for i in sorted(after):
+                    if not set(by.get(i, [])) & still:
+                        waiting.setdefault(i, []).append("UNBLOCKED")
+            for ticket in unique(t.found("url", "id", waiting)):
+                if finished(ticket):
+                    continue
+                values = self._run(board, ticket, *waiting[ticket["id"]])
+                if values and "state" in values:
+                    self._note(f"{ticket['no']} を「{self._option(board, values['state'])}」に変更（自動化）")
+        except EsriError as error:
+            self._note(f"保存済み。ほかのチケットの自動化だけ失敗: {error}")
 
     def _comment(self, i: Any) -> dict[str, Any]:
         rows = self.tables.rows("comments", self.tables.equals("comments", "id", id_of(i))) if id_of(i) else []
@@ -1035,6 +1085,9 @@ class TicketDesk:
         self._write("url", updates=[(ticket["oid"], values)])
         self._own()[ticket["id"]] = now
         self._record(records)
+        # (The files a report is sent with are part of it, not something done to it.)
+        if not same_user(ticket["reporter"], self.user) or now - (ticket["reportedAt"] or 0) > SENDING:
+            self._run(board, {**ticket, **values}, "ATTACH")
         found = next((f for f in self._files(ticket["oid"]) if f["id"] == file), {"id": file, "name": name, "type": "", "size": len(data)})
         return self._answer(file=found)
 
@@ -1177,10 +1230,14 @@ class TicketDesk:
             if hours is None or not 0 < hours <= 1000:
                 raise TicketError("作業時間は 0 より大きい時間で指定（1.5 = 1 時間半）")
             i = asked_id(body.get("newId"), HEADS["works"]) or new_id(HEADS["works"])
-            if not self.tables.rows("works", self.tables.equals("works", "id", i), ("id",)):
+            new = not self.tables.rows("works", self.tables.equals("works", "id", i), ("id",))
+            if new:
                 self._write("works", adds=[{"id": i, "ticket": ticket["id"], "project": ticket["project"], "user": self.user, "at": _when(body.get("at")) or self.now(),
                                             "hours": hours, "note": _text(body.get("note"), 1000, True)}])
-            return self._answer(spent=self._spent(ticket))
+            spent = self._spent(ticket)
+            if new:
+                self._run(board, {**ticket, "spent": spent}, "WORK")
+            return self._answer(spent=spent)
 
     def work_delete(self, body: Mapping[str, Any]) -> dict[str, Any]:
         with _writing:
@@ -1231,7 +1288,10 @@ class TicketDesk:
             self._record([{"ticket": ticket["id"], "project": ticket["project"], "action": {"request": "REQUEST", "approve": "APPROVE", "return": "RETURN"}[action],
                            "actor": self.user, "at": now, "note": note, "changes": [] if new == state else [
                                {"field": "approval", "label": "承認", "from": state, "to": new, "fromText": rules.APPROVAL_NAMES[state], "toText": rules.APPROVAL_NAMES[new]}]}])
-            return self._answer(ticket=self._values([{**ticket, **values}])[0])
+            ticket = {**ticket, **values}
+            if new in ("APPROVED", "RETURNED"):
+                ticket |= self._run(board, ticket, new) or {}
+            return self._answer(ticket=self._values([ticket])[0])
 
     # ---- プロジェクト --------------------------------------------------------------------------------------------
 
@@ -1507,6 +1567,11 @@ class TicketDesk:
                 values["body"] = _dict(given["body"])
                 if len(json.dumps(values["body"], ensure_ascii=False)) > 90_000:
                     raise TicketError("設定が大きすぎ")
+            if kind == "RULE" and values.get("body", {}).get("on") == "DATA":
+                # (What happened to the data before the 自動化 was made, or while it was about something else, does not start it.)
+                before = (old or {}).get("body") or {}
+                since = before.get("since") if rules.key_of(before) == rules.key_of(values["body"]) else None
+                values["body"] = {**values["body"], "since": since or self.now()}
             values |= {k: bool(given[k]) for k in ("active", "shared") if k in given}
             if "order" in given:
                 values["order"] = _amount(given["order"]) or 0
@@ -1622,11 +1687,28 @@ class TicketDesk:
 
         return release_notes(self, id_of(ask.get("plan")))
 
-    def tick(self, body: Mapping[str, Any] = {}) -> dict[str, Any]:  # noqa: B006
+    # ---- 自分で動くもの ---------------------------------------------------------------------------------------------
+
+    def tick(self, cancelled: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+        """繰り返し and the 自動化 of the clock and of MIKAGE's data, over all the projects: the tool's (ticket_job.py), not an address."""
         from .clockwork import tick
 
         with _writing:
-            return tick(self)
+            return tick(self, cancelled)
+
+    def trained(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """{ticket, name, text}: 「AI 学習（物体検出）」 done in this QGIS for a ticket, told in its 変更の記録 and to its 自動化 (not an address)."""
+        from .facts import TRAINED, Fact
+
+        with _writing:
+            board, now = self.board(), self.now()
+            ticket, name = self._open(body.get("ticket"), board), _text(body.get("name"), 255)
+            told = Fact(TRAINED, f"{name}:{now}", now, " ".join(x for x in (name, _text(body.get("text"), 500)) if x)).told("")
+            values = None if finished(ticket) else self._run(board, ticket, f"DATA:{TRAINED}", told=[told])
+            if values is None:
+                self._touch(ticket, now)
+                self._record([{"ticket": ticket["id"], "project": ticket["project"], "action": "AUTO", "actor": self.user, "at": now, "changes": [told]}])
+            return self._answer(ticket=self._values([{**ticket, **(values or {})}])[0])
 
 
 LINK_NAMES = {"BLOCKS": "先に終わらせる", "DUPLICATE": "重複", "RELATED": "関連", "ITEM": "データ"}

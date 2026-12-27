@@ -1,52 +1,79 @@
 """
-What チケット管理 does by the clock: 繰り返し (tickets made on their day) and the 自動化 of 期限切れ・動きなし. ArcGIS has no
-place to run it, so a MIKAGE that is open does (`tick`: the page when opened and every 10 minutes, QGIS every 30), of
-the projects its person works in, for the time since the setting last ran (`ranAt`). Two PCs at once make one ticket:
-its id comes from the 繰り返し and the day, and a second row of an id is deleted again.
+What チケット管理 does by itself: 繰り返し (tickets made on their day), the 自動化 of 期限切れ・動きなし, and those that what
+happens to MIKAGE's data starts (facts.py). ArcGIS has no place to run it, and every MIKAGE looking for it would load the
+server with the people (tsudo 2026-12-27 「定期的な確認は利用者が多いと色々問題がありそうだから、外部ツールで」): one run of
+scheduled_tickets.py every few minutes does it for all the projects (ticket_job.py), for the time since each setting last
+ran (`ranAt`). Two of it at once make one ticket: its id comes from the 繰り返し and the day, and a second row of an id is
+deleted again.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional
 
 from ..esri import EsriError, quote
 from ..sql import timestamp
-from . import rules
-from .rules import DAY, MINUTE
+from . import facts, rules
+from .rules import DAY, HOUR
 from .store import finished, unique
 from .templates import DONE
 
 if TYPE_CHECKING:
-    from .service import TicketDesk
+    from .service import Board, TicketDesk
 
-#: A setting that ran this lately is left alone (another PC did it).
-APART = 9 * MINUTE
+#: `ranAt` is written when a setting did something, else this often (the page tells from it that the tool runs).
+ALIVE = HOUR
 
 
-def tick(desk: "TicketDesk") -> dict[str, Any]:
+def tick(desk: "TicketDesk", cancelled: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+    """One run over all the projects: the tickets made, and those changed by the clock and by MIKAGE's data."""
     from .service import TicketError
 
     board, now = desk.board(), desk.now()
-    made = changed = 0
+    made = changed = moved = 0
+    by_data: list[dict] = []
+    failed: list[str] = []
     for s in list(board.settings.values()):
-        project = board.projects.get(s["project"])
-        if not s["active"] or project is None or project["archived"] or not board.access[project["id"]].work:
+        project, on = board.projects.get(s["project"]), s["body"].get("on")
+        if not s["active"] or project is None or project["archived"]:
             continue
-        timed = s["type"] == "REPEAT" or s["type"] == "RULE" and s["body"].get("on") in ("OVERDUE", "STALE")
-        if not timed or s["ranAt"] and now - s["ranAt"] < APART:
+        if s["type"] == "RULE" and on == "DATA":
+            by_data.append(s)
             continue
+        if s["type"] != "REPEAT" and (s["type"] != "RULE" or on not in ("OVERDUE", "STALE")):
+            continue
+        if cancelled():
+            failed.append("時間切れのため、残りは次の回")
+            break
         try:
+            did = 0
             if s["type"] == "REPEAT":
-                made += _repeat(desk, board, project, s, now)
+                did = _repeat(desk, board, project, s, now)
+                made += did
             elif s["ranAt"]:
-                changed += _overdue(desk, board, project, s, now)
-            desk._write("settings", updates=[(board.oids["settings"][s["id"]], {"ranAt": now})])
-            s["ranAt"] = now
+                did = _overdue(desk, board, project, s, now)
+                changed += did
+            _ran(desk, board, [s], now, bool(did))
         except (TicketError, EsriError) as error:  # (one setting that cannot run: the others do, and it is tried again next time)
-            desk.notes.append(f"「{s['name'] or project['name']}」を実行不可: {error}")
-    return desk._answer(made=made, changed=changed)
+            failed.append(f"「{s['name'] or project['name']}」を実行不可: {error}")
+    if by_data and not cancelled():
+        try:
+            moved, why = _by_data(desk, board, by_data, cancelled)
+            failed += why
+            _ran(desk, board, by_data, now, False)
+        except EsriError as error:
+            failed.append(f"データをきっかけにした自動化を実行不可: {error}")
+    return {**desk._answer(made=made, changed=changed, moved=moved), "failed": failed}
 
 
-def _repeat(desk: "TicketDesk", board: Any, project: dict, setting: dict, now: int) -> int:
+def _ran(desk: "TicketDesk", board: "Board", settings: Iterable[dict], now: int, did: bool) -> None:
+    due = [s for s in settings if did or not s["ranAt"] or now - s["ranAt"] >= ALIVE]
+    if due:
+        desk._write("settings", updates=[(board.oids["settings"][s["id"]], {"ranAt": now}) for s in due])
+        for s in due:
+            s["ranAt"] = now
+
+
+def _repeat(desk: "TicketDesk", board: "Board", project: dict, setting: dict, now: int) -> int:
     from .service import SETTABLE
 
     body, t = setting["body"], desk.tables
@@ -72,7 +99,7 @@ def _repeat(desk: "TicketDesk", board: Any, project: dict, setting: dict, now: i
     return count
 
 
-def _overdue(desk: "TicketDesk", board: Any, project: dict, setting: dict, now: int) -> int:
+def _overdue(desk: "TicketDesk", board: "Board", project: dict, setting: dict, now: int) -> int:
     """期限切れ・動きなし: the tickets that became so since the 自動化 last ran."""
     body, t, before = setting["body"], desk.tables, setting["ranAt"]
     f = t.field
@@ -85,7 +112,49 @@ def _overdue(desk: "TicketDesk", board: Any, project: dict, setting: dict, now: 
     where = (f"{t.equals('url', 'project', project['id'])} AND {f('url', 'stateClass')} <> {quote(DONE)} AND {f('url', role)} > {timestamp(since)} "
              f"AND {f('url', role)} <= {timestamp(until)}")
     rows = [r for r in unique(t.rows("url", where)) if not finished(r)]
-    return sum(desk._run(board, r, body["on"], only=setting["id"]) for r in rows)
+    return sum(desk._run(board, r, body["on"], only=setting["id"]) is not None for r in rows)
+
+
+def _by_data(desk: "TicketDesk", board: "Board", settings: list[dict], cancelled: Callable[[], bool]) -> tuple[int, list[str]]:
+    """The 自動化 of what happened to the data the open tickets are linked to, each once for a thing that happened."""
+    from .service import TicketError
+
+    t, projects = desk.tables, {s["project"] for s in settings}
+    open_ = f"{t.field('url', 'stateClass')} <> {quote(DONE)}"
+    tickets = {r["id"]: r for where in t.is_in("url", "project", projects) for r in t.rows("url", f"{open_} AND {where}", ("id", "project", "stateClass"), 100_000)
+               if not finished(r)}
+    links = [r for where in t.is_in("links", "ticket", tickets) for r in t.rows("links", f"{t.equals('links', 'type', 'ITEM')} AND {where}", limit=100_000)]
+    found = facts.read(desk, unique(links), {str(s["body"].get("data") or "") for s in settings}) if links else {}
+    if not found:
+        return 0, []
+    ran = {(x.get("rule"), x.get("to")) for where in t.is_in("changes", "ticket", found) for c in t.rows("changes", f"{t.equals('changes', 'action', 'AUTO')} AND {where}", limit=100_000)
+           for x in c["changes"] if isinstance(x, dict) and x.get("field") == "data"}
+    count, failed = 0, []
+    for i, of_ticket in found.items():
+        ticket: Optional[Mapping[str, Any]] = None
+        for fact in of_ticket:
+            for s in settings:
+                told = fact.told(s["id"])
+                since = s["body"].get("since")
+                if (s["project"] != tickets[i]["project"] or s["body"].get("data") != fact.what or (s["id"], told["to"]) in ran
+                        or isinstance(since, (int, float)) and fact.at < since):
+                    continue
+                if cancelled():
+                    return count, [*failed, "時間切れのため、残りは次の回"]
+                try:
+                    # (Read now: someone may have changed it since the tickets were listed.)
+                    ticket = ticket or desk._find(i)
+                    if finished(ticket):
+                        break
+                    values = desk._run(board, ticket, rules.key_of(s["body"]), only=s["id"], told=[told])
+                except (TicketError, EsriError) as error:  # (tried again next time, on the ticket as it is then)
+                    failed.append(f"{(ticket or {}).get('no') or i} の自動化「{s['name']}」を実行不可: {error}")
+                    ticket = None
+                    continue
+                if values is not None:
+                    ran.add((s["id"], told["to"]))
+                    ticket, count = {**ticket, **values}, count + 1
+    return count, failed
 
 
 __all__ = ["tick"]

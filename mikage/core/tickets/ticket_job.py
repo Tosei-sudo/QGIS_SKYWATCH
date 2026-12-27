@@ -1,0 +1,81 @@
+"""
+チケットの定期処理 (tsudo 2026-12-27: 「定期的な確認は利用者が多いと色々問題がありそうだから、外部ツールで、今の登録状況リンク
+スクリプトみたいな感じで実装して」): what チケット管理 does by itself, run without QGIS, e.g. every 5 minutes from the Windows
+Task Scheduler as 定期照合 is (core/request/follow_job.py), and by nothing else:
+
+* 繰り返し: the tickets whose day has come are made,
+* 自動化 of the clock: 期限を過ぎた・しばらく動いていない,
+* 自動化 of MIKAGE's data (facts.py): the 撮像依頼・画像・観測記録 tickets are linked to, looked at together.
+
+    "C:\\Program Files\\QGIS 3.34.12\\bin\\python-qgis-ltr.bat" "<plugin folder>\\scheduled_tickets.py" --config "\\\\server\\gis\\config.json"
+
+The changes are told in each ticket's 変更の記録 as made by the account the task runs as (--editor: another name). Sign-in,
+log, lock, audit lines and the exit codes (0 done, 1 something could not be read or saved, 2 the options or the settings
+are wrong) are the tools' own (core/job_tools.py). docs/features/tickets.md 「定期処理」.
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import ssl
+import time
+from typing import Optional
+
+from .. import edit_stamp
+from ..esri import EsriError
+from ..job_settings import read_settings
+from ..job_tools import RunAudit, UsageError, add_common_options, credentials, run_main, signed_client, url_transport
+
+TOOL = "scheduled_tickets"
+USER_AGENT = "MIKAGE-scheduled-tickets"
+LOG_PREFIX = "tickets-"
+LOCK_NAME = "tickets.lock"
+
+log = logging.getLogger(f"mikage.{TOOL}")
+
+
+def run(args: argparse.Namespace, folder: str) -> int:
+    from .service import TicketDesk, TicketError
+
+    started = time.monotonic()
+    deadline = started + args.time_limit * 60
+    context = ssl.create_default_context(cafile=args.ca_file) if args.ca_file else None
+    config = read_settings(args, context, log, USER_AGENT)
+    if config is None:
+        return 1
+    if config.tickets is None:
+        raise UsageError("設定ファイルにチケット管理の表（tickets）なし")
+    client = signed_client(config, credentials(args), context, url_transport(context, agent=USER_AGENT), log)
+    record = RunAudit(config.audit_log, folder, TOOL)
+    try:
+        desk = TicketDesk(client, config, edit_stamp.user_name(), developer=True)
+        done = desk.tick(lambda: time.monotonic() > deadline)
+    except (EsriError, TicketError) as error:
+        log.info(f"失敗: {error}")
+        return 1
+    finally:
+        record.finish()
+    if done.get("note"):
+        log.info(f"注意: {done['note']}")
+    for why in done["failed"]:
+        log.info(f"失敗: {why}")
+    log.info(f"繰り返し {done['made']} 件を作成、期限・動きなしの自動化 {done['changed']} 件、データの自動化 {done['moved']} 件")
+    took = f"{time.monotonic() - started:.1f} 秒"
+    log.info(f"一部失敗で終了（{took}）" if done["failed"] else f"終了（{took}）")
+    return 1 if done["failed"] else 0
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="scheduled_tickets.py",
+        description="チケットの繰り返しと、時間やデータの動きで始まる自動化を実行する（QGIS なし）。Windows のタスクスケジューラなどから定期的に実行する。")
+    add_common_options(p, TOOL, 15, "1 回の実行の上限（分、既定 15）。過ぎたら残りは次の回")
+    return p
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    args = parser().parse_args(argv)
+    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前の回がまだ動いているため、今回は実行しない", run)
+
+
+__all__ = ["main", "run"]

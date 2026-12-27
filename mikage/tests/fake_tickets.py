@@ -129,10 +129,6 @@ class FakeDesk:
             n["unread"] = n["unread"] and n["at"] > given["at"]
         return {}
 
-    def tick(self, given: dict) -> dict:
-        self._asked("tick", given)
-        return {"made": 0, "changed": 0}
-
     def told(self, ticket: dict, kind: str = "COMMENT", by: str = "suzuki", text: str = "") -> dict:
         """A notice for the person."""
         self.now += 1000

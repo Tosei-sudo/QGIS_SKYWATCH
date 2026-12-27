@@ -176,7 +176,7 @@ def layer_violations(mods: dict[str, Module]) -> list[str]:
     """R1: imports against the layers' direction."""
     forbidden = {
         "core": ("qgis", "PyQt5", "PyQt6", "qgis_io", "ui", "features", "processing_provider", "plugin", "plugin_api", "scheduled_follow",
-                 "import_observations"),
+                 "scheduled_tickets", "import_observations"),
         "qgis_io": ("ui", "features", "processing_provider", "plugin", "plugin_api"),
         "ui": ("features", "plugin", "plugin_api"),
         "processing_provider": ("ui", "features", "plugin", "plugin_api"),

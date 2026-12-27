@@ -99,6 +99,7 @@ def provider():
     QgsApplication.processingRegistry().addProvider(p)
     yield train_algorithm
     train_algorithm.set_book(lambda: None)
+    train_algorithm.set_desk(lambda: None)
     QgsApplication.processingRegistry().removeProvider(p)
     QgsProject.instance().clear()
 
@@ -154,6 +155,32 @@ def test_trained_on_records_it_finds_the_squares_again(provider, tmp_path, epoch
     assert {f["class"] for f in out.getFeatures()} == {"船舶"}
     if epochs > 1:
         assert found_at(out, objects(2)) >= 11
+
+
+def test_the_ticket_it_was_done_for_is_told(provider, tmp_path):
+    """tsudo 2026-12-27: 状態の自動遷移 also by 「AI の学習が終わった」 (core/tickets TicketDesk.trained)."""
+    class Desk:
+        told: list = []
+
+        def ticket(self, given):
+            if given["id"] != "TKT-000007":
+                raise ValueError(f"チケットなし（{given['id']}）")
+
+        def trained(self, given):
+            self.told.append(given)
+
+    centres = objects(1, 4)
+    layer = QgsRasterLayer(tiff(tmp_path / "train.tif", centres), "train")
+    QgsProject.instance().addMapLayer(layer)
+    provider.set_book(lambda: Book([record(i, "train.tif", x, y) for i, (x, y) in enumerate(centres)]))
+    asked = {"IMAGES": [layer.id()], "DEPTH": 1, "NETWORK": 1, "EPOCHS": 1, "TILE": 0, "VALIDATION": 0, "REMEMBER": False}
+    model = str(tmp_path / "ships.onnx")
+    # Without チケット管理, or with a wrong number: said before the training.
+    assert not run("mikage:train_detector", {**asked, "TICKET": "TKT-000007", "OUTPUT": model})[1]
+    provider.set_desk(Desk)
+    assert not run("mikage:train_detector", {**asked, "TICKET": "TKT-1", "OUTPUT": model})[1] and not os.path.exists(model)
+    assert run("mikage:train_detector", {**asked, "TICKET": "TKT-000007", "OUTPUT": model})[1]
+    assert [(t["ticket"], t["name"]) for t in Desk.told] == [("TKT-000007", "ships.onnx")]
 
 
 def test_trained_boxes_follow_the_records_sizes(provider, tmp_path):

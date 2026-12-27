@@ -8,6 +8,7 @@ from qgis.core import QgsProject
 
 from ..core.ai_results import result_sources
 from ..processing_provider import train_algorithm
+from ..qgis_io import tickets_io
 from ..qgis_io.ai_shift_io import AiShiftKeeper
 from ..qgis_io.closing import delete_later
 from ..ui.ai_results_feed import AiResultsFeed
@@ -43,6 +44,8 @@ class Ai(Feature):
     def connect(self) -> None:
         # The training reads the records the observation dock read.
         train_algorithm.set_book(lambda: getattr(self.ports.observations(), "book", None))
+        # And tells the ticket it was done for (its 詳細パラメータ).
+        train_algorithm.set_desk(lambda: tickets_io.desk_of(self.context) if tickets_io.usable(self.context) else None)
 
     def add_actions(self) -> None:
         # The AI tools: 「物体検出（AI）…」 as a Processing algorithm (its models from the settings file), 「クリック抽出（AI）」 as a map tool.
@@ -142,6 +145,7 @@ class Ai(Feature):
             host.ai_shift_keeper.unload()
             host.ai_shift_keeper = None
         train_algorithm.set_book(lambda: None)
+        train_algorithm.set_desk(lambda: None)
         close(host.segment)
         host.segment = None
         close(host.transfer_dialog)

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
@@ -271,39 +271,100 @@ def _matches(test: Any, ticket: Mapping[str, Any]) -> bool:
 
 
 def fires(rule: Any, on: str, ticket: Mapping[str, Any]) -> bool:
-    """Whether a 自動化 (`RULE`'s body) runs for what happened (`on`) to `ticket` (as it is after it)."""
+    """
+    Whether a 自動化 (`RULE`'s body) runs for what happened (`on`: its key, `DATA:SHOT` for what happened to MIKAGE's
+    data) to `ticket` (as it is after it).
+    """
     r = _map(rule)
-    if r.get("on") != on or (on == "STATE" and r.get("state") and r["state"] != ticket.get("state")):
+    if key_of(r) != on or (on == "STATE" and r.get("state") and r["state"] != ticket.get("state")):
         return False
     return all(_matches(t, ticket) for t in _list(r.get("if")))
+
+
+def key_of(rule: Any) -> str:
+    """What starts a 自動化: `on`, with `data` for one that MIKAGE's data starts."""
+    r = _map(rule)
+    return f"DATA:{r.get('data') or ''}" if r.get("on") == "DATA" else str(r.get("on") or "")
+
+
+@dataclass(frozen=True)
+class Gate:
+    """What decides whether a ticket of a project may enter a state: 進める順番, the items needed there, 承認."""
+    states: Mapping[str, Mapping[str, Any]]  # (all of the project's, by id)
+    flow: Any = None
+    fields: Any = None
+    approval: Any = None
+    #: A ticket being made begins in any state.
+    new: bool = False
+
+    def name(self, state: str) -> str:
+        return str((self.states.get(state) or {}).get("name") or state or "なし")
+
+    def order(self, now: str, to: str) -> str:
+        """Why a ticket cannot go from `now` to `to` ("": it can)."""
+        if to in moves(self.flow, [i for i, s in self.states.items() if s.get("active", True)], now):
+            return ""
+        return f"「{self.name(now)}」から「{self.name(to)}」へは進めない（プロジェクトの「進める順番」）"
+
+    def entry(self, to: str, ticket: Mapping[str, Any]) -> str:
+        """Why `ticket` (as it would be) cannot be in `to` ("": it can)."""
+        lacking = missing(self.fields, to, ticket)
+        if lacking:
+            return f"「{self.name(to)}」に進むには入力が必要: {'・'.join(lacking)}"
+        if needs_approval(self.approval, ticket.get("kind") or "") and to in self.approval["states"] and ticket.get("approval") != "APPROVED":
+            return f"「{self.name(to)}」に進むには承認が必要（チケットの「承認を申請」）"
+        return ""
+
+    def why(self, to: str, ticket: Mapping[str, Any]) -> str:
+        """Why a 自動化 may not put `ticket` (as the ones before left it) in `to`."""
+        if not (self.states.get(to) or {}).get("active", True) or to not in self.states:
+            return f"状態「{self.name(to)}」は使用中でない"
+        return ("" if self.new else self.order(ticket.get("state") or "", to)) or self.entry(to, ticket)
 
 
 @dataclass
 class Effects:
     """What the 自動化 that ran add to a write."""
-    set: dict
-    comments: list
-    watchers: list
-    names: list
+    set: dict = field(default_factory=dict)
+    comments: list = field(default_factory=list)
+    watchers: list = field(default_factory=list)
+    names: list = field(default_factory=list)
+    #: Why a state was not entered, by the 自動化 that would have (told in the 変更の記録: nothing is refused for it).
+    refused: list = field(default_factory=list)
+
+    def note(self) -> str:
+        """What the 変更の記録 says of them ("": none ran)."""
+        return "。".join([*([f"自動化: {'・'.join(self.names)}"] if self.names else []), *self.refused])
 
 
-def effects(rules: Sequence[tuple[str, Any]], events: Sequence[str], ticket: Mapping[str, Any]) -> Effects:
+def effects(rules: Sequence[tuple[str, Any]], events: Sequence[str], ticket: Mapping[str, Any], gate: Optional[Gate] = None) -> Effects:
     """
     The 自動化 (name, body) of a project run in their order for `events`: each sees the ticket as the ones before left
-    it. One round only: what they set does not start others (no loops).
+    it. One round only: what they set does not start others (no loops). A state `gate` does not let the ticket into is
+    left as it was, the rest of that 自動化 done.
     """
     now = {**ticket, "custom": dict(_map(ticket.get("custom"))), "labels": list(ticket.get("labels") or [])}
-    out = Effects({}, [], [], [])
+    out = Effects()
     for name, body in rules:
         if not any(fires(body, on, now) for on in events):
             continue
         out.names.append(name)
-        for then in _list(_map(body).get("then")):
-            t = _map(then)
+        # (Its state last: the items it fills in are there when the state asks for them.)
+        for t in sorted((_map(t) for t in _list(_map(body).get("then"))), key=lambda t: t.get("do") == "set" and t.get("field") == "state"):
             do, value = t.get("do"), t.get("value")
             if do == "set" and isinstance(t.get("field"), str):
                 field = t["field"]
-                if field.startswith("custom:"):
+                if field == "state":
+                    if value == now.get("state"):
+                        continue
+                    why = gate.why(str(value or ""), now) if gate is not None else ""
+                    if why:
+                        out.refused.append(f"「{name}」の状態の変更は中止: {why}")
+                        continue
+                    now["state"] = out.set["state"] = value
+                    if gate is not None:
+                        now["stateClass"] = gate.states[value].get("stateClass") or ""
+                elif field.startswith("custom:"):
                     now["custom"][field[7:]] = value
                     out.set.setdefault("custom", {})[field[7:]] = value
                 elif field in FIELD_NAMES and field not in ("rank", "spent", "approval", "project", "level", "file", "link", "custom"):
@@ -423,6 +484,6 @@ def said_custom(field: Mapping[str, Any], value: Any, people: People) -> str:
     return "、".join(str(v) for v in value) if isinstance(value, list) else str(value)
 
 
-__all__ = ["APPROVAL_NAMES", "Access", "DAY", "Effects", "FIELD_NAMES", "HOUR", "Hours", "IMPACT_NAMES", "JST", "MINUTE", "PRIORITIES", "PRIORITY_NAMES",
-           "Words", "access_of", "add_minutes", "approvals_needed", "approver", "date_text", "day_end", "dues", "effects", "fields_of", "fires", "hours_of",
+__all__ = ["APPROVAL_NAMES", "Access", "DAY", "Effects", "FIELD_NAMES", "Gate", "HOUR", "Hours", "IMPACT_NAMES", "JST", "MINUTE", "PRIORITIES", "PRIORITY_NAMES",
+           "Words", "access_of", "add_minutes", "approvals_needed", "approver", "date_text", "day_end", "dues", "effects", "fields_of", "fires", "hours_of", "key_of",
            "minutes_between", "missing", "moves", "needs_approval", "occurrences", "repeat_id", "said_custom", "sees", "target", "DONE"]

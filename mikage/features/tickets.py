@@ -2,7 +2,7 @@
 不具合・要望の連絡 (tsudo 2026-12-27: 「不具合要望連絡ドックを全員に出して、そこから入れたらチケットに起こるのはどうかな」): the dock
 everyone has whatever their 担当, while the settings file's `tickets` names its project (`feedbackProject`); 「報告…」 on the
 errors shown (ui/error_help.py), which opens it with the error's words; 通知 ▸ チケット's tickets opened in it; and the look
-at チケット管理 now and then: the notices, and `tick`, by which 繰り返し and 自動化 run without anyone's page open.
+at its notices now and then.
 """
 from __future__ import annotations
 
@@ -19,9 +19,8 @@ from ..ui.audit_status import plugin_version
 from ..ui.ticket_dock.dock import NAME, TITLE, TicketDock
 from .base import DockSpec, Feature, disconnect, tr
 
-#: The notices are looked at this often with the 通知 dock closed (some ten reads each, by everyone); every TICK_EVERY-th time
-#: `tick` runs too (30 minutes).
-LOOK_MINUTES, TICK_EVERY = 15, 2
+#: The notices are looked at this often with the 通知 dock closed (some ten reads each, by everyone).
+LOOK_MINUTES = 15
 #: The first look after QGIS has started: at random within these (s), so that a whole office's start is not one wave.
 FIRST_SECONDS = (60, 420)
 
@@ -31,7 +30,6 @@ class Tickets(Feature):
 
     def __init__(self, host):
         super().__init__(host)
-        self._looks = 0
         self._timer = None
 
     def start(self) -> None:
@@ -122,8 +120,7 @@ class Tickets(Feature):
         notices = self.ports.notices()
         if self.context is None or self.context.loading or notices is None or self.context.offline.offline:
             return
-        notices.tickets.look(tick=self._looks % TICK_EVERY == 0)
-        self._looks += 1
+        notices.tickets.look()
 
     def unload(self) -> None:
         error_help.set_reporter(None)
