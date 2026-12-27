@@ -48,6 +48,7 @@ class Tickets(Feature):
             notices.tickets.open_ticket = self.open_ticket
             notices.tickets.open_list = self.open_notices
             dock.read_one = notices.tickets.was_read
+            dock.unread_of = notices.tickets.has_unread
 
     def qgis_started(self) -> None:
         self._timer = QTimer(self.window())

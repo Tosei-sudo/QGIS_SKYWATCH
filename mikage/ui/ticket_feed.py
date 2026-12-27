@@ -1,6 +1,6 @@
 """
 通知 ▸ チケット (tsudo 2026-12-27): what happened to the tickets one reported, is in charge of or watches (返信・指名・担当・状態・
-期限…), from the desk of tickets (core/tickets `notices`, 30 days, 200 at most), newest first; those not read are bold.
+期限…), and what others were told to know of (新しいチケット, a 自動化's 「知らせる」: TBL_NOTICE, 2026-12-28), from the desk of tickets (core/tickets `notices`, 30 days, 200 at most), newest first; those not read are bold.
 Read here is read in 統合データ分析's 「チケット」 too, and the other way round (`notices_read`, `read`).
 
 A double click (「開く」) opens the ticket in 「不具合・要望の連絡」, when that dock is there, else in the browser.
@@ -35,7 +35,7 @@ UNWATCHED_FACTOR = 2
 #: The newest notice told in the message bar (ms): those after it are told once, also after QGIS was closed.
 TOLD_KEY = "notices/ticketsToldAt"
 #: What a notice is about (Notice.kind).
-KINDS = {"ASSIGN": "担当", "MENTION": "指名", "COMMENT": "返信", "STATE": "状態", "APPROVAL": "承認", "CREATE": "新規", "CHANGE": "変更", "DUE": "期限"}
+KINDS = {"ASSIGN": "担当", "MENTION": "指名", "COMMENT": "返信", "STATE": "状態", "APPROVAL": "承認", "CREATE": "新規", "CHANGE": "変更", "DUE": "期限", "RULE": "知らせ"}
 COLUMNS = ("日時", "番号", "題名", "できごと", "誰", "内容")
 
 
@@ -198,8 +198,8 @@ class TicketFeed(QWidget):
             n["unread"] = False
         self._count(None if behind else notices.get("unread"))
         self._render()
-        self.status.setText(self.tr("自分の報告・担当・ウォッチしているチケットの知らせ {n} 件（{t} 確認）").format(
-            n=len(self.rows), t=time_display.now_text("%H:%M:%S")))
+        said = self.tr("自分あてのチケットの知らせ {n} 件（{t} 確認）").format(n=len(self.rows), t=time_display.now_text("%H:%M:%S"))
+        self.status.setText("\n".join(x for x in (said, notices.get("problem") or "") if x))
         told = self._told_at()
         new = [n for n in self.rows if n.get("unread") and (n.get("at") or 0) > told]
         if new:
@@ -270,6 +270,9 @@ class TicketFeed(QWidget):
         n = self.rows[r]
         self.open_ticket(n["ticket"], n.get("no") or "")
         return True
+
+    def has_unread(self, ticket: str) -> bool:
+        return any(n["ticket"] == ticket and n.get("unread") for n in self.rows)
 
     def was_read(self, ticket: str) -> None:
         """A ticket was opened (in the dock): its notices are read."""

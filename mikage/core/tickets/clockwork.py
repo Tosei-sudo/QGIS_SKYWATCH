@@ -4,7 +4,7 @@ happens to MIKAGE's data starts (facts.py). ArcGIS has no place to run it, and e
 server with the people (tsudo 2026-12-27 「定期的な確認は利用者が多いと色々問題がありそうだから、外部ツールで」): one run of
 scheduled_tickets.py every few minutes does it for all the projects (ticket_job.py), for the time since each setting last
 ran (`ranAt`). Two of it at once make one ticket: its id comes from the 繰り返し and the day, and a second row of an id is
-deleted again.
+deleted again. It clears the 通知 (TBL_NOTICE) older than 30 days too.
 """
 from __future__ import annotations
 
@@ -62,6 +62,11 @@ def tick(desk: "TicketDesk", cancelled: Callable[[], bool] = lambda: False) -> d
             _ran(desk, board, by_data, now, False)
         except EsriError as error:
             failed.append(f"データをきっかけにした自動化を実行不可: {error}")
+    if desk.told is not None:
+        try:
+            desk.told.clear(now, cancelled)
+        except EsriError as error:
+            failed.append(f"古い通知を削除不可: {error}")
     return {**desk._answer(made=made, changed=changed, moved=moved), "failed": failed}
 
 
@@ -91,7 +96,8 @@ def _repeat(desk: "TicketDesk", board: "Board", project: dict, setting: dict, no
             if i in have:
                 continue
             own = {**given, **due} if k == 0 else {**{x: v for x, v in children[k - 1].items() if x in SETTABLE and x != "project"}, **due, "parent": ids[0]}
-            desk._add(board, project, {**own, "title": str(own.get("title") or setting["name"] or "繰り返しのチケット")}, i, setting["owner"] or desk.user, checked=False)
+            desk._add(board, project, {**own, "title": str(own.get("title") or setting["name"] or "繰り返しのチケット")}, i, setting["owner"] or desk.user, checked=False,
+                      told=k == 0)
             count += 1
             twice = t.rows("url", t.equals("url", "id", i), ("id",))
             if len(twice) > 1:

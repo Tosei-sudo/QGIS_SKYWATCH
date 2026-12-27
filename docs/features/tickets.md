@@ -62,7 +62,7 @@
 | POST `detach` | `{ ticket, id }` | `{ wrote }` |
 | POST `link` | `{ newId, ticket, type, to? , item?: { kind, id, name } }`（`to` は `TK-…` か番号） | `{ wrote }` |
 | POST `unlink` | `{ id }` | `{ wrote }` |
-| POST `watch` / `read` / `same` | `{ ticket, on }` / `{ ticket }` / `{ ticket }` | `{ watching }` / `{}` / `{ count }` |
+| POST `watch` / `read` / `same` | `{ ticket, on }` / `{ ticket, told? }`（`told`: 未読の通知がある。ウォッチしていないチケットは、これがあるときだけ既読を覚える） / `{ ticket }` | `{ watching }` / `{}` / `{ count }` |
 | POST `work` / `work_delete` | `{ newId, ticket, at, hours, note? }` / `{ id }` | `{ spent, wrote }` |
 | POST `approval` | `{ ticket, action: "request" \| "approve" \| "return", note? }`（差し戻しは `note` が必須） | `{ ticket: Row, wrote }` |
 | POST `project_save` | `{ id?, newId?, revision?, set, template?, options?: Option[], moves?: { 消す状態の ID: 移す先の ID } }`（`options` は残す選択肢の全部。`id` のない行は足す） | `{ project: Project, options: Option[], wrote }` |
@@ -87,6 +87,7 @@ type Home = {
   templates: { id: "DEV" | "WORK" | "AI" | "EMPTY"; name: string; about: string; options: Option[] }[];
   feedbackProject: string; attachments: boolean; fileMax: number;
   levels: boolean; maxLevels: boolean;                   // チケットの機密区分・プロジェクトの上限を使えるか（設定の classification と表の列）
+  notices: boolean; noticeGroup: boolean;                // 汎用通知（自動化の「知らせる」）・その宛先の「開発者グループ」を使えるか（設定の notices・configItem.group）
 };
 type Project = {
   id: string; name: string; description: string; color: string; template: string; owner: string; managers: string[];
@@ -128,7 +129,7 @@ type File = { id: number; name: string; type: string; size: number };
 type Plan = { id: string; project: string; type: "SPRINT" | "RELEASE"; name: string; goal: string; start: number | null; end: number | null; status: "PLANNED" | "ACTIVE" | "DONE"; notes: string; order: number };
 type Setting = { id: string; project: string; type: string; name: string; owner: string; shared: boolean; active: boolean; body: object; ranAt: number | null; order: number; revision: number };
 type Conflict = { field: string; label: string; mine: string; theirs: string; by: string; at: number };
-type Notice = { id: string; ticket: string; no: string; title: string; project: string; kind: "ASSIGN" | "MENTION" | "COMMENT" | "STATE" | "APPROVAL" | "CREATE" | "CHANGE" | "DUE"; by: string; at: number; text: string; unread: boolean };
+type Notice = { id: string; ticket: string; no: string; title: string; project: string; kind: "ASSIGN" | "MENTION" | "COMMENT" | "STATE" | "APPROVAL" | "CREATE" | "CHANGE" | "DUE" | "RULE"; by: string; at: number; text: string; unread: boolean };
 type Report = {
   days: { at: number; created: number; closed: number; todo: number; doing: number; done: number }[];   // 日ごと。todo・doing・done はその日の終わりの件数
   open: number; created: number; closed: number; overdue: number; reopened: number;
@@ -155,7 +156,7 @@ type Report = {
 | `FLOW` 進める順番 | `{ moves: { "<状態>": ["<進める状態>", …] } }`（行のない状態からはどこへでも） |
 | `FIELD` 項目 | `{ fields: [{ id: "F1", name, type: "text" \| "long" \| "number" \| "date" \| "choice" \| "multi" \| "check" \| "person", choices?: [], kinds?: [種類の ID], help? }], required: { "*": ["assignee"], "<状態>": ["due", "custom:F1"] }, hidden: ["impact"] }`（`required` は、その状態に入るとき。`*` は作るとき） |
 | `APPROVAL` 承認 | `{ kinds: [] , states: ["<この状態に入る前に要る>"], users: [], teams: [], count: 1, self: false }`（`kinds` が空なら全種類。`count`: 要る人数。`self`: 申請した本人も承認できる） |
-| `RULE` 自動化 | `{ on, data?, state?, days?, since?, if: [{ field, op: "is" \| "not" \| "in" \| "has" \| "empty" \| "filled", value? }], then: [{ do: "set", field, value } \| { do: "label", value } \| { do: "comment", text } \| { do: "watch", users: [] }] }`（`on` と `data` は[自動化](#自動化)のきっかけ。`since` は窓口が付ける） |
+| `RULE` 自動化 | `{ on, data?, state?, days?, since?, if: [{ field, op: "is" \| "not" \| "in" \| "has" \| "empty" \| "filled", value? }], then: [{ do: "set", field, value } \| { do: "label", value } \| { do: "comment", text } \| { do: "watch", users: [] } \| { do: "notify", users: [], teams: [], developers: false }] }`（`notify` は[汎用通知](#汎用通知notices)。`on` と `data` は[自動化](#自動化)のきっかけ。`since` は窓口が付ける） |
 | `TEMPLATE` チケットのテンプレート | `{ set: { … }, children: [{ title, … }] }` |
 | `REPEAT` 繰り返し | `{ every: "DAY" \| "WEEK" \| "MONTH", n: 1, days?: [1,3], day?: 15（-1 は月末）, at: "09:00", from: ms, until?: ms, dueDays?: 3, set: { title, … }, children: [] }` |
 | `SEARCH` 保存した検索 | ページが決める（`{ view, filter, sort, … }`）。`project` が空なら全プロジェクト。`shared` で全員に出る |
@@ -196,6 +197,7 @@ type Report = {
 - 実行するもの: プラグインのフォルダの `scheduled_tickets.py`（中身は `mikage/core/tickets/ticket_job.py`）。QGIS の Python で動かす
 - 1 台だけに登録する。2 台で同時に動いても、繰り返しのチケットは 1 つになる（ID を設定と日から決めるため）が、自動化のコメントは 2 つ付くことがある
 - 読むもの: 設定の表と選択肢、`OVERDUE`・`STALE` は対象のチケットだけ、`DATA` はつながりのある終わっていないチケットと、つないだ ID の行だけ（20 件ずつまとめて聞く）。その種類の自動化がなければ聞かない
+- 消すもの: 30 日より古い[汎用通知](#汎用通知notices)の行（`notices` があるとき）
 - 書くもの: チケット・変更の記録・コメントと、設定の行の `RAN_AT`（動いたときと、動かなくても 1 時間ごと）。統合データ分析の設定の画面は、`RAN_AT` が 2 時間より古いと「定期処理が動いていない」と出す
 - 止まっていた分: 繰り返しは止まっていた間の回をすべて、期限切れ・動きなしは前の回からの分を、次に動いたときにする
 - サインイン・通信・多重起動・ログ・終了コードは[定期照合](requests.md#定期照合タスクスケジューラ)と同じ（`--user`・`--credential`・`--ca-file`・`--time-limit`（既定 15 分）・`--folder`・`--keep-days`・`--quiet`）。実行するアカウントには、チケットの表への書き込みと、依頼・出力履歴・画像・観測記録・AI の検出結果・通報の表を読む権限が要る
@@ -245,6 +247,23 @@ type Report = {
 - ダブルクリックか「開く」で「不具合・要望の連絡」に開いて既読にする（`feedbackProject` がないときはブラウザの「チケット」）。「すべて既読」はブラウザ側の既読と同じもの
 - 開いている間は 2 分ごと。閉じていても 15 分ごとに読み、まだ知らせていないものをメッセージバーで 1 回だけ知らせる。QGIS を起動してから最初に読むのは 1〜7 分後（全員が一斉に読まないように人ごとにずらす）
 - 「ブラウザで開く」の住所は `#tickets/TKT-000128`
+
+## 汎用通知（`notices`）
+
+起票などを、これから見てほしい人に知らせる（2026-12-28、tsudo「チケット切られたら通知とかほしい」「SDEに汎用通知テーブル用意する？」）。表 [`TBL_NOTICE`](../admin/esri-tables.md#tbl_notice通知) に、出来事 1 つを宛先ごとに 1 行ずつ書く（`mikage/core/notice_table.py`）。出る場所は今の通知のまま（「通知」ドックのタブ「チケット」・ツールバーの数・メッセージバー・ブラウザの「チケット」の通知）。設定ファイルの `notices` に表の URL を書くと使える。
+
+| 出来事 | 宛先 |
+| --- | --- |
+| チケットが作られた | プロジェクトの管理者。`feedbackProject`（「不具合・要望の連絡」）は「開発者グループ」（`configItem.group`）の全員にも。きっかけ `CREATE` の自動化に「知らせる」があれば、その宛先にも（1 つの出来事としてまとめる） |
+| 自動化の「知らせる」（`notify`） | 選んだ人（`users`）・チーム（`teams`、`TEAM_ID`）・開発者グループ（`developers`）。どのきっかけでも使える。内容は自動化の名前 |
+
+- した本人には、名前では知らせない。同じ出来事は、管理者でグループにも入っている人にも 1 回だけ出る
+- チケットを見られない人（プロジェクトの「見られる人」が「進める人だけ」など）には出ない
+- テンプレートと繰り返しで一緒に作られるサブチケットは、親の 1 件だけ知らせる
+- 書くのはチケットの保存の後。通知だけ失敗したときは「保存済み。通知だけ書き込みに失敗」と出し、チケットの保存は取り消さない
+- 表も設定もないときは前と同じ通知が届く。返信・指名・担当・状態・承認・期限と、管理者への起票の通知は、これまでどおりチケットの表から作る（`notices.py`）ので、通知の表を読めないときも届く。そのときは「通知」ドックの下に理由を出す
+- 開くと既読。ウォッチしていないチケットの既読は、`TBL_TICKET_WATCH` の `TICKET_ID` が `*` とチケットの ID の行に置く（チケットの ID だけの行にすると、あとで担当になったときに通知が止まるため）
+- 30 日より古い行は[定期処理](#定期処理タスクスケジューラ)が消す
 
 ## 核（`mikage/core/tickets/`）
 
