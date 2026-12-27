@@ -18,8 +18,10 @@ from .common import AreaPart, InputError
 
 class PlainInputEnv:
     def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], roles: Optional[Sequence[str]] = None,
-                 files: str = "", out: str = "", upload: Optional[Callable[[str, str, bytes], dict]] = None):
+                 files: str = "", out: str = "", upload: Optional[Callable[[str, str, bytes], dict]] = None, row_files: Any = None):
         self.settings, self._ask = settings, ask
+        #: チケット管理's attachments (core/tickets Files), None without.
+        self.row_files = row_files
         #: 撮像計画ファイル出力's web tool 「日次の計算」: a multipart POST of a file (its uploads), None without.
         self.upload = upload
         #: 撮像計画ファイル出力: where relative schema paths start (the settings file's folder), and the folder of the
@@ -140,6 +142,9 @@ class PlainInputEnv:
         if not joins:
             return listed_image(record)
         return joined_listed(joins[0], records_by_ids(self.client(), record.catalog, list(joins[0].scenes), None), lambda _rings: [])
+
+    def files_of_rows(self) -> Any:
+        return self.row_files
 
     def finishing(self) -> tuple:
         """No named areas (the 地域 made from the records), everyone's records reviewed."""

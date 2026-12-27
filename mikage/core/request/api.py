@@ -42,7 +42,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .from_plan import requests_of_plan
     from .geometry import look_text, read_last_looks
     from .groups import (
-        ancestors, below, check_group, children_of, depths, direct, find as find_group, first_group, listed, load_groups, matches,
+        ancestors, below, check_group, children_of, depths, direct, find as find_group, first_group, groups_of, listed, load_groups, matches,
         MEMBERS_MAX, members_text, MINE, mine, move_in_tree, NAME_MAX as GROUP_NAME_MAX, NO_GROUP, NOTE_MAX as GROUP_NOTE_MAX,
         offered, order_changes, read_groups, RequestGroup, same, shown_mine, tree as group_tree, users_of, user_teams, widen,
         approvers, coordinated, coordinates, needs_approval, own_choices, double_checks, double_checked_by, DoubleCheck, double_check_of,
@@ -131,7 +131,7 @@ __all__ = [
     "Follow", "follow_and_save", "follow_area", "follow_areas", "follow_step", "FOLLOW_CHANGED", "FOLLOW_HOLD", "FOLLOW_KEPT", "FOLLOW_REDO",
     "FOLLOW_SKIP", "FOLLOW_UNDO", "FOLLOW_UPDATE", "followed_where", "FollowResult", "FollowRun", "follows", "forecast_places",
     "FORM_DAYS", "form_span", "form_text", "found_text", "from_area", "frozen", "gap_text", "gather_day", "gather_material", "Gathered", "GROUP_NAME_MAX", "GROUP_NOTE_MAX",
-    "group_tree", "handed_out", "handed_where", "HEAD", "HELD", "HELD_BACK", "history_has", "history_of", "history_where",
+    "group_tree", "groups_of", "handed_out", "handed_where", "HEAD", "HELD", "HELD_BACK", "history_has", "history_of", "history_where",
     "HistoryRow", "horizon_days", "IMAGE_ARRIVED", "ImagingRequest", "in_days", "in_window", "JST", "jst_day", "keep_answers",
     "kind_text", "LABEL", "latest_approval", "Lane", "lane_at", "lanes_of", "Layout", "layout", "leftover_files", "leftovers", "level_of", "link_findings",
     "link_text", "linking_time_text", "links_of", "listed", "load_changes", "load_day", "load_days", "load_groups",

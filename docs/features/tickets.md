@@ -26,7 +26,7 @@
 
 ## 窓口（`mikage/input/tickets/…`）
 
-ページは `inputCall("tickets/…", body?)`（GET は body なし）で呼ぶ。時刻はすべてエポックのミリ秒。できないことは 400 と文（`{"error": {"message"}}`）で返り、ページはその文をそのまま出す。書いた答えの `wrote` は書いた表の URL。
+ページは `inputCall("tickets/…", body?)`（GET は body なし）で呼ぶ。時刻はすべてエポックのミリ秒。できないことは 400 と文（`{"error": {"message"}}`）で返り、ページはその文をそのまま出す。書いた答えの `wrote` は書いた表の URL。チケットは書けたのに記録だけ書けなかったなど、伝えることがあるときは `note`（文）が付く。
 
 | 方法と道 | 送るもの | 答え |
 | --- | --- | --- |
@@ -51,7 +51,7 @@
 | POST `setting_save` / `setting_delete` | `{ id?, newId?, revision?, project, type, set: { name?, body?, active?, shared?, order? } }` / `{ id }` | `{ setting: Setting, wrote }` / `{ wrote }` |
 | GET `notices` | | `{ items: Notice[], unread, at }`（30 日分、200 件まで） |
 | POST `notices_read` | `{ at }`（この時刻までを読んだことにする） | `{}` |
-| GET `similar?project=&code=&key=&title=` | 同じエラー（`key`、なければ `code`）か、題名の近い未完了のチケット | `{ rows: Row[] }`（5 件まで） |
+| GET `similar?project=&code=&key=&title=` | 同じエラー（`key`、なければ `code`）か、題名の近い未完了のチケット | `{ rows: Row[] }`（5 件まで。`feedbackProject` のものは「見られる人」に関係なく出す） |
 | GET `search?q=` | 語（空白で区切るとすべて含む） | `{ hits: [{ id, where: "title" \| "body" \| "comment", text }], rows: Row[] }`（番号・題名・内容・コメントから。200 件まで） |
 | GET `report?project=&from=&to=` | `project` なしは見られる全部 | `Report`（下） |
 | GET `burndown?plan=` | 計画の ID | `{ days: [{ at, open, ideal, hours }], total, done }` |
@@ -147,4 +147,9 @@ type Report = {
 
 ## 核（`mikage/core/tickets/`）
 
-`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`。QGIS には依存しない。
+`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`・`clockwork.py`（`tick`）・`api.py`（ほかから使う入口）。QGIS には依存しない。
+
+- ドックだけが使うもの: `TicketDesk.mine({"project"})` → `{rows, at}`（自分が報告したものと「自分も同じ」を押したもの。完了も含め新しい順に 200 件）。`attach` の `bytes` に中身をそのまま渡せる
+- 「自分も同じ」を押した人は、そのチケットを読めて、ウォッチしている人と同じ通知が届く
+- 添付の送り方と読み方は `Files`（`post`・`get`）で渡す。QGIS では `mikage/qgis_io/row_files.py`、QGIS なしでは `analysis_server.PlainRowFiles`
+- `/mikage/input/tickets/attach` だけ、要求の本文を 14 MB まで受ける（ほかは 4 MB）

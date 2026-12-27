@@ -187,6 +187,10 @@ def test_requests_it_cannot_read(server):
     assert request(server, "POST", "/mikage/esri", {"params": {}})[0] == 400
     assert request(server, "POST", "/mikage/other", {"url": LAYER})[0] == 404
     assert request(server, "POST", "/mikage/esri", b"x" * 10, {"Content-Length": str(64 * 1024 * 1024)})[0] == 413
+    # (A file attached to a ticket is larger than the rest: its own address, read up to 14 MB; there is no チケット管理 here.)
+    big = b'{"data": "' + b"x" * (5 * 1024 * 1024) + b'"}'
+    assert request(server, "POST", "/mikage/input/tickets/save", b"x" * 10, {"Content-Length": str(len(big))})[0] == 413
+    assert request(server, "POST", "/mikage/input/tickets/attach", big)[0] == 404
     assert request(server, "PUT", "/mikage/esri", {"url": LAYER})[0] == 501
     assert not server.asked
 
