@@ -215,7 +215,7 @@
  },
  "lines": {
   "core.request.daily:allocate": 485,
-  "core.training.sample:services": 223,
+  "core.training.sample:services": 209,
   "processing_provider.train_algorithm:TrainAlgorithm._process": 205,
   "ui.append_dialog:AppendDialog.__init__": 224,
   "ui.buildings_dock:BuildingsDock.__init__": 237,

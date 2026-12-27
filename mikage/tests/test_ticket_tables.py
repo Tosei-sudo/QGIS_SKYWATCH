@@ -53,18 +53,12 @@ def test_a_template_has_a_state_of_each_class(template):
 
 
 def test_the_sample_server_has_the_tables_as_the_schema_makes_them():
-    layers = {name: layer for layer, (_key, name) in zip(sample.ticket_layers("yamada", True), sample.TICKET_LAYERS)}
+    layers = {name: layer for layer, (_key, _table, name) in zip(sample.ticket_layers("yamada", True), sample.TICKET_LAYERS)}
     kinds = {"TEXT": "string", "DATE": "date", "DOUBLE": "double", "LONG": "integer", "SHORT": "smallinteger"}
-    for (key, name), (_k, table) in zip(sample.TICKET_LAYERS, schema.TICKET_KEYS):
+    assert [(key, table) for key, table, _name in sample.TICKET_LAYERS] == list(schema.TICKET_KEYS)
+    for _key, table, name in sample.TICKET_LAYERS:
         spec = schema.BY_NAME[table]
-        given = layers[name]["fields"]
-        assert list(given) == [f.name for f in spec.fields], table
-        for f in spec.fields:
-            kind = given[f.name]
-            kind, length = (kind["type"], kind["length"]) if isinstance(kind, dict) else (kind, None)
-            assert kind == kinds[f.type], f"{table}.{f.name}"
-            if f.type == "TEXT" and f.name != "BODY":
-                assert length == (f.length if f.length not in (64, 255) else None), f"{table}.{f.name}"
+        assert layers[name]["fields"] == {f.name: {"type": "string", "length": f.length} if f.type == "TEXT" else kinds[f.type] for f in spec.fields}, table
         assert bool(layers[name].get("hasAttachments")) == spec.attachments, table
 
 
