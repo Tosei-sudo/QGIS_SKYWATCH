@@ -64,7 +64,8 @@ MOST_STEPS = int(os.environ.get("COMPARE_STEPS", "300"))
 #: COMPARE_WAITS=1: what the steps wait for goes to the run's log (when the comparison is slow).
 WAITS = os.environ.get("COMPARE_WAITS")
 #: MIKAGE's modules that only ask how long ago something was (Run.since).
-BY_STEPS = ("mikage.ui.", "mikage.features.", "mikage.core.esri", "mikage.core.feed", "mikage.core.name_links")
+BY_STEPS = ("mikage.ui.", "mikage.features.", "mikage.core.esri", "mikage.core.feed", "mikage.core.name_links", "mikage.core.obs.alert",
+            "mikage.core.tickets.service", "mikage.qgis_io.context", "mikage.qgis_io.glossary_io")
 #: Threads of the plugin that go on for as long as it runs (the others are waited for).
 LASTING = re.compile(r"audit|server|training|stall|fastdraw|smooth|enhance|draw|MainThread|Dummy", re.I)
 
