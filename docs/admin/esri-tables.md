@@ -1804,9 +1804,9 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `TICKET_ID` | チケットID | `String(64)` | つなぐ元の `TICKET_ID`。**必須** | `ticket` |
 | `LINK_TYPE` | つながりの種類 | `String(16)` | `BLOCKS` 相手より先に終わらせる・`DUPLICATE` 相手と重複・`RELATED` 関連・`ITEM` MIKAGE のデータ。**必須** | `type` |
 | `TO_TICKET_ID` | 相手のチケットID | `String(64)` | 相手の `TICKET_ID`（チケットどうしのとき） | `to` |
-| `ITEM_KIND` | データの種類 | `String(16)` | `image` 画像・`observation` 観測記録・`request` 撮像依頼・`event` イベント・`detection` 検出結果・`dashboard` ダッシュボード・`url` リンク（データのとき） | `itemKind` |
+| `ITEM_KIND` | データの種類 | `String(16)` | `IMAGE` 画像・`OBSERVATION` 観測記録・`REQUEST` 撮像依頼・`EVENT` イベント・`BUILDING` 建物（大文字。種類が `ITEM` のとき） | `itemKind` |
 | `ITEM_ID` | データのID | `String(255)` | データの ID | `itemId` |
-| `ITEM_NAME` | データの名前 | `String(1000)` | 画面に出す名前。`url` ではアドレス | `itemName` |
+| `ITEM_NAME` | データの名前 | `String(1000)` | 画面に出す名前 | `itemName` |
 | `LINKED_USER` | つないだ人 | `String(255)` | つないだ人のユーザー名 | `user` |
 | `LINKED_AT` | つないだ日時 | `Date` | つないだ日時 | `at` |
 
