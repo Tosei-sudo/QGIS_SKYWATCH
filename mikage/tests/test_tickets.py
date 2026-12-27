@@ -331,6 +331,8 @@ def test_approval_before_a_state(world):
     p = world.project()
     s = world.states(p)
     setting(world, p, "APPROVAL", {"kinds": [], "states": [s["完了"]], "users": ["boss", "chief"], "teams": [], "count": 2})
+    with pytest.raises(TicketError, match="承認が必要"):  # (nor made there)
+        world.make(p, state=s["完了"])
     t = world.make(p)
     assert t["approval"] == "NEEDED"
     with pytest.raises(TicketError, match="承認が必要"):
