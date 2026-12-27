@@ -47,7 +47,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         offered, order_changes, read_groups, RequestGroup, same, shown_mine, tree as group_tree, users_of, user_teams, widen,
         approvers, coordinated, coordinates, needs_approval, own_choices, double_checks, double_checked_by, DoubleCheck, double_check_of,
         join_rules_picked,
-        primary_team,
+        primary_team, with_members,
     )
     from .last import remembered, with_remembered
     from .linking import unit_key
@@ -157,6 +157,6 @@ __all__ = [
     "TIMES_OF_DAY", "UNCOUNTED_REASONS", "undo_change", "unit_key", "units_of", "unknown", "unknown_applicants",
     "unlink_findings", "unlinked", "UNREQUESTED", "unrequested_rows", "update_history", "update_requests", "update_shots",
     "unpack_material", "upload_requests", "Usage", "UseBook", "USED", "users_of", "user_teams", "WAITING", "waiting_approval", "waiting_ids", "wanted", "widen",
-    "window_text", "with_links", "with_remembered", "with_settled_times", "write", "write_files", "written_of", "Writing", "WRITTEN", "written_summary",
+    "window_text", "with_links", "with_members", "with_remembered", "with_settled_times", "write", "write_files", "written_of", "Writing", "WRITTEN", "written_summary",
     "written_text",
 ]

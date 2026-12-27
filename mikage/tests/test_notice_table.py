@@ -105,6 +105,15 @@ def test_the_automation_tells_more(told):
     assert "RULE" not in {k for k, _b, _t in heard(told, "sato")} and heard(told, "suzuki", developer=True)[0] == ("RULE", "sato", "確認の依頼")
 
 
+def test_a_kind_of_later_is_left_alone(told):
+    """A row of a kind this version does not show (a later one writes it): neither shown as another, nor in the way."""
+    t = told.make(FEEDBACK, "sato")
+    table = NoticeTable(told.env.client(), parse_config(told.config)[0].notices)
+    table.post([(Target("USER", "tester"), {"event": f"TICKET:{t['id']}:NEW", "kind": "TICKET_LATER", "itemKind": "TICKET", "item": t["id"], "by": "sato",
+                                            "at": told.now()})])
+    assert heard(told, "tester") == [("CREATE", "sato", "新しいチケット")]
+
+
 def test_who_may_not_see_the_ticket_is_not_told(told):
     p = told.project(viewMode="MEMBERS", workAll=False, workTeams=["TEAM-NONE"], createAll=True)
     setting(told, p, "RULE", {"on": "CREATE", "then": [{"do": "notify", "users": ["kato"]}]})

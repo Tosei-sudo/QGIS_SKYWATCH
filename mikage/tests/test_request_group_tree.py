@@ -186,6 +186,22 @@ def test_the_persons_groups_the_organizations_and_the_members():
         portal_groups.group_members(EsriClient(Portal(readable=False)), PORTAL, "g-x")
 
 
+def test_the_people_of_linked_groups_written_out(monkeypatch):
+    """For a tool that asks of anyone (通知のメール): not `has`, which tells of the signed-in person only."""
+    from mikage.core.request.groups import with_members
+
+    monkeypatch.setattr(portal_groups, "portal_of", lambda url: PORTAL)
+    monkeypatch.setattr(portal_groups, "is_member", lambda group: True)
+    groups = [RequestGroup("第1課", portal_group="g-kacho", coordinators=("bucho",)), RequestGroup("第2課", users=("sato",), coordinator_group="g-matome")]
+    out, unread = with_members(EsriClient(Portal()), "https://x/FeatureServer/2", groups)
+    assert [(g.users, g.coordinators) for g in out] == [(("tsudo", "yamada"), ("bucho",)), (("sato",), ("tsudo", "yamada"))] and unread == []
+    assert out[0].has("yamada") and not out[0].has("someone") and not out[1].coordinates("sato")
+    out, unread = with_members(EsriClient(Portal(readable=False)), "https://x/FeatureServer/2", groups)
+    assert [(g.users, g.coordinators) for g in out] == [((), ("bucho",)), (("sato",), ())] and unread == ["第1課", "第2課"]
+    assert not out[0].has("yamada")
+    assert [portal_groups.windows_name(n) for n in ("yamada@CORP", "CORP\\yamada", "yamada")] == ["yamada"] * 3
+
+
 def test_known_groups_are_kept_read_again_when_old_and_kept_on_failure():
     portal = Portal()
     client = EsriClient(portal)

@@ -39,7 +39,8 @@ class _Readers:
 
     def __init__(self, desk: "TicketDesk", board: "Board", mail: MailSettings):
         self.desk, self.board, self.mail = desk, board, mail
-        self.teams = load_members(desk.client, desk.config)
+        self.teams, unread = load_members(desk.client, desk.config)
+        self.unread = f"ポータルのグループの名簿を読めないチームには送信不可: {'、'.join(unread)}" if unread else ""
         users = getattr(desk.config, "users", None)
         self.addresses = load_addresses(desk.client, users) if users is not None else {}
 
@@ -123,6 +124,8 @@ def send(desk: "TicketDesk", postman: Callable[[MailSettings], Postman] = Postma
             continue
         project = (board.projects.get(ticket["project"]) or {}).get("name") or ticket["project"]
         letters.append((oids, letter_of(desk, mail, project, ticket, rows, to)))
+    if readers.unread and any(r["targetKind"] == TEAM for rows in events.values() for r in rows):
+        out["notes"].append(readers.unread)
     desk.told.mailed(nobody, now)
     if not letters:
         return out

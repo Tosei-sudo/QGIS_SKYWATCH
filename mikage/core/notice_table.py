@@ -124,8 +124,9 @@ class NoticeTable:
             out.append({**row, "oid": oid, "level": classification.join(row.pop("securityLevel", ""), row.pop("securityCategory", ""))})
         return out
 
-    def told(self, user: str, teams: Iterable[str], groups: Iterable[str], since: int, item_kind: str = "") -> list[dict[str, Any]]:
-        """What `user` was told since a time (ms), by name or in their `teams` and `groups`: one row an event, not what they did themselves."""
+    def told(self, user: str, teams: Iterable[str], groups: Iterable[str], since: int, item_kind: str = "",
+             kinds: Sequence[str] = ()) -> list[dict[str, Any]]:
+        """What `user` was told since a time (ms), by name or in their `teams` and `groups`: one row an event (of `kinds`; none: any), not what they did themselves."""
         f = self.source.fields
         whom = [f"({f['targetKind']} = {quote(USER)} AND UPPER({f['target']}) = {quote(user.strip().upper())})"]
         for kind, ids in ((TEAM, teams), (GROUP, groups)):
@@ -135,6 +136,8 @@ class NoticeTable:
         where = f"{f['at']} >= {timestamp(since)} AND ({' OR '.join(whom)})"
         if item_kind:
             where += f" AND {f['itemKind']} = {quote(item_kind)}"
+        if kinds:
+            where += f" AND {f['kind']} IN ({', '.join(quote(k) for k in kinds)})"
         out: dict[str, dict[str, Any]] = {}
         for r in self.rows(where):
             if not same_user(r.get("by") or "", user):

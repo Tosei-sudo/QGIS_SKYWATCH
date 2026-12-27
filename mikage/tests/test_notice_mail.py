@@ -195,6 +195,34 @@ def test_a_team_and_those_who_may_not_see_it(mailed):
     assert inside and second == {"owner@example.local"}
 
 
+def test_a_team_kept_on_the_portal(mailed, monkeypatch):
+    """Its people are the portal group's, whoever the tool runs as; one whose list cannot be read gets nothing, and the log says so."""
+    from dataclasses import replace
+
+    from mikage.core import portal_groups
+    from mikage.core.tickets import people
+
+    team = next(t["id"] for t in mailed.desk().home()["teams"] if t["name"] == "第1班")
+    own = people._groups
+
+    def linked(client, config):
+        groups, ids = own(client, config)
+        return [replace(g, users=(), portal_group="g-1") if g.name == "第1班" else g for g in groups], ids
+
+    monkeypatch.setattr(people, "_groups", linked)
+    monkeypatch.setattr(portal_groups, "portal_of", lambda url: "https://gis.example/portal")
+    monkeypatch.setattr(portal_groups, "is_member", lambda group: True)
+    monkeypatch.setattr(portal_groups, "group_members", lambda client, portal, group: [portal_groups.PortalMember("kato@CORP")])
+    p = mailed.project()
+    setting(mailed, p, "RULE", {"on": "CREATE", "then": [{"do": "notify", "teams": [team]}]})
+    mailed.make(p, "owner")
+    assert run(mailed)["sent"] == 1 and mailed.exchange.mails[0][0] == ["kato@example.local"]
+    monkeypatch.setattr(portal_groups, "portal_of", lambda url: None)
+    mailed.make(p, "owner")
+    done = run(mailed)
+    assert done["sent"] == 0 and done["notes"] == ["ポータルのグループの名簿を読めないチームには送信不可: 第1班"]
+
+
 def test_what_the_users_table_says_goes_first(mailed, monkeypatch):
     mailed.config["users"] = "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/54"
     monkeypatch.setattr("mikage.core.tickets.people._users", lambda client, config: {})

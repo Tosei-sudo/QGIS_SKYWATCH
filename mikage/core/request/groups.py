@@ -257,6 +257,32 @@ def load_groups(client: EsriClient, url: Optional[str], fields: dict, token: Opt
     return groups
 
 
+def with_members(client: EsriClient, url: str, groups: Sequence[RequestGroup]) -> tuple[list[RequestGroup], list[str]]:
+    """
+    The groups with the people of the portal's groups written out in `users` and `coordinators`, and the names of those whose
+    portal group cannot be read (nobody is in them then): for a tool that asks of anyone, not of the signed-in person
+    (`has` and `coordinates` of a linked group tell of that person only).
+    """
+    portal, read, unread = portal_groups.portal_of(url), {}, []
+
+    def members(group: str) -> Optional[tuple]:
+        if group not in read:
+            try:
+                read[group] = tuple(dict.fromkeys(portal_groups.windows_name(m.username) for m in portal_groups.group_members(client, portal, group))) if portal else None
+            except EsriError:
+                read[group] = None
+        return read[group]
+
+    out = []
+    for g in groups:
+        users = members(g.portal_group.strip()) if g.linked else g.users
+        leads = members(g.coordinator_group.strip()) if g.coordinator_group.strip() else g.coordinators
+        if users is None or leads is None:
+            unread.append(g.name)
+        out.append(replace(g, users=users or (), portal_group="", coordinators=leads or (), coordinator_group=""))
+    return out, unread
+
+
 def _table(client: EsriClient, url: str, fields: dict, token: Optional[str]):
     """The table's description (read again); EsriError (E704) without the name's attribute."""
     info = client.layer(url, token, refresh=True)
