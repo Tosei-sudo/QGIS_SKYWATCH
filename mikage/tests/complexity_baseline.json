@@ -93,7 +93,6 @@
   "core.obs.stores:EsriTaxonomyStore._save_members": 56,
   "core.obs.stores:_EsriParts.write": 52,
   "core.obs.taxonomy_import:guess_uses": 47,
-  "core.obs.taxonomy_import:plan_import": 190,
   "core.obs.taxonomy_import:taxonomy_table": 45,
   "core.plan.cover:cover_plan": 54,
   "core.plan.kinds:satellite_kinds_of": 36,
@@ -222,7 +221,6 @@
  },
  "lines": {
   "core.obs.record_import:plan": 224,
-  "core.obs.taxonomy_import:plan_import": 275,
   "core.request.daily:allocate": 485,
   "core.training.sample:services": 223,
   "processing_provider.train_algorithm:TrainAlgorithm._process": 205,
