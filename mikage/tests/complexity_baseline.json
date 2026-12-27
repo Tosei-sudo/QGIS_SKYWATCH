@@ -73,7 +73,6 @@
   "core.obs.export:export_format_of": 39,
   "core.obs.export:raw_value": 60,
   "core.obs.export:shaped": 31,
-  "core.obs.external_import:plan": 63,
   "core.obs.flows:flow_of": 37,
   "core.obs.model:observation_store_of": 33,
   "core.obs.offline_stores:upload_drafts": 33,
