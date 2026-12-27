@@ -39,7 +39,6 @@ from typing import Any, Optional, Sequence
 from .catalog.api import kinds_in, sensors_named
 from .plan.api import kinds, plain, series_of
 from .text_assist import Message, TextTask
-from .text_request import name_pattern, period_of, satellites_of
 from .text_tasks import period_in
 #: The most of a sentence read (characters).
 TEXT_LIMIT = 300
@@ -279,6 +278,8 @@ def period_in_text(text: str, today: date, past: Optional[bool]) -> Optional[tup
         return period_in(t, today)
 
     def ahead():
+        from .text_request import period_of  # (its many patterns: read with the first sentence, not at QGIS's start)
+
         p = period_of(t, today)
         if p.start or p.end:
             a, b = p.start or p.end, p.end or p.start
@@ -364,6 +365,8 @@ def sensor_words(text: str, sats: Sequence[Any] = (), values: Sequence[str] = ()
     other name), and the catalog's sensors (`values`) written in it that those
     do not already give; when it names none of them, its kinds (光学, SAR, IR: `satelliteKinds`).
     """
+    from .text_request import name_pattern, satellites_of
+
     named = satellites_of(text, sats) if sats else None
     out = [*named.satellites, *named.series] if named else []
     t = unicodedata.normalize("NFKC", text)

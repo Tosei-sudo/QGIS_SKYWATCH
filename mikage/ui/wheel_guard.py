@@ -43,10 +43,7 @@ class WheelGuard(QObject):
 
 def guarded(widget: QWidget) -> list:
     """The widgets in `widget` whose value the wheel changes (not scroll bars, which are for the wheel)."""
-    found = []
-    for kind in GUARDED:
-        found += [w for w in widget.findChildren(kind) if not isinstance(w, QScrollBar) and w not in found]
-    return found
+    return [w for w in widget.findChildren(GUARDED) if not isinstance(w, QScrollBar)]
 
 
 def _install(guard: WheelGuard, widgets) -> None:

@@ -22,7 +22,7 @@ infos (「参考情報 n 件」 under 観測記録's image) are listed here on t
 from __future__ import annotations
 
 import time
-from typing import Callable, Optional, Sequence
+from typing import TYPE_CHECKING, Callable, Optional, Sequence
 
 from qgis.core import QgsRectangle, QgsWkbTypes
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand
@@ -38,7 +38,6 @@ from qgis.PyQt.QtWidgets import (
 from ..qgis_io.closing import delete_later
 from . import theme
 from ..core import audit, classification, edit_stamp
-from ..core import reference_import as ri
 from ..core.organizations import REFERENCE as ORG_REFERENCE
 from ..core.reference_info import (
     DELETE_ANY, ITEM_LABELS, LinkTarget, ReferenceInfo, ReferenceLink, add_links, can_delete, delete_info, detail_lines,
@@ -55,6 +54,9 @@ from .level_fields import LevelFields
 from .list_views import column_menus
 from .org_widgets import OrgField
 from .ports import Ports
+
+if TYPE_CHECKING:
+    from ..core import reference_import as ri
 
 TITLE = "参考情報"
 #: The periods offered (days; None: all), 30 days first chosen.
@@ -1198,6 +1200,8 @@ class ReferenceDock(PluginDock):
         `add_aliases`: a text found nowhere and linked by hand becomes the
         area's 別名.
         """
+        from ..core import reference_import as ri  # (read with the first import, not at QGIS's start)
+
         s = self.settings
         if s is None:
             raise ValueError("参考情報は使用不可（管理者に連絡: referenceInfo）［E703］")
