@@ -145,7 +145,7 @@ class AuditKeeper(QObject):
             return
         if tag in self._tags:
             audit.error("log", tag, message, detail={"level": name})
-        elif audit.TRACEBACK in message and HERE in message:
+        elif audit.passes(message, HERE):
             audit.error("python", tag, message, detail={"level": name})
 
     def _shown(self, widget) -> None:

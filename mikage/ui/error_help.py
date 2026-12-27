@@ -34,7 +34,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QEvent, QObject, Qt
 from qgis.PyQt.QtGui import QTextDocumentFragment
 from qgis.PyQt.QtWidgets import QDockWidget, QLabel, QPushButton, QToolTip
 
-from ..core import errors
+from ..core import audit, errors
 from ..core.feedback import ErrorReport, error_of_message, error_of_traceback
 from ..qgis_io.closing import delete_later
 
@@ -110,7 +110,7 @@ def report_code(code: str) -> bool:
 def python_error(message: str) -> None:
     """A traceback in QGIS's log: kept when the error went through the plugin's files (another's: the one before is over)."""
     global _python
-    error = error_of_traceback(message) if HERE in message else None
+    error = error_of_traceback(message) if audit.passes(message, HERE) else None
     _python = (error, time.monotonic()) if error is not None else None
 
 

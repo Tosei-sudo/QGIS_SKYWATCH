@@ -386,6 +386,14 @@ def test_errors_with_their_traceback_and_without_secrets(tmp_path, monkeypatch):
     assert not chain.problems and chain.lines == 4 and bad == []
 
 
+def test_a_traceback_through_the_plugin_is_known_by_either_slash():
+    """QGIS on Windows writes a plugin's path with both slashes; the plugin's own folder is written with one."""
+    here = "C:\\Users\\tanaka\\AppData\\Roaming\\QGIS\\QGIS3\\profiles\\default\\python\\plugins\\mikage"
+    trace = 'Traceback (most recent call last):\n  File "C:/Users/tanaka/AppData/Roaming/QGIS/QGIS3\\profiles\\default/python/plugins\\{p}\\ui\\a.py", line 3, in b\nKeyError: 3'
+    assert audit.passes(trace.format(p="mikage"), here)
+    assert not audit.passes(trace.format(p="mikage_pen"), here) and not audit.passes("mikage", here)
+
+
 def test_the_same_error_again_is_counted_not_written(tmp_path, monkeypatch):
     log = make_log(tmp_path)
     clock = [NOW]
