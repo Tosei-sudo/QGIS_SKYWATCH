@@ -178,6 +178,17 @@ def test_two_people_changing_one_ticket(world):
     assert "conflict" not in world.desk("sato").save({"id": t["id"], "revision": 1, "set": {"priority": "LOW"}})
 
 
+def test_a_long_text_changed_leaves_a_record_that_can_be_read(world):
+    p = world.project()
+    setting(world, p, "FIELD", {"fields": [{"id": f"F{i}", "name": f"欄 {i}", "type": "long"} for i in range(6)]})
+    t = world.make(p, body="あ" * 12000)
+    world.desk().save({"id": t["id"], "revision": 1, "set": {"body": "い" * 12000, "custom": {f"F{i}": "う" * 3000 for i in range(5)}}})
+    whole = world.desk().ticket({"id": t["id"]})
+    assert whole["ticket"]["body"] == "い" * 12000 and len(whole["changes"][-1]["changes"]) == 6 and whole["changes"][-1]["changes"][0]["to"].startswith("い")
+    with pytest.raises(TicketError, match="長すぎ"):
+        world.desk().save({"id": t["id"], "set": {"custom": {f"F{i}": "え" * 4000 for i in range(6)}}})
+
+
 def test_who_only_reports_puts_right_their_own_words(world):
     p = world.project(workAll=False, workTeams=["TEAM-000099"])
     t = world.make(p, "tester", assignee="sato", body="落ちる")
@@ -438,6 +449,10 @@ def test_the_texts_to_hand_on(world):
     brief = world.desk().brief({"ticket": t["id"]})
     assert brief["name"] == "TKT-000001_保存で落ちる.md" and "E704 値が不正" in brief["text"] and "- 起きたバージョン: 0.4.0" in brief["text"]
     assert f"- 保存で落ちる（{t['no']}）" in world.desk().release_notes({"plan": release["id"]})["text"]
+    then = world.make(p, title="配る")
+    world.desk().link({"ticket": t["id"], "type": "BLOCKS", "to": then["id"]})
+    assert f"- このあとに進める: {then['no']} 配る" in world.desk().brief({"ticket": t["id"]})["text"]
+    assert f"- 先に終わらせる: {t['no']} 保存で落ちる" in world.desk().brief({"ticket": then["id"]})["text"]
 
 
 # ---- notices, search, 不具合・要望の連絡 -----------------------------------------------------------------------
@@ -458,6 +473,11 @@ def test_notices_of_what_others_did(world):
     world.desk().watch({"ticket": t["id"], "on": False})
     world.desk("sato").comment({"ticket": t["id"], "body": "もう一つ"})
     assert world.desk().notices()["unread"] == 0
+    # What one did something to oneself is read up to then, in another MIKAGE too (each desk here starts anew).
+    u = world.make(p, "sato", assignee="tester")
+    assert world.desk().notices()["unread"] == 1 and world.desk().ticket({"id": u["id"]})["ticket"]["unread"]
+    world.desk().save({"id": u["id"], "set": {"priority": "HIGH"}})
+    assert world.desk().notices()["unread"] == 0 and not world.desk().ticket({"id": u["id"]})["ticket"]["unread"]
 
 
 def test_search_by_words(world):

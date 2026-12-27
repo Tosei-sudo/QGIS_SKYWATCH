@@ -1,8 +1,8 @@
 """
 チケット管理's notices for one person, made from the tables each time (nothing is sent: MIKAGE has no server of its
 own): what others did to the tickets they watch, where they were named (`@`), what waits for their 承認, their tickets
-near the 期限, and the new tickets of the projects they are 管理者 of. Read: up to when they opened the ticket, or
-「すべて既読」 (the row of TBL_TICKET_WATCH whose ticket is `*`).
+near the 期限, and the new tickets of the projects they are 管理者 of. Read: up to when they opened the ticket or did
+something to it themselves, or 「すべて既読」 (the row of TBL_TICKET_WATCH whose ticket is `*`).
 """
 from __future__ import annotations
 
@@ -53,11 +53,11 @@ def notices(desk: "TicketDesk") -> dict[str, Any]:
     known = {r["id"] for r in own}
     tickets = {r["id"]: r for r in unique([*own, *t.found("url", "id", [i for i in others if i not in known], roles)]) if desk._seen(board, r)}
     watching = [i for i, r in tickets.items() if desk._watching(r) and (r["activityAt"] or 0) >= since]
-    all_read = (watch.get("*") or {}).get("readAt") or 0
+    all_read, acted = (watch.get("*") or {}).get("readAt") or 0, desk._own()
     items: list[dict[str, Any]] = []
 
     def add(i: str, ticket: dict, kind: str, by: str, at: int, text: str) -> None:
-        read = max(all_read, (watch.get(ticket["id"]) or {}).get("readAt") or 0)
+        read = max(all_read, (watch.get(ticket["id"]) or {}).get("readAt") or 0, acted.get(ticket["id"], 0))
         items.append({"id": i, "ticket": ticket["id"], "no": ticket["no"], "title": ticket["title"], "project": ticket["project"], "kind": kind, "by": by, "at": at,
                       "text": text[:300], "unread": at > read})
 
