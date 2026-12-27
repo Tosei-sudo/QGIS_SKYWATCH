@@ -5,6 +5,7 @@ time of a vector layer, and a heatmap; its charts filter the layer (map and
 attribute table), the time chart sets the temporal controller, and the
 project keeps the layer's own filter and the dashboard's state.
 """
+import gc
 import json
 
 import pytest
@@ -149,6 +150,36 @@ def test_a_layer_left_while_edited_gets_its_own_filter_back_once_its_editing_sto
     APP.processEvents()
     # Its own filter back (not the dashboard's condition left on it for good).
     assert layer.subsetString() == "" and len(shown(layer)) == 6
+
+
+def test_what_listens_to_a_layer_goes_on_after_its_own_filter_came_back(plugin):
+    """A layer QGIS made (of an opened project): Python's collector took off all that was connected to it (2026-12-28)."""
+    p, iface, layer, tmp_path = plugin
+    project, saved, key = QgsProject.instance(), str(tmp_path / "saved.qgs"), layer.id()
+    del layer
+    project.addMapLayer(survey(tmp_path / "other.geojson"))
+    assert project.write(saved) and project.read(saved)
+    APP.processEvents()
+    other = next(x for x in project.mapLayers().values() if x.id() != key)
+    heard = []
+    project.mapLayer(key).selectionChanged.connect(lambda *_: heard.append(1))
+    iface.setActiveLayer(project.mapLayer(key))
+    dock = p.api.dashboard
+    dock.toggleViewAction().trigger()
+    settle(dock)
+    dock.click_value("学校")
+    settle(dock)
+    project.mapLayer(key).startEditing()
+    dock.choose_layer(other)
+    settle(dock)
+    assert list(dock._later) == [key]
+    project.mapLayer(key).rollBack()
+    APP.processEvents()
+    assert project.mapLayer(key).subsetString() == "" and dock._later == {}
+    iface.setActiveLayer(other)
+    gc.collect()
+    project.mapLayer(key).selectAll()
+    assert heard == [1]
 
 
 def test_the_time_chart_sets_the_temporal_controller(plugin):
