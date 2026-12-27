@@ -16,11 +16,14 @@ from qgis.PyQt.QtWidgets import (
     QCheckBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
+from ...core import classification
 from ...core.feedback import ErrorReport, context_of, new_ticket_id
+from ...core.tickets.api import TICKET, over_level, raised
 from ...qgis_io.closing import delete_later
 from ..docks import plain_label, plain_tip
 from ..emphasis import STRONG, emphasize
 from ..flow_layout import FlowLayout
+from ..level_fields import LevelFields
 from .files_box import Attached, FilesBox, PasteText, TextDialog, show_file
 from .look import IMPACTS, Chips, link_button, set_ground, tr
 
@@ -84,6 +87,11 @@ class ReportForm(QWidget):
         self.gathered: Optional[Gathered] = None
         self.picture: Optional[Attached] = None
         self.busy = False
+        #: The project it goes to (Home), and whether its tickets have a 機密区分 of their own.
+        self.project: dict[str, Any] = {}
+        self._levels = False
+        #: The 機密区分 chosen by hand ("": none); what goes with it may raise it.
+        self._level = ""
         #: The id of the ticket being written: kept while sending it again, new after it is sent.
         self._id = ""
         self._sought = ""
@@ -115,6 +123,10 @@ class ReportForm(QWidget):
         self.impact = Chips(optional=True)
         self.impact.set_choices([(v, tr(t)) for v, t in IMPACTS])
         rows.addRow(tr("影響"), self.impact)
+        self.level = LevelFields(self, tr("このチケットの区分。表の区分と、付けるキャプチャ・ファイルの区分より下は選択不可"))
+        self.level.changed.connect(self._level_chosen)
+        rows.addRow(tr("機密区分"), self.level.select)
+        rows.addRow(tr("情報の種類"), self.level.checks)
 
         info = QWidget()
         v = QVBoxLayout(info)
@@ -138,6 +150,8 @@ class ReportForm(QWidget):
         self.files = FilesBox()
         self.body.files.connect(self.files.take)
         self.files.refused.connect(self.say)
+        self.files.over = self._over
+        self.files.changed.connect(self._draw_level)
         rows.addRow(tr("付ける情報"), info)
         rows.addRow(tr("添付"), self.files)
 
@@ -167,6 +181,7 @@ class ReportForm(QWidget):
             watched.textChanged.connect(self._begun)
         self.title.editingFinished.connect(self._title_done)
         self._draw_info()
+        self._draw_level()
 
     # ---- what goes with it ---------------------------------------------------------------------------------
 
@@ -201,14 +216,51 @@ class ReportForm(QWidget):
 
     def set_picture(self, taken: Optional[tuple]) -> None:
         self.picture = Attached(*taken) if taken else None
+        self._drop_picture_over()
         if self.picture is None:
             self.picture_row.box.setChecked(False)
         self._draw_picture()
+
+    def _drop_picture_over(self) -> None:
+        """The screen's picture taken off again when its 機密区分 is above the project's; why is told."""
+        why = self._over(self.picture) if self.picture is not None else ""
+        if why:
+            self.picture = None
+            self.say(why)
 
     def _draw_picture(self) -> None:
         on = self.picture is not None and self.picture_row.box.isChecked()
         self.picture_row.look.setEnabled(on)
         self.again.setVisible(on)
+        self._draw_level()
+
+    # ---- 機密区分 ------------------------------------------------------------------------------------------
+
+    def _over(self, item: Attached) -> str:
+        """Why a file may not go with it: its 機密区分 above what the project takes."""
+        why = over_level(self.project, item.marked()) if self._levels else ""
+        return tr("「{n}」は「{v}」のため添付不可。{w}").format(n=item.name, v=classification.own(TICKET, item.marked()), w=why) if why else ""
+
+    def _floor(self) -> str:
+        """The 機密区分 it has without anyone's choosing: the table's, raised by what goes with it."""
+        return classification.kept(TICKET, "", *(f.marked() for f in self._going()))
+
+    def _level_chosen(self) -> None:
+        self._level = self.level.value()
+
+    def _draw_level(self) -> None:
+        """The levels to choose from, as what goes with it leaves them; nothing without `classification` or the column."""
+        shown = self._levels and bool(classification.current())
+        if shown:
+            self.level.fill(self._floor(), self._level, most=self.project.get("maxLevel") or "")
+        for part, on in ((self.level.select, shown), (self.level.checks, shown and bool(self.level.boxes))):
+            part.setVisible(on)
+            self.rows.labelForField(part).setVisible(on)
+
+    def _going(self) -> list[Attached]:
+        """The files that go with it, the screen's picture first."""
+        files = list(self.files.items) if not self.files.isHidden() else []
+        return [self.picture, *files] if self.picture is not None and self.picture_row.on() else files
 
     def context(self) -> dict[str, Any]:
         """What is sent beside the words (`core/feedback.context_of`), the unticked left out."""
@@ -233,13 +285,15 @@ class ReportForm(QWidget):
 
     def _show_picture(self) -> None:
         if self.picture is not None:
-            show_file(self, self.picture.name, self.picture.type, self.picture.data)
+            show_file(self, self.picture.name, self.picture.type, self.picture.data, self.picture.level)
 
     # ---- the project's choices -------------------------------------------------------------------------------
 
     def set_home(self, home: dict[str, Any]) -> None:
-        """The project's kinds (in its order), the largest file; no 影響 when the project hides it."""
+        """The project's kinds (in its order), the largest file, and the highest 機密区分 it takes; no 影響 when the project hides it."""
         project = home.get("feedbackProject") or ""
+        self.project = next((p for p in home.get("projects") or () if p.get("id") == project), {})
+        self._levels = bool(home.get("levels"))
         kinds = [o for o in home.get("options") or () if o.get("project") == project and o.get("type") == "KIND" and o.get("active", True)]
         kinds.sort(key=lambda o: o.get("order") or 0)
         self.kinds.set_choices([(o["id"], o["name"]) for o in kinds])
@@ -253,6 +307,14 @@ class ReportForm(QWidget):
         self.files.setVisible(attachments)
         self.rows.labelForField(self.files).setVisible(attachments)
         self.picture_row.setVisible(attachments)
+        # (Taken before the project was known.)
+        self._drop_picture_over()
+        if self.picture is None:
+            self.picture_row.box.setChecked(False)
+        for item in [f for f in self.files.items if self._over(f)]:
+            self.say(self._over(item))
+            self.files.remove(item)
+        self._draw_picture()
 
     def _choose_kind(self) -> None:
         """不具合 for an error; else the project's first kind."""
@@ -272,10 +334,10 @@ class ReportForm(QWidget):
         self.title.setText(error.title)
         self.title.setCursorPosition(0)
         self._choose_kind()
+        self.say("")
         self.set_picture(picture)
         self.picture_row.box.setChecked(self.picture is not None)
         self._draw_info()
-        self.say("")
         self.show_alike([])
         self._sought = self.title.text()
         self.body.setFocus()
@@ -339,10 +401,9 @@ class ReportForm(QWidget):
                                  "impact": self.impact.value(), "context": context or None, "foundVersion": context.get("version", "")}
         if self.error is not None:
             given.update(errorCode=self.error.code, errorKey=self.error.key)
-        files = list(self.files.items) if not self.files.isHidden() else []
-        if self.picture is not None and self.picture_row.on():
-            files.insert(0, self.picture)
-        return Draft(self._id, {k: v for k, v in given.items() if v not in ("", None)}, tuple(files))
+        if self._levels:  # ("": the table's)
+            given["level"] = raised("", self.level.value())
+        return Draft(self._id, {k: v for k, v in given.items() if v not in ("", None)}, tuple(self._going()))
 
     def send(self) -> bool:
         if self.busy:
@@ -366,7 +427,7 @@ class ReportForm(QWidget):
         self.busy = on
         self.send_button.setEnabled(not on)
         self.send_button.setText(tr("送信中…") if on else tr("送信"))
-        for part in (self.kinds, self.title, self.body, self.impact, self.files, self.clear_button, self.alike):
+        for part in (self.kinds, self.title, self.body, self.impact, self.files, self.clear_button, self.alike, self.level.select, self.level.checks):
             part.setEnabled(not on)
 
     def say(self, text: str) -> None:
@@ -381,6 +442,7 @@ class ReportForm(QWidget):
         self.title.clear()
         self.body.clear()
         self.impact.set_value("")
+        self._level = ""
         self.files.clear()
         self.picture = None
         self.picture_row.box.setChecked(False)

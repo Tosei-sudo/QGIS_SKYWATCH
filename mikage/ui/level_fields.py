@@ -36,17 +36,20 @@ class LevelFields(QObject):
         self._opened = ""
         self._filling = False
 
-    def fill(self, floor: str, own: str = "", categories: bool = True) -> None:
+    def fill(self, floor: str, own: str = "", categories: bool = True, most: str = "") -> None:
         """
         The levels from `floor` (the 区分 it has by itself) up and the kinds of information, `own` (what it has now) chosen;
-        `categories`: the store keeps them.
+        `categories`: the store keeps them; `most`: the highest level that may be chosen ("": any).
         """
         s = classification.current()
         least = s.named(floor)
         now = classification.highest([least, s.named(own)])
         self._filling = True
         self.select.clear()
+        top = s.find(most)
         for v in s.levels[least.rank if least is not None else 0:]:
+            if top is not None and v.rank > max(top.rank, now.rank if now is not None else 0):
+                break
             self.select.addItem(v.name, v.value)
             self.select.setItemData(self.select.count() - 1, plain_tip(classification.Marking(v).line), Qt.ItemDataRole.ToolTipRole)
         self.select.setCurrentIndex(max(0, self.select.findData(now.level.value) if now is not None else 0))

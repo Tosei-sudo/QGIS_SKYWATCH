@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
+from .. import classification
 from ..dashboard_text import ID_LETTERS, same_user
 from .people import People
 from .templates import DONE
@@ -19,6 +20,8 @@ from .templates import DONE
 JST = timezone(timedelta(hours=9))
 MINUTE, HOUR, DAY = 60_000, 3_600_000, 86_400_000
 
+#: The table whose 機密区分 a ticket without one of its own has (core/classification).
+TICKET = "TBL_TICKET"
 PRIORITIES = ("URGENT", "HIGH", "MIDDLE", "LOW")
 PRIORITY_NAMES = {"URGENT": "緊急", "HIGH": "高", "MIDDLE": "中", "LOW": "低"}
 IMPACT_NAMES = {"STOP": "仕事が止まる", "HARD": "不便", "MINOR": "気になる程度"}
@@ -27,7 +30,7 @@ FIELD_NAMES = {
     "title": "題名", "body": "内容", "kind": "種類", "state": "状態", "priority": "優先度", "impact": "影響", "assignee": "担当", "part": "部品",
     "labels": "ラベル", "start": "開始", "due": "期限", "foundVersion": "発生バージョン", "fixedVersion": "修正バージョン", "parent": "親のチケット",
     "sprint": "スプリント", "release": "リリース", "estimate": "見積もり", "spent": "作業時間", "rank": "並び順", "project": "プロジェクト", "approval": "承認",
-    "custom": "独自の項目", "file": "添付", "link": "つながり",
+    "level": "機密区分", "custom": "独自の項目", "file": "添付", "link": "つながり",
 }
 
 
@@ -220,6 +223,33 @@ def approvals_needed(setting: Any) -> int:
     return max(1, min(20, count)) if isinstance(count, int) and not isinstance(count, bool) else 1
 
 
+# ---- 機密区分 ----------------------------------------------------------------------------------------
+
+
+def raised(own: str, *others: str) -> str:
+    """A ticket's 機密区分 (`own`, "": the table's) with `others` laid on it; `own` as it is when they add nothing."""
+    c = classification.current()
+    names = [n for n in others if n]
+    return own if c.of_item(TICKET, own, *names) == c.of_item(TICKET, own) else classification.kept(TICKET, own, *names)
+
+
+def over_level(project: Mapping[str, Any], level: str) -> str:
+    """
+    Why a ticket (or a file) of this 機密区分 is too high for the project (its 上限 `maxLevel`; tsudo 2026-12-27 「プロジェクト
+    ごとに最大の機密区分を入れましょう」), "" when it is not. Its kinds of information are free.
+    """
+    most, s = project.get("maxLevel") or "", classification.current()
+    if not most or not s:
+        return ""
+    top, own, least = s.find(most), s.of_item(TICKET, level), s.of_table(TICKET)
+    if top is None:
+        return f"「{project['name']}」の機密区分の上限「{most}」が設定ファイルの一覧になし（プロジェクトの設定で選び直す）"
+    # (What every ticket has by its table is never too high: the settings file may say so after the project did.)
+    if own is None or own.rank <= max(top.rank, least.rank if least is not None else 0):
+        return ""
+    return f"「{project['name']}」で扱える機密区分は「{top.name}」まで"
+
+
 # ---- 自動化 ------------------------------------------------------------------------------------------
 
 
@@ -276,7 +306,7 @@ def effects(rules: Sequence[tuple[str, Any]], events: Sequence[str], ticket: Map
                 if field.startswith("custom:"):
                     now["custom"][field[7:]] = value
                     out.set.setdefault("custom", {})[field[7:]] = value
-                elif field in FIELD_NAMES and field not in ("rank", "spent", "approval", "project", "file", "link", "custom"):
+                elif field in FIELD_NAMES and field not in ("rank", "spent", "approval", "project", "level", "file", "link", "custom"):
                     now[field] = out.set[field] = value
             elif do == "label" and str(value or "").strip():
                 label = str(value).strip()
@@ -348,6 +378,8 @@ class Words:
     tickets: Mapping[str, str]
 
     def said(self, field: str, value: Any) -> str:
+        if field == "level":  # (none of its own: the table's)
+            return classification.own(TICKET, value or "")
         if value in (None, "", []):
             return ""
         if field in ("kind", "state", "part"):

@@ -24,6 +24,7 @@ from collections import Counter, defaultdict
 from typing import Any, Callable, Iterable, Mapping, Optional, Protocol, Sequence
 from urllib.parse import quote as url_quote
 
+from .. import classification
 from ..dashboard_text import asked_id, layout_text, new_id, same_user, text_of
 from ..esri import EsriClient, EsriError, UnreachableError, contains, quote
 from ..sql import timestamp
@@ -49,7 +50,7 @@ HEADS = {"projects": "TP-", "options": "TO-", "url": "TK-", "comments": "TC-", "
 ONE_EACH = frozenset({"SLA", "FLOW", "FIELD", "APPROVAL"})
 SETTING_TYPES = ONE_EACH | {"RULE", "TEMPLATE", "REPEAT", "SEARCH"}
 #: What the reporter may put right in their own ticket (until it is finished), and who may only make one may set.
-REPORTERS = frozenset({"title", "body", "impact"})
+REPORTERS = frozenset({"title", "body", "impact", "level"})
 MAKERS = REPORTERS | {"kind", "priority", "part", "labels", "start", "due", "foundVersion", "parent", "custom", "context", "errorCode", "errorKey"}
 SETTABLE = MAKERS | {"state", "assignee", "fixedVersion", "sprint", "release", "estimate", "rank", "project"}
 ONLY_NEW = frozenset({"context", "errorCode", "errorKey"})
@@ -175,6 +176,10 @@ class TicketDesk:
         if url not in self.written:
             self.written.append(url)
 
+    def _note(self, text: str) -> None:
+        if text not in self.notes:
+            self.notes.append(text)
+
     def _answer(self, **values: Any) -> dict[str, Any]:
         return {**values, "wrote": list(self.written), **({"note": "。".join(self.notes)} if self.notes else {})}
 
@@ -291,7 +296,8 @@ class TicketDesk:
             "settings": [s for s in board.settings.values() if s["type"] != "SEARCH" or s["shared"] or same_user(s["owner"], self.user)],
             "templates": [{"id": t.id, "name": t.name, "about": t.about, "options": _template_options(t)} for t in TEMPLATES],
             "feedbackProject": self.settings.feedback_project if self.settings.feedback_project in board.projects else "",
-            "attachments": self.files is not None and self.tables.attachments, "fileMax": FILE_MAX,
+            "attachments": self.files is not None and self.tables.attachments, "fileMax": FILE_MAX, "levels": self._keeps_level(),
+            "maxLevels": self._keeps_level() and self.tables["projects"].has("maxLevel"),
         }
 
     def _listed(self, board: Board, where: str) -> tuple[list[dict], list[str], bool]:
@@ -455,6 +461,10 @@ class TicketDesk:
                 out[role] = context if len(json.dumps(context, ensure_ascii=False)) <= 60_000 else {k: v for k, v in context.items() if k not in ("log", "detail")}
             elif role == "project":
                 out[role] = id_of(value)
+            elif role == "level":
+                if self._keeps_level():
+                    level = _text(value, 400)
+                    out[role] = classification.kept(rules.TICKET, level) if level else ""
             else:
                 out[role] = _text(value, self.tables["url"].room(role, 64))
         if out.get("start") and out.get("due") and out["start"] > out["due"]:
@@ -514,6 +524,29 @@ class TicketDesk:
         if len(layout_text(out, True)) > self.tables["url"].room("custom", 20000):
             raise TicketError("独自の項目の文が長すぎ")
         return out
+
+    # ---- 機密区分 -------------------------------------------------------------------------------------------
+
+    def _keeps_level(self) -> bool:
+        """Whether a ticket has a 機密区分 of its own: the settings file's `classification`, and the table's column."""
+        return bool(classification.current()) and self.tables["url"].has("securityLevel")
+
+    def _kept_level(self, own: str, parent: str, oid: Optional[int] = None) -> str:
+        """`own`, never below the 親チケット's nor (`oid`: the ticket's row) what the marks before its files' names say."""
+        if not self._keeps_level():
+            return own
+        under = [p["level"] for p in self.tables.found("url", "id", [parent], ("id", "level"))] if parent else []
+        if oid is not None and self.files is not None and self.tables.attachments:
+            under += [m.value for f in self._files(oid) if (m := classification.current().of_mark(f["name"])) is not None]
+        return rules.raised(own, *under)
+
+    def _over(self, project: Mapping[str, Any], level: str) -> str:
+        return rules.over_level(project, level) if self._keeps_level() else ""
+
+    def _within(self, project: Mapping[str, Any], level: str) -> None:
+        why = self._over(project, level)
+        if why:
+            raise TicketError(f"{why}。このチケットは「{classification.own(rules.TICKET, level)}」")
 
     # ---- a ticket made ---------------------------------------------------------------------------------
 
@@ -576,6 +609,8 @@ class TicketDesk:
             lacking = rules.missing(board.setting(p, "FIELD"), values["state"], values, new=True)
             if lacking:
                 raise TicketError(f"入力が必要: {'・'.join(lacking)}")
+        values["level"] = self._kept_level(values.get("level") or "", values.get("parent") or "")
+        self._within(project, values["level"])
         state = board.options[values["state"]]
         response, resolve = rules.dues(board.setting(p, "SLA"), values["priority"], now)
         approval = board.setting(p, "APPROVAL")
@@ -707,6 +742,14 @@ class TicketDesk:
         new = {**values, **self._clean(board, project, {k: v for k, v in given.items() if k != "project"}, base)}
         if moved:
             new["project"] = project
+        if "level" in new or new.get("parent"):
+            asked = new.get("level", ticket.get("level") or "")
+            new["level"] = self._kept_level(asked, new.get("parent", ticket.get("parent")) or "", ticket["oid"] if "level" in new else None)
+            if "level" in given and new["level"] != asked:
+                self._note(f"機密区分は「{classification.own(rules.TICKET, new['level'])}」（親チケット・添付の区分より下は選択不可）")
+        was, level = ticket.get("level") or "", new.get("level", ticket.get("level") or "")
+        if moved or rules.raised(was, level) != was:
+            self._within(board.projects[project], level)
         changed = {k: v for k, v in new.items() if (v if v not in ("", []) else None) != (ticket.get(k) if ticket.get(k) not in ("", []) else None)}
         self._refuse(access, ticket, changed)
         if "start" in changed or "due" in changed:
@@ -967,15 +1010,31 @@ class TicketDesk:
                 raise TicketError("ファイルの中身が読み込み不可") from None
         if not data or len(data) > FILE_MAX:
             raise TicketError(f"添付は 1 ファイル {FILE_MAX // 1024 // 1024} MB まで" if data else "空のファイルは添付不可")
+        # (A ticket is never below its files: the mark before the name, and what QGIS's dock says of its picture of the screen.)
+        was = level = ticket.get("level") or ""
+        if self._keeps_level():
+            mark = classification.current().of_mark(name)
+            own = rules.raised("", mark.value if mark is not None else "", _text(body.get("level"), 400))
+            level = rules.raised(was, own)
+            why = self._over(board.projects.get(ticket["project"], {}), own) if level != was else ""
+            if why:
+                raise TicketError(f"「{name}」は「{classification.own(rules.TICKET, own)}」のため添付不可。{why}")
         answer = _dict(files.post(f"{self.tables.url('url')}/{ticket['oid']}/addAttachment", name, data).get("addAttachmentResult"))
         if not answer.get("success") or _when(answer.get("objectId")) is None:
             why = text_of(_dict(answer.get("error")).get("description"))
             raise TicketError(f"「{name}」の添付をサーバーが拒否{f': {why}' if why else '（サービスで許可していない種類のファイルなど）'}")
         file, now = int(answer["objectId"]), self.now()
-        self._write("url", updates=[(ticket["oid"], {"activityAt": now})])
+        values: dict[str, Any] = {"activityAt": now}
+        records = [{"ticket": ticket["id"], "project": ticket["project"], "action": "ATTACH", "actor": self.user, "at": now,
+                    "changes": [{"field": "file", "label": "添付", "to": file, "toText": name}]}]
+        if level != was:
+            values |= {"level": level, "revision": ticket["revision"] + 1}
+            records.append({"ticket": ticket["id"], "project": ticket["project"], "action": "AUTO", "actor": self.user, "at": now, "note": "添付の区分",
+                            "changes": self._items(board, ticket["project"], ticket, {"level": level}, self._words(board), ticket["revision"] + 1)})
+            self._note(f"添付に合わせて、機密区分を「{classification.own(rules.TICKET, level)}」に変更")
+        self._write("url", updates=[(ticket["oid"], values)])
         self._own()[ticket["id"]] = now
-        self._record([{"ticket": ticket["id"], "project": ticket["project"], "action": "ATTACH", "actor": self.user, "at": now,
-                       "changes": [{"field": "file", "label": "添付", "to": file, "toText": name}]}])
+        self._record(records)
         found = next((f for f in self._files(ticket["oid"]) if f["id"] == file), {"id": file, "name": name, "type": "", "size": len(data)})
         return self._answer(file=found)
 
@@ -1190,6 +1249,8 @@ class TicketDesk:
             if old is not None and revision is not None and revision < old["revision"]:
                 raise TicketError("ほかの人がプロジェクトの設定を保存済み（最新を取得して、もう一度変更）")
             values = self._project_values(given, old)
+            if old is not None and values.get("maxLevel") and values["maxLevel"] != old["maxLevel"]:
+                self._roomy({**old, **values})
             if old is None:
                 i = asked_id(body.get("newId"), HEADS["projects"]) or new_id(HEADS["projects"])
                 if i in board.projects:  # (made already: its answer was lost)
@@ -1237,6 +1298,12 @@ class TicketDesk:
                     raise TicketError("チームか人が多すぎ")
             elif role == "viewMode":
                 out[role] = "MEMBERS" if value == "MEMBERS" else "ALL"
+            elif role == "maxLevel":
+                if self._keeps_level() and self.tables["projects"].has("maxLevel"):
+                    most = classification.current().find(value) if _text(value, 400) else None
+                    if _text(value, 400) and most is None:
+                        raise TicketError(f"機密区分の上限「{_text(value, 64)}」が設定ファイルの一覧になし")
+                    out[role] = classification.split(classification.kept(rules.TICKET, most.value))[0] if most is not None else ""
             elif role == "order":
                 out[role] = _amount(value) or 0
         if not (out.get("name") or old and "name" not in out):
@@ -1246,6 +1313,15 @@ class TicketDesk:
             if not merged[flag] and not merged.get(teams):
                 raise TicketError(f"「{said}」のチームを選ぶ（全員にするなら「全員」）")
         return out
+
+    def _roomy(self, project: Mapping[str, Any]) -> None:
+        """Refuses a 上限 of 機密区分 that tickets of the project are above already."""
+        t = self.tables
+        rows = t.rows("url", t.equals("url", "project", project["id"]), ("id", "no", "level"), 100_000)
+        over = [r["no"] for r in unique(rows) if self._over(project, r["level"])]
+        if over:
+            some = "・".join(over[:5]) + (" など" if len(over) > 5 else "")
+            raise TicketError(f"機密区分の上限を超えるチケットが {len(over)} 件（{some}）。先にチケットの区分を下げるか、ほかのプロジェクトへ移す")
 
     def _options(self, board: Board, project: str, given: Sequence[Any], moves: Mapping[str, str]) -> tuple[list[dict], list[tuple[int, dict]], list[int]]:
         """(adds, updates, deletes) that make the project's choices `given`; one used by tickets is stopped rather than deleted."""

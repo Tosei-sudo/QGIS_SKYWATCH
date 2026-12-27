@@ -17,8 +17,9 @@ from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ...core import edit_stamp, time_display
+from ...core import classification, edit_stamp, time_display
 from ...core.feedback import ErrorReport
+from ...core.tickets.api import raised
 from ...qgis_io import tickets_io
 from ...qgis_io.tasks import run_task
 from ..docks import PluginDock, plain_label, plain_tip
@@ -167,10 +168,17 @@ class TicketDock(PluginDock):
         self.timer.start()
         self.form.refresh_info()
         self.refresh()
+        self._hold()
 
     def hideEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         super().hideEvent(event)
         self.timer.stop()
+        self._hold()
+
+    def _hold(self) -> None:
+        """The screen's 機密区分 raised by the reports shown (core/classification)."""
+        shown = [self.view.whole["ticket"]] if self.shown_id and self.view.whole else self.rows if not self.shown_id else []
+        classification.hold("チケット", {r.get("level") or "" for r in shown} if self.isVisible() else ())
 
     def _poll(self) -> None:
         if QApplication.applicationState() == Qt.ApplicationState.ApplicationActive:
@@ -250,7 +258,10 @@ class TicketDock(PluginDock):
                 if c == 0:
                     item.setData(Qt.ItemDataRole.UserRole, row["id"])
                 elif c == 1:
-                    item.setToolTip(plain_tip(text))
+                    # (Marked when it is above the others: 【極秘】.)
+                    level = classification.current().named(row.get("level")) if raised("", row.get("level") or "") else None
+                    item.setText(f"{level.mark}{text}" if level is not None else text)
+                    item.setToolTip(plain_tip(f"{text}\n{tr('機密区分')}: {level.name}" if level is not None else text))
                 elif c == 2:
                     item.setData(STATE_COLOUR, state.get("color") or "gray")
                 if row.get("unread"):
@@ -269,6 +280,7 @@ class TicketDock(PluginDock):
         else:
             said = self._nowhere() or tr("報告なし。送ったものの状態と返信がここに出る")
         self.status.setText(said)
+        self._hold()
 
     def zone_changed(self) -> None:
         super().zone_changed()
@@ -285,6 +297,7 @@ class TicketDock(PluginDock):
         self.shown_id = ""
         self.view.hide()
         self.front.show()
+        self._hold()
 
     def open_ticket(self, ticket: str) -> None:
         """A ticket shown in the form's place (its id), and read by the person then."""
@@ -314,6 +327,7 @@ class TicketDock(PluginDock):
             if self.shown_id == ticket:
                 self.shown_id = whole["ticket"]["id"]
                 self.view.show_whole(whole, self.person, self.option, bool(self.home.get("attachments", True)))
+                self._hold()
             self.read_one(whole["ticket"]["id"])
 
         def failed(message: str) -> None:
@@ -326,11 +340,13 @@ class TicketDock(PluginDock):
     def _open_file(self, ticket: str, file: dict) -> None:
         self.view.say(tr("{n} を読み込み中…").format(n=file["name"]))
 
+        level = (self.view.whole or {}).get("ticket", {}).get("level") or ""
+
         def done(answer) -> None:
             import base64
 
             self.view.say("")
-            show_file(self.view, answer.get("name") or file["name"], answer.get("type") or file.get("type") or "", base64.b64decode(answer["data"]))
+            show_file(self.view, answer.get("name") or file["name"], answer.get("type") or file.get("type") or "", base64.b64decode(answer["data"]), level)
 
         self._run(tr("添付ファイルの読み込み"), lambda desk, _t: desk.file({"ticket": ticket, "id": file["id"]}), done,
                   lambda m: self.view.say(tr("添付ファイルの読み込みに失敗: {m}").format(m=m)))
@@ -452,6 +468,7 @@ class TicketDock(PluginDock):
     def close_down(self) -> None:
         self._closed = True
         self.timer.stop()
+        classification.hold("チケット", ())
         for task in list(self._tasks):
             try:
                 task.cancel()
@@ -466,7 +483,7 @@ def _newest_first(rows) -> list[dict[str, Any]]:
 
 
 def _file_of(ticket: str, f) -> dict[str, Any]:
-    return {"ticket": ticket, "name": f.name, "bytes": f.data}
+    return {"ticket": ticket, "name": f.name, "bytes": f.data, "level": f.level}
 
 
 def _with_note(text: str, answer: dict[str, Any]) -> str:

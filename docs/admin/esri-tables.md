@@ -1691,6 +1691,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `VIEW_MODE` | 見られる人 | `String(16)` | `ALL` 全員が見られる・`MEMBERS` 進める人と、作った本人・担当・ウォッチしている人だけ | `viewMode` |
 | `MANAGER_USERS` | 管理者 | `String(4000)` | プロジェクトの設定を変えられる人のユーザー名のカンマ区切り。作った人が最初に入る | `managers` |
 | `OWNER_USER` | 作成者 | `String(255)` | プロジェクトを作った人のユーザー名 | `owner` |
+| `SECURITY_LEVEL_MAX` | 機密区分の上限 | `String(64)` | このプロジェクトのチケットに付けられるいちばん高い機密区分（`classification` の `levels` の符号。符号のない区分は名前）。これを超えるチケットの登録・変更・移動と、添付は断る。空なら上限なし。無くても動く | `maxLevel` |
 | `ARCHIVED` | 終了 | `SmallInteger` | 1: 終了（一覧から隠し、チケットを足せない） | `archived` |
 | `SORT_ORDER` | 順番 | `Integer` | 一覧の順番 | `order` |
 | `REVISION` | 版 | `Integer` | 保存のたびに 1 増える。同時の編集を見つけるのに使う | `revision` |
@@ -1757,6 +1758,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `CUSTOM_VALUES` | 独自の項目 | `String(20000)` | プロジェクトの独自の項目の JSON（項目の ID → 値） | `custom` |
 | `ACTIVITY_AT` | 最後の動き | `Date` | 最後に変えた・コメントした日時 | `activityAt` |
 | `REVISION` | 版 | `Integer` | 保存のたびに 1 増える。同時の編集を見つけるのに使う | `revision` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | チケットの機密区分（`classification` の `levels` の[符号](operations.md#区分の符号と日本語英語の名前)。符号のない区分は名前。[1 件ごとの機密区分](operations.md#1-件ごとの機密区分)）。登録する人・進める人が選ぶ。空ならこの表の区分。無くても動く | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | チケットの情報の種類（`categories` の符号。符号のない種類は名前。`,` 区切り）。無くても動く | `securityCategory` |
 
 ### `TBL_TICKET_COMMENT`（チケットのコメント）
 

@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence
 
+from .. import classification
 from ..esri import quote
 from ..sql import timestamp
 from . import rules
@@ -195,7 +196,7 @@ def brief(desk: "TicketDesk", whole: Mapping[str, Any]) -> dict[str, str]:
     for label, value in (("プロジェクト", words.said("project", r["project"])), ("種類", words.said("kind", r["kind"])), ("優先度", words.said("priority", r["priority"])),
                          ("影響", words.said("impact", r["impact"])), ("部品", words.said("part", r["part"])), ("期限", words.said("due", r["due"])),
                          ("発生バージョン", r["foundVersion"] or context.get("version") or ""), ("QGIS", context.get("qgis") or ""), ("OS", context.get("os") or ""),
-                         ("エラー", r["errorCode"]), ("同じ連絡の件数", str(r["sameCount"]) if (r["sameCount"] or 0) > 1 else ""),
+                         ("エラー", r["errorCode"]), ("機密区分", classification.own("TBL_TICKET", r["level"])), ("同じ連絡の件数", str(r["sameCount"]) if (r["sameCount"] or 0) > 1 else ""),
                          ("報告", f"{people.name(r['reporter'])}（{rules.date_text(r['reportedAt'])}）")):
         if value:
             lines.append(f"- {label}: {value}")
@@ -222,7 +223,8 @@ def brief(desk: "TicketDesk", whole: Mapping[str, Any]) -> dict[str, str]:
         lines += [f"- 子: {c['no']} {c['title']}" for c in whole["children"]] + [""]
     if whole["files"]:
         lines += ["## 添付", "", *(f"- {x['name']}" for x in whole["files"]), ""]
-    return {"name": _file(f"{r['no']}_{r['title']}.md"), "text": "\n".join(lines).rstrip() + "\n"}
+    others = [x["ticket"]["level"] for x in near] + [c["level"] for c in whole["children"]]
+    return {"name": _file(f"{r['no']}_{r['title']}.md"), "text": "\n".join(lines).rstrip() + "\n", "level": classification.highest_value([r["level"], *others])}
 
 
 def release_notes(desk: "TicketDesk", plan: str) -> dict[str, str]:
@@ -244,7 +246,7 @@ def release_notes(desk: "TicketDesk", plan: str) -> dict[str, str]:
             lines += [f"## {name}", "", *(f"- {r['title']}（{r['no']}）" for r in sorted(own, key=lambda r: r["no"])), ""]
     if not rows:
         lines += ["完了したチケットなし", ""]
-    return {"name": _file(f"{p['name']}.md"), "text": "\n".join(lines).rstrip() + "\n"}
+    return {"name": _file(f"{p['name']}.md"), "text": "\n".join(lines).rstrip() + "\n", "level": classification.highest_value(r["level"] for r in rows)}
 
 
 __all__ = ["brief", "burndown", "release_notes", "report"]

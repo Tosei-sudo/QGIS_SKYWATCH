@@ -24,13 +24,14 @@ DEFAULT_TICKET_FIELDS = {
     "spent": "SPENT_HOURS", "rank": "RANK_ORDER", "responseDue": "RESPONSE_DUE_AT", "respondedAt": "RESPONDED_AT", "resolveDue": "RESOLVE_DUE_AT",
     "closedAt": "CLOSED_AT", "pausedAt": "PAUSED_AT", "pausedMinutes": "PAUSED_MIN", "approval": "APPROVAL_STATE", "errorCode": "ERROR_CODE",
     "errorKey": "ERROR_KEY", "sameCount": "SAME_COUNT", "context": "CONTEXT_INFO", "custom": "CUSTOM_VALUES", "activityAt": "ACTIVITY_AT",
-    "revision": "REVISION",
+    "revision": "REVISION", "securityLevel": "SECURITY_LEVEL", "securityCategory": "SECURITY_CATEGORY",
 }
 #: The attributes of TBL_TICKET_PROJECT by role.
 DEFAULT_PROJECT_FIELDS = {
     "id": "PROJECT_ID", "name": "PROJECT_NAME", "description": "DESCRIPTION", "color": "COLOR_CODE", "template": "TEMPLATE_KIND",
     "createAll": "CREATE_ALL", "createTeams": "CREATE_TEAM_IDS", "workAll": "WORK_ALL", "workTeams": "WORK_TEAM_IDS", "viewMode": "VIEW_MODE",
-    "managers": "MANAGER_USERS", "owner": "OWNER_USER", "archived": "ARCHIVED", "order": "SORT_ORDER", "revision": "REVISION",
+    "managers": "MANAGER_USERS", "owner": "OWNER_USER", "maxLevel": "SECURITY_LEVEL_MAX", "archived": "ARCHIVED", "order": "SORT_ORDER",
+    "revision": "REVISION",
 }
 #: The attributes of TBL_TICKET_OPTION by role.
 DEFAULT_OPTION_FIELDS = {

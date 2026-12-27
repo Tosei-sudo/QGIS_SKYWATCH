@@ -13,6 +13,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
+from mikage.core import classification
 from mikage.core.analysis_server import PlainRowFiles, _ask_directly
 from mikage.core.config import load_jsonc, parse_config
 from mikage.core.dash_inputs import Inputs
@@ -506,6 +507,132 @@ def test_an_error_reported_twice_is_one_ticket(world):
 
 
 # ---- the addresses ---------------------------------------------------------------------------------------------
+
+
+# ---- 機密区分 ------------------------------------------------------------------------------------------
+
+LEVELS = {"levels": [{"name": "公開", "code": "1"}, {"name": "秘密", "mark": "【秘】", "code": "2"}, {"name": "極秘", "mark": "【極秘】", "code": "3"}],
+          "categories": [{"name": "営業情報", "mark": "営業", "code": "B"}, {"name": "技術情報", "code": "T"}], "default": "秘密"}
+
+
+@pytest.fixture
+def levels():
+    config, problems = parse_config({"classification": LEVELS})
+    assert problems == []
+    classification.use(config.classification)
+    yield config.classification
+    classification.use(None)
+
+
+def test_a_ticket_has_its_own_level_never_below_its_tables(world, levels):
+    p = world.project()
+    assert world.desk().home()["levels"]
+    plain = world.make(p)
+    assert plain["level"] == ""  # (its table's)
+    assert world.make(p, level="公開")["level"] == "2"
+    ticket = world.make(p, level="極秘//技術情報")
+    assert ticket["level"] == "3//T"
+    # The one who reported it lowers it again, as far as the table's; the record says both by their names.
+    reporter = world.desk("tester")
+    lowered = reporter.save({"id": ticket["id"], "revision": ticket["revision"], "set": {"level": "2"}})
+    assert lowered["ticket"]["level"] == "2" and "note" not in lowered
+    raised = world.desk("someone").save({"id": plain["id"], "revision": plain["revision"], "set": {"level": "3"}})["ticket"]
+    whole = world.desk().ticket({"id": raised["id"]})
+    assert [(c["label"], c["from"], c["to"]) for c in whole["changes"][-1]["changes"]] == [("機密区分", "秘密", "極秘")]
+    # The list has it too, and so do the texts handed on.
+    assert {r["id"]: r["level"] for r in world.desk().list()["rows"]}[plain["id"]] == "3"
+    text = world.desk().brief({"ticket": plain["id"]})
+    assert "- 機密区分: 極秘" in text["text"] and text["level"] == "3"
+
+
+def test_a_sub_ticket_takes_its_parents_level(world, levels):
+    p = world.project()
+    parent = world.make(p, level="3//B")
+    child = world.make(p, parent=parent["id"])
+    assert child["level"] == "3//B"
+    alone = world.make(p, level="2//T")
+    moved = world.desk().save({"id": alone["id"], "set": {"parent": parent["id"]}})["ticket"]
+    assert moved["level"] == "3//B,T"
+    below = world.desk().save({"id": child["id"], "set": {"level": "2"}})
+    assert below["ticket"]["level"] == "3//B" and "親チケット・添付の区分より下は選択不可" in below["note"]
+    # What is raised later on the parent stays the parent's: the sub-ticket is as it was.
+    world.desk().save({"id": parent["id"], "set": {"level": "3//B,T"}})
+    assert world.desk().ticket({"id": child["id"]})["ticket"]["level"] == "3//B"
+
+
+def test_a_file_raises_its_ticket(world, levels):
+    p = world.project()
+    ticket = world.make(p)
+    data = base64.b64encode(b"x").decode()
+    plain = world.desk().attach({"ticket": ticket["id"], "name": "【秘】一覧.csv", "data": data})
+    assert "note" not in plain and world.desk().ticket({"id": ticket["id"]})["ticket"]["level"] == ""
+    marked = world.desk().attach({"ticket": ticket["id"], "name": "【極秘・営業】画面.png", "data": data})
+    assert marked["note"] == "添付に合わせて、機密区分を「極秘・営業情報」に変更"
+    whole = world.desk().ticket({"id": ticket["id"]})
+    assert whole["ticket"]["level"] == "3//B"
+    assert [(c["action"], c["note"]) for c in whole["changes"]][-2:] == [("ATTACH", ""), ("AUTO", "添付の区分")]
+    # Not below it while the file is there; what QGIS's dock says of its picture counts without a mark.
+    assert world.desk().save({"id": ticket["id"], "set": {"level": "2"}})["ticket"]["level"] == "3//B"
+    world.desk().detach({"ticket": ticket["id"], "id": marked["file"]["id"]})
+    assert world.desk().save({"id": ticket["id"], "set": {"level": ""}})["ticket"]["level"] == ""
+    world.desk().attach({"ticket": ticket["id"], "name": "画面.png", "bytes": b"x", "level": "3"})
+    assert world.desk().ticket({"id": ticket["id"]})["ticket"]["level"] == "3"
+
+
+def test_a_project_keeps_its_tickets_to_a_level(world, levels):
+    p = world.project()
+    desk = world.desk()
+    assert desk.home()["maxLevels"] and {x["id"]: x["maxLevel"] for x in desk.home()["projects"]}[p] == ""
+    high = world.make(p, level="3")
+
+    def most(value):
+        now = next(x for x in world.desk().home()["projects"] if x["id"] == p)
+        return world.desk("owner").project_save({"id": p, "revision": now["revision"], "set": {"maxLevel": value}})["project"]["maxLevel"]
+
+    # Not below what is in it, nor a level nobody knows.
+    with pytest.raises(TicketError, match=f"上限を超えるチケットが 1 件（{high['no']}）"):
+        most("秘密")
+    with pytest.raises(TicketError, match="一覧になし"):
+        most("社外秘")
+    world.desk().save({"id": high["id"], "set": {"level": ""}})
+    assert most("秘密") == "2" and most("公開") == "2"  # (never below the table's)
+    # Not made, raised, nor by a sub-ticket's parent; the kinds of information are free.
+    with pytest.raises(TicketError, match="扱える機密区分は「秘密」まで。このチケットは「極秘」"):
+        world.make(p, level="3")
+    with pytest.raises(TicketError, match="扱える機密区分は「秘密」まで"):
+        world.desk().save({"id": high["id"], "set": {"level": "3"}})
+    assert world.make(p, level="2//B")["level"] == "2//B"
+    # A file above it is not sent.
+    with pytest.raises(TicketError, match="「【極秘】画面.png」は「極秘」のため添付不可"):
+        world.desk().attach({"ticket": high["id"], "name": "【極秘】画面.png", "bytes": b"x"})
+    with pytest.raises(TicketError, match="添付不可"):
+        world.desk().attach({"ticket": high["id"], "name": "画面.png", "bytes": b"x", "level": "3"})
+    assert world.desk().ticket({"id": high["id"]})["files"] == []
+    world.desk().attach({"ticket": high["id"], "name": "【秘・営業】画面.png", "bytes": b"x"})
+    # Nor moved in from a project without it.
+    other = world.project(name="別のプロジェクト")
+    ticket = world.make(other, level="3")
+    with pytest.raises(TicketError, match="扱える機密区分は「秘密」まで"):
+        world.desk().save({"id": ticket["id"], "set": {"project": p}})
+    # None again takes any.
+    assert most("") == "" and world.make(p, level="3")["level"] == "3"
+
+
+def test_without_classification_a_level_is_left_as_it_is(world, levels):
+    p = world.project()
+    ticket = world.make(p, level="3")
+    classification.use(None)
+    assert not world.desk().home()["levels"]
+    world.desk().attach({"ticket": ticket["id"], "name": "【極秘】画面.png", "bytes": b"x"})
+    changed = world.desk().save({"id": ticket["id"], "set": {"title": "別の題名", "level": ""}})["ticket"]
+    assert changed["title"] == "別の題名" and changed["level"] == "3"
+
+
+def test_a_files_mark_is_read_back(levels):
+    for value in ("2", "3//B", "3//B,T"):
+        marking = levels.named(value)
+        assert levels.of_mark(classification.file_name("図.png", marking)) == marking
+    assert levels.of_mark("秘密の図.png") is None and levels.of_mark("図【極秘】.png") is None
 
 
 def test_the_addresses(world):

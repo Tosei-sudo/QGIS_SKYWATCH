@@ -166,6 +166,15 @@ class Category(_Entry):
     en: str = ""
 
 
+def _parts_of(mark: str) -> tuple[str, str]:
+    """A level's mark before and after its kinds of information (【秘 and 】)."""
+    end = len(mark)
+    while end and not mark[end - 1].isalnum():
+        end -= 1
+    end = end or len(mark)
+    return mark[:end], mark[end:]
+
+
 def _in_order(categories: Iterable[Category]) -> tuple[Category, ...]:
     """In the settings' order, those not in the list after them."""
     return tuple(sorted(categories, key=lambda c: (c.rank, _key(c.name))))
@@ -208,14 +217,8 @@ class Marking:
     @property
     def mark(self) -> str:
         """Before a file's name and a text's first line: the level's, the kinds of information inside its bracket (【秘・営業・技術】)."""
-        mark = self.level.mark
-        if not mark or not self.categories:
-            return mark
-        end = len(mark)
-        while end and not mark[end - 1].isalnum():
-            end -= 1
-        end = end or len(mark)
-        return mark[:end] + "".join(f"・{c.mark or c.name}" for c in self.categories) + mark[end:]
+        head, tail = _parts_of(self.level.mark)
+        return head + "".join(f"・{c.mark or c.name}" for c in self.categories if head) + tail
 
     @property
     def value(self) -> str:
@@ -331,6 +334,17 @@ class Classification:
         """An image's: what its catalog says (lower than the table's too), else the table's (with the kinds of information it says alone)."""
         said = self.named(name)
         return said if _key(split(name)[0]) else highest([self.of_table("TBL_IMAGE_CATALOG"), said])
+
+    def of_mark(self, name: str) -> Optional[Marking]:
+        """The 区分 a file's name says with the mark before it (`file_name`: 【秘・営業】図.png); None without one, or for marks without a bracket."""
+        known = "|".join(sorted({re.escape(w) for c in self.categories for w in (c.mark, c.name) if w}, key=len, reverse=True))
+        for level in reversed(self.levels):
+            head, tail = _parts_of(level.mark)
+            found = re.match(f"{re.escape(head)}((?:・(?:{f'{known}|' if known else ''}[^・]+?))*){re.escape(tail)}", os.path.basename(name)) if head and tail else None
+            if found is not None:
+                words = {_key(w): c.value for c in reversed(self.categories) for w in (c.name, c.mark) if w}
+                return Marking(level, self.categories_of(",".join(words.get(_key(w), w) for w in found[1].split("・") if w)))
+        return None
 
     def screen(self) -> Optional[Marking]:
         """QGIS's screen: the highest of every table (any dock may show any of them)."""

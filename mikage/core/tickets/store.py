@@ -9,6 +9,7 @@ import json
 import re
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
+from .. import classification
 from ..dashboard_text import SideTable, layout_text, object_of, plain_text, text_of, time_of, write_twice
 from ..esri import EsriClient, quote
 from .tables import NEEDED, SAID, TicketSettings
@@ -30,6 +31,8 @@ _LISTS = frozenset({"labels", "createTeams", "workTeams", "managers", "mentions"
 _JSON = frozenset({"context", "custom", "changes", "body"})
 #: What a role says when the column is empty.
 _DEFAULTS = {"active": True}
+#: A ticket's 機密区分: `level` here (core/classification.join: one text), two columns in the table ("" : the table's).
+_LEVEL = ("securityLevel", "securityCategory")
 
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -87,6 +90,18 @@ def write_value(key: str, role: str, value: Any, strict: bool) -> Any:
     return value
 
 
+def _joined(row: dict[str, Any]) -> dict[str, Any]:
+    if any(r in row for r in _LEVEL):
+        row["level"] = classification.join(*(row.pop(r, "") for r in _LEVEL))
+    return row
+
+
+def _parted(values: Mapping[str, Any]) -> Mapping[str, Any]:
+    if "level" not in values:
+        return values
+    return {**{r: v for r, v in values.items() if r != "level"}, **dict(zip(_LEVEL, classification.split(values["level"])))}
+
+
 class Tables:
     """The ten tables, each opened when first asked."""
 
@@ -112,7 +127,10 @@ class Tables:
 
     def rows(self, key: str, where: str = "1=1", roles: Optional[Iterable[str]] = None, limit: int = ROWS) -> list[dict[str, Any]]:
         """The rows of `where` by role (`oid`: the object id), in the order they were added."""
-        return [{"oid": oid, **{r: read_value(key, r, v) for r, v in row.items()}} for oid, row in self[key].rows(where, roles, limit)]
+        roles = list(roles) if roles is not None else None
+        if roles is not None and "level" in roles:
+            roles = [r for r in roles if r != "level"] + list(_LEVEL)
+        return [_joined({"oid": oid, **{r: read_value(key, r, v) for r, v in row.items()}}) for oid, row in self[key].rows(where, roles, limit)]
 
     def is_in(self, key: str, role: str, values: Iterable[str]) -> list[str]:
         """`IN (…)` conditions of a role, CHUNK values each."""
@@ -135,7 +153,7 @@ class Tables:
 
         def features(strict: bool) -> dict[str, list]:
             def value(values: Mapping[str, Any]) -> dict[str, Any]:
-                return {r: write_value(key, r, v, strict) for r, v in values.items() if r != "oid"}
+                return {r: write_value(key, r, v, strict) for r, v in _parted(values).items() if r != "oid"}
 
             return {"adds": [table.attributes(value(v)) for v in adds], "updates": [table.attributes(value(v), oid) for oid, v in updates]}
 
@@ -168,19 +186,20 @@ def project_value(r: Mapping[str, Any]) -> dict[str, Any]:
     return {"id": r["id"], "name": r["name"], "description": r.get("description") or "", "color": r.get("color") or "", "template": r.get("template") or "",
             "owner": r.get("owner") or "", "managers": r.get("managers") or [], "createAll": bool(r.get("createAll")), "createTeams": r.get("createTeams") or [],
             "workAll": bool(r.get("workAll")), "workTeams": r.get("workTeams") or [], "viewMode": "MEMBERS" if r.get("viewMode") == "MEMBERS" else "ALL",
-            "archived": bool(r.get("archived")), "order": r.get("order") or 0, "revision": r.get("revision") or 0}
+            "maxLevel": r.get("maxLevel") or "", "archived": bool(r.get("archived")), "order": r.get("order") or 0, "revision": r.get("revision") or 0}
 
 
 #: A ticket's roles in a list (its long texts left out).
 ROW_ROLES = ("id", "no", "project", "title", "kind", "state", "stateClass", "priority", "impact", "assignee", "reporter", "reportedAt", "part", "labels",
              "start", "due", "foundVersion", "fixedVersion", "parent", "sprint", "release", "estimate", "spent", "rank", "responseDue", "respondedAt",
-             "resolveDue", "closedAt", "pausedAt", "pausedMinutes", "approval", "errorCode", "errorKey", "sameCount", "custom", "activityAt", "revision")
+             "resolveDue", "closedAt", "pausedAt", "pausedMinutes", "approval", "errorCode", "errorKey", "sameCount", "custom", "activityAt", "revision",
+             "level")
 
 
 def ticket_value(r: Mapping[str, Any]) -> dict[str, Any]:
     """A ticket's row as the page has it, without what is the person's own (unread, watching) and its links' (blocked)."""
     out = {k: r.get(k) for k in ROW_ROLES if k not in ("pausedMinutes", "errorKey")}
-    for k in ("kind", "part", "impact", "assignee", "foundVersion", "fixedVersion", "parent", "sprint", "release", "approval", "errorCode"):
+    for k in ("kind", "part", "impact", "assignee", "foundVersion", "fixedVersion", "parent", "sprint", "release", "approval", "errorCode", "level"):
         out[k] = out[k] or ""
     out["priority"] = out["priority"] or "MIDDLE"
     out["stateClass"] = out["stateClass"] or "TODO"

@@ -28,6 +28,8 @@ class FakeDesk:
         self.sames: set[tuple[str, str]] = set()
         self.items: list[dict[str, Any]] = []
         self.now = T0
+        #: The highest 機密区分 the project takes ("": any), and whether tickets have one of their own.
+        self.max_level, self.levels = "", True
         #: The methods that fail, and how (an exception): once each.
         self.fail: dict[str, Exception] = {}
 
@@ -45,7 +47,7 @@ class FakeDesk:
         n = len(self.tickets) + 1
         row = {"id": f"TK-{n:08d}", "no": f"TKT-{n:06d}", "project": FEEDBACK_PROJECT, "title": title, "kind": ID_OF["不具合"], "state": ID_OF[state],
                "stateClass": next(o["stateClass"] for o in OPTIONS if o["name"] == state), "impact": "", "assignee": "", "reporter": reporter,
-               "reportedAt": self.now, "activityAt": self.now, "errorCode": "", "sameCount": int(bool(more.get("errorCode"))), "unread": False, "body": "", "context": None, **more}
+               "reportedAt": self.now, "activityAt": self.now, "errorCode": "", "sameCount": int(bool(more.get("errorCode"))), "unread": False, "body": "", "context": None, "level": "", **more}
         self.tickets[row["id"]] = row
         return row
 
@@ -62,6 +64,7 @@ class FakeDesk:
     def home(self, given: dict) -> dict:
         self._asked("home", given)
         return {"user": self.user, "developer": False, "now": self.now, "people": [{"user": "suzuki", "name": "鈴木"}, {"user": "tanaka", "name": "田中"}],
+                "projects": [{"id": FEEDBACK_PROJECT, "name": "MIKAGE の改善", "maxLevel": self.max_level}], "levels": self.levels, "maxLevels": self.levels,
                 "options": OPTIONS, "feedbackProject": FEEDBACK_PROJECT, "attachments": True, "fileMax": 10 * 1024 * 1024}
 
     def mine(self, given: dict) -> dict:
