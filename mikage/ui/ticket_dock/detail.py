@@ -212,7 +212,7 @@ class TicketView(QWidget):
             card = QFrame()
             set_ground(card, "mine" if event.get("mine") else "answer")
             v = QVBoxLayout(card)
-            v.setContentsMargins(8, 5, 8, 5)
+            v.setContentsMargins(12, 9, 12, 9)
             v.setSpacing(3)
             head = self._words(bold=True)
             head.setText(f"{self.name_of(event.get('author') or '')}  {when}" + (tr("（編集済み）") if event.get("editedAt") else ""))

@@ -34,10 +34,14 @@ def tr(text: str) -> str:
 
 
 def set_ground(widget: QWidget, kind: str) -> QWidget:
-    """A frame or a label on one of GROUNDS (only itself: what is in it keeps its own)."""
+    """
+    A frame or a label on one of GROUNDS (only itself: what is in it keeps its own). A frame's room round its contents is
+    its layout's margins: a style sheet's padding is not in the height Qt asks its layout for (what was in it was squeezed).
+    """
     fill, line, ink = (pair[theme.is_dark()] for pair in GROUNDS[kind])
+    room = " padding: 4px;" if isinstance(widget, QLabel) else ""
     widget.setObjectName(f"SatObsTicket_{kind}")
-    widget.setStyleSheet(f"#{widget.objectName()} {{ background: {fill}; border: 1px solid {line}; border-radius: 4px; padding: 4px; }}"
+    widget.setStyleSheet(f"#{widget.objectName()} {{ background: {fill}; border: 1px solid {line}; border-radius: 4px;{room} }}"
                          f" #{widget.objectName()}, #{widget.objectName()} QLabel {{ color: {ink}; }}")
     return widget
 

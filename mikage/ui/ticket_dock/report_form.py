@@ -88,7 +88,10 @@ class ReportForm(QWidget):
         self._id = ""
         self._sought = ""
 
-        rows = QFormLayout(self)
+        # (What takes the whole width is not in the form's rows: QFormLayout gives a wrapped one there too little height.)
+        whole = QVBoxLayout(self)
+        whole.setContentsMargins(0, 0, 0, 0)
+        rows = QFormLayout()
         self.rows = rows
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -97,7 +100,8 @@ class ReportForm(QWidget):
         self.error_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         set_ground(self.error_label, "error")
         self.error_label.hide()
-        rows.addRow(self.error_label)
+        whole.addWidget(self.error_label)
+        whole.addLayout(rows)
         self.kinds = Chips()
         rows.addRow(tr("種類"), self.kinds)
         self.title = QLineEdit()
@@ -139,10 +143,10 @@ class ReportForm(QWidget):
 
         self.alike = QFrame()
         self.alike_rows = QVBoxLayout(self.alike)
-        self.alike_rows.setContentsMargins(8, 6, 8, 6)
+        self.alike_rows.setContentsMargins(12, 10, 12, 10)
         set_ground(self.alike, "alike")
         self.alike.hide()
-        rows.addRow(self.alike)
+        whole.addWidget(self.alike)
 
         buttons = FlowLayout()
         self.send_button = emphasize(QPushButton(tr("送信")), STRONG)
@@ -153,11 +157,11 @@ class ReportForm(QWidget):
         self.clear_button.clicked.connect(lambda _on=False: self.reset())
         buttons.addWidget(self.send_button)
         buttons.addWidget(self.clear_button)
-        rows.addRow(buttons)
+        whole.addLayout(buttons)
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
         self.status.hide()
-        rows.addRow(self.status)
+        whole.addWidget(self.status)
 
         for watched in (self.title, self.body):
             watched.textChanged.connect(self._begun)

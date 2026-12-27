@@ -186,6 +186,7 @@ def test_an_error_shown_is_reported_and_one_known_is_joined(start, desk):
     dock.report_error(ErrorReport("E305", "観測記録", "記録の保存に失敗: サーバーが保存を受け付けない"))
     assert wait_for(lambda: not form.alike.isHidden())
     assert buttons(form.alike, "開く")
+    assert all(b.height() >= b.sizeHint().height() for b in buttons(form.alike, "開く"))  # (not squeezed)
     buttons(form.alike, "自分も同じ")[0].click()
     assert wait_for(lambda: desk.sames)
     assert wait_for(lambda: "に「自分も同じ」を追加（計 2 人）" in form.status.text())
