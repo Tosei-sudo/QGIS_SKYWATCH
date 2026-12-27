@@ -5,8 +5,8 @@
 A failure reads 「〇〇に失敗: 理由［E101］」: what was being done (the
 screen's own words), why (the code's text, the same everywhere) and the
 code, which the help's 「エラーコード一覧」 explains with what to do
-(scripts/build_help.py makes that section, and docs/admin/error-codes.md,
-from CODES). The hundreds digit is the kind of cause:
+(help_page.py makes that section, and scripts/build_help.py makes
+docs/admin/error-codes.md, from CODES). The hundreds digit is the kind of cause:
 
     E1xx 通信・サーバー         E5xx 画像
     E2xx サインイン・権限・担当  E6xx AI・計算
@@ -28,9 +28,6 @@ Rules (tests/test_error_codes.py checks them):
   attribute name in 「（管理者に連絡: …）」); a server's address, its own
   message and Python's go to the log (`detail`), never to the screen
   (wording rules 8 and 9, 2026-11-23).
-
-This module imports nothing of the plugin's (it is read by
-scripts/build_help.py on its own, without QGIS).
 """
 from __future__ import annotations
 
