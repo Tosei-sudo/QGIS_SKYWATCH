@@ -445,8 +445,14 @@ def test_main_lists_the_tables_it_could_not_change(monkeypatch, capsys):
     assert create_tables.LOCK_HINT in out
     assert arcpy.tables["TBL_ALERT_LOG"]["grants"] == {"EDITOR": ("GRANT", "GRANT")}
     assert arcpy.tables[obs.name]["grants"] == {}  # the locked table is left for the next run
+    assert "新しい表" not in out  # the new table's rights went with --grant-edit
     arcpy.locked.clear()
     assert create_tables.main(["--workspace", arcpy.workspace, "--tables", "TBL_OBSERVATION"]) == 0
+    assert "新しい表" not in capsys.readouterr().out
+    # A new table without --grant-edit: only its owner may use it, told at the end (a dry run too).
+    for more in (["--dry-run"], []):
+        assert create_tables.main(["--workspace", arcpy.workspace, "--tables", "TBL_GROUND_STATION", *more]) == 0
+        assert "新しい表 1 件には、データ所有者のほかに権限がない" in capsys.readouterr().out
 
 
 def test_create_tables_warns_about_a_different_geometry():
@@ -682,6 +688,23 @@ class _Numbers:
     def _rule(self, _path, name, kind, *_a, **_k):
         self.rules.append(name)
 
+    #: Who may do what (GRANTEE, name, privilege), and the statements that were not a question.
+    grants, said = (), None
+
+    def ArcSDESQLExecute(self, _workspace):  # noqa: N802
+        def execute(statement):
+            asked = re.fullmatch(r"SELECT DISTINCT GRANTEE FROM USER_TAB_PRIVS WHERE OWNER = USER AND TABLE_NAME = '(\w+)' "
+                                 r"AND PRIVILEGE IN \((.+)\)", statement)
+            if not asked:
+                self.said = [*(self.said or []), statement]
+                who = re.fullmatch(r'GRANT SELECT ON (\w+) TO "?([^"]+)"?', statement)
+                self.grants = [*self.grants, (who.group(2), who.group(1), "SELECT")]
+                return True
+            found = sorted({g for g, name, kind in self.grants if name == asked.group(1) and f"'{kind}'" in asked.group(2)})
+            # As ArcPy answers: rows, one value by itself, True for none.
+            return [[g] for g in found] if len(found) > 1 else found[0] if found else True
+        return SimpleNamespace(execute=execute)
+
 
 def test_numbering_run_fills_and_makes_the_rules_once(capsys):
     import assign_ids
@@ -706,6 +729,35 @@ def test_numbering_run_fills_and_makes_the_rules_once(capsys):
         numbering.run(arcpy, "C:/gis/owner.sde", spec)
         assert arcpy.rules == rules
     capsys.readouterr()
+
+
+def test_whoever_writes_the_table_may_take_the_next_number(capsys):
+    """The rule asks the sequence as whoever writes (the service's user): Oracle wants SELECT on another user's sequence."""
+    import assign_ids
+    import numbering
+
+    history = next(s for s in assign_ids.TABLES if s.table == "TBL_REQUEST_HISTORY")
+    arcpy = _Numbers(["OBJECTID", history.field], [[1, None]])
+    arcpy.grants = [("MIKAGE_EDITOR", "TBL_REQUEST_HISTORY", "INSERT"), ("MIKAGE_EDITOR", "TBL_REQUEST_HISTORY", "UPDATE"),
+                    ("gis web", "TBL_REQUEST_HISTORY", "UPDATE"), ("MIKAGE_VIEWER", "TBL_REQUEST_HISTORY", "SELECT"),
+                    ("OTHER", "TBL_REQUEST_GROUP", "INSERT")]
+    numbering.run(arcpy, "C:/gis/owner.sde", history, dry_run=True)
+    assert "シーケンス SEQ_HISTORY_ID を使う権限: MIKAGE_EDITOR" in capsys.readouterr().out and arcpy.said is None
+    numbering.run(arcpy, "C:/gis/owner.sde", history)
+    said = ["GRANT SELECT ON SEQ_HISTORY_ID TO MIKAGE_EDITOR", 'GRANT SELECT ON SEQ_HISTORY_ID TO "gis web"']
+    assert arcpy.said == said
+    numbering.run(arcpy, "C:/gis/owner.sde", history)
+    assert arcpy.said == said  # once
+    # Only the owner writes: nothing to give. A database that will not say: told what to run, the numbers and the rules are made.
+    capsys.readouterr()
+    arcpy = _Numbers(["OBJECTID", history.field], [[1, None]])
+    numbering.run(arcpy, "C:/gis/owner.sde", history)
+    assert arcpy.said is None and "権限" not in capsys.readouterr().out
+    arcpy = _Numbers(["OBJECTID", history.field], [[1, None]])
+    arcpy.ArcSDESQLExecute = lambda _w: SimpleNamespace(execute=lambda _s: False)
+    numbering.run(arcpy, "C:/gis/owner.sde", history)
+    out = capsys.readouterr().out
+    assert "GRANT SELECT ON SEQ_HISTORY_ID TO 〈公開に使うユーザー〉" in out and arcpy.rules == ["MIKAGE_HISTORY_ID"]
 
 
 def test_the_script_links_what_the_plugin_links():

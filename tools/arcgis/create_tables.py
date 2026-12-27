@@ -61,6 +61,8 @@ class Report:
     def __init__(self):
         self.done: list[str] = []
         self.warnings: list[str] = []
+        #: 新しく作った（--dry-run では、作る）表。
+        self.made: list[str] = []
         #: 変えられなかった表と、その理由（スキーマのロックが取れない・ArcPy のエラー）。
         self.failed: list[str] = []
 
@@ -166,6 +168,7 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
     print(f"{table.name}（{table.title}）")
     if not arcpy.Exists(path):
         if dry_run:
+            report.made.append(table.name)
             report.did(f"作る（{table.geometry or '形状なし'}）")
             for f in schema.all_fields(table, edit_tracking):
                 report.did(f"属性を足す {f.name}")
@@ -186,6 +189,7 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
         except Exception as e:  # noqa: BLE001 - ほかの表は続けて作る
             _cannot(report, table, "作れない", e)
             return path
+        report.made.append(table.name)
         report.did(f"作った（{table.geometry or '形状なし'}）")
     else:
         desc = arcpy.Describe(path)
@@ -313,7 +317,8 @@ def main(argv=None) -> int:
     sr = arcpy.SpatialReference(args.sr)
     report = Report()
     granting = bool(args.grant_view or args.grant_edit)
-    if granting and args.workspace.lower().rstrip("\\/").endswith(".gdb"):
+    file_gdb = args.workspace.lower().rstrip("\\/").endswith(".gdb")
+    if granting and file_gdb:
         report.warn("ファイル ジオデータベースには権限を付けられない（--grant-* は .sde のとき）")
         granting = False
     for table in tables:
@@ -330,6 +335,9 @@ def main(argv=None) -> int:
         print("表と違うところ（変えていない）:")
         for w in report.warnings:
             print("  " + w)
+    if report.made and not args.grant_edit and not file_gdb:
+        print(f"新しい表 {len(report.made)} 件には、データ所有者のほかに権限がない。公開に使うユーザーがデータ所有者と違うなら、"
+              "--grant-edit 〈そのユーザー〉 を付けて実行する（何度実行してもよい）")
     if report.failed:
         print(f"変えられなかった表（{len(report.failed)}）:")
         for f in report.failed:
