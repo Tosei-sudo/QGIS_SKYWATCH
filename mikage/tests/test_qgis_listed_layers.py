@@ -135,6 +135,24 @@ def test_removing_a_footprints_layer_takes_its_image_off_the_list_and_keeps_its_
     assert [o.image_id for o in book.living()] == ["IMG1"]
 
 
+def test_a_footprints_layer_removed_as_the_plugin_stops(bare, monkeypatch):
+    """The dock follows once the layers are gone: by then it may be gone itself (the plugin reloaded, QGIS closing)."""
+    import sys
+
+    from qgis.PyQt.QtCore import QEvent
+
+    p, iface, dock, _ = bare
+    told = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: told.append(a[1]))
+    dock.list_catalog_images([listed_image(_record(f"IMG{d}", d, RING)) for d in (1, 2)])
+    QgsProject.instance().removeMapLayer(_layers()[0].id())
+    p.unload()
+    APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    APP.processEvents()
+    assert told == []
+    p.initGui()
+
+
 def test_the_layers_follow_the_list_typed_and_taken_off_in_the_dock(bare):
     p, iface, dock, _ = bare
     # ＋ without 範囲: a layer without a shape, said in its name.
