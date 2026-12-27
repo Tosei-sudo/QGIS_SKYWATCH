@@ -32,6 +32,8 @@ from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from . import sign_in, time_display
 from .esri import EsriError
+from .jsonc import JsoncError, load_jsonc
+from .setting import setting
 
 #: The portal item's type (portal 11.3 takes a zip as one), its title and the keyword it is found by.
 ITEM_TYPE = "Code Sample"
@@ -90,6 +92,11 @@ def config_item_of(value: Any, problems: list[str]) -> Optional[ConfigItem]:
     return ConfigItem(portal, ids["id"], ids["group"])
 
 
+class ConfigItemKeys:
+    #: `configItem`: the portal item the settings file itself is kept in and handed out from (core/config_item.py).
+    config_item: Optional[ConfigItem] = setting("configItem", config_item_of)
+
+
 def portal_for(link: Optional[ConfigItem], rules: Sequence[sign_in.SignInRule]) -> Optional[str]:
     """The portal the item is on: the one written, else the first one `signIn` (`rules`) signs in to; None when there is none."""
     if link is None:
@@ -113,8 +120,6 @@ def wrong_answer(text: str) -> str:
     Why the text read from a server is not a settings file ("" when it is one): a server that wants a sign-in, or has
     an error, may answer 200 with its own page or `{"error": …}`, which would be read as a settings file saying nothing.
     """
-    from .config import JsoncError, load_jsonc
-
     if re.match(r"\s*<", text):
         return "設定ファイルではなく Web ページの応答（サインインのページなど）"
     try:
@@ -451,8 +456,6 @@ class Copies:
 
     def keep(self, published: Published, modified: int) -> Copy:
         """Writes a version read from the portal beside the one in use; it waits for `use`. Raises OSError."""
-        from .config import load_jsonc
-
         name = f"{published.version.number}-{modified}"
         folder = os.path.join(self.folder, name)
         text = published.text

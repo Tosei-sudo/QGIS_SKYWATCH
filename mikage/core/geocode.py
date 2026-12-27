@@ -27,6 +27,7 @@ from typing import Any, Callable, Optional
 from urllib.parse import quote
 
 from .esri import contains
+from .setting import setting
 from .util import is_record, is_url
 
 GEOCODER_TYPES = ("gsi", "nominatim", "arcgis", "features", "csv")
@@ -98,6 +99,11 @@ def geocoder_of(value: Any, problems: list[str], index: int) -> Optional[Geocode
         type=type_, url=url, label=label if isinstance(label, str) and label else str(type_),
         field=names[0] if names else None, fields=names,
     )
+
+
+class GeocoderKeys:
+    #: The jump field's place search; none (the default) looks nothing up.
+    geocoders: list[GeocoderConfig] = setting("geocoders", geocoder_of, make=list, listed=True)
 
 
 def _num(v: Any) -> float:

@@ -29,6 +29,7 @@ from .dashboard_text import (
 )
 from .edit_stamp import now_ms
 from .esri import ConflictError, EsriError, quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_DASHBOARD_METRIC by role.
@@ -60,6 +61,11 @@ CONTENT = ("kind", "name", "source", "text", "key", "time", "unit", "digits", "n
 def metrics_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`dashboardMetrics`: the table of the dashboards' shared data and metrics (URL or `{ "url", "fields", "where" }`)."""
     return esri_source_of(value, "dashboardMetrics", DEFAULT_METRIC_FIELDS, problems, editable=True)
+
+
+class DashboardMetricKeys:
+    #: `dashboardMetrics`: the dashboards' 共通の指標 (core/dashboard_metrics.py); None: each dashboard has its own only.
+    dashboard_metrics: Optional[EsriSource] = setting("dashboardMetrics", metrics_settings_of)
 
 
 class Metrics:

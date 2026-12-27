@@ -28,12 +28,13 @@ from typing import Any, Optional, Protocol
 from urllib.parse import quote
 
 from . import audit, portal_groups
-from .config import JsoncError, load_jsonc, parse_config, token_problem
+from .config import parse_config, token_problem
 from .config_item import (
     ITEM_KEYWORD, ITEM_TITLE, ITEM_TYPE, BrokenItem, ConfigItem, NewerItem, Published, Version, file_path, files_of, item_page, pack, portal_for,
     read_item, rest,
 )
 from .esri import EsriClient, EsriError
+from .jsonc import JsoncError, load_jsonc
 
 ZIP_NAME = "mikage-config.zip"
 #: The most a memo may be.

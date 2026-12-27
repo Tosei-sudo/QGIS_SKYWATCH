@@ -24,6 +24,7 @@ from typing import Any, Callable, Optional
 from urllib.parse import quote, urljoin, urlsplit
 
 from . import sar_sim as ss
+from .setting import setting
 
 #: The web tool's task and its parameters (MikageSarSim.pyt).
 TASK = "SarSimulate"
@@ -68,6 +69,11 @@ def server_settings_of(value: Any, problems: list) -> Optional[ServerSettings]:
         problems.append(f"sarSimService の jobs は 1〜{MOST_JOBS} の整数（同時にサーバーへ送る区画の数）")
         jobs = JOBS
     return ServerSettings(url, jobs)
+
+
+class SarSimKeys:
+    #: `sarSimService`: the web tool SAR シミュレーション may compute its tiles with (core/sar_sim_remote.py); None: this PC only.
+    sar_sim_service: Optional[ServerSettings] = setting("sarSimService", server_settings_of)
 
 
 class ServerError(Exception):

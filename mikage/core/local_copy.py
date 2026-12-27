@@ -40,6 +40,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from .overviews import expand_folder
+from .setting import setting
 
 #: Pauses (s) between tries of a rename Windows refuses (an antivirus reading the file just written, as
 #: core/win64.RENAME_WAITS; a large image or pyramid takes longer): about 10 s in all.
@@ -150,6 +151,11 @@ def local_copy_of(value: Any, problems: list[str]) -> LocalCopyOptions:
         problems.append("localCopy.cogMinMB は 0 以上の数（MB）で指定")
         cog_min_mb = d.cog_min_mb
     return LocalCopyOptions(enabled, int(min_mb), location, folder.strip(), float(max_gb), cog, int(cog_min_mb))
+
+
+class LocalCopyKeys:
+    #: `localCopy`: large images on network folders copied to this PC in the background and read there (core/local_copy.py).
+    local_copy: LocalCopyOptions = setting("localCopy", local_copy_of, DEFAULT_LOCAL_COPY)
 
 
 def default_cache_root(environ=None) -> str:

@@ -23,6 +23,7 @@ from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 
 from . import json_pieces
 from .errors import Coded
+from .setting import setting
 from .time_zone import UTC, ZULU, TimeShift, TimeZone, write_instant, write_text, zone_for
 from .util import is_record
 
@@ -951,3 +952,8 @@ def gp_service_of(value: Any, problems: list, index: int) -> Optional[GpServiceC
     url = entry["url"].strip()
     label = entry["label"].strip() if isinstance(entry.get("label"), str) and entry["label"].strip() else url
     return GpServiceConfig(label, url)
+
+
+class GpKeys:
+    #: `gpServices`: the web tools offered in 「ArcGIS のツール」 (core/gp.py).
+    gp_services: list[GpServiceConfig] = setting("gpServices", gp_service_of, make=list, listed=True)

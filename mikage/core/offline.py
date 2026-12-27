@@ -50,6 +50,7 @@ from urllib.parse import urlsplit
 
 from . import audit, errors
 from .esri import BusyError, Transport, UnreachableError
+from .setting import setting
 
 #: Reads that only timed out or met a 5xx (BusyError) within STRIKE_MS before a server is marked down.
 DOWN_AFTER = 2
@@ -750,3 +751,41 @@ def offline_of(client: Any) -> Optional[OfflineWork]:
 
 def unreachable(error: BaseException) -> bool:
     return isinstance(error, UnreachableError)
+
+
+@dataclass
+class OfflineSettings:
+    """`offlineWork`: true / false, or {enabled, cacheMB, probeSeconds}."""
+    enabled: bool = True
+    #: The most the cache of reads may take (MB).
+    cache_mb: float = 500
+    #: How often a server down is asked whether it answers again (s).
+    probe_seconds: float = 30
+
+
+def offline_settings_of(value: Any, problems: list[str]) -> OfflineSettings:
+    if isinstance(value, bool):
+        return OfflineSettings(enabled=value)
+    if not isinstance(value, dict):
+        problems.append("offlineWork は true / false か {enabled, cacheMB, probeSeconds} で指定")
+        return OfflineSettings()
+    out = OfflineSettings()
+    enabled = value.get("enabled", True)
+    if isinstance(enabled, bool):
+        out.enabled = enabled
+    else:
+        problems.append("offlineWork.enabled は true か false で指定")
+    for key, attr, low in (("cacheMB", "cache_mb", 0), ("probeSeconds", "probe_seconds", 5)):
+        v = value.get(key)
+        if v is None:
+            continue
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= low:
+            setattr(out, attr, float(v))
+        else:
+            problems.append(f"offlineWork.{key} は {low} 以上の数で指定")
+    return out
+
+
+class OfflineKeys:
+    #: `offlineWork`: working on through a server outage (cache of reads, changes kept to send later).
+    offline_work: OfflineSettings = setting("offlineWork", offline_settings_of, make=OfflineSettings)

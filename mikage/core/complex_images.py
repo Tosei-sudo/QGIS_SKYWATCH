@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from .setting import setting
+
 #: What a complex image is shown as.
 MODES = ("dB", "amplitude")
 DEFAULT_MODE = "dB"
@@ -30,3 +32,8 @@ def complex_images_of(value: Any, problems: list[str]) -> Optional[str]:
                 return mode
     problems.append(f"complexImages は {'・'.join(repr(m) for m in MODES)} か false で指定")
     return DEFAULT_MODE
+
+
+class ComplexImageKeys:
+    #: `complexImages`: complex SAR images (SICD's I/Q bands, complex pixels) shown as "dB" or "amplitude"; None as QGIS opens them.
+    complex_images: Optional[str] = setting("complexImages", complex_images_of, DEFAULT_MODE)

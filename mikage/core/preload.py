@@ -12,6 +12,8 @@ from __future__ import annotations
 import time
 from typing import Optional
 
+from .setting import setting
+
 #: What can be read ahead, in the order they start: key → what the log calls it.
 ITEMS = {
     "satellites": "衛星カタログ",
@@ -37,6 +39,11 @@ def preload_of(value: object, problems: list[str]) -> tuple[str, ...]:
         return tuple(out)
     problems.append("preload は true・false か、先読みするものの一覧（" + "・".join(ITEMS) + "）で指定")
     return tuple(ITEMS)
+
+
+class PreloadKeys:
+    #: `preload`: what is read from Esri in the background right after QGIS has started (core/preload.ITEMS; all by default).
+    preload: tuple = setting("preload", preload_of, tuple(ITEMS))
 
 
 def seconds(s: float) -> str:

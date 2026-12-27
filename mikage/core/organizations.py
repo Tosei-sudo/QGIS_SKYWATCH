@@ -45,6 +45,7 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp
 from .esri import EsriClient, EsriError, fit_value
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 from .util import is_number, is_record, js_string, ms_of
 
@@ -165,6 +166,12 @@ def org_settings_of(value: Any, problems: list[str]) -> Optional[OrgSettings]:
     if table is None:
         return None
     return OrgSettings(table=table, links=links)
+
+
+class OrganizationKeys:
+    #: `organizations`: the other side's organisations (組織台帳, TBL_ORGANIZATION) and their links (TBL_ORG_LINK;
+    #: core/organizations.py); None: no 組織 dock nor 組織 rows.
+    organizations: Optional[OrgSettings] = setting("organizations", org_settings_of)
 
 
 # ---- organisations and links ----------------------------------------------------------------------

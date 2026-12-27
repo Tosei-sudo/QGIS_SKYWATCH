@@ -44,6 +44,7 @@ from .esri import EsriClient, EsriError, fit_value, like_text, quote
 from .plan.api import (
     DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS, load_area_links, opening_of, Opening, SightSettings,
 )
+from .setting import setting
 from .shapes import esri_rings, in_rings, polygons_of, rings_overlap
 from .sources import EsriSource, esri_source_of
 from .sql import timestamp
@@ -212,6 +213,21 @@ def building_settings_of(value: Any, problems: list[str]) -> Optional[BuildingSe
             problems.append(f"{at}.viewWidth は 100〜{MAX_VIEW_WIDTH:g} の m で指定（既定 {VIEW_WIDTH:g}）")
     out["notice"] = notice_settings_of(value.get("notice"), f"{at}.notice", problems)
     return BuildingSettings(ledger=ledger, view_width=width, **out)
+
+
+class BuildingKeys:
+    #: `buildings`: the building ledger (TBL_BUILDING) and the tables pointing at it (3D, links, changes, openings;
+    #: core/buildings.py); None: no ledger.
+    buildings: Optional[BuildingSettings] = setting("buildings", building_settings_of)
+
+
+def sight_with_buildings(sight: Optional[SightSettings], buildings: Optional[BuildingSettings]) -> Optional[SightSettings]:
+    """`sight` with the building ledger's tables (`buildings`: footprints, 3D, links and openings); as it is without a ledger."""
+    if buildings is None:
+        return sight
+    base = sight if sight is not None else SightSettings()
+    return replace(base, footprints=buildings.ledger, buildings3d=buildings.three_d, area_links=buildings.area_links,
+                   openings=buildings.openings)
 
 
 # ---- values -------------------------------------------------------------------------------------

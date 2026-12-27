@@ -23,7 +23,7 @@ import pytest
 
 from mikage.core import building_shape as bs
 from mikage.core.buildings import DEFAULT_BUILDING_FIELDS, building_settings_of
-from mikage.core.config import sight_with_buildings
+from mikage.core.buildings import sight_with_buildings
 from mikage.core.esri import EsriClient
 from mikage.core.plan import sight_sky as sky
 from mikage.core.plan.sight import window_text

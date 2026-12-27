@@ -39,6 +39,8 @@ from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
 
+from .setting import setting
+from .sources import EsriSource, esri_source_of
 from .util import is_number, is_record, js_string, ms_of
 
 # ---- the satellite's direction ---------------------------------------------------------------
@@ -508,7 +510,6 @@ NEEDED = ("imageId", "points")
 
 def fix_source_of(value: Any, problems: list[str]):
     """`imageCorrections`: the URL of an editable table, or { url, fields, where, token }."""
-    from .sources import esri_source_of
 
     return esri_source_of(value, "imageCorrections", DEFAULT_FIX_FIELDS, problems, editable=True)
 
@@ -593,6 +594,13 @@ def dem_settings_of(value: Any, problems: list[str]) -> Optional[DemSettings]:
         size = 4096
     return DemSettings(url=url.rstrip("/"), file=file,
                        geoid_height=float(geoid), rendering_rule=rule, mosaic_rule=mosaic, max_size=int(size))
+
+
+class GeoFixKeys:
+    #: `dem`: the heights クイック幾何補正 corrects the terrain with (an ArcGIS image service or a file, core/geo_fix.py); None for none.
+    dem: Optional[DemSettings] = setting("dem", dem_settings_of)
+    #: `imageCorrections`: the Esri table the images' クイック幾何補正 are shared in; None: kept on this PC.
+    image_corrections: Optional[EsriSource] = setting("imageCorrections", fix_source_of)
 
 
 # ---- reading and writing the table ---------------------------------------------------------------

@@ -72,6 +72,7 @@ from .edit_stamp import now_ms
 from .errors import Coded
 from .esri import ConflictError, EsriError, fit_value, quote
 from .link_shapes import MAX_SHAPES
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_DASHBOARD by role.
@@ -104,6 +105,11 @@ HAND_OVER = "dashboards.owner"
 def dashboards_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`dashboards`: the table of the dashboards (URL or `{ "url", "fields", "where" }`)."""
     return esri_source_of(value, "dashboards", DEFAULT_DASHBOARD_FIELDS, problems, editable=True)
+
+
+class DashboardKeys:
+    #: `dashboards`: the table of 統合データ分析's dashboards (TBL_DASHBOARD, core/dashboards.py); None: no dashboards.
+    dashboards: Optional[EsriSource] = setting("dashboards", dashboards_settings_of)
 
 
 @dataclass(frozen=True)

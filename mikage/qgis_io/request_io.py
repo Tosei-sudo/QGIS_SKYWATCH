@@ -9,7 +9,7 @@ import os
 import re
 from urllib.parse import urljoin
 
-from ..core.config import load_jsonc
+from ..core.jsonc import load_jsonc
 from . import settings
 from .config_item_io import in_use
 from .network import get_bytes

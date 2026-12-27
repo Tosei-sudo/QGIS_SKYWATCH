@@ -27,6 +27,7 @@ from typing import Any, Iterable, Optional
 from urllib.parse import urljoin, urlsplit
 
 from .geocode import decode_csv, parse_csv
+from .setting import setting
 from .time_text import parse_time
 from .time_zone import UTC, TimeShift, TimeZone, read_instant, read_text_instant
 
@@ -660,6 +661,11 @@ def moving_feeds_of(value: Any, problems: list[str]) -> list[FeedConfig]:
         problems.append("movingFeeds は配列で指定")
         return []
     return [f for f in (moving_feed_of(v, problems, i) for i, v in enumerate(value)) if f is not None]
+
+
+class MovingKeys:
+    #: The moving-object feeds (AIS, ADS-B) offered in 「移動体（AIS・ADS-B）」.
+    moving_feeds: list[FeedConfig] = setting("movingFeeds", moving_feeds_of, make=list)
 
 
 def utc_text(t: float) -> str:

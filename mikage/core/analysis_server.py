@@ -1182,7 +1182,7 @@ def main(argv: Optional[list] = None) -> None:
     import argparse
 
     from .analysis_direct import direct_on, route_of
-    from .config import load_jsonc
+    from .jsonc import load_jsonc
     from .roles import allows
 
     parser = argparse.ArgumentParser(description="統合データ分析のページを MIKAGE なしで出す（サインインのないサーバー向け。ブラウザのテスト用）")

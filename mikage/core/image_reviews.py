@@ -33,6 +33,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from .area_rule import AreaRule, area_rule_of
 from .esri import EsriClient, EsriError, fit_value, quote
+from .setting import setting
 from .shapes import esri_rings, rings_overlap
 from .sources import EsriSource, esri_source_of
 from .util import is_number, is_record, js_string, ms_of
@@ -198,6 +199,12 @@ def review_source_of(value: Any, problems: list[str]) -> Optional[ReviewSource]:
     source = esri_source_of(value, "imageReviews", DEFAULT_REVIEW_FIELDS, problems, editable=True)
     rule = area_rule_of(value.get("areas"), "imageReviews.areas", problems) if is_record(value) else None
     return ReviewSource(source.url, source.fields, source.where, rule) if source is not None else None
+
+
+class ImageReviewKeys:
+    #: `imageReviews`: the Esri polygon layer of the images' ratings by named area and which named areas are rated (画像の評価,
+    #: core/image_reviews.py; its `areas`: core/area_rule.py); None for none.
+    image_reviews: Optional[ReviewSource] = setting("imageReviews", review_source_of)
 
 
 # ---- reading and writing ---------------------------------------------------------------------------
