@@ -22,6 +22,7 @@ from typing import Any, Optional
 from .dashboard_text import SideTable, same_user, text_of, time_of
 from .edit_stamp import now_ms
 from .esri import EsriError, quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_DASHBOARD_EDITING by role.
@@ -37,6 +38,11 @@ ALIVE_MS, DROP_MS = 3 * 60_000, 24 * 3600_000
 def editing_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`dashboardEditing`: the table of who is editing the dashboards (URL or `{ "url", "fields", "where" }`)."""
     return esri_source_of(value, "dashboardEditing", DEFAULT_EDITING_FIELDS, problems, editable=True)
+
+
+class DashboardEditingKeys:
+    #: `dashboardEditing`: who is editing the dashboards now (core/dashboard_editing.py); None: the page does not tell.
+    dashboard_editing: Optional[EsriSource] = setting("dashboardEditing", editing_settings_of)
 
 
 class Editing:

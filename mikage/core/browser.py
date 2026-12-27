@@ -23,6 +23,7 @@ import sys
 from typing import Any, Mapping, Optional
 
 from .external_apps import program_name
+from .setting import setting
 
 #: Windows' default browser (as before), and Google Chrome looked for on this PC.
 DEFAULT = "default"
@@ -42,6 +43,12 @@ def browser_of(value: Any, problems: list[str]) -> str:
         return text.lower() if text.lower() in (DEFAULT, CHROME) else text
     problems.append('browser は "chrome"・"default" かブラウザの実行ファイルのパスで指定')
     return DEFAULT
+
+
+class BrowserKeys:
+    #: `browser`: the browser MIKAGE opens web pages in (core/browser.py): `default` (Windows' default browser), `chrome`
+    #: or a browser program's path; the person's 「ブラウザ」 (担当と個人設定) over it.
+    browser: str = setting("browser", browser_of, DEFAULT)
 
 
 def person_choice_of(text: Optional[str]) -> str:

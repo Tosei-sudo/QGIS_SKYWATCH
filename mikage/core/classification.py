@@ -65,6 +65,7 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, TypeVar
 
+from .setting import setting
 from .util import is_name, is_record
 from .view_tables import VIEWS, view_of
 
@@ -846,6 +847,11 @@ def classification_of(value: Any, problems: list[str]) -> Classification:
         problems.append("classification.qgisBar は true か false で指定（true: QGIS の地図の上端とステータスバーに出す）")
         bar = False
     return replace(all_, default=default, tables=tables, qgis_bar=bar)
+
+
+class ClassificationKeys:
+    #: `classification`: 機密区分の表示 (core/classification.py): the levels and which table is which; empty: nothing is marked.
+    classification: Classification = setting("classification", classification_of, NONE)
 
 
 def words_of(value: Any, problems: list[str], at: str, level: str = "", category: str = "") -> Words:

@@ -15,6 +15,8 @@ from html.parser import HTMLParser
 from typing import Any, Optional
 from urllib.parse import quote, unquote, urlencode, urljoin
 
+from .setting import setting
+
 TYPES = ("xyz", "mvt", "style", "esri")
 _URL = re.compile(r"^(https?:)?//|^\.{0,2}/")
 
@@ -103,13 +105,21 @@ def base_maps_of(value: Any, problems: list[str]) -> list[BaseMapConfig]:
     return out
 
 
-def default_base_map_of(value: Any, base_maps: list[BaseMapConfig], problems: list[str]) -> str:
+def default_base_map_of(value: Any, problems: list[str], config: Any) -> str:
+    """`defaultBaseMap`: the id of one of the maps read before it."""
     if value == "" or value is None:
         return ""
-    if isinstance(value, str) and any(b.id == value for b in base_maps):
+    if isinstance(value, str) and any(b.id == value for b in config.base_maps):
         return value
     problems.append(f"defaultBaseMap「{value}」は baseMaps になし")
     return ""
+
+
+class BaseMapKeys:
+    #: The background maps to switch between (the viewer's list when the file has none).
+    base_maps: list[BaseMapConfig] = setting("baseMaps", base_maps_of, make=lambda: list(DEFAULT_BASE_MAPS))
+    #: The one shown at start ("" for none).
+    default_base_map: str = setting("defaultBaseMap", default_base_map_of, "", after=True)
 
 
 def resolve_url(url: str, config_source: str) -> str:

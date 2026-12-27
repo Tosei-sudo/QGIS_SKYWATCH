@@ -28,11 +28,11 @@ import os
 from typing import Any, Callable, Optional
 
 from ..core import edit_stamp, time_display
-from ..core.analysis_direct import route_of
+from ..core.analysis_direct import ANALYSIS_PORT, route_of
 from ..core.analysis_server import BUILDER, AnalysisServer, PageFolder
-from ..core.config import ANALYSIS_PORT, load_jsonc
 from ..core.config_item import without_tokens
 from ..core.dashboards import Dashboards
+from ..core.jsonc import load_jsonc
 from ..core.query_history import QueryHistory
 from ..core.spatial_etl_jobs import EtlJobs
 from . import browser_io, network

@@ -23,12 +23,12 @@ plugin.py ── features/<機能>.py（登録票） ── ui/ ── qgis_io/ 
 | きまり | 内容 |
 | --- | --- |
 | R1 層の向き | 上の表のとおり。逆向きは禁止（違反 0） |
-| R2 機能の窓口 | 機能パッケージの外からは `core/<機能>/api.py` だけを import する |
+| R2 機能の窓口 | 機能パッケージの外からは `core/<機能>/api.py` だけを import する。`core/config.py` だけは、設定の項目を集めるために `core/<機能>/keys.py` も読む |
 | R3 他オブジェクトの中に触らない | ui・features・plugin.py で `ほか._名前` を使わない（窓口か通知で頼む） |
 | R4 共通基盤は機能を知らない | `KERNEL` のモジュールは KERNEL だけを import する（違反 0） |
 | R5 依存を隠さない | 関数の中の import も含めて、機能をまたぐ循環を作らない（違反 0） |
 
-いまある違反は台帳（`mikage/tests/architecture_baseline.json`）に載っていて、新しい違反はテストが落とす。直したら `MIKAGE_UPDATE_ARCHITECTURE=1 pytest mikage/tests/test_architecture.py` で台帳から外す（台帳は減らすだけ）。2026-11-21 時点の台帳: R2 22 件（はじめは 370）、R3 0 件（はじめは 11 モジュール 49 か所）、R4・R5 0 件（はじめは 4 件・1 件）。
+いまある違反は台帳（`mikage/tests/architecture_baseline.json`）に載っていて、新しい違反はテストが落とす。直したら `MIKAGE_UPDATE_ARCHITECTURE=1 pytest mikage/tests/test_architecture.py` で台帳から外す（台帳は減らすだけ）。2026-12-28 時点の台帳: R2 3 件（はじめは 370）、R3 0 件（はじめは 11 モジュール 49 か所）、R4・R5 0 件（はじめは 4 件・1 件）。
 
 台帳とは別に、相対 import（関数の中も）がプラグインのモジュールを指すことも確かめる（ファイルをフォルダに移して `..` がずれると、その関数が動くまで落ちないため）。
 
@@ -109,7 +109,19 @@ QGIS なしで動くツール（`scheduled_follow.py`・`scheduled_tickets.py`�
 
 ## 設定
 
-- 設定ファイル: `core/config.py` の `SECTIONS` が、キー・`PluginConfig` の項目・読み方の一覧表（読む順 = 問題を知らせる順）。`KEYS` はそこから作る。ほかの項目から作る項目（`imageCatalogs` の練習モードだけのカタログ `practice_catalogs`）は `DERIVED` に並べる。新しいキーは `PluginConfig` の項目と `SECTIONS` の 1 行、設定ビルダー（`tools/config_builder.html`）の画面を足し、`python3 -m mikage.tests.test_config_builder` で定数を書き直す。読み方が知らせる問題は、設定ビルダーの「確認」にも同じものを足し、例を `tests/data/config_builder_settings.json` に入れる（`test_the_check_tells_what_the_plugin_tells` が両方を比べる）
+- 設定ファイル: 項目は、使う機能が自分のモジュールで登録する（`core/setting.py`）。機能のモジュールに `～Keys` というクラスを置き、1 行に設定の名前・キー・読み方・既定を書く（機能パッケージは `core/<機能>/keys.py`）。`core/config.py` の `PluginConfig` は、そのクラスを並べて 1 つにしたもの
+
+  ```python
+  class TicketKeys:
+      #: `tickets`: チケット管理の表。None ならタブもドックも出さない
+      tickets: Optional[TicketSettings] = setting("tickets", tickets_settings_of)
+  ```
+
+  - 新しいキー: 機能のクラスに 1 行足す。新しい機能なら、クラスを `PluginConfig` の並びにも足す（忘れると `test_config_sections.py` が落とす）
+  - 並び: 読む順（= 問題を知らせる順）は `ORDER`。そこにないキーは最後に読む。クラスの並びは「接続と表の点検」がサービスを調べる順
+  - いくつかのキーを合わせて初めてわかる問題は `config.py` の `_looked_over` に並べる。中身は機能の側に置く
+  - キーを持たない項目（`imageCatalogs` から分けた練習モードだけのカタログ `practice_catalogs`）は `DERIVED` に出る
+  - 設定ビルダー（`tools/config_builder.html`）の画面も足し、`python3 -m mikage.tests.test_config_builder` で定数を書き直す。読み方が知らせる問題は、設定ビルダーの「確認」にも同じものを足し、例を `tests/data/config_builder_settings.json` に入れる（`test_the_check_tells_what_the_plugin_tells` が両方を比べる）
 - 個人設定（QgsSettings）: 機能ごとのモジュール `qgis_io/prefs/<機能>.py`（画像・観測記録・撮像計画・地図・AI・撮像依頼）。読み書きは `qgis_io/qsettings.py` の `pref` / `set_pref`（キーは `mikage/<キー>`）。呼ぶ側は機能のモジュールを直接読む（`from ..qgis_io.prefs import images as image_prefs`）。`qgis_io/settings.py` は設定ファイルの場所・記録者・認証設定など、機能に属さないものだけ
 - 版（`core/edition.py`、2026-11-26）: 同じコードから MIKAGE（`mikage`）と MIKAGE 練習版（`mikage_training`、`scripts/build_zip.py --training-only`、練習モードだけ）を作る。個人設定のキーの頭（`mikage/` か `mikage_training/`）とプロファイルの中のフォルダ（`qsettings.profile_folder`）は版ごとなので、モジュールは `QgsSettings()` や `qgisSettingsDirPath()` を直接使わず、`qgis_io/qsettings.py` の `value` / `set_value` / `remove` / `contains` / `pref` / `set_pref` / `profile_folder` に頭なしのキー・名前を渡す（`tests/test_edition.py` が確かめる。QGIS 自身のキーを変える `qgis_io/raster_speed.py` だけ例外）
 
@@ -171,5 +183,5 @@ p.initGui()
 
 ## 残り
 
-- R2 の台帳 22 件: `core.config`（設定ファイルを読んで各機能の設定を組み立てる所）から各機能の中への 19 件と、`core.ai_results` → `core.obs`、`core.obs.handover` → `core.request.model`。窓口（api.py）に寄せると、窓口が `core.config` を経て自分に戻る循環になるため残している
+- R2 の台帳 3 件: `core.ai_results` → `core.obs` の 2 件と、`core.obs.handover` → `core.request.model`。窓口（api.py）に寄せると循環になるため残している
 - 1,000 行を超えるドック（ダッシュボード 1,506 行・分析 1,174 行・イベント 1,101 行・撮像予定 1,096 行・撮像計画ファイル出力 1,073 行）は分けていない。同じ形（部分のフォルダ）で分けられる

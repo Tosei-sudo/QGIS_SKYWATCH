@@ -26,6 +26,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
+from .setting import setting
 from .util import iso_text
 
 #: The roles of the tracking fields and their default names.
@@ -201,3 +202,8 @@ def edit_tracking_of(value: Any, problems: list[str]) -> EditTracking:
                 else:
                     problems.append(f"editTracking の fields.{role} は属性名（文字列）で指定")
     return EditTracking(enabled=enabled, user_variable=variable, user=user, fields=fields)
+
+
+class EditTrackingKeys:
+    #: `editTracking`: the fields every Esri layer written gets (when and who added / updated), and where the user name comes from.
+    edit_tracking: EditTracking = setting("editTracking", edit_tracking_of, DEFAULT_EDIT_TRACKING)

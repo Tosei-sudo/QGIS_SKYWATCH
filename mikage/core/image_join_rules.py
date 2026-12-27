@@ -34,6 +34,7 @@ from typing import Any, Callable, Optional, Sequence
 from . import name_links
 from .esri import EsriClient, EsriError, fit_value, like_text, quote
 from .image_joins import MOST_SCENES, ImageJoin, new_join, scene_order
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 from .util import is_number, js_string, ms_of
 
@@ -166,6 +167,11 @@ def check_rule(rule: JoinRule, others: Sequence[JoinRule] = ()) -> list[str]:
 def rule_source_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`imageJoinRules`: the URL of the editable table TBL_IMAGE_JOIN_RULE, or { url, fields, where }."""
     return esri_source_of(value, "imageJoinRules", DEFAULT_RULE_FIELDS, problems, editable=True)
+
+
+class ImageJoinRuleKeys:
+    #: `imageJoinRules`: the Esri table of the 結合ルール the teams pick (scenes of one take joined as they open); None: none.
+    image_join_rules: Optional[EsriSource] = setting("imageJoinRules", rule_source_of)
 
 
 def _number(v: Any) -> Optional[float]:

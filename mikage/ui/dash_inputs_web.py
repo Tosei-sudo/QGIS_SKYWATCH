@@ -189,7 +189,7 @@ class DashInputsWeb:
         """
         import json
 
-        from ..core.config import load_jsonc
+        from ..core.jsonc import load_jsonc
         from ..core.dash_inputs.plan_files import PlanTools
         from ..core.esri import EsriError
         from ..core.named_areas import settings_for as named_area_settings

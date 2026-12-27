@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from ..setting import setting
 from ..sources import EsriSource, esri_source_of
 from ..util import is_record
 
@@ -137,6 +138,11 @@ def tickets_settings_of(value: Any, problems: list[str]) -> Optional[TicketSetti
         problems.append(f"{at}.feedbackProject はプロジェクト ID（TP-…）の文字列で指定")
         project = ""
     return TicketSettings(tables, (project or "").strip()) if len(tables) == len(TABLES) else None
+
+
+class TicketKeys:
+    #: `tickets`: チケット管理's tables and 「不具合・要望の連絡」's project (core/tickets/tables.py); None: neither the tab nor the dock.
+    tickets: Optional[TicketSettings] = setting("tickets", tickets_settings_of)
 
 
 __all__ = ["NEEDED", "SAID", "TABLES", "TicketSettings", "tickets_settings_of", *(f"DEFAULT_{n}_FIELDS" for n in (  # noqa: PLE0604

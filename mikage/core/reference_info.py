@@ -39,6 +39,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from . import classification, edit_stamp
 from .esri import EsriClient, EsriError, fit_value, quote
+from .setting import setting
 from .shapes import esri_rings
 from .sources import EsriSource, esri_source_of
 from .sql import timestamp
@@ -170,6 +171,11 @@ def reference_settings_of(value: Any, problems: list[str]) -> Optional[Reference
     if layer is None:
         return None
     return ReferenceSettings(layer=layer, links=links, days=days)
+
+
+class ReferenceKeys:
+    #: `referenceInfo`: the info point layer and its link table (出典つきの参考情報, core/reference_info.py); None hides the dock's work.
+    reference_info: Optional[ReferenceSettings] = setting("referenceInfo", reference_settings_of)
 
 
 def new_id(now: Optional[float] = None) -> str:

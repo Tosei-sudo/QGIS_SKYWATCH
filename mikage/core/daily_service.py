@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from .setting import setting
+
 #: The web tool's task (MikageDaily.pyt).
 TASK = "DailyPlan"
 #: How long a run may take on the server (s), by default and at most.
@@ -65,6 +67,11 @@ def daily_service_of(value: Any, problems: list) -> Optional[DailyService]:
         problems.append(f"dailyService の timeoutSeconds は 10〜{MOST_TIMEOUT_S} の整数（1 回の計算を待つ秒数）")
         timeout = TIMEOUT_S
     return DailyService(url, use, timeout)
+
+
+class DailyServiceKeys:
+    #: `dailyService`: the web tool 「日次の計算」 撮像計画ファイル出力 computes on (core/daily_service.py, its calls core/request/day_remote.py); None: this PC only.
+    daily_service: Optional[DailyService] = setting("dailyService", daily_service_of)
 
 
 __all__ = ["DailyService", "MOST_TIMEOUT_S", "TASK", "TIMEOUT_S", "USES", "daily_service_of"]

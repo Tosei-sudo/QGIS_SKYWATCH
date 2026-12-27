@@ -34,6 +34,7 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 from .esri import EsriClient, quote
 from .obs.api import AI_DETECTED, AI_EXTERNAL, AI_REJECTED, AiOrigin
 from .obs.continuation import KIND_LEVELS, Rule, Rules, default_rules
+from .setting import setting
 from .util import is_name, is_number, is_record, is_url, layer_url, ms_of, text_of
 
 #: What an attribute of a result can be, by role (imageId is needed).
@@ -242,6 +243,14 @@ def continuation_parts(value: Any, problems: list[str], at: str = "aiContinuatio
 def ai_continuation_of(value: Any, problems: list[str]) -> dict[str, Any]:
     """`aiContinuation`: the matching (継続) of every source's results, the keys it writes."""
     return continuation_parts(value, problems)
+
+
+class AiResultKeys:
+    #: External AI results shown for the image opened from the catalog (「外部 AI 結果」).
+    ai_result_sources: list[AiResultSource] = setting("aiResultSources", ai_result_source_of, make=list, listed=True)
+    #: How AI results are matched with the things of the images before and after (継続): `aiContinuation`'s keys
+    #: as written (ai_results.rules_for; a source's own `continuation` wins).
+    ai_continuation: dict = setting("aiContinuation", ai_continuation_of, make=dict)
 
 
 def rules_for(source: AiResultSource, config: Any = None) -> Rules:

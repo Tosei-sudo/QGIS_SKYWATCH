@@ -28,7 +28,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Optional, Sequence
 
-from ..config import load_jsonc
+from ..jsonc import load_jsonc
 from ..plan.api import load_outages
 from ..request.api import (
     apply_plan_change, build_files, catalog_of, ChangeError, changed_text, compute_daily, DailyError, DailyRemote, DailyRemoteError,

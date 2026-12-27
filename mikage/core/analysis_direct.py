@@ -38,7 +38,11 @@ from typing import Any, Callable, Optional
 
 from . import sign_in, time_zone
 from .esri import EsriError
+from .setting import flag, setting
 
+#: The port of 統合データ分析's server on 127.0.0.1 (`analysisPort`): one for everybody, so that its address and a dashboard's link
+#: open on any PC (shapeReceiver's is the one before).
+ANALYSIS_PORT = 47632
 #: The settings file's `analysisDirect` false.
 OFF = "設定ファイルの analysisDirect が false"
 #: A layer whose dates MIKAGE converts, for a page that does not convert them itself.
@@ -127,3 +131,18 @@ def route_of(url: str, referer: str, renew: bool = False, *, on: bool = True, do
     except EsriError as error:
         return via(f"トークンの発行に失敗（{error}）")
     return direct(token, ends, zone)
+
+
+def analysis_port_of(port: Any, problems: list[str]) -> int:
+    if isinstance(port, int) and not isinstance(port, bool) and 1024 <= port <= 65535:
+        return port
+    problems.append(f"analysisPort は統合データ分析のポート（1024〜65535 の整数。既定 {ANALYSIS_PORT}）で指定")
+    return ANALYSIS_PORT
+
+
+class AnalysisPageKeys:
+    #: `analysisPort`: the port of 統合データ分析's server on 127.0.0.1 (the same on every PC: its address, the dashboards' links).
+    analysis_port: int = setting("analysisPort", analysis_port_of, ANALYSIS_PORT)
+    #: `analysisDirect`: 統合データ分析's page reads the servers itself with tokens from MIKAGE (core/analysis_direct.py);
+    #: false: every read through MIKAGE.
+    analysis_direct: bool = setting("analysisDirect", flag("analysisDirect", True), True)

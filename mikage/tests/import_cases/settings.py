@@ -1,7 +1,7 @@
 """
 Settings files for core/config.py: the examples of the documents and of the tests, their keys put together anew and a
 few values spoiled (left out, another kind, a key misspelt, an entry twice), and what is read from each: every setting
-that is not at its default, and the problems told, in their order.
+that is not at its default, the problems told and the services 「接続と表の点検」 would ask, both in their order.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import os
 import re
 from typing import Any, Iterator
 
-from mikage.core import config
+from mikage.core import config, health
 from mikage.tests.import_cases.common import Draw, plain
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -132,7 +132,8 @@ def case(seed: int) -> dict[str, Any]:
     known = config.PluginConfig()
     names = sorted(vars(read))
     return {"settings": {name: _said(getattr(read, name)) for name in names if not seed or getattr(read, name) != getattr(known, name)},
-            "problems": problems}
+            "problems": problems,
+            "services": [[t.path, t.url, t.label, t.written, t.fields] for t in health.targets(read)]}
 
 
 def summary(answer: dict[str, Any]) -> str:

@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from .overviews import expand_folder
+from .setting import setting
 from .util import is_record
 
 #: At most this many images handed on at once (a program started for each), as 「フォルダを開く」's windows.
@@ -62,6 +63,11 @@ def external_apps_of(value: Any, problems: list[str]) -> list[ExternalApp]:
             continue
         apps.append(app)
     return apps
+
+
+class ExternalAppKeys:
+    #: `externalApps`: programs an image's file is handed to (its first argument; core/external_apps.py), in order.
+    external_apps: list[ExternalApp] = setting("externalApps", external_apps_of, make=list)
 
 
 def _app_of(value: Any, problems: list[str], index: int) -> Optional[ExternalApp]:

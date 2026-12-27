@@ -29,6 +29,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from . import classification, edit_stamp
 from .esri import EsriClient, EsriError, fit_value, quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of as _source_of
 from .util import formula_safe, is_number, is_record, js_string, ms_of
 
@@ -155,6 +156,11 @@ def events_settings_of(value: Any, problems: list[str]) -> Optional[EventSetting
     if layer is None or links is None:
         return None
     return EventSettings(layer=layer, links=links, kinds=kinds)
+
+
+class EventKeys:
+    #: `events`: the event layer and its link table (イベント); None hides the dock's work.
+    events: Optional[EventSettings] = setting("events", events_settings_of)
 
 
 def _text(v: Any) -> str:

@@ -26,6 +26,9 @@ import time
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from .setting import setting
+from .util import is_number
+
 DEFAULT_MINUTES = 5
 #: The rows kept in all (the oldest answers go first).
 MAX_ROWS = 300_000
@@ -174,3 +177,15 @@ def _trim() -> None:
     total = sum(e.rows for e in _entries)
     while _entries and (total > MAX_ROWS or len(_entries) > MAX_ENTRIES):
         total -= _entries.pop(0).rows
+
+
+def cache_minutes_of(minutes: Any, problems: list[str]) -> float:
+    if is_number(minutes) and 0 <= minutes <= 24 * 60:
+        return minutes
+    problems.append("analysisCacheMinutes はデータ分析の読み込みを覚えておく分数（0〜1440、0 で覚えない）で指定")
+    return DEFAULT_MINUTES
+
+
+class AnalysisCacheKeys:
+    #: `analysisCacheMinutes`: how long 「データ分析」 answers the same Esri query from memory (core/analysis_cache.py; 0: never).
+    analysis_cache_minutes: float = setting("analysisCacheMinutes", cache_minutes_of, DEFAULT_MINUTES)

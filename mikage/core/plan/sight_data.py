@@ -123,7 +123,7 @@ class SightSettings:
 
 
 def sight_settings_of(value: Any, problems: list[str]) -> Optional[SightSettings]:
-    """`sight`: `{ "targets", "radius" }` (the buildings' tables come from `buildings`, core/config.sight_with_buildings)."""
+    """`sight`: `{ "targets", "radius" }` (the buildings' tables come from `buildings`, core/buildings.sight_with_buildings)."""
     at = "sight"
     keys = ("targets", "radius")
     if not is_record(value):

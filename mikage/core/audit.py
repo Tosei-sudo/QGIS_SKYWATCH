@@ -86,6 +86,7 @@ from datetime import datetime
 from typing import Any, Iterable, Iterator, Optional
 
 from . import edit_stamp, errors
+from .setting import setting
 from .util import encodable
 
 #: What can be recorded, with its name on screen.
@@ -240,6 +241,11 @@ def audit_log_of(value: Any, problems: list[str]) -> AuditSettings:
         else:
             problems.append("auditLog.values は true か false で指定")
     return AuditSettings(**out)
+
+
+class AuditKeys:
+    #: `auditLog`: the audit log of operations (監査ログ) and the folder it is sent to.
+    audit_log: AuditSettings = setting("auditLog", audit_log_of, DEFAULT_AUDIT)
 
 
 # ---------------------------------------------------------------- recording (any thread)

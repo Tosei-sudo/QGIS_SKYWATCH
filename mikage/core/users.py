@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .esri import EsriClient, EsriError, fit_value, quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_USERS by role.
@@ -49,6 +50,12 @@ class UserRow:
 def users_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`users`: the table of the people (URL or `{ "url", "fields", "where" }`)."""
     return esri_source_of(value, "users", DEFAULT_USER_FIELDS, problems, editable=True)
+
+
+class UserKeys:
+    #: `users`: the people's table (core/users.py): each person's 主たるチーム and 記録者名 (one row a person);
+    #: None: kept on this PC only.
+    users: Optional[EsriSource] = setting("users", users_settings_of)
 
 
 def user_where(source: EsriSource, user: str) -> str:

@@ -14,6 +14,8 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Optional, Union
 
+from .setting import setting
+
 #: The geometry types a design may have, as the viewer names them.
 GEOMETRY_NAMES = {
     "Point": "ポイント",
@@ -207,6 +209,11 @@ def templates_of(value: Any, problems: list[str]) -> list[LayerTemplate]:
         return []
     found = (template_of(v, problems, f"layerTemplates[{i}]") for i, v in enumerate(value))
     return [t for t in found if t is not None]
+
+
+class LayerTemplateKeys:
+    #: The organisation's templates for a new scratch layer (after the built-in ones).
+    layer_templates: list[LayerTemplate] = setting("layerTemplates", templates_of, make=list)
 
 
 def template_json(template: LayerTemplate) -> dict:

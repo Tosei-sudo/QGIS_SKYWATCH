@@ -13,11 +13,12 @@ from typing import Optional
 from qgis.PyQt.QtCore import QObject, pyqtSignal
 
 from ..core import classification, config_links, errors, sign_in, time_display
-from ..core.config import PluginConfig, load_jsonc, parse_config, parse_config_text, read_config_text
+from ..core.config import PluginConfig, parse_config, parse_config_text, read_config_text
 from ..core.config_item import wrong_answer
 from ..core.esri import EsriClient, EsriError, LayerInfos
 from ..core.gp import service_root as gp_service_root
 from ..core.gpkg import GeoPackage, open_local
+from ..core.jsonc import load_jsonc
 from ..core.obs.api import place_cache
 from ..core.obs.api import SatelliteChoices, load_satellite_choices
 from ..core.offline import OfflineWork

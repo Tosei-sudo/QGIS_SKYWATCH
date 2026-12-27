@@ -14,7 +14,8 @@ import pytest
 
 from mikage.core import dashboards as dash
 from mikage.core.analysis_server import AnalysisServer
-from mikage.core.config import ANALYSIS_PORT, parse_config
+from mikage.core.analysis_direct import ANALYSIS_PORT
+from mikage.core.config import parse_config
 from mikage.core.esri import ConflictError, EsriClient, EsriError
 from mikage.core.sources import EsriSource
 from mikage.tests.fake_esri import FakeEsri, FakeLayer

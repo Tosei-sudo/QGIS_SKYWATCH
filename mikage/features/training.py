@@ -42,7 +42,8 @@ from qgis.PyQt.QtWidgets import QMessageBox, QProgressDialog, QToolBar
 
 from ..core import edit_stamp, edition, roles
 from ..core.catalog.api import records_by_ids
-from ..core.config import load_jsonc, parse_config, read_config_file
+from ..core.config import parse_config, read_config_file
+from ..core.jsonc import load_jsonc
 from ..core.config_item import with_files
 from ..core.training.api import (
     AREA, Column, DEFAULT_TRAINING, delete_draft, drafts_of, exam_taken, kept, mark_sent, masters, merged_results, read_all_results, read_drafts,

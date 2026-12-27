@@ -20,7 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 from mikage.core.buildings import DEFAULT_BUILDING_FIELDS, building_settings_of
-from mikage.core.config import sight_with_buildings
+from mikage.core.buildings import sight_with_buildings
 from mikage.core.esri import EsriClient
 from mikage.core.plan.sight_data import DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS, load_buildings, load_openings
 from mikage.tests.fake_esri import FakeEsri, FakeLayer

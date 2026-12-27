@@ -42,6 +42,7 @@ from .esri import EsriClient, EsriError, fit_value, quote
 from .obs.api import (
     AREA_USES, DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, USE_BOTH, USE_INTEREST, USE_PLACE, area_use_of,
 )
+from .setting import setting
 from .shapes import esri_rings, in_rings, parts_text, ring_area
 from .sources import EsriSource, esri_source_of
 from .util import is_color, is_number, is_record, js_string, ms_of
@@ -244,6 +245,12 @@ def named_area_settings_of(value: Any, problems: list[str]) -> Optional[NamedAre
                              label=label.strip() if isinstance(label, str) and label.strip() else DEFAULT_LABEL,
                              kinds=kinds_of(value.get("kinds"), f"{at}.kinds", problems),
                              lists=list_sources_of(value, at, problems))
+
+
+class NamedAreaKeys:
+    #: `namedAreas`: the named area layer (TBL_NAMED_AREA) as the organisation's areas of interest (共有の関心地域,
+    #: core/named_areas.py), its categories (TBL_AREA_CATEGORY) and countries; without it alertReports' layer.
+    named_areas: Optional[NamedAreaSettings] = setting("namedAreas", named_area_settings_of)
 
 
 def settings_for(config: Any) -> Optional[NamedAreaSettings]:

@@ -22,6 +22,7 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 from . import classification
 from .esri import EsriClient, EsriError, fit_value, quote
 from .listed_image import ListedImage
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 from .util import is_number, js_string, ms_of
 
@@ -105,6 +106,11 @@ class JoinIndex:
 def join_source_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`imageJoins`: the URL of the editable table TBL_IMAGE_JOIN, or { url, fields, where }."""
     return esri_source_of(value, "imageJoins", DEFAULT_JOIN_FIELDS, problems, editable=True)
+
+
+class ImageJoinKeys:
+    #: `imageJoins`: the Esri table the 結合画像 (scenes joined by hand into one image) are shared in; None: kept on this PC.
+    image_joins: Optional[EsriSource] = setting("imageJoins", join_source_of)
 
 
 # ---- joining by hand -----------------------------------------------------------------------------------

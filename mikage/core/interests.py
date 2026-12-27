@@ -25,6 +25,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from . import edit_stamp
 from .esri import EsriClient, EsriError, fit_value, quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 from .util import is_number, is_record, js_string, ms_of
 
@@ -141,6 +142,11 @@ def interests_settings_of(value: Any, problems: list[str]) -> Optional[InterestS
         label=label.strip() if isinstance(label, str) and label.strip() else DEFAULT_LABEL,
         color=_color_of(color) or DEFAULT_COLOR,
     )
+
+
+class InterestKeys:
+    #: `interests`: each person's own points and areas of interest (関心地域・地点), on the cards and in their dock.
+    interests: Optional[InterestSettings] = setting("interests", interests_settings_of)
 
 
 def _text(v: Any) -> str:

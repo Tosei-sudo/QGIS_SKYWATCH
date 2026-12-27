@@ -50,6 +50,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from .esri import EDIT_BATCH, EsriClient, EsriError, fit_value, quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 from .sql import timestamp
 from .util import is_record
@@ -177,6 +178,11 @@ def feature_use_of(value: Any, problems: list[str]) -> FeatureUseSettings:
     if unknown:
         problems.append(f"featureUse の {'・'.join(unknown)} は使用不可の項目（url・fields・where・sendMinutes・enabled）")
     return FeatureUseSettings(enabled=enabled, source=source, send_minutes=float(minutes))
+
+
+class FeatureUseKeys:
+    #: `featureUse`: how often each menu entry and dock control is used (機能の使われ方), and the table it is sent to.
+    feature_use: FeatureUseSettings = setting("featureUse", feature_use_of, DEFAULT_FEATURE_USE)
 
 
 def label_of(text: Optional[str]) -> str:

@@ -20,6 +20,7 @@ from . import classification
 from .dashboard_text import SideTable, new_id, plain_text, same_user, text_of, time_of, write_twice
 from .esri import EsriClient, EsriError, quote
 from .notice_mail import MailSettings, mail_settings_of
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 from .sql import timestamp
 from .util import is_record
@@ -59,6 +60,11 @@ def notices_settings_of(value: Any, problems: list[str]) -> Optional[NoticeSetti
         value = {k: v for k, v in value.items() if k != "mail"}
     table = esri_source_of(value, "notices", DEFAULT_NOTICE_FIELDS, problems, editable=True)
     return NoticeSettings(table, mail) if table is not None else None
+
+
+class NoticeKeys:
+    #: `notices`: the table of 通知 (TBL_NOTICE) and their mail (core/notice_table.py); None: no notices.
+    notices: Optional[NoticeSettings] = setting("notices", notices_settings_of)
 
 
 def mail_level_problems(settings: Optional[NoticeSettings], levels: classification.Classification) -> list[str]:
