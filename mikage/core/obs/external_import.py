@@ -372,6 +372,164 @@ def _changes(was: Observation, now: Observation) -> list[str]:
     return out
 
 
+@dataclass
+class _Said:
+    """What a record of the file says, read: `problems` keep it out, `warnings` are told beside it."""
+    index: int
+    #: Its id in the system.
+    external: str
+    values: dict
+    problems: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    #: Its class, its time and its 確度.
+    kind: str = ""
+    time: Optional[int] = None
+    confidence: str = ""
+
+    def text(self, key: str) -> str:
+        return _text(self.values.get(key))
+
+    def outcome(self, action: str, reason: str = "", record: Optional[Observation] = None, changed: Sequence[str] = ()) -> Outcome:
+        return Outcome(self.index, self.external, action, reason, self.warnings, record, list(changed))
+
+
+class _Planner:
+    """Judges the file's records one after another (`plan`): what is there, and the things the records before make."""
+
+    def __init__(self, data: ImportFile, records: Sequence[Observation], classes: Classes, now: int,
+                 buildings: Optional[dict[tuple[float, float], str]], kept: Callable[[Observation], Observation],
+                 levels: Optional[Mapping[str, str]]):
+        self.data, self.system, self.classes, self.taxa, self.now = data, data.system, classes, classes.taxa, now
+        self.buildings, self.kept, self.levels = buildings, kept, levels or {}
+        self.index = ClassIndex(self.taxa)
+        self.finder = member_finder(list(self.taxa)) if self.taxa else None
+        self.by_id = {o.id: o for o in records}
+        #: The latest record of each thing.
+        self.things: dict[str, Observation] = {}
+        for o in sorted((o for o in records if o.deleted_at is None), key=lambda o: (o.image_time or o.created_at, o.updated_at)):
+            self.things[o.object_id] = o
+        # The known individuals' latest things (flows: the most recently seen first).
+        self.latest = NamedThings()
+        for f in flows(records):
+            self.latest.add(f.name, f.kind, f.object_id)
+        #: The individuals the records before are of, and the ids they had.
+        self.made = NamedThings()
+        self.seen: dict[str, int] = {}
+
+    def judge(self, index: int, r: Any) -> Outcome:
+        external = _text(r.get("id")) if isinstance(r, dict) else ""
+        said = _Said(index, external, r)
+        if index in self.data.record_problems:
+            return said.outcome(ERROR, "、".join(self.data.record_problems[index]))
+        if external in self.seen:
+            return said.outcome(ERROR, f"同じ id が {self.seen[external] + 1} 件目にもある")
+        self.seen[external] = index
+        self._look_at_kind(said)
+        self._look_at_time(said)
+        if said.problems:
+            return said.outcome(ERROR, "、".join(said.problems))
+        record_id = record_id_of(self.system, external)
+        was = self.by_id.get(record_id)
+        if was is not None and was.deleted_at is not None:
+            return said.outcome(DELETED, "MIKAGE で削除された記録（上書きしない）", was)
+        if was is not None and changed_by_person(was):
+            return said.outcome(CHANGED, f"{was.updated_by or 'ほかの人'} が MIKAGE で直した記録（上書きしない）", was)
+        values = self._values(said, was, *self._thing(said, was))
+        if was is None:
+            return said.outcome(NEW, "", self.kept(Observation(id=record_id, created_at=self.now, updated_at=self.now, deleted_at=None, **values)))
+        record = self.kept(replace(was, **values, updated_at=self.now))
+        changed = _changes(self.kept(was), record)
+        return said.outcome(UPDATE, "", record, changed) if changed else said.outcome(SAME, "", was)
+
+    def _look_at_kind(self, said: _Said) -> None:
+        """Its class: by its 種別, by its 分類 ID (both: the same one)."""
+        kind_text, class_text = said.text("kind"), said.text("classId")
+        if kind_text:
+            t = find(self.taxa, path_of(kind_text)) if self.taxa else None
+            if t is not None:
+                said.kind = kind_of(t.path)
+            else:
+                said.problems.append(f"分類体系にない種別「{kind_text}」" if self.taxa else "分類体系なし（保存先の分類の表か observationVocabulary）")
+        if class_text:
+            by_class = self.index.by_id.get(class_text, "")
+            if not by_class:
+                said.problems.append(f"分類体系にない分類 ID「{class_text}」")
+            elif said.kind and by_class != said.kind:
+                said.problems.append(f"種別「{said.kind}」と分類 ID「{class_text}」（{by_class}）が別の分類")
+            else:
+                said.kind = by_class
+
+    def _look_at_time(self, said: _Said) -> None:
+        """観測日時 and 確度."""
+        said.time = parse_time(said.text("time"))
+        if said.time is None:
+            said.problems.append(f"観測日時（time）が読み込み不可（{said.text('time')}）")
+        said.confidence = said.text("confidence")
+        levels = self.classes.confidences
+        if said.confidence and levels and said.confidence not in levels:
+            said.problems.append(f"確度「{said.confidence}」なし（{'・'.join(levels)}）")
+
+    def _thing(self, said: _Said, was: Optional[Observation]) -> tuple[str, str]:
+        """The thing it is of (its id and name): the one it says, its record's, the individual of its name, else a new one."""
+        name, object_id = said.text("name"), said.text("objectId")
+        if object_id:
+            if object_id not in self.things:
+                said.warnings.append(f"対象物 ID「{object_id}」の記録はまだない")
+        elif said.text("thing"):
+            object_id = thing_id_of(self.system, said.text("thing"))
+        elif was is not None:
+            object_id = was.object_id
+        elif individual(self.taxa, name, said.kind):
+            object_id, name = self._individual(said, name)
+        else:
+            object_id = new_object_id()
+        there = self.things.get(object_id)
+        top = root_of(said.kind)
+        if there is not None and root_of(there.kind) not in ("", top) and (was is None or root_of(was.kind) != top):
+            said.warnings.append(f"対象物「{there.object_name}」のほかの記録は「{root_of(there.kind)}」")
+        if not name:
+            known = there or was
+            name = known.object_name if known is not None else path_of(said.kind)[-1] if path_of(said.kind) else "対象物"
+        return object_id, name
+
+    def _individual(self, said: _Said, name: str) -> tuple[str, str]:
+        """The thing of a known individual, by its name or one of its other names (one thing for both in a file)."""
+        hit = self.finder(name) if self.finder is not None else None
+        own = hit.name if hit is not None else name
+        known = self.latest.find(name, said.kind) or self.latest.find(own, said.kind) or self.made.find(own, said.kind)
+        if known is None:
+            object_id = new_object_id()
+            self.made.add(own, said.kind, object_id)
+            return object_id, name
+        if known[1] not in (name, own):
+            said.warnings.append(f"「{name}」は対象物「{known[1]}」とみなす")
+            name = known[1]
+        return known[0], name
+
+    def _values(self, said: _Said, was: Optional[Observation], object_id: str, object_name: str) -> dict[str, Any]:
+        """The record's items as they would be saved."""
+        r, kind, classes = said.values, said.kind, self.classes
+        present = r.get("present") is not False
+        image = _image(r)
+        image_id = _text(image.get("id"))
+        recorded_by = said.text("recordedBy") or self.system
+        heading = _number(r.get("heading"))
+        values = dict(
+            image_id=image_id, image_name=(_text(image.get("name")) or image_id) if image_id else "", image_time=said.time,
+            object_id=object_id, object_name=object_name, kind=kind, read_kind=kind, activity=said.text("activity") if present else "",
+            present=present, note=said.text("note"), lon=float(r["lon"]), lat=float(r["lat"]), length=_number(r.get("length")),
+            heading=None if heading is None else heading % 360, width=_number(r.get("width")), confidence=said.confidence,
+            recorded_by=recorded_by, updated_by=recorded_by, satellite=_text(image.get("satellite")) if image_id else "",
+            quantity=kept_quantity(r.get("quantity"), present), ai=AiOrigin(EXTERNAL_READING, layer=self.system, result_id=said.external),
+            class_id=self.index.class_id(kind) if classes.keeps_ids else "",
+            member_id=classes.members.find(object_name, kind) if classes.keeps_ids and classes.members is not None else "",
+            level=classification.kept("TBL_OBSERVATION", was.level if was is not None else "", self.levels.get(image_id, "")),
+        )
+        if self.buildings is not None:
+            values["building_id"] = self.buildings.get((values["lon"], values["lat"]), "")
+        return values
+
+
 def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now: int,
          buildings: Optional[dict[tuple[float, float], str]] = None,
          kept: Callable[[Observation], Observation] = lambda o: o,
@@ -383,136 +541,8 @@ def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now
     `levels`: the images' 機密区分 by id (core/catalog image_levels): a record's is never below them nor the table's (a
     change of them alone writes nothing).
     """
-    system = data.system
-    taxa = classes.taxa
-    index = ClassIndex(taxa)
-    finder = member_finder(list(taxa)) if taxa else None
-    by_id = {o.id: o for o in records}
-    things: dict[str, Observation] = {}
-    for o in sorted((o for o in records if o.deleted_at is None), key=lambda o: (o.image_time or o.created_at, o.updated_at)):
-        things[o.object_id] = o
-    # The known individuals' latest things (flows: the most recently seen first).
-    latest = NamedThings()
-    for f in flows(records):
-        latest.add(f.name, f.kind, f.object_id)
-    seen: dict[str, int] = {}
-    made = NamedThings()
-    out: list[Outcome] = []
-    for i, r in enumerate(data.records):
-        external = _text(r.get("id")) if isinstance(r, dict) else ""
-        if i in data.record_problems:
-            out.append(Outcome(i, external, ERROR, "、".join(data.record_problems[i])))
-            continue
-        if external in seen:
-            out.append(Outcome(i, external, ERROR, f"同じ id が {seen[external] + 1} 件目にもある"))
-            continue
-        seen[external] = i
-        problems: list[str] = []
-        warnings: list[str] = []
-
-        # The class.
-        kind_text, class_text = _text(r.get("kind")), _text(r.get("classId"))
-        kind = ""
-        if kind_text:
-            t = find(taxa, path_of(kind_text)) if taxa else None
-            if t is None:
-                problems.append(f"分類体系にない種別「{kind_text}」" if taxa else "分類体系なし（保存先の分類の表か observationVocabulary）")
-            else:
-                kind = kind_of(t.path)
-        if class_text:
-            by_class = index.by_id.get(class_text, "")
-            if not by_class:
-                problems.append(f"分類体系にない分類 ID「{class_text}」")
-            elif kind and by_class != kind:
-                problems.append(f"種別「{kind}」と分類 ID「{class_text}」（{by_class}）が別の分類")
-            else:
-                kind = by_class
-        time = parse_time(_text(r.get("time")))
-        if time is None:
-            problems.append(f"観測日時（time）が読み込み不可（{_text(r.get('time'))}）")
-        confidence = _text(r.get("confidence"))
-        if confidence and classes.confidences and confidence not in classes.confidences:
-            problems.append(f"確度「{confidence}」なし（{'・'.join(classes.confidences)}）")
-        if problems:
-            out.append(Outcome(i, external, ERROR, "、".join(problems)))
-            continue
-
-        record_id = record_id_of(system, external)
-        was = by_id.get(record_id)
-        if was is not None and was.deleted_at is not None:
-            out.append(Outcome(i, external, DELETED, "MIKAGE で削除された記録（上書きしない）", record=was))
-            continue
-        if was is not None and changed_by_person(was):
-            who = was.updated_by or "ほかの人"
-            out.append(Outcome(i, external, CHANGED, f"{who} が MIKAGE で直した記録（上書きしない）", record=was))
-            continue
-
-        # The thing.
-        name = _text(r.get("name"))
-        object_id = _text(r.get("objectId"))
-        if object_id:
-            if object_id not in things:
-                warnings.append(f"対象物 ID「{object_id}」の記録はまだない")
-        elif _text(r.get("thing")):
-            object_id = thing_id_of(system, _text(r.get("thing")))
-        elif was is not None:
-            object_id = was.object_id
-        elif individual(taxa, name, kind):
-            # By its name or one of its other names (the individual's own name: one thing for both in a file).
-            hit = finder(name) if finder is not None else None
-            own = hit.name if hit is not None else name
-            known = latest.find(name, kind) or latest.find(own, kind) or made.find(own, kind)
-            if known is None:
-                known = (new_object_id(), own)
-                made.add(own, kind, known[0])
-            elif known[1] not in (name, own):
-                warnings.append(f"「{name}」は対象物「{known[1]}」とみなす")
-                name = known[1]
-            object_id = known[0]
-        else:
-            object_id = new_object_id()
-        there = things.get(object_id)
-        if there is not None and root_of(there.kind) not in ("", root_of(kind)) and (was is None or root_of(was.kind) != root_of(kind)):
-            warnings.append(f"対象物「{there.object_name}」のほかの記録は「{root_of(there.kind)}」")
-        if name:
-            object_name = name
-        elif object_id in things:
-            object_name = things[object_id].object_name
-        elif was is not None:
-            object_name = was.object_name
-        else:
-            object_name = path_of(kind)[-1] if path_of(kind) else "対象物"
-
-        present = r.get("present") is not False
-        image = _image(r)
-        image_id = _text(image.get("id"))
-        recorded_by = _text(r.get("recordedBy")) or system
-        heading = _number(r.get("heading"))
-        values = dict(
-            image_id=image_id, image_name=(_text(image.get("name")) or image_id) if image_id else "", image_time=time,
-            object_id=object_id, object_name=object_name, kind=kind, read_kind=kind, activity=_text(r.get("activity")) if present else "",
-            present=present, note=_text(r.get("note")), lon=float(r["lon"]), lat=float(r["lat"]), length=_number(r.get("length")),
-            heading=None if heading is None else heading % 360, width=_number(r.get("width")), confidence=confidence,
-            recorded_by=recorded_by, updated_by=recorded_by, satellite=_text(image.get("satellite")) if image_id else "",
-            quantity=kept_quantity(r.get("quantity"), present), ai=AiOrigin(EXTERNAL_READING, layer=system, result_id=external),
-            class_id=index.class_id(kind) if classes.keeps_ids else "",
-            member_id=classes.members.find(object_name, kind) if classes.keeps_ids and classes.members is not None else "",
-            level=classification.kept("TBL_OBSERVATION", was.level if was is not None else "", (levels or {}).get(image_id, "")),
-        )
-        at = (values["lon"], values["lat"])
-        if buildings is not None:
-            values["building_id"] = buildings.get(at, "")
-        if was is None:
-            record = Observation(id=record_id, created_at=now, updated_at=now, deleted_at=None, **values)
-            out.append(Outcome(i, external, NEW, "", warnings, kept(record)))
-            continue
-        record = kept(replace(was, **values, updated_at=now))
-        changed = _changes(kept(was), record)
-        if not changed:
-            out.append(Outcome(i, external, SAME, "", warnings, was))
-        else:
-            out.append(Outcome(i, external, UPDATE, "", warnings, record, changed))
-    return out
+    planner = _Planner(data, records, classes, now, buildings, kept, levels)
+    return [planner.judge(i, r) for i, r in enumerate(data.records)]
 
 
 # ---- saving --------------------------------------------------------------------------------------
