@@ -316,103 +316,59 @@ def ai_features(plan: dict) -> list[dict]:
 
 # --- the services -----------------------------------------------------------------------------------------
 
-# A table's columns are the definitions' (COLUMNS, made by scripts/sync_tables.py); those written out here differ from them.
+# A table's columns are the definitions' (COLUMNS, made by scripts/sync_tables.py from tools/arcgis/mikage_schema.py), so
+# that what the production's tables do not take is not taken here either. Those left out or added are named below; only
+# the tables of others (画像カタログ・外部AI結果・検出結果の転記先・地名) are written out, by names of their own.
 
 S, I, D, T, F = "string", "integer", "double", "date", "smallinteger"
-#: An ID attribute (識別符号).
-CODE = {"type": S, "length": 64}
 #: 1 件ごとの機密区分 (2026-12-23): a level's name of the settings' `classification`; empty in the sample (its table's).
 LEVEL = {"SECURITY_LEVEL": {"type": S, "length": 64}, "SECURITY_CATEGORY": {"type": S, "length": 255}}
 
 
 def _without(columns: dict[str, Any], *names: str) -> dict[str, Any]:
-    """A table's columns but those the sample's rows have no value for."""
+    """A table's columns but those the sample goes without."""
     return {name: spec for name, spec in columns.items() if name not in names}
 
 
-OBSERVATION_FIELDS = {
-    "OBS_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T, "OBJECT_ID": {"type": S, "length": 64},
-    "OBJECT_NAME": S, "KIND": S, "ACTIVITY": S, "PRESENT": F, "NOTE": {"type": S, "length": 4000}, "LENGTH_M": D, "HEADING": D,
-    "WIDTH_M": D, "PIXEL_X": D, "PIXEL_Y": D, "IMAGE_FILE": S, "SATELLITE": S, "QUANTITY": I, "BUILDING_ID": S,
-    # 分類 ID・個体 ID (core/obs/class_ids.py, 2026-12-01).
-    "CLASS_ID": {"type": S, "length": 64}, "MEMBER_ID": {"type": S, "length": 64}, "READ_KIND": S, "REVIEW_STATE": {"type": S, "length": 20}, "KIND_CANDIDATES": {"type": S, "length": 2000}, "CONFIDENCE": S, "OBSERVER": S, "UPDATED_BY": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T, "PROJECT": S,
-    "NAMED_AREA_OBJECTID": I, "UNSEEN_REASON": {"type": S, "length": 40},
-    # The AI result a record was made from (core/obs/ai_origin.py, 2026-11-27).
-    "SOURCE": {"type": S, "length": 20}, "AI_LAYER": S, "AI_RESULT_ID": {"type": S, "length": 64}, "AI_SCORE": D, "AI_MODEL": S,
-    "AI_DETECTED_AT": T, "AI_CONTINUATION": S, **LEVEL,
-}
+#: 衛星 and センサーモード (TBL_SATELLITE, TBL_SENSOR_MODE), without the limits the sample's rows do not set; STATUS: the `where` of the settings below.
+SATELLITE_FIELDS = {**_without(COLUMNS["TBL_SATELLITE"], "SHOTS_PER_PASS", "LEAD_TIME_H", "MIN_SUN_ELEVATION", "MAX_SQUINT", "SENSOR", "SENSOR_MODE",
+                               "RESOLUTION_M", "SAT_SYSTEM"), "STATUS": S}
+SENSOR_MODE_FIELDS = _without(COLUMNS["TBL_SENSOR_MODE"], "SENSOR_TYPE", "LOOK_SIDE", "MIN_INTERVAL_MIN", "MAX_PER_DAY", "SHOTS_PER_PASS", "LEAD_TIME_H",
+                              "MIN_SUN_ELEVATION", "MAX_SQUINT", "MODE_ID")
+OBSERVATION_FIELDS = {**COLUMNS["TBL_OBSERVATION"], "PROJECT": S}
 #: As the enterprise geodatabase's attribute rule does (docs/arcgis-setup.md): the OBJECTID of the smallest named area holding the record.
 OBSERVATION_RULES = [{"field": "NAMED_AREA_OBJECTID", "smallestContaining": "Alerts/3"}]
 #: The named area layer (TBL_NAMED_AREA) with the attributes of the organisation's areas of interest (2026-11-24).
-NAMED_AREA_FIELDS = {"NAME": S, "KIND": S, "ACTIVE": F, "NAME_EN": S, "KIND_EN": S, "NAMED_AREA_ID": S,
-                     "AREA_USE": {"type": S, "length": 16}, "NAME_KANA": S, "NAME_ALIAS": {"type": S, "length": 1000},
-                     "COUNTRY_CODE": {"type": S, "length": 8}, "CATEGORY_ID": {"type": S, "length": 64}, "PARENT_ID": S, "OWNER_GROUP": S,
-                     "OWNER_TEAM_ID": CODE, "PRIORITY": I, "COLOR": {"type": S, "length": 32}, "NOTE": {"type": S, "length": 4000}}
+NAMED_AREA_FIELDS = COLUMNS["TBL_NAMED_AREA"]
 #: 管理番号: the stand-in of the attribute rule on the Oracle sequence SEQ_NAMED_AREA_ID (docs/arcgis-setup.md).
 NAMED_AREA_RULES = [{"field": "NAMED_AREA_ID", "sequence": {"prefix": "NA-", "digits": 6}}]
 AREA_CATEGORY_FIELDS = COLUMNS["TBL_AREA_CATEGORY"]
 AREA_FIELDS = COLUMNS["TBL_OBSERVATION_AREA"]
-TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, "length": 64}, "LEVELS": S, "NAME_LABEL": S, "MEMBERS": {"type": S, "length": 8000},
-                   "SPECS": {"type": S, "length": 16000}, "LENGTH_M": D, "PHOTOS": {"type": S, "length": 8000}, "ACTIVITIES": {"type": S, "length": 2000},
-                   # 可動部の平面図 (core/obs/parts.py, 2026-12-01).
-                   "PART_PLAN": {"type": S, "length": 4000}, "SPEC_FIELDS": {"type": S, "length": 4000},
-                   # 上の分類名も表示する階層 (2026-12-26).
-                   "PARENT_NAME_LEVELS": {"type": S, "length": 1000}, "SORT_ORDER": I}
+TAXONOMY_FIELDS = COLUMNS["TBL_TAXONOMY"]
 #: 観測記録の可動部 (TBL_OBS_PART, 2026-12-01): a part of a record a row (a table: no shape).
 OBS_PART_FIELDS = COLUMNS["TBL_OBS_PART"]
 #: 観測記録の確認 (TBL_OBS_REVIEW, 2026-12-05): the queue and record of the reviews (a table: no shape).
 OBS_REVIEW_FIELDS = COLUMNS["TBL_OBS_REVIEW"]
 #: 分類の既知の個体 (TBL_TAXONOMY_MEMBER): other names and specifications of the classification's individuals.
 TAXONOMY_MEMBER_FIELDS = COLUMNS["TBL_TAXONOMY_MEMBER"]
-REQUEST_FIELDS = {
-    "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S, "MANAGEMENT_NO": S, "IDENTIFICATION_NO": S, "REQUEST_GROUP": S, "CATEGORY": S, "ACHIEVE": S, "START_AT": T, "END_AT": T, "REPEAT": S, "STATUS": S,
-    "PRIORITY": I, "BOOST": I, "KIND": S, "SERIES": S, "SATELLITES": S, "SENSOR_MODES": S, "OFF_NADIR_MIN": D, "OFF_NADIR_MAX": D,
-    "INCIDENCE_MIN": D, "INCIDENCE_MAX": D, "LOOK_SIDE": S, "ORBIT_DIR": S, "RESOLUTION_MAX": D, "TIME_OF_DAY": S,
-    "TIME_FROM": {"type": S, "length": 5}, "TIME_TO": {"type": S, "length": 5}, "CLOUD_NO_GO": I,
-    "TIMES_MIN": I, "TIMES_MAX": I, "TIMES_GAP": D, "SYSTEMS": S, "SHAPE_KIND": S, "REQUESTER": S, "NOTE": {"type": S, "length": 4000}, "CREATED_AT": T, "UPDATED_AT": T,
-    "NAMED_AREA_ID": S, "AREA_FOLLOW": F, "APPROVED_BY": S, "APPROVED_AT": T, "TEAM_ID": CODE,
-}
-HISTORY_FIELDS = {"RUN_ID": {"type": S, "length": 64}, "RUN_DATE": T, "TARGET_DAY": S, "TARGET_DATE": T, "REQ_ID": {"type": S, "length": 64},
-                  "REQ_NAME": S, "MANAGEMENT_NO": S, "REQUESTER": S, "REQUEST_GROUP": S, "SYSTEM": S,
-                  "SATELLITE": S, "PRIORITY_OUT": S, "CLOUD": D, "SCENES": I, "RESULT": S, "REASON": {"type": S, "length": 1000},
-                  "OUTPUT_FILE": {"type": S, "length": 1000}, "CAPTURED": S, "IMAGE_ID": S, "BOOST_DONE": I,
-                  "ADOPTION": S, "ADOPTION_REASON": {"type": S, "length": 1000}, "PLANNED_AT": T, "EXTERNAL_ID": S,
-                  "ADOPTION_SOURCE": {"type": S, "length": 1000}, "MERGED_INTO": S, "SHOT_ID": {"type": S, "length": 64},
-                  "OCCURRENCE": I, "LINK_ID": {"type": S, "length": 32}, "PART_NO": I, "NAMED_AREA_ID": S, "TEAM_ID": CODE}
-SHOT_FIELDS = {"SHOT_ID": {"type": S, "length": 64}, "RUN_ID": {"type": S, "length": 64}, "RUN_DATE": T, "TARGET_DAY": S, "TARGET_DATE": T,
-               "SYSTEM": S, "SATELLITE": S, "PASS_TIME": T, "OFF_NADIR": D, "INCIDENCE": D, "ORBIT_DIR": S, "LOOK_SIDE": S, "SCENES": I,
-               "SHOT_COUNT": I, "COVERAGE": D, "REQ_ID": {"type": S, "length": 64}, "REQ_IDS": {"type": S, "length": 4000},
-               "REQ_NAMES": {"type": S, "length": 4000}, "REQ_COUNT": I, "OUTPUT_FILE": {"type": S, "length": 1000},
-               "USE_START": T, "USE_END": T, "PASS_ID": {"type": S, "length": 20},
-               # 年間撮像上限 (2026-12-19: the practice and the dashboards' part count the shots per sensor and team).
-               "SENSOR": S, "SENSOR_MODE": S, "CAPTURED": {"type": S, "length": 16}, "IMAGE_ID": S, "UNCOUNTED_SCENES": I,
-               "UNCOUNTED_REASON": {"type": S, "length": 1000}, "REQUEST_GROUP": S, "TEAM_ID": CODE}
+REQUEST_FIELDS = COLUMNS["TBL_IMAGING_REQUEST"]
+HISTORY_FIELDS = _without(COLUMNS["TBL_REQUEST_HISTORY"], "HISTORY_ID")
+SHOT_FIELDS = COLUMNS["TBL_REQUEST_SHOT"]
 #: 年間撮像上限 (TBL_IMAGING_QUOTA, core/request/quota.py), the teams' shares of its years and their log (2026-12-19).
-QUOTA_FIELDS = {"QUOTA_ID": CODE, "SENSOR": S, "SENSOR_MODE": S, "ANNUAL_LIMIT": I, "YEAR_START_MONTH": I, "INITIAL_USED": I, "COUNT_FROM": T,
-                "NOTE": {"type": S, "length": 1000}}
-QUOTA_SHARE_FIELDS = {"SENSOR": S, "SENSOR_MODE": S, "QUOTA_ID": CODE, "YEAR_START": {"type": S, "length": 16}, "REQUEST_GROUP": S, "SHARE_SCENES": I,
-                      "TEAM_ID": CODE, "NOTE": {"type": S, "length": 1000}, "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
-QUOTA_LOG_FIELDS = {"LOG_ID": {"type": S, "length": 64}, "SENSOR": S, "SENSOR_MODE": S, "QUOTA_ID": CODE, "YEAR_START": {"type": S, "length": 16},
-                    "ACTION": {"type": S, "length": 16}, "FROM_GROUP": S, "TO_GROUP": S, "SCENES": I, "SHARES": {"type": S, "length": 4000},
-                    "REASON": {"type": S, "length": 1000}, "ACTOR": S, "ACTED_AT": T, "FROM_TEAM_ID": CODE, "TO_TEAM_ID": CODE,
-                    "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
+QUOTA_FIELDS = COLUMNS["TBL_IMAGING_QUOTA"]
+QUOTA_SHARE_FIELDS = COLUMNS["TBL_QUOTA_SHARE"]
+QUOTA_LOG_FIELDS = COLUMNS["TBL_QUOTA_SHARE_LOG"]
 #: 依頼の範囲の変更記録 (TBL_REQUEST_AREA_CHANGE, 地域の形に合わせる): with the edit tracking attributes (who and when).
 AREA_CHANGE_FIELDS = COLUMNS["TBL_REQUEST_AREA_CHANGE"]
 #: 管理番号リスト (TBL_NAMED_AREA_LIST, TBL_NAMED_AREA_LIST_ITEM; core/area_lists.py, 2026-12-04).
-AREA_LIST_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "LIST_NAME": S, "SHARE_LEVEL": {"type": S, "length": 16}, "TEAM_NAME": S,
-                    "OWNER_USER": S, "NOTE": {"type": S, "length": 1000}, "TEAM_ID": CODE}
+AREA_LIST_FIELDS = COLUMNS["TBL_NAMED_AREA_LIST"]
 AREA_LIST_ITEM_FIELDS = COLUMNS["TBL_NAMED_AREA_LIST_ITEM"]
-GROUP_FIELDS = {"GROUP_NAME": S, "MEMBERS": {"type": S, "length": 4000}, "SORT_ORDER": I, "ACTIVE": F, "NOTE": {"type": S, "length": 1000},
-                "PARENT_GROUP": S, "PORTAL_GROUP": {"type": S, "length": 64}, "COORDINATOR_GROUP": {"type": S, "length": 64},
-                "COORDINATORS": {"type": S, "length": 4000}, "DOUBLE_CHECK": F, "TEAM_ID": CODE, "PARENT_TEAM_ID": CODE}
+GROUP_FIELDS = _without(COLUMNS["TBL_REQUEST_GROUP"], "JOIN_RULES", "JOIN_RULE_IDS")
 #: チームの識別符号, numbered as the database's rule does (tools/arcgis/assign_ids.py), and the sample teams'.
 GROUP_RULES = [{"field": "TEAM_ID", "sequence": {"prefix": "TEAM-", "digits": 6}}]
 TEAM_IDS = {"第1班": "TEAM-000001", "第2班": "TEAM-000002", "旧体制": "TEAM-000003"}
 #: 撮像依頼の承認の記録 (TBL_REQUEST_APPROVAL, core/request/approval.py, 2026-12-05).
-APPROVAL_FIELDS = {"APPROVAL_ID": {"type": S, "length": 64}, "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S, "REQUEST_GROUP": S,
-                   "ACTION": {"type": S, "length": 32}, "ACTOR": S, "ACTED_AT": T, "NOTE": {"type": S, "length": 1000},
-                   "CHANGES": {"type": S, "length": 4000}, "TEAM_ID": CODE,
-                   "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
+APPROVAL_FIELDS = COLUMNS["TBL_REQUEST_APPROVAL"]
 
 
 def _year_start(now: float, month: int) -> str:
@@ -450,12 +406,8 @@ def _area_lists() -> tuple[list, list]:
     return rows, items
 
 
-ALERT_RULE_FIELDS = {"KIND": {"type": S, "length": 1000}, "ACTIVITIES": {"type": S, "length": 2000}, "MIN_CONFIDENCE": S, "GEOFENCE_NAME": S, "GEOFENCE_ID": CODE,
-                     "ACTIVE": F, "NOTE": {"type": S, "length": 1000}, "WEIGHT": D, "PART_NAME": {"type": S, "length": 100},
-                     "PART_STATES": {"type": S, "length": 1000}, "PART_CHANGE": F, "PART_TURN_DEG": D}
-ALERT_LOG_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "REPORT_NAME": S, "TEXT": {"type": S, "length": 4000}, "REPORTED_AT": T,
-                    "REPORTED_BY": S, "BATCH_ID": {"type": S, "length": 64}, "MANUAL": F, "KIND": S,
-                    "ITEM_TYPE": {"type": S, "length": 32}, **LEVEL}
+ALERT_RULE_FIELDS = _without(COLUMNS["TBL_ALERT_RULE"], "ALERT_RULE_ID")
+ALERT_LOG_FIELDS = {**_without(COLUMNS["TBL_ALERT_LOG"], "REPORT_ID"), "KIND": S}
 #: 通報条件 (alertReports.rules): ships moving in the 横須賀 geofence, and every aircraft.
 ALERT_RULES = [
     {"KIND": "船舶", "ACTIVITIES": "航行,入港,出港", "MIN_CONFIDENCE": "推定", "GEOFENCE_NAME": "横須賀", "GEOFENCE_ID": "GF-000001", "ACTIVE": 1, "NOTE": "港内の船舶の動き",
@@ -500,18 +452,14 @@ AREA_CATEGORIES = [
 #: The countries (a rough box around Japan's islands and seas): code, name, English name, box.
 COUNTRIES = [("JP", "日本", "Japan", (122.9, 24.0, 146.0, 45.6))]
 
-ASSIGNMENT_FIELDS = {"IMAGE_ID": {"type": S, "length": 255}, "IMAGE_NAME": S, "IMAGE_TIME": T, "ASSIGNEE": S, "STATUS": S,
-                     "NOTE": {"type": S, "length": 2000}, "TAKEN_AT": T, "DONE_AT": T}
+ASSIGNMENT_FIELDS = _without(COLUMNS["TBL_ASSIGNMENT"], "ASSIGNMENT_ID")
 #: 画像の評価 (TBL_IMAGE_REVIEW, 2026-11-24): one row per image × named area, its shape the named area's part the image shows.
 REVIEW_FIELDS = COLUMNS["TBL_IMAGE_REVIEW"]
 #: 判読済み (TBL_IMAGE_DONE, 2026-12-18): 新着画像's mark, one row per person and image.
 DONE_FIELDS = COLUMNS["TBL_IMAGE_DONE"]
 HANDOVER_FIELDS = _without(COLUMNS["TBL_HANDOVER_MEMO"], "MEMO_ID")
-EVENT_FIELDS = {"EVENT_ID": {"type": S, "length": 64}, "EVENT_NAME": S, "EVENT_KIND": S, "STATUS": S, "START_AT": T, "END_AT": T,
-                "NOTE": {"type": S, "length": 4000}}
-EVENT_LINK_FIELDS = {"EVENT_ID": {"type": S, "length": 64}, "ITEM_TYPE": S, "ITEM_ID": {"type": S, "length": 128},
-                     "ITEM_LABEL": {"type": S, "length": 1000}, "ITEM_TIME": T, "SOURCE": {"type": S, "length": 1000},
-                     "NOTE": {"type": S, "length": 4000}, **LEVEL}
+EVENT_FIELDS = COLUMNS["TBL_EVENT"]
+EVENT_LINK_FIELDS = COLUMNS["TBL_EVENT_LINK"]
 #: 出典つきの参考情報 (TBL_REFERENCE_INFO, 2026-11-24): one point per info, and its links (TBL_REFERENCE_LINK).
 REFERENCE_FIELDS = COLUMNS["TBL_REFERENCE_INFO"]
 REFERENCE_LINK_FIELDS = COLUMNS["TBL_REFERENCE_LINK"]
@@ -522,24 +470,13 @@ DASHBOARD_COMMENT_FIELDS = COLUMNS["TBL_DASHBOARD_COMMENT"]
 DASHBOARD_REVISION_FIELDS = COLUMNS["TBL_DASHBOARD_REVISION"]
 DASHBOARD_METRIC_FIELDS = COLUMNS["TBL_DASHBOARD_METRIC"]
 DASHBOARD_EDITING_FIELDS = COLUMNS["TBL_DASHBOARD_EDITING"]
-#: チケット管理's tables (core/tickets/tables.py, 2026-12-27), by their layer's number: (the settings' key, the name). Their
-#: attributes are texts of 255 letters but for those of _TICKET_TYPES (docs/admin/esri-tables.md).
-TICKET_LAYERS = (("url", "チケット"), ("projects", "チケットのプロジェクト"), ("options", "チケットの状態・種類・部品"), ("comments", "チケットのコメント"),
-                 ("changes", "チケットの変更の記録"), ("links", "チケットのつながり"), ("watches", "チケットのウォッチ"), ("works", "チケットの作業時間"),
-                 ("plans", "スプリント・リリース"), ("settings", "チケットの設定"))
-_TICKET_TIMES = frozenset({"REPORTED_AT", "START_AT", "DUE_AT", "END_AT", "RESPONSE_DUE_AT", "RESPONDED_AT", "RESOLVE_DUE_AT", "CLOSED_AT", "PAUSED_AT",
-                           "ACTIVITY_AT", "COMMENTED_AT", "EDITED_AT", "ACTED_AT", "LINKED_AT", "READ_AT", "WORKED_AT", "LAST_RUN_AT"})
-_TICKET_TYPES = {
-    **{n: T for n in _TICKET_TIMES}, **{n: D for n in ("ESTIMATE_HOURS", "PAUSED_MIN", "RANK_ORDER", "SPENT_HOURS", "WORK_HOURS")},
-    **{n: I for n in ("ITEM_LIMIT", "REVISION", "SAME_COUNT", "SORT_ORDER")},
-    **{n: F for n in ("ACTIVE", "ARCHIVED", "CREATE_ALL", "PAUSES_CLOCK", "SAME_ERROR", "SHARED", "WATCHING", "WORK_ALL")},
-    **{n: {"type": S, "length": 16} for n in ("ACTION", "APPROVAL_STATE", "COLOR_CODE", "ERROR_CODE", "IMPACT", "ITEM_KIND", "LINK_TYPE", "OPTION_TYPE",
-                                              "PLAN_TYPE", "PRIORITY", "SETTING_TYPE", "STATE_CLASS", "STATUS", "TEMPLATE_KIND", "VIEW_MODE")},
-    **{n: {"type": S, "length": 1000} for n in ("ATTACHMENT_IDS", "ITEM_NAME", "LABELS", "NOTE")},
-    **{n: {"type": S, "length": 2000} for n in ("DESCRIPTION", "GOAL")},
-    **{n: {"type": S, "length": 4000} for n in ("CREATE_TEAM_IDS", "MANAGER_USERS", "MENTIONS", "WORK_TEAM_IDS")},
-    **{n: {"type": S, "length": 20000} for n in ("BODY", "CHANGES", "CUSTOM_VALUES", "RELEASE_NOTE")},
-    **{n: {"type": S, "length": 100000} for n in ("CONTEXT_INFO", "DEFINITION")}}
+#: チケット管理's tables (core/tickets/tables.py, 2026-12-27), by their layer's number: the settings' key, the table, the name.
+TICKET_LAYERS = (
+    ("url", "TBL_TICKET", "チケット"), ("projects", "TBL_TICKET_PROJECT", "チケットのプロジェクト"),
+    ("options", "TBL_TICKET_OPTION", "チケットの状態・種類・部品"), ("comments", "TBL_TICKET_COMMENT", "チケットのコメント"),
+    ("changes", "TBL_TICKET_CHANGE", "チケットの変更の記録"), ("links", "TBL_TICKET_LINK", "チケットのつながり"),
+    ("watches", "TBL_TICKET_WATCH", "チケットのウォッチ"), ("works", "TBL_TICKET_WORK", "チケットの作業時間"),
+    ("plans", "TBL_TICKET_PLAN", "スプリント・リリース"), ("settings", "TBL_TICKET_SETTING", "チケットの設定"))
 
 
 def ticket_layers(user: str, with_features: bool) -> list[dict]:
@@ -558,10 +495,10 @@ def ticket_layers(user: str, with_features: bool) -> list[dict]:
             o["id"]: f"TO-SAMPLE{i:02d}", o["project"]: FEEDBACK_PROJECT, o["type"]: c.type, o["name"]: c.name, o["color"]: c.color, o["order"]: i,
             o["stateClass"]: c.state_class or None, o["pauses"]: 1 if c.pauses else 0, o["active"]: 1}}
             for i, c in enumerate(templates.BY_ID["DEV"].choices, 1)]
-    return [{"id": i, "name": name, "fields": {n: _TICKET_TYPES.get(n, S) for n in TABLES[key].values()}, "features": rows.get(key, []),
+    return [{"id": i, "name": name, "fields": COLUMNS[table], "features": rows.get(key, []),
              # (The number people read: in ArcGIS a sequence's attribute rule, tools/arcgis/assign_ids.py. The files are the layer's attachments.)
              **({"hasAttachments": True, "attributeRules": [{"field": "TICKET_NO", "sequence": {"prefix": "TKT-", "digits": 6}}]} if key == "url" else {})}
-            for i, (key, name) in enumerate(TICKET_LAYERS)]
+            for i, (key, table, name) in enumerate(TICKET_LAYERS)]
 
 
 #: 汎用通知 (TBL_NOTICE, core/notice_table.py, 2026-12-28).
@@ -597,19 +534,12 @@ EDIT_FIELDS = {"CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED
 
 #: 建物台帳と見通し (TBL_BUILDING_OPENING, TBL_SIGHT_TARGET, TBL_BUILDING, TBL_BUILDING_3D, TBL_BUILDING_AREA_LINK, TBL_BUILDING_CHANGE;
 #: core/buildings.py, core/plan/sight_data.py).
-SIGHT_OPENING_FIELDS = {"OPENING_ID": {"type": S, "length": 64}, "OPENING_NAME": S, "OPENING_KIND": {"type": S, "length": 16},
-                        "BUILDING_ID": {"type": S, "length": 64}, "FACING_AZIMUTH": D, "BOTTOM_HEIGHT_M": D, "TOP_HEIGHT_M": D,
-                        "OPEN_STATE": {"type": S, "length": 8}, "STATE_DATE": T, "STATE_SOURCE": S, "NOTE": {"type": S, "length": 1000}}
-SIGHT_TARGET_FIELDS = {"TARGET_ID": {"type": S, "length": 64}, "TARGET_NAME": S, "TARGET_HEIGHT_M": D, "OPENING_ID": {"type": S, "length": 64},
-                       "BLOCK_DISTANCE_M": D, "BLOCK_HEIGHT_M": D, "NAMED_AREA_ID": {"type": S, "length": 64}, "NOTE": {"type": S, "length": 1000}}
-BUILDING_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S, "CATEGORY_ID": {"type": S, "length": 64},
-                   "BUILDING_STATE": {"type": S, "length": 16}, "STATE_DATE": T, "HEIGHT_M": D, "EAVE_HEIGHT_M": D, "LEVELS": I,
-                   "BASE_ELEVATION": D, "HEIGHT_SOURCE": S, "MANUAL_FIELDS": S, "SOURCE": S, "SOURCE_DATE": T, "NOTE": {"type": S, "length": 2000},
-                   "ROOF_SHAPE": {"type": S, "length": 16}, "ROOF_DIRECTION": D}
+SIGHT_OPENING_FIELDS = COLUMNS["TBL_BUILDING_OPENING"]
+SIGHT_TARGET_FIELDS = COLUMNS["TBL_SIGHT_TARGET"]
+BUILDING_FIELDS = COLUMNS["TBL_BUILDING"]
 BUILDING_CHANGE_FIELDS = COLUMNS["TBL_BUILDING_CHANGE"]
-BUILDING3D_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S, "LOD": I, "BASE_ELEVATION": D, "SOURCE": S, "SOURCE_DATE": T}
-AREA_LINK_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": {"type": S, "length": 64}, "LINK_KIND": {"type": S, "length": 16},
-                    "SOURCE": S, "NOTE": {"type": S, "length": 1000}}
+BUILDING3D_FIELDS = _without(COLUMNS["TBL_BUILDING_3D"], "BUILDING_3D_ID")
+AREA_LINK_FIELDS = COLUMNS["TBL_BUILDING_AREA_LINK"]
 #: 組織台帳 (TBL_ORGANIZATION) and its links (TBL_ORG_LINK; core/organizations.py, 2026-11-30): the other side's units and companies.
 ORG_FIELDS = COLUMNS["TBL_ORGANIZATION"]
 ORG_LINK_FIELDS = COLUMNS["TBL_ORG_LINK"]
@@ -795,36 +725,23 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                        **LEVEL},
             "features": feats([catalog_feature(p, files, base) for p in plans])}]},
         {"name": "Satellites", "layers": [
-            {"id": 0, "name": "衛星", "fields": {"SAT_ID": S, "SAT_NAME": S, "NORAD_ID": S, "TLE_LINE1": S, "TLE_LINE2": S, "MAX_OFF_NADIR": D, "MIN_OFF_NADIR": D,
-                                                "SWATH": D, "SCENE_LENGTH": D, "LOOK_SIDE": S, "SENSOR_TYPE": S, "SERIES": S, "SCENES_PER_PASS": I,
-                                                "MIN_INTERVAL_MIN": D, "MAX_PER_DAY": I, "STATUS": S, **LEVEL},
+            {"id": 0, "name": "衛星", "fields": SATELLITE_FIELDS,
              "features": feats(sats)},
-            {"id": 1, "name": "センサーモード", "fields": {"SENSOR": S, "SENSOR_MODE": S, "MIN_OFF_NADIR": D, "MAX_OFF_NADIR": D, "SWATH": D,
-                                                       "SCENE_LENGTH": D, "SCENES_PER_PASS": I, "RESOLUTION_M": D, "IS_DEFAULT": F},
+            {"id": 1, "name": "センサーモード", "fields": SENSOR_MODE_FIELDS,
              "features": feats(sensors)},
-            {"id": 2, "name": "衛星名の対応表", "fields": {"SAT_NAME": S, "SAT_ID": S, "ALIAS": {"type": S, "length": 1000}, "SENSOR_TYPE": S},
+            {"id": 2, "name": "衛星名の対応表", "fields": COLUMNS["TBL_SATELLITE_ALIAS"],
              "features": feats([{"attributes": {"SAT_NAME": n, "SAT_ID": SATELLITE_IDS[n], "ALIAS": a, "SENSOR_TYPE": None}} for n, a in SATELLITE_ALIASES])},
             # 衛星の障害情報 (core/plan/outages.py; empty: entered in the practice, and by the dashboards' 入力).
-            {"id": 3, "name": "衛星の障害情報", "fields": {
-                "OUTAGE_ID": S, "SAT_NAME": S, "SAT_ID": S, "SENSOR": S, "SENSOR_MODE": S, "OUTAGE_REASON": S, "START_TIME": T, "EXPECTED_END": T,
-                "RECOVERED_AT": T, "STOP_IMAGING": F, "NO_ASC_RIGHT": F, "NO_ASC_LEFT": F, "NO_DESC_RIGHT": F, "NO_DESC_LEFT": F,
-                "LIMIT_OFF_NADIR": D, "LIMIT_PER_DAY": I, "LIMIT_SCENES_PER_PASS": I, "LIMIT_INTERVAL_MIN": D, "NO_NIGHT": F,
-                "OTHER_IMPACT": S, "NOTE": {"type": S, "length": 1000}, "SYSTEM_NAME": S, "LIMIT_ORDERS_PER_DAY": I,
-                "LIMIT_SCENES_PER_DAY": I},
-             "features": []},
+            {"id": 3, "name": "衛星の障害情報", "fields": COLUMNS["TBL_SATELLITE_OUTAGE"], "features": []},
             # 地上局・下ろせる衛星とシステム・処理の工程 (core/plan/stations.py): the 登録見込み of the practice's passes.
-            {"id": 4, "name": "地上局", "geometryType": "point", "fields": {"STATION_ID": S, "STATION_NAME": S, "OPERATOR_NAME": S,
-                                                                      "MIN_ELEVATION": D, "NOTE": S},
+            {"id": 4, "name": "地上局", "geometryType": "point", "fields": COLUMNS["TBL_GROUND_STATION"],
              "features": feats([{"attributes": {"STATION_ID": i, "STATION_NAME": n, "OPERATOR_NAME": "モック", "MIN_ELEVATION": low, "NOTE": None},
                                  "geometry": {"x": x, "y": y}} for i, n, x, y, low in GROUND_STATIONS])},
-            {"id": 5, "name": "地上局の紐付け", "fields": {"LINK_ID": S, "STATION_ID": S, "SAT_ID": S, "SYSTEM_NAME": S, "RECEIVE_MIN": D,
-                                                        "WAIT_MIN": D, "WAIT_LONG_MIN": D, "NOTE": S},
+            {"id": 5, "name": "地上局の紐付け", "fields": COLUMNS["TBL_GROUND_STATION_LINK"],
              "features": feats([{"attributes": {"LINK_ID": str(uuid.UUID(int=9500 + i)), "STATION_ID": g, "SAT_ID": s, "SYSTEM_NAME": y,
                                                 "RECEIVE_MIN": r, "WAIT_MIN": None, "WAIT_LONG_MIN": None, "NOTE": None}}
                                 for i, (g, s, y, r) in enumerate(STATION_LINKS)])},
-            {"id": 6, "name": "処理の工程", "fields": {"STEP_ID": S, "STEP_NAME": S, "STEP_ORDER": I, "SAT_ID": S, "SYSTEM_NAME": S, "STATION_ID": S,
-                                                    "SENSOR_TYPE": S, "TYPICAL_MIN": D, "LONG_MIN": D, "TIME_FROM": S, "TIME_TO": S,
-                                                    "WEEKDAYS_ONLY": F, "SOURCE": S, "NOTE": S},
+            {"id": 6, "name": "処理の工程", "fields": COLUMNS["TBL_PROCESS_STEP"],
              "features": feats([{"attributes": {"STEP_ID": f"STEP-{i + 1:06d}", "STEP_NAME": n, "STEP_ORDER": o, "SAT_ID": None, "SYSTEM_NAME": None,
                                                 "STATION_ID": None, "SENSOR_TYPE": k, "TYPICAL_MIN": t, "LONG_MIN": m, "TIME_FROM": a, "TIME_TO": b,
                                                 "WEEKDAYS_ONLY": 0, "SOURCE": "サンプルの値", "NOTE": None}}
@@ -876,7 +793,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 8, "name": "配分の記録", "fields": QUOTA_LOG_FIELDS, "features": []}]},
         {"name": "Alerts", "layers": [
             {"id": 0, "name": "通報条件", "fields": ALERT_RULE_FIELDS, "features": feats([{"attributes": r} for r in ALERT_RULES])},
-            {"id": 1, "name": "ジオフェンス", "geometryType": "polygon", "fields": {"GEOFENCE_ID": CODE, "NAME": S, "ACTIVE": F, "WEIGHT": D, "NAME_EN": S},
+            {"id": 1, "name": "ジオフェンス", "geometryType": "polygon", "fields": COLUMNS["TBL_ALERT_GEOFENCE"],
              "features": feats([{"attributes": {"GEOFENCE_ID": "GF-000001", "NAME": "横須賀", "ACTIVE": 1, "WEIGHT": 1.0, "NAME_EN": "Yokosuka"},
                                  "geometry": {"rings": [_box_ring(AREA)]}}])},
             {"id": 2, "name": "通報記録", "fields": ALERT_LOG_FIELDS, "features": []},
@@ -886,8 +803,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                                  "geometry": {"rings": [_box_ring(b)]}} for n, k, b, ne, ke, i in NAMED_AREAS]
                                + [{"attributes": {"NAME": n, "ACTIVE": 1, **_owned(extra)}, "geometry": {"rings": [_box_ring(b)]}}
                                   for n, b, extra in ORG_AREAS])},
-            {"id": 4, "name": "国", "geometryType": "polygon",
-             "fields": {"COUNTRY_CODE": S, "COUNTRY_NAME": S, "COUNTRY_NAME_EN": S, "ACTIVE": F},
+            {"id": 4, "name": "国", "geometryType": "polygon", "fields": COLUMNS["TBL_COUNTRY"],
              "features": feats([{"attributes": {"COUNTRY_CODE": c, "COUNTRY_NAME": n, "COUNTRY_NAME_EN": ne, "ACTIVE": 1},
                                  "geometry": {"rings": [_box_ring(b)]}} for c, n, ne, b in COUNTRIES])},
             {"id": 5, "name": "地域のカテゴリー", "fields": AREA_CATEGORY_FIELDS,

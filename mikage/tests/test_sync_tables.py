@@ -12,6 +12,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"
 
 import sync_tables  # noqa: E402
 
+from mikage.core.training import sample  # noqa: E402
+from mikage.core.training.table_columns import COLUMNS  # noqa: E402
+
 schema = sync_tables.schema
 
 
@@ -66,6 +69,22 @@ def test_an_added_column_and_table_come_into_the_practice(changed):
     assert list(columns["TBL_SATELLITE_ALIAS"])[:2] == ["SAT_NAME", "ALIAS_RANK"]
     assert columns["TBL_IMAGE_TAG"] == {"TAG_ID": {"type": "string", "length": 64}, "TAGGED_AT": "date"}
     assert "OFF_NADIR" not in columns["TBL_IMAGE_CATALOG"]
+
+
+#: The practice's layers that are no table of MIKAGE's (the catalog, the AI's results, where the detections are sent, the place search).
+OTHERS = {("Catalog", 0), ("AI", 0), ("Detections", 0), ("Places", 0)}
+#: What the sample has besides a table's columns.
+ADDED = {("Satellites", 0): {"STATUS"}, ("Observations", 0): {"PROJECT"}, ("Alerts", 2): {"KIND"}}
+
+
+def test_the_practice_takes_what_the_production_takes(tmp_path):
+    for service in sample.services(str(tmp_path), "http://localhost", with_features=False)["services"]:
+        for layer in service["layers"]:
+            place = (service["name"], layer["id"])
+            if place in OTHERS:
+                continue
+            given = {name: spec for name, spec in layer["fields"].items() if name not in sample.EDIT_FIELDS and name not in ADDED.get(place, ())}
+            assert any(given == {name: spec for name, spec in table.items() if name in given} for table in COLUMNS.values()), (place, layer["name"])
 
 
 def test_a_table_given_up_is_told(monkeypatch):
