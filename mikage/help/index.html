@@ -2742,7 +2742,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 
 <h3 id="data-analysis-flow">SQL をドラッグで組み立てる（組み立て）</h3>
 <p>SQL を書かずに、表と部品を線でつないで問いを作ります。<span class="ui">SQL・地図</span> の画面の上の <span class="ui">組み立て</span> を押すと、入力欄が図に替わります。書きかけの SQL・SPARQL は残っているので、いつでも戻れます。</p>
-<p class="pic"><img src="images/ana-53-flow.png" alt="SQL・地図 の画面で 組み立て を選んだところ。上に部品の棚（絞り込み・列を選ぶ・計算する列・集計・並べ替え・上位・重複を除く・結合・縦につなぐ・位置で結合・AOI で絞り込み）。図には、観測記録 から 絞り込み、位置で結合、集計 へ線がつながり、地名のポリゴン が 位置で結合 の右の口に入る。カードごとに件数。右は選んだ 位置で結合 の設定。下に地域ごとの件数の棒グラフ"></p>
+<p class="pic"><img src="images/ana-53-flow.png" alt="SQL・地図 の画面で 組み立て を選んだところ。上に部品の棚（絞り込み・分類で絞り込み・列を選ぶ など 20 個）。図には、観測記録 から 絞り込み、位置で結合、集計 へ線がつながり、地名のポリゴン が 位置で結合 の右の口に入る。カードごとに件数。右は選んだ 位置で結合 の設定。下に地域ごとの件数の棒グラフ"></p>
 <ol>
 <li>左の <span class="ui">データ</span> の表の一覧から、使う表を図へドラッグします</li>
 <li>上の棚から部品をドラッグして、表の上に落とします。落とした部品は、その表の先につながります</li>
@@ -2752,7 +2752,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <table>
 <tr><th>落とす所</th><th>どうなるか</th></tr>
 <tr><td>空いた所</td><td>置くだけです。あとから線でつなぎます</td></tr>
-<tr><td>部品の上</td><td>その部品の先につながります。表を落とすと <span class="ui">結合</span> ができ、つなぐ列（画像の ID など）も選ばれます。違うときは右の欄で選び直します</td></tr>
+<tr><td>部品の上</td><td>その部品の先につながります。表を落とすと <span class="ui">結合</span> ができ、つなぐ列（画像の ID など）も選ばれます。違うときは右の欄で選び直します。<span class="ui">ある・ないで残す</span> など、右の口が空いている部品に表を落とすと、その口につながります</td></tr>
 <tr><td>線の上</td><td>線の間に入ります</td></tr>
 </table>
 <ul>
@@ -2762,6 +2762,38 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li><span class="ui">位置で結合</span>: 重なるもの・近くにあるものすべて・最寄りの 1 つから選びます。先に <span class="ui">絞り込み</span> で片方を減らすほど速くなります（<a href="#data-analysis-spatial-join">位置で結合する</a>）</li>
 <li>SQL を見る: 右の欄の <span class="ui">できた SQL</span> に出ます。<span class="ui">SQL で編集</span> を押すと SQL の入力欄に写るので、手で直せます。直した SQL から図には戻せません（図はそのまま残っています）</li>
 <li>残す: 棚の右の <span class="ui">図を保存</span> で図をファイル（.json）に保存し、<span class="ui">保存した図を開く</span> で開きます。ページを閉じると図は消えます。<span class="ui">ノートに追加</span>・<span class="ui">ダッシュボードに追加</span> では、できた SQL が残ります</li>
+</ul>
+
+<h3 id="data-analysis-flow-parts">組み立ての部品を選ぶ</h3>
+<p>棚の部品は、色で 3 つに分かれます。緑は行や列を変えるもの、橙は 2 つの表をつなぐもの、紫は位置を使うものです。</p>
+<p class="pic"><img src="images/ana-54-flow-parts.png" alt="組み立て の図。観測記録 を 分類で絞り込み で貨物船とその下に絞り、まわりを集計 の右の口へ。左の口には 地名のポリゴン。右の欄は まわりを集計 の設定で、相手は 重なる（中にある）、付ける列は 件数 と IMAGE_TIME の最大。下に、東京湾・横須賀港・横須賀本港・長浦港 の件数と最新の日時の表"></p>
+<table>
+<tr><th>やりたいこと</th><th>部品</th><th>設定</th></tr>
+<tr><td>条件に合う行だけにする</td><td><span class="ui">絞り込み</span></td><td>列・比べ方・値。SQL で書くこともできます</td></tr>
+<tr><td>貨物船とその下の分類だけにする</td><td><span class="ui">分類で絞り込み</span></td><td>分類体系の木で選びます。選んだ分類の下も残ります</td></tr>
+<tr><td>関心地域の中だけにする</td><td><span class="ui">AOI で絞り込み</span></td><td>関心地域か、地図で描いた形</td></tr>
+<tr><td>記録のない画像を探す</td><td><span class="ui">ある・ないで残す</span></td><td>左に画像、右に観測記録をつなぎ、<span class="ui">右に相手のない行</span> を選びます</td></tr>
+<tr><td>いらない列を外す・名前を変える</td><td><span class="ui">列を選ぶ</span></td><td>残す列と、列の名前</td></tr>
+<tr><td>式で列を足す</td><td><span class="ui">計算する列</span></td><td>SQL の式</td></tr>
+<tr><td>長さで大型・中型・小型に分ける</td><td><span class="ui">区分を付ける</span></td><td>条件と区分の名前。上から順に見て、はじめに合ったものになります</td></tr>
+<tr><td>月ごと・種類ごとに数える</td><td><span class="ui">集計</span></td><td>まとめる列と、件数・合計・平均など</td></tr>
+<tr><td>種類 × 活動の表を作る</td><td><span class="ui">クロス集計</span></td><td>縦の列と横の列を選び、<span class="ui">値を読み込む</span> を押します（横は 30 個まで）。並べていない値は「計」にだけ入ります</td></tr>
+<tr><td>前の記録から何日空いたかを見る。累計・移動平均・順位を出す</td><td><span class="ui">前後・累計・順位</span></td><td>まとまり（対象物など）、並び（日時など）、足す列</td></tr>
+<tr><td>記録のない日も 0 件で並べる</td><td><span class="ui">抜けた日を埋める</span></td><td>日・週・月。期間を空にすると、記録のある最初の日から最後の日まで</td></tr>
+<tr><td>新しい順に 10 件だけ見る</td><td><span class="ui">並べ替え・上位</span></td><td>順番と件数</td></tr>
+<tr><td>対象物ごとに最新の 1 件だけにする</td><td><span class="ui">重複を除く</span></td><td>同じかを見る列と、残す行</td></tr>
+<tr><td>同じ ID の行を横につなぐ</td><td><span class="ui">結合</span></td><td>つなぐ列と、右から付ける列</td></tr>
+<tr><td>イベントの期間中の記録・撮像に近い時刻の記録をつなぐ</td><td><span class="ui">時刻で結合</span></td><td>期間に入る・前後すべて・いちばん近い 1 つ。同じ対象物だけ、近くだけ、も加えられます。終わりが空のイベントは、今まで続いているとみなします</td></tr>
+<tr><td>2 つの結果を縦に並べる</td><td><span class="ui">縦につなぐ</span></td><td>なし。同じ名前の列どうしがつながります</td></tr>
+<tr><td>重なるもの・最寄りのものをつなぐ</td><td><span class="ui">位置で結合</span></td><td>重なる・近くにあるものすべて・最寄りの 1 つ</td></tr>
+<tr><td>地域ごとの件数や最新の日時を出す</td><td><span class="ui">まわりを集計</span></td><td>左に地域、右に観測記録。記録のない地域も 0 件で残ります</td></tr>
+<tr><td>昼の撮像か夜の撮像かを見分ける</td><td><span class="ui">昼夜・雲量を付ける</span></td><td>日時の列と、付ける列（太陽高度・昼夜・雲量）。雲量は予報のある日時だけに入ります</td></tr>
+<tr><td>部品にないことをする</td><td><span class="ui">SQL を書く</span></td><td>線で入ってきた結果を <code>入力1</code>・<code>入力2</code> の名前で読む SELECT。番号は線をつないだ順です</td></tr>
+</table>
+<ul>
+<li>線をつなぐと、撮像日時・始めと終わり・分類・つなぐ列は自動で選ばれます。違うときは右の欄で選び直します</li>
+<li>件数を 0 と出したいときは <span class="ui">まわりを集計</span> を使います。<span class="ui">位置で結合</span> のあとに <span class="ui">集計</span> で数えると、記録のない地域も 1 件になります（地域の行が 1 つ残るため）</li>
+<li><span class="ui">時刻で結合</span>・<span class="ui">まわりを集計</span> は、左の行と右の行を 1 組ずつ見ます。数百万組になると数秒かかり、その間は画面が止まります。先に <span class="ui">絞り込み</span> で行を減らします</li>
 </ul>
 
 <h3 id="data-analysis-history">実行した SQL を呼び出す（履歴）</h3>
