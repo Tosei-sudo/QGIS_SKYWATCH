@@ -26,6 +26,7 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtWidgets import QAction, QApplication, QDockWidget, QToolButton, QWidget
 
 from ..core import building_scene as scene_core
+from .compiled import three_d
 from .map_view_io import utm_crs
 
 #: The layer's name and the property that finds it again.
@@ -51,11 +52,7 @@ FIELDS = (("BUILDING_ID", QVariant.String), ("NAME", QVariant.String), ("KIND", 
 
 def three_d_ready() -> bool:
     """QGIS's 3D library is there (a build without it has no 3D view)."""
-    try:
-        from qgis import _3d  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return three_d is not None
 
 
 def find_layer(project: Optional[QgsProject] = None) -> Optional[QgsVectorLayer]:
@@ -95,11 +92,9 @@ def feature_of(piece: scene_core.Piece, layer: QgsVectorLayer) -> Optional[QgsFe
 
 def renderer_3d():
     """A rule per kind: the faces as they are (no extrusion), on the 3D view's ground (relative), both sides, with edges."""
-    from qgis._3d import QgsPhongMaterialSettings, QgsPolygon3DSymbol, QgsRuleBased3DRenderer
-
-    root = QgsRuleBased3DRenderer.Rule(None)
+    root = three_d.QgsRuleBased3DRenderer.Rule(None)
     for kind in scene_core.KINDS:
-        symbol = QgsPolygon3DSymbol()
+        symbol = three_d.QgsPolygon3DSymbol()
         symbol.setAltitudeClamping(Qgis.AltitudeClamping.Relative)
         symbol.setAltitudeBinding(Qgis.AltitudeBinding.Centroid)
         symbol.setExtrusionHeight(0.0)
@@ -108,13 +103,13 @@ def renderer_3d():
         symbol.setEdgeColor(QColor(45, 45, 45))
         symbol.setEdgeWidth(1.0)
         color = QColor(COLORS.get(kind, "#cccccc"))
-        material = QgsPhongMaterialSettings()
+        material = three_d.QgsPhongMaterialSettings()
         material.setDiffuse(color)
         material.setAmbient(color.darker(170))
         material.setSpecular(QColor(20, 20, 20))
         symbol.setMaterialSettings(material)
-        root.appendChild(QgsRuleBased3DRenderer.Rule(symbol, f"\"KIND\" = '{kind}'", kind))
-    return QgsRuleBased3DRenderer(root)
+        root.appendChild(three_d.QgsRuleBased3DRenderer.Rule(symbol, f"\"KIND\" = '{kind}'", kind))
+    return three_d.QgsRuleBased3DRenderer(root)
 
 
 def show_pieces(pieces: Sequence[scene_core.Piece], project: Optional[QgsProject] = None) -> QgsVectorLayer:
