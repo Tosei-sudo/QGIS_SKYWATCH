@@ -604,6 +604,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 
 - 書くまでは前と同じ。設定に書いて表がまだないときも、起票は保存できて、前からの通知は届く（起票した人に「通知だけ書き込みに失敗」と出る）
 - 30 日より古い行は `scheduled_tickets.py`（[チケットの定期処理](features/tickets.md#定期処理タスクスケジューラ)）が消す。登録していなければ行が残るだけで、画面には 30 日分しか出ない
+- メールでも知らせるときは、設定ファイルに `notices.mail` を足す（[通知のメール](features/tickets.md#通知のメールnoticesmail)。表の作業は要らない）
 - 止めるときは、設定ファイルから `notices` を消す。表の行は残る
 
 ## 候補の種別の列を足す

@@ -85,6 +85,17 @@ def test_a_table_without_an_items_column():
         raise AssertionError("no error")
 
 
+def test_the_mail_addresses():
+    fake = FakeEsri()
+    _table(fake, [{"USER_NAME": "Suzuki", "EMAIL": " suzuki@example.local "}, {"USER_NAME": "SUZUKI", "EMAIL": "other@example.local"},
+                  {"USER_NAME": "tanaka"}], {**FIELDS, "EMAIL": "esriFieldTypeString"})
+    assert users.load_addresses(EsriClient(fake), SOURCE) == {"SUZUKI": "suzuki@example.local"}
+    # A table of before: nobody's.
+    old = FakeEsri()
+    _table(old, [{"USER_NAME": "suzuki"}])
+    assert users.load_addresses(EsriClient(old), SOURCE) == {}
+
+
 def test_the_primary_team_decides_the_double_check():
     # 鈴木: 第2課 (off) and 総務 (on). Without a 主たるチーム either team: reviewed; with 第2課: not; with 総務: reviewed.
     assert double_checked_by(TREE, "鈴木") == "総務"

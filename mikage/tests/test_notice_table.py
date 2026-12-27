@@ -41,8 +41,8 @@ def test_the_setting():
     problems: list[str] = []
     url = "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/78"
     assert notices_settings_of(url, problems).table.fields == DEFAULT_NOTICE_FIELDS and not problems
-    assert notices_settings_of({"url": url, "fields": {"title": "SUBJECT"}, "mail": 1}, problems).table.fields["title"] == "SUBJECT"
-    assert problems == ["notices.mail は使用不可のキー（url・fields・where）"]
+    assert notices_settings_of({"url": url, "fields": {"title": "SUBJECT"}, "to": 1}, problems).table.fields["title"] == "SUBJECT"
+    assert problems == ["notices.to は使用不可のキー（url・fields・where・mail）"]
     assert notices_settings_of("https://gis.example/arcgis/rest/services/MIKAGE/MapServer/78", problems) is None and len(problems) == 2
 
 

@@ -71,7 +71,7 @@ from .named_areas import NamedAreaSettings, named_area_settings_of, settings_for
 from .buildings import BuildingSettings, building_settings_of
 from .organizations import OrgSettings, org_settings_of
 from .config_item import ConfigItem, config_item_of, config_item_problems
-from .notice_table import NoticeSettings, notices_settings_of
+from .notice_table import NoticeSettings, mail_level_problems, notices_settings_of
 from .roles import RoleGroups, role_group_problems, role_groups_of
 from .users import users_settings_of
 from .dashboard_comments import comments_settings_of
@@ -571,6 +571,8 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
         problems.extend(rule_problems(config.image_reviews.areas, named_areas_for(config), "imageReviews.areas"))
     # 機密区分: the catalogs' own words for the levels, by the levels' names.
     problems.extend(level_word_problems(config.image_catalogs, config.classification))
+    # 通知のメール: the highest level whose 題名 is written in one.
+    problems.extend(mail_level_problems(config.notices, config.classification))
     # 建物台帳: 見通し reads the ledger's tables (its own keys for what the ledger leaves out).
     config.sight = sight_with_buildings(config.sight, config.buildings)
     # 練習モードだけのカタログ: aside (tsudo 2026-11-23).
