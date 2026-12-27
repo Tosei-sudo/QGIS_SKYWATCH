@@ -273,6 +273,80 @@ def _plan_key(external_id: str, planned_at: Optional[float]) -> Optional[tuple]:
     return same_key(external_id or ""), round(planned_at)
 
 
+def _requests_by_key(answers: Sequence[Answer], requests: Sequence[ImagingRequest]) -> tuple:
+    """The requests by each of the keys the file uses, and the keys that several requests have."""
+    by_key: dict = {}
+    doubled: dict = {}
+    for k_source in KEY_SOURCES:
+        if not any(k_source in a.keys for a in answers):
+            continue
+        found, twice = by_key.setdefault(k_source, {}), doubled.setdefault(k_source, set())
+        for req in requests:
+            k = same_key(key_of(req, k_source))
+            if not k:
+                continue
+            if k in found and found[k].id != req.id:
+                twice.add(k)
+            found.setdefault(k, req)
+    return by_key, doubled
+
+
+def _rows_of_system(answers: Sequence[Answer], names: set, by_key: dict, doubled: dict) -> tuple:
+    """
+    The file's rows of this system, each with the request its keys name (whether several have the key, and the time of day); the other systems named.
+    """
+    # The file's rows of this system, each with the request its keys name.
+    mine, other_systems = [], set()
+    for a in answers:
+        if a.system and same_key(a.system) not in names:
+            other_systems.add(a.system)
+            continue
+        req, twice, time = None, False, None
+        for k_source in KEY_SOURCES:
+            k = same_key(a.keys.get(k_source, ""))
+            if k and k in by_key.get(k_source, {}):
+                req, twice = by_key[k_source][k], k in doubled[k_source]
+                break
+        if req is None:
+            req, time = _occurrence_of(a, by_key.get("id", {}))
+        mine.append((a, req, twice, time))
+    return mine, other_systems
+
+
+def _say_skipped(spec: ResultFile, other_systems: set, file_day: str, reading: Reading, by_link_days: dict, off_days: dict,
+                 unknown_links: int) -> None:
+    """What was read past, and what was matched with another day, into reading.problems."""
+    if other_systems:
+        reading.problems.append(f"ほかのシステム（{'・'.join(sorted(other_systems))}）の行を読み飛ばし")
+    for d, n in sorted(by_link_days.items()):
+        reading.problems.append(f"外部連携IDで {d} の出力の行に照合した {n} 行（その日の採否として記録）")
+    for d, n in sorted(off_days.items()):
+        reading.problems.append(f"その日に出力していない依頼の {n} 行を {d} の出力の行に照合（{d} の採否として記録）")
+    if unknown_links:
+        first, last = link_window(file_day, spec.link_days)
+        reading.problems.append(f"外部連携IDが {first}〜{last} の出力履歴にない {unknown_links} 行（依頼の番号もなし）")
+
+
+def _own_answers_first(reading: Reading, answered: set) -> None:
+    """A row answered on its own is taken from those answered along with others."""
+    # A request put into another's shot answered by its own row too: its own answer counts for it.
+    named = {(rid, d) for rid, _, d, _ in answered}
+    for m in reading.matches:
+        if m.request is not None:
+            m.rows = [r for r in m.rows if r.request_id == m.request.id or (r.request_id, r.day) not in named]
+    # A time answered on its own row wins over the row naming the whole request.
+    timed = {(m.request.id, r.occurrence, r.day) for m in reading.matches if m.request is not None and m.time is not None
+             and m.part is None for r in m.rows if r.request_id == m.request.id}
+    for m in reading.matches:
+        if m.request is not None and m.time is None:
+            m.rows = [r for r in m.rows if r.request_id != m.request.id or (r.request_id, r.occurrence, r.day) not in timed]
+    # A shot of an area shared out answered on its own row (its 外部連携ID) wins over the rows naming its time or request.
+    shot_rows = {id(r) for m in reading.matches if m.part is not None for r in m.rows}
+    for m in reading.matches:
+        if m.part is None:
+            m.rows = [r for r in m.rows if id(r) not in shot_rows]
+
+
 def match_answers(answers: Sequence[Answer], day_rows: Sequence[HistoryRow], requests: Sequence[ImagingRequest],
                   system: str, day: str, spec: ResultFile, source: str, label: str = "",
                   nearby: Sequence[HistoryRow] = ()) -> Reading:
@@ -301,35 +375,9 @@ def match_answers(answers: Sequence[Answer], day_rows: Sequence[HistoryRow], req
         by_request.setdefault(r.request_id, []).append(r)
         if r.link_id:
             linked.setdefault(same_key(r.link_id), []).append(r)
-    by_key: dict = {}
-    doubled: dict = {}
-    for k_source in KEY_SOURCES:
-        if not any(k_source in a.keys for a in answers):
-            continue
-        found, twice = by_key.setdefault(k_source, {}), doubled.setdefault(k_source, set())
-        for req in requests:
-            k = same_key(key_of(req, k_source))
-            if not k:
-                continue
-            if k in found and found[k].id != req.id:
-                twice.add(k)
-            found.setdefault(k, req)
+    by_key, doubled = _requests_by_key(answers, requests)
     ledger = {q.id: q for q in requests}
-    # The file's rows of this system, each with the request its keys name.
-    mine, other_systems = [], set()
-    for a in answers:
-        if a.system and same_key(a.system) not in names:
-            other_systems.add(a.system)
-            continue
-        req, twice, time = None, False, None
-        for k_source in KEY_SOURCES:
-            k = same_key(a.keys.get(k_source, ""))
-            if k and k in by_key.get(k_source, {}):
-                req, twice = by_key[k_source][k], k in doubled[k_source]
-                break
-        if req is None:
-            req, time = _occurrence_of(a, by_key.get("id", {}))
-        mine.append((a, req, twice, time))
+    mine, other_systems = _rows_of_system(answers, names, by_key, doubled)
     file_day = _file_day(mine, by_request, linked, day, spec.link_days)
     reading = Reading(system, file_day, source, missing_as=missing, shown=day)
     covered = {file_day}
@@ -430,31 +478,8 @@ def match_answers(answers: Sequence[Answer], day_rows: Sequence[HistoryRow], req
             continue
         off_days[target] = off_days.get(target, 0) + 1
         place(a, req, time, target, of_request(target, req, time), None, False, anchor)
-    if other_systems:
-        reading.problems.append(f"ほかのシステム（{'・'.join(sorted(other_systems))}）の行を読み飛ばし")
-    for d, n in sorted(by_link_days.items()):
-        reading.problems.append(f"外部連携IDで {d} の出力の行に照合した {n} 行（その日の採否として記録）")
-    for d, n in sorted(off_days.items()):
-        reading.problems.append(f"その日に出力していない依頼の {n} 行を {d} の出力の行に照合（{d} の採否として記録）")
-    if unknown_links:
-        first, last = link_window(file_day, spec.link_days)
-        reading.problems.append(f"外部連携IDが {first}〜{last} の出力履歴にない {unknown_links} 行（依頼の番号もなし）")
-    # A request put into another's shot answered by its own row too: its own answer counts for it.
-    named = {(rid, d) for rid, _, d, _ in answered}
-    for m in reading.matches:
-        if m.request is not None:
-            m.rows = [r for r in m.rows if r.request_id == m.request.id or (r.request_id, r.day) not in named]
-    # A time answered on its own row wins over the row naming the whole request.
-    timed = {(m.request.id, r.occurrence, r.day) for m in reading.matches if m.request is not None and m.time is not None
-             and m.part is None for r in m.rows if r.request_id == m.request.id}
-    for m in reading.matches:
-        if m.request is not None and m.time is None:
-            m.rows = [r for r in m.rows if r.request_id != m.request.id or (r.request_id, r.occurrence, r.day) not in timed]
-    # A shot of an area shared out answered on its own row (its 外部連携ID) wins over the rows naming its time or request.
-    shot_rows = {id(r) for m in reading.matches if m.part is not None for r in m.rows}
-    for m in reading.matches:
-        if m.part is None:
-            m.rows = [r for r in m.rows if id(r) not in shot_rows]
+    _say_skipped(spec, other_systems, file_day, reading, by_link_days, off_days, unknown_links)
+    _own_answers_first(reading, answered)
     answered_rows = {id(r) for m in reading.matches for r in m.rows}
     reading.days = sorted(covered)
     reading.missing = [r for d in reading.days for r in on_day.get(d, ()) if id(r) not in answered_rows]

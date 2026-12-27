@@ -87,6 +87,36 @@ class CatalogConfig:
         return [columns.get(n) or roles.get(n) or n for n in self.keyword_fields]
 
 
+def _map_keywords(problems: list[str], at: str, fields: dict, mapped: dict[str, Any]) -> None:
+    """「フリーワード」: the text attributes a word typed is looked for in (partly; a name or several)."""
+    # 「フリーワード」: the text attributes a word typed is looked for in (partly; a name or several).
+    keywords = fields.get("keywords")
+    if keywords is not None and keywords != "" and keywords != []:
+        names = keywords if isinstance(keywords, list) else [keywords]
+        good = [n for n in names if is_name(n)]
+        if len(good) < len(names):
+            problems.append(f"{at} の fields.keywords は属性名（英数字と _）か、その配列で指定")
+        if good:
+            mapped["keywords"] = list(dict.fromkeys(good))
+
+
+def _columns_of(value: Any, problems: list[str], at: str) -> list[dict[str, str]]:
+    """`columns`: the attributes shown besides, each with its heading."""
+    extra: list[dict[str, str]] = []
+    columns = value.get("columns")
+    if isinstance(columns, list):
+        for i, c in enumerate(columns):
+            name = c if isinstance(c, str) else c.get("field") if is_record(c) else None
+            if not is_name(name):
+                problems.append(f'{at} の columns[{i}] は属性名か {{ "field", "label" }} で指定')
+                continue
+            heading = c["label"] if is_record(c) and isinstance(c.get("label"), str) and c["label"] else name
+            extra.append({"field": name, "label": heading})
+    elif "columns" in value:
+        problems.append(f"{at} の columns は配列で指定")
+    return extra
+
+
 def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogConfig]:
     """The catalog of one `imageCatalogs` entry; None (the reason in `problems`) when it cannot be used."""
     at = f"imageCatalogs[{index}]"
@@ -121,15 +151,7 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
             problems.append(f"{at} に fields.source（COG の URL かローカルパスの入った属性名）なし"
                             "（画像ファイルなしのカタログなら imageFiles: false）")
             return None
-    # 「フリーワード」: the text attributes a word typed is looked for in (partly; a name or several).
-    keywords = fields.get("keywords")
-    if keywords is not None and keywords != "" and keywords != []:
-        names = keywords if isinstance(keywords, list) else [keywords]
-        good = [n for n in names if is_name(n)]
-        if len(good) < len(names):
-            problems.append(f"{at} の fields.keywords は属性名（英数字と _）か、その配列で指定")
-        if good:
-            mapped["keywords"] = list(dict.fromkeys(good))
+    _map_keywords(problems, at, fields, mapped)
 
     headings: dict[str, str] = {}
     labels = value.get("labels")
@@ -137,18 +159,7 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         for role in ROLE_LABELS:
             if isinstance(labels.get(role), str) and labels[role]:
                 headings[role] = labels[role]
-    extra: list[dict[str, str]] = []
-    columns = value.get("columns")
-    if isinstance(columns, list):
-        for i, c in enumerate(columns):
-            name = c if isinstance(c, str) else c.get("field") if is_record(c) else None
-            if not is_name(name):
-                problems.append(f'{at} の columns[{i}] は属性名か {{ "field", "label" }} で指定')
-                continue
-            heading = c["label"] if is_record(c) and isinstance(c.get("label"), str) and c["label"] else name
-            extra.append({"field": name, "label": heading})
-    elif "columns" in value:
-        problems.append(f"{at} の columns は配列で指定")
+    extra = _columns_of(value, problems, at)
     angle_kind, height = value.get("angleKind"), value.get("orbitHeight")
     if "angleKind" in value and angle_kind not in ANGLE_KINDS:
         problems.append(f"{at} の angleKind は {' / '.join(ANGLE_KINDS)} のいずれかで指定")

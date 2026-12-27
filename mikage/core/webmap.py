@@ -412,6 +412,99 @@ def _read_layer(item: dict, base: dict) -> "list[WebMapLayer] | str":
     return read
 
 
+def _read_feature_layer(item: dict, base: dict, url: Optional[str], definition: dict, drawing: dict,
+                        bare: str) -> "list[WebMapLayer] | str":
+    """A feature layer: its features kept in the web map, or its service."""
+    if is_record(item.get("featureCollection")):
+        parts = _collection_parts(item["featureCollection"])
+        return [_layer(base, type="collection", parts=parts)] if parts else "フィーチャーコレクションに地物なし"
+    if not url:
+        return "URL なし（アイテムの地物は読み込み不可）"
+    m = re.match(r"^(.*/(?:FeatureServer|MapServer))(?:/(\d+))?/?$", bare, re.IGNORECASE)
+    if not m:
+        return "FeatureServer・MapServer のレイヤーの URL 以外"
+    layer_id = m.group(2) or str(int(_num(item.get("layerId")) or 0))
+    where = _str(definition.get("definitionExpression"))
+    off = item.get("showLabels") is False or definition.get("showLabels") is False
+    labeling = drawing.get("labelingInfo") if isinstance(drawing.get("labelingInfo"), list) and drawing["labelingInfo"] and not off else None
+    return [_layer(base, type="service", esri=True,
+                   ref=ServiceRef("esri", f"{m.group(1)}/{layer_id}", layer_id, {"where": where} if where else {}),
+                   renderer=drawing["renderer"] if is_record(drawing.get("renderer")) else None,
+                   labeling=labeling, labels_off=off, aliases=popup_aliases(item.get("popupInfo")))]
+
+
+def _read_map_service(item: dict, base: dict, bare: str) -> "list[WebMapLayer] | str":
+    """A map service drawn by the server, with its chosen sublayers and their conditions."""
+    m = re.match(r"^(.*/MapServer)/?$", bare, re.IGNORECASE)
+    if not m:
+        return "MapServer の URL 以外"
+    settings: dict = {}
+    if isinstance(item.get("visibleLayers"), list):
+        settings["layers"] = [v for v in item["visibleLayers"] if isinstance(v, int) and not isinstance(v, bool)]
+    defs = {}
+    for sub in item.get("layers") or []:
+        where = _str(sub["layerDefinition"].get("definitionExpression")) if is_record(sub) and is_record(sub.get("layerDefinition")) else None
+        if where and isinstance(sub.get("id"), int):
+            defs[str(sub["id"])] = where
+    if defs:
+        settings["layerDefs"] = defs
+    return [_layer(base, type="service", esri=True, ref=ServiceRef("esri", m.group(1), "map", settings))]
+
+
+def _read_image_service(item: dict, base: dict, bare: str) -> "list[WebMapLayer] | str":
+    """An image service, with its rendering rule, mosaic rule and bands."""
+    m = re.match(r"^(.*/ImageServer)/?$", bare, re.IGNORECASE)
+    if not m:
+        return "ImageServer の URL 以外"
+    settings = {}
+    if is_record(item.get("renderingRule")):
+        settings["renderingRule"] = json.dumps(item["renderingRule"], ensure_ascii=False, separators=(",", ":"))
+    mosaic = item.get("mosaicRule") if is_record(item.get("mosaicRule")) else {}
+    for key, name in (("where", "where"), ("mosaicMethod", "method"), ("sortField", "sortField")):
+        if _str(mosaic.get(key)):
+            settings[name] = _str(mosaic.get(key))
+    if isinstance(item.get("bandIds"), list) and all(isinstance(b, int) for b in item["bandIds"]):
+        settings["bandIds"] = item["bandIds"]
+    return [_layer(base, type="service", esri=True, ref=ServiceRef("esri", m.group(1), "image", settings))]
+
+
+def _read_wms(item: dict, base: dict, url: Optional[str]) -> "list[WebMapLayer] | str":
+    """The shown layers of a WMS, one each."""
+    if not url:
+        return "URL なし"
+    names = [v for v in item.get("visibleLayers") or [] if isinstance(v, str) and v]
+    listed = [_str(sub.get("name")) for sub in item.get("layers") or [] if is_record(sub) and _str(sub.get("name"))]
+    shown = names or listed[:1]
+    if not shown:
+        return "表示する WMS レイヤーなし"
+    service = _str(item.get("mapUrl")) or url
+    return [_layer({**base, "title": f"{base['title']}: {name}" if len(shown) > 1 else base["title"]}, type="service",
+                   ref=ServiceRef("wms", service, name)) for name in shown]
+
+
+def _read_wmts(item: dict, base: dict, url: Optional[str]) -> "list[WebMapLayer] | str":
+    """One layer of a WMTS."""
+    info = item.get("wmtsInfo") if is_record(item.get("wmtsInfo")) else {}
+    service = _str(info.get("url")) or url
+    identifier = _str(info.get("layerIdentifier"))
+    if not service or not identifier:
+        return "WMTS のレイヤー（wmtsInfo）なし"
+    return [_layer(base, type="service", ref=ServiceRef("wmts", service, identifier, matrix_set=_str(info.get("tileMatrixSet")) or "",
+                                                       format=_str(item.get("format")) or ""))]
+
+
+def _read_vector_tiles(item: dict, base: dict, url: Optional[str]) -> "list[WebMapLayer] | str":
+    """A vector tile layer: its service, or its style alone."""
+    style = _str(item.get("styleUrl"))
+    if style and not re.match(r"^https?://", style, re.IGNORECASE):
+        return "スタイルの URL が http(s) 以外"
+    m = re.match(r"^(.*/VectorTileServer)(?:/|$)", style, re.IGNORECASE) if style else None
+    service = url or (m.group(1) if m else None)
+    if not service and not style:
+        return "URL なし"
+    return [_layer(base, type="vector-tiles", url=service or style, style=style or "")]
+
+
 def _read_layer_as_is(item: dict, base: dict) -> "list[WebMapLayer] | str":
     """One layer of a web map (not a group) as layers to open (one, or a WMS layer's several), or why it cannot be shown."""
     kind = _str(item.get("layerType")) or ("ArcGISFeatureLayer" if is_record(item.get("featureCollection")) else "")
@@ -422,70 +515,15 @@ def _read_layer_as_is(item: dict, base: dict) -> "list[WebMapLayer] | str":
         return "URL が http(s) 以外"
     bare = re.sub(r"\?.*$", "", url) if url else ""
     if kind == "ArcGISFeatureLayer":
-        if is_record(item.get("featureCollection")):
-            parts = _collection_parts(item["featureCollection"])
-            return [_layer(base, type="collection", parts=parts)] if parts else "フィーチャーコレクションに地物なし"
-        if not url:
-            return "URL なし（アイテムの地物は読み込み不可）"
-        m = re.match(r"^(.*/(?:FeatureServer|MapServer))(?:/(\d+))?/?$", bare, re.IGNORECASE)
-        if not m:
-            return "FeatureServer・MapServer のレイヤーの URL 以外"
-        layer_id = m.group(2) or str(int(_num(item.get("layerId")) or 0))
-        where = _str(definition.get("definitionExpression"))
-        off = item.get("showLabels") is False or definition.get("showLabels") is False
-        labeling = drawing.get("labelingInfo") if isinstance(drawing.get("labelingInfo"), list) and drawing["labelingInfo"] and not off else None
-        return [_layer(base, type="service", esri=True,
-                       ref=ServiceRef("esri", f"{m.group(1)}/{layer_id}", layer_id, {"where": where} if where else {}),
-                       renderer=drawing["renderer"] if is_record(drawing.get("renderer")) else None,
-                       labeling=labeling, labels_off=off, aliases=popup_aliases(item.get("popupInfo")))]
+        return _read_feature_layer(item, base, url, definition, drawing, bare)
     if kind in ("ArcGISMapServiceLayer", "ArcGISTiledMapServiceLayer"):
-        m = re.match(r"^(.*/MapServer)/?$", bare, re.IGNORECASE)
-        if not m:
-            return "MapServer の URL 以外"
-        settings: dict = {}
-        if isinstance(item.get("visibleLayers"), list):
-            settings["layers"] = [v for v in item["visibleLayers"] if isinstance(v, int) and not isinstance(v, bool)]
-        defs = {}
-        for sub in item.get("layers") or []:
-            where = _str(sub["layerDefinition"].get("definitionExpression")) if is_record(sub) and is_record(sub.get("layerDefinition")) else None
-            if where and isinstance(sub.get("id"), int):
-                defs[str(sub["id"])] = where
-        if defs:
-            settings["layerDefs"] = defs
-        return [_layer(base, type="service", esri=True, ref=ServiceRef("esri", m.group(1), "map", settings))]
+        return _read_map_service(item, base, bare)
     if kind in ("ArcGISImageServiceLayer", "ArcGISTiledImageServiceLayer"):
-        m = re.match(r"^(.*/ImageServer)/?$", bare, re.IGNORECASE)
-        if not m:
-            return "ImageServer の URL 以外"
-        settings = {}
-        if is_record(item.get("renderingRule")):
-            settings["renderingRule"] = json.dumps(item["renderingRule"], ensure_ascii=False, separators=(",", ":"))
-        mosaic = item.get("mosaicRule") if is_record(item.get("mosaicRule")) else {}
-        for key, name in (("where", "where"), ("mosaicMethod", "method"), ("sortField", "sortField")):
-            if _str(mosaic.get(key)):
-                settings[name] = _str(mosaic.get(key))
-        if isinstance(item.get("bandIds"), list) and all(isinstance(b, int) for b in item["bandIds"]):
-            settings["bandIds"] = item["bandIds"]
-        return [_layer(base, type="service", esri=True, ref=ServiceRef("esri", m.group(1), "image", settings))]
+        return _read_image_service(item, base, bare)
     if kind == "WMS":
-        if not url:
-            return "URL なし"
-        names = [v for v in item.get("visibleLayers") or [] if isinstance(v, str) and v]
-        listed = [_str(sub.get("name")) for sub in item.get("layers") or [] if is_record(sub) and _str(sub.get("name"))]
-        shown = names or listed[:1]
-        if not shown:
-            return "表示する WMS レイヤーなし"
-        service = _str(item.get("mapUrl")) or url
-        return [_layer({**base, "title": f"{base['title']}: {name}" if len(shown) > 1 else base["title"]}, type="service",
-                       ref=ServiceRef("wms", service, name)) for name in shown]
+        return _read_wms(item, base, url)
     if kind == "WMTS":
-        info = item.get("wmtsInfo") if is_record(item.get("wmtsInfo")) else {}
-        service = _str(info.get("url")) or url
-        identifier = _str(info.get("layerIdentifier"))
-        if not service or not identifier:
-            return "WMTS のレイヤー（wmtsInfo）なし"
-        return [_layer(base, type="service", ref=ServiceRef("wmts", service, identifier, matrix_set=_str(info.get("tileMatrixSet")) or "",
-                                                           format=_str(item.get("format")) or ""))]
+        return _read_wmts(item, base, url)
     if kind == "WFS":
         info = item.get("wfsInfo") if is_record(item.get("wfsInfo")) else {}
         name = _str(info.get("name"))
@@ -500,14 +538,7 @@ def _read_layer_as_is(item: dict, base: dict) -> "list[WebMapLayer] | str":
     if kind == "OpenStreetMap":
         return [_layer(base, type="tiles", urls=["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], attributions="© OpenStreetMap contributors")]
     if kind == "VectorTileLayer":
-        style = _str(item.get("styleUrl"))
-        if style and not re.match(r"^https?://", style, re.IGNORECASE):
-            return "スタイルの URL が http(s) 以外"
-        m = re.match(r"^(.*/VectorTileServer)(?:/|$)", style, re.IGNORECASE) if style else None
-        service = url or (m.group(1) if m else None)
-        if not service and not style:
-            return "URL なし"
-        return [_layer(base, type="vector-tiles", url=service or style, style=style or "")]
+        return _read_vector_tiles(item, base, url)
     if not kind:
         return "種類（layerType）なし"
     return UNSUPPORTED_REASONS.get(kind, f"{kind} には非対応")

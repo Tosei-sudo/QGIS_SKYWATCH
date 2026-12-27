@@ -186,6 +186,75 @@ def run_passes(requests: Sequence[ImagingRequest], start: date, days: int, sats:
     return find_passes(requests, first, last, sats, now, cancelled)
 
 
+def _count_day(systems: Sequence[ExportSystem], members: dict, cands: list[Candidate], result: DayResult, times: dict) -> None:
+    """The day's candidates counted by how they went, into `result`; those of each request into `times`."""
+    for c in cands:
+        times.setdefault(c.request.id, []).append(c)
+        req = c.request
+        if c.boost_offer is not None:
+            result.raised += 1
+        if c.result == TAKEN:
+            # The shots of an area shared out past its first are rows, not requests.
+            result.taken += 0 if c.main is not None else 1
+            name = c.system.system
+            n, scenes = result.used.get(name, (0, 0))
+            # One put into another's shot is in that one's row.
+            result.used[name] = (n + (0 if c.member else 1), scenes + c.scenes)
+            if c.member:
+                result.merged += 1
+            if _first_system(req, systems, members) not in (None, name):
+                result.spilled += 1
+            continue
+        if c.extra:
+            # A time past the n it needs, tried only in the room left.
+            continue
+        if c.reason in (QUOTA, TEAM_QUOTA):
+            result.quota += 1
+        elif c.reason in (USE_PASS, USE_DAY):
+            result.use_time += 1
+        elif c.reason in (OVER, BUSY):
+            result.over += 1
+        elif c.reason == NO_SYSTEM:
+            result.no_system += 1
+        elif c.reason in (NO_PASS, GAP, OFF_CLOCK):
+            result.no_pass += 1
+        elif c.reason.startswith(OUTAGE_REASONS):
+            result.outage += 1
+        elif c.held and c.reason == c.held or c.reason == CLOUDY:
+            result.cloud += 1
+
+
+def _follow_up_day(covered: dict, day: date, result: DayResult, same: list) -> None:
+    """What the day does to one request: taken (whole or a part of its area), short, carried over, expired or lost."""
+    req = same[0].request
+    if same[0].boost_offer is not None:
+        req.boost = same[0].boost_offer
+    got = len({c.occurrence for c in same if c.result == TAKEN})
+    if got >= req.times[0]:
+        # Handed out, so taken as captured: the follow-up undoes the raise and ends a 期間内1回 request.
+        req.boost = 0
+        share = next((c.coverage for c in same if c.result == TAKEN and c.main is None and c.coverage is not None), None)
+        if req.achieve == "期間内1回" and subtracts(req) and share is not None and share < GOAL:
+            # Only part of its area: what was handed out counts as taken, the rest goes on.
+            got_area = covered.setdefault(req.id, Covered())
+            got_area.taken.extend([s.ring()] for c in same if c.result == TAKEN for s in c.shots)
+            result.partial += 1
+            return
+        if req.achieve == "期間内1回":
+            req.status = "完了"
+        return
+    if got:
+        result.short += 1
+    if req.achieve == "期間内1回":
+        if days_left(req, day) <= 0:
+            first = next((c for c in same if c.result != TAKEN and not c.extra), same[0])
+            result.expired.append(Expired(req, day, first.reason or f"回数不足（{got}/{req.times[0]} 回）"))
+        else:
+            result.carried += 1
+    else:
+        result.lost += 1
+
+
 def simulate(requests: Sequence[ImagingRequest], start: date, days: int, systems: Sequence[ExportSystem],
              sats: Sequence[SatelliteSpec], clouds: Optional[Callable[[date], dict]] = None,
              history: Sequence[HistoryRow] = (), cancelled: Optional[Callable[[], bool]] = None,
@@ -237,68 +306,9 @@ def simulate(requests: Sequence[ImagingRequest], start: date, days: int, systems
             book.hand_out(handed)
         result = DayResult(day, candidates=sum(1 for c in cands if not c.extra and c.main is None))
         times: dict = {}
-        for c in cands:
-            times.setdefault(c.request.id, []).append(c)
-            req = c.request
-            if c.boost_offer is not None:
-                result.raised += 1
-            if c.result == TAKEN:
-                # The shots of an area shared out past its first are rows, not requests.
-                result.taken += 0 if c.main is not None else 1
-                name = c.system.system
-                n, scenes = result.used.get(name, (0, 0))
-                # One put into another's shot is in that one's row.
-                result.used[name] = (n + (0 if c.member else 1), scenes + c.scenes)
-                if c.member:
-                    result.merged += 1
-                if _first_system(req, systems, members) not in (None, name):
-                    result.spilled += 1
-                continue
-            if c.extra:
-                # A time past the n it needs, tried only in the room left.
-                continue
-            if c.reason in (QUOTA, TEAM_QUOTA):
-                result.quota += 1
-            elif c.reason in (USE_PASS, USE_DAY):
-                result.use_time += 1
-            elif c.reason in (OVER, BUSY):
-                result.over += 1
-            elif c.reason == NO_SYSTEM:
-                result.no_system += 1
-            elif c.reason in (NO_PASS, GAP, OFF_CLOCK):
-                result.no_pass += 1
-            elif c.reason.startswith(OUTAGE_REASONS):
-                result.outage += 1
-            elif c.held and c.reason == c.held or c.reason == CLOUDY:
-                result.cloud += 1
+        _count_day(systems, members, cands, result, times)
         for same in times.values():
-            req = same[0].request
-            if same[0].boost_offer is not None:
-                req.boost = same[0].boost_offer
-            got = len({c.occurrence for c in same if c.result == TAKEN})
-            if got >= req.times[0]:
-                # Handed out, so taken as captured: the follow-up undoes the raise and ends a 期間内1回 request.
-                req.boost = 0
-                share = next((c.coverage for c in same if c.result == TAKEN and c.main is None and c.coverage is not None), None)
-                if req.achieve == "期間内1回" and subtracts(req) and share is not None and share < GOAL:
-                    # Only part of its area: what was handed out counts as taken, the rest goes on.
-                    got_area = covered.setdefault(req.id, Covered())
-                    got_area.taken.extend([s.ring()] for c in same if c.result == TAKEN for s in c.shots)
-                    result.partial += 1
-                    continue
-                if req.achieve == "期間内1回":
-                    req.status = "完了"
-                continue
-            if got:
-                result.short += 1
-            if req.achieve == "期間内1回":
-                if days_left(req, day) <= 0:
-                    first = next((c for c in same if c.result != TAKEN and not c.extra), same[0])
-                    result.expired.append(Expired(req, day, first.reason or f"回数不足（{got}/{req.times[0]} 回）"))
-                else:
-                    result.carried += 1
-            else:
-                result.lost += 1
+            _follow_up_day(covered, day, result, same)
         out.days.append(result)
     return out
 

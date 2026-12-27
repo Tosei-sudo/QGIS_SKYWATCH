@@ -54,6 +54,34 @@ def superseded(reviews: Iterable[Review]) -> set[str]:
     return {p.strip() for r in reviews for p in (r.previous or "").split(",") if p.strip()}
 
 
+def _review_area(image_id: str, image_name: str, check_notes: str, reviewed: list, existing: Sequence[Review], gone: set,
+                 where: dict, now: int, out: list[Review], area_id: str) -> None:
+    """
+    The review of one 地域 into `out`: a new one, or joined to the one waiting there; none while someone still works there.
+    """
+    inside = [o for o in reviewed if where[o.id].id == area_id]
+    if any(o.review_state == WORKING for o in inside):
+        # Someone still works there: the 地域 waits for them.
+        return
+    area = where[inside[0].id]
+    waiting = next((r for r in existing if r.area_id == area_id and r.state == WAITING), None)
+    ids = [o.id for o in inside]
+    # Sent back before (this 地域's, or one of the same records): this one follows it.
+    before = [r.id for r in existing if r.state == RETURNED and r.id not in gone
+              and (r.area_id == area_id or set(r.record_ids) & set(ids))]
+    subjects = tuple(dict.fromkeys(o.recorded_by or "" for o in inside if o.recorded_by))
+    if waiting is not None:
+        r = replace(waiting, record_ids=tuple(dict.fromkeys([*waiting.record_ids, *ids])),
+                    subjects=tuple(dict.fromkeys([*waiting.subjects, *subjects])),
+                    check_notes=joined_note(waiting.check_notes, check_notes),
+                    previous=",".join(dict.fromkeys([*(x for x in waiting.previous.split(",") if x), *before])))
+    else:
+        r = new_review(image_id=image_id, image_name=image_name, area_id=area.id, area_name=area.name,
+                       area_ring=[list(p) for p in area.ring] if area.ring else None, subjects=subjects, submitted_at=now,
+                       record_ids=tuple(ids), check_notes=check_notes.strip(), previous=",".join(before))
+    out.append(r)
+
+
 class ReviewFlowPart:
     """ObservationBook's 確認の流れ."""
 
@@ -187,27 +215,7 @@ class ReviewFlowPart:
         now = now_ms()
         out: list[Review] = []
         for area_id in dict.fromkeys(where[i].id for i in sent if i in where):
-            inside = [o for o in reviewed if where[o.id].id == area_id]
-            if any(o.review_state == WORKING for o in inside):
-                # Someone still works there: the 地域 waits for them.
-                continue
-            area = where[inside[0].id]
-            waiting = next((r for r in existing if r.area_id == area_id and r.state == WAITING), None)
-            ids = [o.id for o in inside]
-            # Sent back before (this 地域's, or one of the same records): this one follows it.
-            before = [r.id for r in existing if r.state == RETURNED and r.id not in gone
-                      and (r.area_id == area_id or set(r.record_ids) & set(ids))]
-            subjects = tuple(dict.fromkeys(o.recorded_by or "" for o in inside if o.recorded_by))
-            if waiting is not None:
-                r = replace(waiting, record_ids=tuple(dict.fromkeys([*waiting.record_ids, *ids])),
-                            subjects=tuple(dict.fromkeys([*waiting.subjects, *subjects])),
-                            check_notes=joined_note(waiting.check_notes, check_notes),
-                            previous=",".join(dict.fromkeys([*(x for x in waiting.previous.split(",") if x), *before])))
-            else:
-                r = new_review(image_id=image_id, image_name=image_name, area_id=area.id, area_name=area.name,
-                               area_ring=[list(p) for p in area.ring] if area.ring else None, subjects=subjects, submitted_at=now,
-                               record_ids=tuple(ids), check_notes=check_notes.strip(), previous=",".join(before))
-            out.append(r)
+            _review_area(image_id, image_name, check_notes, reviewed, existing, gone, where, now, out, area_id)
         if out:
             store.save(out)
         return Submitted(out, sure=sure)

@@ -499,13 +499,8 @@ def refused_row(feature: Any, why: str = "") -> dict[str, Any]:
     return {k: v for k, v in row.items() if v not in (None, "", {})}
 
 
-def edit_records(url: str, params: dict, answer: Optional[dict], error: str, layer: str, values: bool,
-                 seconds: Optional[float] = None, refused: bool = False) -> list[dict[str, Any]]:
-    """The lines of an edit request: one per action it holds (add, update, delete)."""
-    base = url.split("?", 1)[0].rstrip("/")
-    target, _, op = base.rpartition("/")
-    op = op.lower()
-    answer = answer if isinstance(answer, dict) else None
+def _asked_edits(params: dict, answer: Optional[dict], op: str) -> list[tuple[str, Any, Optional[list], dict]]:
+    """What an edit request asks for: (action, what is given, the results answered, more to say)."""
     asked: list[tuple[str, Any, Optional[list], dict]] = []
     if op == "applyedits":
         for action, key, results in (("add", "adds", "addResults"), ("update", "updates", "updateResults"),
@@ -522,6 +517,44 @@ def edit_records(url: str, params: dict, answer: Optional[dict], error: str, lay
         asked.append(("delete", params.get("objectIds"), (answer or {}).get("deleteResults"), extra))
     else:
         asked.append((op, None, None, {}))
+    return asked
+
+
+def _edit_result(answer: Optional[dict], error: str, refused: bool, action: str, results: Any, detail: dict[str, Any], items: list,
+                 given_ids: list, rec: dict[str, Any], bad: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """How it went, into `rec` and `detail`; the rows the server refused."""
+    if error:
+        rec.update(result="error", count=len(items) or None, ids=given_ids, error=mask(error))
+        if refused and action != "delete":
+            bad = [refused_row(f) for f in items]
+    elif isinstance(results, list):
+        done = [r for r in results if isinstance(r, dict) and r.get("success")]
+        failed = [r for r in results if isinstance(r, dict) and not r.get("success")]
+        ids = [r.get("objectId") for r in done if r.get("objectId") is not None] or (given_ids if not failed else [])
+        rec.update(result="ok" if not failed else ("failed" if not done else "partial"), count=len(results), ids=ids)
+        if failed:
+            detail["failed"] = len(failed)
+            why = _reason(failed[0])
+            if why:
+                rec["error"] = why
+            if action != "delete" and len(items) == len(results):
+                # (The answer's rows are in the order of those sent.)
+                bad = [refused_row(f, "" if _reason(r) == why else _reason(r)) for f, r in zip(items, results)
+                       if isinstance(r, dict) and not r.get("success")]
+    else:
+        ok = answer is None or answer.get("success") is not False
+        rec.update(result="ok" if ok else "failed", count=len(items) or None, ids=given_ids)
+    return bad
+
+
+def edit_records(url: str, params: dict, answer: Optional[dict], error: str, layer: str, values: bool,
+                 seconds: Optional[float] = None, refused: bool = False) -> list[dict[str, Any]]:
+    """The lines of an edit request: one per action it holds (add, update, delete)."""
+    base = url.split("?", 1)[0].rstrip("/")
+    target, _, op = base.rpartition("/")
+    op = op.lower()
+    answer = answer if isinstance(answer, dict) else None
+    asked = _asked_edits(params, answer, op)
     out = []
     for action, given, results, extra in asked:
         detail: dict[str, Any] = {}
@@ -542,27 +575,7 @@ def edit_records(url: str, params: dict, answer: Optional[dict], error: str, lay
             items, given_ids = [], []
         rec: dict[str, Any] = {"kind": "edit", "action": action, "target": clean_url(target)}
         bad: list[dict[str, Any]] = []
-        if error:
-            rec.update(result="error", count=len(items) or None, ids=given_ids, error=mask(error))
-            if refused and action != "delete":
-                bad = [refused_row(f) for f in items]
-        elif isinstance(results, list):
-            done = [r for r in results if isinstance(r, dict) and r.get("success")]
-            failed = [r for r in results if isinstance(r, dict) and not r.get("success")]
-            ids = [r.get("objectId") for r in done if r.get("objectId") is not None] or (given_ids if not failed else [])
-            rec.update(result="ok" if not failed else ("failed" if not done else "partial"), count=len(results), ids=ids)
-            if failed:
-                detail["failed"] = len(failed)
-                why = _reason(failed[0])
-                if why:
-                    rec["error"] = why
-                if action != "delete" and len(items) == len(results):
-                    # (The answer's rows are in the order of those sent.)
-                    bad = [refused_row(f, "" if _reason(r) == why else _reason(r)) for f, r in zip(items, results)
-                           if isinstance(r, dict) and not r.get("success")]
-        else:
-            ok = answer is None or answer.get("success") is not False
-            rec.update(result="ok" if ok else "failed", count=len(items) or None, ids=given_ids)
+        bad = _edit_result(answer, error, refused, action, results, detail, items, given_ids, rec, bad)
         if rec["result"] != "ok" and seconds is not None:
             detail["ms"] = round(seconds * 1000)
         bad = [row for row in bad if row]

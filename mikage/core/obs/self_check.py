@@ -214,6 +214,88 @@ def conflicts_with(read: str, kind: str, taxonomy: Sequence[Any] = ()) -> bool:
     return not _alike(read, kind)
 
 
+def _twice(mine: Callable[[str], bool], here: list, out: list) -> None:
+    """同じ対象物を 2 回: one thing with several records here, or one known individual as several things."""
+    by_thing: dict[str, list[Observation]] = {}
+    for o in here:
+        if o.object_id:
+            by_thing.setdefault(o.object_id, []).append(o)
+    for rows in by_thing.values():
+        if len(rows) > 1 and any(mine(o.recorded_by) for o in rows):
+            rows = sorted(rows, key=lambda o: (not mine(o.recorded_by), o.created_at))
+            first = rows[0]
+            out.append(Finding(TWICE, f"{first.object_name or '（名前なし）'} をこの画像で {len(rows)} 回記録",
+                               tuple(o.id for o in rows), first.lon, first.lat))
+    # One known individual recorded as two things (対象物) or more: the same ship twice, whatever the things are called.
+    by_member: dict[str, list[Observation]] = {}
+    for o in here:
+        if o.member_id:
+            by_member.setdefault(o.member_id, []).append(o)
+    for rows in by_member.values():
+        if len({o.object_id for o in rows}) > 1 and any(mine(o.recorded_by) for o in rows):
+            rows = sorted(rows, key=lambda o: (not mine(o.recorded_by), o.created_at))
+            first = rows[0]
+            names = "・".join(dict.fromkeys(o.object_name or "（名前なし）" for o in rows))
+            out.append(Finding(TWICE, f"同じ個体を {len({o.object_id for o in rows})} つの対象物（{names}）としてこの画像で記録",
+                               tuple(o.id for o in rows), first.lon, first.lat))
+
+
+def _overlaps(settings: CheckSettings, own: list, others: list, out: list) -> None:
+    """Things recorded where another's of the same class are (同じ対象物を 2 人で記録?)."""
+    for o in own:
+        if o.unseen or not o.present:
+            continue
+        for x in others:
+            if x.object_id == o.object_id or x.unseen or not x.present or not _alike(o.kind, x.kind):
+                continue
+            d = get_distance((o.lon, o.lat), (x.lon, x.lat))
+            if d <= settings.near_m:
+                out.append(Finding(OVERLAP, f"{o.object_name or '（名前なし）'} が {x.recorded_by or '（名前なし）'} さんの "
+                                            f"{x.object_name or '（名前なし）'} と {d:.0f} m（同じ対象物を 2 人で記録?）",
+                                   (o.id, x.id), o.lon, o.lat))
+                break
+
+
+def _unhandled(carried: Optional[Sequence[CarryOver]], settings: CheckSettings, shared: bool, matches: Sequence[AiMatch],
+               own: list, others: list, result: CheckResult, out: list) -> None:
+    """The things of the images before that no record here says anything of; those the AI settles apart."""
+    if carried is None:
+        if settings.on(UNHANDLED):
+            result.skipped.append("前の画像の対象物（画像が未表示）")
+    else:
+        own_roots = {_root(o.kind) for o in own}
+        their_roots = {_root(o.kind) for o in others} - own_roots
+        settled = {m.object_id: m for m in matches}
+        for c in carried:
+            s = c.source
+            if shared and _root(s.kind) in their_roots:
+                continue
+            left = Finding(UNHANDLED, f"{s.object_name or '（名前なし）'}（{s.kind or '種別なし'}）が継続・消失・不可のどれにも該当なし",
+                           (s.id,), s.lon, s.lat) if settings.on(UNHANDLED) and c.side == "before" else None
+            if s.object_id in settled:
+                result.matches.append(replace(settled[s.object_id], left=left))
+            elif left is not None:
+                out.append(left)
+        result.matches.sort(key=lambda m: m.score)
+
+
+def _impossible_moves(taxonomy: Sequence[Any], settings: CheckSettings, spec_fields: Sequence[SpecField], alive: list,
+                      own: list, out: list) -> None:
+    """Records too far from the last (or next) of the same individual for its top speed."""
+    judged = [o for o in own if compared(o)]
+    tops = top_speeds(list(taxonomy), {o.member_id for o in judged}, spec_fields, settings.speed_fields) if judged else {}
+    said: set[frozenset] = set()
+    for o in judged:
+        # Two records of it in this image: 同じ対象物を 2 回 says so (unless it is off).
+        for move in moves_of(o, alive, tops.get(o.member_id), settings.speed_margin, settings.place_m,
+                             same_image=not settings.on(TWICE)):
+            pair = frozenset((o.id, move.other.id))
+            if pair in said:
+                continue
+            said.add(pair)
+            out.append(Finding(IMPOSSIBLE_MOVE, move_text(move), (o.id, move.other.id), o.lon, o.lat))
+
+
 def check_image(image_id: str, image_name: str, records: Iterable[Observation], mine: Callable[[str], bool], *,
                 carried: Optional[Sequence[CarryOver]] = None, taxonomy: Sequence[Any] = (),
                 settings: CheckSettings = CheckSettings(), shared: bool = True,
@@ -236,61 +318,12 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
     out = result.findings
 
     if settings.on(TWICE):
-        by_thing: dict[str, list[Observation]] = {}
-        for o in here:
-            if o.object_id:
-                by_thing.setdefault(o.object_id, []).append(o)
-        for rows in by_thing.values():
-            if len(rows) > 1 and any(mine(o.recorded_by) for o in rows):
-                rows = sorted(rows, key=lambda o: (not mine(o.recorded_by), o.created_at))
-                first = rows[0]
-                out.append(Finding(TWICE, f"{first.object_name or '（名前なし）'} をこの画像で {len(rows)} 回記録",
-                                   tuple(o.id for o in rows), first.lon, first.lat))
-        # One known individual recorded as two things (対象物) or more: the same ship twice, whatever the things are called.
-        by_member: dict[str, list[Observation]] = {}
-        for o in here:
-            if o.member_id:
-                by_member.setdefault(o.member_id, []).append(o)
-        for rows in by_member.values():
-            if len({o.object_id for o in rows}) > 1 and any(mine(o.recorded_by) for o in rows):
-                rows = sorted(rows, key=lambda o: (not mine(o.recorded_by), o.created_at))
-                first = rows[0]
-                names = "・".join(dict.fromkeys(o.object_name or "（名前なし）" for o in rows))
-                out.append(Finding(TWICE, f"同じ個体を {len({o.object_id for o in rows})} つの対象物（{names}）としてこの画像で記録",
-                                   tuple(o.id for o in rows), first.lon, first.lat))
+        _twice(mine, here, out)
 
     if settings.on(OVERLAP) and others:
-        for o in own:
-            if o.unseen or not o.present:
-                continue
-            for x in others:
-                if x.object_id == o.object_id or x.unseen or not x.present or not _alike(o.kind, x.kind):
-                    continue
-                d = get_distance((o.lon, o.lat), (x.lon, x.lat))
-                if d <= settings.near_m:
-                    out.append(Finding(OVERLAP, f"{o.object_name or '（名前なし）'} が {x.recorded_by or '（名前なし）'} さんの "
-                                                f"{x.object_name or '（名前なし）'} と {d:.0f} m（同じ対象物を 2 人で記録?）",
-                                       (o.id, x.id), o.lon, o.lat))
-                    break
+        _overlaps(settings, own, others, out)
 
-    if carried is None:
-        if settings.on(UNHANDLED):
-            result.skipped.append("前の画像の対象物（画像が未表示）")
-    else:
-        own_roots = {_root(o.kind) for o in own}
-        their_roots = {_root(o.kind) for o in others} - own_roots
-        settled = {m.object_id: m for m in matches}
-        for c in carried:
-            s = c.source
-            if shared and _root(s.kind) in their_roots:
-                continue
-            left = Finding(UNHANDLED, f"{s.object_name or '（名前なし）'}（{s.kind or '種別なし'}）が継続・消失・不可のどれにも該当なし",
-                           (s.id,), s.lon, s.lat) if settings.on(UNHANDLED) and c.side == "before" else None
-            if s.object_id in settled:
-                result.matches.append(replace(settled[s.object_id], left=left))
-            elif left is not None:
-                out.append(left)
-        result.matches.sort(key=lambda m: m.score)
+    _unhandled(carried, settings, shared, matches, own, others, result, out)
 
     if settings.on(UNKNOWN_KIND) and taxonomy:
         items = list(taxonomy)
@@ -306,16 +339,5 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
                                    (o.id,), o.lon, o.lat))
 
     if settings.on(IMPOSSIBLE_MOVE):
-        judged = [o for o in own if compared(o)]
-        tops = top_speeds(list(taxonomy), {o.member_id for o in judged}, spec_fields, settings.speed_fields) if judged else {}
-        said: set[frozenset] = set()
-        for o in judged:
-            # Two records of it in this image: 同じ対象物を 2 回 says so (unless it is off).
-            for move in moves_of(o, alive, tops.get(o.member_id), settings.speed_margin, settings.place_m,
-                                 same_image=not settings.on(TWICE)):
-                pair = frozenset((o.id, move.other.id))
-                if pair in said:
-                    continue
-                said.add(pair)
-                out.append(Finding(IMPOSSIBLE_MOVE, move_text(move), (o.id, move.other.id), o.lon, o.lat))
+        _impossible_moves(taxonomy, settings, spec_fields, alive, own, out)
     return result

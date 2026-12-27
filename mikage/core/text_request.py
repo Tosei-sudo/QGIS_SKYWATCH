@@ -1081,24 +1081,8 @@ def _model_dates(value: str) -> Period:
     return Period(start, end, bare(value))
 
 
-def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), place_names: Sequence[str] = (),
-                  request: Optional[ImagingRequest] = None) -> RequestDraft:
-    """
-    What is proposed from a text and the model's lines (`raw`): what the
-    words name, then the model's values that the words give a footing.
-    `place_names`: names to find in the text as they are (named areas);
-    `request`: the request being edited (then only what the text names and
-    what differs from it).
-    """
-    got = answer_lines(raw, REQUEST_KEYS) if raw else {}
-    d = RequestDraft()
-    t = _nfkc(text)
-    # A name in quotes is the name as written; its words are not read as the request's (「…定点」 is no 区分).
-    quoted_name = _NEW_NAME.search(t)
-    if quoted_name is not None:
-        text = t = _NEW_NAME.sub("（名称）", t)
-    editing = request is not None
-
+def _draft_names(text: str, got: dict, d: RequestDraft, t: str, quoted_name: str, editing: bool) -> None:
+    """名称, 管理番号 and 識別番号, and 有効・停止 of a request being edited."""
     # 名称
     if quoted_name is not None:
         d.values["name"] = quoted_name[1].strip()[:NAME_LIMIT]
@@ -1126,6 +1110,10 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
         elif _STOP.search(t):
             d.values["status"], d.why["status"] = "停止", _STOP.search(t)[0]
 
+
+def _draft_period(text: str, today: date, request: Optional[ImagingRequest], got: dict, d: RequestDraft, t: str,
+                  editing: bool) -> None:
+    """期間."""
     # 期間
     period = period_of(text, today)
     extended = extension_of(text, jst_day(request.end) if editing and math.isfinite(request.end) else None)
@@ -1141,6 +1129,9 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
         elif said.start or said.end:
             d.checks.append(f"期間「{said.words}」は文に手がかりなし（未入力）")
 
+
+def _draft_often(text: str, got: dict, d: RequestDraft, t: str) -> None:
+    """頻度 → 区分・達成条件・繰り返し."""
     # 頻度 → 区分・達成条件・繰り返し
     often = often_of(text) or (_often_of_model(got["頻度"], text) if "頻度" in got else None)
     many = many_times(text) if often is None else None
@@ -1168,6 +1159,9 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
     elif one_off and not steady:
         d.values["category"], d.why["category"] = "臨時", one_off[0]
 
+
+def _draft_times(text: str, got: dict, d: RequestDraft, t: str) -> None:
+    """1 日の回数."""
     times = times_of(text)
     if times is None and "1日の回数" in got:
         n = numbers_in(bare(got["1日の回数"]))
@@ -1179,6 +1173,9 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
     if times is not None:
         d.values["times"], d.why["times"] = (times[0], times[1]), times[2]
 
+
+def _draft_priority(text: str, got: dict, d: RequestDraft) -> None:
+    """優先度."""
     # 優先度
     p = priority_of(text)
     if p is not None:
@@ -1186,6 +1183,9 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
     elif "優先度" in got and bare(got["優先度"]) not in ("", "なし"):
         d.checks.append(f"優先度「{bare(got['優先度'])}」は文に手がかりなし（未入力）")
 
+
+def _draft_conditions(text: str, sats: Sequence[Any], d: RequestDraft):
+    """条件: what takes it, from where and when."""
     # 条件
     kind = kind_of(text)
     if kind:
@@ -1206,6 +1206,11 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
         named = satellites_of(text, sats)
         if not named.empty:
             d.values["satellites"] = named
+    return kind
+
+
+def _draft_quality(text: str, got: dict, d: RequestDraft, t: str, kind: str) -> None:
+    """The angles, the 分解能 and the 雲量."""
     for key, which, label in (("off_nadir", OFF_NADIR, "オフナディア角"), ("incidence", INCIDENCE, "入射角")):
         found = angles_of(text, which)
         if found:
@@ -1231,6 +1236,9 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
         if own is not None and own.radar:
             d.checks.append(f"{own.name} の依頼に雲量（{own.name} には効かない）")
 
+
+def _draft_requester(text: str, got: dict, d: RequestDraft, t: str, editing: bool) -> None:
+    """依頼者."""
     # 依頼者
     if not editing or _CHANGE_REQUESTER.search(t):
         who = _WHO_END.sub("", bare(got.get("依頼者", "")))
@@ -1243,6 +1251,9 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
             elif who:
                 d.checks.append(f"依頼者「{who}」は文になし（未入力）")
 
+
+def _draft_places(text: str, place_names: Sequence[str], got: dict, d: RequestDraft, t: str, editing: bool, kind: str) -> None:
+    """地名 and points; a name made of them."""
     # 地名
     d.area_asked = not editing or _area_change(t)
     if d.area_asked:
@@ -1263,6 +1274,35 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
         d.places = sorted(names, key=lambda n: fold(text).find(fold(n)))
         if "name" not in d.values and not editing and names:
             d.values["name"] = (names[0] + (f" {kind}" if kind and kind != "任意" else ""))[:NAME_LIMIT]
+
+
+def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), place_names: Sequence[str] = (),
+                  request: Optional[ImagingRequest] = None) -> RequestDraft:
+    """
+    What is proposed from a text and the model's lines (`raw`): what the
+    words name, then the model's values that the words give a footing.
+    `place_names`: names to find in the text as they are (named areas);
+    `request`: the request being edited (then only what the text names and
+    what differs from it).
+    """
+    got = answer_lines(raw, REQUEST_KEYS) if raw else {}
+    d = RequestDraft()
+    t = _nfkc(text)
+    # A name in quotes is the name as written; its words are not read as the request's (「…定点」 is no 区分).
+    quoted_name = _NEW_NAME.search(t)
+    if quoted_name is not None:
+        text = t = _NEW_NAME.sub("（名称）", t)
+    editing = request is not None
+    _draft_names(text, got, d, t, quoted_name, editing)
+    _draft_period(text, today, request, got, d, t, editing)
+    _draft_often(text, got, d, t)
+    _draft_times(text, got, d, t)
+    _draft_priority(text, got, d)
+    kind = _draft_conditions(text, sats, d)
+    _draft_quality(text, got, d, t, kind)
+    _draft_requester(text, got, d, t, editing)
+    _draft_places(text, place_names, got, d, t, editing, kind)
+
     if editing:
         d = changes(d, request)
     return d

@@ -699,86 +699,81 @@ def _tenth(cloud: Optional[float]) -> int:
     return 10 if cloud is None else cloud_step(cloud)
 
 
-def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: Sequence[SatelliteSpec],
-             passes: Optional[Passes] = None, day: Optional[date] = None,
-             quotas: Optional[QuotaBook] = None, uses: Optional[UseBook] = None) -> list[Candidate]:
-    """
-    Fits the candidates into the systems' limits (in place); the candidates in
-    their order. With `passes` (the satellites' orbits) and `day`, to the
-    passes of the day, put together where they fit in one shot. With
-    `quotas`, within what the yearly quotas have left (what each is given is
-    kept on it, `QuotaBook.spent`). `uses` (the other days' shots on the
-    day's passes) is bound to the day's shots, for the systems' use time
-    limits (UseBook.texts afterwards).
-    """
-    book_quota = quotas if quotas is not None else QuotaBook()
-    book_quota.reset()
-    clock = passes.now if passes is not None and passes.now is not None else time.time() * 1000
-    # The systems' limits of the day (システムの障害 may make them stricter).
-    rooms = {s.system: Room(limit=day_limit(s, sats, day, clock)) for s in systems}
-    #: Requests a day of the satellites fitted by counting (platform → n).
-    per_sat: dict[str, int] = {}
-    members = {s.system: [] for s in systems}
-    for sat in sats:
-        sys_ = system_of_satellite(sat, systems)
-        if sys_ is not None:
-            members[sys_.system].append(sat)
-    index = {id(s): i for i, s in enumerate(sats)}
-    book = Book(sats, passes) if passes is not None and day is not None else None
-    use_book = uses if uses is not None else UseBook()
-    use_book.bind(book, sats, systems, passes, day)
-    # The shots of an area shared out are worked out again; those left out by hand stay out (and are shown).
-    held_parts = [c for c in cands if c.main is not None and c.manual == HELD]
-    out = ordered([c for c in cands if c.main is None])
-    by_name = {s.system: s for s in systems}
-    #: Each request's times on the day (1 日の回数), to keep them apart (and the shots of each, once shared out).
-    times: dict = {}
-    #: The shots past the first of each candidate (分担), by id of that candidate.
-    parts_of: dict = {}
-    #: 衛星の障害: the day's span (for the satellites' outages), the moment they are judged at, and the outages that
-    #: left a candidate without a pass (by id of the candidate).
-    day_span = day_bounds(day) if day is not None else None
-    hits: dict = {}
-    for c in out:
-        times.setdefault(c.request.id, []).append(c)
-        c.result, c.shots = HELD, []
-        c.part, c.parts, c.gain, c.cells = 0, 0, None, None
-        c.skip = {p.pass_key for p in held_parts if p.main is c and p.pass_key}
+class _Allocation:
+    """One day's candidates fitted into the systems' limits (allocate): what the day has taken so far, and the ways to put a candidate in."""
 
-    def orbits(system: ExportSystem, sat: SatelliteSpec) -> bool:
-        return book is not None and system.orbit and book.known(index.get(id(sat), -1))
+    def __init__(self, cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: Sequence[SatelliteSpec],
+                 passes: Optional[Passes], day: Optional[date], quotas: Optional[QuotaBook],
+                 uses: Optional[UseBook]) -> None:
+        self.systems, self.sats, self.passes, self.day = systems, sats, passes, day
+        self.book_quota = quotas if quotas is not None else QuotaBook()
+        self.book_quota.reset()
+        self.clock = self.passes.now if self.passes is not None and self.passes.now is not None else time.time() * 1000
+        # The systems' limits of the day (システムの障害 may make them stricter).
+        self.rooms = {s.system: Room(limit=day_limit(s, self.sats, self.day, self.clock)) for s in self.systems}
+        #: Requests a day of the satellites fitted by counting (platform → n).
+        self.per_sat: dict[str, int] = {}
+        self.members = {s.system: [] for s in self.systems}
+        for sat in self.sats:
+            sys_ = system_of_satellite(sat, self.systems)
+            if sys_ is not None:
+                self.members[sys_.system].append(sat)
+        self.index = {id(s): i for i, s in enumerate(self.sats)}
+        self.book = Book(self.sats, self.passes) if self.passes is not None and self.day is not None else None
+        self.use_book = uses if uses is not None else UseBook()
+        self.use_book.bind(self.book, self.sats, self.systems, self.passes, self.day)
+        # The shots of an area shared out are worked out again; those left out by hand stay out (and are shown).
+        self.held_parts = [c for c in cands if c.main is not None and c.manual == HELD]
+        self.out = ordered([c for c in cands if c.main is None])
+        self.by_name = {s.system: s for s in self.systems}
+        #: Each request's times on the day (1 日の回数), to keep them apart (and the shots of each, once shared out).
+        self.times: dict = {}
+        #: The shots past the first of each candidate (分担), by id of that candidate.
+        self.parts_of: dict = {}
+        #: 衛星の障害: the day's span (for the satellites' outages), the moment they are judged at, and the outages that
+        #: left a candidate without a pass (by id of the candidate).
+        self.day_span = day_bounds(self.day) if self.day is not None else None
+        self.hits: dict = {}
+        for c in self.out:
+            self.times.setdefault(c.request.id, []).append(c)
+            c.result, c.shots = HELD, []
+            c.part, c.parts, c.gain, c.cells = 0, 0, None, None
+            c.skip = {p.pass_key for p in self.held_parts if p.main is c and p.pass_key}
 
-    def left(system: ExportSystem, sat: SatelliteSpec) -> float:
+    def orbits(self, system: ExportSystem, sat: SatelliteSpec) -> bool:
+        return self.book is not None and system.orbit and self.book.known(self.index.get(id(sat), -1))
+
+    def left(self, system: ExportSystem, sat: SatelliteSpec) -> float:
         """How many more the satellite takes today (shots, or requests when counted)."""
         most = sat.maxPerDay or 10 ** 6
-        if orbits(system, sat):
-            return most - len(book.of_platform(index[id(sat)]))
-        return most - per_sat.get(platform_key(sat), 0)
+        if self.orbits(system, sat):
+            return most - len(self.book.of_platform(self.index[id(sat)]))
+        return most - self.per_sat.get(platform_key(sat), 0)
 
-    def counted(c: Candidate, system: ExportSystem, sat: Optional[SatelliteSpec], scenes: int) -> None:
-        room = rooms[system.system]
+    def counted(self, c: Candidate, system: ExportSystem, sat: Optional[SatelliteSpec], scenes: int) -> None:
+        room = self.rooms[system.system]
         c.result, c.system, c.satellite, c.scenes = TAKEN, system, sat, scenes
         room.count += 1
         room.scenes += scenes
         room.by_category[c.request.category] = room.by_category.get(c.request.category, 0) + 1
         if sat is not None:
-            per_sat[platform_key(sat)] = per_sat.get(platform_key(sat), 0) + 1
-        quota_check(c, sat, scenes, team_of(c))
-        book_quota.take(sat, scenes, team_of(c))
-        over = use_book.check_counted(system, sat, scenes)
+            self.per_sat[platform_key(sat)] = self.per_sat.get(platform_key(sat), 0) + 1
+        self.quota_check(c, sat, scenes, team_of(c))
+        self.book_quota.take(sat, scenes, team_of(c))
+        over = self.use_book.check_counted(system, sat, scenes)
         if over is not None:
-            c.warnings.append(use_book.warning(sat, over))
-        use_book.take_counted(system, sat, scenes)
+            c.warnings.append(self.use_book.warning(sat, over))
+        self.use_book.take_counted(system, sat, scenes)
 
-    def quota_check(c: Candidate, sat: Optional[SatelliteSpec], scenes: int, team: str) -> None:
+    def quota_check(self, c: Candidate, sat: Optional[SatelliteSpec], scenes: int, team: str) -> None:
         """Warns of a request taken past a quota's year or its team's share of it (by hand, or pinned)."""
-        over = book_quota.over(sat, scenes, team)
+        over = self.book_quota.over(sat, scenes, team)
         if over is not None:
-            c.warnings.append(book_quota.over_text(over))
+            c.warnings.append(self.book_quota.over_text(over))
 
-    def placed(c: Candidate, system: ExportSystem, sat: SatelliteSpec, p: Placement, cloud: Optional[float]) -> None:
+    def placed(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec, p: Placement, cloud: Optional[float]) -> None:
         c.result, c.system, c.satellite = TAKEN, system, sat
-        c.shots = book.take(c, p)
+        c.shots = self.book.take(c, p)
         c.coverage = p.coverage
         c.shot_cloud = cloud
         no_go = c.no_go
@@ -787,41 +782,41 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
             why = "期限間近" if c.near else "手動で採用" if c.manual == TAKEN else "書き出し済み"
             c.warnings.append(f"{SHOT_CLOUD}{round(cloud)}%（実施しない雲量 {round(no_go)}% 以上・{why}のため出力）")
         c.gain, c.cells = p.gain, p.cells
-        spend(c, system, sat, p)
+        self.spend(c, system, sat, p)
 
-    def spend(c: Candidate, system: ExportSystem, sat: SatelliteSpec, p: Placement) -> None:
+    def spend(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec, p: Placement) -> None:
         """A placement's rows (one a shot of an area too big for one), scenes and quota off the system's day."""
-        room = rooms[system.system]
+        room = self.rooms[system.system]
         rows = placement_rows(p)
         if rows:
             room.count += rows
             room.by_category[c.request.category] = room.by_category.get(c.request.category, 0) + rows
         room.scenes += p.scenes
         team = team_of(c, p)
-        quota_check(c, sat, p.scenes, team)
-        book_quota.take(sat, p.scenes, team)
+        self.quota_check(c, sat, p.scenes, team)
+        self.book_quota.take(sat, p.scenes, team)
 
-    def sky(c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> int:
+    def sky(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> int:
         """The tenth of the cover of a satellite's least cloudy pass over a request (the day's for one fitted by counting)."""
         if not c.weather:
             return 0
-        if not orbits(system, sat):
+        if not self.orbits(system, sat):
             return _tenth(c.cloud)
-        told = [o.cloud for o in passes.of(c.request, day, index[id(sat)]) if o.cloud is not None]
+        told = [o.cloud for o in self.passes.of(c.request, self.day, self.index[id(sat)]) if o.cloud is not None]
         return _tenth(min(told)) if told else 10
 
-    def weighed(c: Candidate, sat: SatelliteSpec) -> bool:
+    def weighed(self, c: Candidate, sat: SatelliteSpec) -> bool:
         """Whether the weather weighs a satellite's passes for a candidate: optical, or either kind's optical satellites."""
         return c.weather or c.mixed and not sat.sar
 
-    def clearest(c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> Optional[float]:
+    def clearest(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> Optional[float]:
         """The cover of an optical satellite's least cloudy pass over a candidate (the day's when counted); None when not told."""
-        if not orbits(system, sat):
+        if not self.orbits(system, sat):
             return c.cloud
-        told = [o.cloud for o in passes.of(c.request, day, index[id(sat)]) if o.cloud is not None]
+        told = [o.cloud for o in self.passes.of(c.request, self.day, self.index[id(sat)]) if o.cloud is not None]
         return min(told) if told else None
 
-    def overcast(c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> bool:
+    def overcast(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> bool:
         """
         For either kind (mixed): an optical satellite whose passes over it are
         all too cloudy (its least cloudy at or above the 「実施しない雲量」; the
@@ -829,31 +824,31 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
         """
         if not c.mixed or sat.sar:
             return False
-        cloud = clearest(c, system, sat)
+        cloud = self.clearest(c, system, sat)
         return cloud is not None and cloud >= optical_no_go(c.request)
 
-    def alike(c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> tuple:
+    def alike(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> tuple:
         """For a 定点 request with a last look: how close the satellite's closest pass over it comes to it ((0, 0) otherwise)."""
-        if c.last_look is None or not orbits(system, sat):
+        if c.last_look is None or not self.orbits(system, sat):
             return 0, 0
-        ops = passes.of(c.request, day, index[id(sat)])
+        ops = self.passes.of(c.request, self.day, self.index[id(sat)])
         return min((mismatch(c.last_look, pass_look(o)) for o in ops), default=(9, 0))
 
-    def options_of(c: Candidate, system: ExportSystem, sat: SatelliteSpec, why: set, forced: bool) -> Optional[list]:
+    def options_of(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec, why: set, forced: bool) -> Optional[list]:
         """The passes of the satellite a candidate may go on (its times apart, the weather, those left out by hand); None: none."""
-        i = index[id(sat)]
-        ops = passes.of(c.request, day, i)
+        i = self.index[id(sat)]
+        ops = self.passes.of(c.request, self.day, i)
         if c.skip:
             ops = [o for o in ops if (platform_key(sat), round(o.time / 1000)) not in c.skip]
         if not ops:
             # No pass but those an outage left out (衛星の障害): said as such.
-            blocked = passes.blocked_on(c.request, day, i)
+            blocked = self.passes.blocked_on(c.request, self.day, i)
             if blocked:
-                hits.setdefault(id(c), []).extend(blocked)
-            why.add(OUTAGE if blocked else OFF_CLOCK if passes.off_clock_on(c.request, day, i) else NO_PASS)
+                self.hits.setdefault(id(c), []).extend(blocked)
+            why.add(OUTAGE if blocked else OFF_CLOCK if self.passes.off_clock_on(c.request, self.day, i) else NO_PASS)
             return None
         # The request's other times that day: on other passes, `times_gap` hours or more away.
-        taken = [t for o in times[c.request.id] if o.occurrence != c.occurrence and o.result == TAKEN for t in times_of(o)]
+        taken = [t for o in self.times[c.request.id] if o.occurrence != c.occurrence and o.result == TAKEN for t in times_of(o)]
         if taken:
             # A minute at least: two shots of one satellite that close are on one pass.
             gap = max(c.request.gap_ms, 60000.0)
@@ -862,7 +857,7 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
                 why.add(GAP)
                 return None
         no_go = c.no_go
-        if weighed(c, sat) and no_go is not None and not (forced or c.near or c.manual == TAKEN):
+        if self.weighed(c, sat) and no_go is not None and not (forced or c.near or c.manual == TAKEN):
             # Passes too cloudy at their moment are not used (those the forecast does not reach are).
             clear = [o for o in ops if o.cloud is None or o.cloud < no_go]
             if not clear:
@@ -875,40 +870,40 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
             ops = clear
         return ops
 
-    def fits_of(c: Candidate, system: ExportSystem, sat: SatelliteSpec):
+    def fits_of(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec):
         """Whether an area's shots (how many, their scenes, the shots) still fit the system's day, the satellite's quota and use time."""
-        room = rooms[system.system]
+        room = self.rooms[system.system]
         return lambda shots, scenes, made=(): (_room_fits(system, room, c.request.category, shots, scenes)
-                                               and book_quota.over(sat, scenes, team_of(c)) is None
-                                               and use_book.check_shots(system, sat, made) is None)
+                                               and self.book_quota.over(sat, scenes, team_of(c)) is None
+                                               and self.use_book.check_shots(system, sat, made) is None)
 
-    def by_orbit(c: Candidate, system: ExportSystem, sat: SatelliteSpec, why: set, forced: bool = False,
+    def by_orbit(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec, why: set, forced: bool = False,
                  start: Optional[bytearray] = None) -> bool:
         """
         Puts a candidate on a pass of the satellite; whether it went (`why`
         told what stopped it). `start`: the points of an area too big for one
         shot taken already (撮像済み・撮像待ち), left out by its shots.
         """
-        i = index[id(sat)]
-        ops = options_of(c, system, sat, why, forced)
+        i = self.index[id(sat)]
+        ops = self.options_of(c, system, sat, why, forced)
         if ops is None:
             return False
-        told = passes.of(c.request, day, i)
-        joins = book.joins(c, i, ops, system.merge, system.merge_margin) if start is None else []
-        options = joins + book.new_shots(c, i, ops, forced, start, fits_of(c, system, sat))
-        clouds = {id(p): _placement_cloud(p, told) for p in options} if weighed(c, sat) else {}
+        told = self.passes.of(c.request, self.day, i)
+        joins = self.book.joins(c, i, ops, system.merge, system.merge_margin) if start is None else []
+        options = joins + self.book.new_shots(c, i, ops, forced, start, self.fits_of(c, system, sat))
+        clouds = {id(p): _placement_cloud(p, told) for p in options} if self.weighed(c, sat) else {}
         last = c.last_look
         limited = system.use_time.limited
-        if weighed(c, sat) or last is not None or limited:
+        if self.weighed(c, sat) or last is not None or limited:
             # The less cloudy first, by tenths; within a tenth, for a satellite with use time limits the placements
             # that stretch its passes least (whole seconds; one inside a pass's use adds none), then a 定点 request's
             # passes taken as its last image first (the same direction and side, then the incidence closest; 改修案 5,
             # geometry.py); then as before (into a shot planned, then the smaller angle).
             looks = {id(p): mismatch(last, look_of(p)) for p in options} if last is not None else {}
-            grows = {id(p): round(use_book.growth(system, sat, p)) for p in options} if limited else {}
+            grows = {id(p): round(self.use_book.growth(system, sat, p)) for p in options} if limited else {}
             options.sort(key=lambda p: (p.busy, _tenth(clouds[id(p)]) if clouds else 0, grows.get(id(p), 0),
                                         looks.get(id(p), (0, 0))))
-        room = rooms[system.system]
+        room = self.rooms[system.system]
         for p in options:
             if p.busy and not forced:
                 why.add(BUSY)
@@ -917,17 +912,17 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
             if not fits and not forced:
                 why.add(OVER)
                 continue
-            held = book_quota.over(sat, p.scenes, team_of(c, p))
+            held = self.book_quota.over(sat, p.scenes, team_of(c, p))
             if not forced and held is not None:
                 why.add(held.reason)
                 continue
-            over = use_book.check(system, sat, p)
+            over = self.use_book.check(system, sat, p)
             if over is not None and not forced:
                 why.add(over[0])
                 continue
-            placed(c, system, sat, p, clouds.get(id(p)))
+            self.placed(c, system, sat, p, clouds.get(id(p)))
             if over is not None:
-                c.warnings.append(use_book.warning(sat, over))
+                c.warnings.append(self.use_book.warning(sat, over))
             if p.busy:
                 c.warnings.append(f"{BUSY}（手動で採用）")
             elif not fits:
@@ -935,16 +930,16 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
             return True
         if not options:
             # No pass it fits on (its reach, its angles), or none the satellite has time for.
-            why.add(BUSY if book.saw_busy else NO_PASS)
+            why.add(BUSY if self.book.saw_busy else NO_PASS)
         return False
 
-    def sorted_able(c: Candidate, system: ExportSystem, able: Sequence[SatelliteSpec]) -> list[SatelliteSpec]:
+    def sorted_able(self, c: Candidate, system: ExportSystem, able: Sequence[SatelliteSpec]) -> list[SatelliteSpec]:
         """The satellites (modes) of a system a candidate tries, in order: those it names, else the less cloudy and finer first."""
         able = list(able)
         if c.request.satellites:
             order = {n: i for i, n in enumerate(c.request.satellites)}
             # Either kind: an optical satellite under clouds after the others (a SAR one named next takes it).
-            able.sort(key=lambda s: (overcast(c, system, s), min(order.get(s.name, 99), order.get(s.id, 99))))
+            able.sort(key=lambda s: (self.overcast(c, system, s), min(order.get(s.name, 99), order.get(s.id, 99))))
         else:
             # Optical: the satellite with the less cloudy pass first (by tenths), then the finest resolution.
             # Either kind: as before, but an optical satellite under clouds after the SAR ones (改修案 1).
@@ -952,62 +947,62 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
             # way, after the clouds (改修案 5).
             # A low priority: the modes whose yearly quota is ahead of its pace after the others, after the clouds (改修案 6).
             def key(s, paced=False):
-                return (sky(c, system, s), overcast(c, system, s), paced and book_quota.ahead(s) is not None,
-                        satellite_rank(c.last_look, s), alike(c, system, s),
-                        s.resolution if s.resolution is not None else math.inf, -left(system, s))
+                return (self.sky(c, system, s), self.overcast(c, system, s), paced and self.book_quota.ahead(s) is not None,
+                        satellite_rank(c.last_look, s), self.alike(c, system, s),
+                        s.resolution if s.resolution is not None else math.inf, -self.left(system, s))
 
-            if c.priority > PACE_FROM and book_quota.day is not None:
+            if c.priority > PACE_FROM and self.book_quota.day is not None:
                 first = min(able, key=key, default=None)
                 able.sort(key=lambda s: key(s, True))
-                ahead = book_quota.ahead(first) if first is not None and able[0] is not first else None
+                ahead = self.book_quota.ahead(first) if first is not None and able[0] is not first else None
                 if ahead is not None and c.paced is None:
                     c.paced = (ahead.quota.label, first)
             else:
                 able.sort(key=key)
         return able
 
-    def start_of(c: Candidate) -> Optional[bytearray]:
+    def start_of(self, c: Candidate) -> Optional[bytearray]:
         """The points of an area too big for one shot that its shots leave out (撮像済み・撮像待ち); None for none."""
-        if book is None:
+        if self.book is None:
             return None
         outlines = outlines_for(c)
         if not outlines:
             return None
-        cells = book.cells_of(c.request, outlines)
+        cells = self.book.cells_of(c.request, outlines)
         return cells if cells is not None and any(cells) else None
 
-    def fit(c: Candidate) -> None:
-        hits.pop(id(c), None)
-        _fit(c)
+    def fit(self, c: Candidate) -> None:
+        self.hits.pop(id(c), None)
+        self._fit(c)
         if c.reason == OUTAGE:
-            c.reason = outage_reason(hits.get(id(c), ()), clock)
-        if c.result == TAKEN and c.satellite is not None and day_span is not None:
+            c.reason = outage_reason(self.hits.get(id(c), ()), self.clock)
+        if c.result == TAKEN and c.satellite is not None and self.day_span is not None:
             # On a satellite with an outage on the day (outside its passes, or one the calculation does not use): told.
-            warning = warning_of(c.satellite, day_span[0], day_span[1], clock)
+            warning = warning_of(c.satellite, self.day_span[0], self.day_span[1], self.clock)
             if warning:
                 c.warnings.append(warning)
 
-    def _fit(c: Candidate) -> None:
+    def _fit(self, c: Candidate) -> None:
         c.result, c.reason, c.system, c.satellite = HELD, "", None, None
         c.paced = None
         c.shots, c.coverage, c.shot_cloud, c.optical_cloud, c.cloudy_kinds = [], None, None, None, ()
         c.warnings = [w for w in c.warnings if not _manual_warning(w)]
         req = c.request
         c.able = {}
-        for system in _systems_for(req, systems):
-            able = [s for s in members[system.system] if why_not(req, s) is None]
+        for system in _systems_for(req, self.systems):
+            able = [s for s in self.members[system.system] if why_not(req, s) is None]
             if able:
                 c.able[system.system] = able
-        start = start_of(c)
-        if c.pinned and c.pinned[0] in by_name:
-            system = by_name[c.pinned[0]]
-            choices = c.able.get(system.system) or members[system.system]
+        start = self.start_of(c)
+        if c.pinned and c.pinned[0] in self.by_name:
+            system = self.by_name[c.pinned[0]]
+            choices = c.able.get(system.system) or self.members[system.system]
             sat = next((s for s in choices if c.pinned[1] in (s.name, s.id)), choices[0] if choices else None)
-            if sat is not None and orbits(system, sat) and by_orbit(c, system, sat, set(), forced=True, start=start):
+            if sat is not None and self.orbits(system, sat) and self.by_orbit(c, system, sat, set(), forced=True, start=start):
                 c.warnings = [w for w in c.warnings if not _manual_warning(w)]
                 return
             scenes = scenes_of(req, *(((sat.swath, sat.length) if sat is not None and (req.modes or req.satellites) else system.scene_km)))
-            counted(c, system, sat, scenes)
+            self.counted(c, system, sat, scenes)
             return
         if c.manual == HELD:
             c.reason = "手動で見送り"
@@ -1018,59 +1013,24 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
         forced = c.manual == TAKEN
         tried_any = False
         why: set = set()
-        for system in _systems_for(req, systems):
+        for system in _systems_for(req, self.systems):
             able = list(c.able.get(system.system, ()))
             if not able:
                 continue
             tried_any = True
-            able = sorted_able(c, system, able)
-            room = rooms[system.system]
-            for sat in able:
-                if orbits(system, sat):
-                    if by_orbit(c, system, sat, why, start=start):
-                        break
-                    continue
-                stop = stopped(sat, *day_span, clock) if day_span is not None else None
-                if stop is not None:
-                    # Counted (no orbits): a satellite an outage stops at some moment of the day is not used.
-                    hits.setdefault(id(c), []).append(stop)
-                    why.add(OUTAGE)
-                    continue
-                if overcast(c, system, sat) and not (c.near or forced):
-                    # Either kind, counted: an optical satellite on a cloudy day is left for a SAR one.
-                    c.optical_cloud = c.cloud
-                    c.cloudy_kinds = tuple(dict.fromkeys((*c.cloudy_kinds, sat.kind_name)))
-                    why.add(CLOUDY)
-                    continue
-                scenes = scenes_of(req, *(((sat.swath, sat.length) if req.modes or req.satellites else system.scene_km)))
-                used = per_sat.get(platform_key(sat), 0)
-                if (not sat.maxPerDay or used + 1 <= sat.maxPerDay) and _room_fits(system, room, req.category, 1, scenes):
-                    held = book_quota.over(sat, scenes, team_of(c))
-                    if held is not None:
-                        why.add(held.reason)
-                        continue
-                    over = use_book.check_counted(system, sat, scenes)
-                    if over is not None:
-                        why.add(over[0])
-                        continue
-                    counted(c, system, sat, scenes)
-                    break
-                why.add(OVER)
+            able = self.sorted_able(c, system, able)
+            room = self.rooms[system.system]
+            self._try_satellites(c, req, system, able, start, forced, why, room)
             if c.result != TAKEN and forced and able:
                 sat = able[0]
-                if not (orbits(system, sat) and by_orbit(c, system, sat, set(), forced=True, start=start)):
-                    counted(c, system, sat, scenes_of(req, *system.scene_km))
-                    c.warnings.append(f"{NO_PASS}（手動で採用）" if orbits(system, sat) else "枠超過（手動で採用）")
+                if not (self.orbits(system, sat) and self.by_orbit(c, system, sat, set(), forced=True, start=start)):
+                    self.counted(c, system, sat, scenes_of(req, *system.scene_km))
+                    c.warnings.append(f"{NO_PASS}（手動で採用）" if self.orbits(system, sat) else "枠超過（手動で採用）")
             if c.result != TAKEN:
                 continue
             if c.held:
                 c.warnings.append(f"{c.held}（手動で採用）")
-            if c.mixed and c.satellite is not None and c.satellite.sar:
-                # Either kind gone to SAR: the optical satellites it passed over for the clouds (kind_text).
-                over = [s for s in able if overcast(c, system, s)]
-                told = [t for t in (clearest(c, system, s) for s in over) if t is not None]
-                c.optical_cloud = min(told) if told else c.optical_cloud
-                c.cloudy_kinds = tuple(dict.fromkeys((*c.cloudy_kinds, *(s.kind_name for s in over))))
+            self._passed_over(c, system, able)
             break
         if c.result != TAKEN:
             c.reason = (NO_SYSTEM if not tried_any else QUOTA if QUOTA in why else TEAM_QUOTA if TEAM_QUOTA in why
@@ -1079,7 +1039,51 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
                         else CLOUDY if CLOUDY in why else GAP if GAP in why else OUTAGE if OUTAGE in why
                         else OFF_CLOCK if OFF_CLOCK in why else NO_PASS if NO_PASS in why else OVER)
 
-    def share(c: Candidate) -> None:
+    def _passed_over(self, c: Candidate, system: ExportSystem, able: list) -> None:
+        """Either kind gone to SAR: the optical satellites it passed over for the clouds (kind_text)."""
+        if c.mixed and c.satellite is not None and c.satellite.sar:
+            # Either kind gone to SAR: the optical satellites it passed over for the clouds (kind_text).
+            over = [s for s in able if self.overcast(c, system, s)]
+            told = [t for t in (self.clearest(c, system, s) for s in over) if t is not None]
+            c.optical_cloud = min(told) if told else c.optical_cloud
+            c.cloudy_kinds = tuple(dict.fromkeys((*c.cloudy_kinds, *(s.kind_name for s in over))))
+
+    def _try_satellites(self, c: Candidate, req: ImagingRequest, system: ExportSystem, able: list,
+                        start: Optional[bytearray], forced: bool, why: set, room: Room) -> None:
+        """Puts a candidate on the first of the satellites of a system that has room for it (`why`: what stopped the others)."""
+        for sat in able:
+            if self.orbits(system, sat):
+                if self.by_orbit(c, system, sat, why, start=start):
+                    break
+                continue
+            stop = stopped(sat, *self.day_span, self.clock) if self.day_span is not None else None
+            if stop is not None:
+                # Counted (no orbits): a satellite an outage stops at some moment of the day is not used.
+                self.hits.setdefault(id(c), []).append(stop)
+                why.add(OUTAGE)
+                continue
+            if self.overcast(c, system, sat) and not (c.near or forced):
+                # Either kind, counted: an optical satellite on a cloudy day is left for a SAR one.
+                c.optical_cloud = c.cloud
+                c.cloudy_kinds = tuple(dict.fromkeys((*c.cloudy_kinds, sat.kind_name)))
+                why.add(CLOUDY)
+                continue
+            scenes = scenes_of(req, *(((sat.swath, sat.length) if req.modes or req.satellites else system.scene_km)))
+            used = self.per_sat.get(platform_key(sat), 0)
+            if (not sat.maxPerDay or used + 1 <= sat.maxPerDay) and _room_fits(system, room, req.category, 1, scenes):
+                held = self.book_quota.over(sat, scenes, team_of(c))
+                if held is not None:
+                    why.add(held.reason)
+                    continue
+                over = self.use_book.check_counted(system, sat, scenes)
+                if over is not None:
+                    why.add(over[0])
+                    continue
+                self.counted(c, system, sat, scenes)
+                break
+            why.add(OVER)
+
+    def share(self, c: Candidate) -> None:
         """
         An area too big for one shot that its satellite takes only part of:
         the system's other satellites (one mode a platform, in the order the
@@ -1089,29 +1093,29 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
         interval and day, the system its day, the quota its year.
         """
         system = c.system
-        if (book is None or system is None or not system.share or c.cells is None or c.coverage is None
+        if (self.book is None or system is None or not system.share or c.cells is None or c.coverage is None
                 or c.coverage >= GOAL or c.satellite is None):
             return
         used = {platform_key(c.satellite)}
-        for sat in sorted_able(c, system, c.able.get(system.system, ())):
+        for sat in self.sorted_able(c, system, c.able.get(system.system, ())):
             if c.coverage >= GOAL:
                 break
             key = platform_key(sat)
-            if key in used or not orbits(system, sat):
+            if key in used or not self.orbits(system, sat):
                 continue
-            ops = options_of(c, system, sat, set(), False)
+            ops = self.options_of(c, system, sat, set(), False)
             if not ops:
                 continue
-            got = [p for p in book.new_shots(c, index[id(sat)], ops, False, c.cells, fits_of(c, system, sat)) if not p.busy]
+            got = [p for p in self.book.new_shots(c, self.index[id(sat)], ops, False, c.cells, self.fits_of(c, system, sat)) if not p.busy]
             if not got or not got[0].shots:
                 continue
             p = got[0]
             used.add(key)
-            c.shots.extend(book.take(c, p))
+            c.shots.extend(self.book.take(c, p))
             c.cells, c.coverage = p.cells, p.coverage
-            spend(c, system, sat, p)
+            self.spend(c, system, sat, p)
 
-    def explode(c: Candidate) -> None:
+    def explode(self, c: Candidate) -> None:
         """
         The shots of an area too big for one, each a row of its own (tsudo,
         2026-11-12: 撮る部分だけをファイルに): the first of its own satellite
@@ -1120,70 +1124,87 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
         """
         if c.result != TAKEN or c.gain is None or not c.shots:
             return
-        mine = index.get(id(c.satellite), -1)
+        mine = self.index.get(id(c.satellite), -1)
         own = [s for s in c.shots if s.sat == mine]
         head = min(own or c.shots, key=lambda s: s.time)
         rest = sorted((s for s in c.shots if s is not head), key=lambda s: s.time)
         c.part, c.parts = 1, 1 + len(rest)
         c.shots, c.gain = [head], head.gain
-        if weighed(c, c.satellite):
-            c.shot_cloud = _cloud_near(passes.of(c.request, day, head.sat), head.time)
+        if self.weighed(c, c.satellite):
+            c.shot_cloud = _cloud_near(self.passes.of(c.request, self.day, head.sat), head.time)
         parts = []
         for n, shot in enumerate(rest, 2):
-            sat = sats[shot.sat]
+            sat = self.sats[shot.sat]
             p = Candidate(c.request, cloud=c.cloud, weather=c.weather, mixed=c.mixed, timed=c.timed, near=c.near, carried=c.carried,
                           occurrence=c.occurrence, first=c.first, main=c, covered=c.covered, shares=c.shares)
             p.result, p.system, p.satellite, p.able = TAKEN, c.system, sat, c.able
             p.shots, p.part, p.parts, p.gain, p.coverage = [shot], n, c.parts, shot.gain, c.coverage
             p.pass_key = (platform_key(sat), round(shot.time / 1000))
             p.warnings = [w for w in c.warnings if not _manual_warning(w)]
-            if weighed(c, sat):
-                p.shot_cloud = _cloud_near(passes.of(c.request, day, shot.sat), shot.time)
+            if self.weighed(c, sat):
+                p.shot_cloud = _cloud_near(self.passes.of(c.request, self.day, shot.sat), shot.time)
             shot.members = [p]
             parts.append(p)
-        parts_of[id(c)] = parts
-        times[c.request.id].extend(parts)
+        self.parts_of[id(c)] = parts
+        self.times[c.request.id].extend(parts)
         if c.coverage is not None and c.coverage < GOAL:
             # Short of the goal with every satellite that had room (what was taken before counts).
             before = "（撮像済み・撮像待ちを含む）" if outlines_for(c) else ""
             for x in (c, *parts):
                 x.warnings.append(f"{PART}{percent(c.coverage)}%{before}")
 
-    # Those already written for another system first: they hold their room there, whatever comes before them.
-    pinned = [c for c in out if c.pinned and c.pinned[0] in by_name]
-    for c in pinned + [c for c in out if not (c.pinned and c.pinned[0] in by_name)]:
-        fit(c)
-        if c.result == TAKEN:
-            share(c)
-            explode(c)
-    for c in out:
-        if c.result == TAKEN and c.shots:
-            c.scenes = 0 if c.member else sum(s.frames for s in c.shots)
-    for same in times.values():
-        need = same[0].request.times[0]
-        got = [c for c in same if c.result == TAKEN]
-        n = len({c.occurrence for c in got})
-        if got and n < need:
-            # Taken fewer times than the day needs: what fits goes all the same (tsudo: 「取れる分だけ出す」).
-            for c in got:
-                c.warnings.append(f"{FEW}{n}/{need} 回）")
-    result: list[Candidate] = []
-    for c in out:
-        result.append(c)
-        for p in parts_of.get(id(c), ()):
-            p.scenes = sum(s.frames for s in p.shots)
-            result.append(p)
-        if c.result == TAKEN:
-            # Shots left out by hand: shown, so that they can be taken again.
-            for p in held_parts:
-                if p.main is c:
-                    p.result, p.reason, p.shots = HELD, "手動で見送り", []
-                    result.append(p)
-    for c in result:
-        # When its satellite is used, once the day's shots are all in (a pass's total), and its pass's number.
-        c.use_text = use_book.shot_text(c.shots) if c.result == TAKEN and c.system is not None and c.system.use_time.limited else ""
-        c.pass_id = use_book.pass_of(c.shots[0]) if c.result == TAKEN and c.shots else ""
-    return result
+    def run(self) -> list[Candidate]:
+        """Each candidate in its order, then what is told of them all."""
+        # Those already written for another system first: they hold their room there, whatever comes before them.
+        pinned = [c for c in self.out if c.pinned and c.pinned[0] in self.by_name]
+        for c in pinned + [c for c in self.out if not (c.pinned and c.pinned[0] in self.by_name)]:
+            self.fit(c)
+            if c.result == TAKEN:
+                self.share(c)
+                self.explode(c)
+        for c in self.out:
+            if c.result == TAKEN and c.shots:
+                c.scenes = 0 if c.member else sum(s.frames for s in c.shots)
+        for same in self.times.values():
+            need = same[0].request.times[0]
+            got = [c for c in same if c.result == TAKEN]
+            n = len({c.occurrence for c in got})
+            if got and n < need:
+                # Taken fewer times than the day needs: what fits goes all the same (tsudo: 「取れる分だけ出す」).
+                for c in got:
+                    c.warnings.append(f"{FEW}{n}/{need} 回）")
+        result: list[Candidate] = []
+        for c in self.out:
+            result.append(c)
+            for p in self.parts_of.get(id(c), ()):
+                p.scenes = sum(s.frames for s in p.shots)
+                result.append(p)
+            if c.result == TAKEN:
+                # Shots left out by hand: shown, so that they can be taken again.
+                for p in self.held_parts:
+                    if p.main is c:
+                        p.result, p.reason, p.shots = HELD, "手動で見送り", []
+                        result.append(p)
+        for c in result:
+            # When its satellite is used, once the day's shots are all in (a pass's total), and its pass's number.
+            c.use_text = self.use_book.shot_text(c.shots) if c.result == TAKEN and c.system is not None and c.system.use_time.limited else ""
+            c.pass_id = self.use_book.pass_of(c.shots[0]) if c.result == TAKEN and c.shots else ""
+        return result
+
+
+def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: Sequence[SatelliteSpec],
+             passes: Optional[Passes] = None, day: Optional[date] = None,
+             quotas: Optional[QuotaBook] = None, uses: Optional[UseBook] = None) -> list[Candidate]:
+    """
+    Fits the candidates into the systems' limits (in place); the candidates in
+    their order. With `passes` (the satellites' orbits) and `day`, to the
+    passes of the day, put together where they fit in one shot. With
+    `quotas`, within what the yearly quotas have left (what each is given is
+    kept on it, `QuotaBook.spent`). `uses` (the other days' shots on the
+    day's passes) is bound to the day's shots, for the systems' use time
+    limits (UseBook.texts afterwards).
+    """
+    return _Allocation(cands, systems, sats, passes, day, quotas, uses).run()
 
 
 def room_text(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: Sequence[SatelliteSpec] = (),

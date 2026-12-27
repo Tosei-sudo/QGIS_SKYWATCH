@@ -658,14 +658,8 @@ TAXONOMY_MEMBER_ROWS = [
 ]
 
 
-def services(files: str, base: str, with_features: bool = True, now: Optional[int] = None) -> dict:
-    """The sample services (the format of mock_esri.py --services), with their features when `with_features`."""
-    now = now if now is not None else int(time.time() * 1000)
-    plans = _created_plans(files) or image_plans(now)
-    if with_features:
-        _keep_plans(files, plans)
-    feats = (lambda items: items) if with_features else (lambda items: [])
-
+def _satellites_and_modes(now: int) -> tuple:
+    """The satellites with their orbits of now, and the modes of the SAR one."""
     sats, sensors = [], []
     epoch, turn = tle_epoch(now)
     for k, (name, number, series, kind, side, max_ona, swath, raan) in enumerate(SATELLITES):
@@ -678,7 +672,11 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                                                        ("スキャンSAR", 21, 29, 100, 100, 15.0, 0)):
         sensors.append({"attributes": {"SENSOR": "SAR-Y", "SENSOR_MODE": mode, "MIN_OFF_NADIR": lo, "MAX_OFF_NADIR": hi, "SWATH": swath,
                                        "SCENE_LENGTH": length, "SCENES_PER_PASS": 1, "RESOLUTION_M": res, "IS_DEFAULT": primary}})
+    return sats, sensors
 
+
+def _observations_of(plans: list) -> list:
+    """The first two ships of the first image, recorded."""
     first = plans[0]
     observations = []
     obj_ids = {}
@@ -691,11 +689,11 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             "LENGTH_M": ship["length"], "HEADING": round(ship["heading"] % 360, 1), "CONFIDENCE": "推定", "OBSERVER": "モック",
             "CREATED_AT": first["acquired"] + 5 * HOUR, "UPDATED_AT": first["acquired"] + 5 * HOUR, "PROJECT": "A"},
             "geometry": {"x": round(ship["lon"], 7), "y": round(ship["lat"], 7)}})
+    return observations
 
-    # Name, reading, other names (comma-separated), lon, lat.
-    places = [("横須賀港", "よこすかこう", "横須賀本港", 139.672, 35.284), ("東京港", "とうきょうこう", "", 139.790, 35.620),
-              ("千葉港", "ちばこう", "", 140.080, 35.580), ("木更津港", "きさらづこう", "", 139.890, 35.375),
-              ("羽田空港", "はねだくうこう", "東京国際空港,HND", 139.781, 35.549), ("浦賀水道", "うらがすいどう", "", 139.750, 35.230)]
+
+def _requests_of(now: int) -> list:
+    """The requests: 定点・臨時・夜間."""
     requests = []
     for k, (name, cat, achieve, lon, lat, priority, kind, group) in enumerate([
             ("横須賀 定点", "定点", "毎回", 139.672, 35.284, 120, "光学", "第1班"),
@@ -710,6 +708,26 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             "KIND": kind, "SERIES": "", "LOOK_SIDE": "任意", "ORBIT_DIR": "任意", "TIME_OF_DAY": "夜" if kind == "SAR" else "任意",
             "CLOUD_NO_GO": 60 if kind == "光学" else None, "SHAPE_KIND": "範囲", "REQUESTER": "モック", "CREATED_AT": now - 3 * DAY, "UPDATED_AT": now - 3 * DAY},
             "geometry": {"rings": [_box_ring((lon - d, lat - d, lon + d, lat + d))]}})
+    return requests
+
+
+def services(files: str, base: str, with_features: bool = True, now: Optional[int] = None) -> dict:
+    """The sample services (the format of mock_esri.py --services), with their features when `with_features`."""
+    now = now if now is not None else int(time.time() * 1000)
+    plans = _created_plans(files) or image_plans(now)
+    if with_features:
+        _keep_plans(files, plans)
+    feats = (lambda items: items) if with_features else (lambda items: [])
+
+    sats, sensors = _satellites_and_modes(now)
+
+    observations = _observations_of(plans)
+
+    # Name, reading, other names (comma-separated), lon, lat.
+    places = [("横須賀港", "よこすかこう", "横須賀本港", 139.672, 35.284), ("東京港", "とうきょうこう", "", 139.790, 35.620),
+              ("千葉港", "ちばこう", "", 140.080, 35.580), ("木更津港", "きさらづこう", "", 139.890, 35.375),
+              ("羽田空港", "はねだくうこう", "東京国際空港,HND", 139.781, 35.549), ("浦賀水道", "うらがすいどう", "", 139.750, 35.230)]
+    requests = _requests_of(now)
 
     taxonomy = [{"attributes": {"PATH": p, "LEVELS": lv, "NAME_LABEL": nl, "MEMBERS": m, "SPECS": "", "PHOTOS": "", "ACTIVITIES": act, "SORT_ORDER": i}}
                 for i, (p, lv, nl, m, act) in enumerate(TAXONOMY_ROWS)]
