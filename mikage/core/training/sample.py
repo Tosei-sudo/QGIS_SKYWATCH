@@ -16,7 +16,9 @@ import struct
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
+
+from .table_columns import COLUMNS
 
 DAY = 86_400_000
 HOUR = 3_600_000
@@ -314,11 +316,19 @@ def ai_features(plan: dict) -> list[dict]:
 
 # --- the services -----------------------------------------------------------------------------------------
 
+# A table's columns are the definitions' (COLUMNS, made by scripts/sync_tables.py); those written out here differ from them.
+
 S, I, D, T, F = "string", "integer", "double", "date", "smallinteger"
 #: An ID attribute (識別符号).
 CODE = {"type": S, "length": 64}
 #: 1 件ごとの機密区分 (2026-12-23): a level's name of the settings' `classification`; empty in the sample (its table's).
 LEVEL = {"SECURITY_LEVEL": {"type": S, "length": 64}, "SECURITY_CATEGORY": {"type": S, "length": 255}}
+
+
+def _without(columns: dict[str, Any], *names: str) -> dict[str, Any]:
+    """A table's columns but those the sample's rows have no value for."""
+    return {name: spec for name, spec in columns.items() if name not in names}
+
 
 OBSERVATION_FIELDS = {
     "OBS_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T, "OBJECT_ID": {"type": S, "length": 64},
@@ -340,15 +350,8 @@ NAMED_AREA_FIELDS = {"NAME": S, "KIND": S, "ACTIVE": F, "NAME_EN": S, "KIND_EN":
                      "OWNER_TEAM_ID": CODE, "PRIORITY": I, "COLOR": {"type": S, "length": 32}, "NOTE": {"type": S, "length": 4000}}
 #: 管理番号: the stand-in of the attribute rule on the Oracle sequence SEQ_NAMED_AREA_ID (docs/arcgis-setup.md).
 NAMED_AREA_RULES = [{"field": "NAMED_AREA_ID", "sequence": {"prefix": "NA-", "digits": 6}}]
-AREA_CATEGORY_FIELDS = {"CATEGORY_ID": {"type": S, "length": 64}, "CATEGORY_NAME": S, "CATEGORY_NAME_EN": S,
-                        "PARENT_ID": {"type": S, "length": 64}, "SORT_ORDER": I, "COLOR": {"type": S, "length": 32}, "ACTIVE": F,
-                        "NOTE": {"type": S, "length": 1000}}
-AREA_FIELDS = {"AREA_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T,
-               "NOTE": {"type": S, "length": 4000}, "OBSERVER": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T,
-               "UNSEEN_REASON": {"type": S, "length": 40}, "SATELLITE": S,
-               # A result judged wrong (誤検出, 2026-11-27).
-               "SOURCE": {"type": S, "length": 20}, "AI_LAYER": S, "AI_RESULT_ID": {"type": S, "length": 64}, "AI_SCORE": D, "AI_MODEL": S,
-               "AI_DETECTED_AT": T, **LEVEL}
+AREA_CATEGORY_FIELDS = COLUMNS["TBL_AREA_CATEGORY"]
+AREA_FIELDS = COLUMNS["TBL_OBSERVATION_AREA"]
 TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, "length": 64}, "LEVELS": S, "NAME_LABEL": S, "MEMBERS": {"type": S, "length": 8000},
                    "SPECS": {"type": S, "length": 16000}, "LENGTH_M": D, "PHOTOS": {"type": S, "length": 8000}, "ACTIVITIES": {"type": S, "length": 2000},
                    # 可動部の平面図 (core/obs/parts.py, 2026-12-01).
@@ -356,20 +359,11 @@ TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, 
                    # 上の分類名も表示する階層 (2026-12-26).
                    "PARENT_NAME_LEVELS": {"type": S, "length": 1000}, "SORT_ORDER": I}
 #: 観測記録の可動部 (TBL_OBS_PART, 2026-12-01): a part of a record a row (a table: no shape).
-OBS_PART_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "PART_ID": {"type": S, "length": 64}, "PART_NAME": {"type": S, "length": 100},
-                   "PART_STATE": {"type": S, "length": 100}, "PART_ANGLE": D, "PART_VALUE": D, "PART_POS": D}
+OBS_PART_FIELDS = COLUMNS["TBL_OBS_PART"]
 #: 観測記録の確認 (TBL_OBS_REVIEW, 2026-12-05): the queue and record of the reviews (a table: no shape).
-OBS_REVIEW_FIELDS = {"REVIEW_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "AREA_ID": S, "AREA_NAME": S,
-                     "AREA_SHAPE": {"type": S, "length": 4000}, "SUBJECT_USER": {"type": S, "length": 1000}, "STATE": {"type": S, "length": 20},
-                     "SUBMITTED_AT": T, "REVIEWER": S, "TAKEN_AT": T, "DONE_AT": T, "RECORD_IDS": {"type": S, "length": 4000},
-                     "FINDINGS": {"type": S, "length": 4000}, "CHECK_NOTES": {"type": S, "length": 1000}, "NOTE": {"type": S, "length": 2000},
-                     "PREVIOUS_ID": {"type": S, "length": 1000}, "SELF_REVIEW": F}
+OBS_REVIEW_FIELDS = COLUMNS["TBL_OBS_REVIEW"]
 #: 分類の既知の個体 (TBL_TAXONOMY_MEMBER): other names and specifications of the classification's individuals.
-TAXONOMY_MEMBER_FIELDS = {"MEMBER_ID": {"type": S, "length": 64}, "CLASS_PATH": {"type": S, "length": 1000}, "MEMBER_NAME": S,
-                          "ALIASES": {"type": S, "length": 1000}, "SPECS": {"type": S, "length": 16000}, "LENGTH_M": D, "PHOTOS": {"type": S, "length": 8000},
-                          "NOTE": {"type": S, "length": 4000}, "SPEC_FIELDS": {"type": S, "length": 4000},
-                          # この個体の平面図 (2026-12-23).
-                          "PART_PLAN": {"type": S, "length": 4000}, "SORT_ORDER": I}
+TAXONOMY_MEMBER_FIELDS = COLUMNS["TBL_TAXONOMY_MEMBER"]
 REQUEST_FIELDS = {
     "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S, "MANAGEMENT_NO": S, "IDENTIFICATION_NO": S, "REQUEST_GROUP": S, "CATEGORY": S, "ACHIEVE": S, "START_AT": T, "END_AT": T, "REPEAT": S, "STATUS": S,
     "PRIORITY": I, "BOOST": I, "KIND": S, "SERIES": S, "SATELLITES": S, "SENSOR_MODES": S, "OFF_NADIR_MIN": D, "OFF_NADIR_MAX": D,
@@ -403,13 +397,11 @@ QUOTA_LOG_FIELDS = {"LOG_ID": {"type": S, "length": 64}, "SENSOR": S, "SENSOR_MO
                     "REASON": {"type": S, "length": 1000}, "ACTOR": S, "ACTED_AT": T, "FROM_TEAM_ID": CODE, "TO_TEAM_ID": CODE,
                     "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
 #: 依頼の範囲の変更記録 (TBL_REQUEST_AREA_CHANGE, 地域の形に合わせる): with the edit tracking attributes (who and when).
-AREA_CHANGE_FIELDS = {"CHANGE_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": S, "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S,
-                      "CHANGE_ACTION": {"type": S, "length": 16}, "REASON": {"type": S, "length": 1000},
-                      "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
+AREA_CHANGE_FIELDS = COLUMNS["TBL_REQUEST_AREA_CHANGE"]
 #: 管理番号リスト (TBL_NAMED_AREA_LIST, TBL_NAMED_AREA_LIST_ITEM; core/area_lists.py, 2026-12-04).
 AREA_LIST_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "LIST_NAME": S, "SHARE_LEVEL": {"type": S, "length": 16}, "TEAM_NAME": S,
                     "OWNER_USER": S, "NOTE": {"type": S, "length": 1000}, "TEAM_ID": CODE}
-AREA_LIST_ITEM_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": S, "SORT_ORDER": I}
+AREA_LIST_ITEM_FIELDS = COLUMNS["TBL_NAMED_AREA_LIST_ITEM"]
 GROUP_FIELDS = {"GROUP_NAME": S, "MEMBERS": {"type": S, "length": 4000}, "SORT_ORDER": I, "ACTIVE": F, "NOTE": {"type": S, "length": 1000},
                 "PARENT_GROUP": S, "PORTAL_GROUP": {"type": S, "length": 64}, "COORDINATOR_GROUP": {"type": S, "length": 64},
                 "COORDINATORS": {"type": S, "length": 4000}, "DOUBLE_CHECK": F, "TEAM_ID": CODE, "PARENT_TEAM_ID": CODE}
@@ -511,43 +503,25 @@ COUNTRIES = [("JP", "日本", "Japan", (122.9, 24.0, 146.0, 45.6))]
 ASSIGNMENT_FIELDS = {"IMAGE_ID": {"type": S, "length": 255}, "IMAGE_NAME": S, "IMAGE_TIME": T, "ASSIGNEE": S, "STATUS": S,
                      "NOTE": {"type": S, "length": 2000}, "TAKEN_AT": T, "DONE_AT": T}
 #: 画像の評価 (TBL_IMAGE_REVIEW, 2026-11-24): one row per image × named area, its shape the named area's part the image shows.
-REVIEW_FIELDS = {"REVIEW_ID": {"type": S, "length": 64}, "IMAGE_ID": {"type": S, "length": 255}, "IMAGE_NAME": S, "IMAGE_TIME": T,
-                 "SATELLITE": S, "NAMED_AREA_ID": S, "NAMED_AREA_NAME": S, "RATING": {"type": S, "length": 16}, "VISIBLE_PCT": D,
-                 "REASONS": {"type": S, "length": 1000}, "NOTE": {"type": S, "length": 2000}, "REVIEWED_BY": S, "REVIEWED_AT": T}
+REVIEW_FIELDS = COLUMNS["TBL_IMAGE_REVIEW"]
 #: 判読済み (TBL_IMAGE_DONE, 2026-12-18): 新着画像's mark, one row per person and image.
-DONE_FIELDS = {"IMAGE_ID": {"type": S, "length": 255}, "CATALOG_NAME": S, "SENSOR": S, "IMAGE_TIME": T, "DONE_USER": S, "DONE_AT": T}
-HANDOVER_FIELDS = {"TEXT": {"type": S, "length": 100000}, "MEMO": {"type": S, "length": 4000}, "PERIOD_START": T, "PERIOD_END": T,
-                   "WRITTEN_AT": T, "WRITTEN_BY": S, **LEVEL}
+DONE_FIELDS = COLUMNS["TBL_IMAGE_DONE"]
+HANDOVER_FIELDS = _without(COLUMNS["TBL_HANDOVER_MEMO"], "MEMO_ID")
 EVENT_FIELDS = {"EVENT_ID": {"type": S, "length": 64}, "EVENT_NAME": S, "EVENT_KIND": S, "STATUS": S, "START_AT": T, "END_AT": T,
                 "NOTE": {"type": S, "length": 4000}}
 EVENT_LINK_FIELDS = {"EVENT_ID": {"type": S, "length": 64}, "ITEM_TYPE": S, "ITEM_ID": {"type": S, "length": 128},
                      "ITEM_LABEL": {"type": S, "length": 1000}, "ITEM_TIME": T, "SOURCE": {"type": S, "length": 1000},
                      "NOTE": {"type": S, "length": 4000}, **LEVEL}
 #: 出典つきの参考情報 (TBL_REFERENCE_INFO, 2026-11-24): one point per info, and its links (TBL_REFERENCE_LINK).
-REFERENCE_FIELDS = {"INFO_ID": {"type": S, "length": 64}, "TITLE": S, "INFO_TIME": T, "PUBLISHED_AT": T, "SOURCE": S,
-                    "SOURCE_REF": {"type": S, "length": 1000}, "RELIABILITY": {"type": S, "length": 64},
-                    "SUMMARY": {"type": S, "length": 4000}, "KIND": {"type": S, "length": 1000}, "NAMED_AREA_ID": S,
-                    "NOTE": {"type": S, "length": 2000}, **LEVEL}
-REFERENCE_LINK_FIELDS = {"INFO_ID": {"type": S, "length": 64}, "ITEM_TYPE": {"type": S, "length": 16}, "ITEM_ID": S, "LABEL": S}
+REFERENCE_FIELDS = COLUMNS["TBL_REFERENCE_INFO"]
+REFERENCE_LINK_FIELDS = COLUMNS["TBL_REFERENCE_LINK"]
 #: 関心地域・地点 (both layers alike; the owner is the plugin's user name).
-INTEREST_FIELDS = {"INTEREST_ID": {"type": S, "length": 64}, "INTEREST_NAME": S, "OWNER_USER": S, "COLOR": {"type": S, "length": 32},
-                   "NOTE": {"type": S, "length": 4000}}
-DASHBOARD_FIELDS = {"DASHBOARD_ID": {"type": S, "length": 64}, "TITLE": S, "DESCRIPTION": {"type": S, "length": 1000},
-                    "LAYOUT": {"type": S, "length": 100000}, "OWNER_USER": S, "SHARED": F, "REVISION": I,
-                    "SHARED_WITH": {"type": S, "length": 4000}, "PUBLISH_MODE": {"type": S, "length": 16}, "ASKED_BY": S, "ASKED_AT": T,
-                    "RETURNED_BY": S, "RETURNED_AT": T, "REVIEW_NOTE": {"type": S, "length": 1000}}
-_DASHBOARD_ID = {"type": S, "length": 64}
-DASHBOARD_COMMENT_FIELDS = {"COMMENT_ID": _DASHBOARD_ID, "DASHBOARD_ID": _DASHBOARD_ID, "PANEL_ID": _DASHBOARD_ID, "PANEL_TITLE": S,
-                            "PARENT_ID": _DASHBOARD_ID, "BODY": {"type": S, "length": 2000}, "VIEW_STATE": {"type": S, "length": 20000},
-                            "AUTHOR_USER": S, "COMMENTED_AT": T, "RESOLVED_USER": S, "RESOLVED_AT": T}
-DASHBOARD_REVISION_FIELDS = {"DASHBOARD_ID": _DASHBOARD_ID, "REVISION": I, "TITLE": S, "DESCRIPTION": {"type": S, "length": 1000},
-                             "LAYOUT": {"type": S, "length": 100000}, "CHANGES": {"type": S, "length": 2000}, "SAVED_USER": S, "SAVED_AT": T,
-                             "APPROVED_BY": S}
-DASHBOARD_METRIC_FIELDS = {"METRIC_ID": _DASHBOARD_ID, "REVISION": I, "ITEM_KIND": {"type": S, "length": 16}, "METRIC_NAME": _DASHBOARD_ID,
-                           "SOURCE_ID": _DASHBOARD_ID, "DEFINITION": {"type": S, "length": 100000}, "KEY_COLUMN": S, "TIME_COLUMN": S,
-                           "UNIT_NAME": _DASHBOARD_ID, "DECIMAL_PLACES": I, "DESCRIPTION": {"type": S, "length": 1000},
-                           "STATUS": {"type": S, "length": 16}, "REASON": {"type": S, "length": 1000}, "SAVED_USER": S, "SAVED_AT": T}
-DASHBOARD_EDITING_FIELDS = {"EDITING_ID": _DASHBOARD_ID, "DASHBOARD_ID": _DASHBOARD_ID, "EDIT_USER": S, "STARTED_AT": T, "SEEN_AT": T}
+INTEREST_FIELDS = COLUMNS["TBL_INTEREST_POINT"]
+DASHBOARD_FIELDS = COLUMNS["TBL_DASHBOARD"]
+DASHBOARD_COMMENT_FIELDS = COLUMNS["TBL_DASHBOARD_COMMENT"]
+DASHBOARD_REVISION_FIELDS = COLUMNS["TBL_DASHBOARD_REVISION"]
+DASHBOARD_METRIC_FIELDS = COLUMNS["TBL_DASHBOARD_METRIC"]
+DASHBOARD_EDITING_FIELDS = COLUMNS["TBL_DASHBOARD_EDITING"]
 #: チケット管理's tables (core/tickets/tables.py, 2026-12-27), by their layer's number: (the settings' key, the name). Their
 #: attributes are texts of 255 letters but for those of _TICKET_TYPES (docs/admin/esri-tables.md).
 TICKET_LAYERS = (("url", "チケット"), ("projects", "チケットのプロジェクト"), ("options", "チケットの状態・種類・部品"), ("comments", "チケットのコメント"),
@@ -591,22 +565,17 @@ def ticket_layers(user: str, with_features: bool) -> list[dict]:
 
 
 #: 汎用通知 (TBL_NOTICE, core/notice_table.py, 2026-12-28).
-NOTICE_FIELDS = {"NOTICE_ID": _DASHBOARD_ID, "EVENT_KEY": S, "NOTICE_KIND": {"type": S, "length": 32}, "TARGET_KIND": {"type": S, "length": 16},
-                 "TARGET_ID": S, "TITLE": {"type": S, "length": 500}, "BODY": {"type": S, "length": 2000}, "ITEM_KIND": {"type": S, "length": 32},
-                 "ITEM_ID": S, "SECURITY_LEVEL": {"type": S, "length": 64}, "SECURITY_CATEGORY": S, "ACTOR_USER": S, "NOTICED_AT": T, "MAILED_AT": T}
+NOTICE_FIELDS = COLUMNS["TBL_NOTICE"]
 #: The sample's project of tickets.
 FEEDBACK_PROJECT = "TP-FEEDBACK"
 #: 機能の使われ方 (TBL_FEATURE_USE, 2026-11-28): sums by day, person (a random id) and feature; no edit tracking attributes
 #: (they would hold the user name).
-FEATURE_USE_FIELDS = {"USE_DATE": T, "USER_KEY": {"type": S, "length": 32}, "ROLE_NAMES": S, "DOCK_NAME": S, "FEATURE_NAME": S,
-                      "PLACE_KIND": {"type": S, "length": 16}, "USE_COUNT": I, "USE_MINUTES": D,
-                      "PLUGIN_VERSION": {"type": S, "length": 32}, "SEND_ID": {"type": S, "length": 32}}
+FEATURE_USE_FIELDS = COLUMNS["TBL_FEATURE_USE"]
 #: The layers made without the edit tracking attributes (service, layer id).
 NO_EDIT_FIELDS = {("Usage", 0)}
 
 #: 備考の単語集 (one word per row: other spellings, readings and 大分類 with commas between them).
-GLOSSARY_FIELDS = {"TERM": S, "VARIANTS": {"type": S, "length": 1000}, "READING": S, "ROOT_KIND": {"type": S, "length": 1000},
-                   "DESCRIPTION": {"type": S, "length": 1000}, "SORT_ORDER": I}
+GLOSSARY_FIELDS = _without(COLUMNS["TBL_GLOSSARY"], "TERM_ID")
 GLOSSARY_ROWS = [
     ("入港", "入航,入湊", "にゅうこう", "船舶", "港に入る", 1),
     ("入港直後", "", "にゅうこうちょくご", "船舶", "入港して間もない", 2),
@@ -637,18 +606,13 @@ BUILDING_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S,
                    "BUILDING_STATE": {"type": S, "length": 16}, "STATE_DATE": T, "HEIGHT_M": D, "EAVE_HEIGHT_M": D, "LEVELS": I,
                    "BASE_ELEVATION": D, "HEIGHT_SOURCE": S, "MANUAL_FIELDS": S, "SOURCE": S, "SOURCE_DATE": T, "NOTE": {"type": S, "length": 2000},
                    "ROOF_SHAPE": {"type": S, "length": 16}, "ROOF_DIRECTION": D}
-BUILDING_CHANGE_FIELDS = {"CHANGE_ID": {"type": S, "length": 64}, "BUILDING_ID": {"type": S, "length": 64}, "FIELD_NAME": {"type": S, "length": 64},
-                          "OLD_VALUE": {"type": S, "length": 2000}, "NEW_VALUE": {"type": S, "length": 2000}, "CHANGE_SOURCE": S, "IMAGE_ID": S}
+BUILDING_CHANGE_FIELDS = COLUMNS["TBL_BUILDING_CHANGE"]
 BUILDING3D_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S, "LOD": I, "BASE_ELEVATION": D, "SOURCE": S, "SOURCE_DATE": T}
 AREA_LINK_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": {"type": S, "length": 64}, "LINK_KIND": {"type": S, "length": 16},
                     "SOURCE": S, "NOTE": {"type": S, "length": 1000}}
 #: 組織台帳 (TBL_ORGANIZATION) and its links (TBL_ORG_LINK; core/organizations.py, 2026-11-30): the other side's units and companies.
-ORG_FIELDS = {"ORG_ID": {"type": S, "length": 64}, "ORG_NAME": S, "ORG_NAME_EN": S, "NAME_KANA": S, "NAME_ALIAS": {"type": S, "length": 1000},
-              "PARENT_ID": {"type": S, "length": 64}, "ORG_KIND": {"type": S, "length": 64}, "COUNTRY_CODE": {"type": S, "length": 8},
-              "ACTIVE": F, "SORT_ORDER": I, "NOTE": {"type": S, "length": 4000}}
-ORG_LINK_FIELDS = {"LINK_ID": {"type": S, "length": 64}, "ORG_ID": {"type": S, "length": 64}, "ITEM_TYPE": {"type": S, "length": 16},
-                   "ITEM_ID": S, "ITEM_LABEL": S, "LINK_KIND": {"type": S, "length": 32}, "START_AT": T, "END_AT": T, "SOURCE": S,
-                   "NOTE": {"type": S, "length": 2000}}
+ORG_FIELDS = COLUMNS["TBL_ORGANIZATION"]
+ORG_LINK_FIELDS = COLUMNS["TBL_ORG_LINK"]
 #: id, name, English name, reading, other names, parent, kind, country, order, note.
 ORGANIZATIONS = [
     ("ORG-SAMPLE01", "サンプル海軍", "Sample Navy", "さんぷるかいぐん", "", "", "軍", "JP", 1, "練習用の組織"),

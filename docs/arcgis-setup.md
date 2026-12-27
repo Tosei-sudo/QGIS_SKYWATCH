@@ -1007,4 +1007,4 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 | `× TBL_…: 属性 … を足せない（スキーマのロックが取れない）: ERROR 000464 …`（「変えられなかった表」） | その表を使っているものがある。いちばん確実なのは、実行のあいだ MIKAGE のサービスを止めること（[属性を足す](#属性を足すポリゴンにする)の手順）。サービスを止めずに足すなら、Server Manager でサービスの「パラメーター」の Lock Database Schema を外す。これは専用インスタンスのサービスだけでできる（共有インスタンスのサービスは外せない）。上書き公開で既定（ロックする）に戻ることがあるので、公開のあとに確かめる。サービスでなければ、ArcGIS Pro の地図・属性テーブル・別のサービスがその表を使っている。誰がつかんでいるかは、sde の管理者で接続した `.sde` を右クリック →「管理」→「ジオデータベースの管理」の「ロック」で見られる |
 | `× TBL_…: 属性 … を足せない: …`（ロック以外） | 出たエラーの番号で調べる。多いのは、データ所有者でないユーザーで接続している（`--workspace` は表を持つユーザーの `.sde`） |
 
-テーブル・属性の定義を変えたら（プラグインに機能を足したときなど）、[テーブル定義](admin/esri-tables.md)の表と `tools/arcgis/mikage_schema.py` の両方を直す。`mikage/tests/test_arcgis_tools.py` が食い違いを見つける。
+テーブル・属性の定義を変えたら（プラグインに機能を足したときなど）、`tools/arcgis/mikage_schema.py` を直し、`python3 scripts/sync_tables.py` を実行する。[テーブル定義](admin/esri-tables.md)の表などが書き直されるので、「（ここに書く）」の所に中身を書く。`mikage/tests/test_sync_tables.py`・`test_arcgis_tools.py` が食い違いを見つける。

@@ -377,12 +377,16 @@ def test_the_check_tells_what_the_plugin_tells():
     assert silent == []
 
 
-def write():
-    text = _read()
+def with_constants(text: str) -> str:
+    """The tool's page with the plugin's constants as they are now."""
     block = json.dumps(plugin_constants(), ensure_ascii=False, indent=1)
-    new = BLOCK.sub(lambda m: m.group(1) + block + m.group(3), text) if BLOCK.search(text) else text
+    return BLOCK.sub(lambda m: m.group(1) + block + m.group(3), text)
+
+
+def write():
+    text = with_constants(_read())
     with open(HTML, "w", encoding="utf-8") as f:
-        f.write(new)
+        f.write(text)
 
 
 if __name__ == "__main__":

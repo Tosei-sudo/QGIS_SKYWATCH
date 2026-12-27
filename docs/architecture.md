@@ -179,6 +179,10 @@ p.initGui()
 - 他の機能のデータや操作を使う: その機能の窓口（`ui/ports.py`）か `core/<機能>/api.py` を使う。足りなければ窓口に足す（相手のドックの中を直接見ない）
 - 「変わった」を知らせる: `PluginEvents` にシグナルを足して、受け取る側の登録票の `connect()` でつなぐ
 - Esri の表を読み書きする: その機能のリポジトリにメソッドを足す（画面でクライアントと表を組まない）
+- Esri の表・属性を足す・変える: 元は `tools/arcgis/mikage_schema.py` の 1 か所。直したら `python3 scripts/sync_tables.py` を実行する。次の 3 つが定義のとおりに書き直され、忘れるとテスト（`test_sync_tables.py`）が落とす
+  - `docs/admin/esri-tables.md` の表（属性名・エイリアス・型・役割、「テーブルの一覧」「推奨のインデックス」の行）。「中身」の説明は手で書いたものを残し、新しい行は「（ここに書く）」で足す
+  - `mikage/core/training/table_columns.py`（練習モードの表の列。`sample.py` が使う）
+  - `tools/config_builder.html` の定数（属性名の既定。プラグインの既定から作り、既定と定義が同じことは `test_arcgis_tools.py` が見る）
 - 説明: 機能ごとの `docs/features/*.md`、運用は `docs/admin/*.md`
 
 ## 残り
