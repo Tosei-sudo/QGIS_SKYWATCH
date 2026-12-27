@@ -104,4 +104,4 @@ def write_file(path: str, data: bytes) -> None:
     """A ticket's file saved where the person chose, told to 監査ログ."""
     with open(path, "wb") as f:
         f.write(data)
-    audit.record("export", "ticket-file", os.path.basename(path), file=path)
+    audit.record("export", "ticket-file", os.path.basename(path), file=path, detail=classification.detail(classification.of("ticket-file")))

@@ -41,9 +41,8 @@ def set_ground(widget: QWidget, kind: str) -> QWidget:
     fill, line, ink = (pair[theme.is_dark()] for pair in GROUNDS[kind])
     room = " padding: 4px;" if isinstance(widget, QLabel) else ""
     widget.setObjectName(f"SatObsTicket_{kind}")
-    widget.setStyleSheet(f"#{widget.objectName()} {{ background: {fill}; border: 1px solid {line}; border-radius: 4px;{room} }}"
-                         f" #{widget.objectName()}, #{widget.objectName()} QLabel {{ color: {ink}; }}")
-    return widget
+    return theme.tint(widget, f"#{widget.objectName()} {{ background: {fill}; border: 1px solid {line}; border-radius: 4px;{room} }}"
+                              f" #{widget.objectName()}, #{widget.objectName()} QLabel {{ color: {ink}; }}")
 
 
 def link_button(text: str) -> QToolButton:
@@ -52,7 +51,7 @@ def link_button(text: str) -> QToolButton:
     button.setText(text)
     button.setAutoRaise(True)
     ink, pale = (("#1d4ed8", "#94a3b8"), ("#8db4ff", "#64748b"))[theme.is_dark()]
-    button.setStyleSheet(f"QToolButton {{ color: {ink}; }} QToolButton:disabled {{ color: {pale}; }}")
+    theme.tint(button, f"QToolButton {{ color: {ink}; }} QToolButton:disabled {{ color: {pale}; }}")
     return button
 
 
@@ -73,7 +72,7 @@ def set_badge(label: QLabel, text: str, colour: str) -> QLabel:
     fill, ink = badge_colours(colour)
     label.setText(text)
     label.setVisible(bool(text))
-    label.setStyleSheet(f"QLabel {{ background: {fill.name()}; color: {ink.name()}; border-radius: 4px; padding: 2px 8px; font-weight: bold; }}")
+    theme.tint(label, f"QLabel {{ background: {fill.name()}; color: {ink.name()}; border-radius: 4px; padding: 2px 8px; font-weight: bold; }}", badge=True)
     return label
 
 
