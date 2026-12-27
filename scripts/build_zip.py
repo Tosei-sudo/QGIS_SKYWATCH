@@ -253,6 +253,10 @@ def main(config: str = "", out_dir: str = "", win64: bool = False, onnxruntime_w
     lock = lock_config or (not config and bool(shipped) and os.path.isfile(os.path.join(PLUGIN, LOCK)))
     if lock and not shipped:
         raise SystemExit("--lock-config には同梱する設定ファイルが必要（--config で指定するか mikage/config.json を置く）")
+    sys.path.insert(0, ROOT)
+    from mikage.core import help_page
+
+    help_page.made()
     out_dir = out_dir or os.path.join(ROOT, "dist")
     os.makedirs(out_dir, exist_ok=True)
     carried: list[tuple[str, bytes]] = []
@@ -269,7 +273,7 @@ def main(config: str = "", out_dir: str = "", win64: bool = False, onnxruntime_w
         for folder, dirs, files in os.walk(PLUGIN):
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
             if folder == os.path.join(PLUGIN, "help"):
-                dirs[:] = [d for d in dirs if d != "src"]  # the help's parts: index.html is built from them (scripts/build_help.py)
+                dirs[:] = [d for d in dirs if d != "src"]  # the help's parts: index.html is made of them (mikage/core/help_page.py)
             for name in sorted(files):
                 if name.endswith(".pyc") or (folder == PLUGIN and (name in (LOCK, TRAINING_MARKER) or (config and name in BUNDLED))):
                     continue

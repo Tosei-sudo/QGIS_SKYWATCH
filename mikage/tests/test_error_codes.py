@@ -8,7 +8,7 @@ import importlib.util
 import os
 import re
 
-from mikage.core import errors
+from mikage.core import errors, help_page
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(ROOT)
@@ -68,9 +68,8 @@ def test_every_code_is_used_and_every_code_used_is_listed():
 
 def test_the_help_and_the_administrators_page_are_made_from_the_list():
     build_help = _build_help()
-    with open(build_help.PAGE, encoding="utf-8", newline="") as f:
+    with open(help_page.made(), encoding="utf-8", newline="") as f:
         page = f.read()
-    assert page == build_help.build()
     # Every code a row of its own (its anchor), under its kind's heading, with its text, cause and remedy.
     section = page.split('<h2 id="errors">', 1)[1].split("<h2 ", 1)[0]
     for c in errors.CODES.values():

@@ -10,6 +10,8 @@ import os
 import re
 import unicodedata
 
+from mikage.core import help_page
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 #: Anchors the settings file maker linked to before the split that name no heading (left as they were).
 KNOWN_BROKEN = {"サーバー障害時のオフライン作業", "先読み"}
@@ -76,19 +78,34 @@ def test_the_settings_file_maker_links_into_the_split_files():
         assert anchor in anchors(path) or anchor in KNOWN_BROKEN, f"{anchor} が {files[anchor]} になし"
 
 
-def test_the_help_page_is_built_from_its_parts():
-    """mikage/help/index.html = mikage/help/src/*.html joined (scripts/build_help.py; edit the parts)."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("build_help", os.path.join(REPO, "scripts", "build_help.py"))
-    build_help = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build_help)
-    with open(build_help.PAGE, encoding="utf-8", newline="") as f:
+def test_the_help_page_is_made_of_its_parts():
+    """mikage/help/index.html = mikage/help/src/*.html joined (core/help_page.py; edit the parts)."""
+    with open(help_page.made(), encoding="utf-8", newline="") as f:
         page = f.read()
-    assert page == build_help.build(), "help/index.html が src と違う: python3 scripts/build_help.py"
+    assert page == help_page.build() and page.rstrip().endswith("</html>")
     # One part per section (h2), in the page's order.
-    names = build_help.parts()
+    names = help_page.parts()
     assert names[0] == "000-head.html" and names[-1] == "999-tail.html"
     for name in names[1:-1]:
-        with open(os.path.join(build_help.SRC, name), encoding="utf-8") as f:
+        with open(os.path.join(help_page.SRC, name), encoding="utf-8") as f:
             assert f.read().startswith(f'<h2 id="{name.split("-", 1)[1][:-5]}"'), name
+
+
+def test_the_help_page_is_made_anew_when_a_part_changed(tmp_path, monkeypatch):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "000-head.html").write_text("<body>\n", encoding="utf-8")
+    monkeypatch.setattr(help_page, "SRC", str(source))
+    monkeypatch.setattr(help_page, "PAGE", str(tmp_path / "index.html"))
+    assert help_page.made() == str(tmp_path / "index.html")
+    first = os.stat(tmp_path / "index.html").st_mtime_ns
+    help_page.made()
+    assert os.stat(tmp_path / "index.html").st_mtime_ns == first  # (left alone while it is what the parts make)
+    (source / "010-start.html").write_text("<h2>はじめに</h2>\n", encoding="utf-8")
+    help_page.made()
+    assert (tmp_path / "index.html").read_text(encoding="utf-8") == "<body>\n<h2>はじめに</h2>\n"
+    # In the plugin's zip: the page as it came, no parts.
+    monkeypatch.setattr(help_page, "SRC", str(tmp_path / "none"))
+    (tmp_path / "index.html").write_text("zip", encoding="utf-8")
+    help_page.made()
+    assert (tmp_path / "index.html").read_text(encoding="utf-8") == "zip"
