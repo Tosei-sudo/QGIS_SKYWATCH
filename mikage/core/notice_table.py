@@ -116,6 +116,13 @@ class NoticeTable:
 
         write_twice(written)
 
+    def post_new(self, told: Sequence[tuple[Target, Mapping[str, Any]]], item_kind: str, since: int) -> None:
+        """`post` of the events that have no row since a time (ms) yet."""
+        if told:
+            f = self.source.fields
+            have = {text_of(r["event"]) for _oid, r in self.table.rows(f"{f['itemKind']} = {quote(item_kind)} AND {f['at']} >= {timestamp(since)}", ("event",), 100_000)}
+            self.post([(t, v) for t, v in told if v["event"] not in have])
+
     def rows(self, where: str, limit: int = MOST) -> list[dict[str, Any]]:
         """The rows of `where` by role (`oid`: the object id, `level`: the 機密区分)."""
         out = []

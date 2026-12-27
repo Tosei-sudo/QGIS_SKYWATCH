@@ -1,8 +1,8 @@
 """
 汎用通知のメール (tsudo 2026-12-28: 「Exchangeサーバーならあるけど…」「Exchangeは社内設置だね」; the design
 https://claude.ai/artifact/DWhtiNSyAhwkQkkdDHp128): `notices.mail` of the settings file, and the sending itself, by SMTP to
-the organization's own Exchange. Only the tools of the Task Scheduler send (core/tickets/mail.py from scheduled_tickets.py, on
-one PC): nobody's MIKAGE does. Without the setting nothing is sent.
+the organization's own Exchange. Only the tool of the Task Scheduler sends (scheduled_tickets.py, on
+one PC; what is mailed: core/notice_post.py): nobody's MIKAGE does. Without the setting nothing is sent.
 
 There is no sign-in: Exchange's 「Default Frontend」 takes port 25 from inside without one, for the organization's own
 addresses only. The settings file is read by everybody, so a password has no place in it.
@@ -19,7 +19,12 @@ if TYPE_CHECKING:
     import smtplib
     import ssl
 
-KEYS = ("server", "port", "startTls", "from", "address", "groupAddress", "titleLevel")
+KEYS = ("server", "port", "startTls", "from", "address", "groupAddress", "titleLevel", "kinds")
+#: What is mailed (NOTICE_KIND, and its name): `kinds` chooses among them.
+KINDS = {
+    "TICKET_CREATE": "新しいチケット", "TICKET_RULE": "自動化の「知らせる」", "TICKET_ASSIGN": "担当に指定", "TICKET_MENTION": "コメントでの指名",
+    "TICKET_COMMENT": "返信", "TICKET_DONE": "完了", "TICKET_APPROVAL": "チケットの承認", "TICKET_DUE": "期限（1 日以内）", "REQUEST_APPROVAL": "撮像依頼の承認",
+}
 #: In `address`, the place of the user name.
 USER_NAME = "{user}"
 PORT = 25
@@ -49,6 +54,8 @@ class MailSettings:
     group: str = ""
     #: `titleLevel`: the highest 機密区分 whose 題名 is written in a mail; "": none's.
     title_level: str = ""
+    #: `kinds`: only these (of `KINDS`); none: all.
+    kinds: frozenset = frozenset()
 
 
 def is_address(text: str) -> bool:
@@ -83,9 +90,13 @@ def mail_settings_of(value: Any, problems: list[str], at: str = "notices.mail") 
         problems.append(f"{at}.port は 1〜65535 の整数で指定（既定 {PORT}）")
     if not isinstance(tls, bool):
         problems.append(f"{at}.startTls は true か false で指定")
+    kinds = value.get("kinds")
+    if kinds is not None and not (isinstance(kinds, list) and kinds and all(isinstance(k, str) and k in KINDS for k in kinds)):
+        problems.append(f"{at}.kinds は {'・'.join(KINDS)} から選んだ配列で指定（省略はすべて）")
     if len([p for p in problems[before:] if "使用不可のキー" not in p]):
         return None
-    return MailSettings(texts["server"], texts["from"], port, tls, texts["address"], texts["groupAddress"], texts["titleLevel"])
+    return MailSettings(texts["server"], texts["from"], port, tls, texts["address"], texts["groupAddress"], texts["titleLevel"],
+                        frozenset(kinds or ()))
 
 
 def address_of(settings: MailSettings, user: str, known: Mapping[str, str]) -> str:
@@ -195,4 +206,4 @@ def unique_addresses(addresses: Sequence[str]) -> tuple[str, ...]:
     return tuple(out.values())
 
 
-__all__ = ["Letter", "MailError", "MailSettings", "Postman", "address_of", "is_address", "mail_settings_of", "message_of", "unique_addresses"]
+__all__ = ["KINDS", "Letter", "MailError", "MailSettings", "Postman", "address_of", "is_address", "mail_settings_of", "message_of", "unique_addresses"]

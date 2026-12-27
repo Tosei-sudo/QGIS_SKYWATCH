@@ -93,6 +93,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         REJECTED as REQUEST_REJECTED, RETURNED as REQUEST_RETURNED, Repeat, STATUSES, TIMES_OF_DAY, clock_minutes,
         clock_text, in_window, repeat_of, repeat_text, shape_text, window_text,
     )
+    from .approval_mail import RequestMail
     from .approval import (
         ACTIONS as APPROVAL_ACTIONS, ACTIVE as REQUEST_ACTIVE, adjusted as approval_adjusted, APPROVE, ApprovalRecord, asked_text, changes_text,
         conditions_changed,
@@ -148,7 +149,7 @@ __all__ = [
     "read_other_uses", "read_quota_data", "read_window", "Reading", "Ready", "redo_count", "redo_mark", "redo_text", "REJECT",
     "remembered", "render", "reset_plan", "Repeat", "repeat_of", "repeat_text", "read_material", "replaced_where", "REQUEST",
     "REQUEST_KINDS", "request_of_row", "REQUEST_ACTIVE", "REQUEST_PENDING", "REQUEST_REJECTED", "REQUEST_RETURNED", "REQUEST_STOPPED", "RequestChange",
-    "RequestGroup", "RequestRepository", "requests_of", "requests_of_plan", "RequestStoreConfig", "RESULT_REJECTED",
+    "RequestGroup", "RequestMail", "RequestRepository", "requests_of", "requests_of_plan", "RequestStoreConfig", "RESULT_REJECTED",
     "ResultColumn", "ResultFile", "Rewrite", "rings_moved", "room_text", "ROW", "row_of", "row_problems", "row_rings", "rows_of", "rows_of_json",
     "run_passes", "same", "satellite_name", "save_marked", "save_request", "save_requests", "save_written", "Saved", "ScheduleRepository",
     "SEND_BACK", "series_choices", "settle", "Settled", "shape_text", "shot_days_where", "shot_text", "shot_tip", "shots_of",

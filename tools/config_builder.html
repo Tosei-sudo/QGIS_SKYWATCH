@@ -2221,6 +2221,44 @@ dialog.publish > .foot .spacer { flex: 1; }
   "解体済み",
   "不明"
  ],
+ "noticeKinds": [
+  [
+   "TICKET_CREATE",
+   "新しいチケット"
+  ],
+  [
+   "TICKET_RULE",
+   "自動化の「知らせる」"
+  ],
+  [
+   "TICKET_ASSIGN",
+   "担当に指定"
+  ],
+  [
+   "TICKET_MENTION",
+   "コメントでの指名"
+  ],
+  [
+   "TICKET_COMMENT",
+   "返信"
+  ],
+  [
+   "TICKET_DONE",
+   "完了"
+  ],
+  [
+   "TICKET_APPROVAL",
+   "チケットの承認"
+  ],
+  [
+   "TICKET_DUE",
+   "期限（1 日以内）"
+  ],
+  [
+   "REQUEST_APPROVAL",
+   "撮像依頼の承認"
+  ]
+ ],
  "selfChecks": [
   [
    "twice",
@@ -4332,6 +4370,7 @@ const SPEC = [
           T("address", "宛先のアドレスの形", { ph: "{user}@example.local", help: "{user} にユーザー名が入る。TBL_USERS の EMAIL がある人は、そちらに送る" }),
           T("groupAddress", "開発者グループの配布リスト", { ph: "mikage-dev@example.local", help: "開発者グループあての通知の宛先。なければグループあてはメールしない" }),
           T("titleLevel", "題名を書いてよい機密区分", { list: () => markingNames("levels"), ph: "社外秘", help: "この区分までのチケットだけ、メールに題名を書く。なければ題名は書かない（番号とプロジェクトだけ）" }),
+          PICK("kinds", "メールする通知（kinds）", K.noticeKinds, { only: true, filled: true, help: "選ばなければすべて" }),
         ], { closed: true, help: "通知をメールでも送る。送るのは「チケットの定期処理」（scheduled_tickets.py）を登録した 1 台だけ。書かなければ送らない",
           check: (o, at, p) => {
             const mail = (v) => /^[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/.test(v);

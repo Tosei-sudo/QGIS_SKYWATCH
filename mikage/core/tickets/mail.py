@@ -1,155 +1,139 @@
 """
-通知のメール of チケット管理 (core/notice_mail.py; tsudo 2026-12-28): the rows of TBL_NOTICE not mailed yet, sent by チケットの定期処理
-(ticket_job.py) to those they are for, one mail an event. A mail says the ticket's number, its project and the page's
-address; its 題名 only up to `notices.mail.titleLevel`. Who may not see the ticket gets none.
-
-A row is marked (MAILED_AT) before its mail is handed to the server, and the mark is taken back when the server takes
-nothing: a table that cannot be written then costs a mail, never the same mail every five minutes.
+チケット's notices by mail (core/notice_post.py; tsudo 2026-12-28), by チケットの定期処理 (ticket_job.py): besides the rows the
+people's MIKAGE writes (a ticket made, 「知らせる」), what the tables tell each of about their own tickets: they are the new
+担当, are named in a comment, get a reply, the ticket is done, waits for their 承認 or has one, or is due within a day. A mail
+says the ticket's number, its project and the page's address. Who may not see the ticket gets none.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 
-from ..classification import Marking, text as marked
 from ..dashboard_text import same_user
-from ..notice_mail import Letter, MailError, MailSettings, Postman, address_of, unique_addresses
-from ..notice_table import GROUP, TEAM, USER
-from ..users import load_addresses
+from ..notice_mail import MailSettings, unique_addresses
+from ..notice_post import AddressBook, Parcel, letter
+from ..notice_table import GROUP, TEAM, USER, Target, targets_of
+from ..sql import timestamp
 from . import rules
-from .notices import TICKET_CREATE, TICKET_ITEM
+from .notices import TICKET_ITEM, TICKET_RULE
 from .people import load_members
-from .rules import HOUR
+from .rules import DAY
+from .store import finished, unique
+from .templates import DONE
 
 if TYPE_CHECKING:
-    from .service import Board, TicketDesk
+    from .service import TicketDesk
 
-#: What is older is not mailed any more: neither when `notices.mail` is first written, nor after the tool stood still.
-MAILED_FOR = 24 * HOUR
-#: The most mails of one run (the rest next time).
-MOST = 200
-TEST = "これは MIKAGE の通知メールの確認です。届いていれば、設定ファイルの notices.mail で送信できます。"
+ASSIGN, MENTION, COMMENT, FINISHED, APPROVAL, DUE = (f"TICKET_{k}" for k in ("ASSIGN", "MENTION", "COMMENT", "DONE", "APPROVAL", "DUE"))
 
 
-def test_letter(to: str) -> Letter:
-    return Letter((to,), "[MIKAGE] 通知メールの確認", TEST + "\n")
+class TicketMail:
+    """The `Source` of チケット."""
+    item_kind = TICKET_ITEM
 
+    def __init__(self, desk: "TicketDesk", mail: MailSettings, book: AddressBook):
+        self.desk, self.mail, self.book = desk, mail, book
 
-class _Readers:
-    """Who the rows are for, and their addresses: read once a run."""
+    # ---- what the tables tell ------------------------------------------------------------------------
 
-    def __init__(self, desk: "TicketDesk", board: "Board", mail: MailSettings):
-        self.desk, self.board, self.mail = desk, board, mail
-        self.teams, unread = load_members(desk.client, desk.config)
-        self.unread = f"ポータルのグループの名簿を読めないチームには送信不可: {'、'.join(unread)}" if unread else ""
-        users = getattr(desk.config, "users", None)
-        self.addresses = load_addresses(desk.client, users) if users is not None else {}
+    def found(self, since: int) -> list[tuple[Target, Mapping[str, Any]]]:
+        t, board, now = self.desk.tables, self.desk.board(), self.desk.now()
+        f, after = t.field, timestamp(since)
+        comments = t.rows("comments", f"{f('comments', 'at')} >= {after}")
+        changes = t.rows("changes", f"{f('changes', 'at')} >= {after}")
+        tickets = {r["id"]: r for r in unique(t.found("url", "id", [r["ticket"] for r in (*comments, *changes)]))}
+        due = [r for r in unique(t.rows("url", f"{f('url', 'stateClass')} <> '{DONE}' AND {f('url', 'due')} > {timestamp(now)} "
+                                               f"AND {f('url', 'due')} <= {timestamp(now + DAY)}")) if r["assignee"] and not finished(r)]
+        rows = [w for where in t.is_in("watches", "ticket", tickets) for w in t.rows("watches", where)]
+        out: list[tuple[Target, Mapping[str, Any]]] = []
 
-    def sees(self, ticket: Mapping[str, Any], user: str, watching: Iterable[str]) -> bool:
-        project = self.board.projects.get(ticket["project"])
+        def tell(ticket: Mapping[str, Any], what: str, kind: str, said: str, by: str, at: int, users: Iterable[str] = (), teams: Iterable[str] = ()) -> None:
+            about = {"event": f"{TICKET_ITEM}:{ticket['id']}:{what}", "kind": kind, "title": f"{ticket['no']} {ticket['title']}", "body": said,
+                     "itemKind": TICKET_ITEM, "item": ticket["id"], "level": ticket.get("level") or "", "by": by, "at": at}
+            out.extend((target, about) for target in targets_of(users, teams, but=by))
+
+        def watching(ticket: Mapping[str, Any]) -> list[str]:
+            of = [w for w in rows if w["ticket"] == ticket["id"]]
+            off = {w["user"].upper() for w in of if not w["watching"]}
+            return [u for u in (ticket["reporter"], ticket["assignee"], *(w["user"] for w in of if w["watching"])) if u and u.upper() not in off]
+
+        for c in comments:
+            ticket = tickets.get(c["ticket"])
+            if ticket is not None:
+                named = c["mentions"]
+                tell(ticket, f"MENTION:{c['id']}", MENTION, "コメントでの指名", c["author"], c["at"], named)
+                tell(ticket, f"COMMENT:{c['id']}", COMMENT, "チケットの返信", c["author"], c["at"], [u for u in watching(ticket) if not any(same_user(u, n) for n in named)])
+        for c in changes:
+            ticket = tickets.get(c["ticket"])
+            if ticket is None:
+                continue
+            to = {x.get("field"): str(x.get("to") or "") for x in c["changes"] if isinstance(x, dict)}
+            # (As it is now: what was changed again meanwhile is not told.)
+            if to.get("assignee") and same_user(to["assignee"], ticket["assignee"]) and not finished(ticket):
+                tell(ticket, f"ASSIGN:{c['id']}", ASSIGN, "担当に指定", c["actor"], c["at"], [ticket["assignee"]])
+            if to.get("state") and to["state"] == ticket["state"] and finished(ticket):
+                tell(ticket, f"DONE:{c['id']}", FINISHED, "チケットの完了", c["actor"], c["at"], watching(ticket))
+            if c["action"] == "REQUEST" and ticket.get("approval") == "WAITING":
+                setting, project = board.setting(ticket["project"], "APPROVAL"), board.projects.get(ticket["project"])
+                users, teams = (setting.get(k) if isinstance(setting.get(k), list) else [] for k in ("users", "teams"))
+                tell(ticket, f"REQUEST:{c['id']}", APPROVAL, "チケットの承認待ち", c["actor"], c["at"], *(
+                    (users, teams) if users or teams else (project["managers"] if project is not None else [],)))
+            if to.get("approval") in ("APPROVED", "RETURNED"):
+                tell(ticket, f"APPROVAL:{c['id']}", APPROVAL, "チケットの" + ("承認" if to["approval"] == "APPROVED" else "差し戻し"), c["actor"], c["at"], watching(ticket))
+        for ticket in due:
+            tell(ticket, f"DUE:{ticket['due']}", DUE, "チケットの期限（1 日以内）", "", now, [ticket["assignee"]])
+        return out
+
+    # ---- the letters ---------------------------------------------------------------------------------
+
+    def _sees(self, ticket: Mapping[str, Any], user: str, teams: frozenset, watching: Iterable[str]) -> bool:
+        project = self.desk.board().projects.get(ticket["project"])
         if project is None:
             return False
-        mine = next((t for u, t in self.teams.items() if same_user(u, user)), frozenset())
-        access = rules.access_of(project, user, mine, feedback=self.desk.settings.feedback_project)
+        access = rules.access_of(project, user, teams, feedback=self.desk.settings.feedback_project)
         return rules.sees(project, access, ticket, user, any(same_user(w, user) for w in watching))
 
-    def of(self, ticket: Mapping[str, Any], rows: list[dict]) -> tuple[tuple[str, ...], list[str]]:
+    def _to(self, ticket: Mapping[str, Any], rows: Sequence[dict], members: Mapping[str, frozenset]) -> tuple[tuple[str, ...], list[str]]:
         """(the addresses, those who should get it and have none) of an event's rows."""
         people: dict[str, str] = {}
         for r in rows:
-            named = [r["target"]] if r["targetKind"] == USER else [u for u, t in self.teams.items() if r["targetKind"] == TEAM and r["target"] in t]
-            for u in named:
+            for u in [r["target"]] if r["targetKind"] == USER else [u for u, t in members.items() if r["targetKind"] == TEAM and r["target"] in t]:
                 if u and not same_user(u, r["by"]):
                     people.setdefault(u.upper(), u)
-        project = self.board.projects.get(ticket["project"])
-        watching: list[str] = []
+        project, watching = self.desk.board().projects.get(ticket["project"]), []
         if project is not None and project["viewMode"] == "MEMBERS":
             t = self.desk.tables
             watching = [w["user"] for w in t.rows("watches", t.equals("watches", "ticket", ticket["id"])) if w["watching"]]
-        to, without = [], []
-        for u in people.values():
-            if self.sees(ticket, u, watching):
-                address = address_of(self.mail, u, self.addresses)
-                (to if address else without).append(address or u)
+        teams = {u.upper(): t for u, t in members.items()}
+        to, without = self.book.split(u for k, u in people.items() if self._sees(ticket, u, teams.get(k, frozenset()), watching))
         if any(r["targetKind"] == GROUP for r in rows):
             # (Its people see every ticket.)
             (to if self.mail.group else without).append(self.mail.group or "開発者グループ")
         return unique_addresses(to), without
 
-
-def _title_level(desk: "TicketDesk", mail: MailSettings, ticket: Mapping[str, Any], rows: list[dict]) -> tuple[bool, Optional[Marking]]:
-    """Whether a mail may have the ticket's 題名, and its 機密区分 (one that cannot be told: no)."""
-    levels = desk.config.classification
-    limit, own = levels.find(mail.title_level), levels.of_item("TBL_TICKET", ticket.get("level") or "", *(r["level"] for r in rows))
-    return limit is not None and own is not None and own.rank <= limit.rank, own
-
-
-def letter_of(desk: "TicketDesk", mail: MailSettings, project: str, ticket: Mapping[str, Any], rows: list[dict], to: tuple[str, ...]) -> Letter:
-    first = rows[0]
-    said = "新しいチケット" if first["kind"] == TICKET_CREATE else "チケットの知らせ"
-    titled, level = _title_level(desk, mail, ticket, rows)
-    lines = [f"{said}: {ticket['no']}", f"プロジェクト: {project}"]
-    if titled:
-        lines += [f"題名: {ticket['title']}", *([f"知らせ: {first['body']}"] if first["kind"] != TICKET_CREATE and first["body"] else [])]
-    lines += ["", f"http://127.0.0.1:{desk.config.analysis_port}/#tickets/{ticket['no']}", "（ミカゲを起動している PC で開けます）", "",
-              "このメールは MIKAGE が自動で送っています。返信は届きません。"]
-    subject = f"[MIKAGE] {said} {ticket['no']} {ticket['title'] if titled else f'（{project}）'}"
-    text = "\n".join(lines) + "\n"
-    return Letter(to, *((marked(subject, level), marked(text, level)) if titled else (subject, text)))
-
-
-def send(desk: "TicketDesk", postman: Callable[[MailSettings], Postman] = Postman, cancelled: Callable[[], bool] = lambda: False) -> dict[str, Any]:
-    """One run: {sent: the mails, notes: who has no address, failed: why some were not sent}. EsriError when a table cannot be read."""
-    out: dict[str, Any] = {"sent": 0, "notes": [], "failed": []}
-    mail = getattr(getattr(desk.config, "notices", None), "mail", None)
-    if desk.told is None or mail is None:
-        return out
-    now = desk.now()
-    events: dict[str, list[dict]] = {}
-    for r in desk.told.unsent(TICKET_ITEM, now - MAILED_FOR):
-        events.setdefault(r["event"] or r["id"], []).append(r)
-    if not events:
-        return out
-    board = desk.board()
-    tickets = {r["id"]: r for r in desk.tables.found("url", "id", [rows[0]["item"] for rows in events.values()])}
-    readers = _Readers(desk, board, mail)
-    letters: list[tuple[list[int], Letter]] = []
-    nobody: list[int] = []
-    for rows in events.values():
-        ticket, oids = tickets.get(rows[0]["item"]), [r["oid"] for r in rows]
-        to, without = readers.of(ticket, rows) if ticket is not None else ((), [])
-        if without and ticket is not None:
-            out["notes"].append(f"{ticket['no']} の通知のメールの宛先なし: {'、'.join(without)}")
-        if ticket is None or not to:
-            nobody += oids
-            continue
-        project = (board.projects.get(ticket["project"]) or {}).get("name") or ticket["project"]
-        letters.append((oids, letter_of(desk, mail, project, ticket, rows, to)))
-    if readers.unread and any(r["targetKind"] == TEAM for rows in events.values() for r in rows):
-        out["notes"].append(readers.unread)
-    desk.told.mailed(nobody, now)
-    if not letters:
-        return out
-    try:
-        with postman(mail) as post:
-            for k, (oids, letter) in enumerate(letters):
-                if k >= MOST or cancelled():
-                    out["failed"].append(f"通知のメール {len(letters) - k} 件は次の回")
-                    break
-                desk.told.mailed(oids, desk.now())
-                try:
-                    refused = post.send(letter)
-                except MailError:
-                    desk.told.mailed(oids, None)
-                    raise
-                if len(refused) < len(letter.to):
-                    out["sent"] += 1
-                elif any(code < 500 for code, _why in refused.values()):  # (busy: the same one again next time)
-                    desk.told.mailed(oids, None)
-                for address, (code, why) in refused.items():
-                    out["failed"].append(f"{address} あてのメールをサーバーが断った: {code} {why}")
-    except MailError as error:
-        out["failed"].append(str(error))
-    return out
+    def parcels(self, events: Sequence[list[dict[str, Any]]]) -> tuple[list[Parcel], list[str]]:
+        desk = self.desk
+        board, config = desk.board(), desk.config
+        members, unread = load_members(desk.client, config)
+        tickets = {r["id"]: r for r in desk.tables.found("url", "id", [rows[0]["item"] for rows in events])}
+        notes = [f"ポータルのグループの名簿を読めないチームには送信不可: {'、'.join(unread)}"] if unread and any(
+            r["targetKind"] == TEAM for rows in events for r in rows) else []
+        out = []
+        for rows in events:
+            ticket, oids, first = tickets.get(rows[0]["item"]), tuple(r["oid"] for r in rows), rows[0]
+            to, without = self._to(ticket, rows, members) if ticket is not None else ((), [])
+            if without and ticket is not None:
+                notes.append(f"{ticket['no']} の通知のメールの宛先なし: {'、'.join(without)}")
+            if ticket is None or not to:
+                out.append(Parcel(oids))
+                continue
+            by_rule = first["kind"] == TICKET_RULE
+            out.append(Parcel(oids, letter(
+                self.mail, config, to, "チケットの知らせ" if by_rule else first["body"], ticket["no"],
+                (board.projects.get(ticket["project"]) or {}).get("name") or ticket["project"], ("題名", ticket["title"]),
+                [("知らせ", first["body"])] if by_rule else [],
+                config.classification.of_item("TBL_TICKET", ticket.get("level") or "", *(r["level"] for r in rows)),
+                [f"http://127.0.0.1:{config.analysis_port}/#tickets/{ticket['no']}", "（ミカゲを起動している PC で開けます）"])))
+        return out, notes
 
 
-__all__ = ["letter_of", "send", "test_letter"]
+__all__ = ["TicketMail"]

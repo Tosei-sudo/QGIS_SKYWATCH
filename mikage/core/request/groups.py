@@ -257,20 +257,29 @@ def load_groups(client: EsriClient, url: Optional[str], fields: dict, token: Opt
     return groups
 
 
+def portal_users(client: EsriClient, url: str, group: str) -> Optional[tuple]:
+    """The user names of a portal group's people (of the portal of the groups table at `url`); None when they cannot be read."""
+    portal = portal_groups.portal_of(url)
+    if not portal:
+        return None
+    try:
+        return tuple(dict.fromkeys(portal_groups.windows_name(m.username) for m in portal_groups.group_members(client, portal, group)))
+    except EsriError:
+        return None
+
+
 def with_members(client: EsriClient, url: str, groups: Sequence[RequestGroup]) -> tuple[list[RequestGroup], list[str]]:
     """
     The groups with the people of the portal's groups written out in `users` and `coordinators`, and the names of those whose
     portal group cannot be read (nobody is in them then): for a tool that asks of anyone, not of the signed-in person
     (`has` and `coordinates` of a linked group tell of that person only).
     """
-    portal, read, unread = portal_groups.portal_of(url), {}, []
+    read: dict[str, Optional[tuple]] = {}
+    unread: list[str] = []
 
     def members(group: str) -> Optional[tuple]:
         if group not in read:
-            try:
-                read[group] = tuple(dict.fromkeys(portal_groups.windows_name(m.username) for m in portal_groups.group_members(client, portal, group))) if portal else None
-            except EsriError:
-                read[group] = None
+            read[group] = portal_users(client, url, group)
         return read[group]
 
     out = []
