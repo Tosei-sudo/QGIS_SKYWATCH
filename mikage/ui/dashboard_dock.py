@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import math
+from functools import partial
 from typing import Callable, Optional
 
 from qgis.core import (
@@ -62,6 +63,26 @@ def _tr(text: str) -> str:
     from qgis.PyQt.QtCore import QCoreApplication
 
     return QCoreApplication.translate("DashboardDock", text)
+
+
+def _editing_stopped(project: QgsProject, layer_id: str, later: dict[str, tuple]) -> None:
+    """
+    DashboardDock._restore_later: the filter waiting in `later` put back on the layer.
+
+    Not a function inside the method: one that names itself (to disconnect itself) lives until Python's collector comes,
+    and with a layer that QGIS made in it, everything Python connected to that layer is taken off with it (PyQt).
+    """
+    kept, layer = later.pop(layer_id, None), project.mapLayer(layer_id)
+    if kept is None or layer is None:
+        return
+    stopped, subset, _source = kept
+    try:
+        layer.editingStopped.disconnect(stopped)
+    except (TypeError, RuntimeError):
+        pass
+    if not layer.isEditable() and layer.subsetString() != subset:
+        layer.setSubsetString(subset)
+        layer.triggerRepaint()
 
 
 def field_kind(field: QgsField) -> str:
@@ -774,23 +795,10 @@ class DashboardDock(PluginDock):
 
     def _restore_later(self, layer: QgsVectorLayer, subset: str, source: str) -> None:
         """`layer`'s own filter put back when its editing stops (also once the plugin is unloaded: nothing of the dock's used)."""
-        later = self._later
-
-        def stopped() -> None:
-            try:
-                layer.editingStopped.disconnect(stopped)
-            except (TypeError, RuntimeError):
-                pass
-            if later.get(layer.id(), (None,))[0] is not stopped:
-                return
-            del later[layer.id()]
-            if not layer.isEditable() and layer.subsetString() != subset:
-                layer.setSubsetString(subset)
-                layer.triggerRepaint()
-
         self._take_back(layer)
+        stopped = partial(_editing_stopped, self.project, layer.id(), self._later)
         layer.editingStopped.connect(stopped)
-        later[layer.id()] = (stopped, subset, source)
+        self._later[layer.id()] = (stopped, subset, source)
 
     def _take_back(self, layer: QgsVectorLayer) -> Optional[tuple]:
         """The filter waiting to be put back on `layer` (its own subset and source), no longer waited for (None: none)."""
