@@ -315,9 +315,9 @@ class RecordImportDialog(QDialog):
 
         # 確認の流れ: the images recorded on 確認待ち at once (the dry run was their 点検), then their 担当 完了 (after).
         names = self.dock.my_names()
-        areas_for = self.dock.review_areas_for(book) if book is not None and book.reviews is not None else None
+        areas_for = self.dock.ownership_part.review_areas_for(book) if book is not None and book.reviews is not None else None
 
-        double_check = self.dock.double_check_reader(book)
+        double_check = self.dock.ownership_part.double_check_reader(book)
 
         def run(b):
             outcome = ri.apply(b, planned)

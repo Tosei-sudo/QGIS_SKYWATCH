@@ -146,11 +146,11 @@ class Shortcuts:
         if dock is None:
             return
         if dock.isVisible():
-            dock.toggle_marks()
+            dock.overlay_part.toggle_marks()
             return
         self.show_dock("SatObsObservations")
-        if dock.mark_style_select.currentData() == "hidden":
-            dock.toggle_marks()
+        if dock.overlay_part.mark_style_select.currentData() == "hidden":
+            dock.overlay_part.toggle_marks()
 
     def unload(self) -> None:
         window = self.iface.mainWindow()

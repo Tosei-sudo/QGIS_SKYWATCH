@@ -328,7 +328,7 @@ class ReviewDialog(QDialog):
             if o is not None:
                 self.dock.go_to_record(o, quiet=True)
             elif image_id and (book.current is None or book.current.id != image_id):
-                self.dock.go_to(image_id)
+                self.dock.images_part.go_to(image_id)
             return
         then = (lambda: self.dock.go_to_record(o, quiet=True)) if o is not None else None
         self.dock.open_image(image_id, name, o.image_time if o is not None else None, then=then)

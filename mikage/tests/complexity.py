@@ -7,7 +7,8 @@ grew too; what became smaller is written down again, so the ledger only gets sho
 - branches: the ways through a function (1 + if, elif, for, while, except, case, and, or, … ? :, an `if` of a
   comprehension), a function inside another counted by itself: over BRANCHES.
 - lines: a function's lines, from its `def` to its end: over LINES.
-- states: what an object keeps (`self.x = …` in any method of the class; a dock in several files (PARTS) as one): over STATES.
+- states: what an object keeps (`self.x = …` in any method of the class; a part of the
+  observation dock with what the dock still puts on it, `self.form_part.x = …`): over STATES.
 
     MIKAGE_UPDATE_COMPLEXITY=1 pytest mikage/tests/test_complexity.py      # writes the ledger again
 
@@ -19,12 +20,12 @@ import ast
 import json
 import os
 
-from mikage.tests import architecture
+from mikage.tests import architecture, obs_dock_names
 
 BASELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "complexity_baseline.json")
 BRANCHES, LINES, STATES = 30, 200, 80
-#: A dock written in several files, one part of the class in each: the classes of the folder count as the dock's.
-PARTS = {"ui.observation_dock:ObservationDock": "ui.obs_dock"}
+#: A dock made of parts that are objects (ui/obs_dock/part.py), and their folder.
+DOCK, PARTS = "ui.observation_dock", "ui.obs_dock"
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _WAYS = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler)
@@ -79,7 +80,9 @@ def measure() -> dict:
     """What is over a limit now: {"branches": {"module:function": n}, "lines": {…}, "states": {"module:class": n}}."""
     found: dict = {"branches": {}, "lines": {}, "states": {}}
     kept: dict = {}
-    for name, module in architecture.modules().items():
+    modules = architecture.modules()
+    parts, dock = obs_dock_names.made(), modules[DOCK].tree
+    for name, module in modules.items():
         for where, function in _functions(module.tree):
             key = f"{name}:{where}"
             ways, length = branches(function), function.end_lineno - function.lineno + 1
@@ -87,10 +90,11 @@ def measure() -> dict:
                 found["branches"][key] = max(ways, found["branches"].get(key, 0))
             if length > LINES:
                 found["lines"][key] = max(length, found["lines"].get(key, 0))
-        dock = next((d for d, folder in PARTS.items() if name.startswith(folder + ".")), None)
         for node in ast.walk(module.tree):
             if isinstance(node, ast.ClassDef):
-                kept.setdefault(dock or f"{name}:{node.name}", set()).update(states(node))
+                kept.setdefault(f"{name}:{node.name}", set()).update(states(node))
+                if name.startswith(PARTS + ".") and node.name in parts:
+                    kept[f"{name}:{node.name}"].update(obs_dock_names.stored_on(dock, f"self.{parts[node.name]}"))
     found["states"] = {key: len(names) for key, names in kept.items() if len(names) > STATES}
     return found
 

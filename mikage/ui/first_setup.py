@@ -440,8 +440,8 @@ class FirstSetupDialog(QDialog):
             self.text_assist.set_enabled(self.ai.isChecked())
         n = int(self.points.currentData())
         obs_prefs.set_point_count(n)
-        if obs is not None and hasattr(obs, "use_points"):
-            obs.use_points(n)
+        if obs is not None:
+            obs.modes_part.use_points(n)
         notation = self.notation.currentData()
         coordinates = self.coordinates()
         if coordinates is not None and hasattr(coordinates, "set_notation"):

@@ -1,7 +1,6 @@
 """
 観測記録ドックの記録のしかた (ui/obs_dock, docs/architecture.md 段階7): recording on or off, the points a record takes,
-many at once, the 不可範囲. A part of ObservationDock (ui/observation_dock.py): its
-methods as they were, on the dock's widgets and state.
+many at once, the 不可範囲. A part of the dock (part.py).
 """
 from __future__ import annotations
 
@@ -9,31 +8,34 @@ from ...qgis_io import map_tools
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
 from .common import HINT, HINT_POINTS, HINT_UNSEEN, NO_IMAGE
+from .part import Part
 
 
-class ModesPart:
+class ModesPart(Part):
     """観測記録ドックの記録のしかた."""
 
-    def _use_tool(self, on: bool) -> None:
+    def use_tool(self, on: bool) -> None:
+        dock = self.dock
         if on:
-            map_tools.take(self.canvas, self.tool)
+            map_tools.take(dock.canvas, dock.tool)
         else:
-            map_tools.give_back(self.canvas, self.tool)
+            map_tools.give_back(dock.canvas, dock.tool)
 
-    def _tool_gone(self) -> None:
+    def tool_gone(self) -> None:
+        dock = self.dock
         # Another map tool chosen (the pan…): recording stops; a form with something typed stays, to be saved
         # with Enter or let go with Esc (操作性点検の再検証 R4, tsudo 2026-11-23: it closed without a word).
-        if self.area_mode:
+        if dock.map_input_part.area_mode:
             self.set_area_mode(False)
-        if self.active:
-            self.set_active(False, keep_form=self._typed())
+        if dock.active:
+            self.set_active(False, keep_form=dock.images_part.typed())
 
-    def _record_pressed(self, on: bool) -> None:
+    def record_pressed(self, on: bool) -> None:
         """
         「クリック記録」 pressed (R): turned off with something typed in the form, 保存・破棄・入力に戻る is
         asked first (再検証 R4); 入力に戻る: recording goes on, the form as it was.
         """
-        if not on and self.active and not self._let_form_go(self.tr("クリック記録を止める")):
+        if not on and self.dock.active and not self.dock.images_part.let_form_go(self.tr("クリック記録を止める")):
             self.record_button.blockSignals(True)
             self.record_button.setChecked(True)
             self.record_button.blockSignals(False)
@@ -51,35 +53,36 @@ class ModesPart:
         `claimed`: the taking was tried already (no second try). `keep_form`:
         turned off, the form stays open (another map tool chosen).
         """
-        if on and self.refused():
+        dock = self.dock
+        if on and dock.look_only_part.refused():
             on = False
-        if on and (self.book is None or self.book.current is None):
-            self.say(NO_IMAGE)
+        if on and (dock.book is None or dock.book.current is None):
+            dock.say(NO_IMAGE)
             on = False
-        if on and not claimed and not self.active and self.assignment_bar.needs_claim(self.book.current):
+        if on and not claimed and not dock.active and dock.assignment_bar.needs_claim(dock.book.current):
             # One's own 担当 (ui/obs_dock/ownership.py): 協業 taken behind the recording, which starts now (nothing waits
             # for a slow server); 排他 taken first; one's 担当 on another image closed first (tsudo 2026-12-05).
-            image = self.book.current
-            if not self.owns(image, lambda: self._record_on(image, quiet), take=lambda i, _again: self._claim_then_record(i, quiet)):
+            image = dock.book.current
+            if not dock.ownership_part.owns(image, lambda: self._record_on(image, quiet), take=lambda i, _again: self._claim_then_record(i, quiet)):
                 on = False
         if self.record_button.isChecked() != on:
             self.record_button.blockSignals(True)
             self.record_button.setChecked(on)
             self.record_button.blockSignals(False)
-        if on == self.active:
+        if on == dock.active:
             return
-        self.active = on
+        dock.active = on
         self.record_button.setText(self.tr("クリック記録中") if on else self.tr("クリック記録"))
-        self._use_tool(on or self.area_mode)
+        self.use_tool(on or dock.map_input_part.area_mode)
         if not on:
-            self._clear_points()
+            self.clear_points()
             if not keep_form:
-                self.close_form()
-            if self.many.mode:
+                dock.form_part.close_form()
+            if dock.many.mode:
                 self.set_many_mode("")
         elif not quiet:
-            self.say(HINT_POINTS.get(self.points, HINT))
-        self.draw()
+            dock.say(HINT_POINTS.get(dock.map_input_part.points, HINT))
+        dock.overlay_part.draw()
 
     def claim_behind(self, image) -> None:
         """
@@ -87,60 +90,63 @@ class ModesPart:
         2026-11-28: a slow server made the recording wait for it, though
         nobody is kept out); a failure only warns, as before.
         """
+        dock = self.dock
         def done(_x) -> None:
-            current = self.book.current if self.book is not None else None
+            current = dock.book.current if dock.book is not None else None
             if current is not None and current.id == image.id:
-                self.say(self.tr("{name} の担当を開始").format(name=image.name or image.id))
+                dock.say(self.tr("{name} の担当を開始").format(name=image.name or image.id))
 
         def failed(message: str) -> None:
             text = self.tr("分担の記録に失敗（クリック記録は続行）: {m}").format(m=message)
-            self.say(text)
-            self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
+            dock.say(text)
+            dock.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
 
-        self.assignment_bar.claim_behind(image, done, failed)
+        dock.assignment_bar.claim_behind(image, done, failed)
 
     def _record_on(self, image, quiet: bool) -> None:
         """「クリック記録」 asked again once one's 担当 elsewhere are closed (still the image shown, the dock still open)."""
-        current = self.book.current if self.book is not None else None
-        if current is not None and current.id == image.id and self.isVisible():
+        dock = self.dock
+        current = dock.book.current if dock.book is not None else None
+        if current is not None and current.id == image.id and dock.isVisible():
             self.set_active(True, quiet=quiet)
 
     def _claim_then_record(self, image, quiet: bool) -> None:
         """Takes the image (分担), then starts 「クリック記録」 on it; refused: an error, and no recording."""
-        bar = self.assignment_bar
+        dock = self.dock
+        bar = dock.assignment_bar
         if bar.claiming is not None:
-            self.say(self.tr("{name} の担当を取得中…").format(name=bar.claiming.name or bar.claiming.id))
+            dock.say(self.tr("{name} の担当を取得中…").format(name=bar.claiming.name or bar.claiming.id))
             return
         self.record_button.setEnabled(False)
         self.record_button.setText(self.tr("担当を取得中…"))
-        self.say(self.tr("{name} の担当を取得中…").format(name=image.name or image.id))
+        dock.say(self.tr("{name} の担当を取得中…").format(name=image.name or image.id))
 
         def end() -> None:
             self.record_button.setEnabled(True)
-            self.record_button.setText(self.tr("クリック記録中") if self.active else self.tr("クリック記録"))
+            self.record_button.setText(self.tr("クリック記録中") if dock.active else self.tr("クリック記録"))
 
         def done(_x) -> None:
             end()
             # Still the image shown, and the dock still open: recording starts.
-            current = self.book.current if self.book is not None else None
-            if current is not None and current.id == image.id and self.isVisible():
+            current = dock.book.current if dock.book is not None else None
+            if current is not None and current.id == image.id and dock.isVisible():
                 self.set_active(True, quiet=True)
                 if not quiet:
-                    self.say(self.tr("{name} の担当を開始。").format(name=image.name or image.id) + HINT_POINTS.get(self.points, HINT))
+                    dock.say(self.tr("{name} の担当を開始。").format(name=image.name or image.id) + HINT_POINTS.get(dock.map_input_part.points, HINT))
 
         def failed(message: str) -> None:
             end()
-            current = self.book.current if self.book is not None else None
-            if bar.shared and current is not None and current.id == image.id and self.isVisible():
+            current = dock.book.current if dock.book is not None else None
+            if bar.shared and current is not None and current.id == image.id and dock.isVisible():
                 # 協業: nobody is kept out, so the work goes on; only the 分担 row is missing.
                 self.set_active(True, quiet=True, claimed=True)
                 text = self.tr("分担の記録に失敗（クリック記録は続行）: {m}").format(m=message)
-                self.say(text)
-                self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
+                dock.say(text)
+                dock.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
                 return
             text = self.tr("クリック記録の開始に失敗: {m}").format(m=message)
-            self.say(text)
-            self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
+            dock.say(text)
+            dock.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
 
         bar.claim(image, done, failed)
 
@@ -150,40 +156,43 @@ class ModesPart:
         (centre, length, heading); 3 a side too (as wide on the other side);
         4 both sides (the centre halfway between them).
         """
+        dock = self.dock
+        map_input_part = dock.map_input_part
         n = n if n in (1, 2, 3, 4) else 1
         if self.points_select.currentData() != n:
             self.points_select.blockSignals(True)
             self.points_select.setCurrentIndex(n - 1)
             self.points_select.blockSignals(False)
-        self.points = n
-        measuring = self.measuring
-        self._clear_points()
+        map_input_part.points = n
+        measuring = map_input_part.measuring
+        self.clear_points()
         obs_prefs.set_point_count(n)
-        if self.many.mode:
+        if dock.many.mode:
             # Measuring is by the form: 連続・並べる end.
             self.set_many_mode("")
-        if n > 1 and not self.active:
+        if n > 1 and not dock.active:
             self.set_active(True, quiet=True)
         if measuring and n > 1:
             # 「地図で測る」 under way (L): measured again by as many points.
-            self.measure_form(n)
+            map_input_part.measure_form(n)
             return
-        self.say(HINT_POINTS.get(n, HINT))
-        self.draw()
+        dock.say(HINT_POINTS.get(n, HINT))
+        dock.overlay_part.draw()
 
     def use_points(self, n: int) -> None:
         """The clicks a record takes, chosen elsewhere (「担当と個人設定」): only the choice, recording stays as it is."""
+        dock = self.dock
         n = n if n in (1, 2, 3, 4) else 1
         self.points_select.blockSignals(True)
         self.points_select.setCurrentIndex(n - 1)
         self.points_select.blockSignals(False)
-        if n != self.points:
-            self.points = n
-            self._clear_points()
-            self.draw()
+        if n != dock.map_input_part.points:
+            dock.map_input_part.points = n
+            self.clear_points()
+            dock.overlay_part.draw()
         obs_prefs.set_point_count(n)
 
-    def _render_many_button(self) -> None:
+    def render_many_button(self) -> None:
         """
         「連続記録 ▾」 (tsudo 2026-12-01): 「連続」 and 「並べる」 in its menu; while one is on, it says which and is
         pressed (taken off in its menu, or Esc, it ends).
@@ -201,40 +210,43 @@ class ModesPart:
         「連続」 ('stamp'), 「並べる」 ('row') or neither (''): many alike things
         put down as the 見本 (ui/obs_many.py); either starts 「クリック記録」.
         """
-        mode = mode if mode in ("stamp", "row") and not self.refused() else ""
-        if mode and (self.book is None or self.book.current is None):
-            self.say(NO_IMAGE)
+        dock = self.dock
+        form_part = dock.form_part
+        mode = mode if mode in ("stamp", "row") and not dock.look_only_part.refused() else ""
+        if mode and (dock.book is None or dock.book.current is None):
+            dock.say(NO_IMAGE)
             mode = ""
-        stays = bool(mode) and mode != self.many.mode and self.pending is not None and self.pending[2] is None and self.pending[3] is None \
-            and not self._let_form_go(self.tr("「{m}」に移る").format(m=self.tr("連続") if mode == "stamp" else self.tr("並べる")))
+        pending = form_part.pending
+        stays = bool(mode) and mode != dock.many.mode and pending is not None and pending[2] is None and pending[3] is None \
+            and not dock.images_part.let_form_go(self.tr("「{m}」に移る").format(m=self.tr("連続") if mode == "stamp" else self.tr("並べる")))
         if stays:
             # A new record with something typed (再検証 R7): asked first; 入力に戻る: the mode stays as it was.
-            mode = self.many.mode
+            mode = dock.many.mode
         for button, m in ((self.stamp_button, "stamp"), (self.row_button, "row")):
             if button.isChecked() != (mode == m):
                 button.blockSignals(True)
                 button.setChecked(mode == m)
                 button.blockSignals(False)
-        self._render_many_button()
+        self.render_many_button()
         if stays:
             return
         if mode:
-            if self.area_mode:
+            if dock.map_input_part.area_mode:
                 self.set_area_mode(False)
-            self._clear_points()
-            self.cursor = None
+            self.clear_points()
+            dock.map_input_part.cursor = None
             # A new record being made is let go, so what the clicks do now is plain (tsudo 2026-11-11); a record
             # (or a thing carried over) open in the form stays, for 「開いている記録を見本に」.
-            if self.pending is not None and self.pending[2] is None and self.pending[3] is None:
-                self.close_form()
-        self.many.set_mode(mode)
-        if mode and not self.active:
+            if form_part.pending is not None and form_part.pending[2] is None and form_part.pending[3] is None:
+                form_part.close_form()
+        dock.many.set_mode(mode)
+        if mode and not dock.active:
             self.set_active(True, quiet=True)
-            if self.active:
-                self.many.set_mode(mode)
+            if dock.active:
+                dock.many.set_mode(mode)
         if mode:
-            self.reveal(self.many)
-        self.draw()
+            dock.reveal(dock.many)
+        dock.overlay_part.draw()
 
     def set_two_point(self, on: bool) -> None:
         """「2 点」 on (rear then front) or off (a point), as before the 3 and 4 points."""
@@ -242,80 +254,85 @@ class ModesPart:
 
     @property
     def two_point(self) -> bool:
-        return self.points > 1
+        return self.dock.map_input_part.points > 1
 
-    def _clear_points(self) -> None:
+    def clear_points(self) -> None:
         """The points clicked let go, and 「地図で測る」 ended."""
-        self.rear = None
-        self.placed = []
-        self.measuring = 0
+        map_input_part = self.dock.map_input_part
+        map_input_part.rear = None
+        map_input_part.placed = []
+        map_input_part.measuring = 0
 
     def set_area_mode(self, on: bool) -> None:
         """Turns 「不可範囲」 on (a polygon drawn on the map, the view or the image, then why: 雲・霞…) or off."""
-        if on and self.refused():
+        dock = self.dock
+        map_input_part = dock.map_input_part
+        if on and dock.look_only_part.refused():
             on = False
-        if on and (self.book is None or self.book.current is None):
-            self.say(NO_IMAGE)
+        if on and (dock.book is None or dock.book.current is None):
+            dock.say(NO_IMAGE)
             on = False
-        if on and not self.book.keeps_unseen_areas():
-            self.say(self.tr("この保存先では不可範囲は記録不可（管理者に連絡: UNSEEN_REASON）［E704］"))
+        if on and not dock.book.keeps_unseen_areas():
+            dock.say(self.tr("この保存先では不可範囲は記録不可（管理者に連絡: UNSEEN_REASON）［E704］"))
             on = False
-        if on and not self.area_mode and not self._let_form_go(self.tr("不可範囲の記録に移る")):
+        if on and not map_input_part.area_mode and not dock.images_part.let_form_go(self.tr("不可範囲の記録に移る")):
             # Something typed in the form (再検証 R5): asked first; 入力に戻る: no area, the form as it was.
             on = False
         if self.unseen_area_button.isChecked() != on:
             self.unseen_area_button.blockSignals(True)
             self.unseen_area_button.setChecked(on)
             self.unseen_area_button.blockSignals(False)
-        self.area_mode = on
-        self.area_ring = None
-        self.area_points = []
-        self.area_form.setVisible(on)
-        self._use_tool(on or self.active)
+        map_input_part.area_mode = on
+        map_input_part.area_ring = None
+        map_input_part.area_points = []
+        map_input_part.area_form.setVisible(on)
+        self.use_tool(on or dock.active)
         if on:
-            if self.many.mode:
+            if dock.many.mode:
                 self.set_many_mode("")
-            self.close_form()
-            self._clear_points()
-            self.area_note.clear()
-            self.area_reason.clear()
-            self.area_reason.addItems(self.book.vocabulary.unseen_reasons)
-            self.area_reason.setCurrentIndex(0)
-            self.area_image_button.setEnabled(bool(self.book.current.box))
-            self.say(self._area_hint())
-        self._render_area_range()
-        self.draw()
+            dock.form_part.close_form()
+            self.clear_points()
+            map_input_part.area_note.clear()
+            map_input_part.area_reason.clear()
+            map_input_part.area_reason.addItems(dock.book.vocabulary.unseen_reasons)
+            map_input_part.area_reason.setCurrentIndex(0)
+            self.area_image_button.setEnabled(bool(dock.book.current.box))
+            dock.say(self.area_hint())
+        map_input_part.render_area_range()
+        dock.overlay_part.draw()
 
-    def _area_hint(self) -> str:
+    def area_hint(self) -> str:
         return HINT_UNSEEN
 
     def escape(self) -> None:
-        if self.dragging is not None or self.rotating is not None:
+        dock = self.dock
+        map_input_part, overlay_part = dock.map_input_part, dock.overlay_part
+        if map_input_part.dragging is not None or map_input_part.rotating is not None:
             # A record (or a thing carried over) being dragged or turned (Esc on the map): left as it was.
-            self.say(self.tr("ドラッグを取り消し") if self.dragging is not None else self.tr("回転を取り消し"))
-            self.dragging = self.rotating = None
-            self.draw()
-        elif self.area_mode:
+            dock.say(self.tr("ドラッグを取り消し") if map_input_part.dragging is not None else self.tr("回転を取り消し"))
+            map_input_part.dragging = map_input_part.rotating = None
+            overlay_part.draw()
+        elif map_input_part.area_mode:
             # The polygon being drawn (all its corners) goes first; then the mode.
-            if self.area_points and self.area_ring is None:
-                self.area_points = []
-                self._render_area_range()
-                self.say(self._area_hint())
-                self.draw()
+            if map_input_part.area_points and map_input_part.area_ring is None:
+                map_input_part.area_points = []
+                map_input_part.render_area_range()
+                dock.say(self.area_hint())
+                overlay_part.draw()
             else:
                 self.set_area_mode(False)
-        elif self.rear is not None:
-            if self.placed:
-                self.placed.pop()
-                self.say(self.tr("側面を取り消し") if self.placed else self.tr("前端を取り消し"))
+        elif map_input_part.rear is not None:
+            if map_input_part.placed:
+                map_input_part.placed.pop()
+                dock.say(self.tr("側面を取り消し") if map_input_part.placed else self.tr("前端を取り消し"))
             else:
                 # (「地図で測る」 goes on: the rear clicked again, or Esc closes the form.)
-                self.rear = None
-                self.say(self.tr("後端を取り消し"))
-            self.draw()
-        elif self.form.isVisible():
-            self.close_form()
-        elif self.many.escape():
+                map_input_part.rear = None
+                dock.say(self.tr("後端を取り消し"))
+            overlay_part.draw()
+        elif dock.form_part.form.isVisible():
+            dock.form_part.close_form()
+        elif dock.many.escape():
             pass
-        elif self.list_form.isVisible():
-            self.list_button.setChecked(False)
+        elif dock.images_part.list_form.isVisible():
+            dock.images_part.list_button.setChecked(False)

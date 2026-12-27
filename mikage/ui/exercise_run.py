@@ -303,13 +303,13 @@ class ExerciseRun(QObject):
         obs, e = self.obs, self.exercise
         if e.type == CHANGE:
             self._make_before()
-        obs.go_to(self._image_id_of(e.image_id, e.image_source))
+        obs.images_part.go_to(self._image_id_of(e.image_id, e.image_source))
         self.marks.show_marks(e.area, self.targets())
-        if e.type == MEASURE and obs.points != MEASURE_POINTS:
-            self._points_before = obs.points
-            obs.set_points(MEASURE_POINTS)
+        if e.type == MEASURE and obs.map_input_part.points != MEASURE_POINTS:
+            self._points_before = obs.map_input_part.points
+            obs.modes_part.set_points(MEASURE_POINTS)
         if not obs.active:
-            obs.record_button.setChecked(True)
+            obs.modes_part.record_button.setChecked(True)
         obs.render()
         self.started = datetime.now()
         self.finished_at = None
@@ -435,12 +435,12 @@ class ExerciseRun(QObject):
         if self.outcome is not None or self.started is None:
             return self.outcome
         obs = self.obs
-        if obs.form.isVisible():
+        if obs.form_part.form.isVisible():
             if not forced:
                 if self.bar is not None:
                     self.bar.say("記録のフォームが開いている。「記録」か「取消」を押してから提出", BAD)
                 return None
-            obs.close_form()
+            obs.form_part.close_form()
         self.finished_at = datetime.now()
         self.timer.stop()
         kinds = self._kinds()
@@ -462,7 +462,7 @@ class ExerciseRun(QObject):
         if forced:
             note = ("時間になったので提出" + note).strip()
         if obs.active:
-            obs.record_button.setChecked(False)
+            obs.modes_part.record_button.setChecked(False)
         if self.bar is not None:
             bar, self.bar = self.bar, None
             bar.closed.disconnect(self._bar_closed)
@@ -589,9 +589,9 @@ class ExerciseRun(QObject):
         if obs is not None:
             try:
                 if obs.active:
-                    obs.record_button.setChecked(False)
+                    obs.modes_part.record_button.setChecked(False)
                 if self._points_before is not None:
-                    obs.set_points(self._points_before)
+                    obs.modes_part.set_points(self._points_before)
                 obs.use_store(None)
             except RuntimeError:  # (QGIS closing)
                 pass

@@ -1,7 +1,6 @@
 """
 観測記録ドックの記録の操作 (ui/obs_dock, docs/architecture.md 段階7): what the book does from the dock: carry over,
-absent, remove and restore, filters, going to a record. A part of ObservationDock
-(ui/observation_dock.py): its methods as they were, on the dock's widgets and state.
+absent, remove and restore, filters, going to a record. A part of the dock (part.py).
 """
 from __future__ import annotations
 
@@ -15,10 +14,22 @@ from ...core.obs.api import (
     path_of, read_kind_of, within,
 )
 from ...qgis_io.geometry import from_wgs84
+from .part import Part
 
 
-class RecordsPart:
+class RecordsPart(Part):
     """観測記録ドックの記録の操作."""
+
+    def __init__(self, dock):
+        super().__init__(dock)
+        #: The thing whose flow is shown under the list (「流れ」 of a row), None for none.
+        self.chosen: Optional[str] = None
+        self.class_filter: Optional[list[str]] = None
+        #: 「自分の記録」 (ui/my_records_dialog.py), made when first opened.
+        self.my_records = None
+        #: 「分類なしの記録」 (ui/unclassed_dialog.py), once opened.
+        self.unclassed = None
+        self.reviews_dialog = None
 
     def ask_clear(self, book: ObservationBook) -> Optional[bool]:
         """Asks what to clear: True only the deleted, False everything, None nothing."""
@@ -27,7 +38,7 @@ class RecordsPart:
         areas = len(book.areas)
         text = self.tr("{store} の記録を完全に消去（復元不可）\n\n記録 {n} 件（うち削除済み {d} 件）、不可範囲・誤検出 {a} 件"
                        "\n分類体系と参考写真は残る").format(store=book.label, n=len(book.records), d=gone, a=areas)
-        box = QMessageBox(QMessageBox.Icon.Warning, self.tr("この PC の記録の消去"), text, parent=self)
+        box = QMessageBox(QMessageBox.Icon.Warning, self.tr("この PC の記録の消去"), text, parent=self.dock)
         everything = box.addButton(self.tr("すべて消去"), QMessageBox.ButtonRole.DestructiveRole)
         deleted = box.addButton(self.tr("削除済みのみ消去"), QMessageBox.ButtonRole.AcceptRole)
         deleted.setEnabled(gone > 0 or any(a.deleted_at is not None for a in book.areas))
@@ -37,81 +48,74 @@ class RecordsPart:
         clicked = box.clickedButton()
         return False if clicked is everything else True if clicked is deleted else None
 
-    def roles_changed(self) -> None:
-        """
-        「この PC の記録を消去…」 (cannot be undone): the administrators' (core/roles.py); 「分類体系の編集…」 as its dock;
-        recording for those who record (look_only.py).
-        """
-        self.clear_button.setVisible(self.allows("observations.clear"))
-        self.taxonomy_button.setVisible(self.edit_taxonomy is not None and self.allows("分類体系の編集"))
-        self._ai_drawn, self._ai_kept = -1, None  # whether the AI results can be recorded
-        self._render_look_only()
-        self.render()
-
     def clear_local(self, deleted_only: Optional[bool] = None) -> Optional[tuple[int, int]]:
         """Removes the local records for good, after asking (`deleted_only` given: without asking)."""
-        if self.denied("observations.clear"):
+        dock = self.dock
+        if dock.denied("observations.clear"):
             return None
-        book = self.book
-        if book is None or self.store_set is None or self.store_set.remote or not book.can_clear():
+        book = dock.book
+        if book is None or dock.store_set is None or dock.store_set.remote or not book.can_clear():
             return None
         if deleted_only is None:
             deleted_only = self.ask_clear(book)
             if deleted_only is None:
                 return None
-        self.close_form()
+        dock.form_part.close_form()
         self.chosen = None
-        result = self.do(self.tr("この PC の記録の消去"), lambda b: b.clear(deleted_only))
-        self.refresh_images()
+        result = dock.do(self.tr("この PC の記録の消去"), lambda b: b.clear(deleted_only))
+        dock.images_part.refresh_images()
         return result
 
     def carry(self, object_id: str, present: bool = True) -> None:
-        if not self.owns(self.book.current if self.book else None, lambda: self.carry(object_id, present)):
+        dock = self.dock
+        if not dock.ownership_part.owns(dock.book.current if dock.book else None, lambda: self.carry(object_id, present)):
             return
-        if present and self._carry_found(object_id):
+        if present and dock.ai_part.carry_found(object_id):
             return  # where the AI found it (ui/obs_dock/ai.py)
         if self.class_first(object_id):
             return
-        if self.holds():
+        if dock.holds():
             # Listed now (送信中), sent behind the screen (a slow server, tsudo 2026-11-28).
-            self.hold(lambda b: b.hold_carry(object_id, present))
+            dock.hold(lambda b: b.hold_carry(object_id, present))
             return
-        self.do(self.tr("継続の記録"), lambda b: b.carry(object_id, present), watch=True)
+        dock.do(self.tr("継続の記録"), lambda b: b.carry(object_id, present), watch=True)
 
     def class_first(self, object_id: str) -> bool:
         """A thing without a class (分類なし, an older record's) is not carried over at once: its form opens, asking for one."""
-        c = next((x for x in self.book.carried() if x.source.object_id == object_id), None) if self.book is not None else None
-        if c is None or not self.book.unclassed(c.source):
+        dock = self.dock
+        c = next((x for x in dock.book.carried() if x.source.object_id == object_id), None) if dock.book is not None else None
+        if c is None or not dock.book.unclassed(c.source):
             return False
-        self._open_row(c.source, source=c.source)
-        if self._form_holds(source=c.source):
-            self._ask_class(self.book.kind_problem(self.kind_input.text()))
+        dock.view_part.open_row(c.source, source=c.source)
+        if dock.images_part.form_holds(source=c.source):
+            dock.form_part.ask_class(dock.book.kind_problem(dock.form_part.kind_input.text()))
         return True
 
-    def _carry_shown(self, view: bool = True) -> Optional[Callable[[CarryOver], bool]]:
+    def carry_shown(self, view: bool = True) -> Optional[Callable[[CarryOver], bool]]:
         """
         Which carried-over things the list shows (None: all), so 「すべて継続」「すべて消失」 leave the hidden ones alone:
         大分類, 「自分の記録のみ」 and, with `view`, the map's view the list was shown for (in_view.py).
         """
-        mine = self.my_names() if self.mine_only.isChecked() else None
-        seen = self._in_view_now if view else None
-        if (not self.class_filter and not mine and seen is None) or self.book is None:
+        dock = self.dock
+        mine = dock.view_part.my_names() if dock.view_part.mine_only.isChecked() else None
+        seen = dock.in_view_part.in_view_now if view else None
+        if (not self.class_filter and not mine and seen is None) or dock.book is None:
             return None
-        taxa = self._once("taxonomy", self.book.taxonomy) if self.class_filter else []
-        return lambda c: (not self.class_filter or self._shown_kind(c.source.kind, taxa)) and \
+        taxa = dock.overlay_part.once("taxonomy", dock.book.taxonomy) if self.class_filter else []
+        return lambda c: (not self.class_filter or self.shown_kind(c.source.kind, taxa)) and \
             (not mine or is_mine(c.source.recorded_by, mine)) and (seen is None or seen.carried(c))
 
-    def _carry_chosen(self) -> Optional[set[str]]:
+    def carry_chosen(self) -> Optional[set[str]]:
         """
         「選択を継続」「選択を消失」 (tsudo 2026-12-11: 「複数行選択してる場合は、選択を継続と、選択を消失に…1行の場合は
         すべてのままで良い」): with two rows or more chosen in the list, the things of the images before and after
         among them (their object ids). None (「すべて継続」「すべて消失」) with one row or none chosen, or none of
         those chosen such a thing (records of this image: their own buttons).
         """
-        rows = {i.row() for i in self.table.selectionModel().selectedRows()}
+        rows = {i.row() for i in self.dock.table_part.table.selectionModel().selectedRows()}
         if len(rows) < 2:
             return None
-        keys = self._row_keys
+        keys = self.dock.table_part.row_keys
         chosen = {keys[r][2:] for r in rows if 0 <= r < len(keys) and keys[r].startswith("c:")}
         return chosen or None
 
@@ -120,58 +124,65 @@ class RecordsPart:
         What 「すべて継続」「すべて消失」 record: those the list shows (None: all); with several rows chosen, only
         those of them chosen. And whether it is the chosen (「選択を…」).
         """
-        shown = self._carry_shown()
-        chosen = self._carry_chosen()
+        shown = self.carry_shown()
+        chosen = self.carry_chosen()
         if chosen is None:
             return shown, False
         return (lambda c: c.source.object_id in chosen and (shown is None or shown(c))), True
 
     def carry_all(self) -> None:
-        if not self.owns(self.book.current if self.book else None, self.carry_all):
+        dock = self.dock
+        if not dock.ownership_part.owns(dock.book.current if dock.book else None, self.carry_all):
             return
         only, chosen = self._carry_only()
-        found = self._found_carried(only)
-        self.do(self.tr("選択を継続") if chosen else self.tr("範囲内を継続") if self._out_of_view_carried else self.tr("すべて継続"),
+        found = dock.ai_part.found_carried(only)
+        dock.do(self.tr("選択を継続") if chosen else self.tr("範囲内を継続") if dock.in_view_part.out_of_view_carried else self.tr("すべて継続"),
                 lambda b: b.carry_all(only, found), watch=True)
 
     def absent_all(self) -> None:
-        if not self.owns(self.book.current if self.book else None, self.absent_all):
+        dock = self.dock
+        if not dock.ownership_part.owns(dock.book.current if dock.book else None, self.absent_all):
             return
         only, chosen = self._carry_only()
         # As the button says it: 「…を消失」, 「…を不在」 (things of images after only) or 「…を消失・不在」 (tsudo 2026-12-18).
-        self.do(self.absent_all_button.text(), lambda b: b.absent_all(only))
+        dock.do(dock.view_part.absent_all_button.text(), lambda b: b.absent_all(only))
 
     def mark_unseen(self) -> None:
         """「不可範囲内 n 件を不可に」: the things carried over into a 不可範囲, recorded 不可 (those the list shows)."""
-        if not self.owns(self.book.current if self.book else None, self.mark_unseen):
+        dock = self.dock
+        if not dock.ownership_part.owns(dock.book.current if dock.book else None, self.mark_unseen):
             return
-        only = self._carry_shown()
-        if self.holds():
+        only = self.carry_shown()
+        if dock.holds():
             # Listed 不可 now (送信中), sent behind the screen (tsudo 2026-12-05: 結果を待たず).
-            self.hold(lambda b: b.hold_unseen(only))
+            dock.hold(lambda b: b.hold_unseen(only))
             return
-        self.do(self.tr("不可範囲内の不可"), lambda b: b.mark_unseen(only))
+        dock.do(self.tr("不可範囲内の不可"), lambda b: b.mark_unseen(only))
 
     def remove(self, rows: list[Observation]) -> None:
+        dock = self.dock
         # On one image: one's 担当 of it (records of several images at once: as a correction, without).
-        if not self.owns(self.image_of_records(rows), lambda: self.remove(rows), records=rows):
+        if not dock.ownership_part.owns(dock.ownership_part.image_of_records(rows), lambda: self.remove(rows), records=rows):
             return
-        self.do(self.tr("記録の削除"), lambda b: b.remove(rows))
+        dock.do(self.tr("記録の削除"), lambda b: b.remove(rows))
 
     def restore(self, rows: list[Observation]) -> None:
-        if not self.owns(self.image_of_records(rows), lambda: self.restore(rows)):
+        dock = self.dock
+        if not dock.ownership_part.owns(dock.ownership_part.image_of_records(rows), lambda: self.restore(rows)):
             return
-        self.do(self.tr("記録の復元"), lambda b: b.restore(rows), watch=True)
+        dock.do(self.tr("記録の復元"), lambda b: b.restore(rows), watch=True)
 
     def remove_areas(self, rows: list[ObsArea]) -> None:
-        if not self.owns(self.image_of_records(rows), lambda: self.remove_areas(rows)):
+        dock = self.dock
+        if not dock.ownership_part.owns(dock.ownership_part.image_of_records(rows), lambda: self.remove_areas(rows)):
             return
-        self.do(self.tr("不可範囲の削除") if all(a.unseen for a in rows) else self.tr("誤検出の削除"), lambda b: b.remove_areas(rows))
+        dock.do(self.tr("不可範囲の削除") if all(a.unseen for a in rows) else self.tr("誤検出の削除"), lambda b: b.remove_areas(rows))
 
     def restore_areas(self, rows: list[ObsArea]) -> None:
-        if not self.owns(self.image_of_records(rows), lambda: self.restore_areas(rows)):
+        dock = self.dock
+        if not dock.ownership_part.owns(dock.ownership_part.image_of_records(rows), lambda: self.restore_areas(rows)):
             return
-        self.do(self.tr("不可範囲の復元") if all(a.unseen for a in rows) else self.tr("誤検出の復元"), lambda b: b.restore_areas(rows))
+        dock.do(self.tr("不可範囲の復元") if all(a.unseen for a in rows) else self.tr("誤検出の復元"), lambda b: b.restore_areas(rows))
 
     def choose(self, object_id: Optional[str]) -> None:
         """
@@ -179,16 +190,18 @@ class RecordsPart:
         closes it). A shared store's thing: its whole flow is read first (only
         the records around the images were).
         """
+        dock = self.dock
+        one_thing_part = dock.one_thing_part
         if object_id != self.chosen:
             self.flow_more.set_open(False)
         self.chosen = object_id or None
-        book = self.book
-        if book is not None and book.scoped and self.chosen and (id(book), self.chosen) not in self._whole_flows:
-            self._whole_flows.add((id(book), self.chosen))
+        book = dock.book
+        if book is not None and book.scoped and self.chosen and (id(book), self.chosen) not in one_thing_part.whole_flows:
+            one_thing_part.whole_flows.add((id(book), self.chosen))
             chosen = self.chosen
-            self.do(self.tr("対象物の記録の取得"), lambda b: b.fetch_things([chosen]),
-                    failed=lambda _m: self._whole_flows.discard((id(book), chosen)), read=True)
-        self.render()
+            dock.do(self.tr("対象物の記録の取得"), lambda b: b.fetch_things([chosen]),
+                    failed=lambda _m: one_thing_part.whole_flows.discard((id(book), chosen)), read=True)
+        dock.view_part.render()
 
     def toggle_flow(self, object_id: str) -> None:
         """A row's 「流れ」: its thing's flow shown, or closed when it was shown already."""
@@ -197,16 +210,16 @@ class RecordsPart:
     def filter_class(self, path: Optional[list[str]]) -> None:
         """Limits the list to a class and below (None: all): 「分類体系の編集」's 「この画像で絞り込み」."""
         self.class_filter = list(path) if path else None
-        self.render()
+        self.dock.view_part.render()
 
-    def _set_class_filter(self, path) -> None:
+    def set_class_filter(self, path) -> None:
         self.class_filter = [str(p) for p in path] if isinstance(path, list) and path else None
-        self.render()
+        self.dock.view_part.render()
 
     def filter_root(self, root: Optional[str]) -> None:
         """Limits the list to a 大分類 (None: all)."""
         self.class_filter = [root] if root else None
-        self.render()
+        self.dock.view_part.render()
 
     def kind_path(self, kind: str, taxa) -> list[str]:
         """A record's kind as a path of the classification (a class's other name → its path)."""
@@ -215,11 +228,11 @@ class RecordsPart:
             return list(class_by_name(taxa, path[0]) or path)
         return path
 
-    def _shown_kind(self, kind: str, taxa) -> bool:
+    def shown_kind(self, kind: str, taxa) -> bool:
         """Whether a kind is in the class the lists are limited to."""
         return not self.class_filter or within(kind_of(self.kind_path(kind, taxa)), self.class_filter)
 
-    def _render_root_filter(self, taxa) -> None:
+    def render_root_filter(self, taxa) -> None:
         # The classification shown has the kinds records use added, so its roots cover every record.
         roots = [t.path[0] for t in taxa if len(t.path) == 1]
         chosen = self.class_filter[0] if self.class_filter else ""
@@ -234,32 +247,34 @@ class RecordsPart:
         combo.setCurrentIndex(max(0, combo.findData(chosen)))
         combo.blockSignals(False)
 
-    def _chosen_flow(self) -> Optional[ObjectFlow]:
-        return self.book.flow(self.chosen) if self.book and self.chosen else None
+    def chosen_flow(self) -> Optional[ObjectFlow]:
+        return self.dock.book.flow(self.chosen) if self.dock.book and self.chosen else None
 
-    def _rename_chosen(self) -> None:
-        flow = self._chosen_flow()
+    def rename_chosen(self) -> None:
+        dock = self.dock
+        flow = self.chosen_flow()
         if flow is None:
             return
-        name = self.rename_input.text().strip() or flow.name
+        name = dock.kind_candidates_part.rename_input.text().strip() or flow.name
         kind = self.rekind_input.text().strip()
-        problem = self.book.kind_problem(kind) if kind else ""
+        problem = dock.book.kind_problem(kind) if kind else ""
         if problem:
-            self.say(problem)
+            dock.say(problem)
             self.rekind_input.setFocus()
             return
         basis, confidence = self.identify_basis.text().strip(), self.identify_confidence.currentData() or ""
         self.identify_basis.clear()
-        self.rename_thing(flow, name, kind or None, basis, confidence)
+        dock.one_thing_part.rename_thing(flow, name, kind or None, basis, confidence)
 
-    def _render_rekind(self) -> None:
+    def render_rekind(self) -> None:
         """「この対象物の詳細 ▸ 種別」's levels, for the kind in its field (drawn while the box is open)."""
-        if self.book is None or not self.flow_more.is_open():
+        dock = self.dock
+        if dock.book is None or not self.flow_more.is_open():
             self.rekind_levels.clear()
             return
-        self.rekind_levels.render(self.book.offered_taxonomy(), self.rekind_input.text(), keep=True)
+        self.rekind_levels.render(dock.book.offered_taxonomy(), self.rekind_input.text(), keep=True)
         self._render_flow_member()
-        self._render_flow_org()
+        dock.organization_part.render_flow_org()
         self._render_identify()
 
     def _render_identify(self) -> None:
@@ -268,9 +283,10 @@ class RecordsPart:
         the records whose 判読の種別 is another branch than the kind typed
         (判読と矛盾) said; saving is not stopped (what was read may be wrong).
         """
-        flow = self._chosen_flow()
+        dock = self.dock
+        flow = self.chosen_flow()
         combo = self.identify_confidence
-        words = ["", *(c.label for c in self.book.vocabulary.confidences)]
+        words = ["", *(c.label for c in dock.book.vocabulary.confidences)]
         if [combo.itemData(i) for i in range(combo.count())] != words:
             combo.blockSignals(True)
             combo.clear()
@@ -281,8 +297,8 @@ class RecordsPart:
         if flow is None or not typed:
             self.identify_warning.hide()
             return
-        taxa = self._once("taxonomy", self.book.taxonomy)
-        reads = [o for o in self.book.living() if o.object_id == flow.object_id and conflicts_with(read_kind_of(o), typed, taxa)]
+        taxa = dock.overlay_part.once("taxonomy", dock.book.taxonomy)
+        reads = [o for o in dock.book.living() if o.object_id == flow.object_id and conflicts_with(read_kind_of(o), typed, taxa)]
         if not reads:
             self.identify_warning.hide()
             return
@@ -294,8 +310,9 @@ class RecordsPart:
     def _render_flow_member(self) -> None:
         """「この対象物の詳細 ▸ 既知の個体」: when the thing's name is a known individual's (or one of its other names), its
         class, other names and own specifications on a line."""
-        flow = self._chosen_flow()
-        hit = self.book.find_member(flow.name, flow.kind) if self.book is not None and flow is not None and flow.name else None
+        dock = self.dock
+        flow = self.chosen_flow()
+        hit = dock.book.find_member(flow.name, flow.kind) if dock.book is not None and flow is not None and flow.name else None
         labels = self.flow_member.parentWidget().layout().labelForField(self.flow_member) if self.flow_member.parentWidget() else None
         for w in (self.flow_member, labels):
             if w is not None:
@@ -303,10 +320,10 @@ class RecordsPart:
         self._flow_member = hit
         if hit is None:
             return
-        taxa = self._once("taxonomy", self.book.taxonomy)
+        taxa = dock.overlay_part.once("taxonomy", dock.book.taxonomy)
         t = find(taxa, hit.path)
         said = t.member(hit.name) if t is not None else None
-        others = member_names(t, hit.name, self.book.known_fields()) if t is not None else []
+        others = member_names(t, hit.name, dock.book.known_fields()) if t is not None else []
         parts = [f"{hit.name}（{kind_of(hit.path)}）"]
         if others:
             parts.append(self.tr("別名 {a}").format(a="、".join(others)))
@@ -314,69 +331,72 @@ class RecordsPart:
         if said is not None and said.note:
             parts.append(said.note)
         self.flow_member_label.setText("・".join(parts))
-        self.flow_member_button.setVisible(self.edit_taxonomy is not None and self.allows("分類体系の編集"))
+        self.flow_member_button.setVisible(dock.edit_taxonomy is not None and dock.allows("分類体系の編集"))
 
-    def _open_flow_member(self) -> None:
+    def open_flow_member(self) -> None:
         hit = getattr(self, "_flow_member", None)
-        if hit is not None and self.edit_taxonomy is not None:
-            self.edit_taxonomy(list(hit.path), hit.name)
+        if hit is not None and self.dock.edit_taxonomy is not None:
+            self.dock.edit_taxonomy(list(hit.path), hit.name)
 
-    def _rekind_chosen(self, path: list) -> None:
+    def rekind_chosen(self, path: list) -> None:
         """A level's button pressed: the kind in the field (nothing saved until 「名前・種別の変更」)."""
         self.rekind_input.setText(kind_of(path))
 
-    def _remove_chosen(self) -> None:
+    def remove_chosen(self) -> None:
         """「この対象物の詳細」's 「対象物ごと削除…」 (asked first, as everywhere; ui/obs_dock/thing_removal.py)."""
-        flow = self._chosen_flow()
+        flow = self.chosen_flow()
         if flow is not None:
-            self.remove_things([flow.object_id])
+            self.dock.thing_removal_part.remove_things([flow.object_id])
 
     def _fit(self, points: list, buffer_m: float = 200) -> None:
+        dock = self.dock
         if not points:
             return
-        transform = from_wgs84(self.canvas.mapSettings().destinationCrs())
+        transform = from_wgs84(dock.canvas.mapSettings().destinationCrs())
         lons = [p[0] for p in points]
         lats = [p[1] for p in points]
         pad = buffer_m / 111_320
         rect = QgsRectangle(min(lons) - pad, min(lats) - pad, max(lons) + pad, max(lats) + pad)
         try:
-            self.canvas.setExtent(transform.transformBoundingBox(rect))
+            dock.canvas.setExtent(transform.transformBoundingBox(rect))
         except Exception:  # noqa: BLE001
             return
-        self.canvas.refresh()
+        dock.canvas.refresh()
 
-    def _fit_flow(self, flow: Optional[ObjectFlow]) -> None:
+    def fit_flow(self, flow: Optional[ObjectFlow]) -> None:
         if flow:
             self._fit([(o.lon, o.lat) for o in flow.observations])
 
-    def _fit_area(self, area: ObsArea) -> None:
+    def fit_area(self, area: ObsArea) -> None:
         self._fit(area.ring, 0)
 
-    def _center(self, o: Observation) -> None:
-        transform = from_wgs84(self.canvas.mapSettings().destinationCrs())
+    def center(self, o: Observation) -> None:
+        dock = self.dock
+        transform = from_wgs84(dock.canvas.mapSettings().destinationCrs())
         try:
             at = transform.transform(o.lon, o.lat)
         except Exception:  # noqa: BLE001
             return
-        extent = self.canvas.extent()
+        extent = dock.canvas.extent()
         inner = extent.buffered(-min(extent.width(), extent.height()) * 0.1)
         if not inner.contains(at):
-            self.canvas.setCenter(at)
-            self.canvas.refresh()
+            dock.canvas.setCenter(at)
+            dock.canvas.refresh()
 
     def go_to_record(self, o: Observation, quiet: bool = False) -> bool:
         """Goes to a record's image and centres the map on it (False: its image is not open)."""
-        if self.book is None:
+        dock = self.dock
+        if dock.book is None:
             return False
-        entry = next((e for e in self.book.images if e.id == o.image_id), None)
-        if entry is not None and entry is not self.book.current:
-            self.book.current = entry
-            if not self._went():
+        entry = next((e for e in dock.book.images if e.id == o.image_id), None)
+        if entry is not None and entry is not dock.book.current:
+            dock.book.current = entry
+            if not dock.images_part.went():
                 return False  # (went back to the form's image)
-        self._center(o)
+        self.center(o)
         if entry is None:
             if not quiet:
-                self.say(self.tr("画像 {n} は未表示。ダブルクリックで開いて記録を編集").format(n=o.image_name or o.image_id))
+                dock.say(self.tr("画像 {n} は未表示。ダブルクリックで開いて記録を編集").format(n=o.image_name or o.image_id))
             return False
         return True
 
@@ -386,16 +406,18 @@ class RecordsPart:
         is opened first (open_image: 開いた画像の履歴, the catalog, else listed
         without its file), tsudo 2026-11-18.
         """
+        dock = self.dock
+        images_part = dock.images_part
         def form() -> None:
-            if self.book is None or self.book.current is None or self.book.current.id != o.image_id:
+            if dock.book is None or dock.book.current is None or dock.book.current.id != o.image_id:
                 return
-            self._center(o)
-            if not self.active:
-                self.set_active(True)
+            self.center(o)
+            if not dock.active:
+                dock.modes_part.set_active(True)
             # The record as the book has it now (one read elsewhere, 「自分の記録」, may be older).
-            now = next((r for r in self.book.records if r.id == o.id), o)
-            if not self._form_holds(editing=now) and self._let_form_go(self.tr("「{n}」を開く").format(n=self._named(now))):
-                self.open_form(now.lon, now.lat, editing=now)
+            now = next((r for r in dock.book.records if r.id == o.id), o)
+            if not images_part.form_holds(editing=now) and images_part.let_form_go(self.tr("「{n}」を開く").format(n=images_part.named(now))):
+                dock.form_part.open_form(now.lon, now.lat, editing=now)
 
         if self.go_to_record(o, quiet=True):
             form()
@@ -412,39 +434,40 @@ class RecordsPart:
         with its name and time. `then` runs once the image is the current
         one. True when it was open already.
         """
-        if self.book is None:
+        images_part = self.dock.images_part
+        if self.dock.book is None:
             return False
-        if self.go_to(image_id):
+        if images_part.go_to(image_id):
             if then is not None:
                 then()
             return True
-        dock = self.catalog() if self.catalog is not None else None
+        dock = self.dock.catalog() if self.dock.catalog is not None else None
 
         def opened(_layers: list) -> None:
             # The layers added listed the image (_layers_changed); listed again when that has not run yet.
-            if not self.go_to(image_id):
-                self.refresh_images()
-                if not self.go_to(image_id):
+            if not images_part.go_to(image_id):
+                images_part.refresh_images()
+                if not images_part.go_to(image_id):
                     return
             # (「…を表示中…」 said while it opened: done now.)
-            self.say(self.tr("{n} を表示").format(n=name or image_id))
+            self.dock.say(self.tr("{n} を表示").format(n=name or image_id))
             if then is not None:
                 then()
 
         def listed() -> None:
-            if self.book is None:
+            if self.dock.book is None:
                 return
-            entry = self.book.list_image(image_id, name, image_time)
-            if entry is None or not self._went():
+            entry = self.dock.book.list_image(image_id, name, image_time)
+            if entry is None or not images_part.went():
                 return
             if then is not None:
                 then()
-            self.say(self.tr("{n} は画像カタログにないので、ファイルのない画像として一覧に追加").format(n=name or image_id))
+            self.dock.say(self.tr("{n} は画像カタログにないので、ファイルのない画像として一覧に追加").format(n=name or image_id))
 
         if dock is None or not hasattr(dock, "open_image_id"):
             listed()
             return False
-        self.say(self.tr("{n} を表示中…").format(n=name or image_id))
+        self.dock.say(self.tr("{n} を表示中…").format(n=name or image_id))
         dock.open_image_id(image_id, then=opened, missing=listed)
         return False
 
@@ -452,27 +475,28 @@ class RecordsPart:
         """「記録の確認」: the review queue of the store recorded on (a window of its own, one per session)."""
         from ..obs_review_dialog import ReviewDialog
 
-        if getattr(self, "_reviews_dialog", None) is None:
-            self._reviews_dialog = ReviewDialog(self, self)
-        self._reviews_dialog.show_again()
-        return self._reviews_dialog
+        if getattr(self, "reviews_dialog", None) is None:
+            self.reviews_dialog = ReviewDialog(self.dock, self.dock)
+        self.reviews_dialog.show_again()
+        return self.reviews_dialog
 
     def open_unclassed(self):
         """「分類なしの記録」: those kept without a class, over every image, to give each its class (one window per session)."""
+        dock = self.dock
         from ..unclassed_dialog import UnclassedDialog
 
-        if self.refused():
+        if dock.look_only_part.refused():
             return None
-        if self._unclassed is None:
-            self._unclassed = UnclassedDialog(self, self)
-        self._unclassed.show_again()
-        return self._unclassed
+        if self.unclassed is None:
+            self.unclassed = UnclassedDialog(dock, dock)
+        self.unclassed.show_again()
+        return self.unclassed
 
     def open_my_records(self):
         """「自分の記録」: the records one made, across the images (a window of its own, one per session)."""
         from ..my_records_dialog import MyRecordsDialog
 
-        if self._my_records is None:
-            self._my_records = MyRecordsDialog(self, self)
-        self._my_records.show_again()
-        return self._my_records
+        if self.my_records is None:
+            self.my_records = MyRecordsDialog(self.dock, self.dock)
+        self.my_records.show_again()
+        return self.my_records

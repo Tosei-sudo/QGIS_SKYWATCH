@@ -1159,7 +1159,7 @@ class AiResultsFeed(QObject):
                 then()
 
         # On one's 担当 of the image (tsudo 2026-12-05): taken now, or one's 担当 on another image closed first (then again).
-        if not dock.owns(dock.image_named(image_id), lambda: self.import_rows(rows, then, watch)):
+        if not dock.ownership_part.owns(dock.ownership_part.image_named(image_id), lambda: self.import_rows(rows, then, watch)):
             return []
         asked = len(made)
         made = self._classes_asked(made)
@@ -1298,7 +1298,7 @@ class AiResultsFeed(QObject):
             if then is not None:
                 then()
 
-        if not dock.owns(dock.image_named(image_id), lambda: self.reject_rows(rows, then)):
+        if not dock.ownership_part.owns(dock.ownership_part.image_named(image_id), lambda: self.reject_rows(rows, then)):
             return []
         result = dock.do(_tr("AI誤検出の記録"), lambda b: b.add_rejections(specs, image=image_id), after)
         return result or []

@@ -259,7 +259,7 @@ class HandoverDialog(QDialog):
         if row >= len(self.shown_items):
             return
         x = self.shown_items[row]
-        if self.dock.go_to(x.image_id):
+        if self.dock.images_part.go_to(x.image_id):
             return
         # Not open: opened (開いた画像の履歴, else the image catalog, else listed without its file), tsudo 2026-11-18.
         self._say(self.tr("{name} を表示（前回のファイルか画像カタログから）").format(name=x.label))
@@ -293,7 +293,7 @@ class HandoverDialog(QDialog):
             return
         if status == DONE and same_person(x.assignee, edit_stamp.user_name()):
             # One's own 完了: 点検 first (tsudo 2026-12-05); nothing found, 完了 at once, else from its window (2026-12-07).
-            self.dock.check_assignment(x, then=self.render_assignments)
+            self.dock.ownership_part.check_assignment(x, then=self.render_assignments)
             return
         if status == DONE:
             # Someone else's 完了 skipped their 点検 and left their records 作業中 (tsudo 2026-12-05: 抜け穴): theirs to close,
