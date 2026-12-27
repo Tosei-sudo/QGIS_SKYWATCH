@@ -142,6 +142,15 @@ p.initGui()
 - `test_qgis_feature_harness.py` が、どの機能も一つだけで起動・担当の適用・終了でき、他の機能の窓口とコマンドがないことを確かめる
 - 地図の大きさに頼るテストは、地図の大きさを固定する（まわりのドックの並びで変わるため）
 
+## 取り込みの答えを比べる
+
+取り込みの判定 5 本（分類体系・観測記録・外部判読・参考情報・共有の関心地域。`mikage/tests/import_cases/`）は、種から作った入力と答えの組を持つ。答えは、ファイルの読み取り・行ごとの判定（新規・更新・変更なし・不可とその理由）・保存した中身の全部。
+
+- `test_import_answers.py`: 種 0〜399 の答えを `snapshots/imports/` の控えと比べる。整理だけの改修では 1 件も変わらない
+- `python3 scripts/compare_imports.py [前の版]`: 前の版と今のファイルに同じ入力を通し、違う答えの中身を出す（既定は origin/main と 2,000 件ずつ）。整理の PR には、この結果を書く
+- 取り込みの動きを変える改修では、`MIKAGE_UPDATE_SNAPSHOT=1 python3 -m pytest mikage/tests/test_import_answers.py` で控えを書き直し、変わった答えを上の道具で見て、頼まれた変更だけかを確かめる
+- 新しい列や判定を足したら、その入力を `import_cases/` に足す（種の答えがすべて変わるので、判定の変更とは別のコミットにする）
+
 ## 改修の手引き
 
 - 機能を足す: `features/<機能>.py` に `Feature` の子クラスを書き、`plugin.FEATURES` に足す。ドックなら `DOCK_ORDER`・`DOCK_GROUPS` にも

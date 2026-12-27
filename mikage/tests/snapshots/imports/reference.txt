@@ -1,0 +1,400 @@
+0 eee45feb0665 duplicate 2 error 2 new 4 update 1
+1 ae4c2bf98c3a duplicate 2 error 3 new 7
+2 34ee0e41532b error 1 update 1
+3 680a4e113636 duplicate 1 error 1 new 2 update 2
+4 04b9fc87ae9c error 2 new 4 update 2
+5 b284fdf15afd new 3 update 1
+6 8e6a950e2c49 error 5 new 3 update 1
+7 e427870e96b2 duplicate 1 new 3 same 1
+8 80c3b3ab2dba duplicate 2 new 4 update 1
+9 51e4893ff1f2 duplicate 2 error 2 new 4 same 1
+10 99beefee07e9 new 2 update 1
+11 9bb478a732da duplicate 1 error 6 new 2
+12 8fc5517b0ee0 new 2
+13 7e6cfbef288f duplicate 4 error 1 new 2 same 1 update 1
+14 a59a05b652d5 duplicate 5 error 1 new 4 update 3
+15 1f735c22d4d9 duplicate 5 error 3 new 4
+16 ba110458779a refused
+17 d6c68bca1cb3 error 4 same 1
+18 19df7c8d1258 refused
+19 7e6dcf97c4c5 error 6 new 2
+20 9ac840c02d11 duplicate 1 error 1 new 2
+21 7589d268b552 duplicate 3 new 6 same 1 update 3
+22 1ba0722d9cc3 duplicate 1 new 3 update 1
+23 5ab976a22b5a duplicate 1 error 7 new 4 update 1
+24 a14671781c38 error 4 update 1
+25 3d5ea851f497 error 9 new 3
+26 bd1140c8ee74 duplicate 1 new 2 update 1
+27 69ec9672f8f3 duplicate 2 error 3 new 1 same 2
+28 ac637a179924 error 1 new 1 same 1 update 1
+29 6f55b8bba722 error 10 new 2 same 1
+30 2df97b99df2c refused
+31 dfd8385f88e3 error 6 new 1 update 1
+32 4a5f3194826c duplicate 1 error 2 new 6 update 1
+33 7ce5c94f83ab new 2 same 1 update 1
+34 047a636a531c error 2 new 6 update 2
+35 1aed397ec15d duplicate 3 error 3 new 4 update 2
+36 0d7d865d2f3c duplicate 1 error 1 new 2 update 2
+37 b8473fdc2abc error 2 new 1
+38 cf94618e3124 duplicate 1 error 3 new 7 update 2
+39 bd91e6c36a44 refused
+40 e2f2c22b42a6 error 1 new 3 update 2
+41 d6d2f76e29ad error 2 same 1 update 1
+42 d3c79ad790db refused
+43 eaf314af74c4 duplicate 2 error 1 new 3 update 3
+44 aeb712f68c1e duplicate 1 error 4 new 2 update 2
+45 38c706e06fbd duplicate 1 new 2
+46 6930f5f5c8e6 error 2 same 1 update 1
+47 93aa17f835ea duplicate 1 error 1 new 2
+48 bb189dec3d9d duplicate 1 error 2 new 3 update 1
+49 f61a37557666 duplicate 4 error 1 new 5 same 1 update 3
+50 e12bda404bd6 duplicate 1 error 8 new 2
+51 be66f1fc4d27 error 2 new 2 same 1
+52 01e87e000993 duplicate 4 error 8 new 1 update 1
+53 551946576a17 error 3 new 1 update 1
+54 4f443d35fe60 duplicate 6 new 4
+55 7e0f05d7b7d7 refused
+56 15acf5a550f2 duplicate 1 error 2 new 3
+57 7925ef32bfaa new 1
+58 575f7ec896f4 duplicate 1 error 7 new 4 update 1
+59 35d26bbec05f error 1 new 1
+60 47c36ddd02a6 duplicate 1 new 4
+61 25c2de20e900 duplicate 1 error 4 new 2
+62 e8c21f622364 error 2
+63 5b9328cce8fe duplicate 3 error 5 new 4 update 2
+64 23f0e5d69656 duplicate 1 error 2 new 5
+65 be60c7c823c4 error 2 new 1 update 1
+66 caea9c8969bd duplicate 1 error 3 new 3 update 1
+67 5ea949391710 error 2 new 2 same 1
+68 fa293bf72343 error 4 new 7
+69 8ee105046968 new 2 same 1
+70 a865c8e3e04c new 2
+71 5b99138953bc update 2
+72 939f11b14ef7 duplicate 1 error 5 new 3
+73 5a20ff41b0ef duplicate 1 error 1 new 3 update 3
+74 5a5c6402dd2d duplicate 1 error 2 new 3 same 1
+75 16ad8c83a346 duplicate 2 error 2 new 8
+76 da9b6d9fbca6 new 3 same 1 update 2
+77 3a3b63793eb9 new 2 same 1 update 1
+78 3171743af93d duplicate 1 error 1 update 2
+79 412e23edf076 duplicate 1 new 2
+80 f24172c84d80 duplicate 2 new 3 update 2
+81 ddc57852482b duplicate 5 new 7
+82 a129a3294952 duplicate 3 error 2 new 5 update 1
+83 4fef055ea1ff duplicate 6 error 5 new 5
+84 55d206ad9f13 duplicate 2 error 2 new 6 update 1
+85 1202a424d79c error 1 new 2 update 1
+86 96b8ad6136bd error 1 new 4 update 1
+87 31ea34c7411b duplicate 4 new 5 update 1
+88 ce9e8b937950 error 1 new 3 update 1
+89 ee3f2df4835d duplicate 1 error 1 update 2
+90 f05ccdf55a68 error 3
+91 75c89cca945c duplicate 2 error 2 new 5 update 2
+92 a2e5eba53bb5 new 2
+93 127517bcbb5e error 8 new 2 same 1
+94 b49ca25d60cf error 5 new 3 update 3
+95 67991ad232c6 error 1 new 1 update 2
+96 d5a023c88f1c refused
+97 e8128a9f9328 duplicate 1 error 1 new 8
+98 ee3d588ac205 duplicate 3 error 2 new 2 same 1 update 2
+99 c6f01f8eaa21 duplicate 2 error 3 new 4 same 1
+100 8e6effccafde error 4 new 1 update 3
+101 4c8ccc142a5c duplicate 7 new 6
+102 cd3cfaecadd3 duplicate 2
+103 1ed45539ae0f duplicate 2 error 8 new 2
+104 902b4355c954 duplicate 1 new 2 update 2
+105 dbfc85c47391 error 9 new 3 update 1
+106 561191f9265e duplicate 3 error 7 new 3 update 2
+107 278da6429120 duplicate 1 error 6 new 3
+108 3d885091c5b2 duplicate 5 error 2 new 6 update 1
+109 3a495858db32 error 1 new 1 update 2
+110 bcad7bd6db71 error 4 new 2 update 1
+111 4669b6bc6807 duplicate 5 error 2 new 3 update 2
+112 f7f2f26064da duplicate 1 error 2 new 2 update 2
+113 7729dcca42da refused
+114 6d4171183d15 duplicate 3 new 6 update 3
+115 4570925f53ea error 2 new 2 same 1
+116 e21eb34ffa32 error 1 new 3 update 1
+117 ce508f769b13 error 8 new 2 update 1
+118 f74899bf696b error 1 new 6 update 2
+119 1bf48814138e duplicate 1 new 3 update 1
+120 4e9ef0cf33fd duplicate 2 new 6 same 1
+121 b226b002cb37 duplicate 1 error 1 new 7 same 1
+122 430e504cd7f1 duplicate 1
+123 507387ed1494 duplicate 1 error 4 new 1
+124 6e26c5ea43e9 error 3 new 1
+125 935ff98e8683 error 8 new 1 update 2
+126 d666b567b858 refused
+127 0f2bc78281d3 error 8 new 4 update 1
+128 eff31cc5b5c0 duplicate 4 error 2 new 4 same 1
+129 b589ed1dc2e2 duplicate 2 new 5 same 1 update 1
+130 7d208cc7332a duplicate 1 error 9 update 1
+131 5c407059a33a new 3 update 1
+132 d44b92840483 duplicate 3 error 5 new 3 update 2
+133 6c7746720ceb duplicate 1 error 3 new 2 update 1
+134 b0fc188516c1 duplicate 3 error 4 new 2 update 4
+135 66ca451f296d error 1
+136 bc25a0f57b39 duplicate 3 error 4 new 5
+137 637c8ba2ee4c duplicate 4 error 3 new 3 update 2
+138 017ca2bdd5bd duplicate 3 error 4 new 4
+139 d067d98f732a error 2 new 2 same 1 update 1
+140 ac143c1f1693 duplicate 5 error 3 new 5 update 2
+141 210598546882 duplicate 4 error 3 new 3 update 2
+142 5c0c8bf182d4 duplicate 3 error 2 new 6 update 1
+143 1d28f8b288e2 duplicate 1 new 5
+144 c008d74ee5a9 error 3 new 5 same 1 update 1
+145 866de643df9e duplicate 3 error 6 new 3 update 3
+146 1900096cb915 duplicate 1 error 3 new 2
+147 c4d14473226d refused
+148 f8b4c29ba00e error 10 new 2
+149 e3ba8fe76c7f duplicate 7 error 1 new 5
+150 a239d7e2ea48 duplicate 4 error 3 new 2 update 1
+151 94b5d033df7f duplicate 1 new 3 same 1
+152 5d92579ff065 error 3 new 2 update 1
+153 0258eda20a57 error 2 new 5
+154 9c6352b464f6 new 1 same 1 update 1
+155 cb5451fc8e62 error 7 new 3
+156 b0bb3a8b7163 error 6 new 1
+157 eb9f752e6da3 duplicate 1 error 1 new 3
+158 9f2e9c6b3e97 error 5 new 3 update 2
+159 66de3a7bbbdc new 4 same 1 update 1
+160 ba7f0edaa3bc error 1 update 1
+161 f69d66070212 duplicate 5 error 1 new 2 update 1
+162 65995b80454e duplicate 3 error 2 new 2 same 1
+163 a951d272290b duplicate 4 error 4 new 5 same 1 update 3
+164 e07920e732a3 duplicate 3 new 5 same 1 update 1
+165 ea3c6d9e64c3 error 7 new 3 update 2
+166 276f2bf3aacc error 3 new 2 same 1
+167 a32e1d59e46f duplicate 1 new 4 update 1
+168 79bcc7f5e843 error 6 new 2 update 2
+169 0b29476e5960 duplicate 4 error 5 new 1 update 1
+170 e1508d9de910 new 1 update 1
+171 77ed6f837edf error 6 new 3
+172 97fd0c06ed90 duplicate 1 error 1 new 1 update 1
+173 d6ebba007cac duplicate 1 error 2 new 4 same 2
+174 3752b44c9a3d error 9 new 2 update 3
+175 3bff36c06975 duplicate 3 error 2 new 3 same 1
+176 eb5c7ac08c2c error 2 new 2 update 1
+177 fa56e3aca926 duplicate 1 error 8 new 2 update 3
+178 75013485b796 duplicate 2 error 2 new 5 update 3
+179 f734981d5ad7 duplicate 1 error 13 new 2 same 1
+180 70d9c3177ec1 error 6 new 2
+181 1c18a8e72961 new 1 update 2
+182 ddeb16bf1333 new 2 same 1 update 1
+183 fb24fa1256d2 duplicate 1 error 5 new 3 update 1
+184 79fbdda14351 duplicate 5 new 6 update 1
+185 e6a39775ea52 duplicate 1 error 2 new 5 update 2
+186 8ca1b3f8ec39 duplicate 1 error 3 new 1 same 1 update 1
+187 90bcd8a25396 new 3
+188 35342f0f7a01 error 5 new 2
+189 17dbc46ec87d duplicate 5 error 6 new 2
+190 4eda766fd038 error 7 new 2 update 2
+191 5b9a501e54c7 duplicate 4 error 1 new 5 same 1 update 2
+192 082390042f98 duplicate 1 new 4
+193 243ffbc74a80 duplicate 2 new 3
+194 a8166ef65f52 new 4
+195 4ba32b69aee0 error 3 new 2 update 1
+196 4352603e9839 refused
+197 962f75e45662 duplicate 2 error 1 new 2
+198 1f36ab7fee57 new 2
+199 7e49512b0b4b error 1 new 2
+200 d2d3bcf4bc53 error 7 new 2
+201 08dc58f19b07 error 2 new 2 same 1
+202 08964cc86e87 duplicate 1 error 2 new 6
+203 fc8d1ca1d857 duplicate 3 error 5 new 2
+204 98ee9ed4be1d refused
+205 fc4e8741a6c9 error 2 new 1
+206 41483a76e777 duplicate 2 new 5 update 2
+207 3f185f87ddc4 duplicate 4 error 1 new 4 update 2
+208 0effc8cc3c63 error 1 new 2 update 1
+209 3d7926800859 error 5 new 2 update 1
+210 3a1771e634f7 duplicate 2 error 6 new 2 update 3
+211 b0ba9181d57f duplicate 3 error 1 new 7 update 1
+212 5983e904aab3 refused
+213 0219921001ad refused
+214 8ad2c711b536 error 2 new 3 update 3
+215 497cf7183044 error 4 new 3 same 1 update 1
+216 356702bed606 duplicate 2 error 1 new 2 same 2 update 1
+217 d2065f010cdd duplicate 5 error 1 new 1 update 2
+218 559b65035d5d duplicate 1 error 1 update 1
+219 1f7e11136710 error 1 new 1
+220 540a8eebe23d duplicate 1 error 1 new 3 update 1
+221 3d8c4a8ac6f1 new 1 update 2
+222 df61ba646a7e new 2 update 1
+223 cf7ac66a151f new 3
+224 c0b4038b6c4b duplicate 1 error 11 new 1
+225 10817c86e863 error 2 new 1 same 1
+226 a159097d941b duplicate 1 new 5
+227 0dde62079b25 error 3 new 2 update 1
+228 f4f060fe4c07 error 6 new 3 same 1
+229 7a1fe98cfea0 duplicate 1 error 6 new 1 update 2
+230 474e269db748 duplicate 3 error 1 new 5 update 1
+231 8bd37f4528bf error 6 update 1
+232 bf8377c27f81 duplicate 1 new 5 same 1 update 1
+233 04304c85a884 duplicate 2 error 6 new 4
+234 32f4b5e522b4 refused
+235 6d4c9832aabf duplicate 3 error 4 new 5 update 2
+236 abeff1371bf3 duplicate 1 error 4 new 5
+237 4ab892de1003 error 3 update 1
+238 4ab388a5393e duplicate 3 error 3 new 5 update 2
+239 f5103cca084f duplicate 2 error 4 new 4 update 2
+240 d5ce3c4bda73 refused
+241 1091d8df2c06 error 1 new 1 same 2 update 1
+242 bd59b4b2bac5 error 9 new 3
+243 4e98e97f166f error 2 new 1
+244 61e3b1e297b2 refused
+245 eb58bead5e1f duplicate 1 new 4 update 1
+246 f28c918663b8 duplicate 4 same 1 update 1
+247 27e813975c72 duplicate 2 error 3 new 2
+248 c17bfaee9807 duplicate 1 error 5 new 3 same 2 update 2
+249 9bbc9540f6b4 duplicate 6 new 6 update 2
+250 a2b4e0021162 error 1 new 3 update 2
+251 46d21e79a43e error 1 new 1 update 2
+252 d133275d3618 duplicate 1 error 2
+253 36f7d49e49aa update 2
+254 37e94b095fa3 duplicate 1 new 2
+255 0b8a0ecbce3b duplicate 1 error 6 new 3 update 1
+256 c34954088820 duplicate 1 error 2 new 2 update 1
+257 2d59582d4be5 duplicate 1 error 2 new 2 same 1 update 2
+258 fdf390f58616 duplicate 2 error 2 new 4 update 2
+259 a24dd28c63bd duplicate 3 new 6 same 1 update 1
+260 d16cf78ba634 duplicate 1 error 10 new 4
+261 8d06503b9e0a new 1
+262 01984398e773 refused
+263 267d0f25b857 duplicate 1 error 6 same 1 update 2
+264 ef1dad906830 refused
+265 bc2279ce5c39 duplicate 1 error 1 new 2 update 3
+266 2b110c068dc5 error 3 new 3 same 1
+267 195636e6f7d6 error 6 new 3 update 1
+268 3c5a8c69ea19 error 3 new 4 update 2
+269 04e9d5f0e33b duplicate 1 error 3 new 8 update 2
+270 1bedf262244c duplicate 2 error 3 new 4 update 1
+271 4f7dd8bbfa0b duplicate 1 error 10 new 2
+272 2a3c98e160a6 duplicate 1 error 5 new 4 update 1
+273 d19521790632 new 1 update 3
+274 cb2fb675dedd error 2 update 2
+275 934ba664144a new 1 same 2
+276 fd3e85143e4c error 2 new 2 update 3
+277 06b7401d02e8 error 4 new 3 update 2
+278 07eecec0ac6a duplicate 1 error 5 new 1 update 1
+279 ec68cde0729d duplicate 1 error 3 new 4 update 2
+280 812923a137f4 duplicate 2 error 7 new 4 update 1
+281 dce31575e66b refused
+282 b21f3b81779f error 3 new 3 same 1 update 1
+283 b6c00005ab80 duplicate 2 error 8 new 1 update 2
+284 c7ff256a39b8 duplicate 1 error 3 new 6 update 2
+285 35d7d8c36bfc new 2 update 1
+286 1adbbcbc0e4d duplicate 3 error 5 new 4 update 2
+287 6238de6913f6 error 4 new 2 same 1
+288 85561b80ad61 error 7 update 1
+289 70a85154d418 duplicate 1 error 2 new 6
+290 385eb8de8b18 error 9 new 2 update 1
+291 179e62d3d1a9 refused
+292 db2b6d49937b duplicate 1 new 1 same 1
+293 ef326b8c3fa4 duplicate 1 error 5 new 7 update 2
+294 ddbd9418f562 duplicate 3 error 2 new 5 update 2
+295 40e9c153dead error 4 new 5 update 2
+296 ec56fa3ef834 duplicate 1 error 3 new 3 update 2
+297 cfbadff8bc80 duplicate 2 error 3 new 4 update 1
+298 e8c52af5a559 error 9 new 2 update 1
+299 2cb50c4f3810 duplicate 1 error 5 new 5 update 1
+300 cf36927a57bc error 4 new 2 same 1
+301 e66d538fae2b duplicate 3 error 4 new 1 update 1
+302 ffa38641f9ef duplicate 1 error 3 new 7
+303 ad3ce653dfc7 duplicate 2 error 6 new 4 update 3
+304 d93036c86b2f update 1
+305 8c4ec3ead461 duplicate 3 error 4 new 4 update 1
+306 ca7397cd8063 error 1 new 1 same 1 update 2
+307 0736e922f810 error 2 new 4 update 1
+308 065d63c2ed92 duplicate 2 error 1 new 5 update 1
+309 2b9bab246dc1 error 1 same 1 update 1
+310 8f3cba7e0fc2 duplicate 3 error 2 new 6 update 1
+311 b124ffba1ea4 duplicate 1 error 8 new 3 update 1
+312 e7616752838b update 2
+313 eecc62f17daf error 1 update 2
+314 d005828d3a93 duplicate 1 error 5 new 1 update 1
+315 879e1ad744cf duplicate 1 error 1 new 2 update 1
+316 0d5c9589f7fd duplicate 2 error 9 new 1
+317 c4a1a9d0af4b refused
+318 92b45402f5a8 error 4
+319 b6a168f89d0c refused
+320 0d86dcba4a2e duplicate 1 new 2 update 4
+321 1f1cc175d5ba error 5 new 3 same 1 update 2
+322 561affb7c2f8 duplicate 2 error 6 new 3 update 1
+323 dea824ffb6c2 duplicate 4 error 2 new 4 update 3
+324 7d29ebb14205 error 4 new 2
+325 e29d5a339f2c error 1 new 3 update 3
+326 9a439e0fb16e duplicate 1 new 4 update 2
+327 7455982cd5e9 duplicate 3 error 2 new 4 update 3
+328 71419ff70a86 error 2 new 4
+329 ed474b13887f duplicate 1 error 12 new 1 update 1
+330 fd8f035925d1 duplicate 1 error 5 new 6 update 3
+331 6a7107f07e0c same 1 update 2
+332 2e5c4fa5a720 duplicate 2 new 1 same 2 update 1
+333 22f644e49a6c duplicate 4 error 1 new 3 update 3
+334 ce761a2eeb0b new 1 same 1
+335 f4ad78dacf86 duplicate 1 error 1 new 2 update 2
+336 f86c512b24eb duplicate 1 error 7 new 1 same 1
+337 01e5aeb6b837 refused
+338 3bec763ad06b update 2
+339 e1c19a3633c8 refused
+340 6d5c4a72ee18 error 6
+341 0204a3f4fb93 update 3
+342 114c4883ff4b error 4 new 2
+343 71007d0c42ad duplicate 1 error 3 new 5 update 1
+344 8fa414b0309f error 1 update 1
+345 7ac60a270861 error 7 new 1
+346 494665d1959f duplicate 4 error 4 new 5 update 2
+347 ad858b12d984 duplicate 5 new 4 update 3
+348 362b39673838 duplicate 1 error 7 new 2
+349 ce9e767bb954 duplicate 1 error 1 new 4
+350 833251f574b0 duplicate 1 error 3 new 4 update 1
+351 30960ecd1ff6 error 8 new 1 update 3
+352 136dcf976771 duplicate 1 error 1 update 2
+353 bf4f6a7bb9c5 duplicate 2 error 3 new 3 update 1
+354 5b81105c404f duplicate 4 error 1 new 6 update 2
+355 cef13d2e98cf duplicate 1 new 2
+356 d8457cb6edca error 2 new 3 update 2
+357 a6d49d9a9adc refused
+358 017d3e5729d7 new 1 same 1
+359 4273d919889e duplicate 2 error 7 new 3 same 1
+360 b9729b39fedd refused
+361 482553de251d duplicate 1 error 2 new 1 same 1 update 1
+362 0939839ba76d duplicate 1 error 1 new 2 update 2
+363 de2994e4edd6 duplicate 2 error 1 new 3 update 2
+364 85b26f53d62d error 1 new 1 update 1
+365 6e7c0a1a3863 duplicate 2 error 5 new 5 update 3
+366 4d1fccd7045d new 1 same 1
+367 0dc855d6670c error 4 new 1
+368 e78ee613bd03 duplicate 1 error 5 same 2 update 1
+369 54b404c24baa duplicate 1 new 7
+370 8c858273ad71 error 4 same 1
+371 806486eafceb error 7 new 1
+372 484bebbf9484 duplicate 4 error 6 new 2 same 1
+373 a8ea81e8a41f error 2 new 3 update 1
+374 6d098c096716 error 2 new 1
+375 3c7b39a727e7 duplicate 3 error 2 new 4 update 2
+376 6d2b4f980915 duplicate 3 new 7 same 1 update 1
+377 30a9b3a3bf2e duplicate 2 error 2 new 3 same 1 update 1
+378 3928fa353633 error 3 new 5 update 1
+379 9cad4d0cf192 duplicate 3 error 3 new 6 update 2
+380 09f0423aa29d error 1 new 1 update 1
+381 df2ead321a17 error 3 same 1 update 1
+382 343c6fdee3bd error 4 same 1 update 2
+383 71efd17caf53 duplicate 1 error 5 new 3 same 1 update 1
+384 aa5d95f8885f new 1 update 3
+385 10b7eb8b2392 duplicate 3 error 1 new 8
+386 ce790a1cce01 new 1 same 1 update 1
+387 90c9c2b26cd5 error 7
+388 052bb4f2cce1 error 3
+389 e07654829372 refused
+390 50679a5b4d9d error 2 new 4 update 1
+391 7f5fb282e93c duplicate 2 error 8 new 1 update 2
+392 2f5a366d8f87 duplicate 2 new 2 update 1
+393 58fb215e0b8a duplicate 1 new 3 update 1
+394 9acdfe85a1ba error 1 update 1
+395 09969caee058 duplicate 2 error 5 new 3 update 1
+396 b960b75bbe7c error 2 same 2
+397 d5a11e65c329 duplicate 2 error 2 new 6 same 1
+398 21c57e227614 duplicate 2 error 4 new 2 same 1 update 1
+399 290e0f5adeff error 1 new 1
