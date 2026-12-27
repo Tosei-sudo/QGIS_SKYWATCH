@@ -167,6 +167,7 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | [`TBL_TICKET_WORK`](#tbl_ticket_workチケットの作業時間) | なし | 書き込み（プロジェクトの「進める人」） | チケットの作業時間（1 回 1 行。2026-12-27 に追加） | `tickets.works` |
 | [`TBL_TICKET_PLAN`](#tbl_ticket_planスプリントリリース) | なし | 書き込み（プロジェクトの「進める人」） | スプリントとリリース（1 つ 1 行。2026-12-27 に追加） | `tickets.plans` |
 | [`TBL_TICKET_SETTING`](#tbl_ticket_settingチケットの設定) | なし | 書き込み（プロジェクトの管理者。保存した検索は全員） | チケットの設定: 目標の時間・自動化・承認・テンプレート・繰り返し・独自の項目・保存した検索（2026-12-27 に追加） | `tickets.settings` |
+| [`TBL_NOTICE`](#tbl_notice通知) | なし | 書き込み（起票などをした人の MIKAGE が書く） | 汎用通知: 起票などの出来事を、人・チーム・開発者グループあてに 1 行ずつ（30 日で消える。2026-12-28 に追加） | `notices` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -321,6 +322,8 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | `TBL_TICKET_PLAN` | `PROJECT_ID` | プロジェクトの計画 |
 | `TBL_TICKET_SETTING` | `SETTING_ID` | 設定を ID で引く |
 | `TBL_TICKET_SETTING` | `PROJECT_ID` | プロジェクトの設定 |
+| `TBL_NOTICE` | `TARGET_ID` | 自分・自分のチーム・自分のグループあての通知（15 分ごと） |
+| `TBL_NOTICE` | `NOTICED_AT` | 直近 30 日の通知・古い通知を消す |
 
 ほかに:
 
@@ -1444,6 +1447,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PRIMARY_TEAM` | 主たるチーム | `String(255)` | チームの名前（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`。大文字・小文字と前後の空白は区別しない）。空は決めていない | `team` |
 | `PRIMARY_TEAM_ID` | 主たるチームID | `String(64)` | `PRIMARY_TEAM` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `teamId` |
 | `RECORDER_NAME` | 記録者名 | `String(255)` | 観測記録に付ける名前。空はユーザー名 | `recorder` |
+| `EMAIL` | メールアドレス | `String(255)` | 通知のメールの宛先（2026-12-28 に追加。管理者が入れる。空でよい） | `email` |
+| `NOTICE_READ_AT` | 通知を読んだ日時 | `Date` | 自分あての通知をどこまで読んだか（2026-12-28 に追加。MIKAGE が書く。チケットの通知は [`TBL_TICKET_WATCH`](#tbl_ticket_watchチケットのウォッチ) の `READ_AT`） | `noticeReadAt` |
 
 ### `TBL_IMAGE_JOIN_RULE`（結合ルール）
 
@@ -1872,9 +1877,32 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SORT_ORDER` | 順番 | `Integer` | 順番 | `order` |
 | `REVISION` | 版 | `Integer` | 保存のたびに 1 増える | `revision` |
 
+### `TBL_NOTICE`（通知）
+
+出来事を、知らせる相手ごとに 1 行ずつ置く汎用の通知（形なしのテーブル。2026-12-28 に追加。tsudo「チケット切られたら通知とかほしい」「SDEに汎用通知テーブル用意する？」）。今はチケットの起票と、自動化の「知らせる」（[汎用通知](../features/tickets.md#汎用通知notices)）。書くのは起票などをした人の MIKAGE で、読むのは宛先の人の MIKAGE。`notices`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。設定や表がないときは、これまでの通知だけが届く。
+
+チームとグループは人に分けず 1 行で書き、だれが入っているかは読む側が見る（起票した人は「開発者グループ」の名簿を読めないため）。同じ出来事の行は `EVENT_KEY` が同じで、2 つの宛先に当てはまる人にも 1 回だけ出る。30 日より古い行は[チケットの定期処理](../features/tickets.md#定期処理タスクスケジューラ)が消す。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `NOTICE_ID` | 通知ID | `String(64)` | `NT-` と 8 文字。**必須** | `id` |
+| `EVENT_KEY` | 出来事のキー | `String(255)` | 出来事 1 つに 1 つ（例 `TICKET:TK-7Q3KD9XM:CREATE`）。**必須** | `event` |
+| `NOTICE_KIND` | 通知の種類 | `String(32)` | `TICKET_CREATE` 新しいチケット・`TICKET_RULE` 自動化の「知らせる」。**必須** | `kind` |
+| `TARGET_KIND` | 宛先の種類 | `String(16)` | `USER` 人・`TEAM` チーム・`GROUP` ポータルのグループ。**必須** | `targetKind` |
+| `TARGET_ID` | 宛先 | `String(255)` | ユーザー名（大文字・小文字は区別しない）・チームの `TEAM_ID`・グループの ID。**必須** | `target` |
+| `TITLE` | 題名 | `String(500)` | 題名（チケットは番号と題名） | `title` |
+| `BODY` | 内容 | `String(2000)` | 内容（自動化は、その名前） | `body` |
+| `ITEM_KIND` | データの種類 | `String(32)` | 開くもの。`TICKET` チケット | `itemKind` |
+| `ITEM_ID` | データのID | `String(255)` | 開くものの ID（チケットは `TICKET_ID`） | `item` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | 題名と内容の[機密区分](operations.md#機密区分の表示classification)（チケットの区分） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 情報の種類（カンマ区切り） | `securityCategory` |
+| `ACTOR_USER` | した人 | `String(255)` | した人のユーザー名（本人には出さない）。定期処理が動かした自動化は空 | `by` |
+| `NOTICED_AT` | 知らせた日時 | `Date` | 知らせた日時。**必須** | `at` |
+| `MAILED_AT` | メールを送った日時 | `Date` | メールを送った日時（送っていなければ空） | `mailedAt` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星とモードの紐付け・衛星の障害情報・地上局・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星とモードの紐付け・衛星の障害情報・地上局・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み・汎用通知）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1997,6 +2025,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
     "plans": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/76",                        // TBL_TICKET_PLAN
     "settings": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/77"                      // TBL_TICKET_SETTING
   },
+  "notices": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/78",                       // TBL_NOTICE
   "imageDone": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/57",                     // TBL_IMAGE_DONE
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）

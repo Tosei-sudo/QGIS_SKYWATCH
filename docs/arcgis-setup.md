@@ -595,6 +595,17 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - `assign_ids.py` の前でも使える（番号は MIKAGE が次の番号を振る）。続けて同時に作ると同じ番号が 2 つできることがあるので、番号のルールは早めに入れる
 - 止めるときは、設定ファイルから `tickets` を消す。タブもドックも出なくなり、表の行は残る
 
+## 汎用通知の表を足す
+
+起票などを人・チーム・開発者グループに知らせる[汎用通知](features/tickets.md#汎用通知notices)（2026-12-28 に追加）の表 `TBL_NOTICE`（形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_notice通知)）と、`TBL_USERS` の `EMAIL`・`NOTICE_READ_AT` の 2 列を足す。
+
+1. プラグインを新しくして `create_tables.py` を実行し、`publish_service.py publish` で上書き公開する（レイヤー 78。チケット管理の表といっしょに足せば 1 度でよい。`assign_ids.py` は要らない）
+2. 設定ファイルに 1 行足す: `"notices": "…/FeatureServer/78"`
+
+- 書くまでは前と同じ。設定に書いて表がまだないときも、起票は保存できて、前からの通知は届く（起票した人に「通知だけ書き込みに失敗」と出る）
+- 30 日より古い行は `scheduled_tickets.py`（[チケットの定期処理](features/tickets.md#定期処理タスクスケジューラ)）が消す。登録していなければ行が残るだけで、画面には 30 日分しか出ない
+- 止めるときは、設定ファイルから `notices` を消す。表の行は残る
+
 ## 候補の種別の列を足す
 
 観測記録の `KIND_CANDIDATES`（候補の種別、`Text` 2000、2026-12-10 に追加。[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）は、プラグインを新しくして `create_tables.py` をもう一度実行すると `TBL_OBSERVATION` に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_OBSERVATION` に「フィールドの追加」で名前 `KIND_CANDIDATES`・エイリアス「候補の種別」・型「Text」・長さ 2000・NULL を許可。

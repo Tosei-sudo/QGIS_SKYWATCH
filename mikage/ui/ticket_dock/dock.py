@@ -48,6 +48,8 @@ class TicketDock(PluginDock):
         self.open_in_browser: Callable[[str], Any] = lambda _no: None
         #: Told that a report was read or answered (the feature: 通知's count follows).
         self.read_one: Callable[[str], None] = lambda _id: None
+        #: Whether 通知 has something unread of a ticket (set by the feature): opened here, it is read there too.
+        self.unread_of: Callable[[str], bool] = lambda _id: False
         self.home: dict[str, Any] = {}
         self.rows: list[dict[str, Any]] = []
         self._home_at = self._rows_at = float("-inf")
@@ -310,10 +312,11 @@ class TicketDock(PluginDock):
 
     def _read_shown(self, ticket: str) -> None:
         want_home = not self.home
+        told = self.unread_of(ticket)
 
         def work(desk, _task):
             whole = desk.ticket({"id": ticket})
-            desk.read({"ticket": whole["ticket"]["id"]})
+            desk.read({"ticket": whole["ticket"]["id"], "told": told})
             return desk.home({}) if want_home else None, whole
 
         def done(answer) -> None:

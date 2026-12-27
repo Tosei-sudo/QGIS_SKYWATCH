@@ -4774,6 +4774,7 @@
   "localObservations",
   "movingFeeds",
   "namedAreas",
+  "notices",
   "observationExports",
   "observationMap",
   "observationStores",

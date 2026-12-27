@@ -1,7 +1,9 @@
 """
 チケット管理's notices for one person, made from the tables each time (nothing is sent: MIKAGE has no server of its
 own): what others did to the tickets they watch, where they were named (`@`), what waits for their 承認, their tickets
-near the 期限, and the new tickets of the projects they are 管理者 of. Read: up to when they opened the ticket or did
+near the 期限, and the new tickets of the projects they are 管理者 of; and what 汎用通知 (TBL_NOTICE, with the settings'
+`notices`) has for them: a ticket made, told to 「開発者グループ」 or by a 自動化 「知らせる」, and 「知らせる」 of other moments.
+Without that table, or while it cannot be read, the rest is told as ever. Read: up to when they opened the ticket or did
 something to it themselves, or 「すべて既読」 (the row of TBL_TICKET_WATCH whose ticket is `*`).
 """
 from __future__ import annotations
@@ -9,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..dashboard_text import same_user
-from ..esri import contains, quote
+from ..esri import EsriError, contains, quote
 from ..sql import timestamp
 from . import rules
 from .store import ROW_ROLES, finished, unique
@@ -19,6 +21,8 @@ if TYPE_CHECKING:
     from .service import TicketDesk
 
 DAYS, MOST = 30, 200
+#: TBL_NOTICE's rows of tickets: ITEM_KIND; NOTICE_KIND of a ticket made, and of a 自動化 「知らせる」.
+TICKET_ITEM, TICKET_CREATE, TICKET_RULE = "TICKET", "TICKET_CREATE", "TICKET_RULE"
 
 
 def _change_text(c: dict, user: str) -> tuple[str, str]:
@@ -57,7 +61,7 @@ def notices(desk: "TicketDesk") -> dict[str, Any]:
     items: list[dict[str, Any]] = []
 
     def add(i: str, ticket: dict, kind: str, by: str, at: int, text: str) -> None:
-        read = max(all_read, (watch.get(ticket["id"]) or {}).get("readAt") or 0, acted.get(ticket["id"], 0))
+        read = max(all_read, *((watch.get(i) or {}).get("readAt") or 0 for i in (ticket["id"], "*" + ticket["id"])), acted.get(ticket["id"], 0))
         items.append({"id": i, "ticket": ticket["id"], "no": ticket["no"], "title": ticket["title"], "project": ticket["project"], "kind": kind, "by": by, "at": at,
                       "text": text[:300], "unread": at > read})
 
@@ -75,6 +79,16 @@ def notices(desk: "TicketDesk") -> dict[str, Any]:
         for r in unique(t.rows("url", f"{where} AND {f('url', 'reportedAt')} >= {timestamp(since)}", roles)):
             if not same_user(r["reporter"], user):
                 add(f"new-{r['id']}", r, "CREATE", r["reporter"], r["reportedAt"] or 0, "新しいチケット")
+    told, problem = _told(desk, since)
+    known = {**{r["id"]: r for r in own}, **tickets}
+    known |= {r["id"]: r for r in unique(t.found("url", "id", [n["item"] for n in told if n["item"] not in known], roles))}
+    for n in told:
+        r = known.get(n["item"])
+        if r is not None and desk._seen(board, r):
+            if n["kind"] == TICKET_CREATE:  # (the same one a 管理者 has above)
+                add(f"new-{r['id']}", r, "CREATE", n["by"], n["at"] or 0, "新しいチケット")
+            else:
+                add(n["event"], r, "RULE", n["by"], n["at"] or 0, n["body"] or "自動化")
     for r in unique(t.rows("url", t.equals("url", "approval", "WAITING"), roles)):
         project = board.projects.get(r["project"])
         if project is not None and not finished(r) and rules.approver(
@@ -84,7 +98,17 @@ def notices(desk: "TicketDesk") -> dict[str, Any]:
         if same_user(r["assignee"], user) and not finished(r) and r["due"] and r["due"] < now + rules.DAY:
             add(f"due-{r['id']}-{r['due']}", r, "DUE", "", min(now, r["due"] - rules.DAY), "期限切れ" if r["due"] < now else f"期限: {rules.date_text(r['due'])}")
     items = sorted(unique(items), key=lambda n: -n["at"])[:MOST]
-    return {"items": items, "unread": sum(n["unread"] for n in items), "at": now}
+    return {"items": items, "unread": sum(n["unread"] for n in items), "at": now, **({"problem": problem} if problem else {})}
+
+
+def _told(desk: "TicketDesk", since: int) -> tuple[list[dict[str, Any]], str]:
+    """What 汎用通知 has for the person of tickets, and why it could not be read ("": it was, or there is none)."""
+    if desk.told is None:
+        return [], ""
+    try:
+        return desk.told.told(desk.user, desk.people().my_teams, [desk.group] if desk.developer else [], since, TICKET_ITEM), ""
+    except EsriError as error:
+        return [], f"通知の表の読み込みに失敗: {error}"
 
 
 def _notice(c: dict, user: str) -> tuple[str, str, int, str]:

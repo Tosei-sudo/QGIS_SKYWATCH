@@ -23,7 +23,10 @@ from .esri import EsriClient, EsriError, fit_value, quote
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_USERS by role.
-DEFAULT_USER_FIELDS = {"user": "USER_NAME", "team": "PRIMARY_TEAM", "recorder": "RECORDER_NAME", "teamId": "PRIMARY_TEAM_ID"}
+#: `email`: where 通知 are mailed; `noticeReadAt`: up to when they read 通知 of no feature's own (TBL_NOTICE). Written by hand or
+#: by the 通知, and not needed: a table without the two columns works as before.
+DEFAULT_USER_FIELDS = {"user": "USER_NAME", "team": "PRIMARY_TEAM", "recorder": "RECORDER_NAME", "teamId": "PRIMARY_TEAM_ID", "email": "EMAIL",
+                       "noticeReadAt": "NOTICE_READ_AT"}
 #: What a person's row holds besides their name.
 ITEMS = ("team", "recorder")
 #: More rows than this for one person is an error (they have one).

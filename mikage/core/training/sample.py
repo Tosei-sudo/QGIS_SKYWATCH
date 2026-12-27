@@ -590,6 +590,10 @@ def ticket_layers(user: str, with_features: bool) -> list[dict]:
             for i, (key, name) in enumerate(TICKET_LAYERS)]
 
 
+#: 汎用通知 (TBL_NOTICE, core/notice_table.py, 2026-12-28).
+NOTICE_FIELDS = {"NOTICE_ID": _DASHBOARD_ID, "EVENT_KEY": S, "NOTICE_KIND": {"type": S, "length": 32}, "TARGET_KIND": {"type": S, "length": 16},
+                 "TARGET_ID": S, "TITLE": {"type": S, "length": 500}, "BODY": {"type": S, "length": 2000}, "ITEM_KIND": {"type": S, "length": 32},
+                 "ITEM_ID": S, "SECURITY_LEVEL": {"type": S, "length": 64}, "SECURITY_CATEGORY": S, "ACTOR_USER": S, "NOTICED_AT": T, "MAILED_AT": T}
 #: The sample's project of tickets.
 FEEDBACK_PROJECT = "TP-FEEDBACK"
 #: 機能の使われ方 (TBL_FEATURE_USE, 2026-11-28): sums by day, person (a random id) and feature; no edit tracking attributes
@@ -972,6 +976,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 3, "name": "ダッシュボードの共通の指標", "fields": DASHBOARD_METRIC_FIELDS, "features": []},
             {"id": 4, "name": "ダッシュボードの編集中の人", "fields": DASHBOARD_EDITING_FIELDS, "features": []}]},
         {"name": "Tickets", "layers": ticket_layers(_user(), with_features)},
+        {"name": "Notices", "layers": [{"id": 0, "name": "通知", "fields": NOTICE_FIELDS, "features": []}]},
         {"name": "Usage", "layers": [{"id": 0, "name": "機能の使われ方", "fields": FEATURE_USE_FIELDS, "features": []}]},
         {"name": "Glossary", "layers": [{"id": 0, "name": "備考の単語集", "fields": GLOSSARY_FIELDS, "features": feats([
             {"attributes": {"TERM": t, "VARIANTS": v, "READING": r, "ROOT_KIND": k, "DESCRIPTION": d, "SORT_ORDER": o}}
@@ -1266,6 +1271,8 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
                "comments": "{rest}/Tickets/FeatureServer/3", "changes": "{rest}/Tickets/FeatureServer/4", "links": "{rest}/Tickets/FeatureServer/5",
                "watches": "{rest}/Tickets/FeatureServer/6", "works": "{rest}/Tickets/FeatureServer/7", "plans": "{rest}/Tickets/FeatureServer/8",
                "settings": "{rest}/Tickets/FeatureServer/9", "feedbackProject": "TP-FEEDBACK" }},
+  // 汎用通知（起票などを、管理者・チーム・開発者グループに知らせる。書かなければ、これまでの通知だけ）
+  "notices": "{rest}/Notices/FeatureServer/0",
   // 機能の使われ方（メニュー・ドックのボタンを使った回数を日・担当ごとに。利用者名は入れない）
   "featureUse": "{rest}/Usage/FeatureServer/0",
   // 備考の単語集（観測記録・不可範囲の備考に語の候補を出し、表記ゆれを知らせる）

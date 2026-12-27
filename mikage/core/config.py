@@ -71,6 +71,7 @@ from .named_areas import NamedAreaSettings, named_area_settings_of, settings_for
 from .buildings import BuildingSettings, building_settings_of
 from .organizations import OrgSettings, org_settings_of
 from .config_item import ConfigItem, config_item_of, config_item_problems
+from .notice_table import NoticeSettings, notices_settings_of
 from .roles import RoleGroups, role_group_problems, role_groups_of
 from .users import users_settings_of
 from .dashboard_comments import comments_settings_of
@@ -257,6 +258,7 @@ class PluginConfig:
     dashboard_editing: Optional[EsriSource] = None
     #: `tickets`: チケット管理's tables and 「不具合・要望の連絡」's project (core/tickets/tables.py); None: neither the tab nor the dock.
     tickets: Optional[TicketSettings] = None
+    notices: Optional[NoticeSettings] = None
     #: `dashboardMetrics`: the dashboards' 共通の指標 (core/dashboard_metrics.py); None: each dashboard has its own only.
     dashboard_metrics: Optional[EsriSource] = None
     #: `analysisPort`: the port of 統合データ分析's server on 127.0.0.1 (the same on every PC: its address, the dashboards' links).
@@ -474,6 +476,7 @@ SECTIONS = (
     Section("dashboardMetrics", "dashboard_metrics", metrics_settings_of),
     Section("dashboardEditing", "dashboard_editing", editing_settings_of),
     Section("tickets", "tickets", tickets_settings_of),
+    Section("notices", "notices", notices_settings_of),
     Section("analysisTables", "analysis_tables", analysis_tables_of),
     Section("preload", "preload", preload_of),
     Section("shapeReceiver", "shape_receiver", receiver_settings_of),

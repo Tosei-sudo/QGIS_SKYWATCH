@@ -249,6 +249,7 @@ dialog.publish > .foot .spacer { flex: 1; }
   "dashboardMetrics",
   "dashboardEditing",
   "tickets",
+  "notices",
   "analysisTables",
   "preload",
   "shapeReceiver",
@@ -908,7 +909,9 @@ dialog.publish > .foot .spacer { flex: 1; }
    "user": "USER_NAME",
    "team": "PRIMARY_TEAM",
    "recorder": "RECORDER_NAME",
-   "teamId": "PRIMARY_TEAM_ID"
+   "teamId": "PRIMARY_TEAM_ID",
+   "email": "EMAIL",
+   "noticeReadAt": "NOTICE_READ_AT"
   },
   "dashboards": {
    "id": "DASHBOARD_ID",
@@ -1107,6 +1110,22 @@ dialog.publish > .foot .spacer { flex: 1; }
     "order": "SORT_ORDER",
     "revision": "REVISION"
    }
+  },
+  "notices": {
+   "id": "NOTICE_ID",
+   "event": "EVENT_KEY",
+   "kind": "NOTICE_KIND",
+   "targetKind": "TARGET_KIND",
+   "target": "TARGET_ID",
+   "title": "TITLE",
+   "body": "BODY",
+   "itemKind": "ITEM_KIND",
+   "item": "ITEM_ID",
+   "securityLevel": "SECURITY_LEVEL",
+   "securityCategory": "SECURITY_CATEGORY",
+   "by": "ACTOR_USER",
+   "at": "NOTICED_AT",
+   "mailedAt": "MAILED_AT"
   },
   "dashboardMetrics": {
    "id": "METRIC_ID",
@@ -4303,6 +4322,8 @@ const SPEC = [
         T("feedbackProject", "「不具合・要望の連絡」のプロジェクトの ID", { ph: "TP-…", help: "ドック「不具合・要望の連絡」（全員に出る）から送ったものがチケットになるプロジェクト。統合データ分析のタブ「チケット」でプロジェクトを作り、その設定の「プロジェクト ID」をコピーする。なければドックは出ない" }),
         WHERE,
       ], { closed: true }) },
+    { key: "notices", label: "汎用通知", doc: "汎用通知notices", help: "起票などの出来事を、人・チーム・開発者グループあてに 1 行ずつ置く Esri の編集できるテーブル。書くのは MIKAGE で、「通知」ドックのタブ「チケット」と統合データ分析の「チケット」の通知に出る。30 日より古い行は「チケットの定期処理」が消す。書かなければ、これまでの通知だけ（起票はプロジェクトの管理者だけに届く）。",
+      field: SRC("notices", "通知のテーブル（編集可）", K.roles.notices, { edit: true, help: "TBL_NOTICE" }) },
     { key: "analysisTables", label: "そのほかの表（ビューなど）", doc: "そのほかの表ビューなど", help: "統合データ分析（ブラウザ）の SQL とダッシュボードで、MIKAGE の表のほかに読む表（読むだけ）。データベースのビューを公開したサービスの URL（…/FeatureServer）なら中のレイヤーと表をすべて、…/FeatureServer/3 ならそれだけ。SQL での名前はサービスでのレイヤーの名前（所有者「MIKAGE.」は外す）。",
       field: I("analysisTables", "表", [URL_("サービス（…/FeatureServer・…/MapServer）かレイヤー（…/FeatureServer/3）", "https://gis.example/server/rest/services/MIKAGE_DASHBOARD/FeatureServer", "http"),
         T("name", "SQL での名前", { ph: "VW_OBS_RECORD", help: "レイヤーの URL のときだけ（省略はサービスでのレイヤーの名前）" }), T("label", "題", { help: "表の一覧に出す題（省略はサービスの名前）" }), WHERE],
@@ -4361,6 +4382,7 @@ const DOC_FILES = {
   "座標地名へ移動": "docs/features/map.md",
   "担当と使える機能rolegroups": "docs/features/screen.md",
   "利用者の表users": "docs/features/screen.md",
+  "汎用通知notices": "docs/features/tickets.md",
   "撮像計画": "docs/features/plan.md",
   "文章の手伝い小さな生成-aitextassist": "docs/features/observations.md",
   "新規スクラッチレイヤーテンプレート": "docs/features/map.md",
