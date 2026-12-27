@@ -13,7 +13,7 @@
 | --- | --- |
 | 全員 | プロジェクトを作る（作った人が最初の管理者）。見えるチケットを読む・コメントする・ウォッチする。自分の検索を保存する |
 | 作れる人（プロジェクトごとに全員かチーム） | チケットを作る。「不具合・要望の連絡」ドックからは、`feedbackProject` のプロジェクトに全員が送れる |
-| 報告した本人 | 自分のチケットの題名・内容・影響・添付を直す（完了まで） |
+| 報告した本人 | 自分のチケットの題名・内容・影響・機密区分・添付を直す（完了まで） |
 | 進める人（プロジェクトごとに全員かチーム）・管理者・担当の本人 | 状態・担当・優先度・期限・計画などを変える。つながり・作業時間を足す |
 | 管理者 | プロジェクトの設定・状態・種類・部品・目標の時間・自動化などを変える。コメントを消す |
 | 開発者グループ | どのプロジェクトも管理者と同じ（管理者がいなくなったときのため） |
@@ -21,8 +21,28 @@
 - チームは今ある「チーム」（`TBL_REQUEST_GROUP`）を `TEAM_ID` で持つ。選んだチームの下のチームの人も入る
 - 「見られる人」を絞ったプロジェクトは、進める人と、報告した本人・担当・ウォッチしている人にだけ出す。画面で隠すだけで、ArcGIS のサービスに直接つなぐと読める。統合データ分析の「SQL・地図」「ダッシュボード」でもチケットの表（ウォッチと設定を除く 8 表）を読める
 - 状態の名前と並びはプロジェクトごと。どの状態も区分（`TODO` 未着手・`DOING` 進行中・`DONE` 完了）を 1 つ持ち、プロジェクトをまたぐ集計・期限切れ・目標の時間は区分で決まる
+- 機密区分は[下](#機密区分)
 - 番号 `TKT-000001` は全プロジェクトの通し。別のプロジェクトへ移しても変わらない
 - 同時に直したとき: 重ならない項目はどちらも残す。同じ項目を別の値にしたときは書かずに、相手の値を見せて選んでもらう（`conflict`）
+
+## 機密区分
+
+設定ファイルに `classification` があるとき、チケット 1 件ごとに[機密区分](../admin/operations.md#1-件ごとの機密区分)（レベルと情報の種類）を持つ（2026-12-27、tsudo「チケット、機密区分対応してる？」→「1 件ごとに付けて明日載せる」）。中の値は `Row.level`（`レベル//種類,種類` の文。`""` は表 `TBL_TICKET` の区分のまま）、表では `SECURITY_LEVEL`・`SECURITY_CATEGORY` の 2 列。
+
+- 登録する人・報告した本人（完了まで）・進める人が選ぶ。**下限**は、表の区分・親チケットの区分・添付のファイル名の印（`【極秘・営業】画面.png`）を重ねたもの。下限より下を選ぶと下限になり、`note` で伝える
+- 添付を付けると、その印の区分までチケットが上がる（変更の記録に「添付の区分」）。QGIS の画面のキャプチャは、撮ったときの画面の区分。添付を消しても下がらない（人が下げる）
+- 親チケットの区分を後から上げても、前からあるサブチケットは変わらない。次にサブチケットの区分か親を変えたときに合わせる
+- コメントと本文の中身からは決めない
+
+**プロジェクトごとの上限**（tsudo「プロジェクトごとに最大の機密区分を入れましょう」）: `Project.maxLevel`（レベルの符号か名前。`""` は上限なし。表では `SECURITY_LEVEL_MAX`）。プロジェクトの設定で管理者が決める。
+
+- 上限を超えるチケットは登録・変更できない。ほかのプロジェクトから移すこともできない。上限を超える印の付いた添付とキャプチャは送る前に断る。理由の文が返る
+- 上限は**レベルだけ**で決まる。情報の種類は問わない
+- 上限を超えるチケットがすでにあるときは、その上限にできない（件数と番号を返す）。先にチケットの区分を下げるか、ほかのプロジェクトへ移す
+- 表の区分より低い上限は、表の区分になる（どのチケットも表の区分より下にならないため）
+- 上限の区分が設定ファイルの一覧から消えたときは、上限を選び直すまで登録と、区分を上げる変更ができない
+
+印と記録だけで、閲覧は止めない。印は[運用](../admin/operations.md#1-件ごとの機密区分)のとおり、CSV・添付の保存・修正の依頼文・リリースノートに付く。
 
 ## 窓口（`mikage/input/tickets/…`）
 
@@ -37,7 +57,7 @@
 | POST `bulk` | `{ ids, set, addLabels?, removeLabels?, note? }`（500 件まで） | `{ rows: Row[], refused: [{ id, no, why }], wrote }` |
 | POST `comment` | `{ newId, ticket, body, files?: number[] }`（本文の `@ユーザー名` が指名） | `{ comment: Comment, wrote }` |
 | POST `comment_edit` / `comment_delete` | `{ id, body }` / `{ id }` | `{ wrote }` |
-| POST `attach` | `{ ticket, name, type, data }`（`data` は base64。1 ファイル 10 MB まで） | `{ file: File, wrote }` |
+| POST `attach` | `{ ticket, name, type, data, level? }`（`data` は base64。1 ファイル 10 MB まで。`level`: 中身の[機密区分](#機密区分)が分かるとき） | `{ file: File, wrote }` |
 | GET `file?ticket=&id=` | | `{ name, type, data }`（base64） |
 | POST `detach` | `{ ticket, id }` | `{ wrote }` |
 | POST `link` | `{ newId, ticket, type, to? , item?: { kind, id, name } }`（`to` は `TK-…` か番号） | `{ wrote }` |
@@ -55,8 +75,8 @@
 | GET `search?q=` | 語（空白で区切るとすべて含む） | `{ hits: [{ id, where: "title" \| "body" \| "comment", text }], rows: Row[] }`（番号・題名・内容・コメントから。200 件まで） |
 | GET `report?project=&from=&to=` | `project` なしは見られる全部 | `Report`（下） |
 | GET `burndown?plan=` | 計画の ID | `{ days: [{ at, open, ideal, hours }], total, done }` |
-| GET `brief?ticket=` | | `{ name, text }`（修正の依頼文。Markdown） |
-| GET `release_notes?plan=` | | `{ name, text }`（リリースに入った完了のチケットを種類ごとに。Markdown） |
+| GET `brief?ticket=` | | `{ name, text, level }`（修正の依頼文。Markdown。`level` は中に出るチケットの機密区分のうちいちばん高いもの） |
+| GET `release_notes?plan=` | | `{ name, text, level }`（リリースに入った完了のチケットを種類ごとに。Markdown。`level` は同じ） |
 | POST `tick` | `{}` | `{ made, changed }`（繰り返しと、時間で動く自動化。ページは開いたときと 10 分ごとに呼ぶ。QGIS も 30 分ごとに呼ぶ） |
 
 ```ts
@@ -67,10 +87,12 @@ type Home = {
   projects: Project[]; options: Option[]; plans: Plan[]; settings: Setting[];
   templates: { id: "DEV" | "WORK" | "AI" | "EMPTY"; name: string; about: string; options: Option[] }[];
   feedbackProject: string; attachments: boolean; fileMax: number;
+  levels: boolean; maxLevels: boolean;                   // チケットの機密区分・プロジェクトの上限を使えるか（設定の classification と表の列）
 };
 type Project = {
   id: string; name: string; description: string; color: string; template: string; owner: string; managers: string[];
   createAll: boolean; createTeams: string[]; workAll: boolean; workTeams: string[]; viewMode: "ALL" | "MEMBERS";
+  maxLevel: string;                                      // 機密区分の上限（"" はなし）
   archived: boolean; order: number; revision: number; can: { create: boolean; work: boolean; manage: boolean };
 };
 type Option = {
@@ -86,6 +108,7 @@ type Row = {
   responseDue: number | null; respondedAt: number | null; resolveDue: number | null; closedAt: number | null; pausedAt: number | null;
   approval: "" | "NEEDED" | "WAITING" | "APPROVED" | "RETURNED"; errorCode: string; sameCount: number;
   custom: { [項目の ID: string]: unknown }; activityAt: number; revision: number;
+  level: string;                                           // 機密区分（"" は表の区分のまま）
   unread: boolean; watching: boolean; blocked: boolean;    // blocked: 先に終わらせるチケットが未完了
   blockedBy: string[];                                     // 先に終わらせるチケットの ID（完了したものも。見られないものは除く）
 };
@@ -119,7 +142,7 @@ type Report = {
 };
 ```
 
-`set` に書ける項目: `title`・`body`・`kind`・`state`・`priority`・`impact`・`assignee`・`part`・`labels`（配列）・`start`・`due`・`foundVersion`・`fixedVersion`・`parent`・`sprint`・`release`・`estimate`・`rank`・`project`（移す）・`custom`（変える項目だけの `{ID: 値}`）・`context`・`errorCode`・`errorKey`（新しいときだけ）。空にするのは `null` か `""`。`rank` は小さいほど上で、間に入れるときは前後の平均を送る。開始 `start` はその日の 0:00:00、期限 `due` はその日の 23:59:59（ページの「時刻の表示」の時間帯。計画の `start`・`end` も同じ）で、期限切れは `due < 今`。
+`set` に書ける項目: `title`・`body`・`kind`・`state`・`priority`・`impact`・`assignee`・`part`・`labels`（配列）・`start`・`due`・`foundVersion`・`fixedVersion`・`parent`・`sprint`・`release`・`estimate`・`rank`・`level`・`project`（移す）・`custom`（変える項目だけの `{ID: 値}`）・`context`・`errorCode`・`errorKey`（新しいときだけ）。空にするのは `null` か `""`。`rank` は小さいほど上で、間に入れるときは前後の平均を送る。開始 `start` はその日の 0:00:00、期限 `due` はその日の 23:59:59（ページの「時刻の表示」の時間帯。計画の `start`・`end` も同じ）で、期限切れは `due < 今`。
 
 ページは、`mikage/config` の答えの `tickets`（設定ファイルに `tickets` があるとき true）でタブを出すかを決める。
 
@@ -141,11 +164,11 @@ type Report = {
 ## 「不具合・要望の連絡」ドック
 
 - 全員に出る（担当に関係なく。メニューの「使い方（ヘルプ）…」の上と、どの担当のツールバーにも）。`tickets` と `feedbackProject` が設定にあるときだけ。練習モードと練習版では出さない（練習の表に書いても、だれにも届かないため）
-- 種類（プロジェクトの種類）・題名・内容・影響・添付（画面のキャプチャ・ファイル・内容の欄への貼り付け）を入れて送ると、`feedbackProject` のプロジェクトのチケットになる。バージョン・開いている画像の ID・監査ログの直前の操作（今の QGIS の分だけ）を付ける。どれも送る前に「中身を表示」で見え、チェックで外せる
+- 種類（プロジェクトの種類）・題名・内容・影響・機密区分（`classification` があるとき。付けるキャプチャとファイルの区分まで自動で上がる。プロジェクトの上限より上は出さない）・添付（画面のキャプチャ・ファイル・内容の欄への貼り付け）を入れて送ると、`feedbackProject` のプロジェクトのチケットになる。バージョン・開いている画像の ID・監査ログの直前の操作（今の QGIS の分だけ）を付ける。どれも送る前に「中身を表示」で見え、チェックで外せる
 - 題名を入れると、似た題名の終わっていないチケットを出す。同じ報告があれば「自分も同じ」
-- 画面のキャプチャは、エラーの「報告…」からのときだけ最初から付ける（ドックを開く前の QGIS の画面）。ファイルの名前の先頭は画面の機密区分
+- 画面のキャプチャは、エラーの「報告…」からのときだけ最初から付ける（ドックを開く前の QGIS の画面）。ファイルの名前の先頭は画面の機密区分。プロジェクトの上限を超えるときは付けず、理由をフォームに出す
 - 送信に失敗したときは内容が残り、もう一度「送信」で同じチケットになる（`newId` が同じ）。チケットができて添付だけ失敗したときは「添付を再送」
-- 下の「自分の報告」に、自分が送った連絡と「自分も同じ」を押したものの状態。未読は太字。押すと内容・返信・状態の変化が開き、返信（ファイルも）を書ける。ドックを開いている間は 5 分ごとに読み直す
+- 下の「自分の報告」に、自分が送った連絡と「自分も同じ」を押したものの状態。表の区分より高いものは題名の頭に印。未読は太字。押すと内容・返信・状態の変化が開き、返信（ファイルも）を書ける。ドックを開いている間は 5 分ごとに読み直す
 - 表の公開がまだのとき・送り先のプロジェクトがないときは、ドックの中に理由を出すだけで、ほかの機能は止めない
 
 ### エラーの「報告…」

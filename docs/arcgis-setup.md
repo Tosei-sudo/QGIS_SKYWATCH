@@ -713,7 +713,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 
 機密区分（[運用](admin/operations.md#1-件ごとの機密区分)）を 1 件ごとに付けるための列 `SECURITY_LEVEL`（`Text` 64、2026-12-23 に追加）と、[情報の種類](admin/operations.md#レベルと情報の種類)の列 `SECURITY_CATEGORY`（`Text` 255、2026-12-24 に追加）は、プラグインを新しくして `create_tables.py` をもう一度実行すると、次の 8 つの表に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、それぞれに「フィールドの追加」で名前 `SECURITY_LEVEL`・エイリアス「機密区分」・型「Text」・長さ 64・NULL を許可と、名前 `SECURITY_CATEGORY`・エイリアス「情報の種類」・型「Text」・長さ 255・NULL を許可。
 
-`TBL_IMAGE_CATALOG`・`TBL_OBSERVATION`・`TBL_OBSERVATION_AREA`・`TBL_REFERENCE_INFO`・`TBL_ALERT_LOG`・`TBL_HANDOVER_MEMO`・`TBL_EVENT_LINK`・`TBL_SATELLITE`
+`TBL_IMAGE_CATALOG`・`TBL_OBSERVATION`・`TBL_OBSERVATION_AREA`・`TBL_REFERENCE_INFO`・`TBL_ALERT_LOG`・`TBL_HANDOVER_MEMO`・`TBL_EVENT_LINK`・`TBL_SATELLITE`・`TBL_TICKET`（プロジェクトの上限 `SECURITY_LEVEL_MAX` は `TBL_TICKET_PROJECT`。チケット管理の表と一緒に作られる）
 
 - 前からある行は空のままでよい（表の区分と同じ）。列を足すまでは、MIKAGE はすべて表の区分で扱う（観測記録と参考情報の「機密区分」の欄は出ない。`SECURITY_CATEGORY` だけないときは「情報の種類」の欄だけ出ない）
 - 画像カタログに連携元の区分を入れるのは、画像を登録する側の処理。値は設定ファイルの `classification.levels` の `code`（[符号](admin/operations.md#区分の符号と日本語英語の名前)。書いていなければ `name`）と同じ文字にする（全角・半角の違いは同じとみなす）。情報の種類は `categories` の `code` を `,` で区切る（`B,T`）。決まりのちがう外部のカタログは、列を足さずに、設定ファイルの `imageCatalogs` の `securityLevel` の[対比表](admin/operations.md#外部の画像カタログの対比表)で振り分ける。MIKAGE は画像カタログに書かない

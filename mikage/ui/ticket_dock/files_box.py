@@ -7,7 +7,7 @@ from __future__ import annotations
 import mimetypes
 import os
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QMimeData, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QGuiApplication, QImage, QPixmap
@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import (
     QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget,
 )
 
-from ...core import errors
+from ...core import classification, errors
 from ...qgis_io.tickets_io import image_bytes, write_file
 from ..docks import plain_label, plain_tip
 from ..fit import fit_text
@@ -31,6 +31,13 @@ class Attached:
     name: str
     type: str
     data: bytes
+    #: The 機密区分 of what it shows (QGIS's window), beside the mark its name may have.
+    level: str = ""
+
+    def marked(self) -> str:
+        """Its 機密区分: what is known of it, else what the mark before its name says ("": neither)."""
+        mark = classification.current().of_mark(self.name)
+        return self.level or (mark.value if mark is not None else "")
 
 
 def size_text(n: int) -> str:
@@ -73,6 +80,8 @@ class FilesBox(QWidget):
         self.items: list[Attached] = []
         #: The largest file taken (Home.fileMax), bytes.
         self.most = 10 * MB
+        #: Why a file may not go with it ("": it may): its 機密区分 above the project's.
+        self.over: Callable[[Attached], str] = lambda _item: ""
         self.row = FlowLayout(self)
         self.row.setContentsMargins(0, 0, 0, 0)
         self._pasted = 0
@@ -135,6 +144,10 @@ class FilesBox(QWidget):
         if not item.data:
             self.refused.emit(tr("{n} は中身が空").format(n=item.name))
             return False
+        why = self.over(item)
+        if why:
+            self.refused.emit(why)
+            return False
         self.items.append(item)
         self._draw()
         self.changed.emit()
@@ -175,24 +188,27 @@ def is_picture(kind: str, name: str = "") -> bool:
     return kind.startswith("image/") or os.path.splitext(name)[1].lower() in (".png", ".jpg", ".jpeg", ".gif", ".bmp")
 
 
-def show_file(parent: QWidget, name: str, kind: str, data: bytes) -> Optional[QDialog]:
-    """A picture shown in a window of its own (saved from there); any other file: where to save it is asked."""
+def show_file(parent: QWidget, name: str, kind: str, data: bytes, level: str = "") -> Optional[QDialog]:
+    """A picture shown in a window of its own (saved from there); any other file: where to save it is asked. `level`: its ticket's 機密区分."""
     picture = QPixmap()
     if not is_picture(kind, name) or not picture.loadFromData(data):
-        save_as(parent, name, data)
+        save_as(parent, name, data, level)
         return None
-    dialog = PictureDialog(name, picture, data, parent.window())
+    dialog = PictureDialog(name, picture, data, parent.window(), level)
     dialog.open()
     return dialog
 
 
-def save_as(parent: QWidget, name: str, data: bytes) -> str:
-    """The file saved where the person chooses ("" given up); why it could not is told in a box."""
-    path, _kind = QFileDialog.getSaveFileName(parent, tr("ファイルを保存"), os.path.join(os.path.expanduser("~"), os.path.basename(name)))
+def save_as(parent: QWidget, name: str, data: bytes, level: str = "") -> str:
+    """The file saved where the person chooses ("" given up), marked with its ticket's 機密区分; why it could not is told in a box."""
+    named = os.path.basename(name)
+    if classification.current().of_mark(named) is None:
+        named = classification.file_name(named, classification.of_items("ticket-file", [level]))
+    path, _kind = QFileDialog.getSaveFileName(parent, tr("ファイルを保存"), os.path.join(os.path.expanduser("~"), named))
     if not path:
         return ""
     try:
-        write_file(path, data)
+        write_file(path, data, level)
     except OSError as error:
         from qgis.PyQt.QtWidgets import QMessageBox
 
@@ -204,7 +220,7 @@ def save_as(parent: QWidget, name: str, data: bytes) -> str:
 class PictureDialog(QDialog):
     """A picture as large as the screen lets it (never enlarged), scrolled to its other parts at 原寸."""
 
-    def __init__(self, name: str, picture: QPixmap, data: bytes, parent: Optional[QWidget] = None):
+    def __init__(self, name: str, picture: QPixmap, data: bytes, parent: Optional[QWidget] = None, level: str = ""):
         super().__init__(parent)
         fit_text(self)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -224,7 +240,7 @@ class PictureDialog(QDialog):
         self.whole.setCheckable(True)
         self.whole.toggled.connect(lambda _on: self._draw())
         save = buttons.addButton(tr("保存…"), QDialogButtonBox.ButtonRole.ActionRole)
-        save.clicked.connect(lambda _on=False: save_as(self, self.name, self.data))
+        save.clicked.connect(lambda _on=False: save_as(self, self.name, self.data, level))
         v.addWidget(buttons)
         screen = QGuiApplication.primaryScreen()
         room = screen.availableGeometry().size() if screen is not None else picture.size()

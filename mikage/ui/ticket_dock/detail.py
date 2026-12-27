@@ -17,7 +17,7 @@ from ..docks import plain_label, plain_tip
 from ..emphasis import STRONG, emphasize
 from ..flow_layout import FlowLayout
 from .files_box import FilesBox, PasteText, TextDialog, shorten, size_text
-from .look import IMPACTS, link_button, set_badge, set_ground, tr
+from .look import IMPACTS, link_button, set_badge, set_ground, set_level, tr
 
 #: The longest answer (BODY of a comment).
 ANSWER_MOST = 9_000
@@ -77,6 +77,9 @@ class TicketView(QWidget):
         top.addWidget(self.number)
         self.state = QLabel()
         top.addWidget(self.state)
+        self.level = plain_label(QLabel())
+        self.level.hide()
+        top.addWidget(self.level)
         top.addStretch(1)
         self.browser_button = QPushButton(tr("ブラウザで開く"))
         self.browser_button.setToolTip(tr("統合データ分析の「チケット」で開く"))
@@ -151,6 +154,7 @@ class TicketView(QWidget):
         self.title.setText((row or {}).get("title") or "")
         self.facts.setText(tr("読み込み中…"))
         self.state.hide()
+        self.level.hide()
         self.browser_button.setEnabled(False)
         for part in (self.answer, self.files, self.answer_button):
             part.setEnabled(False)
@@ -163,6 +167,7 @@ class TicketView(QWidget):
         self.number.setText(ticket.get("no") or ticket["id"])
         state = option_of(ticket.get("state") or "")
         set_badge(self.state, state.get("name") or "", state.get("color") or "gray")
+        set_level(self.level, ticket.get("level") or "")
         self.title.setText(ticket.get("title") or "")
         impact = dict(IMPACTS).get(ticket.get("impact") or "")
         facts = [option_of(ticket.get("kind") or "").get("name") or "", tr(impact) if impact else "",

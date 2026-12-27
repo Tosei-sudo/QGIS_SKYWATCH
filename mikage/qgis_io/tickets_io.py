@@ -74,8 +74,8 @@ def operations() -> list[str]:
     return last_operations(log.folder, session=log.session) if log is not None and log.settings.enabled else []
 
 
-def picture_of(window: QWidget) -> Optional[tuple[str, str, bytes]]:
-    """QGIS's window as it is now: (the file's name, with the screen's 機密区分 before it, its type, its bytes)."""
+def picture_of(window: QWidget) -> Optional[tuple[str, str, bytes, str]]:
+    """QGIS's window as it is now: (the file's name, with the screen's 機密区分 before it, its type, its bytes, that 区分)."""
     pixmap = window.grab()
     if pixmap.isNull():
         return None
@@ -83,7 +83,8 @@ def picture_of(window: QWidget) -> Optional[tuple[str, str, bytes]]:
     kind, data = "png", _bytes(pixmap, "PNG", -1)
     if len(data) > PNG_BYTES:
         kind, data = "jpg", _bytes(pixmap, "JPEG", JPEG_QUALITY)
-    return classification.file_name(f"{name}.{kind}", classification.screen()), "image/png" if kind == "png" else "image/jpeg", data
+    level = classification.screen()
+    return classification.file_name(f"{name}.{kind}", level), "image/png" if kind == "png" else "image/jpeg", data, level.value if level is not None else ""
 
 
 def image_bytes(image) -> bytes:
@@ -100,8 +101,8 @@ def _bytes(picture, kind: str, quality: int) -> bytes:
     return bytes(data)
 
 
-def write_file(path: str, data: bytes) -> None:
-    """A ticket's file saved where the person chose, told to 監査ログ."""
+def write_file(path: str, data: bytes, level: str = "") -> None:
+    """A ticket's file saved where the person chose, told to 監査ログ (`level`: its ticket's 機密区分)."""
     with open(path, "wb") as f:
         f.write(data)
-    audit.record("export", "ticket-file", os.path.basename(path), file=path, detail=classification.detail(classification.of("ticket-file")))
+    audit.record("export", "ticket-file", os.path.basename(path), file=path, detail=classification.detail(classification.of_items("ticket-file", [level])))

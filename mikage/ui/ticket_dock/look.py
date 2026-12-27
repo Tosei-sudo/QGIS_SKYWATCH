@@ -7,7 +7,10 @@ from qgis.PyQt.QtCore import QCoreApplication, QRectF, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFont, QPainter
 from qgis.PyQt.QtWidgets import QButtonGroup, QLabel, QStyle, QStyledItemDelegate, QToolButton, QWidget
 
+from ...core import classification
+from ...core.tickets.api import TICKET
 from .. import theme
+from ..docks import plain_tip
 from ..flow_layout import FlowLayout
 from ..form_section import KIND_HUE, ChipButton
 
@@ -73,6 +76,18 @@ def set_badge(label: QLabel, text: str, colour: str) -> QLabel:
     label.setText(text)
     label.setVisible(bool(text))
     theme.tint(label, f"QLabel {{ background: {fill.name()}; color: {ink.name()}; border-radius: 4px; padding: 2px 8px; font-weight: bold; }}", badge=True)
+    return label
+
+
+def set_level(label: QLabel, value: str) -> QLabel:
+    """A label as a ticket's 機密区分 (its own, else its table's) in the settings' colour; hidden without one to show."""
+    level = classification.current().of_item(TICKET, value)
+    shown = level is not None and level.shown
+    label.setVisible(shown)
+    if shown:
+        label.setText(level.name)
+        label.setToolTip(plain_tip(f"{tr('機密区分')}: {level.line}"))
+        theme.tint(label, f"QLabel {{ background: {level.color}; color: {level.ink}; border-radius: 4px; padding: 2px 8px; font-weight: bold; }}", badge=True)
     return label
 
 

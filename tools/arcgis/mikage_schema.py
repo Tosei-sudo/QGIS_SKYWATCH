@@ -1051,6 +1051,7 @@ TABLES = (
         F("VIEW_MODE", "見られる人", "TEXT", 16, "viewMode"),
         F("MANAGER_USERS", "管理者", "TEXT", 4000, "managers"),
         F("OWNER_USER", "作成者", "TEXT", 255, "owner"),
+        F("SECURITY_LEVEL_MAX", "機密区分の上限", "TEXT", 64, "maxLevel"),
         F("ARCHIVED", "終了", "SHORT", None, "archived"),
         F("SORT_ORDER", "順番", "LONG", None, "order"),
         F("REVISION", "版", "LONG", None, "revision"),
@@ -1107,6 +1108,8 @@ TABLES = (
         F("CUSTOM_VALUES", "独自の項目", "TEXT", 20000, "custom"),
         F("ACTIVITY_AT", "最後の動き", "DATE", None, "activityAt"),
         F("REVISION", "版", "LONG", None, "revision"),
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
+        F("SECURITY_CATEGORY", "情報の種類", "TEXT", 255, "securityCategory"),
     )),
     Table("TBL_TICKET_COMMENT", "チケットのコメント", None, writable=True, setting="tickets.comments", fields=(
         F("COMMENT_ID", "コメントID", "TEXT", 64, "id"),
