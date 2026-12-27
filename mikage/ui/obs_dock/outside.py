@@ -33,7 +33,7 @@ class OutsidePart:
 
     def form_open(self) -> bool:
         """Whether the record form is open (a new record, one changed, a thing carried over)."""
-        return self.pending is not None
+        return self.form_part.pending is not None
 
     def measured_on_map(self, lon: float, lat: float, length: float, heading: float, width: Optional[float] = None,
                         ring: Optional[Sequence[Sequence[float]]] = None, either_way: bool = False) -> str:
@@ -47,71 +47,72 @@ class OutsidePart:
         if self.book is None or self.book.current is None:
             self.say(NO_IMAGE)
             return ""
-        if self.area_mode:
+        if self.map_input_part.area_mode:
             self.say(self.tr("不可範囲の入力中（Esc で取消してから）"))
             return ""
         if self.many.mode:
-            self.set_many_mode("")
+            self.modes_part.set_many_mode("")
         if not self.active:
-            self.set_active(True, quiet=True)
+            self.modes_part.set_active(True, quiet=True)
             if not self.active:
                 return ""
-        if not self.owns(self.book.current, lambda: None):
+        if not self.ownership_part.owns(self.book.current, lambda: None):
             return ""
         measure = Measure(lon, lat, length, heading % 360, width if width and width > 0 else None)
         polygon = self._ring_pixels(ring) if ring else None
-        if self.pending is not None and polygon is not None and self._form_inside(polygon):
+        if self.form_part.pending is not None and polygon is not None and self._form_inside(polygon):
             return self._measure_again(measure, either_way)
-        if self.measuring or self.rear is not None:
-            self._clear_points()
+        if self.map_input_part.measuring or self.map_input_part.rear is not None:
+            self.modes_part.clear_points()
         inside = self._marks_inside(polygon) if polygon is not None else []
         ghosts = [m for m in inside if m.role == "ghost"]
         records = [m for m in inside if m.role == "obs"]
+        images = self.images_part
         if len(ghosts) == 1 and not records:
             c = next((x for x in self.book.carried() if x.source.id == ghosts[0].key), None)
             if c is not None:
-                if not (self._form_holds(source=c.source) or self._let_form_go(self.tr("「{n}」を開く").format(n=self._named(c.source)))):
+                if not (images.form_holds(source=c.source) or images.let_form_go(self.tr("「{n}」を開く").format(n=images.named(c.source)))):
                     return ""
                 if either_way:
                     measure = replace(measure, heading=toward(measure.heading, c.source.heading))
-                self.open_form(c.source.lon, c.source.lat, source=c.source)
-                self._measured(measure)
-                self.show_row(f"c:{c.source.object_id}")
+                self.form_part.open_form(c.source.lon, c.source.lat, source=c.source)
+                self.map_input_part.measured(measure)
+                self.table_part.show_row(f"c:{c.source.object_id}")
                 return "carried"
         if len(records) == 1 and not ghosts:
             record = self.book.record(records[0].key)
             if record is not None:
-                if not (self._form_holds(editing=record) or self._let_form_go(self.tr("「{n}」を開く").format(n=self._named(record)))):
+                if not (images.form_holds(editing=record) or images.let_form_go(self.tr("「{n}」を開く").format(n=images.named(record)))):
                     return ""
                 if either_way:
                     measure = replace(measure, heading=toward(measure.heading, record.heading))
-                self.open_form(record.lon, record.lat, editing=record)
-                self._measured(measure)
-                self.show_row(f"o:{record.id}")
+                self.form_part.open_form(record.lon, record.lat, editing=record)
+                self.map_input_part.measured(measure)
+                self.table_part.show_row(f"o:{record.id}")
                 return "changed"
-        if not self._let_form_go(self.tr("別の場所に記録する")):
+        if not self.images_part.let_form_go(self.tr("別の場所に記録する")):
             return ""
-        self.open_form(lon, lat)
-        self._measured(measure)
+        self.form_part.open_form(lon, lat)
+        self.map_input_part.measured(measure)
         return "new"
 
     def click_on_map(self, lon: float, lat: float) -> None:
         """地図の 1 点（WGS84）をマウスのクリックと同じに扱う（記録・白抜きの印を開く、新しい記録など）。クリック記録が止まっていれば始める。"""
         if self.book is None:
             return
-        if not self.active and not self.area_mode:
-            self.set_active(True, quiet=True)
+        if not self.active and not self.map_input_part.area_mode:
+            self.modes_part.set_active(True, quiet=True)
             if not self.active:
                 return
         at = self.overlay.to_pixel(lon, lat)
         mark = (self.overlay.hit(at.x(), at.y()) or self.overlay.hit(at.x(), at.y(), ("ai",)) or
                 self.overlay.hit(at.x(), at.y(), ("slot",), keyed=True) or self._mark_near(at))
-        self.map_clicked(lon, lat, mark)
+        self.map_input_part.map_clicked(lon, lat, mark)
 
     def _mark_near(self, at: QPointF, tolerance: float = 8):
         """The record or thing carried over drawn nearest a pixel (the map not painted yet: as ObservationTool's hit)."""
         best, best_d = None, tolerance
-        for mark in self.scene().marks:
+        for mark in self.overlay_part.scene().marks:
             if mark.role in ("obs", "ghost", "ai") and mark.key:
                 p = self.overlay.to_pixel(mark.lon, mark.lat)
                 d = math.hypot(p.x() - at.x(), p.y() - at.y())
@@ -121,19 +122,19 @@ class OutsidePart:
 
     def flip_heading(self) -> bool:
         """開いているフォームの向きを 180° 回す（地図の測った形の前端もいっしょに）。向きがなければ False。"""
-        if self.pending is None:
+        if self.form_part.pending is None:
             return False
         try:
-            heading = float(self.heading_input.text().replace(",", "."))
+            heading = float(self.form_part.heading_input.text().replace(",", "."))
         except ValueError:
             return False
         heading = (heading + 180) % 360
-        self.heading_input.setText(f"{heading:.1f}")
-        if self.form_measure is not None:
-            self.form_measure = replace(self.form_measure, heading=heading)
-        self._render_candidates()
+        self.form_part.heading_input.setText(f"{heading:.1f}")
+        if self.form_part.form_measure is not None:
+            self.form_part.form_measure = replace(self.form_part.form_measure, heading=heading)
+        self.form_part.render_candidates()
         self.say(self.tr("向きを反転（{h}°）").format(h=f"{heading:.0f}"))
-        self.draw()
+        self.overlay_part.draw()
         return True
 
     def written_outside(self, part: str, image_ids: Sequence[str]) -> None:
@@ -150,10 +151,10 @@ class OutsidePart:
             for image_id in ids:
                 self.assignment_bar.reload_image(image_id)
         elif part == "check":
-            dialog = getattr(self, "_reviews_dialog", None)
+            dialog = getattr(self.records_part, "reviews_dialog", None)
             if dialog is not None and dialog.isVisible():
                 dialog.reload()
-            self.render()
+            self.view_part.render()
         elif part == "alert":
             # 通報 (ids: the records reported): shown 通報済み, as after 「通報文の作成…」.
             self.mark_reported(set(ids))
@@ -164,7 +165,7 @@ class OutsidePart:
     def _marks_inside(self, polygon: QPolygonF) -> list:
         """The records and things carried over drawn inside a ring on the screen (each once)."""
         seen, out = set(), []
-        for mark in self.scene().marks:
+        for mark in self.overlay_part.scene().marks:
             if mark.role not in ("obs", "ghost") or not mark.key or (mark.role, mark.key) in seen:
                 continue
             if polygon.containsPoint(self.overlay.to_pixel(mark.lon, mark.lat), Qt.FillRule.OddEvenFill):
@@ -174,7 +175,7 @@ class OutsidePart:
 
     def _form_inside(self, polygon: QPolygonF) -> bool:
         """Whether the open form's place (or its mark) lies inside a ring on the screen."""
-        lon, lat, editing, source = self.pending
+        lon, lat, editing, source = self.form_part.pending
         at = self.overlay.to_pixel(lon, lat)
         if polygon.containsPoint(QPointF(at.x(), at.y()), Qt.FillRule.OddEvenFill):
             return True
@@ -184,11 +185,11 @@ class OutsidePart:
     def _measure_again(self, measure: Measure, either_way: bool) -> str:
         """The open form measured again: its heading kept the way it was (`either_way`), the values put in the form."""
         if either_way:
-            _lon, _lat, editing, source = self.pending
+            _lon, _lat, editing, source = self.form_part.pending
             known = editing or source
-            before = self.form_measure.heading if self.form_measure is not None else known.heading if known is not None else None
+            before = self.form_part.form_measure.heading if self.form_part.form_measure is not None else known.heading if known is not None else None
             measure = replace(measure, heading=toward(measure.heading, before))
-        if self.measuring or self.rear is not None:
-            self._clear_points()
-        self._measured(measure)
+        if self.map_input_part.measuring or self.map_input_part.rear is not None:
+            self.modes_part.clear_points()
+        self.map_input_part.measured(measure)
         return "remeasured"

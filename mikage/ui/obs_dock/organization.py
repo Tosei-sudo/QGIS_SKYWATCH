@@ -20,12 +20,11 @@ profile; 長さからの候補 asks `org_keeps` (tsudo: 「候補もそれを考
 Typing is never narrowed.
 
 The port's open_member / open_class / open_thing / open_record_id open what
-「組織」's dock lists. A part of ObservationDock (ui/observation_dock.py), on the
-dock's widgets and state.
+「組織」's dock lists. A part of the dock (part.py).
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Optional
+from typing import Optional
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
@@ -36,6 +35,7 @@ from ...core.organizations import CLASS, MEMBER, OBSERVATION, THING
 from .. import last_inputs
 from ..elided_combo import ElidedCombo, shortened
 from ..org_widgets import OrgPickDialog
+from .part import Part
 
 #: Where the organisation narrowed to is kept (ui/last_inputs.py: QgsSettings last_inputs/<form>, never the settings file).
 ORG_FILTER_FORM = "observation_org"
@@ -50,21 +50,20 @@ class OrgFilterCombo(ElidedCombo):
         return shortened(self.fontMetrics(), self.currentText().lstrip("\u3000"), self.field_width())
 
 
-class OrganizationPart:
+class OrganizationPart(Part):
     """観測記録ドックの「組織」."""
 
-    #: 組織台帳's port (ui/ports.Ports.organizations; set by features/observations.py), None without it.
-    organizations: Optional[Callable[[], Any]] = None
 
-    def _org_ledger(self):
-        return self.organizations() if self.organizations is not None else None
+    def org_ledger(self):
+        return self.dock.organizations() if self.dock.organizations is not None else None
 
     def _member_level(self, name: str, kind: str) -> list:
         """The known individual a thing's name stands for (of its 大分類), as a level of `resolve` (none when it is not one or has no id)."""
-        hit = self.book.find_member(name, kind) if self.book is not None and name else None
+        dock = self.dock
+        hit = dock.book.find_member(name, kind) if dock.book is not None and name else None
         if hit is None:
             return []
-        t = find(self.book.taxonomy(), hit.path)
+        t = find(dock.book.taxonomy(), hit.path)
         m = t.member(hit.name) if t is not None else None
         if m is None or not m.id:
             return []
@@ -72,27 +71,28 @@ class OrganizationPart:
 
     def _class_levels(self, kind: str) -> list:
         """A kind's class, then the classes above it (those with an id), as the last levels of `resolve`: 「分類「哨戒機」」."""
-        if self.book is None or not (kind or "").strip():
+        if self.dock.book is None or not (kind or "").strip():
             return []
-        return [(CLASS, t.id, self.tr("分類「{c}」").format(c=t.path[-1])) for t in classes_up(self.book.taxonomy(), path_of(kind))]
+        return [(CLASS, t.id, self.tr("分類「{c}」").format(c=t.path[-1])) for t in classes_up(self.dock.book.taxonomy(), path_of(kind))]
 
     # ---- the record's form ---------------------------------------------------------------------
 
-    def _render_record_org(self) -> None:
+    def render_record_org(self) -> None:
         """The form's 「組織」: shown with the ledger's links; the record's own (a saved one), else its thing's or individual's."""
+        form_part = self.dock.form_part
         field = self.record_org
-        shown = field.usable() and self.pending is not None
+        shown = field.usable() and form_part.pending is not None
         for w in (self.record_org_label, field):
             w.setVisible(shown)
         if not shown:
             return
-        _lon, _lat, editing, source = self.pending
+        _lon, _lat, editing, source = form_part.pending
         known = editing or source
         object_id = known.object_id if known is not None else ""
-        name = self.object_input.text().strip() or (known.object_name if known is not None else "")
-        image = getattr(self, "_form_image", None)
+        name = form_part.object_input.text().strip() or (known.object_name if known is not None else "")
+        image = getattr(form_part, "form_image", None)
         at = editing.image_time if editing is not None else (getattr(image, "time", None) if image is not None else None)
-        kind = self.kind_input.text().strip() or (known.kind if known is not None else "")
+        kind = form_part.kind_input.text().strip() or (known.kind if known is not None else "")
         levels = ([(THING, object_id, self.tr("対象物"))] if object_id else []) + self._member_level(name, kind) + self._class_levels(kind)
         field.set_item(OBSERVATION, editing.id if editing is not None else "", self._record_label(editing, name), levels, at)
         field.add_button.setEnabled(field.add_button.isEnabled() and editing is not None)
@@ -105,10 +105,10 @@ class OrganizationPart:
 
     # ---- the thing's details -------------------------------------------------------------------
 
-    def _render_flow_org(self) -> None:
+    def render_flow_org(self) -> None:
         """「この対象物の詳細 ▸ 組織」: the thing's links, and its individual's (else its class's) when it has none."""
         field = self.flow_org
-        flow = self._chosen_flow() if self.book is not None else None
+        flow = self.dock.records_part.chosen_flow() if self.dock.book is not None else None
         shown = field.usable() and flow is not None
         label = self.flow_org.parentWidget().layout().labelForField(field) if field.parentWidget() else None
         for w in (field, label):
@@ -119,7 +119,7 @@ class OrganizationPart:
 
     # ---- 組織で絞る: the form's 種別 and 個体 (and 長さからの候補) -------------------------------------
 
-    def _init_org_filter(self) -> None:
+    def init_org_filter(self) -> None:
         """The row 「組織 [すべて ▾] ×」 above 大分類 (shown with the ledger's links)."""
         row = QWidget()
         line = QHBoxLayout(row)
@@ -146,14 +146,16 @@ class OrganizationPart:
         self._org_filter_ledger = None
         #: The scope last worked out and what it was made of (org_scope).
         self._org_scope_memo = None
-        self.kind_levels.set_head(self.tr("組織"), row)
+        self.dock.form_part.kind_levels.set_head(self.tr("組織"), row)
 
     def _org_time(self) -> Optional[float]:
         """The time the organisations are looked at: the form's record's image's, else the form's image's, else the image's."""
-        editing = self.pending[2] if self.pending is not None else None
+        dock = self.dock
+        form_part = dock.form_part
+        editing = form_part.pending[2] if form_part.pending is not None else None
         if editing is not None and editing.image_time is not None:
             return editing.image_time
-        image = getattr(self, "_form_image", None) or (self.book.current if self.book is not None else None)
+        image = getattr(form_part, "form_image", None) or (dock.book.current if dock.book is not None else None)
         return getattr(image, "time", None) if image is not None else None
 
     def org_scope(self, fresh: bool = True) -> Optional[OrgScope]:
@@ -163,18 +165,19 @@ class OrganizationPart:
         is False and nothing it is made of looks changed (`org_keeps`, asked
         for each class and individual 長さからの候補 looks at).
         """
-        led = self._org_ledger()
+        dock = self.dock
+        led = self.org_ledger()
         book = led.book if led is not None and led.has_links else None
-        if not self.org_filter or book is None or self.book is None or book.find(self.org_filter) is None:
+        if not self.org_filter or book is None or dock.book is None or book.find(self.org_filter) is None:
             self._org_scope_memo = None
             return None
         at = self._org_time()
-        records = self.book.records
-        key = (self.org_filter, at, id(book), len(book.links or []), id(self.book), len(records))
+        records = dock.book.records
+        key = (self.org_filter, at, id(book), len(book.links or []), id(dock.book), len(records))
         memo = getattr(self, "_org_scope_memo", None)
         if not fresh and memo is not None and memo[0] == key:
             return memo[1]
-        scope = org_scope(book, self.org_filter, self.book.taxonomy(), ((o.object_id, o.kind) for o in records if o.deleted_at is None),
+        scope = org_scope(book, self.org_filter, dock.book.taxonomy(), ((o.object_id, o.kind) for o in records if o.deleted_at is None),
                           at=at)
         self._org_scope_memo = (key, scope)
         return scope
@@ -192,22 +195,23 @@ class OrganizationPart:
 
     def _org_filter_changed(self) -> None:
         """The form's 種別 and 個体 drawn again (and 長さからの候補, made in its own part)."""
-        if self.book is None:
+        form_part = self.dock.form_part
+        if self.dock.book is None:
             return
-        self._render_kind_path()
-        if self.pending is not None:
-            self._render_size_candidates()
+        form_part.render_kind_path()
+        if form_part.pending is not None:
+            form_part.render_size_candidates()
 
     def _org_filter_activated(self, index: int) -> Optional[OrgPickDialog]:
         value = self.org_filter_select.itemData(index)
         if value != PICK:
             self.set_org_filter(value or "")
             return None
-        led = self._org_ledger()
+        led = self.org_ledger()
         self._select_org_filter()  # back to what is narrowed to until one is chosen
         if led is None:
             return None
-        dialog = OrgPickDialog(led, self, self.tr("絞り込む組織"), allow_new=False)
+        dialog = OrgPickDialog(led, self.dock, self.tr("絞り込む組織"), allow_new=False)
         dialog.accepted.connect(lambda: dialog.chosen() is not None and self.set_org_filter(dialog.chosen().id))
         dialog.setModal(True)
         dialog.open()
@@ -215,14 +219,14 @@ class OrganizationPart:
 
     def _org_ledger_changed(self) -> None:
         self._org_scope_memo = None
-        if self.pending is not None and self.form.isVisible():
+        if self.dock.form_part.pending is not None and self.dock.form_part.form.isVisible():
             self._org_filter_changed()
 
-    def _render_org_filter(self, taxa: list) -> Optional[OrgScope]:
+    def render_org_filter(self, taxa: list) -> Optional[OrgScope]:
         """The row 「組織」 (shown with the ledger's links): its choices, what is narrowed to; the scope it narrows to."""
-        led = self._org_ledger()
+        led = self.org_ledger()
         usable = led is not None and led.has_links
-        self.kind_levels.show_head(usable)
+        self.dock.form_part.kind_levels.show_head(usable)
         if not usable:
             return None
         if self._org_filter_ledger is not led:
@@ -280,44 +284,48 @@ class OrganizationPart:
 
     def open_member(self, member_id: str) -> bool:
         """A known individual (MEMBER_ID) opened in 「分類体系の編集」; False when it is not in the classification."""
-        if self.book is None or self.edit_taxonomy is None:
+        dock = self.dock
+        if dock.book is None or dock.edit_taxonomy is None:
             return False
-        for t in self.book.taxonomy():
+        for t in dock.book.taxonomy():
             for name in t.members or []:
                 if t.member(name).id == member_id:
-                    self.edit_taxonomy(list(t.path), name)
+                    dock.edit_taxonomy(list(t.path), name)
                     return True
-        self.status.setText(self.tr("個体（{i}）が分類体系になし").format(i=member_id))
+        dock.status.setText(self.tr("個体（{i}）が分類体系になし").format(i=member_id))
         return False
 
     def open_class(self, class_id: str) -> bool:
         """A class (CLASS_ID) opened in 「分類体系の編集」; False when it is not in the classification."""
-        if self.book is None or self.edit_taxonomy is None:
+        dock = self.dock
+        if dock.book is None or dock.edit_taxonomy is None:
             return False
-        for t in self.book.taxonomy():
+        for t in dock.book.taxonomy():
             if t.id == class_id:
-                self.edit_taxonomy(list(t.path))
+                dock.edit_taxonomy(list(t.path))
                 return True
-        self.status.setText(self.tr("分類（{i}）が分類体系になし").format(i=class_id))
+        dock.status.setText(self.tr("分類（{i}）が分類体系になし").format(i=class_id))
         return False
 
     def open_thing(self, object_id: str) -> None:
         """A thing's flow shown under the list, the dock in front."""
-        self.show()
-        self.raise_()
-        self.choose(object_id)
+        dock = self.dock
+        dock.show()
+        dock.raise_()
+        dock.records_part.choose(object_id)
 
     def open_record_id(self, record_id: str) -> None:
         """The record of an id shown in the form (read first when not here), the dock in front."""
-        self.show()
-        self.raise_()
+        dock = self.dock
+        dock.show()
+        dock.raise_()
 
         def go() -> None:
-            o = self.book.record(record_id) if self.book is not None else None
+            o = dock.book.record(record_id) if dock.book is not None else None
             if o is None:
-                self.status.setText(self.tr("記録（{i}）が見つからない（別の保存先か削除済み）").format(i=record_id))
+                dock.status.setText(self.tr("記録（{i}）が見つからない（別の保存先か削除済み）").format(i=record_id))
                 return
-            self.open_record(o)
+            dock.records_part.open_record(o)
 
-        if self.with_records([record_id], go):
+        if dock.with_records([record_id], go):
             go()

@@ -1,6 +1,5 @@
 """
-観測記録ドックの地図の印 (ui/obs_dock, docs/architecture.md 段階7): the marks of the records on the map. A part of
-ObservationDock (ui/observation_dock.py): its methods as they were, on the dock's widgets and state.
+観測記録ドックの地図の印 (ui/obs_dock, docs/architecture.md 段階7): the marks of the records on the map. A part of the dock (part.py).
 """
 from __future__ import annotations
 
@@ -15,6 +14,7 @@ from ...core.obs.api import (
 )
 from ...qgis_io.prefs import observations as obs_prefs
 from ..obs_overlay import Mark, Scene, color_of
+from .part import Part
 
 
 @lru_cache(maxsize=20000)
@@ -28,7 +28,7 @@ def mark_shape(lon: float, lat: float, length: Optional[float], width: Optional[
     return _shape(lon, lat, length, width, heading)
 
 
-class OverlayPart:
+class OverlayPart(Part):
     """観測記録ドックの地図の印."""
 
     def scene(self) -> Scene:
@@ -50,21 +50,23 @@ class OverlayPart:
         ObservationOverlay): this image's records, the things carried over,
         the chosen flow, the areas, what 「見本で記録」 has waiting.
         """
+        dock = self.dock
+        form_part = dock.form_part
         s = Scene()
-        book = self.book
+        book = dock.book
         if book is None or book.current is None:
             return s
         image = book.current
-        taxa = self._once("taxonomy", book.taxonomy)
-        objects = self._once("flows", book.flows)
+        taxa = self.once("taxonomy", book.taxonomy)
+        objects = self.once("flows", book.flows)
         self._mark_kinds = list(dict.fromkeys([*book.vocabulary.kinds, *(t.path[0] for t in taxa), *((path_of(f.kind) or [""])[0] for f in objects)]))
         levels = book.confidences()
         ring_of = {c.label: c.color for c in levels if c.color}
         surest = levels[0].label if levels else None
         color = self._mark_color
-        living = self._once("living", book.living)
-        if self.chosen:
-            rows = [o for o in living if o.object_id == self.chosen]
+        living = self.once("living", book.living)
+        if dock.records_part.chosen:
+            rows = [o for o in living if o.object_id == dock.records_part.chosen]
             if rows:
                 flow = flow_of(rows)
                 seen = [o for o in flow.observations if o.present]
@@ -87,52 +89,55 @@ class OverlayPart:
         late = self.tr("（送信中）")
         s.areas = [(a.ring, area_label(a) + (late if a.id in held else "")) for a in areas if not a.unseen]
         s.unseen_areas = [(a.ring, area_label(a) + (late if a.id in held else "")) for a in areas if a.unseen]
-        chosen = self._chosen_keys()
-        self._chosen_drawn = chosen
+        chosen = self.chosen_keys()
+        self.chosen_drawn = chosen
         moving = self._moving_key()
-        for c in self._carried_now(book):
+        for c in self.carried_now(book):
             o = c.source
             if o.id == moving:
                 continue  # the one dragged or turned follows the pointer (_live_scene)
             # Where the AI found it, when a result is matched to it (ui/obs_dock/ai.py).
-            shown, sure, note, ring = self._ai_ghost(o)
+            shown, sure, note, ring = dock.ai_part.ai_ghost(o)
             mark = self._ghost_mark(shown, shown.lon, shown.lat, shown.heading, f"c:{o.object_id}" in chosen, sure, note)
             mark.outline = ring or mark.outline
             s.marks.append(mark)
-        s.marks.extend(self._ai_marks(chosen))
-        editing = self.pending[2].id if self.pending and self.pending[2] else None
-        waiting = self.waiting_ids()
-        sending = self.sending_ids()
+        s.marks.extend(dock.ai_part.ai_marks(chosen))
+        editing = form_part.pending[2].id if form_part.pending and form_part.pending[2] else None
+        waiting = dock.waiting_ids()
+        sending = dock.sending_ids()
         for o in living:
             if o.image_id != image.id or o.id == moving:
                 continue  # the one dragged or turned follows the pointer (_live_scene)
             s.marks.append(self._record_mark(o, o.lon, o.lat, color, ring_of, surest, editing, waiting, sending, chosen))
-        self.many.paint_waiting(s, color)
+        dock.many.paint_waiting(s, color)
         return s
 
-    def _chosen_keys(self) -> set[str]:
+    def chosen_keys(self) -> set[str]:
         """
         What is chosen in the dock, as the list's row keys ("o:" a record, "c:" a thing carried over): the rows chosen
         (several too) and what the form is open on (tsudo 2026-12-02: which one is chosen did not show on the map).
         """
-        keys = set(self._chosen_rows()[0]) if hasattr(self, "table") and getattr(self, "_row_keys", None) else set()
-        if self.pending is not None:
-            _lon, _lat, editing, source = self.pending
+        dock = self.dock
+        table_part = dock.table_part
+        keys = set(table_part.chosen_rows()[0]) if hasattr(table_part, "table") and getattr(table_part, "row_keys", None) else set()
+        if dock.form_part.pending is not None:
+            _lon, _lat, editing, source = dock.form_part.pending
             if editing is not None:
                 keys.add(f"o:{editing.id}")
             elif source is not None:
                 keys.add(f"c:{source.object_id}")
-            elif self.form_found is not None:
-                keys.add(f"r:{self.form_found.tag}")
+            elif dock.ai_part.form_found is not None:
+                keys.add(f"r:{dock.ai_part.form_found.tag}")
         return keys
 
     def _moving_key(self) -> Optional[str]:
         """The record (or thing carried over) dragged or turned now: drawn as it goes (_live_scene), not where it was."""
-        return self.dragging[0] if self.dragging else self.rotating[0] if self.rotating else None
+        map_input_part = self.dock.map_input_part
+        return map_input_part.dragging[0] if map_input_part.dragging else map_input_part.rotating[0] if map_input_part.rotating else None
 
     def _map_name(self, o) -> str:
         """A record's thing as its label says it: 「いずも型(かが)」, or its name alone (「地図のラベルに分類名を表示」 off)."""
-        return self.book.class_names.thing(o) if self.class_label_check.isChecked() else o.object_name
+        return self.dock.book.class_names.thing(o) if self.class_label_check.isChecked() else o.object_name
 
     def _ghost_mark(self, o, lon: float, lat: float, heading: Optional[float], chosen: bool, sure: str = "", note: str = "") -> Mark:
         """
@@ -147,19 +152,21 @@ class OverlayPart:
                      waiting: set, sending: frozenset = frozenset(), chosen: frozenset = frozenset()) -> Mark:
         """A record of this image on the map (at `lon`, `lat`: where it is, or where it is being dragged)."""
         what = ((f"・{o.activity}" if o.activity else "") if o.present else f"（{unseen_label(o.unseen)}）" if o.unseen
-                else f"（{absent_word(o.id in self._once('away', self.book.away_ids))}）")
+                else f"（{absent_word(o.id in self.once('away', self.dock.book.away_ids))}）")
         sure = f"（{o.confidence}）" if o.confidence and o.confidence != surest else ""
         late = self.tr("（送信中）") if o.id in sending else self.tr("（送信待ち）") if o.id in waiting else ""
         ends, outline = _shape(lon, lat, o.length, o.width, o.heading)
         return Mark("obs", lon, lat, color(o.kind), f"{self._map_name(o)}{quantity_mark(o)}{what}{sure}{late}", o.present, ring_of.get(o.confidence or ""),
                     ends=None if o.unseen else ends, heading=o.heading, editing=o.id == editing,
-                    key=o.id, outline=outline if o.present else None, reported=o.id in self.reported, unseen=bool(o.unseen),
+                    key=o.id, outline=outline if o.present else None, reported=o.id in self.dock.alerts_part.reported, unseen=bool(o.unseen),
                     chosen=f"o:{o.id}" in chosen)
 
     def _live_scene(self) -> Scene:
         """What follows the pointer (painted over the picture each time): the place clicked, the line or area being made, a record dragged."""
+        dock = self.dock
+        form_part, map_input_part = dock.form_part, dock.map_input_part
         s = Scene()
-        book = self.book
+        book = dock.book
         image = book.current if book is not None else None
         if image is None:
             return s
@@ -167,89 +174,89 @@ class OverlayPart:
         if moving:
             # Dragged (where the pointer is) or turned (its front towards the pointer): a record, or a thing carried over.
             o = book.record(moving)
-            heading = self.rotating[1] if self.rotating else None
+            heading = map_input_part.rotating[1] if map_input_part.rotating else None
             if o is not None and o.deleted_at is None and o.image_id == image.id:
-                lon, lat = (self.dragging[1], self.dragging[2]) if self.dragging else (o.lon, o.lat)
+                lon, lat = (map_input_part.dragging[1], map_input_part.dragging[2]) if map_input_part.dragging else (o.lon, o.lat)
                 levels = book.confidences()
-                editing = self.pending[2].id if self.pending and self.pending[2] else None
+                editing = form_part.pending[2].id if form_part.pending and form_part.pending[2] else None
                 s.marks.append(self._record_mark(o if heading is None else replace(o, heading=heading), lon, lat, self._mark_color,
                                                  {c.label: c.color for c in levels if c.color}, levels[0].label if levels else None, editing,
-                                                 self.waiting_ids(), self.sending_ids(), self._chosen_keys()))
+                                                 dock.waiting_ids(), dock.sending_ids(), self.chosen_keys()))
             else:
-                c = next((x for x in self._carried_now(book) if x.source.id == moving), None)
+                c = next((x for x in self.carried_now(book) if x.source.id == moving), None)
                 if c is not None:
-                    o = self._ai_ghost(c.source)[0]
-                    lon, lat = (self.dragging[1], self.dragging[2]) if self.dragging else (o.lon, o.lat)
+                    o = dock.ai_part.ai_ghost(c.source)[0]
+                    lon, lat = (map_input_part.dragging[1], map_input_part.dragging[2]) if map_input_part.dragging else (o.lon, o.lat)
                     s.marks.append(self._ghost_mark(o, lon, lat, o.heading if heading is None else heading, True))
-        p = self.pending
+        p = form_part.pending
         if p and not p[2]:
             s.pending = (p[0], p[1])
-        if self.area_mode:
-            if self.area_ring:
-                s.area_pending = self.area_ring
-                s.area_corners = list(self.area_points)
-            elif self.area_points:
+        if map_input_part.area_mode:
+            if map_input_part.area_ring:
+                s.area_pending = map_input_part.area_ring
+                s.area_corners = list(map_input_part.area_points)
+            elif map_input_part.area_points:
                 # A polygon being drawn: its corners and the shape up to the pointer (closed back to the first).
-                shape = [*self.area_points, *([self.cursor] if self.cursor else [])]
+                shape = [*map_input_part.area_points, *([map_input_part.cursor] if map_input_part.cursor else [])]
                 s.area_pending = shape if len(shape) >= 2 else None
-                s.area_corners = list(self.area_points)
-                s.area_closes = len(self.area_points) >= 3
-        if self.rear:
-            s.first = self.rear
-            s.placed = list(self.placed)
-            if self.placed:
-                sides = [*self.placed[1:], *([self.cursor] if self.cursor else [])]
-                m = side_points(self.placed[0], self.rear, sides)
+                s.area_corners = list(map_input_part.area_points)
+                s.area_closes = len(map_input_part.area_points) >= 3
+        if map_input_part.rear:
+            s.first = map_input_part.rear
+            s.placed = list(map_input_part.placed)
+            if map_input_part.placed:
+                sides = [*map_input_part.placed[1:], *([map_input_part.cursor] if map_input_part.cursor else [])]
+                m = side_points(map_input_part.placed[0], map_input_part.rear, sides)
                 s.rubber_outline = outline_of(m.lon, m.lat, m.length, m.width, m.heading)
                 size = f"{km_text(m.length)} × {km_text(m.width)}" if m.width else km_text(m.length)
                 s.rubber_label = f"{size}・{heading_text(m.heading)}"
-            elif self.cursor:
-                s.cursor = self.cursor
-                m = two_point(self.cursor, self.rear)
+            elif map_input_part.cursor:
+                s.cursor = map_input_part.cursor
+                m = two_point(map_input_part.cursor, map_input_part.rear)
                 s.rubber_label = f"{km_text(m.length)}・{heading_text(m.heading)}"
-        elif p is not None and self.form_measure is not None:
+        elif p is not None and form_part.form_measure is not None:
             # 「地図で測る」 done: what was measured stays drawn until the form is saved or closed.
-            m = self.form_measure
+            m = form_part.form_measure
             ends = ends_of(m.lon, m.lat, m.length, m.heading)
             if ends:
                 s.first, s.placed = ends[1], [ends[0]]
                 s.rubber_outline = outline_of(m.lon, m.lat, m.length, m.width, m.heading)
                 size = f"{km_text(m.length)} × {km_text(m.width)}" if m.width else km_text(m.length)
                 s.rubber_label = f"{size}・{heading_text(m.heading)}"
-        self.many.paint_live(s, self._mark_color, self.cursor if self.many.mode and self.active and not self.area_mode else None)
+        dock.many.paint_live(s, self._mark_color, map_input_part.cursor if dock.many.mode and dock.active and not map_input_part.area_mode else None)
         return s
 
-    def _once(self, name: str, make):
+    def once(self, name: str, make):
         """
         What one showing of the dock (render) reads of the book more than
         once (its things' flows, the classification, what carries over):
         worked out once while it shows (outside one: each time asked).
         """
-        memo = getattr(self, "_memo", None)
+        memo = getattr(self.dock.view_part, "memo", None)
         if memo is None:
             return make()
         if name not in memo:
             memo[name] = make()
         return memo[name]
 
-    def _carried_now(self, book, gaps: bool = False):
+    def carried_now(self, book, gaps: bool = False):
         """
         What may still be in the image recorded on (book.carried), worked out
         once while the dock shows; `gaps`: those left out as they lie in its
         gap instead (画像の欠け, core/obs/gaps.py).
         """
-        return self._once("carried_split", book.carried_split)[1 if gaps else 0]
+        return self.once("carried_split", book.carried_split)[1 if gaps else 0]
 
     def set_mark_style(self, style: str) -> None:
         """「印」: 'normal', 'outline' or 'hidden', kept for next time (per user)."""
         obs_prefs.set_mark_style(style)
         style = obs_prefs.mark_style()
         if style != "hidden":
-            self._shown_style = style
+            self.shown_style = style
         if self.mark_style_select.currentData() != style:
             self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(style)))
-        if hasattr(self, "overlay"):
-            self.overlay.set_style(style)
+        if hasattr(self.dock, "overlay"):
+            self.dock.overlay.set_style(style)
 
     def set_class_in_labels(self, on: bool) -> None:
         """「地図のラベルに分類名を表示」 turned on or off (kept for next time, per PC): the marks drawn with it."""
@@ -258,14 +265,15 @@ class OverlayPart:
 
     def toggle_marks(self) -> None:
         """「H」 (and Ctrl+Alt+D anywhere): the marks hidden, or back as they were shown."""
-        self.set_mark_style(self._shown_style if self.mark_style_select.currentData() == "hidden" else "hidden")
+        self.set_mark_style(self.shown_style if self.mark_style_select.currentData() == "hidden" else "hidden")
 
     def draw(self) -> None:
-        if not hasattr(self, "overlay"):
+        dock = self.dock
+        if not hasattr(dock, "overlay"):
             return
-        self.overlay.set_scene(self._base_scene(), self._live_scene())
-        self.overlay.setVisible(self.isVisible())
-        self._tell_feed_drawn(self.isVisible())
+        dock.overlay.set_scene(self._base_scene(), self._live_scene())
+        dock.overlay.setVisible(dock.isVisible())
+        dock.ai_part.tell_feed_drawn(dock.isVisible())
 
     def draw_live(self) -> None:
         """
@@ -273,30 +281,32 @@ class OverlayPart:
         making an area, dragging, 「見本で記録」): the records' marks stay
         as they were painted, nothing of the book worked out again.
         """
-        if not hasattr(self, "overlay"):
+        dock = self.dock
+        if not hasattr(dock, "overlay"):
             return
-        self.overlay.set_live(self._live_scene())
-        self.overlay.setVisible(self.isVisible())
+        dock.overlay.set_live(self._live_scene())
+        dock.overlay.setVisible(dock.isVisible())
 
-    def _visibility(self, visible: bool) -> None:
+    def visibility(self, visible: bool) -> None:
         if visible:
-            self.refresh_images()
+            self.dock.images_part.refresh_images()
             return
-        if not self.isHidden():
+        if not self.dock.isHidden():
             # Only behind another tab of the right side (画像補正…): the form, 「クリック記録」 and the marks stay
             # (操作性点検の再検証 R1, tsudo 2026-11-23); they end when the dock is closed.
             return
-        self._dock_closed()
+        self.dock_closed()
 
-    def _dock_closed(self) -> None:
+    def dock_closed(self) -> None:
         """The dock closed (or the plugin unloading): what was being done on the map ends."""
-        self._hold_level()
-        if self.area_mode:
-            self.set_area_mode(False)
-        self.set_active(False)
-        self.close_form()
+        dock = self.dock
+        dock.view_part.hold_level()
+        if dock.map_input_part.area_mode:
+            dock.modes_part.set_area_mode(False)
+        dock.modes_part.set_active(False)
+        dock.form_part.close_form()
         if self.only.isChecked():
             self.only.setChecked(False)
-        self._apply_only()
-        self.overlay.hide()
-        self._tell_feed_drawn(False)
+        dock.images_part.apply_only()
+        dock.overlay.hide()
+        dock.ai_part.tell_feed_drawn(False)

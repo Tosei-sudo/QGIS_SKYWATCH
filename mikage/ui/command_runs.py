@@ -229,7 +229,7 @@ def obs_export(dock, r: Reading) -> str:
 
 
 def handover(dock) -> str:
-    dock.open_handover(1)
+    dock.outputs_part.open_handover(1)
     return tr("引き継ぎメモ")
 
 

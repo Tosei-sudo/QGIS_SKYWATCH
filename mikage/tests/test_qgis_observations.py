@@ -29,6 +29,7 @@ from mikage.core.obs.flows import living  # noqa: E402
 from mikage.core.obs.taxonomy import Taxon  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.prefs import observations as obs_prefs  # noqa: E402
+from mikage.qgis_io.closing import delete_later  # noqa: E402
 from mikage.qgis_io.obs_images import IMAGE_ID, image_layer, observed_image  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.obs_classes import offer  # noqa: E402
@@ -922,6 +923,7 @@ def test_the_marks_style_is_chosen_kept_and_toggled_by_a_key(plugin):
         assert again.mark_style_select.currentData() == "normal"
     finally:
         again.close_down()
+        delete_later(again)  # as the plugin puts its own away (Python would collect it piece by piece, tests later)
 
 
 def test_a_cloud_over_the_images_whole_footprint(plugin):

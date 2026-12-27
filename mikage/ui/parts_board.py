@@ -437,7 +437,7 @@ class PartsBoardDialog(QDialog):
         end = time.time() * 1000
         first = time_display.at(end - (days - 1) * DAY)
         start = float(time_display.ms_at(first.year, first.month, first.day))
-        box = tuple(self.dock.view_box()) if self.view_check.isChecked() else None
+        box = tuple(self.dock.images_part.view_box()) if self.view_check.isChecked() else None
         query = RecordQuery(kinds=(kind_of(path),), basis="image", start=start - LOOK_BACK, end=end, box=box, living=True)
         self._asked += 1
         asked = self._asked

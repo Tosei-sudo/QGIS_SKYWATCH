@@ -11,7 +11,7 @@ off. The row shows only with the settings file's `buildings` and a store that
 keeps BUILDING_ID.
 
 The port's records_of_building gives 「建物」's dock the records at a building.
-A part of ObservationDock (ui/observation_dock.py), on the dock's widgets and state.
+A part of the dock (part.py).
 """
 from __future__ import annotations
 
@@ -20,12 +20,13 @@ from typing import Any, Callable, Optional
 from ...core import buildings as bl
 from ...core.obs.api import NO_BUILDING, RecordQuery
 from ...qgis_io.tasks import run_task
+from .part import Part
 
 
-class BuildingPart:
+class BuildingPart(Part):
     """観測記録ドックの「建物」."""
 
-    def _init_building(self) -> None:
+    def init_building(self) -> None:
         #: The building said in the form: None not said (as the record has it / carries it over), "" taken off, else its id.
         self._building: Optional[str] = None
         #: The building the record has (a record changed) or carries over (継続), as the form opened.
@@ -38,11 +39,11 @@ class BuildingPart:
         self._building_names: dict[str, str] = {}
 
     def _building_settings(self):
-        return self.context.config.buildings
+        return self.dock.context.config.buildings
 
     def building_kept(self) -> bool:
         """Whether the form shows 「建物」: the ledger set and a store that keeps BUILDING_ID."""
-        return self._building_settings() is not None and self.book is not None and self.book.keeps_building()
+        return self._building_settings() is not None and self.dock.book is not None and self.dock.book.keeps_building()
 
     def building_now(self) -> str:
         """The building the record will be at ('' none)."""
@@ -50,11 +51,11 @@ class BuildingPart:
 
     def building_value(self) -> str:
         """The form's FormValues.building: '' not said, NO_BUILDING taken off, else the id."""
-        if not self.building_row.isVisibleTo(self.detail_page) or self._building is None:
+        if not self.building_row.isVisibleTo(self.dock.form_part.detail_page) or self._building is None:
             return ""
         return self._building or NO_BUILDING
 
-    def _building_opened(self, lon: float, lat: float, editing, source) -> None:
+    def building_opened(self, lon: float, lat: float, editing, source) -> None:
         """The form opened at a point: its building looked up (a new record, a thing carried over), the row shown."""
         shown = self.building_kept()
         for w in (self.building_label, self.building_row):
@@ -68,30 +69,31 @@ class BuildingPart:
         self._read_buildings_near(lon, lat, auto=editing is None)
 
     def _read_buildings_near(self, lon: float, lat: float, auto: bool) -> None:
+        form_part = self.dock.form_part
         s = self._building_settings()
-        client = self.context.esri()
+        client = self.dock.context.esri()
         at = (lon, lat)
 
         def work(_task):
             return bl.nearest(bl.load_in_box(client, s, bl.near_box(lon, lat)), lon, lat)
 
         def done(found: list) -> None:
-            if self.pending is None or (self.pending[0], self.pending[1]) != at:
+            if form_part.pending is None or (form_part.pending[0], form_part.pending[1]) != at:
                 return
             self._building_near = list(found)
             self._building_names.update({b.id: b.label for b, _d in found})
             if auto and self._building is None:
                 inside = next((b for b, d in found if d == 0 and not b.demolished), None)
                 if inside is not None and inside.id != self._building_start:
-                    unchanged = getattr(self, "_filled", None) == self.form_values()
+                    unchanged = getattr(form_part, "filled", None) == form_part.form_values()
                     self._building, self._building_auto = inside.id, True
                     if unchanged:
                         # Not typed by the person: changing images asks nothing about it (_keep_typing).
-                        self._filled = self.form_values()
+                        form_part.filled = form_part.form_values()
             self._render_building()
 
         def failed(message: str) -> None:
-            if self.pending is not None and (self.pending[0], self.pending[1]) == at:
+            if form_part.pending is not None and (form_part.pending[0], form_part.pending[1]) == at:
                 self._building_near = []
                 self._render_building(self.tr("近くの建物は取得不可: {m}").format(m=message))
 
@@ -111,9 +113,9 @@ class BuildingPart:
         self.building_text.setText(problem or text)
         self.building_text.setToolTip(self.tr("建物台帳の建物。点を置くと、点を含む建物が入る（解体済みは除く）。"
                                               "「選択」で近く（{m:g} m 以内）の建物に変更・解除").format(m=bl.NEAR_M))
-        self._render_form_tabs()
+        self.dock.form_part.render_form_tabs()
 
-    def _fill_building_menu(self) -> None:
+    def fill_building_menu(self) -> None:
         menu = self.building_menu
         menu.clear()
         now = self.building_now()
@@ -143,7 +145,7 @@ class BuildingPart:
         self._building, self._building_auto = "", False
         self._render_building()
 
-    def _restore_building(self, said: str) -> None:
+    def restore_building(self, said: str) -> None:
         """The form opened again with what was said (a save that did not go through, a draft)."""
         said = (said or "").strip()
         if said:
@@ -157,14 +159,15 @@ class BuildingPart:
         The records at a building (BUILDING_ID), not deleted, the newest image first (`then`), from the store chosen;
         False without one.
         """
-        if self.book is None or not building_id:
+        dock = self.dock
+        if dock.book is None or not building_id:
             return False
 
         def got(found) -> None:
-            if self.book is not None and not self.book.keeps_building():
-                failed(self.tr("{s}は建物 ID を持たない（管理者に連絡: BUILDING_ID）").format(s=self.book.store.label))
+            if dock.book is not None and not dock.book.keeps_building():
+                failed(self.tr("{s}は建物 ID を持たない（管理者に連絡: BUILDING_ID）").format(s=dock.book.store.label))
                 return
             then(sorted(found or [], key=lambda o: -(o.image_time or o.created_at or 0)))
 
-        self.fetch(self.tr("建物の観測記録の取得"), lambda b: b.fetch(RecordQuery(building_ids=(building_id,), living=True)), got, failed)
+        dock.fetch(self.tr("建物の観測記録の取得"), lambda b: b.fetch(RecordQuery(building_ids=(building_id,), living=True)), got, failed)
         return True

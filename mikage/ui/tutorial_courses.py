@@ -207,17 +207,17 @@ def obs_course(p) -> Course:
     first_day, last_day = (today - timedelta(days=7)).isoformat(), today.isoformat()
 
     def ghosts() -> list:
-        return [m for m in obs.scene().marks if m.role == "ghost"]
+        return [m for m in obs.overlay_part.scene().marks if m.role == "ghost"]
 
     def on_ghost() -> bool:
-        return obs.form.isVisible() and obs.pending is not None and obs.pending[3] is not None
+        return obs.form_part.form.isVisible() and obs.form_part.pending is not None and obs.form_part.pending[3] is not None
 
     def new_ship() -> Optional[tuple]:
         """A thing of the image not recorded yet (the sample's ship), else the image's middle."""
         book = obs.book
         if book is None or book.current is None:
             return None
-        marks = [m for m in obs.scene().marks if m.role in ("obs", "ghost")]
+        marks = [m for m in obs.overlay_part.scene().marks if m.role in ("obs", "ghost")]
 
         def recorded(s: dict) -> bool:
             return any(abs(m.lon - s["lon"]) < 0.0012 and abs(m.lat - s["lat"]) < 0.0009 for m in marks)
@@ -234,7 +234,7 @@ def obs_course(p) -> Course:
 
     def click_ship() -> None:
         if not obs.active:
-            obs.record_button.setChecked(True)
+            obs.modes_part.record_button.setChecked(True)
         at = new_ship()
         if at is None:
             raise ValueError("観測記録のドックで画像が選ばれていません")
@@ -242,34 +242,34 @@ def obs_course(p) -> Course:
         d = 0.006
         fit(canvas, lon - d * 1.4, lat - d, lon + d * 1.4, lat + d)
         # (two points or more per thing in this organisation: its rear, front, sides)
-        for dx, dy in [(0, 0), (0.0004, 0), (0.0002, 0.00008), (0.0002, -0.00008)][:max(1, obs.points)]:
-            obs.map_clicked(lon + dx, lat + dy, None)
+        for dx, dy in [(0, 0), (0.0004, 0), (0.0002, 0.00008), (0.0002, -0.00008)][:max(1, obs.map_input_part.points)]:
+            obs.map_input_part.map_clicked(lon + dx, lat + dy, None)
 
     def form_new() -> bool:
-        return obs.form.isVisible() and obs.pending is not None and obs.pending[2] is None and obs.pending[3] is None
+        return obs.form_part.form.isVisible() and obs.form_part.pending is not None and obs.form_part.pending[2] is None and obs.form_part.pending[3] is None
 
     def choose_kind() -> None:
-        rows = obs.kind_level_rows()
+        rows = obs.form_part.kind_level_rows()
         if not rows or not rows[0][1]:
             raise ValueError("分類がありません")
         path = ["船舶" if "船舶" in rows[0][1] else rows[0][1][0]]
-        obs.choose_kind(path)
-        rows = obs.kind_level_rows()
+        obs.form_part.choose_kind(path)
+        rows = obs.form_part.kind_level_rows()
         if len(rows) > 1 and rows[1][1]:
             path.append("貨物船" if "貨物船" in rows[1][1] else rows[1][1][0])
-            obs.choose_kind(path)
+            obs.form_part.choose_kind(path)
 
     def choose_activity() -> None:
-        words = obs.activity_words()
-        obs.pick_activity("停泊" if "停泊" in words or not words else words[0])
-        guess = obs.confidence_select.findData("推定")
+        words = obs.form_part.activity_words()
+        obs.form_part.pick_activity("停泊" if "停泊" in words or not words else words[0])
+        guess = obs.form_part.confidence_select.findData("推定")
         if guess >= 0:
-            obs.confidence_select.setCurrentIndex(guess)
+            obs.form_part.confidence_select.setCurrentIndex(guess)
 
     def submit_new() -> None:
-        if not obs.note_input.text().strip():
-            obs.note_input.setText("練習: 岸壁の沖で停泊")
-        obs.submit()
+        if not obs.form_part.note_input.text().strip():
+            obs.form_part.note_input.setText("練習: 岸壁の沖で停泊")
+        obs.form_part.submit()
 
     def ghost_rect():
         rects = [r for r in (on_map(canvas, m.lon, m.lat, 18) for m in ghosts()) if r is not None]
@@ -283,17 +283,17 @@ def obs_course(p) -> Course:
 
     def click_ghost() -> None:
         if not obs.active:
-            obs.record_button.setChecked(True)
+            obs.modes_part.record_button.setChecked(True)
         marks = ghosts()
         if not marks:
             raise ValueError("前の画像の対象物（白抜きの印）がありません")
         go_to_ghost()
-        obs.map_clicked(marks[0].lon, marks[0].lat, marks[0])
+        obs.map_input_part.map_clicked(marks[0].lon, marks[0].lat, marks[0])
 
     def carry() -> None:
         if not on_ghost():
             click_ghost()
-        obs.submit()
+        obs.form_part.submit()
 
     def open_first() -> None:
         records = catalog.chosen() or list(catalog.model.records[:1])
@@ -310,7 +310,7 @@ def obs_course(p) -> Course:
         def accept(tries: int = 100) -> None:
             # Nothing found: 完了 without a window (tsudo 2026-12-07). Something found (a shared store reads the image's
             # records first): the window, このまま完了 from it.
-            dialog = obs.check_dialog()
+            dialog = obs.ownership_part.check_dialog()
             if dialog is not None:
                 dialog.accept()
             elif tries and "完了" not in obs.assignment_bar.label.text():
@@ -369,32 +369,32 @@ def obs_course(p) -> Course:
           "ツールバーの <b>観測記録</b> を押します。画面の右に観測記録のドックが開きます。記録を始める前に、"
           "<b>保存先</b>（記録を保存する所。練習では練習用観測記録）、<b>画像</b>（いま開いた画像）、"
           "<b>分担の行</b>（だれがこの画像を担当しているか）を確かめます。前の画像で記録した対象物は、地図に白抜きの印で出ます。",
-          target=lambda: [obs.store_select, obs.image_select, obs.assignment_bar] if shown(obs) else p.button("観測記録"),
+          target=lambda: [obs.store_select, obs.view_part.image_select, obs.assignment_bar] if shown(obs) else p.button("観測記録"),
           done=lambda _b: shown(obs) and obs.book is not None and obs.book.loaded and obs.book.current is not None,
           demo=lambda: show(obs)),
         S("4-1", "クリック記録を押す",
           "<b>クリック記録</b>（R）を押します。ボタンが「クリック記録中」になり、この画像は自動で自分の担当になります。"
           "クリック記録中は、地図のクリックが記録になります。地図はホイールで拡大・縮小し、ホイールを押したままドラッグして動かします。",
-          target=lambda: obs.record_button, reveal=reveal(obs, "観測記録"),
-          done=lambda _b: obs.active, demo=lambda: obs.record_button.setChecked(True), ok="「分担: 自分が担当中」になります"),
+          target=lambda: obs.modes_part.record_button, reveal=reveal(obs, "観測記録"),
+          done=lambda _b: obs.active, demo=lambda: obs.modes_part.record_button.setChecked(True), ok="「分担: 自分が担当中」になります"),
         S("5-1", "拡大して、記録する対象物をクリックする",
           "記録する対象物（赤い枠の船など）が見分けられるところまで拡大して、対象物の上をクリックします。ドックに記録のフォームが開きます。",
           target=lambda: ship_rect() or canvas, done=lambda _b: form_new(), demo=click_ship, ok="ドックに記録のフォームが開きます"),
         S("6-1", "種別をたどる",
           "フォームの青い枠のボタンを、大分類 → 種別 → 級 の順に押して種別をたどります。押した順に、上の <b>分類</b> の欄に「船舶 > 貨物船」のように入ります。"
           "押したボタンをもう一度押すと、その段の選択が外れます。",
-          target=lambda: (obs.kind_levels or obs.kind_input) if obs.form.isVisible() else None, reveal=form_reveal,
-          done=lambda _b: obs.form.isVisible() and bool(obs.kind_input.text().strip()), demo=choose_kind),
+          target=lambda: (obs.form_part.kind_levels or obs.form_part.kind_input) if obs.form_part.form.isVisible() else None, reveal=form_reveal,
+          done=lambda _b: obs.form_part.form.isVisible() and bool(obs.form_part.kind_input.text().strip()), demo=choose_kind),
         S("6-2", "活動と確度を選ぶ",
           "橙の枠の活動のボタンを押すと、上の <b>活動</b> の欄に入ります。番号のついた 9 番目までは、数字キー 1〜9 でも選べます。<b>確度</b> の ▼ で、どのくらい確かかを選びます。",
-          target=lambda: [obs.chips_box, obs.activity_input, obs.confidence_select] if obs.form.isVisible() else None, reveal=form_reveal,
-          done=lambda _b: obs.form.isVisible() and bool(obs.activity_input.text().strip()), demo=choose_activity),
+          target=lambda: [obs.form_part.chips_box, obs.form_part.activity_input, obs.form_part.confidence_select] if obs.form_part.form.isVisible() else None, reveal=form_reveal,
+          done=lambda _b: obs.form_part.form.isVisible() and bool(obs.form_part.activity_input.text().strip()), demo=choose_activity),
         S("6-3", "備考を入れて記録する",
           "必要なら <b>備考</b> に気づいたことを書き、<b>記録</b>（Enter）を押します。記録は、その場で保存先に保存されます。やめるときは <b>取消</b>（Esc）です。",
-          target=lambda: [obs.note_input, obs.submit_button] if obs.form.isVisible() else None, reveal=form_reveal,
+          target=lambda: [obs.form_part.note_input, obs.form_part.submit_button] if obs.form_part.form.isVisible() else None, reveal=form_reveal,
           # The image's records counted, not the list's rows: the list keeps to the map's view (obs_dock/in_view.py).
           begin=lambda: len(obs.book.here()) if obs.book is not None else None,
-          done=lambda n: n is not None and not obs.form.isVisible() and obs.book is not None and len(obs.book.here()) > n,
+          done=lambda n: n is not None and not obs.form_part.form.isVisible() and obs.book is not None and len(obs.book.here()) > n,
           demo=submit_new, ok="地図の対象物に印と名前が付き、一覧に行が増えます"),
         S("7-1", "白抜きの印をクリックする",
           "白抜きの印は、前の画像で記録した対象物です。この画像でもいるかを見て、印をクリックします。ドックにその対象物のフォームが開きます。",
@@ -404,16 +404,16 @@ def obs_course(p) -> Course:
           "まだいれば <b>継続</b>（Enter）、いなければ <b>消失</b> を押します。活動が変わっていれば、押す前に活動のボタンで選び直します。"
           "一覧の灰色の行の右端にも 継続・消失 のボタンがあります。",
           skip=lambda: "" if ghosts() or on_ghost() else no_ghost,
-          target=lambda: [obs.submit_button, obs.absent_button] if on_ghost() else ghost_rect(),
-          begin=lambda: len(ghosts()), done=lambda n: n is not None and not obs.form.isVisible() and len(ghosts()) < n, demo=carry),
+          target=lambda: [obs.form_part.submit_button, obs.form_part.absent_button] if on_ghost() else ghost_rect(),
+          begin=lambda: len(ghosts()), done=lambda n: n is not None and not obs.form_part.form.isVisible() and len(ghosts()) < n, demo=carry),
         S("7-3", "まとめて継続・消失にする",
           "前の画像の対象物の数は、この欄に出ます。全部まだいるなら <b>すべて継続</b>、全部いなくなっていれば <b>すべて消失</b> で、まとめて記録できます"
           "（練習では押さなくてもかまいません）。",
-          target=lambda: [obs.carry_label, obs.carry_all_button, obs.absent_all_button], reveal=reveal(obs, "観測記録")),
+          target=lambda: [obs.view_part.carry_label, obs.view_part.carry_all_button, obs.view_part.absent_all_button], reveal=reveal(obs, "観測記録")),
         S("8-1", "一覧を見て確かめる",
           "一覧で、この画像で記録した対象物と、まだ確かめていない前の画像の対象物（灰色の行）を見分けます。灰色の行が残っていれば、7. と同じように継続か消失にします。"
           "クリック記録 は、次の 9. で完了すると止まります（ここで止めなくてかまいません）。",
-          target=lambda: obs.table, reveal=reveal(obs, "観測記録")),
+          target=lambda: obs.table_part.table, reveal=reveal(obs, "観測記録")),
         S("9-1", "点検して完了する",
           "見終わったら、分担の行の緑の <b>点検して完了</b> を押します。自分の記録を点検して、注意がなければそのまま完了します（窓は出ません）。"
           "注意（同じ対象物を 2 回・前の画像の対象物が未処理など）があれば窓が出るので、直してからもう一度押すか、理由を書いて <b>このまま完了</b> を押します。"
@@ -428,7 +428,7 @@ def obs_course(p) -> Course:
         S("9-3", "次の画像へ進む",
           "観測記録ドックの ◀（PageUp）と ▶（PageDown）で、開いている画像を撮像日時の順に切り替えます。真ん中の ▼ から選んでも切り替えられます。"
           "まだ開いていない画像は、画像カタログから 2. と同じように開きます。",
-          target=lambda: [obs.prev_button, obs.image_select, obs.next_button], reveal=reveal(obs, "観測記録")),
+          target=lambda: [obs.view_part.prev_button, obs.view_part.image_select, obs.view_part.next_button], reveal=reveal(obs, "観測記録")),
     ], setup=setup)
 
 

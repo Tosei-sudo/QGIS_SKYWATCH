@@ -220,11 +220,11 @@ class ManyPanel(QGroupBox):
 
     @property
     def stamping(self) -> bool:
-        return self.mode == "stamp" and self.dock.active and not self.dock.area_mode
+        return self.mode == "stamp" and self.dock.active and not self.dock.map_input_part.area_mode
 
     @property
     def rowing(self) -> bool:
-        return self.mode == "row" and self.dock.active and not self.dock.area_mode
+        return self.mode == "row" and self.dock.active and not self.dock.map_input_part.area_mode
 
     def _book(self):
         return self.dock.book
@@ -274,7 +274,7 @@ class ManyPanel(QGroupBox):
 
     def use_open_record(self) -> None:
         """The record open in the form (or the thing carried over) as the 見本."""
-        pending = self.dock.pending
+        pending = self.dock.form_part.pending
         record = (pending[2] or pending[3]) if pending else None
         if record is not None:
             self.use_record(record)
@@ -321,7 +321,7 @@ class ManyPanel(QGroupBox):
                                       else tr("見本なし（1 件をフォームで記録すると見本に）"))
         self.hint.setText(tr(HINT_STAMP) if self.mode == "stamp" else self._row_hint() if self.mode == "row" else "")
         self.undo_button.setEnabled(bool(self._undoable()))
-        pending = self.dock.pending
+        pending = self.dock.form_part.pending
         self.pick_button.setVisible(bool(pending and (pending[2] or pending[3])))
         self.find_button.setEnabled(not self.searching)
         self.find_button.setText(tr("検索中…") if self.searching else tr("似たものを探す"))
@@ -356,7 +356,7 @@ class ManyPanel(QGroupBox):
                 skipped.symmetric_difference_update({i})
                 self.layout_.skipped = frozenset(skipped)
                 self.render()
-                self.dock.draw()
+                self.dock.overlay_part.draw()
                 return True
             if self.layout_.ready:
                 self.restart_row(quiet=True)
@@ -376,9 +376,9 @@ class ManyPanel(QGroupBox):
         if mark is not None and mark.role == "ghost" and mark.key:
             book = self._book()
             c = next((x for x in book.carried() if x.source.id == mark.key), None)
-            if c is not None and self.dock.class_first(c.source.object_id):
+            if c is not None and self.dock.records_part.class_first(c.source.object_id):
                 return
-            if c is not None and self.dock.owns(book.current, lambda: None):
+            if c is not None and self.dock.ownership_part.owns(book.current, lambda: None):
                 image = book.current.id
                 object_id = c.source.object_id
                 self.dock.do(tr("継続の記録"), lambda b: b.carry(object_id, True),
@@ -396,7 +396,7 @@ class ManyPanel(QGroupBox):
         heading = bearing((lon0, lat0), (lon, lat))
         if not done:
             self.turning = (lon0, lat0, heading)
-            self.dock.draw_live()
+            self.dock.overlay_part.draw_live()
             return
         self.turning = None
         self.put([(lon0, lat0, heading)])
@@ -407,16 +407,16 @@ class ManyPanel(QGroupBox):
             return False
         if self.turning is not None:
             self.turning = None
-            self.dock.draw()
+            self.dock.overlay_part.draw()
             return True
         if self.mode == "row" and self.layout_.corners:
             self.layout_.corners = self.layout_.corners[:-1]
             self.layout_.skipped = frozenset()
             self.render()
             self.dock.say(self._row_hint())
-            self.dock.draw()
+            self.dock.overlay_part.draw()
             return True
-        self.dock.set_many_mode("")
+        self.dock.modes_part.set_many_mode("")
         return True
 
     def step(self, by: int) -> bool:
@@ -446,7 +446,7 @@ class ManyPanel(QGroupBox):
         self._sync()
         self.render()
         self.dock.say(self._row_hint())
-        self.dock.draw()
+        self.dock.overlay_part.draw()
 
     @staticmethod
     def _set_count(box: QSpinBox, n: int) -> None:
@@ -469,7 +469,7 @@ class ManyPanel(QGroupBox):
         self.render()
         if self.mode == "row":
             self.dock.say(self._row_hint())
-        self.dock.draw()
+        self.dock.overlay_part.draw()
 
     def _layout_changed(self) -> None:
         before = (self.layout_.columns, self.layout_.rows)
@@ -477,7 +477,7 @@ class ManyPanel(QGroupBox):
         if (self.layout_.columns, self.layout_.rows) != before:
             self.layout_.skipped = frozenset()
         self.render()
-        self.dock.draw()
+        self.dock.overlay_part.draw()
 
     def restart_row(self, quiet: bool = False) -> None:
         self.layout_.corners = ()
@@ -486,7 +486,7 @@ class ManyPanel(QGroupBox):
         self.render()
         if not quiet:
             self.dock.say(tr(HINT_ROW[0]))
-            self.dock.draw()
+            self.dock.overlay_part.draw()
 
     def submit_row(self) -> None:
         L = self.layout_
@@ -512,7 +512,7 @@ class ManyPanel(QGroupBox):
         image = book.current if book else None
         if image is None:
             return
-        if not self.dock.owns(image, lambda: self.put(places)):
+        if not self.dock.ownership_part.owns(image, lambda: self.put(places)):
             # One's 担当 on another image to close first (tsudo 2026-12-05): put down once it is.
             return
         if self._class_missing():
@@ -523,7 +523,7 @@ class ManyPanel(QGroupBox):
             for lon, lat, heading in places:
                 self.waiting.append((image.id, entry_of(sample, lon, lat, heading), self._group))
         self._send()
-        self.dock.draw()
+        self.dock.overlay_part.draw()
 
     def _take(self) -> tuple[str, list[StampEntry], list[int]]:
         """The things of one image waiting (the first one's), taken out to be saved."""
@@ -596,7 +596,7 @@ class ManyPanel(QGroupBox):
                 self.waiting = [w for w in self.waiting if not (w[0] == image and w[2] == group)]
                 self.render()
                 self.dock.say(tr("見本で記録するところを取り消し"))
-                self.dock.draw()
+                self.dock.overlay_part.draw()
                 return True
         # Those deleted meanwhile (from the list, by someone else) are passed over: the last still there is taken back.
         alive = {o.id: o for o in book.records if o.deleted_at is None}
@@ -609,7 +609,7 @@ class ManyPanel(QGroupBox):
             self.made.remove(last)
             rows = [alive[i] for i in last[1] if i in alive]
             if rows:
-                self.dock.remove(rows)
+                self.dock.records_part.remove(rows)
                 self.render()
                 return True
 

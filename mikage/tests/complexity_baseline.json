@@ -232,7 +232,6 @@
  "states": {
   "ui.catalog_dock:CatalogDock": 81,
   "ui.imaging_plan_dock:ImagingPlanDock": 97,
-  "ui.observation_dock:ObservationDock": 386,
   "ui.request_form:RequestForm": 94,
   "ui.sight_dock:SightDock": 83,
   "ui.taxonomy_dock:TaxonomyDock": 85
