@@ -27,7 +27,7 @@ the red and cyan comparison is used often): the preset, DRA, then two dates
 scale folded near the bottom, by the histogram. The wheel scrolls the dock
 and changes a choice or slider only once it was clicked (wheel_guard).
 
-「クリーニング（光学）」 (tsudo, 2026-12-27; ui/cleaning_box.py) is above DRA: 基本's first.
+「クリーニング（光学）」 (tsudo, 2026-12-27; ui/cleaning_box.py) is the last of 詳細 (tsudo the same day), under the histogram.
 
 「地図の向き」 under 対象 (tsudo, 2026-11-25/26; ui/orient_row.py): icon
 buttons N 撮 衛 進 turn the map so that way of the image worked on is up.
@@ -243,12 +243,6 @@ class EnhanceDock(PluginDock):
             self.pages.append(page)
         v = layouts["basic"]
 
-        # クリーニング（光学）: the image made easier to see, before any correction.
-        self.cleaning_box = CleaningBox(context, self.canvas, lambda: [t for t in self.targets if not sip.isdeleted(t)],
-                                        self.catalog_record, lambda text: self.iface.messageBar().pushWarning(CLEANING, text))
-        self.cleaning_box.changed.connect(self._cleaning_changed)
-        v.addWidget(self.cleaning_box)
-
         dra = QGroupBox(self.tr("DRA（表示範囲で自動レンジ）"))
         form = QFormLayout(dra)
         self.dra_on = QCheckBox(self.tr("オン"))
@@ -367,6 +361,12 @@ class EnhanceDock(PluginDock):
         hv.addWidget(self.histogram_note)
         self.histogram_box.opened.connect(self._histogram_toggled)
         layouts["detail"].addWidget(self.histogram_box)
+
+        # クリーニング（光学）: the image made easier to see, before any correction (at the bottom: tsudo, 2026-12-27).
+        self.cleaning_box = CleaningBox(context, self.canvas, lambda: [t for t in self.targets if not sip.isdeleted(t)],
+                                        self.catalog_record, lambda text: self.iface.messageBar().pushWarning(CLEANING, text))
+        self.cleaning_box.changed.connect(self._cleaning_changed)
+        layouts["detail"].addWidget(self.cleaning_box)
         layouts["detail"].addStretch(1)
         #: The wheel scrolls the tab; a choice or slider takes it only once clicked.
         self.wheel_guards = [guard_wheel(page) for page in self.pages]
@@ -646,6 +646,7 @@ class EnhanceDock(PluginDock):
         finally:
             self._loading = False
         self._show_color_rows()
+        self._count_tabs()  # (クリーニング's and the colour scale's of this layer)
         self.histogram_later()
 
     def _target_text(self) -> str:
@@ -765,12 +766,13 @@ class EnhanceDock(PluginDock):
         self._timer.start()
 
     def _count_tabs(self) -> None:
-        """「詳細 2」「色 1」: the sliders moved there (the curve, the colour scale one each)."""
+        """「詳細 2」「色 1」: the sliders moved there (the curve, クリーニング, the colour scale one each)."""
         moved = {op: 0 for op in (*DETAIL_OPS, *COLOR_OPS)}
         for row in self.rows:
             if row.op in moved and not row.widget.isHidden() and abs(row.value() - row.neutral) > row.step / 2:
                 moved[row.op] += 1
-        detail = sum(moved[op] for op in DETAIL_OPS) + (self.curve.step() is not None)
+        detail = (sum(moved[op] for op in DETAIL_OPS) + (self.curve.step() is not None)
+                  + (self.cleaning_box.options() is not None))
         color = sum(moved[op] for op in COLOR_OPS) + (self.colorize_box.color() is not None)
         for i, (name, n) in enumerate([(self.tr("詳細"), detail), (self.tr("色"), color)], start=1):
             self.tabs.setTabText(i, f"{name} {n}" if n else name)

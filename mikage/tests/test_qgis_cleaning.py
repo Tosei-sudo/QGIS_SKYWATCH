@@ -340,13 +340,17 @@ def test_the_dock_and_the_toolbar_turn_it_on(tmp_path, docked):
     assert not box.on.isEnabled() and not bar.clean_box.isEnabled() and box.note.isHidden()
     layer = shown(iface, image(tmp_path / "a.tif"))
     assert box.on.isEnabled() and bar.clean_box.isEnabled() and not box.on.isChecked() and not box.before.isEnabled()
+    # The last of the tab 詳細, under the histogram (tsudo, 2026-12-27).
+    detail = dock.pages[1].layout()
+    assert detail.itemAt(detail.count() - 2).widget() is box and detail.itemAt(detail.count() - 3).widget() is dock.histogram_box
+    assert detail.itemAt(detail.count() - 1).spacerItem() is not None and dock.tabs.tabText(1) == "詳細"
 
     # The toolbar's check: 補正 turns on with it, the dock shows it.
     bar.clean_box.click()
     dock.apply()
     r = er.enhance_renderer(layer)
     assert dock.enabled.isChecked() and box.on.isChecked() and bar.enhance_box.isChecked()
-    assert r.settings.clean == {"strength": 1.0, "finish": True}
+    assert r.settings.clean == {"strength": 1.0, "finish": True} and dock.tabs.tabText(1) == "詳細 1"
 
     box.strength.setValue(60)
     box.finish.setChecked(False)
@@ -361,8 +365,9 @@ def test_the_dock_and_the_toolbar_turn_it_on(tmp_path, docked):
 
     # Another layer has its own; back to this one the choice is there again.
     other = shown(iface, image(tmp_path / "b.tif"))
-    assert not box.on.isChecked() and not bar.clean_box.isChecked()
+    assert not box.on.isChecked() and not bar.clean_box.isChecked() and dock.tabs.tabText(1) == "詳細"
     iface.setActiveLayer(layer)
+    assert dock.tabs.tabText(1) == "詳細 1"
     assert box.on.isChecked() and box.strength.value() == 60 and not box.finish.isChecked() and bar.clean_box.isChecked()
     assert er.enhance_renderer(other) is None
 
@@ -371,7 +376,7 @@ def test_the_dock_and_the_toolbar_turn_it_on(tmp_path, docked):
     assert r.settings.clean == {"strength": 0.6, "finish": False}
     dock.reset()
     dock.apply()
-    assert er.enhance_renderer(layer).settings.clean is None and not bar.clean_box.isChecked()
+    assert er.enhance_renderer(layer).settings.clean is None and not bar.clean_box.isChecked() and dock.tabs.tabText(1) == "詳細"
 
 
 def test_the_dock_says_when_it_rests(tmp_path, docked):
