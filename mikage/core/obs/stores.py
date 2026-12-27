@@ -14,7 +14,7 @@ import json
 import re
 import uuid
 from dataclasses import replace
-from typing import Any, Iterable, Optional, Protocol, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Optional, Protocol, Sequence
 
 from .. import classification
 from ..esri import DELETE_BATCH, ConflictError, EsriClient, EsriError, TooManyError, fit_value, numbers_sent, point_geometry, quote, ring_geometry
@@ -35,6 +35,9 @@ from .taxonomy import (
     with_ids,
     segment_name, spec_fields_of, specs_of, split_list, taxa_from_json,
 )
+
+if TYPE_CHECKING:
+    from .reviews import ReviewConfig
 
 #: The label of the local stores (the viewer's 「このブラウザ」).
 LOCAL_LABEL = "ローカル"

@@ -139,5 +139,5 @@ def tickets_settings_of(value: Any, problems: list[str]) -> Optional[TicketSetti
     return TicketSettings(tables, (project or "").strip()) if len(tables) == len(TABLES) else None
 
 
-__all__ = ["NEEDED", "SAID", "TABLES", "TicketSettings", "tickets_settings_of", *(f"DEFAULT_{n}_FIELDS" for n in (
+__all__ = ["NEEDED", "SAID", "TABLES", "TicketSettings", "tickets_settings_of", *(f"DEFAULT_{n}_FIELDS" for n in (  # noqa: PLE0604
     "TICKET", "PROJECT", "OPTION", "COMMENT", "CHANGE", "LINK", "WATCH", "WORK", "PLAN", "SETTING"))]

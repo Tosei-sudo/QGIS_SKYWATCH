@@ -317,7 +317,7 @@ def test_the_images_are_let_go_of_when_the_plugin_stops(plugin, monkeypatch):
     book.add(WEST + 0.005, LAT, object="西の対象物", kind="船舶", activity="停泊")
     book.add(EAST - 0.005, LAT, object="東の対象物", kind="船舶", activity="停泊")
     dock.step(1)
-    assert wait_for(lambda: "画像の欠けの 1 件を除く" in dock.carry_label.text())
+    assert wait_for(lambda: "画像の欠けの 1 件を除く" in dock.carry_label.text())  # noqa: F821 (deleted further down)
     dock.set_active(True)
     folder = os.path.realpath(os.path.dirname(layers[0].source()))
     del dock, book

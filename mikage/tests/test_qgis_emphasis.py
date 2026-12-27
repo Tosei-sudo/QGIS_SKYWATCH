@@ -81,7 +81,7 @@ def test_the_request_forms_save_is_strong():
         form.close()
 
 
-def laid(button) -> "QSize":
+def laid(button):
     """The size a layout gives the button (its size hint, at least its minimum size)."""
     return button.sizeHint().expandedTo(button.minimumSize())
 

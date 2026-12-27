@@ -33,7 +33,7 @@ from qgis.PyQt.QtCore import QByteArray, QPointF, QTimer, Qt, QUrl
 from qgis.PyQt.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu,
-    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
+    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
 

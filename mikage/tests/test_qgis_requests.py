@@ -759,7 +759,7 @@ def test_a_read_put_off_while_the_dock_is_busy_does_not_run_after_the_plugin_is_
     p, iface, fake, tmp_path = plugin
     dock = p.api.requests
     dock.show()
-    assert wait_for(lambda: dock._loaded and dock.task is None)
+    assert wait_for(lambda: dock._loaded and dock.task is None)  # noqa: F821 (deleted further down)
     errors = []
     monkeypatch.setattr(sys, "excepthook", lambda kind, value, tb: errors.append("".join(traceback.format_exception(kind, value, tb))))
     dock.task = object()  # a task of the dock's runs

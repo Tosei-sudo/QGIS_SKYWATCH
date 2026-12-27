@@ -48,7 +48,7 @@ def test_the_pictures_of_the_steps_are_there_and_show_in_the_help_window():
     assert shown and all(src.startswith("images/") and src.endswith(".png") for src in shown)
     on_disk = sorted(os.listdir(folder))
     assert sorted(src[len("images/"):] for src in set(shown)) == on_disk
-    assert all(f'alt="' in tag for tag in re.findall(r"<img [^>]+>", PAGE))
+    assert all('alt="' in tag for tag in re.findall(r"<img [^>]+>", PAGE))
     dialog = help_dialog.HelpDialog()
     doc = dialog.page.document()
     for src in sorted(set(shown)):

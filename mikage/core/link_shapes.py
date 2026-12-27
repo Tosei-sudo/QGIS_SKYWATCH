@@ -226,7 +226,7 @@ def _number(text: Optional[str]) -> Optional[float]:
     return float(text)
 
 
-_CONTROL = re.compile("[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]")
+_CONTROL = re.compile("[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]")  # noqa: PLE2502, PLE2515 (the letters themselves, taken out of the text)
 
 
 def clean(text: str, max_length: int) -> str:
@@ -553,7 +553,7 @@ def properties_of(props: Any, fields: dict[str, str]) -> dict:
 
 def clean_text(text: str) -> str:
     """An attribute's text: no control characters but line breaks and tabs, at most MAX_TEXT characters."""
-    return re.sub("[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f‪-‮⁦-⁩]", "", text)[:MAX_TEXT]
+    return re.sub("[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f‪-‮⁦-⁩]", "", text)[:MAX_TEXT]  # noqa: PLE2502 (as _CONTROL)
 
 
 def members(geometry: dict) -> list[dict]:

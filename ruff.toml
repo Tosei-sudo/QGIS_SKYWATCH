@@ -1,0 +1,19 @@
+# Python の検査（ruff）。mikage/tests/test_ruff.py が CI と手元で流す: python3 -m ruff check
+# 書き方の好みではなく、動かすと困るものだけを見る（使っていない import、ない名前、使っていない変数、閉じていない f 文字列…）
+target-version = "py39"
+extend-exclude = ["mikage/ext"]
+
+[lint]
+select = [
+    "E9",    # 読めない書き方
+    "F",     # Pyflakes: ない名前・使っていない import と変数・上書きされた定義
+    "W605",  # 正しくない \ の書き方
+    "PLE",   # まちがいと分かっている書き方
+    "B006",  # 引数の既定値が書き換わる
+    "B015",  # 比べただけで使わない
+    "B018",  # 書いただけで使わない
+]
+
+[lint.per-file-ignores]
+# ほかのテストの fixture を import して使う（ruff には使っていない import・上書きに見える）。作っておくだけの変数もある
+"mikage/tests/*" = ["F401", "F811", "F841"]

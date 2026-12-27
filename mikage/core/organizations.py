@@ -44,7 +44,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp
-from .esri import EsriClient, EsriError, fit_value, quote
+from .esri import EsriClient, EsriError, fit_value
 from .sources import EsriSource, esri_source_of
 from .util import is_number, is_record, js_string, ms_of
 

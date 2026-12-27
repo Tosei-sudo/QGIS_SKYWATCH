@@ -82,7 +82,7 @@ mikage/
   ui/        ドック・ダイアログ
     ports.py     機能同士の窓口と「変わった」の通知（PluginEvents）
     obs_dock/・plan_dock/・catalog_parts/  観測記録・撮像計画・画像カタログのドックの担当ごとの部分
-  tests/     pytest（architecture.py が依存のきまり、snapshots/screen.json が画面の写し、feature_harness.py が機能ごとの小さな組み立て）
+  tests/     pytest（architecture.py が依存のきまり、complexity.py が 1 か所に詰め込みすぎない台帳、snapshots/screen.json が画面の写し、feature_harness.py が機能ごとの小さな組み立て）
 tools/
   config_builder.html  設定ファイル作成ツール（ブラウザで開く。MIKAGE の zip にも入り、開発者グループの人はメニューから開いてポータルに公開できる）
   satellite_editor.html  衛星・センサーモード・その紐付け・別名・地上局・処理の工程のテーブルの編集ツール（ブラウザで開く。設定ファイルを読み込む）
@@ -103,7 +103,7 @@ docs/                  ビューアとの違い・撮像依頼の設計書・雲
 ## テスト
 
 ```
-python3 -m pip install -r requirements-test.txt       # pytest・pytest-xdist・pytest-timeout・sgp4・onnxruntime（NumPy は 2 未満のまま）
+python3 -m pip install -r requirements-test.txt       # pytest・pytest-xdist・pytest-timeout・sgp4・onnxruntime・ruff ほか（NumPy は 2 未満のまま）
 
 QT_QPA_PLATFORM=offscreen python3 -m pytest -n auto         # 高速版（約 80 秒・4 コア）: 学習が「当たるまで」のテストを除く
 QT_QPA_PLATFORM=offscreen python3 -m pytest -n auto --full  # 完全版（約 3 分）: AI 学習が四角を見つけ直すまで学ぶテストも
