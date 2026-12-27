@@ -32,7 +32,7 @@ try:  # The installed sgp4 (C++ accelerated when its wheel has it), else the Win
     from sgp4.api import accelerated as SGP4_ACCELERATED  # type: ignore
 except ImportError:  # The bundled pure-Python copy.
     from ...ext.sgp4.api import Satrec  # type: ignore
-    from ...ext.sgp4.api import accelerated as SGP4_ACCELERATED  # type: ignore
+    from ...ext.sgp4.api import accelerated as SGP4_ACCELERATED  # type: ignore  # noqa: F401 (the tests read it)
 
 DEG = 180 / math.pi
 RAD = math.pi / 180

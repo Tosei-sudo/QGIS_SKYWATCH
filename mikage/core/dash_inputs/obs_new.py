@@ -20,7 +20,7 @@ import math
 import re
 import time
 from dataclasses import replace
-from typing import Any, Optional, Sequence
+from typing import Any, Optional
 
 from ..obs.api import (
     SAID, SPLIT, UNSEEN, WHOLE, FormValues, ObservedImage, RecordQuery, alert_load_satellite_rows, alert_sensor_of, covering_areas, large_class,

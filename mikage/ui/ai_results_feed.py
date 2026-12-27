@@ -64,13 +64,14 @@ from ..core import roles
 from ..core.ai.api import SURE_SCORE, is_rejection, queue, rejected_tags, state_of
 from ..core.ai_match import continued_as, matched, model_kinds, settles, thing_chosen
 from ..core.ai_results import (
-    AiResult, AiResultSource, detected_kind, import_entry, kind_for, origin_for, recorded_tags, result_sources, result_tag, rules_for, same_run,
+    AiResult, AiResultSource, detected_kind, fetch, import_entry, kind_for, origin_for, recorded_tags, result_sources, result_tag, rules_for,
+    same_run,
 )
 from ..core.obs.api import AUTO, Continuation, ContinuationFound as Found, Observation
 from ..core.obs.api import living, of_layer_run, outline_of
 from ..qgis_io import ai_shift_io, shift_io
 from ..qgis_io.image_joins_io import keeper_of
-from ..qgis_io.ai_results_io import RESULTS_OF, ROW, add_above, fetch, geometry_of, mark_imported, place_of, results_layer, ring_of
+from ..qgis_io.ai_results_io import RESULTS_OF, ROW, add_above, geometry_of, mark_imported, place_of, results_layer, ring_of
 from ..qgis_io.ai_transfer_io import sent_ids
 from ..qgis_io.catalog_io import CATALOG_URL, images_closed, results_of_closed
 from ..qgis_io.detection_results import detection_layers, detection_results, image_ids_of, is_detection_layer, local_source

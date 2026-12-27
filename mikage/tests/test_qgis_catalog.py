@@ -585,7 +585,7 @@ def test_closing_the_docks_cancels_their_tasks(plugin):
         assert ended == ["取消"]
 
 
-def _layer(kind: str, crs: str, wkts) -> "QgsVectorLayer":
+def _layer(kind: str, crs: str, wkts) -> "QgsVectorLayer":  # noqa: F821 (imported inside)
     from qgis.core import QgsFeature, QgsGeometry, QgsVectorLayer
 
     layer = QgsVectorLayer(f"{kind}?crs={crs}", "範囲", "memory")

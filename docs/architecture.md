@@ -34,6 +34,20 @@ plugin.py ── features/<機能>.py（登録票） ── ui/ ── qgis_io/ 
 
 画面は `mikage/tests/test_qgis_screen_snapshot.py` が写し（`tests/snapshots/screen.json`: メニュー・ツールバー・ドックの名前と置き場と中の部品・右クリック・plugin.api・設定キー・個人設定のキー）と比べる。画面を変えたときだけ `MIKAGE_UPDATE_SNAPSHOT=1` で撮り直す。
 
+### 1 か所に詰め込まない（`mikage/tests/complexity.py`）
+
+| 見るもの | 上限 | 台帳（2026-12-28） |
+| --- | --- | --- |
+| 関数の分岐の数（if・for・while・except・and・or など） | 30 | 219 件（最大 190 `core.obs.taxonomy_import:plan_import`） |
+| 関数の行数 | 200 | 16 件（最大 929 `ObservationDock._build`） |
+| 1 つのクラスが持つ状態（`self.x = …`）の数。部分に分けたドックは合わせて 1 つ | 80 | 6 件（最大 386 `ObservationDock`） |
+
+いま上限を超えているものは台帳（`mikage/tests/complexity_baseline.json`）に数といっしょに載っている。新しく上限を超えるもの、台帳のものがさらに増えるものは `test_complexity.py` が落とす。減ったら `MIKAGE_UPDATE_COMPLEXITY=1 pytest mikage/tests/test_complexity.py` で台帳に反映する（関数をそのまま移した・名前を変えただけのときも同じ）。
+
+### まちがいの検査（ruff）
+
+`ruff.toml` の検査を `test_ruff.py` が流す（`python3 -m ruff check`。使っていない import は `--fix` で外れる）。書き方の好みは見ない。見るのは、ない名前・使っていない import と変数・上書きされた定義など、動かすと困るものだけ。
+
 ## 機能の登録票（`mikage/features/`）
 
 1 つのファイルが 1 つの機能（`Feature` の子クラス）。`plugin.FEATURES` がその並び。登録票はフックで本体に答える。

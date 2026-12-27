@@ -28,7 +28,7 @@ import weakref
 from typing import Optional
 
 from qgis.core import (
-    Qgis, QgsMapLayer, QgsMapRendererSequentialJob, QgsMapSettings, QgsMessageLog, QgsRasterLayer, QgsRectangle,
+    Qgis, QgsMapRendererSequentialJob, QgsMapSettings, QgsMessageLog, QgsRasterLayer, QgsRectangle,
     QgsVectorLayer, QgsVectorTileLayer,
 )
 from qgis.PyQt import sip

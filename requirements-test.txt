@@ -11,3 +11,5 @@ onnxruntime
 onnxruntime-genai
 # ArcGIS ダッシュボード用のビュー（tools/arcgis/dashboard_views_oracle.sql）の列の照合。なければその 1 件を飛ばす
 sqlglot
+# Python の検査（ruff.toml、tests/test_ruff.py）。版を上げると見るものが増えることがあるので、上げるときは結果も直す
+ruff==0.17.8
