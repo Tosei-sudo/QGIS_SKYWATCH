@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 from collections import Counter
 from typing import NamedTuple
 
@@ -174,6 +175,46 @@ def ensure_sequence(arcpy, workspace: str, spec: Numbered, start: int, dry_run: 
     return True
 
 
+def _grantees(sql, name: str, *privileges) -> set:
+    """データ所有者の表・シーケンス `name` に、その権限のどれかを付けてあるユーザー・ロール。"""
+    found = sql.execute("SELECT DISTINCT GRANTEE FROM USER_TAB_PRIVS WHERE OWNER = USER "
+                        f"AND TABLE_NAME = '{name}' AND PRIVILEGE IN ({', '.join(repr(p) for p in privileges)})")
+    if found is False:
+        raise RuntimeError("USER_TAB_PRIVS を読めない")
+    # ArcSDESQLExecute: 何行かは行の並び、1 つの値はその値、行がなければ True。
+    if isinstance(found, (list, tuple)):
+        return {str(row[0]) for row in found}
+    return {found} if isinstance(found, str) else set()
+
+
+def _quoted(name: str) -> str:
+    """GRANT の相手の名前（英大文字だけの名前はそのまま、ほかは "…"）。"""
+    return name if re.fullmatch(r"[A-Z][A-Z0-9_$#]*", name) else f'"{name}"'
+
+
+def let_writers_number(arcpy, workspace: str, spec: Numbered, dry_run: bool) -> list:
+    """表に書き込めるユーザー・ロールに、シーケンスを使う権限（SELECT）を付ける。付けた相手の名前。
+
+    計算ルールは、書き込むユーザー（サービスの公開に使うユーザー）の接続で次の番号を取る。Oracle では、ほかのユーザーの
+    シーケンスの番号を取るのに SELECT の権限が要り、なければ番号の空の行の保存が断られる。書き込める相手は、表の権限
+    （`create_tables.py --grant-edit`）から読む。
+    """
+    by_hand = f"GRANT SELECT ON {spec.sequence} TO 〈公開に使うユーザー〉"
+    try:
+        sql = arcpy.ArcSDESQLExecute(workspace)
+        writers = _grantees(sql, spec.table.upper(), "INSERT", "UPDATE")
+        missing_ones = sorted(writers - _grantees(sql, spec.sequence, "SELECT"))
+        for name in missing_ones:
+            by_hand = f"GRANT SELECT ON {spec.sequence} TO {_quoted(name)}"
+            if not dry_run and sql.execute(by_hand) is False:
+                raise RuntimeError("GRANT が失敗")
+    except Exception as e:  # noqa: BLE001 - 番号とルールはできている。権限は手で付けられる
+        print(f"  ! シーケンス {spec.sequence} を使う権限を付けられない: {str(e).strip()}")
+        print(f"    公開に使うユーザーがデータ所有者と違うなら、データ所有者で実行する: {by_hand}")
+        return []
+    return missing_ones
+
+
 def ensure_rules(arcpy, path: str, spec: Numbered, owner: str, dry_run: bool) -> list:
     """グローバル ID と属性ルール（ないものだけ）。足したものの名前。"""
     done = []
@@ -228,5 +269,7 @@ def run(arcpy, workspace: str, spec: Numbered, fill_only: bool = False, dry_run:
         return
     if ensure_sequence(arcpy, workspace, spec, largest + 1, dry_run):
         print(f"  シーケンス {spec.sequence} を作成（{largest + 1} から）")
+    for name in let_writers_number(arcpy, workspace, spec, dry_run):
+        print(f"  シーケンス {spec.sequence} を使う権限: {name}")
     for name in ensure_rules(arcpy, path, spec, owner_of(arcpy, workspace), dry_run):
         print(f"  追加: {name}")
