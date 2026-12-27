@@ -612,15 +612,17 @@ class TicketDesk:
         ran = rules.effects(self._rules(board, p), ["CREATE", *(["ASSIGN"] if values["assignee"] else [])], values, self._gate(board, p, new=True))
         if ran.set:
             values |= self._clean(board, p, ran.set, {**values, "id": i})
+        approval = board.setting(p, "APPROVAL")
         if checked:
             lacking = rules.missing(board.setting(p, "FIELD"), values["state"], values, new=True)
             if lacking:
                 raise TicketError(f"入力が必要: {'・'.join(lacking)}")
+            if rules.needs_approval(approval, values["kind"]) and values["state"] in approval["states"]:
+                raise TicketError(f"「{board.options[values['state']]['name']}」に進むには承認が必要。ほかの状態で作ってから申請")
         values["level"] = self._kept_level(values.get("level") or "", values.get("parent") or "")
         self._within(project, values["level"])
         state = board.options[values["state"]]
         response, resolve = rules.dues(board.setting(p, "SLA"), values["priority"], now)
-        approval = board.setting(p, "APPROVAL")
         row = {**values, "id": i, "project": p, "stateClass": state["stateClass"], "reporter": actor, "reportedAt": now, "activityAt": now, "revision": 1,
                "rank": values.get("rank") if values.get("rank") is not None else now / 1000, "sameCount": 1 if values.get("errorCode") else 0,
                "responseDue": response, "resolveDue": resolve, "closedAt": now if state["stateClass"] == DONE else None,
