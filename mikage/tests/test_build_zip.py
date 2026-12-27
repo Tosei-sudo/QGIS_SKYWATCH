@@ -23,6 +23,7 @@ def test_ships_the_viewers_config(tmp_path):
     names = zipfile.ZipFile(target).namelist()
     assert "mikage/config.jsonc" in names
     assert "mikage/metadata.txt" in names
+    assert "mikage/resources/models/cleaning.onnx" in names  # (画像補正「クリーニング」)
     assert not any("/tests/" in n for n in names)
 
 

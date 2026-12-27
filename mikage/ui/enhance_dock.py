@@ -27,6 +27,8 @@ the red and cyan comparison is used often): the preset, DRA, then two dates
 scale folded near the bottom, by the histogram. The wheel scrolls the dock
 and changes a choice or slider only once it was clicked (wheel_guard).
 
+「クリーニング（光学）」 (tsudo, 2026-12-27; ui/cleaning_box.py) is the last of 詳細 (tsudo the same day), under the histogram.
+
 「地図の向き」 under 対象 (tsudo, 2026-11-25/26; ui/orient_row.py): icon
 buttons N 撮 衛 進 turn the map so that way of the image worked on is up.
 """
@@ -56,6 +58,7 @@ from ..qgis_io import quick_pan
 from ..qgis_io.catalog_io import record_of_layer
 from ..qgis_io.raster_reader import reader
 from ..qgis_io.tasks import run_task
+from .cleaning_box import CleaningBox
 from .colorize_box import ColorizeBox, paired_with, set_blend
 from .curve_editor import CurveEditor
 from .docks import PluginDock
@@ -67,6 +70,7 @@ from .quick_pan import QuickPanBox
 from .wheel_guard import guard_wheel
 
 TITLE = "画像補正"
+CLEANING = "クリーニング"
 
 #: The sliders: (step, parameter, label, min, max, step). The viewer's defaultEnhanceSliders, with shadows, highlights and tint added.
 SLIDERS = [
@@ -357,6 +361,12 @@ class EnhanceDock(PluginDock):
         hv.addWidget(self.histogram_note)
         self.histogram_box.opened.connect(self._histogram_toggled)
         layouts["detail"].addWidget(self.histogram_box)
+
+        # クリーニング（光学）: the image made easier to see, before any correction (at the bottom: tsudo, 2026-12-27).
+        self.cleaning_box = CleaningBox(context, self.canvas, lambda: [t for t in self.targets if not sip.isdeleted(t)],
+                                        self.catalog_record, lambda text: self.iface.messageBar().pushWarning(CLEANING, text))
+        self.cleaning_box.changed.connect(self._cleaning_changed)
+        layouts["detail"].addWidget(self.cleaning_box)
         layouts["detail"].addStretch(1)
         #: The wheel scrolls the tab; a choice or slider takes it only once clicked.
         self.wheel_guards = [guard_wheel(page) for page in self.pages]
@@ -406,6 +416,7 @@ class EnhanceDock(PluginDock):
 
     def close_down(self) -> None:
         self._timer.stop()
+        self.cleaning_box.close_down()
         self.quick_box.close_down()
         self.orient_row.close_down()
         self._histogram_timer.stop()
@@ -624,6 +635,8 @@ class EnhanceDock(PluginDock):
             self.dra_locked.setChecked(settings.locked)
             self.opacity.setValue(round((layer.renderer().opacity() if has and layer.renderer() else 1.0) * 100))
             self.set_pipeline(settings.correction)
+            self.cleaning_box.show_target()
+            self.cleaning_box.set_options(settings.clean)
             self.share.setVisible(group is not None and has)
             self.share.setEnabled(self._same)
             self.share.setChecked(eg.share_wanted(group, self.targets) if group is not None else False)
@@ -633,6 +646,7 @@ class EnhanceDock(PluginDock):
         finally:
             self._loading = False
         self._show_color_rows()
+        self._count_tabs()  # (クリーニング's and the colour scale's of this layer)
         self.histogram_later()
 
     def _target_text(self) -> str:
@@ -642,7 +656,10 @@ class EnhanceDock(PluginDock):
         if layer is None:
             return self.tr("グループ「{name}」にラスターなし").format(name=group.name())
         lines = [self.tr("対象: グループ「{name}」のラスター {n} 枚").format(name=group.name(), n=len(self.targets))]
-        if len({self._look(t) for t in self.targets}) > 1:
+        looks = {self._look(t) for t in self.targets}
+        cleaned = {json.dumps(r.settings.clean, sort_keys=True) for t in self.targets
+                   if (r := er.enhance_renderer(t)) is not None and not self.cleaning_box.other_kind(t)}
+        if len(looks) > 1 or len(cleaned) > 1:
             lines.append(self.tr("補正の違うレイヤーあり。変更すると全部この補正にそろう"))
         if not self._same:
             lines.append(self.tr("バンド構成の違う画像あり。バンド割当と範囲の共通化は使用不可（バンド割当は各レイヤーのまま）"))
@@ -733,8 +750,9 @@ class EnhanceDock(PluginDock):
         self.changed()
 
     def reset(self) -> None:
-        """Every slider back to neutral and DRA off; the bands stay."""
+        """Every slider back to neutral, DRA and クリーニング off; the bands stay."""
         self.set_pipeline(Pipeline())
+        self.cleaning_box.reset()
         self.dra_clip.setValue(0.5)
         self.dra_method.setCurrentIndex(0)
         self.dra_linked.setChecked(False)
@@ -748,12 +766,13 @@ class EnhanceDock(PluginDock):
         self._timer.start()
 
     def _count_tabs(self) -> None:
-        """「詳細 2」「色 1」: the sliders moved there (the curve, the colour scale one each)."""
+        """「詳細 2」「色 1」: the sliders moved there (the curve, クリーニング, the colour scale one each)."""
         moved = {op: 0 for op in (*DETAIL_OPS, *COLOR_OPS)}
         for row in self.rows:
             if row.op in moved and not row.widget.isHidden() and abs(row.value() - row.neutral) > row.step / 2:
                 moved[row.op] += 1
-        detail = sum(moved[op] for op in DETAIL_OPS) + (self.curve.step() is not None)
+        detail = (sum(moved[op] for op in DETAIL_OPS) + (self.curve.step() is not None)
+                  + (self.cleaning_box.options() is not None))
         color = sum(moved[op] for op in COLOR_OPS) + (self.colorize_box.color() is not None)
         for i, (name, n) in enumerate([(self.tr("詳細"), detail), (self.tr("色"), color)], start=1):
             self.tabs.setTabText(i, f"{name} {n}" if n else name)
@@ -769,7 +788,8 @@ class EnhanceDock(PluginDock):
         current = er.enhance_renderer(self.layer) if self.layer is not None else None
         return er.EnhanceSettings(bands=self.bands(), pipeline=self.pipeline().to_json(), locked=self.dra_locked.isChecked(),
                                   no_data=current.settings.no_data if current else (), color=self.colorize_box.color(),
-                                  share=current.settings.share if current else "")
+                                  share=current.settings.share if current else "",
+                                  clean=self.cleaning_box.options_for(self.layer) if self.layer is not None else None)
 
     def settings_for(self, layer: QgsRasterLayer, share: str) -> er.EnhanceSettings:
         """
@@ -783,13 +803,19 @@ class EnhanceDock(PluginDock):
         same_kind = (len(bands) == 1) == (len(self.bands()) == 1)
         color = self.colorize_box.color() if same_kind and paired_with(layer) is None else base.color
         return er.EnhanceSettings(bands=tuple(bands), pipeline=self.pipeline().to_json(), locked=self.dra_locked.isChecked(),
-                                  no_data=base.no_data, color=color, share=share)
+                                  no_data=base.no_data, color=color, share=share, clean=self.cleaning_box.options_for(layer))
 
     def _share_toggled(self, on: bool) -> None:
         """A shared range needs the plugin's renderer: 補正 turns on with it."""
         if self._loading:
             return
         if on and not self.enabled.isChecked():
+            self.enabled.setChecked(True)
+        self.changed()
+
+    def _cleaning_changed(self) -> None:
+        """クリーニング needs the plugin's renderer: 補正 turns on with it."""
+        if self.cleaning_box.options() is not None and not self.enabled.isChecked():
             self.enabled.setChecked(True)
         self.changed()
 
@@ -938,7 +964,7 @@ class EnhanceDock(PluginDock):
         base = current.settings if current else er.default_settings(layer)
         settings = er.EnhanceSettings(bands=tuple(bands) if bands else base.bands,
                                       pipeline=(correction or base.correction).to_json(), locked=base.locked, no_data=base.no_data,
-                                      color=base.color, share=base.share)
+                                      color=base.color, share=base.share, clean=base.clean)
         er.apply(layer, settings)
         self.set_view(layer)
         if self._is_target(layer):

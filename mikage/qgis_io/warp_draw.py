@@ -383,7 +383,8 @@ def _drawn(projector, source: str, band_no, extent, width, height, feedback):
         return None
     # Zoomed in past the warp's pixels: one on the map's (each map pixel the image pixel under its centre, or the
     # image's values interpolated there: 拡大時の補間).
-    pixel = finer(made, extent, width, height)
+    # (クリーニング takes the warp's own pixels and interpolates them itself.)
+    pixel = finer(made, extent, width, height) if not getattr(renderer, "cleaned", lambda: False)() else None
     if pixel is not None:
         how = interpolation(renderer, filters, made, extent, width, height, smooth)
         made = warped(source, crs, source_crs, pixel, how, bounds=made.bounds) or made

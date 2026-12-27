@@ -4,7 +4,8 @@
 ついでに補正とDRAのチェックも合わせてあるととても良い」): a QGIS toolbar of its
 own (not the MIKAGE one), shown and moved as any toolbar (QGIS keeps where
 it is), with the 画像補正 dock's 「地図の向き」 buttons N 撮 衛 進 and its 「補正」
-and DRA 「オン」 as two check boxes. It works through the dock (whether the
+and DRA 「オン」 as check boxes, and since 2026-12-27 クリーニング's 「オン」
+(only for optical images; ui/cleaning_box.py). It works through the dock (whether the
 dock is open or not): the image worked on is the dock's (the active raster,
 or the group chosen), the buttons and boxes show what the dock shows.
 """
@@ -20,6 +21,7 @@ except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction
 
 from ..core.map_view import ORIENTATIONS, ORIENTATION_LABELS
+from ..qgis_io import cleaning
 from ..qgis_io.closing import delete_later
 from .orient_icons import orient_icon
 
@@ -27,7 +29,7 @@ TITLE = "地図の向き・補正"
 
 
 class OrientToolbar(QObject):
-    """The toolbar; `dock`: the 画像補正 dock (its `orient_row`, `enabled`, `dra_on`)."""
+    """The toolbar; `dock`: the 画像補正 dock (its `orient_row`, `enabled`, `dra_on`, `cleaning_box`)."""
 
     def __init__(self, iface, dock, parent=None):
         super().__init__(parent)
@@ -56,13 +58,20 @@ class OrientToolbar(QObject):
         self.dra_box.clicked.connect(self._dra_clicked)
         self.toolbar.addWidget(self.enhance_box)
         self.toolbar.addWidget(self.dra_box)
+        self.clean_box = QCheckBox(self.tr("クリーニング"))
+        self.clean_box.setObjectName("MikageToolbarCleaning")
+        self.clean_box.setToolTip(self.tr("光学の画像のノイズとぼけを抑えて表示（画像補正ドックの「クリーニング（光学）」と同じ。等倍以上に"
+                                          "拡大した表示で働く）。オンにすると補正もオン"))
+        self.clean_box.clicked.connect(self._clean_clicked)
+        self.clean_action = self.toolbar.addWidget(self.clean_box)
         self.row.changed.connect(self.sync)
         dock.enabled.toggled.connect(self.sync)
         dock.dra_on.toggled.connect(self.sync)
+        dock.cleaning_box.shown.connect(self.sync)
         self.sync()
 
     def close(self) -> None:
-        for signal in (self.row.changed, self.dock.enabled.toggled, self.dock.dra_on.toggled):
+        for signal in (self.row.changed, self.dock.enabled.toggled, self.dock.dra_on.toggled, self.dock.cleaning_box.shown):
             try:
                 signal.disconnect(self.sync)
             except (TypeError, RuntimeError):
@@ -89,6 +98,10 @@ class OrientToolbar(QObject):
         for box, shown in ((self.enhance_box, self.dock.enabled), (self.dra_box, self.dock.dra_on)):
             box.setEnabled(has)
             box.setChecked(shown.isChecked())
+        clean = self.dock.cleaning_box
+        self.clean_box.setEnabled(has and clean.on.isEnabled())
+        self.clean_box.setChecked(clean.options() is not None)
+        self.clean_action.setVisible(cleaning.ON)
 
     def press(self, way: str) -> None:
         turned, text = self.row.press(way)
@@ -105,4 +118,8 @@ class OrientToolbar(QObject):
         self.dock.dra_on.setChecked(on)
         if on and not self.dock.enabled.isChecked():
             self.dock.enabled.setChecked(True)
+        self.sync()
+
+    def _clean_clicked(self, on: bool) -> None:
+        self.dock.cleaning_box.on.setChecked(on)  # (stays off, said why, where it cannot be turned on)
         self.sync()

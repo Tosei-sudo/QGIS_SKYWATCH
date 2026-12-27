@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from ..door import lazy
 
 if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its module when first taken
+    from . import cleaning
     from .color_classes import (
         auto_label, class_palette, class_range, class_shares, color_classes, format_class_value, recolor, resize_classes,
         set_bound,
@@ -31,7 +32,7 @@ __getattr__, __dir__ = lazy(__name__)
 
 __all__ = [
     "apply_palette", "auto_label", "bar_heights", "channel_bins", "channel_stats", "channel_tables", "class_palette",
-    "class_range", "class_shares", "code_table", "color_classes", "color_scale_palette", "COLOR_SCALES",
+    "class_range", "class_shares", "cleaning", "code_table", "color_classes", "color_scale_palette", "COLOR_SCALES",
     "compute_raster_stretch", "count_pixels", "curve_function", "fit_model", "format_class_value", "image_rule_for",
     "is_identity_curve", "look_up", "METHODS", "normalize_curve", "OP_INFO", "pan_sharpen", "PanSharpenModel", "pick_pan",
     "Pipeline", "PRESET_NAMES", "PRESETS", "process", "RasterHistogram", "recolor", "resize_classes", "resolve_bands",
