@@ -44,8 +44,9 @@ what only a person (or the data's side) can do.
                                                // it covers (qgis_io/smooth_read.py); false: one image pixel each
                     "smoothTurn": true,        // on a turned map (「向き」) the images opened from the catalog are turned
                                                // smoothly (qgis_io/image_draw.py); false: QGIS's nearest pixels
-                    "partsFirst": true}        // a large image without a pyramid (opened from the catalog) shown coarse
+                    "partsFirst": true,        // a large image without a pyramid (opened from the catalog) shown coarse
                                                // first, then in parts read at once; false: once it is all read
+                    "cleaning": true}          // 画像補正「クリーニング（光学）」 offered (qgis_io/cleaning.py); false: for no one
 
 `zoomInFrom` (tsudo, 2026-12-15: 「閾値はコンフィグで変えられる？ デフォは1.5
 でいいかな」): an image pixel at least that many map pixels is drawn
@@ -75,6 +76,9 @@ used only for what is not read so.
 `smoothTurn` and `partsFirst` (tsudo, 2026-12-22, 案 B・C of the same): the drawing of MIKAGE's own image layers (those
 opened from the catalog), core/image_draw.py. Speed settings too; `smoothTurn` also follows the person's 「縮小・拡大・回転
 した画像をなめらかに描画」.
+
+`cleaning` (2026-12-27): 「クリーニング（光学）」 of 画像補正 may be turned on (it is off until a person does, layer by layer);
+false takes it out for everyone, also where a layer has it on. Not one of the speed settings (`enabled` does not matter).
 """
 from __future__ import annotations
 
@@ -118,6 +122,8 @@ class RasterSpeedOptions:
     smooth_turn: bool = True
     #: The catalog's large images without a pyramid coarse first, then part by part (大きな画像を粗い表示から).
     parts_first: bool = True
+    #: 画像補正「クリーニング（光学）」 offered (whatever `enabled` is).
+    cleaning: bool = True
 
     def coarser(self) -> float:
         """The coarser levels read as the plugin uses them: 1 (GDAL's choice) while the speed settings are off."""
@@ -147,7 +153,8 @@ class RasterSpeedOptions:
         return {"enabled": self.enabled, "gdalThreads": self.gdal_threads, "gdalCacheMB": self.gdal_cache_mb,
                 "qgisSettings": self.qgis_settings, "zoomInFrom": self.zoom_in_from, "coarserLevel": self.coarser_level,
                 "gdalWarp": self.gdal_warp, "surround": self.surround, "smooth": self.smooth,
-                "smoothTurn": self.smooth_turn, "partsFirst": self.parts_first}
+                "smoothTurn": self.smooth_turn, "partsFirst": self.parts_first,
+                "cleaning": self.cleaning}
 
     @staticmethod
     def from_json(value: Any) -> "RasterSpeedOptions":
@@ -164,7 +171,7 @@ class RasterSpeedOptions:
                                   _magnification(value.get("coarserLevel")) or COARSER_LEVEL,
                                   value.get("gdalWarp") is not False, value.get("surround") is not False,
                                   value.get("smooth") is not False, value.get("smoothTurn") is not False,
-                                  value.get("partsFirst") is not False)
+                                  value.get("partsFirst") is not False, value.get("cleaning") is not False)
 
 
 def _magnification(v: Any) -> Optional[float]:
@@ -248,8 +255,12 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
     if not isinstance(parts_first, bool):
         problems.append("rasterSpeed.partsFirst は true か false で指定")
         parts_first = True
+    cleaning = value.get("cleaning", True)
+    if not isinstance(cleaning, bool):
+        problems.append("rasterSpeed.cleaning は true か false で指定")
+        cleaning = True
     return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis, zoom_in,
-                              coarser, warp, surround, smooth, smooth_turn, parts_first)
+                              coarser, warp, surround, smooth, smooth_turn, parts_first, cleaning)
 
 
 def threads_for(options: RasterSpeedOptions, cores: int, gdal_version: int) -> Optional[int]:

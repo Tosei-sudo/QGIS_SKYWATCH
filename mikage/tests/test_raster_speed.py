@@ -183,3 +183,15 @@ def test_surround_in_the_settings_file():
     options = RasterSpeedOptions(surround=False)
     assert RasterSpeedOptions.from_json(options.to_json()) == options
     assert RasterSpeedOptions.from_json({"enabled": True}).surround
+
+
+def test_cleaning_is_offered_unless_the_settings_file_says_no():
+    """`rasterSpeed.cleaning` (画像補正「クリーニング（光学）」, 2026-12-27): not one of the speed settings."""
+    problems = []
+    assert raster_speed_of({}, problems).cleaning and raster_speed_of(False, problems).cleaning
+    options = raster_speed_of({"cleaning": False}, problems)
+    assert not options.cleaning and options.enabled and not problems
+    assert RasterSpeedOptions.from_json(options.to_json()) == options
+    assert raster_speed_of({"cleaning": "no"}, problems).cleaning
+    assert problems == ["rasterSpeed.cleaning は true か false で指定"]
+    assert not parse_config({"rasterSpeed": {"cleaning": False}})[0].raster_speed.cleaning

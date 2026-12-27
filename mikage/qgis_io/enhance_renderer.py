@@ -36,6 +36,9 @@ what the screen costs (QGIS reads the overview that fits).
 - クイックパンシャープン (qgis_io/quick_pan.py): the picture bands drawn come
   pan-sharpened from the state's link; the statistics (DRA, the whole
   stretch, the histogram) stay those of the multispectral image itself.
+- クリーニング（光学） (qgis_io/cleaning.py): from about 1:1 on, the image's
+  pixels in view come restored by a small network; the statistics stay those
+  of the image itself.
 
 The renderer keeps its settings in the layer's custom property
 `satobs/enhance` (JSON) and writes itself into the project as QGIS's own
@@ -51,6 +54,7 @@ import os
 import sys
 import threading
 import time
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
@@ -74,7 +78,7 @@ from ..core.enhance.api import (
     valid_mask, without_border, without_fill,
 )
 from ..core.enhance.api import count_pixels, resolve_ops
-from . import coarser_level, lagrange, raster_block, reconnect, smooth_read, strips
+from . import cleaning, coarser_level, lagrange, raster_block, reconnect, smooth_read, strips
 from .raster_reader import reader
 
 RENDERER_TYPE = "satobsEnhance"
@@ -166,6 +170,8 @@ class EnhanceSettings:
     color: Optional[dict] = None
     #: The key of the layer-tree group whose rasters share one range (「グループで範囲を共通にする」); "" for the layer's own.
     share: str = ""
+    #: クリーニング（光学）: {"strength": 0…1, "finish": 仕上げ}; None for off.
+    clean: Optional[dict] = None
 
     def to_json(self) -> str:
         d = asdict(self)
@@ -183,7 +189,7 @@ class EnhanceSettings:
         color = d.get("color")
         return EnhanceSettings(bands, p.to_json(), bool(d.get("locked", False)),
                                tuple(float(v) for v in d.get("no_data") or ()), color if isinstance(color, dict) else None,
-                               str(d.get("share") or ""))
+                               str(d.get("share") or ""), cleaning_of(d.get("clean")))
 
     @property
     def correction(self) -> Pipeline:
@@ -203,6 +209,16 @@ class EnhanceSettings:
     def dra(self) -> Optional[dict]:
         """The `autoStretch` step's options when DRA is on."""
         return self.correction.get("autoStretch")
+
+
+def cleaning_of(value) -> Optional[dict]:
+    """`EnhanceSettings.clean` as read from a layer; None when it is off or cannot be read."""
+    if not isinstance(value, dict):
+        return None
+    strength = value.get("strength", 1.0)
+    if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not 0 <= strength <= 1:
+        strength = 1.0
+    return {"strength": float(strength), "finish": bool(value.get("finish", True))}
 
 
 _palettes: dict = {}
@@ -240,6 +256,10 @@ class EnhanceState:
         #: クイックパンシャープン (qgis_io.quick_pan.PanLink): its `sharpened()` reads the picture bands in place of
         #: `read_bands`, with a panchromatic image's detail put in; None for none.
         self.pan = None
+        #: クリーニング: 「クリーニング前」 held down (drawn without it), and the number its tiles are told by.
+        self.before = False
+        self.serial = cleaning.serial()
+        weakref.finalize(self, cleaning.gone, self.serial).atexit = False
 
     def clear(self) -> None:
         with self.lock:
@@ -540,10 +560,16 @@ class EnhanceRenderer(QgsRasterRenderer):
         if provider is None or width <= 0 or height <= 0:
             return out
         try:
-            zoom = self.zoom(extent, width, height)
-            read = self.smooth(extent, width, height, feedback) if zoom is None else None
-            shrink = self.shrink(extent, width, height) if zoom is None and read is None else None
-            if zoom is not None:
+            clean = self.clean(extent, width, height, feedback)
+            zoom = self.zoom(extent, width, height) if clean is None else None
+            read = self.smooth(extent, width, height, feedback) if clean is None and zoom is None else None
+            shrink = self.shrink(extent, width, height) if clean is None and zoom is None and read is None else None
+            if clean is not None:
+                # クリーニング: its picture corrected, then interpolated onto the map's pixels (qgis_io/cleaning.py).
+                zoom, read = clean
+                argb = self.argb(zoom.extent, zoom.width, zoom.height, feedback, read)
+                argb = zoom.resample(argb) if argb is not None else None
+            elif zoom is not None:
                 # 拡大時の補間: the image's own pixels corrected, then interpolated onto the map's (qgis_io/lagrange.py).
                 argb = self.argb(zoom.extent, zoom.width, zoom.height, feedback)
                 argb = zoom.resample(argb) if argb is not None else None
@@ -553,6 +579,8 @@ class EnhanceRenderer(QgsRasterRenderer):
                 argb = shrink.enlarge(argb) if argb is not None else None
             else:
                 argb = self.argb(extent, width, height, feedback, read)
+        except (CalledOff, cleaning.CalledOff):
+            argb = None
         except Exception:  # noqa: BLE001 (a drawing error must not take QGIS down; the area stays empty)
             import traceback
 
@@ -565,6 +593,47 @@ class EnhanceRenderer(QgsRasterRenderer):
             return out
         out.setData(argb.tobytes())
         return out
+
+    def cleaned(self) -> bool:
+        """Whether クリーニング is on and has something to do: not for colour classes, nor with クイックパンシャープン (the
+        detail is the pan's), nor while 「クリーニング前」 is held down."""
+        return (cleaning.ON and self.settings.clean is not None and not self.settings.classes and self.state.pan is None
+                and not self.state.before)
+
+    def clean(self, extent: QgsRectangle, width: int, height: int, feedback=None) -> Optional[tuple]:
+        """
+        クリーニング: how the map's pixels are made of the cleaned picture's, and its pixels as `read_bands` gives them
+        (with the sharpen's margin); None to draw the image as it is: off, zoomed out, nothing to take the range from,
+        no ONNX Runtime. CalledOff once the drawing is.
+        """
+        if not self.cleaned():
+            return None
+        provider, s = self.input(), self.settings
+        plan = cleaning.plan(provider, extent, width, height)
+        stretch = self._whole_stretch(feedback) if plan is not None else None
+        if stretch is None:
+            return None
+        if self.eight_bit():
+            # (Shown as it is: one range for the bands, so that their colours stay in proportion.)
+            n = len(s.bands)
+            stretch = {"black": [min(stretch["black"])] * n, "white": [max(stretch["white"])] * n}
+        zoom, finer = plan
+        nx, ny, whole = provider.xSize(), provider.ySize(), provider.extent()
+        rx, ry = whole.width() / nx, whole.height() / ny
+
+        def read(x: int, y: int, w: int, h: int) -> tuple:
+            area = QgsRectangle(whole.xMinimum() + x * rx, whole.yMaximum() - (y + h) * ry,
+                                whole.xMinimum() + (x + w) * rx, whole.yMaximum() - y * ry)
+            return read_bands(provider, s.bands, area, w, h, s.no_data, strict=True)  # (whole, or not kept)
+
+        m = s.correction.margin
+        window = (zoom.x.first - m, zoom.y.first - m, zoom.x.last + 1 + m, zoom.y.last + 1 + m)
+        key = (self.state.serial, tuple(s.bands), tuple(s.no_data), whole.toString(6))
+        try:
+            drawn = cleaning.picture(read, (nx, ny), key, window, finer, stretch, s.clean, lambda: canceled(feedback))
+        except ReadFailed:
+            return None  # (drawn as without クリーニング: what can be read of it)
+        return None if drawn is None else (zoom, drawn)
 
     def zoom(self, extent: QgsRectangle, width: int, height: int):
         """

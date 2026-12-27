@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
 from ..qgis_io import (
-    coarser_level, cog_io, complex_sar, draw_threads, fast_draw, image_draw, lagrange, layer_reach, local_copy_io, overviews_io,
+    cleaning, coarser_level, cog_io, complex_sar, draw_threads, fast_draw, image_draw, lagrange, layer_reach, local_copy_io, overviews_io,
     placement_io, raster_speed, reconnect, smooth_read, surround, warp_draw,
 )
 from ..qgis_io.closing import delete_later
@@ -62,6 +62,7 @@ class Rendering(Feature):
         # MIKAGE の速い描画 and 拡大時の補間 (Lagrange): as each person chose in 「地図の描画速度」; the magnification
         # Lagrange starts at and 縮小時のピラミッド: the settings file's, as last read (the latter off with the speed settings).
         lagrange.set_threshold(raster_speed.last_options().zoom_in_from)
+        cleaning.set_on(raster_speed.last_options().cleaning)  # 画像補正「クリーニング（光学）」 offered (`rasterSpeed.cleaning`)
         coarser_level.set_limit(raster_speed.in_use().coarser())
         warp_draw.set_on(raster_speed.in_use().warp())
         surround.set_on(raster_speed.in_use().around())
@@ -115,8 +116,9 @@ class Rendering(Feature):
         raster_speed.remember_options(options)
         raster_speed.apply_gdal(options)
         redraw = lagrange.set_threshold(options.zoom_in_from) and lagrange.method() != lagrange.NEAREST
+        redraw = cleaning.set_on(options.cleaning) or redraw
         if self.follow_speed(options) or redraw:
-            for canvas in self._map_canvases():  # (拡大時の補間 from another magnification)
+            for canvas in self._map_canvases():  # (拡大時の補間 from another magnification, クリーニング offered or not)
                 canvas.refreshAllLayers()
         self._raster_read = True
         self._tune_qgis()

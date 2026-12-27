@@ -121,7 +121,17 @@ def zoomed(provider, extent: QgsRectangle, width: int, height: int, chosen: Opti
     nearest chosen, not zoomed in THRESHOLD, an image without a pixel grid (a web map service), or none of it in the area.
     """
     n = taps(chosen)
-    if not n or provider is None or width <= 0 or height <= 0 or extent is None or extent.isEmpty():
+    if not n:
+        return None
+    larger = enlargement(provider, extent, width, height)
+    if larger is None or min(larger) < THRESHOLD * (1 - 1e-9):  # (×4 is ×4 though not exactly)
+        return None
+    return on_pixels(provider, extent, width, height, n)
+
+
+def enlargement(provider, extent: QgsRectangle, width: int, height: int) -> Optional[tuple]:
+    """How many map pixels a pixel of the image takes, across and down; None for an image without a pixel grid."""
+    if provider is None or width <= 0 or height <= 0 or extent is None or extent.isEmpty():
         return None
     try:
         if not provider.capabilities() & QgsRasterInterface.Capability.Size:
@@ -132,10 +142,18 @@ def zoomed(provider, extent: QgsRectangle, width: int, height: int, chosen: Opti
         return None
     if nx <= 0 or ny <= 0 or whole.isEmpty():
         return None
+    return whole.width() / nx / (extent.width() / width), whole.height() / ny / (extent.height() / height)
+
+
+def on_pixels(provider, extent: QgsRectangle, width: int, height: int, n: int, finer: int = 1) -> Optional[Zoom]:
+    """
+    `extent` (width × height map pixels) interpolated from `n` pixels an axis of the provider's image (`enlargement` is
+    not None); None when none of it is there. `finer`: of a picture with that many pixels a side for each of the image's
+    (クリーニング's, qgis_io/cleaning.py).
+    """
+    nx, ny, whole = provider.xSize() * finer, provider.ySize() * finer, provider.extent()
     rx, ry = whole.width() / nx, whole.height() / ny
     dx, dy = extent.width() / width, extent.height() / height
-    if rx < THRESHOLD * dx * (1 - 1e-9) or ry < THRESHOLD * dy * (1 - 1e-9):  # (×4 is ×4 though not exactly)
-        return None
     # Map pixel centres in the image's pixel numbering (pixel k's centre at k; rows from the top).
     x = math.axis((extent.xMinimum() + 0.5 * dx - whole.xMinimum()) / rx - 0.5, dx / rx, width, nx, n)
     y = math.axis((whole.yMaximum() - extent.yMaximum() + 0.5 * dy) / ry - 0.5, dy / ry, height, ny, n)
