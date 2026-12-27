@@ -21,8 +21,6 @@
   "core.append:esri_schema": 31,
   "core.append:merged": 33,
   "core.append:plan": 54,
-  "core.area_import:apply_import": 90,
-  "core.area_import:plan_import": 84,
   "core.audit:audit_log_of": 37,
   "core.audit:edit_records": 68,
   "core.audit_read:_uses_of": 34,
