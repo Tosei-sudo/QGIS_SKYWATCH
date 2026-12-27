@@ -331,4 +331,4 @@ class ConfigPage:
         answer = client.ask(f"{mine}/share", {"everyone": "true" if access == "public" else "false", "org": "true" if access != "shared" else "false",
                                               "groups": ",".join([*groups, link.group]), "confirmItemControl": "true"})
         if link.group in (answer.get("notSharedWith") or []):
-            raise EsriError("アイテムを「開発者グループ」に共有できず（グループの ID と、共有更新のグループかを確認）", code="E104")
+            raise EsriError("アイテムを「開発者グループ」に共有できず（グループの ID と、「グループのメンバーが更新できるアイテム」が「すべてのアイテム」かを確認）", code="E104")
