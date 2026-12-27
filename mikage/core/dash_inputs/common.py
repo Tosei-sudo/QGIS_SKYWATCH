@@ -66,6 +66,8 @@ class InputEnv(Protocol):
 
     def listed(self, record: Any) -> Any: ...  # a catalog's record as 観測記録 records on it (ListedImage): the 結合画像 it is a scene of
 
+    def files_of_rows(self) -> Any: ...  # a file POSTed to and read from an ArcGIS row's attachments (core/tickets Files), None: not here
+
     def finishing(self) -> tuple: ...  # 完了: (areas_for, double_check) of book.submit_work, None each without
 
 

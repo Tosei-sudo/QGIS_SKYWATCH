@@ -278,6 +278,11 @@ class DashInputsWeb:
         join, records = units_of(keeper, [record], scenes)[0]
         return joined_image(join, records) if join is not None else listed_image(record)
 
+    def files_of_rows(self) -> Any:
+        from ..qgis_io.row_files import RowFiles
+
+        return RowFiles()
+
     def finishing(self) -> tuple:
         """The dock's named areas of a review (`reviews.areaWhere`) and its reading of the teams' 二重確認."""
         dock = self.dock()

@@ -80,11 +80,14 @@ PARTS = (
     "quota",
     "obs_new",
 )
+#: Addresses of a tab of its own rather than a dashboard's part (not in `state`): チケット管理's (tickets.py; the page
+#: shows the tab when `mikage/config` says `tickets`).
+PAGES = ("tickets",)
 
 
 def part_module(name: str) -> Any:
-    """A part's module (None for a name not in PARTS)."""
-    if name not in PARTS:
+    """A part's or a tab's module (None for a name not in PARTS or PAGES)."""
+    if name not in PARTS and name not in PAGES:
         return None
     return importlib.import_module(f"{__name__}.{name}")
 
@@ -149,4 +152,4 @@ class Inputs:
         return {"problem": why, "user": user, "parts": parts}
 
 
-__all__ = ["Ask", "InputEnv", "InputError", "Inputs", "PARTS", "part_module"]
+__all__ = ["Ask", "InputEnv", "InputError", "Inputs", "PAGES", "PARTS", "part_module"]

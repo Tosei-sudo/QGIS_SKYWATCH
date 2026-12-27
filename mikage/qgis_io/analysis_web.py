@@ -168,6 +168,8 @@ class AnalysisWeb:
                 "history": True,
                 "etl": config is not None and config.spatial_etl is not None,
                 # 「ログ分析」 (core/dash_views/logs.py), for the portal's 「開発者グループ」.
+                # 「チケット」 (core/tickets), written through MIKAGE.
+                "tickets": config is not None and config.tickets is not None and self.inputs is not None,
                 "logs": config is not None and self.views is not None and self.dashboards.env.allows("logs.read")}
 
     def _route(self, url: str, renew: bool, referer: str) -> dict:

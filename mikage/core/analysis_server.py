@@ -133,6 +133,8 @@ from .analysis_tables import SERVICE_URL, services_of
 LAYER_URL = re.compile(r"^https?://[^\s?#]+/(?:FeatureServer|MapServer)/\d+$", re.IGNORECASE)
 #: The most a request of the page may carry (a query's where with 500 keys is a few tens of kB).
 MAX_BODY = 4 * 1024 * 1024
+#: And with a file in it (チケット管理's 添付: 10 MB as base64, core/tickets FILE_MAX).
+ATTACH, MAX_ATTACH = "/mikage/input/tickets/attach", 14 * 1024 * 1024
 #: What the page is told when it asks for anything but reading.
 READ_ONLY = ("MIKAGE から開いたときは、設定ファイルの表（analysisTables のサービスを含む）と、設定ファイルのポータルの Web マップ"
              "（とその中のレイヤー）の情報と query だけを読む（書き込みとほかの操作はしない）")
@@ -1061,7 +1063,7 @@ class _Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if size < 0 or size > MAX_BODY:
+        if size < 0 or size > (MAX_ATTACH if where == ATTACH else MAX_BODY):
             return self._fail(413, "要求が過大")
         if where in (WORDS, PROPOSE, TOKEN, AUDIT) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/", CONFIG_ITEM + "/")):
             try:
@@ -1126,8 +1128,8 @@ def _ask_directly(url: str, form: dict, token: str = "") -> dict:
         return json.loads(reply.read().decode("utf-8-sig"))
 
 
-def _upload_directly(url: str, name: str, data: bytes, token: str = "") -> dict:
-    """A file POSTed as multipart without MIKAGE (日次の計算's material to the web tool's uploads; with `token` when given)."""
+def _upload_directly(url: str, name: str, data: bytes, token: str = "", field: str = "file") -> dict:
+    """A file POSTed as multipart without MIKAGE (日次の計算's material to the web tool's uploads, a ticket's file; with `token` when given)."""
     from urllib.request import Request, urlopen
 
     from .esri import EsriError
@@ -1136,7 +1138,7 @@ def _upload_directly(url: str, name: str, data: bytes, token: str = "") -> dict:
     fields = {"f": "json", **({"token": token} if token else {})}
     safe = re.sub(r'["\r\n\\]', "_", name)
     body = b"".join([f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8") for k, v in fields.items()]
-                    + [f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{safe}"\r\n'
+                    + [f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{safe}"\r\n'
                        "Content-Type: application/octet-stream\r\n\r\n".encode("utf-8"), data, f"\r\n--{boundary}--\r\n".encode("utf-8")])
     request = Request(url, data=body, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     with urlopen(request, timeout=120) as reply:  # noqa: S310 (the settings file's dailyService only: plan_files)
@@ -1144,6 +1146,19 @@ def _upload_directly(url: str, name: str, data: bytes, token: str = "") -> dict:
     if isinstance(value, dict) and isinstance(value.get("error"), dict):
         raise EsriError(f"{value['error'].get('code')} {value['error'].get('message') or ''}".strip())
     return value if isinstance(value, dict) else {}
+
+
+class PlainRowFiles:
+    """チケット管理's attachments without MIKAGE (core/tickets Files; with `token` when given)."""
+
+    def __init__(self, token: str = ""):
+        self.token = token
+
+    def post(self, url: str, name: str, data: bytes) -> dict:
+        return _upload_directly(url, name, data, self.token, "attachment")
+
+    def get(self, url: str) -> bytes:
+        return _fetch_directly(url + (f"?token={self.token}" if self.token else ""), lambda _target: False)
 
 
 def _fetch_directly(url: str, allowed: Callable[[str], bool]) -> bytes:
@@ -1203,6 +1218,7 @@ def main(argv: Optional[list] = None) -> None:
             config = load_jsonc(f.read())
         return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
                 "words": bool(args.words), "propose": bool(args.propose), "direct": direct_on(config), "inputs": True, "views": True, "history": True, "etl": "spatialEtl" in config,
+                "tickets": "tickets" in config,
                 "logs": roles is None or allows("logs.read", roles)}
 
     def zones() -> None:
@@ -1261,7 +1277,7 @@ def main(argv: Optional[list] = None) -> None:
             propose = proposed(json.load(f))
     out = args.export_folder or os.path.join(gettempdir(), f"mikage-plan-files-{os.getpid()}")
     inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out,
-                                  lambda url, name, data: _upload_directly(url, name, data, args.token)))
+                                  lambda url, name, data: _upload_directly(url, name, data, args.token), PlainRowFiles(args.token)))
     def looks() -> dict:
         # (Read again each time: the browser tests change what QGIS shows.)
         if not args.qgis_now:
