@@ -192,12 +192,15 @@ class FakeArcpy:
         self.calls: list = []
         m = SimpleNamespace(CreateFeatureclass=self._create_fc, CreateTable=self._create_table, AddField=self._add_field,
                             AlterField=self._alter_field, AddIndex=self._add_index, ChangePrivileges=self._privileges,
-                            CalculateField=self._calculate, AddGlobalIDs=self._add_global_ids)
+                            CalculateField=self._calculate, AddGlobalIDs=self._add_global_ids,
+                            EnableAttachments=self._attachments)
         self.rows: dict = {}
         self.management = m
         self.da = SimpleNamespace(SearchCursor=self._search)
         #: グローバル ID を足しても付かない行がある表（行の数）。
         self.blank_global_ids: dict = {}
+        #: 添付を使えるようにできないデータベース。
+        self.no_attachments = False
         #: 排他のスキーマのロックが取れない表（サービスなどが使用中）: 属性・インデックスを足すと ERROR 000464。
         self.locked: set = set()
 
@@ -257,6 +260,13 @@ class FakeArcpy:
         self._lock_error(path)
         self.calls.append(("AddGlobalIDs", self._name(path)))
         self.tables[self._name(path)]["fields"].append(SimpleNamespace(name="GLOBALID", type="GlobalID", length=38, aliasName="GLOBALID"))
+
+    def _attachments(self, path):
+        self._lock_error(path)
+        if self.no_attachments:
+            raise RuntimeError("ERROR 999999: attachments")
+        self.calls.append(("EnableAttachments", self._name(path)))
+        self.tables[self._name(path) + "__ATTACH"] = {"shape": None, "fields": [], "indexes": [], "alias": "", "grants": {}}
 
     @contextlib.contextmanager
     def _search(self, path, fields):
@@ -334,6 +344,35 @@ def test_global_ids_are_added_and_the_rows_left_without_one_told():
     report = _run_all(arcpy, [table])
     assert report.done == ["グローバル ID を足した"] and report.warnings == ["TBL_EVENT_LINK のグローバル ID が空の行 2 件"]
     assert _run_all(arcpy, [table]).done == []
+
+
+def test_attachments_are_enabled_once_and_the_table_works_without_them(monkeypatch, capsys):
+    arcpy = FakeArcpy("C:/gis/owner.sde")
+    arcpy.SpatialReference = lambda code: ("sr", code)
+    monkeypatch.setitem(sys.modules, "arcpy", arcpy)
+    table = schema.BY_NAME["TBL_HANDOVER_MEMO"]._replace(attachments=True)
+    monkeypatch.setattr(schema, "TABLES", (table,))
+    monkeypatch.setitem(schema.BY_NAME, table.name, table)
+    run = ["--workspace", arcpy.workspace, "--grant-view", "VIEWER", "--grant-edit", "EDITOR"]
+    assert create_tables.main([*run, "--dry-run"]) == 0
+    assert "添付を使えるようにする" in capsys.readouterr().out and arcpy.calls == []
+    # A database that cannot: told, and the table, its fields and rights are there all the same.
+    arcpy.no_attachments = True
+    assert create_tables.main(run) == 0
+    out = capsys.readouterr().out
+    assert "TBL_HANDOVER_MEMO の添付を使えるようにできない（添付のほかは使える" in out and "添付を使えるようにした" not in out
+    assert arcpy.tables[table.name]["grants"] == {"VIEWER": ("GRANT", "AS_IS"), "EDITOR": ("GRANT", "GRANT")}
+    # In use: a dry run says so.
+    arcpy.no_attachments, arcpy.locked = False, {table.name}
+    assert _run_all(arcpy, [table], dry_run=True).failed == ["TBL_HANDOVER_MEMO: スキーマのロックが取れない（今実行すると足せない: 添付）"]
+    assert "スキーマのロックが取れない。添付のほかは使える" in _run_all(arcpy, [table]).warnings[0]
+    # The next run enables them, by the rows' global IDs, with the same rights on the files' own table.
+    arcpy.locked = set()
+    assert create_tables.main(run) == 0
+    names = [c[0] for c in arcpy.calls]
+    assert names.index("AddGlobalIDs") < names.index("EnableAttachments")
+    assert arcpy.tables["TBL_HANDOVER_MEMO__ATTACH"]["grants"] == {"VIEWER": ("GRANT", "AS_IS"), "EDITOR": ("GRANT", "GRANT")}
+    assert _run_all(arcpy, [table]).done == [] and [c[0] for c in arcpy.calls].count("EnableAttachments") == 1
 
 
 def test_create_tables_adds_missing_fields_and_leaves_different_ones():

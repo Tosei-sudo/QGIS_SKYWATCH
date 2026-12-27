@@ -37,6 +37,8 @@ class Table(NamedTuple):
     stamped: bool = True
     #: 行の識別符号を ArcGIS のグローバル ID にするテーブル（ほかの表から指さない行。`GLOBAL_ID_TABLES`）。
     global_id: bool = False
+    #: 行にファイルを添付できるようにするテーブル（ArcGIS の添付。中身は別の表 `〈表の名前〉__ATTACH`）。
+    attachments: bool = False
 
 
 #: 作成者・更新者の 4 属性（設定ファイルの `editTracking` の既定）。書き込みのテーブルの最後に足す。

@@ -8,6 +8,8 @@
 何度実行してもよい（冪等）:
 - ないテーブル・フィーチャクラスを作り、ない属性を足し、エイリアスを表のとおりにし、ない属性インデックスを張る
 - 行の識別符号がグローバル ID の表（`mikage_schema.GLOBAL_ID_TABLES`）に、グローバル ID がなければ足す（既にある行に付いたかも確かめる）
+- ファイルを添付できる表（`Table.attachments`）の添付を使えるようにする（中身の表 `〈表の名前〉__ATTACH` ができる）。できなくても
+  ほかは続け、最後の一覧に出す（添付のほかは使える）
 - 既にある属性の型・長さが表と違っても変えない（データを壊さないため。違いは最後に一覧で出す）。Double の桁数（精度・スケール）が
   足りない属性も一覧に出す（ArcGIS Pro 3.2〜3.6 の画面で作った Double は精度 7・スケール 1 になる）
 - 表にない属性は消さない
@@ -142,6 +144,8 @@ def _check_lock(arcpy, path: str, table, edit_tracking: bool, report: Report) ->
     todo = [f.name for f in fields] + [f"インデックス {name}" for name in indexes]
     if table.global_id and not getattr(arcpy.Describe(path), "hasGlobalID", False):
         todo.append("グローバル ID")
+    if table.attachments and not arcpy.Exists(attachment_path(path)):
+        todo.append("添付")
     if todo and not arcpy.TestSchemaLock(path):
         report.fail(f"{table.name}: スキーマのロックが取れない（今実行すると足せない: {'・'.join(todo)}）")
 
@@ -174,8 +178,10 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
                 report.did(f"属性を足す {f.name}")
             for field in table.indexes:
                 report.did(f"インデックスを張る {field}")
-            if table.global_id:
+            if table.global_id or table.attachments:
                 report.did("グローバル ID を足す")
+            if table.attachments:
+                report.did("添付を使えるようにする")
             return path
         try:
             if table.geometry == "MULTIPATCH":
@@ -247,8 +253,10 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
                 _cannot(report, table, f"インデックス {field} を張れない", e)
                 return path
         report.did(f"インデックスを張った {field}")
-    if table.global_id:
+    if table.global_id or table.attachments:  # （添付は、グローバル ID があればそれで行を指す。行を入れ直しても外れない）
         ensure_global_ids(arcpy, path, table, report, dry_run)
+    if table.attachments:
+        ensure_attachments(arcpy, path, table, report, dry_run)
     return path
 
 
@@ -275,15 +283,44 @@ def ensure_global_ids(arcpy, path: str, table, report: Report, dry_run: bool = F
         report.warn(f"{table.name} のグローバル ID が空の行 {blank} 件")
 
 
+def attachment_path(path: str) -> str:
+    """表の添付の中身を入れる表（ArcGIS が決める名前）。"""
+    return path + "__ATTACH"
+
+
+def ensure_attachments(arcpy, path: str, table, report: Report, dry_run: bool = False) -> None:
+    """行にファイルを添付できるようにする。できなくても表のほかの部分は使えるので、「表と違うところ」に出して続ける。"""
+    if arcpy.Exists(attachment_path(path)):
+        return
+    if dry_run:
+        report.did("添付を使えるようにする")
+        return
+    try:
+        arcpy.management.EnableAttachments(path)
+    except Exception as e:  # noqa: BLE001 - 添付のほかは使える
+        lock = "スキーマのロックが取れない。" if _is_lock_error(e) else ""
+        report.warn(f"{table.name} の添付を使えるようにできない（{lock}添付のほかは使える。もう一度実行すると、添付だけやり直す）: {str(e).strip()}")
+        return
+    report.did("添付を使えるようにした")
+
+
 def grant(arcpy, path: str, table, view_users=(), edit_users=(), report: Report = None, dry_run: bool = False):
     """データベースのユーザー・ロールに権限を付ける（エンタープライズ ジオデータベース）。
 
-    編集のユーザーには、プラグインが書き込むテーブルだけ編集の権限（読みのテーブルは閲覧だけ）。
+    編集のユーザーには、プラグインが書き込むテーブルだけ編集の権限（読みのテーブルは閲覧だけ）。添付の中身の表にも同じ権限
+    （ArcGIS は、つながりのある 2 つの表の両方に権限を付けるよう求めている）。
     """
+    attached = attachment_path(path) if table.attachments else ""
     for user in list(view_users) + list(edit_users):
         edit = user in edit_users and table.writable
         if not dry_run:
             arcpy.management.ChangePrivileges(path, user, "GRANT", "GRANT" if edit else "AS_IS")
+            if attached and arcpy.Exists(attached):
+                try:
+                    arcpy.management.ChangePrivileges(attached, user, "GRANT", "GRANT" if edit else "AS_IS")
+                except Exception as e:  # noqa: BLE001 - 添付のほかは使える
+                    if report:
+                        report.warn(f"{table.name} の添付に {user} の権限を付けられない（添付のほかは使える）: {str(e).strip()}")
         if report:
             report.did(f"権限 {user}: 閲覧{'・編集' if edit else ''}")
 
