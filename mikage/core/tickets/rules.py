@@ -25,7 +25,7 @@ IMPACT_NAMES = {"STOP": "仕事が止まる", "HARD": "不便", "MINOR": "気に
 APPROVAL_NAMES = {"": "", "NEEDED": "申請前", "WAITING": "承認待ち", "APPROVED": "承認済み", "RETURNED": "差し戻し"}
 FIELD_NAMES = {
     "title": "題名", "body": "内容", "kind": "種類", "state": "状態", "priority": "優先度", "impact": "影響", "assignee": "担当", "part": "部品",
-    "labels": "ラベル", "start": "開始", "due": "期限", "foundVersion": "起きたバージョン", "fixedVersion": "直したバージョン", "parent": "親のチケット",
+    "labels": "ラベル", "start": "開始", "due": "期限", "foundVersion": "発生バージョン", "fixedVersion": "修正バージョン", "parent": "親のチケット",
     "sprint": "スプリント", "release": "リリース", "estimate": "見積もり", "spent": "作業時間", "rank": "並び順", "project": "プロジェクト", "approval": "承認",
     "custom": "独自の項目", "file": "添付", "link": "つながり",
 }
