@@ -38,6 +38,7 @@
 <li><span class="ui">SQL</span>: データ分析のドックと同じ書き方で集計します。SQL に出てくる表の、要る列と行だけを読みます。条件を WITH や副問い合わせの外に書いても、何段重ねても、中の表までサーバーで絞ります。<code>IN (SELECT …)</code> や <code>= (SELECT MAX(…) …)</code> は、中の答えを先に求めて、その値で外の表を読みます</li>
 <li><span class="ui">SPARQL</span>: 記録どうしのつながりを、何段もたどって問います（ある地域の下のすべての地域の記録、ある組織に紐付いた対象物、など）。左の <span class="ui">データ</span> の <span class="ui">例</span> から始められます。結果はネットワーク図でも見られます</li>
 <li><span class="ui">簡易集計</span>: 表・集約する列・集計を選ぶと SQL を作ります</li>
+<li><span class="ui">例</span>（SQL のテンプレート）: 左の <span class="ui">データ</span> の表の一覧の下にあります。押すと、設定ファイルの表と列の名前に合わせた SQL が入力欄に入ります。<span class="ui">実行</span> を押すとそのまま動きます。<a href="#data-analysis-nearest-area">観測記録に最寄りの関心地域を付ける</a> SQL もここです</li>
 <li><span class="ui">読み込み計画</span>: 読む前に表ごとの読み方と件数、すべての行を読む表はその理由が見られます（<code>LIMIT</code> のある WITH・副問い合わせの条件や、<code>OVER</code> の <code>PARTITION BY</code> にない列の条件は、その中の WHERE に書くと速くなります）</li>
 <li>書き方は <a href="#data-analysis-reference">リファレンス</a> で調べられます。前に実行した問いは <a href="#data-analysis-history">履歴</a> から呼び出せます。関心地域や描いた形に重なる記録だけに絞れます（<a href="#data-analysis-aoi">AOI で絞る</a>）</li>
 </ul>
@@ -91,6 +92,16 @@
 <li>少しでも重なれば対象です。位置のない記録は対象になりません。見つからない名前があるときは、0 件にせず <span class="ui">AOI が見つからない</span> と知らせます。個人の関心地域はほかの人には見えないので、共有するダッシュボードには共有の関心地域か描いた形を使ってください</li>
 <li><span class="ui">読み込み計画</span> に、サーバーへ送る範囲（AOI を囲む四角の経度・緯度）が出ます。ほかの条件と <code>OR</code> でつないだときや、位置を計算で作った列では、範囲を送らずに読んでから絞ります</li>
 <li>ダッシュボードの条件で絞る方法は <a href="#data-analysis-dashboard-aoi">AOI ですべてのデータを絞る</a> を見てください。SPARQL とネットワーク図では使えません</li>
+</ul>
+
+<h3 id="data-analysis-nearest-area">観測記録に最寄りの関心地域を付ける</h3>
+<p>観測記録 1 件ごとに、最も近い関心地域の名前・管理番号と、そこまでの距離（km）を付けます。<span class="ui">SQL・地図</span> の画面の左の <span class="ui">データ</span> を下まで送り、<span class="ui">例</span> の <span class="ui">最寄りの関心地域（直近 30 日・10 km 以内）</span> を押して <span class="ui">実行</span> を押します。観測記録には書き込みません。</p>
+<p class="pic"><img src="images/ana-50-nearest-area.png" alt="SQL・地図 の画面。左の データ の下の 例 で 最寄りの関心地域（直近 30 日・10 km 以内）を押したところ。上の入力欄に 観測記録に最寄りの関心地域を付ける の SQL、下の表に観測記録ごとの種別・撮像日時・管理番号・関心地域（横須賀港・横須賀本港・長浦港）・距離km。10 km 以内に関心地域のない記録は NULL"></p>
+<ul>
+<li>距離: 関心地域の中にある記録は 0 です。外にある記録は、関心地域の縁までの距離です。10 km 以内に関心地域のない記録と、位置のない記録は空（NULL）になります</li>
+<li>対象の地域: 用途が <span class="ui">関心地域</span> か <span class="ui">両方</span> で、有効なものです。地域が重なっている所では、南北に短いほう（内側の地域）を付けます</li>
+<li>条件を変える: 遠さは SQL の先頭の <code>SELECT 10 AS 近さkm</code> の数、期間は <code>'-30 days'</code> を直します。広げるほど時間がかかり、計算の間は画面が止まります</li>
+<li>使い道: 結果を <span class="ui">地図</span> にすると位置と一緒に見られます。<span class="ui">ダッシュボードに追加</span> を押すと、パネルとして残せます</li>
 </ul>
 
 <h3 id="data-analysis-spatial">場所と時期の偏りを調べる（空間・時空間の分析）</h3>
