@@ -11,6 +11,7 @@ from urllib.parse import urljoin
 
 from ..core.config import load_jsonc
 from . import settings
+from .config_item_io import in_use
 from .network import get_bytes
 
 
@@ -30,8 +31,12 @@ def schema_base() -> str:
 
 
 def load_schema(path: str) -> dict:
-    """A JSON Schema file (JSON or JSONC); raises OSError / ValueError when it cannot be read."""
-    base = schema_base()
+    """
+    A JSON Schema file (JSON or JSONC): the portal's settings file's own 付属ファイル (core/config_item.py) when it has one
+    so named, else beside the settings file. Raises OSError / ValueError when it cannot be read.
+    """
+    base, copy = schema_base(), in_use()
+    path = (copy.file(path) if copy is not None else "") or path
     if is_url(path) or is_url(base) and not os.path.isabs(path):
         url = path if is_url(path) else urljoin(base, path)
         text = get_bytes(url, settings.auth_for(url)).decode("utf-8-sig")

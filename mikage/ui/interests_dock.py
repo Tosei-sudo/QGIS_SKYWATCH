@@ -33,6 +33,7 @@ from typing import Callable, Optional
 
 from qgis.core import QgsGeometry, QgsProject, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsColorButton, QgsMapToolEmitPoint, QgsRubberBand
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
@@ -761,7 +762,7 @@ class InterestsDock(PluginDock):
 
     def _project_changed(self, *_args) -> None:
         # Once QGIS has set the project up: the layers back (or filled again, when the project kept them empty).
-        QTimer.singleShot(0, lambda: self._place_layers(True))
+        QTimer.singleShot(0, lambda: None if sip.isdeleted(self) else self._place_layers(True))
 
     def _layers_going(self, ids) -> None:
         """The person took the layers away in the layer panel: not shown again until 「地図に表示」 (a whole project closing aside)."""

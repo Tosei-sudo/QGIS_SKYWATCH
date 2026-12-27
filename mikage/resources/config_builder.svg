@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 設定ファイル作成ツール: a page of settings going up to the portal -->
+  <path d="M5 3h13l5 5v19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="#fff" stroke="#475569" stroke-width="2"/>
+  <path d="M7 11h4M15 11h4M7 17h7M7 23h4" stroke="#475569" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="13" cy="11" r="2" fill="#475569"/>
+  <path d="M23.5 14.5l6.5 7h-3.8V29h-5.4v-7.5H17z" fill="#1d4ed8" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>
+</svg>

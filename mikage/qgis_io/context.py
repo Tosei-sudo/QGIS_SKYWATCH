@@ -13,8 +13,9 @@ from typing import Optional
 from qgis.PyQt.QtCore import QObject, pyqtSignal
 
 from ..core import classification, config_links, errors, sign_in, time_display
-from ..core.config import PluginConfig, load_jsonc, parse_config, parse_config_text, read_config_file
-from ..core.esri import EsriClient, LayerInfos
+from ..core.config import PluginConfig, load_jsonc, parse_config, parse_config_text, read_config_text
+from ..core.config_item import wrong_answer
+from ..core.esri import EsriClient, EsriError, LayerInfos
 from ..core.gp import service_root as gp_service_root
 from ..core.gpkg import GeoPackage, open_local
 from ..core.obs.api import place_cache
@@ -65,7 +66,8 @@ class PluginContext(QObject):
         #: Only the shipped settings file is read (a file chosen in the settings dialog is ignored).
         self.locked = False
         self.loading = False
-        #: The text of a settings file read from a URL (None: a local file, or none read; the audit log's hash of it).
+        #: The text of the settings when they are not the file `source` itself: read from a URL, or the portal's (`item`);
+        #: None: a local file, or none read (the audit log's hash of it).
         self.config_text: Optional[str] = None
         #: Counts reloads: only the latest one's answer is taken.
         self._generation = 0
@@ -79,6 +81,10 @@ class PluginContext(QObject):
         from .sign_in_io import SignInKeeper
 
         self.sign_in = SignInKeeper(self)
+        #: 設定ファイルのポータル配布 (`configItem`): the copy of the portal's settings file worked by (qgis_io/config_item_io.py).
+        from .config_item_io import ConfigItemKeeper
+
+        self.item = ConfigItemKeeper(self)
         #: The signed-in person's portal groups (依頼グループ linked to one, core/portal_groups.py), kept between runs.
         from .portal_groups_io import keep as keep_portal_groups
 
@@ -123,7 +129,10 @@ class PluginContext(QObject):
         Reads the settings file again (a URL in a task): the one chosen in the
         settings dialog, else the one shipped in the plugin's folder; the
         defaults when there is neither. Only the shipped one when the zip
-        locks the plugin to it (config.lock).
+        locks the plugin to it (config.lock). When it says that the portal
+        keeps the settings (`configItem`), the copy of the portal's is worked
+        by (`item`); `source` stays the file read first, where relative paths
+        start.
         """
         source, bundled = settings.effective_config_source()
         self.source = source
@@ -131,6 +140,7 @@ class PluginContext(QObject):
         self.locked = bundled and settings.config_locked()
         self.config_text = None
         if not source:
+            self.item.leave()
             self.config, self.problems = PluginConfig(), []
             self.configChanged.emit()
             return
@@ -140,42 +150,63 @@ class PluginContext(QObject):
             self.loading = True
 
             def work(task):
-                return get_bytes(source, settings.auth_for(source)).decode("utf-8-sig", errors="replace")
+                text = get_bytes(source, settings.auth_for(source)).decode("utf-8-sig", errors="replace")
+                why = wrong_answer(text)
+                if why:
+                    # (A server's error answered with 200, a sign-in page: not a settings file that says nothing.)
+                    raise EsriError(why, code="E702")
+                return text
 
             def done(text):
                 if generation != self._generation:
                     return  # An older answer: a later reload is the one that counts (#85).
                 self.loading = False
-                self.config_text = text
-                config, self.problems = parse_config_text(text)
-                self.config = training_io.shown(config, source)
-                try:
-                    settings.set_cached_config(source, load_jsonc(text), time_display.now_text())
-                except ValueError:
-                    pass
-                self.configChanged.emit()
+                settings.set_cached_config(source, load_jsonc(text), time_display.now_text())
+                self._read(source, text, *parse_config_text(text))
 
             def failed(message):
                 if generation != self._generation:
                     return
                 self.loading = False
+                copy = self.item.settle(source, None, read=False)
                 cached = settings.cached_config(source)
-                if cached is not None:
+                if copy is not None:
+                    self._show(source, copy.text, *parse_config_text(copy.text))
+                elif cached is not None:
                     # The last file read, rather than nothing (the stores would all be gone, #85); its tokens are not kept.
                     value, when = cached
                     config, problems = parse_config(value)
-                    self.config = training_io.shown(config, source)
                     # (The reason's エラーコード at the end, core/errors.py.)
-                    self.problems = [errors.tagged(f"設定ファイルの取得に失敗: {errors.untagged(message)}。前回{f'（{when}）' if when else ''}"
-                                                   "読めた設定で動作中（トークンは控えていないため、認証設定を選んでいないサービスは使用不可の場合あり）",
-                                                   errors.code_of(message)), *problems]
+                    self._show(source, None, config, [
+                        errors.tagged(f"設定ファイルの取得に失敗: {errors.untagged(message)}。前回{f'（{when}）' if when else ''}"
+                                      "読めた設定で動作中（トークンは控えていないため、認証設定を選んでいないサービスは使用不可の場合あり）",
+                                      errors.code_of(message)), *problems])
                 else:
-                    self.config, self.problems = PluginConfig(), [f"設定ファイルの取得に失敗: {message}"]
-                self.configChanged.emit()
+                    self._show(source, None, PluginConfig(), [f"設定ファイルの取得に失敗: {message}"])
 
             run_task("設定ファイルの読み込み", work, done, failed)
             return
-        config, self.problems = read_config_file(source)
+        text, problem = read_config_text(source)
+        self._read(source, None, *(parse_config_text(text) if text is not None else (PluginConfig(), [problem])),
+                   read=text is not None and not wrong_answer(text))
+
+    def _read(self, source: str, text: Optional[str], config: PluginConfig, problems: list[str], read: bool = True) -> None:
+        """
+        The settings file was read (`text`: from a URL; not `read`: it could not be): its settings, or those of the
+        portal's copy when it names an item (`configItem`).
+        """
+        if training_io.active() is None:
+            copy = self.item.settle(source, config, read)
+            if copy is not None:
+                text = copy.text
+                config, problems = parse_config_text(text)
+        else:
+            self.item.leave()
+        self._show(source, text, config, problems)
+
+    def _show(self, source: str, text: Optional[str], config: PluginConfig, problems: list[str]) -> None:
+        self.config_text = text
+        self.problems = problems
         self.config = training_io.shown(config, source)
         self.configChanged.emit()
 
@@ -341,6 +372,7 @@ class PluginContext(QObject):
             self._gpkg = None
 
     def close(self) -> None:
+        self.item.close()
         self.sign_in.close()
         self.offline.close()
         place_cache.PLACES.close()

@@ -301,6 +301,24 @@ def test_settings_the_plugin_reads_are_no_problem_here():
     assert len(wrong) == 2 and "nothing" in wrong[0]
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node only here")
+def test_the_differences_shown_before_publishing():
+    """「公開…」's 今の版との違い: the lists by their items' names, an order changed as one line, what is only in one of the two."""
+    now = {"browser": "chrome", "signIn": [1], "imageCatalogs": [{"label": "A", "url": "a", "fields": {"id": "ID"}}, {"label": "B", "url": "b"}, {"label": "C", "url": "c"}],
+           "timeZones": [{"match": "x", "timeZone": "UTC"}], "glossary": "g"}
+    new = {"signIn": [1, 2], "imageCatalogs": [{"label": "C", "url": "c"}, {"label": "A", "url": "a", "fields": {"id": "ID", "source": "PATH"}}, {"label": "D", "url": "d"}],
+           "timeZones": [{"match": "x", "timeZone": "Asia/Tokyo"}], "glossary": "g", "users": {"url": "u"}}
+    script = re.search(r"<script>\n(.*)\(function start\(\) ", _read(), re.S).group(1)
+    page = PAGE.split("eval(script")[0] + "eval(script + `;console.log(JSON.stringify([differences(...given), differences(given[0], structuredClone(given[0]))]));`);"
+    out = subprocess.run(["node", "-e", page], input=json.dumps([BLOCK.search(_read()).group(2), script, [now, new]]), capture_output=True, text=True,
+                         encoding="utf-8", check=True)
+    rows, none = json.loads(out.stdout)
+    assert none == [] and [(r["kind"], r["at"], r.get("from"), r.get("to")) for r in rows] == [
+        ("削除", "browser", "chrome", None), ("変更", "signIn", [1], [1, 2]), ("追加", "imageCatalogs[A].fields.source", None, "PATH"),
+        ("削除", "imageCatalogs[B]", {"label": "B", "url": "b"}, None), ("追加", "imageCatalogs[D]", None, {"label": "D", "url": "d"}),
+        ("変更", "imageCatalogs（並び順）", "A・B・C", "C・A・D"), ("変更", "timeZones[0].timeZone", "UTC", "Asia/Tokyo"), ("追加", "users", None, {"url": "u"})]
+
+
 #: What each value of a setting is changed to, one at a time (besides taking it out).
 WRONG = (5, -1, 1.5, 10**9, "x", " ", True, None, [], {}, [5], ["x", "x"], {"a": 1}, "https://x.example/y")
 

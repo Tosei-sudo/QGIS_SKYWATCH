@@ -47,6 +47,8 @@ from typing import Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = os.path.join(ROOT, "mikage")
+#: 設定ファイル作成ツール (in the zip: web/config_builder.html).
+BUILDER = os.path.join(ROOT, "tools", "config_builder.html")
 SKIP_DIRS = {"__pycache__", "tests", ".pytest_cache"}
 #: Shipped settings files in the plugin folder (left out when --config gives another).
 BUNDLED = ("config.json", "config.jsonc")
@@ -284,6 +286,9 @@ def main(config: str = "", out_dir: str = "", win64: bool = False, onnxruntime_w
             z.writestr(f"{top}/{LOCK}", LOCK_TEXT)
         if training_only:
             z.writestr(f"{top}/{TRAINING_MARKER}", TRAINING_MARKER_TEXT)
+        else:
+            # 設定ファイル作成ツール, opened from MIKAGE's menu to publish the settings file (mikage/qgis_io/config_item_web.py).
+            z.write(BUILDER, f"{top}/web/config_builder.html")
         for name, data in carried:
             z.writestr(f"{top}/{WIN64_SUB}/{name}", data)
     return target

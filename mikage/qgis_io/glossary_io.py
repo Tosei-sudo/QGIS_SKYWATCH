@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 from typing import Callable, Optional
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
 from ..core.obs.api import NO_GLOSSARY, Glossary, load_glossary
@@ -53,7 +54,7 @@ class GlossaryKeeper(QObject):
             self.changed.emit()
         # Once every other part has taken the new settings (a read started in the middle of that races with it).
         generation = self._generation
-        QTimer.singleShot(0, lambda: self.read() if generation == self._generation else None)
+        QTimer.singleShot(0, lambda: self.read() if generation == self._generation and not sip.isdeleted(self) else None)
 
     def due(self) -> bool:
         """Whether the words should be read again (never read, old, or the last read failed a while ago)."""

@@ -135,10 +135,25 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <h3 id="first-config">2. 設定ファイルを確かめる</h3>
 <p>どのサーバーを使うか、どの画像カタログを探すかなどは、管理者が用意した<span class="ui">設定ファイル</span>で決まります。多くの場合はプラグインに同梱されていて、何もしなくても読み込まれます。</p>
 <ul>
+<li id="first-config-portal">職場によっては、設定ファイルをポータルから配っています。起動したときに <span class="ui">新しい版に更新</span> と出たら、新しい設定で動いています。何もしなくて大丈夫です。作業中に <span class="ui">新しい版あり</span> と出たときは、次にミカゲを起動したときに切り替わります。すぐ使いたいときだけ <span class="ui">今すぐ読み込み</span> を押します（入力中の内容と一覧は消えます）。ポータルにつながらないときは、前に読んだ設定のまま使えます</li>
 <li>QGIS の上のほうに黄色い帯（メッセージバー）で「問題 n 件」と出たら、その帯の <span class="ui">設定…</span> を押して内容を見てください（問題の並ぶタブ <span class="ui">接続</span> が前に出ます。担当が「管理者」でないときはタブの名前が <span class="ui">管理者向け</span>）。自分で直せないときは、画面を管理者に見せます</li>
 <li>設定ファイルの場所を指定するよう言われたときは、メニュー <a class="open" href="mikage:open/設定…">設定…</a> で、もらったパスか URL を入れて「読み込み」（担当が「管理者」でないときはタブ <span class="ui">管理者向け</span> にあります）</li>
 <li>サインインは多くの場合、設定ファイルで決まっています。ポータルが Windows の認証（IWA）なら、Windows にログオンしているだけで自動でサインインします。SAML のときは初回にブラウザーが開くので、いつものようにサインインしてください。「設定…」の <span class="ui">サインイン</span> の行に、サインインした名前が出ます</li>
 <li>設定ファイルにないサービスでサインインが要るときは、同じ「設定…」のタブ <span class="ui">接続</span>（担当が「管理者」でないときは <span class="ui">管理者向け</span>）の表でサービスごとに QGIS の認証設定を選びます（どれを選ぶかは管理者の指示に従ってください）</li>
+</ul>
+
+<h3 id="first-config-publish">設定ファイルを直して全員に配る（開発者グループ）</h3>
+<p>ポータルの <b>開発者グループ</b> に入っている人には、メニューに <span class="ui">設定ファイル作成ツール…</span> が出ます。押すとブラウザが開き、いま配っている設定ファイルが入っています。</p>
+<ol>
+<li>左の項目を選んで直し、右上の <span class="ui">公開…</span> を押します</li>
+<li><span class="ui">今の版との違い</span> が、直したつもりの所だけになっているかを見ます。<span class="ui">点検</span> を押すと、この設定で各サービスにつながるかを確かめられます<p class="pic"><img src="images/cfg-01-publish.png" alt="設定ファイルの公開 の窓。公開先はポータルの「MIKAGE 設定ファイル」（今は第 12 版）、付属ファイル、確認は 問題なし、点検の結果。今の版との違い 3 か所の表（追加: satId・modeId・satelliteModes）、変更のメモ、必要な MIKAGE、下に 前の版に戻す・キャンセル・公開 のボタン"></p></li>
+<li><span class="ui">変更のメモ</span> を書いて <span class="ui">公開</span> を押します。全員のミカゲが、次の起動から新しい設定で動きます</li>
+</ol>
+<ul>
+<li>うまくいかなかったときは、<span class="ui">前の版に戻す…</span> で前の版を選び、もう一度 <span class="ui">公開</span> を押します。前の版は 10 個まで残ります</li>
+<li>ほかの人が先に公開していたときは、上書きせずに知らせます。直した内容は残るので、違いを見てからもう一度公開します</li>
+<li><span class="ui">必要な MIKAGE</span> は、新しいミカゲでしか使えない設定を書いたときだけ選びます。それより古いミカゲの人は、前の版のまま動きます</li>
+<li>はじめて配るときの準備（グループの作り方など）は、管理者向けの説明（docs/admin/install.md）にあります</li>
 </ul>
 
 <h3 id="first-check">3. つながるか点検する（管理者）</h3>
@@ -2694,7 +2709,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で決めた条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td></tr>
 <tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>。はじめての方は<a href="#data-analysis-dashboard-tutorial">チュートリアル</a>から）</td></tr>
 <tr><td><span class="ui">空間 ETL</span></td><td>読む表やファイルから、絞り込み・結合・空間結合などの部品をつないで処理を組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開します。設定ファイルに空間 ETL の設定があるときだけ出ます（<a href="#data-analysis-etl">データを組み立てて定期的に流す</a>）</td></tr>
-<tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。担当が「管理者」の人にだけ出ます</td></tr>
+<tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。ポータルの開発者グループに入っている人にだけ出ます</td></tr>
 </table>
 
 <h3 id="data-analysis-sql-map">問いの結果を表・グラフ・地図で見る（SQL・地図）</h3>
@@ -3828,8 +3843,8 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>公開したら、URL と、外から呼ぶための例が出ます。<span class="ui">呼び出し用のスクリプトを保存…</span> で PowerShell のファイル（run_etl_&lt;名前&gt;.ps1）を保存し、タスク スケジューラに登録します。タスクを動かす Windows の利用者でポータルにサインインし（統合 Windows 認証）、ジョブが終わるまで待って、件数とメッセージをログに書きます。失敗すると終了コード 1 で終わります。実行時の値は入力の名前で <code>-days 3</code> のように渡せます（省くと組み立ての既定の値。日時を空にすると実行した時刻）</li>
 </ul>
 
-<h3 id="data-analysis-logs">保存の失敗の原因をログから調べる（ログ分析・管理者向け）</h3>
-<p>「保存できない」と言われたときに、だれの・どの表の・どの値が、なぜ断られたかを 1 つの画面で調べます。ミカゲの監査ログと ArcGIS Server のログを読み、サーバーの時計のずれを直して、同じ時刻に並べます。読むだけで、ログもサーバーも変えません。担当が「管理者」の人にだけタブが出ます。</p>
+<h3 id="data-analysis-logs">保存の失敗の原因をログから調べる（ログ分析・開発者グループ向け）</h3>
+<p>「保存できない」と言われたときに、だれの・どの表の・どの値が、なぜ断られたかを 1 つの画面で調べます。ミカゲの監査ログと ArcGIS Server のログを読み、サーバーの時計のずれを直して、同じ時刻に並べます。読むだけで、ログもサーバーも変えません。ポータルの <b>開発者グループ</b> に入っている人にだけタブが出ます。</p>
 <p class="pic"><img src="images/ana-39-logs.png" alt="ログ分析の画面。上に 失敗の原因 と MIKAGE のバージョン の切り替え、期間・この PC・送信先フォルダ（全員）・ArcGIS Server の選択と、サーバーが 42 秒進み（補正して並べ替え済み）の表示。左上に原因ごとのまとめ（数値が列の桁数を超過、観測記録の表、6 回、3 人 ほか）、左下に時刻順の一覧、右に選んだ失敗の原因・断られた行の数値（PIXEL_Y 157,590.25 に色）・対処"></p>
 <ol>
 <li><span class="ui">期間</span> を選びます（はじめは今日）。読み終わると <span class="ui">原因ごとのまとめ</span> に、同じ原因の失敗が回数・人数・時間とともに並びます</li>
@@ -3845,7 +3860,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li><span class="ui">SQL で集計</span> を押すと、読んだ行を表 <code>LOGS</code> として SQL で数えられます（日ごと・人ごとの失敗の数など）。<span class="ui">CSV で保存…</span> は出ている行を、<span class="ui">詳細をコピー</span> は選んだ失敗の内容を、そのまま問い合わせに貼れる文にします。どちらも監査ログに残ります</li>
 </ul>
 
-<h3 id="data-analysis-logs-web">Web の画面で起きたエラーを調べる（ログ分析・管理者向け）</h3>
+<h3 id="data-analysis-logs-web">Web の画面で起きたエラーを調べる（ログ分析・開発者グループ向け）</h3>
 <p>統合データ分析（ブラウザ）で起きたエラーと主な操作も、ミカゲの監査ログに残ります。<span class="ui">ログ分析</span> では、出どころに <b>Web</b> と出ます。</p>
 <p class="pic"><img src="images/ana-39-logs-web.png" alt="ログ分析で Web のエラーを選んだところ。右の欄に、操作 Web・エラー（サーバーの読み込み）・6.04 秒、画面 ダッシュボード「朝の確認」、パネル イベントの推移、イベントの地図、イベントの表の名前と、対応するサーバーのログ（ORA-01652）"></p>
 <ul>
@@ -3856,7 +3871,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>QGIS を閉じている間のエラーは、ミカゲを起動し直して画面がつながったときに残ります。その前にブラウザの画面を閉じると残りません</li>
 </ul>
 
-<h3 id="data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る（ログ分析・管理者向け）</h3>
+<h3 id="data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る（ログ分析・開発者グループ向け）</h3>
 <p>新しいミカゲを配ったあと、まだ入れ替えていない人を探すときに使います。<span class="ui">ログ分析</span> の上の切り替えで <span class="ui">MIKAGE のバージョン</span> を押すと、監査ログの起動の記録から、人と PC ごとに最後に起動したミカゲのバージョンが並びます。</p>
 <p class="pic"><img src="images/ana-39-logs-versions.png" alt="MIKAGE のバージョン の画面。上に 8 人・9 台、最新のバージョンと台数、古いバージョン 3 台。左の一覧に人・PC・MIKAGE のバージョン・状態（古い・新旧不明・最新）・QGIS・最後の起動・最後の記録、右にバージョンごとの台数"></p>
 <ul>

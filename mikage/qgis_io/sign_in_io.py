@@ -28,6 +28,7 @@ import time
 from typing import Callable, Iterable, Optional
 
 from qgis.core import QgsApplication, QgsAuthMethodConfig
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
 from ..core import edit_stamp, sign_in, windows_auth
@@ -270,7 +271,7 @@ class SignInKeeper(QObject):
         if usable:
             # Once every other part has taken the new settings: the token first, so the layers read at start have it.
             generation = self._generation
-            QTimer.singleShot(0, lambda: self.check() if generation == self._generation else None)
+            QTimer.singleShot(0, lambda: self.check() if generation == self._generation and not sip.isdeleted(self) else None)
 
     def _write_tokens(self) -> None:
         """The `iwa` portals' new tokens (asked by any request) into their authcfgs (QGIS's own requests), and asked again before they end."""

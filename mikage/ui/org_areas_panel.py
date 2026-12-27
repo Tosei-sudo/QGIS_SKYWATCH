@@ -1796,7 +1796,7 @@ class OrgAreasPanel(QWidget):
     def _project_changed(self, *_args) -> None:
         if self._edit_layer is not None:  # (its shape was taken back when its layer went, in _layers_going)
             self._end_vertex_edit(keep=False, gone=True)
-        QTimer.singleShot(0, lambda: self._place_layer(True))
+        QTimer.singleShot(0, lambda: None if sip.isdeleted(self) else self._place_layer(True))
 
     def _layers_going(self, ids) -> None:
         edit = self._edit_layer

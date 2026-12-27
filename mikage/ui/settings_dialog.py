@@ -220,11 +220,13 @@ class SettingsDialog(QDialog):
 
         self._selects: dict[str, QgsAuthConfigSelect] = {}
         context.configChanged.connect(self._fill)
+        context.item.changed.connect(self._show_status)
         self._fill()
 
     def done(self, result: int) -> None:
         """Closed: no longer fills itself again on each reading of the settings (#87)."""
-        for signal, slot in ((self.context.configChanged, self._fill), (self.context.sign_in.changed, self._show_sign_in)):
+        for signal, slot in ((self.context.configChanged, self._fill), (self.context.sign_in.changed, self._show_sign_in),
+                             (self.context.item.changed, self._show_status)):
             try:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):
@@ -341,7 +343,9 @@ class SettingsDialog(QDialog):
         if not self.locked:
             settings.set_config_source(self.source.text())
         self.status.setText(self.tr("読み込み中…"))
-        self.context.reload()
+        # The settings the portal keeps (`configItem`): asked for a newer version first.
+        if not self.context.item.check(reload=True):
+            self.context.reload()
 
     def _keep_auth(self) -> None:
         mapping = settings.auth_map()
@@ -385,16 +389,27 @@ class SettingsDialog(QDialog):
         self.tabs.setTabText(self.admin_tab, self.tr("{t}（問題 {n}）").format(t=self.admin_name, n=n) if n else self.admin_name)
         if n:
             self.tabs.setCurrentIndex(self.admin_tab)
+        self._show_status()
+
+    def _show_status(self) -> None:
+        """Which settings file MIKAGE works by, how many problems it has; the portal's version (`configItem`) under it."""
+        services = self.context.services()
         if not self.context.source:
-            self.status.setText(self.tr("設定ファイルなし（サンプルの衛星とローカル保存で動作）"))
+            text = self.tr("設定ファイルなし（サンプルの衛星とローカル保存で動作）")
         elif self.context.locked and not self.context.problems:
-            self.status.setText(self.tr("同梱の設定ファイルに固定。問題なし（接続 {n} 件）").format(n=len(services)))
+            text = self.tr("同梱の設定ファイルに固定。問題なし（接続 {n} 件）").format(n=len(services))
         elif self.context.bundled and not self.context.problems:
-            self.status.setText(self.tr("同梱の設定ファイルを使用。問題なし（接続 {n} 件）").format(n=len(services)))
+            text = self.tr("同梱の設定ファイルを使用。問題なし（接続 {n} 件）").format(n=len(services))
         elif self.context.problems:
-            self.status.setText(self.tr("問題 {n} 件").format(n=len(self.context.problems)))
+            text = self.tr("問題 {n} 件").format(n=len(self.context.problems))
         else:
-            self.status.setText(self.tr("問題なし（接続 {n} 件）").format(n=len(services)))
+            text = self.tr("問題なし（接続 {n} 件）").format(n=len(services))
+        item = self.context.item
+        if item.copy is not None:
+            # (What is shipped or chosen only says where the portal's is.)
+            n = len(self.context.problems)
+            text = (self.tr("問題 {n} 件") if n else self.tr("問題なし（接続 {n} 件）")).format(n=n or len(services))
+        self.status.setText("\n".join(t for t in (item.text(), text) if t))
 
     def accept(self) -> None:
         self._keep_auth()

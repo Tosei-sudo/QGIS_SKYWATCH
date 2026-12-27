@@ -128,7 +128,10 @@ class AuditKeeper(QObject):
         source = c.source or ""
         detail = {"bundled": bool(c.bundled), "locked": bool(c.locked), "problems": len(c.problems)}
         text = getattr(c, "config_text", None)
-        local = bool(source) and not re.match(r"^https?://", source, re.IGNORECASE)
+        copy = getattr(getattr(c, "item", None), "copy", None)
+        if copy is not None:  # the portal's (`configItem`): its version, and the hash of its text
+            detail["portal"] = copy.version.number
+        local = bool(source) and copy is None and not re.match(r"^https?://", source, re.IGNORECASE)
         result = "ok" if source and (local or text is not None) else ("cached" if source else "default")
         audit.record("config", "read", source, result=result, detail=detail,
                      file=source if local else None, text=text if not local else None)

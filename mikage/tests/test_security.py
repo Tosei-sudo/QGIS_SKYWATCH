@@ -50,11 +50,11 @@ def test_like_patterns_escape_the_escape_character():
 
 def test_cached_settings_keep_no_secret_in_urls():
     pytest.importorskip("qgis.core")
-    from mikage.qgis_io.settings import _without_tokens
+    from mikage.core.config_item import without_tokens
 
     value = {"movingFeeds": [{"url": "https://ais.example/feed?token=abc&area=1", "token": "t"}],
              "x": "https://a.example/p?key=k", "y": "https://a.example/p?q=1&apikey=z", "note": "token=1 (not a URL)"}
-    assert _without_tokens(value) == {"movingFeeds": [{"url": "https://ais.example/feed?area=1"}], "x": "https://a.example/p",
+    assert without_tokens(value) == {"movingFeeds": [{"url": "https://ais.example/feed?area=1"}], "x": "https://a.example/p",
                                       "y": "https://a.example/p?q=1", "note": "token=1 (not a URL)"}
 
 

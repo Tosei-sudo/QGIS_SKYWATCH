@@ -201,6 +201,10 @@ class Analysis(Feature):
             return False
         return True
 
+    def open_builder(self) -> None:
+        """設定ファイル作成ツール in the browser (features/config_item.py's entry), from the same server. Raises OSError."""
+        self._web().open_builder()
+
     def unload(self) -> None:
         try:
             self.context.configChanged.disconnect(self._start_server)

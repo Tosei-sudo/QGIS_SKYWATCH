@@ -660,6 +660,12 @@
    "icon": "api_reference.svg:dde52d8f549d"
   },
   {
+   "text": "設定ファイル作成ツール…",
+   "name": "",
+   "checkable": false,
+   "icon": "config_builder.svg:006f11d6ef0b"
+  },
+  {
    "text": "設定…",
    "name": "",
    "checkable": false,
@@ -758,6 +764,7 @@
   "記録の確認…",
   "設定…",
   "設定ファイルのレイヤーを追加",
+  "設定ファイル作成ツール…",
   "通報文の作成…",
   "通報記録の確認…",
   "通知",
@@ -4589,6 +4596,7 @@
   "cloudForecast",
   "columnDrag",
   "complexImages",
+  "configItem",
   "dailyService",
   "dashboardComments",
   "dashboardEditing",
