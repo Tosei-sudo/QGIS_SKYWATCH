@@ -1,0 +1,400 @@
+0 0f0f82f6fc71 changed 2 kept 4 new 7 removed 5 same 3
+1 e232d89a54e4 refused
+2 83dad6e3aae2 refused
+3 f280ef5603d7 changed 1 kept 4 new 2 removed 11
+4 17455e0ed6fa refused
+5 34509b55a01c error 1 same 17
+6 7dc73c9afb0b refused
+7 e6237a7aee7b changed 7 error 1 new 6 same 16
+8 7f4a1d10e453 changed 2 error 1 same 16
+9 29eee4af38a6 changed 1 kept 3 new 9 removed 14 same 2
+10 61514e520172 changed 3 new 1 same 10
+11 7020a6a88d37 changed 4 error 2 kept 6 new 11 removed 11 same 3
+12 51d5417c5220 changed 3 same 18
+13 aa053e214598 error 1 kept 4 new 1 removed 11 same 4
+14 0ed63c74f624 same 16
+15 16b057f266c0 changed 4 new 6 same 22
+16 b3384f1a2bfe changed 2 kept 3 new 2 removed 14 same 1
+17 647ccb31557c changed 5 new 3 same 11
+18 afb38a1ce2bc error 2 kept 1 removed 18
+19 2e65307858f6 changed 2 kept 2 new 6 removed 3 same 1
+20 7796716cc3fe changed 4 new 6 removed 5 same 4
+21 585648881e63 error 1 kept 6 removed 14
+22 a0d34c24d533 changed 1 error 1 new 1 removed 5
+23 eb11490841ad kept 3 new 3 removed 16 same 1
+24 09dfceed30c3 changed 1 removed 22
+25 cfd16d0e6c48 changed 1 new 2 same 15
+26 80ec2b7495fa error 1 same 17
+27 33d82e2557a6 kept 3 removed 9 same 5
+28 98c02a3a93b6 changed 3 same 14
+29 80c93c8b818d changed 3 new 8 removed 1 same 1
+30 b49e3fb5ad18 changed 4 new 6 same 10
+31 63cf0de84a08 changed 5 error 1 new 4 same 18
+32 d2a462eb0ec7 changed 3 error 3 new 6 same 6
+33 50c50e922edc error 1 kept 5 removed 9
+34 8c446102631f refused
+35 6cfcde2c53e4 error 2 new 1 removed 4 same 1
+36 8fb94e1be818 changed 2 error 1 new 1 removed 12
+37 b834b5da5ad6 changed 4 error 1 new 2 same 14
+38 4f818d49256a refused
+39 b3fe1b154a52 changed 3 error 3 new 6 same 3
+40 f11592a1f7f1 changed 2 error 1 new 6 same 6
+41 cd3b03387fd9 changed 3 error 2 new 4 same 1
+42 8d2df0317dde changed 3 new 4 same 5
+43 e89070d006ec changed 1 error 1 same 5
+44 33f03443fd1d changed 2 same 15
+45 655e6fb88fdb refused
+46 29506d4c6bd4 new 2 removed 1 same 1
+47 d95595e31f79 changed 1 error 3 new 2 same 14
+48 2303eeb22775 refused
+49 e22d3bca2f5e new 1 same 8
+50 f9b7bd387a87 changed 1 error 1 kept 10 new 1 removed 14
+51 7b62703c4681 changed 3 error 5 new 2 same 24
+52 3eca338e8cf4 changed 2 error 1 new 7 same 1
+53 e2b587dc39ab refused
+54 7e9193c03ac5 changed 3 new 2 same 4
+55 e609ac2aab68 error 1 kept 4 new 2 removed 12
+56 5b2b610a4d63 refused
+57 938cf01e27d1 changed 2 new 1 same 21
+58 de6fffb885b9 new 1 same 3
+59 da47a45fb435 changed 2 same 11
+60 2ffe967d2f04 changed 3 same 14
+61 dd28f5731300 changed 1 same 7
+62 0c0f90a54056 changed 5 error 1 same 9
+63 de2b16c86717 new 2 same 7
+64 175ca222fd2c refused
+65 dbf68ae2015a changed 4 new 6 same 8
+66 21252ce49966 changed 3 error 1 new 1 removed 5 same 3
+67 924d6521b7ef changed 1 error 1 removed 21 same 1
+68 355d85d7e56e changed 3 error 1 new 2 same 12
+69 cf6bc9b72786 changed 3 new 1 same 10
+70 d447ce88bbbe changed 1 new 4 same 15
+71 558efe86ace0 changed 1 new 3 same 24
+72 a4d0daf49221 refused
+73 26f24c18ed77 changed 5 error 2 new 6 same 12
+74 3d9d0db781ad changed 2 error 1 same 16
+75 f3c8473791d2 changed 3 error 5 new 4 removed 2 same 4
+76 c749c88de67d changed 4 new 7 same 5
+77 94c9831b1d28 changed 3 error 1 kept 3 new 2 removed 8 same 2
+78 9617b92daaab changed 3 error 4 new 1 removed 9 same 1
+79 ff4741b639de changed 1 error 1 same 20
+80 38c763f001a7 error 1 new 2 same 5
+81 e674a9f29e04 changed 4 kept 2 new 3 removed 7
+82 998e11f72d2d changed 2 same 12
+83 e7d22c9cefa3 changed 2 error 3 kept 2 new 1 removed 10 same 1
+84 626a142fc936 changed 3 new 13 same 6
+85 9c9dd049ee1c changed 2 error 2 kept 4 new 1 removed 4
+86 ad6b770525a7 changed 8 error 1 kept 1 removed 18 same 3
+87 96a9cd384475 changed 6 new 10 same 9
+88 896ed6482cfe changed 2 same 5
+89 bb96678c2948 changed 3 error 1 kept 3 removed 4
+90 5132f139318d changed 2 kept 3 new 2 removed 10 same 2
+91 54dd51c74d40 changed 2 same 8
+92 bbdab7855172 changed 3 error 3 removed 16 same 1
+93 2b96ba2ee515 changed 2 new 1 removed 6 same 1
+94 07950169a04a changed 4 new 3 same 8
+95 41e8822f55de changed 3 error 1 kept 1 new 1 removed 14 same 1
+96 badae5738974 error 1 kept 1 new 4 removed 29 same 3
+97 022a88369762 refused
+98 ef5cbe8d4ba9 changed 4 error 1 kept 1 new 1 removed 6
+99 00d29c7b1693 changed 1 removed 4
+100 92c137a1236d changed 2 kept 2 new 1 removed 10
+101 b0752474afa2 new 7 same 13
+102 a704588f26dd changed 2 new 3 same 13
+103 9c634c5fbb65 changed 1 error 1 new 2 removed 12 same 1
+104 8181271b64c2 changed 5 error 3 new 2 removed 11 same 1
+105 30714a8d0359 changed 3 error 5 kept 2 new 2 removed 11 same 1
+106 1d633afb3a40 changed 2 error 1 kept 4 new 1 removed 6 same 6
+107 98db2bf47698 changed 5 error 3 same 14
+108 957756ed18bc changed 2 error 3 kept 1 new 2 removed 5 same 1
+109 9596c856866e changed 2 kept 1 new 1 removed 10
+110 b6919c5d7010 changed 2 error 1 kept 6 removed 23
+111 63ffacc0d428 changed 3 kept 5 removed 17
+112 b8e084046960 changed 3 error 2 new 4 same 7
+113 0d63997d4be7 changed 4 error 5 kept 5 new 2 removed 12
+114 c6829b3aa4a9 changed 2 kept 5 removed 13
+115 76bdfc28de5a changed 1 same 26
+116 90118f1d3921 refused
+117 6857d88f852e changed 2 new 4 removed 3 same 1
+118 c23b5f62f2b0 refused
+119 eaff9d2b381e refused
+120 55eac22a013b changed 1 same 20
+121 5ebc63484646 changed 1 new 1 same 11
+122 4fd45ff95a4e changed 2 new 4 same 9
+123 20d926e4b7bb refused
+124 44b2e24d68db changed 4 error 1 new 2
+125 ccea1f1809e3 changed 2 kept 4 removed 10
+126 b8b3e04b3fb8 changed 4 new 3 removed 10 same 6
+127 50787941cafb changed 2 error 2 new 4 removed 1 same 2
+128 66d78ca11826 changed 5 error 2 kept 2 removed 13
+129 2dcaa3ce5ee0 changed 1 kept 8 new 4 removed 13
+130 fb4e6d791177 changed 2 error 3 new 5 same 7
+131 d5bcd68d6972 changed 5 new 2 same 17
+132 d494df7e76ec changed 3 new 1 same 14
+133 7b2bc1a52a66 new 3
+134 eb3609f3abda changed 1 kept 5 removed 13 same 1
+135 192683473fe4 changed 2 error 1 new 4 same 4
+136 1be81799d260 new 2 same 7
+137 4e98ff2f524a changed 4 error 1 new 1 removed 16 same 1
+138 8dc31c36ea16 changed 3 same 21
+139 4cf96e19d61b refused
+140 0cfa6b2e664f error 1 new 1 same 10
+141 bf0c6d8bf337 changed 1 new 3 removed 1 same 1
+142 d485de817749 changed 2 error 3 same 15
+143 97ccbede058e changed 5 new 1 removed 8 same 1
+144 311d02c7c258 changed 2 error 2 new 4 removed 11
+145 4f74b521598a changed 3 same 9
+146 ba91b08da62c kept 6 new 4 removed 15 same 3
+147 a0f949c9326d changed 5 new 1 same 25
+148 70c2e1057c74 changed 4 error 5 new 1 same 20
+149 cbf8e47fd5ea error 3 new 5 same 10
+150 4013fb806bc7 changed 4 new 6 same 12
+151 df42ae5e2cf0 changed 2 error 1 new 6 same 3
+152 87805f9f1206 changed 3 error 3 new 7 same 19
+153 39c606ac6ef2 changed 1 error 1 new 3 same 9
+154 e6c6f48a2f71 changed 1 error 4 kept 2 new 5 removed 3 same 1
+155 47babd922669 changed 2 error 9 new 2 same 14
+156 6121bba0bc45 changed 2 same 8
+157 1a8298a23f29 changed 2 removed 20 same 2
+158 e9282f73371f changed 3 new 1 same 18
+159 2f42f557a66d changed 5 error 8 kept 8 new 1 removed 16
+160 94fb3fd37f0d changed 1 new 6 same 19
+161 59ac136fbf19 refused
+162 8544691c3457 changed 2 error 4 new 4 same 32
+163 cddbf109ae1f changed 2 error 2 same 24
+164 ab7d13c977db changed 2 error 4 new 5 removed 4 same 2
+165 a978e731ee8e refused
+166 4d9ec1a78262 changed 1 error 3 kept 1 new 2 removed 17 same 5
+167 d8561e570d7b changed 4 error 2 new 10 same 6
+168 61dd811b957d changed 3 new 1 removed 17 same 3
+169 1b710c81e17b changed 1 kept 6 new 1 removed 9
+170 13c76e90d3db changed 1 kept 5 new 1 removed 8
+171 ac7a712303fc changed 3 error 1 new 1 same 14
+172 c6f383af6636 refused
+173 8f550f147213 refused
+174 0e78a27bdfa6 changed 9 error 1 new 9 same 3
+175 b2bfde40c600 changed 1 new 2 same 25
+176 634365cd210c changed 1 error 4 new 3 same 14
+177 d584bdd81409 changed 2 same 18
+178 3f13eb0bf291 changed 4 kept 1 removed 18
+179 35df7b071f0e changed 1 new 1 removed 11 same 2
+180 bc5808daaecc refused
+181 85e112f4cd61 changed 3 same 19
+182 64eef8cfb412 changed 2 new 1 same 25
+183 961b42b85977 refused
+184 b1fe3af81d0c error 1 same 14
+185 bb408b3c1999 refused
+186 4184948443c3 changed 1 error 2 same 6
+187 466ed00e9f4b changed 3 kept 3 removed 8 same 2
+188 310ed9b9f162 changed 3 new 2 same 3
+189 68b5339774ad changed 1 error 1 kept 2 new 1 removed 12
+190 1e395d75d205 changed 3 new 1 same 7
+191 21a2fe8c1d0d changed 2 error 1 new 4 same 22
+192 dbb9933ee22c refused
+193 cfdb5086cf21 changed 2 error 4 new 2 same 13
+194 db97bbee1003 changed 2 error 1 new 1 same 14
+195 4828c2d4c95f changed 3 new 5 same 16
+196 c07c6d40e81c new 1 same 15
+197 db1c1908e15c changed 3 new 5 same 13
+198 e04368e829c2 changed 1 error 2 new 3 same 7
+199 6eea7f33f17e changed 3 error 1 new 13 removed 8
+200 f52c0da52839 changed 7 error 2 kept 11 new 2 removed 13 same 3
+201 23558ccdf103 changed 4 new 6 removed 6 same 4
+202 fc8fd5de9411 changed 2 error 2 new 9 removed 16 same 1
+203 0cee43289d3a changed 2 same 8
+204 8fb923aad9e2 changed 2 error 2 same 36
+205 6a1768af04f1 changed 2 kept 1 removed 20
+206 02f87b9d0fb8 error 1 new 1 same 19
+207 0df11db083ae changed 4 error 1 kept 3 removed 10 same 2
+208 19d3d6315e27 changed 4 new 2 same 14
+209 736fe2bc6451 new 10
+210 f0e091fa0b1d changed 2 error 2 new 2 same 9
+211 6e13d5803dcd changed 3 new 3 removed 2
+212 2037338bde0d changed 2 removed 7 same 1
+213 0fe87f955a41 changed 5 error 1 new 7 same 10
+214 7ab40c117373 changed 3 error 1 same 19
+215 22b517ec0773 refused
+216 8e53db38cf39 changed 1 error 2 same 21
+217 f53d599f85e6 changed 1 error 1 new 1 same 7
+218 92b0346d4ffc changed 3 error 1 new 6 same 5
+219 c95a80f4c5a5 changed 2 new 1 same 14
+220 32e9563541eb changed 1 new 1 same 20
+221 5d5b2566ef5a changed 1 kept 2 removed 10
+222 92d04dd8f5d1 changed 1 error 1 kept 5 new 1 removed 9
+223 1f34b755c98c changed 5 error 1 kept 2 new 7 removed 10 same 2
+224 e6454266838e changed 5 kept 2 new 3 removed 15 same 3
+225 fc6a020dc7a4 changed 2 new 3 same 13
+226 960c155b8134 changed 6 error 1 new 4 same 10
+227 7e38a0a791f7 error 5 new 7 same 4
+228 e857f4a85edd changed 2 error 1 kept 4 removed 2
+229 4676f9a8a78a changed 4 error 3 new 2 same 19
+230 58b38afa919a refused
+231 303bb8339234 changed 1 error 2 kept 7 new 2 removed 15
+232 70507178e4a8 changed 6 new 4 removed 12 same 2
+233 13bad34b0864 changed 3 error 2 kept 2 removed 16 same 3
+234 97cd0ffdf3c3 changed 3 same 21
+235 688d9ed19649 changed 2 new 1 same 20
+236 160305325235 refused
+237 f98fb31eb261 refused
+238 24051f34efb5 changed 7 new 3 same 14
+239 7fa5f03972d9 changed 1 error 1 new 2 same 23
+240 2857bb018551 changed 2 error 1 new 1 removed 6
+241 7d5f3467ee7d changed 3 new 8 same 18
+242 0bab705f3bfe changed 3 error 1 same 9
+243 d6bb3055574d changed 2 error 3 kept 4 new 1 removed 12 same 1
+244 039482adf625 refused
+245 e69969bd9c88 changed 2 same 16
+246 363808fa9366 error 3 new 1 same 9
+247 0b6d357da567 changed 3 kept 6 removed 15
+248 57fda45d0f1c refused
+249 13901fa0506e refused
+250 227b422fed20 changed 2 new 1 same 18
+251 c09d827181f4 changed 1 error 1 same 26
+252 8785a476549f changed 1 error 1 new 2 same 17
+253 d188c6e560ea changed 4 error 1 new 7 same 13
+254 1f91fddd1e6f refused
+255 75d78e2bf8df changed 3 error 3 new 7 removed 12 same 1
+256 ba69e2599f21 changed 1 error 4 new 5 same 12
+257 5ea5b939a982 changed 3 error 2 new 6 same 9
+258 1987b53a9cc4 changed 2 kept 1 removed 13
+259 23f078752b27 changed 2 error 1 new 1 same 11
+260 f42bdbf8cc0b changed 2 kept 2 removed 16
+261 4d6118aa746f changed 8 error 2 new 8 same 8
+262 b83674442628 error 1 kept 3 new 7 removed 10
+263 04556eaef3c9 new 5 same 10
+264 ed8002773459 changed 1 new 5 same 16
+265 7c92ac6229a8 refused
+266 34719f9936f5 changed 1 error 5 new 2 same 15
+267 52201409cc0b changed 3 new 2 removed 4
+268 1ce3c58e04b0 changed 4 error 1 new 9 same 9
+269 112677ab5f0b changed 6 error 1 new 7 same 14
+270 80147487d95f changed 1 same 12
+271 3d1715f7d08e changed 4 new 5 removed 13 same 1
+272 cfafd159b4a8 changed 2 error 8 new 5 same 7
+273 c6cf949c82bc changed 2 new 1 same 20
+274 076542baf3bf changed 1 error 1 kept 4 new 1 removed 10 same 2
+275 f870496ecb25 changed 2 same 14
+276 18ae2a348ba1 changed 4 error 4 kept 2 new 1 removed 19 same 1
+277 7acdfc33894c refused
+278 92e4e22b5592 refused
+279 07ca76d9b81f changed 2 error 7 same 20
+280 cca921272e5a changed 1 new 1 same 26
+281 a51b7357487f refused
+282 72b6b93e2637 same 14
+283 968216ded6c0 changed 1 error 2 new 1 removed 13
+284 1538190850d6 changed 1 same 37
+285 53fd0e11652c changed 1 kept 2 removed 5 same 1
+286 2a13a4c5c066 changed 5 error 1 new 4 same 2
+287 f4d9429a7079 changed 3 kept 1 removed 11
+288 21f7ef215281 kept 3 removed 20
+289 1374c61e30e1 changed 5 error 1 new 8 same 14
+290 c148e72bc38e changed 1 error 1 same 15
+291 f0337dbd3067 changed 3 same 21
+292 de1fac4c6a38 refused
+293 5036e8062784 refused
+294 1d93e8dd6c7f changed 4 error 3 kept 1 new 4 removed 11 same 4
+295 f172be20f8a9 changed 1 error 1 kept 11 removed 22
+296 3e18edb500ea changed 2 kept 1 new 1 removed 5
+297 d822f68eb224 refused
+298 f745e018f75b error 1 kept 7 removed 24
+299 7186e3b1780c changed 3 same 7
+300 bafc6ca3dbf7 changed 2 new 1 same 9
+301 75e2af50c08e changed 2 same 14
+302 24be029f9164 changed 1 error 1 new 5 removed 5 same 5
+303 2f12c9a6fe00 changed 1 error 4 kept 7 new 3 removed 10 same 1
+304 758d99019d04 changed 4 error 1 kept 2 new 5 removed 12 same 4
+305 d8fb40c5f9f1 changed 1 error 2 new 1 same 19
+306 a4fbc246707a changed 2 new 1 same 17
+307 1dda29eafd72 refused
+308 ee8efaed11f3 changed 3 new 1 same 11
+309 f67a6c27e94f changed 2 new 1 same 14
+310 224526d98677 changed 1 new 3 same 3
+311 af2cd543b15c changed 2 new 2 same 8
+312 56290d05dd68 changed 6 new 6 same 7
+313 91da1aeff98a changed 2 removed 13 same 2
+314 874bb4b0b37d changed 3 kept 2 new 5 removed 7
+315 5ed35fc0f668 changed 3 new 5 same 4
+316 562fad3a7521 changed 3 error 3 same 8
+317 4876dc5fbd9c changed 8 kept 4 new 2 removed 9 same 5
+318 a0dabf4dac42 kept 3 removed 12 same 1
+319 01d96c716dc8 changed 1 kept 2 removed 21
+320 6a62cc2996d0 refused
+321 4bfd1b521fe7 changed 4 error 2 new 5 same 12
+322 323f4d2d78a0 changed 1 error 1 same 3
+323 be8253ceaec0 changed 2 error 5 new 8 same 2
+324 05bfc9f14851 new 4 same 22
+325 9f77ff6a1e0a changed 4 error 2 new 6 same 9
+326 e8c1ed12e803 changed 1 error 4 new 1 same 7
+327 162e09c3591a changed 2 error 8 kept 9 new 5 removed 21 same 4
+328 5dc5269c04c5 changed 3 kept 2 removed 10
+329 31962ce1c035 changed 1 error 2 same 17
+330 38d8c18f791b changed 3 error 2 removed 9 same 1
+331 7484f8afbeb1 new 2 same 33
+332 a9d2209ea99e changed 1 new 1 same 19
+333 83316a1563e0 changed 1 error 4 new 4 same 12
+334 92eee9e4eaea error 1 new 1 same 8
+335 a0926d44bb7b changed 2 error 1 new 7 same 13
+336 79f7f4d78a74 changed 6 error 1 kept 2 new 4 removed 3 same 1
+337 578830b31e23 changed 3 kept 1 new 2 removed 5 same 2
+338 58b1e6944875 changed 3 same 8
+339 2d533a00cdce changed 3 new 2 same 10
+340 bbdf3d0052b7 changed 9 kept 1 new 2 removed 10
+341 448c6c74b3d0 changed 4 error 2 new 6 same 5
+342 a3acb86e5703 changed 2 error 1 kept 4 new 1 removed 12
+343 1bb2f404e3f6 changed 4 removed 9
+344 2ae0f4c5da38 changed 2 kept 2 removed 7 same 1
+345 bd1f13bc8288 changed 5 error 4 new 1 same 10
+346 c5d2f78c9e63 changed 4 error 1 kept 2 new 3 removed 6 same 1
+347 678bf3aafc94 changed 1 kept 1 new 2 removed 4
+348 516de8508cfd changed 1 same 23
+349 f0f374a49b25 changed 2 kept 5 removed 11
+350 3d8920f14807 changed 3 new 4 same 4
+351 a8e00f9824d4 error 2 same 33
+352 b7925445c5e6 changed 1 same 3
+353 f2317f4a72be refused
+354 9ce92901a381 changed 3 new 5 removed 5
+355 3c5b10bb21b3 new 4 removed 8 same 6
+356 1cabe7d15db8 changed 3 error 3 same 22
+357 63df045b375e changed 3 error 1 kept 1 new 5 removed 15 same 6
+358 6d4dbf312ab1 changed 1 new 1 same 14
+359 20ae55632552 changed 4 error 2 new 4 same 11
+360 7109d5cf1330 changed 1 error 2 kept 3 removed 9
+361 7a788a700f01 changed 1 error 1 kept 2 new 1 removed 9
+362 91893d19b4bb refused
+363 3ff68df45478 changed 1 error 3 new 3 same 18
+364 5c487d169313 changed 1 error 6 new 6 same 11
+365 01f6f5c2b6a9 refused
+366 3b7587ed287f changed 3 error 1 kept 1 new 8 removed 7 same 4
+367 fe54ed20fab5 changed 3 error 2 kept 2 new 10 removed 5 same 2
+368 95b89a55467c changed 4 error 1 new 1 removed 10 same 4
+369 2988a0621876 changed 1 error 1 kept 7 new 2 removed 14
+370 3a008bea0c65 refused
+371 5cd407a7992d error 1 same 13
+372 d935a695c8f6 changed 1 error 8 new 4 same 13
+373 cd82e84a44ee error 1 new 9 same 18
+374 4f538627a038 changed 1 same 8
+375 26d4e00dc374 changed 2 kept 2 removed 16
+376 89f259e6fa95 changed 2 error 1 new 2 same 15
+377 2bb926d653e3 changed 3 new 4 same 11
+378 0e19c58d65f6 changed 8 error 1 new 1 same 22
+379 39330b5c875e changed 3 kept 1 new 3 removed 3
+380 c376377ca4e3 changed 1 error 1 kept 2 new 2 removed 5 same 1
+381 0557490fbd49 changed 3 same 16
+382 c2be67133e11 refused
+383 f276acab0613 changed 3 new 3 same 17
+384 c2587878996d changed 3 error 3 new 3 removed 1
+385 3bda9103a276 changed 4 new 1 same 20
+386 cf0ac9b0b54f changed 4 error 1 new 1 same 18
+387 1fdfc3cc62eb refused
+388 d6fb691777bf changed 1 error 1 new 2 same 12
+389 fd7d7fffe054 changed 4 error 1 new 11 same 19
+390 5a5d35613411 changed 4 error 1 new 3 removed 8 same 2
+391 576f3020478e changed 2 new 1 same 7
+392 334c61b12238 changed 6 new 2 same 14
+393 a56b4f26bd19 changed 1 kept 2 removed 8
+394 01e17304d028 changed 4 error 3 new 1 same 35
+395 4ff1adac3f19 changed 2 removed 1 same 4
+396 7750afefff61 changed 2 same 21
+397 a4b0ccc2b475 refused
+398 0187bfe78659 changed 8 error 1 kept 1 new 2 removed 11
+399 526957a3302a changed 3 error 2 new 12 same 7

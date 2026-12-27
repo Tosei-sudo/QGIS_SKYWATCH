@@ -114,6 +114,7 @@ MIKAGE_SGP4=bundled python3 -m pytest        # 同梱の純 Python 版 SGP4 で
 - 遅いテストには `@pytest.mark.slow`。高速版では飛ばし、`--full`（または環境変数 `MIKAGE_FULL_TESTS=1`）で実行。AI 学習のテストは高速版でも 1 エポックで読み込み・学習・書き出し・検出まで通す（精度だけ完全版）
 - マージ前は高速版。AI（`core/ai`・`processing_provider` の学習・検出・データセット）を変えたときは完全版も
 - `-n auto` は pytest-xdist の並列実行。NumPy の BLAS は 1 プロセス 1 スレッド（`tests/conftest.py`）。並列でなくても動く（高速版で約 1 分 45 秒）
+- 取り込み（分類体系・観測記録・外部判読・参考情報・共有の関心地域）の答えは、種から作った入力で固定（`test_import_answers.py`）。前の版と今の版に同じ入力を通して比べるのは `python3 scripts/compare_imports.py`（[構成と依存のきまり](docs/architecture.md)「取り込みの答えを比べる」）
 - pytest-timeout があれば、1 件 5 分を超えたテストは全スレッドのスタックを出して止める（固まったまま待たない）
 - NumPy 2 では QGIS / GDAL の `gdal_array` が読めず約 200 件が落ちるので、テストは始まる前に止まる。`pip uninstall numpy` でシステムの 1.x に戻す
 
