@@ -3055,10 +3055,6 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             return set(getattr(t, "member_oids", None) or {})
         return {x.member(n).id for x in self._taxonomy for n in (x.members or []) if x.member(n).id}
 
-    def _class_id_of(self, kind: str) -> str:
-        """The 分類 ID an area (or record) of a kind is saved with ('' when not kept, or the kind is no class)."""
-        return self._class_index()[0].class_id(kind) if self.class_ids_kept else ""
-
     def _resolved(self, records: list[Observation]) -> list[Observation]:
         """Records read: one kept with a path no longer any class's read as its 分類 ID's class now (ClassIndex.kind)."""
         if not any(o.class_id or o.candidates for o in records):

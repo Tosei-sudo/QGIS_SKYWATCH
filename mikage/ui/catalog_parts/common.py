@@ -81,12 +81,6 @@ class _Listed:
         """Where the next images start (a catalog alone; several: of the first with more); None when none has more."""
         return next((p.next_offset for p in self.parts if p.next_offset is not None), None)
 
-    def forget_more(self) -> None:
-        """No 「続き」 any more (a catalog gone from the settings file)."""
-        for p in self.parts:
-            p.next_offset = None
-
-
 def _when(edit: QLineEdit, day: str = "") -> str:
     """
     The day, or day and time, typed as `yyyy-mm-dd` or `yyyy-mm-dd hh:mm`

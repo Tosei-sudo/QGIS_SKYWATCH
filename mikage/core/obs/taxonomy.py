@@ -954,11 +954,6 @@ def class_ids(items: Iterable[Taxon]) -> dict[str, str]:
     return {kind_of(t.path): t.id for t in items if t.id}
 
 
-def class_paths(items: Iterable[Taxon]) -> dict[str, list[str]]:
-    """Each class's path by its id."""
-    return {t.id: list(t.path) for t in items if t.id}
-
-
 def _with_members(items: list[Taxon], path: list[str], change) -> list[Taxon]:
     """The classification with a class's individuals changed: `change(names, info)` edits copies of them in place."""
     t = find(items, path)

@@ -257,11 +257,6 @@ class AreaListBook(QObject):
 
         self._start("管理番号リストの地域の取得", work, finished, failed)
 
-    def forget_areas(self) -> None:
-        """The shapes read again at the next search (the named areas changed)."""
-        self._areas = {}
-
-
 def with_ids(lst: AreaIdList, ids: Sequence[str]) -> AreaIdList:
     return replace(lst, ids=tuple(ids))
 

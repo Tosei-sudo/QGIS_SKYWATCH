@@ -52,8 +52,6 @@ SCHEMA_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.pa
 FORMAT = "mikage-observations"
 RESULT_FORMAT = "mikage-observations-result"
 RESULT_SUFFIX = ".result.json"
-#: Records in one file at most (the schema's maxItems).
-MOST_RECORDS = 10_000
 #: The name space of the ids made of the system's ids (never changed: the records sent again would be new ones).
 _NAMESPACE = uuid.UUID("08380a09-af32-430a-bc36-6240931ff5b0")
 #: Letters of a thing id (as model.new_object_id: Crockford's base 32).

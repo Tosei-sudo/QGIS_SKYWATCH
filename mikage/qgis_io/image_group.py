@@ -19,7 +19,7 @@ from typing import Optional, Sequence
 
 from qgis.core import QgsLayerTreeGroup, QgsMapLayer, QgsProject, QgsRasterLayer
 
-from .obs_images import IMAGE_ID, is_map_layer
+from .obs_images import is_map_layer
 
 
 def _rasters(group: QgsLayerTreeGroup) -> list:
@@ -80,16 +80,6 @@ def group_chosen(iface, layers: Sequence[QgsMapLayer]) -> bool:
     """Whether the group that stands for an image's layers (group_of) is the one chosen in the layer panel."""
     group = chosen_group(iface)
     return group is not None and group is group_of(layers)
-
-
-def chosen_image_layers(iface) -> list:
-    """The layers of the image whose group is chosen in the layer panel (top first), [] when no such group is."""
-    group = chosen_group(iface)
-    rasters = _rasters(group) if group is not None else []
-    ids = {str(layer.customProperty(IMAGE_ID) or "") for layer in rasters}
-    if len(ids) != 1 or "" in ids or group_of(rasters) is not group:
-        return []
-    return rasters
 
 
 def chosen_group_layers(iface) -> list:
