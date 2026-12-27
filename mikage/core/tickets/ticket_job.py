@@ -6,7 +6,7 @@ Task Scheduler as 定期照合 is (core/request/follow_job.py), and by nothing e
 * 繰り返し: the tickets whose day has come are made,
 * 自動化 of the clock: 期限を過ぎた・しばらく動いていない,
 * 自動化 of MIKAGE's data (facts.py): the 撮像依頼・画像・観測記録 tickets are linked to, looked at together,
-* 汎用通知 by mail (mail.py), when the settings file's `notices.mail` says how (tsudo 2026-12-28); --mail-test tries it.
+* 汎用通知 by mail (core/notice_post.py: チケット and the 承認 of 撮像依頼), when the settings file's `notices.mail` says how (tsudo 2026-12-28); --mail-test tries it.
 
     "C:\\Program Files\\QGIS 3.34.12\\bin\\python-qgis-ltr.bat" "<plugin folder>\\scheduled_tickets.py" --config "\\\\server\\gis\\config.json"
 
@@ -27,7 +27,9 @@ from ..esri import EsriError
 from ..job_settings import read_settings
 from ..job_tools import RunAudit, UsageError, add_common_options, credentials, run_main, signed_client, url_transport
 from ..notice_mail import MailError, Postman, is_address
-from .mail import send, test_letter
+from ..notice_post import AddressBook, run as send, test_letter
+from ..request.api import RequestMail
+from .mail import TicketMail
 
 TOOL = "scheduled_tickets"
 USER_AGENT = "MIKAGE-scheduled-tickets"
@@ -76,9 +78,12 @@ def run(args: argparse.Namespace, folder: str) -> int:
     try:
         desk = TicketDesk(client, config, edit_stamp.user_name(), developer=True)
         done = desk.tick(lambda: time.monotonic() > deadline)
-        if getattr(config.notices, "mail", None) is not None:
+        mail = getattr(config.notices, "mail", None)
+        if mail is not None:
+            book = AddressBook(client, config, mail)
             try:
-                mails = send(desk, lambda mail: Postman(mail, context), lambda: time.monotonic() > deadline)
+                mails = send(desk.told, mail, [TicketMail(desk, mail, book), RequestMail(client, config, mail, book)], desk.now,
+                             lambda mail: Postman(mail, context), lambda: time.monotonic() > deadline)
             except EsriError as error:
                 mails["failed"].append(f"通知のメールの確認: {error}")
     except (EsriError, TicketError) as error:

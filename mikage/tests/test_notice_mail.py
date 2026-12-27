@@ -1,5 +1,5 @@
 """
-汎用通知のメール (core/notice_mail.py, core/tickets/mail.py; tsudo 2026-12-28 「Exchangeは社内設置だね」): the setting, who is mailed what,
+汎用通知のメール (core/notice_mail.py, notice_post.py, tickets/mail.py, request/approval_mail.py; tsudo 2026-12-28 「Exchangeは社内設置だね」): the setting, who is mailed what,
 and what becomes of a mail the server does not take. Against the Esri stand-in and a mail server that speaks SMTP's few words.
 """
 from __future__ import annotations
@@ -15,8 +15,10 @@ import pytest
 from mikage.core.config import parse_config
 from mikage.core.notice_mail import Letter, MailError, MailSettings, Postman, address_of, mail_settings_of, message_of, unique_addresses
 from mikage.core.notice_table import NoticeTable
+from mikage.core.notice_post import AddressBook, run as send
+from mikage.core.request.api import RequestMail
 from mikage.core.tickets import ticket_job
-from mikage.core.tickets.mail import send
+from mikage.core.tickets.mail import TicketMail
 from mikage.core.tickets.rules import DAY, HOUR
 from mikage.tests.test_notice_table import GROUP
 from mikage.tests.test_tickets import FEEDBACK, LEVELS, levels, setting, world  # noqa: F401 (levels, world: fixtures)
@@ -93,7 +95,17 @@ def rows(world) -> list[dict]:  # noqa: F811
 
 
 def run(world, **more) -> dict:  # noqa: F811
-    return send(world.desk("job", True), **more)
+    desk = world.desk("job", True)
+    mail = desk.config.notices.mail
+    book = AddressBook(desk.client, desk.config, mail)
+    return send(desk.told, mail, [TicketMail(desk, mail, book), RequestMail(desk.client, desk.config, mail, book)], desk.now, **more)
+
+
+def subjects(world) -> list[tuple[str, str]]:  # noqa: F811
+    """(what is said of which ticket, to whom) of the mails since asked last."""
+    out = [(m["Subject"].replace("[MIKAGE] ", "").partition(" （")[0], "・".join(sorted(a.partition("@")[0] for a in to))) for to, m in world.exchange.mails]
+    world.exchange.mails.clear()
+    return out
 
 
 # ---- the setting ---------------------------------------------------------------------------------------
@@ -107,7 +119,8 @@ def test_the_setting():
     assert whole == MailSettings("m", FROM, 587, True, "{user}@example.local", "dev@example.local", "秘密") and problems == []
     for wrong in ({}, {"server": "smtp://mail", "from": FROM}, {"server": "m"}, {"server": "m", "from": "MIKAGE"}, {"server": "m", "from": FROM, "port": "25"},
                   {"server": "m", "from": FROM, "address": "example.local"}, {"server": "m", "from": FROM, "startTls": 1},
-                  {"server": "m", "from": FROM, "groupAddress": "開発"}, "mail.example.local"):
+                  {"server": "m", "from": FROM, "groupAddress": "開発"}, {"server": "m", "from": FROM, "kinds": []},
+                  {"server": "m", "from": FROM, "kinds": ["CREATE"]}, "mail.example.local"):
         before = len(problems)
         assert mail_settings_of(wrong, problems) is None and len(problems) > before, wrong
     # A password has no place in a file everybody reads: an unknown key is said, the rest works.
@@ -161,12 +174,6 @@ def test_a_report_is_mailed_once_to_the_managers_and_the_developers(mailed):
     # The next run: nothing more, and the server is not even asked.
     assert run(mailed, postman=None) == {"sent": 0, "notes": [], "failed": []}
     assert len(mailed.exchange.mails) == 1
-
-
-def test_nothing_is_mailed_without_the_setting(mailed):
-    del mailed.config["notices"]["mail"]
-    mailed.make(FEEDBACK, "sato")
-    assert run(mailed, postman=None)["sent"] == 0 and [r["mailedAt"] for r in rows(mailed)] == [None, None]
 
 
 def test_the_title_up_to_a_level(mailed, levels):  # noqa: F811
@@ -226,7 +233,7 @@ def test_a_team_kept_on_the_portal(mailed, monkeypatch):
 def test_what_the_users_table_says_goes_first(mailed, monkeypatch):
     mailed.config["users"] = "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/54"
     monkeypatch.setattr("mikage.core.tickets.people._users", lambda client, config: {})
-    monkeypatch.setattr("mikage.core.tickets.mail.load_addresses", lambda client, source: {"KATO": "ichiro.kato@example.local"})
+    monkeypatch.setattr("mikage.core.notice_post.load_addresses", lambda client, source: {"KATO": "ichiro.kato@example.local"})
     p = mailed.project()
     setting(mailed, p, "RULE", {"on": "CREATE", "then": [{"do": "notify", "users": ["kato", "佐藤"]}]})
     t = mailed.make(p, "owner")
@@ -248,6 +255,127 @@ def test_what_is_old_is_not_mailed(mailed):
     mailed.make(FEEDBACK, "sato")
     mailed.time += DAY + HOUR
     assert run(mailed, postman=None)["sent"] == 0 and not mailed.exchange.mails
+
+
+# ---- what the tables tell ------------------------------------------------------------------------------------
+
+
+def test_what_happens_to_ones_tickets(mailed):
+    p = mailed.project()
+    states = {o["name"]: o["id"] for o in mailed.desk().home()["options"] if o["project"] == p and o["type"] == "STATE"}
+    done = next(o["id"] for o in mailed.desk().home()["options"] if o["project"] == p and o["type"] == "STATE" and o["stateClass"] == "DONE")
+    t = mailed.make(p, "sato")
+    no = t["no"]
+    run(mailed)
+    assert subjects(mailed) == [(f"新しいチケット {no}", "owner")]
+    mailed.desk("owner").save({"id": t["id"], "set": {"assignee": "suzuki"}})
+    run(mailed)
+    assert subjects(mailed) == [(f"担当に指定 {no}", "suzuki")]
+    mailed.desk("suzuki").comment({"ticket": t["id"], "body": "@owner 見てください"})
+    run(mailed)
+    # The one named by name; the 報告者 as a reply; not who wrote it.
+    assert sorted(subjects(mailed)) == [(f"コメントでの指名 {no}", "owner"), (f"チケットの返信 {no}", "sato")]
+    # A change of nobody's concern is not mailed; done is, to those who watch it (not to one who stopped).
+    mailed.desk("yamada").watch({"ticket": t["id"], "on": True})
+    mailed.desk("suzuki").save({"id": t["id"], "set": {"priority": "HIGH"}})
+    mailed.desk("suzuki").save({"id": t["id"], "set": {"state": states["対応中"]}})
+    assert run(mailed)["sent"] == 0
+    mailed.desk("suzuki").save({"id": t["id"], "set": {"state": done}})
+    run(mailed)
+    assert subjects(mailed) == [(f"チケットの完了 {no}", "sato・yamada")]
+    mailed.desk("sato").watch({"ticket": t["id"], "on": False})
+    mailed.desk("suzuki").comment({"ticket": t["id"], "body": "閉じました"})
+    run(mailed)
+    assert subjects(mailed) == [(f"チケットの返信 {no}", "yamada")]
+    # Each once, and the screens show what they did before: no row of the mail's is another notice there.
+    assert run(mailed) == {"sent": 0, "notes": [], "failed": []}
+    heard = [n["kind"] for n in mailed.desk("sato").notices()["items"]]
+    assert "RULE" not in heard and heard.count("COMMENT") <= 2 and all(r["mailedAt"] for r in rows(mailed))
+
+
+def test_what_was_changed_again_is_not_told(mailed):
+    p = mailed.project()
+    t = mailed.make(p, "owner")
+    for user in ("suzuki", "sato"):
+        mailed.desk("owner").save({"id": t["id"], "set": {"assignee": user}})
+    run(mailed)
+    assert subjects(mailed) == [(f"担当に指定 {t['no']}", "sato")]
+
+
+def test_the_due_day_and_the_approval(mailed):
+    p = mailed.project()
+    states = {o["name"]: o["id"] for o in mailed.desk().home()["options"] if o["project"] == p and o["type"] == "STATE"}
+    t = mailed.make(p, "owner", assignee="suzuki", due=mailed.time + 20 * HOUR)
+    run(mailed)
+    assert sorted(subjects(mailed)) == [(f"チケットの期限（1 日以内） {t['no']}", "suzuki"), (f"担当に指定 {t['no']}", "suzuki")]
+    mailed.time += HOUR
+    assert run(mailed)["sent"] == 0  # (once for a 期限)
+    setting(mailed, p, "APPROVAL", {"states": [states["確認待ち"]], "users": ["kacho"], "count": 1})
+    a = mailed.make(p, "sato")
+    run(mailed)
+    subjects(mailed)
+    mailed.desk("sato").approval({"ticket": a["id"], "action": "request"})
+    run(mailed)
+    assert subjects(mailed) == [(f"チケットの承認待ち {a['no']}", "kacho")]
+    mailed.desk("kacho").approval({"ticket": a["id"], "action": "return", "note": "範囲を狭く"})
+    run(mailed)
+    assert subjects(mailed) == [(f"チケットの差し戻し {a['no']}", "sato")]
+
+
+def test_only_the_kinds_chosen(mailed):
+    mailed.config["notices"]["mail"]["kinds"] = ["TICKET_ASSIGN"]
+    p = mailed.project()
+    t = mailed.make(p, "sato")
+    mailed.desk("owner").save({"id": t["id"], "set": {"assignee": "suzuki"}})
+    mailed.desk("suzuki").comment({"ticket": t["id"], "body": "見ます"})
+    run(mailed)
+    assert subjects(mailed) == [(f"担当に指定 {t['no']}", "suzuki")] and {r["kind"] for r in rows(mailed)} == {"TICKET_CREATE", "TICKET_ASSIGN"}
+
+
+def test_the_approval_of_requests(mailed, monkeypatch):
+    from mikage.core.request import approval, approval_mail
+    from mikage.core.request.approval import APPLY, APPROVE, RETURN, ApprovalRecord
+    from mikage.core.request.groups import RequestGroup
+
+    client = mailed.env.client()
+    store = parse_config(mailed.config)[0].request_stores[0]
+    groups = [RequestGroup("第1課", users=("ta",), coordinators=("kacho",)), RequestGroup("第2課", users=("tb",), coordinator_group="g-leads")]
+    monkeypatch.setattr(approval_mail, "load_groups", lambda *_a: groups)
+    monkeypatch.setattr(approval_mail, "portal_users", lambda _c, _u, group: ("bucho", "tb") if group == "g-leads" else None)
+
+    def log(request: str, action: str, actor: str, group: str = "第1課", ago: int = 0, name: str = "大阪湾") -> None:
+        approval.add_records(client, store, None, [ApprovalRecord(request, action, name, group, actor, mailed.now() - ago)])
+
+    log("R-1", APPLY, "ta")
+    log("R-2", APPLY, "tb", "第2課")
+    run(mailed)
+    assert subjects(mailed) == [("撮像依頼の申請（第1課） R-1", "kacho"), ("撮像依頼の申請（第2課） R-2", "bucho")]
+    # The answer goes to who asked, also one asked for days ago; an 申請 answered already is not told.
+    log("R-1", RETURN, "kacho")
+    log("R-3", APPLY, "ta", ago=5 * DAY)
+    log("R-3", APPROVE, "kacho")
+    log("R-4", APPLY, "ta")
+    log("R-4", APPROVE, "kacho")
+    run(mailed)
+    assert sorted(subjects(mailed)) == [("撮像依頼の差し戻し（第1課） R-1", "ta"), ("撮像依頼の承認（第1課） R-3", "ta"), ("撮像依頼の承認（第1課） R-4", "ta")]
+    assert run(mailed)["sent"] == 0 and {r["kind"] for r in rows(mailed)} == {"REQUEST_APPROVAL"}
+    # まとめ役 whose list cannot be read: said once.
+    monkeypatch.setattr(approval_mail, "portal_users", lambda *_a: None)
+    log("R-5", APPLY, "tb", "第2課")
+    assert run(mailed)["notes"] == ["撮像依頼 R-5 の通知のメールの宛先なし: まとめ役のポータルのグループ（名簿を読めない）"] and run(mailed)["notes"] == []
+
+
+def test_one_feature_that_cannot_be_read_does_not_stop_the_other(mailed, monkeypatch):
+    from mikage.core.esri import EsriError
+    from mikage.core.request import approval_mail
+
+    def no(*_a, **_k):
+        raise EsriError("読めない")
+
+    monkeypatch.setattr(approval_mail, "load_records", no)
+    mailed.make(FEEDBACK, "sato")
+    done = run(mailed)
+    assert done["sent"] == 1 and done["failed"] == ["通知のメールの確認: 読めない"]
 
 
 # ---- a server that does not take it -------------------------------------------------------------------------
@@ -299,7 +427,7 @@ def test_a_table_that_cannot_be_written_never_mails_twice(mailed, monkeypatch):
 
 
 def test_many_wait_for_the_next_run(mailed, monkeypatch):
-    monkeypatch.setattr("mikage.core.tickets.mail.MOST", 1)
+    monkeypatch.setattr("mikage.core.notice_post.MOST", 1)
     for _ in range(2):
         mailed.make(FEEDBACK, "sato")
     done = run(mailed)
@@ -331,4 +459,9 @@ def test_the_tool_mails_and_tries_the_mail(mailed, tmp_path):
     assert ticket_job.main([*base, "--mail-test", "admin@elsewhere.example"]) == 1 and ticket_job.main([*base, "--mail-test", "admin"]) == 2
     del mailed.config["notices"]["mail"]
     path.write_text(json.dumps(mailed.config, ensure_ascii=False), encoding="utf-8")
-    assert ticket_job.main([*base, "--mail-test", "admin@example.local"]) == 2 and ticket_job.main(base) == 0
+    assert ticket_job.main([*base, "--mail-test", "admin@example.local"]) == 2
+    # Without the setting: nothing is mailed, and nothing written for it.
+    mailed.exchange.mails.clear()
+    before = len(rows(mailed))
+    mailed.desk("suzuki").comment({"ticket": mailed.make(mailed.project(), "owner")["id"], "body": "見ます"})
+    assert ticket_job.main(base) == 0 and not mailed.exchange.mails and len(rows(mailed)) == before

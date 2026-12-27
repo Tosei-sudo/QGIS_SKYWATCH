@@ -1887,13 +1887,13 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | --- | --- | --- | --- | --- |
 | `NOTICE_ID` | 通知ID | `String(64)` | `NT-` と 8 文字。**必須** | `id` |
 | `EVENT_KEY` | 出来事のキー | `String(255)` | 出来事 1 つに 1 つ（例 `TICKET:TK-7Q3KD9XM:CREATE`）。**必須** | `event` |
-| `NOTICE_KIND` | 通知の種類 | `String(32)` | `TICKET_CREATE` 新しいチケット・`TICKET_RULE` 自動化の「知らせる」。**必須** | `kind` |
+| `NOTICE_KIND` | 通知の種類 | `String(32)` | `TICKET_CREATE` 新しいチケット・`TICKET_RULE` 自動化の「知らせる」と、[メール](../features/tickets.md#通知のメールnoticesmail)のために定期処理が書く種類（`TICKET_ASSIGN`・`REQUEST_APPROVAL` など。画面には出さない）。**必須** | `kind` |
 | `TARGET_KIND` | 宛先の種類 | `String(16)` | `USER` 人・`TEAM` チーム・`GROUP` ポータルのグループ。**必須** | `targetKind` |
 | `TARGET_ID` | 宛先 | `String(255)` | ユーザー名（大文字・小文字は区別しない）・チームの `TEAM_ID`・グループの ID。**必須** | `target` |
 | `TITLE` | 題名 | `String(500)` | 題名（チケットは番号と題名） | `title` |
 | `BODY` | 内容 | `String(2000)` | 内容（自動化は、その名前） | `body` |
-| `ITEM_KIND` | データの種類 | `String(32)` | 開くもの。`TICKET` チケット | `itemKind` |
-| `ITEM_ID` | データのID | `String(255)` | 開くものの ID（チケットは `TICKET_ID`） | `item` |
+| `ITEM_KIND` | データの種類 | `String(32)` | 開くもの。`TICKET` チケット・`REQUEST` 撮像依頼 | `itemKind` |
+| `ITEM_ID` | データのID | `String(255)` | 開くものの ID（チケットは `TICKET_ID`、撮像依頼は `REQ_ID`） | `item` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | 題名と内容の[機密区分](operations.md#機密区分の表示classification)（チケットの区分） | `securityLevel` |
 | `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 情報の種類（カンマ区切り） | `securityCategory` |
 | `ACTOR_USER` | した人 | `String(255)` | した人のユーザー名（本人には出さない）。定期処理が動かした自動化は空 | `by` |
