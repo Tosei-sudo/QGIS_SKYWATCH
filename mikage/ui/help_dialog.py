@@ -51,6 +51,7 @@ except ImportError:  # Qt 5
 from ..core import errors
 from ..core.help_search import Found, Index, as_document
 from ..qgis_io import browser_io
+from . import error_help
 from .fit import fit_text
 
 PAGE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "help", "index.html")
@@ -134,6 +135,11 @@ class HelpDialog(QDialog):
         browser = self._button(self.tr("ブラウザで開く"), self.tr("同じページを PC のブラウザで開く（印刷・拡大に）"),
                                lambda: browser_io.open_url(QUrl.fromLocalFile(self.path)))
         top.addWidget(browser)
+        # 「報告…」 while an エラーコード is shown (a status line's click, 「対処法」): 不具合・要望の連絡 (ui/error_help.py).
+        self.report_button = self._button(self.tr("このエラーを報告…"), self.tr("このエラーを「不具合・要望の連絡」で送る"),
+                                          lambda: error_help.report_code(self.code))
+        self.report_button.hide()
+        top.addWidget(self.report_button)
         main.addLayout(top)
         # Anywhere in the window: the page and the contents too.
         for key, slot in (("F3", self.find_next), ("Shift+F3", self.find_previous), (QKeySequence.StandardKey.Find, self.to_search)):
@@ -435,6 +441,7 @@ class HelpDialog(QDialog):
     def _enable(self) -> None:
         for button in (self.previous_button, self.next_button):
             button.setEnabled(bool(self.hits))
+        self.report_button.setVisible(self.code in errors.CODES and error_help.can_report())
     def _code_text(self) -> str:
         """Beside the box for a code: its text, or that the list has no such code."""
         known = errors.CODES.get(self.code)

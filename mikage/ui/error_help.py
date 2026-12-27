@@ -12,21 +12,30 @@ leads to its row in the help's 「エラーコード一覧」.
 The help is opened by what the plugin gives `set_opener` (its 「使い方（ヘルプ）」);
 before that (and after the plugin is unloaded) nothing reacts.
 
+「報告…」 (tsudo 2026-12-27, 不具合・要望の連絡): beside 「対処法」 on the message bar, and in the help opened at a code
+(where a status line's click leads), while the plugin gave `set_reporter` what takes the error (features/tickets.py,
+while the settings file has a project for them). Also on QGIS's own 「Python error」 message when the error went through
+the plugin's code: QGIS writes the traceback to its log just before it shows the message (`python_error`).
+
 A code shown (a status line painted with a new text that has one, a message
 bar item with one) is told to what `set_seen` was given: 機能の使われ方's 迷い
 counts the codes by screen (ui/feature_use.py).
 """
 from __future__ import annotations
 
+import os
 import re
+import time
 from typing import Callable, Optional
 
 from qgis.gui import QgsMessageBarItem
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QObject, Qt
-from qgis.PyQt.QtWidgets import QLabel, QPushButton, QToolTip
+from qgis.PyQt.QtGui import QTextDocumentFragment
+from qgis.PyQt.QtWidgets import QDockWidget, QLabel, QPushButton, QToolTip
 
-from ..core import errors
+from ..core import audit, errors
+from ..core.feedback import ErrorReport, error_of_message, error_of_traceback
 from ..qgis_io.closing import delete_later
 
 #: The code as the plugin shows it (full-width brackets): another plugin's 「[E101]」 is not taken for one.
@@ -37,6 +46,14 @@ _HAND = "mikage_error_hand"
 _opener: Optional[Callable[[str], object]] = None
 #: What is told of each code shown: (code, the status line, or None for the message bar).
 _seen: Optional[Callable[[str, object], None]] = None
+#: What takes an error to report (「報告…」), and the error the help was last opened at.
+_reporter: Optional[Callable[[ErrorReport], None]] = None
+_asked: Optional[ErrorReport] = None
+#: The last Python error of the plugin's code in QGIS's log, and when (time.monotonic).
+_python: Optional[tuple[ErrorReport, float]] = None
+#: QGIS shows a Python error's message within this (s) of writing it to its log.
+PYTHON_SECONDS = 3.0
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: The text (a line's) or the code (a bar item's) last told.
 _SEEN = "mikage_error_seen"
 
@@ -65,6 +82,38 @@ def set_seen(seen: Optional[Callable[[str, object], None]]) -> None:
     _seen = seen
 
 
+def set_reporter(report: Optional[Callable[[ErrorReport], None]]) -> None:
+    """What 「報告…」 gives an error to (None: no such button)."""
+    global _reporter, _asked
+    _reporter = report
+    _asked = None
+
+
+def can_report() -> bool:
+    return _reporter is not None
+
+
+def report(error: ErrorReport) -> bool:
+    if _reporter is None:
+        return False
+    _reporter(error)
+    return True
+
+
+def report_code(code: str) -> bool:
+    """「報告…」 of the help at a code: the error whose line was clicked, else the code's own words (one looked up)."""
+    if code not in errors.CODES:
+        return False
+    return report(_asked if _asked is not None and _asked.code == code else ErrorReport(code, "", errors.CODES[code].text))
+
+
+def python_error(message: str) -> None:
+    """A traceback in QGIS's log: kept when the error went through the plugin's files (another's: the one before is over)."""
+    global _python
+    error = error_of_traceback(message) if audit.passes(message, HERE) else None
+    _python = (error, time.monotonic()) if error is not None else None
+
+
 def _tell(code: str, widget) -> None:
     try:
         if _seen is not None:
@@ -73,12 +122,28 @@ def _tell(code: str, widget) -> None:
         pass
 
 
-def open_code(code: str) -> bool:
-    """The help at the code's row; False when there is no help to open."""
+def open_code(code: str, error: Optional[ErrorReport] = None) -> bool:
+    """The help at the code's row (`error`: the message it was clicked in); False when there is no help to open."""
+    global _asked
     if _opener is None or code not in errors.CODES:
         return False
+    _asked = error
     _opener(code)
     return True
+
+
+def _plain(text: str) -> str:
+    """A message's words without markup (others' text in it is given as HTML: ui/docks.plain_tip)."""
+    return QTextDocumentFragment.fromHtml(text).toPlainText() if "<" in text or "&" in text else text
+
+
+def _where(widget) -> str:
+    """The dock or window a line is in, by its title."""
+    while widget is not None:
+        if isinstance(widget, QDockWidget) or widget.isWindow():
+            return widget.windowTitle()
+        widget = widget.parentWidget()
+    return ""
 
 
 def tip(code: str) -> str:
@@ -116,7 +181,7 @@ class _LabelClicks(QObject):
             # A click, not a drag that selects part of the text.
             if pressed is not None and (event.pos() - pressed).manhattanLength() <= 4 and not watched.hasSelectedText():
                 code = shown_code(watched.text())
-                if code is not None and open_code(code):
+                if code is not None and open_code(code, error_of_message(watched.text(), _where(watched))):
                     return True
         return False
 
@@ -144,18 +209,20 @@ def watch(label: QLabel) -> QLabel:
     return label
 
 
-#: The 「対処法」 button's object name, and the property with the code it opens.
-BUTTON = "mikageErrorHelp"
+#: The 「対処法」 and 「報告…」 buttons' object names, and the property with the code the first opens.
+BUTTON, REPORT = "mikageErrorHelp", "mikageErrorReport"
 _CODE = "mikage_error_code"
+#: The property with the Python error an item of QGIS's tells.
+_PYTHON = "mikage_python_error"
 
 
 class BarHelp(QObject):
-    """The 「対処法」 button on the message bar's items that carry a code.
+    """The 「対処法」 and 「報告…」 buttons on the message bar's items that carry a code.
 
     The bar says `widgetAdded` each time an item comes on top, not only when it
     is pushed: a message under a newer one comes back when that one is closed or
-    its time is up. So an item keeps one button, found again then, for the code
-    its text has at that time (two or more side by side before, tsudo 2026-11-27).
+    its time is up. So an item keeps one button of each, found again then, for the
+    code its text has at that time (two or more side by side before, tsudo 2026-11-27).
     """
 
     def __init__(self, bar, parent: Optional[QObject] = None):
@@ -170,24 +237,49 @@ class BarHelp(QObject):
             layout = item.layout()
             if layout is None:
                 return
-            button = item.findChild(QPushButton, BUTTON, Qt.FindChildOption.FindDirectChildrenOnly)
-            if code is None:
-                if button is not None:
-                    layout.removeWidget(button)
-                    delete_later(button)
-                return
-            if button is None:
-                button = QPushButton(tr("対処法"), item)
-                button.setObjectName(BUTTON)
-                button.clicked.connect(lambda _checked=False, b=button: open_code(b.property(_CODE) or ""))
-                layout.addWidget(button)
-            button.setProperty(_CODE, code)
-            button.setToolTip(tr("{c} の原因と対処法をヘルプで見る").format(c=code))
-            if item.property(_SEEN) != code:
+            error = self._error_of(item, code)
+            self._button(item, layout, BUTTON, code is not None, tr("対処法"),
+                         tr("{c} の原因と対処法をヘルプで見る").format(c=code), lambda b: open_code(b.property(_CODE) or "", self._error_of(item)), code)
+            self._button(item, layout, REPORT, error is not None and can_report(), tr("報告…"),
+                         tr("このエラーを「不具合・要望の連絡」で送る"), lambda _b: self._report(item))
+            if code is not None and item.property(_SEEN) != code:
                 item.setProperty(_SEEN, code)
                 _tell(code, None)
         except (TypeError, RuntimeError, AttributeError):
             pass
+
+    @staticmethod
+    def _button(item, layout, name: str, wanted: bool, text: str, tip: str, pressed: Callable[[QPushButton], object], code: Optional[str] = None) -> None:
+        button = item.findChild(QPushButton, name, Qt.FindChildOption.FindDirectChildrenOnly)
+        if not wanted:
+            if button is not None:
+                layout.removeWidget(button)
+                delete_later(button)
+            return
+        if button is None:
+            button = QPushButton(text, item)
+            button.setObjectName(name)
+            button.clicked.connect(lambda _checked=False, b=button: pressed(b))
+            layout.addWidget(button)
+        button.setProperty(_CODE, code)
+        button.setToolTip(tip)
+
+    def _error_of(self, item, code: Optional[str] = None) -> Optional[ErrorReport]:
+        """The error an item tells: its text with a code, or the Python error QGIS just wrote to its log."""
+        if code or shown_code(f"{item.title()} {item.text()}"):
+            return error_of_message(_plain(item.text()), _plain(item.title())) or error_of_message(_plain(f"{item.title()} {item.text()}"))
+        if item.property("Error") is None:  # (QGIS's own name for it, qgis.utils.showException)
+            return None
+        kept = item.property(_PYTHON)
+        if kept is None and _python is not None and time.monotonic() - _python[1] <= PYTHON_SECONDS:
+            kept = _python[0]
+            item.setProperty(_PYTHON, kept)
+        return kept
+
+    def _report(self, item) -> None:
+        error = self._error_of(item)
+        if error is not None:
+            report(error)
 
     def unload(self) -> None:
         try:

@@ -71,7 +71,7 @@ def test_the_plugin_registers_its_docks_menu_and_reads_the_settings_file():
     iface = FakeIface()
     plugin = classFactory(iface)
     plugin.initGui()
-    assert [d.windowTitle() for d in iface.docks] == ["画像カタログ", "撮像計画", "撮像依頼", "撮像計画ファイル出力", "撮像予定", "地点ごとの撮像予定", "衛星パス", "見通し", "雲量マップ", "観測記録", "分類体系の編集", "通知", "関心地域・地点", "画像補正", "影から高さ", "スペクトル", "SAR シミュレーション", "移動体（AIS・ADS-B）", "ダッシュボード", "イベント", "参考情報", "建物", "組織", "データ分析", "ミカゲと話す"]
+    assert [d.windowTitle() for d in iface.docks] == ["画像カタログ", "撮像計画", "撮像依頼", "撮像計画ファイル出力", "撮像予定", "地点ごとの撮像予定", "衛星パス", "見通し", "雲量マップ", "観測記録", "分類体系の編集", "通知", "関心地域・地点", "画像補正", "影から高さ", "スペクトル", "SAR シミュレーション", "移動体（AIS・ADS-B）", "ダッシュボード", "イベント", "参考情報", "建物", "組織", "データ分析", "ミカゲと話す", "不具合・要望の連絡"]
     # By area (tsudo, 2026-11-07): a submenu each, then the dock layout and 「設定…」 in the menu itself.
     # (「通知」 shows its unread count, 「通知（1）」, when an earlier test left a notice.)
     tree = [(e[0], [re.sub(r"^通知（\d+）$", "通知", t) for t in e[1]]) if isinstance(e, tuple) else e for e in iface.menu_tree()]
@@ -89,10 +89,10 @@ def test_the_plugin_registers_its_docks_menu_and_reads_the_settings_file():
                        "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…"]),
         # 基礎情報 (tsudo 2026-12-01): the ledgers the other screens link to, together.
         ("基礎情報", ["地名・共有の関心地域", "地名・共有の関心地域の取り込み…", "管理番号リスト…", "建物", "組織", "-", "分類体系の編集", "分類体系の取り込み…", "地域・建物のカテゴリー…", "結合ルール…", "-", "イベント", "参考情報"]),
-        "-", "担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…", "設定ファイル作成ツール…", "設定…",
+        "-", "担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "不具合・要望の連絡", "使い方（ヘルプ）…", "Python API リファレンス…", "設定ファイル作成ツール…", "設定…",
     ]
     # Every entry of the plugin is in the menu once.
-    shown = [t for e in iface.menu_tree() if isinstance(e, tuple) for t in e[1] if t != "-"] + ["担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…", "設定ファイル作成ツール…", "設定…"]
+    shown = [t for e in iface.menu_tree() if isinstance(e, tuple) for t in e[1] if t != "-"] + ["担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "不具合・要望の連絡", "使い方（ヘルプ）…", "Python API リファレンス…", "設定ファイル作成ツール…", "設定…"]
     assert sorted(shown) == sorted(a.text() for a in plugin.actions)
     # Only the image catalog and the imaging plan are open at first (QGIS shows every dock it adds).
     assert [d.windowTitle() for d in iface.docks if d.isVisible()] == ["画像カタログ", "撮像計画"]
@@ -188,7 +188,7 @@ def test_the_docks_start_in_three_groups_of_tabs_and_come_back_on_screen():
     assert tabs("SatObsImagingPlan") == ["SatObsCloud", "SatObsImagingPlan", "SatObsPlanFiles", "SatObsRequests", "SatObsSatellitePass", "SatObsSchedule", "SatObsSight"]
     assert tabs("SatObsImageCatalog") == ["SatObsAnalysis", "SatObsDashboard", "SatObsDataChat", "SatObsEnhance", "SatObsImageCatalog", "SatObsInterests", "SatObsNotices", "SatObsSarSim", "SatObsShadowHeight", "SatObsSpectral"]
     assert tabs("SatObsObservations") == ["SatObsBuildings", "SatObsEvents", "SatObsMoving", "SatObsObservations",
-                                           "SatObsOrganizations", "SatObsReferences", "SatObsTaxonomy"]
+                                           "SatObsOrganizations", "SatObsReferences", "SatObsTaxonomy", "SatObsTickets"]
     assert [w.dockWidgetArea(d[n]) for n in ("SatObsImagingPlan", "SatObsImageCatalog", "SatObsObservations")] == [right, left, right]
     # A floating dock off every screen is docked again when shown.
     d["SatObsSatellitePass"].setFloating(True)
@@ -367,7 +367,7 @@ def test_each_feature_has_its_own_icon():
     drawn = [png(a) for a in plugin.actions]
     assert all(not a.icon().isNull() for a in plugin.actions)
     # No two menu entries look the same.
-    assert len(set(drawn)) == len(plugin.actions) == 98
+    assert len(set(drawn)) == len(plugin.actions) == 99
     plugin.unload()
 
 

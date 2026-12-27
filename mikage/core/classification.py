@@ -454,6 +454,7 @@ USED: dict[str, tuple[str, ...]] = {
     "image-paths": ("TBL_IMAGE_CATALOG",),
     "exercise-grades": ("TBL_TRAINING_EXERCISE", "TBL_TRAINING_RESULT"),
     "feature-use": ("TBL_FEATURE_USE",),
+    "ticket-file": ("TBL_TICKET",),
     # The tables its SQL read.
     "analysis-csv": (), "analysis-result": (), "data-chat-csv": (), "data-chat-result": (),
 }

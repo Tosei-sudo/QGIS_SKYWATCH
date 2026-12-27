@@ -92,6 +92,7 @@ AREAS = {
     "#a78bfa": ("SatObsObservations", "SatObsTaxonomy", "SatObsMoving", "SatObsEvents", "SatObsReferences",
                 "SatObsBuildings", "SatObsOrganizations"),
     "#fbbf24": ("SatObsDashboard", "SatObsAnalysis", "SatObsDataChat"),
+    "#34d399": ("SatObsTickets",),
 }
 #: The stripe of a dock of no area (one added later).
 OTHER_AREA = "#94a3b8"

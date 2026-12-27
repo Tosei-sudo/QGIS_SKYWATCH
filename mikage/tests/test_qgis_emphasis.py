@@ -23,6 +23,8 @@ EXPECTED = {
     "SatObsRequests": {STRONG: {"新規…"}, LIGHT: set()},
     "SatObsPlanFiles": {STRONG: {"計算", "書き出し"}, LIGHT: set()},
     "SatObsSchedule": {STRONG: {"結果ファイルの取り込み…"}, LIGHT: set()},
+    # The form's, and an open report's in its place: never both.
+    "SatObsTickets": {STRONG: {"送信", "返信"}, LIGHT: set()},
 }
 
 

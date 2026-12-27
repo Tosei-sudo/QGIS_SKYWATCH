@@ -2,7 +2,8 @@
 通知: the imaging plan's reminders (撮像計画: a planned shot coming up), newest
 first, with 範囲へ移動・既読・削除; 通報 lists the 通報 log table, polled while the
 dock is shown (alert_feed); 建物 the buildings' state changes (building_feed);
-依頼 what the approving of 撮像依頼 did that the user should know (request_feed).
+依頼 what the approving of 撮像依頼 did that the user should know (request_feed);
+チケット what happened to one's tickets of チケット管理 (ticket_feed).
 
 The image catalogs' watches and their 新着画像 tab are gone (tsudo, 2026-12-12):
 新着画像 is a screen of the 統合データ分析 page in the browser, searched there on
@@ -29,6 +30,7 @@ from .docks import PluginDock, plain_label
 from .flow_layout import FlowLayout
 from .list_views import column_menus
 from .request_feed import RequestFeed
+from .ticket_feed import TicketFeed
 
 TITLE = "通知"
 
@@ -90,8 +92,18 @@ class NoticesDock(PluginDock):
         self.requests = RequestFeed(context)
         self.requests.message_bar = lambda: self.iface.messageBar()
         self.requests_tab = tabs.addTab(self.requests, self.tr("依頼"))
+        # チケット (`tickets`): 返信・状態・担当・期限 of the tickets one reported, is in charge of or watches.
+        self.tickets = TicketFeed(context)
+        self.tickets.message_bar = lambda: self.iface.messageBar()
+        self.tickets_tab = tabs.addTab(self.tickets, self.tr("チケット"))
+        tabs.setTabVisible(self.tickets_tab, self.tickets.usable())
         self.tabs = tabs
+        self._unread = 0
         self._show_requests_tab()
+        self.tickets.watched = lambda: self.isVisible() and self.tabs.currentIndex() == self.tickets_tab and \
+            QApplication.applicationState() == Qt.ApplicationState.ApplicationActive
+        self.tickets.unseen_changed.connect(self._tickets_unseen)
+        tabs.currentChanged.connect(lambda i: self.tickets.looked_at() if i == self.tickets_tab else None)
         self.requests.unseen_changed.connect(self._requests_unseen)
         tabs.currentChanged.connect(lambda i: (self.requests.seen(), self.requests.looked_at()) if i == self.requests_tab else None)
         self.requests.watched = lambda: self.isVisible() and self.tabs.currentIndex() == self.requests_tab and \
@@ -127,6 +139,8 @@ class NoticesDock(PluginDock):
         self._shown_changed(False)
 
     def _shown_changed(self, shown: bool) -> None:
+        if shown != self.tickets.active:
+            self.tickets.set_active(shown and not self._closed)
         if shown != self.requests.active:
             self.requests.set_active(shown and not self._closed)
             if shown and self.tabs.currentIndex() == self.requests_tab:
@@ -146,6 +160,24 @@ class NoticesDock(PluginDock):
             self.alerts.looked_at()
         elif state == Qt.ApplicationState.ApplicationActive and self.tabs.currentIndex() == self.requests_tab:
             self.requests.looked_at()
+        elif state == Qt.ApplicationState.ApplicationActive and self.tabs.currentIndex() == self.tickets_tab:
+            self.tickets.looked_at()
+
+    def _tickets_unseen(self, n: int) -> None:
+        """Those not read stay counted until they are opened or 「すべて既読」 (the browser counts the same)."""
+        self.tabs.setTabText(self.tickets_tab, self.tr("チケット") + (f"（{n}）" if n else ""))
+        self._tell_unread()
+
+    def show_tickets(self) -> None:
+        """The dock in front on チケット (the message bar's 「開く」)."""
+        self.show()
+        self.raise_()
+        self.tabs.setCurrentIndex(self.tickets_tab)
+
+    def _tell_unread(self) -> None:
+        """The toolbar's 「通知」: the plan's notices and the tickets' not read."""
+        if self.unread_changed:
+            self.unread_changed(self._unread + (self.tickets.unread if self.tickets.usable() else 0))
 
     def _alerts_unseen(self, n: int) -> None:
         if n and self.isVisible() and self.tabs.currentIndex() == self.alerts_tab:
@@ -181,6 +213,8 @@ class NoticesDock(PluginDock):
         self.buildings.reset()
         self._show_requests_tab()
         self.requests.reset()
+        self.tabs.setTabVisible(self.tickets_tab, self.tickets.usable())
+        self.tickets.reset()
         self.refresh()
 
     # --- 撮像計画 ---------------------------------------------------------------------------------
@@ -210,8 +244,8 @@ class NoticesDock(PluginDock):
             self.notices.resizeColumnToContents(c)
         unread = sum(1 for n in notices if not n.read)
         self.tabs.setTabText(self.plan_tab, self.tr("撮像計画") + (f"（{unread}）" if unread else ""))
-        if self.unread_changed:
-            self.unread_changed(unread)
+        self._unread = unread
+        self._tell_unread()
 
     def chosen_notices(self) -> list[Notice]:
         return [i.data(0, Qt.ItemDataRole.UserRole) for i in self.notices.selectedItems()]
@@ -267,6 +301,7 @@ class NoticesDock(PluginDock):
         self.alerts.close_down()
         self.buildings.close_down()
         self.requests.close_down()
+        self.tickets.close_down()
         try:
             QApplication.instance().applicationStateChanged.disconnect(self._app_state)
         except (TypeError, RuntimeError, AttributeError):

@@ -311,6 +311,17 @@ def error(action: str, target: str = "", message: str = "", *, detail: Optional[
 TRACEBACK = "Traceback (most recent call last)"
 
 
+def passes(message: str, folder: str) -> bool:
+    """
+    Whether a logged Python traceback goes through a file of `folder`. On Windows QGIS writes a plugin's path with both
+    slashes (「C:/Users/…/QGIS3\\profiles\\default/python/plugins\\mikage\\…」): they are taken as the same.
+    """
+    def same(path: str) -> str:
+        return path.replace("\\", "/").casefold()
+
+    return TRACEBACK in message and same(folder).rstrip("/") + "/" in same(message)
+
+
 def split_trace(message: str) -> tuple[str, Optional[str]]:
     """
     A logged message holding a Python traceback: what is written before it
