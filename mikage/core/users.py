@@ -166,6 +166,21 @@ def known_users(client: EsriClient, source: EsriSource, token: Optional[str] = N
     return [r.user for r in load_users(client, source, token)]
 
 
+def load_addresses(client: EsriClient, source: EsriSource, token: Optional[str] = None) -> dict[str, str]:
+    """The mail addresses the table has: user name in capitals → EMAIL ({} without the column)."""
+    info, f = _info(client, source, token, False), source.fields
+    if f.get("email") not in info.field_types:
+        return {}
+    out: dict[str, str] = {}
+    for feature in client.query_all(source.url, source.where or "1=1", token, out_fields=",".join((info.object_id_field, f["user"], f["email"])),
+                                    geometry=False, limit=LIMIT, cut=True):
+        a = feature.get("attributes") or {}
+        user, address = _text(a.get(f["user"])).upper(), _text(a.get(f["email"]))
+        if user and address:
+            out.setdefault(user, address)
+    return out
+
+
 def primary_teams(rows: Sequence[UserRow]) -> dict[str, str]:
     """Everyone's 主たるチーム: user name in capitals → team (those without one left out)."""
     return {r.user.upper(): r.team for r in rows if r.user and r.team}

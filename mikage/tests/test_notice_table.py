@@ -41,8 +41,8 @@ def test_the_setting():
     problems: list[str] = []
     url = "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/78"
     assert notices_settings_of(url, problems).table.fields == DEFAULT_NOTICE_FIELDS and not problems
-    assert notices_settings_of({"url": url, "fields": {"title": "SUBJECT"}, "mail": 1}, problems).table.fields["title"] == "SUBJECT"
-    assert problems == ["notices.mail は使用不可のキー（url・fields・where）"]
+    assert notices_settings_of({"url": url, "fields": {"title": "SUBJECT"}, "to": 1}, problems).table.fields["title"] == "SUBJECT"
+    assert problems == ["notices.to は使用不可のキー（url・fields・where・mail）"]
     assert notices_settings_of("https://gis.example/arcgis/rest/services/MIKAGE/MapServer/78", problems) is None and len(problems) == 2
 
 
@@ -103,6 +103,15 @@ def test_the_automation_tells_more(told):
     assert heard(told, "kato") == [("RULE", "sato", "確認の依頼"), new]
     # Not to who did it, by name; the group's members are told.
     assert "RULE" not in {k for k, _b, _t in heard(told, "sato")} and heard(told, "suzuki", developer=True)[0] == ("RULE", "sato", "確認の依頼")
+
+
+def test_a_kind_of_later_is_left_alone(told):
+    """A row of a kind this version does not show (a later one writes it): neither shown as another, nor in the way."""
+    t = told.make(FEEDBACK, "sato")
+    table = NoticeTable(told.env.client(), parse_config(told.config)[0].notices)
+    table.post([(Target("USER", "tester"), {"event": f"TICKET:{t['id']}:NEW", "kind": "TICKET_LATER", "itemKind": "TICKET", "item": t["id"], "by": "sato",
+                                            "at": told.now()})])
+    assert heard(told, "tester") == [("CREATE", "sato", "新しいチケット")]
 
 
 def test_who_may_not_see_the_ticket_is_not_told(told):

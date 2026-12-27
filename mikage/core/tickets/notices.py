@@ -102,11 +102,11 @@ def notices(desk: "TicketDesk") -> dict[str, Any]:
 
 
 def _told(desk: "TicketDesk", since: int) -> tuple[list[dict[str, Any]], str]:
-    """What 汎用通知 has for the person of tickets, and why it could not be read ("": it was, or there is none)."""
+    """What 汎用通知 has for the person of tickets (of other kinds the tables tell already), and why it could not be read ("": it was, or there is none)."""
     if desk.told is None:
         return [], ""
     try:
-        return desk.told.told(desk.user, desk.people().my_teams, [desk.group] if desk.developer else [], since, TICKET_ITEM), ""
+        return desk.told.told(desk.user, desk.people().my_teams, [desk.group] if desk.developer else [], since, TICKET_ITEM, (TICKET_CREATE, TICKET_RULE)), ""
     except EsriError as error:
         return [], f"通知の表の読み込みに失敗: {error}"
 

@@ -1447,7 +1447,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PRIMARY_TEAM` | 主たるチーム | `String(255)` | チームの名前（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`。大文字・小文字と前後の空白は区別しない）。空は決めていない | `team` |
 | `PRIMARY_TEAM_ID` | 主たるチームID | `String(64)` | `PRIMARY_TEAM` のチームの `TEAM_ID`（[識別符号](#識別符号)。あれば名前より優先） | `teamId` |
 | `RECORDER_NAME` | 記録者名 | `String(255)` | 観測記録に付ける名前。空はユーザー名 | `recorder` |
-| `EMAIL` | メールアドレス | `String(255)` | 通知のメールの宛先（2026-12-28 に追加。管理者が入れる。空でよい） | `email` |
+| `EMAIL` | メールアドレス | `String(255)` | [通知のメール](../features/tickets.md#通知のメールnoticesmail)の宛先（2026-12-28 に追加。管理者が入れる。空なら設定ファイルの `notices.mail.address` の形） | `email` |
 | `NOTICE_READ_AT` | 通知を読んだ日時 | `Date` | 自分あての通知をどこまで読んだか（2026-12-28 に追加。MIKAGE が書く。チケットの通知は [`TBL_TICKET_WATCH`](#tbl_ticket_watchチケットのウォッチ) の `READ_AT`） | `noticeReadAt` |
 
 ### `TBL_IMAGE_JOIN_RULE`（結合ルール）
@@ -1879,7 +1879,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_NOTICE`（通知）
 
-出来事を、知らせる相手ごとに 1 行ずつ置く汎用の通知（形なしのテーブル。2026-12-28 に追加。tsudo「チケット切られたら通知とかほしい」「SDEに汎用通知テーブル用意する？」）。今はチケットの起票と、自動化の「知らせる」（[汎用通知](../features/tickets.md#汎用通知notices)）。書くのは起票などをした人の MIKAGE で、読むのは宛先の人の MIKAGE。`notices`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。設定や表がないときは、これまでの通知だけが届く。
+出来事を、知らせる相手ごとに 1 行ずつ置く汎用の通知（形なしのテーブル。2026-12-28 に追加。tsudo「チケット切られたら通知とかほしい」「SDEに汎用通知テーブル用意する？」）。今はチケットの起票と、自動化の「知らせる」（[汎用通知](../features/tickets.md#汎用通知notices)）。書くのは起票などをした人の MIKAGE で、読むのは宛先の人の MIKAGE。`notices`（URL か `{ "url", "fields", "where", "mail" }`、既定は下の名前）。設定や表がないときは、これまでの通知だけが届く。
 
 チームとグループは人に分けず 1 行で書き、だれが入っているかは読む側が見る（起票した人は「開発者グループ」の名簿を読めないため）。同じ出来事の行は `EVENT_KEY` が同じで、2 つの宛先に当てはまる人にも 1 回だけ出る。30 日より古い行は[チケットの定期処理](../features/tickets.md#定期処理タスクスケジューラ)が消す。
 
@@ -1898,7 +1898,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 情報の種類（カンマ区切り） | `securityCategory` |
 | `ACTOR_USER` | した人 | `String(255)` | した人のユーザー名（本人には出さない）。定期処理が動かした自動化は空 | `by` |
 | `NOTICED_AT` | 知らせた日時 | `Date` | 知らせた日時。**必須** | `at` |
-| `MAILED_AT` | メールを送った日時 | `Date` | メールを送った日時（送っていなければ空） | `mailedAt` |
+| `MAILED_AT` | メールを送った日時 | `Date` | [メール](../features/tickets.md#通知のメールnoticesmail)を送った日時（宛先のアドレスがない行は、確かめた日時。まだなら空） | `mailedAt` |
 
 ### 上の表の名前で作ったときの設定
 

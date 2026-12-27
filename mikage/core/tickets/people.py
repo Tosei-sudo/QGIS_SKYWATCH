@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
 from ..esri import EsriClient, EsriError
-from ..request.api import groups_of, mine as teams_of
+from ..request.api import groups_of, mine as teams_of, with_members
 
 LIMIT = 20000
 
@@ -53,11 +53,11 @@ class People:
         return People({**self.names, **more}, self.teams, self.problem) if more else self
 
 
-def _teams(client: EsriClient, config: Any, user: str) -> tuple[list[Team], list[str]]:
-    """The active teams in their order, and their members' user names."""
+def _groups(client: EsriClient, config: Any) -> tuple[list, dict[str, str]]:
+    """The teams in their order (request/groups.RequestGroup), and their TEAM_IDs by their name (casefold)."""
     store = next((s for s in getattr(config, "request_stores", None) or [] if s.groups), None)
     if store is None:
-        return [], []
+        return [], {}
     f = store.group_fields
     info = client.layer(store.groups)
     if f.get("id") not in info.field_types:
@@ -69,10 +69,33 @@ def _teams(client: EsriClient, config: Any, user: str) -> tuple[list[Team], list
         name, team = str(a.get(f["name"]) or "").strip().casefold(), str(a.get(f["id"]) or "").strip()
         if name and team:
             ids.setdefault(name, team)
+    return groups, ids
+
+
+def _teams(client: EsriClient, config: Any, user: str) -> tuple[list[Team], list[str]]:
+    """The active teams in their order, and their members' user names."""
+    groups, ids = _groups(client, config)
     mine = {n.casefold() for n in teams_of(groups, user)}
     out = [Team(ids[g.name.casefold()], g.name, ids.get(g.parent.casefold(), ""), g.name.casefold() in mine)
            for g in groups if g.active and g.name.casefold() in ids]
     return out, [u for g in groups if g.active for u in g.users]
+
+
+def load_members(client: EsriClient, config: Any) -> tuple[dict[str, frozenset], list[str]]:
+    """
+    Everyone in the active teams: user name → the TEAM_IDs they are in, those above too (as `Team.mine` is told of the person
+    using MIKAGE); and the teams whose portal group the account cannot read.
+    """
+    groups, ids = _groups(client, config)
+    if not groups:
+        return {}, []
+    groups, unread = with_members(client, next(s.groups for s in config.request_stores if s.groups), groups)
+    known: dict[str, str] = {}
+    for g in groups:
+        for u in g.users if g.active else ():
+            known.setdefault(u.upper(), u)
+    active = {g.name.casefold() for g in groups if g.active}
+    return {u: frozenset(ids[n] for n in (t.casefold() for t in teams_of(groups, u)) if n in ids and n in active) for u in known.values()}, unread
 
 
 def _users(client: EsriClient, config: Any) -> dict[str, str]:
@@ -109,4 +132,4 @@ def load_people(client: EsriClient, config: Any, user: str) -> People:
     return People(names, tuple(teams), problem or "").with_users([*members, user])
 
 
-__all__ = ["People", "Team", "load_people"]
+__all__ = ["People", "Team", "load_members", "load_people"]
