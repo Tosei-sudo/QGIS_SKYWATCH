@@ -117,6 +117,17 @@ def parse_bands(text: str) -> list[int]:
     return out
 
 
+def _normalized(feedback, model, windows: list) -> list:
+    """The windows in the model's values (its bands' mean and deviation, worked out for a new one)."""
+    if model.input.mode == "bands":
+        if not model.input.mean:
+            model.input.mean, model.input.std = band_statistics(windows)
+            feedback.pushInfo(tr("バンドの正規化: 平均 {m}・標準偏差 {s}").format(
+                m=", ".join(f"{v:.4g}" for v in model.input.mean), s=", ".join(f"{v:.4g}" for v in model.input.std)))
+        windows = [normalize(w, model.input) for w in windows]
+    return windows
+
+
 class TrainAlgorithm(QgsProcessingAlgorithm):
     IMAGES = "IMAGES"
     DATASET = "DATASET"
@@ -309,22 +320,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             except Exception as error:  # noqa: BLE001
                 raise QgsProcessingException(tr("チケットの確認に失敗: {e}").format(e=error_text(error)))
         if self._gathered is None:
-            book, ids = self._label_book, tuple(dict.fromkeys(i["id"] for i in self._images if i["id"]))
-            try:
-                def fetch(_task=None) -> tuple:
-                    return book.fetch(RecordQuery(image_ids=ids)), book.fetch_areas(image_ids=ids)
-
-                if not ids:
-                    records, areas = [], []
-                elif on_main_thread():
-                    # processing.run (a script, the Python console) runs the algorithm here, where requests are
-                    # refused (qgis_io/network.py): asked in a task, waited for.
-                    records, areas = wait(tr("観測記録の取得"), fetch)
-                else:
-                    records, areas = fetch()
-            except Exception as error:  # noqa: BLE001
-                raise QgsProcessingException(tr("観測記録の取得に失敗: {e}").format(e=error_text(error)))
-            self._gathered = labels_from_book(records, areas, *self._label_options, known=self._label_known)
+            self._gather_records()
         gathered: Gathered = self._gathered
         bands = parse_bands(self.parameterAsString(parameters, self.BANDS, context))
         options = TrainOptions(
@@ -355,38 +351,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         if not found:
             raise QgsProcessingException(tr("学習可能な物体なし（種別のある記録・地物、またはデータセットの注釈が必要）"))
 
-        # The model: trained on from a file, or new.
-        if self._base_path:
-            try:
-                with open(self._base_path, "rb") as f:
-                    model = load_model(f.read())
-            except OSError as e:
-                raise QgsProcessingException(tr("元のモデルの読み込みに失敗: {e}").format(e=error_text(e)))
-            except TrainError as e:
-                raise QgsProcessingException(tr(str(e)))
-            if bands and (model.input.mode != "bands" or model.input.bands != bands):
-                raise QgsProcessingException(tr("バンドの指定が元のモデル（{was}）と異なる。空欄で元のモデルのまま").format(
-                    was=", ".join(map(str, model.input.bands)) if model.input.mode == "bands" else "表示のまま RGB"))
-            if options.tile != model.tile:
-                feedback.pushInfo(tr("入力の大きさは元のモデルの {t} 画素のまま").format(t=model.tile))
-            options.tile = model.tile
-            options.size = model.widths
-            classes = class_order(found, self._taxonomy, model.classes)
-            new = add_classes(model, classes)
-            options.lr = rate or 1e-3
-            feedback.pushInfo(tr("追加学習: {base}（{n} クラス{new}）").format(
-                base=os.path.basename(self._base_path), n=len(model.classes),
-                new=tr("、新しいクラス {c}").format(c="・".join(new)) if new else ""))
-        else:
-            classes = class_order(found, self._taxonomy)
-            spec = InputSpec("bands", bands) if bands else InputSpec()
-            try:
-                model = new_model(classes, spec, options.tile, options.size, self.parameterAsInt(parameters, self.DEPTH, context),
-                                  arch=NETWORKS[self.parameterAsEnum(parameters, self.NETWORK, context)])
-            except TrainError as e:
-                raise QgsProcessingException(tr(str(e)))
-            options.lr = rate or options.lr
-            new = []
+        model, new = self._model_to_train(parameters, context, feedback, bands, options, rate, found)
         model.depth = self.parameterAsInt(parameters, self.DEPTH, context)
         feedback.pushInfo(tr("クラス: {c}").format(c="・".join(model.classes)))
         feedback.pushInfo(tr("ネットワーク: {net}・{size}").format(
@@ -437,12 +402,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
                 used_boxes.append((image, grid, kept))
         if not windows:
             raise QgsProcessingException(tr("学習可能な範囲なし。観測記録なら、記録した画像（同じ画像 ID）を指定"))
-        if model.input.mode == "bands":
-            if not model.input.mean:
-                model.input.mean, model.input.std = band_statistics(windows)
-                feedback.pushInfo(tr("バンドの正規化: 平均 {m}・標準偏差 {s}").format(
-                    m=", ".join(f"{v:.4g}" for v in model.input.mean), s=", ".join(f"{v:.4g}" for v in model.input.std)))
-            windows = [normalize(w, model.input) for w in windows]
+        windows = _normalized(feedback, model, windows)
         windows, dropped = thin(windows, rng)
         if dropped:
             feedback.pushWarning(tr("メモリに収まるよう範囲を {n} 件間引き").format(n=dropped))
@@ -487,6 +447,12 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
                 feedback.pushWarning(tr("チケットへの記録に失敗: {e}").format(e=error_text(error)))
 
         answer = {self.OUTPUT: path}
+        self._write_boxes(parameters, context, model, used_boxes, answer)
+        feedback.setProgress(100)
+        return answer
+
+    def _write_boxes(self, parameters, context, model, used_boxes: list, answer: dict) -> None:
+        """The boxes trained on, as a layer."""
         sink_crs = self._images[0]["crs"] if self._images else (used_boxes[0][0]["crs"] if used_boxes else QgsCoordinateReferenceSystem())
         fields = QgsFields()
         for name, kind in (("class", QVariant.String), ("image", QVariant.String)):
@@ -504,8 +470,61 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
                     f.setAttributes([model.classes[int(c)], image["name"]])
                     sink.addFeature(f, QgsFeatureSink.Flag.FastInsert)
             answer[self.BOXES] = dest
-        feedback.setProgress(100)
-        return answer
+
+    def _model_to_train(self, parameters, context, feedback, bands, options: TrainOptions, rate, found: list) -> tuple:
+        """The model, the classes new to it: trained on from a file, or new."""
+        # The model: trained on from a file, or new.
+        if self._base_path:
+            try:
+                with open(self._base_path, "rb") as f:
+                    model = load_model(f.read())
+            except OSError as e:
+                raise QgsProcessingException(tr("元のモデルの読み込みに失敗: {e}").format(e=error_text(e)))
+            except TrainError as e:
+                raise QgsProcessingException(tr(str(e)))
+            if bands and (model.input.mode != "bands" or model.input.bands != bands):
+                raise QgsProcessingException(tr("バンドの指定が元のモデル（{was}）と異なる。空欄で元のモデルのまま").format(
+                    was=", ".join(map(str, model.input.bands)) if model.input.mode == "bands" else "表示のまま RGB"))
+            if options.tile != model.tile:
+                feedback.pushInfo(tr("入力の大きさは元のモデルの {t} 画素のまま").format(t=model.tile))
+            options.tile = model.tile
+            options.size = model.widths
+            classes = class_order(found, self._taxonomy, model.classes)
+            new = add_classes(model, classes)
+            options.lr = rate or 1e-3
+            feedback.pushInfo(tr("追加学習: {base}（{n} クラス{new}）").format(
+                base=os.path.basename(self._base_path), n=len(model.classes),
+                new=tr("、新しいクラス {c}").format(c="・".join(new)) if new else ""))
+        else:
+            classes = class_order(found, self._taxonomy)
+            spec = InputSpec("bands", bands) if bands else InputSpec()
+            try:
+                model = new_model(classes, spec, options.tile, options.size, self.parameterAsInt(parameters, self.DEPTH, context),
+                                  arch=NETWORKS[self.parameterAsEnum(parameters, self.NETWORK, context)])
+            except TrainError as e:
+                raise QgsProcessingException(tr(str(e)))
+            options.lr = rate or options.lr
+            new = []
+        return model, new
+
+    def _gather_records(self) -> None:
+        """The labels of the records of the images chosen (観測記録)."""
+        book, ids = self._label_book, tuple(dict.fromkeys(i["id"] for i in self._images if i["id"]))
+        try:
+            def fetch(_task=None) -> tuple:
+                return book.fetch(RecordQuery(image_ids=ids)), book.fetch_areas(image_ids=ids)
+
+            if not ids:
+                records, areas = [], []
+            elif on_main_thread():
+                # processing.run (a script, the Python console) runs the algorithm here, where requests are
+                # refused (qgis_io/network.py): asked in a task, waited for.
+                records, areas = wait(tr("観測記録の取得"), fetch)
+            else:
+                records, areas = fetch()
+        except Exception as error:  # noqa: BLE001
+            raise QgsProcessingException(tr("観測記録の取得に失敗: {e}").format(e=error_text(error)))
+        self._gathered = labels_from_book(records, areas, *self._label_options, known=self._label_known)
 
     def _labels_of(self, gathered: Gathered, image: dict, feedback=None) -> Callable:
         """The objects and background of a map image, in a grid's pixels (records that know their pixel in the file there)."""

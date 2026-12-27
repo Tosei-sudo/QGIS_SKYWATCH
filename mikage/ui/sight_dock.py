@@ -425,7 +425,16 @@ class SightDock(PluginDock):
         self.template.activated.connect(self._use_template)
         form.addRow(self.tr("ひな形"), self.template)
         basic.addLayout(form)
+        self._build_places(openings)
+        self._build_opening(openings)
+        self._build_chart(basic)
+        self._build_search(basic)
+        self._build_run_row(basic)
+        self._build_table(basic)
+        self._build_map_tools()
 
+    def _build_places(self, openings: QVBoxLayout) -> None:
+        """The buildings around the point and the openings saved."""
         # The buildings around the point and the openings saved, drawn or in their 3D (with the settings file's `sight`).
         places = QGroupBox(self.tr("建物と開口部"))
         places_form = QFormLayout(places)
@@ -497,6 +506,8 @@ class SightDock(PluginDock):
         self.closed_label.hide()
         openings.addWidget(places)
 
+    def _build_opening(self, openings: QVBoxLayout) -> None:
+        """開口部 and what stands before it."""
         # Always shown: what the window is made of (a Fold opened before the dock is first shown would not draw).
         opening = QGroupBox(self.tr("開口部と遮蔽物"))
         box_form = QFormLayout(opening)
@@ -556,6 +567,8 @@ class SightDock(PluginDock):
         self.lon.valueChanged.connect(self._point_moved)
         self.lat.valueChanged.connect(self._point_moved)
 
+    def _build_chart(self, basic: QVBoxLayout) -> None:
+        """The sky seen from the point."""
         self.chart = SkyChart()
         basic.addWidget(self.chart)
         self.window_label = QLabel()
@@ -563,6 +576,8 @@ class SightDock(PluginDock):
         basic.addWidget(self.window_label)
         basic.addWidget(self.closed_label)
 
+    def _build_search(self, basic: QVBoxLayout) -> None:
+        """The period and the satellites."""
         search = QFormLayout()
         self.start = QDateEdit(QDate.currentDate())
         self.start_now = NowBoxes(self, (self.start, QDate.currentDate))
@@ -589,6 +604,8 @@ class SightDock(PluginDock):
         sats_layout.addWidget(self.tree)
         basic.addWidget(self.sats)
 
+    def _build_run_row(self, basic: QVBoxLayout) -> None:
+        """「計算」."""
         actions = QHBoxLayout()
         self.run_button = QPushButton(self.tr("計算"))
         self.run_button.setToolTip(self.tr("期間中の撮像機会のうち、視線が窓に入るものを探す"))
@@ -600,6 +617,8 @@ class SightDock(PluginDock):
         self.status.setWordWrap(True)
         basic.addWidget(self.status)
 
+    def _build_table(self, basic: QVBoxLayout) -> None:
+        """The list of the passes."""
         self.model = QStandardItemModel(0, len(COLUMNS))
         self.model.setHorizontalHeaderLabels([self.tr(c) for c in COLUMNS])
         self.table = QTableView()
@@ -622,6 +641,8 @@ class SightDock(PluginDock):
         buttons.addWidget(self.request_button)
         basic.addLayout(buttons)
 
+    def _build_map_tools(self) -> None:
+        """The map's tools."""
         self.map_tool = QgsMapToolEmitPoint(self.canvas)
         self.map_tool.canvasClicked.connect(self._map_clicked)
         self.map_tool.deactivated.connect(lambda: self.pick.setChecked(False))

@@ -106,7 +106,39 @@ class CatalogDock(
         #: Searches (and 続き) being read.
         self._reads = 0
         self._tasks: list = []
+        self._build_quick_row()
+        self._build_conditions()
+        self._build_more_conditions()
+        self._build_similar()
+        self._build_list()
+        self._build_options()
+        buttons = self._build_actions()
+        self._build_footprints()
+        self._build_options_fold(buttons)
 
+        self.overlay: Optional[FootprintOverlay] = None
+        #: Images opened or closed: their icons go and come once the layers are all there.
+        self._opened_timer = QTimer(self)
+        self._opened_timer.setSingleShot(True)
+        self._opened_timer.setInterval(0)
+        self._opened_timer.timeout.connect(self._mark_opened)
+        QgsProject.instance().layersAdded.connect(self._layers_changed)
+        QgsProject.instance().layersRemoved.connect(self._layers_changed)
+        self.tool = FootprintTool(self.canvas, self._picked)
+        self.draw_tool = DrawTool(self.canvas, self.set_drawn)
+        # Another map tool chosen: the buttons pop up.
+        self.tool.deactivated.connect(lambda: self.buttons["pick"].setChecked(False))
+        self.draw_tool.deactivated.connect(lambda: self.draw_button.setChecked(False))
+        self.visibilityChanged.connect(self._visibility)
+        context.configChanged.connect(self._config_changed)
+        # 結合画像 (catalog_parts/joining.py): the scenes of those read marked in the list.
+        keeper_of(context).changed.connect(self._joins_changed)
+        self._joins_changed()
+        self._load_tolerance()
+        self._config_changed()
+
+    def _build_quick_row(self) -> None:
+        """「画像 ID で開く」 and 「最近開いた画像」 (開いた画像の履歴, core/catalog/opened.py; tsudo 2026-11-18)."""
         # 「画像 ID で開く」 and 「最近開いた画像」 (開いた画像の履歴, core/catalog/opened.py; tsudo 2026-11-18).
         quick = QHBoxLayout()
         self.open_id = QLineEdit()
@@ -133,6 +165,8 @@ class CatalogDock(
         self.body.addLayout(quick)
         self._refresh_opened()
 
+    def _build_conditions(self) -> None:
+        """What is searched: カタログ, 範囲, 撮像日時 and フリーワード."""
         form = QFormLayout()
         self.catalog_box = QComboBox()
         self.catalog_box.currentIndexChanged.connect(self._catalog_changed)
@@ -214,6 +248,8 @@ class CatalogDock(
         form.addRow(self.keyword_label, self.keyword)
         self.body.addLayout(form)
 
+    def _build_more_conditions(self) -> None:
+        """「詳細条件」."""
         # 「詳細条件」 (ui/fold.py): its conditions work open or closed; closed, its heading says those set.
         self.more = Fold(self.tr("詳細条件"), "catalog/more")
         more = QFormLayout(self.more.body)
@@ -247,6 +283,8 @@ class CatalogDock(
         self.sensor_box.editTextChanged.connect(self._summarize_more)
         self.body.addWidget(self.more)
 
+    def _build_similar(self) -> None:
+        """「類似画像の検索」."""
         self.similar = QGroupBox(self.tr("類似画像の検索"))
         similar = QFormLayout(self.similar)
         self.reference_label = plain_label(QLabel())
@@ -274,6 +312,8 @@ class CatalogDock(
         self.similar.hide()
         self.body.addWidget(self.similar)
 
+    def _build_list(self) -> None:
+        """「検索」, the list of the images found and what goes on under it."""
         row = QHBoxLayout()
         self.search_button = emphasize(QPushButton(self.tr("検索")))
         # (A lambda: clicked's `checked` is not passed on to search.)
@@ -333,6 +373,8 @@ class CatalogDock(
         #: The 画像の評価 of the listed images asked (a newer list drops the answers of an older one).
         self._ratings_asked = 0
 
+    def _build_options(self) -> None:
+        """How an image opens: what closes before it, where the map goes, its CRS and its 向き."""
         # 「前の画像を閉じる」 (tsudo, 2026-11-10): looking through images one after another, the one opened before closes.
         self.close_previous = QCheckBox(self.tr("前の画像を閉じる"))
         self.close_previous.setToolTip(self.tr("画像を開く・ファイルなしで記録するとき、前にここから開いた画像を地図から外す"
@@ -380,6 +422,8 @@ class CatalogDock(
         self.orienter = shared_orienter(self.canvas, self)
         self.orienter.said.connect(self._orienter_said)
 
+    def _build_actions(self) -> FlowLayout:
+        """What is done with the images chosen, on the dock and in 「その他 ▾」."""
         # Under the list (tsudo 2026-11-28, 点検 9): 開く (or ファイルなしで記録)・範囲へ移動・地図で選択 and 「その他 ▾」;
         # the rest in 「その他」's menu and the list's right-click menu (`actions`), the options in 「▶ 開き方と表示」.
         buttons = FlowLayout()
@@ -456,6 +500,10 @@ class CatalogDock(
         # in a catalog of images without files (`imageFiles: false`), so it is pressed every time there.
         emphasize(self.buttons["open"])
         emphasize(self.buttons["record"])
+        return buttons
+
+    def _build_footprints(self) -> None:
+        """How the listed images are drawn on the map."""
         # 「フットプリント」: how the listed images are drawn on the map (filled ones hid the images opened under them).
         self.footprint_box = QComboBox()
         for text, style in ((self.tr("塗りつぶし"), "fill"), (self.tr("枠のみ"), "outline"), (self.tr("非表示"), "hidden")):
@@ -473,6 +521,9 @@ class CatalogDock(
         self.group_icons.setEnabled(self.footprint_box.currentData() != "hidden")
         self.group_icons.toggled.connect(self.set_group_icons)
         self.footprint_box.currentIndexChanged.connect(lambda _i: self.set_footprint_style(self.footprint_box.currentData()))
+
+    def _build_options_fold(self, buttons: FlowLayout) -> None:
+        """The buttons, and the options under them in 「開き方と表示」."""
         holder = QWidget()
         holder.setLayout(buttons)
         self.body.addWidget(holder)
@@ -510,27 +561,6 @@ class CatalogDock(
         for box in (self.orientation_box, self.footprint_box):
             box.currentIndexChanged.connect(self._summarize_options)
         self._summarize_options()
-
-        self.overlay: Optional[FootprintOverlay] = None
-        #: Images opened or closed: their icons go and come once the layers are all there.
-        self._opened_timer = QTimer(self)
-        self._opened_timer.setSingleShot(True)
-        self._opened_timer.setInterval(0)
-        self._opened_timer.timeout.connect(self._mark_opened)
-        QgsProject.instance().layersAdded.connect(self._layers_changed)
-        QgsProject.instance().layersRemoved.connect(self._layers_changed)
-        self.tool = FootprintTool(self.canvas, self._picked)
-        self.draw_tool = DrawTool(self.canvas, self.set_drawn)
-        # Another map tool chosen: the buttons pop up.
-        self.tool.deactivated.connect(lambda: self.buttons["pick"].setChecked(False))
-        self.draw_tool.deactivated.connect(lambda: self.draw_button.setChecked(False))
-        self.visibilityChanged.connect(self._visibility)
-        context.configChanged.connect(self._config_changed)
-        # 結合画像 (catalog_parts/joining.py): the scenes of those read marked in the list.
-        keeper_of(context).changed.connect(self._joins_changed)
-        self._joins_changed()
-        self._load_tolerance()
-        self._config_changed()
 
     def _list_menu(self, at, view=None) -> None:
         """

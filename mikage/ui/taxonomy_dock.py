@@ -209,7 +209,12 @@ class TaxonomyDock(PluginDock):
                                         ("TaxonDown", "下へ", "Alt+Down", lambda: self.reorder(1)),
                                         ("TaxonAdd", "下に追加", "Ins", self._add_below), ("TaxonDelete", "削除", "Del", self._delete_key)):
             shortcuts.dock_key(self.tree, name, f"分類体系の編集（一覧内）: {label}", keys, slot, widget_only=True)
+        self._build_form(split)
+        self._build_foot()
 
+    def _build_form(self, split: QSplitter) -> None:
+        """The chosen class, on tabs."""
+        tr = self.tr
         # The chosen class.
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -353,6 +358,9 @@ class TaxonomyDock(PluginDock):
         split.addWidget(scroll)
         self.body.addWidget(split, 1)
 
+    def _build_foot(self) -> None:
+        """What is said, and the buttons at the foot."""
+        tr = self.tr
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.body.addWidget(self.status)

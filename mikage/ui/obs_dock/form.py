@@ -379,17 +379,7 @@ class FormPart(Part):
         self.form_image = dock.book.current
         self.draft_id = ""
         known = editing or source
-        length = measured[0] if measured else (known.length if known else None)
-        heading = measured[1] if measured else (known.heading if known else None)
-        width = (measured[2] if len(measured) > 2 else None) if measured else (known.width if known else None)
-        if found is not None:
-            # What the AI measured, else the thing's as it was.
-            length = length if found.length is None else found.length
-            heading = heading if found.heading is None else found.heading
-            width = width if found.width is None else found.width
-        self.length_input.setText("" if length is None else f"{length:.1f}")
-        self.heading_input.setText("" if heading is None else f"{heading:.1f}")
-        self.width_input.setText("" if width is None else f"{width:.1f}")
+        self._fill_measures(measured, found, known)
         # 長さ・幅・向き are always on 「詳細」 (typed there by hand, or put there by 2–4 points on the map).
         self.measure_note.clear()
         self.measure_note.hide()
@@ -442,20 +432,7 @@ class FormPart(Part):
         dock.building_part.building_opened(lon, lat, editing, source)
         dock.organization_part.render_record_org()
         self.delete_button.setVisible(editing is not None)
-        # 対象物ごと削除: a thing known (a record changed, a white mark of the images before).
-        self.remove_thing_button.setVisible(known is not None and bool(known.object_id))
-        self.alert_button.setVisible(editing is not None and dock.context.config.alert_reports is not None)
-        self.form_more_button.setVisible(self.delete_button.isVisible() or self.remove_thing_button.isVisible() or self.alert_button.isVisible())
-        self.absent_button.setVisible(known is not None)
-        if known is not None:
-            # 「消失」 when the record of it just before says it was there (it went), else 「不在」 (a white mark of an image
-            # after: not come yet; a record after its 消失: still away). tsudo 2026-12-18, cards 「場面で言い分ける」「画面と出力で不在に」.
-            image = dock.book.current
-            at = time_key(editing) if editing is not None else image.time if image is not None and image.time is not None else now_ms()
-            word = dock.book.absent_word(known.object_id, at, editing.id if editing is not None else "")
-            self.absent_button.setText(self.tr(word))
-            self.absent_button.setToolTip(self.tr("この画像での不在（いない）を記録。消失は、見えたあとの最初の 1 回だけ") if word == AWAY
-                                          else self.tr("この画像での消失（見当たらず）を記録"))
+        self._render_form_buttons(editing, known)
         # 「不可」: a thing known (carried over, or a record changed) that this image does not show.
         self.unseen_button.setVisible(known is not None and dock.book.keeps_unseen())
         self.unseen_menu.clear()
@@ -485,6 +462,38 @@ class FormPart(Part):
         self.object_said = self.object_input.text().strip()
         if editing is not None:
             dock.refresh(force=True)
+
+    def _render_form_buttons(self, editing: Optional[Observation], known: Optional[Observation]) -> None:
+        """The buttons of a thing known: 対象物ごと削除・通報・「消失」or「不在」."""
+        dock = self.dock
+        # 対象物ごと削除: a thing known (a record changed, a white mark of the images before).
+        self.remove_thing_button.setVisible(known is not None and bool(known.object_id))
+        self.alert_button.setVisible(editing is not None and dock.context.config.alert_reports is not None)
+        self.form_more_button.setVisible(self.delete_button.isVisible() or self.remove_thing_button.isVisible() or self.alert_button.isVisible())
+        self.absent_button.setVisible(known is not None)
+        if known is not None:
+            # 「消失」 when the record of it just before says it was there (it went), else 「不在」 (a white mark of an image
+            # after: not come yet; a record after its 消失: still away). tsudo 2026-12-18, cards 「場面で言い分ける」「画面と出力で不在に」.
+            image = dock.book.current
+            at = time_key(editing) if editing is not None else image.time if image is not None and image.time is not None else now_ms()
+            word = dock.book.absent_word(known.object_id, at, editing.id if editing is not None else "")
+            self.absent_button.setText(self.tr(word))
+            self.absent_button.setToolTip(self.tr("この画像での不在（いない）を記録。消失は、見えたあとの最初の 1 回だけ") if word == AWAY
+                                          else self.tr("この画像での消失（見当たらず）を記録"))
+
+    def _fill_measures(self, measured: Optional[tuple], found: Optional[Any], known: Optional[Observation]) -> None:
+        """長さ・幅・向き: measured on the map, else what is known of it; what the AI measured first."""
+        length = measured[0] if measured else (known.length if known else None)
+        heading = measured[1] if measured else (known.heading if known else None)
+        width = (measured[2] if len(measured) > 2 else None) if measured else (known.width if known else None)
+        if found is not None:
+            # What the AI measured, else the thing's as it was.
+            length = length if found.length is None else found.length
+            heading = heading if found.heading is None else found.heading
+            width = width if found.width is None else found.width
+        self.length_input.setText("" if length is None else f"{length:.1f}")
+        self.heading_input.setText("" if heading is None else f"{heading:.1f}")
+        self.width_input.setText("" if width is None else f"{width:.1f}")
 
     def _detail_count(self) -> int:
         """

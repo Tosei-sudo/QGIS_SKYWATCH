@@ -38,6 +38,22 @@ from .part import Part
 GAPS_AGAIN_MS = (3_000, 15_000, 60_000)
 
 
+def _offer_words(book, dock, objects, taxa) -> None:
+    """
+    What the form offers: things' names, the known individuals' (and 「いずも（DDH-183）」 for each other name), the classes and
+    activities.
+    """
+    # Things' names, then the known individuals' (and 「いずも（DDH-183）」 for each other name: chosen, its own name goes in).
+    known = []
+    for t in taxa:
+        for m in t.members or []:
+            known.append(m)
+            known.extend(f"{m}（{a}）" for a in member_names(t, m, book.known_fields()))
+    dock.form_part.objects_model.setStringList(list(dict.fromkeys([*(f.name for f in objects if f.name), *known])))
+    dock.form_part.kinds_model.setStringList([kind_of(t.path) for t in book.offered_taxonomy()])
+    dock.form_part.activities_model.setStringList(book.activity_words(dock.form_part.kind_input.text()))
+
+
 class ViewPart(Part):
     """観測記録ドックの表示."""
 
@@ -376,13 +392,7 @@ class ViewPart(Part):
         in_view_part.out_of_view_carried = len(carry_listed) - len(carried)
         hidden = [c for c in book.unseen_carried(carried) if not book.unclassed(c.source)]
         shown_carry = records_part.carry_shown()
-        # Those in the image's gap (画像の欠け) are not carried into it: only counted, so that it is seen they were left out.
-        gaps = len([c for c in overlay_part.carried_now(book, gaps=True) if shown_carry is None or shown_carry(c)])
-        gap_note = self.tr("（画像の欠けの {n} 件を除く）").format(n=gaps) if gaps else ""
-        out_note = self.tr("（範囲外 {n} 件）").format(n=in_view_part.out_of_view_carried) if in_view_part.out_of_view_carried else ""
-        self.carry_now = (carried, hidden, self.tr("前後の画像の対象物 {n} 件").format(n=len(carried)) + gap_note + out_note
-                          if carried or gaps or out_note else "")
-        self._gaps_later(book, image)
+        self._render_carry(book, image, carried, hidden, shown_carry)
         self.render_carry_buttons()
         self.unseen_inside_button.setVisible(bool(hidden) and not look_only_part.looks_only)
         self.unseen_inside_button.setText(self.tr("不可範囲内 {n} 件を不可に").format(n=len(hidden)))
@@ -394,16 +404,7 @@ class ViewPart(Part):
         every = len([o for o in here if o.deleted_at is None])
         # 「自動位置補正」: an image open as a file, with things of the images before (to carry, or carried here).
         self.lineup_button.setVisible(not look_only_part.looks_only and dock.lineup_part.can_line_up(image, len(carried), every))
-        # What the form offers.
-        # Things' names, then the known individuals' (and 「いずも（DDH-183）」 for each other name: chosen, its own name goes in).
-        known = []
-        for t in taxa:
-            for m in t.members or []:
-                known.append(m)
-                known.extend(f"{m}（{a}）" for a in member_names(t, m, book.known_fields()))
-        dock.form_part.objects_model.setStringList(list(dict.fromkeys([*(f.name for f in objects if f.name), *known])))
-        dock.form_part.kinds_model.setStringList([kind_of(t.path) for t in book.offered_taxonomy()])
-        dock.form_part.activities_model.setStringList(book.activity_words(dock.form_part.kind_input.text()))
+        _offer_words(book, dock, objects, taxa)
         records_part.render_root_filter(taxa)
         deeper = bool(records_part.class_filter) and len(records_part.class_filter) > 1
         records_part.class_filter_label.setText(self.tr("分類: {k} 以下").format(k=kind_of(records_part.class_filter)) if deeper else "")
@@ -425,17 +426,7 @@ class ViewPart(Part):
             out_of_view = len([o for o in here if o.deleted_at is None]) - len([o for o in inside if o.deleted_at is None])
             here = inside
             areas = [a for a in areas if view.area(a)]
-        listed = len([o for o in here if o.deleted_at is None])
-        counted = [quantity_of(o) for o in here if o.deleted_at is None]
-        text = (self.tr("表示範囲 {n} / この画像 {all} 件").format(n=listed, all=every) if out_of_view else
-                self.tr("この画像 {n} 件").format(n=every) if listed == every else
-                self.tr("この画像 {n} / {all} 件").format(n=listed, all=every))
-        # 数量 (2026-11-24): the things the records listed stand for, when one stands for several.
-        self.count_label.setText(text + (self.tr("（数量 計 {n}）").format(n=f"{sum(counted):,}") if any(n >= 2 for n in counted) else "")
-                                 + (self.tr("・削除済みも表示") if dock.manage_part.deleted_check.isChecked() else ""))
-        self.count_label.setToolTip(self.tr("この画像の記録の件数（大分類・「自分の記録のみ」で絞り込み中は 表示 / 全体）\n"
-                                            "表示範囲: 地図に見えている範囲の記録だけを一覧に表示中（管理 ▸ 設定の「一覧は地図の表示範囲の記録だけ」）\n"
-                                            "数量 計: 表示中の記録が表す対象物の数の合計（数量のない記録は 1、消失・不可は 0）"))
+        self._render_counts(here, every, out_of_view)
         shown_as = ("image", image.id if image is not None else None)
         kept = table_part.chosen_rows() if shown_as == self.shown_as else None
         scrolled = table_part.table.verticalScrollBar().value()
@@ -465,6 +456,32 @@ class ViewPart(Part):
         dock.show_offline()
         dock.changed.emit()
         overlay_part.draw()
+
+    def _render_counts(self, here: list, every: int, out_of_view: int) -> None:
+        """The list's counts (大分類・「自分の記録のみ」・表示範囲 and the 数量)."""
+        listed = len([o for o in here if o.deleted_at is None])
+        counted = [quantity_of(o) for o in here if o.deleted_at is None]
+        text = (self.tr("表示範囲 {n} / この画像 {all} 件").format(n=listed, all=every) if out_of_view else
+                self.tr("この画像 {n} 件").format(n=every) if listed == every else
+                self.tr("この画像 {n} / {all} 件").format(n=listed, all=every))
+        # 数量 (2026-11-24): the things the records listed stand for, when one stands for several.
+        self.count_label.setText(text + (self.tr("（数量 計 {n}）").format(n=f"{sum(counted):,}") if any(n >= 2 for n in counted) else "")
+                                 + (self.tr("・削除済みも表示") if self.dock.manage_part.deleted_check.isChecked() else ""))
+        self.count_label.setToolTip(self.tr("この画像の記録の件数（大分類・「自分の記録のみ」で絞り込み中は 表示 / 全体）\n"
+                                            "表示範囲: 地図に見えている範囲の記録だけを一覧に表示中（管理 ▸ 設定の「一覧は地図の表示範囲の記録だけ」）\n"
+                                            "数量 計: 表示中の記録が表す対象物の数の合計（数量のない記録は 1、消失・不可は 0）"))
+
+    def _render_carry(self, book, image, carried: list, hidden: list, shown_carry) -> None:
+        """What the images before have that is not here yet, in words (carry_now)."""
+        in_view_part = self.dock.in_view_part
+        overlay_part = self.dock.overlay_part
+        # Those in the image's gap (画像の欠け) are not carried into it: only counted, so that it is seen they were left out.
+        gaps = len([c for c in overlay_part.carried_now(book, gaps=True) if shown_carry is None or shown_carry(c)])
+        gap_note = self.tr("（画像の欠けの {n} 件を除く）").format(n=gaps) if gaps else ""
+        out_note = self.tr("（範囲外 {n} 件）").format(n=in_view_part.out_of_view_carried) if in_view_part.out_of_view_carried else ""
+        self.carry_now = (carried, hidden, self.tr("前後の画像の対象物 {n} 件").format(n=len(carried)) + gap_note + out_note
+                          if carried or gaps or out_note else "")
+        self._gaps_later(book, image)
 
     def _render_idle(self) -> None:
         """

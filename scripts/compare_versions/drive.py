@@ -435,6 +435,10 @@ class Run:
         if self.said:
             out += ["[知らせ]", *("  " + line for line in self.said)]
             self.said = []
+        # (A message still up keeps QGIS from showing the same one again: taken away once written down, not after its seconds.)
+        for item in self.iface.bar.items():
+            if item.property("_cmp_told") and not item.findChildren(QAbstractButton):
+                self.iface.bar.popWidget(item)
         self.out.write(steady_text("\n".join(out)) + "\n")
         self.out.flush()
         self.later(1)
