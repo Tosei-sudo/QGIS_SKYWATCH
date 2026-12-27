@@ -285,46 +285,107 @@ def _place_problem(spec: dict, places: Optional[dict], want: str) -> Optional[st
     return None
 
 
+def _read_problems(n: dict, places: Optional[dict], out: list[str]) -> None:
+    """What is missing in a 読み込み part (into `out`)."""
+    src = n.get("source") if isinstance(n.get("source"), dict) else {}
+    t = src.get("type")
+    if t == "sde":
+        out += [p for p in [_place_problem(src, places, "sde")] if p]
+        if not _text(src.get("name")):
+            out.append("読む表・フィーチャクラスを選ぶ")
+        elif not _dataset_name_ok(src.get("name")):
+            out.append(f"表の名前「{src.get('name')}」は 所有者.表 か データセット/フィーチャクラス の形で")
+    elif t == "file":
+        out += [p for p in [_place_problem(src, places, "folder")] if p]
+        path = _text(src.get("path"))
+        if not path:
+            out.append("ファイルを選ぶ")
+        elif _escapes(path):
+            out.append("ファイルはフォルダの中から選ぶ（.. や絶対パスは不可）")
+        elif path.lower().endswith(".geojson") and src.get("geometry") not in GEOMETRIES:
+            out.append("GeoJSON は形の種類（点・線・面）を選ぶ")
+        elif path.lower().endswith(".gdb") and not _dataset_name_ok(src.get("layer")):
+            out.append("ジオデータベースの中のフィーチャクラス・表を選ぶ")
+    elif t == "service":
+        if not re.match(r"^https?://\S+/(FeatureServer|MapServer)/\d+/?$", _text(src.get("url")), re.IGNORECASE):
+            out.append("フィーチャサービスのレイヤーの URL（…/FeatureServer/0）を書く")
+    else:
+        out.append("読むものの種類（SDE・ファイル・フィーチャサービス）を選ぶ")
+
+
+def _fields_problems(n: dict, out: list[str]) -> None:
+    """What is missing in a 列を選ぶ part (into `out`)."""
+    fields = n.get("fields") if isinstance(n.get("fields"), list) else []
+    if not fields:
+        out.append("残す列を選ぶ")
+    names = [(_text(f.get("as")) or _text(f.get("name"))).upper() for f in fields if isinstance(f, dict)]
+    if len(set(names)) != len(names):
+        out.append("同じ名前の列が 2 つになる")
+    for f in fields:
+        if isinstance(f, dict) and f.get("type") not in (None, "", *FIELD_TYPES):
+            out.append(f"列 {f.get('name')} の型 {f.get('type')} は使えない")
+
+
+def _spatial_join_problems(n: dict, out: list[str]) -> None:
+    """What is missing in a 場所で結ぶ part (into `out`)."""
+    rel = n.get("relation")
+    if rel not in RELATIONS:
+        out.append("関係（交差・内側・含む・距離内・最寄り）を選ぶ")
+    if rel == "near" and not _number_or_param(n.get("distance")):
+        out.append("距離内は距離を書く")
+    if n.get("distance") not in (None, "") and not _number_or_param(n.get("distance")):
+        out.append("距離を数か {実行時の値} で書く")
+    if n.get("mode", "one") not in ("one", "many"):
+        out.append("1 対 1 か 1 対多かを選ぶ")
+    for f in n.get("fields") or []:
+        if not isinstance(f, dict) or not _text(f.get("name")):
+            out.append("付ける列の名前がない")
+        elif f.get("stat", "FIRST") not in MERGE_RULES:
+            out.append(f"列 {f.get('name')} のまとめ方を選ぶ")
+    if _text(n.get("distanceField")) and not _field_name_ok(n.get("distanceField")):
+        out.append("距離の列の名前（英数字と _）を直す")
+
+
+def _write_problems(n: dict, places: Optional[dict], out: list[str]) -> None:
+    """What is missing in a 書き出し part (into `out`)."""
+    t = n.get("target") if isinstance(n.get("target"), dict) else {}
+    if t.get("type") == "sde":
+        out += [p for p in [_place_problem(t, places, "sde")] if p]
+        if not _table_name_ok(t.get("name"), owner=True):
+            out.append("書く表の名前（英数字と _、先頭は英字。所有者.表 も可）を書く")
+        if n.get("mode") not in WRITE_MODES:
+            out.append("書き方（入れ替え・追加・キーで更新）を選ぶ")
+        if n.get("mode") == "upsert" and not _text(n.get("key")):
+            out.append("キーで更新は、キーの列を選ぶ")
+    elif t.get("type") == "file":
+        out += [p for p in [_place_problem(t, places, "folder")] if p]
+        if t.get("format") not in FILE_FORMATS:
+            out.append("ファイルの形式を選ぶ")
+        name = _text(t.get("name"))
+        if not name:
+            out.append("ファイルの名前を書く")
+        elif _escapes(name) or re.search(r'[\\/:*?"<>|]', _PLACEHOLDER.sub("x", name)):
+            out.append("ファイルの名前に \\ / : * ? \" < > | は使えない")
+        if t.get("format") == "gdb" and not _table_name_ok(t.get("layer")):
+            out.append("ジオデータベースの中の名前（英数字と _）を書く")
+        if t.get("format") == "gdb" and n.get("mode") not in WRITE_MODES:
+            out.append("書き方（入れ替え・追加・キーで更新）を選ぶ")
+    elif t.get("type") == "result":
+        if t.get("format") not in ("csv", "xlsx", "geojson"):
+            out.append("返すファイルの形式（csv・xlsx・geojson）を選ぶ")
+    else:
+        out.append("書く先（SDE・ファイル・結果として返す）を選ぶ")
+
+
 def _node_problems(n: dict, places: Optional[dict]) -> list[str]:
     kind = n["kind"]
     out: list[str] = []
     if kind == "read":
-        src = n.get("source") if isinstance(n.get("source"), dict) else {}
-        t = src.get("type")
-        if t == "sde":
-            out += [p for p in [_place_problem(src, places, "sde")] if p]
-            if not _text(src.get("name")):
-                out.append("読む表・フィーチャクラスを選ぶ")
-            elif not _dataset_name_ok(src.get("name")):
-                out.append(f"表の名前「{src.get('name')}」は 所有者.表 か データセット/フィーチャクラス の形で")
-        elif t == "file":
-            out += [p for p in [_place_problem(src, places, "folder")] if p]
-            path = _text(src.get("path"))
-            if not path:
-                out.append("ファイルを選ぶ")
-            elif _escapes(path):
-                out.append("ファイルはフォルダの中から選ぶ（.. や絶対パスは不可）")
-            elif path.lower().endswith(".geojson") and src.get("geometry") not in GEOMETRIES:
-                out.append("GeoJSON は形の種類（点・線・面）を選ぶ")
-            elif path.lower().endswith(".gdb") and not _dataset_name_ok(src.get("layer")):
-                out.append("ジオデータベースの中のフィーチャクラス・表を選ぶ")
-        elif t == "service":
-            if not re.match(r"^https?://\S+/(FeatureServer|MapServer)/\d+/?$", _text(src.get("url")), re.IGNORECASE):
-                out.append("フィーチャサービスのレイヤーの URL（…/FeatureServer/0）を書く")
-        else:
-            out.append("読むものの種類（SDE・ファイル・フィーチャサービス）を選ぶ")
+        _read_problems(n, places, out)
     elif kind == "filter" and not _text(n.get("where")):
         out.append("条件を書く")
     elif kind == "fields":
-        fields = n.get("fields") if isinstance(n.get("fields"), list) else []
-        if not fields:
-            out.append("残す列を選ぶ")
-        names = [(_text(f.get("as")) or _text(f.get("name"))).upper() for f in fields if isinstance(f, dict)]
-        if len(set(names)) != len(names):
-            out.append("同じ名前の列が 2 つになる")
-        for f in fields:
-            if isinstance(f, dict) and f.get("type") not in (None, "", *FIELD_TYPES):
-                out.append(f"列 {f.get('name')} の型 {f.get('type')} は使えない")
+        _fields_problems(n, out)
     elif kind == "calc":
         if not _field_name_ok(n.get("field")):
             out.append("計算する列の名前（英数字と _、先頭は英字）を書く")
@@ -358,50 +419,9 @@ def _node_problems(n: dict, places: Optional[dict]) -> list[str]:
         if n.get("mode", "one") not in ("one", "many"):
             out.append("1 対 1 か 1 対多かを選ぶ")
     elif kind == "spatialjoin":
-        rel = n.get("relation")
-        if rel not in RELATIONS:
-            out.append("関係（交差・内側・含む・距離内・最寄り）を選ぶ")
-        if rel == "near" and not _number_or_param(n.get("distance")):
-            out.append("距離内は距離を書く")
-        if n.get("distance") not in (None, "") and not _number_or_param(n.get("distance")):
-            out.append("距離を数か {実行時の値} で書く")
-        if n.get("mode", "one") not in ("one", "many"):
-            out.append("1 対 1 か 1 対多かを選ぶ")
-        for f in n.get("fields") or []:
-            if not isinstance(f, dict) or not _text(f.get("name")):
-                out.append("付ける列の名前がない")
-            elif f.get("stat", "FIRST") not in MERGE_RULES:
-                out.append(f"列 {f.get('name')} のまとめ方を選ぶ")
-        if _text(n.get("distanceField")) and not _field_name_ok(n.get("distanceField")):
-            out.append("距離の列の名前（英数字と _）を直す")
+        _spatial_join_problems(n, out)
     elif kind == "write":
-        t = n.get("target") if isinstance(n.get("target"), dict) else {}
-        if t.get("type") == "sde":
-            out += [p for p in [_place_problem(t, places, "sde")] if p]
-            if not _table_name_ok(t.get("name"), owner=True):
-                out.append("書く表の名前（英数字と _、先頭は英字。所有者.表 も可）を書く")
-            if n.get("mode") not in WRITE_MODES:
-                out.append("書き方（入れ替え・追加・キーで更新）を選ぶ")
-            if n.get("mode") == "upsert" and not _text(n.get("key")):
-                out.append("キーで更新は、キーの列を選ぶ")
-        elif t.get("type") == "file":
-            out += [p for p in [_place_problem(t, places, "folder")] if p]
-            if t.get("format") not in FILE_FORMATS:
-                out.append("ファイルの形式を選ぶ")
-            name = _text(t.get("name"))
-            if not name:
-                out.append("ファイルの名前を書く")
-            elif _escapes(name) or re.search(r'[\\/:*?"<>|]', _PLACEHOLDER.sub("x", name)):
-                out.append("ファイルの名前に \\ / : * ? \" < > | は使えない")
-            if t.get("format") == "gdb" and not _table_name_ok(t.get("layer")):
-                out.append("ジオデータベースの中の名前（英数字と _）を書く")
-            if t.get("format") == "gdb" and n.get("mode") not in WRITE_MODES:
-                out.append("書き方（入れ替え・追加・キーで更新）を選ぶ")
-        elif t.get("type") == "result":
-            if t.get("format") not in ("csv", "xlsx", "geojson"):
-                out.append("返すファイルの形式（csv・xlsx・geojson）を選ぶ")
-        else:
-            out.append("書く先（SDE・ファイル・結果として返す）を選ぶ")
+        _write_problems(n, places, out)
     return out
 
 

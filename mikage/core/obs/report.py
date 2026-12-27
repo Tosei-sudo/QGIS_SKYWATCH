@@ -138,10 +138,8 @@ table{border-collapse:collapse;width:100%;margin:4px 0 8px}th,td{border:1px soli
 @media print{body{margin:0;max-width:none}h2{break-after:avoid}tr{break-inside:avoid}}"""
 
 
-def report_html(selection: ReportSelection, options: ReportOptions, context: ReportContext) -> str:
-    """The report as one HTML page (styles inside, the map as a data URL)."""
-    records, areas, images = selection.records, selection.areas, selection.images
-    things = selection.flows
+def _period_text(options: ReportOptions, records: Sequence) -> str:
+    """The period asked for, else that of the records."""
     times = [time_key(o) for o in records]
     if options.start is not None or options.end is not None:
         period = f"{local_time(options.start) if options.start is not None else ''} 〜 {local_time(options.end) if options.end is not None else ''}"
@@ -149,6 +147,29 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
         period = f"{local_time(min(times))} 〜 {local_time(max(times))}（記録の期間）"
     else:
         period = "—"
+    return period
+
+
+def _add_flows(things: Sequence, parts: list[str]) -> None:
+    """対象物ごとの流れ: each thing, its steps in a table."""
+    parts.append("<section><h2>対象物ごとの流れ</h2>")
+    for f in things:
+        last = f.observations[-1]
+        latest = ((f.activity or "活動の記録なし") if f.present else absent_word(f.away)) + (f"（最新の画像では{unseen_label(f.unseen)}）" if f.unseen else "")
+        line = f"{local_time(f.first)} 〜 {local_time(f.last)}・{f.seen} 画像で確認・移動 {km_text(f.distance)}・最新: {latest}{f'（{last.confidence}）' if last.confidence else ''}"
+        steps = [[local_time(s.start) if s.start == s.end else f"{local_time(s.start)} 〜 {local_time(s.end)}",
+                  unseen_label(s.unseen) if s.unseen else (s.activity or "—") if s.present else absent_word(s.away), s.count, km_text(s.moved) if s.moved is not None and s.moved > 0 else ""]
+                 for s in f.steps]
+        parts.append(f'<article class="thing"><h3>{_escape(f.name)} <small>{_escape(f.kind or "種別なし")}・{_escape(f.object_id)}</small></h3>'
+                     f"<p>{_escape(line)}</p>" + _table(["期間", "活動", "画像", "移動"], steps) + "</article>")
+    parts.append("</section>")
+
+
+def report_html(selection: ReportSelection, options: ReportOptions, context: ReportContext) -> str:
+    """The report as one HTML page (styles inside, the map as a data URL)."""
+    records, areas, images = selection.records, selection.areas, selection.images
+    things = selection.flows
+    period = _period_text(options, records)
     meta = [
         ("期間", period),
         ("分類", f"{kind_of(path_of(options.kind))} 以下" if options.kind else "すべて"),
@@ -171,17 +192,7 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
     if options.map and context.map:
         parts.append(f'<section class="map"><h2>位置</h2><img src="{_escape(context.map)}" alt="記録の位置" /></section>')
     if options.flows and things:
-        parts.append("<section><h2>対象物ごとの流れ</h2>")
-        for f in things:
-            last = f.observations[-1]
-            latest = ((f.activity or "活動の記録なし") if f.present else absent_word(f.away)) + (f"（最新の画像では{unseen_label(f.unseen)}）" if f.unseen else "")
-            line = f"{local_time(f.first)} 〜 {local_time(f.last)}・{f.seen} 画像で確認・移動 {km_text(f.distance)}・最新: {latest}{f'（{last.confidence}）' if last.confidence else ''}"
-            steps = [[local_time(s.start) if s.start == s.end else f"{local_time(s.start)} 〜 {local_time(s.end)}",
-                      unseen_label(s.unseen) if s.unseen else (s.activity or "—") if s.present else absent_word(s.away), s.count, km_text(s.moved) if s.moved is not None and s.moved > 0 else ""]
-                     for s in f.steps]
-            parts.append(f'<article class="thing"><h3>{_escape(f.name)} <small>{_escape(f.kind or "種別なし")}・{_escape(f.object_id)}</small></h3>'
-                         f"<p>{_escape(line)}</p>" + _table(["期間", "活動", "画像", "移動"], steps) + "</article>")
-        parts.append("</section>")
+        _add_flows(things, parts)
     if options.areas and areas:
         rows = [[local_time(a.image_time), a.image_name or a.image_id, a.unseen, a.note, a.recorded_by or ""]
                 for a in sorted(areas, key=lambda a: a.image_time if a.image_time is not None else a.created_at)]

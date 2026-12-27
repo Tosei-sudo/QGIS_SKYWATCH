@@ -849,6 +849,41 @@ def _send(plan: Plan, r: TableRead, rowid: bool, values: dict[str, Any], usable:
         r.whole = WHY_NONE_SENT if r.kept or plan.kept.get("") else WHY_NONE
 
 
+def _plan_read(values: Optional[dict[str, Any]], r, used, seen, plan, usable, early, written) -> None:
+    """One table's part of the plan: the uses, the columns wanted, and what is sent."""
+    r.legs = [Leg(r.uses)]
+    if plan:
+        r.uses += [a for a, t in plan.tables.items() if t == r.table.name]
+        r.kept = [k for a in r.uses for k in plan.kept.get(a, [])]
+    if not r.esri or r.info is None:
+        return
+    names = {fold(c.name) for c in r.columns}
+    mine = used.get(fold(r.table.name), set()) if used is not None else None
+    rowid = bool((written if mine is None else written and mine & _ROWID) - names)
+    r.wanted = mine
+    if seen is not None:
+        r.wanted = seen[fold(r.table.name)] | early.get(fold(r.table.name), set())
+        if plan:
+            # The values of a join key come from this table's rows.
+            r.wanted |= {fold(k.source_column) for k in plan.keys if plan.tables.get(k.source) == r.table.name}
+        r.blank = ((mine if mine is not None else names) & names) - r.wanted
+    if plan:
+        _send(plan, r, rowid, values, usable)
+
+
+def _likely_order(plan, rest: list) -> list:
+    """The tables in the order likely (how many values a key has is not known before it is read)."""
+    # The order likely (how many values a key has is not known before it is read).
+    left, order = [_Step(r, leg) for r in rest for leg in r.legs], []
+    while left:
+        step = _next(left, plan, lambda x: x.leg.count)
+        left.remove(step)
+        if step.r not in order:
+            order.append(step.r)
+    rest = order
+    return rest
+
+
 def prepare_reads(client: Any, prepared: Sequence[tuple[Table, Any]], sql: str, values: Optional[dict[str, Any]],
                   conditions: dict[str, str], shape: bool, count_all: bool = False,
                   cache_minutes: float = 0) -> Reading:
@@ -895,24 +930,7 @@ def prepare_reads(client: Any, prepared: Sequence[tuple[Table, Any]], sql: str, 
     # (An alias on a join in parentheses makes SQLite say that its rowid is read.)
     written = {fold(token_name(k, v)) for k, v in tokens(sql) or [] if k in ("word", "qid")} & _ROWID
     for r in reads:
-        r.legs = [Leg(r.uses)]
-        if plan:
-            r.uses += [a for a, t in plan.tables.items() if t == r.table.name]
-            r.kept = [k for a in r.uses for k in plan.kept.get(a, [])]
-        if not r.esri or r.info is None:
-            continue
-        names = {fold(c.name) for c in r.columns}
-        mine = used.get(fold(r.table.name), set()) if used is not None else None
-        rowid = bool((written if mine is None else written and mine & _ROWID) - names)
-        r.wanted = mine
-        if seen is not None:
-            r.wanted = seen[fold(r.table.name)] | early.get(fold(r.table.name), set())
-            if plan:
-                # The values of a join key come from this table's rows.
-                r.wanted |= {fold(k.source_column) for k in plan.keys if plan.tables.get(k.source) == r.table.name}
-            r.blank = ((mine if mine is not None else names) & names) - r.wanted
-        if plan:
-            _send(plan, r, rowid, values, usable)
+        _plan_read(values, r, used, seen, plan, usable, early, written)
     esri = [r for r in reads if r.esri and r.info is not None]
     keyed = any(x.linked for r in esri for x in r.legs)
     if keyed or count_all:
@@ -920,14 +938,7 @@ def prepare_reads(client: Any, prepared: Sequence[tuple[Table, Any]], sql: str, 
             _count_legs(client, r, conditions.get(r.table.name, ""), cache_minutes)
     rest = [r for r in reads if r.esri]
     if keyed:
-        # The order likely (how many values a key has is not known before it is read).
-        left, order = [_Step(r, leg) for r in rest for leg in r.legs], []
-        while left:
-            step = _next(left, plan, lambda x: x.leg.count)
-            left.remove(step)
-            if step.r not in order:
-                order.append(step.r)
-        rest = order
+        rest = _likely_order(plan, rest)
     return Reading(sql, plan, [r for r in reads if not r.esri] + rest, shape, values, used is not None)
 
 

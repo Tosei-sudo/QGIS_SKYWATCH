@@ -822,83 +822,80 @@ def _query(client: EsriClient, source: EsriSource, lon_lat, radius: float, token
                             limit=MOST_BUILDINGS, cancelled=cancelled)
 
 
-def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequence[float], token: Optional[str] = None,
-                   cancelled: Optional[Callable[[], bool]] = None) -> BuildingsRead:
-    """
-    The buildings within the radius of a point: the 3D ones (TBL_BUILDING_3D)
-    as their faces (their roofs moved to the ledger's heights, lift_roof),
-    then the footprints (TBL_BUILDING, the ledger) of the others raised to
-    their heights; those 解体済み left out. Heights are put on the ground at
-    the point: the base of the building holding it, else the lowest base
-    around.
-    """
-    out = BuildingsRead()
-    to_local = sky.local_of(lon_lat)
-    raw3d: list[tuple[str, str, int, Optional[float], list]] = []
-    if settings.buildings3d is not None:
-        s = settings.buildings3d
+def _read_buildings3d(client: EsriClient, settings: SightSettings, lon_lat: Sequence[float], token: Optional[str],
+                      cancelled: Optional[Callable[[], bool]], out: BuildingsRead, to_local: Callable,
+                      raw3d: list[tuple[str, str, int, Optional[float], list]]) -> None:
+    """The 3D buildings (TBL_BUILDING_3D) as read, into `raw3d`; what could not be read into out.problems."""
+    s = settings.buildings3d
+    try:
+        info = _layer(client, s, NEEDED_BUILDING3D, "建物の 3D のテーブル", token)
         try:
-            info = _layer(client, s, NEEDED_BUILDING3D, "建物の 3D のテーブル", token)
-            try:
-                rows = _query(client, s, lon_lat, settings.radius, token, {"returnZ": "true", "multipatchOption": "stripMaterials"}, cancelled)
-            except EsriError as error:
-                if "取消" in str(error):
-                    raise
-                # A server that does not know the option: asked without it.
-                rows = _query(client, s, lon_lat, settings.radius, token, {"returnZ": "true"}, cancelled)
-            no_z = 0
-            for r in rows:
-                a = r.get("attributes") or {}
-                bid = _text(a.get(s.fields["id"])) or f"3D-{_oid(a, info.object_id_field)}"
-                polygons = multipatch_polygons(r.get("geometry"), to_local)
-                if not polygons:
-                    continue
-                if all(p[2] == 0.0 for poly in polygons for ring in poly for p in ring):
-                    no_z += 1
-                lod = _number(a.get(s.fields.get("lod", ""))) if s.fields.get("lod") else None
-                base = _number(a.get(s.fields.get("base", ""))) if s.fields.get("base") else None
-                raw3d.append((bid, _text(a.get(s.fields.get("name", ""))), int(lod) if lod else 1, base, polygons, ()))
-            if no_z:
-                out.problems.append(f"建物の 3D のうち {no_z} 棟に高さ（Z）なし（returnZ に答えないサーバーか）")
+            rows = _query(client, s, lon_lat, settings.radius, token, {"returnZ": "true", "multipatchOption": "stripMaterials"}, cancelled)
         except EsriError as error:
             if "取消" in str(error):
                 raise
-            out.problems.append(f"建物の 3D は読み込み不可: {error}")
-    raw_fp: list[tuple[str, str, float, Optional[float], list]] = []
-    #: The ledger's heights (a 3D building's moved to it) and the buildings pulled down (left out).
-    heights: dict[str, float] = {}
-    gone: set[str] = set()
-    #: The buildings made from their numbers: (roof's shape, the way its ridge runs, eaves).
-    numbers: dict[str, tuple] = {}
-    if settings.footprints is not None:
-        s = settings.footprints
-        try:
-            info = _layer(client, s, NEEDED_FOOTPRINT, "建物台帳", token)
-            state = s.fields.get("state")
-            for r in _query(client, s, lon_lat, settings.radius, token, {}, cancelled):
-                a = r.get("attributes") or {}
-                bid = _text(a.get(s.fields["id"])) or f"FP-{_oid(a, info.object_id_field)}"
-                if state and _text(a.get(state)) == DEMOLISHED_STATE:
-                    gone.add(bid)
-                    continue
-                height = _number(a.get(s.fields["height"]))
-                rings = [ring for ring in _footprint_rings(r.get("geometry")) if len(ring) >= 3]
-                if height is None or height <= 0:
-                    continue
-                heights[bid] = height
-                if not rings:
-                    continue
-                base = _number(a.get(s.fields.get("base", ""))) if s.fields.get("base") else None
-                roof = bs.shape_key(a.get(s.fields["roofShape"])) if s.fields.get("roofShape") else None
-                if roof is not None:
-                    way = _number(a.get(s.fields["roofDirection"])) if s.fields.get("roofDirection") else None
-                    eave = _number(a.get(s.fields["eave"])) if s.fields.get("eave") else None
-                    numbers[bid] = (roof, None if way is None else way % 360, eave)
-                raw_fp.append((bid, _text(a.get(s.fields.get("name", ""))), height, base, rings, ()))
-        except EsriError as error:
-            if "取消" in str(error):
-                raise
-            out.problems.append(f"建物台帳は読み込み不可: {error}")
+            # A server that does not know the option: asked without it.
+            rows = _query(client, s, lon_lat, settings.radius, token, {"returnZ": "true"}, cancelled)
+        no_z = 0
+        for r in rows:
+            a = r.get("attributes") or {}
+            bid = _text(a.get(s.fields["id"])) or f"3D-{_oid(a, info.object_id_field)}"
+            polygons = multipatch_polygons(r.get("geometry"), to_local)
+            if not polygons:
+                continue
+            if all(p[2] == 0.0 for poly in polygons for ring in poly for p in ring):
+                no_z += 1
+            lod = _number(a.get(s.fields.get("lod", ""))) if s.fields.get("lod") else None
+            base = _number(a.get(s.fields.get("base", ""))) if s.fields.get("base") else None
+            raw3d.append((bid, _text(a.get(s.fields.get("name", ""))), int(lod) if lod else 1, base, polygons, ()))
+        if no_z:
+            out.problems.append(f"建物の 3D のうち {no_z} 棟に高さ（Z）なし（returnZ に答えないサーバーか）")
+    except EsriError as error:
+        if "取消" in str(error):
+            raise
+        out.problems.append(f"建物の 3D は読み込み不可: {error}")
+
+
+def _read_footprints(client: EsriClient, settings: SightSettings, lon_lat: Sequence[float], token: Optional[str],
+                     cancelled: Optional[Callable[[], bool]], out: BuildingsRead,
+                     raw_fp: list[tuple[str, str, float, Optional[float], list]], heights: dict[str, float], gone: set[str],
+                     numbers: dict[str, tuple]) -> None:
+    """The ledger's footprints into `raw_fp`, their heights, the buildings pulled down and those made from their numbers."""
+    s = settings.footprints
+    try:
+        info = _layer(client, s, NEEDED_FOOTPRINT, "建物台帳", token)
+        state = s.fields.get("state")
+        for r in _query(client, s, lon_lat, settings.radius, token, {}, cancelled):
+            a = r.get("attributes") or {}
+            bid = _text(a.get(s.fields["id"])) or f"FP-{_oid(a, info.object_id_field)}"
+            if state and _text(a.get(state)) == DEMOLISHED_STATE:
+                gone.add(bid)
+                continue
+            height = _number(a.get(s.fields["height"]))
+            rings = [ring for ring in _footprint_rings(r.get("geometry")) if len(ring) >= 3]
+            if height is None or height <= 0:
+                continue
+            heights[bid] = height
+            if not rings:
+                continue
+            base = _number(a.get(s.fields.get("base", ""))) if s.fields.get("base") else None
+            roof = bs.shape_key(a.get(s.fields["roofShape"])) if s.fields.get("roofShape") else None
+            if roof is not None:
+                way = _number(a.get(s.fields["roofDirection"])) if s.fields.get("roofDirection") else None
+                eave = _number(a.get(s.fields["eave"])) if s.fields.get("eave") else None
+                numbers[bid] = (roof, None if way is None else way % 360, eave)
+            raw_fp.append((bid, _text(a.get(s.fields.get("name", ""))), height, base, rings, ()))
+    except EsriError as error:
+        if "取消" in str(error):
+            raise
+        out.problems.append(f"建物台帳は読み込み不可: {error}")
+
+
+def _lifted_buildings3d(raw3d: list[tuple[str, str, int, Optional[float], list]], heights: dict[str, float], gone: set[str],
+                        numbers: dict[str, tuple]) -> tuple:
+    """
+    The 3D buildings in local metres (heights as read), their outline the hull of their points; how many roofs were moved to the ledger's height.
+    """
     # The 3D buildings in local metres (heights as read), their outline the hull of their points.
     made3d = []
     lifted = 0
@@ -920,6 +917,11 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
                 lifted += 1
                 pts = [p for poly in local for ring in poly for p in ring]
         made3d.append((bid, name, lod, base if base is not None else low, local, sky.convex_hull(pts), max(p[2] for p in pts), areas))
+    return made3d, lifted
+
+
+def _other_footprints(to_local: Callable, raw_fp: list[tuple[str, str, float, Optional[float], list]], made3d: list) -> list:
+    """The footprints in local metres of the buildings that no 3D one stands for."""
     fp_local = []
     ids3d = {m[0] for m in made3d}
     for bid, name, height, base, rings, areas in raw_fp:
@@ -930,12 +932,21 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
         if any(sky.inside_outline(cx, cy, m[5]) for m in made3d):
             continue
         fp_local.append((bid, name, height, base, local, areas))
+    return fp_local
+
+
+def _ground_height(made3d: list, fp_local: list):
+    """The ground at the point: the base of the building holding it, else the lowest around."""
     # The ground at the point: the base of the building holding it, else the lowest around.
     holding = [m[3] for m in made3d if sky.inside_outline(0.0, 0.0, m[5])]
     holding += [f[3] for f in fp_local if f[3] is not None and sky.inside_outline(0.0, 0.0, f[4][0])]
     bases = [m[3] for m in made3d] + [f[3] for f in fp_local if f[3] is not None]
     ground = holding[0] if holding else (min(bases) if bases else 0.0)
-    out.ground = ground
+    return ground
+
+
+def _add_buildings3d(out: BuildingsRead, made3d: list, ground: float) -> None:
+    """The 3D buildings into out.buildings, their faces turned outwards."""
     for bid, name, lod, base, local, outline, top, areas in made3d:
         faces = []
         centre = np.mean(np.asarray(outline), axis=0) if outline else np.zeros(2)
@@ -945,6 +956,11 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
                 sky.orient(face, centre)
                 faces.append(face)
         out.buildings.append(sky.Building(bid, faces, outline, base - ground, top - ground, name, lod, "3d", areas))
+
+
+def _add_footprints(client: EsriClient, settings: SightSettings, lon_lat: Sequence[float], token: Optional[str],
+                    out: BuildingsRead, to_local: Callable, numbers: dict[str, tuple], fp_local: list, ground: float) -> None:
+    """The footprints into out.buildings: from their numbers (roof, eaves, doors), else a box."""
     doors = _doors_of(client, settings, lon_lat, to_local, {f[0]: f[4] for f in fp_local if f[0] in numbers}, token, out.problems)
     for bid, name, height, base, local, areas in fp_local:
         b0 = (base if base is not None else ground) - ground
@@ -954,16 +970,23 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
             continue
         faces = sky.box_faces(local, b0, b0 + height, bid)
         out.buildings.append(sky.Building(bid, faces, local[0], b0, b0 + height, name, 1, "footprint", areas))
-    if settings.area_links is not None and out.buildings:
-        try:
-            links = load_area_links(client, settings, [b.id for b in out.buildings], token, cancelled)
-            for b in out.buildings:
-                b.areas = tuple(links.get(b.id, ()))
-        except EsriError as error:
-            if "取消" in str(error):
-                raise
-            out.problems.append(f"建物と地名の紐付けは読み込み不可: {error}")
-    out.holes = sky.holes_of(out.buildings)
+
+
+def _link_areas(client: EsriClient, settings: SightSettings, token: Optional[str], cancelled: Optional[Callable[[], bool]],
+                out: BuildingsRead) -> None:
+    """The places linked with the buildings (建物と地名の紐付け)."""
+    try:
+        links = load_area_links(client, settings, [b.id for b in out.buildings], token, cancelled)
+        for b in out.buildings:
+            b.areas = tuple(links.get(b.id, ()))
+    except EsriError as error:
+        if "取消" in str(error):
+            raise
+        out.problems.append(f"建物と地名の紐付けは読み込み不可: {error}")
+
+
+def _told_buildings(out: BuildingsRead, gone: set[str], lifted: int) -> None:
+    """What was read, in one line (out.text)."""
     n3d = sum(1 for b in out.buildings if b.kind == "3d")
     nnum = sum(1 for b in out.buildings if b.kind == "numbers")
     nfp = len(out.buildings) - n3d - nnum
@@ -979,6 +1002,41 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
     if gone:
         parts.append(f"解体済み {len(gone)} 棟は除いた")
     out.text = "・".join(parts)
+
+
+def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequence[float], token: Optional[str] = None,
+                   cancelled: Optional[Callable[[], bool]] = None) -> BuildingsRead:
+    """
+    The buildings within the radius of a point: the 3D ones (TBL_BUILDING_3D)
+    as their faces (their roofs moved to the ledger's heights, lift_roof),
+    then the footprints (TBL_BUILDING, the ledger) of the others raised to
+    their heights; those 解体済み left out. Heights are put on the ground at
+    the point: the base of the building holding it, else the lowest base
+    around.
+    """
+    out = BuildingsRead()
+    to_local = sky.local_of(lon_lat)
+    raw3d: list[tuple[str, str, int, Optional[float], list]] = []
+    if settings.buildings3d is not None:
+        _read_buildings3d(client, settings, lon_lat, token, cancelled, out, to_local, raw3d)
+    raw_fp: list[tuple[str, str, float, Optional[float], list]] = []
+    #: The ledger's heights (a 3D building's moved to it) and the buildings pulled down (left out).
+    heights: dict[str, float] = {}
+    gone: set[str] = set()
+    #: The buildings made from their numbers: (roof's shape, the way its ridge runs, eaves).
+    numbers: dict[str, tuple] = {}
+    if settings.footprints is not None:
+        _read_footprints(client, settings, lon_lat, token, cancelled, out, raw_fp, heights, gone, numbers)
+    made3d, lifted = _lifted_buildings3d(raw3d, heights, gone, numbers)
+    fp_local = _other_footprints(to_local, raw_fp, made3d)
+    ground = _ground_height(made3d, fp_local)
+    out.ground = ground
+    _add_buildings3d(out, made3d, ground)
+    _add_footprints(client, settings, lon_lat, token, out, to_local, numbers, fp_local, ground)
+    if settings.area_links is not None and out.buildings:
+        _link_areas(client, settings, token, cancelled, out)
+    out.holes = sky.holes_of(out.buildings)
+    _told_buildings(out, gone, lifted)
     return out
 
 

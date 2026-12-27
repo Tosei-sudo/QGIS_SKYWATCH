@@ -38,11 +38,13 @@ plugin.py ── features/<機能>.py（登録票） ── ui/ ── qgis_io/ 
 
 | 見るもの | 上限 | 台帳（2026-12-28） |
 | --- | --- | --- |
-| 関数の分岐の数（if・for・while・except・and・or など） | 30 | 219 件（最大 190 `core.obs.taxonomy_import:plan_import`） |
-| 関数の行数 | 200 | 16 件（最大 929 `ObservationDock._build`） |
-| 1 つのクラスが持つ状態（`self.x = …`）の数。部分に分けたドックは合わせて 1 つ | 80 | 6 件（最大 386 `ObservationDock`） |
+| 関数の分岐の数（if・for・while・except・and・or など） | 30 | 202 件（最大 62 `core.request.adoption:match_answers`。50 を超えるもの 26 件） |
+| 関数の行数 | 200 | 0 件 |
+| 1 つのクラスが持つ状態（`self.x = …`）の数。部分に分けたドックは合わせて 1 つ | 80 | 5 件（最大 97 `ImagingPlanDock`） |
 
 いま上限を超えているものは台帳（`mikage/tests/complexity_baseline.json`）に数といっしょに載っている。新しく上限を超えるもの、台帳のものがさらに増えるものは `test_complexity.py` が落とす。減ったら `MIKAGE_UPDATE_COMPLEXITY=1 pytest mikage/tests/test_complexity.py` で台帳に反映する（関数をそのまま移した・名前を変えただけのときも同じ）。
+
+長い関数を順に呼ぶ小さな関数に分けたときは、答えが変わらないことを `python3 scripts/compare_calls.py core.request.adoption:match_answers` のように確かめる。前の版でテストを流してその関数に渡るものを書き取り、値をいくつか変えた入力も作って、前の版と今のファイルの答え（返すもの・例外・引数に残る変更）を比べる。前の関数のどの行を通ったかも出る。画面や QGIS の要るものは `scripts/compare_versions`、取り込みは下の `scripts/compare_imports.py`。
 
 ### まちがいの検査（ruff）
 

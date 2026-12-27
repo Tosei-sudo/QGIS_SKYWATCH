@@ -792,14 +792,7 @@ class TicketDesk:
         new = {**values, **self._clean(board, project, {k: v for k, v in given.items() if k != "project"}, base)}
         if moved:
             new["project"] = project
-        if "level" in new or new.get("parent"):
-            asked = new.get("level", ticket.get("level") or "")
-            new["level"] = self._kept_level(asked, new.get("parent", ticket.get("parent")) or "", ticket["oid"] if "level" in new else None)
-            if "level" in given and new["level"] != asked:
-                self._note(f"機密区分は「{classification.own(rules.TICKET, new['level'])}」（親チケット・添付の区分より下は選択不可）")
-        was, level = ticket.get("level") or "", new.get("level", ticket.get("level") or "")
-        if moved or rules.raised(was, level) != was:
-            self._within(board.projects[project], level)
+        self._plan_level(board, ticket, given, project, moved, new)
         changed = {k: v for k, v in new.items() if (v if v not in ("", []) else None) != (ticket.get(k) if ticket.get(k) not in ("", []) else None)}
         self._refuse(access, ticket, changed)
         if "start" in changed or "due" in changed:
@@ -808,6 +801,27 @@ class TicketDesk:
                 raise TicketError("開始が期限より後")
         if not changed:
             return None
+        changed, own, gate, after, ran = self._plan_flow(board, ticket, project, moved, new, changed)
+        changed |= self._clock(board, project, ticket, after, now)
+        revision = ticket["revision"] + 1
+        words = self._words(board, self._numbers([ticket.get("parent"), changed.get("parent")]) if "parent" in changed else {})
+        items = self._items(board, project, ticket, changed, words, revision)
+        changed |= {"revision": revision, "activityAt": now}
+        # (初動: someone else did something, or the one who reported it began it.)
+        if ticket.get("respondedAt") is None and set(changed) - {"rank", "revision", "activityAt"} and (
+                not same_user(ticket["reporter"], self.user) or changed.get("stateClass", TODO) != TODO):
+            changed["respondedAt"] = now
+        record = {"ticket": ticket["id"], "project": project, "action": "UPDATE", "actor": self.user, "at": now, "changes": items,
+                  "fromState": ticket["state"] if "state" in changed else "", "toState": changed.get("state", ""),
+                  "note": "。".join(x for x in (note, ran.note()) if x)}
+        for text in ran.refused:
+            self._note(text)
+        # (What a 自動化 finished starts no others: only what the person did.)
+        finishing = bool(own) and not finished(ticket) and gate.states[own]["stateClass"] == DONE and changed.get("stateClass") == DONE
+        return {"ticket": ticket, "values": changed, "record": record if items or note or ran.refused else None, "ran": ran, "finished": finishing}
+
+    def _plan_flow(self, board: Board, ticket: Mapping[str, Any], project: str, moved: bool, new: dict, changed: dict) -> tuple:
+        """The order of the states, 承認 as the project asks it, the 自動化 of the change, and what a state needs of the ticket."""
         events = [*(["STATE"] if "state" in changed else []), *(["ASSIGN"] if changed.get("assignee") else [])]
         own, gate = changed.get("state"), self._gate(board, project)
         why = gate.order(ticket["state"], own) if own and not moved else ""
@@ -832,23 +846,19 @@ class TicketDesk:
         why = gate.entry(own, after) if own else ""
         if why:
             raise TicketError(why)
-        changed |= self._clock(board, project, ticket, after, now)
-        revision = ticket["revision"] + 1
-        words = self._words(board, self._numbers([ticket.get("parent"), changed.get("parent")]) if "parent" in changed else {})
-        items = self._items(board, project, ticket, changed, words, revision)
-        changed |= {"revision": revision, "activityAt": now}
-        # (初動: someone else did something, or the one who reported it began it.)
-        if ticket.get("respondedAt") is None and set(changed) - {"rank", "revision", "activityAt"} and (
-                not same_user(ticket["reporter"], self.user) or changed.get("stateClass", TODO) != TODO):
-            changed["respondedAt"] = now
-        record = {"ticket": ticket["id"], "project": project, "action": "UPDATE", "actor": self.user, "at": now, "changes": items,
-                  "fromState": ticket["state"] if "state" in changed else "", "toState": changed.get("state", ""),
-                  "note": "。".join(x for x in (note, ran.note()) if x)}
-        for text in ran.refused:
-            self._note(text)
-        # (What a 自動化 finished starts no others: only what the person did.)
-        finishing = bool(own) and not finished(ticket) and gate.states[own]["stateClass"] == DONE and changed.get("stateClass") == DONE
-        return {"ticket": ticket, "values": changed, "record": record if items or note or ran.refused else None, "ran": ran, "finished": finishing}
+        return changed, own, gate, after, ran
+
+    def _plan_level(self, board: Board, ticket: Mapping[str, Any], given: Mapping[str, Any], project: str, moved: bool,
+                    new: dict) -> None:
+        """機密区分: never below the parent's and the attachments', and within what the project takes."""
+        if "level" in new or new.get("parent"):
+            asked = new.get("level", ticket.get("level") or "")
+            new["level"] = self._kept_level(asked, new.get("parent", ticket.get("parent")) or "", ticket["oid"] if "level" in new else None)
+            if "level" in given and new["level"] != asked:
+                self._note(f"機密区分は「{classification.own(rules.TICKET, new['level'])}」（親チケット・添付の区分より下は選択不可）")
+        was, level = ticket.get("level") or "", new.get("level", ticket.get("level") or "")
+        if moved or rules.raised(was, level) != was:
+            self._within(board.projects[project], level)
 
     @staticmethod
     def _option(board: Board, i: str) -> str:

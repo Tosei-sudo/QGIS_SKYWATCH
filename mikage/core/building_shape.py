@@ -519,6 +519,28 @@ class Made:
         return 3 if self.placed else 2 if self.shape != "flat" else 1
 
 
+def _add_roof(outer: Sequence, inners: Sequence[Sequence], top: float, made: Made, plan: Optional[RoofPlan],
+              world: Optional[Callable[[float, float], float]], to_uv, from_uv, z_at) -> None:
+    """The roof: flat, sloping one way, or its parts."""
+    # The roof.
+    if plan is None and world is None:
+        made.faces.append({"kind": "roof", "rings": [[(p[0], p[1], top) for p in outer]] + [[(p[0], p[1], top) for p in r] for r in inners]})
+    elif world is not None:
+        made.faces.append({"kind": "roof", "rings": [[(p[0], p[1], z_at(p)) for p in outer]]})
+    else:
+        uv = [to_uv(p) for p in outer]
+        tris = None if convex(uv) else [[uv[i] for i in t] for t in triangulate(uv)]
+        for region in plan.regions:
+            if tris is None:
+                r = clean(clip(uv, region))
+                rings = [r] if len(r) >= 3 and area2(r) > 1e-4 else []
+            else:
+                pieces = [r for r in (clean(clip(t, region)) for t in tris) if len(r) >= 3 and area2(r) > 1e-4]
+                rings = merge(pieces) or pieces
+            for r in rings:
+                made.faces.append({"kind": "roof", "rings": [[(*from_uv(q), plan.z(q[0], q[1])) for q in r]]})
+
+
 def volume_faces(outer: Sequence, inners: Sequence[Sequence] = (), base: float = 0.0, eave: float = 0.0, top: float = 0.0,
                  shape: str = "flat", direction: Optional[float] = None, doors: Sequence[Door] = ()) -> Made:
     """
@@ -580,23 +602,7 @@ def volume_faces(outer: Sequence, inners: Sequence[Sequence] = (), base: float =
         u, v = to_uv(p)
         return plan.z(u, v)
 
-    # The roof.
-    if plan is None and world is None:
-        made.faces.append({"kind": "roof", "rings": [[(p[0], p[1], top) for p in outer]] + [[(p[0], p[1], top) for p in r] for r in inners]})
-    elif world is not None:
-        made.faces.append({"kind": "roof", "rings": [[(p[0], p[1], z_at(p)) for p in outer]]})
-    else:
-        uv = [to_uv(p) for p in outer]
-        tris = None if convex(uv) else [[uv[i] for i in t] for t in triangulate(uv)]
-        for region in plan.regions:
-            if tris is None:
-                r = clean(clip(uv, region))
-                rings = [r] if len(r) >= 3 and area2(r) > 1e-4 else []
-            else:
-                pieces = [r for r in (clean(clip(t, region)) for t in tris) if len(r) >= 3 and area2(r) > 1e-4]
-                rings = merge(pieces) or pieces
-            for r in rings:
-                made.faces.append({"kind": "roof", "rings": [[(*from_uv(q), plan.z(q[0], q[1])) for q in r]]})
+    _add_roof(outer, inners, top, made, plan, world, to_uv, from_uv, z_at)
     # The walls: their tops follow the roof (broken where an edge crosses from one part of the roof to the next).
     for ri, ring in enumerate([outer] + inners):
         for i in range(len(ring)):

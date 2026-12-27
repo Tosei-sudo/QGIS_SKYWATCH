@@ -8,7 +8,7 @@ something to it themselves, or 「すべて既読」 (the row of TBL_TICKET_WATC
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from ..dashboard_text import same_user
 from ..esri import EsriError, contains, quote
@@ -44,6 +44,40 @@ def _change_text(c: dict, user: str) -> tuple[str, str]:
     return "CHANGE", "、".join(f"{x.get('label')}: {x.get('toText') or 'なし'}" if x.get("field") != "body" else "内容を変更" for x in changes[:4]) or (c.get("note") or "変更")
 
 
+def _comments_noticed(t: Any, user: str, since: int, f: Callable, named: list, tickets: dict, watching: list,
+                      add: Callable) -> None:
+    """Others' comments on one's tickets, and those that name one."""
+    said = {c["id"] for c in named}
+    comments = [c for where in t.is_in("comments", "ticket", watching) for c in t.rows("comments", f"{where} AND {f('comments', 'at')} >= {timestamp(since)}")]
+    for c in unique([*named, *comments]):
+        if not same_user(c["author"], user) and c["ticket"] in tickets:
+            add(c["id"], tickets[c["ticket"]], "MENTION" if c["id"] in said else "COMMENT", c["author"], c["at"] or 0, " ".join(c["body"].split()) or "添付")
+
+
+def _told_noticed(desk: "TicketDesk", t: Any, board: Any, since: int, roles: tuple, own: list, tickets: dict, add: Callable):
+    """What the 汎用通知 told: new tickets and what a 自動化 did; the problem of reading it."""
+    told, problem = _told(desk, since)
+    known = {**{r["id"]: r for r in own}, **tickets}
+    known |= {r["id"]: r for r in unique(t.found("url", "id", [n["item"] for n in told if n["item"] not in known], roles))}
+    for n in told:
+        r = known.get(n["item"])
+        if r is not None and desk._seen(board, r):
+            if n["kind"] == TICKET_CREATE:  # (the same one a 管理者 has above)
+                add(f"new-{r['id']}", r, "CREATE", n["by"], n["at"] or 0, "新しいチケット")
+            else:
+                add(n["event"], r, "RULE", n["by"], n["at"] or 0, n["body"] or "自動化")
+    return problem
+
+
+def _approvals_noticed(desk: "TicketDesk", t: Any, user: str, board: Any, roles: tuple, add: Callable) -> None:
+    """The tickets waiting for one to approve them."""
+    for r in unique(t.rows("url", t.equals("url", "approval", "WAITING"), roles)):
+        project = board.projects.get(r["project"])
+        if project is not None and not finished(r) and rules.approver(
+                board.setting(r["project"], "APPROVAL"), user, desk.people().my_teams, any(same_user(m, user) for m in project["managers"])):
+            add(f"ask-{r['id']}-{r['revision']}", r, "APPROVAL", "", r["activityAt"] or 0, "承認待ち")
+
+
 def notices(desk: "TicketDesk") -> dict[str, Any]:
     now, t, user, board = desk.now(), desk.tables, desk.user, desk.board()
     since = now - DAYS * rules.DAY
@@ -69,31 +103,14 @@ def notices(desk: "TicketDesk") -> dict[str, Any]:
         for c in t.rows("changes", f"{where} AND {f('changes', 'at')} >= {timestamp(since)}"):
             if not same_user(c["actor"], user) and c["ticket"] in tickets and (c["action"] != "CREATE" or c["changes"]):
                 add(c["id"], tickets[c["ticket"]], *_notice(c, user))
-    said = {c["id"] for c in named}
-    comments = [c for where in t.is_in("comments", "ticket", watching) for c in t.rows("comments", f"{where} AND {f('comments', 'at')} >= {timestamp(since)}")]
-    for c in unique([*named, *comments]):
-        if not same_user(c["author"], user) and c["ticket"] in tickets:
-            add(c["id"], tickets[c["ticket"]], "MENTION" if c["id"] in said else "COMMENT", c["author"], c["at"] or 0, " ".join(c["body"].split()) or "添付")
+    _comments_noticed(t, user, since, f, named, tickets, watching, add)
     managed = [p["id"] for p in board.projects.values() if any(same_user(m, user) for m in p["managers"]) and not p["archived"]]
     for where in t.is_in("url", "project", managed):
         for r in unique(t.rows("url", f"{where} AND {f('url', 'reportedAt')} >= {timestamp(since)}", roles)):
             if not same_user(r["reporter"], user):
                 add(f"new-{r['id']}", r, "CREATE", r["reporter"], r["reportedAt"] or 0, "新しいチケット")
-    told, problem = _told(desk, since)
-    known = {**{r["id"]: r for r in own}, **tickets}
-    known |= {r["id"]: r for r in unique(t.found("url", "id", [n["item"] for n in told if n["item"] not in known], roles))}
-    for n in told:
-        r = known.get(n["item"])
-        if r is not None and desk._seen(board, r):
-            if n["kind"] == TICKET_CREATE:  # (the same one a 管理者 has above)
-                add(f"new-{r['id']}", r, "CREATE", n["by"], n["at"] or 0, "新しいチケット")
-            else:
-                add(n["event"], r, "RULE", n["by"], n["at"] or 0, n["body"] or "自動化")
-    for r in unique(t.rows("url", t.equals("url", "approval", "WAITING"), roles)):
-        project = board.projects.get(r["project"])
-        if project is not None and not finished(r) and rules.approver(
-                board.setting(r["project"], "APPROVAL"), user, desk.people().my_teams, any(same_user(m, user) for m in project["managers"])):
-            add(f"ask-{r['id']}-{r['revision']}", r, "APPROVAL", "", r["activityAt"] or 0, "承認待ち")
+    problem = _told_noticed(desk, t, board, since, roles, own, tickets, add)
+    _approvals_noticed(desk, t, user, board, roles, add)
     for r in own:
         if same_user(r["assignee"], user) and not finished(r) and r["due"] and r["due"] < now + rules.DAY:
             add(f"due-{r['id']}-{r['due']}", r, "DUE", "", min(now, r["due"] - rules.DAY), "期限切れ" if r["due"] < now else f"期限: {rules.date_text(r['due'])}")
