@@ -25,8 +25,9 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any, Callable, Iterable, Iterator, Optional, Sequence
 
 from . import audit, import_row
 from .area_rules import RULE_ROLES, AreaChange, has_shape
@@ -612,6 +613,19 @@ class _Saving:
     def edit(self, adds: Sequence[dict] = (), updates: Sequence[dict] = ()) -> Any:
         return self.client.apply_edits(self.src.url, adds=adds, updates=updates, token=self.token)
 
+    @contextmanager
+    def kept(self, names: Sequence[str], what: str) -> Iterator[None]:
+        """
+        A step that fails as a whole (the server's error, the network's) once areas are saved: told of the `names` it was
+        for, so that what was saved stays in the result (its 取り消し too). With nothing saved yet, the import fails.
+        """
+        try:
+            yield
+        except EsriError as exc:
+            if not (self.result.added or self.result.updated):
+                raise
+            self.result.failed += [(name, f"{what}{exc}") for name in names]
+
     def sort_out(self, lines: Sequence[Line], country_at: Optional[Callable[[float, float], str]]) -> tuple[list, list]:
         """The new areas and the updates, each with its line; a new one whose 管理番号 is taken by now is not saved."""
         taken = {i.casefold() for _oid, i in ids_in_use(self.client, self.src, self.token) if i}
@@ -661,7 +675,9 @@ class _Saving:
         blank = [a.oid for a in result.added if not a.id and a.oid is not None]
         if not blank or self.src.fields.get("id") not in self.types:
             return
-        ids = number_rows(self.client, self.settings, blank, self.token)
+        ids: dict[int, str] = {}
+        with self.kept([a.name for a in result.added if a.oid in blank], "管理番号: "):
+            ids = number_rows(self.client, self.settings, blank, self.token)
         result.numbered = sum(1 for o in blank if ids.get(o))
         result.added = [replace(a, id=ids.get(a.oid, a.id)) if not a.id else a for a in result.added]
         by_oid = {a.oid: a for a in result.added}
@@ -708,11 +724,12 @@ class _Saving:
             if not line.parent_line or line.area is None or line.area.oid is None:
                 continue
             p = by_key.get(line.parent_line)
-            pid = p.area.id if p is not None and p.area is not None and p.area.oid is not None else ""
-            if pid and column in self.types:
-                parents.append((line, pid))
+            above = p.area if p is not None and p.area is not None and p.area.oid is not None else None
+            if above is not None and above.id and column in self.types:
+                parents.append((line, above.id))
             else:
-                self.result.failed.append((line.area.name, "上位の地域の設定不可（上位の地域が取り込めなかった）"))
+                why = "上位の地域に管理番号がない" if above is not None and not above.id else "上位の地域が取り込めなかった"
+                self.result.failed.append((line.area.name, f"上位の地域の設定不可（{why}）"))
         return parents
 
     def set_parents(self, parents: list[tuple[Line, str]]) -> None:
@@ -746,10 +763,12 @@ def apply_import(client: EsriClient, settings: NamedAreaSettings, lines: Sequenc
     if news and not cancelled():
         saving.add(news)
     if updates and not cancelled():
-        saving.update(updates, now)
+        with saving.kept([a.name for _line, a in updates], "更新: "):
+            saving.update(updates, now)
     parents = saving.parents_of(lines)
     if parents and not cancelled():
-        saving.set_parents(parents)
+        with saving.kept([line.area.name for line, _pid in parents if line.area is not None], "上位の地域: "):
+            saving.set_parents(parents)
     audit.record("edit", "area-import", source, count=len(result.added) + len(result.updated),
                  ids=[a.id for a in result.added + result.updated if a.id][:200],
                  detail={"added": len(result.added), "updated": len(result.updated), "failed": len(result.failed)},
