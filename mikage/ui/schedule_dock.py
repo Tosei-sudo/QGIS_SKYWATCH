@@ -651,42 +651,7 @@ class ScheduleDock(PluginDock):
                 hit_kinds.add(hit[0].for_system)
                 head = self.tr("システムの障害の影響あり（{w}）") if hit[0].for_system else self.tr("衛星の障害の影響あり（{w}）")
                 note = head.format(w=hit[1]) + (f"。{note}" if note else "")
-            items = [QStandardItem(t) for t in (state, name, self.group_of(r), r.management_no,
-                                                r.system, r.satellite, shot_text(r, self.rows, self.shots), _when(r.planned_at),
-                                                captured_text(r), image_text(r), r.requester, note)] + [memo_item(self.note_of(r))]
-            if hit is not None:
-                tip = (self.tr("システムの障害（{s}）: {t}。出し直すかは担当が決める（予定は変えない）") if hit[0].for_system
-                       else self.tr("衛星の障害（{s}）: {t}。出し直すかは担当が決める（予定は変えない）")).format(
-                    s=hit[0].status(_now_ms()), t=hit[0].short_text(_now_ms()))
-                for col in ((_SYSTEM, _NOTE) if hit[0].for_system else (_SATELLITE, _NOTE)):
-                    items[col].setForeground(QBrush(QColor(OUTAGE_COLOR)))
-                    items[col].setToolTip(plain_tip(tip))
-            tip = shot_tip(self.shots.get(r.shot_id)) if r.shot_id else ""
-            if tip:
-                items[_SHOT].setToolTip(plain_tip(tip))
-            if r.link_id:
-                items[_NAME].setToolTip(plain_tip(self.tr("外部連携ID: {i}").format(i=r.link_id)))
-            items[0].setForeground(QBrush(QColor(STATE_COLORS[state])))
-            source = IMAGE_ARRIVED if r.captured == "撮像済み" and r.result == "採用" and not r.adoption_source else r.adoption_source
-            if source:
-                items[0].setToolTip(plain_tip(self.tr("採否の入力元: {s}").format(s=source)))
-            elif state == AWAITING:
-                items[0].setToolTip(self.tr("システムの採否が不明（画像が入れば採用になる）"))
-            if image_text(r):
-                items[_TAKEN].setToolTip(plain_tip(self.tr("画像 {i}").format(i=r.image_id)))
-            if mark:
-                # Taken, but the image is rated unusable there: marked, left as it is (設計 2).
-                items[_TAKEN].setText(self.tr("撮像済み（要確認）"))
-                tip = self.tr("{m}。撮像済みのまま（出し直すか、「計画と実績の照合」で未撮像にするかは担当が決める）").format(m=mark)
-                for col in (_TAKEN, _NOTE):
-                    items[col].setForeground(QBrush(QColor(OUTAGE_COLOR)))
-                    items[col].setToolTip(plain_tip(tip))
-            if row_note(r) and hit is None and not mark:
-                items[_NOTE].setToolTip(plain_tip(row_note(r)))  # reasons from the systems' files
-            if redo and hit is None:
-                items[_NOTE].setForeground(QBrush(QColor(REDO_COLOR)))
-                items[_NOTE].setToolTip(plain_tip(note + (self.tr("。「撮像計画ファイル出力」でこの日を書き出し直すと新しい範囲で出る")
-                                                          if redo == FOLLOW_REDO else "")))
+            items = self._row_items(r, state, name, hit, note, redo, mark)
             self.model.appendRow(items)
             if self.chosen is not None and r.object_id == self.chosen.object_id:
                 chosen_row = i
@@ -695,21 +660,65 @@ class ScheduleDock(PluginDock):
             self.table.selectRow(chosen_row)
             self.table.selectionModel().blockSignals(False)
         if self.day:
-            text = f"{self.day}: {tally_text(self.rows)}" if self.rows else self.tr("{d}: 計画なし").format(d=self.day)
-            if len(self.shown) != len(self.rows):
-                text += self.tr("（表示 {n} 件）").format(n=len(self.shown))
-            if self.missing_fields:
-                text += self.tr("。採否は記録不可（管理者に連絡: 出力履歴の {f}）［E704］").format(
-                    f="・".join(self.missing_fields))
-            if self.shot_problem:
-                text += self.tr("。撮像の範囲は読み込み不可（{m}）").format(m=self.shot_problem)
-            if hit_count:
-                what = (self.tr("衛星・システムの障害") if len(hit_kinds) > 1 else self.tr("システムの障害") if True in hit_kinds
-                        else self.tr("衛星の障害"))
-                text += self.tr("。{what}の影響あり {n} 件（予定は変えない。出し直すかは担当が判断）").format(what=what, n=hit_count)
-            self.status.setText(text)
+            self._render_status(hit_count, hit_kinds)
         self.draw()
         self._update_buttons()
+
+    def _render_status(self, hit_count, hit_kinds) -> None:
+        """The day's tally, and what is in its way."""
+        text = f"{self.day}: {tally_text(self.rows)}" if self.rows else self.tr("{d}: 計画なし").format(d=self.day)
+        if len(self.shown) != len(self.rows):
+            text += self.tr("（表示 {n} 件）").format(n=len(self.shown))
+        if self.missing_fields:
+            text += self.tr("。採否は記録不可（管理者に連絡: 出力履歴の {f}）［E704］").format(
+                f="・".join(self.missing_fields))
+        if self.shot_problem:
+            text += self.tr("。撮像の範囲は読み込み不可（{m}）").format(m=self.shot_problem)
+        if hit_count:
+            what = (self.tr("衛星・システムの障害") if len(hit_kinds) > 1 else self.tr("システムの障害") if True in hit_kinds
+                    else self.tr("衛星の障害"))
+            text += self.tr("。{what}の影響あり {n} 件（予定は変えない。出し直すかは担当が判断）").format(what=what, n=hit_count)
+        self.status.setText(text)
+
+    def _row_items(self, r, state, name, hit, note, redo, mark):
+        """The cells of one row, with what each says when pointed at."""
+        items = [QStandardItem(t) for t in (state, name, self.group_of(r), r.management_no,
+                                            r.system, r.satellite, shot_text(r, self.rows, self.shots), _when(r.planned_at),
+                                            captured_text(r), image_text(r), r.requester, note)] + [memo_item(self.note_of(r))]
+        if hit is not None:
+            tip = (self.tr("システムの障害（{s}）: {t}。出し直すかは担当が決める（予定は変えない）") if hit[0].for_system
+                   else self.tr("衛星の障害（{s}）: {t}。出し直すかは担当が決める（予定は変えない）")).format(
+                s=hit[0].status(_now_ms()), t=hit[0].short_text(_now_ms()))
+            for col in ((_SYSTEM, _NOTE) if hit[0].for_system else (_SATELLITE, _NOTE)):
+                items[col].setForeground(QBrush(QColor(OUTAGE_COLOR)))
+                items[col].setToolTip(plain_tip(tip))
+        tip = shot_tip(self.shots.get(r.shot_id)) if r.shot_id else ""
+        if tip:
+            items[_SHOT].setToolTip(plain_tip(tip))
+        if r.link_id:
+            items[_NAME].setToolTip(plain_tip(self.tr("外部連携ID: {i}").format(i=r.link_id)))
+        items[0].setForeground(QBrush(QColor(STATE_COLORS[state])))
+        source = IMAGE_ARRIVED if r.captured == "撮像済み" and r.result == "採用" and not r.adoption_source else r.adoption_source
+        if source:
+            items[0].setToolTip(plain_tip(self.tr("採否の入力元: {s}").format(s=source)))
+        elif state == AWAITING:
+            items[0].setToolTip(self.tr("システムの採否が不明（画像が入れば採用になる）"))
+        if image_text(r):
+            items[_TAKEN].setToolTip(plain_tip(self.tr("画像 {i}").format(i=r.image_id)))
+        if mark:
+            # Taken, but the image is rated unusable there: marked, left as it is (設計 2).
+            items[_TAKEN].setText(self.tr("撮像済み（要確認）"))
+            tip = self.tr("{m}。撮像済みのまま（出し直すか、「計画と実績の照合」で未撮像にするかは担当が決める）").format(m=mark)
+            for col in (_TAKEN, _NOTE):
+                items[col].setForeground(QBrush(QColor(OUTAGE_COLOR)))
+                items[col].setToolTip(plain_tip(tip))
+        if row_note(r) and hit is None and not mark:
+            items[_NOTE].setToolTip(plain_tip(row_note(r)))  # reasons from the systems' files
+        if redo and hit is None:
+            items[_NOTE].setForeground(QBrush(QColor(REDO_COLOR)))
+            items[_NOTE].setToolTip(plain_tip(note + (self.tr("。「撮像計画ファイル出力」でこの日を書き出し直すと新しい範囲で出る")
+                                                      if redo == FOLLOW_REDO else "")))
+        return items
 
     def selected(self) -> list[HistoryRow]:
         rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})

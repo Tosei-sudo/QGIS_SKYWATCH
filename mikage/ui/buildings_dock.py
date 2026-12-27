@@ -317,7 +317,14 @@ class BuildingsDock(PluginDock):
         self.last_image = ""
         #: A building to choose once listed (見通し's 「建物ドックで開く」, the map's 「ここの建物」).
         self._want: str = ""
+        self._build_head()
+        self._build_table()
+        self._build_actions()
+        self._build_details(ports)
+        self._build_map(context)
 
+    def _build_head(self) -> None:
+        """What is said, and the words and the states listed."""
         self.note = plain_label(QLabel())
         self.note.setWordWrap(True)
         self.body.addWidget(self.note)
@@ -344,6 +351,8 @@ class BuildingsDock(PluginDock):
         top.addWidget(self.reload_button)
         self.body.addLayout(top)
 
+    def _build_table(self) -> None:
+        """The list."""
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels([self.tr(c) for c in COLUMNS])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -357,6 +366,8 @@ class BuildingsDock(PluginDock):
         self.body.addWidget(self.table, 1)
         self.table_columns = column_menus("buildings", self.table, self)
 
+    def _build_actions(self) -> None:
+        """What is done with the building chosen."""
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot in [
@@ -408,6 +419,9 @@ class BuildingsDock(PluginDock):
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.body.addWidget(self.detail)
+
+    def _build_details(self, ports: Ports) -> None:
+        """Its 組織, 地域, 変化, 開口部… and 立体."""
         # 組織 (組織台帳, 2026-11-30): who uses or runs the building (使用・管理), saved at once.
         self.org_box = QGroupBox(self.tr("組織"))
         ob = QVBoxLayout(self.org_box)
@@ -484,6 +498,8 @@ class BuildingsDock(PluginDock):
         self.status.setWordWrap(True)
         self.body.addWidget(self.status)
 
+    def _build_map(self, context) -> None:
+        """The outlines on the map, and the tool that draws one."""
         # The outlines listed, by state, and the one chosen (while the dock is shown).
         self.bands = {state: self._band(color, 1, QColor(color).lighter(150), 940) for state, color in STATE_COLORS.items()}
         self.bands[bl.DEMOLISHED].setLineStyle(Qt.PenStyle.DashLine)

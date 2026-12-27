@@ -179,7 +179,21 @@ class ImagingPlanDock(
         top_layout = QVBoxLayout(top)
         top_layout.setContentsMargins(0, 0, 0, 0)
         top_layout.addLayout(form)
+        bottom_layout = self._build_more(top_layout, top)
+        self._build_run_row(bottom_layout)
+        self._build_view_row(bottom_layout)
+        self._build_table(bottom_layout)
+        self._build_actions(bottom_layout)
+        self._build_keys()
 
+        self.map_tool = QgsMapToolEmitPoint(self.canvas)
+        self.map_tool.canvasClicked.connect(self._map_clicked)
+        self.map_tool.deactivated.connect(lambda: self.pick.setChecked(False))
+        self.drag_tool = PlanDragTool(self.canvas, lambda: self._scenes, self.drag_begin, self.drag_move, self.drag_end)
+        self.drag_tool.deactivated.connect(lambda: self.move_button.setChecked(False))
+
+    def _build_more(self, top_layout: QVBoxLayout, top: QWidget) -> QVBoxLayout:
+        """「詳細条件」."""
         # 「詳細条件」 (ui/fold.py): the rows that do not apply hidden in its body.
         more = Fold(self.tr("詳細条件"))
         self.more = more
@@ -345,7 +359,10 @@ class ImagingPlanDock(
         # when 詳細条件 opens or closes (the user's drag stays until then).
         self._fitted = False
         more.opened.connect(lambda _on: QTimer.singleShot(0, self._fit_form))
+        return bottom_layout
 
+    def _build_run_row(self, bottom_layout: QVBoxLayout) -> None:
+        """「計算」 and what is said of it."""
         buttons = QHBoxLayout()
         self.run_button = emphasize(QPushButton(self.tr("計算")))
         self.run_button.setToolTip(self.tr("計算（Ctrl+Enter）"))
@@ -363,6 +380,8 @@ class ImagingPlanDock(
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         bottom_layout.addWidget(self.status)
 
+    def _build_view_row(self, bottom_layout: QVBoxLayout) -> None:
+        """How the opportunities are listed."""
         view = QHBoxLayout()
         self.view = QComboBox()
         self.view.addItem(self.tr("すべての機会"), "all")
@@ -401,6 +420,8 @@ class ImagingPlanDock(
         self.timeline.picked.connect(self.choose)
         bottom_layout.addWidget(self.timeline)
 
+    def _build_table(self, bottom_layout: QVBoxLayout) -> None:
+        """The list of the opportunities."""
         self.model = OpportunityModel(self)
         self.table = QTableView()
         self.table.setModel(self.model)
@@ -430,6 +451,8 @@ class ImagingPlanDock(
         bottom_layout.addWidget(self.revisit_table, 1)
         self.revisit_columns = column_menus("imaging-plan-revisit", self.revisit_table, self)
 
+    def _build_actions(self, bottom_layout: QVBoxLayout) -> None:
+        """What is done with the opportunities chosen."""
         actions = FlowLayout()
         self.csv_button = QPushButton(self.tr("CSV で保存"))
         self.csv_button.setToolTip(self.tr("一覧を CSV で保存"))
@@ -466,16 +489,12 @@ class ImagingPlanDock(
         bottom_layout.addWidget(self.remind_row)
         self._update_buttons()
 
+    def _build_keys(self) -> None:
+        """Shortcuts while the dock has the focus only."""
         # Shortcuts while the dock has the focus only.
         shortcuts.dock_key(self, "PlanRun", "撮像計画（ドック内）: 計算", "Ctrl+Return", self.run)
         shortcuts.dock_key(self, "PlanRunKeypad", "撮像計画（ドック内）: 計算（テンキーの Enter）", "Ctrl+Enter", self.run)
         shortcuts.dock_key(self, "PlanCancel", "撮像計画（ドック内）: 中止", "Esc", self.cancel)
-
-        self.map_tool = QgsMapToolEmitPoint(self.canvas)
-        self.map_tool.canvasClicked.connect(self._map_clicked)
-        self.map_tool.deactivated.connect(lambda: self.pick.setChecked(False))
-        self.drag_tool = PlanDragTool(self.canvas, lambda: self._scenes, self.drag_begin, self.drag_move, self.drag_end)
-        self.drag_tool.deactivated.connect(lambda: self.move_button.setChecked(False))
 
     def _count_tabs(self) -> None:
         """The tabs of 「詳細条件」 named with what is chosen or set on them: the satellites checked, the conditions

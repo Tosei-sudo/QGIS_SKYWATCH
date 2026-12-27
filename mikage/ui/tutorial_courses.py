@@ -200,6 +200,56 @@ def first_course(p) -> Course:
 
 # ---- 画像を探して記録し、担当を完了する（観測記録の担当） -------------------------------------------
 
+def _new_ship(p) -> Optional[tuple]:
+    """A thing of the image not recorded yet (the sample's ship), else the image's middle."""
+    obs = p.api.observation_dock
+    book = obs.book
+    if book is None or book.current is None:
+        return None
+    marks = [m for m in obs.overlay_part.scene().marks if m.role in ("obs", "ghost")]
+
+    def recorded(s: dict) -> bool:
+        return any(abs(m.lon - s["lon"]) < 0.0012 and abs(m.lat - s["lat"]) < 0.0009 for m in marks)
+
+    free = [s for s in p.ships(book.current.id) if not recorded(s)]
+    if free:
+        return free[0]["lon"], free[0]["lat"]
+    box = book.current.box
+    return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) if box else None
+
+
+def _choose_kind(obs) -> None:
+    """The first two levels of the class: 船舶 > 貨物船, else the first of each."""
+    rows = obs.form_part.kind_level_rows()
+    if not rows or not rows[0][1]:
+        raise ValueError("分類がありません")
+    path = ["船舶" if "船舶" in rows[0][1] else rows[0][1][0]]
+    obs.form_part.choose_kind(path)
+    rows = obs.form_part.kind_level_rows()
+    if len(rows) > 1 and rows[1][1]:
+        path.append("貨物船" if "貨物船" in rows[1][1] else rows[1][1][0])
+        obs.form_part.choose_kind(path)
+
+
+def _done_assignment(obs) -> None:
+    """分担を完了する, its window (what the 点検 found) answered."""
+    button = obs.assignment_bar.check_button
+    if not button.isVisible():
+        raise ValueError("この画像はまだ自分の担当ではありません（4. のクリック記録で自分の担当になります）")
+    button.click()
+
+    def accept(tries: int = 100) -> None:
+        # Nothing found: 完了 without a window (tsudo 2026-12-07). Something found (a shared store reads the image's
+        # records first): the window, このまま完了 from it.
+        dialog = obs.ownership_part.check_dialog()
+        if dialog is not None:
+            dialog.accept()
+        elif tries and "完了" not in obs.assignment_bar.label.text():
+            QTimer.singleShot(100, lambda: accept(tries - 1))
+
+    accept()
+
+
 def obs_course(p) -> Course:
     api, canvas = p.api, p.canvas
     catalog, obs = api.image_catalog, api.observation_dock
@@ -212,30 +262,14 @@ def obs_course(p) -> Course:
     def on_ghost() -> bool:
         return obs.form_part.form.isVisible() and obs.form_part.pending is not None and obs.form_part.pending[3] is not None
 
-    def new_ship() -> Optional[tuple]:
-        """A thing of the image not recorded yet (the sample's ship), else the image's middle."""
-        book = obs.book
-        if book is None or book.current is None:
-            return None
-        marks = [m for m in obs.overlay_part.scene().marks if m.role in ("obs", "ghost")]
-
-        def recorded(s: dict) -> bool:
-            return any(abs(m.lon - s["lon"]) < 0.0012 and abs(m.lat - s["lat"]) < 0.0009 for m in marks)
-
-        free = [s for s in p.ships(book.current.id) if not recorded(s)]
-        if free:
-            return free[0]["lon"], free[0]["lat"]
-        box = book.current.box
-        return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) if box else None
-
     def ship_rect():
-        at = new_ship()
+        at = _new_ship(p)
         return on_map(canvas, *at, half=22) if at is not None else None
 
     def click_ship() -> None:
         if not obs.active:
             obs.modes_part.record_button.setChecked(True)
-        at = new_ship()
+        at = _new_ship(p)
         if at is None:
             raise ValueError("観測記録のドックで画像が選ばれていません")
         lon, lat = at
@@ -247,17 +281,6 @@ def obs_course(p) -> Course:
 
     def form_new() -> bool:
         return obs.form_part.form.isVisible() and obs.form_part.pending is not None and obs.form_part.pending[2] is None and obs.form_part.pending[3] is None
-
-    def choose_kind() -> None:
-        rows = obs.form_part.kind_level_rows()
-        if not rows or not rows[0][1]:
-            raise ValueError("分類がありません")
-        path = ["船舶" if "船舶" in rows[0][1] else rows[0][1][0]]
-        obs.form_part.choose_kind(path)
-        rows = obs.form_part.kind_level_rows()
-        if len(rows) > 1 and rows[1][1]:
-            path.append("貨物船" if "貨物船" in rows[1][1] else rows[1][1][0])
-            obs.form_part.choose_kind(path)
 
     def choose_activity() -> None:
         words = obs.form_part.activity_words()
@@ -300,23 +323,6 @@ def obs_course(p) -> Course:
         if not records:
             raise ValueError("一覧に画像がありません（1. で検索します）")
         catalog.open_records(records[:1])
-
-    def done_assignment() -> None:
-        button = obs.assignment_bar.check_button
-        if not button.isVisible():
-            raise ValueError("この画像はまだ自分の担当ではありません（4. のクリック記録で自分の担当になります）")
-        button.click()
-
-        def accept(tries: int = 100) -> None:
-            # Nothing found: 完了 without a window (tsudo 2026-12-07). Something found (a shared store reads the image's
-            # records first): the window, このまま完了 from it.
-            dialog = obs.ownership_part.check_dialog()
-            if dialog is not None:
-                dialog.accept()
-            elif tries and "完了" not in obs.assignment_bar.label.text():
-                QTimer.singleShot(100, lambda: accept(tries - 1))
-
-        accept()
 
     def searched(c) -> bool:
         return c is not None and c.count > 0 and catalog.model.rowCount() > 0 and catalog.search_button.isEnabled()
@@ -384,7 +390,7 @@ def obs_course(p) -> Course:
           "フォームの青い枠のボタンを、大分類 → 種別 → 級 の順に押して種別をたどります。押した順に、上の <b>分類</b> の欄に「船舶 > 貨物船」のように入ります。"
           "押したボタンをもう一度押すと、その段の選択が外れます。",
           target=lambda: (obs.form_part.kind_levels or obs.form_part.kind_input) if obs.form_part.form.isVisible() else None, reveal=form_reveal,
-          done=lambda _b: obs.form_part.form.isVisible() and bool(obs.form_part.kind_input.text().strip()), demo=choose_kind),
+          done=lambda _b: obs.form_part.form.isVisible() and bool(obs.form_part.kind_input.text().strip()), demo=lambda: _choose_kind(obs)),
         S("6-2", "活動と確度を選ぶ",
           "橙の枠の活動のボタンを押すと、上の <b>活動</b> の欄に入ります。番号のついた 9 番目までは、数字キー 1〜9 でも選べます。<b>確度</b> の ▼ で、どのくらい確かかを選びます。",
           target=lambda: [obs.form_part.chips_box, obs.form_part.activity_input, obs.form_part.confidence_select] if obs.form_part.form.isVisible() else None, reveal=form_reveal,
@@ -419,7 +425,7 @@ def obs_course(p) -> Course:
           "注意（同じ対象物を 2 回・前の画像の対象物が未処理など）があれば窓が出るので、直してからもう一度押すか、理由を書いて <b>このまま完了</b> を押します。"
           "途中でやめて、ほかの人に任せるときは、<b>分担…</b> から引き渡します（自分の記録がなければ <b>手放す</b> でも構いません）。",
           target=lambda: obs.assignment_bar.check_button if obs.assignment_bar.check_button.isVisible() else obs.assignment_bar,
-          reveal=reveal(obs, "観測記録"), done=lambda _b: "完了" in obs.assignment_bar.label.text(), demo=done_assignment,
+          reveal=reveal(obs, "観測記録"), done=lambda _b: "完了" in obs.assignment_bar.label.text(), demo=lambda: _done_assignment(obs),
           ok="分担の行が「担当者なし（自分の名前 さんが完了済み）」に変わります"),
         S("9-2", "画像カタログでも完了を確かめる",
           "画像カタログで <b>検索</b> し直すと、その画像の <b>分担</b> の列が「完了（名前）」になっています。ほかの人にも、見終わった画像だと分かります。",

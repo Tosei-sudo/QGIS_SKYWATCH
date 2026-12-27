@@ -212,6 +212,15 @@ class RequestForm(QDialog):
         self._body = body
         form = QFormLayout()
         self._fields = form
+        self._build_basic(form, known)
+        self._build_period(form)
+        self._build_priority(form, layout)
+        self._build_conditions(known)
+        self._build_area(known, layout)
+        self._build_people(layout, outer)
+
+    def _build_basic(self, form: QFormLayout, known: dict) -> None:
+        """基本: what is asked for and where it stands."""
         self.name = QLineEdit()
         form.addRow(self.tr("名前"), self.name)
         numbers = QHBoxLayout()
@@ -267,6 +276,8 @@ class RequestForm(QDialog):
         form.addRow(self.approval_label)
         self.group.currentIndexChanged.connect(lambda _i: self._update_approval())
 
+    def _build_period(self, form: QFormLayout) -> None:
+        """期間 and 回数."""
         period = QHBoxLayout()
         self.start = QDateEdit()
         self.end = QDateEdit()
@@ -319,6 +330,8 @@ class RequestForm(QDialog):
         times.addStretch(1)
         form.addRow(self.tr("1 日の回数"), times)
 
+    def _build_priority(self, form: QFormLayout, layout: QVBoxLayout) -> None:
+        """優先度 and what goes with it."""
         prio = QHBoxLayout()
         self.level = QComboBox()
         for name, low, high, value in PRIORITY_LEVELS:
@@ -340,6 +353,8 @@ class RequestForm(QDialog):
         form.addRow("", self.priority_label)
         layout.addLayout(form)
 
+    def _build_conditions(self, known: dict) -> None:
+        """条件: how it is taken."""
         cond = QWidget()
         cf = QFormLayout(cond)
         cf.setContentsMargins(0, 6, 0, 0)
@@ -454,6 +469,8 @@ class RequestForm(QDialog):
         for box in (self.ona_min, self.ona_max, self.inc_min, self.inc_max, self.resolution, self.cloud):
             box.valueChanged.connect(lambda _v: self._count_conditions())
 
+    def _build_area(self, known: dict, layout: QVBoxLayout) -> None:
+        """範囲."""
         area = QGroupBox(self.tr("範囲"))
         al = QVBoxLayout(area)
         buttons = QHBoxLayout()
@@ -519,6 +536,8 @@ class RequestForm(QDialog):
         al.addWidget(self.chances_label)
         layout.addWidget(area)
 
+    def _build_people(self, layout: QVBoxLayout, outer: QVBoxLayout) -> None:
+        """Who asks, and the buttons."""
         people = QFormLayout()
         self.requester = QLineEdit()
         people.addRow(self.tr("依頼者"), self.requester)
