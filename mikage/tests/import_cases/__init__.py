@@ -5,6 +5,9 @@ same way every time: `case(seed)` gives the whole answer, `common.mark` its 12 l
 
 - test_import_answers.py compares them with the ones written down in snapshots/imports/
 - scripts/compare_imports.py runs them through two versions of the plugin and shows every answer that differs
+
+The settings file (settings.py) is compared the same way, but its answers are not written down: test_config*.py say what
+each key is read as.
 """
 from __future__ import annotations
 
@@ -19,6 +22,8 @@ IMPORTERS = {
     "external": ("外部判読", "obs/external_import.py"), "reference": ("参考情報", "reference_import.py"),
     "area": ("共有の関心地域", "area_import.py"),
 }
+#: All that two versions are compared by.
+COMPARED = {**IMPORTERS, "settings": ("設定ファイル", "config.py")}
 
 
 def cases(name: str) -> ModuleType:

@@ -157,6 +157,7 @@ p.initGui()
 
 - `test_import_answers.py`: 種 0〜399 の答えを `snapshots/imports/` の控えと比べる。整理だけの改修では 1 件も変わらない
 - `python3 scripts/compare_imports.py [前の版]`: 前の版と今のファイルに同じ入力を通し、違う答えの中身を出す（既定は origin/main と 2,000 件ずつ）。整理の PR には、この結果を書く
+- 設定ファイルの読み方（`core/config.py`）も同じ道具で比べる（`--only settings`）。入力は、文書とテストにある設定の例を種から組み直し、値をいくつか壊したもの。答えは、読んだ設定と知らせる問題の全部（順番も）。こちらは控えを持たない（キーごとの読み方は `test_config*.py` が見る）
 - 取り込みの動きを変える改修では、`MIKAGE_UPDATE_SNAPSHOT=1 python3 -m pytest mikage/tests/test_import_answers.py` で控えを書き直し、変わった答えを上の道具で見て、頼まれた変更だけかを確かめる
 - 新しい列や判定を足したら、その入力を `import_cases/` に足す（種の答えがすべて変わるので、判定の変更とは別のコミットにする）
 

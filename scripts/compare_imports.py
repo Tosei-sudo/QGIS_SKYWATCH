@@ -1,10 +1,11 @@
 """
-Runs the same inputs through two versions of the five importers (分類体系・観測記録・外部判読・参考情報・共有の関心地域)
-and shows every answer that differs: what a file is read as, the judgement of each row and why, what is saved.
+Runs the same inputs through two versions of the five importers (分類体系・観測記録・外部判読・参考情報・共有の関心地域) and of
+the settings file's reading, and shows every answer that differs: what a file is read as, the judgement of each row
+and why, what is saved; the settings and the problems told.
 
-    python3 scripts/compare_imports.py                     # origin/main and the files here, 2,000 inputs of each importer
+    python3 scripts/compare_imports.py                     # origin/main and the files here, 2,000 inputs of each
     python3 scripts/compare_imports.py 6153a35 --count 5000
-    python3 scripts/compare_imports.py --only area,record --show 3   # some importers, 3 differing answers of each in full
+    python3 scripts/compare_imports.py --only area,record --show 3   # some of them, 3 differing answers of each in full
 
 The inputs are made from seeds (mikage/tests/import_cases/), the same for both: the old version is taken from git into
 a folder of its own, with the cases as they are here. Seeds 0–399 are the ones test_import_answers.py keeps the
@@ -27,7 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: What makes the inputs, taken as it is here into the old version too.
-CASES = ("mikage/tests/import_cases", "mikage/tests/fake_esri.py")
+CASES = ("mikage/tests/import_cases", "mikage/tests/fake_esri.py", "mikage/tests/data", "docs", "README.md")
 #: How many inputs one process works out.
 CHUNK = 250
 
@@ -44,7 +45,7 @@ def old_version(ref: str, folder: str) -> None:
         old, new = os.path.join(folder, path), os.path.join(ROOT, path)
         if os.path.isdir(new):
             shutil.rmtree(old, ignore_errors=True)
-            shutil.copytree(new, old, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(new, old, ignore=shutil.ignore_patterns("__pycache__", "*.png", "*.html"))
         else:
             shutil.copy(new, old)
 
@@ -66,18 +67,18 @@ def difference(old: str, name: str, seed: int) -> str:
 
 def main() -> int:
     sys.path.insert(0, ROOT)
-    from mikage.tests.import_cases import IMPORTERS
+    from mikage.tests.import_cases import COMPARED
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("ref", nargs="?", default="origin/main", help="前の版（コミット・ブランチ。既定は origin/main）")
-    parser.add_argument("--count", type=int, default=2000, help="取り込みごとの入力の数")
+    parser.add_argument("--count", type=int, default=2000, help="それぞれの入力の数")
     parser.add_argument("--first", type=int, default=0, help="最初の種")
-    parser.add_argument("--only", default=",".join(IMPORTERS), help="比べる取り込み（" + "・".join(IMPORTERS) + " をコンマで区切る）")
+    parser.add_argument("--only", default=",".join(COMPARED), help="比べるもの（" + "・".join(COMPARED) + " をコンマで区切る）")
     parser.add_argument("--show", type=int, default=1, help="違う答えの中身を出す数")
     args = parser.parse_args()
     names = args.only.split(",")
-    if not set(names) <= set(IMPORTERS):
-        parser.error("--only は " + "・".join(IMPORTERS))
+    if not set(names) <= set(COMPARED):
+        parser.error("--only は " + "・".join(COMPARED))
     commit = git("rev-parse", "--short", args.ref + "^{commit}").decode().strip()
     differ = 0
     with tempfile.TemporaryDirectory() as old, ThreadPoolExecutor(os.cpu_count()) as pool:
@@ -89,7 +90,7 @@ def main() -> int:
             before, after = ([line for run in runs[name, folder] for line in run.result()] for folder in (old, ROOT))
             wrong = [(a, b) for a, b in zip(before, after) if a != b]
             differ += len(wrong)
-            print(f"{IMPORTERS[name][0]}（{IMPORTERS[name][1]}）: {len(before):,} 件中、違う答え {len(wrong):,} 件")
+            print(f"{COMPARED[name][0]}（{COMPARED[name][1]}）: {len(before):,} 件中、違う答え {len(wrong):,} 件")
             for k, (a, b) in enumerate(wrong[:20]):
                 print(f"  前 {a}\n  今 {b}")
                 if k < args.show:
