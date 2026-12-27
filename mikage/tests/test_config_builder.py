@@ -7,7 +7,6 @@ To update it after changing the plugin:
     python3 -m mikage.tests.test_config_builder
 """
 import copy
-import glob
 import json
 import os
 import re
@@ -15,6 +14,8 @@ import shutil
 import subprocess
 
 import pytest
+
+from mikage.tests.import_cases.settings import documented
 
 HTML = os.path.join(os.path.dirname(__file__), "..", "..", "tools", "config_builder.html")
 BLOCK = re.compile(r'(<script type="application/json" id="plugin-constants">\n)(.*?)(\n</script>)', re.S)
@@ -270,32 +271,11 @@ def page_says(settings: list) -> list[list[str]]:
     return json.loads(out.stdout)
 
 
-def documented_settings() -> list[tuple[str, dict]]:
-    """The settings the documents show (a whole file, or `"key": …` of one), with where."""
-    from mikage.core.config import KEYS, load_jsonc
-
-    root = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    out = []
-    for path in [os.path.join(root, "README.md"), *sorted(glob.glob(os.path.join(root, "docs", "**", "*.md"), recursive=True))]:
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-        for m in re.finditer(r"```jsonc?\n(.*?)```", text, re.S):
-            for block in (m.group(1), "{" + m.group(1) + "\n}"):
-                try:
-                    value = load_jsonc(block)
-                except ValueError:
-                    continue
-                if isinstance(value, dict) and set(value) & set(KEYS):
-                    out.append((f"{os.path.relpath(path, root)}:{text[:m.start()].count(chr(10)) + 1}", value))
-                break
-    return out
-
-
 @pytest.mark.skipif(shutil.which("node") is None, reason="node only here")
 def test_settings_the_plugin_reads_are_no_problem_here():
     from mikage.core.config import parse_config
 
-    given = [(at, value) for at, value in documented_settings() if not parse_config(value)[1]]
+    given = [(at, value) for at, value in documented() if not parse_config(value)[1]]
     assert len(given) > 30
     field = {"source": "place", "fallback": {"source": ["imageName", {"source": "imageTime", "format": "%H%M"}]}}
     given += [("placeKinds", {"alertReports": {"formats": [{"name": "速報", "fields": ["kind", {**field, "placeKinds": kinds}], "columns": {"PLACE": field}}]}}) for kinds in ("港", ["港", 3])]
@@ -384,7 +364,7 @@ def test_the_check_tells_what_the_plugin_tells():
         with open(os.path.join(data, name), encoding="utf-8") as f:
             whole.append(load_jsonc(f.read()))
     given = whole.pop(0)
-    settings = [*given["fine"], *whole, *(v for _at, v in documented_settings())]
+    settings = [*given["fine"], *whole, *(v for _at, v in documented())]
     fine = [v for v, said in zip(settings, page_says(settings)) if not said and not parse_config(v)[1]]
     assert fine[:len(given["fine"])] == given["fine"]
     told = [(json.dumps(v, ensure_ascii=False), parse_config(v)[1][0], json.dumps(v)) for v in given["wrong"]]
