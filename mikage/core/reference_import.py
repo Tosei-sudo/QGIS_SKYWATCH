@@ -64,7 +64,7 @@ import os
 import re
 import unicodedata
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import classification
 from .esri import EsriClient, EsriError
@@ -545,13 +545,8 @@ def _value_text(v: Any) -> str:
     return "" if v is None else str(v).strip()
 
 
-def area_lines(rows: Sequence[dict], known: Known) -> dict[str, AreaLine]:
-    """
-    地名の対応: each way the rows write `area` (by `area_key`, in the file's
-    order), what it is found as and what a choice by hand makes it, the
-    shapes of the areas used read together (a row without lon/lat takes a
-    point inside its area).
-    """
+def _texts_of(rows: Sequence[dict]) -> dict[str, AreaLine]:
+    """The texts of `area`, by their key, in the file's order: the rows writing each and their points."""
     lines: dict[str, AreaLine] = {}
     for number, r in enumerate(rows, start=1):
         text = _value_text(r.get("area")) if isinstance(r, dict) else ""
@@ -562,13 +557,15 @@ def area_lines(rows: Sequence[dict], known: Known) -> dict[str, AreaLine]:
         lon, lat = r.get("lon"), r.get("lat")
         if is_number(lon) and is_number(lat) and not isinstance(lon, bool) and not isinstance(lat, bool):
             line.points.append((float(lon), float(lat)))
-    if known.areas is None:
-        return lines
+    return lines
+
+
+def _look_for(lines: Iterable[AreaLine], areas: Sequence[OrgArea]) -> None:
+    """Each text looked for in the areas: found, of two or more, or nowhere (then the names like it, for the first SIMILAR_TEXTS)."""
     index: Optional[NameIndex] = None
     looked = 0
-    by_key = {a.key: a for a in known.areas if a.key}
-    for line in lines.values():
-        found, why, matches = match_area(line.text, known.areas)
+    for line in lines:
+        found, why, matches = match_area(line.text, areas)
         if found is not None:
             line.state, line.area = FOUND, found
         elif matches:
@@ -577,47 +574,81 @@ def area_lines(rows: Sequence[dict], known: Known) -> dict[str, AreaLine]:
             line.state, line.why = MISSING, why
             if looked < SIMILAR_TEXTS:
                 looked += 1
-                index = index or NameIndex(known.areas)
+                index = index or NameIndex(areas)
                 line.candidates = index.similar(line.text)
         line.natural = line.state
-        choice = known.choices.get(line.key)
-        if not isinstance(choice, AreaChoice):
-            continue
-        if choice.kind == NONE:
-            line.state, line.area = NO_AREA, None
-        elif choice.kind == LINK and choice.area is not None:
-            area = by_key.get(choice.area.key)
-            if area is None and choice.area.oid is None:
-                # Only a 管理番号 or a name (the Python API): the area it names now.
-                wanted = choice.area.id or choice.area.name
-                area, why, _found = match_area(wanted, known.areas)
-                if area is None:
-                    line.why = f"{line.why or line.label}（対応の「{wanted}」: {why}）"
-                    continue
-            area = area or choice.area
-            line.state = FOUND if found is not None and area.key == found.key else LINKED
-            line.area = area
-            line.alias = (line.natural == MISSING and known.add_aliases and known.can_alias and _aliasable(line.text, known)
-                          and _norm(line.text) not in {_norm(n) for n in (area.name, *area.aliases)})
-        elif choice.kind == MAKE and choice.area is not None and line.natural == MISSING:
-            draft = choice.area
-            if (known.add_aliases and known.can_alias and _aliasable(line.text, known)
-                    and _norm(line.text) not in {_norm(n) for n in (draft.name, draft.id, *draft.aliases)}):
-                # Named otherwise than the file writes it: the text its 別名, so the file finds it next time.
-                draft = replace(draft, aliases=(*draft.aliases, line.text))
-            line.state, line.area = MADE, draft
-    # The shapes of the areas used, read together (a place name's is not read with the list).
-    wanted = {}
+
+
+def _settle_by_hand(line: AreaLine, choice: AreaChoice, known: Known, by_key: dict[Any, OrgArea]) -> None:
+    """What a choice of 地名の対応 makes of a text: no area, an area there, or a new one (only of a text found nowhere)."""
+    if choice.kind == NONE:
+        line.state, line.area = NO_AREA, None
+    elif choice.kind == LINK and choice.area is not None:
+        _link(line, choice.area, known, by_key)
+    elif choice.kind == MAKE and choice.area is not None and line.natural == MISSING:
+        draft = choice.area
+        if _alias_for(line, (draft.name, draft.id, *draft.aliases), known):
+            # Named otherwise than the file writes it: the text its 別名, so the file finds it next time.
+            draft = replace(draft, aliases=(*draft.aliases, line.text))
+        line.state, line.area = MADE, draft
+
+
+def _link(line: AreaLine, chosen: OrgArea, known: Known, by_key: dict[Any, OrgArea]) -> None:
+    """A text linked by hand to an area there (told, and left as it was, when that is no area's)."""
+    found = line.area
+    area = by_key.get(chosen.key)
+    if area is None and chosen.oid is None:
+        # Only a 管理番号 or a name (the Python API): the area it names now.
+        wanted = chosen.id or chosen.name
+        area, why, _found = match_area(wanted, known.areas or ())
+        if area is None:
+            line.why = f"{line.why or line.label}（対応の「{wanted}」: {why}）"
+            return
+    area = area or chosen
+    line.state = FOUND if found is not None and area.key == found.key else LINKED
+    line.area = area
+    line.alias = line.natural == MISSING and _alias_for(line, (area.name, *area.aliases), known)
+
+
+def _alias_for(line: AreaLine, names: Iterable[str], known: Known) -> bool:
+    """Whether a text becomes another name of an area of these names."""
+    return known.add_aliases and known.can_alias and _aliasable(line.text, known) and _norm(line.text) not in {_norm(n) for n in names}
+
+
+def _read_shapes(lines: Iterable[AreaLine], known: Known) -> None:
+    """The shapes of the areas used, read together (a place name's is not read with the list)."""
+    if known.shapes is None:
+        return
+    without = [line for line in lines if line.area is not None and line.state in (FOUND, LINKED) and line.area.rings is None]
+    wanted: dict[int, OrgArea] = {}
+    for line in without:
+        if line.area.oid is not None:
+            wanted.setdefault(line.area.oid, line.area)
+    if not wanted:
+        return
+    rings = known.shapes(list(wanted.values()))
+    for line in without:
+        if line.area.oid in rings:
+            line.area = replace(line.area, rings=rings[line.area.oid])
+
+
+def area_lines(rows: Sequence[dict], known: Known) -> dict[str, AreaLine]:
+    """
+    地名の対応: each way the rows write `area` (by `area_key`, in the file's
+    order), what it is found as and what a choice by hand makes it, the
+    shapes of the areas used read together (a row without lon/lat takes a
+    point inside its area).
+    """
+    lines = _texts_of(rows)
+    if known.areas is None:
+        return lines
+    _look_for(lines.values(), known.areas)
+    by_key = {a.key: a for a in known.areas if a.key}
     for line in lines.values():
-        a = line.area
-        if a is not None and line.state in (FOUND, LINKED) and a.rings is None and a.oid is not None:
-            wanted.setdefault(a.oid, a)
-    if wanted and known.shapes is not None:
-        rings = known.shapes(list(wanted.values()))
-        for line in lines.values():
-            a = line.area
-            if a is not None and line.state in (FOUND, LINKED) and a.rings is None and a.oid in rings:
-                line.area = replace(a, rings=rings[a.oid])
+        choice = known.choices.get(line.key)
+        if isinstance(choice, AreaChoice):
+            _settle_by_hand(line, choice, known, by_key)
+    _read_shapes(lines.values(), known)
     return lines
 
 
@@ -643,120 +674,106 @@ def _aliasable(text: str, known: Known) -> bool:
     return not id_like(text, known.id_prefix) and not _ALIAS_MARKS.search(text)
 
 
-def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFile, known: Optional[Known] = None,
-                token: Optional[str] = None, links_token: Optional[str] = None, now: Optional[float] = None) -> ImportPlan:
-    """What each row of the file would become (nothing written)."""
-    plan = ImportPlan()
-    if not data.usable:
-        return plan
-    known = known or Known()
-    s = settings.layer
-    layer = _info_layer(client, settings, token, refresh=True)
-    lengths, has = layer.field_lengths, set(layer.field_types)
-    f = s.fields
-    rows = [r if isinstance(r, dict) else {} for r in data.rows]
-    ids = [_value_text(r.get("id")) for r in rows if isinstance(r.get("id"), str) and r["id"].strip()]
-    there = {x.id: x for x in load_infos(client, settings, token, ids=ids)} if ids else {}
-    titles = [r["title"].strip() for r in rows if isinstance(r.get("title"), str) and r["title"].strip()]
-    by_key: dict[tuple, ReferenceInfo] = {}
-    for x in (load_infos(client, settings, token, titles=titles) if titles and f["title"] in has else []):
-        by_key.setdefault(duplicate_key(x), x)
-    links_on = settings.links is not None
-    any_links = any(isinstance(r.get("links"), list) and r["links"] for r in rows)
-    if any_links and not links_on:
-        plan.notes.append("紐付けは使用不可の設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）")
-    linked: dict[str, set] = {}
-    if any_links and links_on and there:
-        for x in load_links(client, settings, list(there), token=links_token):
-            linked.setdefault(x.info_id, set()).add((x.type, x.item_id))
-    if known.areas is None and any(_value_text(r.get("area")) for r in rows):
-        plan.notes.append("地名のレイヤーがないので、area は確かめずに管理番号として保存する")
-    lines = area_lines(rows, known)
-    plan.areas = list(lines.values())
-    plan.can_alias = known.can_alias and known.areas is not None
-    reliabilities = {_norm(x): x for x in known.reliabilities}
-    kinds = {_norm(_kind_text(x)): _kind_text(x) for x in known.kinds}
-    seen_ids: set[str] = set()
-    made: set[str] = set(there)
-    for index, row in enumerate(rows):
-        number = index + 1
-        p = Planned(number, ERROR, title=_value_text(row.get("title")))
-        plan.rows.append(p)
-        problems = list(data.row_problems.get(index, []))
+class _There:
+    """What is there of a file's infos: those of its 情報ID, those of the same 題名・日時・出典, their links; the layer's attributes."""
+
+    def __init__(self, client: EsriClient, settings: ReferenceSettings, rows: Sequence[dict], token: Optional[str], links_token: Optional[str]):
+        layer = _info_layer(client, settings, token, refresh=True)
+        self.fields = settings.layer.fields
+        self.lengths = layer.field_lengths
+        ids = [_value_text(r.get("id")) for r in rows if isinstance(r.get("id"), str) and r["id"].strip()]
+        self.by_id = {x.id: x for x in load_infos(client, settings, token, ids=ids)} if ids else {}
+        titles = [r["title"].strip() for r in rows if isinstance(r.get("title"), str) and r["title"].strip()]
+        self.by_key: dict[tuple, ReferenceInfo] = {}
+        for x in load_infos(client, settings, token, titles=titles) if titles and self.fields["title"] in set(layer.field_types) else []:
+            self.by_key.setdefault(duplicate_key(x), x)
+        self.links_on = settings.links is not None
+        self.linked: dict[str, set] = {}
+        if self.links_on and self.by_id and any(_has_links(r) for r in rows):
+            for x in load_links(client, settings, list(self.by_id), token=links_token):
+                self.linked.setdefault(x.info_id, set()).add((x.type, x.item_id))
+
+    def longest(self, role: str) -> int:
+        """How long an attribute of the layer may be (0: not said, or no such attribute)."""
+        return self.lengths.get(self.fields.get(role)) or 0
+
+
+def _has_links(row: dict) -> bool:
+    return isinstance(row.get("links"), list) and bool(row["links"])
+
+
+class _Planner:
+    """Judges the rows one after another (`plan_import`): what is there, and the infos the rows before make."""
+
+    def __init__(self, there: _There, known: Known, lines: dict[str, AreaLine], row_problems: dict[int, list[str]], now: Optional[float]):
+        self.there, self.known, self.lines, self.row_problems, self.now = there, known, lines, row_problems, now
+        self.reliabilities = {_norm(x): x for x in known.reliabilities}
+        self.kinds = {_norm(_kind_text(x)): _kind_text(x) for x in known.kinds}
+        #: The 情報ID the rows before have, those there or made.
+        self.seen: set[str] = set()
+        self.made: set[str] = set(there.by_id)
+
+    def judge(self, index: int, row: dict) -> Planned:
+        p = Planned(index + 1, ERROR, title=_value_text(row.get("title")))
+        problems = list(self.row_problems.get(index, []))
         if not row:
             p.problems = problems or ["参考情報（オブジェクト）以外"]
-            continue
+            return p
         info_id = _value_text(row.get("id"))
         if info_id:
-            if info_id in seen_ids:
+            if info_id in self.seen:
                 problems.append(f"同じ情報ID「{info_id}」がファイルの前の行にもある")
-            seen_ids.add(info_id)
-        was = there.get(info_id) if info_id else None
-        times: dict[str, Optional[int]] = {}
-        for key, attr in TIMES.items():
-            if key in row and isinstance(row[key], str):
-                t = parse_time(row[key])
-                if t is None:
-                    problems.append(f"{KEY_LABELS[key]}: {row[key]} は日時として読み込み不可")
-                times[attr] = t
-            elif key in row and row[key] is None:
-                times[attr] = None
+            self.seen.add(info_id)
+        was = self.there.by_id.get(info_id) if info_id else None
+        times = self._times(row, problems)
         p.time = times.get("time", was.time if was else None)
         if problems:
             p.problems = problems
-            continue
+            return p
         base = was or ReferenceInfo(id=info_id or "", title="")
+        info = replace(base, **self._values(row, base, times, was is not None, p, problems))
+        if not problems and not info.title:
+            problems.append("題名が空")
+        elif not problems and info.time is None:
+            problems.append("出来事の日時なし")
+        if problems:
+            p.problems = problems
+            return p
+        self._look_at_words(info, p)
+        p.title, p.time = info.title, info.time
+        targets = self._links(row, info, p)
+        if was is not None:
+            self._change(p, was, info, targets)
+        else:
+            self._new(p, info, targets)
+        return p
+
+    @staticmethod
+    def _times(row: dict, problems: list[str]) -> dict[str, Optional[int]]:
+        """The times the row says (null: cleared)."""
+        times: dict[str, Optional[int]] = {}
+        for key, attr in TIMES.items():
+            if key in row and isinstance(row[key], str):
+                times[attr] = parse_time(row[key])
+                if times[attr] is None:
+                    problems.append(f"{KEY_LABELS[key]}: {row[key]} は日時として読み込み不可")
+            elif key in row and row[key] is None:
+                times[attr] = None
+        return times
+
+    def _values(self, row: dict, base: ReferenceInfo, times: dict[str, Optional[int]], there: bool, p: Planned, problems: list[str]) -> dict[str, Any]:
+        """The info's attributes the row says; what a value too long, or half a place, is wrong with goes to `problems`."""
         values: dict[str, Any] = dict(times)
-        for key, (attr, role) in TEXTS.items():
-            if key not in row:
-                continue
-            text = _value_text(row[key])
-            if key == "kind" and text:
-                text = kinds.get(_norm(_kind_text(text)), _kind_text(text))
-            if key == "reliability" and text:
-                text = reliabilities.get(_norm(text), text)
-            name = f.get(role)
-            if text and name in lengths and lengths[name] and len(text) > lengths[name]:
-                problems.append(f"{KEY_LABELS[key]}が {lengths[name]} 文字を超える（{len(text)} 文字）")
-            values[attr] = text
+        self._texts(row, values, problems)
         if "securityLevel" in row or "securityCategory" in row:
-            # The two columns as one text; the part the row does not say: as it was.
-            level, kinds_ = classification.split(base.level)
-            said = row.get("securityCategory") or [] if "securityCategory" in row else [kinds_]
-            level = classification.join(values.get("level", level), ",".join(x.strip() for x in said if x.strip()))
-            if classification.current().unknown(level):
-                p.warnings.append(classification.current().unknown(level))
-            # As it is saved (a name and its code are the same).
-            values["level"] = classification.kept("TBL_REFERENCE_INFO", level) if level else ""
-        if info_id and len(info_id) > lengths.get(f["id"], 64) > 0:
-            problems.append(f"情報IDが {lengths[f['id']]} 文字を超える")
+            self._level(row, base, values, p)
+        if base.id and len(base.id) > self.there.lengths.get(self.there.fields["id"], 64) > 0:
+            problems.append(f"情報IDが {self.there.lengths[self.there.fields['id']]} 文字を超える")
         # The named area, and the place: lon/lat, else a point inside the area (as 「地名から…」), else as it was.
-        area_point, unlinked = None, ""
-        if "area" in row:
-            text = _value_text(row["area"])
-            line = lines.get(area_key(text)) if text else None
-            if not text:
-                values["area_id"] = ""
-            elif known.areas is None or line is None:
-                values["area_id"] = text
-            elif line.state == NO_AREA or line.area is None:
-                # 地名なし: by hand, or found nowhere / twice (a warning); the text is kept in メモ.
-                p.area_key, p.area_how, unlinked = line.key, NO_AREA, text
-                if line.area is None and line.state != NO_AREA:
-                    p.warnings.append(line.no_area_warning)
-            else:
-                area = line.area
-                values["area_id"] = area.id
-                p.area_key, p.area = line.key, area
-                p.area_how = line.state if line.state in (LINKED, MADE) else ""
-                if not area.id and line.state != MADE:
-                    p.warnings.append(f"地名「{area.name}」には管理番号なし（地点だけ）")
-                area_point = point_inside(area.rings or [])
-                if area_point is None and "lon" not in row:
-                    p.warnings.append(f"地名「{area.name}」の形がないので地点は{'そのまま' if was else 'なし'}")
-            name = f.get("areaId")
-            if values.get("area_id") and name in lengths and lengths[name] and len(values["area_id"]) > lengths[name]:
-                problems.append(f"地名の管理番号が {lengths[name]} 文字を超える")
+        area_point, unlinked = self._area(row, values, there, p) if "area" in row else (None, "")
+        most = self.there.longest("areaId")
+        if "area" in row and values.get("area_id") and most and len(values["area_id"]) > most:
+            problems.append(f"地名の管理番号が {most} 文字を超える")
         if "lon" in row and "lat" in row:
             lon, lat = row.get("lon"), row.get("lat")
             if (lon is None) != (lat is None):
@@ -766,60 +783,136 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
         elif area_point is not None:
             values["lon"], values["lat"] = area_point
         if unlinked:
-            _note_unlinked(values, base, unlinked, lengths.get(f.get("note")), p)
-        if problems:
-            p.problems = problems
-            continue
-        info = replace(base, **values)
-        if not info.title:
-            p.problems = ["題名が空"]
-            continue
-        if info.time is None:
-            p.problems = ["出来事の日時なし"]
-            continue
-        if info.reliability and reliabilities and _norm(info.reliability) not in reliabilities:
-            p.warnings.append(f"確度「{info.reliability}」は確度の段階（{'・'.join(known.reliabilities)}）になし")
-        if info.kind and kinds and _norm(info.kind) not in kinds:
+            _note_unlinked(values, base, unlinked, self.there.longest("note"), p)
+        return values
+
+    def _texts(self, row: dict, values: dict[str, Any], problems: list[str]) -> None:
+        """The texts of the row, 分類 and 確度 as the classification and the levels write them."""
+        for key, (attr, role) in TEXTS.items():
+            if key not in row:
+                continue
+            text = _value_text(row[key])
+            if key == "kind" and text:
+                text = self.kinds.get(_norm(_kind_text(text)), _kind_text(text))
+            if key == "reliability" and text:
+                text = self.reliabilities.get(_norm(text), text)
+            most = self.there.longest(role)
+            if most and len(text) > most:
+                problems.append(f"{KEY_LABELS[key]}が {most} 文字を超える（{len(text)} 文字）")
+            values[attr] = text
+
+    @staticmethod
+    def _level(row: dict, base: ReferenceInfo, values: dict[str, Any], p: Planned) -> None:
+        """機密区分 and 情報の種類 as one text; the part the row does not say: as it was."""
+        level, kinds = classification.split(base.level)
+        said = row.get("securityCategory") or [] if "securityCategory" in row else [kinds]
+        level = classification.join(values.get("level", level), ",".join(x.strip() for x in said if x.strip()))
+        unknown = classification.current().unknown(level)
+        if unknown:
+            p.warnings.append(unknown)
+        # As it is saved (a name and its code are the same).
+        values["level"] = classification.kept("TBL_REFERENCE_INFO", level) if level else ""
+
+    def _area(self, row: dict, values: dict[str, Any], there: bool, p: Planned) -> tuple[Optional[tuple[float, float]], str]:
+        """The named area of the row as settled: a point inside it, or the text that comes to no area (kept in メモ)."""
+        text = _value_text(row["area"])
+        line = self.lines.get(area_key(text)) if text else None
+        if self.known.areas is None or line is None:
+            values["area_id"] = text
+            return None, ""
+        area = line.area
+        if line.state == NO_AREA or area is None:
+            # 地名なし: by hand, or found nowhere / twice (a warning).
+            p.area_key, p.area_how = line.key, NO_AREA
+            if line.state != NO_AREA:
+                p.warnings.append(line.no_area_warning)
+            return None, text
+        values["area_id"] = area.id
+        p.area_key, p.area = line.key, area
+        p.area_how = line.state if line.state in (LINKED, MADE) else ""
+        if not area.id and line.state != MADE:
+            p.warnings.append(f"地名「{area.name}」には管理番号なし（地点だけ）")
+        point = point_inside(area.rings or [])
+        if point is None and "lon" not in row:
+            p.warnings.append(f"地名「{area.name}」の形がないので地点は{'そのまま' if there else 'なし'}")
+        return point, ""
+
+    def _look_at_words(self, info: ReferenceInfo, p: Planned) -> None:
+        """A 確度 that is no level, a 分類 that is no class: told."""
+        if info.reliability and self.reliabilities and _norm(info.reliability) not in self.reliabilities:
+            p.warnings.append(f"確度「{info.reliability}」は確度の段階（{'・'.join(self.known.reliabilities)}）になし")
+        if info.kind and self.kinds and _norm(info.kind) not in self.kinds:
             p.warnings.append(f"分類「{info.kind}」は分類体系になし")
-        p.title, p.time = info.title, info.time
-        targets = []
-        for link in row.get("links") or []:
-            if not links_on:
-                break
-            t = LinkTarget(link["type"], link["id"].strip(), _value_text(link.get("label")))
-            if (t.type, t.item_id) not in linked.get(info.id, set()) and all((x.type, x.item_id) != (t.type, t.item_id) for x in targets):
-                targets.append(t)
-        if row.get("links") and not links_on:
+
+    def _links(self, row: dict, info: ReferenceInfo, p: Planned) -> list[LinkTarget]:
+        """The links to add: those the info does not have, each once."""
+        links = row.get("links") or []
+        if links and not self.there.links_on:
             p.warnings.append("紐付けは使用不可の設定なので links は飛ばす")
+            return []
+        had = set(self.there.linked.get(info.id, ()))
+        targets = []
+        for link in links:
+            t = LinkTarget(link["type"], link["id"].strip(), _value_text(link.get("label")))
+            if (t.type, t.item_id) not in had:
+                had.add((t.type, t.item_id))
+                targets.append(t)
+        return targets
+
+    @staticmethod
+    def _change(p: Planned, was: ReferenceInfo, info: ReferenceInfo, targets: list[LinkTarget]) -> None:
+        """A row of an info there: what changes."""
+        p.was, p.info, p.links = was, info, targets
+        p.changes = _changes(was, info)
+        if p.area_how == MADE and KEY_LABELS["area"] not in p.changes:
+            # The new area's 管理番号 is given on importing: the area changes even when both are empty now.
+            p.changes.insert(0, KEY_LABELS["area"])
+        p.write = bool(p.changes)
+        if targets:
+            p.changes.append(f"紐付け +{len(targets)}")
+        p.action = UPDATE if p.write or targets else SAME
+
+    def _new(self, p: Planned, info: ReferenceInfo, targets: list[LinkTarget]) -> None:
+        """A row of no info there: a new one; without a 情報ID, one of the same 題名・日時・出典 is it."""
         key = duplicate_key(info)
-        if was is not None:
-            p.was = was
-            p.changes = _changes(was, info)
-            if p.area_how == MADE and KEY_LABELS["area"] not in p.changes:
-                # The new area's 管理番号 is given on importing: the area changes even when both are empty now.
-                p.changes.insert(0, KEY_LABELS["area"])
-            p.write = bool(p.changes)
-            p.links = targets
-            if targets:
-                p.changes.append(f"紐付け +{len(targets)}")
-            p.action = UPDATE if p.write or targets else SAME
-            p.info = info
-            continue
-        other = by_key.get(key)
-        if not info_id and other is not None:
+        other = self.there.by_key.get(key)
+        if not info.id and other is not None:
             p.action, p.was, p.info = DUPLICATE, other, other
-            continue
-        if info_id and other is not None and other.id != info_id:
+            return
+        if other is not None and other.id != info.id:
             p.warnings.append(f"同じ題名・日時・出典の参考情報がある（{other.id}）")
-        if not info_id:
-            info_id = new_id(now)
-            while info_id in made:
-                info_id = new_id(now)
-            info = replace(info, id=info_id)
-        made.add(info_id)
-        by_key.setdefault(key, info)
+        if not info.id:
+            info = replace(info, id=self._new_id())
+        self.made.add(info.id)
+        self.there.by_key.setdefault(key, info)
         p.action, p.info, p.write, p.links = NEW, info, True, targets
         p.changes = [f"紐付け {len(targets)}"] if targets else []
+
+    def _new_id(self) -> str:
+        made = new_id(self.now)
+        while made in self.made:
+            made = new_id(self.now)
+        return made
+
+
+def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFile, known: Optional[Known] = None,
+                token: Optional[str] = None, links_token: Optional[str] = None, now: Optional[float] = None) -> ImportPlan:
+    """What each row of the file would become (nothing written)."""
+    plan = ImportPlan()
+    if not data.usable:
+        return plan
+    known = known or Known()
+    rows = [r if isinstance(r, dict) else {} for r in data.rows]
+    there = _There(client, settings, rows, token, links_token)
+    if not there.links_on and any(_has_links(r) for r in rows):
+        plan.notes.append("紐付けは使用不可の設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）")
+    if known.areas is None and any(_value_text(r.get("area")) for r in rows):
+        plan.notes.append("地名のレイヤーがないので、area は確かめずに管理番号として保存する")
+    lines = area_lines(rows, known)
+    plan.areas = list(lines.values())
+    plan.can_alias = known.can_alias and known.areas is not None
+    planner = _Planner(there, known, lines, data.row_problems, now)
+    plan.rows = [planner.judge(index, row) for index, row in enumerate(rows)]
     return plan
 
 

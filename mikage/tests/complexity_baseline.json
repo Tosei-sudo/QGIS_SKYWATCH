@@ -102,8 +102,6 @@
   "core.plan.sight_data:multipatch_polygons": 34,
   "core.reference_import:_friendly": 38,
   "core.reference_import:apply_import": 44,
-  "core.reference_import:area_lines": 53,
-  "core.reference_import:plan_import": 123,
   "core.request.adoption:match_answers": 105,
   "core.request.approval:settle": 43,
   "core.request.chances:chances_of": 34,
