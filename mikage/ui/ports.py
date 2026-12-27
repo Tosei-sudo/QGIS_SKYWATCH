@@ -339,7 +339,13 @@ class SarSimPort(Protocol):
 class NoticesPort(Protocol):
     """通知 (ui/notices_dock.py)."""
 
+    #: Its tab チケット (ui/ticket_feed.TicketFeed): where a ticket opens, the looks with the dock closed (features/tickets.py).
+    tickets: Any
+
     def add_plan_notice(self, reminder, text: str, now: Optional[float] = None) -> None: ...
+
+    def show_tickets(self) -> None:
+        """The dock in front on its tab チケット."""
 
 
 def _none():
@@ -375,7 +381,10 @@ class AnalysisWebPort(Protocol):
     """統合データ分析（ブラウザ） (features/analysis.py)."""
 
     def open_page(self, view: str = "") -> bool:
-        """The page in the browser (qgis_io/browser_io.py) on one of its screens (`feed`: 新着画像); False when it cannot open."""
+        """
+        The page in the browser (qgis_io/browser_io.py) on one of its screens (`feed`: 新着画像, `tickets/TKT-000123`: a
+        ticket); False when it cannot open.
+        """
 
     def open_builder(self) -> None:
         """設定ファイル作成ツール in the browser, from the same server. Raises OSError when it cannot open."""

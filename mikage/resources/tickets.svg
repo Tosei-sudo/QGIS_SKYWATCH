@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 不具合・要望の連絡: a speech bubble with an exclamation mark over a ticket -->
+  <path d="M3 17.5h26v3.2a2.3 2.3 0 0 0 0 4.6v3.2H3v-3.2a2.3 2.3 0 0 0 0-4.6z" fill="#ecfdf5" stroke="#047857" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M12 22.9h12" stroke="#047857" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M9 2.8h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8.5L12 18.6v-3.8H9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z" fill="#fff" stroke="#c2410c" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M17 5.8v3.6" stroke="#c2410c" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="17" cy="12.2" r="1.2" fill="#c2410c"/>
+</svg>
