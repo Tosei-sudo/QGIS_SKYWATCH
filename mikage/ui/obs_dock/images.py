@@ -739,7 +739,7 @@ class ImagesPart:
         return self.footprints.layer_of(image_id)
 
     def _unlisted(self, book: ObservationBook, moved: bool) -> None:
-        if self.book is not book:
+        if sip.isdeleted(self) or self.book is not book:  # (the plugin stopped before the layers were gone)
             return
         if moved:
             self.list_button.setChecked(False)
