@@ -6,12 +6,29 @@ from __future__ import annotations
 
 from typing import Optional
 
+from qgis.PyQt.QtWidgets import QPushButton, QVBoxLayout
+
 from .. import theme
 from .part import Part
 
 
 class DraftsPart(Part):
     """観測記録ドックの送信待ち."""
+
+    # ---- building
+
+    def build_drafts_button(self, b: QVBoxLayout) -> None:
+        """
+        送信待ち of this store (kept on this computer, core/offline.py): the records not saved and the work kept
+        offline, in the one list of the status bar: sent, opened in the form, or thrown away.
+        """
+        tr = self.tr
+        self.drafts_button = QPushButton()
+        theme.tint(self.drafts_button, "QPushButton { color: #b45309; font-weight: bold; }")
+        self.drafts_button.setToolTip(tr("まだ送っていない記録を一覧で表示（送信・修正・破棄）"))
+        self.drafts_button.clicked.connect(lambda _on=False: self.open_drafts())
+        self.drafts_button.hide()
+        b.addWidget(self.drafts_button)
 
     def waiting_count(self) -> tuple[int, int]:
         """This store's items in 送信待ち: (all of them, the records not saved among them)."""

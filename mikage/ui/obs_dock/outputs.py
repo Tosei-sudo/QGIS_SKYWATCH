@@ -156,7 +156,7 @@ class OutputsPart(Part):
         dock = self.dock
         if dock.read_now() is None:
             return None
-        rows = dock.book.records if dock.view_part.deleted_check.isChecked() else dock.book.living()
+        rows = dock.book.records if dock.manage_part.deleted_check.isChecked() else dock.book.living()
         if not rows:
             dock.say(self.tr("記録なし"))
             return None
@@ -302,7 +302,7 @@ class OutputsPart(Part):
         """「イベントに追加」: the chosen records into an open event (a menu of them)."""
         dock = self.dock
         events = dock.event_linker() if dock.event_linker else None
-        return events.offer(self.chosen_more_button, self.event_items) if events and dock.table_part.selected_records() else None
+        return events.offer(dock.table_part.chosen_more_button, self.event_items) if events and dock.table_part.selected_records() else None
 
     def reference_targets(self, type_: str, records: Optional[list[Observation]] = None) -> list:
         """The chosen records (`observation`), or their things each once (`thing`), as items to link infos to."""
@@ -351,7 +351,7 @@ class OutputsPart(Part):
         if not self.fill_reference_menu(menu):
             delete_later(menu)
             return None
-        anchor = self.chosen_more_button
+        anchor = self.dock.table_part.chosen_more_button
         menu.popup(at if at is not None else anchor.mapToGlobal(QPoint(0, anchor.height())))
         self._reference_menu = menu
         return menu

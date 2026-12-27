@@ -10,8 +10,12 @@ from typing import Any, Optional
 
 from ...core.obs.api import bearing, box_ring, is_box, ring_km2, side_points, get_distance, heading_text, km_text, UNSEEN
 from ...core.shapes import crosses_itself
+from qgis.PyQt.QtWidgets import QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout
 from ...qgis_io.prefs import observations as obs_prefs
 from ..obs_overlay import Mark
+from ..note_assist import NoteAssist
+from ..text_assist_ui import NoteTidy
+from .common import button
 from .part import Part
 
 #: How near (px) a click on the first corner of a polygon being drawn closes it.
@@ -50,6 +54,45 @@ class MapInputPart(Part):
         self.dragging: Optional[tuple] = None
         #: A record (or a thing carried over) turned with the right button (tsudo 2026-12-17): (its key, the heading now).
         self.rotating: Optional[tuple] = None
+
+    # ---- building
+
+    def build_area_form(self, b: QVBoxLayout) -> None:
+        """A 不可範囲."""
+        dock = self.dock
+        tr = self.tr
+        self.area_form = QGroupBox(tr("不可範囲（雲など）"))
+        f = QFormLayout(self.area_form)
+        self.area_range = QLabel()
+        self.area_range.setWordWrap(True)
+        f.addRow(self.area_range)
+        actions = QHBoxLayout()
+        actions.addWidget(button(tr("表示範囲"), tr("地図の表示範囲を範囲に"), self._area_view))
+        self.area_image_button = button(tr("画像の範囲"), tr("画像の範囲全体を範囲に（画像全体が雲のときなど）"), self._area_image)
+        actions.addWidget(self.area_image_button)
+        f.addRow(actions)
+        self.area_note = QLineEdit()
+        # Why (雲・霞…, `observationVocabulary.unseenReasons`; another may be typed).
+        self.area_reason = QComboBox()
+        self.area_reason.setEditable(True)
+        self.area_reason.setToolTip(tr("不可の理由（一覧にないものは入力）"))
+        f.addRow(tr("理由"), self.area_reason)
+        # 文章の手伝い (`textAssist`): 「整える」 beside the field, the proposal under it (tsudo 2026-11-19).
+        self.area_note_tidy = NoteTidy(self.area_note, dock.context.text_assist, dock.context.glossary, lambda: "", lambda: "", dock)
+        f.addRow(tr("備考"), self.area_note_tidy.row())
+        # 備考の単語集 (`glossary`): suggestions while typing, and the other spellings found (tsudo 2026-11-17).
+        self.area_note_assist = NoteAssist(self.area_note, dock.context.glossary, lambda: "", dock, dock.note_words)
+        f.addRow(self.area_note_assist.notice)
+        f.addRow(self.area_note_tidy.panel)
+        actions = QHBoxLayout()
+        self.area_submit_button = button(tr("不可範囲を記録（Enter）"), "", self.submit_area)
+        actions.addWidget(self.area_submit_button)
+        actions.addWidget(button(tr("取消（Esc）"), "", lambda: dock.modes_part.set_area_mode(False)))
+        f.addRow(actions)
+        self.area_note.returnPressed.connect(self.submit_area)
+        self.area_reason.lineEdit().returnPressed.connect(self.submit_area)
+        self.area_form.hide()
+        b.addWidget(self.area_form)
 
     def map_clicked(self, lon: float, lat: float, mark: Optional[Mark]) -> None:
         """A click on the map while recording (or making an area)."""
@@ -389,12 +432,12 @@ class MapInputPart(Part):
         self.render_area_range()
         self.area_reason.setFocus()
 
-    def area_view(self) -> None:
+    def _area_view(self) -> None:
         self.area_points = []
         self._set_area_ring(box_ring(self.dock.images_part.map_box()))
         self.dock.overlay_part.draw()
 
-    def area_image(self) -> None:
+    def _area_image(self) -> None:
         dock = self.dock
         image = dock.book.current if dock.book else None
         if image is not None and image.box:

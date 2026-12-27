@@ -164,7 +164,8 @@ class InViewPart(Part):
 
     def set_list_in_view(self, on: bool) -> None:
         """「一覧は地図の表示範囲の記録だけ」 turned on or off (kept for next time, per PC)."""
+        dock = self.dock
         obs_prefs.set_list_in_view(on)
-        if self.in_view_check.isChecked() != on:
-            self.in_view_check.setChecked(on)
-        self.dock.view_part.render()
+        if dock.manage_part.in_view_check.isChecked() != on:
+            dock.manage_part.in_view_check.setChecked(on)
+        dock.view_part.render()

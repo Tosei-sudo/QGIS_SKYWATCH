@@ -19,14 +19,42 @@ from typing import Any, Callable, Optional
 
 from ...core import buildings as bl
 from ...core.obs.api import NO_BUILDING, RecordQuery
+from qgis.PyQt.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QMenu, QToolButton, QWidget
 from ...qgis_io.tasks import run_task
+from ..docks import plain_label
+from ..list_views import MenuToolButton
 from .part import Part
 
 
 class BuildingPart(Part):
     """観測記録ドックの「建物」."""
 
-    def init_building(self) -> None:
+    # ---- building
+
+    def build_building_row(self, fd: QFormLayout) -> None:
+        """建物 (建物台帳 段階 2, 2026-11-29): the building the record is at."""
+        tr = self.tr
+        self._init_building()
+        self.building_label = QLabel(tr("建物"))
+        self.building_row = QWidget()
+        building_line = QHBoxLayout(self.building_row)
+        building_line.setContentsMargins(0, 0, 0, 0)
+        self.building_text = plain_label(QLabel())
+        self.building_text.setWordWrap(True)
+        self.building_button = MenuToolButton()
+        self.building_button.setText(tr("選択"))
+        self.building_button.setToolTip(tr("近くの建物から選択・解除（格納庫の前の機体など）"))
+        self.building_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.building_menu = QMenu(self.building_button)
+        self.building_menu.aboutToShow.connect(self._fill_building_menu)
+        self.building_button.setMenu(self.building_menu)
+        building_line.addWidget(self.building_text, 1)
+        building_line.addWidget(self.building_button)
+        fd.addRow(self.building_label, self.building_row)
+        self.building_label.hide()
+        self.building_row.hide()
+
+    def _init_building(self) -> None:
         #: The building said in the form: None not said (as the record has it / carries it over), "" taken off, else its id.
         self._building: Optional[str] = None
         #: The building the record has (a record changed) or carries over (継続), as the form opened.
@@ -115,7 +143,7 @@ class BuildingPart(Part):
                                               "「選択」で近く（{m:g} m 以内）の建物に変更・解除").format(m=bl.NEAR_M))
         self.dock.form_part.render_form_tabs()
 
-    def fill_building_menu(self) -> None:
+    def _fill_building_menu(self) -> None:
         menu = self.building_menu
         menu.clear()
         now = self.building_now()

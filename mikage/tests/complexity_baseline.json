@@ -223,7 +223,6 @@
   "ui.enhance_dock:EnhanceDock.__init__": 231,
   "ui.exercise_authoring:ExerciseEditor.__init__": 242,
   "ui.imaging_plan_dock:ImagingPlanDock._build": 336,
-  "ui.observation_dock:ObservationDock._build": 929,
   "ui.request_form:RequestForm._build": 356,
   "ui.sight_dock:SightDock._build": 261,
   "ui.taxonomy_dock:TaxonomyDock._build": 210,

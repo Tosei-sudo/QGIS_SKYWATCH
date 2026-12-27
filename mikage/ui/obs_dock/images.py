@@ -10,7 +10,10 @@ from typing import Optional, Sequence
 from qgis.core import QgsLayerTree, QgsMapLayerType, QgsProject, QgsRasterLayer, QgsRectangle
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QTimer
-from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.PyQt.QtWidgets import (
+    QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QSizePolicy,
+    QToolButton, QVBoxLayout, QWidget,
+)
 
 try:  # Qt6
     from qgis.PyQt.QtGui import QAction
@@ -30,7 +33,11 @@ from ...qgis_io.obs_images import (
 )
 from ...qgis_io.tasks import run_task
 from ..docks import plain_tip
-from .common import _ms_of
+from .common import _ms_of, button, completer
+from ..elided_combo import ElidedCombo
+from ..emphasis import LIGHT, emphasize
+from ..list_views import MenuToolButton
+from ..time_edit import ZoneTimeEdit
 from .part import Part
 
 
@@ -52,6 +59,124 @@ class ImagesPart(Part):
         self.lineup_timer = QTimer(self.dock)
         self.lineup_timer.setSingleShot(True)
         self.lineup_timer.timeout.connect(self.follow_lineups)
+
+    # ---- building
+
+    def build_image_row(self, b: QVBoxLayout) -> None:
+        """◀ the image ▶ and 「画像 ▾」."""
+        tr = self.tr
+        # The image: ◀ ▶ through them, and what is done less often with it under 「画像 ▾」 (tsudo 2026-12-01: the buttons
+        # grew with what can be recorded; spread over tabs and menus, the screen stays plain).
+        row = QHBoxLayout()
+        self.prev_button = button("◀", tr("前の画像（撮像日時の順、PageUp）"), lambda: self.step(-1))
+        # As wide as the dock lets it be, a long image ID shortened in the middle (tsudo 2026-11-25), whole in the list.
+        # At least 16 characters: with 24 the row was wider than the dock at its usual width (440 px), which scrolled sideways.
+        self.image_select = ElidedCombo(16)
+        self.image_select.setToolTip(tr("画像"))
+        self.image_select.activated.connect(self._image_chosen)
+        self.next_button = button("▶", tr("次の画像（撮像日時の順、PageDown）"), lambda: self.step(1))
+        # The much used (ui/emphasis.py): going through the images, both ways.
+        emphasize(self.prev_button, LIGHT)
+        emphasize(self.next_button, LIGHT)
+        # ◀ ▶ as narrow as their marks: the room is the image's (Qt's buttons are at least 80 pixels wide).
+        for w in (self.prev_button, self.next_button):
+            w.setFixedWidth(max(32, w.fontMetrics().horizontalAdvance(w.text()) + 20))
+        self._build_image_menu()
+        for w in (self.prev_button, self.image_select, self.next_button, self.image_menu_button):
+            row.addWidget(w)
+        row.setStretchFactor(self.image_select, 1)
+        b.addLayout(row)
+
+    def _build_image_menu(self) -> None:
+        """「画像 ▾」."""
+        tr = self.tr
+        self.image_menu_button = MenuToolButton()
+        self.image_menu_button.setText(tr("画像"))
+        self.image_menu_button.setToolTip(tr("ファイルのない画像の追加・イベントに追加・地図の表示"))
+        self.image_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.image_menu = QMenu(self.image_menu_button)
+        self.image_menu.setToolTipsVisible(True)
+        self.image_menu_button.setMenu(self.image_menu)
+        self.list_button = self.image_menu.addAction(tr("ファイルのない画像を一覧に追加…"))
+        self.list_button.setToolTip(tr("ファイルのない画像を一覧に追加（画像 ID と撮像日時で指定）"))
+        self.list_button.setCheckable(True)
+        self.list_button.toggled.connect(self._toggle_list_form)
+        self.image_event_button = self.image_menu.addAction(tr("この画像をイベントに追加…"))
+        self.image_event_button.setToolTip(tr("この画像を対応中のイベント（地震対応など）に追加"))
+        self.image_event_button.triggered.connect(lambda _on=False: self.dock.outputs_part.add_image_to_event())
+        self.image_event_button.setVisible(False)
+        self.image_menu.addSeparator()
+        self.dock.overlay_part.build_menu(self.image_menu)
+
+    def build_list_form(self, b: QVBoxLayout) -> None:
+        """An image without its file."""
+        tr = self.tr
+        self.list_form = QGroupBox(tr("ファイルなしの画像"))
+        f = QFormLayout(self.list_form)
+        self.list_id = QLineEdit()
+        self.list_id.setPlaceholderText(tr("例: 外部システムの画像番号"))
+        self.recorded_model = completer(self.dock, self.list_id)
+        self.list_name = QLineEdit()
+        self.list_name.setPlaceholderText(tr("空欄で画像 ID"))
+        # Times in the person's zone (日本時間・UTC, ui/time_edit.py).
+        self.list_time = ZoneTimeEdit()
+        self.list_time.setCalendarPopup(True)
+        self.list_time_known = QCheckBox(tr("撮像日時あり"))
+        self.list_box = QCheckBox(tr("範囲: 地図の表示範囲"))
+        self.list_box.setToolTip(tr("継続候補（白抜きの印）を地図の表示範囲内に限定"))
+        f.addRow(tr("画像 ID"), self.list_id)
+        f.addRow(tr("名前"), self.list_name)
+        times = QHBoxLayout()
+        times.addWidget(self.list_time_known)
+        times.addWidget(self.list_time, 1)
+        f.addRow(tr("撮像日時"), times)
+        f.addRow(self.list_box)
+        note = QLabel(tr("ファイルなしで、背景地図や他の画像の上に記録。地図の枠のレイヤーを削除すると、一覧から除外（記録は残る）"))
+        note.setWordWrap(True)
+        f.addRow(note)
+        actions = QHBoxLayout()
+        actions.addWidget(button(tr("追加"), "", self._list_from_form))
+        self.unlist_button = button(tr("一覧から除外"), tr("この画像を一覧から除外（記録は残る）"),
+                                    self.unlist)
+        actions.addWidget(self.unlist_button)
+        actions.addWidget(button(tr("取消"), "", lambda: self.list_button.setChecked(False)))
+        f.addRow(actions)
+        self.list_id.returnPressed.connect(self._list_from_form)
+        self.list_form.hide()
+        b.addWidget(self.list_form)
+
+    def build_missing_rows(self, b: QVBoxLayout) -> None:
+        """The time and the satellite of an image that does not say them."""
+        tr = self.tr
+        # The time of an image that does not say.
+        self.time_row = QWidget()
+        t = QHBoxLayout(self.time_row)
+        t.setContentsMargins(0, 0, 0, 0)
+        t.addWidget(QLabel(tr("撮像日時なし")))
+        self.time_input = ZoneTimeEdit()
+        self.time_input.setCalendarPopup(True)
+        t.addWidget(self.time_input, 1)
+        t.addWidget(button(tr("入力"), "", self.set_image_time))
+        self.time_row.hide()
+        b.addWidget(self.time_row)
+
+        # 衛星名 of an image that does not say (tsudo 2026-11-20: images outside the catalog).
+        self.satellite_row = QWidget()
+        t = QHBoxLayout(self.satellite_row)
+        t.setContentsMargins(0, 0, 0, 0)
+        t.addWidget(QLabel(tr("衛星名なし")))
+        self.satellite_input = QComboBox()
+        self.satellite_input.setEditable(True)
+        self.satellite_input.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.satellite_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.satellite_input.setToolTip(tr("この画像を撮った衛星（センサー）を選択か入力。"
+                                           "衛星名が空の、この画像の記録と不可範囲にも入力"))
+        self.satellite_input.lineEdit().setPlaceholderText(tr("例: WV03"))
+        self.satellite_input.lineEdit().returnPressed.connect(self.set_image_satellite)
+        t.addWidget(self.satellite_input, 1)
+        t.addWidget(button(tr("入力"), "", self.set_image_satellite))
+        self.satellite_row.hide()
+        b.addWidget(self.satellite_row)
 
     def refresh_images(self, changed_only: bool = False) -> None:
         """
@@ -690,7 +815,7 @@ class ImagesPart(Part):
             return False
         return self.went()
 
-    def image_chosen(self, index: int) -> None:
+    def _image_chosen(self, index: int) -> None:
         dock = self.dock
         if dock.book and 0 <= index < len(dock.book.images):
             if dock.book.current is not None and dock.book.images[index].id == dock.book.current.id:
@@ -699,7 +824,7 @@ class ImagesPart(Part):
             if self.went():
                 self.show_image_area(dock.book.current)
 
-    def toggle_list_form(self, on: bool) -> None:
+    def _toggle_list_form(self, on: bool) -> None:
         dock = self.dock
         self.list_form.setVisible(on)
         if not on:
@@ -716,7 +841,7 @@ class ImagesPart(Part):
             self.recorded_model.setStringList([i.id for i in dock.book.recorded_images()])
         self.list_id.setFocus()
 
-    def list_from_form(self) -> None:
+    def _list_from_form(self) -> None:
         dock = self.dock
         if dock.book is None:
             return
@@ -782,13 +907,14 @@ class ImagesPart(Part):
         return self.footprints.layer_of(image_id)
 
     def _unlisted(self, book: ObservationBook, moved: bool) -> None:
-        if sip.isdeleted(self.dock) or self.dock.book is not book:  # (the plugin stopped before the layers were gone)
+        dock = self.dock
+        if sip.isdeleted(dock) or dock.book is not book:  # (the plugin stopped before the layers were gone)
             return
         if moved:
             self.list_button.setChecked(False)
             self.went()
         else:
-            self.dock.view_part.render()
+            dock.view_part.render()
 
     def set_image_time(self) -> None:
         dock = self.dock

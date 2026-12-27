@@ -9,7 +9,10 @@ from dataclasses import asdict
 from typing import Any, Callable, Optional
 
 from qgis.PyQt.QtCore import QEvent, Qt
-from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QToolButton, QWidget
+from qgis.PyQt.QtWidgets import (
+    QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QTabWidget, QToolButton, QVBoxLayout,
+    QWidget,
+)
 
 from .. import theme
 from ...core import classification, time_display
@@ -20,12 +23,20 @@ from ...core.obs.api import (
 )
 from ...core.util import read_number
 from ...qgis_io.prefs import observations as obs_prefs
-from ..docks import plain_tip, settle_layouts
+from ..docks import plain_label, plain_tip, settle_layouts
 from ..flow_layout import FlowLayout
-from ..form_section import KIND_HUE, Hue
-from ..kind_levels import chip_button, kind_level_rows
+from ..form_section import ACTIVITY_HUE, FormSection, Hue, KIND_HUE
+from ..kind_levels import KindLevels, chip_button, kind_level_rows
 from ..pick_list import PickItem, PickList
-from .activity_rows import ACTIVITY_KEYS
+from .activity_rows import ACTIVITY_KEYS, ActivityRows
+from ..emphasis import LIGHT, emphasize
+from ..fit import close_hidden_rows
+from ..level_fields import LevelFields
+from ..list_views import MenuToolButton
+from ..note_assist import NoteAssist
+from ..text_assist_ui import NoteFields, NoteTidy
+from .common import button, completer
+from .thing_removal import TIP as THING_REMOVAL_TIP
 from .part import Part
 
 
@@ -68,6 +79,283 @@ class FormPart(Part):
         self.size_offered: list = []
         #: What 「地図で測る」 measured for the open form (drawn until it closes).
         self.form_measure = None
+
+    # ---- building
+
+    def build_form(self) -> None:
+        """
+        The record's form: 「基本」 is all a record needs (Enter saves it from there); 「詳細」 and 「可動部」 hold what is
+        recorded more deeply (tsudo 2026-12-01). It opens on 「基本」; a tab's name counts what is filled in it.
+        """
+        dock = self.dock
+        tr = self.tr
+        self.form = QGroupBox()
+        form_box = QVBoxLayout(self.form)
+        self.form_tabs = QTabWidget()
+        self.form_tabs.setObjectName("obsFormTabs")
+        self.form_tabs.setDocumentMode(True)
+        self.basic_page = QWidget()
+        f = QFormLayout(self.basic_page)
+        f.setContentsMargins(0, 6, 0, 0)
+        self.detail_page = QWidget()
+        fd = QFormLayout(self.detail_page)
+        fd.setContentsMargins(0, 6, 0, 0)
+        self.parts_page = QWidget()
+        fp = QVBoxLayout(self.parts_page)
+        fp.setContentsMargins(0, 6, 0, 0)
+        self.form_tabs.addTab(self.basic_page, tr("基本"))
+        self.form_tabs.addTab(self.detail_page, tr("詳細"))
+        self.form_tabs.addTab(self.parts_page, tr("可動部"))
+        form_box.addWidget(self.form_tabs)
+        self._build_thing(f)
+        self._build_kind(f)
+        dock.movable_part.build_parts_editor(fp)
+        self._build_quantity(fd)
+        dock.building_part.build_building_row(fd)
+        dock.organization_part.build_record_organization(fd)
+        self._build_measures(fd)
+        self._build_note(f)
+        self._build_levels(fd)
+        self._build_buttons(form_box)
+        # The rows shown only sometimes (建物, 組織, 長さ・幅・向き, 備考's proposals, 出どころ…) leave no blank while hidden
+        # (Qt 5 kept 6 px for each: 42 px above 備考 for a point, 2026-11-30).
+        for rows in (f, fd, self.kind_section.rows, self.activity_section.rows):
+            close_hidden_rows(rows)
+        for edit in (self.object_input, self.kind_input, self.activity_input, self.quantity_input, self.length_input, self.width_input,
+                     self.heading_input, self.note_input):
+            edit.returnPressed.connect(lambda: self.submit(True))
+        # Below the list (added after it): the record chosen there opens under it.
+        self.form.hide()
+
+    def _build_thing(self, f: QFormLayout) -> None:
+        """「対象物」, what is said of the name typed, and the candidates."""
+        tr = self.tr
+        self.object_label = QLabel(tr("対象物"))
+        self.object_input = QLineEdit()
+        self.object_input.setPlaceholderText(tr("空欄で新規"))
+        self.objects_model = completer(self.dock, self.object_input)
+        self.object_input.textEdited.connect(lambda _t: self.object_typed())
+        self.object_input.editingFinished.connect(self.object_typed)
+        f.addRow(self.object_label, self.object_input)
+        # An other name of a known individual typed: said, with a button for its own name (one click, never by itself).
+        self.member_hint = QWidget()
+        hint = QHBoxLayout(self.member_hint)
+        hint.setContentsMargins(0, 0, 0, 0)
+        self.member_hint_label = plain_label(QLabel())
+        self.member_hint_label.setWordWrap(True)
+        hint.addWidget(self.member_hint_label, 1)
+        self.member_hint_button = button("", "", self.use_member_name)
+        hint.addWidget(self.member_hint_button)
+        self.member_hint.hide()
+        f.addRow(self.member_hint)
+        self.dock.one_thing_part.build_thing_hint(f)
+        self.candidates_box = QWidget()
+        self.candidates_layout = FlowLayout(self.candidates_box)
+        f.addRow(self.candidates_box)
+        # 長さからの候補 (tsudo 2026-12-02): a new record's classes and individuals by the length measured (form.py).
+        self.size_box = QWidget()
+        self.size_box.setObjectName("obsSizeCandidates")
+        self.size_layout = FlowLayout(self.size_box)
+        f.addRow(self.size_box)
+        self.size_box.hide()
+
+    def _build_kind(self, f: QFormLayout) -> None:
+        """分類, 活動 and 確度."""
+        dock = self.dock
+        tr = self.tr
+        self.kind_input = QLineEdit()
+        self.kind_input.setPlaceholderText("船舶 > 支援船 > 〇〇級")
+        self.kinds_model = completer(dock, self.kind_input)
+        self.kind_input.textEdited.connect(lambda _t: self.kind_changed())
+        # 「候補」 after it and the row of the candidates under it (候補の種別, 2026-12-10; ui/obs_dock/kind_candidates.py).
+        # The kind and the activity each in a strip of their colour, the field first and its buttons under it (tsudo
+        # 2026-12-25: 「どこが活動の選択で分類がどこかわかりにくくなった」; ui/form_section.py).
+        self.kind_section = FormSection(tr("分類"), KIND_HUE)
+        self.activity_section = FormSection(tr("活動"), ACTIVITY_HUE)
+        dock.kind_candidates_part.init_kind_candidates(self.kind_section)
+        # One row per level (大分類, 種別, 級…), each with its choices and the chosen one pressed.
+        self.kind_path_box = QWidget()
+        self.kind_path_layout = QVBoxLayout(self.kind_path_box)
+        self.kind_path_layout.setContentsMargins(0, 0, 0, 0)
+        self.kind_levels = KindLevels(hue=KIND_HUE)
+        # The individuals' row (form.py) counted in the captions' width: the buttons stay where they are when it comes.
+        self.kind_levels.more_captions = ("個体",)
+        self.kind_levels.chosen.connect(self.choose_kind)
+        dock.kind_candidates_part.wire_kind_candidates()
+        self.kind_path_layout.addWidget(self.kind_levels)
+        # 「組織」 above 大分類 (組織で絞る, 2026-12-02; ui/obs_dock/organization.py).
+        dock.organization_part.init_org_filter()
+        self.kind_section.add(self.kind_path_box)
+        self.specs_label = plain_label(QLabel())
+        self.specs_label.setWordWrap(True)
+        self.kind_section.add(self.specs_label)
+        f.addRow(self.kind_section)
+        # The activities by heading (ui/obs_dock/activity_rows.py).
+        self.chips_box = ActivityRows(lambda word: (self.put_activity(word), self.settle_held()), hue=ACTIVITY_HUE)
+        self.activity_input = QLineEdit()
+        self.activities_model = completer(dock, self.activity_input)
+        self.activity_input.textEdited.connect(lambda _t: self._render_chips())
+        self.activity_section.set_field(self.activity_input)
+        self.activity_section.add(self.chips_box)
+        f.addRow(self.activity_section)
+        self.confidence_select = QComboBox()
+        self.confidence_select.currentIndexChanged.connect(lambda _i: self._render_confidence())
+        f.addRow(tr("確度"), self.confidence_select)
+
+    def _build_quantity(self, fd: QFormLayout) -> None:
+        """数量 (tsudo 2026-11-24): how many things of the kind this one record stands for (a group not placed one by one)."""
+        tr = self.tr
+        self.quantity_input = QLineEdit()
+        self.quantity_input.setPlaceholderText("1")
+        self.quantity_input.setMaximumWidth(self.dock.fontMetrics().horizontalAdvance("0") * 9)
+        self.quantity_input.setToolTip(tr("この記録 1 件が表す対象物の数（空欄は 1）\n"
+                                          "同じ種別がまとまって並ぶとき（駐車場の車両 30 台など）に、1 つずつ置かずに 1 件で記録"))
+        self.quantity_input.textEdited.connect(lambda _t: self.render_form_tabs())
+        self.quantity_label = QLabel(tr("数量"))
+        self.quantity_hint = QLabel(tr("空欄は 1。まとめて 1 件で記録するときの数"))
+        theme.tint(self.quantity_hint, "color: #6b7280;")
+        # Wrapped: one line of it made the form (and the dock) wider than a narrow dock, its right edge cut off.
+        self.quantity_hint.setWordWrap(True)
+        self.quantity_row = QWidget()
+        quantity_line = QHBoxLayout(self.quantity_row)
+        quantity_line.setContentsMargins(0, 0, 0, 0)
+        quantity_line.addWidget(self.quantity_input)
+        quantity_line.addWidget(self.quantity_hint, 1)
+        fd.addRow(self.quantity_label, self.quantity_row)
+
+    def _build_measures(self, fd: QFormLayout) -> None:
+        """長さ, 幅 and 向き, typed or measured on the map."""
+        tr = self.tr
+        self.length_input = QLineEdit()
+        self.length_input.textEdited.connect(lambda _t: (self.render_measure(), self.render_candidates(), self.render_form_tabs()))
+        self.heading_input = QLineEdit()
+        self.heading_input.setToolTip(tr("北から時計回り、後端→前端"))
+        self.heading_input.textEdited.connect(lambda _t: (self.render_candidates(), self.render_form_tabs()))
+        self.width_input = QLineEdit()
+        self.width_input.setToolTip(tr("側面から側面まで（向きに直角）"))
+        self.width_input.textEdited.connect(lambda _t: (self.render_measure(), self.render_size_candidates(), self.render_form_tabs()))
+        self.length_label = QLabel(tr("長さ（m）"))
+        self.heading_label = QLabel(tr("向き（°）"))
+        self.width_label = QLabel(tr("幅（m）"))
+        fd.addRow(self.length_label, self.length_input)
+        fd.addRow(self.width_label, self.width_input)
+        fd.addRow(self.heading_label, self.heading_input)
+        # The length and width against the class's 全長・全幅 (_render_measure).
+        self.size_note = plain_label(QLabel())
+        self.size_note.setWordWrap(True)
+        fd.addRow(self.size_note)
+        # 「地図で測る」 (tsudo 2026-12-02): a thing carried over (or a record) measured on the map, the form staying open.
+        self.measure_button = QToolButton()
+        self.measure_button.setText(tr("地図で測る"))
+        self.measure_button.setToolTip(tr("地図で後端 → 前端 → 側面をクリックして、長さ・幅・向きを入力（M）\n"
+                                          "点数はドックの点数（1 点のときは 3 点）。▼ で点数を選択\n記録の位置は測った中心に移る"))
+        self.measure_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.measure_button.clicked.connect(lambda _on=False: self.dock.map_input_part.measure_form())
+        measure_menu = QMenu(self.measure_button)
+        for n, label in ((2, tr("2 点（長さ・向き）")), (3, tr("3 点（＋片側面）")), (4, tr("4 点（＋両側面）"))):
+            measure_menu.addAction(label, lambda n=n: self.dock.map_input_part.measure_form(n))
+        self.measure_button.setMenu(measure_menu)
+        self.measure_hint = plain_label(QLabel(tr("2〜4 点の記録では地図から入る。手でも入力可能")))
+        self.measure_hint.setWordWrap(True)
+        theme.tint(self.measure_hint, "color: #6b7280;")
+        measure_line = QHBoxLayout()
+        measure_line.setContentsMargins(0, 0, 0, 0)
+        measure_line.addWidget(self.measure_button)
+        measure_line.addWidget(self.measure_hint, 1)
+        fd.addRow(measure_line)
+
+    def _build_note(self, f: QFormLayout) -> None:
+        """備考 and its help."""
+        dock = self.dock
+        tr = self.tr
+        self.note_input = QLineEdit()
+        self.note_tidy = NoteTidy(self.note_input, dock.context.text_assist, dock.context.glossary, self.kind_input.text,
+                                  lambda: (path_of(self.kind_input.text()) or [""])[0], dock)
+        # 項目の提案 (`textAssist.tasks.noteFields`): the fields read from the 備考, for those still empty (tsudo 2026-11-19).
+        self.note_fields = NoteFields(self.note_input, dock.context.text_assist, dock.table_part, dock)
+        f.addRow(tr("備考"), self.note_tidy.row(self.note_fields.button))
+        # The classification's individuals and their other names are offered too (never pointed out as other spellings).
+        self.note_assist = NoteAssist(self.note_input, dock.context.glossary, lambda: (path_of(self.kind_input.text()) or [""])[0], dock,
+                                      dock.note_words)
+        f.addRow(self.note_assist.notice)
+        f.addRow(self.note_tidy.panel)
+        f.addRow(self.note_fields.panel)
+
+    def _build_levels(self, fd: QFormLayout) -> None:
+        """機密区分, 情報の種類 and 出どころ."""
+        tr = self.tr
+        # 機密区分 (tsudo 2026-12-23「観測記録にも」, 2026-12-24「詳細の方に」): its image's, to be raised (ui/obs_dock/form.py _fill_level).
+        self.level_label = QLabel(tr("機密区分"))
+        self.level_fields = LevelFields(self.dock, tr("画像の区分を自動で付ける。画像と表の区分より下は選択不可"))
+        self.level_select = self.level_fields.select
+        self.level_select.setObjectName("obsLevel")
+        self.level_fields.changed.connect(self.render_form_tabs)
+        fd.addRow(self.level_label, self.level_select)
+        # Its kinds of information (tsudo 2026-12-24「レベルと、営業情報・技術情報・特許の組み合わせ」).
+        self.category_label = QLabel(tr("情報の種類"))
+        fd.addRow(self.category_label, self.level_fields.checks)
+        for w in (self.level_label, self.level_select, self.category_label, self.level_fields.checks):
+            w.hide()
+        # 出どころ (2026-11-27): the AI result a record was made from (SOURCE, AI_LAYER…), shown, never typed.
+        self.origin_label = QLabel(tr("出どころ"))
+        self.origin_text = plain_label(QLabel())
+        self.origin_text.setWordWrap(True)
+        self.origin_text.setToolTip(tr("この記録を作った AI の結果（記録を直しても変わらない）"))
+        fd.addRow(self.origin_label, self.origin_text)
+
+    def _build_buttons(self, form_box: QVBoxLayout) -> None:
+        """What cannot be read, and 「記録」「消失」「不可」…."""
+        tr = self.tr
+        # What cannot be read (a number, a part's value): said under the tabs, whichever is open.
+        self.measure_note = plain_label(QLabel())
+        self.measure_note.setWordWrap(True)
+        theme.tint(self.measure_note, "color: #b91c1c;")
+        self.measure_note.hide()
+        form_box.addWidget(self.measure_note)
+        actions = QHBoxLayout()
+        self.submit_button = button(tr("記録（Enter）"), "", lambda: self.submit(True))
+        self.absent_button = button(tr("消失"), tr("この画像での消失（見当たらず）を記録"), lambda: self.submit(False))
+        # 「不可」 (tsudo 2026-11-19): could not be seen in this image (a cloud, a shadow…); ▼ picks why.
+        self.unseen_button = QToolButton()
+        self.unseen_button.setText(tr("不可"))
+        self.unseen_button.setToolTip(tr("雲や影で、この画像では判読不可のこと（不可）を記録。消失にはしない\n▼ で理由を選択"))
+        self.unseen_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.unseen_menu = QMenu(self.unseen_button)
+        self.unseen_button.setMenu(self.unseen_menu)
+        self.unseen_button.clicked.connect(lambda _on=False: self.submit(False, unseen=self._unseen_reason()))
+        # The much used (ui/emphasis.py): 「記録」 every time, 「消失」「不可」 often; 「削除」 plain.
+        emphasize(self.submit_button)
+        emphasize(self.absent_button, LIGHT)
+        emphasize(self.unseen_button, LIGHT)
+        # Less often (a record changed): 「その他 ▾」.
+        self.form_more_button = MenuToolButton()
+        self.form_more_button.setText(tr("その他"))
+        self.form_more_button.setToolTip(tr("この記録の削除・対象物ごと削除・通報"))
+        self.form_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.form_more_menu = QMenu(self.form_more_button)
+        self.form_more_menu.setToolTipsVisible(True)
+        self.form_more_button.setMenu(self.form_more_menu)
+        self.delete_button = self.form_more_menu.addAction(tr("この記録を削除"))
+        self.delete_button.setToolTip(tr("この記録を削除（「管理 ▸ 削除済みも表示」で復元可能）"))
+        self.delete_button.triggered.connect(lambda _on=False: self._delete_pending())
+        # 対象物ごと削除 (tsudo 2026-12-16): a thing recorded by mistake, with its records on the other images (not 消失).
+        self.remove_thing_button = self.form_more_menu.addAction(tr("対象物ごと削除…"))
+        self.remove_thing_button.setToolTip(tr(THING_REMOVAL_TIP))
+        self.remove_thing_button.triggered.connect(lambda _on=False: self.dock.thing_removal_part.remove_form_thing())
+        self.alert_button = self.form_more_menu.addAction(tr("この記録を通報文に追加"))
+        self.alert_button.setToolTip(tr("この記録を通報文に追加（通報の条件に合わなくても）"))
+        self.alert_button.triggered.connect(
+            lambda _on=False: self.dock.outputs_part.add_to_alerts([self.pending[2]]) if self.pending and self.pending[2] else None)
+        for w in (self.submit_button, self.absent_button, self.unseen_button, button(tr("取消（Esc）"), "", self.close_form),
+                  self.form_more_button):
+            actions.addWidget(w)
+        actions.setStretchFactor(self.submit_button, 1)
+        form_box.addLayout(actions)
+
+    def watch(self, b: QVBoxLayout) -> None:
+        """The layout the form opens in, whose room keeps the form where it opened (_hold_form), once all of it is there."""
+        self.work_layout = b
+        self.form.installEventFilter(self)
 
     def open_form(self, lon: float, lat: float, editing: Optional[Observation] = None, source: Optional[Observation] = None,
                   measured: Optional[tuple] = None, found: Optional[Any] = None) -> None:
@@ -183,7 +471,7 @@ class FormPart(Part):
         typed = self.object_input.text().strip()
         self.render_member_hint(typed, one_thing_part.member_typed(typed))
         one_thing_part.render_thing_hint()
-        self.render_chips()
+        self._render_chips()
         self.render_kind_path()
         self.render_candidates()
         dock.overlay_part.draw()
@@ -350,7 +638,7 @@ class FormPart(Part):
                           candidates=dock.kind_candidates_part.candidates_said(),
                           level=self.level_value(), apart=dock.one_thing_part.apart_said())
 
-    def unseen_reason(self) -> str:
+    def _unseen_reason(self) -> str:
         """Why the thing in the form could not be seen: the 不可範囲's reason where it is, else the first offered."""
         dock = self.dock
         if dock.book is None or self.pending is None:
@@ -524,14 +812,14 @@ class FormPart(Part):
             edit.setText(text)
             if text:
                 edit.setVisible(True)
-        self.render_chips()
+        self._render_chips()
         self.render_kind_path()
         kept = dock.book.draft(self.draft_id) if self.draft_id else None
         if kept is not None and kept.values == asdict(values):
             # Kept in 「保存できなかった観測記録」 as typed: closed unchanged, nothing asked (tsudo 2026-11-28).
             self.filled = self.form_values()
 
-    def delete_pending(self) -> None:
+    def _delete_pending(self) -> None:
         if self.pending is None or self.pending[2] is None:
             return
         record = self.pending[2]
@@ -561,7 +849,7 @@ class FormPart(Part):
         if at and value and value not in dock.book.activity_words(kind):
             self.activity_input.clear()
 
-    def render_chips(self) -> None:
+    def _render_chips(self) -> None:
         dock = self.dock
         rows = []
         if dock.book is not None:
@@ -583,7 +871,7 @@ class FormPart(Part):
 
     def put_activity(self, word: str) -> None:
         self.activity_input.setText(word)
-        self.render_chips()
+        self._render_chips()
 
     def activity_words(self) -> list[str]:
         """The activities offered for the form's kind (its buttons)."""
@@ -604,7 +892,7 @@ class FormPart(Part):
         if dock.book is not None and self.pending is not None and self.pending[2] is None and self.pending[3] is None:
             dock.book.remember(kind=self.kind_input.text())
         self._fit_activity()
-        self.render_chips()
+        self._render_chips()
         self.render_kind_path()
         self.render_candidates()
         dock.one_thing_part.render_thing_hint()
@@ -696,14 +984,15 @@ class FormPart(Part):
 
     def set_kind_buttons(self, on: bool) -> None:
         """「分類の選択肢が多いとき」 chosen: 「ボタン」 or 「リスト」 (kept for next time, per PC); the levels shown drawn again."""
+        dock = self.dock
         obs_prefs.set_kind_buttons(on)
-        (self.kind_buttons_radio if on else self.kind_list_radio).setChecked(True)
+        (dock.manage_part.kind_buttons_radio if on else dock.manage_part.kind_list_radio).setChecked(True)
         # The form's height with the other way says nothing now (_hold_form).
         self._form_tallest = (0, 0)
         if self.pending is not None:
             self.render_kind_path()
             self.settle_held()
-        self.dock.records_part.render_rekind()
+        dock.records_part.render_rekind()
 
     def _member_tip(self, taxa, path: list[str], at: list[str], m: str) -> str:
         """An individual's button's tooltip: its class when not the kind's, its other names and own specifications."""
@@ -861,7 +1150,7 @@ class FormPart(Part):
         self._fit_activity()
         if not self.activity_input.text():
             self.activity_input.setText(flow.activity)
-        self.render_chips()
+        self._render_chips()
         self.render_candidates()
 
     def render_member_hint(self, typed: str, hit) -> None:
@@ -933,7 +1222,7 @@ class FormPart(Part):
             self._fit_activity()
             if not self.activity_input.text():
                 self.activity_input.setText(c.source.activity)
-            self.render_chips()
+            self._render_chips()
             self.render_candidates()
         # Its note as 継続's (nothing typed yet).
         if not self.note_input.text().strip():
@@ -1054,7 +1343,7 @@ class FormPart(Part):
             self.confidence_select.addItem(value, value)
         self.confidence_select.setCurrentIndex(max(0, self.confidence_select.findData(value)))
         self.confidence_select.blockSignals(False)
-        self.render_confidence()
+        self._render_confidence()
 
     def _fill_level(self, editing: Optional[Observation]) -> None:
         """
@@ -1077,7 +1366,7 @@ class FormPart(Part):
         """The 機密区分 chosen by hand ('' : left as the form opened)."""
         return self.level_fields.said()
 
-    def render_confidence(self) -> None:
+    def _render_confidence(self) -> None:
         value = self.confidence_select.currentData()
         level = next((c for c in (self.dock.book.confidences() if self.dock.book else []) if c.label == value), None)
         self.confidence_select.setToolTip(plain_tip(level.note or "") if level else "")

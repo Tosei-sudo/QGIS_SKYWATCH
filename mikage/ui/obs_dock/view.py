@@ -9,7 +9,10 @@ from typing import Optional
 from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsGeometry, QgsMessageLog, QgsPointXY, QgsProject
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
+from qgis.PyQt.QtWidgets import (
+    QAbstractItemView, QCheckBox, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem,
+    QToolButton, QVBoxLayout, QWidget,
+)
 
 from ...core import classification, time_display
 from ...core.obs.api import (
@@ -20,9 +23,14 @@ from ...core.obs.api import (
 from ...core import edit_stamp
 from ...qgis_io.tasks import LOG_TAG, run_task
 from ..obs_overlay import UNSEEN_COLOR
-from ..parts_chart import parts_summary
-from .common import NO_IMAGE
-from ..docks import plain_tip
+from ..parts_chart import PartsChart, parts_summary
+from .common import FlowStrip, NO_IMAGE, button
+from ..docks import plain_label, plain_tip
+from .. import theme
+from ..emphasis import LIGHT, emphasize
+from ..flow_layout import FlowLayout
+from ..list_views import column_menus
+from ..plan_view import PlanView
 from .part import Part
 
 
@@ -37,6 +45,8 @@ class ViewPart(Part):
         super().__init__(dock)
         #: Whether the dock shows only its note (no image chosen, or no store): None before the first render.
         self.idle: Optional[bool] = None
+        #: The list shown last (the image), whose chosen rows are chosen again.
+        self.shown_as: Optional[tuple] = None
         self._gaps_reading: Optional[str] = None
         self._gaps_asked: Optional[tuple] = None
         # An image that could not be read: asked again a little later, a few times (what was asked, how often it failed).
@@ -44,6 +54,120 @@ class ViewPart(Part):
         self.gaps_timer = QTimer(self.dock)
         self.gaps_timer.setSingleShot(True)
         self.gaps_timer.timeout.connect(self._gaps_again)
+
+    # ---- building
+
+    def build_record_page(self) -> QWidget:
+        """The 「記録」 tab: a note without an image, else the work on it."""
+        # No image chosen (tsudo 2026-11-10): only this note. What follows (recording, the lists, the forms) waits
+        # for an image, and the records are not read until then.
+        self.idle_note = plain_label(QLabel())
+        self.idle_note.setWordWrap(True)
+        self.idle_note.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        theme.tint(self.idle_note, "QLabel { color: #57534e; padding: 6px 2px; }")
+        self.idle_note.hide()
+        record_page = QWidget()
+        rp = QVBoxLayout(record_page)
+        rp.setContentsMargins(0, 4, 0, 0)
+        rp.addWidget(self.idle_note, 1)
+        self.work_area = QWidget()
+        rp.addWidget(self.work_area, 1)
+        return record_page
+
+    def build_carry_rows(self, b: QVBoxLayout) -> None:
+        """What was there before: carried over or gone, all at once (those in a 不可範囲 on a line of their own)."""
+        records_part = self.dock.records_part
+        tr = self.tr
+        row = QHBoxLayout()
+        self.carry_label = QLabel()
+        # Its notes (「（範囲外 2 件）」「・選択 2 件」「（画像の欠けの…）」) wrap rather than widen a narrow dock.
+        self.carry_label.setWordWrap(True)
+        self.carry_all_button = button(tr("すべて継続"), tr("前後の画像の対象物（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"),
+                                       records_part.carry_all)
+        emphasize(self.carry_all_button, LIGHT)
+        self.absent_all_button = button(tr("すべて消失"), tr("前後の画像の対象物（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"),
+                                        records_part.absent_all)
+        # 自動位置補正 (tsudo 2026-12-05): the image moved under the things of the images before (ui/obs_dock/lineup.py).
+        self.lineup_button = button(tr("自動位置補正"), tr(
+            "この画像のずれを推定して位置ずらし（画像と AI 結果を動かす。継続の記録は動かさない）\n"
+            "補正基準: 前後の画像の対象物と AI 結果の並び → 前の画像の模様 → 背景地図（写真・地図の輪郭）\n"
+            "戻すにはメッセージの「元に戻す」"), self.dock.lineup_part.auto_lineup)
+        self.unseen_inside_button = button("", tr("不可範囲内で記録のない前後の画像の対象物を、この画像で「不可」として一括記録"),
+                                           records_part.mark_unseen)
+        row.addWidget(self.carry_label, 1)
+        row.addWidget(self.carry_all_button)
+        row.addWidget(self.absent_all_button)
+        row.addWidget(self.lineup_button)
+        b.addLayout(row)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.unseen_inside_button)
+        b.addLayout(row)
+
+    def build_heading(self, b: QVBoxLayout) -> None:
+        """
+        The list's heading: this image's records only (tsudo 2026-11-18: the 「モノ」 and 「分類」 tabs went; a thing's flow
+        opens below from its row's 「流れ」, and the classes are edited in 「分類体系の編集」). A FlowLayout: in a narrow dock
+        「自分の記録のみ」 goes under it, rather than the dock scrolling sideways.
+        """
+        tr = self.tr
+        self.class_filter_row = QWidget()
+        row = FlowLayout(self.class_filter_row, spacing=8)
+        row.setContentsMargins(0, 0, 0, 0)
+        #: How many records the list shows (「この画像 4 件」, of how many when some are left out).
+        self.count_label = plain_label(QLabel())
+        theme.tint(self.count_label, "font-weight: bold;")
+        row.addWidget(self.count_label)
+        row.addWidget(self.dock.records_part.build_root_filter())
+        # 「この画像」: only one's own records (記録者 is oneself: the 「記録者」 name or the user name).
+        self.mine_only = QCheckBox(tr("自分の記録のみ"))
+        self.mine_only.setToolTip(tr("自分の記録だけを表示"))
+        self.mine_only.toggled.connect(lambda _on: self.render())
+        row.addWidget(self.mine_only)
+        b.addWidget(self.class_filter_row)
+
+    def build_flow(self, b: QVBoxLayout) -> None:
+        """The flow of the thing whose 「流れ」 was pressed (pressed again, or ×, it closes)."""
+        dock = self.dock
+        tr = self.tr
+        self.flow_box = QGroupBox()
+        fl = QVBoxLayout(self.flow_box)
+        head = QHBoxLayout()
+        self.flow_summary = plain_label(QLabel())
+        self.flow_summary.setWordWrap(True)
+        head.addWidget(self.flow_summary, 1)
+        self.flow_close = QToolButton()
+        self.flow_close.setText("×")
+        self.flow_close.setToolTip(tr("流れを閉じる"))
+        self.flow_close.clicked.connect(lambda: dock.records_part.choose(None))
+        head.addWidget(self.flow_close, 0, Qt.AlignmentFlag.AlignTop)
+        self.flow_strip = FlowStrip()
+        self.steps_table = QTableWidget(0, 4)
+        self.steps_table.setHorizontalHeaderLabels([tr("期間"), tr("活動"), tr("画像"), tr("移動")])
+        self.steps_table.verticalHeader().hide()
+        self.steps_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.steps_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.steps_table.horizontalHeader().setStretchLastSection(True)
+        self.steps_table.setToolTip(tr("クリックでその画像へ移動して記録の場所を表示。ダブルクリックで記録を編集"))
+        self.steps_table.cellClicked.connect(self._step_clicked)
+        self.steps_table.cellDoubleClicked.connect(self._step_double_clicked)
+        self.steps_columns = column_menus("observation-steps", self.steps_table, dock)
+        # 可動部の推移 (2026-12-01): the thing's plan as its latest record says it, and its parts along its images
+        # (shown when it has some).
+        self.flow_parts_label = plain_label(QLabel())
+        theme.tint(self.flow_parts_label, "font-weight: bold;")
+        self.flow_plan = PlanView(max_height=150, min_height=80)
+        self.flow_plan.hide()
+        self.flow_parts = PartsChart()
+        fl.addLayout(head)
+        fl.addWidget(self.flow_strip)
+        fl.addWidget(self.flow_parts_label)
+        fl.addWidget(self.flow_plan)
+        fl.addWidget(self.flow_parts)
+        fl.addWidget(self.steps_table)
+        dock.records_part.build_flow_more(fl)
+        self.flow_box.hide()
+        b.addWidget(self.flow_box)
 
     def render(self) -> None:
         """Shows the book as it is now: with no image chosen, only a note (and the records not read)."""
@@ -56,8 +180,8 @@ class ViewPart(Part):
         images_part.drawn_images = images_part.images_drawn()
         self.hold_level()
         # The images.
-        self.image_select.blockSignals(True)
-        self.image_select.clear()
+        images_part.image_select.blockSignals(True)
+        images_part.image_select.clear()
         names = [e.name for e in book.images] if book else []
         for e in book.images if book else []:
             files = len(e.layer_ids)
@@ -69,24 +193,24 @@ class ViewPart(Part):
                 notes.append(twin.name())  # files of the same name in other folders: told apart by their layers
             note = f"（{'・'.join(notes)}）" if notes else ""
             # The time and the notes kept whole, the name (a long image ID) cut in its middle when the box is narrow.
-            self.image_select.add_parts(f"{time_display.text(e.time) if e.time is not None else '日時不明'}  ", e.name, note)
-            self.image_select.setItemData(self.image_select.count() - 1, images_part.image_tip(e), Qt.ItemDataRole.ToolTipRole)
+            images_part.image_select.add_parts(f"{time_display.text(e.time) if e.time is not None else '日時不明'}  ", e.name, note)
+            images_part.image_select.setItemData(images_part.image_select.count() - 1, images_part.image_tip(e), Qt.ItemDataRole.ToolTipRole)
         if book and image in book.images:
-            self.image_select.setCurrentIndex(book.images.index(image))
-        self.image_select.blockSignals(False)
+            images_part.image_select.setCurrentIndex(book.images.index(image))
+        images_part.image_select.blockSignals(False)
         many = bool(book and len(book.images) > 1)
-        self.prev_button.setEnabled(many)
-        self.next_button.setEnabled(many)
+        images_part.prev_button.setEnabled(many)
+        images_part.next_button.setEnabled(many)
         records = not dock.look_only_part.looks_only
-        self.time_row.setVisible(records and image is not None and image.time is None)
-        self.satellite_row.setVisible(records and image is not None and not image.satellite and book.keeps_satellite())
-        self.image_select.setToolTip(plain_tip(images_part.image_tip(image)))
+        images_part.time_row.setVisible(records and image is not None and image.time is None)
+        images_part.satellite_row.setVisible(records and image is not None and not image.satellite and book.keeps_satellite())
+        images_part.image_select.setToolTip(plain_tip(images_part.image_tip(image)))
         # 分担 and 画像の評価 are of those who record.
         dock.assignment_bar.show_image(image if records else None)
         dock.review_bar.show_image(image if records else None)
         dock.reference_line.show_image(image)
-        self.image_event_button.setVisible(records and image is not None and dock.context.config.events is not None)
-        dock.clear_button.setEnabled(bool(book and dock.store_set and not dock.store_set.remote and book.can_clear()))
+        images_part.image_event_button.setVisible(records and image is not None and dock.context.config.events is not None)
+        dock.manage_part.clear_button.setEnabled(bool(book and dock.store_set and not dock.store_set.remote and book.can_clear()))
         dock.overlay_part.only.setEnabled(image is not None)
         images_part.list_button.setEnabled(book is not None)
         if book is None or image is None:
@@ -263,7 +387,7 @@ class ViewPart(Part):
         self.unseen_inside_button.setVisible(bool(hidden) and not look_only_part.looks_only)
         self.unseen_inside_button.setText(self.tr("不可範囲内 {n} 件を不可に").format(n=len(hidden)))
         dock.modes_part.unseen_area_button.setVisible(book.keeps_unseen_areas() and not look_only_part.looks_only)
-        shown = book.records if self.deleted_check.isChecked() else overlay_part.once("living", book.living)
+        shown = book.records if dock.manage_part.deleted_check.isChecked() else overlay_part.once("living", book.living)
         here = sorted((o for o in shown if image and o.image_id == image.id), key=lambda o: o.object_name)
         objects = overlay_part.once("flows", book.flows)
         taxa = overlay_part.once("taxonomy", book.taxonomy)
@@ -277,13 +401,13 @@ class ViewPart(Part):
             for m in t.members or []:
                 known.append(m)
                 known.extend(f"{m}（{a}）" for a in member_names(t, m, book.known_fields()))
-        self.objects_model.setStringList(list(dict.fromkeys([*(f.name for f in objects if f.name), *known])))
-        table_part.kinds_model.setStringList([kind_of(t.path) for t in book.offered_taxonomy()])
+        dock.form_part.objects_model.setStringList(list(dict.fromkeys([*(f.name for f in objects if f.name), *known])))
+        dock.form_part.kinds_model.setStringList([kind_of(t.path) for t in book.offered_taxonomy()])
         dock.form_part.activities_model.setStringList(book.activity_words(dock.form_part.kind_input.text()))
         records_part.render_root_filter(taxa)
         deeper = bool(records_part.class_filter) and len(records_part.class_filter) > 1
-        self.class_filter_label.setText(self.tr("分類: {k} 以下").format(k=kind_of(records_part.class_filter)) if deeper else "")
-        self.unfilter_button.setVisible(bool(records_part.class_filter))
+        records_part.class_filter_label.setText(self.tr("分類: {k} 以下").format(k=kind_of(records_part.class_filter)) if deeper else "")
+        records_part.unfilter_button.setVisible(bool(records_part.class_filter))
         if records_part.class_filter:
             here = [o for o in here if records_part.shown_kind(o.kind, taxa)]
         if self.mine_only.isChecked():
@@ -308,7 +432,7 @@ class ViewPart(Part):
                 self.tr("この画像 {n} / {all} 件").format(n=listed, all=every))
         # 数量 (2026-11-24): the things the records listed stand for, when one stands for several.
         self.count_label.setText(text + (self.tr("（数量 計 {n}）").format(n=f"{sum(counted):,}") if any(n >= 2 for n in counted) else "")
-                                 + (self.tr("・削除済みも表示") if self.deleted_check.isChecked() else ""))
+                                 + (self.tr("・削除済みも表示") if dock.manage_part.deleted_check.isChecked() else ""))
         self.count_label.setToolTip(self.tr("この画像の記録の件数（大分類・「自分の記録のみ」で絞り込み中は 表示 / 全体）\n"
                                             "表示範囲: 地図に見えている範囲の記録だけを一覧に表示中（管理 ▸ 設定の「一覧は地図の表示範囲の記録だけ」）\n"
                                             "数量 計: 表示中の記録が表す対象物の数の合計（数量のない記録は 1、消失・不可は 0）"))
@@ -381,7 +505,7 @@ class ViewPart(Part):
 
     def _areas_listed(self, book) -> list:
         """The image's 不可範囲・誤検出 the list shows before the map's view (「自分の記録のみ」: one's own)."""
-        areas = book.image_areas(deleted=self.deleted_check.isChecked())
+        areas = book.image_areas(deleted=self.dock.manage_part.deleted_check.isChecked())
         if self.mine_only.isChecked():
             mine = self.my_names()
             areas = [a for a in areas if is_mine(a.recorded_by, mine)]
@@ -582,18 +706,18 @@ class ViewPart(Part):
                 self.steps_table.setItem(r, i, item)
         if self.flow_box.property("object") != flow.object_id:
             self.flow_box.setProperty("object", flow.object_id)
-            dock.kind_candidates_part.rename_input.setText(flow.name)
+            records_part.rename_input.setText(flow.name)
             records_part.rekind_input.setText(flow.kind)
         # The classification may have changed (分類体系の編集); what is typed stays.
         records_part.render_rekind()
-        self.merge_select.clear()
-        self.merge_select.addItem(tr("統合先の対象物…"), "")
+        records_part.merge_select.clear()
+        records_part.merge_select.addItem(tr("統合先の対象物…"), "")
         for f in dock.overlay_part.once("flows", book.flows):
             if dock.one_thing_part.may_merge(flow, f):
-                self.merge_select.addItem(f"{f.name}（{f.kind}・{time_display.text(f.last)}）", f.object_id)
+                records_part.merge_select.addItem(f"{f.name}（{f.kind}・{time_display.text(f.last)}）", f.object_id)
         dock.kind_candidates_part.render_flow_candidates(rows)
 
-    def step_clicked(self, row: int, _col: int) -> None:
+    def _step_clicked(self, row: int, _col: int) -> None:
         """
         A row of the thing's flow clicked: its image shown and its record
         flashed on the map, nothing more (tsudo 2026-11-18 asked why a click
@@ -612,7 +736,7 @@ class ViewPart(Part):
             when = time_display.text(time_key(o))
             dock.say((self.tr("{when} の画像へ移動") if dock.look_only_part.looks_only else self.tr("{when} の画像へ移動。ダブルクリックでこの記録を編集")).format(when=when))
 
-    def step_double_clicked(self, row: int, _col: int) -> None:
+    def _step_double_clicked(self, row: int, _col: int) -> None:
         steps = getattr(self, "_steps", [])
         if 0 <= row < len(steps):
             self.dock.records_part.open_record(steps[row].observations[0])

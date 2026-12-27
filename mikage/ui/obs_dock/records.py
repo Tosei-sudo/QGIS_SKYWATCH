@@ -7,13 +7,21 @@ from __future__ import annotations
 from typing import Any, Callable, Optional
 
 from qgis.core import QgsRectangle
-from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.PyQt.QtWidgets import (
+    QComboBox, QCompleter, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QToolButton, QVBoxLayout, QWidget,
+)
 
 from ...core.obs.api import (
     ObsArea, ObservationBook, CarryOver, ObjectFlow, is_mine, Observation, class_by_name, conflicts_with, find, kind_of, member_names,
     path_of, read_kind_of, within,
 )
 from ...qgis_io.geometry import from_wgs84
+from .. import theme
+from ..docks import plain_label
+from ..fold import Fold
+from ..kind_levels import KindLevels
+from .common import button
+from .thing_removal import TIP as THING_REMOVAL_TIP
 from .part import Part
 
 
@@ -30,6 +38,91 @@ class RecordsPart(Part):
         #: 「分類なしの記録」 (ui/unclassed_dialog.py), once opened.
         self.unclassed = None
         self.reviews_dialog = None
+
+    # ---- building
+
+    def build_root_filter(self) -> QWidget:
+        """大分類 (a root of the classification) the list shows."""
+        tr = self.tr
+        roots = QWidget()
+        line = QHBoxLayout(roots)
+        line.setContentsMargins(0, 0, 0, 0)
+        self.root_filter_label = QLabel(tr("大分類"))
+        line.addWidget(self.root_filter_label)
+        self.root_filter = QComboBox()
+        self.root_filter.setToolTip(tr("一覧に表示する大分類"))
+        self.root_filter.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.root_filter.activated.connect(lambda _i: self.filter_root(self.root_filter.currentData() or None))
+        line.addWidget(self.root_filter)
+        self.class_filter_label = plain_label(QLabel())
+        line.addWidget(self.class_filter_label)
+        unfilter = QToolButton()
+        unfilter.setText("×")
+        unfilter.setToolTip(tr("分類の絞り込みを解除"))
+        unfilter.clicked.connect(lambda: self.filter_root(None))
+        line.addWidget(unfilter)
+        self.unfilter_button = unfilter
+        return roots
+
+    def build_flow_more(self, fl: QVBoxLayout) -> None:
+        """「この対象物の詳細」 (ui/fold.py): closed again when another thing is chosen (`choose`)."""
+        dock = self.dock
+        tr = self.tr
+        self.flow_more = Fold(tr("この対象物の詳細"))
+        more = QFormLayout(self.flow_more.body)
+        more.setContentsMargins(0, 0, 0, 0)
+        self.rename_input = QLineEdit()
+        self.rekind_input = QLineEdit()
+        self.rekind_input.setPlaceholderText("船舶 > 支援船 > 〇〇級")
+        self.rekind_input.setCompleter(QCompleter(dock.form_part.kinds_model, self.rekind_input))
+        self.rekind_input.textChanged.connect(lambda _t: self.render_rekind())
+        # The kind's levels as in the form: a click puts the kind in the field (saved with 「名前・種別の変更」).
+        self.rekind_levels = KindLevels()
+        self.rekind_levels.chosen.connect(self._rekind_chosen)
+        self.merge_select = QComboBox()
+        more.addRow(tr("名前"), self.rename_input)
+        # A known individual's name: what the classification says of it (別名・諸元), and a way there.
+        self.flow_member = QWidget()
+        fm = QHBoxLayout(self.flow_member)
+        fm.setContentsMargins(0, 0, 0, 0)
+        self.flow_member_label = plain_label(QLabel())
+        self.flow_member_label.setWordWrap(True)
+        fm.addWidget(self.flow_member_label, 1)
+        self.flow_member_button = button(tr("分類体系で開く"), tr("この個体を「分類体系の編集」で開く（別名・諸元の編集）"), self._open_flow_member)
+        fm.addWidget(self.flow_member_button)
+        more.addRow(tr("既知の個体"), self.flow_member)
+        dock.organization_part.build_flow_organization(more)
+        more.addRow(tr("種別"), self.rekind_input)
+        more.addRow(self.rekind_levels)
+        # 候補の種別 (2026-12-10): what its records were read as (A か B), one click each to 同定 (ui/obs_dock/kind_candidates.py).
+        dock.kind_candidates_part.init_flow_candidates(more)
+        # 同定 (tsudo 2026-12-05, 判読と同定): a kind changed here is what the thing was found out to be, written back on its
+        # records (each keeps its 判読の種別); why (根拠) and how sure (確度) go to the audit log with it (not reviewed).
+        self.identify_basis = QLineEdit()
+        self.identify_basis.setPlaceholderText(tr("例: 光学画像で艦番号を確認"))
+        self.identify_basis.setToolTip(tr("種別を変えたとき、そう分かった根拠（監査ログに残る）"))
+        self.identify_confidence = QComboBox()
+        self.identify_confidence.setToolTip(tr("同定の確度（記録ごとの判読の確度とは別）"))
+        more.addRow(tr("同定の根拠"), self.identify_basis)
+        more.addRow(tr("同定の確度"), self.identify_confidence)
+        # 判読と矛盾: records of the thing read as another branch than the kind typed.
+        self.identify_warning = plain_label(QLabel())
+        self.identify_warning.setWordWrap(True)
+        theme.tint(self.identify_warning, "color: #b45309;")
+        self.identify_warning.hide()
+        more.addRow(self.identify_warning)
+        more.addRow(tr("同一の対象物として統合"), self.merge_select)
+        actions = QHBoxLayout()
+        actions.addWidget(button(tr("名前・種別の変更"), tr("この対象物のすべての記録の名前・種別（同定）を上の値に変える。記録ごとの判読の種別はそのまま"),
+                                 self._rename_chosen))
+        actions.addWidget(button(tr("統合"), tr("この対象物の記録を、選んだ統合先の対象物の記録にする（同じ対象物を別々に記録していたとき）"),
+                                 dock.one_thing_part.merge_chosen))
+        actions.addWidget(button(tr("範囲へ移動"), tr("この対象物の記録すべての範囲へ地図を移動"), lambda: self._fit_flow(self.chosen_flow())))
+        self.remove_all_button = button(tr("対象物ごと削除…"), tr(THING_REMOVAL_TIP), self.remove_chosen)
+        actions.addWidget(self.remove_all_button)
+        more.addRow(actions)
+        self.flow_more.opened.connect(lambda on: on and self.render_rekind())
+        fl.addWidget(self.flow_more)
 
     def ask_clear(self, book: ObservationBook) -> Optional[bool]:
         """Asks what to clear: True only the deleted, False everything, None nothing."""
@@ -250,12 +343,12 @@ class RecordsPart(Part):
     def chosen_flow(self) -> Optional[ObjectFlow]:
         return self.dock.book.flow(self.chosen) if self.dock.book and self.chosen else None
 
-    def rename_chosen(self) -> None:
+    def _rename_chosen(self) -> None:
         dock = self.dock
         flow = self.chosen_flow()
         if flow is None:
             return
-        name = dock.kind_candidates_part.rename_input.text().strip() or flow.name
+        name = self.rename_input.text().strip() or flow.name
         kind = self.rekind_input.text().strip()
         problem = dock.book.kind_problem(kind) if kind else ""
         if problem:
@@ -333,12 +426,12 @@ class RecordsPart(Part):
         self.flow_member_label.setText("・".join(parts))
         self.flow_member_button.setVisible(dock.edit_taxonomy is not None and dock.allows("分類体系の編集"))
 
-    def open_flow_member(self) -> None:
+    def _open_flow_member(self) -> None:
         hit = getattr(self, "_flow_member", None)
         if hit is not None and self.dock.edit_taxonomy is not None:
             self.dock.edit_taxonomy(list(hit.path), hit.name)
 
-    def rekind_chosen(self, path: list) -> None:
+    def _rekind_chosen(self, path: list) -> None:
         """A level's button pressed: the kind in the field (nothing saved until 「名前・種別の変更」)."""
         self.rekind_input.setText(kind_of(path))
 
@@ -363,7 +456,7 @@ class RecordsPart(Part):
             return
         dock.canvas.refresh()
 
-    def fit_flow(self, flow: Optional[ObjectFlow]) -> None:
+    def _fit_flow(self, flow: Optional[ObjectFlow]) -> None:
         if flow:
             self._fit([(o.lon, o.lat) for o in flow.observations])
 

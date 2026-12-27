@@ -16,7 +16,7 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QCursor
-from qgis.PyQt.QtWidgets import QInputDialog, QMenu
+from qgis.PyQt.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QMenu, QToolButton, QVBoxLayout, QWidget
 
 try:
     from qgis.PyQt.QtGui import QAction, QActionGroup
@@ -30,6 +30,9 @@ from ..ai_results_feed import AiResultsFeed
 from ..docks import ask_no, plain_tip
 from ..obs_overlay import AI_COLOR, AI_SURE_COLOR, Mark
 from .overlay import mark_shape
+from ..emphasis import LIGHT, emphasize
+from ..list_views import MenuToolButton
+from .common import button
 from .part import Part
 
 #: More new results than this are asked about before they are recorded at once.
@@ -68,6 +71,30 @@ class AiPart(Part):
         self.ai_timer = QTimer(self.dock)
         self.ai_timer.setSingleShot(True)
         self.ai_timer.timeout.connect(self._ai_due)
+
+    # ---- building
+
+    def build_ai_row(self, b: QVBoxLayout) -> None:
+        """The image's AI results (tsudo 2026-12-24): matched to the things of the images before and after, or new ones."""
+        tr = self.tr
+        self.ai_box = QWidget()
+        row = QHBoxLayout(self.ai_box)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.ai_label = QLabel()
+        self.ai_label.setWordWrap(True)
+        self.ai_record_button = emphasize(button(tr("新規を記録"), "", lambda: self.record_new()), LIGHT)
+        self.ai_button = MenuToolButton()
+        self.ai_button.setText(tr("AI"))
+        self.ai_button.setToolTip(tr("AI の結果の取得し直し・確信度の下限・一致の一括継続・要確認・追加学習"))
+        self.ai_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.ai_menu = QMenu(self.ai_button)
+        self.ai_button.setMenu(self.ai_menu)
+        self._build_ai_menu()
+        row.addWidget(self.ai_label, 1)
+        row.addWidget(self.ai_record_button)
+        row.addWidget(self.ai_button)
+        self.ai_box.hide()
+        b.addWidget(self.ai_box)
 
     # ---- following the results ------------------------------------------------------------
 
@@ -306,7 +333,7 @@ class AiPart(Part):
 
     # ---- 「AI」 under 「すべて継続」 -----------------------------------------------------------
 
-    def build_ai_menu(self) -> None:
+    def _build_ai_menu(self) -> None:
         """「AI ▾」: what is done with the results less often than recording them."""
         tr, menu = self.tr, self.ai_menu
         menu.setToolTipsVisible(True)

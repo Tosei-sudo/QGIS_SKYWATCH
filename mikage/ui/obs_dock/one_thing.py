@@ -10,9 +10,12 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Callable, Optional, Sequence
 
+from qgis.PyQt.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QWidget
+
 from ...core import time_display
 from ...core.obs.api import SAID, SPLIT, WHOLE, FormValues, ObjectFlow, Observation, ThingAcross, kind_of, large_class, same_writing, unseen_label
-from ..docks import ask_which
+from ..docks import ask_no, ask_which, plain_label
+from .common import button
 from .part import Part
 
 #: The answers of the question about a second record of a thing on an image.
@@ -35,6 +38,21 @@ class OneThingPart(Part):
     def __init__(self, dock):
         super().__init__(dock)
         self.whole_flows: set[tuple[int, str]] = set()
+
+    # ---- building
+
+    def build_thing_hint(self, f: QFormLayout) -> None:
+        """The name typed written another way than a thing's recorded, or one's of another 大分類."""
+        self.thing_hint = QWidget()
+        hint = QHBoxLayout(self.thing_hint)
+        hint.setContentsMargins(0, 0, 0, 0)
+        self.thing_hint_label = plain_label(QLabel())
+        self.thing_hint_label.setWordWrap(True)
+        hint.addWidget(self.thing_hint_label, 1)
+        self.thing_hint_button = button("", "", self._thing_hint_pressed)
+        hint.addWidget(self.thing_hint_button)
+        self.thing_hint.hide()
+        f.addRow(self.thing_hint)
 
     # ---- the name typed in the form ---------------------------------------------------------
 
@@ -99,7 +117,7 @@ class OneThingPart(Part):
         self.thing_hint_button.setText(button)
         self.thing_hint.setVisible(bool(text))
 
-    def thing_hint_pressed(self) -> None:
+    def _thing_hint_pressed(self) -> None:
         if self._thing_hint_does is not None:
             self._thing_hint_does()
 
@@ -241,6 +259,23 @@ class OneThingPart(Part):
         return ask_which(self.dock, self.tr("名前の変更"), text, [(MERGE, self.tr("統合")), (APART, self.tr("別の対象物のまま変更"))])
 
     # ---- 統合 -----------------------------------------------------------------------------------
+
+    def merge_chosen(self) -> None:
+        """The thing shown made one with the one chosen in 「統合」 (asked)."""
+        dock = self.dock
+        flow, into = dock.records_part.chosen_flow(), dock.records_part.merge_select.currentData()
+        if flow is None or not into:
+            return
+        other = dock.book.flow(into)
+        if other is None:
+            return
+        text = self.tr("「{a}」の記録 {n} 件を「{b}」に統合。元に戻すには 1 件ずつ修正が必要").format(
+            a=flow.name, n=len(flow.observations), b=dock.records_part.merge_select.currentText())
+        both = self.both_on(flow, other)
+        if both:
+            text += "\n" + self.tr("両方の記録がある画像が {n} 枚（統合すると、同じ対象物の記録が 1 画像に 2 件。どちらかの削除が必要）").format(n=both)
+        if ask_no(dock, self.tr("統合"), text, yes=self.tr("統合")):
+            self.merge_things(flow, other)
 
     def merge_things(self, flow: ObjectFlow, into: ObjectFlow) -> None:
         """`flow`'s records made `into`'s (already asked)."""
