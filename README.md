@@ -95,6 +95,7 @@ scripts/
   make_plugin_repo.py  社内のプラグインリポジトリ（plugins.xml）を作る
   mock_esri/           Esri なしで試すモックサーバー
   help_shots/          ヘルプの「画面つきの手順書」の写真を撮り直す・画面の重なりを点検する（QGIS を仮想画面で動かす）
+  compare_versions/    前の版と新しい版の MIKAGE に同じ操作を流して、画面・通信・保存内容を比べる（リファクタリングの確認）
   compare_viewer/      ビューアとの数値比較
   ai_bench/            AI 学習のネットワークの精度比較（合成の場面）
 docs/                  ビューアとの違い・撮像依頼の設計書・雲量ファイルの仕様・ArcGIS 側の準備・ArcGIS ダッシュボード・構成と依存のきまり（architecture.md）
@@ -138,6 +139,15 @@ python3.12 scripts/help_shots/check_layout.py --out /tmp/layout --font 12  # 文
 ```
 
 ヘルプの写真と同じしくみ（Xvfb・モックサーバー）で本物の QGIS を起動し、担当をすべて選んだ状態で、すべてのドック（タブごと・幅 440 / 300 ピクセル）、メニューから開く画面（開いたときと一番小さくしたとき）、撮像依頼・イベントのフォーム、データを入れた状態（カタログの検索結果・観測記録のフォーム・計画の計算結果など）を撮って `--out` に PNG で書き、`mikage/tests/layout_probe.py` で文字や部品の重なり・切れを調べて `problems.json` に画面ごとに書く（問題がなければ `"problems": []`）。`--parts docks,dialogs,forms,feed,filled` で一部だけ、`--only <名前の一部>` で絞る、`--widths 440,300` でドックの幅を変える。画面を足したり並びを変えたりしたら流して、問題の出た写真を目で見る。テスト（`tests/test_qgis_layout_overlap.py`）は、すべてのドックの重なり、`ui/` のすべてのダイアログが `fit_text`（`ui/fit.py`: 折り返す文字のある画面が行の要る高さより小さくならない）を使っていることなどを確かめる
+
+### 前の版と新しい版を比べる（リファクタリングの確認）
+
+```
+/usr/bin/python3 scripts/compare_versions/compare.py                            # main と、いまのファイル
+/usr/bin/python3 scripts/compare_versions/compare.py --only SatObsObservations  # 関係するドックだけ
+```
+
+動きを変えないはずの変更（整理・分割・移動）は、マージの前にこれで「違いなし」を確かめる。2 つの版に同じ操作（メニュー・26 のドック・地図の道具・観測記録の付け方）をして、手順ごとに画面・知らせ・通信・保存したものを比べる。Linux だけ。くわしくは [scripts/compare_versions/README.md](scripts/compare_versions/README.md)。
 
 ### Esri なしで試す（モックサーバー）
 
