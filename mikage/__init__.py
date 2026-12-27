@@ -9,6 +9,11 @@ def classFactory(iface):  # noqa: N802 (QGIS's name)
     from .core.preload import StartupClock
 
     clock = StartupClock()
+    # Python's garbage collection less often from here (as while the plugin runs): the plugin's 700 modules are all kept,
+    # and Python walked through them 238 times while reading them (80 ms).
+    from .qgis_io import tasks
+
+    tasks.collect_less_often()
     # First of all, before QGIS opens any image: GDAL reads where to put the .ovr of read-only folders once.
     try:
         from .qgis_io.overviews_io import start_cache

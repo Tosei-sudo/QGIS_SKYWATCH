@@ -38,13 +38,21 @@ plugin.py ── features/<機能>.py（登録票） ── ui/ ── qgis_io/ 
 
 | 見るもの | 上限 | 台帳（2026-12-28） |
 | --- | --- | --- |
-| 関数の分岐の数（if・for・while・except・and・or など） | 30 | 202 件（最大 62 `core.request.adoption:match_answers`。50 を超えるもの 26 件） |
+| 関数の分岐の数（if・for・while・except・and・or など） | 30 | 201 件（最大 62 `core.request.adoption:match_answers`。50 を超えるもの 26 件） |
 | 関数の行数 | 200 | 0 件 |
 | 1 つのクラスが持つ状態（`self.x = …`）の数。部分に分けたドックは合わせて 1 つ | 80 | 5 件（最大 97 `ImagingPlanDock`） |
 
 いま上限を超えているものは台帳（`mikage/tests/complexity_baseline.json`）に数といっしょに載っている。新しく上限を超えるもの、台帳のものがさらに増えるものは `test_complexity.py` が落とす。減ったら `MIKAGE_UPDATE_COMPLEXITY=1 pytest mikage/tests/test_complexity.py` で台帳に反映する（関数をそのまま移した・名前を変えただけのときも同じ）。
 
 長い関数を順に呼ぶ小さな関数に分けたときは、答えが変わらないことを `python3 scripts/compare_calls.py core.request.adoption:match_answers` のように確かめる。前の版でテストを流してその関数に渡るものを書き取り、値をいくつか変えた入力も作って、前の版と今のファイルの答え（返すもの・例外・引数に残る変更）を比べる。前の関数のどの行を通ったかも出る。画面や QGIS の要るものは `scripts/compare_versions`、取り込みは下の `scripts/compare_imports.py`。
+
+### 起動で待たせない
+
+QGIS の起動は、プラグインの約 700 モジュールを読み、ドックを作る間だけ待たされる。足すときは次を守る。
+
+- 起動で読まないモジュールを増やす。長い表や正規表現、`dataclass` の多いモジュールで、使うのが決まった操作のときだけなら、その関数の中で import する（`core/analysis_plan.py`・`core/reference_import.py`・`core/text_request.py` がそう。起動で読まれていないことは `test_qgis_start.py` が見る）。QGIS のコンパイル済みモジュール（`qgis._3d` など）は関数の中で初めて読まない（`qgis_io/compiled.py`）
+- ドックの部品を種類ごとに何度も探さない。`findChildren` は 1 回ごとに中の部品をすべて Python に渡す。探す種類を組にして 1 回で受け取る（`ui/feature_use.py` の `HEARD`、`ui/wheel_guard.py` の `GUARDED`）
+- 速さを比べるときは、前後の版を別のプロセスで交互に 20 回ずつ動かし、中央値で見る。ほかの作業が動いていると、同じ版でも 1.0〜1.5 秒とゆれる
 
 ### まちがいの検査（ruff）
 

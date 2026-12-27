@@ -28,7 +28,6 @@ from ..core.chat import TASK, TITLE
 from ..core.obs.api import load_named_areas, settings_for
 from ..core.request.api import jst_day
 from ..core.text_command import OPERATIONS, Operation, Reading
-from ..core.text_request import area_choices, found_choice, point_choice
 from ..core.util import ms_of
 from ..qgis_io.place_search import place_search_of
 from ..qgis_io.tasks import run_task
@@ -209,6 +208,8 @@ class Chat(Feature):
                  over, lambda _m: over(None), hidden=True)
 
     def find_place(self, text: str, point, then: Callable[[Any, str], None]) -> None:
+        from ..core.text_request import area_choices, found_choice, point_choice
+
         if point is not None:
             then(point_choice(point[0], point[1], POINT_KM), "")
             return

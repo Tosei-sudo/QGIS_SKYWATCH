@@ -173,7 +173,6 @@
   "ui.building_view:BuildingView.make_handles": 41,
   "ui.dashboard_dock:DashboardDock.render": 31,
   "ui.dock_layouts:apply": 41,
-  "ui.feature_use:FeatureUseKeeper.walk": 31,
   "ui.first_setup:FirstSetupDialog.__init__": 37,
   "ui.obs_dock.form:FormPart.open_form": 38,
   "ui.obs_dock.form:FormPart.submit": 34,

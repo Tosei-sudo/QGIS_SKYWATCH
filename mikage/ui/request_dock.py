@@ -17,7 +17,8 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import replace
-from typing import Callable, Optional
+from functools import cached_property
+from typing import TYPE_CHECKING, Callable, Optional
 
 from qgis.core import QgsProject, QgsRectangle, QgsVectorLayer
 from qgis.PyQt.QtCore import QCoreApplication, Qt, QTimer, pyqtSignal
@@ -57,6 +58,9 @@ from .more_menu import MoreMenu
 from .memo_column import MEMO, memo_item
 from .plan_overlay import PlanOverlay
 from .request_groups import NO_GROUP_TEXT, GroupFilter
+
+if TYPE_CHECKING:
+    from .request_draft import DraftHost
 
 STATUS_COLORS = {"有効": "#2563eb", "停止": "#6b7280", "完了": "#16a34a", "申請中": "#d97706", "差し戻し": "#dc2626",
                  "却下": "#7f1d1d"}
@@ -129,14 +133,17 @@ class RequestDock(PluginDock):
         #: The ledger's names of the 時刻 (時間帯 「時刻」) its layer lacks, read with the requests (None: not known yet):
         #: the form does not offer 「時刻」 then (tsudo 2026-11-28; it was refused only at the save, E704).
         self.clock_missing: Optional[list[str]] = None
-        #: 依頼文から下書き on the form (ui/request_draft.py): the named areas, the ledger, the batch for several places.
-        from .request_draft import DraftHost
-
-        self.draft_host = DraftHost(context, lambda: self.requests, self._draft_batch)
         self._build()
         context.configChanged.connect(self._config_changed)
         self.visibilityChanged.connect(self._visibility)
         self._config_changed()
+
+    @cached_property
+    def draft_host(self) -> "DraftHost":
+        """依頼文から下書き on the form (ui/request_draft.py): the named areas, the ledger, the batch for several places."""
+        from .request_draft import DraftHost  # (read with the first form, not at QGIS's start)
+
+        return DraftHost(self.context, lambda: self.requests, self._draft_batch)
 
     @property
     def loaded(self) -> bool:
