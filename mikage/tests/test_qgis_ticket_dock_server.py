@@ -116,7 +116,7 @@ def test_a_report_becomes_a_ticket_and_its_answer_comes_back(config, start):
 
     as_other(config, "suzuki", answer, developer=True)
     tickets_io._kept.clear()
-    feed.look(tick=True)
+    feed.look()
     assert wait_for(lambda: feed.unread == 2), feed.rows
     assert {n["kind"] for n in feed.rows} == {"STATE", "COMMENT"} and p.notices_action.text() == "通知（2）"
     feed.table.cellDoubleClicked.emit(0, 0)
@@ -151,7 +151,7 @@ def test_the_tables_not_published_yet_are_told_in_the_dock_only(config, start):
     dock.show()
     assert wait_for(lambda: "失敗" in dock.status.text())
     assert "表の公開" in dock.status.text()
-    feed.look(tick=True)
+    feed.look()
     assert wait_for(lambda: not feed._polling) and not feed.rows
     assert not p.iface.messageBar().items()  # (nothing over the map)
     dock.form.title.setText("保存できない")

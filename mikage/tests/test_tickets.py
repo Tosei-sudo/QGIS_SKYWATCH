@@ -362,8 +362,8 @@ def test_what_is_done_by_itself(world):
     assert t["priority"] == "HIGH" and t["labels"] == ["地図"]
     whole = world.desk().ticket({"id": t["id"]})
     assert [c["body"] for c in whole["comments"]] == ["担当を決めます"] and "suzuki" in whole["watchers"] and whole["changes"][0]["note"] == "自動化: 地図の分"
-    # 期限切れ: once, by the first MIKAGE that is open after it.
-    assert world.desk().tick() == {"made": 0, "changed": 0, "wrote": [world.config["tickets"]["settings"]]}
+    # 期限切れ: once, by the first run of the tool after it.
+    assert world.desk().tick() == {"made": 0, "changed": 0, "moved": 0, "failed": [], "wrote": [world.config["tickets"]["settings"]]}
     world.time = at("2026-12-29 09:00")
     assert world.desk("sato").tick()["changed"] == 1
     world.time += HOUR

@@ -77,7 +77,6 @@
 | GET `burndown?plan=` | 計画の ID | `{ days: [{ at, open, ideal, hours }], total, done }` |
 | GET `brief?ticket=` | | `{ name, text, level }`（修正の依頼文。Markdown。`level` は中に出るチケットの機密区分のうちいちばん高いもの） |
 | GET `release_notes?plan=` | | `{ name, text, level }`（リリースに入った完了のチケットを種類ごとに。Markdown。`level` は同じ） |
-| POST `tick` | `{}` | `{ made, changed }`（繰り返しと、時間で動く自動化。ページは開いたときと 10 分ごとに呼ぶ。QGIS も 30 分ごとに呼ぶ） |
 
 ```ts
 type Home = {
@@ -156,10 +155,73 @@ type Report = {
 | `FLOW` 進める順番 | `{ moves: { "<状態>": ["<進める状態>", …] } }`（行のない状態からはどこへでも） |
 | `FIELD` 項目 | `{ fields: [{ id: "F1", name, type: "text" \| "long" \| "number" \| "date" \| "choice" \| "multi" \| "check" \| "person", choices?: [], kinds?: [種類の ID], help? }], required: { "*": ["assignee"], "<状態>": ["due", "custom:F1"] }, hidden: ["impact"] }`（`required` は、その状態に入るとき。`*` は作るとき） |
 | `APPROVAL` 承認 | `{ kinds: [] , states: ["<この状態に入る前に要る>"], users: [], teams: [], count: 1, self: false }`（`kinds` が空なら全種類。`count`: 要る人数。`self`: 申請した本人も承認できる） |
-| `RULE` 自動化 | `{ on: "CREATE" \| "STATE" \| "ASSIGN" \| "COMMENT" \| "OVERDUE" \| "STALE", state?, days?, if: [{ field, op: "is" \| "not" \| "in" \| "has" \| "empty" \| "filled", value? }], then: [{ do: "set", field, value } \| { do: "label", value } \| { do: "comment", text } \| { do: "watch", users: [] }] }`（`STATE` は `state` に入ったとき。`OVERDUE`: 期限を過ぎた、`STALE`: `days` 日動いていない） |
+| `RULE` 自動化 | `{ on, data?, state?, days?, since?, if: [{ field, op: "is" \| "not" \| "in" \| "has" \| "empty" \| "filled", value? }], then: [{ do: "set", field, value } \| { do: "label", value } \| { do: "comment", text } \| { do: "watch", users: [] }] }`（`on` と `data` は[自動化](#自動化)のきっかけ。`since` は窓口が付ける） |
 | `TEMPLATE` チケットのテンプレート | `{ set: { … }, children: [{ title, … }] }` |
 | `REPEAT` 繰り返し | `{ every: "DAY" \| "WEEK" \| "MONTH", n: 1, days?: [1,3], day?: 15（-1 は月末）, at: "09:00", from: ms, until?: ms, dueDays?: 3, set: { title, … }, children: [] }` |
 | `SEARCH` 保存した検索 | ページが決める（`{ view, filter, sort, … }`）。`project` が空なら全プロジェクト。`shared` で全員に出る |
+
+## 自動化
+
+きっかけ（`on`）が起きたとき、条件（`if`）がすべて当てはまれば動作（`then`）をする。状態も動作の 1 つなので、いろいろな操作から状態を進められる（2026-12-27、tsudo「イベントトリガー的に様々な操作から状態を自動で遷移させられたら」）。決めるのはプロジェクトの管理者で、設定しなければ何も動かない。
+
+| きっかけ `on` | いつ | 見つけるもの |
+| --- | --- | --- |
+| `CREATE`・`STATE`（`state` に入ったとき。なければどの状態でも）・`ASSIGN`・`COMMENT` | 作られた・状態が変わった・担当が変わった・コメントが付いた | その保存 |
+| `APPROVED`・`RETURNED` | 要る人数の承認がそろった・差し戻された | その保存 |
+| `REPLY` | 報告した人（「自分も同じ」の人は含まない）がコメントした。`COMMENT` も一緒に起きる | その保存 |
+| `ATTACH`・`WORK` | 添付が付いた（報告した本人が作ってから 10 分以内に付けたものは、送信の続きとみなして数えない）・作業時間が記録された | その保存 |
+| `CHILDREN`・`UNBLOCKED` | サブチケットがすべて完了した（親で動く）・先に終わらせるチケットがすべて完了した（待っていた方で動く） | 最後の 1 件を人が完了にした保存 |
+| `OVERDUE`・`STALE` | 期限を過ぎた・`days` 日動いていない | [定期処理](#定期処理タスクスケジューラ) |
+| `DATA`（`data` で選ぶ） | つないだ MIKAGE のデータが動いた（下） | [定期処理](#定期処理タスクスケジューラ)。`TRAINED` だけは学習した QGIS |
+
+| `data` | いつ | チケットの「つながり」 |
+| --- | --- | --- |
+| `SHOT`・`MISSED` | 出力履歴が撮像済み・未撮像になった | 撮像依頼 |
+| `READ` | 判読済みにした（`TBL_IMAGE_DONE`） | 画像。撮像依頼なら、その依頼で撮れた画像 |
+| `OBSERVED`・`DETECTED` | 観測記録が登録された・AI の検出結果が観測記録に転記された | 同じ |
+| `EDITED`・`REPORTED` | 観測記録が修正された・通報された | 観測記録 |
+| `TRAINED` | 「AI 学習（物体検出）」が終わった | つながりではなく、学習の詳細パラメータ「終わりを知らせるチケット」の番号 |
+
+- 上から順に動き、後の自動化は前の自動化が変えた値を見る。1 つのきっかけで 1 回りだけで、自動化の変更からほかの自動化は始まらない（回り続けないように）。自動化で完了になったチケットは `CHILDREN`・`UNBLOCKED` を起こさない
+- 状態の変更は最後にする。進める順番（`FLOW`）・必須の項目（`FIELD`）・承認（`APPROVAL`）に反するときは状態だけ変えず、ほかの動作はする。人の保存は断らない。履歴（`TBL_TICKET_HISTORY` の `AUTO`）に自動化の名前と、中止した理由を残す
+- `DATA` は終わっていないチケットだけ。つないだ時刻と、自動化を作った時刻（`since`）より後の動きだけを見る（前からある記録で一斉に動かないように）。同じ動きでは自動化ごとに 1 回だけで、動いたことは変更の記録の `{ field: "data", to: "SHOT:<依頼>:<日>", rule: "<自動化>" }` で覚える
+- 撮像済み・未撮像の時刻は出力履歴の行の更新の時刻（`UPDATED_DATE`。なければ対象日の終わり）。撮像依頼は 1 日に 1 回
+- 依頼・記録・通報の保存には何も足していない。元の保存がチケットの処理を待つことも、チケットの表が読めないために失敗することもない
+- 終了したプロジェクトでは動かない
+
+## 定期処理（タスクスケジューラ）
+
+繰り返しのチケットと、`OVERDUE`・`STALE`・`DATA` の自動化は、QGIS を起動しない外部ツールがまとめて見つける（2026-12-27、tsudo「定期的な確認は利用者が多いと色々問題がありそうだから、外部ツールで、今の登録状況リンクスクリプトみたいな感じで実装して」）。開いている MIKAGE とページは確かめない。[定期照合](requests.md#定期照合タスクスケジューラ)と同じ作りで、別のツール。**登録するまで、繰り返しと時間・データの自動化は動かない**。ほかのチケット管理の機能は、登録しなくても動く。
+
+- 実行するもの: プラグインのフォルダの `scheduled_tickets.py`（中身は `mikage/core/tickets/ticket_job.py`）。QGIS の Python で動かす
+- 1 台だけに登録する。2 台で同時に動いても、繰り返しのチケットは 1 つになる（ID を設定と日から決めるため）が、自動化のコメントは 2 つ付くことがある
+- 読むもの: 設定の表と選択肢、`OVERDUE`・`STALE` は対象のチケットだけ、`DATA` はつながりのある終わっていないチケットと、つないだ ID の行だけ（20 件ずつまとめて聞く）。その種類の自動化がなければ聞かない
+- 書くもの: チケット・変更の記録・コメントと、設定の行の `RAN_AT`（動いたときと、動かなくても 1 時間ごと）。統合データ分析の設定の画面は、`RAN_AT` が 2 時間より古いと「定期処理が動いていない」と出す
+- 止まっていた分: 繰り返しは止まっていた間の回をすべて、期限切れ・動きなしは前の回からの分を、次に動いたときにする
+- サインイン・通信・多重起動・ログ・終了コードは[定期照合](requests.md#定期照合タスクスケジューラ)と同じ（`--user`・`--credential`・`--ca-file`・`--time-limit`（既定 15 分）・`--folder`・`--keep-days`・`--quiet`）。実行するアカウントには、チケットの表への書き込みと、依頼・出力履歴・画像・観測記録・AI の検出結果・通報の表を読む権限が要る
+- 履歴に出る名前: タスクを実行するアカウント。`--editor 定期処理` のように決めた名前にもできる
+- ログ: `%LOCALAPPDATA%\MIKAGE\scheduled_tickets\tickets-YYYYMMDD.log`。1 回ごとに「繰り返し 1 件を作成、期限・動きなしの自動化 0 件、データの自動化 2 件」と、実行できなかった設定の名前と理由
+
+**登録の手順**（パスは環境に合わせる）:
+
+1. 例 `C:\MIKAGE\tickets.bat`:
+
+   ```bat
+   @echo off
+   call "C:\Program Files\QGIS 3.34.12\bin\python-qgis-ltr.bat" "%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\mikage\scheduled_tickets.py" --config "\\fileserver\gis\mikage\config.json" --editor 定期処理 --quiet
+   exit /b %ERRORLEVEL%
+   ```
+
+   日本語の名前を書くときは、バッチファイルを Shift_JIS（ANSI）で保存する。`--config` を省くとプラグインのフォルダの設定ファイル。タスクを実行するアカウントで一度コマンドプロンプトから `--quiet` なしで実行して、結果を確かめる
+2. サインインが要るときは、[定期照合の手順 2](requests.md#定期照合タスクスケジューラ)と同じ資格情報を使う（`--credential MIKAGE`）
+3. 5 分おきで登録する:
+
+   ```bat
+   schtasks /Create /TN "MIKAGE\scheduled_tickets" /SC MINUTE /MO 5 /TR "C:\MIKAGE\tickets.bat" /RU %USERDOMAIN%\%USERNAME% /RP
+   ```
+
+   撮像済みの判定は定期照合が書くので、定期照合を同じ PC で動かしているなら、`follow.bat` の `exit` の前にこのコマンドを足して続けて動かしてもよい
+4. 動いているかは、ログか、統合データ分析の「チケット ▸ 設定 ▸ 自動化」の「最後の確認」で確かめる
 
 ## 「不具合・要望の連絡」ドック
 
@@ -181,12 +243,12 @@ type Report = {
 
 - 「通知」ドックのタブ（`mikage/ui/ticket_feed.py`）。`tickets` が設定にあるときだけ。`notices` の 30 日・200 件までを新しい順に。未読は太字で、数はタブとツールバーの「通知（n）」に出る
 - ダブルクリックか「開く」で「不具合・要望の連絡」に開いて既読にする（`feedbackProject` がないときはブラウザの「チケット」）。「すべて既読」はブラウザ側の既読と同じもの
-- 開いている間は 2 分ごと。閉じていても 15 分ごとに読み、まだ知らせていないものをメッセージバーで 1 回だけ知らせる。2 回に 1 回（30 分ごと）は `tick` も呼ぶ。QGIS を起動してから最初に読むのは 1〜7 分後（全員が一斉に読まないように人ごとにずらす）
+- 開いている間は 2 分ごと。閉じていても 15 分ごとに読み、まだ知らせていないものをメッセージバーで 1 回だけ知らせる。QGIS を起動してから最初に読むのは 1〜7 分後（全員が一斉に読まないように人ごとにずらす）
 - 「ブラウザで開く」の住所は `#tickets/TKT-000128`
 
 ## 核（`mikage/core/tickets/`）
 
-`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`・`clockwork.py`（`tick`）・`api.py`（ほかから使う入口）。QGIS には依存しない。
+`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`・`clockwork.py`（定期処理の 1 回分 `TicketDesk.tick`。窓口にはない）・`facts.py`（つないだデータの動き）・`ticket_job.py`（定期処理のツール）・`api.py`（ほかから使う入口）。QGIS には依存しない。
 
 - ドックだけが使うもの: `TicketDesk.mine({"project"})` → `{rows, at}`（自分が報告したものと「自分も同じ」を押したもの。完了も含め新しい順に 200 件）。`attach` の `bytes` に中身をそのまま渡せる
 - 「自分も同じ」を押した人は、そのチケットを読めて、ウォッチしている人と同じ通知が届く

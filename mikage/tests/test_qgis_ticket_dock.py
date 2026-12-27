@@ -387,16 +387,16 @@ def test_the_notices_are_told_with_the_dock_closed_and_read_everywhere(start, de
     timer = p.feature(Tickets)
     timer._timer.start(1)
     assert wait_for(lambda: feed.rows)
-    assert desk.asked("tick") == [{}] and timer._timer.interval() == 900_000
+    assert timer._timer.interval() == 900_000
     assert p.notices_action.text() == "通知（1）" and notices.tabs.tabText(notices.tickets_tab) == "チケット（1）"
     message = next(i for i in bar.items() if i.title() == "チケット")
     assert message.text() == plain_tip("TKT-000001 保存が <b>断られる</b>: 返信 鈴木 桁数を広げる手順を付けました")
-    # Told once; `tick` every second look.
+    # Told once.
     bar.clearWidgets()
     for _ in range(2):
         timer._look()
         assert wait_for(lambda: not feed._polling)
-    assert len(desk.asked("tick")) == 2 and len(desk.asked("notices")) == 3 and not [i for i in bar.items() if i.title() == "チケット"]
+    assert len(desk.asked("notices")) == 3 and not [i for i in bar.items() if i.title() == "チケット"]
     # A double click opens it in the dock, which reads it.
     feed.table.cellDoubleClicked.emit(0, 0)
     dock = p.docks[NAME]
@@ -422,5 +422,5 @@ def test_nothing_is_offered_nor_asked_while_practising(start, desk, monkeypatch)
     p.feature(Tickets)._settings_read()
     assert not p.allows(TITLE) and not error_help.can_report()
     p.feature(Tickets)._timer = None
-    p.docks["SatObsNotices"].tickets.look(tick=True)
+    p.docks["SatObsNotices"].tickets.look()
     assert not desk.calls

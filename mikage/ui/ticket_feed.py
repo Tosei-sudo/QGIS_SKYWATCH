@@ -14,14 +14,13 @@ from __future__ import annotations
 import time
 from typing import Any, Callable, Optional
 
-from qgis.core import Qgis, QgsMessageLog
+from qgis.core import Qgis
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QFont
 from qgis.PyQt.QtWidgets import QAbstractItemView, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
 from ..core import time_display
-from ..core.esri import EsriError
 from ..qgis_io import qsettings, tickets_io
 from ..qgis_io.tasks import run_task
 from .docks import plain_label, plain_tip, push_message
@@ -142,20 +141,11 @@ class TicketFeed(QWidget):
             return
         self._ask(lambda desk: desk.notices({}))
 
-    def look(self, tick: bool = False) -> None:
-        """The plugin's look now and then, also with the dock closed; `tick`: 繰り返し and 自動化 whose time has come run too."""
+    def look(self) -> None:
+        """The plugin's look now and then, also with the dock closed."""
         if self._closed or not self.usable() or self._polling:
             return
-
-        def ask(desk):
-            if tick:
-                try:
-                    desk.tick({})
-                except (EsriError, ValueError) as error:  # (another MIKAGE's turn, or the next; the notices are read all the same)
-                    QgsMessageLog.logMessage(f"チケットの繰り返しと自動化の確認に失敗: {error}", "MIKAGE", Qgis.MessageLevel.Info)
-            return desk.notices({})
-
-        self._ask(ask, quiet=True)
+        self._ask(lambda desk: desk.notices({}), quiet=True)
 
     def _ask(self, ask: Callable[[Any], dict], quiet: bool = False) -> None:
         self.timer.stop()

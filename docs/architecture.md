@@ -78,7 +78,7 @@ plugin.py ── features/<機能>.py（登録票） ── ui/ ── qgis_io/ 
 
 二つの機能が使う小さな部品は、どちらかの機能に置かずに基盤へ移す（機能どうしの依存を一方向に保つため）。
 
-QGIS なしで動くツール（`scheduled_follow.py`・`import_observations.py`）は、設定ファイルを読む部品（`core/job_settings.py`）が `core/config.py`（すべての機能を知る）を読む。`core/config.py` からは観測記録の窓口へ戻る import がある（`core/ai_results.py` など）ので、観測記録の取り込みは機能の外の `core/observation_import_job.py` に置き、観測記録の部品は窓口（`core/obs/api.py` の `external_import`・`import_file` など）から使う（窓口に置くと循環になる）。定期照合（`core/request/follow_job.py`）は依頼の窓口へ戻る import がないので機能の中にある。いまの向きは ai → obs → (request, catalog, plan)、request → (catalog, plan)、catalog → plan。
+QGIS なしで動くツール（`scheduled_follow.py`・`scheduled_tickets.py`・`import_observations.py`）は、設定ファイルを読む部品（`core/job_settings.py`）が `core/config.py`（すべての機能を知る）を読む。`core/config.py` からは観測記録の窓口へ戻る import がある（`core/ai_results.py` など）ので、観測記録の取り込みは機能の外の `core/observation_import_job.py` に置き、観測記録の部品は窓口（`core/obs/api.py` の `external_import`・`import_file` など）から使う（窓口に置くと循環になる）。定期照合（`core/request/follow_job.py`）は依頼の窓口へ戻る import がないので機能の中にある（チケットの定期処理 `core/tickets/ticket_job.py` も同じ）。いまの向きは ai → obs → (request, catalog, plan)、request → (catalog, plan)、catalog → plan。
 
 ## データ窓口（リポジトリ）
 

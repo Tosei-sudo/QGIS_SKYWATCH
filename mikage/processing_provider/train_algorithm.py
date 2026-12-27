@@ -78,6 +78,21 @@ def set_book(book: Callable[[], object]) -> None:
     _book = book
 
 
+#: チケット管理's desk (core/tickets TicketDesk; None while it cannot be used), given by the plugin.
+_desk: Callable[[], object] = lambda: None
+
+
+def set_desk(desk: Callable[[], object]) -> None:
+    """Where the algorithm tells a ticket that its training is done: `() -> TicketDesk or None`."""
+    global _desk
+    _desk = desk
+
+
+def _asked(title: str, ask: Callable[[], object]) -> object:
+    """A request's answer: here in the algorithm's thread, or (processing.run runs it on the main one) in a task waited for."""
+    return wait(title, lambda _task=None: ask()) if on_main_thread() else ask()
+
+
 def current_book():
     """The observation book the plugin gave (None when there is none): 「観測記録をピクセル座標で書き出す」 reads it too."""
     return _book()
@@ -122,6 +137,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
     LEARNING_RATE = "LEARNING_RATE"
     VALIDATION = "VALIDATION"
     REMEMBER = "REMEMBER"
+    TICKET = "TICKET"
     OUTPUT = "OUTPUT"
     BOXES = "BOXES"
 
@@ -156,7 +172,9 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             "追加学習: このプラグインで学習したモデルを指定すると、その重みから学習を継続。新しい種別はクラスとして追加。"
             "以前のクラスを忘れないよう、以前の画像も一緒に指定すると効果的。\n"
             "ネットワーク: 高精度は残差ブロックとバッチ正規化の自作ネットワーク（GIoU・品質つき分類・重みの移動平均）。"
-            "軽量は 1 回の更新が 2/3 ほどの時間で済むが精度は低め。\n\n"
+            "軽量は 1 回の更新が 2/3 ほどの時間で済むが精度は低め。\n"
+            "チケット: 番号（TKT-000123）を指定すると、学習が終わったときにモデルの名前と精度をチケットの履歴に残し、"
+            "きっかけが「AI の学習が終わった」の自動化を実行。\n\n"
             "追加ライブラリ不要（NumPy で学習、CPU のみ）。小さな物体は画素を小さく、大きな物体は画素を大きく。"
         )
 
@@ -193,6 +211,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(self.LEARNING_RATE, tr("学習率（0 で自動）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0, 0.1),
             QgsProcessingParameterNumber(self.VALIDATION, tr("検証に使う割合（%）"), QgsProcessingParameterNumber.Type.Integer, 15, False, 0, 50),
             QgsProcessingParameterBoolean(self.REMEMBER, tr("「物体検出（AI）」のモデルに追加"), True),
+            QgsProcessingParameterString(self.TICKET, tr("終わりを知らせるチケット（番号、例 TKT-000123）"), optional=True),
         ]
         for p in advanced:
             p.setFlags(p.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)
@@ -267,6 +286,10 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
                 raise QgsProcessingException(tr(str(e)))
             self._source_label = tr("レイヤー（{field}）").format(field=field)
         self._base_path = self.parameterAsFile(parameters, self.BASE_MODEL, context)
+        self._ticket = (self.parameterAsString(parameters, self.TICKET, context) or "").strip()
+        self._ticket_desk = _desk() if self._ticket else None
+        if self._ticket and self._ticket_desk is None:
+            raise QgsProcessingException(tr("チケット管理は使用不可（設定ファイルに tickets なし、または練習モード）。チケットの欄を空にして実行"))
         return True
 
     # ---- in the algorithm's thread ----
@@ -280,6 +303,11 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
 
     def _process(self, parameters, context, feedback) -> dict:
         started = time.monotonic()
+        if self._ticket:  # (a wrong number is told before the hours of training, not after)
+            try:
+                _asked(tr("チケットの確認"), lambda: self._ticket_desk.ticket({"id": self._ticket}))
+            except Exception as error:  # noqa: BLE001
+                raise QgsProcessingException(tr("チケットの確認に失敗: {e}").format(e=error_text(error)))
         if self._gathered is None:
             book, ids = self._label_book, tuple(dict.fromkeys(i["id"] for i in self._images if i["id"]))
             try:
@@ -450,6 +478,13 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             feedback.pushInfo(tr("検証（エポック {e}）: mAP50 {m50:.3f}・mAP50-95 {m:.3f}・適合率 {p:.2f}・再現率 {r:.2f}（{n} 件中）").format(
                 e=run.best_epoch, m50=run.best.map50, m=run.best.map, p=run.best.precision, r=run.best.recall, n=run.best.objects))
         feedback.pushInfo(tr("保存: {path}（{s:.0f} 秒）").format(path=path, s=time.monotonic() - started))
+        if self._ticket and not run.stopped:
+            accuracy = f"mAP50 {run.best.map50:.3f}・mAP50-95 {run.best.map:.3f}" if run.best is not None else ""
+            try:
+                _asked(tr("チケットに記録"), lambda: self._ticket_desk.trained({"ticket": self._ticket, "name": os.path.basename(path), "text": accuracy}))
+                feedback.pushInfo(tr("チケット {no} の履歴に記録").format(no=self._ticket))
+            except Exception as error:  # noqa: BLE001 (the model is saved: the training is not lost for it)
+                feedback.pushWarning(tr("チケットへの記録に失敗: {e}").format(e=error_text(error)))
 
         answer = {self.OUTPUT: path}
         sink_crs = self._images[0]["crs"] if self._images else (used_boxes[0][0]["crs"] if used_boxes else QgsCoordinateReferenceSystem())
