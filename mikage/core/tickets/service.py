@@ -24,7 +24,7 @@ from collections import Counter, defaultdict
 from typing import Any, Callable, Iterable, Mapping, Optional, Protocol, Sequence
 from urllib.parse import quote as url_quote
 
-from ..dashboard_text import asked_id, new_id, same_user, text_of
+from ..dashboard_text import asked_id, layout_text, new_id, same_user, text_of
 from ..esri import EsriClient, EsriError, UnreachableError, contains, quote
 from ..sql import timestamp
 from . import rules
@@ -35,6 +35,10 @@ from .tables import TicketSettings
 from .templates import CLASSES, DOING, DONE, KIND, PART, STATE, TEMPLATES, TODO, class_of, color_of, template_of
 
 PEOPLE_S, LISTS_S = 300, 15
+#: The rows of a list read whole at most (the choices of every project, everyone's saved searches).
+LISTS = 100_000
+#: How far back the person's own changes are looked for (what they did is not unread), as long as the notices go.
+OWN_DAYS = 30
 #: The largest file attached (bytes), and the tickets changed at once.
 FILE_MAX, BULK_MAX = 10 * 1024 * 1024, 500
 #: Two PCs' clocks: rows changed this long before the last answer are read again (ms).
@@ -157,7 +161,7 @@ class TicketDesk:
 
     def board(self, fresh: bool = False) -> Board:
         def read() -> Board:
-            return Board(self, {key: self.tables.rows(key) for key in ("projects", "options", "plans", "settings")})
+            return Board(self, {key: self.tables.rows(key, limit=LISTS) for key in ("projects", "options", "plans", "settings")})
 
         return self._kept("board", 0 if fresh else LISTS_S, read)
 
@@ -226,8 +230,16 @@ class TicketDesk:
         return same_user(ticket.get("reporter") or "", self.user) or same_user(ticket.get("assignee") or "", self.user)
 
     def _own(self) -> dict[str, int]:
-        """The person's own last writes by ticket (what they did themselves is not unread to them)."""
-        return self.kept.setdefault(f"own|{self.user.upper()}", {})
+        """When the person last did something themselves, by ticket (up to then it is not unread to them): read once, then kept as they write."""
+        def read() -> dict[str, int]:
+            out: dict[str, int] = {}
+            t, after = self.tables, timestamp(self.now() - OWN_DAYS * rules.DAY)
+            for key, who in (("changes", "actor"), ("comments", "author")):
+                for r in t.rows(key, f"UPPER({t.field(key, who)}) = {quote(self.user.upper())} AND {t.field(key, 'at')} >= {after}", ("ticket", "at"), 20000):
+                    out[r["ticket"]] = max(out.get(r["ticket"], 0), r["at"] or 0)
+            return out
+
+        return self._kept("own", 86400, read)
 
     def _values(self, rows: Iterable[Mapping[str, Any]], blockers: Optional[Mapping[str, list[str]]] = None,
                 open_ids: Optional[set[str]] = None) -> list[dict[str, Any]]:
@@ -284,7 +296,7 @@ class TicketDesk:
 
     def _listed(self, board: Board, where: str) -> tuple[list[dict], list[str], bool]:
         """(the tickets of `where` the person sees, the ids of the others, whether there were more)."""
-        rows = self.tables.rows("url", where, ("oid", *ROW_ROLES), MOST + 1)
+        rows = self.tables.rows("url", where, ("oid", *ROW_ROLES), MOST * 4)  # (in the order made: the newest MOST are kept)
         cut = len(rows) > MOST
         rows = unique(rows[-MOST:])
         seen = [r for r in rows if self._seen(board, r)]
@@ -415,6 +427,8 @@ class TicketDesk:
                 out[role] = (self.people().user(user) or user) if user else ""
             elif role == "labels":
                 out[role] = _names(value, 30)
+                if len(",".join(out[role])) > self.tables["url"].room("labels", 1000):
+                    raise TicketError("ラベルが多すぎ")
             elif role in ("start", "due"):
                 out[role] = _when(value)
             elif role == "estimate":
@@ -497,6 +511,8 @@ class TicketDesk:
             if v is None:
                 raise TicketError(f"「{f['name']}」の値が使用不可")
             out[i] = v
+        if len(layout_text(out, True)) > self.tables["url"].room("custom", 20000):
+            raise TicketError("独自の項目の文が長すぎ")
         return out
 
     # ---- a ticket made ---------------------------------------------------------------------------------
@@ -595,8 +611,18 @@ class TicketDesk:
         """Rows of the 変更の記録; the ticket is written already, so a failure is told, not raised."""
         if not rows:
             return
+        room = self.tables["changes"].room("changes", 20000)
+
+        def fitted(items: list[dict]) -> list[dict]:
+            """The items so that their JSON is not cut: long texts shortened, then their values left out."""
+            for most in (4000, 800, 200):
+                said = [{k: v[:most] + "…" if k.endswith("Text") and isinstance(v, str) and len(v) > most else v for k, v in x.items()} for x in items]
+                if len(layout_text(said, True)) <= room:
+                    return said
+            return [{k: x.get(k) for k in ("field", "label", "rev")} for x in items]
+
         try:
-            self._write("changes", adds=[{"id": new_id(HEADS["changes"]), **r} for r in rows])
+            self._write("changes", adds=[{"id": new_id(HEADS["changes"]), **r, "changes": fitted(r.get("changes") or [])} for r in rows])
         except EsriError as error:
             self.notes.append(f"保存済み。変更の記録だけ書き込みに失敗: {error}")
 
@@ -717,7 +743,9 @@ class TicketDesk:
         words = self._words(board, self._numbers([ticket.get("parent"), changed.get("parent")]) if "parent" in changed else {})
         items = self._items(board, project, ticket, changed, words, revision)
         changed |= {"revision": revision, "activityAt": now}
-        if ticket.get("respondedAt") is None and not same_user(ticket["reporter"], self.user) and set(changed) - {"rank", "revision", "activityAt"}:
+        # (初動: someone else did something, or the one who reported it began it.)
+        if ticket.get("respondedAt") is None and set(changed) - {"rank", "revision", "activityAt"} and (
+                not same_user(ticket["reporter"], self.user) or changed.get("stateClass", TODO) != TODO):
             changed["respondedAt"] = now
         record = {"ticket": ticket["id"], "project": project, "action": "UPDATE", "actor": self.user, "at": now, "changes": items,
                   "fromState": ticket["state"] if "state" in changed else "", "toState": changed.get("state", ""),
@@ -1204,7 +1232,9 @@ class TicketDesk:
             elif role in ("createAll", "workAll", "archived"):
                 out[role] = bool(value)
             elif role in ("createTeams", "workTeams", "managers"):
-                out[role] = _names(value)
+                out[role] = _names(value, 500)
+                if len(",".join(out[role])) > self.tables["projects"].room(role, 4000):
+                    raise TicketError("チームか人が多すぎ")
             elif role == "viewMode":
                 out[role] = "MEMBERS" if value == "MEMBERS" else "ALL"
             elif role == "order":

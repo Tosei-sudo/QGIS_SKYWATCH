@@ -195,7 +195,7 @@ def brief(desk: "TicketDesk", whole: Mapping[str, Any]) -> dict[str, str]:
     for label, value in (("プロジェクト", words.said("project", r["project"])), ("種類", words.said("kind", r["kind"])), ("優先度", words.said("priority", r["priority"])),
                          ("影響", words.said("impact", r["impact"])), ("部品", words.said("part", r["part"])), ("期限", words.said("due", r["due"])),
                          ("起きたバージョン", r["foundVersion"] or context.get("version") or ""), ("QGIS", context.get("qgis") or ""), ("OS", context.get("os") or ""),
-                         ("エラー", r["errorCode"]), ("同じエラーの件数", str(r["sameCount"]) if (r["sameCount"] or 0) > 1 else ""),
+                         ("エラー", r["errorCode"]), ("同じ連絡の件数", str(r["sameCount"]) if (r["sameCount"] or 0) > 1 else ""),
                          ("報告", f"{people.name(r['reporter'])}（{rules.date_text(r['reportedAt'])}）")):
         if value:
             lines.append(f"- {label}: {value}")
@@ -218,7 +218,7 @@ def brief(desk: "TicketDesk", whole: Mapping[str, Any]) -> dict[str, str]:
         lines += ["## つながり", ""]
         from .service import LINK_NAMES
 
-        lines += [f"- {LINK_NAMES.get(x['type'], '')}{'（相手が先）' if x['type'] == 'BLOCKS' and x['direction'] == 'in' else ''}: {x['ticket']['no']} {x['ticket']['title']}" for x in near]
+        lines += [f"- {'このあとに進める' if x['type'] == 'BLOCKS' and x['direction'] == 'out' else LINK_NAMES.get(x['type'], '')}: {x['ticket']['no']} {x['ticket']['title']}" for x in near]
         lines += [f"- 子: {c['no']} {c['title']}" for c in whole["children"]] + [""]
     if whole["files"]:
         lines += ["## 添付", "", *(f"- {x['name']}" for x in whole["files"]), ""]
