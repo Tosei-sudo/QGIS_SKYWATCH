@@ -66,7 +66,7 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from . import classification
+from . import classification, import_row
 from .esri import EsriClient, EsriError
 from .json_schema import validate
 from .named_areas import OrgArea
@@ -223,8 +223,9 @@ class AreaLine:
 
 
 @dataclass
-class Planned:
+class Planned(import_row.ImportRow):
     """What one row becomes."""
+    COMES_TO = {NEW: import_row.NEW, UPDATE: import_row.UPDATE, SAME: import_row.SAME, DUPLICATE: import_row.LEFT, ERROR: import_row.ERROR}
     number: int
     action: str
     #: The info as it will be saved (None for an error), and the one there now (updates, duplicates).
@@ -250,13 +251,20 @@ class Planned:
         return ACTION_LABELS[self.action]
 
     @property
+    def reason(self) -> str:
+        """Why it is left out: what is wrong with it, or the info it is."""
+        if self.action == DUPLICATE and self.was is not None:
+            return f"同じ題名・日時・出典の参考情報がある（{self.was.id}）"
+        return "、".join(self.problems)
+
+    @property
     def text(self) -> str:
         """The row's changes, problems and warnings in a line."""
         if self.action == ERROR:
-            return "、".join(self.problems)
+            return self.reason
         parts = []
         if self.action == DUPLICATE and self.was is not None:
-            parts.append(f"同じ題名・日時・出典の参考情報がある（{self.was.id}）")
+            parts.append(self.reason)
         elif self.changes:
             parts.append(("変わる: " if self.action == UPDATE else "") + "・".join(self.changes))
         return "　".join(parts + [f"注意: {w}" for w in self.warnings])
@@ -278,18 +286,14 @@ class ImportPlan:
         return [a for a in self.areas if not a.settled]
 
     def counts(self) -> dict[str, int]:
-        out = {k: 0 for k in ACTION_LABELS}
-        for r in self.rows:
-            out[r.action] += 1
-        return out
+        return import_row.counted(self.rows, ACTION_LABELS)
 
     @property
     def to_save(self) -> list[Planned]:
-        return [r for r in self.rows if r.action in (NEW, UPDATE)]
+        return [r for r in self.rows if r.written]
 
     def summary(self) -> str:
-        n = self.counts()
-        text = "・".join(f"{ACTION_LABELS[k]} {v}" for k, v in n.items() if v)
+        text = import_row.joined(self.counts(), ACTION_LABELS)
         warned = sum(1 for r in self.rows if r.warnings and r.action != ERROR)
         return text + (f"（注意 {warned} 件）" if warned else "") if text else "取り込むものなし"
 
@@ -932,7 +936,7 @@ def apply_import(client: EsriClient, settings: ReferenceSettings, data: ImportFi
     s = settings.layer
     stopped = _make_areas(plan, known, result)
     _add_aliases(plan, known, result)
-    writes = [p for p in plan.rows if p.action in (NEW, UPDATE) and p.write and p.info is not None and p.number not in stopped]
+    writes = [p for p in plan.to_save if p.write and p.info is not None and p.number not in stopped]
     if writes:
         layer = _info_layer(client, settings, token, refresh=True)
         adds = [p for p in writes if p.info.oid is None]
@@ -963,7 +967,7 @@ def apply_import(client: EsriClient, settings: ReferenceSettings, data: ImportFi
     for p in plan.rows:
         if p.action == UPDATE and not p.write and p.links and p.info is not None:
             result.saved.append(p.info)
-    pairs = [(p.info.id, t) for p in plan.rows if p.action in (NEW, UPDATE) and p.info is not None and p.number not in stopped
+    pairs = [(p.info.id, t) for p in plan.to_save if p.info is not None and p.number not in stopped
              for t in p.links]
     if pairs and settings.links is not None:
         try:
@@ -981,8 +985,8 @@ def _make_areas(plan: ImportPlan, known: Known, result: ImportResult) -> set[int
     """
     stopped: set[int] = set()
     using: dict[str, list[Planned]] = {}
-    for p in plan.rows:
-        if p.action in (NEW, UPDATE) and p.area_how == MADE and p.info is not None:
+    for p in plan.to_save:
+        if p.area_how == MADE and p.info is not None:
             using.setdefault(p.area_key, []).append(p)
     for line in plan.areas:
         rows = using.get(line.key)

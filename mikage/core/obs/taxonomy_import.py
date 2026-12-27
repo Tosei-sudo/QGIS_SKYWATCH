@@ -45,6 +45,7 @@ import unicodedata
 from dataclasses import dataclass, field, replace as dc_replace
 from typing import Any, Iterable, Optional, Sequence
 
+from .. import import_row
 from ..util import is_number, js_string
 from .activities import activity_entries, activity_text
 from .taxonomy import ALIAS_FIELD, SpecField, Taxon, kind_of, known_fields, move_taxon, normalize, path_of, segment_name, within
@@ -341,8 +342,9 @@ def level_names_of(columns: Sequence[str], uses: Sequence[Use]) -> list[str]:
 
 
 @dataclass
-class ClassResult:
-    """What the import does to a class."""
+class ClassResult(import_row.ImportRow):
+    """What the import does to a class (a row of the table left out: ImportPlan.errors)."""
+    COMES_TO = {NEW: import_row.NEW, CHANGED: import_row.UPDATE, REMOVED: import_row.REMOVE, SAME: import_row.SAME, KEPT: import_row.SAME}
     path: list[str]
     status: str
     changes: list[str] = field(default_factory=list)
@@ -355,6 +357,19 @@ class ClassResult:
     @property
     def kind(self) -> str:
         return kind_of(self.path)
+
+    @property
+    def action(self) -> str:
+        return self.status
+
+    @property
+    def reason(self) -> str:
+        """(No class is left out: its rows are.)"""
+        return ""
+
+    @property
+    def warnings(self) -> list[str]:
+        return self.notes
 
     def text(self) -> str:
         """What is shown beside it: the changes, the notes, the rows."""
@@ -393,15 +408,12 @@ class ImportPlan:
                    if kind_of(path_of(old)[:-1]) not in self.kind_moves or self.kind_moves[kind_of(path_of(old)[:-1])] != kind_of(path_of(new)[:-1]))
 
     def counts(self) -> dict[str, int]:
-        out = {s: 0 for s in (NEW, CHANGED, SAME, REMOVED, KEPT)}
-        for c in self.classes:
-            out[c.status] += 1
-        return out
+        return import_row.counted(self.classes, STATUS_LABELS)
 
     @property
     def changed(self) -> bool:
         """Whether there is anything to save."""
-        return self.spec_fields is not None or any(c.status in (NEW, CHANGED, REMOVED) for c in self.classes)
+        return self.spec_fields is not None or any(c.written for c in self.classes)
 
     def summary(self) -> str:
         n = self.counts()
