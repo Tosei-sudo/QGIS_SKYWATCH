@@ -52,11 +52,6 @@ def store_codes(codes: Sequence[str]) -> None:
     qsettings.set_value(KEY, json.dumps(roles.clean_codes(codes)))
 
 
-def chosen_before() -> bool:
-    """Whether roles were ever chosen in this profile (none ticked counts)."""
-    return qsettings.contains(KEY)
-
-
 def sent_to() -> str:
     """The portal the roles kept here were last sent to or read from; WAITING; "" for none."""
     value = qsettings.value(PORTAL_KEY, "")

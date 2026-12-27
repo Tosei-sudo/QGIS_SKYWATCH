@@ -744,10 +744,6 @@ class EsriReviewStore:
             out.append(r)
         return sorted(out, key=lambda r: -(r.submitted_at or 0))
 
-    def of_states(self, states: Sequence[str]) -> list:
-        f = self.config.fields
-        return self.find(f"{f['state']} IN ({','.join(quote(s) for s in states)})")
-
     def of_image(self, image_id: str) -> list:
         return self.find(f"{self.config.fields['imageId']} = {quote(image_id)}")
 

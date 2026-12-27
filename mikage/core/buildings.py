@@ -42,7 +42,7 @@ from . import edit_stamp
 from .building_shape import ROOF_NAMES, ROOF_SHAPES
 from .esri import EsriClient, EsriError, fit_value, like_text, quote
 from .plan.api import (
-    DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS, load_area_links, opening_of, Opening, SightSettings,
+    DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS, opening_of, Opening, SightSettings,
 )
 from .setting import setting
 from .shapes import esri_rings, in_rings, polygons_of, rings_overlap
@@ -1120,14 +1120,6 @@ def load_openings_of(client: EsriClient, s: BuildingSettings, building_id: str, 
     rows = client.query_all(o.url, _where(o, f"{o.fields['building']} = {quote(building_id)}"), token, geometry=True, limit=2000, cut=True)
     out = [x for x in (opening_of(r, o.fields, info.object_id_field) for r in rows) if x is not None]
     return sorted(out, key=lambda x: (x.name, x.kind, x.id))
-
-
-def load_links_of(client: EsriClient, s: BuildingSettings, building_ids: Sequence[str], token: Optional[str] = None
-                  ) -> dict[str, list[tuple[str, str]]]:
-    """The named areas each building is linked to (TBL_BUILDING_AREA_LINK): id → [(area id, 所属・隣接・関連)]."""
-    if s.area_links is None or not building_ids:
-        return {}
-    return load_area_links(client, s.sight(), building_ids, token)
 
 
 def ids_text(buildings: Iterable[LedgerBuilding]) -> str:
