@@ -28,7 +28,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from . import audit
+from . import audit, import_row
 from .area_rules import RULE_ROLES, AreaChange, has_shape
 from .esri import EsriClient, EsriError
 from .named_areas import (
@@ -157,8 +157,9 @@ class Known:
 
 
 @dataclass
-class Line:
+class Line(import_row.ImportRow):
     """One area of the dry run: from which features, what it becomes and why."""
+    COMES_TO = {NEW: import_row.NEW, UPDATE: import_row.UPDATE, SAME: import_row.SAME, ERROR: import_row.ERROR}
     key: str
     rows: list[int]
     action: str
@@ -184,7 +185,16 @@ class Line:
 
     @property
     def can_import(self) -> bool:
-        return self.action in (NEW, UPDATE)
+        return self.written
+
+    @property
+    def reason(self) -> str:
+        """What is wrong with it."""
+        return "、".join(self.problems)
+
+    @property
+    def warnings(self) -> list[str]:
+        return self.notes
 
     def text(self) -> str:
         """The dry run's 内容 column."""

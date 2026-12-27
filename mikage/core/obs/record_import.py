@@ -25,7 +25,7 @@ import math
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from .. import classification, errors
+from .. import classification, errors, import_row
 from .flows import flows, living, now_ms
 from .geo import get_distance
 from ..time_text import parse_time
@@ -101,7 +101,9 @@ class SourceRow:
 
 
 @dataclass
-class Planned:
+class Planned(import_row.ImportRow):
+    COMES_TO = {NEW: import_row.NEW, UPDATE: import_row.UPDATE, SAME: import_row.SAME, DUPLICATE: import_row.LEFT, EXISTING: import_row.LEFT,
+                ERROR: import_row.ERROR}
     number: int
     action: str
     #: Why (an error, or what was found).
@@ -358,11 +360,9 @@ def records_for(book: Any, rows: Sequence[SourceRow], mapping: dict[str, str], q
 
 
 @dataclass
-class _Said:
-    """What a row says, read: `problems` keep it out, `warnings` are told beside it."""
-    row: SourceRow
-    problems: list[str] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
+class _Said(import_row.Said):
+    """What a row says, read."""
+    row: SourceRow = field(default_factory=lambda: SourceRow(0, {}))
     record_id: str = ""
     image_id: str = ""
     lon: Optional[float] = None
@@ -474,7 +474,7 @@ class _Planner:
         def text(key: str) -> str:
             return _text(_get(row, self.mapping, key))
 
-        said = _Said(row, record_id=text("id"), image_id=text("image_id"), confidence=text("confidence"), level=text("level"),
+        said = _Said(row=row, record_id=text("id"), image_id=text("image_id"), confidence=text("confidence"), level=text("level"),
                      category=text("category"), name=text("object"), note=text("note"))
         _read_place(row, self.mapping, said)
         _read_numbers(row, self.mapping, said)
@@ -516,7 +516,7 @@ class _Planner:
     def _there(self, said: _Said, was: Observation) -> Planned:
         """A row of a record there: changed, or left as it is."""
         if said.problems:
-            return said.planned(ERROR, "、".join(said.problems), was)
+            return said.planned(ERROR, said.reason, was)
         if was.deleted_at is not None:
             return said.planned(ERROR, "削除済みの記録", was)
         if not self.update_existing:
@@ -564,7 +564,7 @@ class _Planner:
         time = _get(said.row, self.mapping, "image_time")
         self._look_at_new(said, time)
         if said.problems:
-            return said.planned(ERROR, "、".join(said.problems))
+            return said.planned(ERROR, said.reason)
         image_name, image_time = self._image(said, time)
         twin = self._twin(said)
         if twin is not None:
@@ -709,22 +709,18 @@ def _same_number(a: Optional[float], b: Optional[float]) -> bool:
 
 
 def counts(planned: Sequence[Planned]) -> dict[str, int]:
-    out = {k: 0 for k in ACTION_LABELS}
-    for p in planned:
-        out[p.action] += 1
-    return out
+    return import_row.counted(planned, ACTION_LABELS)
 
 
 def summary(planned: Sequence[Planned]) -> str:
-    c = counts(planned)
-    text = "、".join(f"{ACTION_LABELS[k]} {n} 件" for k, n in c.items() if n)
+    text = import_row.joined(counts(planned), ACTION_LABELS, "、", " 件")
     warned = sum(1 for p in planned if p.warnings)
     return (text or "0 件") + (f"（注意 {warned} 件）" if warned else "")
 
 
 def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     """Saves the new records and the changes of a plan (in one save of the book's store)."""
-    rows = [p.record for p in planned if p.action in (NEW, UPDATE) and p.record is not None]
+    rows = [p.record for p in planned if p.written and p.record is not None]
     outcome = ImportOutcome()
     if not rows:
         return outcome

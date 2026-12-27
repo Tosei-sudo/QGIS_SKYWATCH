@@ -34,7 +34,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Mapping, Optional, Sequence
 
-from .. import classification
+from .. import classification, import_row
 from ..json_schema import validate
 from ..time_text import parse_time
 from .ai_origin import EXTERNAL_READING, AiOrigin
@@ -307,8 +307,10 @@ def _number(v: Any) -> Optional[float]:
 
 
 @dataclass
-class Outcome:
+class Outcome(import_row.ImportRow):
     """What one record of the file became (or would become)."""
+    COMES_TO = {NEW: import_row.NEW, UPDATE: import_row.UPDATE, SAME: import_row.SAME, CHANGED: import_row.LEFT, DELETED: import_row.LEFT,
+                ERROR: import_row.ERROR}
     #: Its place in `records` (from 0).
     index: int
     #: Its id in the system.
@@ -373,14 +375,12 @@ def _changes(was: Observation, now: Observation) -> list[str]:
 
 
 @dataclass
-class _Said:
-    """What a record of the file says, read: `problems` keep it out, `warnings` are told beside it."""
-    index: int
+class _Said(import_row.Said):
+    """What a record of the file says, read."""
+    index: int = 0
     #: Its id in the system.
-    external: str
-    values: dict
-    problems: list[str] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
+    external: str = ""
+    values: dict = field(default_factory=dict)
     #: Its class, its time and its 確度.
     kind: str = ""
     time: Optional[int] = None
@@ -418,7 +418,7 @@ class _Planner:
 
     def judge(self, index: int, r: Any) -> Outcome:
         external = _text(r.get("id")) if isinstance(r, dict) else ""
-        said = _Said(index, external, r)
+        said = _Said(index=index, external=external, values=r)
         if index in self.data.record_problems:
             return said.outcome(ERROR, "、".join(self.data.record_problems[index]))
         if external in self.seen:
@@ -427,7 +427,7 @@ class _Planner:
         self._look_at_kind(said)
         self._look_at_time(said)
         if said.problems:
-            return said.outcome(ERROR, "、".join(said.problems))
+            return said.outcome(ERROR, said.reason)
         record_id = record_id_of(self.system, external)
         was = self.by_id.get(record_id)
         if was is not None and was.deleted_at is not None:
@@ -560,7 +560,7 @@ def apply(store: Any, outcomes: Sequence[Outcome]) -> Saved:
     Saves the new records and the changes (one save of the store); each record that did not go through is told on its
     outcome: someone changed it since it was read (人が変更), or the server refused it or could not be reached (エラー).
     """
-    rows = [o.record for o in outcomes if o.action in (NEW, UPDATE) and o.record is not None]
+    rows = [o.record for o in outcomes if o.written and o.record is not None]
     if not rows:
         return Saved()
     reviews = getattr(store, "reviews", None)
@@ -589,7 +589,7 @@ def apply(store: Any, outcomes: Sequence[Outcome]) -> Saved:
         stopped = code not in ("E305", "E301")
         text = str(error) or type(error).__name__
         for o in outcomes:
-            if o.action not in (NEW, UPDATE) or o.record is None or o.record.id in done:
+            if not o.written or o.record is None or o.record.id in done:
                 continue
             if o.record.id in conflicts:
                 o.action, o.reason = CHANGED, "取り込みの間にほかの人が変更（上書きしない）"
@@ -661,10 +661,7 @@ class ImportResult:
     time: str = ""
 
     def counts(self) -> dict[str, int]:
-        out = {a: 0 for a in ACTIONS}
-        for o in self.outcomes:
-            out[o.action] += 1
-        return out
+        return import_row.counted(self.outcomes, ACTIONS)
 
     @property
     def errors(self) -> int:
