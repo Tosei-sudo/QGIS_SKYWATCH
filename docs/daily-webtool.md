@@ -105,7 +105,7 @@ python3 -m mikage.core.request.day_tool compute material.zip --changes '[{"op":"
 ## 版
 
 - 材料・結果の `version` は形が変わったら上げる（ツールは知らない版の材料を断る）
-- 計算の中身は MIKAGE の版（`mikage`）。MIKAGE を新しくしたら Web ツールを書き出し直して公開し直す。MIKAGE は自分と版が違うツールの答えを使わず、手元で計算する
+- 計算の中身は MIKAGE の版（`mikage`）。MIKAGE を新しくしたら Web ツールを書き出し直して公開し直す。MIKAGE は自分と版が違うツールの答えを使わず、手元で計算する。版は `metadata.txt` の `version` なので、zip を `build_zip.py --version …` か `make_plugin_repo.py` で作って版を変える（いつも `0.4.0` のままだと、古いツールの答えに気づけない）
 
 ## MIKAGE から呼ぶ（段階 2）
 
