@@ -1,0 +1,1 @@
+function e(e){return e>=1e3?`${(e/1e3).toFixed(e>=1e4?0:1)} km`:`${Math.floor(e+.5)} m`}export{e as t};
