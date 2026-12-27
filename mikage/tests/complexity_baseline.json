@@ -82,7 +82,6 @@
   "core.obs.record_import:_of_whole_things": 32,
   "core.obs.record_import:_row_parts": 32,
   "core.obs.record_import:apply": 35,
-  "core.obs.record_import:plan": 136,
   "core.obs.report:report_html": 61,
   "core.obs.review_flow:ReviewFlowPart.submit_work": 66,
   "core.obs.scope:RecordQuery.matches": 34,
@@ -220,7 +219,6 @@
   "ui.ticket_dock.detail:TicketView.show_whole": 31
  },
  "lines": {
-  "core.obs.record_import:plan": 224,
   "core.request.daily:allocate": 485,
   "core.training.sample:services": 223,
   "processing_provider.train_algorithm:TrainAlgorithm._process": 205,
