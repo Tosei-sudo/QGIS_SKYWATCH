@@ -64,6 +64,7 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | 判読の練習の正解 | `ANSWER_ID` | `ANS-000001` |
 | 判読の練習の結果 | `TRAINING_RESULT_ID` | `TRES-000001` |
 | 建物の 3D | `BUILDING_3D_ID` | `B3D-000001` |
+| チケット | `TICKET_NO`（人に見せる番号。行の符号は `TICKET_ID`） | `TKT-000001` |
 
 - **グローバル ID**（`GLOBALID`）: ほかの表から指さない行（紐付け・明細・利用の記録）。ArcGIS が付け、書き換えられない。`TBL_FEATURE_USE`・`TBL_IMAGE_DONE`・`TBL_DASHBOARD_REVISION`・`TBL_EVENT_LINK`・`TBL_REFERENCE_LINK`・`TBL_BUILDING_AREA_LINK`・`TBL_OBS_PART`・`TBL_NAMED_AREA_LIST_ITEM`・`TBL_IMAGE_JOIN`・`TBL_QUOTA_SHARE`・`TBL_SATELLITE_ALIAS`・`TBL_PLACE_NAME` の 12 表。`create_tables.py` が足す。表の中身を別の表へ入れ直すと、標準の設定では付け直される。これらの行を指すことになったら、`…_ID` の属性を足す
 - **国**は国コード（`COUNTRY_CODE`）、**利用者**はユーザー名（`USER_NAME`）がそのまま符号
@@ -156,6 +157,16 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | [`TBL_GROUND_STATION`](#tbl_ground_station地上局) | ポイント | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)。プラグインは読むだけ） | 衛星が画像を下ろす地上局（1 局 1 行。2026-12-25 に追加） | `groundStations` |
 | [`TBL_GROUND_STATION_LINK`](#tbl_ground_station_link地上局の紐付け) | なし | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)） | 地上局に下ろせる衛星・システムと、受信にかかる分（2026-12-25 に追加） | `groundStations.links` |
 | [`TBL_PROCESS_STEP`](#tbl_process_step処理の工程) | なし | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)） | 受信から登録までの処理の工程（画像化処理・検疫など）の時間と稼働時間（2026-12-25 に追加） | `groundStations.steps` |
+| [`TBL_TICKET_PROJECT`](#tbl_ticket_projectチケットのプロジェクト) | なし | 書き込み（作るのは全員。直すのはプロジェクトの管理者と開発者グループ） | チケットのプロジェクト: 作れる人・進める人・見られる人・管理者（1 プロジェクト 1 行。2026-12-27 に追加） | `tickets.projects` |
+| [`TBL_TICKET_OPTION`](#tbl_ticket_optionチケットの状態種類部品) | なし | 書き込み（プロジェクトの管理者と開発者グループ） | プロジェクトごとの状態・種類・部品（1 つ 1 行。2026-12-27 に追加） | `tickets.options` |
+| [`TBL_TICKET`](#tbl_ticketチケット) | なし | 書き込み（プロジェクトの「作れる人」「進める人」。「不具合・要望の連絡」からは全員） | チケット（1 件 1 行。添付ファイルもこの表に付く。2026-12-27 に追加） | `tickets.url` |
+| [`TBL_TICKET_COMMENT`](#tbl_ticket_commentチケットのコメント) | なし | 書き込み（チケットを見られる人） | チケットのコメント（1 件 1 行。2026-12-27 に追加） | `tickets.comments` |
+| [`TBL_TICKET_CHANGE`](#tbl_ticket_changeチケットの変更の記録) | なし | 書き込み（行を足すだけ） | チケットの変更の記録（1 操作 1 行。2026-12-27 に追加） | `tickets.changes` |
+| [`TBL_TICKET_LINK`](#tbl_ticket_linkチケットのつながり) | なし | 書き込み | チケットどうしのつながりと、MIKAGE のデータへのリンク（2026-12-27 に追加） | `tickets.links` |
+| [`TBL_TICKET_WATCH`](#tbl_ticket_watchチケットのウォッチ) | なし | 書き込み | チケットをウォッチする人と、どこまで読んだか（1 人 1 チケット 1 行。2026-12-27 に追加） | `tickets.watches` |
+| [`TBL_TICKET_WORK`](#tbl_ticket_workチケットの作業時間) | なし | 書き込み（プロジェクトの「進める人」） | チケットの作業時間（1 回 1 行。2026-12-27 に追加） | `tickets.works` |
+| [`TBL_TICKET_PLAN`](#tbl_ticket_planスプリントリリース) | なし | 書き込み（プロジェクトの「進める人」） | スプリントとリリース（1 つ 1 行。2026-12-27 に追加） | `tickets.plans` |
+| [`TBL_TICKET_SETTING`](#tbl_ticket_settingチケットの設定) | なし | 書き込み（プロジェクトの管理者。保存した検索は全員） | チケットの設定: 目標の時間・自動化・承認・テンプレート・繰り返し・独自の項目・保存した検索（2026-12-27 に追加） | `tickets.settings` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -284,6 +295,32 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | `TBL_GROUND_STATION_LINK` | `STATION_ID` | 地上局ごとの衛星・システム |
 | `TBL_GROUND_STATION_LINK` | `SAT_ID` | 衛星ごとの地上局 |
 | `TBL_PROCESS_STEP` | `STEP_ID` | 工程を ID で引く・更新する |
+| `TBL_TICKET_PROJECT` | `PROJECT_ID` | プロジェクトを ID で引く |
+| `TBL_TICKET_OPTION` | `OPTION_ID` | 状態・種類・部品を ID で引く |
+| `TBL_TICKET_OPTION` | `PROJECT_ID` | プロジェクトの選択肢を読む |
+| `TBL_TICKET` | `TICKET_ID` | チケットを ID で引く |
+| `TBL_TICKET` | `TICKET_NO` | 番号で探す、次の番号 |
+| `TBL_TICKET` | `PROJECT_ID` | プロジェクトの一覧 |
+| `TBL_TICKET` | `STATE_CLASS` | 未完了のチケット |
+| `TBL_TICKET` | `ACTIVITY_AT` | 変わったチケットだけ読み直す |
+| `TBL_TICKET` | `ERROR_KEY` | 同じエラーのチケット |
+| `TBL_TICKET_COMMENT` | `COMMENT_ID` | コメントを ID で引く |
+| `TBL_TICKET_COMMENT` | `TICKET_ID` | チケットのコメント |
+| `TBL_TICKET_COMMENT` | `COMMENTED_AT` | 通知 |
+| `TBL_TICKET_CHANGE` | `TICKET_ID` | チケットの履歴 |
+| `TBL_TICKET_CHANGE` | `PROJECT_ID` | レポート |
+| `TBL_TICKET_CHANGE` | `ACTED_AT` | 通知・レポート |
+| `TBL_TICKET_LINK` | `LINK_ID` | つながりを ID で引く |
+| `TBL_TICKET_LINK` | `TICKET_ID` | チケットのつながり |
+| `TBL_TICKET_LINK` | `TO_TICKET_ID` | 相手から見たつながり |
+| `TBL_TICKET_WATCH` | `TICKET_ID` | ウォッチしている人 |
+| `TBL_TICKET_WATCH` | `USER_NAME` | 自分がウォッチしているチケット |
+| `TBL_TICKET_WORK` | `TICKET_ID` | チケットの作業時間 |
+| `TBL_TICKET_WORK` | `PROJECT_ID` | レポート |
+| `TBL_TICKET_PLAN` | `PLAN_ID` | 計画を ID で引く |
+| `TBL_TICKET_PLAN` | `PROJECT_ID` | プロジェクトの計画 |
+| `TBL_TICKET_SETTING` | `SETTING_ID` | 設定を ID で引く |
+| `TBL_TICKET_SETTING` | `PROJECT_ID` | プロジェクトの設定 |
 
 ほかに:
 
@@ -1636,6 +1673,202 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SOURCE` | 統計の出典 | `String(255)` | 分の元にした統計の期間と件数（メモとして出すだけ） | `source` |
 | `NOTE` | メモ | `String(2000)` | メモ | `note` |
 
+### `TBL_TICKET_PROJECT`（チケットのプロジェクト）
+
+[チケット管理](../features/tickets.md)のプロジェクト（形なしのテーブル。1 プロジェクト 1 行。2026-12-27 に追加。tsudo「プロジェクト単位にした上で、プロジェクトごとにチケット作れるチームを決める(もしくは全員)」「プロジェクトは誰でも作れるように」）。書くのは MIKAGE だけ。チームは名前でなく `TBL_REQUEST_GROUP` の `TEAM_ID` で持つ。見られる人を絞っても画面で隠すだけで、サービスに直接つなぐと読める。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `PROJECT_ID` | プロジェクトID | `String(64)` | `TP-` と 8 文字。MIKAGE が付ける。設定ファイルの `tickets.feedbackProject` に書くのはこの値。**必須** | `id` |
+| `PROJECT_NAME` | プロジェクト名 | `String(255)` | プロジェクトの名前。**必須** | `name` |
+| `DESCRIPTION` | 説明 | `String(2000)` | 何のプロジェクトか | `description` |
+| `COLOR_CODE` | 色 | `String(16)` | 一覧に出す色（`#2257c9`） | `color` |
+| `TEMPLATE_KIND` | 作ったときのテンプレート | `String(16)` | 作ったときのテンプレート（`DEV` 開発管理・`WORK` 業務管理・`AI` AI 管理・`EMPTY` 空） | `template` |
+| `CREATE_ALL` | 全員が作れる | `SmallInteger` | 1: 全員がチケットを作れる。0: `CREATE_TEAM_IDS` のチームだけ | `createAll` |
+| `CREATE_TEAM_IDS` | 作れるチームのID | `String(4000)` | チケットを作れるチームの `TEAM_ID` のカンマ区切り。下のチームの人も作れる | `createTeams` |
+| `WORK_ALL` | 全員が進められる | `SmallInteger` | 1: 全員が状態・担当などを変えられる。0: `WORK_TEAM_IDS` のチームと、管理者・担当の本人 | `workAll` |
+| `WORK_TEAM_IDS` | 進めるチームのID | `String(4000)` | 進めるチームの `TEAM_ID` のカンマ区切り | `workTeams` |
+| `VIEW_MODE` | 見られる人 | `String(16)` | `ALL` 全員が見られる・`MEMBERS` 進める人と、作った本人・担当・ウォッチしている人だけ | `viewMode` |
+| `MANAGER_USERS` | 管理者 | `String(4000)` | プロジェクトの設定を変えられる人のユーザー名のカンマ区切り。作った人が最初に入る | `managers` |
+| `OWNER_USER` | 作成者 | `String(255)` | プロジェクトを作った人のユーザー名 | `owner` |
+| `ARCHIVED` | 終了 | `SmallInteger` | 1: 終了（一覧から隠し、チケットを足せない） | `archived` |
+| `SORT_ORDER` | 順番 | `Integer` | 一覧の順番 | `order` |
+| `REVISION` | 版 | `Integer` | 保存のたびに 1 増える。同時の編集を見つけるのに使う | `revision` |
+
+### `TBL_TICKET_OPTION`（チケットの状態・種類・部品）
+
+プロジェクトごとに決める状態・種類・部品（形なしのテーブル。1 つ 1 行。2026-12-27 に追加。tsudo「状態のリストもプロジェクトごとに決められるようにして」）。`OPTION_TYPE` で見分ける。状態は必ず区分（未着手・進行中・完了）に入り、プロジェクトをまたぐ集計は区分で数える。チケットで使った選択肢は行を消さず `ACTIVE` を 0 にする。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `OPTION_ID` | 選択肢ID | `String(64)` | `TO-` と 8 文字。**必須** | `id` |
+| `PROJECT_ID` | プロジェクトID | `String(64)` | `TBL_TICKET_PROJECT` の `PROJECT_ID`。**必須** | `project` |
+| `OPTION_TYPE` | 何の選択肢か | `String(16)` | `STATE` 状態・`KIND` 種類・`PART` 部品。**必須** | `type` |
+| `OPTION_NAME` | 名前 | `String(255)` | 画面に出す名前。**必須** | `name` |
+| `COLOR_CODE` | 色 | `String(16)` | 札の色（`gray`・`blue`・`orange`・`purple`・`green`・`red`・`teal`・`pink`） | `color` |
+| `SORT_ORDER` | 順番 | `Integer` | 並び順（かんばんの列の順） | `order` |
+| `STATE_CLASS` | 状態の区分 | `String(16)` | 状態の区分: `TODO` 未着手・`DOING` 進行中・`DONE` 完了（状態だけ） | `stateClass` |
+| `ITEM_LIMIT` | 件数の上限 | `Integer` | かんばんの列に入れる件数の上限（状態だけ。空なら上限なし） | `limit` |
+| `PAUSES_CLOCK` | 目標の時間を止める | `SmallInteger` | 1: この状態の間、目標の時間を止める（状態だけ） | `pauses` |
+| `ACTIVE` | 使用中 | `SmallInteger` | 0: 使わなくなった選択肢（前のチケットの名前を出すために残す） | `active` |
+
+### `TBL_TICKET`（チケット）
+
+チケット（形なしのテーブル。1 件 1 行。2026-12-27 に追加）。人に見せる番号は `TICKET_NO`（`TKT-000001`。`assign_ids.py` のシーケンスと属性ルールが振る。なければ MIKAGE が次の番号を振る）で、表どうしは `TICKET_ID` で結ぶ。添付ファイルは、この表の ArcGIS の添付に置く（使えないサービスでは添付の欄が出ない）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `TICKET_ID` | チケットID | `String(64)` | `TK-` と 8 文字。MIKAGE が付け、変えない。**必須** | `id` |
+| `TICKET_NO` | 番号 | `String(64)` | 人に見せる番号 `TKT-000001`。全プロジェクトの通しで、別のプロジェクトへ移しても変わらない。**必須** | `no` |
+| `PROJECT_ID` | プロジェクトID | `String(64)` | `TBL_TICKET_PROJECT` の `PROJECT_ID`。**必須** | `project` |
+| `TITLE` | 題名 | `String(255)` | 題名。**必須** | `title` |
+| `BODY` | 内容 | `String(20000)` | 内容（文字だけ） | `body` |
+| `KIND_ID` | 種類のID | `String(64)` | 種類（`TBL_TICKET_OPTION` の `OPTION_ID`） | `kind` |
+| `STATE_ID` | 状態のID | `String(64)` | 状態（`TBL_TICKET_OPTION` の `OPTION_ID`）。**必須** | `state` |
+| `STATE_CLASS` | 状態の区分 | `String(16)` | 今の状態の区分（`TODO`・`DOING`・`DONE`）。プロジェクトをまたぐ集計に使う。**必須** | `stateClass` |
+| `PRIORITY` | 優先度 | `String(16)` | `URGENT` 緊急・`HIGH` 高・`MIDDLE` 中・`LOW` 低 | `priority` |
+| `IMPACT` | 影響 | `String(16)` | `STOP` 仕事が止まる・`HARD` 不便・`MINOR` 気になる程度 | `impact` |
+| `ASSIGNEE_USER` | 担当 | `String(255)` | 担当のユーザー名 | `assignee` |
+| `REPORTER_USER` | 報告者 | `String(255)` | 報告者のユーザー名 | `reporter` |
+| `REPORTED_AT` | 報告日時 | `Date` | 報告した日時 | `reportedAt` |
+| `PART_ID` | 部品のID | `String(64)` | 部品（`TBL_TICKET_OPTION` の `OPTION_ID`） | `part` |
+| `LABELS` | ラベル | `String(1000)` | ラベルのカンマ区切り | `labels` |
+| `START_AT` | 開始 | `Date` | 始める日（ロードマップ） | `start` |
+| `DUE_AT` | 期限 | `Date` | 期限 | `due` |
+| `FOUND_VERSION` | 発生バージョン | `String(64)` | 起きた MIKAGE のバージョン | `foundVersion` |
+| `FIXED_VERSION` | 修正バージョン | `String(64)` | 直したバージョン | `fixedVersion` |
+| `PARENT_TICKET_ID` | 親のチケットID | `String(64)` | 親のチケットの `TICKET_ID` | `parent` |
+| `SPRINT_ID` | スプリントのID | `String(64)` | スプリント（`TBL_TICKET_PLAN` の `PLAN_ID`） | `sprint` |
+| `RELEASE_ID` | リリースのID | `String(64)` | リリース（`TBL_TICKET_PLAN` の `PLAN_ID`） | `release` |
+| `ESTIMATE_HOURS` | 見積もりの時間 | `Double` | 見積もり（時間） | `estimate` |
+| `SPENT_HOURS` | 作業した時間 | `Double` | 作業時間の合計（`TBL_TICKET_WORK` から） | `spent` |
+| `RANK_ORDER` | 並び順 | `Double` | かんばん・計画での並び順（小さいほど上） | `rank` |
+| `RESPONSE_DUE_AT` | 初動の目標 | `Date` | 初動の目標の日時 | `responseDue` |
+| `RESPONDED_AT` | 初動の日時 | `Date` | 報告者のほかの人が最初に動いた日時 | `respondedAt` |
+| `RESOLVE_DUE_AT` | 解決の目標 | `Date` | 解決の目標の日時（止めていた時間の分だけ延びる） | `resolveDue` |
+| `CLOSED_AT` | 完了した日時 | `Date` | 完了の区分に入った日時。開き直すと空 | `closedAt` |
+| `PAUSED_AT` | 時計を止めた日時 | `Date` | 目標の時間を止めた日時（止めている間だけ） | `pausedAt` |
+| `PAUSED_MIN` | 時計を止めていた分 | `Double` | 止めていた営業時間の合計（分） | `pausedMinutes` |
+| `APPROVAL_STATE` | 承認の状態 | `String(16)` | 空: 要らない・`NEEDED` 申請前・`WAITING` 承認待ち・`APPROVED` 承認済み・`RETURNED` 差し戻し | `approval` |
+| `ERROR_CODE` | エラーコード | `String(16)` | エラーから報告したときのコード（`E305`） | `errorCode` |
+| `ERROR_KEY` | 同じエラーの印 | `String(64)` | 同じエラーかを見分ける印（コードと、数や名前を除いたエラーの文から作る） | `errorKey` |
+| `SAME_COUNT` | 同じエラーの件数 | `Integer` | 同じエラーの件数（「自分も同じ」の分も） | `sameCount` |
+| `CONTEXT_INFO` | 自動で付いた情報 | `String(100000)` | 自動で付いた情報の JSON（バージョン・画像・監査ログの直前の行） | `context` |
+| `CUSTOM_VALUES` | 独自の項目 | `String(20000)` | プロジェクトの独自の項目の JSON（項目の ID → 値） | `custom` |
+| `ACTIVITY_AT` | 最後の動き | `Date` | 最後に変えた・コメントした日時 | `activityAt` |
+| `REVISION` | 版 | `Integer` | 保存のたびに 1 増える。同時の編集を見つけるのに使う | `revision` |
+
+### `TBL_TICKET_COMMENT`（チケットのコメント）
+
+チケットのコメント（形なしのテーブル。1 件 1 行。2026-12-27 に追加）。直す・消すのは書いた本人。プロジェクトの管理者は消せる。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `COMMENT_ID` | コメントID | `String(64)` | `TC-` と 8 文字。**必須** | `id` |
+| `TICKET_ID` | チケットID | `String(64)` | `TBL_TICKET` の `TICKET_ID`。**必須** | `ticket` |
+| `PROJECT_ID` | プロジェクトID | `String(64)` | チケットの `PROJECT_ID` | `project` |
+| `BODY` | 本文 | `String(10000)` | 本文（文字だけ）。**必須** | `body` |
+| `AUTHOR_USER` | 書いた人 | `String(255)` | 書いた人のユーザー名。**必須** | `author` |
+| `COMMENTED_AT` | 書いた日時 | `Date` | 書いた日時。**必須** | `at` |
+| `EDITED_AT` | 直した日時 | `Date` | 直した日時 | `editedAt` |
+| `MENTIONS` | 指名した人 | `String(4000)` | @ で指名した人のユーザー名のカンマ区切り | `mentions` |
+| `ATTACHMENT_IDS` | 添付のID | `String(1000)` | いっしょに付けた添付の番号（`TBL_TICKET` の添付の ID）のカンマ区切り | `files` |
+
+### `TBL_TICKET_CHANGE`（チケットの変更の記録）
+
+チケットの変更の記録（形なしのテーブル。1 操作 1 行で、行は足すだけ。2026-12-27 に追加）。だれが、いつ、何を、どの値からどの値へ変えたかと、承認の操作を残す。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `CHANGE_ID` | 記録ID | `String(64)` | `TH-` と 8 文字。**必須** | `id` |
+| `TICKET_ID` | チケットID | `String(64)` | `TBL_TICKET` の `TICKET_ID`。**必須** | `ticket` |
+| `PROJECT_ID` | プロジェクトID | `String(64)` | チケットの `PROJECT_ID` | `project` |
+| `ACTION` | 操作 | `String(16)` | `CREATE` 作成・`UPDATE` 変更・`LINK` つながり・`ATTACH` 添付・`REQUEST` 承認の申請・`APPROVE` 承認・`RETURN` 差し戻し・`SAME` 自分も同じ・`AUTO` 自動化。**必須** | `action` |
+| `ACTOR_USER` | 操作した人 | `String(255)` | 操作した人のユーザー名。**必須** | `actor` |
+| `ACTED_AT` | 操作日時 | `Date` | 操作の日時。**必須** | `at` |
+| `FROM_STATE_ID` | 前の状態のID | `String(64)` | 状態を変えたとき、前の状態の `OPTION_ID` | `fromState` |
+| `TO_STATE_ID` | 後の状態のID | `String(64)` | 状態を変えたとき、後の状態の `OPTION_ID` | `toState` |
+| `CHANGES` | 変更した項目 | `String(20000)` | 変えた項目の JSON（`[{"field", "from", "to", "fromText", "toText"}]`） | `changes` |
+| `NOTE` | メモ | `String(1000)` | 理由・メモ | `note` |
+
+### `TBL_TICKET_LINK`（チケットのつながり）
+
+チケットどうしのつながり（先に終わらせる・重複・関連）と、MIKAGE のデータ（画像・観測記録・撮像依頼・ダッシュボードなど）へのリンク（形なしのテーブル。1 つ 1 行。2026-12-27 に追加）。親子は `TBL_TICKET` の `PARENT_TICKET_ID`。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `LINK_ID` | つながりID | `String(64)` | `TL-` と 8 文字。**必須** | `id` |
+| `TICKET_ID` | チケットID | `String(64)` | つなぐ元の `TICKET_ID`。**必須** | `ticket` |
+| `LINK_TYPE` | つながりの種類 | `String(16)` | `BLOCKS` 相手より先に終わらせる・`DUPLICATE` 相手と重複・`RELATED` 関連・`ITEM` MIKAGE のデータ。**必須** | `type` |
+| `TO_TICKET_ID` | 相手のチケットID | `String(64)` | 相手の `TICKET_ID`（チケットどうしのとき） | `to` |
+| `ITEM_KIND` | データの種類 | `String(16)` | `image` 画像・`observation` 観測記録・`request` 撮像依頼・`event` イベント・`detection` 検出結果・`dashboard` ダッシュボード・`url` リンク（データのとき） | `itemKind` |
+| `ITEM_ID` | データのID | `String(255)` | データの ID | `itemId` |
+| `ITEM_NAME` | データの名前 | `String(1000)` | 画面に出す名前。`url` ではアドレス | `itemName` |
+| `LINKED_USER` | つないだ人 | `String(255)` | つないだ人のユーザー名 | `user` |
+| `LINKED_AT` | つないだ日時 | `Date` | つないだ日時 | `at` |
+
+### `TBL_TICKET_WATCH`（チケットのウォッチ）
+
+チケットをウォッチする人・「自分も同じ」を押した人と、どこまで読んだか（形なしのテーブル。1 人 1 チケット 1 行。2026-12-27 に追加）。`TICKET_ID` が `*` の行は、その人が通知をどこまで読んだか。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `WATCH_ID` | ウォッチID | `String(64)` | `TW-` と 8 文字。**必須** | `id` |
+| `TICKET_ID` | チケットID | `String(64)` | `TBL_TICKET` の `TICKET_ID`。`*` はその人の通知全体。**必須** | `ticket` |
+| `USER_NAME` | 利用者名 | `String(255)` | 利用者のユーザー名。**必須** | `user` |
+| `WATCHING` | ウォッチ中 | `SmallInteger` | 1: ウォッチ中（変化が通知に出る） | `watching` |
+| `SAME_ERROR` | 自分も同じ | `SmallInteger` | 1: 「自分も同じ」を押した | `same` |
+| `READ_AT` | 読んだ日時 | `Date` | 最後に開いた日時 | `readAt` |
+
+### `TBL_TICKET_WORK`（チケットの作業時間）
+
+チケットに使った時間（形なしのテーブル。1 回 1 行。2026-12-27 に追加）。合計は `TBL_TICKET` の `SPENT_HOURS` にも書く。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `WORK_ID` | 作業ID | `String(64)` | `TT-` と 8 文字。**必須** | `id` |
+| `TICKET_ID` | チケットID | `String(64)` | `TBL_TICKET` の `TICKET_ID`。**必須** | `ticket` |
+| `PROJECT_ID` | プロジェクトID | `String(64)` | チケットの `PROJECT_ID` | `project` |
+| `USER_NAME` | 作業した人 | `String(255)` | 作業した人のユーザー名。**必須** | `user` |
+| `WORKED_AT` | 作業した日 | `Date` | 作業した日 | `at` |
+| `WORK_HOURS` | 時間 | `Double` | 時間（1.5 = 1 時間半）。**必須** | `hours` |
+| `NOTE` | メモ | `String(1000)` | 何をしたか | `note` |
+
+### `TBL_TICKET_PLAN`（スプリント・リリース）
+
+チケットを入れる計画（形なしのテーブル。1 つ 1 行。2026-12-27 に追加）: 期間を区切って進めるスプリントと、まとめて出すリリース。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `PLAN_ID` | 計画ID | `String(64)` | `TN-` と 8 文字。**必須** | `id` |
+| `PROJECT_ID` | プロジェクトID | `String(64)` | `TBL_TICKET_PROJECT` の `PROJECT_ID`。**必須** | `project` |
+| `PLAN_TYPE` | 計画の種類 | `String(16)` | `SPRINT` スプリント・`RELEASE` リリース。**必須** | `type` |
+| `PLAN_NAME` | 名前 | `String(255)` | 名前。**必須** | `name` |
+| `GOAL` | 目標 | `String(2000)` | 何を終わらせるか | `goal` |
+| `START_AT` | 開始 | `Date` | 始める日 | `start` |
+| `END_AT` | 終了 | `Date` | 終える日・出す日 | `end` |
+| `STATUS` | 状態 | `String(16)` | `PLANNED` 予定・`ACTIVE` 進行中・`DONE` 終了 | `status` |
+| `RELEASE_NOTE` | リリースノート | `String(20000)` | リリースノート（リリースだけ） | `notes` |
+| `SORT_ORDER` | 順番 | `Integer` | 順番 | `order` |
+
+### `TBL_TICKET_SETTING`（チケットの設定）
+
+プロジェクトごとの細かい設定と、保存した検索（形なしのテーブル。1 つ 1 行。2026-12-27 に追加）。`SETTING_TYPE` で見分け、中身は `DEFINITION` の JSON（形は[チケット管理](../features/tickets.md#設定の中身)）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `SETTING_ID` | 設定ID | `String(64)` | `TS-` と 8 文字。**必須** | `id` |
+| `PROJECT_ID` | プロジェクトID | `String(64)` | `TBL_TICKET_PROJECT` の `PROJECT_ID`。空は全プロジェクト（保存した検索） | `project` |
+| `SETTING_TYPE` | 設定の種類 | `String(16)` | `SLA` 目標の時間・`FLOW` 進める順番・`FIELD` 独自の項目と必須・`APPROVAL` 承認・`RULE` 自動化・`TEMPLATE` チケットのテンプレート・`REPEAT` 繰り返し・`SEARCH` 保存した検索。**必須** | `type` |
+| `SETTING_NAME` | 名前 | `String(255)` | 名前 | `name` |
+| `OWNER_USER` | 作成者 | `String(255)` | 作った人のユーザー名 | `owner` |
+| `SHARED` | 全員で使う | `SmallInteger` | 1: 全員で使う（保存した検索） | `shared` |
+| `ACTIVE` | 使用中 | `SmallInteger` | 0: 止めている | `active` |
+| `DEFINITION` | 中身 | `String(100000)` | 中身の JSON。**必須** | `body` |
+| `LAST_RUN_AT` | 最後に動いた日時 | `Date` | 繰り返し・自動化が最後に動いた日時 | `ranAt` |
+| `SORT_ORDER` | 順番 | `Integer` | 順番 | `order` |
+| `REVISION` | 版 | `Integer` | 保存のたびに 1 増える | `revision` |
+
 ### 上の表の名前で作ったときの設定
 
 既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星とモードの紐付け・衛星の障害情報・地上局・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
@@ -1749,6 +1982,18 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "dashboardRevisions": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/61",            // TBL_DASHBOARD_REVISION
   "dashboardMetrics": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/62",              // TBL_DASHBOARD_METRIC
   "dashboardEditing": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/63",              // TBL_DASHBOARD_EDITING
+  "tickets": {
+    "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/70",                          // TBL_TICKET
+    "projects": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/68",                     // TBL_TICKET_PROJECT
+    "options": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/69",                      // TBL_TICKET_OPTION
+    "comments": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/71",                     // TBL_TICKET_COMMENT
+    "changes": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/72",                      // TBL_TICKET_CHANGE
+    "links": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/73",                        // TBL_TICKET_LINK
+    "watches": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/74",                      // TBL_TICKET_WATCH
+    "works": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/75",                        // TBL_TICKET_WORK
+    "plans": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/76",                        // TBL_TICKET_PLAN
+    "settings": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/77"                      // TBL_TICKET_SETTING
+  },
   "imageDone": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/57",                     // TBL_IMAGE_DONE
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）

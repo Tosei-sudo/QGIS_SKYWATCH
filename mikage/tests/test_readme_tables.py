@@ -12,6 +12,7 @@ from mikage.core.image_joins import DEFAULT_JOIN_FIELDS
 from mikage.core.users import DEFAULT_USER_FIELDS
 from mikage.core.dashboard_comments import DEFAULT_COMMENT_FIELDS
 from mikage.core.dashboard_editing import DEFAULT_EDITING_FIELDS
+from mikage.core.tickets import tables as ticket_tables
 from mikage.core.dashboard_metrics import DEFAULT_METRIC_FIELDS
 from mikage.core.dashboard_revisions import DEFAULT_REVISION_FIELDS
 from mikage.core.dashboards import DEFAULT_DASHBOARD_FIELDS
@@ -79,6 +80,10 @@ DEFAULTS = {
     "TBL_DASHBOARD_EDITING": DEFAULT_EDITING_FIELDS,
     "TBL_DASHBOARD_METRIC": DEFAULT_METRIC_FIELDS,
     "TBL_IMAGE_DONE": DEFAULT_DONE_FIELDS,
+    **{table: ticket_tables.TABLES[key] for key, table in {
+        "url": "TBL_TICKET", "projects": "TBL_TICKET_PROJECT", "options": "TBL_TICKET_OPTION", "comments": "TBL_TICKET_COMMENT",
+        "changes": "TBL_TICKET_CHANGE", "links": "TBL_TICKET_LINK", "watches": "TBL_TICKET_WATCH", "works": "TBL_TICKET_WORK",
+        "plans": "TBL_TICKET_PLAN", "settings": "TBL_TICKET_SETTING"}.items()},
     "TBL_IMAGE_REVIEW": DEFAULT_REVIEW_FIELDS,
     "TBL_REFERENCE_INFO": reference_info.DEFAULT_INFO_FIELDS,
     "TBL_REFERENCE_LINK": reference_info.DEFAULT_LINK_FIELDS,

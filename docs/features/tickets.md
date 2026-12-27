@@ -1,0 +1,150 @@
+# チケット管理
+
+プロジェクトごとにチケットを作り、担当・状態・期限を決めて終わらせるまでを 1 か所で進める機能（2026-12-27 に追加。tsudo「世のエンタープライズ級のチケット管理ツールぐらいの機能は欲しい」「プロジェクト単位にした上で、プロジェクトごとにチケット作れるチームを決める(もしくは全員)にして、状態のリストもプロジェクトごとに決められるように」「プロジェクトは誰でも作れるように」「不具合要望連絡ドックを全員に出して、そこから入れたらチケットに起こる」）。開発管理・業務管理・AI 管理などに使う。
+
+- **画面**: 統合データ分析（ブラウザ）のタブ「チケット」（[Tosei-sudo/mikage-analysis](https://github.com/Tosei-sudo/mikage-analysis) の `src/tickets/`）と、QGIS のドック「不具合・要望の連絡」（`mikage/ui/ticket_dock/`、全員に出る）
+- **書くのは MIKAGE だけ**: ページは入力の窓口 `mikage/input/tickets/…`（`mikage/core/dash_inputs/tickets.py`）に頼む。ドックは同じ核（`mikage/core/tickets/`）を直接使う
+- **データ**: Esri の表 10 個（[テーブル定義](../admin/esri-tables.md#tbl_ticketチケット)）。設定ファイルの [`tickets`](../admin/config-file.md) に書くと使える。なければタブもドックも出ない
+- **添付ファイル**: `TBL_TICKET` の ArcGIS の添付。サービスで添付が使えない（`hasAttachments` が false）ときは、添付の欄だけが出ない
+
+## 決まり
+
+| だれが | できること |
+| --- | --- |
+| 全員 | プロジェクトを作る（作った人が最初の管理者）。見えるチケットを読む・コメントする・ウォッチする。自分の検索を保存する |
+| 作れる人（プロジェクトごとに全員かチーム） | チケットを作る。「不具合・要望の連絡」ドックからは、`feedbackProject` のプロジェクトに全員が送れる |
+| 報告した本人 | 自分のチケットの題名・内容・影響・添付を直す（完了まで） |
+| 進める人（プロジェクトごとに全員かチーム）・管理者・担当の本人 | 状態・担当・優先度・期限・計画などを変える。つながり・作業時間を足す |
+| 管理者 | プロジェクトの設定・状態・種類・部品・目標の時間・自動化などを変える。コメントを消す |
+| 開発者グループ | どのプロジェクトも管理者と同じ（管理者がいなくなったときのため） |
+
+- チームは今ある「チーム」（`TBL_REQUEST_GROUP`）を `TEAM_ID` で持つ。選んだチームの下のチームの人も入る
+- 「見られる人」を絞ったプロジェクトは、進める人と、報告した本人・担当・ウォッチしている人にだけ出す。画面で隠すだけで、ArcGIS のサービスに直接つなぐと読める
+- 状態の名前と並びはプロジェクトごと。どの状態も区分（`TODO` 未着手・`DOING` 進行中・`DONE` 完了）を 1 つ持ち、プロジェクトをまたぐ集計・期限切れ・目標の時間は区分で決まる
+- 番号 `TKT-000001` は全プロジェクトの通し。別のプロジェクトへ移しても変わらない
+- 同時に直したとき: 重ならない項目はどちらも残す。同じ項目を別の値にしたときは書かずに、相手の値を見せて選んでもらう（`conflict`）
+
+## 窓口（`mikage/input/tickets/…`）
+
+ページは `inputCall("tickets/…", body?)`（GET は body なし）で呼ぶ。時刻はすべてエポックのミリ秒。できないことは 400 と文（`{"error": {"message"}}`）で返り、ページはその文をそのまま出す。書いた答えの `wrote` は書いた表の URL。
+
+| 方法と道 | 送るもの | 答え |
+| --- | --- | --- |
+| GET `home` | | `Home`（下） |
+| GET `list?since=` | `since`: 前の答えの `at`。その後に変わった行だけ | `{ rows: Row[], gone: id[], at, cut }`（見られるチケットの、未完了すべてと、最近 90 日に動いた完了。5000 件まで。絞り込み・並べ替えはページがする）。`since` なしなら全部 |
+| GET `ticket?id=` | `TK-…` か `TKT-000123` | `Whole`（下） |
+| POST `save` | `{ id, revision, set, note? }`。新しいとき `{ newId, project, set, template? }` | `{ ticket: Row, wrote }`。同じ項目がぶつかると `{ conflict: Conflict[], ticket: Row }`（書いていない。`revision` を答えの値にして送り直すと上書き） |
+| POST `bulk` | `{ ids, set, addLabels?, removeLabels?, note? }`（500 件まで） | `{ rows: Row[], refused: [{ id, no, why }], wrote }` |
+| POST `comment` | `{ newId, ticket, body, files?: number[] }`（本文の `@ユーザー名` が指名） | `{ comment: Comment, wrote }` |
+| POST `comment_edit` / `comment_delete` | `{ id, body }` / `{ id }` | `{ wrote }` |
+| POST `attach` | `{ ticket, name, type, data }`（`data` は base64。1 ファイル 10 MB まで） | `{ file: File, wrote }` |
+| GET `file?ticket=&id=` | | `{ name, type, data }`（base64） |
+| POST `detach` | `{ ticket, id }` | `{ wrote }` |
+| POST `link` | `{ newId, ticket, type, to? , item?: { kind, id, name } }`（`to` は `TK-…` か番号） | `{ wrote }` |
+| POST `unlink` | `{ id }` | `{ wrote }` |
+| POST `watch` / `read` / `same` | `{ ticket, on }` / `{ ticket }` / `{ ticket }` | `{ watching }` / `{}` / `{ count }` |
+| POST `work` / `work_delete` | `{ newId, ticket, at, hours, note? }` / `{ id }` | `{ spent, wrote }` |
+| POST `approval` | `{ ticket, action: "request" \| "approve" \| "return", note? }`（差し戻しは `note` が必須） | `{ ticket: Row, wrote }` |
+| POST `project_save` | `{ id?, newId?, revision?, set, template?, options?: Option[], moves?: { 消す状態の ID: 移す先の ID } }`（`options` は残す選択肢の全部。`id` のない行は足す） | `{ project: Project, options: Option[], wrote }` |
+| POST `plan_save` / `plan_delete` | `{ id?, newId?, project, set }` / `{ id }`（入っていたチケットは計画なしに戻る） | `{ plan: Plan, wrote }` / `{ wrote }` |
+| POST `plan_finish` | `{ id, to? }`（終わらなかったチケットの移し先の計画。なければ計画なし） | `{ plan, moved, wrote }` |
+| POST `setting_save` / `setting_delete` | `{ id?, newId?, revision?, project, type, set: { name?, body?, active?, shared?, order? } }` / `{ id }` | `{ setting: Setting, wrote }` / `{ wrote }` |
+| GET `notices` | | `{ items: Notice[], unread, at }`（30 日分、200 件まで） |
+| POST `notices_read` | `{ at }`（この時刻までを読んだことにする） | `{}` |
+| GET `similar?project=&code=&key=&title=` | 同じエラー（`key`、なければ `code`）か、題名の近い未完了のチケット | `{ rows: Row[] }`（5 件まで） |
+| GET `search?q=` | 語（空白で区切るとすべて含む） | `{ hits: [{ id, where: "title" \| "body" \| "comment", text }], rows: Row[] }`（番号・題名・内容・コメントから。200 件まで） |
+| GET `report?project=&from=&to=` | `project` なしは見られる全部 | `Report`（下） |
+| GET `burndown?plan=` | 計画の ID | `{ days: [{ at, open, ideal, hours }], total, done }` |
+| GET `brief?ticket=` | | `{ name, text }`（修正の依頼文。Markdown） |
+| GET `release_notes?plan=` | | `{ name, text }`（リリースに入った完了のチケットを種類ごとに。Markdown） |
+| POST `tick` | `{}` | `{ made, changed }`（繰り返しと、時間で動く自動化。ページは開いたときと 10 分ごとに呼ぶ。QGIS も 30 分ごとに呼ぶ） |
+
+```ts
+type Home = {
+  user: string; developer: boolean; now: number;
+  people: { user: string; name: string }[];              // 名前: 利用者の表の記録者名、なければユーザー名
+  teams: { id: string; name: string; parent: string; mine: boolean }[];
+  projects: Project[]; options: Option[]; plans: Plan[]; settings: Setting[];
+  templates: { id: "DEV" | "WORK" | "AI" | "EMPTY"; name: string; about: string; options: Option[] }[];
+  feedbackProject: string; attachments: boolean; fileMax: number;
+};
+type Project = {
+  id: string; name: string; description: string; color: string; template: string; owner: string; managers: string[];
+  createAll: boolean; createTeams: string[]; workAll: boolean; workTeams: string[]; viewMode: "ALL" | "MEMBERS";
+  archived: boolean; order: number; revision: number; can: { create: boolean; work: boolean; manage: boolean };
+};
+type Option = {
+  id: string; project: string; type: "STATE" | "KIND" | "PART"; name: string; color: Color; order: number; active: boolean;
+  stateClass?: "TODO" | "DOING" | "DONE"; limit?: number | null; pauses?: boolean;      // 状態だけ
+};
+type Color = "gray" | "blue" | "orange" | "purple" | "green" | "red" | "teal" | "pink";
+type Row = {
+  id: string; no: string; project: string; title: string; kind: string; state: string; stateClass: "TODO" | "DOING" | "DONE";
+  priority: "URGENT" | "HIGH" | "MIDDLE" | "LOW"; impact: "" | "STOP" | "HARD" | "MINOR"; assignee: string; reporter: string; reportedAt: number;
+  part: string; labels: string[]; start: number | null; due: number | null; foundVersion: string; fixedVersion: string;
+  parent: string; sprint: string; release: string; estimate: number | null; spent: number | null; rank: number;
+  responseDue: number | null; respondedAt: number | null; resolveDue: number | null; closedAt: number | null; pausedAt: number | null;
+  approval: "" | "NEEDED" | "WAITING" | "APPROVED" | "RETURNED"; errorCode: string; sameCount: number;
+  custom: { [項目の ID: string]: unknown }; activityAt: number; revision: number;
+  unread: boolean; watching: boolean; blocked: boolean;    // blocked: 先に終わらせるチケットが未完了
+  blockedBy: string[];                                     // 先に終わらせるチケットの ID（完了したものも。見られないものは除く）
+};
+type Whole = {
+  ticket: Row & { body: string; context: Context | null };
+  comments: Comment[]; changes: Change[]; links: Link[]; children: Row[]; works: Work[]; files: File[];
+  approvals: { user: string; at: number; note: string }[]; // 今回の申請のあとに承認した人
+  watchers: string[]; same: boolean;                       // same: 自分が「自分も同じ」を押した
+  can: { edit: boolean; work: boolean; manage: boolean; approve: boolean; request: boolean };  // edit: 題名・内容・影響・添付
+  moves: string[];                                         // 今の状態から進める状態の ID（「進める順番」の設定から）
+};
+type Context = { version?: string; qgis?: string; os?: string; error?: string; detail?: string; image?: { id: string; name: string }; log?: string[]; screen?: string };
+type Comment = { id: string; author: string; body: string; at: number; editedAt: number | null; mentions: string[]; files: number[]; mine: boolean; canDelete: boolean };
+type Change = { id: string; action: "CREATE" | "UPDATE" | "LINK" | "ATTACH" | "REQUEST" | "APPROVE" | "RETURN" | "SAME" | "AUTO"; actor: string; at: number; note: string; changes: { field: string; label: string; from: string; to: string }[] };  // from・to は画面の文
+type Link = { id: string; type: "BLOCKS" | "DUPLICATE" | "RELATED" | "ITEM"; direction: "out" | "in"; ticket: Row | null; item: { kind: string; id: string; name: string } | null; user: string; at: number };
+type Work = { id: string; user: string; at: number; hours: number; note: string; mine: boolean };
+type File = { id: number; name: string; type: string; size: number };
+type Plan = { id: string; project: string; type: "SPRINT" | "RELEASE"; name: string; goal: string; start: number | null; end: number | null; status: "PLANNED" | "ACTIVE" | "DONE"; notes: string; order: number };
+type Setting = { id: string; project: string; type: string; name: string; owner: string; shared: boolean; active: boolean; body: object; ranAt: number | null; order: number; revision: number };
+type Conflict = { field: string; label: string; mine: string; theirs: string; by: string; at: number };
+type Notice = { id: string; ticket: string; no: string; title: string; project: string; kind: "ASSIGN" | "MENTION" | "COMMENT" | "STATE" | "APPROVAL" | "CREATE" | "CHANGE" | "DUE"; by: string; at: number; text: string; unread: boolean };
+type Report = {
+  days: { at: number; created: number; closed: number; todo: number; doing: number; done: number }[];   // 日ごと。todo・doing・done はその日の終わりの件数
+  open: number; created: number; closed: number; overdue: number; reopened: number;
+  leadHours: { median: number | null; p90: number | null };                                             // 報告から完了まで
+  sla: { response: { met: number; missed: number }; resolve: { met: number; missed: number } };
+  by: { [軸: "kind" | "part" | "priority" | "assignee" | "state" | "label" | "project"]: { key: string; name: string; open: number; closed: number }[] };
+  hours: { user: string; hours: number }[];
+  velocity: { plan: string; name: string; done: number; hours: number }[];
+  errors: { code: string; tickets: number; same: number }[];
+};
+```
+
+`set` に書ける項目: `title`・`body`・`kind`・`state`・`priority`・`impact`・`assignee`・`part`・`labels`（配列）・`start`・`due`・`foundVersion`・`fixedVersion`・`parent`・`sprint`・`release`・`estimate`・`rank`・`project`（移す）・`custom`（変える項目だけの `{ID: 値}`）・`context`・`errorCode`・`errorKey`（新しいときだけ）。空にするのは `null` か `""`。`rank` は小さいほど上で、間に入れるときは前後の平均を送る。開始 `start` はその日の 0:00:00、期限 `due` はその日の 23:59:59（ページの「時刻の表示」の時間帯。計画の `start`・`end` も同じ）で、期限切れは `due < 今`。
+
+ページは、`mikage/config` の答えの `tickets`（設定ファイルに `tickets` があるとき true）でタブを出すかを決める。
+
+## 設定の中身
+
+`TBL_TICKET_SETTING` の `DEFINITION`（窓口の `Setting.body`）。1 プロジェクトに 1 行のもの（`SLA`・`FLOW`・`FIELD`・`APPROVAL`）は、`setting_save` が前の行に上書きする。
+
+| 種類 | 中身 |
+| --- | --- |
+| `SLA` 目標の時間 | `{ hours: { from: "09:00", to: "18:00", days: [1,2,3,4,5], holidays: ["2026-12-29"] }, targets: { URGENT: { response: 60, resolve: 480 }, HIGH: …, MIDDLE: …, LOW: … } }`（分。営業時間で数える。`days` は 1 = 月 … 7 = 日。書かない優先度は目標なし） |
+| `FLOW` 進める順番 | `{ moves: { "<状態>": ["<進める状態>", …] } }`（行のない状態からはどこへでも） |
+| `FIELD` 項目 | `{ fields: [{ id: "F1", name, type: "text" \| "long" \| "number" \| "date" \| "choice" \| "multi" \| "check" \| "person", choices?: [], kinds?: [種類の ID], help? }], required: { "*": ["assignee"], "<状態>": ["due", "custom:F1"] }, hidden: ["impact"] }`（`required` は、その状態に入るとき。`*` は作るとき） |
+| `APPROVAL` 承認 | `{ kinds: [] , states: ["<この状態に入る前に要る>"], users: [], teams: [], count: 1, self: false }`（`kinds` が空なら全種類。`count`: 要る人数。`self`: 申請した本人も承認できる） |
+| `RULE` 自動化 | `{ on: "CREATE" \| "STATE" \| "ASSIGN" \| "COMMENT" \| "OVERDUE" \| "STALE", state?, days?, if: [{ field, op: "is" \| "not" \| "in" \| "has" \| "empty" \| "filled", value? }], then: [{ do: "set", field, value } \| { do: "label", value } \| { do: "comment", text } \| { do: "watch", users: [] }] }`（`STATE` は `state` に入ったとき。`OVERDUE`: 期限を過ぎた、`STALE`: `days` 日動いていない） |
+| `TEMPLATE` チケットのテンプレート | `{ set: { … }, children: [{ title, … }] }` |
+| `REPEAT` 繰り返し | `{ every: "DAY" \| "WEEK" \| "MONTH", n: 1, days?: [1,3], day?: 15（-1 は月末）, at: "09:00", from: ms, until?: ms, dueDays?: 3, set: { title, … }, children: [] }` |
+| `SEARCH` 保存した検索 | ページが決める（`{ view, filter, sort, … }`）。`project` が空なら全プロジェクト。`shared` で全員に出る |
+
+## 「不具合・要望の連絡」ドック
+
+- 全員に出る（担当に関係なく）。`tickets` と `feedbackProject` が設定にあるときだけ
+- 種類（プロジェクトの種類）・題名・内容・影響・添付（画面のキャプチャ・ファイル）を入れて送ると、`feedbackProject` のプロジェクトのチケットになる。バージョン・QGIS と OS・開いている画像の ID・監査ログの直前 20 行を付ける（送る前に見え、外せる）
+- 下の一覧に、自分が送った連絡の状態と返事。押すと内容とコメントが開き、返事を書ける
+- エラーの表示の「報告…」からも開く。エラーのコードと文を入れ、同じエラーのチケットがあれば「自分も同じ」を出す
+
+## 核（`mikage/core/tickets/`）
+
+`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`。QGIS には依存しない。

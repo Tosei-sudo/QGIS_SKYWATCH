@@ -26,7 +26,7 @@ What it answers (as ArcGIS Server 11 does, for what the plugin and QGIS ask):
     /files/<path>        the files under <data>/files (HTTP ranges, for /vsicurl/)
 
 Not a full server: geometry filters compare bounding boxes, there are no
-attachments, versions or relationships. The layers are defined
+versions or relationships; files are attached to the rows of a layer with `hasAttachments`. The layers are defined
 in JSON (see sample.py and scripts/mock_esri/README.md). A layer can have
 the two kinds of attribute rule the plugin's tables use (`attributeRules`: a
 field set to the OBJECTID of the smallest polygon of another layer holding
@@ -45,6 +45,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Iterable, Optional
@@ -284,6 +285,13 @@ def field_of(name: str, spec: Any) -> dict:
     return f
 
 
+@dataclass(frozen=True)
+class Raw:
+    """An answer that is a file, not JSON."""
+    data: bytes
+    type: str
+
+
 class Layer:
     """One layer or table of a service: its definition and its SQLite table."""
 
@@ -305,6 +313,8 @@ class Layer:
         #: Calculation rules, as an enterprise geodatabase's attribute rules: [{"field", "smallestContaining": "<service>/<id>"}]
         #: (the OBJECTID of the smallest polygon holding the point) or [{"field", "sequence": {"prefix", "digits"}}] (an empty
         #: field numbered from a sequence: NA-000123, as SEQ_NAMED_AREA_ID's rule).
+        #: Files may be attached to its rows (`<oid>/attachments`, `<oid>/addAttachment`).
+        self.attachments = bool(definition.get("hasAttachments"))
         self.rules = [r for r in definition.get("attributeRules") or []
                       if isinstance(r, dict) and r.get("field") in self.types
                       and (isinstance(r.get("smallestContaining"), str) or isinstance(r.get("sequence"), dict))]
@@ -325,6 +335,8 @@ class Layer:
             d["geometryType"] = self.geometry_type
         if self.rules:
             d["attributeRules"] = self.rules
+        if self.attachments:
+            d["hasAttachments"] = True
         return d
 
 
@@ -338,6 +350,7 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("CREATE TABLE IF NOT EXISTS _layers (service TEXT, id INTEGER, definition TEXT, PRIMARY KEY (service, id))")
         self.db.execute("CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS _attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, layer TEXT, oid INTEGER, name TEXT, type TEXT, data BLOB)")
         self.layers: dict[tuple[str, int], Layer] = {}
         self.reload()
 
@@ -395,11 +408,36 @@ class Store:
             self.layers[(service.lower(), layer.id)] = layer
         return layer
 
+    # --- files attached to a row ----------------------------------------------------------------------
+
+    def attached(self, layer: Layer, oid: int) -> list[dict]:
+        """The files of a row, as `attachmentInfos` says them."""
+        with self.lock:
+            return [{"id": i, "contentType": kind, "size": size, "name": name} for i, kind, size, name in self.db.execute(
+                "SELECT id, type, length(data), name FROM _attachments WHERE layer = ? AND oid = ? ORDER BY id", (layer.table, oid)).fetchall()]
+
+    def attachment(self, layer: Layer, oid: int, file: int) -> Optional[tuple[str, str, bytes]]:
+        """(name, type, bytes) of a row's file; None: no such one."""
+        with self.lock:
+            row = self.db.execute("SELECT name, type, data FROM _attachments WHERE layer = ? AND oid = ? AND id = ?", (layer.table, oid, file)).fetchone()
+        return (row[0], row[1], bytes(row[2])) if row else None
+
+    def attach(self, layer: Layer, oid: int, name: str, data: bytes) -> int:
+        with self.lock:
+            kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+            return int(self.db.execute("INSERT INTO _attachments (layer, oid, name, type, data) VALUES (?, ?, ?, ?, ?)",
+                                       (layer.table, oid, name, kind, data)).lastrowid)
+
+    def detach(self, layer: Layer, oid: int, file: int) -> bool:
+        with self.lock:
+            return bool(self.db.execute("DELETE FROM _attachments WHERE layer = ? AND oid = ? AND id = ?", (layer.table, oid, file)).rowcount)
+
     def drop_all(self) -> None:
         with self.lock:
             for layer in self.layers.values():
                 self.db.execute(f"DROP TABLE IF EXISTS {layer.table}")
             self.db.execute("DELETE FROM _layers")
+            self.db.execute("DELETE FROM _attachments")
             self.db.execute("DELETE FROM _meta")
             self.db.execute("DELETE FROM sqlite_sequence") if self.db.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'").fetchone() else None
@@ -714,7 +752,7 @@ class Service:
             "objectIdField": layer.oid, "globalIdField": "", "displayField": next((f["name"] for f in layer.fields[1:] if f["type"] == "esriFieldTypeString"), layer.oid),
             "typeIdField": "", "types": [], "templates": [], "fields": layer.fields,
             "maxRecordCount": layer.max_record_count, "standardMaxRecordCount": layer.max_record_count,
-            "supportedQueryFormats": "JSON", "capabilities": "Create,Delete,Query,Update,Editing", "hasAttachments": False,
+            "supportedQueryFormats": "JSON", "capabilities": "Create,Delete,Query,Update,Editing", "hasAttachments": layer.attachments,
             "htmlPopupType": "esriServerHTMLPopupTypeNone", "hasM": False, "hasZ": False, "useStandardizedQueries": True,
             "dateFieldsTimeReference": {"timeZone": "UTC", "respectsDaylightSaving": False},
         }
@@ -993,6 +1031,29 @@ class Service:
                                                    "inSR": form.get("inSR", ""), "returnIdsOnly": "true"})["objectIds"] if i not in ids]
         return {"deleteResults": self.edits(layer, [], [], ids, False, 4326)["deleteResults"]}
 
+    def files_of(self, layer: Layer, oid: int, low: list, form: dict[str, str], files: dict) -> Any:
+        """`<oid>/attachments`, `<oid>/attachments/<id>` (the file itself: Raw), `<oid>/addAttachment`, `<oid>/deleteAttachments`."""
+        if not layer.attachments:
+            raise ServiceError("Layer does not support attachments.", code=400, details=[layer.name])
+        if not self.store.select(layer, "oid = ?", [oid]):
+            raise ServiceError("Feature not found.", code=404, details=[str(oid)])
+        if low == ["attachments"]:
+            return {"attachmentInfos": self.store.attached(layer, oid)}
+        if len(low) == 2 and low[0] == "attachments" and low[1].isdigit():
+            found = self.store.attachment(layer, oid, int(low[1]))
+            if found is None:
+                raise ServiceError("Attachment not found.", code=404, details=[low[1]])
+            return Raw(found[2], found[1])
+        if low == ["addattachment"]:
+            given = files.get("attachment")
+            if given is None:
+                raise ServiceError("ファイルなし（multipart の attachment）", code=400)
+            return {"addAttachmentResult": {"objectId": self.store.attach(layer, oid, *given), "globalId": None, "success": True}}
+        if low == ["deleteattachments"]:
+            return {"deleteAttachmentResults": [
+                {"objectId": i, "globalId": None, "success": self.store.detach(layer, oid, i)} for i in self._ids(form.get("attachmentIds"))]}
+        raise ServiceError("この操作は未対応", details=["/".join(low)])
+
     # --- tokens -------------------------------------------------------------------------------------------
 
     def check_token(self, form: dict[str, str], headers) -> None:
@@ -1170,6 +1231,8 @@ class Service:
         op = tail_low[1] if len(tail_low) > 1 else ""
         if not op:
             return self.layer_info(layer)
+        if op.isdigit() and len(tail_low) > 2:
+            return self.files_of(layer, int(op), tail_low[2:], form, files or {})
         if op == "query":
             return self.query(layer, form)
         if op == "applyedits":
@@ -1254,10 +1317,11 @@ def make_handler(service: Service, files: str, quiet: bool = False):
             except Exception as error:  # a bug of the mock: say it rather than drop the connection
                 value = {"error": {"code": 500, "message": f"モックの内部エラー: {type(error).__name__}: {error}", "details": []}}
                 status = 200
-            body = json.dumps(value, ensure_ascii=False, indent=2 if form.get("f") == "pjson" else None).encode("utf-8")
+            raw = isinstance(value, Raw)
+            body = value.data if raw else json.dumps(value, ensure_ascii=False, indent=2 if form.get("f") == "pjson" else None).encode("utf-8")
             self.send_response(status)
             self._cors()
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", value.type if raw else "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if method != "HEAD":

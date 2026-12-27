@@ -548,6 +548,50 @@ DASHBOARD_METRIC_FIELDS = {"METRIC_ID": _DASHBOARD_ID, "REVISION": I, "ITEM_KIND
                            "UNIT_NAME": _DASHBOARD_ID, "DECIMAL_PLACES": I, "DESCRIPTION": {"type": S, "length": 1000},
                            "STATUS": {"type": S, "length": 16}, "REASON": {"type": S, "length": 1000}, "SAVED_USER": S, "SAVED_AT": T}
 DASHBOARD_EDITING_FIELDS = {"EDITING_ID": _DASHBOARD_ID, "DASHBOARD_ID": _DASHBOARD_ID, "EDIT_USER": S, "STARTED_AT": T, "SEEN_AT": T}
+#: チケット管理's tables (core/tickets/tables.py, 2026-12-27), by their layer's number: (the settings' key, the name). Their
+#: attributes are texts of 255 letters but for those of _TICKET_TYPES (docs/admin/esri-tables.md).
+TICKET_LAYERS = (("url", "チケット"), ("projects", "チケットのプロジェクト"), ("options", "チケットの状態・種類・部品"), ("comments", "チケットのコメント"),
+                 ("changes", "チケットの変更の記録"), ("links", "チケットのつながり"), ("watches", "チケットのウォッチ"), ("works", "チケットの作業時間"),
+                 ("plans", "スプリント・リリース"), ("settings", "チケットの設定"))
+_TICKET_TIMES = frozenset({"REPORTED_AT", "START_AT", "DUE_AT", "END_AT", "RESPONSE_DUE_AT", "RESPONDED_AT", "RESOLVE_DUE_AT", "CLOSED_AT", "PAUSED_AT",
+                           "ACTIVITY_AT", "COMMENTED_AT", "EDITED_AT", "ACTED_AT", "LINKED_AT", "READ_AT", "WORKED_AT", "LAST_RUN_AT"})
+_TICKET_TYPES = {
+    **{n: T for n in _TICKET_TIMES}, **{n: D for n in ("ESTIMATE_HOURS", "PAUSED_MIN", "RANK_ORDER", "SPENT_HOURS", "WORK_HOURS")},
+    **{n: I for n in ("ITEM_LIMIT", "REVISION", "SAME_COUNT", "SORT_ORDER")},
+    **{n: F for n in ("ACTIVE", "ARCHIVED", "CREATE_ALL", "PAUSES_CLOCK", "SAME_ERROR", "SHARED", "WATCHING", "WORK_ALL")},
+    **{n: {"type": S, "length": 16} for n in ("ACTION", "APPROVAL_STATE", "COLOR_CODE", "ERROR_CODE", "IMPACT", "ITEM_KIND", "LINK_TYPE", "OPTION_TYPE",
+                                              "PLAN_TYPE", "PRIORITY", "SETTING_TYPE", "STATE_CLASS", "STATUS", "TEMPLATE_KIND", "VIEW_MODE")},
+    **{n: {"type": S, "length": 1000} for n in ("ATTACHMENT_IDS", "ITEM_NAME", "LABELS", "NOTE")},
+    **{n: {"type": S, "length": 2000} for n in ("DESCRIPTION", "GOAL")},
+    **{n: {"type": S, "length": 4000} for n in ("CREATE_TEAM_IDS", "MANAGER_USERS", "MENTIONS", "WORK_TEAM_IDS")},
+    **{n: {"type": S, "length": 20000} for n in ("BODY", "CHANGES", "CUSTOM_VALUES", "RELEASE_NOTE")},
+    **{n: {"type": S, "length": 100000} for n in ("CONTEXT_INFO", "DEFINITION")}}
+
+
+def ticket_layers(user: str, with_features: bool) -> list[dict]:
+    """The layers of チケット管理, with one project (its id FEEDBACK_PROJECT: 「不具合・要望の連絡」's) made of the template 「開発管理」."""
+    from ..tickets import templates
+    from ..tickets.tables import TABLES
+
+    rows: dict[str, list[dict]] = {}
+    if with_features:
+        f, o = TABLES["projects"], TABLES["options"]
+        rows["projects"] = [{"attributes": {
+            f["id"]: FEEDBACK_PROJECT, f["name"]: "MIKAGE の不具合・要望", f["description"]: "「不具合・要望の連絡」から届いたものを直すまで（サンプル）",
+            f["color"]: "#2257c9", f["template"]: "DEV", f["createAll"]: 1, f["workAll"]: 1, f["viewMode"]: "ALL", f["managers"]: user, f["owner"]: user,
+            f["archived"]: 0, f["order"]: 1, f["revision"]: 1}}]
+        rows["options"] = [{"attributes": {
+            o["id"]: f"TO-SAMPLE{i:02d}", o["project"]: FEEDBACK_PROJECT, o["type"]: c.type, o["name"]: c.name, o["color"]: c.color, o["order"]: i,
+            o["stateClass"]: c.state_class or None, o["pauses"]: 1 if c.pauses else 0, o["active"]: 1}}
+            for i, c in enumerate(templates.BY_ID["DEV"].choices, 1)]
+    return [{"id": i, "name": name, "fields": {n: _TICKET_TYPES.get(n, S) for n in TABLES[key].values()}, "features": rows.get(key, []),
+             # (The number people read: in ArcGIS a sequence's attribute rule, tools/arcgis/assign_ids.py. The files are the layer's attachments.)
+             **({"hasAttachments": True, "attributeRules": [{"field": "TICKET_NO", "sequence": {"prefix": "TKT-", "digits": 6}}]} if key == "url" else {})}
+            for i, (key, name) in enumerate(TICKET_LAYERS)]
+
+
+#: The sample's project of tickets.
+FEEDBACK_PROJECT = "TP-FEEDBACK"
 #: 機能の使われ方 (TBL_FEATURE_USE, 2026-11-28): sums by day, person (a random id) and feature; no edit tracking attributes
 #: (they would hold the user name).
 FEATURE_USE_FIELDS = {"USE_DATE": T, "USER_KEY": {"type": S, "length": 32}, "ROLE_NAMES": S, "DOCK_NAME": S, "FEATURE_NAME": S,
@@ -927,6 +971,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 2, "name": "ダッシュボードの変更履歴", "fields": DASHBOARD_REVISION_FIELDS, "features": []},
             {"id": 3, "name": "ダッシュボードの共通の指標", "fields": DASHBOARD_METRIC_FIELDS, "features": []},
             {"id": 4, "name": "ダッシュボードの編集中の人", "fields": DASHBOARD_EDITING_FIELDS, "features": []}]},
+        {"name": "Tickets", "layers": ticket_layers(_user(), with_features)},
         {"name": "Usage", "layers": [{"id": 0, "name": "機能の使われ方", "fields": FEATURE_USE_FIELDS, "features": []}]},
         {"name": "Glossary", "layers": [{"id": 0, "name": "備考の単語集", "fields": GLOSSARY_FIELDS, "features": feats([
             {"attributes": {"TERM": t, "VARIANTS": v, "READING": r, "ROOT_KIND": k, "DESCRIPTION": d, "SORT_ORDER": o}}
@@ -1216,6 +1261,11 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "dashboardMetrics": "{rest}/Dashboards/FeatureServer/3",
   // ダッシュボードを編集中の人（書かなければ「…も編集中」が出ない）
   "dashboardEditing": "{rest}/Dashboards/FeatureServer/4",
+  // チケット管理（統合データ分析のタブ「チケット」）と、「不具合・要望の連絡」ドックの送り先のプロジェクト
+  "tickets": {{ "url": "{rest}/Tickets/FeatureServer/0", "projects": "{rest}/Tickets/FeatureServer/1", "options": "{rest}/Tickets/FeatureServer/2",
+               "comments": "{rest}/Tickets/FeatureServer/3", "changes": "{rest}/Tickets/FeatureServer/4", "links": "{rest}/Tickets/FeatureServer/5",
+               "watches": "{rest}/Tickets/FeatureServer/6", "works": "{rest}/Tickets/FeatureServer/7", "plans": "{rest}/Tickets/FeatureServer/8",
+               "settings": "{rest}/Tickets/FeatureServer/9", "feedbackProject": "TP-FEEDBACK" }},
   // 機能の使われ方（メニュー・ドックのボタンを使った回数を日・担当ごとに。利用者名は入れない）
   "featureUse": "{rest}/Usage/FeatureServer/0",
   // 備考の単語集（観測記録・不可範囲の備考に語の候補を出し、表記ゆれを知らせる）

@@ -61,6 +61,7 @@ URL は `http://127.0.0.1:8765/arcgis/rest/services/<名前>/FeatureServer/<番�
 | Events | 0, 1 | イベント（1 件、範囲は横須賀）・イベントの紐付け（空） | `events` |
 | Glossary | 0 | 備考の単語集（13 語。船舶の入港・出港・錨泊など、航空機の駐機など、どの大分類にも出す「雲で不明瞭」など。表記ゆれ・よみ・説明つき） | `glossary` |
 | Dashboards | 0〜4 | 統合データ分析のダッシュボード・そのコメント・変更履歴・共通の指標・編集中の人（どれも空。ダッシュボードを保存する、コメントを書く、共通の指標を登録する、編集すると入る。書くのは MIKAGE・`python3 -m mikage.core.analysis_server`） | `dashboards`・`dashboardComments`・`dashboardRevisions`・`dashboardMetrics`・`dashboardEditing` |
+| Tickets | 0〜9 | チケット管理のチケット（空。番号 `TKT-000001` を振り、ファイルを添付できる）・プロジェクト（1 件「MIKAGE の不具合・要望」、`TP-FEEDBACK`）・状態と種類と部品（開発管理のテンプレート）・コメント・変更の記録・つながり・ウォッチ・作業時間・スプリントとリリース・設定（どれも空） | `tickets`（`feedbackProject` は `TP-FEEDBACK`） |
 | Harbor | 0, 1 | 港湾施設（点 4 件、`KIND` 岸壁・灯台・給油）・港の区域（ポリゴン 3 件、`ACTIVE`）。下の Web マップだけが名前を出すサービス | （設定ファイルにない。Web マップから） |
 
 ポータルの Web マップ（模擬サーバーだけ。練習モードにはない）: `http://127.0.0.1:8765/arcgis/sharing/rest/content/items/6d1c0f3e2b8a4c7e9f0a1b2c3d4e5f60`（`/data` で Web マップの JSON）。「港の施設と区域（サンプル）」: 港湾施設（種類ごとの色）・グループ「区域」の港の区域（`ACTIVE = 1`）・地名（非表示）・陰影起伏（タイルのレイヤー。中身はない）。統合データ分析のダッシュボードの重ねるレイヤー（ArcGIS Web マップのレイヤー）の確認用。ポータルのページはこのアイテムだけで、ほかの共有の操作はない

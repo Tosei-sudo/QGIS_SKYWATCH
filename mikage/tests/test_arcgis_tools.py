@@ -304,7 +304,7 @@ def test_create_tables_makes_everything_and_a_second_run_changes_nothing(capsys)
     arcpy = FakeArcpy("C:/gis/owner.sde")
     report = _run_all(arcpy)
     assert report.warnings == []
-    assert set(arcpy.tables) == set(schema.BY_NAME)
+    assert set(arcpy.tables) == set(schema.BY_NAME) | {f"{t.name}__ATTACH" for t in schema.TABLES if t.attachments}
     for table in schema.TABLES:
         made = arcpy.tables[table.name]
         assert made["shape"] == create_tables.SHAPE_TYPES.get(table.geometry)
@@ -315,7 +315,8 @@ def test_create_tables_makes_everything_and_a_second_run_changes_nothing(capsys)
             if f.type == "TEXT":
                 assert fields[f.name].length == f.length
         assert sorted(i.fields[0].name for i in made["indexes"]) == sorted(table.indexes)
-        assert ("GLOBALID" in fields) == (table.name in schema.GLOBAL_ID_TABLES), table.name
+        # (A table with attachments has one too: its files point at the row by it.)
+        assert ("GLOBALID" in fields) == (table.name in schema.GLOBAL_ID_TABLES or table.attachments), table.name
     arcpy.calls.clear()
     report = _run_all(arcpy)
     assert arcpy.calls == [] and report.done == [] and report.warnings == []
@@ -649,7 +650,9 @@ def test_satellites_and_modes_are_numbered_once_each():
     for spec in assign_ids.TABLES:
         table = schema.BY_NAME[spec.table]
         names = {f.name for f in table.fields}
-        assert spec.field in names and set(spec.same) <= names and schema.ROW_CODES[spec.table] == spec.field
+        assert spec.field in names and set(spec.same) <= names
+        if spec.field != "TICKET_NO":  # a ticket's number is for people; its row's id is MIKAGE's TICKET_ID
+            assert schema.ROW_CODES[spec.table] == spec.field
         made = (spec.sequence, spec.calc_rule, *([spec.unique_name] if spec.unique and not spec.same else []))
         assert all(NAME.match(n) for n in made), made
     sat, mode = assign_ids.TABLES[:2]
