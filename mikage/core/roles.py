@@ -149,8 +149,6 @@ FEATURES: dict[str, frozenset] = {
     "dashboards.metrics": frozenset({ADMIN}),
     "接続と表の点検…": frozenset({ADMIN}),
     "監査ログ…": frozenset({ADMIN}),
-    #: 統合データ分析's 「ログ分析」 (tsudo 2026-12-24): everyone's 監査ログ and ArcGIS Server's logs side by side.
-    "logs.read": frozenset({ADMIN}),
     "機能の使われ方…": frozenset({ADMIN}),
     "Python API リファレンス…": frozenset({ADMIN}),
     "サーバー処理…": frozenset({ADMIN}),
@@ -168,6 +166,12 @@ FEATURES: dict[str, frozenset] = {
 PRACTICE_CATALOGS = "catalog.practice"
 #: Features only for the roles that have them: not for someone without any role (who sees all but the administrators').
 CHOSEN_ONLY = frozenset({PRACTICE_CATALOGS})
+
+#: Features for the portal's 「開発者グループ」 only (`configItem.group`, core/config_item.py), whatever the roles ticked: 統合データ分析's
+#: 「ログ分析」, everyone's 監査ログ and ArcGIS Server's logs side by side (tsudo 2026-12-27: 「ログ分析は、開発者グループだけで出すようにしようか」).
+DEVELOPERS_ONLY = frozenset({"logs.read"})
+#: What stands for a member of that group among the codes of a server without QGIS (`--roles`): no role anyone ticks.
+DEVELOPER = "DEVELOPER"
 
 #: The Processing tools that are features too: algorithm name → feature.
 ALGORITHM_FEATURES = {
@@ -209,8 +213,10 @@ def allows(feature: str, codes: Iterable[str]) -> bool:
     """
     Whether the person with roles `codes` sees `feature`: a feature not listed
     always; without any role, everything but the administrators' features
-    and CHOSEN_ONLY.
+    and CHOSEN_ONLY. DEVELOPERS_ONLY are no role's (MikagePlugin.allows).
     """
+    if feature in DEVELOPERS_ONLY:
+        return DEVELOPER in set(codes)
     needed = FEATURES.get(feature)
     if needed is None:
         return True
@@ -227,7 +233,9 @@ def needed_roles(feature: str) -> list[str]:
 
 
 def refusal(feature: str) -> str:
-    """Why a feature is not offered: the roles to tick for it."""
+    """Why a feature is not offered: the roles to tick for it, or the portal's group to be in."""
+    if feature in DEVELOPERS_ONLY:
+        return "ポータルの「開発者グループ」のメンバーの機能"
     names = needed_roles(feature)
     return (f"担当「{'」「'.join(names)}」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用可能）" if names else "")
 

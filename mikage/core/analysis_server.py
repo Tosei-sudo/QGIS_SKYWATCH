@@ -80,6 +80,8 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   too (2026-12-24); what MIKAGE does and cannot do while it answers the page says so in its line (audit.from_page).
 * クエリの履歴 (2026-12-24): `mikage/history/…` the SQL and SPARQL run on the page's 「SQL・地図」 screen (their text, values and
   conditions, never the rows), kept in a small SQLite file of this PC's profile (core/query_history.py).
+* 設定ファイルの公開 (2026-12-27): `/config-builder` 設定ファイル作成ツール, whose `mikage/config-item/…` publishes the settings
+  file to the portal's item (core/config_item_page.py), for the members of the portal's group only.
 * Addresses: `/` the page; `/mikage/alive` {server, page}: which start of the server this is and
   the version of its page (an open page asks it now and then: QGIS closed, started again, MIKAGE updated);
   `/mikage/config` the settings (JSON: server, name, config, problem, timeZone, words: whether 言葉で作る is
@@ -95,6 +97,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   docs/spatial-etl.md; JSON, or an .sd's bytes);
   `/mikage/audit` POST JSON {events} → {taken} (core/page_audit.py);
   `/mikage/history/<what>` GET or POST JSON → {items} (core/query_history.QueryHistory);
+  `/mikage/config-item/<what>` GET or POST JSON → core/config_item_page.ConfigPage;
   `/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
   `/mikage/propose` POST JSON {question, parts, data, part?, …} → {picks} or {settings} (core/dashboard_propose.py);
   `/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
@@ -161,6 +164,9 @@ AUDIT = "/mikage/audit"
 ETL = "/mikage/etl"
 #: クエリの履歴 (core/query_history.QueryHistory).
 HISTORY = "/mikage/history"
+#: 設定ファイル作成ツール (tools/config_builder.html) opened from MIKAGE: its page, and what it asks (core/config_item_page.py).
+BUILDER = "/config-builder"
+CONFIG_ITEM = "/mikage/config-item"
 #: How the page reads a layer: directly with a token, or through MIKAGE (core/analysis_direct.py).
 TOKEN = "/mikage/token"
 #: A Web Map item of a portal: its information, or its data (the map's JSON). The page reads one to lay its layers over a
@@ -506,14 +512,16 @@ class AnalysisServer:
     (core/spatial_etl_jobs.EtlJobs: ArcGIS Pro's Python runs the pipelines), none without.
     `propose(body)`: どう見せたい？'s answer (core/dashboard_propose.py; raises with the reason), none without.
     `history`: クエリの履歴 (core/query_history.QueryHistory), none without.
+    `builder()`: 設定ファイル作成ツール's page, and `config_item`: what it asks (core/config_item_page.ConfigPage), none without.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
                  fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None,
                  words: Optional[Callable[[Any], dict]] = None, route: Optional[Callable[[str, bool, str], dict]] = None,
                  inputs: Any = None, views: Any = None, etl: Any = None, propose: Optional[Callable[[Any], dict]] = None,
-                 history: Any = None, part: Optional[Callable[[str], Optional[bytes]]] = None):
-        self.part = part
+                 history: Any = None, part: Optional[Callable[[str], Optional[bytes]]] = None,
+                 builder: Optional[Callable[[], bytes]] = None, config_item: Any = None):
+        self.part, self.builder, self.config_item = part, builder, config_item
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
         self.dashboards, self.words, self.route, self.inputs, self.views = dashboards, words, route, inputs, views
         self.etl, self.propose, self.history = etl, propose, history
@@ -820,6 +828,12 @@ class _Handler(BaseHTTPRequestHandler):
             self._etl("GET", where[len(ETL):], None)
         elif where.startswith(HISTORY + "/"):
             self._history("GET", where[len(HISTORY):], None)
+        elif where.startswith(CONFIG_ITEM + "/"):
+            self._config_item("GET", where[len(CONFIG_ITEM):], None)
+        elif where == BUILDER and owner.builder is not None:
+            if not self._navigating():
+                return self._fail(403, "ほかのページからは使用不可")
+            self._send(200, owner.builder(), "text/html; charset=utf-8")
         else:
             self._fail(404, "ない")
 
@@ -897,6 +911,17 @@ class _Handler(BaseHTTPRequestHandler):
             return self._fail(404, "この MIKAGE はクエリの履歴を残さない（MIKAGE の「統合データ分析（ブラウザ）」から開き直す）")
         try:
             status, value = history.handle(method, path, body)
+        except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
+            return self._broke(error)
+        self._json(status, value)
+
+    def _config_item(self, method: str, path: str, body: Any) -> None:
+        """設定ファイル作成ツール's questions and 「公開」 (core/config_item_page.ConfigPage.handle): its JSON."""
+        page = self.server.owner.config_item
+        if page is None:
+            return self._fail(404, "この MIKAGE は設定ファイルを公開しない（MIKAGE の「設定ファイル作成ツール…」から開き直す）")
+        try:
+            status, value = page.handle(method, path, parse_qs(urlsplit(self.path).query), body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
             return self._broke(error)
         self._json(status, value)
@@ -1030,7 +1055,7 @@ class _Handler(BaseHTTPRequestHandler):
         if origin is not None and origin != self.server.origin:
             return self._fail(403, "ほかのページからは使用不可")
         if where not in ("/mikage/esri", WORDS, PROPOSE, TOKEN, AUDIT) and not where.startswith(
-                (FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/")):
+                (FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/", CONFIG_ITEM + "/")):
             return self._fail(404, "ない")
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -1038,7 +1063,7 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が過大")
-        if where in (WORDS, PROPOSE, TOKEN, AUDIT) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/")):
+        if where in (WORDS, PROPOSE, TOKEN, AUDIT) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/", CONFIG_ITEM + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
@@ -1061,6 +1086,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._etl("POST", where[len(ETL):], body)
             if where.startswith(HISTORY + "/"):
                 return self._history("POST", where[len(HISTORY):], body)
+            if where.startswith(CONFIG_ITEM + "/"):
+                return self._config_item("POST", where[len(CONFIG_ITEM):], body)
             return self._feed("POST", where[len(FEED):], body)
         try:
             asked = json.loads(self.rfile.read(size).decode("utf-8"))

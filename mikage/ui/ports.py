@@ -377,6 +377,9 @@ class AnalysisWebPort(Protocol):
     def open_page(self, view: str = "") -> bool:
         """The page in the browser (qgis_io/browser_io.py) on one of its screens (`feed`: 新着画像); False when it cannot open."""
 
+    def open_builder(self) -> None:
+        """設定ファイル作成ツール in the browser, from the same server. Raises OSError when it cannot open."""
+
 
 class Ports:
     """Each feature's port as the plugin's features set it (a function: the port, or None)."""

@@ -23,9 +23,10 @@ except ImportError:  # Qt5
 
 from .core import edition, win64
 from .core.preload import StartupClock
-from .core.roles import ALGORITHM_FEATURES, refusal as role_refusal
+from .core.roles import ALGORITHM_FEATURES, DEVELOPERS_ONLY, refusal as role_refusal
 from .features import (
-    ai, analysis, buildings, chat, enhance, events, images, layers, maps, observations, organizations, plan, platform, rendering, requests, training,
+    ai, analysis, buildings, chat, config_item, enhance, events, images, layers, maps, observations, organizations, plan, platform, rendering,
+    requests, training,
 )
 from .features.base import Feature, disconnect, icon
 from .plugin_api import PluginApi  # noqa: F401 (scripts and tests import it from here)
@@ -74,7 +75,8 @@ MENU_GROUPS = [
               "イベント", "参考情報"]),
 ]
 #: In the menu itself, after the groups (behind a separator).
-MENU_TOP = ["担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…", "設定…"]
+MENU_TOP = ["担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…",
+            "設定ファイル作成ツール…", "設定…"]
 #: Where the docks start: each group docked on one side, as tabs (the first in front).
 DOCK_GROUPS = [
     (Qt.DockWidgetArea.RightDockWidgetArea, ["SatObsImagingPlan", "SatObsSatellitePass", "SatObsSight", "SatObsRequests", "SatObsPlanFiles",
@@ -104,6 +106,7 @@ PRELOAD_ORDER = ("satellites", "requests", "events", "offlineCache")
 FEATURES: tuple[type[Feature], ...] = (
     rendering.Rendering, platform.Platform, training.Training, images.Images, plan.Plan, observations.Observations, requests.Requests,
     events.Events, buildings.Buildings, organizations.Organizations, analysis.Analysis, ai.Ai, maps.Maps, enhance.Enhance, layers.Layers,
+    config_item.ConfigItems,
     # ミカゲと話す last: its operations open the others' docks and entries.
     chat.Chat,
 )
@@ -491,6 +494,8 @@ class MikagePlugin:
         """Whether the roles in use (担当) have `feature` (a menu entry's text or a dock's key, core/roles.FEATURES)."""
         if feature in self.hidden_entries:
             return False
+        if feature in DEVELOPERS_ONLY:
+            return self.context is not None and self.context.item.is_developer()
         return self.role_keeper is None or self.role_keeper.allows(feature)
 
     def block_entries(self, notes: dict) -> None:

@@ -230,18 +230,18 @@ def test_this_computers_own_files_and_those_it_sent_are_one_row(tmp_path):
     log = make_log(tmp_path / "here", "b", "sato", "PC-01", folder=pattern)
     log.write([(now - 600, "session", "start", {"result": "ok", "detail": {"plugin": "0.4.1", "qgis": "3.34.4"}})])  # not sent yet
     used(tmp_path / "other", pattern, "c", ("ito", "PC-04"), "0.4.0", now - 3600, now - 3500)
-    views = views_of({**CONFIG, "auditLog": {"folder": pattern}}, ["ADMIN"])
+    views = views_of({**CONFIG, "auditLog": {"folder": pattern}}, ["DEVELOPER"])
     asked = {"from": [str(int((now - 86400) * 1000))], "here": ["1"], "shared": ["1"]}
     status, value = views.handle("GET", "/logs/versions", asked, None)
     assert status == 200 and [(r["user"], r["version"]) for r in value["rows"]] == [("sato", "0.4.1"), ("ito", "0.4.0")]
     assert value["rows"][0]["last"] == value["rows"][0]["started"] == (now - 600) * 1000 and value["problems"] == []
     status, value = views.handle("GET", "/logs/versions", {**asked, "here": ["0"]}, None)
     assert [(r["user"], r["version"]) for r in value["rows"]] == [("ito", "0.4.0"), ("sato", "0.4.0")]
-    # Administrators only; a period that makes no sense; a folder that is not there.
+    # The developers only; a period that makes no sense; a folder that is not there.
     assert views_of(CONFIG, ["OBSERVER"]).handle("GET", "/logs/versions", asked, None)[0] == 400
     for since in ("", "0", str(int((now + 9999) * 1000)), "1000"):
         assert views.handle("GET", "/logs/versions", {"from": [since], "here": ["1"]}, None)[0] == 400
-    gone = views_of({**CONFIG, "auditLog": {"folder": str(tmp_path / "ない")}}, ["ADMIN"])
+    gone = views_of({**CONFIG, "auditLog": {"folder": str(tmp_path / "ない")}}, ["DEVELOPER"])
     status, value = gone.handle("GET", "/logs/versions", asked, None)
     assert status == 200 and "フォルダなし" in value["problems"][0] and len(value["rows"]) == 1
 
@@ -348,14 +348,14 @@ def views_of(config, roles=None):
     return Views(PlainViewEnv(lambda: {"config": config}, _ask_directly, roles=roles))
 
 
-def test_only_administrators_and_only_the_settings_files_servers(tmp_path):
+def test_only_the_developers_and_only_the_settings_files_servers(tmp_path):
     make_log(tmp_path)
     path = "/logs/start"
-    for roles in (["OBSERVER"], []):
+    for roles in (["OBSERVER"], ["ADMIN"], []):
         status, value = views_of(CONFIG, roles).handle("GET", path, {}, None)
-        assert status == 400 and "管理者" in value["error"]["message"]
+        assert status == 400 and "開発者グループ" in value["error"]["message"]
         assert views_of(CONFIG, roles).state()["parts"]["logs"]["ok"] is False
-    status, value = views_of(CONFIG, ["ADMIN"]).handle("GET", path, {}, None)
+    status, value = views_of(CONFIG, ["DEVELOPER"]).handle("GET", path, {}, None)
     assert status == 200 and value["sites"] == [{"url": "https://gis.example/arcgis", "name": "gis.example/arcgis"}]
     assert value["here"] is True and value["shared"] == "" and {"E305", "E104"} <= {c["code"] for c in value["codes"]}
     period = {"from": ["1000"], "to": ["2000"]}

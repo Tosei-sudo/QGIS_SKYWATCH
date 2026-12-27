@@ -7,13 +7,13 @@ QGIS's encrypted authentication database.
 from __future__ import annotations
 
 import json
-import re
 import os
 from typing import Optional
 
 from qgis.core import QgsApplication, QgsAuthMethodConfig
 
 from ..core import edit_stamp, edition, sign_in, time_display
+from ..core.config_item import without_tokens
 from . import training_io
 from . import qsettings
 from .qsettings import pref, set_pref
@@ -81,25 +81,6 @@ def set_config_source(source: str) -> None:
     set_pref("config_source", source.strip())
 
 
-#: A URL's query parameters that carry a secret (`?token=…` of a moving feed, an API key).
-_SECRET_PARAM = re.compile(r"([?&])(token|access_token|apikey|api_key|key|password|secret)=[^&#]*&?", re.IGNORECASE)
-
-
-def _without_tokens(value):
-    """
-    A settings file's value with every `token` left out (one left in an old
-    file: the plugin does not use them), and the secret parameters of its
-    URLs too (tokens are never kept in the profile).
-    """
-    if isinstance(value, dict):
-        return {k: _without_tokens(v) for k, v in value.items() if k != "token"}
-    if isinstance(value, list):
-        return [_without_tokens(v) for v in value]
-    if isinstance(value, str) and "=" in value and re.match(r"^[a-z][a-z0-9+.-]*://", value, re.IGNORECASE):
-        return re.sub(r"[?&]$", "", _SECRET_PARAM.sub(lambda m: m.group(1), value))
-    return value
-
-
 def cached_config(source: str) -> Optional[tuple[object, str]]:
     """The settings file last read from `source` (a URL), without its tokens, and when: None when there is none (#85)."""
     try:
@@ -113,7 +94,7 @@ def cached_config(source: str) -> Optional[tuple[object, str]]:
 
 def set_cached_config(source: str, config: object, when: str) -> None:
     """Keeps the settings file read from `source` (tokens left out) for when it cannot be read next time."""
-    set_pref("config_cache", json.dumps({"source": source, "when": when, "config": _without_tokens(config)}, ensure_ascii=False))
+    set_pref("config_cache", json.dumps({"source": source, "when": when, "config": without_tokens(config)}, ensure_ascii=False))
 
 
 def auth_map() -> dict[str, str]:

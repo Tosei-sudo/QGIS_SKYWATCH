@@ -7,6 +7,8 @@
 <!--
   MIKAGE プラグインの設定ファイル（config.json）を作る・直すツール。
   ブラウザでこのファイルを開くだけで動く（サーバー・ネットワーク・ライブラリ不要）。
+  MIKAGE のメニュー「設定ファイル作成ツール…」から開くと（MIKAGE が 127.0.0.1 から配り、html に data-mikage を付ける）、ポータルの今の版が入り、
+  「公開…」でポータルへ送れる。送るのは MIKAGE（mikage/core/config_item_page.py）で、このページはポータルと直接は話さない。
   項目と既定はプラグインの mikage/core/config.py（KEYS と各項目の読み込み処理）に合わせてある。
   下の plugin-constants はプラグインの定数の写し: mikage/tests/test_config_builder.py が一致を確かめる。
 -->
@@ -36,6 +38,7 @@ header .spacer { flex: 1; }
 button, .button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; }
 button:hover, .button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: default; border-color: var(--line); }
 button.small { padding: 1px 8px; font-size: 12px; }
 button.danger:hover { border-color: var(--bad); color: var(--bad); }
 .layout { flex: 1; display: grid; grid-template-columns: 230px minmax(0, 1fr) minmax(300px, 34%); min-height: 0; }
@@ -148,6 +151,37 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
 .cols th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 2px 4px; }
 .cols td { padding: 2px 4px; vertical-align: top; }
 .cols input, .cols select { padding: 3px 6px; font-size: 13px; }
+/* ポータルへの公開（MIKAGE から開いたとき） */
+#notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 16px; background: var(--accent-bg); border-bottom: 1px solid var(--line); font-size: 13px; }
+#notice.bad { background: var(--bad-bg); }
+#notice span { flex: 1 1 320px; overflow-wrap: anywhere; }
+dialog.publish { width: min(920px, 94vw); max-height: 92vh; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); overflow: hidden; }
+dialog.publish[open] { display: flex; flex-direction: column; }
+dialog.publish::backdrop { background: rgba(10, 14, 22, .45); }
+dialog.publish > h2 { margin: 0; padding: 10px 18px; font-size: 15px; background: var(--panel2); border-bottom: 1px solid var(--line); }
+dialog.publish > .body { padding: 10px 18px; overflow: auto; }
+dialog.publish > .foot { display: flex; gap: 8px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--line); }
+dialog.publish > .foot .spacer { flex: 1; }
+.pub { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 8px 12px; align-items: start; }
+.pub > .lab { color: var(--muted); padding-top: 4px; }
+.pub > .val { padding-top: 4px; overflow-wrap: anywhere; min-width: 0; }
+.pub ul { margin: 2px 0 0; padding-left: 18px; font-size: 12px; max-height: 20vh; overflow: auto; }
+.pub .val > small.note { display: block; }
+.pub .good { color: var(--ok); font-weight: 600; }
+.pub .ng { color: var(--bad); font-weight: 600; }
+.pub .file { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.diff { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+.diff th { text-align: left; background: var(--panel2); padding: 5px 8px; }
+.diff td { border-top: 1px solid var(--line); padding: 5px 8px; vertical-align: top; overflow-wrap: anywhere; font-family: var(--mono); }
+.diff td small { display: block; color: var(--muted); font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
+.diff .none { color: var(--muted); }
+.diffs { max-height: 34vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.mark { display: inline-block; padding: 0 7px; border-radius: 4px; font: 600 11px/1.7 system-ui, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; white-space: nowrap; }
+.mark.add { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.mark.del { background: var(--bad-bg); color: var(--bad); }
+.mark.mod { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.versions { width: 100%; border-collapse: collapse; font-size: 13px; }
+.versions td, .versions th { text-align: left; padding: 5px 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .hidden { display: none !important; }
 @media (max-width: 1000px) {
   .layout { grid-template-columns: 1fr; }
@@ -168,7 +202,9 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   <input id="fileInput" type="file" accept=".json,.jsonc,application/json" class="hidden">
   <button id="btnCopy" type="button">コピー</button>
   <button id="btnSave" type="button" class="primary">config.json を保存</button>
+  <button id="btnPublish" type="button" class="primary hidden">公開…</button>
 </header>
+<div id="notice" class="hidden"></div>
 <div class="layout">
   <nav id="nav"></nav>
   <main id="editor"></main>
@@ -260,6 +296,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "interests",
   "namedAreas",
   "roleGroups",
+  "configItem",
   "users",
   "training"
  ],
@@ -1961,6 +1998,10 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "担当"
   ],
   [
+   "configItem",
+   "設定ファイルの配布"
+  ],
+  [
    "users",
    "利用者"
   ],
@@ -2879,6 +2920,10 @@ function checkSignInDomains(rules, at, p) {
     }
   });
 }
+/** signIn のうち、ポータルにサインインする規則（iwa・saml）。 */
+function signInPortals() {
+  return (Array.isArray(state.signIn) ? state.signIn : [state.signIn]).filter((r) => isObj(r) && ["iwa", "saml"].includes(String(r.method ?? "").trim().toLowerCase()) && filled(r.portal) && portalRoot(r.portal));
+}
 /** 担当のグループ: 使えるグループがあり、ID が重ならず、ポータルが signIn（iwa・saml）にあること。 */
 function checkRoleGroups(it, at, p) {
   if (!isObj(it.groups)) return;
@@ -2890,7 +2935,7 @@ function checkRoleGroups(it, at, p) {
   }
   ids.forEach(([k, v], i) => { if (ids.slice(0, i).some(([, x]) => x === v)) p.push(`${at}.groups.${k}: ほかの担当と同じグループ（担当ごとに別のグループを指定）`); });
   if (!ids.length) { p.push(`${at}.groups: 使えるグループなし`); return; }
-  const rules = (Array.isArray(state.signIn) ? state.signIn : [state.signIn]).filter((r) => isObj(r) && ["iwa", "saml"].includes(String(r.method ?? "").trim().toLowerCase()) && filled(r.portal) && portalRoot(r.portal));
+  const rules = signInPortals();
   const own = filled(it.portal) ? portalRoot(it.portal) : "";
   if (filled(it.portal) && !own) return;
   const host = own && new URL(own).hostname;
@@ -3875,6 +3920,15 @@ const SPEC = [
         T("portal", "ポータル", { form: "portal", ph: "https://gis.example.co.jp/portal", help: "signIn にあるポータル（iwa・saml）。省略すると signIn の最初のポータル" }),
         O("groups", "グループの ID", K.roleCodes.map(([c, n]) => T(c, n, { filled: true, like: [/^[0-9A-Za-z_-]{1,64}$/, "ポータルのグループの ID で指定"], ph: "0123456789abcdef0123456789abcdef", help: "グループの画面のアドレス（…/home/group.html?id=）の id。空ならこの担当は各自の PC だけに保存" })), { req: true }),
       ], { check: checkRoleGroups, help: "グループは tools/arcgis/create_role_groups.py で作れる（最後に出る roleGroups と同じ内容）" }) },
+    { key: "configItem", label: "設定ファイルの配布（ポータル）", doc: "設定ファイルの配布configitem", help: "設定ファイルをポータルのアイテムに置いて配る。MIKAGE は起動時にポータルの今の版を読み、この PC の控えで動く（ポータルが止まっていれば前回の控え、控えがなければこのファイル）。作業中は 1 時間ごとに確かめ、新しい版は知らせるだけ。公開は、グループの人が MIKAGE のメニュー「設定ファイル作成ツール…」の「公開…」から。",
+      field: O("configItem", "設定ファイルの配布", [
+        T("group", "公開する人のグループ", { like: [/^[0-9A-Za-z_-]{1,64}$/, "ポータルのグループの ID で指定"], ph: "0123456789abcdef0123456789abcdef", help: "ポータルの「開発者グループ」の ID（グループの画面のアドレス …/home/group.html?id= の id）。招待制で、共有更新（すべてのアイテムをメンバーが更新可能）のグループ。メンバーにだけメニュー「設定ファイル作成ツール…」が出る" }),
+        T("id", "アイテム", { like: [/^[0-9A-Za-z_-]{1,64}$/, "ポータルのアイテムの ID で指定"], ph: "最初の「公開」で自動で入る", help: "設定ファイルのアイテムの ID。最初の「公開」でアイテムができ、ここに自動で入る。入ったファイルを「config.json を保存」で保存し、次に配る zip に同梱" }),
+        T("portal", "ポータル", { form: "portal", ph: "https://gis.example.co.jp/portal", help: "signIn にあるポータル（iwa・saml）。省略すると signIn の最初のポータル" }),
+      ], { check: (it, at, p) => {
+        if (!filled(it.id) && !filled(it.group)) p.push(`${at}: id（アイテムの ID）か group（公開する人のグループの ID）が必要`);
+        else if (!filled(it.portal) && !signInPortals().length) p.push(`${at}: ポータルが不明（signIn に iwa か saml のポータルを書くか、portal を指定）`);
+      } }) },
     { key: "users", label: "利用者（主たるチーム・記録者名）", doc: "利用者の表users", help: "一人ひとりの行（1 行 1 人）を利用者名ごとに置く Esri の編集できるテーブル。各自が「担当と個人設定…」で選んだ主たるチーム（自分が入っているチームから 1 つ）と記録者名を置く。観測記録の二重確認は記録者の主たるチーム（とその上のチーム）で決まり、新しい撮像依頼のチームの初期値にもなる。記録者名はどの PC でも同じになる。担当はここではなく roleGroups。書かなければ主たるチームと記録者名はこの PC にだけ保存（ほかの人の記録の二重確認には効かない）。",
       field: SRC("users", "利用者のテーブル（編集可）", K.roles.users, { edit: true, help: "TBL_USERS。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。主たるチームは撮像依頼のチームの表（requestStores[].groups）の名前" }) },
   ] },
@@ -4104,6 +4158,7 @@ const DOC_FILES = {
   "入手時間の試算groundstations": "docs/features/plan.md",
   "見通し開口部すき間から中が見える回": "docs/features/plan.md",
   "サインインsignin": "docs/admin/config-file.md",
+  "設定ファイルの配布configitem": "docs/admin/config-file.md",
   "ai物体検出クリック抽出": "docs/features/ai.md",
   "ai-結果外部aiプラグイン内の物体検出": "docs/features/ai.md",
   "継続の判定aicontinuation": "docs/features/ai.md",
@@ -4172,6 +4227,8 @@ let fileName = "config.json";
 let current = "";               // 表示中の項目（"" は一覧）
 const openCards = new WeakSet(); // 開いているカード
 const STORE = "mikage.config_builder";
+/** MIKAGE から開いたとき: ポータルの今の版と前の版（GET state の答え）。ファイルとして開いたときは null（保存だけ）。 */
+let portal = null;
 
 function changed() {
   const text = JSON.stringify(state, null, 2) + "\n";
@@ -4187,7 +4244,7 @@ function changed() {
     const n = a.querySelector(".n");
     if (n) n.textContent = Array.isArray(state[k]) ? String(state[k].length) : "";
   }
-  try { localStorage.setItem(STORE, JSON.stringify({ state, fileName })); } catch (e) { /* 保存できなくても動く */ }
+  try { if (portal) keepDraft(); else if (!served()) localStorage.setItem(STORE, JSON.stringify({ state, fileName })); } catch (e) { /* 保存できなくても動く */ }
 }
 
 // ---------------------------------------------------------------- 入力欄
@@ -6404,7 +6461,8 @@ function render() {
   buildNav();
   if (current === "") {
     ed.replaceChildren(el("h2", { class: "key", text: "設定ファイルの項目" }),
-      el("p", { class: "help", text: "左の項目を選んで入力する。どの項目も省略可（省略すると既定）。右に config.json ができていくので、「config.json を保存」で書き出し、プラグインのメニュー「設定…」で読み込む。既存の設定ファイルは「開く…」で読み込んで直せる（コメントは消える）。" }),
+      el("p", { class: "help", text: portal ? "ポータルの設定ファイルが入っている。左の項目を選んで直し、「公開…」でポータルに送る（送る前に、今の版との違いと問題を確認）。各 PC の MIKAGE は次の起動で新しい版に替わる。手元のファイルは「開く…」で読み込み、「config.json を保存」で書き出す。"
+        : "左の項目を選んで入力する。どの項目も省略可（省略すると既定）。右に config.json ができていくので、「config.json を保存」で書き出し、プラグインのメニュー「設定…」で読み込む。既存の設定ファイルは「開く…」で読み込んで直せる（コメントは消える）。" }),
       ...SPEC.map((g) => el("section", {}, el("h3", { text: g.group }), el("div", { class: "overview" },
         ...g.keys.map((k) => el("a", { href: "#" + k.key, onclick: (e) => { e.preventDefault(); go(k.key); } },
           el("b", { text: k.label + (k.key in state ? (Array.isArray(state[k.key]) ? `（${state[k.key].length}）` : "（指定あり）") : "") }), el("span", { text: k.key })))))));
@@ -6422,7 +6480,7 @@ function render() {
       jsonArea(state, (x) => { if (isObj(x)) { state = x; changed(); } }));
   } else {
     const spec = ALL.find((k) => k.key === current);
-    const docLink = spec.ext ? el("a", { href: "../" + spec.ext, target: "_blank", text: spec.ext }) : spec.doc ? el("a", { href: "../" + (DOC_FILES[spec.doc] || "README.md") + "#" + spec.doc, target: "_blank", text: "README の説明" }) : null;
+    const docLink = served() ? null : spec.ext ? el("a", { href: "../" + spec.ext, target: "_blank", text: spec.ext }) : spec.doc ? el("a", { href: "../" + (DOC_FILES[spec.doc] || "README.md") + "#" + spec.doc, target: "_blank", text: "README の説明" }) : null;
     ed.replaceChildren(el("h2", { class: "key" }, spec.label, el("code", { text: spec.key })),
       el("p", { class: "help" }, spec.help, docLink ? " 詳しく: " : "", docLink),
       field(spec.field, state, () => {}, state),
@@ -6437,7 +6495,7 @@ function setState(value, name) {
   if (!isObj(value)) { alert("いちばん外がオブジェクトの JSON ではない"); return; }
   state = value;
   fileName = name || "config.json";
-  document.getElementById("fileName").textContent = name || "新規";
+  document.getElementById("fileName").textContent = portal ? `${name || "新規"}（ポータルは${portal.now ? portal.now.shown : "未公開"}）` : name || "新規";
   render();
 }
 
@@ -6464,7 +6522,253 @@ document.getElementById("btnCopy").onclick = async () => {
   setTimeout(() => { b.textContent = "コピー"; }, 1200);
 };
 
+// ---------------------------------------------------------------- ポータルへの公開（MIKAGE から開いたとき）
+
+/** 「公開…」で選んだ付属ファイル、前の版から戻した付属ファイル（パス → base64）。 */
+let sentFiles = {};
+/** 前回このブラウザで書きかけた内容（ポータルの版と違うとき）。 */
+let draft = null;
+const DRAFT = "mikage.config_builder.portal";
+const FILE_FROM = { sent: "選んだファイル", now: "ポータルの今の版のまま", beside: "この PC の設定ファイルの隣", missing: "なし（ファイルの選択が必要）" };
+
+/** MIKAGE が配ったページか（ファイルとして開いたときは false）。 */
+function served() { return !!(document.documentElement && document.documentElement.dataset.mikage); }
+
+/** MIKAGE に聞く（core/config_item_page.py）。だめなら理由を message に持つ Error（status: HTTP の番号）。 */
+async function askMikage(path, body) {
+  let answer, value;
+  try {
+    answer = await fetch("/mikage/config-item/" + path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    value = await answer.json();
+  } catch (e) { throw new Error("MIKAGE の応答なし（QGIS を閉じた場合は、MIKAGE のメニュー「設定ファイル作成ツール…」から開き直す）"); }
+  if (!answer.ok) throw Object.assign(new Error((value.error && value.error.message) || `MIKAGE のエラー（${answer.status}）`), { status: answer.status });
+  return value;
+}
+
+function notice(text, bad, ...buttons) {
+  const bar = document.getElementById("notice");
+  bar.className = text ? (bad ? "bad" : "") : "hidden";
+  bar.replaceChildren(...(text ? [el("span", { text }), ...buttons, el("button", { type: "button", class: "small", text: "閉じる", onclick: () => notice("") })] : []));
+}
+
+/** 書きかけ（ポータルの版と違う内容）をこのブラウザに残す。同じになれば消す。 */
+function keepDraft() {
+  if (JSON.stringify(state) !== JSON.stringify(portal.config)) localStorage.setItem(DRAFT, JSON.stringify({ state, base: portal.now ? portal.now.number : 0 }));
+  else if (!draft) localStorage.removeItem(DRAFT);
+}
+
+const equal = (a, b) => {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => equal(x, b[i]));
+  if (!isObj(a) || !isObj(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => k in b && equal(a[k], b[k]));
+};
+/** 並びのどのキーで同じ 1 件と分かるか（どちらの並びでも全部にあって重ならない）。なければ ""。 */
+function nameKey(a, b) {
+  const named = (list, k) => {
+    const names = list.map((x) => (isObj(x) ? x[k] : undefined));
+    return names.every((n) => filled(n) || typeof n === "number") && new Set(names).size === names.length;
+  };
+  return ["id", "label", "name", "system", "portal", "url", "field"].find((k) => named(a, k) && named(b, k)) || "";
+}
+/** 2 つの設定の違い: { kind: 追加・削除・変更, at: 場所, from, to }。並びは名前（label など）で突き合わせ、順の入れ替わりは 1 行で。 */
+function differences(a, b, at = "") {
+  if (equal(a, b)) return [];
+  const row = (kind) => [{ kind, at, from: a, to: b }];
+  if (a === undefined) return row("追加");
+  if (b === undefined) return row("削除");
+  if (isObj(a) && isObj(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => differences(a[k], b[k], at ? `${at}.${k}` : k));
+  if (Array.isArray(a) && Array.isArray(b) && [...a, ...b].every(isObj)) {
+    const k = nameKey(a, b);
+    if (!k) return Array.from({ length: Math.max(a.length, b.length) }, (_x, i) => differences(a[i], b[i], `${at}[${i}]`)).flat();
+    const names = (list) => list.map((x) => x[k]), was = names(a), is = names(b);
+    const out = [...new Set([...was, ...is])].flatMap((n) => differences(a[was.indexOf(n)], b[is.indexOf(n)], `${at}[${n}]`));
+    const kept = is.filter((n) => was.includes(n));
+    if (!equal(was.filter((n) => is.includes(n)), kept)) out.push({ kind: "変更", at: `${at}（並び順）`, from: was.join("・"), to: is.join("・") });
+    return out;
+  }
+  return row("変更");
+}
+function differenceTable(rows) {
+  const value = (v) => {
+    if (v === undefined) return el("td", { class: "none", text: "なし" });
+    const text = typeof v === "string" ? v : JSON.stringify(v);
+    return el("td", { text: text.length > 160 ? text.slice(0, 160) + "…" : text, title: text.length > 160 ? JSON.stringify(v, null, 1).slice(0, 4000) : null });
+  };
+  const marks = { 追加: "add", 削除: "del", 変更: "mod" };
+  return el("div", { class: "diffs" }, el("table", { class: "diff" },
+    el("colgroup", {}, ...["58px", "36%", "", ""].map((w) => el("col", { style: w ? `width: ${w}` : null }))),
+    el("tr", {}, ...["", "項目", "今の版", "新しい版"].map((h) => el("th", { text: h }))),
+    ...rows.slice(0, 300).map((r) => {
+      const spec = ALL.find((k) => k.key === r.at.split(/[.[（]/)[0]);
+      return el("tr", {}, el("td", {}, el("span", { class: "mark " + marks[r.kind], text: r.kind })), el("td", {}, r.at, spec ? el("small", { text: spec.label }) : null), value(r.from), value(r.to));
+    }), rows.length > 300 ? el("tr", {}, el("td", { colSpan: 4, text: `ほか ${rows.length - 300} か所` })) : null));
+}
+
+/** 「公開…」: 問題・点検・付属ファイル・今の版との違いを見てから送る。 */
+function openPublish(memoText = "", said = "") {
+  const box = el("dialog", { class: "publish" });
+  const now = portal.now;
+  const rows = differences(portal.config, state);
+  const memo = el("input", { type: "text", maxLength: 1000, value: memoText, placeholder: "何を変えたか（各 PC の知らせと、前の版の一覧に出る）" });
+  const needs = el("select", {}, el("option", { value: "", text: "指定なし" }),
+    now && now.needs && now.needs !== portal.mikage ? el("option", { value: now.needs, text: `${now.needs} 以降（今の指定）` }) : null,
+    portal.mikage ? el("option", { value: portal.mikage, text: `${portal.mikage} 以降（この PC の版）` }) : null);
+  if (now && now.needs) needs.value = now.needs;
+  const checks = el("div", { class: "val", text: "確認中…" }), looked = el("div", { class: "val" }), files = el("div", { class: "val", text: "確認中…" });
+  const message = el("div", { class: "err", text: said });
+  const send = el("button", { type: "button", class: "primary", text: "公開", disabled: true });
+  const look = el("button", { type: "button", text: "点検", title: "この設定で、すべてのサービスに 1 回ずつ接続（表の列・権限も確認）" });
+  let problems = null, missing = false;
+  const changedFiles = () => Object.keys(sentFiles).length > 0;
+  const allow = () => { send.disabled = problems === null || missing || (!!now && !rows.length && !changedFiles()); };
+
+  /** MIKAGE での読み方の問題と、付属ファイルの出どころ。 */
+  const ask = async () => {
+    try {
+      const answer = await askMikage("problems", { config: state, files: sentFiles });
+      problems = answer.problems;
+      missing = answer.files.some((f) => f.from === "missing");
+      checks.replaceChildren(problems.length ? el("div", {}, el("span", { class: "ng", text: `問題 ${problems.length} 件` }), " MIKAGE はその項目を既定に戻して動く", el("ul", {}, ...problems.map((x) => el("li", { text: x }))))
+        : el("span", { class: "good", text: "問題なし" }));
+      files.replaceChildren(...(answer.files.length ? answer.files.map((f) => el("div", { class: "file" }, el("code", { text: f.path }), el("small", { class: f.from === "missing" ? "ng" : "note", text: FILE_FROM[f.from] || f.from }),
+        el("label", { class: "button small" }, "選択…", el("input", { type: "file", class: "hidden", accept: ".json,application/json", onchange: async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          sentFiles[f.path] = base64(new Uint8Array(await file.arrayBuffer()));
+          ask();
+        } })))) : [el("span", { class: "note", text: "なし（JSON Schema を相対パスで書いたときに、ここに出る）" })]));
+    } catch (error) { problems = null; message.textContent = error.message; }
+    allow();
+  };
+  look.onclick = async () => {
+    look.disabled = true;
+    looked.replaceChildren(el("span", { class: "note", text: "接続と表の点検中…（サービスの数だけ時間がかかる）" }));
+    try {
+      const { results } = await askMikage("check", { config: state });
+      const bad = results.filter((r) => r.level !== "OK"); // OK・注意・問題（core/health.py）
+      looked.replaceChildren(el("span", { class: bad.some((r) => r.level === "問題") ? "ng" : bad.length ? "note" : "good", text: bad.length ? `接続と表の点検: ${results.length} 件のうち ${bad.length} 件に指摘` : `接続と表の点検: ${results.length} 件すべて OK` }),
+        bad.length ? el("ul", {}, ...bad.map((r) => el("li", { title: r.url, text: `${r.level}: ${r.name}: ${r.findings.filter((f) => f.level !== "OK").map((f) => f.text).join("、")}` }))) : null);
+    } catch (error) { looked.replaceChildren(el("span", { class: "ng", text: error.message })); }
+    look.disabled = false;
+  };
+  send.onclick = async () => {
+    if (problems.length && !confirm(`問題が ${problems.length} 件ある。このまま公開する？（全員の MIKAGE が、その項目を既定に戻して動く）`)) return;
+    send.disabled = true;
+    message.textContent = "";
+    send.textContent = "公開中…";
+    try {
+      const answer = await askMikage("publish", { config: state, files: sentFiles, memo: memo.value, base: now ? now.number : 0, needs: needs.value });
+      box.close();
+      portal = { ...portal, now: answer.version, history: now ? [now, ...portal.history].slice(0, 10) : [], page: answer.page, config: answer.config, problem: "" };
+      sentFiles = {};
+      draft = null;
+      setState(structuredClone(answer.config), "config.json");
+      setLabel();
+      notice(`${answer.version.shown}を公開。各 PC の MIKAGE は次の起動で反映（この PC は、MIKAGE の知らせの「今すぐ読み込み」でも可）。`
+        + (now ? "" : "設定にアイテムの ID が入った。「config.json を保存」で保存し、全員に配る zip に同梱すると、全員がポータルの版で動く。"), false);
+    } catch (error) {
+      if (error.status === 409) {
+        // ほかの人が先に公開した: 書いた内容は残し、新しい今の版との違いを出し直す。
+        try { portal = await askMikage("state"); box.close(); setLabel(); openPublish(memo.value, error.message); return; } catch (e) { /* 下で理由を出す */ }
+      }
+      message.textContent = error.message;
+      send.textContent = "公開";
+      allow();
+    }
+  };
+  box.append(el("h2", { text: "設定ファイルの公開" }),
+    el("div", { class: "body" }, message, el("div", { class: "pub" },
+      el("div", { class: "lab", text: "公開先" }),
+      el("div", { class: "val" }, "ポータルの「MIKAGE 設定ファイル」", el("small", { class: "note", text: now ? `今は${now.shown}・${now.by}${now.memo ? `「${now.memo}」` : ""}` : "未公開（公開するとポータルにアイテムを作成し、組織とグループに共有）" })),
+      portal.page ? el("a", { class: "button", href: portal.page, target: "_blank", rel: "noopener", text: "ポータルで開く" }) : el("span"),
+      el("div", { class: "lab", text: "付属ファイル" }), files, el("span"),
+      el("div", { class: "lab", text: "確認" }), checks, look,
+      el("span"), looked, el("span")),
+    el("h3", { text: now ? `今の版との違い ${rows.length} か所` : `この PC の設定との違い ${rows.length} か所` }), rows.length ? differenceTable(rows) : el("p", { class: "note", text: now ? (changedFiles() ? "設定の違いなし（付属ファイルだけ替える）" : "違いなし（公開は不要）") : "違いなし（今の設定をそのまま最初の版として公開）" }),
+    el("div", { class: "pub", style: "margin-top: 12px; grid-template-columns: 130px minmax(0, 1fr)" },
+      el("div", { class: "lab", text: "変更のメモ" }), memo,
+      el("div", { class: "lab", text: "必要な MIKAGE" }), el("div", {}, needs, el("small", { class: "note", text: "古い MIKAGE で読めない書き方を使うときだけ指定。その版より古い PC は前の版のまま動く" })))),
+    el("div", { class: "foot" }, el("button", { type: "button", text: "前の版に戻す…", disabled: !portal.history.length, onclick: () => { box.close(); openVersions(); } }),
+      el("span", { class: "spacer" }), el("button", { type: "button", text: "キャンセル", onclick: () => box.close() }), send));
+  show(box);
+  ask();
+}
+
+/** 「前の版に戻す…」: 前の版を画面に読み込む（公開するまでは変わらない）。 */
+function openVersions() {
+  const box = el("dialog", { class: "publish" });
+  const message = el("div", { class: "err" });
+  const back = async (v, button) => {
+    button.disabled = true;
+    try {
+      const answer = await askMikage("version", { number: v.number });
+      box.close();
+      sentFiles = answer.files;
+      // どのアイテムで配るかは今のまま（前の版に戻すのは中身だけ）。
+      setState({ ...answer.config, ...(portal.config.configItem ? { configItem: structuredClone(portal.config.configItem) } : {}) }, "config.json");
+      openPublish(`第 ${v.number} 版に戻す`);
+    } catch (error) { message.textContent = error.message; button.disabled = false; }
+  };
+  box.append(el("h2", { text: "前の版に戻す" }),
+    el("div", { class: "body" }, message, el("p", { class: "note", text: "選んだ版の内容を読み込み、今の版との違いを出す。「公開」を押すと新しい版として公開（前の版は 10 版まで残る）" }),
+      el("table", { class: "versions" }, el("tr", {}, ...["版", "公開した人", "変更のメモ", ""].map((h) => el("th", { text: h }))),
+        ...portal.history.map((v) => el("tr", {}, el("td", { text: v.shown }), el("td", { text: v.by }), el("td", { text: v.memo }),
+          el("td", {}, el("button", { type: "button", class: "small", text: "この版を読み込み", onclick: (e) => back(v, e.target) })))))),
+    el("div", { class: "foot" }, el("span", { class: "spacer" }), el("button", { type: "button", text: "キャンセル", onclick: () => box.close() })));
+  show(box);
+}
+
+function show(box) {
+  box.addEventListener("close", () => box.remove());
+  document.body.append(box);
+  box.showModal();
+}
+function base64(bytes) {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+function setLabel() {
+  document.getElementById("fileName").textContent = portal.now ? `ポータルの${portal.now.shown}` : "ポータルに未公開（この PC の設定）";
+}
+
+/** MIKAGE から開いた: ポータルの今の版を読み込み、「公開…」を出す。 */
+async function startServed() {
+  document.getElementById("fileName").textContent = "ポータルから読み込み中…";
+  render();
+  let answer;
+  try { answer = await askMikage("state"); } catch (error) {
+    document.getElementById("fileName").textContent = "新規";
+    notice(`ポータルの設定ファイルの読み込みに失敗: ${error.message}`, true);
+    return;
+  }
+  try { draft = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) { draft = null; }
+  if (!draft || !isObj(draft.state) || equal(draft.state, answer.config)) draft = null;
+  portal = answer;
+  setState(structuredClone(answer.config), "config.json");
+  setLabel();
+  document.getElementById("btnSave").classList.remove("primary");
+  const publish = document.getElementById("btnPublish");
+  publish.classList.remove("hidden");
+  publish.onclick = () => openPublish();
+  if (answer.problem) notice(`${answer.problem}。この PC の設定を表示中`, true);
+  else if (draft) {
+    const base = draft.base;
+    notice(`前回の書きかけあり（${base ? `第 ${base} 版` : "未公開の設定"}から${base !== (answer.now ? answer.now.number : 0) ? "。その後に新しい版が公開された" : ""}）`, false,
+      el("button", { type: "button", class: "small", text: "続きから", onclick: () => { const kept = draft.state; draft = null; notice(""); setState(kept, "config.json"); } }),
+      el("button", { type: "button", class: "small", text: "破棄", onclick: () => { draft = null; notice(""); changed(); } }));
+  }
+}
+
 (function start() {
+  if (served()) {
+    const at = decodeURIComponent(location.hash.slice(1));
+    current = ALL.some((k) => k.key === at) || at === "__other" ? at : "";
+    startServed();
+    return;
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) || "null");
     if (saved && isObj(saved.state)) { state = saved.state; fileName = saved.fileName || "config.json"; document.getElementById("fileName").textContent = isEmpty(state) ? "新規" : `${fileName}（前回の続き）`; }

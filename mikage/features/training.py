@@ -43,6 +43,7 @@ from qgis.PyQt.QtWidgets import QMessageBox, QProgressDialog, QToolBar
 from ..core import edit_stamp, edition, roles
 from ..core.catalog.api import records_by_ids
 from ..core.config import load_jsonc, parse_config, read_config_file
+from ..core.config_item import with_files
 from ..core.training.api import (
     AREA, Column, DEFAULT_TRAINING, delete_draft, drafts_of, exam_taken, kept, mark_sent, masters, merged_results, read_all_results, read_drafts,
     read_exercises, read_progress, read_results, read_results_of, resolve_config, sample_exercises, save_draft, send_results, set_active,
@@ -51,6 +52,7 @@ from ..core.training.api import (
 from ..qgis_io import settings, training_io
 from ..qgis_io.catalog_io import local_path
 from ..qgis_io.closing import delete_later
+from ..qgis_io.config_item_io import in_use
 from ..qgis_io.tasks import Cancelled, error_text, run_task
 from ..ui.exercise_authoring import ExerciseAuthoring
 from ..ui.exercise_grades import GradesDialog
@@ -415,7 +417,7 @@ class Training(Feature):
         value = None
         try:
             if self.context.source == source and self.context.config_text is not None:
-                value = load_jsonc(self.context.config_text)  # (read from a URL)
+                value = with_files(load_jsonc(self.context.config_text), in_use())  # (read from a URL, or the portal's)
             elif re.match(r"^https?://", source, re.IGNORECASE):
                 cached = settings.cached_config(source)
                 value = cached[0] if cached is not None else None

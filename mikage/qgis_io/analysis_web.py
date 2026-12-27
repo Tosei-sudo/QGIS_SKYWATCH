@@ -19,7 +19,8 @@ words (言葉で作る) is written by 「ミカゲと話す」's model (dashboar
 is chosen by 部品の提案's small one (dashboard_propose_io.py). A dashboard's 入力
 parts (画像の評価, 判読済み・分担, …) have MIKAGE write what they say (core/dash_inputs, ui/dash_inputs_web.py); its
 表示 parts ask MIKAGE what the page cannot read by itself (core/dash_views, ui/dash_views_web.py). The queries run on
-the page are kept in this PC's profile (クエリの履歴, core/query_history.py).
+the page are kept in this PC's profile (クエリの履歴, core/query_history.py). The same server gives 設定ファイル作成ツール, which
+publishes the settings file to the portal (config_item_web.py).
 """
 from __future__ import annotations
 
@@ -28,15 +29,17 @@ from typing import Any, Callable, Optional
 
 from ..core import edit_stamp, time_display
 from ..core.analysis_direct import route_of
-from ..core.analysis_server import AnalysisServer, PageFolder
+from ..core.analysis_server import BUILDER, AnalysisServer, PageFolder
 from ..core.config import ANALYSIS_PORT, load_jsonc
+from ..core.config_item import without_tokens
 from ..core.dashboards import Dashboards
 from ..core.query_history import QueryHistory
 from ..core.spatial_etl_jobs import EtlJobs
 from . import browser_io, network
+from .config_item_web import builder_page, config_page
 from .dashboard_propose_io import DashboardPropose
 from .dashboard_words_io import DashboardWords
-from .settings import _without_tokens, auth_for, cached_config, profile_folder
+from .settings import auth_for, cached_config, profile_folder
 
 #: The page, its parts in assets/ beside it (scripts/import_mikage_analysis.py copies them from a build of mikage-analysis).
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "analysis", "index.html")
@@ -58,7 +61,7 @@ def settings_of(source: str, text: Optional[str]) -> dict:
             with open(source, encoding="utf-8-sig") as f:
                 text = f.read()
         if text is not None:
-            return {"name": name, "config": _without_tokens(load_jsonc(text)), "problem": ""}
+            return {"name": name, "config": without_tokens(load_jsonc(text)), "problem": ""}
     except (OSError, ValueError) as error:
         return {"name": name, "config": None, "problem": f"設定ファイルは読み込み不可（{error}）"}
     cached = cached_config(source)
@@ -142,6 +145,8 @@ class AnalysisWeb:
         self.etl = EtlJobs(lambda: context.config.spatial_etl if context.config is not None else None)
         #: クエリの履歴: the SQL and SPARQL run on the page, in this PC's profile (read and written as the page asks).
         self.history = QueryHistory(os.path.join(profile_folder(), "query_history.sqlite"))
+        #: 設定ファイル作成ツール's 「公開…」 (`configItem`: the settings file kept on the portal).
+        self.config_item = config_page(context)
         #: The settings the page is given, taken on the main thread (each time MIKAGE reads its settings file).
         self._settings = {"name": "", "config": None, "problem": ""}
         context.configChanged.connect(self._take_settings)
@@ -162,7 +167,7 @@ class AnalysisWeb:
                 "words": self.words.offered, "propose": self.propose.offered, "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None, "views": self.views is not None,
                 "history": True,
                 "etl": config is not None and config.spatial_etl is not None,
-                # 「ログ分析」 (core/dash_views/logs.py), for administrators.
+                # 「ログ分析」 (core/dash_views/logs.py), for the portal's 「開発者グループ」.
                 "logs": config is not None and self.views is not None and self.dashboards.env.allows("logs.read")}
 
     def _route(self, url: str, renew: bool, referer: str) -> dict:
@@ -195,7 +200,8 @@ class AnalysisWeb:
             views = self.views() if self.views is not None else None
             folder = PageFolder(PAGE)
             self.server = AnalysisServer(folder.page, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words,
-                                         self._route, inputs, views, self.etl, self.propose, self.history, folder.part)
+                                         self._route, inputs, views, self.etl, self.propose, self.history, folder.part,
+                                         builder_page, self.config_item)
         return self.server
 
     def open(self, view: str = "") -> str:
@@ -204,6 +210,13 @@ class AnalysisWeb:
         browser, or Chrome) on the screen `view` (新着画像 `feed`, a dashboard `dashboard/<ID>`); gives its address.
         """
         url = self.start().url + (f"#{view}" if view else "")
+        browser_io.open_url(url)
+        return url
+
+    def open_builder(self) -> str:
+        """設定ファイル作成ツール in the browser, served by MIKAGE (it then publishes to the portal); gives its address."""
+        builder_page()  # (not in this MIKAGE: said now, not by an empty page)
+        url = self.start().url.rstrip("/") + BUILDER
         browser_io.open_url(url)
         return url
 

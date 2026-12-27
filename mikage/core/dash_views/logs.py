@@ -5,7 +5,7 @@ MIKAGE — the 監査ログ (core/audit_read.py: this computer's, everyone's in 
 logs (core/server_logs.py), the clocks between them (core/server_clock.py) and the エラーコード. The page puts the lines
 in one time, matches the refused saves with the server's lines and groups them by cause (mikage-analysis src/logs).
 
-* For administrators (担当「管理者」: roles.FEATURES "logs.read"): everyone's operations are in them.
+* For the portal's 「開発者グループ」 (roles.DEVELOPERS_ONLY "logs.read"; 担当「管理者」 until 2026-12-27): everyone's operations are in them.
 * 「MIKAGE のバージョン」 (tsudo 2026-12-24): who uses which version, by each one's last start in the 監査ログ.
 * Read only; nothing of it stays in the browser (as every 表示 part's answer).
 * Times are this computer's; the server's lines keep the server's own (`offset` tells the difference).

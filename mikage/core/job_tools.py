@@ -147,6 +147,27 @@ def signed_transport(send: Callable[..., bytes], password: Optional["SignIn"] = 
     return signed
 
 
+def signed_get(signed: Optional[tuple[str, str]] = None, context: Optional[ssl.SSLContext] = None, timeout: float = READ_TIMEOUT,
+               agent: str = USER_AGENT) -> Callable[[str], bytes]:
+    """
+    GETs a file of a portal's own pages (an item's data): with the Windows logon where `signIn` says so (`iwa`), else with
+    a token for `signed` (--user, --credential) in ArcGIS's own header, so it never goes into a URL.
+    """
+    password = SignIn(url_transport(context, timeout, agent=agent), *signed) if signed else None
+
+    def get(url: str) -> bytes:
+        rule = sign_in.rule_for(url)
+        if rule is not None and rule.method == "iwa" and sign_in.under_portal(rule, url):
+            return windows_auth.ask(url, timeout=timeout, ssl_context=context)
+        request = urllib.request.Request(url, headers={"User-Agent": agent})
+        token = password.token(url) if password is not None else None
+        if token:
+            request.add_unredirected_header("X-Esri-Authorization", f"Bearer {token}")  # (sent on to no other server)
+        return _open(_opener(context), request, timeout)
+
+    return get
+
+
 def renewing(password: Optional["SignIn"]) -> Callable[[str], Optional[str]]:
     """EsriClient's `renew` (the token sent was refused): the portal's again for an `iwa` server, else `password`'s."""
     def renew(url: str) -> Optional[str]:
@@ -187,8 +208,11 @@ def get_text(url: str, context: Optional[ssl.SSLContext] = None, timeout: float 
 # ---------------------------------------------------------------- sign-in
 
 def server_root(url: str) -> str:
-    """Where a server's REST API is: https://gis.example/arcgis/rest/services/… → https://gis.example/arcgis."""
-    m = re.match(r"^(.*?)/rest/services(/|$)", url, re.IGNORECASE)
+    """
+    Where a server's REST API is: https://gis.example/arcgis/rest/services/… → https://gis.example/arcgis; a portal's:
+    https://gis.example/portal/sharing/rest/… → https://gis.example/portal/sharing (its `rest/info` says where its tokens are).
+    """
+    m = re.match(r"^(.*?)/rest/services(/|$)", url, re.IGNORECASE) or re.match(r"^(.*?/sharing)/rest(/|$)", url, re.IGNORECASE)
     if m:
         return m.group(1)
     m = re.match(r"^([a-z][a-z0-9+.-]*://[^/]+)", url, re.IGNORECASE)

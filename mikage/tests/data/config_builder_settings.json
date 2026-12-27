@@ -9,6 +9,8 @@
   {"imageCatalogs": [{"label": "衛星画像", "url": "https://gis.example/arcgis/rest/services/Catalog/FeatureServer/0", "timeZone": "Asia/Tokyo", "fields": {"id": "IMAGE_ID", "source": "PATH"}}], "observationStores": [{"label": "観測記録", "url": "https://gis.example/arcgis/rest/services/Obs/FeatureServer/0", "timeZone": "+09:00"}], "layers": [{"type": "esri", "url": "https://gis.example/arcgis/rest/services/Ships/FeatureServer", "layer": "0", "timeZone": "Asia/Tokyo"}], "timeZones": [{"match": "gis\\.example/.*/Legacy/", "timeZone": "Asia/Tokyo", "serviceTimeZone": "UTC"}]},
   {"observationVocabulary": {"specFields": [{"name": "全長", "type": "number", "unit": "m", "use": "class"}], "defaultConfidence": {"光学": "確定", "*": "推定"}, "taxonomy": [{"name": "船舶", "id": "C-1", "activities": ["停泊", "航行"], "fields": [{"name": "幅", "type": "number", "off": false}], "plan": {"outline": [[0, 0], [1, 0], [1, 1]], "parts": [{"id": "p", "name": "砲", "shape": "rect", "at": [0, 0, 1, 1], "states": ["前", "後"]}]}, "children": [{"name": "支援船", "plan": "{\"parts\": [{\"name\": \"扉\"}]}"}, "貨物船"]}]}},
   {"baseMaps": [{"id": "t", "url": "http://tiles.example/xyz/{z}/{x}/{y}.png"}]},
+  {"configItem": {"group": "0123456789abcdef0123456789abcdef", "id": "fedcba9876543210fedcba9876543210", "portal": "https://gis.example.co.jp/portal"}},
+  {"signIn": [{"method": "saml", "portal": "https://gis.example.co.jp/portal", "clientId": "abc"}], "configItem": {"group": "0123456789abcdef0123456789abcdef"}},
   {"analysisTables": ["https://gis.example.jp/arcgis/rest/services/MIKAGE_DASHBOARD/FeatureServer/", {"url": "https://gis.example.jp/arcgis/rest/services/X/MapServer/4", "name": "VW_X"}]},
   {"buildings": {"url": "https://example.com/arcgis/rest/services/Sight/FeatureServer/2", "changes": "https://example.com/arcgis/rest/services/Sight/FeatureServer/5", "notice": {"states": ["解体済み"]}}},
   {"dem": {"url": "https://gis.example/arcgis/rest/services/DEM/ImageServer/", "geoidHeight": 36.7, "maxSize": 2048, "renderingRule": {"rasterFunction": "None"}}, "imageCorrections": {"url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/7", "fields": {"points": "POINTS_TEXT"}}},
@@ -150,6 +152,8 @@
   {"training": {"services": {"a": 1}}},
   {"training": {"scoring": {"headingEitherEnd": 5}}},
   {"training": {"config": "./training.jsonc", "services": {"https://gis.example.jp/arcgis/rest/services/MIKAGE/FeatureServer": "https://gis.example.jp/arcgis/rest/services/MIKAGE_TRAINING/FeatureServer"}}},
-  {"training": {"enabled": 5}}
+  {"training": {"enabled": 5}},
+  {"configItem": {"group": "0123456789abcdef0123456789abcdef"}},
+  {"configItem": {"portal": "https://gis.example.co.jp/portal"}}
  ]
 }

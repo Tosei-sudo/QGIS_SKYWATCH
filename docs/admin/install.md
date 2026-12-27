@@ -52,9 +52,23 @@ python3 scripts/build_zip.py --config /path/to/config.json --lock-config --win64
 
 - 受け取った人は同梱の設定ファイルしか使えない。「設定…」の設定ファイル欄は同梱のファイルを表示するだけで変えられず（「参照」は押せない、「読み込み」は同梱のものを読み直す）、前に指定したパス・URL があっても無視する。「設定…」の表示は「同梱の設定ファイルに固定」
 - 記録者とサービスごとの認証設定はこれまでどおり各自で選べる
+- 同梱の設定ファイルに [`configItem`](config-file.md#設定ファイルの配布configitem) があれば、固定していてもポータルで配布中の版で動く（固定するのは「どの設定ファイルから始めるか」。各自が別のファイルを選べないのは同じ）
 - 仕組み: zip に設定ファイルと並べて `mikage/config.lock` を入れる。プラグインは `config.lock` と `config.json`（または `config.jsonc`）が両方あるときだけ固定する（`config.lock` だけなら何もしない）。`mikage/` に `config.json` と `config.lock` を置いて `--config` なしで作っても固定になる（どちらも git の対象外）
 - 設定ファイルなしで `--lock-config` を付けると zip を作らない
 - 固定を外すには `--lock-config` なしで作った zip を入れ直す（またはプラグインのフォルダの `config.lock` を消す）。各自が前に指定していたファイルがあれば、またそちらを読む
+
+### ポータルから配布を始める（`configItem`）
+
+設定ファイルをポータルのアイテムから配ると、設定を変えるたびに zip を配り直さなくてよい（しくみは[設定ファイルの配布](config-file.md#設定ファイルの配布configitem)）。始めるのは 1 回だけ。
+
+1. ポータルに「開発者グループ」を作る。招待した人だけが入れるグループにし、作るときに「共有アイテムの更新」（メンバーがグループの全アイテムを更新できる）を選ぶ（あとからは変えられない）。公開する人を招待する
+2. 設定ファイルの `configItem.group` に、グループの ID（グループのページの URL の `id=`）を書く。`signIn` にポータル（`iwa` か `saml`）が要る
+3. その設定ファイルで作った MIKAGE を自分の PC に入れ、メニュー「設定ファイル作成ツール…」→「公開…」。ポータルにアイテムができ、`configItem.id` が自動で入る
+4. 「config.json を保存」で書き出したファイルを同梱して zip を作り、全員に配る
+
+- 2 回目からの設定の変更は「公開…」だけ。全員の MIKAGE が次の起動で反映する
+- 次に zip を作るときは、作成ツールで「config.json を保存」したものを同梱する。同梱のものは、ポータルの場所を知らせる役と、控えがまだない PC の予備
+- 公開もサインインもうまくいかないときは、`configItem` を書かない設定ファイルを同梱すれば、これまでどおり同梱だけで動く
 
 ### MIKAGE 練習版（練習モードだけの別のプラグイン、`--training-only`）
 
@@ -135,6 +149,7 @@ QGIS の設定（`QgsSettings`）の `app/plugin_repositories/<名前>/url` に�
 | 設定ファイルのパス・URL、記録者、サービスごとの認証設定 | `QgsSettings`（`mikage/…`） |
 | 同梱の設定ファイル（指定がないときに読む） | プラグインのフォルダの `config.json`（または `config.jsonc`） |
 | 同梱の設定ファイルへの固定（`--lock-config`） | プラグインのフォルダの `config.lock` |
+| ポータルから配った設定ファイルの控え（[`configItem`](config-file.md#設定ファイルの配布configitem)） | ユーザープロファイルの `mikage/portal_config/`（定期照合・観測記録の取り込みは、それぞれのフォルダの `portal_config/`） |
 | 観測記録・不可範囲・分類体系・写真・通知（ローカル） | ユーザープロファイルの `mikage/observations.gpkg` |
 | 新着画像（ブラウザ）の保存した条件・最後の条件（判読済みは ArcGIS の `TBL_IMAGE_DONE`） | ユーザープロファイルの `mikage/feed.sqlite` |
 | 統合データ分析（ブラウザ）で実行した SQL・SPARQL の履歴（結果の行は入らない） | ユーザープロファイルの `mikage/query_history.sqlite` |

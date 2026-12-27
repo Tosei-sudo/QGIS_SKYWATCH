@@ -198,10 +198,10 @@ def test_builds_mikage_training_from_the_same_code(tmp_path):
     assert all(n.startswith("mikage_training/") for n in names)
     assert {"mikage_training/training.only", "mikage_training/config.jsonc", "mikage_training/core/edition.py",
             "mikage_training/resources/icon-training.svg", "mikage_training/help/index.html"} <= set(names)
-    # The production jobs left out; the same code otherwise (every file of the regular zip but those).
+    # The production jobs and 設定ファイル作成ツール left out; the same code otherwise (every file of the regular zip but those).
     assert "mikage_training/scheduled_follow.py" not in names and "mikage_training/import_observations.py" not in names
     regular = {n.split("/", 1)[1] for n in zipfile.ZipFile(b.main("", str(tmp_path / "r"))).namelist()}
-    assert regular - {n.split("/", 1)[1] for n in names} == {"scheduled_follow.py", "import_observations.py"}
+    assert regular - {n.split("/", 1)[1] for n in names} == {"scheduled_follow.py", "import_observations.py", "web/config_builder.html"}
     meta = configparser.ConfigParser(interpolation=None)
     meta.read_string(z.read("mikage_training/metadata.txt").decode("utf-8"))
     general = meta["general"]
@@ -226,4 +226,4 @@ def test_a_marker_in_the_source_folder_is_not_shipped(tmp_path, monkeypatch):
     (plugin / "training.only").write_text("x", encoding="utf-8")
     (plugin / "plugin.py").write_text("", encoding="utf-8")
     monkeypatch.setattr(b, "PLUGIN", str(plugin))
-    assert sorted(zipfile.ZipFile(b.main("", str(tmp_path / "out"))).namelist()) == ["mikage/metadata.txt", "mikage/plugin.py"]
+    assert sorted(zipfile.ZipFile(b.main("", str(tmp_path / "out"))).namelist()) == ["mikage/metadata.txt", "mikage/plugin.py", "mikage/web/config_builder.html"]

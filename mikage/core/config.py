@@ -70,6 +70,7 @@ from .interests import InterestSettings, interests_settings_of
 from .named_areas import NamedAreaSettings, named_area_settings_of, settings_for as named_areas_for
 from .buildings import BuildingSettings, building_settings_of
 from .organizations import OrgSettings, org_settings_of
+from .config_item import ConfigItem, config_item_of, config_item_problems
 from .roles import RoleGroups, role_group_problems, role_groups_of
 from .users import users_settings_of
 from .dashboard_comments import comments_settings_of
@@ -227,6 +228,8 @@ class PluginConfig:
     named_areas: Optional[NamedAreaSettings] = None
     #: `roleGroups`: the portal group of each role (担当), which the menus and buttons shown follow (core/roles.py).
     role_groups: Optional[RoleGroups] = None
+    #: `configItem`: the portal item the settings file itself is kept in and handed out from (core/config_item.py).
+    config_item: Optional[ConfigItem] = None
     #: `users`: the people's table (core/users.py): each person's 主たるチーム and 記録者名 (one row a person);
     #: None: kept on this PC only.
     users: Optional[EsriSource] = None
@@ -516,6 +519,7 @@ SECTIONS = (
     Section("interests", "interests", interests_settings_of),
     Section("namedAreas", "named_areas", named_area_settings_of),
     Section("roleGroups", "role_groups", role_groups_of),
+    Section("configItem", "config_item", config_item_of),
     Section("users", "users", users_settings_of),
     Section("training", "training", training_settings_of),
 )
@@ -573,6 +577,8 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
         problems.extend(sensor_problems(config.alert_reports, config.satellite_catalogs))
     # 担当のグループ: on a portal the file signs in to.
     problems.extend(role_group_problems(config.role_groups, config.sign_in))
+    # 設定ファイルのポータル配布: on a portal that is known.
+    problems.extend(config_item_problems(config.config_item, config.sign_in))
     if config.training.services:
         # 練習用のサービス: each one some URL of this file is under (core/training/assemble.py).
         problems.extend(unused_services(value, config.training.services))
@@ -664,13 +670,18 @@ def parse_config_text(text: str) -> tuple[PluginConfig, list[str]]:
     return parse_config(value)
 
 
-def read_config_file(path: str) -> tuple[PluginConfig, list[str]]:
-    """The settings of a local file (UTF-8)."""
+def read_config_text(path: str) -> tuple[Optional[str], str]:
+    """The text of a local settings file (UTF-8), or None and why it cannot be read."""
     try:
         with open(path, encoding="utf-8-sig") as f:
-            text = f.read()
+            return f.read(), ""
     except OSError as error:
-        return PluginConfig(), [errors.tagged(f"設定ファイルは読み込み不可（{error.strerror or error}）", errors.os_code(error))]
+        return None, errors.tagged(f"設定ファイルは読み込み不可（{error.strerror or error}）", errors.os_code(error))
     except UnicodeDecodeError:
-        return PluginConfig(), [errors.tagged("設定ファイルの文字コードは読み込み不可（UTF-8 で保存）", "E702")]
-    return parse_config_text(text)
+        return None, errors.tagged("設定ファイルの文字コードは読み込み不可（UTF-8 で保存）", "E702")
+
+
+def read_config_file(path: str) -> tuple[PluginConfig, list[str]]:
+    """The settings of a local file (UTF-8)."""
+    text, problem = read_config_text(path)
+    return parse_config_text(text) if text is not None else (PluginConfig(), [problem])
