@@ -4,7 +4,7 @@ docs/admin/esri-tables.md 「Esri 側のテーブル定義」と同じ内容を�
 `publish_service.py`（ポータルへの公開）が読む。ArcGIS Pro の Python（3.9 以降）でも、
 プラグインのテスト（`mikage/tests/test_arcgis_tools.py`）でも読めるよう、標準ライブラリだけを使う。
 
-テーブル・属性を足すときは docs/admin/esri-tables.md の表とここの両方に書く（テストが食い違いを見つける）。
+テーブル・属性を足すときはここに書き、`python3 scripts/sync_tables.py` で docs/admin/esri-tables.md の表などを書き直す（テストが食い違いを見つける）。
 """
 from __future__ import annotations
 
