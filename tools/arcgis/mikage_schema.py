@@ -1036,6 +1036,154 @@ TABLES = (
         F("SOURCE", "統計の出典", "TEXT", 255, "source"),
         F("NOTE", "メモ", "TEXT", 2000, "note"),
     )),
+    # 2026-12-27 に追加: チケット管理（統合データ分析のタブ「チケット」と「不具合・要望の連絡」ドック。MIKAGE が書く）。
+    # プロジェクトごとに、作れる人・進める人・見られる人・状態・種類を決める。表どうしは ID で結ぶ。人に見せる番号は TICKET_NO。
+    Table("TBL_TICKET_PROJECT", "チケットのプロジェクト", None, writable=True, setting="tickets.projects", fields=(
+        F("PROJECT_ID", "プロジェクトID", "TEXT", 64, "id"),
+        F("PROJECT_NAME", "プロジェクト名", "TEXT", 255, "name"),
+        F("DESCRIPTION", "説明", "TEXT", 2000, "description"),
+        F("COLOR_CODE", "色", "TEXT", 16, "color"),
+        F("TEMPLATE_KIND", "作ったときのテンプレート", "TEXT", 16, "template"),
+        F("CREATE_ALL", "全員が作れる", "SHORT", None, "createAll"),
+        F("CREATE_TEAM_IDS", "作れるチームのID", "TEXT", 4000, "createTeams"),
+        F("WORK_ALL", "全員が進められる", "SHORT", None, "workAll"),
+        F("WORK_TEAM_IDS", "進めるチームのID", "TEXT", 4000, "workTeams"),
+        F("VIEW_MODE", "見られる人", "TEXT", 16, "viewMode"),
+        F("MANAGER_USERS", "管理者", "TEXT", 4000, "managers"),
+        F("OWNER_USER", "作成者", "TEXT", 255, "owner"),
+        F("ARCHIVED", "終了", "SHORT", None, "archived"),
+        F("SORT_ORDER", "順番", "LONG", None, "order"),
+        F("REVISION", "版", "LONG", None, "revision"),
+    )),
+    Table("TBL_TICKET_OPTION", "チケットの状態・種類・部品", None, writable=True, setting="tickets.options", fields=(
+        F("OPTION_ID", "選択肢ID", "TEXT", 64, "id"),
+        F("PROJECT_ID", "プロジェクトID", "TEXT", 64, "project"),
+        F("OPTION_TYPE", "何の選択肢か", "TEXT", 16, "type"),
+        F("OPTION_NAME", "名前", "TEXT", 255, "name"),
+        F("COLOR_CODE", "色", "TEXT", 16, "color"),
+        F("SORT_ORDER", "順番", "LONG", None, "order"),
+        F("STATE_CLASS", "状態の区分", "TEXT", 16, "stateClass"),
+        F("ITEM_LIMIT", "件数の上限", "LONG", None, "limit"),
+        F("PAUSES_CLOCK", "目標の時間を止める", "SHORT", None, "pauses"),
+        F("ACTIVE", "使用中", "SHORT", None, "active"),
+    )),
+    Table("TBL_TICKET", "チケット", None, writable=True, setting="tickets.url", attachments=True, fields=(
+        F("TICKET_ID", "チケットID", "TEXT", 64, "id"),
+        F("TICKET_NO", "番号", "TEXT", 64, "no"),
+        F("PROJECT_ID", "プロジェクトID", "TEXT", 64, "project"),
+        F("TITLE", "題名", "TEXT", 255, "title"),
+        F("BODY", "内容", "TEXT", 20000, "body"),
+        F("KIND_ID", "種類のID", "TEXT", 64, "kind"),
+        F("STATE_ID", "状態のID", "TEXT", 64, "state"),
+        F("STATE_CLASS", "状態の区分", "TEXT", 16, "stateClass"),
+        F("PRIORITY", "優先度", "TEXT", 16, "priority"),
+        F("IMPACT", "影響", "TEXT", 16, "impact"),
+        F("ASSIGNEE_USER", "担当", "TEXT", 255, "assignee"),
+        F("REPORTER_USER", "報告者", "TEXT", 255, "reporter"),
+        F("REPORTED_AT", "報告日時", "DATE", None, "reportedAt"),
+        F("PART_ID", "部品のID", "TEXT", 64, "part"),
+        F("LABELS", "ラベル", "TEXT", 1000, "labels"),
+        F("START_AT", "開始", "DATE", None, "start"),
+        F("DUE_AT", "期限", "DATE", None, "due"),
+        F("FOUND_VERSION", "発生バージョン", "TEXT", 64, "foundVersion"),
+        F("FIXED_VERSION", "修正バージョン", "TEXT", 64, "fixedVersion"),
+        F("PARENT_TICKET_ID", "親のチケットID", "TEXT", 64, "parent"),
+        F("SPRINT_ID", "スプリントのID", "TEXT", 64, "sprint"),
+        F("RELEASE_ID", "リリースのID", "TEXT", 64, "release"),
+        F("ESTIMATE_HOURS", "見積もりの時間", "DOUBLE", None, "estimate"),
+        F("SPENT_HOURS", "作業した時間", "DOUBLE", None, "spent"),
+        F("RANK_ORDER", "並び順", "DOUBLE", None, "rank"),
+        F("RESPONSE_DUE_AT", "初動の目標", "DATE", None, "responseDue"),
+        F("RESPONDED_AT", "初動の日時", "DATE", None, "respondedAt"),
+        F("RESOLVE_DUE_AT", "解決の目標", "DATE", None, "resolveDue"),
+        F("CLOSED_AT", "完了した日時", "DATE", None, "closedAt"),
+        F("PAUSED_AT", "時計を止めた日時", "DATE", None, "pausedAt"),
+        F("PAUSED_MIN", "時計を止めていた分", "DOUBLE", None, "pausedMinutes"),
+        F("APPROVAL_STATE", "承認の状態", "TEXT", 16, "approval"),
+        F("ERROR_CODE", "エラーコード", "TEXT", 16, "errorCode"),
+        F("ERROR_KEY", "同じエラーの印", "TEXT", 64, "errorKey"),
+        F("SAME_COUNT", "同じエラーの件数", "LONG", None, "sameCount"),
+        F("CONTEXT_INFO", "自動で付いた情報", "TEXT", 100000, "context"),
+        F("CUSTOM_VALUES", "独自の項目", "TEXT", 20000, "custom"),
+        F("ACTIVITY_AT", "最後の動き", "DATE", None, "activityAt"),
+        F("REVISION", "版", "LONG", None, "revision"),
+    )),
+    Table("TBL_TICKET_COMMENT", "チケットのコメント", None, writable=True, setting="tickets.comments", fields=(
+        F("COMMENT_ID", "コメントID", "TEXT", 64, "id"),
+        F("TICKET_ID", "チケットID", "TEXT", 64, "ticket"),
+        F("PROJECT_ID", "プロジェクトID", "TEXT", 64, "project"),
+        F("BODY", "本文", "TEXT", 10000, "body"),
+        F("AUTHOR_USER", "書いた人", "TEXT", 255, "author"),
+        F("COMMENTED_AT", "書いた日時", "DATE", None, "at"),
+        F("EDITED_AT", "直した日時", "DATE", None, "editedAt"),
+        F("MENTIONS", "指名した人", "TEXT", 4000, "mentions"),
+        F("ATTACHMENT_IDS", "添付のID", "TEXT", 1000, "files"),
+    )),
+    Table("TBL_TICKET_CHANGE", "チケットの変更の記録", None, writable=True, setting="tickets.changes", fields=(
+        F("CHANGE_ID", "記録ID", "TEXT", 64, "id"),
+        F("TICKET_ID", "チケットID", "TEXT", 64, "ticket"),
+        F("PROJECT_ID", "プロジェクトID", "TEXT", 64, "project"),
+        F("ACTION", "操作", "TEXT", 16, "action"),
+        F("ACTOR_USER", "操作した人", "TEXT", 255, "actor"),
+        F("ACTED_AT", "操作日時", "DATE", None, "at"),
+        F("FROM_STATE_ID", "前の状態のID", "TEXT", 64, "fromState"),
+        F("TO_STATE_ID", "後の状態のID", "TEXT", 64, "toState"),
+        F("CHANGES", "変更した項目", "TEXT", 20000, "changes"),
+        F("NOTE", "メモ", "TEXT", 1000, "note"),
+    )),
+    Table("TBL_TICKET_LINK", "チケットのつながり", None, writable=True, setting="tickets.links", fields=(
+        F("LINK_ID", "つながりID", "TEXT", 64, "id"),
+        F("TICKET_ID", "チケットID", "TEXT", 64, "ticket"),
+        F("LINK_TYPE", "つながりの種類", "TEXT", 16, "type"),
+        F("TO_TICKET_ID", "相手のチケットID", "TEXT", 64, "to"),
+        F("ITEM_KIND", "データの種類", "TEXT", 16, "itemKind"),
+        F("ITEM_ID", "データのID", "TEXT", 255, "itemId"),
+        F("ITEM_NAME", "データの名前", "TEXT", 1000, "itemName"),
+        F("LINKED_USER", "つないだ人", "TEXT", 255, "user"),
+        F("LINKED_AT", "つないだ日時", "DATE", None, "at"),
+    )),
+    Table("TBL_TICKET_WATCH", "チケットのウォッチ", None, writable=True, setting="tickets.watches", fields=(
+        F("WATCH_ID", "ウォッチID", "TEXT", 64, "id"),
+        F("TICKET_ID", "チケットID", "TEXT", 64, "ticket"),
+        F("USER_NAME", "利用者名", "TEXT", 255, "user"),
+        F("WATCHING", "ウォッチ中", "SHORT", None, "watching"),
+        F("SAME_ERROR", "自分も同じ", "SHORT", None, "same"),
+        F("READ_AT", "読んだ日時", "DATE", None, "readAt"),
+    )),
+    Table("TBL_TICKET_WORK", "チケットの作業時間", None, writable=True, setting="tickets.works", fields=(
+        F("WORK_ID", "作業ID", "TEXT", 64, "id"),
+        F("TICKET_ID", "チケットID", "TEXT", 64, "ticket"),
+        F("PROJECT_ID", "プロジェクトID", "TEXT", 64, "project"),
+        F("USER_NAME", "作業した人", "TEXT", 255, "user"),
+        F("WORKED_AT", "作業した日", "DATE", None, "at"),
+        F("WORK_HOURS", "時間", "DOUBLE", None, "hours"),
+        F("NOTE", "メモ", "TEXT", 1000, "note"),
+    )),
+    Table("TBL_TICKET_PLAN", "スプリント・リリース", None, writable=True, setting="tickets.plans", fields=(
+        F("PLAN_ID", "計画ID", "TEXT", 64, "id"),
+        F("PROJECT_ID", "プロジェクトID", "TEXT", 64, "project"),
+        F("PLAN_TYPE", "計画の種類", "TEXT", 16, "type"),
+        F("PLAN_NAME", "名前", "TEXT", 255, "name"),
+        F("GOAL", "目標", "TEXT", 2000, "goal"),
+        F("START_AT", "開始", "DATE", None, "start"),
+        F("END_AT", "終了", "DATE", None, "end"),
+        F("STATUS", "状態", "TEXT", 16, "status"),
+        F("RELEASE_NOTE", "リリースノート", "TEXT", 20000, "notes"),
+        F("SORT_ORDER", "順番", "LONG", None, "order"),
+    )),
+    Table("TBL_TICKET_SETTING", "チケットの設定", None, writable=True, setting="tickets.settings", fields=(
+        F("SETTING_ID", "設定ID", "TEXT", 64, "id"),
+        F("PROJECT_ID", "プロジェクトID", "TEXT", 64, "project"),
+        F("SETTING_TYPE", "設定の種類", "TEXT", 16, "type"),
+        F("SETTING_NAME", "名前", "TEXT", 255, "name"),
+        F("OWNER_USER", "作成者", "TEXT", 255, "owner"),
+        F("SHARED", "全員で使う", "SHORT", None, "shared"),
+        F("ACTIVE", "使用中", "SHORT", None, "active"),
+        F("DEFINITION", "中身", "TEXT", 100000, "body"),
+        F("LAST_RUN_AT", "最後に動いた日時", "DATE", None, "ranAt"),
+        F("SORT_ORDER", "順番", "LONG", None, "order"),
+        F("REVISION", "版", "LONG", None, "revision"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -1103,6 +1251,16 @@ INDEXES = {
     "TBL_GROUND_STATION": ("STATION_ID",),
     "TBL_GROUND_STATION_LINK": ("STATION_ID", "SAT_ID"),
     "TBL_PROCESS_STEP": ("STEP_ID",),
+    "TBL_TICKET_PROJECT": ("PROJECT_ID",),
+    "TBL_TICKET_OPTION": ("OPTION_ID", "PROJECT_ID"),
+    "TBL_TICKET": ("TICKET_ID", "TICKET_NO", "PROJECT_ID", "STATE_CLASS", "ACTIVITY_AT", "ERROR_KEY"),
+    "TBL_TICKET_COMMENT": ("COMMENT_ID", "TICKET_ID", "COMMENTED_AT"),
+    "TBL_TICKET_CHANGE": ("TICKET_ID", "PROJECT_ID", "ACTED_AT"),
+    "TBL_TICKET_LINK": ("LINK_ID", "TICKET_ID", "TO_TICKET_ID"),
+    "TBL_TICKET_WATCH": ("TICKET_ID", "USER_NAME"),
+    "TBL_TICKET_WORK": ("TICKET_ID", "PROJECT_ID"),
+    "TBL_TICKET_PLAN": ("PLAN_ID", "PROJECT_ID"),
+    "TBL_TICKET_SETTING": ("SETTING_ID", "PROJECT_ID"),
 }
 
 #: 行の識別符号の属性（1 行を指す ID。国は国コード、利用者はユーザー名。共通の指標は `REVISION`（版）と合わせて 1 行）。
@@ -1163,6 +1321,16 @@ ROW_CODES = {
     "TBL_GROUND_STATION": "STATION_ID",
     "TBL_GROUND_STATION_LINK": "LINK_ID",
     "TBL_PROCESS_STEP": "STEP_ID",
+    "TBL_TICKET_PROJECT": "PROJECT_ID",
+    "TBL_TICKET_OPTION": "OPTION_ID",
+    "TBL_TICKET": "TICKET_ID",
+    "TBL_TICKET_COMMENT": "COMMENT_ID",
+    "TBL_TICKET_CHANGE": "CHANGE_ID",
+    "TBL_TICKET_LINK": "LINK_ID",
+    "TBL_TICKET_WATCH": "WATCH_ID",
+    "TBL_TICKET_WORK": "WORK_ID",
+    "TBL_TICKET_PLAN": "PLAN_ID",
+    "TBL_TICKET_SETTING": "SETTING_ID",
 }
 
 #: 行の識別符号が ArcGIS のグローバル ID のテーブル（2026-12-25 tsudo「ミカゲで管理するデータは全て識別符号があるべき」）:
@@ -1218,6 +1386,13 @@ def index_name(table: str, field: str) -> str:
     """属性インデックスの名前（30 文字以内。Oracle 12.1 以前の上限）。"""
     return ("IX_" + table[len("TBL_"):] + "_" + field)[:30]
 
+
+#: 設定ファイルの `tickets` のキー → チケット管理の表（プラグインの core/tickets/tables.py と同じ）。
+TICKET_KEYS = (
+    ("url", "TBL_TICKET"), ("projects", "TBL_TICKET_PROJECT"), ("options", "TBL_TICKET_OPTION"), ("comments", "TBL_TICKET_COMMENT"),
+    ("changes", "TBL_TICKET_CHANGE"), ("links", "TBL_TICKET_LINK"), ("watches", "TBL_TICKET_WATCH"), ("works", "TBL_TICKET_WORK"),
+    ("plans", "TBL_TICKET_PLAN"), ("settings", "TBL_TICKET_SETTING"),
+)
 
 #: 既定の属性名がない項目で、同じ役割に属性が複数あるときの順（先に書いたものから使う）。
 _ROLE_ORDER = {"source": ("COG_URL", "FILE_PATH")}
@@ -1368,6 +1543,10 @@ def plugin_config(urls: dict) -> dict:
     if has("TBL_ORGANIZATION"):
         # 組織台帳 (2026-11-30): the organisations and their links.
         config["organizations"] = {"url": urls["TBL_ORGANIZATION"], **({"links": urls["TBL_ORG_LINK"]} if has("TBL_ORG_LINK") else {})}
+    tickets = {key: urls[t] for key, t in TICKET_KEYS if t in urls}
+    if len(tickets) == len(TICKET_KEYS):
+        # チケット管理 (2026-12-27): all ten or none. `feedbackProject` is written by hand once a project is made.
+        config["tickets"] = tickets
     if has("TBL_PLACE_NAME"):
         config["geocoders"] = [{"type": "features", "label": "地名", "url": urls["TBL_PLACE_NAME"],
                                 "field": [f.name for f in BY_NAME["TBL_PLACE_NAME"].fields]}]

@@ -64,6 +64,8 @@ TABLES = (
     Numbered("TBL_TRAINING_ANSWER", "ANSWER_ID", "ANS-", title="正解 ID", row="練習の正解", unique=False),
     Numbered("TBL_TRAINING_RESULT", "TRAINING_RESULT_ID", "TRES-", title="結果 ID", row="練習の結果", unique=False),
     Numbered("TBL_BUILDING_3D", "BUILDING_3D_ID", "B3D-", title="3D ID", row="建物の 3D", unique=False),
+    # 人に見せる番号（表どうしは TICKET_ID で結ぶ）
+    Numbered("TBL_TICKET", "TICKET_NO", "TKT-", title="チケットの番号", row="チケット", unique=False),
 )
 
 TEAMS = Named(TEAM, ("GROUP_NAME",))

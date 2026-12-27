@@ -79,6 +79,7 @@ from .dashboard_metrics import metrics_settings_of
 from .dashboard_revisions import revisions_settings_of
 from .dashboards import dashboards_settings_of
 from .startup_layers import StartupLayer, startup_layers_of
+from .tickets.tables import TicketSettings, tickets_settings_of
 from .time_zone import TimeZoneRule, time_zones_of
 from .preload import ITEMS as PRELOAD_ITEMS, preload_of
 from .shape_receiver import DEFAULT_RECEIVER, ReceiverSettings, receiver_settings_of
@@ -254,6 +255,8 @@ class PluginConfig:
     dashboard_revisions: Optional[EsriSource] = None
     #: `dashboardEditing`: who is editing the dashboards now (core/dashboard_editing.py); None: the page does not tell.
     dashboard_editing: Optional[EsriSource] = None
+    #: `tickets`: チケット管理's tables and 「不具合・要望の連絡」's project (core/tickets/tables.py); None: neither the tab nor the dock.
+    tickets: Optional[TicketSettings] = None
     #: `dashboardMetrics`: the dashboards' 共通の指標 (core/dashboard_metrics.py); None: each dashboard has its own only.
     dashboard_metrics: Optional[EsriSource] = None
     #: `analysisPort`: the port of 統合データ分析's server on 127.0.0.1 (the same on every PC: its address, the dashboards' links).
@@ -470,6 +473,7 @@ SECTIONS = (
     Section("dashboardRevisions", "dashboard_revisions", revisions_settings_of),
     Section("dashboardMetrics", "dashboard_metrics", metrics_settings_of),
     Section("dashboardEditing", "dashboard_editing", editing_settings_of),
+    Section("tickets", "tickets", tickets_settings_of),
     Section("analysisTables", "analysis_tables", analysis_tables_of),
     Section("preload", "preload", preload_of),
     Section("shapeReceiver", "shape_receiver", receiver_settings_of),

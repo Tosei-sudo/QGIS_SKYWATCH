@@ -169,7 +169,8 @@ CHOSEN_ONLY = frozenset({PRACTICE_CATALOGS})
 
 #: Features for the portal's 「開発者グループ」 only (`configItem.group`, core/config_item.py), whatever the roles ticked: 統合データ分析's
 #: 「ログ分析」, everyone's 監査ログ and ArcGIS Server's logs side by side (tsudo 2026-12-27: 「ログ分析は、開発者グループだけで出すようにしようか」).
-DEVELOPERS_ONLY = frozenset({"logs.read"})
+#: And チケット管理's projects of others, as their 管理者 would (`tickets.all`: when a project's 管理者 are gone; core/tickets).
+DEVELOPERS_ONLY = frozenset({"logs.read", "tickets.all"})
 #: What stands for a member of that group among the codes of a server without QGIS (`--roles`): no role anyone ticks.
 DEVELOPER = "DEVELOPER"
 

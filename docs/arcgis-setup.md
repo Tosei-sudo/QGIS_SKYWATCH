@@ -583,6 +583,18 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 
 - 書かなくても、2 人の編集を保存のときに合わせることと、編集中にほかの人が保存した知らせは使える
 
+## チケット管理の表を足す
+
+[チケット管理](features/tickets.md)（2026-12-27 に追加）の表 10 個（`TBL_TICKET_PROJECT`・`TBL_TICKET_OPTION`・`TBL_TICKET`・`TBL_TICKET_COMMENT`・`TBL_TICKET_CHANGE`・`TBL_TICKET_LINK`・`TBL_TICKET_WATCH`・`TBL_TICKET_WORK`・`TBL_TICKET_PLAN`・`TBL_TICKET_SETTING`。どれも形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_ticketチケット)）を足す。今ある表への列の追加はない。
+
+1. プラグインを新しくして `create_tables.py`、続けて `assign_ids.py`（番号 `TKT-000001` のシーケンスと属性ルール）を実行し、`publish_service.py publish` で上書き公開する
+2. 設定ファイルに `tickets` を足す（`create_tables.py` と `publish_service.py` が出す設定例のとおり。10 個そろわないと使えない）
+3. 統合データ分析のタブ「チケット」で、不具合・要望を受けるプロジェクトを作り（テンプレートは「開発管理」）、プロジェクトの設定の「プロジェクト ID」をコピーして、設定ファイルの `tickets` に `"feedbackProject": "TP-…"` を足す。全員に「不具合・要望の連絡」ドックが出る
+
+- 添付ファイルは `TBL_TICKET` の ArcGIS の添付に入る（`create_tables.py` が有効にする）。有効でないサービスでは、添付の欄だけが出ない
+- `assign_ids.py` の前でも使える（番号は MIKAGE が次の番号を振る）。続けて同時に作ると同じ番号が 2 つできることがあるので、番号のルールは早めに入れる
+- 止めるときは、設定ファイルから `tickets` を消す。タブもドックも出なくなり、表の行は残る
+
 ## 候補の種別の列を足す
 
 観測記録の `KIND_CANDIDATES`（候補の種別、`Text` 2000、2026-12-10 に追加。[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）は、プラグインを新しくして `create_tables.py` をもう一度実行すると `TBL_OBSERVATION` に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_OBSERVATION` に「フィールドの追加」で名前 `KIND_CANDIDATES`・エイリアス「候補の種別」・型「Text」・長さ 2000・NULL を許可。
