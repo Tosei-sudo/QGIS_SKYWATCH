@@ -447,7 +447,7 @@ def test_the_texts_to_hand_on(world):
     t = world.make(p, title="保存で落ちる", body="手順", context={"version": "0.4.0", "error": "E704 値が不正"}, errorCode="E704")
     world.desk().save({"id": t["id"], "set": {"release": release["id"], "state": world.states(p)["完了"]}})
     brief = world.desk().brief({"ticket": t["id"]})
-    assert brief["name"] == "TKT-000001_保存で落ちる.md" and "E704 値が不正" in brief["text"] and "- 起きたバージョン: 0.4.0" in brief["text"]
+    assert brief["name"] == "TKT-000001_保存で落ちる.md" and "E704 値が不正" in brief["text"] and "- 発生バージョン: 0.4.0" in brief["text"]
     assert f"- 保存で落ちる（{t['no']}）" in world.desk().release_notes({"plan": release["id"]})["text"]
     then = world.make(p, title="配る")
     world.desk().link({"ticket": t["id"], "type": "BLOCKS", "to": then["id"]})

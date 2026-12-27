@@ -1736,7 +1736,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `START_AT` | 開始 | `Date` | 始める日（ロードマップ） | `start` |
 | `DUE_AT` | 期限 | `Date` | 期限 | `due` |
 | `FOUND_VERSION` | 発生バージョン | `String(64)` | 起きた MIKAGE のバージョン | `foundVersion` |
-| `FIXED_VERSION` | 修正バージョン | `String(64)` | 直したバージョン | `fixedVersion` |
+| `FIXED_VERSION` | 修正バージョン | `String(64)` | 直したものが入ったバージョン | `fixedVersion` |
 | `PARENT_TICKET_ID` | 親のチケットID | `String(64)` | 親のチケットの `TICKET_ID` | `parent` |
 | `SPRINT_ID` | スプリントのID | `String(64)` | スプリント（`TBL_TICKET_PLAN` の `PLAN_ID`） | `sprint` |
 | `RELEASE_ID` | リリースのID | `String(64)` | リリース（`TBL_TICKET_PLAN` の `PLAN_ID`） | `release` |

@@ -194,7 +194,7 @@ def brief(desk: "TicketDesk", whole: Mapping[str, Any]) -> dict[str, str]:
     lines = [f"# {r['no']} {r['title']}", ""]
     for label, value in (("プロジェクト", words.said("project", r["project"])), ("種類", words.said("kind", r["kind"])), ("優先度", words.said("priority", r["priority"])),
                          ("影響", words.said("impact", r["impact"])), ("部品", words.said("part", r["part"])), ("期限", words.said("due", r["due"])),
-                         ("起きたバージョン", r["foundVersion"] or context.get("version") or ""), ("QGIS", context.get("qgis") or ""), ("OS", context.get("os") or ""),
+                         ("発生バージョン", r["foundVersion"] or context.get("version") or ""), ("QGIS", context.get("qgis") or ""), ("OS", context.get("os") or ""),
                          ("エラー", r["errorCode"]), ("同じ連絡の件数", str(r["sameCount"]) if (r["sameCount"] or 0) > 1 else ""),
                          ("報告", f"{people.name(r['reporter'])}（{rules.date_text(r['reportedAt'])}）")):
         if value:
