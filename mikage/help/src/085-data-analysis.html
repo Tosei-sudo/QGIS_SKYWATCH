@@ -38,6 +38,7 @@
 <li><span class="ui">SQL</span>: データ分析のドックと同じ書き方で集計します。SQL に出てくる表の、要る列と行だけを読みます。条件を WITH や副問い合わせの外に書いても、何段重ねても、中の表までサーバーで絞ります。<code>IN (SELECT …)</code> や <code>= (SELECT MAX(…) …)</code> は、中の答えを先に求めて、その値で外の表を読みます</li>
 <li><span class="ui">SPARQL</span>: 記録どうしのつながりを、何段もたどって問います（ある地域の下のすべての地域の記録、ある組織に紐付いた対象物、など）。左の <span class="ui">データ</span> の <span class="ui">例</span> から始められます。結果はネットワーク図でも見られます</li>
 <li><span class="ui">簡易集計</span>: 表・集約する列・集計を選ぶと SQL を作ります</li>
+<li><span class="ui">組み立て</span>: 表と部品をドラッグして線でつなぐと SQL を作ります（<a href="#data-analysis-flow">SQL をドラッグで組み立てる</a>）</li>
 <li><span class="ui">例</span>（SQL のテンプレート）: 左の <span class="ui">データ</span> の表の一覧の下にあります。押すと、設定ファイルの表と列の名前に合わせた SQL が入力欄に入ります。<span class="ui">実行</span> を押すとそのまま動きます。<a href="#data-analysis-nearest-area">観測記録に最寄りの関心地域を付ける</a> SQL もここです</li>
 <li><span class="ui">読み込み計画</span>: 読む前に表ごとの読み方と件数、すべての行を読む表はその理由が見られます（<code>LIMIT</code> のある WITH・副問い合わせの条件や、<code>OVER</code> の <code>PARTITION BY</code> にない列の条件は、その中の WHERE に書くと速くなります）</li>
 <li>書き方は <a href="#data-analysis-reference">リファレンス</a> で調べられます。前に実行した問いは <a href="#data-analysis-history">履歴</a> から呼び出せます。関心地域や描いた形に重なる記録だけに絞れます（<a href="#data-analysis-aoi">AOI で絞る</a>）</li>
@@ -52,6 +53,30 @@
 </ul>
 <h4 id="data-analysis-sql-map-keep">結果を重ねる（残す）</h4>
 <p>問いを直して実行し直すと、地図のレイヤー <span class="ui">現在の結果</span> も新しい行に替わります。色や描き方は、列がそろっていればそのままです。前の結果も見比べたいときは、実行し直す前に <span class="ui">残す</span> を押します。そのレイヤーは今の行のまま残り、次の結果が上に重なります。名前は、SQL の 1 行目に <code>-- 停泊している船舶</code> のように書いておくと、その言葉になります（なければ「結果 1」のような番号）。</p>
+
+<h3 id="data-analysis-flow">SQL をドラッグで組み立てる（組み立て）</h3>
+<p>SQL を書かずに、表と部品を線でつないで問いを作ります。<span class="ui">SQL・地図</span> の画面の上の <span class="ui">組み立て</span> を押すと、入力欄が図に替わります。書きかけの SQL・SPARQL は残っているので、いつでも戻れます。</p>
+<p class="pic"><img src="images/ana-53-flow.png" alt="SQL・地図 の画面で 組み立て を選んだところ。上に部品の棚（絞り込み・列を選ぶ・計算する列・集計・並べ替え・上位・重複を除く・結合・縦につなぐ・位置で結合・AOI で絞り込み）。図には、観測記録 から 絞り込み、位置で結合、集計 へ線がつながり、地名のポリゴン が 位置で結合 の右の口に入る。カードごとに件数。右は選んだ 位置で結合 の設定。下に地域ごとの件数の棒グラフ"></p>
+<ol>
+<li>左の <span class="ui">データ</span> の表の一覧から、使う表を図へドラッグします</li>
+<li>上の棚から部品をドラッグして、表の上に落とします。落とした部品は、その表の先につながります</li>
+<li>右の <span class="ui">設定</span> で、条件やまとめる列を選びます。足りないところは、カードに赤い字で出ます</li>
+<li><span class="ui">実行</span> を押すと、<span class="ui">結果</span> の印の付いた部品の答えが、下に表・グラフ・地図で出ます</li>
+</ol>
+<table>
+<tr><th>落とす所</th><th>どうなるか</th></tr>
+<tr><td>空いた所</td><td>置くだけです。あとから線でつなぎます</td></tr>
+<tr><td>部品の上</td><td>その部品の先につながります。表を落とすと <span class="ui">結合</span> ができ、つなぐ列（画像の ID など）も選ばれます。違うときは右の欄で選び直します</td></tr>
+<tr><td>線の上</td><td>線の間に入ります</td></tr>
+</table>
+<ul>
+<li>線を引く: 部品の右の口から、次の部品の左の口へドラッグします。結合の部品は口が 2 つあります。左が行を残す側、右が列を付ける側です</li>
+<li>消す: 部品か線を押して <span class="key">Delete</span> を押します。<span class="key">Ctrl+Z</span> か <span class="ui">元に戻す</span> で戻ります</li>
+<li>途中を見る: <span class="ui">途中の件数</span> で、部品ごとの行の数が出ます。カードの三角の印（<span class="ui">ここまでを実行</span>）で、その部品までの結果が見られます</li>
+<li><span class="ui">位置で結合</span>: 重なるもの・近くにあるものすべて・最寄りの 1 つから選びます。行が多いと計算の間は画面が止まるので、先に <span class="ui">絞り込み</span> で減らします</li>
+<li>SQL を見る: 右の欄の <span class="ui">できた SQL</span> に出ます。<span class="ui">SQL で編集</span> を押すと SQL の入力欄に写るので、手で直せます。直した SQL から図には戻せません（図はそのまま残っています）</li>
+<li>残す: 棚の右の <span class="ui">図を保存</span> で図をファイル（.json）に保存し、<span class="ui">保存した図を開く</span> で開きます。ページを閉じると図は消えます。<span class="ui">ノートに追加</span>・<span class="ui">ダッシュボードに追加</span> では、できた SQL が残ります</li>
+</ul>
 
 <h3 id="data-analysis-history">実行した SQL を呼び出す（履歴）</h3>
 <p><span class="ui">SQL・地図</span> の画面で実行した SQL と SPARQL は、<span class="ui">読み込み計画</span> の右の <span class="ui">履歴</span> に新しい順に並びます。QGIS やブラウザを閉じても、この PC に残ります。</p>

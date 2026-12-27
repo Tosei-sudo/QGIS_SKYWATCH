@@ -117,7 +117,7 @@ MIKAGE での操作と起きたエラーを「いつ・だれが（どの PC で
   | `web-report` | 観測記録の報告書（保存と、印刷を押したこと） |
   | `web-teach` | AI教師データ（画像ごとの GeoJSON の ZIP） |
   | `web-spectrum`・`web-impact` | 画像のスペクトルの CSV、影響範囲の CSV |
-  | `web-work`・`web-note` | 作業データ（.sqlite）、分析ノート（.json） |
+  | `web-work`・`web-note`・`web-flow` | 作業データ（.sqlite）、分析ノート（.json）、SQL の組み立ての図（.json） |
   | `web-text` | 値・引き継ぎメモなどの文のコピー |
   | `web-log` | ログ分析の一覧の CSV、失敗の詳細のコピー |
   | `web-etl`・`web-icons` | 空間 ETL の組み立てと公開用のファイル、アイコンの設定（業務の記録は入らない） |
