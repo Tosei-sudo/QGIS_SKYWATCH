@@ -2707,7 +2707,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li><span class="ui">簡易集計</span>: 表・集約する列・集計を選ぶと SQL を作ります</li>
 <li><span class="ui">組み立て</span>: 表と部品をドラッグして線でつなぐと SQL を作ります（<a href="#data-analysis-flow">SQL をドラッグで組み立てる</a>）</li>
 <li><span class="ui">例</span>（SQL のテンプレート）: 左の <span class="ui">データ</span> の表の一覧の下にあります。押すと、設定ファイルの表と列の名前に合わせた SQL が入力欄に入ります。<span class="ui">実行</span> を押すとそのまま動きます。<a href="#data-analysis-nearest-area">観測記録に最寄りの関心地域を付ける</a> SQL もここです</li>
-<li><span class="ui">読み込み計画</span>: 読む前に表ごとの読み方と件数、すべての行を読む表はその理由が見られます（<code>LIMIT</code> のある WITH・副問い合わせの条件や、<code>OVER</code> の <code>PARTITION BY</code> にない列の条件は、その中の WHERE に書くと速くなります）</li>
+<li><span class="ui">読み込み計画</span>: 読む前に表ごとの読み方と件数、すべての行を読む表はその理由が見られます（<code>LIMIT</code> のある WITH・副問い合わせの条件や、<code>OVER</code> の <code>PARTITION BY</code> にない列の条件は、その中の WHERE に書くと速くなります）。位置で結合する表は、どの表の形のまわりだけを読むかも出ます</li>
 <li>書き方は <a href="#data-analysis-reference">リファレンス</a> で調べられます。前に実行した問いは <a href="#data-analysis-history">履歴</a> から呼び出せます。関心地域や描いた形に重なる記録だけに絞れます（<a href="#data-analysis-aoi">AOI で絞る</a>）</li>
 </ul>
 <h4 id="data-analysis-sql-map-show">結果を見る</h4>
@@ -2740,7 +2740,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>線を引く: 部品の右の口から、次の部品の左の口へドラッグします。結合の部品は口が 2 つあります。左が行を残す側、右が列を付ける側です</li>
 <li>消す: 部品か線を押して <span class="key">Delete</span> を押します。<span class="key">Ctrl+Z</span> か <span class="ui">元に戻す</span> で戻ります</li>
 <li>途中を見る: <span class="ui">途中の件数</span> で、部品ごとの行の数が出ます。カードの三角の印（<span class="ui">ここまでを実行</span>）で、その部品までの結果が見られます</li>
-<li><span class="ui">位置で結合</span>: 重なるもの・近くにあるものすべて・最寄りの 1 つから選びます。行が多いと計算の間は画面が止まるので、先に <span class="ui">絞り込み</span> で減らします</li>
+<li><span class="ui">位置で結合</span>: 重なるもの・近くにあるものすべて・最寄りの 1 つから選びます。先に <span class="ui">絞り込み</span> で片方を減らすほど速くなります（<a href="#data-analysis-spatial-join">位置で結合する</a>）</li>
 <li>SQL を見る: 右の欄の <span class="ui">できた SQL</span> に出ます。<span class="ui">SQL で編集</span> を押すと SQL の入力欄に写るので、手で直せます。直した SQL から図には戻せません（図はそのまま残っています）</li>
 <li>残す: 棚の右の <span class="ui">図を保存</span> で図をファイル（.json）に保存し、<span class="ui">保存した図を開く</span> で開きます。ページを閉じると図は消えます。<span class="ui">ノートに追加</span>・<span class="ui">ダッシュボードに追加</span> では、できた SQL が残ります</li>
 </ul>
@@ -2771,6 +2771,21 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 </ul>
 <p>SPARQL の書き間違いは、何行目の何文字目かと理由が出ます。下の例では、<code>種類:観測記録</code> のあとの「.」か「;」が抜けています。</p>
 <p class="pic"><img src="images/ana-48-reference-sparql.png" alt="SPARQL の入力欄。5 行 3 文字目の ?記録 の前に . か ; が必要 と赤いエラーが出て、直し方 を押すと、右の欄に ;（同じ主語）と ,（同じ述語） の書き方と例が開いたところ"></p>
+
+<h3 id="data-analysis-spatial-join">位置で結合する（空間結合）</h3>
+<p>「関心地域の中の記録」「記録から 10 km 以内の地域」のように、重なりや近さで 2 つの表を結びます。行の少ない側の表を先に読み、その形のまわりにある行だけをもう片方の表から読むので、大きな表どうしでも結合できます。答えは、すべての行を読んだときと同じです。</p>
+<table>
+<tr><th>結び方</th><th>SQL の条件</th></tr>
+<tr><td>重なる（中にある）</td><td><code>ON ST_INTERSECTS(a.SHAPE, o.SHAPE)</code></td></tr>
+<tr><td>n km 以内</td><td><code>ON ST_NEAR(a.SHAPE, o.SHAPE, 10)</code> か <code>ON ST_DISTANCE_KM(a.SHAPE, o.SHAPE) &lt;= 10</code></td></tr>
+<tr><td>決まった地点から n km 以内</td><td><code>WHERE ST_NEAR(SHAPE, 'POINT (139.66 35.29)', 30)</code></td></tr>
+</table>
+<ul>
+<li>速くするには: 片方の表を期間・種類・名前で絞ります。絞った側の行が少ないほど、もう片方で読む範囲も狭くなります。<span class="ui">組み立て</span> の <span class="ui">位置で結合</span>、<code>EXISTS</code> や WITH の中、ダッシュボードの SQL でも同じです</li>
+<li>すべての行を読むとき: <code>LEFT JOIN</code> の左の表、<code>NOT</code> や <code>OR</code> の中の条件、km に表の列を書いたときは、位置では絞れません。ほかの条件で絞ってください</li>
+<li>確かめ方: <span class="ui">読み込み計画</span> の「位置の結合キー」に、先に読む表と範囲が出ます。実行したあとは、表ごとの読み込みの説明に「位置の範囲 12 か所」のように出ます</li>
+<li>左の行 × 右の行が数百万組になると計算に数秒かかり、その間は画面が止まります</li>
+</ul>
 
 <h3 id="data-analysis-aoi">AOI（関心地域）で絞る</h3>
 <p>登録した関心地域や地図で描いた形に重なる記録だけを、集計・一覧・ダッシュボードの対象にします。ArcGIS からも AOI の周辺の記録だけを読むので、大きな表でも速くなります。</p>
