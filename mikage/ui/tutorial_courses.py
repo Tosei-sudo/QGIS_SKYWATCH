@@ -369,7 +369,7 @@ def obs_course(p) -> Course:
           "ツールバーの <b>観測記録</b> を押します。画面の右に観測記録のドックが開きます。記録を始める前に、"
           "<b>保存先</b>（記録を保存する所。練習では練習用観測記録）、<b>画像</b>（いま開いた画像）、"
           "<b>分担の行</b>（だれがこの画像を担当しているか）を確かめます。前の画像で記録した対象物は、地図に白抜きの印で出ます。",
-          target=lambda: [obs.store_select, obs.view_part.image_select, obs.assignment_bar] if shown(obs) else p.button("観測記録"),
+          target=lambda: [obs.store_select, obs.images_part.image_select, obs.assignment_bar] if shown(obs) else p.button("観測記録"),
           done=lambda _b: shown(obs) and obs.book is not None and obs.book.loaded and obs.book.current is not None,
           demo=lambda: show(obs)),
         S("4-1", "クリック記録を押す",
@@ -428,7 +428,7 @@ def obs_course(p) -> Course:
         S("9-3", "次の画像へ進む",
           "観測記録ドックの ◀（PageUp）と ▶（PageDown）で、開いている画像を撮像日時の順に切り替えます。真ん中の ▼ から選んでも切り替えられます。"
           "まだ開いていない画像は、画像カタログから 2. と同じように開きます。",
-          target=lambda: [obs.view_part.prev_button, obs.view_part.image_select, obs.view_part.next_button], reveal=reveal(obs, "観測記録")),
+          target=lambda: [obs.images_part.prev_button, obs.images_part.image_select, obs.images_part.next_button], reveal=reveal(obs, "観測記録")),
     ], setup=setup)
 
 

@@ -8,22 +8,122 @@ from typing import Any, Callable, Optional
 
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer
-from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import QApplication, QTableWidgetItem
+from qgis.PyQt.QtGui import QColor, QKeySequence
+from qgis.PyQt.QtWidgets import (
+    QAbstractItemView, QApplication, QHBoxLayout, QHeaderView, QMenu, QTableWidget, QTableWidgetItem, QToolButton,
+    QVBoxLayout,
+)
 
 from ...core import classification
 from ...core.obs.api import Observation, class_by_name, find, kind_of, path_of, quantity_of, read_quantity
 from ...qgis_io.closing import delete_later
 from ..text_assist_ui import SummaryDialog
 from ..obs_overlay import AI_COLOR, UNSEEN_COLOR
-from ..row_buttons import RowButton
-from .common import AI_SURE_ROW, REPORTED_ROW, WAITING_ROW
+from ..row_buttons import RowButton, RowButtons
+from .common import AI_SURE_ROW, REPORTED_ROW, WAITING_ROW, button
 from ..docks import SENDING_ROW
+from ..list_views import ListViews, MenuToolButton
 from .part import Part
+
+try:
+    from qgis.PyQt.QtGui import QShortcut
+except ImportError:  # Qt 5
+    from qgis.PyQt.QtWidgets import QShortcut
 
 
 class TablePart(Part):
     """観測記録ドックの一覧."""
+
+    def __init__(self, dock):
+        super().__init__(dock)
+        #: What a click and a double click do, row by row.
+        self._row_actions: list[tuple[Callable, Optional[Callable]]] = []
+        #: The record each row stands for (none for a thing carried over or an area), for 「一括編集」.
+        self.row_records: list[list[Observation]] = []
+        #: What each row stands for (`o:` a record, `c:` a thing carried over, `a:` a 不可範囲 or 誤検出),
+        #: so the rows chosen stay chosen when the list is shown again (a read in a task, a refresh).
+        self.row_keys: list[str] = []
+
+    # ---- building
+
+    def build_table(self, b: QVBoxLayout) -> None:
+        """The list and, under it, what is done with the rows chosen."""
+        self.table = QTableWidget()
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        # Ctrl / Shift + click chooses several records, for 「一括編集」.
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.verticalHeader().hide()
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.cellClicked.connect(self._row_clicked)
+        self.table.cellDoubleClicked.connect(self._row_double_clicked)
+        #: The rows' 「流れ」「継続」「消失」「復元」「削除」, painted in the last column (no widget per row).
+        self.row_buttons = RowButtons(self.table)
+        b.addWidget(self.table, 1)
+        self._build_chosen(b)
+
+    def _build_chosen(self, b: QVBoxLayout) -> None:
+        """What is done with the rows chosen: 「一括編集…」, 「その他 ▾」 and 「ビュー」."""
+        dock = self.dock
+        outputs_part, records_part = dock.outputs_part, dock.records_part
+        tr = self.tr
+        self.bulk_button = button(tr("一括編集…"), tr("選んだ記録（Ctrl・Shift + クリックで複数）の種別・活動・確度をまとめて変更"),
+                                  lambda: self.bulk_edit())
+        self.bulk_button.hide()
+        # The rest of what is done with the records chosen: 「その他 ▾」, also the list's right-click.
+        self.chosen_more_button = MenuToolButton()
+        self.chosen_more_button.setText(tr("その他"))
+        self.chosen_more_button.setToolTip(tr("選んだ記録の削除・対象物ごと削除・通報・イベント・参考情報・まとめ（一覧の右クリックでも同じ）"))
+        self.chosen_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.chosen_menu = QMenu(self.chosen_more_button)
+        self.chosen_menu.setToolTipsVisible(True)
+        self.chosen_more_button.setMenu(self.chosen_menu)
+        self.chosen_more_button.hide()
+        self.remove_chosen_button = self.chosen_menu.addAction(tr("選んだ記録を削除…（Delete）"))
+        self.remove_chosen_button.setToolTip(tr("選んだ記録（Ctrl・Shift + クリックで複数）をまとめて削除"))
+        self.remove_chosen_button.triggered.connect(lambda _on=False: dock.remove_selected())
+        # 対象物ごと削除 (tsudo 2026-12-16): the things of the rows chosen, the white ones (前後の画像の対象物) too.
+        self.remove_things_button = self.chosen_menu.addAction(tr("対象物ごと削除…"))
+        self.remove_things_button.setToolTip(tr("選んだ行の対象物を、ほかの画像の記録も含めてすべて削除（誤って記録したとき。"
+                                                "いたものがいなくなったときは「消失」）"))
+        self.remove_things_button.triggered.connect(lambda _on=False: dock.thing_removal_part.remove_chosen_things())
+        self.remove_things_button.setVisible(False)
+        delete_key = QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.table)
+        delete_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+        delete_key.activated.connect(lambda: dock.thing_removal_part.delete_key())
+        self.alert_add_button = self.chosen_menu.addAction(tr("通報に追加"))
+        self.alert_add_button.setToolTip(tr("選んだ記録を通報文に追加（通報の条件に合わなくても）"))
+        self.alert_add_button.triggered.connect(lambda _on=False: outputs_part.add_to_alerts())
+        self.event_add_button = self.chosen_menu.addAction(tr("イベントに追加…"))
+        self.event_add_button.setToolTip(tr("選んだ記録を対応中のイベント（地震対応など）に追加"))
+        self.event_add_button.triggered.connect(lambda _on=False: outputs_part.add_to_event())
+        # 参考情報 (referenceInfo.links): the records and their things linked to infos, and their infos listed.
+        self.reference_submenu = self.chosen_menu.addMenu(tr("参考情報"))
+        self.reference_submenu.setToolTipsVisible(True)
+        self.reference_submenu.aboutToShow.connect(lambda: outputs_part.fill_reference_menu(self.reference_submenu))
+        self.reference_button = self.reference_submenu.menuAction()
+        self.reference_button.setToolTip(tr("選んだ記録・その対象物を参考情報に紐付ける、紐付けた参考情報を表示"))
+        # まとめ (`textAssist.tasks.summary`): a few sentences on the records chosen (tsudo 2026-11-19).
+        self.summary_button = self.chosen_menu.addAction(tr("要約…"))
+        self.summary_button.setToolTip(tr("選んだ記録を数文にまとめて下書きを作成（この PC の生成 AI）"))
+        self.summary_button.triggered.connect(lambda _on=False: self.summarize())
+        for action in (self.remove_chosen_button, self.alert_add_button, self.event_add_button, self.reference_button, self.summary_button):
+            action.setVisible(False)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(lambda at: self.chosen_context_menu(self.table.viewport().mapToGlobal(at)))
+        self.table.itemSelectionChanged.connect(self._selection_changed)
+        chosen = QHBoxLayout()
+        chosen.addWidget(self.bulk_button)
+        chosen.addWidget(self.chosen_more_button)
+        chosen.addStretch(1)
+        # 「ビュー」: the list's columns and the 大分類 shown, kept under a name (per user). The key is the one
+        # 「この画像」 had while there were tabs, so the views saved then still apply.
+        self.views = ListViews("observations-0", self.table, {
+            "classes": (lambda: list(records_part.class_filter) if records_part.class_filter else None, records_part.set_class_filter),
+        }, None, dock)
+        chosen.addWidget(self.views.button)
+        b.addLayout(chosen)
 
     def set_head(self, *names: str, rows: int = 0) -> None:
         """
@@ -41,7 +141,7 @@ class TablePart(Part):
         # 保存・破棄 asked with nothing changed, tsudo 2026-11-28.)
         self.rows_filled = 0
         self.row_buttons.clear()
-        self.row_actions = []
+        self._row_actions = []
         self.row_records = []
         self.row_keys = []
         self.bulk_button.hide()
@@ -75,7 +175,7 @@ class TablePart(Part):
             sip.setdeleted(item)
         if buttons:
             self.row_buttons.set_row(r, buttons)
-        self.row_actions.append((on_click, on_double))
+        self._row_actions.append((on_click, on_double))
         self.row_records.append(list(records or []))
         self.row_keys.append(key)
         if selected:
@@ -168,15 +268,15 @@ class TablePart(Part):
         self.table.selectionModel().setCurrentIndex(index, flags.ClearAndSelect | flags.Rows)
         self.table.scrollTo(index)
 
-    def row_clicked(self, row: int, _col: int) -> None:
+    def _row_clicked(self, row: int, _col: int) -> None:
         if QApplication.keyboardModifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
             return  # choosing several, not opening one
-        if 0 <= row < len(self.row_actions) and self.row_actions[row][0]:
-            self.row_actions[row][0]()
+        if 0 <= row < len(self._row_actions) and self._row_actions[row][0]:
+            self._row_actions[row][0]()
 
-    def row_double_clicked(self, row: int, _col: int) -> None:
-        if 0 <= row < len(self.row_actions) and self.row_actions[row][1]:
-            self.row_actions[row][1]()
+    def _row_double_clicked(self, row: int, _col: int) -> None:
+        if 0 <= row < len(self._row_actions) and self._row_actions[row][1]:
+            self._row_actions[row][1]()
 
     def selected_records(self) -> list[Observation]:
         """The living records of the rows chosen (a thing's row: all its records), each once."""
@@ -188,7 +288,7 @@ class TablePart(Part):
                     out.setdefault(o.id, o)
         return list(out.values())
 
-    def selection_changed(self) -> None:
+    def _selection_changed(self) -> None:
         dock = self.dock
         rows = {i.row() for i in self.table.selectionModel().selectedRows()} if not dock.look_only_part.looks_only else set()
         self.bulk_button.setVisible(len(rows) > 1 and bool(self.selected_records()))
@@ -224,7 +324,7 @@ class TablePart(Part):
 
     def _render_chosen_more(self) -> None:
         """「その他 ▾」 under the list: there while something in it can be done with the records chosen."""
-        self.dock.outputs_part.chosen_more_button.setVisible(any(a.isVisible() for a in self._chosen_actions()))
+        self.chosen_more_button.setVisible(any(a.isVisible() for a in self._chosen_actions()))
 
     def _chosen_actions(self) -> list:
         return [self.remove_chosen_button, self.remove_things_button, self.alert_add_button, self.event_add_button, self.reference_button,
@@ -332,7 +432,7 @@ class TablePart(Part):
         things = len({o.object_id for o in records})
         first = records[0]
         fields = [
-            BulkField("kind", self.tr("種別"), words=self.kinds_model.stringList(), value=first.kind,
+            BulkField("kind", self.tr("種別"), words=dock.form_part.kinds_model.stringList(), value=first.kind,
                       tip=self.tr("分類体系にある分類（下のボタンでも選択可能。大分類だけでも可）"), check=book.kind_problem, taxonomy=book.offered_taxonomy()),
             BulkField("activity", self.tr("活動"), words=book.activity_words(first.kind), value=first.activity,
                       tip=self.tr("消失の記録は活動なしのまま")),

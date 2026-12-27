@@ -27,14 +27,14 @@ from __future__ import annotations
 from typing import Optional
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
+from qgis.PyQt.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QToolButton, QWidget
 
 from .. import theme
 from ...core.obs.api import OrgScope, classes_up, find, org_scope, orgs_with_classes, path_of
 from ...core.organizations import CLASS, MEMBER, OBSERVATION, THING
 from .. import last_inputs
 from ..elided_combo import ElidedCombo, shortened
-from ..org_widgets import OrgPickDialog
+from ..org_widgets import OrgField, OrgPickDialog
 from .part import Part
 
 #: Where the organisation narrowed to is kept (ui/last_inputs.py: QgsSettings last_inputs/<form>, never the settings file).
@@ -52,6 +52,22 @@ class OrgFilterCombo(ElidedCombo):
 
 class OrganizationPart(Part):
     """観測記録ドックの「組織」."""
+
+    # ---- building
+
+    def build_record_organization(self, fd: QFormLayout) -> None:
+        """組織 (組織台帳, 2026-11-30): the record's organisation at its image's time."""
+        tr = self.tr
+        self.record_org_label = QLabel(tr("組織"))
+        self.record_org = OrgField(lambda: self.org_ledger(), add_text=tr("この記録だけ…"))
+        fd.addRow(self.record_org_label, self.record_org)
+        self.record_org_label.hide()
+
+    def build_flow_organization(self, more: QFormLayout) -> None:
+        """組織 (2026-11-30): the thing's own (所属不明 linked later), else its individual's."""
+        tr = self.tr
+        self.flow_org = OrgField(lambda: self.org_ledger(), add_tip=tr("この対象物を組織に紐付ける（個体の組織と違うとき・所属不明だった対象物）"))
+        more.addRow(tr("組織"), self.flow_org)
 
 
     def org_ledger(self):

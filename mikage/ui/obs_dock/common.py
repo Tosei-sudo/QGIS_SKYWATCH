@@ -4,11 +4,11 @@ widgets.
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QObject, QStringListModel, Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QPainter
-from qgis.PyQt.QtWidgets import QDateTimeEdit, QSizePolicy, QWidget
+from qgis.PyQt.QtWidgets import QCompleter, QDateTimeEdit, QLineEdit, QPushButton, QSizePolicy, QWidget
 from ..time_edit import ms_of
 
 from ...core import time_display
@@ -34,6 +34,27 @@ WAITING_ROW = "#dbeafe"
 #: Things of the images before and after a sure AI result is matched to (green: they are most likely still there).
 AI_SURE_ROW = "#c9f2d9"
 ACTIVITY_COLORS = ["#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#ea580c", "#4f46e5", "#e11d48"]
+
+
+def button(text: str, tip: str = "", slot: Optional[Callable] = None, checkable: bool = False) -> QPushButton:
+    """A button that Enter never presses by itself (`slot`: clicked, or toggled when it stays pressed)."""
+    b = QPushButton(text)
+    b.setToolTip(tip)
+    b.setCheckable(checkable)
+    b.setAutoDefault(False)
+    if slot is not None:
+        (b.toggled if checkable else b.clicked).connect(slot)
+    return b
+
+
+def completer(owner: QObject, edit: QLineEdit) -> QStringListModel:
+    """The words offered while typing in a field: their model, `owner`'s."""
+    model = QStringListModel(owner)
+    offered = QCompleter(model, edit)
+    offered.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+    offered.setFilterMode(Qt.MatchFlag.MatchContains)
+    edit.setCompleter(offered)
+    return model
 
 
 def _ms_of(edit: QDateTimeEdit) -> int:

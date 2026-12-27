@@ -39,7 +39,7 @@ class LookOnlyPart(Part):
             if records_part.unclassed is not None:
                 records_part.unclassed.close()
         for w in (modes_part.record_button, modes_part.points_select, modes_part.many_button, dock.view_part.mine_only,
-                  records_part.flow_more, self.my_records_button, self.unclassed_button, self.output_box, self.stop_after_check, self.stop_after_done_check, self.carry_check, self.observer_label, dock.observer_input,
-                  self.kind_way_label, self.kind_way):
+                  records_part.flow_more, dock.manage_part.my_records_button, dock.manage_part.unclassed_button, dock.manage_part.output_box, dock.manage_part.stop_after_check, dock.manage_part.stop_after_done_check, dock.manage_part.carry_check, dock.manage_part.observer_label, dock.manage_part.observer_input,
+                  dock.manage_part.kind_way_label, dock.manage_part.kind_way):
             w.setVisible(records)
         dock.images_part.list_button.setVisible(records)

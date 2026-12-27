@@ -12,8 +12,10 @@ from ...core.obs.api import (
     absent_word, area_label, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
     unseen_label, path_of, quantity_mark,
 )
+from qgis.PyQt.QtWidgets import QMenu
 from ...qgis_io.prefs import observations as obs_prefs
 from ..obs_overlay import Mark, Scene, color_of
+from ..menu_choice import MenuChoice
 from .part import Part
 
 
@@ -30,6 +32,32 @@ def mark_shape(lon: float, lat: float, length: Optional[float], width: Optional[
 
 class OverlayPart(Part):
     """観測記録ドックの地図の印."""
+
+    # ---- building
+
+    def build_menu(self, menu: QMenu) -> None:
+        """How the images and their records are drawn on the map, in 「画像 ▾」."""
+        tr = self.tr
+        self.only = menu.addAction(tr("この画像のみ地図に表示"))
+        self.only.setToolTip(tr("この画像だけを地図に表示（背景の地図は隠さない）"))
+        self.only.setCheckable(True)
+        self.only.toggled.connect(self.dock.images_part.apply_only)
+        # 「印」: how the records are drawn on the map (filled marks hid what they mark).
+        self.mark_style_select = MenuChoice(menu.addMenu(tr("地図の記録の印（H）")), self.dock)
+        for text, style in ((tr("通常: 塗りつぶした印"), "normal"), (tr("枠のみ: 輪と枠線のみ（画像が透けて見える）"), "outline"),
+                            (tr("非表示: 入力中の点とフォームの記録のみ"), "hidden")):
+            self.mark_style_select.addItem(text, style)
+        self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(obs_prefs.mark_style())))
+        self.mark_style_select.currentIndexChanged.connect(lambda _i: self.set_mark_style(self.mark_style_select.currentData()))
+        # Opt-out (tsudo 2026-12-25: 通報と同じ「分類名(名前)」を地図でも, 「オプトアウトにして」): on by default.
+        self.class_label_check = menu.addAction(tr("地図のラベルに分類名を表示"))
+        self.class_label_check.setToolTip(tr("オン（最初）のとき、地図の記録のラベルは、いちばん細かい分類名と名前「いずも型(かが)」。\n"
+                                             "名前のない対象物は分類名だけ。オフのとき、名前だけ。報告書の地図も同じ（PC ごとに記憶）"))
+        self.class_label_check.setCheckable(True)
+        self.class_label_check.setChecked(obs_prefs.class_in_labels())
+        self.class_label_check.toggled.connect(self.set_class_in_labels)
+        #: The style 「H」 comes back to from 「非表示」.
+        self._shown_style = obs_prefs.mark_style() if obs_prefs.mark_style() != "hidden" else "normal"
 
     def scene(self) -> Scene:
         """What is drawn: this image's records, the things carried over, the chosen flow, the areas and the clicked place."""
@@ -252,7 +280,7 @@ class OverlayPart(Part):
         obs_prefs.set_mark_style(style)
         style = obs_prefs.mark_style()
         if style != "hidden":
-            self.shown_style = style
+            self._shown_style = style
         if self.mark_style_select.currentData() != style:
             self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(style)))
         if hasattr(self.dock, "overlay"):
@@ -265,7 +293,7 @@ class OverlayPart(Part):
 
     def toggle_marks(self) -> None:
         """「H」 (and Ctrl+Alt+D anywhere): the marks hidden, or back as they were shown."""
-        self.set_mark_style(self.shown_style if self.mark_style_select.currentData() == "hidden" else "hidden")
+        self.set_mark_style(self._shown_style if self.mark_style_select.currentData() == "hidden" else "hidden")
 
     def draw(self) -> None:
         dock = self.dock

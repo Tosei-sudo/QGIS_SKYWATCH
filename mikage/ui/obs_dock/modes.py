@@ -4,15 +4,67 @@ many at once, the 不可範囲. A part of the dock (part.py).
 """
 from __future__ import annotations
 
+from qgis.PyQt.QtWidgets import QMenu, QToolButton, QVBoxLayout
 from ...qgis_io import map_tools
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
-from .common import HINT, HINT_POINTS, HINT_UNSEEN, NO_IMAGE
+from .common import HINT, HINT_POINTS, HINT_UNSEEN, NO_IMAGE, POINT_CHOICES, button
+from ..elided_combo import ShortCombo
+from ..emphasis import emphasize
+from ..flow_layout import FlowLayout
+from ..list_views import MenuToolButton
 from .part import Part
 
 
 class ModesPart(Part):
     """観測記録ドックの記録のしかた."""
+
+    # ---- building
+
+    def build_record_row(self, b: QVBoxLayout) -> None:
+        """Recording: one row (it wraps in a narrow dock), 連続・並べる under 「連続記録 ▾」."""
+        tr = self.tr
+        self.record_button = emphasize(button(tr("クリック記録"), tr("クリック地点にこの画像の観測を記録（R）"), self._record_pressed,
+                                              checkable=True))
+        # 「1 点」 in the box, what each takes in its list (as narrow as that: the recording row stays one line).
+        self.points_select = ShortCombo()
+        for n, label in POINT_CHOICES:
+            self.points_select.addItem(tr(label), n)
+        self.points_select.setToolTip(tr("記録のクリック数（L で切り替え）\n"
+                                         "1 点: 位置\n"
+                                         "2 点: 後端 → 前端（船首・機首）で中心・長さ・向き\n"
+                                         "3 点: さらに片側の側面（舷側）で幅。左右は同じ幅\n"
+                                         "4 点: さらに両側の側面で幅"))
+        self.points_select.setCurrentIndex(max(0, self.dock.map_input_part.points - 1))
+        self.points_select.currentIndexChanged.connect(lambda _i: self.set_points(self.points_select.currentData()))
+        # 不可範囲 (tsudo 2026-11-19): a part of the image under cloud, haze…; the things there are 「不可」, not 消失.
+        # (確認範囲 went on 2026-12-05: an image whose 担当 is 完了 was looked over as a whole.)
+        self.unseen_area_button = button(tr("不可範囲"), tr("雲などで判読不可の範囲を記録（K）\n地図のクリックで頂点、ダブルクリック・右クリック・最初の頂点で閉じる\n"
+                                                                 "中の前後の画像の対象物は「不可」として記録。消失にはしない"),
+                                         self.set_area_mode, checkable=True)
+        # Many alike things (ui/obs_many.py): put down as the 見本, under 「連続記録 ▾」 (its menu takes the mode off, as Esc does).
+        self.many_button = MenuToolButton()
+        self.many_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.many_menu = QMenu(self.many_button)
+        self.many_menu.setToolTipsVisible(True)
+        self.many_button.setMenu(self.many_menu)
+        self.stamp_button = self.many_menu.addAction(tr("連続: 見本と同じものを続けて記録（S）"))
+        self.stamp_button.setToolTip(tr("見本と同じものを続けて記録（S）\n"
+                                        "ダブルクリック: 見本と同じ向きで記録\n"
+                                        "押してドラッグ: ドラッグした方へ向けて記録\n"
+                                        "Backspace: 1 つ取り消し"))
+        self.row_button = self.many_menu.addAction(tr("並べる: 列・格子に並べて記録（G）"))
+        self.row_button.setToolTip(tr("見本と同じものを列・格子に並べて記録（G）\n"
+                                      "列の両端（格子はさらに最後の列の始め）をクリックし、数を合わせて Enter"))
+        for action, mode in ((self.stamp_button, "stamp"), (self.row_button, "row")):
+            action.setCheckable(True)
+            action.toggled.connect(lambda on, m=mode: self.set_many_mode(m if on else ""))
+        self._render_many_button()
+        row = FlowLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        for w in (self.record_button, self.points_select, self.unseen_area_button, self.many_button):
+            row.addWidget(w)
+        b.addLayout(row)
 
     def use_tool(self, on: bool) -> None:
         dock = self.dock
@@ -30,7 +82,7 @@ class ModesPart(Part):
         if dock.active:
             self.set_active(False, keep_form=dock.images_part.typed())
 
-    def record_pressed(self, on: bool) -> None:
+    def _record_pressed(self, on: bool) -> None:
         """
         「クリック記録」 pressed (R): turned off with something typed in the form, 保存・破棄・入力に戻る is
         asked first (再検証 R4); 入力に戻る: recording goes on, the form as it was.
@@ -192,7 +244,7 @@ class ModesPart(Part):
             dock.overlay_part.draw()
         obs_prefs.set_point_count(n)
 
-    def render_many_button(self) -> None:
+    def _render_many_button(self) -> None:
         """
         「連続記録 ▾」 (tsudo 2026-12-01): 「連続」 and 「並べる」 in its menu; while one is on, it says which and is
         pressed (taken off in its menu, or Esc, it ends).
@@ -222,12 +274,12 @@ class ModesPart(Part):
         if stays:
             # A new record with something typed (再検証 R7): asked first; 入力に戻る: the mode stays as it was.
             mode = dock.many.mode
-        for button, m in ((self.stamp_button, "stamp"), (self.row_button, "row")):
-            if button.isChecked() != (mode == m):
-                button.blockSignals(True)
-                button.setChecked(mode == m)
-                button.blockSignals(False)
-        self.render_many_button()
+        for action, m in ((self.stamp_button, "stamp"), (self.row_button, "row")):
+            if action.isChecked() != (mode == m):
+                action.blockSignals(True)
+                action.setChecked(mode == m)
+                action.blockSignals(False)
+        self._render_many_button()
         if stays:
             return
         if mode:
@@ -296,7 +348,7 @@ class ModesPart(Part):
             map_input_part.area_reason.clear()
             map_input_part.area_reason.addItems(dock.book.vocabulary.unseen_reasons)
             map_input_part.area_reason.setCurrentIndex(0)
-            self.area_image_button.setEnabled(bool(dock.book.current.box))
+            map_input_part.area_image_button.setEnabled(bool(dock.book.current.box))
             dock.say(self.area_hint())
         map_input_part.render_area_range()
         dock.overlay_part.draw()

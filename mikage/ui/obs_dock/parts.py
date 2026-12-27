@@ -7,8 +7,11 @@ from __future__ import annotations
 
 from typing import Optional
 
+from qgis.PyQt.QtWidgets import QVBoxLayout
+
 from ...core import time_display
 from ...core.obs.api import Observation, PlanOf, front_of, parts_values_json, parts_values_of, path_of
+from ..part_editor import PartsEditor
 from .part import Part
 
 
@@ -19,6 +22,17 @@ class PartsPart(Part):
     _parts_previous: tuple = ((), "")
     #: The plan the form shows and whose it is (its class's, or its known individual's own).
     _parts_whose: PlanOf = PlanOf()
+
+    # ---- building
+
+    def build_parts_editor(self, fp: QVBoxLayout) -> None:
+        """可動部 (2026-12-01, 作り直し): the plan of the class, its parts' states and angles."""
+        self.parts_editor = PartsEditor()
+        fp.addWidget(self.parts_editor)
+        fp.addStretch(1)
+        # Its tab is there while the class has parts (the editor hides itself when it has none), its name counts them.
+        self.parts_editor.on_change = self.dock.form_part.render_form_tabs
+        self.parts_editor.installEventFilter(self.dock.form_part)
 
     def _previous_record(self, record: Observation) -> Optional[Observation]:
         """The thing's record seen last before `record`'s image (another image's), None when none is."""

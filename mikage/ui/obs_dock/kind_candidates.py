@@ -321,13 +321,13 @@ class KindCandidatesPart(Part):
         self.flow_cands_note.hide()
         if not c.member or dock.book is None:
             return
-        self.rename_input.setText(c.member)
+        records_part.rename_input.setText(c.member)
         flow = records_part.chosen_flow() if hasattr(records_part, "chosen_flow") else None
         other = dock.book.flow_by_name(c.member, c.kind)
         if other is None or flow is None or other.object_id == flow.object_id:
             return
-        at = dock.view_part.merge_select.findData(other.object_id)
+        at = records_part.merge_select.findData(other.object_id)
         if at >= 0:
-            dock.view_part.merge_select.setCurrentIndex(at)
+            records_part.merge_select.setCurrentIndex(at)
         self.flow_cands_note.setText(self.tr("「{m}」の記録が別の対象物としてある。同じ対象物なら「統合」（統合先に選んだ）").format(m=c.member))
         self.flow_cands_note.show()
