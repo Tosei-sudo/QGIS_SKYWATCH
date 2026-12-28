@@ -743,6 +743,13 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             return self._say(f"{self.taxonomy_store.label} から分類の取得に失敗: {_error_text(error)}")
         return self._say(f"{self.taxonomy_store.label}: 分類 {len(self._taxonomy)} 件を取得")
 
+    def _taxonomy_again(self) -> None:
+        """The classification read again after a save that found others' changes (left as it is when it cannot be read)."""
+        try:
+            self._read_taxonomy()
+        except Exception as error:  # noqa: BLE001
+            self._why(error)
+
     def _read_taxonomy(self) -> None:
         """
         Reads the classification and specification fields again; raises what
@@ -3282,10 +3289,17 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         try:
             self.taxonomy_store.save(taxa)
         except Exception as error:  # noqa: BLE001
-            self._say(f"{self.taxonomy_store.label} への分類の保存に失敗: {self._why(error)}")
+            said = f"{self.taxonomy_store.label} への分類の保存に失敗: {self._why(error)}"
+            if errors.code_of(said) in ("E302", "E305"):  # Someone else's changes, or only a part saved: as the store has it now.
+                self._taxonomy_again()
+            self._say(said)
             return False
         with self.lock:
             self._taxonomy = taxa
+        gone = getattr(self.taxonomy_store, "gone", None)
+        if gone:
+            done += f"（ほかの人が削除済みの「{'」「'.join(gone[:3])}」を一覧から除外）"
+            self._taxonomy_again()
         if records:
             return self._save_records(records, done) is not None
         self._say(done)

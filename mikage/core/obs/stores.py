@@ -1624,6 +1624,36 @@ def _fields_text(fields: Optional[list[SpecField]]) -> str:
     return json.dumps(fields_json(fields), ensure_ascii=False, separators=(",", ":")) if fields else ""
 
 
+def _seen(row: dict[str, Any], order: str) -> dict[str, Any]:
+    """A row's attributes as they compare with those read (`order`: its SORT_ORDER's name, a number; the others their text)."""
+    return {k: (_order_of(v) if k == order else _text(v)) for k, v in row.items()}
+
+
+def _edits(rows: dict[str, dict], oids: dict[str, int], read: dict[str, dict], order: str) -> tuple[list[str], dict[str, dict], list[int]]:
+    """The rows to add (their keys), what to change of the others (_differing) and the object ids to delete, for a table to have `rows`."""
+    differing = {k: _differing(row, read.get(k), order) for k, row in rows.items() if k in oids}
+    return [k for k in rows if k not in oids], {k: row for k, row in differing.items() if row}, [i for k, i in oids.items() if k not in rows]
+
+
+def _reason(result: dict[str, Any]) -> str:
+    """Why the server refused a row, in its own words ("": not said)."""
+    return (result.get("error") or {}).get("description") or ""
+
+
+def _forget(oids: dict[str, int], read: dict[str, dict], keys: Iterable[str]) -> None:
+    for k in keys:
+        del oids[k]
+        read.pop(k, None)
+
+
+def _differing(row: dict[str, Any], seen: Optional[dict[str, Any]], order: str) -> dict[str, Any]:
+    """The attributes of a row to write that differ from it as read (`seen`, as _seen; None: not read, all of them)."""
+    if seen is None:
+        return dict(row)
+    now = _seen(row, order)
+    return {k: v for k, v in row.items() if now[k] != seen.get(k, None if k == order else "")}
+
+
 def _row_of_taxon(t: Taxon, i: int, f: dict[str, str]) -> dict[str, Any]:
     out = {
         f["path"]: kind_of(t.path), f["levels"]: ",".join(t.levels or []), f["nameLabel"]: t.name_label or "",
@@ -1703,6 +1733,10 @@ class EsriTaxonomyStore:
         self.member_oids: dict[str, int] = {}
         self.member_rows: dict[str, dict[str, Any]] = {}
         self.member_ids: dict[tuple[str, str], str] = {}
+        #: The classes and individuals someone else had deleted, found by the last save (to be read again), and those of
+        #: them it had something to change of besides their place.
+        self.gone: list[str] = []
+        self._lost: list[str] = []
 
     #: The same classification for everyone using the store (its records' 分類 ID are everyone's).
     shared = True
@@ -1746,7 +1780,7 @@ class EsriTaxonomyStore:
                 oids[kind_of(path)] = int(a[oid])
             order = _order_of(a.get(f["order"]))
             taxon = _taxon_of_row(a, f)
-            kept[kind_of(path)] = {k: (_text(v) if k != f["order"] else _order_of(v)) for k, v in a.items() if k != oid}
+            kept[kind_of(path)] = _seen({k: v for k, v in a.items() if k != oid}, f["order"])
             # The first class is saved as 0: only a missing order goes after the rest.
             rows.append((taxon, order if order is not None else len(rows)))
         taxa: Optional[list[Taxon]] = None
@@ -1790,7 +1824,7 @@ class EsriTaxonomyStore:
             if not member_id or not path or not name or not is_number(a.get(oid)) or member_id in member_oids:
                 continue
             member_oids[member_id] = int(a[oid])
-            member_rows[member_id] = {k: (_order_of(v) if k == f["order"] else _text(v)) for k, v in a.items() if k != oid}
+            member_rows[member_id] = _seen({k: v for k, v in a.items() if k != oid}, f["order"])
             key = (kind_of(path), name)
             # The same individual twice (added by two people at once): the first is kept, the other deleted at the next save.
             if key in member_ids:
@@ -1815,73 +1849,78 @@ class EsriTaxonomyStore:
         return taxa, (member_oids, member_rows, member_ids)
 
     def save(self, taxa: list[Taxon]) -> None:
+        """
+        The table as `taxa` say. Of a class only the attributes changed here are sent: what someone else changed of it
+        since stays (2026-12-28: a class added moved the ones after it, and each went back to what it was when read).
+        """
         types, oid = self._layer.ready()
         f = self.config.fields
         everything = normalize(taxa)
-
-        def attributes_of(t: Taxon, i: int) -> dict[str, Any]:
-            out = {k: v for k, v in _row_of_taxon(t, i, f).items() if k in types}
-            if kind_of(t.path) in self.oids:
-                out[oid] = self.oids[kind_of(t.path)]
-            return {"attributes": out}
-
-        def unchanged(t: Taxon, i: int) -> bool:
-            seen = self.rows.get(kind_of(t.path))
-            if seen is None:
-                return False
-            row = attributes_of(t, i)["attributes"]
-            return all((_order_of(v) if k == f["order"] else _text(v)) == seen.get(k, None if k == f["order"] else "")
-                       for k, v in row.items() if k != oid)
-
-        kept = {kind_of(t.path) for t in everything}
+        self.gone, self._lost = [], []
         # Rows added by an earlier save whose answer was lost (or by someone else, the same class): changed, not added (#73).
         new = [kind_of(t.path) for t in everything if kind_of(t.path) not in self.oids]
         if new:
             for kind, a in self.client.find(self.config.url, f["path"], new, self.token, out_fields=f"{f['path']},{oid}").items():
                 if is_number(a.get(oid)):
                     self.oids[kind] = int(a[oid])
-        deletes = [i for k, i in self.oids.items() if k not in kept]
-        adds = [(t, i) for i, t in enumerate(everything) if kind_of(t.path) not in self.oids]
-        # Only the rows changed here: what someone else changed in the others is kept (#74).
-        updates = [(t, i) for i, t in enumerate(everything) if kind_of(t.path) in self.oids and not unchanged(t, i)]
+        rows = {kind_of(t.path): {k: v for k, v in _row_of_taxon(t, i, f).items() if k in types} for i, t in enumerate(everything)}
         failed: list[str] = []
-        if adds or updates or deletes:
-            self._apply_classes(adds, updates, deletes, attributes_of, failed)
+        self._changed_since(self._apply(self.config.url, oid, f["order"], rows, self.oids, self.rows, "", failed), f["order"])
         if self._members is not None:
             self._save_members(everything, failed)
+        if self._lost:
+            raise EsriError(f"「{'」「'.join(self._lost[:3])}」はほかの人が削除済み", code="E302", detail=failed[0] if failed else "")
         if failed:
             raise EsriError(f"分類 {len(failed)} 件をサーバーが受け付けない", code="E305", detail=failed[0])
 
-    def _apply_classes(self, adds, updates, deletes, attributes_of, failed: list[str]) -> None:
-        f = self.config.fields
-        _, oid = self._layer.ready()
-        result = self.client.apply_edits(self.config.url, [attributes_of(t, i) for t, i in adds],
-                                         [attributes_of(t, i) for t, i in updates], deletes, token=self.token)
-
-        def remember(t: Taxon, i: int) -> None:
-            self.rows[kind_of(t.path)] = {k: (_order_of(v) if k == f["order"] else _text(v))
-                                          for k, v in attributes_of(t, i)["attributes"].items() if k != oid}
-
-        for (t, i), r in zip(adds, result.add_results):
+    def _apply(self, url: str, oid: str, order: str, rows: dict[str, dict], oids: dict[str, int], read: dict[str, dict], what: str,
+               failed: list[str]) -> dict[str, dict]:
+        """
+        A table's rows as wanted (`rows` by key): those without an object id added, the others' attributes that differ
+        from them as `read` changed, those not wanted deleted. `oids` and `read` are as the server took it; what it
+        refused goes to `failed` (`what`: 「個体の」). The rows to change that someone had deleted, with what was to change.
+        """
+        adds, updates, deletes = _edits(rows, oids, read, order)
+        if not (adds or updates or deletes):
+            return {}
+        result = self.client.apply_edits(url, [{"attributes": rows[k]} for k in adds],
+                                         [{"attributes": {**row, oid: oids[k]}} for k, row in updates.items()], deletes, token=self.token)
+        for k, r in zip(adds, result.add_results):
             if r.get("success") and is_number(r.get("objectId")):
-                self.oids[kind_of(t.path)] = int(r["objectId"])
-                remember(t, i)
+                oids[k] = int(r["objectId"])
+                read[k] = _seen(rows[k], order)
             elif not r.get("success"):
-                failed.append((r.get("error") or {}).get("description") or "追加失敗")
-        for (t, i), r in zip(updates, result.update_results):
+                failed.append(_reason(r) or f"{what}追加失敗")
+        refused = {}
+        for k, r in zip(updates, result.update_results):
             if r.get("success"):
-                remember(t, i)
+                read[k] = _seen(rows[k], order)
             else:
-                failed.append((r.get("error") or {}).get("description") or "更新失敗")
-        # Rows the server did not delete stay known (deleted again with the next save).
-        undeleted = {int(r["objectId"]) for r in result.delete_results if not r.get("success") and is_number(r.get("objectId"))}
-        if undeleted:
-            failed.append("削除失敗")
-        gone = {i for i in deletes if i not in undeleted}
-        for k, i in list(self.oids.items()):
-            if i in gone:
-                del self.oids[k]
-                self.rows.pop(k, None)
+                refused[k] = _reason(r) or f"{what}更新失敗"
+        kept = {int(r["objectId"]) for r in result.delete_results if not r.get("success") and is_number(r.get("objectId"))}
+        there = self._there(url, oid, [*kept, *(oids[k] for k in refused)])
+        if kept & there:
+            failed.append(f"{what}削除失敗")
+        lost = {k: updates[k] for k in refused if oids[k] not in there}
+        failed += [why for k, why in refused.items() if k not in lost]
+        # Rows the server did not delete stay known (deleted again with the next save), but for those already gone.
+        _forget(oids, read, {*lost, *(k for k, i in oids.items() if i in set(deletes) - (kept & there))})
+        return lost
+
+    def _there(self, url: str, oid: str, ids: list[int]) -> set[int]:
+        """Those of the rows the server refused to change that are still in the table (the others someone deleted)."""
+        found: set[int] = set()
+        for i in range(0, len(ids), DELETE_BATCH):
+            where = f"{oid} IN ({','.join(str(n) for n in ids[i:i + DELETE_BATCH])})"
+            for feature in self.client.query_all(url, where, self.token, out_fields=oid, geometry=False):
+                found.add(int(feature["attributes"][oid]))
+        return found
+
+    def _changed_since(self, lost: dict[str, dict], order: str) -> None:
+        """Classes (or individuals) to change that someone had deleted: E302 only for those changed in more than their
+        place among the others (what was changed of them has nowhere to go)."""
+        self.gone += lost
+        self._lost += [name for name, row in lost.items() if set(row) - {order}]
 
     def _save_members(self, taxa: list[Taxon], failed: list[str]) -> None:
         """The table of individuals as the classification says: rows added, changed and deleted (only those changed
@@ -1913,41 +1952,13 @@ class EsriTaxonomyStore:
                     row[f["id"]] = other
                     wanted[other] = row
                     self.member_oids[other] = int(a[oid])
-                    self.member_rows[other] = {x: (_order_of(v) if x == f["order"] else _text(v)) for x, v in a.items() if x != oid}
+                    self.member_rows[other] = _seen({x: v for x, v in a.items() if x != oid}, f["order"])
                     self.member_ids[(row[f["path"]], row[f["name"]])] = other
 
-        def same(member_id: str) -> bool:
-            seen = self.member_rows.get(member_id) or {}
-            return all((_order_of(v) if k == f["order"] else _text(v)) == seen.get(k, None if k == f["order"] else "")
-                       for k, v in wanted[member_id].items())
-
-        adds = [k for k in wanted if k not in self.member_oids]
-        updates = [k for k in wanted if k in self.member_oids and not same(k)]
-        deletes = [i for k, i in self.member_oids.items() if k not in wanted]
-        if not (adds or updates or deletes):
-            return
-        result = self.client.apply_edits(mc.url, [{"attributes": wanted[k]} for k in adds],
-                                         [{"attributes": {**wanted[k], oid: self.member_oids[k]}} for k in updates], deletes, token=self.token)
-        for k, r in zip(adds, result.add_results):
-            if r.get("success") and is_number(r.get("objectId")):
-                self.member_oids[k] = int(r["objectId"])
-                self.member_rows[k] = dict(wanted[k])
-            else:
-                failed.append((r.get("error") or {}).get("description") or "個体の追加失敗")
-        for k, r in zip(updates, result.update_results):
-            if r.get("success"):
-                self.member_rows[k] = dict(wanted[k])
-            else:
-                failed.append((r.get("error") or {}).get("description") or "個体の更新失敗")
-        undeleted = {int(r["objectId"]) for r in result.delete_results if not r.get("success") and is_number(r.get("objectId"))}
-        if undeleted:
-            failed.append("個体の削除失敗")
-        for k, i in list(self.member_oids.items()):
-            if i in deletes and i not in undeleted:
-                del self.member_oids[k]
-                self.member_rows.pop(k, None)
+        lost = self._apply(mc.url, oid, f["order"], wanted, self.member_oids, self.member_rows, "個体の", failed)
         for key in [key for key, k in self.member_ids.items() if k not in self.member_oids and k not in wanted]:
             del self.member_ids[key]
+        self._changed_since({f"{wanted[k][f['path']]} / {wanted[k][f['name']]}": row for k, row in lost.items()}, f["order"])
 
     def lacks(self, role: str) -> Optional[str]:
         """The attribute of a role the table does not have (its classes' values for it are not saved), else None."""

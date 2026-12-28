@@ -82,7 +82,6 @@
   "core.obs.similar:find_similar": 34,
   "core.obs.stores:EsriObservationStore.load_around": 32,
   "core.obs.stores:EsriObservationStore.save": 35,
-  "core.obs.stores:EsriTaxonomyStore._save_members": 56,
   "core.obs.stores:_EsriParts.write": 52,
   "core.obs.taxonomy_import:guess_uses": 47,
   "core.obs.taxonomy_import:taxonomy_table": 45,

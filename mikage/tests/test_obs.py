@@ -483,7 +483,7 @@ class TestEsriTaxonomyStore:
         store.save([Taxon(["船舶"]), Taxon(["航空機"], members=["A", "B"])])
         edit = fake.asked[-1][1]
         assert edit["deletes"] == "1"
-        assert json.loads(edit["updates"]) == [{"attributes": {"PATH": "船舶", "LEVELS": "", "MEMBERS": "", "SORT_ORDER": 0, "OBJECTID": 2}}]
+        assert json.loads(edit["updates"]) == [{"attributes": {"LEVELS": "", "OBJECTID": 2}}]  # (what is changed of it only)
         # NAME_LABEL is not in the table: left out.
         assert json.loads(edit["adds"]) == [{"attributes": {"PATH": "航空機", "LEVELS": "", "MEMBERS": "A,B", "SORT_ORDER": 1}}]
 
@@ -506,7 +506,7 @@ class TestEsriTaxonomyStore:
         store.save([Taxon(["船舶"], specs={"全長": "120"})])
         edit = fake.asked[-1][1]
         assert "deletes" not in edit
-        assert json.loads(edit["updates"]) == [{"attributes": {"PATH": "船舶", "SPECS": '{"全長":"120"}', "PHOTOS": "", "OBJECTID": 1}}]
+        assert json.loads(edit["updates"]) == [{"attributes": {"SPECS": '{"全長":"120"}', "PHOTOS": "", "OBJECTID": 1}}]
         store.save_fields([SpecField("英名", "text")])
         assert json.loads(fake.asked[-1][1]["updates"]) == [{"attributes": {"PATH": "#諸元項目", "SPECS": '[{"name":"英名","type":"text"}]', "OBJECTID": 2}}]
 
@@ -519,7 +519,7 @@ class TestEsriTaxonomyStore:
         assert store.load() == [Taxon(["船舶"], activities=["停泊", "航行", "入港"])]
         assert store.lacks("activities") is None
         store.save([Taxon(["船舶"], activities=["停泊"])])
-        assert json.loads(fake.asked[-1][1]["updates"]) == [{"attributes": {"PATH": "船舶", "ACTIVITIES": "停泊", "OBJECTID": 1}}]
+        assert json.loads(fake.asked[-1][1]["updates"]) == [{"attributes": {"ACTIVITIES": "停泊", "OBJECTID": 1}}]
         bare = FakeEsri()
         bare.add_layer(TABLE, FakeLayer({"PATH": "esriFieldTypeString"}, ""))
         assert taxonomy_store(bare).lacks("activities") == "ACTIVITIES"
@@ -765,6 +765,37 @@ class TestEsriSavesTwiceAndTogether:
         before = len(fake.asked)
         mine.save([replace(taxa[0], members=["護衛艦"]), taxa[1]])
         assert not any(u.endswith("/applyEdits") for u, _ in fake.asked[before:])  # nothing changed: nothing sent
+
+    def test_two_people_on_one_class_and_on_one_that_goes(self):
+        """
+        2026-12-28: a class added put back the activities someone had given another since (its order moves with it),
+        and a class someone had deleted stopped every save after.
+        """
+        fake = FakeEsri()
+        layer = fake.add_layer(TABLE, FakeLayer({n: "esriFieldTypeString" for n in ("PATH", "ACTIVITIES", "PHOTOS", "SORT_ORDER")}, ""))
+        for i, path in enumerate(("船舶", "航空機", "車両", "建物")):
+            layer.add({"PATH": path, "ACTIVITIES": "", "SORT_ORDER": i})
+        mine = taxonomy_store(fake)
+        taxa = mine.load()
+        rows = {r["attributes"]["PATH"]: r["attributes"] for r in layer.rows}
+        rows["車両"]["ACTIVITIES"] = "走行,駐車"  # by someone else, and 航空機 deleted
+        layer.rows = [r for r in layer.rows if r["attributes"]["PATH"] != "航空機"]
+        # Added first: every class after it only moves.
+        mine.save([Taxon(["自分の分類"]), *taxa])
+        assert [(p, rows[p]["ACTIVITIES"], rows[p]["SORT_ORDER"]) for p in ("車両", "建物")] == [("車両", "走行,駐車", 3), ("建物", "", 4)]
+        assert mine.gone == ["航空機"] and [r["attributes"]["PATH"] for r in layer.rows] == ["船舶", "車両", "建物", "自分の分類"]
+        # What is changed of a class goes, what someone else changed of it stays.
+        mine.save([Taxon(["自分の分類"]), taxa[0], replace(taxa[2], photos=["a.jpg"]), taxa[3]])
+        assert (rows["車両"]["PHOTOS"], rows["車両"]["ACTIVITIES"]) == ("a.jpg", "走行,駐車") and mine.gone == []
+        # A class changed here that is gone: said so (its change has nowhere to go).
+        layer.rows = [r for r in layer.rows if r["attributes"]["PATH"] != "建物"]
+        with pytest.raises(EsriError) as said:
+            mine.save([Taxon(["自分の分類"]), taxa[0], replace(taxa[2], photos=["a.jpg"]), replace(taxa[3], photos=["b.jpg"])])
+        assert said.value.code == "E302" and "建物" in str(said.value)
+        # One deleted here that is gone already: done.
+        layer.rows = [r for r in layer.rows if r["attributes"]["PATH"] != "船舶"]
+        mine.save([Taxon(["自分の分類"]), replace(taxa[2], photos=["a.jpg"])])
+        assert [r["attributes"]["PATH"] for r in layer.rows] == ["車両", "自分の分類"]
 
 
 def test_an_area_the_server_keeps_stays_known():
