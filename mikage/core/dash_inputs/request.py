@@ -263,7 +263,7 @@ def _save(ask: Ask, body: Any) -> dict:
     store = _store(ask, field_of(body, "store"))
     groups, table = _groups(ask, store)
     area = _area(ask, field_of(body, "area"))
-    base = ImagingRequest(id=new_request_id(), group=_choices(ask, groups, table)["group"], requester=user)
+    base = ImagingRequest(id=ask.made(new_request_id), group=_choices(ask, groups, table)["group"], requester=user)
     req = request_of(body, base, satellites(ask), area, jst_day(now))
     try:
         settled = settle(req, None, groups, user, now)

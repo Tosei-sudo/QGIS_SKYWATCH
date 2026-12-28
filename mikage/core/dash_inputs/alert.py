@@ -177,23 +177,28 @@ def _send(ask, body: Any) -> dict:
         ask.env.command("copy", {"text": text})
         audit.record("copy", "alert-text", count=len(items), detail=classification.detail(level), text=text)
         said.append("クリップボードへコピー")
-    if fmt.file:
+    went = ask.made(lambda: {"batch": new_batch(), "file": False})
+    batch = went["batch"]
+    if fmt.file and not went["file"]:
         try:
             path, replaced = write_file(text, fmt, at)
+            went["file"] = True
             audit.record("export", "alert-text", path, count=len(items), detail=classification.detail(level), file=path)
             said.append(f"ファイル {path}")
             if replaced:
                 said.append(f"{fmt.file.encoding} で書き込み不可の文字を ? に置き換え")
         except (OSError, ValueError) as error:
             said.append(f"ファイルの書き込みに失敗: {error}")
-    batch = new_batch()
     if s.table is not None:
         try:
-            n = AlertLogRepository(ask.client(), s, None).write_log(fmt, items, lines, at, batch=batch)
+            repo = AlertLogRepository(ask.client(), s, None)
+            # (Sent again after its rows could not be told written, as 「再記録」: those that went in are not added twice, nor the file's lines.)
+            n = (repo.write_log_again if ask.again else repo.write_log)(fmt, items, lines, at, batch=batch)
             said.insert(0, f"通報の表に {n} 件")
             wrote.append(s.table.url)
             ask.env.changed("alert", [i.record.id for i in items])
         except Exception as error:  # noqa: BLE001 (put out already; told, as the dialog's 「再記録」 case)
+            ask.unfinished = True
             said.append(f"通報の表への記録に失敗: {error}（記録するまで他の人には通報済みと表示されない）")
     out: dict = {"text": text, "wrote": wrote, "notes": notes}
     if v.get("mail") is True:

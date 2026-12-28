@@ -6,6 +6,8 @@ values the page sends read safely, and an image found again by its id.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import time
 from collections import OrderedDict
@@ -125,6 +127,8 @@ def wrote(*sources: Any) -> list[str]:
 
 #: An image found again by its id kept this long (s): the form and its save ask once.
 IMAGE_S = 300
+#: Saves whose end the page did not see, kept at most (Ask.made).
+SAVES = 200
 #: What a part that cannot leave out one item at a time (no `CAPPED`) says under a 表示の上限.
 NOT_CAPPED = "表示の上限のあるダッシュボードでは使用不可（1 件ごとに除けない部品）"
 
@@ -159,6 +163,34 @@ class Ask(Capped):
     query: dict = field(default_factory=dict)
     #: Kept by the window across requests (InputImage by id, …): the parts' own keys.
     kept: dict = field(default_factory=dict)
+    #: Which save this is (`save_key`: its address and what was sent; '' for a read).
+    save: str = ""
+    #: The same save was sent before and the page did not see it go through (known once `made` was asked).
+    again: bool = False
+    #: Something of the save is still to be done though the page is answered (a 通報 put out but not in its table).
+    unfinished: bool = False
+
+    def made(self, make: Callable[[], Any]) -> Any:
+        """
+        What a save makes anew (a new row's id, a 通報's batch, the moment of a memo): the same one when the page sends the
+        same save again after one it did not see go through. The answer may have been lost on the way with the row
+        written; the save functions look for the id first, so 保存 pressed again is that row, not a second one
+        (as QGIS's docks, whose form keeps its item's id; 2026-12-28). A form changed in between is another save.
+        """
+        if not self.save:
+            return make()
+        saves: OrderedDict = self.kept.setdefault("saves", OrderedDict())
+        self.again = self.save in saves
+        if not self.again:
+            saves[self.save] = make()
+            while len(saves) > SAVES:
+                saves.popitem(last=False)
+        return saves[self.save]
+
+    def went_through(self) -> None:
+        """The page is told that the save is done: the same one sent once more is a new one."""
+        if self.save and not self.unfinished:
+            self.kept.get("saves", {}).pop(self.save, None)
 
     def config(self) -> Any:
         c = self.env.config()
@@ -188,6 +220,12 @@ class Ask(Capped):
         if book is None:
             raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選ぶ）")
         return book
+
+
+def save_key(path: str, query: dict, body: Any) -> str:
+    """A save's address and all that was sent, as one short text."""
+    said = json.dumps([path, query, body], ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha256(said.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 # ---- an image by its id --------------------------------------------------------------------------
@@ -273,4 +311,4 @@ def _image_of(ask: Ask, item: Any) -> InputImage:
     return image
 
 
-__all__ = ["NOT_CAPPED", "AreaPart", "Ask", "Capped", "InputEnv", "InputError", "InputImage", "field_of", "image_of", "number", "text", "texts", "whole", "wrote"]
+__all__ = ["NOT_CAPPED", "AreaPart", "Ask", "Capped", "InputEnv", "InputError", "InputImage", "field_of", "image_of", "number", "save_key", "text", "texts", "whole", "wrote"]

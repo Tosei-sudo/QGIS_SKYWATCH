@@ -200,6 +200,8 @@ def _save(ask: Ask, body: Any) -> dict:
         raise OutageInputError("障害の中身なし")
     before = _known(ask, [v["id"]])[0] if isinstance(v.get("id"), str) and v.get("id") else None
     o = outage_of(v, before, ask.now)
+    if before is None:
+        o = dataclasses.replace(o, id=ask.made(lambda: o.id))
     saved = save_outage(ask.client(), _source(ask), o, None)
     _written(ask)
     said = f"「{saved.target}」の障害を{'更新' if before else '登録'}"
