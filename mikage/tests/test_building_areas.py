@@ -142,3 +142,47 @@ def test_rows_read_and_written_and_never_read_as_links_when_taken_off(monkeypatc
     # Without the table: said.
     with pytest.raises(Exception, match="areaLinks"):
         ba.load_links(client, bl.building_settings_of({"url": f"{REST}/2"}, []), ["BLD-0001"])
+
+
+def _links_of(table, building, area):
+    return [(a["OBJECTID"], a["LINK_KIND"], a.get("NOTE") or "") for a in (r["attributes"] for r in table.rows)
+            if (a["BUILDING_ID"], a["NAMED_AREA_ID"]) == (building, area)]
+
+
+def test_a_building_and_an_area_have_one_row_whatever_happens_to_the_save():
+    """2026-12-28: a link saved again after a lost answer, or by two people, was a second row (counted twice, 「外す」 left one)."""
+    fake = FakeEsri()
+    add_building_layers(fake)
+    client, table = EsriClient(fake), fake.layers[f"{REST}/4"]
+    s = bl.building_settings_of(buildings_config()["buildings"], [])
+    new = ba.plan_add([], "BLD-0002", "NA-000110", ba.RELATED)
+    # Someone else linked them meanwhile, with a note: that row, its note kept.
+    table.add({"BUILDING_ID": "BLD-0002", "NAMED_AREA_ID": "NA-000110", "LINK_KIND": ba.NEXT, "SOURCE": ba.MANUAL_SOURCE, "NOTE": "岸壁"})
+    saved = ba.save_links(client, s, new)
+    assert (saved.added, saved.updated, saved.problem) == (0, 1, "")
+    assert [x[1:] for x in _links_of(table, "BLD-0002", "NA-000110")] == [(ba.RELATED, "岸壁")]
+    # Pressed again (the answer never came): nothing more to write.
+    saved = ba.save_links(client, s, new)
+    assert (saved.added, saved.updated, saved.deleted, saved.problem) == (0, 0, 0, "")
+    # Taken twice by the server, no answer to either: the next save takes the second off.
+    for _ in range(2):
+        table.add({"BUILDING_ID": "BLD-0002", "NAMED_AREA_ID": "NA-000111", "LINK_KIND": ba.IN, "SOURCE": ba.MANUAL_SOURCE})
+    ba.save_links(client, s, ba.plan_add([], "BLD-0002", "NA-000111", ba.IN))
+    assert len(_links_of(table, "BLD-0002", "NA-000111")) == 1
+
+
+def test_a_link_the_server_took_twice_is_one_row():
+    """Qt sends a request again by itself when the connection ends before the answer (core/added_rows.py)."""
+    fake = FakeEsri()
+    add_building_layers(fake)
+    table = fake.layers[f"{REST}/4"]
+
+    def again(url, form):
+        if url.endswith("/4/applyEdits") and form.get("adds"):
+            fake(url, form)
+        return fake(url, form)
+
+    s = bl.building_settings_of(buildings_config()["buildings"], [])
+    saved = ba.save_links(EsriClient(again), s, ba.plan_add([], "BLD-0002", "NA-000110", ba.IN))
+    assert (saved.added, saved.problem) == (1, "")
+    assert len(_links_of(table, "BLD-0002", "NA-000110")) == 1

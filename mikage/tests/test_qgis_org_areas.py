@@ -15,7 +15,7 @@ APP = start_app()
 from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsSettings, QgsVectorLayer  # noqa: E402
 from qgis.PyQt.QtGui import QColor  # noqa: E402
 
-from mikage.qgis_io import qsettings  # noqa: E402
+from mikage.qgis_io import geometry, qsettings  # noqa: E402
 from mikage.core.obs.alerts import DEFAULT_PLACE_FIELDS  # noqa: E402
 from mikage.core.named_areas import AreaCategory, OrgArea  # noqa: E402
 from mikage.qgis_io.org_areas_io import layer_of  # noqa: E402
@@ -502,7 +502,7 @@ def test_the_named_areas_and_their_categories_from_the_menu(org, tmp_path):
     assert "管理者に連絡: namedAreas.categories）［E703］" in iface.bar.currentItem().text()
 
 
-def test_an_area_of_several_parts(org):
+def test_an_area_of_several_parts(org, monkeypatch):
     """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を足す」「部分を消す」「選択した地物から」 several, saved as one row."""
     from qgis.core import QgsCoordinateReferenceSystem, QgsPointXY
 
@@ -539,6 +539,11 @@ def test_an_area_of_several_parts(org):
     panel._part_clicked(QgsPointXY(3e7, 0))
     assert "位置の読み込み不可の場所" in panel.status.text() and panel.remove_part_button.isChecked()
     iface.canvas.setDestinationCrs(crs)
+    # A map showing nothing: said, nothing taken.
+    with monkeypatch.context() as m:
+        m.setattr(geometry, "shows_nothing", lambda _canvas: True)
+        panel._part_clicked(to_map.transform(QgsPointXY(139.82, 35.57)))
+        assert panel.status.text().startswith("地図に表示中のものなし") and panel.remove_part_button.isChecked()
     panel._part_clicked(to_map.transform(QgsPointXY(139.82, 35.57)))
     assert panel.shape.text().startswith("頂点") and "残り 1 か所" in panel.status.text()
     assert not panel.remove_part_button.isChecked() and iface.canvas.mapTool() is not panel.pick_tool
