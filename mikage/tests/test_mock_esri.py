@@ -494,3 +494,35 @@ def test_the_mock_portals_web_map_and_the_service_only_it_names(tmp_path, files)
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_practice_begun_again_answers_those_still_connected(tmp_path):
+    """
+    2026-12-28: QGIS keeps its connection to the practice's server; 練習モード ended and begun again on the same port
+    went on with the one before, whose data was closed (every list 「サーバーが要求を受け付けない」).
+    """
+    from http.client import HTTPConnection
+
+    def ask(connection) -> dict:
+        connection.request("GET", "/arcgis/rest/services/Alerts/FeatureServer/3/query?f=json&where=1%3D1&returnCountOnly=true")
+        return json.loads(connection.getresponse().read())
+
+    training = mock_esri.TrainingServer(str(tmp_path / "data"))
+    training.start(reset=True)
+    port = training.port
+    connection = HTTPConnection("127.0.0.1", port, timeout=5)
+    count = ask(connection)["count"]
+    assert count > 0 and connection.sock is not None
+    training.stop()
+    training.start(port)
+    try:
+        assert training.port == port
+        try:
+            answer = ask(connection)
+        except (ConnectionError, OSError):  # ended with the first: asked again, as QGIS does
+            connection.close()
+            answer = ask(connection)
+        assert answer == {"count": count}
+    finally:
+        connection.close()
+        training.stop()

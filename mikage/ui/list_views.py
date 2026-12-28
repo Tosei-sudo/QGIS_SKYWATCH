@@ -39,7 +39,7 @@ from qgis.PyQt.QtWidgets import (
 )
 from ..qgis_io import qsettings
 from ..qgis_io.closing import delete_later
-from .docks import name_cancel
+from .docks import menu_text, name_cancel
 from .fit import fit_text
 
 ROOT = "listViews"
@@ -455,7 +455,7 @@ class ListViews(QObject):
         names = self.names()
         chosen = self.current.get(self.key)
         for n in names:
-            a = menu.addAction(n)
+            a = menu.addAction(menu_text(n))
             a.setCheckable(True)
             a.setChecked(n == chosen)
             a.triggered.connect(lambda _on=False, n=n: self.choose(n))
@@ -465,11 +465,11 @@ class ListViews(QObject):
         menu.addSeparator()
         menu.addAction(self.tr("今の表示を名前を付けて保存…"), self.ask_save)
         if chosen in names:
-            menu.addAction(self.tr("「{n}」に上書き保存").format(n=chosen), lambda: self.save(chosen))
+            menu.addAction(self.tr("「{n}」に上書き保存").format(n=menu_text(chosen)), lambda: self.save(chosen))
         if names:
             remove = menu.addMenu(self.tr("ビューの削除"))
             for n in names:
-                remove.addAction(n, lambda n=n: self.delete(n))
+                remove.addAction(menu_text(n), lambda n=n: self.delete(n))
         menu.addSeparator()
         menu.addMenu(self.columns_menu(menu))
         menu.addAction(self.tr("列の表示と順番…"), self.ask_columns)

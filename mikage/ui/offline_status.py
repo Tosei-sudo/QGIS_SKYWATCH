@@ -31,6 +31,9 @@ from ..qgis_io.tasks import LOG_TAG, run_task
 from .docks import ask_no, plain_tip
 from .list_views import MenuToolButton
 
+#: What is kept to be sent while offline (core/offline.KINDS); anything else saved then is refused.
+KEPT = "観測記録・不可範囲・撮像依頼"
+
 
 def tr(text: str) -> str:
     return QCoreApplication.translate("OfflineWork", text)
@@ -221,7 +224,8 @@ class OfflineController(QObject):
             theme.tint(self.button, "QToolButton { color: #b45309; font-weight: bold; }")
             since = _when(work.since())
             self.button.setToolTip(tr("つながらないため、最後に取得した内容で作業中{since}。"
-                                      "\n変更は送信待ちとして保管し、つながったら送信を確認\n{why}").format(
+                                      "\n{kept}の変更は送信待ちとして保管し、つながったら送信を確認（ほかの保存は不可）\n{why}").format(
+                kept=tr(KEPT),
                 since=tr("（{t} から）").format(t=since) if since else "", why="\n".join(work.reasons())))
         elif total:
             self.button.setText(tr("送信待ち {n} 件").format(n=total) + (f"・{slow}" if slow else ""))
@@ -243,8 +247,8 @@ class OfflineController(QObject):
         if down and not self._was_down:
             self.iface.messageBar().pushWarning(
                 tr("オフライン作業"),
-                tr("つながらないので、最後に取得した内容で作業を続行（変更は送信待ちとして保管）")
-                if not work.forced else tr("手動でオフラインに切り替え。変更は送信待ちとして保管"))
+                (tr("つながらないので、最後に取得した内容で作業を続行") if not work.forced else tr("手動でオフラインに切り替え"))
+                + tr("。{kept}の変更は送信待ちとして保管（ほかの保存は不可）").format(kept=tr(KEPT)))
         back = self._was_down and not down
         self._was_down = down
         if back:

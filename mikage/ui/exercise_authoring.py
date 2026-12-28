@@ -1167,6 +1167,9 @@ class ExerciseAuthoring(QObject):
         if self.editor is None:
             return
         box = view_box(self.canvas)
+        if box.isNull():  # QGIS just started, no layer: no view yet (a box of 1.8e308 was the exercise's area)
+            self.editor.say(self.tr("地図に表示中のものなし（画像かレイヤーを開くと指定可能）"), BAD)
+            return
         w, s, e, n = box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()
         self.editor.set_area([[[w, s], [w, n], [e, n], [e, s], [w, s]]])
 

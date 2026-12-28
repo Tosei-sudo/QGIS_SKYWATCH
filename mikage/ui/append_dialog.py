@@ -31,7 +31,7 @@ from ..core.errors import tagged, text as code_text
 from ..qgis_io import append_io
 from ..qgis_io.prefs import maps as prefs
 from ..qgis_io.tasks import error_text, run_task
-from .docks import ask_no, plain_label, plain_tip
+from .docks import ask_no, menu_text, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import MenuToolButton
 
@@ -818,8 +818,8 @@ class AppendDialog(QDialog):
         load = menu.addMenu(self.tr("呼び出し"))
         remove = menu.addMenu(self.tr("削除"))
         for name in sorted(kept):
-            load.addAction(name, lambda n=name: self.load_map(n))
-            remove.addAction(name, lambda n=name: self.delete_map(n))
+            load.addAction(menu_text(name), lambda n=name: self.load_map(n))
+            remove.addAction(menu_text(name), lambda n=name: self.delete_map(n))
         load.setEnabled(bool(kept))
         remove.setEnabled(bool(kept))
         menu.addSeparator()

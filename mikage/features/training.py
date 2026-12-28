@@ -55,6 +55,7 @@ from ..qgis_io.catalog_io import local_path
 from ..qgis_io.closing import delete_later
 from ..qgis_io.config_item_io import in_use
 from ..qgis_io.tasks import Cancelled, error_text, run_task
+from ..ui.docks import push_message, take_off
 from ..ui.exercise_authoring import ExerciseAuthoring
 from ..ui.exercise_grades import GradesDialog
 from ..ui.exercise_run import ExerciseRun, result_line
@@ -192,6 +193,8 @@ class Training(Feature):
         self.progress: Optional[QProgressDialog] = None
         self._busy = False
         self._actions: dict = {}
+        #: 「練習モードを開始…」 on the message bar (taken off as it ends).
+        self._said = None
         #: The course running (チュートリアル), None when none.
         self.tutorial: Optional[Tutorial] = None
         #: Whether the courses are offered once 練習モード has started (asked for by 「チュートリアル…」 or the question).
@@ -488,8 +491,9 @@ class Training(Feature):
             self.iface.messageBar().pushMessage(tr(edition.name()), tr("練習モードで開始。") + read + tr("操作の案内は地図の上の「チュートリアル」"),
                                                 Qgis.MessageLevel.Success, 8)
         else:
-            self.iface.messageBar().pushMessage(tr("練習モード"), tr("練習モードを開始。") + read + tr("終えるときは地図の上の「練習モードを終了」"),
-                                                Qgis.MessageLevel.Success, 8)
+            bar = self.iface.messageBar()
+            self._said = bar.createMessage(tr("練習モード"), tr("練習モードを開始。") + read + tr("終えるときは地図の上の「練習モードを終了」"))
+            push_message(bar, self._said, Qgis.MessageLevel.Success, 8)
         tutorial, exercises, trial = self._tutorial_after_start, self._exercises_after_start, self._trial
         self._tutorial_after_start = self._exercises_after_start = False
         self._trial = None
@@ -533,6 +537,7 @@ class Training(Feature):
             return False
         self._stop_tutorial()
         self._stop_exercise()
+        self._unsay()
         training_io.end()
         self._screens(False)
         if self.host.role_keeper is not None:
@@ -554,6 +559,12 @@ class Training(Feature):
         self.iface.messageBar().pushMessage(tr("練習モード"), tr("練習モードを終了（練習データは次の練習まで残る）"),
                                             Qgis.MessageLevel.Info, 6)
         return True
+
+    def _unsay(self) -> None:
+        """「練習モードを開始…」 taken off the message bar if it is still there (else it came back under 「…を終了」)."""
+        said, self._said = self._said, None
+        if said is not None:
+            take_off(self.iface.messageBar(), said)
 
     def _open_project_before(self) -> None:
         disconnect(self.context.configChanged, self._open_project_before)

@@ -47,9 +47,11 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import parse_qsl, unquote, urlsplit
+
+from ..local_http import LocalServer
 
 VERSION = 11.1
 
@@ -1501,7 +1503,7 @@ class TrainingServer:
         self.data = data
         self.token = token
         self.store: Optional[Store] = None
-        self.httpd: Optional[ThreadingHTTPServer] = None
+        self.httpd: Optional[LocalServer] = None
         self.thread: Optional[threading.Thread] = None
         self.base = ""
 
@@ -1522,13 +1524,12 @@ class TrainingServer:
         httpd = None
         for p in ([port] if port else []) + [0]:
             try:
-                httpd = ThreadingHTTPServer(("127.0.0.1", p), make_handler(service, self.files, quiet=True))
+                httpd = LocalServer(("127.0.0.1", p), make_handler(service, self.files, quiet=True))
                 break
             except OSError:
                 continue
         if httpd is None:
             raise OSError("練習用のサーバーを始められない（この PC の中の通信の口を開けない）［E110］")
-        httpd.daemon_threads = True
         base = f"http://127.0.0.1:{httpd.server_address[1]}"
         try:
             store = open_data(self.data, base, reset=reset, log=log)
@@ -1551,6 +1552,8 @@ class TrainingServer:
         if httpd is not None:
             httpd.shutdown()
             httpd.server_close()
+            # QGIS keeps its connections: 練習モード begun again on this port went on with this one's data, closed.
+            httpd.drop_connections()
         if thread is not None:
             thread.join(5)
         if store is not None:
