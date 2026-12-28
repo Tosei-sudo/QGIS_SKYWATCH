@@ -100,6 +100,7 @@ class DraftsPart(Part):
         form_part.object_input.setText(v.get("object", ""))
         form_part.object_said = v.get("object", "").strip()
         form_part.kind_input.setText(v.get("kind", ""))
+        form_part.note_name(v.get("kind", ""))
         form_part.activity_input.setText(v.get("activity", ""))
         form_part.note_input.setText(v.get("note", ""))
         form_part.fill_confidence(v.get("confidence", ""))

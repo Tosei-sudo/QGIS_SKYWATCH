@@ -38,6 +38,8 @@ class RecordsPart(Part):
         #: 「分類なしの記録」 (ui/unclassed_dialog.py), once opened.
         self.unclassed = None
         self.reviews_dialog = None
+        #: 「この対象物の詳細 ▸ 名前」 as put there with the class chosen again.
+        self._followed = ""
 
     # ---- building
 
@@ -163,6 +165,10 @@ class RecordsPart(Part):
         dock = self.dock
         if not dock.ownership_part.owns(dock.book.current if dock.book else None, lambda: self.carry(object_id, present)):
             return
+        if self._typed_thing() == object_id:
+            # Its form open with something typed (the class chosen again…): recorded so (tsudo 2026-12-28).
+            dock.form_part.submit(present)
+            return
         if present and dock.ai_part.carry_found(object_id):
             return  # where the AI found it (ui/obs_dock/ai.py)
         if self.class_first(object_id):
@@ -172,6 +178,11 @@ class RecordsPart(Part):
             dock.hold(lambda b: b.hold_carry(object_id, present))
             return
         dock.do(self.tr("継続の記録"), lambda b: b.carry(object_id, present), watch=True)
+
+    def _typed_thing(self) -> str:
+        """The thing carried over whose form is open with something typed in it ('' none)."""
+        p = self.dock.form_part.pending
+        return p[3].object_id if p is not None and p[2] is None and p[3] is not None and self.dock.images_part.typed() else ""
 
     def class_first(self, object_id: str) -> bool:
         """A thing without a class (分類なし, an older record's) is not carried over at once: its form opens, asking for one."""
@@ -228,6 +239,16 @@ class RecordsPart(Part):
         if not dock.ownership_part.owns(dock.book.current if dock.book else None, self.carry_all):
             return
         only, chosen = self._carry_only()
+        typed = self._typed_thing()
+        if typed and any(c.source.object_id == typed for c in dock.book.carried() if only is None or only(c)):
+            # One of them with its form open and something typed: that one as typed first, then the others.
+            dock.form_part.submit()
+            if dock.form_part.pending is not None:
+                return
+            shown = only
+            only = lambda c: c.source.object_id != typed and (shown is None or shown(c))  # noqa: E731
+            if not any(only(c) for c in dock.book.carried()):
+                return
         found = dock.ai_part.found_carried(only)
         dock.do(self.tr("選択を継続") if chosen else self.tr("範囲内を継続") if dock.in_view_part.out_of_view_carried else self.tr("すべて継続"),
                 lambda b: b.carry_all(only, found), watch=True)
@@ -433,7 +454,12 @@ class RecordsPart(Part):
 
     def _rekind_chosen(self, path: list) -> None:
         """A level's button pressed: the kind in the field (nothing saved until 「名前・種別の変更」)."""
-        self.rekind_input.setText(kind_of(path))
+        kind, flow = kind_of(path), self.chosen_flow()
+        self.rekind_input.setText(kind)
+        if flow is not None and self.rename_input.text().strip() in (flow.name, self._followed):
+            # The name given after the class is after the new one, as in the form (form.follow_class).
+            self._followed = self.dock.book.thing_name(flow.name, flow.kind, kind)
+            self.rename_input.setText(self._followed)
 
     def remove_chosen(self) -> None:
         """「この対象物の詳細」's 「対象物ごと削除…」 (asked first, as everywhere; ui/obs_dock/thing_removal.py)."""

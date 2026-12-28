@@ -13,7 +13,7 @@ from typing import Any, Callable, Optional, Sequence
 from qgis.PyQt.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QWidget
 
 from ...core import time_display
-from ...core.obs.api import SAID, SPLIT, WHOLE, FormValues, ObjectFlow, Observation, ThingAcross, kind_of, large_class, same_writing, unseen_label
+from ...core.obs.api import SAID, SPLIT, WHOLE, FormValues, Identified, ObjectFlow, Observation, ThingAcross, kind_of, large_class, same_writing, unseen_label
 from ..docks import ask_no, ask_which, plain_label
 from .common import button
 from .part import Part
@@ -143,14 +143,18 @@ class OneThingPart(Part):
                           then: Callable[[], Any]) -> bool:
         """
         Whether the records of the form's thing are here to be asked about: a shared store's (only those around the image
-        are) read first when its 大分類 changes, and `then` run after (the form still open).
+        are) read first when its 大分類 changes, or a thing carried over is given an individual's name (that one's records
+        too), and `then` run after (the form still open).
         """
         dock = self.dock
         form_part = dock.form_part
         book, known = dock.book, editing or source
-        if book is None or not book.scoped or known is None or large_class(book.said_kind(values, editing)) == large_class(known.kind):
+        if book is None or not book.scoped or known is None:
             return True
-        key = (id(book), known.object_id)
+        kind, name = book.said_kind(values, editing), book.form_identifies(values, editing, source)
+        if not name and large_class(kind) == large_class(known.kind):
+            return True
+        key = (id(book), f"{known.object_id} {name}".strip())
         if key in self.whole_flows:
             return True
         self.whole_flows.add(key)
@@ -165,7 +169,12 @@ class OneThingPart(Part):
             after()
             self.whole_flows.discard(key)
 
-        dock.do(self.tr("対象物の記録の取得"), lambda b: b.fetch_things([known.object_id]), after, failed=failed, read=True)
+        def read(b) -> Any:
+            if name:
+                b.flow_by_name(name, kind, ask=True)
+            return b.fetch_things([known.object_id])
+
+        dock.do(self.tr("対象物の記録の取得"), read, after, failed=failed, read=True)
         return False
 
     def one_thing(self, image, values: FormValues, editing: Optional[Observation],
@@ -181,6 +190,13 @@ class OneThingPart(Part):
             if not said:
                 return None
             values = replace(values, across=said)
+        named = book.form_identified(image.id, values, editing, source) if image is not None else None
+        if named is not None:
+            said = self.ask_identified(named)
+            if not said:
+                return None
+            if said == WHOLE:
+                values = replace(values, across=WHOLE)
         twin = book.form_twice(image.id, values, editing, source) if image is not None else None
         if twin is not None:
             said = self.ask_twice(twin, editing is None)
@@ -205,6 +221,21 @@ class OneThingPart(Part):
                   self.tr("別の対象物に分ける: {t}だけを新しい対象物（{r}）にし、ほかの記録はそのまま").format(t=chosen or self.tr("この記録"), r=root)]
         return ask_which(self.dock, self.tr("対象物の大分類"), "\n".join(lines),
                          [(WHOLE, self.tr("すべての記録を変更")), (SPLIT, self.tr("別の対象物に分ける"))], self._back_text())
+
+    def ask_identified(self, named: Identified) -> str:
+        """
+        A thing carried over given an individual's name (book.form_identified): WHOLE (it is that one: 継続, its other
+        records too), APART (that one is there now, it is not) or '' (nothing recorded).
+        """
+        lines = [self.tr("前後の画像の「{w}」を「{n}」として記録").format(w=named.was, n=named.name), ""]
+        if named.others:
+            lines.append(self.tr("同じ対象物として継続: 「{w}」の記録 {c} 件も「{n}」（記録 {m} 件）にまとめる（元に戻すには 1 件ずつ修正が必要）").format(
+                w=named.was, c=named.records, n=named.name, m=named.others))
+        else:
+            lines.append(self.tr("同じ対象物として継続: 「{w}」の記録 {c} 件の名前も「{n}」に変える").format(w=named.was, c=named.records, n=named.name))
+        lines.append(self.tr("別の対象物として記録: 「{w}」の記録はそのまま（白抜きの印も残る）").format(w=named.was))
+        return ask_which(self.dock, self.tr("対象物の継続"), "\n".join(lines),
+                         [(WHOLE, self.tr("同じ対象物として継続")), (APART, self.tr("別の対象物として記録"))], self._back_text())
 
     def ask_twice(self, twin: Observation, new: bool) -> str:
         """A thing recorded on the image already: OVER (`new`: that record changed instead), SECOND, or '' (nothing recorded)."""

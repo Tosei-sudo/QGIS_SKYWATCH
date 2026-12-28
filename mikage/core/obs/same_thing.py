@@ -10,6 +10,12 @@ Which 対象物 a record is of, kept to one: 観測記録の想定外データ, 
   of its own (SPLIT) — asked, never one of the two by itself.
 * A name is a thing's, not a record's: changed on one record, it is changed on all of them; a name another thing
   has already is not given without a word (who_has).
+* A name given after the class (none was typed) follows the class chosen again, on that record; one of its own stays
+  (tsudo 2026-12-28 「モノを選び直しても、オブジェクトタイトルは変わらない」: 護衛艦(貨物船)).
+* A thing carried over found out to be an individual (its name typed or chosen in the form) is that thing still, on its
+  other records too, as when 「継続」 was pressed first and the record changed after (tsudo 2026-12-28 「継続を押さずに
+  ものを直した場合でも継続されてものが変わるように」). Asked when it had a name of its own, or another thing has that name
+  (form_identified).
 * A thing is recorded once on an image: a second record is asked about (here_already); a deleted record is not
   brought back beside the one made since (restorable).
 
@@ -27,6 +33,7 @@ from .flows import ObjectFlow, flows, living
 from .model import Observation
 from .scope import RecordQuery
 from .taxonomy import path_of
+from .thing_title import NAMELESS
 
 #: A record given another 大分類 than its thing's other records: every record of the thing, or a thing of its own.
 WHOLE, SPLIT = "whole", "split"
@@ -125,6 +132,15 @@ class Across:
     rest: int
 
 
+@dataclass(frozen=True)
+class Identified:
+    """A thing carried over given an individual's name: what it is called, that name, and how many records each has."""
+    was: str
+    name: str
+    records: int
+    others: int
+
+
 class SameThingPart:
     """ObservationBook's: which thing a name means, and what would make one thing two, or two one."""
 
@@ -147,6 +163,8 @@ class SameThingPart:
             by_id = next((f for f in everything if f.object_id == name), None)
             if by_id is not None:
                 return by_id
+            if name in path_of(kind):
+                return None  # (the class's name, which no individual has)
             alike = [f for f in everything if same_writing(f.name, name) and self.names_a_thing(f.name, f.kind)
                      and (not top or root_of(f.kind) == top)]
             exact = next((f for f in alike if f.name == name), None)
@@ -161,6 +179,29 @@ class SameThingPart:
             except Exception:  # noqa: BLE001 (not found then: a new thing)
                 found = None
         return found
+
+    def after_class(self, name: str, kind: str) -> bool:
+        """
+        Whether a thing's name says no more than a class: none, the one given when none is typed (book.default_name), or the
+        one given for another class of the 大分類 (its class was chosen again before names followed it, until 2026-12-28).
+        """
+        path = path_of(kind)
+        if not name or name == NAMELESS or name in path:
+            return True
+        return any(t.path[-1] == name and t.path[0] == path[0] for t in self._taxonomy if path and t.path) and self.find_member(name) is None
+
+    def thing_name(self, name: str, was: str, kind: str) -> str:
+        """A thing's name once its class is chosen again (`was` → `kind`): one given after its class is after the new one, its own stays."""
+        return self.default_name(kind) if path_of(kind) != path_of(was) and self.after_class(name, was) else name
+
+    def _kept_name(self, name: str, was: Optional[ObjectFlow], kind: Optional[str]) -> str:
+        """The name a thing is renamed to: as it was, with another class, it is thing_name's."""
+        return self.thing_name(name, was.kind, kind) if was is not None and kind is not None and name == was.name else name
+
+    def _renamed(self, name: str, kind: str, was: Observation) -> bool:
+        """Whether a name (with a kind) gives a thing a name of its own that it had not, or takes it off."""
+        old = "" if self.after_class(was.object_name, was.kind) else was.object_name
+        return ("" if self.after_class(name, kind) else name) != old
 
     def who_has(self, object_id: str, name: str, kind: Optional[str] = None) -> Optional[ObjectFlow]:
         """Another thing that has a name already (the store asked), when `object_id` would be given it: to be merged, or
@@ -225,10 +266,49 @@ class SameThingPart:
         other = self.flow_by_name(name, kind)
         return other is not None and other.object_id != editing.object_id
 
-    def _carries_on(self, values: Any, source: Observation, kind: str) -> bool:
-        """Whether the form, open on a thing carried over, is still of that thing (its name kept, or one that names no other)."""
+    def _carries_on(self, values: Any, source: Observation, kind: str, ask: bool = False) -> bool:
+        """
+        Whether the form, open on a thing carried over, is still of that thing: its name kept, one that names no other, or
+        an individual's the thing is found out to be (it had no name of its own, or the person says so: WHOLE), which no
+        other thing has (`ask`: the store asked too).
+        """
         name = values.object.strip()
-        return not name or same_writing(name, source.object_name) or not self.names_a_thing(name, kind)
+        if not name or same_writing(name, source.object_name) or not self.names_a_thing(name, kind):
+            return True
+        if values.apart or not (values.across == WHOLE or self.after_class(source.object_name, source.kind)):
+            return False
+        other = self.flow_by_name(name, kind, ask=ask)
+        return other is None or other.object_id == source.object_id
+
+    def form_identifies(self, values: Any, editing: Optional[Observation], source: Optional[Observation]) -> str:
+        """The individual's name the form gives a thing carried over, not its own yet ('': none, or answered what of it)."""
+        if editing is not None or source is None or values.across or values.apart:
+            return ""
+        name, kind = values.object.strip(), self.said_kind(values)
+        if root_of(source.kind) not in ("", root_of(kind)) or same_writing(name, source.object_name):
+            return ""
+        return name if self.names_a_thing(name, kind) else ""
+
+    def form_identified(self, image_id: str, values: Any, editing: Optional[Observation],
+                        source: Optional[Observation]) -> Optional[Identified]:
+        """
+        What is asked before a thing carried over is given an individual's name (form_identifies): is it that one, its
+        other records too (WHOLE), or is that one there now in its place? None, nothing: no name to lose and none taken
+        (it is that one), or two things seen on one image or with names of their own (it is another).
+        """
+        name = self.form_identifies(values, editing, source)
+        if not name:
+            return None
+        nameless = self.after_class(source.object_name, source.kind)
+        other = self.flow_by_name(name, self.said_kind(values))
+        with self.lock:
+            mine = [o for o in living(self.records) if o.object_id == source.object_id]
+        if other is None:
+            return None if nameless else Identified(source.object_name, name, len(mine), 0)
+        images = {o.image_id for o in mine} | {image_id}
+        if not nameless or other.object_id == source.object_id or any(o.image_id in images for o in other.observations):
+            return None
+        return Identified(source.object_name, other.name, len(mine), len(other.observations))
 
     def touches_rest(self, values: Any, editing: Optional[Observation], source: Optional[Observation]) -> bool:
         """
@@ -241,21 +321,27 @@ class SameThingPart:
         if values.across == WHOLE:
             return True
         name, kind = values.object.strip(), self.said_kind(values, editing)
-        if not name or name == known.object_name:
+        if not name or name == known.object_name or not self._renamed(name, kind, known):
             return False
         return not self._names_another(values, editing, kind) if editing is not None else self._carries_on(values, known, kind)
 
-    def rest_as(self, record: Observation, whole: bool) -> list[Observation]:
-        """The thing's other records as one of it says now: its name, and (`whole`) its kind, what each was read as kept."""
+    def rest_as(self, record: Observation, whole: bool, renamed: bool = True) -> list[Observation]:
+        """
+        The thing's other records as one of it says now: its name (`renamed`: it is another; each one's class's when that
+        was taken off), and (`whole`) its kind, what each was read as kept.
+        """
         with self.lock:
             rest = [o for o in self.records if o.object_id == record.object_id and o.id != record.id]
+        own = "" if self.after_class(record.object_name, record.kind) else record.object_name
         out = []
         for o in rest:
             changes: dict[str, Any] = {}
-            if o.object_name != record.object_name:
-                changes["object_name"] = record.object_name
-            if whole and root_of(o.kind) != root_of(record.kind):
-                changes.update(kind=record.kind, read_kind=o.read_kind or o.kind)
+            kind = record.kind if whole and root_of(o.kind) != root_of(record.kind) else o.kind
+            name = own or (self.default_name(kind) if renamed else self.thing_name(o.object_name, o.kind, kind))
+            if o.object_name != name:
+                changes["object_name"] = name
+            if kind != o.kind:
+                changes.update(kind=kind, read_kind=o.read_kind or o.kind)
             if changes:
                 out.append(replace(o, **changes, updated_at=record.updated_at))
         return self._settled(out)
@@ -265,17 +351,28 @@ class SameThingPart:
         After a record of a thing is saved: its new name (and 大分類, `whole`) on the thing's other records, read whole
         first. What to add to what is said ('' nothing changed). Not reviewed again (確認の流れ): as 名前の変更.
         """
-        if record.object_id != was.object_id or not (whole or record.object_name != was.object_name):
+        if record.object_id != was.object_id:
+            return self._made_one(record, was) if whole and record.image_id != was.image_id else ""
+        renamed = self._renamed(record.object_name, record.kind, was)
+        if not (whole or renamed):
             return ""
         if not self.read_whole([record.object_id]):
             return "ほかの記録は変更できず（取得に失敗）"
-        rows = self.rest_as(record, whole)
+        rows = self.rest_as(record, whole, renamed)
         if not rows:
             return ""
-        what = "種別と名前" if whole and record.object_name != was.object_name else "種別" if whole else "名前"
+        recast = any(root_of(o.kind) != root_of(was.kind) for o in rows)
+        what = "種別と名前" if recast and renamed else "種別" if recast else "名前"
         if self._save_records(rows, "") is None:
             return f"対象物のほかの記録 {len(rows)} 件の{what}は変更できず"
         return f"対象物のほかの記録 {len(rows)} 件の{what}も変更"
+
+    def _made_one(self, record: Observation, was: Observation) -> str:
+        """After a thing carried over was said to be another one recorded (form_identified): the two made one (merge)."""
+        said = self.status
+        done = self.merge(was.object_id, record.object_id)
+        told, self.status = self.status, said
+        return told if done else f"「{was.object_name}」の記録は「{record.object_name}」に統合できず（{told}）"
 
     # ---- once an image ---------------------------------------------------------------------------
 
