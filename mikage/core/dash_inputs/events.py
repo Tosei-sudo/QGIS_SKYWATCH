@@ -137,10 +137,19 @@ def one(client, s: EventSettings, event_id: str) -> Event:
 
 
 def save(ask: Ask, body: Any) -> dict[str, Any]:
-    """新しく作る（id なし）・直す（id あり）。body = {event: {id?, name, kind, status, start, end, note, rings?}, items?: [...]}。"""
+    """
+    新しく作る（id なし）・直す（id あり）。body = {event: {id?, name, kind, status, start, end, note, rings?}, items?: [...]}。
+    直すときは送られた項目だけ（ページは直した項目だけを送る）。ほかは今の表のまま（開いている間にほかの人が直したものを戻さない）。
+    """
     body = _body(body)
     s = _settings(ask)
     v = body.get("event") if isinstance(body.get("event"), dict) else {}
+    ask.user()
+    client = ask.client()
+    event_id = _text(v.get("id"), 100)
+    base = one(client, s, event_id) if event_id else None
+    if base is not None:
+        v = {**event_value(base), **v}
     name = _text(v.get("name"))
     if not name:
         raise InputError("名前を入力")
@@ -151,12 +160,8 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if start is not None and end is not None and end < start:
         raise InputError("終わりが始まりより前")
     rings = rings_of(v.get("rings"))
-    ask.user()
-    client = ask.client()
-    event_id = _text(v.get("id"), 100)
     values = dict(name=name, kind=_text(v.get("kind")), status=status, start=start, end=end, note=_text(v.get("note"), MAX_LONG))
-    if event_id:
-        base = one(client, s, event_id)
+    if base is not None:
         event = replace(base, **values, rings=base.rings if rings is None else (rings or None))
     else:
         new = new_event(name, **{k: x for k, x in values.items() if k != "name"}, rings=rings or None)
@@ -164,7 +169,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if status == CLOSED and event.end is None:
         event.end = ask.now
     try:
-        saved = save_event(client, s, event)
+        saved = save_event(client, s, event, original=base)
     except ValueError as error:  # a text longer than its column
         raise InputError(str(error)) from error
     items = items_of(ask, body.get("items"))
