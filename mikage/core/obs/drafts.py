@@ -148,7 +148,12 @@ class OutboxDrafts:
     """
 
     def __init__(self, work: Any):
-        self.work = work
+        self._work, self._path = work, work.path
+
+    @property
+    def work(self) -> Any:
+        """The work of the file in use as this was made (練習モード begun or ended meanwhile: OfflineWork.of)."""
+        return self._work.of(self._path)
 
     def all(self, store: str) -> list[Draft]:
         return [d for d in (draft_of(p.data) for p in self.work.pending(KIND, store)) if d is not None]

@@ -56,13 +56,18 @@ class _Waiting:
 
     def __init__(self, inner, work: OfflineWork):
         self.inner = inner
-        self.work = work
+        self._work, self._path = work, work.path
         self.label = inner.label
 
     def __getattr__(self, name: str) -> Any:
-        if name in ("inner", "clear"):
+        if name in ("inner", "clear", "_work", "_path"):
             raise AttributeError(name)
         return getattr(self.inner, name)
+
+    @property
+    def work(self) -> OfflineWork:
+        """The offline work of the file in use as the store was made (練習モード begun or ended meanwhile: OfflineWork.of)."""
+        return self._work.of(self._path)
 
     @property
     def url(self) -> str:
