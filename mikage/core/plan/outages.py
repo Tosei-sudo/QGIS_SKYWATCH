@@ -639,7 +639,7 @@ def save_outage(client: EsriClient, source, o: Outage, token: Optional[str] = No
         there = client.find(source.url, source.fields["id"], [o.id], token, out_fields=f"{info.object_id_field},{source.fields['id']}")
         if o.id in there and is_number(there[o.id].get(info.object_id_field)):
             return save_outage(client, source, dataclasses.replace(o, object_id=int(there[o.id][info.object_id_field])), token)
-        result = client.apply_edits(source.url, adds=[{"attributes": attributes}], token=token)
+        result = client.apply_edits(source.url, adds=[{"attributes": attributes}], token=token, key=source.fields["id"])
         r = (result.add_results or [{}])[0]
         if not r.get("success"):
             raise EsriError(code="E305", detail="追加: " + ((r.get("error") or {}).get("description") or ""))

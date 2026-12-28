@@ -251,7 +251,7 @@ def save_event(client: EsriClient, settings: EventSettings, event: Event, token:
         if event.id in there and is_number(there[event.id].get(info.object_id_field)):
             return save_event(client, settings, replace(event, oid=int(there[event.id][info.object_id_field])), token)
     if event.oid is None:
-        result = client.apply_edits(s.url, adds=[feature], token=token)
+        result = client.apply_edits(s.url, adds=[feature], token=token, key=f["id"])
         r = (result.add_results or [{}])[0]
         if not r.get("success"):
             raise EsriError(code="E305", detail="イベントの追加: " + ((r.get("error") or {}).get("description") or ""))

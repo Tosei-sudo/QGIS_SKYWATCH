@@ -254,7 +254,7 @@ def save_interest(client: EsriClient, settings: InterestSettings, item: Interest
         there = client.find(source.url, source.fields["id"], [item.id], token, out_fields=info.object_id_field + "," + source.fields["id"])
         if item.id in there and is_number(there[item.id].get(info.object_id_field)):
             return save_interest(client, settings, replace(item, oid=int(there[item.id][info.object_id_field])), user, token)
-        result = client.apply_edits(source.url, adds=[feature], token=token)
+        result = client.apply_edits(source.url, adds=[feature], token=token, key=source.fields["id"])
         r = (result.add_results or [{}])[0]
         if not r.get("success"):
             raise EsriError(code="E305", detail="追加: " + ((r.get("error") or {}).get("description") or ""))

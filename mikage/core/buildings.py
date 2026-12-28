@@ -1025,7 +1025,8 @@ def write_changes(client: EsriClient, s: BuildingSettings, changes: Sequence[Bui
         return ""
     try:
         layer = _layer(client, c, NEEDED_CHANGE, "建物の変更記録", token)
-        result = client.apply_edits(c.url, adds=[change_feature(x, c.fields, layer) for x in changes], token=token)
+        result = client.apply_edits(c.url, adds=[change_feature(x, c.fields, layer) for x in changes], token=token,
+                                    key=c.fields["id"])
     except EsriError as error:
         return f"変更記録を書けなかった: {error}"
     bad = [r for r in result.add_results if not r.get("success")]

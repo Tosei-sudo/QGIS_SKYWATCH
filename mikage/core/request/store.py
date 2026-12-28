@@ -614,7 +614,7 @@ def _save_online(client: EsriClient, store: RequestStoreConfig, token: Optional[
                "geometry": {"rings": esri_rings(req.rings), "spatialReference": {"wkid": 4326}}}
     try:
         if req.object_id is None:
-            result = client.apply_edits(store.url, adds=[feature], token=token)
+            result = client.apply_edits(store.url, adds=[feature], token=token, key=f["id"])
             r = (result.add_results or [{}])[0]
             if not r.get("success"):
                 raise EsriError(code="E305", detail=(r.get("error") or {}).get("description") or "")
@@ -764,7 +764,8 @@ def _send_requests(client: EsriClient, store: RequestStoreConfig, token: Optiona
 
         if ready:
             try:
-                result = client.apply_edits(store.url, adds=[x[1] for x in adds], updates=[x[1] for x in updates], token=token)
+                result = client.apply_edits(store.url, adds=[x[1] for x in adds], updates=[x[1] for x in updates], token=token,
+                                            key=f["id"])
             except EsriError as error:
                 unsure(ready)
                 if isinstance(error, UnreachableError) or down():

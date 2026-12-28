@@ -218,7 +218,6 @@ class ReportDialog(QDialog):
             "title": self.title_input, "kind": self.kind_select, "confidence": self.confidence_select,
             "map": self.map_check, "flows": self.flows_check, "areas": self.areas_check, "records": self.records_check,
         })
-        self.memory.restore()
         #: A shared store's records are asked of it for the period and class (never every record): for which options
         #: they were read, the options waiting to be asked for, and what to do once read.
         self._read_for: Optional[tuple] = None
@@ -228,6 +227,8 @@ class ReportDialog(QDialog):
         self._ask_timer.setSingleShot(True)
         self._ask_timer.setInterval(500)
         self._ask_timer.timeout.connect(self._ask)
+        # After those above: what is restored counts the records again (`count`).
+        self.memory.restore()
         if book.scoped and not self.start_check.isChecked() and not self.end_check.isChecked():
             # A shared store: from today, unless another period is chosen.
             self.start_check.setChecked(True)

@@ -323,7 +323,7 @@ def save_opening(client: EsriClient, settings: SightSettings, opening: Opening, 
         raise ValueError("開口部の上端が下端より上になし")
     feature = opening_feature(opening, s.fields, layer)
     if opening.oid is None:
-        r = _check(client.apply_edits(s.url, adds=[feature], token=token), "開口部", True)
+        r = _check(client.apply_edits(s.url, adds=[feature], token=token, key=s.fields["id"]), "開口部", True)
         return replace(opening, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
     _check(client.apply_edits(s.url, updates=[feature], token=token), "開口部", False)
     return opening
@@ -420,7 +420,7 @@ def save_target(client: EsriClient, settings: SightSettings, target: SightTarget
         raise ValueError("対象の名前なし")
     feature = target_feature(target, s.fields, layer)
     if target.oid is None:
-        r = _check(client.apply_edits(s.url, adds=[feature], token=token), "見通しの対象", True)
+        r = _check(client.apply_edits(s.url, adds=[feature], token=token, key=s.fields["id"]), "見通しの対象", True)
         return replace(target, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None, local=False)
     _check(client.apply_edits(s.url, updates=[feature], token=token), "見通しの対象", False)
     return target

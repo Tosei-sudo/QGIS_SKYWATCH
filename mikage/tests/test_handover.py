@@ -16,7 +16,7 @@ from mikage.core.obs.handover import (
 )
 from mikage.core.obs.model import Observation
 from mikage.core.request.model import ImagingRequest
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 T0 = 1_762_500_000_000  # 2025-11-07T07:20:00Z
 H = 3_600_000
@@ -325,6 +325,18 @@ def test_shared_take_by_one_person_at_the_same_moment_keeps_the_first():
     work.rows[:] = []
     x = take(client, src, "IMG1", "sato", T0)
     assert [r["attributes"]["ASSIGNEE"] for r in work.rows] == ["sato"] and x.oid == work.rows[0]["attributes"]["OBJECTID"]
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_a_take_qt_sent_again_leaves_one_row(shared):
+    """The connection ended before the answer (mikage/core/added_rows.py): one 担当, so that one 完了 ends it."""
+    fake, work, _, config = esri()
+    client, src = EsriClient(fake), config.assignments if shared else exclusive(config.assignments)
+    sent_again(fake, 3)
+    x = take(client, src, "IMG1", "sato", T0)
+    assert [r["attributes"]["OBJECTID"] for r in work.rows] == [x.oid]
+    update(client, src, with_status(x, "完了", T0 + H), x)
+    assert holders(client, src, "IMG1") == []
 
 
 # ---- 画像カタログの「分担」列 ----------------------------------------------------------------------

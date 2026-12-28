@@ -53,7 +53,7 @@ KERNEL = (
     # 通信の記録: every request counted by layer for the log (core.esri notes them; qgis_io.stall_watch writes the line).
     "core.request_stats",
     # 名前の紐付けを ID で: which row a team's (…) ID beside a name points at (core.esri puts the name read, and the ID written).
-    "core.name_links",
+    "core.name_links", "core.added_rows",
     # The servers' clocks: qgis_io.network notes each answer's Date (the 監査ログ and ログ分析 read the difference).
     "core.server_clock",
     # 同時に読む: independent reads at once (qgis_io.tasks hands each read's thread its task).

@@ -7,6 +7,7 @@ fake Esri store (answered in tasks).
 """
 import calendar
 import json
+import sys
 import time
 from datetime import datetime, timezone
 
@@ -1187,7 +1188,7 @@ def test_saves_csv_adds_layers_and_makes_a_report(plugin):
     assert pdf.stat().st_size > 1000
 
 
-def test_saves_and_reads_an_esri_store_in_tasks(plugin, tmp_path):
+def test_saves_and_reads_an_esri_store_in_tasks(plugin, tmp_path, monkeypatch):
     p, iface, dock, layers, _ = plugin
     fake = FakeEsri()
     layer = fake.add_layer(URL, FakeLayer({n: TYPES.get(n, "esriFieldTypeString") for n in FIELDS}))
@@ -1207,6 +1208,15 @@ def test_saves_and_reads_an_esri_store_in_tasks(plugin, tmp_path):
     assert wait_for(lambda: len(layer.rows) == 1)
     assert wait_for(lambda: dock.status.text() == "共有の対象物を記録")
     assert layer.rows[0]["attributes"]["OBSERVER"] == "田中"
+    # The report opened again, its last inputs restored: counted while the store is asked, with no error in its slots.
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda kind, value, tb: errors.append(value))
+    first = ReportDialog(dock, dock.book, dock.canvas, dock)
+    first.kind_select.setCurrentIndex(1)
+    first.memory.save()
+    again = ReportDialog(dock, dock.book, dock.canvas, dock)
+    assert again.kind_select.currentText() == first.kind_select.currentText() == "船舶"
+    assert again.count_label.text() == "観測記録を取得中…" and not errors
     # The classification read again in a task too.
     dock.reload_taxonomy()
     assert wait_for(lambda: dock.status.text().endswith("件を取得"))
