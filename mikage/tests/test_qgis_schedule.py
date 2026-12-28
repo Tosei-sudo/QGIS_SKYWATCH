@@ -216,6 +216,37 @@ B_SCHEMA = {
 }
 
 
+def test_the_reason_typed_stays_when_the_answer_is_refused(plugin):
+    """Typed once: what the server refused is answered again with it (cleared once saved)."""
+    p, iface, fake, history, tmp_path = plugin
+    written(history, jst_day(time.time() * 1000).isoformat())
+    dock = p.api.schedule
+    dock.show()
+    assert wait_for(lambda: dock._loaded and not dock.busy), dock.status.text()
+    server = fake.answer
+
+    def refuse(url, form):
+        if url == f"{HISTORY}/applyEdits":
+            return {"error": {"code": 500, "message": "いっぱい"}}
+        return server(url, form)
+
+    def adopt():
+        dock.table.selectRow(next(i for i, r in enumerate(dock.shown) if r.name == "東京湾"))
+        dock.adopt_button.click()
+
+    fake.answer = refuse
+    dock.reason.setText("電話で確認")
+    adopt()
+    assert wait_for(lambda: not dock.busy and "採用 0 件を記録" in dock.status.text()), dock.status.text()
+    assert dock.reason.text() == "電話で確認"
+    fake.answer = server
+    adopt()
+    assert wait_for(lambda: not dock.busy and "採用 1 件を記録" in dock.status.text()), dock.status.text()
+    assert dock.reason.text() == ""
+    assert "電話で確認" in [r["attributes"].get("ADOPTION_REASON") for r in history.rows]
+    dock.close_all()
+
+
 def test_a_json_file_read_by_the_systems_schema(plugin):
     p, iface, fake, history, tmp_path = plugin
     today = jst_day(time.time() * 1000)
