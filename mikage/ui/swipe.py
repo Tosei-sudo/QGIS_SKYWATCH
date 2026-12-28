@@ -17,6 +17,7 @@ from typing import Optional
 
 from qgis.core import QgsLayerTreeGroup, QgsMapLayer, QgsMapRendererParallelJob, QgsMapSettings
 from qgis.gui import QgsMapCanvas, QgsMapCanvasItem, QgsMapTool
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QImage, QPen
 
@@ -188,6 +189,10 @@ class SwipeCompare(QObject):
         view = iface.layerTreeView() if hasattr(iface, "layerTreeView") else None
         if view is not None:
             view.currentLayerChanged.connect(self._current_changed)
+        #: The layer panel's current node: a group chosen after another group (the active layer none both times) sends no currentLayerChanged.
+        self._selection = view.selectionModel() if view is not None else None
+        if self._selection is not None:
+            self._selection.currentChanged.connect(self._current_changed)
 
     # What is swiped.
 
@@ -200,11 +205,15 @@ class SwipeCompare(QObject):
         return self.iface.activeLayer()
 
     def swiped_layers(self) -> list[QgsMapLayer]:
+        if self.target is not None and sip.isdeleted(self.target):
+            self.target = None  # the group or the layer swiped was removed
         if isinstance(self.target, QgsLayerTreeGroup):
             return [n.layer() for n in self.target.findLayers() if n.layer() is not None]
         return [self.target] if isinstance(self.target, QgsMapLayer) else []
 
     def target_name(self) -> str:
+        if self.target is None or sip.isdeleted(self.target):
+            return ""
         if isinstance(self.target, QgsLayerTreeGroup):
             return self.target.name()
         return self.target.name() if isinstance(self.target, QgsMapLayer) else ""
@@ -307,9 +316,10 @@ class SwipeCompare(QObject):
             except (TypeError, RuntimeError):
                 pass
         view = self.iface.layerTreeView() if hasattr(self.iface, "layerTreeView") else None
-        if view is not None:
+        selection = self._selection if self._selection is not None and not sip.isdeleted(self._selection) else None
+        for source in ([view.currentLayerChanged] if view is not None else []) + ([selection.currentChanged] if selection is not None else []):
             try:
-                view.currentLayerChanged.disconnect(self._current_changed)
+                source.disconnect(self._current_changed)
             except (TypeError, RuntimeError):
                 pass
         self.canvas.scene().removeItem(self.overlay)
