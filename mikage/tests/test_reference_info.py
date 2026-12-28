@@ -4,6 +4,8 @@ the info point layer (saved, listed by period, ids, named areas and
 footprint), the link table (one row per pair), who may delete, and the infos
 an image is shown (within `days`, in its footprint or about a named area it shows).
 """
+from dataclasses import replace
+
 import pytest
 
 from mikage.core.config import parse_config
@@ -80,6 +82,20 @@ def test_infos_are_saved_listed_by_period_and_edited(monkeypatch):
     assert len(infos.rows) == 3 and load_infos(client, s, ids=[got.id])[0].note == "再送"
     with pytest.raises(ValueError):
         save_info(client, s, info("  ", NOW))
+
+
+def test_what_someone_else_changed_of_an_info_meanwhile_stays():
+    client, s, infos, _links = setup()
+    save_info(client, s, info("クレーン設置", NOW, 139.7, 35.6))
+    [mine] = load_infos(client, s)
+    [theirs] = load_infos(client, s)
+    save_info(client, s, replace(theirs, summary="2 基", lon=139.8), original=theirs)
+    save_info(client, s, replace(mine, title="〇〇港でクレーン設置"), original=mine)
+    [now] = load_infos(client, s)
+    assert (now.title, now.summary, now.lon, now.lat) == ("〇〇港でクレーン設置", "2 基", 139.8, 35.6)
+    infos.lengths["TITLE"] = 10
+    with pytest.raises(ValueError, match="題名は 10 文字以内で入力（今は 20 文字）"):
+        save_info(client, s, replace(now, title="あ" * 20), original=now)
 
 
 def test_a_layer_without_its_attributes_is_refused():

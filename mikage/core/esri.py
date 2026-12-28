@@ -707,6 +707,22 @@ def fit_value(value: Any, field_type: Optional[str]) -> Any:
     return value
 
 
+def changed_only(feature: dict[str, Any], was: dict[str, Any], oid_field: str) -> dict[str, Any]:
+    """
+    A feature to update with only what differs from `was` (the same thing as it was read into the form, written the
+    same way): what someone else changed of it since stays. {} when nothing differs.
+    """
+    before = was.get("attributes") or {}
+    kept = {k: v for k, v in (feature.get("attributes") or {}).items() if k != oid_field and (k not in before or before[k] != v)}
+    out: dict[str, Any] = {"attributes": kept}
+    if "geometry" in feature and feature["geometry"] != was.get("geometry"):
+        out["geometry"] = feature["geometry"]
+    if not kept and "geometry" not in out:
+        return {}
+    kept[oid_field] = feature["attributes"][oid_field]
+    return out
+
+
 def too_long(values: dict[str, tuple[str, Any]], lengths: dict[str, int]) -> str:
     """
     What to say of the texts typed longer than their columns ((label, value) by attribute name), "" when all fit:

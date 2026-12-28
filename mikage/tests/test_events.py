@@ -1,4 +1,6 @@
 """Events (イベント): the settings, the event layer and the link table (many to many), export."""
+from dataclasses import replace
+
 from mikage.core import edit_stamp
 from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient, EsriError
@@ -69,6 +71,37 @@ def test_events_are_saved_closed_reopened_and_deleted_with_their_links(monkeypat
     add_links(client, s, [quake.id], [LinkItem("image", "IMG1", "IMG1 WV03", 1_700_100_000_000, "https://cat")])
     assert delete_event(client, s, quake) == 1
     assert [r["attributes"]["EVENT_NAME"] for r in events.rows] == ["豪雨"] and links.rows == []
+
+
+def test_what_someone_else_changed_meanwhile_stays():
+    """Two at once (ありえない操作の検証 2026-12-28): 「終了」 or an edit on a list read before does not take back the other's changes."""
+    client, s, events, _links = setup()
+    ring = [[140.0, 37.0], [140.0, 38.0], [141.0, 38.0], [141.0, 37.0], [140.0, 37.0]]
+    save_event(client, s, new_event("地震", start=1_700_000_000_000, rings=[ring]))
+    [mine] = load_events(client, s)
+    [theirs] = load_events(client, s)
+    other = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]
+    save_event(client, s, replace(theirs, note="津波注意報", rings=[other]), original=theirs)
+    set_status(client, s, mine, CLOSED, now=1_700_500_000_000)
+    [now] = load_events(client, s)
+    assert (now.status, now.end, now.note, now.rings) == (CLOSED, 1_700_500_000_000, "津波注意報", [other])
+    save_event(client, s, replace(mine, name="〇〇沖地震"), original=mine)
+    [now] = load_events(client, s)
+    assert (now.name, now.status, now.note, now.rings) == ("〇〇沖地震", CLOSED, "津波注意報", [other])
+    # Nothing changed: nothing written. The area taken away: written so.
+    before = dict(events.rows[0]["attributes"])
+    save_event(client, s, mine, original=mine)
+    assert events.rows[0]["attributes"] == before
+    save_event(client, s, replace(mine, rings=None), original=mine)
+    assert not load_events(client, s)[0].rings and load_events(client, s)[0].note == "津波注意報"
+
+
+def test_a_text_longer_than_its_column_is_said_not_cut():
+    client, s, events, _links = setup()
+    events.lengths["EVENT_NAME"] = 255
+    with pytest.raises(ValueError, match="名前は 255 文字以内で入力（今は 300 文字）"):
+        save_event(client, s, new_event("あ" * 300))
+    assert events.rows == []
 
 
 def test_items_link_many_to_many_once_each():

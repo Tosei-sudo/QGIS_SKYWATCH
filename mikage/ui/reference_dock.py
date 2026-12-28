@@ -1022,7 +1022,8 @@ class ReferenceDock(PluginDock):
     # ---- infos ---------------------------------------------------------------------------------
 
     def _open_form(self, info: Optional[ReferenceInfo], link: Sequence[LinkTarget] = (),
-                   then: Optional[Callable[[], None]] = None, problem: str = "") -> Optional[ReferenceForm]:
+                   then: Optional[Callable[[], None]] = None, problem: str = "",
+                   original: Optional[ReferenceInfo] = None) -> Optional[ReferenceForm]:
         """
         An info's form (None: a new one). 「保存」 closes it at once and the info is saved behind (a slow server,
         tsudo 2026-11-28), then linked to `link`. Not saved: the form opens again as it was typed, why told
@@ -1042,6 +1043,8 @@ class ReferenceDock(PluginDock):
             form.setWindowTitle(self.tr("新しい参考情報"))
         if problem:
             form.problem.setText(problem)
+        # Of an info there already only what was changed in the form is saved (as the form showed it first).
+        first = original if original is not None else form.value() if info is not None and info.oid is not None else None
 
         def saver(value: ReferenceInfo, done, _failed) -> None:
             def saved(x: ReferenceInfo) -> None:
@@ -1049,7 +1052,7 @@ class ReferenceDock(PluginDock):
                     self.link([x.id], list(link), then)
 
             done()
-            self.save(value, saved, lambda m: self._open_form(value, link, then, self.tr("保存に失敗: {m}").format(m=m)))
+            self.save(value, saved, lambda m: self._open_form(value, link, then, self.tr("保存に失敗: {m}").format(m=m), first), first)
 
         form.saver = saver
         form.finished.connect(lambda _r: (delete_later(form), setattr(self, "_form", None) if self._form is form else None))
@@ -1070,10 +1073,11 @@ class ReferenceDock(PluginDock):
         return self._open_form(x)
 
     def save(self, info: ReferenceInfo, then: Optional[Callable[[ReferenceInfo], None]] = None,
-             failed: Optional[Callable[[str], None]] = None) -> None:
+             failed: Optional[Callable[[str], None]] = None, original: Optional[ReferenceInfo] = None) -> None:
         """
         Saves the info (in a task): listed now as 送信中 and chosen; once saved, only it is put in the list (the
-        infos are not read again, unless the period had to widen to hold it). Not saved: the list as it was.
+        infos are not read again, unless the period had to widen to hold it). Not saved: the list as it was. With
+        `original` only what differs from it is written (what someone else changed meanwhile stays).
         """
         s = self.settings
         client = self.context.esri()
@@ -1119,7 +1123,7 @@ class ReferenceDock(PluginDock):
             if failed is not None:
                 failed(message)
 
-        self._start(self.tr("参考情報の保存"), lambda _t: save_info(client, s, info, token), done, fail)
+        self._start(self.tr("参考情報の保存"), lambda _t: save_info(client, s, info, token, original), done, fail)
 
     def _put(self, info_id: str, info: Optional[ReferenceInfo]) -> None:
         """One info put in the list as it is now (None: taken out), as are those listed on their own."""
