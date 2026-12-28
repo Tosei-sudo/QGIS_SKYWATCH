@@ -14,6 +14,7 @@ from typing import Callable, Optional, Sequence
 
 from qgis.PyQt.QtCore import QObject, pyqtSignal
 
+from ..core.errors import code_of
 from ..core.organizations import (
     OrgBook, OrgLink, OrgSettings, Organization, delete_links, delete_org, load_book, org_sort_key, save_links, save_org,
 )
@@ -123,8 +124,9 @@ class OrgLedger(QObject):
 
     # ---- writing -------------------------------------------------------------------------------
 
-    def save_org(self, o: Organization, done: Callable[[Organization], None], failed: Callable[[str], None]) -> None:
-        """Adds or updates an organisation; the book changed in place once saved."""
+    def save_org(self, o: Organization, done: Callable[[Organization], None], failed: Callable[[str], None],
+                 original: Optional[Organization] = None) -> None:
+        """Adds or updates an organisation (with `original`, only what differs from it); the book changed in place once saved."""
         s = self.settings
         if s is None:
             failed(self.status_text())
@@ -139,7 +141,7 @@ class OrgLedger(QObject):
             self.changed.emit()
             done(saved)
 
-        self._start("組織の保存", lambda _t: save_org(client, s, o), finished, failed)
+        self._start("組織の保存", lambda _t: save_org(client, s, o, original=original), finished, failed)
 
     def delete_org(self, o: Organization, done: Callable[[], None], failed: Callable[[str], None]) -> None:
         s = self.settings
@@ -156,7 +158,12 @@ class OrgLedger(QObject):
             self.changed.emit()
             done()
 
-        self._start("組織の削除", lambda _t: delete_org(client, s, o), finished, failed)
+        def refused(message: str) -> None:
+            failed(message)
+            if code_of(message) in ("E301", "E305"):  # used or deleted by someone since: shown as it is now, the reason after it
+                self.load(lambda: failed(message))
+
+        self._start("組織の削除", lambda _t: delete_org(client, s, o), finished, refused)
 
     def save_links(self, links: Sequence[OrgLink], done: Callable[[list], None], failed: Callable[[str], None]) -> None:
         """Adds the new links and updates the others (dates, kind, note); the book changed in place once saved."""

@@ -36,6 +36,8 @@ class FakeLayer:
         self.next = 1
         #: The layer's name, said when set.
         self.name: Optional[str] = None
+        #: The text fields' lengths by name (said in the layer's information).
+        self.lengths: dict[str, int] = {}
         #: More of the layer's information (editingInfo, editFieldsInfo…).
         self.extra: dict[str, Any] = {}
         #: A multipatch answered as ArcGIS does: `binaryPatches` with a multipatchOption, else the flat footprint.
@@ -48,7 +50,7 @@ class FakeLayer:
             "geometryType": self.geometry,
             "maxRecordCount": self.max_record_count,
             "advancedQueryCapabilities": {"supportsPagination": self.pagination},
-            "fields": [{"name": n, "type": t} for n, t in self.types.items()],
+            "fields": [{"name": n, "type": t, **({"length": self.lengths[n]} if n in self.lengths else {})} for n, t in self.types.items()],
             **({"name": self.name} if self.name else {}),
             **self.extra,
         }

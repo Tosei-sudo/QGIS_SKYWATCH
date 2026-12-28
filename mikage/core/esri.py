@@ -483,6 +483,13 @@ class EsriClient:
                     out[str(a[field]).strip()] = a
         return out
 
+    def count(self, url: str, where: str, token: Optional[str] = None) -> int:
+        """How many features match now (`returnCountOnly`); EsriError when the answer has no count."""
+        n = self.ask(f"{url}/query", {"where": where, "returnCountOnly": "true"}, token).get("count")
+        if not is_number(n):
+            raise EsriError(code="E104", detail="returnCountOnly: count なし")
+        return int(n)
+
     def apply_edits(
         self,
         url: str,
@@ -657,6 +664,16 @@ def fit_value(value: Any, field_type: Optional[str]) -> Any:
     if field_type == "esriFieldTypeString" and is_number(value) and value > 1e11:
         return iso_text(value)
     return value
+
+
+def too_long(values: dict[str, tuple[str, Any]], lengths: dict[str, int]) -> str:
+    """
+    What to say of the texts typed longer than their columns ((label, value) by attribute name), "" when all fit:
+    said before saving, never cut without a word (a name of 300 letters was kept as its first 255, the screen
+    still showing all of it).
+    """
+    return "・".join(f"{label}は {lengths[name]} 文字以内で入力（今は {len(v)} 文字）" for name, (label, v) in values.items()
+                    if isinstance(v, str) and lengths.get(name) and len(v) > lengths[name])
 
 
 _NUMBER_TYPES = {"esriFieldTypeDouble", "esriFieldTypeSingle", "esriFieldTypeInteger", "esriFieldTypeSmallInteger", "esriFieldTypeBigInteger"}

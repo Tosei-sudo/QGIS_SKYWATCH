@@ -60,6 +60,8 @@ class OrganizationsDock(PluginDock):
         #: The organisation in the form: its id, "" a new one (under `_new_parent`), None none (a hint). Kept while the tree
         #: is drawn again (a search, a filter, the ledger read again), so what is typed there stays.
         self._form_id: Optional[str] = None
+        #: Counts the organisations put in the form: whether it still shows the one being saved when the answer comes.
+        self._form_turn = 0
         self._new_parent = ""
         self._tasks: list = []
 
@@ -330,6 +332,7 @@ class OrganizationsDock(PluginDock):
     def _show_form(self, o: Optional[Organization], parent_id: str = "", new: bool = False) -> None:
         """`o` in the form; None: a new one with `new` (under `parent_id`), else none (the hint, nothing to type in)."""
         ready = self.ledger.book is not None
+        self._form_turn += 1
         self._form_id = o.id if o is not None else ("" if new else None)
         self._new_parent = parent_id if o is None and new else ""
         none = self._form_id is None
@@ -393,22 +396,35 @@ class OrganizationsDock(PluginDock):
         if problems:
             self.say_form("・".join(problems))
             return
-        value = self.form.value()
+        value, turn = self.form.value(), self._form_turn
         self.save_button.setEnabled(False)
         self.say_form(self.tr("保存中…"))
 
         def done(saved: Organization) -> None:
-            self.save_button.setEnabled(True)
+            self.save_button.setEnabled(self._form_id is not None)
+            said = self.tr("「{n}」を保存").format(n=saved.name)
+            if turn != self._form_turn:  # another one opened meanwhile: it stays, with what is typed there
+                self.say(said)
+                return
+            typed = self.form.value()
             self._want = saved.id
+            # (A new one is that one now: saved again, it is updated.)
+            self._form_id, self.form.original = saved.id, saved
             self.render()
-            self._show_form(saved)  # what was saved (the same one is not drawn again by render)
-            self.say_form(self.tr("「{n}」を保存").format(n=saved.name))
+            if typed == value:
+                self._show_form(saved)  # what was saved (the same one is not drawn again by render)
+            else:  # typed on while it was saved: kept
+                said += self.tr("（そのあとの入力は未保存）")
+            self.say_form(said)
 
         def failed(message: str) -> None:
-            self.save_button.setEnabled(True)
+            self.save_button.setEnabled(self._form_id is not None)
+            if turn != self._form_turn:
+                self.say(self.tr("「{n}」の保存に失敗: {m}").format(n=value.name, m=message))
+                return
             self.say_form(message)
 
-        self.ledger.save_org(value, done, failed)
+        self.ledger.save_org(value, done, failed, self.form.original)
 
     def delete(self, confirm: bool = True) -> None:
         o, book = self.chosen(), self.ledger.book
@@ -417,11 +433,11 @@ class OrganizationsDock(PluginDock):
         problems = delete_problems(o, book)
         if problems:
             if o.active and (not confirm or ask_no(self, self.tr("組織の削除"), self.tr(
-                    "「{n}」は{why}のため削除不可。「有効」を外して今はない組織にする？").format(n=o.name, why="・".join(problems)),
+                    "「{n}」は{why}ため削除不可。「有効」を外して今はない組織にする？").format(n=o.name, why="・".join(problems)),
                     self.tr("有効を外す"))):
-                self.ledger.save_org(_inactive(o), lambda _s: self.say(self.tr("「{n}」の「有効」を解除").format(n=o.name)), self.say)
+                self.ledger.save_org(_inactive(o), lambda _s: self.say(self.tr("「{n}」の「有効」を解除").format(n=o.name)), self.say, o)
             else:
-                self.say(self.tr("「{n}」は{why}のため削除不可").format(n=o.name, why="・".join(problems)))
+                self.say(self.tr("「{n}」は{why}ため削除不可").format(n=o.name, why="・".join(problems)))
             return
         if confirm and not ask_no(self, self.tr("組織の削除"), self.tr("「{n}」を台帳から消す？").format(n=o.name), self.tr("削除")):
             return

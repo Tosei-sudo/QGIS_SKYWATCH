@@ -5,6 +5,8 @@ organisations, the links with their dates, a record's organisation at its
 image's time (its own, else its thing's, else its known individual's), the
 individuals' 所属 text matched to organisations, and the reads and writes.
 """
+from dataclasses import replace
+
 import pytest
 
 from mikage.core.config import parse_config
@@ -153,9 +155,76 @@ def test_organisations_are_saved_read_and_deleted(monkeypatch):
     assert [r["attributes"]["ORG_ID"] for r in orgs.rows] == ["ORG-NAVY"]
 
 
+def test_only_what_was_changed_here_is_written():
+    """2026-12-28: a note saved from a form read in the morning put back the English name someone had changed since."""
+    client, s, orgs, _links = setup()
+    read = save_org(client, s, Organization("ORG-G1", "第1支援群", name_en="1st Group", kind="軍"))
+    orgs.rows[0]["attributes"].update({"ORG_NAME_EN": "1st Support Group", "SORT_ORDER": 3})
+    saved = save_org(client, s, replace(read, note="メモ"), original=read)
+    a = orgs.rows[0]["attributes"]
+    assert (a["NOTE"], a["ORG_NAME_EN"], a["SORT_ORDER"], a["ORG_NAME"]) == ("メモ", "1st Support Group", 3, "第1支援群")
+    # One emptied here is emptied; nothing changed: nothing sent.
+    save_org(client, s, replace(saved, kind=""), original=saved)
+    assert orgs.rows[0]["attributes"]["ORG_KIND"] is None
+    asked = len(client.transport.asked)
+    save_org(client, s, saved, original=saved)
+    assert not any(url.endswith("/applyEdits") for url, _form in client.transport.asked[asked:])
+
+
+def test_a_text_longer_than_its_column_is_said_not_cut():
+    client, s, orgs, links = setup()
+    orgs.lengths = {"ORG_NAME": 255, "COUNTRY_CODE": 8}
+    links.lengths = {"NOTE": 10, "ITEM_LABEL": 4}
+    with pytest.raises(ValueError) as e:
+        save_org(client, s, Organization("ORG-G1", "名" * 300, country="JAPANLAND"))
+    assert str(e.value) == "名前は 255 文字以内で入力（今は 300 文字）・国は 8 文字以内で入力（今は 9 文字）" and orgs.rows == []
+    save_org(client, s, Organization("ORG-G1", "名" * 255, country="JP"))
+    with pytest.raises(ValueError):
+        save_links(client, s, [OrgLink("ORG-G1", MEMBER, "M1", note="長いメモ" * 5)])
+    # The item's name kept beside its id is the plugin's own copy: cut.
+    save_links(client, s, [OrgLink("ORG-G1", MEMBER, "M1", label="長い名前の個体")])
+    assert [r["attributes"]["ITEM_LABEL"] for r in links.rows] == ["長い名前"]
+
+
+def test_one_in_use_on_the_server_is_not_deleted():
+    """2026-12-28: a link and an organisation under it, added by others since the ledger was read, were left pointing at nothing."""
+    client, s, orgs, links = setup()
+    g1 = save_org(client, s, Organization("ORG-G1", "第1支援群"))
+    links.add({"LINK_ID": "L1", "ORG_ID": "ORG-G1", "ITEM_TYPE": MEMBER, "ITEM_ID": "M1"})
+    orgs.add({"ORG_ID": "ORG-D11", "ORG_NAME": "第11隊", "PARENT_ID": "ORG-G1"})
+    with pytest.raises(EsriError) as e:
+        delete_org(client, s, g1)
+    assert e.value.code == "E301" and e.value.message == "「第1支援群」は紐付けが 1 件ある・下に 1 組織あるため削除不可（ほかの人が追加）"
+    assert len(orgs.rows) == 2
+    links.rows.clear()
+    orgs.rows[1]["attributes"]["PARENT_ID"] = None
+    delete_org(client, s, g1)
+    assert [r["attributes"]["ORG_ID"] for r in orgs.rows] == ["ORG-D11"]
+
+
+def test_nothing_points_at_an_organisation_deleted_meanwhile():
+    client, s, orgs, links = setup()
+    for call in (lambda: save_links(client, s, [OrgLink("ORG-GONE", MEMBER, "M1")]),
+                 lambda: save_org(client, s, Organization("ORG-NEW", "新しい", parent="ORG-GONE"))):
+        with pytest.raises(EsriError) as e:
+            call()
+        assert e.value.code == "E302" and "ORG-GONE" in str(e.value)
+    assert orgs.rows == [] and links.rows == []
+
+
+def test_a_link_saved_again_after_a_lost_answer_is_not_added_twice():
+    client, s, _orgs, links = setup()
+    save_org(client, s, Organization("ORG-G1", "第1支援群"))
+    x = OrgLink("ORG-G1", MEMBER, "M1", kind="所属", id="LINK-1")
+    save_links(client, s, [x])
+    again = save_links(client, s, [replace(x, kind="関連")])
+    assert len(links.rows) == 1 and links.rows[0]["attributes"]["LINK_KIND"] == "関連" and again[0].oid == 1
+
+
 def test_links_are_saved_updated_and_taken_away(monkeypatch):
     monkeypatch.setenv("USERNAME", "佐藤")
     client, s, _orgs, table = setup()
+    save_org(client, s, Organization("ORG-G1", "第1支援群"))
     saved = save_links(client, s, [OrgLink("ORG-G1", MEMBER, "M1", label="△△", kind="所属", start=NOW),
                                    OrgLink("ORG-G1", NAMED_AREA, "NA-000102", label="横須賀本港", kind="拠点")])
     assert [x.oid for x in saved] == [1, 2] and all(x.id for x in saved) and saved[0].created_by == "佐藤"

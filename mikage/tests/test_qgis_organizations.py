@@ -196,6 +196,69 @@ def test_the_dock_keeps_what_is_typed_and_says_what_it_shows(plugin):
     assert dock.form_status.isVisibleTo(dock) and dock.form_status.text() == "名前が必要"
 
 
+def test_what_is_typed_while_another_is_saved_stays(plugin, monkeypatch):
+    """2026-12-28: on a slow server the answer put the saved organisation back in the form, the one opened meanwhile gone."""
+    p, fake, _iface = plugin
+    dock = org_dock(p, "ORG-SAMPLE02")
+    ledger, waiting = p.org_ledger, []
+    save = ledger.save_org
+    monkeypatch.setattr(ledger, "save_org", lambda *a, **k: waiting.append((a, k)))
+
+    def answer():
+        a, k = waiting.pop()
+        got = []
+        save(a[0], lambda o: (a[1](o), got.append(o)), a[2], *a[3:], **k)
+        assert wait_for(lambda: got)
+
+    dock.form.note.setPlainText("保存する")
+    dock.save()
+    dock.show_org("ORG-SAMPLE03")
+    dock.form.name.setText("第2支援群（入力の途中）")
+    answer()
+    assert dock._form_id == "ORG-SAMPLE03" and dock.form.name.text() == "第2支援群（入力の途中）"
+    assert dock.chosen().id == "ORG-SAMPLE03" and dock.save_button.isEnabled()
+    assert dock.status.text() == "「第1支援群」を保存"
+    # Typed on in the same one: kept, and saved against what was saved.
+    dock.save()
+    dock.form.note.setPlainText("保存中に入力")
+    answer()
+    assert dock.form.note.toPlainText() == "保存中に入力" and dock.form.edited()
+    assert dock.form_status.text() == "「第2支援群（入力の途中）」を保存（そのあとの入力は未保存）"
+    # A new one typed on while it was added: saved again, it is the same one.
+    dock.create()
+    dock.form.name.setText("新しい隊")
+    dock.save()
+    dock.form.name.setText("新しい隊（改）")
+    answer()
+    dock.save()
+    answer()
+    rows = fake.layers[ORGS].rows
+    assert len(rows) == 5 and rows[-1]["attributes"]["ORG_NAME"] == "新しい隊（改）" and dock.form_box.title() == "組織「新しい隊（改）」"
+
+
+def test_an_order_not_a_number_is_said_and_a_large_one_kept(plugin):
+    p, fake, _iface = plugin
+    fake.layers[ORGS].rows[1]["attributes"]["SORT_ORDER"] = 1234567
+    dock = org_dock(p, "ORG-SAMPLE02")
+    assert dock.form.order.text() == "1234567" and not dock.form.edited()
+    for wrong in ("一番上", "nan", "1e999"):
+        dock.form.order.setText(wrong)
+        dock.save()
+        assert dock.form_status.text() == "表示順は数で指定"
+    assert fake.layers[ORGS].rows[1]["attributes"]["SORT_ORDER"] == 1234567
+
+
+def test_one_used_by_someone_since_is_not_deleted_and_the_tree_read_again(plugin):
+    p, fake, _iface = plugin
+    fake.layers[ORGS].add({"ORG_ID": "ORG-FREE", "ORG_NAME": "第3支援群", "ACTIVE": 1})
+    dock = org_dock(p, "ORG-FREE")
+    fake.layers[ORGS].add({"ORG_ID": "ORG-NEW", "ORG_NAME": "第21隊", "PARENT_ID": "ORG-FREE", "ACTIVE": 1})
+    dock.delete(confirm=False)
+    assert wait_for(lambda: "  第21隊" in names(dock.tree))
+    assert dock.status.text().startswith("「第3支援群」は下に 1 組織あるため削除不可（ほかの人が追加）")
+    assert len(fake.layers[ORGS].rows) == 6 and fake.layers[ORGS].rows[4]["attributes"]["ACTIVE"] == 1
+
+
 def test_one_with_links_is_made_inactive_not_deleted(plugin):
     p, fake, _iface = plugin
     dock = org_dock(p, "ORG-SAMPLE04")
