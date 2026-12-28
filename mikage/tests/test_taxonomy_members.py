@@ -228,6 +228,23 @@ class TestEsriTableOfIndividuals:
         assert find(store.load(), IZUMO) == Taxon(IZUMO, members=["いずも"])
         assert classes.rows[0]["attributes"]["MEMBERS"] == "いずも"
 
+    def test_two_people_on_one_individual_and_on_one_that_goes(self):
+        """2026-12-28: an individual's note put back the photos someone else had given it; one deleted since stopped every save."""
+        _fake, classes, table, store = esri()
+        classes.add({"PATH": "船舶 > いずも型", "MEMBERS": "いずも,かが,いせ", "SORT_ORDER": 0})
+        for i, name in enumerate(("いずも", "かが", "いせ")):
+            table.add({"MEMBER_ID": f"m{i}", "CLASS_PATH": "船舶 > いずも型", "MEMBER_NAME": name, "SORT_ORDER": i})
+        taxa = store.load()
+        row = table.rows[1]["attributes"]
+        row["PHOTOS"] = "a.jpg"  # by someone else, and いせ deleted
+        table.rows.pop()
+        store.save(update_member(taxa, IZUMO, "かが", note="改修後"))
+        assert (row["NOTE"], row["PHOTOS"]) == ("改修後", "a.jpg")
+        taxa = update_member(taxa, IZUMO, "かが", note="改修後")
+        with pytest.raises(EsriError) as said:
+            store.save(update_member(taxa, IZUMO, "いせ", note="退役"))
+        assert said.value.code == "E302" and "いせ" in str(said.value) and len(store.gone) == 1
+
     def test_says_which_attribute_the_table_of_individuals_lacks(self):
         fake = FakeEsri()
         fake.add_layer(CLASSES, FakeLayer({"PATH": "esriFieldTypeString"}, ""))

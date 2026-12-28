@@ -321,6 +321,26 @@ class TestEsri:
         # いずも has no row yet: its id is made at each read, not one to keep.
         assert izumo.member_id == ""
 
+    def test_a_class_deleted_by_someone_else_leaves_the_list_and_stops_no_save(self, tmp_path):
+        """2026-12-28: every class added after it was refused (E305), though its row went in, and was not shown."""
+        fake = FakeEsri()
+        obs_layer(fake)
+        layer, _members, taxonomy = taxonomy_store(fake)
+        for i, path in enumerate(("船舶", "航空機", "車両")):
+            layer.add({"PATH": path, "SORT_ORDER": i})
+        book = self._book(fake, tmp_path, taxonomy)
+        layer.rows = [r for r in layer.rows if r["attributes"]["PATH"] != "航空機"]
+        layer.add({"PATH": "建物", "SORT_ORDER": 3})
+        assert book.update_class(["車両"], before=["船舶"]) == ["車両"]
+        assert "「航空機」を一覧から除外" in book.status
+        assert [kind_of(t.path) for t in book.kept_taxonomy()] == ["車両", "船舶", "建物"]
+        # The class someone deleted changed here: said why, and the list as it is now.
+        layer.rows = [r for r in layer.rows if r["attributes"]["PATH"] != "建物"]
+        assert book.update_class(["建物"], members=["本館"]) is None
+        assert "「建物」はほかの人が削除済み［E302］" in book.status
+        assert [kind_of(t.path) for t in book.kept_taxonomy()] == ["車両", "船舶"]
+        assert book.add_class(["自分の分類"]) and book.status == "分類「自分の分類」を追加"
+
     def test_shared_records_with_a_classification_kept_on_this_computer_get_no_ids(self, tmp_path):
         fake = FakeEsri()
         layer = obs_layer(fake)
