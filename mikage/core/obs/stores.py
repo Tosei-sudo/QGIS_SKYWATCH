@@ -773,7 +773,8 @@ class EsriReviewStore:
                 adds.append((r, {"attributes": attributes}))
         if not adds and not updates:
             return
-        result = self.client.apply_edits(self.config.url, [x[1] for x in adds], [x[1] for x in updates], token=self.token)
+        result = self.client.apply_edits(self.config.url, [x[1] for x in adds], [x[1] for x in updates], token=self.token,
+                                         key=self.config.fields["id"])
         failed = []
         for (r, _feature), answer in zip(adds, result.add_results):
             if answer.get("success") and is_number(answer.get("objectId")):
@@ -1252,7 +1253,7 @@ class EsriObservationStore:
             updates = [o for o in batch if o.id in self.oids]
             added, changed = ([self._feature_of(o, types, oid) for o in rows] for rows in (adds, updates))
             try:
-                result = self.client.apply_edits(self.config.url, added, changed, token=self.token)
+                result = self.client.apply_edits(self.config.url, added, changed, token=self.token, key=self.config.fields["id"])
             except EsriError:
                 for o in batch:
                     self.pending[o.id] = o.updated_at
@@ -1479,7 +1480,7 @@ class EsriAreaStore:
         adds = [a for a in areas if a.id not in self.oids]
         updates = [a for a in areas if a.id in self.oids]
         result = self.client.apply_edits(self.config.url, [self._feature_of(a, types, oid) for a in adds],
-                                         [self._feature_of(a, types, oid) for a in updates], token=self.token)
+                                         [self._feature_of(a, types, oid) for a in updates], token=self.token, key=self.config.fields["id"])
         failed = []
         for a, r in zip(adds, result.add_results):
             if r.get("success") and is_number(r.get("objectId")):

@@ -402,3 +402,25 @@ class FakeEsri:
         delete_results = [{"objectId": i, "success": any(r["attributes"][layer.oid] == i for r in layer.rows)} for i in deletes]
         layer.rows = [r for r in layer.rows if r["attributes"][layer.oid] not in deletes]
         return {"addResults": add_results, "updateResults": update_results, "deleteResults": delete_results}
+
+
+def sent_again(fake: FakeEsri, times: int = 2, lost: bool = False) -> None:
+    """
+    The next `applyEdits` reaches the server `times` times, as Qt sends a POST again whose connection ended before the
+    answer: the last answer is the one told (`lost`: none is).
+    """
+    real = fake.answer
+    left = [times]
+
+    def answer(url, form):
+        value = real(url, form)
+        if url.endswith("/applyEdits") and left[0] > 0:
+            while left[0] > 1:
+                left[0] -= 1
+                value = real(url, form)
+            left[0] = 0
+            if lost:
+                raise EsriError("応答なし（タイムアウト）")
+        return value
+
+    fake.answer = answer

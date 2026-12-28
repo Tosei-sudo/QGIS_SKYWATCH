@@ -352,7 +352,7 @@ def save_info(client: EsriClient, settings: ReferenceSettings, info: ReferenceIn
         there = client.find(s.url, s.fields["id"], [info.id], token, out_fields=layer.object_id_field + "," + s.fields["id"])
         if info.id in there and is_number(there[info.id].get(layer.object_id_field)):
             return save_info(client, settings, replace(info, oid=int(there[info.id][layer.object_id_field])), token)
-        result = client.apply_edits(s.url, adds=[feature], token=token)
+        result = client.apply_edits(s.url, adds=[feature], token=token, key=s.fields["id"])
         r = (result.add_results or [{}])[0]
         if not r.get("success"):
             raise EsriError(code="E305", detail="参考情報の追加: " + ((r.get("error") or {}).get("description") or ""))

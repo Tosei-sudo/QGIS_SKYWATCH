@@ -696,7 +696,7 @@ def save_links(client: EsriClient, settings: OrgSettings, links: Sequence[OrgLin
             attributes[info.object_id_field] = x.oid
             updates.append({"attributes": attributes})
             update_at.append(i)
-    result = client.apply_edits(s.url, adds=adds, updates=updates, token=token)
+    result = client.apply_edits(s.url, adds=adds, updates=updates, token=token, key=s.fields["id"])
     failures = []
     for i, r in zip(add_at, result.add_results):
         if r.get("success"):

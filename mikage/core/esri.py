@@ -19,6 +19,7 @@ from typing import Any, Callable, Iterable, Optional, Protocol
 from urllib.parse import urlencode
 
 from . import analysis_cache, audit, edit_stamp, errors, json_pieces, name_links, request_stats, time_zone
+from .added_rows import AddedRows
 from .errors import Coded
 from .util import iso_text, is_number
 
@@ -123,6 +124,8 @@ class LayerInfos:
         self.fresh = fresh
         self._kept: dict[str, tuple[float, dict[str, Any]]] = {}
         self._lock = threading.Lock()
+        #: The rows added by the clients that share this (core/added_rows.py).
+        self.added = AddedRows()
 
     def get(self, url: str, default: Any = None, within: Optional[float] = None) -> Any:
         """The layer's information when kept (and asked within `within` seconds, when given), else `default`."""
@@ -169,6 +172,8 @@ class EsriClient:
         self.renew = renew
         #: The layers' information asked so far (`layers`: kept across clients, LayerInfos).
         self._layers: "dict[str, dict[str, Any]] | LayerInfos" = layers if layers is not None else {}
+        #: The rows just added, so that one added twice is seen when read (`apply_edits`' `key`).
+        self.added = layers.added if isinstance(layers, LayerInfos) else AddedRows()
 
     def ask(self, url: str, params: Optional[dict[str, str]] = None, token: Optional[str] = None) -> dict[str, Any]:
         """
@@ -343,7 +348,23 @@ class EsriClient:
         More than `limit` features is an error (TooManyError: never a silent
         cut, which would drop the newest rows), unless `cut` (the first
         `limit` are wanted, e.g. a user-set maximum).
+
+        A row added here that the server has twice (its add sent again by
+        Qt, core/added_rows.py) is one, and the other is deleted.
         """
+        rows = self._query_all(url, where, token, out_fields, geometry, extra, page, limit, cancelled, cut)
+        if url not in self.added:
+            return rows
+        rows, twice = self.added.split(url, rows, self.layer(url, token).object_id_field)
+        if twice:
+            try:
+                self.delete_features(url, twice, token)
+            except EsriError:
+                pass  # Best done: the next read finds it again.
+        return rows
+
+    def _query_all(self, url: str, where: str, token: Optional[str], out_fields: str, geometry: bool, extra: Optional[dict[str, str]],
+                   page: int, limit: int, cancelled: Optional[Callable[[], bool]], cut: bool) -> list[dict[str, Any]]:
         info = self.layer(url, token)
         params = {"where": where or "1=1", "outFields": out_fields, "returnGeometry": "true" if geometry else "false", **(extra or {})}
         if geometry:
@@ -386,6 +407,12 @@ class EsriClient:
                 # The last page went past the limit (a page larger than what was left).
                 raise too_many()
             return out[:limit]
+        return self._pages_by_ids(url, params, extra, size, limit, cut, token, cancelled, too_many)
+
+    def _pages_by_ids(self, url: str, params: dict[str, str], extra: Optional[dict[str, str]], size: int, limit: int, cut: bool,
+                      token: Optional[str], cancelled: Optional[Callable[[], bool]], too_many) -> list[dict[str, Any]]:
+        """A layer that does not page: the object ids first, then the features by them."""
+        out: list[dict[str, Any]] = []
         ids_json = self.ask(f"{url}/query", {"where": params["where"], "returnIdsOnly": "true", **(extra or {})}, token)
         ids = sorted(i for i in ids_json.get("objectIds") or [] if is_number(i))
         if len(ids) > limit:
@@ -498,6 +525,7 @@ class EsriClient:
         deletes: Iterable[int] = (),
         token: Optional[str] = None,
         stamp: bool = True,
+        key: Optional[str] = None,
     ) -> "EditResults":
         """
         Adds, updates and deletes features (`rollbackOnFailure=false`, so
@@ -508,6 +536,9 @@ class EsriClient:
         unless `stamp` is false (an update that is nobody's edit: the
         attribute rules of records run again, core/area_rules.py), and the ID
         of each name that points at another table's row (core/name_links.py).
+        `key`: the attribute of the adds' own ID, one MIKAGE made (never a
+        typed one): a row the server added twice is then one again at the
+        next read (core/added_rows.py).
         """
         adds, updates, deletes = list(adds), list(updates), list(deletes)
         if (adds or updates) and name_links.links_at(url):
@@ -530,11 +561,20 @@ class EsriClient:
                 params["updates"] = json.dumps(part_updates, ensure_ascii=False)
             if part_deletes:
                 params["deletes"] = ",".join(str(int(d)) for d in part_deletes)
-            value = self.ask(f"{url}/applyEdits", params, token)
+            try:
+                value = self.ask(f"{url}/applyEdits", params, token)
+            except EsriError:
+                if key and part_adds:
+                    self.added.note(url, key, part_adds, None)
+                raise
+            if key and part_adds:
+                self.added.note(url, key, part_adds, value.get("addResults") or [])
+            if part_deletes:
+                self.added.forget(url, part_deletes)
             if rounds == 1:
                 return EditResults(value)
-            for key in merged:
-                merged[key] += value.get(key) or []
+            for name in merged:
+                merged[name] += value.get(name) or []
         return EditResults(merged)
 
     def delete_features(self, url: str, object_ids: Iterable[int], token: Optional[str] = None) -> list[dict[str, Any]]:
@@ -543,6 +583,7 @@ class EsriClient:
         out: list[dict[str, Any]] = []
         for start in range(0, max(1, len(ids)), DELETE_BATCH):
             value = self.ask(f"{url}/deleteFeatures", {"objectIds": ",".join(ids[start:start + DELETE_BATCH])}, token)
+            self.added.forget(url, ids[start:start + DELETE_BATCH])
             out += value.get("deleteResults") or []
         return out
 

@@ -36,7 +36,7 @@ from mikage.core.obs.taxonomy import (
     SpecField, Taxon, TaxonomyTableConfig, class_by_name, find, flatten, kind_of, nest, photos_at, place_taxon, specs_at,
     update_taxon,
 )
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 
 def day(d: int) -> int:
@@ -698,6 +698,27 @@ class TestEsriSavesTwiceAndTogether:
         assert len(layer.rows) == 1
         store.save([replace(a, note="もう一度")])
         assert len(layer.rows) == 1 and layer.rows[0]["attributes"]["NOTE"] == "もう一度"
+
+    @pytest.mark.parametrize("lost", [False, True])
+    def test_an_add_qt_sent_again_is_one_record_and_stays_deleted(self, lost):
+        """The connection ended before the answer: the server holds the record three times, one of them known here."""
+        fake, layer = esri_layer(ALL, DATES)
+        store = EsriObservationStore(observation_store_of({"url": URL}, [], 0), EsriClient(fake))
+        theirs = EsriObservationStore(observation_store_of({"url": URL}, [], 0), EsriClient(fake))
+        store.save([obs(id="other")])
+        a = obs(id="again")
+        store.expect_new(["again"])
+        sent_again(fake, 3, lost)
+        if lost:
+            with pytest.raises(EsriError):
+                store.save([a])
+        else:
+            store.save([a])
+        assert len(layer.rows) == 4
+        # Deleted before any read: the others do not bring it back.
+        store.remove([a])
+        assert [r["attributes"]["DELETED_AT"] is not None for r in layer.rows if r["attributes"]["OBS_ID"] == "again"] == [True]
+        assert {o.id for o in theirs.load() if o.deleted_at is None} == {"other"}
 
     def test_a_record_changed_by_someone_else_is_not_overwritten(self):
         """#74: the 更新日時 read is checked before an update."""

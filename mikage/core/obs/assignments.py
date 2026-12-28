@@ -260,15 +260,18 @@ def take(client: EsriClient, source: EsriSource, image_id: str, user: str, now: 
     if not r.get("success"):
         raise EsriError(code="E305", detail="担当の開始: " + ((r.get("error") or {}).get("description") or ""))
     mine = replace(mine, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
+    rows = holders(client, source, image_id, token)
+    # Taken twice at the same moment (two PCs of the same person), or the add sent again by Qt with its answer lost
+    # (core/added_rows.py): the person's first row is kept.
+    own = [x for x in rows if same_person(x.assignee, user)]
+    twice = [x.oid for x in own[1:] if x.oid is not None]
+    if twice and mine.oid is not None:
+        client.delete_features(source.url, twice, token)
+        rows = [x for x in rows if x.oid not in twice]
+        mine = own[0]
     if shared:
-        # Taken twice at the same moment (two PCs of the same person): the first row is kept.
-        own = [x for x in holders(client, source, image_id, token) if same_person(x.assignee, user)]
-        if own and own[0].oid != mine.oid and mine.oid is not None:
-            client.delete_features(source.url, [mine.oid], token)
-            return own[0]
         return mine
     # Someone else may have taken it between the check and the add: the first row keeps it.
-    rows = holders(client, source, image_id, token)
     first = rows[0] if rows else mine
     if first.oid != mine.oid and not same_person(first.assignee, user):
         if mine.oid is not None:

@@ -1,9 +1,9 @@
 """The Esri client against the fake server: paging, ids, edits, tokens."""
 import pytest
 
-from mikage.core.esri import EsriClient, EsriError, InvalidTokenError, fit_value, point_geometry
+from mikage.core.esri import EsriClient, EsriError, InvalidTokenError, LayerInfos, fit_value, point_geometry
 
-from .fake_esri import FakeEsri, FakeLayer
+from .fake_esri import FakeEsri, FakeLayer, sent_again
 
 URL = "https://gis.example/arcgis/rest/services/Obs/FeatureServer/0"
 
@@ -127,8 +127,6 @@ def test_values_fit_their_fields():
 
 def test_layer_information_is_kept_across_clients():
     """2026-11-18: a client per task asked the layer's information before each read (two requests a read)."""
-    from mikage.core.esri import LayerInfos
-
     fake, _ = server(3)
     now = [0.0]
     infos = LayerInfos(seconds=600, clock=lambda: now[0])
@@ -161,8 +159,6 @@ def test_layer_information_is_kept_across_clients():
 
 
 def test_a_field_just_added_or_a_refused_request_asks_the_layer_again():
-    from mikage.core.esri import LayerInfos
-
     fake, layer = server(1)
     infos = LayerInfos()
 
@@ -182,3 +178,37 @@ def test_a_field_just_added_or_a_refused_request_asks_the_layer_again():
         client.query_all(URL, where="NO_SUCH_FIELD = 1")
     client.layer(URL)
     assert info_asks() == 3
+
+
+def test_a_row_added_twice_by_one_save_is_one_when_read():
+    """Qt sends a POST again whose connection ended before the answer (core/added_rows.py)."""
+    fake = FakeEsri()
+    layer = fake.add_layer(URL, FakeLayer({"ROW_ID": "esriFieldTypeString", "NAME": "esriFieldTypeString"}))
+    layer.add({"ROW_ID": "old", "NAME": "ほかの人の行"})
+    layer.add({"ROW_ID": "old", "NAME": "ほかの人の行"})
+    infos = LayerInfos()
+    sent_again(fake)
+    EsriClient(fake, layers=infos).apply_edits(URL, adds=[{"attributes": {"ROW_ID": i, "NAME": i}} for i in ("a", "b")], key="ROW_ID")
+    assert [r["attributes"]["ROW_ID"] for r in layer.rows] == ["old", "old", "a", "b", "a", "b"]
+    # The next client of the same plugin: one of each added here, the others deleted; nobody else's row is touched.
+    client = EsriClient(fake, layers=infos)
+    assert [r["attributes"]["ROW_ID"] for r in client.query_all(URL)] == ["old", "old", "a", "b"]
+    assert [r["attributes"]["OBJECTID"] for r in layer.rows] == [1, 2, 5, 6]
+    before = len(fake.asked)
+    client.query_all(URL)
+    assert len(fake.asked) == before + 1
+    # Deleted and added again under its ID (元に戻す): not a second one.
+    client.delete_features(URL, [5])
+    layer.add({"ROW_ID": "a", "NAME": "戻した"})
+    assert [r["attributes"]["NAME"] for r in client.query_all(URL)] == ["ほかの人の行", "ほかの人の行", "b", "戻した"]
+
+
+def test_a_second_row_the_server_does_not_let_go_is_left_out():
+    fake = FakeEsri()
+    layer = fake.add_layer(URL, FakeLayer({"ROW_ID": "esriFieldTypeString"}))
+    client = EsriClient(fake)
+    sent_again(fake)
+    client.apply_edits(URL, adds=[{"attributes": {"ROW_ID": "a"}}], key="ROW_ID")
+    real = fake.answer
+    fake.answer = lambda url, form: {"error": {"code": 400, "message": "not supported"}} if url.endswith("deleteFeatures") else real(url, form)
+    assert [r["attributes"]["OBJECTID"] for r in client.query_all(URL)] == [2] and len(layer.rows) == 2

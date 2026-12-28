@@ -343,7 +343,7 @@ def save_list(client: EsriClient, sources: ListSources, lst: AreaIdList, token: 
         there = client.find(source.url, source.fields["id"], [lst.id], token, out_fields=info.object_id_field + "," + source.fields["id"])
         if lst.id in there and is_number(there[lst.id].get(info.object_id_field)):
             return save_list(client, sources, replace(lst, oid=int(there[lst.id][info.object_id_field])), token)
-        r = _result(client.apply_edits(source.url, adds=[{"attributes": attributes}], token=token).add_results, "追加")
+        r = _result(client.apply_edits(source.url, adds=[{"attributes": attributes}], token=token, key=source.fields["id"]).add_results, "追加")
         saved = replace(lst, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None, updated_at=edit_stamp.now_ms(),
                         updated_by=edit_stamp.user_name())
         if lst.ids:

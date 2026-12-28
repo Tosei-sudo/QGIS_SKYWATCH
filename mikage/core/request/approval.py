@@ -335,7 +335,7 @@ def add_records(client: EsriClient, store: RequestStoreConfig, token: Optional[s
                       f["group"]: r.group[:255] or None, f["action"]: r.action, f["actor"]: r.actor[:255] or None,
                       f["at"]: r.at, f["note"]: r.note[:NOTE_MAX] or None, f["changes"]: changes}
         adds.append({"attributes": _only(attributes, names)})
-    result = client.apply_edits(store.approvals, adds=adds, token=token)
+    result = client.apply_edits(store.approvals, adds=adds, token=token, key=f["id"])
     done = sum(1 for r in result.add_results if r.get("success"))
     if done < len(adds):
         raise EsriError(f"{len(adds) - done} 件は保存不可", code="E305")
