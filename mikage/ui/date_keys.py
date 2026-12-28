@@ -22,10 +22,9 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import datetime
 from typing import Optional
 
-from qgis.PyQt.QtCore import QDate, QDateTime, QEvent, QObject, Qt, QTime
+from qgis.PyQt.QtCore import QDateTime, QEvent, QObject, Qt
 from qgis.PyQt.QtGui import QGuiApplication, QKeySequence
 from qgis.PyQt.QtWidgets import QDateTimeEdit, QWidget
 
@@ -51,10 +50,11 @@ def pasted(text: str, now: QDateTime, shows_time: bool) -> Optional[QDateTime]:
     ms = parse_time(plain)
     if ms is None:
         return None
-    d = datetime.fromtimestamp(ms / 1000)
+    # The clock as written: the text says no zone, and the PC's, which it was read in, is only taken off again.
+    written = QDateTime.fromMSecsSinceEpoch(ms)
     # Digits after the day: a time is written too.
     timed = shows_time and len(re.findall(r"\d", re.sub(r"^\d{4}\D?\d{1,2}\D?\d{1,2}", "", plain, count=1))) > 0
-    return QDateTime(QDate(d.year, d.month, d.day), QTime(d.hour, d.minute, d.second) if timed else now.time())
+    return QDateTime(written.date(), written.time() if timed else now.time())
 
 
 class DateKeys(QObject):
