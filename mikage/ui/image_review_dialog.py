@@ -482,8 +482,24 @@ class ImageReviewDialog(QDialog):
 
     # ---- saving ------------------------------------------------------------------------------------
 
+    def _as_put(self, i: int, row: _Row) -> bool:
+        """Whether a row is as the window opened with it (what is saved, or the 不可範囲's suggestion): nothing of it chosen here."""
+        s = row.saved
+        rating, reasons, visible = (s.rating, s.reasons, s.visible) if s is not None else row.draft
+        chosen = {a.text() for a in self.table.cellWidget(i, REASONS).menu().actions() if a.isChecked()}
+        return (self.rating_of(i), self.visible_of(i), chosen, self.table.cellWidget(i, NOTE).text().strip()) == (
+            rating, visible_step(visible), set(reasons), s.note.strip() if s is not None else "")
+
+    def suggestions(self) -> list[str]:
+        """The keys of the rows whose rating is still the 不可範囲's suggestion (not confirmed, nothing changed)."""
+        return [row.key for i, row in enumerate(self.rows)
+                if row.saved is None and self.table.cellWidget(i, RATING).drafted and self._as_put(i, row)]
+
     def wanted(self) -> tuple[list[ImageReview], list[str]]:
-        """The rows rated (to write) and the keys put back to empty (to delete)."""
+        """
+        The rows rated (to write) and the keys put back to empty (to delete). A saved row left as it was is neither:
+        someone else may have rated it again since.
+        """
         image = self.image
         out, cleared = [], []
         for i, row in enumerate(self.rows):
@@ -491,6 +507,8 @@ class ImageReviewDialog(QDialog):
             if not rating:
                 if row.saved is not None:
                     cleared.append(row.key)
+                continue
+            if row.saved is not None and self._as_put(i, row):
                 continue
             visible = self.visible_of(i)
             menu = self.table.cellWidget(i, REASONS).menu()
@@ -509,7 +527,7 @@ class ImageReviewDialog(QDialog):
         source, image = self.source, self.image
         if source is None or self.task is not None:
             return
-        wanted, cleared = self.wanted()
+        (wanted, cleared), suggested = self.wanted(), self.suggestions()
         client, token, user = self.context.esri(), None, edit_stamp.user_name()
         self.save_button.setEnabled(False)
         self.status.setText(self.tr("保存中…"))
@@ -538,7 +556,8 @@ class ImageReviewDialog(QDialog):
             back(self.tr("保存に失敗: {m}").format(m=message))
 
         self.task = run_task(self.tr("画像の評価の保存"),
-                             lambda _t: save_reviews(client, source, image.id, wanted, cleared, token, user=user), done, failed)
+                             lambda _t: save_reviews(client, source, image.id, wanted, cleared, token, user=user, suggested=suggested),
+                             done, failed)
         self.hide()
         self._unlight()
         self.sending.emit()

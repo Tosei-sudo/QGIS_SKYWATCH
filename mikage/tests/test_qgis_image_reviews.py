@@ -131,6 +131,28 @@ def test_saved_one_row_per_named_area_and_written_over(plugin):
     assert bar.label.text().startswith("評価: ")
 
 
+def test_what_another_person_rated_while_the_window_was_open_stays(plugin):
+    # 2026-12-28: every rated row was written again, so 「保存」 put the other person's rows back.
+    p, iface, dock, tmp_path = plugin
+    fake, reviews = _setup(p, tmp_path)
+    bar, dialog = _open(dock)
+    dialog.set_rating(dialog.row_of("東京湾"), BAD)
+    dialog.set_rating(dialog.row_of("横須賀港"), BAD)
+    dialog.save()
+    assert wait_for(lambda: bar.dialog is None and len(reviews.rows) == 2)
+    _bar, dialog = _open(dock)
+    assert dialog.wanted() == ([], [])
+    theirs = next(r["attributes"] for r in reviews.rows if r["attributes"]["NAMED_AREA_NAME"] == "横須賀港")
+    theirs.update(RATING=GOOD, NOTE="雲が切れた", REVIEWED_BY="鈴木")
+    dialog.table.cellWidget(dialog.row_of("東京湾"), 4).setText("ほぼ雲")
+    assert [r.area_name for r in dialog.wanted()[0]] == ["東京湾"]
+    dialog.save()
+    assert wait_for(lambda: bar.dialog is None)
+    rows = {r["attributes"]["NAMED_AREA_NAME"]: r["attributes"] for r in reviews.rows}
+    assert rows["東京湾"]["NOTE"] == "ほぼ雲" and (rows["横須賀港"]["RATING"], rows["横須賀港"]["REVIEWED_BY"]) == (GOOD, "鈴木")
+    assert bar.label.text() == "評価: 可 1・不可 1"
+
+
 def _choose(dialog, i, column, text):
     """The person's input: one rating button click, or the 可視率 pull-down's activation."""
     if column == 1:
@@ -369,6 +391,12 @@ def test_first_ratings_come_from_the_unseen_areas(plugin):
     assert dialog.rating_of(0) == PART and dialog.visible_of(0) is not None and 0 <= dialog.visible_of(0) <= 90
     assert dialog.rating_of(dialog.row_of("東京湾")) in (PART, "")
     assert "不可範囲から" in dialog.status.text() and "案" in dialog.table.cellWidget(i, 1).toolTip()
+    # Written on 「保存」, but not over what someone else rated since: until confirmed, or anything of the row chosen.
+    key = dialog.rows[i].key
+    assert key in dialog.suggestions() and "" in dialog.suggestions() and key in [r.key for r in dialog.wanted()[0]]
+    dialog.table.cellWidget(i, 4).setText("全面")
+    _choose(dialog, 0, 1, PART)
+    assert key not in dialog.suggestions() and "" not in dialog.suggestions()
     dialog.reject()
 
 

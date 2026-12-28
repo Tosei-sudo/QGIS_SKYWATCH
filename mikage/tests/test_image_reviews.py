@@ -102,6 +102,17 @@ def test_a_note_longer_than_its_column_is_said_not_cut():
     assert layer.rows == []
 
 
+def test_a_suggestion_does_not_write_over_what_someone_else_saved():
+    client, source, layer = setup()
+    save_reviews(client, source, "IMG-1", [ImageReview("IMG-1", GOOD, area_name="呉港")], now=T, user="suzuki")
+    mine = [ImageReview("IMG-1", BAD, area_name="呉港"), ImageReview("IMG-1", PART)]
+    saved = save_reviews(client, source, "IMG-1", mine, now=T, user="c", suggested=[r.key for r in mine])
+    assert (saved.added, saved.updated) == (1, 0) and {r.label: r.rating for r in saved.rows} == {WHOLE: PART, "呉港": GOOD}
+    # Confirmed: the last rating stands, as ever.
+    saved = save_reviews(client, source, "IMG-1", mine[:1], now=T, user="c")
+    assert saved.updated == 1 and {r.label: r.rating for r in saved.rows} == {WHOLE: PART, "呉港": BAD}
+
+
 def test_two_rows_of_one_key_become_one():
     client, source, layer = setup()
     for who in ("a", "b"):

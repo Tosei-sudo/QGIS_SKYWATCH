@@ -300,15 +300,22 @@ def _check_lengths(wanted: Sequence[ImageReview], fields: dict[str, str], length
             raise ValueError(f"{w.label}の{problem}")
 
 
+def _to_write(wanted: Sequence[ImageReview], taken: set) -> list[ImageReview]:
+    """The rows with a rating, but those of the keys in `taken` (only suggested here, saved by someone else meanwhile)."""
+    return [w for w in wanted if rating_of(w.rating) and w.key not in taken]
+
+
 def save_reviews(client: EsriClient, source: EsriSource, image_id: str, wanted: Sequence[ImageReview], cleared: Iterable[str] = (),
-                 token: Optional[str] = None, now: Optional[int] = None, user: str = "") -> Saved:
+                 token: Optional[str] = None, now: Optional[int] = None, user: str = "", suggested: Iterable[str] = ()) -> Saved:
     """
     Writes an image's ratings: each of `wanted` over the row of the same
     image and named area (whoever made it), else as a new row; the rows of
     the keys in `cleared` (a rating put back to empty) deleted. Two rows of
     one key (two people at the same moment) are one again afterwards: the
     first kept, written with the last rating. A メモ or 理由 longer than
-    its column: a ValueError, not cut without a word.
+    its column: a ValueError, not cut without a word. The keys in
+    `suggested` (a first rating nobody confirmed) do not write over a row
+    someone else has saved since.
     """
     info = _types(client, source, token, refresh=True)
     f = source.fields
@@ -323,9 +330,7 @@ def save_reviews(client: EsriClient, source: EsriSource, image_id: str, wanted: 
     for r in before:
         by_key.setdefault(r.key, []).append(r)
     adds, updates, deletes = [], [], []
-    for w in wanted:
-        if not rating_of(w.rating):
-            continue
+    for w in _to_write(wanted, set(suggested) & set(by_key)):
         have = sorted(by_key.get(w.key, []), key=lambda r: r.oid or 0)
         row = replace(w, image_id=image_id, reviewed_by=user, reviewed_at=now, id=have[0].id if have and have[0].id else (w.id or new_id(now)))
         feature: dict[str, Any] = {"attributes": attributes_of(row, f, types, lengths)}
