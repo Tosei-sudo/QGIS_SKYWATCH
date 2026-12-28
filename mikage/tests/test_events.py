@@ -8,7 +8,7 @@ from mikage.core.events import (
     CLOSED, OPEN, LinkItem, add_links, counts, delete_event, events_of_item, export_csv, load_events, load_links, matches,
     new_event, remove_links, save_event, set_link_note, set_status, summary_text,
 )
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 import pytest
 
@@ -124,6 +124,31 @@ def test_items_link_many_to_many_once_each():
     assert len(load_links(client, s)) == 4
     with pytest.raises(ValueError):
         add_links(client, s, [a.id], [LinkItem("alert", "X")])
+
+
+def test_a_link_twice_in_the_table_is_one_link_and_goes_as_one():
+    """Two people at once, or the same edit sent again when the connection broke (ありえない操作の検証 2026-12-28)."""
+    client, s, _events, links = setup()
+    a = save_event(client, s, new_event("地震A"))
+    sent_again(client.transport, 3)
+    add_links(client, s, [a.id], [LinkItem("image", "IMG1", "IMG1", 1, "cat"), LinkItem("image", "IMG2")])
+    assert len(links.rows) == 6
+    got = load_links(client, s)
+    assert [x.item_id for x in got] == ["IMG1", "IMG2"] and counts(got)[a.id]["image"] == 2
+    assert set_link_note(client, s, got[:1], "確認用") == 1 and load_links(client, s)[0].note == "確認用"
+    assert remove_links(client, s, got[:1]) == 1
+    assert [x.item_id for x in load_links(client, s)] == ["IMG2"] and len(links.rows) == 3
+
+
+def test_nothing_is_put_in_an_event_someone_deleted():
+    client, s, _events, links = setup()
+    a, b = save_event(client, s, new_event("地震A")), save_event(client, s, new_event("地震B"))
+    delete_event(client, s, a)
+    with pytest.raises(EsriError, match="イベントはほかの人が削除済み"):
+        add_links(client, s, [a.id], [LinkItem("image", "IMG1")])
+    with pytest.raises(EsriError, match="イベント 1 件はほかの人が削除済み"):
+        add_links(client, s, [a.id, b.id], [LinkItem("image", "IMG1")])
+    assert links.rows == []
 
 
 def test_a_missing_attribute_is_said():

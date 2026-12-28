@@ -13,7 +13,10 @@ from typing import Any, Callable, Optional, Sequence
 from qgis.PyQt.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QWidget
 
 from ...core import time_display
-from ...core.obs.api import SAID, SPLIT, WHOLE, FormValues, Identified, ObjectFlow, Observation, ThingAcross, kind_of, large_class, same_writing, unseen_label
+from ...core.obs.api import (
+    SAID, SPLIT, WHOLE, FormValues, Identified, ObjectFlow, Observation, ThingAcross, get_distance, kind_of, km_text, large_class, same_writing,
+    unseen_label,
+)
 from ..docks import ask_no, ask_which, plain_label
 from .common import button
 from .part import Part
@@ -22,6 +25,8 @@ from .part import Part
 OVER, SECOND = "over", "second"
 #: The answers of the question about a name another thing has (名前の変更).
 MERGE, APART = "merge", "apart"
+#: From how far (m) on 「今の記録を更新」 says that the record moves (nearer: the same thing clicked at another spot of it).
+MOVED = 50.0
 
 
 class OneThingPart(Part):
@@ -244,11 +249,17 @@ class OneThingPart(Part):
         lines = [self.tr("「{n}」はこの画像に記録済み（{w}）").format(n=twin.object_name, w=what), ""]
         choices = []
         if new:
-            lines.append(self.tr("今の記録を更新: 新しい記録は作らず、記録済みの 1 件をこの入力で更新"))
+            lines.append(self.tr("今の記録を更新: 新しい記録は作らず、記録済みの 1 件をこの入力で更新") + self._moved(twin))
             choices.append((OVER, self.tr("今の記録を更新")))
         lines.append(self.tr("2 件目として記録: 同じ対象物の記録が 1 画像に 2 件になる（点検の注意に出る）"))
         choices.append((SECOND, self.tr("2 件目として記録")))
         return ask_which(self.dock, self.tr("記録済みの対象物"), "\n".join(lines), choices, self._back_text())
+
+    def _moved(self, twin: Observation) -> str:
+        """How far the record there goes to where the form is ('' about the same place): said before it is taken elsewhere."""
+        at = self.dock.form_part.pending
+        away = get_distance((twin.lon, twin.lat), at[:2]) if at is not None else 0
+        return self.tr("（場所も約 {d} 先のここへ移る）").format(d=km_text(away)) if away >= MOVED else ""
 
     def _back_text(self) -> str:
         """The button that changes nothing: back to the form, when it is open."""

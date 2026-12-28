@@ -39,6 +39,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from . import classification, edit_stamp
 from .esri import EsriClient, EsriError, changed_only, fit_value, quote, too_long
+from .events import need_there, one_each, rows_of
 from .setting import setting
 from .shapes import esri_rings
 from .sources import EsriSource, esri_source_of
@@ -132,6 +133,8 @@ class ReferenceLink:
     oid: Optional[int] = None
     linked_by: str = ""
     linked_at: Optional[int] = None
+    #: The object ids of the same link's other rows (core/events.py EventLink).
+    twins: tuple[int, ...] = ()
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -452,12 +455,14 @@ def load_links(client: EsriClient, settings: ReferenceSettings, info_ids: Option
             )
             if link.info_id and link.item_id and link.type in ITEM_TYPES:
                 out.setdefault((link.oid, *link.key), link)
-    return sorted(out.values(), key=lambda x: (x.linked_at or 0, x.oid or 0))
+    return one_each(sorted(out.values(), key=lambda x: (x.linked_at or 0, x.oid or 0)))
 
 
 def add_links(client: EsriClient, settings: ReferenceSettings, info_ids: Sequence[str], items: Sequence[LinkTarget],
               token: Optional[str] = None) -> tuple[int, int]:
     """Links the infos to the items; (added, already there). The same info and item twice stays one row."""
+    if settings.links is not None:
+        need_there(client, settings.layer, info_ids, "参考情報", token)
     return add_link_pairs(client, settings, [(i, item) for i in info_ids for item in items], token)
 
 
@@ -500,18 +505,16 @@ def add_link_pairs(client: EsriClient, settings: ReferenceSettings, pairs: Seque
 
 def remove_links(client: EsriClient, settings: ReferenceSettings, links: Sequence[ReferenceLink], token: Optional[str] = None) -> int:
     """Takes links away (their rows deleted; the infos and items stay); how many."""
-    ids = list(dict.fromkeys(x.oid for x in links if x.oid is not None))
-    if not ids or settings.links is None:
+    ids = rows_of(links)
+    if settings.links is None:
         return 0
-    removed = 0
     for start in range(0, len(ids), 500):
         results = client.delete_features(settings.links.url, ids[start:start + 500], token)
         failed = [r for r in results if not r.get("success")]
         if failed:
             raise EsriError(f"紐付け {len(failed)} 件の解除をサーバーが受け付けない", code="E305",
                             detail=(failed[0].get("error") or {}).get("description") or "")
-        removed += len(results) or len(ids[start:start + 500])
-    return removed
+    return sum(1 for x in links if x.oid is not None)
 
 
 # ---- showing -------------------------------------------------------------------------------------
