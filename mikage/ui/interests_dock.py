@@ -31,7 +31,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Callable, Optional
 
-from qgis.core import QgsGeometry, QgsProject, QgsVectorLayer, QgsWkbTypes
+from qgis.core import QgsGeometry, QgsPointXY, QgsProject, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsColorButton, QgsMapToolEmitPoint, QgsRubberBand
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QTimer
@@ -46,7 +46,7 @@ from ..core.interests import AREA, KIND_LABELS, POINT, Interest, matches, new_in
 from ..core.shapes import part_at, polygons_of, without_part
 from ..qgis_io import map_tools, qsettings
 from ..qgis_io.area_parts import add_parts, joined
-from ..qgis_io.geometry import from_wgs84, shape_of, shape_rings, to_wgs84
+from ..qgis_io.geometry import from_wgs84, no_place_text, place_of, shape_of, shape_rings, to_wgs84
 from ..qgis_io.interests_io import (
     InterestBook, box_of, geometry_of, layers_of, remove_layers, select_on_map, show_layers, unselect_on_map,
 )
@@ -196,6 +196,8 @@ class InterestsDock(PluginDock):
         self.body.addWidget(self.form)
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
+        #: The drawing hint shown there now, "" for none (`_hint`).
+        self._hinted = ""
         self.body.addWidget(self.status)
         self.body = outer
         self.tabs.addTab(mine, self.tr("自分"))
@@ -555,16 +557,24 @@ class InterestsDock(PluginDock):
             for tool in (self.point_tool, self.draw_tool):
                 if self.canvas.mapTool() is tool:
                     self.canvas.unsetMapTool(tool)
+            if self._hinted and self.status.text() == self._hinted:
+                self.say("")  # what to click goes with the tool (it stayed after the button was let go)
+            self._hinted = ""
             return
         if which == "remove":
             map_tools.take(self.canvas, self.point_tool)
-            self.say(self.tr("消す部分を地図でクリック（Esc かボタンで終了）"))
+            self._hint(self.tr("消す部分を地図でクリック（Esc かボタンで終了）"))
             return
         kind = self.draft.kind if which == "reshape" and self.draft is not None else (POINT if which == "point" else AREA)
         map_tools.take(self.canvas, self.point_tool if kind == POINT else self.draw_tool)
-        self.say(self.tr("地図をクリック（Esc かボタンで終了）") if kind == POINT
+        self._hint(self.tr("地図をクリック（Esc かボタンで終了）") if kind == POINT
                  else self.tr("足す部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）") if which == "add"
                  else self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）"))
+
+    def _hint(self, text: str) -> None:
+        """What to do on the map with the tool taken: said until the tool is let go."""
+        self._hinted = text
+        self.say(text)
 
     def _point_mode(self, on: bool) -> None:
         self._use_tool("point" if on else None)
@@ -580,11 +590,12 @@ class InterestsDock(PluginDock):
         if new_tool not in (self.point_tool, self.draw_tool) and self._tool_for is not None:
             self._use_tool(None)
 
-    def _wgs(self):
-        return to_wgs84(self.canvas.mapSettings().destinationCrs())
-
     def _clicked(self, point, _button=None) -> None:
-        p = self._wgs().transform(point)
+        crs = self.canvas.mapSettings().destinationCrs()
+        p = place_of(crs, point)
+        if p is None:
+            self.say(no_place_text(crs))
+            return
         which = self._tool_for
         if which == "remove":
             self._remove_part_at(point, p)
@@ -624,7 +635,7 @@ class InterestsDock(PluginDock):
             self._use_tool(None)
             return
         # A click a few pixels beside a part still takes it.
-        edge = self._wgs().transform(point.x() + self.canvas.mapUnitsPerPixel() * 8, point.y())
+        edge = place_of(self.canvas.mapSettings().destinationCrs(), QgsPointXY(point.x() + self.canvas.mapUnitsPerPixel() * 8, point.y())) or p
         index = part_at(d.rings, p.x(), p.y(), abs(edge.x() - p.x()) + abs(edge.y() - p.y()))
         if index is None:
             self.say(self.tr("そこには部分なし。消す部分の中をクリック"))

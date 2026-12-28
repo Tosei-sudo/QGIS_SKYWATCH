@@ -10,7 +10,9 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsSettings, QgsVectorLayer  # noqa: E402
+from qgis.core import (  # noqa: E402
+    QgsCoordinateReferenceSystem, QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsSettings, QgsVectorLayer,
+)
 
 from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.qgis_io.interests_io import layers_of  # noqa: E402
@@ -79,7 +81,18 @@ def test_the_dock_adds_edits_and_deletes_my_items(interests):
     assert "tsudo さん" in dock.note.text() and dock.buttons["point"].isEnabled() and dock.buttons["area"].isEnabled()
     # 地点を追加: a click, then a name, then 保存.
     dock.buttons["point"].setChecked(True)
+    assert iface.canvas.mapTool() is dock.point_tool and "地図をクリック" in dock.status.text()
+    # Let go by the button: what to click goes with it.
+    dock.buttons["point"].setChecked(False)
+    assert iface.canvas.mapTool() is not dock.point_tool and dock.status.text() == ""
+    dock.buttons["point"].setChecked(True)
     assert iface.canvas.mapTool() is dock.point_tool
+    # A click off the earth (a UTM map zoomed far out): said, the button stays on for another click.
+    crs = iface.canvas.mapSettings().destinationCrs()
+    iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
+    dock._clicked(QgsPointXY(3e7, 0))
+    assert "UTM zone 54N）では位置の読み込み不可の場所" in dock.status.text() and dock.buttons["point"].isChecked()
+    iface.canvas.setDestinationCrs(crs)
     dock._clicked(QgsPointXY(139.9, 35.4))
     assert iface.canvas.mapTool() is not dock.point_tool and not dock.buttons["point"].isChecked()
     assert dock.form.isVisible() and dock.form.title() == "新しい地点" and dock.save_button.isEnabled()

@@ -35,7 +35,7 @@ from ..core.shadow import (
 )
 from ..qgis_io.context import PluginContext
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import from_wgs84, to_wgs84
+from ..qgis_io.geometry import from_wgs84, map_point, no_place_text, place_of
 from ..qgis_io.obs_images import file_name, gdal_metadata, observed_image
 from .docks import PluginDock, ask_no
 from .last_inputs import InputMemory
@@ -291,9 +291,9 @@ class ShadowHeightDock(PluginDock):
         active = self.iface.activeLayer()
         if isinstance(active, QgsRasterLayer) and active.isValid():
             return active
+        lon_lat = lon_lat or self._lon_lat(self.canvas.center())
         if lon_lat is None:
-            c = to_wgs84(self.canvas.mapSettings().destinationCrs()).transform(self.canvas.center())
-            lon_lat = (c.x(), c.y())
+            return None
         for layer in self.canvas.layers():
             if not isinstance(layer, QgsRasterLayer) or layer.providerType() != "gdal" or not layer.crs().isValid():
                 continue
@@ -336,9 +336,10 @@ class ShadowHeightDock(PluginDock):
         if self.when is None:
             self._show_sun()
             return
+        lon_lat = lon_lat or self._lon_lat(self.canvas.center())
         if lon_lat is None:
-            c = to_wgs84(self.canvas.mapSettings().destinationCrs()).transform(self.canvas.center())
-            lon_lat = (c.x(), c.y())
+            self._show_sun()
+            return
         elevation, azimuth = sun_angles(lon_lat, self.when[0])
         self.sun_ = Sun(elevation, azimuth) if elevation > 0 else None
         self.sun_origin = "time"
@@ -396,12 +397,14 @@ class ShadowHeightDock(PluginDock):
 
     # Measuring.
 
-    def _lon_lat(self, point) -> tuple:
-        p = to_wgs84(self.canvas.mapSettings().destinationCrs()).transform(QgsPointXY(point))
-        return p.x(), p.y()
+    def _lon_lat(self, point) -> Optional[tuple]:
+        """A point of the map (its CRS) as (lon, lat); None when it is no place on the earth (a map zoomed far out)."""
+        p = place_of(self.canvas.mapSettings().destinationCrs(), QgsPointXY(point))
+        return None if p is None else (p.x(), p.y())
 
-    def _map_point(self, lon_lat) -> QgsPointXY:
-        return from_wgs84(self.canvas.mapSettings().destinationCrs()).transform(QgsPointXY(*lon_lat))
+    def _map_point(self, lon_lat) -> Optional[QgsPointXY]:
+        """A place on the map (its CRS); None where the map cannot show it (its CRS changed since the foot was clicked)."""
+        return map_point(self.canvas.mapSettings().destinationCrs(), *lon_lat)
 
     def measure(self, foot, tip) -> Optional[ShadowMeasurement]:
         """Measures the shadow from `foot` to `tip` (lon, lat); None while the Sun is unknown."""
@@ -417,10 +420,12 @@ class ShadowHeightDock(PluginDock):
             return None
         a = self._map_point(self.foot)
         b = self._map_point(step_toward(self.foot, shadow_azimuth(self.sun_.azimuth), 10))
+        if a is None or b is None:
+            return None
         return b.x() - a.x(), b.y() - a.y()
 
-    def tip_for(self, point) -> tuple:
-        """Where the second click goes (lon, lat): onto the shadow's direction when snapping."""
+    def tip_for(self, point) -> Optional[tuple]:
+        """Where the second click goes (lon, lat): onto the shadow's direction when snapping; None off the earth."""
         direction = self.direction()
         if self.foot is None or direction is None or not self.snap.isChecked():
             return self._lon_lat(point)
@@ -431,6 +436,9 @@ class ShadowHeightDock(PluginDock):
     def click(self, point) -> Optional[ShadowMeasurement]:
         """A click on the map (canvas CRS): the foot, then the tip; the height measured at the tip."""
         at = self._lon_lat(point)
+        if at is None:
+            self.say(no_place_text(self.canvas.mapSettings().destinationCrs()))
+            return None
         if self.foot is None:
             self.prepare(at)
             # The Sun computed from the time at the foot itself.
@@ -444,9 +452,9 @@ class ShadowHeightDock(PluginDock):
             self.move(point)
             self.say(self.tr("影の先端をクリック（Esc で取消）"))
             return None
-        tip = self.tip_for(point)
+        tip = self.tip_for(point) or at
         a, b = self._map_point(self.foot), self._map_point(tip)
-        if a.distance(b) < self.canvas.mapUnitsPerPixel():
+        if a is not None and b is not None and a.distance(b) < self.canvas.mapUnitsPerPixel():
             toward = ""
             if self.sun_ and self.sun_.azimuth is not None and self.snap.isChecked():
                 toward = self.tr("（影は方位 {a}° の向き）").format(a=f"{shadow_azimuth(self.sun_.azimuth):.0f}")
@@ -467,6 +475,8 @@ class ShadowHeightDock(PluginDock):
         if self.foot is None or self.overlay is None:
             return
         tip = self.tip_for(point)
+        if tip is None:
+            return
         m = self.measure(self.foot, tip)
         label = self.tr("高さ {h}").format(h=format_metres(m.height)) if m and m.shadow > 0 else ""
         self.overlay.cursor = (self.foot, tip, label)
@@ -497,7 +507,8 @@ class ShadowHeightDock(PluginDock):
             length = (direction[0] ** 2 + direction[1] ** 2) ** 0.5
             reach = GUIDE * self.canvas.mapUnitsPerPixel()
             end = QgsPointXY(a.x() + direction[0] / length * reach, a.y() + direction[1] / length * reach)
-            self.overlay.guide = (self.foot, self._lon_lat(end))
+            end = self._lon_lat(end)
+            self.overlay.guide = (self.foot, end) if end is not None else None
         self.overlay.changed()
 
     def last_height(self) -> Optional[tuple]:

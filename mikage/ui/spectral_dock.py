@@ -12,7 +12,7 @@ import math
 import os
 from typing import Callable, Optional
 
-from qgis.core import QgsCoordinateTransform, QgsPointXY, QgsProject, QgsProviderRegistry, QgsRasterLayer, QgsRectangle
+from qgis.core import QgsCoordinateTransform, QgsCsException, QgsPointXY, QgsProject, QgsProviderRegistry, QgsRasterLayer, QgsRectangle
 from qgis.gui import QgsMapCanvas, QgsMapCanvasItem, QgsMapTool, QgsRubberBand
 from qgis.PyQt.QtCore import QCoreApplication, QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
@@ -23,7 +23,7 @@ from ..core.spectral import (
     COLORS, MAX_SERIES, Spectrum, axis_range, band_labels, band_stats, box_label, format_value, pixel_window, read_size, spectral_csv,
 )
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import from_wgs84, to_wgs84
+from ..qgis_io.geometry import from_wgs84, no_place_text, place_of
 from ..qgis_io.obs_images import file_name, image_level
 from ..qgis_io.tasks import error_text
 from .docks import PluginDock, save_text
@@ -412,8 +412,7 @@ class SpectralDock(PluginDock):
                 return None, 0, ""
             return image.read(col, row, col + 1, row + 1), 1, _tr("点（列 {c}、行 {r}）").format(c=col, r=row)
 
-        w = to_wgs84(self.canvas.mapSettings().destinationCrs()).transform(QgsPointXY(point))
-        return self._add(read, (w.x(), w.y()))
+        return self._add(read, self._places(QgsPointXY(point)))
 
     def add_box(self, rect: QgsRectangle) -> Optional[Spectrum]:
         """Adds the bands' means over a box (the canvas's CRS), read at a lower resolution when large."""
@@ -429,11 +428,18 @@ class SpectralDock(PluginDock):
             out_w, out_h, thinned = read_size(c1 - c0, r1 - r0)
             return image.read(c0, r0, c1, r1, out_w, out_h), (c1 - c0) * (r1 - r0), box_label(c1 - c0, r1 - r0, thinned)
 
-        t = to_wgs84(self.canvas.mapSettings().destinationCrs())
-        a, b = t.transform(QgsPointXY(rect.xMinimum(), rect.yMinimum())), t.transform(QgsPointXY(rect.xMaximum(), rect.yMaximum()))
-        return self._add(read, (a.x(), a.y(), b.x(), b.y()))
+        return self._add(read, self._places(QgsPointXY(rect.xMinimum(), rect.yMinimum()), QgsPointXY(rect.xMaximum(), rect.yMaximum())))
 
-    def _add(self, read, where) -> Optional[Spectrum]:
+    def _places(self, *points: QgsPointXY) -> Optional[tuple]:
+        """Points of the map as (lon, lat, …), for the marks; None when one is no place on the earth (a map zoomed far out)."""
+        crs = self.canvas.mapSettings().destinationCrs()
+        places = [place_of(crs, p) for p in points]
+        return None if any(p is None for p in places) else tuple(v for p in places for v in (p.x(), p.y()))
+
+    def _add(self, read, where: Optional[tuple]) -> Optional[Spectrum]:
+        if where is None:
+            self.say(no_place_text(self.canvas.mapSettings().destinationCrs()))
+            return None
         try:
             image = self._image()
         except ValueError as e:
@@ -442,7 +448,10 @@ class SpectralDock(PluginDock):
         if image is None:
             self.say(_tr("画像のレイヤーを選択"))
             return None
-        bands, pixels, label = read(image)
+        try:
+            bands, pixels, label = read(image)
+        except QgsCsException:  # (the image's CRS has no answer there: too far from it)
+            bands = None
         if bands is None:
             self.say(_tr("その地点に画像なし"))
             return None

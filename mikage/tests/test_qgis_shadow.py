@@ -37,6 +37,32 @@ def tiff(path, metadata=None):
     return str(path)
 
 
+def test_clicks_off_the_earth_are_said(plugin, tmp_path, monkeypatch):
+    """A UTM map zoomed far out (2026-12-28, ありえない操作の検証): no place there, for the foot, the tip, the mouse's line or the Sun."""
+    p, iface = plugin
+    layer, _to_map = add(iface, tiff(tmp_path / "a.tif", {"SUN_ELEVATION": "45", "SUN_AZIMUTH": "180"}))
+    iface.setActiveLayer(layer)
+    dock = p.api.shadow_height
+    dock.toggleViewAction().trigger()
+    said = []
+    monkeypatch.setattr(dock, "say", said.append)
+    utm = QgsCoordinateReferenceSystem("EPSG:32654")
+    iface.canvas.setDestinationCrs(utm)
+    nowhere = QgsPointXY(3e7, 0)
+    assert dock.click(nowhere) is None and dock.foot is None and "位置の読み込み不可の場所" in said[-1]
+    dock.click(QgsCoordinateTransform(WGS84, utm, QgsProject.instance()).transform(QgsPointXY(139.695, 35.695)))
+    assert dock.foot is not None
+    dock.move(nowhere)
+    assert dock.click(nowhere) is None and dock.foot is not None and "位置の読み込み不可の場所" in said[-1]
+    # The view's middle off the earth: no image to read the Sun for, no error.
+    iface.canvas.setExtent(QgsRectangle(2.9e7, -1e6, 3.1e7, 1e6))
+    iface.setActiveLayer(None)
+    assert dock.image_layer() is None
+    dock.set_time(1_790_000_000_000)
+    dock.drop_foot()
+    dock.from_time()
+
+
 @pytest.fixture
 def plugin():
     QgsSettings().remove("mikage")
