@@ -300,6 +300,64 @@ def test_records_and_things_are_linked_and_their_infos_listed(plugin):
     form.reject()
 
 
+def _menu_lines(menu) -> list:
+    """A menu's lines: (its words, whether it can be pressed)."""
+    return [(a.text(), a.isEnabled()) for a in menu.actions()]
+
+
+def test_links_are_added_from_the_infos_form(plugin):
+    """The form had a list of links and no way to add one (ありえない操作の検証 2026-12-28)."""
+    p, iface, infos, links, tmp_path = plugin
+    dock = p.docks["SatObsReferences"]
+    dock.show()
+    dock.period.setCurrentIndex(dock.period.findData(None))
+    assert wait_for(lambda: len(dock.infos or []) == 4 and idle(dock))
+    obs = _image(p, iface, tmp_path)
+    offer(obs.book, "船舶 > 貨物船")
+    a = obs.book.add(139.7, 35.6, object="船A", kind="船舶 > 貨物船", activity="停泊")
+    obs.render()
+    dock.choose("REF-1")
+    form = dock.edit()
+    assert form.link_button.isVisible() and form.links.count() == 0
+    # Nothing chosen elsewhere, no event yet (the events are read for the menu): each line says how to have some.
+    form.link_button.click()
+    assert wait_for(lambda: getattr(dock, "_link_menu", None) is not None)
+    menu = dock._link_menu
+    assert _menu_lines(menu) == [("イベント", True), ("観測記録で選んだ記録なし（「観測記録」の一覧で選択）", False),
+                                 ("観測記録で選んだ対象物なし（「観測記録」の一覧で選択）", False)]
+    assert _menu_lines(menu.actions()[0].menu()) == [("対応中のイベントなし", False)]
+    menu.close()
+    # An event, and a record chosen while the form is open.
+    events = p.api.events
+    events.save(new_event("座礁 & 流出"))
+    assert wait_for(lambda: events.chosen() is not None and events.task is None and not events.sending)
+    obs.table.selectRow(next(i for i, records in enumerate(obs._row_records) if any(o.id == a.id for o in records)))
+    form.link_button.click()
+    menu = dock._link_menu
+    of_events = menu.actions()[0].menu()
+    assert _menu_lines(of_events) == [("座礁 && 流出", True)]
+    assert [t for t, on in _menu_lines(menu) if on][1] == "観測記録で選んだ記録: 船A / 貨物船 / 停泊 / d1.tif"
+    of_events.actions()[0].trigger()
+    menu.close()
+    assert wait_for(lambda: form.links.count() == 1 and idle(dock))
+    assert form.links.item(0).text() == "イベント: 座礁 & 流出"
+    # The event's tab has it at once.
+    assert wait_for(lambda: events.reference_table.rowCount() == 1)
+    # The record too, with another info chosen in the list meanwhile: linked to the form's.
+    dock.choose("REF-2")
+    form.link_button.click()
+    menu = dock._link_menu
+    menu.actions()[1].trigger()
+    menu.close()
+    assert wait_for(lambda: form.links.count() == 2 and idle(dock))
+    assert {(r["attributes"]["INFO_ID"], r["attributes"]["ITEM_TYPE"]) for r in links.rows} == {("REF-1", EVENT), ("REF-1", OBSERVATION)}
+    # Taken off in the form: off the event's tab too.
+    next(form.links.item(i) for i in range(2) if form.links.item(i).text().startswith("イベント")).setSelected(True)
+    form.unlink()
+    assert wait_for(lambda: form.links.count() == 1 and events.reference_table.rowCount() == 0)
+    form.reject()
+
+
 def test_the_events_tab(plugin):
     p, iface, infos, links, tmp_path = plugin
     dock = p.docks["SatObsReferences"]

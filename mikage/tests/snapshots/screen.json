@@ -3975,7 +3975,7 @@
     "          QToolButton#ScrollLeftButton",
     "          QToolButton#ScrollRightButton",
     "      QPushButton 「開く」",
-    "      QPushButton 「紐付け…」 (hidden)",
+    "      QPushButton 「紐付け…」",
     "      QPushButton 「参考情報で表示」 (hidden)",
     "      MenuToolButton 「その他」",
     "      QLabel",

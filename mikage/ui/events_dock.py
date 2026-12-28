@@ -15,8 +15,9 @@ area, its images' footprints and its records' points as layers;
 「書き出し…」 writes its items as CSV and 「概要をコピー」 copies a few lines.
 
 Items come in from the other docks (「イベントに追加」 in 画像カタログ,
-観測記録 and 撮像依頼): a menu of the open events, the one chosen here first.
-An item can be in several events.
+観測記録, 撮像依頼 and 建物): a menu of the open events, the one chosen here first.
+And from here (「紐付け…」 under the items, tsudo 2026-12-28): a menu of what those
+docks have chosen of the tab's type. An item can be in several events.
 
 The tab 「参考情報」 (the settings file's `referenceInfo.links`) lists the
 infos linked to the event (ui/reference_dock.py, through its port):
@@ -61,6 +62,7 @@ from ..qgis_io.tasks import run_task
 from .docks import SENDING_ROW, PluginDock, ask_no, menu_text, name_cancel, plain_tip
 from .ports import Ports
 from .fit import fit_text
+from .link_menu import LinkChoice, link_menu, pop_up
 from .list_views import column_menus
 from .flow_layout import FlowLayout
 from .more_menu import MoreMenu
@@ -387,7 +389,7 @@ class EventsDock(PluginDock):
             b.clicked.connect(lambda _on=False, slot=slot: slot())
             self.buttons[key] = b
         for key, text, tip, slot in [
-            ("ref_link", self.tr("紐付け…"), self.tr("参考情報を選んでこのイベントに紐付ける（新しく登録しても）"), self.link_references),
+            ("ref_link", self.tr("紐付け…"), "", self.link_here),
             ("ref_show", self.tr("参考情報で表示"), self.tr("このイベントの参考情報を「参考情報」ドックに表示"), self.show_references),
             ("ref_unlink", self.tr("紐付けを解除"), self.tr("選んだ参考情報とこのイベントの紐付けを解除（参考情報そのものは残る）"), self.unlink_references),
         ]:
@@ -395,13 +397,13 @@ class EventsDock(PluginDock):
             b.setToolTip(tip)
             b.clicked.connect(lambda _on=False, slot=slot: slot())
             self.buttons[key] = b
-        # Under the items: 開く (参考情報: 紐付け・参考情報で表示); the rest in 「その他 ▾」 and the lists' right-click.
+        # Under the items: 開く・紐付け (参考情報: 紐付け・参考情報で表示); the rest in 「その他 ▾」 and the lists' right-click.
         self.item_more = MoreMenu(self, [self.buttons[k] for k in ("catalog", "item_note", "unlink", "ref_unlink")])
         for key in ("open", "ref_link", "ref_show"):
             items.addWidget(self.buttons[key])
         items.addWidget(self.item_more.button)
         for t in TYPES:
-            self.item_more.add_to(self.item_tables[t], [self.buttons["open"]])
+            self.item_more.add_to(self.item_tables[t], [self.buttons["open"], self.buttons["ref_link"]])
         self.item_more.add_to(self.reference_table, [self.buttons["ref_show"], self.buttons["ref_link"]])
         items.addStretch(1)
         self.body.addLayout(items)
@@ -635,9 +637,17 @@ class EventsDock(PluginDock):
             self.buttons[key].setEnabled(ready and chosen if key != "open" else chosen)
             self.buttons[key].setVisible(not on_references)
         port = self.references() if self.references else None
-        for key in ("ref_link", "ref_show", "ref_unlink"):
+        for key in ("ref_show", "ref_unlink"):
             self.buttons[key].setVisible(on_references)
-        self.buttons["ref_link"].setEnabled(e is not None and port is not None and port.can_link())
+        link = self.buttons["ref_link"]
+        if on_references:
+            link.setEnabled(e is not None and port is not None and port.can_link())
+            link.setToolTip(self.tr("参考情報を選んでこのイベントに紐付ける（新しく登録しても）"))
+        else:
+            # As 「イベントに追加」 of the other docks: into an event 対応中, there already.
+            link.setEnabled(ready and e is not None and e.open and e.id not in self.sending)
+            link.setToolTip(self.tr("ほかの画面で選んだ{what}をこのイベントに追加").format(what=TYPE_LABELS[self.current_type()]) if e is None or e.open
+                            else self.tr("終了したイベントには追加不可（「再開」で対応中に戻すと可能）"))
         self.buttons["ref_show"].setEnabled(e is not None and bool(self.reference_rows.get(e.id)))
         self.buttons["ref_unlink"].setEnabled(e is not None and bool(self.chosen_references()))
         self.buttons["catalog"].setVisible(self.current_type() == "image")
@@ -811,6 +821,58 @@ class EventsDock(PluginDock):
         menu.popup(anchor.mapToGlobal(QPoint(0, anchor.height())))
         self._menu = menu
         return menu
+
+    def link_choices(self, type_: str) -> list[LinkChoice]:
+        """What the other docks have chosen of a type (「紐付け…」's lines)."""
+        catalog, records, requests, buildings = (port() if port else None for port in
+                                                 (self.catalog, self.observation_port, self.requests, self.buildings))
+        choices = {
+            "image": [(catalog, "event_items", self.tr("画像カタログで選んだ画像"), self.tr("画像カタログの一覧で選択")),
+                      (records, "image_event_items", self.tr("観測記録の画像"), self.tr("「観測記録」で画像を選択"))],
+            "observation": [(records, "event_items", self.tr("観測記録で選んだ記録"), self.tr("「観測記録」の一覧で選択"))],
+            "request": [(requests, "event_items", self.tr("撮像依頼で選んだ依頼"), self.tr("「撮像依頼」の一覧で選択"))],
+            "building": [(buildings, "event_items", self.tr("建物で選んだ建物"), self.tr("「建物」の一覧で選択"))],
+        }
+        return [LinkChoice(what, getattr(dock, items), how) for dock, items, what, how in choices.get(type_, []) if dock is not None]
+
+    def link_here(self):
+        """「紐付け…」: what the other docks have chosen of the tab's type into the event (a menu); on 「参考情報」, infos."""
+        type_ = self.current_type()
+        if not type_:
+            return self.link_references()
+        e = self.chosen()
+        choices = self.link_choices(type_)
+        if e is None or not choices:
+            return None
+
+        def link(items: list) -> None:
+            buildings = self.buildings() if self.buildings else None
+            told = [x.item_id for x in items if x.type == "building"]
+            self.link_items([e.id], items, lambda _added, _skipped: buildings.links_changed(told) if buildings is not None and told else None)
+
+        self._menu = pop_up(link_menu(self.buttons["ref_link"], choices, link), self.buttons["ref_link"])
+        return self._menu
+
+    def with_open_events(self, then: Callable[[list], None]) -> None:
+        """`then` with the events 対応中, the one chosen here first (read first when not read; [] when they cannot be)."""
+        if self.settings is None:
+            then([])
+        elif self.events is None:
+            self.reload(lambda: then(self._open_first()), failed=lambda _m: then([]))
+        else:
+            then(self._open_first())
+
+    def _open_first(self) -> list[Event]:
+        chosen = self.chosen()
+        return sorted((e for e in self.open_events() if e.id not in self.sending), key=lambda e: chosen is None or e.id != chosen.id)
+
+    def references_changed(self, event_ids: Sequence[str]) -> None:
+        """Infos linked to these events (or taken off) in 参考情報: the chosen one's tab read again."""
+        for i in event_ids:
+            self.reference_rows.pop(i, None)
+        e = self.chosen()
+        if e is not None and e.id in event_ids:
+            self.read_references(e)
 
     def _create_then_link(self, items: Callable[[], Sequence[LinkItem]]) -> None:
         chosen = list(items())

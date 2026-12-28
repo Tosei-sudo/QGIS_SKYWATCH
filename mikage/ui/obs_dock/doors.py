@@ -109,6 +109,20 @@ class DoorsPart:
         """「記録の取り込み」: its window."""
         return self.outputs_part.open_import()
 
+    # ---- its chosen things for the other docks
+
+    def event_items(self, records: Optional[list] = None) -> list:
+        """The chosen records (or `records`) as items of an event (core/events.LinkItem)."""
+        return self.outputs_part.event_items(records)
+
+    def image_event_items(self) -> list:
+        """The image shown as an item of an event ([] for none)."""
+        return self.outputs_part.image_event_items()
+
+    def reference_targets(self, type_: str, records: Optional[list] = None) -> list:
+        """The chosen records, or their things, to link infos to (core/reference_info.LinkTarget)."""
+        return self.outputs_part.reference_targets(type_, records)
+
     # ---- recording
 
     def set_active(self, on: bool, quiet: bool = False, claimed: bool = False, keep_form: bool = False) -> None:

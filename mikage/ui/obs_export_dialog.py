@@ -10,6 +10,7 @@ are read from Esri in a task when saving; the file goes where asked.
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Callable, Optional
 
 from qgis.core import QgsFeatureRequest, QgsMapLayerProxyModel, QgsPointXY, QgsRectangle, QgsWkbTypes
@@ -44,9 +45,12 @@ PLACES = (("all", "すべての場所"), ("extent", "地図の表示範囲"), ("
           ("named", "地名"))
 
 
+def _at(day: date, t: QTime) -> Optional[int]:
+    return time_display.ms_at(day.year, day.month, day.day, t.hour(), t.minute())
+
+
 def _today_at(t: QTime) -> Optional[int]:
-    today = time_display.today()
-    return time_display.ms_at(today.year, today.month, today.day, t.hour(), t.minute())
+    return _at(time_display.today(), t)
 
 
 def _time_edit(t: QTime) -> ZoneTimeEdit:
@@ -96,7 +100,9 @@ class ExportDialog(QDialog):
         form.addRow(self.tr("期間の基準"), self.basis_select)
         self.start_check, self.start_edit = QCheckBox(self.tr("指定")), _time_edit(QTime(0, 0))
         self.end_check, self.end_edit = QCheckBox(self.tr("指定")), _time_edit(QTime(23, 59))
-        self.days_now = NowBoxes(self, (self.start_edit, lambda: _today_at(QTime(0, 0))), (self.end_edit, lambda: _today_at(QTime(23, 59))))
+        # From the open image's day to today, each time it is opened (until a person sets them).
+        self.days_now = NowBoxes(self, (self.start_edit, lambda: _at(dock.outputs_part.first_day(), QTime(0, 0))),
+                                 (self.end_edit, lambda: _today_at(QTime(23, 59))))
         for check, edit, label in ((self.start_check, self.start_edit, self.tr("期間（から）")), (self.end_check, self.end_edit, self.tr("期間（まで）"))):
             check.toggled.connect(edit.setEnabled)
             check.toggled.connect(lambda _on: self.count())
@@ -230,7 +236,7 @@ class ExportDialog(QDialog):
         self.memory.restore()
         book = dock.book
         if book is not None and book.scoped and not self.start_check.isChecked() and not self.end_check.isChecked():
-            # A shared store: from today, unless another period is chosen.
+            # A shared store: from the open image's day (today without one), unless another period is chosen.
             self.start_check.setChecked(True)
         self._place_changed()
         self.count()

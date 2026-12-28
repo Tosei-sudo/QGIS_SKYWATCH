@@ -147,6 +147,44 @@ def test_a_building_in_an_event_and_opened_from_it(plugin):
     assert dock.chosen().id == "BLD-0001"
 
 
+def test_the_chosen_building_linked_from_the_event_and_from_the_info(plugin):
+    """「紐付け…」 of イベント's tab and of a 参考情報's form take the building chosen in 「建物」, whose detail follows."""
+    p, fake, iface = plugin
+    dock = warehouse(p)
+    events = p.docks["SatObsEvents"]
+    events.show()
+    events.reload()
+    assert wait_for(lambda: events.events is not None and events.task is None)
+    events.choose("EV-1")
+    events.tabs.setCurrentIndex(3)
+    events.buttons["ref_link"].click()
+    [line] = events._menu.actions()
+    assert line.text() == "建物で選んだ建物: 倉庫（サンプル）"
+    line.trigger()
+    events._menu.close()
+    assert wait_for(lambda: events.item_tables["building"].rowCount() == 1 and events.task is None)
+    assert wait_for(lambda: "イベント: 台風 12 号" in dock.detail.text(), 10000), dock.detail.text()
+    # An info of the list linked to it: under the building at once.
+    dock.choose("BLD-0003")
+    idle(dock)
+    references = p.docks["SatObsReferences"]
+    references.show()
+    references.period.setCurrentIndex(references.period.findData(None))
+    assert wait_for(lambda: bool(references.infos) and references.task is None)
+    references.choose("REF-1")
+    form = references.edit()
+    references._link_menu = None
+    form.link_button.click()
+    assert wait_for(lambda: references._link_menu is not None)
+    line = references._link_menu.actions()[-1]
+    assert line.text().startswith("建物で選んだ建物: ")
+    line.trigger()
+    references._link_menu.close()
+    assert wait_for(lambda: any(form.links.item(i).text().startswith("建物: ") for i in range(form.links.count())))
+    assert wait_for(lambda: "参考情報: 1 件" in dock.detail.text(), 10000), dock.detail.text()
+    form.reject()
+
+
 def test_its_reference_infos_a_request_over_it_and_its_images(plugin):
     p, fake, iface = plugin
     dock = warehouse(p)
