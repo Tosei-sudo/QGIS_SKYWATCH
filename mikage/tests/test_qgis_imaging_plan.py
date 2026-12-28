@@ -203,6 +203,54 @@ def test_the_selection_and_cancelling(plugin):
     assert dock.run_button.isEnabled()
 
 
+def test_the_target_never_goes_to_another_layer_by_itself(plugin):
+    """The selection gone (an image opened is the active layer) or the layer removed is said, not planned elsewhere (2026-12-28)."""
+    from qgis.core import QgsProject
+
+    p, iface, tmp = plugin
+    other = points_layer([("elsewhere", 10.0, 50.0)])
+    other.setName("0 ほかの場所")
+    layer = points_layer([("a", 139.7, 35.68), ("b", 135.5, 34.7)])
+    layer.selectByIds([1])
+    iface.setActiveLayer(layer)
+    dock = p.api.imaging_plan
+    dock.show()
+    assert dock.target.currentText() == "選択中の地物（1）"
+    layer.removeSelection()
+    dock.list_targets()
+    assert dock.target.currentText() == "選択中の地物（0）"
+    assert dock.targets().startswith("選択中の地物なし")
+    layer.selectByIds([1, 2])
+    dock.list_targets()
+    assert dock.target.currentText() == "選択中の地物（2）" and dock.target.findText("選択中の地物（0）") < 0
+    dock.target.setCurrentIndex(dock.target.findData(f"layer:{layer.id()}"))
+    assert [t.label for t in dock.targets()] == ["a", "b"]
+    QgsProject.instance().removeMapLayer(layer.id())
+    dock.list_targets()
+    assert dock.target.currentText() == "（削除したレイヤー）"
+    assert dock.targets().startswith("対象のレイヤーなし")
+    assert wait_for(lambda: dock.loading_task is None)
+    dock.run()
+    assert dock.plan_task is None and dock.status.text().startswith("対象のレイヤーなし")
+    dock.target.setCurrentIndex(dock.target.findData(f"layer:{other.id()}"))
+    dock.list_targets()
+    assert dock.target.findText("（削除したレイヤー）") < 0
+    assert [t.label for t in dock.targets()] == ["elsewhere"]
+
+
+def test_a_point_picked_stays_the_target_when_a_layer_is_added(plugin):
+    p, iface, tmp = plugin
+    dock = p.api.imaging_plan
+    dock.show()
+    assert dock.target.count() == 1
+    dock.set_point(139.7, 35.68)
+    points_layer([("elsewhere", 10.0, 50.0)])
+    dock.list_targets()
+    assert dock.target.currentData() == "click"
+    [one] = dock.targets()
+    assert one.center == (139.7, 35.68)
+
+
 def test_plans_a_point_from_the_maps_right_click_menu(plugin):
     from qgis.core import QgsCoordinateReferenceSystem, QgsRectangle
     from qgis.gui import QgsMapMouseEvent

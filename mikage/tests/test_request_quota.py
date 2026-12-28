@@ -63,6 +63,8 @@ def test_a_year_starting_in_any_month():
     assert window_of(date(2026, 11, 11)).text == "2026/1/1〜2026/12/31"
     assert window_of(date(2026, 2, 3), 13).first == date(2026, 1, 1)
     assert w.has("2027-08-31") and not w.has("2027-09-01") and not w.has("") and w.before().first == date(2025, 9, 1)
+    # The last day there is (「99999999」 typed as the day of the plan files) has a year too, not an error.
+    assert window_of(date(9999, 12, 31)).last.year <= 9999 and window_of(date(9999, 12, 31), 9).last.year <= 9999
 
 
 def test_the_rows_of_the_table_and_what_cannot_be_used():

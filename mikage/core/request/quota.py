@@ -151,7 +151,8 @@ def _shift(d: date, years: int) -> date:
 def window_of(day: date, start_month: int = 1) -> Window:
     """The quota year a day falls in, the year starting on the 1st of `start_month`."""
     m = start_month if 1 <= start_month <= 12 else 1
-    year = day.year if day.month >= m else day.year - 1
+    # Not past the last year there is: 9999-12-31 (「no end」 in some systems) has a year after it nowhere.
+    year = min(day.year if day.month >= m else day.year - 1, date.max.year - 1)
     first = date(year, m, 1)
     return Window(first, _shift(first, 1))
 
