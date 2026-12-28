@@ -26,7 +26,7 @@ from ..request.api import (
     coordinates, latest_approval as latest, overlapping, same, settle,
 )
 from ..sql import timestamp
-from .approval import FEATURE, MAX_IDS, NOTE_MAX, _store, _stores, _text, request_value
+from .approval import FEATURE, MAX_IDS, NOTE_MAX, _store, _stores, _text, request_value, save_sure
 from .common import Ask, InputError, wrote
 
 LABEL = "撮像依頼の有効・無効"
@@ -209,7 +209,7 @@ def move(ask: Ask, body: Any) -> dict[str, Any]:
             records[r.id] = s.record
     saved, failed, problem = [], [], ""
     if todo:
-        out = repo.save_requests(todo, now)
+        out = save_sure(repo, todo, now)
         saved = list(out.saved)
         failed = [f"{x.name or x.id}: {e}" for x, e in out.failed]
         logged = [records.get(x.id) for x in saved]

@@ -1094,15 +1094,24 @@ class _Handler(BaseHTTPRequestHandler):
 
 def _ask_directly(url: str, form: dict, token: str = "") -> dict:
     """A read without MIKAGE: the form POSTed as it is (with `token` when given); the server's error answers as they are."""
+    from http.client import HTTPException
+    from urllib.error import HTTPError
     from urllib.parse import urlencode
     from urllib.request import Request, urlopen
+
+    from .esri import UnreachableError
 
     request = Request(url, data=urlencode({**form, "f": "json", **({"token": token} if token else {})}).encode("utf-8"), method="POST",
                       headers={"Content-Type": "application/x-www-form-urlencoded"})
     sent = time.time()
-    with urlopen(request, timeout=60) as reply:  # noqa: S310 (a layer of the settings file only: refusal())
-        server_clock.note(url, reply.headers.get("Date"), sent, time.time())
-        return json.loads(reply.read().decode("utf-8-sig"))
+    try:
+        with urlopen(request, timeout=60) as reply:  # noqa: S310 (a layer of the settings file only: refusal())
+            server_clock.note(url, reply.headers.get("Date"), sent, time.time())
+            return json.loads(reply.read().decode("utf-8-sig"))
+    except HTTPError:
+        raise
+    except (OSError, HTTPException) as error:  # no answer, or cut off on the way: as MIKAGE's own client says it (qgis_io/network.py)
+        raise UnreachableError(detail=f"{url.split('?')[0]}：{getattr(error, 'reason', None) or error}") from error
 
 
 def _upload_directly(url: str, name: str, data: bytes, token: str = "", field: str = "file") -> dict:
