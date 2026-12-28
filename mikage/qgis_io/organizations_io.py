@@ -77,7 +77,7 @@ class OrgLedger(QObject):
         self.load()
 
     def load(self, then: Optional[Callable[[], None]] = None) -> None:
-        """Reads both tables again (in a task); `then` once read."""
+        """Reads both tables again (in a task); `then` after it, also when they could not be read (`failure` says why)."""
         s = self.settings
         if s is None:
             return
@@ -108,8 +108,11 @@ class OrgLedger(QObject):
             if s != self.settings or self._again:
                 self.load()
                 return
-            self.failure, self.failed_at, self._then = message, time.time(), []
+            self.failure, self.failed_at = message, time.time()
+            waiting, self._then = self._then, []
             self.changed.emit()
+            for f in waiting:
+                f()
 
         self.changed.emit()  # 「取得中…」
         self._start("組織台帳の取得", work, done, failed)

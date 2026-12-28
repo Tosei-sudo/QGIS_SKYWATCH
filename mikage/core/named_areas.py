@@ -35,10 +35,11 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field, replace
+from itertools import zip_longest
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp
-from .esri import EsriClient, EsriError, fit_value, quote
+from .esri import ConflictError, EsriClient, EsriError, fit_value, quote, too_long
 from .obs.api import (
     AREA_USES, DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, USE_BOTH, USE_INTEREST, USE_PLACE, area_use_of,
 )
@@ -1094,55 +1095,139 @@ def check_category(c: AreaCategory, categories: Sequence[AreaCategory], original
     return problems
 
 
+#: What the screens call a category's texts: one longer than its column is said, not cut.
+CATEGORY_TEXTS = {"id": "ID", "name": "名前", "nameEn": "英語名", "note": "メモ"}
+
+
+def _category_values(c: AreaCategory) -> dict[str, Any]:
+    return {"id": c.id.strip(), "name": c.name.strip(), "nameEn": c.name_en.strip() or None, "parent": c.parent.strip() or None,
+            "order": c.order, "color": c.color or None, "active": 1 if c.active else 0, "note": c.note.strip() or None}
+
+
 def save_category(client: EsriClient, source: EsriSource, c: AreaCategory, token: Optional[str] = None,
                   original: Optional[AreaCategory] = None) -> AreaCategory:
-    """Adds or updates the category (by its object id, else its id); the category as saved."""
+    """
+    Adds or updates the category (by its object id, else its id); the category
+    as saved. With `original` (as it was read) only what differs from it is
+    written: what someone else changed of it since stays. An id someone else
+    gave another category meanwhile is refused (ConflictError).
+    """
     info = client.layer(source.url, token, refresh=True)
     types, lengths, f = info.field_types, info.field_lengths, source.fields
-    values = {"id": c.id.strip(), "name": c.name.strip(), "nameEn": c.name_en.strip() or None, "parent": c.parent.strip() or None,
-              "order": c.order, "color": c.color or None, "active": 1 if c.active else 0, "note": c.note.strip() or None}
-    attributes = {}
-    for role, v in values.items():
-        name = f.get(role)
-        if name and name in types:
-            if isinstance(v, str) and lengths.get(name):
-                v = v[:lengths[name]]
-            attributes[name] = fit_value(v, types[name])
+    values = _category_values(c)
+    problem = too_long({f[r]: (label, values[r]) for r, label in CATEGORY_TEXTS.items() if f.get(r) in types}, lengths)
+    if problem:
+        raise ValueError(problem)
+    if original is not None:
+        was = _category_values(original)
+        values = {k: v for k, v in values.items() if v != was[k]}
+    attributes = {f[r]: fit_value(v, types[f[r]]) for r, v in values.items() if f.get(r) in types}
     oid = c.oid if c.oid is not None else (original.oid if original is not None else None)
-    if oid is None:
-        there = client.find(source.url, f["id"], [c.id.strip()], token, out_fields=f"{info.object_id_field},{f['id']}")
+    if f["id"] in attributes:
+        there = client.find(source.url, f["id"], [c.id.strip()], token)
         hit = there.get(c.id.strip())
-        if hit is not None and is_number(hit.get(info.object_id_field)):
-            oid = int(hit[info.object_id_field])
+        at = hit.get(info.object_id_field) if hit is not None else None
+        if oid is None and is_number(at) and _text(hit.get(f.get("name", ""))) == c.name.strip():
+            oid = int(at)  # saved already (an answer lost on the way, then 保存 again): updated, not added twice
+        elif is_number(at) and at != oid:
+            raise ConflictError(f"ID「{c.id.strip()}」はほかの人が「{_text(hit.get(f.get('name', '')))}」で使用中。「最新を取得」のあとで付け直す")
     if oid is None:
         result = client.apply_edits(source.url, adds=[{"attributes": attributes}], token=token)
         r = (result.add_results or [{}])[0]
         if not r.get("success"):
             raise EsriError(code="E305", detail="追加: " + ((r.get("error") or {}).get("description") or ""))
         return replace(c, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
-    attributes[info.object_id_field] = oid
-    result = client.apply_edits(source.url, updates=[{"attributes": attributes}], token=token)
-    r = (result.update_results or [{}])[0]
-    if not r.get("success"):
-        raise EsriError(code="E305", detail="更新: " + ((r.get("error") or {}).get("description") or ""))
+    if attributes:
+        attributes[info.object_id_field] = oid
+        result = client.apply_edits(source.url, updates=[{"attributes": attributes}], token=token)
+        r = (result.update_results or [{}])[0]
+        if not r.get("success"):
+            raise EsriError(code="E305", detail="更新: " + ((r.get("error") or {}).get("description") or "ほかの人が削除済みか"))
     return replace(c, oid=oid)
 
 
-def rename_category_in_areas(client: EsriClient, settings: NamedAreaSettings, old: str, new: str,
-                             token: Optional[str] = None) -> int:
-    """The areas of category `old` put in `new` (an id changed); how many."""
-    source = settings.areas
-    name = source.fields.get("category")
+def save_category_orders(client: EsriClient, source: EsriSource, changes: Sequence[AreaCategory], token: Optional[str] = None) -> int:
+    """Writes the SORT_ORDER of categories moved (`category_order_changes`), nothing else of them; how many."""
     info = client.layer(source.url, token)
-    if not name or name not in info.field_types or old == new:
-        return 0
-    rows = client.query_all(source.url, f"{name} = {quote(old)}", token, out_fields=info.object_id_field, geometry=False, limit=LIMIT)
-    oids = [(r.get("attributes") or {}).get(info.object_id_field) for r in rows]
-    updates = [{"attributes": {info.object_id_field: int(o), name: new}} for o in oids if is_number(o)]
-    if not updates:
-        return 0
+    name = source.fields.get("order")
+    if not name or name not in info.field_types:
+        raise EsriError("カテゴリーの表に並び順の項目なし（管理者に連絡: namedAreas.categories.fields.order）", code="E704")
+    updates = [{"attributes": {info.object_id_field: c.oid, name: fit_value(c.order, info.field_types[name])}} for c in changes if c.oid is not None]
     result = client.apply_edits(source.url, updates=updates, token=token)
-    return sum(1 for r in result.update_results if r.get("success"))
+    if result.failures():
+        raise EsriError(code="E305", detail="並べ替え: " + "／".join(result.failures()[:3]))
+    return len(updates)
+
+
+@dataclass(frozen=True)
+class CategoryUse:
+    """A table whose rows carry a category's id: what a row is called, its source and the attribute's role."""
+    label: str
+    source: EsriSource
+    role: str = "category"
+
+    def column(self, client: EsriClient, token: Optional[str]) -> str:
+        """The attribute's name; "" when the table has none."""
+        name = self.source.fields.get(self.role) or ""
+        return name if name and name in client.layer(self.source.url, token).field_types else ""
+
+
+#: What the categories under one are called where its uses are counted.
+UNDER = "下のカテゴリー"
+
+
+def category_uses(settings: NamedAreaSettings, buildings: Optional[EsriSource] = None) -> list[CategoryUse]:
+    """Where a category's id is kept: the areas, the categories under it and the buildings' 用途 (`buildings`: the ledger)."""
+    out = [CategoryUse("地域", settings.areas)]
+    if settings.categories is not None:
+        out.append(CategoryUse(UNDER, settings.categories, "parent"))
+    if buildings is not None:
+        out.append(CategoryUse("建物", buildings))
+    return out
+
+
+def uses_text(counts: Iterable[tuple[str, int]]) -> str:
+    """「地域 2 件・建物 1 件」 ("" for none)."""
+    return "・".join(f"{label} {n} 件" for label, n in counts if n)
+
+
+def rename_category_uses(client: EsriClient, uses: Sequence[CategoryUse], old: str, new: str,
+                         tokens: Sequence[Optional[str]] = ()) -> list[tuple[str, int]]:
+    """
+    The rows of category `old` put in `new` (an id changed): how many of each
+    table. All are tried; EsriError says those left with the old id.
+    """
+    if old == new:
+        return []
+    done, left = [], []
+    for use, token in zip_longest(uses, tokens[:len(uses)]):
+        name = use.column(client, token)
+        if not name:
+            continue
+        info = client.layer(use.source.url, token)
+        rows = client.query_all(use.source.url, f"{name} = {quote(old)}", token, out_fields=info.object_id_field, geometry=False, limit=LIMIT)
+        oids = [(r.get("attributes") or {}).get(info.object_id_field) for r in rows]
+        updates = [{"attributes": {info.object_id_field: int(o), name: new}} for o in oids if is_number(o)]
+        if not updates:
+            continue
+        good = sum(1 for r in client.apply_edits(use.source.url, updates=updates, token=token).update_results if r.get("success"))
+        done.append((use.label, good))
+        if good < len(updates):
+            left.append((use.label, len(updates) - good))
+    if left:
+        raise EsriError(f"ID「{new}」に変更したが、{uses_text(left)}は「{old}」のまま。ID を「{old}」に戻してからやり直す", code="E305")
+    return done
+
+
+def used_on_server(client: EsriClient, uses: Sequence[CategoryUse], cid: str, tokens: Sequence[Optional[str]] = ()) -> list[tuple[str, int]]:
+    """How many rows of each table have the category now (counted on the server; none: left out)."""
+    out = []
+    for use, token in zip_longest(uses, tokens[:len(uses)]):
+        name = use.column(client, token)
+        n = client.count(use.source.url, f"{name} = {quote(cid)}", token) if name else 0
+        if n:
+            out.append((use.label, n))
+    return out
 
 
 def category_counts(areas: Iterable[OrgArea]) -> dict[str, int]:
@@ -1173,17 +1258,25 @@ def category_order_changes(categories: Sequence[AreaCategory], index: int, step:
     return [replace(c, order=float(i + 1)) for i, c in enumerate(siblings) if c.order != float(i + 1)]
 
 
-def delete_categories(client: EsriClient, source: EsriSource, categories: Sequence[AreaCategory],
-                      counts: dict[str, int], token: Optional[str] = None) -> tuple[list[str], list[str]]:
-    """Deletes the categories no area has (the others are refused); the ids deleted and why the others were not."""
-    gone, problems = [], []
-    free = [c for c in categories if not counts.get(c.id.casefold())]
-    for c in categories:
-        if counts.get(c.id.casefold()):
-            problems.append(f"{c.name}: 地域が {counts[c.id.casefold()]} 件あるので削除不可（使わないなら「有効」を外す）")
-    oids = [c.oid for c in free if c.oid is not None]
-    if oids:
-        results = client.delete_features(source.url, oids, token)
+def delete_categories(client: EsriClient, source: EsriSource, categories: Sequence[AreaCategory], uses: Sequence[CategoryUse],
+                      token: Optional[str] = None, tokens: Sequence[Optional[str]] = ()) -> tuple[list[str], list[str]]:
+    """
+    Deletes the categories nothing has: no area, no building, no category
+    under them but those deleted with them. Counted on the server first (the
+    lists shown may be hours old). The ids deleted and why the others were not.
+    """
+    gone, problems, free = [], [], []
+    for c in sorted(categories, key=lambda c: len(descendants(categories, c.id))):  # (those under one before it)
+        with_it = sum(1 for x in free if x.parent.casefold() == c.id.casefold())
+        used = uses_text((label, n - with_it if label == UNDER else n) for label, n in used_on_server(client, uses, c.id, tokens))
+        if c.oid is None:
+            problems.append(f"{c.name}: 未保存")
+        elif used:
+            problems.append(f"{c.name}: {used}があるので削除不可（使わないなら「有効」を外す）")
+        else:
+            free.append(c)
+    if free:
+        results = client.delete_features(source.url, [c.oid for c in free], token)
         by = {r.get("objectId"): r for r in results if isinstance(r, dict)}
         for c in free:
             r = by.get(c.oid) or {"success": all(x.get("success") for x in results if isinstance(x, dict))}
@@ -1191,5 +1284,4 @@ def delete_categories(client: EsriClient, source: EsriSource, categories: Sequen
                 gone.append(c.id)
             else:
                 problems.append(f"{c.name}: " + ((r.get("error") or {}).get("description") or "削除失敗"))
-    problems.extend(f"{c.name}: 未保存" for c in free if c.oid is None)
     return gone, problems
