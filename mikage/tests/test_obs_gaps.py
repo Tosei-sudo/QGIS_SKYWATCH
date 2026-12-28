@@ -11,7 +11,7 @@ import pytest
 from mikage.core.gpkg import open_local
 from mikage.core.listed_image import ListedImage
 from mikage.core.obs.book import ObservationBook, ObservedImage, Prefs
-from mikage.core.obs.gaps import MIN_REACH_M, GapMemory, GapsUnread, place_of, reach_of
+from mikage.core.obs.gaps import ALL_GAP, MIN_REACH_M, GapMemory, GapsUnread, place_of, reach_of
 from mikage.core.obs.model import Observation, ObservationVocabulary
 from mikage.core.obs.self_check import UNHANDLED, check_image
 from mikage.core.obs.stores import LocalAreaStore, LocalObservationStore, LocalTaxonomyStore
@@ -169,6 +169,31 @@ class TestCarried:
         book.read_gaps = reads
         assert book.find_gaps() == 2 and book.gaps.failed("d3") == ""
         assert names(book.carried()) == ["東の対象物"]
+
+    def test_all_of_them_transparent_every_thing_is_shown_and_can_be_carried_over(self, book):
+        """tsudo 2026-12-28: 「フェールセーフ的に、全て透明だったときだけ全部継続押せるように出す」."""
+        book.go_to("d3")
+        book.read_gaps = lambda image_id, places: [True] * len(places)
+        assert book.find_gaps() == 0 and book.gaps.failed("d3") == ALL_GAP
+        assert names(book.carried()) == ["東の対象物", "西の対象物"] and book.gap_carried() == []
+        assert len(book.carry_all()) == 2 and book.carried() == []
+
+    def test_one_of_them_seen_the_others_are_in_the_gap_also_once_it_is_recorded(self, book):
+        book.go_to("d3")
+        book.find_gaps()
+        [east] = book.carried()
+        book.carry(east.source.object_id)
+        assert book.carried() == [] and names(book.gap_carried()) == ["西の対象物"]
+        # The image chosen anew: only the one in the gap is left to ask about, and what is recorded in it was seen.
+        book.gaps = GapMemory()
+        assert names(book.carried()) == ["西の対象物"]
+        assert book.find_gaps() == 1 and book.gaps.failed("d3") == ""
+        assert book.carried() == [] and names(book.gap_carried()) == ["西の対象物"]
+        # What is recorded in it as not seen says nothing.
+        [mine] = [o for o in book.living() if o.image_id == "d3"]
+        book.update(mine.id, present=False)
+        book.gaps = GapMemory()
+        assert book.find_gaps() == 0 and names(book.carried()) == ["西の対象物"]
 
     def test_a_long_thing_asks_for_its_length(self, book):
         book.go_to("d1")
