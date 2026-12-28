@@ -18,6 +18,7 @@ from ..time_query import text_at
 from ..time_zone import TimeZone
 from .. import sql
 from ..util import is_number
+from .azimuth import azimuth_condition
 from .config import CatalogConfig
 from .sensors import sensor_list
 
@@ -235,15 +236,8 @@ def where_of(catalog: CatalogConfig, types: FieldTypes, search: CatalogSearch,
     if f.get("angle") and is_number(search.max_angle):
         parts.append(f"{f['angle']} <= {_num(search.max_angle)}")
     if f.get("azimuth"):
-        a, b = search.azimuth_from, search.azimuth_to
-        name = f["azimuth"]
-        if is_number(a) and is_number(b) and a > b:
-            parts.append(f"({name} >= {_num(a)} OR {name} <= {_num(b)})")
-        else:
-            if is_number(a):
-                parts.append(f"{name} >= {_num(a)}")
-            if is_number(b):
-                parts.append(f"{name} <= {_num(b)}")
+        direction = azimuth_condition(f["azimuth"], search.azimuth_from, search.azimuth_to, catalog.azimuth_rules, types)
+        parts += [direction] if direction else []
     if search.where.strip():
         # In parentheses that it cannot close: the catalog's own `where` always applies.
         parts.append(own_condition(search.where))

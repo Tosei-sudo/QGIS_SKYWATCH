@@ -10,7 +10,8 @@ the satellite at the top (撮像方向が下: a SAR image's shadows fall down th
 screen), or the satellite's way over the ground (進行方向, SAR).
 
 Where those come from (qgis_io/map_view_io.py finds them, in this order):
-the catalog's 方位角 (`fields.azimuth`: the satellite seen from the ground),
+the catalog's 方位角 (`fields.azimuth`: the satellite seen from the ground;
+put right or left out by the catalog's `azimuthRules`, core/catalog/azimuth.py),
 the direction typed in クイック幾何補正, the file's metadata (as クイック幾何
 補正 and 簡易オルソ補正 read it), and for a SAR image in the radar's own
 geometry (placed by GCPs) its columns. The way over the ground: the
@@ -47,7 +48,7 @@ ORIENTATION_LABELS = {
 NEAR_NADIR = 3.0
 EARTH_RADIUS = 6371.0
 #: Where a direction was found, as the dock says it.
-SOURCES = {"catalog": "カタログの方位角", "typed": "幾何補正で入力した方角", "file": "画像のメタデータ",
+SOURCES = {"catalog": "カタログの方位角", "adjusted": "設定で直したカタログの方位角", "typed": "幾何補正で入力した方角", "file": "画像のメタデータ",
            "columns": "画像の列の向き", "rows": "画像の行の向き", "look": "観測の向き"}
 
 
@@ -64,6 +65,8 @@ class Directions:
     heading: Optional[float] = None
     heading_from: str = ""
     off_nadir: Optional[float] = None
+    #: The catalog has a 方位角 the settings file says not to use (`azimuthRules`).
+    not_used: bool = False
 
 
 def bearing_up(orientation: str, d: Directions) -> tuple[Optional[float], str]:
@@ -78,7 +81,8 @@ def bearing_up(orientation: str, d: Directions) -> tuple[Optional[float], str]:
             return None, "進行方向が不明（画像のメタデータ・観測の向き・画像の行の向きのどれもなし）"
         return d.heading % 360, SOURCES.get(d.heading_from, d.heading_from)
     if d.toward is None:
-        return None, "衛星の方位が不明（カタログの方位角・画像のメタデータになし）"
+        return None, ("衛星の方位が不明（カタログの方位角は設定で使わない・画像のメタデータになし）" if d.not_used
+                      else "衛星の方位が不明（カタログの方位角・画像のメタデータになし）")
     if d.off_nadir is not None and abs(d.off_nadir) < NEAR_NADIR:
         return None, f"ほぼ真下から撮った画像（オフナディア {abs(d.off_nadir):.1f}°）"
     up = d.toward if orientation == "satellite" else d.toward + 180
