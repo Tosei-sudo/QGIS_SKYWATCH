@@ -697,15 +697,7 @@ def _field_of(v: Any, at: str, problems: list[str]) -> Optional[AlertField]:
         problems.append(f"{at} の join は source が配列のときか、名前を並べる項目（{'・'.join(LIST_SOURCES)}・"
                         f"{'・'.join(o + '.属性名' for o in LIST_OBJECTS)}）だけに指定")
         join = None
-    kinds, near_km = place_kinds_of(v.get("placeKinds"), at, problems), near_km_of(v.get("nearKm"), at, problems)
-    places = f"地名の項目（{'・'.join(PLACE_FIELD_SOURCES)}・{'・'.join(o + '.属性名' for o in PLACE_OBJECTS)}）"
-    if kinds and not _applies("placeKinds", source, kinds):
-        problems.append(f"{at} の placeKinds は{places}だけに指定")
-        kinds = ()
-    if near_km and not _applies("nearKm", source, near_km):
-        problems.append(f"{at} の nearKm は{places}と国の項目（{'・'.join(COUNTRY_FIELD_SOURCES)}・"
-                        f"{'・'.join(o + '.属性名' for o in COUNTRY_OBJECTS)}）だけに指定")
-        near_km = None
+    kinds, near_km = _area_options(v, source, at, problems)
     return AlertField(
         source=source,
         format=fmt if isinstance(fmt, str) and fmt else None,
@@ -722,6 +714,20 @@ def _field_of(v: Any, at: str, problems: list[str]) -> Optional[AlertField]:
         place_kinds=kinds,
         near_km=near_km,
     )
+
+
+def _area_options(v: dict, source: str, at: str, problems: list[str]) -> tuple[tuple[str, ...], Optional[float]]:
+    """A field's `placeKinds` (of the named areas) and `nearKm` (of them and the country); none, said, where they mean nothing."""
+    kinds, near_km = place_kinds_of(v.get("placeKinds"), at, problems), near_km_of(v.get("nearKm"), at, problems)
+    places = f"地名の項目（{'・'.join(PLACE_FIELD_SOURCES)}・{'・'.join(o + '.属性名' for o in PLACE_OBJECTS)}）"
+    if kinds and not _applies("placeKinds", source, kinds):
+        problems.append(f"{at} の placeKinds は{places}だけに指定")
+        kinds = ()
+    if near_km and not _applies("nearKm", source, near_km):
+        problems.append(f"{at} の nearKm は{places}と国の項目（{'・'.join(COUNTRY_FIELD_SOURCES)}・"
+                        f"{'・'.join(o + '.属性名' for o in COUNTRY_OBJECTS)}）だけに指定")
+        near_km = None
+    return kinds, near_km
 
 
 def _parts_of(v: dict, at: str, problems: list[str]) -> Optional[AlertField]:

@@ -679,16 +679,10 @@ class AlertDialog(QDialog):
             check.setCheckState(Qt.CheckState.Checked if ticked else Qt.CheckState.Unchecked)
             self.lines_table.setItem(r, 0, check)
             cell = QTableWidgetItem(edited if edited is not None else line)
-            marks, tips = [], []
-            near = near_in(item, fmt, at) if item is not None else []
+            near, tips = self._near_said(item, fmt, at)
+            marks = [self.tr("近傍")] if near else []
             if near:
                 self._near_rows.add(r)
-                marks.append(self.tr("近傍"))
-                tips.append(self.tr("近傍の地域: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in near)))
-            abroad = near_countries_in(item, fmt, at) if item is not None else []
-            if abroad:
-                # (Said, not coloured: a ship is outside the land of any country.)
-                tips.append(self.tr("近傍の国: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in abroad)))
             if item is not None and item.change is not None:
                 marks.append(self.tr("建物"))
                 tips.append(self.tr("建物の状態の変化: {b} {n}（ダブルクリックで建物ドック）").format(b=item.record.object_name, n=item.record.note))
@@ -726,6 +720,19 @@ class AlertDialog(QDialog):
         self._filling = False
         self._update_drop()
         self._render_text()
+
+    def _near_said(self, item: Optional[AlertItem], fmt, at: Moment) -> tuple[bool, list[str]]:
+        """Whether a line has a named area the record is only near (近傍: its row orange), and what is said of the areas and countries it is near."""
+        if item is None:
+            return False, []
+        near, abroad = near_in(item, fmt, at), near_countries_in(item, fmt, at)
+        tips = []
+        if near:
+            tips.append(self.tr("近傍の地域: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in near)))
+        if abroad:
+            # (Said, not coloured: a ship is outside the land of any country.)
+            tips.append(self.tr("近傍の国: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in abroad)))
+        return bool(near), tips
 
     def chosen(self) -> tuple[list[AlertItem], list[str]]:
         """The ticked records and their lines (as edited)."""
