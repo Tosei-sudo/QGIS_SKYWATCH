@@ -86,9 +86,9 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
     ring = [[139.9, 36.9], [139.9, 37.2], [140.4, 37.2], [140.4, 36.9], [139.9, 36.9]]
     quake = new_event("〇〇沖地震", kind="地震", start=int(time.time() * 1000) - 5 * DAY, note="沿岸部を優先", rings=[ring])
     saved(dock, quake)
-    saved(dock, new_event("豪雨", kind="風水害"))
+    saved(dock, new_event("豪雨 & 高潮", kind="風水害"))
     # The one saved last is chosen.
-    assert dock.table.rowCount() == 2 and dock.chosen().name == "豪雨"
+    assert dock.table.rowCount() == 2 and dock.chosen().name == "豪雨 & 高潮"
     dock.choose(quake.id)
     assert events.rows[0]["geometry"]["rings"] == [ring]
 
@@ -106,7 +106,8 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
     menu = catalog.add_to_event()
     assert isinstance(menu, QMenu)
     texts = [a.text() for a in menu.actions()]
-    assert texts[:2] == ["〇〇沖地震（選択中）", "豪雨"] and texts[-1] == "新規…"
+    # (A menu takes one & for the letter to press, and leaves it out.)
+    assert texts[:2] == ["〇〇沖地震（選択中）", "豪雨 && 高潮"] and texts[-1] == "新規…"
     menu.actions()[0].trigger()
     menu.close()
     assert wait_for(lambda: len(links.rows) == 2 and dock.task is None)
@@ -195,7 +196,7 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
     assert dock.status_filter.currentData() == "" and dock.buttons["close"].text() == "再開"
     catalog.table.selectAll()
     menu = catalog.add_to_event()
-    assert [a.text() for a in menu.actions()][0] == "豪雨"
+    assert [a.text() for a in menu.actions()][0] == "豪雨 && 高潮"
     menu.close()
     dock.status_filter.setCurrentIndex(dock.status_filter.findData("対応中"))
     assert [e.name for e in dock.shown] == ["豪雨"]

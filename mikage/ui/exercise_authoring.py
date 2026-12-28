@@ -60,7 +60,7 @@ from ..qgis_io.obs_images import IMAGE_ID, image_path
 from .catalog_overlay import DrawTool
 from .exercise_map import ClickTool, ExerciseMarks, fit_into, free_part, Spot
 from .exercise_screens import BAD, GOOD, GREY, ORANGE
-from .docks import ask_no, plain_tip
+from .docks import ask_no, menu_text, plain_tip
 from .emphasis import emphasize
 from .fit import fit_text
 from .list_views import MenuToolButton
@@ -364,7 +364,7 @@ class ExerciseEditor(QDialog):
         self.roles_menu = QMenu(self.roles_button)
         self.role_actions = {}
         for code, name in self.roles.items():
-            action = self.roles_menu.addAction(name)
+            action = self.roles_menu.addAction(menu_text(name))
             action.setCheckable(True)
             action.toggled.connect(self._roles_shown)
             self.role_actions[code] = action

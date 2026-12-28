@@ -44,7 +44,7 @@ from ..core.reference_info import (
     is_url, level_of, load_infos, load_links, local_text, matches, new_id, remove_links, save_info, source_text,
 )
 from ..qgis_io import browser_io, map_tools
-from ..qgis_io.geometry import centre_map, crs_name, fit_map, map_point, place_of, view_box
+from ..qgis_io.geometry import centre_map, clicked_place, fit_map, map_point, no_click_text, shows_nothing, view_box
 from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
 from .docks import SENDING_ROW, PluginDock, ask_no, name_cancel, plain_label, plain_tip
@@ -244,19 +244,14 @@ class ReferenceForm(QDialog):
 
     def use_centre(self, quiet: bool = False) -> None:
         """The map's middle as the place; none (and why, unless `quiet`) when the map shows nothing yet (QGIS just started)."""
-        extent = self.dock.canvas.extent()
-        if extent.isNull():
-            if not quiet:
-                self.problem.setText(self.tr("地図に表示中のものなし（画像かレイヤーを開くと指定可能）"))
-            return
-        self._take_place(extent.center())
+        if not (quiet and shows_nothing(self.dock.canvas)):
+            self._take_place(self.dock.canvas.extent().center())
 
     def _take_place(self, point) -> None:
-        """A point of the map as the place; one off the earth the map shows changes nothing (and why)."""
-        crs = self.dock.canvas.mapSettings().destinationCrs()
-        p = place_of(crs, point)
+        """A point of the map as the place; one off the earth the map shows, or on a blank map, changes nothing (and why)."""
+        p = clicked_place(self.dock.canvas, point)
         if p is None:
-            self.problem.setText(self.tr("地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs)))
+            self.problem.setText(no_click_text(self.dock.canvas))
             return
         self.set_place((p.x(), p.y()))
 

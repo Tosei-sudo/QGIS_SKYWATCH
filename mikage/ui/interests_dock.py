@@ -46,7 +46,7 @@ from ..core.interests import AREA, KIND_LABELS, POINT, Interest, matches, new_in
 from ..core.shapes import part_at, polygons_of, without_part
 from ..qgis_io import map_tools, qsettings
 from ..qgis_io.area_parts import add_parts, joined
-from ..qgis_io.geometry import from_wgs84, no_place_text, place_of, shape_of, shape_rings, to_wgs84
+from ..qgis_io.geometry import clicked_place, from_wgs84, no_click_text, place_of, shape_of, shape_rings, shows_nothing, to_wgs84
 from ..qgis_io.interests_io import (
     InterestBook, box_of, geometry_of, layers_of, remove_layers, select_on_map, show_layers, unselect_on_map,
 )
@@ -62,6 +62,8 @@ from .table_fill import filling
 ON_MAP_KEY = "interestsOnMap"
 #: The tab shown last (0 「自分」, 1 「共有」).
 TAB_KEY = "interestsTab"
+#: A map at a larger scale than this went to a layer of no width (one point), not to a place someone chose.
+COLLAPSED = 10
 
 
 def _local(ms: Optional[int]) -> str:
@@ -83,6 +85,8 @@ class InterestsDock(PluginDock):
         self._saving = False
         #: The layers are being taken away by the plugin itself (not the person turning them off).
         self._removing = False
+        #: Whether the map was blank when the layers were put on it (QGIS moves it to them: _first_view).
+        self._awaiting_view = False
 
         # 「自分」 (the person's own items) and 「共有」 (the organisation's areas of interest, ui/org_areas_panel.py) as tabs.
         outer = self.body
@@ -593,10 +597,9 @@ class InterestsDock(PluginDock):
             self._use_tool(None)
 
     def _clicked(self, point, _button=None) -> None:
-        crs = self.canvas.mapSettings().destinationCrs()
-        p = place_of(crs, point)
+        p = clicked_place(self.canvas, point)
         if p is None:
-            self.say(no_place_text(crs))
+            self.say(no_click_text(self.canvas))
             return
         which = self._tool_for
         if which == "remove":
@@ -721,7 +724,9 @@ class InterestsDock(PluginDock):
         self.book.delete(chosen, done, failed)
 
     def zoom(self) -> None:
-        items = self.chosen() or ([self.draft] if self.draft is not None else [])
+        self._go_to(self.chosen() or ([self.draft] if self.draft is not None else []))
+
+    def _go_to(self, items: list) -> None:
         box = box_of(items)
         if box is None:
             return
@@ -764,6 +769,8 @@ class InterestsDock(PluginDock):
             return
         project = QgsProject.instance()
         clean = not project.isDirty()
+        if not there and shows_nothing(self.canvas):
+            self._await_view(True)
         show_layers(items, s, add=True)
         if self.table.isVisible():  # (filled again: the selection went with the old features)
             select_on_map([i.id for i in self.chosen()])
@@ -772,6 +779,22 @@ class InterestsDock(PluginDock):
             from ..qgis_io.startup_layers import leave_unchanged
             leave_unchanged()
         self._update_buttons()
+
+    def _await_view(self, on: bool) -> None:
+        if on != self._awaiting_view:
+            self._awaiting_view = on
+            (self.canvas.extentsChanged.connect if on else self.canvas.extentsChanged.disconnect)(self._first_view)
+
+    def _first_view(self) -> None:
+        """
+        QGIS moves a blank map to its first layer: of one point alone, to 1:1 (a click anywhere is the same place, a
+        search of the view finds nothing). Such a map is moved around the items instead, as 「範囲へ移動」 does.
+        """
+        if shows_nothing(self.canvas):
+            return
+        self._await_view(False)
+        if self.canvas.scale() < COLLAPSED:
+            QTimer.singleShot(0, lambda: None if sip.isdeleted(self) else self._go_to(self.book.items or []))
 
     def _project_changed(self, *_args) -> None:
         # Once QGIS has set the project up: the layers back (or filled again, when the project kept them empty).
@@ -795,6 +818,7 @@ class InterestsDock(PluginDock):
             except (TypeError, RuntimeError):
                 pass
         self._use_tool(None)
+        self._await_view(False)
         for band in (self.draft_band, self.draft_point):
             self.canvas.scene().removeItem(band)
         self.draw_tool.remove()

@@ -17,6 +17,7 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle, QgsSettings  # noqa: E402
+from qgis.gui import QgsMapCanvas  # noqa: E402
 from qgis.PyQt.QtWidgets import QMenu  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
@@ -190,6 +191,19 @@ def test_the_place_of_the_form_off_the_earth_of_a_utm_map_is_not_taken(plugin):
     form._clicked(QgsPointXY(-9e7, 9e7))
     assert form.place == (139.7, 35.6) and not form.click_button.isChecked()
     assert form.problem.text().endswith("では位置の読み込み不可の場所")
+
+
+def test_a_click_on_a_blank_map_is_no_place(plugin, monkeypatch):
+    """A new project with no layer: a pixel is a degree, and the top left was 「南緯 20 度・東経 138 度」."""
+    p, iface, infos, links, tmp_path = plugin
+    dock = p.docks["SatObsReferences"]
+    dock.show()
+    assert wait_for(lambda: dock.infos is not None and idle(dock))
+    form = dock.create()
+    form.set_place((139.7, 35.6))
+    monkeypatch.setattr(dock, "canvas", QgsMapCanvas())
+    form._clicked(QgsPointXY(138, -20))
+    assert form.place == (139.7, 35.6) and form.problem.text().startswith("地図に表示中のものなし")
 
 
 def test_only_the_creator_or_an_administrator_deletes(plugin):
