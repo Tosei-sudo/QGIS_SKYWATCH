@@ -109,6 +109,10 @@ def test_the_list_by_category_parent_and_use(org):
     panel.search.setText("よこすか")
     assert tree.topLevelItemCount() == 1 and tree.topLevelItem(0).text(0) == "横須賀港"
     assert "表示 1 件" in panel.status.text()
+    # None found: why in the list, with all that narrows it (tsudo 2026-12-28).
+    panel.show_select.setCurrentIndex(panel.show_select.findData(org_areas_panel.SHOW_PLACE))
+    panel.search.setText("ない名前")
+    assert panel.empty.shown_text() == "該当する地域なし（全 3 件）。絞り込み中: 表示「地名」・「ない名前」"
     # The tab is remembered.
     assert QgsSettings().value(qsettings.key(TAB_KEY), 0, type=int) == 1
 

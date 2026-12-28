@@ -195,7 +195,7 @@
   "ui.sight_dock:SightDock._fill_openings": 32,
   "ui.taxonomy_dock:TaxonomyDock._render_detail": 53,
   "ui.taxonomy_dock:TaxonomyDock._render_member": 38,
-  "ui.taxonomy_dock:TaxonomyDock.render": 34,
+  "ui.taxonomy_dock:TaxonomyDock.render": 33,
   "ui.taxonomy_dock:TaxonomyDock.render.walk": 38,
   "ui.ticket_dock.detail:TicketView.show_whole": 31
  },

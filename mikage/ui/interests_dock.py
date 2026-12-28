@@ -53,6 +53,7 @@ from ..qgis_io.interests_io import (
 from ..qgis_io.org_areas_io import OrgAreaBook
 from .catalog_overlay import DrawTool
 from .docks import PluginDock, ask_no, plain_label, plain_tip
+from .empty_note import EmptyNote, quoted, why_empty
 from .flow_layout import FlowLayout
 from .list_views import column_menus
 from .org_areas_panel import OrgAreasPanel
@@ -120,6 +121,7 @@ class InterestsDock(PluginDock):
         self.table.itemSelectionChanged.connect(self._chosen_changed)
         self.table.cellDoubleClicked.connect(lambda _r, _c: self.zoom())
         self.body.addWidget(self.table, 1)
+        self.empty = EmptyNote(self.table)
         self.table_columns = column_menus("interests", self.table, self)
 
         self.buttons: dict[str, QPushButton] = {}
@@ -397,6 +399,9 @@ class InterestsDock(PluginDock):
         elif book.items is not None and not self._saving:
             points = sum(1 for i in book.items if i.kind == POINT)
             self.say(self.tr("地点 {p} 件・地域 {a} 件").format(p=points, a=len(book.items) - points))
+        self.empty.say(why_empty(self.tr("関心地域"), missing=self.tr("関心地域は使用不可（管理者に連絡）") if book.settings is None else "",
+                                 read=book.items is not None, loading=book.loading, failure=book.failure, total=len(book.items or []),
+                                 narrowed=[quoted(self.search.text())], none=self.tr("関心地域の登録なし（「地点を追加」「地域を追加」で登録）")))
         self._update_buttons()
 
     def _update_buttons(self) -> None:

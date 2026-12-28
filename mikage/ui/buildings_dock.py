@@ -82,6 +82,7 @@ from .building_areas import AreaLinkField, BulkAreaLinkDialog, save_in_task, sav
 from .building_view import BuildingView
 from .catalog_overlay import DrawTool
 from .docks import PluginDock, ask_no, name_cancel, plain_label, plain_tip
+from .empty_note import EmptyNote, quoted, why_empty
 from .fit import fit_text
 from .flow_layout import FlowLayout
 from .more_menu import MoreMenu
@@ -312,6 +313,8 @@ class BuildingsDock(PluginDock):
         #: Each building's records (観測記録), the newest image first, read as it is chosen.
         self.records_of: dict[str, list] = {}
         self.read_task = None
+        #: Why nothing is read for the list now (the map too wide, no words to search), and the last reading's failure: said in the empty list.
+        self.held = self.failure = ""
         self._read_again = False
         self._tasks: list = []
         self._form: Optional[BuildingForm] = None
@@ -367,6 +370,7 @@ class BuildingsDock(PluginDock):
         self.table.itemSelectionChanged.connect(self._chosen_changed)
         self.table.cellDoubleClicked.connect(lambda _r, _c: self.edit())
         self.body.addWidget(self.table, 1)
+        self.empty = EmptyNote(self.table)
         self.table_columns = column_menus("buildings", self.table, self)
 
     def _build_actions(self) -> None:
@@ -542,6 +546,7 @@ class BuildingsDock(PluginDock):
 
     def _config_changed(self) -> None:
         self.buildings, self.shown, self.listed_for = [], [], ("", None)
+        self.held = self.failure = ""
         self.changes, self.openings, self.links, self.three_d = {}, {}, {}, {}
         self.event_names, self.infos, self.records_of = {}, {}, {}
         self._shape_for = ""
@@ -609,9 +614,7 @@ class BuildingsDock(PluginDock):
         elif self.search.text().strip():
             self.find()
         else:
-            self.buildings, self.listed_for = [], ("search", "")
-            self.render()
-            self.say(self.tr("建物名か ID を入れて Enter（台帳を検索）"))
+            self._hold(("search", ""), self.tr("建物名か ID を入れて Enter（台帳を検索）"))
 
     def say(self, text: str) -> None:
         self.status.setText(text)
@@ -688,15 +691,14 @@ class BuildingsDock(PluginDock):
             return
         box = self._view_box()
         if box is None:
+            if not self.buildings:
+                self._hold(("", None), self.tr("地図に表示中のものなし（画像かレイヤーを開くと、範囲の建物を表示）"))
             return
         lat = (box[1] + box[3]) / 2
         width = (box[2] - box[0]) * _m_per_degree(lat)
         if width > s.view_width:
-            self.buildings, self.listed_for = [], ("view", box)
-            self.render()
-            if not self._guiding():
-                self.say(self.tr("地図を拡大すると建物を表示（幅 {w:g} km まで。現在は {n:,.0f} km）。名前か ID なら「地図の範囲」を外して検索")
-                         .format(w=s.view_width / 1000, n=width / 1000))
+            self._hold(("view", box), self.tr("地図を拡大すると建物を表示（幅 {w:g} km まで。現在は {n:,.0f} km）。名前か ID なら「地図の範囲」を外して検索")
+                       .format(w=s.view_width / 1000, n=width / 1000))
             return
         self._read(self.tr("建物の取得"), ("view", box), lambda client: bl.load_in_box(client, s, box), then)
 
@@ -714,25 +716,51 @@ class BuildingsDock(PluginDock):
             self.in_view.setChecked(False)
             self.in_view.blockSignals(False)
         if not text:
-            self.say(self.tr("建物名か ID を入れて Enter（台帳を検索）"))
+            hint = self.tr("建物名か ID を入れて Enter（台帳を検索）")
+            if self.buildings:
+                self.say(hint)
+            else:
+                self._hold(("search", ""), hint)
             return
         self._read(self.tr("建物の検索"), ("search", text), lambda client: bl.search_buildings(client, s, text), then)
 
+    def _hold(self, key: tuple, why: str) -> None:
+        """Nothing to read for the list now: emptied, and why in it (EmptyNote)."""
+        self.buildings, self.listed_for, self.held, self.failure = [], key, why, ""
+        self.render()
+        if not self._guiding():
+            self.say("")
+
+    def _why_empty(self) -> str:
+        """Why the list has no building, for the list itself (a narrow dock hides the line at the foot)."""
+        (by, key), state = self.listed_for, self.state_filter.currentData()
+        if self.held:
+            return self.held
+        reading = self.read_task is not None
+        none = (self.tr("「{t}」に該当する建物なし（台帳の建物名・ID を検索）").format(t=key) if by == "search" else
+                self.tr("地図の範囲に建物なし（名前か ID なら「地図の範囲」を外して検索）"))
+        return why_empty(self.tr("建物"), missing="" if self.settings is not None else self.tr("建物台帳は使用不可（管理者に連絡）"),
+                         read=bool(by) and not reading and not self.failure, loading=reading, failure=self.failure, total=len(self.buildings),
+                         narrowed=(quoted(self.search.text()) if by == "view" else "", self.tr("状態「{s}」").format(s=state) if state else ""), none=none)
+
     def _read(self, description: str, key: tuple, work, then=None) -> None:
+        self.held = ""
         if self.read_task is not None:
             self._read_again = True
             return
-        self._read_again = False
+        self._read_again, self.failure = False, ""
         s = self.settings
         client = self.context.esri()
         chosen = self._want or (self.chosen().id if self.chosen() else "")
 
         def done(found) -> None:
             self.read_task = None
-            if s is not self.settings:
-                return
             if self._read_again:
                 self.reload(then)
+                return
+            if s is not self.settings:
+                return
+            if self.held:  # meanwhile the map got too wide, or the words were taken out: not what the list is for now
                 return
             self.buildings, self.listed_for = list(found), key
             self.render()
@@ -748,10 +776,16 @@ class BuildingsDock(PluginDock):
 
         def failed(message: str) -> None:
             self.read_task = None
+            if self._read_again:
+                self.reload(then)
+                return
+            self.failure = message
             self.say(self.tr("{what}に失敗: {m}").format(what=description, m=message))
+            self.empty.say(self._why_empty())
             self._update_buttons()
 
         self.read_task = True
+        self.empty.say(self._why_empty())
         self._start(description, lambda _t: work(client), done, failed, hidden=key[0] == "view")
 
     def _read_details(self, b: bl.LedgerBuilding) -> None:
@@ -917,6 +951,7 @@ class BuildingsDock(PluginDock):
                     if b.demolished:
                         item.setForeground(QColor("#6b7280"))
                     self.table.setItem(i, j, item)
+        self.empty.say(self._why_empty())
         self.table.blockSignals(False)
         if chosen is not None:
             self.choose(chosen.id)
@@ -1338,7 +1373,7 @@ class BuildingsDock(PluginDock):
             self.in_view.blockSignals(True)
             self.in_view.setChecked(False)
             self.in_view.blockSignals(False)
-            self.buildings, self.listed_for = [b], ("search", b.id)
+            self.buildings, self.listed_for, self.held = [b], ("search", b.id), ""
             self.render()
             self.choose(b.id)
 

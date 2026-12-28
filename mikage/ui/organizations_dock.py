@@ -36,6 +36,7 @@ from ..core.organizations import (
 from ..qgis_io.geometry import from_wgs84, rings_geometry
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock, ask_no, plain_label, plain_tip
+from .empty_note import EmptyNote, quoted, why_empty
 from .flow_layout import FlowLayout
 from .org_widgets import OrgForm, OrgLinkDialog, faint, names_in_full
 from .ports import Ports
@@ -96,6 +97,7 @@ class OrganizationsDock(PluginDock):
         self.tree.setMinimumHeight(160)
         self.tree.itemSelectionChanged.connect(self._chosen_changed)
         self.body.addWidget(self.tree, 1)
+        self.empty = EmptyNote(self.tree)
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot in [
@@ -253,6 +255,7 @@ class OrganizationsDock(PluginDock):
         if book is None:
             self.tree.blockSignals(False)
             self.say(led.status_text())
+            self.empty.say(self._why_empty("", ""))
             if self._form_id is None:
                 self._show_form(None)
             self._update_buttons()
@@ -295,7 +298,18 @@ class OrganizationsDock(PluginDock):
         if self._want and select is not None:
             self._want = ""
         self.say(self._count_text(book, wanted, bool(text.strip() or country)))
+        self.empty.say(self._why_empty(text, country))
         self._sync_form()
+
+    def _why_empty(self, text: str, country: str) -> str:
+        """Why the tree shows no organisation: said in it (EmptyNote)."""
+        led, book = self.ledger, self.ledger.book
+        if book is None:
+            return why_empty(self.tr("組織台帳"), missing=led.status_text() if led.settings is None else "", read=False, loading=led.loading,
+                             failure=led.failure)
+        retired = self.tr("廃止済みを除く") if not self.all.isChecked() and any(not o.active for o in book.orgs) else ""
+        return why_empty(self.tr("組織"), total=len(book.orgs), narrowed=(quoted(text), self.tr("国 {c}").format(c=country) if country else "", retired),
+                         none=self.tr("組織の登録なし（「追加」で登録）"))
 
     def _count_text(self, book, wanted, filtered: bool) -> str:
         """How many are shown of how many, and the last reading's trouble."""

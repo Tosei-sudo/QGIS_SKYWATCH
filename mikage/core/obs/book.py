@@ -366,6 +366,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         #: that fails after keeps it), CLASSES_FAILED (never read: the configured one is shown, and not saved over the
         #: store's, as a save deletes the rows it does not have).
         self._classes = CLASSES_UNREAD
+        self._classes_why = ""
         #: The individuals' words for 備考 (note_words) and the classification they are of.
         self._note_words: tuple[Optional[list[Taxon]], tuple] = (None, ())
         #: known_fields() as made last: (the classification, the whole's fields, the fields).
@@ -508,6 +509,11 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             self._read_taxonomy()
         except Exception:  # noqa: BLE001 (kept as they were: _read_taxonomy)
             pass
+
+    @property
+    def classes_failure(self) -> str:
+        """Why the store's classification was never read (the configured one is shown instead); "" once it was, or before it is asked."""
+        return self._classes_why if self._classes == CLASSES_FAILED else ""
 
     def know_classes(self) -> None:
         """
@@ -760,10 +766,10 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         try:
             kept = self.taxonomy_store.load()
             fields = self.taxonomy_store.load_fields()
-        except Exception:
+        except Exception as error:
             with self.lock:
                 if self._classes != CLASSES_READ:
-                    self._classes = CLASSES_FAILED
+                    self._classes, self._classes_why = CLASSES_FAILED, _error_text(error)
             raise
         with self.lock:
             self._taxonomy = with_ids(kept if kept is not None else self.vocabulary.taxonomy)

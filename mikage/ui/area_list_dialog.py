@@ -33,6 +33,7 @@ from ..core.area_lists import (
 )
 from ..core.named_areas import category_names
 from .docks import ask_no, name_cancel, plain_label, plain_tip
+from .empty_note import EmptyNote, why_empty
 from .fit import fit_text
 
 TITLE = "管理番号リスト"
@@ -171,6 +172,7 @@ class AreaListDialog(QDialog):
         self.lists.itemSelectionChanged.connect(self.show_chosen)
         self.lists.doubleClicked.connect(lambda _i: self.edit_list())
         lv.addWidget(self.lists, 1)
+        self.empty_lists = EmptyNote(self.lists)
         row = QHBoxLayout()
         self.buttons: dict[str, QPushButton] = {}
         for key, text, tip, slot in (
@@ -233,6 +235,7 @@ class AreaListDialog(QDialog):
         self.items.setHorizontalHeaderLabels([self.tr(c) for c in ITEM_COLUMNS])
         self._table(self.items)
         rv.addWidget(self.items, 1)
+        self.empty_items = EmptyNote(self.items)
         item_row = QHBoxLayout()
         for key, text, tip, slot in (
                 ("remove", self.tr("外す"), self.tr("選んだ管理番号をリストから外す（Delete キーでも）"), self.remove_chosen),
@@ -347,6 +350,10 @@ class AreaListDialog(QDialog):
                     item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
                 self.lists.setItem(r, c, item)
         self.lists.blockSignals(False)
+        book = self.book
+        self.empty_lists.say(why_empty(self.tr("管理番号リスト"), missing=self.tr("管理番号リストの表が未設定（管理者に連絡）") if book.sources is None else "",
+                                       read=book.lists is not None, loading=not book.failure, failure=book.failure,
+                                       none=self.tr("管理番号リストの登録なし（「新規…」で作成）")))
         self.lists.resizeColumnsToContents()
         self.lists.setColumnWidth(0, max(160, min(self.lists.columnWidth(0), 260)))
         self.choose(keep)
@@ -405,6 +412,8 @@ class AreaListDialog(QDialog):
         read = self.org_book is not None and self.org_book.areas is not None
         names = category_names(self.org_book.categories) if self.org_book is not None else {}
         self.items.setRowCount(len(ids))
+        self.empty_items.say(self.tr("管理番号の登録なし（上の欄で追加）") if lst is not None else
+                             self.tr("リストを選択すると管理番号を表示") if self.book.lists else "")
         warned = 0
         for r, area_id in enumerate(ids):
             a = known.get(area_id.casefold())

@@ -173,12 +173,13 @@ def test_a_settings_file_read_again_does_not_leave_the_open_dock_waiting(plugin)
     before = names(dock.tree)
     assert before
     p.context.reload()
-    assert dock.status.text() == "組織台帳を取得中…"
+    assert dock.status.text() == "組織台帳を取得中…" == dock.empty.shown_text()
     assert wait_for(lambda: names(dock.tree) == before, 10000), dock.status.text()
     # Open since QGIS started, before the settings file said where the ledger is.
     config, p.context.config = p.context.config, replace(p.context.config, organizations=None)
     p.context.configChanged.emit()
     assert wait_for(lambda: not p.org_ledger.loading, 10000) and p.org_ledger.book is None
+    assert dock.empty.shown_text() == "組織台帳は使用不可（管理者に連絡: organizations）"
     p.context.config = config
     p.context.configChanged.emit()
     assert wait_for(lambda: names(dock.tree) == before, 10000), dock.status.text()
@@ -198,7 +199,9 @@ def test_the_dock_keeps_what_is_typed_and_says_what_it_shows(plugin):
     assert navy.child(0).foreground(0).color() != QColor(FAINT_COLOR)
     dock.search.setText("該当なし")
     assert dock.status.text() == "該当する組織なし（全 4 組織）"
+    assert dock.empty.shown_text() == "該当する組織なし（全 4 件）。絞り込み中: 「該当なし」"  # in the list too (tsudo 2026-12-28)
     dock.search.clear()
+    assert dock.empty.shown_text() == ""
     assert dock.chosen().id == "ORG-SAMPLE02" and dock.form.name.text() == "第1支援群（改）"
     # A reading that failed is said.
     fake.fail_next = {"error": {"code": 500, "message": "busy"}}

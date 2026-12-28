@@ -67,6 +67,7 @@ from ..qgis_io.org_areas_io import (
 from ..qgis_io.tasks import run_task
 from .catalog_overlay import DrawTool
 from .docks import ask_no, plain_label, plain_tip
+from .empty_note import EmptyNote, quoted, why_empty
 from .flow_layout import FlowLayout
 from .more_menu import MoreMenu
 from .org_widgets import OrgField
@@ -191,6 +192,7 @@ class OrgAreasPanel(QWidget):
         self.tree.itemDoubleClicked.connect(lambda _i, _c: self.zoom())
         self.tree.setMinimumHeight(160)
         layout.addWidget(self.tree, 1)
+        self.empty = EmptyNote(self.tree)
 
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
@@ -906,7 +908,16 @@ class OrgAreasPanel(QWidget):
             interest = sum(1 for a in book.areas if a.is_interest)
             counts = self.tr("表示 {n} 件（関心地域 {i} 件・地名のレイヤー全体 {all} 件）").format(n=len(self.shown), i=interest, all=len(book.areas))
             self.say("。".join(t for t in (self.saved_text, counts) if t))
+        self.empty.say(self._why_empty(show, country))
         self._update_buttons()
+
+    def _why_empty(self, show: str, country: str) -> str:
+        book = self.book
+        kinds = self.tr("表示「{s}」").format(s=self.show_select.currentText()) if show != SHOW_ALL else ""
+        none = self.tr("地域の登録なし（「新しい地域」「取り込み…」で登録）") if self.editable() else ""
+        return why_empty(self.tr("地域"), missing=self.tr("共有の関心地域は使用不可（管理者に連絡）") if book.settings is None else "",
+                         read=book.list is not None, loading=book.loading, failure=book.failure, total=len(book.areas or []),
+                         narrowed=(kinds, self.tr("国 {c}").format(c=country) if country else "", quoted(self.search.text())), none=none)
 
     def _update_buttons(self) -> None:
         s = self.settings

@@ -20,7 +20,7 @@ APP = start_app()
 from qgis.core import QgsCoordinateReferenceSystem, QgsProject, QgsRectangle, QgsSettings  # noqa: E402
 
 from mikage.core import buildings as bl  # noqa: E402
-from mikage.core.esri import EsriClient  # noqa: E402
+from mikage.core.esri import EsriClient, UnreachableError  # noqa: E402
 from mikage.core.training import sample  # noqa: E402
 from mikage.features.buildings import Buildings  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
@@ -122,8 +122,9 @@ def test_the_buildings_in_view_their_use_state_and_changes(plugin):
     assert "開口部: 倉庫の東の軒下（開）" in dock.detail.text()
     # The state chosen: only those.
     dock.state_filter.setCurrentIndex(dock.state_filter.findData(bl.DEMOLISHED))
-    assert dock.shown == []
+    assert dock.shown == [] and dock.empty.shown_text() == "該当する建物なし（全 3 件）。絞り込み中: 状態「解体済み」"
     dock.state_filter.setCurrentIndex(0)
+    assert dock.empty.shown_text() == ""
     # The words filter those in view; Enter searches the ledger (「地図の範囲」 off).
     dock.search.setText("格納庫")
     assert [b.id for b in dock.shown] == ["BLD-0003"]
@@ -135,11 +136,60 @@ def test_the_buildings_in_view_their_use_state_and_changes(plugin):
     dock.in_view.setChecked(True)
     idle(dock)
     assert len(dock.shown) == 3
-    # Too wide a view: none read, said why.
+    # Too wide a view: none read, said why in the list (tsudo 2026-12-28), not at the foot too.
     iface.canvas.setExtent(QgsRectangle(139.0, 35.0, 140.0, 35.6))
     dock.reload()
     idle(dock)
-    assert dock.shown == [] and "地図を拡大すると建物を表示" in dock.status.text()
+    assert dock.shown == [] and dock.empty.shown_text().startswith("地図を拡大すると建物を表示（幅 ") and dock.status.text() == ""
+
+
+def test_the_empty_list_says_why(plugin, monkeypatch):
+    """「最新を取得」が必要・絞り込み・オフラインなど: in the list itself, for each way it can be empty (tsudo 2026-12-28)."""
+    p, fake, iface = plugin
+    dock = open_dock(p)
+    here = iface.canvas.extent()
+    # Nobody's buildings around.
+    iface.canvas.setExtent(QgsRectangle(150.0, 30.0, 150.005, 30.005))
+    dock.reload()
+    assert dock.empty.shown_text() == ""  # those read before stay till the answer
+    idle(dock)
+    assert dock.empty.shown_text() == "地図の範囲に建物なし（名前か ID なら「地図の範囲」を外して検索）"
+    # 「地図の範囲」 off: what to type, then what was not found.
+    dock.in_view.setChecked(False)
+    assert dock.empty.shown_text() == "建物名か ID を入れて Enter（台帳を検索）" and dock.status.text() == ""
+    dock.search.setText("どこにもない")
+    dock.find()
+    assert dock.empty.shown_text() == "建物を取得中…"
+    idle(dock)
+    assert dock.empty.shown_text() == "「どこにもない」に該当する建物なし（台帳の建物名・ID を検索）"
+    # The server out of reach: the reason in the list, with its code also at the foot (a click there opens the help).
+    monkeypatch.setattr(bl, "search_buildings", lambda *_a, **_k: (_ for _ in ()).throw(UnreachableError(code="E107")))
+    dock.find()
+    idle(dock)
+    assert dock.empty.shown_text() == "建物の取得に失敗: オフライン中で控えなし［E107］（接続の回復後に「最新を取得」）"
+    assert "［E107］" in dock.status.text()
+    # Back in view: the rows, nothing over them.
+    dock.search.clear()
+    iface.canvas.setExtent(here)
+    dock.in_view.setChecked(True)
+    idle(dock)
+    assert len(dock.shown) == 3 and dock.empty.shown_text() == ""
+    # A blank map (a new project).
+    dock.buildings = []
+    monkeypatch.setattr(dock, "_view_box", lambda: None)
+    dock.reload()
+    assert dock.empty.shown_text() == "地図に表示中のものなし（画像かレイヤーを開くと、範囲の建物を表示）"
+
+
+def test_a_view_moved_while_reading_is_not_filled_with_what_was_read_before(plugin):
+    p, _fake, iface = plugin
+    dock = open_dock(p)
+    dock.reload()
+    assert dock.read_task is not None
+    iface.canvas.setExtent(QgsRectangle(139.0, 35.0, 140.0, 35.6))
+    dock.reload()  # too wide: nothing to read, the reading under way of the place before
+    idle(dock)
+    assert dock.shown == [] and dock.empty.shown_text().startswith("地図を拡大すると建物を表示")
 
 
 def test_a_uses_id_changed_goes_to_the_buildings_listed(plugin):
