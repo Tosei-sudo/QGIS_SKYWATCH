@@ -20,7 +20,8 @@ FILE_FILTER = ("ベクターのファイル (*.shp *.geojson *.json *.kml *.kmz 
                "Shapefile (*.shp);;GeoJSON (*.geojson *.json);;KML (*.kml *.kmz);;GeoPackage (*.gpkg);;すべて (*)")
 
 
-def _plain(value: Any) -> Any:
+def plain_value(value: Any) -> Any:
+    """A cell of a layer's attribute table as the import reads it: a date as 2026-12-28 (with its time when it has one), None when empty."""
     if isinstance(value, QVariant):
         value = None if value.isNull() else value.value()
     if isinstance(value, QDateTime):
@@ -68,7 +69,7 @@ def layer_rows(layer: QgsVectorLayer, selected_only: bool = False, limit: int = 
     for n, f in enumerate(features, 1):
         if n > limit:
             break
-        row = SourceRow(n, {c: _plain(f.attribute(c)) for c in columns})
+        row = SourceRow(n, {c: plain_value(f.attribute(c)) for c in columns})
         _shape(row, f.geometry() if layer.isSpatial() else None, transform)
         out.append(row)
     return columns, out, max(total, len(out))

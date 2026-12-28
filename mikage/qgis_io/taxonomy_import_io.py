@@ -95,10 +95,15 @@ def read_file(path: str, sheet: Optional[str] = None) -> tuple[list[str], list[A
 
 
 def layer_table(layer, selected_only: bool = False) -> tuple[list[str], list[Any]]:
-    """A layer's attribute names and its features as rows (numbered by feature id)."""
-    from .record_import_io import layer_rows
+    """A layer's attribute names and its features as rows (numbered by feature id); a date as text (2026-12-28), as in a sheet."""
+    from qgis.core import QgsFeatureRequest
 
-    return layer_rows(layer, selected_only)
+    from .area_import_io import plain_value
+
+    columns = [f.name() for f in layer.fields()]
+    request = QgsFeatureRequest().setFlags(QgsFeatureRequest.Flag.NoGeometry)
+    features = layer.getSelectedFeatures(request) if selected_only else layer.getFeatures(request)
+    return columns, [ti.TableRow(int(f.id()), {c: plain_value(f.attribute(c)) for c in columns}) for f in features]
 
 
 #: The backups kept (the newest; older ones removed when one is made).
