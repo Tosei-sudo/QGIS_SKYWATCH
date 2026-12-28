@@ -114,6 +114,10 @@ class _LayerGaps:
             at = self.to_layer.transform(QgsPointXY(lon, lat))
         except Exception as error:  # noqa: BLE001 (a place the layer's CRS cannot hold)
             raise GapsUnread(f"座標を変換できない（{error}）") from None
+        if not self.to_layer.isValid() or not self.geographic and at.x() == lon and at.y() == lat:
+            # (QGIS gives the place back as it was, and says nothing, once the thread that first made the CRS has ended:
+            # taken for a place off the image, every thing was in its gap, 2026-12-28.)
+            raise GapsUnread("座標を変換できない")
         if self.geographic:
             dy = reach_m / METRES_PER_DEGREE
             dx = reach_m / (METRES_PER_DEGREE * max(0.01, math.cos(math.radians(lat))))

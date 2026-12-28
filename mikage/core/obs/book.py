@@ -28,7 +28,7 @@ from .activities import ActivityRow, activity_names, activity_rows
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .elsewhere import ElsewherePart
-from .gaps import GapMemory, GapReader
+from .gaps import ALL_GAP, GapMemory, GapReader
 from .kind_gate import kind_problem, settled_kind
 from .flows import (
     CarryOver, ImageRef, MatchCandidate, ObjectFlow, absent_word_of, carried_from, carried_into, carried_places, carry_overs, flow_of, flows,
@@ -1139,11 +1139,27 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         look = self.gaps.look_of(info.id)
         try:
             found = reader(info.id, places)
+            if found is None or len(found) != len(places):
+                return 0
+            return self.note_gaps(info, places, found, lambda more: reader(info.id, more), look)
         except Exception as error:  # noqa: BLE001 (a file that cannot be read: its things are shown)
             self.gaps.fail(info.id, str(error) or repr(error), look)
             return 0
-        if found is None or len(found) != len(places):
-            return 0
+
+    def note_gaps(self, info: ObservedImage, places: list, found: list, read: Callable[[list], Optional[list]], look: Any = None) -> int:
+        """
+        What was read of an image's gap kept (one answer per place); how many lie in it. Where nothing read was seen, the
+        things recorded in the image are asked about too (`read`): none of them seen either, it is not taken for the gap
+        but for a reading gone wrong, and every thing is shown (gaps.ALL_GAP).
+        """
+        if found and all(found) and not self.gaps.sees(info.id):
+            here = [o for o in living(self.records) if o.image_id == info.id and o.present and not o.unseen]
+            more = self.gaps.unknown(info.id, here)
+            own = (read(more) or []) if more else []
+            if all(own):
+                self.gaps.fail(info.id, ALL_GAP, look)
+                return 0
+            self.gaps.note(info.id, more, own, look)
         self.gaps.note(info.id, places, found, look)
         return sum(1 for f in found if f)
 
