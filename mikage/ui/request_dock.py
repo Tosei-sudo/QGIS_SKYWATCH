@@ -34,7 +34,7 @@ from ..core.request.api import RequestChange, RequestRepository
 from ..core.request.api import requests_of_plan
 from ..core.request.api import first_group, offered
 from ..core.request.api import (
-    APPROVE, NotAllowed, PLAIN_STATUSES, REQUEST_PENDING, coordinated, direct, own_choices, same, settle, waiting_approval,
+    APPROVE, NotAllowed, PLAIN_STATUSES, REQUEST_PENDING, coordinated, direct, own_choices, same, save_sure, settle, waiting_approval,
 )
 from ..core.request.api import remembered, with_remembered
 from ..core.request.api import REQUEST_KINDS as KINDS, STATUSES, ImagingRequest, jst_day, priority_text, window_text
@@ -850,7 +850,7 @@ class RequestDock(PluginDock):
         repo = self.repository()
 
         def work(task):
-            out = repo.save_requests(todo, _now_ms(), task.isCanceled, task.progress)
+            out = save_sure(repo, todo, _now_ms(), task.isCanceled, task.progress)
             problem = self.add_records(repo, [records.get(x.id) for x in out.saved])
             return len(out.saved), [f"{x.name}: {e}" for x, e in out.failed] + refused, problem
 
@@ -1404,7 +1404,7 @@ class RequestDock(PluginDock):
 
         def work(task):
             # Together (a few requests to the ledger), each one checked and reported on its own.
-            out = repo.save_requests(todo, _now_ms(), task.isCanceled, task.progress)
+            out = save_sure(repo, todo, _now_ms(), task.isCanceled, task.progress)
             problem = self.add_records(repo, [records.get(r.id) for r in out.saved])
             return len(out.saved), [f"{r.name}: {error}" for r, error in out.failed], problem, sum(
                 1 for r in out.saved if r.status == REQUEST_PENDING)
@@ -1490,7 +1490,7 @@ class RequestDock(PluginDock):
                     continue
                 todo.append(s.request)
                 records[r.id] = s.record
-            out = repo.save_requests(todo, _now_ms(), task.isCanceled, task.progress)
+            out = save_sure(repo, todo, _now_ms(), task.isCanceled, task.progress)
             problem = self.add_records(repo, [records.get(r.id) for r in out.saved])
             return len(out.saved), [f"{r.name}: {error}" for r, error in out.failed] + refused + ([problem] if problem else [])
 

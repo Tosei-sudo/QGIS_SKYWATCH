@@ -23,10 +23,10 @@ from ..esri import quote
 from ..request.api import (
     APPROVAL_STOP as STOP, APPROVE, JST, REJECT, REQUEST_ACTIVE as ACTIVE, REQUEST_PENDING as PENDING, REQUEST_REJECTED as REJECTED,
     REQUEST_RETURNED as RETURNED, REQUEST_STOPPED as STOPPED, SEND_BACK as RETURN, NotAllowed, RequestRepository, below, coordinated,
-    coordinates, latest_approval as latest, overlapping, same, settle,
+    coordinates, latest_approval as latest, overlapping, same, save_sure, settle,
 )
 from ..sql import timestamp
-from .approval import FEATURE, MAX_IDS, NOTE_MAX, _store, _stores, _text, request_value, save_sure
+from .approval import FEATURE, MAX_IDS, NOTE_MAX, _store, _stores, _text, request_value
 from .common import Ask, InputError, typed, wrote
 
 LABEL = "撮像依頼の有効・無効"

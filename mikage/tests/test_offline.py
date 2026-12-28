@@ -19,10 +19,15 @@ from mikage.core.obs.setup import store_sets
 from mikage.core.obs.stores import EsriObservationStore
 from mikage.core.offline import STRIKE_MS, OfflineWork, cache_key, host_of, is_edit, probe_url
 from mikage.core.offline_upload import upload_all
-from mikage.core.request.store import delete_request, load_requests, request_store_of, save_request, waiting_ids
+from mikage.core.request.approval import ApprovalRecord, add_records, load_records
+from mikage.core.request.store import (
+    DEFAULT_APPROVAL_FIELDS, delete_request, load_requests, request_store_of, save_request, save_requests, waiting_ids,
+)
 from mikage.tests.fake_esri import NO_CRITERIA, FakeEsri, FakeLayer
 from mikage.tests.test_obs import ALL, DATES, URL, day, obs
 from mikage.tests.test_request import LEDGER, request, server
+
+APPROVALS = "https://gis.example/rest/services/R/FeatureServer/52"
 
 
 class Switch:
@@ -494,6 +499,64 @@ def test_requests_lost_answers_and_saves_after_coming_back(tmp_path):
     assert work.total() == 0
     online = {r.id: r.priority for r in load_requests(EsriClient(fake), store, None)}
     assert (online["R2"], online["R3"]) == (400, 700)
+
+
+def test_the_reason_of_a_decision_goes_with_its_request(tmp_path):
+    """
+    差し戻し whose answer is lost, or made offline: its 承認の記録 (the reason) waits with the request and is sent with it.
+    2026-12-28: the request went 差し戻し in the end, and its reason was nowhere.
+    """
+    fake = server()
+    fake.add_layer(APPROVALS, FakeLayer({n: "esriFieldTypeString" for n in DEFAULT_APPROVAL_FIELDS.values()} | {
+        "ACTED_AT": "esriFieldTypeDate"}, "esriGeometryNone"))
+    stores = [{"label": "依頼", "url": LEDGER, "approvals": APPROVALS}]
+    lossy = Lossy(fake)
+    work = OfflineWork(str(tmp_path / "offline.sqlite"))
+    store = request_store_of(stores[0], [], 0)
+    client = client_of(work, lossy)
+    logged = lambda: [(r.request_id, r.action, r.note) for r in reversed(load_records(EsriClient(fake), store, None))]  # noqa: E731
+    online = lambda: {r.id: r for r in load_requests(EsriClient(fake), store, None)}  # noqa: E731
+
+    def decide(rid, action, note, now):
+        """As the dock: saved together, then logged."""
+        req = next(r for r in load_requests(client, store, None) if r.id == rid)
+        out = save_requests(client, store, None, [replace(req, status=action)], now)
+        assert [r.id for r in out.saved] == [rid]
+        assert add_records(client, store, None, [ApprovalRecord(rid, action, name=req.name, actor="kacho", at=now, note=note, record_id=f"{rid}-{now}")]) == 1
+
+    for rid in ("R1", "R2", "R3"):
+        save_request(client, store, None, request(rid, name=rid, status="申請中"), 1000)
+    load_records(client, store, None)
+    lossy.losing = True
+    decide("R1", "差し戻し", "期間を短く", 5000)
+    lossy.losing = False
+    assert work.offline and online()["R1"].status == "差し戻し" and logged() == []
+    # Decided again before it is sent: both kept, in their order.
+    decide("R2", "差し戻し", "範囲が広い", 6000)
+    decide("R2", "却下", "重複", 9000)
+    decide("R3", "差し戻し", "優先度が高い", 9000)
+    work.probe(lossy)
+    # Saved again once the ledger answers, before the rest is sent: what waited goes with that save.
+    decide("R3", "申請中", "", 12000)
+    assert logged() == [("R3", "差し戻し", "優先度が高い"), ("R3", "申請中", "")]
+    report = _upload(work, lossy, requestStores=stores)
+    assert report.sent == {"request": 2} and report.kept == [] and work.total() == 0
+    assert sorted(logged()) == [("R1", "差し戻し", "期間を短く"), ("R2", "却下", "重複"), ("R2", "差し戻し", "範囲が広い"),
+                                ("R3", "差し戻し", "優先度が高い"), ("R3", "申請中", "")]
+    assert {k: r.status for k, r in online().items()} == {"R1": "差し戻し", "R2": "却下", "R3": "申請中"}
+
+    # The log cannot be written as the request is sent: both wait, sent again together (one row).
+    load_requests(client, store, None)
+    lossy.down = True
+    decide("R3", "差し戻し", "雲が多い", 15000)
+    lossy.down = False
+    work.probe(lossy)
+    log = fake.layers.pop(APPROVALS)
+    report = _upload(work, lossy, requestStores=stores)
+    assert online()["R3"].status == "差し戻し" and work.total() == 1 and "承認の記録" in report.kept[0], report.kept
+    fake.layers[APPROVALS] = log
+    report = _upload(work, lossy, requestStores=stores)
+    assert report.kept == [] and work.total() == 0 and logged().count(("R3", "差し戻し", "雲が多い")) == 1
 
 
 def test_a_new_request_whose_save_lost_its_answer_is_deleted_from_the_server_too(tmp_path):

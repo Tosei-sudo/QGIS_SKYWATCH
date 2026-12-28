@@ -33,16 +33,17 @@ from __future__ import annotations
 import json
 import math
 import uuid
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import datetime
-from typing import Callable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from ..esri import EsriClient, EsriError
+from ..offline import offline_of
 from .. import time_display
 from ..shapes import rings_overlap
 from .groups import RequestGroup, coordinates, needs_approval, same
 from .model import JST, PENDING, REJECTED, RETURNED, ImagingRequest, priority_text, shape_text, window_text
-from .store import RequestStoreConfig, _layer, _only
+from .store import KIND, RequestStoreConfig, _layer, _only
 
 ACTIVE, STOPPED, DONE = "有効", "停止", "完了"
 #: The actions logged (ACTION).
@@ -319,9 +320,42 @@ def _label(store: RequestStoreConfig) -> str:
     return f"{store.label} の承認の記録"
 
 
+def save_sure(repo: Any, requests: Sequence[ImagingRequest], now: float, canceled: Callable[[], bool] = lambda: False,
+              progress: Callable[[float], None] = lambda _p: None) -> Any:
+    """
+    repo.save_requests for requests whose action is then logged; those whose answer was lost sent once more (the ledger
+    may hold them already: `pending_update`). A 差し戻し in the ledger without its 承認の記録 would leave the reason
+    nowhere (2026-12-28).
+    """
+    out = repo.save_requests(requests, now, canceled, progress)
+    unsure = [r for r, _e in out.failed if r.pending_update is not None]
+    if unsure and not canceled():
+        refused = [(r, e) for r, e in out.failed if r.pending_update is None]
+        again = repo.save_requests(unsure, now, canceled, progress)
+        out.saved, out.failed = [*out.saved, *again.saved], [*refused, *again.failed]
+    return out
+
+
 def add_records(client: EsriClient, store: RequestStoreConfig, token: Optional[str], records: Sequence[ApprovalRecord]) -> int:
-    """The actions added to the log (`requestStores[].approvals`; none without it); how many went in."""
+    """
+    The actions added to the log (`requestStores[].approvals`; none without it); how many went in. That of a request
+    waiting to be sent (saved while the ledger cannot be reached) waits with it, and goes in once the request does.
+    """
     records = [r for r in records if r is not None]
+    if not store.approvals or not records:
+        return 0
+    work = offline_of(client)
+    now = [r for r in records if work is None or not work.attach(KIND, store.label, r.request_id, asdict(r))]
+    return len(records) - len(now) + _add(client, store, token, now)
+
+
+def send_records(client: EsriClient, store: RequestStoreConfig, token: Optional[str], waiting: Sequence[dict]) -> int:
+    """The actions that waited with their requests (`add_records`), now that those are on the ledger."""
+    names = {f.name for f in fields(ApprovalRecord)}
+    return _add(client, store, token, [ApprovalRecord(**{k: v for k, v in r.items() if k in names}) for r in waiting])
+
+
+def _add(client: EsriClient, store: RequestStoreConfig, token: Optional[str], records: Sequence[ApprovalRecord]) -> int:
     if not store.approvals or not records:
         return 0
     f = store.approval_fields
