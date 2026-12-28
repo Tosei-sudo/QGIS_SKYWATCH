@@ -53,7 +53,7 @@ from ..core.request.api import (
     ancestors, check_group, children_of, find_group, group_tree, members_text, move_in_tree, same, users_of,
 )
 from ..qgis_io.tasks import Cancelled, run_task
-from .docks import ask_no, plain_label, plain_tip
+from .docks import ask_no, menu_text, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import MenuToolButton, column_menus
 
@@ -403,7 +403,7 @@ class RequestGroupForm(QDialog):
         self.pick_menu.clear()
         now = users_of(self.members.text())
         for u in self.users:
-            action = self.pick_menu.addAction(u)
+            action = self.pick_menu.addAction(menu_text(u))
             action.setEnabled(not any(same(u, x) for x in now))
             action.triggered.connect(lambda _on=False, u=u: self.add_member(u))
 

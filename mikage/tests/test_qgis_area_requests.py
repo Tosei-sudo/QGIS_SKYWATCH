@@ -185,7 +185,8 @@ def test_the_org_tab_makes_requests_linked_to_its_areas(plugin):
 
 
 def test_the_map_and_the_form_choose_an_area(plugin):
-    p, iface, _places, _ledger = plugin
+    p, iface, places, _ledger = plugin
+    places.rows[0]["attributes"]["NAME"] = "東京湾A&B"  # (an & is shown in the menu, not taken for a key)
     requests = p.api.requests
     requests.show()
     assert wait_for(lambda: requests.loaded and requests.task is None)
@@ -196,9 +197,9 @@ def test_the_map_and_the_form_choose_an_area(plugin):
     requests.request_at(139.67, 35.57)
     assert wait_for(lambda: getattr(requests, "area_menu", None) is not None)
     labels = [a.text() for a in requests.area_menu.actions()]
-    assert labels[0].startswith("横須賀港") and labels[1].startswith("東京湾") and "地名" in labels[1]
+    assert labels[0].startswith("横須賀港") and labels[1].startswith("東京湾A&&B") and "地名" in labels[1]
     requests.area_menu.actions()[1].trigger()
-    assert wait_for(lambda: requests.form is not None and requests.form.name.text() == "東京湾")
+    assert wait_for(lambda: requests.form is not None and requests.form.name.text() == "東京湾A&B")
     assert requests.form.area_id == "NA-000001"
     requests.form.close()
     # Nothing there: said.
