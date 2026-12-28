@@ -29,7 +29,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core import edit_stamp
-from ..core.esri import EsriError
+from ..core.esri import ConflictError, EsriError
 from ..core.request.api import RequestChange, RequestRepository
 from ..core.request.api import requests_of_plan
 from ..core.request.api import first_group, offered
@@ -1005,9 +1005,14 @@ class RequestDock(PluginDock):
         self.status.setText(self.tr("「{name}」を保存中…").format(name=request.name))
         sent = replace(request)
         base = sent.updated
+        clashed = []
 
         def work(task):
-            saved = repo.save_request(self._based(sent), _now_ms())
+            try:
+                saved = repo.save_request(self._based(sent), _now_ms())
+            except ConflictError as error:
+                clashed.append(error)
+                raise
             return saved, self.add_records(repo, [record])
 
         def done(result):
@@ -1032,6 +1037,12 @@ class RequestDock(PluginDock):
                     text + self.tr("（保存先「{s}」。もう一度登録が必要）").format(s=store.label)))
                 return
             self._settle(request.id, self.sending.get(request.id), shown)
+            if clashed:
+                # The list read again: opened anew from it, the form starts from what the other person left. From the
+                # list as it was, each save was refused again (ありえない操作の検証, 2026-12-28).
+                text += (self.tr("（一覧は最新）") if clashed[0].code == "E302" else
+                         self.tr("（一覧は最新。このフォームを閉じ、「編集…」で開き直して変更）"))
+                self.reload(then=lambda: self.status.setText(text))
             self.status.setText(text)
             try:
                 open_ = self.form is not None and self.form.isVisible()

@@ -103,6 +103,34 @@ def test_a_request_not_saved_opens_its_form_again(plugin):
     assert wait_for(lambda: not dock.sending and len(fake.layers[LEDGER].rows) == 1)
 
 
+def test_changed_by_someone_else_the_list_is_read_again_and_the_change_can_be_made_anew(plugin):
+    """Opened again from the list as it was, every save was refused, 「最新を取得」 out of sight below the list (2026-12-28)."""
+    p, iface, fake, tmp_path = plugin
+    dock = p.api.requests
+    dock.show()
+    assert wait_for(lambda: dock._loaded and dock.task is None)
+    _typed(dock, "木更津")._save_clicked()
+    assert wait_for(lambda: not dock.sending and dock.task is None and len(fake.layers[LEDGER].rows) == 1)
+    row = fake.layers[LEDGER].rows[0]["attributes"]
+    row.update({"NOTE": "急ぎで見たい", "UPDATED_AT": row["UPDATED_AT"] + 60_000})
+    dock.chosen = dock.requests[0]
+    dock.edit()
+    dock.form.priority.setValue(300)
+    dock.form._save_clicked()
+    assert wait_for(lambda: dock.form is not None and dock.form.isVisible() and not dock.sending and dock.task is None)
+    # What was typed is still there, why it was not saved and what to do said; the list as the other person left it.
+    assert dock.form.priority.value() == 300 and "開き直して変更" in dock.form.message.text()
+    assert "ほかの人が先に変更" in dock.status.text() and row["PRIORITY"] == 150
+    assert wait_for(lambda: [r.note for r in dock.requests] == ["急ぎで見たい"])
+    dock.form.close()
+    dock.chosen = dock.requests[0]
+    dock.edit()
+    dock.form.priority.setValue(300)
+    dock.form._save_clicked()
+    assert wait_for(lambda: not dock.sending and dock.task is None and row["PRIORITY"] == 300), dock.status.text()
+    assert row["NOTE"] == "急ぎで見たい"
+
+
 def test_a_save_answered_after_another_ledger_was_chosen_leaves_nothing_sending_and_tells_a_failure(plugin):
     import json
 
