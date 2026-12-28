@@ -466,12 +466,90 @@ def test_the_polygon_shows_while_it_is_drawn(plugin):
     said = []
     other.messageEmitted.connect(lambda text, _level: said.append(text))
     other.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 300, 300, Qt.MouseButton.RightButton))
-    assert other.points == [] and said == ["範囲は 3 点以上で確定（クリックで頂点を 1 つずつ追加）"]
+    assert other.points == [] and said == ["範囲は 3 点以上で確定（クリックで頂点を 1 つずつ追加。ドラッグなら四角）"]
     canvas.setExtent(QgsRectangle(-900, -600, 900, 600))
     other.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 1, 1))
     assert other.points == [] and len(said) == 2 and "位置の読み込み不可の場所" in said[1]
     other.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 1, 1, Qt.MouseButton.RightButton))
     assert len(said) == 2 and len(drawn) == 1
+    canvas.unsetMapTool(other)
+    other.remove()
+
+
+def test_a_drag_draws_a_rectangle_and_clicks_still_a_polygon(plugin):
+    """tsudo 2026-12-28 (ありえない操作の検証): whoever dragged with 「範囲を描く」 got one corner and no area."""
+    from qgis.gui import QgsMapMouseEvent
+    from qgis.PyQt.QtCore import QEvent, QPoint
+    from qgis.PyQt.QtGui import QKeyEvent
+
+    from mikage.ui.catalog_overlay import DrawTool
+
+    p, iface, *_ = plugin
+    dock = p.api.image_catalog
+    dock.show()
+    canvas = iface.canvas
+    canvas.setExtent(QgsRectangle(139.6, 35.5, 139.9, 35.8))
+    left, right, none = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton, Qt.MouseButton.NoButton
+
+    def send(tool, kind, x, y, button=left, held=None):
+        event = QgsMapMouseEvent(canvas, kind, QPoint(x, y), button, button if held is None else held)
+        {QEvent.Type.MouseButtonPress: tool.canvasPressEvent, QEvent.Type.MouseMove: tool.canvasMoveEvent,
+         QEvent.Type.MouseButtonRelease: tool.canvasReleaseEvent}[kind](event)
+
+    def drag(tool, x0, y0, x1, y1):
+        send(tool, QEvent.Type.MouseButtonPress, x0, y0)
+        send(tool, QEvent.Type.MouseMove, (x0 + x1) // 2, (y0 + y1) // 2, none, left)
+        send(tool, QEvent.Type.MouseMove, x1, y1, none, left)
+
+    def place(x, y):
+        q = canvas.getCoordinateTransform().toMapCoordinates(x, y)
+        return pytest.approx([q.x(), q.y()], abs=1e-9)
+
+    # In the catalog: the rectangle shows while the button is held, and is the area when it is let go.
+    dock.draw_button.setChecked(True)
+    tool = dock.draw_tool
+    drag(tool, 100, 120, 300, 260)
+    assert tool.band.isVisible() and tool.points == [] and dock.drawn is None
+    send(tool, QEvent.Type.MouseButtonRelease, 300, 260, left, none)
+    [ring_drawn] = dock.drawn
+    assert ring_drawn[:4] == [place(100, 120), place(300, 120), place(300, 260), place(100, 260)]
+    assert dock.area_box.currentData() == "drawn" and canvas.mapTool() is not tool and not tool.band.isVisible()
+
+    drawn, said = [], []
+    other = DrawTool(canvas, drawn.append)
+    other.messageEmitted.connect(lambda text, _level: said.append(text))
+    canvas.setMapTool(other)
+    # A click of a hand not quite still is a corner; with a corner put down, a drag is the next one.
+    drag(other, 100, 100, 104, 103)
+    send(other, QEvent.Type.MouseButtonRelease, 104, 103, left, none)
+    assert len(other.points) == 1 and drawn == []
+    drag(other, 200, 100, 300, 200)
+    send(other, QEvent.Type.MouseButtonRelease, 300, 200, left, none)
+    assert len(other.points) == 2 and drawn == []
+    send(other, QEvent.Type.MouseButtonPress, 100, 300)
+    send(other, QEvent.Type.MouseButtonRelease, 100, 300, left, none)
+    send(other, QEvent.Type.MouseButtonRelease, 100, 300, right, none)
+    assert len(drawn) == 1 and len(drawn[0]) == 3
+    # Esc, or a right click, while dragging drops it: letting the button go is no corner either.
+    for drop in (lambda: other.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)),
+                 lambda: send(other, QEvent.Type.MouseButtonRelease, 300, 200, right, left)):
+        drag(other, 100, 100, 300, 200)
+        drop()
+        assert not other.band.isVisible()
+        send(other, QEvent.Type.MouseMove, 310, 210, none, left)
+        send(other, QEvent.Type.MouseButtonRelease, 310, 210, left, none)
+        assert len(drawn) == 1 and other.points == [] and not other.band.isVisible() and said == []
+    # A turned map: upright on the screen.
+    canvas.setRotation(30)
+    drag(other, 100, 120, 300, 260)
+    send(other, QEvent.Type.MouseButtonRelease, 300, 260, left, none)
+    assert drawn[-1] == [place(100, 120), place(300, 120), place(300, 260), place(100, 260)]
+    canvas.setRotation(0)
+    # A corner off the earth: said, nothing drawn.
+    canvas.setExtent(QgsRectangle(-900, -600, 900, 600))
+    drag(other, 1, 1, 200, 200)
+    send(other, QEvent.Type.MouseButtonRelease, 200, 200, left, none)
+    assert len(drawn) == 2 and len(said) == 1 and "位置の読み込み不可の場所" in said[0]
     canvas.unsetMapTool(other)
     other.remove()
 

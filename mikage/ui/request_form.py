@@ -480,7 +480,7 @@ class RequestForm(QDialog):
         self.box_button.toggled.connect(lambda on: self._tool(self.extent_tool, on))
         self.polygon_button = QPushButton(self.tr("地図で多角形"))
         self.polygon_button.setCheckable(True)
-        self.polygon_button.setToolTip(self.tr("クリックで頂点、ダブルクリックか右クリックで確定、Esc でやり直し。凹んだ形もそのまま範囲に"))
+        self.polygon_button.setToolTip(self.tr("クリックで頂点、ダブルクリックか右クリックで確定（ドラッグなら四角）、Esc でやり直し。凹んだ形もそのまま範囲に"))
         self.polygon_button.toggled.connect(lambda on: self._tool(self.draw_tool, on))
         self.point_button = QPushButton(self.tr("地図で点"))
         self.point_button.setCheckable(True)

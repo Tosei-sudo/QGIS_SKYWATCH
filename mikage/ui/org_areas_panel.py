@@ -195,7 +195,7 @@ class OrgAreasPanel(QWidget):
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot, checkable in [
-            ("new", self.tr("新しい地域"), self.tr("地図に多角形を描いて新しい共有の関心地域。クリックで頂点、ダブルクリックか右クリックで確定、Esc でやり直し"),
+            ("new", self.tr("新しい地域"), self.tr("地図に範囲を描いて新しい共有の関心地域。クリックで頂点、ダブルクリックか右クリックで確定（ドラッグなら四角）、Esc でやり直し"),
              self._new_mode, True),
             ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ面の地物の形から新しく作成"), self.from_selection, False),
             ("import", self.tr("取り込み…"), self.tr("ファイル（Shapefile・GeoJSON・KML・GeoPackage など）やプロジェクトのレイヤーの地物から、"
@@ -1538,8 +1538,8 @@ class OrgAreasPanel(QWidget):
             self._hint(self.tr("消す部分を地図でクリック（Esc かボタンで終了）"))
             return
         map_tools.take(self.canvas, self.draw_tool)
-        self._hint(self.tr("足す部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）") if which == "add"
-                 else self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）"))
+        self._hint(self.tr("足す部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）") if which == "add"
+                 else self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）"))
 
     def _hint(self, text: str) -> None:
         """What to do on the map with the tool taken: said until the tool is let go."""

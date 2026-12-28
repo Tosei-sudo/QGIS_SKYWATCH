@@ -15,7 +15,7 @@ from typing import Any, Callable, Optional, Sequence
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle
 
 from ..core.catalog.api import CatalogConfig, CatalogRecord, sensor_kind
-from ..core.plan.api import kinds
+from ..core.plan.api import NO_NAMES, SatelliteNames, kinds
 from ..core.map_view import (
     Directions, bearing_of, fit_box, heading_from_look, off_nadir_of, utm_epsg,
 )
@@ -153,6 +153,24 @@ def file_directions(layer, radar: bool = False) -> dict[str, Any]:
     if base.how in ("gcps", "rpc"):
         out["rows"] = _rows_way(base)
     return out
+
+
+def kind_of_layer(layer, lookup=None, rows: Sequence[Any] = (), names: SatelliteNames = NO_NAMES) -> Optional[str]:
+    """
+    The kind of the sensor an image was taken with (光学, SAR, IR: a name of `satelliteKinds`), None when nothing says: by its
+    衛星名 (obs_images.image_satellite, with `lookup`) in the satellite catalogs' `rows`, else its file (only a radar's is known by it).
+    """
+    from .complex_sar import source_of
+    from .obs_images import image_satellite
+
+    radar = kinds().radar
+    if radar is not None and source_of(layer):
+        return radar.name
+    satellite = image_satellite(layer, lookup)[0]
+    kind = sensor_kind(satellite, rows, names) if satellite else None
+    if kind is None and radar is not None and file_directions(layer).get("radar"):
+        return radar.name
+    return kind
 
 
 def _rows_way(base) -> Optional[float]:

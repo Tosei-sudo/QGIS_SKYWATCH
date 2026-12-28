@@ -125,7 +125,7 @@ class ExportDialog(QDialog):
         dl.setContentsMargins(0, 0, 0, 0)
         self.drawn_label = QLabel(self.tr("未描画"))
         self.draw_button = QPushButton(self.tr("範囲を描く"))
-        self.draw_button.setToolTip(self.tr("クリックで頂点、ダブルクリックか右クリックで閉じる（Esc で取消）"))
+        self.draw_button.setToolTip(self.tr("ドラッグで四角。クリックで頂点なら多角形（ダブルクリックか右クリックで閉じる、Esc で取消）"))
         self.draw_button.clicked.connect(self.start_drawing)
         dl.addWidget(self.drawn_label, 1)
         dl.addWidget(self.draw_button)
@@ -343,7 +343,7 @@ class ExportDialog(QDialog):
             self._tool = DrawTool(self.canvas, self.set_drawn)
         # (Another tool taking the map leaves the drawing on: it may be given the map back.)
         map_tools.take(self.canvas, self._tool, turns_off=False)
-        self._say(self.tr("地図上でクリックして頂点、ダブルクリックか右クリックで閉じる"))
+        self._say(self.tr("地図をドラッグで四角。クリックで頂点なら多角形（ダブルクリックか右クリックで閉じる）"))
 
     def set_drawn(self, corners: list) -> None:
         """The polygon drawn (WGS 84 corners)."""

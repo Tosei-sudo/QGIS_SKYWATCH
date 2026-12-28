@@ -126,7 +126,7 @@ class InterestsDock(PluginDock):
         flow = FlowLayout()
         for key, text, tip, slot, checkable in [
             ("point", self.tr("地点を追加"), self.tr("地図をクリックした所に新しい地点（名前を入れて保存）"), self._point_mode, True),
-            ("area", self.tr("地域を追加"), self.tr("地図に多角形を描いて新しい地域。クリックで頂点、ダブルクリックか右クリックで確定、Esc でやり直し"),
+            ("area", self.tr("地域を追加"), self.tr("地図に範囲を描いて新しい地域。クリックで頂点、ダブルクリックか右クリックで確定（ドラッグなら四角）、Esc でやり直し"),
              self._area_mode, True),
             ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ地物の形から新しく作成（点は地点、面は地域）"), self.from_selection, False),
             ("delete", self.tr("削除"), self.tr("選んだものを削除"), self.delete, False),
@@ -574,8 +574,8 @@ class InterestsDock(PluginDock):
         kind = self.draft.kind if which == "reshape" and self.draft is not None else (POINT if which == "point" else AREA)
         map_tools.take(self.canvas, self.point_tool if kind == POINT else self.draw_tool)
         self._hint(self.tr("地図をクリック（Esc かボタンで終了）") if kind == POINT
-                 else self.tr("足す部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）") if which == "add"
-                 else self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）"))
+                 else self.tr("足す部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）") if which == "add"
+                 else self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）"))
 
     def _hint(self, text: str) -> None:
         """What to do on the map with the tool taken: said until the tool is let go."""

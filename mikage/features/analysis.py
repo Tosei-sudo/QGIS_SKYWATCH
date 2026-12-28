@@ -8,13 +8,19 @@ import logging
 import os
 
 from qgis.core import QgsProject, QgsVectorLayer
+from qgis.PyQt.QtCore import QTimer
 
+from ..core.obs.api import alert_load_satellite_rows
+from ..core.plan.api import NO_NAMES
 from ..processing_provider.pansharpen_algorithm import default_inputs
 from ..ui.analysis_dock import AnalysisDock
 from ..ui.gp_dialog import RemoteProcessingDialog
 from .base import DockSpec, Feature, close, tr
 
 log = logging.getLogger(__name__)
+
+#: 変化抽出's dialog opens after this long at the latest (ms), the satellites' kinds read or not.
+KINDS_WAIT_MS = 3000
 
 #: The vector algorithms of the menu: (icon, algorithm, entry).
 VECTOR_ALGORITHMS = (("geodesic_buffer", "mikage:geodesic_buffer", "測地線バッファ…"),
@@ -34,6 +40,8 @@ class Analysis(Feature):
         super().__init__(host)
         #: 「サーバー処理」, once opened.
         host.remote_dialog = None
+        #: 変化抽出's dialog waits for the satellites' kinds: what opens it (once), None when none waits.
+        self._change_waits = None
         #: 「統合データ分析（ブラウザ）」's web server (qgis_io/analysis_web.py), once opened.
         host.analysis_web = None
         #: A dashboard's 「MIKAGE の地図で見る」 (ui/dashboard_map.py), with the server.
@@ -77,13 +85,44 @@ class Analysis(Feature):
         processing.execAlgorithmDialog("mikage:pansharpen", default_inputs(_layers(), self.iface.activeLayer()))
 
     def open_change(self) -> None:
-        """The algorithm's dialog, with the two earliest images (else the lowest two in the list), the earlier as before."""
+        """
+        The algorithm's dialog, with the two earliest images (else the lowest two in the list) of one kind of sensor, the
+        earlier as before. With three images or more the satellites' kinds are read first (kept for a while; KINDS_WAIT_MS).
+        """
+        from ..processing_provider.change_algorithm import comparable
+        from ..qgis_io.tasks import run_task
+
+        if self._change_waits is not None:  # (pressed again meanwhile)
+            return
+        catalogs = list(self.context.config.satellite_catalogs or [])
+        if not catalogs or len(comparable(_layers())) < 3:
+            self._show_change()
+            return
+
+        def show(found=((), None)) -> None:
+            if self._change_waits is show:
+                self._change_waits = None
+                self._show_change(*found)
+
+        def work(task):
+            client = self.context.esri()
+            return alert_load_satellite_rows(client, catalogs, task.isCanceled)[0], self.context.satellite_names(client, task.isCanceled)
+
+        self._change_waits = show
+        # (The dialog runs its own event loop: outside the task's signal.)
+        run_task(tr("衛星の種別の取得"), work, lambda found: QTimer.singleShot(0, lambda: show(found)), lambda _message: QTimer.singleShot(0, show))
+        QTimer.singleShot(KINDS_WAIT_MS, show)
+
+    def _show_change(self, rows=(), names=None) -> None:
         import processing  # QGIS's Processing plugin (loaded with QGIS)
 
         from ..processing_provider.change_algorithm import default_inputs as change_inputs
-        from ..qgis_io.obs_images import observed_image
+        from ..qgis_io.map_view_io import kind_of_layer
+        from ..qgis_io.obs_images import SatelliteLookup, observed_image
 
-        processing.execAlgorithmDialog("mikage:change", change_inputs(_layers(), lambda layer: observed_image(layer).time))
+        lookup = SatelliteLookup(self.context.known_satellite_choices(), tuple(self.context.config.image_catalogs))
+        processing.execAlgorithmDialog("mikage:change", change_inputs(
+            _layers(), lambda layer: observed_image(layer).time, lambda layer: kind_of_layer(layer, lookup, rows, names or NO_NAMES)))
 
     def open_align(self) -> None:
         """The algorithm's dialog, with the active image to align and the finest other as the reference."""
@@ -206,6 +245,7 @@ class Analysis(Feature):
         self._web().open_builder()
 
     def unload(self) -> None:
+        self._change_waits = None
         try:
             self.context.configChanged.disconnect(self._start_server)
         except (TypeError, RuntimeError):

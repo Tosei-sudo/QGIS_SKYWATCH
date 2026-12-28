@@ -184,7 +184,7 @@ class CatalogDock(
         self.area_box.currentIndexChanged.connect(lambda *_: self._show_layer_row())
         self.draw_button = QPushButton(self.tr("範囲を描く"))
         self.draw_button.setCheckable(True)
-        self.draw_button.setToolTip(self.tr("クリックで頂点を追加（描いている形は地図に表示）、ダブルクリックか右クリックで確定、Esc で取消"))
+        self.draw_button.setToolTip(self.tr("ドラッグで四角。クリックで頂点を追加なら多角形（描いている形は地図に表示、ダブルクリックか右クリックで確定）。Esc で取消"))
         self.draw_button.toggled.connect(self._draw_toggled)
         emphasize(self.draw_button, LIGHT)
         # 「保存…」: the area drawn kept under a name, chosen again later from 「保存した範囲」.

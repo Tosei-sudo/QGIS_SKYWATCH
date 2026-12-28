@@ -184,10 +184,10 @@ class ShadowHeightDock(PluginDock):
         hint = QLabel(self.tr("建物などの根元、影の先端の順にクリック（Esc で取消）"))
         hint.setWordWrap(True)
         self.body.addWidget(hint)
-        self.measure_button = QPushButton(self.tr("計測"))
+        self.measure_button = QPushButton()
         self.measure_button.setCheckable(True)
-        self.measure_button.setToolTip(self.tr("地図のクリックで計測（他の道具に切り替えたあとに戻す）"))
         self.measure_button.toggled.connect(self._toggle_tool)
+        self._name_button()
         self.image_label = QLabel()
         self.image_label.setWordWrap(True)
         top = QHBoxLayout()
@@ -271,6 +271,14 @@ class ShadowHeightDock(PluginDock):
         elif not on and self.canvas.mapTool() is self.tool:
             self.drop_foot()
             map_tools.give_back(self.canvas, self.tool)
+        self._name_button()
+
+    def _name_button(self) -> None:
+        """What the button says: 「計測中」 while the map's clicks measure (it was 「計測」, pressed, and pressing it to start turned it off)."""
+        on = self.measure_button.isChecked()
+        self.measure_button.setText(self.tr("計測中") if on else self.tr("計測"))
+        self.measure_button.setToolTip(self.tr("地図のクリックで計測中（押すと終わる）") if on
+                                       else self.tr("地図のクリックで計測（他の道具に切り替えたあとに戻す）"))
 
     def _tool_set(self, new, old=None) -> None:
         if new is not self.tool and self.measure_button.isChecked():
@@ -278,6 +286,7 @@ class ShadowHeightDock(PluginDock):
             self.measure_button.blockSignals(True)
             self.measure_button.setChecked(False)
             self.measure_button.blockSignals(False)
+            self._name_button()
 
     def _drop_overlay(self) -> None:
         if self.overlay is not None:
