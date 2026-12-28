@@ -10,6 +10,8 @@ Searching several image catalogs as one (tsudo 2026-12-02 「登録してある�
   `fields.id`, spaces around and letter case aside) are one record, the one with its file's place first (else the
   first version in the settings file), its empty roles filled from the others. Catalogs of different groups are
   never merged, whatever their ids.
+- The settings file read again while images are listed: they are put to their catalogs as they are now
+  (`follow_settings`), a group's versions put together again.
 - The list's columns (`entry_columns`): the roles any of them maps, then their `columns` (those of the same heading
   as one).
 """
@@ -20,9 +22,9 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
 
 from .. import classification
-from .config import ROLE_LABELS, CatalogConfig
+from .config import ROLE_LABELS, CatalogConfig, catalog_now
 from .query import CatalogSearch
-from .search import LIST_ROLES, CatalogRecord, Column, list_columns
+from .search import LIST_ROLES, CatalogRecord, Column, list_columns, reread
 
 #: The entry searching every catalog at once.
 ALL_LABEL = "すべてのカタログ"
@@ -211,16 +213,54 @@ class RecordMerger:
         """Every image listed, in the order first read."""
         return [i.shown for i in self._images.values()]
 
+    def follow(self, entry: CatalogEntry, catalogs: Sequence[CatalogConfig]) -> bool:
+        """
+        The images read put to their catalogs as they are now (`follow_settings`; `entry`: the one searched, as it is
+        now), so that those read on (「続きを読む」) go together with them. Whether any changed.
+        """
+        self._rank = {id(c): i for i, c in enumerate(entry.catalogs)}
+        changed = False
+        for image in self._images.values():
+            if follow_settings(image.versions, catalogs):
+                changed = True
+                if not any(v is image.shown for v in image.versions):
+                    self._merge(image)
+        return changed
+
     def _merge(self, image: _Image) -> None:
-        versions = sorted(image.versions, key=lambda v: (not has_file(v), self._rank.get(id(v.catalog), len(self._rank))))
-        first = versions[0]
-        shown = image.shown
-        shown.attributes, shown.id, shown.source = first.attributes, first.id, first.source
-        shown.object_id, shown.catalog = first.object_id, first.catalog
-        for name in _FILLED:
-            setattr(shown, name, next((getattr(v, name) for v in versions if not _empty(getattr(v, name))), getattr(first, name)))
-        shown.level = classification.highest_value(v.level for v in versions)
-        shown.other_versions = versions[1:]
+        _put_together(image.shown, sorted(image.versions, key=lambda v: self._rank.get(id(v.catalog), len(self._rank))))
+
+
+def _put_together(shown: CatalogRecord, versions: Sequence[CatalogRecord]) -> None:
+    """The record listed for the versions of an image: the first with its file, its empty roles filled from the others."""
+    versions = sorted(versions, key=lambda v: not has_file(v))
+    first = versions[0]
+    shown.attributes, shown.id, shown.source = first.attributes, first.id, first.source
+    shown.object_id, shown.catalog = first.object_id, first.catalog
+    for name in _FILLED:
+        setattr(shown, name, next((getattr(v, name) for v in versions if not _empty(getattr(v, name))), getattr(first, name)))
+    shown.level = classification.highest_value(v.level for v in versions)
+    shown.other_versions = versions[1:]
+
+
+def follow_settings(records: Sequence[CatalogRecord], catalogs: Sequence[CatalogConfig]) -> bool:
+    """
+    Records found before the settings file was read again put to their catalogs as they are now (`catalogs`: those of
+    the file; config.catalog_now), in place: opened by today's `imagePatterns`, their roles by today's `fields`. One
+    whose catalog is no longer there stays as it was. Whether any changed.
+    """
+    changed = False
+    for record in records:
+        stale = False
+        for r in (record, *record.other_versions):
+            now = catalog_now(catalogs, r.catalog) if r.catalog is not None else None
+            if now is not None and now is not r.catalog:
+                reread(r, now)
+                stale = True
+        if stale and record.other_versions:
+            _put_together(record, [_copy(record), *record.other_versions])
+        changed = changed or stale
+    return changed
 
 
 def _copy(record: CatalogRecord) -> CatalogRecord:

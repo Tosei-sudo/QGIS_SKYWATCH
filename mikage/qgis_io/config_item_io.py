@@ -6,7 +6,8 @@ user profile (`<profile>/mikage/portal_config`), asked for as MIKAGE starts and 
   one, or the one chosen in 「設定…」) stays `context.source`, so what is written relative to it is found as before.
 - The first time a settings file with `configItem` is read, the portal is asked at once: a newer version that comes
   within ADOPT_SECONDS is worked by at once (`updated`). One found later only waits for the next start, told by `newer`
-  (its message has 「今すぐ読み込み」, `reload_now`): reading the settings anew empties the docks' lists and forms.
+  (its message has 「今すぐ読み込み」, `reload_now`): reading the settings anew empties the docks' lists and forms (画像
+  カタログ's list stays, put to the new settings: ui/catalog_dock.py `_list_now`).
 - The portal not answering is no warning: the copy goes on being used, and 「設定…」 says so (`lines`).
 """
 from __future__ import annotations

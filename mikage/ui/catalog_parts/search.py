@@ -184,8 +184,9 @@ class SearchPart:
                 if listed is not self._listed or (similar and self.reference is None):
                     return  # searched again since (another list shown, 「類似画像の検索」 left)
                 part.total, part.next_offset = result.total, result.next_offset
-                part.read += result.records
-                new, changed = listed.merger.add(result.records)
+                records = self.records_now(result.records)
+                part.read += records
+                new, changed = listed.merger.add(records)
                 self._list_read(listed, new, changed)
 
             def failed(message: str, part=part) -> None:
@@ -333,6 +334,9 @@ class SearchPart:
         own); `listed`: the search they are of (「続きを読む」), None for other lists (an event's images).
         """
         entry = catalog if isinstance(catalog, CatalogEntry) or catalog is None else CatalogEntry(catalog.label, [catalog])
+        if entry is not None:
+            entry = self._entry_now(entry)
+        records = self.records_now(records)
         self._shown_entry = entry
         self._shown_catalog = entry.first if entry is not None else None
         self._listed = listed

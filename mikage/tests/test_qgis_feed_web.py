@@ -169,6 +169,28 @@ def test_a_cards_files_thumbnail_and_features(plugin):
     assert status == 400 and body["error"]["message"].startswith("サムネイルは取得不可（ファイル・フォルダなし")
 
 
+def test_a_card_has_the_files_the_settings_file_read_since_says(plugin):
+    """tsudo 2026-12-28: 公開した設定ファイルを読み込んでも、カードの画像ファイルは前の `imagePatterns` のまま（QGIS を起動し直すまで）。"""
+    from mikage.qgis_io.catalog_io import IMAGE_FILE
+
+    p, iface, fake, tmp_path = plugin
+    for rel in ("PAN/a_P.tif", "MS/a_M.tif"):
+        (tmp_path / "img" / "D" / rel).parent.mkdir(parents=True, exist_ok=True)
+        geotiff(tmp_path / "img" / "D" / rel)
+    fake.layers[IMAGES].add({"IMG_ID": "D", "ACQ": time.time() * 1000 - 3600000, "SENSOR": "S1", "PATH": str(tmp_path / "img" / "D")},
+                            ring(139.6, 35.5, 139.8, 35.7))
+    feed = p.feed_web.feed
+    for pattern, name in (("^PAN/", "PAN/a_P.tif"), ("^MS/", "MS/a_M.tif")):
+        write_config(tmp_path, config_of(tmp_path, imagePatterns={"S1": pattern}))
+        p.context.reload()
+        key = search(p)["D"]["key"]
+        assert feed.details(key)["files"]["names"] == [name]
+        QgsProject.instance().removeAllMapLayers()
+        feed.command("open", {"key": key, "files": [0]})
+        assert [layer.customProperty(IMAGE_FILE) for layer in QgsProject.instance().mapLayers().values()
+                if isinstance(layer, QgsRasterLayer)] == [name]
+
+
 def test_open_in_mikage_closes_the_previous_and_shows_the_map(plugin):
     p, iface, _fake, _tmp = plugin
     feed = p.feed_web.feed

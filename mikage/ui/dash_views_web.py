@@ -159,7 +159,7 @@ class DashViewsWeb:
 
         def files(record, catalog) -> list:
             try:
-                where = record_files(record, catalog, list(context.config.path_mappings), context.known_names())
+                where = record_files(record, catalog, list(context.config.path_mappings), context.names_to_match())
             except PathError as error:
                 raise ViewError(str(error)) from None
             if not where.files:

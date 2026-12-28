@@ -47,7 +47,9 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core import roles
 from ..core.map_view import ORIENTATION_LABELS, ORIENTATIONS
-from ..core.catalog.api import ALL_LABEL, CatalogConfig, CatalogEntry, CatalogLayerInfo, CatalogRecord, catalog_entries
+from ..core.catalog.api import (
+    ALL_LABEL, CatalogConfig, CatalogEntry, CatalogLayerInfo, CatalogRecord, catalog_entries, catalog_now, follow_settings, reread,
+)
 from ..qgis_io import training_io
 from ..qgis_io.image_joins_io import keeper_of
 from ..qgis_io.prefs import images as image_prefs
@@ -659,6 +661,50 @@ class CatalogDock(
         """The catalog a listed record is of (its own; else the list's)."""
         return record.catalog or self._shown_catalog
 
+    def catalog_now(self, catalog: CatalogConfig) -> CatalogConfig:
+        """A catalog as the settings file says now (the file read again since: core/catalog/config.catalog_now); itself when gone."""
+        return catalog_now(self.catalogs(), catalog) or catalog
+
+    def _entry_now(self, entry: CatalogEntry) -> CatalogEntry:
+        """An entry with its catalogs as the settings file says now; itself when they are."""
+        catalogs = [self.catalog_now(c) for c in entry.catalogs]
+        same = all(a is b for a, b in zip(catalogs, entry.catalogs))
+        return entry if same else CatalogEntry(entry.label, catalogs, entry.kind)
+
+    def records_now(self, records) -> list[CatalogRecord]:
+        """
+        Images found before the settings file was read again, put to their catalogs as they are now (in place: a list
+        ミカゲと話す or an event keeps, a search answered since), so that they open by today's `imagePatterns`・`fields`.
+        """
+        records = list(records)
+        follow_settings(records, self.catalogs())
+        return records
+
+    def _list_now(self) -> None:
+        """
+        The settings file was read again: the images listed stay, put to their catalogs as they are now (tsudo
+        2026-12-28: 公開した設定を読み込んでも、`imagePatterns` は前のまま), as those kept for the next opening are.
+        """
+        if self._shown_entry is not None:
+            self._shown_entry = self._entry_now(self._shown_entry)
+            self._shown_catalog = self._shown_entry.first
+        if self.reference is not None:
+            record, catalog = self.reference
+            self.records_now([record])
+            now = self.catalog_now(catalog)
+            if now is not catalog and record.catalog is None:
+                reread(record, now)  # (read back from a layer: without its catalog)
+            self.reference = (record, now)
+        self.records_now(self._scene_records().values())
+        changed = False
+        if self._listed is not None:
+            self._listed.entry = self._entry_now(self._listed.entry)
+            changed = self._listed.merger.follow(self._listed.entry, self.catalogs())
+        if follow_settings(self.model.records, self.catalogs()) or changed:
+            self.model.records_changed()
+            self._redraw()
+            self.load_ratings(new_only=True)
+
     def _config_changed(self) -> None:
         current = self.catalog_box.currentText()
         self.catalog_box.blockSignals(True)
@@ -684,18 +730,11 @@ class CatalogDock(
             # Said while the settings file was not read yet (the dock is made before it is): no longer so.
             self.status.setText("")
 
-        def now(catalog: CatalogConfig) -> Optional[CatalogConfig]:
-            return next((c for c in self.catalogs() if c.url == catalog.url and c.label == catalog.label), None)
-
-        if self._shown_entry is not None:
-            # The list's catalogs as the settings file says now (`imageFiles` changed, say).
-            e = self._shown_entry
-            self._shown_entry = CatalogEntry(e.label, [now(c) or c for c in e.catalogs], e.kind)
-            self._shown_catalog = self._shown_entry.first
+        self._list_now()
         if self._listed is not None:
             # 「続きを読む」 asks the catalogs as they are now (`maxResults`, the token); one no longer there has no 続き.
             for part in self._listed.parts:
-                found = now(part.catalog)
+                found = catalog_now(self.catalogs(), part.catalog)
                 if found is None:
                     part.next_offset = None
                 else:

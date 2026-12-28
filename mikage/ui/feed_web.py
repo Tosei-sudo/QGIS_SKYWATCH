@@ -191,7 +191,7 @@ class FeedWeb:
 
     def files(self, record, catalog, cancelled):
         try:
-            return record_files(record, catalog, list(self.context.config.path_mappings), self.context.known_names(), cancelled)
+            return record_files(record, catalog, list(self.context.config.path_mappings), self.context.names_to_match(), cancelled)
         except PathError as error:
             raise FeedError(str(error)) from None
 
@@ -471,11 +471,12 @@ class FeedWeb:
         the main one; what makes the main thread's work use them.
         """
         config = self.context.config
+        names = self.context.names_to_match()  # (for the main thread's work too, on this PC's files)
         asks = [] if on_main_thread() else far_ones(asks, config.path_mappings)
         if not asks:
             return lambda work: work
         ahead = Ahead()
-        ahead.read(asks, config.path_mappings, self.context.known_names())
+        ahead.read(asks, config.path_mappings, names)
 
         def used(work: Callable[[], Any]) -> Callable[[], Any]:
             def run() -> Any:

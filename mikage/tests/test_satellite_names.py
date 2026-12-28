@@ -124,3 +124,25 @@ def test_the_plugin_reads_the_tables_once_until_the_settings_change():
     # A table that cannot be read: no other names, asked again next time.
     assert not context.satellite_names(FakeClient([], fail=True))
     assert context.satellite_names(client) and len(client.asked) == 2
+
+
+def test_the_names_a_folders_images_are_chosen_by_are_read_first_in_a_thread():
+    """新着画像's cards and ダッシュボード's images (the page's threads) wait for no search to have read them."""
+    pytest.importorskip("qgis.core")
+    import threading
+
+    from qgis.testing import start_app
+
+    from mikage.qgis_io.context import PluginContext
+
+    start_app()
+    context = PluginContext()
+    client = FakeClient([{"SAT": "WorldView-3", "ALIAS": "WV03"}])
+    context.esri = lambda: client
+    context.config, _ = parse_config({"satelliteAliases": {"url": TABLE, "fields": {"satellite": "SAT", "alias": "ALIAS"}}})
+    assert not context.names_to_match() and client.asked == []  # (the main thread does not wait for the table)
+    got = []
+    thread = threading.Thread(target=lambda: got.append(context.names_to_match()))
+    thread.start()
+    thread.join(10)
+    assert got[0].same("WV03", "WorldView-3") and context.names_to_match() is got[0] and len(client.asked) == 1

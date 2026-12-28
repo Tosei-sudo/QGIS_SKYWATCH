@@ -23,6 +23,7 @@ from ..qgis_io.interests_io import InterestBook
 from ..qgis_io.map_view_io import typed_toward
 from ..qgis_io.org_areas_io import OrgAreaBook
 from ..qgis_io.area_lists_io import AreaListBook
+from ..qgis_io.tasks import run_task
 from ..ui import area_list_dialog
 from ..ui import command_runs as runs
 from ..ui.catalog_dock import CatalogDock
@@ -407,6 +408,21 @@ class Images(Feature):
         dialog.raise_()
         dialog.run()
         return dialog
+
+    def preload(self) -> list:
+        return [("satelliteNames", tr("衛星の別名"), self._read_names, True)]
+
+    def _read_names(self, then, failed) -> bool:
+        """
+        The satellites' other names read as MIKAGE starts and after each new settings file: an image opened before any
+        search is chosen by the `imagePatterns` of its satellite's other names too.
+        """
+        context = self.context
+        if not context.names_wanted():
+            return False
+        run_task(tr("衛星の別名の読み込み"), lambda task: context.satellite_names(cancelled=task.isCanceled), lambda _names: then(), failed,
+                 hidden=True)
+        return True
 
     def text_operations(self) -> dict:
         if not self.context.config.image_catalogs:

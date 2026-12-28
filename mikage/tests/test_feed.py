@@ -438,6 +438,31 @@ def test_a_cards_files_and_features_are_found_once(feed):
         feed.details("id:nothing")
 
 
+def test_a_card_is_read_again_after_a_new_settings_file(feed):
+    """tsudo 2026-12-28: 公開した設定を読み込んでも、カードの画像ファイルは QGIS を起動し直すまで前の `imagePatterns` のまま。"""
+    page_search(feed, {"acquired": {"kind": "days", "days": 30}})
+    env = feed.test_env
+    before = list(env._catalogs)
+    env.where["OLD"] = Where("\\\\nas\\img\\OLD", ["PAN/1_P.tif", "PAN/2_P.tif"])
+    assert feed.details("id:old")["files"]["names"] == ["PAN/1_P.tif", "PAN/2_P.tif"]
+    feed.details("id:new")
+    # Another settings file read: its catalogs are made anew (the image is by another attribute, say).
+    env._catalogs = [catalog("画像", "A", fields={"sensor": "NOTE"})]
+    env.where["OLD"] = Where("\\\\nas\\img\\OLD", ["MS/1_M.tif"])
+    asked = len(env.fake.asked)
+    # A number into the names shown before does not pick one of today's: MIKAGE looks for the files itself (and asks).
+    feed.command("open", {"key": "id:old", "files": [1]})
+    assert env.commands[-1] == ("open", "OLD", None, False)
+    details = feed.details("id:old")
+    assert details["files"]["names"] == ["MS/1_M.tif"] and [s["heading"] for s in details["sections"]] == ["自分の関心地域・地点（1 件）"]
+    # Every card's record read again at once (the layer's information and one question), by today's attributes.
+    feed.details("id:new")
+    assert sum(1 for u, f in env.fake.asked[asked:] if u.endswith("/query") and "objectIds" in f) == 1
+    known = feed._known["id:old"]
+    assert known.catalog is env._catalogs[0] and known.record.sensor == "定期" and known.catalog not in before
+    assert feed.details("id:old")["files"]["names"] == ["MS/1_M.tif"] and env.looked == ["OLD", "NEW", "OLD", "NEW"]
+
+
 def test_the_commands_take_numbers_into_mikages_own_file_list(feed):
     page_search(feed, {"acquired": {"kind": "days", "days": 30}})
     env = feed.test_env
@@ -566,6 +591,12 @@ def test_without_qgis_the_commands_are_kept(tmp_path):
 
     env = PlainEnv(lambda: {"config": config}, ask)
     assert env.ready() is None and [c.label for c in env.catalogs()] == ["画像"] and env.observation_store() is None
+    # The settings file read again only when it says something else (what is known of an image goes by it).
+    [c] = env.catalogs()
+    assert env.catalogs()[0] is c
+    config["imageCatalogs"][0]["label"] = "別の画像"
+    assert [x.label for x in env.catalogs()] == ["別の画像"]
+    config["imageCatalogs"][0]["label"] = "画像"
     f = Feed(env, FeedStore(str(tmp_path / "f.sqlite")))
     images = page_search(f, {"acquired": {"kind": "none"}})["images"]
     assert [i["id"] for i in images] == ["OLD", "FAR", "NEW"]

@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Optional, Sequence
 
 from ..classification import AS_WRITTEN, Classification, Words, words_of, words_problems
 from ..util import is_name, is_number, is_record, is_url, layer_url
-from .images import image_patterns_of
+from .images import ANY, image_patterns_of
 from .thumbnail import FootprintLayer, ThumbnailPattern, footprint_layers_of, thumbnail_of
 
 ROLE_LABELS = {"id": "画像 ID", "acquired": "撮像日時", "registered": "登録日時", "systemRegistered": "システム登録日時", "sensor": "センサー", "angle": "角度", "azimuth": "方位角",
@@ -70,6 +70,11 @@ class CatalogConfig:
         return self.labels.get(role) or ROLE_LABELS[role]
 
     @property
+    def patterns_by_sensor(self) -> bool:
+        """Whether `image_patterns` go by sensor (its other names, `satelliteAliases`, are to be known then)."""
+        return any(sensor != ANY for sensor in self.image_patterns)
+
+    @property
     def keyword_fields(self) -> list[str]:
         """
         The attributes 「フリーワード」 looks in: `fields.keywords` and the
@@ -85,6 +90,16 @@ class CatalogConfig:
         roles = {self.fields[r]: self.label_of(r) for r in ROLE_LABELS if isinstance(self.fields.get(r), str)}
         columns = {c["field"]: c["label"] for c in self.columns}
         return [columns.get(n) or roles.get(n) or n for n in self.keyword_fields]
+
+
+def catalog_now(catalogs: Sequence[CatalogConfig], catalog: CatalogConfig) -> Optional[CatalogConfig]:
+    """
+    A catalog as the settings file says now, among those read from it last (`catalogs`): itself, else the one of the
+    same layer and name; None when there is none. What is kept of a catalog across a reading of the settings file
+    (a list, a card) is put to today's by it: its `imagePatterns` and `fields` may have changed.
+    """
+    found = next((c for c in catalogs if c is catalog), None)
+    return found or next((c for c in catalogs if c.url == catalog.url and c.label == catalog.label), None)
 
 
 def _map_keywords(problems: list[str], at: str, fields: dict, mapped: dict[str, Any]) -> None:

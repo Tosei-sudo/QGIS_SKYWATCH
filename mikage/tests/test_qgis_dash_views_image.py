@@ -69,7 +69,7 @@ class Context:
     def esri(self):
         return "client"
 
-    def known_names(self):
+    def names_to_match(self):
         return None
 
 

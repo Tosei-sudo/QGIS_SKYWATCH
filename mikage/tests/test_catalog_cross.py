@@ -6,7 +6,7 @@ from dataclasses import replace
 
 from mikage.core.catalog.config import catalog_of
 from mikage.core.catalog.cross import (
-    ALL_LABEL, RecordMerger, catalog_entries, entry_columns, lookup_order, merge_records, unmet, versions_text,
+    ALL_LABEL, RecordMerger, catalog_entries, entry_columns, follow_settings, lookup_order, merge_records, unmet, versions_text,
 )
 from mikage.core.catalog.query import EMPTY_SEARCH
 from mikage.core.catalog.search import cell_text, record_of, sort_value
@@ -145,3 +145,51 @@ def test_an_image_id_is_looked_for_in_the_version_with_files_first():
     # The entry chosen first.
     radar_entry = next(e for e in entries if e.label == "レーダー")
     assert lookup_order([ledger, files, radar], radar_entry) == [radar, files, ledger]
+
+
+def test_images_found_before_the_settings_file_was_read_again_follow_it():
+    """tsudo 2026-12-28: 公開した設定を読み込んでも、開いたままの一覧は前の `imagePatterns` のまま。"""
+    old = catalog("画像", "A", imagePatterns={"S1": "PAN"}, fields={"sensor": "SENSOR"})
+    now = catalog("画像", "A", imagePatterns={"S1": "MS"}, fields={"sensor": "SENSOR_2", "source": "PATH_2", "angle": "ANG"})
+    gone = catalog("なくなる画像", "B")
+    a = record(old, {"IMG_ID": "A", "SENSOR": "S1", "SENSOR_2": "S2", "PATH": "/a.tif", "PATH_2": "/a2.tif", "ANG": 12}, 7)
+    b = record(gone, {"IMG_ID": "B", "PATH": "/b.tif"}, 8)
+    shape = a.geometry
+    assert follow_settings([a, b], [now]) is True
+    # In place: its catalog is today's, its roles by today's attributes; its feature and object id as they were.
+    assert a.catalog is now and (a.sensor, a.source.value, a.angle) == ("S2", "/a2.tif", 12)
+    assert (a.id, a.object_id) == ("A", 7) and a.geometry is shape
+    # A catalog no longer there (or named otherwise): as it was found.
+    assert b.catalog is gone and b.source.value == "/b.tif"
+    assert follow_settings([a, b], [now]) is False
+    # Named by its object id without `fields.id`, also when the attributes do not have it by an OBJECTID.
+    no_id = catalog("画像", "A", fields={"id": None})
+    a.attributes.pop("OBJECTID")
+    assert follow_settings([a], [no_id]) and a.id == "7"
+
+
+def test_the_versions_listed_follow_the_settings_file_and_go_together_with_those_read_on():
+    def pair(files_patterns, ledger_role):
+        return (catalog("画像あり", "Files", group="衛星画像", imagePatterns=files_patterns),
+                catalog("台帳", "Ledger", group="衛星画像", imageFiles=False, fields={"id": "SCENE", "angle": ledger_role}))
+
+    files, ledger = pair("PAN", "ANG")
+    [entry] = catalog_entries([files, ledger], every=False)
+    merger = RecordMerger(entry.catalogs)
+    merger.add([record(ledger, {"SCENE": "a", "ANG": 3, "ANG_2": 5}, 1), record(ledger, {"SCENE": "b", "ANG": 4, "ANG_2": 6}, 2)])
+    merger.add([record(files, {"IMG_ID": "A", "PATH": "/a.tif"}, 1)])
+    a, b = merger.records
+    assert (a.catalog, a.angle, b.catalog) == (files, 3, ledger)
+    files2, ledger2 = pair("MS", "ANG_2")
+    [entry2] = catalog_entries([files2, ledger2], every=False)
+    assert merger.follow(entry2, [files2, ledger2]) is True and merger.follow(entry2, [files2, ledger2]) is False
+    # The same records listed (their rows stay), each version by today's settings, the empty roles filled again.
+    assert merger.records == [a, b] and a.catalog is files2 and [v.catalog for v in a.other_versions] == [ledger2]
+    assert (a.angle, b.angle, b.catalog) == (5, 6, ledger2)
+    # Read on: another version of an image listed goes with it; one read again is not listed twice.
+    new, changed = merger.add([record(files2, {"IMG_ID": "B", "PATH": "/b.tif"}, 2), record(files2, {"IMG_ID": "A", "PATH": "/a.tif"}, 1)])
+    assert new == [] and changed == [b] and b.catalog is files2 and b.angle == 6 and len(merger.records) == 2
+    # A record put together, kept elsewhere (ミカゲと話す's answer): the same.
+    [kept] = merge_records([record(files, {"IMG_ID": "A", "PATH": "/a.tif"}, 1), record(ledger, {"SCENE": "a", "ANG": 3, "ANG_2": 5}, 1)],
+                           [files, ledger])
+    assert follow_settings([kept], [files2, ledger2]) and (kept.catalog, kept.angle, kept.source.value) == (files2, 5, "/a.tif")

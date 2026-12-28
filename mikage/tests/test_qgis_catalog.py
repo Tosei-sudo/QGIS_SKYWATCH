@@ -838,6 +838,103 @@ def test_a_record_whose_path_is_a_folder_opens_the_images_its_sensor_names(plugi
     assert [(i.name, i.layer_ids) for i in open_images() if i.id == "F"] == [("F", (layer.id(),))]
 
 
+def rewrite(p, path, change) -> None:
+    """The settings file rewritten (`change(imageCatalogs[0], config)`) and read again, as 「今すぐ読み込み」 does."""
+    config = json.loads(path.read_text(encoding="utf-8"))
+    change(config["imageCatalogs"][0], config)
+    path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    p.context.reload()
+    assert p.api.problems == [], p.api.problems
+
+
+def test_the_list_left_open_opens_by_the_settings_file_read_since(plugin, tmp_path, monkeypatch):
+    """tsudo 2026-12-28: 公開した設定ファイルを読み込んでも、一覧からは前の `imagePatterns` の画像が開いた（検索し直すまで）。"""
+    from mikage.qgis_io.catalog_io import IMAGE_FILE
+
+    p, iface, folder, fake, images = plugin
+    dock = p.api.image_catalog
+    scene = folder / "2026" / "D"
+    for rel in ("PAN/a_P.tif", "MS/a_M.tif", "other/a_M.tif"):
+        (scene / rel).parent.mkdir(parents=True, exist_ok=True)
+        geotiff(scene / rel)
+    images.add({"IMG_ID": "D", "ACQ": time.time() * 1000, "SENSOR": "S1", "OFF_NADIR": 5, "AZ": 10, "PATH": "\\\\nas\\images\\2026\\D",
+                "PATH_2": "\\\\nas\\images\\2026\\D\\other"}, ring(139.6, 35.5, 139.8, 35.7))
+    monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
+    searched(dock)
+    d = next(r for r in dock.records if r.id == "D")
+    dock.choose([d])
+
+    def opened(records) -> list[str]:
+        QgsProject.instance().removeAllMapLayers()
+        return [layer.customProperty(IMAGE_FILE) for layer in dock.open_records(records)]
+
+    assert opened([d]) == ["PAN/a_P.tif"]
+    found = dock.records
+    rewrite(p, tmp_path / "config.json", lambda c, _config: c.update(imagePatterns={"S1": "^MS/.*_M\\.tif$"}))
+    # The same list (its rows and the one chosen too), by the patterns of now.
+    assert dock.records == found and dock.chosen() == [d] and d.catalog is dock.catalog()
+    assert opened([d]) == ["MS/a_M.tif"]
+    # Another attribute says where the image is, and its azimuth: the list shows it, 「開く」 goes there.
+    column = next(i for i, c in enumerate(dock.model.columns) if c.key == "azimuth")
+    row = dock.records.index(d)
+    assert dock.model.index(row, column).data() == "10°"
+    rewrite(p, tmp_path / "config.json", lambda c, _config: (
+        c["fields"].update(source="PATH_2", azimuth="OFF_NADIR"), c.update(imagePatterns={"S1": "_M\\.tif$"})))
+    assert dock.model.index(row, column).data() == "5°"
+    assert opened([d]) == ["a_M.tif"]
+
+
+def test_images_kept_elsewhere_open_by_the_settings_file_read_since(plugin, tmp_path, monkeypatch):
+    """An answer of ミカゲと話す (its catalog and records as found then), an event's images listed, 類似画像の検索's image."""
+    from mikage.qgis_io.catalog_io import IMAGE_FILE
+
+    p, iface, folder, fake, images = plugin
+    dock = p.api.image_catalog
+    for rel in ("PAN/a_P.tif", "MS/a_M.tif"):
+        (folder / "2026" / "D" / rel).parent.mkdir(parents=True, exist_ok=True)
+        geotiff(folder / "2026" / "D" / rel)
+    images.add({"IMG_ID": "D", "ACQ": time.time() * 1000, "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\D"}, ring(139.6, 35.5, 139.8, 35.7))
+    monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
+    searched(dock)
+    d = next(r for r in dock.records if r.id == "D")
+    then = d.catalog
+    dock.forget_list()  # (no longer the dock's)
+    dock.reference = (d, then)  # (compared with in 「類似画像の検索」)
+    rewrite(p, tmp_path / "config.json", lambda c, _config: c.update(imagePatterns={"S1": "^MS/.*_M\\.tif$"}))
+    now = dock.catalog()
+    assert now is not then and dock.reference == (d, now) and d.catalog is now
+    dock.reference = None
+    for way in (lambda: dock.open_records_of([(then, [d])]), lambda: dock.open_catalog_records(then, [d])):
+        d.catalog = then
+        QgsProject.instance().removeAllMapLayers()
+        assert [layer.customProperty(IMAGE_FILE) for layer in way()] == ["MS/a_M.tif"] and d.catalog is now
+    d.catalog = then
+    dock.show_event_records(then, [d], "イベントの画像")
+    assert dock.records == [d] and d.catalog is now and dock._shown_catalog is now
+
+
+def test_the_satellites_other_names_are_read_before_an_image_is_opened(plugin, tmp_path):
+    """`imagePatterns` go by a satellite's other names too: read ahead at each new settings file, not only at a search."""
+    p, iface, folder, fake, _ = plugin
+    table = IMAGES.replace("/Images/", "/Names/")
+    names = fake.add_layer(table, FakeLayer({"SAT": "esriFieldTypeString", "ALIAS": "esriFieldTypeString"}, None))
+    names.add({"SAT": "S1", "ALIAS": "Sat-One"})
+    assert not p.context.names_wanted()
+    rewrite(p, tmp_path / "config.json", lambda _c, config: config.update(
+        satelliteAliases={"url": table, "fields": {"satellite": "SAT", "alias": "ALIAS"}}))
+    assert p.context.names_wanted() and not p.context.known_names()
+    images = next(f for f in p.features if isinstance(f, Images))
+    [(_key, _label, start, always)] = images.preload()
+    told = []
+    assert always and start(lambda: told.append(True), told.append) is True
+    assert wait_for(lambda: told == [True])
+    assert p.context.known_names().same("Sat-One", "S1") and not p.context.names_wanted()
+    # Read already, or patterns the same for every sensor: nothing to read.
+    assert start(lambda: None, told.append) is False
+    rewrite(p, tmp_path / "config.json", lambda c, _config: c.update(imagePatterns="\\.tif$"))
+    assert not p.context.names_wanted()
+
+
 def test_close_previous_closes_the_images_opened_before_once_the_next_are_open(plugin, monkeypatch):
     """tsudo 2026-11-10: looking through the list one image after another, the image opened before closes (kept per user)."""
     from qgis.core import QgsFeature, QgsVectorLayer
