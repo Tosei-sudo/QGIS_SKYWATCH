@@ -66,6 +66,7 @@ class Requests(Feature):
         # The satellites' other names and series, for the outages that name them (衛星の障害情報).
         port = self.ports.satellites()
         dock.satellites_known = (lambda: port.known()) if port is not None else self._known_satellites
+        dock.satellites_read = self._satellites()
         return dock
 
     def _make_plan_files(self):

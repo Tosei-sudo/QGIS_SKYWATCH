@@ -1037,6 +1037,11 @@ class HistoryRow:
         """(request id, occurrence): one time of a request on a day (each of its shots a row, `part`, when shared out)."""
         return self.request_id, self.occurrence
 
+    @property
+    def place(self) -> tuple:
+        """(request id, occurrence, part, system): the row of the day's file it is."""
+        return self.request_id, self.occurrence, self.part, self.system
+
 
 def history_attributes(row: HistoryRow, f: dict) -> dict:
     return {

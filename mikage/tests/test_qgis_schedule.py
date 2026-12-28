@@ -27,6 +27,7 @@ from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.requests import Requests  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
+from mikage.tests.test_request_pick import sat  # noqa: E402
 from mikage.ui.schedule_dock import _when, days_text  # noqa: E402
 
 LEDGER = "https://example.com/arcgis/rest/services/Req/FeatureServer/0"
@@ -244,6 +245,47 @@ def test_the_reason_typed_stays_when_the_answer_is_refused(plugin):
     assert wait_for(lambda: not dock.busy and "採用 1 件を記録" in dock.status.text()), dock.status.text()
     assert dock.reason.text() == ""
     assert "電話で確認" in [r["attributes"].get("ADOPTION_REASON") for r in history.rows]
+    dock.close_all()
+
+
+def test_a_plan_by_hand_of_a_system_and_a_satellite_that_do_not_go_together_is_told_and_saved(plugin):
+    """A 光学 system with a SAR satellite (tsudo 2026-12-28): told while writing it and with the result; saved all the same."""
+    p, iface, fake, history, tmp_path = plugin
+    written(history, jst_day(time.time() * 1000).isoformat())
+    dock = p.api.schedule
+    dock.show()
+    assert wait_for(lambda: dock._loaded and not dock.busy), dock.status.text()
+    known = []
+    dock.satellites_known = lambda: known
+    asked = []
+
+    def read(then, failed=None):
+        asked.append(1)
+        known.append(sat("RADAR 1", "RADAR", sar=True, aliases=("R1",)))
+        then(known)
+
+    dock.satellites_read = read
+    dock.open_unrequested()
+    dialog = dock.unrequested_dialog
+    assert asked == [1] and dialog.fits.isHidden()
+    dialog.name.setText("定常 9")
+    dialog.system.setCurrentIndex(dialog.system.findData("SYS-A"))
+    dialog.satellite.setText("RADAR")  # (half typed: no satellite yet)
+    assert dialog.fits.isHidden()
+    dialog.satellite.setText("radar 1")
+    assert not dialog.fits.isHidden()
+    assert dialog.fits.text() == "A は光学のシステム、radar 1 は SAR の衛星（このまま保存も可能）"
+    dialog.system.setCurrentIndex(dialog.system.findData("SYS-B"))
+    assert dialog.fits.isHidden() and dialog.fits.text() == ""
+    dialog.system.setCurrentIndex(dialog.system.findData("SYS-A"))
+    dialog.save()
+    assert wait_for(lambda: not dock.busy and "要求外「定常 9」を追加" in dock.status.text()), dock.status.text()
+    assert "（システムと衛星に食い違い: A は光学のシステム、radar 1 は SAR の衛星）" in dock.status.text()
+    mine = next(r for r in dock.rows if r.name == "定常 9")
+    assert (mine.system, mine.satellite) == ("SYS-A", "radar 1")
+    # The satellites are read once.
+    dock.open_unrequested()
+    assert asked == [1]
     dock.close_all()
 
 

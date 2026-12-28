@@ -33,7 +33,7 @@ from ..plan.api import load_outages
 from ..request.api import (
     apply_plan_change, build_files, catalog_of, ChangeError, changed_text, compute_daily, DailyError, DailyRemote, DailyRemoteError,
     day_text, earlier_count, earlier_line, FileShape, fit_day, frozen, gather_day, JST, others_changed, pack_material, plan_view, prepare,
-    read_material, rows_of, rows_of_json, save_written, ScheduleRepository, TAKEN, unpack_material, write_files, written_of, written_text,
+    read_material, rows_of, rows_of_json, save_written, ScheduleRepository, unpack_material, write_files, written_of, written_text,
 )
 from .common import Ask, InputError, field_of, text, wrote
 from .sats import satellite_names, satellites
@@ -503,8 +503,8 @@ def prepare_files(ask: Ask, body: Any) -> dict[str, Any]:
         repo = ScheduleRepository(ask.client(), s.store, None)
         built = build_files(plan, repo, run_at, tools.schema)
         if built.files is None:
-            return {"ok": False, "text": changed_text(plan, built.changed)}
-        if not any(c.result == TAKEN and not c.pinned and (plan.target is None or c.system.system == plan.target) for c in plan.candidates):
+            return {"ok": False, "text": changed_text(plan, built.changed, built.gone)}
+        if not any(c.to_write and (plan.target is None or c.system.system == plan.target) for c in plan.candidates):
             raise InputError("書き出す採用の依頼なし")
         ready = prepare(plan, run_at, built.files, tools.folder(), built.earlier)
         if ready.problem:
@@ -525,9 +525,10 @@ def _prepare_daily(ask: Ask, s: Session, tools: PlanTools) -> dict[str, Any]:
         shape = FileShape(date.fromisoformat(d.material["day"]), w.get("target") or None, systems,
                           frozenset(tuple(p) for p in w.get("others") or []))
         repo = ScheduleRepository(ask.client(), s.store, None)
-        changed = others_changed(shape, repo)
-        if changed:
-            return {"ok": False, "text": changed_text(shape, changed)}
+        gone = w.get("gone") or []
+        changed = [] if gone else others_changed(shape, repo)
+        if gone or changed:
+            return {"ok": False, "text": changed_text(shape, changed, gone)}
         if not w.get("taken"):
             raise InputError("書き出す採用の依頼なし")
         try:

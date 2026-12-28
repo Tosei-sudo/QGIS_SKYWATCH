@@ -5,7 +5,8 @@ from mikage.core.plan.satellites import SatelliteSpec
 from mikage.core.plan.tree import SatelliteChoice
 from mikage.core.request.model import ImagingRequest
 from mikage.core.request.pick import Picked, checks_of, picked, summary, unknown
-from mikage.core.request.route import why_not
+from mikage.core.request.route import misfit_text, why_not
+from mikage.core.request.systems import ExportSystem
 
 BASE = SatelliteSpec(name="", id="", tle1="", tle2="", maxOffNadir=30, minOffNadir=0, swath=10, length=10, scenesPerPass=1,
                      minInterval=0, maxPerDay=0, leadTime=0, series="", lookSide="both", sar=False, source="test")
@@ -108,3 +109,21 @@ def test_the_plan_tree_still_checks_a_satellite_by_its_usual_mode():
     c.check_all(False)
     c.choose(c.listed, True)
     assert sorted(l.sat.mode or "" for l in c.listed if l.checked) == ["", "", "", "Spot"]
+
+
+def test_a_system_and_a_satellite_that_do_not_go_together_are_told():
+    optical = ExportSystem("SYS-A", "A", kinds=("光学",), series=("OPT", "WorldView"))
+    radar = ExportSystem("SYS-B", "B", kinds=("SAR",), series=("RADAR",))
+    other = ExportSystem("SYS-C", "C", series=("SPOT",))
+    systems = [optical, radar, other]
+
+    def told(name, system):
+        return misfit_text(name, system, systems, SATS)
+
+    assert told("RADAR 1", optical) == "A は光学のシステム、RADAR 1 は SAR の衛星"
+    assert told("WV03", radar) == "B は SAR のシステム、WV03 は光学の衛星"
+    # No kind of its own: whose satellite it is says it.
+    assert told(" radar 1 ", other) == "radar 1 は B の衛星"
+    # They go together, or there is nothing to tell by (blank, half typed, a name of no satellite known).
+    assert [told(n, optical) for n in ("OPT 1", "wv03", "", "RADAR", "知らない衛星")] == [""] * 5
+    assert misfit_text("RADAR 1", other, [other], SATS) == "" and misfit_text("RADAR 1", optical, systems, []) == ""

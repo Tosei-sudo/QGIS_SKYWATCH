@@ -47,7 +47,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.request.api import (
-    NOT_IN_FILE, Reading, answer_changes, manual_changes, manual_unrequested, match_answers, read_window, unrequested_rows,
+    NOT_IN_FILE, Reading, answer_changes, manual_changes, manual_unrequested, match_answers, misfit_text, read_window, unrequested_rows,
 )
 from ..core import errors
 from ..core.esri import EsriError
@@ -66,6 +66,7 @@ from ..qgis_io.geometry import drawn_box, fit_map, multipolygon_of, no_click_tex
 from ..qgis_io.request_io import load_schema
 from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
+from . import theme
 from .docks import PluginDock, ask_no, name_cancel, plain_label, plain_tip
 from .emphasis import emphasize
 from .fit import fit_text
@@ -210,6 +211,8 @@ class ScheduleDock(PluginDock):
         #: Rows 撮像済み whose image is rated 不可 over the area: their object id → 「画像の評価: 不可（雲）」.
         self.review_marks: dict = {}
         self.satellites_known = lambda: []
+        #: Reads that catalog when it is not there yet: (then(satellites), failed(message)); set by the plugin.
+        self.satellites_read = lambda then, failed=None: None
         context.outagesChanged.connect(self._outages_changed)
         self.visibilityChanged.connect(self._visibility)
         self._config_changed()
@@ -999,13 +1002,16 @@ class ScheduleDock(PluginDock):
         self.unrequested_dialog = UnrequestedDialog(self)
         self.unrequested_dialog.show()
 
-    def add_unrequested(self, row: HistoryRow) -> None:
+    def add_unrequested(self, row: HistoryRow, misfit: str = "") -> None:
+        """Saves a 要求外 plan (`misfit`: what does not fit between its system and satellite, told with it)."""
         if self.denied("schedule.answer"):
             return
         repo = self.repository()
 
         def done(saved):
             note = self.tr("要求外「{n}」を追加").format(n=row.name) if saved else "、".join(saved.problems[:3])
+            if saved and misfit:
+                note += self.tr("（システムと衛星に食い違い: {m}）").format(m=misfit)
             self.reload(then=lambda: self.status.setText(f"{self.status.text()}。{note}"))
 
         self._start(self.tr("要求外の追加"), lambda task: repo.add_history([row]), done, wait=True)
@@ -1130,6 +1136,16 @@ class UnrequestedDialog(QDialog):
         form.addRow(self.tr("システム"), self.system)
         self.satellite = QLineEdit()
         form.addRow(self.tr("衛星"), self.satellite)
+        # A system and a satellite that do not go together (光学 and SAR …): told, never stopping the saving.
+        self.fits = plain_label(QLabel())
+        self.fits.setWordWrap(True)
+        theme.tint(self.fits, "color: #b45309;")
+        self.fits.hide()
+        form.addRow(self.fits)
+        self.satellite.textChanged.connect(self._told_misfit)
+        self.system.currentIndexChanged.connect(self._told_misfit)
+        if not dock.satellites_known():
+            dock.satellites_read(lambda _sats: self._told_misfit())
         self.timed = QCheckBox(self.tr("撮像予定"))
         day = dock.chosen_day()
         # In the person's zone (日本時間・UTC, ui/time_edit.py): the day chosen, 10:00.
@@ -1165,6 +1181,17 @@ class UnrequestedDialog(QDialog):
         self.extent_tool = QgsMapToolExtent(self.canvas)
         self.extent_tool.extentChanged.connect(self._extent_drawn)
         self.finished.connect(lambda _r: self._tool(False))
+
+    def misfit(self) -> str:
+        """What does not fit between the system and the satellite written ("" when they do, or it is not a known one)."""
+        systems = self.dock.context.config.request_exports
+        system = next((s for s in systems if s.system == self.system.currentData()), None)
+        return misfit_text(self.satellite.text(), system, systems, self.dock.satellites_known()) if system is not None else ""
+
+    def _told_misfit(self, *_args) -> None:
+        text = self.misfit()
+        self.fits.setText(self.tr("{m}（このまま保存も可能）").format(m=text) if text else "")
+        self.fits.setVisible(bool(text))
 
     def _tool(self, on: bool) -> None:
         if on:
@@ -1223,5 +1250,5 @@ class UnrequestedDialog(QDialog):
             planned = float(ms - ms % 60_000)
         row = manual_unrequested(self.dock.day, self.system.currentData(), name, _now_ms(), self.rings,
                                  satellite=self.satellite.text().strip(), planned_at=planned, note=self.note.text().strip())
-        self.dock.add_unrequested(row)
+        self.dock.add_unrequested(row, self.misfit())
         self.accept()

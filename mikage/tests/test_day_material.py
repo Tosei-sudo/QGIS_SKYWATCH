@@ -25,7 +25,7 @@ from mikage.core.request.day_files import Writing, day_text, fit_day, frozen, ga
 from mikage.core.request.day_sample import open_sample, sample_inputs
 from mikage.core.request.day_view import apply_change, view_of
 from mikage.core.request.export import render
-from mikage.core.request.model import jst_day
+from mikage.core.request.model import day_bounds, jst_day
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 #: 2026-12-20 01:00 UTC (10:00 JST): the sample's satellites and requests are made for this moment.
@@ -64,22 +64,22 @@ def fake_fetch(asked):
     return fetch
 
 
-def local_day(s, day, fetch=None, settings=None, target=None):
+def local_day(s, day, fetch=None, settings=None, target=None, now=NOW):
     """MIKAGE's own 「計算」 (gather_day with the orbits, fit_day) of the sample: (plan, view, gathered)."""
     x = sample_inputs(s)
     config = s.config if settings is None else dm.settings_of({"settings": settings}, use=True)
     forecast = config.cloud_forecast
-    g = gather_day(x.repo, x.systems, x.sats, day, NOW, forecast=forecast, fetch=fetch, read_outages=x.read_outages,
+    g = gather_day(x.repo, x.systems, x.sats, day, now, forecast=forecast, fetch=fetch, read_outages=x.read_outages,
                    satellite_names=lambda client, cancelled: x.names, catalog=x.catalog)
     plan = fit_day(g, day, x.systems, x.repo.store.look_ahead_days, target)
-    return plan, view_of(plan, x.repo.store.label, day_text(plan, g.notes, not plan.systems), [], NOW), g
+    return plan, view_of(plan, x.repo.store.label, day_text(plan, g.notes, not plan.systems), [], now), g
 
 
-def material_of(s, day, fetch=None, settings=None, target=None):
+def material_of(s, day, fetch=None, settings=None, target=None, now=NOW):
     x = sample_inputs(s)
     settings = settings or s.settings
     config = dm.settings_of({"settings": settings}, use=True)
-    return dm.read_material(x.repo, x.systems, x.sats, day, NOW, settings=settings, target=target, forecast=config.cloud_forecast,
+    return dm.read_material(x.repo, x.systems, x.sats, day, now, settings=settings, target=target, forecast=config.cloud_forecast,
                             fetch=fetch, read_outages=x.read_outages, satellite_names=lambda client, cancelled: x.names,
                             catalog=x.catalog).material
 
@@ -167,8 +167,9 @@ def test_the_files_and_rows_are_mikages(sample):
 def test_a_day_after_another_with_outages_and_forecasts(sample):
     """The history and shots of the day before, an outage, the cloud forecast: read and worked out as MIKAGE does."""
     today = jst_day(NOW)
-    plan, _, _ = local_day(sample, today)
-    write_day(sample, plan, float(NOW))
+    before = day_bounds(today)[0] - 3_600_000.0
+    plan, _, _ = local_day(sample, today, now=before)
+    write_day(sample, plan, before)
     outages = sample.config.satellite_outages
     sample.client.apply_edits(outages.url if hasattr(outages, "url") else outages, adds=[{"attributes": {
         "OUTAGE_ID": "OUT-1", "SAT_NAME": "OPT-X1", "OUTAGE_REASON": "姿勢制御の不具合", "START_TIME": NOW - 3_600_000,
@@ -397,3 +398,40 @@ def test_the_packed_core_is_the_same_for_the_same_mikage():
     assert day_tool.packed_core() == day_tool.packed_core()
     files = day_tool.toolbox_files()
     assert set(files) == {"MikageDaily.pyt", "mikage_daily.py"}
+
+
+def test_a_day_begun_leaves_out_the_passes_gone_by(sample):
+    """撮像時刻を超過 (2026-12-28): at noon what went out at midnight for the morning's pass stays, on both sides alike."""
+    today = jst_day(NOW)
+    first = day_bounds(today)[0]
+    noon = first + 12 * 3_600_000.0
+    # Nothing handed out: the morning's (10:00) are held back.
+    plan, view, _ = local_day(sample, today, now=noon)
+    assert {c.reason for c in plan.candidates if c.result != "採用"} == {"撮像時刻を超過", "撮像機会なし"}
+    material, _ = through_zip(material_of(sample, today, now=noon))
+    result = day_tool.compute(material, (), {"run": noon})
+    assert result["view"] == view and result["misses"] == [] and result["write"]["files"] == [] and result["write"]["taken"] == 0
+    # Written at midnight, and worked out again at noon: kept as they went out, in no file now.
+    plan, _, _ = local_day(sample, today, now=first)
+    out = write_day(sample, plan, first)
+    handed = {(r.request_id, r.occurrence, r.part, r.system) for r in out.rows if r.result == "採用"}
+    assert handed
+    plan, view, g = local_day(sample, today, now=noon)
+    assert plan.gone == handed and g.times and all(c.past for c in plan.candidates if c.result == "採用")
+    material, _ = through_zip(material_of(sample, today, now=noon))
+    result = day_tool.compute(material, (), {"run": noon})
+    assert result["view"] == view and result["misses"] == []
+    assert result["write"]["files"] == [] and result["write"]["taken"] == 0 and result["write"]["gone"] == []
+    rows = day_tool.rows_of_json(result["write"]["rows"])
+    assert set(rows.gone) == handed and all(r.result != "採用" for r in rows.rows)
+    # Replaced: the rows that went out stay, with their shots.
+    x = sample_inputs(sample)
+    saved = save_written(x.repo, frozen(plan), noon, rows, Writing([], [], {}, []), True, 1)
+    assert saved.rewrite.past == len(handed) and saved.notes == []
+    left = x.repo.load_day(today.isoformat())
+    assert {(r.request_id, r.occurrence, r.part, r.system) for r in left if r.result == "採用"} == handed
+    assert {s.shot_id for s in x.repo.load_shots(today.isoformat())} == {s.shot_id for s in out.shots}
+    # Written when the pass had gone by since 「計算」: told, with the requests' names.
+    material, _ = through_zip(material_of(sample, today + timedelta(days=1), now=noon))
+    tomorrow = day_tool.compute(material, (), {"run": noon + 36 * 3_600_000.0})
+    assert tomorrow["write"]["gone"]

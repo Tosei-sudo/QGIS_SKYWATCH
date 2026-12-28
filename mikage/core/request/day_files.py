@@ -42,11 +42,11 @@ from .passes import day_passes, find_passes
 from .quota import QuotaData
 from .repository import ScheduleRepository
 from .route import system_names
-from .store import Saved, followed_where, handed_where, history_where, replaced_where, shots_replaced_where
+from .store import Saved, followed_where, handed_where, history_where, replaced_where, shot_days_where, shots_replaced_where
 from .use_time import UseBook
 from .workflow import (
-    DayPlan, Rewrite, boost_changes, clouds_of, forecast_places, history_of, keep_answers, missed_done, new_run_id, not_written,
-    old_tle_text, orbiting, plan_day, radar_of, shots_of, written_summary,
+    DayPlan, Rewrite, boost_changes, clouds_of, forecast_places, gone_since, handed_today, history_of, keep_answers, missed_done,
+    new_run_id, not_written, old_tle_text, orbiting, plan_day, radar_of, shots_of, written_summary,
 )
 
 
@@ -103,6 +103,8 @@ class Gathered:
     outages: list
     #: 地域の形に合わせる's run (area_follow.FollowRun), None when it did not run.
     followed: Any = None
+    #: When the shots of the day handed out already were planned for (SHOT_ID → ms, None by counting): of a day begun.
+    times: dict = field(default_factory=dict)
 
 
 def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: date, now: float, *,
@@ -179,7 +181,8 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
         notes.append("雲量予報なし（組織の設定）")
     progress(70)
     # The satellites' passes over the day's requests, from their orbits (once; the hand's changes fit again on them).
-    passes = day_passes(requests, day, hit, now, cancelled) if orbits else None
+    # Those gone by already (a day begun) are not planned for (撮像時刻を超過, 2026-12-28).
+    passes = day_passes(requests, day, hit, now, cancelled).leave_gone(now) if orbits else None
     check()
     if passes is not None and passes.problems:
         notes.append("TLE の読み込み不可の衛星は軌道なしで件数だけで詰める（" + "、".join(passes.problems[:3]) + "）")
@@ -218,6 +221,7 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
             raise
         except Exception as error:  # noqa: BLE001 (the day goes on with its own shots only, said so)
             notes.append(f"前後の日の撮像の使用時間は読み込み不可、この日の撮像だけで計算（{said(error)}）")
+    times = _handed_times(repo, day, now, history, notes, cancelled, stop, said)
     outage_line = summary_text(day_sats, *day_bounds(day), now)
     if outage_line:
         notes.insert(0, outage_line)
@@ -225,7 +229,25 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
     if redo:
         notes.append(f"地域の形が変わって出し直し候補の行 {redo} 件（撮像予定の理由欄）")
     return Gathered(requests, history, forecasts, passes, notes, groups, quotas, covered, looked, ahead, last_looks, others,
-                    day_sats, list(outages), followed)
+                    day_sats, list(outages), followed, times)
+
+
+def _handed_times(repo: ScheduleRepository, day: date, now: float, history: list, notes: list,
+                  cancelled: Optional[Callable[[], bool]], stop: tuple, said: Callable[[BaseException], str]) -> dict:
+    """
+    When the shots of a day begun that were handed out already were planned for (SHOT_ID → ms): what was handed out for
+    a pass gone by since stays as it was (workflow.gone_rows).
+    """
+    if not (repo.store.shots and day_bounds(day)[0] < now and handed_today(history, day)):
+        return {}
+    where = shot_days_where(repo.store, day.isoformat(), day.isoformat())
+    try:
+        return {s.shot_id: s.pass_time for s in repo.load_shots_where(where, cancelled=cancelled)}
+    except stop:
+        raise
+    except Exception as error:  # noqa: BLE001 (told by the satellites' passes then, said so)
+        notes.append(f"書き出し済みの撮像の時刻は読み込み不可、衛星のパスで判断（{said(error)}）")
+        return {}
 
 
 def fit_day(g: Gathered, day: date, systems: Sequence, look_ahead_days: int, target: Optional[str] = None) -> DayPlan:
@@ -236,7 +258,7 @@ def fit_day(g: Gathered, day: date, systems: Sequence, look_ahead_days: int, tar
     book = g.quotas.book(day) if g.quotas.quotas else None
     chances = chances_of(g.looked, day, g.passes, g.ahead, sats, g.forecasts, used, clouds, look_ahead_days) if g.ahead else None
     return plan_day(g.requests, day, systems, sats, clouds, g.history, target, g.passes, book, g.covered, chances, g.last_looks,
-                    UseBook(g.others))
+                    UseBook(g.others), g.times)
 
 
 def plan_stamp(plan: DayPlan) -> str:
@@ -300,6 +322,9 @@ def day_text(plan: DayPlan, notes: Sequence[str], no_systems: bool = False) -> s
     pinned = sum(1 for c in plan.candidates if c.pinned)
     if pinned:
         text += f"（うち 他のシステムで書き出し済み {pinned} 件）"
+    past = sum(1 for c in own if c.past is not None and not c.pinned)
+    if past:
+        text += f"（うち 書き出し済みで撮像時刻を超過 {past} 件: もう書き出さず、前の行を残す）"
     text += merged_text(plan) + shared_text(plan) + chances_text(plan)
     if no_systems:
         text += "（出力するシステムなし。管理者に連絡: requestExports）"
@@ -344,10 +369,14 @@ def frozen(plan: DayPlan) -> DayPlan:
 
 @dataclass
 class Built:
-    """The files of a plan (build_files): None when another system wrote meanwhile (`changed`: their systems)."""
+    """
+    The files of a plan (build_files): None when another system wrote meanwhile (`changed`: their systems), or when
+    passes to write went by (`gone`: their requests).
+    """
     files: Optional[list]
     earlier: int = 0
     changed: list = field(default_factory=list)
+    gone: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -391,8 +420,12 @@ def build_files(plan: DayPlan, repo: ScheduleRepository, run: float, load_schema
     The files of the plan (only the system written from here, `plan.target`),
     and the day's history rows already written (to be replaced or kept).
     Another system written since 「計算」 would leave a request in two
-    files, or in none: then no files (`changed`).
+    files, or in none: then no files (`changed`). Nor are there any when a
+    pass to write has gone by since (`gone`).
     """
+    gone = gone_since(plan, run)
+    if gone:
+        return Built(None, gone=gone)
     changed = others_changed(plan, repo)
     if changed:
         return Built(None, 0, changed)
@@ -402,8 +435,11 @@ def build_files(plan: DayPlan, repo: ScheduleRepository, run: float, load_schema
     return Built(files, earlier_count(plan, repo))
 
 
-def changed_text(plan: DayPlan, changed: Sequence[str]) -> str:
-    """Why writing stopped: another system's history changed since 「計算」."""
+def changed_text(plan: DayPlan, changed: Sequence[str], gone: Sequence[str] = ()) -> str:
+    """Why writing stopped: another system's history changed since 「計算」, or passes to write went by (`gone`)."""
+    if gone:
+        names = "・".join(gone[:3]) + (" …" if len(gone) > 3 else "")
+        return f"計算のあとに撮像時刻を超過した依頼 {len(gone)} 件（{names}）のため書き出しを取りやめ。「計算」し直してから書き出し"
     labels = {s.system: s.label for s in plan.systems}
     return f"計算のあとに {'・'.join(labels.get(s, s) for s in changed)} の出力履歴が変わったため書き出しを取りやめ。「計算」し直してから書き出し"
 
@@ -411,6 +447,19 @@ def changed_text(plan: DayPlan, changed: Sequence[str]) -> str:
 def file_label(w: Any) -> str:
     """「A システム」, one of a system's files 「A システム（2/3）」."""
     return f"{w.system.label}（{w.part}/{w.parts}）" if w.parts > 1 else w.system.label
+
+
+def own_folders(systems: Sequence, target: Optional[str] = None) -> tuple[list, bool]:
+    """
+    Where the files of the systems written (`target`: that one alone) go when the settings say it (`folder`): (the
+    systems' labels, folder) of each folder, and whether some have none (theirs go to the folder chosen on the screen).
+    """
+    mine = [s for s in systems if target is None or s.system == target]
+    folders: dict = {}
+    for s in mine:
+        if s.folder:
+            folders.setdefault(s.folder, []).append(s.label)
+    return [("・".join(labels), folder) for folder, labels in folders.items()], any(not s.folder for s in mine) or not mine
 
 
 def _same_folder(a: str, b: str) -> bool:
@@ -494,7 +543,7 @@ def earlier_line(ready: Ready) -> str:
     """What is asked when the day's history has rows already (replace them, or add)."""
     whose = f"{ready.label} の" if ready.label else ""
     return (f"この日の{whose}出力履歴（未判定）がすでに {ready.earlier} 件ある。置き換えると前回の行を消して今回の行を保存。"
-            "採否は、今回も同じシステムに出す依頼には引き継ぎ、今回出さない依頼の行は採否ごと残る")
+            "採否は、今回も同じシステムに出す依頼には引き継ぎ、今回出さない依頼の行は採否ごと残る。撮像時刻を超過した行もそのまま残る")
 
 
 @dataclass
@@ -564,6 +613,8 @@ class Rows:
     boosts: list
     done_rows: list
     run_id: str
+    #: The day's earlier rows kept as they are, their passes gone by (HistoryRow.place of each; DayPlan.gone).
+    gone: list = field(default_factory=list)
 
 
 def rows_of(plan: DayPlan, run: float, writing: Writing, repo: ScheduleRepository) -> Rows:
@@ -578,7 +629,7 @@ def rows_of(plan: DayPlan, run: float, writing: Writing, repo: ScheduleRepositor
     # The shots of the rows written (撮像の範囲), each request's history row naming its own (SHOT_ID).
     shots = shots_of(plan, run, written, run_id, target) if repo.store and repo.store.shots else []
     skip = not_written(plan, written, target)
-    return Rows(rows, shots, boost_changes(plan, skip, target), missed_done(plan, skip, target), run_id)
+    return Rows(rows, shots, boost_changes(plan, skip, target), missed_done(plan, skip, target), run_id, sorted(plan.gone))
 
 
 @dataclass
@@ -615,7 +666,7 @@ def save_written(repo: ScheduleRepository, plan: DayPlan, run: float, rows: Rows
         # The systems' answers already read in are carried to the new rows, or kept (tsudo, 2026-11-09).
         # With their areas: an answer for an area changed since (地域の形に合わせる) is not carried.
         before = repo.load_history(replaced_where(repo.store, day, target), shapes=True)
-        rewrite = keep_answers(before, rows.rows)
+        rewrite = keep_answers(before, rows.rows, rows.gone)
         gone = repo.delete_history_rows(rewrite.gone)
         removed, notes = int(gone), notes + gone.problems
         if repo.store.shots:
@@ -652,6 +703,8 @@ def written_text(ready: Ready, writing: Writing, rows: Rows, result: SavedRows, 
             text += f"・採否を引き継いだ行 {result.rewrite.carried} 件"
         if result.rewrite.kept:
             text += f"・採否ごと残した前回の行 {result.rewrite.kept} 件"
+        if result.rewrite.past:
+            text += f"・撮像時刻を超過して残した前回の行 {result.rewrite.past} 件"
     if rows.shots:
         text += f"・撮像の範囲 {result.shots} 件" if result.shots == len(rows.shots) else f"・撮像の範囲 {result.shots}/{len(rows.shots)} 件"
     if int(result.raised):
@@ -668,6 +721,6 @@ def written_text(ready: Ready, writing: Writing, rows: Rows, result: SavedRows, 
 
 __all__ = [
     "Built", "FileShape", "Gathered", "Ready", "Rows", "SavedRows", "Writing", "build_files", "chances_text", "changed_text", "day_text",
-    "earlier_count", "earlier_line", "file_label", "fit_day", "follow_step", "frozen", "gather_day", "leftovers", "merged_text", "move_before", "others_changed", "plan_stamp", "prepare", "reset", "rows_of",
+    "earlier_count", "earlier_line", "file_label", "fit_day", "follow_step", "frozen", "gather_day", "leftovers", "merged_text", "move_before", "others_changed", "own_folders", "plan_stamp", "prepare", "reset", "rows_of",
     "save_written", "shared_text", "write_files", "written_text", "HELD", "TAKEN",
 ]
