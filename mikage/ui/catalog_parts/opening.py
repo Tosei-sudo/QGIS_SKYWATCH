@@ -49,6 +49,7 @@ class OpeningPart:
 
     def _keep_scene_records(self, found: dict) -> None:
         cache = self._scene_records()
+        self.records_now(found.values())
         cache.update(found)
         for key in list(cache)[:max(0, len(cache) - MOST_SCENE_RECORDS)]:
             del cache[key]
@@ -165,7 +166,7 @@ class OpeningPart:
         """
         if self.denied("catalog.record"):
             return None
-        records = self.chosen() if records is None else list(records)
+        records = self.chosen() if records is None else self.records_now(records)
         units = self._join_units(records, lambda: self.record_without_files(records))
         if units is None:
             return None
@@ -278,7 +279,7 @@ class OpeningPart:
         「全部開いて」 of images found in two catalogs, its 画像 ID of several): opened together, as several chosen in the
         list are, 「前の画像を閉じる」 closing those opened before once all are, none of those opened with them.
         """
-        groups = [(c, list(rs)) for c, rs in groups if rs]
+        groups = [(self.catalog_now(c), self.records_now(rs)) for c, rs in groups if rs]
         if len(groups) <= 1:
             return self.open_catalog_records(*groups[0]) if groups else []
         # (Their joined images read first for all: opened together after.)
@@ -315,9 +316,10 @@ class OpeningPart:
         """
         open_records for the records of any catalog (not only the one listed): an image looked up by its id. A scene
         of a joined image opens the joined image (all its scenes, in a group named as the first: one image in 観測記録);
-        [] while the joined images, and those over the network, are read first (in a task: opened after).
+        [] while the joined images, and those over the network, are read first (in a task: opened after). Images found
+        before the settings file was read again open as it says now (records_now).
         """
-        records = list(records)
+        catalog, records = self.catalog_now(catalog), self.records_now(records)
         units = self._join_units(records, lambda: self.open_catalog_records(catalog, records))
         if units is None:
             return []
@@ -371,7 +373,7 @@ class OpeningPart:
         open_catalog_records, then `then(layers)`, or `missing()` when none could be opened (or the images were given
         up): at once, or once the joined images and those over the network are read. `keep_previous`: see open_from_catalogs.
         """
-        records = list(records)
+        catalog, records = self.catalog_now(catalog), self.records_now(records)
 
         def show() -> None:
             self._keeping = keep_previous

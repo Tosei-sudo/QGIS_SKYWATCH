@@ -10,6 +10,7 @@ requests as the service's `maxRecordCount` needs (`resultOffset`), and
 """
 from __future__ import annotations
 
+import dataclasses
 import functools
 import json
 import math
@@ -84,15 +85,16 @@ def _degrees(v: Any) -> Optional[float]:
     return n if math.isfinite(n) else None
 
 
-def record_of(feature: dict[str, Any], catalog: CatalogConfig, object_id_field: Optional[str] = None) -> CatalogRecord:
-    """The roles of a feature's attributes."""
+def record_of(feature: dict[str, Any], catalog: CatalogConfig, object_id_field: Optional[str] = None,
+              object_id: Any = None) -> CatalogRecord:
+    """The roles of a feature's attributes (`object_id`: its object id, when it is known already)."""
     a, fields = feature.get("attributes") or {}, catalog.fields
 
     def get(role: str) -> Any:
         name = fields.get(role)
         return a.get(name) if name else None
 
-    oid = a.get(object_id_field) if object_id_field else None
+    oid = a.get(object_id_field) if object_id_field and object_id is None else object_id
     if oid is None:
         oid = next((a[k] for k in ("OBJECTID", "objectid", "FID") if a.get(k) is not None), None)
     image_id = get("id")
@@ -116,6 +118,19 @@ def record_of(feature: dict[str, Any], catalog: CatalogConfig, object_id_field: 
         level=catalog.words.value_of(lambda name: js_string(a[name]) if a.get(name) is not None else ""),
         azimuth_note=azimuth_note,
     )
+
+
+#: What of a record is not its catalog's to say: the feature read, and the other versions of the image.
+_READ = ("attributes", "geometry", "object_id", "catalog", "other_versions")
+
+
+def reread(record: CatalogRecord, catalog: CatalogConfig) -> None:
+    """A record's roles as `catalog` says them now (the settings file read again since it was found), changed in place."""
+    now = record_of(record.feature(), catalog, object_id=record.object_id)
+    for f in dataclasses.fields(CatalogRecord):
+        if f.name not in _READ:
+            setattr(record, f.name, getattr(now, f.name))
+    record.catalog = catalog
 
 
 @dataclass

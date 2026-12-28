@@ -14,9 +14,10 @@ for, through the page's server (core/analysis_server.py, `/<token>/mikage/feed/�
   version's object id), and MIKAGE answers the person's 判読済み, 画像の評価
   and 観測記録 counts of them.
 * MIKAGE reads an image's record again (by object id) when a card first
-  needs it, makes the thumbnails, finds the files and the features over each
-  image, opens images and moves its map. The page sends keys and numbers into
-  MIKAGE's own lists, never a path or a URL.
+  needs it (and once more after the settings file was read again: its files
+  by today's `imagePatterns`), makes the thumbnails, finds the files and the
+  features over each image, opens images and moves its map. The page sends
+  keys and numbers into MIKAGE's own lists, never a path or a URL.
 * The conditions are set on the page each time (no preset watches): the
   catalog, the area (the page's map, an area drawn there, anywhere, or one
   chosen of MIKAGE's: 保存した範囲, 共有の関心地域, 個人の関心地域・地点,
@@ -46,6 +47,7 @@ one without QGIS for the page's browser tests (`PlainEnv`).
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -560,7 +562,8 @@ class Feed:
         self._known: "OrderedDict[str, Known]" = OrderedDict()
         #: The images the page's last searches found (`marks`), by key: read when a card needs them.
         self._refs: "OrderedDict[str, ImageRef]" = OrderedDict()
-        self._layers: dict[str, CatalogLayerInfo] = {}
+        #: Each catalog's layer as read, by its URL, with the catalog it was read for (another after a new settings file).
+        self._layers: dict[str, tuple[CatalogConfig, CatalogLayerInfo]] = {}
         self._lock = threading.Lock()
 
     # ---- the addresses ----------------------------------------------------------------------------
@@ -678,10 +681,10 @@ class Feed:
     # ---- searching --------------------------------------------------------------------------------
 
     def _layer(self, client, catalog: CatalogConfig) -> CatalogLayerInfo:
-        info = self._layers.get(catalog.url)
-        if info is None:
-            info = self._layers[catalog.url] = read_catalog_layer(client, catalog, None)
-        return info
+        kept = self._layers.get(catalog.url)
+        if kept is None or kept[0] is not catalog:
+            kept = self._layers[catalog.url] = (catalog, read_catalog_layer(client, catalog, None))
+        return kept[1]
 
     def _where(self, area: dict[str, Any]) -> tuple[Any, Optional[dict[str, Any]], list[str]]:
         """
@@ -833,10 +836,18 @@ class Feed:
 
     # ---- one card ---------------------------------------------------------------------------------
 
+    def _kept(self, key: str, catalogs: Sequence[CatalogConfig]) -> Optional[Known]:
+        """
+        What is known of an image; None when nothing is, or when it is of the settings file before (tsudo 2026-12-28:
+        its files by the `imagePatterns` of then until QGIS was started again): `catalogs` are made anew at each reading.
+        """
+        known = self._known.get(key)
+        return known if known is not None and any(known.catalog is c for c in catalogs) else None
+
     def _known_of(self, key: str) -> Known:
         """An image the page found (`marks`): read from its catalogs the first time a card needs it."""
         with self._lock:
-            known = self._known.get(key)
+            known = self._kept(key, self.env.catalogs())
             ref = self._refs.get(key)
         if known is not None:
             return known
@@ -855,14 +866,15 @@ class Feed:
         other images found not read yet in the same catalogs (READ_CHUNK a
         catalog: the thumbnails of a page of cards in a few questions).
         """
+        order = self.env.catalogs()
         catalogs = {}
-        for c in self.env.catalogs():
+        for c in order:
             catalogs.setdefault(c.label, c)
         wanted: dict[str, list[str]] = {}
         for label, oid in ref.versions:
             wanted.setdefault(label, []).append(oid)
         with self._lock:
-            others = [(k, r) for k, r in reversed(self._refs.items()) if k != key and k not in self._known]
+            others = [(k, r) for k, r in reversed(self._refs.items()) if k != key and self._kept(k, order) is None]
         for _k, r in others:
             for label, oid in r.versions:
                 if label in wanted and len(wanted[label]) < READ_CHUNK and oid not in wanted[label]:
@@ -883,11 +895,10 @@ class Feed:
                     r = record_of(feature, c, oid_field)
                     r.catalog = c
                     read[(label, js_string(r.object_id))] = r
-        order = self.env.catalogs()
         with self._lock:
             for k, r in [(key, ref), *others]:
                 versions = [read[v] for v in r.versions if v in read]
-                if not versions or k in self._known or self._refs.get(k) is not r:
+                if not versions or self._kept(k, order) is not None or self._refs.get(k) is not r:
                     continue
                 record = merge_records(versions, order)[0] if len(versions) > 1 else versions[0]
                 self._known[k] = Known(record.catalog or versions[0].catalog, record)
@@ -1141,6 +1152,8 @@ class PlainEnv:
         self.map_view: tuple[str, bool] = ("north", False)
         self._client = None
         self._category_list: list = []
+        #: The settings file as last given, and what it says (read again when it differs, as QGIS reads it).
+        self._read: tuple[Any, Any] = (None, None)
 
     def _config(self):
         from .config import parse_config
@@ -1148,8 +1161,9 @@ class PlainEnv:
         value = (self.settings() or {}).get("config")
         if value is None:
             return None
-        config, _problems = parse_config(value)
-        return config
+        if self._read[0] != value:
+            self._read = (copy.deepcopy(value), parse_config(value)[0])
+        return self._read[1]
 
     def ready(self) -> Optional[str]:
         return None if self._config() is not None else "設定ファイルなし"

@@ -29,7 +29,7 @@ from ..core.edit_stamp import set_tracking
 from ..core.time_zone import set_rules
 from ..core.plan.api import set_kinds
 from . import settings, training_io
-from .network import get_bytes, qgis_transport
+from .network import get_bytes, on_main_thread, qgis_transport
 from .tasks import run_task
 
 
@@ -346,6 +346,21 @@ class PluginContext(QObject):
         """The other names already read (for the main thread, which does not wait for the tables)."""
         with self._names_lock:
             return self._names or NO_NAMES
+
+    def names_to_match(self) -> SatelliteNames:
+        """
+        The other names for `imagePatterns` (which file of a folder is an image of a satellite known by another name): in
+        a thread they are read first when they are not yet (just started, or another settings file), on the main one known_names.
+        """
+        return self.known_names() if on_main_thread() else self.satellite_names()
+
+    def names_wanted(self) -> bool:
+        """Whether the other names are still to be read, and a catalog's `imagePatterns` go by them (read ahead: features/images.py)."""
+        c = self.config
+        with self._names_lock:
+            read = self._names is not None
+        return bool(c.satellite_aliases) and not read and any(
+            catalog.patterns_by_sensor for catalog in (*c.image_catalogs, *c.practice_catalogs))
 
     def gpkg(self) -> GeoPackage:
         """The local GeoPackage (opened once)."""
