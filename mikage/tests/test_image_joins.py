@@ -11,7 +11,7 @@ from mikage.core.image_joins import (
     save_join,
 )
 from mikage.core.image_joins import _Row
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 URL = "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/53"
 S = "esriFieldTypeString"
@@ -116,6 +116,15 @@ def test_a_joined_image_is_shared_one_row_per_scene():
     assert caught.value.code == "E301" and "S-3" in str(caught.value)
     assert delete_join(client, source, "S-1") == 3 and table.rows == []
     assert delete_join(client, source, "S-1") == 0
+
+
+def test_a_join_qt_sent_again_is_one_row_per_scene():
+    client, table, source = esri()
+    sent_again(client.transport, 3)
+    join = ImageJoin("S-1", ("S-1", "S-2"))
+    save_join(client, source, join)
+    assert len(table.rows) == 6 and load_joins(client, source, ["S-2"]) == [join]
+    assert [(r["attributes"]["JOIN_ID"], r["attributes"]["IMAGE_ID"]) for r in table.rows] == [("S-1", "S-1"), ("S-1", "S-2")]
 
 
 def test_the_settings_and_a_table_without_its_attributes():

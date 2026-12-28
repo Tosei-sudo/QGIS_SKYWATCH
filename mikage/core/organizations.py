@@ -610,7 +610,7 @@ def save_org(client: EsriClient, settings: OrgSettings, o: Organization, token: 
         if hit is not None and is_number(hit.get(info.object_id_field)):
             oid = int(hit[info.object_id_field])
     if oid is None:
-        result = client.apply_edits(s.url, adds=[{"attributes": attributes}], token=token)
+        result = client.apply_edits(s.url, adds=[{"attributes": attributes}], token=token, key=s.fields["id"])
         r = (result.add_results or [{}])[0]
         if not r.get("success"):
             raise EsriError(code="E305", detail="組織の追加: " + ((r.get("error") or {}).get("description") or ""))

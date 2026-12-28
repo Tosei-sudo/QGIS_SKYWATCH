@@ -308,7 +308,7 @@ def keep_memo(client: EsriClient, table: EsriSource, text: str, d: HandoverData,
     types = _types(client, table, token)
     lengths = client.layer(table.url, token).field_lengths
     f = table.fields
-    values = {f["text"]: text, f["memo"]: d.memo, f["start"]: int(d.start), f["end"]: int(d.end), f["writtenAt"]: int(d.now),
+    values = {f["text"]: text, f["memo"]: d.memo, f["start"]: int(d.start), f["end"]: int(d.end), f["writtenAt"]: int(d.now) // 1000 * 1000,
               f["writtenBy"]: d.user}
     level = level_of(d)
     if level is not None:
@@ -320,8 +320,9 @@ def keep_memo(client: EsriClient, table: EsriSource, text: str, d: HandoverData,
             mark = "…（以下省略）"
             values[k] = v[:max(0, n - len(mark))] + mark[:n]
             cut.append(f"{k}（{n} 文字まで）")
+    # (No ID of its own: who wrote it and when say which memo it is. When: in whole seconds, which every database keeps.)
     r = (client.apply_edits(table.url, adds=[{"attributes": {k: fit_value(v, types[k]) for k, v in values.items() if k in types}}],
-                            token=token).add_results or [{}])[0]
+                            token=token, key=(f["writtenBy"], f["writtenAt"])).add_results or [{}])[0]
     if not r.get("success"):
         raise EsriError(code="E305", detail="引き継ぎメモの保存: " + ((r.get("error") or {}).get("description") or ""))
     return cut

@@ -391,7 +391,8 @@ def save_join(client: EsriClient, source: EsriSource, join: ImageJoin, token: Op
             out[f["order"]] = fit_value(n, types[f["order"]])
         return out
 
-    result = client.apply_edits(source.url, adds=[{"attributes": values(s, n)} for n, s in enumerate(join.scenes, start=1)], token=token)
+    result = client.apply_edits(source.url, adds=[{"attributes": values(s, n)} for n, s in enumerate(join.scenes, start=1)], token=token,
+                                key=(f["joinId"], f["imageId"]))
     failures = result.failures()
     if failures:
         raise EsriError(code="E305", detail="結合画像の保存: " + "／".join(failures[:3]))

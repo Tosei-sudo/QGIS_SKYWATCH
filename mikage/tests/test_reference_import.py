@@ -15,7 +15,7 @@ from mikage.core.named_areas import OrgArea
 from mikage.core.reference_info import ITEM_TYPES, LinkTarget, add_links, load_infos, load_links
 from mikage.core.shapes import circle_around, in_rings
 from mikage.core.time_text import parse_time
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SAMPLE = os.path.join(ROOT, "docs", "reference-info", "sample.json")
@@ -208,8 +208,8 @@ def test_a_row_the_server_refuses_is_told_and_the_others_stay(monkeypatch):
                 {"id": "B", "title": "通らない", "time": "2026-11-20", "links": [{"type": "event", "id": "EV-2"}]})
     real = client.apply_edits
 
-    def refusing(url, adds=(), updates=(), deletes=(), token=None):
-        answer = real(url, adds, updates, deletes, token)
+    def refusing(url, adds=(), updates=(), deletes=(), token=None, **more):
+        answer = real(url, adds, updates, deletes, token, **more)
         if url == INFOS:
             answer.add_results[1] = {"success": False, "error": {"description": "拒否"}}
         return answer
@@ -219,6 +219,15 @@ def test_a_row_the_server_refuses_is_told_and_the_others_stay(monkeypatch):
     assert (result.added, result.failures, result.links) == (1, [(2, "拒否")], 1)
     assert [x.item_id for x in load_links(client, s, ["A", "B"])] == ["EV-1"]
     assert "保存不可 1" in result.summary()
+
+
+def test_infos_qt_sent_again_are_one_row_each():
+    client, s, infos, _links = setup()
+    sent_again(client.transport, 3)
+    result = ri.apply_import(client, s, file({"id": "A", "title": "一つ目", "time": "2026-11-20"}, {"id": "B", "title": "二つ目", "time": "2026-11-20"}),
+                             ri.Known())
+    assert result.added == 2 and len(infos.rows) == 6
+    assert sorted(x.id for x in load_infos(client, s, None, None)) == ["A", "B"] and len(infos.rows) == 2
 
 
 def test_add_links_still_links_every_info_to_every_item():

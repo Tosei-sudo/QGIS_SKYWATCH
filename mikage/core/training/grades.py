@@ -70,8 +70,9 @@ class Grades:
 
 def read_all_results(client: Any, results_url: str, token: Optional[str], cancelled=None, where: str = "1=1") -> list[dict]:
     """Every try of the results table (each person's), with its detail (in a task)."""
+    oid = client.layer(results_url, token).object_id_field
     rows = client.query_all(results_url, where, token, geometry=False, cancelled=cancelled, limit=500_000,
-                            out_fields=",".join(RESULT_FIELDS))
+                            out_fields=",".join((oid, *RESULT_FIELDS)))
     return [r for r in (record_of(row) for row in rows) if r is not None]
 
 

@@ -387,8 +387,10 @@ def read_results_of(client: Any, tables: ExerciseTables, user: str, token: Optio
     """A person's tries kept in the results table (another computer's too); [] without the table or a name."""
     if not tables.results or not user:
         return []
+    # (with the rows' object ids: a try sent twice by a broken connection is then one, core/added_rows.py)
+    oid = client.layer(tables.results, token).object_id_field
     rows = client.query_all(tables.results, user_where(user), token, geometry=False, cancelled=cancelled, limit=100_000,
-                            out_fields=",".join(f for f in RESULT_FIELDS if f != "DETAIL"))
+                            out_fields=",".join((oid, *(f for f in RESULT_FIELDS if f != "DETAIL"))))
     return [r for r in (record_of(row) for row in rows) if r is not None]
 
 
@@ -402,6 +404,8 @@ def send_results(client: Any, tables: ExerciseTables, records: list[dict], token
     # (only the columns the table has, by its own names: a table made without one of them still takes the rest)
     names = {n.lower(): n for n in client.layer(tables.results, token).field_types}
     adds = [{"attributes": {names[k.lower()]: v for k, v in result_attributes(r).items() if k.lower() in names}} for r in records]
-    results = client.apply_edits(tables.results, adds=adds, token=token)
+    # (No ID of its own: whose try of which exercise, and when, say which row it is.)
+    key = tuple(names[k] for k in ("user_name", "exercise_id", "started", "finished") if k in names)
+    results = client.apply_edits(tables.results, adds=adds, token=token, key=key if len(key) == 4 else None)
     adds = results.add_results
     return [bool(i < len(adds) and adds[i].get("success")) for i in range(len(records))], results.failures()

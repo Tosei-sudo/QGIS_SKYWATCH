@@ -16,7 +16,7 @@ from mikage.core.organizations import (
     delete_links, delete_org, delete_problems, link_text, load_book, new_org_id, resolve, same_text, save_links,
     save_org,
 )
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 ORGS = "https://x/arcgis/rest/services/Organizations/FeatureServer/0"
 LINKS = "https://x/arcgis/rest/services/Organizations/FeatureServer/1"
@@ -134,6 +134,15 @@ def test_a_record_takes_its_own_else_its_things_else_its_individuals():
     r = resolve(book, levels("R3", "T1"), NOW)
     assert [x.org for x in r.links] == ["ORG-YARD"] and r.source == "" and r.level == OBSERVATION
     assert resolve(book, [(OBSERVATION, "R9", ""), (THING, "", "対象物")]).links == []
+
+
+def test_an_organisation_qt_sent_again_is_one_row():
+    """The connection ended before the answer (mikage/core/added_rows.py)."""
+    client, s, orgs, _links = setup()
+    sent_again(client.transport, 3)
+    saved = save_org(client, s, Organization("ORG-G1", "第1支援群"))
+    assert len(orgs.rows) == 3 and [o.oid for o in load_book(client, s).orgs] == [saved.oid]
+    assert [r["attributes"]["OBJECTID"] for r in orgs.rows] == [saved.oid]
 
 
 def test_organisations_are_saved_read_and_deleted(monkeypatch):
