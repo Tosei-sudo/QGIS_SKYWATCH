@@ -23,7 +23,7 @@
 <h3 id="data-analysis-views">画面の切り替え（ネットワーク図・SQL・地図・新着画像・ダッシュボード・チケット・空間 ETL・ログ分析）</h3>
 <table>
 <tr><th>画面</th><th>できること</th></tr>
-<tr><td><span class="ui">ネットワーク図</span></td><td>記録を点、ID のつながり（紐付け）を線にした図です。名前や ID で探した点から <span class="ui">起点から</span> たどるか、<span class="ui">すべて</span> で期間内の記録をまとめて読みます。点を押すと右に詳細、ダブルクリックで 1 段広げ、2 点を選ぶと間の経路が出ます</td></tr>
+<tr><td><span class="ui">ネットワーク図</span></td><td>記録を点、ID のつながり（紐付け）を線にした図です。名前や ID で探した点から <span class="ui">起点から</span> たどるか、<span class="ui">すべて</span> で期間内の記録をまとめて読みます。<span class="ui">段数</span> を変えると、起点からその段数で描き直します（自分で広げた点は残ります）。点を押すと右に詳細、ダブルクリックで 1 段広げ、2 点を選ぶと間の経路が出ます</td></tr>
 <tr><td><span class="ui">SQL・地図</span></td><td>SQL か SPARQL でデータに問い、結果を表・グラフ・地図で見ます。場所と時期の偏りの分析もここです（<a href="#data-analysis-sql-map">問いの結果を表・グラフ・地図で見る</a>）</td></tr>
 <tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で決めた条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td></tr>
 <tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>。はじめての方は<a href="#data-analysis-dashboard-tutorial">チュートリアル</a>から）</td></tr>
@@ -48,7 +48,8 @@
 <h4 id="data-analysis-sql-map-show">結果を見る</h4>
 <ul>
 <li><span class="ui">グラフ</span>: 棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート・タイムライン（ガントチャート）・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダーから選びます。<span class="ui">見た目</span> で、積み上げ・右の軸・基準線や系列ごとの色と凡例の表示を変えられます（<a href="#data-analysis-chart-look">グラフの形と見た目</a>）</li>
-<li><span class="ui">地図</span>: 結果に位置の列（SHAPE・経度と緯度・地域の ID・地名）があれば出ます。点・線（動き・2 点を結ぶ）・面・ヒートマップ・格子から描き方を選べます。レイヤーの設定の <span class="ui">ラベル</span> で、列の値を文字で出せます（<a href="#data-analysis-dashboard-labels">地図のラベル</a>）。時刻のあるレイヤーは、下の時間の帯で期間を絞ったり再生したりできます</li>
+<li><span class="ui">地図</span>: 結果に位置の列（SHAPE・経度と緯度・地域の ID・地名）があれば出ます。<code>SELECT *</code> なら SHAPE も入るので、そのまま出ます。列を並べて書くときは <code>SHAPE</code> も書きます。点・線（動き・2 点を結ぶ）・面・ヒートマップ・格子から描き方を選べます。レイヤーの設定の <span class="ui">ラベル</span> で、列の値を文字で出せます（<a href="#data-analysis-dashboard-labels">地図のラベル</a>）。時刻のあるレイヤーは、下の時間の帯で期間を絞ったり再生したりできます</li>
+<li><span class="ui">表</span>: 長い形（SHAPE）は <span class="ui">面（24 点）</span> のように短く出ます。<span class="ui">CSV で保存</span> と <span class="ui">コピー</span> には、元の形がそのまま入ります</li>
 <li>選択: 表の行・グラフの棒・地図の点を押します。<span class="ui">選択した行で絞り込み</span> は 3 つの見せ方すべてに効きます</li>
 <li>左の欄: <span class="ui">データ</span>（表の一覧・例・分析ノート・作業データ）・<span class="ui">レイヤー</span>（背景地図とレイヤーの設定）・<span class="ui">分析</span>（<a href="#data-analysis-spatial">空間・時空間の分析</a>）の 3 つです。結果を地図にすると <span class="ui">レイヤー</span> に、表やグラフに戻すと <span class="ui">データ</span> に切り替わります</li>
 <li>入力欄: 地図の間は 1 行にたたまれます。その 1 行を押すと開き、<span class="ui">たたむ</span> で戻ります</li>
