@@ -38,24 +38,25 @@ class _Main(QObject):
         job()
 
 
-class DashboardWords(QObject):
-    """言葉で作る for core/analysis_server.py (`words(body)`, called in a thread of the server's)."""
+class MainAsk(QObject):
+    """
+    What the page asks of the model, in a thread of the server's: begun on QGIS's main thread, waited for (WAIT_S), one at a
+    time. A class of its own says the errors (`error`) and what it says when another is being answered (`busy`).
+    """
 
-    def __init__(self, context, parent: Optional[QObject] = None):
+    error: type = Exception
+    busy = ""
+
+    def __init__(self, parent: Optional[QObject] = None):
         super().__init__(parent)
-        self.chat = DataChat(context, self)
         self._main = _Main(self)
         self._one = threading.Lock()
         self._asked = None
 
-    @property
-    def offered(self) -> bool:
-        return self.chat.offered
-
-    def __call__(self, body: Any) -> dict:
-        ask = dw.ask_of(body)
+    def waited(self, begin: Callable[[Callable[..., None]], None]) -> dict:
+        """What `begin(finish)`, run on QGIS's main thread, finishes with: `finish(value, "")` or `finish(None, why)` once."""
         if not self._one.acquire(blocking=False):
-            raise dw.WordsError("ほかの問いを作成中（少し待って再実行）")
+            raise self.error(f"{self.busy}（少し待って再実行）")
         try:
             done = threading.Event()
             box: dict = {}
@@ -64,12 +65,12 @@ class DashboardWords(QObject):
                 box["value"], box["error"] = value, error
                 done.set()
 
-            self._main.asked.emit(lambda: self.start(ask, finish))
+            self._main.asked.emit(lambda: begin(finish))
             if not done.wait(WAIT_S):
                 self._main.asked.emit(self.cancel)
-                raise dw.WordsError("生成 AI の答えが時間内になし（もう一度）")
+                raise self.error("生成 AI の答えが時間内になし（もう一度）")
             if box.get("error"):
-                raise dw.WordsError(box["error"])
+                raise self.error(box["error"])
             return box["value"]
         finally:
             self._one.release()
@@ -77,6 +78,27 @@ class DashboardWords(QObject):
     def cancel(self) -> None:
         if self._asked is not None:
             self._asked.cancel()
+
+
+class DashboardWords(MainAsk):
+    """言葉で作る for core/analysis_server.py (`words(body)`, called in a thread of the server's)."""
+
+    error, busy = dw.WordsError, "ほかの問いを作成中"
+
+    def __init__(self, context, parent: Optional[QObject] = None):
+        super().__init__(parent)
+        self.chat = DataChat(context, self)
+
+    @property
+    def offered(self) -> bool:
+        return self.chat.offered
+
+    def __call__(self, body: Any) -> dict:
+        ask = dw.ask_of(body)
+        return self.waited(lambda finish: self.start(ask, finish))
+
+    def cancel(self) -> None:
+        super().cancel()
         self.chat.cancel()
 
     def start(self, ask: dw.WordsAsk, finish: Callable[[Optional[dict], str], None]) -> None:

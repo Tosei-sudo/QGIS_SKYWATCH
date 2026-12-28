@@ -21,6 +21,7 @@ import re
 import threading
 import time
 from collections import Counter, defaultdict
+from datetime import datetime
 from typing import Any, Callable, Iterable, Mapping, Optional, Protocol, Sequence
 from urllib.parse import quote as url_quote
 
@@ -1714,6 +1715,32 @@ class TicketDesk:
         # (「不具合・要望の連絡」's are told to everyone: else the same error is reported again and again.)
         told = [r for r in unique(rows) if r["project"] == self.settings.feedback_project or self._seen(board, r)]
         return {"rows": self._values(told[:5])}
+
+    def draft(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """文章から仮入力: a text made into a new ticket's fields by its words (core/ticket_draft.py). Nothing is written."""
+        from ..ticket_draft import DraftError, draft, level_in  # (Read only when someone uses it.)
+
+        board = self.board()
+        project = board.projects.get(id_of(body.get("project")))
+        if project is None or not board.access[project["id"]].create:
+            raise TicketError("プロジェクトなし（最新を取得して選び直す）")
+        text = body.get("text")
+        if not isinstance(text, str):
+            raise TicketError("文章が空")
+        kinds, parts = ([(o["id"], o["name"]) for o in board.of(project["id"], of)] for of in (KIND, PART))
+        try:
+            d = draft(text, datetime.fromtimestamp(self.now() / 1000, rules.JST).date(), kinds, parts, self.people().names)
+        except DraftError as error:
+            raise TicketError(str(error)) from None
+        c = classification.current()
+        if self._keeps_level() and text:
+            marking, words = level_in(text, c.of_mark, {n: classification.Marking(x) for x in c.levels for n in (x.name, x.code) if n})
+            if marking is not None:
+                if why := self._over(project, marking.value):
+                    d.notes.append(why)
+                elif own := rules.raised("", marking.value):  # ("": what every ticket has by its table)
+                    d.put("level", own, words)
+        return {"set": d.set, "read": d.read, "dropped": list(d.dropped), "notes": d.notes}
 
     # ---- 通知・レポート・繰り返し（モジュールごとに） ----------------------------------------------------------------------
 

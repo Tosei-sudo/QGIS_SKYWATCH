@@ -11,7 +11,7 @@
   "core.analysis_plan:describe": 33,
   "core.analysis_plan:esri_text.predicate": 48,
   "core.analysis_plan:prepare_reads": 46,
-  "core.analysis_server:_Handler._post": 38,
+  "core.analysis_server:_Handler._post": 36,
   "core.analysis_tree:_Flow._ask_of": 52,
   "core.analysis_tree:_Flow._facts": 37,
   "core.analysis_tree:_Flow._put": 31,

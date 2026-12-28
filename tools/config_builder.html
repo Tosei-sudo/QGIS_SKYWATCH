@@ -1383,6 +1383,7 @@ dialog.publish > .foot .spacer { flex: 1; }
   "translate",
   "requestDraft",
   "dashboardPart",
+  "ticketDraft",
   "chat"
  ],
  "commandNames": {
@@ -3921,6 +3922,7 @@ const SPEC = [
           ["summary", "まとめ（選んだ記録を数文に）", "3B 級向け"], ["translate", "英訳（通報の note.en）", "3B 級向け"],
           ["requestDraft", "依頼文から下書き（撮像依頼のフォーム）", "3B 級向け"],
           ["dashboardPart", "部品の提案（ダッシュボードの「どう見せたい？」）", "3〜4B 級"],
+          ["ticketDraft", "チケットの下書き（新規チケットの「文章から仮入力」）", "3B 級向け"],
           ["chat", "ミカゲと話す（表への質問と操作の頼みを一つのチャットで。生成 AI は SQL・答えの文・操作の名前だけ）", "9B 級以上（社内 GPU なら 27B）"],
         ], { help: "選べるのは上のモデルの一覧の名前。3B 級向けのタスクに小さいモデル（2B 未満）、chat に 6B 未満を割り当てると、案に「精度が低いことがある」と添える。タスクの値は { \"model\": \"large\", \"maxTokens\": 200, \"prompt\": \"…\" } とも書け（最大の長さ・指示文の置き換え。tidyNote と requestDraft は examples も、chat は tables（見せる表: [\"TBL_OBSERVATION\", …]）・rules（決まりの文の追加）・examples（[{ \"question\", \"sql\" }]）・words（{ \"計画ファイル出力\": [\"発注ファイル\"] }: その操作だけを指す言葉の追加）も）、ここで選び直してもほかの指定は残す。" }),
         N("keepMinutes", "使い終えてからモデルを残す分数", { max: 1440, min: 0, ph: "10", help: "過ぎるとメモリーを返す（次は読み込み直しで数秒）。0 ですぐ外す" }),

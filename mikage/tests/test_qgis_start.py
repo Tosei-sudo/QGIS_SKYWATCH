@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("qgis.core")
 
 #: Read when used, not when QGIS starts: each is long to read (many patterns, many dataclasses).
-LATER = ("mikage.core.analysis_plan", "mikage.core.analysis_tree", "mikage.core.reference_import", "mikage.core.text_request")
+LATER = ("mikage.core.analysis_plan", "mikage.core.analysis_tree", "mikage.core.reference_import", "mikage.core.text_request", "mikage.core.ticket_draft")
 
 CODE = """
 import gc, os, sys

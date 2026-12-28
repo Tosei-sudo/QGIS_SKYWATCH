@@ -72,6 +72,7 @@
 | GET `notices` | | `{ items: Notice[], unread, at }`（30 日分、200 件まで） |
 | POST `notices_read` | `{ at }`（この時刻までを読んだことにする） | `{}` |
 | GET `similar?project=&code=&key=&title=` | 同じエラー（`key`、なければ `code`）か、題名の近い未完了のチケット | `{ rows: Row[] }`（5 件まで。`feedbackProject` のものは「見られる人」に関係なく出す） |
+| POST `draft` | `{ project, text }`（貼った文章。1 万 5 千字まで） | `{ set, read: [{ field, words }], dropped: string[], notes: string[] }`（[文章から仮入力](#文章から仮入力)。何も書かない。`set` は `title`・`body` と、文に手がかりのあった `kind`・`part`（ID）・`priority`・`due`（`"2026-12-29"`）・`assignee`・`errorCode`・`level`） |
 | GET `search?q=` | 語（空白で区切るとすべて含む） | `{ hits: [{ id, where: "title" \| "body" \| "comment", text }], rows: Row[] }`（番号・題名・内容・コメントから。200 件まで） |
 | GET `report?project=&from=&to=` | `project` なしは見られる全部 | `Report`（下） |
 | GET `burndown?plan=` | 計画の ID | `{ days: [{ at, open, ideal, hours }], total, done }` |
@@ -145,6 +146,35 @@ type Report = {
 `set` に書ける項目: `title`・`body`・`kind`・`state`・`priority`・`impact`・`assignee`・`part`・`labels`（配列）・`start`・`due`・`foundVersion`・`fixedVersion`・`parent`・`sprint`・`release`・`estimate`・`rank`・`level`・`project`（移す）・`custom`（変える項目だけの `{ID: 値}`）・`context`・`errorCode`・`errorKey`（新しいときだけ）。空にするのは `null` か `""`。`rank` は小さいほど上で、間に入れるときは前後の平均を送る。開始 `start` はその日の 0:00:00、期限 `due` はその日の 23:59:59（ページの「時刻の表示」の時間帯。計画の `start`・`end` も同じ）で、期限切れは `due < 今`。
 
 ページは、`mikage/config` の答えの `tickets`（設定ファイルに `tickets` があるとき true）でタブを出すかを決める。
+
+## 文章から仮入力
+
+届いたメール・チャット・メモの文章を「新規チケット」に貼ると、題名・内容・種類などを仮に入れる（2026-12-28。tsudo「チケットの発行時に、フリーテキストからタイトルや本文を仮入力できる？」「それがどの区分なのかも見分けてくれると嬉しい」→「内容は元の文章のまま」）。統合データ分析だけ（ドックにはない）。登録は人が「作成」を押したとき。貼った文章は保存せず、監査ログにも残さない。
+
+2 段で読む。
+
+1. **言葉の手がかり**（窓口 `draft`。`mikage/core/ticket_draft.py`。すぐ返る。生成 AI の設定がなくても使える）
+
+   | 欄 | 読み方 |
+   | --- | --- |
+   | 内容 | 元の文章のまま。前のあいさつ・名乗り・宛名、後ろの「よろしくお願いします」と署名、メールの差出人などの行だけを除き、除いた文は画面に出す |
+   | 題名 | メールの「件名」（Re: などは除く）。なければ最初の文 |
+   | 種類 | 「エラー」「ほしい」「教えて」「毎月」などの語と、種類の名前。手がかりがなければ入れない |
+   | 優先度 | 「至急」「急ぎで」「優先度: 高」「急ぎません」など |
+   | 期限 | 「12/29 までに」「金曜まで」「3 日以内に」など（撮像依頼の[依頼文から下書き](requests.md#依頼文から下書きrequestdraft)と同じ `core/text_request.py`） |
+   | 担当 | 「担当は木村さん」「木村さんにお願い」「@kimura」。同じ名字の人が 2 人いれば入れず、そう出す |
+   | 部品 | 名前が文にあり、1 つに決まるとき |
+   | エラーコード | `E305`（MIKAGE のエラー番号）・`ORA-01438`。近いチケットも同じコードで探す |
+   | 機密区分 | 【秘・営業】のような印、「区分は秘密」、名前だけの行。**推測はしない**。プロジェクトの上限より上なら入れず、そう出す |
+
+2. **生成 AI**（POST `mikage/ticket-draft` `{ text, kinds: 種類の名前[], title? }` → `{ kind, title }`。`{ kinds, prime: true }` は先読み。`textAssist.tasks.ticketDraft` にモデルがあり、使う人が「生成 AI の機能」を入れているとき。ページには `mikage/config` の `ticketDraft` で知らせる）
+   - 種類: プロジェクトの種類から 1 つ（ほかの答えは返らない）
+   - 題名: 30 字ほどの要約。文にない数字・英単語が入った題名は使わず、最初の文のまま。件名のあるメールには頼まない
+   - 監査ログは種類 `chat`・`ticketDraft`（モデル・秒数・種類だけ）
+
+測った値（sarashina2.2 3B の int4、4 コアの CPU・3 スレッド、自作の見本 69 件）: 種類は 65 件が正解（言葉の手がかりだけだと 47 件）で約 1 秒（欄を開いたときに先読みするため）、題名は約 5.5 秒。部品を選ばせると 15 件中 7 件しか当たらず、内容を箇条書きにさせると 6 件中 1 件で事実が変わった（「4 件直した」→「4 件発生」）。だから部品は名前で読み、内容は元の文章のままにする。
+
+ページの決まり（mikage-analysis の `src/tickets/from-text/`）: 入れるのは空の欄だけで、人が入れた欄は変えない。仮入力した欄は黄色で、直すと色が消える。「元に戻す」で黄色の欄だけを空にする。進める権限のない人には優先度・担当・期限を入れない。貼った文章はページを閉じるまで（ブラウザには残さない）。
 
 ## 設定の中身
 
@@ -329,7 +359,7 @@ type Report = {
 
 ## 核（`mikage/core/tickets/`）
 
-`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`・`clockwork.py`（定期処理の 1 回分 `TicketDesk.tick`。窓口にはない）・`facts.py`（つないだデータの動き）・`mail.py`（メールするチケットの通知。送り方は `mikage/core/notice_mail.py`・`notice_post.py`、撮像依頼は `mikage/core/request/approval_mail.py`）・`ticket_job.py`（定期処理のツール）・`api.py`（ほかから使う入口）。QGIS には依存しない。
+`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`・`clockwork.py`（定期処理の 1 回分 `TicketDesk.tick`。窓口にはない）・`facts.py`（つないだデータの動き）・`mikage/core/ticket_draft.py`（[文章から仮入力](#文章から仮入力)。生成 AI は `mikage/qgis_io/ticket_draft_io.py`）・`mail.py`（メールするチケットの通知。送り方は `mikage/core/notice_mail.py`・`notice_post.py`、撮像依頼は `mikage/core/request/approval_mail.py`）・`ticket_job.py`（定期処理のツール）・`api.py`（ほかから使う入口）。QGIS には依存しない。
 
 - ドックだけが使うもの: `TicketDesk.mine({"project"})` → `{rows, at}`（自分が報告したものと「自分も同じ」を押したもの。完了も含め新しい順に 200 件）。`attach` の `bytes` に中身をそのまま渡せる
 - 「自分も同じ」を押した人は、そのチケットを読めて、ウォッチしている人と同じ通知が届く

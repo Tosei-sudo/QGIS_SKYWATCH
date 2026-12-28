@@ -16,7 +16,8 @@ tokens MIKAGE gives it (core/analysis_direct.py: MIKAGE's process does not
 carry its reads), through MIKAGE when it cannot. Dashboards are read and
 written by MIKAGE (core/dashboards.py), with this PC's sign-in. A dashboard's panel asked in
 words (言葉で作る) is written by 「ミカゲと話す」's model (dashboard_words_io.py); which part shows what a person wants to see (どう見せたい？)
-is chosen by 部品の提案's small one (dashboard_propose_io.py). A dashboard's 入力
+is chosen by 部品の提案's small one (dashboard_propose_io.py), and a ticket's kind and title are told from a text by チケットの下書き's
+(ticket_draft_io.py). A dashboard's 入力
 parts (画像の評価, 判読済み・分担, …) have MIKAGE write what they say (core/dash_inputs, ui/dash_inputs_web.py); its
 表示 parts ask MIKAGE what the page cannot read by itself (core/dash_views, ui/dash_views_web.py). The queries run on
 the page are kept in this PC's profile (クエリの履歴, core/query_history.py). The same server gives 設定ファイル作成ツール, which
@@ -40,6 +41,7 @@ from .config_item_web import builder_page, config_page
 from .dashboard_propose_io import DashboardPropose
 from .dashboard_words_io import DashboardWords
 from .settings import auth_for, cached_config, profile_folder
+from .ticket_draft_io import TicketDraft
 
 #: The page, its parts in assets/ beside it (scripts/import_mikage_analysis.py copies them from a build of mikage-analysis).
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "analysis", "index.html")
@@ -141,6 +143,7 @@ class AnalysisWeb:
         self.dashboards = Dashboards(ContextDashboardEnv(context, show_on_map, allows))
         self.words = DashboardWords(context)
         self.propose = DashboardPropose(context)
+        self.ticket_draft = TicketDraft(context)
         #: 空間 ETL's window: ArcGIS Pro's Python of the settings file (`spatialEtl`) runs the pipelines.
         self.etl = EtlJobs(lambda: context.config.spatial_etl if context.config is not None else None)
         #: クエリの履歴: the SQL and SPARQL run on the page, in this PC's profile (read and written as the page asks).
@@ -159,12 +162,13 @@ class AnalysisWeb:
         # (A thread of the server's.) The person's 時刻の表示 too (日本時間・UTC, core/time_display.py): the page shows
         # and reads its times in it (as it opens); whether QGIS's map takes a dashboard's shapes (「MIKAGE の地図で見る」).
         # Whether a panel may be asked in words (「ミカゲと話す」's model set up and used): the page shows 言葉で作る;
-        # whether どう見せたい？ may (部品の提案's).
+        # whether どう見せたい？ may (部品の提案's); whether 新規チケットの「文章から仮入力」 has a model (チケットの下書き's).
         # Whether the page reads the servers itself (`analysisDirect`, core/analysis_direct.py); whether a dashboard's 入力
         # parts can write through MIKAGE (core/dash_inputs); whether their 表示 parts can ask MIKAGE (core/dash_views).
         config = self.context.config
         return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None)),
-                "words": self.words.offered, "propose": self.propose.offered, "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None, "views": self.views is not None,
+                "words": self.words.offered, "propose": self.propose.offered, "ticketDraft": self.ticket_draft.offered,
+                "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None, "views": self.views is not None,
                 "history": True,
                 "etl": config is not None and config.spatial_etl is not None,
                 # 「ログ分析」 (core/dash_views/logs.py), for the portal's 「開発者グループ」.
@@ -203,7 +207,7 @@ class AnalysisWeb:
             folder = PageFolder(PAGE)
             self.server = AnalysisServer(folder.page, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words,
                                          self._route, inputs, views, self.etl, self.propose, self.history, folder.part,
-                                         builder_page, self.config_item)
+                                         builder_page, self.config_item, self.ticket_draft)
         return self.server
 
     def open(self, view: str = "") -> str:
@@ -229,6 +233,7 @@ class AnalysisWeb:
             pass
         self.words.cancel()
         self.propose.cancel()
+        self.ticket_draft.cancel()
         self.etl.stop()
         if self.server is not None:
             self.server.stop()
