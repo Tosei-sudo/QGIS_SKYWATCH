@@ -13,7 +13,7 @@ from typing import Any
 from .. import audit, classification, errors
 from ..handover_parts import gather
 from ..obs.api import HOUR_MS, HandoverData, handover_level as level_of, handover_text, handover_write_file, keep_memo, last_memo
-from .common import Ask, InputError, field_of, text, whole, wrote
+from .common import Ask, InputError, field_of, text, typed, whole, wrote
 
 LABEL = "引き継ぎメモ"
 FEATURE = "引き継ぎメモ…"
@@ -60,7 +60,7 @@ def make(ask: Ask, body: Any) -> dict[str, Any]:
     ask.need(FEATURE, "引き継ぎメモ")
     start, end = _period(body)
     config, client = ask.config(), ask.client()
-    data = HandoverData(start=start, end=end, now=ask.now, user=ask.env.user(), memo=text(field_of(body, "memo"), 20_000))
+    data = HandoverData(start=start, end=end, now=ask.now, user=ask.env.user(), memo=typed(field_of(body, "memo"), "申し送り", 20_000))
     book = ask.env.book()
 
     def work(b) -> str:
@@ -81,13 +81,13 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     ask.need(FEATURE, "引き継ぎメモの保存")
     user = ask.user()
     start, end = _period(body)
-    shown = text(field_of(body, "text"), MOST)
+    shown = typed(field_of(body, "text"), "引き継ぎメモ", MOST)
     if not shown:
         raise InputError("メモなし（「作成」で作る）")
     memo_text = shown.replace("\r\n", "\n").replace("\n", s.newline)
     # Pressed again after an answer lost on the way: the memo of that press (its moment), its file written once and its row added once.
     went = ask.made(lambda: {"now": ask.now, "file": ("", False)})
-    data = HandoverData(start=start, end=end, now=went["now"], user=user, memo=text(field_of(body, "memo"), 20_000))
+    data = HandoverData(start=start, end=end, now=went["now"], user=user, memo=typed(field_of(body, "memo"), "申し送り", 20_000))
     book = ask.env.book()
     if book is not None:
         data.records, data.levels = list(book.records), [i.level for i in book.images]

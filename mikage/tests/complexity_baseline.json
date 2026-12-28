@@ -32,7 +32,7 @@
   "core.dash_inputs.request_board:board": 43,
   "core.dash_inputs.request_board:move": 45,
   "core.dashboard_metrics:Metrics._new_versions": 33,
-  "core.dashboards:Dashboards.save": 55,
+  "core.dashboards:Dashboards.save": 54,
   "core.data_chat:_selects": 49,
   "core.data_chat:expand_place": 56,
   "core.data_chat:schema_of": 46,

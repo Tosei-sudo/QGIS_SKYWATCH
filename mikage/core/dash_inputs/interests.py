@@ -17,13 +17,13 @@ from dataclasses import replace
 from typing import Any, Optional
 
 from ..interests import AREA, KIND_LABELS, KINDS, POINT, Interest, InterestSettings, delete_interests, load_interests, new_interest, save_interest
-from .common import Ask, InputError, wrote
+from .common import Ask, InputError, typed, wrote
 from ..util import is_color, is_number, js_string
 
 LABEL = "個人の関心地域・地点"
 #: None of its tables says 機密区分 one row at a time (one over the 表示の上限 as a whole: the page hides the part).
 CAPPED = True
-MAX_TEXT, MAX_LONG = 255, 2000
+MAX_TEXT, MAX_LONG = 255, 4000
 MAX_VERTICES = 20_000
 MAX_DELETE = 500
 
@@ -115,7 +115,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         v = {"name": base.name, "note": base.note, **v}
     elif item_id:
         raise InputError("この関心地域・地点はもうない（別の PC で削除済みか）")
-    name = _text(v.get("name"))
+    name = typed(v.get("name"), "名前", MAX_TEXT)
     if not name:
         raise InputError("名前を入力")
     color = _text(v.get("color"), 40)
@@ -123,7 +123,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         raise InputError("色は #rrggbb で指定")
     point, rings = _point(v.get("point")), _rings(v.get("rings"))
     if base is not None:
-        item = replace(base, name=name, color=color or base.color, note=_text(v.get("note"), MAX_LONG))
+        item = replace(base, name=name, color=color or base.color, note=typed(v.get("note"), "メモ", MAX_LONG))
         if base.kind == POINT and point is not None:
             item = replace(item, x=point[0], y=point[1])
         if base.kind == AREA and rings is not None:
@@ -138,7 +138,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
             raise InputError(f"関心{KIND_LABELS[kind]}の保存先が未設定（管理者に連絡: interests.{'points' if kind == POINT else 'areas'}）")
         if kind == POINT and point is None or kind == AREA and not rings:
             raise InputError(f"{'地点を地図のパネルで置く' if kind == POINT else '地域を地図のパネルで描く'}")
-        new = new_interest(kind, s, name=name, note=_text(v.get("note"), MAX_LONG),
+        new = new_interest(kind, s, name=name, note=typed(v.get("note"), "メモ", MAX_LONG),
                            **({"color": color} if color else {}),
                            **({"x": point[0], "y": point[1]} if kind == POINT else {"rings": rings}))
         item = replace(new, id=ask.made(lambda: new.id))

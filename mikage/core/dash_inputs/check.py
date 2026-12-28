@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..obs.api import ReviewTaken, is_mine, reviews as rv
-from .common import Ask, InputError, field_of, text, wrote
+from .common import Ask, InputError, field_of, text, typed, wrote
 
 LABEL = "観測記録の確認"
 FEATURE = "reviews.decide"
@@ -107,9 +107,9 @@ def act(ask: Ask, body: Any) -> dict[str, Any]:
     """
     book, r = _review(ask, body)
     what = text(field_of(body, "act"), 20)
-    note = text(field_of(body, "note"), 2000)
+    note = typed(field_of(body, "note"), "メモ", 2000)
     given = field_of(body, "findings")
-    findings = {k: text(v, 2000) for k, v in (given.items() if isinstance(given, dict) else []) if k in r.record_ids and text(v, 2000)}
+    findings = {k: typed(v, "指摘", 2000) for k, v in (given.items() if isinstance(given, dict) else []) if k in r.record_ids and text(v)}
     names = ask.env.names()
     holding = r.state == rv.REVIEWING and bool(r.reviewer) and is_mine(r.reviewer, names)
     if what == "take":

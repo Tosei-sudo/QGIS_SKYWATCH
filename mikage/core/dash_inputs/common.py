@@ -81,6 +81,18 @@ def text(value: Any, limit: int = 500) -> str:
     return value.strip()[:limit] if isinstance(value, str) else ""
 
 
+def typed(value: Any, label: str, most: int) -> str:
+    """
+    A text typed on the page, to be kept as typed ('' for anything else): one longer than `most` is said, never cut
+    without a word (`text` is for ids and choices). As MIKAGE's own screens say it (esri.too_long, which says it of a
+    column shorter than `most` when it is saved).
+    """
+    out = value.strip() if isinstance(value, str) else ""
+    if len(out) > most:
+        raise InputError(f"{label}は {most} 文字以内で入力（今は {len(out)} 文字）")
+    return out
+
+
 def number(value: Any) -> Optional[float]:
     """A finite number the page sent (or a text of one), None for anything else."""
     if isinstance(value, bool):

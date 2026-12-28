@@ -27,7 +27,7 @@ from ..request.api import (
 )
 from ..sql import timestamp
 from .approval import FEATURE, MAX_IDS, NOTE_MAX, _store, _stores, _text, request_value, save_sure
-from .common import Ask, InputError, wrote
+from .common import Ask, InputError, typed, wrote
 
 LABEL = "撮像依頼の有効・無効"
 #: None of its tables says 機密区分 one row at a time (one over the 表示の上限 as a whole: the page hides the part).
@@ -163,7 +163,7 @@ def move(ask: Ask, body: Any) -> dict[str, Any]:
     ids = _ids(body.get("ids"))
     if not ids:
         raise InputError("依頼を選択")
-    note = _text(body.get("note"), NOTE_MAX)
+    note = typed(body.get("note"), "理由", NOTE_MAX)
     seen = body.get("seen") if isinstance(body.get("seen"), dict) else {}
     repo = RequestRepository(ask.client(), store, None)
     groups = repo.load_groups()

@@ -28,7 +28,7 @@ from ..events import (
 )
 from ..classification import highest_value
 from ..esri import quote
-from .common import Ask, InputError, wrote
+from .common import Ask, InputError, typed, wrote
 from ..util import is_number, js_string, ms_of
 
 LABEL = "イベント"
@@ -150,7 +150,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     base = one(client, s, event_id) if event_id else None
     if base is not None:
         v = {**event_value(base), **v}
-    name = _text(v.get("name"))
+    name = typed(v.get("name"), "名前", MAX_TEXT)
     if not name:
         raise InputError("名前を入力")
     status = _text(v.get("status"), 20) or OPEN
@@ -160,7 +160,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if start is not None and end is not None and end < start:
         raise InputError("終わりが始まりより前")
     rings = rings_of(v.get("rings"))
-    values = dict(name=name, kind=_text(v.get("kind")), status=status, start=start, end=end, note=_text(v.get("note"), MAX_LONG))
+    values = dict(name=name, kind=_text(v.get("kind")), status=status, start=start, end=end, note=typed(v.get("note"), "メモ", MAX_LONG))
     if base is not None:
         event = replace(base, **values, rings=base.rings if rings is None else (rings or None))
     else:
@@ -268,7 +268,7 @@ def link(ask: Ask, body: Any) -> dict[str, Any]:
         removed = remove_links(client, s, gone)
         ask.env.changed("events", ids)
         return {"ok": True, "removed": removed, "wrote": wrote(s.links)}
-    added, there = add_links(client, s, ids, items, note=_text(body.get("note"), MAX_LONG))
+    added, there = add_links(client, s, ids, items, note=typed(body.get("note"), "メモ", MAX_LONG))
     ask.env.changed("events", ids)
     return {"ok": True, "added": added, "there": there, "wrote": wrote(s.links)}
 

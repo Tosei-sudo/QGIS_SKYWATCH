@@ -18,7 +18,7 @@ from typing import Any, Optional, Sequence
 from ..plan.api import (
     DIRECTIONS, Outage, check_outage, delete_outages, load_outages, new_id, plain, save_outage, takes_systems,
 )
-from .common import Ask, InputError, field_of, wrote
+from .common import Ask, InputError, field_of, typed, wrote
 from .sats import satellites
 
 LABEL = "衛星の障害情報"
@@ -112,9 +112,10 @@ def outage_of(body: Any, before: Optional[Outage] = None, now: Optional[float] =
         id=before.id if before else new_id(now), satellite=satellite,
         start=_ms(v.get("start"), "発生日時", empty=False),  # type: ignore[arg-type]
         sensor="" if system else _text(v.get("sensor"), 200), mode="" if system else _text(v.get("mode"), 200),
-        reason=_text(v.get("reason"), 500), expected=_ms(v.get("expected"), "復旧見込み"), recovered=_ms(v.get("recovered"), "復旧日時"),
+        reason=typed(v.get("reason"), "理由", 1000), expected=_ms(v.get("expected"), "復旧見込み"), recovered=_ms(v.get("recovered"), "復旧日時"),
         stop=v.get("stop") is True, closed=frozenset((asc, side) for role, asc, side, _l in DIRECTIONS if role in roles),
-        no_night=v.get("noNight") is True, other=_text(v.get("other"), 500), note=_text(v.get("note"), 1000), system=system,
+        no_night=v.get("noNight") is True, other=typed(v.get("other"), "その他の影響", 1000),
+        note=typed(v.get("note"), "メモ", 4000), system=system,
         object_id=before.object_id if before else None, updated_at=before.updated_at if before else None, **limits,
     )
     problems = check_outage(o)

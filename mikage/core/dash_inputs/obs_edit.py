@@ -15,7 +15,7 @@ import math
 from typing import Any, Sequence
 
 from ..obs.api import RecordQuery, kind_of, path_of
-from .common import Ask, InputError, field_of, text, wrote
+from .common import Ask, InputError, field_of, text, typed, wrote
 
 LABEL = "観測記録の直し"
 FEATURE = "observations.record"
@@ -25,6 +25,8 @@ CAPPED = True
 MOST = 500
 #: What may be set (the page sends only those it changes).
 KEYS = ("kind", "activity", "confidence", "quantity", "note", "name")
+#: Those typed (not chosen): what the page calls them, and the letters the records' table keeps.
+TYPED = {"note": ("備考", 4000), "name": ("個体の名前", 255)}
 
 
 class ObsEditError(InputError):
@@ -72,7 +74,7 @@ def change_of(body: Any) -> dict:
                 raise ObsEditError("数量は 1 以上の整数で")
             out[key] = int(value)
         elif isinstance(value, str):
-            out[key] = value.strip()[:2000 if key == "note" else 500]
+            out[key] = typed(value, *TYPED[key]) if key in TYPED else text(value)
         else:
             raise ObsEditError(f"{key} の値が文字でない")
     if "kind" in out and not out["kind"]:
