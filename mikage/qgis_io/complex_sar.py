@@ -221,9 +221,12 @@ def convert_layer(layer, mode: str, folder: Optional[str] = None) -> bool:
     if not vrt:
         return False
     from qgis.core import QgsDataProvider
+
+    from .layer_crs import own_crs
     layer.setCustomProperty(COMPLEX_SOURCE, path)
     layer.setCustomProperty(COMPLEX_MODE, mode)
     layer.setDataSource(vrt, layer.name(), "gdal", QgsDataProvider.ProviderOptions())
+    own_crs(layer)
     stretch(layer)
     return True
 

@@ -307,6 +307,7 @@ def _point(layer, vrt: str) -> bool:
     from qgis.core import QgsDataProvider, QgsProject, QgsProviderRegistry
 
     from . import enhance_renderer as er
+    from .layer_crs import own_crs
     from .raster_reader import give_no_data, no_data_of
 
     corrected = er.enhance_renderer(layer)
@@ -317,8 +318,10 @@ def _point(layer, vrt: str) -> bool:
     layer.setDataSource(QgsProviderRegistry.instance().encodeUri("gdal", {"path": vrt}), layer.name(), "gdal", options)
     if not layer.isValid():
         layer.setDataSource(before, layer.name(), "gdal", options)
+        own_crs(layer)
         give_no_data(layer.dataProvider(), no_data)
         return False
+    own_crs(layer)
     give_no_data(layer.dataProvider(), no_data)
     from .shift_io import _alpha_as_source
 
