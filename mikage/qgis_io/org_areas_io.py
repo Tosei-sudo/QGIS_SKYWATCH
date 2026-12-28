@@ -222,7 +222,8 @@ class OrgAreaBook(QObject):
     # ---- writing -------------------------------------------------------------------------------
 
     def save(self, area: OrgArea, shape_changed: bool, done: Optional[Callable[[OrgArea], None]] = None,
-             failed: Optional[Callable[[str], None]] = None) -> None:
+             failed: Optional[Callable[[str], None]] = None, original: Optional[OrgArea] = None) -> None:
+        """Adds or updates an area (with `original`, as it was read into the form, only what differs from it)."""
         s = self.settings
         if s is None:
             if failed:
@@ -231,7 +232,7 @@ class OrgAreaBook(QObject):
         client, token = self.context.esri(), self._token(s.areas)
 
         def work(_task):
-            return save_area(client, s, area, token, shape_changed)
+            return save_area(client, s, area, token, shape_changed, original)
 
         def finished(saved: OrgArea) -> None:
             if self.list is not None and s == self.settings:

@@ -28,7 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp
-from .esri import EsriClient, EsriError, fit_value, quote
+from .esri import EsriClient, EsriError, fit_value, quote, too_long
 from .plan.api import DEFAULT_AREA_LINK_FIELDS, LINK_KINDS, NEEDED_AREA_LINK, REMOVED_KIND
 from .shapes import in_rings, polygons_of
 from .sources import EsriSource
@@ -111,6 +111,9 @@ def link_of(feature: dict, fields: dict, oid_field: str = "OBJECTID") -> Optiona
 def link_feature(link: AreaLink, fields: dict, layer) -> dict:
     """A link as a row to add or update (its object id when it has one)."""
     values = {"building": link.building, "namedArea": link.area, "kind": link.kind, "source": link.source, "note": link.note}
+    problem = too_long({fields.get("note", ""): ("メモ", link.note)}, layer.field_lengths)
+    if problem:
+        raise ValueError(problem)
     attributes: dict[str, Any] = {}
     for role, v in values.items():
         name = fields.get(role)

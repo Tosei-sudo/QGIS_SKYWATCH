@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp, name_links
-from .esri import EsriClient, EsriError, fit_value, quote
+from .esri import EsriClient, EsriError, fit_value, quote, too_long
 from .image_reviews import ImageReview
 from .sources import EsriSource, esri_source_of
 from .util import is_number, js_string, ms_of
@@ -312,6 +312,9 @@ def _attributes(lst: AreaIdList, source: EsriSource, types: dict[str, str], leng
         values[f["team"]] = lst.team.strip() if lst.share == TEAM and lst.team.strip() else None
     if "note" in f:
         values[f["note"]] = lst.note.strip() or None
+    problem = too_long({f["name"]: ("名前", values[f["name"]]), f.get("note", ""): ("メモ", lst.note.strip())}, lengths)
+    if problem:
+        raise ValueError(problem)
     out = {}
     for k, v in values.items():
         if k not in types:

@@ -158,6 +158,50 @@ def test_everyone_adds_and_edits_areas_and_numbers_them(org):
     assert not wanted(panel.buttons["number"])
 
 
+def test_two_people_on_one_area(org):
+    """2026-12-28: a form filled a while ago put back all of what someone else had changed of the area."""
+    p, _iface, places, _c, _fake = org
+    _dock, panel = panel_of(p)
+    row = places.rows[1]["attributes"]
+    panel.choose("NA-000101")
+    row.update({"PRIORITY": 100, "OWNER_GROUP": "第3班", "CATEGORY_ID": "OLD-ONE"})  # by someone else
+    panel.memo.setPlainText("こちらのメモ")
+    panel._form_edited()
+    panel.save()
+    assert wait_for(lambda: not panel._saving and row["NOTE"] == "こちらのメモ")
+    assert (row["PRIORITY"], row["OWNER_GROUP"], row["CATEGORY_ID"]) == (100, "第3班", "OLD-ONE")
+    # Read again: the form as it is now; a category no longer in the table stays as it is.
+    panel.book.load()
+    assert wait_for(lambda: panel.priority.value() == 100)
+    assert panel.owner_group.currentText() == "第3班" and panel.category.currentText() == "OLD-ONE（カテゴリーの表になし）"
+    row["PRIORITY"] = 200
+    panel.kana.setText("よこすか")
+    panel._form_edited()
+    panel.book.load()
+    assert wait_for(lambda: not panel.book.loading)
+    assert panel.kana.text() == "よこすか" and panel.priority.value() == 100  # (typed in: left as it is)
+    panel.save()
+    assert wait_for(lambda: not panel._saving and row["NAME_KANA"] == "よこすか")
+    assert row["PRIORITY"] == 200 and row["CATEGORY_ID"] == "OLD-ONE"
+
+
+def test_a_new_area_typed_in_while_it_is_saved_is_one_area(org):
+    """2026-12-28: a name typed on after 保存, then 保存 again, made a second area."""
+    p, _iface, places, _c, _fake = org
+    _dock, panel = panel_of(p)
+    panel._drawn([[139.70, 35.60], [139.75, 35.60], [139.75, 35.65]])
+    panel.name.setText("観音")
+    panel._form_edited()
+    panel.save()
+    panel.name.setText("観音崎")
+    panel._form_edited()
+    assert wait_for(lambda: not panel._saving and len(places.rows) == 4)
+    assert panel.name.text() == "観音崎" and panel.area_id.text() == "NA-000102" and panel._changed()
+    panel.save()
+    assert wait_for(lambda: not panel._saving and places.rows[-1]["attributes"]["NAME"] == "観音崎")
+    assert len(places.rows) == 4 and places.rows[-1]["attributes"]["NAMED_AREA_ID"] == "NA-000102"
+
+
 def test_kinds_are_picked_from_the_settings(org, tmp_path):
     """種類 from namedAreas.kinds, never typed; its English beside it, written on saving (tsudo 2026-12-05)."""
     p, iface, places, _c, _fake = org

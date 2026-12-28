@@ -624,7 +624,13 @@ def check_area(area: OrgArea, others: Iterable[OrgArea], settings: Optional[Name
     return problems
 
 
-def _values(area: OrgArea, source: EsriSource, types: dict[str, str], lengths: dict[str, int]) -> dict[str, Any]:
+#: What the screens call an area's texts: one longer than its column is said, not cut.
+AREA_TEXTS = {"name": "名前", "id": "管理番号", "kana": "よみがな", "alias": "別名", "ownerGroup": "担当チーム", "note": "メモ", "nameEn": "英語名"}
+
+
+def _values(area: OrgArea, source: EsriSource, types: dict[str, str], lengths: dict[str, int],
+            roles: Optional[Iterable[str]] = None) -> dict[str, Any]:
+    """An area's attributes (of `roles` only); ValueError for a text longer than its column."""
     f = source.fields
     values = {
         "name": area.name.strip(), "id": area.id.strip() or None, "use": area.use, "kana": area.kana.strip() or None,
@@ -634,6 +640,12 @@ def _values(area: OrgArea, source: EsriSource, types: dict[str, str], lengths: d
         "note": area.note.strip() or None, "nameEn": area.name_en.strip() or None, "kindEn": area.kind_en.strip() or None,
         "active": 1 if area.active else 0,
     }
+    if roles is not None:
+        roles = set(roles)
+        values = {r: v for r, v in values.items() if r in roles}
+    problem = too_long({f[r]: (label, values.get(r)) for r, label in AREA_TEXTS.items() if f.get(r) in types}, lengths)
+    if problem:
+        raise ValueError(problem)
     out = {}
     for role, v in values.items():
         name = f.get(role)
@@ -648,8 +660,7 @@ def _values(area: OrgArea, source: EsriSource, types: dict[str, str], lengths: d
 def field_values(area: OrgArea, roles: Iterable[str], source: EsriSource, types: dict[str, str],
                  lengths: dict[str, int]) -> dict[str, Any]:
     """The attributes of `roles` only, as `save_area` writes them (取り込み・一括編集: what was not changed is not written)."""
-    names = {source.fields[r] for r in roles if r in source.fields}
-    return {k: v for k, v in _values(area, source, types, lengths).items() if k in names}
+    return _values(area, source, types, lengths, roles)
 
 
 def ids_in_use(client: EsriClient, source: EsriSource, token: Optional[str] = None) -> list[tuple[int, str]]:
@@ -741,11 +752,13 @@ def next_number(settings: NamedAreaSettings, ids: Iterable[str]) -> int:
 
 
 def save_area(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, token: Optional[str] = None,
-              shape_changed: bool = True) -> OrgArea:
+              shape_changed: bool = True, original: Optional[OrgArea] = None) -> OrgArea:
     """
     Adds the area (no oid yet) or updates it (its shape too when
     `shape_changed`); the area as saved, with its 管理番号 (the geodatabase's
-    rule's, else one the plugin gave: see `number_area`).
+    rule's, else one the plugin gave: see `number_area`). With `original` (as
+    it was read into the form) only what differs from it is written: what
+    someone else changed of it since stays.
     """
     source = settings.areas
     if "id" not in source.fields:
@@ -757,7 +770,15 @@ def save_area(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, to
         raise ValueError("、".join(problems))
     if settings.kinds:
         area = replace(area, kind_en=settings.kind_en(area.kind))
-    attributes = _values(area, source, types, info.field_lengths)
+    if original is not None and area.oid is not None:
+        # (As they would be written, whatever their lengths: `original`'s are the table's own.)
+        was = _values(original, source, types, {})
+        changed = [r for r, name in source.fields.items() if name in was and was[name] != _values(area, source, types, {}).get(name)]
+        attributes = _values(area, source, types, info.field_lengths, changed)
+        if not attributes and not shape_changed:
+            return area
+    else:
+        attributes = _values(area, source, types, info.field_lengths)
     feature: dict[str, Any] = {"attributes": attributes}
     if area.oid is None or shape_changed:
         if not area.has_shape:

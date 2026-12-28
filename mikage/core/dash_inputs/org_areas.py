@@ -526,7 +526,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if before is None:
         area = _written(ask, s, area, lst)
     try:
-        saved = save_area(ask.client(), s, area, None, shape_changed)
+        saved = save_area(ask.client(), s, area, None, shape_changed, before)
     except ValueError as error:
         raise InputError(str(error)) from None
     except EsriError as error:

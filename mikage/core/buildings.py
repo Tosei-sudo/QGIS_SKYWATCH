@@ -40,7 +40,7 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp
 from .building_shape import ROOF_NAMES, ROOF_SHAPES
-from .esri import EsriClient, EsriError, fit_value, like_text, quote
+from .esri import EsriClient, EsriError, fit_value, like_text, quote, too_long
 from .plan.api import (
     DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS, opening_of, Opening, SightSettings,
 )
@@ -542,12 +542,21 @@ def _polygon(rings: Sequence) -> dict:
     return {"rings": [[list(p) for p in r] + [list(r[0])] for r in esri_rings(clean_rings(rings))], "spatialReference": {"wkid": 4326}}
 
 
-def building_feature(b: LedgerBuilding, fields: dict, layer, shape: bool = True) -> dict:
-    """A building as a feature to add or update (its outline when `shape`)."""
+def building_feature(b: LedgerBuilding, fields: dict, layer, shape: bool = True, roles: Optional[Iterable[str]] = None) -> dict:
+    """
+    A building as a feature to add or update (its outline when `shape`), with
+    `roles` only those attributes; ValueError for a text typed longer than its column.
+    """
     values = {"id": b.id, "name": b.name, "category": b.category, "state": b.state, "stateDate": b.state_date, "height": b.height,
               "eave": b.eave, "levels": b.levels, "base": b.base, "heightSource": b.height_source, "manual": manual_text(b.manual),
               "source": b.source, "sourceDate": b.source_date, "note": b.note, "roofShape": b.roof_shape,
               "roofDirection": b.roof_direction}
+    if roles is not None:
+        roles = set(roles)
+        values = {r: v for r, v in values.items() if r in roles}
+    problem = too_long({fields.get(r, ""): (LABELS[r], values.get(r)) for r in ("name", "heightSource", "note")}, layer.field_lengths)
+    if problem:
+        raise ValueError(problem)
     feature: dict[str, Any] = {"attributes": _attributes(values, fields, layer.field_types, layer.field_lengths)}
     if shape and b.rings:
         feature["geometry"] = _polygon(b.rings)
@@ -1018,6 +1027,24 @@ def _attribute(s: BuildingSettings, role: str) -> str:
     return SHAPE if role == SHAPE else (s.ledger.fields.get(role) or role).upper()
 
 
+def _manual_now(client: EsriClient, s: BuildingSettings, layer, building: LedgerBuilding, token: Optional[str]) -> tuple:
+    """The attributes edited by hand as the ledger has them now (someone may have edited others since); E302 when the row is gone."""
+    oid, name = layer.object_id_field, s.ledger.fields.get("manual") or ""
+    there = name in layer.field_types
+    rows = client.query_all(s.ledger.url, f"{oid} = {int(building.oid)}", token, out_fields=f"{oid},{name}" if there else oid,
+                            geometry=False, limit=10)
+    if not rows:
+        raise EsriError(code="E302", detail=f"建物台帳 {building.id}")
+    return manual_names((rows[0].get("attributes") or {}).get(name)) if there else building.manual
+
+
+def _update(client: EsriClient, s: BuildingSettings, layer, building: LedgerBuilding, changed: Sequence[tuple], token: Optional[str]) -> None:
+    """Writes the roles changed and MANUAL_FIELDS of a building's row: what someone else changed of it since stays."""
+    roles = [r for r, _o, _n in changed]
+    feature = building_feature(building, s.ledger.fields, layer, shape=SHAPE in roles, roles=[*roles, "manual"])
+    _check_result(client.apply_edits(s.ledger.url, updates=[feature], token=token), "建物台帳", False)
+
+
 def write_changes(client: EsriClient, s: BuildingSettings, changes: Sequence[BuildingChange], token: Optional[str] = None) -> str:
     """Adds change rows; what went wrong ("" when all were written or there is no table to write them to)."""
     c = s.changes
@@ -1048,18 +1075,26 @@ def save_building(client: EsriClient, s: BuildingSettings, building: LedgerBuild
     changed = differences(before, building)
     if before is not None and not changed:
         return Saved(before)
-    names = list(building.manual)
-    if mark and before is not None:
-        names += [_attribute(s, role) for role, _o, _n in changed if role != "note"]
-    building = replace(building, manual=tuple(dict.fromkeys(n.upper() for n in names)))
     adding = before is None or building.oid is None
-    feature = building_feature(building, s.ledger.fields, layer, shape=adding or any(r == SHAPE for r, _o, _n in changed))
     if adding:
-        r = _check_result(client.apply_edits(s.ledger.url, adds=[feature], token=token), "建物台帳", True)
-        building = replace(building, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
+        # Saved already (an answer lost on the way, then 保存 again): updated, not added twice.
+        there = client.find(s.ledger.url, s.ledger.fields["id"], [building.id], token,
+                            out_fields=f"{layer.object_id_field},{s.ledger.fields['id']}").get(building.id)
+        oid = there.get(layer.object_id_field) if there is not None else None
+        building = replace(building, oid=int(oid) if is_number(oid) else None, manual=tuple(n.upper() for n in building.manual))
+        feature = building_feature(building, s.ledger.fields, layer)
+        if building.oid is not None:
+            _check_result(client.apply_edits(s.ledger.url, updates=[feature], token=token), "建物台帳", False)
+        else:
+            r = _check_result(client.apply_edits(s.ledger.url, adds=[feature], token=token), "建物台帳", True)
+            building = replace(building, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
         rows = [BuildingChange(building.id, ADDED, "", building.label, source, image)]
     else:
-        _check_result(client.apply_edits(s.ledger.url, updates=[feature], token=token), "建物台帳", False)
+        names = [*_manual_now(client, s, layer, building, token)]
+        if mark:
+            names += [_attribute(s, role) for role, _o, _n in changed if role != "note"]
+        building = replace(building, manual=tuple(dict.fromkeys(n.upper() for n in names)))
+        _update(client, s, layer, building, changed, token)
         rows = [BuildingChange(building.id, _attribute(s, role), old, new, source, image, rings=before.rings if role == SHAPE else [])
                 for role, old, new in changed]
     return Saved(building, rows, write_changes(client, s, rows, token))
@@ -1077,7 +1112,8 @@ def revert_value(client: EsriClient, s: BuildingSettings, building: LedgerBuildi
     if changes is None:
         changes = load_changes(client, s, building.id, token)
     found = source_value(changes, attribute)
-    after = replace(building, manual=tuple(n for n in building.manual if n != attribute))
+    layer = _layer(client, s.ledger, NEEDED_BUILDING, "建物台帳", token)
+    after = replace(building, manual=tuple(n for n in _manual_now(client, s, layer, building, token) if n != attribute))
     if found is not None:
         if attribute == SHAPE:
             if found.rings:
@@ -1086,10 +1122,8 @@ def revert_value(client: EsriClient, s: BuildingSettings, building: LedgerBuildi
             role = next((r for r, name in s.ledger.fields.items() if name.upper() == attribute), "")
             if role in KINDS:
                 after = after.with_value(role, value_of(role, found.old))
-    layer = _layer(client, s.ledger, NEEDED_BUILDING, "建物台帳", token)
     changed = differences(building, after)
-    feature = building_feature(after, s.ledger.fields, layer, shape=any(r == SHAPE for r, _o, _n in changed))
-    _check_result(client.apply_edits(s.ledger.url, updates=[feature], token=token), "建物台帳", False)
+    _update(client, s, layer, after, changed, token)
     rows = [BuildingChange(after.id, _attribute(s, role), old, new, REVERT_SOURCE, rings=building.rings if role == SHAPE else [])
             for role, old, new in changed]
     return Saved(after, rows, write_changes(client, s, rows, token))

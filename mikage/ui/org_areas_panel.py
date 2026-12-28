@@ -114,6 +114,8 @@ class OrgAreasPanel(QWidget):
         self.reveal = reveal
         self.shown: list[OrgArea] = []
         self.draft: Optional[OrgArea] = None
+        #: The area as it was put in the form: 保存 writes only what differs from it.
+        self._opened: Optional[OrgArea] = None
         self.shape_changed = False
         #: What the last save did (with its requests made to follow the area), said with the counts until another area is chosen.
         self.saved_text = ""
@@ -444,8 +446,7 @@ class OrgAreasPanel(QWidget):
         self.category.addItem(self.tr("（なし）"), "")
         for depth, c in category_tree(self.book.categories):
             self.category.addItem("　" * depth + c.name + ("" if c.active else self.tr("（停止）")), c.id)
-        i = self.category.findData(chosen)
-        self.category.setCurrentIndex(max(0, i))
+        self._show_category(chosen or "")
         self.category.blockSignals(False)
         self.country.blockSignals(True)
         text = self.country.currentText()
@@ -478,6 +479,12 @@ class OrgAreasPanel(QWidget):
             return str(combo.itemData(i))
         return text.split()[0] if text else ""
 
+    def _show_category(self, value: str) -> None:
+        """Chooses the category `value`; one not in the table is kept as 「X（カテゴリーの表になし）」 (never emptied unasked)."""
+        if value and self.category.findData(value) < 0:
+            self.category.addItem(self.tr("{id}（カテゴリーの表になし）").format(id=value), value)
+        self.category.setCurrentIndex(max(0, self.category.findData(value)))
+
     def _show_kind(self, value: str) -> None:
         """Chooses the 種類 `value`; one not in the settings' list is kept as 「X（設定にない）」 (saved as it is when not changed)."""
         i = self.kind.findData(value)
@@ -507,7 +514,7 @@ class OrgAreasPanel(QWidget):
             self.form_tabs.setCurrentIndex(0)
             if self._tool_for in ("redraw", "add", "remove"):
                 self._use_tool(None)  # the tool was for the area in the form before
-        self.draft = area
+        self.draft, self._opened = area, area
         self.shape_changed = shape_changed
         saved = area.oid is not None
         self.form.setTitle(self.tr("「{name}」の編集").format(name=area.name) if saved else self.tr("新しい共有の関心地域"))
@@ -521,10 +528,7 @@ class OrgAreasPanel(QWidget):
         self.area_id.setText(area.id)
         self.use.setCurrentIndex(max(0, self.use.findData(area.use)))
         self._show_kind(area.kind)
-        self.category.setCurrentIndex(max(0, self.category.findData(area.category)))
-        if area.category and self.category.findData(area.category) < 0:
-            self.category.addItem(self.tr("{id}（カテゴリーの表になし）").format(id=area.category), area.category)
-            self.category.setCurrentIndex(self.category.count() - 1)
+        self._show_category(area.category)
         self._show_code(self.country, area.country)
         self._show_code(self.parent_area, area.parent)
         self.owner_group.setEditText(area.owner_group)
@@ -717,6 +721,11 @@ class OrgAreasPanel(QWidget):
             self._clear_form()  # gone meanwhile (found by its object id: its 管理番号 may be the one being typed)
         self._note()
         self._fill_choices()
+        now = self._saved(self.draft)
+        if (now is not None and self._opened is not None and not self.shape_changed and not self._vertices_edited()
+                and _same(self.draft, self._opened) and not _same(now, self._opened)):
+            # Changed elsewhere, nothing typed here: as it is now.
+            self._fill(replace(now, rings=now.rings if now.rings is not None else self.draft.rings))
         self.render()
         self._place_layer(True)
 
@@ -1279,6 +1288,7 @@ class OrgAreasPanel(QWidget):
         moved = d.oid is not None and self.shape_changed
         # 観測記録の属性ルール: the area as it was (its shape before, when read) for the records around it.
         before, shape_moved = self._saved(d), self.shape_changed
+        opened = self._opened
 
         def done(saved: OrgArea) -> None:
             self._saving = False
@@ -1294,6 +1304,8 @@ class OrgAreasPanel(QWidget):
             else:
                 # Another area chosen (or the form typed in) while it was saved: the list and the form left as they are
                 # (the list jumped back to the saved one, tsudo 2026-12-05 「選択が残る」).
+                if self.draft is not None and self._opened is opened:
+                    self._typed_since(saved, d)
                 self.render()
             numbered = not d.id and saved.id
             text = self.tr("「{name}」を保存").format(name=saved.name) + (
@@ -1313,7 +1325,17 @@ class OrgAreasPanel(QWidget):
             self.problem.setText(self.tr("保存に失敗: {m}").format(m=message))
             self.say("")
 
-        self.book.save(d, self.shape_changed or d.oid is None, done, failed)
+        self.book.save(d, self.shape_changed or d.oid is None, done, failed, self._opened if d.oid is not None else None)
+
+    def _typed_since(self, saved: OrgArea, sent: OrgArea) -> None:
+        """The form typed in while its area was saved: still that area (a new one was added again by the next 保存), the rest to be saved."""
+        self._opened = saved
+        self.draft = replace(self.draft, oid=saved.oid, id=self.draft.id or saved.id)
+        if self.draft.rings is sent.rings:
+            self.shape_changed = False
+        self.area_id.setText(self.draft.id)
+        self.form.setTitle(self.tr("「{name}」の編集").format(name=saved.name))
+        self._update_buttons()
 
     def _followed(self, text: str, result) -> None:
         """The area's requests made to follow its new shape (地域の形に合わせる): said after the save."""

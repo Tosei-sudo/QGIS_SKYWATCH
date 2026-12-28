@@ -5,12 +5,14 @@ rows keep them, the attributes edited by hand, a building saved, put back to
 its source's value and deleted with its change rows, and the changes since a
 time (for the notices).
 """
+from dataclasses import replace
+
 import pytest
 
 from mikage.core import buildings as bl
 from mikage.core import edit_stamp
 from mikage.core.config import parse_config
-from mikage.core.esri import EsriClient
+from mikage.core.esri import EsriClient, EsriError
 from mikage.core.training import sample
 from mikage.tests.building_fakes import REST, add_building_layers, buildings_config
 from mikage.tests.fake_esri import FakeEsri
@@ -102,6 +104,46 @@ def test_a_building_saved_put_back_and_deleted(monkeypatch):
     bl.save_building(client, s, back.building.with_value("state", bl.DEMOLISHED), back.building, "画像 D")
     since = bl.load_changes_since(client, s, 0, ["BUILDING_STATE"])
     assert [(c.building, c.new) for c in since] == [("BLD-0001", bl.DEMOLISHED)]
+
+
+def test_only_what_was_changed_here_is_written(monkeypatch):
+    """2026-12-28: a note saved from a list read in the morning put back the height someone had corrected since, and its mark."""
+    monkeypatch.setattr(edit_stamp, "user_name", lambda: "田中")
+    fake = FakeEsri()
+    add_building_layers(fake)
+    client, s = EsriClient(fake), _settings()
+    ledger = fake.layers[f"{REST}/2"]
+    old = bl.load_by_ids(client, s, ["BLD-0001"])[0]
+    bl.save_building(client, s, old.with_value("height", 11.0), old, "佐藤さん")
+    saved = bl.save_building(client, s, replace(old, note="メモ", state=bl.UNKNOWN), old)
+    row = ledger.rows[0]["attributes"]
+    assert (row["NOTE"], row["BUILDING_STATE"], row["HEIGHT_M"]) == ("メモ", bl.UNKNOWN, 11.0)
+    assert row["MANUAL_FIELDS"] == "HEIGHT_M,BUILDING_STATE" and saved.building.manual == ("HEIGHT_M", "BUILDING_STATE")
+    # Put back the state: the height and its mark stay.
+    bl.revert_value(client, s, replace(old, state=bl.UNKNOWN), "BUILDING_STATE")
+    assert (row["BUILDING_STATE"], row["HEIGHT_M"], row["MANUAL_FIELDS"]) == (bl.IN_USE, 11.0, "HEIGHT_M")
+    # A text longer than its column is said, not cut.
+    ledger.lengths = {"BUILDING_NAME": 20}
+    with pytest.raises(ValueError) as e:
+        bl.save_building(client, s, replace(old, name="長い名前" * 6), old)
+    assert str(e.value) == "建物名は 20 文字以内で入力（今は 24 文字）" and row["BUILDING_NAME"] == old.name
+    # Deleted by someone since: said so.
+    ledger.rows.pop(0)
+    with pytest.raises(EsriError) as e:
+        bl.save_building(client, s, replace(old, note="もう一度"), old)
+    assert e.value.code == "E302"
+
+
+def test_a_new_building_saved_again_after_a_lost_answer_is_not_added_twice():
+    fake = FakeEsri()
+    add_building_layers(fake)
+    client, s = EsriClient(fake), _settings()
+    new = bl.LedgerBuilding(bl.new_building_id(), name="新館", state=bl.IN_USE, rings=[sample._sight_ring(80, 40, 110, 60)])
+    n = len(fake.layers[f"{REST}/2"].rows)
+    first = bl.save_building(client, s, new)
+    again = bl.save_building(client, s, replace(new, name="新館（2 回目）"))
+    rows = fake.layers[f"{REST}/2"].rows
+    assert len(rows) == n + 1 and rows[-1]["attributes"]["BUILDING_NAME"] == "新館（2 回目）" and again.building.oid == first.building.oid
 
 
 def test_an_import_change_row_ends_what_put_back_goes_to():

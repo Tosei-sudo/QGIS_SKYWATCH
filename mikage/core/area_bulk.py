@@ -125,7 +125,7 @@ def apply_bulk(client: EsriClient, settings: NamedAreaSettings, lines: Iterable[
     src = settings.areas
     info = _layer(client, src, token)
     types, lengths, oid_field = info.field_types, info.field_lengths, info.object_id_field
-    todo = []
+    todo, result = [], BulkResult()
     for line in lines:
         if not line.roles or line.after.oid is None:
             continue
@@ -133,11 +133,14 @@ def apply_bulk(client: EsriClient, settings: NamedAreaSettings, lines: Iterable[
         if "kind" in roles and settings.kinds:
             after = replace(after, kind_en=settings.kind_en(after.kind))
             roles.append("kindEn")
-        attributes = field_values(after, roles, src, types, lengths)
+        try:
+            attributes = field_values(after, roles, src, types, lengths)
+        except ValueError as error:  # a note or an 別名 added to, too long now
+            result.failed.append((line.after.name, str(error)))
+            continue
         if not attributes:
             continue
         todo.append((BulkLine(line.before, after, line.roles, line.notes), {"attributes": {**attributes, oid_field: after.oid}}))
-    result = BulkResult()
     if not todo:
         return result
     answer = client.apply_edits(src.url, updates=[f for _l, f in todo], token=token)
