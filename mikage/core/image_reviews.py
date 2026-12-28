@@ -292,6 +292,14 @@ class Saved:
     problems: list[str] = field(default_factory=list)
 
 
+def _check_lengths(wanted: Sequence[ImageReview], fields: dict[str, str], lengths: dict[str, int]) -> None:
+    """A ValueError when a メモ or 理由 is longer than its column (said, not cut without a word)."""
+    for w in wanted:
+        problem = too_long({fields.get("note", ""): ("メモ", w.note), fields.get("reasons", ""): ("理由", ",".join(w.reasons))}, lengths)
+        if problem:
+            raise ValueError(f"{w.label}の{problem}")
+
+
 def save_reviews(client: EsriClient, source: EsriSource, image_id: str, wanted: Sequence[ImageReview], cleared: Iterable[str] = (),
                  token: Optional[str] = None, now: Optional[int] = None, user: str = "") -> Saved:
     """
@@ -306,10 +314,7 @@ def save_reviews(client: EsriClient, source: EsriSource, image_id: str, wanted: 
     f = source.fields
     types, oid = info.field_types, info.object_id_field
     lengths = getattr(info, "field_lengths", {}) or {}
-    for w in wanted:
-        problem = too_long({f.get("note", ""): ("メモ", w.note), f.get("reasons", ""): ("理由", ",".join(w.reasons))}, lengths)
-        if problem:
-            raise ValueError(f"{w.label}の{problem}")
+    _check_lengths(wanted, f, lengths)
     now = now if now is not None else edit_stamp.now_ms()
     user = user or edit_stamp.user_name()
     polygon = info.geometry_type == "esriGeometryPolygon"
