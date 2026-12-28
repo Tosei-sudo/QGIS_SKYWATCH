@@ -36,6 +36,7 @@ from .fit import fit_text
 from .last_inputs import InputMemory
 from .marked_print import print_document
 from .obs_overlay import Mark, Scene, ScenePainter, color_of
+from .time_edit import ms_of, qdate_today
 
 #: The map's size in the report (pixels).
 MAP_SIZE = QSize(1400, 900)
@@ -154,8 +155,9 @@ class ReportDialog(QDialog):
         form = QFormLayout()
         self.title_input = QLineEdit(ReportOptions().title)
         form.addRow(self.tr("題名"), self.title_input)
-        self.start_check, self.start_date = QCheckBox(self.tr("指定")), QDateEdit(QDate.currentDate())
-        self.end_check, self.end_date = QCheckBox(self.tr("指定")), QDateEdit(QDate.currentDate())
+        first = dock.outputs_part.first_day()
+        self.start_check, self.start_date = QCheckBox(self.tr("指定")), QDateEdit(QDate(first.year, first.month, first.day))
+        self.end_check, self.end_date = QCheckBox(self.tr("指定")), QDateEdit(qdate_today())
         for check, date, label in ((self.start_check, self.start_date, self.tr("期間（から）")), (self.end_check, self.end_date, self.tr("期間（まで）"))):
             date.setCalendarPopup(True)
             date.setDisplayFormat("yyyy-MM-dd")
@@ -230,7 +232,7 @@ class ReportDialog(QDialog):
         # After those above: what is restored counts the records again (`count`).
         self.memory.restore()
         if book.scoped and not self.start_check.isChecked() and not self.end_check.isChecked():
-            # A shared store: from today, unless another period is chosen.
+            # A shared store: from the open image's day (today without one), unless another period is chosen.
             self.start_check.setChecked(True)
         self.count()
 
@@ -276,9 +278,9 @@ class ReportDialog(QDialog):
 
     def options(self) -> ReportOptions:
         """What the form says."""
-        def day(edit: QDateEdit, end: bool) -> int:
-            t = QTime(23, 59, 59, 999) if end else QTime(0, 0)
-            return QDateTime(edit.date(), t).toMSecsSinceEpoch()
+        def day(edit: QDateEdit, end: bool) -> Optional[int]:
+            # The day in the person's zone (日本時間・UTC), as the report writes its times.
+            return ms_of(QDateTime(edit.date(), QTime(23, 59, 59, 999) if end else QTime(0, 0)))
 
         return ReportOptions(
             title=self.title_input.text().strip() or ReportOptions().title,

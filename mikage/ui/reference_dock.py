@@ -9,7 +9,9 @@ title, summary and source; 「地図の範囲だけ」) and draws them as points
 the map while it is shown. 「新規…」「編集…」 ask the title, the time of what
 happened and of the announcement, the source and its number or URL, how
 sure it is, the summary, the class, the place (a click on the map, a named
-area, the map's centre) and a note. 「削除」 is for the creator and the
+area, the map's centre) and a note; 「編集…」 lists the info's links, with
+「紐付け…」 (tsudo 2026-12-28: a menu of the open events and of what 観測記録 and
+建物 have chosen) and 「紐付けを解除」. 「削除」 is for the creator and the
 administrators. 「地図へ」 goes to the info's place, 「URL を開く」 opens its
 document. 「JSON 取り込み…」 adds and updates infos from a JSON file
 (core/reference_import.py, ui/reference_import_dialog.py).
@@ -31,7 +33,7 @@ from qgis.PyQt.QtCore import QStringListModel, Qt, QUrl
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QDialog, QDialogButtonBox, QFormLayout,
-    QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QTableWidget,
+    QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -40,17 +42,18 @@ from . import theme
 from ..core import audit, classification, edit_stamp
 from ..core.organizations import REFERENCE as ORG_REFERENCE
 from ..core.reference_info import (
-    DELETE_ANY, ITEM_LABELS, LinkTarget, ReferenceInfo, ReferenceLink, add_links, can_delete, delete_info, detail_lines,
+    BUILDING, DELETE_ANY, EVENT, ITEM_LABELS, OBSERVATION, THING, LinkTarget, ReferenceInfo, ReferenceLink, add_links, can_delete, delete_info, detail_lines,
     is_url, level_of, load_infos, load_links, local_text, matches, new_id, remove_links, save_info, source_text,
 )
 from ..qgis_io import browser_io, map_tools
 from ..qgis_io.geometry import centre_map, clicked_place, fit_map, map_point, no_click_text, shows_nothing, view_box
 from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
-from .docks import SENDING_ROW, PluginDock, ask_no, name_cancel, plain_label, plain_tip
+from .docks import SENDING_ROW, PluginDock, ask_no, menu_text, name_cancel, plain_label, plain_tip
 from .fit import fit_text
 from .flow_layout import FlowLayout
 from .level_fields import LevelFields
+from .link_menu import LinkChoice, link_menu, pop_up
 from .list_views import column_menus
 from .org_widgets import OrgField
 from .table_fill import filling
@@ -180,17 +183,24 @@ class ReferenceForm(QDialog):
         self.note_edit = QPlainTextEdit(info.note if info else "")
         self.note_edit.setMinimumHeight(50)
         form.addRow(self.tr("メモ"), self.note_edit)
-        # The links (edit only): what this info is linked to, each taken away by 「外す」.
+        # The links (edit only): what this info is linked to, added by 「紐付け…」, each taken away by 「紐付けを解除」.
         self.links = QListWidget()
         self.links.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.links.setMaximumHeight(90)
+        self.link_button = QPushButton(self.tr("紐付け…"))
+        self.link_button.setToolTip(self.tr("対応中のイベント、「観測記録」「建物」で選んだ項目をこの参考情報に紐付ける（すぐに保存）"))
+        self.link_button.clicked.connect(lambda: self.offer_items())
         self.unlink_button = QPushButton(self.tr("紐付けを解除"))
         self.unlink_button.setToolTip(self.tr("選んだ紐付けを外す（イベント・対象物・記録そのものは残る）"))
         self.unlink_button.clicked.connect(lambda: self.unlink())
         holder = QVBoxLayout()
         holder.setContentsMargins(0, 0, 0, 0)
         holder.addWidget(self.links)
-        holder.addWidget(self.unlink_button, 0, Qt.AlignmentFlag.AlignLeft)
+        link_buttons = QHBoxLayout()
+        link_buttons.addWidget(self.link_button)
+        link_buttons.addWidget(self.unlink_button)
+        link_buttons.addStretch(1)
+        holder.addLayout(link_buttons)
         self.links_row = QWidget()
         self.links_row.setLayout(holder)
         form.addRow(self.tr("紐付け"), self.links_row)
@@ -320,13 +330,19 @@ class ReferenceForm(QDialog):
             self.links.addItem(item)
         self.unlink_button.setEnabled(self.links.count() > 0)
 
+    def offer_items(self):
+        """「紐付け…」: the events 対応中, and what 「観測記録」「建物」 have chosen, to link to this info (a menu)."""
+        if self.info is not None:
+            self.dock.offer_items(self.link_button, self.info.id)
+
     def unlink(self) -> None:
         if self.info is None:
             return
         chosen = {i.data(Qt.ItemDataRole.UserRole) for i in self.links.selectedItems()}
         links = [x for x in self.dock.links_of(self.info.id) if x.oid in chosen]
         if links:
-            self.dock.unlink(links, lambda: None if sip.isdeleted(self) else self.show_links())
+            self.dock.unlink(links, lambda: (self.dock.tell_linked([(x.type, x.item_id) for x in links]),
+                                             None if sip.isdeleted(self) else self.show_links()))
 
     # ---- saving --------------------------------------------------------------------------------
 
@@ -473,6 +489,9 @@ class ReferenceDock(PluginDock):
         #: 共有の関心地域 (the named areas: their names, 「地名から…」) and 観測記録 (the classes, the 確度 levels).
         self.org_areas = ports.org_areas
         self.observation_port = ports.observations
+        #: イベント and 建物: what the form's 「紐付け…」 links an info to.
+        self.events_port = ports.events
+        self.buildings_port = ports.buildings
         #: The infos of the period, as read last (None: not read yet); their links by info id, read as chosen.
         self.infos: Optional[list[ReferenceInfo]] = None
         self.link_cache: dict[str, list[ReferenceLink]] = {}
@@ -766,22 +785,22 @@ class ReferenceDock(PluginDock):
         self.task = True
         self._start(self.tr("参考情報の取得"), work, done, failed)
 
-    def _read_links(self, info: ReferenceInfo) -> None:
-        """The chosen info's links (in a task), shown under the list."""
+    def _read_links(self, info_id: str) -> None:
+        """An info's links (in a task), shown under the list (the one chosen) and in its form."""
         s = self.settings
-        if s is None or s.links is None or info.id in self.link_cache:
+        if s is None or s.links is None or info_id in self.link_cache:
             return
         client = self.context.esri()
         token = None
 
         def done(links) -> None:
-            self.link_cache[info.id] = links
-            if self.chosen() is not None and self.chosen().id == info.id:
+            self.link_cache[info_id] = links
+            if self.chosen() is not None and self.chosen().id == info_id:
                 self._show_detail()
-            if self._form is not None and not sip.isdeleted(self._form) and self._form.info is not None and self._form.info.id == info.id:
+            if self._form is not None and not sip.isdeleted(self._form) and self._form.info is not None and self._form.info.id == info_id:
                 self._form.show_links()
 
-        run_task(self.tr("参考情報の紐付けの取得"), lambda _t: load_links(client, s, [info.id], token=token), done,
+        run_task(self.tr("参考情報の紐付けの取得"), lambda _t: load_links(client, s, [info_id], token=token), done,
                  lambda m: self.say(self.tr("紐付けの取得に失敗: {m}").format(m=m)), hidden=True)
 
     # ---- showing -------------------------------------------------------------------------------
@@ -828,7 +847,7 @@ class ReferenceDock(PluginDock):
     def _chosen_changed(self) -> None:
         x = self.chosen()
         if x is not None:
-            self._read_links(x)
+            self._read_links(x.id)
         self._show_detail()
         if x is not None:
             self.org_field.set_item(ORG_REFERENCE, x.id, x.title)
@@ -973,6 +992,57 @@ class ReferenceDock(PluginDock):
         dialog.open()
         self._pick = dialog
         return dialog
+
+    def offer_items(self, anchor: QWidget, info_id: str) -> None:
+        """
+        The form's 「紐付け…」: a menu at `anchor` of the events 対応中 and of what 「観測記録」 (records, their things) and
+        「建物」 have chosen now; the one pressed linked to the info at once, the form's list read again once it is.
+        """
+        events, records, buildings = (port() if port else None for port in (self.events_port, self.observation_port, self.buildings_port))
+
+        def link(targets: list) -> None:
+            def linked() -> None:
+                self.tell_linked([(t.type, t.item_id) for t in targets])
+                if self.chosen() is None or self.chosen().id != info_id:  # (else read again already, `link`)
+                    self._read_links(info_id)
+
+            self.link([info_id], targets, linked)
+
+        choices = []
+        if records is not None:
+            how = self.tr("「観測記録」の一覧で選択")
+            choices += [LinkChoice(self.tr("観測記録で選んだ記録"), lambda: records.reference_targets(OBSERVATION), how),
+                        LinkChoice(self.tr("観測記録で選んだ対象物"), lambda: records.reference_targets(THING), how)]
+        if buildings is not None:
+            choices.append(LinkChoice(self.tr("建物で選んだ建物"), lambda: [LinkTarget(BUILDING, x.item_id, x.label) for x in buildings.event_items()],
+                                      self.tr("「建物」の一覧で選択")))
+
+        def show(listed: list) -> None:
+            if sip.isdeleted(anchor) or not anchor.isVisible():
+                return
+            menu = link_menu(anchor, choices, link)
+            if events is not None and self.context.config.events is not None:
+                first = menu.actions()[0] if menu.actions() else None
+                of_events = QMenu(self.tr("イベント"), menu)
+                for e in listed:
+                    of_events.addAction(menu_text(e.name)).triggered.connect(lambda _on=False, e=e: link([LinkTarget(EVENT, e.id, e.name)]))
+                if not listed:
+                    of_events.addAction(self.tr("対応中のイベントなし")).setEnabled(False)
+                menu.insertMenu(first, of_events)
+            self._link_menu = pop_up(menu, anchor)
+
+        if events is not None:
+            events.with_open_events(show)
+        else:
+            show([])
+
+    def tell_linked(self, items: Sequence[tuple[str, str]]) -> None:
+        """What was linked here (or taken off), told to the docks that show it: イベント's tab, 建物's detail."""
+        for type_, port, tell in ((EVENT, self.events_port, "references_changed"), (BUILDING, self.buildings_port, "links_changed")):
+            ids = [i for t, i in items if t == type_]
+            dock = port() if port else None
+            if ids and dock is not None:
+                getattr(dock, tell)(ids)
 
     def link(self, info_ids: Sequence[str], targets: Sequence[LinkTarget], then: Optional[Callable[[], None]] = None) -> None:
         """Links the infos to the items (in a task); says how many went in and how many were there already."""

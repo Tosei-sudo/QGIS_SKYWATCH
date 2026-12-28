@@ -14,7 +14,7 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.PyQt.QtCore import QDate  # noqa: E402
+from qgis.PyQt.QtCore import QDate, QTime  # noqa: E402
 from qgis.PyQt.QtWidgets import QDateEdit, QWidget  # noqa: E402
 
 from mikage.core import time_display  # noqa: E402
@@ -28,6 +28,7 @@ from mikage.tests.obs_classes import offer  # noqa: E402
 from mikage.tests.test_qgis_alerts import plugin  # noqa: E402,F401 (the fixture)
 from mikage.tests.test_qgis_handover import _setup as with_memos  # noqa: E402
 from mikage.tests.test_qgis_requests import plugin as planning  # noqa: E402,F401 (the fixture: 撮像計画 and 撮像依頼)
+from mikage.ui.obs_report_dialog import ReportDialog  # noqa: E402
 from mikage.ui.time_edit import NowBoxes, ZoneTimeEdit  # noqa: E402
 
 DAY_MS = 24 * HOUR_MS
@@ -151,12 +152,47 @@ def test_the_observation_windows_days_go_on(plugin):  # noqa: F811
     export.close()
     opened_before(export, DAY_MS)
     dock.open_export()
-    assert export.start_edit.date() == export.end_edit.date() == QDate(today.year, today.month, today.day)
+    # From the open image's day (its records are those just made) to today.
+    taken = time_display.wall_clock(dock.book.current.time).date()
+    assert taken < today
+    assert export.start_edit.date() == QDate(taken.year, taken.month, taken.day) and export.start_edit.time() == QTime(0, 0)
+    assert export.end_edit.date() == QDate(today.year, today.month, today.day)
     mine = dock.open_my_records()
     mine.close()
     opened_before(mine, 3 * DAY_MS)
     dock.open_my_records()
     assert mine.until_edit.date() == QDate.currentDate() and mine.since_edit.date() < mine.until_edit.date()
+
+
+def test_the_periods_of_the_outputs_start_at_the_open_images_day(plugin):  # noqa: F811
+    """書き出し・報告書 of a shared store started today: yesterday's image had 0 records (ありえない操作の検証 2026-12-28)."""
+    _p, _iface, dock, _tmp = plugin
+    today = time_display.today()
+    first = dock.outputs_part.first_day
+    image = dock.book.current
+    taken = time_display.wall_clock(image.time).date()
+    assert first() == taken < today
+    report = ReportDialog(dock, dock.book, dock.canvas, dock)
+    assert report.start_date.date() == QDate(taken.year, taken.month, taken.day)
+    assert report.end_date.date() == QDate(today.year, today.month, today.day)
+    report.start_check.setChecked(True)
+    assert report.options().start == time_display.ms_at(taken.year, taken.month, taken.day) <= image.time
+    # A period typed stays when the window is opened again, for another image too.
+    export = dock.open_export()
+    export.close()
+    typed = QDate(today.year, today.month, today.day).addDays(-1)
+    export.start_edit.setDate(typed)
+    dock.open_export()
+    assert export.start_edit.date() == typed
+    # An image of a time to come (a wrong time), of no time, and no image: today.
+    at = image.time
+    image.time = now() + 3 * DAY_MS
+    assert first() == today
+    image.time = None
+    assert first() == today
+    image.time = at
+    dock.book.current = None
+    assert first() == today
 
 
 def test_the_planning_docks_start_now(planning):  # noqa: F811

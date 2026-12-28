@@ -87,6 +87,15 @@ class ObservationsPort(Protocol):
     def go_to_record(self, o: Any, quiet: bool = False) -> bool:
         """The map on a record of the image shown."""
 
+    def event_items(self, records: Optional[list] = None) -> list:
+        """The chosen records (or `records`) as items of an event (core/events.LinkItem)."""
+
+    def image_event_items(self) -> list:
+        """The image shown as an item of an event ([] for none)."""
+
+    def reference_targets(self, type_: str, records: Optional[list] = None) -> list:
+        """The chosen records, or their things, to link infos to (core/reference_info.LinkTarget)."""
+
     def selected_records(self) -> list:
         """The living records of the rows chosen in its list (a thing's row: all its records), each once (ダッシュボードの「MIKAGE と連動」)."""
 
@@ -99,6 +108,9 @@ class CatalogPort(Protocol):
     """画像カタログ (ui/catalog_dock.py)."""
 
     def choose_folder(self, mapping) -> Optional[str]: ...
+
+    def event_items(self, records: Any = None) -> list:
+        """The chosen images as items of an event (core/events.LinkItem)."""
 
     def choose_images(self, record, files: list, more: bool) -> Optional[list]: ...
 
@@ -190,6 +202,9 @@ class RequestsPort(Protocol):
 
     def selected(self) -> list: ...
 
+    def event_items(self) -> list:
+        """The chosen requests as items of an event (core/events.LinkItem)."""
+
     def from_plan(self, ops: list, sats: list, targets: list, fill: Optional[dict] = None) -> Any:
         """Its form opened with 臨時 requests of the imaging plan's opportunities (「臨時依頼を作成」); `fill`: fields set on each."""
 
@@ -246,6 +261,12 @@ class EventsPort(Protocol):
     def offer(self, anchor, items: Callable[[], Sequence]) -> Any:
         """「イベントに追加」's menu under `anchor` for the items (images, records, requests)."""
 
+    def with_open_events(self, then: Callable[[list], Any]) -> None:
+        """`then` with the events 対応中, the one chosen in the dock first (read first when not read; [] when they cannot be)."""
+
+    def references_changed(self, event_ids: Sequence[str]) -> None:
+        """Infos linked to these events (or taken off) in 参考情報: its tab 「参考情報」 read again."""
+
     def show_event(self, event_id: str) -> None:
         """An event chosen in the dock (read first when not listed), the dock in front (組織's linked items)."""
 
@@ -289,6 +310,12 @@ class BuildingsPort(Protocol):
 
     def building_at(self, lon: float, lat: float) -> None:
         """The building holding a point chosen in the dock."""
+
+    def event_items(self) -> list:
+        """The chosen building as an item of an event (core/events.LinkItem), [] for none."""
+
+    def links_changed(self, building_ids: Sequence[str]) -> None:
+        """These buildings linked elsewhere (an event, an info): what is shown under the list read again."""
 
     def show_change(self, change_id: str, building_id: str = "") -> None:
         """The building of a change (TBL_BUILDING_CHANGE's CHANGE_ID: 通報's row of a building) shown and chosen."""

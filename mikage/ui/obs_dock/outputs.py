@@ -5,12 +5,13 @@ the windows opened from the dock (alerts, export, import, handover, events, repo
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any, Callable, Optional
 
 from qgis.core import QgsProject
 from qgis.PyQt.QtWidgets import QFileDialog
 
-from ...core import classification
+from ...core import classification, time_display
 from ...core.obs.api import csv_file_name, observations_csv, now_ms, Observation, observation_layers, nest
 from ...qgis_io.closing import delete_later
 from ...qgis_io.obs_layers import observation_memory_layer
@@ -209,6 +210,15 @@ class OutputsPart(Part):
             self.parts_board = PartsBoardDialog(self.dock, self.dock)
         self.parts_board.show_again()
         return self.parts_board
+
+    def first_day(self) -> date:
+        """
+        The day 書き出し・報告書's period starts at: the open image's (its records are the ones just made, however old the
+        image; from today they would be none), today with no image, its time not known or later than now.
+        """
+        image = self.dock.book.current if self.dock.book is not None else None
+        taken = time_display.wall_clock(image.time) if image is not None and image.time is not None else None
+        return min(taken.date(), time_display.today()) if taken is not None else time_display.today()
 
     def open_export(self):
         """Opens 「観測記録の書き出し」 (one kept while the dock lives; not modal, so the map can be drawn on)."""

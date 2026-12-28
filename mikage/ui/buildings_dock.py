@@ -48,7 +48,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsProject, QgsRectangle, QgsWkbTypes
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand
@@ -1394,15 +1394,28 @@ class BuildingsDock(PluginDock):
         port = self.events_port() if self.events_port else None
         if b is None or port is None:
             return None
-        s = self.settings
 
         def items() -> list:
             # Read again once added (the detail's 「イベント」).
             self.changes.pop(b.id, None)
             QTimer.singleShot(1500, lambda: None if sip.isdeleted(self) else self._read_details(b))
-            return [ev.LinkItem("building", b.id, self._what(b), source=s.ledger.url if s is not None else "")]
+            return self.event_items(b)
 
         return port.offer(self.buttons["event"], items)
+
+    def event_items(self, building: Optional[bl.LedgerBuilding] = None) -> list:
+        """The chosen building (or `building`) as an item of an event, [] for none."""
+        b = building or self.chosen()
+        s = self.settings
+        return [ev.LinkItem("building", b.id, self._what(b), source=s.ledger.url if s is not None else "")] if b is not None else []
+
+    def links_changed(self, building_ids: Sequence[str]) -> None:
+        """These buildings linked from イベント or 参考情報: the chosen one's detail read again."""
+        for i in building_ids:
+            self.changes.pop(i, None)
+        b = self.chosen()
+        if b is not None and b.id in building_ids:
+            self._read_details(b)
 
     def link_reference(self):
         """「参考情報に紐付け…」: infos chosen (or a new one) linked to the chosen building."""

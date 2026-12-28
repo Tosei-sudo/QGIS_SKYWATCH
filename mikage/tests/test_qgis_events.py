@@ -13,7 +13,7 @@ from qgis.core import QgsProject, QgsRectangle, QgsSettings  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication, QMenu  # noqa: E402
 
 from mikage.core.esri import EsriClient, EsriError  # noqa: E402
-from mikage.core.events import CLOSED, LinkItem, new_event  # noqa: E402
+from mikage.core.events import CLOSED, TYPES, LinkItem, new_event  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
@@ -207,6 +207,47 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
     dock.delete(confirm=False)
     assert wait_for(lambda: dock.task is None and dock.events is not None and len(dock.events) == 1)
     assert links.rows == []
+
+
+def test_items_chosen_in_the_other_docks_are_added_from_here(plugin):
+    """The event's items had no button to add one: only the other docks' 「イベントに追加」 (ありえない操作の検証 2026-12-28)."""
+    p, iface, events, links, tmp_path = plugin
+    dock = p.api.events
+    dock.show()
+    assert wait_for(lambda: dock.events == [] and dock.task is None)
+    button = dock.buttons["ref_link"]
+    dock.tabs.setCurrentIndex(0)
+    assert button.isVisibleTo(dock) and button.text() == "紐付け…" and not button.isEnabled()
+    quake = new_event("〇〇沖地震")
+    saved(dock, quake)
+    assert wait_for(lambda: button.isEnabled())
+    catalog = p.api.image_catalog
+    catalog.show()
+    catalog.area_box.setCurrentIndex(catalog.area_box.findData("none"))
+    catalog.acquired_from.clear()
+    catalog.acquired_to.clear()
+    catalog.search()
+    assert wait_for(lambda: catalog.model.rowCount() == 2)
+    # Nothing chosen: said how; then the images chosen.
+    button.click()
+    assert [(a.text(), a.isEnabled()) for a in dock._menu.actions()] == [
+        ("画像カタログで選んだ画像なし（画像カタログの一覧で選択）", False), ("観測記録の画像なし（「観測記録」で画像を選択）", False)]
+    dock._menu.close()
+    catalog.table.selectAll()
+    button.click()
+    assert dock._menu.actions()[0].text() == "画像カタログで選んだ画像（2 件）"
+    dock._menu.actions()[0].trigger()
+    dock._menu.close()
+    assert wait_for(lambda: len(links.rows) == 2 and dock.task is None and dock.item_tables["image"].rowCount() == 2)
+    assert dock.chosen().id == quake.id
+    # Each tab has its own: a record, a request.
+    dock.tabs.setCurrentIndex(TYPES.index("observation"))
+    assert [c.what for c in dock.link_choices("observation")] == ["観測記録で選んだ記録"]
+    assert button.isEnabled() and "観測記録" in button.toolTip()
+    # An event 終了 takes none (as 「イベントに追加」 of the other docks): the button says so.
+    dock.toggle_status()
+    assert wait_for(lambda: dock.chosen() is not None and dock.chosen().status == CLOSED and dock.task is None and not dock._tasks)
+    assert not button.isEnabled() and "再開" in button.toolTip()
 
 
 def test_a_new_event_before_anything_is_on_the_map_has_no_area(plugin):
