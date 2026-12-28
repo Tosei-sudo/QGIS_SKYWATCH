@@ -15,9 +15,18 @@ QGIS draws a layer in the map's own CRS over the view and nothing else. So while
 renderers are made, each with a copy of its layer's pipe, in the main thread as it starts) such a layer is said to be in
 the map's CRS and to reach over the view, with a projector of MIKAGE's in its pipe that carries the pixels over from the
 layer's real one (`ShownProjector`); right after, the layer is as it was. Only a layer that would be drawn over more than
-TOO_MUCH times the view is drawn so. A canvas gives no signal before it prepares a drawing; the timer it does so by is
+TOO_MUCH times the view is drawn so, and one in degrees (below). A canvas gives no signal before it prepares a drawing; the timer it does so by is
 watched instead (`LayerReach`). The map services whose requests a drawing called off may leave without an answer are given
 their projector (calm_cancel.CalmProjector) in the same moment.
+
+A layer in degrees on a map in metres (a WGS 84 service on a UTM map) is asked for as a WGS 84 map of the same place asks:
+pixels as fine, and no more of them (`InDegrees`). QGIS's projector picks a fineness of its own, in steps by the place, the
+map's scale and its size: 0.72 to 1.13 times the map's pixels along the meridian, where a WGS 84 map has 1 / cos(latitude).
+An ArcGIS server takes the scale from the fineness alone (whatever the latitude: measured on Esri's sample server), and
+shows and hides the kinds of a map service by it. So kinds shown on the WGS 84 map were gone on the UTM one, and from some
+latitude on only: around 1 : 1,000,000, 1,900 pixels wide, the scale asked for falls from 1.02 to 0.94 times the map's at
+40° north (tsudo, 2026-12-28 「32652のとき、北緯40以上ぐらいが消えてる」). The pictures QGIS asks for also widen with
+1 / cos(latitude), past what a server gives at once.
 """
 from __future__ import annotations
 
@@ -32,6 +41,7 @@ from qgis.core import (
 )
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
+from qgis.PyQt.QtGui import QImage
 
 from .calm_cancel import CalmProjector, ear, heard_here, keep, may_be_lost
 from .closing import delete_later
@@ -43,6 +53,9 @@ PROVIDERS = {"arcgismapserver", "wms"}
 #: A layer QGIS would draw over more than this many times the view is drawn over the view alone (at the scales people work
 #: at, 1.1 on its own UTM zone, 1.3 at most).
 TOO_MUCH = 1.5
+#: Pixels a side, at most, of the pictures a layer in degrees is asked for (QGIS's pieces of a map are 2000; servers give
+#: 2048 at least).
+PIECE = 2048
 #: Points across a piece looked at to see whether it crosses the 180th meridian (a side per this many).
 STEPS = 8
 #: Projections whose x is a multiple of the longitude.
@@ -110,6 +123,24 @@ def _half_round(crs: QgsCoordinateReferenceSystem) -> float:
         return 0.0
 
 
+def degrees_a_pixel(settings: QgsMapSettings, crs: QgsCoordinateReferenceSystem) -> float:
+    """
+    How many degrees a pixel of a map in `crs` (geographic) is, which shows as much of the place in the middle of
+    `settings`' map in as many pixels; 0 when that place is nowhere on earth.
+    """
+    back = QgsCoordinateTransform(settings.destinationCrs(), crs, settings.transformContext())
+    middle, pixels = settings.visibleExtent().center(), 16
+    step = settings.mapUnitsPerPixel() / settings.devicePixelRatio() * pixels
+    try:
+        here = back.transform(middle)
+        beside = [back.transform(QgsPointXY(middle.x() + step, middle.y())), back.transform(QgsPointXY(middle.x(), middle.y() + step))]
+    except QgsCsException:
+        return 0.0
+    # (The 180th meridian may lie between two of them.)
+    size = max(math.hypot((p.x() - here.x() + 180) % 360 - 180, p.y() - here.y()) for p in beside) / pixels
+    return size if math.isfinite(size) else 0.0
+
+
 def _turned(crs: QgsCoordinateReferenceSystem) -> QgsCoordinateReferenceSystem:
     """The CRS with its x counted from the 180th meridian (one from Greenwich, x of which is the longitude's multiple)."""
     words = [w for w in crs.toProj().split() if not w.startswith(("+pm=", "+lon_0="))]
@@ -117,22 +148,16 @@ def _turned(crs: QgsCoordinateReferenceSystem) -> QgsCoordinateReferenceSystem:
     return QgsCoordinateReferenceSystem.fromProj(" ".join(words))
 
 
-class OtherSide(QgsRasterDataProvider):
+class _Source(QgsRasterDataProvider):
     """
-    A layer's pixels with x counted from the 180th meridian (`_turned`): what lies west of it and what lies east of it
-    read each from its own end of the layer, and put side by side. Carried over from the layer's own CRS, a piece of the
-    map across the meridian is read from one end of the earth to the other instead. (A data provider, because QGIS's
-    projector reads nothing of anything that does not say how far it reaches.)
+    A layer's pixels given to QGIS's projector in another way. (A data provider, because the projector reads nothing of
+    anything that does not say how far it reaches.)
     """
 
-    def __init__(self, source: QgsRasterInterface, half: float, reach: QgsRectangle):
+    def __init__(self, source: QgsRasterInterface, reach: QgsRectangle):
         super().__init__()
         self.source = source
-        self.half = half
         self.reach = reach
-
-    def clone(self):
-        return OtherSide(self.source, self.half, self.reach)
 
     def name(self) -> str:
         return "mikage"
@@ -158,6 +183,76 @@ class OtherSide(QgsRasterDataProvider):
     def sourceDataType(self, band_no: int):
         return self.source.dataType(band_no)
 
+    @staticmethod
+    def _patched(width: int, height: int, parts) -> np.ndarray:
+        """Pictures side by side in one of `width` × `height`: (first column, first row, columns, rows, block) each."""
+        out = np.zeros((height, width), np.uint32)  # (colour pictures: PROVIDERS' only kind)
+        for left, top, wide, high, block in parts:
+            if block is not None and not block.isEmpty():
+                out[top:top + high, left:left + wide] = np.frombuffer(bytes(block.data()), np.uint32).reshape(high, wide)
+        return out
+
+
+def _pieces(size: int) -> list[tuple[int, int]]:
+    """`size` pixels in as few pieces of at most PIECE as can be, about as large each: (its first, how many)."""
+    count = -(-size // PIECE)
+    ends = [round(size * i / count) for i in range(count + 1)]
+    return [(first, last - first) for first, last in zip(ends, ends[1:])]
+
+
+class InDegrees(_Source):
+    """
+    The pixels of a layer in degrees, asked for as a map in degrees asks for them: `cell` degrees a pixel, whatever the
+    projector would have, at most PIECE a side at once; made as many as it wants after.
+    """
+
+    def __init__(self, source: QgsRasterInterface, reach: QgsRectangle, cell: float):
+        super().__init__(source, reach)
+        self.cell = cell
+
+    def clone(self):
+        return InDegrees(self.source, self.reach, self.cell)
+
+    def block(self, band_no, extent, width, height, feedback=None):
+        wide, high = (max(1, round(size / self.cell)) for size in (extent.width(), extent.height()))
+        across, down = extent.width() / wide, extent.height() / high
+        parts = []
+        for top, rows in _pieces(high):
+            for left, columns in _pieces(wide):
+                if feedback is not None and feedback.isCanceled():
+                    break
+                box = QgsRectangle(extent.xMinimum() + left * across, extent.yMaximum() - (top + rows) * down,
+                                   extent.xMinimum() + (left + columns) * across, extent.yMaximum() - top * down)
+                block = self.source.block(band_no, box, columns, rows, feedback)
+                if (columns, rows) == (width, height):
+                    return block
+                parts.append((left, top, columns, rows, block))
+        kind = self.dataType(band_no)
+        form = QImage.Format.Format_ARGB32_Premultiplied if kind == Qgis.DataType.ARGB32_Premultiplied else QImage.Format.Format_ARGB32
+        pixels = self._patched(wide, high, parts).tobytes()
+        if (wide, high) != (width, height):
+            image = QImage(pixels, wide, high, wide * 4, form).scaled(
+                width, height, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation).convertToFormat(form)
+            pixels = image.constBits().asstring(width * height * 4)
+        out = new_block(width, height, kind)
+        out.setData(pixels)
+        return out
+
+
+class OtherSide(_Source):
+    """
+    A layer's pixels with x counted from the 180th meridian (`_turned`): what lies west of it and what lies east of it
+    read each from its own end of the layer, and put side by side. Carried over from the layer's own CRS, a piece of the
+    map across the meridian is read from one end of the earth to the other instead.
+    """
+
+    def __init__(self, source: QgsRasterInterface, reach: QgsRectangle, half: float):
+        super().__init__(source, reach)
+        self.half = half
+
+    def clone(self):
+        return OtherSide(self.source, self.reach, self.half)
+
     def block(self, band_no, extent, width, height, feedback=None):
         west, size = extent.xMinimum(), extent.width() / width
         cut = min(max(round(-west / size), 0), width)
@@ -170,28 +265,27 @@ class OtherSide(QgsRasterDataProvider):
             block = self.source.block(band_no, box, last - first, height, feedback)
             if last - first == width:
                 return block
-            parts.append((first, last, block))
-        kind = self.dataType(band_no)
-        out = np.zeros((height, width), np.uint32)  # (a colour picture: PROVIDERS' only kind)
-        for first, last, block in parts:
-            if block is not None and not block.isEmpty():
-                out[:, first:last] = np.frombuffer(bytes(block.data()), np.uint32).reshape(height, last - first)
-        block = new_block(width, height, kind)
-        block.setData(out.tobytes())
-        return block
+            parts.append((first, 0, last - first, height, block))
+        out = new_block(width, height, self.dataType(band_no))
+        out.setData(self._patched(width, height, parts).tobytes())
+        return out
 
 
 class ShownProjector(QgsRasterProjector):
-    """The projector of a layer said to be in the map's CRS: carries its pixels over from its own."""
+    """
+    The projector of a layer said to be in the map's CRS: carries its pixels over from its own, one in degrees asked for
+    `cell` degrees a pixel (0: as QGIS's projector asks).
+    """
 
-    def __init__(self, crs: QgsCoordinateReferenceSystem, map_crs: QgsCoordinateReferenceSystem, context, calm: bool = False, mine=None):
+    def __init__(self, crs: QgsCoordinateReferenceSystem, map_crs: QgsCoordinateReferenceSystem, context, calm: bool = False,
+                 cell: float = 0.0, mine=None):
         super().__init__()
-        self.crs, self.map_crs, self.context, self.calm, self._ear = crs, map_crs, context, calm, mine
+        self.crs, self.map_crs, self.context, self.calm, self.cell, self._ear = crs, map_crs, context, calm, cell, mine
         self.half = _half_round(crs)
         self.turned = _turned(crs) if self.half else None
 
     def clone(self):
-        copy = ShownProjector(self.crs, self.map_crs, self.context, self.calm, ear() if self.calm else None)
+        copy = ShownProjector(self.crs, self.map_crs, self.context, self.calm, self.cell, ear() if self.calm else None)
         copy.setPrecision(self.precision())
         keep(copy)
         return copy
@@ -225,10 +319,13 @@ class ShownProjector(QgsRasterProjector):
     def _block(self, band_no, extent, width, height, feedback):
         source = self.input()
         try:
+            provider = source.sourceInput()
+            reach = provider.extent() if isinstance(provider, QgsRasterDataProvider) else None
+            if self.cell and reach is not None:
+                source = InDegrees(source, reach, self.cell)
             if self._across(extent):
-                provider = source.sourceInput()
-                whole = provider.extent() if isinstance(provider, QgsRasterDataProvider) else QgsRectangle(0, -math.inf, 0, math.inf)
-                other = OtherSide(source, self.half, QgsRectangle(-self.half, whole.yMinimum(), self.half, whole.yMaximum()))
+                low, high = (reach.yMinimum(), reach.yMaximum()) if reach is not None else (-math.inf, math.inf)
+                other = OtherSide(source, QgsRectangle(-self.half, low, self.half, high), self.half)
                 return self._carried(other, self.turned, band_no, extent, width, height, feedback)
         except Exception as error:  # noqa: BLE001 (read from one end of the earth to the other)
             _tell(error)
@@ -282,8 +379,8 @@ def _say(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, projector: Qg
 
 def prepare(settings: QgsMapSettings) -> list:
     """
-    The layers QGIS would draw far beyond the view made to be drawn over the view alone, and those of calm_cancel.py asked
-    for in its way: [(layer, its own CRS, its own extent)].
+    The layers QGIS would draw far beyond the view, and those in degrees on a map in metres, made to be drawn over the view
+    alone; those of calm_cancel.py asked for in its way: [(layer, its own CRS, its own extent)].
     """
     changed: list = []
     try:
@@ -298,8 +395,10 @@ def prepare(settings: QgsMapSettings) -> list:
             if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.providerType() not in PROVIDERS:
                 continue
             own, reach, calm = QgsCoordinateReferenceSystem(layer.crs()), QgsRectangle(layer.extent()), may_be_lost(layer)
-            if own.isValid() and own != crs and times(settings, layer) > TOO_MUCH:
-                projector, said = ShownProjector(own, crs, settings.transformContext(), calm), crs
+            much = times(settings, layer) if own.isValid() and own != crs else 0.0
+            cell = degrees_a_pixel(settings, own) if much and own.isGeographic() and not crs.isGeographic() else 0.0
+            if much > TOO_MUCH or cell:
+                projector, said = ShownProjector(own, crs, settings.transformContext(), calm, cell), crs
             elif calm:
                 projector, said = CalmProjector(), own
             else:
