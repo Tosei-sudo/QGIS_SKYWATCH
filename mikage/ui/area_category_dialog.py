@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Optional
 
 from qgis.gui import QgsColorButton
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
@@ -260,6 +261,15 @@ class AreaCategoryDialog(QDialog):
         self.status.setText(self.tr("保存に失敗: {m}").format(m=message))
         self._update_buttons()
 
+    def _failed_in(self, form: AreaCategoryForm):
+        """Not saved: the form shown again as it was typed, with why (what was typed went with it)."""
+        def failed(message: str) -> None:
+            self._failed(message)
+            if self.isVisible() and not sip.isdeleted(form):
+                form.problem.setText(self.status.text())
+                form.open()
+        return failed
+
     def add(self) -> Optional[AreaCategoryForm]:
         if not self.ready() or self.busy:
             return None
@@ -273,7 +283,7 @@ class AreaCategoryDialog(QDialog):
             c.order = float(int(max(siblings, default=0.0)) + 1)
             self.busy = True
             self.book.save_category(c, None, lambda saved, _n: self._done(self.tr("「{name}」を作成").format(name=saved.name))(),
-                                    self._failed)
+                                    self._failed_in(form))
             self._update_buttons()
 
         form.accepted.connect(save)
@@ -297,7 +307,7 @@ class AreaCategoryDialog(QDialog):
                     what += self.tr("（{uses}の ID も変更）").format(uses=uses_text(moved))
                 self._done(what)()
 
-            self.book.save_category(form.category(), before, done, self._failed)
+            self.book.save_category(form.category(), before, done, self._failed_in(form))
             self._update_buttons()
 
         form.accepted.connect(save)

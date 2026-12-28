@@ -75,6 +75,22 @@ def test_the_cards_name_my_points_and_areas_first(interests):
     assert not [u for u, _ in fake.asked[asked:] if u.startswith((POINTS, AREAS))]
 
 
+def test_a_new_one_started_lets_go_of_the_one_chosen(interests):
+    """A name typed for the new one before its place was given renamed the one chosen (2026-12-28)."""
+    p, iface, points, areas, _fake = interests
+    dock = p.api.interests
+    dock.show()
+    assert wait_for(lambda: dock.table.rowCount() == 2)
+    for key, tool in (("point", dock.point_tool), ("area", dock.draw_tool)):
+        dock.choose("p1")
+        assert dock.draft is not None and dock.form.isVisible()
+        dock.buttons[key].setChecked(True)
+        assert dock.draft is None and not dock.form.isVisible() and not dock.chosen()
+        assert dock.buttons[key].isChecked() and iface.canvas.mapTool() is tool
+        dock.buttons[key].setChecked(False)
+        assert iface.canvas.mapTool() is not tool
+
+
 def test_a_click_on_a_blank_map_is_no_point(interests, monkeypatch):
     """A new project with no layer: a pixel is a degree, and the top left was 「南緯 20 度・東経 138 度」."""
     p, iface, points, areas, _fake = interests

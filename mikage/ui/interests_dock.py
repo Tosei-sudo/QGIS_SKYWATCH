@@ -555,9 +555,9 @@ class InterestsDock(PluginDock):
         self._tool_for = which
         for key, button in (("point", self.buttons["point"]), ("area", self.buttons["area"]), ("reshape", self.reshape_button),
                             ("add", self.add_part_button), ("remove", self.remove_part_button)):
-            if key != which and button.isChecked():
+            if button.isChecked() != (key == which):
                 button.blockSignals(True)
-                button.setChecked(False)
+                button.setChecked(key == which)
                 button.blockSignals(False)
         if which is None:
             for tool in (self.point_tool, self.draw_tool):
@@ -583,10 +583,17 @@ class InterestsDock(PluginDock):
         self.say(text)
 
     def _point_mode(self, on: bool) -> None:
-        self._use_tool("point" if on else None)
+        self._new_mode("point", on)
 
     def _area_mode(self, on: bool) -> None:
-        self._use_tool("area" if on else None)
+        self._new_mode("area", on)
+
+    def _new_mode(self, which: str, on: bool) -> None:
+        if on and self.draft is not None and self.draft.oid is not None and not self._changed():
+            # The item chosen out of the form: a name typed for the new one before its place was given renamed the one chosen.
+            self.table.clearSelection()
+            self._clear_form()
+        self._use_tool(which if on else None)
 
     def _reshape_mode(self, on: bool) -> None:
         self._use_tool("reshape" if on and self.draft is not None else None)

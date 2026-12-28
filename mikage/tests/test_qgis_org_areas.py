@@ -113,6 +113,25 @@ def test_the_list_by_category_parent_and_use(org):
     assert QgsSettings().value(qsettings.key(TAB_KEY), 0, type=int) == 1
 
 
+def test_a_new_area_started_lets_go_of_the_one_chosen(org):
+    """「新しい地域」 with an area chosen: a name typed before the shape was drawn renamed the chosen one for everyone (2026-12-28)."""
+    p, iface, places, _c, _fake = org
+    dock, panel = panel_of(p)
+    panel.choose("NA-000101")
+    assert panel.draft.oid is not None and panel.form.isVisibleTo(panel)
+    panel.buttons["new"].setChecked(True)
+    assert panel.draft is None and not panel.form.isVisibleTo(panel) and not panel.chosen()
+    assert panel.buttons["new"].isChecked() and iface.canvas.mapTool() is panel.draw_tool and "頂点をクリック" in panel.status.text()
+    panel._drawn([[139.70, 35.60], [139.75, 35.60], [139.75, 35.65]])
+    assert panel.draft.oid is None and panel.form.title() == "新しい共有の関心地域" and not panel.buttons["new"].isChecked()
+    # What was typed over the one chosen and not saved is not thrown away by the button.
+    panel.choose("NA-000101")
+    panel.name.setText("横須賀港（東）")
+    panel._form_edited()
+    panel.buttons["new"].setChecked(True)
+    assert panel.draft.name == "横須賀港（東）" and iface.canvas.mapTool() is panel.draw_tool
+
+
 def test_everyone_adds_and_edits_areas_and_numbers_them(org):
     p, iface, places, _c, _fake = org
     dock, panel = panel_of(p)
@@ -424,7 +443,7 @@ def test_on_the_map(org):
 
 
 def test_the_categories_dialog(org, monkeypatch):
-    p, _iface, places, categories, _fake = org
+    p, _iface, places, categories, fake = org
     dock, panel = panel_of(p)
     panel.open_categories()
     d = panel.dialog
@@ -447,6 +466,16 @@ def test_the_categories_dialog(org, monkeypatch):
     assert form.renamed.text() == "保存すると、このカテゴリーの地域（1 件）・建物・下のカテゴリーの ID も「NAVAL」に変更"
     form._accept()
     assert wait_for(lambda: not d.busy and places.rows[2]["attributes"]["CATEGORY_ID"] == "NAVAL")
+    # Not saved: the form is back as it was typed, with why (what was typed went with it).
+    d.tree.clearSelection()
+    d.tree.topLevelItem(0).setSelected(True)
+    form = d.edit()
+    form.note.setText("岸壁の写真は別の棚")
+    fake.fail_next = {"error": {"code": 500, "message": "書き込み不可"}}
+    form._accept()
+    assert wait_for(lambda: not d.busy) and form.isVisible() and "保存に失敗" in form.problem.text()
+    form._accept()
+    assert wait_for(lambda: not d.busy and categories.rows[0]["attributes"]["NOTE"] == "岸壁の写真は別の棚") and not form.isVisible()
     # In use: not deleted.
     d.tree.clearSelection()
     d.tree.topLevelItem(0).setSelected(True)
@@ -464,7 +493,7 @@ def test_the_categories_dialog(org, monkeypatch):
     form.note.setText("メモ")
     form._accept()
     reading = panel.book.load
-    monkeypatch.setattr(panel.book, "load", lambda then=None: (setattr(_fake, "fail_next", {"error": {"code": 500, "message": "busy"}}), reading(then)))
+    monkeypatch.setattr(panel.book, "load", lambda then=None: (setattr(fake, "fail_next", {"error": {"code": 500, "message": "busy"}}), reading(then)))
     assert wait_for(lambda: not d.busy and not panel.book.loading) and panel.book.failure
     assert categories.rows[0]["attributes"]["NOTE"] == "メモ"
     assert AreaCategory  # (imported for the reader)
