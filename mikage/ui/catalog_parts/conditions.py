@@ -213,6 +213,8 @@ class ConditionsPart:
         self.more.set_summary("・".join(parts))
 
     def extent(self) -> Optional[list[float]]:
-        """The map's extent in WGS 84 ([xmin, ymin, xmax, ymax])."""
+        """The map's extent in WGS 84 ([xmin, ymin, xmax, ymax]); None when it shows nothing yet (QGIS just started, no layer)."""
         box = view_box(self.canvas)
+        if box.isNull():
+            return None
         return [box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()]

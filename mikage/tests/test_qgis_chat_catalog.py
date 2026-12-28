@@ -12,6 +12,8 @@ import pytest
 
 pytest.importorskip("qgis.core")
 
+from qgis.core import QgsRectangle  # noqa: E402
+
 from mikage.features.chat import Chat  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
@@ -50,6 +52,8 @@ def _ready(p, fake, tmp_path):
                    ring(139.6, 35.2, 139.8, 35.4))
     chat, _loaded = _setup(p, tmp_path, [])
     dock = p.docks["SatObsImageCatalog"]
+    # Searched over the map's view: a map with something on it.
+    p.iface.mapCanvas().setExtent(QgsRectangle(139, 35, 141, 36))
     feature = p.feature(Chat)
     assert wait_for(lambda: dock.sensor_values() == ["OPT 1", "OTHER", "RADAR 1", "RADAR 2"])
     feature.satellites()

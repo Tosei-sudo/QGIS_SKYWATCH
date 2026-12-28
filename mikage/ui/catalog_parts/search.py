@@ -57,6 +57,9 @@ class SearchPart:
             self._search_area_list(entry, search)
             return
         box = self.area()
+        if self.area_box.currentData() == "extent" and box is None:
+            refuse(self.tr("地図に表示中のものなし（「範囲」を「指定なし」にすると検索可能）"))
+            return
         if self.area_box.currentData() == "drawn" and box is None:
             refuse(self.tr("範囲が未作成。「範囲を描く」で地図に描画"))
             return
@@ -85,6 +88,10 @@ class SearchPart:
         read, `done([(catalog, records newest first, how many match or None, "" or why not), …])` in their order.
         """
         box = self.corners_area(corners) if corners else self.view_area()
+        if box is None:
+            why = self.tr("地図に表示中のものなし（文に場所を書くか、画像かレイヤーを開くと検索可能）")
+            done(self._merged_versions([(catalog, [], None, why) for catalog in catalogs]))
+            return
         search = CatalogSearch(acquired_from=start, acquired_to=end)
         client = self.context.esri()
         token = None

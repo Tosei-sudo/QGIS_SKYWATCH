@@ -462,6 +462,16 @@ def test_the_polygon_shows_while_it_is_drawn(plugin):
     assert len(drawn) == 1 and len(drawn[0]) == 3 and other.points == [] and not other.corners.isVisible()
     other.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 300, 300))
     assert len(other.points) == 1
+    # Closed with too few corners, or a corner off the earth the map shows: dropped, and why (2026-12-28: without a word).
+    said = []
+    other.messageEmitted.connect(lambda text, _level: said.append(text))
+    other.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 300, 300, Qt.MouseButton.RightButton))
+    assert other.points == [] and said == ["範囲は 3 点以上で確定（クリックで頂点を 1 つずつ追加）"]
+    canvas.setExtent(QgsRectangle(-900, -600, 900, 600))
+    other.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 1, 1))
+    assert other.points == [] and len(said) == 2 and "位置の読み込み不可の場所" in said[1]
+    other.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 1, 1, Qt.MouseButton.RightButton))
+    assert len(said) == 2 and len(drawn) == 1
     canvas.unsetMapTool(other)
     other.remove()
 
@@ -716,6 +726,27 @@ def test_days_and_angles_typed_in_other_ways_are_read_or_stop_the_search(plugin)
     dock.more.set_open(False)
     dock.acquired_from.clear()
     dock.acquired_to.clear()
+
+
+def test_a_search_before_anything_is_on_the_map_says_so(plugin):
+    # QGIS just started, no layer: the view of the map was asked for as 1.8e308 wide, and 0 images came (2026-12-28).
+    p, iface, folder, fake, _ = plugin
+    dock = p.api.image_catalog
+    assert iface.canvas.extent().isNull() and dock.area_box.currentData() == "extent"
+    fake.asked.clear()
+    for turned in (0, 30):
+        iface.canvas.setRotation(turned)
+        dock.status.clear()
+        dock.search()
+        assert dock.status.text() == "地図に表示中のものなし（「範囲」を「指定なし」にすると検索可能）" and not fake.asked
+    iface.canvas.setRotation(0)
+    # ミカゲと話す's: the same, its own way out.
+    got = []
+    dock.search_every("", "", None, dock.catalogs(), lambda catalog, values: [], got.append)
+    assert [(r[1], r[2], r[3]) for r in got[0]] == [([], None, "地図に表示中のものなし（文に場所を書くか、画像かレイヤーを開くと検索可能）")]
+    dock.area_box.setCurrentIndex(dock.area_box.findData("none"))
+    dock.search()
+    assert wait_for(lambda: len(dock.records) == 3)
 
 
 def test_the_period_takes_times_to_the_minute(plugin):
