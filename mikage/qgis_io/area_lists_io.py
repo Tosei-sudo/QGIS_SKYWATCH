@@ -177,8 +177,8 @@ class AreaListBook(QObject):
         self.changed.emit()
 
     def save(self, lst: AreaIdList, done: Optional[Callable[[AreaIdList], None]] = None,
-             failed: Optional[Callable[[str], None]] = None) -> None:
-        """Saves a list's row (a new one with its 管理番号)."""
+             failed: Optional[Callable[[str], None]] = None, original: Optional[AreaIdList] = None) -> None:
+        """Saves a list's row (a new one with its 管理番号); with `original` (as it was read) only what was changed."""
         sources = self.sources
         if sources is None:
             if failed:
@@ -191,11 +191,11 @@ class AreaListBook(QObject):
             if done:
                 done(saved)
 
-        self._start("管理番号リストの保存", lambda _task: save_list(client, sources, lst, None), finished, failed or (lambda _m: None))
+        self._start("管理番号リストの保存", lambda _task: save_list(client, sources, lst, None, original), finished, failed or (lambda _m: None))
 
     def save_ids(self, lst: AreaIdList, ids: Sequence[str], done: Optional[Callable[[AreaIdList], None]] = None,
                  failed: Optional[Callable[[str], None]] = None) -> None:
-        """Saves a list's 管理番号 (in that order)."""
+        """Saves a list's 管理番号 (`lst`'s made `ids`, in that order); what another PC changed of them since stays."""
         sources = self.sources
         if sources is None:
             return
@@ -206,7 +206,7 @@ class AreaListBook(QObject):
             if done:
                 done(saved)
 
-        self._start("管理番号リストの保存", lambda _task: save_ids(client, sources, lst, ids, None), finished, failed or (lambda _m: None))
+        self._start("管理番号リストの保存", lambda _task: save_ids(client, sources, lst, ids, None, was=lst.ids), finished, failed or (lambda _m: None))
 
     def delete(self, lst: AreaIdList, done: Optional[Callable[[], None]] = None, failed: Optional[Callable[[str], None]] = None) -> None:
         sources = self.sources

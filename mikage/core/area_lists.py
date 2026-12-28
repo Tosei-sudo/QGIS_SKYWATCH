@@ -332,10 +332,20 @@ def _result(results: list, what: str) -> dict:
     return r
 
 
-def save_list(client: EsriClient, sources: ListSources, lst: AreaIdList, token: Optional[str] = None) -> AreaIdList:
+def _row_now(client: EsriClient, source: EsriSource, lst: AreaIdList, token: Optional[str]) -> dict[str, Any]:
+    """The list's row as it is now; EsriError when another PC deleted it."""
+    row = client.find(source.url, source.fields["id"], [lst.id], token).get(lst.id)
+    if row is None:
+        raise EsriError(f"リスト「{lst.name}」は別の PC で削除済み", code="E305")
+    return row
+
+
+def save_list(client: EsriClient, sources: ListSources, lst: AreaIdList, token: Optional[str] = None,
+              original: Optional[AreaIdList] = None) -> AreaIdList:
     """
     The list's row added (no oid yet: its 管理番号 too) or changed (name, 公開範囲, note; its 管理番号 with
-    `save_ids`); the list as saved.
+    `save_ids`); the list as saved. With `original` (as it was read into the form) only what differs from it is
+    written: what someone else changed of it since stays (its 公開範囲 went back when another person changed its メモ).
     """
     source = sources.lists
     info = client.layer(source.url, token, refresh=True)
@@ -352,25 +362,59 @@ def save_list(client: EsriClient, sources: ListSources, lst: AreaIdList, token: 
         if lst.ids:
             saved = save_ids(client, sources, saved, lst.ids, token)
         return saved
+    if original is not None:
+        # (As they would be written, whatever their lengths: `original`'s are the table's own.)
+        was = _attributes(original, source, info.field_types, {})
+        attributes = {k: v for k, v in attributes.items() if was.get(k) != v}
+        now = list_of({**_row_now(client, source, lst, token), **attributes}, source.fields, info.object_id_field)
+        lst = replace(now, oid=lst.oid, ids=lst.ids) if now is not None else lst
+        if not attributes:
+            return lst
     attributes[info.object_id_field] = lst.oid
     _result(client.apply_edits(source.url, updates=[{"attributes": attributes}], token=token).update_results,
             "更新（別の PC で削除済みか）")
     return replace(lst, updated_at=edit_stamp.now_ms(), updated_by=edit_stamp.user_name())
 
 
-def save_ids(client: EsriClient, sources: ListSources, lst: AreaIdList, ids: Sequence[str], token: Optional[str] = None) -> AreaIdList:
+def merged_ids(was: Sequence[str], wanted: Sequence[str], now: Sequence[str]) -> list[str]:
+    """
+    A list's 管理番号 `was` (as read here) made `wanted`, on what they are `now` (another PC may have changed them
+    since): only what was added, taken out or moved here is done to them. An order changed on both sides: this one's.
+    """
+    def keys(ids: Iterable[str]) -> list[str]:
+        return [i.casefold() for i in ids]
+
+    if keys(now) == keys(was):
+        return list(wanted)
+    old, new, there = set(keys(was)), set(keys(wanted)), set(keys(now))
+    moved = [k for k in keys(wanted) if k in old] != [k for k in keys(was) if k in new]
+    first = [i for i in wanted if i.casefold() in old] if moved else list(now)
+    out = [i for i in first if i.casefold() in there and not (i.casefold() in old and i.casefold() not in new)]
+    for i in [i for i in now if i.casefold() not in old] + [i for i in wanted if i.casefold() not in old]:
+        if i.casefold() not in keys(out):
+            out.append(i)
+    return out
+
+
+def save_ids(client: EsriClient, sources: ListSources, lst: AreaIdList, ids: Sequence[str], token: Optional[str] = None,
+             was: Optional[Sequence[str]] = None) -> AreaIdList:
     """
     The list's 管理番号 made `ids` (in that order): the rows read again first (another PC may have changed them),
-    those no longer listed deleted, the new ones added, the order written where it moved. The list as saved.
+    those no longer listed deleted, the new ones added, the order written where it moved. The list as saved. With
+    `was` (its 管理番号 as `ids` were made from) what another PC added or took out since stays so (merged_ids).
     """
     wanted = parse_ids("\n".join(ids))
-    if len(wanted) > MOST_ITEMS:
-        raise EsriError(f"管理番号は 1 つのリストに {MOST_ITEMS} 件まで", code="E301")
     source = sources.items
+    if was is not None:
+        _row_now(client, sources.lists, lst, token)
     info = client.layer(source.url, token, refresh=True)
     _need(info.field_types, source, NEEDED_ITEM, "管理番号リストの中身の表")
     f, types, lengths = source.fields, info.field_types, info.field_lengths
     rows = _in_order(_items(client, sources, [lst.id], token))
+    if was is not None:
+        wanted = merged_ids(was, wanted, _ids_of(rows))
+    if len(wanted) > MOST_ITEMS:
+        raise EsriError(f"管理番号は 1 つのリストに {MOST_ITEMS} 件まで", code="E301")
     position = {w.casefold(): n for n, w in enumerate(wanted, start=1)}
     kept: dict[str, _Item] = {}
     deletes: list[int] = []
