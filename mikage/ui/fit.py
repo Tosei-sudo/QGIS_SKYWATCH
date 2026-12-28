@@ -8,9 +8,11 @@ scripts/help_shots/check_layout.py in a real QGIS).
   window manager can't keep), so the window opens, or is dragged, lower or
   narrower than its rows and draws them over one another. The window here
   keeps the size its rows need at its width (at most the screen's height).
+  Its date boxes take a date typed or pasted whole as written (date_keys.py).
 * `VerticalScroll`: a scroll area that scrolls up and down only, as wide as
   what is in it (a QScrollArea without a horizontal scroll bar cuts off the
-  right of what is wider than it instead).
+  right of what is wider than it instead). The wheel scrolls it and does not
+  change the choices in it that were not clicked (wheel_guard.py).
 * `close_hidden_rows(form)`: Qt 5's QFormLayout keeps the spacing of a row
   whose widgets are hidden (6 px a row; QFormLayout.setRowVisible came in
   Qt 6.4), so a form with rows shown only sometimes had blank strips: 42 px
@@ -23,6 +25,8 @@ from qgis.PyQt.QtCore import QEvent, QObject, QSize
 from qgis.PyQt.QtWidgets import QFormLayout, QLayout, QScrollArea, QStyle, QWidget
 
 from . import theme
+from .date_keys import DateKeys, guard_dates
+from .wheel_guard import WheelGuard, guard_wheel
 
 #: The most of the screen's height a window is made tall for its rows (the rest is the user's to drag).
 SCREEN_SHARE = 0.95
@@ -50,8 +54,11 @@ class _TextFit(QObject):
     def __init__(self, window: QWidget):
         super().__init__(window)
         self._busy = False
+        self._dates: DateKeys | None = None
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 (Qt's name)
+        if event.type() == QEvent.Type.Show:
+            self._dates = guard_dates(obj, self._dates)  # 日付を続けて打つ・貼る（date_keys.py）
         if not self._busy and event.type() in (QEvent.Type.Show, QEvent.Type.Resize, QEvent.Type.LayoutRequest):
             self._busy = True
             try:
@@ -158,6 +165,12 @@ class VerticalScroll(QScrollArea):
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._wheel: WheelGuard | None = None
+
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        super().showEvent(event)
+        # The wheel scrolls the form, not the choice under the pointer (as in the docks).
+        self._wheel = guard_wheel(self, self._wheel)
 
     def setWidget(self, widget: QWidget) -> None:  # noqa: N802 (Qt's name)
         super().setWidget(widget)

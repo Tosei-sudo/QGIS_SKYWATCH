@@ -25,7 +25,8 @@ from ..core import audit, classification, errors, roles, time_display
 from ..core.classification import Marking
 from ..qgis_io.context import PluginContext
 from . import error_help, theme
-from .wheel_guard import WheelGuard, guard_tabs
+from .date_keys import DateKeys, guard_dates
+from .wheel_guard import WheelGuard, guard_wheel
 
 #: A row saved from here and not answered yet (送信中: a slow server, tsudo 2026-11-28), in every dock's list.
 SENDING_ROW = "#e0f2fe"
@@ -184,6 +185,7 @@ class PluginDock(QDockWidget):
         self.scroll = scroll
         #: The wheel over the dock's tabs scrolls the dock, never turns the tab (ui/wheel_guard.py; set on each show).
         self.tab_guard: Optional[WheelGuard] = None
+        self.date_keys: Optional[DateKeys] = None
         self.topLevelChanged.connect(lambda _: QTimer.singleShot(0, self.keep_on_screen))
         _DOCKS.add(self)
 
@@ -253,8 +255,10 @@ class PluginDock(QDockWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         super().showEvent(event)
-        # Tabs the dock made since it was last shown included (tsudo 2026-12-05, ホイールでよくわからない画面に飛ぶ).
-        self.tab_guard = guard_tabs(self, self.tab_guard)
+        # Those the dock made since it was last shown included: tabs never take the wheel (tsudo 2026-12-05, ホイールで
+        # よくわからない画面に飛ぶ), choices and numbers only once clicked (2026-12-28), and a date typed whole is kept.
+        self.tab_guard = guard_wheel(self, self.tab_guard)
+        self.date_keys = guard_dates(self, self.date_keys)
         QTimer.singleShot(0, self.keep_on_screen)
 
     def keep_on_screen(self) -> None:
