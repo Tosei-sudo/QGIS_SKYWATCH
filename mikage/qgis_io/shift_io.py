@@ -218,6 +218,7 @@ def point_at(layer, target: str, source: str, shift: tuple, properties: Optional
 
     from . import enhance_renderer as er
     from . import geo_fix_io
+    from .layer_crs import own_crs
     from .raster_reader import give_no_data, no_data_of
 
     dx, dy = shift
@@ -232,6 +233,7 @@ def point_at(layer, target: str, source: str, shift: tuple, properties: Optional
         if crs.isValid() and layer.crs() != crs:
             # A CRS set by hand (the file has none, or another) is the layer's, not the file's.
             layer.setCrs(crs)
+        own_crs(layer)
         give_no_data(layer.dataProvider(), no_data)
         _alpha_as_source(layer)
         for key, value in (properties or {}).items():

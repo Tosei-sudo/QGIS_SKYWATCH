@@ -65,6 +65,7 @@ from ..core.local_copy import (
     unc_path,
 )
 from . import overviews_io
+from .layer_crs import own_crs
 from .tasks import LOG_TAG, Cancelled, FunctionTask, abandon, run_task
 
 TITLE = "手元のコピー"
@@ -700,6 +701,7 @@ def _switch_layer(layer: QgsRasterLayer, copy: str, original: str, back: Optiona
         ok = True
     if crs.isValid() and layer.crs() != crs:
         layer.setCrs(crs)
+    own_crs(layer)
     give_no_data(layer.dataProvider(), no_data)
     if layer.customProperty(er.PROPERTY):
         er.restore_layer(layer, state)

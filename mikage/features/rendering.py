@@ -19,6 +19,7 @@ from ..qgis_io import (
     placement_io, raster_speed, reconnect, smooth_read, surround, warp_draw,
 )
 from ..qgis_io.closing import delete_later
+from ..qgis_io.layer_crs import own_crs
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
 from .base import Feature, disconnect, tr
@@ -227,6 +228,9 @@ class Rendering(Feature):
                 self._raster_layers_added(waiting)
 
     def _overview_layers_added(self, layers) -> None:
+        # (Opened in a task, or naming its CRS as a file read in one does: the CRS made in this thread, or it is lost with the task's.)
+        for layer in layers:
+            own_crs(layer)
         if not self._overviews_ready:
             self._overviews_waiting += [(layer.id(), layer) for layer in layers]
             return

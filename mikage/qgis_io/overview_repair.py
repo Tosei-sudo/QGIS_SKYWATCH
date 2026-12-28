@@ -69,6 +69,7 @@ from osgeo import gdal
 from ..core import errors
 from ..core.overviews import OverviewOptions, long_path
 from . import overview_check
+from .layer_crs import own_crs
 from .overview_check import BESIDE, ELSEWHERE, INSIDE, Verdict
 from .tasks import LOG_TAG, FunctionTask, abandon, run_task
 
@@ -202,12 +203,14 @@ def _point(layer: QgsRasterLayer, source: str) -> bool:
     layer.setDataSource(source, layer.name(), "gdal", options)
     if not layer.isValid():
         layer.setDataSource(before, layer.name(), "gdal", options)
+        own_crs(layer)
         give_no_data(layer.dataProvider(), no_data)
         _log(f"レイヤー「{layer.name()}」の読み方を切り替え不可（{layer.error().summary() if layer.error() else '理由不明'}）",
              Qgis.MessageLevel.Warning)
         return False
     if crs.isValid() and layer.crs() != crs:
         layer.setCrs(crs)
+    own_crs(layer)
     give_no_data(layer.dataProvider(), no_data)
     if layer.customProperty(er.PROPERTY):
         er.restore_layer(layer, None)
