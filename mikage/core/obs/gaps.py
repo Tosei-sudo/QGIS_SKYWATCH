@@ -20,6 +20,12 @@ thread; until a place is read, its thing is shown. When an image cannot be
 read, every thing is shown (tsudo 2026-12-24 「安全側に倒したいので、失敗時は
 すべて出す」): a read that failed once was taken for no data, and every record
 was left out until the image was read from another file (its COG made).
+
+Nor when every thing asked about lies in the gap, those recorded in the
+image itself too (book.note_gaps): then it is the reading that is amiss
+rather than the image (tsudo 2026-12-28 「フェールセーフ的に、全て透明だった
+ときだけ全部継続押せるように出す」: the image's CRS had gone, every place
+was taken for one outside it).
 """
 from __future__ import annotations
 
@@ -36,6 +42,10 @@ Place = tuple
 #: Reads whether places lie wholly in an image's gap: (image id, places) → one answer each; None when the image
 #: cannot say (not open as a file here); GapsUnread when its pixels could not be read.
 GapReader = Callable[[str, Sequence[Place]], Optional[list]]
+
+
+#: Why nothing is known of an image's gap when nothing asked about was seen in it (`GapMemory.failed`).
+ALL_GAP = "対象物の位置がすべて透明"
 
 
 class GapsUnread(RuntimeError):
@@ -89,6 +99,11 @@ class GapMemory:
         """Whether a thing is known to lie in the image's gap (False when not read yet)."""
         with self._lock:
             return bool(self._known.get(image_id, {}).get(place_of(o)))
+
+    def sees(self, image_id: str) -> bool:
+        """Whether a place read on the image was not in its gap."""
+        with self._lock:
+            return not all(self._known.get(image_id, {}).values())
 
     def unknown(self, image_id: str, things: Sequence[Observation]) -> list[Place]:
         """The places of these things not read yet on the image (each once)."""

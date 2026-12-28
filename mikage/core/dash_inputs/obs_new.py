@@ -120,10 +120,9 @@ def _read_gaps(ask: Ask, target: Target, image: ObservedImage) -> None:
             if time.monotonic() - started > GAPS_S:
                 break
             found.append(in_gap(files, place))
+        book.note_gaps(image, places[:len(found)], found, lambda more: [in_gap(files, place) for place in more])
     except ViewError as error:
         book.gaps.fail(image.id, str(error))
-        return
-    book.gaps.note(image.id, places[:len(found)], found)
 
 
 def around(ask: Ask, body: Any) -> dict:

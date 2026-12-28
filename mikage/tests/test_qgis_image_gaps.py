@@ -4,6 +4,7 @@
 black edges with no no-data value, tsudo 「しない」) its things of the images before are not carried into it.
 """
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,14 +17,14 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from osgeo import gdal, osr  # noqa: E402
-from qgis.core import QgsProject, QgsRasterLayer, QgsRasterRange, QgsSettings  # noqa: E402
+from qgis.core import QgsCoordinateTransform, QgsProject, QgsRasterLayer, QgsRasterRange, QgsSettings  # noqa: E402
 
 from mikage.core.local_copy import LocalCopyOptions  # noqa: E402
 from mikage.core.obs.book import ObservedImage  # noqa: E402
 from mikage.core.obs.gaps import GapsUnread  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.qgis_io import cog_io, local_copy_io, overviews_io, qsettings, settings  # noqa: E402
-from mikage.qgis_io.image_gaps import ImageGaps  # noqa: E402
+from mikage.qgis_io.image_gaps import WGS84, ImageGaps  # noqa: E402
 from mikage.qgis_io.obs_images import image_layer, observed_image  # noqa: E402
 from mikage.tests import windows_files  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -71,11 +72,11 @@ def tif(path, nodata=None, alpha=False, mask=False, gcps=False, bands=1, west=WE
     return str(path)
 
 
-def utm_tif(path):
-    """The same in UTM 54N (10 m pixels), its west half no-data."""
+def utm_tif(path, epsg=32654):
+    """The same in UTM (54N; 10 m pixels), its west half no-data."""
     ds = gdal.GetDriverByName("GTiff").Create(str(path), SIZE, SIZE, 1, gdal.GDT_Byte)
     ds.SetGeoTransform([380000, 10, 0, 3950000, 0, -10])
-    ds.SetProjection(_srs(32654))
+    ds.SetProjection(_srs(epsg))
     a = np.full((SIZE, SIZE), 100, np.uint8)
     a[:, : SIZE // 2] = 0
     ds.GetRasterBand(1).WriteArray(a)
@@ -213,6 +214,23 @@ def test_an_image_in_an_unknown_crs_cannot_be_read(project, tmp_path):
     layer.setCrs(QgsCoordinateReferenceSystem())
     with pytest.raises(GapsUnread):
         _read(project, layer, places=PLACES)
+
+
+def test_an_image_whose_crs_has_gone_cannot_be_read(project, tmp_path):
+    """
+    An image opened in a thread that has ended: QGIS transforms nothing with its CRS any more, and says nothing. Every
+    place was taken for one outside the image, and nothing could be carried over (tsudo 2026-12-28).
+    """
+    made = []
+    # (A zone no other test has used: QGIS keeps the transformations it has made.)
+    path = utm_tif(tmp_path / "utm.tif", 32707)
+    thread = threading.Thread(target=lambda: made.append(QgsRasterLayer(path, "utm")))
+    thread.start()
+    thread.join()
+    if made[0].crs().isValid() and QgsCoordinateTransform(WGS84, made[0].crs(), project).isValid():
+        pytest.skip("この QGIS では座標参照系が残る")
+    with pytest.raises(GapsUnread):
+        _read(project, made[0], places=PLACES)
 
 
 def test_a_place_on_the_very_edge_is_read(project, tmp_path):
