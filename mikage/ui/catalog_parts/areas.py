@@ -115,7 +115,12 @@ class AreasPart:
         self.raise_()
 
     def view_area(self):
-        """The map's extent as searched (a box; a turned map: the view as it is, not the box around it)."""
+        """
+        The map's extent as searched (a box; a turned map: the view as it is, not the box around it); None when the map
+        shows nothing yet.
+        """
+        if self.canvas.extent().isNull():
+            return None
         if abs(self.canvas.rotation()) > 1e-9:
             ring = visible_ring(self.canvas)
             if ring is not None:

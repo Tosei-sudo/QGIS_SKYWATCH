@@ -68,7 +68,7 @@ class SavedAreasPart:
 
     def _in_view(self, rings) -> bool:
         view = self.extent()
-        return rings_geometry(rings).intersects(QgsGeometry.fromRect(QgsRectangle(*view)))
+        return view is not None and rings_geometry(rings).intersects(QgsGeometry.fromRect(QgsRectangle(*view)))
 
     def zoom_to_saved_area(self) -> None:
         """The map moved to the saved area chosen, with a margin."""

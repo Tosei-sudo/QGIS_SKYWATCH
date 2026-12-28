@@ -25,13 +25,13 @@ from __future__ import annotations
 import math
 from typing import Callable, Optional, Sequence
 
-from qgis.core import QgsGeometry, QgsPointXY, QgsRectangle, QgsWkbTypes
+from qgis.core import Qgis, QgsGeometry, QgsPointXY, QgsRectangle, QgsWkbTypes
 from qgis.gui import QgsMapCanvas, QgsMapTool, QgsRubberBand
 from qgis.PyQt.QtCore import QCoreApplication, Qt
 from qgis.PyQt.QtGui import QColor
 
 from ..core.catalog.api import IMAGE_SIGN
-from ..qgis_io.geometry import WGS84, clip_to_map, from_wgs84, map_point, place_of, rings_geometry
+from ..qgis_io.geometry import WGS84, clip_to_map, from_wgs84, map_point, no_place_text, place_of, rings_geometry
 from .catalog_icons import CHOSEN_SCALE, RADIUS, FootprintIcons
 from .plan_overlay import LabelItem
 
@@ -365,6 +365,11 @@ class DrawTool(QgsMapTool):
         if event.button() == Qt.MouseButton.RightButton:
             self.finish()
         elif event.button() == Qt.MouseButton.LeftButton:
+            crs = self.canvas().mapSettings().destinationCrs()
+            if place_of(crs, event.mapPoint()) is None:
+                # Off the earth the map shows: said at once (the polygon closed with it was dropped without a word).
+                self._say(no_place_text(crs))
+                return
             self.points.append(QgsPointXY(event.mapPoint()))
             self._show()
 
@@ -377,11 +382,17 @@ class DrawTool(QgsMapTool):
             self.points = []
             self._show()
 
+    def _say(self, text: str) -> None:
+        """In QGIS's message bar (QGIS shows what its map tool emits)."""
+        self.messageEmitted.emit(text, Qgis.MessageLevel.Info)
+
     def finish(self) -> None:
         unique = [p for i, p in enumerate(self.points) if i == 0 or p != self.points[i - 1]]
         self.points = []
         self._show()
         if len(unique) < 3:
+            if unique:
+                self._say(tr("範囲は 3 点以上で確定（クリックで頂点を 1 つずつ追加）"))
             return
         crs = self.canvas().mapSettings().destinationCrs()
         corners = [place_of(crs, p) for p in unique]
