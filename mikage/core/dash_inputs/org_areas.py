@@ -448,6 +448,44 @@ def _written(ask: Ask, s: NamedAreaSettings, area: OrgArea, lst: AreaList) -> Or
     return replace(area, oid=new[0].oid, id=area.id or new[0].id) if new else area
 
 
+def _to_change(ask: Ask, s: NamedAreaSettings, oid: int, seen: Any) -> OrgArea:
+    """変える前の今の行。読んだとき（seen）のあとにほかの人が変えていれば断る。"""
+    before = _row(ask, s, oid)
+    if before is None:
+        raise InputError("この地域はもうない（別の PC で削除済みか）")
+    ask.made(lambda: True)
+    # （答えが届かず同じ変更をもう一度押したとき、先に通った自分の変更は「ほかの人」ではない）
+    mine = ask.again and before.updated_by.strip().casefold() == ask.user().casefold()
+    if is_number(seen) and before.updated_at is not None and before.updated_at > float(seen) + 1000 and not mine:
+        raise InputError(f"ほかの人（{before.updated_by or '不明'}）が先にこの地域を変更（最新を取得してから直す）")
+    return before
+
+
+def _follow(ask: Ask, s: NamedAreaSettings, area_id: str, stores: list[tuple[Any, list]]) -> tuple[list[str], list[str], list[str]]:
+    """
+    地域の形に合わせる: つながる撮像依頼（有効・停止で形に合わせるもの）がすぐこの形になる（「共有」タブと同じ）。
+    （変えた依頼の ID, 結果の言葉, 書いた表）。
+    """
+    followed: list[str] = []
+    said: list[str] = []
+    written: list[str] = []
+    for st, rs in stores:
+        if not any(r.named_area_id.strip().upper() == area_id.strip().upper() for r in rs):
+            continue
+        try:
+            result = follow_area(ask.client(), st, None, s, area_id, float(ask.now))
+        except EsriError as error:
+            said.append(f"{st.label}: 依頼を地域の形に合わせられなかった（{error}）")
+            continue
+        if result.text():
+            said.append(result.text())
+        said += result.problems[:2]
+        if result.saved or result.changes:
+            followed += [r.id for r in result.saved]
+            written += [st.url, st.area_changes, st.approvals]
+    return followed, said, written
+
+
 def save(ask: Ask, body: Any) -> dict[str, Any]:
     """
     body = {area: {oid?, name, …（送った項目だけ変える）}, rings?（形を変えるとき・新しいとき）, seen?（読んだときの更新日時）}。
@@ -470,15 +508,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         if not shape:
             raise InputError("形が必要（地図のパネルで描く）")
     else:
-        before = _row(ask, s, _oid(v))
-        if before is None:
-            raise InputError("この地域はもうない（別の PC で削除済みか）")
-        seen = body.get("seen")
-        ask.made(lambda: True)
-        # （答えが届かず同じ変更をもう一度押したとき、先に通った自分の変更は「ほかの人」ではない）
-        mine = ask.again and before.updated_by.strip().casefold() == ask.user().casefold()
-        if is_number(seen) and before.updated_at is not None and before.updated_at > float(seen) + 1000 and not mine:
-            raise InputError(f"ほかの人（{before.updated_by or '不明'}）が先にこの地域を変更（最新を取得してから直す）")
+        before = _to_change(ask, s, _oid(v), body.get("seen"))
         area = _apply(before, v, has)
         if shape is not None and not shape:
             raise InputError("形が必要（地図のパネルで描く）")
@@ -506,21 +536,9 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     written = [s.areas]
     followed = []
     if before is not None and shape is not None and saved.id:
-        # 地域の形に合わせる: つながる撮像依頼（有効・停止で形に合わせるもの）がすぐこの形になる（「共有」タブと同じ）
-        for st, rs in stores:
-            if not any(r.named_area_id.strip().upper() == saved.id.strip().upper() for r in rs):
-                continue
-            try:
-                result = follow_area(ask.client(), st, None, s, saved.id, float(ask.now))
-            except EsriError as error:
-                said.append(f"{st.label}: 依頼を地域の形に合わせられなかった（{error}）")
-                continue
-            if result.text():
-                said.append(result.text())
-            said += result.problems[:2]
-            if result.saved or result.changes:
-                followed += [r.id for r in result.saved]
-                written += [st.url, st.area_changes, st.approvals]
+        followed, more, tables = _follow(ask, s, saved.id, stores)
+        said += more
+        written += tables
     said += request_problems[:1]
     said += _rules(ask, s, before, saved, shape_changed, lst)
     ask.env.changed("org_areas", [saved.key])

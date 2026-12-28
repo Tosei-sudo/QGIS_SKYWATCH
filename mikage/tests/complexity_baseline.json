@@ -29,7 +29,6 @@
   "core.catalog.config:catalog_of": 43,
   "core.catalog.thumbnail:footprint_layers_of": 32,
   "core.dash_inputs.org_areas:images": 31,
-  "core.dash_inputs.org_areas:save": 41,
   "core.dash_inputs.request_board:board": 43,
   "core.dash_inputs.request_board:move": 45,
   "core.dashboard_metrics:Metrics._new_versions": 33,
