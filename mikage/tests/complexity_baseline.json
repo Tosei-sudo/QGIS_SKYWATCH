@@ -43,7 +43,7 @@
   "core.gp:GpClient._run_ogc": 34,
   "core.gp:esri_field": 39,
   "core.health:check": 34,
-  "core.image_reviews:save_reviews": 38,
+  "core.image_reviews:save_reviews": 37,
   "core.json_schema:validate": 34,
   "core.layer_templates:design_fields": 31,
   "core.link_shapes:read_link_shapes": 48,
