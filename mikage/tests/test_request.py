@@ -44,7 +44,7 @@ from mikage.core.request.weather import cloud_step, daytime_cloud, places_of, wi
 from mikage.core.request.workflow import (
     boost_changes, clouds_of, forecast_places, history_of, missed_done, not_written, plan_day,
 )
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 DAY = date(2026, 11, 8)
 FIRST, LAST = day_bounds(DAY)
@@ -594,6 +594,26 @@ def test_a_system_not_written_is_not_handed_out():
     plan.missed_rows = [HistoryRow("RUN0", FIRST - D, "2026-11-07", "R-0002", "SYS-B", captured="未撮像", object_id=7)]
     assert boost_changes(plan, {"R-0002"}) == [] and missed_done(plan, {"R-0002"}) == []
     assert boost_changes(plan) == [(2, {"boost": 100})] and missed_done(plan) == [(7, {"boostDone": 1})]
+
+
+def test_a_history_sent_twice_is_one_when_read():
+    """Qt sends the save again when the connection ends before its answer (core/added_rows.py): the day's plans were in 撮像予定 twice."""
+    store = request_store_of({"label": "依頼", "url": LEDGER, "history": HISTORY, "fields": {}}, [], 0)
+    fake = server()
+    layer = fake.layers[HISTORY]
+    client = EsriClient(fake)
+    rows = [HistoryRow("RUN1", FIRST, "2026-11-08", i, "SYS-A", "OPT-X 1", "採用", captured="未判定", part=p) for i, p in (("R-1", 0), ("R-2", 1), ("R-2", 2))]
+    sent_again(fake)
+    assert add_history(client, store, None, rows) == 3 and len(layer.rows) == 6
+    assert sorted((h.request_id, h.part) for h in load_history(client, store, None)) == [("R-1", 0), ("R-2", 1), ("R-2", 2)]
+    assert len(layer.rows) == 3
+    # A table made before the shots' parts were kept (分担): those of one request cannot be told apart, so none is taken for a second one.
+    del layer.types[store.history_fields["part"]]
+    layer.rows.clear()
+    older = EsriClient(fake)
+    sent_again(fake)
+    add_history(older, store, None, rows)
+    assert len(load_history(older, store, None)) == 6
 
 
 def test_history_reads_only_what_is_needed():

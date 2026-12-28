@@ -19,7 +19,7 @@ from typing import Any, Callable, Iterable, Optional, Protocol
 from urllib.parse import urlencode
 
 from . import analysis_cache, audit, edit_stamp, errors, json_pieces, name_links, request_stats, time_zone
-from .added_rows import AddedRows
+from .added_rows import AddedRows, Key
 from .errors import Coded
 from .util import iso_text, is_number
 
@@ -525,7 +525,7 @@ class EsriClient:
         deletes: Iterable[int] = (),
         token: Optional[str] = None,
         stamp: bool = True,
-        key: Optional[str] = None,
+        key: Optional[Key] = None,
     ) -> "EditResults":
         """
         Adds, updates and deletes features (`rollbackOnFailure=false`, so
@@ -537,7 +537,7 @@ class EsriClient:
         attribute rules of records run again, core/area_rules.py), and the ID
         of each name that points at another table's row (core/name_links.py).
         `key`: the attribute of the adds' own ID, one MIKAGE made (never a
-        typed one): a row the server added twice is then one again at the
+        typed one), or the attributes that say together which row it is: a row the server added twice is then one again at the
         next read (core/added_rows.py).
         """
         adds, updates, deletes = list(adds), list(updates), list(deletes)
