@@ -21,7 +21,7 @@ from qgis.core import QgsRasterLayer
 from qgis.PyQt.QtCore import QCoreApplication
 
 from ..core.catalog.api import CatalogConfig, CatalogRecord, PathError, find_images, possible_places
-from . import catalog_io, cog_io, local_copy_io, overviews_io, raster_facts
+from . import catalog_io, cog_io, layer_crs, local_copy_io, overviews_io, raster_facts
 from .prefs import images as image_prefs
 
 #: Whether images are opened so (off in the tests of what comes after an opening).
@@ -69,6 +69,8 @@ class Ahead:
         self._places: dict[tuple, object] = {}
         self._choices: dict[tuple, list[str]] = {}
         self._layers: dict[str, QgsRasterLayer] = {}
+        #: Their CRSs' definitions, told while this thread lives (layer_crs.own_crs).
+        self._crs: dict[str, str] = {}
 
     @staticmethod
     def key(record: CatalogRecord) -> tuple:
@@ -122,6 +124,7 @@ class Ahead:
                 cog_io.look_at(read)
             if cancelled():
                 return  # (the layer goes in the thread that made it)
+            self._crs[path] = layer.crs().toWkt(layer_crs.PREFERRED)
             hand_over(layer)
             self._layers[path] = layer
 
@@ -149,8 +152,10 @@ class Ahead:
         return self._choices.get(self.key(record))
 
     def take(self, path: str) -> Optional[QgsRasterLayer]:
-        """The layer opened for a path (once)."""
-        return self._layers.pop(path, None)
+        """The layer opened for a path (once), its CRS this thread's: that of the thread that opened it goes with it."""
+        layer = self._layers.pop(path, None)
+        layer_crs.own_crs(layer, self._crs.get(path, ""))
+        return layer
 
     @contextmanager
     def used(self) -> Iterator[None]:
