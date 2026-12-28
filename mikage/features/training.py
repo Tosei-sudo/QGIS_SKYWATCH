@@ -265,6 +265,7 @@ class Training(Feature):
         self._stop_exercise()
         self._stop_authoring()
         if self.practising:
+            self._server_stops()
             training_io.end()
             if self.host.audit is not None:
                 self.host.audit.practise(False, {"how": "unload"})
@@ -471,6 +472,8 @@ class Training(Feature):
             self.host.feature_use.practise(True)
         training_io.begin(training_io.TrainingSession(files, source, builtin, server, production=production,
                                                       from_production=taken, assembled=made, edits_to=edits_to))
+        if server is not None:
+            self.context.offline.set_stopped(server.base, False)
         self.context.switch_files()
         self.context.reload()
         self._forget_lists()
@@ -539,6 +542,7 @@ class Training(Feature):
         self._stop_tutorial()
         self._stop_exercise()
         self._unsay()
+        self._server_stops()
         training_io.end()
         self._screens(False)
         if self.host.role_keeper is not None:
@@ -560,6 +564,12 @@ class Training(Feature):
         self.iface.messageBar().pushMessage(tr("練習モード"), tr("練習モードを終了（練習データは次の練習まで残る）"),
                                             Qgis.MessageLevel.Info, 6)
         return True
+
+    def _server_stops(self) -> None:
+        """The practice's own server about to be stopped: what the docks still ask it is not 「オフライン」."""
+        session = training_io.active()
+        if session is not None and session.server is not None:
+            self.context.offline.set_stopped(session.base, True)
 
     def _unsay(self) -> None:
         """「練習モードを開始…」 taken off the message bar if it is still there (else it came back under 「…を終了」)."""
@@ -599,6 +609,7 @@ class Training(Feature):
         QgsProject.instance().setDirty(False)
         self.iface.newProject(False)
         if session.server is not None:
+            self._server_stops()
             session.server.stop()
         self.context.release_files()
 
@@ -608,6 +619,7 @@ class Training(Feature):
             except OSError as error:
                 self.iface.messageBar().pushWarning(tr("練習モード"), error_text(error))
                 return False
+            self.context.offline.set_stopped(session.base, False)
             self.context.switch_files()
             self.context.reload()
             self._forget_lists()

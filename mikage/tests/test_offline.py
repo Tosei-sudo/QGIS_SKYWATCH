@@ -6,6 +6,8 @@ or thrown away once it answers again, without saving over others' changes.
 """
 from dataclasses import replace
 
+import pytest
+
 from mikage.core.config import parse_config
 from mikage.core.esri import BusyError, EsriClient, EsriError, UnreachableError
 from mikage.core.gpkg import open_local
@@ -576,6 +578,27 @@ def test_what_was_under_way_when_practice_ended_stays_with_the_practice(tmp_path
     # Back in the practice: there they are.
     work.use_file(practice)
     assert [p.item_id for p in work.pending()] == ["practice-1", "practice-2"] and work.of(practice) is work
+    work.close()
+
+
+def test_a_server_mikage_stopped_itself_is_not_offline(tmp_path):
+    """
+    2026-12-28: a dock's next read of the practice's server (asked with a client made after 練習モード ended, or between the
+    server's stop and the file's switch) put the production offline until the settings were read again.
+    """
+    work = OfflineWork(str(tmp_path / "work.sqlite"))
+    fake = obs_layer()
+    down = Switch(fake)
+    client = client_of(work, down)
+    down.down = True
+    work.set_stopped(URL, True)
+    with pytest.raises(UnreachableError):
+        client.query_all(URL, "1=1")
+    assert not work.offline
+    work.set_stopped(URL, False)  # started again, on the same port
+    with pytest.raises(UnreachableError):
+        client.query_all(URL, "1=1")
+    assert work.offline
     work.close()
 
 
