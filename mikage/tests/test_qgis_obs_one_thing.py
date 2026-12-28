@@ -307,12 +307,19 @@ def test_a_second_record_of_a_thing_on_an_image_is_asked_about(dock, asked):
     dock.submit()
     title, text, answers, back = asked.questions[-1]
     assert (title, answers, back) == ("記録済みの対象物", [OVER, SECOND], "入力に戻る") and text.startswith("「いずも」はこの画像に記録済み")
+    # Far from the record there: said, as the record would move (ありえない操作の検証 2026-12-28: another ship given its name).
+    assert "記録済みの 1 件をこの入力で更新（場所も約 4.5 km 先のここへ移る）" in text
     assert dock.form.isVisible() and len(book.here()) == 1
     # The record there changed instead: no second one.
     asked.answers = [OVER]
     dock.submit()
     [o] = book.here()
     assert (o.id, o.activity, round(o.lon, 2)) == ("a", "航行", 139.75) and not dock.form.isVisible()
+    typed(dock, "いずも")
+    asked.answers = [""]
+    dock.submit()
+    assert "移る" not in asked.questions[-1][1]
+    dock.close_form()
     typed(dock, "いずも", at=139.65)
     asked.answers = [SECOND]
     dock.submit()
