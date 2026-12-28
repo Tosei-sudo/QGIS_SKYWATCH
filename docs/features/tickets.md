@@ -62,7 +62,7 @@
 | POST `detach` | `{ ticket, id }` | `{ wrote }` |
 | POST `link` | `{ newId, ticket, type, to? , item?: { kind, id, name } }`（`to` は `TK-…` か番号） | `{ wrote }` |
 | POST `unlink` | `{ id }` | `{ wrote }` |
-| POST `watch` / `read` / `same` | `{ ticket, on }` / `{ ticket }` / `{ ticket }` | `{ watching }` / `{}` / `{ count }` |
+| POST `watch` / `read` / `same` | `{ ticket, on }` / `{ ticket, told? }`（`told`: 未読の通知がある。ウォッチしていないチケットは、これがあるときだけ既読を覚える） / `{ ticket }` | `{ watching }` / `{}` / `{ count }` |
 | POST `work` / `work_delete` | `{ newId, ticket, at, hours, note? }` / `{ id }` | `{ spent, wrote }` |
 | POST `approval` | `{ ticket, action: "request" \| "approve" \| "return", note? }`（差し戻しは `note` が必須） | `{ ticket: Row, wrote }` |
 | POST `project_save` | `{ id?, newId?, revision?, set, template?, options?: Option[], moves?: { 消す状態の ID: 移す先の ID } }`（`options` は残す選択肢の全部。`id` のない行は足す） | `{ project: Project, options: Option[], wrote }` |
@@ -87,6 +87,7 @@ type Home = {
   templates: { id: "DEV" | "WORK" | "AI" | "EMPTY"; name: string; about: string; options: Option[] }[];
   feedbackProject: string; attachments: boolean; fileMax: number;
   levels: boolean; maxLevels: boolean;                   // チケットの機密区分・プロジェクトの上限を使えるか（設定の classification と表の列）
+  notices: boolean; noticeGroup: boolean;                // 汎用通知（自動化の「知らせる」）・その宛先の「開発者グループ」を使えるか（設定の notices・configItem.group）
 };
 type Project = {
   id: string; name: string; description: string; color: string; template: string; owner: string; managers: string[];
@@ -128,7 +129,7 @@ type File = { id: number; name: string; type: string; size: number };
 type Plan = { id: string; project: string; type: "SPRINT" | "RELEASE"; name: string; goal: string; start: number | null; end: number | null; status: "PLANNED" | "ACTIVE" | "DONE"; notes: string; order: number };
 type Setting = { id: string; project: string; type: string; name: string; owner: string; shared: boolean; active: boolean; body: object; ranAt: number | null; order: number; revision: number };
 type Conflict = { field: string; label: string; mine: string; theirs: string; by: string; at: number };
-type Notice = { id: string; ticket: string; no: string; title: string; project: string; kind: "ASSIGN" | "MENTION" | "COMMENT" | "STATE" | "APPROVAL" | "CREATE" | "CHANGE" | "DUE"; by: string; at: number; text: string; unread: boolean };
+type Notice = { id: string; ticket: string; no: string; title: string; project: string; kind: "ASSIGN" | "MENTION" | "COMMENT" | "STATE" | "APPROVAL" | "CREATE" | "CHANGE" | "DUE" | "RULE"; by: string; at: number; text: string; unread: boolean };
 type Report = {
   days: { at: number; created: number; closed: number; todo: number; doing: number; done: number }[];   // 日ごと。todo・doing・done はその日の終わりの件数
   open: number; created: number; closed: number; overdue: number; reopened: number;
@@ -155,7 +156,7 @@ type Report = {
 | `FLOW` 進める順番 | `{ moves: { "<状態>": ["<進める状態>", …] } }`（行のない状態からはどこへでも） |
 | `FIELD` 項目 | `{ fields: [{ id: "F1", name, type: "text" \| "long" \| "number" \| "date" \| "choice" \| "multi" \| "check" \| "person", choices?: [], kinds?: [種類の ID], help? }], required: { "*": ["assignee"], "<状態>": ["due", "custom:F1"] }, hidden: ["impact"] }`（`required` は、その状態に入るとき。`*` は作るとき） |
 | `APPROVAL` 承認 | `{ kinds: [] , states: ["<この状態に入る前に要る>"], users: [], teams: [], count: 1, self: false }`（`kinds` が空なら全種類。`count`: 要る人数。`self`: 申請した本人も承認できる） |
-| `RULE` 自動化 | `{ on, data?, state?, days?, since?, if: [{ field, op: "is" \| "not" \| "in" \| "has" \| "empty" \| "filled", value? }], then: [{ do: "set", field, value } \| { do: "label", value } \| { do: "comment", text } \| { do: "watch", users: [] }] }`（`on` と `data` は[自動化](#自動化)のきっかけ。`since` は窓口が付ける） |
+| `RULE` 自動化 | `{ on, data?, state?, days?, since?, if: [{ field, op: "is" \| "not" \| "in" \| "has" \| "empty" \| "filled", value? }], then: [{ do: "set", field, value } \| { do: "label", value } \| { do: "comment", text } \| { do: "watch", users: [] } \| { do: "notify", users: [], teams: [], developers: false }] }`（`notify` は[汎用通知](#汎用通知notices)。`on` と `data` は[自動化](#自動化)のきっかけ。`since` は窓口が付ける） |
 | `TEMPLATE` チケットのテンプレート | `{ set: { … }, children: [{ title, … }] }` |
 | `REPEAT` 繰り返し | `{ every: "DAY" \| "WEEK" \| "MONTH", n: 1, days?: [1,3], day?: 15（-1 は月末）, at: "09:00", from: ms, until?: ms, dueDays?: 3, set: { title, … }, children: [] }` |
 | `SEARCH` 保存した検索 | ページが決める（`{ view, filter, sort, … }`）。`project` が空なら全プロジェクト。`shared` で全員に出る |
@@ -196,6 +197,8 @@ type Report = {
 - 実行するもの: プラグインのフォルダの `scheduled_tickets.py`（中身は `mikage/core/tickets/ticket_job.py`）。QGIS の Python で動かす
 - 1 台だけに登録する。2 台で同時に動いても、繰り返しのチケットは 1 つになる（ID を設定と日から決めるため）が、自動化のコメントは 2 つ付くことがある
 - 読むもの: 設定の表と選択肢、`OVERDUE`・`STALE` は対象のチケットだけ、`DATA` はつながりのある終わっていないチケットと、つないだ ID の行だけ（20 件ずつまとめて聞く）。その種類の自動化がなければ聞かない
+- 消すもの: 30 日より古い[汎用通知](#汎用通知notices)の行（`notices` があるとき）
+- 送るもの: [通知のメール](#通知のメールnoticesmail)（`notices.mail` があるとき。直前 24 時間のコメント・変更の記録・撮像依頼の承認の記録と、期限の近いチケットを読む）
 - 書くもの: チケット・変更の記録・コメントと、設定の行の `RAN_AT`（動いたときと、動かなくても 1 時間ごと）。統合データ分析の設定の画面は、`RAN_AT` が 2 時間より古いと「定期処理が動いていない」と出す
 - 止まっていた分: 繰り返しは止まっていた間の回をすべて、期限切れ・動きなしは前の回からの分を、次に動いたときにする
 - サインイン・通信・多重起動・ログ・終了コードは[定期照合](requests.md#定期照合タスクスケジューラ)と同じ（`--user`・`--credential`・`--ca-file`・`--time-limit`（既定 15 分）・`--folder`・`--keep-days`・`--quiet`）。実行するアカウントには、チケットの表への書き込みと、依頼・出力履歴・画像・観測記録・AI の検出結果・通報の表を読む権限が要る
@@ -246,9 +249,87 @@ type Report = {
 - 開いている間は 2 分ごと。閉じていても 15 分ごとに読み、まだ知らせていないものをメッセージバーで 1 回だけ知らせる。QGIS を起動してから最初に読むのは 1〜7 分後（全員が一斉に読まないように人ごとにずらす）
 - 「ブラウザで開く」の住所は `#tickets/TKT-000128`
 
+## 汎用通知（`notices`）
+
+起票などを、これから見てほしい人に知らせる（2026-12-28、tsudo「チケット切られたら通知とかほしい」「SDEに汎用通知テーブル用意する？」）。表 [`TBL_NOTICE`](../admin/esri-tables.md#tbl_notice通知) に、出来事 1 つを宛先ごとに 1 行ずつ書く（`mikage/core/notice_table.py`）。出る場所は今の通知のまま（「通知」ドックのタブ「チケット」・ツールバーの数・メッセージバー・ブラウザの「チケット」の通知）。設定ファイルの `notices` に表の URL を書くと使える。
+
+| 出来事 | 宛先 |
+| --- | --- |
+| チケットが作られた | プロジェクトの管理者。`feedbackProject`（「不具合・要望の連絡」）は「開発者グループ」（`configItem.group`）の全員にも。きっかけ `CREATE` の自動化に「知らせる」があれば、その宛先にも（1 つの出来事としてまとめる） |
+| 自動化の「知らせる」（`notify`） | 選んだ人（`users`）・チーム（`teams`、`TEAM_ID`）・開発者グループ（`developers`）。どのきっかけでも使える。内容は自動化の名前 |
+
+- した本人には、名前では知らせない。同じ出来事は、管理者でグループにも入っている人にも 1 回だけ出る
+- チケットを見られない人（プロジェクトの「見られる人」が「進める人だけ」など）には出ない
+- テンプレートと繰り返しで一緒に作られるサブチケットは、親の 1 件だけ知らせる
+- 書くのはチケットの保存の後。通知だけ失敗したときは「保存済み。通知だけ書き込みに失敗」と出し、チケットの保存は取り消さない
+- 表も設定もないときは前と同じ通知が届く。返信・指名・担当・状態・承認・期限と、管理者への起票の通知は、これまでどおりチケットの表から作る（`notices.py`）ので、通知の表を読めないときも届く。そのときは「通知」ドックの下に理由を出す
+- 開くと既読。ウォッチしていないチケットの既読は、`TBL_TICKET_WATCH` の `TICKET_ID` が `*` とチケットの ID の行に置く（チケットの ID だけの行にすると、あとで担当になったときに通知が止まるため）
+- 30 日より古い行は[定期処理](#定期処理タスクスケジューラ)が消す
+
+### 通知のメール（`notices.mail`）
+
+自分に関わる通知を、QGIS を閉じている人にも、社内の Exchange から SMTP で送る（2026-12-28、tsudo「Exchangeは社内設置だね」）。送るのは[定期処理](#定期処理タスクスケジューラ)を登録した 1 台だけで、利用者の MIKAGE は送らない。設定ファイルに書くまで何も送らない。
+
+```jsonc
+"notices": {
+  "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/78",
+  "mail": {
+    "server": "mail.example.local",            // Exchange サーバーの名前。必須
+    "from": "mikage@example.local",            // 差出人。必須
+    "address": "{user}@example.local",         // 宛先の形。TBL_USERS の EMAIL がある人は、そちら
+    "groupAddress": "mikage-dev@example.local", // 開発者グループの配布リスト
+    "titleLevel": "社外秘"                      // この機密区分までのチケットだけ、題名を書く
+    // "kinds": ["TICKET_CREATE", "TICKET_ASSIGN"]  // これだけをメールする。省略はすべて
+  }
+}
+```
+
+| キー | 内容 | 省略したとき |
+| --- | --- | --- |
+| `server`・`port` | サーバーの名前とポート | `port` は 25 |
+| `startTls` | STARTTLS で暗号化する。社内の認証局の証明書は、ツールの `--ca-file` で渡す | false |
+| `from` | 差出人のアドレス。返信は届かない前提の、送信専用のアドレスがよい | 省略不可 |
+| `address` | `{user}` にユーザー名（`TBL_USERS`・`TBL_REQUEST_GROUP` の名前。`ドメイン\名前` なら名前だけ）が入る | `EMAIL` のある人だけに送る |
+| `groupAddress` | 開発者グループあての通知の宛先。グループの名簿は読まない | グループあてはメールしない |
+| `titleLevel` | 題名（と自動化の名前）を書いてよい、いちばん高い[機密区分](#機密区分)。`classification.levels` の名前か符号 | 題名を書かない |
+| `kinds` | メールする通知の種類（下の表の `NOTICE_KIND`）の配列 | すべて |
+
+| `NOTICE_KIND` | できごと | 宛先 |
+| --- | --- | --- |
+| `TICKET_CREATE`・`TICKET_RULE` | 新しいチケット・自動化の「知らせる」 | [上の表](#汎用通知notices) |
+| `TICKET_ASSIGN` | 担当に指定された | 新しい担当 |
+| `TICKET_MENTION`・`TICKET_COMMENT` | コメントで名前を指定された・返信が付いた | 指定された人・報告した人と担当とウォッチしている人 |
+| `TICKET_DONE` | 完了になった | 報告した人・担当・ウォッチしている人 |
+| `TICKET_APPROVAL` | 承認を申請された・承認された・差し戻された | 承認する人・報告した人と担当とウォッチしている人 |
+| `TICKET_DUE` | 期限まで 1 日以内になった（期限ごとに 1 回） | 担当 |
+| `REQUEST_APPROVAL` | 撮像依頼の申請・出し直し・取り下げと、調整・承認・差し戻し・却下（[承認制](requests.md)、`requestStores[].approvals`） | チームのまとめ役・申請した人 |
+
+- `TICKET_ASSIGN` から下は、`mail` があるときだけ、定期処理がチケットと承認の記録から見つけて `TBL_NOTICE` に書く（`mikage/core/notice_post.py`）。人の保存は待たせない。同じ出来事は 1 回だけで、あとで変わったもの（担当を付け替えた、申請がもう承認されたなど）は送らない
+- 画面の通知（「通知」ドックのタブ「チケット」「依頼」・ブラウザ）は、これまでどおりチケットと承認の記録から作る。定期処理やメールが止まっていても届く
+
+- 本文は、できごと・チケットの番号・プロジェクト・開くアドレス（`http://127.0.0.1:47632/#tickets/TKT-000128`。ミカゲを起動している PC で開ける）。返信の中身や差し戻しの理由は書かない。撮像依頼は、依頼の ID・チームと、`TBL_IMAGING_REQUEST` の区分が `titleLevel` までなら名称。題名を書いたメールには、件名と本文の頭に機密区分の印を付ける。チケットの表に区分がなく、チケットにも区分がないときは、題名を書かない
+- チームの人は `TBL_REQUEST_GROUP` から。ポータルのグループにつないだチームは、そのグループの名簿を読む（定期処理のアカウントがグループのメンバーかポータルの管理者のとき。読めなければ、そのチームには送らず、ログに出す）。まとめ役のグループも同じ
+- 1 つの出来事は 1 通。人とチームの両方で宛先になった人にも 1 通だけ。した本人と、チケットを見られない人には送らない（見られる人を絞ったプロジェクトでは、管理者・進める人・報告した人・担当・ウォッチしている人だけ）
+- 送る前に `MAILED_AT` を書き、サーバーにつながらなければ空に戻して次の回に送る。表に書けないときは送らない（同じメールを何度も送らないため）
+- 24 時間より前の出来事は送らない（ツールが長く止まっていたあとに、古い通知をまとめて送らないため）。`mail` を初めて書いたときは、直前 24 時間の分が届く。1 回に 200 通まで
+- サインインはしない。Exchange の標準の受信コネクタ（Default Frontend、ポート 25）は、社内のドメインあてなら認証なしで受け付ける。`550 5.7.54 Unable to relay` で断られるときは、宛先が社内のドメインか、Exchange の管理者に確かめる。設定ファイルは全員が読むので、パスワードを書く項目はない
+- 自動返信（不在通知など）が返らないように、`Auto-Submitted` と `X-Auto-Response-Suppress` を付ける
+
+**始め方**:
+
+1. Exchange の管理者に確かめる: サーバーの名前、定期処理の PC から 25 番ポートで社内あてに送ってよいか、暗号化が要るか、差出人のアドレス、開発者グループの配布リスト、題名を書いてよい機密区分
+2. 設定ファイルの `notices` に `mail` を足して公開する
+3. 定期処理の PC で確認のメールを 1 通だけ送る（ほかの処理はしない）:
+
+   ```bat
+   "C:\Program Files\QGIS 3.34.12\bin\python-qgis-ltr.bat" "%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\mikage\scheduled_tickets.py" --config "\\fileserver\gis\mikage\config.json" --mail-test 自分のアドレス
+   ```
+
+4. 届いたら、あとは次の回から送る。ログに「通知のメール 3 件」と、宛先のない人・サーバーが断った理由が出る
+
 ## 核（`mikage/core/tickets/`）
 
-`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`・`clockwork.py`（定期処理の 1 回分 `TicketDesk.tick`。窓口にはない）・`facts.py`（つないだデータの動き）・`ticket_job.py`（定期処理のツール）・`api.py`（ほかから使う入口）。QGIS には依存しない。
+`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`・`clockwork.py`（定期処理の 1 回分 `TicketDesk.tick`。窓口にはない）・`facts.py`（つないだデータの動き）・`mail.py`（メールするチケットの通知。送り方は `mikage/core/notice_mail.py`・`notice_post.py`、撮像依頼は `mikage/core/request/approval_mail.py`）・`ticket_job.py`（定期処理のツール）・`api.py`（ほかから使う入口）。QGIS には依存しない。
 
 - ドックだけが使うもの: `TicketDesk.mine({"project"})` → `{rows, at}`（自分が報告したものと「自分も同じ」を押したもの。完了も含め新しい順に 200 件）。`attach` の `bytes` に中身をそのまま渡せる
 - 「自分も同じ」を押した人は、そのチケットを読めて、ウォッチしている人と同じ通知が届く

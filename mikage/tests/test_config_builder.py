@@ -7,7 +7,6 @@ To update it after changing the plugin:
     python3 -m mikage.tests.test_config_builder
 """
 import copy
-import glob
 import json
 import os
 import re
@@ -15,6 +14,8 @@ import shutil
 import subprocess
 
 import pytest
+
+from mikage.tests.import_cases.settings import documented
 
 HTML = os.path.join(os.path.dirname(__file__), "..", "..", "tools", "config_builder.html")
 BLOCK = re.compile(r'(<script type="application/json" id="plugin-constants">\n)(.*?)(\n</script>)', re.S)
@@ -24,7 +25,7 @@ def plugin_constants() -> dict:
     """What the tool needs from the plugin, from the plugin's own definitions."""
     from mikage.core import (
         ai_results, audit, basemaps, buildings, config, coords, dashboard_comments, dashboard_editing, dashboard_metrics, dashboard_revisions, dashboards, edit_stamp, events, feature_use, geo_fix, geocode, image_done, image_join_rules, image_joins, image_reviews, interests, layer_templates, moving,
-        named_areas, organizations, overviews, preload, reference_info, roles, sign_in, startup_layers, text_assist, time_zone, users,
+        named_areas, notice_mail, notice_table, organizations, overviews, preload, reference_info, roles, sign_in, startup_layers, text_assist, time_zone, users,
     )
     from mikage.core.ai import model_config, transfer
     from mikage.core.catalog import config as catalog_config
@@ -87,6 +88,7 @@ def plugin_constants() -> dict:
             "dashboardRevisions": dict(dashboard_revisions.DEFAULT_REVISION_FIELDS),
             "dashboardEditing": dict(dashboard_editing.DEFAULT_EDITING_FIELDS),
             "tickets": {key: dict(fields) for key, fields in ticket_tables.TABLES.items()},
+            "notices": dict(notice_table.DEFAULT_NOTICE_FIELDS),
             "dashboardMetrics": dict(dashboard_metrics.DEFAULT_METRIC_FIELDS),
             "imageDone": dict(image_done.DEFAULT_DONE_FIELDS),
             "satelliteModes": dict(modes.DEFAULT_MODE_LINK_FIELDS),
@@ -182,6 +184,7 @@ def plugin_constants() -> dict:
         "trainingLeftOut": [[k, training_assemble.LEFT_OUT_NAMES[k]] for k in training_assemble.LEFT_OUT],
         "scoringItems": [[k, v] for k, v in training_exercises.ITEM_NAMES.items()],
         "buildingStates": list(buildings.STATES),
+        "noticeKinds": [[k, name] for k, name in notice_mail.KINDS.items()],
         "selfChecks": [[c, self_check.CHECK_LABELS[c]] for c in self_check.CHECKS],
         "assignmentModes": list(assignments.MODES),
         "areaUses": list(named_areas.AREA_USES),
@@ -268,32 +271,11 @@ def page_says(settings: list) -> list[list[str]]:
     return json.loads(out.stdout)
 
 
-def documented_settings() -> list[tuple[str, dict]]:
-    """The settings the documents show (a whole file, or `"key": …` of one), with where."""
-    from mikage.core.config import KEYS, load_jsonc
-
-    root = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    out = []
-    for path in [os.path.join(root, "README.md"), *sorted(glob.glob(os.path.join(root, "docs", "**", "*.md"), recursive=True))]:
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-        for m in re.finditer(r"```jsonc?\n(.*?)```", text, re.S):
-            for block in (m.group(1), "{" + m.group(1) + "\n}"):
-                try:
-                    value = load_jsonc(block)
-                except ValueError:
-                    continue
-                if isinstance(value, dict) and set(value) & set(KEYS):
-                    out.append((f"{os.path.relpath(path, root)}:{text[:m.start()].count(chr(10)) + 1}", value))
-                break
-    return out
-
-
 @pytest.mark.skipif(shutil.which("node") is None, reason="node only here")
 def test_settings_the_plugin_reads_are_no_problem_here():
     from mikage.core.config import parse_config
 
-    given = [(at, value) for at, value in documented_settings() if not parse_config(value)[1]]
+    given = [(at, value) for at, value in documented() if not parse_config(value)[1]]
     assert len(given) > 30
     field = {"source": "place", "fallback": {"source": ["imageName", {"source": "imageTime", "format": "%H%M"}]}}
     given += [("placeKinds", {"alertReports": {"formats": [{"name": "速報", "fields": ["kind", {**field, "placeKinds": kinds}], "columns": {"PLACE": field}}]}}) for kinds in ("港", ["港", 3])]
@@ -382,7 +364,7 @@ def test_the_check_tells_what_the_plugin_tells():
         with open(os.path.join(data, name), encoding="utf-8") as f:
             whole.append(load_jsonc(f.read()))
     given = whole.pop(0)
-    settings = [*given["fine"], *whole, *(v for _at, v in documented_settings())]
+    settings = [*given["fine"], *whole, *(v for _at, v in documented())]
     fine = [v for v, said in zip(settings, page_says(settings)) if not said and not parse_config(v)[1]]
     assert fine[:len(given["fine"])] == given["fine"]
     told = [(json.dumps(v, ensure_ascii=False), parse_config(v)[1][0], json.dumps(v)) for v in given["wrong"]]
@@ -395,12 +377,16 @@ def test_the_check_tells_what_the_plugin_tells():
     assert silent == []
 
 
-def write():
-    text = _read()
+def with_constants(text: str) -> str:
+    """The tool's page with the plugin's constants as they are now."""
     block = json.dumps(plugin_constants(), ensure_ascii=False, indent=1)
-    new = BLOCK.sub(lambda m: m.group(1) + block + m.group(3), text) if BLOCK.search(text) else text
+    return BLOCK.sub(lambda m: m.group(1) + block + m.group(3), text)
+
+
+def write():
+    text = with_constants(_read())
     with open(HTML, "w", encoding="utf-8") as f:
-        f.write(new)
+        f.write(text)
 
 
 if __name__ == "__main__":

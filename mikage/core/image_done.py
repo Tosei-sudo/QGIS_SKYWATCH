@@ -23,6 +23,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from . import sql
 from .esri import EsriClient, EsriError, fit_value, quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_IMAGE_DONE by role.
@@ -40,6 +41,11 @@ HISTORY_LIMIT = 2000
 def done_source_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`imageDone`: the table of the images marked 判読済み (URL or `{ "url", "fields", "where" }`)."""
     return esri_source_of(value, "imageDone", DEFAULT_DONE_FIELDS, problems, editable=True)
+
+
+class ImageDoneKeys:
+    #: `imageDone`: the Esri table of the images each person marked 判読済み (新着画像, core/image_done.py); None: no marks.
+    image_done: Optional[EsriSource] = setting("imageDone", done_source_of)
 
 
 @dataclass(frozen=True)

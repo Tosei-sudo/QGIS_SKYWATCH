@@ -265,7 +265,7 @@ class ExportDialog(QDialog):
         for r in self.roots():
             item = QListWidgetItem(r)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            on = r in checked or fresh and (not self.dock.class_filter or r in self.dock.class_filter)
+            on = r in checked or fresh and (not self.dock.records_part.class_filter or r in self.dock.records_part.class_filter)
             item.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
             self.root_list.addItem(item)
         self.root_list.blockSignals(False)
@@ -298,7 +298,7 @@ class ExportDialog(QDialog):
         taxa = book.taxonomy()
         out = [t.path[0] for t in taxa if len(t.path) == 1]
         for o in book.records:
-            r = (self.dock.kind_path(o.kind, taxa) or [""])[0]
+            r = (self.dock.records_part.kind_path(o.kind, taxa) or [""])[0]
             if r and r not in out:
                 out.append(r)
         return out
@@ -510,7 +510,7 @@ class ExportDialog(QDialog):
         else:
             rows = book.records
         taxa = book.taxonomy()
-        return select_records(rows, flt, book.confidences(), lambda kind: self.dock.kind_path(kind, taxa)), ""
+        return select_records(rows, flt, book.confidences(), lambda kind: self.dock.records_part.kind_path(kind, taxa)), ""
 
     def _ask(self) -> None:
         """Asks the shared store for the records of the form's period and place (one question at a time)."""

@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from . import spatial_etl as etl
+from .setting import setting
 
 #: Rows read from each source in a 試し実行 (`spatialEtl.tryLimit`), and the most one may ask for.
 TRY_LIMIT = etl.TRY_LIMIT
@@ -101,6 +102,11 @@ def etl_settings_of(value: Any, problems: list) -> Optional[EtlSettings]:
             problems.append("spatialEtl の portal は Web ツールを公開するポータルの https の URL（https://gis.example.co.jp/portal など）")
             portal = ""
     return EtlSettings(python.strip(), places["connections"], places["folders"], limit, minutes, portal)
+
+
+class SpatialEtlKeys:
+    #: `spatialEtl`: 統合データ分析's 空間 ETL (ArcGIS Pro's python.exe, SDE connections, folders; core/spatial_etl_jobs.py); None: off.
+    spatial_etl: Optional[EtlSettings] = setting("spatialEtl", etl_settings_of)
 
 
 def portal_of(settings: EtlSettings, rules: list) -> tuple[str, str]:

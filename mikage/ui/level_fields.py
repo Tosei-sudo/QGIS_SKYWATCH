@@ -5,8 +5,6 @@ table's) up, and the kinds of information as boxes to tick, those it has by itse
 """
 from __future__ import annotations
 
-from typing import Optional
-
 from qgis.PyQt.QtCore import QObject, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QCheckBox, QComboBox, QWidget
 

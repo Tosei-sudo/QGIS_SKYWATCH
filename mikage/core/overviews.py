@@ -41,6 +41,8 @@ import tempfile
 from dataclasses import dataclass
 from typing import Any
 
+from .setting import setting
+
 #: GDAL's resampling methods for overviews (BuildOverviews).
 RESAMPLINGS = ("NEAREST", "AVERAGE", "BILINEAR", "CUBIC", "CUBICSPLINE", "LANCZOS", "GAUSS", "MODE", "RMS")
 #: Compressions of the .ovr (COMPRESS_OVERVIEW).
@@ -154,6 +156,11 @@ def overviews_of(value: Any, problems: list[str]) -> OverviewOptions:
         else:
             problems.append("overviews.check は true か false で指定")
     return OverviewOptions(enabled, resampling, min_size, compress, cache_folder, location, scope, threads, temp_folder, check)
+
+
+class OverviewKeys:
+    #: `overviews`: an image opened from the catalog without overviews gets an external .ovr built in the background.
+    overviews: OverviewOptions = setting("overviews", overviews_of, DEFAULT_OVERVIEWS)
 
 
 #: The folder under the system's temporary folder where `location` "temp" puts the .ovr.

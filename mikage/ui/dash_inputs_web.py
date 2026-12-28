@@ -189,7 +189,7 @@ class DashInputsWeb:
         """
         import json
 
-        from ..core.config import load_jsonc
+        from ..core.jsonc import load_jsonc
         from ..core.dash_inputs.plan_files import PlanTools
         from ..core.esri import EsriError
         from ..core.named_areas import settings_for as named_area_settings
@@ -288,7 +288,8 @@ class DashInputsWeb:
         dock = self.dock()
         if dock is None or dock.book is None:
             return None, None
-        found = self.main.call(lambda: (dock.review_areas_for(dock.book), dock.double_check_reader(dock.book)), WAIT_S, late=None)
+        ownership = dock.ownership_part
+        found = self.main.call(lambda: (ownership.review_areas_for(dock.book), ownership.double_check_reader(dock.book)), WAIT_S, late=None)
         if found is None:
             raise InputError("QGIS の応答待ちのまま（QGIS の画面を確認）")
         return found

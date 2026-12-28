@@ -209,20 +209,8 @@ def priority_rule_of(v: Any, at: str, problems: list[str]) -> PriorityRule:
     return rule
 
 
-def export_system_of(value: Any, problems: list[str], index: int) -> Optional[ExportSystem]:
-    """The system of one `requestExports` entry; None (the reason in `problems`) when it cannot be used."""
-    at = f"requestExports[{index}]"
-    if not is_record(value):
-        problems.append(f"{at} はオブジェクトで指定")
-        return None
-    name = value.get("system")
-    if not isinstance(name, str) or not name.strip():
-        problems.append(f"{at} に system（システム名）なし")
-        return None
-    fmt = str(value.get("format", "csv")).lower()
-    if fmt not in FORMATS:
-        problems.append(f"{at} の format は csv か json で指定")
-        fmt = "csv"
+def _kinds_of(value: Any, problems: list[str], at: str) -> tuple:
+    """`kind`: a 種別, several, or 両方."""
     kind = value.get("kind", "両方")
     if isinstance(kind, str) and kind.strip() in ALL_KINDS or kind in (None, "", []):
         kind, kinds = "両方", ()
@@ -234,6 +222,11 @@ def export_system_of(value: Any, problems: list[str], index: int) -> Optional[Ex
     else:
         problems.append(f"{at} の kind は種別の名前（satelliteKinds の name、光学・SAR など）かその配列、または 両方 で指定")
         kind, kinds = "両方", ()
+    return kind, kinds
+
+
+def _limits_of(value: Any, problems: list[str], at: str) -> tuple:
+    """`limit` and `quota`: the most requests and scenes a day, and the shares of 定点 and 臨時."""
     limit = {}
     if is_record(value.get("limit")):
         for k in ("count", "scenes"):
@@ -249,6 +242,11 @@ def export_system_of(value: Any, problems: list[str], index: int) -> Optional[Ex
                 quota[k] = int(n)
             else:
                 problems.append(f"{at} の quota は {{\"定点\": 数, \"臨時\": 数}} で指定")
+    return limit, quota
+
+
+def _scene_of(value: Any, problems: list[str], at: str):
+    """`sceneKm`: the width and length of one scene."""
     scene = value.get("sceneKm")
     scene_km = (10.0, 10.0)
     if isinstance(scene, list) and len(scene) == 2 and all(is_number(x) and x > 0 for x in scene):
@@ -257,6 +255,39 @@ def export_system_of(value: Any, problems: list[str], index: int) -> Optional[Ex
         scene_km = (float(scene), float(scene))
     elif scene is not None:
         problems.append(f"{at} の sceneKm は [幅, 長さ]（km）で指定")
+    return scene_km
+
+
+def _link_id_of(value: Any, problems: list[str], at: str) -> tuple:
+    """`linkIdLength` and `linkIdChars`: the shape of the 外部連携ID."""
+    link_length = value.get("linkIdLength", DEFAULT_LENGTH)
+    if not (is_number(link_length) and MIN_LENGTH <= link_length <= MAX_LENGTH and float(link_length).is_integer()):
+        problems.append(f"{at} の linkIdLength は {MIN_LENGTH} から {MAX_LENGTH} の整数（外部連携IDの文字数）で指定")
+        link_length = DEFAULT_LENGTH
+    link_chars = value.get("linkIdChars", DEFAULT_CHARS)
+    if not isinstance(link_chars, str) or link_chars not in ALPHABETS:
+        problems.append(f"{at} の linkIdChars は {'・'.join(ALPHABETS)} のどれかで指定")
+        link_chars = DEFAULT_CHARS
+    return link_length, link_chars
+
+
+def export_system_of(value: Any, problems: list[str], index: int) -> Optional[ExportSystem]:
+    """The system of one `requestExports` entry; None (the reason in `problems`) when it cannot be used."""
+    at = f"requestExports[{index}]"
+    if not is_record(value):
+        problems.append(f"{at} はオブジェクトで指定")
+        return None
+    name = value.get("system")
+    if not isinstance(name, str) or not name.strip():
+        problems.append(f"{at} に system（システム名）なし")
+        return None
+    fmt = str(value.get("format", "csv")).lower()
+    if fmt not in FORMATS:
+        problems.append(f"{at} の format は csv か json で指定")
+        fmt = "csv"
+    kind, kinds = _kinds_of(value, problems, at)
+    limit, quota = _limits_of(value, problems, at)
+    scene_km = _scene_of(value, problems, at)
     flags = {}
     for key in ("orbit", "merge", "share"):
         flags[key] = value.get(key, True)
@@ -280,14 +311,7 @@ def export_system_of(value: Any, problems: list[str], index: int) -> Optional[Ex
     if per_file is not None and not (is_number(per_file) and per_file >= 1 and float(per_file).is_integer()):
         problems.append(f"{at} の maxPerFile は 1 以上の整数で指定")
         per_file = None
-    link_length = value.get("linkIdLength", DEFAULT_LENGTH)
-    if not (is_number(link_length) and MIN_LENGTH <= link_length <= MAX_LENGTH and float(link_length).is_integer()):
-        problems.append(f"{at} の linkIdLength は {MIN_LENGTH} から {MAX_LENGTH} の整数（外部連携IDの文字数）で指定")
-        link_length = DEFAULT_LENGTH
-    link_chars = value.get("linkIdChars", DEFAULT_CHARS)
-    if not isinstance(link_chars, str) or link_chars not in ALPHABETS:
-        problems.append(f"{at} の linkIdChars は {'・'.join(ALPHABETS)} のどれかで指定")
-        link_chars = DEFAULT_CHARS
+    link_length, link_chars = _link_id_of(value, problems, at)
     encoding = ENCODINGS.get(str(value.get("encoding", "utf-8")).lower())
     if encoding is None:
         problems.append(f"{at} の encoding は utf-8・utf-8-sig・cp932 のどれかで指定")

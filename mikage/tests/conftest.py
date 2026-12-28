@@ -143,6 +143,17 @@ def text_assist_on(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def names_of_the_observation_dock():
+    """The observation dock's parts' names on the dock, as the tests say them (obs_dock_names.py)."""
+    try:
+        from mikage.tests import obs_dock_names
+
+        obs_dock_names.install()
+    except ImportError:  # no QGIS
+        return
+
+
+@pytest.fixture(autouse=True)
 def no_class_question(monkeypatch):
     """「分類の選択」 (AI results of a class name the classification does not have) is modal: as cancelled, unless a test answers it."""
     try:

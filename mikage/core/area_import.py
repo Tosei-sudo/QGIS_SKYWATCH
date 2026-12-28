@@ -24,10 +24,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any, Callable, Iterable, Iterator, Optional, Sequence
 
-from . import audit
+from . import audit, import_row
 from .area_rules import RULE_ROLES, AreaChange, has_shape
 from .esri import EsriClient, EsriError
 from .named_areas import (
@@ -156,8 +158,9 @@ class Known:
 
 
 @dataclass
-class Line:
+class Line(import_row.ImportRow):
     """One area of the dry run: from which features, what it becomes and why."""
+    COMES_TO = {NEW: import_row.NEW, UPDATE: import_row.UPDATE, SAME: import_row.SAME, ERROR: import_row.ERROR}
     key: str
     rows: list[int]
     action: str
@@ -183,7 +186,16 @@ class Line:
 
     @property
     def can_import(self) -> bool:
-        return self.action in (NEW, UPDATE)
+        return self.written
+
+    @property
+    def reason(self) -> str:
+        """What is wrong with it."""
+        return "、".join(self.problems)
+
+    @property
+    def warnings(self) -> list[str]:
+        return self.notes
 
     def text(self) -> str:
         """The dry run's 内容 column."""
@@ -346,6 +358,163 @@ def _moved(a: Optional[list], b: Optional[list]) -> bool:
     return a is None or b is None or rings_moved(a, b)
 
 
+class _Areas:
+    """The areas there, as the file's texts mean them: by their 管理番号, and the active ones by their name."""
+
+    def __init__(self, areas: Sequence[OrgArea]):
+        self.by_id: dict[str, OrgArea] = {}
+        self.by_name: dict[str, list[OrgArea]] = {}
+        for a in areas:
+            if a.id:
+                self.by_id.setdefault(norm(a.id), a)
+            if a.active:
+                self.by_name.setdefault(norm(a.name), []).append(a)
+
+    def of_id(self, area_id: str) -> Optional[OrgArea]:
+        return self.by_id.get(norm(area_id)) if area_id else None
+
+
+def _groups(rows: Sequence[SourceRow], uses: dict[str, str], join_parts: bool) -> tuple[list[list[SourceRow]], set[str]]:
+    """The features of one area (by 管理番号, else by name; without `join_parts` one each), and the 管理番号 written on two or more."""
+    groups: dict[str, list[SourceRow]] = {}
+    seen: Counter[str] = Counter()
+    for r in rows:
+        area_id, name = _cell(r, uses.get("id")), _cell(r, uses.get("name"))
+        if join_parts and (area_id or name):
+            key = ("id:" + norm(area_id)) if area_id else ("name:" + norm(name))
+        else:
+            key = f"row:{r.number}"
+            if area_id:
+                seen[norm(area_id)] += 1
+        groups.setdefault(key, []).append(r)
+    return list(groups.values()), {i for i, n in seen.items() if n > 1}
+
+
+class _Planner:
+    """Judges the areas of a file one after another (`plan_import`)."""
+
+    def __init__(self, request: ImportRequest, known: Known, join: Callable[[list], list]):
+        self.request, self.join = request, join
+        self.roles = [r for r, _l in ITEMS if (known.roles is None or r in known.roles) and (known.kinds or r != "kind")]
+        self.uses = {r: c for r, c in request.uses.items() if r in self.roles and c}
+        self.values = _Values(known)
+        self.areas = _Areas(known.areas)
+        #: The new areas of the file by their name, and what the lines say of their 上位の地域 (both by the line's key).
+        self.names: dict[str, str] = {}
+        self.parents: dict[str, str] = {}
+
+    def judge(self, group: list[SourceRow], repeated: set[str]) -> Line:
+        """What the features of one area become; `repeated`: the 管理番号 on two or more features taken one by one."""
+        line = Line(key=f"r{group[0].number}", rows=[r.number for r in group], action=NEW)
+        texts = self._texts(group, line)
+        name, area_id = texts.get("name", ""), texts.get("id", "")
+        before = self.areas.of_id(area_id)
+        if before is None and not name:
+            line.problems.append("名前が空" if "name" in self.uses else "名前の列が未選択")
+        if area_id and not _ID.fullmatch(area_id):
+            line.problems.append(f"管理番号「{area_id}」に空白や引用符")
+        if area_id and norm(area_id) in repeated:
+            line.problems.append(f"ファイルの中で管理番号「{area_id}」が重なる")
+        rings = _shape_of(group, self.request.point_radius, self.join, line.notes)
+        if before is not None:
+            line.action, line.before = UPDATE, before
+            area = replace(before)
+        else:
+            area = self._new(area_id, texts, line)
+        line.area = self._shaped(self._read(area, texts, line), rings, line)
+        if name and before is None:
+            self._look_at_name(name, area_id, line)
+        if "parent" in texts:
+            self.parents[line.key] = texts["parent"]
+        return line
+
+    def _texts(self, group: list[SourceRow], line: Line) -> dict[str, str]:
+        """What the features say of each item: the first said (told when they differ)."""
+        texts: dict[str, str] = {}
+        for role in self.roles:
+            found = [t for t in (_cell(r, self.uses.get(role)) for r in group) if t]
+            if found:
+                texts[role] = found[0]
+                if len({norm(t) for t in found}) > 1:
+                    line.notes.append(f"地物ごとに{LABELS[role]}が違う（最初の「{found[0]}」）")
+        return texts
+
+    def _new(self, area_id: str, texts: dict[str, str], line: Line) -> OrgArea:
+        """A new area with the values given to new ones, where the file says none."""
+        area = OrgArea(id=area_id, use=USE_INTEREST, active=True)
+        for role in DEFAULTABLE:
+            v = self.request.defaults.get(role, "")
+            if role not in self.roles or not v or role in texts:
+                continue
+            if role == "country" and v == FROM_SHAPE:
+                line.country_from_shape = True
+            else:
+                area = _with(area, role, v)
+        return area
+
+    def _read(self, area: OrgArea, texts: dict[str, str], line: Line) -> OrgArea:
+        """The area with what the file says; a text that cannot be read leaves an area there as it is."""
+        for role, text in texts.items():
+            if role in ("parent", "id"):
+                continue
+            v, why = self.values.read(role, text)
+            if why:
+                line.notes.append(why + ("（今のまま）" if line.before is not None else f"（{FALLBACK.get(role, '空')}）"))
+                if line.before is not None or v is None:
+                    continue
+            area = _with(area, role, v)
+        return area
+
+    def _shaped(self, area: OrgArea, rings: Optional[list], line: Line) -> OrgArea:
+        """形: a new area needs one, one there takes the file's when it differs (unless shapes are kept)."""
+        if line.before is None:
+            if rings is None:
+                line.problems.append("面の形なし")
+            line.shape = rings is not None
+        else:
+            line.shape = rings is not None and not self.request.keep_shapes and _moved(line.before.rings, rings)
+        return replace(area, rings=rings if line.before is None or line.shape else line.before.rings)
+
+    def _look_at_name(self, name: str, area_id: str, line: Line) -> None:
+        """A new area whose name one there has (told, and not ticked); its name is one the file's 上位の地域 may mean."""
+        if not area_id and norm(name) in self.areas.by_name:
+            same = self.areas.by_name[norm(name)][0]
+            line.notes.append(f"同じ名前の地域「{same.name}」{('（' + same.id + '）') if same.id else ''}がある（取り込むならチェック）")
+            line.ticked = False
+        self.names.setdefault(norm(name), line.key)
+
+    def find_parents(self, lines: Sequence[Line]) -> None:
+        """上位の地域: a 管理番号 (an area's, or one in the file), else an area's name, else a new area's name in the file."""
+        ids = {norm(line.area.id) for line in lines if line.area is not None and line.area.id}
+        for line in lines:
+            text = self.parents.get(line.key, "")
+            if not text or line.area is None:
+                continue
+            parent, line.parent_line = self._parent(text, line, ids)
+            if line.parent_line:
+                continue
+            left = "（今のまま）" if line.before is not None else "（空）"
+            if not parent:
+                line.notes.append(f"上位の地域「{text}」が見つからない{left}")
+            elif line.area.id and norm(parent) == norm(line.area.id):
+                line.notes.append(f"上位の地域に自分自身は選択不可{left}")
+            else:
+                line.area = replace(line.area, parent=parent)
+
+    def _parent(self, text: str, line: Line, ids: set[str]) -> tuple[str, str]:
+        """The 管理番号 a text of 上位の地域 means, else the line of the new area of that name ("" none)."""
+        t = norm(text)
+        if t in self.areas.by_id:
+            return self.areas.by_id[t].id, ""
+        if t in ids:
+            return text, ""
+        named = self.areas.by_name.get(t, [])
+        if len(named) == 1 and named[0].id:
+            return named[0].id, ""
+        key = self.names.get(t, "")
+        return "", key if key != line.key else ""
+
+
 def plan_import(rows: Sequence[SourceRow], request: ImportRequest, known: Known,
                 join: Callable[[list], list] = lambda shapes: [r for s in shapes for r in s]) -> ImportPlan:
     """
@@ -353,128 +522,12 @@ def plan_import(rows: Sequence[SourceRow], request: ImportRequest, known: Known,
     変更なし or 取り込み不可, with notes. `join` makes one area's rings of
     several features' (qgis_io: the overlapping ones merged).
     """
-    roles = [r for r, _l in ITEMS if known.roles is None or r in known.roles]
-    if not known.kinds:
-        roles = [r for r in roles if r != "kind"]
-    uses = {r: c for r, c in request.uses.items() if r in roles and c}
-    values = _Values(known)
-    by_id: dict[str, OrgArea] = {}
-    for a in known.areas:
-        if a.id:
-            by_id.setdefault(norm(a.id), a)
-    by_name: dict[str, list[OrgArea]] = {}
-    for a in known.areas:
-        if a.active:
-            by_name.setdefault(norm(a.name), []).append(a)
-
-    # The features of one area: by 管理番号, else by name (`join_parts`); else one each.
-    groups: dict[str, list[SourceRow]] = {}
-    ids_seen: dict[str, int] = {}
-    for r in rows:
-        area_id, name = _cell(r, uses.get("id")), _cell(r, uses.get("name"))
-        if request.join_parts and (area_id or name):
-            key = ("id:" + norm(area_id)) if area_id else ("name:" + norm(name))
-        else:
-            key = f"row:{r.number}"
-            if area_id:
-                ids_seen[norm(area_id)] = ids_seen.get(norm(area_id), 0) + 1
-        groups.setdefault(key, []).append(r)
-
-    plan = ImportPlan(features=len(rows))
-    names_in_file: dict[str, str] = {}
-    parent_texts: dict[str, str] = {}
-    for group in groups.values():
-        line = Line(key=f"r{group[0].number}", rows=[r.number for r in group], action=NEW)
-        texts: dict[str, str] = {}
-        for role in roles:
-            found = [t for t in (_cell(r, uses.get(role)) for r in group) if t]
-            if found:
-                texts[role] = found[0]
-                if len({norm(t) for t in found}) > 1:
-                    line.notes.append(f"地物ごとに{LABELS[role]}が違う（最初の「{found[0]}」）")
-        name, area_id = texts.get("name", ""), texts.get("id", "")
-        before = by_id.get(norm(area_id)) if area_id else None
-        if before is None and not name:
-            line.problems.append("名前が空" if "name" in uses else "名前の列が未選択")
-        if area_id and not _ID.fullmatch(area_id):
-            line.problems.append(f"管理番号「{area_id}」に空白や引用符")
-        if area_id and ids_seen.get(norm(area_id), 0) > 1:
-            line.problems.append(f"ファイルの中で管理番号「{area_id}」が重なる")
-        rings = _shape_of(group, request.point_radius, join, line.notes)
-
-        if before is not None:
-            line.action, line.before = UPDATE, before
-            area = replace(before)
-        else:
-            area = OrgArea(id=area_id, use=USE_INTEREST, active=True)
-            for role in DEFAULTABLE:
-                v = request.defaults.get(role, "")
-                if role not in roles or not v or role in texts:
-                    continue
-                if role == "country" and v == FROM_SHAPE:
-                    line.country_from_shape = True
-                    continue
-                area = _with(area, role, v)
-        for role, text in texts.items():
-            if role in ("parent", "id"):
-                continue
-            v, why = values.read(role, text)
-            if why:
-                line.notes.append(why + ("（今のまま）" if before is not None else f"（{FALLBACK.get(role, '空')}）"))
-                if before is not None or v is None:
-                    continue
-            area = _with(area, role, v)
-
-        # 形
-        if before is None:
-            if rings is None:
-                line.problems.append("面の形なし")
-            area = replace(area, rings=rings)
-            line.shape = rings is not None
-        elif rings is not None and not request.keep_shapes and _moved(before.rings, rings):
-            area = replace(area, rings=rings)
-            line.shape = True
-        else:
-            area = replace(area, rings=before.rings)
-
-        line.area = area
-        if before is None and name and not area_id and norm(name) in by_name:
-            same = by_name[norm(name)][0]
-            line.notes.append(f"同じ名前の地域「{same.name}」{('（' + same.id + '）') if same.id else ''}がある（取り込むならチェック）")
-            line.ticked = False
-        if name and before is None:
-            names_in_file.setdefault(norm(name), line.key)
-        if "parent" in texts:
-            parent_texts[line.key] = texts["parent"]
-        plan.lines.append(line)
-
-    # 上位の地域: a 管理番号 (an area's, or one in the file), else an area's name, else a new area's name in the file.
-    ids_in_file = {norm(line.area.id) for line in plan.lines if line.area is not None and line.area.id}
+    planner = _Planner(request, known, join)
+    groups, repeated = _groups(rows, planner.uses, request.join_parts)
+    plan = ImportPlan([planner.judge(group, repeated) for group in groups], features=len(rows))
+    planner.find_parents(plan.lines)
     for line in plan.lines:
-        text = parent_texts.get(line.key, "")
-        if not text or line.area is None:
-            continue
-        t = norm(text)
-        parent = ""
-        if t in by_id:
-            parent = by_id[t].id
-        elif t in ids_in_file:
-            parent = text
-        elif len(by_name.get(t, [])) == 1 and by_name[t][0].id:
-            parent = by_name[t][0].id
-        elif t in names_in_file and names_in_file[t] != line.key:
-            line.parent_line = names_in_file[t]
-            continue
-        if parent and line.area.id and norm(parent) == norm(line.area.id):
-            line.notes.append("上位の地域に自分自身は選択不可" + ("（今のまま）" if line.before is not None else "（空）"))
-            continue
-        if not parent:
-            line.notes.append(f"上位の地域「{text}」が見つからない" + ("（今のまま）" if line.before is not None else "（空）"))
-            continue
-        line.area = replace(line.area, parent=parent)
-
-    for line in plan.lines:
-        _settle(line, roles, known)
+        _settle(line, planner.roles, known)
     return plan
 
 
@@ -547,130 +600,141 @@ def _error_of(r: dict, what: str) -> str:
     return what + ((r.get("error") or {}).get("description") or "")
 
 
-def apply_import(client: EsriClient, settings: NamedAreaSettings, lines: Sequence[Line], token: Optional[str] = None,
-                 country_at: Optional[Callable[[float, float], str]] = None, cancelled: Callable[[], bool] = lambda: False,
-                 source: str = "") -> ImportResult:
-    """
-    Saves the lines (new areas added and numbered, then the updates, then
-    the parents of new areas in the file); a line that fails is named in the
-    result, the others are saved.
-    """
-    src = settings.areas
-    info = _layer(client, src, token)
-    types, lengths, oid_field = info.field_types, info.field_lengths, info.object_id_field
-    f = src.fields
-    result = ImportResult()
-    taken = {i.casefold(): o for o, i in ids_in_use(client, src, token) if i}
+class _Saving:
+    """The steps of `apply_import`: what is saved, and what became of it (`result`)."""
 
-    news, updates = [], []
-    now: dict[int, dict] = {}
-    names = [oid_field] + [f[r] for r in f if f[r] in types]
-    for line in lines:
-        a = line.area
-        if a is None or not line.can_import:
-            continue
-        if line.action == NEW:
+    def __init__(self, client: EsriClient, settings: NamedAreaSettings, token: Optional[str]):
+        self.client, self.settings, self.src, self.token = client, settings, settings.areas, token
+        info = _layer(client, self.src, token)
+        self.types, self.lengths, self.oid = info.field_types, info.field_lengths, info.object_id_field
+        self.names = [self.oid] + [c for c in self.src.fields.values() if c in self.types]
+        self.result = ImportResult()
+
+    def edit(self, adds: Sequence[dict] = (), updates: Sequence[dict] = ()) -> Any:
+        return self.client.apply_edits(self.src.url, adds=adds, updates=updates, token=self.token)
+
+    @contextmanager
+    def kept(self, names: Sequence[str], what: str) -> Iterator[None]:
+        """
+        A step that fails as a whole (the server's error, the network's) once areas are saved: told of the `names` it was
+        for, so that what was saved stays in the result (its 取り消し too). With nothing saved yet, the import fails.
+        """
+        try:
+            yield
+        except EsriError as exc:
+            if not (self.result.added or self.result.updated):
+                raise
+            self.result.failed += [(name, f"{what}{exc}") for name in names]
+
+    def sort_out(self, lines: Sequence[Line], country_at: Optional[Callable[[float, float], str]]) -> tuple[list, list]:
+        """The new areas and the updates, each with its line; a new one whose 管理番号 is taken by now is not saved."""
+        taken = {i.casefold() for _oid, i in ids_in_use(self.client, self.src, self.token) if i}
+        news, updates = [], []
+        for line in lines:
+            a = line.area
+            if a is None or not line.can_import:
+                continue
+            if line.action != NEW:
+                updates.append((line, a))
+                continue
             if a.id and a.id.casefold() in taken:
-                result.failed.append((a.name, f"管理番号「{a.id}」はほかの地域が使用中"))
+                self.result.failed.append((a.name, f"管理番号「{a.id}」はほかの地域が使用中"))
                 continue
             if line.country_from_shape and country_at is not None and a.has_shape:
                 p = point_inside(a.rings or [])
-                code = country_at(p[0], p[1]) if p else ""
-                a = replace(a, country=code or "")
-            if settings.kinds:
-                a = replace(a, kind_en=settings.kind_en(a.kind))
+                a = replace(a, country=(country_at(p[0], p[1]) if p else "") or "")
+            if self.settings.kinds:
+                a = replace(a, kind_en=self.settings.kind_en(a.kind))
             news.append((line, a))
-        else:
-            updates.append((line, a))
+        return news, updates
 
-    # The rows to update as they are now (to undo; one deleted meanwhile fails).
-    if updates and not cancelled():
-        oids = [a.oid for _l, a in updates if a.oid is not None]
+    def rows_now(self, updates: list) -> dict[int, dict]:
+        """The rows of the areas to update as they are now (to undo), by object id."""
+        now: dict[int, dict] = {}
+        oids = [a.oid for _line, a in updates if a.oid is not None]
         for k in range(0, len(oids), 200):
             chunk = oids[k:k + 200]
-            for r in client.query_all(src.url, f"{oid_field} IN ({','.join(str(o) for o in chunk)})", token,
-                                      out_fields=",".join(dict.fromkeys(names)), geometry=True, limit=len(chunk) + 10):
-                o = (r.get("attributes") or {}).get(oid_field)
+            for r in self.client.query_all(self.src.url, f"{self.oid} IN ({','.join(str(o) for o in chunk)})", self.token,
+                                           out_fields=",".join(dict.fromkeys(self.names)), geometry=True, limit=len(chunk) + 10):
+                o = (r.get("attributes") or {}).get(self.oid)
                 if is_number(o):
                     now[int(o)] = r
-        kept = []
-        for line, a in updates:
-            if a.oid not in now:
-                result.failed.append((a.name, "別の PC で削除済み"))
-                continue
-            kept.append((line, a))
-        updates = kept
+        return now
 
-    # 新規
-    if news and not cancelled():
-        features = []
-        for _line, a in news:
-            feature: dict[str, Any] = {"attributes": _values(a, src, types, lengths)}
-            feature["geometry"] = a.esri_geometry()
-            features.append(feature)
-        answer = client.apply_edits(src.url, adds=features, token=token)
+    def add(self, news: list) -> None:
+        """新規: added, then numbered (those without a 管理番号)."""
+        result = self.result
+        answer = self.edit(adds=[{"attributes": _values(a, self.src, self.types, self.lengths), "geometry": a.esri_geometry()} for _line, a in news])
         for (line, a), r in zip(news, answer.add_results):
             if r.get("success") and is_number(r.get("objectId")):
-                saved = replace(a, oid=int(r["objectId"]))
-                result.added.append(saved)
-                result.changes.append(AreaChange(saved.name, saved.oid, saved.rings))
-                line.area = saved
+                line.area = replace(a, oid=int(r["objectId"]))
+                result.added.append(line.area)
+                result.changes.append(AreaChange(line.area.name, line.area.oid, line.area.rings))
             else:
                 result.failed.append((a.name, _error_of(r, "追加: ")))
         blank = [a.oid for a in result.added if not a.id and a.oid is not None]
-        if blank and f.get("id") in types:
-            ids = number_rows(client, settings, blank, token)
-            result.numbered = sum(1 for o in blank if ids.get(o))
-            result.added = [replace(a, id=ids.get(a.oid, a.id)) if not a.id else a for a in result.added]
-            by_oid = {a.oid: a for a in result.added}
-            for line, _a in news:
-                if line.area is not None and line.area.oid in by_oid:
-                    line.area = by_oid[line.area.oid]
+        if not blank or self.src.fields.get("id") not in self.types:
+            return
+        ids: dict[int, str] = {}
+        with self.kept([a.name for a in result.added if a.oid in blank], "管理番号: "):
+            ids = number_rows(self.client, self.settings, blank, self.token)
+        result.numbered = sum(1 for o in blank if ids.get(o))
+        result.added = [replace(a, id=ids.get(a.oid, a.id)) if not a.id else a for a in result.added]
+        by_oid = {a.oid: a for a in result.added}
+        for line, _a in news:
+            if line.area is not None and line.area.oid in by_oid:
+                line.area = by_oid[line.area.oid]
 
-    # 更新
-    if updates and not cancelled():
-        features = []
-        for line, a in updates:
-            roles = list(line.roles)
-            if settings.kinds and "kind" in roles:
-                a = replace(a, kind_en=settings.kind_en(a.kind))
-                roles.append("kindEn")
-            feature = {"attributes": {**field_values(a, roles, src, types, lengths), oid_field: a.oid}}
-            if line.shape:
-                feature["geometry"] = a.esri_geometry()
-            features.append(feature)
-        answer = client.apply_edits(src.url, updates=features, token=token)
+    def _feature(self, line: Line, a: OrgArea) -> dict[str, Any]:
+        """An updated area as it is sent: the items that change (種類 with its English), its shape when that changes."""
+        roles = list(line.roles)
+        if self.settings.kinds and "kind" in roles:
+            a = replace(a, kind_en=self.settings.kind_en(a.kind))
+            roles.append("kindEn")
+        feature = {"attributes": {**field_values(a, roles, self.src, self.types, self.lengths), self.oid: a.oid}}
+        if line.shape:
+            feature["geometry"] = a.esri_geometry()
+        return feature
+
+    def update(self, updates: list, now: dict[int, dict]) -> None:
+        """更新: with what each row was (to undo), and what of it the records and requests follow."""
+        result = self.result
+        answer = self.edit(updates=[self._feature(line, a) for line, a in updates])
         for (line, a), r in zip(updates, answer.update_results):
-            if r.get("success"):
-                result.updated.append(a)
-                was = now[a.oid]
-                attrs = {k: v for k, v in (was.get("attributes") or {}).items() if k in set(names)}
-                result.before.append({"attributes": attrs, "geometry": was.get("geometry") if line.shape else None})
-                if line.shape and a.id:
-                    result.moved.append(a.id)
-                if line.shape:
-                    result.changes.append(AreaChange(a.name, a.oid, a.rings if has_shape(a.rings) else None,
-                                                     (was.get("geometry") or {}).get("rings")))
-                elif any(r in RULE_ROLES for r in line.roles):
-                    result.changes.append(AreaChange(a.name, a.oid))
-            else:
+            if not r.get("success"):
                 result.failed.append((a.name, _error_of(r, "更新: ")))
+                continue
+            result.updated.append(a)
+            was = now[a.oid]
+            attrs = {k: v for k, v in (was.get("attributes") or {}).items() if k in self.names}
+            result.before.append({"attributes": attrs, "geometry": was.get("geometry") if line.shape else None})
+            if line.shape:
+                if a.id:
+                    result.moved.append(a.id)
+                result.changes.append(AreaChange(a.name, a.oid, a.rings if has_shape(a.rings) else None, (was.get("geometry") or {}).get("rings")))
+            elif any(role in RULE_ROLES for role in line.roles):
+                result.changes.append(AreaChange(a.name, a.oid))
 
-    # 上位の地域 of a new area in the file: its 管理番号, now that it has one.
-    by_key = {line.key: line for line in lines}
-    parents = []
-    for line in lines:
-        if not line.parent_line or line.area is None or line.area.oid is None:
-            continue
-        p = by_key.get(line.parent_line)
-        pid = p.area.id if p is not None and p.area is not None and p.area.oid is not None else ""
-        if not pid or "parent" not in f or f["parent"] not in types:
-            result.failed.append((line.area.name, "上位の地域の設定不可（上位の地域が取り込めなかった）"))
-            continue
-        parents.append((line, pid))
-    if parents and not cancelled():
-        answer = client.apply_edits(src.url, updates=[{"attributes": {oid_field: line.area.oid, f["parent"]: pid}}
-                                                      for line, pid in parents], token=token)
+    def parents_of(self, lines: Sequence[Line]) -> list[tuple[Line, str]]:
+        """上位の地域 of a new area in the file: its 管理番号, now that it has one."""
+        by_key = {line.key: line for line in lines}
+        column = self.src.fields.get("parent")
+        parents = []
+        for line in lines:
+            if not line.parent_line or line.area is None or line.area.oid is None:
+                continue
+            p = by_key.get(line.parent_line)
+            above = p.area if p is not None and p.area is not None and p.area.oid is not None else None
+            if above is not None and above.id and column in self.types:
+                parents.append((line, above.id))
+            else:
+                why = "上位の地域に管理番号がない" if above is not None and not above.id else "上位の地域が取り込めなかった"
+                self.result.failed.append((line.area.name, f"上位の地域の設定不可（{why}）"))
+        return parents
+
+    def set_parents(self, parents: list[tuple[Line, str]]) -> None:
+        result, column = self.result, self.src.fields["parent"]
+        answer = self.edit(updates=[{"attributes": {self.oid: line.area.oid, column: pid}} for line, pid in parents])
         for (line, pid), r in zip(parents, answer.update_results):
             if r.get("success"):
                 line.area = replace(line.area, parent=pid)
@@ -679,6 +743,32 @@ def apply_import(client: EsriClient, settings: NamedAreaSettings, lines: Sequenc
             else:
                 result.failed.append((line.area.name, _error_of(r, "上位の地域: ")))
 
+
+def apply_import(client: EsriClient, settings: NamedAreaSettings, lines: Sequence[Line], token: Optional[str] = None,
+                 country_at: Optional[Callable[[float, float], str]] = None, cancelled: Callable[[], bool] = lambda: False,
+                 source: str = "") -> ImportResult:
+    """
+    Saves the lines (new areas added and numbered, then the updates, then
+    the parents of new areas in the file); a line that fails is named in the
+    result, the others are saved.
+    """
+    saving = _Saving(client, settings, token)
+    result = saving.result
+    news, updates = saving.sort_out(lines, country_at)
+    now: dict[int, dict] = {}
+    if updates and not cancelled():
+        now = saving.rows_now(updates)
+        result.failed += [(a.name, "別の PC で削除済み") for _line, a in updates if a.oid not in now]
+        updates = [(line, a) for line, a in updates if a.oid in now]
+    if news and not cancelled():
+        saving.add(news)
+    if updates and not cancelled():
+        with saving.kept([a.name for _line, a in updates], "更新: "):
+            saving.update(updates, now)
+    parents = saving.parents_of(lines)
+    if parents and not cancelled():
+        with saving.kept([line.area.name for line, _pid in parents if line.area is not None], "上位の地域: "):
+            saving.set_parents(parents)
     audit.record("edit", "area-import", source, count=len(result.added) + len(result.updated),
                  ids=[a.id for a in result.added + result.updated if a.id][:200],
                  detail={"added": len(result.added), "updated": len(result.updated), "failed": len(result.failed)},

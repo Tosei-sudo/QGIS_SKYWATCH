@@ -268,6 +268,13 @@ class ExerciseEditor(QDialog):
         self._closing = False
         self.kinds_model = QStringListModel(list(kinds))
         box = QVBoxLayout(self)
+        self._build_tabs(box, base, courses)
+        self._build_answers()
+        self._build_rules(base, box)
+        self._wire(draft)
+
+    def _build_tabs(self, box: QVBoxLayout, base: Scoring, courses: Sequence[str]) -> None:
+        """Narrow (tabs), the map beside it left to draw on and to see the answers."""
         # Narrow (tabs), the map beside it left to draw on and to see the answers.
         self.tabs = QTabWidget()
         box.addWidget(self.tabs, 1)
@@ -361,6 +368,9 @@ class ExerciseEditor(QDialog):
         right.addRow("", self.show_answers)
         self.active = QCheckBox(self.tr("公開（外すと下書き）"))
         right.addRow("", self.active)
+
+    def _build_answers(self) -> None:
+        """正解."""
         # 正解
         answers_box = QWidget()
         self.answers_box = answers_box
@@ -394,6 +404,9 @@ class ExerciseEditor(QDialog):
             tools.addWidget(b, i // 3, i % 3)
         ab.addLayout(tools)
         self.tabs.addTab(answers_box, self.tr("正解"))
+
+    def _build_rules(self, base: Scoring, box: QVBoxLayout) -> None:
+        """採点の決まり."""
         # 採点の決まり
         rules = QWidget()
         rules_box = QVBoxLayout(rules)
@@ -462,6 +475,9 @@ class ExerciseEditor(QDialog):
         for b in (self.try_button, self.save_button, self.close_button):
             row.addWidget(b)
         box.addLayout(row)
+
+    def _wire(self, draft: Draft) -> None:
+        """What each button does."""
         # wiring
         self.take_image.clicked.connect(lambda: self.image_pressed.emit("image"))
         self.take_before.clicked.connect(lambda: self.image_pressed.emit("before"))

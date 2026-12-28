@@ -61,6 +61,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional, Protocol, Sequence
 
 from .dashboard_propose import PROMPT as PROPOSE_PROMPT
+from .setting import setting
 from .util import is_number, is_record
 
 #: The instructions for 備考を整える (the task's `prompt` replaces them).
@@ -310,6 +311,11 @@ def text_assist_settings_of(value: Any, problems: list[str]) -> Optional[TextAss
         problems.append(f"{at} は {{ models, tasks }}（モデルの一覧とタスクごとの割り当て）で指定")
         return None
     return _settings_of(value, at, problems)
+
+
+class TextAssistKeys:
+    #: `textAssist`: the small generative model of 文章の手伝い (備考を整える・申し送りの下書き, core/text_assist.py); None hides it.
+    text_assist: Optional[TextAssistSettings] = setting("textAssist", text_assist_settings_of)
 
 
 def _settings_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssistSettings]:

@@ -467,17 +467,5 @@ def heading_text(deg: Optional[float]) -> str:
     return "" if deg is None else f"{js_round(deg) % 360:03d}°"
 
 
-def next_name(kind: str, taken: Iterable[str]) -> str:
-    """The next free name of a kind (its deepest class): 船舶-1, 〇〇級-2…"""
-    path = path_of(kind)
-    base = path[-1] if path else "対象物"
-    prefix = base + "-"
-    top = 0
-    for name in taken:
-        if name.startswith(prefix) and name[len(prefix):].isdigit() and name[len(prefix):].isascii():
-            top = max(top, int(name[len(prefix):]))
-    return f"{base}-{top + 1}"
-
-
 def now_ms() -> int:
     return int(time.time() * 1000)

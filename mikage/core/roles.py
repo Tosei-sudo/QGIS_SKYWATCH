@@ -32,6 +32,7 @@ from typing import Any, Iterable, Mapping, Optional, Sequence
 from . import portal_groups, sign_in
 from .esri import EsriClient, EsriError, UnreachableError
 from .portal_groups import PortalGroup
+from .setting import setting
 
 #: What a role may do (a feature needs one of them).
 REQUEST, PLAN, OBSERVE, TRAIN, ADMIN = "request", "plan", "observe", "train", "admin"
@@ -279,6 +280,11 @@ def role_groups_of(value: Any, problems: list[str]) -> Optional[RoleGroups]:
         problems.append("roleGroups に使えるグループなし")
         return None
     return RoleGroups(groups, portal)
+
+
+class RoleKeys:
+    #: `roleGroups`: the portal group of each role (担当), which the menus and buttons shown follow (core/roles.py).
+    role_groups: Optional[RoleGroups] = setting("roleGroups", role_groups_of)
 
 
 def portal_for(linked: Optional[RoleGroups], rules: Sequence[sign_in.SignInRule]) -> Optional[str]:

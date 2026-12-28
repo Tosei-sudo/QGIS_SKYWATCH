@@ -41,7 +41,7 @@ def test_the_day_split_into_files(plugin):
     out = tmp_path / "out"
     out.mkdir()
     # Left from earlier writings of the day (unsplit, and in three); another day's and another name stay.
-    for name in (f"SYS-A_{day}.csv", f"SYS-A_{day}_3.csv", f"SYS-A_20000101_3.csv", f"SYS-A_{day}_memo.txt"):
+    for name in (f"SYS-A_{day}.csv", f"SYS-A_{day}_3.csv", "SYS-A_20000101_3.csv", f"SYS-A_{day}_memo.txt"):
         (out / name).write_text("old", encoding="utf-8")
     daily = p.api.plan_files
     daily.show()

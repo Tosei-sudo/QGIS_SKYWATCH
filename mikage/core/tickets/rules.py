@@ -328,6 +328,8 @@ class Effects:
     set: dict = field(default_factory=dict)
     comments: list = field(default_factory=list)
     watchers: list = field(default_factory=list)
+    #: 「知らせる」 (TBL_NOTICE): (the 自動化's name, {users, teams, developers}) each.
+    told: list = field(default_factory=list)
     names: list = field(default_factory=list)
     #: Why a state was not entered, by the 自動化 that would have (told in the 変更の記録: nothing is refused for it).
     refused: list = field(default_factory=list)
@@ -378,6 +380,10 @@ def effects(rules: Sequence[tuple[str, Any]], events: Sequence[str], ticket: Map
                 out.comments.append(str(t["text"]).strip())
             elif do == "watch":
                 out.watchers += [str(u) for u in _list(t.get("users")) if str(u).strip()]
+            elif do == "notify":
+                whom = {"users": [str(u) for u in _list(t.get("users"))], "teams": [str(i) for i in _list(t.get("teams"))], "developers": t.get("developers") is True}
+                if any(whom.values()):
+                    out.told.append((str(name or ""), whom))
     return out
 
 

@@ -20,7 +20,7 @@ from mikage.core.plan.sight_sky import (
     AZIMUTHS, ELEVATIONS, Building, Face, OpeningRect, box_faces, holes_of, local_of, lon_lat_of, overlap, window_of,
 )
 from mikage.core.buildings import building_settings_of
-from mikage.core.config import sight_with_buildings
+from mikage.core.buildings import sight_with_buildings
 from mikage.core.training import sample
 from mikage.tests.building_fakes import add_building_layers, buildings_config
 from mikage.tests.fake_esri import FakeEsri, FakeLayer

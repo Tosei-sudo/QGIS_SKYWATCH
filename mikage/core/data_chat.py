@@ -865,28 +865,19 @@ def _names_of(v: str) -> set[str]:
     return {n for n in out if n}
 
 
-def check_answer(question: str, sql: str, answer: str, rows: Sequence[Sequence[Any]]) -> list[str]:
-    """
-    What does not match the result in the answer (empty: it may be shown):
-    1. a number that is no cell, row count, column total, sum or difference
-       of two cells, count of a name, or number of the question (digits in
-       ids, names, dates and times are not numbers);
-    2. a number right after a row's name that is not of that row;
-    3. a quoted 「…」 word or an id not in the table or the question;
-    4. rows named out of the table's order when the SQL sorts.
-    (The study's check: caught 9 of 10 wrong answers, one false alarm.)
-    """
-    flags: list[str] = []
-    text = _nz(re.sub(r"(?m)^\s*\d+[.．、)]", "", answer)).replace(",", "")
-    qtext = _nz(unicodedata.normalize("NFKC", question))
+def _numbers_allowed(rows: Sequence[Sequence[Any]]):
+    """The numbers the table gives: its cells, row count, column totals, sums and differences of two cells."""
     num_cells = [float(v) for r in rows for v in r if isinstance(v, (int, float)) and not isinstance(v, bool)]
     cols = [[v for v in r if isinstance(v, int) and not isinstance(v, bool)] for r in rows]
     allowed = {round(v, 1) for v in num_cells} | {float(len(rows))}
     allowed |= {round(sum(c), 1) for c in zip(*cols) if c}
     small = [float(v) for c in cols for v in c][:40]
     allowed |= {round(a + b, 1) for a, b in itertools.combinations(small, 2)} | {round(abs(a - b), 1) for a, b in itertools.combinations(small, 2)}
-    qnums = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", qtext)}
-    strings = {_nz(str(v)) for r in rows for v in r if isinstance(v, str)}
+    return allowed
+
+
+def _names_said(rows: Sequence[Sequence[Any]], text: str) -> tuple:
+    """The names of the rows: where the answer says them (from, to, row, name), and the rows of each."""
     occ: list[tuple[int, int, int, str]] = []
     rows_of: dict[str, set[int]] = {}
     for i, r in enumerate(rows):
@@ -898,14 +889,12 @@ def check_answer(question: str, sql: str, answer: str, rows: Sequence[Sequence[A
         for m in re.finditer(re.escape(n), text):
             for i in rs:
                 occ.append((m.start(), m.end(), i, n))
-    counts = {n: len(rs) for n, rs in rows_of.items()}
-    for quoted in re.findall(r"「([^」]+)」", text):
-        for w in [p for p in re.split(r"[（）()、・]", quoted) if p]:
-            if w not in strings and w not in rows_of and w not in qtext and not any(w in s for s in strings):
-                flags.append(f"表にない語「{w}」")
-    for w in re.findall(r"[A-Z][A-Z0-9]+_\d{8}_\d{4}", text):
-        if w not in strings:
-            flags.append(f"表にない ID {w}")
+    return occ, rows_of
+
+
+def _wrong_numbers(rows: Sequence[Sequence[Any]], flags: list[str], text: str, allowed: set, qnums: set,
+                   occ: list[tuple[int, int, int, str]], counts: dict) -> None:
+    """The numbers the table does not give, and those of another row than the one named before them."""
     for m in re.finditer(r"\d+(?:\.\d+)?", text):
         s, e = m.span()
         before, after = text[max(0, s - 1):s], text[e:e + 1]
@@ -924,6 +913,35 @@ def check_answer(question: str, sql: str, answer: str, rows: Sequence[Sequence[A
                 flags.append(f"取り違え {m.group()}" if round(v, 1) in allowed else f"表にない数 {m.group()}")
         elif round(v, 1) not in allowed:
             flags.append(f"表にない数 {m.group()}")
+
+
+def check_answer(question: str, sql: str, answer: str, rows: Sequence[Sequence[Any]]) -> list[str]:
+    """
+    What does not match the result in the answer (empty: it may be shown):
+    1. a number that is no cell, row count, column total, sum or difference
+       of two cells, count of a name, or number of the question (digits in
+       ids, names, dates and times are not numbers);
+    2. a number right after a row's name that is not of that row;
+    3. a quoted 「…」 word or an id not in the table or the question;
+    4. rows named out of the table's order when the SQL sorts.
+    (The study's check: caught 9 of 10 wrong answers, one false alarm.)
+    """
+    flags: list[str] = []
+    text = _nz(re.sub(r"(?m)^\s*\d+[.．、)]", "", answer)).replace(",", "")
+    qtext = _nz(unicodedata.normalize("NFKC", question))
+    allowed = _numbers_allowed(rows)
+    qnums = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", qtext)}
+    strings = {_nz(str(v)) for r in rows for v in r if isinstance(v, str)}
+    occ, rows_of = _names_said(rows, text)
+    counts = {n: len(rs) for n, rs in rows_of.items()}
+    for quoted in re.findall(r"「([^」]+)」", text):
+        for w in [p for p in re.split(r"[（）()、・]", quoted) if p]:
+            if w not in strings and w not in rows_of and w not in qtext and not any(w in s for s in strings):
+                flags.append(f"表にない語「{w}」")
+    for w in re.findall(r"[A-Z][A-Z0-9]+_\d{8}_\d{4}", text):
+        if w not in strings:
+            flags.append(f"表にない ID {w}")
+    _wrong_numbers(rows, flags, text, allowed, qnums, occ, counts)
     if re.search(r"\bORDER\s+BY\b", sql or "", re.IGNORECASE) and len(rows) > 1:
         first: dict[int, int] = {}
         for pos, _e, i, n in sorted(occ):

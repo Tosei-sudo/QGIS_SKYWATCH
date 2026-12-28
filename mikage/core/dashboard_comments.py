@@ -29,6 +29,7 @@ from .dashboard_text import (
 )
 from .edit_stamp import now_ms
 from .esri import EsriError, quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_DASHBOARD_COMMENT by role.
@@ -47,6 +48,11 @@ BODY_MAX, STATE_MAX, LIMIT = 2000, 20000, 5000
 def comments_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`dashboardComments`: the table of the dashboards' comments (URL or `{ "url", "fields", "where" }`)."""
     return esri_source_of(value, "dashboardComments", DEFAULT_COMMENT_FIELDS, problems, editable=True)
+
+
+class DashboardCommentKeys:
+    #: `dashboardComments`: the dashboards' コメント (core/dashboard_comments.py); None: the page has no button for it.
+    dashboard_comments: Optional[EsriSource] = setting("dashboardComments", comments_settings_of)
 
 
 class Comments:

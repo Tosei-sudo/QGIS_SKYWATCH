@@ -19,6 +19,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from .setting import setting
+
 #: A feature or map service (every layer and table in it).
 SERVICE_URL = re.compile(r"^https?://[^\s?#]+/(?:FeatureServer|MapServer)$", re.IGNORECASE)
 #: A layer or table of one.
@@ -76,6 +78,11 @@ def analysis_tables_of(value: Any, problems: list[str]) -> list[AnalysisTable]:
         return []
     out = [analysis_table_of(v, problems, f"analysisTables[{i}]") for i, v in enumerate(value)]
     return [x for x in out if x is not None]
+
+
+class AnalysisTableKeys:
+    #: `analysisTables`: tables 統合データ分析 reads besides MIKAGE's (database views' services, core/analysis_tables.py).
+    analysis_tables: list[AnalysisTable] = setting("analysisTables", analysis_tables_of, make=list)
 
 
 def services_of(config: Any) -> set[str]:

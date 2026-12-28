@@ -22,7 +22,7 @@ records removed), 判読の練習 (taken as before, nothing asked), what follows
 reached (offline: the images recorded on are taken when it answers, then
 their 担当 are shown to be closed).
 
-A part of ObservationDock (ui/observation_dock.py), on its widgets and state.
+A part of the dock (part.py).
 """
 from __future__ import annotations
 
@@ -43,28 +43,30 @@ from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
 from ..obs_check_dialog import BACK_ONLINE, GATE, LEAVE, START, CheckDialog, OpenWorkDialog
 from ...qgis_io.tasks import run_task
+from .part import Part
 
 #: How often (ms) the form being typed is kept (QGIS closed half way).
 BACKUP_MS = 5_000
 
 
-class OwnershipPart:
+class OwnershipPart(Part):
     """観測記録ドックの担当の決まり."""
 
     # ---- whose records ----------------------------------------------------------
 
     def own_records_on(self, image_id: str, user: str = "") -> Optional[int]:
         """One's living records on an image, of those read (None: the image's records are not read)."""
-        book = self.book
+        dock = self.dock
+        book = dock.book
         if book is None:
             return 0
-        names = self.my_names() if not user or any(same_person(user, n) for n in self.my_names()) else [user]
+        names = dock.view_part.my_names() if not user or any(same_person(user, n) for n in dock.view_part.my_names()) else [user]
         with book.lock:
             return sum(1 for o in book.records if o.image_id == image_id and o.deleted_at is None and is_mine(o.recorded_by, names))
 
     def image_named(self, image_id: str, name: str = "", t: Optional[int] = None) -> Optional[ObservedImage]:
         """An image by its id: the open one, else as a record (or a 担当) names it."""
-        book = self.book
+        book = self.dock.book
         if book is None or not image_id:
             return None
         found = next((e for e in book.images if e.id == image_id), None)
@@ -90,7 +92,7 @@ class OwnershipPart:
         完了 (book.holds_image; tsudo 2026-12-05 「担当中の画像の分は回す」).
         Plain Python: asked from tasks too.
         """
-        bar = getattr(self, "assignment_bar", None)
+        bar = getattr(self.dock, "assignment_bar", None)
         if bar is None or not image_id or bar.source is None:
             return False
         return own_row(list(bar.items), image_id, bar.user()) is not None
@@ -107,13 +109,14 @@ class OwnershipPart:
         the 担当 (tsudo 2026-12-05; reviewed again only on an image one holds
         the 担当 of: holds_image). Never for someone who only looks (look_only.py).
         """
-        if self.refused():
+        dock = self.dock
+        if dock.look_only_part.refused():
             return False
         records = list(records)
-        book = getattr(self, "book", None)
+        book = getattr(dock, "book", None)
         if records and book is not None and book.reviews is not None and all(review_model.is_sure(o) for o in records):
             return True
-        bar = getattr(self, "assignment_bar", None)
+        bar = getattr(dock, "assignment_bar", None)
         if bar is None or image is None or not bar.needs_claim(image):
             return True
         if bar.offline():
@@ -121,7 +124,7 @@ class OwnershipPart:
             bar.owe(image)
             return True
         # 判読の練習 (an exercise running): its own flow, image after image; taken as before, nothing asked.
-        practising = getattr(self, "exercise_store", None) is not None
+        practising = getattr(dock, "exercise_store", None) is not None
         dialog = self.open_work_dialog()
         if dialog is not None and dialog.why == GATE and not practising:
             # Already asked (for this change or another): that window first.
@@ -133,27 +136,28 @@ class OwnershipPart:
             self.ask_open_work(rows, GATE, image, again)
             return False
         if bar.shared:
-            self.claim_behind(image)
+            dock.modes_part.claim_behind(image)
             return True
         (take or self._claim_first)(image, again)
         return False
 
     def _claim_first(self, image, again: Callable[[], Any]) -> None:
         """排他: the image taken first; the change once it is one's own, refused when someone else holds it."""
-        bar = self.assignment_bar
+        dock = self.dock
+        bar = dock.assignment_bar
         if bar.claiming is not None:
-            self.say(self.tr("{name} の担当を取得中…").format(name=bar.claiming.name or bar.claiming.id))
+            dock.say(self.tr("{name} の担当を取得中…").format(name=bar.claiming.name or bar.claiming.id))
             return
-        self.say(self.tr("{name} の担当を取得中…").format(name=image.name or image.id))
+        dock.say(self.tr("{name} の担当を取得中…").format(name=image.name or image.id))
 
         def done(_x) -> None:
-            self.say(self.tr("{name} の担当を開始").format(name=image.name or image.id))
+            dock.say(self.tr("{name} の担当を開始").format(name=image.name or image.id))
             again()
 
         def failed(message: str) -> None:
             text = self.tr("担当は取得不可のため記録しない: {m}").format(m=message)
-            self.say(text)
-            self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
+            dock.say(text)
+            dock.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
 
         bar.claim(image, done, failed)
 
@@ -165,9 +169,9 @@ class OwnershipPart:
         on them (of those read): what keeps the dock from going to `image`.
         None under it: no 分担 table (or `claimOnRecord: false`), offline, 判読の練習.
         """
-        bar = getattr(self, "assignment_bar", None)
+        bar = getattr(self.dock, "assignment_bar", None)
         if bar is None or image is None or bar.source is None or not getattr(bar.source, "claim_on_record", True) \
-                or bar.offline() or getattr(self, "exercise_store", None) is not None:
+                or bar.offline() or getattr(self.dock, "exercise_store", None) is not None:
             return []
         return [x for x in bar.open_elsewhere(image) if self.own_records_on(x.image_id)]
 
@@ -178,7 +182,8 @@ class OwnershipPart:
         open or listed) and asks it closed first; once it is, on to the image
         asked for. True when it went back (nothing else to do).
         """
-        book = self.book
+        dock = self.dock
+        book = dock.book
         target = book.current if book is not None else None
         rows = self.work_to_finish(target)
         if not rows:
@@ -186,9 +191,9 @@ class OwnershipPart:
         back = next((i for x in rows for i in book.images if i.id == x.image_id), None)
         if back is not None:
             book.go_to(back.id)
-            self.choose_layer_of(book.current)
-            self.render()
-        self.say(self.tr("{name} の担当が未完了のため移動不可（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
+            dock.images_part.choose_layer_of(book.current)
+            dock.view_part.render()
+        dock.say(self.tr("{name} の担当が未完了のため移動不可（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
         dialog = self.open_work_dialog()
         if dialog is not None and dialog.why == LEAVE:
             dialog.raise_()
@@ -200,10 +205,10 @@ class OwnershipPart:
 
     def _move_on(self, image_id: str) -> None:
         """The 担当 closed: on to the image that was asked for (when still there)."""
-        book = self.book
+        book = self.dock.book
         if book is None or (book.current is not None and book.current.id == image_id):
             return
-        self.go_to(image_id)
+        self.dock.images_part.go_to(image_id)
 
     def image_left(self, was) -> None:
         """
@@ -211,15 +216,16 @@ class OwnershipPart:
         listing ended) while one's 担当 with records on it is open: asked
         closed (its image opened again from the window to go on).
         """
-        if was is None or self.book is None or not self.isVisible():
+        dock = self.dock
+        if was is None or dock.book is None or not dock.isVisible():
             return
-        if any(i.id == was.id for i in self.book.images):
+        if any(i.id == was.id for i in dock.book.images):
             return
-        rows = [x for x in self.work_to_finish(self.book.current) if x.image_id == was.id]
+        rows = [x for x in self.work_to_finish(dock.book.current) if x.image_id == was.id]
         if not rows or self.open_work_dialog() is not None:
             return
-        self.say(self.tr("{name} を閉じたが、担当は未完了（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
-        self.ask_open_work(rows, LEAVE, self.book.current)
+        dock.say(self.tr("{name} を閉じたが、担当は未完了（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
+        self.ask_open_work(rows, LEAVE, dock.book.current)
 
     # ---- one's 担当 not closed --------------------------------------------------------
 
@@ -232,7 +238,7 @@ class OwnershipPart:
             except RuntimeError:
                 pass
         target = (image.name or image.id) if image is not None else ""
-        dialog = OpenWorkDialog(rows, why, self._open_work_act, lambda image_id: self._count_or_read(image_id), target, self)
+        dialog = OpenWorkDialog(rows, why, self._open_work_act, lambda image_id: self._count_or_read(image_id), target, self.dock)
         self._open_work = dialog
         if again is not None:
             dialog.accepted.connect(lambda: QTimer.singleShot(0, again))
@@ -247,7 +253,7 @@ class OwnershipPart:
 
     def records_read(self, image_id: str) -> bool:
         """Whether one's records on an image can be counted: a local store, or a shared one's image read (open, or read for this)."""
-        book = self.book
+        book = self.dock.book
         if book is None or not book.scoped or image_id in getattr(self, "_read_images", set()):
             return True
         return any(i.id == image_id for i in book.images) and not book.needs_around(image_id)
@@ -262,11 +268,11 @@ class OwnershipPart:
             read.add(image_id)
             then()
 
-        self.do(self.tr("担当の画像の記録の取得"), lambda b: b.fetch(RecordQuery(image_ids=(image_id,))), after=after, failed=failed, read=True)
+        self.dock.do(self.tr("担当の画像の記録の取得"), lambda b: b.fetch(RecordQuery(image_ids=(image_id,))), after=after, failed=failed, read=True)
 
     def _read_for(self, rows: list, dialog: OpenWorkDialog) -> None:
         """A shared store: the records of those images read (to count one's own: 手放す only without)."""
-        book = self.book
+        book = self.dock.book
         if book is None or not book.scoped:
             return
         read = getattr(self, "_read_images", None)
@@ -289,11 +295,12 @@ class OwnershipPart:
             except RuntimeError:
                 pass
 
-        self.do(self.tr("担当の画像の記録の取得"), lambda b: b.fetch(RecordQuery(image_ids=ids)), after=after, failed=failed, read=True)
+        self.dock.do(self.tr("担当の画像の記録の取得"), lambda b: b.fetch(RecordQuery(image_ids=ids)), after=after, failed=failed, read=True)
 
     def _open_work_act(self, what: str, x, then: Callable[..., None], *args) -> None:
         """What OpenWorkDialog asks: 'check' (点検して完了), 'hand' (to someone), 'release' (手放す), 'open'."""
-        bar = self.assignment_bar
+        dock = self.dock
+        bar = dock.assignment_bar
         if what == "check":
             self.check_assignment(x, then=lambda: then(True), cancelled=lambda: then(False))
         elif what == "hand":
@@ -301,28 +308,29 @@ class OwnershipPart:
         elif what == "release":
             bar.give_back(x, confirm=False, then=lambda: then(True), failed=lambda _m: then(False))
         elif what == "open":
-            if not self.go_to(x.image_id):
-                self.open_image(x.image_id, x.image_name, x.image_time)
+            if not dock.images_part.go_to(x.image_id):
+                dock.records_part.open_image(x.image_id, x.image_name, x.image_time)
             then(True)
 
     def prompt_open_work(self, why: str = START) -> Optional[OpenWorkDialog]:
         """At the start (QGIS closed half way) or back online: one's 担当 not closed, shown once."""
-        bar = getattr(self, "assignment_bar", None)
-        if bar is None or bar.source is None or not self.isVisible():
+        bar = getattr(self.dock, "assignment_bar", None)
+        if bar is None or bar.source is None or not self.dock.isVisible():
             return None
         rows = open_elsewhere(bar.items, bar.user())
         if not rows:
             return None
         return self.ask_open_work(rows, why)
 
-    def _assignments_read(self) -> None:
+    def assignments_read(self) -> None:
         """The 分担 read: the first time this QGIS, one's 担当 left open are shown (tsudo 2026-12-05)."""
-        bar = self.assignment_bar
-        if getattr(self, "_open_work_asked", False) or bar.source is None or not bar.read_at or not self.isVisible() \
-                or getattr(self, "exercise_store", None) is not None:
+        dock = self.dock
+        bar = dock.assignment_bar
+        if getattr(self, "_open_work_asked", False) or bar.source is None or not bar.read_at or not dock.isVisible() \
+                or getattr(dock, "exercise_store", None) is not None:
             return
         self._open_work_asked = True
-        image = self.book.current if self.book is not None else None
+        image = dock.book.current if dock.book is not None else None
         rows = [x for x in open_elsewhere(bar.items, bar.user()) if image is None or x.image_id != image.id]
         # (Not in place of a window already asked for: an image closed or left before this first reading came.)
         if rows and self.open_work_dialog() is None:
@@ -330,7 +338,7 @@ class OwnershipPart:
 
     def back_online(self) -> None:
         """The table answers again: the images recorded on offline taken, then their 担当 shown to be closed."""
-        bar = getattr(self, "assignment_bar", None)
+        bar = getattr(self.dock, "assignment_bar", None)
         if bar is None or not bar.owed or bar.offline():
             return
         bar.take_owed(lambda: QTimer.singleShot(0, lambda: self.prompt_open_work(BACK_ONLINE)))
@@ -348,7 +356,8 @@ class OwnershipPart:
         leaves it 作業中. `look_only` (「点検だけ」, the 分担 row's right-click):
         the window always, closed by Enter (完了 still on it).
         """
-        book, bar = self.book, self.assignment_bar
+        dock = self.dock
+        book, bar = dock.book, dock.assignment_bar
         if x is None or book is None:
             if cancelled:
                 cancelled()
@@ -364,7 +373,7 @@ class OwnershipPart:
 
         def run(_found=None) -> None:
             self._checking().discard(image_id)
-            if self.book is not book:
+            if dock.book is not book:
                 if cancelled:
                     cancelled()
                 return
@@ -390,12 +399,12 @@ class OwnershipPart:
                     except Exception:  # noqa: BLE001
                         unread.add(image_id)
 
-            self.say(self.tr("{name} の記録を点検中…").format(name=x.label))
+            dock.say(self.tr("{name} の記録を点検中…").format(name=x.label))
             # (`after` and `failed` are not called once another store is recorded on.)
-            self.do(self.tr("点検する記録の取得"), read, after=run, failed=not_read, read=True,
-                    ended=lambda _m: None if self.book is book else run())
+            dock.do(self.tr("点検する記録の取得"), read, after=run, failed=not_read, read=True,
+                    ended=lambda _m: None if dock.book is book else run())
             return None
-        self._prepare_gaps(book)
+        dock.prepare_gaps(book)
         book.find_gaps(image_id)
         run()
         return getattr(self, "_check_dialog", None)
@@ -436,13 +445,14 @@ class OwnershipPart:
 
     def check_result(self, image_id: str, image_name: str = ""):
         """What 点検 finds on one's work on an image, of the records read (core/obs/self_check.py)."""
-        book, bar = self.book, self.assignment_bar
-        names = self.my_names()
+        dock = self.dock
+        book, bar = dock.book, dock.assignment_bar
+        names = dock.view_part.my_names()
         open_image = next((e for e in book.images if e.id == image_id), None)
         with book.lock:
             records = list(book.records)
         carried = book.carried_for(image_id) if open_image is not None else None
-        matches, unread = self.check_matches(image_id, carried) if carried else ([], "")
+        matches, unread = dock.ai_part.check_matches(image_id, carried) if carried else ([], "")
         result = check_image(image_id, image_name or (open_image.name if open_image else image_id), records,
                              lambda n: is_mine(n, names), carried=carried, taxonomy=book.kept_taxonomy(),
                              settings=getattr(bar.source, "checks", None) or CheckSettings(), shared=bar.shared,
@@ -471,7 +481,7 @@ class OwnershipPart:
             self._check_dialog = None
             self.finish_check(x, result, result.summary(), then, cancelled, quiet=True)
             return None
-        dialog = CheckDialog(result, self, show=self.show_finding, look_only=look_only)
+        dialog = CheckDialog(result, self.dock, show=self.show_finding, look_only=look_only)
         self._check_dialog = dialog
         dialog.accepted.connect(lambda: self.pass_check(x, dialog.settled, dialog.note, then, cancelled, look_only))
         dialog.rejected.connect(lambda: cancelled() if cancelled else None)
@@ -479,7 +489,7 @@ class OwnershipPart:
         dialog.finished.connect(lambda _r: delete_later(dialog))  # (one for every image otherwise stays with the dock)
         dialog.open()
         if not result.findings:
-            self.say(self.tr("{name}: 注意なし").format(name=x.label))
+            self.dock.say(self.tr("{name}: 注意なし").format(name=x.label))
         return dialog
 
     def pass_check(self, x, result, note: str, then: Optional[Callable[[], None]] = None,
@@ -496,7 +506,7 @@ class OwnershipPart:
 
         def failed(message: str) -> None:
             self._checking().discard(x.image_id)
-            self.say(self.tr("{name}: AI の一致の継続を保存できず（担当は作業中のまま）: {m}").format(name=x.label, m=message))
+            self.dock.say(self.tr("{name}: AI の一致の継続を保存できず（担当は作業中のまま）: {m}").format(name=x.label, m=message))
             if cancelled:
                 cancelled()
 
@@ -504,7 +514,7 @@ class OwnershipPart:
             self._checking().discard(x.image_id)
             self.show_check(x, then, cancelled, look_only)
 
-        self.carry_checked(x.image_id, result.matches, go_on, failed, again)
+        self.dock.ai_part.carry_checked(x.image_id, result.matches, go_on, failed, again)
 
     def finish_check(self, x, result, note: str, then: Optional[Callable[[], None]] = None,
                      cancelled: Optional[Callable[[], None]] = None, quiet: bool = False) -> None:
@@ -514,7 +524,8 @@ class OwnershipPart:
         then the 担当 完了 (done again when it fails). `quiet`: no window was
         shown, so what was done is said in one line on the message bar too.
         """
-        bar = self.assignment_bar
+        dock = self.dock
+        bar = dock.assignment_bar
         after_done, gave_up = then, cancelled
         queued_text: list[str] = []
         self._checking().add(x.image_id)
@@ -529,18 +540,18 @@ class OwnershipPart:
             # 完了 recorded: 「クリック記録」 off (管理 ▸ 設定, on unless turned off; tsudo 2026-12-05); what asked for the
             # 完了 (a change on another image, a move) goes on after it.
             stopped = False
-            if self.active and obs_prefs.stop_after_done():
-                self.set_active(False)
+            if dock.active and obs_prefs.stop_after_done():
+                dock.modes_part.set_active(False)
                 stopped = True
             parts = [self.tr("{name}: 注意なしで担当を完了").format(name=x.label) if quiet else
                      self.tr("{name}: 担当を完了").format(name=x.label), *queued_text]
             if stopped:
                 parts.append(self.tr("クリック記録を止めた"))
             line = "。".join(parts)
-            self.say(line)
+            dock.say(line)
             if quiet:
                 try:
-                    self.iface.messageBar().pushSuccess(self.tr("観測記録"), plain_tip(line))
+                    dock.iface.messageBar().pushSuccess(self.tr("観測記録"), plain_tip(line))
                 except Exception:  # noqa: BLE001 (no message bar: the dock's line says it)
                     pass
             if after_done:
@@ -549,14 +560,14 @@ class OwnershipPart:
         audit.record("assignment", "obs-check", x.label, result="warning" if result.findings else "ok", count=len(result.findings),
                      detail={"image": x.image_id, "findings": [f"{f.label}: {f.text}" for f in result.findings], "note": note,
                              **({"continued": [f"{m.object_id}: {m.text}" for m in result.matches]} if result.matches else {})})
-        self.say(self.tr("{name}: {s}").format(name=x.label, s=result.summary()))
-        book = self.book
+        dock.say(self.tr("{name}: {s}").format(name=x.label, s=result.summary()))
+        book = dock.book
         if book is None or book.reviews is None:
             bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled())
             return
         # 確認の流れ: the records 確認待ち and the 地域 in the queue first, the 担当 last (done again when it fails);
         # with them, the 作業中 ones nobody else works on any more (a 担当 handed over: review_flow.taken_over).
-        names = self.my_names()
+        names = dock.view_part.my_names()
         areas_for = self.review_areas_for(book)
         holders = bar.holders_now(x.image_id)
         double_check = self.double_check_reader(book)
@@ -571,22 +582,22 @@ class OwnershipPart:
                 texts.append(self.tr("確認済み {n} 件（二重確認なし）").format(n=sure))
             for text in texts:
                 queued_text.append(text)
-                self.say(self.tr("{name}: {t}").format(name=x.label, t=text))
+                dock.say(self.tr("{name}: {t}").format(name=x.label, t=text))
             bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled())
 
         def failed(message: str) -> None:
-            self.say(self.tr("{name}: 確認待ちに変更不可（担当は作業中のまま）: {m}").format(name=x.label, m=message))
+            dock.say(self.tr("{name}: 確認待ちに変更不可（担当は作業中のまま）: {m}").format(name=x.label, m=message))
             if quiet:
                 try:
-                    self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(self.tr(
+                    dock.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(self.tr(
                         "{name}: 確認待ちに変更不可（担当は作業中のまま）。もう一度「点検して完了」: {m}").format(name=x.label, m=message)))
                 except Exception:  # noqa: BLE001
                     pass
             cancelled()
 
-        self.do(self.tr("確認待ちにする"), lambda b: b.submit_work(x.image_id, x.image_name, lambda n: is_mine(n, names), note,
+        dock.do(self.tr("確認待ちにする"), lambda b: b.submit_work(x.image_id, x.image_name, lambda n: is_mine(n, names), note,
                                                             areas_for, holders, double_check()), after=queued, failed=failed,
-                ended=lambda _m: None if self.book is book else cancelled())
+                ended=lambda _m: None if dock.book is book else cancelled())
 
     # ---- 観測記録の二重確認 (tsudo 2026-12-07: チームごとのオプトイン) -------------------------------------------------
 
@@ -599,15 +610,16 @@ class OwnershipPart:
         the task of a 完了 or an import (it reads the teams table); kept for
         the hint. None when the records are not reviewed at all.
         """
+        dock = self.dock
         if book is None or getattr(book, "reviews", None) is None:
             return None
         from ...core.request.api import double_check_of
 
         from ...qgis_io import users_io
 
-        client, stores, names = self.context.esri(), list(self.context.config.request_stores), self.my_names()
+        client, stores, names = dock.context.esri(), list(dock.context.config.request_stores), dock.view_part.my_names()
         # 主たるチーム (2026-12-09): everyone's from `users` (TBL_USERS), one's own as chosen here.
-        people, me, own = getattr(self.context.config, "users", None), edit_stamp.user_name(), users_io.stored()
+        people, me, own = getattr(dock.context.config, "users", None), edit_stamp.user_name(), users_io.stored()
 
         def read():
             dc = double_check_of(client, stores, lambda n: is_mine(n, names), users=people, me=me, own=own)
@@ -622,18 +634,19 @@ class OwnershipPart:
         (and which team double-checks) or 確認済み; "" until known (read in a
         task, the bar told when it is) or when records are not reviewed.
         """
-        read = self.double_check_reader(self.book)
+        dock = self.dock
+        read = self.double_check_reader(dock.book)
         if read is None:
             return ""
         kept = getattr(self, "_double_check", None)
-        if not any(getattr(st, "groups", None) for st in self.context.config.request_stores):
+        if not any(getattr(st, "groups", None) for st in dock.context.config.request_stores):
             kept = (read(), time.time())  # no teams table: nothing to read
         elif (kept is None or time.time() - kept[1] > self.DOUBLE_CHECK_S) and not getattr(self, "_double_check_reading", False):
             self._double_check_reading = True
 
             def done(_dc) -> None:
                 self._double_check_reading = False
-                bar = getattr(self, "assignment_bar", None)
+                bar = getattr(dock, "assignment_bar", None)
                 if bar is not None:
                     bar.render()
 
@@ -664,14 +677,14 @@ class OwnershipPart:
 
         from ...core.named_areas import settings_for
 
-        s = settings_for(self.context.config)
+        s = settings_for(self.dock.context.config)
         if s is None or book.reviews is None:
             return None
         source = s.areas
         extra = book.reviews.config.area_where
         if extra:
             source = replace(source, where=f"({source.where}) AND ({extra})" if source.where else extra)
-        client = self.context.esri()
+        client = self.dock.context.esri()
         return lambda points: areas_at(client, source, points, None)
 
     def check_dialog(self) -> Optional[CheckDialog]:
@@ -692,47 +705,49 @@ class OwnershipPart:
 
     def show_finding(self, f) -> None:
         """A finding (or an AI match) chosen in the 点検 window: its record shown (its image, the map on it, its row chosen)."""
-        book = self.book
+        dock = self.dock
+        book = dock.book
         if book is None:
             return
         if isinstance(f, AiMatch):
-            self.show_match(f)
+            dock.ai_part.show_match(f)
             return
         record = next((r for r in (book.record(i) for i in f.record_ids) if r is not None), None)
         if f.check == UNHANDLED:
             # A thing of an image before, not recorded in this one: where it was, in this image (not the image it was seen in).
-            self._center_on(f.lon, f.lat)
+            self.center_on(f.lon, f.lat)
             if record is not None:
-                self.show_row(f"c:{record.object_id}")
+                dock.table_part.show_row(f"c:{record.object_id}")
             return
         if record is not None:
-            if self.go_to_record(record, quiet=True) and book.current is not None:
+            if dock.records_part.go_to_record(record, quiet=True) and book.current is not None:
                 here = record.image_id == book.current.id
-                self.show_row(f"o:{record.id}" if here else f"c:{record.object_id}")
+                dock.table_part.show_row(f"o:{record.id}" if here else f"c:{record.object_id}")
             return
         if f.lon is not None and f.lat is not None:
-            self._center_on(f.lon, f.lat)
+            self.center_on(f.lon, f.lat)
 
-    def _center_on(self, lon: float, lat: float) -> None:
+    def center_on(self, lon: float, lat: float) -> None:
         """The map on a place (longitude / latitude), at the scale it is."""
-        transform = from_wgs84(self.canvas.mapSettings().destinationCrs())
+        dock = self.dock
+        transform = from_wgs84(dock.canvas.mapSettings().destinationCrs())
         try:
-            self.canvas.setCenter(transform.transform(lon, lat))
-            self.canvas.refresh()
+            dock.canvas.setCenter(transform.transform(lon, lat))
+            dock.canvas.refresh()
         except Exception:  # noqa: BLE001 (outside the map's CRS)
             pass
 
     # ---- the form kept every few seconds (QGIS closed half way) ----------------------------
 
-    def _start_backup(self) -> None:
+    def start_backup(self) -> None:
         timer = getattr(self, "_backup_timer", None)
         if timer is None:
-            timer = self._backup_timer = QTimer(self)
+            timer = self._backup_timer = QTimer(self.dock)
             timer.setInterval(BACKUP_MS)
             timer.timeout.connect(self.backup_form)
         timer.start()
 
-    def _stop_backup(self) -> None:
+    def stop_backup(self) -> None:
         timer = getattr(self, "_backup_timer", None)
         if timer is not None:
             timer.stop()
@@ -742,17 +757,19 @@ class OwnershipPart:
 
     def backup_form(self) -> None:
         """The form, when something is typed in it, kept (its store, image, place and what it says)."""
-        book, image = self.book, getattr(self, "_form_image", None)
-        if book is None or self.pending is None or image is None or not self._typed():
+        dock = self.dock
+        form_part = dock.form_part
+        book, image = dock.book, getattr(form_part, "form_image", None)
+        if book is None or form_part.pending is None or image is None or not dock.images_part.typed():
             return
-        lon, lat, editing, source = self.pending
-        values = self.form_values()
+        lon, lat, editing, source = form_part.pending
+        values = form_part.form_values()
         obs_prefs.set_form_backup({
             "store": book.store.label, "image": image.id, "imageName": image.name, "imageTime": image.time,
             "satellite": image.satellite, "level": image.level, "lon": lon, "lat": lat, "editing": editing.id if editing else "",
             "editingThing": editing.object_id if editing else "", "source": source.id if source else "",
             "values": {k: getattr(values, k) for k in FormValues.__dataclass_fields__}, "at": int(time.time() * 1000),
-            "draft": getattr(self, "_draft_id", "") or "",
+            "draft": getattr(form_part, "draft_id", "") or "",
         })
         self._backed_up = True
 
@@ -761,9 +778,10 @@ class OwnershipPart:
         A form kept by a QGIS that closed half way (this store's): made a record
         not saved (保存できなかった観測記録, in 送信待ち), to be opened and saved.
         """
+        dock = self.dock
         kept = obs_prefs.form_backup()
-        book = self.book
-        if not kept or book is None or kept.get("store") != book.store.label or self.pending is not None:
+        book = dock.book
+        if not kept or book is None or kept.get("store") != book.store.label or dock.form_part.pending is not None:
             return False
         obs_prefs.set_form_backup(None)
         image = ObservedImage(str(kept.get("image", "")), str(kept.get("imageName", "")), kept.get("imageTime"),
@@ -783,11 +801,11 @@ class OwnershipPart:
             return b.keep_typed(image, lon, lat, values, editing, source, draft=draft, reason=reason)
 
         def after(d) -> None:
-            self.render_drafts()
+            dock.drafts_part.render_drafts()
             if d is not None:
                 text = self.tr("前回 QGIS が途中で終わったときの入力中のフォームを「保存できなかった観測記録」に保管（送信待ちから開いて保存）")
-                self.say(text)
-                self.iface.messageBar().pushInfo(self.tr("観測記録"), plain_tip(text))
+                dock.say(text)
+                dock.iface.messageBar().pushInfo(self.tr("観測記録"), plain_tip(text))
 
-        self.do(self.tr("入力中だったフォームの保管"), work, after=after)
+        dock.do(self.tr("入力中だったフォームの保管"), work, after=after)
         return True

@@ -83,14 +83,14 @@ class AssignmentBar(QWidget):
         self.take_button = self._button(self.tr("この画像を担当"), self.tr("この画像を自分の担当に（設定によっては、他の人が担当中のときは担当不可）"), self.take)
         # 「完了」 is 「点検して完了」 (tsudo 2026-12-05/07): one's records looked over first; nothing found, 完了 at once
         # (no window); something found, its window. It stands out. Looking over only: 「点検だけ」 on the right-click.
-        self.check_button = self._button(self.tr("点検して完了"), self.tr(CHECK_TIP), lambda: self.dock.check_assignment(self.holder()))
+        self.check_button = self._button(self.tr("点検して完了"), self.tr(CHECK_TIP), lambda: self.dock.ownership_part.check_assignment(self.holder()))
         theme.tint(self.check_button, CHECK_STYLE)
         self.check_only_action = QAction(self.tr("点検だけ（完了しない）"), self)
         self.check_only_action.setToolTip(self.tr("自分の記録を点検して窓で見せる（完了はしない。窓から完了も可能）"))
         self.check_only_action.triggered.connect(lambda _on=False: self.check_only())
         self.release_button = self._button(self.tr("手放す"), self.tr("この画像の担当を解除（自分の記録がないときだけ。あるときは点検して完了か、「分担…」でほかの人に渡す）"),
                                            self.give_back)
-        self.list_button = self._button(self.tr("分担…"), self.tr("全員の分担と引き継ぎメモ"), lambda: self.dock.open_handover(0))
+        self.list_button = self._button(self.tr("分担…"), self.tr("全員の分担と引き継ぎメモ"), lambda: self.dock.outputs_part.open_handover(0))
         self.setVisible(False)
 
     def check_only(self):
@@ -98,7 +98,7 @@ class AssignmentBar(QWidget):
         x = self.holder()
         if x is None:
             return None
-        return self.dock.check_assignment(x, look_only=True)
+        return self.dock.ownership_part.check_assignment(x, look_only=True)
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt)
         """The right-click on the row (its buttons too): 「点検だけ（完了しない）」 while 「点検して完了」 is offered."""
@@ -437,7 +437,7 @@ class AssignmentBar(QWidget):
         self.check_button.setVisible(mine)
         if mine:
             # Where one's records go at 完了 (観測記録の二重確認, 2026-12-07: チームごと).
-            hint = getattr(self.dock, "double_check_hint", lambda: "")()
+            hint = self.dock.ownership_part.double_check_hint()
             self.check_button.setToolTip(self.tr(CHECK_TIP) + (("\n" + hint) if hint else ""))
         self.release_button.setVisible(mine)
         for b in (self.take_button, self.check_button, self.release_button):
@@ -593,13 +593,13 @@ class AssignmentBar(QWidget):
         source = self.source
         if source is None or x is None:
             return
-        if hasattr(self.dock, "records_read") and not self.dock.records_read(x.image_id):
+        if not self.dock.ownership_part.records_read(x.image_id):
             # A shared store's image not read here (the 分担 window's other rows): its records read first, so that one's
             # records there are not left 作業中 with nobody to finish them (tsudo 2026-12-05: 抜け穴).
-            self.dock.read_records_of(x.image_id, lambda: self.give_back(x, confirm, then, failed),
-                                      lambda m: failed(m) if failed else self.dock.status.setText(m))
+            self.dock.ownership_part.read_records_of(x.image_id, lambda: self.give_back(x, confirm, then, failed),
+                                                     lambda m: failed(m) if failed else self.dock.status.setText(m))
             return
-        own = self.dock.own_records_on(x.image_id, x.assignee) if hasattr(self.dock, "own_records_on") else 0
+        own = self.dock.ownership_part.own_records_on(x.image_id, x.assignee)
         if own:
             message = self.tr("{name} に自分の記録が {n} 件あるため解除不可（点検して完了か、ほかの人に渡す）").format(name=x.label, n=own)
             self.dock.status.setText(message)

@@ -37,8 +37,8 @@ class Observations(Feature):
         dock = ObservationDock(self.iface, self.context, self.host.open_settings, self.window(), edit_taxonomy=self.edit_taxonomy)
         # 送信待ち is one list (the status bar's); its records not saved open in this dock's form.
         dock.open_outbox = offline.open_list
-        offline.open_form = lambda store, record_id, dock=dock: dock.open_draft(record_id, store)
-        offline.changed.connect(dock.render_drafts)
+        offline.open_form = lambda store, record_id, dock=dock: dock.drafts_part.open_draft(record_id, store)
+        offline.changed.connect(dock.drafts_part.render_drafts)
         return dock
 
     def connect(self) -> None:
@@ -53,7 +53,7 @@ class Observations(Feature):
         # 組織台帳: the 「組織」 of a record's form, of a thing's details and of a known individual (分類体系の編集).
         dock.organizations = self.ports.organizations
         # The images' AI results are listed and drawn with the records (features/ai.py).
-        dock.follow_ai(self.ports.ai_results())
+        dock.ai_part.follow_ai(self.ports.ai_results())
         taxonomy = self.docks.get("SatObsTaxonomy")
         if taxonomy is not None:
             taxonomy.organizations = self.ports.organizations
@@ -64,20 +64,20 @@ class Observations(Feature):
         for name, text, tab in (("alert", "通報文の作成…", 0), ("alert_log", "通報記録の確認…", 1)):
             self.entry(name, text, lambda tab=tab: dock().open_alerts(tab), name="SatObsAlert" if tab == 0 else "SatObsAlertLog")
         # 「自分の記録」: the records one made, across the images, to look over and fix (tsudo, 2026-11-18).
-        self.entry("my_records", "自分の記録…", lambda: dock().open_my_records(), name="SatObsMyRecords")
+        self.entry("my_records", "自分の記録…", lambda: dock().records_part.open_my_records(), name="SatObsMyRecords")
         # 「可動部の状態」: a class's movable part over a period (states a day, 平常との差, directions, changes), 2026-12-01.
-        self.entry("parts_board", "可動部の状態…", lambda: dock().open_parts_board(), name="SatObsPartsBoard")
+        self.entry("parts_board", "可動部の状態…", lambda: dock().outputs_part.open_parts_board(), name="SatObsPartsBoard")
         # 「観測記録の書き出し」: the records of a period and a place as CSV / JSON (observationExports).
         self.entry("obs_export", "観測記録の書き出し…", lambda: dock().open_export(), name="SatObsObservationExport")
         # 「分類体系の取り込み」: a table (levels in columns from 大分類 on) into the chosen store's classification, after a dry run.
-        self.entry("taxonomy_import", "分類体系の取り込み…", lambda: dock().open_taxonomy_import(), name="SatObsTaxonomyImport")
+        self.entry("taxonomy_import", "分類体系の取り込み…", lambda: dock().outputs_part.open_taxonomy_import(), name="SatObsTaxonomyImport")
         # 「観測記録の一括取り込み」: a CSV or a layer into the chosen store, after a dry run.
         self.entry("obs_import", "観測記録の一括取り込み…", lambda: dock().open_import(), name="SatObsObservationImport")
         # 「分担」 (assignments: who holds which image) and 「引き継ぎメモ」 (the shift handover).
         for name, text, tab in (("assignments", "分担…", 0), ("handover", "引き継ぎメモ…", 1)):
-            self.entry(name, text, lambda tab=tab: dock().open_handover(tab), name="SatObsAssignments" if tab == 0 else "SatObsHandover")
+            self.entry(name, text, lambda tab=tab: dock().outputs_part.open_handover(tab), name="SatObsAssignments" if tab == 0 else "SatObsHandover")
         # 「記録の確認」 (tsudo 2026-12-05, 観測記録の品質保証): the review queue, what was sent back.
-        self.entry("reviews", "記録の確認…", lambda: dock().open_reviews(), name="SatObsReviews")
+        self.entry("reviews", "記録の確認…", lambda: dock().records_part.open_reviews(), name="SatObsReviews")
 
     def text_operations(self) -> dict:
         c, dock = self.context.config, lambda: self.docks["SatObsObservations"]  # noqa: E731

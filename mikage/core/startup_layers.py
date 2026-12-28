@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 
+from .setting import setting
+
 TYPES = ("cog", "file", "wms", "wmts", "wfs", "esri", "ogc-features", "ogc-tiles", "wcs", "ogc-coverage", "xyz")
 _SERVICES = ("wms", "wmts", "wfs", "esri", "ogc-features", "ogc-tiles", "wcs", "ogc-coverage")
 _URL = re.compile(r"^(https?:)?//|^\.{0,2}/")
@@ -108,6 +110,11 @@ def startup_layers_of(value: Any, problems: list[str]) -> list[StartupLayer]:
         problems.append("layers は配列で指定")
         return []
     return [x for x in (startup_layer_of(v, problems, i) for i, v in enumerate(value)) if x is not None]
+
+
+class StartupLayerKeys:
+    #: `layers`: added to an empty project when QGIS starts (the first entry at the bottom).
+    startup_layers: list[StartupLayer] = setting("layers", startup_layers_of, make=list)
 
 
 def resolve_url(url: str, config_source: str) -> str:

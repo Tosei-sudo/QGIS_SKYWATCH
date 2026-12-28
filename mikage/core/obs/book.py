@@ -2292,47 +2292,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         now = now_ms()
         rows = []
         for o in targets:
-            values: dict[str, Any] = {}
-            if o.object_id in apart:
-                values["object_id"] = apart[o.object_id]
-                if o.object_name in path_of(o.kind):
-                    values["object_name"] = self.default_name(new_kind)
-            if new_kind is not None and new_kind != o.kind:
-                # As read (the 判読 put right): its 判読の種別 too, and one kind read (候補の種別 taken off).
-                values["kind"] = new_kind
-                values["read_kind"] = new_kind
-                if o.candidates:
-                    values["candidates"] = ()
-            if activity is not None and o.present and activity.strip() != o.activity:
-                values["activity"] = activity.strip()
-            elif activity is not None and not o.present:
-                outcome.absent += 1
-            if confidence is not None and confidence.strip() != o.confidence:
-                values["confidence"] = confidence.strip()
-            if (level is not None or category is not None) and self.keeps_level():
-                own, kinds = classification.split(o.level)
-                said = classification.join(own if level is None else level, ",".join(x for x in (kinds, category) if x))
-                raised = classification.kept("TBL_OBSERVATION", said, self.level_floor(o.image_id, o))
-                if raised != o.level:
-                    values["level"] = raised
-            if note is not None and note.strip() != (o.note or ""):
-                values["note"] = note.strip()
-            if quantity is not None and o.present and not o.unseen and kept_quantity(quantity) != kept_quantity(o.quantity):
-                values["quantity"] = kept_quantity(quantity)
-                if (kept_quantity(quantity) or 1) >= 2 and o.parts:
-                    # One record of several things says nothing of a thing's parts.
-                    values["parts"] = ()
-            elif quantity is not None and (not o.present or o.unseen):
-                outcome.uncounted += 1
-            if parts:
-                defs = [d for d in self.parts_for(values.get("kind", o.kind), o.object_name, o.member_id) if d.id in parts]
-                many = (values.get("quantity", o.quantity) or 1) >= 2
-                if not defs or not o.present or o.unseen or many:
-                    outcome.partless += 1
-                else:
-                    now_parts = with_states(values.get("parts", o.parts), defs, parts)
-                    if now_parts != o.parts:
-                        values["parts"] = now_parts
+            values = self._updated_values(activity, confidence, quantity, parts, note, level, category, outcome, new_kind, apart, o)
             if values:
                 rows.append(replace(o, **values, updated_at=now))
             else:
@@ -2345,6 +2305,16 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         if not rows:
             self._say(outcome.text())
             return outcome
+        saved = self._save_bulk(outcome, rows)
+        with self.lock:
+            by_id = {o.id: o for o in saved}
+            self.records = [by_id.get(o.id, o) for o in self.records]
+        outcome.saved = saved
+        self._say(outcome.text())
+        return outcome
+
+    def _save_bulk(self, outcome: BulkOutcome, rows: list) -> list:
+        """Saves the rows of update_many; those that went through are kept here, and the rest told in `outcome`."""
         by = self.observer()
         rows = self._reviewed(self._classed(self._leveled([replace(o, updated_by=by) for o in rows])), True)
         try:
@@ -2360,12 +2330,54 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             outcome.conflicts = len(getattr(self.store, "last_conflicts", set()) & {o.id for o in rows})
             outcome.failed = len(rows) - len(saved)
             outcome.error = self._why(error)
-        with self.lock:
-            by_id = {o.id: o for o in saved}
-            self.records = [by_id.get(o.id, o) for o in self.records]
-        outcome.saved = saved
-        self._say(outcome.text())
-        return outcome
+        return saved
+
+    def _updated_values(self, activity: Optional[str], confidence: Optional[str], quantity: Optional[int],
+                        parts: Optional[Mapping[str, str]], note: Optional[str], level: Optional[str], category: Optional[str],
+                        outcome: BulkOutcome, new_kind, apart, o) -> dict[str, Any]:
+        """The fields of one record that change (update_many), what is left out counted in `outcome`."""
+        values: dict[str, Any] = {}
+        if o.object_id in apart:
+            values["object_id"] = apart[o.object_id]
+            if o.object_name in path_of(o.kind):
+                values["object_name"] = self.default_name(new_kind)
+        if new_kind is not None and new_kind != o.kind:
+            # As read (the 判読 put right): its 判読の種別 too, and one kind read (候補の種別 taken off).
+            values["kind"] = new_kind
+            values["read_kind"] = new_kind
+            if o.candidates:
+                values["candidates"] = ()
+        if activity is not None and o.present and activity.strip() != o.activity:
+            values["activity"] = activity.strip()
+        elif activity is not None and not o.present:
+            outcome.absent += 1
+        if confidence is not None and confidence.strip() != o.confidence:
+            values["confidence"] = confidence.strip()
+        if (level is not None or category is not None) and self.keeps_level():
+            own, kinds = classification.split(o.level)
+            said = classification.join(own if level is None else level, ",".join(x for x in (kinds, category) if x))
+            raised = classification.kept("TBL_OBSERVATION", said, self.level_floor(o.image_id, o))
+            if raised != o.level:
+                values["level"] = raised
+        if note is not None and note.strip() != (o.note or ""):
+            values["note"] = note.strip()
+        if quantity is not None and o.present and not o.unseen and kept_quantity(quantity) != kept_quantity(o.quantity):
+            values["quantity"] = kept_quantity(quantity)
+            if (kept_quantity(quantity) or 1) >= 2 and o.parts:
+                # One record of several things says nothing of a thing's parts.
+                values["parts"] = ()
+        elif quantity is not None and (not o.present or o.unseen):
+            outcome.uncounted += 1
+        if parts:
+            defs = [d for d in self.parts_for(values.get("kind", o.kind), o.object_name, o.member_id) if d.id in parts]
+            many = (values.get("quantity", o.quantity) or 1) >= 2
+            if not defs or not o.present or o.unseen or many:
+                outcome.partless += 1
+            else:
+                now_parts = with_states(values.get("parts", o.parts), defs, parts)
+                if now_parts != o.parts:
+                    values["parts"] = now_parts
+        return values
 
     def move_many(self, moves: Mapping[str, tuple]) -> "BulkOutcome":
         """
@@ -3054,10 +3066,6 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         if getattr(t, "keeps_members", False):
             return set(getattr(t, "member_oids", None) or {})
         return {x.member(n).id for x in self._taxonomy for n in (x.members or []) if x.member(n).id}
-
-    def _class_id_of(self, kind: str) -> str:
-        """The 分類 ID an area (or record) of a kind is saved with ('' when not kept, or the kind is no class)."""
-        return self._class_index()[0].class_id(kind) if self.class_ids_kept else ""
 
     def _resolved(self, records: list[Observation]) -> list[Observation]:
         """Records read: one kept with a path no longer any class's read as its 分類 ID's class now (ClassIndex.kind)."""

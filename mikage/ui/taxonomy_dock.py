@@ -33,7 +33,7 @@ from qgis.PyQt.QtCore import QByteArray, QPointF, QTimer, Qt, QUrl
 from qgis.PyQt.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu,
-    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
+    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -209,7 +209,12 @@ class TaxonomyDock(PluginDock):
                                         ("TaxonDown", "下へ", "Alt+Down", lambda: self.reorder(1)),
                                         ("TaxonAdd", "下に追加", "Ins", self._add_below), ("TaxonDelete", "削除", "Del", self._delete_key)):
             shortcuts.dock_key(self.tree, name, f"分類体系の編集（一覧内）: {label}", keys, slot, widget_only=True)
+        self._build_form(split)
+        self._build_foot()
 
+    def _build_form(self, split: QSplitter) -> None:
+        """The chosen class, on tabs."""
+        tr = self.tr
         # The chosen class.
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -353,6 +358,9 @@ class TaxonomyDock(PluginDock):
         split.addWidget(scroll)
         self.body.addWidget(split, 1)
 
+    def _build_foot(self) -> None:
+        """What is said, and the buttons at the foot."""
+        tr = self.tr
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.body.addWidget(self.status)
@@ -366,18 +374,18 @@ class TaxonomyDock(PluginDock):
         # 「取り込み ▾」「書き出し ▾」 (tsudo 2026-11-22: the table import and export beside the JSON ones).
         self.import_button = self._menu_button(tr("取り込み"), tr("分類体系の取り込み（表・JSON）"), [
             (tr("表から取り込み（CSV・Excel・レイヤー）…"), tr("大分類から階層ごとの列がある表を取り込む（試行してから保存）"),
-             lambda: self.obs.open_taxonomy_import()),
-            (tr("JSON から取り込み（今の分類体系と置き換え）…"), tr("分類体系を JSON から取り込み（今の分類と置き換え）"), lambda: self.obs.load_taxonomy_file()),
+             lambda: self.obs.outputs_part.open_taxonomy_import()),
+            (tr("JSON から取り込み（今の分類体系と置き換え）…"), tr("分類体系を JSON から取り込み（今の分類と置き換え）"), lambda: self.obs.outputs_part.load_taxonomy_file()),
         ])
         self.export_button = self._menu_button(tr("書き出し"), tr("分類体系の書き出し（表・JSON）"), [
             (tr("表に書き出し（CSV。取り込みのひな形にも）…"), tr("1 行 1 分類、階層ごとの列の CSV（Excel で直して取り込める）"),
-             lambda: self.obs.save_taxonomy_table_file()),
+             lambda: self.obs.outputs_part.save_taxonomy_table_file()),
             (tr("JSON で保存（設定ファイルの形）"), tr("分類体系の JSON 保存（config.json の observationVocabulary.taxonomy に記載可）"),
-             lambda: self.obs.save_taxonomy_file()),
+             lambda: self.obs.outputs_part.save_taxonomy_file()),
         ])
         # 「その他 ▾」 (also the tree's right-click): 展開・折りたたみ・最新を取得, 記録の種別を統一 (分類 ID, 2026-12-01).
         self.sync_button = self._button(tr("記録の種別を統一…"), tr("記録に分類 ID・個体 ID を入れ、古い名前のままの種別を今の名前に直す（件数を見てから実行）"),
-                                        lambda: self.obs.sync_record_classes())
+                                        lambda: self.obs.outputs_part.sync_record_classes())
         # 全体の諸元の項目 (the fields every class and individual uses; a class's own in its 諸元 tab, 2026-12-02).
         self.whole_fields_button = self._button(tr("全体の諸元の項目…"), tr("すべての分類・個体で使う諸元の項目（大分類ごと・分類ごとの項目は、分類の「諸元」タブで）"),
                                                 lambda: self.edit_fields("all"))
@@ -902,7 +910,7 @@ class TaxonomyDock(PluginDock):
         if self.selected:
             self.obs.show()
             self.obs.raise_()
-            self.obs.filter_class(path_of(self.selected))
+            self.obs.records_part.filter_class(path_of(self.selected))
 
     def apply(self) -> None:
         """「変更」: the chosen class's name, parent, levels, individuals and specifications."""

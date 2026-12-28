@@ -56,6 +56,8 @@ def column_drag() -> bool:
 
 def set_column_drag(on: bool) -> None:
     """Every list's header dragged or not from now on (the settings file read again), also the lists open now."""
+    if _DRAG["on"] == bool(on):
+        return  # (a list made since has it already; all the windows of QGIS are gone through otherwise)
     _DRAG["on"] = bool(on)
     for top in QApplication.topLevelWidgets():
         for views in top.findChildren(ListViews):

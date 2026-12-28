@@ -58,11 +58,10 @@ def test_a_record_of_several_files_opened_has_its_group_chosen(tmp_path, panel):
     assert view.currentNode() is group and iface.activeLayer() is None
     assert chosen == [a, None]
     assert image_group.chosen_group(iface) is group and image_group.group_chosen(iface, [a, b])
-    assert image_group.chosen_image_layers(iface) == [a, b]
     # An image of one file: its layer, as before.
     e = raster(tmp_path, "e", "E")
     add_record_layers([e], SimpleNamespace(id="E"))
-    assert iface.activeLayer() is e and image_group.chosen_group(iface) is None and image_group.chosen_image_layers(iface) == []
+    assert iface.activeLayer() is e and image_group.chosen_group(iface) is None
     # Open already, opened again: its group again; one of its files opened again alone: that file.
     choose_open([a, b])
     assert view.currentNode() is group and iface.activeLayer() is None

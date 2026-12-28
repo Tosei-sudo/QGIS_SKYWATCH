@@ -1,7 +1,6 @@
 """
 観測記録ドックの通報 (ui/obs_dock, docs/architecture.md 段階7): the records' alerts as they are recorded
-(alertReports: watch, check, notice) and the rows already reported. A part of ObservationDock
-(ui/observation_dock.py): its methods as they were, on the dock's widgets and state.
+(alertReports: watch, check, notice) and the rows already reported. A part of the dock (part.py).
 """
 from __future__ import annotations
 
@@ -15,17 +14,28 @@ from ...core.obs.api import AlertLogRepository, ObservationBook, Observation, OW
 from ...qgis_io.tasks import run_task
 from ..docks import push_message
 from .common import _Saved
+from .part import Part
 
 
-class AlertsPart:
+class AlertsPart(Part):
     """観測記録ドックの通報."""
 
-    def _alert_watch(self):
+    def __init__(self, dock):
+        super().__init__(dock)
+        #: (settings, when read, rules, geofences) of the last check of saved records.
+        self._alert_conditions = None
+        #: The ids of the records in the 通報 log table (their rows and marks highlighted).
+        self.reported: set[str] = set()
+        self._reported_asked = 0
+        self._alert_widget = None
+        self._alert_items: list = []
+
+    def alert_watch(self):
         """The alert settings when saved records are to be checked against them (`alertReports.notifyOnSave`)."""
-        s = self.context.config.alert_reports
+        s = self.dock.context.config.alert_reports
         return s if s is not None and s.notify_on_save else None
 
-    def _watching(self, work: Callable, after: Optional[Callable]) -> tuple[Callable, Callable]:
+    def watching(self, work: Callable, after: Optional[Callable]) -> tuple[Callable, Callable]:
         """`work` that also returns the records it added or changed, and `after` that checks them."""
         def watched(book: ObservationBook):
             before = {o.id: o.updated_at for o in book.records}
@@ -48,19 +58,20 @@ class AlertsPart:
         reported asked each time), in a task; those notable are said in the
         message bar with 「通報文を作成」.
         """
+        dock = self.dock
         from ...core.obs.api import earlier_query, load_geofences, load_rules, name_places, reported_times, alert_select as select
         from ...core.obs.api import areas_at, points_of
         from ..alert_dialog import sensor_reader
 
-        s = self._alert_watch()
-        book = self.book
+        s = self.alert_watch()
+        book = dock.book
         if s is None or book is None:
             return
-        client, now = self.context.esri(), time.monotonic()
+        client, now = dock.context.esri(), time.monotonic()
         cached = self._alert_conditions if self._alert_conditions and self._alert_conditions[0] is s and now - self._alert_conditions[1] < 600 else None
         levels = book.confidences()
         history = list(book.records)
-        sensors = sensor_reader(self.context, s)
+        sensors = sensor_reader(dock.context, s)
 
         def work(_task):
             if cached:
@@ -89,7 +100,7 @@ class AlertsPart:
         def finished(result) -> None:
             rules, fences, items = result
             self._alert_conditions = (s, now if not cached else cached[1], rules, fences)
-            if items and book is self.book:
+            if items and book is dock.book:
                 self._alert_notice(items)
 
         def failed(message: str) -> None:
@@ -103,7 +114,8 @@ class AlertsPart:
         in 「通報」). One notice at a time: while it is still shown, the records
         of the next save join it (saving one after another does not stack them).
         """
-        bar = self.iface.messageBar()
+        dock = self.dock
+        bar = dock.iface.messageBar()
         shown = self._alert_widget is not None and any(w is self._alert_widget for w in bar.items())
         if shown:
             ids = {i.record.id for i in items}
@@ -113,14 +125,14 @@ class AlertsPart:
         # Reported before and changed now: a 訂正 to report.
         whats = [(self.tr("訂正") + (f"・{w}" if w else "")) if i.correction else w for i, w in zip(items, whats)]
         # The thing as the 通報 says it (分類名(名前), tsudo 2026-12-25), then what: 「いずも型(かが)・停泊」.
-        called = self.book.class_names if self.book is not None else OWN_NAMES
+        called = dock.book.class_names if dock.book is not None else OWN_NAMES
         names = "、".join("・".join(x for x in (called.thing(i.record), w) if x) for i, w in zip(items, whats))
         more = self.tr(" 他 {n} 件").format(n=len(items) - 3) if len(items) > 3 else ""
         widget = bar.createMessage(self.tr("注目の記録"), self.tr("通報の条件に合う記録: {r}{m}").format(r=names, m=more))
         button = QPushButton(self.tr("通報文を作成"))
 
         def open_() -> None:
-            self.open_alerts(0).add_items(items)
+            dock.outputs_part.open_alerts(0).add_items(items)
             bar.popWidget(widget)
 
         button.clicked.connect(open_)
@@ -135,22 +147,23 @@ class AlertsPart:
         Reads which records are in the 通報 log table (in a task; none
         without `alertReports.table`); their rows and marks are highlighted.
         """
-        s = self.context.config.alert_reports
+        dock = self.dock
+        s = dock.context.config.alert_reports
         self._reported_asked += 1
         asked = self._reported_asked
         if s is None or s.table is None:
             if self.reported:
                 self.reported = set()
-                self.render()
+                dock.view_part.render()
             return
-        repo = AlertLogRepository(self.context.esri(), s, None)
+        repo = AlertLogRepository(dock.context.esri(), s, None)
 
         def finished(ids) -> None:
             if asked != self._reported_asked:
                 return  # asked again since
             if set(ids) != self.reported:
                 self.reported = set(ids)
-                self.render()
+                dock.view_part.render()
 
         def failed(message: str) -> None:
             QgsMessageLog.logMessage(self.tr("通報済みの記録の取得に失敗: {m}").format(m=message), self.tr("観測記録"),
@@ -163,4 +176,4 @@ class AlertsPart:
         new = set(ids) - self.reported
         if new:
             self.reported |= new
-            self.render()
+            self.dock.view_part.render()

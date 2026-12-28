@@ -3,9 +3,12 @@
 matched by 管理番号 only, a new area whose name exists left out unless ticked, parts by 管理番号/name,
 points as circles only when asked, the import (numbered, parents in the file) and its undo.
 """
+import pytest
+
 from mikage.core.area_import import (
     ERROR, FROM_SHAPE, NEW, SAME, UPDATE, ImportRequest, Known, SourceRow, apply_import, guess_uses, plan_import, undo_import,
 )
+from mikage.core.esri import UnreachableError
 from mikage.core.named_areas import AreaCategory, load_areas
 from mikage.tests.test_named_areas import box, setup
 
@@ -153,6 +156,49 @@ def test_a_number_taken_meanwhile_fails_that_area_only():
     result = apply_import(client, settings, plan.chosen())
     assert result.failed == [("A", "管理番号「NA-000900」はほかの地域が使用中")] and [a.name for a in result.added] == ["B"]
     assert result.added[0].id == "NA-000901"
+
+
+@pytest.fixture
+def broken_off(monkeypatch):
+    """An import whose nth writing never reaches the server: (its result, the rows, the client and its settings)."""
+    def run(nth: int):
+        client, settings, areas, _c = setup()
+        rows = [SourceRow(1, {"n": "三浦半島"}, ring(139.6, 35.1, 139.7, 35.3)), SourceRow(2, {"n": "城ヶ島", "p": "三浦半島"}, ring(139.61, 35.13, 139.63, 35.14)),
+                SourceRow(3, {"n": "横須賀港", "id": "NA-000101", "k": "海域"})]
+        plan = plan_import(rows, ImportRequest(uses={"name": "n", "id": "id", "parent": "p", "kind": "k"}), known_of(client, settings))
+        assert [line.action for line in plan.chosen()] == [NEW, NEW, UPDATE]
+        write, written = client.apply_edits, []
+
+        def apply_edits(*args, **kw):
+            written.append(kw)
+            if len(written) == nth:
+                raise UnreachableError(detail="gis.example")
+            return write(*args, **kw)
+
+        monkeypatch.setattr(client, "apply_edits", apply_edits)
+        return apply_import(client, settings, plan.chosen()), areas, client, settings
+    return run
+
+
+def test_what_was_saved_stays_in_the_result_when_a_later_step_fails(broken_off):
+    # The numbers (the 2nd writing): the areas added are told, with no number, and can be undone.
+    result, areas, client, settings = broken_off(2)
+    assert [(a.name, a.id) for a in result.added] == [("三浦半島", ""), ("城ヶ島", "")] and [a.name for a in result.updated] == ["横須賀港"]
+    assert [name for name, _why in result.failed] == ["三浦半島", "城ヶ島", "城ヶ島"]
+    assert result.failed[0][1].startswith("管理番号: ") and result.failed[2][1] == "上位の地域の設定不可（上位の地域に管理番号がない）"
+    assert undo_import(client, settings, result) == [] and len(areas.rows) == 4
+    # The updates (the 3rd), then the parents (the 4th).
+    result, *_rest = broken_off(3)
+    assert [a.id for a in result.added] == ["NA-000102", "NA-000103"] and not result.updated
+    assert [name for name, _why in result.failed] == ["横須賀港"] and result.failed[0][1].startswith("更新: ")
+    result, *_rest = broken_off(4)
+    assert len(result.added) == 2 and len(result.updated) == 1
+    assert [name for name, _why in result.failed] == ["城ヶ島"] and result.failed[0][1].startswith("上位の地域: ")
+
+
+def test_an_import_that_saved_nothing_fails(broken_off):
+    with pytest.raises(UnreachableError):
+        broken_off(1)
 
 
 def test_categories_by_name_or_id():

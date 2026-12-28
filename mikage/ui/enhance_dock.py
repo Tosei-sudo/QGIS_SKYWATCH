@@ -196,180 +196,13 @@ class EnhanceDock(PluginDock):
         self._timer.setSingleShot(True)
         self._timer.setInterval(DELAY)
         self._timer.timeout.connect(self.apply)
-
-        self.layer_label = QLabel()
-        self.layer_label.setWordWrap(True)
-        self.body.addWidget(self.layer_label)
-        # 「地図の向き」: out of the scroll, so it is there however far the dock is scrolled.
-        self.orient_row = OrientRow(self.canvas, lambda: self.layer, found_of=self.catalog_record)
-        self.body.addWidget(self.orient_row)
-
-        top = QHBoxLayout()
-        self.enabled = QCheckBox(self.tr("補正"))
-        self.enabled.toggled.connect(self.changed)
-        top.addWidget(self.enabled)
-        top.addWidget(QLabel(self.tr("プリセット")))
-        self.preset = QComboBox()
-        self.preset.addItem(self.tr("（選択）"), "")
-        for name, label in PRESET_NAMES.items():
-            self.preset.addItem(label, name)
-        self.preset.activated.connect(lambda _i: self.use_preset(self.preset.currentData()))
-        top.addWidget(self.preset, 1)
-        self.body.addLayout(top)
-        self.share = QCheckBox(self.tr("グループで範囲を共通化"))
-        self.share.setToolTip(self.tr("グループ内の画像を合わせて明るさの範囲（DRA・16 bit 画像の引き伸ばし）を決め、"
-                                      "タイルの境目などで明るさが変わらないように表示"))
-        self.share.toggled.connect(self._share_toggled)
-        self.share.hide()
-        self.body.addWidget(self.share)
-
-        # Tabs 基本・詳細・色・比較 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録): the switch and the preset
-        # above them; each tab scrolls on its own; 「詳細 2」「色 1」 say how many are changed there.
-        self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
-        self.body.addWidget(self.tabs, 1)
-        self.pages: list[QWidget] = []
-        layouts = {}
-        for key, name in (("basic", self.tr("基本")), ("detail", self.tr("詳細")), ("color", self.tr("色")),
-                          ("compare", self.tr("比較"))):
-            scroll = QScrollArea()
-            scroll.setWidgetResizable(True)
-            scroll.setFrameShape(QFrame.Shape.NoFrame)
-            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-            page = QWidget()
-            layouts[key] = QVBoxLayout(page)
-            scroll.setWidget(page)
-            self.tabs.addTab(scroll, name)
-            self.pages.append(page)
-        v = layouts["basic"]
-
-        dra = QGroupBox(self.tr("DRA（表示範囲で自動レンジ）"))
-        form = QFormLayout(dra)
-        self.dra_on = QCheckBox(self.tr("オン"))
-        self.dra_method = QComboBox()
-        for key, label in METHODS:
-            self.dra_method.addItem(label, key)
-        self.dra_clip = QDoubleSpinBox()
-        self.dra_clip.setRange(0, 25)
-        self.dra_clip.setSingleStep(0.1)
-        self.dra_clip.setDecimals(2)
-        self.dra_clip.setValue(0.5)
-        self.dra_linked = QCheckBox(self.tr("RGB 連動"))
-        self.dra_locked = QCheckBox(self.tr("範囲を固定"))
-        for w in (self.dra_on, self.dra_linked, self.dra_locked):
-            w.toggled.connect(self.changed)
-        self.dra_method.currentIndexChanged.connect(self.changed)
-        self.dra_clip.valueChanged.connect(self.changed)
-        form.addRow(self.dra_on)
-        form.addRow(self.tr("方式"), self.dra_method)
-        form.addRow(self.tr("クリップ (%)"), self.dra_clip)
-        form.addRow(self.dra_linked)
-        form.addRow(self.dra_locked)
-        v.addWidget(dra)
-
-        # 比較: two dates; クイックパンシャープン, shown only while the layer is in it (started from the layer panel or the menu).
-        self.colorize_box = ColorizeBox(lambda text: self.iface.messageBar().pushInfo(TITLE, text))
-        self.colorize_box.changed.connect(self._colorize_changed)
-        self.colorize_box.colored.connect(self.refresh)
-        layouts["compare"].addWidget(self.colorize_box.pair_box)
-        self.quick_box = QuickPanBox()
-        layouts["compare"].addWidget(self.quick_box)
-        layouts["compare"].addStretch(1)
-
-        self.bands_box = QGroupBox(self.tr("バンド割当"))
-        form = QFormLayout(self.bands_box)
-        self.band_combos = []
-        for label in ("R（赤）", "G（緑）", "B（青）"):
-            combo = QComboBox()
-            combo.currentIndexChanged.connect(self.changed)
-            form.addRow(self.tr(label), combo)
-            self.band_combos.append(combo)
-
-        adjust = QGroupBox(self.tr("明るさ"))
-        form = QFormLayout(adjust)
-        self.opacity = QSlider(Qt.Orientation.Horizontal)
-        self.opacity.setRange(0, 100)
-        self.opacity.setValue(100)
-        self.opacity.valueChanged.connect(self.changed)
-        form.addRow(self.tr("不透明度"), self.opacity)
-        self.rows = [SliderRow(*s, changed=self.changed) for s in SLIDERS]
-        fine = QGroupBox(self.tr("レベル・シャープ"))
-        fine_form = QFormLayout(fine)
-        tones = QGroupBox(self.tr("色調"))
-        tones_form = QFormLayout(tones)
-        # The value boxes one width (each was as wide as its range and decimals: the sliders ended unevenly).
-        box_width = max(row.box.sizeHint().width() for row in self.rows)
-        for row in self.rows:
-            row.box.setMinimumWidth(box_width)
-            {**{op: fine_form for op in DETAIL_OPS}, **{op: tones_form for op in COLOR_OPS}}.get(row.op, form).addRow(row.label, row.widget)
-        self.extra_label = QLabel()
-        self.extra_label.setWordWrap(True)
-        form.addRow(self.extra_label)
-        # 色温度・色かぶり・彩度 hidden for one band leave no blank (Qt 5 kept 6 px for each, 2026-11-30).
-        close_hidden_rows(tones_form)
-        v.addWidget(adjust)
-        layouts["detail"].addWidget(fine)
-        layouts["color"].addWidget(tones)
-        layouts["color"].addWidget(self.bands_box)
-
-        # 「トーンカーブ」 (ui/fold.py): the curve works open or closed; a preset with one opens it.
-        self.curve_box = Fold(self.tr("トーンカーブ"))
-        cv = QVBoxLayout(self.curve_box.body)
-        cv.setContentsMargins(0, 0, 0, 0)
-        self.curve = CurveEditor()
-        self.curve.changed.connect(self.changed)
-        cv.addWidget(self.curve)
-        layouts["detail"].addWidget(self.curve_box)
-
-        buttons = QHBoxLayout()
-        reset = QPushButton(self.tr("標準に戻す"))
-        reset.clicked.connect(self.reset)
-        buttons.addWidget(reset)
-        self.off_button = QPushButton(self.tr("QGIS の表示に戻す"))
-        self.off_button.clicked.connect(lambda: self.enabled.setChecked(False))
-        buttons.addWidget(self.off_button)
-        v.addLayout(buttons)
-        v.addStretch(1)
-
-        layouts["color"].addWidget(self.colorize_box)
-        layouts["color"].addStretch(1)
-
-        # 「ヒストグラム」 (ui/fold.py): taken only while it is open.
-        self.histogram_box = Fold(self.tr("ヒストグラム（表示範囲）"))
-        hv = QVBoxLayout(self.histogram_box.body)
-        hv.setContentsMargins(0, 0, 0, 0)
-        row = QHBoxLayout()
-        self.histogram_after = QComboBox()
-        self.histogram_after.addItem(self.tr("補正後"), True)
-        self.histogram_after.addItem(self.tr("補正前"), False)
-        self.histogram_after.currentIndexChanged.connect(self.show_histogram)
-        row.addWidget(self.histogram_after)
-        self.histogram_log = QCheckBox(self.tr("対数"))
-        row.addWidget(self.histogram_log)
-        row.addStretch(1)
-        hv.addLayout(row)
-        self.histogram_log.setToolTip(self.tr("縦軸を対数にして、少ない値も表示"))
-        self.histogram_readout = QLabel()
-        self.histogram_plot = HistogramPlot(self.histogram_readout.setText)
-        self.histogram_log.toggled.connect(self.histogram_plot.set_log)
-        hv.addWidget(self.histogram_plot)
-        hv.addWidget(self.histogram_readout)
-        self.histogram_table = StatsTable()
-        hv.addWidget(self.histogram_table)
-        self.histogram_note = QLabel()
-        self.histogram_note.setWordWrap(True)
-        hv.addWidget(self.histogram_note)
-        self.histogram_box.opened.connect(self._histogram_toggled)
-        layouts["detail"].addWidget(self.histogram_box)
-
-        # クリーニング（光学）: the image made easier to see, before any correction (at the bottom: tsudo, 2026-12-27).
-        self.cleaning_box = CleaningBox(context, self.canvas, lambda: [t for t in self.targets if not sip.isdeleted(t)],
-                                        self.catalog_record, lambda text: self.iface.messageBar().pushWarning(CLEANING, text))
-        self.cleaning_box.changed.connect(self._cleaning_changed)
-        layouts["detail"].addWidget(self.cleaning_box)
-        layouts["detail"].addStretch(1)
-        #: The wheel scrolls the tab; a choice or slider takes it only once clicked.
-        self.wheel_guards = [guard_wheel(page) for page in self.pages]
+        self._build_head()
+        layouts, v = self._build_tabs()
+        self._build_dra(v)
+        self._build_compare(layouts)
+        self._build_adjust(v, layouts)
+        self._build_curve(layouts, v)
+        self._build_histogram(layouts, context)
 
         #: The last histograms ({"before", "after"}, 256 counts per channel), and the number of the request whose answer is still wanted.
         self.histograms: Optional[dict] = None
@@ -408,6 +241,195 @@ class EnhanceDock(PluginDock):
         quick_pan.signals().changed.connect(self._quick_pan_changed)
         self.restore_layers(project.mapLayers().values())
         self.follow_layer(iface.activeLayer())
+
+    def _build_head(self) -> None:
+        """The layer, 「地図の向き」 and the presets."""
+        self.layer_label = QLabel()
+        self.layer_label.setWordWrap(True)
+        self.body.addWidget(self.layer_label)
+        # 「地図の向き」: out of the scroll, so it is there however far the dock is scrolled.
+        self.orient_row = OrientRow(self.canvas, lambda: self.layer, found_of=self.catalog_record)
+        self.body.addWidget(self.orient_row)
+
+        top = QHBoxLayout()
+        self.enabled = QCheckBox(self.tr("補正"))
+        self.enabled.toggled.connect(self.changed)
+        top.addWidget(self.enabled)
+        top.addWidget(QLabel(self.tr("プリセット")))
+        self.preset = QComboBox()
+        self.preset.addItem(self.tr("（選択）"), "")
+        for name, label in PRESET_NAMES.items():
+            self.preset.addItem(label, name)
+        self.preset.activated.connect(lambda _i: self.use_preset(self.preset.currentData()))
+        top.addWidget(self.preset, 1)
+        self.body.addLayout(top)
+        self.share = QCheckBox(self.tr("グループで範囲を共通化"))
+        self.share.setToolTip(self.tr("グループ内の画像を合わせて明るさの範囲（DRA・16 bit 画像の引き伸ばし）を決め、"
+                                      "タイルの境目などで明るさが変わらないように表示"))
+        self.share.toggled.connect(self._share_toggled)
+        self.share.hide()
+        self.body.addWidget(self.share)
+
+    def _build_tabs(self) -> tuple:
+        """Tabs 基本・詳細・色・比較."""
+        # Tabs 基本・詳細・色・比較 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録): the switch and the preset
+        # above them; each tab scrolls on its own; 「詳細 2」「色 1」 say how many are changed there.
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.body.addWidget(self.tabs, 1)
+        self.pages: list[QWidget] = []
+        layouts = {}
+        for key, name in (("basic", self.tr("基本")), ("detail", self.tr("詳細")), ("color", self.tr("色")),
+                          ("compare", self.tr("比較"))):
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            page = QWidget()
+            layouts[key] = QVBoxLayout(page)
+            scroll.setWidget(page)
+            self.tabs.addTab(scroll, name)
+            self.pages.append(page)
+        v = layouts["basic"]
+        return layouts, v
+
+    def _build_dra(self, v) -> None:
+        """DRA."""
+        dra = QGroupBox(self.tr("DRA（表示範囲で自動レンジ）"))
+        form = QFormLayout(dra)
+        self.dra_on = QCheckBox(self.tr("オン"))
+        self.dra_method = QComboBox()
+        for key, label in METHODS:
+            self.dra_method.addItem(label, key)
+        self.dra_clip = QDoubleSpinBox()
+        self.dra_clip.setRange(0, 25)
+        self.dra_clip.setSingleStep(0.1)
+        self.dra_clip.setDecimals(2)
+        self.dra_clip.setValue(0.5)
+        self.dra_linked = QCheckBox(self.tr("RGB 連動"))
+        self.dra_locked = QCheckBox(self.tr("範囲を固定"))
+        for w in (self.dra_on, self.dra_linked, self.dra_locked):
+            w.toggled.connect(self.changed)
+        self.dra_method.currentIndexChanged.connect(self.changed)
+        self.dra_clip.valueChanged.connect(self.changed)
+        form.addRow(self.dra_on)
+        form.addRow(self.tr("方式"), self.dra_method)
+        form.addRow(self.tr("クリップ (%)"), self.dra_clip)
+        form.addRow(self.dra_linked)
+        form.addRow(self.dra_locked)
+        v.addWidget(dra)
+
+    def _build_compare(self, layouts) -> None:
+        """比較: two dates and 移動体, and クイックパンシャープン."""
+        # 比較: two dates; クイックパンシャープン, shown only while the layer is in it (started from the layer panel or the menu).
+        self.colorize_box = ColorizeBox(lambda text: self.iface.messageBar().pushInfo(TITLE, text))
+        self.colorize_box.changed.connect(self._colorize_changed)
+        self.colorize_box.colored.connect(self.refresh)
+        layouts["compare"].addWidget(self.colorize_box.pair_box)
+        self.quick_box = QuickPanBox()
+        layouts["compare"].addWidget(self.quick_box)
+        layouts["compare"].addStretch(1)
+
+    def _build_adjust(self, v, layouts) -> None:
+        """バンド割当 and 明るさ."""
+        self.bands_box = QGroupBox(self.tr("バンド割当"))
+        form = QFormLayout(self.bands_box)
+        self.band_combos = []
+        for label in ("R（赤）", "G（緑）", "B（青）"):
+            combo = QComboBox()
+            combo.currentIndexChanged.connect(self.changed)
+            form.addRow(self.tr(label), combo)
+            self.band_combos.append(combo)
+
+        adjust = QGroupBox(self.tr("明るさ"))
+        form = QFormLayout(adjust)
+        self.opacity = QSlider(Qt.Orientation.Horizontal)
+        self.opacity.setRange(0, 100)
+        self.opacity.setValue(100)
+        self.opacity.valueChanged.connect(self.changed)
+        form.addRow(self.tr("不透明度"), self.opacity)
+        self.rows = [SliderRow(*s, changed=self.changed) for s in SLIDERS]
+        fine = QGroupBox(self.tr("レベル・シャープ"))
+        fine_form = QFormLayout(fine)
+        tones = QGroupBox(self.tr("色調"))
+        tones_form = QFormLayout(tones)
+        # The value boxes one width (each was as wide as its range and decimals: the sliders ended unevenly).
+        box_width = max(row.box.sizeHint().width() for row in self.rows)
+        for row in self.rows:
+            row.box.setMinimumWidth(box_width)
+            {**{op: fine_form for op in DETAIL_OPS}, **{op: tones_form for op in COLOR_OPS}}.get(row.op, form).addRow(row.label, row.widget)
+        self.extra_label = QLabel()
+        self.extra_label.setWordWrap(True)
+        form.addRow(self.extra_label)
+        # 色温度・色かぶり・彩度 hidden for one band leave no blank (Qt 5 kept 6 px for each, 2026-11-30).
+        close_hidden_rows(tones_form)
+        v.addWidget(adjust)
+        layouts["detail"].addWidget(fine)
+        layouts["color"].addWidget(tones)
+        layouts["color"].addWidget(self.bands_box)
+
+    def _build_curve(self, layouts, v) -> None:
+        """「トーンカーブ」."""
+        # 「トーンカーブ」 (ui/fold.py): the curve works open or closed; a preset with one opens it.
+        self.curve_box = Fold(self.tr("トーンカーブ"))
+        cv = QVBoxLayout(self.curve_box.body)
+        cv.setContentsMargins(0, 0, 0, 0)
+        self.curve = CurveEditor()
+        self.curve.changed.connect(self.changed)
+        cv.addWidget(self.curve)
+        layouts["detail"].addWidget(self.curve_box)
+
+        buttons = QHBoxLayout()
+        reset = QPushButton(self.tr("標準に戻す"))
+        reset.clicked.connect(self.reset)
+        buttons.addWidget(reset)
+        self.off_button = QPushButton(self.tr("QGIS の表示に戻す"))
+        self.off_button.clicked.connect(lambda: self.enabled.setChecked(False))
+        buttons.addWidget(self.off_button)
+        v.addLayout(buttons)
+        v.addStretch(1)
+
+        layouts["color"].addWidget(self.colorize_box)
+        layouts["color"].addStretch(1)
+
+    def _build_histogram(self, layouts, context) -> None:
+        """「ヒストグラム」, taken only while it is open."""
+        # 「ヒストグラム」 (ui/fold.py): taken only while it is open.
+        self.histogram_box = Fold(self.tr("ヒストグラム（表示範囲）"))
+        hv = QVBoxLayout(self.histogram_box.body)
+        hv.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
+        self.histogram_after = QComboBox()
+        self.histogram_after.addItem(self.tr("補正後"), True)
+        self.histogram_after.addItem(self.tr("補正前"), False)
+        self.histogram_after.currentIndexChanged.connect(self.show_histogram)
+        row.addWidget(self.histogram_after)
+        self.histogram_log = QCheckBox(self.tr("対数"))
+        row.addWidget(self.histogram_log)
+        row.addStretch(1)
+        hv.addLayout(row)
+        self.histogram_log.setToolTip(self.tr("縦軸を対数にして、少ない値も表示"))
+        self.histogram_readout = QLabel()
+        self.histogram_plot = HistogramPlot(self.histogram_readout.setText)
+        self.histogram_log.toggled.connect(self.histogram_plot.set_log)
+        hv.addWidget(self.histogram_plot)
+        hv.addWidget(self.histogram_readout)
+        self.histogram_table = StatsTable()
+        hv.addWidget(self.histogram_table)
+        self.histogram_note = QLabel()
+        self.histogram_note.setWordWrap(True)
+        hv.addWidget(self.histogram_note)
+        self.histogram_box.opened.connect(self._histogram_toggled)
+        layouts["detail"].addWidget(self.histogram_box)
+
+        # クリーニング（光学）: the image made easier to see, before any correction (at the bottom: tsudo, 2026-12-27).
+        self.cleaning_box = CleaningBox(context, self.canvas, lambda: [t for t in self.targets if not sip.isdeleted(t)],
+                                        self.catalog_record, lambda text: self.iface.messageBar().pushWarning(CLEANING, text))
+        self.cleaning_box.changed.connect(self._cleaning_changed)
+        layouts["detail"].addWidget(self.cleaning_box)
+        layouts["detail"].addStretch(1)
+        #: The wheel scrolls the tab; a choice or slider takes it only once clicked.
+        self.wheel_guards = [guard_wheel(page) for page in self.pages]
 
     def catalog_record(self, layer):
         """The catalog record `layer` was opened from, with its catalog (its 方位角 for 「地図の向き」), or None."""

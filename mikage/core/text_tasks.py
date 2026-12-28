@@ -279,21 +279,9 @@ def _ancestor(a: Sequence[str], b: Sequence[str]) -> bool:
     return len(a) <= len(b) and list(b[:len(a)]) == list(a)
 
 
-def fields_draft(raw: str, note: str, resolve_kind: Callable[[str], Optional[list[str]]],
-                 activities_of: Callable[[str], list[str]], confidences: Sequence[str], kind_now: str = "",
-                 kinds: Sequence[str] = ()) -> FieldsDraft:
-    """
-    What is kept of the model's fields: a kind of the classification
-    (`resolve_kind`: a path, or a class's name → its path; a finer class the
-    note names among `kinds` wins), an activity of that kind
-    (`activities_of`; one the 備考 names wins), a 確度 among `confidences`
-    the 備考 gives a footing for, lengths in m and headings in degrees
-    written in `note`, and a name `note` contains that is not a class's.
-    """
-    got = answer_lines(raw, FIELD_KEYS)
-    values: dict = {}
-    dropped: list[str] = []
-    folded = _fold(note)
+def _draft_kind(note: str, resolve_kind: Callable[[str], Optional[list[str]]], kind_now: str, kinds: Sequence[str],
+                got: dict, dropped: list[str], folded: str):
+    """種別: the class the 備考 names, rather than a coarser one of the model's or one the 備考 does not name."""
     model_path = None
     if "種別" in got:
         model_path = next((p for p in (resolve_kind(w) for w in _kind_words(got["種別"])) if p), None)
@@ -305,9 +293,12 @@ def fields_draft(raw: str, note: str, resolve_kind: Callable[[str], Optional[lis
     if note_path and (not model_path or _ancestor(model_path, note_path) or not _named(model_path[-1], folded)):
         # The class the 備考 names, rather than a coarser one or one it does not name.
         path = note_path
-    if path:
-        values["kind"] = list(path)
-    kind = " > ".join(values["kind"]) if "kind" in values else kind_now
+    return path
+
+
+def _draft_activity(activities_of: Callable[[str], list[str]], got: dict, values: dict, dropped: list[str], folded: str,
+                    kind: str):
+    """活動: the model's, unless the 備考 names another."""
     words = activities_of(kind)
     activity = None
     if "活動" in got:
@@ -319,6 +310,11 @@ def fields_draft(raw: str, note: str, resolve_kind: Callable[[str], Optional[lis
         activity = said[0]
     if activity:
         values["activity"] = activity
+    return words
+
+
+def _draft_confidence(note: str, confidences: Sequence[str], got: dict, values: dict, dropped: list[str]) -> None:
+    """確度, with a footing in the 備考."""
     said_confidence = confidence_in(note, confidences)
     confidence = None
     if "確度" in got:
@@ -332,6 +328,10 @@ def fields_draft(raw: str, note: str, resolve_kind: Callable[[str], Optional[lis
         confidence = said_confidence
     if confidence:
         values["confidence"] = confidence
+
+
+def _draft_numbers(note: str, got: dict, values: dict, dropped: list[str]) -> None:
+    """長さ・幅・向き written in the 備考."""
     t = unicodedata.normalize("NFKC", note)
     metres = [n for _, n in _amounts(_METRES, t)]
     degrees = [n for _, n in _amounts(_DEGREES, t)]
@@ -363,22 +363,51 @@ def fields_draft(raw: str, note: str, resolve_kind: Callable[[str], Optional[lis
     if "heading" not in values and compass:
         # 「針路は南東」「北上中」: the 備考's words as degrees.
         values["heading"] = compass[0]
-    if "モノ" in got:
-        name = unicodedata.normalize("NFKC", bare(got["モノ"]))
-        classes = {_fold(_leaf(k)) for k in kinds} | {_fold(_root(k)) for k in kinds} | {_fold(w) for w in GENERIC_NAMES}
-        if not name or "〇〇" in name or "○○" in name or _fold(name) in classes or _CLASS_WORD.match(name):
-            dropped.append(f"対象物「{name}」は種類の名前（固有の名前以外）")
+
+
+def _draft_object(kinds: Sequence[str], got: dict, values: dict, dropped: list[str], folded: str, words: list[str]) -> None:
+    """対象物: a name the 備考 contains, not one of a class."""
+    name = unicodedata.normalize("NFKC", bare(got["モノ"]))
+    classes = {_fold(_leaf(k)) for k in kinds} | {_fold(_root(k)) for k in kinds} | {_fold(w) for w in GENERIC_NAMES}
+    if not name or "〇〇" in name or "○○" in name or _fold(name) in classes or _CLASS_WORD.match(name):
+        dropped.append(f"対象物「{name}」は種類の名前（固有の名前以外）")
+    else:
+        for c in sorted(classes, key=len, reverse=True):
+            if c and _fold(name).startswith(c) and len(name) - len(c) >= 2:
+                name = name[len(c):].lstrip(" 　の・")
+                break
+        if _phrase(name, words):
+            dropped.append(f"対象物「{name}」は名前でなく文")
+        elif _fold(name) in folded:
+            values["object"] = name
         else:
-            for c in sorted(classes, key=len, reverse=True):
-                if c and _fold(name).startswith(c) and len(name) - len(c) >= 2:
-                    name = name[len(c):].lstrip(" 　の・")
-                    break
-            if _phrase(name, words):
-                dropped.append(f"対象物「{name}」は名前でなく文")
-            elif _fold(name) in folded:
-                values["object"] = name
-            else:
-                dropped.append(f"備考にない名前「{name}」")
+            dropped.append(f"備考にない名前「{name}」")
+
+
+def fields_draft(raw: str, note: str, resolve_kind: Callable[[str], Optional[list[str]]],
+                 activities_of: Callable[[str], list[str]], confidences: Sequence[str], kind_now: str = "",
+                 kinds: Sequence[str] = ()) -> FieldsDraft:
+    """
+    What is kept of the model's fields: a kind of the classification
+    (`resolve_kind`: a path, or a class's name → its path; a finer class the
+    note names among `kinds` wins), an activity of that kind
+    (`activities_of`; one the 備考 names wins), a 確度 among `confidences`
+    the 備考 gives a footing for, lengths in m and headings in degrees
+    written in `note`, and a name `note` contains that is not a class's.
+    """
+    got = answer_lines(raw, FIELD_KEYS)
+    values: dict = {}
+    dropped: list[str] = []
+    folded = _fold(note)
+    path = _draft_kind(note, resolve_kind, kind_now, kinds, got, dropped, folded)
+    if path:
+        values["kind"] = list(path)
+    kind = " > ".join(values["kind"]) if "kind" in values else kind_now
+    words = _draft_activity(activities_of, got, values, dropped, folded, kind)
+    _draft_confidence(note, confidences, got, values, dropped)
+    _draft_numbers(note, got, values, dropped)
+    if "モノ" in got:
+        _draft_object(kinds, got, values, dropped, folded, words)
     order = ("kind", "activity", "confidence", "length", "width", "heading", "object")
     return FieldsDraft({k: values[k] for k in order if k in values}, tuple(dropped))
 
@@ -579,6 +608,67 @@ def _asked(word: str, folded: str, today: Optional[date], places: Sequence[str],
         _fold(x) == w for x in [*places, *others])
 
 
+def _search_period(words: str, today: Optional[date], got: dict, dropped: list[str]) -> tuple:
+    """期間: what the words name, else the model's with a date word."""
+    start = end = None
+    period = period_in(words, today) if words and today else None
+    if period:
+        start, end = period
+    elif "期間" in got and (not words or _DATE_CUE.search(unicodedata.normalize("NFKC", words))):
+        start, end = _dates_of(got["期間"])
+        if start is None and end is None:
+            dropped.append(f"日付として読み込み不可の期間「{bare(got['期間'])}」")
+        elif start and end and start > end:
+            start, end = end, start
+    return start, end
+
+
+def _search_place(places: Sequence[str], words: str, got: dict, dropped: list[str], t: str):
+    """地名: one of `places` the words name, else the model's sharing two characters."""
+    place = None
+    said = sorted((p for p in places if _fold(p) and _fold(p) in t), key=lambda p: len(_fold(p)), reverse=True)
+    if said:
+        place = said[0]
+    elif "地名" in got:
+        value = bare(got["地名"])
+        match = next((p for p in places if _fold(p) == _fold(value)), None)
+        if match is None:
+            dropped.append(f"地名の候補にない「{value}」")
+        elif not words or _shares(_fold(match), t):
+            place = match
+    return place
+
+
+def _search_roots(places: Sequence[str], roots: Sequence[str], confidences: Sequence[str], words: str, today: Optional[date],
+                  kinds: Sequence[str], got: dict, dropped: list[str], t: str):
+    """大分類: those the words name, else the model's sharing a kanji."""
+    chosen = [r for r in roots if _named(r, t)] + [_root(k) for k in kinds_in(words, kinds) if _root(k) in roots]
+    if not chosen and "大分類" in got:
+        for word in re.split(r"[、,・/\s]+", bare(got["大分類"])):
+            match = next((r for r in roots if _fold(r) == _fold(word)), None)
+            if match is None and word.strip() and (not words or _asked(word, t, today, places, confidences)):
+                dropped.append(f"大分類にない「{word}」")
+            elif match and (not words or _shares_kanji(match, t)):
+                chosen.append(match)
+    return chosen
+
+
+def _search_confidence(places: Sequence[str], roots: Sequence[str], confidences: Sequence[str], words: str,
+                       today: Optional[date], got: dict, dropped: list[str], t: str):
+    """確度: the one the words name (the model's only without words)."""
+    named = [c for c in confidences if (len(_fold(c)) >= 2 and _fold(c) in t) or any(
+        f"確度{a}{_fold(c)}" in t for a in ("", "は", "が", ":"))]
+    confidence = min(named, key=lambda c: t.find(_fold(c))) if named else None
+    if confidence is None and "確度" in got:
+        word = re.sub(r"\s*以上$", "", bare(got["確度"]))
+        match = next((c for c in confidences if _fold(c) == _fold(word)), None)
+        if match is None and (not words or _asked(word, t, today, places, roots)):
+            dropped.append(f"確度にない「{bare(got['確度'])}」")
+        elif match and not words:
+            confidence = match
+    return confidence
+
+
 def search_draft(raw: str, places: Sequence[str], roots: Sequence[str], confidences: Sequence[str], words: str = "",
                  today: Optional[date] = None, kinds: Sequence[str] = ()) -> SearchDraft:
     """
@@ -592,45 +682,10 @@ def search_draft(raw: str, places: Sequence[str], roots: Sequence[str], confiden
     got = answer_lines(raw, SEARCH_KEYS)
     dropped: list[str] = []
     t = _fold(words)
-    start = end = None
-    period = period_in(words, today) if words and today else None
-    if period:
-        start, end = period
-    elif "期間" in got and (not words or _DATE_CUE.search(unicodedata.normalize("NFKC", words))):
-        start, end = _dates_of(got["期間"])
-        if start is None and end is None:
-            dropped.append(f"日付として読み込み不可の期間「{bare(got['期間'])}」")
-        elif start and end and start > end:
-            start, end = end, start
-    place = None
-    said = sorted((p for p in places if _fold(p) and _fold(p) in t), key=lambda p: len(_fold(p)), reverse=True)
-    if said:
-        place = said[0]
-    elif "地名" in got:
-        value = bare(got["地名"])
-        match = next((p for p in places if _fold(p) == _fold(value)), None)
-        if match is None:
-            dropped.append(f"地名の候補にない「{value}」")
-        elif not words or _shares(_fold(match), t):
-            place = match
-    chosen = [r for r in roots if _named(r, t)] + [_root(k) for k in kinds_in(words, kinds) if _root(k) in roots]
-    if not chosen and "大分類" in got:
-        for word in re.split(r"[、,・/\s]+", bare(got["大分類"])):
-            match = next((r for r in roots if _fold(r) == _fold(word)), None)
-            if match is None and word.strip() and (not words or _asked(word, t, today, places, confidences)):
-                dropped.append(f"大分類にない「{word}」")
-            elif match and (not words or _shares_kanji(match, t)):
-                chosen.append(match)
-    named = [c for c in confidences if (len(_fold(c)) >= 2 and _fold(c) in t) or any(
-        f"確度{a}{_fold(c)}" in t for a in ("", "は", "が", ":"))]
-    confidence = min(named, key=lambda c: t.find(_fold(c))) if named else None
-    if confidence is None and "確度" in got:
-        word = re.sub(r"\s*以上$", "", bare(got["確度"]))
-        match = next((c for c in confidences if _fold(c) == _fold(word)), None)
-        if match is None and (not words or _asked(word, t, today, places, roots)):
-            dropped.append(f"確度にない「{bare(got['確度'])}」")
-        elif match and not words:
-            confidence = match
+    start, end = _search_period(words, today, got, dropped)
+    place = _search_place(places, words, got, dropped, t)
+    chosen = _search_roots(places, roots, confidences, words, today, kinds, got, dropped, t)
+    confidence = _search_confidence(places, roots, confidences, words, today, got, dropped, t)
     presence = presence_in(words) if words else None
     if presence is None and "有無" in got and not words:
         word = _fold(bare(got["有無"]))

@@ -23,6 +23,7 @@ from typing import Any, Optional
 from .dashboard_text import DashboardError, SideTable, layout_text, number_of, object_of, plain_text, text_of, time_of, write_twice
 from .edit_stamp import now_ms
 from .esri import quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_DASHBOARD_REVISION by role.
@@ -43,6 +44,11 @@ BEFORE, MISSED = "変更履歴を残し始める前の版", "保存時に変更�
 def revisions_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`dashboardRevisions`: the table of the dashboards' saved versions (URL or `{ "url", "fields", "where" }`)."""
     return esri_source_of(value, "dashboardRevisions", DEFAULT_REVISION_FIELDS, problems, editable=True)
+
+
+class DashboardRevisionKeys:
+    #: `dashboardRevisions`: the dashboards' 変更履歴 (core/dashboard_revisions.py); None: the page has no button for it.
+    dashboard_revisions: Optional[EsriSource] = setting("dashboardRevisions", revisions_settings_of)
 
 
 class Revisions:

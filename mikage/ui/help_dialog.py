@@ -33,7 +33,6 @@ Admin matters (the settings file, the Esri tables) stay in the README.
 from __future__ import annotations
 
 import html
-import os
 import re
 from typing import Callable, Optional
 
@@ -48,13 +47,13 @@ try:
 except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QShortcut
 
-from ..core import errors
+from ..core import errors, help_page
 from ..core.help_search import Found, Index, as_document
 from ..qgis_io import browser_io
 from . import error_help
 from .fit import fit_text
 
-PAGE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "help", "index.html")
+PAGE = help_page.PAGE
 #: Links that run an entry of the plugin's menu.
 OPEN = "mikage:open/"
 
@@ -74,7 +73,7 @@ _TAG = re.compile(r"<[^>]+>")
 
 
 def read_page(path: str = PAGE) -> str:
-    with open(path, encoding="utf-8") as f:
+    with open(help_page.made() if path == PAGE else path, encoding="utf-8") as f:
         return f.read()
 
 

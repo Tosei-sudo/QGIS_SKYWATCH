@@ -350,27 +350,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
         for what, read in ((tr("検出"), det_read), (tr("正解"), truth_read)):
             for why, n in sorted(read.skipped.items()):
                 notes.append(tr("{what}にしない地物: {why} {n} 件").format(what=what, why=why, n=n))
-        if by_image:
-            images = {d.image for d in dets}
-            elsewhere = [t for t in truths if t.image not in images]
-            if elsewhere:
-                truths = [t for t in truths if t.image in images]
-                notes.append(tr("検出のない画像の正解 {n} 件は対象外").format(n=len(elsewhere)))
-        extent = self.parameterAsExtent(parameters, self.EXTENT, context, WGS84) if parameters.get(self.EXTENT) else None
-        if extent is not None and not extent.isNull() and not extent.isEmpty():
-            out_d = [d for d in dets if not in_extent(d, extent)]
-            out_t = [t for t in truths if not in_extent(t, extent)]
-            dets = [d for d in dets if in_extent(d, extent)]
-            truths = [t for t in truths if in_extent(t, extent)]
-            if out_d or out_t:
-                notes.append(tr("評価する範囲の外: 検出 {d} 件・正解 {t} 件").format(d=len(out_d), t=len(out_t)))
-        if areas:
-            hidden = [d for d in dets if inside_any(d, areas)]
-            if hidden:
-                dets = [d for d in dets if not inside_any(d, areas)]
-                notes.append(tr("不可範囲の中の検出 {n} 件は対象外").format(n=len(hidden)))
-        if not dets and not truths:
-            raise QgsProcessingException(tr("比べる検出も正解もなし（レイヤー・範囲・画像 ID の列を確認）"))
+        dets, truths = self._compared(parameters, context, notes, dets, areas, by_image, truths)
         feedback.setProgress(20)
         iou_min = self.parameterAsDouble(parameters, self.IOU, context)
         same_class = self.parameterAsBool(parameters, self.SAME_CLASS, context)
@@ -399,18 +379,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
         if not self._score_field:
             notes.append(tr("確信度の列なし: PR カーブ・AP なし"))
         results = self._write(parameters, context, evaluation, dets, truths)
-        conditions = [
-            (tr("検出レイヤー"), self._det_name),
-            (tr("正解"), self._truth_name if self._ids else tr("{name}（レイヤー）").format(name=self._truth_name)),
-            (tr("IoU のしきい値"), f"{iou_min:g}"),
-            (tr("クラス整合"), tr("オン（同じか上下の関係のクラスだけ）") if same_class else tr("オフ（クラスを見ない）")),
-            (tr("確信度の列"), self._score_field or tr("なし")),
-            (tr("比べ方"), tr("画像ごと（{n} 枚）").format(n=len({d.image for d in dets} | {t.image for t in truths})) if by_image else tr("全体で")),
-        ]
-        if least > 0:
-            conditions.append((tr("確信度の下限"), f"{least:g}"))
-        if top_class:
-            conditions.append((tr("報告のクラス"), tr("大分類のみ")))
+        conditions = self._conditions(dets, least, by_image, truths, iou_min, same_class, top_class)
         report = self.parameterAsFileOutput(parameters, self.REPORT, context)
         if report:
             if not os.path.splitext(report)[1]:
@@ -424,6 +393,13 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
             except OSError as error:
                 raise QgsProcessingException(tr("報告の書き出しに失敗: {e}").format(e=error))
             results[self.REPORT] = report
+        self._tell(feedback, started, notes, dets, truths, evaluation)
+        results.update(numbers(evaluation))
+        feedback.setProgress(100)
+        return results
+
+    def _tell(self, feedback, started, notes: list[str], dets: list, truths: list, evaluation) -> None:
+        """What came out, into the log."""
         for note in notes:
             feedback.pushInfo(note)
         feedback.pushInfo(tr("検出 {d} 件（{dn}）・正解 {t} 件（{tn}）").format(d=f"{len(dets):,}", dn=self._det_name, t=f"{len(truths):,}",
@@ -441,9 +417,49 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
             feedback.pushWarning(tr("正解なし（観測記録・正解レイヤーを確認）"))
         if not dets:
             feedback.pushWarning(tr("検出なし（検出レイヤー・確信度の下限を確認）"))
-        results.update(numbers(evaluation))
-        feedback.setProgress(100)
-        return results
+
+    def _conditions(self, dets: list, least, by_image, truths: list, iou_min, same_class, top_class) -> list:
+        """What the numbers were made with, for the report."""
+        conditions = [
+            (tr("検出レイヤー"), self._det_name),
+            (tr("正解"), self._truth_name if self._ids else tr("{name}（レイヤー）").format(name=self._truth_name)),
+            (tr("IoU のしきい値"), f"{iou_min:g}"),
+            (tr("クラス整合"), tr("オン（同じか上下の関係のクラスだけ）") if same_class else tr("オフ（クラスを見ない）")),
+            (tr("確信度の列"), self._score_field or tr("なし")),
+            (tr("比べ方"), tr("画像ごと（{n} 枚）").format(n=len({d.image for d in dets} | {t.image for t in truths})) if by_image else tr("全体で")),
+        ]
+        if least > 0:
+            conditions.append((tr("確信度の下限"), f"{least:g}"))
+        if top_class:
+            conditions.append((tr("報告のクラス"), tr("大分類のみ")))
+        return conditions
+
+    def _compared(self, parameters, context, notes: list[str], dets: list, areas, by_image, truths: list) -> tuple:
+        """
+        The detections and truths compared: of the images looked at, in the extent, outside 不可範囲; the rest told in `notes`.
+        """
+        if by_image:
+            images = {d.image for d in dets}
+            elsewhere = [t for t in truths if t.image not in images]
+            if elsewhere:
+                truths = [t for t in truths if t.image in images]
+                notes.append(tr("検出のない画像の正解 {n} 件は対象外").format(n=len(elsewhere)))
+        extent = self.parameterAsExtent(parameters, self.EXTENT, context, WGS84) if parameters.get(self.EXTENT) else None
+        if extent is not None and not extent.isNull() and not extent.isEmpty():
+            out_d = [d for d in dets if not in_extent(d, extent)]
+            out_t = [t for t in truths if not in_extent(t, extent)]
+            dets = [d for d in dets if in_extent(d, extent)]
+            truths = [t for t in truths if in_extent(t, extent)]
+            if out_d or out_t:
+                notes.append(tr("評価する範囲の外: 検出 {d} 件・正解 {t} 件").format(d=len(out_d), t=len(out_t)))
+        if areas:
+            hidden = [d for d in dets if inside_any(d, areas)]
+            if hidden:
+                dets = [d for d in dets if not inside_any(d, areas)]
+                notes.append(tr("不可範囲の中の検出 {n} 件は対象外").format(n=len(hidden)))
+        if not dets and not truths:
+            raise QgsProcessingException(tr("比べる検出も正解もなし（レイヤー・範囲・画像 ID の列を確認）"))
+        return dets, truths
 
     def _kind_reader(self, fields):
         """

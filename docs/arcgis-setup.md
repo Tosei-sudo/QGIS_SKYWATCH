@@ -595,6 +595,18 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - `assign_ids.py` の前でも使える（番号は MIKAGE が次の番号を振る）。続けて同時に作ると同じ番号が 2 つできることがあるので、番号のルールは早めに入れる
 - 止めるときは、設定ファイルから `tickets` を消す。タブもドックも出なくなり、表の行は残る
 
+## 汎用通知の表を足す
+
+起票などを人・チーム・開発者グループに知らせる[汎用通知](features/tickets.md#汎用通知notices)（2026-12-28 に追加）の表 `TBL_NOTICE`（形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_notice通知)）と、`TBL_USERS` の `EMAIL`・`NOTICE_READ_AT` の 2 列を足す。
+
+1. プラグインを新しくして `create_tables.py` を実行し、`publish_service.py publish` で上書き公開する（レイヤー 78。チケット管理の表といっしょに足せば 1 度でよい。`assign_ids.py` は要らない）
+2. 設定ファイルに 1 行足す: `"notices": "…/FeatureServer/78"`
+
+- 書くまでは前と同じ。設定に書いて表がまだないときも、起票は保存できて、前からの通知は届く（起票した人に「通知だけ書き込みに失敗」と出る）
+- 30 日より古い行は `scheduled_tickets.py`（[チケットの定期処理](features/tickets.md#定期処理タスクスケジューラ)）が消す。登録していなければ行が残るだけで、画面には 30 日分しか出ない
+- メールでも知らせるときは、設定ファイルに `notices.mail` を足す（[通知のメール](features/tickets.md#通知のメールnoticesmail)。表の作業は要らない）
+- 止めるときは、設定ファイルから `notices` を消す。表の行は残る
+
 ## 候補の種別の列を足す
 
 観測記録の `KIND_CANDIDATES`（候補の種別、`Text` 2000、2026-12-10 に追加。[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）は、プラグインを新しくして `create_tables.py` をもう一度実行すると `TBL_OBSERVATION` に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_OBSERVATION` に「フィールドの追加」で名前 `KIND_CANDIDATES`・エイリアス「候補の種別」・型「Text」・長さ 2000・NULL を許可。
@@ -995,4 +1007,4 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 | `× TBL_…: 属性 … を足せない（スキーマのロックが取れない）: ERROR 000464 …`（「変えられなかった表」） | その表を使っているものがある。いちばん確実なのは、実行のあいだ MIKAGE のサービスを止めること（[属性を足す](#属性を足すポリゴンにする)の手順）。サービスを止めずに足すなら、Server Manager でサービスの「パラメーター」の Lock Database Schema を外す。これは専用インスタンスのサービスだけでできる（共有インスタンスのサービスは外せない）。上書き公開で既定（ロックする）に戻ることがあるので、公開のあとに確かめる。サービスでなければ、ArcGIS Pro の地図・属性テーブル・別のサービスがその表を使っている。誰がつかんでいるかは、sde の管理者で接続した `.sde` を右クリック →「管理」→「ジオデータベースの管理」の「ロック」で見られる |
 | `× TBL_…: 属性 … を足せない: …`（ロック以外） | 出たエラーの番号で調べる。多いのは、データ所有者でないユーザーで接続している（`--workspace` は表を持つユーザーの `.sde`） |
 
-テーブル・属性の定義を変えたら（プラグインに機能を足したときなど）、[テーブル定義](admin/esri-tables.md)の表と `tools/arcgis/mikage_schema.py` の両方を直す。`mikage/tests/test_arcgis_tools.py` が食い違いを見つける。
+テーブル・属性の定義を変えたら（プラグインに機能を足したときなど）、`tools/arcgis/mikage_schema.py` を直し、`python3 scripts/sync_tables.py` を実行する。[テーブル定義](admin/esri-tables.md)の表などが書き直されるので、「（ここに書く）」の所に中身を書く。`mikage/tests/test_sync_tables.py`・`test_arcgis_tools.py` が食い違いを見つける。

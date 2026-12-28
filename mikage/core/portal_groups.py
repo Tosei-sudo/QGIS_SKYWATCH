@@ -73,6 +73,11 @@ def _text(v: Any) -> str:
     return v.strip() if isinstance(v, str) else ""
 
 
+def windows_name(username: str) -> str:
+    """The Windows user name of a portal's (yamada@CORP, CORP\\yamada → yamada), as MIKAGE's own tables name people."""
+    return username.strip().rpartition("\\")[2].partition("@")[0]
+
+
 def group_of(value: Any) -> Optional[PortalGroup]:
     """A group of a portal answer (`{"id", "title", "userMembership": {"memberType"}}`); None without an id."""
     if not isinstance(value, dict) or not _text(value.get("id")):

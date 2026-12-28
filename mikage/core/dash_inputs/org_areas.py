@@ -442,7 +442,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     """
     body = _body(body)
     s = _settings(ask)
-    user = ask.user()
+    ask.user()  # (an InputError when who writes is not known)
     if not _editable(s):
         raise InputError("地名のレイヤーがマップサービスなので変更不可（管理者に連絡: namedAreas に …/FeatureServer/<n>）")
     v = field_of(body, "area")

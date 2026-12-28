@@ -27,9 +27,11 @@ from urllib.parse import quote as url_quote
 from .. import classification
 from ..dashboard_text import asked_id, layout_text, new_id, same_user, text_of
 from ..esri import EsriClient, EsriError, UnreachableError, contains, quote
+from ..notice_table import NoticeTable, targets_of
 from ..sql import timestamp
 from . import rules
 from .people import People, load_people
+from .notices import TICKET_CREATE, TICKET_ITEM, TICKET_RULE, notices as notices_of
 from .rules import Access, MINUTE
 from .store import KEPT_DAYS, MOST, ROW_ROLES, Tables, finished, id_of, option_value, plan_value, project_value, setting_value, ticket_value, unique
 from .tables import TicketSettings
@@ -56,7 +58,8 @@ SETTABLE = MAKERS | {"state", "assignee", "fixedVersion", "sprint", "release", "
 ONLY_NEW = frozenset({"context", "errorCode", "errorKey"})
 #: The files the reporter attaches this soon are the report's own (ms).
 SENDING = 10 * MINUTE
-#: The row of TBL_TICKET_WATCH that says how far a person read the notices as a whole.
+#: The row of TBL_TICKET_WATCH that says how far a person read the notices as a whole (and, before a ticket's id, those of a ticket
+#: they do not watch: `read`).
 ALL_NOTICES = "*"
 #: One write at a time from this MIKAGE (the page's requests come in threads).
 _writing = threading.RLock()
@@ -144,6 +147,10 @@ class TicketDesk:
         self.kept = kept if kept is not None else {}
         self.now = now or (lambda: int(time.time() * 1000))
         self.tables = Tables(client, settings)
+        #: 汎用通知 (TBL_NOTICE; None without the settings' `notices`).
+        self.told: Optional[NoticeTable] = NoticeTable(client, config.notices) if getattr(config, "notices", None) is not None else None
+        #: チケットの定期処理 is at work (`tick`): what it does is nobody's doing.
+        self.alone = False
         #: The tables written by the request (their URLs, for the page's panels on them).
         self.written: list[str] = []
         self.notes: list[str] = []
@@ -300,6 +307,7 @@ class TicketDesk:
             "feedbackProject": self.settings.feedback_project if self.settings.feedback_project in board.projects else "",
             "attachments": self.files is not None and self.tables.attachments, "fileMax": FILE_MAX, "levels": self._keeps_level(),
             "maxLevels": self._keeps_level() and self.tables["projects"].has("maxLevel"),
+            "notices": self.told is not None, "noticeGroup": self.told is not None and bool(self.group),
         }
 
     def _listed(self, board: Board, where: str) -> tuple[list[dict], list[str], bool]:
@@ -581,7 +589,7 @@ class TicketDesk:
         ticket = self._add(board, project, {**{k: v for k, v in base.items() if k in SETTABLE and k != "project"}, **limited}, i or new_id(HEADS["url"]), self.user)
         for child in (children if isinstance(children, list) else [])[:50]:
             if isinstance(child, dict) and text_of(child.get("title")):
-                self._add(board, project, {**{k: v for k, v in child.items() if k in SETTABLE and k != "project"}, "parent": ticket["id"]}, new_id(HEADS["url"]), self.user)
+                self._add(board, project, {**{k: v for k, v in child.items() if k in SETTABLE and k != "project"}, "parent": ticket["id"]}, new_id(HEADS["url"]), self.user, told=False)
         return self._answer(ticket=self._values([ticket])[0])
 
     def _words(self, board: Board, tickets: Mapping[str, str] = {}) -> rules.Words:  # noqa: B006
@@ -595,8 +603,9 @@ class TicketDesk:
     def _gate(board: Board, project: str, new: bool = False) -> rules.Gate:
         return rules.Gate({s["id"]: s for s in board.states(project, active=False)}, *(board.setting(project, kind) for kind in ("FLOW", "FIELD", "APPROVAL")), new)
 
-    def _add(self, board: Board, project: Mapping[str, Any], given: Mapping[str, Any], i: str, actor: str, checked: bool = True) -> dict[str, Any]:
-        """A new ticket's row and its first change; the row as the table has it."""
+    def _add(self, board: Board, project: Mapping[str, Any], given: Mapping[str, Any], i: str, actor: str, checked: bool = True,
+             told: bool = True) -> dict[str, Any]:
+        """A new ticket's row and its first change; the row as the table has it (`told`: with 通知; not for those made under one told of)."""
         p, now = project["id"], self.now()
         states = board.states(p)
         if not states:
@@ -634,7 +643,7 @@ class TicketDesk:
         self._record([{"ticket": i, "project": p, "action": "CREATE", "actor": actor, "at": now, "toState": values["state"], "changes": [
             {"field": "assignee", "label": "担当", "to": values["assignee"], "toText": self.people().name(values["assignee"]), "rev": 1}] if values["assignee"] else [],
                        "note": ran.note()}])
-        self._after(ran, made)
+        self._after(ran, made, new=project if told else None)
         return made
 
     def _numbered(self, i: str) -> dict[str, Any]:
@@ -670,13 +679,45 @@ class TicketDesk:
         except EsriError as error:
             self.notes.append(f"保存済み。変更の記録だけ書き込みに失敗: {error}")
 
-    def _after(self, ran: rules.Effects, ticket: Mapping[str, Any]) -> None:
-        """What the 自動化 do besides the ticket's own items: comments and watchers."""
+    def _after(self, ran: rules.Effects, ticket: Mapping[str, Any], new: Optional[Mapping[str, Any]] = None) -> None:
+        """What the 自動化 do besides the ticket's own items: comments, watchers and 通知 (`new`: the project the ticket was just made in)."""
         if ran.comments:
             self._write("comments", adds=[{"id": new_id(HEADS["comments"]), "ticket": ticket["id"], "project": ticket["project"], "body": text, "author": self.user,
                                            "at": self.now(), "mentions": self._mentions(self.board(), text, ticket), "files": []} for text in ran.comments])
         for user in dict.fromkeys(ran.watchers):
             self._watch(ticket["id"], user, watching=True)
+        self._tell(ran, ticket, new)
+
+    @property
+    def group(self) -> str:
+        """「開発者グループ」's ID on the portal (`configItem.group`; "" when the settings name none)."""
+        return getattr(getattr(self.config, "config_item", None), "group", "") or ""
+
+    def _tell(self, ran: rules.Effects, ticket: Mapping[str, Any], new: Optional[Mapping[str, Any]] = None) -> None:
+        """
+        通知 (TBL_NOTICE) of a ticket made (its project's 管理者, 「不具合・要望の連絡」's 開発者グループ too, and those its 自動化 tell:
+        one event) and of the 自動化 「知らせる」 of any other moment. The ticket is written already: a failure is told, not raised.
+        """
+        if self.told is None or not (new or ran.told):
+            return
+        now, by = self.now(), "" if self.alone else self.user
+        about = {"title": f"{ticket['no']} {ticket['title']}", "itemKind": TICKET_ITEM, "item": ticket["id"], "level": ticket.get("level") or "", "at": now}
+
+        def group(wanted: bool) -> list[str]:
+            return [self.group] if wanted and self.group else []
+
+        if new is not None:
+            targets = targets_of([*new["managers"], *(u for _n, w in ran.told for u in w["users"])], [i for _n, w in ran.told for i in w["teams"]],
+                                 group(new["id"] == self.settings.feedback_project or any(w["developers"] for _n, w in ran.told)), but=ticket["reporter"])
+            event = {**about, "event": f"{TICKET_ITEM}:{ticket['id']}:CREATE", "kind": TICKET_CREATE, "body": "新しいチケット", "by": ticket["reporter"]}
+            rows = [(t, event) for t in targets]
+        else:
+            rows = [(t, {**about, "event": f"{TICKET_ITEM}:{ticket['id']}:RULE:{now}:{k}", "kind": TICKET_RULE, "body": name or "自動化", "by": by})
+                    for k, (name, w) in enumerate(ran.told) for t in targets_of(w["users"], w["teams"], group(w["developers"]), but=by)]
+        try:
+            self.told.post(rows)
+        except EsriError as error:
+            self._note(f"保存済み。通知だけ書き込みに失敗: {error}")
 
     # ---- a ticket changed --------------------------------------------------------------------------------
 
@@ -751,14 +792,7 @@ class TicketDesk:
         new = {**values, **self._clean(board, project, {k: v for k, v in given.items() if k != "project"}, base)}
         if moved:
             new["project"] = project
-        if "level" in new or new.get("parent"):
-            asked = new.get("level", ticket.get("level") or "")
-            new["level"] = self._kept_level(asked, new.get("parent", ticket.get("parent")) or "", ticket["oid"] if "level" in new else None)
-            if "level" in given and new["level"] != asked:
-                self._note(f"機密区分は「{classification.own(rules.TICKET, new['level'])}」（親チケット・添付の区分より下は選択不可）")
-        was, level = ticket.get("level") or "", new.get("level", ticket.get("level") or "")
-        if moved or rules.raised(was, level) != was:
-            self._within(board.projects[project], level)
+        self._plan_level(board, ticket, given, project, moved, new)
         changed = {k: v for k, v in new.items() if (v if v not in ("", []) else None) != (ticket.get(k) if ticket.get(k) not in ("", []) else None)}
         self._refuse(access, ticket, changed)
         if "start" in changed or "due" in changed:
@@ -767,6 +801,27 @@ class TicketDesk:
                 raise TicketError("開始が期限より後")
         if not changed:
             return None
+        changed, own, gate, after, ran = self._plan_flow(board, ticket, project, moved, new, changed)
+        changed |= self._clock(board, project, ticket, after, now)
+        revision = ticket["revision"] + 1
+        words = self._words(board, self._numbers([ticket.get("parent"), changed.get("parent")]) if "parent" in changed else {})
+        items = self._items(board, project, ticket, changed, words, revision)
+        changed |= {"revision": revision, "activityAt": now}
+        # (初動: someone else did something, or the one who reported it began it.)
+        if ticket.get("respondedAt") is None and set(changed) - {"rank", "revision", "activityAt"} and (
+                not same_user(ticket["reporter"], self.user) or changed.get("stateClass", TODO) != TODO):
+            changed["respondedAt"] = now
+        record = {"ticket": ticket["id"], "project": project, "action": "UPDATE", "actor": self.user, "at": now, "changes": items,
+                  "fromState": ticket["state"] if "state" in changed else "", "toState": changed.get("state", ""),
+                  "note": "。".join(x for x in (note, ran.note()) if x)}
+        for text in ran.refused:
+            self._note(text)
+        # (What a 自動化 finished starts no others: only what the person did.)
+        finishing = bool(own) and not finished(ticket) and gate.states[own]["stateClass"] == DONE and changed.get("stateClass") == DONE
+        return {"ticket": ticket, "values": changed, "record": record if items or note or ran.refused else None, "ran": ran, "finished": finishing}
+
+    def _plan_flow(self, board: Board, ticket: Mapping[str, Any], project: str, moved: bool, new: dict, changed: dict) -> tuple:
+        """The order of the states, 承認 as the project asks it, the 自動化 of the change, and what a state needs of the ticket."""
         events = [*(["STATE"] if "state" in changed else []), *(["ASSIGN"] if changed.get("assignee") else [])]
         own, gate = changed.get("state"), self._gate(board, project)
         why = gate.order(ticket["state"], own) if own and not moved else ""
@@ -791,23 +846,19 @@ class TicketDesk:
         why = gate.entry(own, after) if own else ""
         if why:
             raise TicketError(why)
-        changed |= self._clock(board, project, ticket, after, now)
-        revision = ticket["revision"] + 1
-        words = self._words(board, self._numbers([ticket.get("parent"), changed.get("parent")]) if "parent" in changed else {})
-        items = self._items(board, project, ticket, changed, words, revision)
-        changed |= {"revision": revision, "activityAt": now}
-        # (初動: someone else did something, or the one who reported it began it.)
-        if ticket.get("respondedAt") is None and set(changed) - {"rank", "revision", "activityAt"} and (
-                not same_user(ticket["reporter"], self.user) or changed.get("stateClass", TODO) != TODO):
-            changed["respondedAt"] = now
-        record = {"ticket": ticket["id"], "project": project, "action": "UPDATE", "actor": self.user, "at": now, "changes": items,
-                  "fromState": ticket["state"] if "state" in changed else "", "toState": changed.get("state", ""),
-                  "note": "。".join(x for x in (note, ran.note()) if x)}
-        for text in ran.refused:
-            self._note(text)
-        # (What a 自動化 finished starts no others: only what the person did.)
-        finishing = bool(own) and not finished(ticket) and gate.states[own]["stateClass"] == DONE and changed.get("stateClass") == DONE
-        return {"ticket": ticket, "values": changed, "record": record if items or note or ran.refused else None, "ran": ran, "finished": finishing}
+        return changed, own, gate, after, ran
+
+    def _plan_level(self, board: Board, ticket: Mapping[str, Any], given: Mapping[str, Any], project: str, moved: bool,
+                    new: dict) -> None:
+        """機密区分: never below the parent's and the attachments', and within what the project takes."""
+        if "level" in new or new.get("parent"):
+            asked = new.get("level", ticket.get("level") or "")
+            new["level"] = self._kept_level(asked, new.get("parent", ticket.get("parent")) or "", ticket["oid"] if "level" in new else None)
+            if "level" in given and new["level"] != asked:
+                self._note(f"機密区分は「{classification.own(rules.TICKET, new['level'])}」（親チケット・添付の区分より下は選択不可）")
+        was, level = ticket.get("level") or "", new.get("level", ticket.get("level") or "")
+        if moved or rules.raised(was, level) != was:
+            self._within(board.projects[project], level)
 
     @staticmethod
     def _option(board: Board, i: str) -> str:
@@ -1192,11 +1243,18 @@ class TicketDesk:
         return {"watching": on}
 
     def read(self, body: Mapping[str, Any]) -> dict[str, Any]:
-        """The person opened a ticket they watch: read until now."""
+        """
+        The person opened a ticket: read until now, one they watch and (`told`: a notice of it is unread) any other. One they never
+        watched keeps a row beside the 「すべて既読」's (`*` and the ticket): a row of the ticket itself would stop its notices to them
+        once they are its 担当.
+        """
         ticket = self._find(body.get("ticket"), ("id", "reporter", "assignee", "activityAt"))
-        row = self._watch_rows().get(ticket["id"])
-        if self._watching(ticket) and ((row or {}).get("readAt") or 0) < (ticket["activityAt"] or 0):
-            self._watch(ticket["id"], self.user, watching=True, readAt=self.now())
+        row, told = self._watch_rows().get(ticket["id"]), body.get("told") is True
+        if self._watching(ticket):
+            if told or ((row or {}).get("readAt") or 0) < (ticket["activityAt"] or 0):
+                self._watch(ticket["id"], self.user, watching=True, readAt=self.now())
+        elif told:
+            self._watch(ticket["id"] if row is not None else ALL_NOTICES + ticket["id"], self.user, readAt=self.now())
         return {}
 
     def same(self, body: Mapping[str, Any]) -> dict[str, Any]:
@@ -1660,9 +1718,7 @@ class TicketDesk:
     # ---- 通知・レポート・繰り返し（モジュールごとに） ----------------------------------------------------------------------
 
     def notices(self, ask: Mapping[str, Any] = {}) -> dict[str, Any]:  # noqa: B006
-        from .notices import notices
-
-        return notices(self)
+        return notices_of(self)
 
     def notices_read(self, body: Mapping[str, Any]) -> dict[str, Any]:
         at = _when(body.get("at")) or self.now()
@@ -1696,7 +1752,11 @@ class TicketDesk:
         from .clockwork import tick
 
         with _writing:
-            return tick(self, cancelled)
+            self.alone = True
+            try:
+                return tick(self, cancelled)
+            finally:
+                self.alone = False
 
     def trained(self, body: Mapping[str, Any]) -> dict[str, Any]:
         """{ticket, name, text}: 「AI 学習（物体検出）」 done in this QGIS for a ticket, told in its 変更の記録 and to its 自動化 (not an address)."""

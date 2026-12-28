@@ -249,6 +249,49 @@ def _union(*boxes: Optional[tuple]) -> Optional[tuple]:
     return min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
 
 
+def _open_requests(requests: Sequence[ImagingRequest], states: Optional[Collection[str]],
+                   request_ok: Optional[Callable[[ImagingRequest], bool]], the_days, planned_days: dict[str, set]) -> list:
+    """Each request's days still to be planned on (its period, its repeat), worked out once."""
+    # Each request's days still to be planned on (its period, its repeat), worked out once.
+    live = []
+    for q in requests if REQUEST in states else ():
+        if q.status != "有効" or not q.rings or (request_ok is not None and not request_ok(q)):
+            continue
+        open_days = [d for d in the_days if d.isoformat() not in planned_days.get(q.id, ()) and occurs_on(q, d)]
+        if open_days:
+            live.append((q, {d.isoformat() for d in open_days}))
+    return live
+
+
+def _plan_marks(share: Callable[[Place, Sequence], Optional[float]], plans: list, plan_grid: _Grid, place: Place,
+                box: tuple) -> list[Mark]:
+    """The plans that take the place: by their area, or by what their shot takes (once a shot)."""
+    marks: list[Mark] = []
+    by_shot: set = set()
+    for i in plan_grid.near(box, len(plans)):
+        r, shot, rings, shot_rings = plans[i]
+        got = share(place, rings) if rings else None
+        outside = False
+        if got is None and shot_rings:
+            # Outside the request's area, inside what the satellite takes: once a shot (not once each request in it).
+            if shot.shot_id in by_shot:
+                continue
+            got = share(place, shot_rings)
+            outside = got is not None
+            if outside:
+                by_shot.add(shot.shot_id)
+        if got is None:
+            continue
+        t = plan_time(r, shot)
+        start, end = (t, t) if t is not None else day_bounds(date.fromisoformat(r.day))
+        marks.append(Mark(row_state(r), r.day, start, end, t is not None, r, shot, share=None if place.lines else got,
+                          by_shot=outside))
+    # A shot taken only by its outline whose own row also takes the place (another row of it): not twice.
+    inside_shots = {m.row.shot_id for m in marks if m.row is not None and m.row.shot_id and not m.by_shot}
+    marks = [m for m in marks if not (m.by_shot and m.row.shot_id in inside_shots)]
+    return marks
+
+
 def lanes_of(places: Sequence[Place], rows: Sequence[HistoryRow], shots: dict, requests: Sequence[ImagingRequest],
              first: date, days: int, now: float, *, areas: Optional[dict] = None, not_taken: bool = False,
              states: Optional[Collection[str]] = None, row_ok: Optional[Callable[[HistoryRow], bool]] = None,
@@ -279,14 +322,7 @@ def lanes_of(places: Sequence[Place], rows: Sequence[HistoryRow], shots: dict, r
         if r.request_id:
             planned_days.setdefault(r.request_id, set()).add(r.day)
     rows = [r for r in rows if row_state(r) in states and (row_ok is None or row_ok(r))]
-    # Each request's days still to be planned on (its period, its repeat), worked out once.
-    live = []
-    for q in requests if REQUEST in states else ():
-        if q.status != "有効" or not q.rings or (request_ok is not None and not request_ok(q)):
-            continue
-        open_days = [d for d in the_days if d.isoformat() not in planned_days.get(q.id, ()) and occurs_on(q, d)]
-        if open_days:
-            live.append((q, {d.isoformat() for d in open_days}))
+    live = _open_requests(requests, states, request_ok, the_days, planned_days)
     # What each row's plan takes: its area (or its request's), and its shot's.
     plans = []
     for r in rows:
@@ -299,29 +335,7 @@ def lanes_of(places: Sequence[Place], rows: Sequence[HistoryRow], shots: dict, r
     lanes = []
     for place in places:
         box = place.box
-        marks: list[Mark] = []
-        by_shot: set = set()
-        for i in plan_grid.near(box, len(plans)):
-            r, shot, rings, shot_rings = plans[i]
-            got = share(place, rings) if rings else None
-            outside = False
-            if got is None and shot_rings:
-                # Outside the request's area, inside what the satellite takes: once a shot (not once each request in it).
-                if shot.shot_id in by_shot:
-                    continue
-                got = share(place, shot_rings)
-                outside = got is not None
-                if outside:
-                    by_shot.add(shot.shot_id)
-            if got is None:
-                continue
-            t = plan_time(r, shot)
-            start, end = (t, t) if t is not None else day_bounds(date.fromisoformat(r.day))
-            marks.append(Mark(row_state(r), r.day, start, end, t is not None, r, shot, share=None if place.lines else got,
-                              by_shot=outside))
-        # A shot taken only by its outline whose own row also takes the place (another row of it): not twice.
-        inside_shots = {m.row.shot_id for m in marks if m.row is not None and m.row.shot_id and not m.by_shot}
-        marks = [m for m in marks if not (m.by_shot and m.row.shot_id in inside_shots)]
+        marks = _plan_marks(share, plans, plan_grid, place, box)
         covering = []
         for i in request_grid.near(box, len(live)):
             q, open_days = live[i]

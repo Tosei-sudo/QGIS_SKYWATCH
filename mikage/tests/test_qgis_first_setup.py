@@ -127,7 +127,7 @@ def test_no_role_keeps_the_docks():
     page.accept()
     APP.processEvents()
     assert open_names(plugin) == before and not any(d.isFloating() for d in plugin.docks.values())
-    assert first_setup.roles() == [] and roles_io.chosen_before()
+    assert first_setup.roles() == [] and qsettings.contains(roles_io.KEY)
     plugin.unload()
 
 

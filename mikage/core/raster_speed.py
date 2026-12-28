@@ -85,6 +85,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
+from .setting import setting
+
 #: The most the block cache is raised to by itself (MB), and its share of the RAM.
 CACHE_CAP_MB = 2048
 CACHE_SHARE = 0.10
@@ -261,6 +263,11 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
         cleaning = True
     return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis, zoom_in,
                               coarser, warp, surround, smooth, smooth_turn, parts_first, cleaning)
+
+
+class RasterSpeedKeys:
+    #: `rasterSpeed`: GDAL's threads and block cache in this QGIS, QGIS's slower options put right once (core/raster_speed.py).
+    raster_speed: RasterSpeedOptions = setting("rasterSpeed", raster_speed_of, DEFAULT_RASTER_SPEED)
 
 
 def threads_for(options: RasterSpeedOptions, cores: int, gdal_version: int) -> Optional[int]:

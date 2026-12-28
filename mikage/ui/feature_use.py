@@ -63,6 +63,8 @@ from .audit_status import LOG_TAG, plugin_version
 USER_KEY = "featureUseId"
 #: A control already listened to.
 MARK = "mikageFeatureUse"
+#: What is looked for in a dock, in one go: PyQt wraps every child for each go (0.5 ms a dock and kind, 26 docks at the start).
+HEARD = (QAbstractButton, QTabBar, QgsCollapsibleGroupBoxBasic, QComboBox, QLabel, QShortcut)
 #: A popup of an entry opened from a help link: what is chosen in it is not counted again (s).
 POPUP_CLAIM = 120
 #: An entry triggered within this many seconds after a menu of the plugin closed was chosen in it.
@@ -547,65 +549,71 @@ class FeatureUseKeeper(QObject):
         try:
             # (QWidget's: a dock may have an attribute of that name.)
             window = QWidget.window(dock)
-            buttons = dock.findChildren(QAbstractButton)
+            heard = dock.findChildren(HEARD)
         except RuntimeError:  # the dock deleted
             return 0
-        found = 0
-        for b in buttons:
-            if b.property(MARK) or QWidget.window(b) is not window:
-                continue
-            b.setProperty(MARK, True)
-            if isinstance(b, QgsGroupBoxCollapseButton):
-                continue  # its group's opening is counted (below)
-            if qt_part(b):
-                continue  # e.g. the dock's own close and float: its showing is counted
-            label = button_label(b)
-            if not label:
-                continue
-            found += 1
-            self.controls[(title, label)] = None
-            b.clicked.connect(lambda _on=False, b=b, title=title, label=label: self._clicked(title, b, label))
-            menu = b.menu() if hasattr(b, "menu") else None
-            if menu is not None and not menu.property(MARK):
-                menu.setProperty(MARK, True)
-                menu.triggered.connect(lambda action, title=title, label=label:
-                                       self.used(f"{label} ▸ {fu.label_of(action.text())}", fu.DOCK, title))
-        for bar in dock.findChildren(QTabBar):
-            if bar.property(MARK) or QWidget.window(bar) is not window:
-                continue
-            bar.setProperty(MARK, True)
-            found += 1
-            for i in range(bar.count()):
-                self.controls[(title, f"タブ: {fu.label_of(bar.tabText(i))}")] = None
-            bar.tabBarClicked.connect(lambda i, bar=bar, title=title:
-                                      self.used(f"タブ: {fu.label_of(bar.tabText(i))}", fu.DOCK, title) if i >= 0 else None)
-        for box in dock.findChildren(QgsCollapsibleGroupBoxBasic):
-            if box.property(MARK) or QWidget.window(box) is not window or not fu.label_of(heading_of(box)):
-                continue
-            box.setProperty(MARK, True)
-            found += 1
-            self.controls[(title, f"開く: {fu.label_of(heading_of(box))}")] = None
-            box.collapsedStateChanged.connect(lambda collapsed, box=box, title=title: self._group_opened(title, box, collapsed))
-        combos = [c for c in dock.findChildren(QComboBox) if not c.property(MARK) and QWidget.window(c) is window]
+
+        def new(kind) -> list:
+            return [w for w in heard if isinstance(w, kind) and not w.property(MARK) and QWidget.window(w) is window]
+
+        found = sum(self._hear_button(title, b) for b in new(QAbstractButton))
+        found += sum(self._hear_tabs(title, bar) for bar in new(QTabBar))
+        found += sum(self._hear_group(title, box) for box in new(QgsCollapsibleGroupBoxBasic))
+        combos = new(QComboBox)
         if combos:
-            buddies = {label.buddy(): label.text() for label in dock.findChildren(QLabel) if label.buddy() is not None}
-            for combo in combos:
-                combo.setProperty(MARK, True)
-                label = combo_label(combo, buddies)
-                if not label:
-                    continue
-                found += 1
-                self.controls[(title, f"選択: {label}")] = None
-                combo.activated.connect(lambda _i, title=title, label=label: self.used(f"選択: {label}", fu.DOCK, title))
-        for shortcut in dock.findChildren(QShortcut):
-            if shortcut.property(MARK):
-                continue
-            shortcut.setProperty(MARK, True)
-            label = fu.label_of(shortcut.whatsThis())
-            if label:
-                found += 1
-                shortcut.activated.connect(lambda title=title, label=label: self.used(f"キー: {label}", "KEY", title))
-        return found
+            buddies = {label.buddy(): label.text() for label in heard if isinstance(label, QLabel) and label.buddy() is not None}
+            found += sum(self._hear_choice(title, combo, buddies) for combo in combos)
+        return found + sum(self._hear_key(title, s) for s in heard if isinstance(s, QShortcut) and not s.property(MARK))
+
+    def _hear_button(self, title: str, b) -> bool:
+        """Listens to a button and its menu; whether it is counted (as the four below)."""
+        b.setProperty(MARK, True)
+        if isinstance(b, QgsGroupBoxCollapseButton):
+            return False  # its group's opening is counted (_hear_group)
+        if qt_part(b):
+            return False  # e.g. the dock's own close and float: its showing is counted
+        label = button_label(b)
+        if not label:
+            return False
+        self.controls[(title, label)] = None
+        b.clicked.connect(lambda _on=False: self._clicked(title, b, label))
+        menu = b.menu() if hasattr(b, "menu") else None
+        if menu is not None and not menu.property(MARK):
+            menu.setProperty(MARK, True)
+            menu.triggered.connect(lambda action: self.used(f"{label} ▸ {fu.label_of(action.text())}", fu.DOCK, title))
+        return True
+
+    def _hear_tabs(self, title: str, bar) -> bool:
+        bar.setProperty(MARK, True)
+        for i in range(bar.count()):
+            self.controls[(title, f"タブ: {fu.label_of(bar.tabText(i))}")] = None
+        bar.tabBarClicked.connect(lambda i: self.used(f"タブ: {fu.label_of(bar.tabText(i))}", fu.DOCK, title) if i >= 0 else None)
+        return True
+
+    def _hear_group(self, title: str, box) -> bool:
+        heading = fu.label_of(heading_of(box))
+        if not heading:
+            return False  # (not marked: it may have one the next time)
+        box.setProperty(MARK, True)
+        self.controls[(title, f"開く: {heading}")] = None
+        box.collapsedStateChanged.connect(lambda collapsed: self._group_opened(title, box, collapsed))
+        return True
+
+    def _hear_choice(self, title: str, combo, buddies: dict) -> bool:
+        combo.setProperty(MARK, True)
+        label = combo_label(combo, buddies)
+        if not label:
+            return False
+        self.controls[(title, f"選択: {label}")] = None
+        combo.activated.connect(lambda _i: self.used(f"選択: {label}", fu.DOCK, title))
+        return True
+
+    def _hear_key(self, title: str, shortcut) -> bool:
+        shortcut.setProperty(MARK, True)
+        label = fu.label_of(shortcut.whatsThis())
+        if label:
+            shortcut.activated.connect(lambda: self.used(f"キー: {label}", "KEY", title))
+        return bool(label)
 
     def _clicked(self, title: str, button, label: str) -> None:
         try:

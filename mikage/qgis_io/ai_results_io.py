@@ -9,7 +9,7 @@ ai_shift_io) has a QGIS geometry in place of its Esri one.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from qgis.core import (
     QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsFields, QgsGeometry, QgsLayerTreeGroup, QgsLineSymbol, QgsMapLayer,
@@ -19,7 +19,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtGui import QColor
 
-from ..core.ai_results import AiResult, AiResultSource, fetch, kind_for
+from ..core.ai_results import AiResult, AiResultSource, kind_for
 from ..core.util import is_number
 from .catalog_io import footprint
 from .pinned_layers import top_index

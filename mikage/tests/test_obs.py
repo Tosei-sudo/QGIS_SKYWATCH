@@ -19,7 +19,7 @@ from mikage.core.obs.areas import (
 )
 from mikage.core.obs.csv import observations_csv
 from mikage.core.obs.flows import (
-    CarryOver, ImageRef, absent_word_of, carried_into, carried_places, carry_overs, ends_of, flows, heading_text, match_candidates, next_name,
+    CarryOver, ImageRef, absent_word_of, carried_into, carried_places, carry_overs, ends_of, flows, heading_text, match_candidates,
     away_ids, outline_of, side_points, two_point,
 )
 from mikage.core.obs.geo import bearing, get_distance, offset
@@ -214,11 +214,6 @@ class TestCarryOvers:
 
 
 class TestNamesCsvAndConfig:
-    def test_numbers_new_things_by_kind(self):
-        assert next_name("船舶", ["船舶-1", "船舶-3", "車両-9"]) == "船舶-4"
-        assert next_name("", []) == "対象物-1"
-        assert next_name("船舶 > 支援船 > 〇〇級", ["〇〇級-1"]) == "〇〇級-2"
-
     def test_writes_csv_with_a_bom_quoted_where_needed(self):
         text = observations_csv([obs(note='a, "b"')])
         assert text.startswith("﻿観測ID,対象物ID,対象物")

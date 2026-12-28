@@ -399,7 +399,7 @@ class MyRecordsDialog(QDialog):
         keys, current = self._chosen_keys()
         records = self.shown()
         me = self.me()
-        reported, waiting = set(self.dock.reported), self.dock.waiting_ids()
+        reported, waiting = set(self.dock.alerts_part.reported), self.dock.waiting_ids()
         images = by_image(records)
         names = self.names()
         who = tr("自分") if self.who.currentData() in (ME, None) else tr("全員") if not names else names[0]
@@ -593,19 +593,19 @@ class MyRecordsDialog(QDialog):
     def restore(self) -> None:
         ids = [o.id for o in self.chosen_records(living=False)]
         if ids:
-            self._with_book(ids, self.dock.restore, self.tr("復元"))
+            self._with_book(ids, self.dock.records_part.restore, self.tr("復元"))
 
     def add_to_alerts(self) -> None:
         ids = [o.id for o in self.chosen_records()]
         if ids:
-            self._with_book(ids, self.dock.add_to_alerts, self.tr("通報に追加"))
+            self._with_book(ids, self.dock.outputs_part.add_to_alerts, self.tr("通報に追加"))
 
     def add_to_event(self):
         records = self.chosen_records()
         events = self.dock.event_linker() if getattr(self.dock, "event_linker", None) else None
         if not records or events is None:
             return None
-        return events.offer(self.event_button, lambda: self.dock.event_items(records))
+        return events.offer(self.event_button, lambda: self.dock.outputs_part.event_items(records))
 
     def show_in_catalog(self) -> None:
         """「画像カタログで表示」: the images of the chosen records in the catalog's list."""

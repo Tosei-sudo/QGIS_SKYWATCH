@@ -231,9 +231,7 @@ def test_only_things_of_its_top_class_are_offered_to_merge_with(dock, monkeypatc
     assert sorted(offered) == ["K", "X"]
     # Both on an image: said before they are one.
     said = []
-    from mikage.ui import observation_dock
-
-    monkeypatch.setattr(observation_dock, "ask_no", lambda _p, _t, text, yes="": said.append(text) or False)
+    monkeypatch.setattr(one_thing, "ask_no", lambda _p, _t, text, yes="": said.append(text) or False)
     dock.merge_select.setCurrentIndex(dock.merge_select.findData("K"))
     dock._merge_chosen()
     assert "両方の記録がある画像が 1 枚" in said[-1] and dock.book.record("a").object_id == "A"

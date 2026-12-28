@@ -13,7 +13,6 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, QTime, QVariant
 
-from ..core import analysis_plan
 from ..core.analysis import (
     DEFAULT_TABLE_LIMIT, SHAPE, AnalysisError, Column, Database, Result, Table, column_type, referenced, table_name, unique_name, wants_shape,
 )
@@ -152,6 +151,8 @@ def run(client: Any, prepared: Sequence[tuple[Table, Optional[LayerReader]]], sq
     each table gave and what the server did for each (core/analysis_plan.py:
     the columns read, the conditions and join keys sent, answers kept).
     """
+    from ..core import analysis_plan  # (read with the first analysis, not at QGIS's start)
+
     cancelled = (lambda: task.isCanceled()) if task is not None else None
     reading = analysis_plan.prepare_reads(client, prepared, sql, values, conditions, wants_shape(sql),
                                           cache_minutes=cache_minutes)
@@ -177,6 +178,8 @@ def run(client: Any, prepared: Sequence[tuple[Table, Optional[LayerReader]]], sq
 def explain(client: Any, prepared: Sequence[tuple[Table, Optional[LayerReader]]], sql: str, values: dict, conditions: dict,
             cache_minutes: float = 0) -> str:
     """「読み込み計画」: how the tables would be read (in a task: the layers' information and counts are asked)."""
+    from ..core import analysis_plan
+
     reading = analysis_plan.prepare_reads(client, prepared, sql, values, conditions, wants_shape(sql), count_all=True,
                                           cache_minutes=cache_minutes)
     return analysis_plan.describe(reading, conditions, cache_minutes)

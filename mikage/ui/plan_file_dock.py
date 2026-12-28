@@ -543,47 +543,7 @@ class PlanFileDock(PluginDock):
         chosen = self.candidate_filter()
         self.shown = shown(plan.candidates, chosen) if plan else []
         for c in self.shown:
-            r = c.request
-            take = QStandardItem()
-            take.setCheckable(True)
-            take.setCheckState(Qt.CheckState.Checked if c.result == TAKEN else Qt.CheckState.Unchecked)
-            take.setToolTip(self.tr("外すと見送り、入れると枠を超えても採用"))
-            prio = f"{priority_text(r.priority)} → {c.priority}"
-            if c.system:
-                prio += f"（{convert_priority(c.priority, c.system.priority)}）"
-            cloud = "" if not (c.weather or c.mixed) else ("—" if c.forecast is None else f"{round(c.forecast)}%")
-            reason = c.reason if c.result == HELD else ""
-            merged = merge_text(c) if c.result == TAKEN else ""
-            note = "・".join(x for x in (reason, merged, part_text(c), cover_text(c), kind_text(c), chance_text(c), look_text(c), pace_text(c), *c.warnings) if x)
-            boost = QStandardItem(f"+{c.boost_offer - r.boost}（{c.boost_reason}）" if c.boost_offer is not None else "")
-            if c.boost_offer is not None:
-                boost.setCheckable(True)
-                boost.setCheckState(Qt.CheckState.Checked if c.boost_taken else Qt.CheckState.Unchecked)
-                boost.setToolTip(self.tr("チェックで優先度を 100 繰り上げ（書き出しのときに台帳へ保存）"))
-            taken = c.result == TAKEN
-            scenes = (self.tr("同乗") if c.member else str(c.scenes)) if taken else ""
-            times = occurrence_text(c)
-            items = [take, *(QStandardItem(t) for t in (
-                c.system.label if c.system else "", satellite_name(c), time_text(c.planned) if taken else "",
-                f"{r.name}（{times}）" if times else r.name, r.group,
-                r.category, prio, cloud, scenes, (c.result + ("：" + note if note else "")))), boost, memo_item(r.note)]
-            result = items[RESULT_COLUMN]
-            color = QColor("#16a34a" if taken else "#6b7280")
-            if taken and merged:
-                # Put together with others (まとめ): told apart from the rest.
-                color = QColor("#2563eb")
-            result.setForeground(QBrush(color))
-            if c.warnings:
-                result.setForeground(QBrush(QColor("#b45309")))
-            tip = pass_text(c) if taken else ""
-            if tip:
-                for item in items[2:4]:
-                    item.setToolTip(plain_tip(tip))
-            if merged:
-                result.setToolTip(plain_tip(merged))
-            if c.weather or c.mixed:
-                items[COLUMNS.index("雲量")].setToolTip(plain_tip(cloud_tip(c)))
-            self.model.appendRow(items)
+            self._add_row(c)
         self._rendering = False
         # The day's limits of each system (システムの障害 may make them stricter).
         rooms = (room_text(plan.candidates, plan.systems, plan.sats, plan.day, plan.passes.now if plan.passes is not None else None)
@@ -592,6 +552,14 @@ class PlanFileDock(PluginDock):
         total = len(plan.candidates) if plan else 0
         parts = [self.tr("表示 {n}/{m} 件").format(n=len(self.shown), m=total)] if len(self.shown) != total else []
         self.room.setText("　".join(parts + [f"{s.label} {rooms[s.system]}" for s in listed]))
+        self._render_limits(plan)
+        if self.chosen is not None and not any(c is self.chosen for c in self.shown):
+            self.chosen = None
+        self.draw()
+        self._update_buttons()
+
+    def _render_limits(self, plan) -> None:
+        """年間上限 and 使用時間 of the day, coloured when little is left."""
         self.quota_text.setText("")
         lines, low = [], False
         if plan is not None and plan.quotas is not None and plan.quotas.usages:
@@ -607,10 +575,50 @@ class PlanFileDock(PluginDock):
         self.quota_text.setText("\n".join(lines))
         theme.tint(self.quota_text, "color: #b45309;" if low else "")
         self.quota_text.setVisible(bool(self.quota_text.text()))
-        if self.chosen is not None and not any(c is self.chosen for c in self.shown):
-            self.chosen = None
-        self.draw()
-        self._update_buttons()
+
+    def _add_row(self, c) -> None:
+        """One candidate as a row of the table."""
+        r = c.request
+        take = QStandardItem()
+        take.setCheckable(True)
+        take.setCheckState(Qt.CheckState.Checked if c.result == TAKEN else Qt.CheckState.Unchecked)
+        take.setToolTip(self.tr("外すと見送り、入れると枠を超えても採用"))
+        prio = f"{priority_text(r.priority)} → {c.priority}"
+        if c.system:
+            prio += f"（{convert_priority(c.priority, c.system.priority)}）"
+        cloud = "" if not (c.weather or c.mixed) else ("—" if c.forecast is None else f"{round(c.forecast)}%")
+        reason = c.reason if c.result == HELD else ""
+        merged = merge_text(c) if c.result == TAKEN else ""
+        note = "・".join(x for x in (reason, merged, part_text(c), cover_text(c), kind_text(c), chance_text(c), look_text(c), pace_text(c), *c.warnings) if x)
+        boost = QStandardItem(f"+{c.boost_offer - r.boost}（{c.boost_reason}）" if c.boost_offer is not None else "")
+        if c.boost_offer is not None:
+            boost.setCheckable(True)
+            boost.setCheckState(Qt.CheckState.Checked if c.boost_taken else Qt.CheckState.Unchecked)
+            boost.setToolTip(self.tr("チェックで優先度を 100 繰り上げ（書き出しのときに台帳へ保存）"))
+        taken = c.result == TAKEN
+        scenes = (self.tr("同乗") if c.member else str(c.scenes)) if taken else ""
+        times = occurrence_text(c)
+        items = [take, *(QStandardItem(t) for t in (
+            c.system.label if c.system else "", satellite_name(c), time_text(c.planned) if taken else "",
+            f"{r.name}（{times}）" if times else r.name, r.group,
+            r.category, prio, cloud, scenes, (c.result + ("：" + note if note else "")))), boost, memo_item(r.note)]
+        result = items[RESULT_COLUMN]
+        color = QColor("#16a34a" if taken else "#6b7280")
+        if taken and merged:
+            # Put together with others (まとめ): told apart from the rest.
+            color = QColor("#2563eb")
+        result.setForeground(QBrush(color))
+        if c.warnings:
+            result.setForeground(QBrush(QColor("#b45309")))
+        tip = pass_text(c) if taken else ""
+        if tip:
+            for item in items[2:4]:
+                item.setToolTip(plain_tip(tip))
+        if merged:
+            result.setToolTip(plain_tip(merged))
+        if c.weather or c.mixed:
+            items[COLUMNS.index("雲量")].setToolTip(plain_tip(cloud_tip(c)))
+        self.model.appendRow(items)
 
     # --- The map --------------------------------------------------------------------------------
 

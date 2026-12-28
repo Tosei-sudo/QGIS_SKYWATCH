@@ -13,7 +13,9 @@ Rules (docs/architecture.md):
   module of `features` no other feature's (only `features.base`).
 - R2 a feature's door: a module outside a feature package of `core`
   (`core/plan`, `core/request`, `core/obs`, `core/catalog`, `core/enhance`,
-  `core/ai`, `core/training`) imports it only through its `api` module.
+  `core/ai`, `core/training`) imports it only through its `api` module
+  (core/config.py, which puts every feature's keys of the settings file
+  together, through its `keys` module too).
 - R3 no reaching in: no `other._name` (another object's private member) in
   `ui`, `features` and plugin.py.
 - R4 the shared base knows no feature: the kernel modules (KERNEL) import
@@ -58,8 +60,8 @@ KERNEL = (
     "core.together",
     # Which plugin this is: MIKAGE or MIKAGE 練習版 (its settings' root and folder, 練習モード only).
     "core.edition",
-    # The features' doors read when asked (core/<機能>/api.py).
-    "core.door",
+    # The features' doors read when asked (core/<機能>/api.py), and how a feature declares its keys of the settings file.
+    "core.door", "core.setting",
     # Shared by two features each: an image recorded on without its file (the catalog makes them, the observations
     # keep them) and the values of the files written for others (撮像依頼の日次出力, 観測記録の書き出し).
     "core.listed_image", "core.json_schema", "core.file_values",
@@ -201,7 +203,7 @@ def deep_imports(mods: dict[str, Module]) -> list[str]:
             package = feature_of(target)
             if package is None or package == own:
                 continue
-            if target in (package + ".api",):
+            if target == package + ".api" or (m.name == "core.config" and target == package + ".keys"):
                 continue
             out.add(f"{m.name} -> {target}")
     return sorted(out)

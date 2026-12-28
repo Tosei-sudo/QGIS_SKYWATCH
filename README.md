@@ -82,7 +82,7 @@ mikage/
   ui/        ドック・ダイアログ
     ports.py     機能同士の窓口と「変わった」の通知（PluginEvents）
     obs_dock/・plan_dock/・catalog_parts/  観測記録・撮像計画・画像カタログのドックの担当ごとの部分
-  tests/     pytest（architecture.py が依存のきまり、snapshots/screen.json が画面の写し、feature_harness.py が機能ごとの小さな組み立て）
+  tests/     pytest（architecture.py が依存のきまり、complexity.py が 1 か所に詰め込みすぎない台帳、snapshots/screen.json が画面の写し、feature_harness.py が機能ごとの小さな組み立て）
 tools/
   config_builder.html  設定ファイル作成ツール（ブラウザで開く。MIKAGE の zip にも入り、開発者グループの人はメニューから開いてポータルに公開できる）
   satellite_editor.html  衛星・センサーモード・その紐付け・別名・地上局・処理の工程のテーブルの編集ツール（ブラウザで開く。設定ファイルを読み込む）
@@ -95,6 +95,8 @@ scripts/
   make_plugin_repo.py  社内のプラグインリポジトリ（plugins.xml）を作る
   mock_esri/           Esri なしで試すモックサーバー
   help_shots/          ヘルプの「画面つきの手順書」の写真を撮り直す・画面の重なりを点検する（QGIS を仮想画面で動かす）
+  compare_versions/    前の版と新しい版の MIKAGE に同じ操作を流して、画面・通信・保存内容を比べる（リファクタリングの確認）
+  compare_calls.py     前の版と今の版の同じ関数に同じ入力を渡して、答えを比べる（長い計算の関数を分けたときの確認）
   compare_viewer/      ビューアとの数値比較
   ai_bench/            AI 学習のネットワークの精度比較（合成の場面）
 docs/                  ビューアとの違い・撮像依頼の設計書・雲量ファイルの仕様・ArcGIS 側の準備・ArcGIS ダッシュボード・構成と依存のきまり（architecture.md）
@@ -103,7 +105,7 @@ docs/                  ビューアとの違い・撮像依頼の設計書・雲
 ## テスト
 
 ```
-python3 -m pip install -r requirements-test.txt       # pytest・pytest-xdist・pytest-timeout・sgp4・onnxruntime（NumPy は 2 未満のまま）
+python3 -m pip install -r requirements-test.txt       # pytest・pytest-xdist・pytest-timeout・sgp4・onnxruntime・ruff ほか（NumPy は 2 未満のまま）
 
 QT_QPA_PLATFORM=offscreen python3 -m pytest -n auto         # 高速版（約 80 秒・4 コア）: 学習が「当たるまで」のテストを除く
 QT_QPA_PLATFORM=offscreen python3 -m pytest -n auto --full  # 完全版（約 3 分）: AI 学習が四角を見つけ直すまで学ぶテストも
@@ -114,6 +116,7 @@ MIKAGE_SGP4=bundled python3 -m pytest        # 同梱の純 Python 版 SGP4 で
 - 遅いテストには `@pytest.mark.slow`。高速版では飛ばし、`--full`（または環境変数 `MIKAGE_FULL_TESTS=1`）で実行。AI 学習のテストは高速版でも 1 エポックで読み込み・学習・書き出し・検出まで通す（精度だけ完全版）
 - マージ前は高速版。AI（`core/ai`・`processing_provider` の学習・検出・データセット）を変えたときは完全版も
 - `-n auto` は pytest-xdist の並列実行。NumPy の BLAS は 1 プロセス 1 スレッド（`tests/conftest.py`）。並列でなくても動く（高速版で約 1 分 45 秒）
+- 取り込み（分類体系・観測記録・外部判読・参考情報・共有の関心地域）の答えは、種から作った入力で固定（`test_import_answers.py`）。前の版と今の版に同じ入力を通して比べるのは（設定ファイルの読み方も） `python3 scripts/compare_imports.py`（[構成と依存のきまり](docs/architecture.md)「取り込みの答えを比べる」）
 - pytest-timeout があれば、1 件 5 分を超えたテストは全スレッドのスタックを出して止める（固まったまま待たない）
 - NumPy 2 では QGIS / GDAL の `gdal_array` が読めず約 200 件が落ちるので、テストは始まる前に止まる。`pip uninstall numpy` でシステムの 1.x に戻す
 
@@ -137,6 +140,15 @@ python3.12 scripts/help_shots/check_layout.py --out /tmp/layout --font 12  # 文
 ```
 
 ヘルプの写真と同じしくみ（Xvfb・モックサーバー）で本物の QGIS を起動し、担当をすべて選んだ状態で、すべてのドック（タブごと・幅 440 / 300 ピクセル）、メニューから開く画面（開いたときと一番小さくしたとき）、撮像依頼・イベントのフォーム、データを入れた状態（カタログの検索結果・観測記録のフォーム・計画の計算結果など）を撮って `--out` に PNG で書き、`mikage/tests/layout_probe.py` で文字や部品の重なり・切れを調べて `problems.json` に画面ごとに書く（問題がなければ `"problems": []`）。`--parts docks,dialogs,forms,feed,filled` で一部だけ、`--only <名前の一部>` で絞る、`--widths 440,300` でドックの幅を変える。画面を足したり並びを変えたりしたら流して、問題の出た写真を目で見る。テスト（`tests/test_qgis_layout_overlap.py`）は、すべてのドックの重なり、`ui/` のすべてのダイアログが `fit_text`（`ui/fit.py`: 折り返す文字のある画面が行の要る高さより小さくならない）を使っていることなどを確かめる
+
+### 前の版と新しい版を比べる（リファクタリングの確認）
+
+```
+/usr/bin/python3 scripts/compare_versions/compare.py                            # main と、いまのファイル
+/usr/bin/python3 scripts/compare_versions/compare.py --only SatObsObservations  # 関係するドックだけ
+```
+
+動きを変えないはずの変更（整理・分割・移動）は、マージの前にこれで「違いなし」を確かめる。2 つの版に同じ操作（メニュー・26 のドック・地図の道具・観測記録の付け方）をして、手順ごとに画面・知らせ・通信・保存したものを比べる。Linux だけ。くわしくは [scripts/compare_versions/README.md](scripts/compare_versions/README.md)。画面の要らない計算の関数は `python3 scripts/compare_calls.py <モジュール>:<関数>` で、テストの入力とそれを少しずつ変えたもの（既定 2,000 件）の答えを前の版と比べる。
 
 ### Esri なしで試す（モックサーバー）
 

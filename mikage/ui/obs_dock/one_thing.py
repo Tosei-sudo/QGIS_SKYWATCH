@@ -3,16 +3,20 @@
 可能性があるインプット」, 優先度 高): what the form, 一括編集, 「名前の変更」 and 統合 ask before a thing would become two,
 or two things one. Asked only when it would: a name another thing has (written another way too: said under 「対象物」,
 taken as that thing unless said otherwise), a 種別 of another 大分類 than the thing's other records, a thing recorded on
-the image already. Every question can be left with nothing changed. A part of ObservationDock (ui/observation_dock.py).
+the image already. Every question can be left with nothing changed. A part of the dock (part.py).
 """
 from __future__ import annotations
 
 from dataclasses import replace
 from typing import Any, Callable, Optional, Sequence
 
+from qgis.PyQt.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QWidget
+
 from ...core import time_display
 from ...core.obs.api import SAID, SPLIT, WHOLE, FormValues, ObjectFlow, Observation, ThingAcross, kind_of, large_class, same_writing, unseen_label
-from ..docks import ask_which
+from ..docks import ask_no, ask_which, plain_label
+from .common import button
+from .part import Part
 
 #: The answers of the question about a second record of a thing on an image.
 OVER, SECOND = "over", "second"
@@ -20,53 +24,76 @@ OVER, SECOND = "over", "second"
 MERGE, APART = "merge", "apart"
 
 
-class OneThingPart:
+class OneThingPart(Part):
     """観測記録ドックの「対象物を 1 つに保つ」確認."""
 
     #: The name typed that is said to be another thing than the one written alike ('' none): 「別の対象物にする」.
-    _apart_name = ""
+    apart_name = ""
     #: What the hint under 「対象物」 does when pressed.
     _thing_hint_does: Optional[Callable[[], Any]] = None
     #: The kind the form put in by itself (opened with, or a name's): a name typed after may bring another; one chosen
     #: by the person stays, and the name means a thing of its 大分類.
-    _kind_brought = ""
+    kind_brought = ""
+
+    def __init__(self, dock):
+        super().__init__(dock)
+        self.whole_flows: set[tuple[int, str]] = set()
+
+    # ---- building
+
+    def build_thing_hint(self, f: QFormLayout) -> None:
+        """The name typed written another way than a thing's recorded, or one's of another 大分類."""
+        self.thing_hint = QWidget()
+        hint = QHBoxLayout(self.thing_hint)
+        hint.setContentsMargins(0, 0, 0, 0)
+        self.thing_hint_label = plain_label(QLabel())
+        self.thing_hint_label.setWordWrap(True)
+        hint.addWidget(self.thing_hint_label, 1)
+        self.thing_hint_button = button("", "", self._thing_hint_pressed)
+        hint.addWidget(self.thing_hint_button)
+        self.thing_hint.hide()
+        f.addRow(self.thing_hint)
 
     # ---- the name typed in the form ---------------------------------------------------------
 
-    def _apart_said(self) -> str:
+    def apart_said(self) -> str:
         """FormValues.apart as the form says it: only for the name it was said of."""
-        return SAID if self._apart_name and self.object_input.text().strip() == self._apart_name else ""
+        return SAID if self.apart_name and self.dock.form_part.object_input.text().strip() == self.apart_name else ""
 
     def flow_typed(self, name: str) -> Optional[ObjectFlow]:
         """The thing recorded that a name typed in the form means, with the kind chosen there (None: none, or said to be another)."""
-        if self.book is None or not name or name == self._apart_name:
+        dock = self.dock
+        if dock.book is None or not name or name == self.apart_name:
             return None
-        kind = self.kind_input.text().strip()
-        flow = self.book.flow_by_name(name, kind)
-        if flow is None and kind and kind == self._kind_brought:
-            flow = self.book.flow_by_name(name)
+        kind = dock.form_part.kind_input.text().strip()
+        flow = dock.book.flow_by_name(name, kind)
+        if flow is None and kind and kind == self.kind_brought:
+            flow = dock.book.flow_by_name(name)
         return flow
 
     def member_typed(self, name: str) -> Optional[Any]:
         """The known individual a name typed in the form stands for: one of the 大分類 chosen there first, else any other."""
-        if self.book is None or not name:
+        dock = self.dock
+        if dock.book is None or not name:
             return None
-        return self.book.find_member(name, self.kind_input.text().strip()) or self.book.find_member(name)
+        return dock.book.find_member(name, dock.form_part.kind_input.text().strip()) or dock.book.find_member(name)
 
-    def _may_bring(self, path: Sequence[str]) -> bool:
+    def may_bring(self, path: Sequence[str]) -> bool:
         """Whether a known individual's name typed brings its class (`path`): not over another 大分類 chosen by the person."""
-        kind = self.kind_input.text().strip()
-        return not kind or kind == self._kind_brought or large_class(kind) == path[0]
+        kind = self.dock.form_part.kind_input.text().strip()
+        return not kind or kind == self.kind_brought or large_class(kind) == path[0]
 
-    def _render_thing_hint(self) -> None:
+    def render_thing_hint(self) -> None:
         """Under 「対象物」: the thing the name typed is taken for when it is written another way, or one of that name of another 大分類."""
-        name = self.object_input.text().strip()
-        p, text, button, does = self.pending, "", "", None
-        if self.book is not None and p is not None and name:
-            known = p[2] or p[3] or self._picked_source()
+        dock = self.dock
+        form_part = dock.form_part
+        name = form_part.object_input.text().strip()
+        p, text, button, does = form_part.pending, "", "", None
+        if dock.book is not None and p is not None and name:
+            known = p[2] or p[3] or form_part.picked_source()
             flow = self.flow_typed(name)
-            if name == self._apart_name:
-                flow = self.book.flow_by_name(name, self.kind_input.text().strip())
+            if name == self.apart_name:
+                flow = dock.book.flow_by_name(name, form_part.kind_input.text().strip())
                 if flow is not None:
                     text, button = self.tr("「{t}」は「{n}」とは別の対象物として記録").format(t=name, n=flow.name), self.tr("同じ対象物にする")
                     does = lambda: self._say_apart("")  # noqa: E731
@@ -74,13 +101,14 @@ class OneThingPart:
                 text = self.tr("「{t}」は記録済みの対象物「{n}」（{k}・記録 {c} 件）として記録").format(
                     t=name, n=flow.name, k=flow.kind, c=len(flow.observations))
                 button, does = self.tr("別の対象物にする"), lambda: self._say_apart(name)
-            elif flow is None and self.kind_input.text().strip():
-                other = self.book.flow_by_name(name)
-                if other is not None and large_class(other.kind) != large_class(self.kind_input.text()) and (known is None or known.object_id != other.object_id):
+            elif flow is None and form_part.kind_input.text().strip():
+                other = dock.book.flow_by_name(name)
+                if other is not None and large_class(other.kind) != large_class(form_part.kind_input.text()) \
+                        and (known is None or known.object_id != other.object_id):
                     text = self.tr("「{n}」は{r}の対象物にもある（大分類が違うため、別の対象物として記録）").format(n=other.name, r=large_class(other.kind))
                     button, does = self._use_button(other.name, other.kind)
                 hit = self.member_typed(name)
-                if not text and hit is not None and not self._may_bring(hit.path):
+                if not text and hit is not None and not self.may_bring(hit.path):
                     # A known individual of another 大分類, not recorded yet: its class is not put over the one chosen.
                     text = self.tr("「{n}」は{r}の既知の個体にもある（大分類が違うため、別の対象物として記録）").format(n=hit.name, r=hit.path[0])
                     button, does = self._use_button(hit.name, kind_of(hit.path))
@@ -95,8 +123,8 @@ class OneThingPart:
 
     def _say_apart(self, name: str) -> None:
         """The name typed said to be another thing than the one written alike ('': the same one again)."""
-        self._apart_name = name
-        self._object_typed(chosen=True)
+        self.apart_name = name
+        self.dock.form_part.object_typed(chosen=True)
 
     def _use_button(self, name: str, kind: str) -> tuple[str, Callable[[], None]]:
         """The hint's button (text, what it does) for the one of that name of another 大分類."""
@@ -104,46 +132,49 @@ class OneThingPart:
 
     def _use_thing(self, name: str, kind: str) -> None:
         """The one of that name of another 大分類 meant after all: its class with it."""
-        self.object_input.setText(name)
-        self.kind_input.setText(kind)
-        self._object_typed(chosen=True)
+        form_part = self.dock.form_part
+        form_part.object_input.setText(name)
+        form_part.kind_input.setText(kind)
+        form_part.object_typed(chosen=True)
 
     # ---- before the form is saved -----------------------------------------------------------
 
-    def _whole_thing_first(self, values: FormValues, editing: Optional[Observation], source: Optional[Observation],
-                           then: Callable[[], Any]) -> bool:
+    def whole_thing_first(self, values: FormValues, editing: Optional[Observation], source: Optional[Observation],
+                          then: Callable[[], Any]) -> bool:
         """
         Whether the records of the form's thing are here to be asked about: a shared store's (only those around the image
         are) read first when its 大分類 changes, and `then` run after (the form still open).
         """
-        book, known = self.book, editing or source
+        dock = self.dock
+        form_part = dock.form_part
+        book, known = dock.book, editing or source
         if book is None or not book.scoped or known is None or large_class(book.said_kind(values, editing)) == large_class(known.kind):
             return True
         key = (id(book), known.object_id)
-        if key in self._whole_flows:
+        if key in self.whole_flows:
             return True
-        self._whole_flows.add(key)
-        opened = self.pending
+        self.whole_flows.add(key)
+        opened = form_part.pending
 
         def after(_read=None) -> None:
-            if self.pending is not None and self.pending == opened:
+            if form_part.pending is not None and form_part.pending == opened:
                 then()
 
         def failed(_message: str) -> None:
             # Asked with the records there are; read again next time.
             after()
-            self._whole_flows.discard(key)
+            self.whole_flows.discard(key)
 
-        self.do(self.tr("対象物の記録の取得"), lambda b: b.fetch_things([known.object_id]), after, failed=failed, read=True)
+        dock.do(self.tr("対象物の記録の取得"), lambda b: b.fetch_things([known.object_id]), after, failed=failed, read=True)
         return False
 
-    def _one_thing(self, image, values: FormValues, editing: Optional[Observation],
-                   source: Optional[Observation]) -> Optional[tuple[FormValues, Optional[Observation], Optional[Observation]]]:
+    def one_thing(self, image, values: FormValues, editing: Optional[Observation],
+                  source: Optional[Observation]) -> Optional[tuple[FormValues, Optional[Observation], Optional[Observation]]]:
         """
         What the form says, with the answers to what it would do to its thing: (values, the record changed, the thing
         carried over) to save; None: 入力に戻る.
         """
-        book = self.book
+        book = self.dock.book
         across = book.form_across(values, editing, source)
         if across is not None:
             said = self.ask_across([across], book.said_kind(values, editing))
@@ -172,7 +203,7 @@ class OneThingPart:
             lines.append(self.tr("（ほか {n} の対象物も、選んでいない記録が別の大分類）").format(n=len(things) - 1))
         lines += ["", self.tr("すべての記録を変更: ほかの記録 {c} 件の種別も「{k}」に").format(c=rest, k=kind),
                   self.tr("別の対象物に分ける: {t}だけを新しい対象物（{r}）にし、ほかの記録はそのまま").format(t=chosen or self.tr("この記録"), r=root)]
-        return ask_which(self, self.tr("対象物の大分類"), "\n".join(lines),
+        return ask_which(self.dock, self.tr("対象物の大分類"), "\n".join(lines),
                          [(WHOLE, self.tr("すべての記録を変更")), (SPLIT, self.tr("別の対象物に分ける"))], self._back_text())
 
     def ask_twice(self, twin: Observation, new: bool) -> str:
@@ -186,25 +217,25 @@ class OneThingPart:
             choices.append((OVER, self.tr("今の記録を更新")))
         lines.append(self.tr("2 件目として記録: 同じ対象物の記録が 1 画像に 2 件になる（点検の注意に出る）"))
         choices.append((SECOND, self.tr("2 件目として記録")))
-        return ask_which(self, self.tr("記録済みの対象物"), "\n".join(lines), choices, self._back_text())
+        return ask_which(self.dock, self.tr("記録済みの対象物"), "\n".join(lines), choices, self._back_text())
 
     def _back_text(self) -> str:
         """The button that changes nothing: back to the form, when it is open."""
-        return self.tr("入力に戻る") if self.pending is not None else ""
+        return self.tr("入力に戻る") if self.dock.form_part.pending is not None else ""
 
     # ---- 一括編集 -------------------------------------------------------------------------------
 
-    def _bulk_across(self, ids: Sequence[str], values: dict, outcome: Any) -> Any:
+    def bulk_across(self, ids: Sequence[str], values: dict, outcome: Any) -> Any:
         """A 一括編集 held back (some of the things would be of two 大分類): asked which, and made again so."""
         said = self.ask_across(outcome.across, values["kind"], self.tr("選んだ記録"))
-        return self.apply_bulk(list(ids), values, said) if said else None
+        return self.dock.table_part.apply_bulk(list(ids), values, said) if said else None
 
     # ---- 「名前・種別の変更」 -------------------------------------------------------------------
 
     def rename_thing(self, flow: ObjectFlow, name: str, kind: Optional[str], basis: str = "", confidence: str = "") -> None:
         """A thing renamed (and its kind changed) in all its records; a name another thing has asked about first."""
         def rename(apart: bool = False) -> None:
-            self.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind, basis, confidence, apart))
+            self.dock.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind, basis, confidence, apart))
 
         def asked(other: Optional[ObjectFlow]) -> None:
             said = self.ask_taken(other, name) if other is not None else APART
@@ -217,7 +248,7 @@ class OneThingPart:
             rename()
             return
         # (A shared store is asked: the thing of that name may not be among the records read.)
-        self.fetch(self.tr("名前の確認"), lambda b: b.who_has(flow.object_id, name, kind), asked)
+        self.dock.fetch(self.tr("名前の確認"), lambda b: b.who_has(flow.object_id, name, kind), asked)
 
     def ask_taken(self, other: ObjectFlow, name: str) -> str:
         """A name another thing has: MERGE (the two are one), APART (two things of that name) or '' (取消)."""
@@ -225,14 +256,31 @@ class OneThingPart:
             self.tr("「{n}」はほかの対象物（{k}・記録 {c} 件）の名前").format(n=other.name, k=other.kind, c=len(other.observations)), "",
             self.tr("統合: 同じ対象物として 1 つにまとめる（元に戻すには 1 件ずつ修正が必要）"),
             self.tr("別の対象物のまま変更: 「{n}」という対象物が 2 つになる").format(n=name)])
-        return ask_which(self, self.tr("名前の変更"), text, [(MERGE, self.tr("統合")), (APART, self.tr("別の対象物のまま変更"))])
+        return ask_which(self.dock, self.tr("名前の変更"), text, [(MERGE, self.tr("統合")), (APART, self.tr("別の対象物のまま変更"))])
 
     # ---- 統合 -----------------------------------------------------------------------------------
 
+    def merge_chosen(self) -> None:
+        """The thing shown made one with the one chosen in 「統合」 (asked)."""
+        dock = self.dock
+        flow, into = dock.records_part.chosen_flow(), dock.records_part.merge_select.currentData()
+        if flow is None or not into:
+            return
+        other = dock.book.flow(into)
+        if other is None:
+            return
+        text = self.tr("「{a}」の記録 {n} 件を「{b}」に統合。元に戻すには 1 件ずつ修正が必要").format(
+            a=flow.name, n=len(flow.observations), b=dock.records_part.merge_select.currentText())
+        both = self.both_on(flow, other)
+        if both:
+            text += "\n" + self.tr("両方の記録がある画像が {n} 枚（統合すると、同じ対象物の記録が 1 画像に 2 件。どちらかの削除が必要）").format(n=both)
+        if ask_no(dock, self.tr("統合"), text, yes=self.tr("統合")):
+            self.merge_things(flow, other)
+
     def merge_things(self, flow: ObjectFlow, into: ObjectFlow) -> None:
         """`flow`'s records made `into`'s (already asked)."""
-        self.chosen = into.object_id
-        self.do(self.tr("統合"), lambda b: b.merge(flow.object_id, into.object_id))
+        self.dock.records_part.chosen = into.object_id
+        self.dock.do(self.tr("統合"), lambda b: b.merge(flow.object_id, into.object_id))
 
     def may_merge(self, flow: ObjectFlow, other: ObjectFlow) -> bool:
         """Whether two things may be one: of the same 大分類 (or one without a class)."""

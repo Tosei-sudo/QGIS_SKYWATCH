@@ -25,7 +25,7 @@ import math
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from .. import classification, errors
+from .. import classification, errors, import_row
 from .flows import flows, living, now_ms
 from .geo import get_distance
 from ..time_text import parse_time
@@ -101,7 +101,9 @@ class SourceRow:
 
 
 @dataclass
-class Planned:
+class Planned(import_row.ImportRow):
+    COMES_TO = {NEW: import_row.NEW, UPDATE: import_row.UPDATE, SAME: import_row.SAME, DUPLICATE: import_row.LEFT, EXISTING: import_row.LEFT,
+                ERROR: import_row.ERROR}
     number: int
     action: str
     #: Why (an error, or what was found).
@@ -357,6 +359,286 @@ def records_for(book: Any, rows: Sequence[SourceRow], mapping: dict[str, str], q
     return list(found.values())
 
 
+@dataclass
+class _Said(import_row.Said):
+    """What a row says, read."""
+    row: SourceRow = field(default_factory=lambda: SourceRow(0, {}))
+    record_id: str = ""
+    image_id: str = ""
+    lon: Optional[float] = None
+    lat: Optional[float] = None
+    #: length, heading, width.
+    numbers: dict[str, Optional[float]] = field(default_factory=dict)
+    present: bool = True
+    quantity: Optional[int] = None
+    confidence: str = ""
+    level: str = ""
+    category: str = ""
+    name: str = ""
+    kind: str = ""
+    #: The known individual its name (or other name) is.
+    hit: Optional[MemberHit] = None
+    activity: str = ""
+    note: str = ""
+    #: Its parts (None: the row does not say), the names of those it speaks of, and the parts its thing has.
+    parts: Optional[tuple[PartValue, ...]] = None
+    spoken: set[str] = field(default_factory=set)
+    defs: Sequence[PartDef] = ()
+
+    def level_after(self, own: str = "") -> str:
+        """The 機密区分 the row gives a record that has `own` (a part it does not say: kept)."""
+        level, kinds = classification.split(own)
+        level = classification.join(self.level or level, self.category or kinds)
+        named = classification.current().named(level)
+        return named.value if named is not None else level
+
+    def planned(self, action: str, reason: str = "", record: Optional[Observation] = None, changes: Optional[dict] = None) -> Planned:
+        return Planned(self.row.number, action, reason, self.warnings, record, changes or {})
+
+
+def _read_place(row: SourceRow, mapping: dict[str, str], said: _Said) -> None:
+    """The row's point: its columns' when they have one, else its shape's."""
+    said.lon, said.lat = row.lon, row.lat
+    if not (mapping.get("lon") or mapping.get("lat")):
+        return
+    lon, lon_ok = _number(_get(row, mapping, "lon"))
+    lat, lat_ok = _number(_get(row, mapping, "lat"))
+    if not (lon_ok and lat_ok):
+        said.problems.append("経度・緯度が数以外")
+    elif lon is not None and lat is not None:
+        said.lon, said.lat = lon, lat
+
+
+def _read_numbers(row: SourceRow, mapping: dict[str, str], said: _Said) -> None:
+    """長さ・向き・幅 (0 or less is none; the heading within 360°)."""
+    for key in ("length", "heading", "width"):
+        n, ok = _number(_get(row, mapping, key))
+        if not ok:
+            said.problems.append(f"{LABELS[key]}が数以外")
+        if n is not None:
+            n = (n % 360 + 360) % 360 if key == "heading" else n if n > 0 else None
+        said.numbers[key] = n
+
+
+def _read_present(row: SourceRow, mapping: dict[str, str], said: _Said) -> None:
+    """有無 and 数量 (2 or more is a group; none for 消失)."""
+    present = _present(_get(row, mapping, "present"))
+    if present is None:
+        said.problems.append(f"有無が読み込み不可（{_text(_get(row, mapping, 'present'))}）")
+        present = True
+    said.present = present
+    quantity = _text(_get(row, mapping, "quantity"))
+    try:
+        said.quantity = kept_quantity(read_quantity(quantity), present)
+    except ValueError:
+        said.problems.append(f"数量が 1 以上の整数以外（{quantity}）")
+
+
+class _Planner:
+    """Judges the rows one after another (`plan`): what is there, and what the rows before it make."""
+
+    def __init__(self, mapping: dict[str, str], records: Sequence[Observation], confidences: Sequence[str], taxonomy: Sequence[Any],
+                 update_existing: bool, image_times: Optional[dict[str, int]], image_names: Optional[dict[str, str]]):
+        self.mapping, self.taxonomy, self.taxa, self.update_existing = mapping, taxonomy, list(taxonomy), update_existing
+        self.now = now_ms()
+        self.by_id = {o.id: o for o in records}
+        self.alive = living(records)
+        self.image_times = dict(image_times or {})
+        self.image_names = dict(image_names or {})
+        self.levels = [c for c in confidences if c]
+        # Only individuals are told apart by name (tsudo 2026-11-18): a name links to a thing of a class with a `nameLabel`.
+        self.names = NamedThings()
+        for f in flows(records):
+            if _individual(taxonomy, f.name, f.kind):
+                self.names.add(f.name, f.kind, f.object_id)
+        self.finder = member_finder(self.taxa) if taxonomy else None
+        # The individuals' own plans (2026-12-23): a row's parts are those of its thing's.
+        self.own_plans = MemberPlans(taxonomy)
+        self.kind_said = _kind_reader(taxonomy)
+        #: The things and the records the rows before make.
+        self.made = NamedThings()
+        self.new: list[Observation] = []
+
+    def judge(self, row: SourceRow) -> Planned:
+        said = self._read(row)
+        was = self.by_id.get(said.record_id) if said.record_id else None
+        if was is not None and not said.kind:
+            # Its 種別 is not said (an empty cell): left as it is.
+            said.kind = was.kind
+        self._look_at_kind(said, was)
+        self._read_parts(said, was)
+        return self._new(said) if was is None else self._there(said, was)
+
+    def _read(self, row: SourceRow) -> _Said:
+        """A row's cells, but for its parts."""
+        def text(key: str) -> str:
+            return _text(_get(row, self.mapping, key))
+
+        said = _Said(row=row, record_id=text("id"), image_id=text("image_id"), confidence=text("confidence"), level=text("level"),
+                     category=text("category"), name=text("object"), note=text("note"))
+        _read_place(row, self.mapping, said)
+        _read_numbers(row, self.mapping, said)
+        _read_present(row, self.mapping, said)
+        said.activity = text("activity") if said.present else ""
+        if said.confidence and self.levels and said.confidence not in self.levels:
+            said.problems.append(f"確度「{said.confidence}」なし（{'・'.join(self.levels)}）")
+        unknown = classification.current().unknown(said.level)
+        if unknown:
+            said.warnings.append(unknown)
+        written = self.kind_said(row, self.mapping)
+        said.kind, said.hit = _kind_for(self.finder, written, said.name)
+        if said.hit and not written:
+            said.warnings.append(f"種別は既知の個体「{said.hit.name}」の分類（{said.kind}）")
+        if said.hit and said.hit.alias:
+            said.warnings.append(f"「{said.name}」は既知の個体「{said.hit.name}」の別名")
+        return said
+
+    def _look_at_kind(self, said: _Said, was: Optional[Observation]) -> None:
+        """A new record, and one given another 種別, must be of a class; one there of another is told."""
+        if was is None or (self.update_existing and self.mapping.get("kind") and said.kind != was.kind):
+            wrong = _kind_wrong(said.kind, self.taxonomy)
+            if wrong:
+                said.problems.append(wrong)
+        elif self.taxonomy and self.mapping.get("kind") and said.kind and find(self.taxa, path_of(said.kind)) is None:
+            said.warnings.append(f"分類体系にない種別「{said.kind}」")
+
+    def _read_parts(self, said: _Said, was: Optional[Observation]) -> None:
+        """Its parts: of the individual it will be, with a plan of its own, else of its class (the row's, else the record's)."""
+        kind = said.kind if was is None or self.mapping.get("kind") else was.kind
+        name = said.name or (was.object_name if was is not None else "")
+        own = plan = None
+        if kind:
+            own = self.own_plans.find(name, kind, was.member_id if was is not None and name == was.object_name else "")
+            plan = own.plan if own is not None else plan_at(self.taxa, path_of(kind))[0] if self.taxonomy else None
+        said.defs = plan.recorded() if plan is not None else []
+        said.parts, said.spoken = _row_parts(said.row, self.mapping, said.defs, said.problems, said.warnings, own.member if own is not None else "")
+
+    def _there(self, said: _Said, was: Observation) -> Planned:
+        """A row of a record there: changed, or left as it is."""
+        if said.problems:
+            return said.planned(ERROR, said.reason, was)
+        if was.deleted_at is not None:
+            return said.planned(ERROR, "削除済みの記録", was)
+        if not self.update_existing:
+            return said.planned(EXISTING, f"観測ID {said.record_id} の記録がある", was)
+        wanted = self._wanted(said, was)
+        if not wanted:
+            return said.planned(SAME, "", was)
+        changes = {k: (getattr(was, k), v) for k, v in wanted.items()}
+        if "level" in wanted:
+            changes["level"] = (classification.label(was.level), classification.label(wanted["level"]))
+        if "parts" in wanted:
+            changes["parts"] = (values_text(was.parts, said.defs), values_text(replace(was, parts=wanted["parts"]).parts, said.defs))
+        return said.planned(UPDATE, "", replace(was, **wanted, updated_at=self.now), changes)
+
+    def _wanted(self, said: _Said, was: Observation) -> dict[str, Any]:
+        """The items a row changes of its record: those with a column (機密区分・位置・名前 when the row says them)."""
+        chosen = self.mapping.get
+        wanted: dict[str, Any] = {k: getattr(said, k) for k in ("kind", "activity", "present") if chosen(k) and getattr(said, k) != getattr(was, k)}
+        if "present" in wanted and not said.present:
+            wanted["activity"] = ""
+        if chosen("confidence") and said.confidence != was.confidence:
+            wanted["confidence"] = said.confidence
+        level = classification.kept("TBL_OBSERVATION", said.level_after(was.level))
+        if (said.level or said.category) and level != classification.kept("TBL_OBSERVATION", was.level):
+            wanted["level"] = level
+        if chosen("note") and said.note != was.note:
+            wanted["note"] = said.note
+        wanted.update((k, n) for k, n in said.numbers.items() if chosen(k) and not _same_number(n, getattr(was, k)))
+        if chosen("quantity") and said.quantity != kept_quantity(was.quantity, said.present):
+            wanted["quantity"] = said.quantity
+        if said.lon is not None and said.lat is not None and get_distance([was.lon, was.lat], [said.lon, said.lat]) > 0.01:
+            wanted["lon"], wanted["lat"] = said.lon, said.lat
+        if said.name and said.name != was.object_name:
+            wanted["object_name"] = said.name
+        if said.parts is not None:
+            parts = _kept_parts(_with_parts(was.parts, said.parts, said.spoken, said.defs), replace(was, **wanted), said.warnings)
+            if replace(was, parts=parts).parts != was.parts:
+                wanted["parts"] = parts
+        return wanted
+
+    def _new(self, said: _Said) -> Planned:
+        """A row of no record there: a new one, unless the like is recorded."""
+        if said.record_id:
+            said.warnings.append(f"観測ID {said.record_id} の記録なし（新規として取り込む）")
+        time = _get(said.row, self.mapping, "image_time")
+        self._look_at_new(said, time)
+        if said.problems:
+            return said.planned(ERROR, said.reason)
+        image_name, image_time = self._image(said, time)
+        twin = self._twin(said)
+        if twin is not None:
+            return said.planned(DUPLICATE, f"同じ画像・種別・場所に記録あり（{twin.object_name}）", twin)
+        object_id, object_name = self._thing(said)
+        if any(o.image_id == said.image_id and o.object_id == object_id for rows in (self.alive, self.new) for o in rows):
+            return said.planned(DUPLICATE, f"{object_name} はこの画像に記録済み")
+        record = Observation(
+            id=new_observation_id(), image_id=said.image_id, image_name=image_name, image_time=image_time, object_id=object_id,
+            object_name=object_name, kind=said.kind, activity=said.activity, present=said.present, note=said.note, lon=said.lon, lat=said.lat,
+            created_at=self.now, updated_at=self.now, deleted_at=None, **said.numbers, confidence=said.confidence, quantity=said.quantity,
+            level=said.level_after(),
+        )
+        if said.parts:
+            record = replace(record, parts=_kept_parts(said.parts, record, said.warnings))
+        self.new.append(record)
+        return said.planned(NEW, "", record)
+
+    @staticmethod
+    def _look_at_new(said: _Said, time: Any) -> None:
+        """What a new record needs: its image and its place, a time that reads."""
+        if not said.image_id:
+            said.problems.append("画像 ID が空")
+        if said.lon is None or said.lat is None:
+            said.problems.append("位置なし（点のレイヤーか経度・緯度の列）")
+        elif not (-180 <= said.lon <= 180 and -90 <= said.lat <= 90):
+            said.problems.append("位置が経緯度の範囲外")
+        wrong = _time_wrong(time)
+        if wrong:
+            said.problems.append(wrong)
+
+    def _image(self, said: _Said, time: Any) -> tuple[str, Optional[int]]:
+        """The name and the time of the row's image: the row's, else what is known of it (the rows before too)."""
+        image_time = _time(time)
+        if image_time is None:
+            image_time = self.image_times.get(said.image_id)
+        if image_time is not None:
+            self.image_times.setdefault(said.image_id, image_time)
+        image_name = _text(_get(said.row, self.mapping, "image_name")) or self.image_names.get(said.image_id) or said.image_id
+        self.image_names.setdefault(said.image_id, image_name)
+        return image_name, image_time
+
+    def _twin(self, said: _Said) -> Optional[Observation]:
+        """The same record already there (or earlier in this file)."""
+        return next((o for rows in (self.alive, self.new) for o in rows
+                     if o.image_id == said.image_id and o.kind == said.kind and (not said.name or same_writing(o.object_name, said.name))
+                     and get_distance([o.lon, o.lat], [said.lon, said.lat]) <= SAME_PLACE_M), None)
+
+    def _thing(self, said: _Said) -> tuple[str, str]:
+        """The thing a new record is of, its id and name: one there, one earlier in the file, else a new one."""
+        name, kind = said.name, said.kind
+        # A class's name, given when none is typed, names no thing.
+        default = not name or name in path_of(kind) or name == "対象物"
+        known = None
+        if _individual(self.taxonomy, name, kind):
+            # The thing recorded, or named earlier in the file: as written, written alike, by its other name (別名).
+            known = self.names.find(name, kind) or self.made.find(name, kind)
+            if known is None and said.hit is not None and said.hit.alias:
+                known = self.names.find(said.hit.name, kind) or self.made.find(said.hit.name, kind)
+        elif not default:
+            # The same name twice in the file: one thing.
+            known = self.made.find(name, kind, alike=False)
+        if known is not None:
+            object_id, object_name = known
+            if object_name != name:
+                said.warnings.append(f"「{name}」は対象物「{object_name}」とみなす")
+            return object_id, object_name
+        object_id = new_object_id()
+        object_name = name or (path_of(kind)[-1] if path_of(kind) else "対象物")
+        if not default:
+            self.made.add(object_name, kind, object_id)
+        return object_id, object_name
+
+
 def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[Observation], confidences: Sequence[str] = (),
          taxonomy: Sequence[Any] = (), update_existing: bool = False, image_times: Optional[dict[str, int]] = None,
          image_names: Optional[dict[str, str]] = None) -> list[Planned]:
@@ -370,217 +652,8 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
     rewritten); `update_existing`: a row whose 観測ID is a record changes it,
     else it is left.
     """
-    now = now_ms()
-    by_id = {o.id: o for o in records}
-    alive = living(records)
-    image_times = dict(image_times or {})
-    image_names = dict(image_names or {})
-    levels = [c for c in confidences if c]
-    # Only individuals are told apart by name (tsudo 2026-11-18): a name links to a thing of a class with a `nameLabel`.
-    names = NamedThings()
-    for f in flows(records):
-        if _individual(taxonomy, f.name, f.kind):
-            names.add(f.name, f.kind, f.object_id)
-    finder = member_finder(list(taxonomy)) if taxonomy else None
-    # The individuals' own plans (2026-12-23): a row's parts are those of its thing's.
-    own_plans = MemberPlans(taxonomy)
-    kind_said = _kind_reader(taxonomy)
-    made = NamedThings()
-    out: list[Planned] = []
-    planned_new: list[Observation] = []
-    for row in rows:
-        problems: list[str] = []
-        warnings: list[str] = []
-        image_id = _text(_get(row, mapping, "image_id"))
-        lon, lat = row.lon, row.lat
-        if mapping.get("lon") or mapping.get("lat"):
-            x, okx = _number(_get(row, mapping, "lon"))
-            y, oky = _number(_get(row, mapping, "lat"))
-            if not (okx and oky):
-                problems.append("経度・緯度が数以外")
-            elif x is not None and y is not None:
-                lon, lat = x, y
-        numbers: dict[str, Optional[float]] = {}
-        for key in ("length", "heading", "width"):
-            n, ok = _number(_get(row, mapping, key))
-            if not ok:
-                problems.append(f"{LABELS[key]}が数以外")
-            numbers[key] = n
-        if numbers["length"] is not None and numbers["length"] <= 0:
-            numbers["length"] = None
-        if numbers["width"] is not None and numbers["width"] <= 0:
-            numbers["width"] = None
-        if numbers["heading"] is not None:
-            numbers["heading"] = (numbers["heading"] % 360 + 360) % 360
-        present = _present(_get(row, mapping, "present"))
-        if present is None:
-            problems.append(f"有無が読み込み不可（{_text(_get(row, mapping, 'present'))}）")
-            present = True
-        try:
-            # 数量: 2 or more is a group; none for 消失.
-            quantity = kept_quantity(read_quantity(_text(_get(row, mapping, "quantity"))), present)
-        except ValueError:
-            problems.append(f"数量が 1 以上の整数以外（{_text(_get(row, mapping, 'quantity'))}）")
-            quantity = None
-        confidence = _text(_get(row, mapping, "confidence"))
-        if confidence and levels and confidence not in levels:
-            problems.append(f"確度「{confidence}」なし（{'・'.join(levels)}）")
-        said_level, said_kinds = _text(_get(row, mapping, "level")), _text(_get(row, mapping, "category"))
-        if classification.current().unknown(said_level):
-            warnings.append(classification.current().unknown(said_level))
-
-        def level_after(own: str = "") -> str:
-            """The 機密区分 the row gives a record that has `own` (a part it does not say: kept)."""
-            level, kinds = classification.split(own)
-            level = classification.join(said_level or level, said_kinds or kinds)
-            named = classification.current().named(level)
-            return named.value if named is not None else level
-
-        name = _text(_get(row, mapping, "object"))
-        written = kind_said(row, mapping)
-        kind, hit = _kind_for(finder, written, name)
-        if hit and not written:
-            warnings.append(f"種別は既知の個体「{hit.name}」の分類（{kind}）")
-        if hit and hit.alias:
-            warnings.append(f"「{name}」は既知の個体「{hit.name}」の別名")
-        activity = _text(_get(row, mapping, "activity")) if present else ""
-        note = _text(_get(row, mapping, "note"))
-        record_id = _text(_get(row, mapping, "id"))
-
-        # A record there: changed (or left as it is).
-        was = by_id.get(record_id) if record_id else None
-        if was is not None and not kind:
-            # Its 種別 is not said (an empty cell): left as it is.
-            kind = was.kind
-        if was is None or (update_existing and mapping.get("kind") and kind != was.kind):
-            wrong = _kind_wrong(kind, taxonomy)
-            if wrong:
-                problems.append(wrong)
-        elif taxonomy and mapping.get("kind") and kind and find(list(taxonomy), path_of(kind)) is None:
-            warnings.append(f"分類体系にない種別「{kind}」")
-        # Its parts: of the individual it will be, with a plan of its own, else of its class (the row's, else the record's).
-        part_kind = kind if was is None or mapping.get("kind") else was.kind
-        part_name = name or (was.object_name if was is not None else "")
-        own = own_plans.find(part_name, part_kind, was.member_id if was is not None and part_name == was.object_name else "") if part_kind else None
-        part_plan = own.plan if own is not None else plan_at(list(taxonomy), path_of(part_kind))[0] if taxonomy and part_kind else None
-        defs = part_plan.recorded() if part_plan is not None else []
-        said_parts, spoken = _row_parts(row, mapping, defs, problems, warnings, own.member if own is not None else "")
-        if was is not None:
-            if problems:
-                out.append(Planned(row.number, ERROR, "、".join(problems), warnings, was))
-                continue
-            if was.deleted_at is not None:
-                out.append(Planned(row.number, ERROR, "削除済みの記録", warnings, was))
-                continue
-            if not update_existing:
-                out.append(Planned(row.number, EXISTING, f"観測ID {record_id} の記録がある", warnings, was))
-                continue
-            wanted: dict[str, Any] = {}
-            if mapping.get("kind") and kind != was.kind:
-                wanted["kind"] = kind
-            if mapping.get("activity") and activity != was.activity:
-                wanted["activity"] = activity
-            if mapping.get("present") and present != was.present:
-                wanted["present"] = present
-                if not present:
-                    wanted["activity"] = ""
-            if mapping.get("confidence") and confidence != was.confidence:
-                wanted["confidence"] = confidence
-            level = classification.kept("TBL_OBSERVATION", level_after(was.level))
-            if (said_level or said_kinds) and level != classification.kept("TBL_OBSERVATION", was.level):
-                wanted["level"] = level
-            if mapping.get("note") and note != was.note:
-                wanted["note"] = note
-            for key in ("length", "heading", "width"):
-                if mapping.get(key) and not _same_number(numbers[key], getattr(was, key)):
-                    wanted[key] = numbers[key]
-            if mapping.get("quantity") and quantity != kept_quantity(was.quantity, present):
-                wanted["quantity"] = quantity
-            if lon is not None and lat is not None and get_distance([was.lon, was.lat], [lon, lat]) > 0.01:
-                wanted["lon"], wanted["lat"] = lon, lat
-            if mapping.get("object") and name and name != was.object_name:
-                wanted["object_name"] = name
-            if said_parts is not None:
-                after = replace(was, **wanted)
-                parts = _kept_parts(_with_parts(was.parts, said_parts, spoken, defs), after, warnings)
-                if replace(was, parts=parts).parts != was.parts:
-                    wanted["parts"] = parts
-            if not wanted:
-                out.append(Planned(row.number, SAME, "", warnings, was))
-                continue
-            changes = {k: (getattr(was, k), v) for k, v in wanted.items()}
-            if "level" in wanted:
-                changes["level"] = (classification.label(was.level), classification.label(level))
-            if "parts" in changes:
-                changes["parts"] = (values_text(was.parts, defs), values_text(replace(was, parts=wanted["parts"]).parts, defs))
-            out.append(Planned(row.number, UPDATE, "", warnings, replace(was, **wanted, updated_at=now), changes))
-            continue
-        if record_id and was is None and mapping.get("id"):
-            warnings.append(f"観測ID {record_id} の記録なし（新規として取り込む）")
-
-        # A new record.
-        if not image_id:
-            problems.append("画像 ID が空")
-        if lon is None or lat is None:
-            problems.append("位置なし（点のレイヤーか経度・緯度の列）")
-        elif not (-180 <= lon <= 180 and -90 <= lat <= 90):
-            problems.append("位置が経緯度の範囲外")
-        if mapping.get("image_time") and _time_wrong(_get(row, mapping, "image_time")):
-            problems.append(_time_wrong(_get(row, mapping, "image_time")))
-        if problems:
-            out.append(Planned(row.number, ERROR, "、".join(problems), warnings))
-            continue
-        image_time = _time(_get(row, mapping, "image_time")) if mapping.get("image_time") else None
-        if image_time is None:
-            image_time = image_times.get(image_id)
-        if image_time is not None:
-            image_times.setdefault(image_id, image_time)
-        image_name = _text(_get(row, mapping, "image_name")) or image_names.get(image_id) or image_id
-        image_names.setdefault(image_id, image_name)
-
-        # The same record already there (or earlier in this file): left out.
-        def same(o: Observation) -> bool:
-            return (o.image_id == image_id and o.kind == kind and (not name or same_writing(o.object_name, name))
-                    and get_distance([o.lon, o.lat], [lon, lat]) <= SAME_PLACE_M)
-
-        twin = next((o for o in alive if same(o)), None) or next((o for o in planned_new if same(o)), None)
-        if twin is not None:
-            out.append(Planned(row.number, DUPLICATE, f"同じ画像・種別・場所に記録あり（{twin.object_name}）", warnings, twin))
-            continue
-        default = not name or name in path_of(kind) or name == "対象物"
-        known = None
-        if _individual(taxonomy, name, kind):
-            # The thing recorded, or named earlier in the file: as written, written alike, by its other name (別名).
-            known = names.find(name, kind) or made.find(name, kind)
-            if known is None and hit is not None and hit.alias:
-                known = names.find(hit.name, kind) or made.find(hit.name, kind)
-        elif not default:
-            # The same name twice in the file: one thing (but a class's name, given when none is typed).
-            known = made.find(name, kind, alike=False)
-        if known is not None:
-            object_id, object_name = known
-            if object_name != name:
-                warnings.append(f"「{name}」は対象物「{object_name}」とみなす")
-        else:
-            object_id = new_object_id()
-            object_name = name or (path_of(kind)[-1] if path_of(kind) else "対象物")
-            if not default:
-                made.add(object_name, kind, object_id)
-        if any(o.image_id == image_id and o.object_id == object_id for o in alive) or any(
-                o.image_id == image_id and o.object_id == object_id for o in planned_new):
-            out.append(Planned(row.number, DUPLICATE, f"{object_name} はこの画像に記録済み", warnings))
-            continue
-        record = Observation(
-            id=new_observation_id(), image_id=image_id, image_name=image_name, image_time=image_time, object_id=object_id,
-            object_name=object_name, kind=kind, activity=activity, present=present, note=note, lon=lon, lat=lat, created_at=now,
-            updated_at=now, deleted_at=None, length=numbers["length"], heading=numbers["heading"], width=numbers["width"], confidence=confidence,
-            quantity=quantity, level=level_after(),
-        )
-        if said_parts:
-            record = replace(record, parts=_kept_parts(said_parts, record, warnings))
-        planned_new.append(record)
-        out.append(Planned(row.number, NEW, "", warnings, record))
-    return _of_whole_things(out, alive, names, taxonomy)
+    planner = _Planner(mapping, records, confidences, taxonomy, update_existing, image_times, image_names)
+    return _of_whole_things([planner.judge(row) for row in rows], planner.alive, planner.names, taxonomy)
 
 
 def _of_whole_things(planned: list[Planned], alive: Sequence[Observation], names: NamedThings, taxonomy: Sequence[Any]) -> list[Planned]:
@@ -636,22 +709,18 @@ def _same_number(a: Optional[float], b: Optional[float]) -> bool:
 
 
 def counts(planned: Sequence[Planned]) -> dict[str, int]:
-    out = {k: 0 for k in ACTION_LABELS}
-    for p in planned:
-        out[p.action] += 1
-    return out
+    return import_row.counted(planned, ACTION_LABELS)
 
 
 def summary(planned: Sequence[Planned]) -> str:
-    c = counts(planned)
-    text = "、".join(f"{ACTION_LABELS[k]} {n} 件" for k, n in c.items() if n)
+    text = import_row.joined(counts(planned), ACTION_LABELS, "、", " 件")
     warned = sum(1 for p in planned if p.warnings)
     return (text or "0 件") + (f"（注意 {warned} 件）" if warned else "")
 
 
 def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     """Saves the new records and the changes of a plan (in one save of the book's store)."""
-    rows = [p.record for p in planned if p.action in (NEW, UPDATE) and p.record is not None]
+    rows = [p.record for p in planned if p.written and p.record is not None]
     outcome = ImportOutcome()
     if not rows:
         return outcome

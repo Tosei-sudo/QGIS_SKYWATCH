@@ -74,8 +74,9 @@ def register_daily(service: Any, use: bool = True) -> None:
 
 def open_sample(folder: Optional[str] = None, now: Optional[int] = None) -> Sample:
     """The sample's services in `folder` (a new temporary one when None), their settings and a client."""
-    from ..config import load_jsonc, parse_config
+    from ..config import parse_config
     from ..esri import EsriClient
+    from ..jsonc import load_jsonc
     from ..training.api import Service, Store, load_services, sample
 
     folder = folder or tempfile.mkdtemp(prefix="mikage_daily_sample_")

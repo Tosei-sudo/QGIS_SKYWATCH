@@ -60,7 +60,7 @@ from ..esri import EsriClient, EsriError, quote
 from ..plan.api import plain
 from ..util import is_number
 from .model import JST
-from .shares import UNSHARED_WORD, ShareError, TeamShare, load_shares, team_key
+from .shares import UNSHARED_WORD, ShareError, load_shares, team_key
 from .store import (
     HistoryRow, RequestStoreConfig, ShotRow, load_history, load_requests, load_shots_where, shot_days_where,
 )

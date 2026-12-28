@@ -46,6 +46,7 @@ from typing import Any, Callable, Optional, Sequence
 from urllib.parse import urlsplit
 
 from .esri import EsriError
+from .setting import setting
 from .util import is_record
 
 #: The methods, and how the screens name them.
@@ -177,6 +178,11 @@ def sign_in_rules_of(value: Any, problems: list[str]) -> list[SignInRule]:
         if kept:
             rules.append(SignInRule(rule.method, rule.portal, rule.client_id, tuple(kept), rule.label))
     return rules
+
+
+class SignInKeys:
+    #: `signIn`: how the servers are signed in to, by domain (統合 Windows 認証・SAML・なし, core/sign_in.py).
+    sign_in: list[SignInRule] = setting("signIn", sign_in_rules_of, make=list)
 
 
 def _precision(domain: str, host: str) -> int:

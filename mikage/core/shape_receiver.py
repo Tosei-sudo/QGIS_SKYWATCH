@@ -39,6 +39,7 @@ from urllib.parse import urlsplit
 from .link_shapes import (
     MAX_BODY_VALUE, MAX_VALUE, LinkError, has_shapes, params_of_json, params_of_query,
 )
+from .setting import setting
 
 #: The port when the settings file names none (AutoMap's default too).
 DEFAULT_PORT = 47631
@@ -105,6 +106,11 @@ def receiver_settings_of(value: Any, problems: list[str]) -> ReceiverSettings:
                     kept.append(pattern)
             origins = tuple(kept)
     return ReceiverSettings(enabled=enabled, port=port, origins=origins)
+
+
+class ReceiverKeys:
+    #: `shapeReceiver`: shapes taken from AutoMap, links and programs on this computer (127.0.0.1) and shown on the map.
+    shape_receiver: ReceiverSettings = setting("shapeReceiver", receiver_settings_of, DEFAULT_RECEIVER)
 
 
 def origin_pattern(text: Any) -> Optional[str]:

@@ -245,7 +245,20 @@ class AppendDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setWidget(top)
         splitter.addWidget(scroll)
+        self._build_inputs(tl)
+        self._build_target(tl)
+        self._build_schema(tl)
+        self._build_map(tl)
+        self._build_options(tl)
+        self._build_run(splitter, scroll)
 
+        project = QgsProject.instance()
+        project.layersAdded.connect(self._layers_changed)
+        project.layersRemoved.connect(self._layers_changed)
+        self.prepare()
+
+    def _build_inputs(self, tl: QVBoxLayout) -> None:
+        """入力."""
         # ---- the inputs
         inputs = QGroupBox(self.tr("入力（追加する地物のレイヤー）"))
         il = QVBoxLayout(inputs)
@@ -279,6 +292,8 @@ class AppendDialog(QDialog):
         il.addLayout(condition_row)
         tl.addWidget(inputs)
 
+    def _build_target(self, tl: QVBoxLayout) -> None:
+        """追加先."""
         # ---- the target
         target = QGroupBox(self.tr("追加先"))
         gl = QVBoxLayout(target)
@@ -310,6 +325,8 @@ class AppendDialog(QDialog):
         gl.addWidget(self.target_note)
         tl.addWidget(target)
 
+    def _build_schema(self, tl: QVBoxLayout) -> None:
+        """列の対応."""
         # ---- the schema type
         schema = QGroupBox(self.tr("列の対応"))
         sl = QHBoxLayout(schema)
@@ -326,6 +343,8 @@ class AppendDialog(QDialog):
         sl.addStretch(1)
         tl.addWidget(schema)
 
+    def _build_map(self, tl: QVBoxLayout) -> None:
+        """フィールドマップ."""
         # ---- the field map
         self.map_box = QGroupBox(self.tr("フィールドマップ（追加先の列ごとに入れる値。セルをダブルクリックで変更）"))
         ml = QVBoxLayout(self.map_box)
@@ -361,6 +380,8 @@ class AppendDialog(QDialog):
         ml.addWidget(self.map_note)
         tl.addWidget(self.map_box, 1)
 
+    def _build_options(self, tl: QVBoxLayout) -> None:
+        """更新 and the options."""
         # ---- updates and options
         self.update_box = QGroupBox(self.tr("キー列が一致する地物は更新（不一致のみ追加）"))
         self.update_box.setCheckable(True)
@@ -389,6 +410,8 @@ class AppendDialog(QDialog):
             ol.addWidget(b)
         tl.addWidget(options)
 
+    def _build_run(self, splitter: QSplitter, scroll: QScrollArea) -> None:
+        """Check, run, take back; the check's rows."""
         # ---- check, run, take back; the check's rows
         bottom = QWidget()
         bl = QVBoxLayout(bottom)
@@ -433,11 +456,6 @@ class AppendDialog(QDialog):
         scroll.setMinimumHeight(240)
         self.result_table.setMinimumHeight(90)
         splitter.setSizes([560, 220])
-
-        project = QgsProject.instance()
-        project.layersAdded.connect(self._layers_changed)
-        project.layersRemoved.connect(self._layers_changed)
-        self.prepare()
 
     # ---- opening, closing --------------------------------------------------------------------------------
 

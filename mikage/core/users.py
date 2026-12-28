@@ -20,10 +20,14 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .esri import EsriClient, EsriError, fit_value, quote
+from .setting import setting
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_USERS by role.
-DEFAULT_USER_FIELDS = {"user": "USER_NAME", "team": "PRIMARY_TEAM", "recorder": "RECORDER_NAME", "teamId": "PRIMARY_TEAM_ID"}
+#: `email`: where 通知 are mailed; `noticeReadAt`: up to when they read 通知 of no feature's own (TBL_NOTICE). Written by hand or
+#: by the 通知, and not needed: a table without the two columns works as before.
+DEFAULT_USER_FIELDS = {"user": "USER_NAME", "team": "PRIMARY_TEAM", "recorder": "RECORDER_NAME", "teamId": "PRIMARY_TEAM_ID", "email": "EMAIL",
+                       "noticeReadAt": "NOTICE_READ_AT"}
 #: What a person's row holds besides their name.
 ITEMS = ("team", "recorder")
 #: More rows than this for one person is an error (they have one).
@@ -46,6 +50,12 @@ class UserRow:
 def users_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
     """`users`: the table of the people (URL or `{ "url", "fields", "where" }`)."""
     return esri_source_of(value, "users", DEFAULT_USER_FIELDS, problems, editable=True)
+
+
+class UserKeys:
+    #: `users`: the people's table (core/users.py): each person's 主たるチーム and 記録者名 (one row a person);
+    #: None: kept on this PC only.
+    users: Optional[EsriSource] = setting("users", users_settings_of)
 
 
 def user_where(source: EsriSource, user: str) -> str:
@@ -161,6 +171,21 @@ def load_users(client: EsriClient, source: EsriSource, token: Optional[str] = No
 def known_users(client: EsriClient, source: EsriSource, token: Optional[str] = None) -> list[str]:
     """The user names the table has, each once, by name: offered as members of a チーム."""
     return [r.user for r in load_users(client, source, token)]
+
+
+def load_addresses(client: EsriClient, source: EsriSource, token: Optional[str] = None) -> dict[str, str]:
+    """The mail addresses the table has: user name in capitals → EMAIL ({} without the column)."""
+    info, f = _info(client, source, token, False), source.fields
+    if f.get("email") not in info.field_types:
+        return {}
+    out: dict[str, str] = {}
+    for feature in client.query_all(source.url, source.where or "1=1", token, out_fields=",".join((info.object_id_field, f["user"], f["email"])),
+                                    geometry=False, limit=LIMIT, cut=True):
+        a = feature.get("attributes") or {}
+        user, address = _text(a.get(f["user"])).upper(), _text(a.get(f["email"]))
+        if user and address:
+            out.setdefault(user, address)
+    return out
 
 
 def primary_teams(rows: Sequence[UserRow]) -> dict[str, str]:

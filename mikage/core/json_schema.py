@@ -49,6 +49,56 @@ def resolve(schema: Any, root: Any) -> Any:
     return schema
 
 
+def _check_text(value: Any, schema: Any, path: str, errors: list[str]) -> None:
+    """A text: its length, pattern and format."""
+    if isinstance(schema.get("minLength"), int) and len(value) < schema["minLength"]:
+        errors.append(f"{path}: {schema['minLength']} 文字未満")
+    if isinstance(schema.get("maxLength"), int) and len(value) > schema["maxLength"]:
+        errors.append(f"{path}: {schema['maxLength']} 文字超過")
+    if isinstance(schema.get("pattern"), str):
+        try:
+            if not re.search(schema["pattern"], value):
+                errors.append(f"{path}: 形式（{schema['pattern']}）に不一致")
+        except re.error:
+            pass
+    fmt = schema.get("format")
+    if fmt == "date" and not _DATE.match(value):
+        errors.append(f"{path}: 日付（YYYY-MM-DD）以外")
+    if fmt == "date-time" and not _DATE_TIME.match(value):
+        errors.append(f"{path}: 日時（ISO 8601）以外")
+
+
+def _check_number(value: Any, schema: Any, path: str, errors: list[str]) -> None:
+    """A number: its range."""
+    if "minimum" in schema and value < schema["minimum"]:
+        errors.append(f"{path}: {schema['minimum']} 未満")
+    if "maximum" in schema and value > schema["maximum"]:
+        errors.append(f"{path}: {schema['maximum']} 超過")
+    if "exclusiveMinimum" in schema and isinstance(schema["exclusiveMinimum"], (int, float)) and value <= schema["exclusiveMinimum"]:
+        errors.append(f"{path}: {schema['exclusiveMinimum']} 以下")
+    if "exclusiveMaximum" in schema and isinstance(schema["exclusiveMaximum"], (int, float)) and value >= schema["exclusiveMaximum"]:
+        errors.append(f"{path}: {schema['exclusiveMaximum']} 以上")
+
+
+def _check_object(value: Any, schema: Any, root: Any, path: str, errors: list[str]) -> None:
+    """An object: what it needs, and each of its values."""
+    for name in schema.get("required") or []:
+        if name not in value:
+            errors.append(f"{path}: 必須の {name} なし")
+    dependent = schema.get("dependentRequired")
+    for name, needs in (dependent.items() if isinstance(dependent, dict) else ()):
+        if name in value and isinstance(needs, list):
+            errors += [f"{path}: {name} があるのに {n} なし" for n in needs if n not in value]
+    props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+    for name, v in value.items():
+        if name in props:
+            errors += validate(v, props[name], root, f"{path}.{name}")
+        elif schema.get("additionalProperties") is False:
+            errors.append(f"{path}: 定義になし {name}")
+        elif isinstance(schema.get("additionalProperties"), dict):
+            errors += validate(v, schema["additionalProperties"], root, f"{path}.{name}")
+
+
 def validate(value: Any, schema: Any, root: Any = None, path: str = "$") -> list[str]:
     """What is wrong with `value` (texts with where), none when it fits."""
     root = schema if root is None else root
@@ -66,30 +116,9 @@ def validate(value: Any, schema: Any, root: Any = None, path: str = "$") -> list
     if isinstance(schema.get("enum"), list) and value not in schema["enum"]:
         errors.append(f"{path}: {value!r} は {schema['enum']} 以外")
     if isinstance(value, str):
-        if isinstance(schema.get("minLength"), int) and len(value) < schema["minLength"]:
-            errors.append(f"{path}: {schema['minLength']} 文字未満")
-        if isinstance(schema.get("maxLength"), int) and len(value) > schema["maxLength"]:
-            errors.append(f"{path}: {schema['maxLength']} 文字超過")
-        if isinstance(schema.get("pattern"), str):
-            try:
-                if not re.search(schema["pattern"], value):
-                    errors.append(f"{path}: 形式（{schema['pattern']}）に不一致")
-            except re.error:
-                pass
-        fmt = schema.get("format")
-        if fmt == "date" and not _DATE.match(value):
-            errors.append(f"{path}: 日付（YYYY-MM-DD）以外")
-        if fmt == "date-time" and not _DATE_TIME.match(value):
-            errors.append(f"{path}: 日時（ISO 8601）以外")
+        _check_text(value, schema, path, errors)
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        if "minimum" in schema and value < schema["minimum"]:
-            errors.append(f"{path}: {schema['minimum']} 未満")
-        if "maximum" in schema and value > schema["maximum"]:
-            errors.append(f"{path}: {schema['maximum']} 超過")
-        if "exclusiveMinimum" in schema and isinstance(schema["exclusiveMinimum"], (int, float)) and value <= schema["exclusiveMinimum"]:
-            errors.append(f"{path}: {schema['exclusiveMinimum']} 以下")
-        if "exclusiveMaximum" in schema and isinstance(schema["exclusiveMaximum"], (int, float)) and value >= schema["exclusiveMaximum"]:
-            errors.append(f"{path}: {schema['exclusiveMaximum']} 以上")
+        _check_number(value, schema, path, errors)
     if isinstance(value, list):
         if isinstance(schema.get("minItems"), int) and len(value) < schema["minItems"]:
             errors.append(f"{path}: 要素が {schema['minItems']} 個未満")
@@ -100,21 +129,7 @@ def validate(value: Any, schema: Any, root: Any = None, path: str = "$") -> list
             for i, v in enumerate(value):
                 errors += validate(v, items, root, f"{path}[{i}]")
     if isinstance(value, dict):
-        for name in schema.get("required") or []:
-            if name not in value:
-                errors.append(f"{path}: 必須の {name} なし")
-        dependent = schema.get("dependentRequired")
-        for name, needs in (dependent.items() if isinstance(dependent, dict) else ()):
-            if name in value and isinstance(needs, list):
-                errors += [f"{path}: {name} があるのに {n} なし" for n in needs if n not in value]
-        props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
-        for name, v in value.items():
-            if name in props:
-                errors += validate(v, props[name], root, f"{path}.{name}")
-            elif schema.get("additionalProperties") is False:
-                errors.append(f"{path}: 定義になし {name}")
-            elif isinstance(schema.get("additionalProperties"), dict):
-                errors += validate(v, schema["additionalProperties"], root, f"{path}.{name}")
+        _check_object(value, schema, root, path, errors)
     for sub in schema.get("allOf") or []:
         errors += validate(value, sub, root, path)
     if isinstance(schema.get("anyOf"), list) and schema["anyOf"]:

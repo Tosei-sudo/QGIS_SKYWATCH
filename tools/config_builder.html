@@ -9,7 +9,7 @@
   ブラウザでこのファイルを開くだけで動く（サーバー・ネットワーク・ライブラリ不要）。
   MIKAGE のメニュー「設定ファイル作成ツール…」から開くと（MIKAGE が 127.0.0.1 から配り、html に data-mikage を付ける）、ポータルの今の版が入り、
   「公開…」でポータルへ送れる。送るのは MIKAGE（mikage/core/config_item_page.py）で、このページはポータルと直接は話さない。
-  項目と既定はプラグインの mikage/core/config.py（KEYS と各項目の読み込み処理）に合わせてある。
+  項目と既定はプラグインの mikage/core/config.py（KEYS）と、各機能の項目の登録（mikage/core/setting.py）に合わせてある。
   下の plugin-constants はプラグインの定数の写し: mikage/tests/test_config_builder.py が一致を確かめる。
 -->
 <style>
@@ -249,6 +249,7 @@ dialog.publish > .foot .spacer { flex: 1; }
   "dashboardMetrics",
   "dashboardEditing",
   "tickets",
+  "notices",
   "analysisTables",
   "preload",
   "shapeReceiver",
@@ -908,7 +909,9 @@ dialog.publish > .foot .spacer { flex: 1; }
    "user": "USER_NAME",
    "team": "PRIMARY_TEAM",
    "recorder": "RECORDER_NAME",
-   "teamId": "PRIMARY_TEAM_ID"
+   "teamId": "PRIMARY_TEAM_ID",
+   "email": "EMAIL",
+   "noticeReadAt": "NOTICE_READ_AT"
   },
   "dashboards": {
    "id": "DASHBOARD_ID",
@@ -1107,6 +1110,22 @@ dialog.publish > .foot .spacer { flex: 1; }
     "order": "SORT_ORDER",
     "revision": "REVISION"
    }
+  },
+  "notices": {
+   "id": "NOTICE_ID",
+   "event": "EVENT_KEY",
+   "kind": "NOTICE_KIND",
+   "targetKind": "TARGET_KIND",
+   "target": "TARGET_ID",
+   "title": "TITLE",
+   "body": "BODY",
+   "itemKind": "ITEM_KIND",
+   "item": "ITEM_ID",
+   "securityLevel": "SECURITY_LEVEL",
+   "securityCategory": "SECURITY_CATEGORY",
+   "by": "ACTOR_USER",
+   "at": "NOTICED_AT",
+   "mailedAt": "MAILED_AT"
   },
   "dashboardMetrics": {
    "id": "METRIC_ID",
@@ -2201,6 +2220,44 @@ dialog.publish > .foot .spacer { flex: 1; }
   "建設中",
   "解体済み",
   "不明"
+ ],
+ "noticeKinds": [
+  [
+   "TICKET_CREATE",
+   "新しいチケット"
+  ],
+  [
+   "TICKET_RULE",
+   "自動化の「知らせる」"
+  ],
+  [
+   "TICKET_ASSIGN",
+   "担当に指定"
+  ],
+  [
+   "TICKET_MENTION",
+   "コメントでの指名"
+  ],
+  [
+   "TICKET_COMMENT",
+   "返信"
+  ],
+  [
+   "TICKET_DONE",
+   "完了"
+  ],
+  [
+   "TICKET_APPROVAL",
+   "チケットの承認"
+  ],
+  [
+   "TICKET_DUE",
+   "期限（1 日以内）"
+  ],
+  [
+   "REQUEST_APPROVAL",
+   "撮像依頼の承認"
+  ]
  ],
  "selfChecks": [
   [
@@ -4303,6 +4360,26 @@ const SPEC = [
         T("feedbackProject", "「不具合・要望の連絡」のプロジェクトの ID", { ph: "TP-…", help: "ドック「不具合・要望の連絡」（全員に出る）から送ったものがチケットになるプロジェクト。統合データ分析のタブ「チケット」でプロジェクトを作り、その設定の「プロジェクト ID」をコピーする。なければドックは出ない" }),
         WHERE,
       ], { closed: true }) },
+    { key: "notices", label: "汎用通知", doc: "汎用通知notices", help: "起票などの出来事を、人・チーム・開発者グループあてに 1 行ずつ置く Esri の編集できるテーブル。書くのは MIKAGE で、「通知」ドックのタブ「チケット」と統合データ分析の「チケット」の通知に出る。30 日より古い行は「チケットの定期処理」が消す。書かなければ、これまでの通知だけ（起票はプロジェクトの管理者だけに届く）。",
+      field: SRC("notices", "通知のテーブル（編集可）", K.roles.notices, { closed: true, edit: true, help: "TBL_NOTICE", extra: [
+        O("mail", "メール（社内の Exchange。mail）", [
+          T("server", "サーバーの名前", { req: true, ph: "mail.example.local", help: "社内の Exchange サーバー。サインインなしで SMTP につなぐ" }),
+          N("port", "ポート", { int: true, min: 1, max: 65535, ph: "25" }),
+          B("startTls", "暗号化する（startTls）", { help: "既定 false。Exchange が STARTTLS を求めるとき true" }),
+          T("from", "差出人のアドレス", { req: true, ph: "mikage@example.local" }),
+          T("address", "宛先のアドレスの形", { ph: "{user}@example.local", help: "{user} にユーザー名が入る。TBL_USERS の EMAIL がある人は、そちらに送る" }),
+          T("groupAddress", "開発者グループの配布リスト", { ph: "mikage-dev@example.local", help: "開発者グループあての通知の宛先。なければグループあてはメールしない" }),
+          T("titleLevel", "題名を書いてよい機密区分", { list: () => markingNames("levels"), ph: "社外秘", help: "この区分までのチケットだけ、メールに題名を書く。なければ題名は書かない（番号とプロジェクトだけ）" }),
+          PICK("kinds", "メールする通知（kinds）", K.noticeKinds, { only: true, filled: true, help: "選ばなければすべて" }),
+        ], { closed: true, help: "通知をメールでも送る。送るのは「チケットの定期処理」（scheduled_tickets.py）を登録した 1 台だけ。書かなければ送らない",
+          check: (o, at, p) => {
+            const mail = (v) => /^[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/.test(v);
+            for (const k of ["from", "groupAddress"]) if (filled(o[k]) && !mail(String(o[k]).trim())) p.push(`${at}.${k}: メールアドレスで指定`);
+            if (filled(o.server) && /[\s/:]/.test(String(o.server).trim())) p.push(`${at}.server: サーバーの名前だけ（ポートは port）`);
+            if (filled(o.address) && (String(o.address).split("{user}").length !== 2 || !mail(String(o.address).trim().replace("{user}", "user")))) p.push(`${at}.address: {user} を 1 つ入れたアドレスで指定（例: {user}@example.local）`);
+            if (filled(o.titleLevel) && !markingKeys("levels").has(sameName(o.titleLevel))) p.push(`${at}.titleLevel: classification.levels にない区分「${o.titleLevel}」`);
+          } }),
+      ] }) },
     { key: "analysisTables", label: "そのほかの表（ビューなど）", doc: "そのほかの表ビューなど", help: "統合データ分析（ブラウザ）の SQL とダッシュボードで、MIKAGE の表のほかに読む表（読むだけ）。データベースのビューを公開したサービスの URL（…/FeatureServer）なら中のレイヤーと表をすべて、…/FeatureServer/3 ならそれだけ。SQL での名前はサービスでのレイヤーの名前（所有者「MIKAGE.」は外す）。",
       field: I("analysisTables", "表", [URL_("サービス（…/FeatureServer・…/MapServer）かレイヤー（…/FeatureServer/3）", "https://gis.example/server/rest/services/MIKAGE_DASHBOARD/FeatureServer", "http"),
         T("name", "SQL での名前", { ph: "VW_OBS_RECORD", help: "レイヤーの URL のときだけ（省略はサービスでのレイヤーの名前）" }), T("label", "題", { help: "表の一覧に出す題（省略はサービスの名前）" }), WHERE],
@@ -4361,6 +4438,7 @@ const DOC_FILES = {
   "座標地名へ移動": "docs/features/map.md",
   "担当と使える機能rolegroups": "docs/features/screen.md",
   "利用者の表users": "docs/features/screen.md",
+  "汎用通知notices": "docs/features/tickets.md",
   "撮像計画": "docs/features/plan.md",
   "文章の手伝い小さな生成-aitextassist": "docs/features/observations.md",
   "新規スクラッチレイヤーテンプレート": "docs/features/map.md",

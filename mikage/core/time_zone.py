@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional, Sequence
 
+from .setting import setting
+
 
 @dataclass(frozen=True)
 class TimeZone:
@@ -396,6 +398,12 @@ def time_zones_of(value: dict, problems: list[str]) -> list[TimeZoneRule]:
                 continue
             out.append(TimeZoneRule(match, zone, service, entry["label"] if isinstance(entry.get("label"), str) else ""))
     return out
+
+
+class TimeZoneKeys:
+    #: `timeZones`: the zone each source's dates are really in, when the service says otherwise: the `timeZone` of a source
+    #: entry (its URLs and the layers under them), then `timeZones`' rules.
+    time_zones: list[TimeZoneRule] = setting("timeZones", time_zones_of, make=list, whole=True)
 
 
 # ---- Esri requests ----

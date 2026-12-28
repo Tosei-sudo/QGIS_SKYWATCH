@@ -8,5 +8,8 @@ mikage/config.jsonc
 mikage/ext/win64/
 mikage/config.lock
 mikage/training.only
+# ヘルプのページ: mikage/help/src/ から作る（mikage/core/help_page.py）
+mikage/help/index.html
+mikage/help/*.part
 xView
 scripts/mock_esri/data/

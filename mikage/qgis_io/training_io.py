@@ -39,7 +39,7 @@ from typing import Callable, Optional
 
 
 from ..core import edition
-from ..core.config import load_jsonc
+from ..core.jsonc import load_jsonc
 from ..core.training.api import Assembled, assembled, edit_allowed, TrainingServer, masters, open_data, training_config
 from . import network, qsettings
 

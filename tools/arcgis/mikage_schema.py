@@ -4,7 +4,7 @@ docs/admin/esri-tables.md 「Esri 側のテーブル定義」と同じ内容を�
 `publish_service.py`（ポータルへの公開）が読む。ArcGIS Pro の Python（3.9 以降）でも、
 プラグインのテスト（`mikage/tests/test_arcgis_tools.py`）でも読めるよう、標準ライブラリだけを使う。
 
-テーブル・属性を足すときは docs/admin/esri-tables.md の表とここの両方に書く（テストが食い違いを見つける）。
+テーブル・属性を足すときはここに書き、`python3 scripts/sync_tables.py` で docs/admin/esri-tables.md の表などを書き直す（テストが食い違いを見つける）。
 """
 from __future__ import annotations
 
@@ -873,6 +873,8 @@ TABLES = (
         F("PRIMARY_TEAM", "主たるチーム", "TEXT", 255, "team"),
         F("PRIMARY_TEAM_ID", "主たるチームID", "TEXT", 64, "teamId"),
         F("RECORDER_NAME", "記録者名", "TEXT", 255, "recorder"),
+        F("EMAIL", "メールアドレス", "TEXT", 255, "email"),
+        F("NOTICE_READ_AT", "通知を読んだ日時", "DATE", None, "noticeReadAt"),
     )),
     # 2026-12-09 に追加: 分割されたシーンを自動で 1 枚の画像にまとめるルール（管理者が「結合ルール…」で編集）。
     Table("TBL_IMAGE_JOIN_RULE", "結合ルール", None, writable=True, setting="imageJoinRules", fields=(
@@ -1187,6 +1189,23 @@ TABLES = (
         F("SORT_ORDER", "順番", "LONG", None, "order"),
         F("REVISION", "版", "LONG", None, "revision"),
     )),
+    # 2026-12-28: 汎用通知（1 つの出来事 × 1 つの宛先で 1 行。宛先は人・チーム・ポータルのグループ。30 日より古い行は消える）。
+    Table("TBL_NOTICE", "通知", None, writable=True, setting="notices", fields=(
+        F("NOTICE_ID", "通知ID", "TEXT", 64, "id"),
+        F("EVENT_KEY", "出来事のキー", "TEXT", 255, "event"),
+        F("NOTICE_KIND", "通知の種類", "TEXT", 32, "kind"),
+        F("TARGET_KIND", "宛先の種類", "TEXT", 16, "targetKind"),
+        F("TARGET_ID", "宛先", "TEXT", 255, "target"),
+        F("TITLE", "題名", "TEXT", 500, "title"),
+        F("BODY", "内容", "TEXT", 2000, "body"),
+        F("ITEM_KIND", "データの種類", "TEXT", 32, "itemKind"),
+        F("ITEM_ID", "データのID", "TEXT", 255, "item"),
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
+        F("SECURITY_CATEGORY", "情報の種類", "TEXT", 255, "securityCategory"),
+        F("ACTOR_USER", "した人", "TEXT", 255, "by"),
+        F("NOTICED_AT", "知らせた日時", "DATE", None, "at"),
+        F("MAILED_AT", "メールを送った日時", "DATE", None, "mailedAt"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -1264,6 +1283,7 @@ INDEXES = {
     "TBL_TICKET_WORK": ("TICKET_ID", "PROJECT_ID"),
     "TBL_TICKET_PLAN": ("PLAN_ID", "PROJECT_ID"),
     "TBL_TICKET_SETTING": ("SETTING_ID", "PROJECT_ID"),
+    "TBL_NOTICE": ("TARGET_ID", "NOTICED_AT"),
 }
 
 #: 行の識別符号の属性（1 行を指す ID。国は国コード、利用者はユーザー名。共通の指標は `REVISION`（版）と合わせて 1 行）。
@@ -1334,6 +1354,7 @@ ROW_CODES = {
     "TBL_TICKET_WORK": "WORK_ID",
     "TBL_TICKET_PLAN": "PLAN_ID",
     "TBL_TICKET_SETTING": "SETTING_ID",
+    "TBL_NOTICE": "NOTICE_ID",
 }
 
 #: 行の識別符号が ArcGIS のグローバル ID のテーブル（2026-12-25 tsudo「ミカゲで管理するデータは全て識別符号があるべき」）:
@@ -1550,6 +1571,8 @@ def plugin_config(urls: dict) -> dict:
     if len(tickets) == len(TICKET_KEYS):
         # チケット管理 (2026-12-27): all ten or none. `feedbackProject` is written by hand once a project is made.
         config["tickets"] = tickets
+    if has("TBL_NOTICE"):
+        config["notices"] = urls["TBL_NOTICE"]
     if has("TBL_PLACE_NAME"):
         config["geocoders"] = [{"type": "features", "label": "地名", "url": urls["TBL_PLACE_NAME"],
                                 "field": [f.name for f in BY_NAME["TBL_PLACE_NAME"].fields]}]
