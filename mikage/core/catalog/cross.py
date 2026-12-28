@@ -219,6 +219,9 @@ class RecordMerger:
         shown.object_id, shown.catalog = first.object_id, first.catalog
         for name in _FILLED:
             setattr(shown, name, next((getattr(v, name) for v in versions if not _empty(getattr(v, name))), getattr(first, name)))
+        # What was done with the 方位角 shown; with none, why there is none.
+        told = [v for v in versions if v.azimuth == shown.azimuth]
+        shown.azimuth_note = next((v.azimuth_note for v in told if v.azimuth is not None or v.azimuth_note), "")
         shown.level = classification.highest_value(v.level for v in versions)
         shown.other_versions = versions[1:]
 
@@ -226,7 +229,7 @@ class RecordMerger:
 def _copy(record: CatalogRecord) -> CatalogRecord:
     return CatalogRecord(record.attributes, record.geometry, record.id, record.acquired, record.registered,
                          record.system_registered, record.sensor, record.angle, record.azimuth, record.source,
-                         record.object_id, record.catalog, level=record.level)
+                         record.object_id, record.catalog, level=record.level, azimuth_note=record.azimuth_note)
 
 
 def merge_records(records: Sequence[CatalogRecord], catalogs: Sequence[CatalogConfig]) -> list[CatalogRecord]:

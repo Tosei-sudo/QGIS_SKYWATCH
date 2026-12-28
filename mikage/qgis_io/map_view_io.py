@@ -178,11 +178,12 @@ def directions_of(layer, found: Optional[tuple[CatalogRecord, CatalogConfig]] = 
     """
     toward = off = None
     toward_from = ""
-    radar = False
+    radar = not_used = False
     if found is not None:
         record, catalog = found
         if record.azimuth is not None and math.isfinite(record.azimuth):
-            toward, toward_from = record.azimuth % 360, "catalog"
+            toward, toward_from = record.azimuth % 360, "adjusted" if record.azimuth_note else "catalog"
+        not_used = record.azimuth is None and bool(record.azimuth_note)
         off = off_nadir_of(record.angle, catalog.angle_kind, catalog.orbit_height)
         own = kinds().named(sensor_kind(record.sensor or "", ()))
         radar = own is not None and own.radar
@@ -208,7 +209,7 @@ def directions_of(layer, found: Optional[tuple[CatalogRecord, CatalogConfig]] = 
         heading, heading_from = heading_from_look(toward, side), "look"
     if heading is None and rows is not None:
         heading, heading_from = rows, "rows"
-    return Directions(toward=toward, toward_from=toward_from, heading=heading, heading_from=heading_from, off_nadir=off)
+    return Directions(toward=toward, toward_from=toward_from, heading=heading, heading_from=heading_from, off_nadir=off, not_used=not_used)
 
 
 # ---- the map --------------------------------------------------------------------------------------
