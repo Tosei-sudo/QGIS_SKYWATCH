@@ -119,6 +119,14 @@ def test_only_what_was_changed_here_is_written(monkeypatch):
     row = ledger.rows[0]["attributes"]
     assert (row["NOTE"], row["BUILDING_STATE"], row["HEIGHT_M"]) == ("メモ", bl.UNKNOWN, 11.0)
     assert row["MANUAL_FIELDS"] == "HEIGHT_M,BUILDING_STATE" and saved.building.manual == ("HEIGHT_M", "BUILDING_STATE")
+    # Shown as it is in the ledger now, and the record of the changes says what was there (2026-12-28: someone else's change
+    # was not on the list until it was read again, and 「高さ 12→15」 was recorded twice when two people gave the same height).
+    assert saved.building.height == 11.0 and [c.field for c in saved.changes] == ["BUILDING_STATE", "NOTE"]
+    again = bl.save_building(client, s, old.with_value("height", 11.0), old)
+    assert again.changes == [] and again.building.note == "メモ"
+    higher = bl.save_building(client, s, old.with_value("height", 14.0), old)
+    assert [(c.old, c.new) for c in higher.changes] == [("11", "14")]
+    bl.save_building(client, s, higher.building.with_value("height", 11.0), higher.building)
     # Put back the state: the height and its mark stay.
     bl.revert_value(client, s, replace(old, state=bl.UNKNOWN), "BUILDING_STATE")
     assert (row["BUILDING_STATE"], row["HEIGHT_M"], row["MANUAL_FIELDS"]) == (bl.IN_USE, 11.0, "HEIGHT_M")

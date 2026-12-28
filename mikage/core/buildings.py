@@ -1027,15 +1027,14 @@ def _attribute(s: BuildingSettings, role: str) -> str:
     return SHAPE if role == SHAPE else (s.ledger.fields.get(role) or role).upper()
 
 
-def _manual_now(client: EsriClient, s: BuildingSettings, layer, building: LedgerBuilding, token: Optional[str]) -> tuple:
-    """The attributes edited by hand as the ledger has them now (someone may have edited others since); E302 when the row is gone."""
-    oid, name = layer.object_id_field, s.ledger.fields.get("manual") or ""
-    there = name in layer.field_types
-    rows = client.query_all(s.ledger.url, f"{oid} = {int(building.oid)}", token, out_fields=f"{oid},{name}" if there else oid,
-                            geometry=False, limit=10)
-    if not rows:
+def _as_now(client: EsriClient, s: BuildingSettings, layer, building: LedgerBuilding, token: Optional[str]) -> LedgerBuilding:
+    """The building as the ledger has it now (someone may have edited it since it was read); E302 when its row is gone."""
+    oid = layer.object_id_field
+    rows = client.query_all(s.ledger.url, f"{oid} = {int(building.oid)}", token, geometry=True, limit=10)
+    now = next((b for b in (building_of(r, s.ledger.fields, oid) for r in rows) if b is not None), None)
+    if now is None:
         raise EsriError(code="E302", detail=f"建物台帳 {building.id}")
-    return manual_names((rows[0].get("attributes") or {}).get(name)) if there else building.manual
+    return now
 
 
 def _update(client: EsriClient, s: BuildingSettings, layer, building: LedgerBuilding, changed: Sequence[tuple], token: Optional[str]) -> None:
@@ -1090,12 +1089,19 @@ def save_building(client: EsriClient, s: BuildingSettings, building: LedgerBuild
             building = replace(building, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
         rows = [BuildingChange(building.id, ADDED, "", building.label, source, image)]
     else:
-        names = [*_manual_now(client, s, layer, building, token)]
+        # Only what was changed here, on what is there now: someone else's changes stay, shown once saved, and the record of
+        # the changes says what each value was in the ledger (「12→15」 twice when two people gave the same height).
+        now, edited = _as_now(client, s, layer, building, token), building
+        names = list(now.manual)
         if mark:
             names += [_attribute(s, role) for role, _o, _n in changed if role != "note"]
-        building = replace(building, manual=tuple(dict.fromkeys(n.upper() for n in names)))
-        _update(client, s, layer, building, changed, token)
-        rows = [BuildingChange(building.id, _attribute(s, role), old, new, source, image, rings=before.rings if role == SHAPE else [])
+        building = replace(now, manual=tuple(dict.fromkeys(n.upper() for n in names)))
+        for role, _old, _new in changed:
+            building = replace(building, rings=edited.rings) if role == SHAPE else building.with_value(role, edited.get(role))
+        changed = differences(now, building)
+        if changed or building.manual != now.manual:
+            _update(client, s, layer, building, changed, token)
+        rows = [BuildingChange(building.id, _attribute(s, role), old, new, source, image, rings=now.rings if role == SHAPE else [])
                 for role, old, new in changed]
     return Saved(building, rows, write_changes(client, s, rows, token))
 
@@ -1113,7 +1119,8 @@ def revert_value(client: EsriClient, s: BuildingSettings, building: LedgerBuildi
         changes = load_changes(client, s, building.id, token)
     found = source_value(changes, attribute)
     layer = _layer(client, s.ledger, NEEDED_BUILDING, "建物台帳", token)
-    after = replace(building, manual=tuple(n for n in _manual_now(client, s, layer, building, token) if n != attribute))
+    building = _as_now(client, s, layer, building, token)
+    after = replace(building, manual=tuple(n for n in building.manual if n != attribute))
     if found is not None:
         if attribute == SHAPE:
             if found.rings:
@@ -1134,6 +1141,8 @@ def delete_building(client: EsriClient, s: BuildingSettings, building: LedgerBui
     """Deletes a building (a DELETED row keeps its name and outline)."""
     if building.oid is None:
         raise ValueError("保存していない建物は削除不可")
+    # (its name and outline as they are now, which its row of the changes keeps; E302 when someone deleted it already)
+    building = _as_now(client, s, _layer(client, s.ledger, NEEDED_BUILDING, "建物台帳", token), building, token)
     results = client.delete_features(s.ledger.url, [building.oid], token)
     if results and not all(r.get("success") for r in results):
         raise EsriError(code="E305", detail="建物台帳の削除: " + ((results[0].get("error") or {}).get("description") or ""))
