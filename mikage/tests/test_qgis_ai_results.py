@@ -25,7 +25,7 @@ from mikage.qgis_io.catalog_io import CATALOG_URL  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.qgis_io.obs_images import IMAGE_ID  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
-from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, wait_for, with_layer_panel  # noqa: E402
 from mikage.features.ai import Ai  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -47,6 +47,7 @@ def plugin(tmp_path, monkeypatch, request):
     qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     # More of the settings file (indirect parameters): "top" its keys, "ships" the first source's.
     more = getattr(request, "param", {})
+    more, panel = ({}, True) if more == "panel" else (more, False)
     config = {"aiResultSources": [
         {"label": "船舶検出", "url": POLYGONS, "fields": {"imageId": "IMAGE_ID", "class": "CLS", "score": "SCORE", "id": "DET_ID"},
          "kinds": {"ship": "船舶"}, "activity": "停泊", "confidence": "推定", **more.get("ships", {})},
@@ -71,6 +72,8 @@ def plugin(tmp_path, monkeypatch, request):
     monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(fake))
 
     iface = FakeIface()
+    if panel:
+        with_layer_panel(iface)
     p = small_plugin(iface, Ai, Observations)
     p.initGui()
     assert p.api.problems == [], p.api.problems
@@ -177,9 +180,10 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     other = open_catalog_image(tmp_path, "IMG2")
     assert wait_for(lambda: dock.image_id == "IMG2" and [r.key for _s, r in dock.rows] == ["d-3", "d-4"])
     assert [layer.name() for layer in result_layers()] == ["外部 AI 結果 船舶検出（IMG2）"]
-    # Back to the first: from the cache, without asking again.
+    # Back to the first: from the cache (a moment later), without asking again.
     iface.setActiveLayer(image)
-    assert dock.image_id == "IMG1" and len(dock.rows) == 3
+    assert dock.image_id == "IMG1" and dock.image_id in dock.cache
+    assert wait_for(lambda: len(dock.rows) == 3)
     assert other.isValid()
 
 
@@ -253,6 +257,64 @@ def test_the_results_go_just_above_their_image_in_its_group(plugin):
     assert dock.image_id == "IMG2"
     assert [n.name() for n in group.children()] == ["other", "IMG1"]
     assert [n.name() for n in root.children()][:2] == ["外部 AI 結果 船舶検出（IMG2）", "IMG2"]
+
+
+@pytest.mark.parametrize("plugin", ["panel"], indirect=True)
+def test_a_result_layer_chosen_and_removed_is_removed_once(plugin):
+    """
+    2026-12-28 (ありえない操作の検証): the results layer of an image chosen in the layer panel, then removed: QGIS hands
+    the choice to the layer above it, another image's, in the middle of the removal. That image's results, read before,
+    were drawn at once there, which took the same layer out a second time: QGIS stopped. Opening an image read before
+    did the same.
+    """
+    from qgis.PyQt.QtWidgets import QApplication
+
+    p, iface, tmp_path = plugin
+    feed = p.api.ai_results
+    project, root = QgsProject.instance(), QgsProject.instance().layerTreeRoot()
+    p.api.observation_dock.hide()  # (The dock brings the image chosen up over the others.)
+    second = open_catalog_image(tmp_path, "IMG2")
+    iface.setActiveLayer(second)
+    assert wait_for(lambda: "IMG2" in feed.cache and len(result_layers()) == 1)
+    first = open_catalog_image(tmp_path, "IMG1")
+    iface.setActiveLayer(first)
+    assert wait_for(lambda: "IMG1" in feed.cache and len(result_layers()) == 2)
+    # IMG2 dragged to the top of the panel, over the results of IMG1.
+    node = root.findLayer(second.id())
+    root.insertChildNode(0, node.clone())
+    root.removeChildNode(node)
+    assert [n.name() for n in root.findLayers()] == ["IMG2", "外部 AI 結果 船舶検出（IMG1）", "外部 AI 結果 車両点（IMG1）", "IMG1"]
+    #: Each layer said to go, as QGIS says it; a second time while it goes is what stopped QGIS.
+    going = []
+    project.layersWillBeRemoved.connect(going.extend)
+
+    # The layer of the results drawn again (下限 changed) while chosen: the image shown stays the one shown.
+    iface.setActiveLayer(result_layers()[0])
+    feed.set_least(0.5)
+    QApplication.processEvents()
+    assert feed.image_id == "IMG1" and iface.activeLayer() is first and len(result_layers()) == 2
+
+    # Removed by hand while chosen: the choice goes to the image above, and its results are shown.
+    iface.setActiveLayer(result_layers()[0])
+    project.removeMapLayer(result_layers()[0].id())
+    assert wait_for(lambda: feed.image_id == "IMG2" and [x.name() for x in result_layers()] == ["外部 AI 結果 船舶検出（IMG2）"])
+
+    # An image read before opened while the results layer of the one shown is chosen.
+    project.removeMapLayer(first.id())
+    iface.setActiveLayer(result_layers()[0])
+    again = open_catalog_image(tmp_path, "IMG1")
+    iface.setActiveLayer(again)
+    assert wait_for(lambda: feed.image_id == "IMG1" and len(result_layers()) == 2)
+    assert len(going) == len(set(going))
+
+    # The image and its results copied together (「レイヤを複製」): the image's copy added takes no results out while
+    # QGIS still has those to copy.
+    drawn = [x.id() for x in result_layers()]
+    copy = again.clone()
+    project.addMapLayer(copy)
+    assert [x.id() for x in result_layers()] == drawn
+    assert wait_for(lambda: len(result_layers()) == 2 and not {x.id() for x in result_layers()} & set(drawn))
+    project.layersWillBeRemoved.disconnect(going.extend)
 
 
 def test_closing_the_image_takes_its_result_layers_with_it(plugin):

@@ -226,6 +226,15 @@ class AiResultsFeed(QObject):
         self._close_later.setSingleShot(True)
         self._close_later.setInterval(0)
         self._close_later.timeout.connect(self._remove_closed)
+        #: The results of an image opened or chosen, shown a moment later: not while QGIS adds, removes or copies layers
+        #: (load's `later`). Whether the list is to come forward with them.
+        self._soon = QTimer(self)
+        self._soon.setSingleShot(True)
+        self._soon.setInterval(0)
+        self._soon.timeout.connect(self._show_soon)
+        self._reveal_soon = False
+        #: The results drawn before are being taken out (_replace_layers): a layer QGIS chooses meanwhile is nobody's choice.
+        self._replacing = False
         #: The building of 建物台帳 each result is in (None: none), by result tag, as read (建物台帳 段階 3).
         self.building_at: dict[str, Optional[bl.LedgerBuilding]] = {}
         #: place_of each result read (by id, with the result itself): worked out once (_place).
@@ -305,7 +314,7 @@ class AiResultsFeed(QObject):
         ids += found
         if ids:
             # The last image opened, or detected.
-            self.load(ids[-1], reveal=True)
+            self.load(ids[-1], reveal=True, later=True)
 
     def _detected_ids(self) -> set[str]:
         out: set[str] = set()
@@ -317,6 +326,12 @@ class AiResultsFeed(QObject):
         return out
 
     def _layer_chosen(self, layer) -> None:
+        """
+        A layer chosen in the layer list: the results of its image. Chosen by QGIS while a results layer is taken out
+        (the layer above one removed while chosen, another image's) too: load's `later`.
+        """
+        if self._replacing:
+            return
         image_id = source_image_id(layer) if self.sources() else None
         if image_id is None and layer is not None and layer.id() in self.watched:
             ids = image_ids_of(layer)
@@ -326,7 +341,7 @@ class AiResultsFeed(QObject):
             own = raster_image_id(layer)
             image_id = own if own and own in self._detected_ids() else None
         if image_id and image_id != self.image_id and image_id not in self._closed:
-            self.load(image_id)
+            self.load(image_id, later=True)
 
     def _image_moved(self, layer_id: str) -> None:
         """An image moved by 位置ずらし: the image shown, its results drawn again where it lies (a moment later: a group's all moved)."""
@@ -350,6 +365,11 @@ class AiResultsFeed(QObject):
         self.show_results()
         if chosen:
             self.choose([i for i, (_s, r) in enumerate(self.rows) if r.tag in chosen])
+
+    def _show_soon(self) -> None:
+        """The results of the image opened or chosen (load's `later`), once QGIS is done with its layers."""
+        if self.image_id:
+            self.show_results(reveal=self._reveal_soon)
 
     def _watch(self, layer: QgsVectorLayer) -> None:
         if layer.id() in self.watched:
@@ -419,6 +439,7 @@ class AiResultsFeed(QObject):
         """The image shown closed: its rows no longer listed (its layers go with it)."""
         self._stop_reading()
         self._again.stop()
+        self._soon.stop()
         self.image_id = None
         self._no_rows()
         self.layers = []
@@ -433,30 +454,38 @@ class AiResultsFeed(QObject):
         self._matched_for = None
         self.version += 1
 
-    def load(self, image_id: Optional[str], again: bool = False, reveal: bool = False) -> None:
-        """Shows the results of an image (read from every source, once unless `again`)."""
+    def load(self, image_id: Optional[str], again: bool = False, reveal: bool = False, later: bool = False) -> None:
+        """
+        Shows the results of an image (read from every source, once unless `again`). `later`: those read before a moment
+        later, not at once, as when QGIS says layers were added or another is chosen. It may be taking out or copying the
+        results drawn now: taken out by this dock meanwhile, QGIS went on with a layer deleted and stopped (2026-12-28:
+        a results layer removed while chosen; an image and its results copied together).
+        """
         if not image_id:
             return
+        self._soon.stop()
         self.image_id = image_id
         self.imageChanged.emit()
         if again:
             # The ledger may have changed too: its buildings asked again.
             self.building_at = {}
+        self._reveal_soon = reveal
+        show = self._soon.start if later else lambda: self.show_results(reveal=reveal)
         if self.withheld:
-            self.show_results()
+            show()
             return
         if image_id in self.cache and not again:
             # Read before: the read of the image left stops, as when one not read yet is chosen (it went on, its
             # results kept for nothing shown; 最新を取得 of this one goes on).
             self._stop_reading(keep=image_id)
-            self.show_results(reveal=reveal)
+            show()
             return
         sources = self.sources()
         if not sources:
             # Only the plugin's own detection, read from the project's layers (a read of sources no longer set stops).
             self._stop_reading()
             self.cache[image_id] = []
-            self.show_results(reveal=reveal)
+            show()
             return
         self._stop_reading()
         client = self.context.esri()
@@ -953,9 +982,18 @@ class AiResultsFeed(QObject):
             except RuntimeError:
                 pass
         self.layers = []
+        shown = self._image_layer()
+        chosen = self.iface.activeLayer()
+        if shown is not None and chosen is not None and chosen.id() in stale:
+            # Its image chosen instead first: a chosen layer removed hands the choice to the layer above it, another image's.
+            self.iface.setActiveLayer(shown)
         if stale:
-            project.removeMapLayers(stale)
-        image = self._image_layer() if any(results for _s, results, _r in per_source) else None
+            self._replacing = True
+            try:
+                project.removeMapLayers(stale)
+            finally:
+                self._replacing = False
+        image = shown if any(results for _s, results, _r in per_source) else None
         for source, results, rows in per_source:
             if not results:
                 continue
@@ -1339,6 +1377,7 @@ class AiResultsFeed(QObject):
         self._stop_reading()
         self._again.stop()
         self._close_later.stop()
+        self._soon.stop()
         for layer_id in list(self.watched):
             self._unwatch(layer_id)
         project = QgsProject.instance()
