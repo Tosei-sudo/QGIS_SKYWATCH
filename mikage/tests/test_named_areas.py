@@ -4,18 +4,20 @@ from dataclasses import replace
 import pytest
 
 from mikage.core.config import parse_config
-from mikage.core.esri import EsriClient
+from mikage.core.esri import ConflictError, EsriClient
 from mikage.core.named_areas import (
     USE_BOTH, USE_INTEREST, USE_PLACE, AreaCategory, AreaKind, OrgArea, aliases_of, align_kind_en, area_color, area_use_of,
-    category_counts, category_order_changes, category_tree, check_area, check_category, delete_categories, duplicate_ids,
-    kind_en_differs, load_areas, make_area, next_number, number_blanks, rename_category_in_areas, save_area, save_category,
-    section_lines, settings_for,
+    category_counts, category_order_changes, category_tree, category_uses, check_area, check_category, delete_categories, duplicate_ids,
+    kind_en_differs, load_areas, make_area, next_number, number_blanks, rename_category_uses, save_area, save_category,
+    save_category_orders, section_lines, settings_for, uses_text,
 )
 from mikage.core.obs.alerts import DEFAULT_PLACE_FIELDS, named_areas_of_features
+from mikage.core.sources import EsriSource
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
 AREAS = "https://x/arcgis/rest/services/Alerts/FeatureServer/3"
 CATEGORIES = "https://x/arcgis/rest/services/Alerts/FeatureServer/5"
+LEDGER = "https://x/arcgis/rest/services/Sight/FeatureServer/2"
 S, I, T = "esriFieldTypeString", "esriFieldTypeInteger", "esriFieldTypeDate"
 FIELDS = {**{v: S for v in DEFAULT_PLACE_FIELDS.values()}, "ACTIVE": "esriFieldTypeSmallInteger", "PRIORITY": I,
           "CREATED_USER": S, "CREATED_DATE": T, "UPDATED_USER": S, "UPDATED_DATE": T}
@@ -223,6 +225,69 @@ def test_categories_tree_order_and_delete(monkeypatch):
     assert new.oid == 4 and categories.rows[-1]["attributes"]["PARENT_ID"] == "PORT"
     renamed = save_category(client, s.categories, AreaCategory(id="PORT-NAVY", name="軍港"), original=cats[1])
     assert renamed.oid == cats[1].oid
-    assert rename_category_in_areas(client, s, "PORT-NAVAL", "PORT-NAVY") == 1
-    gone, problems = delete_categories(client, s.categories, [cats[0], new], category_counts(load_areas(client, s).areas))
-    assert gone == ["NAVAL"] and "港湾: 地域が 1 件ある" in problems[0]
+    uses = category_uses(s)
+    assert rename_category_uses(client, uses, "PORT-NAVAL", "PORT-NAVY") == [("地域", 1)]
+    gone, problems = delete_categories(client, s.categories, [cats[0], new], uses)
+    assert gone == ["NAVAL"] and "港湾: 地域 1 件があるので削除不可" in problems[0]
+
+
+def with_buildings(client, rows):
+    """A building ledger beside the areas, and where categories are kept with it."""
+    fake = client.transport
+    ledger = fake.add_layer(LEDGER, FakeLayer({"BUILDING_ID": S, "CATEGORY_ID": S}, "esriGeometryPolygon"))
+    for bid, cid in rows:
+        ledger.add({"BUILDING_ID": bid, "CATEGORY_ID": cid})
+    return ledger, EsriSource(url=LEDGER, fields={"id": "BUILDING_ID", "category": "CATEGORY_ID"})
+
+
+def test_a_categorys_id_changed_goes_to_all_that_has_it():
+    """2026-12-28: the buildings of the category and the categories under it kept the old id, which was no longer there."""
+    client, s, _areas, categories = setup()
+    ledger, source = with_buildings(client, [("BLD-1", "PORT"), ("BLD-2", "AIRPORT")])
+    port = next(c for c in load_areas(client, s).categories if c.id == "PORT")
+    save_category(client, s.categories, replace(port, id="HARBOUR"), original=port)
+    moved = rename_category_uses(client, category_uses(s, source), "PORT", "HARBOUR")
+    assert moved == [("地域", 1), ("下のカテゴリー", 1), ("建物", 1)] and uses_text(moved) == "地域 1 件・下のカテゴリー 1 件・建物 1 件"
+    assert [r["attributes"]["CATEGORY_ID"] for r in ledger.rows] == ["HARBOUR", "AIRPORT"]
+    assert [(r["attributes"]["CATEGORY_ID"], r["attributes"].get("PARENT_ID")) for r in categories.rows][:2] == [("HARBOUR", None), ("PORT-NAVAL", "HARBOUR")]
+
+
+def test_a_category_in_use_anywhere_is_not_deleted():
+    """2026-12-28: one only buildings had (or areas added by others since the list was read) was deleted."""
+    client, s, areas, categories = setup()
+    ledger, source = with_buildings(client, [("BLD-1", "AIRPORT")])
+    cats = {c.id: c for c in load_areas(client, s).categories}
+    uses = category_uses(s, source)
+    gone, problems = delete_categories(client, s.categories, [cats["AIRPORT"]], uses)
+    assert gone == [] and problems == ["空港: 建物 1 件があるので削除不可（使わないなら「有効」を外す）"]
+    for r in areas.rows:
+        r["attributes"]["CATEGORY_ID"] = None
+    # One above stays with the one under it that is in use; both go once neither is.
+    ledger.rows[0]["attributes"]["CATEGORY_ID"] = "PORT-NAVAL"
+    gone, problems = delete_categories(client, s.categories, [cats["PORT"], cats["PORT-NAVAL"]], uses)
+    assert gone == [] and [p.split(":")[0] for p in problems] == ["軍港", "港湾"] and "下のカテゴリー 1 件" in problems[1]
+    ledger.rows.clear()
+    gone, problems = delete_categories(client, s.categories, [cats["PORT"], cats["PORT-NAVAL"]], uses)
+    assert sorted(gone) == ["PORT", "PORT-NAVAL"] and problems == [] and len(categories.rows) == 1
+
+
+def test_a_category_saved_over_others_changes():
+    client, s, _areas, categories = setup()
+    port = next(c for c in load_areas(client, s).categories if c.id == "PORT")
+    row = categories.rows[0]["attributes"]
+    row["COLOR"] = "#123456"  # by someone since
+    save_category(client, s.categories, replace(port, note="メモ"), original=port)
+    assert (row["NOTE"], row["COLOR"]) == ("メモ", "#123456")
+    save_category_orders(client, s.categories, [replace(port, name="古い名前", order=7.0)])
+    assert row["SORT_ORDER"] == 7 and row["CATEGORY_NAME"] == "港湾"
+    # An id someone gave another category meanwhile: neither added over it nor taken.
+    categories.add({"CATEGORY_ID": "DOCK", "CATEGORY_NAME": "ほかの人のドック"})
+    for c, original in ((AreaCategory(id="DOCK", name="自分のドック"), None), (replace(port, id="DOCK"), port)):
+        with pytest.raises(ConflictError) as e:
+            save_category(client, s.categories, c, original=original)
+        assert "「ほかの人のドック」で使用中" in str(e.value)
+    # The same one saved again after a lost answer: updated.
+    assert save_category(client, s.categories, AreaCategory(id="DOCK", name="ほかの人のドック")).oid == 4 and len(categories.rows) == 4
+    categories.lengths = {"CATEGORY_NAME": 5}
+    with pytest.raises(ValueError):
+        save_category(client, s.categories, AreaCategory(id="LONG", name="長い名前のカテゴリー"))

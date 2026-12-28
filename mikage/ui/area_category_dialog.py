@@ -4,11 +4,13 @@
 (TBL_AREA_CATEGORY, `namedAreas.categories`, core/named_areas.py) as a tree,
 and their form. Everyone may edit them (tsudo 11:20Z).
 
-- An area names its category by the category's ID (CATEGORY_ID), not by its
-  name: a category renamed keeps its areas. Its ID changed, its areas are
-  given the new ID as it is saved.
-- A category no area has can be deleted; one in use is stopped (有効 off)
-  instead: no longer offered, its areas keep it.
+- An area (and a building, its 用途) names its category by the category's ID
+  (CATEGORY_ID), not by its name: a category renamed keeps them. Its ID
+  changed, they and the categories under it are given the new ID as it is
+  saved.
+- A category nothing has can be deleted (counted on the server as it is);
+  one in use is stopped (有効 off) instead: no longer offered, what has it
+  keeps it.
 - 上へ・下へ move a category among those of the same parent (SORT_ORDER).
 """
 from __future__ import annotations
@@ -24,7 +26,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
-from ..core.named_areas import AreaCategory, category_counts, category_order_changes, category_tree, check_category, descendants
+from ..core.named_areas import AreaCategory, category_counts, category_order_changes, category_tree, check_category, descendants, uses_text
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 
@@ -52,9 +54,11 @@ class AreaCategoryForm(QDialog):
         self.cid.textChanged.connect(lambda _t: self._note())
         form.addRow(self.tr("ID"), self.cid)
         self.name = QLineEdit(category.name if category else "")
+        self.name.setMaxLength(255)
         self.name.setPlaceholderText(self.tr("軍港、空港・飛行場 など"))
         form.addRow(self.tr("名前"), self.name)
         self.name_en = QLineEdit(category.name_en if category else "")
+        self.name_en.setMaxLength(255)
         form.addRow(self.tr("英語名"), self.name_en)
         self.parent_select = QComboBox()
         self.parent_select.addItem(self.tr("（最上位）"), "")
@@ -102,8 +106,9 @@ class AreaCategoryForm(QDialog):
     def _note(self) -> None:
         o = self.original
         text = ""
-        if o is not None and self.cid.text().strip() and self.cid.text().strip() != o.id and self.count:
-            text = self.tr("保存すると、このカテゴリーの地域 {n} 件の CATEGORY_ID も「{new}」に変更").format(n=self.count, new=self.cid.text().strip())
+        if o is not None and self.cid.text().strip() and self.cid.text().strip() != o.id:
+            text = self.tr("保存すると、このカテゴリーの地域（{n} 件）・建物・下のカテゴリーの ID も「{new}」に変更").format(
+                n=self.count, new=self.cid.text().strip())
         self.renamed.setText(text)
         self.renamed.setVisible(bool(text))
 
@@ -161,7 +166,7 @@ class AreaCategoryDialog(QDialog):
         self.down_button.setToolTip(self.tr("同じ上位の中で 1 つ下に"))
         self.down_button.clicked.connect(lambda: self.move(1))
         self.delete_button = QPushButton(self.tr("削除…"))
-        self.delete_button.setToolTip(self.tr("地域が 1 件もないカテゴリーを削除（使わなくなったものは「編集…」で有効を外す）"))
+        self.delete_button.setToolTip(self.tr("地域・建物・下のカテゴリーがないカテゴリーを削除（使わなくなったものは「編集…」で有効を外す）"))
         self.delete_button.clicked.connect(lambda: self.delete())
         for b in (self.add_button, self.edit_button, self.up_button, self.down_button, self.delete_button):
             row.addWidget(b)
@@ -286,10 +291,10 @@ class AreaCategoryDialog(QDialog):
         def save() -> None:
             self.busy = True
 
-            def done(saved: AreaCategory, moved: int) -> None:
+            def done(saved: AreaCategory, moved: list) -> None:
                 what = self.tr("「{name}」を更新").format(name=saved.name)
-                if moved:
-                    what += self.tr("（地域 {n} 件のカテゴリーも変更）").format(n=moved)
+                if uses_text(moved):
+                    what += self.tr("（{uses}の ID も変更）").format(uses=uses_text(moved))
                 self._done(what)()
 
             self.book.save_category(form.category(), before, done, self._failed)

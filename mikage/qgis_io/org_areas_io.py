@@ -22,10 +22,11 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QObject, QVariant, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 
+from ..core.errors import code_of
 from ..core.named_areas import (
-    DEFAULT_COLOR, AreaCategory, AreaList, NamedAreaSettings, OrgArea, area_color, area_sort_key, category_counts,
-    align_kind_en, areas_at, delete_categories, load_areas, number_blanks, read_shapes, rename_category_in_areas, save_area,
-    save_category, settings_for,
+    DEFAULT_COLOR, AreaCategory, AreaList, NamedAreaSettings, OrgArea, area_color, area_sort_key,
+    align_kind_en, areas_at, category_uses, delete_categories, load_areas, number_blanks, read_shapes, rename_category_uses, save_area,
+    save_category, save_category_orders, settings_for,
 )
 from .area_parts import area_geometry
 from .catalog_io import footprint
@@ -123,7 +124,7 @@ class OrgAreaBook(QObject):
             self.load()
 
     def load(self, then: Optional[Callable[[], None]] = None) -> None:
-        """Reads the rows again (in a task); `then` once read."""
+        """Reads the rows again (in a task); `then` after it, also when it could not be read (`failure` says why, the rows as before)."""
         s = self.settings
         if s is None:
             return
@@ -155,8 +156,11 @@ class OrgAreaBook(QObject):
             if s != self.settings or self._again:
                 self.load()
                 return
-            self.failure, self.failed_at, self._then = message, time.time(), []
+            self.failure, self.failed_at = message, time.time()
+            waiting, self._then = self._then, []
             self.changed.emit()
+            for f in waiting:  # (saved, though the reading after it failed: a dialog waiting for this was left busy for good)
+                f()
 
         self.changed.emit()  # 「取得中…」
         self._start("共有の関心地域の取得", work, done, failed)
@@ -402,49 +406,61 @@ class OrgAreaBook(QObject):
 
         self._start("観測記録の属性ルールを動かす", work, done, failed)
 
-    def save_category(self, category: AreaCategory, original: Optional[AreaCategory], done: Callable[[AreaCategory, int], None],
+    def _category_uses(self) -> tuple[list, list]:
+        """Where a category's id is kept (the areas, those under it, the buildings of the ledger) and each one's token."""
+        s, ledger = self.settings, getattr(getattr(self.context.config, "buildings", None), "ledger", None)
+        uses = category_uses(s, ledger)
+        return uses, [self._token(u.source) for u in uses]
+
+    def save_category(self, category: AreaCategory, original: Optional[AreaCategory], done: Callable[[AreaCategory, list], None],
                       failed: Callable[[str], None]) -> None:
-        """Saves a category (and, its id changed, moves its areas to the new id), then reads the rows again."""
+        """
+        Saves a category and, its id changed, moves what has it (areas, the categories under it, buildings) to the new
+        id, then reads the rows again; `done` with the category and how many of each moved.
+        """
         s = self.settings
         if s is None or s.categories is None:
             failed("カテゴリーの表が未設定（管理者に連絡: namedAreas.categories）［E703］")
             return
-        client, token, area_token = self.context.esri(), self._token(s.categories), self._token(s.areas)
+        client, token = self.context.esri(), self._token(s.categories)
+        uses, tokens = self._category_uses()
         renamed = original is not None and original.id != category.id.strip()
 
         def work(_task):
             saved = save_category(client, s.categories, category, token, original)
-            moved = rename_category_in_areas(client, s, original.id, saved.id, area_token) if renamed else 0
-            return saved, moved
+            return saved, rename_category_uses(client, uses, original.id, saved.id, tokens) if renamed else []
 
         def finished(result) -> None:
             saved, moved = result
             self.load(lambda: done(saved, moved))
 
-        self._start("地域のカテゴリーの保存", work, finished, failed)
+        self._start("地域のカテゴリーの保存", work, finished, self._read_after(failed))
+
+    def _read_after(self, failed: Callable[[str], None]) -> Callable[[str], None]:
+        """`failed`, and for a category someone else changed or one half moved the rows read again (the reason said after them too)."""
+        def tell(message: str) -> None:
+            failed(message)
+            if code_of(message) in ("E301", "E305"):
+                self.load(lambda: failed(message))
+        return tell
 
     def save_category_orders(self, changes: Sequence[AreaCategory], done: Callable[[], None], failed: Callable[[str], None]) -> None:
         s = self.settings
         if s is None or s.categories is None:
             return
         client, token = self.context.esri(), self._token(s.categories)
-
-        def work(_task):
-            for c in changes:
-                save_category(client, s.categories, c, token)
-            return len(changes)
-
-        self._start("地域のカテゴリーの並べ替え", work, lambda _n: self.load(done), failed)
+        self._start("地域のカテゴリーの並べ替え", lambda _t: save_category_orders(client, s.categories, changes, token),
+                    lambda _n: self.load(done), self._read_after(failed))
 
     def delete_categories(self, chosen: Sequence[AreaCategory], done: Callable[[list, list], None], failed: Callable[[str], None]) -> None:
         s = self.settings
         if s is None or s.categories is None or self.list is None:
             return
         client, token, chosen = self.context.esri(), self._token(s.categories), list(chosen)
-        counts = category_counts(self.list.areas)
+        uses, tokens = self._category_uses()
 
         def work(_task):
-            return delete_categories(client, s.categories, chosen, counts, token)
+            return delete_categories(client, s.categories, chosen, uses, token, tokens)
 
         def finished(result) -> None:
             gone, problems = result

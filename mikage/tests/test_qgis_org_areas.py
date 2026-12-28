@@ -379,7 +379,7 @@ def test_on_the_map(org):
     assert layer_of() is None
 
 
-def test_the_categories_dialog(org):
+def test_the_categories_dialog(org, monkeypatch):
     p, _iface, places, categories, _fake = org
     dock, panel = panel_of(p)
     panel.open_categories()
@@ -400,7 +400,7 @@ def test_the_categories_dialog(org):
     d.tree.topLevelItem(0).child(0).setSelected(True)
     form = d.edit()
     form.cid.setText("NAVAL")
-    assert "1 件の CATEGORY_ID" in form.renamed.text()
+    assert form.renamed.text() == "保存すると、このカテゴリーの地域（1 件）・建物・下のカテゴリーの ID も「NAVAL」に変更"
     form._accept()
     assert wait_for(lambda: not d.busy and places.rows[2]["attributes"]["CATEGORY_ID"] == "NAVAL")
     # In use: not deleted.
@@ -413,6 +413,16 @@ def test_the_categories_dialog(org):
     item.setSelected(True)
     d.delete(ask=False)
     assert wait_for(lambda: not d.busy and len(categories.rows) == 2)
+    # Saved, though the rows could not be read again after it: not left busy for good.
+    d.tree.clearSelection()
+    d.tree.topLevelItem(0).setSelected(True)
+    form = d.edit()
+    form.note.setText("メモ")
+    form._accept()
+    reading = panel.book.load
+    monkeypatch.setattr(panel.book, "load", lambda then=None: (setattr(_fake, "fail_next", {"error": {"code": 500, "message": "busy"}}), reading(then)))
+    assert wait_for(lambda: not d.busy and not panel.book.loading) and panel.book.failure
+    assert categories.rows[0]["attributes"]["NOTE"] == "メモ"
     assert AreaCategory  # (imported for the reader)
 
 

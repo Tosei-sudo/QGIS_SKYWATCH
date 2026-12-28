@@ -7,6 +7,7 @@ a building drawn on the map, its outline drawn again, deleted, one chosen by
 a click, the search, and the buttons only for 計画担当・判読担当.
 """
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -139,6 +140,25 @@ def test_the_buildings_in_view_their_use_state_and_changes(plugin):
     dock.reload()
     idle(dock)
     assert dock.shown == [] and "地図を拡大すると建物を表示" in dock.status.text()
+
+
+def test_a_uses_id_changed_goes_to_the_buildings_listed(plugin):
+    """2026-12-28: 「地域・建物のカテゴリー」 gave the areas the new id, not the buildings: their 用途 was nowhere."""
+    p, fake, _iface = plugin
+    dock = open_dock(p)
+    book = p.org_areas
+    book.want()
+    assert wait_for(lambda: book.list is not None and not book.loading)
+    use = next(c for c in book.categories if c.id == "WAREHOUSE")
+    got = []
+    book.save_category(replace(use, id="DEPOT"), use, lambda saved, moved: got.append(moved), got.append)
+    assert wait_for(lambda: got) and got == [[("建物", 1)]]
+    assert ledger_row(fake, "BLD-0001")["CATEGORY_ID"] == "DEPOT"
+    assert wait_for(lambda: next((b.category for b in dock.buildings if b.id == "BLD-0001"), "") == "DEPOT")
+    # One only a building has is not deleted.
+    gone = []
+    book.delete_categories([c for c in book.categories if c.id == "DEPOT"], lambda *a: gone.append(a), gone.append)
+    assert wait_for(lambda: gone) and gone[0][0] == [] and "建物 1 件があるので削除不可" in gone[0][1][0]
 
 
 def test_a_value_edited_by_hand_is_marked_kept_and_put_back(plugin):

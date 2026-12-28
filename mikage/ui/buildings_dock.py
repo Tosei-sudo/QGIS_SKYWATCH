@@ -273,6 +273,8 @@ class BuildingsDock(PluginDock):
         self.canvas = iface.mapCanvas()
         #: 共有の関心地域: the categories (用途) and the names of the named areas.
         self.org_areas = ports.org_areas
+        #: The categories' ids as last heard from there.
+        self._category_ids: set[str] = set()
         #: The other features' ports (ui/ports.py): イベント, 参考情報, 撮像依頼 and 画像カタログ (つながり).
         self.events_port = ports.events
         self.references = ports.references
@@ -584,8 +586,13 @@ class BuildingsDock(PluginDock):
         self.draw()
 
     def _areas_changed(self) -> None:
-        if not sip.isdeleted(self):
-            self.render()
+        if sip.isdeleted(self):
+            return
+        ids = {c.id for c in self.categories()}
+        gone, self._category_ids = self._category_ids - ids, ids
+        if any(b.category in gone for b in self.buildings):
+            self.reload()  # an id changed in 「地域・建物のカテゴリー」: the buildings have the new one now
+        self.render()
 
     def _extent_changed(self) -> None:
         if self.isVisible() and self.in_view.isChecked() and self.settings is not None:
