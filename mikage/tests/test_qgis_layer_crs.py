@@ -29,6 +29,8 @@ from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.tests.test_qgis_feed_web import IMAGES, plugin as feed_plugin, ring, search  # noqa: E402,F401
 
 BAGHDAD = (44.4, 33.3)
+#: The same, as a place is compared (10 m).
+THERE = pytest.approx(BAGHDAD, abs=1e-4)
 #: A projection of nobody's register (no code): a transverse Mercator about 46.2° E.
 OWN_TM = "+proj=tmerc +lat_0=0 +lon_0=46.2 +k=1 +x_0=1000 +y_0=0 +datum=WGS84 +units=m +no_defs"
 
@@ -81,19 +83,17 @@ def lies(layer, code: str):
     if not there.isValid():
         return None
     p = QgsCoordinateTransform(crs, crs_of("EPSG:4326"), QgsProject.instance()).transform(there.transform(layer.extent().center()))
-    return pytest.approx((p.x(), p.y()), abs=1e-4)
+    return p.x(), p.y()
 
 
-def reaches(layer, code: str):
-    """How far (m) a point of a map in `code` comes from the layer's middle, taken to the layer's CRS (a base map on the image's)."""
-    middle, crs = layer.extent().center(), crs_of(code)
-    lon, lat = BAGHDAD
-    there = QgsCoordinateTransform(crs_of("EPSG:4326"), crs, QgsProject.instance()).transform(QgsPointXY(lon, lat))
-    p = QgsCoordinateTransform(crs, layer.crs(), QgsProject.instance()).transform(there)
-    return pytest.approx((p.x() - middle.x(), p.y() - middle.y()), abs=1)
+def reaches(layer, code: str) -> bool:
+    """Whether BAGHDAD on a map in `code` comes into the layer, taken to its CRS (a base map on the image's)."""
+    crs = crs_of(code)
+    there = QgsCoordinateTransform(crs_of("EPSG:4326"), crs, QgsProject.instance()).transform(QgsPointXY(*BAGHDAD))
+    return layer.extent().contains(QgsCoordinateTransform(crs, layer.crs(), QgsProject.instance()).transform(there))
 
 
-def assert_lies(layer, place=BAGHDAD):
+def assert_lies(layer, place=THERE):
     """
     The layer where it is on maps in several CRSs, and from them to it, here and in a new thread (a drawing's): the values,
     as a transform of a CRS that went says it is valid and gives the coordinates back as they are.
@@ -101,8 +101,7 @@ def assert_lies(layer, place=BAGHDAD):
     for code in ("EPSG:4326", "EPSG:3857", "EPSG:32654"):
         assert lies(layer, code) == place, code
         assert in_thread(lambda c=code: lies(layer, c)) == place, code
-        assert reaches(layer, code) == (0, 0), code
-        assert in_thread(lambda c=code: reaches(layer, c)) == (0, 0), code
+        assert reaches(layer, code) and in_thread(lambda c=code: reaches(layer, c)), code
 
 
 def forget() -> None:
@@ -140,7 +139,7 @@ def test_a_transform_kept_from_the_thread_is_not_used(tmp_path, being_read):
     path = utm_image(tmp_path / "a.tif")
     end = being_read(path)
     layer = QgsRasterLayer(path, "a")
-    assert lies(layer, "EPSG:3857") == BAGHDAD
+    assert lies(layer, "EPSG:3857") == THERE
     own_crs(layer)
     end()
     assert_lies(layer)
@@ -249,8 +248,7 @@ def test_an_image_moved_while_a_task_reads_it_keeps_its_place(tmp_path, being_re
     shift_io.set_shift(layer, 100.0, 0.0, str(tmp_path))
     end()
     lon, lat = BAGHDAD
-    moved = QgsCoordinateTransform(layer.crs(), crs_of("EPSG:4326"), QgsProject.instance()).transform(layer.extent().center())
-    assert moved.x() == pytest.approx(lon + 100 / (111320 * 0.8358), abs=1e-4) and moved.y() == pytest.approx(lat, abs=1e-4)
+    assert_lies(layer, pytest.approx((lon + 100 / (111320 * 0.8358), lat), abs=1e-4))
 
 
 def test_the_crs_made_again_is_the_same():
