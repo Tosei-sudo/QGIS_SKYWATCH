@@ -14,7 +14,7 @@ from mikage.core.reference_info import (
     DAYS, EVENT, OBSERVATION, THING, LinkTarget, ReferenceInfo, add_links, can_delete, delete_info, detail_lines, load_infos,
     load_links, matches, near_image, new_id, remove_links, save_info, source_text,
 )
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 INFOS = "https://x/arcgis/rest/services/Events/FeatureServer/2"
 LINKS = "https://x/arcgis/rest/services/Events/FeatureServer/3"
@@ -129,6 +129,20 @@ def test_links_stay_one_row_per_pair_and_go_with_their_info():
     # The info deleted: its links with it (the other's stay).
     assert delete_info(client, s, a) == 3
     assert [x.id for x in load_infos(client, s)] == [b.id] and len(links.rows) == 1
+
+
+def test_a_link_twice_is_one_and_none_goes_to_an_info_someone_deleted():
+    client, s, infos, links = setup()
+    a = save_info(client, s, info("A", NOW))
+    sent_again(client.transport, 2)
+    add_links(client, s, [a.id], [LinkTarget(EVENT, "E1", "地震")])
+    assert len(links.rows) == 2
+    [link] = load_links(client, s, [a.id])
+    assert remove_links(client, s, [link]) == 1 and links.rows == []
+    delete_info(client, s, a)
+    with pytest.raises(EsriError, match="参考情報はほかの人が削除済み"):
+        add_links(client, s, [a.id], [LinkTarget(EVENT, "E1", "地震")])
+    assert links.rows == []
 
 
 def test_without_the_link_table():

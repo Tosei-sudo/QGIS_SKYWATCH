@@ -129,6 +129,8 @@ class EventLink:
     linked_by: str = ""
     linked_at: Optional[int] = None
     level: str = ""
+    #: The object ids of the same link's other rows (two at once, or sent again when the connection broke): one link all the same.
+    twins: tuple[int, ...] = ()
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -358,7 +360,31 @@ def load_links(client: EsriClient, settings: EventSettings, event_ids: Optional[
             )
             if link.event_id and link.item_id and link.type in TYPES:
                 out.append(link)
-    return sorted(out, key=lambda x: (x.linked_at or 0, x.oid or 0))
+    return one_each(sorted(out, key=lambda x: (x.linked_at or 0, x.oid or 0)))
+
+
+def one_each(links: Iterable[Any]) -> list:
+    """The links once each (the oldest row of the same pair, the others' object ids its `twins`)."""
+    out: dict[tuple, Any] = {}
+    for x in links:
+        first = out.setdefault(x.key, x)
+        if first is not x and x.oid is not None and x.oid != first.oid:
+            first.twins = (*first.twins, x.oid)
+    return list(out.values())
+
+
+def rows_of(links: Iterable[Any]) -> list[int]:
+    """The object ids of the links' rows, their twins' too."""
+    return list(dict.fromkeys(i for x in links if x.oid is not None for i in (x.oid, *x.twins)))
+
+
+def need_there(client: EsriClient, source: EsriSource, ids: Iterable[str], what: str, token: Optional[str] = None) -> None:
+    """What is about to be linked to is still there (EsriError E302 when someone deleted it since it was read: the link would show nowhere)."""
+    ids = list(dict.fromkeys(i for i in ids if i))
+    there = client.find(source.url, source.fields["id"], ids, token, out_fields=source.fields["id"]) if ids else {}
+    gone = sum(1 for i in ids if i not in there)
+    if gone:
+        raise EsriError(f"{what}{f' {gone} 件' if len(ids) > 1 else ''}はほかの人が削除済み。「最新を取得」のあとで選び直し", code="E302")
 
 
 def add_links(client: EsriClient, settings: EventSettings, event_ids: Sequence[str], items: Sequence[LinkItem],
@@ -370,6 +396,7 @@ def add_links(client: EsriClient, settings: EventSettings, event_ids: Sequence[s
     s = settings.links
     token = token
     types = _link_types(client, settings, token)
+    need_there(client, settings.layer, event_ids, "イベント", token)
     f = s.fields
     have = {x.key for x in load_links(client, settings, event_ids, token)}
     adds, seen, skipped = [], set(), 0
@@ -407,29 +434,25 @@ def set_link_note(client: EsriClient, settings: EventSettings, links: Sequence[E
     if s.fields["note"] not in types:
         raise EsriError(f"イベントの紐付けの表に必要な項目なし（管理者に連絡: {s.fields['note']}）", code="E704")
     oid = client.layer(s.url, token).object_id_field
-    updates = [{"attributes": {oid: x.oid, s.fields["note"]: fit_value(note, types[s.fields["note"]])}} for x in links if x.oid is not None]
+    updates = [{"attributes": {oid: i, s.fields["note"]: fit_value(note, types[s.fields["note"]])}} for i in rows_of(links)]
     if not updates:
         return 0
     results = client.apply_edits(s.url, updates=updates, token=token).update_results
     failed = [r for r in results if not r.get("success")]
     if failed:
         raise EsriError(f"メモ {len(failed)} 件をサーバーが受け付けない", code="E305")
-    return len(updates)
+    return sum(1 for x in links if x.oid is not None)
 
 
 def remove_links(client: EsriClient, settings: EventSettings, links: Sequence[EventLink], token: Optional[str] = None) -> int:
     """Takes items out of their events (the link rows deleted); how many."""
-    ids = [x.oid for x in links if x.oid is not None]
-    if not ids:
-        return 0
-    removed = 0
+    ids = rows_of(links)
     for start in range(0, len(ids), 500):
         results = client.delete_features(settings.links.url, ids[start:start + 500], token)
         failed = [r for r in results if not r.get("success")]
         if failed:
             raise EsriError(f"紐付け {len(failed)} 件の解除をサーバーが受け付けない", code="E305", detail=(failed[0].get("error") or {}).get("description") or "")
-        removed += len(results) or len(ids[start:start + 500])
-    return removed
+    return sum(1 for x in links if x.oid is not None)
 
 
 def counts(links: Iterable[EventLink]) -> dict[str, dict[str, int]]:

@@ -222,7 +222,9 @@ def test_a_row_the_server_refuses_is_told_and_the_others_stay(monkeypatch):
 
 
 def test_add_links_still_links_every_info_to_every_item():
-    client, s, _infos, links = setup()
+    client, s, infos, links = setup()
+    for i in ("A", "B"):
+        infos.add({"INFO_ID": i, "TITLE": i, "INFO_TIME": 0}, {"x": 139.7, "y": 35.6})
     assert add_links(client, s, ["A", "B"], [LinkTarget("event", "E1"), LinkTarget("thing", "T1")]) == (4, 0)
     assert add_links(client, s, ["A"], [LinkTarget("event", "E1")]) == (0, 1)
     assert len(links.rows) == 4
