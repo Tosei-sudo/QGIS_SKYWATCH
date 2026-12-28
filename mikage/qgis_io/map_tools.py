@@ -29,6 +29,8 @@ from typing import Callable, Optional
 
 from qgis.PyQt import sip
 
+from .geometry import shows_nothing
+
 #: The tool's Qt property: one of the plugin's (and whether its owner turns off when another takes the map).
 OURS = "mikageTool"
 TURNS_OFF = "mikageToolTurnsOff"
@@ -45,6 +47,7 @@ def watch_hidden(said: Optional[Callable[[], None]]) -> None:
     """
     `said` is called when a tool takes a map that is not on the screen: with no project open QGIS shows its welcome page
     (最近使ったプロジェクト・ニュース) in the map's place, and 「地図をクリック」 had nothing to click on (None: no longer).
+    The same for a map that shows nothing yet (a new project with no layer: `geometry.shows_nothing`).
     """
     global _hidden_said
     _hidden_said = said
@@ -84,7 +87,7 @@ def take(canvas, tool, turns_off: bool = True) -> None:
         canvas.setMapTool(tool)
     finally:
         _taking.discard(id(canvas))
-    if _hidden_said is not None and not canvas.isVisible() and canvas.window().isVisible():
+    if _hidden_said is not None and canvas.window().isVisible() and (not canvas.isVisible() or shows_nothing(canvas)):
         _hidden_said()
 
 

@@ -697,6 +697,8 @@ class ImagingPlanDock(
         targets = [] if ships else self.targets()
         if isinstance(targets, str):
             self.status.setText(targets)
+            if self.target.currentData() == "click":
+                self.pick.setChecked(True)  # 「地図をクリックして…」: the click is taken from here (the map only panned)
             return
         if not sats:
             self.more.set_open(True)

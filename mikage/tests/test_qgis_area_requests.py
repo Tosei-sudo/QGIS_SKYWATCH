@@ -14,7 +14,7 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.core import QgsPointXY, QgsProject, QgsSettings  # noqa: E402
+from qgis.core import QgsPointXY, QgsProject, QgsRectangle, QgsSettings  # noqa: E402
 
 from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
@@ -85,6 +85,7 @@ def plugin(tmp_path, monkeypatch):
     settings.set_config_source(str(path))
     monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(fake))
     iface = FakeIface()
+    iface.canvas.setExtent(QgsRectangle(130, 30, 145, 40))  # (a click on a map that shows nothing is no place)
     iface.window.resize(1300, 900)
     p = small_plugin(iface, Images, Requests)
     p.initGui()

@@ -53,7 +53,7 @@ from ..core.request.api import (
     too_long_texts,
 )
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import drawn_box, place_of, shape_of, shape_rings, to_wgs84
+from ..qgis_io.geometry import clicked_place, drawn_box, no_click_text, shape_of, shape_rings, shows_nothing, to_wgs84
 from ..qgis_io.tasks import run_task
 from .catalog_overlay import DrawTool
 from .docks import ask_no, plain_label, plain_tip
@@ -845,9 +845,9 @@ class RequestForm(QDialog):
     def _extent_drawn(self, extent: QgsRectangle) -> None:
         if extent.isEmpty():
             return
-        box = drawn_box(self.canvas.mapSettings().destinationCrs(), extent)
+        box = None if shows_nothing(self.canvas) else drawn_box(self.canvas.mapSettings().destinationCrs(), extent)
         if box is None:
-            self.message.setText(self.tr("地図の範囲外の場所。地図の中で指定"))
+            self.message.setText(no_click_text(self.canvas))
             return
         self.message.setText("")
         self.set_box(box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())
@@ -869,9 +869,9 @@ class RequestForm(QDialog):
         self._area_changed()
 
     def _point_clicked(self, point: QgsPointXY, _button=None) -> None:
-        p = place_of(self.canvas.mapSettings().destinationCrs(), point)
+        p = clicked_place(self.canvas, point)
         if p is None:
-            self.message.setText(self.tr("地図の範囲外の場所。地図の中で指定"))
+            self.message.setText(no_click_text(self.canvas))
             return
         self.message.setText("")
         self.rings = square_rings(p.x(), p.y(), self.size.value())

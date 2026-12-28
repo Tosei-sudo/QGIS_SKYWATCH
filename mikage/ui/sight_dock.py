@@ -48,7 +48,7 @@ from ..core.esri import EsriError
 from ..core.named_areas import areas_by_id, settings_for
 from ..core.request.api import system_names
 from ..qgis_io import map_tools, qsettings
-from ..qgis_io.geometry import WGS84, clip_to_map, crs_name, line_of, map_point, place_of, polygon_of
+from ..qgis_io.geometry import WGS84, clicked_place, clip_to_map, line_of, map_point, no_click_text, polygon_of
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock, ask_no, plain_tip
 from .flow_layout import FlowLayout
@@ -790,10 +790,9 @@ class SightDock(PluginDock):
 
     def _place(self, point: QgsPointXY) -> Optional[QgsPointXY]:
         """A click on the map as a place (WGS84); None (and why) off the earth the map shows."""
-        crs = self.canvas.mapSettings().destinationCrs()
-        p = place_of(crs, point)
+        p = clicked_place(self.canvas, point)
         if p is None:
-            self.status.setText(self.tr("地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs)))
+            self.status.setText(no_click_text(self.canvas))
         return p
 
     def set_point(self, lon: float, lat: float) -> None:
