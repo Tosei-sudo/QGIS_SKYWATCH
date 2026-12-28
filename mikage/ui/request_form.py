@@ -29,7 +29,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from qgis.core import QgsGeometry, QgsPointXY, QgsRectangle, QgsVectorLayer
+from qgis.core import QgsPointXY, QgsRectangle, QgsVectorLayer
 from qgis.gui import QgsMapToolEmitPoint, QgsMapToolExtent
 from qgis.PyQt.QtCore import QDate, QEvent, QObject, Qt, QTime, QTimer
 from qgis.PyQt.QtWidgets import (
@@ -52,7 +52,7 @@ from ..core.request.api import (
     ImagingRequest, clock_minutes, bbox_of, day_bounds, jst_day, level_of, priority_text, repeat_of, repeat_text, shape_text, square_rings,
 )
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import shape_of, shape_rings, to_wgs84
+from ..qgis_io.geometry import drawn_box, place_of, shape_of, shape_rings, to_wgs84
 from ..qgis_io.tasks import run_task
 from .catalog_overlay import DrawTool
 from .docks import ask_no, plain_label, plain_tip
@@ -841,15 +841,14 @@ class RequestForm(QDialog):
             if self.canvas.mapTool() is tool:
                 self.canvas.unsetMapTool(tool)
 
-    def _to_wgs(self):
-        return to_wgs84(self.canvas.mapSettings().destinationCrs())
-
     def _extent_drawn(self, extent: QgsRectangle) -> None:
         if extent.isEmpty():
             return
-        g = QgsGeometry.fromRect(extent)
-        g.transform(self._to_wgs())
-        box = g.boundingBox()
+        box = drawn_box(self.canvas.mapSettings().destinationCrs(), extent)
+        if box is None:
+            self.message.setText(self.tr("地図の範囲外の場所。地図の中で指定"))
+            return
+        self.message.setText("")
         self.set_box(box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())
 
     def set_box(self, w: float, s: float, e: float, n: float) -> None:
@@ -869,7 +868,11 @@ class RequestForm(QDialog):
         self._area_changed()
 
     def _point_clicked(self, point: QgsPointXY, _button=None) -> None:
-        p = self._to_wgs().transform(point)
+        p = place_of(self.canvas.mapSettings().destinationCrs(), point)
+        if p is None:
+            self.message.setText(self.tr("地図の範囲外の場所。地図の中で指定"))
+            return
+        self.message.setText("")
         self.rings = square_rings(p.x(), p.y(), self.size.value())
         self.shape_kind = "点"
         self.point_button.setChecked(False)
@@ -884,6 +887,7 @@ class RequestForm(QDialog):
         feature = next(layer.getSelectedFeatures())
         shape = shape_of(feature.geometry(), to_wgs84(layer.crs()))
         if shape is None:
+            self.message.setText(self.tr("選択した地物に範囲なし"))
             return
         if shape.polygons:
             self.rings = shape_rings(shape)

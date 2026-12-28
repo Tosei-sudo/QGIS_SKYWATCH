@@ -56,6 +56,7 @@ from .docks import PluginDock, ask_no, plain_label, plain_tip
 from .flow_layout import FlowLayout
 from .list_views import column_menus
 from .org_areas_panel import OrgAreasPanel
+from .table_fill import filling
 
 #: Whether the items are kept on the map (the person's choice; on until turned off).
 ON_MAP_KEY = "interestsOnMap"
@@ -361,19 +362,20 @@ class InterestsDock(PluginDock):
         self.shown = [i for i in book.items or [] if matches(i, self.search.text())]
         self.table.blockSignals(True)
         self.table.clearSelection()
-        self.table.setRowCount(len(self.shown))
-        for r, item in enumerate(self.shown):
-            for c, text in enumerate([item.name, KIND_LABELS[item.kind], item.color, item.note.replace("\n", " "), _local(item.updated_at)]):
-                cell = QTableWidgetItem(text)
-                if c == 2:
-                    colour = QColor(item.color)
-                    if colour.isValid():
-                        cell.setBackground(colour)
-                        light = 0.299 * colour.red() + 0.587 * colour.green() + 0.114 * colour.blue() >= 140
-                        cell.setForeground(QColor("#111111" if light else "#ffffff"))
-                if c == 3 and item.note:
-                    cell.setToolTip(plain_tip(item.note))
-                self.table.setItem(r, c, cell)
+        with filling(self.table):
+            self.table.setRowCount(len(self.shown))
+            for r, item in enumerate(self.shown):
+                for c, text in enumerate([item.name, KIND_LABELS[item.kind], item.color, item.note.replace("\n", " "), _local(item.updated_at)]):
+                    cell = QTableWidgetItem(text)
+                    if c == 2:
+                        colour = QColor(item.color)
+                        if colour.isValid():
+                            cell.setBackground(colour)
+                            light = 0.299 * colour.red() + 0.587 * colour.green() + 0.114 * colour.blue() >= 140
+                            cell.setForeground(QColor("#111111" if light else "#ffffff"))
+                    if c == 3 and item.note:
+                        cell.setToolTip(plain_tip(item.note))
+                    self.table.setItem(r, c, cell)
         selection = self.table.selectionModel()
         flags = selection.SelectionFlag.Select | selection.SelectionFlag.Rows
         for r, item in enumerate(self.shown):

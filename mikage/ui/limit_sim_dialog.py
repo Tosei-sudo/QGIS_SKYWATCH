@@ -37,6 +37,7 @@ from ..qgis_io import settings
 from ..qgis_io.network import get_bytes
 from ..qgis_io.tasks import Cancelled, error_text, run_task
 from .fit import fit_text
+from .table_fill import filling
 
 #: The columns of the systems' table.
 SYSTEM_COLUMNS = ("使う", "システム", "件数上限", "枚数上限", *(f"{c}枠" for c in CATEGORIES))
@@ -156,20 +157,21 @@ class LimitSimDialog(QDialog):
     def fill_systems(self) -> None:
         """The systems' table with the settings' values."""
         systems = self.context.config.request_exports
-        self.systems.setRowCount(len(systems))
-        for row, s in enumerate(systems):
-            ch = change_of(s)
-            use = QTableWidgetItem()
-            use.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
-            use.setCheckState(Qt.CheckState.Checked)
-            self.systems.setItem(row, 0, use)
-            name = QTableWidgetItem(s.label)
-            name.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            name.setData(Qt.ItemDataRole.UserRole, s.system)
-            self.systems.setItem(row, 1, name)
-            values = [ch.count, ch.scenes, *(ch.quota.get(c) for c in CATEGORIES)]
-            for col, v in enumerate(values, start=2):
-                self.systems.setItem(row, col, QTableWidgetItem("" if v is None else str(v)))
+        with filling(self.systems):
+            self.systems.setRowCount(len(systems))
+            for row, s in enumerate(systems):
+                ch = change_of(s)
+                use = QTableWidgetItem()
+                use.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+                use.setCheckState(Qt.CheckState.Checked)
+                self.systems.setItem(row, 0, use)
+                name = QTableWidgetItem(s.label)
+                name.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                name.setData(Qt.ItemDataRole.UserRole, s.system)
+                self.systems.setItem(row, 1, name)
+                values = [ch.count, ch.scenes, *(ch.quota.get(c) for c in CATEGORIES)]
+                for col, v in enumerate(values, start=2):
+                    self.systems.setItem(row, col, QTableWidgetItem("" if v is None else str(v)))
 
     def changes(self) -> dict:
         """What the systems' table says to try: system name → SystemChange."""
@@ -352,38 +354,41 @@ class LimitSimDialog(QDialog):
 
     def render(self) -> None:
         base, trial = self.base, self.trial
-        self.summary.setRowCount(len(SUMMARY))
-        for row, (label, get) in enumerate(SUMMARY):
-            b, t = get(base), get(trial)
-            cells = [self.tr(label), str(b), str(t), "" if t == b else f"{t - b:+d}"]
-            for col, text in enumerate(cells):
-                item = QTableWidgetItem(text)
-                if col == 3 and t != b:
-                    worse = (t < b) if label == "採用" else (t > b)
-                    item.setForeground(QBrush(QColor("#b91c1c" if worse else "#16a34a")))
-                self.summary.setItem(row, col, item)
+        with filling(self.summary):
+            self.summary.setRowCount(len(SUMMARY))
+            for row, (label, get) in enumerate(SUMMARY):
+                b, t = get(base), get(trial)
+                cells = [self.tr(label), str(b), str(t), "" if t == b else f"{t - b:+d}"]
+                for col, text in enumerate(cells):
+                    item = QTableWidgetItem(text)
+                    if col == 3 and t != b:
+                        worse = (t < b) if label == "採用" else (t > b)
+                        item.setForeground(QBrush(QColor("#b91c1c" if worse else "#16a34a")))
+                    self.summary.setItem(row, col, item)
         labels = {s.system: s.label for s in self.context.config.request_exports}
         limits = {s.system: s for s in trial.systems}
-        self.daily.setRowCount(len(trial.days))
-        for row, d in enumerate(trial.days):
-            used = []
-            for name, (n, scenes) in d.used.items():
-                s = limits.get(name)
-                count = f"{n}/{s.limit['count']}" if s and "count" in s.limit else str(n)
-                sc = f"{scenes}/{s.limit['scenes']}" if s and "scenes" in s.limit else str(scenes)
-                used.append(f"{labels.get(name, name)} {count} 件・{sc} 枚")
-            cells = [d.day.isoformat(), d.candidates, d.taken, d.merged, d.over, d.quota, d.use_time, d.outage, d.spilled, d.cloud, d.no_system, d.no_pass, d.raised,
-                     d.carried, d.lost, len(d.expired), "　".join(used)]
-            for col, v in enumerate(cells):
-                item = QTableWidgetItem(str(v))
-                if col == DAY_COLUMNS.index("期限切れ") and d.expired:
-                    item.setForeground(QBrush(QColor("#b91c1c")))
-                self.daily.setItem(row, col, item)
+        with filling(self.daily):
+            self.daily.setRowCount(len(trial.days))
+            for row, d in enumerate(trial.days):
+                used = []
+                for name, (n, scenes) in d.used.items():
+                    s = limits.get(name)
+                    count = f"{n}/{s.limit['count']}" if s and "count" in s.limit else str(n)
+                    sc = f"{scenes}/{s.limit['scenes']}" if s and "scenes" in s.limit else str(scenes)
+                    used.append(f"{labels.get(name, name)} {count} 件・{sc} 枚")
+                cells = [d.day.isoformat(), d.candidates, d.taken, d.merged, d.over, d.quota, d.use_time, d.outage, d.spilled, d.cloud, d.no_system, d.no_pass, d.raised,
+                         d.carried, d.lost, len(d.expired), "　".join(used)]
+                for col, v in enumerate(cells):
+                    item = QTableWidgetItem(str(v))
+                    if col == DAY_COLUMNS.index("期限切れ") and d.expired:
+                        item.setForeground(QBrush(QColor("#b91c1c")))
+                    self.daily.setItem(row, col, item)
         expired = trial.expired
-        self.expired.setRowCount(len(expired))
-        for row, e in enumerate(expired):
-            r = e.request
-            cells = [deadline_text(r), r.name or r.id, r.category, priority_text(r.priority), e.reason]
-            for col, text in enumerate(cells):
-                self.expired.setItem(row, col, QTableWidgetItem(text))
+        with filling(self.expired):
+            self.expired.setRowCount(len(expired))
+            for row, e in enumerate(expired):
+                r = e.request
+                cells = [deadline_text(r), r.name or r.id, r.category, priority_text(r.priority), e.reason]
+                for col, text in enumerate(cells):
+                    self.expired.setItem(row, col, QTableWidgetItem(text))
         self.tabs.setTabText(2, self.tr("期限切れ（{n}）").format(n=len(expired)))

@@ -36,6 +36,37 @@ def test_cells_spread_inside():
     assert len(cells_of([[sliver]])) > 0
 
 
+class _Counted(list):
+    """A ring that counts the points read from it."""
+    read = 0
+
+    def __iter__(self):
+        type(self).read += len(self)
+        return super().__iter__()
+
+    def __getitem__(self, i):
+        type(self).read += 1
+        return super().__getitem__(i)
+
+
+def test_cells_of_long_thin_bands_are_found_line_by_line():
+    # As the bands of 衛星パス: thin, slanted over tens of degrees, many corners (2026-12-28: 「計算」 froze QGIS for ten seconds).
+    def band(x0, corners=200):
+        side = [(x0 + 40 * k / corners, -60 + 120 * k / corners) for k in range(corners + 1)]
+        return _Counted([*side, *((x + 0.4, y) for x, y in reversed(side)), side[0]])
+
+    hole = [(20.0, 0.1), (20.3, 0.1), (20.3, 3.0), (20.0, 3.0), (20.0, 0.1)]
+    polygons = [[band(0), hole], [band(15)], [band(30)]]
+    _Counted.read = 0
+    cells = cells_of(polygons)
+    read = _Counted.read
+    lines, points = {y for _, y in cells}, {(x, y) for x in {x for x, _ in cells} for y in {y for _, y in cells}}
+    # The bands gone through a few times a line. Before: once and more for every point of the grid.
+    assert read < 5 * len(lines) * sum(len(rings[0]) for rings in polygons)
+    assert len(cells) >= CELLS / 4
+    assert set(cells) == {(x, y) for x, y in points if any(in_polygon(rings, x, y) for rings in polygons)}
+
+
 def test_target_of_shapes():
     point = target_of([Shape([(139.7, 35.7)])], "p")
     assert point.center == (139.7, 35.7) and point.points == [] and point.cells is None

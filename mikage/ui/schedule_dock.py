@@ -33,7 +33,7 @@ from datetime import date, timedelta
 from typing import Optional
 
 from qgis.core import (
-    QgsCategorizedSymbolRenderer, QgsFeature, QgsField, QgsFillSymbol, QgsGeometry, QgsProject, QgsRectangle, QgsRendererCategory,
+    QgsCategorizedSymbolRenderer, QgsFeature, QgsField, QgsFillSymbol, QgsProject, QgsRectangle, QgsRendererCategory,
     QgsSingleSymbolRenderer, QgsVectorLayer,
 )
 from qgis.gui import QgsMapToolExtent
@@ -62,7 +62,7 @@ from ..core.request.api import (
 from ..core.request.api import companions, shot_text, shot_tip
 from ..core.request.api import FOLLOW_REDO, redo_mark, redo_text
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import fit_map, multipolygon_of, polygon_of, shape_of, to_wgs84
+from ..qgis_io.geometry import drawn_box, fit_map, multipolygon_of, polygon_of, shape_of, to_wgs84
 from ..qgis_io.request_io import load_schema
 from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
@@ -1177,9 +1177,11 @@ class UnrequestedDialog(QDialog):
     def _extent_drawn(self, extent: QgsRectangle) -> None:
         if extent.isEmpty():
             return
-        g = QgsGeometry.fromRect(extent)
-        g.transform(to_wgs84(self.canvas.mapSettings().destinationCrs()))
-        b = g.boundingBox()
+        b = drawn_box(self.canvas.mapSettings().destinationCrs(), extent)
+        if b is None:
+            self.message.setText(self.tr("地図の範囲外の場所。地図の中で指定"))
+            return
+        self.message.setText("")
         self.set_rings([[[b.xMinimum(), b.yMinimum()], [b.xMaximum(), b.yMinimum()], [b.xMaximum(), b.yMaximum()],
                          [b.xMinimum(), b.yMaximum()], [b.xMinimum(), b.yMinimum()]]])
         self.box_button.setChecked(False)
@@ -1191,6 +1193,7 @@ class UnrequestedDialog(QDialog):
             return
         shape = shape_of(next(layer.getSelectedFeatures()).geometry(), to_wgs84(layer.crs()))
         if shape is None:
+            self.message.setText(self.tr("選択した地物に範囲なし"))
             return
         if shape.polygons:
             self.set_rings([[list(p) for p in ring] for ring in shape.polygons[0]])

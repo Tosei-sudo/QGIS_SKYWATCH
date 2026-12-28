@@ -63,6 +63,7 @@ from .docks import ask_no, plain_tip
 from .emphasis import emphasize
 from .fit import fit_text
 from .list_views import MenuToolButton
+from .table_fill import filling
 
 #: The names the tests and the help's pictures find the windows by.
 MANAGER_NAME, EDITOR_NAME = "MikageExerciseManager", "MikageExerciseEditor"
@@ -185,19 +186,20 @@ class ExerciseManager(QDialog):
         # By course (in the order the table first has them), then by their order in it.
         courses = {c: i for i, c in enumerate(dict.fromkeys(d.course for d in drafts))}
         self.drafts = sorted(drafts, key=lambda d: (courses[d.course], d.order, d.title))
-        self.table.setRowCount(len(self.drafts))
-        for r, d in enumerate(self.drafts):
-            cells = [d.course or self.tr("（コースなし）"), str(d.order), d.title or self.tr("（題名なし）"), d.type, d.mode,
-                     str(len(d.answers)), self.tr("公開") if d.active else self.tr("下書き")]
-            for c, text in enumerate(cells):
-                item = QTableWidgetItem(text)
-                if c == 4 and d.mode == EXAM:
-                    item.setForeground(Qt.GlobalColor.darkYellow)
-                if c == 6:
-                    item.setForeground(Qt.GlobalColor.darkGreen if d.active else Qt.GlobalColor.gray)
-                if c == 0:
-                    item.setData(Qt.ItemDataRole.UserRole, d.key)
-                self.table.setItem(r, c, item)
+        with filling(self.table):
+            self.table.setRowCount(len(self.drafts))
+            for r, d in enumerate(self.drafts):
+                cells = [d.course or self.tr("（コースなし）"), str(d.order), d.title or self.tr("（題名なし）"), d.type, d.mode,
+                         str(len(d.answers)), self.tr("公開") if d.active else self.tr("下書き")]
+                for c, text in enumerate(cells):
+                    item = QTableWidgetItem(text)
+                    if c == 4 and d.mode == EXAM:
+                        item.setForeground(Qt.GlobalColor.darkYellow)
+                    if c == 6:
+                        item.setForeground(Qt.GlobalColor.darkGreen if d.active else Qt.GlobalColor.gray)
+                    if c == 0:
+                        item.setData(Qt.ItemDataRole.UserRole, d.key)
+                    self.table.setItem(r, c, item)
         row = next((r for r, d in enumerate(self.drafts) if d.key == chosen), 0 if self.drafts else -1)
         if row >= 0:
             self.table.selectRow(row)

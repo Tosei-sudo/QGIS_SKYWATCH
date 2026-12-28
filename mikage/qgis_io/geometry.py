@@ -116,7 +116,24 @@ def place_of(crs: QgsCoordinateReferenceSystem, point: QgsPointXY) -> Optional[Q
         p = to_wgs84(crs).transform(point)
     except QgsCsException:
         return None
-    return p if math.isfinite(p.x()) and math.isfinite(p.y()) and abs(p.y()) <= 90 else None
+    return p if math.isfinite(p.x()) and math.isfinite(p.y()) and abs(p.x()) <= 180 and abs(p.y()) <= 90 else None
+
+
+def drawn_box(crs: QgsCoordinateReferenceSystem, extent: QgsRectangle) -> Optional[QgsRectangle]:
+    """
+    A rectangle drawn on a map in `crs` as a box in WGS84: the part of it on the earth, None when none of it is
+    (a map zoomed far out: its corners were infinite, or 「東経 250 度」, in what was saved).
+    """
+    drawn = QgsGeometry.fromRect(extent)
+    try:
+        drawn.transform(to_wgs84(crs))
+        box = drawn.boundingBox()
+    except QgsCsException:
+        box = None
+    if box is None or not _finite(box):
+        box = _sampled(to_wgs84(crs), extent)
+    box = box.intersect(QgsRectangle(-180, -90, 180, 90)) if box is not None else None
+    return box if box is not None and box.width() > 0 and box.height() > 0 else None
 
 
 def _sampled(transform: QgsCoordinateTransform, box: QgsRectangle) -> Optional[QgsRectangle]:
@@ -214,16 +231,19 @@ def crs_name(crs: QgsCoordinateReferenceSystem) -> str:
 
 
 def shape_of(geometry: QgsGeometry, transform: Optional[QgsCoordinateTransform]) -> Optional[Shape]:
-    """A feature's geometry as a Shape in WGS84 (curves made straight); None when empty."""
+    """A feature's geometry as a Shape in WGS84 (curves made straight); None when empty, or not on the earth in its CRS."""
     if geometry is None or geometry.isNull() or geometry.isEmpty():
         return None
     g = QgsGeometry(geometry)
     if QgsWkbTypes.isCurvedType(g.wkbType()):
         g.convertToStraightSegment()
     if transform is not None and transform.isValid() and not transform.isShortCircuited():
-        g.transform(transform)
+        try:
+            g.transform(transform)
+        except QgsCsException:
+            return None
     vertices = [(v.x(), v.y()) for v in g.vertices()]
-    if not vertices:
+    if not vertices or not all(math.isfinite(x) and math.isfinite(y) for x, y in vertices):
         return None
     polygons = []
     interior = None

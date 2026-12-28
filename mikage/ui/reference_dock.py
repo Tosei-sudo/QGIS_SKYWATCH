@@ -53,6 +53,7 @@ from .flow_layout import FlowLayout
 from .level_fields import LevelFields
 from .list_views import column_menus
 from .org_widgets import OrgField
+from .table_fill import filling
 from .ports import Ports
 
 if TYPE_CHECKING:
@@ -435,13 +436,14 @@ class ReferencePickDialog(QDialog):
     def render(self) -> None:
         text = self.search.text()
         self.shown = [x for x in self.dock.infos or [] if matches(x, text)]
-        self.table.setRowCount(len(self.shown))
-        for i, x in enumerate(self.shown):
-            for j, v in enumerate((local_text(x.time), x.title, source_text(x))):
-                item = QTableWidgetItem(v)
-                if j == 1 and x.summary:
-                    item.setToolTip(plain_tip(x.summary))
-                self.table.setItem(i, j, item)
+        with filling(self.table):
+            self.table.setRowCount(len(self.shown))
+            for i, x in enumerate(self.shown):
+                for j, v in enumerate((local_text(x.time), x.title, source_text(x))):
+                    item = QTableWidgetItem(v)
+                    if j == 1 and x.summary:
+                        item.setToolTip(plain_tip(x.summary))
+                    self.table.setItem(i, j, item)
         if self.dock.infos is None:
             self.status.setText(self.tr("参考情報を取得中…"))
         else:
@@ -804,18 +806,19 @@ class ReferenceDock(PluginDock):
         if self.focus is not None:
             self.focus_label.setText(self.tr("{w}: {n} 件").format(w=self.focus[0], n=len(self.focus[1])))
         self.table.blockSignals(True)
-        self.table.setRowCount(len(self.shown))
-        for i, x in enumerate(self.shown):
-            late = self.tr("（送信中）") if x.id in self.sending else ""
-            values = (local_text(x.time), x.title + late, source_text(x), x.reliability, self.area_name(x.area_id) or x.area_id)
-            for j, v in enumerate(values):
-                item = QTableWidgetItem(v)
-                if j == 1:
-                    item.setToolTip(plain_tip("\n".join(([self.tr("送信中（サーバーの返事待ち。そのまま操作を継続可能）")] if late else [])
-                                                        + detail_lines(x, self.area_name(x.area_id)))))
-                if late:
-                    item.setBackground(QBrush(QColor(SENDING_ROW)))
-                self.table.setItem(i, j, item)
+        with filling(self.table):
+            self.table.setRowCount(len(self.shown))
+            for i, x in enumerate(self.shown):
+                late = self.tr("（送信中）") if x.id in self.sending else ""
+                values = (local_text(x.time), x.title + late, source_text(x), x.reliability, self.area_name(x.area_id) or x.area_id)
+                for j, v in enumerate(values):
+                    item = QTableWidgetItem(v)
+                    if j == 1:
+                        item.setToolTip(plain_tip("\n".join(([self.tr("送信中（サーバーの返事待ち。そのまま操作を継続可能）")] if late else [])
+                                                            + detail_lines(x, self.area_name(x.area_id)))))
+                    if late:
+                        item.setBackground(QBrush(QColor(SENDING_ROW)))
+                    self.table.setItem(i, j, item)
         self.table.blockSignals(False)
         if chosen is not None:
             self.choose(chosen.id)

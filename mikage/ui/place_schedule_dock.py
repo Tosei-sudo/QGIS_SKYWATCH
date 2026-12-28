@@ -19,7 +19,7 @@ import time
 from datetime import timedelta
 from typing import Optional
 
-from qgis.core import NULL, QgsFeatureRequest, QgsGeometry, QgsMapLayerProxyModel, QgsPointXY, QgsRectangle, QgsVectorLayer, QgsWkbTypes
+from qgis.core import NULL, QgsCsException, QgsFeatureRequest, QgsGeometry, QgsMapLayerProxyModel, QgsPointXY, QgsRectangle, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsFieldComboBox, QgsMapLayerComboBox, QgsMapToolEmitPoint
 from qgis.PyQt.QtCore import QCoreApplication, Qt, QTimer
 from qgis.PyQt.QtWidgets import QCheckBox, QComboBox, QFrame, QLabel, QPushButton, QScrollArea
@@ -76,7 +76,10 @@ def place_of(geometry: QgsGeometry, transform, name: str, key: str) -> Optional[
     if QgsWkbTypes.isCurvedType(g.wkbType()):
         g.convertToStraightSegment()
     if transform is not None and transform.isValid() and not transform.isShortCircuited():
-        g.transform(transform)
+        try:
+            g.transform(transform)
+        except QgsCsException:
+            return None  # (not on the earth in its layer's CRS)
     kind = g.type()
     if kind == QgsWkbTypes.GeometryType.PolygonGeometry:
         parts = g.asMultiPolygon() if g.isMultipart() else [g.asPolygon()]
@@ -534,8 +537,10 @@ class PlaceScheduleDock(PluginDock):
 
     def _map_clicked(self, point: QgsPointXY, _button=None) -> None:
         p = clicked_place(self.canvas.mapSettings().destinationCrs(), point)
-        if p is not None:
-            self.add_point(p.x(), p.y())
+        if p is None:
+            self.status.setText(self.tr("地図の範囲外の場所。地図の中で指定"))
+            return
+        self.add_point(p.x(), p.y())
 
     # --- The lines ------------------------------------------------------------------------------
 
