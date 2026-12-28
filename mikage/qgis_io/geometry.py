@@ -120,6 +120,19 @@ def place_of(crs: QgsCoordinateReferenceSystem, point: QgsPointXY) -> Optional[Q
     return p if math.isfinite(p.x()) and math.isfinite(p.y()) and abs(p.x()) <= 180 and abs(p.y()) <= 90 else None
 
 
+def shows_nothing(canvas) -> bool:
+    """
+    Whether a map canvas shows nothing yet (a new project with no layer): its view has no extent and a pixel is a degree,
+    so a click at the top left was 「南緯 20 度・東経 138 度」 of a map that is blank.
+    """
+    return canvas.extent().isNull()
+
+
+def clicked_place(canvas, point: QgsPointXY) -> Optional[QgsPointXY]:
+    """A click on a map canvas as a place in WGS84; None (`no_click_text`) off the earth it shows, or when it shows nothing yet."""
+    return None if shows_nothing(canvas) else place_of(canvas.mapSettings().destinationCrs(), point)
+
+
 def drawn_box(crs: QgsCoordinateReferenceSystem, extent: QgsRectangle) -> Optional[QgsRectangle]:
     """
     A rectangle drawn on a map in `crs` as a box in WGS84: the part of it on the earth, None when none of it is
@@ -233,7 +246,16 @@ def crs_name(crs: QgsCoordinateReferenceSystem) -> str:
 
 def no_place_text(crs: QgsCoordinateReferenceSystem) -> str:
     """What is said of a click on a map in `crs` that is no place on the earth (place_of None)."""
+    if crs.isGeographic():  # (beyond 180° or 90° on a map zoomed far out: not its projection's doing)
+        return QCoreApplication.translate("MapPlace", "地図の範囲外の場所。地図の中で指定")
     return QCoreApplication.translate("MapPlace", "地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs))
+
+
+def no_click_text(canvas) -> str:
+    """What is said of a click on a map canvas that is no place (clicked_place None)."""
+    if shows_nothing(canvas):
+        return QCoreApplication.translate("MapPlace", "地図に表示中のものなし（画像かレイヤーを開くと指定可能）")
+    return no_place_text(canvas.mapSettings().destinationCrs())
 
 
 def shape_of(geometry: QgsGeometry, transform: Optional[QgsCoordinateTransform]) -> Optional[Shape]:

@@ -88,6 +88,7 @@ def plugin(tmp_path, monkeypatch, request):
                                       "URL": "esriFieldTypeString"}, "esriGeometryPolygon"))
 
     iface = FakeIface()
+    iface.canvas.setExtent(QgsRectangle(130, 30, 145, 40))  # (a click on a map that shows nothing is no place)
     p = small_plugin(iface, Plan, Requests, request=request)
     monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(fake))
     p.initGui()

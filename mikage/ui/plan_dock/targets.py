@@ -17,7 +17,7 @@ from ...core.plan.api import (
 from ...core.plan.api import shift_scene, track_place
 from ...core.plan.api import MAX_TARGETS, name_of, priority_of, target_of
 from ...qgis_io import map_tools
-from ...qgis_io.geometry import WGS84, place_of, shape_of, to_wgs84
+from ...qgis_io.geometry import WGS84, clicked_place, no_click_text, shape_of, to_wgs84
 from .common import _plain
 
 
@@ -268,16 +268,16 @@ class TargetsPart:
             map_tools.give_back(self.canvas, self.map_tool)
 
     def _map_clicked(self, point: QgsPointXY, _button=None) -> None:
-        p = place_of(self.canvas.mapSettings().destinationCrs(), point)
+        p = clicked_place(self.canvas, point)
         if p is None:
-            self.status.setText(self.out_of_map())
+            self.status.setText(no_click_text(self.canvas))
             return
         self.set_point(p.x(), p.y())
-        self.pick.setChecked(False)
 
     def set_point(self, lon: float, lat: float) -> None:
         """Makes a point (WGS84) the target."""
         self.clicked = (lon, lat)
+        self.pick.setChecked(False)
         index = self.target.findData("click")
         if index >= 0 and self.target.currentIndex() != index:
             self.target.setCurrentIndex(index)

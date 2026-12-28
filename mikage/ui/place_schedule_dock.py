@@ -34,8 +34,7 @@ from ..core.request.api import (
 from ..core.request.api import (
     AWAITING, DECLINED, HELD_BACK, PLANNED, UNREQUESTED, RequestStoreConfig, shot_days_where,
 )
-from ..qgis_io.geometry import centre_map, fit_map, rings_geometry, to_wgs84, view_box
-from ..qgis_io.geometry import place_of as clicked_place
+from ..qgis_io.geometry import centre_map, clicked_place, fit_map, no_click_text, rings_geometry, to_wgs84, view_box
 from ..qgis_io.tasks import run_task
 from ..qgis_io import map_tools
 from ..qgis_io import qsettings
@@ -536,9 +535,9 @@ class PlaceScheduleDock(PluginDock):
             map_tools.give_back(self.canvas, self.point_tool)
 
     def _map_clicked(self, point: QgsPointXY, _button=None) -> None:
-        p = clicked_place(self.canvas.mapSettings().destinationCrs(), point)
+        p = clicked_place(self.canvas, point)
         if p is None:
-            self.status.setText(self.tr("地図の範囲外の場所。地図の中で指定"))
+            self.status.setText(no_click_text(self.canvas))
             return
         self.add_point(p.x(), p.y())
 

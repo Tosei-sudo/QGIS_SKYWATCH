@@ -35,7 +35,7 @@ from .processing_provider.provider import SatObsProvider
 from .qgis_io import cog_io, crash_log, local_copy_io, map_tools, network, overview_repair, overviews_io, tasks
 from .qgis_io.closing import delete_later
 from .qgis_io.context import PluginContext
-from .qgis_io.geometry import to_wgs84
+from .qgis_io.geometry import clicked_place, no_click_text
 from .qgis_io.preload import LOG_TAG, Preloader
 from .qgis_io.roles_io import RoleKeeper
 from .qgis_io.users_io import load_person, recorder_keeper_of, team_keeper_of
@@ -695,7 +695,10 @@ class MikagePlugin:
             def at_point(_on=False, run=entries[text], text=text) -> None:
                 if self.feature_use is not None:
                     self.feature_use.used(tr(text), "MAP_MENU")
-                p = to_wgs84(canvas.mapSettings().destinationCrs()).transform(point)
+                p = clicked_place(canvas, point)
+                if p is None:
+                    self.iface.messageBar().pushWarning(tr(text), no_click_text(canvas))
+                    return
                 run(p.x(), p.y())
 
             action.triggered.connect(at_point)

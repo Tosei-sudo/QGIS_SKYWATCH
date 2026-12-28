@@ -251,6 +251,38 @@ def test_a_point_picked_stays_the_target_when_a_layer_is_added(plugin):
     assert one.center == (139.7, 35.68)
 
 
+def test_a_point_is_asked_for_on_the_map_and_never_taken_from_a_blank_one(plugin):
+    """
+    2026-12-28: 「計算」 said 「地図をクリックして地点を指定」, and a click only panned the map (「地図で指定」 out of sight in a narrow
+    dock); on a new project a click at the top left was 「南緯 20 度・東経 138 度」.
+    """
+    from qgis.core import QgsPointXY, QgsRectangle
+    from qgis.gui import QgsMapMouseEvent
+    from qgis.PyQt.QtCore import QEvent, QPoint, Qt
+    from qgis.PyQt.QtWidgets import QMenu
+
+    p, iface, tmp = plugin
+    dock, canvas = p.api.imaging_plan, iface.canvas
+    dock.show()
+    assert wait_for(lambda: dock.loading_task is None)
+    dock.run()
+    assert dock.status.text() == "地図をクリックして地点を指定"
+    assert dock.pick.isChecked() and canvas.mapTool() is dock.map_tool
+    nothing = "地図に表示中のものなし（画像かレイヤーを開くと指定可能）"
+    assert canvas.extent().isNull()
+    dock.map_tool.canvasClicked.emit(QgsPointXY(138, -20), Qt.MouseButton.LeftButton)
+    assert dock.status.text() == nothing and dock.clicked is None and dock.pick.isChecked()
+    # The map's right-click menu too.
+    menu = QMenu()
+    canvas.contextMenuAboutToShow.emit(menu, QgsMapMouseEvent(canvas, QEvent.Type.MouseButtonPress, QPoint(138, 20), Qt.MouseButton.RightButton))
+    next(a for a in menu.actions() if a.text() == "ここを撮像計画").trigger()
+    assert dock.clicked is None and nothing in [i.text() for i in iface.messageBar().items()]
+    canvas.setExtent(QgsRectangle(130, 30, 145, 40))
+    dock.map_tool.canvasClicked.emit(QgsPointXY(139.7, 35.68), Qt.MouseButton.LeftButton)
+    assert dock.clicked == (139.7, 35.68) and not dock.pick.isChecked()
+    assert dock.status.text().startswith("地点 35.68, 139.7 を対象に設定")
+
+
 def test_plans_a_point_from_the_maps_right_click_menu(plugin):
     from qgis.core import QgsCoordinateReferenceSystem, QgsRectangle
     from qgis.gui import QgsMapMouseEvent

@@ -62,7 +62,7 @@ from ..core.request.api import (
 from ..core.request.api import companions, shot_text, shot_tip
 from ..core.request.api import FOLLOW_REDO, redo_mark, redo_text
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import drawn_box, fit_map, multipolygon_of, polygon_of, shape_of, to_wgs84
+from ..qgis_io.geometry import drawn_box, fit_map, multipolygon_of, no_click_text, polygon_of, shape_of, shows_nothing, to_wgs84
 from ..qgis_io.request_io import load_schema
 from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
@@ -1178,9 +1178,9 @@ class UnrequestedDialog(QDialog):
     def _extent_drawn(self, extent: QgsRectangle) -> None:
         if extent.isEmpty():
             return
-        b = drawn_box(self.canvas.mapSettings().destinationCrs(), extent)
+        b = None if shows_nothing(self.canvas) else drawn_box(self.canvas.mapSettings().destinationCrs(), extent)
         if b is None:
-            self.message.setText(self.tr("地図の範囲外の場所。地図の中で指定"))
+            self.message.setText(no_click_text(self.canvas))
             return
         self.message.setText("")
         self.set_rings([[[b.xMinimum(), b.yMinimum()], [b.xMaximum(), b.yMinimum()], [b.xMaximum(), b.yMaximum()],
