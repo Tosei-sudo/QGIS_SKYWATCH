@@ -3610,6 +3610,15 @@ const SPEC = [
         ], { help: "外部のカタログの機密の値を、「機密区分の表示」（classification）の区分と情報の種類に読み替える" }),
         S("angleKind", "角度の種類", [["offNadir", "オフナディア角"], ["incidence", "入射角"], ["elevation", "仰角"]]),
         N("orbitHeight", "軌道高度（km）", { above: 0, ph: "600" }),
+        ROWS("azimuthRules", "方位角の調整（azimuthRules）", [T("field", "カタログの属性名", { attr: true, ph: "SENSOR", w: 120, help: "書かなければ fields の sensor（センサー）" }),
+          T("match", "カタログの値", { orNum: true, req: true, ph: "WV03*", w: 120, help: "丸ごと同じか、* を使った前方一致（WV*）・部分一致（*SPOT*）。* だけならすべての画像。全角・半角と大文字・小文字は区別しない" }),
+          B("use", "方位角を使う（use）", { help: "false: カタログの方位角を使わず、クイック幾何補正で入力した方角、画像のメタデータの順に探す。true: そのまま使う（下の行の例外にする）" }),
+          N("add", "足す角度（add）", { ph: "180", help: "カタログの方位角に足す度数。180°逆なら 180。負の数も可" })],
+          { check: (r, a, p) => {
+              if (r.use === undefined && r.add === undefined) p.push(`${a}: use（false: 使わない）か add（足す角度）が必要`);
+              if (r.use === false && r.add !== undefined) p.push(`${a}: use: false（使わない）と add（足す角度）はどちらか一方だけ`);
+            },
+            help: "カタログの方位角（地上から見た衛星の方位）が正しくない画像の手当て。上の行から順に見て、最初に当たった行を使う。地図の向き・一覧・検索条件・類似画像の検索・新着画像に効く。元のカタログは変えない" }),
         ROWS("imagePatterns", "フォルダのレコードの画像（imagePatterns）", [T("sensor", "センサー", { req: true, ph: "*（ほかのセンサー）" }),
           LINES("patterns", "ファイル名の正規表現（1 行に 1 つ）", { regex: true, req: true, ph: "_PAN\\.tif$" })],
           { keyed: "sensor", valueKey: "patterns", anyKey: "*", help: "フォルダの中で開く画像。センサーごとの正規表現（* はほかのセンサー）。上の行から順に当てる" }),
@@ -3634,6 +3643,12 @@ const SPEC = [
       ], { check: (it, at, p) => { if (it.group && !(it.fields && it.fields.id)) p.push(`${at}: group は fields.id（画像 ID）が必要`);
            checkZoneUrl(it, at, p);
            checkWords(it, at, p);
+           const turned = Array.isArray(it.azimuthRules) ? it.azimuthRules.filter(isObj) : [];
+           if (turned.length && !(it.fields && it.fields.azimuth)) p.push(`${at}: azimuthRules は fields.azimuth（方位角）が必要`);
+           turned.forEach((r, i) => {
+             const all = typeof r.match === "string" && r.match.normalize("NFKC").trim() === "*";
+             if (!r.field && !all && !(it.fields && it.fields.sensor)) p.push(`${at}: azimuthRules の ${i + 1} 行目は属性名（field）か fields.sensor が必要`);
+           });
            const rules = isObj(it.securityLevel) && Array.isArray(it.securityLevel.rules) ? it.securityLevel.rules.filter(isObj) : [];
            rules.forEach((r, i) => {
              if (!r.field && !(it.fields && it.fields.securityLevel)) p.push(`${at}: securityLevel.rules の ${i + 1} 行目は属性名（field）か fields.securityLevel が必要`);

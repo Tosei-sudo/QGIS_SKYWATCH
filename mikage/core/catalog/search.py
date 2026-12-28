@@ -22,6 +22,7 @@ from ..esri import EsriClient, EsriError, UnreachableError
 from ..plan.api import natural_key
 from ..time_query import text_sample
 from ..util import js_string, time_of
+from .azimuth import corrected
 from .config import CatalogConfig
 from .query import CatalogSearch, FieldTypes, time_text, timed_text_fields, where_of
 
@@ -65,6 +66,8 @@ class CatalogRecord:
     #: 機密区分 (classification.join: a level's name or code and its kinds of information), as its catalog says it (`CatalogConfig.words`);
     #: '' none: the table's (core/classification.of_image).
     level: str = ""
+    #: What the settings file did with the catalog's 方位角 (`azimuthRules`, azimuth.py): `azimuth` is what came of it; '' : as it is.
+    azimuth_note: str = ""
 
     def feature(self) -> dict[str, Any]:
         """The record as an Esri feature (for keeping in a notice or on a layer)."""
@@ -97,6 +100,7 @@ def record_of(feature: dict[str, Any], catalog: CatalogConfig, object_id_field: 
         image_id = oid
     sensor = get("sensor")
     sources = [source_of(a.get(n)) for n in fields.get("source") or []]
+    azimuth, azimuth_note = corrected(catalog.azimuth_rules, _degrees(get("azimuth")), a.get)
     return CatalogRecord(
         attributes=a,
         geometry=feature.get("geometry"),
@@ -106,10 +110,11 @@ def record_of(feature: dict[str, Any], catalog: CatalogConfig, object_id_field: 
         system_registered=get("systemRegistered"),
         sensor="" if sensor is None else js_string(sensor),
         angle=_degrees(get("angle")),
-        azimuth=_degrees(get("azimuth")),
+        azimuth=azimuth,
         source=next((s for s in sources if s is not None), None),
         object_id=oid,
         level=catalog.words.value_of(lambda name: js_string(a[name]) if a.get(name) is not None else ""),
+        azimuth_note=azimuth_note,
     )
 
 
@@ -442,8 +447,9 @@ def catalog_info(record: CatalogRecord, catalog: CatalogConfig) -> list[tuple[st
         rows.append((catalog.label_of("sensor"), record.sensor))
     if f.get("angle") and record.angle is not None:
         rows.append((catalog.label_of("angle"), f"{js_string(record.angle)}°"))
-    if f.get("azimuth") and record.azimuth is not None:
-        rows.append((catalog.label_of("azimuth"), f"{js_string(record.azimuth)}°"))
+    if f.get("azimuth") and (record.azimuth is not None or record.azimuth_note):
+        value = "なし" if record.azimuth is None else f"{js_string(record.azimuth)}°"
+        rows.append((catalog.label_of("azimuth"), value + (f"（{record.azimuth_note}）" if record.azimuth_note else "")))
     if record.level:
         rows.append((catalog.label_of("securityLevel"), classification.label(record.level)))
     for c in catalog.columns:

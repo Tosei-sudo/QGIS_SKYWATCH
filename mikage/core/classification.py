@@ -61,12 +61,11 @@ from __future__ import annotations
 
 import os
 import re
-import unicodedata
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, TypeVar
 
 from .setting import setting
-from .util import is_name, is_record
+from .util import folded as _key, is_name, is_record, wildcard
 from .view_tables import VIEWS, view_of
 
 #: A level's colour when the settings file gives none (white text is read on it).
@@ -85,11 +84,6 @@ _NOT_IN_LEVEL = re.compile(r"/{2,}")
 _NOT_IN_CATEGORY = re.compile(r"/{2,}|[,、;]")
 #: Between the kinds of information a person reads, by the words (`Marking.said`).
 _BETWEEN = {"en": ", ", "code": ","}
-
-
-def _key(text: Any) -> str:
-    """A level's name compared: width, case and spaces around do not matter (機密性２ = 機密性2)."""
-    return unicodedata.normalize("NFKC", "" if text is None else str(text)).strip().casefold()
 
 
 def _text(value: Any) -> str:
@@ -366,7 +360,7 @@ class Rule:
     _pattern: Any = field(init=False, repr=False, compare=False, default=None)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "_pattern", re.compile(".*".join(re.escape(p) for p in _key(self.match).split("*")), re.DOTALL))
+        object.__setattr__(self, "_pattern", wildcard(self.match))
 
     def meets(self, value: str) -> bool:
         return self._pattern.fullmatch(_key(value)) is not None
