@@ -212,6 +212,10 @@ def test_a_building_drawn_drawn_again_and_deleted(plugin):
     before = len(rows(fake, 2))
     dock.create()
     assert dock.draw_tool is not None
+    # The map moved meanwhile (the buildings in view read again): the line goes on saying how to draw.
+    dock.reload()
+    idle(dock)
+    assert dock.status.text().startswith("地図で外形を描く")
     corners = [sample._sight_at(x, y) for x, y in ((80, 40), (80, 60), (110, 60), (110, 40))]
     dock.draw_tool._drawn([list(c) for c in corners])
     form = dock._form

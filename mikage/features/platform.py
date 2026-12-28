@@ -54,6 +54,8 @@ class Platform(Feature):
         #: 機密区分の表示: the band on the map and the status bar's mark.
         self.level_marks: Optional[ScreenMarks] = None
         self.level_images: Optional[OpenImages] = None
+        #: 「設定ファイル: 問題 n 件」 on the message bar.
+        self._problems_note = None
         #: 「地図が未表示…」 on the message bar.
         self._hidden_note = None
 
@@ -143,13 +145,15 @@ class Platform(Feature):
         if c is None or c.loading:
             return
         key = (c.source, tuple(c.problems))
-        if not c.problems:
-            self._problems_shown = None
+        if c.problems and key == self._problems_shown:
             return
-        if key == self._problems_shown:
-            return
-        self._problems_shown = key
         bar = self.iface.messageBar()
+        if self._problems_note is not None:  # (of the file read before: the one read now has others, or none)
+            take_off(bar, self._problems_note)
+            self._problems_note = None
+        self._problems_shown = key if c.problems else None
+        if not c.problems:
+            return
         # The エラーコード: the first problem's own (a file that cannot be read, E702; one not fetched, E1xx), else E701.
         code = errors.code_of(c.problems[0]) or "E701"
         item = bar.createMessage(tr("設定ファイル"), errors.tagged(tr("問題 {n} 件（一覧はメニュー「設定…」）").format(n=len(c.problems)), code))
@@ -158,6 +162,7 @@ class Platform(Feature):
         item.layout().addWidget(button)
         item.setToolTip(plain_tip("\n".join(c.problems)))
         push_message(bar, item, Qgis.MessageLevel.Warning, 0)
+        self._problems_note = item
 
     def _column_drag_changed(self) -> None:
         if self.context is not None:
