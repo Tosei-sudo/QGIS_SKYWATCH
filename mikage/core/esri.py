@@ -407,6 +407,12 @@ class EsriClient:
                 # The last page went past the limit (a page larger than what was left).
                 raise too_many()
             return out[:limit]
+        return self._pages_by_ids(url, params, extra, size, limit, cut, token, cancelled, too_many)
+
+    def _pages_by_ids(self, url: str, params: dict[str, str], extra: Optional[dict[str, str]], size: int, limit: int, cut: bool,
+                      token: Optional[str], cancelled: Optional[Callable[[], bool]], too_many) -> list[dict[str, Any]]:
+        """A layer that does not page: the object ids first, then the features by them."""
+        out: list[dict[str, Any]] = []
         ids_json = self.ask(f"{url}/query", {"where": params["where"], "returnIdsOnly": "true", **(extra or {})}, token)
         ids = sorted(i for i in ids_json.get("objectIds") or [] if is_number(i))
         if len(ids) > limit:

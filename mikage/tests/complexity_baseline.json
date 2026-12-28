@@ -39,7 +39,6 @@
   "core.data_chat:schema_of": 46,
   "core.enhance.process:process": 36,
   "core.enhance.rules:image_rule_of": 33,
-  "core.esri:EsriClient.query_all": 36,
   "core.geocode:parse_features": 35,
   "core.gp:GpClient._run_esri": 34,
   "core.gp:GpClient._run_ogc": 34,
