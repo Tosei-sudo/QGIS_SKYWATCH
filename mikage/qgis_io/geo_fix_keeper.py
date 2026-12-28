@@ -316,12 +316,20 @@ class FixKeeper(QObject):
 
     def layers_added(self, layers) -> None:
         """Images opened: those with a kept correction get it (read first; the DEM in a task)."""
-        from .shift_io import can_shift
+        from .shift_io import SOURCE, can_shift, get_shift, set_shift
 
         rasters = [layer for layer in layers if isinstance(layer, QgsRasterLayer) and layer.providerType() == "gdal"]
-        # A project's corrected layer whose VRT went (the profile cleaned, another PC): its file again, then corrected again.
+        # A project's layer moved or corrected whose VRT went (the profile cleaned, another PC): moved again; its file
+        # again, then corrected again.
         for layer in rasters:
-            if geo_fix_io.is_fixed(layer) and not os.path.exists(layer.source().split("|")[0]):
+            if os.path.exists(layer.source().split("|")[0]):
+                continue
+            if layer.customProperty(SOURCE) and not geo_fix_io.is_fixed(layer):
+                try:
+                    set_shift(layer, *get_shift(layer))
+                except Exception:  # noqa: BLE001 (the file gone too: the layer stays as it is)
+                    pass
+            elif geo_fix_io.is_fixed(layer):
                 fix = geo_fix_io.fix_of(layer)
                 try:
                     geo_fix_io.remove(layer)

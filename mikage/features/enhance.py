@@ -9,6 +9,7 @@ from __future__ import annotations
 from qgis.core import QgsMapLayerType, QgsProject
 from qgis.PyQt.QtCore import QTimer
 
+from ..qgis_io import shift_io
 from ..qgis_io.geo_fix_keeper import FixKeeper
 from ..qgis_io.map_view_io import typed_toward
 from ..qgis_io.quick_pan import QuickPanKeeper
@@ -65,6 +66,7 @@ class Enhance(Feature):
         self._geo_fix_added = lambda layers: QTimer.singleShot(0, lambda: keeper.layers_added(
             [layer for layer in layers if not _deleted(layer)]))
         QgsProject.instance().layersAdded.connect(self._geo_fix_added)
+        QgsProject.instance().projectSaved.connect(shift_io.project_saved)
 
     def dock_specs(self) -> dict:
         iface, context, settings, window = self.iface, self.context, self.host.open_settings, self.window()
@@ -136,10 +138,11 @@ class Enhance(Feature):
         close(self.host.geo_fix)
         self.host.geo_fix = None
         if self.host.geo_fix_keeper is not None:
-            try:
-                QgsProject.instance().layersAdded.disconnect(self._geo_fix_added)
-            except (TypeError, RuntimeError, AttributeError):
-                pass
+            for signal, slot in ((QgsProject.instance().layersAdded, self._geo_fix_added), (QgsProject.instance().projectSaved, shift_io.project_saved)):
+                try:
+                    signal.disconnect(slot)
+                except (TypeError, RuntimeError, AttributeError):
+                    pass
             self.host.geo_fix_keeper.unload()
             self.host.geo_fix_keeper = None
         close(self.host.quick_pan)

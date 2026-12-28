@@ -21,7 +21,7 @@ from qgis.PyQt.QtGui import QKeyEvent, QMouseEvent  # noqa: E402
 
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.qgis_io import shift_io  # noqa: E402
-from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.enhance import Enhance  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.ui.shift import format_shift  # noqa: E402
@@ -55,6 +55,43 @@ def test_set_shift_points_the_layer_at_a_moved_vrt_and_back(tmp_path):
     shift_io.set_shift(layer, 0, 0, folder=str(tmp_path))
     assert layer.source() == path and shift_io.get_shift(layer) == (0, 0) and layer.customProperty(shift_io.SOURCE) is None
     assert format_shift(12, -3.46) == "ずらし量: 東 +12.0 m、北 −3.5 m"
+
+
+def test_moving_a_layer_again_keeps_the_vrt_a_copy_or_a_saved_project_reads(plugin, tmp_path):
+    # 2026-12-28: moved, saved, moved again and closed without saving: the project's image was gone. So was a copy's.
+    p, iface, layer = plugin
+    project = QgsProject.instance()
+    shift_io.set_shift(layer, 30, 0)
+    first, copy = layer.source(), layer.clone()
+    project.addMapLayers([copy])
+    shift_io.set_shift(layer, 10, 0)
+    assert os.path.exists(first) and copy.source() == first
+    # The last layer to leave it takes it away.
+    second = layer.source()
+    shift_io.set_shift(copy, 0, 0)
+    assert not os.path.exists(first)
+    project.removeMapLayer(copy.id())
+    assert project.write(str(tmp_path / "work.qgz"))
+    shift_io.set_shift(layer, 20, 0)
+    third = layer.source()
+    shift_io.set_shift(layer, 0, 0)
+    assert os.path.exists(second) and not os.path.exists(third)
+    project.setFileName("")
+
+
+def test_a_project_whose_moved_image_lost_its_vrt_moves_it_again(plugin):
+    p, iface, layer = plugin
+    shift_io.set_shift(layer, 30, 0)
+    source, kept = layer.source(), {key: layer.customProperty(key) for key in (shift_io.SOURCE, shift_io.SHIFT)}
+    QgsProject.instance().removeMapLayer(layer.id())
+    os.remove(source)
+    lost = QgsRasterLayer(source, "lost")
+    for key, value in kept.items():
+        lost.setCustomProperty(key, value)
+    assert not lost.isValid()
+    QgsProject.instance().addMapLayers([lost])
+    assert wait_for(lambda: lost.isValid())
+    assert shift_io.get_shift(lost) == (30, 0) and lost.extent().xMinimum() == 500030 and os.path.exists(lost.source())
 
 
 @pytest.fixture
