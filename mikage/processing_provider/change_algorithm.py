@@ -200,11 +200,42 @@ class ChangeAlgorithm(QgsProcessingAlgorithm):
         return {}
 
 
-def default_inputs(layers: list, time_of) -> dict:
-    """The dialog's first choice, as the viewer's: the two earliest images when every one has a time, else the lowest two in the list."""
+def _first_pair(ordered: list, kind_of) -> tuple:
+    """
+    The first two images of one kind of sensor (an optical one against a radar's shows no change on the ground; the dialog
+    began with such a pair: tsudo 2026-12-28), else the first two of which no kind is known, else the first two not known to
+    differ, else the first two.
+    """
+    seen: list = []
+    for layer in ordered:
+        kind = kind_of(layer)
+        if kind is not None:
+            same = next((other for other, k in seen if k == kind), None)
+            if same is not None:
+                return same, layer
+        seen.append((layer, kind))
+    unknown = [layer for layer, kind in seen if kind is None]
+    if len(unknown) >= 2:
+        return unknown[0], unknown[1]
+    if unknown:
+        other = next(layer for layer in ordered if layer is not unknown[0])
+        return tuple(sorted((unknown[0], other), key=ordered.index))
+    return ordered[0], ordered[1]
+
+
+def comparable(layers: list) -> list:
+    """The images the dialog can compare (files GDAL opens)."""
+    return [l for l in layers if isinstance(l, QgsRasterLayer) and file_of(l)]
+
+
+def default_inputs(layers: list, time_of, kind_of=lambda _layer: None) -> dict:
+    """
+    The dialog's first choice, as the viewer's: the two earliest images when every one has a time, else the lowest two in the
+    list; of one kind of sensor (`kind_of`: 光学, SAR …, None not known) when two are.
+    """
     from qgis.core import QgsProject
 
-    files = [l for l in layers if isinstance(l, QgsRasterLayer) and file_of(l)]
+    files = comparable(layers)
     if len(files) < 2:
         return {}
     order = QgsProject.instance().layerTreeRoot().layerOrder()
@@ -212,5 +243,6 @@ def default_inputs(layers: list, time_of) -> dict:
     times = [time_of(l) for l in files]
     if all(t is not None for t in times):
         rank = {l.id(): t for l, t in zip(files, times)}
-    first, second = sorted(files, key=lambda l: rank[l.id()])[:2]
+    ordered = sorted(files, key=lambda l: rank[l.id()])
+    first, second = _first_pair(ordered, kind_of) if len(ordered) > 2 else ordered
     return {ChangeAlgorithm.BEFORE: first.id(), ChangeAlgorithm.AFTER: second.id()}

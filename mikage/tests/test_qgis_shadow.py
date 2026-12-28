@@ -15,6 +15,8 @@ APP = start_app()
 from osgeo import gdal, osr  # noqa: E402
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle, QgsSettings  # noqa: E402
 
+from qgis.gui import QgsMapToolPan  # noqa: E402
+
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
 from mikage.features.enhance import Enhance  # noqa: E402
@@ -86,6 +88,23 @@ def add(iface, path):
     iface.canvas.setExtent(to_map.transformBoundingBox(QgsRectangle(139.69, 35.69, 139.70, 35.70)))
     iface.canvas.refresh()
     return layer, to_map
+
+
+def test_the_button_says_that_clicks_measure(plugin):
+    """tsudo 2026-12-28 (ありえない操作の検証): 「計測」 was on as the dock opened, and pressing it to start turned it off."""
+    p, iface = plugin
+    dock = p.api.shadow_height
+    button = dock.measure_button
+    assert button.text() == "計測" and not button.isChecked()
+    dock.toggleViewAction().trigger()
+    assert iface.canvas.mapTool() is dock.tool and button.text() == "計測中" and "押すと終わる" in button.toolTip()
+    # Another tool taken (its signal is held back then): 「計測」 again; pressed, on again; pressed once more, off.
+    iface.canvas.setMapTool(QgsMapToolPan(iface.canvas))
+    assert not button.isChecked() and button.text() == "計測"
+    button.click()
+    assert iface.canvas.mapTool() is dock.tool and button.text() == "計測中"
+    button.click()
+    assert iface.canvas.mapTool() is not dock.tool and button.text() == "計測"
 
 
 def test_the_sun_from_the_metadata_snaps_the_tip_and_gives_the_height(plugin, tmp_path):

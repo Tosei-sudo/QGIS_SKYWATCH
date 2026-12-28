@@ -115,6 +115,97 @@ def test_the_algorithm_makes_the_image_and_the_outlines(tmp_path):
         QgsProject.instance().removeAllMapLayers()
 
 
+def test_the_first_pair_is_of_one_kind_of_sensor(tmp_path):
+    """tsudo 2026-12-28 (ありえない操作の検証): the dialog began with an optical image and a radar's."""
+    from mikage.processing_provider.change_algorithm import default_inputs
+
+    path, _ = pair(tmp_path)
+    layers = [QgsRasterLayer(path, name) for name in "abcd"]
+    order = {layer.id(): i for i, layer in enumerate(layers)}
+
+    def first(*kinds):
+        given = {layer.id(): kind for layer, kind in zip(layers, kinds)}
+        found = default_inputs(layers[len(kinds) - 1::-1], lambda layer: order[layer.id()], lambda layer: given[layer.id()])
+        return [order[found[key]] for key in ("BEFORE", "AFTER")]
+
+    assert first("光学", "光学", "SAR") == [0, 1]
+    assert first("光学", "SAR", "光学", "SAR") == [0, 2]
+    assert first("光学", "SAR", "SAR", "光学") == [1, 2]
+    assert first(None, "光学", "SAR", "光学") == [1, 3]
+    # None of one kind: two nothing is known of, else one that may be.
+    assert first("SAR", None, None) == [1, 2]
+    assert first("SAR", "光学", None) == [0, 2]
+    assert first(None, "SAR", "光学") == [0, 1]
+    assert first("SAR", "光学", "IR") == [0, 1] and first("SAR", "光学") == [0, 1]
+
+
+def test_the_menu_reads_the_satellites_kinds_first(tmp_path, monkeypatch):
+    """The dialog's first pair by the satellite catalog's kinds; opened all the same when it cannot be read or is slow."""
+    import json
+    import sys
+    import types
+
+    from qgis.core import QgsSettings
+
+    from mikage.core.esri import EsriClient
+    from mikage.core.obs.api import forget_satellite_rows
+    from mikage.features import analysis
+    from mikage.qgis_io import settings
+    from mikage.qgis_io.context import PluginContext
+    from mikage.qgis_io.obs_images import set_typed_satellite
+    from mikage.tests.feature_harness import small_plugin
+    from mikage.tests.fake_esri import FakeEsri, FakeLayer
+    from mikage.tests.qgis_fakes import FakeIface, wait_for
+
+    sats = "https://example.com/arcgis/rest/services/Satellites/FeatureServer/0"
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"satelliteCatalogs": [{"label": "衛星", "url": sats, "fields": {
+        "name": "SAT_NAME", "tle": "TLE", "kind": "KIND"}}]}, ensure_ascii=False), encoding="utf-8")
+    QgsSettings().remove("mikage")
+    settings.set_config_source(str(path))
+    fake = FakeEsri()
+    table = fake.add_layer(sats, FakeLayer({"OBJECTID": "esriFieldTypeOID", "SAT_NAME": "esriFieldTypeString", "TLE": "esriFieldTypeString",
+                                            "KIND": "esriFieldTypeString"}))
+    table.add({"SAT_NAME": "OPTX", "TLE": "", "KIND": "光学"})
+    table.add({"SAT_NAME": "RADX", "TLE": "", "KIND": "SAR"})
+    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(fake))
+    opened = []
+    processing = types.ModuleType("processing")
+    processing.execAlgorithmDialog = lambda name, inputs: opened.append((name, inputs))
+    monkeypatch.setitem(sys.modules, "processing", processing)
+    monkeypatch.setattr(analysis, "KINDS_WAIT_MS", 60_000)
+    forget_satellite_rows()
+    p = small_plugin(FakeIface(), analysis.Analysis)
+    p.initGui()
+    try:
+        tif, _ = pair(tmp_path)
+        layers = []
+        for i, satellite in enumerate(("OPTX", "RADX", "OPTX")):
+            layer = QgsRasterLayer(tif, f"image {i}")
+            set_typed_satellite(layer, satellite)
+            layers.append(layer)
+        monkeypatch.setattr("mikage.qgis_io.obs_images.manual_time", lambda layer: 1000 * (1 + layers.index(layer)))
+        QgsProject.instance().addMapLayers(layers[:2])
+        # Two images: nothing to choose, opened at once.
+        p.open_change()
+        assert opened == [("mikage:change", {"BEFORE": layers[0].id(), "AFTER": layers[1].id()})]
+        QgsProject.instance().addMapLayer(layers[2])
+        p.open_change()
+        p.open_change()  # pressed twice: one dialog
+        assert len(opened) == 1 and wait_for(lambda: len(opened) > 1)
+        assert opened[1:] == [("mikage:change", {"BEFORE": layers[0].id(), "AFTER": layers[2].id()})]
+        # The table cannot be read: the dialog all the same.
+        forget_satellite_rows()
+        monkeypatch.setattr(PluginContext, "esri", lambda self: 1 / 0)
+        p.open_change()
+        assert wait_for(lambda: len(opened) > 2) and opened[2][1] == {"BEFORE": layers[0].id(), "AFTER": layers[1].id()}
+    finally:
+        p.unload()
+        QgsProject.instance().removeAllMapLayers()
+        QgsSettings().remove("mikage")
+        forget_satellite_rows()
+
+
 def test_the_algorithm_refuses_the_same_band_twice(tmp_path):
     # Apart from the run above: the refused run's exception keeps the frame that called it alive until Python exits, and a
     # raster layer still referenced from it would be deleted after GDAL is gone.

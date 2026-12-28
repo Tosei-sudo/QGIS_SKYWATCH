@@ -310,11 +310,20 @@ class FootprintTool(QgsMapTool):
         self._picked(p.x(), p.y(), abs(q.x() - p.x()) or 1e-6, add)
 
 
+#: A drag draws a rectangle when both its sides are this long on the screen (px); less is a click of a hand not quite still.
+BOX_SIDE = 8
+
+
 class DrawTool(QgsMapTool):
     """
     Draws a polygon on the map: a click adds a corner, a double click or a
     right click closes it (three corners at least), Esc gives up. `drawn` is
     told its corners (WGS 84, longitude / latitude).
+
+    With no corner clicked yet, a drag draws a rectangle (tsudo, 2026-12-28:
+    whoever dragged got one corner and no area): upright on the screen (on a
+    turned map too), done when the button is let go; Esc or a right click
+    meanwhile drops it.
 
     The polygon is shown while it is drawn (tsudo, 2026-11-19: it only
     appeared on the double click): the corners clicked as dots and the shape
@@ -341,10 +350,16 @@ class DrawTool(QgsMapTool):
         self.corners.setZValue(954)
         #: A double click is under way: its release closes the polygon (its last corner was added by its first click).
         self._closing = False
+        #: Where the left button went down with no corner yet (map coordinates: the map may zoom meanwhile).
+        self._from: Optional[QgsPointXY] = None
+        #: The button still held after a rectangle was dropped: letting it go is no click.
+        self._dropped = False
         self.setCursor(Qt.CursorShape.CrossCursor)
 
     def _show(self, moving: Optional[QgsPointXY] = None) -> None:
-        shape = self.points + ([moving] if moving is not None else [])
+        self._show_shape(self.points + ([moving] if moving is not None else []))
+
+    def _show_shape(self, shape: list) -> None:
         self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         for i, p in enumerate(shape):
             self.band.addPoint(p, i == len(shape) - 1)
@@ -352,17 +367,51 @@ class DrawTool(QgsMapTool):
         for i, p in enumerate(self.points):
             self.corners.addPoint(p, i == len(self.points) - 1)
 
-    def canvasMoveEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+    def _box_to(self, pos) -> list[QgsPointXY]:
+        """The rectangle of a drag from where the button went down to `pos` (its corners on the map); [] while there is none."""
+        if self._from is None:
+            return []
+        to_map = self.canvas().getCoordinateTransform()
+        start = to_map.transform(self._from)
+        x0, y0, x1, y1 = round(start.x()), round(start.y()), pos.x(), pos.y()
+        if min(abs(x1 - x0), abs(y1 - y0)) < BOX_SIDE:
+            return []
+        return [to_map.toMapCoordinates(x, y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+
+    def _drop_box(self) -> None:
+        """Gives up the rectangle being dragged, if any."""
+        self._dropped = self._from is not None
+        self._from = None
+
+    def canvasPressEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._dropped = False
+            self._from = None if self.points else QgsPointXY(event.mapPoint())
+
+    def canvasMoveEvent(self, event) -> None:  # noqa: N802
         if self.points:
             self._show(event.mapPoint())
+        elif self._from is not None:
+            if not event.buttons() & Qt.MouseButton.LeftButton:
+                self._from = None  # (let go where the map was not told)
+            self._show_shape(self._box_to(event.pos()))
 
     def canvasReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            box = self._box_to(event.pos())
+            dropped, self._from, self._dropped = self._dropped, None, False
+            if box:
+                self._finish_box(box)
+                return
+            if dropped:
+                return
         if self._closing:
             # The release ending a double click: the polygon closed (not a corner of a next one).
             self._closing = False
             self.finish()
             return
         if event.button() == Qt.MouseButton.RightButton:
+            self._drop_box()
             self.finish()
         elif event.button() == Qt.MouseButton.LeftButton:
             if clicked_place(self.canvas(), event.mapPoint()) is None:
@@ -380,11 +429,20 @@ class DrawTool(QgsMapTool):
     def keyPressEvent(self, event) -> None:  # noqa: N802
         if event.key() == Qt.Key.Key_Escape:
             self.points = []
+            self._drop_box()
             self._show()
 
     def _say(self, text: str) -> None:
         """In QGIS's message bar (QGIS shows what its map tool emits)."""
         self.messageEmitted.emit(text, Qgis.MessageLevel.Info)
+
+    def _finish_box(self, box: list) -> None:
+        self._show()
+        corners = [clicked_place(self.canvas(), p) for p in box]
+        if any(p is None for p in corners):
+            self._say(no_click_text(self.canvas()))
+            return
+        self._drawn([[p.x(), p.y()] for p in corners])
 
     def finish(self) -> None:
         unique = [p for i, p in enumerate(self.points) if i == 0 or p != self.points[i - 1]]
@@ -392,7 +450,7 @@ class DrawTool(QgsMapTool):
         self._show()
         if len(unique) < 3:
             if unique:
-                self._say(tr("範囲は 3 点以上で確定（クリックで頂点を 1 つずつ追加）"))
+                self._say(tr("範囲は 3 点以上で確定（クリックで頂点を 1 つずつ追加。ドラッグなら四角）"))
             return
         crs = self.canvas().mapSettings().destinationCrs()
         corners = [place_of(crs, p) for p in unique]
@@ -402,7 +460,8 @@ class DrawTool(QgsMapTool):
 
     def deactivate(self) -> None:
         self.points = []
-        self._closing = False
+        self._closing = self._dropped = False
+        self._from = None
         self._show()
         super().deactivate()
 

@@ -312,7 +312,7 @@ class ExerciseEditor(QDialog):
         self.area_label = QLabel()
         area_row.addWidget(self.area_label, 1)
         self.draw_button = QPushButton(self.tr("範囲を描く"))
-        self.draw_button.setToolTip(self.tr("地図で角をクリック。ダブルクリックか右クリックで閉じる"))
+        self.draw_button.setToolTip(self.tr("地図をドラッグで四角。角をクリックなら多角形（ダブルクリックか右クリックで閉じる）"))
         self.view_button = QPushButton(self.tr("表示範囲"))
         self.clear_area_button = QPushButton(self.tr("消去"))
         for b in (self.draw_button, self.view_button, self.clear_area_button):
@@ -1192,7 +1192,7 @@ class ExerciseAuthoring(QObject):
                 self.editor.say(self.tr("範囲を描画"), GOOD)
 
         self._use_tool(DrawTool(self.canvas, drawn))
-        self.editor.say(self.tr("地図で範囲の角をクリック。ダブルクリックか右クリックで閉じる（Esc でやり直し）"), "#1d4ed8")
+        self.editor.say(self.tr("地図をドラッグで四角。角をクリックなら多角形（ダブルクリックか右クリックで閉じる、Esc でやり直し）"), "#1d4ed8")
 
     def view_area(self) -> None:
         if self.editor is None:

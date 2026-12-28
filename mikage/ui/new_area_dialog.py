@@ -131,7 +131,7 @@ class NewAreaDialog(QDialog):
         self.drawn = QRadioButton(self.tr("地図で描いた形"))
         self.draw_button = QPushButton(self.tr("地図で描く"))
         self.draw_button.setCheckable(True)
-        self.draw_button.setToolTip(self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）"))
+        self.draw_button.setToolTip(self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）"))
         self.draw_button.toggled.connect(self._draw_mode)
         draw_row.addWidget(self.drawn)
         draw_row.addWidget(self.draw_button)

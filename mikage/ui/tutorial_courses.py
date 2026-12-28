@@ -345,7 +345,7 @@ def obs_course(p) -> Course:
         S("1-2", "探す範囲を選ぶ",
           "<b>範囲</b> の ▼ を押して、どこに写っている画像を探すかを選びます。ふだんは <b>表示範囲</b> のままにして、"
           "先に地図を見たい場所へ動かしておきます（練習では、地図はもう見本の場所にあります）。"
-          "見たい場所が地図の表示範囲と合わないときは、横の <b>範囲を描く</b> で地図に多角形を描きます。",
+          "見たい場所が地図の表示範囲と合わないときは、横の <b>範囲を描く</b> を押し、地図の上をドラッグして四角を描きます。",
           target=lambda: [catalog.area_box, catalog.draw_button], reveal=reveal(catalog, "画像カタログ"),
           demo=lambda: (catalog.area_box.setCurrentIndex(max(0, catalog.area_box.findData("extent"))), p.builtin and p.to_sample())),
         S("1-3", "撮像日時を入れる",

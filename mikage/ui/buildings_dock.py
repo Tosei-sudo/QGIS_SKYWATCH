@@ -374,7 +374,7 @@ class BuildingsDock(PluginDock):
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot in [
-            ("new", self.tr("新規（外形を描く）"), self.tr("地図で外形を描いて建物を追加（クリックで角、ダブルクリックか右クリックで閉じる、Esc でやめる）"),
+            ("new", self.tr("新規（外形を描く）"), self.tr("地図で外形を描いて建物を追加（クリックで角、ダブルクリックか右クリックで閉じる。ドラッグなら四角。Esc でやめる）"),
              self.create),
             ("edit", self.tr("編集…"), self.tr("建物名・用途・状態・高さ・階数・メモを編集（編集した項目は取り込みで上書きされない）"), self.edit),
             ("redraw", self.tr("外形を描き直す"), self.tr("地図で外形を描き直す（前の外形は変更の記録に残る）"), self.redraw),
@@ -1455,7 +1455,7 @@ class BuildingsDock(PluginDock):
         self._drawing_for = for_building
         self.draw_tool = DrawTool(self.canvas, self._drawn)
         map_tools.take(self.canvas, self.draw_tool)
-        self.say(self.tr("地図で外形を描く: クリックで角、ダブルクリックか右クリックで閉じる（Esc で描き直し）"))
+        self.say(self.tr("地図で外形を描く: クリックで角、ダブルクリックか右クリックで閉じる。ドラッグなら四角（Esc で描き直し）"))
 
     def _stop_drawing(self, give_back: bool = True) -> None:
         tool, self.draw_tool = self.draw_tool, None
