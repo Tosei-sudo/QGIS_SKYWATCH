@@ -12,6 +12,7 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.core import QgsFeature, QgsProject, QgsVectorLayer  # noqa: E402
+from qgis.PyQt.QtCore import QDate, QDateTime, QTime  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.obs.api import kind_of  # noqa: E402
@@ -169,6 +170,22 @@ def test_an_excel_sheet_and_a_layer_are_read_too(plugin, backups):  # noqa: F811
     assert dialog.source_note.text().startswith("2 件・2 列") and dialog.from_layer.isChecked()
     assert dialog.try_run() and dialog.run_import(confirm=False)
     assert {"船舶 > 漁船", "船舶 > 客船"} <= set(kinds(dock.book))
+
+
+def test_a_layers_dates_are_read_as_text_not_as_qt_objects():
+    """A date column given to a level made classes named 「PyQt5.QtCore.QDateTime(2026, 12, 1, 9, 30)」."""
+    layer = QgsVectorLayer("None?field=大分類:string&field=日付:date&field=日時:datetime&field=時刻:time&field=番号:integer", "表", "memory")
+    f = QgsFeature(layer.fields())
+    f.setAttributes(["船舶", QDate(2026, 12, 1), QDateTime(2026, 12, 1, 9, 30), QTime(9, 30), 221])
+    empty = QgsFeature(layer.fields())
+    empty.setAttributes(["車両", None, None, None, None])
+    layer.dataProvider().addFeatures([f, empty])
+    columns, rows = tio.layer_table(layer)
+    assert columns == ["大分類", "日付", "日時", "時刻", "番号"]
+    assert [ti.cell_text(v) for v in rows[0].values.values()] == ["船舶", "2026-12-01", "2026-12-01 09:30:00", "09:30:00", "221"]
+    assert [ti.cell_text(v) for v in rows[1].values.values()] == ["車両", "", "", "", ""]
+    layer.selectByIds([rows[1].number])
+    assert [r.values["大分類"] for r in tio.layer_table(layer, selected_only=True)[1]] == ["車両"]
 
 
 def test_the_editors_menus_open_the_import_and_write_the_table(plugin, backups, tmp_path):  # noqa: F811
