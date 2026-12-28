@@ -166,6 +166,24 @@ def test_the_tree_and_an_organisation_added_under_another(plugin):
     assert dock.form.problems() == ["上位に自分の下の組織は選択不可"]
 
 
+def test_a_settings_file_read_again_does_not_leave_the_open_dock_waiting(plugin):
+    """2026-12-28: 練習モード begun or ended, or the portal's settings taken, left the open dock at 「組織台帳を取得中…」."""
+    p, _fake, _iface = plugin
+    dock = org_dock(p)
+    before = names(dock.tree)
+    assert before
+    p.context.reload()
+    assert dock.status.text() == "組織台帳を取得中…"
+    assert wait_for(lambda: names(dock.tree) == before, 10000), dock.status.text()
+    # Open since QGIS started, before the settings file said where the ledger is.
+    config, p.context.config = p.context.config, replace(p.context.config, organizations=None)
+    p.context.configChanged.emit()
+    assert wait_for(lambda: not p.org_ledger.loading, 10000) and p.org_ledger.book is None
+    p.context.config = config
+    p.context.configChanged.emit()
+    assert wait_for(lambda: names(dock.tree) == before, 10000), dock.status.text()
+
+
 def test_the_dock_keeps_what_is_typed_and_says_what_it_shows(plugin):
     """見た目の点検 (2026-11-30): a search kept the form, counts what it found, the ancestors greyed, names in full."""
     p, fake, _iface = plugin

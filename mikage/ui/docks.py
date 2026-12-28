@@ -57,17 +57,22 @@ def push_message(bar, item, level, duration: int = 0) -> None:
     _bar_messages[:] = [(b, i) for b, i in _bar_messages if not sip.isdeleted(i)] + [(bar, item)]
 
 
-def take_off_messages() -> None:
-    """The plugin stopping: its messages still on the bar taken off."""
+def take_off(bar, item) -> None:
+    """A message taken off the bar, if it is still there (not closed, nor gone with its time)."""
     from qgis.PyQt import sip
 
+    try:
+        if not sip.isdeleted(bar) and not sip.isdeleted(item) and any(i is item for i in bar.items()):
+            bar.popWidget(item)
+    except RuntimeError:
+        pass
+
+
+def take_off_messages() -> None:
+    """The plugin stopping: its messages still on the bar taken off."""
     pushed, _bar_messages[:] = list(_bar_messages), []
     for bar, item in pushed:
-        try:
-            if not sip.isdeleted(bar) and not sip.isdeleted(item) and any(i is item for i in bar.items()):
-                bar.popWidget(item)
-        except RuntimeError:
-            pass
+        take_off(bar, item)
 
 
 def plain_tip(text: str) -> str:
@@ -79,6 +84,19 @@ def plain_tip(text: str) -> str:
     if not any(c in text for c in "<>&"):
         return text
     return "<p style='white-space:pre-wrap'>" + html.escape(text).replace("\n", "<br>") + "</p>"
+
+
+#: The most characters of a name people gave shown as an entry of a menu.
+MENU_NAME_MAX = 40
+
+
+def menu_text(name: str) -> str:
+    """
+    A name people gave (a layout, a view, a map of columns) as an entry of a menu: its & shown (Qt takes one for the
+    letter to press, and leaves it out), and a long one cut (a name of 300 letters made a menu wider than the screen).
+    """
+    name = " ".join(name.split())
+    return (name if len(name) <= MENU_NAME_MAX else name[:MENU_NAME_MAX - 1] + "…").replace("&", "&&")
 
 
 def plain_label(label: QLabel) -> QLabel:

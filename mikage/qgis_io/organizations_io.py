@@ -55,10 +55,14 @@ class OrgLedger(QObject):
         return s is not None and s.links is not None
 
     def _config_changed(self) -> None:
+        shown = self.book is not None or bool(self.failure)
         self.book, self.failure, self.failed_at = None, "", 0.0
         if self.loading:
             self._again = True
         self.changed.emit()
+        # What showed it goes on showing it: nothing else asks again (「取得中…」 stayed until the dock was opened anew).
+        if shown and not self.loading:
+            self.load()
 
     def _start(self, description: str, work, done, failed) -> None:
         task = run_task(description, work, done, failed)

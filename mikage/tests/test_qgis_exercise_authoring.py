@@ -14,6 +14,7 @@ import os
 import pytest
 
 pytest.importorskip("qgis.core")
+from qgis.core import QgsRectangle  # noqa: E402
 from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
@@ -112,6 +113,11 @@ def test_an_instructor_makes_an_exercise_of_the_records_writes_it_and_tries_it(i
     editor.title_edit.setText("港の船をすべて見つける")
     editor.instruction.setPlainText("範囲の中の船をすべて見つけて、種別と活動を記録してください。")
     editor.targets.setText("船舶")
+    # 「表示範囲」 before the map shows anything (QGIS just started, no layer): said, not a box of 1.8e308 as the area.
+    with monkeypatch.context() as m:
+        m.setattr(exercise_authoring, "view_box", lambda _canvas: QgsRectangle())
+        editor.view_button.click()
+    assert editor.area == [] and "地図に表示中のものなし" in editor.status.text()
     editor.set_area([[list(p_) for p_ in e.area[0]]])
     assert editor.area_label.text().startswith("描いた範囲 ")
     # Not written without its answers.

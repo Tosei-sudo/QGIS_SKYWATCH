@@ -121,16 +121,16 @@ import os
 import re
 import secrets
 import socket
-import sys
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from socketserver import TCPServer
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 from . import server_clock, time_display, time_zone
 from .analysis_tables import SERVICE_URL, services_of
+from .local_http import LocalServer
 
 #: A layer or table of a feature or map service (as the settings file names them).
 LAYER_URL = re.compile(r"^https?://[^\s?#]+/(?:FeatureServer|MapServer)/\d+$", re.IGNORECASE)
@@ -647,8 +647,7 @@ class AnalysisServer:
                 self._learned.add(address, any_after)
 
 
-class _Server(ThreadingHTTPServer):
-    daemon_threads = True
+class _Server(LocalServer):
     # A page in parts opens several connections at once, and so does every tab: with the usual 5 waiting, Windows can refuse the next.
     request_queue_size = 64
     # A port another program holds is never shared (Windows lets SO_REUSEADDR take it over; elsewhere it only lets a port
@@ -656,11 +655,6 @@ class _Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
     owner: AnalysisServer
     thread: threading.Thread
-
-    def __init__(self, address: tuple[str, int], handler: type) -> None:
-        self._connections: set[socket.socket] = set()
-        self._connections_lock = threading.Lock()
-        super().__init__(address, handler)
 
     @property
     def port(self) -> int:
@@ -677,31 +671,6 @@ class _Server(ThreadingHTTPServer):
         # (Not HTTPServer's: it asks the name of this PC, which may wait for a DNS server.)
         TCPServer.server_bind(self)
         self.server_name, self.server_port = "127.0.0.1", self.port
-
-    def process_request(self, request, client_address) -> None:
-        with self._connections_lock:
-            self._connections.add(request)
-        super().process_request(request, client_address)
-
-    def shutdown_request(self, request) -> None:
-        with self._connections_lock:
-            self._connections.discard(request)
-        super().shutdown_request(request)
-
-    def drop_connections(self) -> None:
-        """Ends the connections still open (each one's thread then ends)."""
-        with self._connections_lock:
-            still = list(self._connections)
-        for request in still:
-            try:
-                request.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-
-    def handle_error(self, request, client_address) -> None:
-        """A connection the browser or stop() ended is no error to report; anything else as usual."""
-        if not isinstance(sys.exc_info()[1], ConnectionError):
-            super().handle_error(request, client_address)
 
 
 class _Handler(BaseHTTPRequestHandler):

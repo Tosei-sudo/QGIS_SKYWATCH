@@ -98,6 +98,11 @@ def _menu(iface) -> dict:
     return dict(e for e in tree if isinstance(e, tuple))
 
 
+def _said(iface) -> list[str]:
+    """The messages on the message bar."""
+    return [item.text() for item in iface.messageBar().items()]
+
+
 def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, tmp_path):
     p, iface = plugin
     training = _feature(p)
@@ -136,6 +141,7 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     assert all(not a.isEnabled() for a in blocked)
     assert not training._actions["練習モードを開始"].isEnabled() and training._actions["練習モードを終了"].isEnabled()
     assert "練習モードを終了" in menu["練習モード"]
+    assert any("練習モードを開始" in s for s in _said(iface))
     # Nothing is audited while practising (its start is, in the production's log).
     assert audit.current().paused
     # The sample over HTTP: the catalog's six images.
@@ -152,6 +158,8 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
 
     assert p.end_training()
     assert training_io.active() is None and not session.server.running
+    # 「練習モードを開始。…」 is not left under it (it came back on the bar once this one was gone; 2026-12-28).
+    assert any("練習モードを終了" in s for s in _said(iface)) and not any("練習モードを開始" in s for s in _said(iface))
     assert p.context.source == settings.production_config_source()[0] != session.files.config
     assert settings.local_gpkg_path() == str(tmp_path / "production.gpkg")
     assert QgsSettings().value(qsettings.key(roles_io.KEY)) == roles_before and p.role_keeper.codes == ["OBSERVER"]
@@ -347,9 +355,6 @@ def test_the_production_catalogs_chosen_for_practising_come_after_the_samples(pl
     """imageCatalogs[].mode (tsudo 2026-11-23): 練習モードだけ・両方 shown while practising (read only), whatever fromProduction says."""
     p, iface = plugin
     assert [c.label for c in p.context.config.image_catalogs] == ["本番カタログ", "共通の画像"]
-    said = []
-    bar = iface.messageBar()
-    monkeypatch.setattr(bar, "pushMessage", lambda *args, **kwargs: said.append(" ".join(str(a) for a in args)))
     assert p.start_training()
     try:
         session = training_io.active()
@@ -365,7 +370,7 @@ def test_the_production_catalogs_chosen_for_practising_come_after_the_samples(pl
         assert [dock.catalog_box.itemText(i) for i in range(dock.catalog_box.count())] == [
             "練習用画像カタログ", "練習用の画像", "共通の画像", "すべてのカタログ"]
         assert dock.catalog_box.currentIndex() == 0
-        assert any("画像カタログ 2 件は本番から読み込み（読むだけ）" in s for s in said), said
+        assert any("画像カタログ 2 件は本番から読み込み（読むだけ）" in s for s in _said(iface)), _said(iface)
     finally:
         p.end_training()
     assert [c.label for c in p.context.config.image_catalogs] == ["本番カタログ", "共通の画像"]
@@ -398,8 +403,6 @@ def test_the_practice_settings_are_assembled_from_the_productions_and_its_tables
     p, iface = plugin
     training = _feature(p)
     assert training.settings.assembled and not training.settings.builtin
-    said = []
-    monkeypatch.setattr(iface.messageBar(), "pushMessage", lambda *args, **kwargs: said.append(" ".join(str(a) for a in args)))
     texts = []
     exec_before = training_mode.StartDialog.exec
     monkeypatch.setattr(training_mode.StartDialog, "exec", lambda self: texts.append(self.findChildren(training_mode.QLabel)[1].text())
@@ -420,7 +423,7 @@ def test_the_practice_settings_are_assembled_from_the_productions_and_its_tables
         with open(session.files.config, encoding="utf-8") as f:
             text = f.read()
         assert text.startswith("// 練習モードの設定ファイル") and "練習用のサービスに置き換えた URL: 2 件" in text
-        assert any("練習用に置き換えた URL 2 件、本番のまま読むサービス 1 件" in s for s in said), said
+        assert any("練習用に置き換えた URL 2 件、本番のまま読むサービス 1 件" in s for s in _said(iface)), _said(iface)
         assert any("置き換えていない本番の表は読むだけ" in t for t in texts), texts
         # The production's tables are not written while practising: but 判読の練習's results'.
         with pytest.raises(EsriError) as refused:

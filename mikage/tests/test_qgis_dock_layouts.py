@@ -115,6 +115,20 @@ def test_saving_under_an_example_s_name_replaces_it(plugin):
     assert entries(menu)[:5] == ["撮像計画の担当", "撮像を依頼する人", "観測記録の担当", "画像判読", "AI 学習の担当"]
 
 
+def test_names_with_an_ampersand_and_long_ones_are_entries_of_the_menu(plugin):
+    """2026-12-28: 「A&B 班」 was shown 「AB 班」, and a name of 300 letters made a menu wider than the screen."""
+    menu = plugin.dock_layouts
+    long = "あ" * 300
+    menu.save_current("A&B 班")
+    menu.save_current(long)
+    texts = entries(menu)
+    assert "A&&B 班" in texts and long not in texts and "あ" * 39 + "…" in texts
+    delete = next(a.menu() for a in menu.actions() if a.menu() is not None)
+    assert "A&&B 班" in [a.text() for a in delete.actions()]
+    next(a for a in menu.actions() if a.text().startswith("あ")).trigger()
+    assert menu.store.last == long
+
+
 def test_a_dock_the_layout_does_not_name_is_closed_and_broken_settings_are_ignored(plugin):
     menu = plugin.dock_layouts
     menu.store.save("一つだけ", {"groups": [{"area": "left", "docks": [{"name": "SatObsSpectral", "visible": True}, {"name": "SatObsGone"}],

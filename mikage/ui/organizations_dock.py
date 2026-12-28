@@ -197,10 +197,15 @@ class OrganizationsDock(PluginDock):
         self.band.setZValue(950)
         self.visibilityChanged.connect(lambda on: on and self.ledger.want())
         ledger.changed.connect(self.render)
-        context.configChanged.connect(self.render)
+        context.configChanged.connect(self._settings_read)
         self.render()
 
     # ---- state ---------------------------------------------------------------------------------
+
+    def _settings_read(self) -> None:
+        if self.isVisible():  # (open since QGIS started: before the settings file said where the ledger is)
+            self.ledger.want()
+        self.render()
 
     def countries(self) -> list:
         """The countries of the named area layer's table (code, name), when read."""
@@ -624,7 +629,7 @@ class OrganizationsDock(PluginDock):
     def close_down(self) -> None:
         for task in list(self._tasks):
             task.cancel()
-        for signal, slot in ((self.ledger.changed, self.render), (self.context.configChanged, self.render)):
+        for signal, slot in ((self.ledger.changed, self.render), (self.context.configChanged, self._settings_read)):
             try:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):

@@ -23,7 +23,7 @@ from qgis.PyQt.QtWidgets import QDockWidget, QFileDialog, QInputDialog, QMainWin
 from ..core import errors
 from ..qgis_io import qsettings
 from ..qgis_io.tasks import error_text
-from .docks import ask_no
+from .docks import ask_no, menu_text
 
 KEY = "dockLayouts"
 LAST_KEY = "dockLayoutLast"
@@ -367,7 +367,7 @@ class DockLayoutMenu(QMenu):
         last = self.store.last
         layouts = self.store.all()
         for name in layouts:
-            action = self.addAction(name)
+            action = self.addAction(menu_text(name))
             action.setCheckable(True)
             action.setChecked(name == last)
             action.triggered.connect(lambda _=False, n=name: self.use(n))
@@ -378,7 +378,7 @@ class DockLayoutMenu(QMenu):
         delete = self.addMenu(tr("削除"))
         delete.setEnabled(bool(saved))
         for name in saved:
-            delete.addAction(name).triggered.connect(lambda _=False, n=name: self.ask_delete(n))
+            delete.addAction(menu_text(name)).triggered.connect(lambda _=False, n=name: self.ask_delete(n))
         self.addSeparator()
         self.addAction(tr("JSON で保存")).triggered.connect(lambda: self.ask_export())
         self.addAction(tr("ファイルからインポート")).triggered.connect(lambda: self.ask_import())
