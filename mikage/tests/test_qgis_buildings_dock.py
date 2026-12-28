@@ -25,7 +25,7 @@ from mikage.core.training import sample  # noqa: E402
 from mikage.features.buildings import Buildings  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
-from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io import geometry, qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.building_fakes import REST, _types, add_building_layers, buildings_config  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
@@ -285,6 +285,10 @@ def test_a_click_off_the_earth_is_said(plugin, monkeypatch):
     monkeypatch.setattr(iface.canvas, "mapSettings", lambda: settings)
     dock._picked(QgsPointXY(5e7, 5e7), None)
     assert "では位置の読み込み不可の場所" in dock.status.text()
+    # A map showing nothing yet (a new project): a pixel is a degree there, no place either.
+    monkeypatch.setattr(geometry, "shows_nothing", lambda _canvas: True)
+    dock._picked(QgsPointXY(138, -20), None)
+    assert dock.status.text() == "地図に表示中のものなし（画像かレイヤーを開くと指定可能）"
 
 
 def test_only_those_who_edit_see_the_buttons(plugin):

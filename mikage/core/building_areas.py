@@ -256,13 +256,54 @@ class Saved:
     problem: str = ""
 
 
+def _same_links(client: EsriClient, s, links: Sequence[AreaLink], token: Optional[str]) -> list[list[AreaLink]]:
+    """The table's rows now of the building and area of each of `links` (REMOVED too), the oldest first."""
+    rows = load_links(client, s, [x.building for x in links], token) if links else {}
+    return [sorted((r for r in rows.get(x.building, []) if r.same(x.building, x.area)), key=lambda r: r.oid or 0) for x in links]
+
+
+def _settled(client: EsriClient, s, edits: LinkEdits, token: Optional[str]) -> LinkEdits:
+    """
+    The edits against the table as it is now, one row a building and area: a link to add that is there already (someone
+    else's since, or the one of a save whose answer never came) changes its row, a row the same as it taken off.
+    """
+    out = LinkEdits(updates=list(edits.updates), deletes=list(edits.deletes))
+    going = {x.oid for x in edits.deletes}
+    for link, rows in zip(edits.adds, _same_links(client, s, edits.adds, token)):
+        rows = [r for r in rows if r.oid not in going]
+        if not rows:
+            out.adds.append(link)
+            continue
+        first = rows[0]
+        out += plan_change(first, link.kind, link.note or None)
+        out.deletes += [r for r in rows[1:] if (r.kind, r.source, r.note) == (first.kind, first.source, first.note)]
+    return out
+
+
+def _take_off_twice(client: EsriClient, s, adds: Sequence[AreaLink], results: Sequence[dict], token: Optional[str]) -> None:
+    """
+    The rows just added that the server took twice (Qt sends a request again by itself when the connection ends before
+    the answer, core/added_rows.py; not its `key`: a building and an area are no ID made here), left out again.
+    """
+    oids = {int(r["objectId"]) for r in results or [] if r.get("success") and is_number(r.get("objectId"))}
+    twice = []
+    for rows in _same_links(client, s, adds, token):
+        if any(r.oid in oids for r in rows):
+            twice += [r.oid for r in rows if r.oid not in oids]
+    if twice:
+        client.apply_edits(_source(s).url, deletes=twice, token=token)
+
+
 def save_links(client: EsriClient, s, edits: LinkEdits, token: Optional[str] = None) -> Saved:
-    """Writes the edits (each row on its own: one refused does not stop the others)."""
+    """Writes the edits (each row on its own: one refused does not stop the others); one row a building and area (_settled)."""
     out = Saved()
     if not edits:
         return out
     source = _source(s)
     layer = _layer(client, source, token)
+    edits = _settled(client, s, edits, token)
+    if not edits:
+        return out
     result = client.apply_edits(source.url, adds=[link_feature(replace(x, oid=None), source.fields, layer) for x in edits.adds],
                                 updates=[link_feature(x, source.fields, layer) for x in edits.updates],
                                 deletes=[x.oid for x in edits.deletes if x.oid is not None], token=token)
@@ -281,6 +322,8 @@ def save_links(client: EsriClient, s, edits: LinkEdits, token: Optional[str] = N
             bad.append(f"{what} {len(failed)} 件" + (f"（{why}）" if why else ""))
     if bad:
         out.problem = "書けなかった: " + "・".join(bad)
+    if out.added:
+        _take_off_twice(client, s, edits.adds, result.add_results, token)
     return out
 
 

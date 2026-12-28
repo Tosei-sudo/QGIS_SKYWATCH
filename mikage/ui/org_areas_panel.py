@@ -60,7 +60,7 @@ from ..core.named_areas import (
 from ..core.shapes import part_at, polygons_of, without_part
 from ..qgis_io import map_tools, qsettings
 from ..qgis_io.area_parts import add_parts, joined
-from ..qgis_io.geometry import from_wgs84, no_place_text, place_of, shape_of, shape_rings, to_wgs84
+from ..qgis_io.geometry import clicked_place, from_wgs84, no_click_text, place_of, shape_of, shape_rings, to_wgs84
 from ..qgis_io.org_areas_io import (
     OrgAreaBook, box_of, geometry_of, layer_of, remove_layer, select_on_map, show_layer, unselect_on_map,
 )
@@ -1625,9 +1625,9 @@ class OrgAreasPanel(QWidget):
             self._use_tool(None)
             return
         crs = self.canvas.mapSettings().destinationCrs()
-        p = place_of(crs, point)
+        p = clicked_place(self.canvas, point)
         if p is None:
-            self.say(no_place_text(crs))
+            self.say(no_click_text(self.canvas))
             return
         # A click a few pixels beside a part still takes it.
         edge = place_of(crs, QgsPointXY(point.x() + self.canvas.mapUnitsPerPixel() * 8, point.y())) or p

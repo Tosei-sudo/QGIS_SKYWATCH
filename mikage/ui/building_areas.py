@@ -35,7 +35,7 @@ from ..core import building_areas as ba
 from ..core import buildings as bl
 from ..core.named_areas import area_tree, category_names
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import place_of
+from ..qgis_io.geometry import clicked_place
 from ..qgis_io.tasks import run_task
 from .area_pick_dialog import AreaPickDialog
 from .docks import name_cancel, plain_label, plain_tip
@@ -339,8 +339,8 @@ class _PickOnMap:
             self.button.setChecked(False)
 
     def _clicked(self, point, _button=None) -> None:
-        p = place_of(self.canvas.mapSettings().destinationCrs(), point)
-        if p is not None:  # (off the earth a wide UTM view shows: nothing there to choose)
+        p = clicked_place(self.canvas, point)
+        if p is not None:  # (off the earth a wide UTM view shows, or a map showing nothing: nothing there to choose)
             self.clicked(p.x(), p.y())
 
     def stop(self) -> None:
