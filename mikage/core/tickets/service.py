@@ -1734,10 +1734,10 @@ class TicketDesk:
             raise TicketError(str(error)) from None
         c = classification.current()
         if self._keeps_level() and text:
-            marking, words = level_in(text, c.of_mark, {n: classification.Marking(x) for x in c.levels for n in (x.name, x.code) if n})
+            marking, words = level_in(text, c)
             if marking is not None:
                 if why := self._over(project, marking.value):
-                    d.notes.append(why)
+                    d.notes.append(f"文章の機密区分「{marking.name}」は未入力: {why}")
                 elif own := rules.raised("", marking.value):  # ("": what every ticket has by its table)
                     d.put("level", own, words)
         return {"set": d.set, "read": d.read, "dropped": list(d.dropped), "notes": d.notes}

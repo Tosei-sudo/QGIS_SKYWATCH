@@ -22,9 +22,12 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Collection, Iterable, Mapping, Optional, Sequence
 
 from .text_assist import TICKET_PROMPT, Message, foreign_letters, foreign_numbers
+
+if TYPE_CHECKING:
+    from .classification import Classification, Marking
 
 #: The task (core/text_assist.TASKS), and the audit log's kind and what (core/audit.py).
 TASK = "ticketDraft"
@@ -34,7 +37,7 @@ TEXT_MAX, MODEL_MAX = 15000, 1500
 #: The most kinds a page may send, and the longest name of one.
 MAX_KINDS, MAX_NAME = 60, 120
 #: A title made of the first sentence, and the longest taken from the model.
-SENTENCE_MAX, TITLE_MAX = 60, 80
+SENTENCE_MAX, TITLE_MAX = 60, 60
 
 
 class DraftError(Exception):
@@ -62,8 +65,13 @@ _HELLO = re.compile(r"(?:いつも|大変|たいへん|平素より|平素から
 _THANKS = re.compile(r"(?:(?:お手数|お忙しいところ|ご多忙のところ)(?:です|を?おかけします|恐縮です|(?:大変)?(?:すみません|申し訳(?:ありません|ございません)))?(?:が|けど|けれど)?、?)?"
                      r"(?:以上、?)?(?:何卒|どうぞ|どうか)?(?:よろしく|宜しく)(?:お?(?:願い|ねがい)(?:(?:いた|致)?します|申し上げます)|です|どうぞ|ー)?"
                      r"|以上(?:です|になります|となります)?|敬具|草々|ありがとうございます|(?:ご確認の?ほど、?)(?:よろしく|宜しく)お願い(?:いた|致)?します")
-#: 「佐藤です」「第2班の佐藤と申します」 after a greeting, and not what the text is about (「観測記録の件です」).
-_NAME = re.compile(r"(?!.*(?:件|不具合|要望|質問|依頼|お願い|報告|相談|エラー|確認|問題|連絡|こと|もの|状態|まま|ところ))(?:[^、。\d]|\d+(?=[班課係部])){1,24}?(?:です|でございます|と申します|と言います|といいます)")
+_MATTER = r"件|不具合|要望|質問|依頼|お願い|報告|相談|エラー|確認|問題|連絡|こと|もの|状態|まま|ところ|画像|画面|記録|緊急|至急|急ぎ|予定|当番|担当|作業|会議|打ち合わせ|全員"
+#: 「第2班の佐藤です」「佐藤と申します」 after a greeting: the writer. (「佐藤です」 alone is one only when 佐藤 is a known name: it may as well be
+#: 「真っ白です」, and nothing of the matter may be left out.)
+_NAME = re.compile(rf"(?!.*(?:{_MATTER}))(?:[^、。がはをにで]{{1,20}}(?:[班課係室局署隊組社]|(?<![全一外内上下])部)の?[^、。がはをにで]{{1,12}}(?:です|でございます)|[^、。がはをにで]{{1,24}}と(?:申し|言い|いい)ます)")
+_IS = re.compile(r"(?:です|でございます|と申します|と言います|といいます)$")
+#: What looks like it: no title of a ticket.
+_SHORT = re.compile(rf"(?!.*(?:{_MATTER}))[^、。\d]{{1,8}}(?:です|でございます)")
 #: A line of its own: who it is to.
 _TO = re.compile(r"\S{1,20}(?:様|さん|殿|御中|各位|先生)|(?:皆様|皆さん|みなさん|各位|関係者各位)")
 
@@ -100,25 +108,28 @@ def _signed(lines: list[str]) -> tuple[list[str], str]:
     return lines, ""
 
 
-def _greeting_end(parts: list[str]) -> int:
+def _greeting_end(parts: list[str], names: Collection[str]) -> int:
     """How many sentences at the top are greetings, the writer's name after one, and who it is to."""
     greeted = False
     for i, part in enumerate(parts):
         said = _bare(part)
         hello = bool(_HELLO.fullmatch(said))
-        named = greeted and _NAME.fullmatch(said)
+        named = greeted and (_NAME.fullmatch(said) or _IS.sub("", said) in names)
         if said and not hello and not named and not (_TO.fullmatch(said) and part.endswith("\n")):
             return i
         greeted = greeted or hello
     return len(parts)
 
 
-def clean(text: str) -> Cleaned:
-    """The text without a mail's headers, its greetings and names before the matter, 「よろしくお願いします」 and the signature after it."""
+def clean(text: str, names: Collection[str] = ()) -> Cleaned:
+    """
+    The text without a mail's headers, its greetings and the writer's name before the matter (`names`: those known), 「よろしくお願いします」 and
+    the signature after it.
+    """
     subject, heads, lines = _mail_heads(text.replace("\r\n", "\n").replace("\r", "\n").strip().split("\n"))
     lines, signature = _signed(lines)
     parts = [s for s in _SENTENCE.findall("\n".join(lines)) if s]
-    first, last = _greeting_end(parts), len(parts)
+    first, last = _greeting_end(parts, names), len(parts)
     while first < last and (not (said := _bare(parts[last - 1])) or _THANKS.fullmatch(said)):
         last -= 1
     body = "".join(parts[first:last]).strip()
@@ -128,8 +139,9 @@ def clean(text: str) -> Cleaned:
 
 
 def first_sentence(body: str) -> str:
-    """The first sentence, short enough for a title."""
-    s = next((x.strip() for x in _SENTENCE.findall(body) if x.strip(" 　\n。.-・*")), "").rstrip("。. ")
+    """The first sentence that is not a name (「佐藤です。」), short enough for a title."""
+    said = [x.strip() for x in _SENTENCE.findall(body) if x.strip(" 　\n。.-・*")]
+    s = next((x for x in said if not _SHORT.fullmatch(_bare(x))), said[0] if said else "").rstrip("。. ")
     if len(s) <= SENTENCE_MAX:
         return s
     cut = s.rfind("、", 10, SENTENCE_MAX)
@@ -239,24 +251,41 @@ def kind_in(text: str, kinds: Sequence[tuple[str, str]]) -> Optional[tuple[str, 
     return None
 
 
-def level_in(text: str, marked: Callable[[str], Optional[Any]], names: Mapping[str, Any]) -> tuple[Optional[Any], str]:
+_BRACKET = re.compile(r"[【〔\[［（(《「][^【】〔〕\[\]［］（）()《》「」\n]{1,60}[】〕\]］）)》」]")
+#: The names of levels that head any notice (【注意】必ず保存する): no 区分 in a bracket by themselves.
+_HEADS_ANYTHING = frozenset({"注意", "重要", "公開", "取扱注意"})
+
+
+def _bracketed(bracket: str, c: Classification) -> Optional[Marking]:
+    """The 区分 a bracket says: as the settings mark it (【秘・営業】), or by the names themselves (【極秘・営業】)."""
+    from .classification import Marking
+
+    if (marked := c.of_mark(bracket)) is not None:
+        return marked
+    first, *kinds = (w.strip() for w in re.split(r"[・/／、]", _nfkc(bracket[1:-1])))
+    level = next((x for x in c.levels if _nfkc(x.name).lower() == first.lower()), None)
+    if level is None or bracket[0] not in "【〔[［" or (not kinds and first in _HEADS_ANYTHING):
+        return None
+    known = {_nfkc(w).lower(): x.value for x in c.categories for w in (x.name, x.mark) if w}
+    if not all(k.lower() in known for k in kinds):
+        return None
+    return Marking(level, c.categories_of(",".join(known[k.lower()] for k in kinds)))
+
+
+def level_in(text: str, c: Classification) -> tuple[Optional[Marking], str]:
     """
-    The 機密区分 a text says it is of (core/classification.Marking), and the words: a mark in a bracket (【秘・営業】), 「区分は秘密」,
-    or a line of the name alone. A word met in a sentence (「注意してください」) is not one. `marked`: the mark at the beginning of a text;
-    `names`: the levels by the names they go by.
+    The 機密区分 a text says it is of, and the words: a mark in a bracket (【秘・営業】), 「区分は秘密」, or a line of the name alone. A word
+    met in a sentence (「注意してください」) is not one. The highest, when it says more than one.
     """
-    t = _nfkc(text)
-    found = [(m, text[i:i + 60].split("\n")[0]) for i in (x.start() for x in re.finditer(r"[【〔\[［（(《「]", text)) if (m := marked(text[i:i + 60])) is not None]
-    known = "|".join(sorted((re.escape(_nfkc(n)) for n in names if n), key=len, reverse=True))
-    if known:
-        by = {_nfkc(n).lower(): v for n, v in names.items()}
-        for m in re.finditer(rf"(?:機密)?区分\s*(?:は|が|[:：])?\s*[「『【]?({known})(?=[」』】\s、。・でにとの]|$)|^[\s【「]*({known})[\s】」]*$", t, re.MULTILINE | re.IGNORECASE):
+    from .classification import Marking
+
+    found = [(level, m[0]) for m in _BRACKET.finditer(text) if (level := _bracketed(m[0], c)) is not None]
+    by = {_nfkc(n).lower(): Marking(x) for x in c.levels for n in (x.name, x.code) if n}
+    if by:
+        known = "|".join(sorted(map(re.escape, by), key=len, reverse=True))
+        for m in re.finditer(rf"(?:機密)?区分\s*(?:は|が|[:：])?\s*[「『【]?({known})(?=[」』】\s、。・でにとの]|$)|^[\s【「]*({known})[\s】」]*$", _nfkc(text), re.MULTILINE | re.IGNORECASE):
             found.append((by[(m[1] or m[2]).lower()], m[0].strip()))
-    if not found:
-        return None, ""
-    best, words = max(found, key=lambda x: x[0].rank)
-    end = re.match(r"[【〔\[［（(《「][^】〕\]］）)》」]*[】〕\]］）)》」]", words)
-    return best, end[0] if end else words
+    return max(found, key=lambda x: x[0].rank) if found else (None, "")
 
 
 @dataclass
@@ -279,7 +308,7 @@ def draft(text: str, today: date, kinds: Sequence[tuple[str, str]], parts: Seque
     text = text[:TEXT_MAX]
     if not text.strip():
         raise DraftError("文章が空")
-    cleaned = clean(text)
+    cleaned = clean(text, {word for name in people.values() for word in _called(name)})
     whole = f"{cleaned.subject}\n{cleaned.body}".strip()
     d = Draft(dropped=cleaned.dropped)
     d.put("title", (cleaned.subject or first_sentence(cleaned.body))[:255], "件名" if cleaned.subject else "最初の文")
@@ -376,6 +405,9 @@ def title_of(raw: str, text: str) -> str:
     if (m := re.fullmatch(r"[「『\"](.*)[」』\"]", line)) and not re.search(r"[「『」』\"]", m[1]):
         line = m[1].strip()
     line = line.rstrip("。. ")
+    # (What it says of the asking is no title: 「（題名は文章の内容から判断できないため…）」.)
+    if re.fullmatch(r"[（(].*[）)]", line) or any(w in line and w not in text for w in ("題名", "タイトル", "文章")):
+        return ""
     # (The 3B likes to add its reading in a bracket: 「起動速度の改善について（以前よりも遅くなった）」.)
     if (m := re.fullmatch(r"(.{6,}?)\s*[（(][^（）()]*[）)]", line)) and line[m.end(1):].strip() not in text:
         line = m[1]

@@ -28,7 +28,7 @@ MAIL = """お疲れ様です。佐藤です。
 
 
 def test_the_text_is_kept_as_it_was_without_its_greetings():
-    c = td.clean(MAIL)
+    c = td.clean(MAIL, {"佐藤"})
     assert c.body == "昨日の夕方から、観測記録ドックで保存を押すと E305 が出て保存できません。再起動しても同じです。\n12/29 までに急ぎでお願いします。"
     assert c.dropped == ("お疲れ様です。", "佐藤です。", "よろしくお願いします。") and c.subject == ""
     # A sentence in the middle, and what only looks like a greeting, stay.
@@ -39,6 +39,11 @@ def test_the_text_is_kept_as_it_was_without_its_greetings():
     assert td.clean("お世話になっております。観測記録の件です。保存できません。").body == "観測記録の件です。保存できません。"
     assert td.clean("お世話になっております。\n第2班の佐藤と申します。\n地図が出ません。").body == "地図が出ません。"
     assert td.clean("木村様\nいつもお世話になっております。\n地図が出ません。お手数ですが、よろしくお願いいたします。").body == "地図が出ません。"
+    # A name is left out only when it is known (or says 班, 申します): what is left out may never be the matter.
+    for kept in ("佐藤です。地図が出ません。", "真っ白です。直してください。", "緊急です。止まりました。", "画面が真っ白です。", "全部の地図です。出ません。", "今日の第2班の予定です。直します。"):
+        assert td.clean(f"お疲れ様です。\n{kept}").body == kept
+    assert td.clean("お疲れ様です。\n佐藤です。地図が出ません。", {"佐藤"}).body == "地図が出ません。"
+    assert td.clean("お疲れ様です。第3班の高橋です。地図が出ません。").dropped == ("お疲れ様です。", "第3班の高橋です。")
     # Nothing but greetings: as it was.
     assert td.clean("お疲れ様です。\nよろしくお願いします。").body == "お疲れ様です。\nよろしくお願いします。"
 
@@ -54,6 +59,7 @@ def test_a_mail_gives_its_subject_and_loses_its_headers_and_signature():
 
 def test_the_first_sentence_is_a_title_of_its_own():
     assert td.first_sentence("地図が出ません。再起動しても同じです。") == "地図が出ません"
+    assert td.first_sentence("高橋です。地図が出ません。") == "地図が出ません" and td.first_sentence("高橋です。") == "高橋です"
     assert td.first_sentence("\n・地図が出ない\n・遅い") == "・地図が出ない"
     long = "観測記録ドックの一覧で並べ替えを 3 回ほど続けて押したあとに別の画像を開くと、選んでいた記録が外れて、フォームの中身も空になってしまう。"
     assert td.first_sentence(long) == "観測記録ドックの一覧で並べ替えを 3 回ほど続けて押したあとに別の画像を開くと、選んでいた記録が外れて"
@@ -111,20 +117,22 @@ def test_the_kind_the_words_hint_at():
 
 def test_a_level_is_read_only_where_it_is_written_as_one(levels):  # noqa: F811
     c = levels
-    names = {n: classification.Marking(x) for x in c.levels for n in (x.name, x.code) if n}
 
     def said(text):
-        marking, words = td.level_in(text, c.of_mark, names)
+        marking, words = td.level_in(text, c)
         return (marking.level.name, words) if marking is not None else None
 
     assert said("【秘】地図が出ない") == ("秘密", "【秘】") and said("区分は極秘です。") == ("極秘", "区分は極秘") and said("機密区分: 秘密\n地図が出ない") == ("秘密", "機密区分: 秘密")
     assert said("秘密\n地図が出ない") == ("秘密", "秘密") and said("区分は秘密。添付は【極秘】") == ("極秘", "【極秘】")
     assert said("秘密の設定が公開されない") is None and said("区分を 2 つ選べない") is None and said("極秘") == ("極秘", "極秘")
+    # By the names in a bracket too (the settings' mark is 【極】), but a heading of any notice is not one.
+    assert said("【極秘・営業】この文書の扱い") == ("極秘", "【極秘・営業】") and said("［秘密］扱い") == ("秘密", "［秘密］")
+    assert said("【秘密・未定】扱い") is None and said("【注意】必ず保存する") is None and said("「極秘」と書いた画像") is None
 
 
 def test_the_fields_of_a_text():
     d = td.draft(MAIL, TODAY, KINDS, PARTS, PEOPLE)
-    assert d.set == {"title": "昨日の夕方から、観測記録ドックで保存を押すと E305 が出て保存できません", "body": td.clean(MAIL).body, "kind": "K1", "part": "P4", "priority": "HIGH",
+    assert d.set == {"title": "昨日の夕方から、観測記録ドックで保存を押すと E305 が出て保存できません", "body": td.clean(MAIL, {"佐藤"}).body, "kind": "K1", "part": "P4", "priority": "HIGH",
                      "due": "2026-12-29", "errorCode": "E305"}
     assert {r["field"]: r["words"] for r in d.read} == {"title": "最初の文", "body": "", "kind": "E305", "part": "観測記録", "priority": "急ぎで", "due": "12/29 までに", "errorCode": "E305"}
     with pytest.raises(td.DraftError, match="文章が空"):
@@ -154,7 +162,8 @@ def test_a_title_is_taken_only_when_its_facts_are_the_texts():
     text = "QGIS が 1 日に 3 回落ちます。"
     for raw, title in [("QGIS が 1 日に 3 回落ちる", "QGIS が 1 日に 3 回落ちる"), ("題名: 「QGIS が落ちる」\n（説明）", "QGIS が落ちる"), ("QGIS が 5 回落ちる", ""), ("QGIS crash", ""), ("", ""),
                        ("あ" * 100, ""), ("QGIS の異常終了。", "QGIS の異常終了"),
-                       ("QGIS の異常終了について（よく落ちる）", "QGIS の異常終了について"), ("QGIS（よく落ちる）", "QGIS（よく落ちる）")]:
+                       ("QGIS の異常終了について（よく落ちる）", "QGIS の異常終了について"), ("QGIS（よく落ちる）", "QGIS（よく落ちる）"),
+                       ("（題名は判断できないため、そのまま「QGIS」とします）", ""), ("文章の内容は QGIS の異常終了", "")]:
         assert td.title_of(raw, text) == title, raw
 
 
@@ -205,7 +214,7 @@ def test_the_desk_reads_a_text_with_the_projects_choices_and_writes_nothing(worl
     desk = world.desk()
     got = desk.draft({"project": p, "text": MAIL})
     assert got["set"]["kind"] == options["不具合"] and got["set"]["part"] == options["観測記録"] and got["set"]["due"] == "2026-12-29"
-    assert got["dropped"] == ["お疲れ様です。", "佐藤です。", "よろしくお願いします。"] and got["notes"] == [] and desk.written == []
+    assert got["dropped"] == ["お疲れ様です。", "よろしくお願いします。"] and got["notes"] == [] and desk.written == []
     assert world.desk().list({})["rows"] == []
     # (No `classification`: a mark is words like any other.)
     assert "level" not in world.desk().draft({"project": p, "text": "【極秘】地図が出ない"})["set"]
