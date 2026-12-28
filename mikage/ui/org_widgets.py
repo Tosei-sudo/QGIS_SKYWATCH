@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import replace
 from typing import Callable, Optional, Sequence
@@ -28,8 +29,9 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core.organizations import (
     ITEM_LABELS, KINDS_FOR, MEMBER, OrgBook, OrgLink, Organization, alias_text, aliases_of, check_org, link_sort_key, link_text,
-    new_org_id, resolve,
+    new_link_id, new_org_id, resolve,
 )
+from ..core.util import js_string
 from .docks import name_cancel, plain_label, plain_tip
 from .fit import fit_text
 from .flow_layout import FlowLayout
@@ -71,6 +73,15 @@ def _qdate(ms: Optional[int]) -> QDate:
 
 
 # ---- an organisation's attributes --------------------------------------------------------------------
+
+
+def _order_of(text: str) -> Optional[float]:
+    """表示順 as typed; None for an empty one or one that is not a number (`OrgForm.problems` says so)."""
+    try:
+        n = float(text.strip())
+    except ValueError:
+        return None
+    return n if math.isfinite(n) else None
 
 
 class OrgForm(QWidget):
@@ -180,7 +191,7 @@ class OrgForm(QWidget):
         self.kind.setCurrentText(o.kind if o else (above.kind if above else ""))
         self._set_country(o.country if o else (above.country if above else ""))
         self.active.setChecked(o.active if o else True)
-        self.order.setText("" if o is None or o.order is None else f"{o.order:g}")
+        self.order.setText("" if o is None or o.order is None else js_string(o.order))
         self.note.setPlainText(o.note if o else "")
         self.id_text.setText(o.id if o else self.tr("（保存時に付番）"))
         self.set_parent(o.parent if o else parent_id)
@@ -220,10 +231,7 @@ class OrgForm(QWidget):
     def value(self) -> Organization:
         """The organisation as typed (its id: the original's, or the new one)."""
         o = self.original
-        try:
-            order: Optional[float] = float(self.order.text().strip()) if self.order.text().strip() else None
-        except ValueError:
-            order = o.order if o else None
+        order = _order_of(self.order.text())
         values = dict(name=self.name.text().strip(), name_en=self.name_en.text().strip(), kana=self.kana.text().strip(),
                       aliases=aliases_of(self.aliases.text()), parent=self._parent_id, kind=self.kind.currentText().strip(),
                       country=self._country_value(), active=self.active.isChecked(), order=order,
@@ -232,7 +240,10 @@ class OrgForm(QWidget):
 
     def problems(self) -> list[str]:
         book = self._book()
-        return check_org(self.value(), book, self.original) if book is not None else [self.tr("組織台帳を読んでいない")]
+        if book is None:
+            return [self.tr("組織台帳を読んでいない")]
+        wrong = [self.tr("表示順は数で指定")] if self.order.text().strip() and _order_of(self.order.text()) is None else []
+        return check_org(self.value(), book, self.original) + wrong
 
     def edited(self) -> bool:
         """Something typed in the form of an organisation (not yet saved)."""
@@ -410,7 +421,8 @@ class OrgLinkDialog(QDialog):
         fit_text(self)
         self.setWindowTitle(title or self.tr("組織の紐付け"))
         self.ledger = ledger
-        self.link = link
+        # Its id given here, so 保存 again after an answer lost on the way finds it (core save_links) rather than adding another.
+        self.link = link if link.id else replace(link, id=new_link_id())
         self.countries = countries
         self.ensure_id = ensure_id
         self.saved: list[OrgLink] = []

@@ -44,7 +44,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp
-from .esri import EsriClient, EsriError, fit_value
+from .esri import EsriClient, EsriError, fit_value, quote, too_long
 from .setting import setting
 from .sources import EsriSource, esri_source_of
 from .util import is_number, is_record, js_string, ms_of
@@ -61,6 +61,9 @@ DEFAULT_LINK_FIELDS = {
     "start": "START_AT", "end": "END_AT", "source": "SOURCE", "note": "NOTE",
 }
 NEEDED_ORG = ("id", "name")
+#: What the screens call the texts typed: one longer than its column is said, not cut.
+ORG_TEXTS = {"name": "名前", "nameEn": "英語名", "kana": "よみがな", "alias": "別名", "kind": "種類", "country": "国", "note": "メモ"}
+LINK_TEXTS = {"kind": "関係", "source": "出典", "note": "メモ"}
 NEEDED_LINK = ("org", "type", "item")
 
 #: What an organisation is linked to (ITEM_TYPE) and what the plugin calls them.
@@ -525,7 +528,12 @@ def _where(source: EsriSource, clause: str = "") -> str:
     return " AND ".join(f"({c})" for c in parts) or "1=1"
 
 
-def _values(values: dict[str, Any], fields: dict[str, str], types: dict[str, str], lengths: dict[str, int]) -> dict[str, Any]:
+def _values(values: dict[str, Any], fields: dict[str, str], types: dict[str, str], lengths: dict[str, int],
+            typed: dict[str, str]) -> dict[str, Any]:
+    """The attributes of a row; ValueError for a `typed` text (its label by role) longer than its column, any other is cut."""
+    problem = too_long({fields[r]: (label, values.get(r)) for r, label in typed.items() if fields.get(r) in types}, lengths)
+    if problem:
+        raise ValueError(problem)
     out = {}
     for role, v in values.items():
         name = fields.get(role)
@@ -557,17 +565,43 @@ def load_book(client: EsriClient, settings: OrgSettings, token: Optional[str] = 
     return OrgBook(sorted(orgs, key=org_sort_key), links, link_fields)
 
 
-def save_org(client: EsriClient, settings: OrgSettings, o: Organization, token: Optional[str] = None) -> Organization:
-    """Adds or updates an organisation (by its object id, else its id); the organisation as saved."""
+def _need_orgs(client: EsriClient, s: EsriSource, ids: Iterable[str], token: Optional[str]) -> None:
+    """The organisations about to be pointed at are still in the ledger (EsriError E302 for one someone deleted since it was read)."""
+    ids = list(dict.fromkeys(i.strip() for i in ids if i and i.strip()))
+    there = {i.casefold() for i in client.find(s.url, s.fields["id"], ids, token, out_fields=s.fields["id"])} if ids else set()
+    gone = [i for i in ids if i.casefold() not in there]
+    if gone:
+        raise EsriError(f"組織「{gone[0]}」はほかの人が削除済み。「最新を取得」のあとで選び直し", code="E302")
+
+
+def _org_values(o: Organization) -> dict[str, Any]:
+    return {"id": o.id.strip(), "name": o.name.strip(), "nameEn": o.name_en.strip() or None, "kana": o.kana.strip() or None,
+            "alias": alias_text(o.aliases) or None, "parent": o.parent.strip() or None, "kind": o.kind.strip() or None,
+            "country": o.country.strip() or None, "active": 1 if o.active else 0, "order": o.order, "note": o.note.strip() or None}
+
+
+def save_org(client: EsriClient, settings: OrgSettings, o: Organization, token: Optional[str] = None,
+             original: Optional[Organization] = None) -> Organization:
+    """
+    Adds or updates an organisation (by its object id, else its id); the
+    organisation as saved. With `original` (as it was read into the form) only
+    what differs from it is written: what someone else changed of it since
+    stays, unless the same attribute was changed here too.
+    """
     s = settings.table
     info = client.layer(s.url, token, refresh=True)
     _need(info.field_types, s.fields, NEEDED_ORG, "組織台帳")
     if not o.name.strip():
         raise ValueError("名前なし")
-    values = {"id": o.id.strip(), "name": o.name.strip(), "nameEn": o.name_en.strip() or None, "kana": o.kana.strip() or None,
-              "alias": alias_text(o.aliases) or None, "parent": o.parent.strip() or None, "kind": o.kind.strip() or None,
-              "country": o.country.strip() or None, "active": 1 if o.active else 0, "order": o.order, "note": o.note.strip() or None}
-    attributes = _values(values, s.fields, info.field_types, info.field_lengths)
+    values = _org_values(o)
+    if original is not None and o.oid is not None:
+        was = _org_values(original)
+        values = {k: v for k, v in values.items() if v != was[k]}
+        if not values:
+            return o
+    attributes = _values(values, s.fields, info.field_types, info.field_lengths, ORG_TEXTS)
+    if s.fields.get("parent") in attributes:
+        _need_orgs(client, s, [o.parent], token)
     oid = o.oid
     if oid is None:
         # Saved already (an answer lost on the way, then 保存 again): updated, not added twice.
@@ -589,11 +623,35 @@ def save_org(client: EsriClient, settings: OrgSettings, o: Organization, token: 
     return replace(o, oid=oid)
 
 
-def delete_org(client: EsriClient, settings: OrgSettings, o: Organization, token: Optional[str] = None) -> None:
-    """Deletes an organisation's row (the caller has checked it has no links and nothing under it)."""
+class InUseError(EsriError):
+    """The organisation has links or organisations under it on the server now (added by someone since the ledger was read)."""
+
+    code = "E301"
+
+
+def delete_org(client: EsriClient, settings: OrgSettings, o: Organization, token: Optional[str] = None,
+               links_token: Optional[str] = None) -> None:
+    """
+    Deletes an organisation's row. Its links and the organisations under it
+    are counted on the server first (InUseError when there are any): the
+    ledger shown may be hours old, and a link someone added since would point
+    at nothing.
+    """
     if o.oid is None:
         return
-    results = client.delete_features(settings.table.url, [o.oid], token)
+    s, used = settings.table, []
+    if settings.links is not None:
+        n = client.count(settings.links.url, f"{settings.links.fields['org']} = {quote(o.id)}", links_token)
+        if n:
+            used.append(f"紐付けが {n} 件ある")
+    parent = s.fields.get("parent")
+    if parent and parent in client.layer(s.url, token).field_types:
+        n = client.count(s.url, f"{parent} = {quote(o.id)}", token)
+        if n:
+            used.append(f"下に {n} 組織ある")
+    if used:
+        raise InUseError(f"「{o.name}」は{'・'.join(used)}ため削除不可（ほかの人が追加）")
+    results = client.delete_features(s.url, [o.oid], token)
     if results and not all(r.get("success") for r in results):
         raise EsriError(code="E305", detail="組織の削除: " + ((results[0].get("error") or {}).get("description") or ""))
 
@@ -604,20 +662,33 @@ def _links_source(settings: OrgSettings) -> EsriSource:
     return settings.links
 
 
-def save_links(client: EsriClient, settings: OrgSettings, links: Sequence[OrgLink], token: Optional[str] = None) -> list[OrgLink]:
-    """Adds the links without an object id and updates the others; the links as saved, in their order."""
+def _with_ids(client: EsriClient, s: EsriSource, info, links: Sequence[OrgLink], token: Optional[str]) -> list[OrgLink]:
+    """
+    The links each with its id, and the object id of a new one already there: one that comes with its id was added
+    before (an answer lost on the way, then 保存 again) and is updated, not added twice.
+    """
+    again = [x.id for x in links if x.oid is None and x.id] if s.fields.get("id") in info.field_types else []
+    there = client.find(s.url, s.fields["id"], again, token, out_fields=f"{info.object_id_field},{s.fields['id']}") if again else {}
+    return [replace(x, id=x.id or new_link_id(), oid=x.oid if x.oid is not None else (there.get(x.id) or {}).get(info.object_id_field))
+            for x in links]
+
+
+def save_links(client: EsriClient, settings: OrgSettings, links: Sequence[OrgLink], token: Optional[str] = None,
+               org_token: Optional[str] = None) -> list[OrgLink]:
+    """Adds the links without an object id (unless there already, `_with_ids`) and updates the others; as saved, in their order."""
     s = _links_source(settings)
     info = client.layer(s.url, token, refresh=True)
     _need(info.field_types, s.fields, NEEDED_LINK, "組織の紐付けの表")
-    out = [replace(x, id=x.id or new_link_id()) for x in links]
-    for x in out:
+    for x in links:
         if x.type not in ITEM_TYPES:
             raise ValueError(x.type)
+    _need_orgs(client, settings.table, [x.org for x in links if x.oid is None], org_token)
+    out = _with_ids(client, s, info, links, token)
     adds, updates, add_at, update_at = [], [], [], []
     for i, x in enumerate(out):
         values = {"id": x.id, "org": x.org, "type": x.type, "item": x.item, "label": x.label or None, "kind": x.kind or None,
                   "start": x.start, "end": x.end, "source": x.source or None, "note": x.note or None}
-        attributes = _values(values, s.fields, info.field_types, info.field_lengths)
+        attributes = _values(values, s.fields, info.field_types, info.field_lengths, LINK_TEXTS)
         if x.oid is None:
             adds.append({"attributes": attributes})
             add_at.append(i)
