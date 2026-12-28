@@ -148,6 +148,8 @@ type Report = {
 
 `set` に書ける項目: `title`・`body`・`kind`・`state`・`priority`・`impact`・`assignee`・`part`・`labels`（配列）・`start`・`due`・`foundVersion`・`fixedVersion`・`parent`・`sprint`・`release`・`estimate`・`rank`・`level`・`project`（移す）・`custom`（変える項目だけの `{ID: 値}`）・`context`・`errorCode`・`errorKey`（新しいときだけ）。空にするのは `null` か `""`。`rank` は小さいほど上で、間に入れるときは前後の平均を送る。開始 `start` はその日の 0:00:00、期限 `due` はその日の 23:59:59（ページの「時刻の表示」の時間帯。計画の `start`・`end` も同じ）で、期限切れは `due < 今`。
 
+ページが保存の前に聞くこと（窓口は断らない。2026-12-28）: 未完了のサブチケットを残して完了にする・期限に過去の日付を入れる。条件（`if`）のない自動化は、作る窓に「すべてのチケットに効く」と出す。
+
 ページは、`mikage/config` の答えの `tickets`（設定ファイルに `tickets` があるとき true）でタブを出すかを決める。
 
 ## 文章から仮入力
