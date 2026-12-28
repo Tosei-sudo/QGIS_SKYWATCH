@@ -43,6 +43,8 @@ def _asked(name: str, body: bool) -> Callable[[Ask, Any], Any]:
 READS = ("home", "list", "ticket", "file", "notices", "similar", "search", "report", "burndown", "brief", "release_notes")
 WRITES = ("save", "bulk", "comment", "comment_edit", "comment_delete", "attach", "detach", "link", "unlink", "watch", "read", "same", "work", "work_delete",
           "approval", "project_save", "plan_save", "plan_delete", "plan_finish", "setting_save", "setting_delete", "notices_read")
-ROUTES = {**{("GET", f"/{n}"): _asked(n, False) for n in READS}, **{("POST", f"/{n}"): _asked(n, True) for n in WRITES}}
+#: Asked with a body, writing nothing.
+ASKS = ("draft",)
+ROUTES = {**{("GET", f"/{n}"): _asked(n, False) for n in READS}, **{("POST", f"/{n}"): _asked(n, True) for n in (*WRITES, *ASKS)}}
 
-__all__ = ["LABEL", "READS", "ROUTES", "WRITES", "desk_of"]
+__all__ = ["ASKS", "LABEL", "READS", "ROUTES", "WRITES", "desk_of"]

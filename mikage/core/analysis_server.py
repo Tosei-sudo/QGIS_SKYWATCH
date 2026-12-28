@@ -82,10 +82,12 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   conditions, never the rows), kept in a small SQLite file of this PC's profile (core/query_history.py).
 * 設定ファイルの公開 (2026-12-27): `/config-builder` 設定ファイル作成ツール, whose `mikage/config-item/…` publishes the settings
   file to the portal's item (core/config_item_page.py), for the members of the portal's group only.
+* 文章から仮入力 (2026-12-28): `mikage/ticket-draft` has チケットの下書き's small model tell the kind of a ticket from a text and
+  write its title (core/ticket_draft.py); what the words themselves say is `mikage/input/tickets/draft`'s, without a model.
 * Addresses: `/` the page; `/mikage/alive` {server, page}: which start of the server this is and
   the version of its page (an open page asks it now and then: QGIS closed, started again, MIKAGE updated);
   `/mikage/config` the settings (JSON: server, name, config, problem, timeZone, words: whether 言葉で作る is
-  offered, propose: whether どう見せたい？ is, inputs: whether the dashboards' 入力 can write, views: whether their 表示 parts
+  offered, propose: whether どう見せたい？ is, ticketDraft: whether 文章から仮入力 has a model, inputs: whether the dashboards' 入力 can write, views: whether their 表示 parts
   can ask MIKAGE, history: whether クエリの履歴 is kept); `/mikage/esri` POST JSON
   {url, params} → the server's JSON, or {error: {code, message}};
   `/mikage/base?u=<url>` GET → the background map's bytes;
@@ -100,6 +102,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   `/mikage/config-item/<what>` GET or POST JSON → core/config_item_page.ConfigPage;
   `/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
   `/mikage/propose` POST JSON {question, parts, data, part?, …} → {picks} or {settings} (core/dashboard_propose.py);
+  `/mikage/ticket-draft` POST JSON {text, kinds, title?} → {kind, title} (core/ticket_draft.py);
   `/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
   (core/analysis_direct.py; the settings' layers and its portals' Web Maps only, the web tool 「日次の計算」 of
   `dailyService` when it is used (daily_covers), or with base the settings' background maps);
@@ -156,6 +159,8 @@ DASHBOARDS = "/mikage/dashboards"
 WORDS = "/mikage/words"
 #: ダッシュボードの「どう見せたい？」's address (core/dashboard_propose.py).
 PROPOSE = "/mikage/propose"
+#: 新規チケットの「文章から仮入力」's model part (core/ticket_draft.py).
+TICKET_DRAFT = "/mikage/ticket-draft"
 #: The dashboards' 入力 parts (core/dash_inputs): what to write, written by MIKAGE.
 INPUT = "/mikage/input"
 #: The dashboards' 表示 parts (core/dash_views): what the page cannot read by itself, read only.
@@ -514,6 +519,7 @@ class AnalysisServer:
     (core/spatial_etl_jobs.EtlJobs: ArcGIS Pro's Python runs the pipelines), none without.
     `propose(body)`: どう見せたい？'s answer (core/dashboard_propose.py; raises with the reason), none without.
     `history`: クエリの履歴 (core/query_history.QueryHistory), none without.
+    `ticket_draft(body)`: 文章から仮入力's model part (core/ticket_draft.py; raises with the reason), none without.
     `builder()`: 設定ファイル作成ツール's page, and `config_item`: what it asks (core/config_item_page.ConfigPage), none without.
     """
 
@@ -522,11 +528,12 @@ class AnalysisServer:
                  words: Optional[Callable[[Any], dict]] = None, route: Optional[Callable[[str, bool, str], dict]] = None,
                  inputs: Any = None, views: Any = None, etl: Any = None, propose: Optional[Callable[[Any], dict]] = None,
                  history: Any = None, part: Optional[Callable[[str], Optional[bytes]]] = None,
-                 builder: Optional[Callable[[], bytes]] = None, config_item: Any = None):
+                 builder: Optional[Callable[[], bytes]] = None, config_item: Any = None,
+                 ticket_draft: Optional[Callable[[Any], dict]] = None):
         self.part, self.builder, self.config_item = part, builder, config_item
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
         self.dashboards, self.words, self.route, self.inputs, self.views = dashboards, words, route, inputs, views
-        self.etl, self.propose, self.history = etl, propose, history
+        self.etl, self.propose, self.history, self.ticket_draft = etl, propose, history, ticket_draft
         #: This start of the server (the page sees that QGIS was started again). Not a secret.
         self.id = secrets.token_hex(8)
         self._page_version: Optional[str] = None
@@ -984,6 +991,10 @@ class _Handler(BaseHTTPRequestHandler):
         """どう見せたい？ (core/dashboard_propose.py): the parts or the settings chosen, or why not ({error})."""
         self._assisted(self.server.owner.propose, body, "この MIKAGE は部品を提案しない（生成 AI の「部品の提案」の設定なし）")
 
+    def _ticket_draft(self, body: Any) -> None:
+        """文章から仮入力 (core/ticket_draft.py): the kind and the title of a text, or why not ({error})."""
+        self._assisted(self.server.owner.ticket_draft, body, "この MIKAGE は文章を読み取らない（生成 AI の「チケットの下書き」の設定なし）")
+
     def _assisted(self, answer: Optional[Callable[[Any], dict]], body: Any, without: str) -> None:
         """What MIKAGE's generative AI answers (`without`: said when it is not set up)."""
         if answer is None:
@@ -1048,6 +1059,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         self._for_page(self._post)
 
+    #: The addresses asked with one JSON each, and their answers.
+    _ASKED = {WORDS: _words, PROPOSE: _propose, TICKET_DRAFT: _ticket_draft, TOKEN: _route, AUDIT: _audit}
+
     def _post(self) -> None:
         where = self._where()
         if where is None:
@@ -1056,7 +1070,7 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin != self.server.origin:
             return self._fail(403, "ほかのページからは使用不可")
-        if where not in ("/mikage/esri", WORDS, PROPOSE, TOKEN, AUDIT) and not where.startswith(
+        if where != "/mikage/esri" and where not in self._ASKED and not where.startswith(
                 (FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/", CONFIG_ITEM + "/")):
             return self._fail(404, "ない")
         try:
@@ -1065,19 +1079,13 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > (MAX_ATTACH if where == ATTACH else MAX_BODY):
             return self._fail(413, "要求が過大")
-        if where in (WORDS, PROPOSE, TOKEN, AUDIT) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/", CONFIG_ITEM + "/")):
+        if where in self._ASKED or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/", CONFIG_ITEM + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
                 return self._fail(400, "要求は読み込み不可（JSON で送る）")
-            if where == WORDS:
-                return self._words(body)
-            if where == PROPOSE:
-                return self._propose(body)
-            if where == TOKEN:
-                return self._route(body)
-            if where == AUDIT:
-                return self._audit(body)
+            if (answer := self._ASKED.get(where)) is not None:
+                return answer(self, body)
             if where.startswith(DASHBOARDS + "/"):
                 return self._dashboards("POST", where[len(DASHBOARDS):], body)
             if where.startswith(INPUT + "/"):
@@ -1195,6 +1203,7 @@ def main(argv: Optional[list] = None) -> None:
                         help="時刻の表示（日本時間 jst・UTC utc。MIKAGE の個人設定と同じ）")
     parser.add_argument("--words", default="", help="言葉で作るの答え（問い → SQL の JSON。生成 AI なし。ブラウザのテスト用）")
     parser.add_argument("--propose", default="", help="どう見せたい？の答え（頼み → {picks, settings} の JSON。生成 AI なし。ブラウザのテスト用）")
+    parser.add_argument("--ticket-draft", default="", help="チケットの文章から仮入力の答え（文にある語 → {kind, title} の JSON。生成 AI なし。ブラウザのテスト用）")
     parser.add_argument("--token", default="", help="サーバーのトークン（ページへ渡し、MIKAGE を通す読み込みにも付ける。模擬サーバーの --token）")
     parser.add_argument("--export-folder", default="", help="撮像計画ファイル出力で、出力先のないシステムのファイルを書くフォルダ（既定: 一時フォルダ）")
     parser.add_argument("--roles", default=None, help="ダッシュボードの入力と共通の指標で使う担当のコード（PLANNER・OBSERVER など、カンマ区切り。既定: すべての機能）")
@@ -1217,7 +1226,7 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.config, encoding="utf-8-sig") as f:
             config = load_jsonc(f.read())
         return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
-                "words": bool(args.words), "propose": bool(args.propose), "direct": direct_on(config), "inputs": True, "views": True, "history": True, "etl": "spatialEtl" in config,
+                "words": bool(args.words), "propose": bool(args.propose), "ticketDraft": bool(args.ticket_draft), "direct": direct_on(config), "inputs": True, "views": True, "history": True, "etl": "spatialEtl" in config,
                 "tickets": "tickets" in config,
                 "logs": roles is None or allows("logs.read", roles)}
 
@@ -1275,6 +1284,12 @@ def main(argv: Optional[list] = None) -> None:
 
         with open(args.propose, encoding="utf-8-sig") as f:
             propose = proposed(json.load(f))
+    ticket_draft = None
+    if args.ticket_draft:
+        from .ticket_draft import canned as drafted
+
+        with open(args.ticket_draft, encoding="utf-8-sig") as f:
+            ticket_draft = drafted(json.load(f))
     out = args.export_folder or os.path.join(gettempdir(), f"mikage-plan-files-{os.getpid()}")
     inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out,
                                   lambda url, name, data: _upload_directly(url, name, data, args.token), PlainRowFiles(args.token)))
@@ -1303,7 +1318,7 @@ def main(argv: Optional[list] = None) -> None:
                   **({"access": fake_access} if args.etl_fake else {}))
     history = QueryHistory(args.query_history or os.path.join(gettempdir(), f"mikage-queries-{os.getpid()}.sqlite"))
     server = AnalysisServer(folder.page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views, etl, propose, history,
-                            folder.part)
+                            folder.part, ticket_draft=ticket_draft)
     print(server.url, flush=True)
     try:
         while True:

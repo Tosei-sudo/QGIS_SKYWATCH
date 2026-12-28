@@ -313,6 +313,63 @@ def period_of(text: str, today: date) -> Period:
     return Period(start, end, words)
 
 
+#: What follows a day that is a deadline (「12/29(火) 17時までに」「今週中に」「年内に」), and what comes before one (「期限:」 _END_BEFORE).
+_DUE = re.compile(r"^\s*(?:の)?\s*(?:朝|昼|正午|夕方|夜|午前|午後)?\s*(?:\d{1,2}\s*(?::\s*\d{2}|時(?:\s*\d{1,2}\s*分|半)?))?\s*"
+                  r"(?P<w>までに?|迄に?|が期限|を期限|が?締め?切|が?〆)")
+_DUE_IN = re.compile(r"^\s*に")
+#: 「金曜まで」 without 今週・来週, 「25日まで」 without the month, 「3日以内」.
+_DUE_WEEKDAY = re.compile(r"(?<![月火水木金土日週の次回度])(?P<w>[月火水木金土日])曜日?")
+_DUE_DAY = re.compile(r"(?<![\d./月前後約])(?<!あと)(?P<d>\d{1,2})\s*日(?:\s*\([月火水木金土日](?:曜日?)?\))?")
+_WITHIN = re.compile(r"(?P<n>\d+|[一二三四五六七八九十]+)\s*(?P<u>日|週間|週|か月|ヶ月|カ月|ケ月|ヵ月)\s*以内")
+#: The rest of a sentence that tells of what was (「今日まで使えていました」): its day is no deadline.
+_WAS = re.compile(r"(?:た|ている|ています|てる|ていない|ていません)$")
+
+
+def deadline_of(text: str, today: date) -> Optional[tuple[date, str]]:
+    """
+    The day a text asks for something by, and its words: 「12/29(火) 17時までに」「今週金曜まで」「金曜までに」「25日までに」「年内に」「3日以内に」
+    「期限: 1/6」. The last of them; None when it names none, and for a day past.
+    """
+    t = _nfkc(text)
+    found: list[tuple[date, str]] = []
+
+    def take(d: Optional[date], a: int, b: int) -> None:
+        rest = re.split(r"[。\n!?]", t[b:], maxsplit=1)[0].strip()
+        if d is not None and d >= today and not _WAS.search(rest):
+            found.append((d, t[a:b].strip()))
+
+    days = _days_in(t, today)
+    for d in days:
+        after = t[d.end_at:]
+        m = _DUE.match(after) or (_DUE_IN.match(after) if re.search(r"(?:中|年内|末|いっぱい|一杯)$", d.words) else None)
+        if m is not None or _END_BEFORE.search(t[max(0, d.at - 8):d.at]):
+            take(d.last, d.at, d.end_at + (m.end() if m else 0))
+    known = [(d.at, d.end_at) for d in days]
+    for pattern in (_DUE_WEEKDAY, _DUE_DAY):
+        for m in pattern.finditer(t):
+            due = _DUE.match(t[m.end():])
+            if due is None or any(a < m.end() and m.start() < b for a, b in known):
+                continue
+            if pattern is _DUE_WEEKDAY:
+                day: Optional[date] = today + timedelta(days=(WEEKDAYS.index(m["w"]) - today.weekday()) % 7)
+            else:
+                day = next((x for x in (_day(today, int(m["d"])), _day(_add_months(today.replace(day=1), 1), int(m["d"]))) if x is not None and x >= today), None)
+            take(day, m.start(), m.end() + due.end())
+    for m in _WITHIN.finditer(t):
+        n = _count(m["n"])
+        if n and n <= 3660:
+            take(_add_months(today, n) if m["u"][0] in "かヶカケヵ" else today + timedelta(days=n * _UNIT_DAYS.get(m["u"], 1)), m.start(), m.end())
+    return max(found, key=lambda x: x[0]) if found else None
+
+
+def _day(month: date, day: int) -> Optional[date]:
+    """The `day` of the month `month` is in; None when it has none."""
+    try:
+        return month.replace(day=day)
+    except ValueError:
+        return None
+
+
 _EXTEND = re.compile(r"(?P<n>\d+|[〇一二三四五六七八九十]+)\s*(?P<u>日|週間|週|か月|ヶ月|カ月|ケ月|ヵ月)\s*(?:間)?\s*(?:の)?\s*(?:延長|延ば|伸ば)")
 
 

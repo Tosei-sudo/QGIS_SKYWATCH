@@ -28,6 +28,10 @@ takes or leaves:
   the dashboards' 「どう見せたい？」 (mikage-analysis), which part of
   「パネルを追加」 shows what a person wants to see and what to put in it; the
   model only chooses among the names given (parts, data, columns).
+- チケットの下書き (ticketDraft; core/ticket_draft.py, tsudo 2026-12-28): 新規
+  チケット's 「文章から仮入力」 (mikage-analysis), the kind picked among the
+  project's and a short title of the text pasted; the rest is read by code
+  and the text itself is the ticket's 内容.
 - ミカゲと話す (chat; core/chat.py, tsudo 2026-11-28; it took the place of
   文で操作 and データに質問): one chat for questions on the data
   (「先月の舞鶴の記録は何件？」 made into one SELECT of the 「データ分析」 engine,
@@ -138,6 +142,12 @@ REQUEST_PROMPT = (
     "文にない項目は「なし」とだけ書いてください。推測で値を作らないでください。"
     "値だけを書き、説明・理由・括弧書きは書かないでください。"
 )
+#: The instructions for チケットの下書き: its title (core/ticket_draft.py; the kind is only picked).
+TICKET_PROMPT = (
+    "あなたは連絡の文章からチケットの題名を付ける係です。"
+    "文章の用件を、30 文字以内の 1 行の題名にしてください。文章にないことは足さないでください。"
+    "です・ます調・あいさつ・人の名前・かぎかっこは書かず、題名だけを出力してください。"
+)
 #: The instructions for データに質問 (core/data_chat.py; the tables, rules and dates follow them).
 DATA_PROMPT = ("あなたは衛星画像の判読システム「ミカゲ」のデータを調べる係です。"
                "質問を、下の表を読む SQLite の SELECT 文 1 つにします。")
@@ -161,12 +171,12 @@ HANDOVER_LIMIT = 3000
 TERMS_LIMIT = 30
 
 #: What the model can be asked to do (`textAssist.tasks`), in the order they are listed.
-TASKS = ("tidyNote", "handoverDraft", "noteFields", "searchWords", "summary", "translate", "requestDraft", "dashboardPart", "chat")
+TASKS = ("tidyNote", "handoverDraft", "noteFields", "searchWords", "summary", "translate", "requestDraft", "dashboardPart", "ticketDraft", "chat")
 TASK_LABELS = {"tidyNote": "備考を整える", "handoverDraft": "申し送りの下書き", "noteFields": "項目の提案", "searchWords": "言葉で探す",
                "summary": "まとめ", "translate": "英訳", "requestDraft": "依頼文から下書き",
-               "dashboardPart": "部品の提案", "chat": "ミカゲと話す"}
+               "dashboardPart": "部品の提案", "ticketDraft": "チケットの下書き", "chat": "ミカゲと話す"}
 #: The tasks a model of about 3B is meant for: a smaller one is said to be (not refused).
-LARGE_TASKS = frozenset({"noteFields", "searchWords", "summary", "translate", "requestDraft", "dashboardPart"})
+LARGE_TASKS = frozenset({"noteFields", "searchWords", "summary", "translate", "requestDraft", "dashboardPart", "ticketDraft"})
 #: Smaller than this (billions of parameters) is a small model for LARGE_TASKS.
 LARGE_MODEL = 2.0
 #: The tasks a model of about 9B is meant for (2026-11-24, 30 questions: 4B 22, 9B 26, 27B 28 of 30 SQL right).
@@ -179,7 +189,7 @@ TASK_DEFAULTS: dict[str, tuple[int, str]] = {
     "searchWords": (160, SEARCH_PROMPT), "summary": (480, SUMMARY_PROMPT), "translate": (240, TRANSLATE_PROMPT),
     "requestDraft": (240, REQUEST_PROMPT),
     # (It writes nothing: it chooses among the names given.)
-    "dashboardPart": (64, PROPOSE_PROMPT), "chat": (400, DATA_PROMPT),
+    "dashboardPart": (64, PROPOSE_PROMPT), "ticketDraft": (60, TICKET_PROMPT), "chat": (400, DATA_PROMPT),
 }
 #: How long the model may write when it chooses an operation in ミカゲと話す (「操作: 名前」).
 COMMAND_TOKENS = 24
