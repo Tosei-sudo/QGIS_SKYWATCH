@@ -848,7 +848,7 @@ def plan_course(p) -> Course:
           done=lambda _b: files.on_map.isChecked(), demo=on_map),
         S("3-1", "出力先を確かめて書き出す",
           f"<b>出力先</b> のフォルダを確かめて、<b>書き出し</b> を押します。練習では、出力先は練習用のフォルダ（{os.path.join(p.outputs, '撮像計画ファイル')}）です。",
-          target=lambda: [files.folder, files.write_button], reveal=reveal(files, "撮像計画ファイル出力"),
+          target=lambda: [files.own_folders if files.folder.isHidden() else files.folder, files.write_button], reveal=reveal(files, "撮像計画ファイル出力"),
           begin=lambda: list(files.paths), done=lambda before: question_yes() is not None or (before is not None and list(files.paths) != before),
           demo=write, ok="ファイル名と件数を聞かれます"),
         S("3-2", "ファイル名と件数を確かめる",

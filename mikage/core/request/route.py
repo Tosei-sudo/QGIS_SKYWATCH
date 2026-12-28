@@ -51,6 +51,29 @@ def system_names(systems: Sequence[ExportSystem]):
     return of
 
 
+def misfit_text(name: str, system: ExportSystem, systems: Sequence[ExportSystem], sats: Sequence[SatelliteSpec]) -> str:
+    """
+    What does not fit between a system and a satellite written by hand
+    (「要求外を追加…」; tsudo 2026-12-28: told, never stopping the saving):
+    「A は光学のシステム、SAR-X1 は SAR の衛星」, or 「SAR-X1 は B の衛星」 (another
+    system's); "" when they fit, or the satellite is not a known one.
+    """
+    name = name.strip()
+    mine = [s for s in sats if _named([name], s.name, s.id, *s.aliases)]
+    if not mine:
+        return ""
+    kinds = list(dict.fromkeys(s.kind_name for s in mine))
+    if system.kinds and not any(_named(system.kinds, k) for k in kinds):
+        return f"{system.label} は{_spaced('・'.join(system.kinds))}のシステム、{name} は{_spaced('・'.join(kinds))}の衛星"
+    owners = {o.system: o.label for o in (system_of_satellite(s, systems) for s in mine) if o is not None}
+    return f"{name} は {'・'.join(owners.values())} の衛星" if owners and system.system not in owners else ""
+
+
+def _spaced(text: str) -> str:
+    """A kind inside a sentence: a latin one with spaces round it (「は SAR の」), another as it is (「は光学の」)."""
+    return f"{' ' if text[:1].isascii() else ''}{text}{' ' if text[-1:].isascii() else ''}"
+
+
 def why_not(req: ImagingRequest, sat: SatelliteSpec) -> Optional[str]:
     """Why a satellite (mode) cannot take a request; None when it can."""
     if req.kind and req.kind != ANY_KIND and _plain(req.kind) != _plain(sat.kind_name):

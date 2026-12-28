@@ -49,7 +49,7 @@ from ..core.catalog.api import CatalogConfig
 from ..core.named_areas import settings_for as named_area_settings
 from ..core.request.api import ScheduleRepository
 from ..core.request.api import (
-    HELD, TAKEN, chance_text, cloud_tip, cover_text, kind_text, merge_text, occurrence_text, pace_text, part_text, pass_text,
+    HELD, TAKEN, chance_text, cloud_tip, cover_text, kind_text, merge_text, occurrence_text, pace_text, part_text, pass_text, past_text,
     room_text, satellite_name, daily_time_text as time_text,
 )
 from ..core.request.api import convert_priority, row_rings
@@ -60,7 +60,7 @@ from ..core.request.api import RequestStoreConfig
 from ..core.request.api import DayPlan
 # 計算 and 書き出し themselves (core/request/day_files.py: the dashboards' 入力 part 撮像計画ファイル出力 does the same).
 from ..core.request.api import (
-    build_files, changed_text, day_text, earlier_line, fit_day, frozen, gather_day, prepare, reset_plan, rows_of, save_written,
+    build_files, changed_text, day_text, earlier_line, fit_day, frozen, gather_day, own_folders, prepare, reset_plan, rows_of, save_written,
     write_files, written_text,
 )
 from ..core.request.api import plan_chances_text, plan_merged_text, plan_shared_text
@@ -70,7 +70,7 @@ from ..qgis_io.geometry import fit_map
 from ..qgis_io.network import get_bytes
 from ..qgis_io.request_io import load_schema
 from ..qgis_io.tasks import Cancelled, error_text, run_task
-from .docks import PluginDock, plain_label, plain_tip
+from .docks import PluginDock, breakable, plain_label, plain_tip
 from .emphasis import emphasize
 from .flow_layout import FlowLayout
 from .list_views import column_menus
@@ -253,14 +253,23 @@ class PlanFileDock(PluginDock):
         self.quota_text.setWordWrap(True)
         self.quota_text.hide()
         layout.addWidget(self.quota_text)
+        # The folders the settings give the systems written (the box below is not used for those: tsudo 2026-12-28).
+        self.own_folders = plain_label(QLabel())
+        self.own_folders.setWordWrap(True)
+        self.own_folders.hide()
+        layout.addWidget(self.own_folders)
         out = QHBoxLayout()
-        out.addWidget(QLabel(self.tr("出力先")))
+        self.folder_label = QLabel(self.tr("出力先"))
+        out.addWidget(self.folder_label)
         self.folder = QLineEdit(request_prefs.request_export_folder())
         self.folder.setPlaceholderText(self.tr("出力先が決まっていないシステムのフォルダ"))
         out.addWidget(self.folder, 1)
-        browse = QPushButton(self.tr("参照"))
-        browse.clicked.connect(self._browse)
-        out.addWidget(browse)
+        self.browse_button = QPushButton(self.tr("参照"))
+        self.browse_button.clicked.connect(self._browse)
+        out.addWidget(self.browse_button)
+        #: In the box's place when it is not used.
+        self.no_folder = QLabel()
+        out.addWidget(self.no_folder, 1)
         self.write_button = emphasize(QPushButton(self.tr("書き出し")))
         self.write_button.setToolTip(self.tr("採用の依頼をシステムごとのファイルに書き出し、出力履歴と繰り上げを保存。"
                                              "システムを選んでいればそのシステムの分だけ（他のシステムのファイル・出力履歴はそのまま）"))
@@ -589,7 +598,7 @@ class PlanFileDock(PluginDock):
         cloud = "" if not (c.weather or c.mixed) else ("—" if c.forecast is None else f"{round(c.forecast)}%")
         reason = c.reason if c.result == HELD else ""
         merged = merge_text(c) if c.result == TAKEN else ""
-        note = "・".join(x for x in (reason, merged, part_text(c), cover_text(c), kind_text(c), chance_text(c), look_text(c), pace_text(c), *c.warnings) if x)
+        note = "・".join(x for x in (reason, past_text(c), merged, part_text(c), cover_text(c), kind_text(c), chance_text(c), look_text(c), pace_text(c), *c.warnings) if x)
         boost = QStandardItem(f"+{c.boost_offer - r.boost}（{c.boost_reason}）" if c.boost_offer is not None else "")
         if c.boost_offer is not None:
             boost.setCheckable(True)
@@ -741,9 +750,25 @@ class PlanFileDock(PluginDock):
             b.setEnabled(has and not busy)
         target = self.target()
         self.write_button.setEnabled(has and not busy and self.system_filter.currentData() != NO_SYSTEM and any(
-            c.result == TAKEN and not c.pinned and (target is None or c.system.system == target) for c in self.plan.candidates))
+            c.to_write and (target is None or c.system.system == target) for c in self.plan.candidates))
         label = next((s.label for s in self.context.config.request_exports if s.system == target), target) if target else ""
         self.write_button.setText(self.tr("{system} を書き出し").format(system=label) if target else self.tr("書き出し"))
+        self._show_folders(target)
+
+    def _show_folders(self, target: Optional[str]) -> None:
+        """
+        Where the files go: the settings' folders of the systems written, and the box 「出力先」 only when some have
+        none there (it is theirs alone).
+        """
+        listed, box = own_folders(self.context.config.request_exports, target)
+        text = "\n".join(self.tr("{s} の出力先（システムの設定）: {f}").format(s=s, f=breakable(f)) for s, f in listed)
+        self.own_folders.setText(text)
+        self.own_folders.setToolTip(plain_tip("\n".join(f"{s}: {f}" for s, f in listed)))
+        self.own_folders.setVisible(bool(text))
+        self.folder_label.setText(self.tr("ほかのシステムの出力先") if listed else self.tr("出力先"))
+        for w in (self.folder_label, self.folder, self.browse_button):
+            w.setVisible(box)
+        self.no_folder.setVisible(not box)
 
     # --- Writing --------------------------------------------------------------------------------
 
@@ -773,7 +798,7 @@ class PlanFileDock(PluginDock):
             self.task = None
             self._update_buttons()
             if built.files is None:
-                self.status.setText(changed_text(plan, built.changed))
+                self.status.setText(changed_text(plan, built.changed, built.gone))
                 return
             self._write_files(plan, run, built.files, ask, built.earlier)
 

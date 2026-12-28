@@ -13,6 +13,7 @@ body scrolls; at its full size nothing changes.
 from __future__ import annotations
 
 import html
+import re
 import weakref
 from typing import Callable, Optional, Sequence
 
@@ -112,6 +113,11 @@ def plain_label(label: QLabel) -> QLabel:
     """
     label.setTextFormat(Qt.TextFormat.PlainText)
     return error_help.watch(label)
+
+
+def breakable(path: str) -> str:
+    """A path for a label that wraps its lines: it may break after its separators (whole, a long one would widen the dock)."""
+    return re.sub(r"([\\/_])", "\\1\u200b", path)
 
 
 def save_text(path: str, text: str, encoding: str = "utf-8", newline: Optional[str] = None, what: str = "file",

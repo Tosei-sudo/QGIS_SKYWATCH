@@ -22,6 +22,7 @@ from mikage.tests.test_plan import T  # noqa: E402
 from mikage.tests.test_satellite_outages import TYPES  # noqa: E402
 from mikage.ui.outage_dialog import COLUMNS, OutageDialog  # noqa: E402
 
+base_plugin = shots_test.base_plugin
 plugin = shots_test.plugin
 OUTAGES = "https://example.com/arcgis/rest/services/Req/FeatureServer/27"
 

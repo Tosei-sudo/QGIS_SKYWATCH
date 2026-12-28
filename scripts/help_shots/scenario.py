@@ -749,12 +749,13 @@ def flow_plan():
     canvas.refresh()
     yield 2000
     shoot(path("plan-05-map"), canvas, width=WIDE)
-    # 3 書き出し: the files of each system, after asking (the folder shown as a user's).
-    files.folder.setText(SHOWN_FOLDER)
-    row = moved(files.folder.rect(), files.folder, files).united(moved(files.write_button.rect(), files.write_button, files))
-    shoot(path("plan-06-write"), files, marks=[(files.folder, "1", "bottom"), (files.write_button, "2", "top")],
+    # 3 書き出し: the files of each system, after asking (the settings' folder, shown as a user's).
+    whole = files.own_folders.text().replace("\u200b", "")
+    files.own_folders.setText(whole.replace(EXPORTS.replace("\\", "/"), SHOWN_FOLDER))
+    settle(5)
+    row = moved(files.own_folders.rect(), files.own_folders, files).united(moved(files.write_button.rect(), files.write_button, files))
+    shoot(path("plan-06-write"), files, marks=[(files.own_folders, "1"), (files.write_button, "2")],
           crop=QRect(0, row.top() - 30, files.width(), row.height() + 60))
-    files.folder.setText(EXPORTS)
     times = {str(model.index(r, COLUMNS.index("依頼")).data()): str(model.index(r, COLUMNS.index("撮像時刻")).data() or "") for r in range(model.rowCount())}
     later(lambda: files.write(ask=True))
     yield lambda: isinstance(modal(), QMessageBox)

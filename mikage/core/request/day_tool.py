@@ -74,7 +74,8 @@ def written_of(d: dict, systems: Sequence) -> Any:
 
 def rows_json(rows: Any) -> dict:
     return {"runId": rows.run_id, "history": [_plain(r) for r in rows.rows], "shots": [_plain(s) for s in rows.shots],
-            "boosts": [[oid, _plain(v)] for oid, v in rows.boosts], "done": [[oid, _plain(v)] for oid, v in rows.done_rows]}
+            "boosts": [[oid, _plain(v)] for oid, v in rows.boosts], "done": [[oid, _plain(v)] for oid, v in rows.done_rows],
+            "gone": [list(p) for p in rows.gone]}
 
 
 def rows_of_json(d: dict) -> Any:
@@ -88,14 +89,14 @@ def rows_of_json(d: dict) -> Any:
 
     return Rows([made(HistoryRow, r) for r in d.get("history") or []], [made(ShotRow, s) for s in d.get("shots") or []],
                 [(int(oid), dict(v)) for oid, v in d.get("boosts") or []], [(int(oid), dict(v)) for oid, v in d.get("done") or []],
-                str(d.get("runId") or ""))
+                str(d.get("runId") or ""), [tuple(p) for p in d.get("gone") or []])
 
 
 def _files_and_rows(plan: Any, got: Any, write: dict) -> dict:
-    from .daily import TAKEN
     from .day_files import Writing, frozen, rows_of
     from .export import render
     from .repository import ScheduleRepository
+    from .workflow import gone_since
 
     run = write.get("run")
     if not isinstance(run, (int, float)) or isinstance(run, bool):
@@ -120,10 +121,10 @@ def _files_and_rows(plan: Any, got: Any, write: dict) -> dict:
         else:
             done.append(w)
     rows = rows_of(plan, float(run), Writing([], done, failures, []), ScheduleRepository(got.replay, got.store, None))
-    # The requests 採用 to write (those already handed, 撮像済み…, left out): none, nothing to write (as the part says).
-    taken = sum(1 for c in plan.candidates if c.result == TAKEN and not c.pinned and (target is None or c.system.system == target))
+    # The requests 採用 to write (those already handed out left out): none, nothing to write (as the part says).
+    taken = sum(1 for c in plan.candidates if c.to_write and (target is None or c.system.system == target))
     return {"run": run, "target": target, "taken": taken, "others": sorted([list(p) for p in plan.others_handed()]),
-            "files": [written_json(w) for w in files], "failures": failures, "rows": rows_json(rows)}
+            "gone": gone_since(plan, float(run)), "files": [written_json(w) for w in files], "failures": failures, "rows": rows_json(rows)}
 
 
 # ---- the calculation ---------------------------------------------------------------------------------------

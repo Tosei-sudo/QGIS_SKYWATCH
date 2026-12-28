@@ -23,6 +23,11 @@ A satellite's outages (衛星の障害情報, core/plan/outages.py: those attach
 it) leave out the passes they hit at their moment (撮像停止, the direction, the
 angle, the night); those left out are kept (`Passes.blocked`) so that a request
 without a pass for them is told why.
+
+The day planned leaves out the passes already gone by when it is worked out
+(`Passes.leave_gone`, 2026-12-28: a day begun): kept apart (`gone`), so that a
+request with none left is told so, and one handed out for such a pass before
+keeps its place in the day (daily.Candidate.past).
 """
 from __future__ import annotations
 
@@ -77,6 +82,45 @@ class Passes:
     blocked: dict = field(default_factory=dict)
     #: request id → the passes outside its 時刻 (時間帯 by the clock) that would suit it otherwise: (satellite index, ms).
     off_clock: dict = field(default_factory=dict)
+    #: request id → the passes that would suit it but come too soon to be ordered (`leadTime`): opportunities.
+    late: dict = field(default_factory=dict)
+    #: request id → the passes that would suit it but were gone by at `gone_by` (leave_gone): opportunities, in time order.
+    gone: dict = field(default_factory=dict)
+    #: The moment (ms) the passes before it were set apart at; None when they were not.
+    gone_by: Optional[float] = None
+
+    def leave_gone(self, now: float) -> "Passes":
+        """Sets the passes gone by at `now` apart (`gone`): the day planned uses none of them (撮像時刻を超過)."""
+        self.gone_by = now
+        for source in (self.ops, self.late):
+            for rid, ops in source.items():
+                past = [o for o in ops if o.time < now]
+                if past:
+                    source[rid] = [o for o in ops if o.time >= now]
+                    self.gone[rid] = sorted([*self.gone.get(rid, ()), *past], key=lambda o: o.time)
+        return self
+
+    def gone_on(self, req: ImagingRequest, day: date, sat: int) -> list[Opportunity]:
+        """A request's passes of a satellite on a day that were gone by when the day was worked out."""
+        first, last = window_of(req, day)
+        return [o for o in self.gone.get(req.id, ()) if first <= o.time <= last and o.satellite == sat]
+
+    def over_on(self, req: ImagingRequest, day: date, sat: int) -> bool:
+        """
+        Whether a satellite's passes over a request on a day are all gone by: those of an outage, outside its 時刻 or too
+        soon to be ordered too (a request taken by hand may go for one of these, never for one gone by).
+        """
+        if self.gone_by is None:
+            return False
+        first, last = window_of(req, day)
+        times = [o.time for source in (self.ops, self.late, self.gone) for o in source.get(req.id, ()) if o.satellite == sat]
+        times += [x[1] for source in (self.blocked, self.off_clock) for x in source.get(req.id, ()) if x[0] == sat]
+        times = [t for t in times if first <= t <= last]
+        return bool(times) and max(times) < self.gone_by
+
+    def has(self, req: ImagingRequest, day: date, sat: int) -> bool:
+        """Whether a satellite has passes for a request on a day, those gone by too."""
+        return bool(self.of(req, day, sat) or self.gone_on(req, day, sat))
 
     def of(self, req: ImagingRequest, day: date, sat: Optional[int] = None) -> list[Opportunity]:
         """A request's opportunities on a day (within its window that day), of one satellite when given."""
@@ -163,17 +207,20 @@ def options_key(req: ImagingRequest) -> tuple:
     return (req.off_nadir_max, req.incidence_min, req.incidence_max, ORBIT_DIRS.get(req.orbit_dir), LOOK_SIDES.get(req.look_side))
 
 
-def _keeps(req: ImagingRequest, sat: SatelliteSpec, op: Opportunity, now: Optional[float]) -> bool:
-    """Whether a pass suits the request beyond what the search checks: off-nadir floor, time of day, lead time."""
+def _keeps(req: ImagingRequest, op: Opportunity) -> bool:
+    """Whether a pass suits the request beyond what the search checks: off-nadir floor, time of day."""
     if req.off_nadir_min is not None and op.offNadir < req.off_nadir_min - 1e-9:
         return False
     if req.time_of_day == "昼" and op.sunElevation < DAYLIGHT_SUN:
         return False
     if req.time_of_day == "夜" and op.sunElevation >= 0:
         return False
-    if sat.leadTime > 0 and now is not None and op.time - sat.leadTime * 3600000 < now:
-        return False
     return True
+
+
+def _too_soon(sat: SatelliteSpec, op: Opportunity, now: Optional[float]) -> bool:
+    """Whether a pass comes too soon to be ordered (the satellite's lead time)."""
+    return sat.leadTime > 0 and now is not None and op.time - sat.leadTime * 3600000 < now
 
 
 def find_passes(requests: Sequence[ImagingRequest], start: float, end: float, sats: Sequence[SatelliteSpec],
@@ -247,18 +294,24 @@ def _search(out: Passes, key: tuple, members: list, start: float, end: float, sa
     for op in result.opportunities:
         req = reqs[op.target]
         index = used[op.satellite]
-        if index not in ables[op.target] or not req.start <= op.time <= req.end or not _keeps(req, sats[index], op, now):
+        if index not in ables[op.target] or not req.start <= op.time <= req.end or not _keeps(req, op):
             continue
+        soon = _too_soon(sats[index], op, now)
         if not in_window(req, op.time):
             # Outside its 時刻: kept apart, so that a request with none inside is told why.
-            out.off_clock.setdefault(req.id, []).append((index, op.time))
+            if not soon:
+                out.off_clock.setdefault(req.id, []).append((index, op.time))
             continue
         hit = blocking(sats[index], op.time, op.ascending, op.side, op.offNadir, op.sunElevation, clock)
         if hit is not None:
-            out.blocked.setdefault(req.id, []).append((index, op.time, hit[0]))
+            if not soon:
+                out.blocked.setdefault(req.id, []).append((index, op.time, hit[0]))
             continue
         op.satellite = index
-        out.ops[req.id].append(op)
+        if soon:
+            out.late.setdefault(req.id, []).append(op)
+        else:
+            out.ops[req.id].append(op)
 
 
 def day_passes(requests: Sequence[ImagingRequest], day: date, sats: Sequence[SatelliteSpec], now: Optional[float] = None,

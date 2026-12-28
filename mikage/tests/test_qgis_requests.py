@@ -563,7 +563,7 @@ def test_the_form_picks_satellites_in_the_imaging_plan_tree(plugin):
     form.close()
 
 
-def test_plan_files_on_the_passes(plugin):
+def test_plan_files_on_the_passes(plugin, monkeypatch):
     """
     「計算」 on the satellites' passes (tsudo, 2026-11-11): two places 17 km apart on one pass of OPT 1 go in one shot
     of 2 scenes in a row (apart, the minute between shots would hold one back), so SYS-A's one request a day takes
@@ -589,6 +589,8 @@ def test_plan_files_on_the_passes(plugin):
     for i, (name, where) in enumerate((("北", BELOW), ("南", sub_satellite_point(opt, T + 2500)))):
         save_request(client, store, None, ImagingRequest(id=f"P-{i}", name=name, priority=300 + i, kind="光学", start=T - 6 * 3600000,
                                                          end=T + 6 * 3600000, shape_kind="点", rings=square_rings(*where, 0.1)), T - 86400000)
+    # Worked out on the eve: a pass gone by is not taken (test_request_passed.py).
+    monkeypatch.setattr("mikage.ui.plan_file_dock._now_ms", lambda: T - 86400000)
     daily = p.api.plan_files
     daily.show()
     day = jst_day(T)
@@ -615,6 +617,49 @@ def test_plan_files_on_the_passes(plugin):
     history = {r["attributes"]["REQ_NAME"]: r["attributes"] for r in fake.layers[HISTORY].rows}
     assert (history["北"]["MERGED_INTO"], history["北"]["SCENES"]) == (None, 2)
     assert (history["南"]["MERGED_INTO"], history["南"]["SCENES"], history["南"]["RESULT"]) == ("P-0", 0, "採用")
+
+
+def test_the_folder_of_the_settings_is_shown_and_the_box_only_when_used(plugin):
+    """A system's `folder` wins over the box 「出力先」 (tsudo 2026-12-28): which one is used is on the screen."""
+    p, iface, fake, tmp_path = plugin
+    daily = p.api.plan_files
+    daily.show()
+    box = (daily.folder_label, daily.folder, daily.browse_button)
+
+    def boxed():
+        return {not w.isHidden() for w in box}
+
+    # None of the systems has one: the box alone.
+    assert daily.own_folders.isHidden() and boxed() == {True} and daily.folder_label.text() == "出力先"
+
+    def configured(**folders):
+        config = json.loads(json.dumps(CONFIG))
+        for system in config["requestExports"]:
+            if system["system"] in folders:
+                system["folder"] = str(tmp_path / folders[system["system"]])
+        (tmp_path / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+        p.api.reload_config()
+        assert p.api.problems == [], p.api.problems
+
+    def shown():
+        return daily.own_folders.text().replace("\u200b", "").split("\n")
+
+    configured(**{"SYS-A": "a"})
+    assert not daily.own_folders.isHidden() and shown() == [f"A の出力先（システムの設定）: {tmp_path / 'a'}"]
+    assert boxed() == {True} and daily.folder_label.text() == "ほかのシステムの出力先"
+    # The one written alone: its own folder, or the box.
+    daily.system_filter.setCurrentIndex(daily.system_filter.findData("SYS-A"))
+    assert len(shown()) == 1 and boxed() == {False}
+    daily.system_filter.setCurrentIndex(daily.system_filter.findData("SYS-B"))
+    assert daily.own_folders.isHidden() and boxed() == {True} and daily.folder_label.text() == "出力先"
+    daily.system_filter.setCurrentIndex(0)
+    # Every system has one: the box is not used, and not shown.
+    configured(**{"SYS-A": "a", "SYS-B": "b"})
+    assert len(shown()) == 2 and boxed() == {False}
+    assert daily.own_folders.toolTip() == f"A: {tmp_path / 'a'}\nB: {tmp_path / 'b'}"
+    # The same folder: said once.
+    configured(**{"SYS-A": "a", "SYS-B": "a"})
+    assert shown() == [f"A・B の出力先（システムの設定）: {tmp_path / 'a'}"] and boxed() == {False}
 
 
 def test_a_request_taken_several_times_a_day(plugin):

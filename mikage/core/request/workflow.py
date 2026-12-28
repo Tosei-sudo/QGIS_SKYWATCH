@@ -10,6 +10,11 @@ history and have their raises saved; the rows of the other systems are
 left as they are. What the others wrote earlier the same day is pinned
 (`DayPlan.target`, daily.Candidate.pinned), so no request is handed to two
 systems and none is lost between them.
+
+A day begun (2026-12-28): what was handed out for a pass gone by since
+(gone_rows) stays as it was handed out. Its row is kept when the day is
+written again (`DayPlan.gone`, keep_answers), its place in the day too
+(daily.Candidate.past), and it is in no file written now.
 """
 from __future__ import annotations
 
@@ -18,7 +23,7 @@ import math
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Optional, Sequence
+from typing import Collection, Optional, Sequence
 
 from ..plan.api import SatelliteSpec
 from ..plan.api import CloudSeries
@@ -118,6 +123,10 @@ class DayPlan:
     written: dict = field(default_factory=dict)
     #: The (request id, system) pairs of those rows, to tell whether others wrote meanwhile.
     handed: frozenset = frozenset()
+    #: The rows of those whose passes are gone by (HistoryRow.place of each): kept as they are when the day is written again.
+    gone: frozenset = frozenset()
+    #: (request id, occurrence) → (system, satellite, the passes' moments) where all its rows are among them.
+    past: dict = field(default_factory=dict)
     #: The system whose file is written from here; None for all of them.
     target: Optional[str] = None
     #: The satellites' passes over the day's requests (worked out once; None: fitted by counting).
@@ -133,6 +142,7 @@ class DayPlan:
         for c in self.candidates:
             w = self.written.get(c.key)
             c.pinned = w if self.target and w and w[0] != self.target else None
+            c.past = self.past.get((c.request.id, c.occurrence))
         self.candidates = allocate(self.candidates, self.systems, self.sats, self.passes, self.day, self.quotas, self.uses)
         return self.candidates
 
@@ -147,10 +157,49 @@ def handed_today(history: Sequence[HistoryRow], day: date) -> list[HistoryRow]:
     return [r for r in history if r.day == d and r.result == TAKEN and r.system and r.captured in ("", "未判定")]
 
 
+def gone_rows(handed: Sequence[HistoryRow], times: dict, passes: Optional[Passes], requests: Sequence[ImagingRequest],
+              systems: Sequence[ExportSystem], sats: Sequence[SatelliteSpec], day: date) -> list[HistoryRow]:
+    """
+    The rows of a day handed out (handed_today) whose pass was gone by when
+    the day was worked out (`passes.gone_by`): by the moment its shot was
+    planned at (`times`: SHOT_ID → ms, None for one fitted by counting),
+    otherwise (its shot not kept) when its satellite has no pass left that
+    day. Not those the system turned down.
+    """
+    if passes is None or passes.gone_by is None:
+        return []
+    asked = {r.id: r for r in requests}
+    used = orbiting(systems, sats)
+
+    def over(row: HistoryRow) -> bool:
+        if row.shot_id in times:
+            at = times[row.shot_id]
+            return at is not None and at < passes.gone_by
+        req = asked.get(row.request_id)
+        mine = [i for i in used if row.satellite in (sats[i].name, sats[i].id) and passes.has(req, day, i)] if req is not None else []
+        return bool(mine) and all(passes.over_on(req, day, i) for i in mine)
+
+    return [r for r in handed if r.adoption != "不採用" and over(r)]
+
+
+def past_of(handed: Sequence[HistoryRow], gone: Sequence[HistoryRow], times: dict) -> dict:
+    """(request id, occurrence) → (system, satellite, moments) of the times handed out whose rows are all gone by."""
+    left = {id(r) for r in handed} - {id(r) for r in gone}
+    open_keys = {r.key for r in handed if id(r) in left}
+    out: dict = {}
+    for r in gone:
+        if r.key not in open_keys:
+            system, satellite, moments = out.get(r.key, (r.system, r.satellite, ()))
+            at = times.get(r.shot_id)
+            out[r.key] = (system, satellite, moments + ((at,) if at is not None else ()))
+    return out
+
+
 def plan_day(requests: Sequence[ImagingRequest], day: date, systems: Sequence[ExportSystem], sats: Sequence[SatelliteSpec],
              clouds: dict, history: Sequence[HistoryRow] = (), target: Optional[str] = None,
              passes: Optional[Passes] = None, quotas: Optional[QuotaBook] = None, covered: Optional[dict] = None,
-             chances: Optional[dict] = None, last_looks: Optional[dict] = None, uses: Optional[UseBook] = None) -> DayPlan:
+             chances: Optional[dict] = None, last_looks: Optional[dict] = None, uses: Optional[UseBook] = None,
+             times: Optional[dict] = None) -> DayPlan:
     """
     The candidates of a day, gathered and fitted (`target`: the one system
     written from here; `passes`: the orbits'; `quotas`: what the yearly
@@ -159,7 +208,8 @@ def plan_day(requests: Sequence[ImagingRequest], day: date, systems: Sequence[Ex
     chances left of the 期間内1回 requests, chances.chances_of;
     `last_looks`: how each 定点 request's last image was taken,
     geometry.read_last_looks; `uses`: the other days' shots on the day's
-    passes, for the use time limits, use_time.read_other_uses).
+    passes, for the use time limits, use_time.read_other_uses; `times`: the
+    moments the day's shots handed out were planned at, by SHOT_ID).
     """
     missed = missed_ids(history)
     cands = gather(requests, day, sats, clouds, missed, covered, chances)
@@ -170,6 +220,9 @@ def plan_day(requests: Sequence[ImagingRequest], day: date, systems: Sequence[Ex
     today = handed_today(history, day)
     plan.written = {occurrence_key(r.request_id, r.occurrence, r.part): (r.system, r.satellite) for r in today}
     plan.handed = frozenset((r.request_id, r.system) for r in today)
+    gone = gone_rows(today, times or {}, passes, requests, systems, sats, day)
+    plan.gone = frozenset(r.place for r in gone)
+    plan.past = {k: v for k, v in past_of(today, gone, times or {}).items() if any(s.system == v[0] for s in systems)}
     plan.target = target or None
     plan.refit()
     return plan
@@ -199,7 +252,7 @@ def new_run_id() -> str:
 def _file_rows(plan: DayPlan, files: dict, system: Optional[str]) -> list[Candidate]:
     """The rows of the files written (each a shot, or the shots of a big area), in order."""
     return [c for c in plan.candidates
-            if c.result == TAKEN and not c.member and of_system(c, system) and c.system is not None
+            if c.result == TAKEN and c.past is None and not c.member and of_system(c, system) and c.system is not None
             and file_of(files, c.system.system, c.key) is not None]
 
 
@@ -276,6 +329,8 @@ def history_of(plan: DayPlan, run: float, files: dict, run_id: Optional[str] = N
     tried in the room left). An area too big for one shot has a row per
     shot (`part` 1 …, 分担), its area the part that shot takes (as its file
     row); a shot left out by hand has none (the time's first row tells).
+    One handed out before for a pass gone by since has none either (its row
+    then stays, keep_answers).
 
     Each row handed out has its 外部連携ID (`link_id`, the one its file
     writes as `linkId`, link_id.link_ids); a row held back has none.
@@ -287,7 +342,7 @@ def history_of(plan: DayPlan, run: float, files: dict, run_id: Optional[str] = N
     links: dict = {}
     rows = []
     for c in plan.candidates:
-        if not of_system(c, system) or c.extra and c.result != TAKEN or c.main is not None and c.result != TAKEN:
+        if not of_system(c, system) or c.past is not None or c.result != TAKEN and (c.extra or c.main is not None):
             continue
         # Held back: named with the system written, when only one is (its rows are replaced when it is written again).
         name = c.system.system if c.system else (system or "")
@@ -330,6 +385,8 @@ class Rewrite:
     #: How many new rows took an earlier answer, and how many earlier answered rows are kept as they were.
     carried: int = 0
     kept: int = 0
+    #: How many earlier rows are kept as their passes are gone by.
+    past: int = 0
 
 
 def answered(row: HistoryRow) -> bool:
@@ -337,17 +394,23 @@ def answered(row: HistoryRow) -> bool:
     return row.result == TAKEN and row.adoption in ANSWERS
 
 
-def keep_answers(earlier: Sequence[HistoryRow], rows: Sequence[HistoryRow]) -> Rewrite:
+def keep_answers(earlier: Sequence[HistoryRow], rows: Sequence[HistoryRow], gone: Collection = ()) -> Rewrite:
     """
     「置き換えて書き出し」 without losing the systems' answers (tsudo,
     2026-11-09): a new row handed to the system that answered for the same
     request takes that answer (採否, its reason, the planned time, the
     system's id and where it came from; the latest when there are several);
     an answered row whose request is not handed to that system this time is
-    kept as it was (the system has it in its plan, or said no). The rest of
+    kept as it was (the system has it in its plan, or said no). So are the
+    rows whose passes are gone by (`gone`: their HistoryRow.place,
+    DayPlan.gone): they were handed out, and are not again. The rest of
     `earlier` is replaced.
     """
     out = Rewrite()
+    gone = set(gone)
+    past = [r for r in earlier if r.object_id is not None and r.result == TAKEN and r.place in gone]
+    out.past = len(past)
+    earlier = [r for r in earlier if not any(r is p for p in past)]
     answers: dict = {}
     for r in sorted(earlier, key=lambda r: r.run_date if math.isfinite(r.run_date) else 0):
         if answered(r):
@@ -374,10 +437,22 @@ def keep_answers(earlier: Sequence[HistoryRow], rows: Sequence[HistoryRow]) -> R
     return out
 
 
+def gone_since(plan: DayPlan, run: float) -> list[str]:
+    """
+    The requests to write whose pass has gone by since the day was worked
+    out (names): the files are not written with them (「計算」 again).
+    """
+    if plan.passes is None or plan.passes.gone_by is None:
+        return []
+    names = [c.request.name or c.request.id for c in plan.candidates
+             if c.to_write and of_system(c, plan.target) and c.planned is not None and c.planned < run]
+    return list(dict.fromkeys(names))
+
+
 def not_written(plan: DayPlan, files: dict, system: Optional[str] = None) -> set:
     """The requests taken for a system whose file was not written (of `system` only, when given)."""
     return {c.request.id for c in plan.candidates
-            if c.result == TAKEN and of_system(c, system) and file_of(files, c.system.system if c.system else "", c.key) is None}
+            if c.result == TAKEN and c.past is None and of_system(c, system) and file_of(files, c.system.system if c.system else "", c.key) is None}
 
 
 def boost_changes(plan: DayPlan, skip: Optional[set] = None, system: Optional[str] = None) -> list[tuple[int, dict]]:
@@ -388,7 +463,8 @@ def boost_changes(plan: DayPlan, skip: Optional[set] = None, system: Optional[st
     """
     skip = skip or set()
     return [(c.request.object_id, {"boost": c.boost_offer}) for c in plan.candidates
-            if c.boost_offer is not None and c.boost_taken and c.request.object_id is not None and c.request.id not in skip
+            if c.boost_offer is not None and c.boost_taken and c.past is None
+            and c.request.object_id is not None and c.request.id not in skip
             and of_system(c, system)]
 
 

@@ -46,6 +46,14 @@ in order of priority.
    TLE, or a system with `orbit: false`, is fitted by counting as before:
    `maxPerDay` requests a day, scenes from a grid over the area.
 
+The passes gone by when the day is worked out (a day begun; passes.leave_gone,
+2026-12-28) are not used: a request with none left on the day is held back
+(撮像時刻を超過), by hand too, and so is not in the files. One handed out
+earlier for a pass gone by since (`Candidate.past`) keeps its place there: it
+is fitted first, on that pass, as those pinned are (its system's day, the
+satellite's shots, the quotas count it), and is left out of the files and the
+history written now (its row stays, workflow.keep_answers).
+
 Satellite outages (衛星の障害情報, core/plan/outages.py; tsudo 2026-11-16):
 the passes they hit are not among the passes (passes.find_passes); a
 request with no pass left but for them is held back as 「衛星の障害（衛星:
@@ -157,6 +165,14 @@ SHOT_CLOUD = "撮像時刻の雲量 "
 GAP = "撮像機会なし（ほかの回との間隔）"
 #: Held back as its passes that day are all outside its 時刻 (時間帯 by the clock, tsudo 2026-11-26).
 OFF_CLOCK = "撮像機会なし（指定の時刻にパスなし）"
+#: Held back as its passes that day were gone by when the day was worked out (passes.leave_gone, 2026-12-28).
+PASSED = "撮像時刻を超過"
+#: What the calculation shows of a request handed out before for a pass gone by since (Candidate.past).
+HANDED_PAST = "書き出し済み（撮像時刻を超過）"
+#: How far (ms) a pass may be from the moment a request was handed out for, to be that pass.
+SAME_PASS = 10 * 60000.0
+#: Why a request is held back, the first that applies told.
+WHY_HELD = (QUOTA, TEAM_QUOTA, USE_DAY, USE_PASS, OVER, BUSY, CLOUDY, GAP, OUTAGE, PASSED, OFF_CLOCK, NO_PASS)
 #: The start of the warning of a request taken fewer times than its 1 日の回数 asks (the day does not count).
 FEW = "回数が足りない（"
 #: Held back as its area is taken already (撮像済み), or about to be by what was handed out on earlier days (撮像待ち).
@@ -229,6 +245,9 @@ class Candidate:
     able: dict = field(default_factory=dict)
     #: (system name, satellite name) when already written today in the file of a system not written from here.
     pinned: Optional[tuple] = None
+    #: (system name, satellite name, its passes' moments) when already handed out for passes gone by since: it keeps its
+    #: place in the day, and is not written again.
+    past: Optional[tuple] = None
     #: The shots it is taken in, from the orbits (shots.Shot; empty when fitted by counting).
     shots: list = field(default_factory=list)
     #: The share of an area the day's shots take; None for all of it (or not worked out).
@@ -266,6 +285,16 @@ class Candidate:
     def key(self) -> str:
         """The request's id, with the time from the second on and the shot from the second on (occurrence_key)."""
         return occurrence_key(self.request.id, self.occurrence, self.part)
+
+    @property
+    def fixed(self) -> Optional[tuple]:
+        """(system name, satellite name) of one already handed out that is not planned again (`pinned`, `past`); None otherwise."""
+        return self.pinned or (self.past[:2] if self.past else None)
+
+    @property
+    def to_write(self) -> bool:
+        """Whether it goes to a file written now: taken, and not handed out already (`fixed`)."""
+        return self.result == TAKEN and self.fixed is None
 
     @property
     def extra(self) -> bool:
@@ -569,6 +598,11 @@ def pace_text(c: Candidate) -> str:
     return f"{c.paced[0]}は年間上限のペースより先行のため後回し"
 
 
+def past_text(c: Candidate) -> str:
+    """Handed out before for a pass gone by since: 「書き出し済み（撮像時刻を超過）」 ("" otherwise)."""
+    return HANDED_PAST if c.past is not None and c.result == TAKEN else ""
+
+
 def part_text(c: Candidate) -> str:
     """Which of the shots of an area shared out a candidate is: 「分担 2/3」 ("" for one handing out the whole area)."""
     if c.part <= 0 or c.parts <= 1:
@@ -834,18 +868,37 @@ class _Allocation:
         ops = self.passes.of(c.request, self.day, self.index[id(sat)])
         return min((mismatch(c.last_look, pass_look(o)) for o in ops), default=(9, 0))
 
+    def over(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> bool:
+        """Whether the satellite's passes over a candidate that day are all gone by (never for one fitted by counting)."""
+        return self.orbits(system, sat) and self.passes.over_on(c.request, self.day, self.index[id(sat)])
+
+    def held_why(self, c: Candidate, i: int) -> str:
+        """Why a candidate has no pass of a satellite (its index) that day."""
+        # No pass but those an outage left out (衛星の障害): said as such.
+        blocked = self.passes.blocked_on(c.request, self.day, i)
+        if blocked:
+            self.hits.setdefault(id(c), []).extend(blocked)
+            return OUTAGE
+        if self.passes.gone_on(c.request, self.day, i):
+            return PASSED
+        return OFF_CLOCK if self.passes.off_clock_on(c.request, self.day, i) else NO_PASS
+
+    def passes_of(self, c: Candidate, sat: SatelliteSpec) -> list:
+        """The satellite's passes for a candidate, but those left out by hand: handed out before for passes gone by since, those alone."""
+        i = self.index[id(sat)]
+        if c.past is None:
+            ops = self.passes.of(c.request, self.day, i)
+        else:
+            moments = c.past[2]
+            ops = [o for o in self.passes.gone_on(c.request, self.day, i) if not moments or any(abs(o.time - t) <= SAME_PASS for t in moments)]
+        return [o for o in ops if (platform_key(sat), round(o.time / 1000)) not in c.skip] if c.skip else ops
+
     def options_of(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec, why: set, forced: bool) -> Optional[list]:
         """The passes of the satellite a candidate may go on (its times apart, the weather, those left out by hand); None: none."""
         i = self.index[id(sat)]
-        ops = self.passes.of(c.request, self.day, i)
-        if c.skip:
-            ops = [o for o in ops if (platform_key(sat), round(o.time / 1000)) not in c.skip]
+        ops = self.passes_of(c, sat)
         if not ops:
-            # No pass but those an outage left out (衛星の障害): said as such.
-            blocked = self.passes.blocked_on(c.request, self.day, i)
-            if blocked:
-                self.hits.setdefault(id(c), []).extend(blocked)
-            why.add(OUTAGE if blocked else OFF_CLOCK if self.passes.off_clock_on(c.request, self.day, i) else NO_PASS)
+            why.add(self.held_why(c, i))
             return None
         # The request's other times that day: on other passes, `times_gap` hours or more away.
         taken = [t for o in self.times[c.request.id] if o.occurrence != c.occurrence and o.result == TAKEN for t in times_of(o)]
@@ -971,6 +1024,10 @@ class _Allocation:
         cells = self.book.cells_of(c.request, outlines)
         return cells if cells is not None and any(cells) else None
 
+    def fixed(self, c: Candidate) -> bool:
+        """Whether a candidate is already handed out, for good (Candidate.fixed), to a system there still is."""
+        return c.fixed is not None and c.fixed[0] in self.by_name
+
     def fit(self, c: Candidate) -> None:
         self.hits.pop(id(c), None)
         self._fit(c)
@@ -994,10 +1051,10 @@ class _Allocation:
             if able:
                 c.able[system.system] = able
         start = self.start_of(c)
-        if c.pinned and c.pinned[0] in self.by_name:
-            system = self.by_name[c.pinned[0]]
+        if self.fixed(c):
+            system = self.by_name[c.fixed[0]]
             choices = c.able.get(system.system) or self.members[system.system]
-            sat = next((s for s in choices if c.pinned[1] in (s.name, s.id)), choices[0] if choices else None)
+            sat = next((s for s in choices if c.fixed[1] in (s.name, s.id)), choices[0] if choices else None)
             if sat is not None and self.orbits(system, sat) and self.by_orbit(c, system, sat, set(), forced=True, start=start):
                 c.warnings = [w for w in c.warnings if not _manual_warning(w)]
                 return
@@ -1021,8 +1078,9 @@ class _Allocation:
             able = self.sorted_able(c, system, able)
             room = self.rooms[system.system]
             self._try_satellites(c, req, system, able, start, forced, why, room)
-            if c.result != TAKEN and forced and able:
-                sat = able[0]
+            # By hand, on its first satellite whatever the limits: but not for a pass gone by (撮像時刻を超過).
+            sat = next((s for s in able if not self.over(c, system, s)), None) if forced else None
+            if c.result != TAKEN and sat is not None:
                 if not (self.orbits(system, sat) and self.by_orbit(c, system, sat, set(), forced=True, start=start)):
                     self.counted(c, system, sat, scenes_of(req, *system.scene_km))
                     c.warnings.append(f"{NO_PASS}（手動で採用）" if self.orbits(system, sat) else "枠超過（手動で採用）")
@@ -1033,11 +1091,7 @@ class _Allocation:
             self._passed_over(c, system, able)
             break
         if c.result != TAKEN:
-            c.reason = (NO_SYSTEM if not tried_any else QUOTA if QUOTA in why else TEAM_QUOTA if TEAM_QUOTA in why
-                        else USE_DAY if USE_DAY in why
-                        else USE_PASS if USE_PASS in why else OVER if OVER in why else BUSY if BUSY in why
-                        else CLOUDY if CLOUDY in why else GAP if GAP in why else OUTAGE if OUTAGE in why
-                        else OFF_CLOCK if OFF_CLOCK in why else NO_PASS if NO_PASS in why else OVER)
+            c.reason = (NO_SYSTEM if not tried_any else PASSED if forced else next((r for r in WHY_HELD if r in why), OVER))
 
     def _passed_over(self, c: Candidate, system: ExportSystem, able: list) -> None:
         """Either kind gone to SAR: the optical satellites it passed over for the clouds (kind_text)."""
@@ -1140,6 +1194,7 @@ class _Allocation:
             p.result, p.system, p.satellite, p.able = TAKEN, c.system, sat, c.able
             p.shots, p.part, p.parts, p.gain, p.coverage = [shot], n, c.parts, shot.gain, c.coverage
             p.pass_key = (platform_key(sat), round(shot.time / 1000))
+            p.past = c.past
             p.warnings = [w for w in c.warnings if not _manual_warning(w)]
             if self.weighed(c, sat):
                 p.shot_cloud = _cloud_near(self.passes.of(c.request, self.day, shot.sat), shot.time)
@@ -1155,9 +1210,9 @@ class _Allocation:
 
     def run(self) -> list[Candidate]:
         """Each candidate in its order, then what is told of them all."""
-        # Those already written for another system first: they hold their room there, whatever comes before them.
-        pinned = [c for c in self.out if c.pinned and c.pinned[0] in self.by_name]
-        for c in pinned + [c for c in self.out if not (c.pinned and c.pinned[0] in self.by_name)]:
+        # Those already handed out (another system's, or for a pass gone by) first: they hold their room there, whatever
+        # comes before them.
+        for c in [c for c in self.out if self.fixed(c)] + [c for c in self.out if not self.fixed(c)]:
             self.fit(c)
             if c.result == TAKEN:
                 self.share(c)

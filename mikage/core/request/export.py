@@ -581,8 +581,9 @@ def render(cands: Sequence[Candidate], systems: Sequence[ExportSystem], day: dat
     """
     out = []
     for system in systems:
-        # A request put into another's shot goes in that one's row (mergedIds), not a row of its own.
-        mine = [c for c in cands if c.result == TAKEN and c.system is system and not c.member]
+        # A request put into another's shot goes in that one's row (mergedIds), not a row of its own; one handed out
+        # before for a pass gone by since is not written again.
+        mine = [c for c in cands if c.result == TAKEN and c.past is None and c.system is system and not c.member]
         if not mine:
             continue
         schema = system.schema

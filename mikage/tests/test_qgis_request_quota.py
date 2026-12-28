@@ -21,6 +21,7 @@ from mikage.tests.test_plan import T  # noqa: E402
 from mikage.ui import quota_dialog  # noqa: E402
 from mikage.ui.quota_dialog import QUOTA_COLUMNS, SHOT_COLUMNS  # noqa: E402
 
+base_plugin = shots_test.base_plugin
 plugin = shots_test.plugin
 QUOTAS = "https://example.com/arcgis/rest/services/Req/FeatureServer/23"
 

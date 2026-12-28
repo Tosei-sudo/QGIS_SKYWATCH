@@ -26,8 +26,8 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .covered import read_covered
     from .day_files import (
         build_files, chances_text as plan_chances_text, changed_text, day_text, earlier_count, earlier_line, file_label, FileShape, fit_day,
-        follow_step, frozen, gather_day, Gathered, leftovers, merged_text as plan_merged_text, move_before, others_changed, plan_stamp, prepare,
-        Ready, reset as reset_plan, rows_of, save_written,
+        follow_step, frozen, gather_day, Gathered, leftovers, merged_text as plan_merged_text, move_before, others_changed, own_folders,
+        plan_stamp, prepare, Ready, reset as reset_plan, rows_of, save_written,
         shared_text as plan_shared_text, write_files, Writing, written_text,
     )
     from .day_material import (
@@ -73,7 +73,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         shot_days_where, shots_replaced_where, state_of, STATES, UNREQUESTED, update_history, update_requests, update_shots,
         upload_requests, waiting_ids,
     )
-    from .route import system_names
+    from .route import misfit_text, system_names
     from .use_time import read_other_uses, UseBook
     from .view import BOOST, CandidateFilter, NO_SYSTEM, series_choices, shown
     from .workflow import (
@@ -82,7 +82,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .daily import (
         HELD, TAKEN, chance_text, cloud_tip, cover_text, time_text as daily_time_text, kind_text, merge_text,
-        occurrence_text, pace_text, part_text, pass_text, room_text, satellite_name,
+        occurrence_text, pace_text, part_text, pass_text, past_text, room_text, satellite_name,
     )
     from .linking import (
         MAX_IMAGES, find_images, gap_text, link_findings, link_text, time_text as linking_time_text, units_of,
@@ -138,12 +138,12 @@ __all__ = [
     "link_text", "linking_time_text", "links_of", "listed", "load_changes", "load_day", "load_days", "load_groups",
     "load_history", "load_requests", "load_shots", "load_shots_where", "load_system_rows", "LOOK_SIDES", "look_text", "main",
     "MANUAL", "MaterialError", "manual_changes", "manual_unrequested", "Mark", "mark_name", "mark_tip", "marked", "marks_at", "match_answers",
-    "matches", "MAX_IMAGES", "MEMBERS_MAX", "members_text", "merge_text", "MINE", "mine", "MISSED", "missed_done", "missed_ids",
+    "matches", "MAX_IMAGES", "MEMBERS_MAX", "members_text", "merge_text", "MINE", "mine", "misfit_text", "MISSED", "missed_done", "missed_ids",
     "MOST_DAYS", "MOST_PLACES", "move_before", "move_in_tree", "needs_approval", "NEEDS_REASON", "new_request_id", "new_run_id", "next_of",
     "next_step", "NO_GROUP", "NO_ROWS", "NO_SYSTEM", "NOT_HELD_BACK", "NOT_IN_FILE", "not_written", "NotAllowed", "NUMBERS",
     "occurrence_text", "offered", "old_tle_text", "ORBIT_DIRS", "orbiting", "order_changes", "overlapping", "own_choices",
-    "PACE_AHEAD", "pace_text", "part_text", "pass_text", "PENDING", "picked", "Picked", "Place", "PLACE_KINDS",
-    "PLAIN_STATUSES", "material_settings", "others_changed", "plan_chances_text", "plan_day", "plan_merged_text", "plan_shared_text", "plan_stamp", "plan_view", "PLANNED", "pack_material", "prepare", "previous_for", "primary_team", "join_rules_picked", "PRIORITY_LEVELS", "PRIORITY_MAX", "PRIORITY_MIN", "priority_text",
+    "PACE_AHEAD", "pace_text", "part_text", "pass_text", "past_text", "PENDING", "picked", "Picked", "Place", "PLACE_KINDS",
+    "PLAIN_STATUSES", "material_settings", "others_changed", "own_folders", "plan_chances_text", "plan_day", "plan_merged_text", "plan_shared_text", "plan_stamp", "plan_view", "PLANNED", "pack_material", "prepare", "previous_for", "primary_team", "join_rules_picked", "PRIORITY_LEVELS", "PRIORITY_MAX", "PRIORITY_MIN", "priority_text",
     "QUOTA_REJECTED", "QuotaData", "add_share_log", "load_share_log", "plan_share_move", "plan_share_set", "save_shares", "SHARE_MOVE",
     "SHARE_SET", "ShareError", "ShareLog", "shares_text", "team_key", "TEAM_QUOTA", "TeamUse", "UNSHARED_WORD", "radar_of", "read_answers", "read_covered", "read_groups", "read_last_looks",
     "read_other_uses", "read_quota_data", "read_window", "Reading", "Ready", "redo_count", "redo_mark", "redo_text", "REJECT",

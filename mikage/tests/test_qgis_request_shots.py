@@ -23,10 +23,18 @@ from mikage.tests import test_qgis_requests as base  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_plan import BELOW, LINE1, LINE2, T  # noqa: E402
+from mikage.ui import plan_file_dock  # noqa: E402
 from mikage.ui.schedule_dock import COLUMNS as SCHEDULE_COLUMNS  # noqa: E402
 
-plugin = base.plugin
+base_plugin = base.plugin
 SHOTS = "https://example.com/arcgis/rest/services/Req/FeatureServer/22"
+
+
+@pytest.fixture
+def plugin(base_plugin, monkeypatch):
+    """The dock on the eve of the day calculated (T's): the passes gone by would not be planned for (撮像時刻を超過)."""
+    monkeypatch.setattr(plan_file_dock, "_now_ms", lambda: T - 86400000)
+    return base_plugin
 
 
 def _setup(plugin):

@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Optional, Sequence
 
 from .daily import (
-    HELD, TAKEN, chance_text, cover_text, kind_text, merge_text, occurrence_text, pace_text, part_text, room_text, satellite_name,
+    HELD, TAKEN, chance_text, cover_text, kind_text, merge_text, occurrence_text, pace_text, part_text, past_text, room_text, satellite_name,
 )
 from .day_files import move_before, plan_stamp, reset as reset_plan
 from .export import convert_priority
@@ -42,7 +42,7 @@ def card_json(c, now: float) -> dict[str, Any]:
     r = c.request
     taken = c.result == TAKEN
     merged = merge_text(c) if taken else ""
-    note = [x for x in (part_text(c), cover_text(c), kind_text(c), chance_text(c), look_text(c), pace_text(c)) if x]
+    note = [x for x in (past_text(c), part_text(c), cover_text(c), kind_text(c), chance_text(c), look_text(c), pace_text(c)) if x]
     cloud = None if not (c.weather or c.mixed) or c.forecast is None else round(c.forecast)
     boost = ({"offer": c.boost_offer - r.boost, "reason": c.boost_reason, "taken": bool(c.boost_taken)}
              if c.boost_offer is not None else None)
