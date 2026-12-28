@@ -12,7 +12,7 @@ from mikage.core.esri import EsriClient, EsriError
 from mikage.core.image_reviews import ImageReview
 from mikage.core.named_areas import areas_by_id
 from mikage.core.obs.alerts import DEFAULT_PLACE_FIELDS
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 AREAS = "https://x/arcgis/rest/services/Alerts/FeatureServer/3"
 LISTS = "https://x/arcgis/rest/services/Alerts/FeatureServer/6"
@@ -85,6 +85,15 @@ def test_a_text_longer_than_its_column_is_said_not_cut():
     with pytest.raises(ValueError, match="メモは 4 文字以内で入力（今は 5 文字）"):
         save_list(client, named.lists, new_list("一覧", "sato", note="長いメモ。"), None)
     assert lists.rows == []
+
+
+def test_ids_qt_sent_again_are_one_row_each():
+    client, named, lists, items = setup()
+    mine = save_list(client, named.lists, new_list("一覧", "sato", ids=["NA-000101"]), None)
+    sent_again(client.transport, 3)
+    save_ids(client, named.lists, mine, ["NA-000101", "NA-000102"], None)
+    assert len(items.rows) == 4 and [x.ids for x in load_lists(client, named.lists, "sato", [])] == [("NA-000101", "NA-000102")]
+    assert [r["attributes"]["NAMED_AREA_ID"] for r in items.rows] == ["NA-000101", "NA-000102"]
 
 
 def test_saved_read_and_deleted():

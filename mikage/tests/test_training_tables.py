@@ -14,7 +14,7 @@ from mikage.core.training.api import (
 )
 from mikage.core.training.results import add_result, mark_sent, read_results
 from mikage.core.training.settings import training_settings_of
-from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.fake_esri import FakeEsri, FakeLayer, sent_again
 
 ORG = "https://org.example.jp/arcgis/rest/services/Training/FeatureServer"
 AREA = [[[139.70, 35.30], [139.72, 35.30], [139.72, 35.32], [139.70, 35.32], [139.70, 35.30]]]
@@ -156,6 +156,16 @@ def test_a_try_is_one_row_of_the_results_table_and_read_back():
                 "found", "missed", "extra", "kindScore", "hints"):
         assert back[key] == record()[key], key
     assert back["fromTable"] and tables.record_of({"attributes": {"SCORE": 1}}) is None
+
+
+def test_tries_qt_sent_again_are_one_row_each():
+    fake = FakeEsri()
+    layer = fake.add_layer(f"{ORG}/2", result_layer())
+    sent_again(fake, 3)
+    tries = [record(), record(user="O'Brien", mode=EXAM, finished="2026-11-22T11:00:00")]
+    client, t = EsriClient(fake), tables.ExerciseTables("", "", f"{ORG}/2")
+    assert tables.send_results(client, t, tries, None) == ([True, True], []) and len(layer.rows) == 6
+    assert [len(tables.read_results_of(client, t, r["user"], None)) for r in tries] == [1, 1] and len(layer.rows) == 2
 
 
 def test_tries_are_sent_and_a_persons_read_back_from_the_table(tmp_path):

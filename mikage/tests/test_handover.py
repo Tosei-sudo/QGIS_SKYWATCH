@@ -198,6 +198,14 @@ def test_lists_are_cut_at_the_limit():
     assert "  …ほか 3 件" in handover_text(d, s)
 
 
+def test_a_memo_qt_sent_again_is_one_row():
+    fake, _, memo, config = esri()
+    client, table = EsriClient(fake), config.handover.table
+    sent_again(fake, 3)
+    keep_memo(client, table, "本文1", HandoverData(start=T0, end=T0 + 8 * H, now=T0 + 8 * H, user="sato"))
+    assert len(memo.rows) == 3 and last_memo(client, table).text == "本文1" and len(memo.rows) == 1
+
+
 def test_memo_table_round_trip_and_file(tmp_path):
     fake, _, memo, config = esri()
     client, s = EsriClient(fake), config.handover

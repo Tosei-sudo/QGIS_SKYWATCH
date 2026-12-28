@@ -109,6 +109,8 @@ def test_a_handover_memo_and_an_alert_are_kept_once(window):
     line.lose = 1
     assert press(inputs, "/handover/save", body)[0] != 200
     assert press(inputs, "/handover/save", body)[0] == 200 and len(rows_of(env, table)) == 1
+    # 作成日時は秒まで（Oracle の DATE は秒より細かい時刻を落とす）: 2 回目が自分のメモを見分けられる
+    assert rows_of(env, table)[0]["WRITTEN_AT"] % 1000 == 0
     # 通報: 出力はできていて、表に入ったかだけが分からない。同じ通報をもう一度で、行は 1 組
     log = config["alertReports"]["table"]
     record = str(rows_of(env, config["observationStores"][0]["url"])[0]["OBS_ID"])

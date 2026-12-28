@@ -440,7 +440,7 @@ def save_ids(client: EsriClient, sources: ListSources, lst: AreaIdList, ids: Seq
         elif has_order and row.order != n and row.oid is not None:
             updates.append({"attributes": {info.object_id_field: row.oid, f["order"]: fit_value(n, types[f["order"]])}})
     if adds or updates or deletes:
-        result = client.apply_edits(source.url, adds=adds, updates=updates, deletes=deletes, token=token)
+        result = client.apply_edits(source.url, adds=adds, updates=updates, deletes=deletes, token=token, key=(f["list"], f["areaId"]))
         failures = result.failures()
         if failures:
             raise EsriError(code="E305", detail="管理番号の保存: " + "／".join(failures[:3]))

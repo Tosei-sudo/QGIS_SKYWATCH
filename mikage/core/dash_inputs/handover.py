@@ -85,8 +85,8 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if not shown:
         raise InputError("メモなし（「作成」で作る）")
     memo_text = shown.replace("\r\n", "\n").replace("\n", s.newline)
-    # Pressed again after an answer lost on the way: the memo of that press (its moment), its file written once and its row added once.
-    went = ask.made(lambda: {"now": ask.now, "file": ("", False)})
+    # Pressed again after an answer lost on the way: the memo of that press (its moment, in whole seconds as the table keeps it), its file written once and its row added once.
+    went = ask.made(lambda: {"now": ask.now // 1000 * 1000, "file": ("", False)})
     data = HandoverData(start=start, end=end, now=went["now"], user=user, memo=typed(field_of(body, "memo"), "申し送り", 20_000))
     book = ask.env.book()
     if book is not None:

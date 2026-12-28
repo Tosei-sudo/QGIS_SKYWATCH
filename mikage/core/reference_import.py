@@ -942,7 +942,7 @@ def apply_import(client: EsriClient, settings: ReferenceSettings, data: ImportFi
         adds = [p for p in writes if p.info.oid is None]
         updates = [p for p in writes if p.info.oid is not None]
         answer = client.apply_edits(s.url, adds=[feature_of(p.info, s.fields, layer) for p in adds],
-                                    updates=[feature_of(p.info, s.fields, layer) for p in updates], token=token)
+                                    updates=[feature_of(p.info, s.fields, layer) for p in updates], token=token, key=s.fields["id"])
         for p, r in zip(adds, answer.add_results or []):
             if r.get("success"):
                 result.added += 1
