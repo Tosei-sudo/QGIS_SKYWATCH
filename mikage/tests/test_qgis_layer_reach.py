@@ -59,8 +59,37 @@ def picture(west, south, east, north, width, height, mercator=False) -> bytes:
     return bytes(data)
 
 
+#: What a WMS (1.1.1) and a WMTS say of themselves: one layer of the whole earth in WGS 84.
+WMS = """<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Service><Name>OGC:WMS</Name><Title>m</Title></Service>
+<Capability><Request>{asks}</Request><Layer><Title>m</Title><SRS>EPSG:4326</SRS><Layer><Name>0</Name><Title>a</Title>
+<LatLonBoundingBox minx="-180" miny="-90" maxx="180" maxy="90"/>
+<BoundingBox SRS="EPSG:4326" minx="-180" miny="-90" maxx="180" maxy="90"/></Layer></Layer></Capability></WMT_MS_Capabilities>"""
+WMS_ASK = """<{name}><Format>{kind}</Format><DCPType><HTTP><Get><OnlineResource xmlns:xlink="http://www.w3.org/1999/xlink"
+xlink:href="{url}/wms?"/></Get></HTTP></DCPType></{name}>"""
+WMTS = """<?xml version="1.0"?><Capabilities xmlns="http://www.opengis.net/wmts/1.0" xmlns:ows="http://www.opengis.net/ows/1.1"
+version="1.0.0"><Contents><Layer><ows:Title>a</ows:Title><ows:Identifier>a</ows:Identifier><ows:WGS84BoundingBox>
+<ows:LowerCorner>-180 -90</ows:LowerCorner><ows:UpperCorner>180 90</ows:UpperCorner></ows:WGS84BoundingBox>
+<Style isDefault="true"><ows:Identifier>default</ows:Identifier></Style><Format>image/png</Format><TileMatrixSetLink>
+<TileMatrixSet>g</TileMatrixSet></TileMatrixSetLink><ResourceURL format="image/png" resourceType="tile"
+template="{url}/tile/{{TileMatrix}}/{{TileRow}}/{{TileCol}}.png"/></Layer><TileMatrixSet><ows:Identifier>g</ows:Identifier>
+<ows:SupportedCRS>urn:ogc:def:crs:EPSG::4326</ows:SupportedCRS>{matrices}</TileMatrixSet></Contents></Capabilities>"""
+WMTS_MATRIX = """<TileMatrix><ows:Identifier>{z}</ows:Identifier><ScaleDenominator>{scale}</ScaleDenominator><TopLeftCorner>90 -180
+</TopLeftCorner><TileWidth>256</TileWidth><TileHeight>256</TileHeight><MatrixWidth>{wide}</MatrixWidth><MatrixHeight>{high}</MatrixHeight>
+</TileMatrix>"""
+
+
+def capabilities(url: str, service: str) -> bytes:
+    if service == "WMS":
+        asks = "".join(WMS_ASK.format(name=name, kind=kind, url=url)
+                       for name, kind in (("GetCapabilities", "application/vnd.ogc.wms_xml"), ("GetMap", "image/png")))
+        return WMS.format(asks=asks).encode()
+    metres = 0.703125 * math.pi * 6378137 / 180
+    matrices = "".join(WMTS_MATRIX.format(z=z, scale=metres / 2 ** z / 0.00028, wide=2 * 2 ** z, high=2 ** z) for z in range(16))
+    return WMTS.format(url=url, matrices=matrices).encode()
+
+
 class Service(ThreadingHTTPServer):
-    """ArcGIS's map services 「areas」 (drawn anew each time) and 「cached」 (tiles), in WGS 84, and XYZ tiles."""
+    """ArcGIS's map services 「areas」 (drawn anew each time) and 「cached」 (tiles), a WMS and a WMTS, in WGS 84, and XYZ tiles."""
     daemon_threads = True
 
     def __init__(self):
@@ -87,6 +116,13 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         words = {k: v[0] for k, v in parse_qs(url.query).items()}
+        asked = {k.lower(): v for k, v in words.items()}
+        if asked.get("request") == "GetCapabilities":
+            return self._say(capabilities(self.server.url, asked["service"]), "text/xml")
+        if asked.get("request") == "GetMap":
+            width, height = int(asked["width"]), int(asked["height"])
+            self.server.asked.append((width, height))
+            return self._say(picture(*(float(v) for v in asked["bbox"].split(",")), width, height))
         tile = re.search(r"/(tile|xyz)/(\d+)/(\d+)/(\d+)", url.path)
         if tile:
             self.server.asked.append((256, 256))
@@ -131,6 +167,11 @@ def service(server):
 def layer_of(service, name) -> QgsRasterLayer:
     if name == "xyz":
         made = QgsRasterLayer(f"type=xyz&zmin=0&zmax=16&url={service.url}/xyz/{{z}}/{{x}}/{{y}}", name, "wms")
+    elif name == "wms":
+        made = QgsRasterLayer(f"crs=EPSG:4326&format=image/png&layers=0&styles=&url={service.url}/wms", name, "wms")
+    elif name == "wmts":
+        made = QgsRasterLayer("crs=EPSG:4326&dpiMode=7&format=image/png&layers=a&styles=default&tileMatrixSet=g"
+                              f"&url={service.url}/wmts?SERVICE%3DWMTS%26REQUEST%3DGetCapabilities", name, "wms")
     else:
         made = QgsRasterLayer(f"crs='EPSG:3857' format='PNG32' layer='' url='{service.url}/{name}/MapServer'", name, "arcgismapserver")
     assert made.isValid(), made.error().summary()
@@ -221,7 +262,7 @@ VIEWS = {
 }
 
 
-@pytest.mark.parametrize("name", ["areas", "cached", "xyz"])
+@pytest.mark.parametrize("name", ["areas", "cached", "xyz", "wms", "wmts"])
 @pytest.mark.parametrize("where", list(VIEWS))
 def test_a_layer_is_drawn_where_the_map_shows_it(service, maps, name, where):
     lon, lat, metres, zone, turned = VIEWS[where]
@@ -233,6 +274,7 @@ def test_a_layer_is_drawn_where_the_map_shows_it(service, maps, name, where):
     settings.setRotation(turned)
     settings.setExtent(box)
     assert layer_reach.times(settings, layer) > layer_reach.TOO_MUCH
+    reach = layer.extent()
     told = []
     layer.crsChanged.connect(lambda: told.append("crs"))
     canvas = maps([layer], crs, box, turned)
@@ -242,6 +284,7 @@ def test_a_layer_is_drawn_where_the_map_shows_it(service, maps, name, where):
     assert sum(w * h for w, h in service.asked) < 40 * SIZE[0] * SIZE[1]
     assert layer.crs().authid() == ("EPSG:3857" if name == "xyz" else WGS84)
     assert type(layer.pipe().projector()) is QgsRasterProjector and not told
+    assert layer.extent() == reach and layer.wgs84Extent() == layer.wgs84Extent(True)
 
 
 def test_a_layer_drawn_by_qgis_over_about_the_view_is_left_to_it(service):
@@ -294,7 +337,7 @@ def test_the_layers_are_as_they_were_when_no_drawing_starts(service, maps):
     reach = maps.reach.canvases[0][0]
     settings = canvas.mapSettings()
     changed = layer_reach.prepare(settings)
-    assert [(a, b.authid()) for a, b in changed] == [(layer, WGS84)] and layer.crs() == crs
+    assert [(a, b.authid(), c) for a, b, c in changed] == [(layer, WGS84, QgsRectangle(*WORLD))] and layer.crs() == crs
     reach._changed = changed
     reach._over()
     assert layer.crs().authid() == WGS84 and type(layer.pipe().projector()) is QgsRasterProjector
