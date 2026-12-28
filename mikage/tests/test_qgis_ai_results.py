@@ -306,6 +306,14 @@ def test_a_result_layer_chosen_and_removed_is_removed_once(plugin):
     iface.setActiveLayer(again)
     assert wait_for(lambda: feed.image_id == "IMG1" and len(result_layers()) == 2)
     assert len(going) == len(set(going))
+
+    # The image and its results copied together (「レイヤを複製」): the image's copy added takes no results out while
+    # QGIS still has those to copy.
+    drawn = [x.id() for x in result_layers()]
+    copy = again.clone()
+    project.addMapLayer(copy)
+    assert [x.id() for x in result_layers()] == drawn
+    assert wait_for(lambda: len(result_layers()) == 2 and not {x.id() for x in result_layers()} & set(drawn))
     project.layersWillBeRemoved.disconnect(going.extend)
 
 

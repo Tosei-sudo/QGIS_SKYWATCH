@@ -226,11 +226,13 @@ class AiResultsFeed(QObject):
         self._close_later.setSingleShot(True)
         self._close_later.setInterval(0)
         self._close_later.timeout.connect(self._remove_closed)
-        #: The results of the image a layer chosen is of, shown a moment later (_layer_chosen).
-        self._chosen_later = QTimer(self)
-        self._chosen_later.setSingleShot(True)
-        self._chosen_later.setInterval(0)
-        self._chosen_later.timeout.connect(self._show_again)
+        #: The results of an image opened or chosen, shown a moment later: not while QGIS adds, removes or copies layers
+        #: (load's `later`). Whether the list is to come forward with them.
+        self._soon = QTimer(self)
+        self._soon.setSingleShot(True)
+        self._soon.setInterval(0)
+        self._soon.timeout.connect(self._show_soon)
+        self._reveal_soon = False
         #: The results drawn before are being taken out (_replace_layers): a layer QGIS chooses meanwhile is nobody's choice.
         self._replacing = False
         #: The building of 建物台帳 each result is in (None: none), by result tag, as read (建物台帳 段階 3).
@@ -312,7 +314,7 @@ class AiResultsFeed(QObject):
         ids += found
         if ids:
             # The last image opened, or detected.
-            self.load(ids[-1], reveal=True)
+            self.load(ids[-1], reveal=True, later=True)
 
     def _detected_ids(self) -> set[str]:
         out: set[str] = set()
@@ -325,10 +327,8 @@ class AiResultsFeed(QObject):
 
     def _layer_chosen(self, layer) -> None:
         """
-        A layer chosen in the layer list: the results of its image. Those read before are shown a moment later, not at
-        once: a results layer removed while chosen hands the choice to the layer above it (another image's) in the middle
-        of the removal, and the results drawn again there took the same layer out a second time, under QGIS (QGIS
-        stopped: 2026-12-28).
+        A layer chosen in the layer list: the results of its image. Chosen by QGIS while a results layer is taken out
+        (the layer above one removed while chosen, another image's) too: load's `later`.
         """
         if self._replacing:
             return
@@ -365,6 +365,11 @@ class AiResultsFeed(QObject):
         self.show_results()
         if chosen:
             self.choose([i for i, (_s, r) in enumerate(self.rows) if r.tag in chosen])
+
+    def _show_soon(self) -> None:
+        """The results of the image opened or chosen (load's `later`), once QGIS is done with its layers."""
+        if self.image_id:
+            self.show_results(reveal=self._reveal_soon)
 
     def _watch(self, layer: QgsVectorLayer) -> None:
         if layer.id() in self.watched:
@@ -434,7 +439,7 @@ class AiResultsFeed(QObject):
         """The image shown closed: its rows no longer listed (its layers go with it)."""
         self._stop_reading()
         self._again.stop()
-        self._chosen_later.stop()
+        self._soon.stop()
         self.image_id = None
         self._no_rows()
         self.layers = []
@@ -450,16 +455,22 @@ class AiResultsFeed(QObject):
         self.version += 1
 
     def load(self, image_id: Optional[str], again: bool = False, reveal: bool = False, later: bool = False) -> None:
-        """Shows the results of an image (read from every source, once unless `again`); `later`: those read before a moment later."""
+        """
+        Shows the results of an image (read from every source, once unless `again`). `later`: those read before a moment
+        later, not at once, as when QGIS says layers were added or another is chosen. It may be taking out or copying the
+        results drawn now: taken out by this dock meanwhile, QGIS went on with a layer deleted and stopped (2026-12-28:
+        a results layer removed while chosen; an image and its results copied together).
+        """
         if not image_id:
             return
-        self._chosen_later.stop()
+        self._soon.stop()
         self.image_id = image_id
         self.imageChanged.emit()
         if again:
             # The ledger may have changed too: its buildings asked again.
             self.building_at = {}
-        show = self._chosen_later.start if later else lambda: self.show_results(reveal=reveal)
+        self._reveal_soon = reveal
+        show = self._soon.start if later else lambda: self.show_results(reveal=reveal)
         if self.withheld:
             show()
             return
@@ -1366,7 +1377,7 @@ class AiResultsFeed(QObject):
         self._stop_reading()
         self._again.stop()
         self._close_later.stop()
-        self._chosen_later.stop()
+        self._soon.stop()
         for layer_id in list(self.watched):
             self._unwatch(layer_id)
         project = QgsProject.instance()
