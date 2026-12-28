@@ -81,6 +81,9 @@ def test_what_cannot_be_saved_or_read():
         save_interest(client, s, new_interest(POINT, s, name=""), "tsudo")
     with pytest.raises(ValueError):
         save_interest(client, s, new_interest(AREA, s, name="形なし"), "tsudo")
+    points.lengths = {"INTEREST_NAME": 5}
+    with pytest.raises(ValueError, match="名前は 5 文字以内で入力（今は 6 文字）"):  # (cut without a word until 2026-12-28)
+        save_interest(client, s, new_interest(POINT, s, name="長い名前の港", x=139.0, y=35.0), "tsudo")
     with pytest.raises(EsriError):
         load_interests(client, s, "")
     # The point layer made as polygons: told, not read wrong.

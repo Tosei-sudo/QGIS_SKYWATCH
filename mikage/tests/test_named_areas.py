@@ -205,6 +205,25 @@ def test_checks_before_saving():
     assert aliases_of("a, b、 c ;A\nd") == ("a", "b", "c", "d")
 
 
+def test_an_area_saved_over_others_changes():
+    """2026-12-28: a note saved from a form filled a while ago put back what someone had changed of the area since."""
+    client, s, areas, _c = setup()
+    old = next(a for a in load_areas(client, s).areas if a.id == "NA-000101")
+    row = areas.rows[1]["attributes"]
+    row.update({"PRIORITY": 100, "CATEGORY_ID": "PORT-NAVAL"})  # by someone since
+    save_area(client, s, replace(old, note="メモ", kana=""), shape_changed=False, original=old)
+    assert (row["NOTE"], row["NAME_KANA"], row["PRIORITY"], row["CATEGORY_ID"]) == ("メモ", None, 100, "PORT-NAVAL")
+    # Nothing changed here: nothing written.
+    asked = len(client.transport.asked)
+    save_area(client, s, old, shape_changed=False, original=old)
+    assert not any(url.endswith("/applyEdits") for url, _f in client.transport.asked[asked:])
+    # A text longer than its column is said, not cut; one there already longer does not stop another change.
+    areas.lengths = {"NAME": 5, "NOTE": 4}
+    with pytest.raises(ValueError) as e:
+        save_area(client, s, replace(old, name="長い名前の港"), shape_changed=False, original=old)
+    assert str(e.value) == "名前は 5 文字以内で入力（今は 6 文字）" and row["NAME"] == "横須賀港"
+
+
 def test_categories_tree_order_and_delete(monkeypatch):
     client, s, _areas, categories = setup()
     got = load_areas(client, s)

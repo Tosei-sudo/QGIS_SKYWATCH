@@ -75,7 +75,7 @@ from ..core.organizations import BUILDING as ORG_BUILDING
 from ..core.reference_info import BUILDING as REFERENCE_BUILDING, LinkTarget
 from ..qgis_io import building_scene_io as scene_io
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import fit_map, rings_geometry, to_wgs84, view_box
+from ..qgis_io.geometry import fit_map, no_place_text, place_of, rings_geometry, view_box
 from ..qgis_io.tasks import run_task
 from .building_3d_window import Building3DWindow
 from .building_areas import AreaLinkField, BulkAreaLinkDialog, save_in_task, saved_text
@@ -1278,7 +1278,10 @@ class BuildingsDock(PluginDock):
             self._stop_drawing(give_back=False)
 
     def _picked(self, point, _button=None) -> None:
-        p = to_wgs84(self.canvas.mapSettings().destinationCrs()).transform(point)
+        p = place_of(self.canvas.mapSettings().destinationCrs(), point)
+        if p is None:
+            self.say(no_place_text(self.canvas.mapSettings().destinationCrs()))
+            return
         self.building_at(p.x(), p.y())
 
     def building_at(self, lon: float, lat: float) -> None:

@@ -1,4 +1,6 @@
 """管理番号リスト (core/area_lists.py, 2026-12-04): the lists, who sees them, their 管理番号 saved, and the ratings by area."""
+import pytest
+
 from mikage.core.area_lists import (
     EVERYONE, NOT_FOUND, PERSONAL, STOPPED, TEAM, AreaIdList, ListedArea, area_rating, check_list, copy_name, delete_list,
     load_lists, new_list, parse_ids, problems_text, resolve, save_ids, save_list, share_of, visible_where,
@@ -73,6 +75,14 @@ def test_check_list():
     assert check_list(new_list("A", "sato", TEAM, ""), [], ["第1班"]) == ["チームを選択"]
     assert check_list(new_list("A", "sato", TEAM, "第1班"), [], ["第1班"]) == []
     assert copy_name("港", [AreaIdList("1", "港 のコピー")]) == "港 のコピー 2"
+
+
+def test_a_text_longer_than_its_column_is_said_not_cut():
+    client, named, lists, _items = setup()
+    lists.lengths = {"NOTE": 4}
+    with pytest.raises(ValueError, match="メモは 4 文字以内で入力（今は 5 文字）"):
+        save_list(client, named.lists, new_list("一覧", "sato", note="長いメモ。"), None)
+    assert lists.rows == []
 
 
 def test_saved_read_and_deleted():

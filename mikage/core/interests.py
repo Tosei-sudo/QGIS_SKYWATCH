@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Iterable, Optional, Sequence
 
 from . import edit_stamp
-from .esri import EsriClient, EsriError, fit_value, quote
+from .esri import EsriClient, EsriError, fit_value, quote, too_long
 from .setting import setting
 from .sources import EsriSource, esri_source_of
 from .util import is_number, is_record, js_string, ms_of
@@ -223,6 +223,9 @@ def _attributes(item: Interest, source: EsriSource, user: str, types: dict[str, 
     f = source.fields
     values = {f["id"]: item.id, f["name"]: item.name.strip(), f["owner"]: user.strip(), f["color"]: item.color or None,
               f["note"]: item.note.strip() or None}
+    problem = too_long({f["name"]: ("名前", values[f["name"]]), f["note"]: ("メモ", values[f["note"]])}, lengths)
+    if problem:
+        raise ValueError(problem)
     out = {}
     for k, v in values.items():
         if k not in types:

@@ -53,3 +53,14 @@ def test_a_deleted_area_fails_alone():
     areas.rows = [r for r in areas.rows if r["attributes"]["OBJECTID"] != gone]
     result = apply_bulk(client, settings, lines)
     assert len(result.saved) == 1 and result.failed[0][0] == lines[0].before.name
+
+
+def test_a_text_too_long_fails_its_line_alone():
+    """2026-12-28: one area's 別名 past its column stopped the whole change, after some of it was written."""
+    client, settings, areas, _c = setup()
+    areas.lengths = {"NAME_ALIAS": 8}
+    every = load_areas(client, settings).areas
+    chosen = [a for a in every if a.name in ("横須賀港", "長浦港")]
+    result = apply_bulk(client, settings, plan_bulk(chosen, BulkChange(aliases=("Port",)), every))
+    assert [name for name, _why in result.failed] == ["横須賀港"] and "8 文字以内で入力" in result.failed[0][1]
+    assert [r["attributes"]["NAME_ALIAS"] for r in areas.rows if r["attributes"]["NAME"] == "長浦港"] == ["Port"]

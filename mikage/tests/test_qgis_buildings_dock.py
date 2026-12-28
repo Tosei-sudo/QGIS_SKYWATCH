@@ -270,6 +270,19 @@ def test_a_click_the_map_menu_and_the_sight_dock_choose_a_building(plugin):
     assert dock.chosen().id == "BLD-0001"
 
 
+def test_a_click_off_the_earth_is_said(plugin, monkeypatch):
+    """2026-12-28: a UTM map shows places with no latitude nor longitude; a click there was a Python error."""
+    from qgis.core import QgsCoordinateReferenceSystem, QgsPointXY
+
+    p, _fake, iface = plugin
+    dock = open_dock(p)
+    settings = iface.canvas.mapSettings()
+    settings.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
+    monkeypatch.setattr(iface.canvas, "mapSettings", lambda: settings)
+    dock._picked(QgsPointXY(5e7, 5e7), None)
+    assert "では位置の読み込み不可の場所" in dock.status.text()
+
+
 def test_only_those_who_edit_see_the_buttons(plugin):
     p, fake, iface = plugin
     dock = open_dock(p)
