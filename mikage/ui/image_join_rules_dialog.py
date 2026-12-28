@@ -18,7 +18,7 @@ from qgis.PyQt.QtWidgets import (
 from . import theme
 from ..core.esri import EsriError
 from ..core.image_join_rules import (
-    NAME_MAX, NOTE_MAX, WITHIN_MAX, JoinRule, check_rule, delete_rules, load_rules, names_of, order_changes, rule_joins,
+    NAME_MAX, WITHIN_MAX, JoinRule, check_rule, delete_rules, load_rules, names_of, order_changes, rule_joins,
     rename_rule, same_keys_of, save_rule,
 )
 from ..core.request.api import load_groups
@@ -123,7 +123,7 @@ class JoinRuleForm(QDialog):
         rule = JoinRule(name=self.name.text().strip(), same=same, catalog=self.catalog_text(), sensors=names_of(self.sensors.text()),
                         consecutive=self.consecutive.text().strip(), step=float(self.step.value()),
                         within_min=float(self.within.value()), overlap=self.overlap.isChecked(), active=self.active.isChecked(),
-                        order=o.order if o else None, note=self.note.toPlainText().strip()[:NOTE_MAX],
+                        order=o.order if o else None, note=self.note.toPlainText().strip(),
                         object_ids=o.object_ids if o else ())
         return rule, problems
 
@@ -330,12 +330,13 @@ class JoinRulesDialog(QDialog):
         self.form = JoinRuleForm(self.rules, rule, self.catalogs(), self)
         return self.form
 
-    def _save(self, rule: JoinRule, what: str, before: str = "") -> None:
-        """Saves a rule; `before`: the name it had, for the teams that use it."""
+    def _save(self, rule: JoinRule, what: str, original: Optional[JoinRule] = None) -> None:
+        """Saves a rule; `original`: as it was read into the form (its name then, for the teams that use it)."""
         source, client = self.source, self.context.esri()
+        before = original.name if original is not None else ""
 
         def work(_task):
-            saved = save_rule(client, source, rule)
+            saved = save_rule(client, source, rule, original=original)
             return (saved, *(rename_rule(client, source, before, saved.name) if before and before != saved.name else ({}, [])))
 
         def done(result) -> None:
@@ -380,7 +381,7 @@ class JoinRulesDialog(QDialog):
 
         def save() -> None:
             rule, _p = form.rule()
-            self._save(rule, self.tr("「{n}」を保存"), chosen[0].name)
+            self._save(rule, self.tr("「{n}」を保存"), chosen[0])
 
         form.accepted.connect(save)
         form.open()
@@ -397,10 +398,12 @@ class JoinRulesDialog(QDialog):
             return
         rules[at], rules[to] = rules[to], rules[at]
         changes = order_changes(rules)
+        # (Only the order written: the rest may have been changed on another PC since.)
+        before = {r.object_ids: r for r in rules}
         source, client = self.source, self.context.esri()
 
         def work(_task):
-            return [save_rule(client, source, r) for r in changes]
+            return [save_rule(client, source, r, original=before[r.object_ids]) for r in changes]
 
         def done(_saved) -> None:
             self.task = None

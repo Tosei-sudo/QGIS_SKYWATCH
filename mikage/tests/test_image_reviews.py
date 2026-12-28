@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient
 from mikage.core.image_reviews import (
@@ -90,6 +92,14 @@ def test_saved_written_over_and_cleared():
     cleared = save_reviews(client, source, "IMG-1", [], cleared=[""], now=T + 2000, user="suzuki")
     assert cleared.deleted == 1 and [r.key for r in cleared.rows] == ["NA-000012"]
     assert load_reviews(client, source, ["IMG-1", "IMG-2"]) == {"IMG-1": cleared.rows}
+
+
+def test_a_note_longer_than_its_column_is_said_not_cut():
+    client, source, layer = setup()
+    layer.lengths = {"NOTE": 4}
+    with pytest.raises(ValueError, match="呉港のメモは 4 文字以内で入力（今は 5 文字）"):
+        save_reviews(client, source, "IMG-1", [ImageReview("IMG-1", BAD, area_name="呉港", note="長いメモ。")], now=T, user="c")
+    assert layer.rows == []
 
 
 def test_two_rows_of_one_key_become_one():

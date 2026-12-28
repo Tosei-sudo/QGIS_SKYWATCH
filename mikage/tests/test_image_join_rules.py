@@ -5,7 +5,10 @@ which rules a person uses (their 主たるチーム's, else all their teams').
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
+
+import pytest
 
 from mikage.core.catalog.api import CatalogRecord
 from mikage.core.config import parse_config
@@ -145,6 +148,37 @@ def test_the_rules_are_kept_in_their_table_in_order():
         save_rule(client, source, r)
     assert [r.name for r in load_rules(client, source)] == ["B", "A", "C"]
     assert delete_rules(client, source, [c]) == 1 and [r.name for r in load_rules(client, source)] == ["B", "A"]
+
+
+def test_what_another_person_changed_of_a_rule_since_it_was_read_stays():
+    # 2026-12-28: 「上へ」 and an edit wrote the whole rule as this window had read it.
+    fake = FakeEsri()
+    table = fake.add_layer(URL, FakeLayer({n: S for n in ("RULE_NAME", "SENSORS", "SAME_KEYS", "NOTE")}
+                                          | {"ACTIVE": "esriFieldTypeSmallInteger", "SORT_ORDER": "esriFieldTypeInteger"}, ""))
+    table.add({"RULE_NAME": "A", "SAME_KEYS": "sensor", "SENSORS": "ALOS-2", "SORT_ORDER": 1})
+    source = parse_config({"imageJoinRules": URL})[0].image_join_rules
+    client = EsriClient(fake)
+    [mine], [theirs] = load_rules(client, source), load_rules(client, source)
+    save_rule(client, source, replace(theirs, sensors=("ALOS-4",), active=False), original=theirs)
+    save_rule(client, source, replace(mine, order=3, note="ストリップ"), original=mine)
+    row = table.rows[0]["attributes"]
+    assert (row["SENSORS"], row["ACTIVE"], row["SORT_ORDER"], row["NOTE"]) == ("ALOS-4", 0, 3, "ストリップ")
+    # Nothing changed: nothing written.
+    fake.asked.clear()
+    assert save_rule(client, source, mine, original=mine) == mine and not any("applyEdits" in url for url, _f in fake.asked)
+
+
+def test_a_text_longer_than_its_column_is_said_not_cut():
+    fake = FakeEsri()
+    table = fake.add_layer(URL, FakeLayer({n: S for n in ("RULE_NAME", "SENSORS", "SAME_KEYS")}, ""))
+    table.lengths = {"SENSORS": 10}
+    source = parse_config({"imageJoinRules": URL})[0].image_join_rules
+    # (Cut, it was a rule for ALOS-2 and "AL".)
+    with pytest.raises(ValueError, match="センサーは 10 文字以内で入力（今は 14 文字）"):
+        save_rule(EsriClient(fake), source, JoinRule("A", same_keys_of("sensor")[0], sensors=("ALOS-2", "ALOS-4")))
+    assert table.rows == []
+    # The form says it before the window closes.
+    assert check_rule(JoinRule("A", same_keys_of("sensor")[0], note="あ" * 1001)) == ["メモは 1000 文字以内で入力（今は 1001 文字）"]
 
 
 def test_the_overlap_switch_is_kept_in_its_column():

@@ -151,11 +151,14 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         wanted.append(ImageReview(
             image_id=image.id, rating=rating, area_id=row["areaId"], area_name="" if key == "" else row["name"],
             visible=float(visible) if visible is not None else None, reasons=tuple(texts(field_of(item, "reasons"), 20, 100)),
-            note=text(field_of(item, "note"), 2000), image_name=image.name, image_time=image.time, satellite=image.satellite,
+            note=text(field_of(item, "note"), 20_000), image_name=image.name, image_time=image.time, satellite=image.satellite,
             rings=row["_rings"] or None))
     if not wanted and not cleared:
         raise InputError("変更なし（評価を選んでから保存）")
-    result = save_reviews(ask.client(), source, image.id, wanted, cleared, user=user)
+    try:
+        result = save_reviews(ask.client(), source, image.id, wanted, cleared, user=user)
+    except ValueError as error:
+        raise InputError(str(error)) from error
     ask.env.changed("review", [image.id])
     rows, notes, rule = _rows(ask, image, source, outside)
     return {"ok": not result.problems, "image": image.value(), "rows": _shown(rows), "notes": notes, "rule": rule, "summary": summary_text(result.rows),

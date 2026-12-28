@@ -32,7 +32,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional, Sequence
 
 from . import name_links
-from .esri import EsriClient, EsriError, fit_value, like_text, quote
+from .esri import EsriClient, EsriError, changed_only, fit_value, like_text, quote, too_long
 from .image_joins import MOST_SCENES, ImageJoin, new_join, scene_order
 from .setting import setting
 from .sources import EsriSource, esri_source_of
@@ -56,6 +56,9 @@ MOST_CANDIDATES = 500
 #: The roles a key may name besides an attribute: the image id, the sensor (as the catalog's `fields` map them).
 ROLES = ("id", "sensor")
 NAME_MAX, NOTE_MAX = 255, 1000
+#: What is typed of a rule and how long each may be (the columns of TBL_IMAGE_JOIN_RULE; a table with shorter ones: save_rule).
+TEXTS = {"name": ("名前", NAME_MAX), "catalog": ("カタログ", 255), "sensors": ("センサー", 1000), "same": ("同じ属性", 1000),
+         "consecutive": ("連続する属性", 255), "note": ("メモ", NOTE_MAX)}
 #: A key 「name」 or 「name:n」 (the first n characters).
 _KEY = re.compile(r"^\s*([^:\s][^:]*?)\s*(?::\s*(\d+)\s*)?$")
 
@@ -158,7 +161,16 @@ def check_rule(rule: JoinRule, others: Sequence[JoinRule] = ()) -> list[str]:
         out.append("連続とみなす差は 0 より大きい数")
     if not (math.isfinite(rule.within_min) and 0 < rule.within_min <= WITHIN_MAX):
         out.append(f"隣のシーンとの撮像日時の差は 0 より大きく {int(WITHIN_MAX)} 分以下")
+    problem = too_long({role: (label, _texts(rule)[role]) for role, (label, _n) in TEXTS.items()}, {role: n for role, (_l, n) in TEXTS.items()})
+    if problem:
+        out.append(problem)
     return out
+
+
+def _texts(rule: JoinRule) -> dict[str, str]:
+    """What is typed of a rule, as it is written."""
+    return {"name": rule.name.strip(), "catalog": rule.catalog.strip(), "sensors": ", ".join(rule.sensors), "same": rule.same_text(),
+            "consecutive": rule.consecutive.strip(), "note": rule.note.strip()}
 
 
 # ---- the settings file and the table ---------------------------------------------------------------------------
@@ -253,13 +265,10 @@ def load_rules(client: EsriClient, source: EsriSource, token: Optional[str] = No
     return rules_of(out, source.fields)
 
 
-def rule_attributes(rule: JoinRule, fields: dict, types: dict, lengths: dict) -> dict:
+def rule_attributes(rule: JoinRule, fields: dict, types: dict) -> dict:
     """The row of a rule as the table takes it (only the attributes it has)."""
-    values = {"name": rule.name.strip(), "catalog": rule.catalog.strip() or None, "sensors": ", ".join(rule.sensors) or None,
-              "same": rule.same_text() or None, "consecutive": rule.consecutive.strip() or None,
-              "step": rule.step if rule.consecutive else None, "within": rule.within_min, "overlap": rule.overlap,
-              "active": rule.active,
-              "order": rule.order, "note": rule.note.strip() or None}
+    values = {**{role: text or None for role, text in _texts(rule).items()}, "step": rule.step if rule.consecutive else None,
+              "within": rule.within_min, "overlap": rule.overlap, "active": rule.active, "order": rule.order}
     out = {}
     for role, v in values.items():
         name = fields.get(role)
@@ -270,20 +279,33 @@ def rule_attributes(rule: JoinRule, fields: dict, types: dict, lengths: dict) ->
             v = ("1" if v else "0") if t == "esriFieldTypeString" else (1 if v else 0)
         elif role == "order" and v is not None and "Integer" in (t or ""):
             v = int(round(v))
-        if isinstance(v, str) and lengths.get(name):
-            v = v[:lengths[name]]
         out[name] = fit_value(v, t)
     return out
 
 
-def save_rule(client: EsriClient, source: EsriSource, rule: JoinRule, token: Optional[str] = None) -> JoinRule:
-    """Adds a rule, or changes it (on its first row; its other rows deleted). Its object ids back."""
+def save_rule(client: EsriClient, source: EsriSource, rule: JoinRule, token: Optional[str] = None,
+              original: Optional[JoinRule] = None) -> JoinRule:
+    """
+    Adds a rule, or changes it (on its first row; its other rows deleted). Its object ids back. With `original` (as it
+    was read) only what differs from it is written: what someone else changed of it since stays (「上へ」 wrote the whole
+    rule as this window had read it). A text longer than its column: a ValueError, not cut (センサー cut in the middle of
+    a name was another sensor's rule).
+    """
     info = _info(client, source, token, refresh=True)
-    attributes = rule_attributes(rule, source.fields, info.field_types, info.field_lengths)
+    fields, types = source.fields, info.field_types
+    texts = _texts(rule)
+    problem = too_long({fields[role]: (label, texts[role]) for role, (label, _n) in TEXTS.items() if fields.get(role) in types}, info.field_lengths)
+    if problem:
+        raise ValueError(problem)
+    attributes = rule_attributes(rule, fields, types)
     oids = list(rule.object_ids)
     if oids:
-        result = client.apply_edits(source.url, updates=[{"attributes": {**attributes, info.object_id_field: oids[0]}}],
-                                    deletes=oids[1:], token=token)
+        row = {"attributes": {**attributes, info.object_id_field: oids[0]}}
+        if original is not None:
+            row = changed_only(row, {"attributes": rule_attributes(original, fields, types)}, info.object_id_field)
+        if not row and not oids[1:]:
+            return rule
+        result = client.apply_edits(source.url, updates=[row] if row else [], deletes=oids[1:], token=token)
     else:
         result = client.apply_edits(source.url, adds=[{"attributes": attributes}], token=token)
     failures = result.failures()
