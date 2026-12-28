@@ -40,6 +40,9 @@ SHIFT = "satobs/shift"
 
 #: The ids of the layers being pointed at a new source now (see `moving`).
 _moving: set = set()
+#: The VRTs made since the project was last saved: only these are removed once a layer has moved on (a saved project
+#: opens its images from the others).
+_fresh: set = set()
 _signals = None
 
 
@@ -207,6 +210,18 @@ def _alpha_as_source(layer) -> None:
         renderer.setAlphaBand(alpha)
 
 
+def project_saved() -> None:
+    """The project saved: the VRTs its layers are read from stay from now on (point_at)."""
+    _fresh.clear()
+
+
+def _shown(path: str) -> bool:
+    """Whether a layer of the project is read from `path`."""
+    from qgis.core import QgsProject
+
+    return any(layer.source() == path for layer in QgsProject.instance().mapLayers().values())
+
+
 def point_at(layer, target: str, source: str, shift: tuple, properties: Optional[dict] = None, folder: Optional[str] = None) -> None:
     """
     Points the layer at `target` (a VRT of `source`, its own file; or the
@@ -227,6 +242,8 @@ def point_at(layer, target: str, source: str, shift: tuple, properties: Optional
     crs, no_data = layer.crs(), no_data_of(layer.dataProvider())
     corrected = er.enhance_renderer(layer)
     state = corrected.state if corrected is not None else None
+    if target != source:
+        _fresh.add(target)
     with _move_of(layer):
         # QGIS keeps the layer's style across a new source (the correction as its fallback renderer, put back below).
         layer.setDataSource(target, layer.name(), "gdal", QgsDataProvider.ProviderOptions())
@@ -255,8 +272,10 @@ def point_at(layer, target: str, source: str, shift: tuple, properties: Optional
     signals().moved.emit(layer.id())
     signals().moved_from.emit(layer.id(), float(before[0]), float(before[1]))
     layer.triggerRepaint()
-    # The VRT moved from is no longer needed.
-    if old and old != target:
+    # The VRT moved from is no longer needed, but by a copy of the layer or a project saved with it: both lost the image
+    # (2026-12-28: moved, saved, moved again and closed without saving; 「レイヤを複製」, then one of the two moved).
+    if old and old != target and old in _fresh and not _shown(old):
+        _fresh.discard(old)
         if geo_fix_io.ours(old):
             # A corrected image's VRTs (it and its model's).
             geo_fix_io.forget_files(old)
