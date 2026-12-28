@@ -48,6 +48,7 @@ from qgis.PyQt.QtWidgets import (
 
 from . import theme
 from ..core import time_display
+from ..core.errors import code_of
 from ..core.obs.api import kind_of, RecordQuery
 from ..core.training.api import (
     answers_from_records, CHANGE, CHANGES, check, copied, DEFAULT_SCORING, Draft, DraftAnswer, EXAM, exercise_of_draft, FIND, IDENTIFY,
@@ -263,6 +264,9 @@ class ExerciseEditor(QDialog):
         self._draft = draft
         self.answers: list[DraftAnswer] = []
         self.area: list = []
+        #: What a 保存 that failed tried to write, and whether the next one is written over someone else's change.
+        self.tried: list = []
+        self.overwrite = False
         self.dirty = False
         self._filling = False
         #: Asked before closing with changes not saved (the tests answer it).
@@ -629,14 +633,39 @@ class ExerciseEditor(QDialog):
             return None
         return v
 
+    def begin_save(self, d: Draft) -> Draft:
+        """`d` (`draft()`'s) is being written: what was in the fields then, to tell what is typed meanwhile (`saved`)."""
+        self._sent = (d, list(self.answers), self.draft())
+        return d
+
     def saved(self, d: Draft) -> None:
-        """Written: the object ids kept (another 保存 changes those rows), the changes counted from here."""
-        self._draft = d
-        for a, written in zip(self.answers, d.answers):
+        """
+        Written: the object ids kept (another 保存 changes those rows), the changes counted from what was sent (what was
+        typed while it was written is not saved yet).
+        """
+        _sent, answers, fields = self._sent
+        same = self.draft() == fields
+        self._draft, self.tried, self.overwrite = d, [], False
+        for a, written in zip(answers, d.answers):
             a.object_id = written.object_id
-        self.dirty = False
+        self.dirty = not same
         self.setWindowTitle(self.tr("判読の練習の問題を作成 — {t}").format(t=d.title or d.id))
         self.saved_label.setText(self.tr("保存済み（{t}）").format(t=time_display.now_text("%H:%M")))
+
+    def not_saved(self, message: str) -> str:
+        """
+        Not written: what it tried to write is this person's (some of it may be there), and someone else's change is
+        written over by another 保存, told so. What to say.
+        """
+        if code_of(message) in ("E301", "E302"):
+            self.overwrite = True
+            return message + self.tr("。もう一度「保存」で今の入力を保存（ほかの人の変更は消える）")
+        self.tried.append(self._sent[0])
+        return message
+
+    def known(self) -> list[Draft]:
+        """The exercise as read (or last written) and as each 保存 since tried to write it."""
+        return ([self._draft] if self._draft.object_id is not None else []) + self.tried
 
     def say(self, text: str, color: str = "#333") -> None:
         self.status.setText(f"<span style='color:{color}'>{text}</span>" if text else "")
@@ -1074,8 +1103,10 @@ class ExerciseAuthoring(QObject):
             editor.saved(written)
             self._replace(written)
             text = self.tr("問題を保存") + (" " + " / ".join(notes) if notes else "")
-            editor.say(text, ORANGE if notes else GOOD)
-            if then_try and exercise is not None:
+            if editor.dirty:
+                text += self.tr("。保存中に変えた内容は未保存")
+            editor.say(text, ORANGE if notes or editor.dirty else GOOD)
+            if then_try and exercise is not None and not editor.dirty:
                 editor.close_now()
                 self.io.try_out(exercise)
 
@@ -1085,9 +1116,9 @@ class ExerciseAuthoring(QObject):
                 return
             editor.save_button.setEnabled(True)
             editor.try_button.setEnabled(True)
-            editor.say(self.tr("保存に失敗: {m}").format(m=message), BAD)
+            editor.say(self.tr("保存に失敗: {m}").format(m=editor.not_saved(message)), BAD)
 
-        self.io.save_draft(d, done, failed)
+        self.io.save_draft(editor.begin_save(d), done, failed, editor.known(), editor.overwrite)
         return True
 
     def _editor_closed(self) -> None:

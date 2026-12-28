@@ -197,6 +197,36 @@ def test_an_instructor_makes_an_exercise_of_the_records_writes_it_and_tries_it(i
 
 
 @pytest.mark.parametrize("plugin", [ORG_CONFIG], indirect=True)
+def test_what_is_typed_while_saving_and_what_someone_else_wrote_are_not_lost(instructor):
+    """2026-12-28: typed while 保存 was at work, the text counted as saved; and the later of two instructors won in silence."""
+    _p, _iface, training, _fake, layers = instructor
+    layers["exercises"].add({"EXERCISE_ID": "EX-1", "TITLE": "港の船", "EXERCISE_TYPE": FIND, "IMAGE_ID": "X", "ACTIVE": 0})
+    layers["answers"].add({"EXERCISE_ID": "EX-1", "ANSWER_NO": 1, "KIND": "船舶"}, {"x": 139.71, "y": 35.31})
+    assert training.open_exercise_authoring()
+    authoring = training.authoring
+    assert wait_for(lambda: authoring.manager.table.rowCount() == 1, 10000)
+    editor = authoring.edit("組織:EX-1")
+    editor.instruction.setPlainText("船を探す")
+    assert authoring.save()
+    editor.instruction.setPlainText("船を探す。向きも測る")
+    assert wait_for(lambda: editor.save_button.isEnabled(), 10000)
+    assert editor.dirty and "保存中に変えた内容は未保存" in editor.status.text()
+    a = layers["exercises"].rows[0]["attributes"]
+    assert a["INSTRUCTION"] == "船を探す"
+    assert authoring.save() and wait_for(lambda: not editor.dirty, 10000), editor.status.text()
+    assert a["INSTRUCTION"] == "船を探す。向きも測る" and len(layers["answers"].rows) == 1
+    # Someone else's change since: said, theirs left; written over by 保存 once more.
+    a["TITLE"] = "鈴木さんの題名"
+    editor.targets.setText("船舶")
+    assert authoring.save() and wait_for(lambda: editor.save_button.isEnabled(), 10000)
+    assert "ほかの人が先に変更（問題の内容）［E301］。もう一度「保存」で" in editor.status.text() and editor.dirty
+    assert a["TITLE"] == "鈴木さんの題名"
+    assert authoring.save() and wait_for(lambda: not editor.dirty, 10000), editor.status.text()
+    assert (a["TITLE"], a["TARGET_KINDS"]) == ("港の船", "船舶")
+    editor.close()
+
+
+@pytest.mark.parametrize("plugin", [ORG_CONFIG], indirect=True)
 def test_an_exercise_is_offered_or_put_aside_and_deleted_from_the_list(instructor, monkeypatch):
     p, _iface, training, _fake, layers = instructor
     layers["exercises"].add({"EXERCISE_ID": "EX-1", "TITLE": "港の船", "EXERCISE_TYPE": "見つける", "IMAGE_ID": "X", "COURSE_NAME": "入門",

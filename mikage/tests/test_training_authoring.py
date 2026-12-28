@@ -6,6 +6,7 @@ object ids — and read by the practice as the instructor made it; what keeps a
 draft from being written; answers taken from observation records; and the
 sample's tries kept apart from the organisation's in the results table.
 """
+from dataclasses import replace
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -102,15 +103,87 @@ def test_a_draft_written_again_changes_keeps_and_deletes_its_answers_rows():
     assert layers["exercises"].rows == [] and layers["answers"].rows == []
 
 
-def test_only_the_columns_the_tables_have_are_written_and_texts_are_cut():
+def test_only_the_columns_the_tables_have_are_written_and_a_long_text_is_said():
     fake = FakeEsri()
     short = {k: v for k, v in _types(tables.EXERCISE_FIELDS).items() if k not in ("SCORING", "ROLES")}
     exercises = fake.add_layer(f"{ORG}/0", FakeLayer({k.lower(): v for k, v in short.items()}, geometry="esriGeometryPolygon"))
     exercises.extra = {"fields": [{"name": n, "type": t, **({"length": 8} if n == "title" else {})} for n, t in exercises.types.items()]}
     fake.add_layer(f"{ORG}/1", FakeLayer(_types(tables.ANSWER_FIELDS)))
+    with pytest.raises(EsriError, match="題名は 8 文字以内で入力（今は 9 文字）"):
+        authoring.save_draft(EsriClient(fake), TABLES, a_draft(title="港の船をぜんぶ探す"), None)
+    assert exercises.rows == []
     authoring.save_draft(EsriClient(fake), TABLES, a_draft(), None)
     a = exercises.rows[0]["attributes"]
-    assert "scoring" not in a and "SCORING" not in a and a["exercise_id"] == "EX-20261122-100000" and a["title"] == "港の船を見つける"[:8]
+    assert "scoring" not in a and "SCORING" not in a and a["exercise_id"] == "EX-20261122-100000" and a["title"] == "港の船を見つける"
+
+
+def test_a_save_that_stopped_half_way_is_written_on_not_twice():
+    """2026-12-28: saved again after its answers failed, a new exercise was added once more under the same id, its answers too."""
+    client, fake, layers = service()
+    d = a_draft()
+    answers = fake.layers.pop(f"{ORG}/1")
+    fake.layers[f"{ORG}/1"] = answers
+    real, stopped = client.apply_edits, []
+
+    def stops(url, *args, **kwargs):
+        result = real(url, *args, **kwargs)
+        if url == TABLES.answers and not stopped:
+            stopped.append(1)
+            raise EsriError("応答なし", code="E101")  # (the server took it)
+        return result
+
+    client.apply_edits = stops
+    with pytest.raises(EsriError):
+        authoring.save_draft(client, TABLES, d, None)
+    assert (len(layers["exercises"].rows), len(layers["answers"].rows)) == (1, 2)
+    again = a_draft(title="港の船（直した）")
+    written = authoring.save_draft(client, TABLES, again, None, known=[d])
+    assert [r["attributes"]["TITLE"] for r in layers["exercises"].rows] == ["港の船（直した）"]
+    assert sorted(r["attributes"]["ANSWER_NO"] for r in layers["answers"].rows) == [1, 2]
+    assert written.object_id == layers["exercises"].rows[0]["attributes"]["OBJECTID"]
+    assert set(written.answer_ids_read) == {r["attributes"]["OBJECTID"] for r in layers["answers"].rows}
+
+
+def test_two_new_exercises_of_the_same_second_are_two():
+    client, _fake, layers = service()
+    authoring.save_draft(client, TABLES, a_draft(title="鈴木さんの問題"), None)
+    mine = authoring.save_draft(client, TABLES, a_draft(title="田中さんの問題"), None)
+    assert mine.id == "EX-20261122-100000-2"
+    assert [(r["attributes"]["EXERCISE_ID"], r["attributes"]["TITLE"]) for r in layers["exercises"].rows] == [
+        ("EX-20261122-100000", "鈴木さんの問題"), ("EX-20261122-100000-2", "田中さんの問題")]
+    assert [r["attributes"]["EXERCISE_ID"] for r in layers["answers"].rows] == ["EX-20261122-100000"] * 2 + ["EX-20261122-100000-2"] * 2
+
+
+def test_someone_elses_change_is_not_written_over_without_a_word():
+    client, _fake, layers = service()
+    authoring.save_draft(client, TABLES, a_draft(), None)
+
+    def read():
+        (d,) = authoring.read_drafts(client, TABLES, None)
+        return d
+
+    theirs, mine, as_read = read(), read(), read()
+    theirs.title, theirs.answers = "鈴木さんの題名", [*theirs.answers, DraftAnswer(139.706, 35.306, kind="船舶", explanation="鈴木さんの正解")]
+    authoring.save_draft(client, TABLES, theirs, None, known=[read()])
+    mine.instruction, mine.answers = "田中さんの指示", mine.answers[:1]
+    with pytest.raises(EsriError) as e:
+        authoring.save_draft(client, TABLES, mine, None, known=[as_read])
+    assert e.value.code == "E301" and "問題の内容・正解 1 件" in str(e.value)
+    assert layers["exercises"].rows[0]["attributes"]["TITLE"] == "鈴木さんの題名" and len(layers["answers"].rows) == 3
+    # Told so, and saved all the same: as this person has it, none of the other's answers left beside.
+    done = authoring.save_draft(client, TABLES, mine, None, known=[as_read], overwrite=True)
+    a = layers["exercises"].rows[0]["attributes"]
+    assert (a["TITLE"], a["INSTRUCTION"]) == ("港の船を見つける", "田中さんの指示") and len(layers["answers"].rows) == 1
+    # Their exercise deleted, answers added since and all; what is still open is said to be gone, and made again when saved so.
+    authoring.save_draft(client, TABLES, replace(done, answers=[*done.answers, DraftAnswer(139.707, 35.307, kind="船舶")]), None)
+    authoring.delete_draft(client, TABLES, done, None)
+    assert layers["exercises"].rows == [] and layers["answers"].rows == []
+    authoring.delete_draft(client, TABLES, done, None)
+    with pytest.raises(EsriError) as e:
+        authoring.save_draft(client, TABLES, done, None, known=[done])
+    assert e.value.code == "E302"
+    authoring.save_draft(client, TABLES, done, None, known=[done], overwrite=True)
+    assert len(layers["exercises"].rows) == 1 and len(layers["answers"].rows) == 1
 
 
 def test_a_write_that_fails_says_why():

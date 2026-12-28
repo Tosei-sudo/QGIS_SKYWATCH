@@ -15,12 +15,14 @@ table's rows).
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Iterable, Optional, Sequence
 
-from ..esri import EsriError, fit_value
+from ..esri import EsriError, fit_value, quote, too_long
 from ..shapes import esri_rings
+from ..util import is_number
 from .exercises import (
     Answer, CAME, CHANGE, CHANGES, DEFAULT_SCORING, EXAM, Exercise, FIND, GONE, IDENTIFY, inside, MEASURE, MODE_WORDS, PRACTICE, Scoring,
     STAYED, TYPE_WORDS, TYPES, within,
@@ -285,71 +287,172 @@ def copied(d: Draft, eid: str) -> Draft:
 
 # ---- writing (in a task) --------------------------------------------------------------------------------------
 
+#: What an instructor types, by its column: said when longer than it.
+EXERCISE_TEXTS = {"TITLE": "題名", "INSTRUCTION": "指示文", "IMAGE_ID": "画像 ID", "IMAGE_SOURCE": "画像のファイル",
+                  "BEFORE_IMAGE_ID": "前の画像 ID", "BEFORE_IMAGE_SOURCE": "前の画像のファイル", "TARGET_KINDS": "対象の種別",
+                  "DIFFICULTY": "難しさ", "COURSE_NAME": "コース", "SCORING": "採点の決まり", "ROLES": "対象の担当"}
+ANSWER_TEXTS = {"KIND": "種別", "ACTIVITY": "活動", "EXPLANATION": "解説", "REFERENCE_IMAGE": "参考写真"}
+
+
 def _fitted(attributes: dict, info: Any) -> dict:
-    """The values by the table's own column names (any case), those it has only, texts cut to their length."""
+    """The values by the table's own column names (any case), those it has only."""
     names = {n.lower(): n for n in info.field_types}
-    out = {}
-    for k, v in attributes.items():
-        name = names.get(k.lower())
-        if name is None:
-            continue
-        length = info.field_lengths.get(name)
-        if isinstance(v, str) and length:
-            v = v[:length]
-        out[name] = fit_value(v, info.field_types.get(name))
-    return out
+    return {names[k.lower()]: fit_value(v, info.field_types.get(names[k.lower()])) for k, v in attributes.items() if k.lower() in names}
 
 
-def save_draft(client: Any, tables: ExerciseTables, d: Draft, token: Optional[str]) -> Draft:
+def _long(attributes: dict, info: Any, labels: dict[str, str], before: str = "") -> str:
+    """What to say of the texts longer than the table's columns ("" when all fit)."""
+    lengths = {n.upper(): v for n, v in info.field_lengths.items()}
+    said = too_long({k: (label, attributes.get(k)) for k, label in labels.items()}, lengths)
+    return before + said if said else ""
+
+
+def written_now(client: Any, tables: ExerciseTables, eid: str, token: Optional[str]) -> Optional[Draft]:
+    """An exercise as the tables have it now, with its answers; None when it is not there."""
+    where = f"EXERCISE_ID = {quote(eid)}"
+    rows = client.query_all(tables.exercises, where, token)
+    if not rows:
+        return None
+    answers = client.query_all(tables.answers, where, token)
+    drafts = drafts_of(rows, answers, client.layer(tables.exercises, token).object_id_field, client.layer(tables.answers, token).object_id_field)
+    return next((d for d in drafts if d.id == eid), None)
+
+
+def _alike(a: Any, b: Any) -> bool:
+    """Two values of a column the same (a number read back from a database differs in its last digits)."""
+    if is_number(a) and is_number(b):
+        return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-9)
+    return (a or None) == (b or None) if isinstance(a, str) or isinstance(b, str) else a == b
+
+
+def _corners(rings: Sequence) -> set:
+    return {(round(p[0], 5), round(p[1], 5)) for r in rings for p in r}
+
+
+def _same_exercise(a: Draft, b: Draft, columns: set[str]) -> bool:
+    """The rows of two drafts of an exercise the same, in the columns the table has."""
+    x, y = exercise_attributes(a), exercise_attributes(b)
+    return all(_alike(x[k], y[k]) for k in x if k in columns) and _corners(a.area) == _corners(b.area)
+
+
+def _same_answer(a: DraftAnswer, b: DraftAnswer, columns: set[str]) -> bool:
+    """The rows of two answers the same, but for their number (it follows from the others)."""
+    x, y = answer_attributes("", a), answer_attributes("", b)
+    return (all(_alike(x[k], y[k]) for k in x if k in columns and k != "ANSWER_NO")
+            and abs(a.lon - b.lon) < 1e-6 and abs(a.lat - b.lat) < 1e-6)
+
+
+def _someone_elses(now: Draft, d: Draft, known: Sequence[Draft], exercise_columns: set[str], answer_columns: set[str]) -> str:
     """
-    A draft written: its row added (a new one) or changed, its answers' rows added, changed, and those of before
-    not kept deleted. The draft as written (its object ids). Raises EsriError with why (what went in stays).
+    What of the exercise is as someone else left it since it was read ("" : nothing): neither as read nor as a 保存 here
+    tried to write it (`known`: those versions; a save that stopped half way left some rows of one and some of another).
+    """
+    out = []
+    if not any(_same_exercise(now, v, exercise_columns) for v in known):
+        out.append("問題の内容")
+    there = {a.object_id: a for a in now.answers}
+    versions = [a for v in known for a in v.answers]
+    changed = sum(1 for a in now.answers if not any(_same_answer(a, v, answer_columns) for v in versions))
+    gone = sum(1 for a in d.answers if a.object_id is not None and a.object_id not in there)
+    if changed:
+        out.append(f"正解 {changed} 件")
+    if gone:
+        out.append(f"正解 {gone} 件の削除")
+    return "・".join(out)
+
+
+def _exercise_id(client: Any, tables: ExerciseTables, d: Draft, now: Optional[Draft], known: Sequence[Draft],
+                 columns: set[str], token: Optional[str]) -> tuple[Draft, Optional[Draft]]:
+    """
+    A draft not written yet, and what the tables have under its id already: its own row (a 保存 whose answer was lost, or
+    that stopped before its answers: written on), else someone else's, made in the same second: another id is taken.
+    """
+    n = 1
+    base = d.id
+    while now is not None and not any(_same_exercise(now, v, columns) for v in known):
+        n += 1
+        d = replace(d, id=f"{base}-{n}")
+        now = written_now(client, tables, d.id, token)
+    return d, now
+
+
+def save_draft(client: Any, tables: ExerciseTables, d: Draft, token: Optional[str], known: Sequence[Draft] = (),
+               overwrite: bool = False) -> Draft:
+    """
+    A draft written: its row added (a new one) or changed, its answers' rows added, changed, and those not kept deleted.
+    The draft as written (its object ids). Raises EsriError with why (what went in stays; saved again, it is written on).
+
+    `known`: the exercise as it was read, and as each 保存 before that failed tried to write it. Someone else's change since
+    is not written over without a word: E301 (E302 when they deleted it), and `overwrite` once the person says so.
     """
     d = numbered(d)
     ex_info = client.layer(tables.exercises, token, refresh=True)
-    row = {"attributes": _fitted(exercise_attributes(d), ex_info)}
+    an_info = client.layer(tables.answers, token, refresh=True)
+    attributes = exercise_attributes(d)
+    problems = [_long(attributes, ex_info, EXERCISE_TEXTS),
+                *(_long(answer_attributes(d.id, a), an_info, ANSWER_TEXTS, f"正解 {a.number} の") for a in d.answers)]
+    if any(problems):
+        raise EsriError(" / ".join(p for p in problems if p))
+    ex_columns, an_columns = ({n.upper() for n in info.field_types} for info in (ex_info, an_info))
+    now = written_now(client, tables, d.id, token)
+    if d.object_id is None:
+        d, now = _exercise_id(client, tables, d, now, known, ex_columns, token)
+    elif not overwrite:
+        if now is None:
+            raise EsriError(f"問題「{d.title or d.id}」はほかの人が削除済み", code="E302")
+        theirs = _someone_elses(now, d, known, ex_columns, an_columns) if known else ""
+        if theirs:
+            raise EsriError(f"ほかの人が先に変更（{theirs}）", code="E301")
+    object_id = _write_exercise(client, tables, d, now, ex_info, token)
+    return _write_answers(client, tables, replace(d, object_id=object_id), now.answers if now is not None else [], an_info, token)
+
+
+def _write_exercise(client: Any, tables: ExerciseTables, d: Draft, now: Optional[Draft], info: Any, token: Optional[str]) -> Optional[int]:
+    """The exercise's row added, or changed when it is there (`now`); its object id."""
+    row: dict = {"attributes": _fitted(exercise_attributes(d), info)}
     geometry = area_geometry(d.area)
     if geometry is not None:
         row["geometry"] = geometry
-    if d.object_id is None:
-        result = client.apply_edits(tables.exercises, adds=[row], token=token)
+    if now is None:
+        id_column = next(n for n in info.field_types if n.upper() == "EXERCISE_ID")
+        result = client.apply_edits(tables.exercises, adds=[row], token=token, key=id_column)
         adds = result.add_results
         if not adds or not adds[0].get("success"):
             raise EsriError(code="E305", detail="問題の表への追加: " + "、".join(result.failures()[:3]))
         object_id = adds[0].get("objectId")
-    else:
-        row["attributes"][ex_info.object_id_field] = d.object_id
-        result = client.apply_edits(tables.exercises, updates=[row], token=token)
-        ups = result.update_results
-        if not ups or not ups[0].get("success"):
-            raise EsriError(code="E305", detail="問題の表の更新: " + "、".join(result.failures()[:3]))
-        object_id = d.object_id
-    an_info = client.layer(tables.answers, token, refresh=True)
-    oid = an_info.object_id_field
+        return int(object_id) if object_id is not None else None
+    row["attributes"][info.object_id_field] = now.object_id
+    result = client.apply_edits(tables.exercises, updates=[row], token=token)
+    ups = result.update_results
+    if not ups or not ups[0].get("success"):
+        raise EsriError(code="E305", detail="問題の表の更新: " + "、".join(result.failures()[:3]))
+    return now.object_id
+
+
+def _write_answers(client: Any, tables: ExerciseTables, d: Draft, there: Sequence[DraftAnswer], info: Any, token: Optional[str]) -> Draft:
+    """The answers' rows as the draft has them, `there` being those of the table now: the draft with their object ids."""
+    ids = {a.object_id for a in there if a.object_id is not None}
     adds, updates, new = [], [], []
-    for a in d.answers:
-        feature = {"attributes": _fitted(answer_attributes(d.id, a), an_info),
+    answers = [replace(a) for a in d.answers]
+    for a in answers:
+        feature = {"attributes": _fitted(answer_attributes(d.id, a), info),
                    "geometry": {"x": a.lon, "y": a.lat, "spatialReference": {"wkid": 4326}}}
-        if a.object_id is not None and a.object_id in d.answer_ids_read:
-            feature["attributes"][oid] = a.object_id
+        if a.object_id in ids:
+            feature["attributes"][info.object_id_field] = a.object_id
             updates.append(feature)
-        else:
+        else:  # (a new one, or one someone deleted: kept here, so there again)
             adds.append(feature)
             new.append(a)
-    kept = {a.object_id for a in d.answers if a.object_id is not None}
-    deletes = [i for i in d.answer_ids_read if i not in kept]
-    answers = [replace(a) for a in d.answers]
+    kept = {a.object_id for a in answers}
+    deletes = sorted(i for i in ids if i not in kept)
     if adds or updates or deletes:
         result = client.apply_edits(tables.answers, adds=adds, updates=updates, deletes=deletes, token=token)
         for a, r in zip(new, result.add_results):
-            if r.get("success"):
-                a.object_id = r.get("objectId")
+            a.object_id = r.get("objectId") if r.get("success") else None
         failures = result.failures()
         if failures:
             raise EsriError("正解の表に保存不可の行あり。もう一度保存", code="E305", detail="、".join(failures[:3]))
-        answers = d.answers
-    return replace(d, object_id=int(object_id) if object_id is not None else None, answers=answers,
-                   answer_ids_read=tuple(a.object_id for a in answers if a.object_id is not None))
+    return replace(d, answers=answers, answer_ids_read=tuple(a.object_id for a in answers if a.object_id is not None))
 
 
 def set_active(client: Any, tables: ExerciseTables, d: Draft, active: bool, token: Optional[str]) -> Draft:
@@ -366,13 +469,18 @@ def set_active(client: Any, tables: ExerciseTables, d: Draft, active: bool, toke
 
 
 def delete_draft(client: Any, tables: ExerciseTables, d: Draft, token: Optional[str]) -> None:
-    """An exercise and its answers deleted from the tables (its results stay: the tries were made)."""
-    if d.answer_ids_read:
-        result = client.apply_edits(tables.answers, deletes=list(d.answer_ids_read), token=token)
+    """An exercise and its answers deleted from the tables (its results stay: the tries were made); nothing when already gone."""
+    # (its answers as they are now: those someone added since it was read would stay without their exercise)
+    now = written_now(client, tables, d.id, token)
+    if now is None:
+        return
+    answers = [a.object_id for a in now.answers if a.object_id is not None]
+    if answers:
+        result = client.apply_edits(tables.answers, deletes=answers, token=token)
         if result.failures():
             raise EsriError(code="E305", detail="正解の行の削除: " + "、".join(result.failures()[:3]))
-    if d.object_id is not None:
-        result = client.apply_edits(tables.exercises, deletes=[d.object_id], token=token)
+    if now.object_id is not None:
+        result = client.apply_edits(tables.exercises, deletes=[now.object_id], token=token)
         if result.failures():
             raise EsriError(code="E305", detail="問題の行の削除: " + "、".join(result.failures()[:3]))
 
