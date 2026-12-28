@@ -81,8 +81,9 @@ class ObservationTool(QgsMapTool):
         self.setCursor(Qt.CursorShape.CrossCursor)
 
     def _lon_lat(self, event) -> Optional[QgsPointXY]:
-        """The place under the pointer; None off the earth the map shows."""
-        p = place_of(self.canvas().mapSettings().destinationCrs(), event.mapPoint())
+        """The place under the pointer; None off the earth the map shows, or on a map that shows nothing yet."""
+        canvas = self.canvas()
+        p = None if canvas.extent().isNull() else place_of(canvas.mapSettings().destinationCrs(), event.mapPoint())
         if p is not None:
             self._at = p
         return p

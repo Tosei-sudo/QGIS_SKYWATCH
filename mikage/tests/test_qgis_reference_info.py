@@ -136,6 +136,12 @@ def test_the_form_saves_a_place_from_the_map_or_a_named_area(plugin):
     dock = p.docks["SatObsReferences"]
     dock.show()
     assert wait_for(lambda: dock.infos is not None and idle(dock))
+    # Nothing on the map yet (QGIS just started): no place, not 0, 0 (ありえない操作の検証 2026-12-28).
+    form = dock.create()
+    assert form.place is None and form.place_text.text() == "なし" and not form.problem.text()
+    form.use_centre()
+    assert form.place is None and form.problem.text() == "地図に表示中のものなし（画像かレイヤーを開くと指定可能）"
+    iface.canvas.setExtent(QgsRectangle(139.6, 35.5, 139.8, 35.7))
     form = dock.create()
     assert form.reliability.findText("推定") > 0 and "海上保安部" not in dock.sources()  # (older than the period)
     assert form.place is not None  # the map's centre first

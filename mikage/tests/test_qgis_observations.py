@@ -1059,7 +1059,7 @@ def test_a_cloud_drawn_as_a_polygon_takes_only_what_is_inside_it(plugin):
     assert [list(p) for p in area.ring] == ring
 
 
-def test_clicks_off_the_earth_of_a_utm_map_do_nothing_and_say_why(plugin):
+def test_clicks_off_the_earth_of_a_utm_map_do_nothing_and_say_why(plugin, monkeypatch):
     """A UTM map zoomed far out: no place under the pointer (QgsCsException before, ありえない操作の検証 2026-12-28)."""
     from qgis.gui import QgsMapMouseEvent
     from qgis.PyQt.QtCore import QEvent
@@ -1074,6 +1074,13 @@ def test_clicks_off_the_earth_of_a_utm_map_do_nothing_and_say_why(plugin):
         return QgsMapMouseEvent(canvas, kind, QPoint(x, y), button, button)
 
     records = len(dock.book.here())
+    # Nothing on the map yet (QGIS just started): no place, no view either.
+    with monkeypatch.context() as empty:
+        empty.setattr(canvas, "extent", QgsRectangle)
+        tool.canvasPressEvent(mouse(QEvent.Type.MouseButtonPress, 30, 30))
+        assert dock.status.text() == "地図に表示中のものなし（画像かレイヤーを開くと記録可能）"
+        dock.map_input_part._area_view()
+        assert dock.map_input_part.area_ring is None and dock.status.text() == "地図に表示中のものなし（画像かレイヤーを開くと指定可能）"
     canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
     canvas.setExtent(QgsRectangle(-3e7, -3e7, 3e7, 3e7))
     for x, y in ((3, 3), (canvas.width() - 3, 3)):

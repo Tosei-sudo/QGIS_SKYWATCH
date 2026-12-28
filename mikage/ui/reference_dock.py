@@ -169,7 +169,7 @@ class ReferenceForm(QDialog):
         self.area_button.setEnabled(dock.area_book() is not None and dock.area_book().settings is not None)
         centre = QPushButton(self.tr("地図の中心"))
         centre.setToolTip(self.tr("現在の地図の中心を地点にする"))
-        centre.clicked.connect(self.use_centre)
+        centre.clicked.connect(lambda: self.use_centre())
         clear = QPushButton(self.tr("消去"))
         clear.setToolTip(self.tr("地点と地名をなしにする"))
         clear.clicked.connect(lambda: self.set_place(None, ""))
@@ -242,8 +242,14 @@ class ReferenceForm(QDialog):
         if p is not None:
             self.band.addPoint(p)
 
-    def use_centre(self) -> None:
-        self._take_place(self.dock.canvas.extent().center())
+    def use_centre(self, quiet: bool = False) -> None:
+        """The map's middle as the place; none (and why, unless `quiet`) when the map shows nothing yet (QGIS just started)."""
+        extent = self.dock.canvas.extent()
+        if extent.isNull():
+            if not quiet:
+                self.problem.setText(self.tr("地図に表示中のものなし（画像かレイヤーを開くと指定可能）"))
+            return
+        self._take_place(extent.center())
 
     def _take_place(self, point) -> None:
         """A point of the map as the place; one off the earth the map shows changes nothing (and why)."""
@@ -1031,7 +1037,7 @@ class ReferenceDock(PluginDock):
             self._form.close()
         form = ReferenceForm(self, info, self)
         if info is None:
-            form.use_centre()
+            form.use_centre(quiet=True)
         elif info.oid is None:
             form.setWindowTitle(self.tr("新しい参考情報"))
         if problem:
@@ -1161,7 +1167,7 @@ class ReferenceDock(PluginDock):
         if x is None or not x.has_place:
             return
         current = view_box(self.canvas)
-        if current.width() > 1 or current.height() > 1:
+        if current.isNull() or current.width() > 1 or current.height() > 1:
             fit_map(self.canvas, QgsRectangle(x.lon - 0.05, x.lat - 0.05, x.lon + 0.05, x.lat + 0.05))
         else:
             centre_map(self.canvas, x.lon, x.lat)
