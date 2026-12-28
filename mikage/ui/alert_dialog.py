@@ -16,7 +16,7 @@ without recording anything.
 A line with a named area the record is only near (近傍, a field's `nearKm`;
 tsudo 2026-12-25: the text says it as one holding the record, the screen
 draws attention) is orange with 「近傍」 and how far it is, and the count of
-those ticked is said over the list.
+those ticked is said over the list. A near country (2026-12-28) is said in the tooltip only.
 
 With 建物台帳 (tsudo 2026-11-30 「通報の方にも入れようやっぱり」,
 core/obs/alert_buildings.py): 「抽出」 lists, with the records, the buildings
@@ -45,7 +45,7 @@ from ..core.obs.api import (
     load_rules, manual_items, name_places, new_alert_batch, object_keys, report_text, reported_ids, score_note, alert_select as select,
     uses_source, alert_write_file as write_file, alert_change_items, alert_pick_changes, alert_ranked, alert_read_sensors,
     alert_sensor_needs, alert_sensor_note, alert_corrected, reported_times,
-    alert_item_level as item_level, near_in,
+    alert_item_level as item_level, near_countries_in, near_in,
 )
 from ..core.obs.api import living
 from ..core.obs.api import areas_at, points_of
@@ -422,8 +422,8 @@ class AlertDialog(QDialog):
             # asked only for squares not kept; 抽出 asks whether the layers changed since (`fresh`).
             points = points_of(picked)
             named = areas_at(client, s.named_areas, points, tokens["named_areas"], fresh=True, near_km=s.near_km)
-            countries = areas_at(client, s.countries, points, tokens["countries"], fresh=True)
-            name_places(picked, named, countries, levels, s.near_km)
+            countries = areas_at(client, s.countries, points, tokens["countries"], fresh=True, near_km=s.near_country_km)
+            name_places(picked, named, countries, levels, s)
             # What took their images (センサーの種類) when a format writes it.
             notes = sensors(client, picked) if sensors is not None else []
             return picked, rules, layer_key_problems(s, layer_fields(client, s, tokens)), notes
@@ -489,7 +489,7 @@ class AlertDialog(QDialog):
             done = set(times) | held
             points = points_of(records)
             named = areas_at(client, s.named_areas, points, tokens["named_areas"], near_km=s.near_km)
-            countries = areas_at(client, s.countries, points, tokens["countries"])
+            countries = areas_at(client, s.countries, points, tokens["countries"], near_km=s.near_country_km)
             items = manual_items(records, fences, s, levels, history, named, countries)
             for i in items:
                 i.correction = alert_corrected(i.record, times)
@@ -541,8 +541,8 @@ class AlertDialog(QDialog):
             items = alert_change_items(chosen, fences, s, categories, manual=True)
             points = points_of(items)
             named = areas_at(client, s.named_areas, points, tokens["named_areas"], near_km=s.near_km)
-            countries = areas_at(client, s.countries, points, tokens["countries"])
-            name_places(items, named, countries, near_km=s.near_km)
+            countries = areas_at(client, s.countries, points, tokens["countries"], near_km=s.near_country_km)
+            name_places(items, named, countries, settings=s)
             if sensors is not None:
                 sensors(client, items)  # (the image the change was seen on: the image catalog's sensor)
             return items, done
@@ -679,12 +679,10 @@ class AlertDialog(QDialog):
             check.setCheckState(Qt.CheckState.Checked if ticked else Qt.CheckState.Unchecked)
             self.lines_table.setItem(r, 0, check)
             cell = QTableWidgetItem(edited if edited is not None else line)
-            marks, tips = [], []
-            near = near_in(item, fmt, at) if item is not None else []
+            near, tips = self._near_said(item, fmt, at)
+            marks = [self.tr("近傍")] if near else []
             if near:
                 self._near_rows.add(r)
-                marks.append(self.tr("近傍"))
-                tips.append(self.tr("近傍の地域: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in near)))
             if item is not None and item.change is not None:
                 marks.append(self.tr("建物"))
                 tips.append(self.tr("建物の状態の変化: {b} {n}（ダブルクリックで建物ドック）").format(b=item.record.object_name, n=item.record.note))
@@ -722,6 +720,19 @@ class AlertDialog(QDialog):
         self._filling = False
         self._update_drop()
         self._render_text()
+
+    def _near_said(self, item: Optional[AlertItem], fmt, at: Moment) -> tuple[bool, list[str]]:
+        """Whether a line has a named area the record is only near (近傍: its row orange), and what is said of the areas and countries it is near."""
+        if item is None:
+            return False, []
+        near, abroad = near_in(item, fmt, at), near_countries_in(item, fmt, at)
+        tips = []
+        if near:
+            tips.append(self.tr("近傍の地域: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in near)))
+        if abroad:
+            # (Said, not coloured: a ship is outside the land of any country.)
+            tips.append(self.tr("近傍の国: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in abroad)))
+        return bool(near), tips
 
     def chosen(self) -> tuple[list[AlertItem], list[str]]:
         """The ticked records and their lines (as edited)."""
