@@ -977,10 +977,13 @@ class ImagesPart(Part):
                     node.setItemVisibilityChecked(visible)
             self._shown = None
 
-    def view_box(self) -> list[float]:
+    def view_box(self) -> Optional[list[float]]:
         """The map's view in WGS 84 ([west, south, east, north]): 「表示範囲だけ」 of 「可動部の状態」."""
         return self.map_box()
 
-    def map_box(self) -> list[float]:
+    def map_box(self) -> Optional[list[float]]:
+        """The map's view in WGS 84; None when it shows nothing yet (QGIS just started, no layer)."""
         e = view_box(self.dock.canvas)
+        if e.isNull():
+            return None
         return [e.xMinimum(), e.yMinimum(), e.xMaximum(), e.yMaximum()]

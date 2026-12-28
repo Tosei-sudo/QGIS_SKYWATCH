@@ -96,7 +96,10 @@ class MapInputPart(Part):
         b.addWidget(self.area_form)
 
     def map_nowhere(self) -> None:
-        """A click off the earth the map shows (a UTM map zoomed far out): nothing is recorded, and why."""
+        """A click off the earth the map shows (a UTM map zoomed far out, a map with no layer yet): nothing is recorded, and why."""
+        if self.dock.canvas.extent().isNull():
+            self.dock.say(self.tr("地図に表示中のものなし（画像かレイヤーを開くと記録可能）"))
+            return
         crs = self.dock.canvas.mapSettings().destinationCrs()
         self.dock.say(self.tr("地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs)))
 
@@ -439,8 +442,12 @@ class MapInputPart(Part):
         self.area_reason.setFocus()
 
     def _area_view(self) -> None:
+        box = self.dock.images_part.map_box()
+        if box is None:
+            self.dock.say(self.tr("地図に表示中のものなし（画像かレイヤーを開くと指定可能）"))
+            return
         self.area_points = []
-        self._set_area_ring(box_ring(self.dock.images_part.map_box()))
+        self._set_area_ring(box_ring(box))
         self.dock.overlay_part.draw()
 
     def _area_image(self) -> None:

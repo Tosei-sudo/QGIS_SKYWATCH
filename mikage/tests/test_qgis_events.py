@@ -9,7 +9,7 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.core import QgsProject, QgsSettings  # noqa: E402
+from qgis.core import QgsProject, QgsRectangle, QgsSettings  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication, QMenu  # noqa: E402
 
 from mikage.core.esri import EsriClient, EsriError  # noqa: E402
@@ -206,6 +206,22 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
     dock.delete(confirm=False)
     assert wait_for(lambda: dock.task is None and dock.events is not None and len(dock.events) == 1)
     assert links.rows == []
+
+
+def test_a_new_event_before_anything_is_on_the_map_has_no_area(plugin):
+    """QGIS just started, no layer: the view of the map was 1.8e308 wide, shown and saved so (ありえない操作の検証 2026-12-28)."""
+    p, iface, events, links, tmp_path = plugin
+    dock = p.api.events
+    dock.show()
+    assert wait_for(lambda: dock.events == [] and dock.task is None)
+    assert iface.canvas.extent().isNull()
+    form = dock.create()
+    assert form.rings is None and form.area_text.text() == "なし" and not form.problem.text()
+    form.use_extent()
+    assert form.rings is None and form.problem.text() == "地図に表示中のものなし（画像かレイヤーを開くと指定可能）"
+    iface.canvas.setExtent(QgsRectangle(139.0, 35.0, 140.0, 36.0))
+    form.use_extent()
+    assert len(form.rings) == 1 and form.area_text.text().startswith("あり") and not form.problem.text()
 
 
 def test_without_settings_the_dock_says_so(tmp_path):

@@ -427,6 +427,8 @@ class ExportDialog(QDialog):
         key = self.place_select.currentData()
         if key == "extent":
             box: QgsRectangle = view_box(self.canvas)
+            if box.isNull():
+                return [], self.tr("地図に表示中のものなし（画像かレイヤーを開くと指定可能）")
             w, s, e, n = box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()
             return [[[[w, s], [e, s], [e, n], [w, n], [w, s]]]], self.tr("地図の表示範囲")
         if key == "drawn":

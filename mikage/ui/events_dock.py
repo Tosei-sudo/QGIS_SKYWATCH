@@ -136,7 +136,7 @@ class EventForm(QDialog):
         self.area_text = QLabel()
         area.addWidget(self.area_text, 1)
         for text, tip, slot in [
-            (self.tr("地図の表示範囲"), self.tr("現在の地図の表示範囲を範囲に設定"), self.use_extent),
+            (self.tr("地図の表示範囲"), self.tr("現在の地図の表示範囲を範囲に設定"), lambda: self.use_extent()),
             (self.tr("選択地物"), self.tr("アクティブなレイヤーの選択地物（ポリゴンはそのまま、ほかは外接矩形）を範囲に設定"), self.use_selection),
             (self.tr("消去"), self.tr("範囲なし"), lambda: self.set_rings(None)),
         ]:
@@ -174,9 +174,14 @@ class EventForm(QDialog):
         self.area_text.setText(self.tr("あり（{x0:.3f}〜{x1:.3f}, {y0:.3f}〜{y1:.3f}）").format(
             x0=b.xMinimum(), x1=b.xMaximum(), y0=b.yMinimum(), y1=b.yMaximum()) if b else self.tr("あり"))
 
-    def use_extent(self) -> None:
-        canvas = self.dock.iface.mapCanvas()
-        box = view_box(canvas)
+    def use_extent(self, quiet: bool = False) -> None:
+        """The map's view as the area; none (and why, unless `quiet`) when the map shows nothing yet (QGIS just started)."""
+        box = view_box(self.dock.iface.mapCanvas())
+        if box.isNull():
+            if not quiet:
+                self.problem.setText(self.tr("地図に表示中のものなし（画像かレイヤーを開くと指定可能）"))
+            return
+        self.problem.setText("")
         self.set_rings([_box_ring(box)])
 
     def use_selection(self) -> None:
@@ -647,7 +652,7 @@ class EventsDock(PluginDock):
             return None
         event_id = new_event("").id
         form = self._form(None, lambda v: Event(id=event_id, **v))
-        form.use_extent()
+        form.use_extent(quiet=True)
         return form
 
     def edit(self) -> Optional[EventForm]:
@@ -804,7 +809,7 @@ class EventsDock(PluginDock):
         chosen = list(items())
         event_id = new_event("").id
         form = self._form(None, lambda v: Event(id=event_id, **v), lambda saved: self.link_items([saved.id], chosen))
-        form.use_extent()
+        form.use_extent(quiet=True)
         self.show()
         self.raise_()
 
