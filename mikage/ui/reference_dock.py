@@ -44,7 +44,7 @@ from ..core.reference_info import (
     is_url, level_of, load_infos, load_links, local_text, matches, new_id, remove_links, save_info, source_text,
 )
 from ..qgis_io import browser_io, map_tools
-from ..qgis_io.geometry import centre_map, fit_map, map_point, to_wgs84, view_box
+from ..qgis_io.geometry import centre_map, crs_name, fit_map, map_point, place_of, view_box
 from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
 from .docks import SENDING_ROW, PluginDock, ask_no, name_cancel, plain_label, plain_tip
@@ -242,8 +242,15 @@ class ReferenceForm(QDialog):
             self.band.addPoint(p)
 
     def use_centre(self) -> None:
-        c = self.dock.canvas.extent().center()
-        p = to_wgs84(self.dock.canvas.mapSettings().destinationCrs()).transform(c)
+        self._take_place(self.dock.canvas.extent().center())
+
+    def _take_place(self, point) -> None:
+        """A point of the map as the place; one off the earth the map shows changes nothing (and why)."""
+        crs = self.dock.canvas.mapSettings().destinationCrs()
+        p = place_of(crs, point)
+        if p is None:
+            self.problem.setText(self.tr("地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs)))
+            return
         self.set_place((p.x(), p.y()))
 
     def _click_mode(self, on: bool) -> None:
@@ -263,9 +270,8 @@ class ReferenceForm(QDialog):
             self.click_button.blockSignals(False)
 
     def _clicked(self, point, _button=None) -> None:
-        p = to_wgs84(self.dock.canvas.mapSettings().destinationCrs()).transform(point)
         self.click_button.setChecked(False)
-        self.set_place((p.x(), p.y()))
+        self._take_place(point)
         self.raise_()
         self.activateWindow()
 

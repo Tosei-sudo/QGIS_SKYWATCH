@@ -171,7 +171,8 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
                                     self.map_input_part.can_drag, self.modes_part.escape,
                                     self.form_part.map_entered, double_clicked=self.many.double_clicked, turned=self.many.turned,
                                     stamping=lambda: self.many.stamping, undo=lambda: self.map_input_part.area_undo() or self.many.undo(),
-                                    stepped=self.many.step, closing=self.map_input_part.area_close, rotated=self.map_input_part.map_rotated, can_rotate=self.map_input_part.can_rotate)
+                                    stepped=self.many.step, closing=self.map_input_part.area_close, rotated=self.map_input_part.map_rotated, can_rotate=self.map_input_part.can_rotate,
+                                    nowhere=self.map_input_part.map_nowhere)
         self.tool.deactivated.connect(self.modes_part.tool_gone)
         self.canvas.extentsChanged.connect(self.map_input_part.extent_changed)
         project = QgsProject.instance()

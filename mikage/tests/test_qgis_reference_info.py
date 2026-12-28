@@ -16,7 +16,7 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.core import QgsProject, QgsRasterLayer, QgsSettings  # noqa: E402
+from qgis.core import QgsCoordinateReferenceSystem, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle, QgsSettings  # noqa: E402
 from qgis.PyQt.QtWidgets import QMenu  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
@@ -167,6 +167,23 @@ def test_the_form_saves_a_place_from_the_map_or_a_named_area(plugin):
     assert not edit.click_button.isChecked() and edit.place == pytest.approx((139.71, 35.61))
     edit._accept()
     assert wait_for(lambda: row["geometry"]["x"] == pytest.approx(139.71) and idle(dock))
+
+
+def test_the_place_of_the_form_off_the_earth_of_a_utm_map_is_not_taken(plugin):
+    """The map's middle or a click where a UTM map has no place (QgsCsException before, ありえない操作の検証 2026-12-28)."""
+    p, iface, infos, links, tmp_path = plugin
+    dock = p.docks["SatObsReferences"]
+    dock.show()
+    assert wait_for(lambda: dock.infos is not None and idle(dock))
+    iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
+    iface.canvas.setExtent(QgsRectangle(-9e7, 7e7, -8e7, 8e7))
+    form = dock.create()
+    assert form.place is None and form.place_text.text() == "なし"
+    form.set_place((139.7, 35.6))
+    form.click_button.setChecked(True)
+    form._clicked(QgsPointXY(-9e7, 9e7))
+    assert form.place == (139.7, 35.6) and not form.click_button.isChecked()
+    assert form.problem.text().endswith("では位置の読み込み不可の場所")
 
 
 def test_only_the_creator_or_an_administrator_deletes(plugin):
