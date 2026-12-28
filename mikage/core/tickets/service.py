@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import copy
 import json
 import math
 import re
@@ -36,7 +37,7 @@ from .notices import TICKET_CREATE, TICKET_ITEM, TICKET_RULE, notices as notices
 from .rules import Access, MINUTE
 from .store import KEPT_DAYS, MOST, ROW_ROLES, Tables, finished, id_of, option_value, plan_value, project_value, setting_value, ticket_value, unique
 from .tables import TicketSettings
-from .templates import CLASSES, DOING, DONE, KIND, PART, STATE, TEMPLATES, TODO, class_of, color_of, template_of
+from .templates import CLASS_NAMES, CLASSES, DOING, DONE, KIND, PART, STATE, TEMPLATES, TODO, class_of, color_of, template_of
 
 PEOPLE_S, LISTS_S = 300, 15
 #: The rows of a list read whole at most (the choices of every project, everyone's saved searches).
@@ -128,6 +129,13 @@ class Board:
     def setting(self, project: str, kind: str) -> dict:
         """The body of a project's one setting of a type ({} without it, or stopped)."""
         return next((s["body"] for s in self.settings.values() if s["project"] == project and s["type"] == kind and s["active"]), {})
+
+    def with_options(self, updates: Iterable[tuple[int, Mapping[str, Any]]]) -> "Board":
+        """The board as it will be once these choices ((object id, values)) are written."""
+        ids = {oid: i for i, oid in self.oids["options"].items()}
+        out = copy.copy(self)
+        out.options = {**self.options, **{ids[oid]: {**self.options[ids[oid]], **values} for oid, values in updates}}
+        return out
 
     def many(self, project: str, kind: str) -> list[dict]:
         return [s for s in self.settings.values() if s["project"] == project and s["type"] == kind and s["active"]]
@@ -464,7 +472,7 @@ class TicketDesk:
                     raise TicketError(f"{rules.FIELD_NAMES[role]}がこのプロジェクトになし")
                 out[role] = plan
             elif role == "parent":
-                out[role] = self._parent(value, old["id"] if old else "")
+                out[role] = self._parent(value, (old or {}).get("id") or "")
             elif role == "custom":
                 out[role] = self._custom(board, project, value, (old or {}).get("custom") or {})
             elif role == "context":
@@ -571,10 +579,9 @@ class TicketDesk:
     def _make(self, body: Mapping[str, Any]) -> dict[str, Any]:
         board, given = self.board(), _dict(body.get("set"))
         i = asked_id(body.get("newId"), HEADS["url"])
-        if i:
-            old = self.tables.rows("url", self.tables.equals("url", "id", i))
-            if old:  # (made already: its answer was lost)
-                return self._answer(ticket=self._values(old[:1])[0])
+        old = next(iter(self.tables.rows("url", self.tables.equals("url", "id", i))), None) if i else None
+        if old is not None and self._made(old):
+            return self._made_before(board, old, body)
         project = board.projects.get(id_of(body.get("project")))
         if project is None:
             raise TicketError("プロジェクトなし（最新を取得して選び直す）")
@@ -583,15 +590,82 @@ class TicketDesk:
             raise TicketError("終了したプロジェクトにはチケットを作成不可")
         if not access.create:
             raise TicketError(f"「{project['name']}」のチケットを作れるのは、プロジェクトの「作れる人」だけ")
-        template = board.settings.get(id_of(body.get("template")))
-        base = _dict(template["body"].get("set")) if template is not None and template["type"] == "TEMPLATE" and template["project"] == project["id"] else {}
-        children = template["body"].get("children") if base or template is not None else None
+        template = self._template(board, project["id"], body)
         limited = {k: v for k, v in given.items() if access.work or k in MAKERS}
-        ticket = self._add(board, project, {**{k: v for k, v in base.items() if k in SETTABLE and k != "project"}, **limited}, i or new_id(HEADS["url"]), self.user)
-        for child in (children if isinstance(children, list) else [])[:50]:
-            if isinstance(child, dict) and text_of(child.get("title")):
-                self._add(board, project, {**{k: v for k, v in child.items() if k in SETTABLE and k != "project"}, "parent": ticket["id"]}, new_id(HEADS["url"]), self.user, told=False)
+        base = self._of_template(board, project["id"], template, template["body"].get("set"), but=limited) if template is not None else {}
+        ticket = self._add(board, project, {**base, **limited}, i or new_id(HEADS["url"]), self.user, over=old)
+        self._make_children(board, project, template, ticket, again=old is not None)
         return self._answer(ticket=self._values([ticket])[0])
+
+    def _made(self, ticket: Mapping[str, Any]) -> bool:
+        """Whether a ticket already there was made to its end: its CREATE is told (or it is another's, or changed since)."""
+        t = self.tables
+        return (not same_user(ticket["reporter"], self.user) or ticket["revision"] > 1
+                or bool(t.rows("changes", f"{t.equals('changes', 'ticket', ticket['id'])} AND {t.equals('changes', 'action', 'CREATE')}", ("id",))))
+
+    def _made_before(self, board: Board, old: Mapping[str, Any], body: Mapping[str, Any]) -> dict[str, Any]:
+        """A ticket asked for again though it was made (its answer was lost): the words put right since then, and the サブチケット it lacks."""
+        words = {k: v for k, v in _dict(body.get("set")).items() if k in ("title", "body")}
+        answer = self._change({"id": old["id"], "revision": 1, "set": words})
+        if answer.get("conflict"):
+            self._note("作成済みのチケット。ほかの人が変更した題名・内容はそのまま")
+        project = board.projects.get(old["project"])
+        template = self._template(board, old["project"], body)
+        if project is not None and template is not None and same_user(old["reporter"], self.user):
+            self._make_children(board, project, template, old, again=True)
+        return self._answer(ticket=answer["ticket"])
+
+    @staticmethod
+    def _template(board: Board, project: str, body: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+        found = board.settings.get(id_of(body.get("template")))
+        return found if found is not None and (found["type"], found["project"]) == ("TEMPLATE", project) else None
+
+    def _of_template(self, board: Board, project: str, template: Mapping[str, Any], wanted: Any, but: Iterable[str] = ()) -> dict[str, Any]:
+        """What a テンプレート puts in a ticket (`but`: the person gives those); what the project no longer has is left out, and told."""
+        wanted = {k: v for k, v in _dict(wanted).items() if k in SETTABLE and k not in ("project", *but)}
+        out, refused = self._takes(board, project, wanted)
+        for label, why in refused:
+            self._note(f"テンプレート「{template['name']}」の{label}は入れずに作成: {why}")
+        return out
+
+    def _make_children(self, board: Board, project: Mapping[str, Any], template: Optional[Mapping[str, Any]], ticket: Mapping[str, Any],
+                       again: bool) -> None:
+        """The サブチケット of the テンプレート a ticket was made with (`again`: but for those it has already)."""
+        children = template["body"].get("children") if template is not None else None
+        children = [c for c in (children if isinstance(children, list) else [])[:50] if isinstance(c, dict) and text_of(c.get("title"))]
+        have = Counter(r["title"] for r in self.tables.rows("url", self.tables.equals("url", "parent", ticket["id"]), ("title",))) if again and children else Counter()
+        for child in children:
+            own = self._of_template(board, project["id"], template, child, but=("parent",))
+            if have[own.get("title")]:
+                have[own["title"]] -= 1
+                continue
+            self._add(board, project, {**own, "parent": ticket["id"]}, new_id(HEADS["url"]), self.user, told=False)
+
+    def _takes(self, board: Board, project: str, wanted: Mapping[str, Any], base: Mapping[str, Any] = {}) -> tuple[dict[str, Any], list[tuple[str, str]]]:  # noqa: B006
+        """
+        Of what a setting of the project (自動化・テンプレート) puts in a ticket (`base`: as it is): the items as it takes them, and
+        (what, why) of those it cannot take. A 部品 deleted since must not stop the ticket: the person at it did not choose it.
+        """
+        out: dict[str, Any] = {}
+        refused: list[tuple[str, str]] = []
+        for role, value in wanted.items():
+            for part in [{i: v} for i, v in value.items()] if role == "custom" and isinstance(value, dict) else [value]:
+                try:
+                    got = self._clean(board, project, {role: part}, {**base, **out})
+                    days = {**base, **out, **got}
+                    if role in ("start", "due") and days.get("start") and days.get("due") and days["start"] > days["due"]:
+                        raise TicketError("開始が期限より後")
+                    out |= got
+                except TicketError as error:
+                    label = self._field(board, project, next(iter(part))).get("name") if role == "custom" and part else None
+                    refused.append((f"「{label or rules.FIELD_NAMES.get(role, role)}」", str(error).split("（")[0]))
+        return out, refused
+
+    def _by_rules(self, board: Board, project: str, ran: rules.Effects, base: Mapping[str, Any]) -> dict[str, Any]:
+        """The items the 自動化 set, as the ticket takes them; those it cannot take are told beside what the 自動化 did."""
+        out, refused = self._takes(board, project, ran.set, base)
+        ran.refused += [f"自動化の{label}の変更は中止: {why}" for label, why in refused]
+        return out
 
     def _words(self, board: Board, tickets: Mapping[str, str] = {}) -> rules.Words:  # noqa: B006
         return rules.Words({i: o["name"] for i, o in board.options.items()}, {i: p["name"] for i, p in board.plans.items()},
@@ -605,8 +679,11 @@ class TicketDesk:
         return rules.Gate({s["id"]: s for s in board.states(project, active=False)}, *(board.setting(project, kind) for kind in ("FLOW", "FIELD", "APPROVAL")), new)
 
     def _add(self, board: Board, project: Mapping[str, Any], given: Mapping[str, Any], i: str, actor: str, checked: bool = True,
-             told: bool = True) -> dict[str, Any]:
-        """A new ticket's row and its first change; the row as the table has it (`told`: with 通知; not for those made under one told of)."""
+             told: bool = True, over: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
+        """
+        A new ticket's row and its first change; the row as the table has it (`told`: with 通知; not for those made under one
+        told of. `over`: its row, there already though the answer was lost: written again as it is given now).
+        """
         p, now = project["id"], self.now()
         states = board.states(p)
         if not states:
@@ -620,8 +697,7 @@ class TicketDesk:
         values["state"] = values.get("state") or next((s["id"] for s in states if s["stateClass"] == TODO), states[0]["id"])
         values["stateClass"] = board.options[values["state"]]["stateClass"]
         ran = rules.effects(self._rules(board, p), ["CREATE", *(["ASSIGN"] if values["assignee"] else [])], values, self._gate(board, p, new=True))
-        if ran.set:
-            values |= self._clean(board, p, ran.set, {**values, "id": i})
+        values |= self._by_rules(board, p, ran, {**values, "id": i})
         approval = board.setting(p, "APPROVAL")
         if checked:
             lacking = rules.missing(board.setting(p, "FIELD"), values["state"], values, new=True)
@@ -638,7 +714,10 @@ class TicketDesk:
                "responseDue": response, "resolveDue": resolve, "closedAt": now if state["stateClass"] == DONE else None,
                "pausedAt": now if state["pauses"] and state["stateClass"] != DONE else None, "pausedMinutes": 0.0,
                "approval": "NEEDED" if rules.needs_approval(approval, values["kind"]) else ""}
-        self._write("url", adds=[row])
+        if over is not None:
+            self._write("url", updates=[(over["oid"], row)])
+        else:
+            self._write("url", adds=[row])
         made = self._numbered(i)
         self._own()[i] = now
         self._record([{"ticket": i, "project": p, "action": "CREATE", "actor": actor, "at": now, "toState": values["state"], "changes": [
@@ -839,7 +918,7 @@ class TicketDesk:
         after = {**ticket, **changed, "stateClass": (gate.states.get(own or ticket["state"]) or ticket).get("stateClass") or TODO}
         ran = rules.effects(self._rules(board, project), events, after, gate)
         if ran.set:
-            changed |= {k: v for k, v in self._clean(board, project, ran.set, after).items() if v != after.get(k)}
+            changed |= {k: v for k, v in self._by_rules(board, project, ran, after).items() if v != after.get(k)}
             if "kind" in ran.set:
                 changed |= asked(changed.get("kind", after["kind"]))
             changed = {k: v for k, v in changed.items() if v != ticket.get(k)}
@@ -902,12 +981,12 @@ class TicketDesk:
         return {"state": state, "kind": named(KIND, ticket.get("kind") or "") or (kinds[0]["id"] if kinds else ""), "part": named(PART, ticket.get("part") or ""),
                 "sprint": "", "release": "", "custom": {}}
 
-    def _clock(self, board: Board, project: str, ticket: Mapping[str, Any], after: Mapping[str, Any], now: int) -> dict[str, Any]:
-        """The state's class, 完了 and the clocks of 目標の時間 as the change leaves them."""
+    def _clock(self, board: Board, project: str, ticket: Mapping[str, Any], after: Mapping[str, Any], now: int, again: bool = False) -> dict[str, Any]:
+        """The state's class, 完了 and the clocks of 目標の時間 as the change leaves them (`again`: the state is the same, its 区分 not)."""
         out: dict[str, Any] = {}
         state = board.options.get(after["state"])
         sla, paused = board.setting(project, "SLA"), ticket.get("pausedMinutes") or 0.0
-        if after["state"] != ticket["state"] and state is not None:
+        if (again or after["state"] != ticket["state"]) and state is not None:
             done, was = state["stateClass"] == DONE, finished(ticket)
             out["stateClass"] = state["stateClass"]
             if done != was:
@@ -993,8 +1072,14 @@ class TicketDesk:
             now, i = self.now(), asked_id(body.get("newId"), HEADS["comments"]) or new_id(HEADS["comments"])
             row = {"id": i, "ticket": ticket["id"], "project": ticket["project"], "body": text, "author": self.user, "at": now,
                    "mentions": self._mentions(board, text, ticket), "files": files}
-            if not self.tables.rows("comments", self.tables.equals("comments", "id", i), ("id",)):
+            old = next(iter(self.tables.rows("comments", self.tables.equals("comments", "id", i))), None)
+            if old is None:
                 self._write("comments", adds=[row])
+            elif not same_user(old["author"], self.user) or old["ticket"] != ticket["id"]:
+                raise TicketError("コメントを直せるのは書いた本人だけ")
+            elif old["body"] != text or files and old["files"] != files:  # (written before, its answer lost: as it is sent now)
+                self._write("comments", updates=[(old["oid"], {k: row[k] for k in ("body", "mentions", *(["files"] if files else []))})])
+            if old is None or (ticket.get("activityAt") or 0) < (old["at"] or 0):  # (what follows a comment was not done yet)
                 values: dict[str, Any] = {"activityAt": now}
                 if ticket.get("respondedAt") is None and not same_user(ticket["reporter"], self.user):
                     values["respondedAt"] = now
@@ -1017,9 +1102,8 @@ class TicketDesk:
         ran = rules.effects(found, events, ticket, self._gate(board, ticket["project"]))
         if not ran.names:
             return None
-        now, values = self.now(), {}
-        if ran.set:
-            values = {k: v for k, v in self._clean(board, ticket["project"], ran.set, ticket).items() if v != ticket.get(k)}
+        now = self.now()
+        values = {k: v for k, v in self._by_rules(board, ticket["project"], ran, ticket).items() if v != ticket.get(k)}
         if values or told or ran.refused:
             after = {**ticket, **values}
             values |= self._clock(board, ticket["project"], ticket, after, now)
@@ -1291,12 +1375,16 @@ class TicketDesk:
             if hours is None or not 0 < hours <= 1000:
                 raise TicketError("作業時間は 0 より大きい時間で指定（1.5 = 1 時間半）")
             i = asked_id(body.get("newId"), HEADS["works"]) or new_id(HEADS["works"])
-            new = not self.tables.rows("works", self.tables.equals("works", "id", i), ("id",))
-            if new:
-                self._write("works", adds=[{"id": i, "ticket": ticket["id"], "project": ticket["project"], "user": self.user, "at": _when(body.get("at")) or self.now(),
-                                            "hours": hours, "note": _text(body.get("note"), 1000, True)}])
+            old = next(iter(self.tables.rows("works", self.tables.equals("works", "id", i))), None)
+            values = {"at": _when(body.get("at")) or (old or {}).get("at") or self.now(), "hours": hours, "note": _text(body.get("note"), 1000, True)}
+            if old is None:
+                self._write("works", adds=[{"id": i, "ticket": ticket["id"], "project": ticket["project"], "user": self.user, **values}])
+            elif not same_user(old["user"], self.user) or old["ticket"] != ticket["id"]:
+                raise TicketError("作業時間を直せるのは書いた本人だけ")
+            elif any((old.get(k) or "") != (v or "") for k, v in values.items()):  # (written before, its answer lost: as it is sent now)
+                self._write("works", updates=[(old["oid"], values)])
             spent = self._spent(ticket)
-            if new:
+            if old is None or spent != (ticket.get("spent") or 0):
                 self._run(board, {**ticket, "spent": spent}, "WORK")
             return self._answer(spent=spent)
 
@@ -1361,42 +1449,59 @@ class TicketDesk:
         with _writing:
             board, given = self.board(fresh=True), _dict(body.get("set"))
             i = id_of(body.get("id"))
-            old = board.projects.get(i) if i else None
-            if i and old is None:
+            new = not i
+            i = i or asked_id(body.get("newId"), HEADS["projects"]) or new_id(HEADS["projects"])
+            old = board.projects.get(i)  # (a new one's, there already: made, its answer lost)
+            if old is None and not new:
                 raise TicketError("プロジェクトなし（最新を取得）")
             if old is not None and not board.access[i].manage:
                 raise TicketError("プロジェクトの設定を変更できるのは、プロジェクトの管理者だけ")
-            revision = _when(body.get("revision"))
-            if old is not None and revision is not None and revision < old["revision"]:
-                raise TicketError("ほかの人がプロジェクトの設定を保存済み（最新を取得して、もう一度変更）")
             values = self._project_values(given, old)
-            if old is not None and values.get("maxLevel") and values["maxLevel"] != old["maxLevel"]:
-                self._roomy({**old, **values})
-            if old is None:
-                i = asked_id(body.get("newId"), HEADS["projects"]) or new_id(HEADS["projects"])
-                if i in board.projects:  # (made already: its answer was lost)
-                    return self._answer(project=self._project(board, i), options=board_options(board, i))
+            wanted = body.get("options") if isinstance(body.get("options"), list) else None
+            if new:
                 template = template_of(body.get("template"))
+                values["managers"] = list({m.upper(): m for m in [self.user, *(values.get("managers") or [])]}.values())
+                if wanted is None and (old is None or not any(o["project"] == i for o in board.options.values())):
+                    values["template"], wanted = template.id, _template_options(template)
+            if old is None:
                 values = {"createAll": True, "workAll": True, "viewMode": "ALL", "order": max((p["order"] for p in board.projects.values()), default=0) + 1, **values,
                           "id": i, "template": template.id, "owner": self.user, "revision": 1, "archived": False}
-                values["managers"] = list({m.upper(): m for m in [self.user, *(values.get("managers") or [])]}.values())
-                wanted = body.get("options") if isinstance(body.get("options"), list) else _template_options(template)
-                adds, updates, deletes = self._options(board, i, wanted, {})
+                adds, _updates, _deletes = self._options(board, i, wanted, {})
                 self._write("projects", adds=[values])
                 self._write("options", adds=adds)
             else:
-                if "managers" in values and not values["managers"]:
-                    raise TicketError("管理者を 1 人以上選ぶ")
-                if isinstance(body.get("options"), list):
-                    moves = {id_of(k): id_of(v) for k, v in _dict(body.get("moves")).items()}
-                    adds, updates, deletes = self._options(board, i, body["options"], moves)
-                    self._move_states(board, i, moves)
-                    self._write("options", adds=adds, updates=updates, deletes=deletes)
-                changed = {k: v for k, v in values.items() if v != old.get(k)}
-                self._write("projects", updates=[(board.oids["projects"][i], {**changed, "revision": old["revision"] + 1})])
+                self._project_change(board, old, values, wanted, {id_of(k): id_of(v) for k, v in _dict(body.get("moves")).items()}, _when(body.get("revision")))
             self._forget()
             board = self.board()
             return self._answer(project=self._project(board, i), options=board_options(board, i))
+
+    def _project_change(self, board: Board, old: Mapping[str, Any], values: Mapping[str, Any], wanted: Optional[Sequence[Any]], moves: Mapping[str, str],
+                        revision: Optional[int]) -> None:
+        """A project's own values and (`wanted`) its choices as they are to be, its tickets kept right with them."""
+        i, late = old["id"], revision is not None and revision < old["revision"]
+        changed = {k: v for k, v in values.items() if v != old.get(k)}
+        try:
+            adds, updates, deletes = self._options(board, i, wanted, moves) if wanted is not None else ([], [], [])
+        except TicketError:
+            if not late:
+                raise
+        else:
+            late = late and bool(changed or adds or updates or deletes)  # (the same again: saved before, its answer lost)
+        if late:
+            raise TicketError("ほかの人がプロジェクトの設定を保存済み（最新を取得して、もう一度変更）")
+        if "managers" in changed and not changed["managers"]:
+            raise TicketError("管理者を 1 人以上選ぶ")
+        if changed.get("maxLevel"):
+            self._roomy({**old, **values})
+        if wanted is not None:
+            # (The tickets first: they are looked for by what is not right yet, so a save that failed half way can be made again.)
+            after = board.with_options(updates)
+            self._move_states(after, i, moves)
+            self._keep_clocks(after, i)
+        if adds or updates or deletes:
+            self._write("options", adds=adds, updates=updates, deletes=deletes)
+        if changed or adds or updates or deletes:
+            self._write("projects", updates=[(board.oids["projects"][i], {**changed, "revision": old["revision"] + 1})])
 
     @staticmethod
     def _project(board: Board, i: str) -> dict[str, Any]:
@@ -1515,6 +1620,25 @@ class TicketDesk:
         if planned:
             self._put(planned)
 
+    def _keep_clocks(self, board: Board, project: str) -> None:
+        """The tickets whose 区分 (未着手・進行中・完了) and clocks are not those of their state any more: its 区分 or 「止める」 was changed."""
+        groups: dict[tuple[str, bool], list[str]] = defaultdict(list)
+        for s in board.states(project, active=False):
+            groups[s["stateClass"], bool(s["pauses"]) and s["stateClass"] != DONE].append(s["id"])
+        t, now, planned = self.tables, self.now(), []
+        class_, stopped, inside = t.field("url", "stateClass"), t.field("url", "pausedAt"), t.equals("url", "project", project)
+        for (name, stops), states in groups.items():
+            wrong = f"({class_} <> {quote(name)} OR {stopped} IS {'' if stops else 'NOT '}NULL)"
+            for ticket in unique(r for where in t.is_in("url", "state", states) for r in t.rows("url", f"{inside} AND {where} AND {wrong}", limit=100_000)):
+                values = self._clock(board, project, ticket, ticket, now, again=True)
+                if values:
+                    was, revision = ticket["stateClass"], ticket["revision"] + 1
+                    note = f"状態の区分の見直し: {CLASS_NAMES.get(was, was)} → {CLASS_NAMES[name]}" if was != name else "状態の見直し"
+                    planned.append({"ticket": ticket, "values": {**values, "revision": revision, "activityAt": now}, "record": {
+                        "ticket": ticket["id"], "project": project, "action": "UPDATE", "actor": self.user, "at": now, "changes": [], "note": note}})
+        if planned:
+            self._put(planned)
+
     # ---- 計画 ----------------------------------------------------------------------------------------------------
 
     def _worker(self, board: Board, project: str, what: str) -> dict[str, Any]:
@@ -1529,7 +1653,7 @@ class TicketDesk:
         with _writing:
             board, given = self.board(fresh=True), _dict(body.get("set"))
             i = id_of(body.get("id"))
-            old = board.plans.get(i) if i else None
+            old = board.plans.get(i or asked_id(body.get("newId"), HEADS["plans"]))  # (`newId` there already: made, its answer lost)
             if i and old is None:
                 raise TicketError("スプリント・リリースなし（削除済み）")
             project = old["project"] if old else id_of(body.get("project"))
@@ -1553,11 +1677,13 @@ class TicketDesk:
                 raise TicketError("始める日が終える日より後")
             if old is None:
                 i = asked_id(body.get("newId"), HEADS["plans"]) or new_id(HEADS["plans"])
-                if i not in board.plans:
-                    self._write("plans", adds=[{"type": "SPRINT", "status": "PLANNED", "order": max((p["order"] for p in board.plans.values()), default=0) + 1, **values,
-                                                "id": i, "project": project}])
-            elif values:
-                self._write("plans", updates=[(board.oids["plans"][i], values)])
+                self._write("plans", adds=[{"type": "SPRINT", "status": "PLANNED", "order": max((p["order"] for p in board.plans.values()), default=0) + 1, **values,
+                                            "id": i, "project": project}])
+            else:
+                i = old["id"]
+                changed = {k: v for k, v in values.items() if v != old.get(k)}
+                if changed:
+                    self._write("plans", updates=[(board.oids["plans"][i], changed)])
             self._forget()
             return self._answer(plan=self.board().plans[i])
 
@@ -1608,7 +1734,7 @@ class TicketDesk:
         with _writing:
             board, given, kind = self.board(fresh=True), _dict(body.get("set")), str(body.get("type") or "")
             i = id_of(body.get("id"))
-            old = board.settings.get(i) if i else None
+            old = board.settings.get(i or asked_id(body.get("newId"), HEADS["settings"]))  # (`newId` there already: made, its answer lost)
             if i and old is None:
                 raise TicketError("設定なし（削除済み）")
             kind, project = (old["type"], old["project"]) if old else (kind, id_of(body.get("project")))
@@ -1616,11 +1742,8 @@ class TicketDesk:
                 raise TicketError("設定の種類が不明")
             if old is None and kind in ONE_EACH:
                 old = next((s for s in board.settings.values() if s["project"] == project and s["type"] == kind), None)
-                i = old["id"] if old else ""
             self._setter(board, project, kind, old)
             revision = _when(body.get("revision"))
-            if old is not None and revision is not None and revision < old["revision"]:
-                raise TicketError("ほかの人が保存済み（最新を取得して、もう一度変更）")
             values: dict[str, Any] = {}
             if "name" in given:
                 values["name"] = _text(given["name"], 255)
@@ -1640,11 +1763,14 @@ class TicketDesk:
                 raise TicketError("検索の名前を入力")
             if old is None:
                 i = asked_id(body.get("newId"), HEADS["settings"]) or new_id(HEADS["settings"])
-                if i not in board.settings:
-                    self._write("settings", adds=[{"active": True, "shared": False, "body": {}, "order": len(board.many(project, kind)) + 1, **values, "id": i,
-                                                   "project": project, "type": kind, "owner": self.user, "revision": 1}])
+                self._write("settings", adds=[{"active": True, "shared": False, "body": {}, "order": len(board.many(project, kind)) + 1, **values, "id": i,
+                                               "project": project, "type": kind, "owner": self.user, "revision": 1}])
             else:
-                self._write("settings", updates=[(board.oids["settings"][i], {**values, "revision": old["revision"] + 1})])
+                i = old["id"]
+                if any(v != old.get(k) for k, v in values.items()):  # (the same again: saved before, its answer lost)
+                    if revision is not None and revision < old["revision"]:
+                        raise TicketError("ほかの人が保存済み（最新を取得して、もう一度変更）")
+                    self._write("settings", updates=[(board.oids["settings"][i], {**values, "revision": old["revision"] + 1})])
             self._forget()
             return self._answer(setting=self.board().settings[i])
 
