@@ -11,9 +11,11 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.core import (  # noqa: E402
-    QgsCoordinateReferenceSystem, QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsSettings, QgsVectorLayer,
+    QgsCoordinateReferenceSystem, QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsRectangle, QgsSettings, QgsVectorLayer,
 )
+from qgis.gui import QgsLayerTreeMapCanvasBridge, QgsMapCanvas  # noqa: E402
 
+from mikage.core.interests import POINT  # noqa: E402
 from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.qgis_io.interests_io import layers_of  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
@@ -32,6 +34,7 @@ FIELDS = {"INTEREST_ID": S, "INTEREST_NAME": S, "OWNER_USER": S, "COLOR": S, "NO
 def interests(plugin, monkeypatch):  # noqa: F811
     p, iface, fake, tmp_path = plugin
     monkeypatch.setenv("USERNAME", "tsudo")
+    iface.canvas.setExtent(QgsRectangle(139, 35, 141, 36))
     points = fake.add_layer(POINTS, FakeLayer(dict(FIELDS), "esriGeometryPoint"))
     areas = fake.add_layer(AREAS, FakeLayer(dict(FIELDS), "esriGeometryPolygon"))
     # Card A covers 139.6–139.8 / 35.5–35.7, B 140.0–140.2, C 139.5–139.55 / 35.0–35.05.
@@ -70,6 +73,62 @@ def test_the_cards_name_my_points_and_areas_first(interests):
     sections(p, "C")
     # Only the search went to Esri: no query of the person's items per card.
     assert not [u for u, _ in fake.asked[asked:] if u.startswith((POINTS, AREAS))]
+
+
+def test_a_new_one_started_lets_go_of_the_one_chosen(interests):
+    """A name typed for the new one before its place was given renamed the one chosen (2026-12-28)."""
+    p, iface, points, areas, _fake = interests
+    dock = p.api.interests
+    dock.show()
+    assert wait_for(lambda: dock.table.rowCount() == 2)
+    for key, tool in (("point", dock.point_tool), ("area", dock.draw_tool)):
+        dock.choose("p1")
+        assert dock.draft is not None and dock.form.isVisible()
+        dock.buttons[key].setChecked(True)
+        assert dock.draft is None and not dock.form.isVisible() and not dock.chosen()
+        assert dock.buttons[key].isChecked() and iface.canvas.mapTool() is tool
+        dock.buttons[key].setChecked(False)
+        assert iface.canvas.mapTool() is not tool
+
+
+def test_a_click_on_a_blank_map_is_no_point(interests, monkeypatch):
+    """A new project with no layer: a pixel is a degree, and the top left was 「南緯 20 度・東経 138 度」."""
+    p, iface, points, areas, _fake = interests
+    dock = p.api.interests
+    dock.show()
+    assert wait_for(lambda: dock.table.rowCount() == 2)
+    dock.buttons["point"].setChecked(True)
+    monkeypatch.setattr(dock, "canvas", QgsMapCanvas())
+    dock._clicked(QgsPointXY(138, -20))
+    assert dock.status.text().startswith("地図に表示中のものなし") and dock.draft is None and dock.buttons["point"].isChecked()
+
+
+def test_a_blank_map_goes_around_ones_only_point(interests, monkeypatch):
+    """
+    QGIS moves a blank map to its first layer: 1:1 for one point alone (a click anywhere the same place, 2026-12-28
+    ありえない操作の検証).
+    """
+    p, iface, points, areas, _fake = interests
+    dock = p.api.interests
+    dock.show()
+    assert wait_for(lambda: dock.table.rowCount() == 2)
+    dock.book.items = [i for i in dock.book.items if i.kind == POINT]
+    dock._map_toggled(False)
+    assert wait_for(lambda: not QgsProject.instance().mapLayers())
+    canvas = QgsMapCanvas()
+    canvas.resize(800, 600)
+    bridge = QgsLayerTreeMapCanvasBridge(QgsProject.instance().layerTreeRoot(), canvas)
+    monkeypatch.setattr(dock, "canvas", canvas)
+    dock._map_toggled(True)
+    assert wait_for(lambda: canvas.scale() > 1000 and canvas.extent().contains(QgsPointXY(139.66, 35.6)))
+    assert canvas.extent().width() < 0.1
+    # Where the person has gone since is left.
+    canvas.zoomScale(500_000)
+    dock._map_toggled(False)
+    dock._map_toggled(True)
+    APP.processEvents()
+    assert canvas.scale() == pytest.approx(500_000)
+    del bridge
 
 
 def test_the_dock_adds_edits_and_deletes_my_items(interests):

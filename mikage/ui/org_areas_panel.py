@@ -1520,9 +1520,9 @@ class OrgAreasPanel(QWidget):
         self._tool_for = which
         for key, button in (("new", self.buttons["new"]), ("redraw", self.redraw_button), ("add", self.add_part_button),
                             ("remove", self.remove_part_button)):
-            if key != which and button.isChecked():
+            if button.isChecked() != (key == which):
                 button.blockSignals(True)
-                button.setChecked(False)
+                button.setChecked(key == which)
                 button.blockSignals(False)
         if which is None:
             for tool in (self.draw_tool, self.pick_tool):
@@ -1547,7 +1547,18 @@ class OrgAreasPanel(QWidget):
         self.say(text)
 
     def _new_mode(self, on: bool) -> None:
+        if on:
+            self._let_go_of_saved()
         self._use_tool("new" if on else None)
+
+    def _let_go_of_saved(self) -> None:
+        """
+        The area chosen out of the form (when nothing in it is unsaved) before a new one is drawn: a name typed for the
+        new one before its shape was finished renamed the one chosen, for everyone (2026-12-28).
+        """
+        if self.draft is not None and self.draft.oid is not None and not self._changed():
+            self._unchoose()
+            self._clear_form()
 
     def _tool_changed(self, new_tool, _old=None) -> None:
         if new_tool not in (self.draw_tool, self.pick_tool) and self._tool_for is not None:

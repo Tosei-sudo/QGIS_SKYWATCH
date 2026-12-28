@@ -58,7 +58,7 @@ from ..qgis_io.overviews_io import queue as overview_queue
 from .time_edit import ZoneTimeEdit
 from ..core import time_display
 from ..qgis_io.tasks import run_task
-from .docks import SENDING_ROW, PluginDock, ask_no, name_cancel, plain_tip
+from .docks import SENDING_ROW, PluginDock, ask_no, menu_text, name_cancel, plain_tip
 from .ports import Ports
 from .fit import fit_text
 from .list_views import column_menus
@@ -801,7 +801,7 @@ class EventsDock(PluginDock):
         chosen = self.chosen()
         listed = sorted(self.open_events(), key=lambda e: e is not chosen)
         for e in listed:
-            action = menu.addAction(e.name + (self.tr("（選択中）") if e is chosen else ""))
+            action = menu.addAction(menu_text(e.name) + (self.tr("（選択中）") if e is chosen else ""))
             action.triggered.connect(lambda _on=False, e=e: self.link_items([e.id], list(items())))
         if not listed:
             menu.addAction(self.tr("対応中のイベントなし")).setEnabled(False)
