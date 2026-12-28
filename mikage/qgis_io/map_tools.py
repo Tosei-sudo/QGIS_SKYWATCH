@@ -25,7 +25,7 @@ turned that one off before it started (カタログ「地図で選択」 →
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Callable, Optional
 
 from qgis.PyQt import sip
 
@@ -37,6 +37,17 @@ TURNS_OFF = "mikageToolTurnsOff"
 _theirs: dict = {}
 #: While `take` hands a canvas to a tool: the tool it replaces turning off gives nothing back.
 _taking: set = set()
+#: What says that a tool was given a map not on the screen (`watch_hidden`).
+_hidden_said: Optional[Callable[[], None]] = None
+
+
+def watch_hidden(said: Optional[Callable[[], None]]) -> None:
+    """
+    `said` is called when a tool takes a map that is not on the screen: with no project open QGIS shows its welcome page
+    (最近使ったプロジェクト・ニュース) in the map's place, and 「地図をクリック」 had nothing to click on (None: no longer).
+    """
+    global _hidden_said
+    _hidden_said = said
 
 
 def is_ours(tool) -> bool:
@@ -73,6 +84,8 @@ def take(canvas, tool, turns_off: bool = True) -> None:
         canvas.setMapTool(tool)
     finally:
         _taking.discard(id(canvas))
+    if _hidden_said is not None and not canvas.isVisible() and canvas.window().isVisible():
+        _hidden_said()
 
 
 def give_back(canvas, tool) -> None:

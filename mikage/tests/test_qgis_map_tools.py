@@ -180,6 +180,29 @@ def test_shift_turned_off_never_moves_the_image_on_a_drag(session, monkeypatch):
     assert layer.extent().toString() == before and shift_io.get_shift(layer) == (0.0, 0.0)
 
 
+def test_a_tool_on_a_map_not_on_the_screen_is_said(session):
+    """2026-12-28: with QGIS's welcome page in the map's place, 「外形を描き直す」 and the like seemed to do nothing."""
+    p, iface, _layer, _tmp = session
+
+    def said() -> list:
+        return [i.text() for i in iface.messageBar().items() if "地図が未表示" in i.text()]
+
+    draw = p.entry_action("影から高さ")
+    draw.trigger()
+    draw.trigger()
+    assert said() == []
+    iface.window.show()
+    iface.canvas.hide()
+    try:
+        for _again in range(2):
+            draw.trigger()
+            assert len(said()) == 1  # (once, however often it is pressed)
+            draw.trigger()
+    finally:
+        iface.canvas.show()
+        iface.window.hide()
+
+
 def test_after_the_plugin_is_unloaded_none_of_its_tools_is_the_maps(tmp_path):
     """Tools used in turn, the last still on as the plugin unloads (QGIS updating it): the person's pan is the map's tool."""
     from mikage.plugin import MikagePlugin

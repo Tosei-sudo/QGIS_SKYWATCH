@@ -13,12 +13,12 @@ from qgis.core import Qgis
 from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core import classification, edition, errors
-from ..qgis_io import browser_io, settings
+from ..qgis_io import browser_io, map_tools, settings
 from ..qgis_io.closing import delete_later
 from ..qgis_io.users_io import recorder_keeper_of, team_keeper_of
 from ..ui import error_help, first_setup
 from ..ui.dock_layouts import DockLayoutMenu
-from ..ui.docks import plain_tip, push_message
+from ..ui.docks import plain_tip, push_message, take_off
 from ..ui.level_marks import OpenImages, ScreenMarks
 from ..ui.list_views import set_column_drag
 from ..ui.settings_dialog import SettingsDialog
@@ -54,6 +54,10 @@ class Platform(Feature):
         #: 機密区分の表示: the band on the map and the status bar's mark.
         self.level_marks: Optional[ScreenMarks] = None
         self.level_images: Optional[OpenImages] = None
+        #: 「設定ファイル: 問題 n 件」 on the message bar.
+        self._problems_note = None
+        #: 「地図が未表示…」 on the message bar.
+        self._hidden_note = None
 
     def start(self) -> None:
         # `columnDrag`: the lists' columns dragged by their header or only moved from its menu. `browser`: where web pages open.
@@ -68,6 +72,15 @@ class Platform(Feature):
         # エラーコード: 「対処法」 on the message bar's items with one, and a click on a dock's status line (ui/error_help.py).
         error_help.set_opener(self.open_help)
         self._bar_help = error_help.BarHelp(self.iface.messageBar(), self.window())
+        map_tools.watch_hidden(self._map_hidden)
+
+    def _map_hidden(self) -> None:
+        """A button that has the map clicked or drawn on, with QGIS's welcome page in the map's place: nothing seemed to happen."""
+        bar = self.iface.messageBar()
+        if self._hidden_note is not None:
+            take_off(bar, self._hidden_note)
+        self._hidden_note = bar.createMessage(tr("地図"), tr("地図が未表示。画像かレイヤーを開くと、地図をクリックして操作可能"))
+        push_message(bar, self._hidden_note, Qgis.MessageLevel.Warning, 10)
 
     def add_actions(self) -> None:
         host, window = self.host, self.window()
@@ -132,13 +145,15 @@ class Platform(Feature):
         if c is None or c.loading:
             return
         key = (c.source, tuple(c.problems))
-        if not c.problems:
-            self._problems_shown = None
+        if c.problems and key == self._problems_shown:
             return
-        if key == self._problems_shown:
-            return
-        self._problems_shown = key
         bar = self.iface.messageBar()
+        if self._problems_note is not None:  # (of the file read before: the one read now has others, or none)
+            take_off(bar, self._problems_note)
+            self._problems_note = None
+        self._problems_shown = key if c.problems else None
+        if not c.problems:
+            return
         # The エラーコード: the first problem's own (a file that cannot be read, E702; one not fetched, E1xx), else E701.
         code = errors.code_of(c.problems[0]) or "E701"
         item = bar.createMessage(tr("設定ファイル"), errors.tagged(tr("問題 {n} 件（一覧はメニュー「設定…」）").format(n=len(c.problems)), code))
@@ -147,6 +162,7 @@ class Platform(Feature):
         item.layout().addWidget(button)
         item.setToolTip(plain_tip("\n".join(c.problems)))
         push_message(bar, item, Qgis.MessageLevel.Warning, 0)
+        self._problems_note = item
 
     def _column_drag_changed(self) -> None:
         if self.context is not None:
@@ -273,6 +289,7 @@ class Platform(Feature):
     def unload(self) -> None:
         host = self.host
         error_help.set_opener(None)
+        map_tools.watch_hidden(None)
         classification.watch(None)
         if self.level_images is not None:
             self.level_images.stop()

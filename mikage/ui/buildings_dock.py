@@ -616,6 +616,10 @@ class BuildingsDock(PluginDock):
     def say(self, text: str) -> None:
         self.status.setText(text)
 
+    def _guiding(self) -> bool:
+        """Whether the status line says how to go on on the map (an outline drawn, a building picked): a reading says nothing over it."""
+        return self.draw_tool is not None or self.buttons["pick"].isChecked()
+
     def area_book(self):
         return self.org_areas() if self.org_areas else None
 
@@ -690,8 +694,9 @@ class BuildingsDock(PluginDock):
         if width > s.view_width:
             self.buildings, self.listed_for = [], ("view", box)
             self.render()
-            self.say(self.tr("地図を拡大すると建物を表示（幅 {w:g} km まで。現在は {n:,.0f} km）。名前か ID なら「地図の範囲」を外して検索")
-                     .format(w=s.view_width / 1000, n=width / 1000))
+            if not self._guiding():
+                self.say(self.tr("地図を拡大すると建物を表示（幅 {w:g} km まで。現在は {n:,.0f} km）。名前か ID なら「地図の範囲」を外して検索")
+                         .format(w=s.view_width / 1000, n=width / 1000))
             return
         self._read(self.tr("建物の取得"), ("view", box), lambda client: bl.load_in_box(client, s, box), then)
 
@@ -709,6 +714,7 @@ class BuildingsDock(PluginDock):
             self.in_view.setChecked(False)
             self.in_view.blockSignals(False)
         if not text:
+            self.say(self.tr("建物名か ID を入れて Enter（台帳を検索）"))
             return
         self._read(self.tr("建物の検索"), ("search", text), lambda client: bl.search_buildings(client, s, text), then)
 
@@ -735,7 +741,8 @@ class BuildingsDock(PluginDock):
                 if self._want == chosen and self.chosen() is not None:
                     self._want = ""
             extra = self.tr("（{n} 棟まで）").format(n=len(found)) if len(found) >= (bl.MOST if key[0] == "view" else bl.MOST_FOUND) else ""
-            self.say(self.tr("{n} 棟{extra}").format(n=len(found), extra=extra))
+            if not self._guiding():
+                self.say(self.tr("{n} 棟{extra}").format(n=len(found), extra=extra))
             if then:
                 then()
 

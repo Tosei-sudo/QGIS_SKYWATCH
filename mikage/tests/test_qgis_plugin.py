@@ -156,12 +156,17 @@ def test_the_settings_file_is_chosen_from_the_menu_only_and_its_problems_go_to_t
         # Reading the same file again doesn't repeat it.
         plugin.context.reload()
         assert len(iface.bar.items()) == 1
-        # A file without problems adds nothing.
+        # Another file: its own problems only, and none left once a file without any is read (2026-12-28: every one was left).
+        worse = tmp_path / "worse.json"
+        worse.write_text("{", encoding="utf-8")
+        settings.set_config_source(str(worse))
+        plugin.context.reload()
+        assert [i.text() for i in iface.bar.items()] == ["問題 1 件（一覧はメニュー「設定…」）［E702］"]
         good = tmp_path / "good.json"
         good.write_text("{}", encoding="utf-8")
         settings.set_config_source(str(good))
         plugin.context.reload()
-        assert len(iface.bar.items()) == 1
+        assert iface.bar.items() == []
     finally:
         plugin.unload()
         settings.set_config_source("")
