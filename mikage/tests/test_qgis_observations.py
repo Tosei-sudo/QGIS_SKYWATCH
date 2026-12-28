@@ -19,7 +19,7 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from osgeo import gdal, osr  # noqa: E402
-from qgis.core import QgsMapLayerType, QgsProject, QgsRasterLayer, QgsSettings, QgsVectorLayerTemporalProperties  # noqa: E402
+from qgis.core import QgsCoordinateReferenceSystem, QgsMapLayerType, QgsProject, QgsRasterLayer, QgsRectangle, QgsSettings, QgsVectorLayerTemporalProperties  # noqa: E402
 from qgis.gui import QgsMapToolPan  # noqa: E402
 from qgis.PyQt.QtCore import QDateTime, QItemSelectionModel, QPoint, Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
@@ -1057,6 +1057,41 @@ def test_a_cloud_drawn_as_a_polygon_takes_only_what_is_inside_it(plugin):
     assert wait_for(lambda: book.loaded and not dock._running)
     [area] = [a for a in book.image_areas() if a.unseen]
     assert [list(p) for p in area.ring] == ring
+
+
+def test_clicks_off_the_earth_of_a_utm_map_do_nothing_and_say_why(plugin):
+    """A UTM map zoomed far out: no place under the pointer (QgsCsException before, ありえない操作の検証 2026-12-28)."""
+    from qgis.gui import QgsMapMouseEvent
+    from qgis.PyQt.QtCore import QEvent
+
+    p, iface, dock, layers, _ = plugin
+    _things_then_next_image(dock)
+    dock.set_active(True)
+    assert wait_for(lambda: dock.active and not dock._running)
+    tool, canvas = dock.tool, dock.canvas
+
+    def mouse(kind, x, y, button=Qt.MouseButton.LeftButton):
+        return QgsMapMouseEvent(canvas, kind, QPoint(x, y), button, button)
+
+    records = len(dock.book.here())
+    canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
+    canvas.setExtent(QgsRectangle(-3e7, -3e7, 3e7, 3e7))
+    for x, y in ((3, 3), (canvas.width() - 3, 3)):
+        assert tool._lon_lat(mouse(QEvent.Type.MouseMove, x, y)) is None
+        dock.say("")
+        tool.canvasMoveEvent(mouse(QEvent.Type.MouseMove, x, y))
+        tool.canvasPressEvent(mouse(QEvent.Type.MouseButtonPress, x, y))
+        tool.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, x, y))
+        tool.canvasDoubleClickEvent(mouse(QEvent.Type.MouseButtonDblClick, x, y))
+        assert dock.rear is None and len(dock.book.here()) == records
+        assert "では位置の読み込み不可の場所" in dock.status.text()
+    # Pressed on the earth and let go off it: the last place on it counts.
+    got = []
+    tool._clicked = lambda lon, lat, mark: got.append((lon, lat))
+    at = canvas.getCoordinateTransform().transform(4e5, -4e6)
+    tool.canvasPressEvent(mouse(QEvent.Type.MouseButtonPress, round(at.x()), round(at.y())))
+    tool.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 3, 3))
+    assert len(got) == 1 and 130 < got[0][0] < 150 and -45 < got[0][1] < -25
 
 
 def test_a_polygon_cloud_is_closed_by_a_double_or_right_click_never_crossing_itself(plugin):

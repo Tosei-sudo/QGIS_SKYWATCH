@@ -11,6 +11,7 @@ from typing import Any, Optional
 from ...core.obs.api import bearing, box_ring, is_box, ring_km2, side_points, get_distance, heading_text, km_text, UNSEEN
 from ...core.shapes import crosses_itself
 from qgis.PyQt.QtWidgets import QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout
+from ...qgis_io.geometry import crs_name
 from ...qgis_io.prefs import observations as obs_prefs
 from ..obs_overlay import Mark
 from ..note_assist import NoteAssist
@@ -93,6 +94,11 @@ class MapInputPart(Part):
         self.area_reason.lineEdit().returnPressed.connect(self.submit_area)
         self.area_form.hide()
         b.addWidget(self.area_form)
+
+    def map_nowhere(self) -> None:
+        """A click off the earth the map shows (a UTM map zoomed far out): nothing is recorded, and why."""
+        crs = self.dock.canvas.mapSettings().destinationCrs()
+        self.dock.say(self.tr("地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs)))
 
     def map_clicked(self, lon: float, lat: float, mark: Optional[Mark]) -> None:
         """A click on the map while recording (or making an area)."""

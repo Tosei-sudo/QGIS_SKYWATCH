@@ -30,7 +30,7 @@ from qgis.gui import QgsMapTool
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import QApplication
 
-from ..qgis_io.geometry import to_wgs84
+from ..qgis_io.geometry import place_of
 from .obs_overlay import Mark, ObservationOverlay
 
 
@@ -43,7 +43,8 @@ class ObservationTool(QgsMapTool):
     (its front towards `lon`, `lat`), `escaped()` on Esc and `entered()` on
     Enter while the map has the focus (`entered` says whether it took the key);
     `can_drag(mark)` and `can_rotate(mark)` say whether that one may move or
-    turn now.
+    turn now; `nowhere()` on a click off the earth the map shows (a UTM map
+    zoomed far out), which does nothing else.
     """
 
     def __init__(self, canvas, overlay: ObservationOverlay, clicked: Callable[[float, float, Optional[Mark]], None],
@@ -55,7 +56,7 @@ class ObservationTool(QgsMapTool):
                  stamping: Optional[Callable[[], bool]] = None, undo: Optional[Callable[[], bool]] = None,
                  stepped: Optional[Callable[[int], bool]] = None, closing: Optional[Callable[[], bool]] = None,
                  rotated: Optional[Callable[[Mark, float, float, bool], None]] = None,
-                 can_rotate: Optional[Callable[[Mark], bool]] = None):
+                 can_rotate: Optional[Callable[[Mark], bool]] = None, nowhere: Optional[Callable[[], None]] = None):
         super().__init__(canvas)
         self.overlay = overlay
         self._clicked, self._hovered, self._dragged, self._can_drag = clicked, hovered, dragged, can_drag
@@ -64,6 +65,9 @@ class ObservationTool(QgsMapTool):
         self._double_clicked, self._turned, self._stamping = double_clicked, turned, stamping
         self._undo, self._stepped, self._closing = undo, stepped, closing
         self._rotated, self._can_rotate = rotated, can_rotate
+        self._nowhere = nowhere
+        #: The last place the pointer was at: where a record dragged off the earth stays.
+        self._at: Optional[QgsPointXY] = None
         self._press: Optional[tuple] = None
         self._drag: Optional[Mark] = None
         #: The right button held on a chosen record: (x, y, mark, turning yet).
@@ -76,8 +80,12 @@ class ObservationTool(QgsMapTool):
         self._click_timer.timeout.connect(self._click_waited)
         self.setCursor(Qt.CursorShape.CrossCursor)
 
-    def _lon_lat(self, event) -> QgsPointXY:
-        return to_wgs84(self.canvas().mapSettings().destinationCrs()).transform(event.mapPoint())
+    def _lon_lat(self, event) -> Optional[QgsPointXY]:
+        """The place under the pointer; None off the earth the map shows."""
+        p = place_of(self.canvas().mapSettings().destinationCrs(), event.mapPoint())
+        if p is not None:
+            self._at = p
+        return p
 
     def _hit(self, x: float, y: float) -> Optional[Mark]:
         # A record or carried-over thing first, then what is being put down (its places; not the corners'
@@ -106,14 +114,22 @@ class ObservationTool(QgsMapTool):
             return
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        p = self._lon_lat(event)
+        if p is None:
+            self._press = None
+            if self._nowhere is not None:
+                self._nowhere()
+            return
         x, y = event.pos().x(), event.pos().y()
         # Checked areas lie under the records: only marks are hit.
-        self._press = (x, y, self._hit(x, y), self._lon_lat(event))
+        self._press = (x, y, self._hit(x, y), p)
         self._drag = None
         self._turning = False
 
     def canvasMoveEvent(self, event) -> None:  # noqa: N802
         p = self._lon_lat(event)
+        if p is None:
+            return
         turn = self._turn
         if turn is not None and self._press is None:
             x, y, mark, turning = turn
@@ -153,7 +169,7 @@ class ObservationTool(QgsMapTool):
             if turn is not None and turn[3]:
                 # A record turned: its heading kept where the pointer is let go.
                 self.canvas().setCursor(Qt.CursorShape.CrossCursor)
-                p = self._lon_lat(event)
+                p = self._lon_lat(event) or self._at
                 self._rotated(turn[2], p.x(), p.y(), True)
             elif self._press is None and self._closing is not None:
                 # A right click: the polygon being drawn closed (nothing else takes it).
@@ -162,7 +178,7 @@ class ObservationTool(QgsMapTool):
         if event.button() != Qt.MouseButton.LeftButton or self._press is None:
             return
         press, self._press = self._press, None
-        p = self._lon_lat(event)
+        p = self._lon_lat(event) or self._at
         if self._drag is not None:
             mark, self._drag = self._drag, None
             self.canvas().setCursor(Qt.CursorShape.CrossCursor)
@@ -193,6 +209,8 @@ class ObservationTool(QgsMapTool):
         self._cancel_click()
         self._press = None
         p = self._lon_lat(event)
+        if p is None:
+            return
         self._double_clicked(p.x(), p.y(), self._hit(event.pos().x(), event.pos().y()))
 
     def _cancel_click(self) -> None:
