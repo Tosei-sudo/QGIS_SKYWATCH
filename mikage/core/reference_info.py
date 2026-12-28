@@ -38,7 +38,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Optional, Sequence
 
 from . import classification, edit_stamp
-from .esri import EsriClient, EsriError, fit_value, quote
+from .esri import EsriClient, EsriError, changed_only, fit_value, quote, too_long
 from .setting import setting
 from .shapes import esri_rings
 from .sources import EsriSource, esri_source_of
@@ -339,13 +339,26 @@ def feature_of(info: ReferenceInfo, fields: dict[str, str], layer) -> dict[str, 
     return feature
 
 
-def save_info(client: EsriClient, settings: ReferenceSettings, info: ReferenceInfo, token: Optional[str] = None) -> ReferenceInfo:
-    """Adds the info (no oid yet) or updates it; the info as saved (with its oid)."""
+#: What the form calls the texts typed (by attribute of ReferenceInfo): one longer than its column is said, not cut.
+TEXTS = {"title": ("title", "題名"), "source": ("source", "出典"), "sourceRef": ("source_ref", "文書番号・URL"),
+         "reliability": ("reliability", "確度"), "summary": ("summary", "要旨"), "kind": ("kind", "分類"), "note": ("note", "メモ")}
+
+
+def save_info(client: EsriClient, settings: ReferenceSettings, info: ReferenceInfo, token: Optional[str] = None,
+              original: Optional[ReferenceInfo] = None) -> ReferenceInfo:
+    """
+    Adds the info (no oid yet) or updates it; the info as saved (with its oid). With `original` (as it was read into the
+    form) only what differs from it is written: what someone else changed of it since stays.
+    """
     s = settings.layer
     token = token
     layer = _info_layer(client, settings, token, refresh=True)
     if not info.title.strip():
         raise ValueError("題名なし")
+    problem = too_long({s.fields[r]: (label, getattr(info, name)) for r, (name, label) in TEXTS.items()
+                        if s.fields.get(r) in layer.field_types}, layer.field_lengths)
+    if problem:
+        raise ValueError(problem)
     feature = feature_of(info, s.fields, layer)
     if info.oid is None:
         # Saved already (an answer lost on the way, then 保存 again): updated, not added twice.
@@ -357,6 +370,10 @@ def save_info(client: EsriClient, settings: ReferenceSettings, info: ReferenceIn
         if not r.get("success"):
             raise EsriError(code="E305", detail="参考情報の追加: " + ((r.get("error") or {}).get("description") or ""))
         return replace(info, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
+    if original is not None:
+        feature = changed_only(feature, feature_of(replace(original, oid=info.oid), s.fields, layer), layer.object_id_field)
+        if not feature:
+            return info
     result = client.apply_edits(s.url, updates=[feature], token=token)
     r = (result.update_results or [{}])[0]
     if not r.get("success"):

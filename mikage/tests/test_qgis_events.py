@@ -364,6 +364,30 @@ def test_an_event_saved_is_listed_at_once_and_the_list_is_not_read_again(plugin,
     assert reads == []
 
 
+def test_the_form_saves_only_what_was_changed_in_it(plugin, monkeypatch):
+    """Someone else wrote a note while the form was open: it stays, even when the first try to save failed."""
+    import mikage.ui.events_dock as module
+
+    p, iface, events, links, tmp_path = plugin
+    dock = p.api.events
+    dock.show()
+    assert wait_for(lambda: dock.events == [] and dock.task is None)
+    saved(dock, new_event("地震", start=1_700_000_123_456))
+    dock.choose(dock.events[0].id)
+    form = dock.edit()
+    form.name.setText("〇〇沖地震")
+    events.rows[0]["attributes"].update(NOTE="津波注意報", START_AT=1_700_000_500_000)
+    real = module.save_event
+    monkeypatch.setattr(module, "save_event", lambda *a, **k: (_ for _ in ()).throw(EsriError("届かない")))
+    form._accept()
+    assert wait_for(lambda: dock.form is not form)
+    assert dock.form.problem.text() == "保存に失敗: 届かない" and dock.form.name.text() == "〇〇沖地震"
+    monkeypatch.setattr(module, "save_event", real)
+    dock.form._accept()
+    assert wait_for(lambda: events.rows[0]["attributes"]["EVENT_NAME"] == "〇〇沖地震" and not dock.sending)
+    assert events.rows[0]["attributes"]["NOTE"] == "津波注意報" and events.rows[0]["attributes"]["START_AT"] == 1_700_000_500_000
+
+
 def test_images_of_the_catalog_that_cannot_be_opened_say_why(plugin):
     """
     「開く」 on catalog images whose place is not known: once read, the dock says why none opened, not 「画像の取得中…」

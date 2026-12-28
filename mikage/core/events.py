@@ -28,7 +28,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Iterable, Optional, Sequence
 
 from . import classification, edit_stamp
-from .esri import EsriClient, EsriError, fit_value, quote
+from .esri import EsriClient, EsriError, changed_only, fit_value, quote, too_long
 from .setting import setting
 from .sources import EsriSource, esri_source_of as _source_of
 from .util import formula_safe, is_number, is_record, js_string, ms_of
@@ -230,21 +230,41 @@ def new_event(name: str, **values: Any) -> Event:
     return Event(id=str(uuid.uuid4()), name=name.strip(), **values)
 
 
-def save_event(client: EsriClient, settings: EventSettings, event: Event, token: Optional[str] = None) -> Event:
-    """Adds the event (no oid yet) or updates it; the event as saved (with its oid)."""
+#: What the form calls the texts typed: one longer than its column is said, not cut.
+TEXTS = {"name": "名前", "kind": "種別", "note": "メモ"}
+
+
+def _feature(event: Event, fields: dict[str, str], info) -> dict[str, Any]:
+    """The event as a feature of the layer (only the attributes it has); with its object id when it has one."""
+    values = {"id": event.id, "name": event.name, "kind": event.kind, "status": event.status, "start": event.start, "end": event.end,
+              "note": event.note}
+    feature: dict[str, Any] = {"attributes": {fields[r]: fit_value(v, info.field_types[fields[r]]) for r, v in values.items()
+                                              if fields.get(r) in info.field_types}}
+    if info.geometry_type == "esriGeometryPolygon" and (event.rings or event.oid is not None):
+        # No area on an update: an empty polygon, so the area is taken away.
+        feature["geometry"] = {"rings": event.rings or [], "spatialReference": {"wkid": 4326}}
+    if event.oid is not None:
+        feature["attributes"][info.object_id_field] = event.oid
+    return feature
+
+
+def save_event(client: EsriClient, settings: EventSettings, event: Event, token: Optional[str] = None,
+               original: Optional[Event] = None) -> Event:
+    """
+    Adds the event (no oid yet) or updates it; the event as saved (with its oid). With `original` (as it was read into
+    the form) only what differs from it is written: what someone else changed of it since stays (ありえない操作の検証,
+    2026-12-28: 「終了」 on a list read before took back the note someone had just written).
+    """
     s = settings.layer
     token = token
     info = client.layer(s.url, token, refresh=True)
     types = info.field_types
     _need(types, s.fields, ("id", "name"), "イベントのレイヤー")
     f = s.fields
-    values = {f["id"]: event.id, f["name"]: event.name, f["kind"]: event.kind, f["status"]: event.status,
-              f["start"]: event.start, f["end"]: event.end, f["note"]: event.note}
-    attributes = {k: fit_value(v, types[k]) for k, v in values.items() if k in types}
-    feature: dict[str, Any] = {"attributes": attributes}
-    if info.geometry_type == "esriGeometryPolygon" and (event.rings or event.oid is not None):
-        # No area on an update: an empty polygon, so the area is taken away.
-        feature["geometry"] = {"rings": event.rings or [], "spatialReference": {"wkid": 4326}}
+    problem = too_long({f[r]: (label, getattr(event, r)) for r, label in TEXTS.items() if f.get(r) in types}, info.field_lengths)
+    if problem:
+        raise ValueError(problem)
+    feature = _feature(event, f, info)
     if event.oid is None:
         # Saved already (an answer lost on the way, then 保存 again): updated, not added twice.
         there = client.find(s.url, f["id"], [event.id], token, out_fields=info.object_id_field + "," + f["id"])
@@ -256,7 +276,10 @@ def save_event(client: EsriClient, settings: EventSettings, event: Event, token:
         if not r.get("success"):
             raise EsriError(code="E305", detail="イベントの追加: " + ((r.get("error") or {}).get("description") or ""))
         return replace(event, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
-    attributes[info.object_id_field] = event.oid
+    if original is not None:
+        feature = changed_only(feature, _feature(replace(original, oid=event.oid), f, info), info.object_id_field)
+        if not feature:
+            return event
     result = client.apply_edits(s.url, updates=[feature], token=token)
     r = (result.update_results or [{}])[0]
     if not r.get("success"):
@@ -272,7 +295,7 @@ def set_status(client: EsriClient, settings: EventSettings, event: Event, status
     changed = replace(event, status=status)
     if status == CLOSED and changed.end is None:
         changed.end = int(now if now is not None else time.time() * 1000)
-    return save_event(client, settings, changed, token)
+    return save_event(client, settings, changed, token, original=event if event.oid is not None else None)
 
 
 def delete_event(client: EsriClient, settings: EventSettings, event: Event, token: Optional[str] = None,

@@ -163,7 +163,10 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         event = replace(new, id=ask.made(lambda: new.id))
     if status == CLOSED and event.end is None:
         event.end = ask.now
-    saved = save_event(client, s, event)
+    try:
+        saved = save_event(client, s, event)
+    except ValueError as error:  # a text longer than its column
+        raise InputError(str(error)) from error
     items = items_of(ask, body.get("items"))
     linked = add_links(client, s, [saved.id], items) if items else (0, 0)
     ask.env.changed("events", [saved.id])

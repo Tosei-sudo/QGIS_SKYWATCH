@@ -665,23 +665,25 @@ class EventsDock(PluginDock):
         return self._form(e, lambda v: Event(id=e.id, oid=e.oid, created_by=e.created_by, **v))
 
     def _form(self, shown: Optional[Event], make: Callable[[dict], Event], then: Optional[Callable[[Event], None]] = None,
-              problem: str = "", new: Optional[bool] = None) -> EventForm:
+              problem: str = "", new: Optional[bool] = None, original: Optional[Event] = None) -> EventForm:
         """
         An event's form (`shown`: what it starts with, None for a new one; `make`: the event of its values). 「保存」
         closes it at once and the event is saved behind (a slow server, tsudo 2026-11-28); `then` with it once saved.
-        Not saved: the form opens again as it was typed, why told.
+        Not saved: the form opens again as it was typed, why told. Of an event there already only what was changed in the
+        form is saved (`original`: as the form showed it first).
         """
         form = EventForm(self, shown, self._kinds(), self)
         if new if new is not None else shown is None:
             form.setWindowTitle(self.tr("新しいイベント"))
         if problem:
             form.problem.setText(problem)
+        first = original if original is not None else make(form.values()) if shown is not None and shown.oid is not None else None
 
         def saver(v, done, _failed) -> None:
             event = make(v)
             done()
             self.save(event, then, lambda m: self._form(event, make, then, self.tr("保存に失敗: {m}").format(m=m),
-                                                        new=shown is None if new is None else new))
+                                                        new=shown is None if new is None else new, original=first), first)
 
         form.saver = saver
         form.finished.connect(lambda _r: delete_later(form))
@@ -689,10 +691,12 @@ class EventsDock(PluginDock):
         self.form = form
         return form
 
-    def save(self, event: Event, then: Optional[Callable[[Event], None]] = None, failed: Optional[Callable[[str], None]] = None) -> None:
+    def save(self, event: Event, then: Optional[Callable[[Event], None]] = None, failed: Optional[Callable[[str], None]] = None,
+             original: Optional[Event] = None) -> None:
         """
         Saves the event (in a task): listed now as 送信中 and chosen; once saved, only it is put in the list (the
-        events are not read again). Not saved: the list as it was, `failed` with why.
+        events are not read again). Not saved: the list as it was, `failed` with why. With `original` only what differs
+        from it is written (what someone else changed meanwhile stays).
         """
         s = self.settings
         client, token = self.context.esri(), None
@@ -731,7 +735,7 @@ class EventsDock(PluginDock):
             if failed is not None:
                 failed(message)
 
-        self._start(self.tr("イベントの保存"), lambda _t: save_event(client, s, event, token), done, fail)
+        self._start(self.tr("イベントの保存"), lambda _t: save_event(client, s, event, token, original), done, fail)
 
     def toggle_status(self) -> None:
         e = self.chosen()

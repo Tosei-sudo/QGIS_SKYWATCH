@@ -32,7 +32,7 @@ from ..util import is_number, js_string, ms_of
 LABEL = "参考情報"
 #: 表示の上限を超える参考情報は出さない（1 件ごと。_load）。
 CAPPED = True
-#: 文字の長さの上限（ページから来る値。表の長さはさらに save_info が切る）。
+#: 文字の長さの上限（ページから来る値。表の長さを超えたら save_info が断る）。
 MAX_TEXT, MAX_LONG = 500, 4000
 #: 「最近の参考情報」の件数の上限（ページに出すもの）と、読む上限。
 RECENT, MOST = 200, 20_000
@@ -192,7 +192,10 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if isinstance(v.get("categories"), list):
         categories = ",".join(_text(c, 100) for c in v["categories"][:50])
     values["level"] = classification.join(level, categories)
-    saved = save_info(client, s, replace(base, **values))
+    try:
+        saved = save_info(client, s, replace(base, **values))
+    except ValueError as error:  # a text longer than its column
+        raise InputError(str(error)) from error
     # 表のとおり（作った人・日時は編集の記録が付ける）
     saved = next(iter(load_infos(client, s, ids=[saved.id])), saved)
     linked = add_links(client, s, [saved.id], targets) if targets else (0, 0)
