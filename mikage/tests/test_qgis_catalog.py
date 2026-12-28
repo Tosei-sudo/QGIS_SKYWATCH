@@ -750,14 +750,21 @@ def test_the_period_takes_times_to_the_minute(plugin):
     dock.system_to.setText("2026-11-08T23:30")
     c = dock.conditions()
     assert (c.registered_from, c.system_registered_to) == ("2026-11-01 09:00", "2026-11-08 23:30")
-    # A time alone needs a day on the left; a time that is not one stops the search.
+    # A time alone needs a day on the left; a time that is not one stops the search, as a period that ends before it starts.
     for start, end, said in (("", "12:00", "撮像日時の「12:00」は読み込み不可。時刻だけなら左に日付を入力"),
-                             ("2026-11-09 25:00", "", "撮像日時の「2026-11-09 25:00」は読み込み不可。日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で入力")):
+                             ("2026-11-09 25:00", "", "撮像日時の「2026-11-09 25:00」は読み込み不可。日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で入力"),
+                             ("2026-11-26", "2026-11-24", "撮像日時の終わりが始まりより前"),
+                             ("2026-11-09 23:00", "2:00", "撮像日時の終わりが始まりより前")):
         dock.acquired_from.setText(start)
         dock.acquired_to.setText(end)
         fake.asked.clear()
         dock.search()
         assert dock.status.text() == said and not fake.asked
+    # The same day, and the same minute, are a period.
+    for start, end in (("2026-11-09 10:30", "2026-11-09"), ("2026-11-09", "2026-11-09 10:30"), ("2026-11-09 10:30:20", "10:30")):
+        dock.acquired_from.setText(start)
+        dock.acquired_to.setText(end)
+        assert dock.input_problem() is None
     assert "2026-11-09 10:30" in dock.acquired_from.toolTip() and dock.acquired_to.placeholderText() == "YYYY-MM-DD [hh:mm]"
     for box in (dock.acquired_from, dock.acquired_to, dock.registered_from, dock.registered_to, dock.system_from, dock.system_to):
         box.clear()

@@ -149,9 +149,10 @@ class ConditionsPart:
     def input_problem(self, days: bool = True) -> Optional[str]:
         """
         Why a typed condition can't be read (a day such as 2026-02-30, a time
-        such as 25:00, an angle with letters), or None. The search stops and
-        says so, rather than quietly asking without that condition (the whole
-        period, every angle).
+        such as 25:00, an angle with letters), or a period that ends before it
+        starts (nothing could be found, as if there were no images), or None.
+        The search stops and says so, rather than quietly asking without that
+        condition (the whole period, every angle).
         """
         periods = [(self.tr("撮像日時"), self.acquired_from, self.acquired_to)] if days else []
         if days:
@@ -175,6 +176,9 @@ class ConditionsPart:
                 kind = (self.tr("時刻だけなら左に日付を") if alone
                         else self.tr("日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で"))
                 return unread(label, end, kind)
+            a, b = _period(start, end)
+            if b and a[:len(b)] > b:
+                return self.tr("{label}の終わりが始まりより前").format(label=label)
         for label, edit in numbers:
             try:
                 read_number(edit.text())
