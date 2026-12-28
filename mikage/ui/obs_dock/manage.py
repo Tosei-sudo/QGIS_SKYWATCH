@@ -39,7 +39,7 @@ class ManagePart(Part):
         # 「分類なしの記録」 (分類の必須化, tsudo 2026-12-24): those kept before a class was required, put right here.
         self.unclassed_button = button(tr("分類なしの記録…"), tr("分類が未選択か、分類体系にない種別の記録を、画像をまたいで一覧で表示して、分類を設定"),
                                        lambda: dock.records_part.open_unclassed())
-        self.reload_button = button(tr("最新を取得"), tr("最新の記録を取得（他の人の記録も）"), dock.reload)
+        self.reload_button = button(tr("最新を取得"), tr("最新の記録と、この画像の分担を取得（他の人の分も）"), dock.reload)
         line = FlowLayout()
         line.addWidget(self.my_records_button)
         line.addWidget(self.unclassed_button)
