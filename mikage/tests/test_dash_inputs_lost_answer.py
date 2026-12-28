@@ -11,7 +11,9 @@ from mikage.core.analysis_server import _ask_directly
 from mikage.core.dash_inputs import Inputs
 from mikage.core.dash_inputs.plain import PlainInputEnv
 from mikage.core.esri import UnreachableError
+from mikage.core.offline import OfflineWork
 from mikage.tests.test_dash_inputs import mock  # noqa: F401 (the stand-in with its settings file)
+from mikage.tests.test_offline import Switch, _upload, client_of
 
 RING = [[139.6, 35.2], [139.8, 35.2], [139.8, 35.4], [139.6, 35.4], [139.6, 35.2]]
 AT = 1_797_000_000_000
@@ -157,3 +159,28 @@ def test_a_request_sent_back_keeps_its_reason(window, path, change):
     # 理由は承認の記録にだけ残る。台帳だけ変わって記録がないと、申請者にわけが伝わらない
     assert [(r["ACTION"], r["NOTE"]) for r in rows_of(env, store["approvals"]) if r["REQ_ID"] == row["REQ_ID"]] == [("差し戻し", "範囲が広い")]
     assert value["ok"], value
+
+
+@pytest.mark.parametrize("path, change", [("/approval/decide", {"decision": "差し戻し"}), ("/request_board/move", {"to": "returned"})])
+def test_a_request_sent_back_offline_keeps_its_reason(window, tmp_path, path, change):
+    """QGIS から開いたダッシュボードで、台帳につながらない間に差し戻す: 理由も依頼といっしょに待ち、送信で記録される。"""
+    inputs, env, config, _line = window
+    store = config["requestStores"][0]
+    team = next(r for r in rows_of(env, store["groups"]) if r["GROUP_NAME"] == "第1班")
+    env.client().apply_edits(store["groups"], updates=[{"attributes": {"OBJECTID": team["OBJECTID"], "COORDINATORS": env.user()}}])
+    row = next(r for r in rows_of(env, store["url"]) if r["REQUEST_GROUP"] == "第1班")
+    env.client().apply_edits(store["url"], updates=[{"attributes": {"OBJECTID": row["OBJECTID"], "STATUS": "申請中"}}])
+    # QGIS の通信（送信待ちつき）で、一覧を読んでから切れる
+    switch = Switch(env.client().transport)
+    work = OfflineWork(str(tmp_path / "offline.sqlite"))
+    env._client = client_of(work, switch)
+    assert press(inputs, "/approval/of", {"store": store["label"], "ids": [row["REQ_ID"]]})[0] == 200 and press(inputs, "/request_board/board", {})[0] == 200
+    body = {"store": store["label"], "ids": [row["REQ_ID"]], "note": "範囲が広い", **change}
+    switch.down = True
+    status, value = press(inputs, path, body)
+    assert status == 200 and value["ok"] and "保存不可" not in value["text"] and work.total() == 1, value
+    switch.down = False
+    work.probe(switch)
+    assert _upload(work, switch, requestStores=config["requestStores"]).sent == {"request": 1} and work.total() == 0
+    assert next(r for r in rows_of(env, store["url"]) if r["REQ_ID"] == row["REQ_ID"])["STATUS"] == "差し戻し"
+    assert [(r["ACTION"], r["NOTE"]) for r in rows_of(env, store["approvals"]) if r["REQ_ID"] == row["REQ_ID"]] == [("差し戻し", "範囲が広い")]
