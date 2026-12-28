@@ -766,7 +766,7 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
 
     def reload(self) -> None:
         """
-        Reads the records again from the store (and which are reported).
+        Reads the records again from the store (and which are reported, and who holds the image).
         Records not read yet (no image chosen, nothing has asked for them)
         are left until needed.
         """
@@ -774,6 +774,9 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
         if book is None or (not book.loaded and book.current is None):
             return
         self.read_records()
+        # Who holds the image too: the line under it stayed as read when the image was shown.
+        if book.current is not None:
+            self.assignment_bar.reload_image(book.current.id)
 
     def read_records(self, then: Optional[Callable[[], Any]] = None) -> None:
         """Reads the records, areas and classification (one read at a time per store); `then` once read."""

@@ -269,6 +269,21 @@ def test_an_assignment_not_moving_is_said_in_the_list(plugin):
     assert statuses == {"old.tif": "作業中（12 時間以上動きなし）", "new.tif": "作業中"}
 
 
+def test_read_again_says_who_took_the_image_since(plugin):
+    """「最新を取得」 on the image kept open: another who took it meanwhile is said (the line stayed as first read)."""
+    p, iface, dock, tmp_path = plugin
+    fake, work, _ = _setup(p, tmp_path)
+    bar = dock.assignment_bar
+    image = dock.book.current
+    dock.set_active(True)
+    assert wait_for(lambda: _own_row(work, image.id) is not None and bar._image_task is None and bar._task is None)
+    work.add({"IMAGE_ID": image.id, "IMAGE_NAME": image.name, "ASSIGNEE": "鈴木", "STATUS": "作業中",
+              "TAKEN_AT": int(time.time() * 1000)})
+    assert "鈴木" not in bar.label.text()
+    dock.manage_part.reload_button.click()
+    assert wait_for(lambda: "鈴木" in bar.label.text())
+
+
 def test_the_form_typed_comes_back_after_qgis_closed_half_way(plugin):
     p, iface, dock, tmp_path = plugin
     dock.set_active(True)
