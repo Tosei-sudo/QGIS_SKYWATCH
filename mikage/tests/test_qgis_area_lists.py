@@ -236,6 +236,7 @@ def test_the_window_makes_and_fills_a_list(plugin, monkeypatch):
     monkeypatch.setattr(window, "_form", lambda lst, _title: made.append(lst) or lst.__class__(**{**lst.__dict__, "name": "新しい港"}))
     window.new_list()
     assert wait_for(lambda: window.chosen() is not None and window.chosen().name == "新しい港" and not window._busy)
+    assert window.empty_items.shown_text() == "管理番号の登録なし（上の欄で追加）" and window.empty_lists.shown_text() == ""
     assert made[0].share == PERSONAL and made[0].owner == "田中"
     window.add_typed("長浦港")
     assert wait_for(lambda: window.chosen().ids == ("NA-000103",) and not window._busy)

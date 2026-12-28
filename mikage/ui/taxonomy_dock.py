@@ -49,6 +49,7 @@ from ..qgis_io.context import PluginContext
 from . import shortcuts
 from .class_choice import ask_class
 from .docks import PluginDock, plain_label, plain_tip
+from .empty_note import EmptyNote, quoted, why_empty
 from .list_views import MenuToolButton
 from .more_menu import MoreMenu
 from .org_widgets import OrgField
@@ -102,6 +103,8 @@ class ClassTree(QTreeWidget):
         self.setAcceptDrops(True)
         self.setDropIndicatorShown(True)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        #: Why it is empty, said in it.
+        self.empty = EmptyNote(self)
 
     def dropEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         source = self.currentItem()
@@ -366,7 +369,7 @@ class TaxonomyDock(PluginDock):
         self.body.addWidget(self.status)
 
         foot = QHBoxLayout()
-        self.note = QLabel()
+        self.note = plain_label(QLabel())
         self.note.setWordWrap(True)
         # The note gives way (wraps) before the buttons are squeezed.
         self.note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -1207,9 +1210,11 @@ class TaxonomyDock(PluginDock):
             self.tree.clear()
             if book is None:
                 self.note.setText(self.tr("保存先なし"))
+                self.tree.empty.say(self.tr("分類体系の保存先なし（「観測記録」で保存先を選択）"))
                 return
             if waiting:
                 self.note.setText(self.tr("観測記録を取得中…"))
+                self.tree.empty.say(why_empty(self.tr("分類体系"), read=False, loading=True))
                 return
             taxa = book.taxonomy()
             if self.selected and find(taxa, path_of(self.selected)) is None:
@@ -1219,6 +1224,9 @@ class TaxonomyDock(PluginDock):
                 self.member = None
             self.note.setText(self.tr("保存先: {s}・{n} 分類").format(s=book.taxonomy_store.label, n=len(taxa))
                               + (self.tr("（対象物と記録の数は取得した分だけ: 開いた画像とそのまわり）") if book.scoped else ""))
+            failure = book.classes_failure
+            if failure:
+                self.note.setText(self.tr("分類体系の取得に失敗: {why}。設定ファイルの分類を表示中（「その他 ▾」の「最新を取得」で再取得）").format(why=failure))
             flows = book.flows()
             records = book.living()
             q = self.query.text().strip().lower()
@@ -1302,10 +1310,8 @@ class TaxonomyDock(PluginDock):
                     item.setExpanded(bool(q) or kind not in self.folded)
 
             walk(None, [])
-            if not taxa or (q and not matches):
-                empty = QTreeWidgetItem([self.tr("該当なし") if q else self.tr("分類なし（「＋ 大分類」から）")])
-                empty.setFlags(Qt.ItemFlag.ItemIsEnabled)
-                self.tree.addTopLevelItem(empty)
+            self.tree.empty.say(why_empty(self.tr("分類") if taxa else self.tr("分類体系"), read=bool(taxa) or not failure, failure=failure, total=len(taxa),
+                                     narrowed=[quoted(self.query.text())], none=self.tr("分類の登録なし（「＋ 大分類」で追加）")))
             if current is not None:
                 self.tree.setCurrentItem(current)
         finally:

@@ -60,6 +60,7 @@ from .time_edit import ZoneTimeEdit
 from ..core import time_display
 from ..qgis_io.tasks import run_task
 from .docks import SENDING_ROW, PluginDock, ask_no, menu_text, name_cancel, plain_tip
+from .empty_note import EmptyNote, quoted, why_empty
 from .ports import Ports
 from .fit import fit_text
 from .link_menu import LinkChoice, link_menu, pop_up
@@ -259,6 +260,8 @@ class EventsDock(PluginDock):
         self.task = None
         self._then: list[Callable[[], None]] = []
         self._failed: list[Callable[[str], None]] = []
+        #: Why the last reading failed ("" once read), said in the empty list.
+        self.failure = ""
         self._tasks: list = []
         #: The images over the network asked for, read before they are opened.
         self._openings = Openings(context, self.say, self._choose_images)
@@ -301,6 +304,7 @@ class EventsDock(PluginDock):
         self.table.itemSelectionChanged.connect(self._event_chosen)
         self.table.cellDoubleClicked.connect(lambda _r, _c: self.edit())
         self.body.addWidget(self.table, 1)
+        self.empty = EmptyNote(self.table)
         # The columns shown, hidden and in order from the header's right-click menu, kept per user.
         self.table_columns = column_menus("events", self.table, self)
 
@@ -424,7 +428,7 @@ class EventsDock(PluginDock):
         return self.context.config.events
 
     def _config_changed(self) -> None:
-        self.events, self.links = None, []
+        self.events, self.links, self.failure = None, [], ""
         self.reference_rows = {}
         refs = self.context.config.reference_info
         self.tabs.setTabVisible(self.reference_tab, refs is not None and refs.links is not None)
@@ -532,6 +536,7 @@ class EventsDock(PluginDock):
                 self.reload(keep=again if isinstance(again, str) else chosen)
                 return
             events, self.links = result
+            self.failure = ""
             # Being saved from here: as typed until the layer answers.
             self.events = [self.sending.get(e.id, e) for e in events] + [e for i, e in self.sending.items() if i not in {x.id for x in events}]
             self.reference_rows = {}
@@ -549,13 +554,15 @@ class EventsDock(PluginDock):
             if s is not self.settings or self._again:
                 self.reload()
                 return
-            told, self._then, self._failed = self._failed, [], []
+            told, self._then, self._failed, self.failure = self._failed, [], [], message
+            self.empty.say(self._why_empty())
             self.say(self.tr("イベントの取得に失敗: {m}").format(m=message))
             self._update_buttons()
             for f in told:
                 f(message)
 
         self.task = True
+        self.empty.say(self._why_empty())
         self._start(self.tr("イベントの取得"), work, done, not_read)
 
     # ---- showing -------------------------------------------------------------------------------
@@ -584,10 +591,17 @@ class EventsDock(PluginDock):
                     if j >= 5:
                         item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
                     self.table.setItem(i, j, item)
+        self.empty.say(self._why_empty())
         self.table.blockSignals(False)
         if chosen is not None:
             self.choose(chosen.id)
         self._event_chosen()
+
+    def _why_empty(self) -> str:
+        status = self.tr("状態「{s}」").format(s=self.status_filter.currentText()) if self.status_filter.currentData() else ""
+        return why_empty(self.tr("イベント"), missing="" if self.settings is not None else self.tr("イベントは使用不可（管理者に連絡）"),
+                         read=self.events is not None, loading=self.task is not None, failure=self.failure, total=len(self.events or []),
+                         narrowed=(status, quoted(self.search.text())), none=self.tr("イベントの登録なし（「新規…」で作成）"))
 
     def _event_chosen(self) -> None:
         e = self.chosen()

@@ -119,7 +119,24 @@ def test_the_dock_lists_the_period_and_draws_points(plugin):
     assert dock.points.numberOfVertices() == 4
     dock.search.setText("新聞")
     assert [x.id for x in dock.shown] == ["REF-4", "REF-2"]
+    # None: why in the list (tsudo 2026-12-28), by the words, and by the period read.
+    dock.search.setText("ない題名")
+    assert dock.empty.shown_text() == "該当する参考情報なし（全 4 件）。絞り込み中: 「ない題名」"
+    kept, dock.infos = dock.infos, []
     dock.search.setText("")
+    assert dock.empty.shown_text() == "参考情報の登録なし（「新規…」で登録）"
+    dock.period.blockSignals(True)
+    dock.period.setCurrentIndex(0)
+    dock.render()
+    assert dock.empty.shown_text() == "期間「7 日」の参考情報なし（期間を広げると古いものも表示）"
+    dock.set_focus(("画像 IMG1", []))
+    assert dock.empty.shown_text() == "画像 IMG1: なし（「すべてに戻す」で期間の一覧）"
+    dock.set_focus(None)
+    dock.period.setCurrentIndex(dock.period.findData(None))
+    dock.period.blockSignals(False)
+    dock.infos = kept
+    dock.render()
+    assert dock.empty.shown_text() == ""
     # 「地図の範囲だけ」: the map over the image.
     iface.canvas.setExtent(iface.canvas.extent().__class__(139.6, 35.5, 139.8, 35.7))
     dock.in_view.setChecked(True)

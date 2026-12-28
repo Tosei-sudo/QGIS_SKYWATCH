@@ -29,6 +29,7 @@ from qgis.PyQt.QtWidgets import (
 from . import theme
 from ..core.named_areas import AreaCategory, category_counts, category_order_changes, category_tree, check_category, descendants, uses_text
 from .docks import ask_no, plain_label, plain_tip
+from .empty_note import EmptyNote, why_empty
 from .fit import fit_text
 
 COLUMNS = ("名前", "ID", "英語名", "地域", "状態", "メモ")
@@ -154,6 +155,7 @@ class AreaCategoryDialog(QDialog):
         self.tree.itemSelectionChanged.connect(self._update_buttons)
         self.tree.itemDoubleClicked.connect(lambda _i, _c: self.edit())
         layout.addWidget(self.tree, 1)
+        self.empty = EmptyNote(self.tree)
         row = QHBoxLayout()
         self.add_button = QPushButton(self.tr("新規…"))
         self.add_button.setToolTip(self.tr("カテゴリーを作成（選んでいるカテゴリーの下に）"))
@@ -226,6 +228,11 @@ class AreaCategoryDialog(QDialog):
             cats = self.book.categories
             text = self.tr("カテゴリー {n} 件（有効 {m} 件）").format(n=len(cats), m=sum(1 for c in cats if c.active))
         self.status.setText("。".join(t for t in (self.note, text) if t))
+        lst = self.book.list
+        self.empty.say(why_empty(self.tr("カテゴリー"), missing=self.tr("カテゴリーの表が未設定（管理者に連絡）") if s is None or s.categories is None else "",
+                                 read=lst is not None and not lst.category_failure and not self.book.loading, loading=self.book.loading,
+                                 failure=lst.category_failure if lst is not None else self.book.failure,
+                                 none=self.tr("カテゴリーの登録なし（「新規…」で作成）")))
         self.note = ""
         self._update_buttons()
 

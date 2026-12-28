@@ -9,6 +9,7 @@ import calendar
 import json
 import sys
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -25,7 +26,7 @@ from qgis.PyQt.QtCore import QDateTime, QItemSelectionModel, QPoint, Qt  # noqa:
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication, QDockWidget, QFormLayout, QFrame, QLabel, QPushButton, QToolButton  # noqa: E402
 
-from mikage.core.esri import EsriClient  # noqa: E402
+from mikage.core.esri import EsriClient, EsriError  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
 from mikage.core.obs.taxonomy import Taxon  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
@@ -2323,6 +2324,46 @@ def test_an_esri_store_is_not_asked_until_an_image_is_chosen(bare):
     assert wait_for(lambda: dock.book.loaded) and wait_for(lambda: taxonomy.tree.topLevelItemCount() > 0)
     # (A shared store: the counts are of the records read, around the images opened.)
     assert taxonomy.note.text().startswith("保存先: ") and taxonomy.note.text().endswith("分類（対象物と記録の数は取得した分だけ: 開いた画像とそのまわり）")
+
+
+@pytest.mark.parametrize("configured", [["船舶"], []])
+def test_the_classification_that_cannot_be_read_says_why(bare, configured):
+    """The configured classes shown for the store's without a word, or an empty tree 「分類なし」 (tsudo 2026-12-28, 一覧の中に理由を出す)."""
+    p, _iface, dock, tmp_path = bare
+    fake = FakeEsri()
+    fake.add_layer(URL, FakeLayer({n: TYPES.get(n, "esriFieldTypeString") for n in FIELDS}))
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"observationStores": [{"label": "共有", "url": URL}]}), encoding="utf-8")
+    settings.set_config_source(str(config))
+    p.context.esri = lambda: EsriClient(fake)
+    p.context.reload()
+    book = dock.book
+    book.vocabulary = replace(book.vocabulary, taxonomy=[t for t in book.vocabulary.taxonomy if t.path[0] in configured])
+    book._taxonomy = list(book.vocabulary.taxonomy)
+    down = [True]
+    load = book.taxonomy_store.load
+
+    def reading():
+        if down[0]:
+            raise EsriError("停止中")
+        return load()
+
+    book.taxonomy_store.load = reading
+    taxonomy = p.docks["SatObsTaxonomy"]
+    dock.edit_taxonomy(None)
+    assert taxonomy.tree.empty.shown_text() == "分類体系を取得中…"
+    assert wait_for(lambda: dock.book.loaded and not dock._running and not dock._queue)
+    assert taxonomy.note.text().startswith("分類体系の取得に失敗: 停止中") and "設定ファイルの分類を表示中" in taxonomy.note.text()
+    assert (taxonomy.tree.topLevelItemCount() > 0) == bool(configured)
+    assert taxonomy.tree.empty.shown_text() == ("" if configured else "分類体系の取得に失敗: 停止中（「最新を取得」で再取得）")
+    # 「最新を取得」, the server back.
+    down[0] = False
+    taxonomy.reload_button.click()
+    assert wait_for(lambda: taxonomy.note.text().startswith("保存先: "))
+    taxonomy.query.setText("ない分類")
+    assert taxonomy.tree.topLevelItemCount() == 0
+    assert taxonomy.tree.empty.shown_text() == ("該当する分類なし（全 %d 件）。絞り込み中: 「ない分類」" % len(book.taxonomy()) if configured else
+                                           "分類の登録なし（「＋ 大分類」で追加）")
 
 
 def test_the_export_of_a_shared_store_reads_again_when_opened_again(bare):

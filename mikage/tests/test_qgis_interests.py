@@ -138,6 +138,11 @@ def test_the_dock_adds_edits_and_deletes_my_items(interests):
     assert wait_for(lambda: dock.table.rowCount() == 2)
     assert [dock.table.item(r, 0).text() for r in range(2)] == ["房総の沖", "横須賀の岸壁"]
     assert "tsudo さん" in dock.note.text() and dock.buttons["point"].isEnabled() and dock.buttons["area"].isEnabled()
+    # None found: why in the list (tsudo 2026-12-28).
+    dock.search.setText("ない名前")
+    assert dock.empty.shown_text() == "該当する関心地域なし（全 2 件）。絞り込み中: 「ない名前」"
+    dock.search.clear()
+    assert dock.empty.shown_text() == ""
     # 地点を追加: a click, then a name, then 保存.
     dock.buttons["point"].setChecked(True)
     assert iface.canvas.mapTool() is dock.point_tool and "地図をクリック" in dock.status.text()
@@ -288,6 +293,7 @@ def test_without_the_settings_or_a_user_name(plugin, monkeypatch):  # noqa: F811
     dock = p.api.interests
     dock.show()
     assert "interests" in dock.note.text() and not dock.buttons["point"].isEnabled()
+    assert dock.empty.shown_text() == "関心地域は使用不可（管理者に連絡）"
     # No interests: the cards as before (no section).
     assert [heading for heading, _lines in sections(p, "A")] == ["施設（2 件）"]
 

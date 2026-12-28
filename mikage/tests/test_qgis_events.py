@@ -12,7 +12,7 @@ APP = start_app()
 from qgis.core import QgsProject, QgsRectangle, QgsSettings  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication, QMenu  # noqa: E402
 
-from mikage.core.esri import EsriClient, EsriError  # noqa: E402
+from mikage.core.esri import EsriClient, EsriError, UnreachableError  # noqa: E402
 from mikage.core.events import CLOSED, TYPES, LinkItem, new_event  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
@@ -266,6 +266,34 @@ def test_a_new_event_before_anything_is_on_the_map_has_no_area(plugin):
     assert len(form.rings) == 1 and form.area_text.text().startswith("あり") and not form.problem.text()
 
 
+def test_the_empty_list_says_why(plugin, monkeypatch):
+    """In the list itself (tsudo 2026-12-28, 一覧の中に理由を出す): not read, none, and none of the state chosen."""
+    p, _iface, _events, _links, _tmp = plugin
+    dock = p.api.events
+    import mikage.ui.events_dock as module
+
+    def out_of_reach(*_a, **_k):
+        raise UnreachableError(code="E107")
+
+    real = module.load_events
+    monkeypatch.setattr(module, "load_events", out_of_reach)
+    dock.show()
+    if dock.task is None:
+        dock.reload()
+    assert dock.empty.shown_text() == "イベントを取得中…"
+    assert wait_for(lambda: dock.task is None)
+    assert dock.empty.shown_text() == "イベントの取得に失敗: オフライン中で控えなし［E107］（接続の回復後に「最新を取得」）"
+    monkeypatch.setattr(module, "load_events", real)
+    dock.reload()
+    assert wait_for(lambda: dock.events == [] and dock.task is None)
+    assert dock.empty.shown_text() == "イベントの登録なし（「新規…」で作成）"
+    saved(dock, new_event("地震"))
+    assert dock.empty.shown_text() == ""
+    dock.status_filter.setCurrentIndex(1)
+    dock.search.setText("水害")
+    assert dock.empty.shown_text() == "該当するイベントなし（全 1 件）。絞り込み中: 状態「終了」・「水害」"
+
+
 def test_without_settings_the_dock_says_so(tmp_path):
     QgsSettings().remove("mikage")
     qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
@@ -278,6 +306,7 @@ def test_without_settings_the_dock_says_so(tmp_path):
         dock = p.api.events
         dock.show()
         assert "events" in dock.note.text() and not dock.buttons["new"].isEnabled()
+        assert dock.empty.shown_text() == "イベントは使用不可（管理者に連絡）"
         assert not p.api.image_catalog.image_actions["event"].isVisible()
     finally:
         p.unload()

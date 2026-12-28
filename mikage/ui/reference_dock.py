@@ -50,6 +50,7 @@ from ..qgis_io.geometry import centre_map, clicked_place, fit_map, map_point, no
 from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
 from .docks import SENDING_ROW, PluginDock, ask_no, menu_text, name_cancel, plain_label, plain_tip
+from .empty_note import EmptyNote, quoted, why_empty
 from .fit import fit_text
 from .flow_layout import FlowLayout
 from .level_fields import LevelFields
@@ -434,6 +435,7 @@ class ReferencePickDialog(QDialog):
         self.table.itemSelectionChanged.connect(self._update)
         self.table.cellDoubleClicked.connect(lambda _r, _c: self.accept())
         layout.addWidget(self.table, 1)
+        self.empty = EmptyNote(self.table)
         self.status = plain_label(QLabel())
         layout.addWidget(self.status)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -461,6 +463,7 @@ class ReferencePickDialog(QDialog):
                     if j == 1 and x.summary:
                         item.setToolTip(plain_tip(x.summary))
                     self.table.setItem(i, j, item)
+        self.empty.say(self.dock.why_no_infos([quoted(text)]))
         if self.dock.infos is None:
             self.status.setText(self.tr("参考情報を取得中…"))
         else:
@@ -502,6 +505,8 @@ class ReferenceDock(PluginDock):
         self._tasks: list = []
         self._then: list[Callable[[], None]] = []
         self._again = False
+        #: Why the last reading failed ("" once read), said in the empty list.
+        self.failure = ""
         self._form: Optional[ReferenceForm] = None
         self._import_dialog = None
         #: Infos saved and not answered yet (送信中: listed as typed, kept over a read), by id.
@@ -556,6 +561,7 @@ class ReferenceDock(PluginDock):
         self.table.itemSelectionChanged.connect(self._chosen_changed)
         self.table.cellDoubleClicked.connect(lambda _r, _c: self.edit())
         self.body.addWidget(self.table, 1)
+        self.empty = EmptyNote(self.table)
         self.table_columns = column_menus("references", self.table, self)
 
         self.buttons: dict[str, QPushButton] = {}
@@ -631,7 +637,7 @@ class ReferenceDock(PluginDock):
         return self._keeps_category
 
     def _config_changed(self) -> None:
-        self.infos, self.link_cache, self.focus = None, {}, None
+        self.infos, self.link_cache, self.focus, self.failure = None, {}, None, ""
         s = self.settings
         self.note.setText("" if s else self.tr("参考情報は使用不可（管理者に連絡: referenceInfo）［E703］"))
         self.note.setVisible(s is None)
@@ -760,7 +766,7 @@ class ReferenceDock(PluginDock):
                 return
             # Being saved from here: as typed until the layer answers.
             self.infos = [self.sending.get(x.id, x) for x in infos] + [x for i, x in self.sending.items() if i not in {y.id for y in infos}]
-            self.link_cache = {}
+            self.link_cache, self.failure = {}, ""
             if self.focus is not None:
                 # The infos listed on their own, as saved now.
                 by_id = {x.id: x for x in infos}
@@ -778,11 +784,13 @@ class ReferenceDock(PluginDock):
             if s is not self.settings or self._again:
                 self.reload()
                 return
-            self._then = []
+            self._then, self.failure = [], message
+            self.empty.say(self._why_empty())
             self.say(self.tr("参考情報の取得に失敗: {m}").format(m=message))
             self._update_buttons()
 
         self.task = True
+        self.empty.say(self._why_empty())
         self._start(self.tr("参考情報の取得"), work, done, failed)
 
     def _read_links(self, info_id: str) -> None:
@@ -839,10 +847,26 @@ class ReferenceDock(PluginDock):
                     if late:
                         item.setBackground(QBrush(QColor(SENDING_ROW)))
                     self.table.setItem(i, j, item)
+        self.empty.say(self._why_empty())
         self.table.blockSignals(False)
         if chosen is not None:
             self.choose(chosen.id)
         self._chosen_changed()
+
+    def why_no_infos(self, narrowed) -> str:
+        """Why none of the period's infos is listed (here, and in 「参考情報に紐付け…」)."""
+        none = (self.tr("参考情報の登録なし（「新規…」で登録）") if self.period_days() is None else
+                self.tr("期間「{p}」の参考情報なし（期間を広げると古いものも表示）").format(p=self.period_text()))
+        return why_empty(self.tr("参考情報"), missing="" if self.settings is not None else self.tr("参考情報は使用不可（管理者に連絡）"),
+                         read=self.infos is not None, loading=self.task is not None, failure=self.failure, total=len(self.infos or []),
+                         narrowed=narrowed, none=none)
+
+    def _why_empty(self) -> str:
+        narrowed = [quoted(self.search.text()), self.tr("地図の範囲のみ") if self.in_view.isChecked() else ""]
+        if self.focus is None:
+            return self.why_no_infos(narrowed)
+        what, infos = self.focus
+        return why_empty(self.tr("参考情報"), total=len(infos), narrowed=narrowed, none=self.tr("{w}: なし（「すべてに戻す」で期間の一覧）").format(w=what))
 
     def _chosen_changed(self) -> None:
         x = self.chosen()
