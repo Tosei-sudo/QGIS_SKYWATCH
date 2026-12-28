@@ -10,6 +10,7 @@ are read from Esri in a task when saving; the file goes where asked.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 from typing import Callable, Optional
 
@@ -493,13 +494,16 @@ class ExportDialog(QDialog):
                 box = (min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points))
         return RecordQuery(basis=flt.basis, start=flt.start, end=flt.end, box=box, living=not flt.deleted)
 
-    def records(self) -> tuple[list, str]:
+    def records(self, review: Optional[str] = None) -> tuple[list, str]:
+        """The records that meet the form's conditions (`review`: with this 確認の状態 instead of the form's), or why none can be told."""
         book = self.dock.book
         if book is None:
             return [], self.tr("観測記録の保存先なし")
         flt, why = self.options()
         if flt is None:
             return [], why
+        if review is not None:
+            flt = replace(flt, review=review)
         if book.scoped:
             query = self.query_of(flt)
             if query.everything():
@@ -557,7 +561,13 @@ class ExportDialog(QDialog):
 
     def count(self) -> int:
         rows, why = self.records()
-        self.count_label.setText(why or self.tr("該当する記録 {n} 件").format(n=len(rows)))
+        text = why or self.tr("該当する記録 {n} 件").format(n=len(rows))
+        if not why and not self.review_select.isHidden() and self.review_select.currentData() != "all":
+            # An image being worked on has 作業中 records only: 「0 件」 alone looked as if they were lost.
+            left = len(self.records(review="all")[0]) - len(rows)
+            if left:
+                text += self.tr("（ほかに、確認の状態で除いた記録 {n} 件）").format(n=left)
+        self.count_label.setText(text)
         self.save_button.setEnabled(bool(rows))
         assist = self.dock.context.text_assist
         self.search_label.setVisible(assist.has("searchWords"))
