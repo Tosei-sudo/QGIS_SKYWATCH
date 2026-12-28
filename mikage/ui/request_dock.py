@@ -720,8 +720,8 @@ class RequestDock(PluginDock):
             menu = QMenu(self)
             menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             for a in areas[:15]:
-                label = menu_text(a.name) + (f"（{menu_text(a.kind)}）" if a.kind else "") + ("" if a.is_interest else self.tr("・地名"))
-                action = menu.addAction(label)
+                label = a.name + (f"（{a.kind}）" if a.kind else "") + ("" if a.is_interest else self.tr("・地名"))
+                action = menu.addAction(menu_text(label))
                 action.triggered.connect(lambda _on=False, a=a: self.requests_from_areas([a]))
             self.area_menu = menu
             menu.popup(QCursor.pos())
