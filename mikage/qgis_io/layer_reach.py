@@ -13,11 +13,11 @@ does not limit it: `arcgismapserver` has QGIS ignore it.
 
 QGIS draws a layer in the map's own CRS over the view and nothing else. So while a drawing is prepared (the layers'
 renderers are made, each with a copy of its layer's pipe, in the main thread as it starts) such a layer is said to be in
-the map's CRS, with a projector of MIKAGE's in its pipe that carries the pixels over from the layer's real one
-(`ShownProjector`); right after, the layer is as it was. Only a layer that would be drawn over more than TOO_MUCH times the
-view is drawn so. A canvas gives no signal before it prepares a drawing; the timer it does so by is watched instead
-(`LayerReach`). The map services whose requests a drawing called off may leave without an answer are given their
-projector (calm_cancel.CalmProjector) in the same moment.
+the map's CRS and to reach over the view, with a projector of MIKAGE's in its pipe that carries the pixels over from the
+layer's real one (`ShownProjector`); right after, the layer is as it was. Only a layer that would be drawn over more than
+TOO_MUCH times the view is drawn so. A canvas gives no signal before it prepares a drawing; the timer it does so by is
+watched instead (`LayerReach`). The map services whose requests a drawing called off may leave without an answer are given
+their projector (calm_cancel.CalmProjector) in the same moment.
 """
 from __future__ import annotations
 
@@ -253,8 +253,12 @@ def _tell(error: Exception) -> None:
         QgsMessageLog.logMessage(f"見えている範囲だけの描画: {error!r}", LOG_TAG, Qgis.MessageLevel.Warning, notifyUser=False)
 
 
-def _say(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, projector: QgsRasterProjector) -> bool:
-    """The layer said to be in `crs`, with `projector` in its pipe: for the drawing alone, nobody told."""
+def _say(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, projector: QgsRasterProjector, extent: QgsRectangle,
+         back: bool = False) -> bool:
+    """
+    The layer said to be in `crs` and to reach over `extent`, with `projector` in its pipe: for the drawing alone, nobody
+    told. `back`: in its own again.
+    """
     before = layer.pipe().projector()
     if before is not None:
         projector.setPrecision(before.precision())
@@ -264,7 +268,13 @@ def _say(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, projector: Qg
         return True
     blocked = layer.blockSignals(True)
     try:
+        # (As an extent is set, QGIS carries it to WGS 84 by the layer's CRS, and logs an error when it cannot: a wide
+        # view by the map's CRS. So it is set while the layer is in its own.)
+        if not back:
+            layer.setExtent(extent)
         layer.setCrs(crs, False)
+        if back:
+            layer.setExtent(extent)
     finally:
         layer.blockSignals(blocked)
     return True
@@ -273,17 +283,21 @@ def _say(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, projector: Qg
 def prepare(settings: QgsMapSettings) -> list:
     """
     The layers QGIS would draw far beyond the view made to be drawn over the view alone, and those of calm_cancel.py asked
-    for in its way: [(layer, its own CRS)].
+    for in its way: [(layer, its own CRS, its own extent)].
     """
     changed: list = []
     try:
         crs = settings.destinationCrs()
         if not settings.hasValidSettings() or not crs.isValid():
             return changed
+        # A WMS・WMTS・XYZ layer is drawn where it reaches: said in the map's CRS too, or a layer in degrees is nowhere on
+        # a map in metres and nothing is asked for (a layer beyond the view is not said so: `times`).
+        shown = QgsRectangle(settings.visibleExtent())
+        shown.scale(2)
         for layer in settings.layers():
             if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.providerType() not in PROVIDERS:
                 continue
-            own, calm = QgsCoordinateReferenceSystem(layer.crs()), may_be_lost(layer)
+            own, reach, calm = QgsCoordinateReferenceSystem(layer.crs()), QgsRectangle(layer.extent()), may_be_lost(layer)
             if own.isValid() and own != crs and times(settings, layer) > TOO_MUCH:
                 projector, said = ShownProjector(own, crs, settings.transformContext(), calm), crs
             elif calm:
@@ -291,8 +305,8 @@ def prepare(settings: QgsMapSettings) -> list:
             else:
                 continue
             keep(projector)
-            if _say(layer, said, projector):
-                changed.append((layer, own))
+            if _say(layer, said, projector, shown):
+                changed.append((layer, own, reach))
     except Exception as error:  # noqa: BLE001 (drawn as QGIS does)
         _tell(error)
     return changed
@@ -301,9 +315,9 @@ def prepare(settings: QgsMapSettings) -> list:
 def put_back(changed: list) -> None:
     """The layers as they were (prepare)."""
     while changed:
-        layer, own = changed.pop()
+        layer, own, reach = changed.pop()
         if not sip.isdeleted(layer):
-            _say(layer, own, QgsRasterProjector())
+            _say(layer, own, QgsRasterProjector(), reach, back=True)
 
 
 @contextmanager
