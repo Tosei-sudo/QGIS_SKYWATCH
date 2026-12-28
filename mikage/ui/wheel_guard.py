@@ -8,15 +8,17 @@ changed whatever passed under the pointer on the way: the colour scale
 coloured the image, a slider moved. `guard_wheel(widget)` has the combo
 boxes, spin boxes and sliders in `widget` take the wheel only once they
 have the focus (clicked, or reached with Tab); before that the wheel goes
-on to the scroll area around them, which scrolls.
+on to the scroll area around them, which scrolls. Every dock does it when
+shown (PluginDock.showEvent; the colour scale and the record form first, the
+others since 2026-12-28: scrolling past 雲量マップ changed its colours, 撮像計画
+ファイル出力 its filter), and the forms in a `fit.VerticalScroll`.
 
 Tabs never take the wheel (tsudo, 2026-12-05: 「観測記録の、基本と詳細の
 タブのところでホイール回すとよくわかんない画面に飛ばされる」). Qt turns
 to the next tab with the wheel, and Qt 5 (QGIS 3) also onto a hidden one
 (the record form's 「可動部」 while the class has no parts): its page came
 up with no tab lit. `guard_tabs(widget)` sends the wheel over the tabs in
-`widget` on to the scroll area too; every dock does it when shown
-(PluginDock.showEvent). Tabs are still switched by a click or the keys.
+`widget` on to the scroll area too (`guard_wheel` does it as well). Tabs are still switched by a click or the keys.
 """
 from __future__ import annotations
 

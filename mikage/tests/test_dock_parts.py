@@ -138,7 +138,7 @@ def test_every_name_asked_is_one_its_part_has():
 
     owners = obs_dock_names.owners()
     has = {part: {n for n, p in owners.items() if p == part} | set(dir(QObject)) | {"dock"} for part in set(owners.values())}
-    has["dock"] = {n for n, _ in inspect.getmembers(ObservationDock)} | set(obs_dock_names.stored_on_dock()) | {"body", "context", "open_settings", "scroll", "tab_guard"}
+    has["dock"] = {n for n, _ in inspect.getmembers(ObservationDock)} | set(obs_dock_names.stored_on_dock()) | {"body", "context", "open_settings", "scroll", "tab_guard", "date_keys"}
     made = obs_dock_names.made()
     wrong, checked = [], 0
     for path, node in _parts_of_the_dock():
