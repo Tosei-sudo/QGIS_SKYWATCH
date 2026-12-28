@@ -729,12 +729,44 @@ def _answer(results: list, what: str) -> dict:
     return r
 
 
-def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, token: Optional[str] = None) -> RequestGroup:
+def _names_merged(mine: tuple, was: tuple, now: tuple) -> tuple:
+    """The names as they are now, with those added in the form added and those taken off in it taken off."""
+    gone = [n for n in was if not any(same(n, x) for x in mine)]
+    kept = tuple(n for n in now if not any(same(n, x) for x in gone))
+    return kept + tuple(n for n in mine if not any(same(n, x) for x in (*was, *kept)))
+
+
+def merged(g: RequestGroup, was: RequestGroup, now: RequestGroup) -> RequestGroup:
+    """
+    A group edited from `was` (as the form was filled) put on the group as it is `now` in the table: what was not
+    changed in the form is as someone else left it since, the people one by one (ありえない操作の検証, 2026-12-28: two
+    まとめ役 each adding a person at the same time lost the first one's).
+    """
+    out = {}
+    for name in ("name", "users", "order", "active", "note", "parent", "portal_group", "coordinator_group", "coordinators",
+                 "double_check", "join_rules"):
+        mine, before, there = getattr(g, name), getattr(was, name), getattr(now, name)
+        if mine == before:
+            out[name] = there
+        elif name in ("users", "coordinators"):
+            out[name] = _names_merged(mine, before, there)
+        else:
+            out[name] = mine
+    if out["coordinator_group"]:
+        # A portal's group instead of the people.
+        out["coordinators"] = ()
+    return replace(g, **out)
+
+
+def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, token: Optional[str] = None,
+               original: Optional[RequestGroup] = None) -> RequestGroup:
     """
     Adds the group (no rows yet) or saves it over its first row, the other
     rows of its name deleted (their people are in it). The table is read
     first, so that a name someone else has just given (or a group deleted
-    on another PC) is told, not saved twice. The group as saved.
+    on another PC) is told, not saved twice. With `original` (the group as
+    the form was filled) what someone else changed since stays (`merged`).
+    The group as saved.
     """
     info = _table(client, url, fields, token)
     oid = info.object_id_field
@@ -743,6 +775,9 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
     there = {i for x in now for i in x.object_ids}
     if g.object_ids and not set(g.object_ids) & there:
         raise EsriError(code="E302", detail=f"チーム「{g.name}」")
+    there_now = next((x for x in now if _is(x, g)), None)
+    if original is not None and there_now is not None:
+        g = merged(g, original, there_now)
     g = replace(g, name=g.name.strip(), note=g.note.strip(), parent=g.parent.strip(), portal_group=g.portal_group.strip(),
                 coordinator_group=g.coordinator_group.strip())
     missing = [fields.get(role) or role for role, value in (("parent", g.parent), ("portalGroup", g.portal_group),

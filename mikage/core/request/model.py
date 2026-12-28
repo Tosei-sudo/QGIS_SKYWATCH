@@ -237,6 +237,17 @@ class ImagingRequest:
         return hours * 3600000
 
 
+#: The texts typed in a request and the letters the ledger keeps of each (store.attributes_of).
+TEXT_MAX = {"name": ("名前", 250), "management_no": ("管理番号", 250), "identification_no": ("識別番号", 250),
+            "requester": ("依頼者", 250), "note": ("メモ", 1000)}
+
+
+def too_long_texts(req: ImagingRequest) -> list[str]:
+    """What to say of the texts longer than the ledger keeps (said before saving, never cut without a word)."""
+    return [f"{label}は {most} 文字以内で入力（今は {len(getattr(req, name))} 文字）" for name, (label, most) in TEXT_MAX.items()
+            if len(getattr(req, name)) > most]
+
+
 def in_window(req: ImagingRequest, ms: float) -> bool:
     """Whether a moment falls in a request's window (its 時刻, ends included); always for a request without one."""
     w = req.window

@@ -53,7 +53,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from ..esri import EsriClient, EsriError, fit_value
+from ..esri import EsriClient, EsriError, changed_only, fit_value, too_long
 from .. import time_display
 from ..util import is_number, js_string, ms_of
 from .names import plain
@@ -621,8 +621,16 @@ def takes_systems(info, source) -> bool:
     return bool(name) and name in info.field_types
 
 
-def save_outage(client: EsriClient, source, o: Outage, token: Optional[str] = None) -> Outage:
-    """Adds the outage (no object id yet) or updates it; the outage as saved (with its object id)."""
+#: What the form calls the texts typed: one longer than its column is said, not cut.
+TEXTS = {"reason": "理由", "other": "その他の影響", "note": "メモ"}
+
+
+def save_outage(client: EsriClient, source, o: Outage, token: Optional[str] = None, original: Optional[Outage] = None) -> Outage:
+    """
+    Adds the outage (no object id yet) or updates it; the outage as saved (with its object id). With `original` (as it
+    was read into the form) only what differs from it is written: the recovery someone else entered meanwhile stays
+    (ありえない操作の検証, 2026-12-28: a memo saved from a list read before made a recovered satellite stopped again).
+    """
     problems = check_outage(o)
     if problems:
         raise ValueError("、".join(problems))
@@ -631,6 +639,10 @@ def save_outage(client: EsriClient, source, o: Outage, token: Optional[str] = No
     if o.for_system and not takes_systems(info, source):
         raise EsriError(f"衛星の障害情報の表にシステムの項目なし（管理者に連絡: {source.fields.get('system') or 'SYSTEM_NAME'}）",
                         code="E704")
+    long = too_long({source.fields[r]: (label, getattr(o, r)) for r, label in TEXTS.items() if source.fields.get(r) in info.field_types},
+                    info.field_lengths)
+    if long:
+        raise ValueError(long)
     attributes = attributes_of(o, source.fields, info.field_types, info.field_lengths)
     from .. import edit_stamp
 
@@ -645,8 +657,12 @@ def save_outage(client: EsriClient, source, o: Outage, token: Optional[str] = No
             raise EsriError(code="E305", detail="追加: " + ((r.get("error") or {}).get("description") or ""))
         return dataclasses.replace(o, object_id=int(r["objectId"]) if is_number(r.get("objectId")) else None,
                                    updated_at=float(edit_stamp.now_ms()))
-    attributes[info.object_id_field] = o.object_id
-    result = client.apply_edits(source.url, updates=[{"attributes": attributes}], token=token)
+    row = {"attributes": {**attributes, info.object_id_field: o.object_id}}
+    if original is not None:
+        row = changed_only(row, {"attributes": attributes_of(original, source.fields, info.field_types, info.field_lengths)}, info.object_id_field)
+        if not row:
+            return o
+    result = client.apply_edits(source.url, updates=[row], token=token)
     r = (result.update_results or [{}])[0]
     if not r.get("success"):
         raise EsriError(code="E305", detail="更新: " + ((r.get("error") or {}).get("description") or "" or "別の PC で削除済みか"))

@@ -202,7 +202,10 @@ def _save(ask: Ask, body: Any) -> dict:
     o = outage_of(v, before, ask.now)
     if before is None:
         o = dataclasses.replace(o, id=ask.made(lambda: o.id))
-    saved = save_outage(ask.client(), _source(ask), o, None)
+    try:
+        saved = save_outage(ask.client(), _source(ask), o, None, before)
+    except ValueError as error:  # a text longer than its column
+        raise OutageInputError(str(error)) from error
     _written(ask)
     said = f"「{saved.target}」の障害を{'更新' if before else '登録'}"
     return {"said": said, "outage": value_of(saved, ask.now), "wrote": wrote(_source(ask))}
@@ -217,7 +220,7 @@ def _recover(ask: Ask, body: Any) -> dict:
     problems, done = [], 0
     for o in chosen:
         try:
-            save_outage(ask.client(), _source(ask), dataclasses.replace(o, recovered=now), None)
+            save_outage(ask.client(), _source(ask), dataclasses.replace(o, recovered=now), None, o)
             done += 1
         except Exception as error:  # noqa: BLE001 (each on its own; told)
             problems.append(f"{o.target}: {error}")

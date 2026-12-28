@@ -112,6 +112,35 @@ def test_entered_held_back_and_recovered(plugin, monkeypatch):
     QApplication.processEvents()
 
 
+def test_not_saved_the_form_comes_back_as_typed_and_another_persons_recovery_stays(plugin):
+    """2026-12-28 (ありえない操作の検証): a refusal lost what was typed; a memo took back someone else's 「復旧」."""
+    p, fake, _tmp_path = _with_outages(plugin)
+    dialog = _open(p)
+    form = dialog.add()
+    form.satellite.setCurrentText("OPT 1")
+    form.reason.setText("姿勢制御の不具合")
+    form.note.setPlainText("朝に確認")
+    real = fake.answer
+    fake.answer = lambda url, asked: {"error": {"code": 500, "message": "止まっている"}} if url.endswith("applyEdits") else real(url, asked)
+    form._accept()
+    assert wait_for(lambda: dialog.task is None and dialog.form_shown is not form)
+    again = dialog.form_shown
+    assert again.isVisible() and again.problem.text().startswith("保存に失敗")
+    assert (again.satellite.currentText(), again.reason.text(), again.note.toPlainText()) == ("OPT 1", "姿勢制御の不具合", "朝に確認")
+    fake.answer = real
+    again._accept()
+    assert wait_for(lambda: dialog.task is None and dialog.model.rowCount() == 1), dialog.status.text()
+    [row] = [r["attributes"] for r in fake.layers[OUTAGES].rows]
+    # The form is open while someone else enters the recovery.
+    dialog.table.selectRow(0)
+    form = dialog.edit()
+    row["RECOVERED_AT"] = row["START_TIME"] + 3_600_000
+    form.note.setPlainText("連絡済み")
+    form._accept()
+    assert wait_for(lambda: dialog.task is None and row["NOTE"] == "連絡済み"), dialog.status.text()
+    assert row["RECOVERED_AT"] == row["START_TIME"] + 3_600_000
+
+
 def test_those_who_ask_only_look(plugin):
     p, fake, _tmp_path = _with_outages(plugin)
     fake.layers[OUTAGES].add({"OUTAGE_ID": "OUT-1", "SAT_NAME": "OPT 1", "START_TIME": int(T), "NO_ASC_LEFT": 1,

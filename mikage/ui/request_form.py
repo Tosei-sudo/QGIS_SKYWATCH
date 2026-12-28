@@ -50,6 +50,7 @@ from ..core.request.api import (
 from ..core.request.api import (
     ACHIEVES, BY_CLOCK, CATEGORIES, REQUEST_KINDS as KINDS, LOOK_SIDES, ORBIT_DIRS, PRIORITY_LEVELS, TIMES_OF_DAY,
     ImagingRequest, clock_minutes, bbox_of, day_bounds, jst_day, level_of, priority_text, repeat_of, repeat_text, shape_text, square_rings,
+    too_long_texts,
 )
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import drawn_box, place_of, shape_of, shape_rings, to_wgs84
@@ -1215,6 +1216,7 @@ class RequestForm(QDialog):
             out.append(self.tr("名前なし"))
         if not r.rings and self.batch is None:
             out.append(self.tr("範囲なし"))
+        out += too_long_texts(r)
         if r.end < r.start:
             out.append(self.tr("期間の終わりが始まりより前"))
         if r.category == "定点" and repeat_of(r.repeat).kind == "毎日" and self.repeat_kind.currentText() == "曜日":

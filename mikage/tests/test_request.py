@@ -817,3 +817,20 @@ def test_deletes_are_checked():
     assert "権限なし" in said.value.detail
     assert delete_request(client, store, None, r) == 1
     assert delete_request(client, store, None, r) == 0
+
+
+def test_a_text_longer_than_the_ledger_keeps_is_said():
+    """Before: cut at 1,000 letters on the way to the ledger, the form still showing all of it (2026-12-28)."""
+    from mikage.core.request.model import TEXT_MAX, too_long_texts
+    from mikage.core.request.store import DEFAULT_REQUEST_FIELDS, attributes_of
+
+    r = request("長い")
+    assert too_long_texts(r) == []
+    for name, (label, most) in TEXT_MAX.items():
+        setattr(r, name, "あ" * most)
+        # What is not said is kept whole.
+        assert too_long_texts(r) == [] and attributes_of(r, DEFAULT_REQUEST_FIELDS)[DEFAULT_REQUEST_FIELDS[
+            {"management_no": "managementNo", "identification_no": "identificationNo"}.get(name, name)]] == "あ" * most
+        setattr(r, name, "あ" * (most + 1))
+        assert too_long_texts(r) == [f"{label}は {most} 文字以内で入力（今は {most + 1} 文字）"]
+        setattr(r, name, "")

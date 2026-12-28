@@ -168,6 +168,8 @@ class OutageForm(QDialog):
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        #: The outage edited as the form was filled: only what is changed from it is saved (None for a new one).
+        self.first = self.outage() if outage is not None and outage.object_id is not None else None
 
     def _optional_time(self, ms: Optional[float], label: str, now: float, inverted: bool) -> tuple[QDateTimeEdit, QCheckBox]:
         """A time box and its check box (`inverted`: ticked means no time, as 「未定」)."""
@@ -338,6 +340,8 @@ class OutageDialog(QDialog):
         self.shown: list[Outage] = []
         #: What was just saved, said again once read again.
         self.note = ""
+        #: The form opened last (新規・編集, or shown again when it could not be saved).
+        self.form_shown: Optional[OutageForm] = None
         self.setWindowTitle(self.tr("衛星・システムの障害情報"))
         self.resize(1000, 520)
         self._build()
@@ -485,28 +489,43 @@ class OutageDialog(QDialog):
         systems = [s.system for s in self.context.config.request_exports]
         return OutageForm(self.satellites(), outage, self, systems, self.takes_systems)
 
+    def _open(self, outage: Optional[Outage], what: str, first: Optional[Outage] = None, problem: str = "") -> OutageForm:
+        """
+        The form, saved when accepted; not saved (the server says no, nobody answers), it opens again as it was typed
+        with why (`first`: the outage as it was read, `problem`: what it said).
+        """
+        form = self.form(outage)
+        if first is not None:
+            form.first = first
+        if outage is not None and outage.object_id is None:
+            form.setWindowTitle(self.tr("新しい衛星・システムの障害"))
+        form.problem.setText(problem)
+
+        def save() -> None:
+            typed = form.outage()
+            self._save([typed], what, [form.first], lambda why: self._open(typed, what, form.first, why))
+
+        form.accepted.connect(save)
+        form.open()
+        self.form_shown = form
+        return form
+
     def add(self) -> Optional[OutageForm]:
         if not self.allows(EDIT) or self.task is not None or self.source is None:
             return None
-        form = self.form()
-        form.accepted.connect(lambda: self._save([form.outage()], self.tr("障害を登録")))
-        form.open()
-        return form
+        return self._open(None, self.tr("障害を登録"))
 
     def edit(self) -> Optional[OutageForm]:
         chosen = self.selected()
         if len(chosen) != 1 or not self.allows(EDIT) or self.task is not None or self.source is None:
             return None
-        form = self.form(chosen[0])
-        form.accepted.connect(lambda: self._save([form.outage()], self.tr("障害を更新")))
-        form.open()
-        return form
+        return self._open(chosen[0], self.tr("障害を更新"))
 
     def recover(self) -> None:
         now = float(int(now_ms()) // 60_000 * 60_000)
         chosen = [o for o in self.selected() if o.recovered is None and o.start <= now]
         if chosen and self.allows(EDIT):
-            self._save([dataclasses.replace(o, recovered=now) for o in chosen], self.tr("{n} 件を復旧に").format(n=len(chosen)))
+            self._save([dataclasses.replace(o, recovered=now) for o in chosen], self.tr("{n} 件を復旧に").format(n=len(chosen)), chosen)
 
     def delete(self, ask: bool = True) -> None:
         chosen = self.selected()
@@ -536,16 +555,18 @@ class OutageDialog(QDialog):
         self.task = run_task(self.tr("衛星の障害情報の削除"), work, done, failed)
         self._update_buttons()
 
-    def _save(self, outages: list[Outage], what: str) -> None:
+    def _save(self, outages: list[Outage], what: str, originals: Sequence[Optional[Outage]],
+              again: Optional[Callable[[str], object]] = None) -> None:
+        """Saves the outages, of each only what differs from its `originals` (as read); `again` with why when none was."""
         if self.task is not None or self.source is None:
             return
         source, client, token = self.source, self.context.esri(), None
 
         def work(task):
             saved, problems = [], []
-            for o in outages:
+            for o, was in zip(outages, originals):
                 try:
-                    saved.append(save_outage(client, source, o, token))
+                    saved.append(save_outage(client, source, o, token, was))
                 except Exception as error:  # noqa: BLE001 (each outage on its own; told)
                     problems.append(f"{o.target}: {error_text(error)}")
             return saved, problems
@@ -553,6 +574,11 @@ class OutageDialog(QDialog):
         def done(result):
             self.task = None
             saved, problems = result
+            if not saved and again is not None:
+                self.note = self.tr("保存に失敗")
+                self.run()
+                again(self.tr("保存に失敗: {m}").format(m="、".join(problems[:3])))
+                return
             text = what if len(saved) == len(outages) else self.tr("{what}（{n}/{m} 件）").format(what=what, n=len(saved), m=len(outages))
             self.note = "。".join(t for t in (text, "、".join(problems[:3])) if t)
             self.run()

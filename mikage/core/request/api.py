@@ -91,7 +91,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .model import (
         ACHIEVES, BY_CLOCK, LOOK_SIDES, ORBIT_DIRS, KINDS as REQUEST_KINDS, PENDING as REQUEST_PENDING, PLAIN_STATUSES,
         REJECTED as REQUEST_REJECTED, RETURNED as REQUEST_RETURNED, Repeat, STATUSES, TIMES_OF_DAY, clock_minutes,
-        clock_text, in_window, repeat_of, repeat_text, shape_text, window_text,
+        clock_text, in_window, repeat_of, repeat_text, shape_text, too_long_texts, window_text,
     )
     from .approval_mail import RequestMail
     from .approval import (
@@ -155,7 +155,7 @@ __all__ = [
     "SEND_BACK", "series_choices", "settle", "Settled", "shape_text", "shot_days_where", "shot_text", "shot_tip", "shots_of",
     "shots_replaced_where", "SHOWN", "shown", "shown_mine", "simulate", "sort_by_next", "span_of", "square_rings", "state_of",
     "STATES", "STATUSES", "summary", "SUMMARY", "system_names", "SystemChange", "TAKEN", "taken_text", "tally", "tally_text",
-    "TIMES_OF_DAY", "UNCOUNTED_REASONS", "undo_change", "unit_key", "units_of", "unknown", "unknown_applicants",
+    "TIMES_OF_DAY", "too_long_texts", "UNCOUNTED_REASONS", "undo_change", "unit_key", "units_of", "unknown", "unknown_applicants",
     "unlink_findings", "unlinked", "UNREQUESTED", "unrequested_rows", "update_history", "update_requests", "update_shots",
     "unpack_material", "upload_requests", "Usage", "UseBook", "USED", "users_of", "user_teams", "WAITING", "waiting_approval", "waiting_ids", "wanted", "widen",
     "window_text", "with_links", "with_members", "with_remembered", "with_settled_times", "write", "write_files", "written_of", "Writing", "WRITTEN", "written_summary",
