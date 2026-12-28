@@ -393,6 +393,7 @@ def test_the_page_searches_by_mikages_plan_and_mikage_reads_a_card_only_when_it_
     assert one["params"]["geometryType"] == "esriGeometryEnvelope" and one["params"]["outSR"] == "4326"
     assert one["order"] == "ACQ" and one["paging"] is True and one["objectIdField"] == "OBJECTID"
     assert one["fields"]["sensor"] == "SENSOR" and one["source"] == ["PATH"] and one["columns"] == [{"field": "NOTE", "label": "備考"}]
+    assert one["azimuthRules"] == []
     assert one["labels"]["acquired"] == "撮像日時" and one["thumb"] and one["sections"] and plan["personal"]
     rows = {r["attributes"]["IMG_ID"]: r["attributes"]["OBJECTID"] for r in feed.test_env.fake.layers[URL.format("A")].rows}
     found = [{"key": f"id:{i.lower()}", "id": i, "sensor": "S1", "acquired": 1, "versions": [{"catalog": "画像", "oid": oid}], "stamp": "a"}

@@ -11,6 +11,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from ..classification import AS_WRITTEN, Classification, Words, words_of, words_problems
 from ..util import is_name, is_number, is_record, is_url, layer_url
+from .azimuth import AzimuthRule, azimuth_rules_of
 from .images import ANY, image_patterns_of
 from .thumbnail import FootprintLayer, ThumbnailPattern, footprint_layers_of, thumbnail_of
 
@@ -56,6 +57,8 @@ class CatalogConfig:
     group: Optional[str] = None
     #: `crossSearch: false`: left out of 「すべてのカタログ」 (a very slow catalog, or one of very many images).
     cross_search: bool = True
+    #: `azimuthRules`: the images whose 方位角 in the catalog is not right (left out, or degrees added: azimuth.py).
+    azimuth_rules: tuple[AzimuthRule, ...] = ()
     #: How it says its images' 機密区分: `fields.securityLevel`・`securityCategory`, and `securityLevel` (an outside catalog's
     #: 対比表, and the 区分 of an image without one).
     words: Words = AS_WRITTEN
@@ -217,6 +220,7 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         mode=mode,
         group=group.strip() if group else None,
         cross_search=cross,
+        azimuth_rules=azimuth_rules_of(value, mapped, problems, at),
         words=words,
     )
 

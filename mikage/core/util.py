@@ -49,6 +49,16 @@ def js_string(value: Any) -> str:
     return str(value)
 
 
+def folded(text: Any) -> str:
+    """A name or word as it is compared: width, case and spaces around do not matter (機密性２ = 機密性2)."""
+    return unicodedata.normalize("NFKC", "" if text is None else str(text)).strip().casefold()
+
+
+def wildcard(match: str) -> "re.Pattern[str]":
+    """The pattern (for `fullmatch` of a `folded` value) of a value of the settings file: whole, `*` in it anything (S-TEC*, *PATENT*)."""
+    return re.compile(".*".join(re.escape(p) for p in folded(match).split("*")), re.DOTALL)
+
+
 def words(value: Any, unique: bool = False) -> list[str] | None:
     """The non-empty strings of a list, trimmed; None when it is not a list."""
     if not isinstance(value, list):

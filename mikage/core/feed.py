@@ -745,6 +745,7 @@ class Feed:
                 "fields": {role: c.fields.get(role) or "" for role in ROLES}, "source": list(c.fields.get("source") or []),
                 "labels": {role: c.label_of(role) for role in ROLES if c.fields.get(role)},
                 "columns": [{"field": col["field"], "label": col["label"]} for col in c.columns],
+                "azimuthRules": [r.to_json() for r in c.azimuth_rules],
                 "files": c.image_files, "thumb": c.thumbnail is not None, "sections": bool(c.footprint_layers),
             })
         return {"catalog": entry.label, "catalogs": catalogs, "notes": notes, "area": drawn, "conditions": conditions,

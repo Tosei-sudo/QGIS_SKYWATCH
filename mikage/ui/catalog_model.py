@@ -147,6 +147,8 @@ class CatalogModel(QAbstractTableModel):
                             f"結合ルール「{join.rule}」でまとめた（開くと結合画像として開く。一覧にないシーンも開くときにカタログから読む）")
                 return f"{record.id}\n{join.text()}: {'・'.join(join.scenes)}\n開くと結合画像として開く（右クリック「結合を解く」で元に戻す）"
             return record.id
+        if role == Qt.ItemDataRole.ToolTipRole and key == "azimuth" and record.azimuth_note:
+            return record.azimuth_note
         if role == Qt.ItemDataRole.ToolTipRole and key == "place" and record.source:
             return record.source.value
         if role == Qt.ItemDataRole.ToolTipRole and key == "catalog" and record.other_versions:

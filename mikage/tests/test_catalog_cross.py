@@ -162,6 +162,12 @@ def test_images_found_before_the_settings_file_was_read_again_follow_it():
     # A catalog no longer there (or named otherwise): as it was found.
     assert b.catalog is gone and b.source.value == "/b.tif"
     assert follow_settings([a, b], [now]) is False
+    # A 方位角 put right by the settings file (`azimuthRules`): from the catalog's value, however often it is read again.
+    a.attributes["AZ"] = 100
+    for add, azimuth in ((180, 280), (90, 190), (None, 100)):
+        rules = {} if add is None else {"azimuthRules": [{"match": "*", "add": add}]}
+        follow_settings([a], [catalog("画像", "A", fields={"azimuth": "AZ"}, **rules)])
+        assert a.azimuth == azimuth and bool(a.azimuth_note) is (add is not None)
     # Named by its object id without `fields.id`, also when the attributes do not have it by an OBJECTID.
     no_id = catalog("画像", "A", fields={"id": None})
     a.attributes.pop("OBJECTID")

@@ -20,6 +20,7 @@ APP = start_app()
 from osgeo import gdal, osr  # noqa: E402
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject  # noqa: E402
 
+from mikage.core.catalog.azimuth import AzimuthRule  # noqa: E402
 from mikage.features.enhance import Enhance  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
@@ -645,3 +646,43 @@ def test_what_is_kept_is_forgotten_with_the_project_and_read_as_it_may_be():
         o = map_orient.shared_orienter(canvas, user)
         assert o.before is None and not o.layer_ids
         map_orient.release_orienter(o, user)
+
+
+def test_a_false_azimuth_of_the_catalog_is_left_out_or_turned_by_the_settings_file(opened, plugin):  # noqa: F811
+    """
+    tsudo 2026-12-28 (モノによって画像カタログに偽の方位角が入ってる…設定ファイルで調整できないか): by the catalog's `azimuthRules` the
+    map turns by the file's own direction instead, or by the value with degrees added; the dock and the list say so.
+    """
+    from qgis.PyQt.QtCore import Qt
+
+    dock, canvas, _records = opened
+    _p, _iface, folder, _fake, layer = plugin
+    gcp_tiff(folder / "2026" / "f.tif", {"satellite_azimuth": "120", "satellite_elevation": "60"})
+    layer.add({"IMG_ID": "F", "ACQ": 0, "SENSOR": "FAKE-1", "OFF_NADIR": 30, "AZ": 45, "PATH": "\\\\nas\\images\\2026\\f.tif"},
+              ring(139.7, 35.6, 139.8, 35.7))
+    catalog = dock._shown_catalog
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("satellite"))
+
+    def opened_with(*rules):
+        catalog.azimuth_rules = rules
+        searched(dock)
+        [shown] = dock.open_records([next(r for r in dock.records if r.id == "F")])
+        text = dock.status.text()
+        column = next(i for i, c in enumerate(dock.model.columns) if c.key == "azimuth")
+        row = next(i for i, r in enumerate(dock.model.records) if r.id == "F")
+        cell = dock.model.index(row, column)
+        up = -screen_way(canvas, 139.75, 35.65, 0) % 360
+        QgsProject.instance().removeMapLayer(shown.id())
+        return round(up), text, cell.data(), cell.data(Qt.ItemDataRole.ToolTipRole)
+
+    try:
+        up, text, shown, tip = opened_with()
+        assert (up, shown, tip) == (45, "45°", None) and "カタログの方位角から" in text
+        up, text, shown, tip = opened_with(AzimuthRule("SENSOR", "FAKE*", use=False))
+        assert (up, shown, tip) == (120, "", "カタログの値 45° は設定で使わない") and "画像のメタデータから" in text
+        up, text, shown, tip = opened_with(AzimuthRule("SENSOR", "FAKE-1", add=180))
+        assert (up, shown, tip) == (225, "225°", "カタログの値 45° に設定で 180° を足した値") and "設定で直したカタログの方位角から" in text
+        # Another sensor's rule: as the catalog has it.
+        assert opened_with(AzimuthRule("SENSOR", "S1", use=False))[0] == 45
+    finally:
+        catalog.azimuth_rules = ()
