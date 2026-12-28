@@ -59,7 +59,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 from .. import portal_groups
-from ..esri import EsriClient, EsriError, fit_value
+from ..esri import EsriClient, EsriError, fit_value, too_long
 from ..util import is_number
 
 if TYPE_CHECKING:
@@ -82,12 +82,15 @@ ALL: Optional[str] = None
 MINE = "*mine*"
 NO_GROUP = "*none*"
 _SEPARATORS = re.compile(r"[,、，;；\s]+")
-#: The longest name, members and note (TBL_REQUEST_GROUP's lengths; a table's own shorter ones cut them too).
+#: The longest name, members and note (TBL_REQUEST_GROUP's lengths; a table's own shorter ones are told by `save_group`).
 NAME_MAX, MEMBERS_MAX, NOTE_MAX = 255, 4000, 1000
 #: The longest portal group id kept (an id is 32 characters).
 PORTAL_GROUP_MAX = 64
 #: The most rows read of the table (a few dozen groups in practice).
 LIMIT = 10000
+#: The texts of a group as said when longer than their columns (`too_long`).
+TEXTS = {"name": "チーム名", "users": "メンバー", "note": "メモ", "parent": "親チーム", "portalGroup": "ポータルのグループの ID",
+         "coordinatorGroup": "まとめ役のグループの ID", "coordinators": "まとめ役", "joinRules": "結合ルール"}
 
 
 @dataclass(frozen=True)
@@ -789,6 +792,11 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
     problems = check_group(g, now)
     if problems:
         raise ValueError("、".join(problems))
+    # As typed: a name, a member or a portal group's ID cut by the table's length was saved as another one, without a word.
+    typed = group_attributes(g, fields, info.field_types, {})
+    long = too_long({fields[r]: (label, typed.get(fields[r])) for r, label in TEXTS.items() if fields.get(r) in typed}, info.field_lengths)
+    if long:
+        raise ValueError(long)
     attributes = group_attributes(g, fields, info.field_types, info.field_lengths)
     if not g.object_ids:
         result = client.apply_edits(url, adds=[{"attributes": attributes}], token=token)

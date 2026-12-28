@@ -107,6 +107,18 @@ def test_added_saved_over_and_refused(esri):
     assert caught.value.code == "E704"
 
 
+def test_texts_longer_than_the_tables_columns_are_told_not_cut(esri):
+    """A table made with shorter columns: a member's name cut in the middle was another person's (2026-12-28)."""
+    fake, client = esri
+    fake.layers[GROUPS].lengths = {"GROUP_NAME": 5, "MEMBERS": 10}
+    with pytest.raises(ValueError, match="メンバーは 10 文字以内で入力（今は 13 文字）"):
+        save_group(client, GROUPS, F, RequestGroup("第3班", ("tsudo", "yamada")))
+    with pytest.raises(ValueError, match="チーム名は 5 文字以内で入力（今は 7 文字）"):
+        save_group(client, GROUPS, F, RequestGroup("第3班 予備隊"))
+    assert len(table(fake)) == 3
+    assert save_group(client, GROUPS, F, RequestGroup("第3班", ("tsudo",))).object_ids == (4,)
+
+
 def test_two_people_changing_a_team_at_once(esri):
     """Each adds a person (or takes one off): both kept, and what the other changed besides (2026-12-28)."""
     fake, client = esri

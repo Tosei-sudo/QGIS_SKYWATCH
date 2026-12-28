@@ -49,7 +49,7 @@ from ..qgis_io.org_areas_io import LAYER_PROPERTY as ORG_LAYER_PROPERTY
 from ..qgis_io.request_layers import layer_rows, requests_layer
 from ..qgis_io.tasks import run_task
 from . import last_inputs
-from .docks import SENDING_ROW, PluginDock, ask_no, plain_label, plain_tip
+from .docks import SENDING_ROW, PluginDock, ask_no, menu_text, plain_label, plain_tip
 from .emphasis import emphasize
 from .flow_layout import FlowLayout
 from .check_filter import CheckFilter
@@ -721,7 +721,7 @@ class RequestDock(PluginDock):
             menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             for a in areas[:15]:
                 label = a.name + (f"（{a.kind}）" if a.kind else "") + ("" if a.is_interest else self.tr("・地名"))
-                action = menu.addAction(label)
+                action = menu.addAction(menu_text(label))
                 action.triggered.connect(lambda _on=False, a=a: self.requests_from_areas([a]))
             self.area_menu = menu
             menu.popup(QCursor.pos())
