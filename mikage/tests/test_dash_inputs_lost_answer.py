@@ -1,0 +1,119 @@
+"""
+ダッシュボードの入力の部品で、書き込みは通ったのに答えが届かず、同じ内容でもう一度押したとき (2026-12-28 の
+ありえない操作の検証): 2 行目を足さず、先に通った行のままにすること（QGIS のドック・ダッシュボードの保存・チケットと同じ）。
+内容を変えて押したもの・保存できたあとにもう一度押したものは、別の行になること。
+"""
+from __future__ import annotations
+
+import pytest
+
+from mikage.core.analysis_server import _ask_directly
+from mikage.core.dash_inputs import Inputs
+from mikage.core.dash_inputs.plain import PlainInputEnv
+from mikage.tests.test_dash_inputs import mock  # noqa: F401 (the stand-in with its settings file)
+
+RING = [[139.6, 35.2], [139.8, 35.2], [139.8, 35.4], [139.6, 35.4], [139.6, 35.2]]
+AT = 1_797_000_000_000
+
+
+class Line:
+    """The way to the server: `lose` answers to edits never come back (the edits are made)."""
+
+    def __init__(self):
+        self.lose = 0
+
+    def __call__(self, url, form):
+        value = _ask_directly(url, form)
+        if self.lose and url.endswith("/applyEdits"):
+            self.lose -= 1
+            raise ConnectionResetError("答えが届かない")
+        return value
+
+
+@pytest.fixture
+def window(mock):  # noqa: F811
+    _base, config = mock
+    line = Line()
+    env = PlainInputEnv(lambda: {"config": config}, line)
+    return Inputs(env), env, config, line
+
+
+def press(inputs, path, body):
+    """As the page's server does: every failure goes back to the page (nothing raised)."""
+    try:
+        return inputs.handle("POST", path, {}, body)
+    except Exception as error:  # noqa: BLE001 (AnalysisServer._inputs)
+        return 500, {"error": {"message": str(error)}}
+
+
+def rows_of(env, url):
+    return [r["attributes"] for r in env.client().query_all(url, "1=1", None, geometry=False, limit=10_000)]
+
+
+def saves(config):
+    """Each part's save of something new: (its address, body, table, the name to change)."""
+    return {
+        "events": ("/events/save", {"event": {"name": "地震", "status": "対応中", "start": AT}, "items": []}, config["events"]["layer"], ("event", "name")),
+        "reference": ("/reference/save", {"info": {"title": "入港", "time": AT, "source": "新聞"}}, config["referenceInfo"]["layer"], ("info", "title")),
+        "outage": ("/outage/save", {"outage": {"satellite": "OPT-X1", "start": AT, "stop": True, "reason": "点検"}}, config["satelliteOutages"], ("outage", "reason")),
+        "interests": ("/interests/save", {"item": {"kind": "area", "name": "岸壁", "rings": [RING]}}, config["interests"]["areas"], ("item", "name")),
+        "request": ("/request/save", {"name": "港の撮像", "kind": "任意", "level": "中", "start": "2026-12-28", "end": "2027-01-04",
+                                      "area": {"rings": [RING]}, "group": ""}, config["requestStores"][0]["url"], ("name",)),
+        "org_areas": ("/org_areas/save", {"area": {"name": "新しい港", "use": "関心地域"}, "rings": [RING]}, config["namedAreas"]["url"], ("area", "name")),
+    }
+
+
+@pytest.mark.parametrize("part", ["events", "reference", "outage", "interests", "request", "org_areas"])
+def test_the_same_save_pressed_again_is_the_same_row(window, part):
+    inputs, env, config, line = window
+    path, body, url, name = saves(config)[part]
+    before = len(rows_of(env, url))
+    line.lose = 1
+    status, _v = press(inputs, path, body)
+    assert status != 200 and len(rows_of(env, url)) == before + 1  # 通ったが、ページには失敗と見える
+    status, value = press(inputs, path, body)
+    assert status == 200, value
+    assert len(rows_of(env, url)) == before + 1
+
+    # 保存できたあとの同じ内容・答えが届かないまま内容を変えたものは、新しい行
+    assert press(inputs, path, body)[0] == 200 and len(rows_of(env, url)) == before + 2
+    line.lose = 1
+    assert press(inputs, path, body)[0] != 200
+    other = {**body, name[0]: "別の名前" if len(name) == 1 else {**body[name[0]], name[1]: "別の名前"}}
+    assert press(inputs, path, other)[0] == 200 and len(rows_of(env, url)) == before + 4
+
+
+def test_an_area_is_numbered_once_and_its_change_is_not_someone_elses(window):
+    inputs, env, config, line = window
+    path, body, url, _name = saves(config)["org_areas"]
+    line.lose = 1
+    press(inputs, path, body)
+    status, value = press(inputs, path, body)
+    area = value["area"]
+    assert status == 200 and area["id"].startswith("NA-") and [r["NAME"] for r in rows_of(env, url)].count("新しい港") == 1
+    # 変更の答えが届かず、同じ変更をもう一度: 自分の書いたものを「ほかの人が先に変更」と断らない
+    change = {"area": {"oid": area["oid"], "note": "見直し"}, "seen": (area["updatedAt"] or AT) - 60_000}
+    assert press(inputs, path, change)[0] == 400  # ほんとうに先に変わっていれば断る
+    change["seen"] = area["updatedAt"]
+    line.lose = 1
+    env_now, inputs.now = inputs.now, lambda: env_now() + 5000
+    assert press(inputs, path, change)[0] != 200
+    assert press(inputs, path, change)[0] == 200
+
+
+def test_a_handover_memo_and_an_alert_are_kept_once(window):
+    inputs, env, config, line = window
+    table = config["handover"]["table"]
+    body = {"start": AT - 3_600_000, "end": AT, "memo": "申し送り", "text": "引き継ぎメモ"}
+    line.lose = 1
+    assert press(inputs, "/handover/save", body)[0] != 200
+    assert press(inputs, "/handover/save", body)[0] == 200 and len(rows_of(env, table)) == 1
+    # 通報: 出力はできていて、表に入ったかだけが分からない。同じ通報をもう一度で、行は 1 組
+    log = config["alertReports"]["table"]
+    record = str(rows_of(env, config["observationStores"][0]["url"])[0]["OBS_ID"])
+    before = len(rows_of(env, log))
+    line.lose = 1
+    first = press(inputs, "/alert/send", {"ids": [record]})
+    assert first[0] == 200 and "記録に失敗" in first[1]["said"]
+    again = press(inputs, "/alert/send", {"ids": [record]})
+    assert again[0] == 200 and "通報の表に 1 件" in again[1]["said"] and len(rows_of(env, log)) == before + 1

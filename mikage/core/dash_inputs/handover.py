@@ -85,7 +85,9 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if not shown:
         raise InputError("メモなし（「作成」で作る）")
     memo_text = shown.replace("\r\n", "\n").replace("\n", s.newline)
-    data = HandoverData(start=start, end=end, now=ask.now, user=user, memo=text(field_of(body, "memo"), 20_000))
+    # Pressed again after an answer lost on the way: the memo of that press (its moment), its file written once and its row added once.
+    went = ask.made(lambda: {"now": ask.now, "file": ("", False)})
+    data = HandoverData(start=start, end=end, now=went["now"], user=user, memo=text(field_of(body, "memo"), 20_000))
     book = ask.env.book()
     if book is not None:
         data.records, data.levels = list(book.records), [i.level for i in book.images]
@@ -94,8 +96,10 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     said, cut, path = [], [], ""
     if s.file is not None:
         try:
-            path, replaced = handover_write_file(memo_text, s, data.now, level=level)
-            audit.record("export", "handover-memo", path, detail=classification.detail(level), file=path)
+            path, replaced = went["file"]
+            if not path:
+                path, replaced = went["file"] = handover_write_file(memo_text, s, data.now, level=level)
+                audit.record("export", "handover-memo", path, detail=classification.detail(level), file=path)
             said.append(f"ファイル {path}")
             if replaced:
                 said.append(f"{s.file.encoding} で書き込み不可の文字を ? に置き換え")
@@ -104,7 +108,9 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
             said.append(f"ファイルの書き込みに失敗: {reason}")
             audit.error("file-save", getattr(error, "filename", None) or "", reason, detail={"what": "handover-memo", "said": detail})
     if s.table is not None:
-        cut = keep_memo(ask.client(), s.table, memo_text, data)
+        last = last_memo(ask.client(), s.table, None, data.now) if ask.again else None
+        if last is None or (last.written_at, last.written_by) != (data.now, user):
+            cut = keep_memo(ask.client(), s.table, memo_text, data)
         said.insert(0, "引き継ぎメモの表に保存" + (f"（長すぎるため切り詰め: {'・'.join(cut)}。全文はコピー・ファイルに）" if cut else ""))
     elif not path:
         raise InputError("引き継ぎメモの保存先が未設定（管理者に連絡: handover.table）［E703］")

@@ -135,9 +135,10 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
             raise InputError(f"関心{KIND_LABELS[kind]}の保存先が未設定（管理者に連絡: interests.{'points' if kind == POINT else 'areas'}）")
         if kind == POINT and point is None or kind == AREA and not rings:
             raise InputError(f"{'地点を地図のパネルで置く' if kind == POINT else '地域を地図のパネルで描く'}")
-        item = new_interest(kind, s, name=name, note=_text(v.get("note"), MAX_LONG),
-                            **({"color": color} if color else {}),
-                            **({"x": point[0], "y": point[1]} if kind == POINT else {"rings": rings}))
+        new = new_interest(kind, s, name=name, note=_text(v.get("note"), MAX_LONG),
+                           **({"color": color} if color else {}),
+                           **({"x": point[0], "y": point[1]} if kind == POINT else {"rings": rings}))
+        item = replace(new, id=ask.made(lambda: new.id))
     try:
         saved = save_interest(ask.client(), s, item, user)
     except ValueError as error:

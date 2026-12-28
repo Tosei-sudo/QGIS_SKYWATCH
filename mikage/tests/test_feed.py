@@ -283,7 +283,7 @@ def test_marking_done_and_taking_it_back_and_the_history(feed):
     assert value["items"][0]["catalog"] == "画像" and value["cut"] is False
     # Taken back: only the person's rows.
     status, value, _k = feed.handle("POST", "/done", {}, {"keys": ["id:new"], "done": False})
-    assert status == 200 and value["done"] == {"id:new": None} and ("NEW", "sato") in rows() and ("NEW", "tsudo") not in rows()
+    assert status == 200 and value["done"] == {"id:new": None} and value["wrote"] == [DONE] and ("NEW", "sato") in rows() and ("NEW", "tsudo") not in rows()
     # A card gone, or no table: told.
     assert feed.handle("POST", "/done", {}, {"keys": ["id:nothing"], "done": True})[1]["error"]["message"] == \
         "この画像はもう一覧になし（最新を取得）"

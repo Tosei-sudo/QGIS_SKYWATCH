@@ -49,7 +49,7 @@ import time
 from typing import Any, Callable, Optional
 
 from .. import page_audit
-from .common import NOT_CAPPED, Ask, InputEnv, InputError
+from .common import NOT_CAPPED, Ask, InputEnv, InputError, save_key
 
 #: The parts, by the name of their module (and address): one line each, under their 段
 #: (the page lists them in its own order: mikage-analysis src/dash/inputs.ts INPUT_PARTS).
@@ -123,8 +123,12 @@ class Inputs:
         ask = self.ask(query)
         if ask.cap is not None and not getattr(module, "CAPPED", False):
             return _error(400, NOT_CAPPED)
+        if method == "POST":
+            ask.save = save_key(path, query, body)
         try:
-            return 200, work(ask, body)
+            value = work(ask, body)
+            ask.went_through()
+            return 200, value
         except InputError as error:
             page_audit.refused("/mikage/input" + path, error)
             return _error(400, str(error))

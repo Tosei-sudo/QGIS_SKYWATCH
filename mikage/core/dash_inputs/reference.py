@@ -186,7 +186,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         raise InputError("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）")
     ask.user()
     client = ask.client()
-    base = _one(ask, s, info_id) if info_id else ReferenceInfo(id=new_id(), title=title)
+    base = _one(ask, s, info_id) if info_id else ReferenceInfo(id=ask.made(new_id), title=title)
     level, categories = classification.split(base.level)
     level = _text(v.get("level"), 64) if "level" in v else level
     if isinstance(v.get("categories"), list):

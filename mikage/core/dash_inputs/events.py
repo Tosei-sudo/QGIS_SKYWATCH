@@ -159,7 +159,8 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         base = one(client, s, event_id)
         event = replace(base, **values, rings=base.rings if rings is None else (rings or None))
     else:
-        event = new_event(name, **{k: x for k, x in values.items() if k != "name"}, rings=rings or None)
+        new = new_event(name, **{k: x for k, x in values.items() if k != "name"}, rings=rings or None)
+        event = replace(new, id=ask.made(lambda: new.id))
     if status == CLOSED and event.end is None:
         event.end = ask.now
     saved = save_event(client, s, event)

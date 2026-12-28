@@ -972,7 +972,8 @@ class Feed:
     def set_done(self, keys: Any, done: bool) -> dict[str, Any]:
         """
         「判読済み」 (or its 取消) of cards: the person's rows in `imageDone`
-        added (once an image) or deleted; when each card is marked now (None: not).
+        added (once an image) or deleted; when each card is marked now (None: not), and the table written (`wrote`: the page
+        reads again what it shows of it).
         """
         from .esri import EsriError
         from .image_done import Done, mark, unmark
@@ -998,7 +999,8 @@ class Feed:
                 marks = {}
         except EsriError as error:
             raise FeedError(f"判読済みの{'保存' if done else '取消'}に失敗: {error}") from None
-        return {"ok": True, "done": {k: (marks[d.image_id] or 0) if d.image_id in marks else None for k, d in items.items()}}
+        return {"ok": True, "done": {k: (marks[d.image_id] or 0) if d.image_id in marks else None for k, d in items.items()},
+                "wrote": [source.url]}
 
     def history(self, days: Any) -> dict[str, Any]:
         """「判読の履歴」: the person's 判読済み of the last `days` days, newest first."""
