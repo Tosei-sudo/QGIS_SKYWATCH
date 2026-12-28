@@ -220,6 +220,33 @@ def test_a_line_with_a_near_place_is_orange(plugin):
     assert rows() == {"船内|川崎港": (False, False), "船近|-": (False, False), "船遠|-": (False, False)} and dialog.near_note.isHidden()
 
 
+def test_a_line_with_a_near_country_is_said_without_the_colour(plugin):
+    """近傍の国 (`nearKm` of a country, tsudo 2026-12-28 「橙は地名だけ」): in the tooltip only, over the squares around the record too."""
+    from mikage.ui.alert_dialog import NEAR_ROW
+
+    p, iface, dock, tmp_path = plugin
+    url = "https://x/arcgis/rest/services/Alerts/FeatureServer/4"
+    fake, log = _setup(p, tmp_path, {"notifyOnSave": False, "countries": url})
+    layer = fake.add_layer(url, FakeLayer({"COUNTRY_CODE": "esriFieldTypeString", "COUNTRY_NAME": "esriFieldTypeString"}, "esriGeometryPolygon"))
+    layer.add({"COUNTRY_CODE": "JP", "COUNTRY_NAME": "日本"}, {"rings": [[[139.2, 35.2], [139.2, 35.9], [139.95, 35.9], [139.95, 35.2], [139.2, 35.2]]]})
+    config = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
+    config["alertReports"]["formats"] = [{"name": "国", "fields": ["objectName", {"source": "country", "nearKm": 20, "empty": "-"}]}]
+    config["alertReports"]["default"] = "国"
+    (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    p.context.reload()
+    records = [dock.book.add(lon, 35.6, object=name, kind="船舶", activity="停泊") for name, lon in (("陸", 139.9), ("沖", 140.05), ("遠", 140.5))]
+    dialog = dock.add_to_alerts(records)
+    assert wait_for(lambda: dialog.status.text().startswith("手動で 3 件を追加"))
+    table = dialog.lines_table
+    rows = {table.item(r, 1).text(): r for r in range(table.rowCount())}
+    # 140.05 is in the next square of the cache (140°E) and 9 km off the land.
+    assert set(rows) == {"陸|JP", "沖|JP", "遠|-"}
+    said = {k: "近傍の国: 日本の東 9.1 km" in table.item(r, 1).toolTip() for k, r in rows.items()}
+    assert said == {"陸|JP": False, "沖|JP": True, "遠|-": False}
+    r = rows["沖|JP"]
+    assert "近傍" not in table.item(r, 0).text() and table.item(r, 1).background().color().name() != NEAR_ROW and dialog.near_note.isHidden()
+
+
 def test_rows_taken_off_the_list_before_sending(plugin):
     p, iface, dock, tmp_path = plugin
     _, log = _setup(p, tmp_path, {"notifyOnSave": False})

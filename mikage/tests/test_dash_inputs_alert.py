@@ -77,6 +77,11 @@ def test_a_near_place_is_said_beside_its_line(setup):
     assert [(i["line"], i["near"]) for i in got["items"]] == [("あ|", []), ("い|川崎港", ["川崎港の東 1.8 km"])]
     got = part.ROUTES[("POST", "/lines")](ask, {"ids": ["a", "b"], "format": "中だけ"})
     assert [(i["line"], i["near"]) for i in got["items"]] == [("あ|", []), ("い|", [])]
+    # A near country is told apart (said without the colour).
+    env.config().alert_reports = settings({"countries": {"url": url, "fields": {"name": "NAME"}}, "formats": [
+        {"name": "国", "fields": ["objectName", {"source": "countryName", "nearKm": 5}]}], "default": "国"})
+    got = part.ROUTES[("POST", "/lines")](ask, {"ids": ["a", "b"]})
+    assert [(i["line"], i["near"], i["nearCountry"]) for i in got["items"]] == [("あ|", [], []), ("い|川崎港", [], ["川崎港の東 1.8 km"])]
 
 
 def test_send_logs_copies_and_mails(setup):

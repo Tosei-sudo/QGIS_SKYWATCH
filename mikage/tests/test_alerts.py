@@ -528,6 +528,45 @@ def test_the_nearest_place_up_to_a_limit():
         assert all(not x.near_km for x in f.fields)
 
 
+def test_the_nearest_country_up_to_a_limit():
+    """
+    nearKm of the country fields (tsudo, 2026-12-28): a ship is outside a country's land; the country holding the
+    record first, else the nearest up to the field's limit, said by near_countries_in and not by near_in (no colour).
+    """
+    from mikage.core.obs.alerts import DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, named_areas_of_features, near_countries_in, near_in
+
+    def country(code, name, box):
+        return {"attributes": {"COUNTRY_CODE": code, "COUNTRY_NAME": name, "ISO_N3": len(code)}, "geometry": {"rings": _box(*box)}}
+
+    countries = named_areas_of_features([country("AA", "甲国", (130.0, 34.0, 131.0, 35.0)), country("BB", "乙国", (131.5, 34.0, 132.5, 35.0))],
+                                        DEFAULT_COUNTRY_FIELDS)
+    places = named_areas_of_features([{"attributes": {"NAME": "甲港", "KIND": "港"}, "geometry": {"rings": _box(130.9, 34.4, 131.05, 34.6)}}],
+                                     DEFAULT_PLACE_FIELDS)
+    problems = []
+    s = alert_settings_of({"namedAreas": PLACE_URL, "countries": PLACE_URL, "minConfidence": "", "score": False, "formats": [{"name": "a", "fields": [
+        {"source": "country", "nearKm": 20}, {"source": "countryName", "nearKm": 5, "empty": "-"}, "country",
+        {"source": "country.ISO_N3", "nearKm": 20}, {"source": ["place", "country"], "nearKm": 10}]}]}, problems)
+    # Each layer is read around the records only as far as its own fields ask.
+    assert problems == [] and (s.near_km, s.near_country_km) == (10, 20)
+    fmt = s.format()
+    records = [obs(id="in", lon=130.5, lat=34.5), obs(id="off", lon=131.1, lat=34.5), obs(id="other", lon=131.4, lat=34.5),
+               obs(id="mid", lon=131.25, lat=34.5)]
+    by = {i.record.id: i for i in select(records, s, None, (), DEFAULT_CONFIDENCES, named=places, countries=countries)}
+    lines = {k: build_lines([i], fmt, Moment(now=T0))[0] for k, i in by.items()}
+    # 131.1 is 9.2 km off 甲国 (4.6 km off its port), 131.4 9.2 km off 乙国, 131.25 23 km off both.
+    assert lines == {"in": "AA|甲国|AA|2|AA", "off": "AA|-||2|甲港 AA", "other": "BB|-||2|BB", "mid": "|-|||"}
+    at = Moment(now=T0)
+    assert {k: [n.text() for n in near_countries_in(i, fmt, at)] for k, i in by.items()} == {
+        "in": [], "off": ["甲国の東 9.2 km"], "other": ["乙国の西 9.2 km"], "mid": []}
+    assert {k: [n.text() for n in near_in(i, fmt, at)] for k, i in by.items()} == {"in": [], "off": ["甲港の東 4.6 km"], "other": [], "mid": []}
+    # By hand too.
+    assert [n.area.code for n in manual_items(records[1:2], (), s, countries=countries)[0].near_countries] == ["AA"]
+    # The kinds of named areas mean nothing for a country.
+    problems = []
+    _one([{"source": "country", "placeKinds": "港", "nearKm": 5}], problems)
+    assert any("placeKinds は地名の項目" in p for p in problems) and not any("nearKm" in p for p in problems)
+
+
 def test_the_distance_to_an_outline():
     """The nearest by the outline, not the centre; over the 180° line, in a hole, and near a pole."""
     import math

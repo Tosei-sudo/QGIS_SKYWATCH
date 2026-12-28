@@ -6,6 +6,8 @@ harbour is not farther than a small one for its centre being far).
 
 The line itself says only the area's name, as for one holding the record (「通報文は、変えなくていい」): that it is
 near and not inside is said on the screen 通報 is made on (「画面上、近接が含まれていたら色を変えるなりして」).
+
+The country fields take the nearest the same way (tsudo, 2026-12-28), said there without the colour.
 """
 from __future__ import annotations
 
@@ -30,7 +32,7 @@ KM_LAT, KM_LON = 110.574, 111.320
 
 @dataclass(frozen=True)
 class NearArea:
-    """A named area near a record that is not in it: how far its outline is, and where the record is from there."""
+    """A named area (or country) near a record that is not in it: how far its outline is, and where the record is from there."""
     area: "NamedArea"
     km: float
     #: From the nearest point of the outline to the record (degrees from north, clockwise).
@@ -43,7 +45,7 @@ class NearArea:
 
 
 def near_km_of(raw: Any, at: str, problems: list[str]) -> Optional[float]:
-    """`nearKm`: the limit (km) up to which the nearest named area is taken; None for none (only one holding the record)."""
+    """`nearKm`: the limit (km) up to which the nearest named area (or country) is taken; None for none (only one holding the record)."""
     if raw in (None, ""):
         return None
     if not is_number(raw) or isinstance(raw, bool) or not 0 < raw <= MAX_NEAR_KM:

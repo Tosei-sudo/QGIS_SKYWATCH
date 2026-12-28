@@ -1604,6 +1604,14 @@ dialog.publish > .foot .spacer { flex: 1; }
   "place",
   "places"
  ],
+ "alertCountrySources": [
+  "country",
+  "countryName",
+  "countryName.en"
+ ],
+ "alertCountryObjects": [
+  "country"
+ ],
  "alertNearMaxKm": 100.0,
  "alertObjectLayers": {
   "country": {
@@ -2789,14 +2797,18 @@ function alertOptionApplies(key, src, value) {
   if (key === "timeZone") return K.alertTimeSources.includes(src);
   if (key === "digits") return ["lon", "lat", "length", "heading", "width", "pixelX", "pixelY", "score"].includes(src) || !!objectKey(src);
   if (key === "level") return src === "kind";
-  if (key === "placeKinds" || key === "nearKm") return namesPlaces(src);
+  if (key === "placeKinds") return namesPlaces(src);
+  if (key === "nearKm") return namesPlaces(src) || namesCountry(src);
   return true;
 }
 /** Whether a source names the record's named areas (place, places.en, place.PIER_NO…): one that takes placeKinds and nearKm (as alerts.names_places). */
-function namesPlaces(src) {
-  if (K.alertPlaceSources.includes(src)) return true;
+const namesPlaces = (src) => namesOne(src, K.alertPlaceSources, K.alertPlaceObjects);
+/** Whether a source names the record's country (country, countryName.en, country.ISO_A3…): one that takes nearKm (as alerts.names_country). */
+const namesCountry = (src) => namesOne(src, K.alertCountrySources, K.alertCountryObjects);
+function namesOne(src, fixed, objects) {
+  if (fixed.includes(src)) return true;
   const key = objectKey(src);
-  return !!key && K.alertPlaceObjects.includes(key[0]);
+  return !!key && objects.includes(key[0]);
 }
 /** placeKinds: a text or an array of texts (numbers too), as alerts.place_kinds_of; the problem, or "" when it can be used. */
 function placeKindsProblem(v, key = "placeKinds") {
@@ -2982,7 +2994,8 @@ function checkAlertField(x, at, p, inside = false) {
       p.push(`${at}: placeKinds は地名の項目（${[...K.alertPlaceSources, ...K.alertPlaceObjects.map((o) => o + ".属性名")].join("・")}）だけ`);
     if (x.nearKm !== undefined && x.nearKm !== null && x.nearKm !== "") {
       if (!(typeof x.nearKm === "number" && x.nearKm > 0 && x.nearKm <= K.alertNearMaxKm)) p.push(`${at}: nearKm（近傍の限度 km）は 0 より大きく ${K.alertNearMaxKm} までの数`);
-      else if (!namesPlaces(src)) p.push(`${at}: nearKm は地名の項目（${[...K.alertPlaceSources, ...K.alertPlaceObjects.map((o) => o + ".属性名")].join("・")}）だけ`);
+      else if (!alertOptionApplies("nearKm", src, x.nearKm))
+        p.push(`${at}: nearKm は地名の項目（${[...K.alertPlaceSources, ...K.alertPlaceObjects.map((o) => o + ".属性名")].join("・")}）と国の項目（${[...K.alertCountrySources, ...K.alertCountryObjects.map((o) => o + ".属性名")].join("・")}）だけ`);
     }
   }
   if (x.fallback !== undefined && x.fallback !== null && x.fallback !== "") checkAlertField(x.fallback, `${at}.fallback`, p, true);
@@ -3541,7 +3554,7 @@ const ALERT_FIELD_MORE = [
   B("omitEmpty", "空なら前後の区切りごと省く（omitEmpty）"), T("join", "複数の値をつなぐ文字（join）", { ph: "、" }),
   L("fallback", "空のときの代わりの項目（fallback）", { single: true, list: alertSourceList, ph: "lat, lon", ownCheck: true }),
   M("map", "値の読み替え（map）", { keyHelp: "元の値", valueHelp: "書く値" }), L("placeKinds", "地名の種類（placeKinds）", { single: true, ph: "港, 飛行場", ownCheck: true }),
-  N("nearKm", "近傍の限度 km（nearKm）", { min: 0, max: K.alertNearMaxKm, ph: "5", help: "地名の項目だけ。記録を含む地域がないとき、この距離までのいちばん近い地域を使う（外形からの距離）。空なら含む地域だけ" }),
+  N("nearKm", "近傍の限度 km（nearKm）", { min: 0, max: K.alertNearMaxKm, ph: "5", help: "地名と国の項目だけ。記録を含む地域（国）がないとき、この距離までのいちばん近いものを使う（外形からの距離）。空なら含むものだけ" }),
   T("timeZone", "タイムゾーン（timeZone）", { zone: true, ph: "Asia/Tokyo・UTC" })];
 /** 諸元の項目（specFields と分類ごとの fields）の欄。off: 分類・個体で上の項目を外す。 */
 const SPEC_TYPES = [["text", "文字"], ["number", "数"], ["list", "列挙（読点区切り）"], ["url", "URL"]];

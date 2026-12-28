@@ -132,6 +132,8 @@ def plugin_constants() -> dict:
         "alertKindSources": list(alerts.KIND_SOURCES),
         "alertPlaceSources": list(alerts.PLACE_FIELD_SOURCES),
         "alertPlaceObjects": list(alerts.PLACE_OBJECTS),
+        "alertCountrySources": list(alerts.COUNTRY_FIELD_SOURCES),
+        "alertCountryObjects": list(alerts.COUNTRY_OBJECTS),
         "alertNearMaxKm": near_places.MAX_NEAR_KM,
         "alertObjectLayers": {what: {"key": LAYER_KEYS[name][0], "label": label, "roles": LAYER_KEYS[name][1]}
                               for what, (name, label) in alerts.OBJECT_LAYERS.items()},
