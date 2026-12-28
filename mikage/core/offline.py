@@ -198,6 +198,8 @@ class OfflineWork:
         self._cache_db: Optional[sqlite3.Connection] = None
         #: Servers down: host → (since when, the URL that failed, why, the same with its detail for the log).
         self.down_hosts: dict[str, tuple[int, str, str, str]] = {}
+        #: Servers MIKAGE itself stopped (練習モード's own, set_stopped): never 「オフライン」.
+        self._stopped: set[str] = set()
         #: Worked offline by choice (every server treated as down until switched back).
         self.forced = False
         #: Called (from any thread) when a server goes down or comes back, or the outbox changes.
@@ -362,11 +364,19 @@ class OfflineWork:
             return
         host = host_of(url)
         with self.lock:
-            fresh = host not in self.down_hosts
+            fresh = host not in self.down_hosts and host not in self._stopped
             if fresh:
                 self.down_hosts[host] = (self.clock(), url, reason, detailed or reason)
         if fresh:
             self._changed()
+
+    def set_stopped(self, url: str, stopped: bool) -> None:
+        """
+        The server of `url` is one MIKAGE itself stops now (練習モード's, ended or its data made again), or starts again
+        (its port is the same each time): a read begun before, asked only now, is no server down.
+        """
+        with self.lock:
+            (self._stopped.add if stopped else self._stopped.discard)(host_of(url))
 
     def strike(self, url: str) -> bool:
         """A read of `url`'s server met a BusyError: whether that makes DOWN_AFTER within STRIKE_MS (then mark it down)."""

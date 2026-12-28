@@ -22,6 +22,7 @@ from qgis.PyQt.QtWidgets import QDialog  # noqa: E402
 from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.core import audit  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
+from mikage.core.offline import host_of  # noqa: E402
 from mikage.qgis_io import roles_io, settings, training_io  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.qgis_io.network import qgis_transport  # noqa: E402
@@ -134,6 +135,11 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     assert iface.window.windowTitle().startswith(training_mode.WINDOW_MARK)
     catalog = p.api.image_catalog
     assert catalog.windowTitle() == "画像カタログ" + training_mode.DOCK_MARK
+    # Its server taken as down if it does not answer (as any other), but not once it is stopped (below).
+    offline = p.context.offline
+    offline.mark_down(session.base + "/arcgis/rest/services/X/FeatureServer/0", "接続が拒否されました")
+    assert offline.offline
+    offline.mark_up(host_of(session.base))
     # What reaches outside the practice cannot be used meanwhile.
     menu = _menu(iface)
     blocked = [a for a in p.actions if a.text().endswith("（練習モードでは使用不可）")]
@@ -158,6 +164,9 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
 
     assert p.end_training()
     assert training_io.active() is None and not session.server.running
+    # What a dock still asks the practice's server (a client made after the end) does not put the production offline.
+    offline.mark_down(session.base + "/arcgis/rest/services/X/FeatureServer/0", "接続が拒否されました")
+    assert not offline.offline
     # 「練習モードを開始。…」 is not left under it (it came back on the bar once this one was gone; 2026-12-28).
     assert any("練習モードを終了" in s for s in _said(iface)) and not any("練習モードを開始" in s for s in _said(iface))
     assert p.context.source == settings.production_config_source()[0] != session.files.config
