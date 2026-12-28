@@ -159,7 +159,16 @@ def test_unconfirmed_records_are_reported_marked_and_a_change_after_is_told(bare
 
     flt, _ = export.options()
     assert flt.review == "submitted" and [r.id for r in select_records(dock.book.records, ExportFilter(review=flt.review))] == [sure.id]
+    # The one left out is told, not only counted out (ありえない操作の検証 2026-12-28).
+    export.start_check.setChecked(False)
+    export.place_select.setCurrentIndex(export.place_select.findData("extent"))
+    from qgis.core import QgsRectangle
+
+    dock.canvas.setExtent(QgsRectangle(130.0, 30.0, 150.0, 40.0))
+    export.count()
+    assert wait_for(lambda: export.count_label.text() == "該当する記録 1 件（ほかに、確認の状態で除いた記録 1 件）"), export.count_label.text()
     export.review_select.setCurrentIndex(export.review_select.findData("all"))
+    assert export.count_label.text() == "該当する記録 2 件"
     flt, _ = export.options()
     assert len(select_records(dock.book.records, ExportFilter(review=flt.review))) == 2
 
