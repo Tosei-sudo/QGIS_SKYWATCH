@@ -199,6 +199,9 @@ def _save(ask: Ask, body: Any) -> dict:
     if not isinstance(v, dict):
         raise OutageInputError("障害の中身なし")
     before = _known(ask, [v["id"]])[0] if isinstance(v.get("id"), str) and v.get("id") else None
+    if before is not None:
+        # 送られた項目だけ（ページは直した項目だけを送る）。ほかは今の表のまま（開いている間にほかの人が直したものを戻さない）
+        v = {**value_of(before, ask.now), **v}
     o = outage_of(v, before, ask.now)
     if before is None:
         o = dataclasses.replace(o, id=ask.made(lambda: o.id))

@@ -107,6 +107,14 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     body = _body(body)
     s = _settings(ask)
     v = body.get("item") if isinstance(body.get("item"), dict) else {}
+    item_id = _text(v.get("id"), 100)
+    user = ask.user()
+    base = next((i for i in _mine(ask, s) if i.id == item_id), None) if item_id else None
+    if base is not None:
+        # 送られた項目だけ（ページは直した項目だけを送る）。ほかは今の表のまま（別の画面で直したものを戻さない）
+        v = {"name": base.name, "note": base.note, **v}
+    elif item_id:
+        raise InputError("この関心地域・地点はもうない（別の PC で削除済みか）")
     name = _text(v.get("name"))
     if not name:
         raise InputError("名前を入力")
@@ -114,12 +122,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if color and not is_color(color):
         raise InputError("色は #rrggbb で指定")
     point, rings = _point(v.get("point")), _rings(v.get("rings"))
-    item_id = _text(v.get("id"), 100)
-    user = ask.user()
-    if item_id:
-        base = next((i for i in _mine(ask, s) if i.id == item_id), None)
-        if base is None:
-            raise InputError("この関心地域・地点はもうない（別の PC で削除済みか）")
+    if base is not None:
         item = replace(base, name=name, color=color or base.color, note=_text(v.get("note"), MAX_LONG))
         if base.kind == POINT and point is not None:
             item = replace(item, x=point[0], y=point[1])

@@ -164,6 +164,11 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     body = _body(body)
     s = _settings(ask)
     v = body.get("info") if isinstance(body.get("info"), dict) else {}
+    info_id = _text(v.get("id"), 100)
+    was = _one(ask, s, info_id) if info_id else None
+    if was is not None:
+        # 送られた項目だけ（ページは直した項目だけを送る）。ほかは今の表のまま（開いている間にほかの人が直したものを戻さない）
+        v = {"title": was.title, "time": was.time, "published": was.published, "lon": was.lon, "lat": was.lat, **v}
     title = _text(v.get("title"))
     if not title:
         raise InputError("題名を入力")
@@ -180,20 +185,19 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
                             ("note", "note", MAX_LONG)):
         if key in v:
             values[name] = _text(v.get(key), most)
-    info_id = _text(v.get("id"), 100)
     targets = targets_of(body.get("links"))
     if targets and s.links is None:
         raise InputError("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）")
     ask.user()
     client = ask.client()
-    base = _one(ask, s, info_id) if info_id else ReferenceInfo(id=ask.made(new_id), title=title)
+    base = was if was is not None else ReferenceInfo(id=ask.made(new_id), title=title)
     level, categories = classification.split(base.level)
     level = _text(v.get("level"), 64) if "level" in v else level
     if isinstance(v.get("categories"), list):
         categories = ",".join(_text(c, 100) for c in v["categories"][:50])
     values["level"] = classification.join(level, categories)
     try:
-        saved = save_info(client, s, replace(base, **values))
+        saved = save_info(client, s, replace(base, **values), original=was)
     except ValueError as error:  # a text longer than its column
         raise InputError(str(error)) from error
     # 表のとおり（作った人・日時は編集の記録が付ける）
