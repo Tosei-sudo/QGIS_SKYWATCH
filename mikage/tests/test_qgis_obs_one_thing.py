@@ -119,6 +119,160 @@ def test_one_name_in_two_top_classes_is_two_things(dock, asked):
     assert [x.object_id for x in dock.book.here()] == ["A"] and not asked.questions
 
 
+def test_the_heading_and_the_name_follow_the_class_chosen_again(dock, asked):
+    """tsudo 2026-12-28: 「モノを選び直しても、オブジェクトタイトルは変わらない」."""
+    assert dock.book.set_taxonomy([{"name": "船舶", "nameLabel": "艦名", "children": [{"name": "護衛艦"}, {"name": "貨物船"}]}])
+    CARGO = "船舶 > 貨物船"
+    kept(dock, dict(id="a", object_id="A", object_name="貨物船", kind=CARGO, image="d1.tif"),
+         dict(id="i", object_id="I", object_name="いずも", kind=SHIP, image="d1.tif"))
+    form = dock.form_part
+    dock.open_record(dock.book.record("a"))
+    assert (dock.form.title(), dock.object_input.text()) == ("貨物船", "貨物船")
+    dock.choose_kind(["船舶", "護衛艦"])
+    assert (dock.form.title(), dock.object_input.text()) == ("護衛艦", "護衛艦") and dock.images_part.typed()
+    # Taken off (all of 船舶), typed, chosen as it was: nothing changed.
+    dock.choose_kind(["船舶"])
+    assert (dock.form.title(), dock.object_input.text()) == ("船舶", "船舶")
+    dock.kind_input.setText("船舶 > 貨")
+    form.kind_changed()
+    assert (dock.form.title(), dock.object_input.text()) == ("貨物船", "船舶")  # (no class yet: the record's)
+    dock.choose_kind(["船舶", "貨物船"])
+    assert (dock.form.title(), dock.object_input.text()) == ("貨物船", "貨物船") and not dock.images_part.typed()
+    # A name typed stays, whatever the class.
+    dock.object_input.setText("あおば")
+    dock._object_typed()
+    dock.choose_kind(["船舶", "護衛艦"])
+    assert (dock.form.title(), dock.object_input.text()) == ("護衛艦(あおば)", "あおば")
+    dock.close_form()
+    # A thing carried over, with a name of its own and without.
+    dock.step(1)
+    ghosts = {c.source.object_name: c.source for c in dock.book.carried()}
+    dock.open_form(139.7, 35.6, source=ghosts["いずも"])
+    dock.choose_kind(["船舶", "貨物船"])
+    assert (dock.form.title(), dock.object_input.text()) == ("貨物船(いずも)", "いずも")
+    dock.close_form()
+    dock.open_form(139.7, 35.6, source=ghosts["貨物船"])
+    dock.choose_kind(["船舶", "護衛艦"])
+    dock.submit()
+    [o] = dock.book.here()
+    assert (o.object_id, o.object_name, o.kind) == ("A", "護衛艦", SHIP) and not asked.questions
+    # 「この対象物の詳細」: its name with the class chosen there.
+    dock.records_part.choose("A")
+    dock.records_part.flow_more.set_open(True)
+    dock.records_part._rekind_chosen(["船舶", "貨物船"])
+    assert dock.records_part.rename_input.text() == "貨物船"
+    dock.records_part.rename_input.setText("みずほ")
+    dock.records_part._rekind_chosen(["船舶", "護衛艦"])
+    assert dock.records_part.rename_input.text() == "みずほ"
+
+
+def test_the_same_candidate_with_another_class_is_still_that_thing(dock, asked):
+    assert dock.book.set_taxonomy([{"name": "車両", "children": [{"name": "トラック"}, {"name": "バス"}]}])
+    kept(dock, dict(id="a", object_id="A", object_name="トラック", kind="車両 > トラック", image="d1.tif"))
+    dock.step(1)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.pick_candidate(dock.form_part.offered[0])
+    dock.choose_kind(["車両", "バス"])
+    assert dock.object_input.text() == "バス" and dock.form.title() == "新規の記録"
+    dock.submit()
+    [o] = dock.book.here()
+    assert (o.object_id, o.object_name, o.kind) == ("A", "バス", "車両 > バス")
+
+
+def test_a_thing_carried_over_given_an_individuals_name_goes_on_as_it(dock, asked):
+    """tsudo 2026-12-28: 「継続を押さずにものを直した場合でも継続されてものが変わるようにして」."""
+    kept(dock, dict(id="a", object_id="A", object_name="護衛艦", kind=SHIP, image="d1.tif"),
+         dict(id="i", object_id="I", object_name="いずも", kind=SHIP, image="d1.tif"),
+         dict(id="k", object_id="K", object_name="かが", kind=SHIP, image="d3.tif"))
+    book = dock.book
+    dock.step(1)
+
+    def name(of, to, *answers):
+        source = next(c.source for c in book.carried() if c.source.object_id == of)
+        dock.open_form(source.lon, source.lat, source=source)
+        dock.object_input.setText(to)
+        dock._object_typed()
+        asked.answers = list(answers)
+        dock.submit()
+
+    # With no name before: that one, its other records too, nothing asked.
+    name("A", "あおば")
+    assert not asked.questions and {o.object_name for o in book.living() if o.object_id == "A"} == {"あおば"}
+    assert sorted(c.source.object_id for c in book.carried()) == ["I", "K"]
+    # With one: left, another one there, the same one.
+    name("I", "ひゅうが", "")
+    assert dock.form.isVisible() and len(book.here()) == 1
+    title, text, answers, back = asked.questions[-1]
+    assert (title, answers, back) == ("対象物の継続", [WHOLE, APART], "入力に戻る")
+    assert text.splitlines()[0] == "前後の画像の「いずも」を「ひゅうが」として記録" and "「いずも」の記録 1 件の名前も「ひゅうが」に" in text
+    dock.close_form()
+    name("I", "ひゅうが", APART)
+    assert book.record("i").object_name == "いずも" and "I" in {c.source.object_id for c in book.carried()}
+    name("I", "むらさめ", WHOLE)
+    assert book.record("i").object_name == "むらさめ" and "I" not in {c.source.object_id for c in book.carried()}
+
+
+def test_a_thing_carried_over_found_to_be_one_recorded_before(dock, asked):
+    kept(dock, dict(id="a", object_id="A", object_name="護衛艦", kind=SHIP, image="d1.tif"),
+         dict(id="k", object_id="K", object_name="かが", kind=SHIP, image="d3.tif"))
+    book = dock.book
+    dock.step(1)
+    for answer in (APART, WHOLE):
+        source = book.record("a")
+        dock.open_form(source.lon, source.lat, source=source)
+        dock.object_input.setText("かが")
+        dock._object_typed()
+        asked.answers = [answer]
+        dock.submit()
+        assert "「護衛艦」の記録 1 件も「かが」（記録 1 件）にまとめる" in asked.questions[-1][1]
+        [o] = book.here()
+        assert o.object_id == "K" and book.record("a").object_id == ("A" if answer == APART else "K")
+        assert [c.source.id for c in book.carried()] == (["a"] if answer == APART else [])
+        book.remove([o])
+        if answer == APART:
+            dock.refresh(force=True)
+
+
+def test_the_rows_carry_on_takes_what_is_typed_in_its_form(dock, asked):
+    assert dock.book.set_taxonomy([{"name": "船舶", "nameLabel": "艦名", "children": [{"name": "護衛艦"}, {"name": "貨物船"}]}])
+    kept(dock, *(dict(id=i, object_id=i.upper(), object_name="貨物船", kind="船舶 > 貨物船", image="d1.tif", lon=139.7 + n / 100)
+                 for n, i in enumerate("abc")))
+    book, records = dock.book, dock.records_part
+    dock.step(1)
+
+    def form(i):
+        dock.open_form(book.record(i).lon, 35.6, source=book.record(i))
+        dock.choose_kind(["船舶", "護衛艦"])
+
+    def here():
+        return {o.object_id: (o.object_name, o.present) for o in book.here()}
+
+    # 「継続」 of the row, 「すべて継続」 (the others as they were), 「消失」 of the row; nothing left open.
+    form("a")
+    records.carry("A")
+    assert here() == {"A": ("護衛艦", True)} and not dock.form.isVisible()
+    form("b")
+    records.carry("C")  # (another's: the form stays)
+    assert here()["C"] == ("貨物船", True) and dock.form.isVisible()
+    records.carry_all()
+    assert here() == {"A": ("護衛艦", True), "B": ("護衛艦", True), "C": ("貨物船", True)} and not dock.form.isVisible()
+    dock.step(1)
+    form("a")
+    records.carry_all()
+    assert here() == {"A": ("護衛艦", True), "B": ("護衛艦", True), "C": ("貨物船", True)} and not dock.form.isVisible()
+    book.remove(book.here())
+    dock.refresh(force=True)
+    form("c")
+    records.carry("C", False)
+    assert here() == {"C": ("護衛艦", False)}
+    # A record there already, 消失 too: put right as any record (更新: there; 消失: gone still).
+    [gone] = book.here()
+    dock.open_form(gone.lon, gone.lat, editing=gone)
+    dock.choose_kind(["船舶", "貨物船"])
+    dock.submit(False)
+    assert here() == {"C": ("貨物船", False)} and not asked.questions
+
+
 def test_a_record_of_another_top_class_than_its_things_others_is_asked_about(dock, asked):
     three(dock)
     book = dock.book
@@ -290,6 +444,36 @@ def test_a_shared_store_is_asked_for_the_things_other_records_first(bare, asked)
     assert "ほかの記録 1 件" in asked.questions[-1][1] and len(asked.questions) == 1
     kinds = {r["OBS_ID"]: r["KIND"] for r in (row["attributes"] if "attributes" in row else row for row in layer.rows)}
     assert kinds == {"near": PLANE, "far": PLANE} and not dock.form.isVisible()
+
+
+def test_a_shared_store_is_asked_for_the_individual_named_first(bare, asked):  # noqa: F811
+    p, iface, dock, tmp_path = bare
+    layer = _shared(p, dock, tmp_path, FakeEsri())
+    offer(dock.book, SHIP, PLANE)
+    here = dock.book.images[0]
+    from mikage.tests.test_obs import obs
+
+    before = here.time - 1
+    dock.book.store.save([obs(id="a", object_id="A", object_name="護衛艦", kind=SHIP, image_id="p", image_name="p", image_time=before,
+                              lon=(here.box[0] + here.box[2]) / 2, lat=(here.box[1] + here.box[3]) / 2),
+                          obs(id="k", object_id="K", object_name="かが", kind=SHIP, image_id="other", image_name="other", image_time=before, lon=10.0, lat=10.0)])
+    dock.reload()
+
+    def settled():
+        return dock.book.loaded and not dock._running and not dock._queue
+
+    assert wait_for(settled) and dock.book.record("k") is None
+    dock.set_active(True)
+    [ghost] = [c.source for c in dock.book.carried()]
+    dock.open_form(ghost.lon, ghost.lat, source=ghost)
+    dock.object_input.setText("かが")
+    dock._object_typed()
+    asked.answers = [WHOLE]
+    dock.submit()
+    assert wait_for(lambda: asked.questions and settled())
+    assert "「かが」（記録 1 件）" in asked.questions[-1][1] and len(asked.questions) == 1
+    things = {(r["OBJECT_ID"], r["OBJECT_NAME"]) for r in (row["attributes"] if "attributes" in row else row for row in layer.rows)}
+    assert things == {("K", "かが")} and len(layer.rows) == 3 and not dock.form.isVisible()
 
 
 def test_the_question_window_gives_up_by_default(monkeypatch):

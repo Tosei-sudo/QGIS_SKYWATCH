@@ -130,7 +130,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from . import lineup
     from .unclassed import UnclassedThing
     from .thing_title import OWN_NAMES, ClassNames
-    from .same_thing import Across as ThingAcross, SAID, SPLIT, WHOLE, root_of as large_class, same_writing
+    from .same_thing import Across as ThingAcross, Identified, SAID, SPLIT, WHOLE, root_of as large_class, same_writing
     from .thing_removal import deleted_together, question as thing_removal_question, summarize as thing_removal_summary
     from .export import file_name_of
     from .first_confidence import check_first_confidences
@@ -638,7 +638,7 @@ __all__ = [
     "AlertLogRepository", "AssignmentRepository", "AREA_USES", "area_use_of", "DEFAULT_COUNTRY_FIELDS", "DEFAULT_PLACE_FIELDS",
     "USE_BOTH", "USE_INTEREST", "USE_PLACE",
     "activities_at", "ActivityRow", "activity_entries", "activity_text", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "covering_areas", "Assignment", "BASES",
-    "bearing", "box_ring", "is_box", "ring_km2", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "UnclassedThing", "ThingAcross", "SAID", "SPLIT", "WHOLE", "large_class", "same_writing", "clean",
+    "bearing", "box_ring", "is_box", "ring_km2", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "UnclassedThing", "ThingAcross", "Identified", "SAID", "SPLIT", "WHOLE", "large_class", "same_writing", "clean",
     "csv_file_name", "default_count", "ends_of", "entry_of", "ExportContext", "ExportFilter", "ExportSettings",
     "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "NO_BUILDING", "get_distance", "Glossary",
     "heading_text", "image_time", "is_local_photo", "is_mine", "items_of", "joined_image", "js_round", "KIND", "kind_of",

@@ -5,7 +5,7 @@ candidates and confidence, and its submission. A part of the dock (part.py).
 from __future__ import annotations
 
 import re
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any, Callable, Optional
 
 from qgis.PyQt.QtCore import QEvent, Qt
@@ -73,6 +73,9 @@ class FormPart(Part):
         #: The kept record (保存できなかった記録) the form is open on again, '' for none.
         self.draft_id = ""
         self.offered: list[MatchCandidate] = []
+        #: 「対象物」 as given (its name, its class then) and as put there since (follow_class): a name given after the
+        #: class is after the one chosen now.
+        self.name_given = ("", "", "")
         #: The 同一候補 chosen in a new record's form: the record is saved as that thing's 継続 (while 「対象物」 says its name).
         self.picked: Optional[MatchCandidate] = None
         #: 長さからの候補 shown (ui/obs_dock/form.py _render_size_candidates).
@@ -134,6 +137,7 @@ class FormPart(Part):
         self.object_input = QLineEdit()
         self.object_input.setPlaceholderText(tr("空欄で新規"))
         self.objects_model = completer(self.dock, self.object_input)
+        self.object_input.textChanged.connect(lambda _t: self.render_title())
         self.object_input.textEdited.connect(lambda _t: self.object_typed())
         self.object_input.editingFinished.connect(self.object_typed)
         f.addRow(self.object_label, self.object_input)
@@ -166,6 +170,7 @@ class FormPart(Part):
         self.kind_input = QLineEdit()
         self.kind_input.setPlaceholderText("船舶 > 支援船 > 〇〇級")
         self.kinds_model = completer(dock, self.kind_input)
+        self.kind_input.textChanged.connect(lambda _t: self.render_title())
         self.kind_input.textEdited.connect(lambda _t: self.kind_changed())
         # 「候補」 after it and the row of the candidates under it (候補の種別, 2026-12-10; ui/obs_dock/kind_candidates.py).
         # The kind and the activity each in a strip of their colour, the field first and its buttons under it (tsudo
@@ -401,6 +406,7 @@ class FormPart(Part):
             activity, note = found.activity or activity, found.note or note
         self.object_input.setText(known.object_name if known else last.object)
         self.kind_input.setText(kind)
+        self.note_name(known.kind if known else kind)
         one_thing_part.kind_brought, one_thing_part.apart_name = kind, ""
         # 候補の種別: the record's (or the thing carried over's) while not settled (ui/obs_dock/kind_candidates.py).
         dock.kind_candidates_part.open_kind_candidates(editing, source)
@@ -439,8 +445,7 @@ class FormPart(Part):
         for reason in dock.book.vocabulary.unseen_reasons:
             self.unseen_menu.addAction(reason, lambda r=reason: self.submit(False, unseen=r))
         self.submit_button.setText(self.tr("更新（Enter）") if editing else self.tr("継続（Enter）") if source else self.tr("記録（Enter）"))
-        title = editing.object_name if editing else source.object_name if source else self.tr("新規の記録")
-        self.form.setTitle(f"{title}（{unseen_label(editing.unseen)}）" if editing is not None and editing.unseen else title)
+        self.render_title()
         # Always 「基本」 first: what a record needs; the other tabs say by their names what is in them.
         self.form_tabs.setCurrentIndex(0)
         self.render_form_tabs()
@@ -462,6 +467,43 @@ class FormPart(Part):
         self.object_said = self.object_input.text().strip()
         if editing is not None:
             dock.refresh(force=True)
+
+    def render_title(self) -> None:
+        """
+        The form's heading: the thing as it is said by itself, 「分類名(名前)」, as the form says it now (tsudo 2026-12-28:
+        「モノを選び直しても、オブジェクトタイトルは変わらない」).
+        """
+        book, known = self.dock.book, (self.pending[2] or self.pending[3]) if self.pending is not None else None
+        if book is None or self.pending is None:
+            return
+        if known is None:
+            self.form.setTitle(self.tr("新規の記録"))
+            return
+        kind = book.settled_kind(self.kind_input.text().strip())
+        title = book.class_names.title(known.kind if book.kind_problem(kind) else kind, self.object_input.text().strip() or known.object_name)
+        self.form.setTitle(f"{title}（{unseen_label(known.unseen)}）" if self.pending[2] is not None and known.unseen else title)
+
+    def note_name(self, kind: str) -> None:
+        """「対象物」 as it is now given with a class `kind` (follow_class)."""
+        name = self.object_input.text().strip()
+        self.name_given = (name, kind, name)
+
+    def follow_class(self) -> None:
+        """The class chosen again: 「対象物」's name given after the class (none was typed) is after the new one; its own stays."""
+        book, text, kind = self.dock.book, self.object_input.text().strip(), self.kind_input.text().strip()
+        name, was, shown = self.name_given
+        if book is None or not text or book.kind_problem(kind):
+            return
+        if text != shown:
+            # (typed, or a thing chosen, since)
+            name, was = text, kind
+        now = book.thing_name(name, was, kind)
+        self.name_given = (name, was, now)
+        if now != text:
+            if self.picked is not None and self.picked.name == text:
+                self.picked = replace(self.picked, name=now)  # (the 同一候補 chosen still)
+            self.object_said = now
+            self.object_input.setText(now)
 
     def _render_form_buttons(self, editing: Optional[Observation], known: Optional[Observation]) -> None:
         """The buttons of a thing known: 対象物ごと削除・通報・「消失」or「不在」."""
@@ -808,6 +850,7 @@ class FormPart(Part):
         self.object_said = values.object.strip()
         dock.one_thing_part.apart_name = values.object.strip() if values.apart else ""
         self.kind_input.setText(values.kind)
+        self.note_name(values.kind)
         dock.kind_candidates_part.restore_kind_candidates(values.candidates)
         self.activity_input.setText(values.activity)
         self.note_input.setText(values.note)
@@ -900,6 +943,7 @@ class FormPart(Part):
         dock = self.dock
         if dock.book is not None and self.pending is not None and self.pending[2] is None and self.pending[3] is None:
             dock.book.remember(kind=self.kind_input.text())
+        self.follow_class()
         self._fit_activity()
         self._render_chips()
         self.render_kind_path()
@@ -1233,6 +1277,7 @@ class FormPart(Part):
                 self.activity_input.setText(c.source.activity)
             self._render_chips()
             self.render_candidates()
+        self.note_name(c.kind)
         # Its note as 継続's (nothing typed yet).
         if not self.note_input.text().strip():
             self.note_input.setText(c.source.note)

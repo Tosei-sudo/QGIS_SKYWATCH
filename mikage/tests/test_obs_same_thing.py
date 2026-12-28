@@ -8,7 +8,7 @@ from mikage.core.esri import EsriClient
 from mikage.core.gpkg import open_local
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.model import observation_store_of
-from mikage.core.obs.same_thing import SAID, SPLIT, WHOLE, name_key, same_writing, spellings
+from mikage.core.obs.same_thing import SAID, SPLIT, WHOLE, Identified, name_key, same_writing, spellings
 from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalObservationStore, LocalTaxonomyStore
 from mikage.core.obs.taxonomy import Taxon
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -114,6 +114,113 @@ class TestNames:
         # Its own name written another way: no question.
         assert book.rename("A", "ＤＤＨ－１８４", apart=False) is False
         assert book.rename("P", "5-123") and book.record("p").object_name == "5-123"
+
+
+CARGO = "船舶 > 貨物船"
+
+
+def names(book):
+    return {o.id: (o.object_name, o.kind, book.class_names.thing(o)) for o in book.living()}
+
+
+class TestClassChosenAgain:
+    """tsudo 2026-12-28: 「モノを選び直しても、オブジェクトタイトルは変わらない」."""
+
+    def rows(self, book, name="貨物船", kind=CARGO):
+        kept(book, *(dict(id=i, object_id="A", object_name=name, kind=kind, image_id=f"d{n}", image_time=day(n)) for n, i in enumerate("ab", 1)))
+        return on(book, 2).record("a"), book.record("b")
+
+    def test_the_name_given_after_the_class_follows_it(self, book):
+        _, b = self.rows(book)
+        # The name as the form had it, or left out; on this record alone (the other is of the class it was read as).
+        for said in ("貨物船", ""):
+            book.submit(139.7, 35.6, FormValues(object=said, kind=SHIP), editing=book.record("b"))
+            assert names(book) == {"a": ("貨物船", CARGO, "貨物船"), "b": ("護衛艦", SHIP, "護衛艦")}
+            assert book.said[-1] == "護衛艦を更新"
+            book.submit(139.7, 35.6, FormValues(object="護衛艦", kind=CARGO), editing=book.record("b"))
+            assert names(book)["b"] == ("貨物船", CARGO, "貨物船")
+        # A script, 一括編集, 同定 (every record of the thing).
+        assert book.update("b", kind=SHIP).object_name == "護衛艦" and names(book)["a"][0] == "貨物船"
+        book.update_many(["b"], kind=CARGO)
+        assert names(book)["b"][0] == "貨物船"
+        book.update_many(["b"], kind="航空機", across=WHOLE)
+        assert {n for n, _k, _t in names(book).values()} == {"航空機"}
+        assert book.rename("A", "航空機", SHIP) and {n for n, _k, _t in names(book).values()} == {"護衛艦"}
+
+    def test_a_name_of_its_own_stays(self, book):
+        _, b = self.rows(book, "あおば")
+        book.submit(139.7, 35.6, FormValues(object="あおば", kind=SHIP), editing=b)
+        assert names(book)["b"] == ("あおば", SHIP, "護衛艦(あおば)")
+        assert book.update("b", kind=CARGO).object_name == "あおば"
+        book.update_many(["b"], kind=SHIP)
+        assert book.rename("A", "あおば", CARGO) and {n for n, _k, _t in names(book).values()} == {"あおば"}
+        # Typed over with its class's name: taken off, each record's class's.
+        book.update("b", kind=SHIP)
+        book.submit(139.7, 35.6, FormValues(object="護衛艦", kind=SHIP), editing=book.record("b"))
+        assert names(book) == {"a": ("貨物船", CARGO, "貨物船"), "b": ("護衛艦", SHIP, "護衛艦")}
+
+    def test_one_left_after_another_class_before_follows_it_too(self, book):
+        """Recorded before 2026-12-28: a 護衛艦 still called 「貨物船」, which is no individual's name."""
+        kept(book, dict(id="a", object_id="A", object_name="貨物船", kind=SHIP, image_id="d1"), dict(id="x", object_id="X", object_name="護衛艦", kind=CARGO))
+        on(book, 1).submit(139.7, 35.6, FormValues(object="貨物船", kind=CARGO), editing=book.record("a"))
+        book.submit(139.7, 35.6, FormValues(object="貨物船", kind="船舶"), editing=book.record("a"))
+        assert names(book)["a"] == ("船舶", "船舶", "船舶")
+        book.submit(139.7, 35.6, FormValues(object="船舶", kind=SHIP), editing=book.record("a"))
+        assert names(book)["a"][0] == "護衛艦" and book.record("a").object_id == "A"  # (not the 貨物船 still called so)
+
+    def test_carried_over_with_another_class(self, book):
+        kept(book, dict(id="a", object_id="A", object_name="貨物船", kind=CARGO, image_id="d1", image_time=day(1), activity="停泊"))
+        a = on(book, 2).record("a")
+        o = book.submit(139.7, 35.6, FormValues(object="貨物船", kind=SHIP), source=a)
+        assert (o.object_id, o.object_name, o.kind) == ("A", "護衛艦", SHIP) and book.record("a") == a and not book.carried()
+        assert on(book, 3).carry("A", kind=CARGO).object_name == "貨物船"
+        # 消失 with it too.
+        book.store.save([replace(o, deleted_at=1)])
+        book.reload()
+        gone = on(book, 2).submit(139.7, 35.6, FormValues(object="貨物船", kind=SHIP), present=False, source=book.record("a"))
+        assert (gone.object_id, gone.object_name, gone.present) == ("A", "護衛艦", False)
+
+
+class TestIndividualOfAThingCarriedOver:
+    """tsudo 2026-12-28: 「継続を押さずにものを直した場合でも継続されてものが変わるようにして」."""
+
+    def thing(self, book, name, *more):
+        kept(book, dict(id="a", object_id="A", object_name=name, kind=SHIP, image_id="d1", image_time=day(1)), *more)
+        return on(book, 2).record("a")
+
+    def test_a_thing_without_a_name_is_that_one(self, book):
+        a, said = self.thing(book, "護衛艦"), FormValues(object="いずも", kind=SHIP)
+        assert book.form_identified("d2", said, None, a) is None and book.touches_rest(said, None, a)
+        o = book.submit(139.7, 35.6, said, source=a)
+        assert o.object_id == "A" and {r.object_name for r in book.records} == {"いずも"} and not book.carried()
+        assert book.said[-1] == "いずもを記録。対象物のほかの記録 1 件の名前も変更"
+
+    def test_one_with_a_name_is_asked_about(self, book):
+        a, said = self.thing(book, "かが"), FormValues(object="いずも", kind=SHIP)
+        assert book.form_identified("d2", said, None, a) == Identified("かが", "いずも", 1, 0)
+        # Its own name written another way, one of another 大分類, a class's: nothing to ask.
+        for v in (FormValues(object="か が", kind=SHIP), FormValues(object="5123", kind=PLANE), FormValues(object="護衛艦", kind=SHIP)):
+            assert book.form_identified("d2", v, None, a) is None
+        # Another one there now (what is done when nobody is asked): the one before is still to be judged.
+        o = book.submit(139.7, 35.6, said, source=a)
+        assert o.object_id != "A" and book.record("a").object_name == "かが" and [c.source.id for c in book.carried()] == ["a"]
+        # The same one, named wrong before.
+        o = on(book, 3).submit(139.7, 35.6, FormValues(object="ひゅうが", kind=SHIP, across=WHOLE), source=a)
+        assert o.object_id == "A" and book.record("a").object_name == "ひゅうが"
+
+    def test_one_recorded_elsewhere_is_asked_about(self, book):
+        a = self.thing(book, "護衛艦", dict(id="k", object_id="K", object_name="DDH-184", kind=SHIP, image_id="d9", image_time=day(9)))
+        said = FormValues(object="ddh184", kind=SHIP)
+        assert book.form_identified("d2", said, None, a) == Identified("護衛艦", "DDH-184", 1, 1)
+        o = book.submit(139.7, 35.6, replace(said, across=WHOLE), source=a)
+        assert {(r.object_id, r.object_name) for r in book.records} == {("K", "DDH-184")} and o.object_id == "K" and not book.carried()
+        assert book.said[-1] == "DDH-184を記録。1 件の記録を「DDH-184」に統合"
+
+    def test_two_seen_at_once_are_two(self, book):
+        a = self.thing(book, "護衛艦", dict(id="k", object_id="K", object_name="かが", kind=SHIP, image_id="d1", image_time=day(1)))
+        said = FormValues(object="かが", kind=SHIP)
+        assert book.form_identified("d2", said, None, a) is None
+        assert book.submit(139.7, 35.6, said, source=a).object_id == "K" and book.record("a").object_id == "A"
 
 
 class TestOneTopClass:
