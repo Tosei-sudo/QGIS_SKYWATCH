@@ -20,6 +20,7 @@ from ..qgis_io import record_import_io
 from ..qgis_io.tasks import error_text
 from .docks import ask_no, plain_label
 from .fit import fit_text
+from .table_fill import filling
 
 try:
     VECTOR_LAYERS = QgsMapLayerProxyModel.Filter.VectorLayer
@@ -266,21 +267,22 @@ class RecordImportDialog(QDialog):
     def _render(self) -> None:
         rows = [p for p in self.planned if not self.errors_only.isChecked() or p.action in (ri.ERROR, ri.DUPLICATE) or p.warnings]
         shown = rows[:SHOWN_ROWS]
-        self.table.setRowCount(len(shown))
-        colours = {ri.ERROR: Qt.GlobalColor.red, ri.DUPLICATE: Qt.GlobalColor.darkYellow, ri.NEW: Qt.GlobalColor.darkGreen,
-                   ri.UPDATE: Qt.GlobalColor.blue}
-        for i, p in enumerate(shown):
-            o = p.record
-            what = f"{o.object_name}（{o.kind}）" if o is not None and o.kind else (o.object_name if o is not None else "")
-            detail = p.reason
-            if p.changes:
-                detail = "、".join(f"{CHANGE_LABELS.get(k, k)}: {'' if a is None else a} → {'' if b is None else b}" for k, (a, b) in p.changes.items())
-            cells = [str(p.number), p.label, what, detail, "、".join(p.warnings)]
-            for j, text in enumerate(cells):
-                item = QTableWidgetItem(text)
-                if j == 1 and p.action in colours:
-                    item.setForeground(colours[p.action])
-                self.table.setItem(i, j, item)
+        with filling(self.table):
+            self.table.setRowCount(len(shown))
+            colours = {ri.ERROR: Qt.GlobalColor.red, ri.DUPLICATE: Qt.GlobalColor.darkYellow, ri.NEW: Qt.GlobalColor.darkGreen,
+                       ri.UPDATE: Qt.GlobalColor.blue}
+            for i, p in enumerate(shown):
+                o = p.record
+                what = f"{o.object_name}（{o.kind}）" if o is not None and o.kind else (o.object_name if o is not None else "")
+                detail = p.reason
+                if p.changes:
+                    detail = "、".join(f"{CHANGE_LABELS.get(k, k)}: {'' if a is None else a} → {'' if b is None else b}" for k, (a, b) in p.changes.items())
+                cells = [str(p.number), p.label, what, detail, "、".join(p.warnings)]
+                for j, text in enumerate(cells):
+                    item = QTableWidgetItem(text)
+                    if j == 1 and p.action in colours:
+                        item.setForeground(colours[p.action])
+                    self.table.setItem(i, j, item)
         if len(rows) > SHOWN_ROWS:
             self.status.setText(self.tr("表示は先頭 {n:,} 行（取り込みはすべて）").format(n=SHOWN_ROWS))
 

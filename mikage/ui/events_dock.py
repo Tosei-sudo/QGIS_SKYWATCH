@@ -66,6 +66,7 @@ from .flow_layout import FlowLayout
 from .more_menu import MoreMenu
 from .opening_ahead import Openings
 from .org_widgets import OrgField
+from .table_fill import filling
 
 TITLE = "イベント"
 
@@ -563,18 +564,19 @@ class EventsDock(PluginDock):
         self.shown = [e for e in self.events or [] if matches(e, text, status or "")]
         c = counts(self.links)
         self.table.blockSignals(True)
-        self.table.setRowCount(len(self.shown))
-        for i, e in enumerate(self.shown):
-            n = c.get(e.id, {})
-            late = self.tr("（送信中）") if e.id in self.sending else ""
-            for j, v in enumerate([e.name + late, e.kind, e.status, _local(e.start), _local(e.end), *(str(n.get(t, 0)) for t in TYPES)]):
-                item = QTableWidgetItem(v)
-                if late:
-                    item.setBackground(QBrush(QColor(SENDING_ROW)))
-                    item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま操作を継続可能）"))
-                if j >= 5:
-                    item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
-                self.table.setItem(i, j, item)
+        with filling(self.table):
+            self.table.setRowCount(len(self.shown))
+            for i, e in enumerate(self.shown):
+                n = c.get(e.id, {})
+                late = self.tr("（送信中）") if e.id in self.sending else ""
+                for j, v in enumerate([e.name + late, e.kind, e.status, _local(e.start), _local(e.end), *(str(n.get(t, 0)) for t in TYPES)]):
+                    item = QTableWidgetItem(v)
+                    if late:
+                        item.setBackground(QBrush(QColor(SENDING_ROW)))
+                        item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま操作を継続可能）"))
+                    if j >= 5:
+                        item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
+                    self.table.setItem(i, j, item)
         self.table.blockSignals(False)
         if chosen is not None:
             self.choose(chosen.id)
@@ -596,12 +598,13 @@ class EventsDock(PluginDock):
             links = self.links_of(e, t)
             table = self.item_tables[t]
             table.blockSignals(True)
-            table.setRowCount(len(links))
-            for i, x in enumerate(links):
-                for j, v in enumerate([x.label or x.item_id, _local(x.time), x.note, x.linked_by, _local(x.linked_at)]):
-                    item = QTableWidgetItem(v)
-                    item.setToolTip(plain_tip(f"{x.item_id}\n{x.source}" if j == 0 else v))
-                    table.setItem(i, j, item)
+            with filling(table):
+                table.setRowCount(len(links))
+                for i, x in enumerate(links):
+                    for j, v in enumerate([x.label or x.item_id, _local(x.time), x.note, x.linked_by, _local(x.linked_at)]):
+                        item = QTableWidgetItem(v)
+                        item.setToolTip(plain_tip(f"{x.item_id}\n{x.source}" if j == 0 else v))
+                        table.setItem(i, j, item)
             table.blockSignals(False)
             self.tabs.setTabText(TYPES.index(t), f"{TYPE_LABELS[t]}（{len(links)}）" if e else TYPE_LABELS[t])
         self._render_references()
@@ -858,13 +861,14 @@ class EventsDock(PluginDock):
         rows = self.reference_rows.get(e.id, []) if e is not None else []
         table = self.reference_table
         table.blockSignals(True)
-        table.setRowCount(len(rows))
-        for i, (link, info) in enumerate(rows):
-            for j, v in enumerate((local_text(info.time), info.title, source_text(info), info.reliability, link.linked_by)):
-                item = QTableWidgetItem(v)
-                if j == 1 and info.summary:
-                    item.setToolTip(plain_tip(info.summary))
-                table.setItem(i, j, item)
+        with filling(table):
+            table.setRowCount(len(rows))
+            for i, (link, info) in enumerate(rows):
+                for j, v in enumerate((local_text(info.time), info.title, source_text(info), info.reliability, link.linked_by)):
+                    item = QTableWidgetItem(v)
+                    if j == 1 and info.summary:
+                        item.setToolTip(plain_tip(info.summary))
+                    table.setItem(i, j, item)
         table.blockSignals(False)
         known = e is not None and e.id in self.reference_rows
         self.tabs.setTabText(self.reference_tab, self.tr("参考情報（{n}）").format(n=len(rows)) if known else self.tr("参考情報"))

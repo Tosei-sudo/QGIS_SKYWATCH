@@ -40,6 +40,7 @@ from ..core.training.api import (
 )
 from .emphasis import emphasize
 from .fit import fit_text
+from .table_fill import filling
 
 #: The names the tests and the help's pictures find the windows by.
 BAR_NAME, REVIEW_NAME = "MikageExerciseBar", "MikageExerciseReview"
@@ -186,17 +187,18 @@ class ExerciseList(QDialog):
 
     def _fill(self) -> None:
         shown = self.shown()
-        self.table.setRowCount(len(shown))
-        for r, e in enumerate(shown):
-            best = best_of(self.results, e.key)
-            cells = [_item(str(e.order or r + 1)), _item(e.title), _item(e.type), _item(e.difficulty or "—"),
-                     _item(e.mode, ORANGE if e.exam else None, bold=e.exam),
-                     _item(f"{e.time_limit:g} 分" if e.time_limit else "—"), _item(_score_text(best)), _item(self.state_of(e))]
-            if best is not None:
-                cells[6].setForeground(QColor(GOOD if best >= e.pass_score else BAD))
-            cells[0].setData(Qt.ItemDataRole.UserRole, e.key)
-            for c, item in enumerate(cells):
-                self.table.setItem(r, c, item)
+        with filling(self.table):
+            self.table.setRowCount(len(shown))
+            for r, e in enumerate(shown):
+                best = best_of(self.results, e.key)
+                cells = [_item(str(e.order or r + 1)), _item(e.title), _item(e.type), _item(e.difficulty or "—"),
+                         _item(e.mode, ORANGE if e.exam else None, bold=e.exam),
+                         _item(f"{e.time_limit:g} 分" if e.time_limit else "—"), _item(_score_text(best)), _item(self.state_of(e))]
+                if best is not None:
+                    cells[6].setForeground(QColor(GOOD if best >= e.pass_score else BAD))
+                cells[0].setData(Qt.ItemDataRole.UserRole, e.key)
+                for c, item in enumerate(cells):
+                    self.table.setItem(r, c, item)
         if shown:
             first = next((r for r, e in enumerate(shown) if not tries_of(self.results, e.key)), 0)
             self.table.selectRow(first)
@@ -438,21 +440,22 @@ class ReviewWindow(QWidget):
             self.rows.append(item)
         for m in outcome.extras:
             self.rows.append(m)
-        self.table.setRowCount(len(self.rows))
-        for r, row in enumerate(self.rows):
-            if hasattr(row, "answer"):
-                truth_kind, truth_more = answer_text(row)
-                given_kind, given_more = answer_text(row, given=True)
-                color = STATE_COLORS.get(row.state, ORANGE)
-                mark = "●" if row.found else "○"
-                cells = [_item(str(row.answer.number)), _item(f"{mark} {row.state}", color), _item(truth_kind), _item(given_kind),
-                         _item(f"{given_more}（正: {truth_more}）" if row.found and given_more != truth_more else given_more),
-                         _item(f"{row.earned:.0f}", align=Qt.AlignmentFlag.AlignRight)]
-            else:
-                cells = [_item("—"), _item("× 誤り", GREY), _item(self.tr("（なし）")), _item(kind_text(row.kind) or "—"),
-                         _item(row.activity or "—"), _item(f"−{e.scoring.extra_penalty:g}", align=Qt.AlignmentFlag.AlignRight)]
-            for c, cell in enumerate(cells):
-                self.table.setItem(r, c, cell)
+        with filling(self.table):
+            self.table.setRowCount(len(self.rows))
+            for r, row in enumerate(self.rows):
+                if hasattr(row, "answer"):
+                    truth_kind, truth_more = answer_text(row)
+                    given_kind, given_more = answer_text(row, given=True)
+                    color = STATE_COLORS.get(row.state, ORANGE)
+                    mark = "●" if row.found else "○"
+                    cells = [_item(str(row.answer.number)), _item(f"{mark} {row.state}", color), _item(truth_kind), _item(given_kind),
+                             _item(f"{given_more}（正: {truth_more}）" if row.found and given_more != truth_more else given_more),
+                             _item(f"{row.earned:.0f}", align=Qt.AlignmentFlag.AlignRight)]
+                else:
+                    cells = [_item("—"), _item("× 誤り", GREY), _item(self.tr("（なし）")), _item(kind_text(row.kind) or "—"),
+                             _item(row.activity or "—"), _item(f"−{e.scoring.extra_penalty:g}", align=Qt.AlignmentFlag.AlignRight)]
+                for c, cell in enumerate(cells):
+                    self.table.setItem(r, c, cell)
         shown = min(max(len(self.rows), 2), 10)
         self.table.setFixedHeight(self.table.horizontalHeader().sizeHint().height() + 2 * self.table.frameWidth() + 2
                                   + self.table.verticalHeader().defaultSectionSize() * shown)
@@ -573,18 +576,19 @@ class MyResults(QDialog):
         header = self.table.horizontalHeader()
         for c in range(self.table.columnCount()):
             header.setSectionResizeMode(c, QHeaderView.ResizeMode.Stretch if c == 1 else QHeaderView.ResizeMode.ResizeToContents)
-        self.table.setRowCount(len(tries))
-        for r, t in enumerate(tries):
-            try:
-                when = time_display.text(datetime.fromisoformat(t.get("finished") or ""))
-            except ValueError:
-                when = t.get("finished") or ""
-            passed = t.get("passed") is True
-            cells = [_item(when), _item(t.get("title") or t.get("exercise") or ""), _item(t.get("mode") or "", ORANGE if t.get("mode") == EXAM else None),
-                     _item(f"{t.get('score', 0):g}", align=Qt.AlignmentFlag.AlignRight), _item("合格" if passed else "不合格", GOOD if passed else BAD),
-                     _item(minutes_text(t.get("seconds") or 0)), _item(f"{t.get('found', 0)}・{t.get('missed', 0)}・{t.get('extra', 0)}")]
-            for c, cell in enumerate(cells):
-                self.table.setItem(r, c, cell)
+        with filling(self.table):
+            self.table.setRowCount(len(tries))
+            for r, t in enumerate(tries):
+                try:
+                    when = time_display.text(datetime.fromisoformat(t.get("finished") or ""))
+                except ValueError:
+                    when = t.get("finished") or ""
+                passed = t.get("passed") is True
+                cells = [_item(when), _item(t.get("title") or t.get("exercise") or ""), _item(t.get("mode") or "", ORANGE if t.get("mode") == EXAM else None),
+                         _item(f"{t.get('score', 0):g}", align=Qt.AlignmentFlag.AlignRight), _item("合格" if passed else "不合格", GOOD if passed else BAD),
+                         _item(minutes_text(t.get("seconds") or 0)), _item(f"{t.get('found', 0)}・{t.get('missed', 0)}・{t.get('extra', 0)}")]
+                for c, cell in enumerate(cells):
+                    self.table.setItem(r, c, cell)
         elsewhere = any(t.get("fromTable") for t in tries)
         box.addWidget(QLabel(self.tr("解いた問題（新しい順。組織の結果の表から、他の PC で解いたものも）") if elsewhere
                              else self.tr("この PC で解いた問題（新しい順）")))

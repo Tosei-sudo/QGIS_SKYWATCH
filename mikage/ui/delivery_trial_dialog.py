@@ -39,6 +39,7 @@ from .flow_layout import FlowLayout
 from .last_inputs import InputMemory
 from .plan_dock.common import DAYS, MAX_ROWS
 from .satellite_tree import SatelliteTree
+from .table_fill import filling
 from .time_edit import MINUTES, NowBoxes, ZoneTimeEdit
 
 HOUR = 3_600_000
@@ -631,30 +632,31 @@ class DeliveryTrialDialog(QDialog):
         table.setSortingEnabled(False)
         table.blockSignals(True)
         shown = self.shots[:MAX_ROWS]
-        table.setRowCount(len(shown))
-        bold = table.font()
-        bold.setBold(True)
-        never = float("inf")
-        for row, shot in enumerate(shown):
-            flow, d = self.flows[shot.flow], shot.delivery
-            imaged = time_display.text(shot.imaged, "%m/%d %H:%M")
-            if shot.assumed:
-                imaged = (self.tr("{t}（仮定）") if d is None or d.waited else self.tr("受信 {t}（仮定）")).format(t=imaged)
-            cells = [
-                _Item(imaged, shot.imaged), _Item(flow.name, flow.name), _Item(shot.target, shot.target),
-                _Item(d.station.name if d else self.tr("24 時間以内の受信なし"), d.station.name if d else ""),
-                _Item("", taken_ms(d) if d else never),
-                _Item(day_clock(d.registered, d.imaged) if d else "—", d.registered if d else never, True),
-                _Item(day_clock(d.registered_long, d.imaged) if d else "—", d.registered_long if d else never, True),
-                _Item(span_text(taken_ms(d)) if d else "—", taken_ms(d) if d else never, True),
-            ]
-            cells[REGISTERED].setFont(bold)
-            tip = plain_tip("\n".join([self.tr("標準"), *way_lines(d), "", self.tr("長め"), *way_lines(d, long=True)])) if d else ""
-            for column, cell in enumerate(cells):
-                cell.setData(SHOT, shot)
-                if tip:
-                    cell.setToolTip(tip)
-                table.setItem(row, column, cell)
+        with filling(table):
+            table.setRowCount(len(shown))
+            bold = table.font()
+            bold.setBold(True)
+            never = float("inf")
+            for row, shot in enumerate(shown):
+                flow, d = self.flows[shot.flow], shot.delivery
+                imaged = time_display.text(shot.imaged, "%m/%d %H:%M")
+                if shot.assumed:
+                    imaged = (self.tr("{t}（仮定）") if d is None or d.waited else self.tr("受信 {t}（仮定）")).format(t=imaged)
+                cells = [
+                    _Item(imaged, shot.imaged), _Item(flow.name, flow.name), _Item(shot.target, shot.target),
+                    _Item(d.station.name if d else self.tr("24 時間以内の受信なし"), d.station.name if d else ""),
+                    _Item("", taken_ms(d) if d else never),
+                    _Item(day_clock(d.registered, d.imaged) if d else "—", d.registered if d else never, True),
+                    _Item(day_clock(d.registered_long, d.imaged) if d else "—", d.registered_long if d else never, True),
+                    _Item(span_text(taken_ms(d)) if d else "—", taken_ms(d) if d else never, True),
+                ]
+                cells[REGISTERED].setFont(bold)
+                tip = plain_tip("\n".join([self.tr("標準"), *way_lines(d), "", self.tr("長め"), *way_lines(d, long=True)])) if d else ""
+                for column, cell in enumerate(cells):
+                    cell.setData(SHOT, shot)
+                    if tip:
+                        cell.setToolTip(tip)
+                    table.setItem(row, column, cell)
         table.setColumnHidden(TARGET, len({s.target for s in self.shots if not s.assumed}) < 2)
         table.setSortingEnabled(True)
         table.blockSignals(False)

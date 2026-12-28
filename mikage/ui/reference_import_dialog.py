@@ -40,6 +40,7 @@ from .docks import plain_label, plain_tip
 from .fit import fit_text
 from .flow_layout import FlowLayout
 from .fold import Fold
+from .table_fill import filling
 
 COLUMNS = ("行", "動作", "題名", "出来事の日時", "場所", "内容")
 AREA_COLUMNS = ("ファイルの書き方", "行", "対応")
@@ -208,22 +209,23 @@ class ReferenceImportDialog(QDialog):
         chosen = {a.key for a in self.chosen_lines()}
         shown = self._shown_lines()
         self.area_table.blockSignals(True)
-        self.area_table.setRowCount(len(shown))
-        for i, a in enumerate(shown):
-            for j, v in enumerate((a.text, str(len(a.rows)), a.text_of_state)):
-                item = QTableWidgetItem(v)
-                item.setData(Qt.ItemDataRole.UserRole, a.key)
-                if j == 1:
-                    item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
-                if j == 2:
-                    item.setToolTip(plain_tip(a.why if not a.settled else v))
-                    if not a.settled:
-                        item.setForeground(QBrush(QColor(WARNING_COLOUR)))
-                    elif a.state in (ri.LINKED, ri.MADE, ri.NO_AREA):
-                        item.setForeground(QBrush(QColor(COLOURS[ri.UPDATE])))
-                self.area_table.setItem(i, j, item)
-            if a.key in chosen:
-                self.area_table.selectRow(i)
+        with filling(self.area_table):
+            self.area_table.setRowCount(len(shown))
+            for i, a in enumerate(shown):
+                for j, v in enumerate((a.text, str(len(a.rows)), a.text_of_state)):
+                    item = QTableWidgetItem(v)
+                    item.setData(Qt.ItemDataRole.UserRole, a.key)
+                    if j == 1:
+                        item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
+                    if j == 2:
+                        item.setToolTip(plain_tip(a.why if not a.settled else v))
+                        if not a.settled:
+                            item.setForeground(QBrush(QColor(WARNING_COLOUR)))
+                        elif a.state in (ri.LINKED, ri.MADE, ri.NO_AREA):
+                            item.setForeground(QBrush(QColor(COLOURS[ri.UPDATE])))
+                    self.area_table.setItem(i, j, item)
+                if a.key in chosen:
+                    self.area_table.selectRow(i)
         self.area_table.blockSignals(False)
         # As high as its lines (a few), at most AREA_ROWS of them: the rows' table keeps the room.
         rows_high = sum(self.area_table.rowHeight(i) for i in range(min(len(shown), AREA_ROWS))) or self.area_table.verticalHeader().defaultSectionSize()
@@ -409,36 +411,37 @@ class ReferenceImportDialog(QDialog):
             return
         rows = [p for p in plan.rows if not self.problems_only.isChecked() or p.action == ri.ERROR or p.warnings]
         shown = rows[:SHOWN_ROWS]
-        self.table.setRowCount(len(shown))
-        for i, p in enumerate(shown):
-            info = p.info
-            place = ""
-            if info is not None:
-                parts = []
-                if p.area is not None and (p.area_how or not info.area_id):
-                    parts.append(p.area.name + self.tr(AREA_HOW.get(p.area_how, "")))
-                elif info.area_id:
-                    parts.append(self.dock.area_name(info.area_id) or info.area_id)
-                elif p.area_how == ri.NO_AREA:
-                    parts.append(self.tr("地名なし"))
-                if info.has_place:
-                    parts.append(f"{info.lat:.4f}, {info.lon:.4f}")
-                place = "　".join(parts)
-            values = (str(p.number), self.tr(p.label), p.title, local_text(p.time), place, p.text)
-            for j, v in enumerate(values):
-                item = QTableWidgetItem(v)
-                if j == 1:
-                    item.setForeground(QBrush(QColor(COLOURS[p.action])))
-                if j in (2, 4, 5):
-                    item.setToolTip(plain_tip(v))
-                if j == 5:
-                    if p.action == ri.ERROR:
-                        item.setForeground(QBrush(QColor(COLOURS[ri.ERROR])))
-                    elif p.warnings:
-                        item.setForeground(QBrush(QColor(WARNING_COLOUR)))
-                if j == 0:
-                    item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
-                self.table.setItem(i, j, item)
+        with filling(self.table):
+            self.table.setRowCount(len(shown))
+            for i, p in enumerate(shown):
+                info = p.info
+                place = ""
+                if info is not None:
+                    parts = []
+                    if p.area is not None and (p.area_how or not info.area_id):
+                        parts.append(p.area.name + self.tr(AREA_HOW.get(p.area_how, "")))
+                    elif info.area_id:
+                        parts.append(self.dock.area_name(info.area_id) or info.area_id)
+                    elif p.area_how == ri.NO_AREA:
+                        parts.append(self.tr("地名なし"))
+                    if info.has_place:
+                        parts.append(f"{info.lat:.4f}, {info.lon:.4f}")
+                    place = "　".join(parts)
+                values = (str(p.number), self.tr(p.label), p.title, local_text(p.time), place, p.text)
+                for j, v in enumerate(values):
+                    item = QTableWidgetItem(v)
+                    if j == 1:
+                        item.setForeground(QBrush(QColor(COLOURS[p.action])))
+                    if j in (2, 4, 5):
+                        item.setToolTip(plain_tip(v))
+                    if j == 5:
+                        if p.action == ri.ERROR:
+                            item.setForeground(QBrush(QColor(COLOURS[ri.ERROR])))
+                        elif p.warnings:
+                            item.setForeground(QBrush(QColor(WARNING_COLOUR)))
+                    if j == 0:
+                        item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
+                    self.table.setItem(i, j, item)
         if len(rows) > SHOWN_ROWS:
             self.status.setText(self.tr("表は初めの {n} 行だけ（取り込むのはすべて）").format(n=SHOWN_ROWS))
 

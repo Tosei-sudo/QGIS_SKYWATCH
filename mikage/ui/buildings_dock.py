@@ -87,6 +87,7 @@ from .flow_layout import FlowLayout
 from .more_menu import MoreMenu
 from .list_views import column_menus
 from .org_widgets import OrgField
+from .table_fill import filling
 from .ports import Ports
 
 TITLE = "建物"
@@ -897,17 +898,18 @@ class BuildingsDock(PluginDock):
         names = category_names(self.categories())
         self.shown = [b for b in self.buildings if (not words or bl.matches(b, words, names)) and (not state or b.state == state)]
         self.table.blockSignals(True)
-        self.table.setRowCount(len(self.shown))
-        for i, b in enumerate(self.shown):
-            values = (b.name or self.tr("（名前なし）"), self.category_name(b.category), b.state, b.height_text(),
-                      "" if b.levels is None else str(b.levels), b.id)
-            for j, v in enumerate(values):
-                item = QTableWidgetItem(v)
-                if j == 0 and b.manual:
-                    item.setToolTip(plain_tip(self.tr("手で直した項目: {f}").format(f=self._manual_text(b))))
-                if b.demolished:
-                    item.setForeground(QColor("#6b7280"))
-                self.table.setItem(i, j, item)
+        with filling(self.table):
+            self.table.setRowCount(len(self.shown))
+            for i, b in enumerate(self.shown):
+                values = (b.name or self.tr("（名前なし）"), self.category_name(b.category), b.state, b.height_text(),
+                          "" if b.levels is None else str(b.levels), b.id)
+                for j, v in enumerate(values):
+                    item = QTableWidgetItem(v)
+                    if j == 0 and b.manual:
+                        item.setToolTip(plain_tip(self.tr("手で直した項目: {f}").format(f=self._manual_text(b))))
+                    if b.demolished:
+                        item.setForeground(QColor("#6b7280"))
+                    self.table.setItem(i, j, item)
         self.table.blockSignals(False)
         if chosen is not None:
             self.choose(chosen.id)
@@ -990,39 +992,42 @@ class BuildingsDock(PluginDock):
         self.detail.setText("" if b is None else "\n".join(self.detail_lines(b)))
         self.area_field.set_building(b, self.links.get(b.id) if b is not None else None)
         records = self.records_of.get(b.id, []) if b is not None else []
-        self.records.setRowCount(len(records))
-        # 「消失」 the first time a thing was not there after a sighting, 「不在」 otherwise (not come yet, still away; 2026-12-18).
-        early = away_ids(records)
-        for i, o in enumerate(records):
-            values = (_local_time(o.image_time), o.object_name or o.object_id, o.kind, o.activity if o.present else self.tr(absent_word(o.id in early)),
-                      o.image_name or o.image_id)
-            for j, v in enumerate(values):
-                item = QTableWidgetItem(v)
-                if j in (1, 2, 4) and v:
-                    item.setToolTip(plain_tip(v))
-                self.records.setItem(i, j, item)
+        with filling(self.records):
+            self.records.setRowCount(len(records))
+            # 「消失」 the first time a thing was not there after a sighting, 「不在」 otherwise (not come yet, still away; 2026-12-18).
+            early = away_ids(records)
+            for i, o in enumerate(records):
+                values = (_local_time(o.image_time), o.object_name or o.object_id, o.kind, o.activity if o.present else self.tr(absent_word(o.id in early)),
+                          o.image_name or o.image_id)
+                for j, v in enumerate(values):
+                    item = QTableWidgetItem(v)
+                    if j in (1, 2, 4) and v:
+                        item.setToolTip(plain_tip(v))
+                    self.records.setItem(i, j, item)
         self.lower_tabs.setTabText(self.records_tab, self.tr("観測記録（{n}）").format(n=len(records)) if records else self.tr("観測記録"))
         self._show_shape(b)
         changes = self.changes.get(b.id, []) if b is not None else []
         fields = self.settings.ledger.fields if self.settings is not None else bl.DEFAULT_BUILDING_FIELDS
         steps = bl.state_timeline(b, changes, fields) if b is not None else []
-        self.states.setRowCount(len(steps))
-        for i, st in enumerate(steps):
-            values = (_local_day(st.since) or self.tr("（不明）"), st.state + (self.tr("（現在）") if st.now else ""),
-                      st.source + (f"（{st.image}）" if st.image else ""), st.by)
-            for j, v in enumerate(values):
-                item = QTableWidgetItem(v)
-                if j == 2 and v:
-                    item.setToolTip(plain_tip(v))
-                self.states.setItem(i, j, item)
-        self.history.setRowCount(len(changes))
-        for i, c in enumerate(changes):
-            values = (_local_time(c.at), self.tr(c.what(fields)), c.old, c.new, c.source + (f"（{c.image}）" if c.image else ""), c.by)
-            for j, v in enumerate(values):
-                item = QTableWidgetItem(v)
-                if j in (2, 3, 4) and v:
-                    item.setToolTip(plain_tip(v))
-                self.history.setItem(i, j, item)
+        with filling(self.states):
+            self.states.setRowCount(len(steps))
+            for i, st in enumerate(steps):
+                values = (_local_day(st.since) or self.tr("（不明）"), st.state + (self.tr("（現在）") if st.now else ""),
+                          st.source + (f"（{st.image}）" if st.image else ""), st.by)
+                for j, v in enumerate(values):
+                    item = QTableWidgetItem(v)
+                    if j == 2 and v:
+                        item.setToolTip(plain_tip(v))
+                    self.states.setItem(i, j, item)
+        with filling(self.history):
+            self.history.setRowCount(len(changes))
+            for i, c in enumerate(changes):
+                values = (_local_time(c.at), self.tr(c.what(fields)), c.old, c.new, c.source + (f"（{c.image}）" if c.image else ""), c.by)
+                for j, v in enumerate(values):
+                    item = QTableWidgetItem(v)
+                    if j in (2, 3, 4) and v:
+                        item.setToolTip(plain_tip(v))
+                    self.history.setItem(i, j, item)
 
     def _show_shape(self, b: Optional[bl.LedgerBuilding]) -> None:
         """The tab 「立体」: the building's 3D as 見通し makes it, and where it came from."""

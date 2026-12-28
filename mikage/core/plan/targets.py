@@ -58,6 +58,23 @@ def _extent(points) -> Optional[list]:
     return e if e[0] <= e[2] else None
 
 
+def _crossings(ring: Ring, y: float) -> list:
+    """Where a ring crosses the line at `y`: a point there is inside when an odd number of them is on its right (as `_in_ring`)."""
+    out = []
+    xj, yj = ring[-1][0], ring[-1][1]
+    for p in ring:
+        xi, yi = p[0], p[1]
+        if (yi > y) != (yj > y):
+            out.append((xj - xi) * (y - yi) / (yj - yi) + xi)
+        xj, yj = xi, yi
+    return out
+
+
+def _inside(rings: Sequence[list], x: float) -> bool:
+    """`in_polygon` at `x`, from the crossings of a polygon's rings with the point's line."""
+    return sum(1 for c in rings[0] if x < c) % 2 == 1 and not any(sum(1 for c in h if x < c) % 2 for h in rings[1:])
+
+
 def cells_of(polygons: Sequence[Sequence[Ring]]) -> list:
     """
     About CELLS points evenly spread inside polygons: a grid over their
@@ -79,11 +96,17 @@ def cells_of(polygons: Sequence[Sequence[Ring]]) -> list:
         cells = []
         nx = max(1, _js_round(width / step))
         ny = max(1, _js_round(height / step))
+        # The rings are gone through once a line, not once a point: the bands of 衛星パス (thin, slanted over half the
+        # earth) took ten seconds and more, QGIS frozen (2026-12-28).
+        rows = []
+        for j in range(ny):
+            y = s + (n - s) * (j + 0.5) / ny
+            crossed = [[_crossings(r, y) if r else [] for r in rings] for rings in polygons if rings]
+            rows.append((y, [rings for rings in crossed if rings[0]]))
         for i in range(nx):
             x = w + (e - w) * (i + 0.5) / nx
-            for j in range(ny):
-                y = s + (n - s) * (j + 0.5) / ny
-                if any(in_polygon(rings, x, y) for rings in polygons):
+            for y, crossed in rows:
+                if any(_inside(rings, x) for rings in crossed):
                     cells.append((x, y))
         if len(cells) >= CELLS / 4:
             break

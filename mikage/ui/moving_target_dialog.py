@@ -22,7 +22,7 @@ from ..core.plan.api import (
     guess_target_fields, places_layers, targets_of,
 )
 from ..core.plan.api import local_text
-from ..qgis_io.geometry import to_wgs84
+from ..qgis_io.geometry import place_of
 from ..qgis_io.pinned_layers import top_index
 from ..qgis_io.plan_layer import memory_layer
 from .last_inputs import InputMemory
@@ -203,7 +203,6 @@ class MovingTargetDialog(QDialog):
         if not s["fields"].get("id"):
             return self.tr("目標ごとの ID になる属性を選択")
         selected = self.selected_only.isChecked()
-        transform = to_wgs84(layer.crs())
         names = layer.fields().names()
         reports = []
         for f in (layer.getSelectedFeatures() if selected else layer.getFeatures()):
@@ -213,7 +212,9 @@ class MovingTargetDialog(QDialog):
             points = g.asMultiPoint() if g.isMultipart() else [g.asPoint()]
             if not points:
                 continue
-            p = transform.transform(points[0])
+            p = place_of(layer.crs(), points[0])
+            if p is None:
+                continue
             reports.append(Report({n: _value(v) for n, v in zip(names, f.attributes())}, (p.x(), p.y())))
         if not reports:
             return self.tr("選択中の地物にポイントなし") if selected else self.tr("このレイヤーにポイントなし")
