@@ -70,7 +70,7 @@ from .dashboard_text import (
 )
 from .edit_stamp import now_ms
 from .errors import Coded
-from .esri import ConflictError, EsriError, fit_value, quote
+from .esri import ConflictError, EsriError, fit_value, quote, too_long
 from .link_shapes import MAX_SHAPES
 from .setting import setting
 from .sources import EsriSource, esri_source_of
@@ -186,6 +186,17 @@ class DashboardEnv(Protocol):
     # Optional: `teams()` → the names of the person's teams, those above them too (core/request/groups.user_teams; none without).
     # Optional: `metrics()` → the table of 共通の指標 (as those), `allows(feature)` → whether the person's roles (担当) have it.
     # Optional: `show_on_map(title, wkts)` → {message, shown} (the plugin's: ui/dashboard_map.py; raises DashboardError).
+
+
+def _named(body: dict) -> tuple[str, str]:
+    """The title and the description a save sends, as the table keeps them; too long ones are said, never cut without a word."""
+    title, description = plain_text(text_of(body.get("title"))), plain_text(text_of(body.get("description")))
+    if not title:
+        raise DashboardError("題名を入力")
+    long = too_long({"title": ("題", title), "description": ("説明", description)}, {"title": TITLE_MAX, "description": DESCRIPTION_MAX})
+    if long:
+        raise DashboardError(long)
+    return title, description
 
 
 class Dashboards:
@@ -555,9 +566,7 @@ class Dashboards:
         """
         if not isinstance(body, dict):
             raise DashboardError("要求は読み込み不可")
-        title = text_of(body.get("title"))
-        if not title:
-            raise DashboardError("題名を入力")
+        title, description = _named(body)
         layout = body.get("layout")
         if not isinstance(layout, dict) or layout.get("format") not in (LAYOUT_FORMAT, CAPPED_FORMAT):
             raise DashboardError("構成の形式が不正（format が mikage-dashboard 以外）")
@@ -580,9 +589,9 @@ class Dashboards:
                 value = value[:lengths[name]]
             return fit_value(value, types.get(name))
 
-        values = {"title": plain_text(title)[:TITLE_MAX], "layout": text}
+        values = {"title": title, "layout": text}
         if self._has(source, info, "description"):
-            values["description"] = plain_text(text_of(body.get("description")))[:DESCRIPTION_MAX] or None
+            values["description"] = description or None
         if self._has(source, info, "shared"):
             values["shared"] = 0 if body.get("shared") is False else 1
         dashboard_id = clean_id(body.get("id"))

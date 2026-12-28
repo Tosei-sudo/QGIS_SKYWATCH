@@ -26,14 +26,14 @@ from ..reference_info import (
 )
 from .. import classification
 from ..esri import EsriError
-from .common import Ask, InputError, wrote
+from .common import Ask, InputError, typed, wrote
 from ..util import is_number, js_string, ms_of
 
 LABEL = "参考情報"
 #: 表示の上限を超える参考情報は出さない（1 件ごと。_load）。
 CAPPED = True
 #: 文字の長さの上限（ページから来る値。表の長さを超えたら save_info が断る）。
-MAX_TEXT, MAX_LONG = 500, 4000
+MAX_TEXT, MAX_LONG = 255, 4000
 #: 「最近の参考情報」の件数の上限（ページに出すもの）と、読む上限。
 RECENT, MOST = 200, 20_000
 #: 1 回に紐付ける・調べる項目の上限。
@@ -169,7 +169,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if was is not None:
         # 送られた項目だけ（ページは直した項目だけを送る）。ほかは今の表のまま（開いている間にほかの人が直したものを戻さない）
         v = {"title": was.title, "time": was.time, "published": was.published, "lon": was.lon, "lat": was.lat, **v}
-    title = _text(v.get("title"))
+    title = typed(v.get("title"), "題名", MAX_TEXT)
     if not title:
         raise InputError("題名を入力")
     t, published = _time(v.get("time"), "出来事"), _time(v.get("published"), "発表")
@@ -180,11 +180,11 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     lon, lat = _place(v)
     values: dict[str, Any] = dict(title=title, time=t, published=published, lon=lon, lat=lat)
     # 送られた項目だけ（直すとき、ページの出さない項目（地名など）は表のまま）
-    for key, name, most in (("source", "source", MAX_TEXT), ("sourceRef", "source_ref", MAX_TEXT), ("reliability", "reliability", 100),
-                            ("summary", "summary", MAX_LONG), ("kind", "kind", MAX_TEXT), ("areaId", "area_id", 255),
-                            ("note", "note", MAX_LONG)):
+    for key, name, label, most in (("source", "source", "出典", MAX_TEXT), ("sourceRef", "source_ref", "文書番号・URL", 1000),
+                                   ("reliability", "reliability", "確度", 64), ("summary", "summary", "要旨", MAX_LONG),
+                                   ("kind", "kind", "分類", 1000), ("areaId", "area_id", "地域", 255), ("note", "note", "メモ", MAX_LONG)):
         if key in v:
-            values[name] = _text(v.get(key), most)
+            values[name] = typed(v.get(key), label, most)
     targets = targets_of(body.get("links"))
     if targets and s.links is None:
         raise InputError("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）")

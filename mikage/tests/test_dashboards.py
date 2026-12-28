@@ -205,6 +205,9 @@ def test_what_is_refused(table):
     fake, layer = table
     d = dash.Dashboards(Env(fake, "suzuki"))
     assert d.handle("POST", "/save", {}, {"title": "", "layout": LAYOUT})[1]["error"]["message"] == "題名を入力"
+    # 長い題・説明は、切らずに断る (2026-12-28)
+    status, value = d.handle("POST", "/save", {}, {"title": "長" * 256, "description": "説" * 1001, "layout": LAYOUT})
+    assert status == 400 and value["error"]["message"] == "題は 255 文字以内で入力（今は 256 文字）・説明は 1000 文字以内で入力（今は 1001 文字）"
     assert "format" in d.handle("POST", "/save", {}, {"title": "x", "layout": {"format": "other"}})[1]["error"]["message"]
     assert d.handle("GET", "/nothing", {}, None)[0] == 404
     with pytest.raises(EsriError, match="E205"):

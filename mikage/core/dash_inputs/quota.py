@@ -25,7 +25,7 @@ from ..request.api import (
     JST, SHARE_MOVE, SHARE_SET, UNSHARED_WORD, RequestRepository, ShareError, ShareLog, add_share_log, group_tree,
     load_share_log, plan_share_move, plan_share_set, read_quota_data, save_shares, shares_text, team_key,
 )
-from .common import Ask, InputError, field_of, text, whole, wrote
+from .common import Ask, InputError, field_of, text, typed, whole, wrote
 
 LABEL = "年間撮像上限"
 FEATURE = "年間撮像上限…"
@@ -209,7 +209,7 @@ def move(ask: Ask, body: Any) -> dict[str, Any]:
     u, names = _usage(ask, store, body)
     source, target = text(field_of(body, "from"), 255), text(field_of(body, "to"), 255)
     scenes = field_of(body, "scenes")
-    reason = text(field_of(body, "reason"), REASON_MAX)
+    reason = typed(field_of(body, "reason"), "理由", REASON_MAX)
     # 移したのに答えが届かず、もう一度押したとき: 配分がもう移したあとの枚数なら、2 回移さない（記録だけ足す）
     moved = ask.made(dict)
     if ask.again and moved and all((u.shares.get(t) or 0) == n for t, n in moved.items()):
@@ -257,7 +257,7 @@ def set_shares(ask: Ask, body: Any) -> dict[str, Any]:
             after[t] = n
     order = {team_key(t): i for i, t in enumerate(names)}
     after = dict(sorted(after.items(), key=lambda x: (order.get(team_key(x[0]), len(order)), x[0])))
-    reason = text(field_of(body, "reason"), REASON_MAX)
+    reason = typed(field_of(body, "reason"), "理由", REASON_MAX)
     entry = ShareLog(SHARE_SET, u.quota.sensor, u.quota.mode, u.window.first, shares=shares_text(after), reason=reason, actor=user,
                      at=float(ask.now))
     out = _write(ask, store, u, changes, entry, f"年の配分を設定（{u.quota.label} {shares_text(after)}）")

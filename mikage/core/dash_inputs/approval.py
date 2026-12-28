@@ -25,7 +25,7 @@ from ..request.api import (
 )
 from ..util import js_string
 from .. import time_display
-from .common import Ask, InputError, wrote
+from .common import Ask, InputError, typed, wrote
 
 LABEL = "撮像依頼の承認"
 #: None of its tables says 機密区分 one row at a time (one over the 表示の上限 as a whole: the page hides the part).
@@ -132,7 +132,7 @@ def decide(ask: Ask, body: Any) -> dict[str, Any]:
     body = _body(body)
     ask.need(FEATURE, "依頼の承認")
     store = _store(ask, _text(body.get("store")))
-    decision, note = _text(body.get("decision"), 20), _text(body.get("note"), NOTE_MAX)
+    decision, note = _text(body.get("decision"), 20), typed(body.get("note"), "理由・コメント", NOTE_MAX)
     if decision not in DECISIONS:
         raise InputError(f"操作は {'・'.join(DECISIONS)} のいずれか")
     if decision in NEEDS_REASON and not note:

@@ -34,7 +34,7 @@ from ..named_areas import (
 )
 from ..request.api import area_links, follow_area, load_groups, load_requests, links_of
 from ..util import is_color, is_number, js_string
-from .common import Ask, InputError, field_of, wrote
+from .common import Ask, InputError, field_of, typed, wrote
 
 LABEL = "共有の関心地域"
 #: 最後の画像・枚数は、表示の上限までの画像だけ（_shown_images）。
@@ -53,7 +53,7 @@ STALE_DAYS = 365
 RECENT_DAYS = 30
 #: 1 つの地域につながる撮像依頼を出す数。
 MOST_REQUESTS = 30
-MAX_TEXT, MAX_LONG = 255, 2000
+MAX_TEXT, MAX_LONG = 255, 4000
 
 #: 見直しの目印（一覧の言葉）。
 NO_SHAPE, NO_ID, NO_CATEGORY, UNKNOWN_CATEGORY, NO_COUNTRY, UNKNOWN_PARENT, STALE = (
@@ -384,24 +384,26 @@ def _apply(base: OrgArea, v: dict, has: set) -> OrgArea:
         return key in v and ROLES[key] in has
 
     if "name" in v:
-        changes["name"] = _text(v.get("name"))
+        changes["name"] = typed(v.get("name"), "名前", MAX_TEXT)
     if given("id"):
-        changes["id"] = _text(v.get("id"))
+        changes["id"] = typed(v.get("id"), "管理番号", MAX_TEXT)
     if given("kana"):
-        changes["kana"] = _text(v.get("kana"))
+        changes["kana"] = typed(v.get("kana"), "よみがな", MAX_TEXT)
     if given("aliases"):
-        changes["aliases"] = aliases_of(_text(v.get("aliases"), MAX_LONG))
+        changes["aliases"] = aliases_of(typed(v.get("aliases"), "別名", MAX_LONG))
     if given("use"):
         use = _text(v.get("use"), 10)
         if use not in AREA_USES:
             raise InputError("用途は関心地域・地名・両方のどれか")
         changes["use"] = use
     for key, attr in (("kind", "kind"), ("country", "country"), ("category", "category"), ("parent", "parent"),
-                      ("ownerGroup", "owner_group"), ("nameEn", "name_en")):
+                      ("ownerGroup", "owner_group")):
         if given(key):
             changes[attr] = _text(v.get(key))
+    if given("nameEn"):
+        changes["name_en"] = typed(v.get("nameEn"), "英語の名前", MAX_TEXT)
     if given("note"):
-        changes["note"] = _text(v.get("note"), MAX_LONG)
+        changes["note"] = typed(v.get("note"), "メモ", MAX_LONG)
     if given("priority"):
         p = v.get("priority")
         if p in (None, ""):

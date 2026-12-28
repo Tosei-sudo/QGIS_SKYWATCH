@@ -28,7 +28,7 @@ from ..obs.api import (
 )
 from ..util import read_number
 from . import obs_ai, obs_work
-from .common import IMAGE_S, Ask, InputError, field_of, number, text, texts, wrote
+from .common import IMAGE_S, Ask, InputError, field_of, number, text, texts, typed, wrote
 from .obs_edit import kinds_of, members_of
 from .obs_image import FEATURE, Target, files_of, full_value, name_scenes, target_of, writing, wrote_records
 
@@ -240,7 +240,8 @@ def _values(body: Any) -> FormValues:
         value = v.get(key)
         return repr(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else text(value, limit)
 
-    out = FormValues(object=said("object"), kind=said("kind"), activity=said("activity"), note=said("note", 2000), confidence=said("confidence"),
+    out = FormValues(object=typed(said("object", 10_000), "個体の名前", 255), kind=said("kind"), activity=said("activity"),
+                     note=typed(said("note", 100_000), "備考", 4000), confidence=said("confidence"),
                      length=said("length", 40), heading=said("heading", 40), width=said("width", 40), quantity=said("quantity", 40),
                      building=said("building", 200))
     for key, label in NUMBERS.items():
@@ -438,7 +439,7 @@ def finish(ask: Ask, body: Any) -> dict:
     ask.need(FEATURE, "分担")
     target, image_id = _own_image(ask, body)
     ai = obs_ai.at_check(ask, target, body) if target is not None else None
-    out = obs_work.finish(ask, target.image if target is not None else None, image_id, text(field_of(body, "why"), 1000),
+    out = obs_work.finish(ask, target.image if target is not None else None, image_id, typed(field_of(body, "why"), "理由", 1000),
                           field_of(body, "sure") is True, ai)
     reviews = getattr(getattr(ask.book(), "reviews", None), "config", None)
     return {**out, "work": obs_work.work_value(ask, image_id),

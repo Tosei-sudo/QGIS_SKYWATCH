@@ -23,12 +23,12 @@ from typing import Any, Optional, Sequence
 
 from ..plan.api import SatelliteChoice
 from ..request.api import (
-    PRIORITY_LEVELS, REQUEST_KINDS as KINDS, REQUEST_PENDING as PENDING, ImagingRequest, NotAllowed, Picked, RequestRepository, day_bounds, direct, first_group,
+    PRIORITY_LEVELS, REQUEST_KINDS as KINDS, REQUEST_PENDING as PENDING, TEXT_MAX, ImagingRequest, NotAllowed, Picked, RequestRepository, day_bounds, direct, first_group,
     from_area, jst_day, needs_approval, new_request_id, offered, own_choices, picked, same, settle, summary,
 )
 from ..named_areas import areas_by_id, settings_for as named_areas_of
 from ..users import load_user
-from .common import Ask, InputError, field_of, text, wrote
+from .common import Ask, InputError, field_of, text, typed, wrote
 from .sats import satellites
 
 LABEL = "撮像依頼（簡易）"
@@ -145,7 +145,8 @@ def request_of(body: Any, base: ImagingRequest, sats: Sequence, area: Any = None
     req = dataclasses.replace(
         base, category="臨時", achieve="期間内1回", repeat="毎日", start=start, end=end, kind=kind, priority=level_value(level),
         series=list(p.series) if p else [], satellites=list(p.satellites) if p else [], modes=list(p.modes) if p else [],
-        note=_text(v.get("note"), 1000), management_no=_text(v.get("managementNo"), 100), shape_kind="範囲",
+        note=typed(v.get("note"), "備考", TEXT_MAX["note"][1]), shape_kind="範囲",
+        management_no=typed(v.get("managementNo"), "管理番号", TEXT_MAX["management_no"][1]),
     )
     group = v.get("group")
     if isinstance(group, str):
@@ -158,7 +159,7 @@ def request_of(body: Any, base: ImagingRequest, sats: Sequence, area: Any = None
             req.group = group.strip()[:200]
     else:
         req.rings = rings_of((v.get("area") or {}).get("rings") if isinstance(v.get("area"), dict) else None)
-    name = _text(v.get("name"), 200)
+    name = typed(v.get("name"), "名前", TEXT_MAX["name"][1])
     if name:
         req.name = name
     if not req.name:
