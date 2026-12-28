@@ -134,7 +134,7 @@
   "core.tickets.service:TicketDesk._clean": 46,
   "core.tickets.service:TicketDesk._options": 49,
   "core.tickets.service:TicketDesk._planned": 35,
-  "core.tickets.service:TicketDesk.setting_save": 36,
+  "core.tickets.service:TicketDesk.setting_save": 35,
   "core.tickets.service:TicketDesk.ticket": 53,
   "core.training.authoring:check": 38,
   "core.training.exercises:score": 36,
