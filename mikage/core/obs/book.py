@@ -372,6 +372,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         self._known_fields: tuple[Any, Any, list[SpecField]] = (None, None, [])
         #: class_names of the classification they were made from.
         self._class_names: tuple[Any, ClassNames] = (None, OWN_NAMES)
+        #: taxonomy() as made last: (the classification, its kinds, the records' kinds it does not have, the classes shown).
+        self._taxonomy_shown: tuple[Any, frozenset[str], Optional[tuple[str, ...]], list[Taxon]] = (None, frozenset(), None, [])
         self.spec_fields: list[SpecField] = list(vocabulary.spec_fields)
         #: The images in time order: the open ones and those listed without their file.
         self.images: list[ObservedImage] = []
@@ -3176,8 +3178,17 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
     # ---- the classification --------------------------------------------
 
     def taxonomy(self) -> list[Taxon]:
-        """The classification shown: the kept one with the kinds records use added."""
-        return with_kinds(self._taxonomy, [o.kind for o in self.records])
+        """
+        The classification shown: the kept one with the kinds records use added. The same classes while neither changes, so
+        not to be changed in place: a click in the record form asks for them several times, and a copy of every class and
+        individual each time made it slower the more there were (tsudo 2026-12-28: 「分類体系が増えてきて、選択のUIが重い」).
+        """
+        taxa, shown = self._taxonomy, self._taxonomy_shown
+        known = shown[1] if shown[0] is taxa else frozenset(kind_of(t.path) for t in taxa)
+        others = tuple(k for k in dict.fromkeys(o.kind for o in self.records) if k not in known)
+        if shown[0] is not taxa or shown[2] != others:
+            shown = self._taxonomy_shown = (taxa, known, others, with_kinds(taxa, others))
+        return list(shown[3])
 
     def activities_for(self, kind: str) -> tuple[list[str], list[str]]:
         """

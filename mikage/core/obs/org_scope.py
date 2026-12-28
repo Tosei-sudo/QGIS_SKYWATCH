@@ -126,8 +126,8 @@ def org_scope(book: OrgBook, org_id: str, taxa: Iterable[Taxon], things: Iterabl
     if linked:
         for t in taxa:
             p = tuple(t.path)
-            if not any(_at_or_below(p, c) for c in linked):
-                continue
+            if not any(p[:d] in linked for d in range(1, len(p) + 1)):
+                continue  # (looked up, not compared with each linked class: hundreds of them for every class, at each click)
             if p not in linked and t.id and any(x.covers(at) for x in book.links_of(CLASS, t.id)):
                 apart.add(p)
             for m in t.members or []:

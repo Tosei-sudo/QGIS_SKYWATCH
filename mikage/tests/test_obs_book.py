@@ -2,12 +2,14 @@
 The panel's workings without the screen (core/obs/book.py) over the local
 GeoPackage, and when images were taken (core/obs/image_time.py).
 """
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
 
 from mikage.core.gpkg import open_local
+from mikage.core.obs import book as book_module
 from mikage.core.obs.activities import ActivityRow, activity_entries, activity_text
 from mikage.core.obs.areas import box_ring
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs, joined_image
@@ -16,7 +18,7 @@ from mikage.core.time_text import parse_time
 from mikage.core.obs.model import ObservationVocabulary
 from mikage.core.obs.report import ReportOptions
 from mikage.core.obs.stores import LocalAreaStore, LocalObservationStore, LocalTaxonomyStore
-from mikage.core.obs.taxonomy import Taxon, kind_of
+from mikage.core.obs.taxonomy import Taxon, find, kind_of
 from mikage.tests.obs_classes import vocabulary_with
 
 
@@ -319,6 +321,36 @@ def test_renames_moves_and_removes_classes_with_the_records_under_them(book):
     # Kept in the store: read back.
     book.reload()
     assert [kind_of(t.path) for t in book.kept_taxonomy()] == ["X", "X > Y"]
+
+
+def test_the_classification_shown_is_made_again_only_when_it_or_the_records_kinds_change(book, monkeypatch):
+    # A click in the form asks for it several times: every class and individual copied each time (tsudo 2026-12-28, 「重い」).
+    made = []
+    real = book_module.with_kinds
+    monkeypatch.setattr(book_module, "with_kinds", lambda *args: (made.append(1), real(*args))[1])
+
+    def shown():
+        return [kind_of(t.path) for t in book.taxonomy()]
+
+    first = shown()
+    a = book.submit(139.7, 35.6, FormValues(object="A", kind="船舶 > 護衛艦"))
+    book.submit(139.71, 35.6, FormValues(object="B", kind="船舶 > タンカー"))
+    made.clear()
+    assert shown() == first and shown() == first and len(made) <= 1
+    # A list of its own for each who asks: one changed is not the next one's.
+    book.taxonomy().clear()
+    assert shown() == first
+    # A kind only a record says comes with it, and goes with it.
+    kept = book.records
+    book.records = [*kept, replace(book.record(a.id), id="old", kind="手入力 > 種別")]
+    assert shown() == [*first, "手入力", "手入力 > 種別"]
+    book.records = kept
+    assert shown() == first
+    # The classification changed: the new one at once.
+    assert book.add_class(["船舶", "潜水艦"])
+    assert "船舶 > 潜水艦" in shown()
+    assert book.update_class(["船舶", "潜水艦"], members=["そうりゅう"])
+    assert find(book.taxonomy(), ["船舶", "潜水艦"]).members == ["そうりゅう"]
 
 
 def test_reads_the_classification_again_as_changed_by_someone_else(book):
