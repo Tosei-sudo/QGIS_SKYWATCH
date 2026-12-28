@@ -838,7 +838,8 @@ class ScheduleDock(PluginDock):
             return repo.update_history(changes)
 
         def done(saved):
-            self.reason.clear()
+            if not saved.problems:
+                self.reason.clear()  # what was refused is tried again with the reason typed
             note = self.tr("{a} {n} 件を記録").format(a=answer, n=int(saved))
             if saved.problems:
                 note += "・" + "、".join(saved.problems[:3])
