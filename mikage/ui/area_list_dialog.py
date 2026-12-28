@@ -472,7 +472,7 @@ class AreaListDialog(QDialog):
         if changed is None or changed == lst:
             return
         self._saving(True, self.tr("保存中…"))
-        self.book.save(changed, lambda saved: (self._saving(False, self.tr("保存")), self.choose(saved.id)), self._failed)
+        self.book.save(changed, lambda saved: (self._saving(False, self.tr("保存")), self.choose(saved.id)), self._failed, original=lst)
 
     def delete_list(self) -> None:
         lst = self.chosen()
@@ -495,8 +495,10 @@ class AreaListDialog(QDialog):
         def done(saved) -> None:
             self._saving(False, done_text)
             self.choose(saved.id)
-            for r in choose_rows:
-                self.items.selectRow(r)
+            # (By 管理番号: another PC's may have come between.)
+            for area_id in [ids[r] for r in choose_rows]:
+                if area_id in saved.ids:
+                    self.items.selectRow(saved.ids.index(area_id))
 
         self.book.save_ids(lst, ids, done, self._failed)
 

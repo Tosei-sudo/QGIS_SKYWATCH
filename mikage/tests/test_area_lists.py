@@ -1,12 +1,14 @@
 """管理番号リスト (core/area_lists.py, 2026-12-04): the lists, who sees them, their 管理番号 saved, and the ratings by area."""
+from dataclasses import replace
+
 import pytest
 
 from mikage.core.area_lists import (
     EVERYONE, NOT_FOUND, PERSONAL, STOPPED, TEAM, AreaIdList, ListedArea, area_rating, check_list, copy_name, delete_list,
-    load_lists, new_list, parse_ids, problems_text, resolve, save_ids, save_list, share_of, visible_where,
+    load_lists, merged_ids, new_list, parse_ids, problems_text, resolve, save_ids, save_list, share_of, visible_where,
 )
 from mikage.core.config import parse_config
-from mikage.core.esri import EsriClient
+from mikage.core.esri import EsriClient, EsriError
 from mikage.core.image_reviews import ImageReview
 from mikage.core.named_areas import areas_by_id
 from mikage.core.obs.alerts import DEFAULT_PLACE_FIELDS
@@ -112,6 +114,43 @@ def test_saved_read_and_deleted():
     delete_list(client, sources, team, None)
     assert len(lists.rows) == 2 and not any(f["attributes"]["LIST_ID"] == team.id for f in items.rows)
     assert everyone.ids == ("NA-000001",)
+
+
+def test_what_another_person_changed_of_a_list_since_it_was_read_stays():
+    # 2026-12-28: the whole row and every 管理番号 written as this PC had read them put the other's changes back.
+    client, named, lists, items = setup()
+    sources = named.lists
+    save_list(client, sources, new_list("港", "sato", EVERYONE, ids=["NA-1", "NA-2", "NA-3"]), None)
+    [sato] = load_lists(client, sources, "sato", [])
+    [tanaka] = load_lists(client, sources, "tanaka", [])
+    # sato, its owner, keeps it to themselves; tanaka then writes its メモ and adds a 管理番号.
+    save_list(client, sources, replace(sato, share=PERSONAL), None, original=sato)
+    saved = save_list(client, sources, replace(tanaka, note="確認済み"), None, original=tanaka)
+    row = lists.rows[0]["attributes"]
+    assert (row["SHARE_LEVEL"], row["NOTE"], row["LIST_NAME"]) == (PERSONAL, "確認済み", "港") and saved.share == PERSONAL
+    assert saved.ids == ("NA-1", "NA-2", "NA-3")
+    save_ids(client, sources, sato, ["NA-1", "NA-3", "NA-4"], None, was=sato.ids)
+    after = save_ids(client, sources, tanaka, ["NA-1", "NA-2", "NA-3", "NA-5"], None, was=tanaka.ids)
+    assert after.ids == ("NA-1", "NA-3", "NA-4", "NA-5") == load_lists(client, sources, "sato", [])[0].ids
+    # Deleted meanwhile: said, no rows of a list that is not there.
+    delete_list(client, sources, after, None)
+    for change in (lambda: save_ids(client, sources, tanaka, ["NA-9"], None, was=tanaka.ids),
+                   lambda: save_list(client, sources, replace(tanaka, note="x"), None, original=tanaka)):
+        with pytest.raises(EsriError, match="リスト「港」は別の PC で削除済み"):
+            change()
+    assert items.rows == [] and lists.rows == []
+
+
+def test_merged_ids():
+    was = ["A", "B", "C"]
+    assert merged_ids(was, ["C", "A", "D"], was) == ["C", "A", "D"]
+    # Another PC took B out, added X and moved C first: this one's addition and removal on that.
+    assert merged_ids(was, ["A", "B", "C", "D"], ["C", "A", "X"]) == ["C", "A", "X", "D"]
+    assert merged_ids(was, ["B", "C"], ["C", "A", "X"]) == ["C", "X"]
+    # Moved here: this order, what the other added after it.
+    assert merged_ids(was, ["B", "A", "C"], ["A", "X", "C"]) == ["A", "C", "X"]
+    # Both added the same (another case): once.
+    assert merged_ids(was, ["A", "B", "C", "x"], ["A", "B", "C", "X"]) == ["A", "B", "C", "X"]
 
 
 def test_areas_resolved():
