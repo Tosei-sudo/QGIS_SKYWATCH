@@ -8,6 +8,7 @@ from qgis.core import (
     QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsGeometry, QgsPointXY, QgsProject, QgsRectangle,
     QgsWkbTypes,
 )
+from qgis.PyQt.QtCore import QCoreApplication
 
 from ..core.shapes import Shape, polygons_of
 
@@ -211,6 +212,11 @@ def centre_map(canvas, lon: float, lat: float) -> bool:
 def crs_name(crs: QgsCoordinateReferenceSystem) -> str:
     """A CRS as people know it (「WGS 84 / UTM zone 54N」), else its code."""
     return crs.description() or crs.authid() or "?"
+
+
+def no_place_text(crs: QgsCoordinateReferenceSystem) -> str:
+    """What is said of a click on a map in `crs` that is no place on the earth (place_of None)."""
+    return QCoreApplication.translate("MapPlace", "地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs))
 
 
 def shape_of(geometry: QgsGeometry, transform: Optional[QgsCoordinateTransform]) -> Optional[Shape]:

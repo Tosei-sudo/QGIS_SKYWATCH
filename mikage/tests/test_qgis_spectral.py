@@ -11,7 +11,7 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from osgeo import gdal, osr  # noqa: E402
-from qgis.core import QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle, QgsSettings  # noqa: E402
+from qgis.core import QgsCoordinateReferenceSystem, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle, QgsSettings  # noqa: E402
 
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
@@ -73,6 +73,16 @@ def test_points_and_boxes_give_the_bands_values(plugin):
     # The top-left pixel is no data; off the image there is nothing.
     assert dock.add_point(QgsPointXY(0.5, 9.5)) is None and dock.note.text() == "その地点はノーデータ"
     assert dock.add_point(QgsPointXY(20, 5)) is None and dock.note.text() == "その地点に画像なし"
+    # A click off the earth (a UTM map zoomed far out), and one the image's CRS has no answer for: said, no error.
+    crs = iface.canvas.mapSettings().destinationCrs()
+    iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
+    for made in (dock.add_point(QgsPointXY(3e7, 0)), dock.add_box(QgsRectangle(0, 0, 3e7, 1e6))):
+        assert made is None and "UTM zone 54N）では位置の読み込み不可の場所" in dock.note.text()
+    iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
+    layer.setCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
+    assert dock.add_point(QgsPointXY(-129, 0)) is None and dock.note.text() == "その地点に画像なし"
+    layer.setCrs(crs)
+    iface.canvas.setDestinationCrs(crs)
     # A box over the top two rows: no data left out of the mean.
     box = dock.add_box(QgsRectangle(0, 8, 10, 10))
     assert box.label == "範囲 10 × 2 画素" and box.pixels == 20

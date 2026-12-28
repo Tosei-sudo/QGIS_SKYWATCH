@@ -37,7 +37,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Callable, Optional
 
-from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsVectorLayer, QgsWkbTypes
+from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsColorButton, QgsMapToolEmitPoint, QgsRubberBand
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QTimer
@@ -60,7 +60,7 @@ from ..core.named_areas import (
 from ..core.shapes import part_at, polygons_of, without_part
 from ..qgis_io import map_tools, qsettings
 from ..qgis_io.area_parts import add_parts, joined
-from ..qgis_io.geometry import from_wgs84, shape_of, shape_rings, to_wgs84
+from ..qgis_io.geometry import from_wgs84, no_place_text, place_of, shape_of, shape_rings, to_wgs84
 from ..qgis_io.org_areas_io import (
     OrgAreaBook, box_of, geometry_of, layer_of, remove_layer, select_on_map, show_layer, unselect_on_map,
 )
@@ -243,6 +243,8 @@ class OrgAreasPanel(QWidget):
         status_row = QHBoxLayout()
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
+        #: The drawing hint shown there now, "" for none (`_hint`).
+        self._hinted = ""
         status_row.addWidget(self.status, 1)
         # 「元に戻す」 of the last 一括編集 (until the next save, 一括編集 or 最新を取得).
         self.bulk_undo_button = QPushButton(self.tr("元に戻す"))
@@ -1504,15 +1506,23 @@ class OrgAreasPanel(QWidget):
             for tool in (self.draw_tool, self.pick_tool):
                 if self.canvas.mapTool() is tool:
                     self.canvas.unsetMapTool(tool)
+            if self._hinted and self.status.text() == self._hinted:
+                self.say("")  # what to click goes with the tool (it stayed after the button was let go)
+            self._hinted = ""
             return
         self._end_vertex_edit(keep=True)
         if which == "remove":
             map_tools.take(self.canvas, self.pick_tool)
-            self.say(self.tr("消す部分を地図でクリック（Esc かボタンで終了）"))
+            self._hint(self.tr("消す部分を地図でクリック（Esc かボタンで終了）"))
             return
         map_tools.take(self.canvas, self.draw_tool)
-        self.say(self.tr("足す部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）") if which == "add"
+        self._hint(self.tr("足す部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）") if which == "add"
                  else self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定（Esc でやり直し）"))
+
+    def _hint(self, text: str) -> None:
+        """What to do on the map with the tool taken: said until the tool is let go."""
+        self._hinted = text
+        self.say(text)
 
     def _new_mode(self, on: bool) -> None:
         self._use_tool("new" if on else None)
@@ -1592,10 +1602,13 @@ class OrgAreasPanel(QWidget):
         if d is None or not d.has_shape:
             self._use_tool(None)
             return
-        wgs = to_wgs84(self.canvas.mapSettings().destinationCrs())
-        p = wgs.transform(point)
+        crs = self.canvas.mapSettings().destinationCrs()
+        p = place_of(crs, point)
+        if p is None:
+            self.say(no_place_text(crs))
+            return
         # A click a few pixels beside a part still takes it.
-        edge = wgs.transform(point.x() + self.canvas.mapUnitsPerPixel() * 8, point.y())
+        edge = place_of(crs, QgsPointXY(point.x() + self.canvas.mapUnitsPerPixel() * 8, point.y())) or p
         reach = abs(edge.x() - p.x()) + abs(edge.y() - p.y())
         index = part_at(d.rings, p.x(), p.y(), reach)
         if index is None:

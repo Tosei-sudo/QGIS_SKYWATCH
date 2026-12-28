@@ -460,7 +460,7 @@ def test_the_named_areas_and_their_categories_from_the_menu(org, tmp_path):
 
 def test_an_area_of_several_parts(org):
     """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を足す」「部分を消す」「選択した地物から」 several, saved as one row."""
-    from qgis.core import QgsPointXY
+    from qgis.core import QgsCoordinateReferenceSystem, QgsPointXY
 
     from mikage.qgis_io.geometry import from_wgs84
 
@@ -489,6 +489,12 @@ def test_an_area_of_several_parts(org):
     assert iface.canvas.mapTool() is panel.pick_tool
     panel._part_clicked(to_map.transform(QgsPointXY(139.0, 30.0)))
     assert "部分なし" in panel.status.text() and panel.remove_part_button.isChecked()
+    # A click off the earth (a UTM map zoomed far out): said, nothing taken.
+    crs = iface.canvas.mapSettings().destinationCrs()
+    iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
+    panel._part_clicked(QgsPointXY(3e7, 0))
+    assert "位置の読み込み不可の場所" in panel.status.text() and panel.remove_part_button.isChecked()
+    iface.canvas.setDestinationCrs(crs)
     panel._part_clicked(to_map.transform(QgsPointXY(139.82, 35.57)))
     assert panel.shape.text().startswith("頂点") and "残り 1 か所" in panel.status.text()
     assert not panel.remove_part_button.isChecked() and iface.canvas.mapTool() is not panel.pick_tool
@@ -560,7 +566,11 @@ def test_the_chosen_area_leaves_the_map_with_the_tab(org):
     dock.tabs.setCurrentWidget(panel)
     # A map tool of the tab let go with it (the area drawn would have gone into a form out of view).
     panel.buttons["new"].setChecked(True)
-    assert iface.canvas.mapTool() is panel.draw_tool
+    assert iface.canvas.mapTool() is panel.draw_tool and "頂点をクリック" in panel.status.text()
+    # Let go by the button: what to click goes with it (a person went on clicking the map, 2026-12-28).
+    panel.buttons["new"].setChecked(False)
+    assert iface.canvas.mapTool() is not panel.draw_tool and panel.status.text() == ""
+    panel.buttons["new"].setChecked(True)
     dock.tabs.setCurrentIndex(0)
     assert iface.canvas.mapTool() is not panel.draw_tool and not panel.buttons["new"].isChecked()
     # 「自分」 likewise: its chosen area not left selected under 「共有」.
