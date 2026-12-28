@@ -662,14 +662,20 @@ def _links_source(settings: OrgSettings) -> EsriSource:
     return settings.links
 
 
+def _with_ids(client: EsriClient, s: EsriSource, info, links: Sequence[OrgLink], token: Optional[str]) -> list[OrgLink]:
+    """
+    The links each with its id, and the object id of a new one already there: one that comes with its id was added
+    before (an answer lost on the way, then 保存 again) and is updated, not added twice.
+    """
+    again = [x.id for x in links if x.oid is None and x.id] if s.fields.get("id") in info.field_types else []
+    there = client.find(s.url, s.fields["id"], again, token, out_fields=f"{info.object_id_field},{s.fields['id']}") if again else {}
+    return [replace(x, id=x.id or new_link_id(), oid=x.oid if x.oid is not None else (there.get(x.id) or {}).get(info.object_id_field))
+            for x in links]
+
+
 def save_links(client: EsriClient, settings: OrgSettings, links: Sequence[OrgLink], token: Optional[str] = None,
                org_token: Optional[str] = None) -> list[OrgLink]:
-    """
-    Adds the links without an object id and updates the others; the links as
-    saved, in their order. A new one that comes with its id and is already
-    there (an answer lost on the way, then 保存 again) is updated, not added
-    twice.
-    """
+    """Adds the links without an object id (unless there already, `_with_ids`) and updates the others; as saved, in their order."""
     s = _links_source(settings)
     info = client.layer(s.url, token, refresh=True)
     _need(info.field_types, s.fields, NEEDED_LINK, "組織の紐付けの表")
@@ -677,10 +683,7 @@ def save_links(client: EsriClient, settings: OrgSettings, links: Sequence[OrgLin
         if x.type not in ITEM_TYPES:
             raise ValueError(x.type)
     _need_orgs(client, settings.table, [x.org for x in links if x.oid is None], org_token)
-    again = [x.id for x in links if x.oid is None and x.id] if s.fields.get("id") in info.field_types else []
-    there = client.find(s.url, s.fields["id"], again, token, out_fields=f"{info.object_id_field},{s.fields['id']}") if again else {}
-    out = [replace(x, id=x.id or new_link_id(), oid=x.oid if x.oid is not None else (there.get(x.id) or {}).get(info.object_id_field))
-           for x in links]
+    out = _with_ids(client, s, info, links, token)
     adds, updates, add_at, update_at = [], [], [], []
     for i, x in enumerate(out):
         values = {"id": x.id, "org": x.org, "type": x.type, "item": x.item, "label": x.label or None, "kind": x.kind or None,
