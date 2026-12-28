@@ -146,6 +146,20 @@ def test_a_new_building_saved_again_after_a_lost_answer_is_not_added_twice():
     assert len(rows) == n + 1 and rows[-1]["attributes"]["BUILDING_NAME"] == "新館（2 回目）" and again.building.oid == first.building.oid
 
 
+def test_a_new_building_the_server_took_twice_is_one_at_the_next_read():
+    """Qt sends a request again by itself when the connection ends before the answer (core/added_rows.py)."""
+    fake = FakeEsri()
+    add_building_layers(fake)
+    client, s = EsriClient(fake), _settings()
+    ledger = fake.layers[f"{REST}/2"]
+    new = bl.LedgerBuilding(bl.new_building_id(), name="新館", state=bl.IN_USE, rings=[sample._sight_ring(80, 40, 110, 60)])
+    saved = bl.save_building(client, s, new).building
+    row = next(r for r in ledger.rows if r["attributes"]["OBJECTID"] == saved.oid)
+    ledger.add({k: v for k, v in row["attributes"].items() if k != "OBJECTID"}, row.get("geometry"))
+    assert [b.oid for b in bl.load_by_ids(client, s, [new.id])] == [saved.oid]
+    assert sum(1 for r in ledger.rows if r["attributes"]["BUILDING_ID"] == new.id) == 1
+
+
 def test_an_import_change_row_ends_what_put_back_goes_to():
     def row(field, old, new, source, at):
         return bl.BuildingChange("B", field, old, new, source, at=at)

@@ -1086,7 +1086,7 @@ def save_building(client: EsriClient, s: BuildingSettings, building: LedgerBuild
         if building.oid is not None:
             _check_result(client.apply_edits(s.ledger.url, updates=[feature], token=token), "建物台帳", False)
         else:
-            r = _check_result(client.apply_edits(s.ledger.url, adds=[feature], token=token), "建物台帳", True)
+            r = _check_result(client.apply_edits(s.ledger.url, adds=[feature], token=token, key=s.ledger.fields["id"]), "建物台帳", True)
             building = replace(building, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
         rows = [BuildingChange(building.id, ADDED, "", building.label, source, image)]
     else:

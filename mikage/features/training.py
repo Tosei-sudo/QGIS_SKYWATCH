@@ -164,8 +164,8 @@ class ExerciseTablesIO:
     def read_drafts(self, then, failed) -> None:
         self._run("判読の練習: 問題の取得", lambda c, t: read_drafts(c, self.tables, t), then, failed)
 
-    def save_draft(self, draft, then, failed) -> None:
-        self._run("判読の練習: 問題の保存", lambda c, t: save_draft(c, self.tables, draft, t), then, failed)
+    def save_draft(self, draft, then, failed, known=(), overwrite: bool = False) -> None:
+        self._run("判読の練習: 問題の保存", lambda c, t: save_draft(c, self.tables, draft, t, known, overwrite), then, failed)
 
     def set_active(self, draft, active: bool, then, failed) -> None:
         self._run("判読の練習: 問題の保存", lambda c, t: set_active(c, self.tables, draft, active, t), then, failed)
