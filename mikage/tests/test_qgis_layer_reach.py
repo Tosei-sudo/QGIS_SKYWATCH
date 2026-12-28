@@ -1,6 +1,7 @@
 """
 見えている範囲だけを描く (qgis_io/layer_reach.py) on real map canvases, against a map service in WGS 84: a UTM map that QGIS
-takes to cross the 180th meridian shows it, each place where it is, for a few requests; the layers left as they were.
+takes to cross the 180th meridian shows it, each place where it is, for a few requests; a layer in degrees asked for on it
+as on a map in degrees, wherever it is; the layers left as they were.
 """
 import json
 import math
@@ -94,6 +95,9 @@ class Service(ThreadingHTTPServer):
 
     def __init__(self):
         self.asked: list = []
+        #: Degrees a pixel of what was asked for in WGS 84; the finest there is a picture of (縮尺で出し分ける種別: none closer in).
+        self.cells: list = []
+        self.finest = 0.0
         self.full = WORLD
         super().__init__(("127.0.0.1", 0), _Handler)
         threading.Thread(target=self.serve_forever, daemon=True).start()
@@ -105,6 +109,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *_args):
         pass
+
+    def _degrees(self, west, south, east, north, width, height):
+        """A picture of a box in WGS 84."""
+        self.server.asked.append((width, height))
+        self.server.cells.append((east - west) / width)
+        nothing = self.server.cells[-1] < self.server.finest
+        self._say(picture(*((1000.0, 1000.0, 1001.0, 1001.0) if nothing else (west, south, east, north)), width, height))
 
     def _say(self, body, kind="image/png"):
         self.send_response(200)
@@ -120,23 +131,19 @@ class _Handler(BaseHTTPRequestHandler):
         if asked.get("request") == "GetCapabilities":
             return self._say(capabilities(self.server.url, asked["service"]), "text/xml")
         if asked.get("request") == "GetMap":
-            width, height = int(asked["width"]), int(asked["height"])
-            self.server.asked.append((width, height))
-            return self._say(picture(*(float(v) for v in asked["bbox"].split(",")), width, height))
+            return self._degrees(*(float(v) for v in asked["bbox"].split(",")), int(asked["width"]), int(asked["height"]))
         tile = re.search(r"/(tile|xyz)/(\d+)/(\d+)/(\d+)", url.path)
         if tile:
-            self.server.asked.append((256, 256))
             z, a, b = (int(v) for v in tile.groups()[1:])
             if tile.group(1) == "tile":  # (row, column)
                 step = 180 / 2 ** z
-                return self._say(picture(-180 + b * step, 90 - (a + 1) * step, -180 + (b + 1) * step, 90 - a * step, 256, 256))
+                return self._degrees(-180 + b * step, 90 - (a + 1) * step, -180 + (b + 1) * step, 90 - a * step, 256, 256)
+            self.server.asked.append((256, 256))
             half = math.pi * 6378137
             step = 2 * half / 2 ** z
             return self._say(picture(-half + a * step, half - (b + 1) * step, -half + (a + 1) * step, half - b * step, 256, 256, True))
         if url.path.endswith("/export"):
-            width, height = (int(v) for v in words["size"].split(","))
-            self.server.asked.append((width, height))
-            return self._say(picture(*(float(v) for v in words["bbox"].split(",")), width, height))
+            return self._degrees(*(float(v) for v in words["bbox"].split(",")), *(int(v) for v in words["size"].split(",")))
         sr = {"wkid": 4326, "latestWkid": 4326}
         full = {**dict(zip(("xmin", "ymin", "xmax", "ymax"), self.server.full)), "spatialReference": sr}
         about = {"currentVersion": 11.3, "mapName": "m", "layers": [{"id": 0, "name": "a"}], "spatialReference": sr, "fullExtent": full,
@@ -159,7 +166,8 @@ def server():
 @pytest.fixture
 def service(server):
     server.asked.clear()
-    server.full = WORLD
+    server.cells.clear()
+    server.full, server.finest = WORLD, 0.0
     yield server
     QgsProject.instance().removeAllMapLayers()
 
@@ -287,20 +295,62 @@ def test_a_layer_is_drawn_where_the_map_shows_it(service, maps, name, where):
     assert layer.extent() == reach and layer.wgs84Extent() == layer.wgs84Extent(True)
 
 
-def test_a_layer_drawn_by_qgis_over_about_the_view_is_left_to_it(service):
-    layer = layer_of(service, "areas")
+def test_which_layers_are_said_to_be_the_map_s(service):
+    """One QGIS draws over about the view is left to it, but for a layer in degrees; put back after."""
+    layers = {name: layer_of(service, name) for name in ("areas", "xyz")}
     for lon, lat, metres, zone in ((139.7, 35.6, 1, 54), (139.7, 35.6, 1000, 54), (131.0, 33.0, 30, 52), (18.0, 65.0, 100, 33)):
         crs, box = view(lon, lat, metres, zone)
         settings = QgsMapSettings()
-        settings.setLayers([layer])
+        settings.setLayers(list(layers.values()))
         settings.setDestinationCrs(crs)
         settings.setOutputSize(QSize(*SIZE))
         settings.setExtent(box)
-        assert 0.9 < layer_reach.times(settings, layer) <= layer_reach.TOO_MUCH
+        assert all(0.9 < layer_reach.times(settings, layer) <= layer_reach.TOO_MUCH for layer in layers.values())
         changed = layer_reach.prepare(settings)
-        assert layer.crs().authid() == WGS84 and type(layer.pipe().projector()) is CalmProjector
+        assert [layer for layer, *_rest in changed] == [layers["areas"]] and layers["areas"].crs() == crs
+        assert type(layers["areas"].pipe().projector()) is layer_reach.ShownProjector
         layer_reach.put_back(changed)
-        assert type(layer.pipe().projector()) is QgsRasterProjector
+        assert layers["areas"].crs().authid() == WGS84 and type(layers["areas"].pipe().projector()) is QgsRasterProjector
+    # On a map in degrees too, one is QGIS's to draw (its requests as in calm_cancel.py).
+    settings.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:6668"))
+    settings.setExtent(QgsRectangle(138, 34, 141, 36))
+    changed = layer_reach.prepare(settings)
+    assert layers["areas"].crs().authid() == WGS84 and type(layers["areas"].pipe().projector()) is CalmProjector
+    layer_reach.put_back(changed)
+
+
+@pytest.mark.parametrize("name", ["areas", "cached", "wms", "wmts"])
+@pytest.mark.parametrize("lat, metres, turned", [(30.0, 260, 0.0), (38.0, 260, 0.0), (42.0, 260, 0.0), (42.0, 30, 35.0), (50.0, 1500, 0.0)])
+def test_a_layer_in_degrees_is_asked_for_as_on_a_map_in_degrees(service, maps, name, lat, metres, turned):
+    """
+    tsudo, 2026-12-28: 「32652のとき、北緯40以上ぐらいが消えてる」. What a WGS 84 map as wide shows, a server that shows and
+    hides by the scale shows on the UTM map as well, at any latitude; no picture larger than the map's.
+    """
+    layer = layer_of(service, name)
+    cell = metres / (math.radians(1) * 6378137 * math.cos(math.radians(lat)))
+    degrees = QgsRectangle.fromCenterAndSize(QgsPointXY(129, lat), SIZE[0] * cell, SIZE[1] * cell)
+    service.finest = 0.97 * cell if name in ("areas", "wms") else 0.0
+    blank, worst = shown(maps([layer], QgsCoordinateReferenceSystem(WGS84), degrees, turned))
+    assert blank <= 0.01 and worst < 30
+    there = set(service.cells)
+    service.asked.clear()
+    service.cells.clear()
+    crs, box = view(129, lat, metres, 52)
+    blank, worst = shown(maps([layer], crs, box, turned))
+    assert blank <= 0.01 and worst < 30
+    if name in ("cached", "wmts"):
+        assert set(service.cells) <= there  # (tiles of the same level; QGIS keeps those it has)
+    else:
+        assert max(service.cells) / min(there) < 1.03 and max(there) / min(service.cells) < 1.03
+    assert all(w <= 1.6 * SIZE[0] and h <= 1.6 * SIZE[0] for w, h in service.asked)
+
+
+def test_the_pictures_of_a_layer_in_degrees_are_no_larger_than_servers_give():
+    for size in (1, 1900, 2048, 2049, 5000):
+        pieces = layer_reach._pieces(size)
+        assert [first for first, _many in pieces] == [sum(many for _first, many in pieces[:i]) for i in range(len(pieces))]
+        assert sum(many for _first, many in pieces) == size and max(many for _first, many in pieces) <= layer_reach.PIECE
+        assert len(pieces) == math.ceil(size / layer_reach.PIECE)
 
 
 def test_a_layer_read_from_a_project_is_drawn_too(service, maps, tmp_path):
