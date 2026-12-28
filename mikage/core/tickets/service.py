@@ -472,7 +472,7 @@ class TicketDesk:
                     raise TicketError(f"{rules.FIELD_NAMES[role]}がこのプロジェクトになし")
                 out[role] = plan
             elif role == "parent":
-                out[role] = self._parent(value, (old or {}).get("id") or "")
+                out[role] = self._parent(value, old["id"] if old else "")
             elif role == "custom":
                 out[role] = self._custom(board, project, value, (old or {}).get("custom") or {})
             elif role == "context":
@@ -651,7 +651,7 @@ class TicketDesk:
         for role, value in wanted.items():
             for part in [{i: v} for i, v in value.items()] if role == "custom" and isinstance(value, dict) else [value]:
                 try:
-                    got = self._clean(board, project, {role: part}, {**base, **out})
+                    got = self._clean(board, project, {role: part}, {"id": "", **base, **out})
                     days = {**base, **out, **got}
                     if role in ("start", "due") and days.get("start") and days.get("due") and days["start"] > days["due"]:
                         raise TicketError("開始が期限より後")
