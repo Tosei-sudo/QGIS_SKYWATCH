@@ -31,7 +31,7 @@ class TargetsPart:
     def list_targets(self) -> None:
         """Fills the target choice: the selected features, each vector layer, a clicked point."""
         # The choice is kept, unless there was nothing to choose (a layer added then comes first).
-        before = self.target.currentData() if self.target.count() > 1 else None
+        before = self.target.currentData() if self.target.count() > 1 or self.clicked else None
         self.target.blockSignals(True)
         self.target.clear()
         active = self.iface.activeLayer()
@@ -43,6 +43,11 @@ class TargetsPart:
             self.target.addItem(self.tr("移動目標: {label}（{n}）").format(label=self.moving["label"], n=len(self.moving["ships"])), "moving")
         self.target.addItem(self.tr("地図でクリックした地点"), "click")
         values = [self.target.itemData(i) for i in range(self.target.count())]
+        if before not in values and len(values) > 1 and str(before or "").startswith(("selection", "layer:")):
+            # The selection was cleared (or another layer made active), the layer chosen removed: said so. Going on to
+            # the first layer by itself would plan another place than the person chose, without a word (2026-12-28).
+            self.target.insertItem(0, self.tr("選択中の地物（0）") if before == "selection" else self.tr("（削除したレイヤー）"), before)
+            values.insert(0, before)
         self.target.setCurrentIndex(values.index(before) if before in values else 0)
         self.target.blockSignals(False)
         self._target_changed()
@@ -149,11 +154,17 @@ class TargetsPart:
             lon, lat = self.clicked
             return [PlanTarget(f"{js_round(lat, 5)}, {js_round(lon, 5)}", (lon, lat))]
         layer = self._target_layer()
+        selected = choice == "selection"
+        count = 0 if layer is None else layer.selectedFeatureCount() if selected else layer.featureCount()
+        if selected and not count:
+            return self.tr("選択中の地物なし。地物を選択するか、「対象」でレイヤーを選択")
         if layer is None:
-            return self.tr("対象のレイヤーなし")
-        name = self.tr("選択中の地物") if choice == "selection" else layer.name()
+            return self.tr("対象のレイヤーなし。「対象」でレイヤーを選択")
+        return self._layer_targets(layer, self.tr("選択中の地物") if selected else layer.name(), count)
+
+    def _layer_targets(self, layer: QgsVectorLayer, name: str, count: int) -> list[PlanTarget] | str:
+        """The targets of a layer's features (or its selected ones): one by one, or all together under `name`."""
         each = self.each.isChecked()
-        count = layer.selectedFeatureCount() if choice == "selection" else layer.featureCount()
         if each and count > MAX_TARGETS:
             return self.tr("地物 {n} 件。{max} 件以下を選択するか、「詳細条件」の「地物ごとに計算」を外して一括計算").format(n=f"{count:,}", max=MAX_TARGETS)
         features = self._features()

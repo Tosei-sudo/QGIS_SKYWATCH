@@ -203,6 +203,21 @@ def test_a_row_added_twice_by_one_save_is_one_when_read():
     assert [r["attributes"]["NAME"] for r in client.query_all(URL)] == ["ほかの人の行", "ほかの人の行", "b", "戻した"]
 
 
+def test_rows_without_an_id_of_their_own_are_told_by_several_columns():
+    """出力履歴: which row it is, its run, request and part say together (2026-12-28)."""
+    fake = FakeEsri()
+    layer = fake.add_layer(URL, FakeLayer({"RUN_ID": "esriFieldTypeString", "REQ_ID": "esriFieldTypeString", "PART_NO": "esriFieldTypeInteger"}))
+    layer.add({"RUN_ID": "earlier", "REQ_ID": "q", "PART_NO": None})
+    client = EsriClient(fake)
+    rows = [("run", "q", 1), ("run", "q", 2), ("run", None, None), ("run", "same", None), ("run", "same", None), (None, "q", 1)]
+    sent_again(fake)
+    client.apply_edits(URL, adds=[{"attributes": {"RUN_ID": a, "REQ_ID": b, "PART_NO": c}} for a, b, c in rows], key=("RUN_ID", "REQ_ID", "PART_NO"))
+    assert len(layer.rows) == 13
+    read = [tuple(r["attributes"][k] for k in ("RUN_ID", "REQ_ID", "PART_NO")) for r in client.query_all(URL)]
+    # One of each. Two of one save that agree, and those without a run, are left as they are.
+    assert sorted(read, key=str) == sorted([("earlier", "q", None), *rows[:3], *rows[3:] * 2], key=str)
+
+
 def test_a_second_row_the_server_does_not_let_go_is_left_out():
     fake = FakeEsri()
     layer = fake.add_layer(URL, FakeLayer({"ROW_ID": "esriFieldTypeString"}))

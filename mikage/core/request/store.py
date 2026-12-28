@@ -1039,7 +1039,9 @@ def add_history(client: EsriClient, store: RequestStoreConfig, token: Optional[s
         if shapes and r.rings:
             feature["geometry"] = {"rings": esri_rings(r.rings), "spatialReference": {"wkid": 4326}}
         adds.append(feature)
-    return _batches(lambda batch: client.apply_edits(store.history, adds=batch, token=token), adds,
+    # What says which row it is: the rows have no ID of their own (a table made before one of these: not looked for).
+    key = tuple(hf[k] for k in ("runId", "system", "requestId", "name", "occurrence", "part", "externalId", "plannedAt"))
+    return _batches(lambda batch: client.apply_edits(store.history, adds=batch, token=token, key=key if names.issuperset(key) else None), adds,
                     lambda r: r.add_results, "出力履歴の追加")
 
 
@@ -1427,7 +1429,7 @@ def add_shots(client: EsriClient, store: RequestStoreConfig, token: Optional[str
         if r.rings:
             feature["geometry"] = {"rings": esri_rings(r.rings), "spatialReference": {"wkid": 4326}}
         adds.append(feature)
-    return _batches(lambda batch: client.apply_edits(store.shots, adds=batch, token=token), adds,
+    return _batches(lambda batch: client.apply_edits(store.shots, adds=batch, token=token, key=store.shot_fields["shotId"]), adds,
                     lambda r: r.add_results, "撮像の範囲の追加")
 
 

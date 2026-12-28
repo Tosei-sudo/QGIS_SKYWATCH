@@ -230,7 +230,7 @@ def add_log(client: EsriClient, store: RequestStoreConfig, token: Optional[str],
         f["yearStart"]: e.year.isoformat() if e.year else None, f["action"]: e.action, f["fromTeam"]: e.from_team[:255] or None,
         f["toTeam"]: e.to_team[:255] or None, f["scenes"]: e.scenes, f["shares"]: e.shares[:4000] or None,
         f["reason"]: e.reason[:REASON_MAX] or None, f["actor"]: e.actor[:255] or None, f["at"]: e.at}, names)} for e in entries]
-    result = client.apply_edits(store.quota_log, adds=adds, token=token)
+    result = client.apply_edits(store.quota_log, adds=adds, token=token, key=f["id"])
     done = sum(1 for r in result.add_results if r.get("success"))
     if done < len(adds):
         raise EsriError(f"配分の記録 {len(adds) - done} 件は保存不可", code="E305")

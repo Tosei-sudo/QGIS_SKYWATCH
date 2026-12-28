@@ -207,7 +207,7 @@ def add_changes(client: EsriClient, store: RequestStoreConfig, token: Optional[s
         if c.rings:
             feature["geometry"] = {"rings": esri_rings(c.rings), "spatialReference": {"wkid": 4326}}
         adds.append(feature)
-    result = client.apply_edits(store.area_changes, adds=adds, token=token)
+    result = client.apply_edits(store.area_changes, adds=adds, token=token, key=f["id"])
     done = sum(1 for r in result.add_results if r.get("success"))
     if done < len(adds):
         raise EsriError(f"{len(adds) - done} 件は保存不可", code="E305")
