@@ -10,6 +10,7 @@ import pytest
 from mikage.core.analysis_server import _ask_directly
 from mikage.core.dash_inputs import Inputs
 from mikage.core.dash_inputs.plain import PlainInputEnv
+from mikage.core.esri import UnreachableError
 from mikage.tests.test_dash_inputs import mock  # noqa: F401 (the stand-in with its settings file)
 
 RING = [[139.6, 35.2], [139.8, 35.2], [139.8, 35.4], [139.6, 35.4], [139.6, 35.2]]
@@ -26,7 +27,7 @@ class Line:
         value = _ask_directly(url, form)
         if self.lose and url.endswith("/applyEdits"):
             self.lose -= 1
-            raise ConnectionResetError("答えが届かない")
+            raise UnreachableError(detail="答えが届かない")
         return value
 
 
@@ -117,3 +118,40 @@ def test_a_handover_memo_and_an_alert_are_kept_once(window):
     assert first[0] == 200 and "記録に失敗" in first[1]["said"]
     again = press(inputs, "/alert/send", {"ids": [record]})
     assert again[0] == 200 and "通報の表に 1 件" in again[1]["said"] and len(rows_of(env, log)) == before + 1
+
+
+def test_moving_a_share_again_moves_it_once(window):
+    inputs, env, config, line = window
+    store = config["requestStores"][0]
+    body = {"store": store["label"], "sensor": "SAR-Y", "mode": "スポットライト", "from": "第1班", "to": "第2班", "scenes": 5, "reason": "集中"}
+
+    def shares():
+        return {r["REQUEST_GROUP"]: r["SHARE_SCENES"] for r in rows_of(env, store["quotaShares"])}
+
+    before, logged = shares(), len(rows_of(env, store["quotaShareLog"]))
+    line.lose = 1
+    assert press(inputs, "/quota/move", body)[0] != 200
+    after = {**before, "第1班": before["第1班"] - 5, "第2班": before["第2班"] + 5}
+    assert shares() == after  # 通ったが、ページには失敗と見える
+    status, value = press(inputs, "/quota/move", body)
+    assert status == 200 and value["ok"], value
+    assert shares() == after and len(rows_of(env, store["quotaShareLog"])) == logged + 1
+    # 通ったあとの同じ操作は、もう 5 枚
+    assert press(inputs, "/quota/move", body)[0] == 200 and shares()["第1班"] == before["第1班"] - 10
+
+
+@pytest.mark.parametrize("path, change", [("/approval/decide", {"decision": "差し戻し"}), ("/request_board/move", {"to": "returned"})])
+def test_a_request_sent_back_keeps_its_reason(window, path, change):
+    inputs, env, config, line = window
+    store = config["requestStores"][0]
+    team = next(r for r in rows_of(env, store["groups"]) if r["GROUP_NAME"] == "第1班")
+    env.client().apply_edits(store["groups"], updates=[{"attributes": {"OBJECTID": team["OBJECTID"], "COORDINATORS": env.user()}}])
+    row = next(r for r in rows_of(env, store["url"]) if r["REQUEST_GROUP"] == "第1班")
+    env.client().apply_edits(store["url"], updates=[{"attributes": {"OBJECTID": row["OBJECTID"], "STATUS": "申請中"}}])
+    line.lose = 1
+    status, value = press(inputs, path, {"store": store["label"], "ids": [row["REQ_ID"]], "note": "範囲が広い", **change})
+    now = next(r for r in rows_of(env, store["url"]) if r["REQ_ID"] == row["REQ_ID"])
+    assert (status, now["STATUS"]) == (200, "差し戻し")
+    # 理由は承認の記録にだけ残る。台帳だけ変わって記録がないと、申請者にわけが伝わらない
+    assert [(r["ACTION"], r["NOTE"]) for r in rows_of(env, store["approvals"]) if r["REQ_ID"] == row["REQ_ID"]] == [("差し戻し", "範囲が広い")]
+    assert value["ok"], value

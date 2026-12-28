@@ -210,10 +210,17 @@ def move(ask: Ask, body: Any) -> dict[str, Any]:
     source, target = text(field_of(body, "from"), 255), text(field_of(body, "to"), 255)
     scenes = field_of(body, "scenes")
     reason = text(field_of(body, "reason"), REASON_MAX)
-    try:
-        changes = plan_share_move(u, source, target, scenes, names)
-    except ShareError as error:
-        raise InputError(str(error)) from error
+    # 移したのに答えが届かず、もう一度押したとき: 配分がもう移したあとの枚数なら、2 回移さない（記録だけ足す）
+    moved = ask.made(dict)
+    if ask.again and moved and all((u.shares.get(t) or 0) == n for t, n in moved.items()):
+        changes = dict(moved)
+    else:
+        try:
+            changes = plan_share_move(u, source, target, scenes, names)
+        except ShareError as error:
+            raise InputError(str(error)) from error
+        moved.clear()
+        moved.update(changes)
     n = whole(scenes) or 0
     names_of = {team_key(t): t for t in changes}
     src = names_of.get(team_key(source), source)

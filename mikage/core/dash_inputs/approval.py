@@ -113,6 +113,20 @@ def _ids(value: Any) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+def save_sure(repo: Any, requests: list, now: float) -> Any:
+    """
+    repo.save_requests; those whose answer was lost sent once more (the ledger may hold them already: `pending_update`).
+    A 差し戻し in the ledger without its 承認の記録 would leave the reason nowhere (2026-12-28).
+    """
+    out = repo.save_requests(requests, now)
+    unsure = [r for r, _e in out.failed if r.pending_update is not None]
+    if unsure:
+        refused = [(r, e) for r, e in out.failed if r.pending_update is None]
+        again = repo.save_requests(unsure, now)
+        out.saved, out.failed = [*out.saved, *again.saved], [*refused, *again.failed]
+    return out
+
+
 def decide(ask: Ask, body: Any) -> dict[str, Any]:
     """承認・差し戻し・却下（body = {store, ids, decision, note}）。表から読み直した依頼ごとに決め、まとめて保存して記録する。"""
     body = _body(body)
@@ -148,7 +162,7 @@ def decide(ask: Ask, body: Any) -> dict[str, Any]:
         records[r.id] = s.record
     saved, failed, problem = [], [], ""
     if todo:
-        out = repo.save_requests(todo, now)
+        out = save_sure(repo, todo, now)
         saved = list(out.saved)
         failed = [f"{x.name or x.id}: {e}" for x, e in out.failed]
         logged = [records.get(x.id) for x in saved]
