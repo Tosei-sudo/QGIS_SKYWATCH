@@ -223,7 +223,7 @@ class PluginContext(QObject):
         # (A token of the settings file's `signIn` refused by a server is asked again: core/sign_in.py.)
         send = self.offline.transport(qgis_transport(settings.auth_for), background=background)
         client = EsriClient(send, renew=sign_in.renew_for, layers=self.layer_infos)
-        client.offline = self.offline
+        client.offline, client.offline_path = self.offline, self.offline.path
         return client
 
     def _offline_settings(self) -> None:

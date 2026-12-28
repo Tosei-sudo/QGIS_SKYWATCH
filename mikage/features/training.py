@@ -377,6 +377,7 @@ class Training(Feature):
         """
         self._busy = True
         self._entries_state()
+        self.context.offline.close_others()  # (the practice's file: thrown away with the rest on `reset`)
         self.progress = QProgressDialog(tr("練習用の画像と背景地図を作成中…"), "", 0, 0, self.window())
         self.progress.setWindowTitle(tr("練習モード"))
         self.progress.setCancelButton(None)

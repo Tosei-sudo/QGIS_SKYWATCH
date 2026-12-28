@@ -10,7 +10,7 @@ from mikage.core.config import parse_config
 from mikage.core.esri import BusyError, EsriClient, EsriError, UnreachableError
 from mikage.core.gpkg import open_local
 from mikage.core.obs.book import ObservationBook, ObservedImage, Prefs
-from mikage.core.obs.drafts import OutboxDrafts
+from mikage.core.obs.drafts import Draft, OutboxDrafts
 from mikage.core.obs.model import ObservationVocabulary, observation_store_of
 from mikage.core.obs.offline_stores import OfflineObservationStore
 from mikage.core.obs.setup import store_sets
@@ -546,6 +546,51 @@ def test_a_file_let_go_is_not_opened_again_until_another_is_used(tmp_path):
     work.keep("request", "依頼", "R2", "save", {"request": {}}, None, False, "R2")
     assert work.total() == 1 and (tmp_path / "again.sqlite").exists()
     work.close()
+
+
+def test_what_was_under_way_when_practice_ended_stays_with_the_practice(tmp_path):
+    """
+    2026-12-28: a request on its way as 練習モード ended (its server stopped) put the production offline, and a record of
+    the practice not saved then waited in the production's 送信待ち, to be sent to it.
+    """
+    production, practice = str(tmp_path / "production.sqlite"), str(tmp_path / "practice.sqlite")
+    fake = obs_layer()
+    work = OfflineWork(practice)
+    switch = Switch(fake)
+
+    def ends(url, form):
+        if url.endswith("/applyEdits"):
+            work.use_file(production)  # 「練習モードを終了」 while it is asked
+            switch.down = True
+        return switch(url, form)
+
+    client = client_of(work, ends)
+    store = OfflineObservationStore(EsriObservationStore(observation_store_of({"label": "共有", "url": URL}, [], 0), client), work)
+    shelf = OutboxDrafts(work)
+    store.save([obs(id="practice-1")])
+    assert not work.offline and work.total() == 0 and work.path == production
+    assert [p.item_id for p in work.of(practice).pending()] == ["practice-1"]
+    # A record not saved, told after it (a draft): the same.
+    shelf.keep("共有", Draft(obs(id="practice-2"), kept_at=1))
+    assert work.total() == 0 and [d.id for d in shelf.all("共有")] == ["practice-2"]
+    # Back in the practice: there they are.
+    work.use_file(practice)
+    assert [p.item_id for p in work.pending()] == ["practice-1", "practice-2"] and work.of(practice) is work
+    work.close()
+
+
+def test_a_record_being_sent_as_practice_begins_is_let_go_where_it_was_held(tmp_path):
+    """Else it was left over in the production's file, and kept as 「保存できなかった記録」 at the next start though it was saved."""
+    production = str(tmp_path / "production.sqlite")
+    work = OfflineWork(production)
+    shelf = OutboxDrafts(work)
+    shelf.hold("共有", Draft(obs(id="a"), kept_at=1))
+    work.use_file(str(tmp_path / "practice.sqlite"))
+    shelf.let_go("共有", ["a"])
+    work.close()
+    later = OfflineWork(production)
+    assert later.sending_left() == [] and later.total() == 0
+    later.close()
 
 
 def test_screens_do_not_wait_for_the_cache_being_written(tmp_path):

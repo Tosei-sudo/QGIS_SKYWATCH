@@ -216,6 +216,8 @@ class OfflineWork:
         #: Answers that took SLOW_MS or more: host → (when answered, time.monotonic(); how long, s).
         self._slow: dict[str, tuple[float, float]] = {}
         self._slow_lock = threading.Lock()
+        #: The work of the files used before (`of`): path → it.
+        self._others: dict[str, "OfflineWork"] = {}
 
     # ---- the file -------------------------------------------------------
 
@@ -273,7 +275,31 @@ class OfflineWork:
             self._db.close()
             self._db = None
 
+    def of(self, path: str) -> "OfflineWork":
+        """
+        The work whose file is `path`: this one, or that of a file used before (練習モード begun or ended meanwhile), for what
+        was under way then. Its request ends after the switch: the practice's server stopped under it is no 「オフライン」 of
+        the production, and a record of the practice not saved waits in the practice's file, never in the production's
+        (sent to it at the next 「送信」) nor the other way round.
+        """
+        with self.lock:
+            if path == self.path:
+                return self
+            other = self._others.get(path)
+            if other is None:
+                other = self._others[path] = OfflineWork(path, enabled=self.enabled, clock=self.clock)
+                other.cache_bytes, other.session = self.cache_bytes, self.session
+            return other
+
+    def close_others(self) -> None:
+        """The files used before let go (the practice's about to be made again)."""
+        with self.lock:
+            others, self._others = list(self._others.values()), {}
+        for other in others:
+            other.close()
+
     def close(self) -> None:
+        self.close_others()
         with self._cache_lock, self.lock:
             self._close_held()
 
@@ -294,8 +320,10 @@ class OfflineWork:
         closed, the servers' state and the choice to work offline forgotten
         (they were the other file's servers); the listeners told. Closed and
         the path changed at once: a read on another thread meanwhile opens
-        the new file, not the old one again.
+        the new file, not the old one again. What was under way goes on with
+        the file of before (`of`).
         """
+        self.close_others()
         with self._cache_lock, self.lock:
             self._close_held()
             self._released = False
@@ -550,11 +578,13 @@ class OfflineWork:
         do not mark the server down and their time is not 「応答が遅い」 (a
         busy table of the counts took the whole MIKAGE offline).
         """
+        path = self.path
 
         def offline_send(url: str, form: dict) -> bytes:
             read = is_cached_read(url)
-            if self.down(url):
-                kept = self.cached(url, form) if read else None
+            work = self.of(path)
+            if work.down(url):
+                kept = work.cached(url, form) if read else None
                 if kept is not None:
                     return kept[0]
                 raise (UnreachableError(code="E107", detail=f"{host_of(url)}：オフライン中、控えなし") if read else
@@ -567,18 +597,20 @@ class OfflineWork:
             except UnreachableError as error:
                 if not self.enabled:
                     raise
-                if not background and (not (read and isinstance(error, BusyError)) or self.strike(url)):
-                    self.mark_down(url, str(error), errors.detailed(error))
-                kept = self.cached(url, form) if read else None
+                work = self.of(path)  # (the file may have been switched while it was asked)
+                if not background and (not (read and isinstance(error, BusyError)) or work.strike(url)):
+                    work.mark_down(url, str(error), errors.detailed(error))
+                kept = work.cached(url, form) if read else None
                 if kept is not None:
                     return kept[0]
                 raise
             finally:
                 if number is not None:
                     self._answered(number, quick)
-            self.answered(url)
+            work = self.of(path)
+            work.answered(url)
             if read:
-                self.remember(url, form, body)
+                work.remember(url, form, body)
             return body
 
         return offline_send
@@ -746,7 +778,9 @@ def tried_of(p: Pending) -> list[float]:
 def offline_of(client: Any) -> Optional[OfflineWork]:
     """The offline work an Esri client keeps to (None: none; the client works only online)."""
     work = getattr(client, "offline", None)
-    return work if isinstance(work, OfflineWork) and work.enabled else None
+    if not isinstance(work, OfflineWork) or not work.enabled:
+        return None
+    return work.of(getattr(client, "offline_path", work.path))
 
 
 def unreachable(error: BaseException) -> bool:
