@@ -199,7 +199,7 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
     assert [a.text() for a in menu.actions()][0] == "豪雨 && 高潮"
     menu.close()
     dock.status_filter.setCurrentIndex(dock.status_filter.findData("対応中"))
-    assert [e.name for e in dock.shown] == ["豪雨"]
+    assert [e.name for e in dock.shown] == ["豪雨 & 高潮"]
 
     # Deleting takes its links too.
     dock.status_filter.setCurrentIndex(dock.status_filter.findData(""))
