@@ -57,6 +57,8 @@ class RequestApprovalDialog(QDialog):
         self.records: list = []
         self.rows: list[ImagingRequest] = []
         self.overlaps: list[ImagingRequest] = []
+        #: The reason typed for requests that could not be saved: offered again.
+        self.reason = ""
         self.setWindowTitle(self.tr("依頼の承認"))
         self.resize(940, 560)
         self._build()
@@ -235,7 +237,7 @@ class RequestApprovalDialog(QDialog):
         from qgis.PyQt.QtWidgets import QInputDialog
 
         text, ok = QInputDialog.getMultiLineText(self, self.tr("{d}の理由").format(d=decision),
-                                                 self.tr("理由（{n} 件の申請者のフォームに出る）").format(n=n))
+                                                 self.tr("理由（{n} 件の申請者のフォームに出る）").format(n=n), self.reason)
         return text.strip() if ok and text.strip() else None
 
     def decide(self, decision: str) -> bool:
@@ -253,6 +255,8 @@ class RequestApprovalDialog(QDialog):
         def then(text: str) -> None:
             try:
                 self.render()
+                still = {r.id for r in self.rows if r.status == REQUEST_PENDING}
+                self.reason = note if any(r.id in still for r in chosen) else ""
                 self.status.setText(text + "。" + self.status.text())
             except RuntimeError:
                 pass

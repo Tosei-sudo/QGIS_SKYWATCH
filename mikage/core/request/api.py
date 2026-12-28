@@ -97,7 +97,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .approval import (
         ACTIONS as APPROVAL_ACTIONS, ACTIVE as REQUEST_ACTIVE, adjusted as approval_adjusted, APPROVE, ApprovalRecord, asked_text, changes_text,
         conditions_changed,
-        DECISIONS, NEEDS_REASON, NotAllowed, overlapping, REJECT, RETURN as SEND_BACK, settle, Settled,
+        DECISIONS, NEEDS_REASON, NotAllowed, overlapping, REJECT, RETURN as SEND_BACK, save_sure, settle, Settled,
         state_text as approval_text, waiting as waiting_approval, ApprovalNotice, AS_APPLICANT, AS_COORDINATOR,
         notices as approval_notices, notice_text as approval_notice_text, unknown_applicants,
         ITEMS as APPROVAL_ITEMS, item_text as approval_item_text, latest as latest_approval, STOP as APPROVAL_STOP,
@@ -152,7 +152,7 @@ __all__ = [
     "RequestGroup", "RequestMail", "RequestRepository", "requests_of", "requests_of_plan", "RequestStoreConfig", "RESULT_REJECTED",
     "ResultColumn", "ResultFile", "Rewrite", "rings_moved", "room_text", "ROW", "row_of", "row_problems", "row_rings", "rows_of", "rows_of_json",
     "run_passes", "same", "satellite_name", "save_marked", "save_request", "save_requests", "save_written", "Saved", "ScheduleRepository",
-    "SEND_BACK", "series_choices", "settle", "Settled", "shape_text", "shot_days_where", "shot_text", "shot_tip", "shots_of",
+    "save_sure", "SEND_BACK", "series_choices", "settle", "Settled", "shape_text", "shot_days_where", "shot_text", "shot_tip", "shots_of",
     "shots_replaced_where", "SHOWN", "shown", "shown_mine", "simulate", "sort_by_next", "span_of", "square_rings", "state_of",
     "STATES", "STATUSES", "summary", "SUMMARY", "system_names", "SystemChange", "TAKEN", "taken_text", "tally", "tally_text",
     "TEXT_MAX", "TIMES_OF_DAY", "too_long_texts", "UNCOUNTED_REASONS", "undo_change", "unit_key", "units_of", "unknown", "unknown_applicants",

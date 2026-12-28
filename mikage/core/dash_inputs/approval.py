@@ -21,7 +21,7 @@ from typing import Any, Optional
 from ..esri import quote
 from ..request.api import (
     DECISIONS, NEEDS_REASON, REQUEST_ACTIVE as ACTIVE, REQUEST_PENDING as PENDING, ImagingRequest, NotAllowed, RequestRepository,
-    approval_text as state_text, asked_text, coordinated, coordinates, overlapping, priority_text, settle, waiting_approval as waiting,
+    approval_text as state_text, asked_text, coordinated, coordinates, overlapping, priority_text, save_sure, settle, waiting_approval as waiting,
 )
 from ..util import js_string
 from .. import time_display
@@ -111,20 +111,6 @@ def _ids(value: Any) -> list[str]:
     if len(ids) > MAX_IDS:
         raise InputError(f"1 回に {MAX_IDS} 件まで")
     return list(dict.fromkeys(ids))
-
-
-def save_sure(repo: Any, requests: list, now: float) -> Any:
-    """
-    repo.save_requests; those whose answer was lost sent once more (the ledger may hold them already: `pending_update`).
-    A 差し戻し in the ledger without its 承認の記録 would leave the reason nowhere (2026-12-28).
-    """
-    out = repo.save_requests(requests, now)
-    unsure = [r for r, _e in out.failed if r.pending_update is not None]
-    if unsure:
-        refused = [(r, e) for r, e in out.failed if r.pending_update is None]
-        again = repo.save_requests(unsure, now)
-        out.saved, out.failed = [*out.saved, *again.saved], [*refused, *again.failed]
-    return out
 
 
 def decide(ask: Ask, body: Any) -> dict[str, Any]:

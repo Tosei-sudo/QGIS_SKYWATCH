@@ -14,9 +14,11 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.core import QgsPointXY, QgsProject, QgsRectangle, QgsSettings  # noqa: E402
+from qgis.PyQt.QtWidgets import QInputDialog  # noqa: E402
 
 from mikage.core import edit_stamp  # noqa: E402
-from mikage.core.esri import EsriClient  # noqa: E402
+from mikage.core.esri import EsriClient, UnreachableError  # noqa: E402
+from mikage.core.offline import OfflineWork  # noqa: E402
 from mikage.core.request.approval import APPROVE, REJECT, RETURN  # noqa: E402
 from mikage.core.request.store import DEFAULT_APPROVAL_FIELDS, DEFAULT_REQUEST_FIELDS  # noqa: E402
 from mikage.features.requests import Requests  # noqa: E402
@@ -203,6 +205,76 @@ def test_a_coordinator_approves_sends_back_and_turns_down(plugin, monkeypatch):
     assert wait_for(lambda: dock.task is None and any(r.name == "館山" and r.object_id for r in dock.requests)), dock.status.text()
     assert ledger_row(fake, "館山")["STATUS"] == "有効" and ledger_row(fake, "館山")["APPROVED_BY"] == "kacho"
     assert rows(fake, LOG)[-1]["ACTION"] == "まとめ役の依頼"
+    dialog.close()
+
+
+def test_a_decision_whose_answer_is_lost_keeps_its_reason(plugin, monkeypatch):
+    """差し戻し reached the ledger but not its answer (2026-12-28): logged with its reason; one refused: the reason typed is offered again."""
+    p, fake, user = plugin
+    user["name"] = "kacho"
+    lose = {"n": 1}
+
+    def line(url, form):
+        body = fake(url, form)
+        if lose["n"] and url.endswith("/applyEdits"):
+            lose["n"] -= 1
+            raise UnreachableError(detail="答えが届かない")
+        return body
+
+    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(line))
+    dock = p.api.requests
+    dock.show()
+    dialog = p.open_request_approvals()
+    assert wait_for(lambda: dock.task is None and len(dialog.rows) == 2), dialog.status.text()
+    given = []
+    monkeypatch.setattr(QInputDialog, "getMultiLineText", staticmethod(lambda _w, _t, _l, text="": (given.append(text), (text or "期間を短く", True))[1]))
+    dialog.table.selectRow(0)
+    assert dialog.decide(RETURN)
+    assert wait_for(lambda: dock.task is None and len(dialog.rows) == 1), dialog.status.text()
+    assert ledger_row(fake, "大阪湾")["STATUS"] == "差し戻し" and dialog.status.text().startswith("差し戻し: 1 件。")
+    assert [(a["REQ_NAME"], a["ACTION"], a["NOTE"]) for a in rows(fake, LOG)] == [("大阪湾", "差し戻し", "期間を短く")]
+
+    # Someone changed the other meanwhile: refused, and the reason typed is there when 差し戻し… is pressed again.
+    ledger_row(fake, "横浜")["UPDATED_AT"] += 60000
+    dialog.table.selectRow(0)
+    assert dialog.decide(RETURN)
+    assert wait_for(lambda: dock.task is None and "できなかったもの 1 件" in dialog.status.text()), dialog.status.text()
+    assert dialog.table.selectionModel().hasSelection() and dialog.decide(RETURN)
+    assert wait_for(lambda: dock.task is None and dialog.rows == []), dialog.status.text()
+    assert given == ["", "", "期間を短く"] and rows(fake, LOG)[-1]["NOTE"] == "期間を短く"
+    dialog.close()
+
+
+def test_a_decision_made_offline_keeps_its_reason(plugin, monkeypatch, tmp_path):
+    """The same with the offline work on: the request waits (送信待ち) and its reason with it, not told as lost."""
+    p, fake, user = plugin
+    user["name"] = "kacho"
+    work, cut = OfflineWork(str(tmp_path / "waiting.sqlite")), {"on": False}
+
+    def line(url, form):
+        body = fake(url, form)
+        if cut["on"]:
+            raise UnreachableError(detail="答えが届かない")
+        return body
+
+    def client(_context):
+        c = EsriClient(work.transport(line))
+        c.offline = work
+        return c
+
+    monkeypatch.setattr(PluginContext, "esri", client)
+    dock = p.api.requests
+    dock.show()
+    dialog = p.open_request_approvals()
+    assert wait_for(lambda: dock.task is None and len(dialog.rows) == 2), dialog.status.text()
+    monkeypatch.setattr(type(dialog), "ask_reason", lambda self, d, n: "期間を短く")
+    cut["on"] = True
+    dialog.table.selectRow(0)
+    assert dialog.decide(RETURN)
+    assert wait_for(lambda: dock.task is None and len(dialog.rows) == 1), dialog.status.text()
+    assert dialog.status.text().startswith("差し戻し: 1 件。") and "保存不可" not in dialog.status.text()
+    waiting = work.pending("request")
+    assert [r["note"] for r in waiting[0].data["records"]] == ["期間を短く"] and rows(fake, LOG) == []
     dialog.close()
 
 

@@ -716,6 +716,21 @@ class OfflineWork:
             db.execute("UPDATE outbox SET data = ? WHERE seq = ?", (json.dumps(_plain(data), ensure_ascii=False), p.seq))
             db.commit()
 
+    def attach(self, kind: str, store: str, item_id: str, record: dict) -> bool:
+        """
+        A row of another table that goes with an item waiting (a request's 承認の記録), sent once the item is
+        (data["records"], in their order); False when no such item waits to be saved.
+        """
+        with self.lock:
+            p = self.item(kind, store, item_id)
+            if p is None or p.op != "save":
+                return False
+            data = dict(p.data, records=[*(p.data.get("records") or ()), record])
+            db = self.db()
+            db.execute("UPDATE outbox SET data = ? WHERE seq = ?", (json.dumps(_plain(data), ensure_ascii=False), p.seq))
+            db.commit()
+        return True
+
     def note(self, item: Pending, note: str) -> None:
         with self.lock:
             db = self.db()

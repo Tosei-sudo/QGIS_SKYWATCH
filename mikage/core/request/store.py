@@ -434,12 +434,42 @@ def _keep_request(work: OfflineWork, store: RequestStoreConfig, req: ImagingRequ
     req.updated = now
     data = {k: getattr(req, k) for k in _REQUEST_FIELDS if k != "pending_update"}
     kept = {"request": data}
+    before = work.item(KIND, store.label, req.id)
+    if before is not None and before.data.get("records"):
+        kept["records"] = before.data["records"]
     if req.pending_update is not None:
         # The save that found the ledger down timed out: it may be there (not someone else's change when sent).
         kept["tried"] = [req.pending_update]
     work.keep(KIND, store.label, req.id, "save", kept, base, req.object_id is not None, req.name)
     req.pending_update = None
     return req
+
+
+def _let_go(client: EsriClient, work: OfflineWork, store: RequestStoreConfig, token: Optional[str],
+            saved: Sequence[ImagingRequest]) -> str:
+    """
+    What waited for requests now on the ledger is let go, the 承認の記録 that
+    waited with them logged first (approval.add_records: a 差し戻し without
+    its reason tells its 申請者 nothing). When the log cannot be written,
+    those requests stay waiting as saved, to be sent again with it; why ("" when all went).
+    """
+    waiting = {r.id: (r, p.data["records"]) for r in saved
+               if (p := work.item(KIND, store.label, r.id)) is not None and p.data.get("records")}
+    problem = ""
+    if waiting:
+        from .approval import send_records
+
+        try:
+            send_records(client, store, token, [x for _r, records in waiting.values() for x in records])
+            waiting = {}
+        except EsriError as error:
+            problem = str(error)
+    for req, records in waiting.values():
+        data = {k: getattr(req, k) for k in _REQUEST_FIELDS if k != "pending_update"}
+        kept = work.keep(KIND, store.label, req.id, "save", {"request": data, "records": records, "tried": [req.updated]}, title=req.name)
+        work.note(kept, problem)
+    work.drop(KIND, store.label, [r.id for r in saved if r.id not in waiting])
+    return problem
 
 
 def upload_requests(client: EsriClient, store: RequestStoreConfig, token: Optional[str], report: UploadReport,
@@ -485,8 +515,10 @@ def upload_requests(client: EsriClient, store: RequestStoreConfig, token: Option
     sent = _send_requests(client, store, token, [req for _p, req in saves], now, {req.id: tried_of(p) for p, req in saves},
                           lambda: work.down(store.url), lambda: False, lambda _p: None)
     if sent.saved:
-        work.drop(KIND, store.label, [req.id for req in sent.saved])
+        problem = _let_go(client, work, store, token, sent.saved)
         report.add(KIND, len(sent.saved))
+        if problem:
+            report.kept.append(f"撮像依頼（{store.label}）の承認の記録: {problem}")
     for req, error in sent.failed:
         work.add_tried(KIND, store.label, req.id, [req.pending_update])
         work.note(waiting[req.id], str(error))
@@ -541,7 +573,7 @@ def save_request(client: EsriClient, store: RequestStoreConfig, token: Optional[
             raise
         return _keep_request(work, store, req, now)
     if waiting is not None:
-        work.drop(KIND, store.label, [req.id])
+        _let_go(client, work, store, token, [saved])
     return saved
 
 
@@ -831,9 +863,9 @@ def save_requests(client: EsriClient, store: RequestStoreConfig, token: Optional
             out.saved += [_keep_request(work, store, r, now) for r in sent.left]
         else:
             out.failed += [(r, sent.stop) for r in sent.left]
-    gone = [r.id for r in sent.saved if r.id in waiting]
+    gone = [r for r in sent.saved if r.id in waiting]
     if gone:
-        work.drop(KIND, store.label, gone)
+        _let_go(client, work, store, token, gone)
     return out
 
 
