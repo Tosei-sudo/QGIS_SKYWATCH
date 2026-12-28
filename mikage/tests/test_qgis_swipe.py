@@ -17,7 +17,7 @@ from qgis.PyQt.QtCore import QEvent, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QKeyEvent  # noqa: E402
 
 from mikage.qgis_io import settings  # noqa: E402
-from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, wait_for, with_layer_panel  # noqa: E402
 from mikage.features.enhance import Enhance  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.ui.swipe import HORIZONTAL, VERTICAL, swipe_rect  # noqa: E402
@@ -38,10 +38,13 @@ def rgb(path, color):
 
 
 @pytest.fixture
-def plugin(tmp_path):
+def plugin(tmp_path, request):
+    """The plugin with two images; with QGIS's layer panel too for `@pytest.mark.parametrize("plugin", ["panel"], indirect=True)`."""
     QgsSettings().remove("mikage")
     settings.set_config_source("")
     iface = FakeIface()
+    if getattr(request, "param", "") == "panel":
+        with_layer_panel(iface)
     p = small_plugin(iface, Enhance)
     p.initGui()
     # The map's size fixed: the docks of the features started (tests/feature_harness.py) would change it.
@@ -109,3 +112,29 @@ def test_another_tool_turns_it_off(plugin):
     assert swipe.action.isChecked()
     iface.canvas.setMapTool(QgsMapToolPan(iface.canvas))
     assert not swipe.active and not swipe.action.isChecked()
+
+
+@pytest.mark.parametrize("plugin", ["panel"], indirect=True)
+def test_a_group_chosen_after_another_group_is_followed_and_one_removed_is_let_go(plugin):
+    """Group to group leaves QGIS's active layer none both times, so no currentLayerChanged comes (ありえない操作の検証, 2026-12-28)."""
+    p, iface, red, blue = plugin
+    root = QgsProject.instance().layerTreeRoot()
+    first, second = root.addGroup("前"), root.addGroup("後")
+    for group, layer in ((first, red), (second, blue)):
+        node = root.findLayer(layer.id())
+        group.addChildNode(node.clone())
+        root.removeChildNode(node)
+    view = iface.layerTreeView()
+    swipe = p.api.swipe
+    view.setCurrentIndex(view.node2index(first))
+    swipe.set_active(True)
+    assert swipe.target_name() == "前" and swipe.swiped_layers() == [red]
+    view.setCurrentIndex(view.node2index(second))
+    assert swipe.target_name() == "後" and swipe.swiped_layers() == [blue]
+    # The group swiped removed: the one chosen after it, never the one gone (it raised at every drawing of the map).
+    root.removeChildNode(second)
+    assert swipe.target_name() != "後" and swipe.swiped_layers() != [blue]
+    swipe.draw()
+    assert wait_for(lambda: swipe.job is None)
+    # Off: the panel is no longer followed.
+    swipe.set_active(False)
