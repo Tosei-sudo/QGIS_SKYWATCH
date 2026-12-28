@@ -1273,6 +1273,8 @@ class SightDock(PluginDock):
         if not o.name:
             o = replace(o, name=self.tr("{n}の{k}").format(n=self.label(), k=o.kind or "開口部"))
         client = self.context.esri()
+        # As it was read: only what was changed here is written.
+        read = next((x for x in self.openings if x.id == o.id and x.oid is not None), None)
 
         def done(saved: Opening) -> None:
             self.openings = [x for x in self.openings if x.id != saved.id] + [saved]
@@ -1280,7 +1282,7 @@ class SightDock(PluginDock):
             self._fill_openings()
             self.status.setText(self.tr("開口部「{n}」を保存").format(n=saved.name))
 
-        self._write(self.tr("開口部の保存"), lambda _t: save_opening(client, s, o), done)
+        self._write(self.tr("開口部の保存"), lambda _t: save_opening(client, s, o, None, read), done)
 
     def delete_opening(self) -> None:
         """Deletes the opening chosen from the table (asked first; the targets seen through it are named)."""
@@ -1420,7 +1422,7 @@ class SightDock(PluginDock):
             self._fill_targets()
             self.status.setText(self.tr("対象「{n}」を保存").format(n=saved.name))
 
-        self._write(self.tr("対象の保存"), lambda _t: save_target(client, s, target), done)
+        self._write(self.tr("対象の保存"), lambda _t: save_target(client, s, target, None, old), done)
 
     def delete_target(self) -> None:
         t = self.target

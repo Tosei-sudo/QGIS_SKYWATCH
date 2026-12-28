@@ -270,6 +270,15 @@ def test_openings_and_targets_are_saved_and_deleted():
     kept = save_target(client, settings, target)
     assert kept.oid is not None and fake.layers[f"{REST}/1"].rows[-1]["geometry"]["x"] == at[0]
     assert targets_through(client, settings, "NEW-1") == ["西の奥"]
+    # Two people at once: each writes what they changed (2026-12-28).
+    save_target(client, settings, replace(kept, height=2.5), original=kept)
+    save_target(client, settings, replace(kept, name="西の奥の部屋"), original=kept)
+    row = fake.layers[f"{REST}/1"].rows[-1]["attributes"]
+    assert (row["TARGET_NAME"], row["TARGET_HEIGHT_M"]) == ("西の奥の部屋", 2.5)
+    save_target(client, settings, replace(kept, height=2.5), original=replace(kept, name="西の奥の部屋"))
+    save_opening(client, settings, replace(saved, name="西の大扉"), original=saved)
+    assert fake.layers[f"{REST}/0"].rows[-1]["attributes"]["OPEN_STATE"] == "閉"
+    save_opening(client, settings, saved, original=replace(saved, name="西の大扉"))
     delete_opening(client, settings, saved)
     assert {o.name for o in load_openings(client, settings, at)} == {"倉庫の東の軒下"}
     # Without the table's needed fields: told.

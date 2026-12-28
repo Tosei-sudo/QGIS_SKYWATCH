@@ -205,6 +205,8 @@ class RequestGroupForm(QDialog):
         layout.addWidget(buttons)
         self._renamed_note()
         self._linked_changed()
+        #: The group as the form was filled: what someone else changes of it meanwhile stays (groups.merged).
+        self.first = self.group() if group is not None else None
         self.resize(560, self.sizeHint().height())
 
     def _build_join_rules(self, form: QFormLayout, group: Optional[RequestGroup], editable: Optional[bool],
@@ -791,7 +793,7 @@ class RequestGroupDialog(QDialog):
             g = form.group()
             if self.can_order:
                 g = replace(g, order=float(int(last) + 1), object_ids=())
-            self._save(g, None, self.tr("「{name}」を作成").format(name=g.name))
+            self._save(g, None, self.tr("「{name}」を作成").format(name=g.name), form)
 
         form.accepted.connect(save)
         form.open()
@@ -808,7 +810,7 @@ class RequestGroupDialog(QDialog):
             g = form.group()
             what = (self.tr("「{old}」を「{new}」に変更").format(old=before.name, new=g.name) if form.renaming()
                     else self.tr("「{name}」を更新").format(name=g.name))
-            self._save(g, before, what)
+            self._save(g, before, what, form)
 
         form.accepted.connect(save)
         form.open()
@@ -910,14 +912,16 @@ class RequestGroupDialog(QDialog):
             return self.tr("ダッシュボードの共有の相手は変更できず: {m}").format(m=error)
         return self.tr("ダッシュボード {n} 件の共有の相手も変更").format(n=n) if n else ""
 
-    def _save(self, group: RequestGroup, before: Optional[RequestGroup], what: str) -> None:
+    def _save(self, group: RequestGroup, before: Optional[RequestGroup], what: str, form: Optional[RequestGroupForm] = None) -> None:
+        """Saves the group of the `form`; not saved, the form is shown again as it was typed, with why."""
         if self.task is not None or self._missing():
             return
         repo = self.repository()
         renamed = before is not None and not same(before.name, group.name)
+        first = form.first if form is not None else None
 
         def work(task):
-            saved = repo.save_group(group)
+            saved = repo.save_group(group, first)
             moved, problems = repo.rename_group(before.name, saved.name) if renamed else ({}, [])
             return moved, problems, self._rename_shared(before.name, saved.name) if renamed else ""
 
@@ -937,8 +941,12 @@ class RequestGroupDialog(QDialog):
 
         def failed(message):
             self.task = None
-            self.status.setText(self.tr("保存に失敗: {m}").format(m=message))
+            text = self.tr("保存に失敗: {m}").format(m=message)
+            self.status.setText(text)
             self._update_buttons()
+            if form is not None:
+                form.problem.setText(text)
+                form.open()
 
         self.task = run_task(self.tr("チームの保存"), work, done, failed)
         self._update_buttons()

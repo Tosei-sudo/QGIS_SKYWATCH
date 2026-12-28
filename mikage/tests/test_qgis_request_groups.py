@@ -396,6 +396,24 @@ def test_groups_added_renamed_ordered_and_deleted(plugin):
     dialog.close()
 
 
+def test_two_people_in_the_team_dialog_and_a_refusal(plugin):
+    """A person added by someone else while the form is open stays; a save refused brings the form back (2026-12-28)."""
+    p, fake, _history = plugin
+    _dock, dialog = _open_groups(p)
+    row = fake.layers[GROUPS].rows[0]["attributes"]
+    _pick(dialog, "第1班")
+    form = dialog.edit()
+    row["MEMBERS"] = f"{row['MEMBERS']}, mori"
+    form.add_member("sato")
+    fake.fail_next = {"error": {"code": 500, "message": "止まっている"}}
+    form._accept()
+    assert wait_for(lambda: dialog.task is None and form.isVisible()), dialog.status.text()
+    assert form.problem.text().startswith("保存に失敗") and "sato" in form.members.text()
+    form._accept()
+    assert wait_for(lambda: dialog.task is None and "sato" in row["MEMBERS"]), dialog.status.text()
+    assert "mori" in row["MEMBERS"]
+
+
 def test_others_only_look_and_a_map_service_is_not_written(plugin, tmp_path):
     from mikage.ui.request_group_dialog import RequestGroupDialog
 

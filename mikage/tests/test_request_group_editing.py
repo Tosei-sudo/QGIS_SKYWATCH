@@ -6,6 +6,7 @@ deleting, the requests in each group, and the user names offered as members (a n
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -104,6 +105,22 @@ def test_added_saved_over_and_refused(esri):
     with pytest.raises(EsriError) as caught:
         save_group(client, GROUPS + "0", F, RequestGroup("x"))
     assert caught.value.code == "E704"
+
+
+def test_two_people_changing_a_team_at_once(esri):
+    """Each adds a person (or takes one off): both kept, and what the other changed besides (2026-12-28)."""
+    fake, client = esri
+    first = next(g for g in load_groups(client, GROUPS, F, None) if g.name == "第1班")
+    assert first.users == ("tsudo", "yamada")
+    save_group(client, GROUPS, F, replace(first, users=("tsudo", "yamada", "kato"), note="港湾"), None, first)
+    save_group(client, GROUPS, F, replace(first, users=("tsudo", "mori"), active=False), None, first)
+    row = table(fake)[0]
+    assert (row["MEMBERS"], row["NOTE"], row["ACTIVE"]) == ("tsudo, kato, mori", "港湾", 0)
+    # The same person added by both once, in whatever letters.
+    now = next(g for g in load_groups(client, GROUPS, F, None) if g.name == "第1班")
+    save_group(client, GROUPS, F, replace(now, users=(*now.users, "suzuki")), None, now)
+    save_group(client, GROUPS, F, replace(now, users=(*now.users, "SUZUKI")), None, now)
+    assert table(fake)[0]["MEMBERS"] == "tsudo, kato, mori, suzuki"
 
 
 def test_a_name_given_twice_is_saved_on_one_row(esri):

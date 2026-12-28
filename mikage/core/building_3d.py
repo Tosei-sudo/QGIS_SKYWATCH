@@ -500,7 +500,7 @@ def save_model(client: EsriClient, s: bl.BuildingSettings, m: Model, before: Mod
             out.problems.append("開口部の表なし（管理者に連絡: buildings.openings）。開口部は未保存")
             break
         try:
-            o.row = sd.save_opening(client, sight, opening_row(after, o, source), token)
+            o.row = sd.save_opening(client, sight, opening_row(after, o, source), token, o.row)
             out.openings_saved += 1
         except (EsriError, ValueError) as error:
             out.problems.append(f"開口部「{after.label(o)}」を保存できなかった: {error}")

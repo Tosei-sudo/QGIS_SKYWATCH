@@ -70,8 +70,9 @@ class RequestRepository:
         """The attributes the groups table has (read again)."""
         return set(self.client.layer(self.store.groups, self.token, refresh=True).field_types)
 
-    def save_group(self, group: RequestGroup) -> RequestGroup:
-        return save_group(self.client, self.store.groups, self.store.group_fields, group, self.token)
+    def save_group(self, group: RequestGroup, original: Optional[RequestGroup] = None) -> RequestGroup:
+        """`original`: the group as the form was filled (what someone else changed of it since stays)."""
+        return save_group(self.client, self.store.groups, self.store.group_fields, group, self.token, original)
 
     def rename_group(self, old: str, new: str) -> tuple[dict[str, int], list[str]]:
         return name_links.rename(self.client, self.store.groups, (old,), (new,), self.token)

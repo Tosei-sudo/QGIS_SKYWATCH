@@ -74,7 +74,7 @@ def test_the_groups_table_is_the_stores(monkeypatch):
     repo.delete_groups(["g"])
     repo.rename_group("部", "本部")
     assert calls == [("load_groups", ("client", "G", {"name": "N"}, "token", "cancelled")),
-                     ("save_group", ("client", "G", {"name": "N"}, "g", "token")),
+                     ("save_group", ("client", "G", {"name": "N"}, "g", "token", None)),
                      ("save_orders", ("client", "G", {"name": "N"}, ["g"], "token")),
                      ("delete_groups", ("client", "G", ["g"], "token")),
                      ("rename", ("client", "G", ("部",), ("本部",), "token"))]

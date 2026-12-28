@@ -56,7 +56,7 @@ from typing import Any, Callable, Optional, Sequence
 import numpy as np
 
 from .. import building_shape as bs
-from ..esri import EsriClient, EsriError, fit_value, quote
+from ..esri import EsriClient, EsriError, changed_only, fit_value, quote, too_long
 from ..sources import EsriSource, esri_source_of
 from ..util import is_number, is_record, js_string, ms_of
 from . import sight_sky as sky
@@ -315,17 +315,39 @@ def load_openings(client: EsriClient, settings: SightSettings, lon_lat: Sequence
     return sorted(out, key=lambda o: (distance(o), o.name))
 
 
-def save_opening(client: EsriClient, settings: SightSettings, opening: Opening, token: Optional[str] = None) -> Opening:
-    """Adds the opening (no oid yet) or updates it; the opening as saved."""
+def _update(client: EsriClient, url: str, feature: dict, original: Optional[dict], layer, what: str, token: Optional[str]) -> None:
+    """
+    Updates a row; with `original` (the row as it was read) only what differs from it: what someone else changed of it
+    since stays (ありえない操作の検証, 2026-12-28).
+    """
+    if original is not None:
+        feature = changed_only(feature, original, layer.object_id_field)
+        if not feature:
+            return
+    _check(client.apply_edits(url, updates=[feature], token=token), what, False)
+
+
+def _fits(value: Any, texts: dict[str, str], fields: dict, layer) -> None:
+    """ValueError for a text typed longer than its column (said, not cut)."""
+    problem = too_long({fields[r]: (label, getattr(value, r)) for r, label in texts.items() if fields.get(r) in layer.field_types},
+                       layer.field_lengths)
+    if problem:
+        raise ValueError(problem)
+
+
+def save_opening(client: EsriClient, settings: SightSettings, opening: Opening, token: Optional[str] = None,
+                 original: Optional[Opening] = None) -> Opening:
+    """Adds the opening (no oid yet) or updates it (with `original`, as it was read, only what was changed); the opening as saved."""
     s = settings.openings
     layer = _layer(client, s, NEEDED_OPENING, "開口部のテーブル", token)
     if opening.top <= opening.bottom:
         raise ValueError("開口部の上端が下端より上になし")
+    _fits(opening, {"name": "名前", "note": "メモ"}, s.fields, layer)
     feature = opening_feature(opening, s.fields, layer)
     if opening.oid is None:
         r = _check(client.apply_edits(s.url, adds=[feature], token=token, key=s.fields["id"]), "開口部", True)
         return replace(opening, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None)
-    _check(client.apply_edits(s.url, updates=[feature], token=token), "開口部", False)
+    _update(client, s.url, feature, opening_feature(original, s.fields, layer) if original is not None else None, layer, "開口部", token)
     return opening
 
 
@@ -413,16 +435,19 @@ def load_targets(client: EsriClient, settings: SightSettings, token: Optional[st
     return sorted(out, key=lambda t: (t.name, t.id))
 
 
-def save_target(client: EsriClient, settings: SightSettings, target: SightTarget, token: Optional[str] = None) -> SightTarget:
+def save_target(client: EsriClient, settings: SightSettings, target: SightTarget, token: Optional[str] = None,
+                original: Optional[SightTarget] = None) -> SightTarget:
+    """Adds the target (no oid yet) or updates it (with `original`, as it was read, only what was changed); the target as saved."""
     s = settings.targets
     layer = _layer(client, s, NEEDED_TARGET, "見通しの対象のテーブル", token)
     if not target.name.strip():
         raise ValueError("対象の名前なし")
+    _fits(target, {"name": "名前", "note": "メモ"}, s.fields, layer)
     feature = target_feature(target, s.fields, layer)
     if target.oid is None:
         r = _check(client.apply_edits(s.url, adds=[feature], token=token, key=s.fields["id"]), "見通しの対象", True)
         return replace(target, oid=int(r["objectId"]) if is_number(r.get("objectId")) else None, local=False)
-    _check(client.apply_edits(s.url, updates=[feature], token=token), "見通しの対象", False)
+    _update(client, s.url, feature, target_feature(original, s.fields, layer) if original is not None else None, layer, "見通しの対象", token)
     return target
 
 

@@ -299,6 +299,32 @@ def test_saved_read_recovered_and_deleted(monkeypatch):
     assert done == ["OUT-2"] and failed == ["ISS: 未保存"] and len(layer.rows) == 1
 
 
+def test_what_someone_else_changed_meanwhile_stays(monkeypatch):
+    """A memo saved from a list read before another person's 「復旧」: the satellite stays recovered (2026-12-28)."""
+    client, source, _layer = setup()
+    save_outage(client, source, outage(id="OUT-1", stop=True, reason="姿勢制御"))
+    [mine], [theirs] = load_outages(client, source), load_outages(client, source)
+    save_outage(client, source, replace(theirs, recovered=T + H), original=theirs)
+    save_outage(client, source, replace(mine, note="連絡済み"), original=mine)
+    [now] = load_outages(client, source)
+    assert (now.recovered, now.note, now.stop, now.reason) == (T + H, "連絡済み", True, "姿勢制御")
+    # Taken back on purpose: written. Nothing changed: nothing sent.
+    save_outage(client, source, replace(now, recovered=None, stop=False), original=now)
+    [now] = load_outages(client, source)
+    assert now.recovered is None and not now.stop
+    asked = len(client.transport.asked)
+    assert save_outage(client, source, now, original=now) == now
+    assert not [url for url, _form in client.transport.asked[asked:] if url.endswith("applyEdits")]
+
+
+def test_a_text_longer_than_its_column_is_said():
+    client, source, layer = setup()
+    layer.lengths = {"NOTE": 10}
+    with pytest.raises(ValueError, match="メモは 10 文字以内で入力（今は 11 文字）"):
+        save_outage(client, source, outage(note="あ" * 11))
+    assert not layer.rows
+
+
 def test_what_cannot_be_saved_or_read():
     assert check_outage(outage(satellite=" ")) == ["衛星かシステムを選択"]
     assert check_outage(outage(expected=T - 48 * H)) == ["復旧見込みは発生日時より後に"]
