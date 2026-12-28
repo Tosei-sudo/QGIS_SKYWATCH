@@ -28,7 +28,7 @@ from .activities import ActivityRow, activity_names, activity_rows
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .elsewhere import ElsewherePart
-from .gaps import GapMemory, GapReader
+from .gaps import ALL_GAP, GapMemory, GapReader
 from .kind_gate import kind_problem, settled_kind
 from .flows import (
     CarryOver, ImageRef, MatchCandidate, ObjectFlow, absent_word_of, carried_from, carried_into, carried_places, carry_overs, flow_of, flows,
@@ -43,7 +43,7 @@ from ..listed_image import ListedImage
 from ..shapes import in_rings
 from .parts import PartDef, PartValue, Plan, PlanOf, joined_parts, kept_parts, plan_at, values_json, values_of, with_states
 from .review_flow import ReviewFlowPart
-from .same_thing import SPLIT, WHOLE, SameThingPart, name_key, root_of
+from .same_thing import SPLIT, WHOLE, SameThingPart, name_key, root_of, same_writing
 from .unclassed import UnclassedPart
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
@@ -372,6 +372,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         self._known_fields: tuple[Any, Any, list[SpecField]] = (None, None, [])
         #: class_names of the classification they were made from.
         self._class_names: tuple[Any, ClassNames] = (None, OWN_NAMES)
+        #: taxonomy() as made last: (the classification, its kinds, the records' kinds it does not have, the classes shown).
+        self._taxonomy_shown: tuple[Any, frozenset[str], Optional[tuple[str, ...]], list[Taxon]] = (None, frozenset(), None, [])
         self.spec_fields: list[SpecField] = list(vocabulary.spec_fields)
         #: The images in time order: the open ones and those listed without their file.
         self.images: list[ObservedImage] = []
@@ -1137,11 +1139,27 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         look = self.gaps.look_of(info.id)
         try:
             found = reader(info.id, places)
+            if found is None or len(found) != len(places):
+                return 0
+            return self.note_gaps(info, places, found, lambda more: reader(info.id, more), look)
         except Exception as error:  # noqa: BLE001 (a file that cannot be read: its things are shown)
             self.gaps.fail(info.id, str(error) or repr(error), look)
             return 0
-        if found is None or len(found) != len(places):
-            return 0
+
+    def note_gaps(self, info: ObservedImage, places: list, found: list, read: Callable[[list], Optional[list]], look: Any = None) -> int:
+        """
+        What was read of an image's gap kept (one answer per place); how many lie in it. Where nothing read was seen, the
+        things recorded in the image are asked about too (`read`): none of them seen either, it is not taken for the gap
+        but for a reading gone wrong, and every thing is shown (gaps.ALL_GAP).
+        """
+        if found and all(found) and not self.gaps.sees(info.id):
+            here = [o for o in living(self.records) if o.image_id == info.id and o.present and not o.unseen]
+            more = self.gaps.unknown(info.id, here)
+            own = (read(more) or []) if more else []
+            if all(own):
+                self.gaps.fail(info.id, ALL_GAP, look)
+                return 0
+            self.gaps.note(info.id, more, own, look)
         self.gaps.note(info.id, places, found, look)
         return sum(1 for f in found if f)
 
@@ -1620,6 +1638,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             measure["quantity"] = kept_quantity(read_quantity(values.quantity), present)
         except ValueError:
             measure["quantity"] = editing.quantity if editing is not None else None
+        known = editing or source
         name = values.object.strip()
         kind = self.settled_kind(values.kind)
         activity = values.activity.strip() if present else ""
@@ -1637,37 +1656,35 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             floor = self.level_floor(editing.image_id if editing is not None else image.id, editing)
             measure["level"] = classification.kept("TBL_OBSERVATION", said_level, floor)
         measure["parts"] = self._form_parts(values.parts, kind, name or (editing.object_name if editing is not None else ""), editing)
+        split = values.across == SPLIT
+        if known is not None:
+            # Its class chosen again: the name given after the class is after the new one (tsudo 2026-12-28).
+            name = self.thing_name(name or ("" if split and editing is None else known.object_name), known.kind, kind)
         if editing is not None:
             # The same thing unless another one's name (an individual's) or id was typed, or it is made one of its own.
-            split = values.across == SPLIT
             other = self.flow_by_name(name, kind, ask=ask) if name and (split or name != editing.object_name) and not values.apart else None
             other = other if other is None or other.object_id != editing.object_id else None
             object_id = other.object_id if other else new_object_id() if split else editing.object_id
-            object_name = other.name if other else (name or editing.object_name)
-            if split and object_name in path_of(editing.kind):
-                # Named after its class: after the new one.
-                object_name = self.default_name(kind)
+            object_name = other.name if other else name
             return replace(editing, object_id=object_id, object_name=object_name, kind=kind, activity=activity,
                            present=present, unseen=unseen, confidence=confidence, note=values.note, lon=lon, lat=lat, updated_at=now,
                            building_id=building, read_kind=kind if kind != editing.kind else editing.read_kind,
                            ai=looked_at(editing.ai), **measure)
-        split = source is not None and values.across == SPLIT
-        if source is not None and not split and self._carries_on(values, source, kind):
-            # 継続・同一候補: the same thing (a name typed for a thing that is not an individual renames it).
-            known = (source.object_id, name if name and not self.names_a_thing(name, kind) else source.object_name)
+        if source is not None and not split and self._carries_on(values, source, kind, ask=ask):
+            # 継続・同一候補: the same thing (another name typed renames it; an individual's written another way does not).
+            same = self.names_a_thing(name, kind) and same_writing(name, source.object_name)
+            thing = (source.object_id, source.object_name if same else name)
         else:
-            if split and name in path_of(source.kind):
-                name = ""  # named after its class: after the new one
             flow = self.flow_by_name(name, kind, ask=ask) if not values.apart else None
-            known = (flow.object_id, flow.name) if flow else None
+            thing = (flow.object_id, flow.name) if flow else None
         note = values.note
         if source is not None and not present and note.strip() == source.note.strip():
             # 消失・不可: the note carried over with the form (of the thing seen) is not kept, as its activity; one typed is.
             note = ""
         return self._made_now([Observation(
             id=new_observation_id(), image_id=image.id, image_name=image.name, image_time=image.time, satellite=image.satellite,
-            object_id=known[0] if known else new_object_id(),
-            object_name=known[1] if known else (name or self.default_name(kind)),
+            object_id=thing[0] if thing else new_object_id(),
+            object_name=thing[1] if thing else (name or self.default_name(kind)),
             kind=kind, activity=activity, present=present, unseen=unseen, confidence=confidence, note=note, lon=lon, lat=lat,
             created_at=now, updated_at=now, deleted_at=None, building_id=building, **measure,
         )])[0]
@@ -2245,6 +2262,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             return None
         if across == SPLIT and "kind" in changes:
             changes["object_id"] = new_object_id()
+        changes["object_name"] = self.thing_name(name, was.kind, changes.get("kind", was.kind))
         record = replace(was, **changes, updated_at=now_ms(), ai=looked_at(was.ai))
         saved = self._save_records([record], f"{record.object_name} を更新", by_hand=True)
         said = self._change_rest(saved[0], was, across == WHOLE) if saved and rest else ""
@@ -2301,7 +2319,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             things, chosen = {a.object_id for a in outcome.across}, {o.id for o in targets}
             rest = [o for o in self.records if o.object_id in things and o.id not in chosen and root_of(o.kind) != root_of(new_kind)]
             outcome.rest = len(rest)
-            rows += self._settled([replace(o, kind=new_kind, read_kind=o.read_kind or o.kind, updated_at=now) for o in rest])
+            rows += self._settled([replace(o, kind=new_kind, read_kind=o.read_kind or o.kind, updated_at=now,
+                                           object_name=self.thing_name(o.object_name, o.kind, new_kind)) for o in rest])
         if not rows:
             self._say(outcome.text())
             return outcome
@@ -2339,9 +2358,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         values: dict[str, Any] = {}
         if o.object_id in apart:
             values["object_id"] = apart[o.object_id]
-            if o.object_name in path_of(o.kind):
-                values["object_name"] = self.default_name(new_kind)
         if new_kind is not None and new_kind != o.kind:
+            values["object_name"] = self.thing_name(o.object_name, o.kind, new_kind)
             # As read (the 判読 put right): its 判読の種別 too, and one kind read (候補の種別 taken off).
             values["kind"] = new_kind
             values["read_kind"] = new_kind
@@ -2635,6 +2653,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         mine = [o for o in self.records if o.object_id == object_id]
         was = flow_of(living(mine)) if living(mine) else None
         before = was.kind if was is not None else ""
+        name = self._kept_name(name, was, kind)
         other = was is not None and (name != was.name or (kind is not None and root_of(kind) != root_of(before)))
         taken = self.who_has(object_id, name, kind) if other and not apart else None
         if taken is not None:
@@ -2721,6 +2740,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         if apart is not None:
             self._say(f"継続せず。{self.across_text([apart], changes['kind'])}")
             return None
+        if "kind" in changes:
+            changes.setdefault("object_name", self.thing_name(c.source.object_name, c.source.kind, changes["kind"]))
         record = self._made_now([carried_into(c.source, image.ref, now_ms(), **{"present": present, **({} if present else {"activity": ""}),
                                                                                 "unseen": unseen, **changes})])[0]
         what = unseen_label(unseen) if unseen else "継続" if present else absent_word_of([c])
@@ -3176,8 +3197,17 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
     # ---- the classification --------------------------------------------
 
     def taxonomy(self) -> list[Taxon]:
-        """The classification shown: the kept one with the kinds records use added."""
-        return with_kinds(self._taxonomy, [o.kind for o in self.records])
+        """
+        The classification shown: the kept one with the kinds records use added. The same classes while neither changes, so
+        not to be changed in place: a click in the record form asks for them several times, and a copy of every class and
+        individual each time made it slower the more there were (tsudo 2026-12-28: 「分類体系が増えてきて、選択のUIが重い」).
+        """
+        taxa, shown = self._taxonomy, self._taxonomy_shown
+        known = shown[1] if shown[0] is taxa else frozenset(kind_of(t.path) for t in taxa)
+        others = tuple(k for k in dict.fromkeys(o.kind for o in self.records) if k not in known)
+        if shown[0] is not taxa or shown[2] != others:
+            shown = self._taxonomy_shown = (taxa, known, others, with_kinds(taxa, others))
+        return list(shown[3])
 
     def activities_for(self, kind: str) -> tuple[list[str], list[str]]:
         """

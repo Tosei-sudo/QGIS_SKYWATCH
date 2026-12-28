@@ -1670,7 +1670,7 @@ def test_the_record_chosen_in_the_list_opens_below_the_list(plugin):
     # Its row opens the record's form, under the table (above a thing's flow).
     assert dock.table.rowCount() == 1
     dock._row_clicked(0, 0)
-    assert dock.form.isVisible() and dock.form.title() == "あおば"
+    assert dock.form.isVisible() and dock.form.title() == "船舶(あおば)"
     work = dock.work_area.layout()
     order = [work.itemAt(i).widget() for i in range(work.count())]
     assert order.index(dock.table) < order.index(dock.form) < order.index(dock.flow_box)
