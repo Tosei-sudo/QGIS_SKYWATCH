@@ -26,6 +26,7 @@ from .candidates import candidates_json, candidates_of
 from .areas import AreaStoreConfig, ObsArea, used
 from .class_ids import ClassMark
 from .flows import now_ms, time_key
+from .former_names import NO_NAMES, FormerNames
 from .model import Observation, ObservationStoreConfig, kept_quantity, sound_pixel
 from .parts import PartTableConfig, PartValue, plan_json, plan_of, value_of, values_json, values_of
 from .scope import RecordQuery, envelope, kind_condition, merged, time_condition
@@ -37,6 +38,7 @@ from .taxonomy import (
 )
 
 if TYPE_CHECKING:
+    from .data_changes import DataChanges
     from .reviews import ReviewConfig
 
 #: The label of the local stores (the viewer's 「このブラウザ」).
@@ -1712,10 +1714,15 @@ def _row_of_member(path: list[str], m: Member, i: int, f: dict[str, str]) -> dic
 
 
 class EsriTaxonomyStore:
-    """A classification in an Esri table (one row per class, shared by everyone using the store)."""
+    """
+    A classification in an Esri table (one row per class, shared by everyone using the store); `changes`: the tables of
+    what was changed of it (`dataChanges`), for the former names of its classes.
+    """
 
-    def __init__(self, config: TaxonomyTableConfig, client: EsriClient, label: str, token: Optional[str] = None):
+    def __init__(self, config: TaxonomyTableConfig, client: EsriClient, label: str, token: Optional[str] = None,
+                 changes: Optional[DataChanges] = None):
         self.config = config
+        self.changes = changes
         self.client = client
         self.label = label
         self.token = token
@@ -1804,6 +1811,15 @@ class EsriTaxonomyStore:
                 _replace(mine, read)
         self._loaded = True
         return taxa
+
+    def former(self) -> FormerNames:
+        """What its classes were called before (merged, renamed, moved); none without the tables of the changes."""
+        return self.changes.former() if self.changes is not None else NO_NAMES
+
+    def keep_former(self, path: Sequence[str], to: Sequence[str], rows: int) -> None:
+        """A class was renamed or moved (saved already), with this many records: kept as its former name."""
+        if self.changes is not None:
+            self.changes.renamed(path, to, rows)
 
     def _load_members(self, taxa: list[Taxon]) -> tuple[list[Taxon], tuple[dict, dict, dict]]:
         """The classification with what the table of individuals says: each individual's details and id; one it has

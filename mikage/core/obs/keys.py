@@ -7,6 +7,7 @@ from ..setting import flag, setting
 from ..sources import EsriSource
 from .alerts import AlertSettings, alert_settings_of, level_key_problems, sensor_problems
 from .assignments import assignment_source_of
+from .data_changes import DataChangeSettings, data_changes_of
 from .export import ExportSettings, export_settings_of
 from .glossary import glossary_source_of
 from .handover import HandoverSettings, handover_settings_of
@@ -26,6 +27,12 @@ class ObservationKeys:
     observation_map: ObservationMap = setting("observationMap", observation_map_of, make=ObservationMap)
     #: `glossary`: the Esri table of the words the 備考 should use (備考の単語集, core/obs/glossary.py); None for none.
     glossary: Optional[EsriSource] = setting("glossary", glossary_source_of)
+
+
+class DataChangeKeys:
+    #: `dataChanges`: what 「データ管理」 changed of the classification (core/obs/data_changes.py); None: the tab is not there, and
+    #: a class's former name is not read as what it became.
+    data_changes: Optional[DataChangeSettings] = setting("dataChanges", data_changes_of)
 
 
 class SharedWorkKeys:

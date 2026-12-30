@@ -172,6 +172,8 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | [`TBL_KNOWLEDGE_LINK`](#tbl_knowledge_linkナレッジの記事と分類) | なし | 書き込み | ナレッジの記事と、分類・個体のつながり（1 つ 1 行。2026-12-30 に追加） | `knowledge.links` |
 | [`TBL_KNOWLEDGE_FIGURE`](#tbl_knowledge_figureナレッジの写真) | なし | 書き込み（行を足すだけ） | ナレッジの写真（1 枚 1 行、写真は行の添付。2026-12-30 に追加） | `knowledge.figures` |
 | [`TBL_KNOWLEDGE_REVISION`](#tbl_knowledge_revisionナレッジの版) | なし | 書き込み | ナレッジの版と、下書き・承認待ち（2026-12-30 に追加） | `knowledge.revisions` |
+| [`TBL_DATA_CHANGE`](#tbl_data_changeデータの変更の記録) | なし | 書き込み | （ここに書く） | `dataChanges.url` |
+| [`TBL_DATA_CHANGE_ITEM`](#tbl_data_change_itemデータの変更の中身) | なし | 書き込み | （ここに書く） | `dataChanges.items` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -335,6 +337,10 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | `TBL_KNOWLEDGE_REVISION` | `REVISION_ID` | 版を ID で引く |
 | `TBL_KNOWLEDGE_REVISION` | `KNOWLEDGE_ID` | 記事の版 |
 | `TBL_KNOWLEDGE_REVISION` | `STATE` | 下書き・承認待ちの一覧 |
+| `TBL_DATA_CHANGE` | `CHANGE_ID` | （ここに書く） |
+| `TBL_DATA_CHANGE` | `STATE` | （ここに書く） |
+| `TBL_DATA_CHANGE_ITEM` | `ITEM_ID` | （ここに書く） |
+| `TBL_DATA_CHANGE_ITEM` | `CHANGE_ID` | （ここに書く） |
 
 ほかに:
 
@@ -1997,6 +2003,42 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `DECIDED_NOTE` | 差し戻しの理由 | `String(1000)` | 差し戻しの理由 | `decidedNote` |
 | `SECURITY_LEVEL` | 機密区分 | `String(64)` | [機密区分](operations.md#機密区分の表示classification) | `securityLevel` |
 | `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 情報の種類（カンマ区切り） | `securityCategory` |
+
+### `TBL_DATA_CHANGE`（データの変更の記録）
+
+（ここに書く）
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `CHANGE_ID` | 変更ID | `String(64)` | （ここに書く） | `id` |
+| `CHANGE_KIND` | したこと | `String(32)` | （ここに書く） | `kind` |
+| `STATE` | 状態 | `String(16)` | （ここに書く） | `state` |
+| `BEFORE_NAMES` | 変える前の名前 | `String(2000)` | （ここに書く） | `before` |
+| `AFTER_NAME` | 変えたあとの名前 | `String(500)` | （ここに書く） | `after` |
+| `NAME_PAIRS` | 前の名前と今の名前 | `String(100000)` | （ここに書く） | `names` |
+| `DETAIL` | 中身 | `String(100000)` | （ここに書く） | `detail` |
+| `REASON` | 理由 | `String(1000)` | （ここに書く） | `reason` |
+| `ROW_COUNT` | 書き換えた件数 | `Integer` | （ここに書く） | `rows` |
+| `TOTAL_COUNT` | 書き換える件数 | `Integer` | （ここに書く） | `total` |
+| `CHANGED_USER` | した人 | `String(255)` | （ここに書く） | `by` |
+| `CHANGED_AT` | した日時 | `Date` | （ここに書く） | `at` |
+| `PROGRESS_AT` | 最後に進んだ日時 | `Date` | （ここに書く） | `beat` |
+| `FINISHED_AT` | 終わった日時 | `Date` | （ここに書く） | `doneAt` |
+| `UNDONE_USER` | 元に戻した人 | `String(255)` | （ここに書く） | `undoneBy` |
+| `UNDONE_AT` | 元に戻した日時 | `Date` | （ここに書く） | `undoneAt` |
+
+### `TBL_DATA_CHANGE_ITEM`（データの変更の中身）
+
+（ここに書く）
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `ITEM_ID` | 中身ID | `String(64)` | （ここに書く） | `id` |
+| `CHANGE_ID` | 変更ID | `String(64)` | （ここに書く） | `change` |
+| `SORT_ORDER` | 順番 | `Integer` | （ここに書く） | `order` |
+| `TABLE_NAME` | 書き換えたデータ | `String(64)` | （ここに書く） | `table` |
+| `ROW_COUNT` | 件数 | `Integer` | （ここに書く） | `rows` |
+| `ROW_VALUES` | 前と後の値 | `String(100000)` | （ここに書く） | `values` |
 
 ### 上の表の名前で作ったときの設定
 

@@ -7,6 +7,7 @@ classification with the next class edited.
 * A 大分類 alone is enough (「船舶」: which one is not known; 候補の種別's common class).
 * A kind typed short is the class it can only mean: 「護衛艦」 → 船舶 > 護衛艦 (its last names, another
   name or 英名 of the class), when just one class does.
+* A class's former name (merged, renamed, moved: former_names.py) is the class it became.
 * While the classification could not be read, whether a kind is in it is not judged (only that one is said).
 
 One place for every way in: ObservationBook (the form, 継続, 一括編集, 見本で記録, AI 結果, scripts, the
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
+from .former_names import NO_NAMES, FormerNames
 from .taxonomy import Taxon, class_by_name, find, find_member, kind_of, path_of, same_name
 
 #: What is said of a record without a class (the form too).
@@ -37,13 +39,22 @@ def _meant(kind: str, taxa: Sequence[Taxon]) -> list[str]:
     return []
 
 
-def settled_kind(kind: str, taxa: Sequence[Taxon]) -> str:
-    """A kind as the classification writes it: as it is when it is a class (or none's), else the one class it can only mean."""
+def settled_kind(kind: str, taxa: Sequence[Taxon], former: FormerNames = NO_NAMES) -> str:
+    """
+    A kind as the classification writes it: as it is when it is a class (or none's), else the class it was the name of
+    before (`former`), else the one class it can only mean.
+    """
     path = path_of(kind)
     if not path or not taxa or find(list(taxa), path) is not None:
         return kind_of(path)
+    known = {kind_of(t.path) for t in taxa} if former else set()
+    now = former.kind_now(kind_of(path), known) if former else ""
+    if now in known:
+        return now
     meant = _meant(kind, taxa)
-    return meant[0] if len(meant) == 1 else kind_of(path)
+    if len(meant) == 1:
+        return meant[0]
+    return (former.meant(kind, known) if former and not meant else "") or kind_of(path)
 
 
 def kind_problem(kind: str, taxa: Optional[Sequence[Taxon]]) -> str:

@@ -31,6 +31,7 @@ from .geo import get_distance
 from ..time_text import parse_time
 from .model import Observation, kept_quantity, new_object_id, new_observation_id, read_quantity
 from .class_ids import MemberPlans
+from .former_names import NO_NAMES, FormerNames
 from .kind_gate import kind_problem, settled_kind
 from .parts import PartDef, PartValue, kept_parts, part_columns_of, plan_at, values_of, values_text
 from .same_thing import NamedThings, root_of, same_writing, spellings
@@ -300,15 +301,15 @@ def _kind_for(finder, kind: str, name: str) -> tuple[str, Optional[MemberHit]]:
     return (kind or (kind_of(hit.path) if hit else "")), hit
 
 
-def _kind_reader(taxonomy: Sequence[Any]) -> Callable[[SourceRow, dict[str, str]], str]:
-    """A row's 種別 as written, typed short written out (護衛艦 → 船舶 > 護衛艦); each looked for once."""
+def _kind_reader(taxonomy: Sequence[Any], former: FormerNames = NO_NAMES) -> Callable[[SourceRow, dict[str, str]], str]:
+    """A row's 種別 as written, typed short written out (護衛艦 → 船舶 > 護衛艦), a class's former name its name now; each looked for once."""
     taxa = list(taxonomy)
     known: dict[str, str] = {}
 
     def read(row: SourceRow, mapping: dict[str, str]) -> str:
         text = _text(_get(row, mapping, "kind"))
         if text not in known:
-            known[text] = settled_kind(text, taxa)
+            known[text] = settled_kind(text, taxa, former)
         return known[text]
 
     return read
@@ -319,7 +320,7 @@ def _kind_wrong(kind: str, taxonomy: Sequence[Any]) -> str:
     return "種別が空（分類は必須。大分類だけでも可）" if not kind else kind_problem(kind, list(taxonomy)).split("。")[0]
 
 
-def query_for(rows: Iterable[SourceRow], mapping: dict[str, str], taxonomy: Sequence[Any] = ()):
+def query_for(rows: Iterable[SourceRow], mapping: dict[str, str], taxonomy: Sequence[Any] = (), former: FormerNames = NO_NAMES):
     """
     What a shared store is asked before planning (scope.RecordQuery): the
     records of the rows' 観測ID, images and individuals' names (the records
@@ -327,7 +328,7 @@ def query_for(rows: Iterable[SourceRow], mapping: dict[str, str], taxonomy: Sequ
     """
     ids, images, names = [], [], []
     finder = member_finder(list(taxonomy)) if taxonomy else None
-    kind_said = _kind_reader(taxonomy)
+    kind_said = _kind_reader(taxonomy, former)
     for row in rows:
         record_id, image_id = _text(_get(row, mapping, "id")), _text(_get(row, mapping, "image_id"))
         name = _text(_get(row, mapping, "object"))
@@ -348,7 +349,7 @@ def records_for(book: Any, rows: Sequence[SourceRow], mapping: dict[str, str], q
     The records of a shared store to plan against, read (in a task): `query_for`'s, and every record of the things of the
     rows' 観測ID (their names and 大分類 are the things': _of_whole_things).
     """
-    query = query if query is not None else query_for(rows, mapping, book.kept_taxonomy())
+    query = query if query is not None else query_for(rows, mapping, book.kept_taxonomy(), book.former)
     if query.everything():
         book.know_classes()
         return []
@@ -438,7 +439,8 @@ class _Planner:
     """Judges the rows one after another (`plan`): what is there, and what the rows before it make."""
 
     def __init__(self, mapping: dict[str, str], records: Sequence[Observation], confidences: Sequence[str], taxonomy: Sequence[Any],
-                 update_existing: bool, image_times: Optional[dict[str, int]], image_names: Optional[dict[str, str]]):
+                 update_existing: bool, image_times: Optional[dict[str, int]], image_names: Optional[dict[str, str]],
+                 former: FormerNames):
         self.mapping, self.taxonomy, self.taxa, self.update_existing = mapping, taxonomy, list(taxonomy), update_existing
         self.now = now_ms()
         self.by_id = {o.id: o for o in records}
@@ -454,7 +456,7 @@ class _Planner:
         self.finder = member_finder(self.taxa) if taxonomy else None
         # The individuals' own plans (2026-12-23): a row's parts are those of its thing's.
         self.own_plans = MemberPlans(taxonomy)
-        self.kind_said = _kind_reader(taxonomy)
+        self.kind_said = _kind_reader(taxonomy, former)
         #: The things and the records the rows before make.
         self.made = NamedThings()
         self.new: list[Observation] = []
@@ -641,7 +643,7 @@ class _Planner:
 
 def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[Observation], confidences: Sequence[str] = (),
          taxonomy: Sequence[Any] = (), update_existing: bool = False, image_times: Optional[dict[str, int]] = None,
-         image_names: Optional[dict[str, str]] = None) -> list[Planned]:
+         image_names: Optional[dict[str, str]] = None, former: FormerNames = NO_NAMES) -> list[Planned]:
     """
     What each row would be (nothing is saved). `records` are the records
     read (deleted ones too); `confidences` the 確度 levels (an unknown one is
@@ -650,9 +652,9 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
     leaves a record's as it is; a row without a 種別 whose name is a known individual's, or one of its
     other names, is of that individual's class; an other name is told, never
     rewritten); `update_existing`: a row whose 観測ID is a record changes it,
-    else it is left.
+    else it is left; `former`: what the classes were called before.
     """
-    planner = _Planner(mapping, records, confidences, taxonomy, update_existing, image_times, image_names)
+    planner = _Planner(mapping, records, confidences, taxonomy, update_existing, image_times, image_names, former)
     return _of_whole_things([planner.judge(row) for row in rows], planner.alive, planner.names, taxonomy)
 
 

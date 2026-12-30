@@ -26,8 +26,10 @@ from .candidates import moved as moved_candidates, removed as removed_candidates
 from .candidates import with_ids as candidates_with_ids
 from .activities import ActivityRow, activity_names, activity_rows
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync
+from .data_changes import former_or_none
 from .drafts import Draft, PrefsDrafts
 from .elsewhere import ElsewherePart
+from .former_names import NO_NAMES, FormerNames, NamePair
 from .gaps import ALL_GAP, GapMemory, GapReader
 from .kind_gate import kind_problem, settled_kind
 from .flows import (
@@ -353,6 +355,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         self.records: list[Observation] = []
         self.areas: list[ObsArea] = []
         self._taxonomy: list[Taxon] = with_ids(vocabulary.taxonomy)
+        #: What the classes were called before (merged, renamed, moved: former_names.py), read with them.
+        self.former: FormerNames = NO_NAMES
         #: The classes by kind and id, and the individuals' ids by name, of the classification they were made of (_class_index).
         self._classes_index: tuple = (None, None, None)
         #: Why a record may not be of a kind, by kind (kind_problem), with the classification it was looked for in.
@@ -766,6 +770,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         try:
             kept = self.taxonomy_store.load()
             fields = self.taxonomy_store.load_fields()
+            # (After the classes: one merged in between is then still one, not a former name that leads nowhere.)
+            former = former_or_none(self.taxonomy_store, self.former, self.log)
         except Exception as error:
             with self.lock:
                 if self._classes != CLASSES_READ:
@@ -773,6 +779,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             raise
         with self.lock:
             self._taxonomy = with_ids(kept if kept is not None else self.vocabulary.taxonomy)
+            self.former = former
             self.spec_fields = fields if fields is not None else list(self.vocabulary.spec_fields)
             self._classes = CLASSES_READ
             # Records read before with a path renamed since (by someone else): read as their classes' now.
@@ -1549,12 +1556,12 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         return list(self._taxonomy) if self.classes_read else self.taxonomy()
 
     def settled_kind(self, kind: str) -> str:
-        """A kind as said, or the class it can only mean when typed short (護衛艦 → 船舶 > 護衛艦)."""
+        """A kind as said, or the class it can only mean when typed short (護衛艦 → 船舶 > 護衛艦) or is the former name of."""
         if self._kinds_settled[0] is not self._taxonomy:
             self._kinds_settled = (self._taxonomy, {})
         known = self._kinds_settled[1]
         if kind not in known:
-            known[kind] = settled_kind(kind, self._taxonomy)
+            known[kind] = settled_kind(kind, self._taxonomy, self.former)
         return known[kind]
 
     def kind_problem(self, kind: str) -> str:
@@ -3085,7 +3092,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         """The kept classification's classes by kind and id, and its individuals' ids by name (the same while it is the same)."""
         taxa = self._taxonomy
         if self._classes_index[0] is not taxa or self._classes_index[1] is None:
-            self._classes_index = (taxa, ClassIndex(taxa), MemberIds(taxa, self.known_fields(), self._kept_member_ids()))
+            self._classes_index = (taxa, ClassIndex(taxa, self.former), MemberIds(taxa, self.known_fields(), self._kept_member_ids()))
         return self._classes_index[1], self._classes_index[2]
 
     def _kept_member_ids(self) -> Optional[set]:
@@ -3102,16 +3109,18 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         return {x.member(n).id for x in self._taxonomy for n in (x.members or []) if x.member(n).id}
 
     def _resolved(self, records: list[Observation]) -> list[Observation]:
-        """Records read: one kept with a path no longer any class's read as its 分類 ID's class now (ClassIndex.kind)."""
-        if not any(o.class_id or o.candidates for o in records):
+        """Records read: one kept with a path no longer any class's read as what that class is now (ClassIndex.kind)."""
+        if not self.former and not any(o.class_id or o.candidates for o in records):
             return records
         index = self._class_index()[0]
         out = []
         for o in records:
-            kind = index.kind(o.kind, o.class_id) if o.class_id else o.kind
+            kind = index.kind(o.kind, o.class_id)
+            read = kind if o.read_kind == o.kind else index.kind(o.read_kind, "")
             # 候補の種別: their classes' paths now too (kept with their 分類 IDs).
             candidates = resolved_candidates(o.candidates, index.kind) if o.candidates else o.candidates
-            out.append(o if kind == o.kind and candidates == o.candidates else replace(o, kind=kind, candidates=candidates))
+            same = kind == o.kind and read == o.read_kind and candidates == o.candidates
+            out.append(o if same else replace(o, kind=kind, read_kind=read, candidates=candidates))
         return out
 
     def _classed(self, rows: list[Observation]) -> list[Observation]:
@@ -3159,7 +3168,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         self._read_taxonomy()
         if not self.scoped and not self.loaded:
             self.reload()
-        return plan_sync(self._class_marks(), self._taxonomy, self.known_fields(), self._kept_member_ids())
+        return plan_sync(self._class_marks(), self._taxonomy, self.known_fields(), self._kept_member_ids(), self.former)
 
     def _class_marks(self) -> list[ClassMark]:
         """What every record says of its class, as kept (those read are read by their ids: _resolved)."""
@@ -3280,7 +3289,9 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         """
         return with_kinds(self._taxonomy, [kind_of(list(p)) for p in paths if p])
 
-    def _save_taxonomy(self, taxa: list[Taxon], records: list[Observation], done: str) -> bool:
+    def _save_taxonomy(self, taxa: list[Taxon], records: list[Observation], done: str,
+                       renamed: Optional[tuple[Sequence[str], Sequence[str]]] = None) -> bool:
+        """The classification saved, then the records it changes; `renamed`: a class's path before and after, kept as its former name."""
         if self._classes == CLASSES_FAILED:
             # The configured classification is shown: saved, it would delete the store's classes it has not.
             self._say(f"{self.taxonomy_store.label} から分類を取得できていないので保存しない（分類を「更新」で取得してから）")
@@ -3302,6 +3313,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             return False
         with self.lock:
             self._taxonomy = taxa
+        if renamed is not None:
+            done += self._keep_former(*renamed, len(records))
         gone = getattr(self.taxonomy_store, "gone", None)
         if gone:
             done += f"（ほかの人が削除済みの「{'」「'.join(gone[:3])}」を一覧から除外）"
@@ -3310,6 +3323,20 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             return self._save_records(records, done) is not None
         self._say(done)
         return True
+
+    def _keep_former(self, path: Sequence[str], to: Sequence[str], rows: int) -> str:
+        """A class renamed or moved is kept as its former name (データの変更の記録); what to add to what is said ("" nothing)."""
+        keep = getattr(self.taxonomy_store, "keep_former", None)
+        if keep is None or getattr(self.taxonomy_store, "changes", None) is None:
+            return ""
+        with self.lock:
+            self.former = FormerNames([*self.former.changes, (NamePair(kind_of(path), kind_of(to)),)])
+            self._classes_index, self._kinds_settled, self._kind_problems = (None, None, None), (None, {}), (None, {})
+        try:
+            keep(path, to, rows)
+        except Exception as error:  # noqa: BLE001 (the class is renamed: only its former name is not kept)
+            return f"（前の名前の記録に失敗: {self._why(error)}）"
+        return ""
 
     def set_taxonomy(self, value: list) -> bool:
         """Replaces the classification (a flat list of Taxon or `{path}` objects, or nested as the settings file writes it)."""
@@ -3360,7 +3387,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         moved = kind_of(to) != kind_of(path)
         if moved:
             if find(taxa, to) is not None:
-                self._say(f"分類「{kind_of(to)}」は既存（統合は不可、別の名前で）")
+                self._say(f"分類「{kind_of(to)}」は既存（別の名前で。1 つにまとめるなら、統合データ分析の「データ管理」▸「分類の統合」）")
                 return None
             try:
                 taxa = move_taxon(taxa, path, to)
@@ -3395,7 +3422,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         missing = self.parent_names_lacking() if own.get("parent_name_levels") else None
         if missing:
             done += f"（{missing}がなく、「上の分類名も表示」は未保存）"
-        if not self._save_taxonomy(taxa, records, done):
+        if not self._save_taxonomy(taxa, records, done, (path, to) if moved else None):
             return None
         return to
 

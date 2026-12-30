@@ -286,8 +286,8 @@ def removed(candidates: Sequence[KindCandidate], path: Sequence[str]) -> tuple[K
 
 
 def resolved(candidates: Sequence[KindCandidate], kind_of_id: Callable[[str, str], str]) -> tuple[KindCandidate, ...]:
-    """The candidates with the path of their 分類 ID's class now (`kind_of_id(kind, class_id)`: ClassIndex.kind)."""
-    out = tuple(replace(c, kind=kind_of_id(c.kind, c.class_id)) if c.class_id else c for c in candidates)
+    """The candidates with the path of their class now (`kind_of_id(kind, class_id)`: ClassIndex.kind)."""
+    out = tuple(replace(c, kind=kind_of_id(c.kind, c.class_id)) for c in candidates)
     return out if out != tuple(candidates) else tuple(candidates)
 
 

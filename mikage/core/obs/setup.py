@@ -16,6 +16,7 @@ from typing import Callable, Optional
 from ..esri import EsriClient
 from ..gpkg import GeoPackage
 from ..offline import offline_of
+from .data_changes import DataChanges, DataChangeSettings
 from .offline_stores import OfflineAreaStore, OfflineObservationStore
 from .model import ObservationStoreConfig, ObservationVocabulary, without_activities
 from .stores import (
@@ -55,13 +56,20 @@ def store_vocabulary(config: Optional[ObservationStoreConfig], base: Observation
     )
 
 
+def managed_table(configs: list[ObservationStoreConfig]) -> str:
+    """The URL of the classification 「データ管理」 changes: the first store's that keeps one in a table ("" none)."""
+    return next((c.taxonomy_table.url for c in configs if c.taxonomy_table), "")
+
+
 def store_sets(configs: list[ObservationStoreConfig], vocabulary: ObservationVocabulary, gpkg: Callable[[], GeoPackage],
-               client: Callable[[], EsriClient], local: bool = True) -> list[StoreSet]:
+               client: Callable[[], EsriClient], local: bool = True, changes: Optional[DataChangeSettings] = None) -> list[StoreSet]:
     """
     Every store, the Esri ones first, then the local one unless `local` is
     false (the sign-in is the requests' own: core/sign_in.py, QGIS's authentication configurations).
+    `changes` (`dataChanges`): what was changed of the classification the first table keeps.
     """
     out: list[StoreSet] = []
+    managed = managed_table(configs)
     for c in configs:
         esri = client()
         work = offline_of(esri)
@@ -76,7 +84,8 @@ def store_sets(configs: list[ObservationStoreConfig], vocabulary: ObservationVoc
         else:
             areas = LocalAreaStore(gpkg(), c.label)
         if c.taxonomy_table:
-            taxonomy: TaxonomyStore = EsriTaxonomyStore(c.taxonomy_table, esri, f"{c.label}の分類の表", None)
+            kept = DataChanges(esri, changes) if changes is not None and c.taxonomy_table.url == managed else None
+            taxonomy: TaxonomyStore = EsriTaxonomyStore(c.taxonomy_table, esri, f"{c.label}の分類の表", None, kept)
         else:
             taxonomy = LocalTaxonomyStore(gpkg(), c.label)
         out.append(StoreSet(c.label, records, areas, taxonomy, store_vocabulary(c, vocabulary), c))
