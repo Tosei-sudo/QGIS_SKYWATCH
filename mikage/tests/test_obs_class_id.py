@@ -14,7 +14,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from mikage.core.esri import EsriClient
+from mikage.core import edit_stamp
+from mikage.core.esri import EsriClient, EsriError
 from mikage.core.gpkg import open_local
 from mikage.core.obs import taxonomy_import as ti
 from mikage.core.obs.api import record_out
@@ -27,7 +28,7 @@ from mikage.core.obs.stores import (
     EsriObservationStore, EsriTaxonomyStore, LocalAreaStore, LocalObservationStore, LocalTaxonomyStore,
 )
 from mikage.core.obs.taxonomy import (
-    CLASS_ID_NAMESPACE, DEFAULT_SPEC_FIELDS, Member, Taxon, class_ids, default_class_id, default_member_id, find, kind_of, normalize,
+    CLASS_ID_NAMESPACE, DEFAULT_SPEC_FIELDS, Member, Taxon, class_ids, default_class_id, default_member_id, find, kind_of, move_taxon, normalize,
     rename_member, taxa_from_json, taxonomy_table_of, with_ids,
 )
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -250,6 +251,85 @@ def taxonomy_store(fake, ids=True, members=True):
 
 def attributes(layer):
     return [{k: v for k, v in r["attributes"].items() if k != "OBJECTID"} for r in layer.rows]
+
+
+class TestARenamedClassKeepsItsRow:
+    """
+    2026-12-31: a class renamed or moved was deleted and added again, and every class below it: their 作成者 and 作成日時
+    were whoever renamed it and that day, and what someone else had changed of them since went.
+    """
+
+    CARGO, SHIPS = ["船舶", "貨物"], ["船舶", "貨物船"]
+
+    def made(self, ids=True):
+        fake = FakeEsri()
+        layer, _, store = taxonomy_store(fake, ids=ids, members=False)
+        layer.types.update({"CREATED_USER": "esriFieldTypeString", "UPDATED_USER": "esriFieldTypeString"})
+        for i, path in enumerate(("船舶", "船舶 > 貨物", "船舶 > 貨物 > コンテナ船", "航空機")):
+            layer.add({"PATH": path, "SORT_ORDER": i, "MEMBERS": "", "CREATED_USER": "佐藤", **({"CLASS_ID": f"c{i}"} if ids else {})})
+        edit_stamp.set_tracking(edit_stamp.EditTracking(user="田中"))
+        return fake, layer, store, store.load()
+
+    @staticmethod
+    def rows(layer):
+        return {a["PATH"]: (a["OBJECTID"], a["CREATED_USER"]) for a in (r["attributes"] for r in layer.rows)}
+
+    def test_with_those_below_it_and_what_others_changed_of_them(self):
+        _, layer, store, taxa = self.made()
+        layer.rows[2]["attributes"]["MEMBERS"] = "第二丸"  # by someone else since
+        store.save(move_taxon(taxa, self.CARGO, self.SHIPS))
+        assert self.rows(layer) == {"船舶": (1, "佐藤"), "船舶 > 貨物船": (2, "佐藤"), "船舶 > 貨物船 > コンテナ船": (3, "佐藤"), "航空機": (4, "佐藤")}
+        assert [a["CLASS_ID"] for a in attributes(layer)] == ["c0", "c1", "c2", "c3"]
+        assert (layer.rows[1]["attributes"]["UPDATED_USER"], layer.rows[2]["attributes"]["MEMBERS"]) == ("田中", "第二丸")
+        # Moved elsewhere, and a new class at the place it left: that one is new.
+        taxa = store.load()
+        store.save(with_ids(normalize([*move_taxon(taxa, self.SHIPS, ["航空機", "貨物機"]), Taxon(self.SHIPS)]), fresh=True))
+        rows = self.rows(layer)
+        assert (rows["航空機 > 貨物機"], rows["航空機 > 貨物機 > コンテナ船"], rows["船舶 > 貨物船"]) == ((2, "佐藤"), (3, "佐藤"), (5, "田中"))
+
+    def test_a_table_without_ids_deletes_and_adds_as_before(self):
+        _, layer, store, taxa = self.made(ids=False)
+        store.save(move_taxon(taxa, self.CARGO, self.SHIPS))
+        assert self.rows(layer)["船舶 > 貨物船"] == (5, "田中") and len(layer.rows) == 4
+
+    def test_a_row_someone_else_added_at_the_new_path_is_not_doubled(self):
+        _, layer, store, taxa = self.made()
+        layer.add({"PATH": "船舶 > 貨物船", "SORT_ORDER": 9, "CLASS_ID": "other", "MEMBERS": "", "CREATED_USER": "鈴木"})
+        store.save(move_taxon(taxa, self.CARGO, self.SHIPS))
+        assert sorted(a["PATH"] for a in attributes(layer)) == sorted(["船舶", "船舶 > 貨物船", "船舶 > 貨物船 > コンテナ船", "航空機"])
+
+    def test_one_someone_deleted_is_said_but_not_one_below_it(self):
+        _, layer, store, taxa = self.made()
+        del layer.rows[2]  # コンテナ船
+        store.save(move_taxon(taxa, self.CARGO, self.SHIPS))
+        assert store.gone == ["船舶 > 貨物船 > コンテナ船"] and self.rows(layer)["船舶 > 貨物船"] == (2, "佐藤")
+        taxa = store.load()
+        del layer.rows[1]  # 貨物船 itself
+        with pytest.raises(EsriError) as said:
+            store.save(move_taxon(taxa, self.SHIPS, self.CARGO))
+        assert said.value.code == "E302" and "船舶 > 貨物" in str(said.value)
+
+    @pytest.mark.parametrize("landed", [True, False])
+    @pytest.mark.parametrize("again", [True, False])
+    def test_a_rename_whose_save_failed_is_as_the_next_save_says(self, landed, again):
+        """`landed`: the server took it and its answer was lost; `again`: renamed again, else another change with the old name."""
+        fake, layer, store, taxa = self.made()
+        real = fake.answer
+
+        def answer(url, form):
+            if not url.endswith("/applyEdits"):
+                return real(url, form)
+            fake.answer = real
+            if landed:
+                real(url, form)
+            raise EsriError("時間切れ")
+
+        fake.answer = answer
+        with pytest.raises(EsriError):
+            store.save(move_taxon(taxa, self.CARGO, self.SHIPS))
+        store.save(move_taxon(taxa, self.CARGO, self.SHIPS) if again else taxa)
+        name = "貨物船" if again else "貨物"
+        assert self.rows(layer) == {"船舶": (1, "佐藤"), f"船舶 > {name}": (2, "佐藤"), f"船舶 > {name} > コンテナ船": (3, "佐藤"), "航空機": (4, "佐藤")}
 
 
 class TestEsri:
