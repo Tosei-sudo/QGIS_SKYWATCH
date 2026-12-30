@@ -167,6 +167,10 @@ class DataChanges:
     def update(self, oid: int, values: Mapping[str, Any]) -> None:
         self._write("url", updates=[(oid, values)])
 
+    def drop(self, oid: int) -> None:
+        """A change begun by mistake (another was begun at the same time): its row taken off."""
+        self.table("url").edit(deletes=[oid])
+
     # ---- what each row was ---------------------------------------------------------------------------
 
     def items(self, change_id: str, but: Iterable[str] = ()) -> list[dict[str, Any]]:
@@ -191,13 +195,19 @@ class DataChanges:
             self._write("items", adds=rows)
         return order + len(rows)
 
+    def clear_items(self, change_id: str) -> None:
+        """The items of a change not written whole: taken off."""
+        oids = [r["oid"] for r in self.items(change_id, but=("values",))]
+        if oids:
+            self.table("items").edit(deletes=oids)
+
     # ---- the former names ------------------------------------------------------------------------------
 
-    def former(self) -> FormerNames:
-        """What the classes were called before, of the changes that stand."""
+    def former(self, but: str = "") -> FormerNames:
+        """What the classes were called before, of the changes that stand (`but` one)."""
         f = self.settings.tables["url"].fields
         rows = self._rows("url", f"{f['state']} IN ('{DONE}', '{RUNNING}') AND {f['names']} IS NOT NULL", [r for r in f if r not in ("id", "names", "at")])
-        return FormerNames(r["names"] for r in sorted(rows, key=lambda r: (r["at"] or 0, r["oid"])))
+        return FormerNames(r["names"] for r in sorted(rows, key=lambda r: (r["at"] or 0, r["oid"])) if r["id"] != but)
 
     def renamed(self, path: Sequence[str], to: Sequence[str], rows: int = 0) -> None:
         """A class was renamed or moved (分類体系の編集): kept, so that its former name is still read as it."""
@@ -220,5 +230,5 @@ def former_or_none(store: Any, before: FormerNames = NO_NAMES, log: Optional[Cal
         return before
 
 
-__all__ = ["CLASS_MERGE", "CLASS_RENAME", "DEFAULT_CHANGE_FIELDS", "DEFAULT_ITEM_FIELDS", "DONE", "DataChangeSettings", "DataChanges", "RUNNING",
+__all__ = ["CLASS_MERGE", "CLASS_RENAME", "VALUES_MAX", "DEFAULT_CHANGE_FIELDS", "DEFAULT_ITEM_FIELDS", "DONE", "DataChangeSettings", "DataChanges", "RUNNING",
            "TABLES", "UNDOING", "UNDONE", "data_changes_of", "former_or_none"]

@@ -49,6 +49,13 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         Moment, poll_log, USE_BOTH, USE_INTEREST, USE_PLACE,
     )
     from .areas import area_label, covering_areas
+    from .class_ids import ClassIndex, ClassMark, MarkQuery, plain_kind
+    from .class_merge import BOTH, MergePlan, RecordReturn, RecordShift, plan_merge, rows_of, shifted, taxa_of, without
+    from .data_changes import (
+        CLASS_MERGE, CLASS_RENAME, DONE as CHANGE_DONE, DataChanges, RUNNING as CHANGE_RUNNING, UNDOING as CHANGE_UNDOING, UNDONE as CHANGE_UNDONE,
+        VALUES_MAX, former_or_none,
+    )
+    from .former_names import FormerNames, NamePair, NO_NAMES, renamed as renamed_kind
     from .assignments import Assignment, progress_of, progress_text, same_person, STATUSES, update, with_status, work_text
     from .book import FormValues, joined_image, NO_BUILDING, ObservedImage
     from .candidates import (
@@ -97,11 +104,11 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .report import marked_page as marked_report, report_file_name, report_level, ReportSelection
     from .satellites import clean, load_satellite_choices, NO_CHOICES, satellite_in_metadata, SatelliteChoices
     from .scope import merged
-    from .setup import LOCAL_LABEL, store_sets, store_vocabulary, StoreSet
+    from .setup import LOCAL_LABEL, managed_table, store_sets, store_vocabulary, StoreSet
     from .similar import ANGLES_ALL, ANGLES_NEAR, Cancelled, find_similar
     from .size_match import candidate_text as size_candidate_text, SizeCandidate
     from .stamps import default_count, entry_of, Layout, MOST, Sample, sample_of, sample_text, StampEntry
-    from .stores import EsriTaxonomyStore, is_local_photo, LocalAreaStore, LocalObservationStore, LocalPhotoStore, photo_url
+    from .stores import EsriObservationStore, EsriTaxonomyStore, is_local_photo, LocalAreaStore, LocalObservationStore, LocalPhotoStore, photo_url
     from .taxonomy import (
         activities_at, ALIAS_FIELD, children_of, class_by_name, default_class_id, FieldAt, fields_at, find, find_member, inherited_fields, level_name, Member,
         member_index, member_names, member_photos_at, member_specs_at, MemberHit, name_label_of, nest, photos_at, same_name, spec_text,
@@ -675,4 +682,7 @@ __all__ = [
     "CANDIDATES_MAX", "KindCandidate", "CANDIDATE_OUTSIDE", "CANDIDATE_SETTLED", "CANDIDATE_UNSETTLED", "candidate_state",
     "candidates_json", "candidates_of", "common_kind", "candidates_full_text", "kept_candidates", "kind_label", "candidate_names",
     "ClassNames", "OWN_NAMES", "open_candidates", "settled_by", "same_candidate_root", "toggled_candidates",
+    "BOTH", "CHANGE_DONE", "CHANGE_RUNNING", "CHANGE_UNDOING", "CHANGE_UNDONE", "CLASS_MERGE", "CLASS_RENAME", "ClassIndex", "ClassMark", "DataChanges",
+    "EsriObservationStore", "FormerNames", "MarkQuery", "MergePlan", "NO_NAMES", "NamePair", "RecordReturn", "RecordShift", "VALUES_MAX", "former_or_none",
+    "managed_table", "plain_kind", "plan_merge", "renamed_kind", "rows_of", "shifted", "taxa_of", "without",
 ]

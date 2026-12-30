@@ -41,6 +41,37 @@ class ClassMark:
     read_kind: str = ""
     #: 候補の種別 (KIND_CANDIDATES, 2026-12-10) as kept (JSON): their paths made the classes' now and their ids given too.
     candidates: str = ""
+    #: The 対象物 it is of, and whether it is deleted (marked): told, never changed.
+    object_id: str = ""
+    deleted: bool = False
+
+
+@dataclass(frozen=True)
+class MarkQuery:
+    """Which records' marks are asked (any of these): what a merge of classes is about (class_merge.py)."""
+    #: Of these classes or below them: by 種別, 判読の種別 or 分類 ID.
+    kinds: tuple[str, ...] = ()
+    class_ids: tuple[str, ...] = ()
+    #: Of these individuals.
+    members: tuple[str, ...] = ()
+    #: With 候補の種別, of these 大分類.
+    candidates_of: tuple[str, ...] = ()
+    #: Called so (対象物の名前).
+    names: tuple[str, ...] = ()
+    #: These records; the records of these 対象物.
+    ids: tuple[str, ...] = ()
+    objects: tuple[str, ...] = ()
+
+    def matches(self, m: ClassMark) -> bool:
+        kinds = [path_of(k) for k in self.kinds]
+        return (any(k and within(k, p) for p in kinds for k in (m.kind, m.read_kind)) or m.class_id in self.class_ids or m.member_id in self.members
+                or bool(m.candidates) and any(path_of(m.kind)[:1] == path_of(r) for r in self.candidates_of) or m.object_name in self.names
+                or m.id in self.ids or m.object_id in self.objects)
+
+
+#: What `relabel` sets of a record, as ClassMark names them, and the attribute's role in a store's `fields`.
+MARK_ROLES = {"kind": "kind", "class_id": "classId", "member_id": "memberId", "read_kind": "readKind", "review_state": "reviewState",
+              "candidates": "candidates", "object_name": "objectName"}
 
 
 def plain_kind(kind: str) -> str:

@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Iterable, Optional, Sequence
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from ..esri import like_text, quote
 from .. import sql
 from ..util import utc_text
+from .class_ids import MarkQuery
 from .flows import time_key
 from .model import Observation
 from .taxonomy import kind_of, path_of, within
@@ -187,6 +188,26 @@ def kind_condition(fields: dict, kinds: Iterable[str], class_ids: Iterable[str] 
         c = fields["classId"]
         parts += [f"{c} IN ({','.join(quote(v) for v in ids[i:i + IN_CHUNK])})" for i in range(0, len(ids), IN_CHUNK)]
     return "(" + " OR ".join(parts) + ")"
+
+
+def _any_of(field: str, values: Iterable[str]) -> list[str]:
+    values = [v for v in dict.fromkeys(values) if v]
+    return [f"{field} IN ({','.join(quote(v) for v in values[i:i + IN_CHUNK])})" for i in range(0, len(values), IN_CHUNK)]
+
+
+def mark_wheres(fields: dict, types: Mapping[str, Any], query: MarkQuery) -> list[str]:
+    """The wheres of a merge's records (one question each: a long list of ids is several)."""
+    f, out = fields, []
+    roots = " OR ".join(kind_condition(f, [r]) for r in query.candidates_of)
+    if query.kinds:
+        out.append(kind_condition(f, query.kinds))
+        if f["readKind"] in types:
+            out.append(f"{f['readKind']} IS NOT NULL AND " + kind_condition({"kind": f["readKind"]}, query.kinds))
+    if roots and f["candidates"] in types:
+        out.append(f"{f['candidates']} IS NOT NULL AND ({roots})")
+    for role, values in (("classId", query.class_ids), ("memberId", query.members), ("objectName", query.names), ("id", query.ids), ("objectId", query.objects)):
+        out += _any_of(f[role], values) if f[role] in types else []
+    return out
 
 
 def written_condition(field: str, kinds: Iterable[str]) -> str:

@@ -1280,7 +1280,7 @@ TABLES = (
         F("CHANGE_KIND", "したこと", "TEXT", 32, "kind"),
         F("STATE", "状態", "TEXT", 16, "state"),
         F("BEFORE_NAMES", "変える前の名前", "TEXT", 2000, "before"),
-        F("AFTER_NAME", "変えたあとの名前", "TEXT", 500, "after"),
+        F("AFTER_NAME", "変えたあとの名前", "TEXT", 1000, "after"),
         F("NAME_PAIRS", "前の名前と今の名前", "TEXT", 100000, "names"),
         F("DETAIL", "中身", "TEXT", 100000, "detail"),
         F("REASON", "理由", "TEXT", 1000, "reason"),

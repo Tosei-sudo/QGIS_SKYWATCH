@@ -20,7 +20,7 @@ from typing import Any, Callable, Collection, Iterable, Mapping, Optional, Seque
 
 from .activities import activity_rows, activity_text
 from .candidates import apart, candidates_json, candidates_of, common_kind, kept_candidates
-from .class_ids import ClassIndex, ClassMark, plain_kind
+from .class_ids import ClassIndex, ClassMark, MarkQuery, plain_kind
 from .former_names import NamePair, covering, renamed
 from .parts import plan_at
 from .taxonomy import (
@@ -395,7 +395,8 @@ def shifted(rows: Mapping[str, Row], items: Mapping[str, Sequence], back: bool =
             if now is not None and not (keep_gone and key.startswith(CLASS)):
                 del out[key]
         elif was is None:
-            out.setdefault(key, {**(placed(to) if "path" in to else to), "at": to.get("at", 0) - 0.5})
+            # (There already when the merge was left half way: put in its place all the same.)
+            out[key] = {**(now or (placed(to) if "path" in to else to)), "at": to.get("at", 0) - 0.5}
         elif now is None:
             done.left[key] = ["削除"]
         else:
@@ -451,6 +452,24 @@ class RecordShift:
     def kind(self, kind: str, class_id: str = "") -> str:
         """A kind after it."""
         return renamed(plain_kind(self.now.kind(kind, class_id)), self.pairs)
+
+    def about(self, kind: str) -> bool:
+        """Whether a kind is a class it changes, or below one."""
+        return self._about(kind, "")
+
+    def named(self, class_id: str) -> str:
+        """What a class is called after it ("" none)."""
+        return self.after.by_id.get(class_id, "")
+
+    def query(self) -> MarkQuery:
+        """The records it may change: of the merged classes and those below by every name and id they have had, their individuals'."""
+        became = {p.before_id for p in self.pairs if p.before_id}
+        ids = [i for i, k in self.now.by_id.items() if i in became or covering(k, self.pairs)]
+        former = [p.before for pairs in self.now.former.changes for p in pairs if self.about(p.before)]
+        roots = {path_of(p.before)[0] for p in self.pairs}
+        return MarkQuery(kinds=tuple(dict.fromkeys([*(p.before for p in self.pairs), *former])),
+                         class_ids=tuple(dict.fromkeys([*ids, *self.now.former.became(ids, self.now.by_id)])), members=tuple(self.members),
+                         candidates_of=tuple(sorted(roots)), names=tuple(sorted({name for _root, name in self.words})))
 
     def _about(self, kind: str, class_id: str) -> bool:
         return class_id in self.ids or bool(kind) and any(covering(k, self.pairs) for k in (plain_kind(kind), plain_kind(self.now.kind(kind, class_id))))

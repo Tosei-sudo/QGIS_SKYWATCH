@@ -2014,7 +2014,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `CHANGE_KIND` | したこと | `String(32)` | （ここに書く） | `kind` |
 | `STATE` | 状態 | `String(16)` | （ここに書く） | `state` |
 | `BEFORE_NAMES` | 変える前の名前 | `String(2000)` | （ここに書く） | `before` |
-| `AFTER_NAME` | 変えたあとの名前 | `String(500)` | （ここに書く） | `after` |
+| `AFTER_NAME` | 変えたあとの名前 | `String(1000)` | （ここに書く） | `after` |
 | `NAME_PAIRS` | 前の名前と今の名前 | `String(100000)` | （ここに書く） | `names` |
 | `DETAIL` | 中身 | `String(100000)` | （ここに書く） | `detail` |
 | `REASON` | 理由 | `String(1000)` | （ここに書く） | `reason` |

@@ -462,7 +462,7 @@ COLUMNS: dict[str, dict[str, Any]] = {
     },
     # データの変更の記録
     "TBL_DATA_CHANGE": {
-        "CHANGE_ID": _s(64), "CHANGE_KIND": _s(32), "STATE": _s(16), "BEFORE_NAMES": _s(2000), "AFTER_NAME": _s(500),
+        "CHANGE_ID": _s(64), "CHANGE_KIND": _s(32), "STATE": _s(16), "BEFORE_NAMES": _s(2000), "AFTER_NAME": _s(1000),
         "NAME_PAIRS": _s(100000), "DETAIL": _s(100000), "REASON": _s(1000), "ROW_COUNT": I, "TOTAL_COUNT": I, "CHANGED_USER": _s(255),
         "CHANGED_AT": T, "PROGRESS_AT": T, "FINISHED_AT": T, "UNDONE_USER": _s(255), "UNDONE_AT": T,
     },
