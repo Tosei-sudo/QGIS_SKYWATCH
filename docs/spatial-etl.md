@@ -1,6 +1,6 @@
 # 空間 ETL: 組み立ての JSON と MIKAGE の窓口
 
-統合データ分析のタブ「空間 ETL」で組み立て、MIKAGE 経由で試し実行し、ブラウザから ArcGIS Enterprise の Web ツールとして公開する仕組み（2026-12-20、設計の文書 https://claude.ai/artifact/Q1GHPoetcxvF62RH1tVtRF）。ここは画面（mikage-analysis）と MIKAGE・実行部の取り決め。
+統合データ分析の画面「空間 ETL」で組み立て、MIKAGE 経由で試し実行し、ブラウザから ArcGIS Enterprise の Web ツールとして公開する仕組み（2026-12-20、設計の文書 https://claude.ai/artifact/Q1GHPoetcxvF62RH1tVtRF）。ここは画面（mikage-analysis）と MIKAGE・実行部の取り決め。
 
 - 実行部: `mikage/core/spatial_etl.py`（ArcPy と標準ライブラリだけ。QGIS なし）。MIKAGE は設定ファイル `spatialEtl.python` の ArcGIS Pro の Python でこのファイルを動かす。公開した Web ツールにも同じファイルが入る
 - MIKAGE から動かせるのは **試し実行だけ**（tsudo 2026-12-20 の確認カード「試しだけ」）: 読む部品は 500 行まで、書く部品は書かずに「書く見込み」を返す。全件を読んで書くのは公開した Web ツールだけ

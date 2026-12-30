@@ -589,7 +589,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 
 1. プラグインを新しくして `create_tables.py`、続けて `assign_ids.py`（番号 `TKT-000001` のシーケンスと属性ルール）を実行し、`publish_service.py publish` で上書き公開する
 2. 設定ファイルに `tickets` を足す（`create_tables.py` と `publish_service.py` が出す設定例のとおり。10 個そろわないと使えない）
-3. 統合データ分析のタブ「チケット」で、不具合・要望を受けるプロジェクトを作り（テンプレートは「開発管理」）、プロジェクトの設定の「プロジェクト ID」をコピーして、設定ファイルの `tickets` に `"feedbackProject": "TP-…"` を足す。全員に「不具合・要望の連絡」ドックが出る
+3. 統合データ分析の画面「チケット」で、不具合・要望を受けるプロジェクトを作り（テンプレートは「開発管理」）、プロジェクトの設定の「プロジェクト ID」をコピーして、設定ファイルの `tickets` に `"feedbackProject": "TP-…"` を足す。全員に「不具合・要望の連絡」ドックが出る
 
 - 添付ファイルは `TBL_TICKET` の ArcGIS の添付に入る（`create_tables.py` が有効にする）。有効でないサービスでは、添付の欄だけが出ない
 - `assign_ids.py` の前でも使える（番号は MIKAGE が次の番号を振る）。続けて同時に作ると同じ番号が 2 つできることがあるので、番号のルールは早めに入れる
@@ -613,7 +613,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 
 1. プラグインを新しくして `create_tables.py` を実行し、`publish_service.py publish` で上書き公開する（レイヤー 79〜82。`assign_ids.py` は要らない）
 2. 設定ファイルに `knowledge` を足す（`create_tables.py` と `publish_service.py` が出す設定例のとおり。4 個そろわないと使えない）
-3. 統合データ分析のタブ「ナレッジ」で記事を 1 つ書き、写真を貼り付けて保存する。写真が入れば完了
+3. 統合データ分析の画面「ナレッジ」で記事を 1 つ書き、写真を貼り付けて保存する。写真が入れば完了
 
 - 写真は `TBL_KNOWLEDGE_FIGURE` の ArcGIS の添付に入る（`create_tables.py` が有効にする）。有効でないサービスでは、写真の欄だけが出ない
 - 分類のルールと運用のルールを承認するのは、記事の管理人と、担当「管理者」の人
@@ -976,7 +976,7 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 
 ## 空間 ETL の Web ツールを公開する準備（ArcGIS Enterprise）
 
-統合データ分析のタブ「空間 ETL」で組み立てた処理を、ブラウザから Web ツールとして公開するための準備（[空間 ETL](features/analysis.md#空間-etlspatialetl)、取り決めは [空間 ETL の取り決め](spatial-etl.md)）。試し実行とサービス定義（.sd）作りは、使う人の PC の ArcGIS Pro の Python が行い、公開はブラウザがポータルのトークンで行う。ArcGIS Enterprise 11.3・ArcGIS Pro 3.3 を前提に書いた。
+統合データ分析の画面「空間 ETL」で組み立てた処理を、ブラウザから Web ツールとして公開するための準備（[空間 ETL](features/analysis.md#空間-etlspatialetl)、取り決めは [空間 ETL の取り決め](spatial-etl.md)）。試し実行とサービス定義（.sd）作りは、使う人の PC の ArcGIS Pro の Python が行い、公開はブラウザがポータルのトークンで行う。ArcGIS Enterprise 11.3・ArcGIS Pro 3.3 を前提に書いた。
 
 1. **ArcGIS Pro**: 組み立てる人の PC に ArcGIS Pro 3.3。公開先のポータルにサインインしておく（.sd はそのポータル向けに作る）。設定ファイルの `spatialEtl.python` には `C:\Program Files\ArcGIS\Pro\bin\Python\envs\arcgispro-py3\python.exe`（クローンした環境を使っているなら、その環境の python.exe）
 2. **接続とフォルダをデータストアに登録する**: 組み立てで使う SDE の接続ファイル（.sde）と共有フォルダを、フェデレーションしたサーバーのデータストアに登録する（ArcGIS Pro の「共有」→「データストアの追加」、または Server Manager）。設定ファイルの `spatialEtl.connections`・`folders` には、登録したものと同じパス（.sde のファイル、フォルダは UNC の `\\サーバー\共有\…`）を書く。登録していない場所を使う組み立ては、.sd 作りが「サーバーに登録されていないデータがある」で止まる（Pro はそのままだとデータをサーバーへコピーしてしまうため。解析のコード 24011）

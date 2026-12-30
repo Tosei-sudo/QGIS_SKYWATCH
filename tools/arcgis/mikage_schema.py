@@ -1038,7 +1038,7 @@ TABLES = (
         F("SOURCE", "統計の出典", "TEXT", 255, "source"),
         F("NOTE", "メモ", "TEXT", 2000, "note"),
     )),
-    # 2026-12-27 に追加: チケット管理（統合データ分析のタブ「チケット」と「不具合・要望の連絡」ドック。MIKAGE が書く）。
+    # 2026-12-27 に追加: チケット管理（統合データ分析の画面「チケット」と「不具合・要望の連絡」ドック。MIKAGE が書く）。
     # プロジェクトごとに、作れる人・進める人・見られる人・状態・種類を決める。表どうしは ID で結ぶ。人に見せる番号は TICKET_NO。
     Table("TBL_TICKET_PROJECT", "チケットのプロジェクト", None, writable=True, setting="tickets.projects", fields=(
         F("PROJECT_ID", "プロジェクトID", "TEXT", 64, "id"),

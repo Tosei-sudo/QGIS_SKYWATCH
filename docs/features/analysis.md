@@ -47,6 +47,7 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 
 メニュー「解析・処理 ▸ 統合データ分析（ブラウザ）」で、別のリポジトリ [Tosei-sudo/mikage-analysis](https://github.com/Tosei-sudo/mikage-analysis) のページ（SQL・SPARQL・ネットワーク図・地図・空間・時空間の分析・分析ノート・作業データ）をブラウザに開く（既定のブラウザ。設定ファイルの `browser`・個人設定の「ブラウザ」で Chrome も: [ブラウザ](screen.md#ブラウザbrowser)）（2026-12-06、設計の文書 https://claude.ai/artifact/4d1tp26g6DtyW1W583N1Pb の 5 段「MIKAGE から開く」）。共有の Web サーバーがないので、MIKAGE の中に小さな Web サーバーを立てて出す。
 
+- 画面の切り替え（2026-12-30、tsudo「タブが横長すぎるから、総じてハンバーガーメニューにしない？」）: 左上の ☰ メニュー。使える画面だけを「判読」「分析」「管理」に分けて並べ、ボタンに今の画面の名前と、未読の通知・承認待ちの数の合計。並びはどの担当でも同じ。設定ファイルの名前・通信の道・「このツールについて」はメニューの一番下（mikage-analysis の `src/app/MainMenu.tsx`）
 - サーバー（`core/analysis_server.py`、開くのは `qgis_io/analysis_web.py`）: 127.0.0.1 だけで待ち受け、番号は設定ファイルの `analysisPort`（既定 47632）。アドレスはいつも `http://127.0.0.1:<番号>/`（2026-12-23、tsudo「合言葉の仕組み、QGIS立ち上げ直したときとかめんどくさい」→ 合言葉をやめて固定アドレス）で、ブックマーク・開いたままのページ・ダッシュボードの共有のリンクは QGIS を起動し直しても使える。設定ファイルを読んだときに立て、プラグインを閉じると止める
   - 守り: Host が `127.0.0.1:<番号>` でない要求は断る（`localhost` のページは送り直す）。ページのほかの住所（`/mikage/…`）は、ブラウザが付ける `Sec-Fetch-Site` が `same-origin` の要求（このページ自身）だけに答え、ほかのサイト・ほかの番号のページ・住所の欄に打ったものは 403。同じ PC のほかのプログラムは前から防いでいない（合言葉は共有のリンクの送り直しで分かった）
   - 番号が使われているとき（2 つ目の QGIS）は空いている番号で始め、3 秒ごとに見て、空いたら `<番号>` でも待ち受ける（はじめの QGIS を閉じても、いつものアドレスが開く）
@@ -245,7 +246,7 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 
 ### 空間 ETL（spatialEtl）
 
-統合データ分析（ブラウザ）のタブ「空間 ETL」で、読む・変換・統合・空間結合・書くの部品をつないだ組み立てを作り、MIKAGE 経由で試し実行し、確かめた組み立てをブラウザから ArcGIS Enterprise の Web ツールとして公開する。公開した Web ツールは REST の submitJob で呼べるので、タスク スケジューラなど外から定期に動かせる（2026-12-20 tsudo「Spatial ELT ツールみたいな感じで、GUI からソース選択、変換・統合・空間結合ルールを組み立てて、出力を得る」「ArcGIS Enterprise の WebTool として公開したうえで、タスクスケジューラやらなんやら外部から呼べる」「config に ArcGIS の pyexe を設定しておいて、組み立ては統合データ分析の新しいタブ、試行を QGIS 経由で呼び出す」「動作確認後、ブラウザから直接公開したい」。設計の文書 https://claude.ai/artifact/Q1GHPoetcxvF62RH1tVtRF、確認カード「試しだけ」）。組み立ての JSON・窓口・Web ツールの取り決めは [空間 ETL の取り決め](../spatial-etl.md)。
+統合データ分析（ブラウザ）の画面「空間 ETL」で、読む・変換・統合・空間結合・書くの部品をつないだ組み立てを作り、MIKAGE 経由で試し実行し、確かめた組み立てをブラウザから ArcGIS Enterprise の Web ツールとして公開する。公開した Web ツールは REST の submitJob で呼べるので、タスク スケジューラなど外から定期に動かせる（2026-12-20 tsudo「Spatial ELT ツールみたいな感じで、GUI からソース選択、変換・統合・空間結合ルールを組み立てて、出力を得る」「ArcGIS Enterprise の WebTool として公開したうえで、タスクスケジューラやらなんやら外部から呼べる」「config に ArcGIS の pyexe を設定しておいて、組み立ては統合データ分析の新しいタブ、試行を QGIS 経由で呼び出す」「動作確認後、ブラウザから直接公開したい」。設計の文書 https://claude.ai/artifact/Q1GHPoetcxvF62RH1tVtRF、確認カード「試しだけ」）。組み立ての JSON・窓口・Web ツールの取り決めは [空間 ETL の取り決め](../spatial-etl.md)。
 
 - 設定ファイル `spatialEtl`: ArcGIS Pro の `python`（python.exe）、組み立てで選べる `connections`（名前 → SDE の .sde）と `folders`（名前 → 共有フォルダ）、公開先の `portal`。組み立てには名前だけを書き、パスは MIKAGE が入れる。接続とフォルダは、フェデレーションしたサーバーのデータストアに登録したものと同じパスにする（[公開の準備](../arcgis-setup.md#空間-etl-の-web-ツールを公開する準備arcgis-enterprise)）
 - 試し実行（MIKAGE から動かせるのはこれだけ）: ページ → MIKAGE の `mikage/etl/try` → MIKAGE が実行部（`core/spatial_etl.py`、ArcPy と標準ライブラリだけ）の写しを作業フォルダに置き、ArcGIS Pro の Python で別のプロセスとして動かす（QGIS は止まらない。QGIS の Python・GDAL・PROJ の環境変数と PATH は外す）。読む部品は先頭から `tryLimit` 行（既定 500）、書く部品は書かずに書き込み先・書き方・列の合い方（「書く見込み」）を返す。部品ごとの件数・列・先頭 50 行・地図（WGS 84）・メッセージ。1 度に 1 つ、`timeoutMinutes` 分（既定 30）で止める、取消できる
@@ -319,7 +320,7 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 - 処理は Processing の「MIKAGE › サーバー処理」のアルゴリズムになり、入力（文字・選択肢・数値・距離と単位・真偽・日時・地物・表）を Processing のダイアログで入れて実行。地物はどのベクターレイヤーからでも送れ、Esri には Web メルカトルの Esri JSON、OGC には WGS 84 の GeoJSON で送る
 - ジョブは完了まで追跡（進行とメッセージを表示、取り消すとサーバ側も取り消し）。結果の地物はメモリレイヤー、画像はラスターレイヤー、ジョブの結果の地図はマップサービスのレイヤーとして追加し、値とリンクはログに表示
 
-## ログ分析（統合データ分析のタブ）
+## ログ分析（統合データ分析の画面）
 
 保存の失敗などの原因を、MIKAGE の監査ログ（この PC・全員）と ArcGIS Server のログを同じ時刻に並べて探す画面（2026-12-24 tsudo「ログ確認するの大変だから、簡易ログ分析ツールを組み込めない？ついでにアークサーバーのログも時間的整合と引っ張る感じで」「web側だけでいいよ」、カード「ブラウザの画面で作る」「列名と値を残す」）。ポータルの開発者グループのメンバーだけ（`configItem.group`。roles の `DEVELOPERS_ONLY` の `logs.read`。ページの設定の `logs`。2026-12-27 までは担当「管理者」）。使い方と条件は [運用のログ分析](../admin/operations.md#ログ分析統合データ分析)。
 
