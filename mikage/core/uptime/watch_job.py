@@ -7,7 +7,8 @@ QGIS, from the Windows Task Scheduler as 定期照合 is (core/request/follow_jo
 
 One run: the 対象 are looked at (servers.py, things.py), made into states and 出来事 (states.py), kept in files (store.py: no
 Esri table, to be read while ArcGIS is down), and what has stopped or is back is mailed to 開発者グループ, with 朝のまとめ on
-weekdays (letters.py). It only reads: nothing is restarted, no table is written.
+weekdays (letters.py). A 停止 has its ticket too (ticketing.py), once ArcGIS can be written. Nothing else is written there,
+and nothing is restarted.
 
 A second PC may be registered as a stand-by: it does nothing while the results of the other are new (store.OTHER).
 The exit codes: 0 looked at (whatever was found), 1 the settings, the results' folder or the mail server could not be used,
@@ -31,13 +32,13 @@ from ..esri import EsriClient, EsriError
 from ..job_runs import OWN, pc_name, read_json, write_whole
 from ..job_settings import read_settings
 from ..job_tools import (
-    UsageError, add_common_options, bundled_config, credentials, get_text, run_main, signed_client, url_transport,
+    RunAudit, UsageError, add_common_options, bundled_config, credentials, get_text, run_main, signed_client, url_transport,
 )
 from ..notice_mail import MailError, MailSettings, Postman
 from ..notice_post import mail_test
 from ..server_logs import sites_of
 from ..time_display import JST
-from . import letters, servers, things
+from . import letters, servers, things, ticketing
 from .keys import UptimeSettings
 from .states import DAY, MINUTE, STOP, WORDS, Item, Seen, follow, forget, settle, work
 from .store import OTHER, State, Store, day_name, read_mute
@@ -54,7 +55,7 @@ TIMEOUT = 30
 DAILY_BEFORE = 30
 
 #: 「稼働状況」 of the 統合データ分析 page (mikage-analysis src/main.ts), as a mail names it.
-PAGE = "http://127.0.0.1:{port}/#logs/uptime（ミカゲを起動している PC で開けます）"
+PAGE = "http://127.0.0.1:{port}/#logs/uptime （ミカゲを起動している PC で開けます）"
 
 log = logging.getLogger(f"mikage.{TOOL}")
 
@@ -104,6 +105,11 @@ class Look:
     def _down(self, url: str) -> bool:
         """Whether the service of a layer's URL did not answer just now."""
         return any(s.level == STOP and s.id.startswith("service:") and url.lower().startswith(s.id[len("service:"):].lower()) for s in self.seen)
+
+    def unreachable(self, url: str) -> bool:
+        """Whether a layer cannot be used now: its service, or the server before it, did not answer or was not asked."""
+        kept = any(k.startswith("service:") and url.lower().startswith(k[len("service:"):].lower()) for k in self.kept)
+        return kept or self._down(url)
 
     def _jobs(self) -> None:
         if self.results is not None:
@@ -204,6 +210,29 @@ def tell(state: State, settings: UptimeSettings, where: str, mail: MailSettings,
     except MailError as error:
         failed.append(str(error))
     return sent, failed
+
+
+# ---------------------------------------------------------------- the tickets
+
+def _tickets(look: Look, state: State, muted: bool, where: str, save: Callable[[], None], folder: str) -> list[str]:
+    """The tickets of the 停止 and what is said in them after (ticketing.py); what failed of it."""
+    settings = look.config.tickets
+    if settings is None or not settings.feedback_project:
+        if look.daily and settings is not None:
+            log.info("注意: チケットの送り先（tickets.feedbackProject）なしのため、停止のチケットは作らない")
+        return []
+    if look.unreachable(settings.tables["url"].url):
+        if ticketing.due(state.incidents, state.at, muted):
+            log.info("チケットは、チケットの表が使えるようになった回に書く")
+        return []
+    record = RunAudit(look.config.audit_log, folder, TOOL)
+    try:
+        done, why = ticketing.file_tickets(state.incidents, look.client, look.config, state.at, muted, state.pc, where, save, look.cancelled)
+    finally:
+        record.finish()
+    if done:
+        log.info(f"チケットに {done} 件を書き込み")
+    return [f"停止のチケットは書き込み不可（次の回に書く）: {why}"] if why else []
 
 
 # ---------------------------------------------------------------- the run
@@ -311,13 +340,15 @@ def keep(look: Look, before: State, store: Store, config: Any, context: Optional
     store.add_line(state, changes(before.items, items))
     store.save(state)
     failed: list[str] = []
+    where = PAGE.format(port=config.analysis_port)
     if mail is not None:
-        sent, failed = tell(state, settings, PAGE.format(port=config.analysis_port), mail, to, muted, store.save, lambda m: Postman(m, context))
+        sent, failed = tell(state, settings, where, mail, to, muted, store.save, lambda m: Postman(m, context))
         store.save(state)
         if sent:
             log.info(f"メール {sent} 通を送信")
     elif look.daily:
         log.info("注意: メールの設定（notices.mail と、その groupAddress か uptime.mailTo）なしのため、知らせは記録だけ")
+    failed += _tickets(look, state, muted is not None, where, lambda: store.save(state), folder)
     if look.put_off:
         log.info("1 日 1 回の確認は、サーバーが応答する回に行う")
     log.info(_count_text(items) + ("（知らせを止めている間）" if muted else ""))
@@ -345,7 +376,7 @@ def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="scheduled_watch.py",
         description="ArcGIS・画像の取り込み・定期処理・軌道と予報が動いているかを確かめ、結果を共有フォルダに残し、止まったときと戻ったときにメールを送る（QGIS なし）。"
-                    "読むだけで、自動の再起動はしない。Windows のタスクスケジューラなどから 5 分おきに実行する。")
+                    "表に書くのは停止のチケットだけで、自動の再起動はしない。Windows のタスクスケジューラなどから 5 分おきに実行する。")
     add_common_options(p, TOOL, 10, "1 回の実行の上限（分、既定 10）。過ぎたら残りの対象は次の回")
     p.add_argument("--dry-run", action="store_true", help="確かめた結果を出すだけ（1 日 1 回の確認も行う）。記録もメールもなし")
     p.add_argument("--mail-test", default="", metavar="アドレス", help="設定ファイルの notices.mail で確認のメールを 1 通だけ送り、ほかは何もしない")

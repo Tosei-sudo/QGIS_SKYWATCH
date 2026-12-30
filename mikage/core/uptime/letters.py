@@ -64,6 +64,8 @@ def letter(kind: str, incident: Incident, to: Sequence[str], now: int, pc: str, 
         subject = f"[MIKAGE] {'復旧' if kind == 'back' else '停止して復旧'}: {incident['title']}"
         lines += _lines(("停止していた時間", f"{clock(incident['from'], now)} から {clock(incident['to'], now)} まで（{lasted(incident['to'] - incident['from'])}）"),
                         ("分かったこと", incident["why"] if kind == "both" else ""))
+    if incident.get("ticket"):
+        lines += _lines(("チケット", f"{incident['ticket']}（原因と対応を書いて完了にする）"))
     lines += ["", f"出来事の ID: {incident['id']}", f"確認した PC: {pc}", f"くわしい記録: {where}", "", END]
     return Letter(tuple(to), subject, "\n".join(lines) + "\n")
 
