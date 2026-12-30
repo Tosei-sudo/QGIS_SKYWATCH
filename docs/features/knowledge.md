@@ -25,6 +25,22 @@
 - 記事は分類（`CLASS_ID`）と個体（`MEMBER_ID`）に **ID** でつなぐ。名前を直しても切れない。活動には ID がないので、活動の記事は大分類に付ける。分類が消えたあとは、書いた時の名前を出す（`gone`）
 - 記事を引用するときは「題名（`KN-XXXXXXXX`）」。画面はこの ID を見つけてリンクにする
 
+## 通知
+
+QGIS の「通知」ドックのタブ「ナレッジ」（`mikage/ui/knowledge_feed.py`。確かめる間隔と一覧の形は「チケット」と共通の `ui/polled_feed.py`）。設定に `knowledge` があるときだけ出る。練習モードでは出さない。
+
+| 出るもの | だれに | 消えるとき |
+| --- | --- | --- |
+| 承認待ち | 管理人（自分が書いたものを除く） | 承認・差し戻し・取り下げ |
+| 差し戻し | 書いた人 | 送り直すか、下書きを消す |
+| 承認されて公開 | 書いた人（自分で承認したものを除く） | 14 日たつ |
+| 見直しの時期 | 管理人（いない記事は、今の版を書いた人） | 「確かめた」か保存 |
+
+- 表には書かず、見るたびに記事の表から作る。用が済むと消える
+- まだ見ていないものは太字。その数をタブとツールバーの「通知（n）」に足す。タブを見ると 0 になる（見た記録はこの QGIS の中だけ）
+- ドックを出している間は 2 分ごと、閉じていても 15 分ごとに確かめる（`features/knowledge.py`）。新しいものはメッセージバーで 1 回だけ知らせる。ブラウザで承認や保存をすると、すぐに読み直す
+- ダブルクリックか「開く」で、その記事をブラウザのタブ「ナレッジ」で開く（`#knowledge/KN-XXXXXXXX`）
+
 ## どの記事を出すか
 
 `find.fitting`（窓口は `for`）。分類の表を上へたどり、次の順に並べる。しまった記事は出さない。
@@ -71,12 +87,13 @@ Markdown の一部だけを使う。ページと QGIS は同じ決まりで読�
 | `home` | | `user`・`manager`（担当「管理者」か）・`now`・`note`・`people: [{user, name}]`・`kinds: [{id, name, about, approval, reviewMonths, template}]`・`reviewMonths`（選べる間隔）・`classes: [{id, path, aliases, members: [{id, name, aliases}]}]`・`levels`（機密区分を持つか）・`attachments`（写真が使えるか）・`fileMax`・`records`（観測記録があるか） |
 | `list` | | `now`・`articles: [Article]`（しまった記事も、本文つき。検索はページがする）・`mine: [Revision]`（自分の下書き・承認待ち・差し戻し）・`waiting: [Revision]`（自分が承認する版）。`mine` と `waiting` に本文はない |
 | `article` | `id` | `article: Article`（公開前は `null`）・`revisions: [Revision]`（公開した版、新しい順、本文なし）・`mine: Revision`（本文つき。なければ `null`）・`waiting: [Revision]`（本文つき）・`figures: [Figure]`・`specs: [{id, name, specs: [{name, text}]}]`（つながる分類・個体の今の諸元）・`can: {publish, decide, archive, manager, check}` |
+| `specs` | `links`（`CLASS:<分類の ID>` か `MEMBER:<個体の ID>`。いくつでも） | `specs`（`article` のものと同じ形。保存する前の記事に今の諸元を出すため） |
 | `revision` | `id`、または `article` と `revision` | `Revision`（本文つき） |
 | `figure` | `id` | `name`・`type`・`data`（base64） |
 | `for` | `kind`（候補の種別のときは複数）・`member` | `articles: [Article と why・about]`（近い順） |
 | `uncovered` | | `days`・`classes: [{id, path, count, above}]` |
 | `records` | `kind`・`member` | `records: [{id, name, kind, image, imageName, time, satellite, confidence, lon, lat, span, file, px, py, level}]`（新しい順に 120 件まで）・`cut`。切り抜きの見本は `mikage/view/obs_flow/chip` |
-| `notices` | | `items: [{id, kind, article, title, by, at, text}]`。`kind` は `WAITING` 承認待ち・`RETURNED` 差し戻し・`APPROVED` 承認されて公開（14 日）・`REVIEW` 見直しの時期 |
+| `notices` | | `items: [{id, kind, article, title, by, at, text}]`。`text` は「承認待ち: 変更の内容」「差し戻し: 理由」。`kind` は `WAITING` 承認待ち・`RETURNED` 差し戻し・`APPROVED` 承認されて公開（14 日）・`REVIEW` 見直しの時期 |
 
 ### 書く
 

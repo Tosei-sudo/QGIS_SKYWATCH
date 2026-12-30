@@ -72,6 +72,11 @@ def _id(value: Any) -> str:
     return text if 0 < len(text) <= 64 and all(c.isalnum() or c in "-_" for c in text) else ""
 
 
+def _specs(classes: Classes, links: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The 諸元 of what the links are about, those that have any."""
+    return [{"id": x["id"], "name": x["name"], "specs": specs} for x in links if (specs := classes.specs(x))]
+
+
 def is_rule(kind: str) -> bool:
     """Whether a 種類 is one a 管理人 approves."""
     return kind in KINDS and KINDS[kind].rule
@@ -275,9 +280,15 @@ class KnowledgeDesk:
             "mine": self._revision(bodies.get(mine["id"], mine)) if mine is not None else None,
             "waiting": [self._revision(bodies.get(r["id"], r)) for r in waiting],
             "figures": [figure_value(r) for r in self.tables.rows("figures", self.tables.equals("figures", "article", i))],
-            "specs": [{"id": x["id"], "name": x["name"], "specs": specs} for x in links if (specs := classes.specs(x))],
+            "specs": _specs(classes, links),
             "can": self._can(row) if row is not None else {"publish": False, "decide": self.manager, "archive": False, "manager": False, "check": False},
         }
+
+    def specs(self, ask: Mapping[str, Any]) -> dict[str, Any]:
+        """{links: [「CLASS:<分類 ID>」 or 「MEMBER:<個体の ID>」]}: today's 諸元 of what one is about to link: {specs} as `article` has them."""
+        value, classes = ask.get("links"), self.classes()
+        given = links_of([dict(zip(("kind", "id"), text_of(x).split(":", 1))) for x in (value if isinstance(value, (list, tuple)) else [value]) if x])
+        return {"specs": _specs(classes, [classes.link(x) for x in given[:LINKS_MAX]])}
 
     def revision(self, ask: Mapping[str, Any]) -> dict[str, Any]:
         """{id} or {article, revision}: a version with its text."""
@@ -336,25 +347,32 @@ class KnowledgeDesk:
         What waits for one, made from the tables each time: versions to approve, one's own sent back or approved lately, and
         articles past their 見直しの時期 (its 管理人, without one who wrote it last). Each goes when it is done.
         """
-        now, t, found = self.now(), self.tables, self._all()
+        now, t = self.now(), self.tables
         own = t.by("revisions", "by", self.user)
         decided = f"{t.field('revisions', 'decidedAt')} >= {timestamp(now - TOLD_DAYS * DAY)}"
         rows = t.rows("revisions", f"{t.equals('revisions', 'state', WAITING)} OR ({own} AND ({t.equals('revisions', 'state', RETURNED)} OR {decided}))", but=("body",))
+        # (Only the articles these are of and those past their time: everyone's QGIS asks, now and then.)
+        waiting = [r for r in rows if r["state"] == WAITING and not same_user(r["by"], self.user)]
+        found = {a["id"]: a for a in t.found("url", "id", (r["article"] for r in waiting), but=("body",))}
+        due = t.rows("url", f"{t.field('url', 'reviewAt')} <= {timestamp(now)} AND ({t.by('url', 'manager', self.user)} OR {t.by('url', 'by', self.user)})",
+                     but=("body",))
         items: list[dict[str, Any]] = []
 
         def add(kind: str, r: Mapping[str, Any], article: str, by: str, at: Any, text: str) -> None:
             items.append({"id": f"{kind}-{r['id']}-{at or 0}", "kind": kind, "article": article, "title": r["title"], "by": by, "at": at or 0, "text": text})
 
+        for r in waiting:
+            if self._manages(found.get(r["article"])):
+                add("WAITING", r, r["article"], r["by"], r["at"], f"承認待ち: {r['note']}" if r["note"] else "承認待ち")
         for r in rows:
-            mine = same_user(r["by"], self.user)
-            if r["state"] == WAITING and not mine and self._manages(found.get(r["article"])):
-                add("WAITING", r, r["article"], r["by"], r["at"], "承認待ち")
-            elif r["state"] == RETURNED and mine:
+            if not same_user(r["by"], self.user):
+                continue
+            if r["state"] == RETURNED:
                 add("RETURNED", r, r["article"], r["decidedBy"], r["decidedAt"], f"差し戻し: {r['decidedNote']}")
-            elif r["state"] == PUBLISHED and mine and not same_user(r["decidedBy"], self.user):
+            elif r["state"] == PUBLISHED and not same_user(r["decidedBy"], self.user):
                 add("APPROVED", r, r["article"], r["decidedBy"], r["decidedAt"], "承認されて公開")
-        for a in found.values():
-            if not a["archived"] and a["reviewAt"] and a["reviewAt"] <= now and same_user(a["manager"] or a["by"], self.user):
+        for a in due:
+            if not a["archived"] and same_user(a["manager"] or a["by"], self.user):
                 add("REVIEW", a, a["id"], "", a["reviewAt"], "見直しの時期")
         return {"items": sorted(items, key=lambda n: -n["at"]), "at": now}
 

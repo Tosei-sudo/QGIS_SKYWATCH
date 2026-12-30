@@ -52,6 +52,13 @@ def _requests(ports: Any, part: str, ids: list) -> None:
         dock.reload()
 
 
+def _knowledge(ports: Any, part: str, ids: list) -> None:
+    """ナレッジ: an article published, sent back or checked in the page: 通知 ▸ ナレッジ asked again."""
+    notices = ports.notices()
+    if notices is not None and notices.knowledge.rows:
+        notices.knowledge.poll(force=True)
+
+
 #: What QGIS reads again after a part wrote (on QGIS's main thread): part → fn(ports, part, image or
 #: record ids). One line per part (a part writing nothing QGIS shows has none).
 REREAD: dict[str, Callable[[Any, str, list], None]] = {
@@ -74,6 +81,7 @@ REREAD: dict[str, Callable[[Any, str, list], None]] = {
     "request_board": _requests,
     "org_areas": lambda ports, part, ids: ports.org_areas() and ports.org_areas().load(),
     "plan_files": _plan_files,
+    "knowledge": _knowledge,
 }
 
 
