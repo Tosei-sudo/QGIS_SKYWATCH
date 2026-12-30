@@ -181,12 +181,13 @@ class MemberShift(Shift):
 
     def who(self, mark: ClassMark) -> str:
         """Which of the individuals a record is of (by its 個体 ID; without one, by its name as when it is saved); "" none."""
-        found = mark.member_id or self.known.find(mark.object_name, self.now.kind(mark.kind, mark.class_id))
+        found = self.known.now(mark.member_id) or self.known.find(mark.object_name, self.now.kind(mark.kind, mark.class_id))
         return found if found in self.gone or found == self.kept.id else ""
 
     def query(self) -> MarkQuery:
-        return MarkQuery(members=(*self.gone, self.kept.id), names=tuple(dict.fromkeys(n for x in self.gone.values() for n in x.names)),
-                         candidates_of=(self.root,), objects=tuple(self.things))
+        ours, former = (*self.gone, self.kept.id), self.known.former
+        return MarkQuery(members=(*ours, *former.members_became(ours)), names=tuple(dict.fromkeys(n for x in self.gone.values() for n in x.names)),
+                         candidates_of=(self.root,), objects=tuple(dict.fromkeys([*self.things, *former.things_became(self.things.values())])))
 
     def of(self, mark: ClassMark) -> dict[str, str]:
         who, out = self.who(mark), {}

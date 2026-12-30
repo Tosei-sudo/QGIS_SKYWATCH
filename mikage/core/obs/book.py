@@ -22,10 +22,10 @@ from .ai_origin import AiOrigin, found_by, looked_at, of_layer_run, unlooked
 from .areas import ObsArea, area_contains, area_label, covering_areas, new_area_id
 from .candidates import CANDIDATES_MAX, KindCandidate, candidates_json, candidates_of, common_kind, kept_candidates, open_candidates
 from .candidates import names_text as candidate_names
-from .candidates import moved as moved_candidates, removed as removed_candidates, resolved as resolved_candidates
+from .candidates import moved as moved_candidates, removed as removed_candidates
 from .candidates import with_ids as candidates_with_ids
 from .activities import ActivityRow, activity_names, activity_rows, joined_words
-from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync
+from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync, settled_candidates
 from .data_changes import former_or_none
 from .drafts import Draft, PrefsDrafts
 from .elsewhere import ElsewherePart
@@ -502,8 +502,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         old paths made the classes' now) as soon as read, quietly (「記録の種別をそろえる」 without asking: the person's own records)."""
         if self.scoped or not self.class_ids_kept or not callable(getattr(self.store, "relabel", None)):
             return
-        plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates)) for o in records],
-                         self._taxonomy, self.known_fields(), self._kept_member_ids())
+        plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates), o.object_id) for o in records],
+                         self._taxonomy, self.known_fields(), self._kept_member_ids(), self.former)
         if plan.changed:
             self.sync_classes(plan, quiet=True)
 
@@ -636,6 +636,10 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             # A record kept with an old path of the class (a rename not written to it) is of it too.
             index = self._class_index()[0]
             query = replace(query, class_ids=tuple(dict.fromkeys(i for k in query.kinds for i in index.below(k))))
+        if self.former.members and (query.object_ids or query.member_ids):
+            # Those written of an individual (or its 対象物) before it was merged into this one.
+            query = replace(query, object_ids=(*query.object_ids, *self.former.things_became(query.object_ids)),
+                            member_ids=(*query.member_ids, *self.former.members_became(query.member_ids)))
         found = self._resolved(self.store.find(query))
         with self.lock:
             self.records = self._with_sending(merged(self.records, found))
@@ -1637,6 +1641,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         individual not among the records read is looked for in the store (else it is looked for when sent: _resolve).
         """
         now = now_ms()
+        editing, source = self._of_now(editing), self._of_now(source)
         unseen = unseen.strip()
         if unseen:
             present = False
@@ -1659,8 +1664,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         except ValueError:
             measure["quantity"] = editing.quantity if editing is not None else None
         known = editing or source
-        name = values.object.strip()
-        kind = self.settled_kind(values.kind)
+        name, kind = self._name_now(values.object.strip(), self.settled_kind(values.kind))
         activity = values.activity.strip() if present else ""
         confidence = (values.confidence or "").strip()
         said = (values.building or "").strip()
@@ -1950,6 +1954,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         a new thing of that name, as when record_from finds none.
         """
         name, kind, editing = h.resolve
+        name, kind = self._name_now(name, kind)
         h.resolve = None
         flow = self.flow_by_name(name, kind, ask=True, skip=self.sending_ids())
         if flow is None or flow.object_id == h.record.object_id or (editing is not None and flow.object_id == editing.object_id):
@@ -3092,7 +3097,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         """The kept classification's classes by kind and id, and its individuals' ids by name (the same while it is the same)."""
         taxa = self._taxonomy
         if self._classes_index[0] is not taxa or self._classes_index[1] is None:
-            self._classes_index = (taxa, ClassIndex(taxa, self.former), MemberIds(taxa, self.known_fields(), self._kept_member_ids()))
+            self._classes_index = (taxa, ClassIndex(taxa, self.former), MemberIds(taxa, self.known_fields(), self._kept_member_ids(), self.former))
         return self._classes_index[1], self._classes_index[2]
 
     def kind_now(self, kind: str) -> str:
@@ -3117,20 +3122,41 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         return {x.member(n).id for x in self._taxonomy for n in (x.members or []) if x.member(n).id}
 
     def _resolved(self, records: list[Observation]) -> list[Observation]:
-        """Records read: one kept with a path no longer any class's read as what that class is now (ClassIndex.kind), its 活動 too."""
+        """
+        Records read: one kept with a path no longer any class's read as what that class is now (ClassIndex.kind), its 活動 too; one of an
+        individual merged into another since as the kept one's (MemberIds.settled).
+        """
         if not self.former and not any(o.class_id or o.candidates for o in records):
             return records
-        index = self._class_index()[0]
+        index, members = self._class_index()
         out = []
         for o in records:
             kind = index.kind(o.kind, o.class_id)
             read = kind if o.read_kind == o.kind else index.kind(o.read_kind, "")
             # 候補の種別: their classes' paths now too (kept with their 分類 IDs).
-            candidates = resolved_candidates(o.candidates, index.kind) if o.candidates else o.candidates
+            candidates = settled_candidates(o.candidates, index, members) if o.candidates else o.candidates
             activity = index.activity(o.activity, kind)
             same = (kind, read, candidates, activity) == (o.kind, o.read_kind, o.candidates, o.activity)
-            out.append(o if same else replace(o, kind=kind, read_kind=read, candidates=candidates, activity=activity))
+            o = o if same else replace(o, kind=kind, read_kind=read, candidates=candidates, activity=activity)
+            out.append(self._as_merged(o) if self.former.members else o)
         return out
+
+    def _as_merged(self, o: Observation) -> Observation:
+        """A record of an individual merged into another since, or of its 対象物, as the kept one's (what it was read as stays its 判読の種別)."""
+        index, members = self._class_index()
+        now = members.settled(o)
+        if "kind" in now:
+            now |= {"class_id": index.class_id(now["kind"]) if o.class_id else "", "read_kind": o.read_kind or o.kind}
+        return replace(o, **now) if now else o
+
+    def _of_now(self, o: Optional[Observation]) -> Optional[Observation]:
+        """A record a form was opened with, as it is read now (the classes may have been read again since)."""
+        return self._resolved([o])[0] if o is not None and self.former else o
+
+    def _name_now(self, name: str, kind: str) -> tuple[str, str]:
+        """A name and class given to a record, those of the individual kept where they are of one merged into it since."""
+        now = self._class_index()[1].settled(ClassMark("", kind, object_name=name)) if name and self.former.members else {}
+        return now.get("object_name", name), now.get("kind", kind)
 
     def _classed(self, rows: list[Observation]) -> list[Observation]:
         """
@@ -3144,6 +3170,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         if self.former.words:
             now = self._class_index()[0].activity
             rows = [replace(o, activity=now(o.activity, o.kind)) if o.activity else o for o in rows]
+        if self.former.members:
+            rows = [self._as_merged(o) for o in rows]
         if not rows or not self.class_ids_kept:
             return rows
         index, members = self._class_index()
@@ -3187,7 +3215,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         records_of = getattr(self.store, "class_marks", None)
         if records_of is not None:
             return records_of()
-        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates)) for o in self.records]
+        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates), o.object_id) for o in self.records]
 
     def sync_classes(self, plan: Optional[ClassSync] = None, quiet: bool = False) -> Optional[ClassSync]:
         """

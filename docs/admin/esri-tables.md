@@ -2015,7 +2015,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `STATE` | 状態 | `String(16)` | `RUNNING` 書き換えの途中・`DONE` 完了・`UNDOING` 元に戻す途中・`UNDONE` 元に戻した。**必須** | `state` |
 | `BEFORE_NAMES` | 変える前の名前 | `String(2000)` | 変える前の分類（`船舶 > 貨物`。統合で複数なら改行で区切る）。個体の統合では個体（`第二丸（船舶 > 貨物船）`）、活動の統合では活動。**必須** | `before` |
 | `AFTER_NAME` | 変えたあとの名前 | `String(1000)` | 変えたあとの分類（統合では残した分類・個体・活動）。**必須** | `after` |
-| `NAME_PAIRS` | 前の名前と今の名前 | `String(100000)` | 前の名前と今の名前の組の JSON（`[{ "from", "to", "fromId", "toId" }]`。ID は、ちがう分類になったときだけ。活動は `[{ "word", "to", "root" }]`、`root` は大分類）。前の名前の読み替えに使う。**必須** | `names` |
+| `NAME_PAIRS` | 前の名前と今の名前 | `String(100000)` | 前の名前と今の名前の組の JSON（`[{ "from", "to", "fromId", "toId" }]`。ID は、ちがう分類になったときだけ。活動は `[{ "word", "to", "root" }]`、`root` は大分類。個体は `[{ "member", "to", "names", "kind" }]`、対象物は `[{ "thing", "to" }]`、どちらも ID）。前の名前の読み替えに使う。**必須** | `names` |
 | `DETAIL` | 中身 | `String(100000)` | 統合の指定・表ごとの件数・元に戻さなかったものの JSON。**必須** | `detail` |
 | `REASON` | 理由 | `String(1000)` | 理由（画面で書いたもの）。**必須** | `reason` |
 | `ROW_COUNT` | 書き換えた件数 | `Integer` | 書き換えた件数（途中は、そこまでの件数）。**必須** | `rows` |

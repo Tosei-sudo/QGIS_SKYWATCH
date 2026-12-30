@@ -50,13 +50,13 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .areas import area_label, covering_areas
     from .activity_merge import ActivityShift, merged_later, plan_words
-    from .class_ids import ClassIndex, ClassMark, fix_of, MarkQuery, MemberIds, plain_kind
+    from .class_ids import ClassIndex, ClassMark, MarkQuery, MemberIds, candidates_fix, class_fix, member_fix, plain_kind
     from .class_merge import BOTH, MergePlan, RecordReturn, RecordShift, plan_merge, rows_of, shifted, taxa_of, without
     from .data_changes import (
         ACTIVITY_MERGE, CLASS_MERGE, CLASS_RENAME, DATA_FIX, DATA_NUMBER, MEMBER_MERGE, DONE as CHANGE_DONE, DataChanges, RUNNING as CHANGE_RUNNING, UNDOING as CHANGE_UNDOING, UNDONE as CHANGE_UNDONE,
         VALUES_MAX, former_or_none,
     )
-    from .former_names import FormerNames, NamePair, NO_NAMES, WordPair, renamed as renamed_kind
+    from .former_names import FormerNames, MemberPair, NamePair, NO_NAMES, ThingPair, WordPair, renamed as renamed_kind
     from .member_merge import Individual, MemberShift, individuals_of, plan_members, plan_things
     from .shift import Shift
     from .assignments import Assignment, progress_of, progress_text, same_person, STATUSES, update, with_status, work_text
@@ -690,5 +690,5 @@ __all__ = [
     "managed_table", "plain_kind", "plan_merge", "renamed_kind", "rows_of", "shifted", "taxa_of", "without",
     "ACTIVITY_MERGE", "ActivityShift", "Individual", "MEMBER_MERGE", "MemberIds", "MemberShift", "Shift", "WordPair", "activity_names", "individuals_of",
     "merged_later", "plan_members", "plan_things", "spellings_key", "plan_words",
-    "DATA_FIX", "DATA_NUMBER", "FIELDS_ROW", "fix_of",
+    "DATA_FIX", "DATA_NUMBER", "FIELDS_ROW", "MemberPair", "ThingPair", "candidates_fix", "class_fix", "member_fix",
 ]

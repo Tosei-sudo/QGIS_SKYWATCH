@@ -9,7 +9,8 @@ read as that class now.
 * The classes below go with theirs: 貨物 > コンテナ船 is 貨物船 > コンテナ船.
 * A change taken back (元に戻す) does not count: its names are classes again.
 
-活動 put together (「入航」 into 「入港」, 活動の統合) are read so too: a word none of the 大分類's classes names is what it became.
+活動 put together (「入航」 into 「入港」, 活動の統合) are read so too: a word none of the 大分類's classes names is what it became. And individuals
+made one (個体の統合): a record of the merged one, or of its 対象物, is the kept one's (class_ids.MemberIds.settled).
 """
 from __future__ import annotations
 
@@ -43,21 +44,57 @@ class WordPair:
         return {"word": self.before, "to": self.after, **({"root": self.root} if self.root else {})}
 
 
-Pair = Union[NamePair, WordPair]
+@dataclass(frozen=True)
+class MemberPair:
+    """An individual made one with another: their 個体 IDs, what the merged one was called (its other names too) and its class."""
+    before: str
+    after: str
+    names: tuple[str, ...] = ()
+    kind: str = ""
+
+    def to_json(self) -> dict[str, Any]:
+        return {"member": self.before, "to": self.after, "names": list(self.names), "kind": self.kind}
+
+
+@dataclass(frozen=True)
+class ThingPair:
+    """A 対象物 (OBJECT_ID) made one with another, as individuals were."""
+    before: str
+    after: str
+
+    def to_json(self) -> dict[str, str]:
+        return {"thing": self.before, "to": self.after}
+
+
+Pair = Union[NamePair, WordPair, MemberPair, ThingPair]
+
+
+def _pair_of(v: Mapping[str, Any]) -> Optional[Pair]:
+    def said(key: str) -> str:
+        x = v.get(key)
+        return x.strip() if isinstance(x, str) else ""
+
+    if "word" in v:
+        return WordPair(said("word"), said("to"), said("root"))
+    if "member" in v:
+        names = v.get("names")
+        return MemberPair(said("member"), said("to"), tuple(n for n in names if isinstance(n, str) and n) if isinstance(names, list) else (), said("kind"))
+    if "thing" in v:
+        return ThingPair(said("thing"), said("to"))
+    return NamePair(kind_of(path_of(said("from"))), kind_of(path_of(said("to"))), said("fromId"), said("toId"))
 
 
 def pairs_of(value: Any) -> list[Pair]:
     """The pairs as kept (NAME_PAIRS: a JSON list, read); bad entries left out."""
-    out: list[Pair] = []
-    for v in value if isinstance(value, list) else []:
-        get = v.get if isinstance(v, Mapping) else (lambda _k: None)
-        if "word" in (v if isinstance(v, Mapping) else ()):
-            word, to, root = (x.strip() if isinstance(x, str) else "" for x in (get("word"), get("to"), get("root")))
-            out += [WordPair(word, to, root)] if word and to else []
-            continue
-        before, after = (kind_of(path_of(x)) if isinstance(x, str) else "" for x in (get("from"), get("to")))
-        if before and after:
-            out.append(NamePair(before, after, *(x if isinstance(x, str) else "" for x in (get("fromId"), get("toId")))))
+    found = [_pair_of(v) for v in (value if isinstance(value, list) else []) if isinstance(v, Mapping)]
+    return [p for p in found if p.before and p.after]
+
+
+def _ends(changes: Sequence[Sequence[Any]]) -> dict[str, str]:
+    """What each id became: by the last change that is about it, then by those made after."""
+    out: dict[str, str] = {}
+    for pairs in reversed(changes):
+        out.update({p.before: out.get(p.after, p.after) for p in pairs if p.before not in out})
     return out
 
 
@@ -76,21 +113,45 @@ class FormerNames:
     """What the classes were called before, of the changes made (each one's pairs, the oldest first)."""
 
     def __init__(self, changes: Iterable[Sequence[Pair]] = ()):
-        changes = [tuple(pairs) for pairs in changes if pairs]
-        self.changes = [pairs for pairs in (tuple(p for p in c if isinstance(p, NamePair)) for c in changes) if pairs]
+        self._made = [tuple(pairs) for pairs in changes if pairs]
+        self.changes: list[tuple[NamePair, ...]] = self._of(NamePair)
         #: The 活動 put together, each change's.
-        self.words = [pairs for pairs in (tuple(p for p in c if isinstance(p, WordPair)) for c in changes) if pairs]
+        self.words: list[tuple[WordPair, ...]] = self._of(WordPair)
+        #: The individuals made one, the last merged first; what each 個体 ID and 対象物 became.
+        self.members: list[MemberPair] = [p for pairs in reversed(self._of(MemberPair)) for p in pairs]
+        self._members, self._things = _ends(self._of(MemberPair)), _ends(self._of(ThingPair))
         self._ids: dict[str, str] = {}
         for pairs in self.changes:
             self._ids.update({p.before_id: p.after_id for p in pairs if p.before_id and p.after_id and p.before_id != p.after_id})
         self._kinds: tuple[Any, dict[str, str]] = (None, {})
 
+    def _of(self, what: type) -> list[tuple]:
+        return [pairs for pairs in (tuple(p for p in c if isinstance(p, what)) for c in self._made) if pairs]
+
     def __bool__(self) -> bool:
-        return bool(self.changes or self.words)
+        return bool(self._made)
 
     def plus(self, *pairs: Pair) -> "FormerNames":
         """With one change more."""
-        return FormerNames([*self.changes, *self.words, pairs])
+        return FormerNames([*self._made, pairs])
+
+    def member_now(self, member_id: str) -> str:
+        """The 個体 ID of what an individual became (itself: never made one with another)."""
+        return self._members.get(member_id, member_id)
+
+    def thing_now(self, object_id: str) -> str:
+        """The 対象物 one became."""
+        return self._things.get(object_id, object_id)
+
+    def things_became(self, object_ids: Iterable[str]) -> list[str]:
+        """The former 対象物 of these (a record sent late still has one)."""
+        wanted = set(object_ids)
+        return [i for i, now in self._things.items() if now in wanted and i not in wanted] if self._things else []
+
+    def members_became(self, member_ids: Iterable[str]) -> list[str]:
+        """The former 個体 IDs of these."""
+        wanted = set(member_ids)
+        return [i for i, now in self._members.items() if now in wanted and i not in wanted] if self._members else []
 
     def id_now(self, class_id: str, known: Collection[str]) -> str:
         """The 分類 ID a class's became (`known`: those there are now); "" when it is none's."""
@@ -160,4 +221,4 @@ class FormerNames:
 #: Nothing was renamed (no table of the changes).
 NO_NAMES = FormerNames()
 
-__all__ = ["FormerNames", "NO_NAMES", "NamePair", "Pair", "WordPair", "covering", "pairs_of", "renamed"]
+__all__ = ["FormerNames", "MemberPair", "NO_NAMES", "NamePair", "Pair", "ThingPair", "WordPair", "covering", "pairs_of", "renamed"]

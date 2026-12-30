@@ -10,8 +10,8 @@ from typing import Any, Callable, Mapping, Sequence
 
 from ..dashboard_text import layout_text, text_of
 from ..obs.api import (
-    ACTIVITY_MERGE, CLASS_MERGE, MEMBER_MERGE, VALUES_MAX, ActivityShift, ClassIndex, FormerNames, Individual, MarkQuery, MemberIds, MemberShift, RecordShift,
-    Shift, SpecField, Taxon, WordPair, activity_names, kind_of, merged_later, plan_members, plan_merge, plan_things, plan_words, rows_of, shifted, store_vocabulary,
+    ACTIVITY_MERGE, CLASS_MERGE, MEMBER_MERGE, VALUES_MAX, ActivityShift, ClassIndex, FormerNames, Individual, MarkQuery, MemberIds, MemberPair, MemberShift,
+    NamePair, RecordShift, Shift, SpecField, Taxon, ThingPair, WordPair, activity_names, individuals_of, kind_of, merged_later, plan_members, plan_merge, plan_things, plan_words, rows_of, shifted, store_vocabulary,
     taxa_of,
 )
 from .records import Managed
@@ -104,19 +104,21 @@ def _plan_classes(here: Here, ask: Mapping[str, Any]) -> Plan:
     plan = plan_merge(here.taxa, sources, target, chosen, keep, here.fields)
     # (Whether the classification of before and after can be written too: a name twice.)
     after = ClassIndex(taxa_of(shifted(rows_of(here.taxa), plan.items).rows), here.former)
-    _fitting([p.to_json() for p in plan.pairs], plan.members)
+    # (Individuals of one name in two of the classes are made one with them.)
+    pairs = [*plan.pairs, *(_member_pair(x, plan.members[x.id]) for x in individuals_of(here.taxa, here.kept_members) if x.id in plan.members)]
+    _fitting([p.to_json() for p in pairs], plan.members)
     by_id = {t.id: kind_of(t.path) for t in here.taxa}
     said = {"below": dict(zip(("joined", "moved"), plan.below)), "individuals": dict(zip(("joined", "moved"), plan.individuals))}
     return Plan({"sources": sources, "target": target, "choices": chosen, "keepNames": keep, "together": ask.get("together") is True},
                 [by_id[i] for i in sources], by_id[target], plan.items, RecordShift(ClassIndex(here.taxa, here.former), after, plan.pairs, plan.members),
-                {"members": plan.members, "gone": list(plan.gone)}, list(plan.pairs), plan.choices, said)
+                {"members": plan.members, "gone": list(plan.gone)}, pairs, plan.choices, said)
 
 
 def _class_shift(here: Here, detail: Mapping[str, Any], names: Sequence[Any]) -> Shift:
     """(With the classes as they are: the merged ones there still, or not.)"""
     gone = set(detail["gone"])
     after = ClassIndex([t for t in here.taxa if t.id not in gone], here.former)
-    return RecordShift(ClassIndex(here.taxa, here.former), after, names, detail["members"])
+    return RecordShift(ClassIndex(here.taxa, here.former), after, [p for p in names if isinstance(p, NamePair)], detail["members"])
 
 
 def _class_held(change: Mapping[str, Any], rows: Mapping[str, Any], _later: Sequence[Mapping[str, Any]]) -> str:
@@ -130,7 +132,11 @@ def _called(x: Individual) -> str:
 
 
 def _member_ids(here: Here) -> MemberIds:
-    return MemberIds(here.taxa, here.fields, here.kept_members)
+    return MemberIds(here.taxa, here.fields, here.kept_members, here.former)
+
+
+def _member_pair(x: Individual, to: str) -> MemberPair:
+    return MemberPair(x.id, to, x.names, x.kind)
 
 
 def _plan_members(here: Here, ask: Mapping[str, Any]) -> Plan:
@@ -144,17 +150,18 @@ def _plan_members(here: Here, ask: Mapping[str, Any]) -> Plan:
         ours = {m.object_id for m in records.store.marks(whose.query()) if m.object_id and whose.who(m)}
         found = plan_things(records.store.marks(MarkQuery(objects=tuple(sorted(ours)))) if ours else (), whose)
         things, mixed, twice = {**things, **found.things}, [*mixed, *found.mixed], {**twice, **found.twice}
-    _fitting(things)
+    pairs = [*(_member_pair(x, target) for x in plan.gone), *(ThingPair(was, now) for was, now in things.items())]
+    _fitting([p.to_json() for p in pairs])
     said = {"things": {"joined": len(things), "mixed": sorted(set(mixed))[:20]},
             "twice": {"images": len(twice), "list": [{"image": i, "names": names} for i, names in sorted(twice.items())[:20]]} if twice else None}
     return Plan({"sources": sources, "target": target, "choices": chosen, "keepNames": keep}, [_called(x) for x in plan.gone], _called(plan.kept), plan.items,
                 MemberShift(index, ids, plan.kept, plan.gone, things),
-                {"kept": plan.kept.to_json(), "merged": [x.to_json() for x in plan.gone], "things": things}, choices=plan.choices, said=said)
+                {"kept": plan.kept.to_json(), "merged": [x.to_json() for x in plan.gone]}, pairs, choices=plan.choices, said=said)
 
 
-def _member_shift(here: Here, detail: Mapping[str, Any], _names: Sequence[Any]) -> Shift:
+def _member_shift(here: Here, detail: Mapping[str, Any], names: Sequence[Any]) -> Shift:
     return MemberShift(ClassIndex(here.taxa, here.former), _member_ids(here), Individual.of_json(detail["kept"]), [Individual.of_json(x) for x in detail["merged"]],
-                       detail["things"])
+                       {p.before: p.after for p in names if isinstance(p, ThingPair)})
 
 
 def _member_held(change: Mapping[str, Any], rows: Mapping[str, Any], _later: Sequence[Mapping[str, Any]]) -> str:

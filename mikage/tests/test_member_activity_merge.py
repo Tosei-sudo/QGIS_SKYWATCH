@@ -5,9 +5,10 @@ import pytest
 
 from mikage.core.obs.activities import joined_words
 from mikage.core.obs.activity_merge import ActivityShift, merged_later, plan_words
-from mikage.core.obs.class_ids import ClassIndex, ClassMark, MemberIds
+from mikage.core.obs.candidates import KindCandidate
+from mikage.core.obs.class_ids import ClassIndex, ClassMark, MemberIds, plan_sync
 from mikage.core.obs.class_merge import RecordReturn, rows_of, shifted, taxa_of
-from mikage.core.obs.former_names import FormerNames, NamePair, WordPair, pairs_of
+from mikage.core.obs.former_names import FormerNames, MemberPair, NamePair, ThingPair, WordPair, pairs_of
 from mikage.core.obs.member_merge import MemberShift, individuals_of, plan_members, plan_things
 from mikage.core.obs.taxonomy import Member, SpecField, Taxon, kind_of
 
@@ -140,3 +141,58 @@ def test_the_things_of_one_individual_are_one():
     assert found.twice == {"I3": ["あさひ丸", "アサヒ丸"]}
     # The kept one never recorded: the other's 対象物 stays.
     assert plan_things([m for m in marks if m.object_id == "t2"], shift()).things == {}
+
+
+MERGED = (MemberPair("m2", "m1", ("アサヒ丸",), BOX), ThingPair("t2", "t1"))
+
+
+def merged(keep_names: bool = True) -> list[Taxon]:
+    return taxa_of(shifted(rows_of(taxa()), plan_members(taxa(), ["m2"], "m1", keep_names=keep_names).items).rows)
+
+
+def ids(changes, of=None) -> MemberIds:
+    return MemberIds(of or merged(), kept={"m1", "m3", "m9"}, former=FormerNames(changes))
+
+
+def test_a_late_record_of_the_merged_one_is_the_kept_ones():
+    known = ids([MERGED])
+    late = ClassMark("1", BOX, "b", "アサヒ丸", "m2", object_id="t2")
+    assert known.settled(late) == {"member_id": "m1", "object_name": "あさひ丸", "kind": CARGO, "object_id": "t1"}
+    # A name of its own and another class said stay; a record of nobody's on its 対象物 goes with it.
+    assert known.settled(ClassMark("2", CARGO, "c", "不審船", "m2", object_id="t9")) == {"member_id": "m1"}
+    assert known.settled(ClassMark("3", BOX, "b", "コンテナ船", object_id="t2")) == {"object_id": "t1"}
+    # By the name alone (a form left open), as long as the kept one goes by it; one of another 大分類 or another individual is not it.
+    assert known.settled(ClassMark("4", BOX, object_name="ｱｻﾋ丸")) == {"member_id": "m1", "object_name": "あさひ丸", "kind": CARGO}
+    assert known.settled(ClassMark("5", "航空機", object_name="アサヒ丸")) == {} and known.settled(ClassMark("6", CARGO, "c", "ＡＢＣ丸", "m3")) == {}
+    assert ids([MERGED], merged(False)).settled(ClassMark("7", BOX, object_name="アサヒ丸")) == {}
+    assert ids([MERGED], merged(False)).settled(late)["object_name"] == "あさひ丸"
+    assert known.settled(ClassMark("8", CARGO, "c", "アサヒ丸", "m1", object_id="t5")) == {"object_name": "あさひ丸"}
+    assert known.find("アサヒ丸", BOX, "m2") == "m1" and known.candidate(KindCandidate(BOX, "b", "アサヒ丸", "m2")) == KindCandidate(CARGO, "", "あさひ丸", "m1")
+    # Registered again, or the merge taken back: itself.
+    assert MemberIds(taxa(), former=FormerNames([MERGED])).settled(ClassMark("9", BOX, "b", "アサヒ丸", "m2")) == {}
+    assert ids([]).settled(late) == {}
+
+
+def test_individuals_merged_one_after_another():
+    then = FormerNames([MERGED, (MemberPair("m1", "m3", ("あさひ丸", "アサヒ丸"), CARGO), ThingPair("t1", "t2"))])
+    assert (then.member_now("m2"), then.thing_now("t2"), then.thing_now("t1"), then.thing_now("t7")) == ("m3", "t2", "t2", "t7")
+    assert then.members_became(["m3"]) == ["m1", "m2"] and then.things_became(["t2"]) == ["t1"]
+    known = MemberIds([Taxon(["船舶", "貨物船"], id="c", members=["ＡＢＣ丸"], member_info={"ＡＢＣ丸": Member("ＡＢＣ丸", id="m3", specs={"別名": "あさひ丸、アサヒ丸"})})],
+                      kept={"m3"}, former=then)
+    assert known.settled(ClassMark("1", BOX, "b", "アサヒ丸", "m2", object_id="t2")) == {"member_id": "m3", "object_name": "ＡＢＣ丸", "kind": CARGO}
+    # A later merge finds the late ones of the merged ones before.
+    s = MemberShift(ClassIndex(taxa(), then), known, individuals_of(taxa())[0], [], {"t8": "t2"})
+    assert s.who(ClassMark("1", BOX, "b", "アサヒ丸", "m2")) == "" and s.query().objects == ("t8", "t1")
+
+
+def test_late_records_are_put_right_together():
+    plan = plan_sync([ClassMark("1", BOX, "b", "アサヒ丸", "m2", BOX, object_id="t2"), ClassMark("2", CARGO, "c", "あさひ丸", "m1", CARGO, object_id="t1")],
+                     merged(), kept_members=["m1", "m3", "m9"], former=FormerNames([MERGED]))
+    assert plan.records == {"1": {"kind": CARGO, "class_id": "c", "object_name": "あさひ丸", "member_id": "m1", "object_id": "t1"}}
+    assert plan.things == 1 and "統合した個体の名前と対象物をそろえる 1 件" in plan.summary()
+
+
+def test_individuals_as_kept():
+    kept = [p.to_json() for p in MERGED]
+    assert kept == [{"member": "m2", "to": "m1", "names": ["アサヒ丸"], "kind": BOX}, {"thing": "t2", "to": "t1"}]
+    assert pairs_of([*kept, {"member": "m2"}, {"thing": "", "to": "t1"}, {"member": "m5", "to": "m1", "names": None}, "x"]) == [*MERGED, MemberPair("m5", "m1")]
