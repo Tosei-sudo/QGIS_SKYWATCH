@@ -42,8 +42,8 @@ class KnowledgeFeed(PolledFeed):
         #: The ids of those not looked at before the last answer (bold).
         self.new: frozenset = frozenset()
         self._answered = False
-        self.go_button = self.button(self.tr("開く"), self.tr("選んだ行の記事をブラウザの「ナレッジ」で開く（ダブルクリックでも）"),
-                                     lambda: self.go(self.table.currentRow()))
+        self.go_button = self.button(self.tr("開く"), self.tr("選んだ行（なければいちばん上）の記事をブラウザの「ナレッジ」で開く。ダブルクリックでも"),
+                                     lambda: self.go(self.row_meant()))
 
     # ---- reading -------------------------------------------------------------------------------------------------
 

@@ -127,6 +127,10 @@ def test_what_waits_for_approval_is_told_until_it_is_done(start, config):
     looked(feed, 1)
     feed.table.cellDoubleClicked.emit(0, 0)
     assert opened == ["knowledge/KN-RULERULE"] * 2
+    # 「開く」 with no row chosen: the top one.
+    feed.table.setCurrentCell(-1, -1)
+    feed.go_button.click()
+    assert opened == ["knowledge/KN-RULERULE"] * 3
     # Approved in the page (dash_inputs_web's REREAD): gone.
     as_other(config, "tanaka", lambda desk: desk.decide({"id": desk.list()["waiting"][0]["id"], "action": "approve"}), manager=True)
     dash_inputs_web.REREAD["knowledge"](p.ports, "knowledge", [])
