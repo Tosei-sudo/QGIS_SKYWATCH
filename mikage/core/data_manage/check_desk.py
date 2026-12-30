@@ -6,7 +6,7 @@ What was found stays in this window until it is looked over again; nothing of it
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Sequence
 
 from .. import errors
@@ -19,7 +19,7 @@ from .checks import GROUPS, Check, Data, Found, Target, Values, checks_of, chose
 from .job import Stopped, Work
 from .records import Managed
 from .references import Reference
-from .registry import ALIGN, CLASSES, CLEAR, NUMBER, POINT, REMOVE, Place, Registry, registry_of
+from .registry import ALIGN, CLASSES, CLEAR, MEMBERS, NUMBER, POINT, REMOVE, Place, Registry, registry_of
 
 #: The lines sent at a time, the rows offered to choose from, the lines chosen one by one at most.
 LINES, OFFERED, CHOSEN = 100, 50, 200
@@ -43,7 +43,7 @@ class Result:
 
 
 class CheckRun:
-    """The tables looked over once, by a thread of this QGIS."""
+    """The tables looked over by a thread of this QGIS: all once, then those a fix bears on again (`again`)."""
 
     def __init__(self, client: EsriClient, config: Any, managed: Managed, now: Callable[[], int]):
         self.client, self.config, self.managed, self.now = client, config, managed, now
@@ -52,7 +52,10 @@ class CheckRun:
         self.results: dict[str, Result] = {}
         self.at, self.ended, self.step, self.problem = now(), 0, "", ""
         self._stop = threading.Event()
-        self.thread = threading.Thread(target=self._run, name="MIKAGE data check", daemon=True)
+        self.thread = self._thread(self.checks)
+
+    def _thread(self, checks: Sequence[Check]) -> threading.Thread:
+        return threading.Thread(target=self._run, args=(checks,), name="MIKAGE data check", daemon=True)
 
     @property
     def alive(self) -> bool:
@@ -61,19 +64,34 @@ class CheckRun:
     def stop(self) -> None:
         self._stop.set()
 
-    def _run(self) -> None:
+    def _run(self, checks: Sequence[Check]) -> None:
         try:
             with as_written():
-                self.look()
-            self.ended = self.now()
+                self.look(checks)
+            self.ended = self.ended or self.now()
         except Stopped:
             self.problem = "QGIS の終了で中断"
         except Exception as error:  # noqa: BLE001 (told on the page)
             self.problem = errors.detailed(error)
 
-    def look(self) -> None:
+    def again(self, place: Place) -> None:
+        """
+        After a fix (or its undo): what was found of its table, and of the rows that point at it, looked for again. A row written is no more what
+        the other checks of the table found (its class has an ID now): they would leave it as one changed by someone.
+        """
+        if self.alive or not self.ended:
+            return
+        to = {place.key, f"link:{place.source.url}", *(t for t, places in self.registry.directories.items() if place.key in places)}
+        to |= {"taxonomy": {CLASSES}, "individuals": {MEMBERS}}.get(place.key, set())
+        checks = [c for c in self.checks if c.place == place.key or c.to in to]
+        for check in checks:
+            self.results.pop(check.key, None)
+        self.thread = self._thread(checks)
+        self.thread.start()
+
+    def look(self, checks: Sequence[Check]) -> None:
         data = Data(self.client, self.registry, self.managed, self.config)
-        for check in self.checks:
+        for check in checks:
             if self._stop.is_set():
                 raise Stopped()
             self.step = f"{check.table}: {check.label}"
@@ -103,13 +121,12 @@ class CheckRun:
     def value(self) -> dict[str, Any]:
         groups = []
         for key, label, note in GROUPS:
-            checks = [self._value(c) for c in self.checks if c.group == key and c.key in self.results]
+            checks = [self._value(c, r) for c in self.checks if c.group == key and (r := self.results.get(c.key)) is not None]
             groups.append({"id": key, "label": label, "note": note, "checks": checks})
         return {"running": self.alive, "done": len(self.results), "total": len(self.checks), "step": self.step if self.alive else "", "at": self.at,
                 "endedAt": self.ended or None, "problem": "" if self.alive else self.problem, "groups": groups}
 
-    def _value(self, check: Check) -> dict[str, Any]:
-        r = self.results[check.key]
+    def _value(self, check: Check, r: Result) -> dict[str, Any]:
         return {"key": check.key, "table": check.table, "label": check.label, "note": check.note, "lines": len(r.found), "rows": sum(len(f.rows) or 1 for f in r.found),
                 "why": r.why, "locked": r.locked, "fixes": [{"how": h, "label": SAID[h], "pick": self._pick(check, h), "undo": h != NUMBER} for h in r.fixes]}
 
@@ -120,21 +137,10 @@ class CheckRun:
 
     def check(self, key: str) -> tuple[Check, Result]:
         check = next((c for c in self.checks if c.key == key), None)
-        if check is None or key not in self.results:
-            raise CheckError("その点検の結果なし（もう一度点検）")
-        return check, self.results[key]
-
-    def fixed(self, key: str, ids: Sequence[str], left: Sequence[str]) -> None:
-        """Lines were put right: taken off what was found, but the rows that could not be."""
-        result, stay = self.results[key], {int(i) for i in left}
-        found = []
-        for f in result.found:
-            if f.id in ids:
-                f = replace(f, rows={o: v for o, v in f.rows.items() if o in stay}, to={o: v for o, v in f.to.items() if o in stay})
-                if not f.rows:
-                    continue
-            found.append(f)
-        result.found = found
+        result = self.results.get(key)
+        if check is None or result is None:
+            raise CheckError("点検中（終わってから）" if check is not None and self.alive else "その点検の結果なし（もう一度点検）")
+        return check, result
 
 
 def _target(target: Target) -> dict[str, str]:
@@ -163,7 +169,9 @@ class CheckDesk:
         return {"check": run.value() if run is not None else None}
 
     def check_start(self, ask: Mapping[str, Any]) -> dict[str, Any]:
-        run: Optional[CheckRun] = self.kept.get("check")
+        run, job = self.kept.get("check"), self.kept.get("job")
+        if job is not None and job.alive:
+            raise CheckError("変更の実行中（終わってから点検）")
         if run is None or not run.alive:
             run = self.kept["check"] = CheckRun(self.client, self.config, self.managed, self.now)
             run.thread.start()
@@ -213,14 +221,16 @@ class CheckDesk:
             "after": f"「{target.name or target.id}」に付け替え" if target else SAID[how], "names": [],
             "detail": {"fix": {"how": how, "place": check.place}, "said": {"fix": asked}}, "reason": reason, "rows": 0, "total": len(plan),
             "by": self.user, "at": self.now(), "beat": self.now()})
-        # (A line of which nothing can be written stays as it was found.)
-        ids, place = [f.id for f in lines if not plan.keys().isdisjoint(f.rows)], run.registry.places[check.place]
+        return self._fixing(change, run.registry.places[check.place], lambda work, place: fix.write(work, place, plan))
 
-        def do(work: Work) -> None:
-            fix.write(work, place, plan)
-            run.fixed(check.key, ids, [x["id"] for x in work.detail["left"]])
+    def _fixing(self, change: dict[str, Any], place: Place, do: Callable[[Work, Place], None], action: str = "data-fix") -> dict[str, Any]:
+        def then(work: Work) -> None:
+            do(work, place)
+            run: Optional[CheckRun] = self.kept.get("check")
+            if run is not None:
+                run.again(place)
 
-        return self._begun(change, do, "data-fix")
+        return self._begun(change, then, action)
 
     @staticmethod
     def _fix_lines(result: Result, asked: Any) -> list[Found]:
@@ -277,19 +287,19 @@ class CheckDesk:
         """A fix (or its undo) left half way gone on with."""
         place = self._fixed_place(change)
         if change["state"] == CHANGE_UNDOING:
-            return self._begun(change, lambda work: fix.undo(work, place), "data-fix-undo")
+            return self._fixing(change, place, fix.undo, "data-fix-undo")
         if not change["detail"].get("prepared"):
             # (Broken off before the first row was written: what was to be done is not all kept, so it is ended here.)
             ended = {"state": CHANGE_UNDONE, "undoneBy": self.user, "undoneAt": self.now(), "total": 0}
             self.managed.changes.update(change["oid"], ended)
             return {"change": self._value({**change, **ended}, None)}
-        return self._begun(change, lambda work: fix.write(work, place), "data-fix")
+        return self._fixing(change, place, fix.write)
 
     def fix_back(self, change: dict[str, Any]) -> dict[str, Any]:
         place = self._fixed_place(change)
         change["state"] = CHANGE_UNDOING
         self.managed.changes.update(change["oid"], {"state": CHANGE_UNDOING, "beat": self.now()})
-        return self._begun(change, lambda work: fix.undo(work, place), "data-fix-undo")
+        return self._fixing(change, place, fix.undo, "data-fix-undo")
 
 
 def _fits(run: CheckRun, check: Check, plan: Mapping[int, tuple[Values, Optional[Values]]]) -> None:
