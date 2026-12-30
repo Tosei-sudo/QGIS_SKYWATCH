@@ -145,11 +145,12 @@ def day_lines(folder: str, since: float, until: float) -> Iterator[dict[str, Any
 
 
 def read_mute(folder: str, now: int) -> Optional[dict[str, Any]]:
-    """「知らせを止める」 that holds now (`id`, `from`, `until`, `by`); None when none does."""
+    """「知らせを止める」 that holds now (`id`, `from`, `set`: when it was last pressed, `until`, `by`, `title`); None when none does."""
     mute = read_json(os.path.join(folder, MUTE))
     if mute is None or not isinstance(mute.get("from"), (int, float)) or not isinstance(mute.get("until"), (int, float)):
         return None
-    return mute if mute["from"] <= now + MINUTE and now < min(mute["until"], mute["from"] + LONGEST_MUTE) else None
+    pressed = mute["set"] if isinstance(mute.get("set"), (int, float)) else mute["from"]
+    return mute if mute["from"] <= now + MINUTE and now < min(mute["until"], pressed + LONGEST_MUTE) else None
 
 
 __all__ = ["DAYS", "INCIDENTS", "MUTE", "OTHER", "STATUS", "State", "Store", "day_files", "day_lines", "day_name", "read_mute", "read_state"]
