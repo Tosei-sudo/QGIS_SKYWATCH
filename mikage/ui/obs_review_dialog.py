@@ -211,6 +211,8 @@ class ReviewDialog(QDialog):
     def _show_records(self, records: list) -> None:
         r = self.chosen
         self.rows = records
+        # (The articles cited are looked for once, below, not with each cell put in.)
+        self.records.blockSignals(True)
         self.records.setRowCount(0)
         for o in records:
             i = self.records.rowCount()
@@ -222,6 +224,7 @@ class ReviewDialog(QDialog):
                 if c != FINDING_COLUMN:
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.records.setItem(i, c, item)
+        self.records.blockSignals(False)
         self.detail.setText(self._detail(r))
         self._render_cited()
 
