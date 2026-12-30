@@ -35,9 +35,9 @@ def _routed(work: Callable[[Ask, KnowledgeDesk, dict], Any], body: bool, told: b
     """`told`: QGIS reads ナレッジ again when it wrote (not for what one is writing still: a draft goes every few seconds)."""
     def route(ask: Ask, given: Any) -> Any:
         desk = desk_of(ask)
-        # (A query's values come as lists: one each, but the 種別 of a record with 候補の種別.)
+        # (A query's values come as lists: one each, but the 種別 of a record with 候補の種別 and the links whose 諸元 are asked.)
         value = (given if isinstance(given, dict) else {}) if body else {
-            k: v if k == "kind" else v[0] if isinstance(v, (list, tuple)) and v else v for k, v in ask.query.items()}
+            k: v if k in ("kind", "links") else v[0] if isinstance(v, (list, tuple)) and v else v for k, v in ask.query.items()}
         try:
             return work(ask, desk, value)
         except (KnowledgeError, EsriError) as error:
@@ -132,7 +132,7 @@ def example(ask: Ask, desk: KnowledgeDesk, value: Mapping[str, Any]) -> dict[str
     return desk.example({**_of_record(ask, value), "article": value.get("article"), "id": value.get("id"), "caption": value.get("caption")})
 
 
-READS = ("home", "list", "article", "revision", "figure", "uncovered", "notices")
+READS = ("home", "list", "article", "specs", "revision", "figure", "uncovered", "notices")
 WRITES = ("discard", "withdraw", "save", "decide", "checked", "archive")
 QUIET = ("draft", "figure_add")
 ROUTES = {

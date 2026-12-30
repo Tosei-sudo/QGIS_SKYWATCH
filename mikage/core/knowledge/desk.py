@@ -72,6 +72,11 @@ def _id(value: Any) -> str:
     return text if 0 < len(text) <= 64 and all(c.isalnum() or c in "-_" for c in text) else ""
 
 
+def _specs(classes: Classes, links: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The 諸元 of what the links are about, those that have any."""
+    return [{"id": x["id"], "name": x["name"], "specs": specs} for x in links if (specs := classes.specs(x))]
+
+
 def is_rule(kind: str) -> bool:
     """Whether a 種類 is one a 管理人 approves."""
     return kind in KINDS and KINDS[kind].rule
@@ -275,9 +280,15 @@ class KnowledgeDesk:
             "mine": self._revision(bodies.get(mine["id"], mine)) if mine is not None else None,
             "waiting": [self._revision(bodies.get(r["id"], r)) for r in waiting],
             "figures": [figure_value(r) for r in self.tables.rows("figures", self.tables.equals("figures", "article", i))],
-            "specs": [{"id": x["id"], "name": x["name"], "specs": specs} for x in links if (specs := classes.specs(x))],
+            "specs": _specs(classes, links),
             "can": self._can(row) if row is not None else {"publish": False, "decide": self.manager, "archive": False, "manager": False, "check": False},
         }
+
+    def specs(self, ask: Mapping[str, Any]) -> dict[str, Any]:
+        """{links: [「CLASS:<分類 ID>」 or 「MEMBER:<個体の ID>」]}: today's 諸元 of what one is about to link: {specs} as `article` has them."""
+        value, classes = ask.get("links"), self.classes()
+        given = links_of([dict(zip(("kind", "id"), text_of(x).split(":", 1))) for x in (value if isinstance(value, (list, tuple)) else [value]) if x])
+        return {"specs": _specs(classes, [classes.link(x) for x in given[:LINKS_MAX]])}
 
     def revision(self, ask: Mapping[str, Any]) -> dict[str, Any]:
         """{id} or {article, revision}: a version with its text."""

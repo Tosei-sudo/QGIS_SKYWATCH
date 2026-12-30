@@ -87,6 +87,7 @@ Markdown の一部だけを使う。ページと QGIS は同じ決まりで読�
 | `home` | | `user`・`manager`（担当「管理者」か）・`now`・`note`・`people: [{user, name}]`・`kinds: [{id, name, about, approval, reviewMonths, template}]`・`reviewMonths`（選べる間隔）・`classes: [{id, path, aliases, members: [{id, name, aliases}]}]`・`levels`（機密区分を持つか）・`attachments`（写真が使えるか）・`fileMax`・`records`（観測記録があるか） |
 | `list` | | `now`・`articles: [Article]`（しまった記事も、本文つき。検索はページがする）・`mine: [Revision]`（自分の下書き・承認待ち・差し戻し）・`waiting: [Revision]`（自分が承認する版）。`mine` と `waiting` に本文はない |
 | `article` | `id` | `article: Article`（公開前は `null`）・`revisions: [Revision]`（公開した版、新しい順、本文なし）・`mine: Revision`（本文つき。なければ `null`）・`waiting: [Revision]`（本文つき）・`figures: [Figure]`・`specs: [{id, name, specs: [{name, text}]}]`（つながる分類・個体の今の諸元）・`can: {publish, decide, archive, manager, check}` |
+| `specs` | `links`（`CLASS:<分類の ID>` か `MEMBER:<個体の ID>`。いくつでも） | `specs`（`article` のものと同じ形。保存する前の記事に今の諸元を出すため） |
 | `revision` | `id`、または `article` と `revision` | `Revision`（本文つき） |
 | `figure` | `id` | `name`・`type`・`data`（base64） |
 | `for` | `kind`（候補の種別のときは複数）・`member` | `articles: [Article と why・about]`（近い順） |

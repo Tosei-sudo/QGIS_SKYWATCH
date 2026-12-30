@@ -213,6 +213,9 @@ def test_the_nearest_article_comes_first_and_the_one_comparing_the_candidates_be
     assert (found[0]["id"], found[0]["why"], found[0]["about"]) == ("KN-ABCDEFGH", "MEMBER", "△△")
     specs = world.desk().article({"id": "KN-ABCDEFGH"})["specs"]
     assert {"name": "拠点", "text": "横須賀"} in specs[0]["specs"]
+    # The same for what an article not saved yet is about to be linked to.
+    asked = Inputs(world.env).handle("GET", "/knowledge/specs", {"links": [f"MEMBER:{member['id']}", "CLASS:なし", "何か"]}, None)
+    assert asked == (200, {"specs": specs}) and world.desk().specs({}) == {"specs": []}
 
 
 def test_the_classes_recorded_without_an_article_are_listed(world):
