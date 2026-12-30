@@ -380,6 +380,33 @@ class NoticesPort(Protocol):
         """The dock in front on its tab ナレッジ."""
 
 
+class KnowledgePort(Protocol):
+    """ナレッジ (ui/knowledge_screens.KnowledgeScreens): its articles at hand, their window beside a dock, 「実例に追加」."""
+
+    #: Whether the settings file has it; the articles kept (qgis_io/knowledge_shelf.KnowledgeShelf: fitting・rules・article・want・changed).
+    usable: bool
+    shelf: Any
+
+    def open_class(self, title: str, kinds: Sequence[str], member: str = "", both: str = "", choice: Optional[tuple] = None, article: str = "",
+                   beside: Any = None) -> None:
+        """The articles for a class (or for several, one that compares them on top); `choice`: of the record form's."""
+
+    def follow(self, title: str, kinds: Sequence[str], member: str, both: str, choice: tuple) -> None:
+        """The record form has another class now: the window opened from it goes with it."""
+
+    def form_closed(self) -> None: ...
+
+    def open_rules(self, kind: str = "", beside: Any = None) -> None:
+        """The 分類のルール for a class (all of them without one)."""
+
+    def open_article(self, article: str, beside: Any = None) -> None: ...
+
+    def close_window(self) -> None: ...
+
+    def add_example(self, o: Any, image: Callable[[], Any], open_image: Callable[[Callable[[], Any]], Any], said: Callable[[str], Any]) -> Any:
+        """「実例としてナレッジに追加」 of a record: its window."""
+
+
 def _none():
     return None
 
@@ -436,6 +463,7 @@ class Ports:
         self.buildings: Callable[[], Optional[BuildingsPort]] = _none
         self.organizations: Callable[[], Optional[OrganizationsPort]] = _none
         self.notices: Callable[[], Optional[NoticesPort]] = _none
+        self.knowledge: Callable[[], Optional[KnowledgePort]] = _none
         self.satellites: Callable[[], Optional[SatellitesPort]] = _none
         #: 撮像計画ファイル出力 (the dashboards' 入力 part wrote the day's files).
         self.plan_files: Callable[[], Optional[PlanFilesPort]] = _none
