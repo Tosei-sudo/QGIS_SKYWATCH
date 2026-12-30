@@ -118,15 +118,20 @@ class Letter:
 
 def message_of(settings: MailSettings, letter: Letter):
     """The mail as it is sent: no out-of-office answer comes back for it."""
+    from email import message_from_bytes
     from email.message import EmailMessage
-    from email.policy import SMTP
+    from email.policy import SMTP, default
     from email.utils import formataddr, formatdate, make_msgid
 
     m = EmailMessage(policy=SMTP)
     m["From"] = formataddr((SENDER, settings.sender))
     m["To"] = ", ".join(letter.to)
     # (One line: a line break in a 題名 would be another header.)
-    m["Subject"] = " ".join(letter.subject.split())
+    subject = " ".join(letter.subject.split())
+    m["Subject"] = subject
+    if message_from_bytes(m.as_bytes(), policy=default)["Subject"] != subject:
+        # Python loses a space where it folds a long Japanese subject: a no-break one stays.
+        m.replace_header("Subject", subject.replace(" ", "\u00a0"))
     m["Date"] = formatdate(localtime=True)
     m["Message-ID"] = make_msgid(domain=settings.sender.rpartition("@")[2])
     m["Auto-Submitted"] = "auto-generated"

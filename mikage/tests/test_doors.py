@@ -13,7 +13,7 @@ import pytest
 
 from mikage.core.door import door_names, type_checking_imports
 
-DOORS = ["ai", "catalog", "enhance", "obs", "plan", "request"]
+DOORS = ["ai", "catalog", "enhance", "obs", "plan", "request", "uptime"]
 
 
 def _source(door) -> str:

@@ -76,6 +76,7 @@ from .tickets.tables import TicketKeys
 from .time_zone import TimeZoneKeys
 from .training.api import unused_services
 from .training.keys import TrainingKeys
+from .uptime.keys import UptimeKeys, uptime_problems
 from .users import UserKeys
 
 
@@ -94,7 +95,7 @@ class PluginConfig(
     ImageDoneKeys, HandoverKeys, EventKeys, ReferenceKeys, BuildingKeys, OrganizationKeys, SightKeys, InterestKeys, NamedAreaKeys,
     RoleKeys, ConfigItemKeys, UserKeys, OfflineKeys, ScreenKeys, BrowserKeys, ReceiverKeys, TrainingKeys, AnalysisCacheKeys,
     DashboardKeys, DashboardCommentKeys, DashboardRevisionKeys, DashboardEditingKeys, TicketKeys, NoticeKeys, KnowledgeKeys,
-    DashboardMetricKeys, AnalysisPageKeys, AnalysisTableKeys,
+    DashboardMetricKeys, AnalysisPageKeys, AnalysisTableKeys, UptimeKeys,
 ):
     """
     The settings as read: each feature's keys (core/setting.py), at their defaults while the file does not say. The
@@ -159,6 +160,8 @@ def _looked_over(config: PluginConfig, file: dict) -> Iterator[str]:
     yield from role_group_problems(config.role_groups, config.sign_in)
     # 設定ファイルのポータル配布: on a portal that is known.
     yield from config_item_problems(config.config_item, config.sign_in)
+    # 稼働の確認: the limits of catalogs there are.
+    yield from uptime_problems(config.uptime, config.image_catalogs)
     if config.training.services:
         # 練習用のサービス: each one some URL of this file is under (core/training/assemble.py).
         yield from unused_services(file, config.training.services)

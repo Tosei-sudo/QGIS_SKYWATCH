@@ -465,3 +465,11 @@ def test_the_tool_mails_and_tries_the_mail(mailed, tmp_path):
     before = len(rows(mailed))
     mailed.desk("suzuki").comment({"ticket": mailed.make(mailed.project(), "owner")["id"], "body": "見ます"})
     assert ticket_job.main(base) == 0 and not mailed.exchange.mails and len(rows(mailed)) == before
+
+
+def test_a_long_subject_keeps_its_spaces():
+    """Python drops a space where it folds an encoded subject."""
+    settings = MailSettings("mail", FROM)
+    for said in ("[MIKAGE] 稼働状況 12/30（水）: 停止 1・注意 1", "[MIKAGE] 停止"):
+        back = message_from_bytes(message_of(settings, Letter(("a@example.local",), said, "x")).as_bytes(), policy=policy.default)["Subject"]
+        assert back.replace("\u00a0", " ") == said

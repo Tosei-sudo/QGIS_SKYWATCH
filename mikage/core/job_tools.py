@@ -27,7 +27,7 @@ from dataclasses import replace
 from typing import Any, Callable, Optional, Sequence
 from urllib.parse import urljoin
 
-from . import audit, sign_in, windows_auth
+from . import audit, job_runs, sign_in, windows_auth
 from .esri import EsriClient, EsriError, UnreachableError, form_body
 from .sign_in import PortalTokens
 
@@ -524,25 +524,27 @@ def add_common_options(p: argparse.ArgumentParser, tool: str, time_limit: float,
 
 
 def signed_client(config: Any, signed: Optional[tuple[str, str]], context: Optional[ssl.SSLContext],
-                  transport: Callable[..., bytes], log: logging.Logger) -> EsriClient:
+                  transport: Callable[..., bytes], log: logging.Logger, timeout: float = READ_TIMEOUT) -> EsriClient:
     """
     An EsriClient whose requests are signed in as the settings file's
     `signIn` says, else with a token for a user name and password (`signed`:
-    credentials' of --user / --credential; `transport`: url_transport's).
+    credentials' of --user / --credential; `transport`: url_transport's;
+    `timeout`: of the portal's own requests, with the Windows logon).
     """
-    for note in set_sign_in(config, context):
+    for note in set_sign_in(config, context, timeout):
         log.info(f"注意: {note}")
     password = SignIn(transport, *signed) if signed else None
-    return EsriClient(signed_transport(transport, password, context), renew=renewing(password))
+    return EsriClient(signed_transport(transport, password, context, timeout), renew=renewing(password))
 
 
 def run_main(args: argparse.Namespace, tool: str, prefix: str, lock_name: str, busy: str,
-             work: Callable[[argparse.Namespace, str], int]) -> int:
+             work: Callable[[argparse.Namespace, str], int], counted: bool = True) -> int:
     """
     A tool's run: its log started in its folder, one run at a time (`busy`
     is said when another holds the lock: exit 0), `work(args, folder)`'s exit
     code; 2 for the options or settings (UsageError), 1 for an error not
-    looked for (said in the log with where it happened).
+    looked for (said in the log with where it happened). `counted`: kept as
+    the tool's 最後の実行 (core/job_runs.py; not a trial made by hand).
     """
     if args.time_limit <= 0 or args.keep_days < 1:
         print("--time-limit は 0 より大きく、--keep-days は 1 以上で指定", file=sys.stderr)
@@ -559,15 +561,22 @@ def run_main(args: argparse.Namespace, tool: str, prefix: str, lock_name: str, b
         if not lock.acquire():
             log.info(busy)
             return 0
+        record = job_runs.RunRecord(tool, folder, bool(args.folder), log, args.time_limit,
+                                    f"{prefix}{time.strftime('%Y%m%d')}.log") if counted else None
+        code = 1
         try:
-            return work(args, folder)
+            if record is not None:
+                record.start()
+            code = work(args, folder)
         except UsageError as error:
             log.info(f"失敗: {error}")
-            return 2
+            code = 2
         except Exception as error:  # noqa: BLE001 (said in the log, with where it happened)
             log.exception(f"失敗: 思わぬエラー（{type(error).__name__}: {audit.mask(str(error))}）")
-            return 1
         finally:
+            if record is not None:
+                record.finish(code)
             lock.release()
+        return code
     finally:
         stop_log(handlers, tool)

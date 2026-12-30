@@ -41,6 +41,7 @@ def plugin_constants() -> dict:
     from mikage.core.knowledge import tables as knowledge_tables
     from mikage.core.tickets import tables as ticket_tables
     from mikage.core.training import assemble as training_assemble, exercises as training_exercises, settings as training_settings
+    from mikage.core.uptime.keys import JOBS
 
     return {
         "keys": list(config.KEYS),
@@ -189,6 +190,7 @@ def plugin_constants() -> dict:
         "scoringItems": [[k, v] for k, v in training_exercises.ITEM_NAMES.items()],
         "buildingStates": list(buildings.STATES),
         "noticeKinds": [[k, name] for k, name in notice_mail.KINDS.items()],
+        "uptimeJobs": dict(JOBS),
         "selfChecks": [[c, self_check.CHECK_LABELS[c]] for c in self_check.CHECKS],
         "assignmentModes": list(assignments.MODES),
         "areaUses": list(named_areas.AREA_USES),

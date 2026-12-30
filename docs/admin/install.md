@@ -79,7 +79,7 @@ python3 scripts/build_zip.py --training-only
 python3 scripts/build_zip.py --training-only --win64 --config /path/to/config.json
 ```
 
-- `dist/mikage_training-<版>[-win64].zip` を作る。zip の中のフォルダ（QGIS のプラグイン ID）は `mikage_training`、名前は「MIKAGE 練習版」、アイコンは MIKAGE のものに橙色の「練」の印。目印のファイル `mikage_training/training.only` があると練習版として動く（`mikage/core/edition.py`）。本番の仕事の `scheduled_follow.py`（定期照合）・`scheduled_tickets.py`（チケットの定期処理）・`import_observations.py`（観測記録の取り込み）は入れない
+- `dist/mikage_training-<版>[-win64].zip` を作る。zip の中のフォルダ（QGIS のプラグイン ID）は `mikage_training`、名前は「MIKAGE 練習版」、アイコンは MIKAGE のものに橙色の「練」の印。目印のファイル `mikage_training/training.only` があると練習版として動く（`mikage/core/edition.py`）。本番の仕事の `scheduled_follow.py`（定期照合）・`scheduled_tickets.py`（チケットの定期処理）・`scheduled_watch.py`（稼働の確認）・`import_observations.py`（観測記録の取り込み）は入れない
 - 動き: QGIS を起動すると確認なしで練習モードに入り（初回だけ練習用の画像を作る）、終えられない（「練習モードを開始」「練習モードを終了」・帯の「練習モードを終了」なし）。練習モードに入る前も、ドックに本番の設定ファイルを渡さない。開いているプロジェクトはそのまま（新しいプロジェクトにしない）。監査ログは書かない。「判読の練習の問題を作成…」「判読の練習の成績…」は出さない（指導者は本番の MIKAGE で使う）。「設定…」は練習モードと同じく使えない（「最初の設定」の「設定ファイルの指定・接続の認証…」も出さない）
 - 設定ファイル: 同梱しなければ内蔵の見本（横須賀）だけで練習し、ネットワークには出ない。同梱すれば、練習モードが本番の設定ファイルから読むもの（`training` の設定、`training.fromProduction` の台帳、`mode` が `training`・`both` の画像カタログ、`training.exercises` の組織の問題と成績の書き込み）だけを使い、ほかの表（本番の依頼・記録・カタログなど）は読まない。同梱の設定ファイルに `training.services`（[本番の設定から組み立てる](../features/screen.md#練習モードtraining)）があれば、MIKAGE の練習モードと同じく同梱の設定ファイルから練習用の設定を組み立てて、組織の練習用サービスで練習する（置き換えなかったサービスは読むだけ）。各自が「設定…」で指定した設定ファイルは読まない（同梱のものだけ）。そのため `--lock-config` は付けない（付けると zip を作らない）。本番の表を読むのにサインインが要る場合は、設定ファイルの `token` を使う（各自の QGIS の認証設定は「設定…」で選ぶため、練習版では選べない）
 - 個人設定（`QgsSettings`）は `mikage_training/…`、プロファイルの中のフォルダは `mikage_training/`（練習データは `mikage_training/training`）で、MIKAGE の `mikage/…` とは混ざらない。担当は練習版の中で選んだものがそのまま残る（MIKAGE の練習モードのように終えると戻す、ということはない）
@@ -149,7 +149,7 @@ QGIS の設定（`QgsSettings`）の `app/plugin_repositories/<名前>/url` に�
 | 設定ファイルのパス・URL、記録者、サービスごとの認証設定 | `QgsSettings`（`mikage/…`） |
 | 同梱の設定ファイル（指定がないときに読む） | プラグインのフォルダの `config.json`（または `config.jsonc`） |
 | 同梱の設定ファイルへの固定（`--lock-config`） | プラグインのフォルダの `config.lock` |
-| ポータルから配った設定ファイルの控え（[`configItem`](config-file.md#設定ファイルの配布configitem)） | ユーザープロファイルの `mikage/portal_config/`（定期照合・チケットの定期処理・観測記録の取り込みは、それぞれのフォルダの `portal_config/`） |
+| ポータルから配った設定ファイルの控え（[`configItem`](config-file.md#設定ファイルの配布configitem)） | ユーザープロファイルの `mikage/portal_config/`（定期照合・チケットの定期処理・稼働の確認・観測記録の取り込みは、それぞれのフォルダの `portal_config/`） |
 | 観測記録・不可範囲・分類体系・写真・通知（ローカル） | ユーザープロファイルの `mikage/observations.gpkg` |
 | 新着画像（ブラウザ）の保存した条件・最後の条件（判読済みは ArcGIS の `TBL_IMAGE_DONE`） | ユーザープロファイルの `mikage/feed.sqlite` |
 | 統合データ分析（ブラウザ）で実行した SQL・SPARQL の履歴（結果の行は入らない） | ユーザープロファイルの `mikage/query_history.sqlite` |
@@ -158,6 +158,8 @@ QGIS の設定（`QgsSettings`）の `app/plugin_repositories/<名前>/url` に�
 | 入力の初期値（前回の入力） | `QgsSettings`（`mikage/last_inputs/…`） |
 | 定期照合（`scheduled_follow.py`）のログ・ロック・監査ログの控え | `%LOCALAPPDATA%\MIKAGE\scheduled_follow`（`--folder` で変更） |
 | チケットの定期処理（[`scheduled_tickets.py`](../features/tickets.md#定期処理タスクスケジューラ)）のログ・ロック・監査ログの控え | `%LOCALAPPDATA%\MIKAGE\scheduled_tickets`（`--folder` で変更） |
+| 稼働の確認（[`scheduled_watch.py`](../features/uptime.md)）のログ・ロック・結果の控え（`state/`）・前に読んだ設定ファイル（`settings.json`） | `%LOCALAPPDATA%\MIKAGE\scheduled_watch`（`--folder` で変更） |
+| 稼働の確認の結果と、上の外部ツールの最後の実行（`runs/`） | 設定ファイルの `uptime.folder` の共有フォルダ（各 PC のそれぞれのフォルダにも `last_run.json`） |
 | 観測記録の取り込み（`import_observations.py`、[外部判読](../observation-import/README.md)）のログ・ロック・監査ログの控え | `%LOCALAPPDATA%\MIKAGE\import_observations`（`--folder` で変更） |
 | 送信待ち（オフライン作業の変更・保存できなかった観測記録）とサーバーの控え | ユーザープロファイルの `mikage/offline_work.sqlite` |
 | 地名・国のポリゴンの控え（通報・書き出し・式の関数で使った場所の分） | ユーザープロファイルの `mikage/place_cache.sqlite` |
