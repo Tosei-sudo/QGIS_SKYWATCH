@@ -49,13 +49,16 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         Moment, poll_log, USE_BOTH, USE_INTEREST, USE_PLACE,
     )
     from .areas import area_label, covering_areas
-    from .class_ids import ClassIndex, ClassMark, MarkQuery, plain_kind
+    from .activity_merge import ActivityShift, merged_later, plan_words
+    from .class_ids import ClassIndex, ClassMark, MarkQuery, MemberIds, plain_kind
     from .class_merge import BOTH, MergePlan, RecordReturn, RecordShift, plan_merge, rows_of, shifted, taxa_of, without
     from .data_changes import (
-        CLASS_MERGE, CLASS_RENAME, DONE as CHANGE_DONE, DataChanges, RUNNING as CHANGE_RUNNING, UNDOING as CHANGE_UNDOING, UNDONE as CHANGE_UNDONE,
+        ACTIVITY_MERGE, CLASS_MERGE, CLASS_RENAME, MEMBER_MERGE, DONE as CHANGE_DONE, DataChanges, RUNNING as CHANGE_RUNNING, UNDOING as CHANGE_UNDOING, UNDONE as CHANGE_UNDONE,
         VALUES_MAX, former_or_none,
     )
-    from .former_names import FormerNames, NamePair, NO_NAMES, renamed as renamed_kind
+    from .former_names import FormerNames, NamePair, NO_NAMES, WordPair, renamed as renamed_kind
+    from .member_merge import Individual, MemberShift, individuals_of, plan_members, plan_things
+    from .shift import Shift
     from .assignments import Assignment, progress_of, progress_text, same_person, STATUSES, update, with_status, work_text
     from .book import FormValues, joined_image, NO_BUILDING, ObservedImage
     from .candidates import (
@@ -64,7 +67,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         names_text as candidate_names, open_candidates, same_root as same_candidate_root, settled_by, toggled as toggled_candidates,
     )
     from .csv import csv_file_name, local_time, observations_csv
-    from .activities import ActivityRow, activity_entries, activity_text
+    from .activities import ActivityRow, activity_entries, activity_names, activity_text
     from .drafts import KIND, OutboxDrafts
     from .export import (
         BASES, ExportContext, ExportFilter, ExportSettings, FENCE_SOURCES, items_of, PLACE_SOURCES, render, select_records,
@@ -137,7 +140,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from . import lineup
     from .unclassed import UnclassedThing
     from .thing_title import OWN_NAMES, ClassNames
-    from .same_thing import Across as ThingAcross, Identified, SAID, SPLIT, WHOLE, root_of as large_class, same_writing
+    from .same_thing import Across as ThingAcross, Identified, SAID, SPLIT, WHOLE, name_key as spellings_key, root_of as large_class, same_writing
     from .thing_removal import deleted_together, question as thing_removal_question, summarize as thing_removal_summary
     from .export import file_name_of
     from .first_confidence import check_first_confidences
@@ -685,4 +688,6 @@ __all__ = [
     "BOTH", "CHANGE_DONE", "CHANGE_RUNNING", "CHANGE_UNDOING", "CHANGE_UNDONE", "CLASS_MERGE", "CLASS_RENAME", "ClassIndex", "ClassMark", "DataChanges",
     "EsriObservationStore", "FormerNames", "MarkQuery", "MergePlan", "NO_NAMES", "NamePair", "RecordReturn", "RecordShift", "VALUES_MAX", "former_or_none",
     "managed_table", "plain_kind", "plan_merge", "renamed_kind", "rows_of", "shifted", "taxa_of", "without",
+    "ACTIVITY_MERGE", "ActivityShift", "Individual", "MEMBER_MERGE", "MemberIds", "MemberShift", "Shift", "WordPair", "activity_names", "individuals_of",
+    "merged_later", "plan_members", "plan_things", "spellings_key", "plan_words",
 ]

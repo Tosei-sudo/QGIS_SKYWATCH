@@ -10,7 +10,7 @@ written), and a record's activity is the word alone, as before.
 from __future__ import annotations
 
 import re
-from typing import Iterable, NamedTuple, Optional
+from typing import Collection, Iterable, NamedTuple, Optional
 
 _HEADED = re.compile(r"^([^:：]*)[:：](.*)$", re.S)
 _BETWEEN = re.compile(r"[,、\n\r]+")
@@ -47,10 +47,33 @@ def activity_names(entries: Optional[Iterable[str]]) -> list[str]:
 
 def activity_entries(text: str) -> list[str]:
     """What is written in a field as the activities are kept: each heading before its first word."""
+    return entries_of(activity_rows(_BETWEEN.split(text or "")))
+
+
+def entries_of(rows: Iterable[ActivityRow]) -> list[str]:
+    """The rows as the activities are kept; one without words is left out."""
     out: list[str] = []
-    for row in activity_rows(_BETWEEN.split(text or "")):
-        out.extend([f"{row.heading}: {row.words[0]}" if row.heading else row.words[0], *row.words[1:]])
+    for row in rows:
+        if row.words:
+            out.extend([f"{row.heading}: {row.words[0]}" if row.heading else row.words[0], *row.words[1:]])
     return out
+
+
+def joined_words(entries: Iterable[str], sources: Collection[str], target: str) -> list[str]:
+    """A class's activities as kept (their headings too) with `sources` made `target`: at its own place, else at the first one's."""
+    rows = activity_rows(entries)
+    placed = any(target in r.words for r in rows)
+    out = []
+    for r in rows:
+        words = []
+        for w in r.words:
+            if w not in sources:
+                words.append(w)
+            elif not placed:
+                words.append(target)
+                placed = True
+        out.append(ActivityRow(r.heading, words))
+    return entries_of(out)
 
 
 def activity_text(entries: Optional[Iterable[str]]) -> str:

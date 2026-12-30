@@ -41,8 +41,8 @@ NEEDED: dict[str, tuple[str, ...]] = {
 }
 SAID: dict[str, str] = {"url": "データの変更の記録", "items": "データの変更の中身"}
 
-#: CHANGE_KIND: classes merged, a class renamed or moved.
-CLASS_MERGE, CLASS_RENAME = "CLASS_MERGE", "CLASS_RENAME"
+#: CHANGE_KIND: classes merged, a class renamed or moved, individuals made one, 活動 put together.
+CLASS_MERGE, CLASS_RENAME, MEMBER_MERGE, ACTIVITY_MERGE = "CLASS_MERGE", "CLASS_RENAME", "MEMBER_MERGE", "ACTIVITY_MERGE"
 #: STATE: being made (or left half way: 続きから), made, being taken back, taken back.
 RUNNING, DONE, UNDOING, UNDONE = "RUNNING", "DONE", "UNDOING", "UNDONE"
 #: The changes read at most.
@@ -230,5 +230,5 @@ def former_or_none(store: Any, before: FormerNames = NO_NAMES, log: Optional[Cal
         return before
 
 
-__all__ = ["CLASS_MERGE", "CLASS_RENAME", "VALUES_MAX", "DEFAULT_CHANGE_FIELDS", "DEFAULT_ITEM_FIELDS", "DONE", "DataChangeSettings", "DataChanges", "RUNNING",
+__all__ = ["ACTIVITY_MERGE", "CLASS_MERGE", "CLASS_RENAME", "VALUES_MAX", "DEFAULT_CHANGE_FIELDS", "DEFAULT_ITEM_FIELDS", "DONE", "DataChangeSettings", "DataChanges", "MEMBER_MERGE", "RUNNING",
            "TABLES", "UNDOING", "UNDONE", "data_changes_of", "former_or_none"]

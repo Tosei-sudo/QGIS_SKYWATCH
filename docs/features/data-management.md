@@ -7,7 +7,7 @@
 | 段階 | すること | 状態 |
 | --- | --- | --- |
 | 1 | 分類の統合、変更の記録、元に戻す、前の名前の読み替え | できている |
-| 2 | 活動の統合、個体の統合 | これから |
+| 2 | 活動の統合、個体の統合 | MIKAGE 側はできている。画面はこれから |
 | 3 | データの点検 | これから |
 
 ## だれが使えるか
@@ -39,11 +39,43 @@
 - 統合する分類の下にある分類は「残す分類」に選べない。移した分類が、統合する分類と同じ名前になるときも断る（先に名前を変える）
 - 一度に統合できるのは 50 個まで
 
+## 活動の統合
+
+書き方がちがう活動（「入航」と「入港」）を 1 つの言葉にまとめる。範囲は 1 つの大分類か、すべての大分類。
+
+| 対象 | 統合したあと |
+| --- | --- |
+| 分類の活動 | 残す活動に置き換える。残す活動がすでにあれば、その場所に 1 つだけ残す。見出し（「停止: 停泊」）はそのまま |
+| 観測記録 | 活動を書き換える。**確認の状態と修正日時は変えない** |
+| 通報の条件 | 活動を書き換える。大分類を決めた統合で、条件に分類がないときは、前の活動を残して新しい活動を足す（ほかの大分類の記録に当たり続けるため） |
+| 練習の正解 | 活動を書き換える |
+| 設定ファイルの `activities` | 書き換えない。画面では、残す活動に置き換えて出す |
+
+- 統合した活動が前の言葉で届いたら（オフラインの記録、外部 AI の結果、取り込み、フォームの手入力）、残す活動として読み、保存する。大分類のどれかの分類が、その言葉をもう一度活動に入れたら、その言葉のまま扱う
+- 残す活動には、まだない言葉も書ける。活動の名前を変えるときに使う。「,」「、」「:」は使えない
+
+## 個体の統合
+
+2 つ登録された同じ個体を 1 つにまとめる。大分類が違う個体どうしは断る。
+
+| 対象 | 統合したあと |
+| --- | --- |
+| 分類体系の個体 | 残す個体だけにする。諸元・平面図は、片方だけにあれば残し、ちがえば画面で選ぶ。写真・備考・別名は合わせる。統合する個体の名前を別名に足す（外せる） |
+| 観測記録 | 個体 ID と、統合する個体の名前（別名も）で書いてある名前を、残す個体に書き換える。個体 ID のない記録は、名前で分かるものだけ。種別は、統合する個体の分類（かその上の分類）だった記録だけを、残す個体の分類に変える。判読の種別は読んだときのまま |
+| 対象物 | **個体 1 つに対象物 1 つにする**。残す個体の対象物のうち、記録がいちばん多いものに合わせる。別の個体の記録がまざっている対象物は変えず、名前を出す（`things.mixed`） |
+| 候補の種別 | 統合する個体の候補を、残す個体に書き換える |
+| ナレッジの記事、組織・参考情報の紐付け | つなぎ先（個体・対象物）を付け替える |
+
+- **同じ画像に両方の記録があれば、押す前に知らせる**（`twice`）。1 枚の画像に同じ船は 2 度写らないので、別の個体のおそれがある。二重に記録しただけのこともあるので、止めはしない
+- 個体の表（`taxonomyTable.members`）に行がある個体だけが対象
+
+## 統合に共通のこと
+
 ### 進み方と、途中で止まったとき
 
 統合は、この PC の MIKAGE が順に書く。ページを閉じても続く。QGIS を閉じるか通信が切れると「途中」で止まる。
 
-1. 前の値を `TBL_DATA_CHANGE_ITEM` に残し、分類の表を書き換える（統合する分類は、空のまま残しておく）
+1. 前の値を `TBL_DATA_CHANGE_ITEM` に残し、分類の表を書き換える（統合する分類は、空のまま残しておく。個体はここで消す）
 2. 観測記録を 500 件ずつ、前の値を残してから書き換える。書く直前に読み直すので、間にほかの人が直した記録を上書きしない
 3. ほかの表を書き換える
 4. 統合する分類の記録がなくなったのを確かめて、その分類を消す
@@ -57,7 +89,7 @@
 残してある前の値に戻す。分類・個体・分類 ID も元のまま戻る。
 
 - 統合のあとに人が直した記録と分類は戻さず、一覧に出す
-- 残す分類が、あとでさらに別の分類に統合されていれば、先にそちらを元に戻す
+- 残す分類（個体・活動）が、あとでさらに別のものに統合されていれば、先にそちらを元に戻す
 - 分類の名前の変更・移動（QGIS の「分類体系の編集」）は、記録に残るだけで「元に戻す」はない。もう一度名前を変える
 
 ## 前の名前の読み替え
@@ -69,7 +101,7 @@
 | 前の名前の観測記録（オフラインの PC があとから送ったもの） | 記録を読む所すべて |
 | 外部 AI の結果の種別、設定ファイルの `kinds`（`aiModels`・`aiResultSources`） | 記録するとき |
 | 外部の観測結果・表からの取り込みの種別 | 取り込みの画面と `import_observations.py` |
-| 通報の条件の分類 | 通報の条件を読む所。名前を変えた分類の条件が、黙って当たらなくなることはない |
+| 通報の条件の分類と活動 | 通報の条件を読む所。名前を変えた分類の条件が、黙って当たらなくなることはない |
 | 二重確認の `skipKinds` | 「完了」したとき |
 | ナレッジの記事のつなぎ先 | 記事を出す所 |
 
@@ -83,7 +115,9 @@
 
 | アドレス | 渡すもの | 返すもの |
 | --- | --- | --- |
-| `GET /home` | なし | `{ user, classes: [分類], why, changes: [変更], open }`。`why`: 件数を数えられなかった理由（空なら数えた）。`open`: 途中の変更の ID（なければ null） |
+| `GET /home` | なし | `{ user, people: [{ user, name }], classes: [分類], why, changes: [変更], open }`。`people`: 変更の `by`・`undoneBy`（ユーザー名）を人の名前にするためのもの。`why`: 件数を数えられなかった理由（空なら数えた）。`open`: 途中の変更の ID（なければ null） |
+| `GET /activities` | なし | `{ activities: [活動], why }` |
+| `GET /individuals` | なし | `{ individuals: [個体], alike: [[個体 ID, …]], why }`。`alike`: 同じ大分類で、名前か別名が同じ書き方（全角・半角、大文字・小文字、空白、ハイフンのちがいは無視）の組 |
 | `GET /changes` | なし | `{ changes, open }`。新しい順に 500 件まで |
 | `GET /change` | `id` | `{ change: 変更 + 中身 }` |
 | `GET /progress` | `id` | `{ change }`。実行中に 1〜2 秒ごとに聞く |
@@ -101,18 +135,26 @@
 
 ### 型
 
-- **統合の指定**: `{ sources: [統合する分類の ID], target: 残す分類の ID, choices?: { 項目の key: 選んだ option の id か "both" }, keepNames?: 真偽（既定 真。前の名前を別名に残す）, together?: 真偽（既定 偽。大分類をまたぐとき、同じ対象物のほかの記録も移す） }`
+- **統合の指定**: `kind` で種類を選ぶ（省略は `CLASS_MERGE`）
+  - 分類の統合: `{ kind?: "CLASS_MERGE", sources: [統合する分類の ID], target: 残す分類の ID, choices?: { 項目の key: 選んだ option の id か "both" }, keepNames?: 真偽（既定 真。前の名前を別名に残す）, together?: 真偽（既定 偽。大分類をまたぐとき、同じ対象物のほかの記録も移す） }`
+  - 個体の統合: `{ kind: "MEMBER_MERGE", sources: [統合する個体の ID], target: 残す個体の ID, choices?, keepNames? }`
+  - 活動の統合: `{ kind: "ACTIVITY_MERGE", sources: ["入航"], target: "入港", root: "船舶"（空ならすべての大分類） }`
+- **活動**: `{ root: 大分類, word, classes: [その言葉を活動に持つ分類の名前], settings: 設定ファイルの activities にあるか, rows, last }`。書いてあるとおりに数える（前の言葉のまま届いた記録も、ここで見つかる）。設定ファイルだけにある言葉は `root` が空
+- **個体**: `{ id, name, aliases, kind: 分類の名前, classId, rows, last }`。並びは分類体系の順
 - **分類**: `{ id, path: ["船舶", "貨物船"], aliases: [別名], members: 個体の数, rows: その分類だけの記録の数, below: 下の分類も合わせた数, last: 最後の記録の撮像日時（ms、なければ null） }`。並びは分類体系の順。件数に削除済みの記録は入れない
-- **preview**: `{ sources, target, before: [統合する分類の名前], after: 残す分類の名前, counts: [{ key, label, rows, writable, why }], total, deleted, below: { joined, moved }, individuals: { joined, moved }, choices: [{ key, kind, label, both, chosen, options: [{ id, kinds: [その値を持つ分類], text }] }], others: { rows, names } | null, expect }`
+- **preview**: `{ kind, sources, target, before: [統合するものの名前], after: 残すものの名前, counts: [{ key, label, rows, writable, why }], total, deleted, choices: [{ key, kind, label, both, chosen, options: [{ id, kinds: [その値を持つ分類・個体の名前], text }] }], others: { rows, names } | null, expect }` と、種類ごとの中身
   - `counts` の先頭は観測記録（`key` は `records`）。`writable` が偽の表は書き換えない（`why` に理由）。`total` は書き換える件数の合計、`deleted` はそのうち削除済みの観測記録
-  - `below`・`individuals`: 1 つにする数（`joined`）と移す数（`moved`）
+  - 分類の統合の `below`・`individuals`: `{ joined: 1 つにする数, moved: 移す数 }`
+  - 個体の統合の `things`: `{ joined: ほかの対象物に合わせる対象物の数, mixed: [別の個体の記録がまざり、変えない対象物の名前] }`、`twice`: `{ images: 両方の記録がある画像の数, list: [{ image: 画像 ID, names }] }` か null（20 枚まで）
+  - 活動の統合の `root`、`classes`: 活動が変わる分類の名前、`settings`: 設定ファイルにもある、統合する活動
+  - `before`・`after` は、個体なら「第二丸（船舶 > 貨物船）」、大分類を決めた活動の `after` なら「入港（船舶）」
   - `others`: 大分類をまたぐとき、元の大分類に残る同じ対象物の記録
   - `expect`: 見ていた中身の印。`merge` にそのまま渡す
 - **変更**: `{ id, kind, state, before: [前の名前], after, reason, rows, total, by, at, doneAt, undoneBy, undoneAt, running, back, problem, can: { resume, undo } }`
-  - `kind`: `CLASS_MERGE` 分類の統合・`CLASS_RENAME` 分類の名前の変更か移動
+  - `kind`: `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動
   - `state`: `RUNNING` 書き換えの途中・`DONE` 完了・`UNDOING` 元に戻す途中・`UNDONE` 元に戻した
   - `rows`・`total`: 書き換えた件数と、書き換える件数。`back`: 元に戻している間に、戻し終わった件数（この PC で実行中のときだけ。ほかは null）
-- **中身**: `{ counts, below, individuals, failed: [{ key, label, why }], stay: [消せなかった分類の名前], left: [{ table, id, what }], leftCount }`。`failed` は書き換えられなかった表、`left` は元に戻さなかったもの（200 件まで。全部の数は `leftCount`）、`stay` は途中でほかの人が下に分類や個体を足したために残した分類
+- **中身**: `{ counts, failed: [{ key, label, why }], stay: [消せなかった分類の名前], left: [{ table, id, what }], leftCount }` と、preview の種類ごとの中身。`failed` は書き換えられなかった表、`left` は元に戻さなかったもの（200 件まで。全部の数は `leftCount`）、`stay` は途中でほかの人が下に分類や個体を足したために残した分類
 
 ### ページで作るもの
 
@@ -125,7 +167,7 @@
 
 ## 核
 
-- `core/obs/class_merge.py`: 統合の計算（分類・個体・記録が何になるか）。サーバーには聞かない
+- `core/obs/class_merge.py`・`member_merge.py`・`activity_merge.py`: 統合の計算（分類・個体・記録が何になるか）。サーバーには聞かない。記録とほかの表が何になるかは、どれも `core/obs/shift.py` の `Shift` の形
 - `core/obs/data_changes.py`: 変更の記録の表 2 つ
-- `core/data_manage/`: `desk.py` ページの問い合わせ、`job.py` 統合と「元に戻す」の実行、`records.py` 観測記録、`references.py` ほかの表。表を足すときは `references.py` の `references` に 1 行足す
-- 監査ログ: `edit` の `class-merge`・`class-merge-undo`
+- `core/data_manage/`: `desk.py` ページの問い合わせ、`lists.py` 一覧と件数、`plans.py` 統合の種類（足すときは `KINDS` に 1 つ）、`job.py` 統合と「元に戻す」の実行、`records.py` 観測記録、`references.py` ほかの表。表を足すときは `references.py` の `references` に 1 行足す
+- 監査ログ: `edit` の `class-merge`・`member-merge`・`activity-merge` と、元に戻したときの `…-undo`

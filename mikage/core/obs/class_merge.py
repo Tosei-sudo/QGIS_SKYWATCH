@@ -18,11 +18,12 @@ import json
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Collection, Iterable, Mapping, Optional, Sequence
 
-from .activities import activity_rows, activity_text
-from .candidates import apart, candidates_json, candidates_of, common_kind, kept_candidates
+from .activities import ActivityRow, activity_rows, activity_text, entries_of
+from .candidates import candidates_of, common_kind
 from .class_ids import ClassIndex, ClassMark, MarkQuery, plain_kind
 from .former_names import NamePair, covering, renamed
 from .parts import plan_at
+from .shift import Shift, changed_of, settled_mark
 from .taxonomy import (
     ALIAS_FIELD, SpecField, Taxon, activities_at, kind_of, name_label_of, path_of, same_name, specs_at, split_list, taxa_from_json,
 )
@@ -107,11 +108,11 @@ def taxa_of(rows: Mapping[str, Row]) -> list[Taxon]:
     return taxa_from_json([{**{k: v for k, v in row.items() if k != "at"}, "id": i, "members": members.get(i, [])} for i, row in placed(CLASS)])
 
 
-def _same(a: Any, b: Any) -> bool:
+def same(a: Any, b: Any) -> bool:
     return json.dumps(a, ensure_ascii=False, sort_keys=True) == json.dumps(b, ensure_ascii=False, sort_keys=True)
 
 
-def _once(items: Iterable[Any], key: Callable[[Any], Any] = lambda x: x) -> list:
+def once(items: Iterable[Any], key: Callable[[Any], Any] = lambda x: x) -> list:
     """The items, the first of each key."""
     out: dict[Any, Any] = {}
     for x in items:
@@ -180,7 +181,7 @@ def plan_merge(taxa: Sequence[Taxon], sources: Sequence[str], target: str, chose
             pairs.append(NamePair(kind_of(t.path), now, t.id or "", first.id or ""))
     gone = tuple(t.id for g in groups for t in g.classes[1:])
     joined = len({t.id for t, _group in below} & set(gone))
-    return MergePlan(tuple(pairs), making.items(), making.members, making.choices, gone, (joined, len(below) - joined), (making.joined, making.moved))
+    return MergePlan(tuple(pairs), making.items(), making.members, making.choosing.choices, gone, (joined, len(below) - joined), (making.joined, making.moved))
 
 
 def _grouped(taxa: Sequence[Taxon], heads: Mapping[tuple[str, ...], tuple[str, ...]]) -> tuple[list[_Group], list[tuple[Taxon, _Group]]]:
@@ -206,11 +207,48 @@ def _grouped(taxa: Sequence[Taxon], heads: Mapping[tuple[str, ...], tuple[str, .
     return list(groups.values()), going
 
 
+#: Who says a value: its id, and what it is called.
+Who = tuple[str, str]
+
+
+def _who(t: Taxon) -> Who:
+    return t.id or "", kind_of(t.path)
+
+
+class Choosing:
+    """What is said differently by those made one, and which was chosen (`chosen`: the options by the choices' keys)."""
+
+    def __init__(self, chosen: Mapping[str, str]):
+        self.chosen, self.choices = chosen, []
+
+    def one(self, key: str, of: str, label: str, first: Who, now: Any, said: Sequence[tuple[Who, Any]], both: bool) -> Any:
+        """What the kept one (`first`, called `of`) says of an item (None: as it does now); a choice when it is not the same for all of them."""
+        values: list[tuple[Any, list[Who]]] = [(now, [first])] if now else []
+        for who, value in said:
+            known = next((v for v in values if same(v[0], value)), None)
+            if known is not None:
+                known[1].append(who)
+            elif value:
+                values.append((value, [who]))
+        if not values or (now and len(values) == 1):
+            return None
+        if len(values) == 1:
+            return values[0][0]
+        options = tuple(Option(who[0][0], tuple(name for _id, name in who), _words(value)) for value, who in values)
+        wanted = self.chosen.get(key, "")
+        picked = wanted if wanted in {o.id for o in options} or (both and wanted == BOTH) else BOTH if both else options[0].id
+        self.choices.append(Choice(key, of, label, options, both, picked))
+        if picked == BOTH:
+            return _together([v for v, _who in values])
+        value = next(v for (v, _who), o in zip(values, options) if o.id == picked)
+        return None if now and picked == first[0] else value
+
+
 class _Making:
     """The rows after a merge, a group of classes after another."""
 
     def __init__(self, taxa: Sequence[Taxon], chosen: Mapping[str, str], keep_names: bool, lists: Collection[str]):
-        self.taxa, self.chosen, self.keep_names, self.lists = list(taxa), chosen, keep_names, lists
+        self.taxa, self.keep_names, self.lists = list(taxa), keep_names, lists
         self.before = rows_of(taxa)
         self.after = dict(self.before)
         self.of_class: dict[str, list[str]] = {}
@@ -218,11 +256,11 @@ class _Making:
             if key.startswith(MEMBER):
                 self.of_class.setdefault(row["of"], []).append(key)
         self.members: dict[str, str] = {}
-        self.choices: list[Choice] = []
+        self.choosing = Choosing(chosen)
         self.joined = self.moved = 0
 
     def items(self) -> Items:
-        return {k: [row, self.after.get(k)] for k, row in self.before.items() if k not in self.after or not _same(row, self.after[k])}
+        return {k: [row, self.after.get(k)] for k, row in self.before.items() if k not in self.after or not same(row, self.after[k])}
 
     def group(self, group: _Group) -> None:
         first, *others = group.classes
@@ -245,13 +283,13 @@ class _Making:
         for name, now in (("activities", activities_at(self.taxa, first.path)[0]), ("nameLabel", name_label_of(self.taxa, first.path)),
                           ("plan", _plan(plan_at(self.taxa, first.path)[0]))):
             said = [(t, self.before[f"{CLASS}{t.id}"].get(name)) for t in others]
-            value = self._one(f"{first.id}|{name}", kind, LABELS[name], first, now, said, name == "activities")
+            value = self.choosing.one(f"{first.id}|{name}", kind, LABELS[name], _who(first), now, [(_who(t), v) for t, v in said], name == "activities")
             if value is not None:
                 out[name] = value
         specs = self._specs(first, others, kind, dict(out.get("specs") or {}))
         out = {**out, "specs": specs} if specs else out
-        photos = _once([*(first.photos or []), *(p for t in others for p in t.photos or [])])
-        fields = _once([*(out.get("fields") or []), *(f for t in others for f in self.before[f"{CLASS}{t.id}"].get("fields") or [])],
+        photos = once([*(first.photos or []), *(p for t in others for p in t.photos or [])])
+        fields = once([*(out.get("fields") or []), *(f for t in others for f in self.before[f"{CLASS}{t.id}"].get("fields") or [])],
                        lambda f: f.get("name"))
         out = {**out, **({"photos": photos} if photos else {}), **({"fields": fields} if fields else {})}
         for name in ("levels", "parentNameLevels"):  # (The names of the depths from the root: those of a class as deep.)
@@ -260,43 +298,21 @@ class _Making:
                 out[name] = alike
         return out
 
-    def _one(self, key: str, kind: str, label: str, first: Taxon, now: Any, said: Sequence[tuple[Taxon, Any]], both: bool) -> Any:
-        """What the kept class says of an item (None: as it does now); a choice when it is not the same for all of them."""
-        values: list[tuple[Any, list[Taxon]]] = [(now, [first])] if now else []
-        for t, value in said:
-            known = next((v for v in values if _same(v[0], value)), None)
-            if known is not None:
-                known[1].append(t)
-            elif value:
-                values.append((value, [t]))
-        if not values or (now and len(values) == 1):
-            return None
-        if len(values) == 1:
-            return values[0][0]
-        options = tuple(Option(who[0].id or "", tuple(kind_of(t.path) for t in who), _words(value)) for value, who in values)
-        wanted = self.chosen.get(key, "")
-        picked = wanted if wanted in {o.id for o in options} or (both and wanted == BOTH) else BOTH if both else options[0].id
-        self.choices.append(Choice(key, kind, label, options, both, picked))
-        if picked == BOTH:
-            return _together([v for v, _who in values])
-        value = next(v for (v, _who), o in zip(values, options) if o.id == picked)
-        return None if now and picked == first.id else value
-
     def _specs(self, first: Taxon, others: Sequence[Taxon], kind: str, specs: dict[str, str]) -> dict[str, str]:
         above = specs_at(self.taxa, first.path)
-        for name in _once(n for t in others for n in t.specs or {}):
+        for name in once(n for t in others for n in t.specs or {}):
             if name == ALIAS_FIELD:
                 continue
             said = [(t, (t.specs or {}).get(name)) for t in others]
             now = above[name][0] if name in above else None
             if name in self.lists:
                 said, now = [(t, split_list(v or "")) for t, v in said], split_list(now or "")
-            value = self._one(f"{first.id}|spec:{name}", kind, name, first, now, said, name in self.lists)
+            value = self.choosing.one(f"{first.id}|spec:{name}", kind, name, _who(first), now, [(_who(t), v) for t, v in said], name in self.lists)
             if value is not None:
                 specs[name] = "、".join(value) if isinstance(value, list) else value
         names = [*split_list(specs.get(ALIAS_FIELD, "")), *(a for t in others for a in split_list((t.specs or {}).get(ALIAS_FIELD, "")))]
         names += [t.path[-1] for t in others] if self.keep_names else []
-        aliases = [a for a in _once(names, same_name) if same_name(a) != same_name(first.path[-1])]
+        aliases = [a for a in once(names, same_name) if same_name(a) != same_name(first.path[-1])]
         return {**specs, ALIAS_FIELD: "、".join(aliases)} if aliases else specs
 
     # ---- its individuals ----
@@ -314,22 +330,22 @@ class _Making:
                 self.after[key] = {**row, "of": first.id, "at": at}
                 continue
             self.joined += 1
-            self.after[same] = _individual(self.after[same], row)
+            self.after[same] = joined_individual(self.after[same], row)
             del self.after[key]
             if "/" not in key and "/" not in same:
                 self.members[key[len(MEMBER):]] = same[len(MEMBER):]
 
 
-def _individual(row: Row, other: Row) -> Row:
+def joined_individual(row: Row, other: Row) -> Row:
     """Two rows of one individual made one: what the first does not say is as the other says."""
     out = {**other, **row}
     specs = {**(other.get("specs") or {}), **(row.get("specs") or {})}
-    aliases = _once([a for r in (row, other) for a in split_list((r.get("specs") or {}).get(ALIAS_FIELD, ""))], same_name)
+    aliases = once([a for r in (row, other) for a in split_list((r.get("specs") or {}).get(ALIAS_FIELD, ""))], same_name)
     if specs:
         out["specs"] = {**specs, **({ALIAS_FIELD: "、".join(aliases)} if aliases else {})}
-    photos = _once([*(row.get("photos") or []), *(other.get("photos") or [])])
-    fields = _once([*(row.get("fields") or []), *(other.get("fields") or [])], lambda f: f.get("name"))
-    notes = _once(n for n in (row.get("note"), other.get("note")) if n)
+    photos = once([*(row.get("photos") or []), *(other.get("photos") or [])])
+    fields = once([*(row.get("fields") or []), *(other.get("fields") or [])], lambda f: f.get("name"))
+    notes = once(n for n in (row.get("note"), other.get("note")) if n)
     return {**out, **({"photos": photos} if photos else {}), **({"fields": fields} if fields else {}), **({"note": "\n".join(notes)} if notes else {})}
 
 
@@ -352,7 +368,7 @@ def _together(values: Sequence[Any]) -> list[str]:
         new = [w for w in row.words if w not in said]
         said.update(new)
         rows.setdefault(row.heading, []).extend(new)
-    return [text for heading, words in rows.items() if words for text in ([f"{heading}: {words[0]}", *words[1:]] if heading else words)]
+    return entries_of(ActivityRow(heading, words) for heading, words in rows.items())
 
 
 # ---- done, carried on with, taken back -----------------------------------------------------------------------
@@ -361,17 +377,17 @@ def _three_way(now: Row, was: Row, to: Row) -> tuple[Row, list[str]]:
     """A row changed from `was` to `to`, what is not as it `was` any more left; and what was left."""
     out, left = dict(now), []
     for k in dict.fromkeys([*was, *to]):
-        if k == "at" or _same(was.get(k), to.get(k)):
+        if k == "at" or same(was.get(k), to.get(k)):
             continue
         if k == "specs":
             specs, others = _three_way(now.get(k) or {}, was.get(k) or {}, to.get(k) or {})
             left += others
             out = {**out, k: specs} if specs else {x: v for x, v in out.items() if x != k}
-        elif _same(now.get(k), was.get(k)):
+        elif same(now.get(k), was.get(k)):
             out = {**out, k: to[k]} if k in to else {x: v for x, v in out.items() if x != k}
             if k in ("path", "of"):
                 out["at"] = to.get("at", 0) - 0.5  # (Before the one that has its place now.)
-        elif not _same(now.get(k), to.get(k)):
+        elif not same(now.get(k), to.get(k)):
             left.append(k)
     return out, left
 
@@ -451,7 +467,7 @@ def without(rows: Mapping[str, Row], gone: Collection[str]) -> tuple[dict[str, R
 
 # ---- the records -----------------------------------------------------------------------------------------------
 
-class RecordShift:
+class RecordShift(Shift):
     """What a merge makes of the records' 種別, ids, 候補の種別 and 対象物の名前 (each as ClassMark says it)."""
 
     def __init__(self, now: ClassIndex, after: ClassIndex, pairs: Sequence[NamePair], members: Mapping[str, str]):
@@ -459,7 +475,7 @@ class RecordShift:
         self.now, self.after, self.pairs, self.members = now, after, tuple(pairs), members
         self.ids = {p.before_id: p.after_id for p in pairs if p.before_id and p.before_id != p.after_id}
         #: The names that said no more than a merged class, by its 大分類.
-        self.words = {(path_of(p.before)[0], path_of(p.before)[-1]) for p in pairs}
+        self._called = {(path_of(p.before)[0], path_of(p.before)[-1]) for p in pairs}
 
     def kind(self, kind: str, class_id: str = "") -> str:
         """A kind after it."""
@@ -481,7 +497,7 @@ class RecordShift:
         roots = {path_of(p.before)[0] for p in self.pairs}
         return MarkQuery(kinds=tuple(dict.fromkeys([*(p.before for p in self.pairs), *former])),
                          class_ids=tuple(dict.fromkeys([*ids, *self.now.former.became(ids, self.now.by_id)])), members=tuple(self.members),
-                         candidates_of=tuple(sorted(roots)), names=tuple(sorted({name for _root, name in self.words})))
+                         candidates_of=tuple(sorted(roots)), names=tuple(sorted({name for _root, name in self._called})))
 
     def _about(self, kind: str, class_id: str) -> bool:
         return class_id in self.ids or bool(kind) and any(covering(k, self.pairs) for k in (plain_kind(kind), plain_kind(self.now.kind(kind, class_id))))
@@ -492,7 +508,7 @@ class RecordShift:
         others = any(self._about(c.kind, c.class_id) or c.member_id in self.members for c in candidates)
         was = plain_kind(self.now.kind(mark.kind, mark.class_id))
         # Called after a merged class, of another one of its 大分類 (its class was chosen again): the name is no class's any more.
-        called = bool(was) and (path_of(was)[0], mark.object_name) in self.words
+        called = bool(was) and (path_of(was)[0], mark.object_name) in self._called
         if not (others or called or self._about(mark.kind, mark.class_id) or self._about(mark.read_kind, "") or mark.member_id in self.members):
             return {}
         out = {"kind": self.kind(mark.kind, mark.class_id), "read_kind": self.kind(mark.read_kind) if mark.read_kind else "",
@@ -506,28 +522,13 @@ class RecordShift:
         if out["object_name"] == name and name and new and name not in new and (called or name in old or name in path_of(mark.kind)):
             # It was called after its class (same_thing.after_class): after the one it is of now.
             out["object_name"] = new[-1]
-        said = {"kind": mark.kind, "class_id": mark.class_id, "member_id": mark.member_id, "read_kind": mark.read_kind,
-                "object_name": mark.object_name, "candidates": mark.candidates}
-        return {k: v for k, v in out.items() if v != said[k]}
+        return changed_of(mark, out)
 
     def _settled(self, candidates: Sequence[Any], was: str, kind: str, mark: ClassMark) -> dict[str, str]:
         """候補の種別 after it, and the kind when it was only their common class: of the one left, when they are one now."""
         moved = [replace(c, kind=self.kind(c.kind, c.class_id), member_id=self.members.get(c.member_id, c.member_id)) for c in candidates]
         moved = [replace(c, class_id=self.after.class_id(c.kind) if c.class_id else "") for c in moved]
-        kept = kept_candidates(moved)
-        open_ = was == common_kind([replace(c, kind=self.now.kind(c.kind, c.class_id)) for c in candidates])
-        if kept:
-            return {"candidates": candidates_json(kept), "kind": common_kind(kept) if open_ else kind}
-        one = apart(moved)
-        if not open_ or len(one) != 1:
-            return {"candidates": "", "kind": kind}
-        out = {"candidates": "", "kind": plain_kind(one[0].kind)}
-        nameless = mark.object_name in ("", "対象物", *path_of(was))
-        if one[0].member and not mark.member_id:
-            out |= {"member_id": one[0].member_id, **({"object_name": one[0].member} if nameless else {})}
-        elif mark.object_name and nameless:
-            out["object_name"] = path_of(out["kind"])[-1]
-        return out
+        return settled_mark(mark, was, kind, moved, was == common_kind([replace(c, kind=self.now.kind(c.kind, c.class_id)) for c in candidates]))
 
 
 class RecordReturn:
@@ -538,28 +539,28 @@ class RecordReturn:
 
     def of(self, mark: ClassMark, before: Mapping[str, str], after: Mapping[str, str]) -> Optional[dict[str, str]]:
         """What changes of a record ({}: it is as it was already); None: it was changed since (left as it is)."""
-        said = {"kind": mark.kind, "class_id": mark.class_id, "member_id": mark.member_id, "read_kind": mark.read_kind,
-                "object_name": mark.object_name, "candidates": mark.candidates}
         out = dict(before)
         if "kind" in before:
             out["kind"] = self.back.kind(before["kind"], before.get("class_id", mark.class_id))
         if before.get("read_kind"):
             out["read_kind"] = self.back.kind(before["read_kind"], "")
-        out = {k: v for k, v in out.items() if v != said[k]}
-        return out if not out or all(self._same(k, said, after) for k in after if k != "class_id") else None
+        out = changed_of(mark, out)
+        return out if not out or all(self._same(k, mark, after) for k in after if k != "class_id") else None
 
-    def _same(self, k: str, said: Mapping[str, str], after: Mapping[str, str]) -> bool:
+    def _same(self, k: str, mark: ClassMark, after: Mapping[str, str]) -> bool:
         """Whether an attribute is as the merge left it, its class renamed since or not."""
-        if said[k] == after[k]:
+        said = getattr(mark, k)
+        if said == after[k]:
             return True
         if k == "kind":
-            return plain_kind(self.back.kind(said[k], said["class_id"])) == plain_kind(self.back.kind(after[k], after.get("class_id", said["class_id"])))
+            return plain_kind(self.back.kind(said, mark.class_id)) == plain_kind(self.back.kind(after[k], after.get("class_id", mark.class_id)))
         if k == "read_kind":
-            return plain_kind(self.back.kind(said[k], "")) == plain_kind(self.back.kind(after[k], ""))
-        return k == "candidates" and self._classes(said[k]) == self._classes(after[k])
+            return plain_kind(self.back.kind(said, "")) == plain_kind(self.back.kind(after[k], ""))
+        return k == "candidates" and self._classes(said) == self._classes(after[k])
 
     def _classes(self, text: str) -> list[tuple[str, str]]:
         return [(plain_kind(self.back.kind(c.kind, c.class_id)), same_name(c.member)) for c in candidates_of(text)]
 
 
-__all__ = ["BOTH", "Choice", "MergePlan", "Option", "RecordReturn", "RecordShift", "plan_merge", "refusal", "rows_of", "shifted", "taxa_of", "without"]
+__all__ = ["BOTH", "CLASS", "Choice", "Choosing", "LABELS", "MEMBER", "MergePlan", "Option", "RecordReturn", "RecordShift", "joined_individual", "once", "plan_merge", "refusal", "rows_of", "same", "shifted", "taxa_of",
+           "without"]

@@ -1,6 +1,6 @@
 """
-The records a merge of classes writes: those of every 保存先 (observationStores) whose classification is the table 「データ管理」 changes.
-What each becomes is worked out in core/obs/class_merge.py (RecordShift, RecordReturn); here they are found, counted and written.
+The records a merge writes: those of every 保存先 (observationStores) whose classification is the table 「データ管理」 changes.
+What each becomes is worked out in core/obs (a Shift of plans.py, class_merge.RecordReturn); here they are found, counted and written.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any, Optional, Sequence
 
 from ..esri import EsriClient
 from ..obs.api import (
-    ClassIndex, ClassMark, DataChanges, EsriObservationStore, EsriTaxonomyStore, MarkQuery, RecordShift, managed_table, path_of, plain_kind,
+    ClassIndex, ClassMark, DataChanges, EsriObservationStore, EsriTaxonomyStore, MarkQuery, Shift, managed_table, path_of, plain_kind,
 )
 
 #: The records written at a time (and looked at again just before): one row of what they were for each.
@@ -39,7 +39,7 @@ class Records:
         self.store = EsriObservationStore(config, client)
         self.table = table_of(config.url)
 
-    def find(self, shift: RecordShift, only: Optional[Sequence[str]] = None) -> Found:
+    def find(self, shift: Shift, only: Optional[Sequence[str]] = None) -> Found:
         """What a merge changes (`only`: of these records, looked at again)."""
         kept = self.store.marks_kept()
         out = Found()
@@ -73,27 +73,38 @@ class Records:
     def marks(self, ids: Sequence[str]) -> dict[str, ClassMark]:
         return {m.id: m for m in self.store.marks(MarkQuery(ids=tuple(ids)))}
 
+    def room(self, role: str) -> int:
+        """The most letters an attribute takes (0: not said)."""
+        return self.client.layer(self.config.url).field_lengths.get(self.config.fields[role]) or 0
+
     def counts(self, index: ClassIndex) -> dict[str, tuple[int, int]]:
-        """{分類 ID: (its records, not those below nor the deleted; when the last was taken)}, the server adding them up."""
+        """{分類 ID: (its records, not those below nor the deleted; when the last was taken)}."""
+        out: dict[str, tuple[int, int]] = {}
+        for (kind, class_id), n, last in self.added_up(("kind", "classId")):
+            i = index.by_kind.get(plain_kind(index.kind(kind, class_id)))
+            if i:
+                had = out.get(i, (0, 0))
+                out[i] = (had[0] + n, max(had[1], last))
+        return out
+
+    def added_up(self, roles: Sequence[str]) -> list[tuple[tuple[str, ...], int, int]]:
+        """[(what they say by `roles`, how many records not deleted say so, when the last was taken)], the server adding them up."""
         f = self.config.fields
         types = self.client.layer(self.config.url).field_types
-        by = [f[r] for r in ("kind", "classId") if f[r] in types]
+        by = [f[r] for r in roles if f[r] in types]
+        if not by:
+            return []
         stats = [{"statisticType": "count", "onStatisticField": f["id"], "outStatisticFieldName": "ROW_SUM"},
                  {"statisticType": "max", "onStatisticField": f["imageTime"], "outStatisticFieldName": "LAST_TIME"}]
         where = " AND ".join([*([f"({self.config.where})"] if self.config.where else []), *([f"{f['deleted']} IS NULL"] if f["deleted"] in types else [])])
         ask = {"where": where or "1=1", "outStatistics": json.dumps(stats), "groupByFieldsForStatistics": ",".join(by), "orderByFields": ",".join(by)}
-        out: dict[str, tuple[int, int]] = {}
+        out: list[tuple[tuple[str, ...], int, int]] = []
         offset, info = 0, self.client.layer(self.config.url).raw.get("advancedQueryCapabilities")
         pages = isinstance(info, dict) and bool(info.get("supportsPaginationOnAggregatedQueries"))
         while True:
             answer = self.client.ask(self.config.url + "/query", {**ask, **({"resultOffset": str(offset), "resultRecordCount": "2000"} if pages else {})})
             rows = [{k.upper(): v for k, v in (x.get("attributes") or {}).items()} for x in answer.get("features") or []]
-            for a in rows:
-                kind = plain_kind(index.kind(str(a.get(f["kind"].upper()) or ""), str(a.get(f["classId"].upper()) or "").strip()))
-                i = index.by_kind.get(kind)
-                if i:
-                    had = out.get(i, (0, 0))
-                    out[i] = (had[0] + int(a.get("ROW_SUM") or 0), max(had[1], int(a.get("LAST_TIME") or 0)))
+            out += [(tuple(str(a.get(f[r].upper()) or "").strip() for r in roles), int(a.get("ROW_SUM") or 0), int(a.get("LAST_TIME") or 0)) for a in rows]
             if not (pages and rows and answer.get("exceededTransferLimit")):
                 return out
             offset += len(rows)
