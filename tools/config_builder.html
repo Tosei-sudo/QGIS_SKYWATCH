@@ -4493,7 +4493,7 @@ const SPEC = [
             if (filled(o.titleLevel) && !markingKeys("levels").has(sameName(o.titleLevel))) p.push(`${at}.titleLevel: classification.levels にない区分「${o.titleLevel}」`);
           } }),
       ] }) },
-    { key: "uptime", label: "稼働の確認", doc: "設定ファイルuptime", help: "ArcGIS・画像のフォルダ・定期処理などが動いているかを、1 台の PC の外部ツール（scheduled_watch.py）が 5 分おきに確かめ、止まったときと直ったときにメールする。結果は表ではなく共有フォルダのファイルに置く（ArcGIS が止まっていても読めるように）。書かなければ確かめない。メールは「汎用通知」のメール（notices.mail）の設定で送る。",
+    { key: "uptime", label: "稼働の確認", doc: "設定ファイルuptime", help: "ArcGIS・画像のフォルダ・定期処理などが動いているかを、1 台の PC の外部ツール（scheduled_watch.py）が 5 分おきに確かめ、止まったときと直ったときにメールする（「不具合・要望の連絡」のプロジェクトがあれば、停止のチケットも作る）。結果は表ではなく共有フォルダのファイルに置く（ArcGIS が止まっていても読めるように）。書かなければ確かめない。メールは「汎用通知」のメール（notices.mail）の設定で送る。",
       field: O("uptime", "稼働の確認", [
         T("folder", "結果を置く共有フォルダ", { req: true, ph: "\\\\fileserver\\gis\\mikage\\uptime", like: [/^(?!\s*[a-z][a-z0-9+.-]+:\/\/)/i, "フォルダのパスで指定（URL は不可）"], help: "先に作っておく（ツールは作らない）。確かめる PC と定期処理のアカウントは書き込み、開発者グループは読み書きができるように" }),
         T("summaryAt", "朝のまとめの時刻", { ph: "08:00", filled: true, help: "平日だけ、日本時間。異常がなくても送る" }),

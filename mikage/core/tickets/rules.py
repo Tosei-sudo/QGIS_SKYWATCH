@@ -422,8 +422,13 @@ def occurrences(body: Any, after: int, until: int, most: int = 5) -> list[int]:
 
 def repeat_id(setting: str, when: int, k: int = 0) -> str:
     """The id of the ticket a 繰り返し makes at a time: the same on every PC, so that it is made once."""
-    digest = hashlib.sha256(f"{setting}|{when}|{k}".encode("utf-8")).digest()
-    return "TK-" + "".join(ID_LETTERS[b % 32] for b in digest[:8])
+    return own_id("TK-", f"{setting}|{when}|{k}")
+
+
+def own_id(head: str, key: str) -> str:
+    """The id of a row MIKAGE makes by itself of `key`: always the same (`head`: `TK-`・`TC-`)."""
+    digest = hashlib.sha256(key.encode("utf-8")).digest()
+    return head + "".join(ID_LETTERS[b % 32] for b in digest[:8])
 
 
 # ---- what a value says -----------------------------------------------------------------------------
@@ -490,4 +495,4 @@ def said_custom(field: Mapping[str, Any], value: Any, people: People) -> str:
 
 __all__ = ["APPROVAL_NAMES", "Access", "DAY", "Effects", "FIELD_NAMES", "Gate", "HOUR", "Hours", "IMPACT_NAMES", "JST", "MINUTE", "PRIORITIES", "PRIORITY_NAMES",
            "Words", "access_of", "add_minutes", "approvals_needed", "approver", "date_text", "day_end", "dues", "effects", "fields_of", "fires", "hours_of", "key_of",
-           "minutes_between", "missing", "moves", "needs_approval", "occurrences", "repeat_id", "said_custom", "sees", "target", "DONE"]
+           "minutes_between", "missing", "moves", "needs_approval", "occurrences", "own_id", "repeat_id", "said_custom", "sees", "target", "DONE"]

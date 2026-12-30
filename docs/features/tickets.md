@@ -365,7 +365,7 @@ type Report = {
 
 ## 核（`mikage/core/tickets/`）
 
-`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`・`clockwork.py`（定期処理の 1 回分 `TicketDesk.tick`。窓口にはない）・`facts.py`（つないだデータの動き）・`mikage/core/ticket_draft.py`（[文章から仮入力](#文章から仮入力)。生成 AI は `mikage/qgis_io/ticket_draft_io.py`）・`mail.py`（メールするチケットの通知。送り方は `mikage/core/notice_mail.py`・`notice_post.py`、撮像依頼は `mikage/core/request/approval_mail.py`）・`ticket_job.py`（定期処理のツール）・`api.py`（ほかから使う入口）。QGIS には依存しない。
+`tables.py`（設定と表の属性）・`templates.py`（プロジェクトのテンプレート）・`store.py`（表の読み書き）・`people.py`（利用者とチーム）・`rules.py`（権限・進める順番・目標の時間・承認・自動化・繰り返しの計算。Esri なしでテスト）・`service.py`（窓口とドックが使う `TicketDesk`）・`notices.py`・`report.py`・`clockwork.py`（定期処理の 1 回分 `TicketDesk.tick`。窓口にはない）・`facts.py`（つないだデータの動き）・`mikage/core/ticket_draft.py`（[文章から仮入力](#文章から仮入力)。生成 AI は `mikage/qgis_io/ticket_draft_io.py`）・`mail.py`（メールするチケットの通知。送り方は `mikage/core/notice_mail.py`・`notice_post.py`、撮像依頼は `mikage/core/request/approval_mail.py`）・`ticket_job.py`（定期処理のツール）・`machine.py`（MIKAGE が自分で作るチケットとコメント。[稼働の確認](uptime.md#停止のチケット)の停止）・`api.py`（ほかから使う入口）。QGIS には依存しない。
 
 - ドックだけが使うもの: `TicketDesk.mine({"project"})` → `{rows, at}`（自分が報告したものと「自分も同じ」を押したもの。完了も含め新しい順に 200 件）。`attach` の `bytes` に中身をそのまま渡せる
 - 「自分も同じ」を押した人は、そのチケットを読めて、ウォッチしている人と同じ通知が届く

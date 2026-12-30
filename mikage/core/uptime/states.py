@@ -6,7 +6,7 @@
   the way tells nobody anything.
 - 出来事 of 停止 are made by place (a server's host, a PC): what stops together is one, and what stops there within JOIN of it
   joins it. A server's own stop has its services' in it.
-- 注意 is an 出来事 of its own 対象. Neither its mail nor its ticket is made (the morning's summary has it).
+- 注意 is an 出来事 of its own 対象: no mail and no ticket of it (the morning's summary has it).
 """
 from __future__ import annotations
 
