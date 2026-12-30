@@ -145,17 +145,20 @@ def common_path(candidates: Sequence[KindCandidate]) -> list[str]:
     return out
 
 
+def apart(candidates: Iterable[KindCandidate]) -> tuple[KindCandidate, ...]:
+    """The candidates each once, one covered by another left out (あさぎり型 or 護衛艦 is 護衛艦)."""
+    items = candidates_of(list(candidates))
+    return tuple(c for i, c in enumerate(items) if not any(j != i and _covers(o, c) for j, o in enumerate(items)))
+
+
 def kept_candidates(candidates: Iterable[KindCandidate]) -> tuple[KindCandidate, ...]:
     """
     The candidates as a record keeps them: one covered by another left out
     (あさぎり型 or 護衛艦 is 護衛艦), and none unless 2 or more are left
     under one 大分類 (one is no choice; two 大分類 are not candidates).
     """
-    items = list(candidates_of(list(candidates)))
-    kept = [c for i, c in enumerate(items) if not any(j != i and _covers(o, c) for j, o in enumerate(items))]
-    if len(kept) < 2 or not common_path(kept):
-        return ()
-    return tuple(kept)
+    kept = apart(candidates)
+    return kept if len(kept) >= 2 and common_path(kept) else ()
 
 
 def toggled(candidates: Sequence[KindCandidate], c: KindCandidate) -> tuple[KindCandidate, ...]:
@@ -286,8 +289,8 @@ def removed(candidates: Sequence[KindCandidate], path: Sequence[str]) -> tuple[K
 
 
 def resolved(candidates: Sequence[KindCandidate], kind_of_id: Callable[[str, str], str]) -> tuple[KindCandidate, ...]:
-    """The candidates with the path of their 分類 ID's class now (`kind_of_id(kind, class_id)`: ClassIndex.kind)."""
-    out = tuple(replace(c, kind=kind_of_id(c.kind, c.class_id)) if c.class_id else c for c in candidates)
+    """The candidates with the path of their class now (`kind_of_id(kind, class_id)`: ClassIndex.kind)."""
+    out = tuple(replace(c, kind=kind_of_id(c.kind, c.class_id)) for c in candidates)
     return out if out != tuple(candidates) else tuple(candidates)
 
 

@@ -395,7 +395,7 @@ class AlertDialog(QDialog):
         sensors = sensor_reader(self.dock.context, s)
 
         def work(_task):
-            rules = load_rules(client, s.rules, tokens["rules"]) if s.rules else None
+            rules = load_rules(client, s.rules, tokens["rules"], book.kind_now) if s.rules else None
             fences = load_geofences(client, s.geofences, tokens["geofences"]) if s.geofences else []
             # When each was reported (訂正: changed since, taken again with the format's correctionText).
             times = reported_times(client, s, tokens["table"]) if s.table else {}

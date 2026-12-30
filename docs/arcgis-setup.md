@@ -620,6 +620,19 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - 分類とのつながりは分類の `CLASS_ID` を使う。`CLASS_ID` のない分類の表なら、先に[分類 ID](admin/esri-tables.md#tbl_taxonomy分類体系) を付ける
 - 止めるときは、設定ファイルから `knowledge` を消す。タブもボタンも出なくなり、表の行は残る
 
+## データの変更の記録の表を足す
+
+[データ管理](features/data-management.md)（分類の統合など。2026-12-30 に追加）の表 2 個（`TBL_DATA_CHANGE`・`TBL_DATA_CHANGE_ITEM`。どちらも形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_data_changeデータの変更の記録)）を足す。今ある表への列の追加はない。
+
+1. プラグインを新しくして `create_tables.py` を実行し、`publish_service.py publish` で上書き公開する（レイヤー 83・84。`assign_ids.py` は要らない）
+2. 設定ファイルに `dataChanges` を足す（`create_tables.py` と `publish_service.py` が出す設定例のとおり。2 個そろわないと使えない）
+3. 担当「管理者」の人が統合データ分析を開く。メニューに「データ管理」が出れば完了
+
+- 分類の統合は、観測記録・分類体系・個体の表に書く。どれも編集できるサービスであること（観測記録を書けているなら足りている）
+- `TBL_ALERT_RULE`・`TBL_REFERENCE_INFO`・`TBL_GLOSSARY`・練習の表も、編集できれば分類の名前を書き換える。読み取りだけで公開しているなら、そのままでよい（前の名前を今の分類として読む）
+- 入れる前に変えた分類の名前は、読み替えの対象にならない
+- 止めるときは、設定ファイルから `dataChanges` を消す。「データ管理」が出なくなり、前の名前の読み替えも止まる。表の行は残る
+
 ## 候補の種別の列を足す
 
 観測記録の `KIND_CANDIDATES`（候補の種別、`Text` 2000、2026-12-10 に追加。[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）は、プラグインを新しくして `create_tables.py` をもう一度実行すると `TBL_OBSERVATION` に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_OBSERVATION` に「フィールドの追加」で名前 `KIND_CANDIDATES`・エイリアス「候補の種別」・型「Text」・長さ 2000・NULL を許可。

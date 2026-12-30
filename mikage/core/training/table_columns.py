@@ -460,4 +460,14 @@ COLUMNS: dict[str, dict[str, Any]] = {
         "AUTHOR_USER": _s(255), "WRITTEN_AT": T, "DECIDED_USER": _s(255), "DECIDED_AT": T, "DECIDED_NOTE": _s(1000),
         "SECURITY_LEVEL": _s(64), "SECURITY_CATEGORY": _s(255),
     },
+    # データの変更の記録
+    "TBL_DATA_CHANGE": {
+        "CHANGE_ID": _s(64), "CHANGE_KIND": _s(32), "STATE": _s(16), "BEFORE_NAMES": _s(2000), "AFTER_NAME": _s(1000),
+        "NAME_PAIRS": _s(100000), "DETAIL": _s(100000), "REASON": _s(1000), "ROW_COUNT": I, "TOTAL_COUNT": I, "CHANGED_USER": _s(255),
+        "CHANGED_AT": T, "PROGRESS_AT": T, "FINISHED_AT": T, "UNDONE_USER": _s(255), "UNDONE_AT": T,
+    },
+    # データの変更の中身
+    "TBL_DATA_CHANGE_ITEM": {
+        "ITEM_ID": _s(64), "CHANGE_ID": _s(64), "SORT_ORDER": I, "TABLE_NAME": _s(64), "ROW_COUNT": I, "ROW_VALUES": _s(100000),
+    },
 }

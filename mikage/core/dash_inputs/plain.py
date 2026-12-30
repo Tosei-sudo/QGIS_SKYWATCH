@@ -98,7 +98,8 @@ class PlainInputEnv:
                 def no_gpkg():
                     raise InputError("この保存先は使用不可（ローカルの GeoPackage なし）")
 
-                s = store_sets(stores[:1], config.observation_vocabulary, no_gpkg, self.client, local=False)[0]
+                s = store_sets(stores[:1], config.observation_vocabulary, no_gpkg, self.client, local=False,
+                               changes=getattr(config, "data_changes", None))[0]
                 user = self.user()
                 self._book = ObservationBook(s.records, s.areas, s.taxonomy, s.vocabulary, observer=lambda: user)
                 self._book_of = key

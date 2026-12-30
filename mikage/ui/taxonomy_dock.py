@@ -143,6 +143,10 @@ class TaxonomyDock(PluginDock):
 
     #: 組織台帳's port (ui/ports.Ports.organizations; set by features/observations.py), None without it.
     organizations: Optional[Callable[[], object]] = None
+    #: 分類の統合 in 統合データ分析's 「データ管理」 (tsudo 2026-12-30), at a class by its 分類 ID ("" none): set by
+    #: features/observations.py, None without the page; whether the person may (担当「管理者」).
+    open_merge: Optional[Callable[[str], object]] = None
+    may_merge: Callable[[], bool] = staticmethod(lambda: False)
     #: The class chosen is drawn again below the tree.
     detailed = pyqtSignal()
 
@@ -399,14 +403,26 @@ class TaxonomyDock(PluginDock):
         # 全体の諸元の項目 (the fields every class and individual uses; a class's own in its 諸元 tab, 2026-12-02).
         self.whole_fields_button = self._button(tr("全体の諸元の項目…"), tr("すべての分類・個体で使う諸元の項目（大分類ごと・分類ごとの項目は、分類の「諸元」タブで）"),
                                                 lambda: self.edit_fields("all"))
+        self.merge_button = self._button(tr("分類の統合…（ブラウザ）"), tr("統合データ分析の「データ管理」を開き、選んだ分類をほかの分類に統合（件数を見てから実行）"), self._merge)
+        self.merge_button.hide()
         self.more = MoreMenu(self, [self.expand_button, self.fold_button, None, self.reload_button, None, self.whole_fields_button,
-                                    self.sync_button])
-        self.more_button = self.more.button
+                                    self.sync_button, self.merge_button])
         self.more.add_to(self.tree)
         foot.addWidget(self.import_button)
         foot.addWidget(self.export_button)
-        foot.addWidget(self.more_button)
+        foot.addWidget(self.more.button)
         self.body.addLayout(foot)
+
+    def _merge(self) -> None:
+        """「分類の統合…」: the page's 「データ管理」 at the class chosen."""
+        here = find(self.book.taxonomy(), path_of(self.selected)) if self.book is not None and self.selected else None
+        if self.open_merge is not None:
+            self.open_merge(here.id or "" if here is not None else "")
+
+    def _show_merge(self) -> None:
+        """「分類の統合…」 for those who may, of the classification 「データ管理」 changes only (it has the tables of the changes: setup.store_sets)."""
+        changed_there = self.book is not None and getattr(self.book.taxonomy_store, "changes", None) is not None
+        self.merge_button.setVisible(changed_there and self.open_merge is not None and self.may_merge())
 
     def _menu_button(self, text: str, tip: str, entries: list) -> QToolButton:
         """A button whose menu has the entries (text, tip, slot)."""
@@ -1212,6 +1228,7 @@ class TaxonomyDock(PluginDock):
         # Not read yet (no image chosen in 「観測記録」): read first (the classification, and the records the classes
         # count); from an Esri store the tree is shown once they are (its classes; only the records around the image).
         waiting = book is not None and not self.obs.records_ready(self.render)
+        self._show_merge()
         self._rendering = True
         try:
             self.tree.clear()

@@ -133,16 +133,17 @@ class KnowledgeDesk:
     def classes(self) -> Classes:
         """The classification of the first 保存先 that keeps one in a table (else as the settings file has it)."""
         def read() -> Classes:
-            from ..obs.api import EsriTaxonomyStore, store_vocabulary
+            from ..obs.api import DataChanges, EsriTaxonomyStore, former_or_none, store_vocabulary
 
             stores = list(getattr(self.config, "observation_stores", None) or [])
             store = next((s for s in stores if s.taxonomy_table), None)
             vocabulary = store_vocabulary(store or (stores[0] if stores else None), self.config.observation_vocabulary)
+            changes = getattr(self.config, "data_changes", None)
             if store is None:
                 return Classes(vocabulary.taxonomy or [], vocabulary.spec_fields)
-            table = EsriTaxonomyStore(store.taxonomy_table, self.client, f"{store.label}の分類の表", None)
+            table = EsriTaxonomyStore(store.taxonomy_table, self.client, f"{store.label}の分類の表", None, DataChanges(self.client, changes) if changes is not None else None)
             taxa = table.load()
-            return Classes(vocabulary.taxonomy or [] if taxa is None else taxa, table.load_fields() or vocabulary.spec_fields)
+            return Classes(vocabulary.taxonomy or [] if taxa is None else taxa, table.load_fields() or vocabulary.spec_fields, former_or_none(table))
 
         return self._kept("classes", CLASSES_S, read)
 

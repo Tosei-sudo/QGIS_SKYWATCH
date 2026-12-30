@@ -18,6 +18,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from .sample_data_changes import data_change_layers
 from .sample_knowledge import knowledge_layers
 from .table_columns import COLUMNS
 
@@ -877,6 +878,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
         {"name": "Tickets", "layers": ticket_layers(_user(), with_features)},
         {"name": "Notices", "layers": [{"id": 0, "name": "通知", "fields": NOTICE_FIELDS, "features": []}]},
         {"name": "Knowledge", "layers": knowledge_layers(_user(), now, with_features)},
+        {"name": "DataChanges", "layers": data_change_layers()},
         {"name": "Usage", "layers": [{"id": 0, "name": "機能の使われ方", "fields": FEATURE_USE_FIELDS, "features": []}]},
         {"name": "Glossary", "layers": [{"id": 0, "name": "備考の単語集", "fields": GLOSSARY_FIELDS, "features": feats([
             {"attributes": {"TERM": t, "VARIANTS": v, "READING": r, "ROOT_KIND": k, "DESCRIPTION": d, "SORT_ORDER": o}}
@@ -1176,6 +1178,8 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   // ナレッジ（見分け方・判読の要領・ルールの記事。統合データ分析のタブ「ナレッジ」と、記録フォームの「見分け方」）
   "knowledge": {{ "url": "{rest}/Knowledge/FeatureServer/0", "links": "{rest}/Knowledge/FeatureServer/1",
                  "figures": "{rest}/Knowledge/FeatureServer/2", "revisions": "{rest}/Knowledge/FeatureServer/3" }},
+  // データ管理（統合データ分析のタブ「データ管理」での分類の統合と、分類の前の名前の記録。出るのは担当「管理者」の人だけ）
+  "dataChanges": {{ "url": "{rest}/DataChanges/FeatureServer/0", "items": "{rest}/DataChanges/FeatureServer/1" }},
   // 機能の使われ方（メニュー・ドックのボタンを使った回数を日・担当ごとに。利用者名は入れない）
   "featureUse": "{rest}/Usage/FeatureServer/0",
   // 備考の単語集（観測記録・不可範囲の備考に語の候補を出し、表記ゆれを知らせる）

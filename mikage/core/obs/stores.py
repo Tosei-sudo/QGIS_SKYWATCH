@@ -24,11 +24,12 @@ from ..util import is_number, js_string, ms_of
 from .ai_origin import AREA_ROLES, RECORD_ROLES, origin_values, read_origin
 from .candidates import candidates_json, candidates_of
 from .areas import AreaStoreConfig, ObsArea, used
-from .class_ids import ClassMark
+from .class_ids import MARK_ROLES, ClassMark, MarkQuery
 from .flows import now_ms, time_key
+from .former_names import NO_NAMES, FormerNames
 from .model import Observation, ObservationStoreConfig, kept_quantity, sound_pixel
 from .parts import PartTableConfig, PartValue, plan_json, plan_of, value_of, values_json, values_of
-from .scope import RecordQuery, envelope, kind_condition, merged, time_condition
+from .scope import RecordQuery, envelope, kind_condition, mark_wheres, merged, time_condition
 from .size_match import LENGTH_SPEC, spec_number
 from .taxonomy import (
     ALIAS_FIELD, FIELDS_ROW, Member, fields_json, SpecField, Taxon, TaxonomyTableConfig, kind_of, members_of, new_member_id, normalize, path_of,
@@ -37,6 +38,7 @@ from .taxonomy import (
 )
 
 if TYPE_CHECKING:
+    from .data_changes import DataChanges
     from .reviews import ReviewConfig
 
 #: The label of the local stores (the viewer's 「このブラウザ」).
@@ -205,6 +207,10 @@ def _local_origin_values(ai: Any, roles: dict) -> dict[str, Any]:
     return values
 
 
+def _mark_of(o: Observation) -> ClassMark:
+    return ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates), o.object_id, o.deleted_at is not None)
+
+
 def _marked(items: list, now: Optional[int]) -> list:
     now = now_ms() if now is None else now
     return [replace(x, deleted_at=now, updated_at=now) for x in items]
@@ -300,14 +306,22 @@ class LocalObservationStore:
         """Every record's kind, 分類 ID, 対象物の名前 and 個体 ID (those of some classes: `kinds`, or with some ids)."""
         query = RecordQuery(kinds=tuple(kinds))
         wanted = set(ids)
-        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates)) for o in self.load()
-                if (not kinds or query.matches(o) or (o.class_id and o.class_id in wanted))]
+        return [_mark_of(o) for o in self.load() if (not kinds or query.matches(o) or (o.class_id and o.class_id in wanted))]
+
+    def marks(self, query: MarkQuery) -> list[ClassMark]:
+        """The marks of the records a merge of classes is about."""
+        return [m for m in map(_mark_of, self.load()) if query.matches(m)]
+
+    def marks_kept(self) -> set[str]:
+        """What `relabel` sets here (ClassMark's names)."""
+        return set(MARK_ROLES)
 
     def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
         """Sets some records' kind, 分類 ID and 個体 ID ({record id: {kind, class_id, member_id}}, those given), nothing else
         (not their 修正日時: tidying the classification's names); the ids done."""
-        names = {"kind": "KIND", "class_id": "CLASS_ID", "member_id": "MEMBER_ID", "read_kind": "READ_KIND", "candidates": "KIND_CANDIDATES"}
-        self.gpkg.upsert(OBSERVATIONS, [{"OBS_ID": rid, **{names[k]: (v or None) if k != "kind" else v for k, v in c.items()}}
+        names = {"kind": "KIND", "class_id": "CLASS_ID", "member_id": "MEMBER_ID", "read_kind": "READ_KIND", "candidates": "KIND_CANDIDATES",
+                 "review_state": "REVIEW_STATE", "object_name": "OBJECT_NAME"}
+        self.gpkg.upsert(OBSERVATIONS, [{"OBS_ID": rid, **{names[k]: v if k in ("kind", "object_name") else v or None for k, v in c.items()}}
                                         for rid, c in changes.items()])
         return set(changes)
 
@@ -916,16 +930,29 @@ class EsriObservationStore:
         attributes: 「記録の種別をそろえる」 looks over the whole layer), or
         those of some classes (`kinds` and below, or with one of `ids`).
         """
+        types, _oid = self._layer.ready()
+        f = self.config.fields
+        return self._marks(kind_condition(f, kinds, ids if f["classId"] in types else ()) if kinds else "")
+
+    def marks(self, query: MarkQuery) -> list[ClassMark]:
+        """The marks of the records a merge of classes is about (each once)."""
+        types, _oid = self._layer.ready()
+        wheres = mark_wheres(self.config.fields, types, query)
+        return list({m.id: m for where in wheres for m in self._marks(where)}.values())
+
+    def marks_kept(self) -> set[str]:
+        """What `relabel` sets here (ClassMark's names): those the layer has an attribute for."""
+        types, _oid = self._layer.ready()
+        return {k for k, role in MARK_ROLES.items() if self.config.fields[role] in types}
+
+    def _marks(self, where: str) -> list[ClassMark]:
         types, oid = self._layer.ready()
         f = self.config.fields
-        base = [f"({self.config.where})"] if self.config.where else []
-        if kinds:
-            base.append(kind_condition(f, kinds, ids if f["classId"] in types else ()))
-        names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], f["readKind"], f["candidates"], oid)
+        whole = " AND ".join(f"({p})" for p in (self.config.where, where) if p) or "1=1"
+        names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], f["readKind"], f["candidates"], f["objectId"], f["deleted"], oid)
                  if n in types or n == oid]
         out = []
-        for feature in self.client.query_all(self.config.url, " AND ".join(base) or "1=1", self.token, out_fields=",".join(names),
-                                             geometry=False, limit=5_000_000):
+        for feature in self.client.query_all(self.config.url, whole, self.token, out_fields=",".join(names), geometry=False, limit=5_000_000):
             a = feature.get("attributes") or {}
             record_id = _text(a.get(f["id"]))
             if not record_id:
@@ -933,20 +960,20 @@ class EsriObservationStore:
             if is_number(a.get(oid)):
                 self.oids[record_id] = int(a[oid])
             out.append(ClassMark(record_id, _text(a.get(f["kind"])), _text(a.get(f["classId"])).strip(), _text(a.get(f["objectName"])),
-                                 _text(a.get(f["memberId"])).strip(), _text(a.get(f["readKind"])).strip(), _text(a.get(f["candidates"]))))
+                                 _text(a.get(f["memberId"])).strip(), _text(a.get(f["readKind"])).strip(), _text(a.get(f["candidates"])),
+                                 _text(a.get(f["objectId"])), a.get(f["deleted"]) not in (None, "")))
         return out
 
     def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
         """
-        Sets some records' kind, 分類 ID and 個体 ID ({record id: {kind,
-        class_id, member_id}}, those given) and nothing else: not their
+        Sets some records' kind, 分類 ID, 個体 ID and the like ({record id:
+        {MARK_ROLES}}, those given) and nothing else: not their
         修正日時 (tidying the classification's names is not a change of
         what was seen). The ids done; raises when some are not (last_saved: those done).
         """
         types, oid = self._layer.ready()
         f = self.config.fields
-        names = {"kind": f["kind"], "class_id": f["classId"], "member_id": f["memberId"], "read_kind": f["readKind"],
-                 "review_state": f["reviewState"], "candidates": f["candidates"]}
+        names = {k: f[role] for k, role in MARK_ROLES.items()}
         rows, ids = [], []
         for rid, c in changes.items():
             if rid not in self.oids:
@@ -1712,10 +1739,15 @@ def _row_of_member(path: list[str], m: Member, i: int, f: dict[str, str]) -> dic
 
 
 class EsriTaxonomyStore:
-    """A classification in an Esri table (one row per class, shared by everyone using the store)."""
+    """
+    A classification in an Esri table (one row per class, shared by everyone using the store); `changes`: the tables of
+    what was changed of it (`dataChanges`), for the former names of its classes.
+    """
 
-    def __init__(self, config: TaxonomyTableConfig, client: EsriClient, label: str, token: Optional[str] = None):
+    def __init__(self, config: TaxonomyTableConfig, client: EsriClient, label: str, token: Optional[str] = None,
+                 changes: Optional[DataChanges] = None):
         self.config = config
+        self.changes = changes
         self.client = client
         self.label = label
         self.token = token
@@ -1804,6 +1836,15 @@ class EsriTaxonomyStore:
                 _replace(mine, read)
         self._loaded = True
         return taxa
+
+    def former(self) -> FormerNames:
+        """What its classes were called before (merged, renamed, moved); none without the tables of the changes."""
+        return self.changes.former() if self.changes is not None else NO_NAMES
+
+    def keep_former(self, path: Sequence[str], to: Sequence[str], rows: int) -> None:
+        """A class was renamed or moved (saved already), with this many records: kept as its former name."""
+        if self.changes is not None:
+            self.changes.renamed(path, to, rows)
 
     def _load_members(self, taxa: list[Taxon]) -> tuple[list[Taxon], tuple[dict, dict, dict]]:
         """The classification with what the table of individuals says: each individual's details and id; one it has

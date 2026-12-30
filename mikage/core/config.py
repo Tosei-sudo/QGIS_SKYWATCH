@@ -55,7 +55,7 @@ from .moving import MovingKeys
 from .named_areas import NamedAreaKeys, settings_for as named_areas_for
 from .notice_table import NoticeKeys, mail_level_problems
 from .obs.api import check_first_confidences
-from .obs.keys import HandoverKeys, ObservationKeys, SharedWorkKeys, alert_problems, review_problems
+from .obs.keys import DataChangeKeys, HandoverKeys, ObservationKeys, SharedWorkKeys, alert_problems, review_problems
 from .offline import OfflineKeys
 from .organizations import OrganizationKeys
 from .overviews import OverviewKeys
@@ -94,7 +94,7 @@ class PluginConfig(
     RequestKeys, DailyServiceKeys, EditTrackingKeys, AuditKeys, ClassificationKeys, FeatureUseKeys, SharedWorkKeys, ImageReviewKeys,
     ImageDoneKeys, HandoverKeys, EventKeys, ReferenceKeys, BuildingKeys, OrganizationKeys, SightKeys, InterestKeys, NamedAreaKeys,
     RoleKeys, ConfigItemKeys, UserKeys, OfflineKeys, ScreenKeys, BrowserKeys, ReceiverKeys, TrainingKeys, AnalysisCacheKeys,
-    DashboardKeys, DashboardCommentKeys, DashboardRevisionKeys, DashboardEditingKeys, TicketKeys, NoticeKeys, KnowledgeKeys,
+    DashboardKeys, DashboardCommentKeys, DashboardRevisionKeys, DashboardEditingKeys, TicketKeys, NoticeKeys, KnowledgeKeys, DataChangeKeys,
     DashboardMetricKeys, AnalysisPageKeys, AnalysisTableKeys, UptimeKeys,
 ):
     """
@@ -110,7 +110,7 @@ ORDER = (
     "satelliteKinds", "satelliteCatalogs", "sensorCatalogs", "satelliteAliases", "satelliteModes", "satelliteOutages", "cloudForecast",
     "groundStations", "observationStores", "localObservations", "offlineWork", "columnDrag", "browser", "analysisCacheMinutes",
     "analysisPort", "analysisDirect", "dashboards", "dashboardComments", "dashboardRevisions", "dashboardMetrics", "dashboardEditing",
-    "tickets", "notices", "knowledge", "analysisTables", "preload", "shapeReceiver", "observationVocabulary", "observationMap", "glossary",
+    "tickets", "notices", "knowledge", "dataChanges", "analysisTables", "preload", "shapeReceiver", "observationVocabulary", "observationMap", "glossary",
     "dem", "imageCorrections", "imageJoins", "imageJoinRules", "textAssist", "arcgisPortals", "signIn", "baseMaps", "defaultBaseMap",
     "geocoders", "layerTemplates", "imageRules", "movingFeeds", "gpServices", "sarSimService", "spatialEtl", "aiModels",
     "detectionOutputs", "aiResultSources", "aiContinuation", "timeZones", "requestStores", "requestExports", "dailyService",

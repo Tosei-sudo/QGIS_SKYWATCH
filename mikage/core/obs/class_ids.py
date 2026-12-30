@@ -9,8 +9,10 @@ the dashboards read, kept to the class's path now (a rename rewrites it).
 
 - `ClassIndex.kind`: how a record is read: its kind when that is a class
   now; else (a path no longer any class's: a rename not written to it, or
-  written by an older plugin) its class's path now, found by its id. An
-  empty kind is never read from the id (an older plugin cleared it).
+  written by an older plugin) its class's path now, found by its id; else
+  what a class of that id or path became (前の名前の読み替え, former_names.py:
+  merged into another, renamed before it had ids). An empty kind is never
+  read from the id (an older plugin cleared it).
 - `ClassIndex.class_id` / `MemberIds.find`: the ids a record is saved with.
 - `plan_sync`: 「記録の種別をそろえる」: the records whose ids
   are missing or whose kind is an old path, and what they become.
@@ -22,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional, Sequence
 
 from .candidates import candidates_json, candidates_of, resolved, with_ids
+from .former_names import NO_NAMES, FormerNames
 from .parts import PlanOf
 from .taxonomy import SpecField, Taxon, default_member_id, kind_of, member_names, path_of, same_name, within
 
@@ -38,6 +41,37 @@ class ClassMark:
     read_kind: str = ""
     #: 候補の種別 (KIND_CANDIDATES, 2026-12-10) as kept (JSON): their paths made the classes' now and their ids given too.
     candidates: str = ""
+    #: The 対象物 it is of, and whether it is deleted (marked): told, never changed.
+    object_id: str = ""
+    deleted: bool = False
+
+
+@dataclass(frozen=True)
+class MarkQuery:
+    """Which records' marks are asked (any of these): what a merge of classes is about (class_merge.py)."""
+    #: Of these classes or below them: by 種別, 判読の種別 or 分類 ID.
+    kinds: tuple[str, ...] = ()
+    class_ids: tuple[str, ...] = ()
+    #: Of these individuals.
+    members: tuple[str, ...] = ()
+    #: With 候補の種別, of these 大分類.
+    candidates_of: tuple[str, ...] = ()
+    #: Called so (対象物の名前).
+    names: tuple[str, ...] = ()
+    #: These records; the records of these 対象物.
+    ids: tuple[str, ...] = ()
+    objects: tuple[str, ...] = ()
+
+    def matches(self, m: ClassMark) -> bool:
+        kinds = [path_of(k) for k in self.kinds]
+        return (any(k and within(k, p) for p in kinds for k in (m.kind, m.read_kind)) or m.class_id in self.class_ids or m.member_id in self.members
+                or bool(m.candidates) and any(path_of(m.kind)[:1] == path_of(r) for r in self.candidates_of) or m.object_name in self.names
+                or m.id in self.ids or m.object_id in self.objects)
+
+
+#: What `relabel` sets of a record, as ClassMark names them, and the attribute's role in a store's `fields`.
+MARK_ROLES = {"kind": "kind", "class_id": "classId", "member_id": "memberId", "read_kind": "readKind", "review_state": "reviewState",
+              "candidates": "candidates", "object_name": "objectName"}
 
 
 def plain_kind(kind: str) -> str:
@@ -46,11 +80,12 @@ def plain_kind(kind: str) -> str:
 
 
 class ClassIndex:
-    """A classification's classes by kind and by id."""
+    """A classification's classes by kind and by id (`former`: what they were called before)."""
 
-    def __init__(self, taxa: Iterable[Taxon]):
+    def __init__(self, taxa: Iterable[Taxon], former: FormerNames = NO_NAMES):
         self.by_kind: dict[str, str] = {}
         self.by_id: dict[str, str] = {}
+        self.former = former
         for t in taxa:
             if t.id:
                 k = kind_of(t.path)
@@ -58,19 +93,26 @@ class ClassIndex:
                 self.by_id.setdefault(t.id, k)
 
     def class_id(self, kind: str) -> str:
-        """The id of a kind's class ('' when it is no class)."""
-        return self.by_kind.get(plain_kind(kind), "") if (kind or "").strip() else ""
+        """The id of a kind's class ('' when it is no class, nor the former name of one)."""
+        if not (kind or "").strip():
+            return ""
+        return self.by_kind.get(plain_kind(kind)) or self.by_kind.get(self.former.kind_now(kind, self.by_kind), "")
 
     def kind(self, kind: str, class_id: str) -> str:
         """The kind a record (or area) is read as: its own when that is a class (or empty, or it has no id), else its id's class's now."""
-        if not class_id or not (kind or "").strip() or plain_kind(kind) in self.by_kind:
+        if not (kind or "").strip() or plain_kind(kind) in self.by_kind:
             return kind
-        return self.by_id.get(class_id, kind)
+        return self.of_id(class_id) or self.former.kind_now(kind, self.by_kind)
+
+    def of_id(self, class_id: str) -> str:
+        """The kind of the class of a 分類 ID (or of the class one merged into another became); "" when there is none."""
+        return (self.by_id.get(class_id) or self.by_id.get(self.former.id_now(class_id, self.by_id), "")) if class_id else ""
 
     def below(self, kind: str) -> list[str]:
-        """The ids of a kind's class and the classes below it."""
+        """The ids of a kind's class and the classes below it, and those of the classes merged into them."""
         path = path_of(kind)
-        return [i for k, i in self.by_kind.items() if within(k, path)]
+        ids = [i for k, i in self.by_kind.items() if within(k, path)]
+        return [*ids, *self.former.became(ids, self.by_id)] if self.former else ids
 
 
 @dataclass(frozen=True)
@@ -195,8 +237,9 @@ def fix_of(mark: ClassMark, index: ClassIndex, members: Optional[MemberIds] = No
     else:
         plain = plain_kind(kind)
         want = index.by_kind.get(plain)
-        if want is None and mark.class_id in index.by_id:
-            want, plain = mark.class_id, index.by_id[mark.class_id]
+        if want is None:
+            now = index.kind(kind, mark.class_id)
+            want, plain = (index.by_kind[now], now) if now in index.by_kind else (None, plain)
         if want is not None:
             if plain != kind:
                 out["kind"] = plain
@@ -219,9 +262,9 @@ def fix_of(mark: ClassMark, index: ClassIndex, members: Optional[MemberIds] = No
 
 
 def plan_sync(records: Iterable[ClassMark], taxa: Sequence[Taxon], fields: Optional[Sequence[SpecField]] = None,
-              kept_members: Optional[Iterable[str]] = None) -> ClassSync:
+              kept_members: Optional[Iterable[str]] = None, former: FormerNames = NO_NAMES) -> ClassSync:
     """What 「記録の種別をそろえる」 changes (see the module; `kept_members` as MemberIds' `kept`)."""
-    index = ClassIndex(taxa)
+    index = ClassIndex(taxa, former)
     members = MemberIds(taxa, fields, kept_members)
     out = ClassSync()
     for m in records:
