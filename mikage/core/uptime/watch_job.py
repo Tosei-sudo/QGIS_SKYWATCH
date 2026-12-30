@@ -53,6 +53,9 @@ TIMEOUT = 30
 #: Minutes before 朝のまとめ the looks of once a day are made.
 DAILY_BEFORE = 30
 
+#: 「稼働状況」 of the 統合データ分析 page (mikage-analysis src/main.ts), as a mail names it.
+PAGE = "http://127.0.0.1:{port}/#logs/uptime（ミカゲを起動している PC で開けます）"
+
 log = logging.getLogger(f"mikage.{TOOL}")
 
 
@@ -160,14 +163,14 @@ def _addressed(config: Any, settings: UptimeSettings) -> tuple[Optional[MailSett
     return (mail, to) if mail is not None and to else (None, ())
 
 
-def tell(state: State, settings: UptimeSettings, mail: MailSettings, to: tuple[str, ...], muted: Optional[Mapping[str, Any]],
+def tell(state: State, settings: UptimeSettings, where: str, mail: MailSettings, to: tuple[str, ...], muted: Optional[Mapping[str, Any]],
          save: Callable[[State], None], postman: Callable[[MailSettings], Any]) -> tuple[int, list[str]]:
     """
-    The mails of a run sent: how many, and why the others were not. Each is marked as sent and the state saved before it is
-    handed over, and the mark taken back when the server takes nothing: files that cannot be written cost a mail, never the
-    same one every five minutes.
+    The mails of a run sent: how many, and why the others were not (`where`: where they say more is to be read). Each is
+    marked as sent and the state saved before it is handed over, and the mark taken back when the server takes nothing:
+    files that cannot be written cost a mail, never the same one every five minutes.
     """
-    now, pc, where = state.at, state.pc, settings.folder
+    now, pc = state.at, state.pc
     waiting: list[tuple[Any, Callable[[Optional[int]], None]]] = []
     for kind, incident in letters.due(state.incidents, now, muted is not None):
         def mark(at: Optional[int], i=incident, kind=kind) -> None:
@@ -309,7 +312,7 @@ def keep(look: Look, before: State, store: Store, config: Any, context: Optional
     store.save(state)
     failed: list[str] = []
     if mail is not None:
-        sent, failed = tell(state, settings, mail, to, muted, store.save, lambda m: Postman(m, context))
+        sent, failed = tell(state, settings, PAGE.format(port=config.analysis_port), mail, to, muted, store.save, lambda m: Postman(m, context))
         store.save(state)
         if sent:
             log.info(f"メール {sent} 通を送信")

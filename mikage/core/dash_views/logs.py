@@ -7,6 +7,8 @@ in one time, matches the refused saves with the server's lines and groups them b
 
 * For the portal's 「開発者グループ」 (roles.DEVELOPERS_ONLY "logs.read"; 担当「管理者」 until 2026-12-27): everyone's operations are in them.
 * 「MIKAGE のバージョン」 (tsudo 2026-12-24): who uses which version, by each one's last start in the 監査ログ.
+* 「稼働状況」 (tsudo 2026-12-30): what the PC of scheduled_watch.py found at its last run (core/uptime), read from its shared folder.
+  「知らせを止める」 is written through the 入力の窓口 (core/dash_inputs/uptime.py).
 * Read only; nothing of it stays in the browser (as every 表示 part's answer).
 * Times are this computer's; the server's lines keep the server's own (`offset` tells the difference).
 """
@@ -17,6 +19,7 @@ from dataclasses import asdict
 from typing import Any, Iterable, Optional
 
 from .. import audit, audit_read, errors, server_clock, server_logs
+from ..uptime.api import BoardError, board
 from .common import Ask, ViewError, number
 
 LABEL = "ログ分析"
@@ -72,6 +75,7 @@ def _start(ask: Ask, body: Any) -> dict[str, Any]:
     log = audit.current()
     return {"on": bool(settings.enabled), "here": bool(_here(ask)), "shared": _shared(ask), "sendMinutes": settings.send_minutes,
             "computer": log.computer() if log is not None else audit.computer_name(), "session": log.session if log is not None else "",
+            "uptime": ask.config().uptime is not None,
             "sites": [{"url": s.url, "name": s.name} for s in server_logs.sites_of(ask.config())],
             "codes": [{"code": c.code, "text": c.text, "cause": c.cause, "remedy": c.remedy, "admin": c.admin} for c in errors.CODES.values()]}
 
@@ -132,11 +136,24 @@ def _server(ask: Ask, body: Any) -> dict[str, Any]:
     return {"rows": lines.rows, "cut": lines.cut, "problem": lines.problem, "offset": _offset(site.url)}
 
 
+def _uptime(ask: Ask, body: Any) -> dict[str, Any]:
+    """「稼働状況」: the states and 出来事 of the last run (core/uptime/board.py)."""
+    _need(ask)
+    settings = ask.config().uptime
+    if settings is None:
+        raise ViewError("設定ファイルに稼働の確認の設定なし（uptime）")
+    try:
+        return board(settings, ask.now)
+    except BoardError as error:
+        raise ViewError(str(error)) from None
+
+
 ROUTES = {
     ("GET", "/start"): _start,
     ("GET", "/audit"): _audit,
     ("GET", "/versions"): _versions,
     ("GET", "/server"): _server,
+    ("GET", "/uptime"): _uptime,
 }
 
 __all__ = ["LABEL", "ROUTES", "state"]

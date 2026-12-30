@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING
 from ..door import lazy
 
 if TYPE_CHECKING:  # the door: read by type checkers, the architecture test and lazy()
+    from .board import BoardError, board, mute, unmute
     from .keys import UptimeSettings
     from .watch_job import main
 
 __getattr__, __dir__ = lazy(__name__)
 
-__all__ = ["UptimeSettings", "main"]
+__all__ = ["BoardError", "UptimeSettings", "board", "main", "mute", "unmute"]

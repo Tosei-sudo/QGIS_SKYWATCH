@@ -81,8 +81,9 @@ PARTS = (
     "obs_new",
 )
 #: Addresses of a tab of its own rather than a dashboard's part (not in `state`): チケット管理's and ナレッジ's (tickets.py,
-#: knowledge.py; the page shows the tab when `mikage/config` says `tickets`・`knowledge`).
-PAGES = ("tickets", "knowledge")
+#: knowledge.py; the page shows the tab when `mikage/config` says `tickets`・`knowledge`), and 「知らせを止める」 of ログ分析's
+#: 「稼働状況」 (uptime.py).
+PAGES = ("tickets", "knowledge", "uptime")
 
 
 def part_module(name: str) -> Any:

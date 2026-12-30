@@ -156,7 +156,9 @@ def work(incidents: Sequence[Incident], mute: Optional[Mapping[str, Any]], now: 
     out = [dict(i) for i in incidents]
     held = str(mute.get("id") or "") if mute else ""
     for i in ongoing(out, WORK):
-        if i["id"] != held:
+        if mute and i["id"] == held:
+            i.update(until=int(mute["until"]), title=str(mute.get("title") or i["title"]))
+        else:
             i["to"] = min(now, int(i.get("until") or now))
     if mute and held and all(i["id"] != held for i in out):
         out.append({"id": held, "level": WORK, "from": int(mute["from"]), "to": None, "until": int(mute["until"]), "place": "", "targets": [],
