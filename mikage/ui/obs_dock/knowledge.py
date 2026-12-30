@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from qgis.PyQt.QtCore import QPoint, QRect
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
 
 from .. import theme
@@ -23,6 +24,8 @@ from .part import Part
 MARKED = (("#9a3412", "#fff7e8"), ("#fbbf24", "#3a2c12"))
 #: The articles named in the tooltip.
 TIP_MOST = 8
+#: Of the thing recorded, this much on every side is left uncovered by the window (px).
+AROUND = 90
 
 
 class KnowledgePart(Part):
@@ -137,7 +140,16 @@ class KnowledgePart(Part):
         port = self.port()
         if port is not None and not self.withheld:
             kinds, member, _cands = self._asked()
-            port.open_class(self._title(), kinds, member, self._both(kinds), self._choice(), beside=self.dock)
+            port.open_class(self._title(), kinds, member, self._both(kinds), self._choice(), beside=self.dock, clear=self._thing_on_screen())
+
+    def _thing_on_screen(self) -> Optional[QRect]:
+        """Where on the screen the thing being recorded is (the article is read while looking at it), None off the map shown."""
+        dock, pending = self.dock, self.dock.form_part.pending
+        if pending is None or pending[0] is None or not dock.canvas.isVisible():
+            return None
+        at = dock.overlay.to_pixel(pending[0], pending[1]).toPoint()
+        around = QRect(at.x() - AROUND, at.y() - AROUND, 2 * AROUND, 2 * AROUND).intersected(dock.canvas.rect())
+        return around.translated(dock.canvas.mapToGlobal(QPoint(0, 0))) if dock.canvas.rect().contains(at) else None
 
     def decide_kind(self, kind: str, member: str = "") -> None:
         """「〜に決める」: that class (or individual) in the form, as its button there; no candidates any more."""

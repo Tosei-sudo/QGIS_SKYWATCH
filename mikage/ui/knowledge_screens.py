@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional, Sequence
 
-from qgis.PyQt.QtCore import QObject
+from qgis.PyQt.QtCore import QObject, QRect
 from qgis.PyQt.QtWidgets import QApplication, QWidget
 
 from ..core.obs.api import open_candidates
@@ -60,12 +60,14 @@ class KnowledgeScreens(QObject):
         return window
 
     def open_class(self, title: str, kinds: Sequence[str], member: str = "", both: str = "", choice: Optional[tuple] = None, article: str = "",
-                   beside: Optional[QWidget] = None) -> None:
+                   beside: Optional[QWidget] = None, clear: Optional[QRect] = None) -> None:
         """
         The articles for a class, or for several (one that compares them on top, `both`: what is said of it). `choice`: of a
-        record form, (its class, its individual, its candidates [(種別, 個体名)], how one is chosen: fn(種別, 個体名)).
+        record form, (its class, its individual, its candidates [(種別, 個体名)], how one is chosen: fn(種別, 個体名)); `clear`: where on the
+        screen the thing recorded is, left uncovered.
         """
-        self._window().show_list(Asked("class", title, tuple(kinds), member, both), FormChoice(*choice) if choice is not None else None, article, beside)
+        self._window().show_list(Asked("class", title, tuple(kinds), member, both), FormChoice(*choice) if choice is not None else None, article, beside,
+                                 clear)
 
     def follow(self, title: str, kinds: Sequence[str], member: str, both: str, choice: tuple) -> None:
         """The record form has another class now: the window opened from it goes with it."""

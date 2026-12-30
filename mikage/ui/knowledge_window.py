@@ -28,6 +28,8 @@ from .flow_layout import FlowLayout
 from .knowledge_article import ArticleView, colours, FigureWindow, level_of, tr, why_text
 
 SIZE = (600, 760)
+#: Never narrower than this, to leave the thing recorded uncovered on the map; between the window and what it is put beside.
+NARROW, GAP = 380, 12
 #: The rows of the list seen at once, and the pictures kept.
 ROWS_MOST, PICTURES_KEPT = 5, 80
 #: The room in a row above and below its text (px).
@@ -58,6 +60,28 @@ class FormChoice:
     decide: Callable[[str, str], Any]
 
 
+def place_across(width: int, screen: tuple[int, int], dock: tuple[int, int], clear: Optional[tuple[int, int]] = None) -> tuple[int, int]:
+    """
+    (x, width) of a window `width` wide beside a dock, all (left, right) on the screen: at the dock's left, at its right without
+    the room there, and never over `clear` (the thing being recorded): next to the dock, or on the other side of that thing. With
+    room for it nowhere, narrower in the widest place; over `clear`, then over the dock, only when even that is too narrow.
+    """
+    beside = [(screen[0], dock[0] - GAP, True), (dock[1] + GAP, screen[1], False)]
+    places = []
+    for left, right, at_right in beside:
+        if clear is None or clear[1] < left or clear[0] > right:
+            places.append((left, right, at_right))
+        else:
+            cut = [(left, clear[0] - GAP, False), (clear[1] + GAP, right, True)]
+            places += cut[::-1] if at_right else cut
+    for found in (places, beside):
+        place = next((p for p in found if p[1] - p[0] >= width), None) or max(found, key=lambda p: p[1] - p[0])
+        got = min(width, place[1] - place[0])
+        if got == width or got >= NARROW:
+            return (place[1] - got if place[2] else place[0]), got
+    return min(max(dock[0] - width - GAP, screen[0]), screen[1] - width), width
+
+
 class KnowledgeWindow(QDialog):
     #: 「ナレッジで開く」 (the article), a picture's record to open in QGIS.
     browsed = pyqtSignal(str)
@@ -79,6 +103,8 @@ class KnowledgeWindow(QDialog):
         #: Whether 「ナレッジで開く」 and a picture's record can be opened (features/knowledge.py).
         self.can_browse = self.can_open_records = True
         self._placed = False
+        #: The width it was made narrower to, and the one it had (_place).
+        self._narrowed = (0, 0)
         self._reading: Optional[str] = None
         self._pictures_task: Any = None
         self._make()
@@ -139,12 +165,16 @@ class KnowledgeWindow(QDialog):
 
     # ---- opened --------------------------------------------------------------------------------------
 
-    def show_list(self, asked: Asked, form: Optional[FormChoice] = None, article: str = "", beside: Optional[QWidget] = None) -> None:
-        """The articles `asked` for, the first (or `article`) shown; `beside`: the dock the window opens next to."""
+    def show_list(self, asked: Asked, form: Optional[FormChoice] = None, article: str = "", beside: Optional[QWidget] = None,
+                  clear: Optional[QRect] = None) -> None:
+        """
+        The articles `asked` for, the first (or `article`) shown; `beside`: the dock the window opens next to; `clear`: where on
+        the screen the thing being recorded is, not to be covered.
+        """
         self.asked, self.form = asked, form
         self.trail.clear()
         self._listed(article)
-        self._come(beside)
+        self._come(beside, clear)
 
     def show_article(self, article: str, beside: Optional[QWidget] = None) -> None:
         """One article alone (a link of 差し戻し, of a 練習)."""
@@ -162,28 +192,31 @@ class KnowledgeWindow(QDialog):
             self.form = None
             self._render_choices()
 
-    def _come(self, beside: Optional[QWidget]) -> None:
-        if not self._placed:
+    def _come(self, beside: Optional[QWidget], clear: Optional[QRect]) -> None:
+        # (Where the user put it, unless the thing looked at is under it there.)
+        if not self._placed or clear is not None and self.frameGeometry().intersects(clear):
             self._placed = True
-            self._place(beside)
+            self._place(beside, clear)
         self.show()
         self.raise_()
         self.shelf.want()
 
-    def _place(self, beside: Optional[QWidget]) -> None:
-        """Beside the dock (at its left; at its right when it is on the left), on its screen."""
+    def _place(self, beside: Optional[QWidget], clear: Optional[QRect]) -> None:
+        """Beside the dock (at its left; at its right when it is on the left), on its screen; next to `clear`, narrower for it when need be."""
         if beside is None or not beside.isVisible():
             return
         dock = QRect(beside.mapToGlobal(QPoint(0, 0)), beside.size())
         screen = next((s.availableGeometry() for s in QApplication.screens() if s.availableGeometry().intersects(dock)), None)
         if screen is None:
             return
+        width = self._narrowed[1] if self.width() == self._narrowed[0] else self.width()
         height = min(self.height(), screen.height() - 40)
-        self.resize(self.width(), height)
-        left = dock.left() - self.width() - 12
-        x = left if left >= screen.left() else dock.right() + 12
-        x = min(max(x, screen.left()), screen.right() - self.width())
-        self.move(x, min(max(dock.top(), screen.top()), screen.bottom() - height - 32))
+        y = min(max(dock.top(), screen.top()), screen.bottom() - height - 32)
+        across = (clear.left(), clear.right()) if clear is not None and clear.top() < y + height + 32 and clear.bottom() > y else None
+        x, got = place_across(width, (screen.left(), screen.right()), (dock.left(), dock.right()), across)
+        self._narrowed = (got, width) if got < width else (0, 0)
+        self.resize(got, height)
+        self.move(x, y)
 
     # ---- the list --------------------------------------------------------------------------------------
 
