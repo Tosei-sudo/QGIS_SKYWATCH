@@ -156,7 +156,7 @@ class KnowledgeWindow(QDialog):
         self.choices_flow.setContentsMargins(0, 0, 0, 0)
         foot.addWidget(self.choices, 1)
         self.browse_button = QPushButton(tr("ナレッジで開く"))
-        self.browse_button.setToolTip(tr("統合データ分析のタブ「ナレッジ」で開く（編集・版・ほかの記事）"))
+        self.browse_button.setToolTip(tr("統合データ分析の画面「ナレッジ」で開く（編集・版・ほかの記事）"))
         self.browse_button.setAutoDefault(False)
         self.browse_button.clicked.connect(lambda _on=False: self.browsed.emit(self.showing))
         foot.addWidget(self.browse_button, 0, Qt.AlignmentFlag.AlignTop)

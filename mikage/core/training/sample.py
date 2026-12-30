@@ -1168,17 +1168,17 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "dashboardMetrics": "{rest}/Dashboards/FeatureServer/3",
   // ダッシュボードを編集中の人（書かなければ「…も編集中」が出ない）
   "dashboardEditing": "{rest}/Dashboards/FeatureServer/4",
-  // チケット管理（統合データ分析のタブ「チケット」）と、「不具合・要望の連絡」ドックの送り先のプロジェクト
+  // チケット管理（統合データ分析の画面「チケット」）と、「不具合・要望の連絡」ドックの送り先のプロジェクト
   "tickets": {{ "url": "{rest}/Tickets/FeatureServer/0", "projects": "{rest}/Tickets/FeatureServer/1", "options": "{rest}/Tickets/FeatureServer/2",
                "comments": "{rest}/Tickets/FeatureServer/3", "changes": "{rest}/Tickets/FeatureServer/4", "links": "{rest}/Tickets/FeatureServer/5",
                "watches": "{rest}/Tickets/FeatureServer/6", "works": "{rest}/Tickets/FeatureServer/7", "plans": "{rest}/Tickets/FeatureServer/8",
                "settings": "{rest}/Tickets/FeatureServer/9", "feedbackProject": "TP-FEEDBACK" }},
   // 汎用通知（起票などを、管理者・チーム・開発者グループに知らせる。書かなければ、これまでの通知だけ）
   "notices": "{rest}/Notices/FeatureServer/0",
-  // ナレッジ（見分け方・判読の要領・ルールの記事。統合データ分析のタブ「ナレッジ」と、記録フォームの「見分け方」）
+  // ナレッジ（見分け方・判読の要領・ルールの記事。統合データ分析の画面「ナレッジ」と、記録フォームの「見分け方」）
   "knowledge": {{ "url": "{rest}/Knowledge/FeatureServer/0", "links": "{rest}/Knowledge/FeatureServer/1",
                  "figures": "{rest}/Knowledge/FeatureServer/2", "revisions": "{rest}/Knowledge/FeatureServer/3" }},
-  // データ管理（統合データ分析のタブ「データ管理」での分類の統合と、分類の前の名前の記録。出るのは担当「管理者」の人だけ）
+  // データ管理（統合データ分析の画面「データ管理」での分類の統合と、分類の前の名前の記録。出るのは担当「管理者」の人だけ）
   "dataChanges": {{ "url": "{rest}/DataChanges/FeatureServer/0", "items": "{rest}/DataChanges/FeatureServer/1" }},
   // 機能の使われ方（メニュー・ドックのボタンを使った回数を日・担当ごとに。利用者名は入れない）
   "featureUse": "{rest}/Usage/FeatureServer/0",

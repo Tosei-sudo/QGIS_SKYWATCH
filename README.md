@@ -34,8 +34,8 @@
 | [観測記録](docs/features/observations.md) | 観測記録、イベント、分類体系の編集、ダッシュボード、移動体 |
 | [画像補正と画像の道具](docs/features/enhance.md) | 画像補正、影から高さ、スペクトル、スワイプ比較、位置ずらし、クイック幾何補正、SAR シミュレーション |
 | [解析・処理](docs/features/analysis.md) | データ分析、統合データ分析（ブラウザ）、ミカゲと話す、QGIS の式の MIKAGE 関数、測地線バッファ・正距方位での重心、サーバー処理 |
-| [チケット管理](docs/features/tickets.md) | 統合データ分析のタブ「チケット」と、QGIS のドック「不具合・要望の連絡」、入力の窓口 `mikage/input/tickets` の取り決め |
-| [ナレッジ](docs/features/knowledge.md) | 見分け方・判読の要領・ルールの記事。統合データ分析のタブ「ナレッジ」と記録フォームの「見分け方」、本文の書き方、入力の窓口 `mikage/input/knowledge` の取り決め |
+| [チケット管理](docs/features/tickets.md) | 統合データ分析の画面「チケット」と、QGIS のドック「不具合・要望の連絡」、入力の窓口 `mikage/input/tickets` の取り決め |
+| [ナレッジ](docs/features/knowledge.md) | 見分け方・判読の要領・ルールの記事。統合データ分析の画面「ナレッジ」と記録フォームの「見分け方」、本文の書き方、入力の窓口 `mikage/input/knowledge` の取り決め |
 | [データ管理](docs/features/data-management.md) | 分類の統合（件数の確認・元に戻す・続きから）、変更の記録、前の名前の読み替え、窓口 `mikage/input/data_manage` の取り決め |
 | [稼働の確認](docs/features/uptime.md) | ArcGIS・画像のフォルダ・定期処理・軌道と予報が動いているかを 5 分おきに確かめて知らせる外部ツール（`scheduled_watch.py`）、結果の共有フォルダ、登録の手順 |
 | [AI](docs/features/ai.md) | AI、AI 学習、AI 結果 |

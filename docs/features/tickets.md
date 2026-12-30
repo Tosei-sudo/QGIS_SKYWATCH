@@ -2,7 +2,7 @@
 
 プロジェクトごとにチケットを作り、担当・状態・期限を決めて終わらせるまでを 1 か所で進める機能（2026-12-27 に追加。tsudo「世のエンタープライズ級のチケット管理ツールぐらいの機能は欲しい」「プロジェクト単位にした上で、プロジェクトごとにチケット作れるチームを決める(もしくは全員)にして、状態のリストもプロジェクトごとに決められるように」「プロジェクトは誰でも作れるように」「不具合要望連絡ドックを全員に出して、そこから入れたらチケットに起こる」）。開発管理・業務管理・AI 管理などに使う。
 
-- **画面**: 統合データ分析（ブラウザ）のタブ「チケット」（[Tosei-sudo/mikage-analysis](https://github.com/Tosei-sudo/mikage-analysis) の `src/tickets/`）と、QGIS のドック「不具合・要望の連絡」（`mikage/ui/ticket_dock/`、全員に出る）
+- **画面**: 統合データ分析（ブラウザ）の画面「チケット」（[Tosei-sudo/mikage-analysis](https://github.com/Tosei-sudo/mikage-analysis) の `src/tickets/`）と、QGIS のドック「不具合・要望の連絡」（`mikage/ui/ticket_dock/`、全員に出る）
 - **書くのは MIKAGE だけ**: ページは入力の窓口 `mikage/input/tickets/…`（`mikage/core/dash_inputs/tickets.py`）に頼む。ドックは同じ核（`mikage/core/tickets/`）を直接使う
 - **データ**: Esri の表 10 個（[テーブル定義](../admin/esri-tables.md#tbl_ticketチケット)）。設定ファイルの [`tickets`](../admin/config-file.md) に書くと使える。なければタブもドックも出ない
 - **添付ファイル**: `TBL_TICKET` の ArcGIS の添付。サービスで添付が使えない（`hasAttachments` が false）ときは、添付の欄だけが出ない
