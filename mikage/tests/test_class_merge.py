@@ -246,6 +246,14 @@ def test_a_record_of_a_merged_class():
     assert s.of(ClassMark("6", B, f"id {B}", "貨物", "", B)) == {"object_name": "貨物船"}
 
 
+def test_the_kept_ones_own_records_are_left_as_they_are():
+    # (A record without a 分類 ID, called after a class with the name of one that moves in: an ID alone is nothing to write, or to count.)
+    taxa = classes(A, f"{A} > コンテナ船", B, f"{B} > コンテナ船")
+    s = shift_of(taxa, [A], B)
+    assert s.of(ClassMark("1", f"{B} > コンテナ船", "", "コンテナ船")) == {} and s.of(ClassMark("2", B, "", "貨物船")) == {}
+    assert s.of(ClassMark("3", f"{A} > コンテナ船", "", "コンテナ船")) == {"kind": f"{B} > コンテナ船", "class_id": f"id {B} > コンテナ船"}
+
+
 def test_records_kept_without_an_id_or_with_a_name_of_before():
     taxa = classes(A, B)
     s = shift_of(taxa, [A], B, [(NamePair("船舶 > 荷船", A),)])

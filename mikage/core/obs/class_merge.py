@@ -508,7 +508,8 @@ class RecordShift(Shift):
         others = any(self._about(c.kind, c.class_id) or c.member_id in self.members for c in candidates)
         was = plain_kind(self.now.kind(mark.kind, mark.class_id))
         # Called after a merged class, of another one of its 大分類 (its class was chosen again): the name is no class's any more.
-        called = bool(was) and (path_of(was)[0], mark.object_name) in self._called
+        # (Of one called the same, as the kept one's 「コンテナ船」 when another moves in from the merged one: nothing changes.)
+        called = bool(was) and (path_of(was)[0], mark.object_name) in self._called and mark.object_name not in path_of(was)
         if not (others or called or self._about(mark.kind, mark.class_id) or self._about(mark.read_kind, "") or mark.member_id in self.members):
             return {}
         out = {"kind": self.kind(mark.kind, mark.class_id), "read_kind": self.kind(mark.read_kind) if mark.read_kind else "",
