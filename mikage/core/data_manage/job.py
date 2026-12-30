@@ -1,11 +1,11 @@
 """
-A merge of classes done, and taken back: the work itself, each step of which may be done again after a break (続きから), as what is
+A merge (of classes, individuals or 活動: plans.py) done, and taken back: the work itself, each step of which may be done again after a break (続きから), as what is
 already so is left. The tables have no transaction over them all, so the order is what keeps them readable half way:
 
 1. what each class and individual was is kept (TBL_DATA_CHANGE_ITEM), then the classification written: what the merged classes had is the
-   kept class's now; they stay, empty;
+   kept class's now; they stay, empty (merged individuals go at once);
 2. the records, some at a time: what they were kept first, then written;
-3. the other tables that name classes;
+3. the other tables that name them;
 4. the merged classes taken off, once no record is theirs.
 
 Someone who reads in between sees each record of the merged class or of the kept one. 元に戻す goes the other way: the classification, then
@@ -14,13 +14,14 @@ the records and the tables that are still as the merge left them; those changed 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from .. import errors
 from ..esri import EsriClient, EsriError
 from ..obs.api import (
-    CHANGE_DONE, CHANGE_UNDONE, ClassIndex, FormerNames, RecordReturn, RecordShift, rows_of, shifted, taxa_of, without,
+    CHANGE_DONE, CHANGE_RUNNING, CHANGE_UNDONE, ClassIndex, FormerNames, RecordReturn, Shift, rows_of, shifted, taxa_of, without,
 )
+from .plans import KINDS, ChangeKind, Here
 from .records import CHUNK, Managed, Records
 from .references import Reference
 
@@ -40,6 +41,7 @@ class Stopped(Exception):
 class Work:
     """What a merge or its undo is done with."""
     client: EsriClient
+    config: Any
     managed: Managed
     references: Sequence[Reference]
     #: The change (its row by role), kept up to date.
@@ -55,6 +57,10 @@ class Work:
     @property
     def detail(self) -> dict[str, Any]:
         return self.change["detail"]
+
+    @property
+    def kind(self) -> ChangeKind:
+        return KINDS[self.change["kind"]]
 
     def tell(self, rows: int = 0, **values: Any) -> None:
         """How far it is (the page reads it there, others' too)."""
@@ -91,13 +97,6 @@ class Work:
 # ---- made -----------------------------------------------------------------------------------------------
 
 
-def shift_of(work: Work, taxa: Iterable[Any], former: FormerNames) -> RecordShift:
-    """What the merge makes of the records, with the classes as they are (the merged ones there still, or not)."""
-    taxa, gone = list(taxa), set(work.detail["gone"])
-    after = ClassIndex([t for t in taxa if t.id not in gone], former)
-    return RecordShift(ClassIndex(taxa, former), after, work.change["names"], work.detail["members"])
-
-
 def merge(work: Work) -> None:
     """The merge, from where it is."""
     kept = work.items()
@@ -107,7 +106,7 @@ def merge(work: Work) -> None:
     taxonomy = work.managed.taxonomy
     changed = shifted(rows_of(work.classes()), kept.get(CLASSES, {}), keep_gone=True, former=former)
     taxonomy.save(taxa_of(changed.rows))
-    shift = shift_of(work, work.classes(), former)
+    shift = work.kind.shift(Here(work.managed, work.config, work.classes(), former), work.detail, work.change["names"])
     for records in work.managed.records:
         order = _records(work, records, shift, order)
     for reference in work.references:
@@ -115,14 +114,13 @@ def merge(work: Work) -> None:
     for records in work.managed.records:  # (Recorded while the others were written.)
         order = _records(work, records, shift, order)
     work.at("gone")
-    rows, stay = without(rows_of(work.classes()), work.detail["gone"])
-    taxonomy.save(taxa_of(rows))
-    now = work.now()
-    work.detail["stay"] = stay
-    work.tell(state=CHANGE_DONE, doneAt=now, detail=work.detail, total=work.change["rows"])
+    if work.detail.get("gone"):
+        rows, work.detail["stay"] = without(rows_of(work.classes()), work.detail["gone"])
+        taxonomy.save(taxa_of(rows))
+    work.tell(state=CHANGE_DONE, doneAt=work.now(), detail=work.detail, total=work.change["rows"])
 
 
-def _records(work: Work, records: Records, shift: RecordShift, order: int) -> int:
+def _records(work: Work, records: Records, shift: Shift, order: int) -> int:
     together = bool(work.detail.get("together"))
     for _pass in range(PASSES):
         found = records.find(shift)
@@ -143,7 +141,7 @@ def _records(work: Work, records: Records, shift: RecordShift, order: int) -> in
     return order
 
 
-def _reference(work: Work, reference: Reference, shift: RecordShift, order: int) -> int:
+def _reference(work: Work, reference: Reference, shift: Shift, order: int) -> int:
     """A table of the others: one that cannot be read or written is told, and left to be read by the former names."""
     work.at(reference.key)
     try:
@@ -168,11 +166,12 @@ def _reference(work: Work, reference: Reference, shift: RecordShift, order: int)
 
 
 def back_rows(work: Work, items: Mapping[str, Sequence]) -> Any:
-    """The classification as it was before the merge (`Shifted`); ValueError when a name is another class's now, or the kept class is gone."""
-    rows = rows_of(work.classes())
-    target = work.detail["target"]
-    if items and f"C:{target}" not in rows:
-        raise ValueError(f"「{work.change['after']}」は今の分類体系にない（あとの統合を先に元に戻す）")
+    """The classification as it was before the merge (`Shifted`); ValueError when a name is another class's now, or it was merged on since."""
+    rows, changes = rows_of(work.classes()), work.managed.changes
+    since = [c for c in changes.changes() if c["state"] in (CHANGE_DONE, CHANGE_RUNNING) and (c["at"] or 0, c["oid"]) > (work.change["at"] or 0, work.change["oid"])]
+    held = work.kind.held(work.change, rows, since) if items else ""
+    if held:
+        raise ValueError(held)
     return shifted(rows, items, back=True, former=work.former())
 
 
@@ -237,4 +236,4 @@ def _reference_back(work: Work, reference: Reference, items: Mapping[str, Sequen
     return left
 
 
-__all__ = ["CLASSES", "Stopped", "Work", "back_rows", "merge", "shift_of", "undo"]
+__all__ = ["CLASSES", "Stopped", "Work", "back_rows", "merge", "undo"]

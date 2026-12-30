@@ -23,6 +23,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterable, Optional, Sequence
 
+from .activities import activity_names
 from .candidates import candidates_json, candidates_of, resolved, with_ids
 from .former_names import NO_NAMES, FormerNames
 from .parts import PlanOf
@@ -41,14 +42,17 @@ class ClassMark:
     read_kind: str = ""
     #: 候補の種別 (KIND_CANDIDATES, 2026-12-10) as kept (JSON): their paths made the classes' now and their ids given too.
     candidates: str = ""
-    #: The 対象物 it is of, and whether it is deleted (marked): told, never changed.
+    #: The 対象物 it is of (another when two individuals are made one), and whether it is deleted (marked).
     object_id: str = ""
     deleted: bool = False
+    activity: str = ""
+    #: The image it is of (told, never changed).
+    image: str = ""
 
 
 @dataclass(frozen=True)
 class MarkQuery:
-    """Which records' marks are asked (any of these): what a merge of classes is about (class_merge.py)."""
+    """Which records' marks are asked (any of these): what a merge is about (class_merge.py, member_merge.py, activity_merge.py)."""
     #: Of these classes or below them: by 種別, 判読の種別 or 分類 ID.
     kinds: tuple[str, ...] = ()
     class_ids: tuple[str, ...] = ()
@@ -61,17 +65,19 @@ class MarkQuery:
     #: These records; the records of these 対象物.
     ids: tuple[str, ...] = ()
     objects: tuple[str, ...] = ()
+    #: Of these 活動.
+    activities: tuple[str, ...] = ()
 
     def matches(self, m: ClassMark) -> bool:
         kinds = [path_of(k) for k in self.kinds]
         return (any(k and within(k, p) for p in kinds for k in (m.kind, m.read_kind)) or m.class_id in self.class_ids or m.member_id in self.members
                 or bool(m.candidates) and any(path_of(m.kind)[:1] == path_of(r) for r in self.candidates_of) or m.object_name in self.names
-                or m.id in self.ids or m.object_id in self.objects)
+                or m.id in self.ids or m.object_id in self.objects or m.activity in self.activities)
 
 
 #: What `relabel` sets of a record, as ClassMark names them, and the attribute's role in a store's `fields`.
 MARK_ROLES = {"kind": "kind", "class_id": "classId", "member_id": "memberId", "read_kind": "readKind", "review_state": "reviewState",
-              "candidates": "candidates", "object_name": "objectName"}
+              "candidates": "candidates", "object_name": "objectName", "object_id": "objectId", "activity": "activity"}
 
 
 def plain_kind(kind: str) -> str:
@@ -86,7 +92,11 @@ class ClassIndex:
         self.by_kind: dict[str, str] = {}
         self.by_id: dict[str, str] = {}
         self.former = former
+        #: The 活動 each 大分類's classes name.
+        self.words: dict[str, set[str]] = {}
         for t in taxa:
+            if t.activities and t.path:
+                self.words.setdefault(t.path[0], set()).update(activity_names(t.activities))
             if t.id:
                 k = kind_of(t.path)
                 self.by_kind.setdefault(k, t.id)
@@ -107,6 +117,26 @@ class ClassIndex:
     def of_id(self, class_id: str) -> str:
         """The kind of the class of a 分類 ID (or of the class one merged into another became); "" when there is none."""
         return (self.by_id.get(class_id) or self.by_id.get(self.former.id_now(class_id, self.by_id), "")) if class_id else ""
+
+    def activity(self, word: str, kind: str) -> str:
+        """A 活動 of a class as it is called now (「入航」 put into 「入港」 since: former_names.py)."""
+        if not word or not self.former.words:
+            return word
+        root = (path_of(self.kind(kind, "")) or [""])[0]
+        return self.former.word_now(word, lambda of: not of or (path_of(self.former.kind_now(of, self.by_kind)) or [""])[0] == root, self.words.get(root, ()))
+
+    def activities(self, words: Iterable[str], kind: str) -> list[str]:
+        """Several (a 通報の条件's), each once; with no class (any), those put together in one 大分類 only stay beside what they became."""
+        if not self.former.words:
+            return list(words)
+        if path_of(kind):
+            return list(dict.fromkeys(self.activity(w, kind) for w in words))
+        named = set().union(*self.words.values()) if self.words else set()
+        out: dict[str, None] = {}
+        for w in words:
+            now = self.former.word_now(w, lambda of: not of, named)
+            out.update(dict.fromkeys([now, *(self.activity(now, root) for root in dict.fromkeys(path_of(k)[0] for k in self.by_kind))]))
+        return list(out)
 
     def below(self, kind: str) -> list[str]:
         """The ids of a kind's class and the classes below it, and those of the classes merged into them."""

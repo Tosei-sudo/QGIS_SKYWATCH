@@ -517,7 +517,7 @@ class _Planner:
         heading = _number(r.get("heading"))
         values = dict(
             image_id=image_id, image_name=(_text(image.get("name")) or image_id) if image_id else "", image_time=said.time,
-            object_id=object_id, object_name=object_name, kind=kind, read_kind=kind, activity=said.text("activity") if present else "",
+            object_id=object_id, object_name=object_name, kind=kind, read_kind=kind, activity=self.index.activity(said.text("activity"), kind) if present else "",
             present=present, note=said.text("note"), lon=float(r["lon"]), lat=float(r["lat"]), length=_number(r.get("length")),
             heading=None if heading is None else heading % 360, width=_number(r.get("width")), confidence=said.confidence,
             recorded_by=recorded_by, updated_by=recorded_by, satellite=_text(image.get("satellite")) if image_id else "",

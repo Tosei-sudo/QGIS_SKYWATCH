@@ -208,7 +208,8 @@ def _local_origin_values(ai: Any, roles: dict) -> dict[str, Any]:
 
 
 def _mark_of(o: Observation) -> ClassMark:
-    return ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates), o.object_id, o.deleted_at is not None)
+    return ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates), o.object_id, o.deleted_at is not None,
+                     o.activity, o.image_id)
 
 
 def _marked(items: list, now: Optional[int]) -> list:
@@ -320,8 +321,8 @@ class LocalObservationStore:
         """Sets some records' kind, 分類 ID and 個体 ID ({record id: {kind, class_id, member_id}}, those given), nothing else
         (not their 修正日時: tidying the classification's names); the ids done."""
         names = {"kind": "KIND", "class_id": "CLASS_ID", "member_id": "MEMBER_ID", "read_kind": "READ_KIND", "candidates": "KIND_CANDIDATES",
-                 "review_state": "REVIEW_STATE", "object_name": "OBJECT_NAME"}
-        self.gpkg.upsert(OBSERVATIONS, [{"OBS_ID": rid, **{names[k]: v if k in ("kind", "object_name") else v or None for k, v in c.items()}}
+                 "review_state": "REVIEW_STATE", "object_name": "OBJECT_NAME", "object_id": "OBJECT_ID", "activity": "ACTIVITY"}
+        self.gpkg.upsert(OBSERVATIONS, [{"OBS_ID": rid, **{names[k]: v if k in ("kind", "object_name", "object_id", "activity") else v or None for k, v in c.items()}}
                                         for rid, c in changes.items()])
         return set(changes)
 
@@ -949,7 +950,8 @@ class EsriObservationStore:
         types, oid = self._layer.ready()
         f = self.config.fields
         whole = " AND ".join(f"({p})" for p in (self.config.where, where) if p) or "1=1"
-        names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], f["readKind"], f["candidates"], f["objectId"], f["deleted"], oid)
+        names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], f["readKind"], f["candidates"], f["objectId"], f["deleted"], f["activity"],
+                             f["imageId"], oid)
                  if n in types or n == oid]
         out = []
         for feature in self.client.query_all(self.config.url, whole, self.token, out_fields=",".join(names), geometry=False, limit=5_000_000):
@@ -961,7 +963,7 @@ class EsriObservationStore:
                 self.oids[record_id] = int(a[oid])
             out.append(ClassMark(record_id, _text(a.get(f["kind"])), _text(a.get(f["classId"])).strip(), _text(a.get(f["objectName"])),
                                  _text(a.get(f["memberId"])).strip(), _text(a.get(f["readKind"])).strip(), _text(a.get(f["candidates"])),
-                                 _text(a.get(f["objectId"])), a.get(f["deleted"]) not in (None, "")))
+                                 _text(a.get(f["objectId"])), a.get(f["deleted"]) not in (None, ""), _text(a.get(f["activity"])), _text(a.get(f["imageId"]))))
         return out
 
     def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:

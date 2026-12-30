@@ -24,7 +24,7 @@ from .candidates import CANDIDATES_MAX, KindCandidate, candidates_json, candidat
 from .candidates import names_text as candidate_names
 from .candidates import moved as moved_candidates, removed as removed_candidates, resolved as resolved_candidates
 from .candidates import with_ids as candidates_with_ids
-from .activities import ActivityRow, activity_names, activity_rows
+from .activities import ActivityRow, activity_names, activity_rows, joined_words
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync
 from .data_changes import former_or_none
 from .drafts import Draft, PrefsDrafts
@@ -3099,6 +3099,10 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         """What a class written elsewhere (通報の条件, the settings file) is called now: as written when it is none, now or before."""
         return self._class_index()[0].kind(kind, "")
 
+    def rule_now(self, kind: str, activities: Sequence[str]) -> tuple[str, list[str]]:
+        """A 通報の条件's class and 活動 as they are called now."""
+        return self.kind_now(kind), self._class_index()[0].activities(activities, kind)
+
     def _kept_member_ids(self) -> Optional[set]:
         """
         The individuals' ids that are kept (MemberIds' `kept`): a shared table
@@ -3113,7 +3117,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         return {x.member(n).id for x in self._taxonomy for n in (x.members or []) if x.member(n).id}
 
     def _resolved(self, records: list[Observation]) -> list[Observation]:
-        """Records read: one kept with a path no longer any class's read as what that class is now (ClassIndex.kind)."""
+        """Records read: one kept with a path no longer any class's read as what that class is now (ClassIndex.kind), its 活動 too."""
         if not self.former and not any(o.class_id or o.candidates for o in records):
             return records
         index = self._class_index()[0]
@@ -3123,19 +3127,23 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             read = kind if o.read_kind == o.kind else index.kind(o.read_kind, "")
             # 候補の種別: their classes' paths now too (kept with their 分類 IDs).
             candidates = resolved_candidates(o.candidates, index.kind) if o.candidates else o.candidates
-            same = kind == o.kind and read == o.read_kind and candidates == o.candidates
-            out.append(o if same else replace(o, kind=kind, read_kind=read, candidates=candidates))
+            activity = index.activity(o.activity, kind)
+            same = (kind, read, candidates, activity) == (o.kind, o.read_kind, o.candidates, o.activity)
+            out.append(o if same else replace(o, kind=kind, read_kind=read, candidates=candidates, activity=activity))
         return out
 
     def _classed(self, rows: list[Observation]) -> list[Observation]:
         """
-        Records with the 分類 ID of their kind's class and the 個体 ID of the
+        Records with their 活動 as it is called now (one put with another since: 活動の統合), the 分類 ID of their kind's class and the 個体 ID of the
         individual their 対象物の名前 names (MemberIds.find: kept while the
         name is the one saved before), as they are saved. As they were when
         the store does not keep the ids.
         """
         # 判読の種別 (2026-12-05): a record saved without it was read as its kind (a new one, an older one).
         rows = [replace(o, read_kind=o.kind) if not o.read_kind and o.kind else o for o in rows]
+        if self.former.words:
+            now = self._class_index()[0].activity
+            rows = [replace(o, activity=now(o.activity, o.kind)) if o.activity else o for o in rows]
         if not rows or not self.class_ids_kept:
             return rows
         index, members = self._class_index()
@@ -3247,7 +3255,18 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
     def _activities_kept(self, taxa: list[Taxon], kind: str) -> tuple[list[str], list[str]]:
         """activities_for, as kept (with the headings, core/obs/activities.py)."""
         own, at = activities_at(taxa, path_of(kind))
-        return (own, at) if own else (list(self.vocabulary.activities), [])
+        return (own, at) if own else (self._vocabulary_words(kind), [])
+
+    def _vocabulary_words(self, kind: str) -> list[str]:
+        """The settings file's 活動, those put with another since (活動の統合: it writes no settings file) left out for what they became."""
+        given = list(self.vocabulary.activities)
+        if not self.former.words:
+            return given
+        now = self._class_index()[0].activity
+        for word in activity_names(given):
+            if now(word, kind) != word:
+                given = joined_words(given, (word,), now(word, kind))
+        return given
 
     def activity_rows(self, kind: str) -> list[ActivityRow]:
         """
@@ -3334,7 +3353,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         if kind_of(path) == kind_of(to) or keep is None or getattr(self.taxonomy_store, "changes", None) is None:
             return ""
         with self.lock:
-            self.former = FormerNames([*self.former.changes, (NamePair(kind_of(path), kind_of(to)),)])
+            self.former = self.former.plus(NamePair(kind_of(path), kind_of(to)))
             self._classes_index, self._kinds_settled, self._kind_problems = (None, None, None), (None, {}), (None, {})
         try:
             keep(path, to, rows)

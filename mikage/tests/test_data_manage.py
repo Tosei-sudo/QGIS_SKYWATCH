@@ -165,6 +165,7 @@ def test_the_classes_are_listed_with_their_records(world):
     assert (by["船舶 > 貨物"]["rows"], by["船舶 > 貨物"]["below"], by["船舶 > 貨物"]["members"], by["船舶 > 貨物"]["aliases"]) == (4, 6, 2, ["カーゴ"])
     assert by["船舶 > 貨物"]["last"] == 1_798_000_000_000 and by["船舶 > 貨物 > RORO船"]["below"] == 1
     assert home["why"] == "" and home["open"] is None and home["changes"] == []
+    assert {"user", "name"} == set(home["people"][0]) and home["user"] == "tester"
 
 
 def test_what_a_merge_writes_is_shown_first_then_written(world):
@@ -172,7 +173,7 @@ def test_what_a_merge_writes_is_shown_first_then_written(world):
     shown = world.post("preview", **ask)["preview"]
     assert (shown["before"], shown["after"], shown["deleted"], shown["others"]) == (["船舶 > 貨物"], "船舶 > 貨物船", 1, None)
     assert {c["key"]: c["rows"] for c in shown["counts"]} == {
-        "records": 10, "alertRules": 1, "knowledge": 2, "knowledgeDrafts": 1, "knowledgeFigures": 1, "references": 1, "organizations": 1, "exercises": 1, "answers": 1, "glossary": 0}
+        "records": 10, "alertRules": 1, "knowledge": 2, "knowledgeDrafts": 1, "knowledgeFigures": 1, "references": 1, "organizations": 1, "exercises": 1, "answers": 1, "glossary": 0, "referenceLinks": 0}
     assert shown["below"] == {"joined": 1, "moved": 1} and shown["individuals"] == {"joined": 1, "moved": 1}
     assert [(c["label"], c["both"], c["chosen"], [o["text"] for o in c["options"]]) for c in shown["choices"]] == [
         ("活動", True, "both", ["航行、停泊", "航行、荷役"])]
@@ -351,12 +352,12 @@ def test_a_condition_and_a_link_left_in_the_former_name_still_hold(world, monkey
     monkeypatch.setitem(world.client.layer(world.urls["knowledge"]).raw, "capabilities", "Query")
     book = world.env.book()
     book.reload()
-    rules = load_rules(world.client, world.parsed.alert_reports.rules, None, book.kind_now)
+    rules = load_rules(world.client, world.parsed.alert_reports.rules, None, book.rule_now)
     assert [r.kind for r in rules][-1] == CARGO
     world.merge()
     assert world.wait() == ""
     book.reload_taxonomy()
-    rules = load_rules(world.client, world.parsed.alert_reports.rules, None, book.kind_now)
+    rules = load_rules(world.client, world.parsed.alert_reports.rules, None, book.rule_now)
     assert [r.kind for r in rules][-1] == CARGO_SHIP and ["船舶"] in [r.kind for r in rules]
     classes = KnowledgeDesk(world.client, world.parsed, "suzuki", False, PlainRowFiles(), {}).classes()
     link = {"kind": "CLASS", "id": IDS["船舶 > 貨物"], "name": "船舶 > 貨物"}
@@ -370,7 +371,7 @@ def test_a_class_renamed_in_qgis_is_listed_and_its_records_counted(world):
     home = world.get("home")
     renamed = home["changes"][0]
     assert (renamed["kind"], renamed["state"], renamed["before"], renamed["after"]) == ("CLASS_RENAME", "DONE", ["船舶 > 貨物"], "船舶 > カーゴ船")
-    assert renamed["can"] == {"resume": False, "undo": False} and "分類の統合だけ" in world.refused("undo", id=renamed["id"])
+    assert renamed["can"] == {"resume": False, "undo": False} and "元に戻せるのは統合だけ" in world.refused("undo", id=renamed["id"])
     # One sent late, in the name of before: it is of the class now, and goes with it.
     world.store.save([record("late", CARGO)])
     assert next(c for c in world.get("home")["classes"] if c["path"] == ["船舶", "カーゴ船"])["rows"] == 5

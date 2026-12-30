@@ -205,7 +205,8 @@ def mark_wheres(fields: dict, types: Mapping[str, Any], query: MarkQuery) -> lis
             out.append(f"{f['readKind']} IS NOT NULL AND " + kind_condition({"kind": f["readKind"]}, query.kinds))
     if roots and f["candidates"] in types:
         out.append(f"{f['candidates']} IS NOT NULL AND ({roots})")
-    for role, values in (("classId", query.class_ids), ("memberId", query.members), ("objectName", query.names), ("id", query.ids), ("objectId", query.objects)):
+    for role, values in (("classId", query.class_ids), ("memberId", query.members), ("objectName", query.names), ("id", query.ids), ("objectId", query.objects),
+                         ("activity", query.activities)):
         out += _any_of(f[role], values) if f[role] in types else []
     return out
 

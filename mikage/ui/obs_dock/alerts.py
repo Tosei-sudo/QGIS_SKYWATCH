@@ -77,7 +77,7 @@ class AlertsPart(Part):
             if cached:
                 rules, fences = cached[2], cached[3]
             else:
-                rules = load_rules(client, s.rules, None, book.kind_now) if s.rules else None
+                rules = load_rules(client, s.rules, None, book.rule_now) if s.rules else None
                 fences = load_geofences(client, s.geofences, None) if s.geofences else []
             # A record reported and changed now (訂正) is said again (the 通報 then writes the format's correctionText).
             times = reported_times(client, s, None, ids=[o.id for o in records]) if s.table else {}
