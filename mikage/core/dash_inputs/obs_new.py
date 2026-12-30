@@ -23,12 +23,12 @@ from dataclasses import replace
 from typing import Any, Optional
 
 from ..obs.api import (
-    SAID, SPLIT, UNSEEN, WHOLE, FormValues, ObservedImage, RecordQuery, alert_load_satellite_rows, alert_sensor_of, covering_areas, large_class,
+    SAID, SPLIT, UNSEEN, WHOLE, FormValues, ObservedImage, RecordQuery, covering_areas, large_class,
     name_label_of, path_of, read_quantity, side_points,
 )
 from ..util import read_number
 from . import obs_ai, obs_work
-from .common import IMAGE_S, Ask, InputError, field_of, number, text, texts, typed, wrote
+from .common import Ask, InputError, field_of, number, sensor_kind_of, text, texts, typed, wrote
 from .obs_edit import kinds_of, members_of
 from .obs_image import FEATURE, Target, files_of, full_value, name_scenes, target_of, writing, wrote_records
 
@@ -87,14 +87,7 @@ def _first_confidence(ask: Ask, book: Any, satellite: str) -> Optional[str]:
     """確度の初期値 for the image, by the kind of its sensor when the settings say so (as ui/obs_dock/first_confidence.py); None: not said."""
     kind = ""
     if book.vocabulary.first_confidence.by_kind and satellite:
-        from ..plan.api import load_satellite_names
-
-        config, client = ask.config(), ask.client()
-        rows, _problems = alert_load_satellite_rows(client, list(config.satellite_catalogs or []))
-        had = ask.kept.get("obs_new_names")
-        if had is None or time.monotonic() - had[0] >= IMAGE_S:
-            had = ask.kept["obs_new_names"] = (time.monotonic(), load_satellite_names(client, list(config.satellite_aliases or []))[0])
-        kind = alert_sensor_of(satellite, rows, had[1]).kind
+        kind = sensor_kind_of(ask, satellite)
     return book.first_confidence(kind)
 
 

@@ -437,4 +437,27 @@ COLUMNS: dict[str, dict[str, Any]] = {
         "BODY": _s(2000), "ITEM_KIND": _s(32), "ITEM_ID": _s(255), "SECURITY_LEVEL": _s(64), "SECURITY_CATEGORY": _s(255),
         "ACTOR_USER": _s(255), "NOTICED_AT": T, "MAILED_AT": T,
     },
+    # ナレッジの記事
+    "TBL_KNOWLEDGE": {
+        "KNOWLEDGE_ID": _s(64), "KNOWLEDGE_KIND": _s(16), "TITLE": _s(255), "SUMMARY": _s(500), "BODY": _s(100000), "MANAGER_USER": _s(255),
+        "FIRST_AUTHOR_USER": _s(255), "FIRST_WRITTEN_AT": T, "AUTHOR_USER": _s(255), "WRITTEN_AT": T, "REVIEW_MONTHS": I, "REVIEW_AT": T,
+        "CHECKED_USER": _s(255), "CHECKED_AT": T, "ARCHIVED": F, "REVISION": I, "SECURITY_LEVEL": _s(64), "SECURITY_CATEGORY": _s(255),
+    },
+    # ナレッジの記事と分類
+    "TBL_KNOWLEDGE_LINK": {
+        "LINK_ID": _s(64), "KNOWLEDGE_ID": _s(64), "TARGET_KIND": _s(16), "TARGET_ID": _s(64), "TARGET_NAME": _s(500), "SORT_ORDER": I,
+    },
+    # ナレッジの写真
+    "TBL_KNOWLEDGE_FIGURE": {
+        "FIGURE_ID": _s(64), "KNOWLEDGE_ID": _s(64), "FILE_NAME": _s(255), "OBS_ID": _s(64), "IMAGE_ID": _s(255), "IMAGE_TIME": T,
+        "SATELLITE": _s(255), "SENSOR_TYPE": _s(64), "PLACE_NAME": _s(255), "KIND": _s(500), "ADDED_USER": _s(255), "ADDED_AT": T,
+        "SECURITY_LEVEL": _s(64), "SECURITY_CATEGORY": _s(255),
+    },
+    # ナレッジの版
+    "TBL_KNOWLEDGE_REVISION": {
+        "REVISION_ID": _s(64), "KNOWLEDGE_ID": _s(64), "STATE": _s(16), "REVISION": I, "BASE_REVISION": I, "KNOWLEDGE_KIND": _s(16),
+        "TITLE": _s(255), "SUMMARY": _s(500), "BODY": _s(100000), "LINKS": _s(20000), "REVIEW_MONTHS": I, "NOTE": _s(500),
+        "AUTHOR_USER": _s(255), "WRITTEN_AT": T, "DECIDED_USER": _s(255), "DECIDED_AT": T, "DECIDED_NOTE": _s(1000),
+        "SECURITY_LEVEL": _s(64), "SECURITY_CATEGORY": _s(255),
+    },
 }

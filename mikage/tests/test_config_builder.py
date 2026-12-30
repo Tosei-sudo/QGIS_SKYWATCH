@@ -38,6 +38,7 @@ def plugin_constants() -> dict:
     from mikage.core.obs import taxonomy as obs_taxonomy
     from mikage.core.plan import kinds as plan_kinds, modes, names, outages, satellites, sight_data, stations
     from mikage.core.request import chances, export, groups as request_groups, link_id, result_file, store as request_store, systems
+    from mikage.core.knowledge import tables as knowledge_tables
     from mikage.core.tickets import tables as ticket_tables
     from mikage.core.training import assemble as training_assemble, exercises as training_exercises, settings as training_settings
 
@@ -89,6 +90,7 @@ def plugin_constants() -> dict:
             "dashboardEditing": dict(dashboard_editing.DEFAULT_EDITING_FIELDS),
             "tickets": {key: dict(fields) for key, fields in ticket_tables.TABLES.items()},
             "notices": dict(notice_table.DEFAULT_NOTICE_FIELDS),
+            "knowledge": {key: dict(fields) for key, fields in knowledge_tables.TABLES.items()},
             "dashboardMetrics": dict(dashboard_metrics.DEFAULT_METRIC_FIELDS),
             "imageDone": dict(image_done.DEFAULT_DONE_FIELDS),
             "satelliteModes": dict(modes.DEFAULT_MODE_LINK_FIELDS),

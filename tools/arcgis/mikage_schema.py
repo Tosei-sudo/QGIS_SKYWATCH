@@ -1206,6 +1206,73 @@ TABLES = (
         F("NOTICED_AT", "知らせた日時", "DATE", None, "at"),
         F("MAILED_AT", "メールを送った日時", "DATE", None, "mailedAt"),
     )),
+    # 2026-12-30: ナレッジ（見分け方・判読の要領・分類のルール・運用のルールの記事）。記事の表には公開した中身だけを置き、下書きと
+    # 承認待ちは版の表に置く。写真は 1 枚 1 行で、行の添付に入る。
+    Table("TBL_KNOWLEDGE", "ナレッジの記事", None, writable=True, setting="knowledge.url", fields=(
+        F("KNOWLEDGE_ID", "記事ID", "TEXT", 64, "id"),
+        F("KNOWLEDGE_KIND", "種類", "TEXT", 16, "kind"),
+        F("TITLE", "題名", "TEXT", 255, "title"),
+        F("SUMMARY", "ひと目で", "TEXT", 500, "summary"),
+        F("BODY", "本文", "TEXT", 100000, "body"),
+        F("MANAGER_USER", "管理人", "TEXT", 255, "manager"),
+        F("FIRST_AUTHOR_USER", "最初に書いた人", "TEXT", 255, "firstBy"),
+        F("FIRST_WRITTEN_AT", "最初に公開した日時", "DATE", None, "firstAt"),
+        F("AUTHOR_USER", "今の版を書いた人", "TEXT", 255, "by"),
+        F("WRITTEN_AT", "今の版の日時", "DATE", None, "at"),
+        F("REVIEW_MONTHS", "見直しの間隔（月）", "LONG", None, "reviewMonths"),
+        F("REVIEW_AT", "見直しの時期", "DATE", None, "reviewAt"),
+        F("CHECKED_USER", "確かめた人", "TEXT", 255, "checkedBy"),
+        F("CHECKED_AT", "確かめた日時", "DATE", None, "checkedAt"),
+        F("ARCHIVED", "しまった", "SHORT", None, "archived"),
+        F("REVISION", "版", "LONG", None, "revision"),
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
+        F("SECURITY_CATEGORY", "情報の種類", "TEXT", 255, "securityCategory"),
+    )),
+    Table("TBL_KNOWLEDGE_LINK", "ナレッジの記事と分類", None, writable=True, setting="knowledge.links", fields=(
+        F("LINK_ID", "つながりID", "TEXT", 64, "id"),
+        F("KNOWLEDGE_ID", "記事ID", "TEXT", 64, "article"),
+        F("TARGET_KIND", "つなぐもの", "TEXT", 16, "targetKind"),
+        F("TARGET_ID", "分類・個体のID", "TEXT", 64, "target"),
+        F("TARGET_NAME", "書いた時の名前", "TEXT", 500, "name"),
+        F("SORT_ORDER", "順番", "LONG", None, "order"),
+    )),
+    Table("TBL_KNOWLEDGE_FIGURE", "ナレッジの写真", None, writable=True, setting="knowledge.figures", attachments=True, fields=(
+        F("FIGURE_ID", "写真ID", "TEXT", 64, "id"),
+        F("KNOWLEDGE_ID", "記事ID", "TEXT", 64, "article"),
+        F("FILE_NAME", "ファイル名", "TEXT", 255, "file"),
+        F("OBS_ID", "元の観測記録のID", "TEXT", 64, "obs"),
+        F("IMAGE_ID", "元の画像のID", "TEXT", 255, "image"),
+        F("IMAGE_TIME", "撮像日時", "DATE", None, "imageTime"),
+        F("SATELLITE", "衛星", "TEXT", 255, "satellite"),
+        F("SENSOR_TYPE", "センサー種別", "TEXT", 64, "sensorType"),
+        F("PLACE_NAME", "場所", "TEXT", 255, "place"),
+        F("KIND", "種別", "TEXT", 500, "kind"),
+        F("ADDED_USER", "足した人", "TEXT", 255, "by"),
+        F("ADDED_AT", "足した日時", "DATE", None, "at"),
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
+        F("SECURITY_CATEGORY", "情報の種類", "TEXT", 255, "securityCategory"),
+    )),
+    Table("TBL_KNOWLEDGE_REVISION", "ナレッジの版", None, writable=True, setting="knowledge.revisions", fields=(
+        F("REVISION_ID", "版ID", "TEXT", 64, "id"),
+        F("KNOWLEDGE_ID", "記事ID", "TEXT", 64, "article"),
+        F("STATE", "状態", "TEXT", 16, "state"),
+        F("REVISION", "版", "LONG", None, "revision"),
+        F("BASE_REVISION", "書き始めたときの版", "LONG", None, "base"),
+        F("KNOWLEDGE_KIND", "種類", "TEXT", 16, "kind"),
+        F("TITLE", "題名", "TEXT", 255, "title"),
+        F("SUMMARY", "ひと目で", "TEXT", 500, "summary"),
+        F("BODY", "本文", "TEXT", 100000, "body"),
+        F("LINKS", "つなぐ分類・個体", "TEXT", 20000, "links"),
+        F("REVIEW_MONTHS", "見直しの間隔（月）", "LONG", None, "reviewMonths"),
+        F("NOTE", "変更のひとこと", "TEXT", 500, "note"),
+        F("AUTHOR_USER", "書いた人", "TEXT", 255, "by"),
+        F("WRITTEN_AT", "書いた日時", "DATE", None, "at"),
+        F("DECIDED_USER", "承認・差し戻しをした人", "TEXT", 255, "decidedBy"),
+        F("DECIDED_AT", "承認・差し戻しの日時", "DATE", None, "decidedAt"),
+        F("DECIDED_NOTE", "差し戻しの理由", "TEXT", 1000, "decidedNote"),
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
+        F("SECURITY_CATEGORY", "情報の種類", "TEXT", 255, "securityCategory"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -1284,6 +1351,10 @@ INDEXES = {
     "TBL_TICKET_PLAN": ("PLAN_ID", "PROJECT_ID"),
     "TBL_TICKET_SETTING": ("SETTING_ID", "PROJECT_ID"),
     "TBL_NOTICE": ("TARGET_ID", "NOTICED_AT"),
+    "TBL_KNOWLEDGE": ("KNOWLEDGE_ID",),
+    "TBL_KNOWLEDGE_LINK": ("KNOWLEDGE_ID",),
+    "TBL_KNOWLEDGE_FIGURE": ("FIGURE_ID", "KNOWLEDGE_ID"),
+    "TBL_KNOWLEDGE_REVISION": ("REVISION_ID", "KNOWLEDGE_ID", "STATE"),
 }
 
 #: 行の識別符号の属性（1 行を指す ID。国は国コード、利用者はユーザー名。共通の指標は `REVISION`（版）と合わせて 1 行）。
@@ -1355,6 +1426,10 @@ ROW_CODES = {
     "TBL_TICKET_PLAN": "PLAN_ID",
     "TBL_TICKET_SETTING": "SETTING_ID",
     "TBL_NOTICE": "NOTICE_ID",
+    "TBL_KNOWLEDGE": "KNOWLEDGE_ID",
+    "TBL_KNOWLEDGE_LINK": "LINK_ID",
+    "TBL_KNOWLEDGE_FIGURE": "FIGURE_ID",
+    "TBL_KNOWLEDGE_REVISION": "REVISION_ID",
 }
 
 #: 行の識別符号が ArcGIS のグローバル ID のテーブル（2026-12-25 tsudo「ミカゲで管理するデータは全て識別符号があるべき」）:
@@ -1416,6 +1491,11 @@ TICKET_KEYS = (
     ("url", "TBL_TICKET"), ("projects", "TBL_TICKET_PROJECT"), ("options", "TBL_TICKET_OPTION"), ("comments", "TBL_TICKET_COMMENT"),
     ("changes", "TBL_TICKET_CHANGE"), ("links", "TBL_TICKET_LINK"), ("watches", "TBL_TICKET_WATCH"), ("works", "TBL_TICKET_WORK"),
     ("plans", "TBL_TICKET_PLAN"), ("settings", "TBL_TICKET_SETTING"),
+)
+
+#: 設定ファイルの `knowledge` のキー → ナレッジの表（プラグインの core/knowledge/tables.py と同じ）。
+KNOWLEDGE_KEYS = (
+    ("url", "TBL_KNOWLEDGE"), ("links", "TBL_KNOWLEDGE_LINK"), ("figures", "TBL_KNOWLEDGE_FIGURE"), ("revisions", "TBL_KNOWLEDGE_REVISION"),
 )
 
 #: 既定の属性名がない項目で、同じ役割に属性が複数あるときの順（先に書いたものから使う）。
@@ -1573,6 +1653,10 @@ def plugin_config(urls: dict) -> dict:
         config["tickets"] = tickets
     if has("TBL_NOTICE"):
         config["notices"] = urls["TBL_NOTICE"]
+    knowledge = {key: urls[t] for key, t in KNOWLEDGE_KEYS if t in urls}
+    if len(knowledge) == len(KNOWLEDGE_KEYS):
+        # ナレッジ (2026-12-30): all four or none.
+        config["knowledge"] = knowledge
     if has("TBL_PLACE_NAME"):
         config["geocoders"] = [{"type": "features", "label": "地名", "url": urls["TBL_PLACE_NAME"],
                                 "field": [f.name for f in BY_NAME["TBL_PLACE_NAME"].fields]}]

@@ -323,4 +323,17 @@ def _image_of(ask: Ask, item: Any) -> InputImage:
     return image
 
 
-__all__ = ["NOT_CAPPED", "AreaPart", "Ask", "Capped", "InputEnv", "InputError", "InputImage", "field_of", "image_of", "number", "save_key", "text", "texts", "whole", "wrote"]
+def sensor_kind_of(ask: Ask, satellite: str) -> str:
+    """The kind of an image's sensor (光学・SAR…), as the 衛星の表 and the 別名 say ('' not known)."""
+    from ..obs.api import alert_load_satellite_rows, alert_sensor_of
+    from ..plan.api import load_satellite_names
+
+    config, client = ask.config(), ask.client()
+    rows, _problems = alert_load_satellite_rows(client, list(config.satellite_catalogs or []))
+    had = ask.kept.get("sensor_names")
+    if had is None or time.monotonic() - had[0] >= IMAGE_S:
+        had = ask.kept["sensor_names"] = (time.monotonic(), load_satellite_names(client, list(config.satellite_aliases or []))[0])
+    return alert_sensor_of(satellite, rows, had[1]).kind or ""
+
+
+__all__ = ["NOT_CAPPED", "AreaPart", "Ask", "Capped", "InputEnv", "InputError", "InputImage", "field_of", "image_of", "number", "save_key", "sensor_kind_of", "text", "texts", "whole", "wrote"]

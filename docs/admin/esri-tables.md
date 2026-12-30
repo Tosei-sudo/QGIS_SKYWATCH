@@ -168,6 +168,10 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | [`TBL_TICKET_PLAN`](#tbl_ticket_planスプリントリリース) | なし | 書き込み（プロジェクトの「進める人」） | スプリントとリリース（1 つ 1 行。2026-12-27 に追加） | `tickets.plans` |
 | [`TBL_TICKET_SETTING`](#tbl_ticket_settingチケットの設定) | なし | 書き込み（プロジェクトの管理者。保存した検索は全員） | チケットの設定: 目標の時間・自動化・承認・テンプレート・繰り返し・独自の項目・保存した検索（2026-12-27 に追加） | `tickets.settings` |
 | [`TBL_NOTICE`](#tbl_notice通知) | なし | 書き込み（起票などをした人の MIKAGE が書く） | 汎用通知: 起票などの出来事を、人・チーム・開発者グループあてに 1 行ずつ（30 日で消える。2026-12-28 に追加） | `notices` |
+| [`TBL_KNOWLEDGE`](#tbl_knowledgeナレッジの記事) | なし | 書き込み（見分け方・要領は全員、ルールは管理人） | ナレッジの記事（見分け方・判読の要領・分類のルール・運用のルール。1 記事 1 行、公開した中身だけ。2026-12-30 に追加） | `knowledge.url` |
+| [`TBL_KNOWLEDGE_LINK`](#tbl_knowledge_linkナレッジの記事と分類) | なし | 書き込み | ナレッジの記事と、分類・個体のつながり（1 つ 1 行。2026-12-30 に追加） | `knowledge.links` |
+| [`TBL_KNOWLEDGE_FIGURE`](#tbl_knowledge_figureナレッジの写真) | なし | 書き込み（行を足すだけ） | ナレッジの写真（1 枚 1 行、写真は行の添付。2026-12-30 に追加） | `knowledge.figures` |
+| [`TBL_KNOWLEDGE_REVISION`](#tbl_knowledge_revisionナレッジの版) | なし | 書き込み | ナレッジの版と、下書き・承認待ち（2026-12-30 に追加） | `knowledge.revisions` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -324,6 +328,13 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | `TBL_TICKET_SETTING` | `PROJECT_ID` | プロジェクトの設定 |
 | `TBL_NOTICE` | `TARGET_ID` | 自分・自分のチーム・自分のグループあての通知（15 分ごと） |
 | `TBL_NOTICE` | `NOTICED_AT` | 直近 30 日の通知・古い通知を消す |
+| `TBL_KNOWLEDGE` | `KNOWLEDGE_ID` | 記事を ID で引く |
+| `TBL_KNOWLEDGE_LINK` | `KNOWLEDGE_ID` | 記事のつながり |
+| `TBL_KNOWLEDGE_FIGURE` | `FIGURE_ID` | 写真を ID で引く |
+| `TBL_KNOWLEDGE_FIGURE` | `KNOWLEDGE_ID` | 記事の写真 |
+| `TBL_KNOWLEDGE_REVISION` | `REVISION_ID` | 版を ID で引く |
+| `TBL_KNOWLEDGE_REVISION` | `KNOWLEDGE_ID` | 記事の版 |
+| `TBL_KNOWLEDGE_REVISION` | `STATE` | 下書き・承認待ちの一覧 |
 
 ほかに:
 
@@ -1900,6 +1911,93 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `NOTICED_AT` | 知らせた日時 | `Date` | 知らせた日時。**必須** | `at` |
 | `MAILED_AT` | メールを送った日時 | `Date` | [メール](../features/tickets.md#通知のメールnoticesmail)を送った日時（宛先のアドレスがない行は、確かめた日時。まだなら空） | `mailedAt` |
 
+### `TBL_KNOWLEDGE`（ナレッジの記事）
+
+[ナレッジ](../features/knowledge.md)の記事（形なしのテーブル。1 記事 1 行。2026-12-30 に追加。tsudo「AIモデルの管理以外スレッドわけて設計してみて」、設計方針の承認は同じ日）。今公開している中身だけを置く。下書きと承認待ちは [`TBL_KNOWLEDGE_REVISION`](#tbl_knowledge_revisionナレッジの版) にあり、はじめて公開したときに行ができる。設定は `knowledge`（`{ "url", "links", "figures", "revisions" }`、4 つそろうと使える）。
+
+本文の `<` と `>` は全角で入る（ArcGIS の HTML の検査に触れないため）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `KNOWLEDGE_ID` | 記事ID | `String(64)` | `KN-` と 8 文字。MIKAGE が付ける。記事を引用するときもこの値。**必須** | `id` |
+| `KNOWLEDGE_KIND` | 種類 | `String(16)` | `IDENTIFY` 見分け方・`METHOD` 判読の要領・`CLASS_RULE` 分類のルール・`WORK_RULE` 運用のルール。ルールの 2 つは管理人が承認してから公開。**必須** | `kind` |
+| `TITLE` | 題名 | `String(255)` | 題名。**必須** | `title` |
+| `SUMMARY` | ひと目で | `String(500)` | 一覧とフォームに出す要点。**必須**（列が必要。値は空でもよい） | `summary` |
+| `BODY` | 本文 | `String(100000)` | 本文（Markdown の一部。[本文の書き方](../features/knowledge.md#本文の書き方)）。**必須** | `body` |
+| `MANAGER_USER` | 管理人 | `String(255)` | 記事の管理人のユーザー名。担当「管理者」の人は、いつでも全部の記事の管理人 | `manager` |
+| `FIRST_AUTHOR_USER` | 最初に書いた人 | `String(255)` | 最初に書いた人のユーザー名（見分け方・要領を「しまう」ことができる） | `firstBy` |
+| `FIRST_WRITTEN_AT` | 最初に公開した日時 | `Date` | 最初に公開した日時 | `firstAt` |
+| `AUTHOR_USER` | 今の版を書いた人 | `String(255)` | 今の版を書いた人のユーザー名（承認した人ではない）。**必須** | `by` |
+| `WRITTEN_AT` | 今の版の日時 | `Date` | 今の版を公開した日時。**必須** | `at` |
+| `REVIEW_MONTHS` | 見直しの間隔（月） | `Integer` | 見直しの間隔（月）。0 か空は見直しなし | `reviewMonths` |
+| `REVIEW_AT` | 見直しの時期 | `Date` | 見直しの時期。保存か「確かめた」から `REVIEW_MONTHS` か月あと | `reviewAt` |
+| `CHECKED_USER` | 確かめた人 | `String(255)` | 「確かめた」を最後に押した人のユーザー名 | `checkedBy` |
+| `CHECKED_AT` | 確かめた日時 | `Date` | その日時 | `checkedAt` |
+| `ARCHIVED` | しまった | `SmallInteger` | 1 = しまった（一覧とフォームに出さない。戻せる） | `archived` |
+| `REVISION` | 版 | `Integer` | 公開のたびに 1 増える（同時の編集の確かめに使う）。**必須** | `revision` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | [機密区分](operations.md#機密区分の表示classification)。載せた写真の区分より下にならない | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 情報の種類（カンマ区切り） | `securityCategory` |
+
+### `TBL_KNOWLEDGE_LINK`（ナレッジの記事と分類）
+
+記事が、どの分類・個体についてのものか（形なしのテーブル。1 つ 1 行。2026-12-30 に追加）。名前ではなく ID でつなぐので、分類の名前や場所を直しても切れない。`knowledge.links`。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `LINK_ID` | つながりID | `String(64)` | `KL-` と 8 文字。**必須** | `id` |
+| `KNOWLEDGE_ID` | 記事ID | `String(64)` | 記事の ID。**必須** | `article` |
+| `TARGET_KIND` | つなぐもの | `String(16)` | `CLASS` 分類・`MEMBER` 個体。**必須** | `targetKind` |
+| `TARGET_ID` | 分類・個体のID | `String(64)` | 分類の `CLASS_ID`・個体の `MEMBER_ID`。**必須** | `target` |
+| `TARGET_NAME` | 書いた時の名前 | `String(500)` | 保存したときの名前（分類が消えたあとに出す。ふだんは今の名前を出す） | `name` |
+| `SORT_ORDER` | 順番 | `Integer` | 記事の中の順番 | `order` |
+
+### `TBL_KNOWLEDGE_FIGURE`（ナレッジの写真）
+
+記事に載せた写真（形なしのテーブル。1 枚 1 行、写真はその行の添付。2026-12-30 に追加）。説明の文は本文にある。前の版が使うので、本文から外しても行は消さない。`knowledge.figures`。添付を有効にするのは `create_tables.py`。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `FIGURE_ID` | 写真ID | `String(64)` | `KF-` と 8 文字。本文には `figure:KF-…` で入る。**必須** | `id` |
+| `KNOWLEDGE_ID` | 記事ID | `String(64)` | 記事の ID。**必須** | `article` |
+| `FILE_NAME` | ファイル名 | `String(255)` | 写真のファイル名 | `file` |
+| `OBS_ID` | 元の観測記録のID | `String(64)` | 観測記録から足したときの、記録の ID | `obs` |
+| `IMAGE_ID` | 元の画像のID | `String(255)` | その画像の ID（画像カタログの `IMAGE_ID`） | `image` |
+| `IMAGE_TIME` | 撮像日時 | `Date` | その撮像日時 | `imageTime` |
+| `SATELLITE` | 衛星 | `String(255)` | その衛星名 | `satellite` |
+| `SENSOR_TYPE` | センサー種別 | `String(64)` | その衛星の種別（光学・SAR など） | `sensorType` |
+| `PLACE_NAME` | 場所 | `String(255)` | 記録のある地域の名前（いちばん狭いもの） | `place` |
+| `KIND` | 種別 | `String(500)` | 記録の種別 | `kind` |
+| `ADDED_USER` | 足した人 | `String(255)` | 足した人のユーザー名。**必須** | `by` |
+| `ADDED_AT` | 足した日時 | `Date` | 足した日時。**必須** | `at` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | [機密区分](operations.md#機密区分の表示classification)（記録と画像の高いほう） | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 情報の種類（カンマ区切り） | `securityCategory` |
+
+### `TBL_KNOWLEDGE_REVISION`（ナレッジの版）
+
+記事の版（形なしのテーブル。2026-12-30 に追加）。公開した版は 1 版 1 行で残り、前の版との違いを見て戻せる。書きかけも、1 人 1 記事に 1 行でここに置く（本人だけに見える）。`knowledge.revisions`。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `REVISION_ID` | 版ID | `String(64)` | `KR-` と 8 文字。**必須** | `id` |
+| `KNOWLEDGE_ID` | 記事ID | `String(64)` | 記事の ID（はじめて公開する前から決まっている）。**必須** | `article` |
+| `STATE` | 状態 | `String(16)` | `DRAFT` 下書き・`WAITING` 承認待ち・`RETURNED` 差し戻し・`PUBLISHED` 公開した版。**必須** | `state` |
+| `REVISION` | 版 | `Integer` | 公開した版の番号（公開前は 0）。**必須** | `revision` |
+| `BASE_REVISION` | 書き始めたときの版 | `Integer` | 書き始めたときに公開されていた版。違っていれば、ほかの人の保存を知らせる。**必須** | `base` |
+| `KNOWLEDGE_KIND` | 種類 | `String(16)` | `IDENTIFY` 見分け方・`METHOD` 判読の要領・`CLASS_RULE` 分類のルール・`WORK_RULE` 運用のルール。**必須** | `kind` |
+| `TITLE` | 題名 | `String(255)` | 題名。**必須** | `title` |
+| `SUMMARY` | ひと目で | `String(500)` | 要点。**必須** | `summary` |
+| `BODY` | 本文 | `String(100000)` | その版の本文。**必須** | `body` |
+| `LINKS` | つなぐ分類・個体 | `String(20000)` | つなぐ分類・個体の JSON（`[{ "kind", "id", "name" }]`）。**必須** | `links` |
+| `REVIEW_MONTHS` | 見直しの間隔（月） | `Integer` | 見直しの間隔（月） | `reviewMonths` |
+| `NOTE` | 変更のひとこと | `String(500)` | 変更のひとこと | `note` |
+| `AUTHOR_USER` | 書いた人 | `String(255)` | 書いた人のユーザー名。**必須** | `by` |
+| `WRITTEN_AT` | 書いた日時 | `Date` | 書いた日時（公開した版は公開の日時）。**必須** | `at` |
+| `DECIDED_USER` | 承認・差し戻しをした人 | `String(255)` | 承認か差し戻しをした管理人のユーザー名（承認の要らない版は空） | `decidedBy` |
+| `DECIDED_AT` | 承認・差し戻しの日時 | `Date` | その日時 | `decidedAt` |
+| `DECIDED_NOTE` | 差し戻しの理由 | `String(1000)` | 差し戻しの理由 | `decidedNote` |
+| `SECURITY_LEVEL` | 機密区分 | `String(64)` | [機密区分](operations.md#機密区分の表示classification) | `securityLevel` |
+| `SECURITY_CATEGORY` | 情報の種類 | `String(255)` | 情報の種類（カンマ区切り） | `securityCategory` |
+
 ### 上の表の名前で作ったときの設定
 
 既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星とモードの紐付け・衛星の障害情報・地上局・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み・汎用通知）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
@@ -2026,6 +2124,12 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
     "settings": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/77"                      // TBL_TICKET_SETTING
   },
   "notices": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/78",                       // TBL_NOTICE
+  "knowledge": {
+    "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/79",                          // TBL_KNOWLEDGE
+    "links": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/80",                        // TBL_KNOWLEDGE_LINK
+    "figures": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/81",                      // TBL_KNOWLEDGE_FIGURE
+    "revisions": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/82"                     // TBL_KNOWLEDGE_REVISION
+  },
   "imageDone": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/57",                     // TBL_IMAGE_DONE
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）

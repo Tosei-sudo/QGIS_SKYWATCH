@@ -48,6 +48,7 @@ from .image_joins import ImageJoinKeys
 from .image_reviews import ImageReviewKeys
 from .interests import InterestKeys
 from .jsonc import JsoncError, load_jsonc  # noqa: F401 - taken from here by the tools and the tests
+from .knowledge.tables import KnowledgeKeys
 from .layer_templates import LayerTemplateKeys
 from .local_copy import LocalCopyKeys
 from .moving import MovingKeys
@@ -92,8 +93,8 @@ class PluginConfig(
     RequestKeys, DailyServiceKeys, EditTrackingKeys, AuditKeys, ClassificationKeys, FeatureUseKeys, SharedWorkKeys, ImageReviewKeys,
     ImageDoneKeys, HandoverKeys, EventKeys, ReferenceKeys, BuildingKeys, OrganizationKeys, SightKeys, InterestKeys, NamedAreaKeys,
     RoleKeys, ConfigItemKeys, UserKeys, OfflineKeys, ScreenKeys, BrowserKeys, ReceiverKeys, TrainingKeys, AnalysisCacheKeys,
-    DashboardKeys, DashboardCommentKeys, DashboardRevisionKeys, DashboardEditingKeys, TicketKeys, NoticeKeys, DashboardMetricKeys,
-    AnalysisPageKeys, AnalysisTableKeys,
+    DashboardKeys, DashboardCommentKeys, DashboardRevisionKeys, DashboardEditingKeys, TicketKeys, NoticeKeys, KnowledgeKeys,
+    DashboardMetricKeys, AnalysisPageKeys, AnalysisTableKeys,
 ):
     """
     The settings as read: each feature's keys (core/setting.py), at their defaults while the file does not say. The
@@ -108,8 +109,8 @@ ORDER = (
     "satelliteKinds", "satelliteCatalogs", "sensorCatalogs", "satelliteAliases", "satelliteModes", "satelliteOutages", "cloudForecast",
     "groundStations", "observationStores", "localObservations", "offlineWork", "columnDrag", "browser", "analysisCacheMinutes",
     "analysisPort", "analysisDirect", "dashboards", "dashboardComments", "dashboardRevisions", "dashboardMetrics", "dashboardEditing",
-    "tickets", "notices", "analysisTables", "preload", "shapeReceiver", "observationVocabulary", "observationMap", "glossary", "dem",
-    "imageCorrections", "imageJoins", "imageJoinRules", "textAssist", "arcgisPortals", "signIn", "baseMaps", "defaultBaseMap",
+    "tickets", "notices", "knowledge", "analysisTables", "preload", "shapeReceiver", "observationVocabulary", "observationMap", "glossary",
+    "dem", "imageCorrections", "imageJoins", "imageJoinRules", "textAssist", "arcgisPortals", "signIn", "baseMaps", "defaultBaseMap",
     "geocoders", "layerTemplates", "imageRules", "movingFeeds", "gpServices", "sarSimService", "spatialEtl", "aiModels",
     "detectionOutputs", "aiResultSources", "aiContinuation", "timeZones", "requestStores", "requestExports", "dailyService",
     "editTracking", "auditLog", "classification", "featureUse", "alertReports", "observationExports", "assignments", "imageReviews",

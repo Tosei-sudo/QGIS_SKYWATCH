@@ -228,9 +228,7 @@ def approvals_needed(setting: Any) -> int:
 
 def raised(own: str, *others: str) -> str:
     """A ticket's 機密区分 (`own`, "": the table's) with `others` laid on it; `own` as it is when they add nothing."""
-    c = classification.current()
-    names = [n for n in others if n]
-    return own if c.of_item(TICKET, own, *names) == c.of_item(TICKET, own) else classification.kept(TICKET, own, *names)
+    return classification.raised(TICKET, own, *others)
 
 
 def over_level(project: Mapping[str, Any], level: str) -> str:

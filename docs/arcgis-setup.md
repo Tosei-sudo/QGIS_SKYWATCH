@@ -607,6 +607,19 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - メールでも知らせるときは、設定ファイルに `notices.mail` を足す（[通知のメール](features/tickets.md#通知のメールnoticesmail)。表の作業は要らない）
 - 止めるときは、設定ファイルから `notices` を消す。表の行は残る
 
+## ナレッジの表を足す
+
+[ナレッジ](features/knowledge.md)（2026-12-30 に追加）の表 4 個（`TBL_KNOWLEDGE`・`TBL_KNOWLEDGE_LINK`・`TBL_KNOWLEDGE_FIGURE`・`TBL_KNOWLEDGE_REVISION`。どれも形なしのテーブル。型は[テーブル定義](admin/esri-tables.md#tbl_knowledgeナレッジの記事)）を足す。今ある表への列の追加はない。
+
+1. プラグインを新しくして `create_tables.py` を実行し、`publish_service.py publish` で上書き公開する（レイヤー 79〜82。`assign_ids.py` は要らない）
+2. 設定ファイルに `knowledge` を足す（`create_tables.py` と `publish_service.py` が出す設定例のとおり。4 個そろわないと使えない）
+3. 統合データ分析のタブ「ナレッジ」で記事を 1 つ書き、写真を貼り付けて保存する。写真が入れば完了
+
+- 写真は `TBL_KNOWLEDGE_FIGURE` の ArcGIS の添付に入る（`create_tables.py` が有効にする）。有効でないサービスでは、写真の欄だけが出ない
+- 分類のルールと運用のルールを承認するのは、記事の管理人と、担当「管理者」の人
+- 分類とのつながりは分類の `CLASS_ID` を使う。`CLASS_ID` のない分類の表なら、先に[分類 ID](admin/esri-tables.md#tbl_taxonomy分類体系) を付ける
+- 止めるときは、設定ファイルから `knowledge` を消す。タブもボタンも出なくなり、表の行は残る
+
 ## 候補の種別の列を足す
 
 観測記録の `KIND_CANDIDATES`（候補の種別、`Text` 2000、2026-12-10 に追加。[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）は、プラグインを新しくして `create_tables.py` をもう一度実行すると `TBL_OBSERVATION` に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_OBSERVATION` に「フィールドの追加」で名前 `KIND_CANDIDATES`・エイリアス「候補の種別」・型「Text」・長さ 2000・NULL を許可。

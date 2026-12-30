@@ -101,11 +101,11 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .similar import ANGLES_ALL, ANGLES_NEAR, Cancelled, find_similar
     from .size_match import candidate_text as size_candidate_text, SizeCandidate
     from .stamps import default_count, entry_of, Layout, MOST, Sample, sample_of, sample_text, StampEntry
-    from .stores import is_local_photo, LocalAreaStore, LocalObservationStore, LocalPhotoStore, photo_url
+    from .stores import EsriTaxonomyStore, is_local_photo, LocalAreaStore, LocalObservationStore, LocalPhotoStore, photo_url
     from .taxonomy import (
-        activities_at, ALIAS_FIELD, children_of, class_by_name, FieldAt, fields_at, find, find_member, inherited_fields, level_name, Member,
+        activities_at, ALIAS_FIELD, children_of, class_by_name, default_class_id, FieldAt, fields_at, find, find_member, inherited_fields, level_name, Member,
         member_index, member_names, member_photos_at, member_specs_at, MemberHit, name_label_of, nest, photos_at, same_name, spec_text,
-        SpecField, specs_at, Taxon,
+        SpecField, specs_at, split_list, Taxon,
     )
     from .alerts import (
         AlertItem, OBJECT_LAYERS, select as alert_select, write_file as alert_write_file, build_lines, earlier_query, history_query,
@@ -639,7 +639,7 @@ __all__ = [
     "USE_BOTH", "USE_INTEREST", "USE_PLACE",
     "activities_at", "ActivityRow", "activity_entries", "activity_text", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "covering_areas", "Assignment", "BASES",
     "bearing", "box_ring", "is_box", "ring_km2", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "UnclassedThing", "ThingAcross", "Identified", "SAID", "SPLIT", "WHOLE", "large_class", "same_writing", "clean",
-    "csv_file_name", "default_count", "ends_of", "entry_of", "ExportContext", "ExportFilter", "ExportSettings",
+    "csv_file_name", "default_class_id", "default_count", "ends_of", "entry_of", "EsriTaxonomyStore", "ExportContext", "ExportFilter", "ExportSettings",
     "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "NO_BUILDING", "get_distance", "Glossary",
     "heading_text", "image_time", "is_local_photo", "is_mine", "items_of", "joined_image", "js_round", "KIND", "kind_of",
     "km_text", "Layout", "level_name", "ListedImage", "living", "load_geofences", "load_glossary", "load_named_areas",
@@ -651,7 +651,7 @@ __all__ = [
     "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_kind_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",
     "same_name", "satellite_in_metadata", "SatelliteChoices", "select_records", "settings_for", "side_points", "SourceRow", "spec_text",
-    "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "absent_word", "absent_word_of", "GapsUnread", "GONE", "AWAY", "NO_PIXEL", "away_ids", "STATUSES", "store_sets", "store_vocabulary", "StoreSet", "Suggestion", "Taxon",
+    "SpecField", "specs_at", "split_list", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "absent_word", "absent_word_of", "GapsUnread", "GONE", "AWAY", "NO_PIXEL", "away_ids", "STATUSES", "store_sets", "store_vocabulary", "StoreSet", "Suggestion", "Taxon",
     "time_key", "two_point", "UNSEEN", "unseen_label", "update", "upload_drafts", "Variant", "with_status", "within",
     "work_text",
     "AUTO", "AlertItem", "CANDIDATE", "SAME_IMAGE_RULES", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",
