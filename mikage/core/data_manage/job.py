@@ -14,7 +14,7 @@ the records and the tables that are still as the merge left them; those changed 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from .. import errors
 from ..esri import EsriClient, EsriError
@@ -47,6 +47,8 @@ class Work:
     now: Callable[[], int]
     user: str = ""
     stopped: Callable[[], bool] = lambda: False
+    #: How many rows have been gone through while it is taken back.
+    back: int = 0
     #: A break for the tests: called before each step with its name.
     step: Callable[[str], None] = field(default=lambda _name: None)
 
@@ -206,6 +208,7 @@ def _records_back(work: Work, records: Records, back: RecordReturn, items: Mappi
                 todo[i] = new
         if todo:
             records.store.relabel(todo)
+        work.back += len(marks)
         work.tell()
     return left
 
@@ -227,6 +230,7 @@ def _reference_back(work: Work, reference: Reference, items: Mapping[str, Sequen
                     left.append({"table": reference.key, "id": str(oid), "what": reference.label})
             if updates:
                 table.edit(updates=updates)
+            work.back += len(ids[n:n + ROWS])
             work.tell()
     except EsriError as error:
         left.append({"table": reference.key, "id": "", "what": f"{reference.label}: {errors.detailed(error)}"})

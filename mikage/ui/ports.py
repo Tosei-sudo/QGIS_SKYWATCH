@@ -442,7 +442,7 @@ class AnalysisWebPort(Protocol):
     def open_page(self, view: str = "") -> bool:
         """
         The page in the browser (qgis_io/browser_io.py) on one of its screens (`feed`: 新着画像, `tickets/TKT-000123`: a
-        ticket, `knowledge/KN-7Q3KD9XM`: an article); False when it cannot open.
+        ticket, `knowledge/KN-7Q3KD9XM`: an article, `data-manage/merge/<分類 ID>`: 分類の統合); False when it cannot open.
         """
 
     def open_builder(self) -> None:

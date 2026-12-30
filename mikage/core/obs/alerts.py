@@ -1218,15 +1218,15 @@ def weight_of(v: Any) -> float:
     return min(1.0, max(0.0, v))
 
 
-def rules_of_rows(rows: Iterable[dict[str, Any]], fields: dict[str, str]) -> list[AlertRule]:
-    """The active rules of the table's rows (attributes)."""
+def rules_of_rows(rows: Iterable[dict[str, Any]], fields: dict[str, str], now: Callable[[str], str] = str) -> list[AlertRule]:
+    """The active rules of the table's rows (attributes); `now`: what a class is called now (ObservationBook.kind_now)."""
     out = []
     for a in rows:
         if fields["active"] in a and not _active(a.get(fields["active"])):
             continue
         activities = _list(a.get(fields["activities"]))
         out.append(AlertRule(
-            kind=path_of(_text(a.get(fields["kind"]))),
+            kind=path_of(now(_text(a.get(fields["kind"])))),
             activities=[] if "*" in activities else activities,
             min_confidence=_text(a.get(fields["minConfidence"])),
             area=_text(a.get(fields["area"])),
@@ -1241,10 +1241,13 @@ def rules_of_rows(rows: Iterable[dict[str, Any]], fields: dict[str, str]) -> lis
     return out
 
 
-def load_rules(client: EsriClient, source: EsriSource, token: Optional[str] = None) -> list[AlertRule]:
-    """The active rules of the rules table."""
+def load_rules(client: EsriClient, source: EsriSource, token: Optional[str] = None, now: Callable[[str], str] = str) -> list[AlertRule]:
+    """
+    The active rules of the rules table. `now` (ObservationBook.kind_now): a class renamed or merged since a rule was written
+    is still the rule's (it matched no record, and nobody was told: 2026-12-30).
+    """
     rows = client.query_all(source.url, source.where or "1=1", token, geometry=False, limit=100_000)
-    return rules_of_rows([f.get("attributes") or {} for f in rows], source.fields)
+    return rules_of_rows([f.get("attributes") or {} for f in rows], source.fields, now)
 
 
 def load_geofences(client: EsriClient, source: EsriSource, token: Optional[str] = None) -> list[Geofence]:

@@ -172,8 +172,8 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | [`TBL_KNOWLEDGE_LINK`](#tbl_knowledge_linkナレッジの記事と分類) | なし | 書き込み | ナレッジの記事と、分類・個体のつながり（1 つ 1 行。2026-12-30 に追加） | `knowledge.links` |
 | [`TBL_KNOWLEDGE_FIGURE`](#tbl_knowledge_figureナレッジの写真) | なし | 書き込み（行を足すだけ） | ナレッジの写真（1 枚 1 行、写真は行の添付。2026-12-30 に追加） | `knowledge.figures` |
 | [`TBL_KNOWLEDGE_REVISION`](#tbl_knowledge_revisionナレッジの版) | なし | 書き込み | ナレッジの版と、下書き・承認待ち（2026-12-30 に追加） | `knowledge.revisions` |
-| [`TBL_DATA_CHANGE`](#tbl_data_changeデータの変更の記録) | なし | 書き込み | （ここに書く） | `dataChanges.url` |
-| [`TBL_DATA_CHANGE_ITEM`](#tbl_data_change_itemデータの変更の中身) | なし | 書き込み | （ここに書く） | `dataChanges.items` |
+| [`TBL_DATA_CHANGE`](#tbl_data_changeデータの変更の記録) | なし | 書き込み | データの変更の記録（分類の統合、名前の変更）。前の名前の読み替えにも使う（1 つの変更 1 行） | `dataChanges.url` |
+| [`TBL_DATA_CHANGE_ITEM`](#tbl_data_change_itemデータの変更の中身) | なし | 書き込み | 書き換えたデータの前と後の値（「元に戻す」に使う。何百件かで 1 行） | `dataChanges.items` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -337,10 +337,10 @@ MIKAGE が管理するデータは、どの行も 1 つに決まる符号を持�
 | `TBL_KNOWLEDGE_REVISION` | `REVISION_ID` | 版を ID で引く |
 | `TBL_KNOWLEDGE_REVISION` | `KNOWLEDGE_ID` | 記事の版 |
 | `TBL_KNOWLEDGE_REVISION` | `STATE` | 下書き・承認待ちの一覧 |
-| `TBL_DATA_CHANGE` | `CHANGE_ID` | （ここに書く） |
-| `TBL_DATA_CHANGE` | `STATE` | （ここに書く） |
-| `TBL_DATA_CHANGE_ITEM` | `ITEM_ID` | （ここに書く） |
-| `TBL_DATA_CHANGE_ITEM` | `CHANGE_ID` | （ここに書く） |
+| `TBL_DATA_CHANGE` | `CHANGE_ID` | 変更を ID で引く |
+| `TBL_DATA_CHANGE` | `STATE` | 途中の変更、前の名前 |
+| `TBL_DATA_CHANGE_ITEM` | `ITEM_ID` | 中身を ID で引く |
+| `TBL_DATA_CHANGE_ITEM` | `CHANGE_ID` | 変更の中身 |
 
 ほかに:
 
@@ -2006,39 +2006,39 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_DATA_CHANGE`（データの変更の記録）
 
-（ここに書く）
+設定ファイルの `dataChanges.url`。[データ管理](../features/data-management.md)で分類を統合したときと、QGIS の「分類体系の編集」で分類の名前を変えた・移したときに、1 つの変更で 1 行。だれが・いつ・なぜ・何を何にしたかと、どこまで進んだかを残す。前の名前で届いたデータを今の分類として読むのにも使うので、**行を消さない**（消すと、その変更の前の名前は読めなくなる）。書くのは MIKAGE だけ。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
-| `CHANGE_ID` | 変更ID | `String(64)` | （ここに書く） | `id` |
-| `CHANGE_KIND` | したこと | `String(32)` | （ここに書く） | `kind` |
-| `STATE` | 状態 | `String(16)` | （ここに書く） | `state` |
-| `BEFORE_NAMES` | 変える前の名前 | `String(2000)` | （ここに書く） | `before` |
-| `AFTER_NAME` | 変えたあとの名前 | `String(1000)` | （ここに書く） | `after` |
-| `NAME_PAIRS` | 前の名前と今の名前 | `String(100000)` | （ここに書く） | `names` |
-| `DETAIL` | 中身 | `String(100000)` | （ここに書く） | `detail` |
-| `REASON` | 理由 | `String(1000)` | （ここに書く） | `reason` |
-| `ROW_COUNT` | 書き換えた件数 | `Integer` | （ここに書く） | `rows` |
-| `TOTAL_COUNT` | 書き換える件数 | `Integer` | （ここに書く） | `total` |
-| `CHANGED_USER` | した人 | `String(255)` | （ここに書く） | `by` |
-| `CHANGED_AT` | した日時 | `Date` | （ここに書く） | `at` |
-| `PROGRESS_AT` | 最後に進んだ日時 | `Date` | （ここに書く） | `beat` |
-| `FINISHED_AT` | 終わった日時 | `Date` | （ここに書く） | `doneAt` |
-| `UNDONE_USER` | 元に戻した人 | `String(255)` | （ここに書く） | `undoneBy` |
-| `UNDONE_AT` | 元に戻した日時 | `Date` | （ここに書く） | `undoneAt` |
+| `CHANGE_ID` | 変更ID | `String(64)` | 変更の ID（`DC-XXXXXXXX`）。**必須** | `id` |
+| `CHANGE_KIND` | したこと | `String(32)` | `CLASS_MERGE` 分類の統合・`CLASS_RENAME` 分類の名前の変更か移動。**必須** | `kind` |
+| `STATE` | 状態 | `String(16)` | `RUNNING` 書き換えの途中・`DONE` 完了・`UNDOING` 元に戻す途中・`UNDONE` 元に戻した。**必須** | `state` |
+| `BEFORE_NAMES` | 変える前の名前 | `String(2000)` | 変える前の分類（`船舶 > 貨物`。統合で複数なら改行で区切る）。**必須** | `before` |
+| `AFTER_NAME` | 変えたあとの名前 | `String(1000)` | 変えたあとの分類（統合では残した分類）。**必須** | `after` |
+| `NAME_PAIRS` | 前の名前と今の名前 | `String(100000)` | 前の名前と今の名前の組の JSON（`[{ "from", "to", "fromId", "toId" }]`。ID は、ちがう分類になったときだけ）。前の名前の読み替えに使う。**必須** | `names` |
+| `DETAIL` | 中身 | `String(100000)` | 統合の指定・表ごとの件数・元に戻さなかったものの JSON。**必須** | `detail` |
+| `REASON` | 理由 | `String(1000)` | 理由（画面で書いたもの）。**必須** | `reason` |
+| `ROW_COUNT` | 書き換えた件数 | `Integer` | 書き換えた件数（途中は、そこまでの件数）。**必須** | `rows` |
+| `TOTAL_COUNT` | 書き換える件数 | `Integer` | 書き換える件数。**必須** | `total` |
+| `CHANGED_USER` | した人 | `String(255)` | した人のユーザー名。**必須** | `by` |
+| `CHANGED_AT` | した日時 | `Date` | 始めた日時。**必須** | `at` |
+| `PROGRESS_AT` | 最後に進んだ日時 | `Date` | 最後に進んだ日時（3 分より古い途中の変更は「続きから」で進められる）。**必須** | `beat` |
+| `FINISHED_AT` | 終わった日時 | `Date` | 終わった日時（途中は空） | `doneAt` |
+| `UNDONE_USER` | 元に戻した人 | `String(255)` | 元に戻した人のユーザー名 | `undoneBy` |
+| `UNDONE_AT` | 元に戻した日時 | `Date` | 元に戻した日時 | `undoneAt` |
 
 ### `TBL_DATA_CHANGE_ITEM`（データの変更の中身）
 
-（ここに書く）
+設定ファイルの `dataChanges.items`。変更で書き換えた 1 件ずつの、前と後の値。何百件かを 1 行の JSON にまとめる。「元に戻す」と「続きから」が読む。古い変更を元に戻さないと決めたら、その行は消してよい。書くのは MIKAGE だけ。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
-| `ITEM_ID` | 中身ID | `String(64)` | （ここに書く） | `id` |
-| `CHANGE_ID` | 変更ID | `String(64)` | （ここに書く） | `change` |
-| `SORT_ORDER` | 順番 | `Integer` | （ここに書く） | `order` |
-| `TABLE_NAME` | 書き換えたデータ | `String(64)` | （ここに書く） | `table` |
-| `ROW_COUNT` | 件数 | `Integer` | （ここに書く） | `rows` |
-| `ROW_VALUES` | 前と後の値 | `String(100000)` | （ここに書く） | `values` |
+| `ITEM_ID` | 中身ID | `String(64)` | 中身の ID（`DI-XXXXXXXX`）。**必須** | `id` |
+| `CHANGE_ID` | 変更ID | `String(64)` | 変更（`TBL_DATA_CHANGE`）の ID。**必須** | `change` |
+| `SORT_ORDER` | 順番 | `Integer` | 変更の中で書いた順。**必須** | `order` |
+| `TABLE_NAME` | 書き換えたデータ | `String(64)` | 書き換えたデータ（`taxonomy` 分類と個体、`records:…` 観測記録、`alertRules` 通報の条件など）。**必須** | `table` |
+| `ROW_COUNT` | 件数 | `Integer` | この行にまとめた件数。**必須** | `rows` |
+| `ROW_VALUES` | 前と後の値 | `String(100000)` | 前と後の値の JSON（`{ 行の ID: [前, 後] }`。変わる項目だけ）。**必須** | `values` |
 
 ### 上の表の名前で作ったときの設定
 
@@ -2171,6 +2171,10 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
     "links": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/80",                        // TBL_KNOWLEDGE_LINK
     "figures": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/81",                      // TBL_KNOWLEDGE_FIGURE
     "revisions": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/82"                     // TBL_KNOWLEDGE_REVISION
+  },
+  "dataChanges": {
+    "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/83",                          // TBL_DATA_CHANGE
+    "items": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/84"                         // TBL_DATA_CHANGE_ITEM
   },
   "imageDone": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/57",                     // TBL_IMAGE_DONE
   "namedAreas": {

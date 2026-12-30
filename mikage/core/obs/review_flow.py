@@ -175,7 +175,8 @@ class ReviewFlowPart:
         store = self.reviews
         if store is None:
             return None
-        config = store.config
+        # (`skipKinds` of the settings file: a 大分類 renamed or merged since is still left out.)
+        config = replace(store.config, skip_kinds=tuple(self.kind_now(k) for k in store.config.skip_kinds))
         with self.lock:
             here = [o for o in self.records if o.image_id == image_id and o.deleted_at is None]
         held = list(holders()) if holders is not None else None

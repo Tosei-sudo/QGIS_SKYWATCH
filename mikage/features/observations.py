@@ -63,8 +63,17 @@ class Observations(Feature):
         taxonomy = self.docks.get("SatObsTaxonomy")
         if taxonomy is not None:
             taxonomy.organizations = self.ports.organizations
+            # 「分類の統合…」 in 統合データ分析's 「データ管理」 (tsudo 2026-12-30), for the role 管理者.
+            taxonomy.open_merge = self._merge_classes
+            taxonomy.may_merge = lambda: self.host.allows("data.manage") and self.ports.analysis_web() is not None
             if knowledge is not None:
                 taxonomy.findChild(RulesButton).follow(self.ports.knowledge)
+
+    def _merge_classes(self, class_id: str) -> None:
+        """統合データ分析's 「データ管理」, 分類の統合 at a class (its 分類 ID)."""
+        page = self.ports.analysis_web()
+        if page is not None:
+            page.open_page(f"data-manage/merge/{class_id}" if class_id else "data-manage")
 
     def add_actions(self) -> None:
         dock = lambda: self.docks["SatObsObservations"]  # noqa: E731

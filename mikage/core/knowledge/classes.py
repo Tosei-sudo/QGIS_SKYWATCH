@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
-from ..obs.api import ALIAS_FIELD, SpecField, Taxon, fields_at, kind_of, member_specs_at, path_of, spec_text, specs_at, split_list
+from ..obs.api import ALIAS_FIELD, FormerNames, NO_NAMES, SpecField, Taxon, fields_at, kind_of, member_specs_at, path_of, spec_text, specs_at, split_list
 
 CLASS, MEMBER = "CLASS", "MEMBER"
 
@@ -16,13 +16,18 @@ def key_of(value: Any) -> str:
 
 
 class Classes:
-    def __init__(self, taxa: Iterable[Taxon] = (), fields: Optional[Sequence[SpecField]] = None):
-        self.taxa = list(taxa)
+    def __init__(self, taxa: Iterable[Taxon] = (), fields: Optional[Sequence[SpecField]] = None, former: FormerNames = NO_NAMES):
+        """`former`: a link to a class merged into another since (a table that could not be written) is one to that class."""
+        self.taxa, self.former = list(taxa), former
         self.fields = list(fields or [])
         self.by_id = {key_of(t.id): t for t in self.taxa if t.id}
         self.by_kind = {kind_of(t.path): t for t in self.taxa}
         #: 個体 ID → (its class, its name).
         self.members = {key_of(m.id): (t, name) for t in self.taxa for name, m in (t.member_info or {}).items() if m.id}
+
+    def _class(self, i: Any) -> Optional[Taxon]:
+        found = self.by_id.get(key_of(i))
+        return found if found is not None or not self.former else self.by_id.get(key_of(self.former.id_now(str(i or "").strip(), {t.id for t in self.taxa if t.id})))
 
     def id_of(self, kind: str) -> str:
         """The 分類 ID of a kind (`船舶 > 護衛艦`), "" when it is no class."""
@@ -34,7 +39,7 @@ class Classes:
         if kind == MEMBER:
             found = self.members.get(key_of(i))
             return found[1] if found is not None else ""
-        t = self.by_id.get(key_of(i))
+        t = self._class(i)
         return kind_of(t.path) if t is not None else ""
 
     def class_of(self, link: Mapping[str, Any]) -> str:
@@ -42,7 +47,8 @@ class Classes:
         if link["kind"] == MEMBER:
             found = self.members.get(key_of(link["id"]))
             return found[0].id or "" if found is not None else ""
-        return str(link["id"]) if key_of(link["id"]) in self.by_id else ""
+        t = self._class(link["id"])
+        return t.id or "" if t is not None else ""
 
     def link(self, link: Mapping[str, Any]) -> dict[str, Any]:
         """A link as shown: with today's name, and for an individual its class's (`of`)."""
@@ -54,7 +60,7 @@ class Classes:
 
     def above(self, i: str) -> list[str]:
         """The keys of a class's ID and of those above it, the nearest first ([]: no such class)."""
-        t = self.by_id.get(key_of(i))
+        t = self._class(i)
         path = t.path if t is not None else []
         found = (self.by_kind.get(kind_of(path[:n])) for n in range(len(path), 0, -1))
         return [key_of(c.id) for c in found if c is not None and c.id]
@@ -68,7 +74,7 @@ class Classes:
                 return []
             t, member = found
         else:
-            t = self.by_id.get(key_of(link["id"]))
+            t = self._class(link["id"])
             if t is None:
                 return []
         values = {k: v[0] for k, v in (member_specs_at(self.taxa, t.path, member) if member else specs_at(self.taxa, t.path)).items()}

@@ -16,6 +16,8 @@ from mikage.core.config import load_jsonc, parse_config
 from mikage.core.dash_inputs import Inputs
 from mikage.core.dash_inputs.plain import PlainInputEnv
 from mikage.core.data_manage import desk as desk_module, job
+from mikage.core.knowledge.api import KnowledgeDesk
+from mikage.core.obs.api import load_rules
 from mikage.core.obs.candidates import KindCandidate
 from mikage.core.obs.model import Observation
 from mikage.core.obs.stores import EsriObservationStore, EsriTaxonomyStore
@@ -342,3 +344,36 @@ def test_only_the_administrators_are_answered(world):
     assert status == 400 and "管理者" in answer["error"]["message"]
     world.env.roles = ["ADMIN"]
     assert world.get("home")["user"] == "tester"
+
+
+def test_a_condition_and_a_link_left_in_the_former_name_still_hold(world, monkeypatch):
+    monkeypatch.setitem(world.client.layer(world.urls["rules"]).raw, "capabilities", "Query")
+    monkeypatch.setitem(world.client.layer(world.urls["knowledge"]).raw, "capabilities", "Query")
+    book = world.env.book()
+    book.reload()
+    rules = load_rules(world.client, world.parsed.alert_reports.rules, None, book.kind_now)
+    assert [r.kind for r in rules][-1] == CARGO
+    world.merge()
+    assert world.wait() == ""
+    book.reload_taxonomy()
+    rules = load_rules(world.client, world.parsed.alert_reports.rules, None, book.kind_now)
+    assert [r.kind for r in rules][-1] == CARGO_SHIP and ["船舶"] in [r.kind for r in rules]
+    classes = KnowledgeDesk(world.client, world.parsed, "suzuki", False, PlainRowFiles(), {}).classes()
+    link = {"kind": "CLASS", "id": IDS["船舶 > 貨物"], "name": "船舶 > 貨物"}
+    assert classes.link(link)["name"] == "船舶 > 貨物船" and classes.class_of(link) == world.ids["船舶 > 貨物船"]
+
+
+def test_a_class_renamed_in_qgis_is_listed_and_its_records_counted(world):
+    book = world.env.book()
+    book.reload()
+    assert book.update_class(CARGO, name="カーゴ船") == ["船舶", "カーゴ船"]
+    home = world.get("home")
+    renamed = home["changes"][0]
+    assert (renamed["kind"], renamed["state"], renamed["before"], renamed["after"]) == ("CLASS_RENAME", "DONE", ["船舶 > 貨物"], "船舶 > カーゴ船")
+    assert renamed["can"] == {"resume": False, "undo": False} and "分類の統合だけ" in world.refused("undo", id=renamed["id"])
+    # One sent late, in the name of before: it is of the class now, and goes with it.
+    world.store.save([record("late", CARGO)])
+    assert next(c for c in world.get("home")["classes"] if c["path"] == ["船舶", "カーゴ船"])["rows"] == 5
+    world.merge()
+    assert world.wait() == ""
+    assert {m.id: m.kind for m in world.store.class_marks()}["late"] == "船舶 > 貨物船"

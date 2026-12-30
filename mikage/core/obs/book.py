@@ -3095,6 +3095,10 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             self._classes_index = (taxa, ClassIndex(taxa, self.former), MemberIds(taxa, self.known_fields(), self._kept_member_ids()))
         return self._classes_index[1], self._classes_index[2]
 
+    def kind_now(self, kind: str) -> str:
+        """What a class written elsewhere (通報の条件, the settings file) is called now: as written when it is none, now or before."""
+        return self._class_index()[0].kind(kind, "")
+
     def _kept_member_ids(self) -> Optional[set]:
         """
         The individuals' ids that are kept (MemberIds' `kept`): a shared table

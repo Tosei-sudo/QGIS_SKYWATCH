@@ -40,26 +40,23 @@ class DataManageError(ValueError):
 class Job:
     """A merge, or its undo, being done by a thread of this QGIS."""
 
-    def __init__(self, change_id: str, work: Callable[[], None], ended: Callable[[str], None]):
-        self.change_id, self.problem = change_id, ""
+    def __init__(self, work: job.Work, do: Callable[[job.Work], None], ended: Callable[[str], None]):
+        self.work, self.change_id, self.problem = work, work.change["id"], ""
         self._stop = threading.Event()
-        self._work, self._ended = work, ended
+        self._do, self._ended = do, ended
+        work.stopped = self._stop.is_set
         self.thread = threading.Thread(target=self._run, name="MIKAGE data manage", daemon=True)
 
     @property
     def alive(self) -> bool:
         return self.thread.is_alive()
 
-    @property
-    def stopped(self) -> bool:
-        return self._stop.is_set()
-
     def stop(self) -> None:
         self._stop.set()
 
     def _run(self) -> None:
         try:
-            self._work()
+            self._do(self.work)
         except job.Stopped:
             self.problem = "QGIS の終了で中断"
         except ValueError as error:
@@ -132,7 +129,7 @@ class DataManageDesk:
         free = opened is None or opened["id"] == c["id"]
         return {"id": c["id"], "kind": c["kind"], "state": c["state"], "before": [x for x in c["before"].split("\n") if x], "after": c["after"], "reason": c["reason"], "rows": c["rows"], "total": c["total"], "by": c["by"],
                 "at": c["at"], "doneAt": c["doneAt"], "undoneBy": c["undoneBy"], "undoneAt": c["undoneAt"], "running": running,
-                "problem": mine.problem if here and half and not running else "",
+                "back": mine.work.back if here and running and c["state"] == CHANGE_UNDOING else None, "problem": mine.problem if here and half and not running else "",
                 "can": {"resume": half and not running, "undo": c["kind"] == CLASS_MERGE and free and not running and c["state"] in (CHANGE_DONE, CHANGE_RUNNING)}}
 
     def changes(self, _ask: Mapping[str, Any]) -> dict[str, Any]:
@@ -314,8 +311,7 @@ class DataManageDesk:
                          detail={"change": change["id"], "before": change["before"].split("\n"), "state": change["state"]})
             self.changed()
 
-        mine = Job(change["id"], lambda: do(work), ended)
-        work.stopped = lambda: mine.stopped
+        mine = Job(work, do, ended)
         self.kept["job"] = mine
         mine.thread.start()
         return {"change": self._value(change, change)}
