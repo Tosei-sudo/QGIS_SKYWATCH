@@ -25,7 +25,7 @@ from .core import edition, win64
 from .core.preload import StartupClock
 from .core.roles import ALGORITHM_FEATURES, DEVELOPERS_ONLY, refusal as role_refusal
 from .features import (
-    ai, analysis, buildings, chat, config_item, enhance, events, images, layers, maps, observations, organizations, plan, platform, rendering,
+    ai, analysis, buildings, chat, config_item, enhance, events, images, knowledge, layers, maps, observations, organizations, plan, platform, rendering,
     requests, tickets, training,
 )
 from .features.base import Feature, disconnect, icon
@@ -106,7 +106,7 @@ PRELOAD_ORDER = ("satelliteNames", "satellites", "requests", "events", "offlineC
 FEATURES: tuple[type[Feature], ...] = (
     rendering.Rendering, platform.Platform, training.Training, images.Images, plan.Plan, observations.Observations, requests.Requests,
     events.Events, buildings.Buildings, organizations.Organizations, analysis.Analysis, ai.Ai, maps.Maps, enhance.Enhance, layers.Layers,
-    config_item.ConfigItems, tickets.Tickets,
+    config_item.ConfigItems, tickets.Tickets, knowledge.Knowledge,
     # ミカゲと話す last: its operations open the others' docks and entries.
     chat.Chat,
 )

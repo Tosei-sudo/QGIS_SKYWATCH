@@ -3,7 +3,8 @@
 first, with 範囲へ移動・既読・削除; 通報 lists the 通報 log table, polled while the
 dock is shown (alert_feed); 建物 the buildings' state changes (building_feed);
 依頼 what the approving of 撮像依頼 did that the user should know (request_feed);
-チケット what happened to one's tickets of チケット管理 (ticket_feed).
+チケット what happened to one's tickets of チケット管理 (ticket_feed);
+ナレッジ the articles that wait for one (knowledge_feed).
 
 The image catalogs' watches and their 新着画像 tab are gone (tsudo, 2026-12-12):
 新着画像 is a screen of the 統合データ分析 page in the browser, searched there on
@@ -28,6 +29,7 @@ from .alert_feed import AlertFeed
 from .building_feed import BuildingFeed
 from .docks import PluginDock, plain_label
 from .flow_layout import FlowLayout
+from .knowledge_feed import KnowledgeFeed
 from .list_views import column_menus
 from .request_feed import RequestFeed
 from .ticket_feed import TicketFeed
@@ -97,6 +99,11 @@ class NoticesDock(PluginDock):
         self.tickets.message_bar = lambda: self.iface.messageBar()
         self.tickets_tab = tabs.addTab(self.tickets, self.tr("チケット"))
         tabs.setTabVisible(self.tickets_tab, self.tickets.usable())
+        # ナレッジ (`knowledge`): 承認待ち・差し戻し・承認・見直しの時期.
+        self.knowledge = KnowledgeFeed(context)
+        self.knowledge.message_bar = lambda: self.iface.messageBar()
+        self.knowledge_tab = tabs.addTab(self.knowledge, self.tr("ナレッジ"))
+        tabs.setTabVisible(self.knowledge_tab, self.knowledge.usable())
         self.tabs = tabs
         self._unread = 0
         self._show_requests_tab()
@@ -104,6 +111,10 @@ class NoticesDock(PluginDock):
             QApplication.applicationState() == Qt.ApplicationState.ApplicationActive
         self.tickets.unseen_changed.connect(self._tickets_unseen)
         tabs.currentChanged.connect(lambda i: self.tickets.looked_at() if i == self.tickets_tab else None)
+        self.knowledge.watched = lambda: self.isVisible() and self.tabs.currentIndex() == self.knowledge_tab and \
+            QApplication.applicationState() == Qt.ApplicationState.ApplicationActive
+        self.knowledge.unseen_changed.connect(self._knowledge_unseen)
+        tabs.currentChanged.connect(lambda i: (self.knowledge.seen(), self.knowledge.looked_at()) if i == self.knowledge_tab else None)
         self.requests.unseen_changed.connect(self._requests_unseen)
         tabs.currentChanged.connect(lambda i: (self.requests.seen(), self.requests.looked_at()) if i == self.requests_tab else None)
         self.requests.watched = lambda: self.isVisible() and self.tabs.currentIndex() == self.requests_tab and \
@@ -141,6 +152,10 @@ class NoticesDock(PluginDock):
     def _shown_changed(self, shown: bool) -> None:
         if shown != self.tickets.active:
             self.tickets.set_active(shown and not self._closed)
+        if shown != self.knowledge.active:
+            self.knowledge.set_active(shown and not self._closed)
+            if shown and self.tabs.currentIndex() == self.knowledge_tab:
+                self.knowledge.seen()
         if shown != self.requests.active:
             self.requests.set_active(shown and not self._closed)
             if shown and self.tabs.currentIndex() == self.requests_tab:
@@ -162,6 +177,8 @@ class NoticesDock(PluginDock):
             self.requests.looked_at()
         elif state == Qt.ApplicationState.ApplicationActive and self.tabs.currentIndex() == self.tickets_tab:
             self.tickets.looked_at()
+        elif state == Qt.ApplicationState.ApplicationActive and self.tabs.currentIndex() == self.knowledge_tab:
+            self.knowledge.looked_at()
 
     def _tickets_unseen(self, n: int) -> None:
         """Those not read stay counted until they are opened or 「すべて既読」 (the browser counts the same)."""
@@ -170,14 +187,26 @@ class NoticesDock(PluginDock):
 
     def show_tickets(self) -> None:
         """The dock in front on チケット (the message bar's 「開く」)."""
+        self._show_tab(self.tickets_tab)
+
+    def _knowledge_unseen(self, n: int) -> None:
+        """Those not looked at yet: none once the tab is (the list stays until they are done)."""
+        self.tabs.setTabText(self.knowledge_tab, self.tr("ナレッジ") + (f"（{n}）" if n else ""))
+        self._tell_unread()
+
+    def show_knowledge(self) -> None:
+        """The dock in front on ナレッジ (the message bar's 「開く」)."""
+        self._show_tab(self.knowledge_tab)
+
+    def _show_tab(self, tab: int) -> None:
         self.show()
         self.raise_()
-        self.tabs.setCurrentIndex(self.tickets_tab)
+        self.tabs.setCurrentIndex(tab)
 
     def _tell_unread(self) -> None:
-        """The toolbar's 「通知」: the plan's notices and the tickets' not read."""
+        """The toolbar's 「通知」: the plan's notices, and the tickets' and ナレッジ's not read."""
         if self.unread_changed:
-            self.unread_changed(self._unread + (self.tickets.unread if self.tickets.usable() else 0))
+            self.unread_changed(self._unread + sum(feed.unread for feed in (self.tickets, self.knowledge) if feed.usable()))
 
     def _alerts_unseen(self, n: int) -> None:
         if n and self.isVisible() and self.tabs.currentIndex() == self.alerts_tab:
@@ -215,6 +244,8 @@ class NoticesDock(PluginDock):
         self.requests.reset()
         self.tabs.setTabVisible(self.tickets_tab, self.tickets.usable())
         self.tickets.reset()
+        self.tabs.setTabVisible(self.knowledge_tab, self.knowledge.usable())
+        self.knowledge.reset()
         self.refresh()
 
     # --- 撮像計画 ---------------------------------------------------------------------------------
@@ -302,6 +333,7 @@ class NoticesDock(PluginDock):
         self.buildings.close_down()
         self.requests.close_down()
         self.tickets.close_down()
+        self.knowledge.close_down()
         try:
             QApplication.instance().applicationStateChanged.disconnect(self._app_state)
         except (TypeError, RuntimeError, AttributeError):

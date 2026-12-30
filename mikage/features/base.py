@@ -26,10 +26,11 @@ docks, allows() and the objects features made that others use (`host.central`…
 from __future__ import annotations
 
 import os
+import random
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
-from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtCore import QCoreApplication, QTimer
 from qgis.PyQt.QtGui import QIcon
 
 try:  # Qt6
@@ -40,6 +41,10 @@ except ImportError:  # Qt5
 from ..qgis_io.closing import delete_later
 
 PLUGIN_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+#: What is new for one (チケット・ナレッジ) is looked at this often with the 通知 dock closed (some reads each, by everyone).
+LOOK_MINUTES = 15
+#: The first look after QGIS has started: at random within these (s), so that a whole office's start is not one wave.
+FIRST_SECONDS = (60, 420)
 
 
 def tr(text: str) -> str:
@@ -65,6 +70,19 @@ def disconnect(signal, slot) -> None:
         signal.disconnect(slot)
     except (TypeError, RuntimeError, AttributeError):
         pass
+
+
+def look_timer(parent, look: Callable[[], Any]) -> QTimer:
+    """A timer that calls `look` now and then from QGIS's start on (the plugin stops it as it unloads)."""
+    timer = QTimer(parent)
+
+    def due() -> None:
+        timer.setInterval(LOOK_MINUTES * 60_000)
+        look()
+
+    timer.timeout.connect(due)
+    timer.start(random.randint(*FIRST_SECONDS) * 1000)
+    return timer
 
 
 @dataclass(frozen=True)

@@ -132,13 +132,13 @@ def test_a_draft_is_one_s_own_until_it_is_published(world):
 
 
 def test_a_rule_waits_for_a_manager(world):
-    answer = world.write(id="KN-RULERULE", kind="CLASS_RULE", title="足し方", reviewMonths=12)
+    answer = world.write(id="KN-RULERULE", kind="CLASS_RULE", title="足し方", reviewMonths=12, note="基準の案")
     assert (answer["state"], answer["revision"]) == ("WAITING", 0)
     assert world.write(id="KN-RULERULE", kind="CLASS_RULE", title="足し方", reviewMonths=12)["state"] == "WAITING"  # (sent again)
     assert "KN-RULERULE" not in {a["id"] for a in world.desk("sato").list()["articles"]} and world.desk("sato").list()["waiting"] == []
     waiting = world.desk("boss", True).list()["waiting"]
     assert [w["article"] for w in waiting] == ["KN-RULERULE"]
-    assert [n["kind"] for n in world.desk("boss", True).notices()["items"]] == ["WAITING"]
+    assert [(n["kind"], n["title"], n["by"], n["text"]) for n in world.desk("boss", True).notices()["items"]] == [("WAITING", "足し方", "suzuki", "承認待ち: 基準の案")]
     with pytest.raises(KnowledgeError, match="管理人"):
         world.desk("sato").decide({"id": waiting[0]["id"], "action": "approve"})
     with pytest.raises(KnowledgeError, match="理由"):

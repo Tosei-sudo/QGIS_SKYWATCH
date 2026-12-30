@@ -6,8 +6,6 @@ at its notices now and then.
 """
 from __future__ import annotations
 
-import random
-
 from qgis.core import QgsApplication, Qgis
 from qgis.PyQt.QtCore import QTimer
 
@@ -17,12 +15,7 @@ from ..qgis_io import tickets_io
 from ..ui import error_help
 from ..ui.audit_status import plugin_version
 from ..ui.ticket_dock.dock import NAME, TITLE, TicketDock
-from .base import DockSpec, Feature, disconnect, tr
-
-#: The notices are looked at this often with the 通知 dock closed (some ten reads each, by everyone).
-LOOK_MINUTES = 15
-#: The first look after QGIS has started: at random within these (s), so that a whole office's start is not one wave.
-FIRST_SECONDS = (60, 420)
+from .base import disconnect, DockSpec, Feature, look_timer, tr
 
 
 class Tickets(Feature):
@@ -51,9 +44,7 @@ class Tickets(Feature):
             dock.unread_of = notices.tickets.has_unread
 
     def qgis_started(self) -> None:
-        self._timer = QTimer(self.window())
-        self._timer.timeout.connect(self._look)
-        self._timer.start(random.randint(*FIRST_SECONDS) * 1000)
+        self._timer = look_timer(self.window(), self._look)
 
     # ---- who has it ----------------------------------------------------------------------------------------------
 
@@ -117,7 +108,6 @@ class Tickets(Feature):
     # ---- now and then --------------------------------------------------------------------------------------------
 
     def _look(self) -> None:
-        self._timer.setInterval(LOOK_MINUTES * 60_000)
         notices = self.ports.notices()
         if self.context is None or self.context.loading or notices is None or self.context.offline.offline:
             return

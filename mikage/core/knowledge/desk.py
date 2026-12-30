@@ -336,25 +336,32 @@ class KnowledgeDesk:
         What waits for one, made from the tables each time: versions to approve, one's own sent back or approved lately, and
         articles past their 見直しの時期 (its 管理人, without one who wrote it last). Each goes when it is done.
         """
-        now, t, found = self.now(), self.tables, self._all()
+        now, t = self.now(), self.tables
         own = t.by("revisions", "by", self.user)
         decided = f"{t.field('revisions', 'decidedAt')} >= {timestamp(now - TOLD_DAYS * DAY)}"
         rows = t.rows("revisions", f"{t.equals('revisions', 'state', WAITING)} OR ({own} AND ({t.equals('revisions', 'state', RETURNED)} OR {decided}))", but=("body",))
+        # (Only the articles these are of and those past their time: everyone's QGIS asks, now and then.)
+        waiting = [r for r in rows if r["state"] == WAITING and not same_user(r["by"], self.user)]
+        found = {a["id"]: a for a in t.found("url", "id", (r["article"] for r in waiting), but=("body",))}
+        due = t.rows("url", f"{t.field('url', 'reviewAt')} <= {timestamp(now)} AND ({t.by('url', 'manager', self.user)} OR {t.by('url', 'by', self.user)})",
+                     but=("body",))
         items: list[dict[str, Any]] = []
 
         def add(kind: str, r: Mapping[str, Any], article: str, by: str, at: Any, text: str) -> None:
             items.append({"id": f"{kind}-{r['id']}-{at or 0}", "kind": kind, "article": article, "title": r["title"], "by": by, "at": at or 0, "text": text})
 
+        for r in waiting:
+            if self._manages(found.get(r["article"])):
+                add("WAITING", r, r["article"], r["by"], r["at"], f"承認待ち: {r['note']}" if r["note"] else "承認待ち")
         for r in rows:
-            mine = same_user(r["by"], self.user)
-            if r["state"] == WAITING and not mine and self._manages(found.get(r["article"])):
-                add("WAITING", r, r["article"], r["by"], r["at"], "承認待ち")
-            elif r["state"] == RETURNED and mine:
+            if not same_user(r["by"], self.user):
+                continue
+            if r["state"] == RETURNED:
                 add("RETURNED", r, r["article"], r["decidedBy"], r["decidedAt"], f"差し戻し: {r['decidedNote']}")
-            elif r["state"] == PUBLISHED and mine and not same_user(r["decidedBy"], self.user):
+            elif r["state"] == PUBLISHED and not same_user(r["decidedBy"], self.user):
                 add("APPROVED", r, r["article"], r["decidedBy"], r["decidedAt"], "承認されて公開")
-        for a in found.values():
-            if not a["archived"] and a["reviewAt"] and a["reviewAt"] <= now and same_user(a["manager"] or a["by"], self.user):
+        for a in due:
+            if not a["archived"] and same_user(a["manager"] or a["by"], self.user):
                 add("REVIEW", a, a["id"], "", a["reviewAt"], "見直しの時期")
         return {"items": sorted(items, key=lambda n: -n["at"]), "at": now}
 
