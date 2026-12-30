@@ -20,7 +20,7 @@
 <li>ダッシュボードの地図は、GPU（グラフィックスの部品）のある PC では、記録が多いとき（1,000 件以上の点・観測記録の印）に GPU で描きます。GPU のない PC・仮想デスクトップでは、これまでの描き方のままです。今の描き方は <span class="ui">このツールについて</span> に出ます。地図の印がおかしく見えるときは、そこの <span class="ui">地図の描画</span> を <span class="ui">Canvas だけ</span> にすると GPU を使いません（この選択はこのブラウザに残ります）</li>
 </ul>
 
-<h3 id="data-analysis-views">画面の切り替え（ネットワーク図・SQL・地図・新着画像・ダッシュボード・チケット・空間 ETL・ログ分析）</h3>
+<h3 id="data-analysis-views">画面の切り替え（ネットワーク図・SQL・地図・新着画像・ダッシュボード・チケット・ナレッジ・空間 ETL・ログ分析）</h3>
 <table>
 <tr><th>画面</th><th>できること</th></tr>
 <tr><td><span class="ui">ネットワーク図</span></td><td>記録を点、ID のつながり（紐付け）を線にした図です。名前や ID で探した点から <span class="ui">起点から</span> たどるか、<span class="ui">すべて</span> で期間内の記録をまとめて読みます。<span class="ui">段数</span> を変えると、起点からその段数で描き直します（自分で広げた点は残ります）。点を押すと右に詳細、ダブルクリックで 1 段広げ、2 点を選ぶと間の経路が出ます</td></tr>
@@ -28,6 +28,7 @@
 <tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で決めた条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td></tr>
 <tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>。はじめての方は<a href="#data-analysis-dashboard-tutorial">チュートリアル</a>から）</td></tr>
 <tr><td><span class="ui">チケット</span></td><td>頼まれごと・不具合・作業をプロジェクトごとにチケットにして、担当・状態・期限を決めて終わるまで追います。かんばん・計画・ロードマップ・レポートがあります。設定ファイルにチケット管理の設定があるときだけ出ます（<a href="#tickets">チケットで仕事を進める</a>）</td></tr>
+<tr><td><span class="ui">ナレッジ</span></td><td>似た艦の見分け方、判読の要領、分類の決まりを記事にして、探す・読む・書く所です。設定ファイルにナレッジの設定があるときだけ出ます（<a href="#knowledge">見分け方と決まりを調べる・書く</a>）</td></tr>
 <tr><td><span class="ui">空間 ETL</span></td><td>読む表やファイルから、絞り込み・結合・空間結合などの部品をつないで処理を組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開します。設定ファイルに空間 ETL の設定があるときだけ出ます（<a href="#data-analysis-etl">データを組み立てて定期的に流す</a>）</td></tr>
 <tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。ArcGIS や画像の取り込みが動いているかも確かめられます（<a href="#data-analysis-logs-uptime">ArcGIS や定期処理が動いているか見る</a>）。ポータルの開発者グループに入っている人にだけ出ます</td></tr>
 </table>
