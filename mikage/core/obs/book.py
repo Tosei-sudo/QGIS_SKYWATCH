@@ -3295,7 +3295,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
 
     def _save_taxonomy(self, taxa: list[Taxon], records: list[Observation], done: str,
                        renamed: Optional[tuple[Sequence[str], Sequence[str]]] = None) -> bool:
-        """The classification saved, then the records it changes; `renamed`: a class's path before and after, kept as its former name."""
+        """The classification saved, then the records it changes; `renamed`: a class's path before and after, kept as its former name if it is another."""
         if self._classes == CLASSES_FAILED:
             # The configured classification is shown: saved, it would delete the store's classes it has not.
             self._say(f"{self.taxonomy_store.label} から分類を取得できていないので保存しない（分類を「更新」で取得してから）")
@@ -3331,7 +3331,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
     def _keep_former(self, path: Sequence[str], to: Sequence[str], rows: int) -> str:
         """A class renamed or moved is kept as its former name (データの変更の記録); what to add to what is said ("" nothing)."""
         keep = getattr(self.taxonomy_store, "keep_former", None)
-        if keep is None or getattr(self.taxonomy_store, "changes", None) is None:
+        if kind_of(path) == kind_of(to) or keep is None or getattr(self.taxonomy_store, "changes", None) is None:
             return ""
         with self.lock:
             self.former = FormerNames([*self.former.changes, (NamePair(kind_of(path), kind_of(to)),)])
@@ -3426,7 +3426,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         missing = self.parent_names_lacking() if own.get("parent_name_levels") else None
         if missing:
             done += f"（{missing}がなく、「上の分類名も表示」は未保存）"
-        if not self._save_taxonomy(taxa, records, done, (path, to) if moved else None):
+        if not self._save_taxonomy(taxa, records, done, (path, to)):
             return None
         return to
 

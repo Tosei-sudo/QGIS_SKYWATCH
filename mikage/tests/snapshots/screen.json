@@ -2790,7 +2790,8 @@
     "  QPushButton 「折りたたみ」",
     "  QPushButton 「最新を取得」",
     "  QPushButton 「全体の諸元の項目…」",
-    "  QPushButton 「記録の種別を統一…」"
+    "  QPushButton 「記録の種別を統一…」",
+    "  QPushButton 「分類の統合…（ブラウザ）」 (hidden)"
    ]
   },
   "SatObsNotices": {
@@ -4784,6 +4785,7 @@
   "dashboardMetrics",
   "dashboardRevisions",
   "dashboards",
+  "dataChanges",
   "defaultBaseMap",
   "dem",
   "detectionOutputs",

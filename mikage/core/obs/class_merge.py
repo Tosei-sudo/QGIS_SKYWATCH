@@ -168,30 +168,42 @@ def plan_merge(taxa: Sequence[Taxon], sources: Sequence[str], target: str, chose
         raise ValueError(why)
     by_id = {t.id: t for t in taxa}
     kept = by_id[target]
-    heads = {tuple(by_id[i].path): tuple(kept.path) for i in sources}
-    stay = [t for t in taxa if not any(tuple(t.path[:d]) in heads for d in range(1, len(t.path) + 1))]
-    staying = {t.id for t in stay}
-    going = [t for t in taxa if t.id not in staying]
-    places = _Places(stay, heads)
-    groups = {tuple(t.path): _Group(tuple(t.path), [t]) for t in stay}
-    for t in going:
-        path = places.of(t.path)
-        groups.setdefault(path, _Group(path, [])).classes.append(t)
-    clash = next((p for p in groups if tuple(groups[p].classes[0].path) != p and any(p[:d] in heads for d in range(1, len(p) + 1))), None)
-    if clash:
-        raise ValueError(f"「{kind_of(groups[clash].classes[0].path)}」が「{kind_of(clash)}」になり、統合する分類と同じ名前になる。先に名前を変更")
+    groups, going = _grouped(taxa, {tuple(by_id[i].path): tuple(kept.path) for i in sources})
     making = _Making(taxa, chosen or {}, keep_names, {f.name for f in fields if f.type == "list"})
-    for group in groups.values():
+    for group in groups:
         making.group(group)
     pairs = [NamePair(kind_of(by_id[i].path), kind_of(kept.path), i, target) for i in sources]
-    for t in sorted(going, key=lambda t: len(t.path)):
-        now, first = groups[places.of(t.path)].path, groups[places.of(t.path)].classes[0]
-        if t.id not in sources and (renamed(kind_of(t.path), pairs) != kind_of(now) or t.id != first.id):
-            pairs.append(NamePair(kind_of(t.path), kind_of(now), t.id or "", first.id or ""))
-    below = [t for t in going if t.id not in sources]
-    gone = tuple(t.id for g in groups.values() for t in g.classes[1:])
-    return MergePlan(tuple(pairs), making.items(), making.members, making.choices, gone,
-                     (sum(1 for t in below if t.id in gone), sum(1 for t in below if t.id not in gone)), (making.joined, making.moved))
+    below = [(t, group) for t, group in going if t.id not in sources]
+    for t, group in sorted(below, key=lambda x: len(x[0].path)):
+        now, first = kind_of(group.path), group.classes[0]
+        if renamed(kind_of(t.path), pairs) != now or t.id != first.id:
+            pairs.append(NamePair(kind_of(t.path), now, t.id or "", first.id or ""))
+    gone = tuple(t.id for g in groups for t in g.classes[1:])
+    joined = len({t.id for t, _group in below} & set(gone))
+    return MergePlan(tuple(pairs), making.items(), making.members, making.choices, gone, (joined, len(below) - joined), (making.joined, making.moved))
+
+
+def _grouped(taxa: Sequence[Taxon], heads: Mapping[tuple[str, ...], tuple[str, ...]]) -> tuple[list[_Group], list[tuple[Taxon, _Group]]]:
+    """
+    The classes by the path each has after the branches of `heads` go under the class theirs becomes (those of one path are made one),
+    and the classes of these branches with their groups. ValueError: a class would be called as a merged one.
+    """
+    def merged(path: Sequence[str]) -> bool:
+        return any(tuple(path[:d]) in heads for d in range(1, len(path) + 1))
+
+    stay = [t for t in taxa if not merged(t.path)]
+    places = _Places(stay, heads)
+    groups = {tuple(t.path): _Group(tuple(t.path), [t]) for t in stay}
+    going = []
+    for t in (t for t in taxa if merged(t.path)):
+        path = places.of(t.path)
+        group = groups.setdefault(path, _Group(path, []))
+        group.classes.append(t)
+        going.append((t, group))
+    clash = next((g for g in groups.values() if tuple(g.classes[0].path) != g.path and merged(g.path)), None)
+    if clash is not None:
+        raise ValueError(f"「{kind_of(clash.classes[0].path)}」が「{kind_of(clash.path)}」になり、統合する分類と同じ名前になる。先に名前を変更")
+    return list(groups.values()), going
 
 
 class _Making:

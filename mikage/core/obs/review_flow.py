@@ -20,7 +20,7 @@ from .assignments import same_person
 from .flows import now_ms
 from .model import Observation
 from .reviews import (
-    DONE, RETURNED, REVIEWING, WAITING, WORKING, Review, Reviewing, joined_note, new_review, read_changed, unit_areas, virtual_areas,
+    DONE, RETURNED, REVIEWING, WAITING, WORKING, Review, ReviewConfig, Reviewing, joined_note, new_review, read_changed, unit_areas, virtual_areas,
 )
 
 
@@ -147,6 +147,10 @@ class ReviewFlowPart:
 
     # ---- 完了 ----------------------------------------------------------------------------------------
 
+    def _review_config(self, config: ReviewConfig) -> ReviewConfig:
+        """二重確認's settings, their `skipKinds` as the classes are called now (a 大分類 renamed or merged since is still left out)."""
+        return replace(config, skip_kinds=tuple(self.kind_now(k) for k in config.skip_kinds))
+
     def submit_work(self, image_id: str, image_name: str, mine: Callable[[str], bool], check_notes: str = "",
                     areas_for: Optional[Callable[[list], list]] = None,
                     holders: Optional[Callable[[], Iterable[str]]] = None,
@@ -175,8 +179,7 @@ class ReviewFlowPart:
         store = self.reviews
         if store is None:
             return None
-        # (`skipKinds` of the settings file: a 大分類 renamed or merged since is still left out.)
-        config = replace(store.config, skip_kinds=tuple(self.kind_now(k) for k in store.config.skip_kinds))
+        config = self._review_config(store.config)
         with self.lock:
             here = [o for o in self.records if o.image_id == image_id and o.deleted_at is None]
         held = list(holders()) if holders is not None else None

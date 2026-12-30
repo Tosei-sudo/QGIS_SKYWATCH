@@ -407,11 +407,10 @@ class TaxonomyDock(PluginDock):
         self.merge_button.hide()
         self.more = MoreMenu(self, [self.expand_button, self.fold_button, None, self.reload_button, None, self.whole_fields_button,
                                     self.sync_button, self.merge_button])
-        self.more_button = self.more.button
         self.more.add_to(self.tree)
         foot.addWidget(self.import_button)
         foot.addWidget(self.export_button)
-        foot.addWidget(self.more_button)
+        foot.addWidget(self.more.button)
         self.body.addLayout(foot)
 
     def _merge(self) -> None:
@@ -419,6 +418,11 @@ class TaxonomyDock(PluginDock):
         here = find(self.book.taxonomy(), path_of(self.selected)) if self.book is not None and self.selected else None
         if self.open_merge is not None:
             self.open_merge(here.id or "" if here is not None else "")
+
+    def _show_merge(self) -> None:
+        """「分類の統合…」 for those who may, of the classification 「データ管理」 changes only (it has the tables of the changes: setup.store_sets)."""
+        changed_there = self.book is not None and getattr(self.book.taxonomy_store, "changes", None) is not None
+        self.merge_button.setVisible(changed_there and self.open_merge is not None and self.may_merge())
 
     def _menu_button(self, text: str, tip: str, entries: list) -> QToolButton:
         """A button whose menu has the entries (text, tip, slot)."""
@@ -1224,9 +1228,7 @@ class TaxonomyDock(PluginDock):
         # Not read yet (no image chosen in 「観測記録」): read first (the classification, and the records the classes
         # count); from an Esri store the tree is shown once they are (its classes; only the records around the image).
         waiting = book is not None and not self.obs.records_ready(self.render)
-        # (Only the classification 「データ管理」 changes has the tables of the changes: core/obs/setup.store_sets.)
-        self.merge_button.setVisible(book is not None and getattr(book.taxonomy_store, "changes", None) is not None and self.open_merge is not None
-                                     and self.may_merge())
+        self._show_merge()
         self._rendering = True
         try:
             self.tree.clear()
