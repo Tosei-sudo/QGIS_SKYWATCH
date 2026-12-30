@@ -20,7 +20,7 @@ import ssl
 from dataclasses import replace
 from typing import Optional
 
-from . import classification, config_links, edit_stamp, time_zone
+from . import classification, config_links, edit_stamp, job_runs, time_zone
 from .config import PluginConfig, parse_config_text, read_config_file
 from .config_item import Copies, portal_for, take, wrong_answer
 from .esri import EsriError
@@ -99,7 +99,10 @@ def portal_text(config: PluginConfig, source: str, args: argparse.Namespace, con
 
 
 def use_settings(config: PluginConfig, editor: str = "") -> None:
-    """What every request of a run follows from the settings: the time zones of the services' dates, who edits (`editTracking`, else `editor`), the 機密区分."""
+    """
+    What every request of a run follows from the settings: the time zones of the services' dates, who edits
+    (`editTracking`, else `editor`), the 機密区分; and where its 最後の実行 is kept for all to see (`uptime.folder`).
+    """
     classification.use(config.classification)
     time_zone.set_rules(config.time_zones)
     config_links.use(config)
@@ -107,3 +110,4 @@ def use_settings(config: PluginConfig, editor: str = "") -> None:
     if editor:
         tracking = replace(tracking, user=editor)
     edit_stamp.set_tracking(tracking)
+    job_runs.share(config.uptime.folder if config.uptime is not None else "")

@@ -36,6 +36,7 @@
 | [解析・処理](docs/features/analysis.md) | データ分析、統合データ分析（ブラウザ）、ミカゲと話す、QGIS の式の MIKAGE 関数、測地線バッファ・正距方位での重心、サーバー処理 |
 | [チケット管理](docs/features/tickets.md) | 統合データ分析のタブ「チケット」と、QGIS のドック「不具合・要望の連絡」、入力の窓口 `mikage/input/tickets` の取り決め |
 | [ナレッジ](docs/features/knowledge.md) | 見分け方・判読の要領・ルールの記事。統合データ分析のタブ「ナレッジ」と記録フォームの「見分け方」、本文の書き方、入力の窓口 `mikage/input/knowledge` の取り決め |
+| [稼働の確認](docs/features/uptime.md) | ArcGIS・画像のフォルダ・定期処理・軌道と予報が動いているかを 5 分おきに確かめて知らせる外部ツール（`scheduled_watch.py`）、結果の共有フォルダ、登録の手順 |
 | [AI](docs/features/ai.md) | AI、AI 学習、AI 結果 |
 | [地図・レイヤー](docs/features/map.md) | 背景地図、新規スクラッチレイヤー、ArcGIS Web マップ、座標・地名へ移動、外部から図形を受け取る、起動時のレイヤー |
 | [運用（タイムゾーン・オフライン・記録・先読み）](docs/admin/operations.md) | 日時のタイムゾーン、サーバー障害時のオフライン作業、複数人で同じ保存先を使うとき、作成者・更新者の記録、監査ログ、機密区分の表示、先読み、裏の処理中の画面のなめらかさ |

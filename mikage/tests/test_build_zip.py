@@ -201,7 +201,7 @@ def test_builds_mikage_training_from_the_same_code(tmp_path):
     # The production jobs and 設定ファイル作成ツール left out; the same code otherwise (every file of the regular zip but those).
     assert not {f"mikage_training/{job}" for job in b.NOT_IN_TRAINING} & set(names)
     regular = {n.split("/", 1)[1] for n in zipfile.ZipFile(b.main("", str(tmp_path / "r"))).namelist()}
-    assert regular - {n.split("/", 1)[1] for n in names} == {"scheduled_follow.py", "scheduled_tickets.py", "import_observations.py", "web/config_builder.html"}
+    assert regular - {n.split("/", 1)[1] for n in names} == {"scheduled_follow.py", "scheduled_tickets.py", "scheduled_watch.py", "import_observations.py", "web/config_builder.html"}
     meta = configparser.ConfigParser(interpolation=None)
     meta.read_string(z.read("mikage_training/metadata.txt").decode("utf-8"))
     general = meta["general"]

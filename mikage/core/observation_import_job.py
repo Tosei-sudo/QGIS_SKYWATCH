@@ -243,7 +243,8 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = parser().parse_args(argv)
-    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前の回の取り込みがまだ動いているため、今回は実行しない", run)
+    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前の回の取り込みがまだ動いているため、今回は実行しない", run,
+                    counted=bool(args.inbox) and not args.dry_run)
 
 
 if __name__ == "__main__":

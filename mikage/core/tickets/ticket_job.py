@@ -26,8 +26,8 @@ from .. import edit_stamp
 from ..esri import EsriError
 from ..job_settings import read_settings
 from ..job_tools import RunAudit, UsageError, add_common_options, credentials, run_main, signed_client, url_transport
-from ..notice_mail import MailError, Postman, is_address
-from ..notice_post import AddressBook, run as send, test_letter
+from ..notice_mail import Postman
+from ..notice_post import AddressBook, mail_test, run as send
 from ..request.api import RequestMail
 from .mail import TicketMail
 
@@ -37,26 +37,6 @@ LOG_PREFIX = "tickets-"
 LOCK_NAME = "tickets.lock"
 
 log = logging.getLogger(f"mikage.{TOOL}")
-
-
-def _mail_test(config: Any, context: Optional[ssl.SSLContext], to: str) -> int:
-    """--mail-test: one mail to an address, nothing else; the server's answer in the log."""
-    mail = getattr(config.notices, "mail", None)
-    if mail is None:
-        raise UsageError("設定ファイルに通知のメールの設定（notices.mail）なし")
-    if not is_address(to):
-        raise UsageError("--mail-test に確認用のメールアドレスを指定")
-    try:
-        with Postman(mail, context) as post:
-            refused = post.send(test_letter(to))
-    except MailError as error:
-        log.info(f"失敗: {error}")
-        return 1
-    for address, (code, why) in refused.items():
-        log.info(f"失敗: {address} あてをサーバーが断った: {code} {why}")
-    if not refused:
-        log.info(f"確認のメールを送信: {mail.server}:{mail.port} から {to} へ（差出人 {mail.sender}）")
-    return 1 if refused else 0
 
 
 def run(args: argparse.Namespace, folder: str) -> int:
@@ -69,7 +49,7 @@ def run(args: argparse.Namespace, folder: str) -> int:
     if config is None:
         return 1
     if args.mail_test:
-        return _mail_test(config, context, args.mail_test.strip())
+        return mail_test(config, context, args.mail_test.strip(), log)
     if config.tickets is None:
         raise UsageError("設定ファイルにチケット管理の表（tickets）なし")
     client = signed_client(config, credentials(args), context, url_transport(context, agent=USER_AGENT), log)
@@ -116,7 +96,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = parser().parse_args(argv)
-    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前の回がまだ動いているため、今回は実行しない", run)
+    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前の回がまだ動いているため、今回は実行しない", run, counted=not args.mail_test)
 
 
 __all__ = ["main", "run"]

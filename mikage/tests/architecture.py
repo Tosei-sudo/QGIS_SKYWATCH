@@ -41,7 +41,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "architecture_baseline.json")
 
 #: The feature packages of `core`: imported from outside only through `<package>.api`.
-FEATURE_PACKAGES = ("core.ai", "core.catalog", "core.enhance", "core.obs", "core.plan", "core.request", "core.training")
+FEATURE_PACKAGES = ("core.ai", "core.catalog", "core.enhance", "core.obs", "core.plan", "core.request", "core.training", "core.uptime")
 
 #: The shared base (共通基盤): imports no feature and nothing above it.
 KERNEL = (
@@ -70,7 +70,7 @@ KERNEL = (
     # 設定ファイルの signIn (ドメインごとのサインイン): set by qgis_io.sign_in_io, used by every request of qgis_io.network.
     "core.sign_in", "core.windows_auth",
     # The tools run without QGIS (定期照合, 観測記録の取り込み): their requests, sign-in, lock, log and audit log.
-    "core.job_tools",
+    "core.job_tools", "core.job_runs",
     "qgis_io.tasks", "qgis_io.network", "qgis_io.geometry",
     # 「一番上に固定」: where whatever adds at the top of the layer tree puts it (below the pinned nodes).
     "qgis_io.pinned_layers",
@@ -178,7 +178,7 @@ def layer_violations(mods: dict[str, Module]) -> list[str]:
     """R1: imports against the layers' direction."""
     forbidden = {
         "core": ("qgis", "PyQt5", "PyQt6", "qgis_io", "ui", "features", "processing_provider", "plugin", "plugin_api", "scheduled_follow",
-                 "scheduled_tickets", "import_observations"),
+                 "scheduled_tickets", "scheduled_watch", "import_observations"),
         "qgis_io": ("ui", "features", "processing_provider", "plugin", "plugin_api"),
         "ui": ("features", "plugin", "plugin_api"),
         "processing_provider": ("ui", "features", "plugin", "plugin_api"),

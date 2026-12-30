@@ -12,13 +12,18 @@ nothing: a table that cannot be written then costs a mail, never the same mail e
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Mapping, Optional, Protocol, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional, Protocol, Sequence
 
 from .classification import Marking, text as marked
 from .esri import EsriClient, EsriError
-from .notice_mail import Letter, MailError, MailSettings, Postman, address_of
+from .job_tools import UsageError
+from .notice_mail import Letter, MailError, MailSettings, Postman, address_of, is_address
 from .notice_table import NoticeTable, Target
 from .users import load_addresses
+
+if TYPE_CHECKING:
+    import logging
+    import ssl
 
 HOUR = 3_600_000
 #: What is older is not mailed any more: neither when `notices.mail` is first written, nor after the tool stood still.
@@ -30,6 +35,26 @@ END = "このメールは MIKAGE が自動で送っています。返信は届�
 
 def test_letter(to: str) -> Letter:
     return Letter((to,), "[MIKAGE] 通知メールの確認", "これは MIKAGE の通知メールの確認です。届いていれば、設定ファイルの notices.mail で送信できます。\n")
+
+
+def mail_test(config: Any, context: Optional["ssl.SSLContext"], to: str, log: "logging.Logger") -> int:
+    """--mail-test of a tool: one mail to an address, nothing else; the server's answer in the log, and the exit code."""
+    mail = getattr(config.notices, "mail", None)
+    if mail is None:
+        raise UsageError("設定ファイルに通知のメールの設定（notices.mail）なし")
+    if not is_address(to):
+        raise UsageError("--mail-test に確認用のメールアドレスを指定")
+    try:
+        with Postman(mail, context) as post:
+            refused = post.send(test_letter(to))
+    except MailError as error:
+        log.info(f"失敗: {error}")
+        return 1
+    for address, (code, why) in refused.items():
+        log.info(f"失敗: {address} あてをサーバーが断った: {code} {why}")
+    if not refused:
+        log.info(f"確認のメールを送信: {mail.server}:{mail.port} から {to} へ（差出人 {mail.sender}）")
+    return 1 if refused else 0
 
 
 @dataclass(frozen=True)
@@ -138,4 +163,4 @@ def run(table: NoticeTable, mail: MailSettings, sources: Sequence[Source], now: 
     return out
 
 
-__all__ = ["AddressBook", "MAILED_FOR", "MOST", "Parcel", "Source", "letter", "run", "test_letter"]
+__all__ = ["AddressBook", "MAILED_FOR", "MOST", "Parcel", "Source", "letter", "mail_test", "run", "test_letter"]

@@ -301,7 +301,8 @@ dialog.publish > .foot .spacer { flex: 1; }
   "roleGroups",
   "configItem",
   "users",
-  "training"
+  "training",
+  "uptime"
  ],
  "windowsZones": [
   "alaskan standard time",
@@ -2336,6 +2337,11 @@ dialog.publish > .foot .spacer { flex: 1; }
    "撮像依頼の承認"
   ]
  ],
+ "uptimeJobs": {
+  "scheduled_follow": "定期照合",
+  "scheduled_tickets": "チケットの定期処理",
+  "import_observations": "観測記録の取り込み"
+ },
  "selfChecks": [
   [
    "twice",
@@ -4487,6 +4493,28 @@ const SPEC = [
             if (filled(o.titleLevel) && !markingKeys("levels").has(sameName(o.titleLevel))) p.push(`${at}.titleLevel: classification.levels にない区分「${o.titleLevel}」`);
           } }),
       ] }) },
+    { key: "uptime", label: "稼働の確認", doc: "設定ファイルuptime", help: "ArcGIS・画像のフォルダ・定期処理などが動いているかを、1 台の PC の外部ツール（scheduled_watch.py）が 5 分おきに確かめ、止まったときと直ったときにメールする。結果は表ではなく共有フォルダのファイルに置く（ArcGIS が止まっていても読めるように）。書かなければ確かめない。メールは「汎用通知」のメール（notices.mail）の設定で送る。",
+      field: O("uptime", "稼働の確認", [
+        T("folder", "結果を置く共有フォルダ", { req: true, ph: "\\\\fileserver\\gis\\mikage\\uptime", like: [/^(?!\s*[a-z][a-z0-9+.-]+:\/\/)/i, "フォルダのパスで指定（URL は不可）"], help: "先に作っておく（ツールは作らない）。確かめる PC と定期処理のアカウントは書き込み、開発者グループは読み書きができるように" }),
+        T("summaryAt", "朝のまとめの時刻", { ph: "08:00", filled: true, help: "平日だけ、日本時間。異常がなくても送る" }),
+        L("mailTo", "メールの宛先", { one: true, filled: true, each: (x) => (/^[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/.test(x.trim()) ? "" : "メールアドレスで指定"), ph: "mikage-dev@example.local", help: "書かなければ「汎用通知」のメールの、開発者グループの配布リスト（groupAddress）" }),
+        N("slowSeconds", "遅いとみなす応答（秒）", { min: 1, ph: "10", help: "3 回続けてこれより遅ければ「注意」" }),
+        ROWS("imageHours", "新しい画像の登録がないと「注意」にする時間", [T("label", "画像カタログ", { req: true, list: catalogLabels, ph: "衛星画像" }), N("hours", "時間", { req: true, min: 1, ph: "72" })],
+          { keyed: "label", valueKey: "hours", check: (r, at, p) => { if (filled(r.label) && !catalogLabels().includes(r.label)) p.push(`${at}: 画像カタログにない名前（label）`); },
+            help: "書いていないカタログは、最後の登録の日時を出すだけ" }),
+        I("imageFolders", "画像のフォルダ", [T("path", "フォルダ", { req: true, ph: "\\\\fileserver\\images" }), T("label", "名前", { ph: "画像の置き場" })],
+          { strings: "path", title: (it) => it.label || it.path, help: "読めるか・空きがあるかを確かめるフォルダ。書かなければ「パスの読み替え」にある共有フォルダ" }),
+        N("freePercent", "フォルダの空き（%）", { min: 0, ph: "10", help: "これより少なければ「注意」" }),
+        N("certificateDays", "証明書の残り（日）", { min: 1, ph: "30", help: "サーバーの証明書がこの日数のうちに切れるとき「注意」" }),
+        O("jobMinutes", "定期処理の間隔（分）", Object.entries(K.uptimeJobs).map(([k, name]) => N(k, name, { min: 0, help: "この 3 倍の時間動いていなければ「停止」。0 で確かめない" })),
+          { closed: true, help: "書かなければ、これまで動いた間隔から読む。一度も動いていない処理は出さない" }),
+        N("tleDays", "軌道（TLE）の古さ（日）", { min: 1, ph: "14", help: "これより古ければ「注意」" }),
+        N("cloudHours", "雲量の予報の古さ（時間）", { min: 1, ph: "24", help: "これより古ければ「注意」" }),
+        N("keepDays", "記録を残す日数", { min: 7, ph: "90" }),
+      ], { closed: true, strings: "folder", check: (o, at, p) => {
+        const m = /^(\d{1,2})\s*[:時]\s*(\d{1,2})?\s*分?$/.exec(typeof o.summaryAt === "string" ? o.summaryAt.normalize("NFKC").trim() : "");
+        if (filled(o.summaryAt) && !(m && Number(m[2] || 0) < 60 && Number(m[1]) < 24)) p.push(`${at}.summaryAt: 時刻（08:00 の形）で指定`);
+      } }) },
     { key: "analysisTables", label: "そのほかの表（ビューなど）", doc: "そのほかの表ビューなど", help: "統合データ分析（ブラウザ）の SQL とダッシュボードで、MIKAGE の表のほかに読む表（読むだけ）。データベースのビューを公開したサービスの URL（…/FeatureServer）なら中のレイヤーと表をすべて、…/FeatureServer/3 ならそれだけ。SQL での名前はサービスでのレイヤーの名前（所有者「MIKAGE.」は外す）。",
       field: I("analysisTables", "表", [URL_("サービス（…/FeatureServer・…/MapServer）かレイヤー（…/FeatureServer/3）", "https://gis.example/server/rest/services/MIKAGE_DASHBOARD/FeatureServer", "http"),
         T("name", "SQL での名前", { ph: "VW_OBS_RECORD", help: "レイヤーの URL のときだけ（省略はサービスでのレイヤーの名前）" }), T("label", "題", { help: "表の一覧に出す題（省略はサービスの名前）" }), WHERE],
@@ -4547,6 +4575,7 @@ const DOC_FILES = {
   "利用者の表users": "docs/features/screen.md",
   "汎用通知notices": "docs/features/tickets.md",
   "ナレッジ": "docs/features/knowledge.md",
+  "設定ファイルuptime": "docs/features/uptime.md",
   "撮像計画": "docs/features/plan.md",
   "文章の手伝い小さな生成-aitextassist": "docs/features/observations.md",
   "新規スクラッチレイヤーテンプレート": "docs/features/map.md",
