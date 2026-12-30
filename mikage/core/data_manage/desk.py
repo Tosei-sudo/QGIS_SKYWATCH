@@ -17,9 +17,10 @@ from .. import audit, errors
 from ..dashboard_text import text_of
 from ..esri import EsriClient, EsriError
 from ..obs.api import (
-    CHANGE_DONE, CHANGE_RUNNING, CHANGE_UNDOING, CHANGE_UNDONE, CLASS_MERGE, ClassIndex, FormerNames, Shift, Taxon,
+    CHANGE_DONE, CHANGE_RUNNING, CHANGE_UNDOING, CHANGE_UNDONE, CLASS_MERGE, DATA_FIX, DATA_NUMBER, ClassIndex, FormerNames, Shift, Taxon,
 )
 from . import job, lists
+from .check_desk import CheckDesk, CheckError
 from .plans import KINDS, Here, PlanError
 from .records import Managed
 from .references import Reference, references
@@ -33,7 +34,7 @@ REASON, CHANGES = 500, 500
 _OPEN = (CHANGE_RUNNING, CHANGE_UNDOING)
 
 
-class DataManageError(ValueError):
+class DataManageError(CheckError):
     """What the page asked cannot be done: why (guidance, no failure)."""
 
 
@@ -66,7 +67,7 @@ class Job:
         self._ended(self.problem)
 
 
-class DataManageDesk:
+class DataManageDesk(CheckDesk):
     """One request of the page, by the person using MIKAGE (`kept`: what this window keeps between requests: the job)."""
 
     def __init__(self, client: EsriClient, config: Any, user: str, kept: Optional[dict] = None, now: Callable[[], int] = lambda: int(time.time() * 1000),
@@ -118,7 +119,7 @@ class DataManageDesk:
         return {"id": c["id"], "kind": c["kind"], "state": c["state"], "before": [x for x in c["before"].split("\n") if x], "after": c["after"], "reason": c["reason"], "rows": c["rows"], "total": c["total"], "by": c["by"],
                 "at": c["at"], "doneAt": c["doneAt"], "undoneBy": c["undoneBy"], "undoneAt": c["undoneAt"], "running": running,
                 "back": mine.work.back if here and running and c["state"] == CHANGE_UNDOING else None, "problem": mine.problem if here and half and not running else "",
-                "can": {"resume": half and not running, "undo": c["kind"] in KINDS and free and not running and c["state"] in (CHANGE_DONE, CHANGE_RUNNING)}}
+                "can": {"resume": half and not running, "undo": (c["kind"] in KINDS or c["kind"] == DATA_FIX) and free and not running and c["state"] in (CHANGE_DONE, CHANGE_RUNNING)}}
 
     def changes(self, _ask: Mapping[str, Any]) -> dict[str, Any]:
         return self._listed(self.managed.changes.changes())
@@ -203,13 +204,26 @@ class DataManageDesk:
 
     def merge(self, ask: Mapping[str, Any]) -> dict[str, Any]:
         """{…preview's, reason, expect}: begun ({change}); when it would write something else than was shown, that is answered ({preview, changed})."""
-        if len(text_of(ask.get("reason"))) > REASON:
-            raise DataManageError(f"理由は {REASON} 文字以内で入力")
+        self._reason(ask)
         self._free()
         preview, change = self._previewed(ask)
         if text_of(ask.get("expect")) != preview["expect"]:
             return {"preview": preview, "changed": True}
-        items = change.pop("items")
+        items, changes = change.pop("items"), self.managed.changes
+        made = self._made(change)
+        changes.add_items(made["id"], 1, job.CLASSES, items)
+        made["detail"]["prepared"] = True
+        changes.update(made["oid"], {"detail": made["detail"]})
+        return self._begun(made, job.merge)
+
+    @staticmethod
+    def _reason(ask: Mapping[str, Any]) -> str:
+        if len(text_of(ask.get("reason"))) > REASON:
+            raise DataManageError(f"理由は {REASON} 文字以内で入力")
+        return text_of(ask.get("reason"))
+
+    def _made(self, change: dict[str, Any]) -> dict[str, Any]:
+        """A change's row added, unless another was begun at the same time."""
         changes = self.managed.changes
         change_id = changes.add(change)
         opened = self._open()
@@ -219,19 +233,18 @@ class DataManageDesk:
         if opened is not None and opened["id"] != change_id:
             changes.drop(made["oid"])
             self._free()
-        changes.add_items(change_id, 1, job.CLASSES, items)
-        made["detail"]["prepared"] = True
-        changes.update(made["oid"], {"detail": made["detail"]})
-        return self._begun(made, job.merge)
+        return made
 
     def resume(self, ask: Mapping[str, Any]) -> dict[str, Any]:
         """{id}: a change left half way gone on with."""
         change = self._change(ask)
         self._idle(change)
+        if change["state"] not in _OPEN:
+            raise DataManageError("その変更は完了済み")
+        if change["kind"] in (DATA_FIX, DATA_NUMBER):
+            return self.fix_again(change)
         if change["state"] == CHANGE_UNDOING:
             return self._begun(change, job.undo)
-        if change["state"] != CHANGE_RUNNING:
-            raise DataManageError("その変更は完了済み")
         if not change["detail"].get("prepared"):
             self._again(change)
         return self._begun(change, job.merge)
@@ -247,11 +260,15 @@ class DataManageDesk:
     def undo(self, ask: Mapping[str, Any]) -> dict[str, Any]:
         """{id}: a merge taken back."""
         change = self._change(ask)
-        if change["kind"] not in KINDS:
-            raise DataManageError("元に戻せるのは統合だけ（名前の変更は「分類体系の編集」でもう一度変更）")
+        if change["kind"] == DATA_NUMBER:
+            raise DataManageError("振った ID はそのまま使う（ほかの表が指しているかもしれないため、元に戻さない）")
+        if change["kind"] not in (*KINDS, DATA_FIX):
+            raise DataManageError("元に戻せるのは統合と、点検で直したものだけ（名前の変更は「分類体系の編集」でもう一度変更）")
         if change["state"] == CHANGE_UNDONE:
             raise DataManageError("元に戻し済み")
         self._idle(change)
+        if change["kind"] == DATA_FIX:
+            return self.fix_back(change)
         work = self._work(change)
         try:
             job.back_rows(work, work.items().get(job.CLASSES, {}))
@@ -271,9 +288,10 @@ class DataManageDesk:
     def _work(self, change: dict[str, Any]) -> job.Work:
         return job.Work(self.client, self.config, self.managed, references(self.config), change, self.now, self.user)
 
-    def _begun(self, change: dict[str, Any], do: Callable[[job.Work], None]) -> dict[str, Any]:
+    def _begun(self, change: dict[str, Any], do: Callable[[job.Work], None], action: str = "") -> dict[str, Any]:
+        """`do` begun in a thread (`action`: its name in the 監査ログ, a merge's its kind's)."""
         work = self._work(change)
-        action = work.kind.action + ("-undo" if do is job.undo else "")
+        action = action or work.kind.action + ("-undo" if do is job.undo else "")
         self.managed.changes.update(change["oid"], {"beat": self.now()})
         change["beat"] = self.now()
 
@@ -289,11 +307,11 @@ class DataManageDesk:
 
 
 def stop(kept: Mapping[str, Any], seconds: float = 5) -> None:
-    """QGIS is closing: a merge being made stops at its next step (it is gone on with later)."""
-    mine = kept.get("job")
-    if mine is not None and mine.alive:
-        mine.stop()
-        mine.thread.join(seconds)
+    """QGIS is closing: a merge being made stops at its next step (it is gone on with later), and a check of the data ends."""
+    for mine in (kept.get("job"), kept.get("check")):
+        if mine is not None and mine.alive:
+            mine.stop()
+            mine.thread.join(seconds)
 
 
 __all__ = ["DataManageDesk", "DataManageError", "Job", "LABEL", "stop"]

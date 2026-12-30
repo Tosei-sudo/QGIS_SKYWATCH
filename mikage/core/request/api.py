@@ -17,7 +17,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         AreaLinks, area_links, conditions_of, from_area, links_of, previous_for, rings_moved, unlinked,
     )
     from .area_follow import (
-        AreaChange, apply_follows, CHANGED as FOLLOW_CHANGED, Follow, follow_area, follow_areas, FollowResult, FollowRun, follows,
+        AreaChange, apply_follows, CHANGED as FOLLOW_CHANGED, Follow, follow_area, follow_areas, FOLLOWED, FollowResult, FollowRun, follows,
         HOLD as FOLLOW_HOLD, KEPT as FOLLOW_KEPT, load_changes, redo_count, redo_mark, redo_text, REDO as FOLLOW_REDO, SKIP as FOLLOW_SKIP,
         undo_change, UNDO as FOLLOW_UNDO, UPDATE as FOLLOW_UPDATE,
     )
@@ -130,7 +130,7 @@ __all__ = [
     "DailyError", "DailyRemote", "DailyRemoteError", "DailyService", "daily_service_of", "deadline_text", "DECISIONS", "DECLINED", "DEFAULT_REQUEST_FIELDS", "delete_history_rows", "delete_request", "delete_shots",
     "depths", "direct", "DoubleCheck", "double_check_of", "double_checked_by", "double_checks", "earlier_count", "earlier_line", "encoded", "field_roles", "file_label", "FileShape", "files_of", "find_group", "find_images", "find_passes", "first_group", "fit_day",
     "Follow", "follow_and_save", "follow_area", "follow_areas", "follow_step", "FOLLOW_CHANGED", "FOLLOW_HOLD", "FOLLOW_KEPT", "FOLLOW_REDO",
-    "FOLLOW_SKIP", "FOLLOW_UNDO", "FOLLOW_UPDATE", "followed_where", "FollowResult", "FollowRun", "follows", "forecast_places",
+    "FOLLOW_SKIP", "FOLLOW_UNDO", "FOLLOW_UPDATE", "FOLLOWED", "followed_where", "FollowResult", "FollowRun", "follows", "forecast_places",
     "FORM_DAYS", "form_span", "form_text", "found_text", "from_area", "frozen", "gap_text", "gather_day", "gather_material", "Gathered", "GROUP_NAME_MAX", "GROUP_NOTE_MAX",
     "group_tree", "groups_of", "handed_out", "handed_where", "HEAD", "HELD", "HELD_BACK", "history_has", "history_of", "history_where",
     "HistoryRow", "horizon_days", "IMAGE_ARRIVED", "ImagingRequest", "in_days", "in_window", "JST", "jst_day", "keep_answers",
