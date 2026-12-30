@@ -56,6 +56,18 @@ def _is(said: Mapping[str, Any], values: Mapping[str, Any]) -> bool:
     return all(same(said.get(r), v) for r, v in values.items())
 
 
+def _names(table: SideTable, place: Place) -> list[str]:
+    return [r for r in place.names if table.has(r)]
+
+
+def _now_says(place: Place, said: Mapping[str, Any], roles: Sequence[str]) -> str:
+    """A row that is left, for the person: its name, and what it says now of what would have been written."""
+    name = next((n for r in place.names if (n := text(said.get(r)))), "")
+    says = [v for r in roles if (v := text(said.get(r)))]
+    says = [v for r in roles if (v := text(said.get(r))) and not r.upper().endswith("ID")] or says
+    return f"{name or '名前なし'}（今: {'、'.join(says) or '空'}）"
+
+
 def removable(table: SideTable) -> bool:
     """Whether a row can be put back as it was once taken off: it has no shape and no files."""
     return not table.info.raw.get("geometryType") and not table.info.raw.get("hasAttachments")
@@ -81,8 +93,8 @@ def write(work: Work, place: Place, plan: Optional[Plan] = None) -> None:
             work.at(place.key)
             part = {o: items[o] for o in oids[n:n + ROWS]}
             how = work.detail["fix"]["how"]
-            done, stay = _remove(table, part) if how == REMOVE else _number(table, place, part) if how == NUMBER else _put(table, part)
-            left += [{"table": place.key, "id": str(o), "what": what} for o, what in stay.items()]
+            done, stay = _remove(table, part) if how == REMOVE else _number(table, place, part) if how == NUMBER else _put(table, place, part)
+            left += [{"table": place.label, "id": str(o), "what": what} for o, what in stay.items()]
             work.tell(done)
         work.detail["left"], work.detail["leftCount"] = left[:LISTED], len(left)
         work.change["rows"] = len(items) - len(left)
@@ -103,9 +115,9 @@ def _keep(work: Work, table: SideTable, place: Place, plan: Plan) -> None:
     work.tell(detail=work.detail)
 
 
-def _put(table: SideTable, part: Mapping[int, Sequence[Values]]) -> tuple[int, dict[int, str]]:
+def _put(table: SideTable, place: Place, part: Mapping[int, Sequence[Values]]) -> tuple[int, dict[int, str]]:
     roles = sorted({r for was, _to in part.values() for r in was})
-    now, todo, stay = _now(table, list(part), roles), [], {}
+    now, todo, stay = _now(table, list(part), [*roles, *_names(table, place)]), [], {}
     for oid, (was, to) in part.items():
         said = now.get(oid)
         if said is None:
@@ -114,7 +126,7 @@ def _put(table: SideTable, part: Mapping[int, Sequence[Values]]) -> tuple[int, d
             if _is(said, was):
                 todo.append(_values(table, oid, to))
             else:
-                stay[oid] = "、".join(text(v) for v in said.values() if text(v))
+                stay[oid] = _now_says(place, said, roles)
     if todo:
         table.edit(updates=todo)
     return len(todo), stay
@@ -191,24 +203,24 @@ def undo(work: Work, place: Place) -> None:
                 if adds:
                     table.edit(adds=adds, stamp=False)
             else:
-                left += [{"table": place.key, "id": str(o), "what": what} for o, what in _back(table, part).items()]
+                left += [{"table": place.label, "id": str(o), "what": what} for o, what in _back(table, place, part).items()]
             work.back += len(part)
             work.tell()
         work.detail["left"], work.detail["leftCount"] = left[:LISTED], len(left)
         work.tell(state=CHANGE_UNDONE, undoneBy=work.user, undoneAt=work.now(), detail=work.detail)
 
 
-def _back(table: SideTable, part: Mapping[int, Sequence[Values]]) -> dict[int, str]:
+def _back(table: SideTable, place: Place, part: Mapping[int, Sequence[Values]]) -> dict[int, str]:
     roles = sorted({r for was, _to in part.values() for r in was})
     todo, stay = [], {}
-    for oid, said in _now(table, list(part), roles).items():
+    for oid, said in _now(table, list(part), [*roles, *_names(table, place)]).items():
         was, to = part[oid]
         if _is(said, was):
             continue
         if _is(said, to):
             todo.append(_values(table, oid, was))
         else:
-            stay[oid] = "、".join(text(v) for v in said.values() if text(v))
+            stay[oid] = _now_says(place, said, roles)
     if todo:
         table.edit(updates=todo)
     return stay

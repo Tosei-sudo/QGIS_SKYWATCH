@@ -111,12 +111,12 @@
 - **見ない表**: その時の事実を残す記録（出力履歴・撮像・通報の記録・承認と配分の記録・監査ログ）、チケット、ダッシュボード。削除済みの観測記録も出さない
 - 共有していない観測記録（ある PC だけにあるもの）を指す紐付けは「登録なし」に出る。消す前に確かめる
 - 編集できない表は一覧にだけ出す（`locked`）。読めない表は、その点検にだけ理由を出す（`why`）
-- 点検の結果はこの PC の MIKAGE が持つ。QGIS を閉じると消える。直した行は一覧から外れる
+- 点検の結果はこの PC の MIKAGE が持つ。QGIS を閉じると消える。直すか元に戻すと、その表と、その表を指す行だけをもう一度点検する
 
 ### 直すとき
 
 - 統合と同じく、前の値を `TBL_DATA_CHANGE_ITEM` に全部残してから、200 行ずつ書く。変更の記録に 1 件残る（`DATA_FIX`）。途中で止まれば「続きから」か「元に戻す」
-- **書く直前に読み直す**。点検のあとに人が直した行は書かずに、`left` に出す
+- **書く直前に読み直す**。点検のあとに人が直した行は書かずに、`left` に出す（名前と、今の値）
 - 確認の状態と修正日時は変えない
 - 元に戻すときも、直したあとに人が変えた行は戻さず、`left` に出す。消した紐付けは、行ごと入れ直す
 - **ID を振る（`DATA_NUMBER`）は元に戻せない**。振った ID を、ほかの表が指しているかもしれないため。番号の表は、属性ルールで付けばそれを使い、付かなければ最大の次の番号にする
@@ -190,11 +190,11 @@
   - `rows`・`total`: 書き換えた件数と、書き換える件数。`back`: 元に戻している間に、戻し終わった件数（この PC で実行中のときだけ。ほかは null）
 - **中身**: `{ counts, failed: [{ key, label, why }], stay: [消せなかった分類の名前], left: [{ table, id, what }], leftCount }` と、preview の種類ごとの中身。`failed` は書き換えられなかった表、`left` は元に戻さなかったもの（200 件まで。全部の数は `leftCount`）、`stay` は途中でほかの人が下に分類や個体を足したために残した分類
   - 点検の直しの `fix`: `{ key, how, lines: [直した行の what。200 行まで], count, to: { id, name, note } | null }`。`left` は、`DONE` なら点検のあとに変わっていたので直さなかった行、`UNDONE` なら戻さなかった行
-- **点検**: `{ running, done, total, step, at, endedAt, problem, groups: [{ id, label, note, checks: [項目] }] }`。`done`・`total` は終わった項目の数と全部の数、`step` は見ている項目の名前。終わった項目から `checks` に入る
+- **点検**: `{ running, done, total, step, at, endedAt, problem, groups: [{ id, label, note, checks: [項目] }] }`。`done`・`total` は終わった項目の数と全部の数、`step` は見ている項目の名前。終わった項目から `checks` に入る。直したあとは、もう一度点検する項目が `checks` から消え、`running` が真になる。`at`・`endedAt` は全部を点検したとき
   - **項目**: `{ key, table: 表の名前, label, note, lines: 行の数, rows: 表の行の数, why, locked, fixes: [{ how, label, pick, undo }] }`。食い違いがない項目も `lines` が 0 で入る
   - `how`: `align` そろえる・`point` 付け替える・`clear` 空にする・`remove` 紐付けを消す・`number` ID を振る
   - `pick`: 直す前に選ぶもの。`class` 分類の木から（`to` は分類 ID）・`item` `/choices` から・`line` その行の `choices` から（1 行ずつ直す）・空なら選ばない
-- **点検の行**: `{ id, what, note, count: 表の行の数, ids?, choices?: [{ id, name, note }] }`。同じことを言う行は 1 行にまとめる。`ids` は、同じ名前の登録の ID（個体なら `#data-manage/members/<個体 ID>,<個体 ID>` を開ける）
+- **点検の行**: `{ id, what, note, count: 表の行の数, ids?, choices?: [{ id, name, note }] }`。同じことを言う行は 1 行にまとめる。`ids` は、同じ名前の登録の ID（個体なら `#data-manage/individuals/<個体 ID>,<個体 ID>` を開ける）
 
 ### ページで作るもの
 
@@ -210,5 +210,5 @@
 - `core/obs/class_merge.py`・`member_merge.py`・`activity_merge.py`: 統合の計算（分類・個体・記録が何になるか）。サーバーには聞かない。記録とほかの表が何になるかは、どれも `core/obs/shift.py` の `Shift` の形
 - `core/obs/data_changes.py`: 変更の記録の表 2 つ
 - `core/data_manage/`: `desk.py` ページの問い合わせ、`lists.py` 一覧と件数、`plans.py` 統合の種類（足すときは `KINDS` に 1 つ）、`job.py` 統合と「元に戻す」の実行、`records.py` 観測記録、`references.py` ほかの表。表を足すときは `references.py` の `references` に 1 行足す
-- 点検も同じフォルダー: `registry.py` 点検する表と、その間の紐付けの一覧（表を足すときはここに足す）、`checks.py` 食い違いの見つけ方、`fix.py` 直す・元に戻す、`check_desk.py` ページの問い合わせ。名前と ID の紐付けは `core/config_links.py` をそのまま使う。点検と直しの間は、読んだ名前を今の名前に置き換えない（`core/name_links.py` の `as_written`）
+- 点検も同じフォルダーにある: `registry.py` 点検する表と、その間の紐付けの一覧（表を足すときはここに足す）、`checks.py` 食い違いの見つけ方、`fix.py` 直す・元に戻す、`check_desk.py` ページの問い合わせ。名前と ID の紐付けは `core/config_links.py` をそのまま使う。点検と直しの間は、読んだ名前を今の名前に置き換えない（`core/name_links.py` の `as_written`）
 - 監査ログ: `edit` の `class-merge`・`member-merge`・`activity-merge`、点検の `data-fix` と、元に戻したときの `…-undo`

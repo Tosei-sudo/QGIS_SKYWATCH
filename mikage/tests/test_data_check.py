@@ -50,9 +50,12 @@ class Checked:
     def look(self) -> dict[str, dict]:
         """Looked over: {check: its value with its lines}."""
         self.world.post("check")
-        run = self.world.inputs.kept["data_manage"]["check"]
-        run.thread.join(60)
+        self.rest()
         return self.found()
+
+    def rest(self) -> None:
+        """Until what a fix bears on is looked over again."""
+        self.world.inputs.kept["data_manage"]["check"].thread.join(60)
 
     def found(self) -> dict[str, dict]:
         value = self.world.get("check")["check"]
@@ -67,11 +70,13 @@ class Checked:
     def fix(self, key: str, how: str, **more) -> dict:
         change = self.world.post("fix", key=key, how=how, **more)["change"]
         assert self.world.wait() == ""
+        self.rest()
         return self.world.get("change", id=change["id"])["change"]
 
     def undo(self, change: dict) -> dict:
         self.world.post("undo", id=change["id"])
         assert self.world.wait() == ""
+        self.rest()
         return self.world.get("change", id=change["id"])["change"]
 
     def everything(self) -> dict:
@@ -276,12 +281,16 @@ def test_rows_without_an_id_are_given_one(world, page, tmp_path):
              {"SAT_NAME": "NEW-2", "NORAD_ID": "99101", "STATUS": "RETIRED"})
     page.add("orgTable", {"ORG_NAME": "番号なし"})
     page.add("eventLinks", {"EVENT_ID": "E", "ITEM_TYPE": "image", "ITEM_ID": "1"})
+    page.set("requests", "REQ_NAME", "横須賀 定点", REQUEST_GROUP="第9班", TEAM_ID=None)
     checks = page.look()
+    assert said(checks["gone:requests:TEAM_ID"]) == [("第9班", "横須賀 定点", 1)]
     assert [r[0] for r in said(checks["codes:teams:empty"])] == ["第9班", "第10班"]
     assert checks["codes:teams:empty"]["fixes"] == [{"how": "number", "label": "ID を振る", "pick": "", "undo": False}]
     for key in ("teams", "satellites", "organizations", "taxonomy"):
         change = page.fix(f"codes:{key}:empty", "number")
         assert (change["kind"], change["state"], change["can"]["undo"]) == ("DATA_NUMBER", "DONE", False)
+    # The rows that say the name of what has an ID now: looked over again, they can be given it.
+    assert said(page.found()["apart:requests:TEAM_ID"]) == [("第9班（ID なし）", "横須賀 定点", 1)] and not page.found()["gone:requests:TEAM_ID"]["lines"]
     teams = {r["GROUP_NAME"]: r["TEAM_ID"] for r in page.raw("teams")}
     assert (teams["第9班"], teams["第10班"]) == ("TEAM-000004", "TEAM-000005")
     satellites = [(r["SAT_NAME"], r["SAT_ID"]) for r in page.raw("satellites")][-4:]
@@ -320,6 +329,23 @@ def test_a_thing_of_two_large_classes_is_made_one(world, page):
     assert {o.kind for o in world.store.load() if o.object_id == "T"} == {"航空機"}
 
 
+def test_what_a_fix_bears_on_is_looked_over_again(world, page):
+    world.store.save([record("t1", ["船舶", "支援船"], world.ids[kind_of(SUPPORT)], object_id="thing-two"),
+                      record("t2", ["航空機"], "", object_id="thing-two"), record("t3", ["船舶", "旧分類"])])
+    classes, split, gone = f"apart:{RECORDS}:class", f"split:{RECORDS}", f"gone:{RECORDS}:kind"
+    looked = page.look()
+    assert looked[classes]["lines"] and looked[split]["lines"] == 1
+    # The record given its 分類 ID by one fix is no 「changed by someone」 to the next.
+    page.fix(classes, "align")
+    assert page.found()[classes]["lines"] == 0
+    line = page.found()[split]["found"][0]
+    change = page.fix(split, "point", rows=[line["id"]], to=world.ids[kind_of(SUPPORT)])
+    assert (change["rows"], change["left"]) == (1, []) and page.found()[split]["lines"] == 0
+    # What is taken back is listed again; the rest is as it was looked over.
+    page.undo(change)
+    assert [r["id"] for r in page.found()[split]["found"]] == [line["id"]] and page.found()[gone]["lines"] == 1
+
+
 def test_the_same_name_twice_is_counted(world, page):
     page.add("areas", {"NAME": "ＴＯＫＹＯ 湾", "NAMED_AREA_ID": "NA-1", "COUNTRY_CODE": "JP"}, {"NAME": "Tokyo 湾", "NAMED_AREA_ID": "NA-2", "COUNTRY_CODE": "US"})
     checks = page.look()
@@ -334,7 +360,7 @@ def test_a_row_changed_since_the_check_is_left(world, page):
     check = page.look()[f"gone:{RECORDS}:kind"]
     page.set("records", "OBS_ID", "z2", KIND="航空機")
     change = page.fix(check["key"], "point", to=world.ids[kind_of(SUPPORT)])
-    assert (change["rows"], change["leftCount"], [x["what"] for x in change["left"]]) == (1, 1, ["航空機"])
+    assert (change["rows"], change["leftCount"], [x["what"] for x in change["left"]]) == (1, 1, ["旧分類（今: 航空機）"])
     assert next(o.kind for o in world.store.load() if o.id == "z2") == "航空機"
     # Changed after it was put right: 元に戻す leaves it too.
     page.set("records", "OBS_ID", "z1", KIND="車両")

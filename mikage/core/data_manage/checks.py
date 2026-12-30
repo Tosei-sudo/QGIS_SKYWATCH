@@ -85,7 +85,7 @@ class Check:
     fixes: tuple[str, ...] = ()
     #: What a row says when it is pointed at another (`Target`) or at nothing (None); None: it stays.
     put: Optional[Put] = None
-    #: Where another is chosen from ("" : of the line's own, CLASSES: a class).
+    #: What its rows point at, where another is chosen from ("" : of the line's own, CLASSES: a class).
     to: str = ""
     note: str = ""
 
@@ -682,14 +682,14 @@ def checks_of(r: Registry) -> list[Check]:
         note = "この PC だけの観測記録（共有していないもの）を指す行も出る" if p.to in (RECORDS, THINGS) else ""
         add(p.key, p.place, f"登録のない{p.label}", partial(_gone, p), p.fixes, put=partial(_pointed, p), to=p.to, note=note)
         if p.to == CLASSES:
-            add(p.key.replace("gone:", "apart:", 1), p.place, "分類の名前と分類 ID", partial(_moved, p), (ALIGN,))
+            add(p.key.replace("gone:", "apart:", 1), p.place, "分類の名前と分類 ID", partial(_moved, p), (ALIGN,), to=p.to)
     for place, link in r.links:
         label = _link_label(link)
         # (A row without a チーム is one: a 上限 or a 衛星 left out would say nothing, and a condition without its ジオフェンス would hold anywhere.)
         clear = len(link.names) == 1 and not link.typed and not link.to.id.upper().startswith("SAT")
         add(f"gone:{place}:{link.id}", place, f"登録のない{label}", partial(_link_gone, place, link), (POINT, CLEAR) if clear else (POINT,), put=partial(_link_put, link),
             to=f"link:{link.to.url}")
-        add(f"apart:{place}:{link.id}", place, f"{label}の名前と ID", partial(_link_apart, place, link), (ALIGN,))
+        add(f"apart:{place}:{link.id}", place, f"{label}の名前と ID", partial(_link_apart, place, link), (ALIGN,), to=f"link:{link.to.url}")
     for key, place in r.places.items():
         if place.id:
             add(f"codes:{key}:empty", key, "ID が空の行", partial(_no_code, key), (NUMBER,) if place.given else ())
