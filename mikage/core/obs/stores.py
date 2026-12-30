@@ -32,8 +32,8 @@ from .parts import PartTableConfig, PartValue, plan_json, plan_of, value_of, val
 from .scope import RecordQuery, envelope, kind_condition, mark_wheres, merged, time_condition
 from .size_match import LENGTH_SPEC, spec_number
 from .taxonomy import (
-    ALIAS_FIELD, FIELDS_ROW, Member, fields_json, SpecField, Taxon, TaxonomyTableConfig, kind_of, members_of, new_member_id, normalize, path_of,
-    with_ids,
+    ALIAS_FIELD, FIELDS_ROW, SEPARATOR, Member, fields_json, SpecField, Taxon, TaxonomyTableConfig, kind_of, members_of, new_member_id, normalize,
+    path_of, with_ids,
     segment_name, spec_fields_of, specs_of, split_list, taxa_from_json,
 )
 
@@ -1902,19 +1902,52 @@ class EsriTaxonomyStore:
         self.gone, self._lost = [], []
         # Rows added by an earlier save whose answer was lost (or by someone else, the same class): changed, not added (#73).
         new = [kind_of(t.path) for t in everything if kind_of(t.path) not in self.oids]
+        known = {i: kind for kind, i in self.oids.items()}
         if new:
             for kind, a in self.client.find(self.config.url, f["path"], new, self.token, out_fields=f"{f['path']},{oid}").items():
                 if is_number(a.get(oid)):
-                    self.oids[kind] = int(a[oid])
+                    if int(a[oid]) in known:
+                        self._rekey(known[int(a[oid])], kind)
+                    else:
+                        self.oids[kind] = int(a[oid])
+        moved = self._keep_rows(everything)
         rows = {kind_of(t.path): {k: v for k, v in _row_of_taxon(t, i, f).items() if k in types} for i, t in enumerate(everything)}
         failed: list[str] = []
-        self._changed_since(self._apply(self.config.url, oid, f["order"], rows, self.oids, self.rows, "", failed), f["order"])
+        lost = self._apply(self.config.url, oid, f["order"], rows, self.oids, self.rows, "", failed)
+        for kind in lost:
+            # Only the class above was renamed or moved: its new path is nothing changed of this one.
+            above, _, name = kind.rpartition(SEPARATOR)
+            if above in moved and moved.get(kind) == SEPARATOR.join((moved[above], name)):
+                lost[kind].pop(f["path"], None)
+        self._changed_since(lost, f["order"])
         if self._members is not None:
             self._save_members(everything, failed)
         if self._lost:
             raise EsriError(f"「{'」「'.join(self._lost[:3])}」はほかの人が削除済み", code="E302", detail=failed[0] if failed else "")
         if failed:
             raise EsriError(f"分類 {len(failed)} 件をサーバーが受け付けない", code="E305", detail=failed[0])
+
+    def _keep_rows(self, taxa: list[Taxon]) -> dict[str, str]:
+        """
+        The classes renamed or moved keep their rows, found by their 分類 ID: deleted and added again (as before 2026-12-31)
+        they, and every class below, had whoever renamed them as 作成者 and that day as 作成日時. Their kinds before, by
+        those now. Without 分類 ID in the table, or with a row there already at the new path, they go the old way.
+        """
+        id_field = self.config.fields.get("id")
+        was = {row[id_field]: kind for kind, row in self.rows.items() if kind in self.oids and row.get(id_field)}
+        moved = {}
+        for t in taxa:
+            kind = kind_of(t.path)
+            if t.id in was and kind not in self.oids:
+                moved[kind] = was.pop(t.id)
+        for kind, before in moved.items():
+            self._rekey(before, kind)
+        return moved
+
+    def _rekey(self, before: str, kind: str) -> None:
+        """A class's row is now that of `kind`. Its path is sent until the server took it (an answer lost, a rename given up)."""
+        self.oids[kind] = self.oids.pop(before)
+        self.rows[kind] = {k: v for k, v in self.rows.pop(before, {}).items() if k != self.config.fields["path"]}
 
     def _apply(self, url: str, oid: str, order: str, rows: dict[str, dict], oids: dict[str, int], read: dict[str, dict], what: str,
                failed: list[str]) -> dict[str, dict]:
