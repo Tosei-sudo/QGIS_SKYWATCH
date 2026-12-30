@@ -178,6 +178,8 @@ class FormPart(Part):
         self.kind_section = FormSection(tr("分類"), KIND_HUE)
         self.activity_section = FormSection(tr("活動"), ACTIVITY_HUE)
         dock.kind_candidates_part.init_kind_candidates(self.kind_section)
+        # 「見分け方 n」: the articles of ナレッジ for the class or the candidates (ui/obs_dock/knowledge.py).
+        dock.knowledge_part.init_knowledge(self.kind_section)
         # One row per level (大分類, 種別, 級…), each with its choices and the chosen one pressed.
         self.kind_path_box = QWidget()
         self.kind_path_layout = QVBoxLayout(self.kind_path_box)
@@ -335,7 +337,7 @@ class FormPart(Part):
         # Less often (a record changed): 「その他 ▾」.
         self.form_more_button = MenuToolButton()
         self.form_more_button.setText(tr("その他"))
-        self.form_more_button.setToolTip(tr("この記録の削除・対象物ごと削除・通報"))
+        self.form_more_button.setToolTip(tr("この記録の削除・対象物ごと削除・通報・実例に追加"))
         self.form_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.form_more_menu = QMenu(self.form_more_button)
         self.form_more_menu.setToolTipsVisible(True)
@@ -351,6 +353,9 @@ class FormPart(Part):
         self.alert_button.setToolTip(tr("この記録を通報文に追加（通報の条件に合わなくても）"))
         self.alert_button.triggered.connect(
             lambda _on=False: self.dock.outputs_part.add_to_alerts([self.pending[2]]) if self.pending and self.pending[2] else None)
+        self.example_button = self.form_more_menu.addAction(tr("実例としてナレッジに追加…"))
+        self.example_button.setToolTip(tr("この記録の画像を切り抜いて、見分け方などの記事の「実例」に追加"))
+        self.example_button.triggered.connect(lambda _on=False: self.dock.knowledge_part.add_example(self.pending[2]) if self.pending and self.pending[2] else None)
         for w in (self.submit_button, self.absent_button, self.unseen_button, button(tr("取消（Esc）"), "", self.close_form),
                   self.form_more_button):
             actions.addWidget(w)
@@ -454,6 +459,7 @@ class FormPart(Part):
         self.render_member_hint(typed, one_thing_part.member_typed(typed))
         one_thing_part.render_thing_hint()
         self._render_chips()
+        dock.knowledge_part.form_opened()
         self.render_kind_path()
         self.render_candidates()
         dock.overlay_part.draw()
@@ -511,7 +517,8 @@ class FormPart(Part):
         # 対象物ごと削除: a thing known (a record changed, a white mark of the images before).
         self.remove_thing_button.setVisible(known is not None and bool(known.object_id))
         self.alert_button.setVisible(editing is not None and dock.context.config.alert_reports is not None)
-        self.form_more_button.setVisible(self.delete_button.isVisible() or self.remove_thing_button.isVisible() or self.alert_button.isVisible())
+        self.example_button.setVisible(dock.knowledge_part.can_add_example(editing))
+        self.form_more_button.setVisible(any(a.isVisible() for a in (self.delete_button, self.remove_thing_button, self.alert_button, self.example_button)))
         self.absent_button.setVisible(known is not None)
         if known is not None:
             # 「消失」 when the record of it just before says it was there (it went), else 「不在」 (a white mark of an image
@@ -655,6 +662,7 @@ class FormPart(Part):
         dock.ownership_part.stop_backup()
         self._hide_form()
         self._release_form()
+        dock.knowledge_part.form_closed()
         dock.many.render()
         self.offered = []
         self._clear(self.candidates_layout)
@@ -1034,6 +1042,7 @@ class FormPart(Part):
         self._render_specs(taxa, path)
         self.render_measure()
         dock.movable_part.render_parts()
+        dock.knowledge_part.render_knowledge()
 
     def set_kind_buttons(self, on: bool) -> None:
         """「分類の選択肢が多いとき」 chosen: 「ボタン」 or 「リスト」 (kept for next time, per PC); the levels shown drawn again."""
@@ -1062,6 +1071,10 @@ class FormPart(Part):
         while picking them (Ctrl held, 「候補」 pressed)."""
         if self.dock.kind_candidates_part.member_candidate(name, at):
             return
+        self.put_member(name)
+
+    def put_member(self, name: str) -> None:
+        """An individual's name in 「対象物」, its class as the kind."""
         self.object_input.setText(name)
         self.object_typed(chosen=True)
 
@@ -1192,6 +1205,7 @@ class FormPart(Part):
                 self._render_specs(dock.book.taxonomy(), path)
                 self.render_measure()
                 dock.movable_part.render_parts()  # an individual with a plan of its own named (or no more)
+                dock.knowledge_part.render_knowledge()  # and with articles of its own
             self.render_candidates()
             return
         if not dock.book.kind_problem(flow.kind) or not self.kind_input.text().strip():

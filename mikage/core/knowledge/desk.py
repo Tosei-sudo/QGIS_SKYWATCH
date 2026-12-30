@@ -165,6 +165,10 @@ class KnowledgeDesk:
         given = links_of([{"kind": r.get("targetKind"), "id": r.get("target"), "name": r.get("name")} for r in sorted(rows, key=lambda r: r["order"])])
         return [classes.link(x) for x in given]
 
+    def forget(self) -> None:
+        """The articles are read again the next time (written elsewhere: the page's desk keeps its own)."""
+        self._forget()
+
     def _forget(self) -> None:
         self.kept.pop(f"articles|{self.tables.url('url')}", None)
 
@@ -209,6 +213,10 @@ class KnowledgeDesk:
         manages, rule = self._manages(article), is_rule(article["kind"])
         keeps = manages or (not rule and same_user(article.get("firstBy") or "", self.user))
         return {"publish": not self._needs(article, article["kind"]), "decide": manages, "archive": keeps, "manager": manages, "check": manages or not rule}
+
+    def takes_example(self, article: Mapping[str, Any]) -> bool:
+        """Whether 「実例に追加」 of this person's goes into an article (no server asked)."""
+        return not article.get("archived") and (not is_rule(article["kind"]) or self._manages(article))
 
     def _keeps_level(self) -> bool:
         return bool(classification.current()) and self.tables["url"].has("securityLevel")
@@ -305,6 +313,18 @@ class KnowledgeDesk:
     def index(self) -> list[dict[str, Any]]:
         """The articles without their text, for find.fitting (QGIS's form asks it with each class chosen, no server between)."""
         return [article_value(r, r["links"], body=False) for r in self._all().values()]
+
+    def read(self, ask: Mapping[str, Any]) -> dict[str, Any]:
+        """{id}: an article published (a しまった one too) with its text, and its pictures: what QGIS's window shows of it."""
+        i = _id(ask.get("id"))
+        row = self._all().get(i)
+        if row is None:
+            self._forget()  # (published a moment ago)
+            row = self._all().get(i)
+        if row is None:
+            raise KnowledgeError(f"記事なし（{i or 'ID なし'}）")
+        return {"article": article_value({**row, "body": self._bodies({i: row})[i]}, row["links"]),
+                "figures": [figure_value(r) for r in self.tables.rows("figures", self.tables.equals("figures", "article", i))]}
 
     def fitting(self, ask: Mapping[str, Any]) -> dict[str, Any]:
         """{kind: one 種別 or several (候補の種別), member?: 個体 ID}: the articles to read for it, with their texts, the nearest first."""

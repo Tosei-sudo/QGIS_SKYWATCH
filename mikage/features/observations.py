@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from ..ui import command_runs as runs
 from ..ui.dashboard_dock import DashboardDock
+from ..ui.knowledge_rules import RulesButton
 from ..ui.moving_dock import MovingDock
 from ..ui.observation_dock import ObservationDock
 from ..ui.taxonomy_dock import TaxonomyDock
@@ -52,11 +53,18 @@ class Observations(Feature):
         dock.catalog = self.ports.catalog
         # 組織台帳: the 「組織」 of a record's form, of a thing's details and of a known individual (分類体系の編集).
         dock.organizations = self.ports.organizations
+        # 「見分け方」 and 「実例に追加」 (ナレッジ, features/knowledge.py).
+        knowledge = self.ports.knowledge()
+        if knowledge is not None:
+            dock.knowledge = self.ports.knowledge
+            knowledge.shelf.changed.connect(dock.knowledge_part.render_knowledge)
         # The images' AI results are listed and drawn with the records (features/ai.py).
         dock.ai_part.follow_ai(self.ports.ai_results())
         taxonomy = self.docks.get("SatObsTaxonomy")
         if taxonomy is not None:
             taxonomy.organizations = self.ports.organizations
+            if knowledge is not None:
+                taxonomy.findChild(RulesButton).follow(self.ports.knowledge)
 
     def add_actions(self) -> None:
         dock = lambda: self.docks["SatObsObservations"]  # noqa: E731

@@ -29,7 +29,7 @@ import os
 from dataclasses import replace
 from typing import Callable, Optional
 
-from qgis.PyQt.QtCore import QByteArray, QPointF, QTimer, Qt, QUrl
+from qgis.PyQt.QtCore import pyqtSignal, QByteArray, QPointF, QTimer, Qt, QUrl
 from qgis.PyQt.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu,
@@ -50,6 +50,7 @@ from . import shortcuts
 from .class_choice import ask_class
 from .docks import PluginDock, plain_label, plain_tip
 from .empty_note import EmptyNote, quoted, why_empty
+from .knowledge_rules import RulesButton
 from .list_views import MenuToolButton
 from .more_menu import MoreMenu
 from .org_widgets import OrgField
@@ -142,6 +143,8 @@ class TaxonomyDock(PluginDock):
 
     #: 組織台帳's port (ui/ports.Ports.organizations; set by features/observations.py), None without it.
     organizations: Optional[Callable[[], object]] = None
+    #: The class chosen is drawn again below the tree.
+    detailed = pyqtSignal()
 
     def __init__(self, iface, context: PluginContext, open_settings: Callable[[], None], observations, parent: Optional[QWidget] = None):
         super().__init__("SatObsTaxonomy", "分類体系の編集", context, open_settings, parent)
@@ -190,6 +193,10 @@ class TaxonomyDock(PluginDock):
         self.query.textChanged.connect(lambda _t: self.render())
         bar.addWidget(self.query, 1)
         bar.addWidget(self._button(tr("＋ 大分類"), tr("大分類の追加（「船舶 > 支援船」で階層ごと）"), lambda: self.start_add("")))
+        # The 分類のルール of ナレッジ while the classes are edited (tsudo 2026-12-30, docs/features/knowledge.md).
+        rules = RulesButton(lambda: self.selected or "", self)
+        self.detailed.connect(rules.render_rules)
+        bar.addWidget(rules)
         # 展開・折りたたみ・最新を取得 in 「その他 ▾」 at the foot and the tree's right-click (tsudo 2026-12-01, 同時に出る UI を減らす).
         self.expand_button = self._button(tr("展開"), tr("すべて展開"), self._expand_all)
         self.fold_button = self._button(tr("折りたたみ"), tr("すべて折りたたみ"), self._fold_all)
@@ -1319,6 +1326,7 @@ class TaxonomyDock(PluginDock):
         self._render_detail()
 
     def _render_detail(self) -> None:
+        self.detailed.emit()
         book = self.book
         t = self._taxon()
         if t is not None and self.member and self.member not in (t.members or []):

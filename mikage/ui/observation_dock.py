@@ -60,6 +60,7 @@ from .obs_dock.organization import OrganizationPart
 from .obs_dock.first_confidence import FirstConfidencePart
 from .obs_dock.form import FormPart
 from .obs_dock.kind_candidates import KindCandidatesPart
+from .obs_dock.knowledge import KnowledgePart
 from .obs_dock.one_thing import OneThingPart
 from .obs_dock.parts import PartsPart
 from .obs_dock.records import RecordsPart
@@ -97,6 +98,8 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
     event_linker: Optional[Callable[[], Any]] = None
     #: The 「参考情報」 dock (plugin.py sets it): records and things linked to infos, and their infos listed.
     references: Optional[Callable[[], Any]] = None
+    #: ナレッジ's port (ui/ports.Ports.knowledge; set by features/knowledge.py), None without it: 「見分け方」 and 「実例に追加」.
+    knowledge: Optional[Callable[[], Any]] = None
 
     def __init__(self, iface, context: PluginContext, open_settings: Callable[[], None], parent: Optional[QWidget] = None,
                  edit_taxonomy: Optional[Callable[[Optional[list]], None]] = None):
@@ -111,6 +114,7 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
         self.images_part = ImagesPart(self)
         self.in_view_part = InViewPart(self)
         self.kind_candidates_part = KindCandidatesPart(self)
+        self.knowledge_part = KnowledgePart(self)
         self.lineup_part = LineupPart(self)
         self.look_only_part = LookOnlyPart(self)
         self.manage_part = ManagePart(self)

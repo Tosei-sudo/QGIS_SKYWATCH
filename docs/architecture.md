@@ -87,6 +87,7 @@ QGIS の起動は、プラグインの約 700 モジュールを読み、ドッ�
 | `ports.satellites` | 衛星一覧（撮像計画の衛星カタログ） |
 | `ports.events()` | イベント（「イベントに追加」） |
 | `ports.notices()` | 新着画像の通知 |
+| `ports.knowledge()` | [ナレッジ](features/knowledge.md)（分類の記事を開く・記録を実例に追加。記録フォーム・練習・記録の確認・分類体系の編集から） |
 
 「変わった」の知らせは `PluginEvents`（Qt シグナル。例: `requests_changed`）。ドックの中の `_loaded` や部品を他の機能が見ることはしない。窓口の形は `test_qgis_features.py` がドックの実物と突き合わせる。
 

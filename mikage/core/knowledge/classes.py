@@ -76,6 +76,16 @@ class Classes:
         names = [*(n for n in fields if n in values), *(n for n in values if n not in fields)]
         return [{"name": n, "text": spec_text(fields.get(n), values[n])} for n in names]
 
+    def compared(self, links: Iterable[Mapping[str, Any]], most: int = 6) -> dict[str, Any]:
+        """
+        The 諸元 of what an article is about side by side: {names, rows: [(項目, [its text for each name])]}, a row what two of
+        them have at least (the only one's all), `most` of them.
+        """
+        found = [(x, {s["name"]: s["text"] for s in self.specs(x)}) for x in links]
+        found = [(x, specs) for x, specs in found if specs]
+        rows = [n for n in dict.fromkeys(n for _x, specs in found for n in specs) if sum(n in specs for _x, specs in found) >= min(len(found), 2)]
+        return {"names": [x["name"].split(" > ")[-1] for x, _specs in found], "rows": [(n, [specs.get(n, "") for _x, specs in found]) for n in rows[:most]]}
+
     def value(self) -> list[dict[str, Any]]:
         """For the page: [{id, path, aliases, members: [{id, name, aliases}]}], in the classification's order."""
         out = []

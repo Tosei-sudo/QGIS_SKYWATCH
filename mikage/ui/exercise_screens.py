@@ -8,9 +8,10 @@ take for others (これまでの結果).
 """
 from __future__ import annotations
 
+import html
 import os
 from datetime import datetime
-from typing import Callable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from qgis.PyQt.QtCore import QPoint, QRect, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QPixmap
@@ -40,6 +41,7 @@ from ..core.training.api import (
 )
 from .emphasis import emphasize
 from .fit import fit_text
+from .knowledge_article import article_of, links_html, to_tell
 from .table_fill import filling
 
 #: The names the tests and the help's pictures find the windows by.
@@ -378,12 +380,14 @@ class ReviewWindow(QWidget):
     closed = pyqtSignal()
 
     def __init__(self, outcome: Outcome, seconds: float, has_next: bool, main: Optional[QWidget] = None,
-                 reference: Optional[Callable[[str], Optional[QPixmap]]] = None, note: str = ""):
+                 reference: Optional[Callable[[str], Optional[QPixmap]]] = None, note: str = "", knowledge: Any = None):
+        """`knowledge`: ナレッジ's port (ui/ports.KnowledgePort): the 見分け方 of the right answer and the one given, under the 解説."""
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
         fit_text(self)
         self.main = main
         self.outcome = outcome
         self.reference = reference
+        self.knowledge = knowledge
         e = outcome.exercise
         show = e.show_answers
         self.setObjectName(REVIEW_NAME)
@@ -472,6 +476,10 @@ class ReviewWindow(QWidget):
         self.explanation.setWordWrap(True)
         self.explanation.setTextFormat(Qt.TextFormat.RichText)
         self.explanation.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.explanation.linkActivated.connect(self._article_pressed)
+        if knowledge is not None:
+            knowledge.shelf.changed.connect(self._explain)
+            knowledge.shelf.want()
         theme.tint(self.explanation, "border: none;")
         self.explanation.setMinimumHeight(72)
         er.addWidget(self.explanation, 1)
@@ -537,20 +545,44 @@ class ReviewWindow(QWidget):
         if not rows:
             return
         index = rows[0].row()
-        row = self.rows[index]
+        self._explain()
+        self.chosen.emit(index)
+
+    def _explain(self) -> None:
+        """The 解説 of the row chosen, with the articles that tell its classes apart (again when those are read)."""
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return
+        row = self.rows[rows[0].row()]
         if hasattr(row, "answer"):
             a = row.answer
             title = f"解説（{a.number}. {kind_text(a.kind) or '—'}）"
             text = a.explanation or self.tr("（解説なし）")
             ref = f"<br><span style='color:#555'>参考写真: {os.path.basename(a.reference)}</span>" if a.reference else ""
-            self.explanation.setText(f"<b>{title}</b><br>{text}{ref}")
+            self.explanation.setText(f"<b>{title}</b><br>{text}{ref}{self._articles(row)}")
             pixmap = self.reference(a.reference) if (self.reference and a.reference) else None
             self.picture.setPixmap(pixmap if pixmap is not None else QPixmap())
             self.picture.setVisible(pixmap is not None)
         else:
-            self.explanation.setText(self.tr("<b>誤り</b><br>正解のどれにも当たらない記録（範囲の中で、対象の種別のもの）。地図で × の所を見直し"))
+            self.explanation.setText(self.tr("<b>誤り</b><br>正解のどれにも当たらない記録（範囲の中で、対象の種別のもの）。地図で × の所を見直し") + self._articles(row))
             self.picture.setVisible(False)
-        self.chosen.emit(index)
+
+    @staticmethod
+    def _kinds(row: Any) -> list[str]:
+        """The classes of a row to tell apart: the right one and the one answered (誤り: that alone)."""
+        if hasattr(row, "answer"):
+            return [k for k in dict.fromkeys([row.answer.kind, row.mark.kind if row.mark is not None else ""]) if k]
+        return [row.kind] if row.kind else []
+
+    def _articles(self, row: Any) -> str:
+        """「見分け方: …」, the article that compares the right class and the one answered first."""
+        links = links_html(to_tell(self.knowledge, self._kinds(row)))
+        return f"<br>{self.tr('見分け方')}: {links}" if links else ""
+
+    def _article_pressed(self, link: str) -> None:
+        rows = self.table.selectionModel().selectedRows()
+        if rows and article_of(link):
+            open_to_tell(self.knowledge, self._kinds(self.rows[rows[0].row()]), article_of(link), self)
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         self.closed.emit()
@@ -559,15 +591,23 @@ class ReviewWindow(QWidget):
 
 # ---- これまでの結果 ------------------------------------------------------------------------------------
 
+def open_to_tell(knowledge: Any, kinds: Sequence[str], article: str, beside: QWidget) -> None:
+    """The articles for the right class and the one answered in ナレッジ's window, `article` shown."""
+    leaves = "・".join(k.split(" > ")[-1] for k in kinds)
+    knowledge.open_class(f"見分け方: {leaves}", kinds, both="正解と答えを比較", article=article, beside=beside)
+
+
 class MyResults(QDialog):
     """
     The person's tries (this computer's, and the organisation's results table's: another computer's too), and the
     classes they most often take for others (of the tries kept here: the table's rows have no detail).
     """
 
-    def __init__(self, results: Sequence[dict], parent: Optional[QWidget] = None):
+    def __init__(self, results: Sequence[dict], parent: Optional[QWidget] = None, knowledge: Any = None):
+        """`knowledge`: ナレッジ's port (ui/ports.KnowledgePort): the 見分け方 beside each pair taken for another."""
         super().__init__(parent)
         fit_text(self)
+        self.knowledge = knowledge
         self.setWindowTitle(self.tr("結果の履歴【練習】"))
         box = QVBoxLayout(self)
         tries = sorted(results, key=lambda r: r.get("finished") or "", reverse=True)
@@ -594,9 +634,13 @@ class MyResults(QDialog):
                              else self.tr("この PC で解いた問題（新しい順）")))
         box.addWidget(self.table, 1)
         box.addWidget(QLabel(self.tr("<b>取り違えやすい組み合わせ</b>（正しい種別 → 答えた種別、回数）")))
-        pairs = mistaken(results)
-        text = "<br>".join(f"{t} → {g}　{n} 回" for t, g, n in pairs) if pairs else self.tr("まだなし")
-        self.pairs = QLabel(text)
+        self.mistaken = mistaken(results)
+        self.pairs = QLabel()
+        self._render_pairs()
+        self.pairs.linkActivated.connect(self._article_pressed)
+        if knowledge is not None:
+            knowledge.shelf.changed.connect(self._render_pairs)
+            knowledge.shelf.want()
         self.pairs.setWordWrap(True)
         self.pairs.setTextFormat(Qt.TextFormat.RichText)
         theme.tint(self.pairs, "background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; padding: 8px;")
@@ -608,3 +652,17 @@ class MyResults(QDialog):
         row.addWidget(close)
         box.addLayout(row)
         self.resize(820, 480)
+
+    def _render_pairs(self) -> None:
+        """The pairs taken for another, each with the article that compares them (else those of the two)."""
+        lines = []
+        for n, (true, said, times) in enumerate(self.mistaken):
+            found = to_tell(self.knowledge, [true, said])
+            link = f'　<a href="{n}:{found[0]["id"]}">{html.escape(found[0]["title"])}</a>' if found else ""
+            lines.append(f"{html.escape(true)} → {html.escape(said)}　{times} 回{link}")
+        self.pairs.setText("<br>".join(lines) if lines else self.tr("まだなし"))
+
+    def _article_pressed(self, link: str) -> None:
+        n, _colon, article = link.partition(":")
+        true, said, _times = self.mistaken[int(n)]
+        open_to_tell(self.knowledge, [true, said], article, self)

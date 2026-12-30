@@ -8,7 +8,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from ..obs.api import kind_of
 from .classes import CLASS, MEMBER, Classes, key_of
-from .words import IDENTIFY, KINDS
+from .words import CLASS_RULE, IDENTIFY, KINDS
 
 #: Why an article is offered, the nearest first: it compares the 候補の種別, is about the individual, the class, one above it.
 BOTH, ITS_MEMBER, ITS_CLASS, ABOVE = "BOTH", "MEMBER", "CLASS", "ABOVE"
@@ -51,6 +51,19 @@ def _hit(a: Mapping[str, Any], linked: Mapping[str, Any], wanted: Sequence[Seque
     return (ABOVE if n else ITS_CLASS), n, link
 
 
+def rules(articles: Iterable[Mapping[str, Any]], classes: Classes, kind: str = "") -> list[dict[str, Any]]:
+    """
+    分類のルール to read while the classification is edited, as `fitting` has them: of the class chosen and those above it, then
+    those about no class (`why` "", for all of them). No class chosen: every one.
+    """
+    found = [a for a in articles if a["kind"] == CLASS_RULE and not a.get("archived")]
+    out = fitting(found, classes, [kind] if kind else [])
+    known = {x["article"] for x in out}
+    rest = [a for a in found if a["id"] not in known and (not kind or not a["links"])]
+    rest.sort(key=lambda a: (bool(a["links"]), -(a.get("at") or 0)))
+    return out + [{"article": a["id"], "why": "", "name": "、".join(x["name"] for x in a["links"])} for a in rest]
+
+
 def uncovered(articles: Iterable[Mapping[str, Any]], classes: Classes, counts: Mapping[str, int], most: int = 200) -> list[dict[str, Any]]:
     """
     記事のない分類: the classes recorded (`counts`: how many times, by 種別) that no 見分け方 is about, the most recorded first:
@@ -67,4 +80,4 @@ def uncovered(articles: Iterable[Mapping[str, Any]], classes: Classes, counts: M
     return sorted(out, key=lambda x: -x["count"])[:most]
 
 
-__all__ = ["ABOVE", "BOTH", "ITS_CLASS", "ITS_MEMBER", "fitting", "uncovered"]
+__all__ = ["ABOVE", "BOTH", "ITS_CLASS", "ITS_MEMBER", "fitting", "rules", "uncovered"]

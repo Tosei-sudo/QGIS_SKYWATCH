@@ -76,6 +76,7 @@ def test_a_feature_touches_only_its_own_docks():
     ("InterestsPort", "mikage.qgis_io.interests_io.InterestBook"),
     ("NoticesPort", "mikage.ui.notices_dock.NoticesDock"),
     ("SatellitesPort", "mikage.features.plan.PlanSatellites"),
+    ("KnowledgePort", "mikage.ui.knowledge_screens.KnowledgeScreens"),
     ("SarSimPort", "mikage.features.enhance._SarSimEntry"),
     ("PlanFilesPort", "mikage.features.requests._PlanFilesEntry"),
 ])
@@ -95,5 +96,6 @@ def test_the_ports_are_kept(port, dock):
             have = list(inspect.signature(getattr(cls, member)).parameters)
             assert have[:len(wanted)] == wanted, f"{name}.{member}{have} ≠ {port}{wanted}"
     for member in getattr(protocol, "__annotations__", {}):
-        # Set in __init__ (the instance's): `book`, RequestDock's `requests` and `store`, NoticesDock's `tickets` and `knowledge`.
-        assert member in ("book", "requests", "store", "tickets", "knowledge") or hasattr(cls, member), f"{name} に {member} なし"
+        # Set in __init__ (the instance's): `book`, RequestDock's `requests` and `store`, NoticesDock's `tickets` and `knowledge`,
+        # KnowledgeScreens' `shelf`.
+        assert member in ("book", "requests", "store", "tickets", "knowledge", "shelf") or hasattr(cls, member), f"{name} に {member} なし"

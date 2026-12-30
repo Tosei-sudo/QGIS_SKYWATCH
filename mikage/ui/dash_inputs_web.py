@@ -53,7 +53,10 @@ def _requests(ports: Any, part: str, ids: list) -> None:
 
 
 def _knowledge(ports: Any, part: str, ids: list) -> None:
-    """ナレッジ: an article published, sent back or checked in the page: 通知 ▸ ナレッジ asked again."""
+    """ナレッジ: an article published, sent back or checked in the page: the articles at hand and 通知 ▸ ナレッジ asked again."""
+    knowledge = ports.knowledge()
+    if knowledge is not None and knowledge.shelf.read:
+        knowledge.shelf.reload()
     notices = ports.notices()
     if notices is not None and notices.knowledge.rows:
         notices.knowledge.poll(force=True)
