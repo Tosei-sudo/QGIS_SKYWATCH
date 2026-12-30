@@ -102,6 +102,10 @@ class PolledFeed(QWidget):
         """A row opened (a double click, 「開く」)."""
         raise NotImplementedError
 
+    def row_meant(self) -> int:
+        """The row 「開く」 opens: the one chosen, else the top one (with one notice in the list nobody chooses it first)."""
+        return max(0, self.table.currentRow())
+
     def forget(self) -> None:
         """The list starts over (the settings file read again)."""
         self.rows, self.unread = [], 0

@@ -46,7 +46,7 @@ class TicketFeed(PolledFeed):
         #: Opens a ticket (id, number): set by the feature.
         self.open_ticket: Callable[[str, str], Any] = lambda _id, _no: None
         self.names: dict[str, str] = {}
-        self.go_button = self.button(self.tr("開く"), self.tr("選んだ行のチケットを開く（ダブルクリックでも）"), lambda: self.go(self.table.currentRow()))
+        self.go_button = self.button(self.tr("開く"), self.tr("選んだ行（なければいちばん上）のチケットを開く。ダブルクリックでも"), lambda: self.go(self.row_meant()))
         self.read_button = self.button(self.tr("すべて既読"), self.tr("知らせをすべて既読に（ブラウザの「チケット」でも既読になる）"), self.read_all)
 
     # ---- reading -------------------------------------------------------------------------------------------------
