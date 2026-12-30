@@ -31,7 +31,7 @@ def plugin_constants() -> dict:
     from mikage.core.catalog import config as catalog_config
     from mikage.core.enhance import ops as enhance_ops, pipeline
     from mikage.core.obs import export as obs_export
-    from mikage.core.obs import alerts, assignments, continuation, glossary, handover, model as obs_model, self_check
+    from mikage.core.obs import alerts, assignments, continuation, data_changes, glossary, handover, model as obs_model, self_check
     from mikage.core.obs import areas as obs_areas
     from mikage.core.obs import near_places, parts as obs_parts
     from mikage.core.obs import reviews as obs_reviews
@@ -92,6 +92,7 @@ def plugin_constants() -> dict:
             "tickets": {key: dict(fields) for key, fields in ticket_tables.TABLES.items()},
             "notices": dict(notice_table.DEFAULT_NOTICE_FIELDS),
             "knowledge": {key: dict(fields) for key, fields in knowledge_tables.TABLES.items()},
+            "dataChanges": {key: dict(fields) for key, fields in data_changes.TABLES.items()},
             "dashboardMetrics": dict(dashboard_metrics.DEFAULT_METRIC_FIELDS),
             "imageDone": dict(image_done.DEFAULT_DONE_FIELDS),
             "satelliteModes": dict(modes.DEFAULT_MODE_LINK_FIELDS),

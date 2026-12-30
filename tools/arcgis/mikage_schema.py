@@ -1273,6 +1273,34 @@ TABLES = (
         F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
         F("SECURITY_CATEGORY", "情報の種類", "TEXT", 255, "securityCategory"),
     )),
+    # 2026-12-30: データ管理（分類の統合など）。変更 1 つで 1 行と、書き換えた行の前と後の値（元に戻すときに読む。何行分かを 1 行に）。
+    # 前の名前（NAME_PAIRS）は、統合・名前の変更のあとに前の名前で届いたものを、今の分類として読むのに使う。
+    Table("TBL_DATA_CHANGE", "データの変更の記録", None, writable=True, setting="dataChanges.url", fields=(
+        F("CHANGE_ID", "変更ID", "TEXT", 64, "id"),
+        F("CHANGE_KIND", "したこと", "TEXT", 32, "kind"),
+        F("STATE", "状態", "TEXT", 16, "state"),
+        F("BEFORE_NAMES", "変える前の名前", "TEXT", 2000, "before"),
+        F("AFTER_NAME", "変えたあとの名前", "TEXT", 1000, "after"),
+        F("NAME_PAIRS", "前の名前と今の名前", "TEXT", 100000, "names"),
+        F("DETAIL", "中身", "TEXT", 100000, "detail"),
+        F("REASON", "理由", "TEXT", 1000, "reason"),
+        F("ROW_COUNT", "書き換えた件数", "LONG", None, "rows"),
+        F("TOTAL_COUNT", "書き換える件数", "LONG", None, "total"),
+        F("CHANGED_USER", "した人", "TEXT", 255, "by"),
+        F("CHANGED_AT", "した日時", "DATE", None, "at"),
+        F("PROGRESS_AT", "最後に進んだ日時", "DATE", None, "beat"),
+        F("FINISHED_AT", "終わった日時", "DATE", None, "doneAt"),
+        F("UNDONE_USER", "元に戻した人", "TEXT", 255, "undoneBy"),
+        F("UNDONE_AT", "元に戻した日時", "DATE", None, "undoneAt"),
+    )),
+    Table("TBL_DATA_CHANGE_ITEM", "データの変更の中身", None, writable=True, setting="dataChanges.items", fields=(
+        F("ITEM_ID", "中身ID", "TEXT", 64, "id"),
+        F("CHANGE_ID", "変更ID", "TEXT", 64, "change"),
+        F("SORT_ORDER", "順番", "LONG", None, "order"),
+        F("TABLE_NAME", "書き換えたデータ", "TEXT", 64, "table"),
+        F("ROW_COUNT", "件数", "LONG", None, "rows"),
+        F("ROW_VALUES", "前と後の値", "TEXT", 100000, "values"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -1355,6 +1383,8 @@ INDEXES = {
     "TBL_KNOWLEDGE_LINK": ("KNOWLEDGE_ID",),
     "TBL_KNOWLEDGE_FIGURE": ("FIGURE_ID", "KNOWLEDGE_ID"),
     "TBL_KNOWLEDGE_REVISION": ("REVISION_ID", "KNOWLEDGE_ID", "STATE"),
+    "TBL_DATA_CHANGE": ("CHANGE_ID", "STATE"),
+    "TBL_DATA_CHANGE_ITEM": ("ITEM_ID", "CHANGE_ID"),
 }
 
 #: 行の識別符号の属性（1 行を指す ID。国は国コード、利用者はユーザー名。共通の指標は `REVISION`（版）と合わせて 1 行）。
@@ -1430,6 +1460,8 @@ ROW_CODES = {
     "TBL_KNOWLEDGE_LINK": "LINK_ID",
     "TBL_KNOWLEDGE_FIGURE": "FIGURE_ID",
     "TBL_KNOWLEDGE_REVISION": "REVISION_ID",
+    "TBL_DATA_CHANGE": "CHANGE_ID",
+    "TBL_DATA_CHANGE_ITEM": "ITEM_ID",
 }
 
 #: 行の識別符号が ArcGIS のグローバル ID のテーブル（2026-12-25 tsudo「ミカゲで管理するデータは全て識別符号があるべき」）:
@@ -1497,6 +1529,9 @@ TICKET_KEYS = (
 KNOWLEDGE_KEYS = (
     ("url", "TBL_KNOWLEDGE"), ("links", "TBL_KNOWLEDGE_LINK"), ("figures", "TBL_KNOWLEDGE_FIGURE"), ("revisions", "TBL_KNOWLEDGE_REVISION"),
 )
+
+#: 設定ファイルの `dataChanges` のキー → データの変更の記録の表（プラグインの core/obs/data_changes.py と同じ）。
+DATA_CHANGE_KEYS = (("url", "TBL_DATA_CHANGE"), ("items", "TBL_DATA_CHANGE_ITEM"))
 
 #: 既定の属性名がない項目で、同じ役割に属性が複数あるときの順（先に書いたものから使う）。
 _ROLE_ORDER = {"source": ("COG_URL", "FILE_PATH")}
@@ -1657,6 +1692,10 @@ def plugin_config(urls: dict) -> dict:
     if len(knowledge) == len(KNOWLEDGE_KEYS):
         # ナレッジ (2026-12-30): all four or none.
         config["knowledge"] = knowledge
+    changes = {key: urls[t] for key, t in DATA_CHANGE_KEYS if t in urls}
+    if len(changes) == len(DATA_CHANGE_KEYS):
+        # データ管理 (2026-12-30): both or none.
+        config["dataChanges"] = changes
     if has("TBL_PLACE_NAME"):
         config["geocoders"] = [{"type": "features", "label": "地名", "url": urls["TBL_PLACE_NAME"],
                                 "field": [f.name for f in BY_NAME["TBL_PLACE_NAME"].fields]}]

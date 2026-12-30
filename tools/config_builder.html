@@ -251,6 +251,7 @@ dialog.publish > .foot .spacer { flex: 1; }
   "tickets",
   "notices",
   "knowledge",
+  "dataChanges",
   "analysisTables",
   "preload",
   "shapeReceiver",
@@ -1194,6 +1195,34 @@ dialog.publish > .foot .spacer { flex: 1; }
     "decidedNote": "DECIDED_NOTE",
     "securityLevel": "SECURITY_LEVEL",
     "securityCategory": "SECURITY_CATEGORY"
+   }
+  },
+  "dataChanges": {
+   "url": {
+    "id": "CHANGE_ID",
+    "kind": "CHANGE_KIND",
+    "state": "STATE",
+    "before": "BEFORE_NAMES",
+    "after": "AFTER_NAME",
+    "names": "NAME_PAIRS",
+    "detail": "DETAIL",
+    "reason": "REASON",
+    "rows": "ROW_COUNT",
+    "total": "TOTAL_COUNT",
+    "by": "CHANGED_USER",
+    "at": "CHANGED_AT",
+    "beat": "PROGRESS_AT",
+    "doneAt": "FINISHED_AT",
+    "undoneBy": "UNDONE_USER",
+    "undoneAt": "UNDONE_AT"
+   },
+   "items": {
+    "id": "ITEM_ID",
+    "change": "CHANGE_ID",
+    "order": "SORT_ORDER",
+    "table": "TABLE_NAME",
+    "rows": "ROW_COUNT",
+    "values": "ROW_VALUES"
    }
   },
   "dashboardMetrics": {
@@ -4473,6 +4502,13 @@ const SPEC = [
         SRC("revisions", "版のテーブル（編集可）", K.roles.knowledge.revisions, { edit: true, req: true, help: "TBL_KNOWLEDGE_REVISION" }),
         WHERE,
       ], { closed: true }) },
+    { key: "dataChanges", label: "データ管理", doc: "データ管理", help: "データの変更の記録の Esri の編集できるテーブル 2 個。統合データ分析（ブラウザ）の「データ管理」（担当「管理者」だけ）で分類を統合し、元に戻せる。統合や名前の変更の前の名前で届いたデータも、今の分類として読む。書くのは MIKAGE。2 個そろわないと使えない。項目を消すと「データ管理」は出ない",
+      field: O("dataChanges", "データ管理", [
+        URL_("変更の記録のテーブル（編集可）。TBL_DATA_CHANGE", "https://…/FeatureServer/83", "edit"),
+        R("fields", "変更の記録の属性名", K.roles.dataChanges.url),
+        SRC("items", "前と後の値のテーブル（編集可）", K.roles.dataChanges.items, { edit: true, req: true, help: "TBL_DATA_CHANGE_ITEM" }),
+        WHERE,
+      ], { closed: true }) },
     { key: "notices", label: "汎用通知", doc: "汎用通知notices", help: "起票などの出来事を、人・チーム・開発者グループあてに 1 行ずつ置く Esri の編集できるテーブル。書くのは MIKAGE で、「通知」ドックのタブ「チケット」と統合データ分析の「チケット」の通知に出る。30 日より古い行は「チケットの定期処理」が消す。書かなければ、これまでの通知だけ（起票はプロジェクトの管理者だけに届く）。",
       field: SRC("notices", "通知のテーブル（編集可）", K.roles.notices, { closed: true, edit: true, help: "TBL_NOTICE", extra: [
         O("mail", "メール（社内の Exchange。mail）", [
@@ -4575,6 +4611,7 @@ const DOC_FILES = {
   "利用者の表users": "docs/features/screen.md",
   "汎用通知notices": "docs/features/tickets.md",
   "ナレッジ": "docs/features/knowledge.md",
+  "データ管理": "docs/features/data-management.md",
   "設定ファイルuptime": "docs/features/uptime.md",
   "撮像計画": "docs/features/plan.md",
   "文章の手伝い小さな生成-aitextassist": "docs/features/observations.md",

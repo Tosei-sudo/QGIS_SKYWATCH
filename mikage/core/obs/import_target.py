@@ -16,6 +16,7 @@ from ..catalog.api import image_levels
 from ..esri import EsriClient, EsriError
 from ..job_tools import UsageError
 from .class_ids import MemberIds
+from .data_changes import DataChanges, former_or_none
 from .external_import import (
     NEW, RESULT_SUFFIX, UPDATE, Classes, ImportFile, ImportResult, apply, parse_text, parse_value, plan, image_ids, points_of, read_file, record_query,
     thing_query,
@@ -23,7 +24,7 @@ from .external_import import (
 from .flows import now_ms
 from .model import ObservationStoreConfig
 from .scope import merged
-from .setup import store_vocabulary
+from .setup import managed_table, store_vocabulary
 from .stores import EsriObservationStore, EsriTaxonomyStore
 from .taxonomy import known_fields, with_ids
 
@@ -67,14 +68,17 @@ class ImportTarget:
                 taxa = with_ids(self.vocabulary.taxonomy)
                 self._classes = Classes(taxa, None, False, levels)
             else:
-                t = EsriTaxonomyStore(table, self.client, f"{self.label}の分類の表", None)
+                settings = getattr(self.config, "data_changes", None)
+                managed = settings is not None and table.url == managed_table(self.config.observation_stores)
+                t = EsriTaxonomyStore(table, self.client, f"{self.label}の分類の表", None, DataChanges(self.client, settings) if managed else None)
                 loaded = t.load()
                 fields = t.load_fields()
                 taxa = with_ids(loaded if loaded is not None else self.vocabulary.taxonomy)
                 fields = fields if fields is not None else list(self.vocabulary.spec_fields)
                 kept = (set(t.member_oids) if t.keeps_members
                         else {x.member(n).id for x in taxa for n in (x.members or []) if x.member(n).id})
-                self._classes = Classes(taxa, MemberIds(taxa, known_fields(fields, taxa), kept), t.keeps_class_ids, levels)
+                self._classes = Classes(taxa, MemberIds(taxa, known_fields(fields, taxa), kept), t.keeps_class_ids, levels,
+                                        former_or_none(t))
         return self._classes
 
     def buildings(self, points: Sequence[tuple[float, float]]) -> tuple[Optional[dict], str]:
@@ -116,7 +120,7 @@ def import_file(data: ImportFile, target: ImportTarget, save: bool = True, now: 
         classes = target.classes()
         query = record_query(data)
         records = target.store.find(query) if query.ids else []
-        things = thing_query(data, classes.taxa)
+        things = thing_query(data, classes.taxa, classes.former)
         if things is not None:
             records = merged(records, target.store.find(things))
     except EsriError as error:

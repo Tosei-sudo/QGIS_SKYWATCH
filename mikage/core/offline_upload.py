@@ -37,7 +37,7 @@ def upload_all(config: Any, client: Callable[[], EsriClient], gpkg: Callable[[],
     work = outbox if outbox.enabled else None
     shelf = OutboxDrafts(outbox)
     known: dict[str, set] = {k: set() for k in KINDS}
-    for s in store_sets(config.observation_stores, config.observation_vocabulary, gpkg, client, local=False):
+    for s in store_sets(config.observation_stores, config.observation_vocabulary, gpkg, client, local=False, changes=config.data_changes):
         known["observation"].add(s.label)
         known[DRAFT].add(s.label)
         if work is not None and isinstance(s.records, OfflineObservationStore):

@@ -85,6 +85,8 @@ REREAD: dict[str, Callable[[Any, str, list], None]] = {
     "org_areas": lambda ports, part, ids: ports.org_areas() and ports.org_areas().load(),
     "plan_files": _plan_files,
     "knowledge": _knowledge,
+    # 「データ管理」 (分類の統合): the classification, and the records of the classes it changed.
+    "data_manage": _observations,
 }
 
 
@@ -105,8 +107,12 @@ class DashInputsWeb:
         self.inputs = Inputs(self)
 
     def close_down(self) -> None:
-        """The plugin unloaded (the page's server stops with features/analysis.py)."""
+        """The plugin unloaded (the page's server stops with features/analysis.py); 「データ管理」's work goes on another time (続きから)."""
         self.ports = None
+        if self.inputs.kept.get("data_manage"):
+            from ..core.dash_inputs import data_manage
+
+            data_manage.stop(self.inputs.kept)
         delete_later(self.main)
 
     def dock(self) -> Any:

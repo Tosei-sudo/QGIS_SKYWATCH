@@ -150,6 +150,8 @@ FEATURES: dict[str, frozenset] = {
     "dashboards.metrics": frozenset({ADMIN}),
     #: ナレッジ's 分類のルール・運用のルール approved, and any article しまう (2026-12-30; an article's own 管理人 may as well, core/knowledge).
     "knowledge.manage": frozenset({ADMIN}),
+    #: 統合データ分析's tab 「データ管理」: 分類の統合 and the like, over everyone's records (tsudo 2026-12-30: 「管理者ロールの人にしようかメニュー出るのは」).
+    "data.manage": frozenset({ADMIN}),
     "接続と表の点検…": frozenset({ADMIN}),
     "監査ログ…": frozenset({ADMIN}),
     "機能の使われ方…": frozenset({ADMIN}),

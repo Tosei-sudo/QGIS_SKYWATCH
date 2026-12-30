@@ -225,7 +225,7 @@ class RecordImportDialog(QDialog):
             return []
         if book.scoped:
             # A shared store: the records of the rows' ids, images and names asked of it first (what is there already matters).
-            query = ri.query_for(self.rows, mapping, book.kept_taxonomy())
+            query = ri.query_for(self.rows, mapping, book.kept_taxonomy(), book.former)
             if self._read_for != query:
                 if self._asking != query:
                     self._asking = query
@@ -256,7 +256,7 @@ class RecordImportDialog(QDialog):
                 times[image.id] = image.time
             names.setdefault(image.id, image.name)
         self.planned = ri.plan(self.rows, mapping, records, [c.label for c in book.confidences()], book.kept_taxonomy(),
-                               self.update_existing.isChecked(), times, names)
+                               self.update_existing.isChecked(), times, names, book.former)
         counts = ri.counts(self.planned)
         self.summary.setText(ri.summary(self.planned))
         self.import_button.setEnabled(bool(counts[ri.NEW] or counts[ri.UPDATE]) and not self._running)

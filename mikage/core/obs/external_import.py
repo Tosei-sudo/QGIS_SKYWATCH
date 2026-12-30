@@ -40,6 +40,7 @@ from ..time_text import parse_time
 from .ai_origin import EXTERNAL_READING, AiOrigin
 from .class_ids import ClassIndex, MemberIds
 from .flows import flows
+from .former_names import NO_NAMES, FormerNames
 from .geo import get_distance
 from .model import Observation, kept_quantity, new_object_id
 from .same_thing import NamedThings, root_of, spellings
@@ -255,13 +256,13 @@ def individual(taxa: Sequence[Taxon], name: str, kind: str) -> bool:
     return bool(name) and name not in path_of(kind) and name != "対象物" and bool(name_label_of(list(taxa), path_of(kind)))
 
 
-def thing_query(data: ImportFile, taxa: Sequence[Taxon]) -> Optional[RecordQuery]:
+def thing_query(data: ImportFile, taxa: Sequence[Taxon], former: FormerNames = NO_NAMES) -> Optional[RecordQuery]:
     """
     The records of the things the file's records go on (their `objectId`, `thing`) and of the known individuals their
     names are (for a record without either); None when there are none.
     """
     finder = member_finder(list(taxa)) if taxa else None
-    index = ClassIndex(taxa)
+    index = ClassIndex(taxa, former)
     things, names = [], []
     for i, r in enumerate(data.records):
         if i in data.record_problems:
@@ -272,7 +273,7 @@ def thing_query(data: ImportFile, taxa: Sequence[Taxon]) -> Optional[RecordQuery
             things.append(thing_id_of(data.system, _text(r.get("thing"))))
         else:
             name = _text(r.get("name"))
-            kind = _text(r.get("kind")) or index.by_id.get(_text(r.get("classId")), "")
+            kind = index.kind(_text(r.get("kind")), "") or index.of_id(_text(r.get("classId")))
             if individual(taxa, name, kind_of(path_of(kind))):
                 names += spellings(name, wide=False)
                 hit = finder(name) if finder is not None else None
@@ -341,6 +342,8 @@ class Classes:
     keeps_ids: bool = False
     #: The levels of 確度 ('' none: any word).
     confidences: list[str] = field(default_factory=list)
+    #: What the classes were called before (a class merged or renamed since is still said by its former name or id).
+    former: FormerNames = NO_NAMES
 
 
 def _same_person(a: str, b: str) -> bool:
@@ -399,7 +402,7 @@ class _Planner:
                  levels: Optional[Mapping[str, str]]):
         self.data, self.system, self.classes, self.taxa, self.now = data, data.system, classes, classes.taxa, now
         self.buildings, self.kept, self.levels = buildings, kept, levels or {}
-        self.index = ClassIndex(self.taxa)
+        self.index = ClassIndex(self.taxa, classes.former)
         self.finder = member_finder(list(self.taxa)) if self.taxa else None
         self.by_id = {o.id: o for o in records}
         #: The latest record of each thing.
@@ -443,13 +446,13 @@ class _Planner:
         """Its class: by its 種別, by its 分類 ID (both: the same one)."""
         kind_text, class_text = said.text("kind"), said.text("classId")
         if kind_text:
-            t = find(self.taxa, path_of(kind_text)) if self.taxa else None
+            t = find(self.taxa, path_of(self.index.kind(kind_text, ""))) if self.taxa else None
             if t is not None:
                 said.kind = kind_of(t.path)
             else:
                 said.problems.append(f"分類体系にない種別「{kind_text}」" if self.taxa else "分類体系なし（保存先の分類の表か observationVocabulary）")
         if class_text:
-            by_class = self.index.by_id.get(class_text, "")
+            by_class = self.index.of_id(class_text)
             if not by_class:
                 said.problems.append(f"分類体系にない分類 ID「{class_text}」")
             elif said.kind and by_class != said.kind:
