@@ -632,6 +632,12 @@ def kept(table: str, own: str, *names: Any) -> str:
     return level.value if level is not None else own
 
 
+def raised(table: str, own: str, *names: str) -> str:
+    """The 機密区分 of an item of `table` (`own`, "": the table's) with `names` laid on it; `own` as it is when they add nothing."""
+    given = [n for n in names if n]
+    return own if _current.of_item(table, own, *given) == _current.of_item(table, own) else kept(table, own, *given)
+
+
 def own(table: str, name: str, words: str = "name", part: str = "") -> str:
     """The 機密区分 an item of `table` is shown or written out with (its own, else its table's), in those words (`Marking.said`)."""
     level = _current.of_item(table, name)

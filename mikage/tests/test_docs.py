@@ -46,7 +46,8 @@ def test_every_link_finds_its_file_and_heading():
     for doc in documents():
         with open(doc, encoding="utf-8") as f:
             text = f.read()
-        for url in re.findall(r"\]\(([^)\s]+)\)", text):
+        # (What stands in `…` is an example of writing, not a link.)
+        for url in re.findall(r"\]\(([^)\s]+)\)", re.sub(r"`[^`\n]*`", "", text)):
             if re.match(r"^(https?:|mailto:)", url):
                 continue
             path, _, frag = url.partition("#")

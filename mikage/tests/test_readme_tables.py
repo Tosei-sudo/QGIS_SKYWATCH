@@ -13,6 +13,7 @@ from mikage.core.users import DEFAULT_USER_FIELDS
 from mikage.core.dashboard_comments import DEFAULT_COMMENT_FIELDS
 from mikage.core.dashboard_editing import DEFAULT_EDITING_FIELDS
 from mikage.core.notice_table import DEFAULT_NOTICE_FIELDS
+from mikage.core.knowledge import tables as knowledge_tables
 from mikage.core.tickets import tables as ticket_tables
 from mikage.core.dashboard_metrics import DEFAULT_METRIC_FIELDS
 from mikage.core.dashboard_revisions import DEFAULT_REVISION_FIELDS
@@ -86,6 +87,8 @@ DEFAULTS = {
         "changes": "TBL_TICKET_CHANGE", "links": "TBL_TICKET_LINK", "watches": "TBL_TICKET_WATCH", "works": "TBL_TICKET_WORK",
         "plans": "TBL_TICKET_PLAN", "settings": "TBL_TICKET_SETTING"}.items()},
     "TBL_NOTICE": DEFAULT_NOTICE_FIELDS,
+    **{table: knowledge_tables.TABLES[key] for key, table in {
+        "url": "TBL_KNOWLEDGE", "links": "TBL_KNOWLEDGE_LINK", "figures": "TBL_KNOWLEDGE_FIGURE", "revisions": "TBL_KNOWLEDGE_REVISION"}.items()},
     "TBL_IMAGE_REVIEW": DEFAULT_REVIEW_FIELDS,
     "TBL_REFERENCE_INFO": reference_info.DEFAULT_INFO_FIELDS,
     "TBL_REFERENCE_LINK": reference_info.DEFAULT_LINK_FIELDS,

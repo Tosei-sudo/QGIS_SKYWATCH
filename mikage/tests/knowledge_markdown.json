@@ -1,0 +1,496 @@
+[
+ {
+  "name": "見出しと段落",
+  "text": "## 見る所\n一行目\n二行目\n\n### 小さい見出し ###\n次の段落",
+  "blocks": [
+   {
+    "type": "heading",
+    "level": 2,
+    "text": [
+     {
+      "text": "見る所"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "一行目\n二行目"
+     }
+    ]
+   },
+   {
+    "type": "heading",
+    "level": 3,
+    "text": [
+     {
+      "text": "小さい見出し"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "次の段落"
+     }
+    ]
+   }
+  ],
+  "plain": "見る所\n一行目\n二行目\n小さい見出し\n次の段落"
+ },
+ {
+  "name": "一つだけの # も見出し",
+  "text": "# 題\n#番号",
+  "blocks": [
+   {
+    "type": "heading",
+    "level": 2,
+    "text": [
+     {
+      "text": "題"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "#番号"
+     }
+    ]
+   }
+  ],
+  "plain": "題\n#番号"
+ },
+ {
+  "name": "太字とリンク",
+  "text": "**船尾** を見る。[似た記事](knowledge:KN-7Q3KD9XM) と [資料](https://example.jp/a?b=1)、[**太い**名前](https://example.jp/)",
+  "blocks": [
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "船尾",
+      "bold": true
+     },
+     {
+      "text": " を見る。"
+     },
+     {
+      "text": "似た記事",
+      "href": "knowledge:KN-7Q3KD9XM"
+     },
+     {
+      "text": " と "
+     },
+     {
+      "text": "資料",
+      "href": "https://example.jp/a?b=1"
+     },
+     {
+      "text": "、"
+     },
+     {
+      "text": "太い名前",
+      "href": "https://example.jp/"
+     }
+    ]
+   }
+  ],
+  "plain": "船尾 を見る。似た記事 と 資料、太い名前"
+ },
+ {
+  "name": "組にならない印はそのまま",
+  "text": "a ** b\n2 * 3\n[ここ](ftp://x) [切れた](https://x",
+  "blocks": [
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "a ** b\n2 * 3\n[ここ](ftp://x) [切れた](https://x"
+     }
+    ]
+   }
+  ],
+  "plain": "a ** b\n2 * 3\n[ここ](ftp://x) [切れた](https://x"
+ },
+ {
+  "name": "印を字として書く",
+  "text": "\\*\\*太字ではない\\*\\* \\[x\\] 1\\. \\\\",
+  "blocks": [
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "**太字ではない** [x] 1. \\"
+     }
+    ]
+   }
+  ],
+  "plain": "**太字ではない** [x] 1. \\"
+ },
+ {
+  "name": "箇条書き",
+  "text": "- 一\n- 二\n  - 二の一\n  - 二の二\n- 三\n  続き",
+  "blocks": [
+   {
+    "type": "list",
+    "ordered": false,
+    "items": [
+     {
+      "text": [
+       {
+        "text": "一"
+       }
+      ]
+     },
+     {
+      "text": [
+       {
+        "text": "二"
+       }
+      ],
+      "items": [
+       {
+        "text": [
+         {
+          "text": "二の一"
+         }
+        ]
+       },
+       {
+        "text": [
+         {
+          "text": "二の二"
+         }
+        ]
+       }
+      ],
+      "ordered": false
+     },
+     {
+      "text": [
+       {
+        "text": "三\n続き"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "plain": "一\n二\n二の一\n二の二\n三\n続き"
+ },
+ {
+  "name": "番号つきと中の箇条書き",
+  "text": "1. 航跡\n2. 影\n   - 船橋\n   - 煙突\n3. 岸壁",
+  "blocks": [
+   {
+    "type": "list",
+    "ordered": true,
+    "items": [
+     {
+      "text": [
+       {
+        "text": "航跡"
+       }
+      ]
+     },
+     {
+      "text": [
+       {
+        "text": "影"
+       }
+      ],
+      "items": [
+       {
+        "text": [
+         {
+          "text": "船橋"
+         }
+        ]
+       },
+       {
+        "text": [
+         {
+          "text": "煙突"
+         }
+        ]
+       }
+      ],
+      "ordered": false
+     },
+     {
+      "text": [
+       {
+        "text": "岸壁"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "plain": "航跡\n影\n船橋\n煙突\n岸壁"
+ },
+ {
+  "name": "種類の違う箇条書きは別",
+  "text": "- 点\n1. 数",
+  "blocks": [
+   {
+    "type": "list",
+    "ordered": false,
+    "items": [
+     {
+      "text": [
+       {
+        "text": "点"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "list",
+    "ordered": true,
+    "items": [
+     {
+      "text": [
+       {
+        "text": "数"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "plain": "点\n数"
+ },
+ {
+  "name": "表",
+  "text": "| 見る所 | A | B |\n| --- | :-: | --- |\n| 船尾 | **甲板** | a \\| b |\n| 足りない |\n段落",
+  "blocks": [
+   {
+    "type": "table",
+    "head": [
+     [
+      {
+       "text": "見る所"
+      }
+     ],
+     [
+      {
+       "text": "A"
+      }
+     ],
+     [
+      {
+       "text": "B"
+      }
+     ]
+    ],
+    "rows": [
+     [
+      [
+       {
+        "text": "船尾"
+       }
+      ],
+      [
+       {
+        "text": "甲板",
+        "bold": true
+       }
+      ],
+      [
+       {
+        "text": "a | b"
+       }
+      ]
+     ],
+     [
+      [
+       {
+        "text": "足りない"
+       }
+      ],
+      [],
+      []
+     ]
+    ]
+   },
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "段落"
+     }
+    ]
+   }
+  ],
+  "plain": "見る所 A B\n船尾 甲板 a | b\n足りない  \n段落"
+ },
+ {
+  "name": "表ではない縦線",
+  "text": "A | B\nC | D",
+  "blocks": [
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "A | B\nC | D"
+     }
+    ]
+   }
+  ],
+  "plain": "A | B\nC | D"
+ },
+ {
+  "name": "注意の枠",
+  "text": "::: warning\n見えないときは候補にする。\n\n- 一\n:::\nあと\n\n:::note\n閉じない枠",
+  "blocks": [
+   {
+    "type": "note",
+    "tone": "warning",
+    "blocks": [
+     {
+      "type": "paragraph",
+      "text": [
+       {
+        "text": "見えないときは候補にする。"
+       }
+      ]
+     },
+     {
+      "type": "list",
+      "ordered": false,
+      "items": [
+       {
+        "text": [
+         {
+          "text": "一"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "あと"
+     }
+    ]
+   },
+   {
+    "type": "note",
+    "tone": "note",
+    "blocks": [
+     {
+      "type": "paragraph",
+      "text": [
+       {
+        "text": "閉じない枠"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "plain": "見えないときは候補にする。\n一\nあと\n閉じない枠"
+ },
+ {
+  "name": "写真は続くと横に並ぶ",
+  "text": "![あさぎり型・光学](figure:KF-2M8XQ4RT)\n![説明の \\[かっこ\\]](figure:KF-AAAA2222)\n\n![次の行](figure:KF-BBBB3333)\n文の中の ![x](figure:KF-CCCC4444) は写真ではない",
+  "blocks": [
+   {
+    "type": "figures",
+    "items": [
+     {
+      "id": "KF-2M8XQ4RT",
+      "caption": "あさぎり型・光学"
+     },
+     {
+      "id": "KF-AAAA2222",
+      "caption": "説明の [かっこ]"
+     }
+    ]
+   },
+   {
+    "type": "figures",
+    "items": [
+     {
+      "id": "KF-BBBB3333",
+      "caption": "次の行"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "文の中の ![x](figure:KF-CCCC4444) は写真ではない"
+     }
+    ]
+   }
+  ],
+  "plain": "あさぎり型・光学\n説明の [かっこ]\n次の行\n文の中の ![x](figure:KF-CCCC4444) は写真ではない"
+ },
+ {
+  "name": "区切り線",
+  "text": "上\n\n---\n下",
+  "blocks": [
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "上"
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "下"
+     }
+    ]
+   }
+  ],
+  "plain": "上\n下"
+ },
+ {
+  "name": "空",
+  "text": "",
+  "blocks": [],
+  "plain": ""
+ },
+ {
+  "name": "改行の書き方",
+  "text": "一\r\n二\r\r三",
+  "blocks": [
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "一\n二"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "text": [
+     {
+      "text": "三"
+     }
+    ]
+   }
+  ],
+  "plain": "一\n二\n三"
+ }
+]

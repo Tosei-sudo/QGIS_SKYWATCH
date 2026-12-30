@@ -136,8 +136,8 @@ from .local_http import LocalServer
 LAYER_URL = re.compile(r"^https?://[^\s?#]+/(?:FeatureServer|MapServer)/\d+$", re.IGNORECASE)
 #: The most a request of the page may carry (a query's where with 500 keys is a few tens of kB).
 MAX_BODY = 4 * 1024 * 1024
-#: And with a file in it (チケット管理's 添付: 10 MB as base64, core/tickets FILE_MAX).
-ATTACH, MAX_ATTACH = "/mikage/input/tickets/attach", 14 * 1024 * 1024
+#: And with a file in it (チケット管理's 添付, ナレッジ's 写真: 10 MB as base64, core/tickets FILE_MAX).
+ATTACH, MAX_ATTACH = ("/mikage/input/tickets/attach", "/mikage/input/knowledge/figure_add"), 14 * 1024 * 1024
 #: What the page is told when it asks for anything but reading.
 READ_ONLY = ("MIKAGE から開いたときは、設定ファイルの表（analysisTables のサービスを含む）と、設定ファイルのポータルの Web マップ"
              "（とその中のレイヤー）の情報と query だけを読む（書き込みとほかの操作はしない）")
@@ -1046,7 +1046,7 @@ class _Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if size < 0 or size > (MAX_ATTACH if where == ATTACH else MAX_BODY):
+        if size < 0 or size > (MAX_ATTACH if where in ATTACH else MAX_BODY):
             return self._fail(413, "要求が過大")
         if where in self._ASKED or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/", CONFIG_ITEM + "/")):
             try:
@@ -1205,7 +1205,7 @@ def main(argv: Optional[list] = None) -> None:
             config = load_jsonc(f.read())
         return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
                 "words": bool(args.words), "propose": bool(args.propose), "ticketDraft": bool(args.ticket_draft), "direct": direct_on(config), "inputs": True, "views": True, "history": True, "etl": "spatialEtl" in config,
-                "tickets": "tickets" in config,
+                "tickets": "tickets" in config, "knowledge": "knowledge" in config,
                 "logs": roles is None or allows("logs.read", roles)}
 
     def zones() -> None:
