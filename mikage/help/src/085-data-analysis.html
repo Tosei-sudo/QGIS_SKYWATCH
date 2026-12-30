@@ -29,7 +29,7 @@
 <tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>。はじめての方は<a href="#data-analysis-dashboard-tutorial">チュートリアル</a>から）</td></tr>
 <tr><td><span class="ui">チケット</span></td><td>頼まれごと・不具合・作業をプロジェクトごとにチケットにして、担当・状態・期限を決めて終わるまで追います。かんばん・計画・ロードマップ・レポートがあります。設定ファイルにチケット管理の設定があるときだけ出ます（<a href="#tickets">チケットで仕事を進める</a>）</td></tr>
 <tr><td><span class="ui">空間 ETL</span></td><td>読む表やファイルから、絞り込み・結合・空間結合などの部品をつないで処理を組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開します。設定ファイルに空間 ETL の設定があるときだけ出ます（<a href="#data-analysis-etl">データを組み立てて定期的に流す</a>）</td></tr>
-<tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。ポータルの開発者グループに入っている人にだけ出ます</td></tr>
+<tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。ArcGIS や画像の取り込みが動いているかも確かめられます（<a href="#data-analysis-logs-uptime">ArcGIS や定期処理が動いているか見る</a>）。ポータルの開発者グループに入っている人にだけ出ます</td></tr>
 </table>
 
 <h3 id="data-analysis-sql-map">問いの結果を表・グラフ・地図で見る（SQL・地図）</h3>
@@ -1239,6 +1239,29 @@
 <li>全員の分を見るには、設定ファイルの <code>auditLog</code> の <code>folder</code>（送信先の共有フォルダ）が必要です。ないときは、この PC の分だけが出ます。ほかの PC の監査ログのファイルを <span class="ui">ファイルを追加…</span> で足すこともできます</li>
 <li>選んだ期間（はじめは直近 30 日）に使っていない人は出ません</li>
 </ul>
+
+<h3 id="data-analysis-logs-uptime">ArcGIS や定期処理が動いているか見る（ログ分析・開発者グループ向け）</h3>
+<p>ミカゲが使うもの（ArcGIS のサービス・画像の取り込み・定期処理・衛星の軌道と雲量の予報）が動いているかを、決めた 1 台の PC が 5 分おきに確かめます。止まったときと直ったときに、開発者グループへメールが届きます。<span class="ui">ログ分析</span> の上の切り替えで <span class="ui">稼働状況</span> を押すと、今の状態と、これまでに止まった記録が見られます。メールのリンクでも同じ画面が開きます（ミカゲを起動している PC で）。</p>
+<p class="pic"><img src="images/ana-39-logs-uptime.png" alt="稼働状況 の画面。上に最後の確認の日時（5 分おき）、知らせを止める、最新を取得。左に停止 1・注意 2・正常 12 と、ArcGIS・画像の取り込み・定期処理・軌道と予報の対象ごとの状態、今の値、直前 24 時間の帯。停止している定期照合を選び、右に 13:41 から 1 時間 25 分、分かったこと、影響、確かめること、最後のログ、知らせ、この時間のログ のボタン"></p>
+<table>
+<tr><th>状態</th><th>意味</th><th>知らせ</th></tr>
+<tr><td style="white-space:nowrap"><b>停止</b></td><td>使えません。サービスと画像のフォルダは 2 回続けて失敗したとき、定期処理は間隔の 3 倍動いていないときです</td><td>すぐにメール 1 通。直ったらもう 1 通</td></tr>
+<tr><td style="white-space:nowrap"><b>注意</b></td><td>使えますが、放っておくと困ります。画像の登録が決めた時間より空いた、証明書の期限が近い、TLE が古い、など</td><td>平日の朝のまとめに載ります</td></tr>
+<tr><td style="white-space:nowrap"><b>正常</b></td><td>問題ありません</td><td>朝のまとめに件数だけ</td></tr>
+</table>
+<ul>
+<li>行を押すと、右に <b>分かったこと</b>・<b>影響</b>（止まると使えない機能）・<b>確かめること</b> が出ます。<span class="ui">この時間のログ</span> を押すと、止まっていた時間の <span class="ui">失敗の原因</span> に移ります</li>
+<li>色の帯は直前 24 時間の状態です。空いた所は、確かめていない時間です。下の <span class="ui">最近の出来事</span> には、この 7 日に止まったもの・注意になったものが並びます</li>
+<li>この画面は、確かめた結果のファイルを読むだけです。自動では新しくなりません。<span class="ui">最新を取得</span> で読み直します。ArcGIS が止まっていても見られます</li>
+<li>「最後の確認」が古いときは、確かめる PC か、そのタスクが止まっています。平日の朝のまとめは異常がなくても届くので、届かない朝も同じです</li>
+</ul>
+<h4 id="data-analysis-logs-mute">作業の前に知らせを止める</h4>
+<p>サービスの再公開やサーバーの更新で、止まると分かっているときに使います。<span class="ui">知らせを止める</span> を押し、作業の内容を書いて（省略できます）、<span class="ui">1 時間</span>・<span class="ui">4 時間</span>・<span class="ui">今日いっぱい</span> から選びます。</p>
+<ul>
+<li>その間に止まって直ったものは、メールしません。確認と記録は続けます。最近の出来事には「作業」として残ります</li>
+<li>期限を過ぎても止まったままなら、そのとき知らせます。早く終わったら <span class="ui">知らせを再開</span> を押します</li>
+</ul>
+<div class="note"><span class="ui">稼働状況</span> は、管理者が用意したときだけ出ます（設定ファイルの <code>uptime</code> と、確かめる PC のタスクの登録）。</div>
 
 <h3 id="data-analysis-db-views">データベースのビューを読む（そのほかの表）</h3>
 <p>ArcGIS ダッシュボード用に作ったデータベースのビュー（<code>VW_OBS_RECORD</code> など）も、SQL とダッシュボードで表として読めます。管理者が設定ファイルの <code>analysisTables</code> に、ビューを公開したサービスの URL（例 <code>…/MIKAGE_DASHBOARD/FeatureServer</code>）を書いておきます。</p>
