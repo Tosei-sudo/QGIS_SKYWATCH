@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from ..data_manage.api import LABEL, DataManageDesk, DataManageError
+from ..data_manage.api import LABEL, CheckError, DataManageDesk
 from ..data_manage.api import stop as stop_job
 from ..esri import EsriError
 from .common import Ask, InputError
@@ -23,7 +23,7 @@ def _routed(name: str, body: bool) -> Callable[[Ask, Any], Any]:
         try:
             desk = DataManageDesk(ask.client(), ask.config(), ask.user(), ask.kept.setdefault("data_manage", {}), changed=lambda: env.changed("data_manage", []))
             return getattr(desk, name)(value)
-        except (DataManageError, EsriError) as error:
+        except (CheckError, EsriError) as error:
             raise InputError(str(error)) from None
 
     return route
@@ -35,9 +35,10 @@ def stop(kept: dict) -> None:
 
 
 ROUTES = {
-    **{("GET", f"/{n}"): _routed(n, False) for n in ("home", "individuals", "activities", "changes", "change", "progress")},
+    **{("GET", f"/{n}"): _routed(n, False) for n in ("home", "individuals", "activities", "changes", "change", "progress", "check", "check_rows", "choices")},
     # (POST though it writes nothing: what is chosen may be long.)
-    **{("POST", f"/{n}"): _routed(n, True) for n in ("preview", "merge", "resume", "undo")},
+    **{("POST", f"/{n}"): _routed(n, True) for n in ("preview", "merge", "resume", "undo", "fix")},
+    ("POST", "/check"): _routed("check_start", True),
 }
 
 __all__ = ["FEATURE", "LABEL", "ROUTES", "stop"]

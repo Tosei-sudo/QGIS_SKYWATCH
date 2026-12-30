@@ -31,8 +31,9 @@ from __future__ import annotations
 import re
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, Iterable, Iterator, Optional, Sequence
 from urllib.parse import urlsplit
 
 from .errors import Coded
@@ -113,6 +114,7 @@ _kept: dict[Directory, Rows] = {}
 #: The directories that could not be read, and when.
 _failed: dict[Directory, float] = {}
 _lock = threading.Lock()
+_raw = threading.local()
 
 
 def use(links: Iterable[Link]) -> None:
@@ -130,9 +132,20 @@ def use(links: Iterable[Link]) -> None:
         _failed.clear()
 
 
+@contextmanager
+def as_written() -> Iterator[None]:
+    """In this thread, rows are read and written as the tables have them: names and IDs that do not agree are looked for, and put back (core/data_manage)."""
+    before = getattr(_raw, "on", False)
+    _raw.on = True
+    try:
+        yield
+    finally:
+        _raw.on = before
+
+
 def links_at(url: str) -> tuple[Link, ...]:
-    """The links of a layer's own rows."""
-    return _links.get(_layer(url), ()) if _links else ()
+    """The links of a layer's own rows (none while they are read `as_written`)."""
+    return _links.get(_layer(url), ()) if _links and not getattr(_raw, "on", False) else ()
 
 
 def links_to(url: str) -> list[Link]:
@@ -439,5 +452,5 @@ def _saved(client: Any, link: Link, updates: list[dict[str, Any]], token: Option
     return sum(1 for r in client.apply_edits(link.url, updates=updates, token=token, stamp=False).update_results if r.get("success"))
 
 
-__all__ = ["ANY", "Directory", "Link", "Rows", "Shown", "asked", "forget", "id_of", "ids_of", "known_ids", "links_at", "links_to", "names_in", "put_names",
+__all__ = ["ANY", "Directory", "Link", "Rows", "Shown", "as_written", "asked", "forget", "id_of", "ids_of", "known_ids", "links_at", "links_to", "names_in", "put_names",
            "rename", "rows_of", "shown", "use", "with_ids"]

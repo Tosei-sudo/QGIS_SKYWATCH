@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 1 | 分類の統合、変更の記録、元に戻す、前の名前の読み替え | できている |
 | 2 | 活動の統合、個体の統合 | MIKAGE 側はできている。画面はこれから |
-| 3 | データの点検 | これから |
+| 3 | データの点検 | MIKAGE 側はできている。画面はこれから |
 
 ## だれが使えるか
 
@@ -92,6 +92,35 @@
 - 残す分類（個体・活動）が、あとでさらに別のものに統合されていれば、先にそちらを元に戻す
 - 分類の名前の変更・移動（QGIS の「分類体系の編集」）は、記録に残るだけで「元に戻す」はない。もう一度名前を変える
 
+## データの点検
+
+設定ファイルにある表を順に読み、食い違いを一覧に出す。直せるものは、その場で直す。
+
+| 組 | 出すもの | 直し方 |
+| --- | --- | --- |
+| 登録のないものを指している（`gone`） | 消えた分類・個体・地域・組織・建物・チーム・衛星などを、ID か名前で指したままの行。分類体系にない種別の観測記録、設定ファイルの `kinds`・`skipKinds` | 今あるものに付け替える、空にする、紐付けの表の行を消す、のうち、その表で使えるもの |
+| 名前と ID が合っていない（`apart`） | 名前か ID のどちらかが古い行、名前はあるのに ID が空の行。種別と分類 ID、対象物と個体 ID、チーム・衛星・モードなど | 今の名前と ID にそろえる |
+| 識別符号が空・重なっている（`codes`） | ID が空の行、同じ ID の行 | 空の行に ID を振る。同じ ID の行は、どちらを残すかを ArcGIS Pro で確かめて直す |
+| 大分類が割れた対象物（`split`） | 1 つの対象物（OBJECT_ID）の記録が、2 つ以上の大分類に分かれている | 多い方にそろえるか、残す分類を選ぶ |
+| 同じ名前の登録（`same`） | 個体・地域・カテゴリー・組織・ジオフェンス・地上局・チーム・結合ルールの、名前が同じ書き方の組 | 見るだけ。個体は「個体の統合」で 1 つにする |
+
+- **そろえるときの正**は、記録を読むときの決まりと同じ
+  - チーム・衛星・地域など: ID を正とし、名前を今の名前にする。ID が空か登録になければ、名前から ID を入れる。同じ名前の登録が 2 つ以上あって決まらない行は、一覧に出すだけで直さない
+  - 観測記録の種別: 種別の名前を正とし、分類 ID を合わせる。前の名前（統合・名前の変更の前）は、今の分類に直す
+  - 大分類が割れた対象物: 記録がいちばん多い大分類にそろえる（同じ数なら新しい記録の方）。1 つずつ分類を選んでもよい
+- **見ない表**: その時の事実を残す記録（出力履歴・撮像・通報の記録・承認と配分の記録・監査ログ）、チケット、ダッシュボード。削除済みの観測記録も出さない
+- 共有していない観測記録（ある PC だけにあるもの）を指す紐付けは「登録なし」に出る。消す前に確かめる
+- 編集できない表は一覧にだけ出す（`locked`）。読めない表は、その点検にだけ理由を出す（`why`）
+- 点検の結果はこの PC の MIKAGE が持つ。QGIS を閉じると消える。直した行は一覧から外れる
+
+### 直すとき
+
+- 統合と同じく、前の値を `TBL_DATA_CHANGE_ITEM` に全部残してから、200 行ずつ書く。変更の記録に 1 件残る（`DATA_FIX`）。途中で止まれば「続きから」か「元に戻す」
+- **書く直前に読み直す**。点検のあとに人が直した行は書かずに、`left` に出す
+- 確認の状態と修正日時は変えない
+- 元に戻すときも、直したあとに人が変えた行は戻さず、`left` に出す。消した紐付けは、行ごと入れ直す
+- **ID を振る（`DATA_NUMBER`）は元に戻せない**。振った ID を、ほかの表が指しているかもしれないため。番号の表は、属性ルールで付けばそれを使い、付かなければ最大の次の番号にする
+
 ## 前の名前の読み替え
 
 統合・名前の変更・移動の前の名前（と分類 ID）で届いたものは、今の分類として読む（`core/obs/former_names.py`）。続けて変わったものは、順にたどる。元に戻した変更はたどらない。今ある分類の名前は、いつもその分類。
@@ -122,13 +151,18 @@
 | `GET /change` | `id` | `{ change: 変更 + 中身 }` |
 | `GET /progress` | `id` | `{ change }`。実行中に 1〜2 秒ごとに聞く |
 | `POST /preview` | 統合の指定 | `{ preview }`。何も書かない |
+| `POST /check` | なし | `{ check: 点検 }`。点検を始める。実行中なら、それを返す |
+| `GET /check` | なし | `{ check: 点検 }`。まだ点検していなければ null。実行中に 1 秒ごとに聞く |
+| `GET /check_rows` | `key`、`from`（0 から） | `{ total, rows: [点検の行] }`。100 行ずつ |
+| `GET /choices` | `key`、`text` | `{ total, choices: [{ id, name, note }] }`。付け替える先の候補。50 件まで |
 
 ### 書く
 
 | アドレス | 渡すもの | 返すもの |
 | --- | --- | --- |
 | `POST /merge` | 統合の指定 + `reason`・`expect` | 始めたら `{ change }`。見ていた件数とちがえば、書かずに `{ preview, changed: true }` |
-| `POST /resume` | `{ id }` | `{ change }`。途中の統合か、途中の「元に戻す」の続き |
+| `POST /fix` | `{ key, how, rows?, to?, reason? }` | `{ change }`。`rows`: 点検の行の `id`（200 行まで。省略は全部）。`to`: 付け替える先の ID |
+| `POST /resume` | `{ id }` | `{ change }`。途中の統合・点検の直しか、途中の「元に戻す」の続き |
 | `POST /undo` | `{ id }` | `{ change }` |
 
 始めたあとは `running` が偽になるまで `progress` を聞く。`state` が `DONE`・`UNDONE` なら完了、それ以外で `running` が偽なら止まっている（`problem` に理由）。
@@ -151,10 +185,16 @@
   - `others`: 大分類をまたぐとき、元の大分類に残る同じ対象物の記録
   - `expect`: 見ていた中身の印。`merge` にそのまま渡す
 - **変更**: `{ id, kind, state, before: [前の名前], after, reason, rows, total, by, at, doneAt, undoneBy, undoneAt, running, back, problem, can: { resume, undo } }`
-  - `kind`: `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動
+  - `kind`: `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` 点検で直した・`DATA_NUMBER` 点検で ID を振った。点検の `before` は「表: 点検の名前」、`after` は「「○○」に付け替え」「そろえる」など
   - `state`: `RUNNING` 書き換えの途中・`DONE` 完了・`UNDOING` 元に戻す途中・`UNDONE` 元に戻した
   - `rows`・`total`: 書き換えた件数と、書き換える件数。`back`: 元に戻している間に、戻し終わった件数（この PC で実行中のときだけ。ほかは null）
 - **中身**: `{ counts, failed: [{ key, label, why }], stay: [消せなかった分類の名前], left: [{ table, id, what }], leftCount }` と、preview の種類ごとの中身。`failed` は書き換えられなかった表、`left` は元に戻さなかったもの（200 件まで。全部の数は `leftCount`）、`stay` は途中でほかの人が下に分類や個体を足したために残した分類
+  - 点検の直しの `fix`: `{ key, how, lines: [直した行の what。200 行まで], count, to: { id, name, note } | null }`。`left` は、`DONE` なら点検のあとに変わっていたので直さなかった行、`UNDONE` なら戻さなかった行
+- **点検**: `{ running, done, total, step, at, endedAt, problem, groups: [{ id, label, note, checks: [項目] }] }`。`done`・`total` は終わった項目の数と全部の数、`step` は見ている項目の名前。終わった項目から `checks` に入る
+  - **項目**: `{ key, table: 表の名前, label, note, lines: 行の数, rows: 表の行の数, why, locked, fixes: [{ how, label, pick, undo }] }`。食い違いがない項目も `lines` が 0 で入る
+  - `how`: `align` そろえる・`point` 付け替える・`clear` 空にする・`remove` 紐付けを消す・`number` ID を振る
+  - `pick`: 直す前に選ぶもの。`class` 分類の木から（`to` は分類 ID）・`item` `/choices` から・`line` その行の `choices` から（1 行ずつ直す）・空なら選ばない
+- **点検の行**: `{ id, what, note, count: 表の行の数, ids?, choices?: [{ id, name, note }] }`。同じことを言う行は 1 行にまとめる。`ids` は、同じ名前の登録の ID（個体なら `#data-manage/members/<個体 ID>,<個体 ID>` を開ける）
 
 ### ページで作るもの
 
@@ -170,4 +210,5 @@
 - `core/obs/class_merge.py`・`member_merge.py`・`activity_merge.py`: 統合の計算（分類・個体・記録が何になるか）。サーバーには聞かない。記録とほかの表が何になるかは、どれも `core/obs/shift.py` の `Shift` の形
 - `core/obs/data_changes.py`: 変更の記録の表 2 つ
 - `core/data_manage/`: `desk.py` ページの問い合わせ、`lists.py` 一覧と件数、`plans.py` 統合の種類（足すときは `KINDS` に 1 つ）、`job.py` 統合と「元に戻す」の実行、`records.py` 観測記録、`references.py` ほかの表。表を足すときは `references.py` の `references` に 1 行足す
-- 監査ログ: `edit` の `class-merge`・`member-merge`・`activity-merge` と、元に戻したときの `…-undo`
+- 点検も同じフォルダー: `registry.py` 点検する表と、その間の紐付けの一覧（表を足すときはここに足す）、`checks.py` 食い違いの見つけ方、`fix.py` 直す・元に戻す、`check_desk.py` ページの問い合わせ。名前と ID の紐付けは `core/config_links.py` をそのまま使う。点検と直しの間は、読んだ名前を今の名前に置き換えない（`core/name_links.py` の `as_written`）
+- 監査ログ: `edit` の `class-merge`・`member-merge`・`activity-merge`、点検の `data-fix` と、元に戻したときの `…-undo`

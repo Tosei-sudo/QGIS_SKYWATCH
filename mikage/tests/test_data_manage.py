@@ -371,7 +371,7 @@ def test_a_class_renamed_in_qgis_is_listed_and_its_records_counted(world):
     home = world.get("home")
     renamed = home["changes"][0]
     assert (renamed["kind"], renamed["state"], renamed["before"], renamed["after"]) == ("CLASS_RENAME", "DONE", ["船舶 > 貨物"], "船舶 > カーゴ船")
-    assert renamed["can"] == {"resume": False, "undo": False} and "元に戻せるのは統合だけ" in world.refused("undo", id=renamed["id"])
+    assert renamed["can"] == {"resume": False, "undo": False} and "元に戻せるのは統合と" in world.refused("undo", id=renamed["id"])
     # One sent late, in the name of before: it is of the class now, and goes with it.
     world.store.save([record("late", CARGO)])
     assert next(c for c in world.get("home")["classes"] if c["path"] == ["船舶", "カーゴ船"])["rows"] == 5

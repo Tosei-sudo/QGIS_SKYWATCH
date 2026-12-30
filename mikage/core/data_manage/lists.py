@@ -7,7 +7,7 @@ from typing import Any, Callable, Iterable, Sequence
 
 from .. import errors
 from ..esri import EsriClient, EsriError
-from ..obs.api import ALIAS_FIELD, ClassIndex, Taxon, activity_names, individuals_of, kind_of, large_class, same_writing, spellings_key, split_list
+from ..obs.api import ALIAS_FIELD, ClassIndex, Individual, Taxon, activity_names, individuals_of, kind_of, large_class, same_writing, spellings_key, split_list
 from ..tickets.api import load_people
 from .plans import Here
 from .records import Managed
@@ -56,20 +56,25 @@ def classes(managed: Managed, taxa: Sequence[Taxon], index: ClassIndex) -> tuple
     return out, why
 
 
-def individuals(here: Here) -> dict[str, Any]:
-    """The known individuals in the classification's order, and those of a 大分類 written alike (their names, or a name and another's 別名)."""
-    counts, why = _added(here.managed, lambda records: ((i, (n, t)) for (i,), n, t in records.added_up(("memberId",)) if i))
-    known = individuals_of(here.taxa, here.kept_members)
+def written_alike(known: Iterable[Individual]) -> list[tuple[str, ...]]:
+    """The individuals of a 大分類 whose names are written alike (or a name and another's 別名): their IDs."""
     alike: dict[tuple[str, str], dict[str, str]] = {}
     for x in known:
         for name in x.names:
             alike.setdefault((large_class(x.kind), spellings_key(name)), {}).setdefault(x.id, name)
     groups = [tuple(ids) for ids in alike.values() if len(ids) > 1 and all(same_writing(next(iter(ids.values())), n) for n in ids.values())]
+    return list(dict.fromkeys(groups))
+
+
+def individuals(here: Here) -> dict[str, Any]:
+    """The known individuals in the classification's order, and those of a 大分類 written alike (their names, or a name and another's 別名)."""
+    counts, why = _added(here.managed, lambda records: ((i, (n, t)) for (i,), n, t in records.added_up(("memberId",)) if i))
+    known = individuals_of(here.taxa, here.kept_members)
     out = []
     for x in known:
         n, last = counts.get(x.id, NONE)
         out.append({"id": x.id, "name": x.name, "aliases": list(x.aliases), "kind": x.kind, "classId": x.class_id, "rows": n, "last": last or None})
-    return {"individuals": out, "alike": [list(ids) for ids in dict.fromkeys(groups)], "why": why}
+    return {"individuals": out, "alike": [list(ids) for ids in written_alike(known)], "why": why}
 
 
 def activities(here: Here) -> dict[str, Any]:
@@ -95,4 +100,4 @@ def activities(here: Here) -> dict[str, Any]:
     return {"activities": out, "why": why}
 
 
-__all__ = ["activities", "classes", "individuals", "people"]
+__all__ = ["activities", "classes", "individuals", "people", "written_alike"]
