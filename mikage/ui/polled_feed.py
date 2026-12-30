@@ -186,6 +186,14 @@ class PolledFeed(QWidget):
             wait = POLL_SECONDS * 1000 * (1 if self.watched() else UNWATCHED_FACTOR)
             self.timer.start(min(MAX_BACKOFF_MS, wait * 2 ** min(self._failures, 5)))
 
+    def fit_columns(self, long: int, widest: int) -> None:
+        """The columns as wide as their texts (the `long` one at most `widest`), the last to the table's edge."""
+        header = self.table.horizontalHeader()
+        header.setStretchLastSection(False)  # (else it keeps its text's width once shown)
+        self.table.resizeColumnsToContents()
+        self.table.setColumnWidth(long, min(self.table.columnWidth(long), widest))
+        header.setStretchLastSection(True)
+
     def count(self, unread: int) -> None:
         self.unread = unread
         self.unseen_changed.emit(unread)

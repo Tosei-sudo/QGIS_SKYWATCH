@@ -120,8 +120,7 @@ class KnowledgeFeed(PolledFeed):
                 if c == 1 and n["kind"] == "RETURNED":
                     item.setForeground(back)
                 self.table.setItem(r, c, item)
-        self.table.resizeColumnsToContents()
-        self.table.setColumnWidth(2, min(self.table.columnWidth(2), 260))
+        self.fit_columns(2, 260)
         self.go_button.setEnabled(bool(self.rows))
 
     def go(self, r: int) -> bool:
