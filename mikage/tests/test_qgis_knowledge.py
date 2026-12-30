@@ -7,6 +7,7 @@ import base64
 import json
 import threading
 from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,9 +16,9 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.core import QgsProject, QgsRasterLayer, QgsSettings  # noqa: E402
-from qgis.PyQt.QtCore import QUrl  # noqa: E402
-from qgis.PyQt.QtWidgets import QPushButton, QToolButton  # noqa: E402
+from qgis.core import QgsProject, QgsRasterLayer, QgsRectangle, QgsSettings  # noqa: E402
+from qgis.PyQt.QtCore import QRect, QSize, QUrl  # noqa: E402
+from qgis.PyQt.QtWidgets import QPushButton, QToolButton, QWidget  # noqa: E402
 
 from mikage.core.config import load_jsonc, parse_config  # noqa: E402
 from mikage.core.analysis_server import PlainRowFiles, _ask_directly  # noqa: E402
@@ -36,7 +37,8 @@ from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
 from mikage.ui.exercise_screens import MyResults  # noqa: E402
 from mikage.ui.knowledge_rules import RulesButton  # noqa: E402
-from mikage.ui.knowledge_window import KnowledgeWindow  # noqa: E402
+from mikage.ui import knowledge_window  # noqa: E402
+from mikage.ui.knowledge_window import KnowledgeWindow, place_across  # noqa: E402
 
 #: The plugin's own client (tests/conftest.py puts one without a network in its place).
 OWN_ESRI = PluginContext.esri
@@ -179,6 +181,56 @@ def test_the_form_says_how_many_articles_there_are_and_the_window_follows_it(sta
     # The form closed: what is read stays, nothing to choose.
     dock.close_form()
     assert window.isVisible() and decide_buttons(window) == [] and window.showing == "KN-SAMPLE02"
+
+
+def test_the_window_goes_beside_the_dock_and_off_the_thing_recorded():
+    screen, dock = (0, 1920), (1360, 1920)
+    assert place_across(600, screen, dock) == (748, 600)
+    # A dock at the left has it on its right.
+    assert place_across(600, screen, (0, 560)) == (572, 600)
+    # The thing: elsewhere, under it (the window at the map's other side), in the middle of a narrow map (narrower, at the dock).
+    assert place_across(600, screen, dock, (200, 380)) == (748, 600)
+    assert place_across(600, screen, dock, (900, 1080)) == (0, 600)
+    assert place_across(600, (0, 1600), (1040, 1600), (420, 600)) == (612, 416)
+    # No room for it anywhere: over the thing, rather than over the dock.
+    assert place_across(600, (0, 1366), (800, 1366), (300, 480)) == (188, 600)
+
+
+def test_the_window_opened_leaves_the_thing_recorded_to_see(start, monkeypatch):
+    p, dock = start()
+    screens = p.ports.knowledge()
+    dock.canvas.resize(400, 300)
+    dock.canvas.show()
+    open_new(dock, CONTAINER)
+    assert wait_for(lambda: said(dock)[1])
+    # Where the thing is on the screen; nowhere with the map elsewhere.
+    lon, lat = dock.form_part.pending[:2]
+    dock.canvas.setExtent(QgsRectangle(lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01))
+    around = dock.knowledge_part._thing_on_screen()
+    at = dock.canvas.mapToGlobal(dock.canvas.rect().center())
+    assert (around.center() - at).manhattanLength() <= 4 and around.size() == QSize(180, 180)
+    dock.canvas.setExtent(QgsRectangle(lon + 1, lat, lon + 1.02, lat + 0.02))
+    assert dock.knowledge_part._thing_on_screen() is None
+    monkeypatch.setattr(knowledge_window, "QApplication", SimpleNamespace(screens=lambda: [SimpleNamespace(availableGeometry=lambda: QRect(0, 0, 1920, 1080))]))
+    side = QWidget()
+    side.setGeometry(1360, 100, 560, 900)
+    side.show()
+
+    def opened(clear):
+        screens.open_class("見分け方", (CONTAINER,), beside=side, clear=clear)
+        w = screens.window
+        return w.x(), w.width()
+
+    # The first time beside the dock; then where the user put it, off the thing when that is under it, wide again with the room.
+    assert opened(QRect(200, 400, 180, 180)) == (748, 600)
+    screens.window.move(100, 100)
+    assert opened(QRect(1000, 400, 180, 180)) == (100, 600)
+    assert opened(QRect(550, 400, 180, 180)) == (748, 600)
+    assert opened(QRect(740, 400, 180, 180)) == (0, 600)
+    screens.window.move(500, 100)
+    assert opened(QRect(580, 400, 180, 180)) == (771, 577)
+    assert opened(QRect(900, 400, 180, 180)) == (0, 600)
+    side.close()
 
 
 def test_two_candidates_put_the_article_that_compares_them_on_top(start, world):

@@ -388,8 +388,8 @@ class KnowledgePort(Protocol):
     shelf: Any
 
     def open_class(self, title: str, kinds: Sequence[str], member: str = "", both: str = "", choice: Optional[tuple] = None, article: str = "",
-                   beside: Any = None) -> None:
-        """The articles for a class (or for several, one that compares them on top); `choice`: of the record form's."""
+                   beside: Any = None, clear: Any = None) -> None:
+        """The articles for a class (or for several, one that compares them on top); `choice`: of the record form's; `clear`: not to be covered."""
 
     def follow(self, title: str, kinds: Sequence[str], member: str, both: str, choice: tuple) -> None:
         """The record form has another class now: the window opened from it goes with it."""
