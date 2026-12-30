@@ -208,6 +208,7 @@ class ExerciseRun(QObject):
     def _begin(self) -> None:
         obs = self.obs
         self._ai(AI_WITHHELD)
+        obs.knowledge_part.withhold_knowledge(self.exercise.exam)
         self.db = self.db or open_local(self.records_path)
         self.store = ExerciseRecords(self.db)
         self.store.clear()
@@ -500,7 +501,8 @@ class ExerciseRun(QObject):
     def show_review(self, note: str = "") -> None:
         o = self.outcome
         has_next = self.next_of(self.exercise) is not None
-        self.review = ReviewWindow(o, self.seconds(), has_next, self.main, reference=self._reference, note=note)
+        self.review = ReviewWindow(o, self.seconds(), has_next, self.main, reference=self._reference, note=note,
+                                   knowledge=self.obs.knowledge_part.port())
         self.review.chosen.connect(self._row_chosen)
         self.review.again_pressed.connect(self.again)
         self.review.next_pressed.connect(lambda: self._leave("next" if has_next else "list"))
@@ -593,6 +595,7 @@ class ExerciseRun(QObject):
                 if self._points_before is not None:
                     obs.modes_part.set_points(self._points_before)
                 obs.use_store(None)
+                obs.knowledge_part.withhold_knowledge(False)
             except RuntimeError:  # (QGIS closing)
                 pass
         self._ai("")

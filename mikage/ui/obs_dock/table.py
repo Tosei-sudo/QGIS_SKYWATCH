@@ -74,7 +74,7 @@ class TablePart(Part):
         # The rest of what is done with the records chosen: 「その他 ▾」, also the list's right-click.
         self.chosen_more_button = MenuToolButton()
         self.chosen_more_button.setText(tr("その他"))
-        self.chosen_more_button.setToolTip(tr("選んだ記録の削除・対象物ごと削除・通報・イベント・参考情報・まとめ（一覧の右クリックでも同じ）"))
+        self.chosen_more_button.setToolTip(tr("選んだ記録の削除・対象物ごと削除・通報・イベント・参考情報・まとめ・実例に追加（一覧の右クリックでも同じ）"))
         self.chosen_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.chosen_menu = QMenu(self.chosen_more_button)
         self.chosen_menu.setToolTipsVisible(True)
@@ -108,7 +108,12 @@ class TablePart(Part):
         self.summary_button = self.chosen_menu.addAction(tr("要約…"))
         self.summary_button.setToolTip(tr("選んだ記録を数文にまとめて下書きを作成（この PC の生成 AI）"))
         self.summary_button.triggered.connect(lambda _on=False: self.summarize())
-        for action in (self.remove_chosen_button, self.alert_add_button, self.event_add_button, self.reference_button, self.summary_button):
+        # 実例としてナレッジに追加 (2026-12-30, ui/knowledge_example.py): one record's picture into an article.
+        self.example_add_button = self.chosen_menu.addAction(tr("実例としてナレッジに追加…"))
+        self.example_add_button.setToolTip(tr("選んだ記録（1 件）の画像を切り抜いて、見分け方などの記事の「実例」に追加"))
+        self.example_add_button.triggered.connect(lambda _on=False: dock.knowledge_part.add_example(self._one_chosen()))
+        for action in (self.remove_chosen_button, self.alert_add_button, self.event_add_button, self.reference_button, self.summary_button,
+                       self.example_add_button):
             action.setVisible(False)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(lambda at: self.chosen_context_menu(self.table.viewport().mapToGlobal(at)))
@@ -300,6 +305,7 @@ class TablePart(Part):
         refs = dock.context.config.reference_info
         self.reference_button.setVisible(bool(rows) and refs is not None and refs.links is not None and bool(self.selected_records()))
         self.summary_button.setVisible(bool(rows) and dock.context.text_assist.has("summary") and bool(self.selected_records()))
+        self.example_add_button.setVisible(bool(rows) and dock.knowledge_part.can_add_example(self._one_chosen()))
         self._render_chosen_more()
         # Several things of the images before and after chosen: 「選択を継続」「選択を消失」 (one row: 「すべて」).
         dock.view_part.render_carry_buttons()
@@ -315,6 +321,11 @@ class TablePart(Part):
             timer.timeout.connect(self._draw_chosen)
         timer.start()
 
+    def _one_chosen(self) -> Optional[Observation]:
+        """The record chosen in the list, None for none or several."""
+        records = self.selected_records()
+        return records[0] if len(records) == 1 else None
+
     def _draw_chosen(self) -> None:
         """The map drawn again when what is chosen in the list is not what it shows."""
         overlay_part = self.dock.overlay_part
@@ -328,7 +339,7 @@ class TablePart(Part):
 
     def _chosen_actions(self) -> list:
         return [self.remove_chosen_button, self.remove_things_button, self.alert_add_button, self.event_add_button, self.reference_button,
-                self.summary_button]
+                self.summary_button, self.example_add_button]
 
     def chosen_context_menu(self, at) -> None:
         """The list's right-click: what 「その他 ▾」 offers (and 「一括編集…」 with several chosen), where it was clicked."""

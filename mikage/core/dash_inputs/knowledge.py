@@ -7,10 +7,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
-from .. import classification
 from ..esri import EsriError
-from ..knowledge.api import KnowledgeDesk, KnowledgeError
-from ..named_areas import areas_at, settings_for
+from ..knowledge.api import KnowledgeDesk, KnowledgeError, of_record, place_of, span_of
 from ..obs.api import RecordQuery, kind_of, path_of
 from .common import Ask, InputError, field_of, image_of, number, sensor_kind_of, text
 
@@ -18,8 +16,8 @@ LABEL = "ナレッジ"
 DAY = 86_400_000
 #: The records offered to take a picture from, how far back they are looked for (days, until there are enough), and the most kept.
 SPANS_DAYS, ENOUGH, RECORDS = (30, 120, 365, 3650), 40, 120
-#: A picture cut from an image (px a side), and how wide it shows of a thing of a known length (times it) or of none (m).
-CHIP_PX, AROUND, CHIP_M = 480, 2.2, 250
+#: A picture cut from an image (px a side).
+CHIP_PX = 480
 
 
 def desk_of(ask: Ask) -> KnowledgeDesk:
@@ -75,12 +73,8 @@ def records(ask: Ask, _desk: KnowledgeDesk, value: Mapping[str, Any]) -> dict[st
             break
     found.sort(key=lambda o: -(o.image_time or o.created_at or 0))
     return {"records": [{"id": o.id, "name": o.object_name, "kind": o.kind, "image": o.image_id, "imageName": o.image_name, "time": o.image_time,
-                         "satellite": o.satellite, "confidence": o.confidence, "lon": o.lon, "lat": o.lat, "span": _span(o), "file": o.image_file,
+                         "satellite": o.satellite, "confidence": o.confidence, "lon": o.lon, "lat": o.lat, "span": span_of(o.length), "file": o.image_file,
                          "px": o.pixel_x, "py": o.pixel_y, "level": o.level} for o in found[:RECORDS]], "cut": len(found) > RECORDS}
-
-
-def _span(o: Any) -> int:
-    return round(min(max((o.length or 0) * AROUND, 60), 3000)) if o.length else CHIP_M
 
 
 def _of_record(ask: Ask, value: Mapping[str, Any]) -> dict[str, Any]:
@@ -95,29 +89,20 @@ def _of_record(ask: Ask, value: Mapping[str, Any]) -> dict[str, Any]:
     if views is None:
         raise InputError("画像の切り抜きは使用不可（写真を貼り付けて追加）")
     image = image_of(ask, {"id": found.image_id, "name": found.image_name, "time": found.image_time, "sensor": found.satellite})
-    query = {"image": found.image_id, "name": found.image_name, "lon": found.lon, "lat": found.lat, "span": number(value.get("span")) or _span(found),
+    query = {"image": found.image_id, "name": found.image_name, "lon": found.lon, "lat": found.lat, "span": number(value.get("span")) or span_of(found.length),
              "size": CHIP_PX, "file": found.image_file, "px": found.pixel_x, "py": found.pixel_y}
     status, answer = views.handle("GET", "/obs_flow/chip", {k: [str(v)] for k, v in query.items() if v not in (None, "")}, None)
     if status != 200:
         raise InputError(f"画像の切り抜きに失敗: {field_of(field_of(answer, 'error'), 'message') or status}")
-    return {"bytes": answer.data, "name": f"{found.object_name or '記録'}.png", "obs": found.id, "image": found.image_id, "imageTime": image.time or found.image_time,
-            "satellite": found.satellite or image.satellite, "sensorType": _sensor_type(ask, found.satellite or image.satellite), "place": _place(ask, found.lon, found.lat),
-            "kind": found.kind, "level": classification.highest_value([found.level, image.level])}
+    satellite = found.satellite or image.satellite
+    return {"bytes": answer.data, **of_record(found, {"imageTime": image.time, "satellite": image.satellite, "sensorType": _sensor_type(ask, satellite),
+                                                      "place": place_of(ask.client(), ask.config(), found.lon, found.lat), "level": image.level})}
 
 
 def _sensor_type(ask: Ask, satellite: str) -> str:
     """光学・SAR… ('' not known, or it cannot be asked now)."""
     try:
         return sensor_kind_of(ask, satellite) if satellite else ""
-    except EsriError:
-        return ""
-
-
-def _place(ask: Ask, lon: float, lat: float) -> str:
-    """The smallest named area a record is in ('' none, or it cannot be asked now)."""
-    settings = settings_for(ask.config())
-    try:
-        return next((a.name for a in areas_at(ask.client(), settings, lon, lat) if a.name), "") if settings is not None else ""
     except EsriError:
         return ""
 

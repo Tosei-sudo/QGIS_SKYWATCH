@@ -17,7 +17,8 @@ from mikage.core.config import load_jsonc, parse_config
 from mikage.core.dash_inputs import Inputs
 from mikage.core.dash_inputs.plain import PlainInputEnv
 from mikage.core.dash_views.common import Picture
-from mikage.core.knowledge.api import KnowledgeDesk, KnowledgeError
+from mikage.core.knowledge.api import citation, cited, Classes, KnowledgeDesk, KnowledgeError, rules, span_of
+from mikage.core.obs.api import Taxon
 from mikage.core.obs.taxonomy import default_class_id
 from mikage.core.training import sample
 from mikage.core.training import server as mock_esri
@@ -248,6 +249,60 @@ def test_a_picture_is_kept_with_the_article_and_raises_its_level(world):
 
 
 # ---- the page's addresses -----------------------------------------------------------------------------
+
+
+# ---- QGIS's side -------------------------------------------------------------------------------------
+
+
+def test_an_article_is_read_with_its_pictures_until_it_is_not_there(world):
+    desk = world.desk()
+    assert desk.read({"id": "KN-SAMPLE01"})["article"]["body"].startswith("## 見る所") and desk.read({"id": "KN-SAMPLE01"})["figures"] == []
+    # One published after the articles were read is found; a draft is not told of.
+    world.write("suzuki", id="KN-NEWNEW01")
+    assert desk.read({"id": "KN-NEWNEW01"})["article"]["title"] == "題名"
+    world.desk("suzuki").draft({"id": "KN-DRAFT001", "kind": "IDENTIFY", "title": "書きかけ", "body": "", "links": [], "base": 0})
+    for missing in ("KN-DRAFT001", "KN-NOTHERE1", ""):
+        with pytest.raises(KnowledgeError, match="記事なし"):
+            desk.read({"id": missing})
+
+
+def test_a_rule_takes_an_example_from_a_manager_only(world):
+    index = {a["id"]: a for a in world.desk().index()}
+    rule = next(a for a in index.values() if a["kind"] == "CLASS_RULE")
+    assert world.desk().takes_example(index["KN-SAMPLE01"]) and not world.desk().takes_example(rule) and world.desk(manager=True).takes_example(rule)
+    assert not world.desk(manager=True).takes_example({**rule, "archived": True})
+
+
+def test_the_rules_for_a_class_then_those_about_none(world):
+    world.write("boss", True, id="KN-RULEALL1", kind="CLASS_RULE", title="どの分類にも", links=[])
+    world.write("boss", True, id="KN-RULECAR1", kind="CLASS_RULE", title="車両の決まり", links=[link(["車両"])])
+    index, classes = world.desk().index(), world.desk().classes()
+    titles = {a["id"]: a["title"] for a in index}
+    told = lambda kind: [(titles[r["article"]], r["why"]) for r in rules(index, classes, kind)]  # noqa: E731
+    assert told(" > ".join(CONTAINER)) == [("分類を足すときの決まり", "ABOVE"), ("どの分類にも", "")]
+    assert told("車両") == [("車両の決まり", "CLASS"), ("どの分類にも", "")]
+    # No class chosen: every one, those about none first.
+    assert [t for t, _why in told("")][0] == "どの分類にも" and len(told("")) == 3
+
+
+def test_the_sizes_of_what_is_compared_side_by_side():
+    paths = (["船舶", "甲"], ["船舶", "乙"], ["船舶", "丙"])
+    specs = ({"全長": "200", "総トン数": "3000"}, {"全長": "120", "幅": "20"}, {})
+    classes = Classes([Taxon(p, specs=s, id=default_class_id(p)) for p, s in zip(paths, specs)], [])
+    links = [classes.link(link(p)) for p in paths]
+    assert classes.compared(links) == {"names": ["甲", "乙"], "rows": [("全長", ["200", "120"])]}
+    assert classes.compared(links[:1]) == {"names": ["甲"], "rows": [("全長", ["200"]), ("総トン数", ["3000"])]}
+    assert classes.compared(links[2:]) == {"names": [], "rows": []}
+
+
+def test_an_article_named_in_a_word_is_found_again():
+    said = f"向きが逆。{citation('SAR の要領', 'KN-7Q3KD9XM')} と {citation('コンテナ船', 'KN-SAMPLE01')}、もう一度 KN-7Q3KD9XM"
+    assert said.startswith("向きが逆。SAR の要領（KN-7Q3KD9XM）") and cited(said) == ["KN-7Q3KD9XM", "KN-SAMPLE01"]
+    assert cited("") == [] and cited("XKN-7Q3KD9XM KN-ab") == []
+
+
+def test_how_wide_a_records_picture_is():
+    assert [span_of(x) for x in (None, 0, 10, 200, 5000)] == [250, 250, 60, 440, 3000]
 
 
 class Views:

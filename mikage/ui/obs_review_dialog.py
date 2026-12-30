@@ -12,6 +12,9 @@ the review queue of the store recorded on, in a window of its own
   is then kept as reviewed by oneself). 「確認済み」 or 「差し戻し」 (why,
   required) with a word on each record (指摘); 「確認をやめる」 puts it
   back in the queue. Those reviewed see what was sent back to them.
+- 「記事を引用」 (tsudo 2026-12-30, docs/features/knowledge.md): an article of
+  ナレッジ in the 指摘 of the record chosen, else in the reason; those cited
+  are links under the records, also for whom it was sent back to.
 
 Taking and deciding is for those who record (`reviews.decide` = 観測記録;
 tsudo 2026-12-05: no separate reviewer role), everyone when no role is ticked.
@@ -30,6 +33,7 @@ from ..core import time_display
 from ..core.obs.api import reviews as rv
 from .docks import plain_label
 from .fit import fit_text
+from .knowledge_cite import CiteButton, CitedLine
 
 #: The lists offered.
 OPEN, RETURNED, DONE, ALL = "open", "returned", "done", "all"
@@ -51,6 +55,8 @@ class ReviewDialog(QDialog):
         self.chosen = None
         #: The chosen review's records, in the order of the lower list.
         self.rows: list = []
+        #: ナレッジ's articles followed (qgis_io/knowledge_shelf.KnowledgeShelf).
+        self._shelf: Any = None
         #: Asked before taking one's own work (tests answer it).
         self.ask_self: Callable[[Any], bool] = self._ask_self
         layout = QVBoxLayout(self)
@@ -89,10 +95,19 @@ class ReviewDialog(QDialog):
         self.records.horizontalHeader().setSectionResizeMode(FINDING_COLUMN, QHeaderView.ResizeMode.Stretch)
         self.records.setToolTip(self.tr("クリックでその記録を地図で表示。「指摘」の欄に記録ごとの指摘を書き込み可能（確認中のとき）"))
         self.records.cellClicked.connect(self._record_clicked)
+        self.records.itemChanged.connect(lambda _item: self._render_cited())
         layout.addWidget(self.records, 2)
+        self.cited_line = CitedLine(self.dock.knowledge_part.port, self)
+        layout.addWidget(self.cited_line)
+        line = QHBoxLayout()
         self.note_input = QLineEdit()
         self.note_input.setPlaceholderText(self.tr("差し戻しの理由・確認のメモ"))
-        layout.addWidget(self.note_input)
+        self.note_input.textChanged.connect(lambda _text: self._render_cited())
+        line.addWidget(self.note_input, 1)
+        self.cite_button = CiteButton(self.dock.knowledge_part.port, self._cited_kinds, self.cite)
+        self.cite_button.setToolTip(self.tr("ナレッジの記事を、選択した記録の「指摘」に引用（記録の選択がなければ、理由の欄に）"))
+        line.addWidget(self.cite_button)
+        layout.addLayout(line)
         buttons = QHBoxLayout()
         self.take_button = QPushButton(self.tr("確認する"))
         self.take_button.setToolTip(self.tr("この確認を取る（確認中）。ほかの人は取れなくなる"))
@@ -123,6 +138,7 @@ class ReviewDialog(QDialog):
         self.show()
         self.raise_()
         self.activateWindow()
+        self._want_articles()
         self.reload()
 
     def _book(self):
@@ -195,6 +211,8 @@ class ReviewDialog(QDialog):
     def _show_records(self, records: list) -> None:
         r = self.chosen
         self.rows = records
+        # (The articles cited are looked for once, below, not with each cell put in.)
+        self.records.blockSignals(True)
         self.records.setRowCount(0)
         for o in records:
             i = self.records.rowCount()
@@ -206,7 +224,9 @@ class ReviewDialog(QDialog):
                 if c != FINDING_COLUMN:
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.records.setItem(i, c, item)
+        self.records.blockSignals(False)
         self.detail.setText(self._detail(r))
+        self._render_cited()
 
     def _detail(self, r) -> str:
         if r is None:
@@ -224,6 +244,40 @@ class ReviewDialog(QDialog):
             lines.append(self.tr("注意: 確認される本人による確認"))
         return "\n".join(lines)
 
+    # ---- the articles of ナレッジ cited ---------------------------------------------------------------
+
+    def _want_articles(self) -> None:
+        port = self.dock.knowledge_part.port()
+        if port is not None and self._shelf is not port.shelf:
+            self._shelf = port.shelf
+            port.shelf.changed.connect(self._render_cited)
+        if port is not None:
+            port.shelf.want()
+        self.cite_button.setVisible(port is not None)
+
+    def _record_row(self) -> int:
+        """The record chosen in the lower list (-1: none)."""
+        rows = self.records.selectionModel().selectedRows()
+        return rows[0].row() if rows and rows[0].row() < len(self.rows) else -1
+
+    def _cited_kinds(self) -> list:
+        """The classes of the record chosen (the one it was read as too), else of all the review's."""
+        row = self._record_row()
+        return list(dict.fromkeys(k for o in (self.rows[row:row + 1] if row >= 0 else self.rows) for k in (o.kind, o.read_kind) if k))
+
+    def cite(self, text: str) -> None:
+        """An article cited: in the 指摘 of the record chosen, else in the reason."""
+        item = self.records.item(self._record_row(), FINDING_COLUMN)
+        if item is not None:
+            item.setText(" ".join(t for t in (item.text().strip(), text) if t))
+        else:
+            self.note_input.setText(" ".join(t for t in (self.note_input.text().strip(), text) if t))
+
+    def _render_cited(self) -> None:
+        """「記事: …」: those cited in the review's words and in what is being written."""
+        r = self.chosen
+        self.cited_line.show_cited([*((r.note or "", r.check_notes or "") if r is not None else ()), self.note_input.text(), *self.findings().values()])
+
     # ---- the buttons -----------------------------------------------------------------------------
 
     def _mine(self, name: str) -> bool:
@@ -238,6 +292,7 @@ class ReviewDialog(QDialog):
         self.take_button.setEnabled(r is not None and decide and r.state == rv.WAITING)
         for b in (self.done_button, self.return_button, self.release_button):
             b.setEnabled(holding)
+        self.cite_button.setEnabled(holding)
         self.open_button.setEnabled(r is not None and bool(r.image_id))
         self.records.setEditTriggers(QAbstractItemView.EditTrigger.AllEditTriggers if holding
                                      else QAbstractItemView.EditTrigger.NoEditTriggers)

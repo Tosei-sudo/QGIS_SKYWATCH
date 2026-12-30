@@ -153,6 +153,12 @@ def test_misses_wrong_kinds_and_records_of_nothing_are_reviewed(practising):
     assert [s.style for s in run.marks.spots] == ["right", "wrong", "right", "missed", "extra"]
     # The first row not right chosen: its explanation shown.
     assert "解説（2." in review.explanation.text()
+    # The article that tells the two apart under it (ナレッジ, 2026-12-30), once the articles are read; opened beside.
+    assert wait_for(lambda: "見分け方: <a" in review.explanation.text()) and "コンテナ船と貨物船の見分け方" in review.explanation.text()
+    review.explanation.linkActivated.emit("knowledge:KN-SAMPLE01")
+    window = p.ports.knowledge().window
+    assert window.isVisible() and window.showing == "KN-SAMPLE01"
+    window.close()
     review.missed_pressed.emit()
     assert run.marks.chosen == 3
     kept = read_results(training_io.active().files.exercise_results)[0]
@@ -180,6 +186,8 @@ def test_the_exam_has_no_hint_one_try_and_its_time(practising, monkeypatch):
     run = training.run_exercise(exam, found)
     assert wait_for(lambda: run.bar is not None, 15000) and wait_for(lambda: p.api.observation_dock.active, 10000)
     assert not run.bar.hint.isVisible() and "残り" in run.bar.time.text()
+    # Nor the articles of ナレッジ while it lasts.
+    assert p.api.observation_dock.knowledge_part.withheld
     answer(p, run, exam.answers[0])
     # The time up: submitted by itself.
     assert wait_for(lambda: run.outcome is not None, 8000)
@@ -187,6 +195,7 @@ def test_the_exam_has_no_hint_one_try_and_its_time(practising, monkeypatch):
     kept = read_results(training_io.active().files.exercise_results)
     assert kept[-1]["mode"] == "試験" and kept[-1]["found"] == 1
     run.review.close()
+    assert not p.api.observation_dock.knowledge_part.withheld
     # Taken: not started again from the list.
     dialogs = []
 

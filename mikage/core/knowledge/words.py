@@ -1,6 +1,7 @@
 """ナレッジ's words: the four 種類 of an article and what each begins with (ひな形), and the states of its versions."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 #: KNOWLEDGE_KIND.
@@ -86,4 +87,18 @@ KINDS = {k.code: k for k in (
 """),
 )}
 
-__all__ = ["CLASS_RULE", "DRAFT", "IDENTIFY", "KINDS", "Kind", "METHOD", "OPEN", "PUBLISHED", "RETURNED", "REVIEW_MONTHS", "WAITING", "WORK_RULE"]
+#: An article named in another text (a 指摘, a 備考): 「題名（KN-7Q3KD9XM）」.
+_CITED = re.compile(r"(?<![0-9A-Za-z-])KN-[0-9A-Z]{4,60}(?![0-9A-Za-z-])")
+
+
+def citation(title: str, article: str) -> str:
+    return f"{title}（{article}）"
+
+
+def cited(text: str) -> list[str]:
+    """The IDs of the articles a text cites, each once."""
+    return list(dict.fromkeys(_CITED.findall(text or "")))
+
+
+__all__ = ["CLASS_RULE", "DRAFT", "IDENTIFY", "KINDS", "Kind", "METHOD", "OPEN", "PUBLISHED", "RETURNED", "REVIEW_MONTHS", "WAITING", "WORK_RULE",
+           "citation", "cited"]

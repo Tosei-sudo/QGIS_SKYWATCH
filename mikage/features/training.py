@@ -917,11 +917,16 @@ class Training(Feature):
         elif self.settings.exercises is None:
             source += tr("。組織の問題は管理者が登録")
         dialog = ExerciseList(found, self.all_results(), [*(keeper.codes if keeper is not None else []), EXERCISE_ROLE],
-                              source, lambda: MyResults(self.all_results(), self.window()).exec(), self.window())
+                              source, lambda: MyResults(self.all_results(), self.window(), self._articles()).exec(), self.window())
         if dialog.exec() != ExerciseList.DialogCode.Accepted or dialog.choice is None:
             return False
         chosen = next((e for e in found if e.key == dialog.choice), None)
         return chosen is not None and self.run_exercise(chosen, found) is not None
+
+    def _articles(self):
+        """ナレッジ's port while the practice's settings file has its tables, else None."""
+        port = self.ports.knowledge()
+        return port if port is not None and port.usable else None
 
     def run_exercise(self, exercise, among: Optional[list] = None, trial: bool = False) -> Optional[ExerciseRun]:
         """
