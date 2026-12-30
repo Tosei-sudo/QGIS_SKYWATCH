@@ -20,12 +20,12 @@ the dashboards read, kept to the class's path now (a rename rewrites it).
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
-from typing import Iterable, Optional, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any, Iterable, Optional, Sequence
 
 from .activities import activity_names
-from .candidates import candidates_json, candidates_of, resolved, with_ids
-from .former_names import NO_NAMES, FormerNames
+from .candidates import KindCandidate, candidates_json, candidates_of, resolved, with_ids
+from .former_names import NO_NAMES, FormerNames, MemberPair
 from .parts import PlanOf
 from .taxonomy import SpecField, Taxon, default_member_id, kind_of, member_names, path_of, same_name, within
 
@@ -160,13 +160,18 @@ class MemberIds:
     individuals' ids, as read), only those: one named in MEMBERS alone has
     an id made when read, another at each read until the classification is
     saved. Without (a classification on this computer), one kept without an
-    id has the one its class and name make (default_member_id).
+    id has the one its class and name make (default_member_id). `former`:
+    those merged into others since (個体の統合) are the ones kept.
     """
 
     def __init__(self, taxa: Iterable[Taxon], fields: Optional[Sequence[SpecField]] = None,
-                 kept: Optional[Iterable[str]] = None):
+                 kept: Optional[Iterable[str]] = None, former: FormerNames = NO_NAMES):
+        taxa = list(taxa)
         self.by_name: dict[str, list[_Hit]] = {}
-        self.ids: set[str] = set()
+        #: Each one's name and class.
+        self.ids: dict[str, tuple[str, str]] = {}
+        self.former = former
+        self._kinds = {kind_of(t.path) for t in taxa} if former.members else set()
         kept = set(kept) if kept is not None else None
         for t in taxa:
             for name in t.members or []:
@@ -174,10 +179,60 @@ class MemberIds:
                 member_id = m.id or (default_member_id(t.path, name) if kept is None else "")
                 if not member_id or (kept is not None and member_id not in kept):
                     continue
-                self.ids.add(member_id)
+                self.ids[member_id] = (name, kind_of(t.path))
                 self.by_name.setdefault(same_name(name), []).append(_Hit(tuple(t.path), member_id, True))
                 for other in member_names(t, name, list(fields) if fields is not None else None):
                     self.by_name.setdefault(same_name(other), []).append(_Hit(tuple(t.path), member_id, False))
+        #: The merged ones by what they were called.
+        self._merged: dict[str, list[MemberPair]] = {}
+        for pair in former.members:
+            if self.now(pair.before) in self.ids:
+                for key in {same_name(n) for n in pair.names}:
+                    self._merged.setdefault(key, []).append(pair)
+
+    def now(self, member_id: str) -> str:
+        """A 個体 ID as the individual's is now: the one it was merged into, else as it is."""
+        found = member_id if member_id in self.ids else self.former.member_now(member_id)
+        return found if found in self.ids else member_id
+
+    def _pair(self, mark: Any) -> Optional[MemberPair]:
+        """The merged individual a record says it is of: by its 個体 ID, else by its name (one the kept one still goes by, no other's own)."""
+        who = self.now(mark.member_id)
+        if who != mark.member_id:
+            return next(p for p in self.former.members if p.before == mark.member_id)
+        key = same_name(mark.object_name)
+        found = [p for p in self._merged.get(key, ()) if not who or self.now(p.before) == who]
+        if found and not who:
+            top = path_of(mark.kind)[:1]
+            hits = [h for h in self.by_name.get(key, ()) if not top or list(h.path[:1]) == top]
+            called = set() if any(h.own for h in hits) else {h.member_id for h in hits}
+            found = [p for p in found if self.now(p.before) in called]
+        return found[0] if len({self.now(p.before) for p in found}) == 1 else None
+
+    def candidate(self, c: KindCandidate) -> KindCandidate:
+        """One of 候補の種別, settled as a record is."""
+        now = self.settled(ClassMark("", c.kind, c.class_id, c.member, c.member_id)) if c.member else {}
+        # (Its 分類 ID of another class now: given when it is saved.)
+        return replace(c, kind=now.get("kind", c.kind), member=now.get("object_name", c.member), member_id=now.get("member_id", c.member_id),
+                       class_id="" if "kind" in now else c.class_id) if now else c
+
+    def settled(self, mark: Any) -> dict[str, str]:
+        """
+        What a record (or ClassMark) of an individual merged into another since, or of its 対象物, is now: the kept one's 個体 ID, name, class
+        and 対象物, as the merge made the others (member_merge.MemberShift). {}: as it is.
+        """
+        if not self.former.members:
+            return {}
+        out = {"object_id": self.former.thing_now(mark.object_id)}
+        pair = self._pair(mark)
+        if pair is not None:
+            out["member_id"] = self.now(pair.before)
+            name, kind = self.ids[out["member_id"]]
+            if same_name(mark.object_name) in {same_name(n) for n in pair.names}:
+                out["object_name"] = name
+            if path_of(mark.kind) and within(self.former.kind_now(pair.kind, self._kinds), path_of(mark.kind)):
+                out["kind"] = kind
+        return {k: v for k, v in out.items() if v != getattr(mark, k)}
 
     def find(self, name: str, kind: str, current: str = "", keep: bool = True) -> str:
         """
@@ -188,6 +243,7 @@ class MemberIds:
         and, with `keep` (the name not changed), when the name finds none
         (the individual renamed since: the id holds it). '' when none.
         """
+        current = self.now(current)
         hits = self.by_name.get(same_name(name), []) if (name or "").strip() else []
         if current and any(h.member_id == current for h in hits):
             return current
@@ -236,6 +292,8 @@ class ClassSync:
     renamed: int = 0
     #: Records given (or changed) a 個体 ID.
     members: int = 0
+    #: Records of an individual merged into another since, given its name or 対象物.
+    things: int = 0
     #: Records whose 候補の種別 were given ids or their classes' paths now.
     candidates: int = 0
     #: Kinds that are no class (typed freely, a class removed by hand), with how many records: left as they are.
@@ -249,6 +307,8 @@ class ClassSync:
 
     def summary(self) -> str:
         parts = [f"分類 ID を入れる {self.filled} 件", f"種別を今の名前にする {self.renamed} 件", f"個体 ID を入れる {self.members} 件"]
+        if self.things:
+            parts.append(f"統合した個体の名前と対象物をそろえる {self.things} 件")
         if self.candidates:
             parts.append(f"候補の種別をそろえる {self.candidates} 件")
         text = "・".join(parts)
@@ -257,45 +317,62 @@ class ClassSync:
         return text
 
 
+def _changed(mark: ClassMark, fix: dict[str, str]) -> dict[str, str]:
+    return {k: v for k, v in fix.items() if v != getattr(mark, k)}
+
+
+def class_fix(mark: ClassMark, index: ClassIndex) -> dict[str, str]:
+    """What a record changes to, of its class: its kind (an old path made the class's now; 判読の種別 with it when it was the same), its 分類 ID."""
+    if not (mark.kind or "").strip():
+        return _changed(mark, {"class_id": ""})
+    now = plain_kind(index.kind(mark.kind, mark.class_id))
+    if now not in index.by_kind:
+        return {}
+    out = {"kind": now, "class_id": index.by_kind[now]}
+    if mark.read_kind and plain_kind(mark.read_kind) == plain_kind(mark.kind):
+        out["read_kind"] = now
+    return _changed(mark, out)
+
+
+def member_fix(mark: ClassMark, index: ClassIndex, members: MemberIds) -> dict[str, str]:
+    """
+    Of its individual: the 個体 ID its name says, and all the kept one's (name, class, 対象物) where it is of one merged into another since.
+    Never taken off here: an individual removed (or renamed past its names) is still the one recorded.
+    """
+    kind = index.kind(mark.kind, mark.class_id)
+    out = members.settled(replace(mark, kind=kind))
+    if "kind" in out:
+        out |= {"class_id": index.class_id(out["kind"]), "read_kind": index.kind(mark.read_kind, "") or kind}
+    found = members.find(out.get("object_name", mark.object_name), out.get("kind", kind), mark.member_id)
+    return _changed(mark, {**out, **({"member_id": found} if found else {})})
+
+
+def candidates_fix(mark: ClassMark, index: ClassIndex, members: Optional[MemberIds] = None) -> dict[str, str]:
+    """候補の種別: each its class's path now (by its id) and its ids."""
+    if not mark.candidates:
+        return {}
+    was = candidates_of(mark.candidates)
+    now = tuple(replace(c, kind=plain_kind(c.kind)) for c in settled_candidates(was, index, members))
+    now = with_ids(now, index.class_id, lambda c: members.find(c.member, c.kind, c.member_id) if members is not None else "")
+    return {"candidates": candidates_json(now)} if now != was else {}
+
+
+def settled_candidates(candidates: Sequence[KindCandidate], index: ClassIndex, members: Optional[MemberIds] = None) -> tuple[KindCandidate, ...]:
+    """候補の種別 as they are read: their classes' paths now, the individuals merged into others since the kept ones."""
+    now = resolved(candidates, index.kind)
+    return tuple(members.candidate(c) for c in now) if members is not None and members.former.members else now
+
+
 def fix_of(mark: ClassMark, index: ClassIndex, members: Optional[MemberIds] = None) -> dict[str, str]:
     """What a record changes to: its kind (an old path made the class's now), its ids."""
-    out: dict[str, str] = {}
-    kind = mark.kind or ""
-    if not kind.strip():
-        if mark.class_id:
-            out["class_id"] = ""
-    else:
-        plain = plain_kind(kind)
-        want = index.by_kind.get(plain)
-        if want is None:
-            now = index.kind(kind, mark.class_id)
-            want, plain = (index.by_kind[now], now) if now in index.by_kind else (None, plain)
-        if want is not None:
-            if plain != kind:
-                out["kind"] = plain
-            if mark.class_id != want:
-                out["class_id"] = want
-    if members is not None:
-        # Never taken off here: an individual removed (or renamed past its names) is still the one recorded.
-        found = members.find(mark.object_name, out.get("kind", kind), mark.member_id)
-        if found and found != mark.member_id:
-            out["member_id"] = found
-    if mark.candidates:
-        # 候補の種別: each its class's path now (by its id) and its ids.
-        was = candidates_of(mark.candidates)
-        now = resolved(was, index.kind)
-        now = tuple(c.__class__(plain_kind(c.kind), c.class_id, c.member, c.member_id) for c in now)
-        now = with_ids(now, index.class_id, lambda c: members.find(c.member, c.kind, c.member_id) if members is not None else "")
-        if now != was:
-            out["candidates"] = candidates_json(now)
-    return out
+    return {**class_fix(mark, index), **(member_fix(mark, index, members) if members is not None else {}), **candidates_fix(mark, index, members)}
 
 
 def plan_sync(records: Iterable[ClassMark], taxa: Sequence[Taxon], fields: Optional[Sequence[SpecField]] = None,
               kept_members: Optional[Iterable[str]] = None, former: FormerNames = NO_NAMES) -> ClassSync:
     """What 「記録の種別をそろえる」 changes (see the module; `kept_members` as MemberIds' `kept`)."""
     index = ClassIndex(taxa, former)
-    members = MemberIds(taxa, fields, kept_members)
+    members = MemberIds(taxa, fields, kept_members, former)
     out = ClassSync()
     for m in records:
         out.looked += 1
@@ -304,14 +381,13 @@ def plan_sync(records: Iterable[ClassMark], taxa: Sequence[Taxon], fields: Optio
             out.unknown[m.kind] += 1
         if not fix:
             continue
-        if "kind" in fix and m.read_kind and plain_kind(m.read_kind) == plain_kind(m.kind):
-            fix = {**fix, "read_kind": fix["kind"]}
         out.records[m.id] = fix
         out.filled += 1 if fix.get("class_id") and not m.class_id else 0
         out.renamed += 1 if "kind" in fix else 0
         out.members += 1 if fix.get("member_id") else 0
+        out.things += 1 if "object_id" in fix or "object_name" in fix else 0
         out.candidates += 1 if "candidates" in fix else 0
     return out
 
 
-__all__ = ["ClassMark", "ClassIndex", "MemberIds", "ClassSync", "fix_of", "plan_sync", "plain_kind"]
+__all__ = ["ClassMark", "ClassIndex", "MemberIds", "ClassSync", "class_fix", "candidates_fix", "fix_of", "member_fix", "plan_sync", "plain_kind"]

@@ -250,6 +250,34 @@ def test_a_former_name_is_written_as_the_class_it_became(world, page):
     assert not any(c["lines"] for k, c in page.look().items() if k.startswith("apart:"))
 
 
+def test_what_came_as_a_merged_individual_is_written_as_the_kept_one(world, page):
+    ship, cargo = world.ids["船舶 > 貨物船"], world.ids[kind_of(CARGO)]
+    world.store.save([record("k1", ["船舶", "貨物船"], ship, object_name="第一丸", member_id="member-ship", object_id="first"),
+                      record("k2", CARGO, cargo, object_name="第二丸", member_id="member-2", object_id="second", image_id="IMG-2")])
+    ask = {"kind": "MEMBER_MERGE", "sources": ["member-2"], "target": "member-ship"}
+    for asked in (ask, {"kind": "ACTIVITY_MERGE", "sources": ["入航"], "target": "入港", "root": ""}):
+        world.post("merge", **asked, expect=world.post("preview", **asked)["preview"]["expect"])
+        assert world.wait() == ""
+    world.store.save([record("k3", CARGO, cargo, object_name="第二丸", member_id="member-2", object_id="second", image_id="IMG-3", activity="入航", read_kind="船舶 > 貨物")])
+    world.add("orgs", LINK_ID="OL-8", ORG_ID="ORG-1", ITEM_TYPE="member", ITEM_ID="member-2", ITEM_LABEL="第二丸")
+    world.add("orgs", LINK_ID="OL-9", ORG_ID="ORG-1", ITEM_TYPE="thing", ITEM_ID="second", ITEM_LABEL="第二丸")
+    checks = page.look()
+    assert said(checks[f"apart:{RECORDS}:member"]) == [("第二丸 → 第一丸（船舶 > 貨物、統合した個体）", "第二丸", 1)]
+    assert said(checks[f"apart:{RECORDS}:activity"]) == [("入航 → 入港", "第二丸", 1)]
+    assert "member-2" not in [r["what"] for r in checks[f"gone:{RECORDS}:memberId"]["found"]]
+    links = {k: said(c) for k, c in checks.items() if k.startswith("apart:organizationLinks:") and c["lines"]}
+    assert sorted(x[0] for lines in links.values() for x in lines) == ["第二丸 → 第一丸"] * 2
+    before = page.everything()
+    changes = [page.fix(key, "align") for key in (f"apart:{RECORDS}:member", f"apart:{RECORDS}:activity", *links)]
+    now = next(o for o in world.store.load() if o.id == "k3")
+    assert (now.kind, now.class_id, now.read_kind, now.object_id, now.object_name, now.member_id, now.activity, now.updated_at) == (
+        "船舶 > 貨物船", ship, "船舶 > 貨物", "first", "第一丸", "member-ship", "入港", 1)
+    assert {(r["ITEM_ID"], r["ITEM_LABEL"]) for r in world.rows("orgs") if r["LINK_ID"] in ("OL-8", "OL-9")} == {("member-ship", "第一丸"), ("first", "第一丸")}
+    for change in reversed(changes):
+        page.undo(change)
+    assert page.everything() == before
+
+
 def test_a_link_to_what_is_gone_is_taken_off_and_put_back(world, page):
     page.add("eventLinks", {"EVENT_ID": "00000000-0000-0000-0000-000000002328", "ITEM_TYPE": "observation", "ITEM_ID": "nothing", "ITEM_LABEL": "消えた記録", "NOTE": "メモ"},
              {"EVENT_ID": "00000000-0000-0000-0000-000000002328", "ITEM_TYPE": "observation", "ITEM_ID": "a7", "ITEM_LABEL": "削除済み"},

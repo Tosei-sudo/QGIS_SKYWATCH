@@ -17,9 +17,10 @@ from mikage.core.config import load_jsonc, parse_config
 from mikage.core.dash_inputs import Inputs
 from mikage.core.dash_inputs.plain import PlainInputEnv
 from mikage.core.dash_views.common import Picture
-from mikage.core.knowledge.api import citation, cited, Classes, KnowledgeDesk, KnowledgeError, rules, span_of
+from mikage.core.knowledge.api import citation, cited, Classes, fitting, KnowledgeDesk, KnowledgeError, rules, span_of
 from mikage.core.obs.api import Taxon
-from mikage.core.obs.taxonomy import default_class_id
+from mikage.core.obs.former_names import FormerNames, MemberPair, NamePair
+from mikage.core.obs.taxonomy import default_class_id, Member
 from mikage.core.training import sample
 from mikage.core.training import server as mock_esri
 
@@ -217,6 +218,15 @@ def test_the_nearest_article_comes_first_and_the_one_comparing_the_candidates_be
     # The same for what an article not saved yet is about to be linked to.
     asked = Inputs(world.env).handle("GET", "/knowledge/specs", {"links": [f"MEMBER:{member['id']}", "CLASS:なし", "何か"]}, None)
     assert asked == (200, {"specs": specs}) and world.desk().specs({}) == {"specs": []}
+
+
+def test_an_article_left_with_a_class_or_an_individual_merged_since_is_still_found():
+    taxa = [Taxon(["船舶"], id="s"), Taxon(["船舶", "貨物船"], id="c", members=["第一丸"], member_info={"第一丸": Member("第一丸", id="m1")})]
+    classes = Classes(taxa, former=FormerNames([(NamePair("船舶 > 貨物", "船舶 > 貨物船", "old", "c"),), (MemberPair("m2", "m1", ("第二丸",), "船舶 > 貨物"),)]))
+    links = [{"kind": "CLASS", "id": "old", "name": "船舶 > 貨物"}, {"kind": "MEMBER", "id": "m2", "name": "第二丸"}]
+    articles = [{"id": f"KN-{n}", "kind": "IDENTIFY", "links": [x]} for n, x in enumerate(links)]
+    assert [(x["article"], x["why"]) for x in fitting(articles, classes, ["船舶 > 貨物船"], "m1")] == [("KN-1", "MEMBER"), ("KN-0", "CLASS")]
+    assert classes.link(links[1]) == {"kind": "MEMBER", "id": "m2", "name": "第一丸", "of": "船舶 > 貨物船"} and classes.class_of(links[1]) == "c"
 
 
 def test_the_classes_recorded_without_an_article_are_listed(world):

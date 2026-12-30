@@ -19,7 +19,10 @@ from typing import Any, Callable, Iterable, Iterator, Mapping, Optional, Sequenc
 from ..dashboard_text import SideTable
 from ..esri import EsriClient, EsriError
 from ..name_links import ANY, Link, Rows, names_in, rows_of
-from ..obs.api import FIELDS_ROW, ClassIndex, ClassMark, MemberIds, Taxon, fix_of, individuals_of, kind_of, path_of, plain_kind, same_name
+from ..obs.api import (
+    FIELDS_ROW, ClassIndex, ClassMark, FormerNames, MemberIds, Taxon, candidates_fix, class_fix, individuals_of, kind_of, member_fix, path_of,
+    plain_kind, same_name,
+)
 from .lists import written_alike
 from .records import Managed
 from .registry import ALIGN, CLASSES, CLEAR, MEMBERS, NUMBER, PATH, POINT, RECORDS, ROOTS, THINGS, Kinds, Place, Pointer, Registry
@@ -176,8 +179,12 @@ class Data:
         return self.managed.taxonomy.load() or []
 
     @cached_property
+    def former(self) -> FormerNames:
+        return self.managed.changes.former()
+
+    @cached_property
     def index(self) -> ClassIndex:
-        return ClassIndex(self.taxa, self.managed.changes.former())
+        return ClassIndex(self.taxa, self.former)
 
     @cached_property
     def _above(self) -> set[str]:
@@ -197,7 +204,12 @@ class Data:
     @cached_property
     def members(self) -> MemberIds:
         kept = {text(s.get("id")) for s in self.rows("individuals").values()} if "individuals" in self.registry.places else None
-        return MemberIds(self.taxa, self.managed.taxonomy.load_fields(), kept)
+        return MemberIds(self.taxa, self.managed.taxonomy.load_fields(), kept, self.former)
+
+    @cached_property
+    def thing_names(self) -> dict[str, str]:
+        """What the 対象物 are called."""
+        return {text(said.get("objectId")): text(said.get("objectName")) for key in self.registry.records for said in self.rows(key).values()}
 
     # ---- what is pointed at ----
 
@@ -262,10 +274,22 @@ def _pointing(data: Data, p: Pointer) -> Iterator[tuple[int, Said, str]]:
             yield oid, said, i
 
 
+def _now(p: Pointer, data: Data, i: str) -> Optional[Target]:
+    """What was merged into another since, as what it is now; None: it was not, or that is gone too."""
+    if p.to == CLASSES:
+        kind = data.index.of_id(i)
+        return Target(data.index.by_kind[kind], kind) if kind in data.index.by_kind else None
+    if p.to == MEMBERS:
+        now = data.members.now(i)
+        return Target(now, data.members.ids[now][0]) if now != i else None
+    now = data.former.thing_now(i) if p.to == THINGS else i
+    return Target(now, data.thing_names.get(now, "")) if now != i else None
+
+
 def _gone(p: Pointer, data: Data) -> list[Found]:
     listed, groups, named = data.listed(p.to), {}, {}
     for oid, said, i in _pointing(data, p):
-        if i.upper() in listed or (p.to == CLASSES and data.index.of_id(i)):
+        if i.upper() in listed or _now(p, data, i) is not None:
             continue
         groups.setdefault((i,), {})[oid] = {r: said.get(r) for r in (p.role, p.name) if r}
         named.setdefault(i, text(said.get(p.name)) if p.name else "")
@@ -277,19 +301,22 @@ def _pointed(p: Pointer, _said: Said, _found: Found, target: Optional[Target]) -
 
 
 def _moved(p: Pointer, data: Data) -> list[Found]:
-    """The 分類 ID of a class merged into another (written after it, or by an older MIKAGE), and a class's former name beside its ID."""
+    """The ID of a class, individual or 対象物 merged into another (written after it), and a class's former name beside its ID."""
     groups: dict[tuple, dict[int, Values]] = {}
     to: dict[tuple, Values] = {}
     for oid, said, i in _pointing(data, p):
-        kind = data.index.of_id(i)
-        now = data.index.by_kind.get(kind, "")
-        old = i != now or (p.place == "knowledgeLinks" and text(said.get(p.name)) != kind)
-        if now and old:
-            group = (i, text(said.get(p.name)), now)
-            groups.setdefault(group, {})[oid] = {r: said.get(r) for r in (p.role, p.name) if r}
-            to[group] = {p.role: now, **({p.name: kind} if p.name else {})}
-    lines = _lines(data, p.place, groups, lambda g: f"{g[1] or g[0]} → {data.index.of_id(g[2])}", lambda g: key_of(*g))
+        now = _now(p, data, i)
+        if now is not None and (i != now.id or (p.to == CLASSES and p.place == "knowledgeLinks" and text(said.get(p.name)) != now.name)):
+            group = (i, text(said.get(p.name)), now.id, now.name)
+            new = {p.role: now.id, **({p.name: now.name} if p.name and now.name else {})}
+            groups.setdefault(group, {})[oid] = {r: said.get(r) for r in new}
+            to[group] = new
+    lines = _lines(data, p.place, groups, lambda g: f"{g[1] or g[0]} → {g[3] or g[2]}", lambda g: key_of(*g))
     return _aligned(lines, {key_of(*g): v for g, v in to.items()})
+
+
+#: What is merged into another, and how a row pointing at the former one is told.
+_MERGED = {CLASSES: "分類の名前と分類 ID", MEMBERS: "統合する前の個体", THINGS: "統合する前の対象物"}
 
 
 def _aligned(lines: list[Found], to: Mapping[str, Values]) -> list[Found]:
@@ -366,7 +393,7 @@ _KIND = ("kind", "classId", "readKind")
 
 def _mark(oid: int, said: Said) -> ClassMark:
     return ClassMark(str(oid), text(said.get("kind")), text(said.get("classId")), text(said.get("objectName")), text(said.get("memberId")),
-                     text(said.get("readKind")), text(said.get("candidates")), text(said.get("objectId")))
+                     text(said.get("readKind")), text(said.get("candidates")), text(said.get("objectId")), activity=text(said.get("activity")))
 
 
 def _has(data: Data, place: str, roles: Iterable[str]) -> list[str]:
@@ -393,43 +420,57 @@ def _record_put(said: Said, _found: Found, target: Optional[Target]) -> Optional
     return {r: v for r, v in new.items() if r in said}
 
 
+#: 「記録の種別をそろえる」 in parts: the attributes each writes, the first the one it is about.
+_APART = {"class": ("classId", "kind", "readKind"), "member": ("memberId", "objectName", "objectId", "kind", "classId", "readKind"), "candidates": ("candidates",),
+          "activity": ("activity",)}
+_ROLES = {"kind": "kind", "class_id": "classId", "read_kind": "readKind", "member_id": "memberId", "object_name": "objectName", "object_id": "objectId",
+          "candidates": "candidates", "activity": "activity"}
+
+
+def _apart(what: str, mark: ClassMark, data: Data) -> dict[str, str]:
+    if what == "class":
+        return class_fix(mark, data.index)
+    if what == "activity":
+        now = data.index.activity(mark.activity, mark.kind)
+        return {"activity": now} if now != mark.activity else {}
+    return (member_fix if what == "member" else candidates_fix)(mark, data.index, data.members)
+
+
 def _records_apart(place: str, what: str, data: Data) -> list[Found]:
-    """「記録の種別をそろえる」, of the records there are: the class's name and ID (`what`: class_id), the individual's ID, 候補の種別."""
-    roles = {"class": _KIND, "member": ("memberId",), "candidates": ("candidates",)}[what]
-    roles = _has(data, place, roles)
+    """
+    「記録の種別をそろえる」, of the records there are, by `what`: the class's name and ID, the individual's ID (with its name, class and 対象物, of
+    one merged into another since), 候補の種別; and a 活動 put together with another since.
+    """
+    roles = _has(data, place, _APART[what])
+    if _APART[what][0] not in roles:
+        return []
     groups: dict[tuple, dict[int, Values]] = {}
     to: dict[int, Values] = {}
-    if not (set(roles) & {"classId", "memberId", "candidates"}):
-        return []
     for oid, said in data.rows(place).items():
         mark = _mark(oid, said)
-        fix = fix_of(mark, data.index, data.members if what != "class" else None)
-        if what == "class":
-            new = {"kind": fix.get("kind"), "classId": fix.get("class_id")}
-            if "kind" in fix and mark.read_kind and plain_kind(mark.read_kind) == plain_kind(mark.kind):
-                new["readKind"] = fix["kind"]
-            group = (mark.kind, fix.get("kind", mark.kind), "" if not mark.class_id else "違う")
-        elif what == "member":
-            new = {"memberId": fix.get("member_id")}
-            group = (mark.object_name, mark.kind, fix.get("member_id"), "" if not mark.member_id else "違う")
-        else:
-            new = {"candidates": fix.get("candidates")}
-            group = (mark.object_name or mark.kind, mark.candidates)
-        new = {r: v for r, v in new.items() if v is not None and r in roles and not same(said.get(r), v)}
+        fix = _apart(what, mark, data)
+        new = {_ROLES[k]: v for k, v in fix.items() if _ROLES[k] in roles and not same(said.get(_ROLES[k]), v)}
         if new:
             to[oid] = new
+            group = (_apart_words(what, mark, fix), *(fix.get(k) for k in ("kind", "member_id", "activity")), mark.candidates if what == "candidates" else "")
             groups.setdefault(group, {})[oid] = {r: said.get(r) for r in new}
-
-    def words(group: tuple) -> str:
-        if what == "class":
-            was, now, wrong = group
-            return f"{was} → {now}" if was != now else f"{was}（分類 ID {'が違う' if wrong else 'なし'}）" if was else "種別のない記録（分類 ID だけ残っている）"
-        return f"{group[0]}（{group[1]}、個体 ID {'が違う' if group[3] else 'なし'}）" if what == "member" else group[0]
-
-    lines = _lines(data, place, groups, words)
+    lines = _lines(data, place, groups, lambda g: g[0])
     for f in lines:
         f.to = {oid: to[oid] for oid in f.rows}
     return lines
+
+
+def _apart_words(what: str, mark: ClassMark, fix: Mapping[str, str]) -> str:
+    if what == "class":
+        if not mark.kind:
+            return "種別のない記録（分類 ID だけ残っている）"
+        return f"{mark.kind} → {fix['kind']}" if "kind" in fix else f"{mark.kind}（分類 ID {'が違う' if mark.class_id else 'なし'}）"
+    if what == "member":
+        name = mark.object_name
+        if "object_name" in fix:
+            return f"{name} → {fix['object_name']}（{mark.kind}、統合した個体）"
+        return f"{name}（{mark.kind}、{'統合する前の対象物' if 'member_id' not in fix else '個体 ID が違う' if mark.member_id else '個体 ID なし'}）"
+    return f"{mark.activity} → {fix['activity']}" if what == "activity" else mark.object_name or mark.kind
 
 
 def _split(place: str, data: Data) -> list[Found]:
@@ -673,6 +714,7 @@ def checks_of(r: Registry) -> list[Check]:
         add(f"apart:{place}:class", place, "種別と分類 ID", partial(_records_apart, place, "class"), (ALIGN,))
         add(f"apart:{place}:member", place, "対象物の名前と個体 ID", partial(_records_apart, place, "member"), (ALIGN,))
         add(f"apart:{place}:candidates", place, "候補の種別と分類 ID", partial(_records_apart, place, "candidates"), (ALIGN,))
+        add(f"apart:{place}:activity", place, "活動の前の名前", partial(_records_apart, place, "activity"), (ALIGN,), note="MIKAGE は今の活動として読む")
         add(f"split:{place}", place, "大分類が 2 つ以上の対象物", partial(_split, place), (ALIGN, POINT), put=_split_put)
     for k in r.kinds:
         if k.place not in r.records:
@@ -681,8 +723,8 @@ def checks_of(r: Registry) -> list[Check]:
     for p in r.pointers:
         note = "この PC だけの観測記録（共有していないもの）を指す行も出る" if p.to in (RECORDS, THINGS) else ""
         add(p.key, p.place, f"登録のない{p.label}", partial(_gone, p), p.fixes, put=partial(_pointed, p), to=p.to, note=note)
-        if p.to == CLASSES:
-            add(p.key.replace("gone:", "apart:", 1), p.place, "分類の名前と分類 ID", partial(_moved, p), (ALIGN,), to=p.to)
+        if p.to in _MERGED and p.place not in r.records:
+            add(p.key.replace("gone:", "apart:", 1), p.place, _MERGED[p.to], partial(_moved, p), (ALIGN,), to=p.to)
     for place, link in r.links:
         label = _link_label(link)
         # (A row without a チーム is one: a 上限 or a 衛星 left out would say nothing, and a condition without its ジオフェンス would hold anywhere.)

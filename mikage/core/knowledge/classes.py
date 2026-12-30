@@ -17,7 +17,7 @@ def key_of(value: Any) -> str:
 
 class Classes:
     def __init__(self, taxa: Iterable[Taxon] = (), fields: Optional[Sequence[SpecField]] = None, former: FormerNames = NO_NAMES):
-        """`former`: a link to a class merged into another since (a table that could not be written) is one to that class."""
+        """`former`: a link to a class or individual merged into another since (a table that could not be written) is one to that."""
         self.taxa, self.former = list(taxa), former
         self.fields = list(fields or [])
         self.by_id = {key_of(t.id): t for t in self.taxa if t.id}
@@ -29,6 +29,11 @@ class Classes:
         found = self.by_id.get(key_of(i))
         return found if found is not None or not self.former else self.by_id.get(key_of(self.former.id_now(str(i or "").strip(), {t.id for t in self.taxa if t.id})))
 
+    def member_now(self, i: Any) -> str:
+        """The 個体 ID (as key_of) a link to an individual is of now."""
+        key = key_of(i)
+        return key if key in self.members or not self.former else key_of(self.former.member_now(str(i or "").strip()))
+
     def id_of(self, kind: str) -> str:
         """The 分類 ID of a kind (`船舶 > 護衛艦`), "" when it is no class."""
         t = self.by_kind.get(kind_of(path_of(kind)))
@@ -37,7 +42,7 @@ class Classes:
     def name(self, kind: str, i: str) -> str:
         """What a link's target is called now ("": deleted)."""
         if kind == MEMBER:
-            found = self.members.get(key_of(i))
+            found = self.members.get(self.member_now(i))
             return found[1] if found is not None else ""
         t = self._class(i)
         return kind_of(t.path) if t is not None else ""
@@ -45,7 +50,7 @@ class Classes:
     def class_of(self, link: Mapping[str, Any]) -> str:
         """The 分類 ID a link's target is of: its own, or its individual's class's ("": deleted)."""
         if link["kind"] == MEMBER:
-            found = self.members.get(key_of(link["id"]))
+            found = self.members.get(self.member_now(link["id"]))
             return found[0].id or "" if found is not None else ""
         t = self._class(link["id"])
         return t.id or "" if t is not None else ""
@@ -55,7 +60,7 @@ class Classes:
         name = self.name(link["kind"], link["id"])
         out = {"kind": link["kind"], "id": link["id"], "name": name or link.get("name") or link["id"], **({} if name else {"gone": True})}
         if name and link["kind"] == MEMBER:
-            out["of"] = kind_of(self.members[key_of(link["id"])][0].path)
+            out["of"] = kind_of(self.members[self.member_now(link["id"])][0].path)
         return out
 
     def above(self, i: str) -> list[str]:
@@ -69,7 +74,7 @@ class Classes:
         """The 諸元 of a link's target as the classification has them, with their units, in the order of its 項目."""
         member = None
         if link["kind"] == MEMBER:
-            found = self.members.get(key_of(link["id"]))
+            found = self.members.get(self.member_now(link["id"]))
             if found is None:
                 return []
             t, member = found

@@ -207,7 +207,7 @@ def _records(r: Registry, managed: Managed) -> None:
         c = records.config
         source = EsriSource(c.url, dict(c.fields), c.where)
         r.add(records.table, f"観測記録（{c.label}）" if several else "観測記録", source, ("objectName", "kind", "imageName"), "id", _lower)
-        r.reads(records.table, ["kind", "classId", "memberId", "readKind", "candidates", "objectId", "deleted", "imageTime"])
+        r.reads(records.table, ["kind", "classId", "memberId", "readKind", "candidates", "objectId", "deleted", "imageTime", "activity"])
         r.records[records.table] = records
         if c.parts is not None:
             r.add(f"parts:{records.table}"[:64], "可動部の記録", EsriSource(c.parts.url, dict(c.parts.fields)), ("name", "recordId"))

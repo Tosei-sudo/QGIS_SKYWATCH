@@ -5,6 +5,7 @@ import pytest
 
 from mikage.core.data_manage import job
 from mikage.core.obs.api import load_rules
+from mikage.core.obs.book import FormValues, ObservedImage
 from mikage.core.obs.scope import RecordQuery
 from mikage.core.obs.taxonomy import kind_of
 from mikage.tests.test_data_manage import CARGO, CARGO_SHIP, SUPPORT, World, broken_at, record, world  # noqa: F401 (the fixture)
@@ -40,6 +41,10 @@ def ships(world: World) -> World:  # noqa: F811
 
 WORDS = {"kind": "ACTIVITY_MERGE", "sources": ["入航"], "target": "入港", "root": "船舶"}
 MEMBERS = {"kind": "MEMBER_MERGE", "sources": ["member-1"], "target": "member-ship"}
+
+
+def world_ids(world: World) -> tuple[str, str]:  # noqa: F811
+    return world.ids["船舶 > 貨物"], world.ids["船舶 > 貨物船"]
 
 
 def made(world: World, ask: dict) -> str:  # noqa: F811
@@ -118,6 +123,41 @@ def test_two_individuals_are_made_one(ships):
     ships.post("undo", id=change)
     assert ships.wait() == ""
     assert ships.everything() == before
+
+
+def test_what_still_comes_as_the_merged_individual_is_the_kept_ones(ships):
+    cargo, ship = world_ids(ships)
+    book = ships.env.book()
+    book.reload()
+    old = record("m4", CARGO, cargo, object_name="第二丸", member_id="member-2", object_id="second", image_id="IMG-3")
+    ships.store.save([old])
+    before = ships.everything()
+    change = made(ships, {**MEMBERS, "sources": ["member-2"]})
+    assert ships.wait() == ""
+    book.reload()
+    # Sent late by one who had not read of it: read as the kept one's, among its records.
+    ships.store.save([record("late", CARGO, cargo, object_name="第二丸", member_id="member-2", object_id="second", image_id="IMG-4")])
+    found = {o.id: o for o in book.fetch_things(["first"])}
+    assert set(found) == {"m1", "m2", "m4", "a6", "late"}
+    late = found["late"]
+    assert (late.kind, late.read_kind, late.object_id, late.object_name, late.member_id) == ("船舶 > 貨物船", "船舶 > 貨物", "first", "第一丸", "member-ship")
+    # From a form open since before: 新規, 継続 of what it showed, and one changed.
+    image = ObservedImage("IMG-5", "IMG-5", 1_798_000_000_000)
+    values = FormValues(object="第二丸", kind="船舶 > 貨物")
+    for editing, source in ((None, None), (None, old), (old, None)):
+        made_now = book.record_from(image, 139.7, 35.3, editing, source, values, True)
+        assert (made_now.kind, made_now.object_id, made_now.object_name) == ("船舶 > 貨物船", "first", "第一丸")
+    # Changed, it is written so.
+    assert book.submit(139.8, 35.3, values, editing=late, image=image) is not None
+    book.send_held()
+    row = next(m for m in ships.store.class_marks() if m.id == "late")
+    assert (row.kind, row.class_id, row.object_id, row.object_name, row.member_id) == ("船舶 > 貨物船", ship, "first", "第一丸", "member-ship")
+    # Taken back: the late one is its own again as far as it was not written since.
+    ships.post("undo", id=change)
+    assert ships.wait() == ""
+    after = ships.everything()
+    after["records"].pop("late")
+    assert after == before
 
 
 @pytest.mark.parametrize("ask", [WORDS, MEMBERS], ids=["words", "members"])
