@@ -91,7 +91,7 @@
 <h4 id="data-manage-relabel-sql">SQL の結果から付け直す</h4>
 <p><span class="ui">SQL・地図</span> で探した記録を、そのまま渡せます。条件の札では絞れない探し方をしたときに使います。</p>
 <ol>
-<li>記録 ID の列（<code>OBS_ID</code>）を入れて、<span class="ui">実行</span> を押します。例: <code>SELECT OBS_ID, KIND, NOTE FROM TBL_OBSERVATION WHERE NOTE LIKE '%RORO%'</code></li>
+<li>観測記録の表から探す SQL を書き、<span class="ui">実行</span> を押します。結果に、記録 ID の列（<code>OBS_ID</code>）を入れてください。たとえば、条件を <code>WHERE NOTE LIKE '%RORO%'</code> にすると、備考に「RORO」と書いた記録が並びます</li>
 <li>結果の上の <span class="ui">記録を付け直す…</span> を押します。行を選んでいれば、その行だけを渡します</li>
 <li><span class="ui">記録の付け直し</span> が開き、<span class="ui">SQL の結果</span> の札で絞られています。あとは同じ手順です</li>
 </ol>
