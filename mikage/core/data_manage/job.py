@@ -174,7 +174,7 @@ def _reference(work: Work, reference: Reference, shift: Shift, order: int) -> in
 def back_rows(work: Work, items: Mapping[str, Sequence]) -> Any:
     """The classification as it was before the merge (`Shifted`); ValueError when a name is another class's now, or it was merged on since."""
     rows, changes = rows_of(work.classes()), work.managed.changes
-    since = [c for c in changes.changes() if c["state"] in (CHANGE_DONE, CHANGE_RUNNING) and (c["at"] or 0, c["oid"]) > (work.change["at"] or 0, work.change["oid"])]
+    since = [c for c in changes.changes(changes.of_data) if c["state"] in (CHANGE_DONE, CHANGE_RUNNING) and (c["at"] or 0, c["oid"]) > (work.change["at"] or 0, work.change["oid"])]
     held = work.kind.held(work.change, rows, since) if items else ""
     if held:
         raise ValueError(held)

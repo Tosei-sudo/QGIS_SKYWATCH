@@ -36,9 +36,11 @@ def stop(kept: dict) -> None:
 
 
 ROUTES = {
-    **{("GET", f"/{n}"): _routed(n, False) for n in ("home", "individuals", "activities", "changes", "change", "progress", "check", "check_rows", "choices", "conditions")},
+    **{("GET", f"/{n}"): _routed(n, False) for n in ("home", "individuals", "activities", "changes", "change", "progress", "check", "check_rows", "choices",
+                                                "news", "news_count", "news_item", "conditions")},
     # (POST though it writes nothing: what is chosen may be long.)
-    **{("POST", f"/{n}"): _routed(n, True) for n in ("preview", "merge", "resume", "undo", "fix", "records", "relabel_preview", "relabel")},
+    **{("POST", f"/{n}"): _routed(n, True) for n in ("preview", "merge", "resume", "undo", "fix", "news_start", "news_keep", "news_back",
+                                                "records", "relabel_preview", "relabel")},
     ("POST", "/check"): _routed("check_start", True),
 }
 

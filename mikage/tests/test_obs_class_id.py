@@ -287,6 +287,16 @@ class TestARenamedClassKeepsItsRow:
         rows = self.rows(layer)
         assert (rows["航空機 > 貨物機"], rows["航空機 > 貨物機 > コンテナ船"], rows["船舶 > 貨物船"]) == ((2, "佐藤"), (3, "佐藤"), (5, "田中"))
 
+    def test_rows_without_an_id_yet_get_the_one_they_were_read_with(self):
+        """(CLASS_ID empty: a class's id is its path's until the row says one, so another after a rename.)"""
+        _, layer, store, _taxa = self.made()
+        for row in layer.rows:
+            row["attributes"]["CLASS_ID"] = None
+        taxa = store.load()
+        ids = [t.id for t in taxa]
+        store.save(move_taxon(taxa, self.CARGO, self.SHIPS))
+        assert [t.id for t in store.load()] == ids and [a["CLASS_ID"] for a in attributes(layer)] == [None, ids[1], ids[2], None]
+
     def test_a_table_without_ids_deletes_and_adds_as_before(self):
         _, layer, store, taxa = self.made(ids=False)
         store.save(move_taxon(taxa, self.CARGO, self.SHIPS))

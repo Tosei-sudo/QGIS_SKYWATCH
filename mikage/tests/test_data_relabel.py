@@ -252,6 +252,15 @@ def test_a_class_is_made_beside_the_one_they_had_and_goes_when_it_is_taken_back(
     assert next(o for o in w.store.load() if o.id == "p1").updated_at > T0
 
 
+def test_a_class_made_is_not_one_nobody_has_looked_at(ships):
+    w = ships
+    w.post("news_start", days=0)
+    begin(w, **ask_of(w, ["small"], make={"name": "ばら積み船", "parent": w.ids["船舶"]}))
+    assert w.wait() == ""
+    news = w.get("news")
+    assert news["news"] == [] and [(i["name"], i["how"]) for i in news["kept"]] == [("ばら積み船", "made")]
+
+
 def test_a_class_made_stays_when_something_else_is_of_it_by_now(ships):
     w = ships
     change = begin(w, **ask_of(w, ["small"], make={"name": "ばら積み船", "parent": w.ids["船舶"]}))

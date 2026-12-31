@@ -8,9 +8,9 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Optional, Sequence
 
-from ..esri import EsriClient
+from ..esri import EsriClient, quote
 from ..obs.api import (
-    ClassIndex, ClassMark, DataChanges, EsriObservationStore, EsriTaxonomyStore, MarkQuery, Shift, managed_table, path_of, plain_kind,
+    ClassIndex, ClassMark, DataChanges, EsriObservationStore, EsriTaxonomyStore, MarkQuery, Shift, kind_condition, managed_table, path_of, plain_kind,
 )
 
 #: The records written at a time (and looked at again just before): one row of what they were for each.
@@ -87,27 +87,50 @@ class Records:
                 out[i] = (had[0] + n, max(had[1], last))
         return out
 
-    def added_up(self, roles: Sequence[str]) -> list[tuple[tuple[str, ...], int, int]]:
-        """[(what they say by `roles`, how many records not deleted say so, when the last was taken)], the server adding them up."""
+    def _where(self, more: str = "") -> str:
+        """Of the records not deleted, those of `more`."""
+        f, types = self.config.fields, self.client.layer(self.config.url).field_types
+        return " AND ".join(f"({p})" for p in (self.config.where, f"{f['deleted']} IS NULL" if f["deleted"] in types else "", more) if p) or "1=1"
+
+    def added_up(self, roles: Sequence[str], more: str = "", when: tuple[str, str] = ("max", "imageTime")) -> list[tuple[tuple[str, ...], int, int]]:
+        """
+        [(what they say by `roles`, how many records not deleted say so, when the last was taken)], the server adding them up
+        (`more`: of these records; `when`: another time than the last taken: `("min", "created")`).
+        """
         f = self.config.fields
         types = self.client.layer(self.config.url).field_types
         by = [f[r] for r in roles if f[r] in types]
         if not by:
             return []
         stats = [{"statisticType": "count", "onStatisticField": f["id"], "outStatisticFieldName": "ROW_SUM"},
-                 {"statisticType": "max", "onStatisticField": f["imageTime"], "outStatisticFieldName": "LAST_TIME"}]
-        where = " AND ".join([*([f"({self.config.where})"] if self.config.where else []), *([f"{f['deleted']} IS NULL"] if f["deleted"] in types else [])])
-        ask = {"where": where or "1=1", "outStatistics": json.dumps(stats), "groupByFieldsForStatistics": ",".join(by), "orderByFields": ",".join(by)}
+                 *([{"statisticType": when[0], "onStatisticField": f[when[1]], "outStatisticFieldName": "WHEN_TIME"}] if f[when[1]] in types else [])]
+        ask = {"where": self._where(more), "outStatistics": json.dumps(stats), "groupByFieldsForStatistics": ",".join(by), "orderByFields": ",".join(by)}
         out: list[tuple[tuple[str, ...], int, int]] = []
         offset, info = 0, self.client.layer(self.config.url).raw.get("advancedQueryCapabilities")
         pages = isinstance(info, dict) and bool(info.get("supportsPaginationOnAggregatedQueries"))
         while True:
             answer = self.client.ask(self.config.url + "/query", {**ask, **({"resultOffset": str(offset), "resultRecordCount": "2000"} if pages else {})})
             rows = [{k.upper(): v for k, v in (x.get("attributes") or {}).items()} for x in answer.get("features") or []]
-            out += [(tuple(str(a.get(f[r].upper()) or "").strip() for r in roles), int(a.get("ROW_SUM") or 0), int(a.get("LAST_TIME") or 0)) for a in rows]
+            out += [(tuple(str(a.get(f[r].upper()) or "").strip() for r in roles), int(a.get("ROW_SUM") or 0), int(a.get("WHEN_TIME") or 0)) for a in rows]
             if not (pages and rows and answer.get("exceededTransferLimit")):
                 return out
             offset += len(rows)
+
+    def where_of(self, kinds: Sequence[str] = (), class_ids: Sequence[str] = (), **said: Sequence[str]) -> str:
+        """The where of the records of some classes (with those below) that say one of `said` by each role (none where the layer has no such attribute)."""
+        f, types = self.config.fields, self.client.layer(self.config.url).field_types
+        if any(f[role] not in types for role in said):
+            return "1=0"
+        parts = [kind_condition(f, kinds, class_ids if f["classId"] in types else ())] if kinds else []
+        return " AND ".join([*parts, *(f"{f[role]} IN ({','.join(quote(v) for v in values)})" for role, values in said.items())])
+
+    def latest(self, more: str, roles: Sequence[str], count: int) -> list[dict[str, Any]]:
+        """The last records taken of `more`, by role."""
+        f, info = self.config.fields, self.client.layer(self.config.url)
+        have = [r for r in ("id", *roles) if f[r] in info.field_types]
+        found = self.client.query_all(self.config.url, self._where(more), out_fields=",".join(f[r] for r in have), geometry=False,
+                                      extra={"orderByFields": f"{f['imageTime']} DESC"}, limit=count, cut=True)
+        return [{r: (x.get("attributes") or {}).get(f[r]) if r in have else None for r in roles} for x in found]
 
 
 @dataclass
