@@ -88,7 +88,7 @@ export const scenes = [
       await editing(other, id, (d, add) => { d.putPanel({ ...d.layout.value.panels.find((p) => p.id === "n1"), title: "画像の枚数" }); d.putPanel(add); }, P("t1", "table", "新しい画像", [0, 4, 12, 5], { data: "画像", text: list }));
       const draft = await kept(other);
       await other.locator("#reviewAsk").click();
-      await other.locator("#reviewDialog textarea, [role=dialog] textarea").first().fill("新しい画像の一覧を足しました");
+      await other.locator("#reviewDialog textarea, [role=dialog] textarea").first().fill("新しい画像の一覧を追加しました");
       await other.locator("#reviewGo").click();
       await other.waitForSelector("#reviewUnask");
       await show(page, draft);
@@ -99,7 +99,7 @@ export const scenes = [
   }),
 
   scene(["ana-34-comments", "ana-34-revisions"], async (m, want) => {
-    const { of, close } = await people(m, [USER, "tanaka"], 1160, 800);
+    const { of, close } = await people(m, [USER, "tanaka"], 1160, 850);
     try {
       const page = of[USER];
       await dashboard(page, WEEKLY("pie"));
@@ -120,7 +120,7 @@ export const scenes = [
         await show(page, id);
         await page.locator("#dashComments").click();
         await sleep(1500);
-        await shoot(page, "ana-34-comments", { of: { x: 400, y: 150, width: 760, height: 650 } });
+        await shoot(page, "ana-34-comments", { of: { x: 400, y: 200, width: 760, height: 650 } });
         await page.locator("#dashComments").click();
       }
       if (!want("ana-34-revisions")) return;
@@ -219,7 +219,7 @@ export const scenes = [
         }
         if (user !== USER) return;
         const layout = (panels, data) => ({ format: "mikage-dashboard", version: 1, panels, ...(data ? { data } : {}) });
-        await post(page, "save", { title: "依頼の履歴を見る", layout: layout([P("p", "table", "履歴の一覧", [0, 0, 12, 8], { text: "SELECT * FROM TBL_REQUEST_HISTORY" })]) });
+        await post(page, "save", { title: "撮像依頼の履歴", layout: layout([P("p", "table", "履歴の一覧", [0, 0, 12, 8], { text: "SELECT * FROM TBL_REQUEST_HISTORY" })]) });
         await post(page, "save", { title: "古い集計", layout: layout([P("p", "number", "記録の数", [0, 0, 4, 3], { data: "記録", text: "SELECT COUNT(*) AS n FROM 記録" })], [{ name: "記録", lang: "sql", text: "SELECT OBS_ID, OLD_KIND FROM TBL_OBSERVATION", key: "OBS_ID" }]) });
       }));
       const page = of.tanaka;
