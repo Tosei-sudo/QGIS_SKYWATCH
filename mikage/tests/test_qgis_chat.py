@@ -207,7 +207,7 @@ def test_a_question_answered_from_the_tables(plugin, records):
     assert isinstance(dock.items[-2], Said) and dock.items[-2].label.text() == "先月の舞鶴の記録で、確定は何件？"
     assert card.sentence.text() == answer.sentence and "生成 AI（表と照合済み）" in card.how.text()
     assert card.table.horizontalHeaderItem(0).text() == "件数" and card.table.item(0, 0).text() == "2"
-    assert "SQL（生成 AI が書いたもの）" in card.detail.toPlainText() and "読んだ表: TBL_OBSERVATION" in card.detail.toPlainText()
+    assert "SQL（生成 AI が作成）" in card.detail.toPlainText() and "読み込んだ表: TBL_OBSERVATION" in card.detail.toPlainText()
     # The audit log: the question, the SQL, the tables' rows; nothing of what they hold.
     (kind, action, target, kw), = records
     assert (kind, action, target) == ("chat", "question", "先月の舞鶴の記録で、確定は何件？")
@@ -237,7 +237,7 @@ def test_an_sql_that_fails_is_given_back_once(plugin):
     # Twice wrong: said, no table.
     _model(p, ["SELECT * FROM TBL_SATELLITE_OUTAGE", "SELECT * FROM TBL_SATELLITE_OUTAGE"])
     answer = _ask(dock, "障害中の衛星は？")
-    assert answer.result is None and "つながっていない表: TBL_SATELLITE_OUTAGE" in answer.refused
+    assert answer.result is None and "未接続の表: TBL_SATELLITE_OUTAGE" in answer.refused
     assert dock.last(AnswerCard).table is None
 
 

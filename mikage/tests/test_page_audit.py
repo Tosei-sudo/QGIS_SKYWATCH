@@ -135,7 +135,7 @@ def test_what_mikage_could_not_do_for_the_page(log):
     class Parts:
         def handle(self, method, path, query, body):
             if path == "/server":
-                raise EsriError("サーバーが受け付けない", detail="ORA-01438")
+                raise EsriError("サーバーが条件を拒否", detail="ORA-01438")
             raise KeyError("ID")
 
     server = AnalysisServer(lambda: b"", lambda: {"config": {}}, lambda url, params: {}, inputs=Parts())

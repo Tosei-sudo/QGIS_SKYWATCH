@@ -106,7 +106,7 @@ def test_a_tool_stops_and_its_ticket_is_made_once(world):
     kinds = {o["id"]: o["name"] for o in world.desk().home()["options"]}
     assert (kinds[ticket["kind"]], ticket["priority"], ticket["reporter"], ticket["stateClass"]) == ("不具合", "HIGH", "svc_watch", "TODO")
     body = t["ticket"].get("body") or t.get("body")
-    assert "開始\n2026-12-30 06:05" in body and f"出来事の ID: {stop['id']}" in body and "#logs/uptime （ミカゲ" in body and "影響\n撮像済み" in body
+    assert "開始\n2026-12-30 06:05" in body and f"出来事の ID: {stop['id']}" in body and "#logs/uptime （MIKAGE" in body and "影響\n撮像済み" in body
     # 開発者グループ was mailed of it: no 通知 of the ticket too.
     assert len(world.mails) == 1 and not world.notices()
     world.run()

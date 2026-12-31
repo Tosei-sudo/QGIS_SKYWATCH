@@ -97,7 +97,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 <body>
 <header>
   <h1>OSM 建物 3D 作成ツール</h1>
-  <span class="sub">OpenStreetMap の建物から、建物台帳と見通しの表（外形・3D・口）に入れるファイルを作る</span>
+  <span class="sub">OpenStreetMap の建物から、建物台帳と見通しの表（外形・3D・口）に登録するファイルを作成</span>
   <span class="spacer"></span>
   <button id="btnSave" type="button" class="primary" disabled>ArcGIS に取り込むファイルを保存</button>
 </header>
@@ -110,13 +110,13 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
     </div>
     <div class="bar">
       <button id="btnRect" type="button">地図を四角く囲む</button>
-      <button id="btnView" type="button">いまの表示範囲</button>
+      <button id="btnView" type="button">現在の表示範囲</button>
     </div>
     <div class="note" id="range"></div>
 
     <h2>2. 読み込み</h2>
     <div class="row">
-      <span>読むもと</span>
+      <span>読み込み元</span>
       <select id="source">
         <option value="overpass">Overpass API</option>
         <option value="osmapi">OSM API（api.openstreetmap.org）</option>
@@ -131,13 +131,13 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
       <span>ファイル</span>
       <input id="file" type="file" accept=".osm,.xml,.json,application/json,application/xml">
     </div>
-    <div class="bar"><button id="btnLoad" type="button" class="primary">OSM から読む</button></div>
+    <div class="bar"><button id="btnLoad" type="button" class="primary">OSM から読み込み</button></div>
     <div id="status" role="status"></div>
 
-    <h2>3. 作り方</h2>
-    <div class="row"><span>階の高さ</span><span><input id="floor" type="number" min="1" max="10" step="0.1" value="3.0" style="width:80px"> m（高さのタグがない建物は 階数×この高さ）</span></div>
-    <label class="check"><input id="roofs" type="checkbox" checked><span>屋根の形（roof:shape）のタグがある建物は屋根をつける（LOD2）。タグがなければ平らな箱（LOD1）</span></label>
-    <label class="check"><input id="doors" type="checkbox" checked><span>壁の途中の出入口（entrance・door）を扉の穴と口にする（LOD3）</span></label>
+    <h2>3. 作成方法</h2>
+    <div class="row"><span>階の高さ</span><span><input id="floor" type="number" min="1" max="10" step="0.1" value="3.0" style="width:80px"> m（高さのタグがない建物は 階数 × この高さ）</span></div>
+    <label class="check"><input id="roofs" type="checkbox" checked><span>屋根の形（roof:shape）のタグがある建物は屋根付き（LOD2）。タグがない建物は平らな箱（LOD1）</span></label>
+    <label class="check"><input id="doors" type="checkbox" checked><span>壁の途中の出入口（entrance・door）を扉の穴と口として作成（LOD3）</span></label>
     <details>
       <summary>種類ごとの既定の高さ（高さも階数もない建物）</summary>
       <div class="inner"><table class="small"><tbody id="kindTable"></tbody></table></div>
@@ -149,38 +149,38 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
     <div class="bar"><button id="btnDefaults" type="button" class="small">既定の高さと大きさを元に戻す</button></div>
 
     <h2>4. 結果</h2>
-    <div id="summary" class="note">まだ読み込んでいない</div>
+    <div id="summary" class="note">未読み込み</div>
     <ul id="notes"></ul>
 
-    <h2>選んだ建物</h2>
-    <div id="noSelected" class="note">地図で建物をクリックすると、高さを直したり口（窓・扉）を足したりできる</div>
+    <h2>選択した建物</h2>
+    <div id="noSelected" class="note">地図で建物をクリックすると、高さの編集と口（窓・扉）の追加が可能</div>
     <div id="selected" class="box" hidden>
       <b id="selTitle"></b>
       <div id="selInfo" class="note"></div>
-      <div class="row"><span>高さを直す</span><span><input id="selHeight" type="number" min="1" max="600" step="0.5" style="width:90px"> m（空なら OSM から）</span></div>
+      <div class="row"><span>高さを編集</span><span><input id="selHeight" type="number" min="1" max="600" step="0.5" style="width:90px"> m（空欄なら OSM から取得）</span></div>
       <div class="note">口</div>
       <ul id="selOpenings"></ul>
-      <div class="row"><span>足す口</span><select id="oKind"></select></div>
-      <div class="row"><span>名前</span><input id="oName" type="text" placeholder="（なくてよい）"></div>
+      <div class="row"><span>追加する口</span><select id="oKind"></select></div>
+      <div class="row"><span>名前</span><input id="oName" type="text" placeholder="（省略可）"></div>
       <div class="row"><span>幅・下端・上端</span><span class="bar" style="margin:0">
         <input id="oWidth" type="number" min="0.3" step="0.1" value="1.0" style="width:64px">
         <input id="oBottom" type="number" min="0" step="0.1" value="0" style="width:64px">
         <input id="oTop" type="number" min="0.3" step="0.1" value="2.1" style="width:64px"> m</span></div>
-      <div class="bar"><button id="btnAdd" type="button">壁をクリックして口を足す</button></div>
+      <div class="bar"><button id="btnAdd" type="button">壁をクリックして口を追加</button></div>
     </div>
 
     <h2>5. ArcGIS に取り込む</h2>
-    <div class="note">上の「ArcGIS に取り込むファイルを保存」で出したファイルを、ArcGIS Pro の Python で <code>tools/arcgis/import_buildings.py</code> に渡す。
-      はじめての環境では先に <code>--check</code> で 3D の書き込み方を確かめる。同じ範囲を取り直すと、同じ建物 ID の行を入れ替える（口の開閉は残す）。</div>
+    <div class="note">上の「ArcGIS に取り込むファイルを保存」で出力したファイルを、ArcGIS Pro の Python で <code>tools/arcgis/import_buildings.py</code> に渡す。
+      初めて使用する環境では先に <code>--check</code> で 3D の書き込み方法を確認する。同じ範囲を再取得すると、同じ建物 ID の行を置き換える（口の開閉は保持）。</div>
     <pre id="command">"C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat" import_buildings.py ^
     --file mikage_buildings_….json --workspace C:\gis\connections\mikage_owner.sde</pre>
-    <div class="note">データ: © OpenStreetMap contributors（ODbL）。表の出典（SOURCE）は OSM、推定した値は「OSM（高さは階数から推定）」のように書く。</div>
+    <div class="note">データ: © OpenStreetMap contributors（ODbL）。表の出典（SOURCE）は OSM、推定した値は「OSM（高さは階数から推定）」のように記録。</div>
   </aside>
   <main>
     <div class="tabs">
       <button type="button" data-view="map" class="current">地図</button>
       <button type="button" data-view="3d">3D</button>
-      <label class="check" style="margin:0 0 0 8px"><input id="onlySelected" type="checkbox"><span class="note">3D は選んだ建物だけ</span></label>
+      <label class="check" style="margin:0 0 0 8px"><input id="onlySelected" type="checkbox"><span class="note">3D は選択した建物のみ</span></label>
       <span class="spacer"></span>
       <span class="note">背景</span>
       <select id="tiles">
@@ -198,7 +198,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
     </div>
     <div class="pane" id="viewwrap" hidden>
       <canvas id="view"></canvas>
-      <div class="hint3d">ドラッグで回す・Shift＋ドラッグか右ドラッグで動かす・ホイールで寄る</div>
+      <div class="hint3d">ドラッグで回転・Shift＋ドラッグか右ドラッグで移動・ホイールで拡大縮小</div>
     </div>
   </main>
 </div>
@@ -300,7 +300,7 @@ const OsmLod = (() => {
     const t = String(text || "").replace(/^﻿/, "").trimStart();
     if (t.startsWith("{")) return parseOverpass(JSON.parse(t));
     if (t.startsWith("<")) return parseOsmXml(t);
-    throw new Error("OSM のデータではない（Overpass の JSON か .osm の XML を読める）");
+    throw new Error("OSM のデータ以外（対応形式は Overpass の JSON か .osm の XML）");
   }
 
   /** 範囲（南・西・北・東）の建物を読む Overpass の問い合わせ。 */
@@ -672,7 +672,7 @@ const OsmLod = (() => {
     let plan = null, frame = null;
     if (shape !== "flat" && top - eave > 0.05) {
       if (inners.length) {
-        notes.push("中庭のある屋根は平らにした");
+        notes.push("中庭のある屋根は平らとして作成");
         shape = "flat";
       } else {
         const b = box(outer);
@@ -749,14 +749,14 @@ const OsmLod = (() => {
             if (d.edge !== i || d.ring !== 0) continue;
             const half = d.width / 2 / len;
             let t0 = Math.max(d.t - half, 0.05 / len), t1 = Math.min(d.t + half, 1 - 0.05 / len);
-            if ((t1 - t0) * len < 0.3) { notes.push(`口 ${d.id} は壁に入らない（幅）`); continue; }
-            if (placed.some(o => o.edge === i && o.t0 < t1 && t0 < o.t1)) { notes.push(`口 ${d.id} はほかの口と重なる`); continue; }
+            if ((t1 - t0) * len < 0.3) { notes.push(`口 ${d.id} が壁の範囲外（幅）`); continue; }
+            if (placed.some(o => o.edge === i && o.t0 < t1 && t0 < o.t1)) { notes.push(`口 ${d.id} は他の口と重複`); continue; }
             const zTop = zAt(at(t0)), zTop1 = zAt(at(t1));
             let lowTop = Math.min(zTop, zTop1);
             for (let k = 0; k < tops.length; k++) if (ts[k] > t0 && ts[k] < t1) lowTop = Math.min(lowTop, tops[k][2]);
             const bottom = base + Math.max(d.bottom, 0.1);
             const topZ = Math.min(base + d.top, lowTop - 0.1);
-            if (topZ - bottom < 0.3) { notes.push(`口 ${d.id} は壁に入らない（高さ）`); continue; }
+            if (topZ - bottom < 0.3) { notes.push(`口 ${d.id} が壁の範囲外（高さ）`); continue; }
             const a = at(t0), b = at(t1);
             holes.push([[a[0], a[1], bottom], [a[0], a[1], topZ], [b[0], b[1], topZ], [b[0], b[1], bottom]]);
             placed.push({ ...d, edge: i, t0, t1, a, b, bottomZ: bottom, topZ, normal: [(q[1] - p[1]) / len, -(q[0] - p[0]) / len] });
@@ -952,7 +952,7 @@ const OsmLod = (() => {
         else from.add(h.from);
         if (tp === null) tp = eave + (shapeName !== "flat" ? roofH : 0);
         if (eave === null) eave = shapeName !== "flat" ? Math.max(base + 0.5, tp - roofH) : tp;
-        if (tp <= base + 0.3) { notes.push(`${vol.osm} は高さが低すぎる（${base}〜${tp} m）`); continue; }
+        if (tp <= base + 0.3) { notes.push(`${vol.osm} は高さが過小（${base}〜${tp} m）`); continue; }
         // Doors on this outline: entrances that are its corners (on a straight wall).
         const doors = [];
         if (base <= 0.5) {
@@ -1004,7 +1004,7 @@ const OsmLod = (() => {
       }
     }
     const cornerDoors = [...doorsLeft.values()].filter(Boolean).length;
-    if (cornerDoors) notes.push(`出入口 ${cornerDoors} 個は角か低い部分にあり口にしていない`);
+    if (cornerDoors) notes.push(`出入口 ${cornerDoors} 個は角か低い部分にあるため口として作成しない`);
     if (!faces.length) return null;
     const lod = openings.length ? 3 : roofMade ? 2 : 1;
     const estimated = [];
@@ -1270,12 +1270,12 @@ if (typeof module !== "undefined") module.exports = OsmLod;
   }
   function showRange() {
     const b = state.bbox;
-    if (!b) { $("range").textContent = "まだ決めていない（地図で四角く囲むか、いまの表示範囲を使う）"; $("btnLoad").disabled = $("source").value !== "file"; return; }
+    if (!b) { $("range").textContent = "未設定（地図で四角く囲むか、現在の表示範囲を使用）"; $("btnLoad").disabled = $("source").value !== "file"; return; }
     const [ew, ns] = sides(b);
     // The limit is for asking the servers; a file is read as it is.
     const big = (ew > MAX_SIDE || ns > MAX_SIDE) && $("source").value !== "file";
     $("range").innerHTML = `東西 ${Math.round(ew).toLocaleString()} m・南北 ${Math.round(ns).toLocaleString()} m` +
-      (big ? `<br><span class="bad">${MAX_SIDE / 1000} km 四方まで（狭くする）</span>` : "");
+      (big ? `<br><span class="bad">${MAX_SIDE / 1000} km 四方まで（範囲を縮小）</span>` : "");
     $("btnLoad").disabled = big && $("source").value !== "file";
   }
   map.onRect = b => { state.bbox = b; prefs.bbox = b; keep(); showRange(); map.redraw(); };
@@ -1295,15 +1295,15 @@ if (typeof module !== "undefined") module.exports = OsmLod;
       return;
     }
     if (!t) return;
-    status("地名を探しています…（Nominatim）");
+    status("地名を検索中…（Nominatim）");
     try {
       const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(t)}`);
       const j = await r.json();
-      if (!j.length) { status(`見つからない: ${t}`, true); return; }
+      if (!j.length) { status(`該当なし: ${t}`, true); return; }
       map.goTo(+j[0].lon, +j[0].lat, 16);
       status(`${j[0].display_name}`);
     } catch (e) {
-      status(`地名で探せない（${e.message}）。緯度, 経度 で入れる`, true);
+      status(`地名の検索に失敗（${e.message}）。緯度, 経度 で入力`, true);
     }
   }
 
@@ -1313,7 +1313,7 @@ if (typeof module !== "undefined") module.exports = OsmLod;
     const v = $("source").value;
     $("overpassRow").hidden = v !== "overpass";
     $("fileRow").hidden = v !== "file";
-    $("btnLoad").textContent = v === "file" ? "ファイルを読む" : "OSM から読む";
+    $("btnLoad").textContent = v === "file" ? "ファイルを読み込み" : "OSM から読み込み";
     prefs.source = v; keep(); showRange();
   });
   $("overpass").addEventListener("change", () => { prefs.overpass = $("overpass").value.trim(); keep(); });
@@ -1324,28 +1324,28 @@ if (typeof module !== "undefined") module.exports = OsmLod;
       let text;
       if (v === "file") {
         const f = $("file").files[0];
-        if (!f) { status("ファイルを選ぶ", true); return; }
-        status(`${f.name} を読んでいます…`);
+        if (!f) { status("ファイルを選択", true); return; }
+        status(`${f.name} を読み込み中…`);
         text = await f.text();
       } else {
         const b = state.bbox;
-        if (!b) { status("先に範囲を決める", true); return; }
+        if (!b) { status("先に範囲を指定", true); return; }
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 200000);
         $("btnLoad").disabled = true;
         try {
           if (v === "overpass") {
-            status("Overpass API に問い合わせています…（広いと 1 分ほど）");
+            status("Overpass API に問い合わせ中…（広い範囲では 1 分程度）");
             const r = await fetch($("overpass").value.trim(), { method: "POST", signal: ctrl.signal,
               body: new URLSearchParams({ data: OsmLod.overpassQuery(b.s, b.w, b.n, b.e) }) });
-            if (r.status === 429 || r.status === 504) throw new Error(`サーバーが混んでいる（${r.status}）。少し待ってもう一度、か別のサーバー`);
-            if (!r.ok) throw new Error(`Overpass API の答えが ${r.status}`);
+            if (r.status === 429 || r.status === 504) throw new Error(`サーバーが混雑中（${r.status}）。しばらく待って再試行するか、別のサーバーを選択`);
+            if (!r.ok) throw new Error(`Overpass API の応答が ${r.status}`);
             text = await r.text();
           } else {
-            status("OSM API に問い合わせています…");
+            status("OSM API に問い合わせ中…");
             const r = await fetch(`https://api.openstreetmap.org/api/0.6/map?bbox=${b.w},${b.s},${b.e},${b.n}`, { signal: ctrl.signal });
-            if (r.status === 400) throw new Error("範囲が広すぎるか点が多すぎる（OSM API は 5 万点まで）。狭くするか Overpass で");
-            if (!r.ok) throw new Error(`OSM API の答えが ${r.status}`);
+            if (r.status === 400) throw new Error("範囲か点の数が過大（OSM API は 5 万点まで）。範囲を縮小するか Overpass を使用");
+            if (!r.ok) throw new Error(`OSM API の応答が ${r.status}`);
             text = await r.text();
           }
         } finally {
@@ -1370,7 +1370,7 @@ if (typeof module !== "undefined") module.exports = OsmLod;
       }
       rebuild();
     } catch (e) {
-      status(e.name === "AbortError" ? "時間がかかりすぎて止めた（範囲を狭くする）" : `読めない: ${e.message}`, true);
+      status(e.name === "AbortError" ? "時間超過のため中止（範囲を縮小）" : `読み込み不可: ${e.message}`, true);
     }
   }
 
@@ -1417,19 +1417,19 @@ if (typeof module !== "undefined") module.exports = OsmLod;
       for (const n of m.notes) notes.push(`${m.id} ${m.name ? `（${m.name}）` : ""}: ${n.replace(/^[wr]\d+: /, "")}`);
     }
     const c = state.collectNotes || {};
-    if (c.open) notes.unshift(`閉じていない・点の足りない建物 ${c.open} 棟は外した`);
-    if (c.orphanParts) notes.unshift(`建物の外にある部分（building:part）${c.orphanParts} 個は外した`);
+    if (c.open) notes.unshift(`閉じていない・点の不足した建物 ${c.open} 棟は除外`);
+    if (c.orphanParts) notes.unshift(`建物の外にある部分（building:part）${c.orphanParts} 個は除外`);
     $("summary").innerHTML = ms_.length
       ? `建物 <b>${ms_.length.toLocaleString()}</b> 棟（LOD1 ${lod[1]}・LOD2 ${lod[2]}・LOD3 ${lod[3]}）、口 <b>${openings}</b> 個<br>` +
         `高さ: タグ ${from.height}・階数から推定 ${from.levels}・種類から推定 ${from.kind}${from.manual ? `・手入力 ${from.manual}` : ""}` +
-        (ms !== undefined ? `<br><span class="muted">${Math.round(ms)} ms で作った</span>` : "")
-      : "建物がない";
+        (ms !== undefined ? `<br><span class="muted">${Math.round(ms)} ms で作成</span>` : "")
+      : "建物なし";
     const list = $("notes");
     list.innerHTML = "";
     for (const n of notes.slice(0, 200)) { const li = document.createElement("li"); li.textContent = n; list.appendChild(li); }
     if (notes.length > 200) { const li = document.createElement("li"); li.textContent = `ほか ${notes.length - 200} 件`; list.appendChild(li); }
     $("btnSave").disabled = !ms_.length;
-    status(ms_.length ? "読み込んだ。建物を選ぶと高さと口を直せる" : "範囲に建物がない");
+    status(ms_.length ? "読み込み済み。建物を選択すると高さと口を編集可能" : "範囲に建物なし");
   }
   ["floor", "roofs", "doors"].forEach(id => $(id).addEventListener("change", () => {
     prefs[id] = $(id).type === "checkbox" ? $(id).checked : $(id).value; keep(); rebuild();
@@ -1454,7 +1454,7 @@ if (typeof module !== "undefined") module.exports = OsmLod;
     const t2 = $("doorTable");
     t2.innerHTML = "";
     const label = { garage: "garage（車庫・シャッター）", service: "service（搬入口）", main: "main（正面）", emergency: "emergency（非常口）",
-      hangar: "格納庫の大扉", yes: "そのほか" };
+      hangar: "格納庫の大扉", yes: "その他" };
     for (const k of Object.keys(ds)) {
       const tr = document.createElement("tr");
       tr.innerHTML = `<td>${label[k] || k}</td><td><input type="number" min="0.3" max="100" step="0.1" value="${ds[k][0]}"></td>` +
@@ -1499,7 +1499,7 @@ if (typeof module !== "undefined") module.exports = OsmLod;
   map.onClick = (lon, lat) => {
     if (state.adding) {
       const hit = nearestWall(lon, lat, Math.max(2, 156543 * Math.cos(lat * Math.PI / 180) / Math.pow(2, map.z) * 8));
-      if (!hit) { status("壁の近くをクリックする", true); return; }
+      if (!hit) { status("壁の近くをクリック", true); return; }
       const id = hit.model.id;
       const ex = state.extras[id] = state.extras[id] || { openings: [] };
       ex.openings = ex.openings || [];
@@ -1511,7 +1511,7 @@ if (typeof module !== "undefined") module.exports = OsmLod;
       rebuildOne(id);
       const made = state.models.get(id);
       if (made && !made.openings.some(o => o.id === ex.openings[ex.openings.length - 1].id)) {
-        status("その位置には口を入れられない（角に近い・壁より大きい・ほかの口と重なる）。メモを見る", true);
+        status("その位置に口は配置不可（角に近い・壁より大きい・他の口と重複）。メモを参照", true);
       }
       return;
     }
@@ -1539,7 +1539,7 @@ if (typeof module !== "undefined") module.exports = OsmLod;
       li.textContent = `${o.name || o.kind}（${o.kind}・幅 ${wid(o).toFixed(1)} m・高さ ${o.bottom}〜${o.top} m・向き ${Math.round(o.facing)}°）`;
       if ((ex.openings || []).some(x => x.id === o.id)) {
         const del = document.createElement("button");
-        del.className = "small danger"; del.textContent = "消す";
+        del.className = "small danger"; del.textContent = "削除";
         del.addEventListener("click", () => { ex.openings = ex.openings.filter(x => x.id !== o.id); rebuildOne(m.id); });
         li.appendChild(del);
       } else {
@@ -1547,7 +1547,7 @@ if (typeof module !== "undefined") module.exports = OsmLod;
       }
       list.appendChild(li);
     }
-    if (!m.openings.length) list.innerHTML = '<li class="muted">口はない</li>';
+    if (!m.openings.length) list.innerHTML = '<li class="muted">口なし</li>';
   }
   function wid(o) {
     const L = OsmLod.localOf(o.line[0][0], o.line[0][1]);
@@ -1565,8 +1565,8 @@ if (typeof module !== "undefined") module.exports = OsmLod;
   $("btnAdd").addEventListener("click", () => {
     state.adding = !state.adding;
     $("btnAdd").classList.toggle("on", state.adding);
-    $("btnAdd").textContent = state.adding ? "口を足すのをやめる" : "壁をクリックして口を足す";
-    if (state.adding) { show("map"); status("口を足す壁をクリックする"); }
+    $("btnAdd").textContent = state.adding ? "口の追加を中止" : "壁をクリックして口を追加";
+    if (state.adding) { show("map"); status("口を追加する壁をクリック"); }
   });
   $("oKind").addEventListener("change", () => {
     const k = $("oKind").value;
@@ -1661,7 +1661,7 @@ if (typeof module !== "undefined") module.exports = OsmLod;
       if (!faces.length) {
         ctx.fillStyle = style.getPropertyValue("--muted") || "#666";
         ctx.font = "14px system-ui";
-        ctx.fillText("建物を読み込むとここに 3D が出る", 20, 30);
+        ctx.fillText("建物を読み込むとここに 3D を表示", 20, 30);
         return;
       }
       const cam = camera(), fpx = Math.min(W, H) * 1.2;
@@ -1774,7 +1774,7 @@ if (typeof module !== "undefined") module.exports = OsmLod;
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     $("command").textContent = `"C:\\Program Files\\ArcGIS\\Pro\\bin\\Python\\scripts\\propy.bat" import_buildings.py ^\n    --file ${name} --workspace C:\\gis\\connections\\mikage_owner.sde`;
-    status(`${name} を保存した（建物 ${ms.length} 棟・口 ${file.openings.length} 個）`);
+    status(`${name} を保存（建物 ${ms.length} 棟・口 ${file.openings.length} 個）`);
   });
 
   // ---- はじめ ----

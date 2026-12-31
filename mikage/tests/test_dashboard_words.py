@@ -23,7 +23,7 @@ def test_the_request_is_checked():
     ask = dw.ask_of({"question": "q", "written": " SELECT 1 ", "error": "no such column:\n X"})
     assert ask == dw.WordsAsk("q", "SELECT 1", "no such column: X")
     for body, why in [([], "JSON"), ({"question": 3}, "文字列"), ({"question": " "}, "空"), ({"question": "あ" * 201}, "200 文字"),
-                      ({"question": "q", "written": "SELECT 1"}, "2 つそろえて"), ({"question": "q", "written": "x" * 8001, "error": "e"}, "SQL が長すぎる")]:
+                      ({"question": "q", "written": "SELECT 1"}, "両方必要"), ({"question": "q", "written": "x" * 8001, "error": "e"}, "SQL の文字数が超過")]:
         with pytest.raises(dw.WordsError, match=why):
             dw.ask_of(body)
 

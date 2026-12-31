@@ -43,17 +43,17 @@ from .analysis_condition import (
 # Why a condition stays on the PC (「読み込み計画」).
 WHY_PARSE = "関数・計算・副問い合わせなどを含む（PC で計算）"
 WHY_TWO = "2 つ以上の表にまたがる"
-WHY_WHICH = "どの表の列か決まらない（表の別名を付けると送れる）"
+WHY_WHICH = "どの表の列か特定できない（表の別名を付けると送信可能）"
 WHY_NULL = "LEFT JOIN の右の表で、結合する行がないとき（NULL）も真になる"
 WHY_ON = "LEFT JOIN の条件で、右の表以外の列（左の表の行は減らない）"
 WHY_JOIN = "RIGHT JOIN・FULL JOIN のある SELECT（行を減らすと結合の結果が変わる）"
-WHY_OUTER = "外側の SELECT の列と比べる"
-WHY_CALC = "WITH・副問い合わせで計算した列（中の WHERE に書くと送れる）"
-WHY_GROUP = "まとめた後（GROUP BY・集計関数）の値の条件（まとめる列の条件なら送れる）"
-WHY_WINDOW = "窓関数（OVER）のある WITH・副問い合わせの外の条件（PARTITION BY の列の条件か、中の WHERE に書くと送れる）"
-WHY_LIMIT = "LIMIT のある WITH・副問い合わせの外の条件（中の WHERE に書くと送れる）"
-WHY_RECURSIVE = "WITH RECURSIVE の外の条件（中の WHERE に書くと送れる）"
-WHY_UNREAD = "読み解けない書き方の中"
+WHY_OUTER = "外側の SELECT の列との比較"
+WHY_CALC = "WITH・副問い合わせで計算した列（中の WHERE に書くと送信可能）"
+WHY_GROUP = "集計後の値（GROUP BY・集計関数）の条件（まとめる列の条件なら送信可能）"
+WHY_WINDOW = "窓関数（OVER）のある WITH・副問い合わせの外の条件（PARTITION BY の列の条件か、中の WHERE に書くと送信可能）"
+WHY_LIMIT = "LIMIT のある WITH・副問い合わせの外の条件（中の WHERE に書くと送信可能）"
+WHY_RECURSIVE = "WITH RECURSIVE の外の条件（中の WHERE に書くと送信可能）"
+WHY_UNREAD = "解析できない書き方の中"
 
 #: The tables: folded name → (name, its columns). Those folded, in the table's order, with their SQLite types; a set of
 #: them when neither is known, None when they are not.

@@ -149,17 +149,17 @@ def test_a_with_reads_what_it_uses_only_and_the_plan_says_so():
     rows, reads = run(fake, tables, sql)
     assert rows == [("I1",), ("I1",), ("I2",)] and reads == {"TBL_AI_RESULT": (3, "サーバーで絞り込み: 条件・列 3/5")}
     assert asked(fake, AI) == ["(MODEL = 'm1')"] and asked(fake, AI, "outFields") == ["OBJECTID,IMAGE_ID,MODEL"]
-    assert "すべての行を読む理由" not in text_of(sql + " AND EXISTS (SELECT 1 FROM TBL_IMAGE_CATALOG c WHERE c.IMG_ID = w.IMAGE_ID)")
+    assert "すべての行を読み込む理由" not in text_of(sql + " AND EXISTS (SELECT 1 FROM TBL_IMAGE_CATALOG c WHERE c.IMG_ID = w.IMAGE_ID)")
     twice = "SELECT COUNT(*) FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'm1'"
     text = text_of(twice + " AND b.MODEL = 'm2'")
     assert "1. TBL_AI_RESULT（AI）  SQL では a・b" in text and "((MODEL = 'm1') OR (MODEL = 'm2'))" in text
     # The other use has the keys of the first one only: worth a reading of its own in a table of many rows, not of 5.
-    assert "すべての行を読む理由: SQL に同じ表が 2 回以上あり、使い方ごとに分けて読んでも早くならない（行が少ない）" in text_of(twice)
-    assert "すべての行を読む理由: SQL に同じ表が 2 回以上あり、条件のない（送れない）使い方がある" in text_of(
+    assert "すべての行を読み込む理由: SQL に同じ表が 2 回以上あり、使い方ごとに分けて読み込んでも速くならない（行数が少ない）" in text_of(twice)
+    assert "すべての行を読み込む理由: SQL に同じ表が 2 回以上あり、条件のない（送信不可の）使い方を含む" in text_of(
         "SELECT COUNT(*) FROM TBL_AI_RESULT a, TBL_AI_RESULT b WHERE a.MODEL = 'm1'")
     text = text_of("SELECT * FROM (SELECT * FROM TBL_AI_RESULT LIMIT 3) WHERE MODEL = 'm1'")
-    assert "すべての行を読む理由: SQL の条件に、サーバーへ送れるものなし（理由は下に）" in text
-    assert "PC だけで見る条件: \"MODEL\" = 'm1' … LIMIT のある WITH" in text
+    assert "すべての行を読み込む理由: SQL の条件に、サーバーへ送信できるものなし（理由は下に表示）" in text
+    assert "PC のみで判定する条件: \"MODEL\" = 'm1' … LIMIT のある WITH" in text
 
 
 # ---- the result never changes -------------------------------------------------------------------

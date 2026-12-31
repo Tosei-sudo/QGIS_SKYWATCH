@@ -109,7 +109,7 @@ def test_answers_and_errors(http):
     assert in_task(lambda: get_bytes(http + "/moved")) == ("ok", b"got /ok")
     assert in_task(lambda: qgis_transport()(http + "/ok", {"f": "json"})) == ("ok", b"posted f=json")
     kind, message = in_task(lambda: get_bytes(http + "/broken?token=secret"))
-    assert kind == "failed" and message == "サーバーの中でエラー［E103］"
+    assert kind == "failed" and message == "サーバー内でエラー［E103］"
     kind, message = in_task(lambda: get_bytes(http + "/missing"))
     assert kind == "failed" and message == "サーバーが要求を拒否［E104］"
     with pytest.raises(RuntimeError):

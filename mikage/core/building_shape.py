@@ -560,7 +560,7 @@ def volume_faces(outer: Sequence, inners: Sequence[Sequence] = (), base: float =
     shape = shape or "flat"
     if shape != "flat" and top - eave > 0.05:
         if inners:
-            made.notes.append("中庭のある屋根は平らにした")
+            made.notes.append("中庭のある屋根は平らとして作成")
             shape = "flat"
         else:
             frame = frame_of(outer, None if shape == "skillion" else direction)
