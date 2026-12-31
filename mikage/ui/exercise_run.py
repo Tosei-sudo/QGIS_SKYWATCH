@@ -33,7 +33,7 @@ from ..qgis_io.tasks import error_text, run_task
 from ..core.obs.api import kind_of, LocalAreaStore, LocalObservationStore, StoreSet
 from ..core.training.api import (
     add_result, CAME, CHANGE, Exercise, fitted, GONE, hint, IDENTIFY, Mark, MEASURE, merged_results, MISSED, MISSED_BONUS, Outcome,
-    read_results, result_record, RIGHT, score, STAYED, tries_of,
+    read_results, result_record, RIGHT, score, state_text, STAYED, tries_of,
 )
 from .exercise_map import ExerciseMarks, fit_into, free_part, pixel_of, Spot
 from .exercise_screens import BAD, ExerciseBar, ReviewWindow
@@ -492,7 +492,7 @@ class ExerciseRun(QObject):
         for item in o.items:
             a = item.answer
             style = "right" if item.state == RIGHT else "missed" if item.state in (MISSED, MISSED_BONUS) else "wrong"
-            label = str(a.number) if item.state == RIGHT else f"{a.number} {item.state}"
+            label = str(a.number) if item.state == RIGHT else f"{a.number} {state_text(item.state)}"
             out.append(Spot(a.lon, a.lat, label, style))
         for m in o.extras:
             out.append(Spot(m.lon, m.lat, "誤り", "extra"))

@@ -225,6 +225,8 @@ def test_shares_and_the_log_written_and_read_again():
     add_log(client, store, None, [ShareLog(SET, "OPT 1", "", YEAR, shares=shares_text({"第1班": 150, "第3班": 0}), actor="suzuki", at=1000.0),
                                   ShareLog(MOVE, "OPT 1", "", YEAR, "第1班", "第3班", 20, reason="臨時の増加", actor="suzuki", at=2000.0)])
     log = load_log(client, store, None, YEAR)
+    # The stored words (docs/admin/esri-tables.md): the rows already in the table have them, whatever the screens say.
+    assert {e.action for e in log} == {"設定", "移す"}
     assert [e.text() for e in log] == ["第1班 → 第3班 20 枚（OPT 1）理由: 臨時の増加", "年の配分を設定（OPT 1 第1班 150・第3班 0）"]
     assert load_log(client, store, None, date(2027, 1, 1)) == []
     with pytest.raises(ShareError, match="quotaShares"):

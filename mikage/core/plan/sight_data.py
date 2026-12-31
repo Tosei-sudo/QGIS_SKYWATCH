@@ -82,8 +82,8 @@ LIFT_MIN = 0.1
 #: How a building is linked to a named area (LINK_KIND): in it, next to it, otherwise.
 LINK_KINDS = ("所属", "隣接", "関連")
 #: LINK_KIND of a link taken off by hand that the import had made (core/building_areas.py, 2026-12-03): kept as a row so that the
-#: import does not make it again, never read as a link.
-REMOVED_KIND = "除外"
+#: import does not make it again, never read as a link. Stored: not a word of the screen.
+REMOVED_KIND = "外した"
 NEEDED_OPENING = ("id", "facing", "top")
 NEEDED_TARGET = ("id", "name")
 NEEDED_FOOTPRINT = ("id", "height")

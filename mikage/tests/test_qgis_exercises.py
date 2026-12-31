@@ -147,7 +147,7 @@ def test_misses_wrong_kinds_and_records_of_nothing_are_reviewed(practising):
     assert run.submit() is None and "フォームを表示中" in run.bar.state.text()
     obs.close_form()
     outcome = run.submit()
-    assert [i.state for i in outcome.items] == ["正しい", "種別の相違", "正しい", "見落とし"] and len(outcome.extras) == 1, [(i.answer.kind, i.mark and i.mark.kind, i.credits) for i in outcome.items]
+    assert [i.state for i in outcome.items] == ["正しい", "種別ちがい", "正しい", "見落とし"] and len(outcome.extras) == 1, [(i.answer.kind, i.mark and i.mark.kind, i.credits) for i in outcome.items]
     review = run.review
     assert review.table.rowCount() == 5 and review.to_missed.isVisible()
     assert [s.style for s in run.marks.spots] == ["right", "wrong", "right", "missed", "extra"]

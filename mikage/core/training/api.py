@@ -21,7 +21,8 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .exercises import (
         Answer, CAME, CHANGE, CHANGES, DEFAULT_SCORING, EXAM, Exercise, EXTRA, fitted, FIND, GONE, hint, IDENTIFY, ITEM_NAMES, ITEMS,
-        kind_text, Mark, MEASURE, metres, MISSED, MISSED_BONUS, Outcome, PRACTICE, RIGHT, score, Scoring, scoring_of, STAYED, TYPES,
+        kind_text, Mark, MEASURE, metres, MISSED, MISSED_BONUS, Outcome, PRACTICE, RIGHT, score, Scoring, scoring_of, state_text, STAYED,
+        TYPES,
     )
     from .progress import kept, read_progress, write_progress
     from .results import (
@@ -46,6 +47,6 @@ __all__ = [
     "masters", "MASTERS", "MEASURE", "merged_results", "metres", "MISSED", "MISSED_BONUS", "mistaken", "new_exercise_id", "open_data", "org_exercises",
     "Outcome", "PERIODS", "PRACTICE", "read_all_results", "read_drafts", "read_exercises", "read_progress", "read_results", "read_results_of",
     "rebase", "replaced", "resolve_config", "RESULT_FIELDS", "result_attributes", "result_record", "RIGHT", "sample", "sample_exercises", "save_draft",
-    "score", "Scoring", "scoring_of", "send_results", "Service", "ServiceError", "service_root", "services_of", "set_active", "STAYED", "Store", "taken_for_others", "training_config",
+    "score", "Scoring", "scoring_of", "send_results", "Service", "ServiceError", "service_root", "services_of", "set_active", "state_text", "STAYED", "Store", "taken_for_others", "training_config",
     "training_settings_of", "TrainingServer", "TrainingSettings", "tries_of", "TYPES", "unsent", "unused_services", "write_progress",
 ]

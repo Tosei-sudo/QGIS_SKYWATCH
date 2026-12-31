@@ -143,7 +143,7 @@ def test_an_area_saved_with_a_new_shape_moves_its_requests_at_once(plugin, monke
     dialog = requests.follow_dialog
     tree = dialog.tree
     shown = sorted((tree.topLevelItem(i).text(1), tree.topLevelItem(i).text(3)) for i in range(tree.topLevelItemCount()))
-    assert shown == [("形式が不正", "横須賀港"), ("更新", "横須賀港")]
+    assert shown == [("形状の相違", "横須賀港"), ("更新", "横須賀港")]
     assert wait_for(lambda: {r.id: r for r in requests.requests}[following.id].rings[0][2][0] == 139.72)
     by_id = {r.id: r for r in requests.requests}
     assert by_id[kept.id].rings[0][2][0] == 139.70 and not by_id[kept.id].area_follow

@@ -265,7 +265,7 @@ def test_an_exercise_is_offered_or_put_aside_and_deleted_from_the_list(instructo
 
 
 def detail(*pairs):
-    return [{"no": i + 1, "state": "正しい" if t == g else "種別の相違", "kind": t, "given": g} for i, (t, g) in enumerate(pairs)]
+    return [{"no": i + 1, "state": "正しい" if t == g else "種別ちがい", "kind": t, "given": g} for i, (t, g) in enumerate(pairs)]
 
 
 @pytest.mark.parametrize("plugin", [ORG_CONFIG], indirect=True)
@@ -309,5 +309,5 @@ def test_everyones_results_are_read_as_a_grid_with_the_classes_taken_for_others(
     out = tmp_path / "grades.csv"
     dialog.save_csv(str(out))
     text = out.read_text(encoding="utf-8-sig")
-    assert text.splitlines()[0].startswith("解答者,港の船（点）") and "佐藤," in text
+    assert text.splitlines()[0].startswith("解いた人,港の船（点）") and "佐藤," in text
     dialog.close()

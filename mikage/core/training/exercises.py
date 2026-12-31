@@ -51,12 +51,18 @@ FIND_ITEM, KIND_ITEM, ACTIVITY_ITEM, MEASURE_ITEM, CHANGE_ITEM = "find", "kind",
 ITEMS = {FIND: (FIND_ITEM, KIND_ITEM, ACTIVITY_ITEM), IDENTIFY: (KIND_ITEM, ACTIVITY_ITEM), MEASURE: (MEASURE_ITEM,),
          CHANGE: (FIND_ITEM, CHANGE_ITEM)}
 ITEM_NAMES = {FIND_ITEM: "見つける", KIND_ITEM: "種別", ACTIVITY_ITEM: "活動", MEASURE_ITEM: "測る", CHANGE_ITEM: "変化"}
-#: How an answer came out (shown in the review).
+#: How an answer came out, as stored (the results table's DETAIL, one JSON row each): shown as `state_text`.
 RIGHT, WRONG_KIND, WRONG_ACTIVITY, OFF_MEASURE, WRONG_CHANGE, MISSED, MISSED_BONUS = (
-    "正しい", "種別の相違", "活動の相違", "測るのずれ", "変化の相違", "見落とし", "見落とし（加点）")
+    "正しい", "種別ちがい", "活動ちがい", "測るのずれ", "変化ちがい", "見落とし", "見落とし（加点）")
+STATE_TEXT = {WRONG_KIND: "種別の相違", WRONG_ACTIVITY: "活動の相違", OFF_MEASURE: "計測のずれ", WRONG_CHANGE: "変化の相違"}
 EXTRA = "誤り"
 EARTH = 6_371_008.8
 _SPLIT = re.compile(r"\s*[>›＞]\s*")
+
+
+def state_text(state: str) -> str:
+    """How an answer came out, in the screen's words (the stored one where it is the same)."""
+    return STATE_TEXT.get(state, state)
 
 
 def path_of(kind: str) -> list[str]:
