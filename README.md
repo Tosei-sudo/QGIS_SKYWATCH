@@ -98,7 +98,7 @@ scripts/
   make_plugin_repo.py  社内のプラグインリポジトリ（plugins.xml）を作る
   mock_esri/           Esri なしで試すモックサーバー
   help_shots/          ヘルプの「画面つきの手順書」の写真を撮り直す・画面の重なりを点検する（QGIS を仮想画面で動かす）
-  help_shots/forms.py  ヘルプの、1 つの画面だけの写真を撮り直す（QGIS を起動せず、テストの組み立てで）
+  help_shots/forms.py  ヘルプの、1 つの画面だけの写真を撮り直す（QGIS を起動せず、テストの組み立てで。チケットとナレッジは forms_tickets.py）
   help_shots/web/      ヘルプの「統合データ分析」の写真を撮り直す（ブラウザをモックサーバーにつなぐ）
   compare_versions/    前の版と新しい版の MIKAGE に同じ操作を流して、画面・通信・保存内容を比べる（リファクタリングの確認）
   compare_calls.py     前の版と今の版の同じ関数に同じ入力を渡して、答えを比べる（長い計算の関数を分けたときの確認）
