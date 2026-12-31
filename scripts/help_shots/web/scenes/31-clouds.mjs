@@ -1,6 +1,6 @@
 // 雲量マップ・ページの時刻・天気アイコン・天気ボード（NOAA GFS の予報を読むので、外につながる所で撮る）。
 import { shoot } from "../lib.mjs";
-import { DAY, add, addMap, around, arrange, blank, box, calm, fromTemplate, look, part, scene, settled, sleep, today } from "../boards.mjs";
+import { DAY, add, addMap, around, arrange, blank, box, calm, fromTemplate, look, part, scene, settled, sleep, today } from "../plan-boards.mjs";
 
 /** 雲量の予報を使う（模擬サーバーの設定は「使わない」）。ページを開いてすぐ、予報を読む前に。 */
 const useForecast = (page) => page.evaluate(() => {

@@ -1,6 +1,6 @@
 // 衛星パス・天空図・日照域（衛星カタログの軌道から）。
 import { shoot } from "../lib.mjs";
-import { DAY, add, addMap, around, arrange, blank, calm, choose, fromTemplate, look, minuteOf, pageTime, part, scene, settled, sleep, today } from "../boards.mjs";
+import { DAY, add, addMap, around, arrange, blank, calm, choose, fromTemplate, look, minuteOf, pageTime, part, scene, settled, sleep, today } from "../plan-boards.mjs";
 
 export const scenes = [
   scene(["ana-25-sat-pass"], { w: 1120, h: 700 }, async (page) => {

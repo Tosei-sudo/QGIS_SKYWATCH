@@ -1,6 +1,6 @@
 // 観測記録の作成（画像を見る と並べて）: クリックで測った新しい記録・前後の画像の対象物・AI の一致・点検して完了。画像を読むので GDAL の入った Python で。
 import { shoot } from "../lib.mjs";
-import { add, around, arrange, blank, calm, config, part, scene, sleep } from "../boards.mjs";
+import { add, around, arrange, blank, calm, config, part, scene, sleep } from "../plan-boards.mjs";
 
 const SIZE = { w: 1220, h: 820 };
 const query = async (m, layer, where) => (await (await fetch(`${m.rest}/${layer}/query?${new URLSearchParams({ where, outFields: "*", returnGeometry: "true", f: "json" })}`)).json()).features;

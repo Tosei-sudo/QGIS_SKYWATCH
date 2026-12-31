@@ -1,6 +1,6 @@
 // 入力の部品（ana-17-inputs・ana-18-inputs-2・ana-17-inputs-3）。欄は部品の中の順番で指す（言葉は変わるため）。
 import { python, shoot } from "../lib.mjs";
-import { DAY, add, addMap, arrange, blank, calm, choose, look, minuteOf, panel, part, scene, settled, sleep, today } from "../boards.mjs";
+import { DAY, add, addMap, arrange, blank, calm, choose, look, minuteOf, panel, part, scene, settled, sleep, today } from "../plan-boards.mjs";
 
 /** 確認待ちの記録（提出したのは sato と tanaka）を、MIKAGE の書き方で足す。 */
 const REVIEWS = `

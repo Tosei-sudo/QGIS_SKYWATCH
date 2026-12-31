@@ -1,6 +1,6 @@
 // 上限シミュレーション・予定のカレンダー・タイムライン・ガントチャート・撮像依頼の流れ・空間分析とネットワーク図。
 import { shoot } from "../lib.mjs";
-import { DAY, add, around, arrange, blank, box, calm, dayOf, panel, part, scene, settled, sleep, today } from "../boards.mjs";
+import { DAY, add, around, arrange, blank, box, calm, dayOf, panel, part, scene, settled, sleep, today } from "../plan-boards.mjs";
 
 const H = 3_600_000, MIN = 60_000;
 /** 撮像依頼 1 件（足りない欄は既定）。 */

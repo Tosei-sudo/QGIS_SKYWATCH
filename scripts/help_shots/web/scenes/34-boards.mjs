@@ -1,6 +1,6 @@
 // 撮像依頼の有効・無効、共有の関心地域、撮像計画ファイル出力、年間撮像上限（ドラッグの途中・窓を開いたところも写す）。
 import { shoot } from "../lib.mjs";
-import { DAY, add, addMap, arrange, blank, box, calm, dayOf, part, scene, settled, sleep, today } from "../boards.mjs";
+import { DAY, add, addMap, arrange, blank, box, calm, dayOf, part, scene, settled, sleep, today } from "../plan-boards.mjs";
 
 const REQ = "Requests/FeatureServer";
 const HOUR = 3_600_000;

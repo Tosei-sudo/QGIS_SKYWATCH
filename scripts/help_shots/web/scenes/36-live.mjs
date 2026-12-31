@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shoot } from "../lib.mjs";
-import { DAY, add, addMap, arrange, blank, calm, config, panel, part, scene, settled, sleep, today } from "../boards.mjs";
+import { DAY, add, addMap, arrange, blank, calm, config, panel, part, scene, settled, sleep, today } from "../plan-boards.mjs";
 
 const MIN = 60_000, HOUR = 60 * MIN;
 /** QGIS の今（MIKAGE と連動が読む）のファイル。 */
