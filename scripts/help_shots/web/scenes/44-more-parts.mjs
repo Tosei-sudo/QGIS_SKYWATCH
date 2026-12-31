@@ -1,7 +1,7 @@
 // 時計・ミカゲと話す・観測記録の報告書・記録をそのまま描くグラフ。
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DAY, HOUR, L, OBS, P, REQ, assemble, baseMap, box, calm, chrome, configure, dice, mock, open, pages, report, save, settled, shoot, sleep, stop } from "../lib.mjs";
+import { DAY, HOUR, L, OBS, P, REQ, assemble, baseMap, box, calm, chrome, configure, dice, mock, open, pages, report, save, settled, shoot, sleep, stop, tidy } from "../lib.mjs";
 
 const log = async (page) => { if (process.env.VERBOSE) console.log("  " + await report(page)); };
 const count = (patch = {}) => ({ group: "", time: "", measure: "count", of: "", split: "", ...patch });
@@ -91,6 +91,7 @@ export const scenes = [
         }, [["世界時計", 0, 0, 12, 5, { clocks: cities }], ["世界時計（デジタル）", 0, 5, 5, 7, { face: "digital", clocks: cities, arrange: "list" }], ["東京と UTC", 5, 5, 7, 7, { face: "digital", clocks: cities.slice(0, 2) }]]);
         await sleep(1500);
         await page.clock.pauseAt(at);
+        await tidy(page);
         await sleep(500);
         await shoot(page, "ana-27-clock");
       });
