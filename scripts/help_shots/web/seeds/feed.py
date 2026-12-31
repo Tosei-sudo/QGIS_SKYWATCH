@@ -1,7 +1,7 @@
 """新着画像（feed-*）の撮影のデータ: カタログの名前・画像の評価・判読済みの履歴。使い方: feed.py <データのフォルダ> <サービスのアドレス>"""
 import sys
 
-from common import CATALOG, DAY, HOUR, Server, ago
+from common import CATALOG, DAY, HOUR, NOW, Server, ago
 
 REVIEWS, DONE = "Work/FeatureServer/2", "Work/FeatureServer/3"
 
@@ -12,14 +12,15 @@ def main(data: str, rest: str) -> None:
     config["imageCatalogs"][0]["label"] = "衛星画像"
     server.settings(imageCatalogs=config["imageCatalogs"])
     images = sorted(server.rows(CATALOG), key=lambda r: -r["ACQ_TIME"])
-    seen = next(r for r in images if r["SENSOR_NAME"].startswith("OPT"))
+    seen = next(r for r in images if r["SENSOR_NAME"].startswith("OPT") and r["REG_TIME"] < NOW - HOUR)
     sar = next(r for r in images if r["SENSOR_NAME"].startswith("SAR") and r["ACQ_TIME"] < seen["ACQ_TIME"])
     server.update(CATALOG, [{"OBJECTID": seen["OBJECTID"], "NOTE": "横須賀港 定期観測"}])
-    review = {"IMAGE_ID": seen["IMG_ID"], "IMAGE_NAME": seen["IMG_ID"], "IMAGE_TIME": seen["ACQ_TIME"], "SATELLITE": seen["SENSOR_NAME"], "REVIEWED_BY": "佐藤", "REVIEWED_AT": ago(1, "9:20")}
+    at = seen["REG_TIME"] + 24 * 60_000  # 登録されてから判読済みにする
+    review = {"IMAGE_ID": seen["IMG_ID"], "IMAGE_NAME": seen["IMG_ID"], "IMAGE_TIME": seen["ACQ_TIME"], "SATELLITE": seen["SENSOR_NAME"], "REVIEWED_BY": "佐藤", "REVIEWED_AT": at}
     server.add(REVIEWS, [
         {**review, "REVIEW_ID": "{A0000000-0000-4000-8000-000000000001}", "NAMED_AREA_ID": "NA-000101", "NAMED_AREA_NAME": "横須賀港", "RATING": "可", "VISIBLE_PCT": 90},
         {**review, "REVIEW_ID": "{A0000000-0000-4000-8000-000000000002}", "NAMED_AREA_ID": "NA-000102", "NAMED_AREA_NAME": "横須賀本港", "RATING": "不可", "VISIBLE_PCT": 20, "REASONS": "雲"}])
-    done = [(r["IMG_ID"], r["SENSOR_NAME"], r["ACQ_TIME"], at) for r, at in ((seen, ago(0, "0:12")), (sar, ago(0, "0:05")))]
+    done = [(r["IMG_ID"], r["SENSOR_NAME"], r["ACQ_TIME"], read) for r, read in ((seen, at), (sar, at - 7 * 60_000))]
     for days, clock, sensor in ((1, "14:32", "SAR-Y1"), (1, "10:15", "OPT-X2"), (2, "16:48", "OPT-X1")):
         at = ago(days, clock)
         taken = (at - DAY) // HOUR * HOUR + 13 * 60_000
