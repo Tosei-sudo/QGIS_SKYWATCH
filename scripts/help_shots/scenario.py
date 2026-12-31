@@ -918,6 +918,7 @@ def flow_check():
     # 5-2 the calendar: today chosen for the picture, so that the day planned shows its colour.
     schedule.calendar.blockSignals(True)
     schedule.calendar.setSelectedDate(QDate.currentDate())
+    schedule.calendar.setCurrentPage(tomorrow().year(), tomorrow().month())  # (on a month's last day: the next month's page)
     settle(10)
     cell = calendar_cell(schedule.calendar, tomorrow(), schedule)
     shoot(path("check-02-calendar"), schedule, marks=[(cell, "1", "top")] if cell is not None else [], crop=[schedule.calendar], margin=(2, 2))
