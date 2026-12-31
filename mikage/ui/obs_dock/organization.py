@@ -264,7 +264,7 @@ class OrganizationPart(Part):
                 o = book.find(self.org_filter)
                 if o is not None:
                     items.append((o.name, o.id, book.label(o.id)))
-            items.append((self.tr("選ぶ…"), PICK, self.tr("組織台帳から選ぶ（名前・よみがな・別名で探す）")))
+            items.append((self.tr("選択…"), PICK, self.tr("組織台帳から選ぶ（名前・よみがな・別名で探す）")))
         elif self.org_filter:
             items.append((self.org_filter, self.org_filter, led.status_text()))
         if items != self._org_filter_items:

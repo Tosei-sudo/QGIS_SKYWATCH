@@ -116,8 +116,8 @@ def test_words_choose_the_operation_and_the_button_does_it(plugin, records):
     assert plan_files.isVisible()
     # The card stays in the chat, done: what was done said, its button off.
     assert card in dock.items and card.finished and not card.run_button.isEnabled() and not card.cancel_button.isVisibleTo(card)
-    assert card.message == f"撮像計画ファイル出力: {tomorrow.isoformat()}・A を計算（書き出しは画面で）"
-    assert card.state.text() == "実行した: " + card.message and dock.message == card.message
+    assert card.message == f"撮像計画ファイル出力: {tomorrow.isoformat()}・A を計算（書き出しは画面で実行）"
+    assert card.state.text() == "実行済み: " + card.message and dock.message == card.message
     # The audit log: kind command, as 文で操作's were.
     kind, action, target, kw = records[0]
     assert (kind, action, target) == ("command", "計画ファイル出力", "撮像計画ファイル出力")
@@ -138,7 +138,7 @@ def test_a_card_left_stays_as_it_was(plugin, records):
     card.first.set_value(p.feature(Chat).today())
     assert card.run_button.isEnabled()
     card.cancel_button.click()
-    assert card.finished and card.state.text() == "取りやめた" and not card.run_button.isEnabled() and not card.first.isEnabled()
+    assert card.finished and card.state.text() == "取消済み" and not card.run_button.isEnabled() and not card.first.isEnabled()
     assert records == []
 
 
@@ -167,7 +167,7 @@ def test_the_model_chooses_apart_from_the_tables(plugin, records):
     assert card.how.text().startswith("生成 AI が選択")
     # 「なし」, and the tables cannot answer it either (no table here): a card to choose one by hand, read from the sentence.
     card = send(dock, "東京のあたりを地図に")
-    assert card.reading is None and not card.run_button.isVisibleTo(card) and "合う操作もなし" in card.state.text()
+    assert card.reading is None and not card.run_button.isVisibleTo(card) and "該当する操作もなし" in card.state.text()
     card.operation.setCurrentIndex(card.operation.findData("jump"))
     assert card.chosen().operation.key == "jump" and card.place.text() == "東京" and card.how.text() == "再選択"
     assert not [r for r in records if r[0] == "command"]
@@ -178,7 +178,7 @@ def test_a_question_the_tables_cannot_answer_may_be_an_operation(plugin):
     p, iface, fake, tmp_path = plugin
     dock, loaded = _setup(p, tmp_path, ["NG: 年間上限の残りは表にない", "操作: 年間上限"])
     card = send(dock, "今年の年間上限はあとどれくらい残ってる？")
-    assert card.chosen().operation.key == "quotas" and "表からは回答不可のため、操作として読んだ" in card.caution.text()
+    assert card.chosen().operation.key == "quotas" and "表からは回答不可のため、操作として解釈" in card.caution.text()
     assert loaded[0].keeps == [True, False] and not dock.cards(AnswerCard)
 
 
@@ -202,7 +202,7 @@ def test_the_operations_open_their_screens(plugin, records):
     assert p.coordinates.marked is not None
     # 画面を開く: an entry of the menu (two operations' words: the model asked; it says nothing here, so the card names both).
     card = send(dock, "年間撮像上限の画面を開いて")
-    assert card.reading is None and card.state.text() == "候補: 年間上限・画面を開く。下で選べば、文から値を読む"
+    assert card.reading is None and card.state.text() == "候補: 年間上限・画面を開く。下で選択すると、文から値を読み取り"
     card.operation.setCurrentIndex(card.operation.findData("openScreen"))
     assert card.screen_choice.currentData() == "年間撮像上限…"
     card.run_button.click()

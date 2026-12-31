@@ -181,7 +181,7 @@ def test_qgis_own_scratch_layer_dialog_gets_a_template_row(plugin):
     assert row is not None and native.layout().itemAtPosition(0, 0).widget() is row
     assert native.layout().itemAtPosition(1, 1).widget().objectName() == "mNameLineEdit"
     combo = row.findChild(QComboBox)
-    assert combo.itemText(0) == "使わない（QGIS 標準）" and combo.itemText(9) == "巡回記録"
+    assert combo.itemText(0) == "使用しない（QGIS 標準）" and combo.itemText(9) == "巡回記録"
     native.show()
     combo.setCurrentIndex(4)
     combo.activated.emit(4)

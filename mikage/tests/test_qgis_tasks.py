@@ -407,7 +407,7 @@ def test_a_task_qgis_lost_runs_all_the_same(losing):
         return "答え"
 
     losing.append(1)
-    task = run_task("まわりの記録の取得", work, seen.append, lambda m: seen.append(f"失敗: {m}"))
+    task = run_task("周辺の記録の取得", work, seen.append, lambda m: seen.append(f"失敗: {m}"))
     task.taskTerminated.connect(lambda: over.append(list(seen)))
     assert wait_for(lambda: over, 5000)
     # Its answer, then its end; what comes late (QGIS had it after all) neither runs nor tells anything again.

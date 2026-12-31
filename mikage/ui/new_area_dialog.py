@@ -70,11 +70,10 @@ class NewAreaDialog(QDialog):
         intro.setWordWrap(True)
         if self.single:
             line = self.lines[0]
-            intro.setText(self.tr("ファイルの書き方「{t}」（{n} 行）を新しい地名にします。保存は「取り込み」のときです。").format(
+            intro.setText(self.tr("ファイルの表記「{t}」（{n} 行）を新しい地名として作成。保存は「取り込み」のとき").format(
                 t=line.text, n=len(line.rows)))
         else:
-            intro.setText(self.tr("{n} つの書き方を、それぞれ新しい地名にします（名前は書き方のまま、形はそれぞれの地点のまわりの円）。"
-                                  "保存は「取り込み」のときです。").format(n=len(self.lines)))
+            intro.setText(self.tr("{n} つの表記を、それぞれ新しい地名として作成（名前は表記のまま、形はそれぞれの地点を中心とする円）。保存は「取り込み」のとき").format(n=len(self.lines)))
         main.addWidget(intro)
         form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -87,7 +86,7 @@ class NewAreaDialog(QDialog):
         self.use = QComboBox()
         for u in AREA_USES:
             self.use.addItem(u, u)
-        self.use.setToolTip(self.tr("地名: 通報・観測記録の場所の名前にも使う。関心地域: 組織の関心地域だけ。両方: どちらにも"))
+        self.use.setToolTip(self.tr("地名: 通報・観測記録の場所の名前にも使用。関心地域: 組織の関心地域のみ。両方: どちらにも使用"))
         form.addRow(self.tr("用途"), self.use)
         listed = book.list if book is not None else None
         fields = listed.fields if listed is not None else set()
@@ -140,7 +139,7 @@ class NewAreaDialog(QDialog):
         pick_row = QHBoxLayout()
         self.selected = QRadioButton(self.tr("選択した地物の形"))
         self.pick_button = QPushButton(self.tr("選択した地物から"))
-        self.pick_button.setToolTip(self.tr("作業中のレイヤーで選んだ面の地物（行政界など）の形にする"))
+        self.pick_button.setToolTip(self.tr("作業中のレイヤーで選択した面の地物（行政界など）の形に設定"))
         self.pick_button.clicked.connect(lambda _on=False: self.take_selection())
         pick_row.addWidget(self.selected)
         pick_row.addWidget(self.pick_button)
@@ -175,11 +174,11 @@ class NewAreaDialog(QDialog):
         self.circle.setEnabled(bool(with_points))
         self.radius.setEnabled(bool(with_points))
         if not with_points:
-            self.circle.setToolTip(self.tr("ファイルのこの書き方の行に lon・lat なし"))
+            self.circle.setToolTip(self.tr("ファイルのこの表記の行に lon・lat なし"))
         for w in (self.drawn, self.draw_button, self.selected, self.pick_button):
             w.setEnabled(self.single)
             if not self.single:
-                w.setToolTip(self.tr("描く・選ぶのは 1 つずつ（書き方を 1 つ選んで）"))
+                w.setToolTip(self.tr("描画・選択は 1 つずつ（表記を 1 つ選択）"))
         self._fill(dict(drafts or {}))
         self.resize(480, 0)
 
@@ -220,15 +219,15 @@ class NewAreaDialog(QDialog):
         way = self.way()
         if way == CIRCLE:
             points = sum(len(x.points) for x in self.lines)
-            text = self.tr("ファイルの地点 {n} 件を囲み、最も遠い地点から {r:,} m の円（あとで「組織」タブで直せます）").format(
+            text = self.tr("ファイルの地点 {n} 件を囲み、最も遠い地点から {r:,} m の円（あとで「共有」タブで編集可能）").format(
                 n=points, r=self.radius.value())
             missing = [x.text for x in self.lines if not x.points]
             if missing:
-                text += "\n" + self.tr("地点のない書き方は作らない（1 つずつ描くか選ぶ）: {t}").format(t="、".join(missing[:5]))
+                text += "\n" + self.tr("地点のない表記は作成しない（1 つずつ描くか選択）: {t}").format(t="、".join(missing[:5]))
         elif way == DRAWN:
             text = self.tr("描いた形") if self.drawn_rings else self.tr("「地図で描く」を押して地図に描く")
         else:
-            text = self.tr("選んだ地物の形") if self.selected_rings else self.tr("作業中のレイヤーで面の地物を選んで「選択した地物から」")
+            text = self.tr("選択した地物の形") if self.selected_rings else self.tr("作業中のレイヤーで面の地物を選択して「選択した地物から」")
         self.shape_text.setText(text)
         self._show()
 
@@ -273,7 +272,7 @@ class NewAreaDialog(QDialog):
     def take_selection(self) -> bool:
         layer = self.iface.activeLayer() if self.iface is not None else None
         if not isinstance(layer, QgsVectorLayer) or not layer.selectedFeatureCount():
-            self.problem.setText(self.tr("作業中のレイヤーで面の地物を 1 つ選んでから"))
+            self.problem.setText(self.tr("先に作業中のレイヤーで面の地物を 1 つ選択"))
             return False
         feature = next(layer.getSelectedFeatures())
         shape = shape_of(feature.geometry(), to_wgs84(layer.crs()))
@@ -292,7 +291,7 @@ class NewAreaDialog(QDialog):
         """The drafts by line key, and why some cannot be made."""
         out, problems = {}, []
         use, kind, category = self.use.currentData(), self.kind.currentData() or "", self.category.currentData() or ""
-        note = NOTE + (self.tr("（形は地点のまわり {r:,} m）").format(r=self.radius.value()) if self.way() == CIRCLE else "")
+        note = NOTE + (self.tr("（形は地点の周囲 {r:,} m）").format(r=self.radius.value()) if self.way() == CIRCLE else "")
         for line in self.lines:
             rings = self.rings_of(line)
             if not rings:

@@ -86,7 +86,7 @@ def test_the_catalog_hands_the_chosen_image_to_the_program(plugin, tmp_path, mon
     # An image at a URL, one without a place: why; the others still go.
     assert dock.open_externally(dock.external.apps[0], dock.records) == [str(folder / "2026" / "A.TIF")]
     assert len(handed(bin_folder, 2)) == 2
-    assert "2 件は開けない" in dock.status.text() and "C の画像の場所が不明［E501］" in dock.status.text()
+    assert "2 件は対象外" in dock.status.text() and "C の画像の場所が不明［E501］" in dock.status.text()
     dock.open_externally(dock.external.apps[0], [next(r for r in dock.records if r.id == "B")])
     assert dock.status.text() == "B の画像は URL（https://x.example/b.tif）。外部ソフトに渡せるファイルなし"
 

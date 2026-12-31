@@ -59,7 +59,7 @@ SCALES = [
 #: Blend modes: the viewer's names (as CSS mix-blend-mode) and QGIS's composition modes.
 BLENDS = [
     ("normal", "通常", QPainter.CompositionMode.CompositionMode_SourceOver),
-    ("screen", "スクリーン（明るさを足す・時期の比較に）", QPainter.CompositionMode.CompositionMode_Screen),
+    ("screen", "スクリーン（明るさを加算・時期の比較向け）", QPainter.CompositionMode.CompositionMode_Screen),
     ("difference", "差（変化箇所のみ明るく）", QPainter.CompositionMode.CompositionMode_Difference),
     ("lighten", "比較（明）", QPainter.CompositionMode.CompositionMode_Lighten),
     ("darken", "比較（暗）", QPainter.CompositionMode.CompositionMode_Darken),
@@ -213,10 +213,10 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
         cv.addWidget(self.hint)
         v.addWidget(self.classes_box)
 
-        self.reverse = QCheckBox(self.tr("反転（暗い所を明るい色に）"))
+        self.reverse = QCheckBox(self.tr("反転（暗い箇所を明るい色に）"))
         self.reverse.toggled.connect(self._recolor)
         v.addWidget(self.reverse)
-        self.fade = QCheckBox(self.tr("暗い所を透明に"))
+        self.fade = QCheckBox(self.tr("暗い箇所を透明に"))
         self.fade.toggled.connect(self._apply)
         v.addWidget(self.fade)
         form = QFormLayout()
@@ -226,7 +226,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
         self.blend.currentIndexChanged.connect(self._blend_changed)
         form.addRow(self.tr("下のレイヤーとの合成"), self.blend)
         v.addLayout(form)
-        self.scale_hint = QLabel(self.tr("選ぶとすぐ地図に反映。明るさ・コントラストなどの補正は着色前に適用"))
+        self.scale_hint = QLabel(self.tr("選択するとすぐ地図に反映。明るさ・コントラストなどの補正は着色前に適用"))
         self.scale_hint.setWordWrap(True)
         v.addWidget(self.scale_hint)
 
@@ -250,8 +250,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
     def _make_pair_box(self) -> QGroupBox:
         """Two dates in red and cyan: the other image, which is first, the button; while they are laid over each other, the pair and 解除."""
         box = QGroupBox(self.tr("2 時期の色分け重ね合わせ（赤・シアン）"))
-        box.setToolTip(self.tr("前を赤、後をシアンとし、後をスクリーンで重ね合わせ。変化なしの所は白黒、"
-                               "後で明るくなった所はシアン、暗くなった所は赤。片方はいつも補正の対象の画像"))
+        box.setToolTip(self.tr("前を赤、後をシアンとし、後をスクリーンで重ね合わせ。変化のない箇所は白黒、後で明るくなった箇所はシアン、暗くなった箇所は赤。片方は常に補正の対象の画像"))
         pv = QVBoxLayout(box)
         pf = QFormLayout()
         self.other_label = QLabel(self.tr("比較する画像"))
@@ -497,7 +496,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
                 return
             classes = color_classes(hist, method=method, count=count, scale=scale, reverse=reverse) if hist else None
             if classes is None:
-                self.hint.setText(self.tr("値の種類が多すぎ（64 種類まで）。「区分」で色分け") if mode == "unique" and hist
+                self.hint.setText(self.tr("値の種類が過多（64 種類まで）。「区分」で色分け") if mode == "unique" and hist
                                   else self.tr("画像の値の読み込みに失敗"))
                 return
             self.classes = classes
@@ -571,7 +570,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
             item = QTableWidgetItem(share)
             item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
             self.legend.setItem(k, 3, item)
-        self.hint.setText(self.tr("選ぶとすぐ地図に反映。画像の値ごとに着色し、名前を入力すると凡例に表示") if classes["kind"] == "exact"
+        self.hint.setText(self.tr("選択するとすぐ地図に反映。画像の値ごとに着色し、名前を入力すると凡例に表示") if classes["kind"] == "exact"
                           else self.tr("色分けは画像の値で決定（明るさ・コントラストなどの補正は適用外）。上限を書き換えると手動に切り替え"))
         if hist is None and self.layer is not None:
             request = self._request
@@ -648,7 +647,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
         project = QgsProject.instance()
         before, after = self.pair_layers()
         if before is None or after is None:
-            self._pair_say(self.tr("対象の画像と比べる画像を選択"))
+            self._pair_say(self.tr("対象の画像と比較する画像を選択"))
             return False
         root = project.layerTreeRoot()
         # The later image goes right above the earlier one.

@@ -423,7 +423,7 @@ def obs_course(p) -> Course:
         S("9-1", "点検して完了する",
           "見終わったら、分担の行の緑の <b>点検して完了</b> を押します。自分の記録を点検して、注意がなければそのまま完了します（窓は出ません）。"
           "注意（同じ対象物を 2 回・前の画像の対象物が未処理など）があれば窓が出るので、直してからもう一度押すか、理由を書いて <b>このまま完了</b> を押します。"
-          "途中でやめて、ほかの人に任せるときは、<b>分担…</b> から引き渡します（自分の記録がなければ <b>手放す</b> でも構いません）。",
+          "途中でやめて、ほかの人に任せるときは、<b>分担…</b> から引き渡します（自分の記録がなければ <b>担当を解除</b> でも構いません）。",
           target=lambda: obs.assignment_bar.check_button if obs.assignment_bar.check_button.isVisible() else obs.assignment_bar,
           reveal=reveal(obs, "観測記録"), done=lambda _b: "完了" in obs.assignment_bar.label.text(), demo=lambda: _done_assignment(obs),
           ok="分担の行が「担当者なし（自分の名前 さんが完了済み）」に変わります"),

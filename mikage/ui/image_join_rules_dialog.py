@@ -1,6 +1,6 @@
 """
 「結合ルール…」 (tsudo 2026-12-09, core/image_join_rules.py): the rules of `imageJoinRules` (TBL_IMAGE_JOIN_RULE) in a
-list, their form, and 「試す」 (a rule laid on the image catalog's list as it is: which scenes it joins). Changed by the
+list, their form, and 「試行」 (a rule laid on the image catalog's list as it is: which scenes it joins). Changed by the
 administrators (the menu entry is theirs); the teams pick the rules they use in 「チーム…」 (計画担当).
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ from ..qgis_io.tasks import run_task
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 
-COLUMNS = ("名前", "カタログ", "センサー", "同じ属性", "連続", "間隔", "範囲", "状態", "使うチーム", "メモ")
+COLUMNS = ("名前", "カタログ", "センサー", "同じ属性", "連続", "間隔", "範囲", "状態", "使用するチーム", "メモ")
 IN_USE, STOPPED = "使用中", "使用停止"
 
 
@@ -46,7 +46,7 @@ class JoinRuleForm(QDialog):
         self.name = QLineEdit(rule.name if rule else "")
         self.name.setMaxLength(NAME_MAX)
         self.name.setPlaceholderText(self.tr("ALOS-2 ストリップ など"))
-        self.name.setToolTip(self.tr("チームの「結合ルール」に出る名前"))
+        self.name.setToolTip(self.tr("チームの「結合ルール」に表示される名前"))
         form.addRow(self.tr("名前"), self.name)
         self.catalog = QComboBox()
         self.catalog.setEditable(True)
@@ -57,19 +57,18 @@ class JoinRuleForm(QDialog):
         if current and self.catalog.findData(current) < 0:
             self.catalog.addItem(current, current)
         self.catalog.setCurrentIndex(max(0, self.catalog.findData(current)))
-        self.catalog.setToolTip(self.tr("このルールを当てる画像カタログ（設定ファイルの名前）。すべてなら空"))
+        self.catalog.setToolTip(self.tr("このルールを適用する画像カタログ（設定ファイルの名前）。すべてなら空"))
         form.addRow(self.tr("カタログ"), self.catalog)
         self.sensors = QLineEdit(", ".join(rule.sensors) if rule else "")
         self.sensors.setPlaceholderText(self.tr("空ならすべて。ALOS-2, ASNARO-2 のようにカンマ区切り"))
         form.addRow(self.tr("センサー"), self.sensors)
         self.same = QLineEdit(rule.same_text() if rule else "sensor")
         self.same.setPlaceholderText(self.tr("sensor, id:20"))
-        self.same.setToolTip(self.tr("同じ撮像のシーンで同じになる属性をカンマ区切りで。sensor（センサー）・id（画像 ID）か属性名。"
-                                     "「id:20」は前の 20 文字だけ比べる"))
+        self.same.setToolTip(self.tr("同じ撮像のシーンで同じになる属性をカンマ区切りで。sensor（センサー）・id（画像 ID）か属性名。「id:20」は先頭の 20 文字のみ比較"))
         form.addRow(self.tr("同じ属性"), self.same)
         self.consecutive = QLineEdit(rule.consecutive if rule else "")
-        self.consecutive.setPlaceholderText(self.tr("FRAME_NO（空なら見ない）"))
-        self.consecutive.setToolTip(self.tr("シーンごとに決まった数ずつ増える属性（フレーム番号など）。隣のシーンとの差が下の数のときだけつなぐ"))
+        self.consecutive.setPlaceholderText(self.tr("FRAME_NO（空なら判定しない）"))
+        self.consecutive.setToolTip(self.tr("シーンごとに決まった数ずつ増える属性（フレーム番号など）。隣のシーンとの差が下の数のときのみ結合"))
         self.step = QDoubleSpinBox()
         self.step.setDecimals(3)
         self.step.setRange(0.001, 1_000_000)
@@ -85,13 +84,13 @@ class JoinRuleForm(QDialog):
         self.within.setRange(0.1, WITHIN_MAX)
         self.within.setSuffix(self.tr(" 分"))
         self.within.setValue(rule.within_min if rule else 10.0)
-        self.within.setToolTip(self.tr("隣り合うシーンの撮像日時の差がこれ以下ならつなぐ"))
+        self.within.setToolTip(self.tr("隣り合うシーンの撮像日時の差がこれ以下なら結合"))
         form.addRow(self.tr("隣のシーンとの差"), self.within)
-        self.overlap = QCheckBox(self.tr("範囲が重なるシーンだけつなぐ"))
+        self.overlap = QCheckBox(self.tr("範囲が重なるシーンのみ結合"))
         self.overlap.setChecked(rule.overlap if rule else False)
-        self.overlap.setToolTip(self.tr("前のシーンと範囲（フットプリント）が重なる部分があるときだけつなぐ。接するだけ・範囲のないシーンは対象外"))
+        self.overlap.setToolTip(self.tr("前のシーンと範囲（フットプリント）が重なる部分があるときのみ結合。端が接するだけのシーン・範囲のないシーンは対象外"))
         form.addRow(self.tr("範囲"), self.overlap)
-        self.active = QCheckBox(self.tr("使用中（チームで選べ、画像を開くときに当てる）"))
+        self.active = QCheckBox(self.tr("使用中（チームで選択でき、画像を開くときに適用）"))
         self.active.setChecked(rule.active if rule else True)
         form.addRow(self.tr("状態"), self.active)
         self.note = QPlainTextEdit(rule.note if rule else "")
@@ -143,9 +142,9 @@ class JoinRulesDialog(QDialog):
         super().__init__(parent)
         fit_text(self)
         self.context = context
-        #: The image catalog's list as it is (「試す」).
+        #: The image catalog's list as it is (「試行」).
         self.listed = listed
-        #: The teams (「使うチーム」 of each rule), read with the rules; [] when there is no teams table.
+        #: The teams (「使用するチーム」 of each rule), read with the rules; [] when there is no teams table.
         self.groups: list = []
         #: Told when the rules changed (the rules in use read again).
         self.changed = changed
@@ -181,14 +180,14 @@ class JoinRulesDialog(QDialog):
         self.edit_button = QPushButton(self.tr("編集…"))
         self.edit_button.clicked.connect(lambda: self.edit())
         self.up_button = QPushButton(self.tr("上へ"))
-        self.up_button.setToolTip(self.tr("先に当てる（1 つのシーンは先に当てたルールでまとまる）"))
+        self.up_button.setToolTip(self.tr("先に適用（1 つのシーンは、先に適用したルールで結合）"))
         self.up_button.clicked.connect(lambda: self.move(-1))
         self.down_button = QPushButton(self.tr("下へ"))
         self.down_button.clicked.connect(lambda: self.move(1))
         self.delete_button = QPushButton(self.tr("削除…"))
         self.delete_button.clicked.connect(lambda: self.delete())
-        self.try_button = QPushButton(self.tr("試す"))
-        self.try_button.setToolTip(self.tr("選んだルール（選んでいなければ使用中のすべて）を、画像カタログの今の一覧に当てて、まとまるシーンを表示"))
+        self.try_button = QPushButton(self.tr("試行"))
+        self.try_button.setToolTip(self.tr("選択したルール（未選択の場合は使用中のすべて）を画像カタログの現在の一覧に適用し、結合されるシーンを表示"))
         self.try_button.clicked.connect(lambda: self.try_rules())
         for b in (self.add_button, self.edit_button, self.up_button, self.down_button, self.delete_button, self.try_button):
             row.addWidget(b)
@@ -240,7 +239,7 @@ class JoinRulesDialog(QDialog):
             self.rules, groups = list(read[0]), read[1]
             self.groups = groups or []
             if groups is None:
-                self.note = self.tr("チームの表は読み込み不可（使うチームは出ない）")
+                self.note = self.tr("チームの表は読み込み不可（使用するチームは非表示）")
             self.render()
 
         def failed(message: str) -> None:
@@ -263,7 +262,7 @@ class JoinRulesDialog(QDialog):
         for r in self.rows:
             cells = [r.name, r.catalog or self.tr("すべて"), ", ".join(r.sensors) or self.tr("すべて"), r.same_text(),
                      self.tr("{f} が {s} ずつ").format(f=r.consecutive, s=f"{r.step:g}") if r.consecutive else "",
-                     self.tr("{m} 分以内").format(m=f"{r.within_min:g}"), self.tr("重なるものだけ") if r.overlap else "",
+                     self.tr("{m} 分以内").format(m=f"{r.within_min:g}"), self.tr("重なるもののみ") if r.overlap else "",
                      IN_USE if r.active else STOPPED, "、".join(self.users_of(r)), r.note]
             items = [QStandardItem(c) for c in cells]
             items[0].setToolTip(plain_tip(r.text()))
@@ -278,7 +277,7 @@ class JoinRulesDialog(QDialog):
         if self.source is None:
             text = self.tr("結合ルールの表が未設定（管理者に連絡: imageJoinRules）［E703］")
         else:
-            text = self.tr("結合ルール {n} 件（使用中 {m} 件）。チームごとに使うルールは「撮像依頼 ▸ チーム…」で選ぶ").format(
+            text = self.tr("結合ルール {n} 件（使用中 {m} 件）。チームごとに使用するルールは「撮像依頼 ▸ チーム…」で選択").format(
                 n=len(self.rules), m=sum(1 for r in self.rules if r.active))
         self.status.setText("。".join(t for t in (self.note, text) if t))
         self.note = ""
@@ -308,13 +307,13 @@ class JoinRulesDialog(QDialog):
         rules = [replace(r, active=True) for r in self.selected()] or [r for r in self.rules if r.active]
         records = list(self.listed() or [])
         if not records:
-            text = self.tr("画像カタログの一覧が空（先に検索して、試したいシーンを一覧に出す）")
+            text = self.tr("画像カタログの一覧が空（先に検索し、試行するシーンを一覧に表示）")
         else:
             joins = rule_joins(rules, records, overlaps=footprints_overlap)
             if not joins:
-                text = self.tr("一覧の {n} 件のうち、まとまるシーンなし").format(n=len(records))
+                text = self.tr("一覧の {n} 件のうち、結合されるシーンなし").format(n=len(records))
             else:
-                lines = [self.tr("一覧の {n} 件から {k} 組（一覧にあるシーンだけで数える。開くとカタログから残りのシーンも読む）").format(
+                lines = [self.tr("一覧の {n} 件から {k} 組（一覧にあるシーンのみで集計。開くとカタログから残りのシーンも読み込み）").format(
                     n=len(records), k=len(joins))]
                 for j in joins[:20]:
                     lines.append(self.tr("・{r}: {s}（{n} シーン、先頭 {t}）").format(r=j.rule, s="、".join(j.scenes), n=len(j.scenes), t=j.id))
@@ -346,7 +345,7 @@ class JoinRulesDialog(QDialog):
             if moved:
                 parts.append(self.tr("{n} チームに新しい名前を反映").format(n=sum(moved.values())))
             if problems:
-                parts.append(self.tr("新しい名前を反映できず: {m}").format(m="、".join(problems)))
+                parts.append(self.tr("新しい名前の反映に失敗: {m}").format(m="、".join(problems)))
             self.note = "・".join(parts)
             self.changed()
             self.run()
@@ -426,7 +425,7 @@ class JoinRulesDialog(QDialog):
         used = [g for r in chosen for g in self.users_of(r)]
         text = self.tr("結合ルール {n} 件（{names}）を削除する。").format(n=len(chosen), names="、".join(r.name for r in chosen))
         if used:
-            text += self.tr("チーム（{t}）が使っている。削除するとそのチームでは結合しなくなる（使用停止なら「編集…」）").format(
+            text += self.tr("チーム（{t}）が使用中。削除するとそのチームでは結合しなくなる（使用停止なら「編集…」）").format(
                 t="、".join(dict.fromkeys(used)))
         if ask and not ask_no(self, self.tr("結合ルールの削除"), text, yes=self.tr("削除")):
             return

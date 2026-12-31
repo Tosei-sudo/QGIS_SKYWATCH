@@ -46,7 +46,7 @@ def test_what_cannot_be_joined_is_said():
     assert any("10 分を超えて" in p for p in apart)
     taken = ImageJoin("S-2", ("S-2", "S-3"))
     joined = check_join([a, scene("S-2", 5)], lambda i: taken if taken.has(i) else None)
-    assert joined == ["S-2 はすでに結合画像 S-2（2 シーン）に入っている（先に「結合を解く」）"]
+    assert joined == ["S-2 はすでに結合画像 S-2（2 シーン）に入っている（先に「結合を解除」）"]
     untimed = scene("S-3")
     untimed.acquired = None
     assert any("撮像日時の不明な" in p for p in check_join([a, untimed]))

@@ -216,7 +216,7 @@ class OperationCard(QFrame):
         layout.addWidget(self.state)
 
         self.operation = QComboBox()
-        self.operation.setToolTip(self.tr("違っていれば別の操作を選ぶ（値は文から読み直す）"))
+        self.operation.setToolTip(self.tr("異なる場合は別の操作を選択（値は文から読み取り直す）"))
         self.operation.currentIndexChanged.connect(lambda _i: self._operation_chosen())
         self.how = QLabel()
         theme.tint(self.how, "QLabel { color: #2f6b2f; font-size: 11px; }")
@@ -241,17 +241,16 @@ class OperationCard(QFrame):
         self.place_row, _ = _row(self.tr("場所"), self.place, self.place_note)
         self.satellites = QLineEdit()
         self.satellites.setMinimumWidth(240)
-        self.satellites.setPlaceholderText(self.tr("衛星の名前（、で区切る）"))
+        self.satellites.setPlaceholderText(self.tr("衛星の名前（「、」区切り）"))
         self.satellites_row, _ = _row(self.tr("衛星"), self.satellites)
         # 画像検索: the kinds (光学・SAR・IR: satelliteKinds), satellites, series or sensors, and the catalog's sensors they name.
         names = "・".join(kinds().names)
         self.sensors = QLineEdit()
         self.sensors.setClearButtonEnabled(True)
         self.sensors.setMinimumWidth(200)
-        self.sensors.setPlaceholderText(self.tr("{k}・衛星の名前（、で区切る）").format(k=names))
+        self.sensors.setPlaceholderText(self.tr("{k}・衛星の名前（「、」区切り）").format(k=names))
         self.sensors.setToolTip(plain_tip(self.tr(
-            "種別（{k}）、衛星・シリーズの名前（別名も）、カタログのセンサー名。画像カタログで選んでいるカタログの、"
-            "当たるセンサーで検索（種別は衛星の一覧の種別から）。空はすべてのセンサー").format(k=names)))
+            "種別（{k}）、衛星・シリーズの名前（別名も可）、カタログのセンサー名。画像カタログで選択中のカタログの、該当するセンサーで検索（種別は衛星の一覧の種別で判定）。空はすべてのセンサー").format(k=names)))
         self.sensors_note = QLabel()
         self.sensors_note.setWordWrap(True)
         theme.tint(self.sensors_note, "QLabel { font-size: 11px; color: #57534e; }")
@@ -297,7 +296,7 @@ class OperationCard(QFrame):
         theme.tint(self.timing, "QLabel { color: #777; font-size: 11px; }")
         buttons.addWidget(self.timing, 1)
         self.cancel_button = QPushButton(self.tr("取消"))
-        self.cancel_button.setToolTip(plain_tip(self.tr("この操作はしない（カードは残る）")))
+        self.cancel_button.setToolTip(plain_tip(self.tr("この操作を実行しない（カードは残る）")))
         self.cancel_button.clicked.connect(lambda _on=False: self.leave())
         buttons.addWidget(self.cancel_button)
         self.run_button = QPushButton(self.tr("実行"))
@@ -323,7 +322,7 @@ class OperationCard(QFrame):
         self.operation_row.show()
         self._text = text
         if reading is None:
-            self.state.setText(problem or self.tr("合う操作が見つからず（下で選べば、文から値を読む）"))
+            self.state.setText(problem or self.tr("該当する操作なし（下で選択すると、文から値を読み取り）"))
             theme.tint(self.state, PLAIN_STYLE)
             self.state.show()
             self.how.setText("")
@@ -436,15 +435,15 @@ class OperationCard(QFrame):
         if not words:
             text = self.tr("（なし: すべてのセンサー）")
         elif pick is None:
-            text = self.tr("画像カタログにセンサーの項目がなく、衛星・種別では絞らない") if hasattr(self.host, "pick_sensors") else ""
+            text = self.tr("画像カタログにセンサーの項目がないため、衛星・種別では絞り込まない") if hasattr(self.host, "pick_sensors") else ""
             warn = bool(text)
         elif not pick.sensors:
             warn = True
             if not pick.listed and any(kind_word(w) for w in words):
-                text = self.tr("センサーの一覧が読み込み不可、{k}で検索不可（衛星の名前なら検索可能）").format(
+                text = self.tr("センサーの一覧を読み込めないため、{k}では検索不可（衛星の名前なら検索可能）").format(
                     k="・".join(dict.fromkeys(k for k in (kind_word(w) for w in words) if k)))
             else:
-                text = self.tr("当たるセンサーが画像カタログになし")
+                text = self.tr("該当するセンサーが画像カタログになし")
         else:
             n = len(pick.sensors)
             shown = "・".join(pick.sensors[:4]) + (self.tr(" 他 {m}").format(m=n - 4) if n > 4 else "")
@@ -452,9 +451,9 @@ class OperationCard(QFrame):
             tip = self.tr("このセンサーで検索: {s}").format(s="、".join(pick.sensors))
             if pick.unknown:
                 text += self.tr("。種別不明の {u} は含めない").format(u=len(pick.unknown))
-                tip += "\n" + self.tr("種別の不明なセンサー（衛星の一覧にない・種別なし）: {s}").format(s="、".join(pick.unknown))
+                tip += "\n" + self.tr("種別が不明なセンサー（衛星の一覧にない・種別なし）: {s}").format(s="、".join(pick.unknown))
             if pick.missing:
-                text += self.tr("。「{m}」は当たるセンサーなし").format(m="、".join(pick.missing))
+                text += self.tr("。「{m}」は該当するセンサーなし").format(m="、".join(pick.missing))
         self.sensors_note.setText(text)
         self.sensors_note.setToolTip(plain_tip(tip) if tip else "")
         theme.tint(self.sensors_note, "QLabel { font-size: 11px; color: %s; }" % ("#b45309" if warn else "#57534e"))
@@ -464,9 +463,9 @@ class OperationCard(QFrame):
     def _will(self, op: Operation) -> str:
         note = op.note
         if op.key == "catalog" and not self.place.text().strip():
-            note += self.tr("（場所がなければ地図の表示範囲）")
+            note += self.tr("（場所がない場合は地図の表示範囲）")
         if op.key == "passes" and self.first.value() is None:
-            note += self.tr("（日がなければ今）")
+            note += self.tr("（日付がない場合は現在）")
         return note
 
     # ---- the place ------------------------------------------------------------------------------------
@@ -494,7 +493,7 @@ class OperationCard(QFrame):
                 self.place_note.setText(choice.label)
                 self.place_note.setToolTip(plain_tip(choice.label))
             else:
-                self.place_note.setText(problem or self.tr("見つからず（地名・緯度経度を修正）"))
+                self.place_note.setText(problem or self.tr("場所が見つからない（地名・緯度経度を修正）"))
             self._update_button()
 
         self.host.find_place(text, point, found)
@@ -592,14 +591,14 @@ class OperationCard(QFrame):
             return False
         audit.record("command", op.name, op.title, detail=detail)
         self.message = said or self.tr("{t} を表示").format(t=op.title or op.name)
-        self._finish(self.tr("実行した: {m}").format(m=self.message))
+        self._finish(self.tr("実行済み: {m}").format(m=self.message))
         self.on_done(self.message)
         return True
 
     def leave(self) -> None:
         """「取消」: nothing done; the card stays as it was, its buttons off."""
         if not self.finished:
-            self._finish(self.tr("取りやめた"))
+            self._finish(self.tr("取消済み"))
 
     def _finish(self, said: str) -> None:
         self.finished = True

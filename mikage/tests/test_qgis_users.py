@@ -83,7 +83,7 @@ def test_the_primary_team_is_chosen_among_ones_teams_and_kept_in_the_table(world
         page = p.open_first_setup()
         # One's teams in use (not 第1課, not the stopped 旧体制), the table's choice shown.
         assert wait_for(lambda: page.team.isEnabled())
-        assert choices(page) == ["（決めない）", "第2課", "総務"] and page.chosen_team() == "総務"
+        assert choices(page) == ["（指定しない）", "第2課", "総務"] and page.chosen_team() == "総務"
         assert "どの PC でも同じ" in page.team_note.text()
         page.team.setCurrentIndex(page.team.findData("第2課"))
         page.relayout.setChecked(False)

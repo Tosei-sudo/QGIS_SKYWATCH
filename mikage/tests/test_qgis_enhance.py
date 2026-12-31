@@ -557,7 +557,7 @@ def test_the_dock_colors_classes_and_two_dates(tmp_path):
         dock.follow_layer(earlier)
         assert box.other.currentData() == later.id()
         dock.follow_layer(None)
-        assert not box.pair() and box.pair_note.text() == "対象の画像と比べる画像を選択"
+        assert not box.pair() and box.pair_note.text() == "対象の画像と比較する画像を選択"
         dock.follow_layer(layer)
 
         # For scripts.

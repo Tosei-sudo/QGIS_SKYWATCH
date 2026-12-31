@@ -26,7 +26,7 @@ DARK_COLOURS = {"line": "#475569", "head": "#273244", "strip": "#172a4d", "muted
                 "tones": {"note": "#172a4d", "warning": "#3a2c12"}}
 #: A picture's width among the text (px): two a row, as the window is wide, between these.
 PICTURE_LEAST, PICTURE_MOST = 140, 360
-#: 「もう一度読む」.
+#: 「再読み込み」.
 RETRY = "retry:"
 
 
@@ -65,7 +65,7 @@ def table_html(compared: Mapping[str, Any], c: Mapping[str, Any]) -> str:
 
 
 class ArticleView(QTextBrowser):
-    #: A link pressed: to another article, a picture, a page of the web; 「もう一度読む」.
+    #: A link pressed: to another article, a picture, a page of the web; 「再読み込み」.
     article_asked = pyqtSignal(str)
     figure_asked = pyqtSignal(str)
     web_asked = pyqtSignal(QUrl)
@@ -98,11 +98,11 @@ class ArticleView(QTextBrowser):
         self.verticalScrollBar().setValue(0)
 
     def say(self, text: str, title: str = "", again: bool = False) -> None:
-        """No article: why (`again`: with 「もう一度読む」)."""
+        """No article: why (`again`: with 「再読み込み」)."""
         self.article = None
         c = colours()
         head = f"<h2>{html.escape(title)}</h2>" if title else ""
-        retry = f' <a href="{RETRY}">{html.escape(tr("もう一度読む"))}</a>' if again else ""
+        retry = f' <a href="{RETRY}">{html.escape(tr("再読み込み"))}</a>' if again else ""
         self.setHtml(f'{head}<p style="color: {c["muted"]};">{html.escape(text)}{retry}</p>')
 
     def put_picture(self, i: str, picture: Optional[QImage]) -> None:
@@ -119,7 +119,7 @@ class ArticleView(QTextBrowser):
         if a is None:
             return
         self._width = min(max((self.viewport().width() - 60) // 2, PICTURE_LEAST), PICTURE_MOST)
-        notes = [tr("しまった記事（一覧には出ない）")] if a.get("archived") else []
+        notes = [tr("しまった記事（一覧には表示されない）")] if a.get("archived") else []
         if a.get("reviewAt") and a["reviewAt"] < time.time() * 1000:
             notes.append(tr("見直しの時期（{d}）を過ぎている").format(d=time_display.text(a["reviewAt"], "%Y-%m-%d")))
         parts = [f"<h2>{html.escape(a['title'])}</h2>"]

@@ -98,14 +98,14 @@ class MyRecordsDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("記録者")))
         self.who = QComboBox()
-        self.who.setToolTip(tr("自分: 「記録者」の名前かユーザー名で記録したもの。名前を変えたことがあれば、前の名前も一覧から選択可能"))
+        self.who.setToolTip(tr("自分: 「記録者」の名前かユーザー名で記録したもの。名前を変更したことがあれば、前の名前も一覧から選択可能"))
         self.who.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.who.activated.connect(lambda _i: self.reload())
         row.addWidget(self.who)
         row.addSpacing(8)
         row.addWidget(QLabel(tr("期間")))
         self.period = QComboBox()
-        self.period.setToolTip(tr("記録日時（記録を作った日時）の期間"))
+        self.period.setToolTip(tr("記録日時（記録を作成した日時）の期間"))
         for days, text in PERIOD_CHOICES:
             self.period.addItem(tr(text), days)
         self.period.setCurrentIndex(next(i for i, (d, _t) in enumerate(PERIOD_CHOICES) if d == DEFAULT_DAYS))
@@ -149,7 +149,7 @@ class MyRecordsDialog(QDialog):
         self.modes.currentChanged.connect(lambda _i: self.render())
         row.addWidget(self.modes)
         self.others_only = QCheckBox(tr("他の人が変更した記録のみ"))
-        self.others_only.setToolTip(tr("記録したあとで、他の人が更新した記録だけ"))
+        self.others_only.setToolTip(tr("記録した後で、他の人が更新した記録のみ"))
         self.others_only.toggled.connect(lambda _on: self.render())
         row.addWidget(self.others_only)
         self.deleted = QCheckBox(tr("削除済みも表示"))
@@ -158,7 +158,7 @@ class MyRecordsDialog(QDialog):
         row.addStretch(1)
         self.reload_button = QPushButton(tr("最新を取得"))
         self.reload_button.setAutoDefault(False)
-        self.reload_button.setToolTip(tr("最新の記録を取得（他の人の変更も）"))
+        self.reload_button.setToolTip(tr("最新の記録を取得（他の人の変更も含む）"))
         self.reload_button.clicked.connect(lambda: self.reload(force=True))
         row.addWidget(self.reload_button)
         layout.addLayout(row)
@@ -194,14 +194,14 @@ class MyRecordsDialog(QDialog):
         row = QHBoxLayout()
         self.open_button = self._button(tr("開いて修正"), tr("記録の画像を開き（開いていなければ前回のファイルか画像カタログから）、記録を入力フォームで開く"),
                                         lambda: self.open_row(self.table.currentRow()))
-        self.image_button = self._button(tr("画像を開く"), tr("選んだ画像を開く（開いていなければ前回のファイルか画像カタログから）"),
+        self.image_button = self._button(tr("画像を開く"), tr("選択した画像を開く（開いていなければ前回のファイルか画像カタログから）"),
                                          lambda: self.open_row(self.table.currentRow()))
-        self.bulk_button = self._button(tr("一括編集…"), tr("選んだ記録の種別・活動・確度をまとめて変更（画像は開かない）"), lambda: self.bulk_edit())
-        self.remove_button = self._button(tr("削除…"), tr("選んだ記録をまとめて削除（確認あり）"), lambda: self.remove())
-        self.restore_button = self._button(tr("復元"), tr("選んだ削除済みの記録を元に戻す"), lambda: self.restore())
-        self.alert_button = self._button(tr("通報に追加"), tr("選んだ記録を通報文に追加"), lambda: self.add_to_alerts())
-        self.event_button = self._button(tr("イベントに追加"), tr("選んだ記録を対応中のイベントに追加"), lambda: self.add_to_event())
-        self.catalog_button = self._button(tr("画像カタログで表示"), tr("選んだ記録の画像だけを画像カタログの一覧に表示（開く前に地図で範囲を比較可能）"),
+        self.bulk_button = self._button(tr("一括編集…"), tr("選択した記録の種別・活動・確度をまとめて変更（画像は開かない）"), lambda: self.bulk_edit())
+        self.remove_button = self._button(tr("削除…"), tr("選択した記録をまとめて削除（確認あり）"), lambda: self.remove())
+        self.restore_button = self._button(tr("復元"), tr("選択した削除済みの記録を元に戻す"), lambda: self.restore())
+        self.alert_button = self._button(tr("通報に追加"), tr("選択した記録を通報文に追加"), lambda: self.add_to_alerts())
+        self.event_button = self._button(tr("イベントに追加"), tr("選択した記録を対応中のイベントに追加"), lambda: self.add_to_event())
+        self.catalog_button = self._button(tr("画像カタログで表示"), tr("選択した記録の画像のみを画像カタログの一覧に表示（開く前に地図で範囲を比較可能）"),
                                            lambda: self.show_in_catalog())
         for b in (self.open_button, self.image_button, self.bulk_button, self.remove_button, self.restore_button, self.alert_button,
                   self.event_button, self.catalog_button):
@@ -269,7 +269,7 @@ class MyRecordsDialog(QDialog):
         self.who.blockSignals(True)
         self.who.clear()
         self.who.addItem(self.tr("自分（{names}）").format(names="・".join(me)) if me else self.tr("自分"), ME)
-        self.who.addItem(self.tr("すべての人"), EVERYONE)
+        self.who.addItem(self.tr("全員"), EVERYONE)
         others = [n for n in observer_names(self.records) if not is_mine(n, me)]
         if others:
             self.who.insertSeparator(self.who.count())

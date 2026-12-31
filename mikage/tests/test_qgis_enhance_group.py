@@ -195,7 +195,7 @@ def test_the_dock_corrects_every_raster_of_the_chosen_group(tmp_path):
         assert er.enhance_renderer(t2).settings.share == key
         assert er.enhance_renderer(t1).settings.correction.get("contrast")["amount"] == pytest.approx(0.2)
         choose(iface, group)
-        assert "補正の違うレイヤーあり" in dock.layer_label.text()
+        assert "補正の異なるレイヤーあり" in dock.layer_label.text()
 
         # Moved out of the group: the layer takes its own range again.
         node = root.findLayer(t3.id())
@@ -246,7 +246,7 @@ def test_unlike_rasters_keep_their_own_bands_and_range(tmp_path):
         choose(iface, group)
         assert not eg.alike(dock.targets)
         assert dock.bands_box.isHidden() and not dock.share.isEnabled() and not dock.share.isChecked()
-        assert "バンド構成の違う画像あり" in dock.layer_label.text()
+        assert "バンド構成の異なる画像あり" in dock.layer_label.text()
 
         dock.use_preset("vivid")
         dock.apply()

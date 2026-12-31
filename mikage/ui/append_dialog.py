@@ -69,7 +69,7 @@ class RuleDialog(QDialog):
         self.setWindowTitle(self.tr("{t} の値（{i}）").format(t=target.name, i=input_name))
         rule = entry.rule(input_name) or ap.InputRule(ap.EMPTY)
         layout = QVBoxLayout(self)
-        head = plain_label(QLabel(self.tr("追加先の列「{t}」（{k}）に入れる値を、入力「{i}」から選択").format(
+        head = plain_label(QLabel(self.tr("追加先の列「{t}」（{k}）に設定する値を、入力「{i}」から選択").format(
             t=target.label(), k=ap.TYPE_NAMES.get(target.type, target.type), i=input_name)))
         head.setWordWrap(True)
         layout.addWidget(head)
@@ -115,7 +115,7 @@ class RuleDialog(QDialog):
         for key, label in ap.MERGE_RULES.items():
             self.merge.addItem(self.tr(label), key)
         self.merge.setCurrentIndex(max(0, self.merge.findData(entry.merge)))
-        self.merge.setToolTip(self.tr("列を 2 つ以上選んだときのまとめ方（この追加先の列のすべての入力に共通）"))
+        self.merge.setToolTip(self.tr("列を 2 つ以上選択したときの結合方法（この追加先の列のすべての入力に共通）"))
         self.delimiter = QLineEdit(entry.delimiter)
         self.delimiter.setMaximumWidth(80)
         self.delimiter.setToolTip(self.tr("連結の区切り文字"))
@@ -346,7 +346,7 @@ class AppendDialog(QDialog):
     def _build_map(self, tl: QVBoxLayout) -> None:
         """フィールドマップ."""
         # ---- the field map
-        self.map_box = QGroupBox(self.tr("フィールドマップ（追加先の列ごとに入れる値。セルをダブルクリックで変更）"))
+        self.map_box = QGroupBox(self.tr("フィールドマップ（追加先の列ごとに設定する値。セルをダブルクリックで変更）"))
         ml = QVBoxLayout(self.map_box)
         row = QHBoxLayout()
         again = QPushButton(self.tr("列名で対応付け"))
@@ -390,7 +390,7 @@ class AppendDialog(QDialog):
         ul = QHBoxLayout(self.update_box)
         ul.addWidget(QLabel(self.tr("キー列")))
         self.key_field = QComboBox()
-        self.key_field.setToolTip(self.tr("追加先の列。フィールドマップでこの列に入る値が同じ地物を、同じものとみなす"))
+        self.key_field.setToolTip(self.tr("追加先の列。フィールドマップでこの列に設定する値が同じ地物を、同一の地物として扱う"))
         self.key_field.currentIndexChanged.connect(lambda _i: self._invalidate())
         ul.addWidget(self.key_field)
         self.update_geometry = QCheckBox(self.tr("形状も更新"))
@@ -418,10 +418,10 @@ class AppendDialog(QDialog):
         bl.setContentsMargins(0, 0, 0, 0)
         run_row = QHBoxLayout()
         self.check_button = QPushButton(self.tr("内容を確認"))
-        self.check_button.setToolTip(self.tr("各地物が追加・更新・飛ばすのどれになるかを表示（まだ追加しない）"))
+        self.check_button.setToolTip(self.tr("各地物の扱い（追加・更新・スキップ）を表示（この時点では追加しない）"))
         self.check_button.clicked.connect(lambda: self.check())
         self.run_button = QPushButton(self.tr("追加を実行"))
-        self.run_button.setToolTip(self.tr("確認した内容で追加先に追加・更新（飛ばす地物は入れない）"))
+        self.run_button.setToolTip(self.tr("確認した内容で追加先に追加・更新（スキップの地物は追加しない）"))
         self.run_button.clicked.connect(lambda: self.run())
         self.run_button.setEnabled(False)
         self.undo_button = QPushButton(self.tr("今回の追加を取り消し"))
@@ -649,10 +649,9 @@ class AppendDialog(QDialog):
             role = append_io.own_table_of(target.url, self.context)
             if role:
                 if self.allows("append.own_tables"):
-                    note += self.tr("。注意: ミカゲ自身の「{r}」の表（画面のチェックを通らずに書き込み）").format(r=role)
+                    note += self.tr("。注意: ミカゲ自身の「{r}」の表（画面の入力チェックなしで書き込み）").format(r=role)
                 else:
-                    self._blocked = tagged(code_text("E206", self.tr("（「{r}」はミカゲの画面で書く表。追加先にできるのは管理者の担当だけ。"
-                                                                    "観測記録は「観測記録の一括取り込み」を使用）").format(r=role)), "E206")
+                    self._blocked = tagged(code_text("E206", self.tr("（「{r}」はミカゲの画面で書き込む表。追加先に指定できるのは担当「管理者」のみ。観測記録は「観測記録の一括取り込み」を使用）").format(r=role)), "E206")
         else:
             layer = append_io.target_layer(target)
             if layer is not None and layer.isEditable():
@@ -692,8 +691,8 @@ class AppendDialog(QDialog):
     def _schema_changed(self) -> None:
         by_names = self.schema_type() != ap.NO_TEST
         self.map_box.setEnabled(not by_names)
-        self.map_box.setTitle(self.tr("フィールドマップ（列名で対応。「フィールドマップで合わせる」のときだけ変更可能）") if by_names
-                              else self.tr("フィールドマップ（追加先の列ごとに入れる値。セルをダブルクリックで変更）"))
+        self.map_box.setTitle(self.tr("フィールドマップ（列名で対応。「フィールドマップで合わせる」のときのみ変更可能）") if by_names
+                              else self.tr("フィールドマップ（追加先の列ごとに設定する値。セルをダブルクリックで変更）"))
         self._invalidate()
 
     def _sources(self) -> list:
@@ -772,9 +771,9 @@ class AppendDialog(QDialog):
         self.map_table.resizeColumnsToContents()
         notes = []
         if self.target is None:
-            notes.append(self.tr("追加先を選ぶと、列の一覧が出る"))
+            notes.append(self.tr("追加先を選択すると、列の一覧を表示"))
         elif not inputs:
-            notes.append(self.tr("入力を追加すると、入力ごとの列が出る"))
+            notes.append(self.tr("入力を追加すると、入力ごとの列を表示"))
         notes += self.map_problems[:5]
         self.map_note.setText("\n".join(notes))
 
@@ -993,7 +992,7 @@ class AppendDialog(QDialog):
         text = p.summary()
         counts = p.reason_counts()
         if counts:
-            text += self.tr("。飛ばす理由: {r}").format(r="、".join(f"{k} {n:,} 件" for k, n in list(counts.items())[:3]))
+            text += self.tr("。スキップの理由: {r}").format(r="、".join(f"{k} {n:,} 件" for k, n in list(counts.items())[:3]))
         if p.skipped_inputs:
             text += self.tr("。列が一致しない入力: {i}").format(i="、".join(f"{n}（{w}）" for n, w in p.skipped_inputs.items()))
         self.summary.setText(text)
@@ -1017,7 +1016,7 @@ class AppendDialog(QDialog):
         if self.plan is None or self.job is None or self._running or not self.plan.writes:
             return False
         p, job = self.plan, self.job
-        question = self.tr("「{t}」に追加 {a:,} 件・更新 {u:,} 件（飛ばす {s:,} 件）").format(
+        question = self.tr("「{t}」に追加 {a:,} 件・更新 {u:,} 件（スキップ {s:,} 件）").format(
             t=job.target.name, a=p.count(ap.ADD), u=p.count(ap.UPDATE), s=p.count(ap.SKIP))
         if confirm and not ask_no(self, self.tr("アペンド"), question, yes=self.tr("追加")):
             return False

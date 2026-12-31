@@ -259,7 +259,7 @@ class DeliveryTrialDialog(QDialog):
         pair(self.tr("衛星"), self.satellites)
         self.assumed = QTimeEdit(QTime(10, 0))
         self.assumed.setDisplayFormat("HH:mm")
-        self.assumed.setToolTip(self.tr("TLE のない衛星は撮像の時刻を計算できないため、期間の初日のこの時刻に撮ったものとして計算"))
+        self.assumed.setToolTip(self.tr("TLE のない衛星は撮像の時刻を計算できないため、期間の初日のこの時刻に撮像したものとして計算"))
         self.assumed_box = pair(self.tr("TLE のない衛星の撮像時刻"), self.assumed)
         self.run_button = emphasize(QPushButton(self.tr("計算")), STRONG)
         self.run_button.setDefault(True)
@@ -372,7 +372,7 @@ class DeliveryTrialDialog(QDialog):
         if at >= 0 and at != dock.target.currentIndex():
             dock.target.setCurrentIndex(at)
         if dock.target.currentData() == "click" and not dock.clicked:
-            return self.tr("対象の地点が未指定。撮像計画ドックの「地図で指定」で地点を選ぶか、対象にレイヤーを選択")
+            return self.tr("対象の地点が未指定。撮像計画ドックの「地図で指定」で地点を指定するか、対象にレイヤーを選択")
         return dock.targets()
 
     def _assumed_ms(self, start: float) -> float:
@@ -623,7 +623,7 @@ class DeliveryTrialDialog(QDialog):
         self.bars.set(self.shots, self.bars.names)
         for i, (head, value) in self.results.items():
             flow = self.flows[i]
-            a, b = typical(self.shots, i).text() if flow.used(self.without) else ("", self.tr("使う地上局なし"))
+            a, b = typical(self.shots, i).text() if flow.used(self.without) else ("", self.tr("使用する地上局なし"))
             head.setText(a)
             head.setVisible(bool(a))
             value.setText(b)
@@ -671,7 +671,7 @@ class DeliveryTrialDialog(QDialog):
         n, flows = len(self.shots), len({s.flow for s in self.shots})
         text = self.tr("撮像機会 {n} 回・衛星 {s} 機（オフナディア角・日照などの条件は撮像計画ドックの値）").format(n=n, s=flows)
         if n > MAX_ROWS:
-            text += self.tr("。表示は先頭 {m} 回（CSV は全部）").format(m=MAX_ROWS)
+            text += self.tr("。表示は先頭 {m} 回（CSV はすべて）").format(m=MAX_ROWS)
         if self.notes:
             text += "。" + "、".join(self.notes[:3]) + (self.tr(" ほか {n} 件").format(n=len(self.notes) - 3) if len(self.notes) > 3 else "")
         self.status.setText(text)

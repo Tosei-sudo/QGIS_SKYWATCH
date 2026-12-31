@@ -90,7 +90,7 @@ class SpecFieldsDialog(QDialog):
                                     else self.tr("上から引き継ぐ項目（「使う」を外すと、この分類以下では使わない）")))
             t = self.above_table = QTableWidget(0, 4)
             t.setObjectName("specFieldsAbove")
-            t.setHorizontalHeaderLabels([self.tr("項目"), self.tr("種類"), self.tr("どこの項目"), self.tr("使う")])
+            t.setHorizontalHeaderLabels([self.tr("項目"), self.tr("種類"), self.tr("どこの項目"), self.tr("使用")])
             t.verticalHeader().hide()
             t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
             t.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)

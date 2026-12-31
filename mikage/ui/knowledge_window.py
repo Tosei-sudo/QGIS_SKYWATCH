@@ -156,7 +156,7 @@ class KnowledgeWindow(QDialog):
         self.choices_flow.setContentsMargins(0, 0, 0, 0)
         foot.addWidget(self.choices, 1)
         self.browse_button = QPushButton(tr("ナレッジで開く"))
-        self.browse_button.setToolTip(tr("統合データ分析の画面「ナレッジ」で開く（編集・版・ほかの記事）"))
+        self.browse_button.setToolTip(tr("統合データ分析の画面「ナレッジ」で開く（編集・版・他の記事）"))
         self.browse_button.setAutoDefault(False)
         self.browse_button.clicked.connect(lambda _on=False: self.browsed.emit(self.showing))
         foot.addWidget(self.browse_button, 0, Qt.AlignmentFlag.AlignTop)
@@ -418,11 +418,11 @@ class KnowledgeWindow(QDialog):
     def _render_choices(self) -> None:
         self.choices_flow.clear()
         for kind, member in self.choices_now():
-            button = QPushButton(tr("{c}に決める").format(c=(member or kind.split(" > ")[-1]).replace("&", "&&")))
+            button = QPushButton(tr("{c}に決定").format(c=(member or kind.split(" > ")[-1]).replace("&", "&&")))
             button.setAutoDefault(False)
             chosen = not self.form.candidates and (kind, member) == (self.form.kind, self.form.member if member else "")
             button.setEnabled(not chosen)
-            button.setToolTip(plain_tip(tr("記録フォームの分類を「{k}」にする").format(k=f"{kind}・{member}" if member else kind)))
+            button.setToolTip(plain_tip(tr("記録フォームの分類を「{k}」に設定").format(k=f"{kind}・{member}" if member else kind)))
             button.clicked.connect(lambda _on=False, k=kind, m=member: self.form.decide(k, m) if self.form is not None else None)
             self.choices_flow.addWidget(button)
 

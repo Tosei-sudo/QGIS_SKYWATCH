@@ -92,8 +92,8 @@ class MoreMenu(QObject):
     def add_to(self, view: QAbstractItemView, first: Iterable[QAbstractButton] = ()) -> None:
         """`view`'s right-click menu: the row's buttons `first` (those shown), then these items."""
         first = list(first)
-        if not self.button.toolTip().endswith(self.tr("（一覧の右クリックでも）")):
-            self.button.setToolTip(self.button.toolTip() + self.tr("（一覧の右クリックでも）"))
+        if not self.button.toolTip().endswith(self.tr("（一覧の右クリックも可）")):
+            self.button.setToolTip(self.button.toolTip() + self.tr("（一覧の右クリックも可）"))
         view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         view.customContextMenuRequested.connect(lambda at: self.popup(view, at, first))
 

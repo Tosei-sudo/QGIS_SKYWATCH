@@ -188,7 +188,7 @@ def test_an_instructor_makes_an_exercise_of_the_records_writes_it_and_tries_it(i
         answer(p, run, x)
     outcome = run.submit()
     assert outcome is not None and outcome.score == 100, [(i.answer.number, i.state) for i in outcome.items]
-    assert "試しに解いた結果（" in run.review.note.text()
+    assert "試行の結果（" in run.review.note.text()
     assert read_results(path) == before and layers["results"].rows == []
     run.review.close()
     # While practising, not made (the production's tables are not written then).
@@ -210,7 +210,7 @@ def test_what_is_typed_while_saving_and_what_someone_else_wrote_are_not_lost(ins
     assert authoring.save()
     editor.instruction.setPlainText("船を探す。向きも測る")
     assert wait_for(lambda: editor.save_button.isEnabled(), 10000)
-    assert editor.dirty and "保存中に変えた内容は未保存" in editor.status.text()
+    assert editor.dirty and "保存中に変更した内容は未保存" in editor.status.text()
     a = layers["exercises"].rows[0]["attributes"]
     assert a["INSTRUCTION"] == "船を探す"
     assert authoring.save() and wait_for(lambda: not editor.dirty, 10000), editor.status.text()
@@ -219,7 +219,7 @@ def test_what_is_typed_while_saving_and_what_someone_else_wrote_are_not_lost(ins
     a["TITLE"] = "鈴木さんの題名"
     editor.targets.setText("船舶")
     assert authoring.save() and wait_for(lambda: editor.save_button.isEnabled(), 10000)
-    assert "ほかの人が先に変更（問題の内容）［E301］。もう一度「保存」で" in editor.status.text() and editor.dirty
+    assert "の人が先に変更（問題の内容）［E301］。再度「保存」を押すと" in editor.status.text() and editor.dirty
     assert a["TITLE"] == "鈴木さんの題名"
     assert authoring.save() and wait_for(lambda: not editor.dirty, 10000), editor.status.text()
     assert (a["TITLE"], a["TARGET_KINDS"]) == ("港の船", "船舶")

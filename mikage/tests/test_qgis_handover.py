@@ -93,7 +93,7 @@ def test_dialog_lists_changes_state_and_hands_over(plugin):
     dialog.table.selectRow(0)
     dialog.status_select.setCurrentText("完了")
     dialog.change_status(confirm=False)
-    assert "担当者（佐藤 さん）が「点検して完了」から" in dialog.status.text() and dialog.status_select.currentText() == "保留"
+    assert "担当者（佐藤 さん）の「点検して完了」で実行" in dialog.status.text() and dialog.status_select.currentText() == "保留"
     assert work.rows[0]["attributes"]["STATUS"] == "保留"
 
 
@@ -261,7 +261,7 @@ def test_shared_recording_starts_beside_someone_else(plugin):
     wheres = [form.get("where", "") for url, form in fake.asked[asked:] if url.endswith("/query")]
     assert wheres and all(f"IMAGE_ID = '{image.id}'" in w for w in wheres)
     dock.render()
-    assert bar.label.text() == "分担: 鈴木 さん（航空機 1）が担当中。一緒に担当可能"
+    assert bar.label.text() == "分担: 鈴木 さん（航空機 1）が担当中。共同で担当可能"
     assert bar.take_button.isVisible() and bar.take_button.text() == "共同担当" and not bar.check_button.isVisible()
     dock.set_active(True)
     assert wait_for(lambda: dock.active)

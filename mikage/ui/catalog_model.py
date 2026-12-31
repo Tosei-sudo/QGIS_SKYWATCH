@@ -144,8 +144,8 @@ class CatalogModel(QAbstractTableModel):
             if join is not None:
                 if not join.manual:
                     return (f"{record.id}\n{join.text()}: {'・'.join(join.scenes)}\n"
-                            f"結合ルール「{join.rule}」でまとめた（開くと結合画像として開く。一覧にないシーンも開くときにカタログから読む）")
-                return f"{record.id}\n{join.text()}: {'・'.join(join.scenes)}\n開くと結合画像として開く（右クリック「結合を解く」で元に戻す）"
+                            f"結合ルール「{join.rule}」で結合（開くと結合画像として表示。一覧にないシーンも、開くときにカタログから読み込み）")
+                return f"{record.id}\n{join.text()}: {'・'.join(join.scenes)}\n開くと結合画像として表示（右クリック「結合を解除」で元に戻す）"
             return record.id
         if role == Qt.ItemDataRole.ToolTipRole and key == "azimuth" and record.azimuth_note:
             return record.azimuth_note

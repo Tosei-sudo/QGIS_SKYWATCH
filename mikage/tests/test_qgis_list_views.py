@@ -99,7 +99,7 @@ def test_columns_sort_and_filters_under_a_name():
     views.save("A")
     views.button.menu().aboutToShow.emit()
     texts = [a.text() for a in views.button.menu().actions()]
-    assert texts[0] == "A" and "今の表示を名前を付けて保存…" in texts and "標準の表示に戻す" in texts and "列の表示と順番…" in texts
+    assert texts[0] == "A" and "現在の表示に名前を付けて保存…" in texts and "標準の表示に戻す" in texts and "列の表示と順番…" in texts
 
 
 def titles(views):

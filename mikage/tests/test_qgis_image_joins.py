@@ -1,6 +1,6 @@
 """
 結合画像 in QGIS (tsudo 2026-12-09: 分割されたシーンをがっちゃんこ): scenes joined from the catalog's list open as one
-image (one group, one image of 観測記録), the list marks them, any scene opens the whole, 「結合を解く」 takes it apart;
+image (one group, one image of 観測記録), the list marks them, any scene opens the whole, 「結合を解除」 takes it apart;
 kept in the shared table (read in tasks) or on this PC.
 """
 import dataclasses
@@ -87,7 +87,7 @@ def test_scenes_joined_from_the_list_open_as_one_image(plugin, monkeypatch, tmp_
     dock._scene_records().clear()
     dock.open_from_catalogs("T-2")
     assert wait_for(lambda: len([l for l in project.mapLayers().values() if l.customProperty(IMAGE_ID) == "T-1"]) == 3)
-    # 「結合を解く」 (asked first): the rows gone, the scenes their own images again.
+    # 「結合を解除」 (asked first): the rows gone, the scenes their own images again.
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
     dock.choose([rows["T-1"]])
     dock.unjoin_chosen()
@@ -117,13 +117,13 @@ def test_what_cannot_be_joined_is_said_and_a_failed_read_opens_nothing(plugin, m
     assert "つながるシーンが一覧になし" in dock.status.text()
     dock.choose([rows["T-2"]])
     dock.join_chosen()
-    assert "すでに結合画像 T-1（2 シーン）" in dock.status.text()
+    assert "T-2 は結合画像 T-1（2 シーン）に結合済み" in dock.status.text()
     # The shared table unreadable: nothing opens (a scene alone would put its records apart).
     fake.add_layer(JOINS, FakeLayer({"IMAGE_ID": S}, ""))
     dock.context.config = dataclasses.replace(dock.context.config, image_joins=parse_config({"imageJoins": JOINS})[0].image_joins)
     keeper._asked.clear()
     assert dock.open_records([rows["T-3"]]) == []
-    assert wait_for(lambda: "結合画像の表は読み込み不可のため開かない" in dock.status.text())
+    assert wait_for(lambda: "結合画像の表を読み込めないため、画像を開かずに中止" in dock.status.text())
     assert not [l for l in QgsProject.instance().mapLayers().values() if l.customProperty(IMAGE_ID) in ("T-1", "T-3")]
 
 

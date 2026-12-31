@@ -63,9 +63,9 @@ class ListForm(QDialog):
         self.name.setMaxLength(255)
         form.addRow(self.tr("名前"), self.name)
         self.share = QComboBox()
-        tips = {EVERYONE: self.tr("MIKAGE の利用者すべてが見て使用可能（変更も可能）"),
-                TEAM: self.tr("選んだチームのメンバーが見て使用可能（自分が入っているチームだけ選択可能）"),
-                PERSONAL: self.tr("自分だけが見て使用可能")}
+        tips = {EVERYONE: self.tr("MIKAGE の利用者全員が表示・使用可能（変更も可能）"),
+                TEAM: self.tr("選択したチームのメンバーが表示・使用可能（自分が所属するチームのみ選択可能）"),
+                PERSONAL: self.tr("自分のみ表示・使用可能")}
         for s in SHARES:
             self.share.addItem(s, s)
             self.share.setItemData(self.share.count() - 1, tips[s], Qt.ItemDataRole.ToolTipRole)
@@ -116,14 +116,14 @@ class ListForm(QDialog):
         self.team.setVisible(share == TEAM)
         self.team.setEnabled(self._owner)
         if not self._owner:
-            text = self.tr("公開範囲は作成者だけが変更可能")
+            text = self.tr("公開範囲は作成者のみ変更可能")
         elif share == TEAM and not self.team.count():
-            text = self.tr("自分が入っているチームなし（撮像依頼 ▸ チーム… でメンバーに追加）") if self._has_teams else \
+            text = self.tr("所属するチームなし（撮像依頼 ▸ チーム… でメンバーに追加）") if self._has_teams else \
                 self.tr("チームの表が未設定のため、チームは選択不可")
         else:
-            text = {EVERYONE: self.tr("利用者すべてが見て使え、名前・中身も変更可能"),
-                    TEAM: self.tr("チームのメンバーが見て使え、名前・中身も変更可能"),
-                    PERSONAL: self.tr("自分だけが見て使用可能")}[share]
+            text = {EVERYONE: self.tr("利用者全員が表示・使用でき、名前・内容も変更可能"),
+                    TEAM: self.tr("チームのメンバーが表示・使用でき、名前・内容も変更可能"),
+                    PERSONAL: self.tr("自分のみ表示・使用可能")}[share]
         self.hint.setText(text)
 
     def value(self) -> AreaIdList:
@@ -155,8 +155,7 @@ class AreaListDialog(QDialog):
         self._busy = False
 
         layout = QVBoxLayout(self)
-        intro = plain_label(QLabel(self.tr("地名・共有の関心地域の管理番号を並べたリスト。画像カタログの範囲「管理番号リスト」で、"
-                                           "リストの地域すべてに掛かる画像をまとめて検索し、画像ごとに掛かる地域とその評価を表示する")))
+        intro = plain_label(QLabel(self.tr("地名・共有の関心地域の管理番号を並べたリスト。画像カタログの範囲「管理番号リスト」で、リストの各地域に掛かる画像をまとめて検索し、画像ごとに掛かる地域とその評価を表示")))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         split = QSplitter(Qt.Orientation.Horizontal)
@@ -177,9 +176,9 @@ class AreaListDialog(QDialog):
         self.buttons: dict[str, QPushButton] = {}
         for key, text, tip, slot in (
                 ("new", self.tr("新規…"), self.tr("新しいリスト（名前と公開範囲）"), self.new_list),
-                ("copy", self.tr("複製"), self.tr("選んだリストを自分のリスト（個人）として複製"), self.copy_list),
-                ("edit", self.tr("名前・公開範囲…"), self.tr("名前・公開範囲（作成者のみ）・メモの変更（一覧のダブルクリックでも）"), self.edit_list),
-                ("delete", self.tr("削除…"), self.tr("選んだリストを削除（作成者のみ。地名・共有の関心地域はそのまま）"), self.delete_list),
+                ("copy", self.tr("複製"), self.tr("選択したリストを自分のリスト（個人）として複製"), self.copy_list),
+                ("edit", self.tr("名前・公開範囲…"), self.tr("名前・公開範囲（作成者のみ）・メモの変更（一覧のダブルクリックも可）"), self.edit_list),
+                ("delete", self.tr("削除…"), self.tr("選択したリストを削除（作成者のみ。地名・共有の関心地域はそのまま）"), self.delete_list),
         ):
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -206,9 +205,8 @@ class AreaListDialog(QDialog):
         add_row = QHBoxLayout()
         self.add_box = QLineEdit()
         self.add_box.setClearButtonEnabled(True)
-        self.add_box.setPlaceholderText(self.tr("名前・よみがな・別名・管理番号で探して Enter"))
-        self.add_box.setToolTip(self.tr("地名・共有の関心地域を探して追加（候補から選ぶ。管理番号を書けばその番号。"
-                                        "カンマ・空白で区切って複数も可）"))
+        self.add_box.setPlaceholderText(self.tr("名前・よみがな・別名・管理番号で検索して Enter"))
+        self.add_box.setToolTip(self.tr("地名・共有の関心地域を検索して追加（候補から選択。管理番号を入力するとその番号を追加。カンマ・空白区切りで複数入力可）"))
         self._candidates = QStringListModel()
         completer = QCompleter(self._candidates, self.add_box)
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -222,8 +220,7 @@ class AreaListDialog(QDialog):
                 ("add", self.tr("追加"), self.tr("入力した地域・管理番号を追加"), lambda: self.add_typed(self.add_box.text())),
                 ("paste", self.tr("まとめて貼り付け…"), self.tr("管理番号をまとめて追加（Excel の列の貼り付け、改行・カンマ・空白区切り）"),
                  self.paste_ids),
-                ("map", self.tr("地図の選択から"), self.tr("地図で選んだ地名・共有の関心地域（「共有の関心地域」レイヤーか、管理番号の列があるレイヤー）"
-                                                       "の地物を追加"), self.add_from_map),
+                ("map", self.tr("地図の選択から"), self.tr("地図で選択した地名・共有の関心地域（「共有の関心地域」レイヤーか、管理番号の列があるレイヤー）の地物を追加"), self.add_from_map),
         ):
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -238,9 +235,9 @@ class AreaListDialog(QDialog):
         self.empty_items = EmptyNote(self.items)
         item_row = QHBoxLayout()
         for key, text, tip, slot in (
-                ("remove", self.tr("外す"), self.tr("選んだ管理番号をリストから外す（Delete キーでも）"), self.remove_chosen),
-                ("up", self.tr("上へ"), self.tr("選んだ管理番号を上へ（画像カタログで画像の下に並ぶ地域の順）"), lambda: self.move_chosen(-1)),
-                ("down", self.tr("下へ"), self.tr("選んだ管理番号を下へ"), lambda: self.move_chosen(1)),
+                ("remove", self.tr("除外"), self.tr("選択した管理番号をリストから除外（Delete キーも可）"), self.remove_chosen),
+                ("up", self.tr("上へ"), self.tr("選択した管理番号を上へ（画像カタログで画像の下に並ぶ地域の順）"), lambda: self.move_chosen(-1)),
+                ("down", self.tr("下へ"), self.tr("選択した管理番号を下へ"), lambda: self.move_chosen(1)),
                 ("zoom", self.tr("地図で表示"), self.tr("リストの地域へ地図を移動"), self.zoom_to_list),
                 ("search", self.tr("画像カタログで検索"), self.tr("このリストを範囲にして画像カタログで検索"), self.search_in_catalog),
         ):
@@ -262,7 +259,7 @@ class AreaListDialog(QDialog):
         self.status.setWordWrap(True)
         bottom.addWidget(self.status, 1)
         reload = QPushButton(self.tr("最新を取得"))
-        reload.setToolTip(self.tr("ほかの人・ほかの PC の変更を読み直す"))
+        reload.setToolTip(self.tr("他の人・他の PC による変更を取得"))
         reload.clicked.connect(lambda: self.book.load())
         bottom.addWidget(reload)
         close = QPushButton(self.tr("閉じる"))
@@ -543,7 +540,7 @@ class AreaListDialog(QDialog):
         new, added = self._with(lst, ids)
         self.add_box.clear()
         if not added:
-            self.status.setText(self.tr("すでにリストにある"))
+            self.status.setText(self.tr("リストに追加済み"))
             return
         self._save_ids(lst, new, self.tr("{n} 件を追加").format(n=added), [len(new) - 1])
 
@@ -554,9 +551,9 @@ class AreaListDialog(QDialog):
             return
         new, added = self._with(lst, ids)
         if not added:
-            self.status.setText(self.tr("すべてリストにある"))
+            self.status.setText(self.tr("すべてリストに追加済み"))
             return
-        self._save_ids(lst, new, self.tr("{n} 件を追加（{same} 件はすでにある）").format(n=added, same=len(ids) - added))
+        self._save_ids(lst, new, self.tr("{n} 件を追加（{same} 件は追加済み）").format(n=added, same=len(ids) - added))
 
     def paste_ids(self) -> None:
         lst = self.chosen()
@@ -603,7 +600,7 @@ class AreaListDialog(QDialog):
         if lst is None or not rows:
             return
         ids = [i for r, i in enumerate(lst.ids) if r not in rows]
-        self._save_ids(lst, ids, self.tr("{n} 件を外した").format(n=len(rows)))
+        self._save_ids(lst, ids, self.tr("{n} 件を除外").format(n=len(rows)))
 
     def move_chosen(self, step: int) -> None:
         lst = self.chosen()
@@ -629,7 +626,7 @@ class AreaListDialog(QDialog):
 
         def done(got) -> None:
             if not got.rings:
-                self.status.setText(self.tr("地図に出せる地域なし（{why}）").format(why=got.problems()))
+                self.status.setText(self.tr("地図に表示可能な地域なし（{why}）").format(why=got.problems()))
                 return
             box = map_box(canvas.mapSettings().destinationCrs(), QgsRectangle(rings_geometry(got.rings).boundingBox()))
             if box is None:
@@ -678,7 +675,7 @@ def add_to_list(book, ids: Sequence[str], parent, then: Callable[[str], None], f
     """
     ids = [i for i in dict.fromkeys(i.strip() for i in ids) if i]
     if not ids:
-        failed("管理番号のある地域を選択（管理番号のない地域は「付番…」で番号を付ける）")
+        failed("管理番号のある地域を選択（管理番号のない地域は「付番…」で付番）")
         return
     if book.lists is None:
         if book.sources is None:

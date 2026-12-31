@@ -70,8 +70,8 @@ from .table_fill import filling
 MANAGER_NAME, EDITOR_NAME = "MikageExerciseManager", "MikageExerciseEditor"
 #: What each kind of exercise asks for (under the editor's 種類).
 TYPE_HINTS = {
-    FIND: "範囲の中の対象の種別を、すべて見つけて記録（見落とし・誤りも採点）",
-    IDENTIFY: "印を付けた対象物の種別と活動を回答（探さない）",
+    FIND: "範囲内の対象の種別を、すべて見つけて記録（見落とし・誤りも採点）",
+    IDENTIFY: "印を付けた対象物の種別と活動を回答（探索なし）",
     MEASURE: "印を付けた対象物の長さ・幅・向きを 2〜4 点で測る",
     CHANGE: "前の画像と比べて、来た・継続・消失を記録",
 }
@@ -85,8 +85,8 @@ SAME_PLACE = 10.0
 SCORING_ROWS = (("tolerance", "位置の許容", "m"), ("extraPenalty", "誤り 1 件の減点", "点"), ("lengthTolerance", "長さ・幅の許容", "%"),
                 ("headingTolerance", "向きの許容", "度"))
 WEIGHT_ROWS = (("find", "見つける"), ("kind", "種別"), ("activity", "活動"), ("measure", "測る"), ("change", "変化"))
-CREDIT_ROWS = (("parent", "一つ上の分類"), ("top", "大分類だけ"))
-EITHER_END = ("組織の既定", "前後を見分ける", "前後を問わない（SAR）")
+CREDIT_ROWS = (("parent", "1 つ上の分類"), ("top", "大分類のみ"))
+EITHER_END = ("組織の既定", "前後を区別", "前後を問わない（SAR）")
 
 
 def _number(text: str) -> Optional[float]:
@@ -138,7 +138,7 @@ class ExerciseManager(QDialog):
         self.setModal(False)
         self.drafts: list[Draft] = []
         box = QVBoxLayout(self)
-        lead = QLabel(self.tr("組織の問題（問題の表と正解の表）。下書きは練習の一覧に出ない。「練習モードで試行」で、みんなと同じように解ける"))
+        lead = QLabel(self.tr("組織の問題（問題の表と正解の表）。下書きは練習の一覧に表示されない。「練習モードで試行」で、他の利用者と同じ条件で解答可能"))
         lead.setWordWrap(True)
         box.addWidget(lead)
         self.table = QTableWidget(0, 7)
@@ -398,10 +398,10 @@ class ExerciseEditor(QDialog):
         self.table.setMinimumHeight(150)
         ab.addWidget(self.table, 1)
         self.import_button = QPushButton(self.tr("観測記録から取り込み…"))
-        self.import_button.setToolTip(self.tr("この画像の観測記録（範囲の中）を、正解として取り込み"))
+        self.import_button.setToolTip(self.tr("この画像の観測記録（範囲内）を、正解として取り込み"))
         self.add_button = QPushButton(self.tr("地図で追加"))
         self.add_button.setCheckable(True)
-        self.add_button.setToolTip(self.tr("地図をクリックした所に正解を追加（Esc か右クリックで終了）"))
+        self.add_button.setToolTip(self.tr("地図をクリックした位置に正解を追加（Esc か右クリックで終了）"))
         self.remove_button = QPushButton(self.tr("正解を削除"))
         self.reference_button = QPushButton(self.tr("参考写真…"))
         self.show_button = QPushButton(self.tr("範囲へ移動"))
@@ -419,7 +419,7 @@ class ExerciseEditor(QDialog):
         form = QFormLayout()
         rules_box.addLayout(form)
         rules_box.addStretch(1)
-        note = QLabel(self.tr("この問題だけ変えるときに入力。空欄は組織の決まり（薄い字）で採点"))
+        note = QLabel(self.tr("この問題のみ変更する場合に入力。空欄は組織の既定（薄い文字）で採点"))
         note.setWordWrap(True)
         theme.tint(note, "color: #555;")
         form.addRow(note)
@@ -473,7 +473,7 @@ class ExerciseEditor(QDialog):
         row.addWidget(self.saved_label)
         row.addStretch(1)
         self.try_button = QPushButton(self.tr("練習モードで試行"))
-        self.try_button.setToolTip(self.tr("保存してから、練習モードでみんなと同じように解く（試した結果は残らない）"))
+        self.try_button.setToolTip(self.tr("保存後、練習モードで他の利用者と同じ条件で解答（試行の結果は残らない）"))
         self.save_button = QPushButton(self.tr("保存"))
         self.save_button.setDefault(True)
         emphasize(self.save_button)
@@ -524,7 +524,7 @@ class ExerciseEditor(QDialog):
         source = QLineEdit()
         source.setPlaceholderText(self.tr("カタログにない画像はファイルか URL"))
         take = QPushButton(self.tr("観測記録ドックの画像"))
-        take.setToolTip(self.tr("観測記録ドックでいま選んでいる画像を使用（画像カタログで開いた画像は ID で）"))
+        take.setToolTip(self.tr("観測記録ドックで選択中の画像を使用（画像カタログで開いた画像は ID で指定）"))
         r.addWidget(image_id, 2)
         r.addWidget(source, 3)
         r.addWidget(take)
@@ -543,7 +543,7 @@ class ExerciseEditor(QDialog):
         self._filling = True
         try:
             self._draft = d
-            self.setWindowTitle(self.tr("判読の練習の問題を作成 — {t}").format(t=d.title or d.id))
+            self.setWindowTitle(self.tr("判読の練習の問題を作成: {t}").format(t=d.title or d.id))
             self.title_edit.setText(d.title)
             self.instruction.setPlainText(d.instruction)
             self.kind.setCurrentIndex(TYPES.index(d.type) if d.type in TYPES else 0)
@@ -629,7 +629,7 @@ class ExerciseEditor(QDialog):
             return None
         v = _number(text)
         if v is None or v < 0:
-            self.typed_problems.append(self.tr("「{w}」は 0 以上の数で（{t}）").format(w=words, t=text))
+            self.typed_problems.append(self.tr("「{w}」は 0 以上の数で入力（{t}）").format(w=words, t=text))
             return None
         return v
 
@@ -649,7 +649,7 @@ class ExerciseEditor(QDialog):
         for a, written in zip(answers, d.answers):
             a.object_id = written.object_id
         self.dirty = not same
-        self.setWindowTitle(self.tr("判読の練習の問題を作成 — {t}").format(t=d.title or d.id))
+        self.setWindowTitle(self.tr("判読の練習の問題を作成: {t}").format(t=d.title or d.id))
         self.saved_label.setText(self.tr("保存済み（{t}）").format(t=time_display.now_text("%H:%M")))
 
     def not_saved(self, message: str) -> str:
@@ -659,7 +659,7 @@ class ExerciseEditor(QDialog):
         """
         if code_of(message) in ("E301", "E302"):
             self.overwrite = True
-            return message + self.tr("。もう一度「保存」で今の入力を保存（ほかの人の変更は消える）")
+            return message + self.tr("。再度「保存」を押すと現在の入力を保存（他の人の変更は失われる）")
         self.tried.append(self._sent[0])
         return message
 
@@ -811,7 +811,7 @@ class ExerciseEditor(QDialog):
     # ---- closing ------------------------------------------------------------------------------------------
 
     def _ask_close(self) -> bool:
-        return ask_no(self, self.tr("判読の練習の問題を作成"), self.tr("未保存の変更あり。閉じると変更は消える"), yes=self.tr("破棄"))
+        return ask_no(self, self.tr("判読の練習の問題を作成"), self.tr("未保存の変更あり。閉じると変更を破棄"), yes=self.tr("破棄"))
 
     def close_now(self) -> None:
         """Closed without asking (練習モードで試す: saved already)."""
@@ -837,8 +837,7 @@ class RecordPicker(QDialog):
         self.setWindowTitle(self.tr("観測記録から正解を取り込み"))
         self.found = list(found)
         box = QVBoxLayout(self)
-        lead = QLabel(self.tr("この画像の観測記録（範囲の中）。"
-                              "経験のある判読者の記録を選び、種別・活動・長さを確認してから、正解にするものに印を付けて取り込み"))
+        lead = QLabel(self.tr("この画像の観測記録（範囲内）。経験のある判読者の記録を選択し、種別・活動・長さを確認してから、正解にするものに印を付けて取り込み"))
         lead.setWordWrap(True)
         box.addWidget(lead)
         columns = ["", "種別", "活動", "長さ・幅・向き", *(["変化"] if kind_of_exercise == CHANGE else []), "確度", "記録者", "メモ"]
@@ -1013,7 +1012,7 @@ class ExerciseAuthoring(QObject):
         if d is None:
             return
         if not ask_no(self.manager, self.tr("判読の練習の問題を作成"),
-                      self.tr("「{t}」とその正解 {n} 件を削除（解いた人の結果は残る）").format(t=d.title or d.id, n=len(d.answers)),
+                      self.tr("「{t}」とその正解 {n} 件を削除（解答者の結果は残る）").format(t=d.title or d.id, n=len(d.answers)),
                       yes=self.tr("削除")):
             return
 
@@ -1104,7 +1103,7 @@ class ExerciseAuthoring(QObject):
             self._replace(written)
             text = self.tr("問題を保存") + (" " + " / ".join(notes) if notes else "")
             if editor.dirty:
-                text += self.tr("。保存中に変えた内容は未保存")
+                text += self.tr("。保存中に変更した内容は未保存")
             editor.say(text, ORANGE if notes or editor.dirty else GOOD)
             if then_try and exercise is not None and not editor.dirty:
                 editor.close_now()
@@ -1224,7 +1223,7 @@ class ExerciseAuthoring(QObject):
         self.editor.add_button.blockSignals(True)
         self.editor.add_button.setChecked(True)
         self.editor.add_button.blockSignals(False)
-        self.editor.say(self.tr("地図で正解の所をクリック（Esc か右クリックで終了）"), "#1d4ed8")
+        self.editor.say(self.tr("地図で正解の位置をクリック（Esc か右クリックで終了）"), "#1d4ed8")
 
     # ---- the images and the records ------------------------------------------------------------------------
 
@@ -1286,7 +1285,7 @@ class ExerciseAuthoring(QObject):
                 return
             pairs = answers_from_records(records or [], d.type, image, before, d.area)
             if not pairs:
-                where = self.tr("範囲の中に") if d.area else ""
+                where = self.tr("範囲内に") if d.area else ""
                 editor.say(self.tr("画像「{i}」の{w}観測記録なし").format(i=image, w=where), ORANGE)
                 return
             picker = RecordPicker(pairs, d.type, editor.answers, editor)

@@ -134,7 +134,7 @@ class AreaPickDialog(QDialog):
         if len(found) > MOST:
             self.status.setText(self.tr("{n} 件のうち {m} 件を表示（名前などで絞り込み）").format(n=len(found), m=MOST))
         else:
-            self.status.setText(self.tr("{n} 件").format(n=len(found)) if found else self.tr("当てはまる地域なし"))
+            self.status.setText(self.tr("{n} 件").format(n=len(found)) if found else self.tr("該当する地域なし"))
         if len(found) == 1:
             self.tree.topLevelItem(0).setSelected(True)
         self._update()

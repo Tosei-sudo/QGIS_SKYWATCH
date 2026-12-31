@@ -201,7 +201,7 @@ def test_the_forms_kinds_and_individuals_are_narrowed_to_an_organisation(plugin)
     # The row 「組織」 above 大分類, its caption lined up with the levels'; organisations with individuals and those above them.
     assert levels.head_shown() and levels.head_caption.text() == "組織:"
     combo = dock.org_filter_select
-    assert [combo.itemText(i) for i in range(combo.count())] == ["すべて", "サンプル海軍", "　第1支援群", "　第2支援群", "選ぶ…"]
+    assert [combo.itemText(i) for i in range(combo.count())] == ["すべて", "サンプル海軍", "　第1支援群", "　第2支援群", "選択…"]
     assert combo.currentText() == "すべて" and not dock.org_filter_clear.isVisibleTo(dock.org_filter_row)
     assert dock.kind_level_rows()[0][1] == ["船舶", "航空機", "車両"]
     # 第1支援群: only 船舶; its individual △△ as soon as a 大分類 is chosen (whatever level); a click brings its class.
@@ -247,7 +247,7 @@ def test_an_organisation_with_nothing_says_so_and_one_is_picked_from_the_whole_l
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     # 「選ぶ…」: the ledger's tree; the one chosen joins the drop-down.
-    dialog = choose_org(dock, "選ぶ…")
+    dialog = choose_org(dock, "選択…")
     assert dialog is not None and dock.org_filter == ""
     dialog.search.setText("造船")
     [item] = [dialog.tree.topLevelItem(i) for i in range(dialog.tree.topLevelItemCount())]

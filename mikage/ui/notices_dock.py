@@ -68,10 +68,10 @@ class NoticesDock(PluginDock):
         # Wraps at a narrow dock (in a row, the dock at its usual width scrolled sideways).
         row = FlowLayout()
         for text, tip, slot in [
-                (self.tr("範囲へ移動"), self.tr("選んだ撮像予定の範囲へ地図を移動（ダブルクリックでも）"), self.zoom_to_chosen),
-                (self.tr("既読"), self.tr("選んだ通知を既読に"), self.mark_chosen_read),
+                (self.tr("範囲へ移動"), self.tr("選択した撮像予定の範囲へ地図を移動（ダブルクリックも可）"), self.zoom_to_chosen),
+                (self.tr("既読"), self.tr("選択した通知を既読に"), self.mark_chosen_read),
                 (self.tr("すべて既読"), self.tr("通知をすべて既読に"), lambda: self.mark(None)),
-                (self.tr("削除"), self.tr("選んだ通知を一覧から削除"), self.delete_chosen_notices)]:
+                (self.tr("削除"), self.tr("選択した通知を一覧から削除"), self.delete_chosen_notices)]:
             button = QPushButton(text)
             button.setToolTip(tip)
             button.clicked.connect(slot)

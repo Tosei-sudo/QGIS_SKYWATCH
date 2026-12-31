@@ -239,9 +239,9 @@ class BarHelp(QObject):
                 return
             error = self._error_of(item, code)
             self._button(item, layout, BUTTON, code is not None, tr("対処法"),
-                         tr("{c} の原因と対処法をヘルプで見る").format(c=code), lambda b: open_code(b.property(_CODE) or "", self._error_of(item)), code)
+                         tr("{c} の原因と対処法をヘルプで表示").format(c=code), lambda b: open_code(b.property(_CODE) or "", self._error_of(item)), code)
             self._button(item, layout, REPORT, error is not None and can_report(), tr("報告…"),
-                         tr("このエラーを「不具合・要望の連絡」で送る"), lambda _b: self._report(item))
+                         tr("このエラーを「不具合・要望の連絡」で送信"), lambda _b: self._report(item))
             if code is not None and item.property(_SEEN) != code:
                 item.setProperty(_SEEN, code)
                 _tell(code, None)

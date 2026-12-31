@@ -94,7 +94,7 @@ class OpeningPart:
                 self._joins_ready = False
 
         def failed(message: str) -> None:
-            text = self.tr("結合画像の表は読み込み不可のため開かない（結合されたシーンを 1 枚ずつ開くと記録が分かれる）: {m}").format(m=message)
+            text = self.tr("結合画像の表を読み込めないため、画像を開かずに中止（結合されたシーンを 1 枚ずつ開くと記録が分かれる）: {m}").format(m=message)
             self.status.setText(text)
             self.iface.messageBar().pushWarning(TITLE, plain_tip(text))
             if unread is not None:
@@ -215,9 +215,9 @@ class OpeningPart:
         else:
             self.last_listed = []
         if len(images) == 1:
-            text = self.tr("{id} を観測記録へ（ファイルなし）").format(id=entry.name)
+            text = self.tr("{id} を観測記録へ追加（ファイルなし）").format(id=entry.name)
         else:
-            text = self.tr("{n} 件を観測記録へ（ファイルなし）。◀ ▶ で次の画像").format(n=len(images))
+            text = self.tr("{n} 件を観測記録へ追加（ファイルなし）。◀ ▶ で次の画像").format(n=len(images))
         self.status.setText(text + ("\n" + note if note else ""))
         #: What 「向き」 did at the last opening (kept for the status lines set after).
         self.orient_note = note
@@ -470,7 +470,7 @@ class OpeningPart:
         self.recent_menu.clear()
         entries = [e for e in opened_images().recent(30) if self._catalog_of_url(e.catalog_url) is not None][:20]
         if not entries:
-            action = self.recent_menu.addAction(self.tr("まだなし（画像を開くとここに表示）"))
+            action = self.recent_menu.addAction(self.tr("履歴なし（画像を開くとここに表示）"))
             action.setEnabled(False)
             return
         for e in entries:
@@ -534,7 +534,7 @@ class OpeningPart:
                         self._joins_ready = False
 
                 def failed(message: str) -> None:
-                    self.status.setText(self.tr("結合画像の表は読み込み不可のため開かない: {m}").format(m=message))
+                    self.status.setText(self.tr("結合画像の表を読み込めないため、画像を開かずに中止: {m}").format(m=message))
 
                 self.status.setText(self.tr("結合画像を確認中…"))
                 self._start(self.tr("結合画像の確認"), work, read, failed)
@@ -555,7 +555,7 @@ class OpeningPart:
             return
         files = list(answer)
         if entry.missing(files if entry.files else None):
-            self.status.setText(self.tr("{id} の前回のファイルが見つからないので、画像カタログで検索").format(id=entry.image_id))
+            self.status.setText(self.tr("{id} の前回のファイルが見つからないため、画像カタログで検索").format(id=entry.image_id))
             self.open_from_catalogs(entry.image_id, then, missing)
             return
         record = record_of(entry.feature, catalog)
@@ -761,7 +761,7 @@ class OpeningPart:
             return
         widget = bar.createMessage(TITLE, text)
         button = QPushButton(self.tr("ファイルなしで記録"))
-        button.setToolTip(self.tr("開けなかった画像 {n} 件を、ファイルなしで観測記録の画像一覧へ（ID・撮像日時・範囲はカタログから）").format(n=len(unopened)))
+        button.setToolTip(self.tr("開けなかった画像 {n} 件を、ファイルなしで観測記録の画像一覧へ追加（ID・撮像日時・範囲はカタログから取得）").format(n=len(unopened)))
 
         def record() -> None:
             self.record_without_files(unopened)

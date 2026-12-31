@@ -173,7 +173,7 @@ def test_the_areas_near_a_building_meeting_it_or_not_under_their_parents(plugin)
     d.tree.clearSelection()
     item["NA-000110"].setSelected(True)
     assert d.kind_select.currentData() == ba.NEXT
-    assert d.buttons.button(d.buttons.StandardButton.Ok).text() == "紐付ける（2）"
+    assert d.buttons.button(d.buttons.StandardButton.Ok).text() == "紐付け（2）"
     d.accept()
     idle(dock)
     rows = link_rows(fake, "BLD-0002")
@@ -261,7 +261,7 @@ def test_an_areas_buildings_in_and_around_it_at_once(plugin):
     assert set(rows) == {"倉庫（サンプル）", "格納庫（サンプル、LOD3）", "隣の建物（サンプル）"}
     assert rows["倉庫（サンプル）"][1:] == ("重なる・中", "所属") and rows["隣の建物（サンプル）"][2] == "隣接"
     assert d.ticked == {"BLD-0001": ba.IN, "BLD-0003": ba.IN}
-    assert "中 2 棟・周り 1 棟" in d.status.text()
+    assert "中 2 棟・周辺 1 棟" in d.status.text()
     d.accept()
     idle(dock)
     assert link_rows(fake, "BLD-0001")["NA-000130"]["LINK_KIND"] == "所属"

@@ -56,8 +56,7 @@ class ImageJoinDialog(QDialog):
         self.lead.setWordWrap(True)
         layout.addWidget(self.lead)
         about = QLabel(self.tr(
-            "チェックしたシーンを 1 枚の画像（結合画像）として開き、観測記録をその 1 枚に付ける。画像 ID は先頭のシーンの ID。"
-            "結合は {where}に残り、どのシーンを開いても結合画像として開く（画像カタログの右クリック「結合を解く」で元に戻す）").format(where=where))
+            "チェックしたシーンを 1 枚の画像（結合画像）として開き、観測記録をその 1 枚に付ける。画像 ID は先頭のシーンの ID。結合は {where}に残り、どのシーンを開いても結合画像として表示（画像カタログの右クリック「結合を解除」で元に戻す）").format(where=where))
         about.setWordWrap(True)
         layout.addWidget(about)
         self.table = QTableWidget(len(self.records), len(COLUMNS))
@@ -88,7 +87,7 @@ class ImageJoinDialog(QDialog):
         layout.addWidget(self.problems)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(verb)
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(self.tr("キャンセル"))
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(self.tr("取消"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)

@@ -784,7 +784,7 @@ def test_days_and_angles_typed_in_other_ways_are_read_or_stop_the_search(plugin)
     asked = where()
     assert "ACQ >= TIMESTAMP" in asked and "ACQ < TIMESTAMP" in asked and "OFF_NADIR <= 30" in asked
     # What can't be read stops the search and says which box: nothing is asked.
-    for box, text, said in ((dock.acquired_to, "2026-02-30", "撮像日時の「2026-02-30」は読み込み不可。日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で入力"),
+    for box, text, said in ((dock.acquired_to, "2026-02-30", "撮像日時の「2026-02-30」は読み込み不可。日付は 2026-11-09、時刻も指定する場合は 2026-11-09 10:30 の形式で入力"),
                             (dock.max_angle, "三十", "角度の「三十」は読み込み不可。数字で入力")):
         before = box.text()
         box.setText(text)
@@ -821,7 +821,7 @@ def test_a_search_before_anything_is_on_the_map_says_so(plugin):
     # ミカゲと話す's: the same, its own way out.
     got = []
     dock.search_every("", "", None, dock.catalogs(), lambda catalog, values: [], got.append)
-    assert [(r[1], r[2], r[3]) for r in got[0]] == [([], None, "地図に表示中のものなし（文に場所を書くか、画像かレイヤーを開くと検索可能）")]
+    assert [(r[1], r[2], r[3]) for r in got[0]] == [([], None, "地図に表示中のものなし（文に場所を入力するか、画像かレイヤーを開くと検索可能）")]
     dock.area_box.setCurrentIndex(dock.area_box.findData("none"))
     dock.search()
     assert wait_for(lambda: len(dock.records) == 3)
@@ -860,10 +860,10 @@ def test_the_period_takes_times_to_the_minute(plugin):
     c = dock.conditions()
     assert (c.registered_from, c.system_registered_to) == ("2026-11-01 09:00", "2026-11-08 23:30")
     # A time alone needs a day on the left; a time that is not one stops the search, as a period that ends before it starts.
-    for start, end, said in (("", "12:00", "撮像日時の「12:00」は読み込み不可。時刻だけなら左に日付を入力"),
-                             ("2026-11-09 25:00", "", "撮像日時の「2026-11-09 25:00」は読み込み不可。日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で入力"),
-                             ("2026-11-26", "2026-11-24", "撮像日時の終わりが始まりより前"),
-                             ("2026-11-09 23:00", "2:00", "撮像日時の終わりが始まりより前")):
+    for start, end, said in (("", "12:00", "撮像日時の「12:00」は読み込み不可。時刻のみの場合は左に日付を入力"),
+                             ("2026-11-09 25:00", "", "撮像日時の「2026-11-09 25:00」は読み込み不可。日付は 2026-11-09、時刻も指定する場合は 2026-11-09 10:30 の形式で入力"),
+                             ("2026-11-26", "2026-11-24", "撮像日時の終了が開始より前"),
+                             ("2026-11-09 23:00", "2:00", "撮像日時の終了が開始より前")):
         dock.acquired_from.setText(start)
         dock.acquired_to.setText(end)
         fake.asked.clear()
@@ -1647,7 +1647,7 @@ def test_images_without_their_files_are_recorded_on_from_the_catalog(plugin):
     # Several at once: the first one chosen in the list is recorded on; ◀ ▶ moves the map to the next when it is out of view.
     dock.choose([r for r in dock.records if r.id in ("A", "B")])
     entry = dock.record_without_files()
-    assert entry.id == "A" and dock.status.text().startswith("2 件を観測記録へ（ファイルなし）")
+    assert entry.id == "A" and dock.status.text().startswith("2 件を観測記録へ追加（ファイルなし）")
     assert {i.id for i in obs.book.images if not i.file} == {"A", "B", "C"}
     from qgis.core import QgsRectangle
 

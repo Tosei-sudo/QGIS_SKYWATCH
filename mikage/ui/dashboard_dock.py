@@ -522,7 +522,7 @@ class DashboardDock(PluginDock):
         self.trend_combo.setToolTip(_tr("まとめ方: 上の属性の値ごと、地域（格子・ポリゴンのレイヤー）ごと"))
         self.trend_combo.currentIndexChanged.connect(self._trend_chosen)
         self.trend_step_combo = QComboBox()
-        self.trend_step_combo.setToolTip(_tr("区切り: 直近の区間を、その前の {n} 区間の平均（平常）と比べる").format(n=BASELINE))
+        self.trend_step_combo.setToolTip(_tr("区切り: 直近の区間を、その前の {n} 区間の平均（平常）と比較").format(n=BASELINE))
         self.trend_step_combo.addItem(_tr("自動"), "")
         for key, name in TREND_STEPS.items():
             self.trend_step_combo.addItem(_tr(name), key)
@@ -1192,7 +1192,7 @@ class DashboardDock(PluginDock):
         group = self.group
         if not group or self.layer.fields().indexOf(group) < 0:
             self.categories, self.listed = [], set()
-            self.bar_chart.set_rows([], _tr("属性を選ぶと、値ごとに集計"))
+            self.bar_chart.set_rows([], _tr("属性を選択すると、値ごとに集計"))
             return
         measure = self.measure if self.statistic != "count" else None
         rows = [(category_value(self._value_of(f, group)), number_value(self._value_of(f, measure)) if measure else None) for f in features]
@@ -1218,7 +1218,7 @@ class DashboardDock(PluginDock):
         statistic = _tr(STATISTICS[self.statistic])
         self.bar_chart.set_rows([
             (name_of(c.value), short(c.figure), f / most, c.value in self.values, chosen and c.value not in self.values,
-             _tr("{name}: {stat} {value}（{n} 件）— クリックで絞り込み、Ctrl / Shift で複数").format(
+             _tr("{name}: {stat} {value}（{n} 件）。クリックで絞り込み、Ctrl / Shift で複数選択").format(
                  name=name_of(c.value), stat=statistic, value=short(c.figure), n=f"{c.count:,}"))
             for c, f in zip(self.categories, figures)
         ], _tr("地物なし"))
@@ -1243,7 +1243,7 @@ class DashboardDock(PluginDock):
             low, high = h.bin_range(i)
             on = bin_chosen(self.range, low, high)
             columns.append((c / most, on, self.range is not None and not on,
-                            _tr("{a} 〜 {b}: {n} 件 — クリックで絞り込み、Shift で範囲を拡張").format(a=short(low), b=short(high), n=f"{c:,}")))
+                            _tr("{a} 〜 {b}: {n} 件。クリックで絞り込み、Shift で範囲を拡張").format(a=short(low), b=short(high), n=f"{c:,}")))
         self.hist_chart.set_columns(columns, (short(h.low), short(h.high)))
         self.hist_note.setText(_tr("件数 {n}・最小 {lo}・平均 {mean}・最大 {hi}").format(n=f"{h.n:,}", lo=short(h.low), mean=short(h.mean), hi=short(h.high)))
 
@@ -1268,7 +1268,7 @@ class DashboardDock(PluginDock):
             end = b.end_of(i)
             inside = window is not None and start <= hi and end >= lo
             columns.append((b.counts[i] / most, inside, window is not None and not inside,
-                            _tr("{t}: {n} 件 — クリックで時系列コントローラーをこの期間に").format(t=format_time(start, b.unit), n=f"{b.counts[i]:,}")))
+                            _tr("{t}: {n} 件。クリックで時系列コントローラーをこの期間に設定").format(t=format_time(start, b.unit), n=f"{b.counts[i]:,}")))
         self.time_chart.set_columns(columns, (format_time(b.first, b.unit), format_time(b.last, b.unit)))
 
     # ---- activity over time ----
@@ -1391,7 +1391,7 @@ class DashboardDock(PluginDock):
         keyed = self._keys(features)
         if keyed is None:
             self.trend_note.setText("")
-            self.trend_chart.set_rows([], _tr("属性を選ぶと、値ごとに推移を表示"))
+            self.trend_chart.set_rows([], _tr("属性を選択すると、値ごとに推移を表示"))
             self._build_surges()
             return
         rows = [(key, start_of(f)) for key, f in keyed]
@@ -1420,7 +1420,7 @@ class DashboardDock(PluginDock):
             figure = _tr("{n} 件（平常 {m}・{s}{d}）").format(n=t.latest, m=f"{t.normal:.1f}", s=sign, d=f"{abs(change):.1f}")
             steps = "、".join(f"{format_time(start, shown_unit)}: {c}" for start, c in zip(self.trend_starts, t.counts))
             click = _tr("クリックで絞り込み") if self.trend_by == "group" else _tr("クリックでこの地域へ移動")
-            tip = _tr("{name}: 直近 {n} 件・平常 {m} 件（ばらつき {sd}）{surge}\n{steps}\n— {click}").format(
+            tip = _tr("{name}: 直近 {n} 件・平常 {m} 件（ばらつき {sd}）{surge}\n{steps}\n{click}").format(
                 name=name_of(t.key), n=t.latest, m=short(t.normal), sd=short(t.spread), surge=_tr("・急増") if t.surge else "",
                 steps=steps, click=click)
             rows.append((name_of(t.key), t.counts, figure, t.surge, tip))

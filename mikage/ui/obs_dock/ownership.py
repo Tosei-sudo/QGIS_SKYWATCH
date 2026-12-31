@@ -353,7 +353,7 @@ class OwnershipPart(Part):
         left unchecked): 完了 at once, no window (tsudo 2026-12-07 「無問題の場合
         確認ダイアログもなしに完了まで」). Something found: the window with it;
         完了 (このまま完了) from it, what was found kept in the audit log; 取消
-        leaves it 作業中. `look_only` (「点検だけ」, the 分担 row's right-click):
+        leaves it 作業中. `look_only` (「点検のみ」, the 分担 row's right-click):
         the window always, closed by Enter (完了 still on it).
         """
         dock = self.dock

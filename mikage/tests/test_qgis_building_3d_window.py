@@ -85,7 +85,7 @@ def test_the_handles_and_the_numbers_change_the_shape_and_saving_writes_four_tab
     p, fake, iface = plugin
     dock = open_dock(p)
     w = opened(dock, "BLD-0001")
-    assert w.isVisible() and w.windowTitle().startswith("立体の編集 — 倉庫（サンプル）")
+    assert w.isVisible() and w.windowTitle().startswith("立体の編集: 倉庫（サンプル）")
     assert w.roof_buttons["gabled"].isChecked() and (w.ridge.value(), w.eave.value(), w.levels.value()) == (10.0, 9.0, 2)
     assert w.direction.value() == -1 and "自動（90°）" in w.direction.specialValueText()
     assert w.table.rowCount() == 1 and w.table.cellWidget(0, 0).currentText() == "軒下"

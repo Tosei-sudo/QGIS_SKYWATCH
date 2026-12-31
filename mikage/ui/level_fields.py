@@ -61,7 +61,7 @@ class LevelFields(QObject):
             box.setChecked(c in there)
             box.setEnabled(c.value not in held)
             if c.value in held:
-                box.setToolTip(plain_tip(self.tr("画像か表の区分から。外すことは不可")))
+                box.setToolTip(plain_tip(self.tr("画像か表の区分で決まるため、解除不可")))
             box.toggled.connect(self._changed)
             self._row.addWidget(box)
             self.boxes[c.value] = box

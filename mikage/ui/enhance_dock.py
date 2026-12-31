@@ -264,8 +264,7 @@ class EnhanceDock(PluginDock):
         top.addWidget(self.preset, 1)
         self.body.addLayout(top)
         self.share = QCheckBox(self.tr("グループで範囲を共通化"))
-        self.share.setToolTip(self.tr("グループ内の画像を合わせて明るさの範囲（DRA・16 bit 画像の引き伸ばし）を決め、"
-                                      "タイルの境目などで明るさが変わらないように表示"))
+        self.share.setToolTip(self.tr("グループ内の画像を合わせて明るさの範囲（DRA・16 bit 画像の引き伸ばし）を決定し、タイルの境目などで明るさが変わらないように表示"))
         self.share.toggled.connect(self._share_toggled)
         self.share.hide()
         self.body.addWidget(self.share)
@@ -682,9 +681,9 @@ class EnhanceDock(PluginDock):
         cleaned = {json.dumps(r.settings.clean, sort_keys=True) for t in self.targets
                    if (r := er.enhance_renderer(t)) is not None and not self.cleaning_box.other_kind(t)}
         if len(looks) > 1 or len(cleaned) > 1:
-            lines.append(self.tr("補正の違うレイヤーあり。変更すると全部この補正にそろう"))
+            lines.append(self.tr("補正の異なるレイヤーあり。変更するとすべてこの補正に統一"))
         if not self._same:
-            lines.append(self.tr("バンド構成の違う画像あり。バンド割当と範囲の共通化は使用不可（バンド割当は各レイヤーのまま）"))
+            lines.append(self.tr("バンド構成の異なる画像あり。バンド割当と範囲の共通化は使用不可（バンド割当は各レイヤーのまま）"))
         return "\n".join(lines)
 
     def _look(self, layer) -> tuple:
@@ -906,7 +905,7 @@ class EnhanceDock(PluginDock):
         if not items:
             self.histograms = None
             self.show_histogram()
-            self.histogram_note.setText(self.tr("レイヤーを選ぶと、表示範囲のヒストグラムを表示") if self.layer is None
+            self.histogram_note.setText(self.tr("レイヤーを選択すると、表示範囲のヒストグラムを表示") if self.layer is None
                                         else self.tr("表示範囲に表示中の画像なし") if self.group is not None
                                         else self.tr("表示範囲の取得に失敗"))
             return None

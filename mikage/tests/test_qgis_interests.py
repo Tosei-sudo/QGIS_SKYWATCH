@@ -161,7 +161,7 @@ def test_the_dock_adds_edits_and_deletes_my_items(interests):
     assert iface.canvas.mapTool() is not dock.point_tool and not dock.buttons["point"].isChecked()
     assert dock.form.isVisible() and dock.form.title() == "新しい地点" and dock.save_button.isEnabled()
     dock.save()
-    assert "名前を入れて" in dock.status.text() and len(points.rows) == 2
+    assert "名前を入力して" in dock.status.text() and len(points.rows) == 2
     dock.name.setText("観音崎")
     dock.memo.setPlainText("夜も見る")
     dock._form_edited()
@@ -248,7 +248,7 @@ def test_new_from_the_selected_feature(interests):
     QgsProject.instance().addMapLayer(layer)
     iface.setActiveLayer(layer)
     dock.from_selection()
-    assert "選んでから" in dock.status.text() and dock.draft is None
+    assert "先に作業中のレイヤーで地物を選択" in dock.status.text() and dock.draft is None
     layer.selectAll()
     dock.from_selection()
     assert dock.draft.kind == "area" and dock.name.text() == "横浜港" and dock.shape.text() == "地域（頂点 3）"
@@ -309,7 +309,7 @@ def view_around(canvas, w, s, e, n):
 
 
 def test_an_area_of_several_parts(interests):
-    """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を足す」「部分を消す」 and several features as one area."""
+    """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を追加」「部分を削除」 and several features as one area."""
     p, iface, _points, areas, _fake = interests
     dock = p.api.interests
     dock.show()
@@ -321,12 +321,12 @@ def test_an_area_of_several_parts(interests):
     dock.add_part_button.setChecked(True)
     assert iface.canvas.mapTool() is dock.draw_tool
     dock._drawn([[140.5, 35.7], [140.6, 35.7], [140.6, 35.8]])
-    assert dock.shape.text() == "地域（2 か所・頂点 7）" and "部分を足した（2 か所" in dock.status.text()
+    assert dock.shape.text() == "地域（2 か所・頂点 7）" and "部分を追加（2 か所" in dock.status.text()
     assert not dock.add_part_button.isChecked() and dock.remove_part_button.isEnabled() and dock.save_button.isEnabled()
     # One overlapping a part: merged with it.
     dock.add_part_button.setChecked(True)
     dock._drawn([[140.35, 35.7], [140.45, 35.7], [140.45, 35.8], [140.35, 35.8]])
-    assert dock.shape.text().startswith("地域（2 か所") and "まとめた" in dock.status.text()
+    assert dock.shape.text().startswith("地域（2 か所") and "重なる部分と結合" in dock.status.text()
     dock.save()
     assert wait_for(lambda: not dock._saving and len(areas.rows[0]["geometry"]["rings"]) == 2)
     # 部分を消す: a click beside every part does nothing; one on the part apart takes it (the last one stays).

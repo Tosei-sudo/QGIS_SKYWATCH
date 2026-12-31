@@ -111,7 +111,7 @@ class SavedAreasPart:
         if not ok or not name.strip():
             return
         if saved_area_list.by_name(self.saved_areas(), name) is not None and not ask_no(
-                self, self.tr("範囲の保存"), self.tr("「{name}」はすでにある。今描いた範囲で置き換え").format(name=name.strip()), yes=self.tr("置き換え")):
+                self, self.tr("範囲の保存"), self.tr("「{name}」は保存済み。現在の範囲で置き換え").format(name=name.strip()), yes=self.tr("置き換え")):
             return
         problem = self.save_area(name)
         if problem:

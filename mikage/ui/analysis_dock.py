@@ -130,7 +130,7 @@ class AnalysisDock(PluginDock):
         # ---- 分析 ----
         top = QHBoxLayout()
         self.chooser = QComboBox()
-        self.chooser.setToolTip(self.tr("プロジェクトに保存した分析と、設定ファイルから作った例"))
+        self.chooser.setToolTip(self.tr("プロジェクトに保存した分析と、設定ファイルから作成した例"))
         self.chooser.activated.connect(lambda _i: self._chosen())
         top.addWidget(QLabel(self.tr("分析")))
         top.addWidget(self.chooser, 1)
@@ -178,18 +178,17 @@ class AnalysisDock(PluginDock):
         tl.addWidget(self.tree, 1)
         row = QHBoxLayout()
         self.condition_button = QPushButton(self.tr("読み込み条件…"))
-        self.condition_button.setToolTip(self.tr("選んだ表を読むときの条件（Esri: WHERE 句、プロジェクトのレイヤー: QGIS の式）。"
-                                                 "大きな表はここで絞ると速い"))
+        self.condition_button.setToolTip(self.tr("選択した表を読み込むときの条件（Esri: WHERE 句、プロジェクトのレイヤー: QGIS の式）。大きな表はここで絞り込むと高速"))
         self.condition_button.clicked.connect(lambda: self.edit_condition())
         self.refresh_button = QPushButton(self.tr("一覧を更新"))
-        self.refresh_button.setToolTip(self.tr("プロジェクトのレイヤーと Esri の表の列を最新に更新（覚えている読み込み結果も破棄）"))
+        self.refresh_button.setToolTip(self.tr("プロジェクトのレイヤーと Esri の表の列を最新に更新（保持している読み込み結果も破棄）"))
         self.refresh_button.clicked.connect(self.refresh_all)
         self.limit = QSpinBox()
         self.limit.setRange(1000, 5_000_000)
         self.limit.setSingleStep(10_000)
         self.limit.setValue(DEFAULT_TABLE_LIMIT)
         self.limit.setGroupSeparatorShown(True)
-        self.limit.setToolTip(self.tr("1 つの表から読む行の上限（超えたら中止: 読み込み条件で絞る）"))
+        self.limit.setToolTip(self.tr("1 つの表から読み込む行数の上限（超えると中止。読み込み条件で絞り込む）"))
         row.addWidget(self.condition_button)
         row.addWidget(self.refresh_button)
         row.addStretch(1)
@@ -227,7 +226,7 @@ class AnalysisDock(PluginDock):
         # Wraps at a narrow dock (in a row, the dock at its usual width scrolled sideways).
         run_row = FlowLayout()
         self.run_button = QPushButton(self.tr("実行"))
-        self.run_button.setToolTip(self.tr("SQL に出てくる表を読み込んで集計（Ctrl+Enter）"))
+        self.run_button.setToolTip(self.tr("SQL で使用している表を読み込んで集計（Ctrl+Enter）"))
         self.run_button.clicked.connect(lambda: self.run())
         self.cancel_button = QPushButton(self.tr("取消"))
         self.cancel_button.clicked.connect(self.cancel)
@@ -411,16 +410,16 @@ class AnalysisDock(PluginDock):
         h.setContentsMargins(0, 0, 0, 0)
         row["widget"] = line
         row["table"] = self._combo([(t.name, t.name) for t in self.tables], join.table)
-        row["table"].setToolTip(self.tr("つなぐ表"))
+        row["table"].setToolTip(self.tr("結合する表"))
         row["type"] = self._combo([(k, v[0]) for k, v in JOIN_TYPES.items()], join.type)
         index = len(self.join_rows)
         row["left"] = self._combo(self._alias_columns(index), f"{join.of or 't0'}.{join.left}" if join.left else "", editable=True)
-        row["left"].setToolTip(self.tr("こちらの列"))
+        row["left"].setToolTip(self.tr("結合元の列"))
         row["right"] = self._combo([(c, c) for c in self._columns_of(join.table)], join.right, editable=True)
-        row["right"].setToolTip(self.tr("つなぐ表の列"))
+        row["right"].setToolTip(self.tr("結合する表の列"))
         remove = QToolButton()
         remove.setText("×")
-        remove.setToolTip(self.tr("この結合を外す"))
+        remove.setToolTip(self.tr("この結合を解除"))
         remove.clicked.connect(lambda: self.remove_join(row))
         h.addWidget(row["table"], 2)
         h.addWidget(row["type"], 1)
@@ -760,12 +759,12 @@ class AnalysisDock(PluginDock):
         """The condition the table is read with (asked when `text` is not given)."""
         t = self.table(name) if name else self.selected_table()
         if t is None:
-            self.say(self.tr("表を選んでから"))
+            self.say(self.tr("先に表を選択"))
             return
         if text is None:
             how = self.tr("Esri の WHERE 句（例: MODEL = 'yolo-v8' AND SCORE >= 0.5）") if t.source == "esri" else \
                 self.tr("QGIS の式（例: \"kind\" = '船舶'）")
-            text, ok = QInputDialog.getText(self, self.tr("読み込み条件"), self.tr("{n} を読むときの条件。空: すべて\n{h}").format(n=t.name, h=how),
+            text, ok = QInputDialog.getText(self, self.tr("読み込み条件"), self.tr("{n} を読み込むときの条件。空: すべて\n{h}").format(n=t.name, h=how),
                                             QLineEdit.EchoMode.Normal, self.conditions.get(t.name, ""))
             if not ok:
                 return
@@ -809,7 +808,7 @@ class AnalysisDock(PluginDock):
         self._clear_params()
         for n in names:
             e = QLineEdit(self.values.get(n, ""))
-            e.setPlaceholderText(self.tr("値（文字。数値の列とは数値で比べる）"))
+            e.setPlaceholderText(self.tr("値（文字列。数値の列とは数値として比較）"))
             e.returnPressed.connect(lambda: self.run())
             self.params_form.addRow(f":{n}", e)
             self.param_edits[n] = e
@@ -895,7 +894,7 @@ class AnalysisDock(PluginDock):
             read = "、".join(f"{n} {c:,} 行" + (f"（{notes[n]}）" if n in notes else "") for n, c in counts.items())
             more = self.tr("（先頭 {n:,} 行まで）").format(n=len(result.rows)) if result.cut else ""
             shown = self.tr("、表示は先頭 {n:,} 行").format(n=SHOWN_ROWS) if len(result.rows) > SHOWN_ROWS else ""
-            self.say(self.tr("結果 {n:,} 行{more}{shown}。読んだ表: {read}").format(n=len(result.rows), more=more, shown=shown, read=read))
+            self.say(self.tr("結果 {n:,} 行{more}{shown}。読み込んだ表: {read}").format(n=len(result.rows), more=more, shown=shown, read=read))
             self._update_buttons()
             if then:
                 then(result)
@@ -1129,7 +1128,7 @@ class AnalysisDock(PluginDock):
             self.say(self.tr("名前を入力"))
             return None
         if name != self.current and any(a.name == name for a in self.analyses):
-            if not ask_no(self, self.tr("分析の保存"), self.tr("「{n}」はすでにある。上書き").format(n=name), yes=self.tr("上書き")):
+            if not ask_no(self, self.tr("分析の保存"), self.tr("「{n}」は保存済み。上書き").format(n=name), yes=self.tr("上書き")):
                 return None
         a = self.analysis()
         a.name = name
@@ -1137,7 +1136,7 @@ class AnalysisDock(PluginDock):
         self.current, self._example = name, ""
         self._write()
         self._fill_chooser()
-        self.say(self.tr("「{n}」をプロジェクトに保存（プロジェクトの保存で残る）").format(n=name))
+        self.say(self.tr("「{n}」をプロジェクトに保存（プロジェクトを保存すると残る）").format(n=name))
         return name
 
     def algorithm_id(self, name: Optional[str] = None) -> str:

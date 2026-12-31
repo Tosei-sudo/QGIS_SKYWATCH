@@ -1,6 +1,6 @@
 """
 画像カタログドックの結合画像 (core/image_joins.py, ui/catalog_parts): 「結合して開く」（画像ファイルのないカタログでは
-「結合して記録」）and 「結合を解く」 on the chosen images, and the joined images of the listed ones read (the list marks
+「結合して記録」）and 「結合を解除」 on the chosen images, and the joined images of the listed ones read (the list marks
 their scenes). A part of CatalogDock (ui/catalog_dock.py).
 """
 from __future__ import annotations
@@ -65,11 +65,11 @@ class JoiningPart:
             return
         chosen = self.chosen()
         if not chosen:
-            self.status.setText(self.tr("結合するシーンを一覧で選択（Ctrl・Shift + クリックで複数。1 件だけならつながるシーンを探す）"))
+            self.status.setText(self.tr("結合するシーンを一覧で選択（Ctrl・Shift + クリックで複数。1 件のみの場合はつながるシーンを検索）"))
             return
         catalogs = {id(self.catalog_of(r)) for r in chosen}
         if len(catalogs) > 1:
-            self.status.setText(self.tr("違うカタログの画像は結合不可"))
+            self.status.setText(self.tr("異なるカタログの画像は結合不可"))
             return
         catalog = self.catalog_of(chosen[0])
         keeper = keeper_of(self.context)
@@ -87,7 +87,7 @@ class JoiningPart:
         if len(chosen) == 1:
             join = keeper.of((chosen[0].id or "").strip())
             if join is not None:
-                self.status.setText(self.tr("{id} はすでに{join}に入っている（開くと結合画像として開く）").format(id=chosen[0].id, join=join.text()))
+                self.status.setText(self.tr("{id} は{join}に結合済み（開くと結合画像として表示）").format(id=chosen[0].id, join=join.text()))
                 return
             chosen = neighbours(chosen[0], [r for r in self.model.records if self.catalog_of(r) is catalog], keeper.by_hand)
             if len(chosen) == 1:
@@ -143,14 +143,12 @@ class JoiningPart:
             if not records and not areas:
                 then()
                 return
-            answer = QMessageBox.question(self, self.tr("記録を結合画像へ移す"), self.tr(
-                "シーンに、結合する前に付けた記録があります（{store}）。\n\n観測記録 {n} 件・不可範囲 {m} 件\n\n"
-                "結合画像 {id} へ移す？ 移すと、画像 ID が {id}、画像のファイルが「シーンの画像 ID/ファイル」になる。"
-                "移さないと、2 枚目以降のシーンの記録は結合画像に出ない").format(store=store.label, n=len(records), m=len(areas), id=join.id))
+            answer = QMessageBox.question(self, self.tr("記録を結合画像へ移動"), self.tr(
+                "シーンに、結合する前に付けた記録あり（{store}）。\n\n観測記録 {n} 件・不可範囲 {m} 件\n\n結合画像 {id} へ移動？ 移動すると、画像 ID が {id}、画像のファイルが「シーンの画像 ID/ファイル」に変わる。移動しない場合、2 枚目以降のシーンの記録は結合画像に表示されない").format(store=store.label, n=len(records), m=len(areas), id=join.id))
             if answer != QMessageBox.StandardButton.Yes:
                 then()
                 return
-            self.status.setText(self.tr("記録を結合画像へ移しています…"))
+            self.status.setText(self.tr("記録を結合画像へ移動中…"))
 
             def save(_task):
                 if records:
@@ -160,17 +158,17 @@ class JoiningPart:
                 return len(records), len(areas)
 
             def moved(counts) -> None:
-                self.status.setText(self.tr("観測記録 {n} 件・不可範囲 {m} 件を結合画像 {id} へ移した").format(n=counts[0], m=counts[1], id=join.id))
+                self.status.setText(self.tr("観測記録 {n} 件・不可範囲 {m} 件を結合画像 {id} へ移動").format(n=counts[0], m=counts[1], id=join.id))
                 reload = getattr(dock, "reload", None)
                 if callable(reload):
                     reload()
                 then()
 
             def not_moved(message: str) -> None:
-                self.status.setText(self.tr("記録の移動に失敗（結合はそのまま。「結合を解く」で取り消し可能）: {m}").format(m=message))
+                self.status.setText(self.tr("記録の移動に失敗（結合はそのまま。「結合を解除」で取り消し可能）: {m}").format(m=message))
                 then()
 
-            self._start(self.tr("記録を結合画像へ移す"), save, moved, not_moved)
+            self._start(self.tr("記録を結合画像へ移動"), save, moved, not_moved)
 
         def unread(message: str) -> None:
             self.status.setText(self.tr("シーンの記録は確認不可（記録の移動なし）: {m}").format(m=message))
@@ -179,7 +177,7 @@ class JoiningPart:
         self._start(self.tr("シーンの記録の確認"), work, found, unread)
 
     def unjoin_chosen(self) -> None:
-        """「結合を解く」: the joined images of the chosen scenes taken apart (for everyone), after asking; their records stay on the first scene."""
+        """「結合を解除」: the joined images of the chosen scenes taken apart (for everyone), after asking; their records stay on the first scene."""
         if self.denied("catalog.join"):
             return
         keeper = keeper_of(self.context)
@@ -187,17 +185,15 @@ class JoiningPart:
         ruled = [j for j in joins if not j.manual]
         joins = [j for j in joins if j.manual]
         if ruled and not joins:
-            self.status.setText(self.tr("{id} は結合ルール「{rule}」でまとめた画像のため、解除不可（チームの結合ルールを外すか、"
-                                        "シーンを選んで「結合して開く」で組み直す）").format(id=ruled[0].id, rule=ruled[0].rule))
+            self.status.setText(self.tr("{id} は結合ルール「{rule}」で結合した画像のため、解除不可（チームの結合ルールを解除するか、シーンを選択して「結合して開く」で結合し直す）").format(id=ruled[0].id, rule=ruled[0].rule))
             return
         if not joins:
             self.status.setText(self.tr("結合画像のシーンを一覧で選択（画像 ID に「結合」の印があるもの）"))
             return
         names = "\n".join(j.text() for j in joins)
         answer = QMessageBox.question(
-            self, self.tr("結合を解く"),
-            self.tr("次の結合画像を解く（{where}から消す。ほかの人にも効く）。\n\n{names}\n\n"
-                    "付けた観測記録は先頭のシーンの画像 ID のまま残る（ほかのシーンを開いても出ない）").format(where=keeper.where(), names=names))
+            self, self.tr("結合を解除"),
+            self.tr("次の結合画像を解除（{where}から削除。他の人にも反映）。\n\n{names}\n\n付けた観測記録は先頭のシーンの画像 ID のまま残る（他のシーンを開いても表示されない）").format(where=keeper.where(), names=names))
         if answer != QMessageBox.StandardButton.Yes:
             return
         left = list(joins)
@@ -205,7 +201,7 @@ class JoiningPart:
         def done(_n, join) -> None:
             left.remove(join)
             if not left:
-                self.status.setText(self.tr("結合を解いた（{n} 件）").format(n=len(joins)))
+                self.status.setText(self.tr("結合を解除（{n} 件）").format(n=len(joins)))
 
         for join in joins:
             keeper.delete(join, lambda n, join=join: done(n, join),
