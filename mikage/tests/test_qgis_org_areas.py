@@ -536,7 +536,7 @@ def test_the_named_areas_and_their_categories_from_the_menu(org, tmp_path):
 
 
 def test_an_area_of_several_parts(org, monkeypatch):
-    """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を足す」「部分を消す」「選択した地物から」 several, saved as one row."""
+    """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を追加」「部分を削除」「選択した地物から」 several, saved as one row."""
     from qgis.core import QgsCoordinateReferenceSystem, QgsPointXY
 
     from mikage.qgis_io.geometry import from_wgs84

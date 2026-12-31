@@ -8,7 +8,7 @@ its 上位の地域 when that is shown too, 2026-12-03), by 上位の地域 (PAR
 番号・メモ), by 用途 (関心地域 by default: the place names are thousands) and by
 国. A chosen row is edited in the form below: every attribute the layer has
 (an attribute the layer lacks has no field), and its shape: 「地図で描き直す」
-(a polygon drawn), 「部分を足す」 / 「部分を消す」 (an area of several parts apart, tsudo
+(a polygon drawn), 「部分を追加」 / 「部分を削除」 (an area of several parts apart, tsudo
 2026-12-03: a polygon drawn added, merged with the parts it overlaps; a part clicked taken away),
 「選択した地物から」 (the features selected in the current layer, several as one area's parts) or 「頂点を編集」 (QGIS's vertex tool on a copy of the shape, taken
 back when the button is let go or the area saved; also when the copy's layer
@@ -259,7 +259,7 @@ class OrgAreasPanel(QWidget):
         layout.addLayout(status_row)
 
         self.draw_tool = DrawTool(self.canvas, self._drawn)
-        # 「部分を消す」: a click on the part.
+        # 「部分を削除」: a click on the part.
         self.pick_tool = QgsMapToolEmitPoint(self.canvas)
         self.pick_tool.canvasClicked.connect(self._part_clicked)
         self.band = QgsRubberBand(self.canvas, QgsWkbTypes.GeometryType.PolygonGeometry)
@@ -1641,7 +1641,7 @@ class OrgAreasPanel(QWidget):
         self.say(self.tr("形を選んだ地物にした（保存で決まる）") + self._picked_text(rings))
 
     def _part_clicked(self, point, _button=None) -> None:
-        """「部分を消す」: the part clicked taken away (not the last one); the button stays on for another."""
+        """「部分を削除」: the part clicked taken away (not the last one); the button stays on for another."""
         d = self.draft
         if d is None or not d.has_shape:
             self._use_tool(None)

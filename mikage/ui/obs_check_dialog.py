@@ -2,7 +2,7 @@
 担当の点検と、閉じていない担当 (tsudo 2026-12-05, 観測記録の品質保証):
 
 - CheckDialog: what 「点検して完了」 found on one's work on an image (shown only when
-  something was found or left unchecked, or for 「点検だけ」)
+  something was found or left unchecked, or for 「点検のみ」)
   (core/obs/self_check.py), each finding shown on the map when chosen. No
   finding: 「完了」 (Enter); some: 「このまま完了」 with why (kept with the
   完了), or 「取消」 to put them right first (Esc, and Enter: a key pressed by
@@ -61,7 +61,7 @@ class CheckDialog(QDialog):
 
     def __init__(self, result, parent: Optional[QWidget] = None, show: Optional[Callable] = None, look_only: bool = False):
         super().__init__(parent)
-        #: 「点検だけ」 (the 分担 row's right-click): Enter closes it (完了 is still there, not the default).
+        #: 「点検のみ」 (the 分担 row's right-click): Enter closes it (完了 is still there, not the default).
         self.look_only = look_only
         fit_text(self)
         self.result = result
@@ -211,7 +211,7 @@ class OpenWorkDialog(QDialog):
         self.setMinimumWidth(560)
         layout = QVBoxLayout(self)
         if why == GATE:
-            lead = self.tr("{target} で記録する前に、作業中の担当を閉じる（点検して完了・ほかの人に渡す・手放す）").format(target=target)
+            lead = self.tr("{target} で記録する前に、作業中の担当を閉じる（点検して完了・ほかの人に渡す・担当を解除）").format(target=target)
         elif why == LEAVE:
             lead = self.tr("{target} に移る前に、自分の記録がある担当を閉じる（点検して完了・ほかの人に渡す）。閉じるまでこの画像から移動不可").format(
                 target=target or self.tr("ほかの画像"))

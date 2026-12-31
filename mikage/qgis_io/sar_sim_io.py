@@ -1,6 +1,6 @@
 """
 SAR シミュレーション in QGIS (core/sar_sim.py): the scene read from the
-building ledger as 「3D マップで見る」 reads it (core/building_scene.py:
+building ledger as 「3D マップで表示」 reads it (core/building_scene.py:
 the 3D table's shapes, else the ledger's numbers, openings as boards) and the
 ground from `dem` as クイック幾何補正 reads it; water where the DEM has no
 value and outside the countries layer (TBL_COUNTRY; tsudo 2026-12-07 「国レイヤーが

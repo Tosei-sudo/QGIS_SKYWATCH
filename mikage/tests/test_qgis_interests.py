@@ -309,7 +309,7 @@ def view_around(canvas, w, s, e, n):
 
 
 def test_an_area_of_several_parts(interests):
-    """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を足す」「部分を消す」 and several features as one area."""
+    """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を追加」「部分を削除」 and several features as one area."""
     p, iface, _points, areas, _fake = interests
     dock = p.api.interests
     dock.show()

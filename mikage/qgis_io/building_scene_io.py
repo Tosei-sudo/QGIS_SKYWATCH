@@ -1,5 +1,5 @@
 """
-「3D マップで見る」 in QGIS (core/building_scene.py reads the buildings): a
+「3D マップで表示」 in QGIS (core/building_scene.py reads the buildings): a
 memory layer 「建物の立体（3D）」 of their faces (MultiPolygonZ, WGS 84, the
 height above each building's foot) drawn only in 3D (nothing on the 2D map),
 each kind its colour, and QGIS's own 3D map view opened on the map.

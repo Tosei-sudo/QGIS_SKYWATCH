@@ -3,7 +3,7 @@
 (共有: core/named_areas.OrgArea, 自分: core/interests.Interest) is one polygon or several apart, its rings in one
 list as Esri keeps them (outer rings and holes, told apart by how they lie in one another: core/shapes.polygons_of).
 
-The forms' 「部分を足す」 (a polygon drawn added: `add_parts`, merged with the parts it overlaps so the shape
+The forms' 「部分を追加」 (a polygon drawn added: `add_parts`, merged with the parts it overlaps so the shape
 stays valid) and 「選択した地物から」 with several features chosen (`joined`) need GEOS for the merging; taking a
 part away and the words for the shape are core/shapes (part_at, without_part, parts_text).
 """

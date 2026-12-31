@@ -1,5 +1,5 @@
 """
-「3D マップで見る」 (tsudo 2026-12-06 「建物の立体表示、編集はできなくていいから
+「3D マップで表示」 (tsudo 2026-12-06 「建物の立体表示、編集はできなくていいから
 外部から流し込んだLOD3とかちゃんと表示できない？」; cards 「立体タブ＋3D マップ」,
 「SDE の 3D の表だけ」): the buildings of the map's view as faces for QGIS's
 own 3D map view, which draws them properly (by depth, lit, over the images

@@ -2,7 +2,7 @@
 The 分担 line of the observation dock, under the image: who holds the image
 shown (core/obs/assignments.py), and a button to take it (「この画像を担当」),
 or, when it is yours, to look it over and finish it (「点検して完了」: no
-window when nothing is found, tsudo 2026-12-07; 「点検だけ」 on the
+window when nothing is found, tsudo 2026-12-07; 「点検のみ」 on the
 right-click) or give it back (「担当を解除」, only with none of one's records on it). An image someone else
 holds says so in orange, so that nobody records it twice. In 協業 (the
 default, `mode: "shared"`) everyone holding it is named, each with the
@@ -81,7 +81,7 @@ class AssignmentBar(QWidget):
         row.addWidget(self.label, 1)
         self.take_button = self._button(self.tr("この画像を担当"), self.tr("この画像を自分の担当に（設定によっては、他の人が担当中のときは担当不可）"), self.take)
         # 「完了」 is 「点検して完了」 (tsudo 2026-12-05/07): one's records looked over first; nothing found, 完了 at once
-        # (no window); something found, its window. It stands out. Looking over only: 「点検だけ」 on the right-click.
+        # (no window); something found, its window. It stands out. Looking over only: 「点検のみ」 on the right-click.
         self.check_button = self._button(self.tr("点検して完了"), self.tr(CHECK_TIP), lambda: self.dock.ownership_part.check_assignment(self.holder()))
         theme.tint(self.check_button, CHECK_STYLE)
         self.check_only_action = QAction(self.tr("点検のみ（完了しない）"), self)
@@ -584,7 +584,7 @@ class AssignmentBar(QWidget):
     def give_back(self, x: Optional[Assignment] = None, confirm: bool = True, then: Optional[Callable[[], None]] = None,
                   failed: Optional[Callable[[str], None]] = None) -> None:
         """
-        「解除」 (手放す): the row deleted. Not with one's records left on the image
+        「担当を解除」: the row deleted. Not with one's records left on the image
         (tsudo 2026-12-05: they would stay 作業中 with nobody to finish them):
         点検して完了 or ほかの人に渡す instead.
         """
