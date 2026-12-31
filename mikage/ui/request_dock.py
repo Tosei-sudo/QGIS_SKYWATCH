@@ -1034,7 +1034,7 @@ class RequestDock(PluginDock):
             if store is not self.store:
                 # Another ledger chosen meanwhile: its form would save to that one; what was typed is told, not lost silently.
                 self.iface.messageBar().pushWarning(self.tr("撮像依頼"), plain_tip(
-                    text + self.tr("（保存先「{s}」。もう一度登録が必要）").format(s=store.label)))
+                    text + self.tr("（保存先「{s}」。再登録が必要）").format(s=store.label)))
                 return
             self._settle(request.id, self.sending.get(request.id), shown)
             if clashed:
@@ -1055,7 +1055,7 @@ class RequestDock(PluginDock):
                 if self.form is not None:
                     self.form.message.setText(text)
             else:
-                self.iface.messageBar().pushWarning(self.tr("撮像依頼"), plain_tip(text + self.tr("（もう一度登録が必要）")))
+                self.iface.messageBar().pushWarning(self.tr("撮像依頼"), plain_tip(text + self.tr("（再登録が必要）")))
 
         self._start(self.tr("撮像依頼の保存"), work, done, failed, wait=True)
 

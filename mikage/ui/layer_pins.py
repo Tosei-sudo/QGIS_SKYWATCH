@@ -104,7 +104,7 @@ class LayerPins(QObject):
         action.setObjectName("mikagePinTop")
         action.setCheckable(True)
         action.setChecked(all(pinned_layers.is_pinned(n) for n in nodes))
-        action.setToolTip(tr("いつもレイヤーパネルの一番上に置き、地図で他のレイヤーの上に描く。新しいレイヤーはこの下に入る"))
+        action.setToolTip(tr("常にレイヤーパネルの一番上に置き、地図で他のレイヤーの上に描画。新しいレイヤーはこの下に追加"))
         action.triggered.connect(lambda on: self.pin(nodes, on))
         after = _after_moves(menu)
         if after is not None:
@@ -186,7 +186,7 @@ class LayerPins(QObject):
 
             self._indicator = QgsLayerTreeViewIndicator(self.view)
             self._indicator.setIcon(self.icon)
-            self._indicator.setToolTip(tr("一番上に固定（右クリックの「一番上に固定」で外す）"))
+            self._indicator.setToolTip(tr("一番上に固定（右クリックの「一番上に固定」で解除）"))
         return self._indicator
 
     def _show_pins(self) -> None:

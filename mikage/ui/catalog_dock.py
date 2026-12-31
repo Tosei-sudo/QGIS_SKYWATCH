@@ -197,12 +197,12 @@ class CatalogDock(
         area_row.addWidget(self.save_area_button)
         # 「保存した範囲」: the areas saved before (newest first) and what can be done with the one chosen.
         self.saved_box = QComboBox()
-        self.saved_box.setToolTip(self.tr("前に保存した範囲（新しい順）。選ぶと地図に表示（見えない場所ならそこへ移動）"))
+        self.saved_box.setToolTip(self.tr("保存済みの範囲（新しい順）。選択すると地図に表示（表示範囲の外ならそこへ移動）"))
         self.saved_box.activated.connect(lambda *_: self._saved_chosen(move=True))
         self.saved_box.currentIndexChanged.connect(lambda *_: self._show_area())
         self.saved_menu_button = MenuToolButton()
         self.saved_menu_button.setText(self.tr("編集"))
-        self.saved_menu_button.setToolTip(self.tr("選んだ保存範囲の移動・名前の変更・削除"))
+        self.saved_menu_button.setToolTip(self.tr("選択した保存範囲の移動・名前の変更・削除"))
         self.saved_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.saved_menu = QMenu(self.saved_menu_button)
         self.saved_menu.addAction(self.tr("範囲へ移動"), self.zoom_to_saved_area)
@@ -262,7 +262,7 @@ class CatalogDock(
         more.addRow(self.tr("システム登録日時"), self._period_row(self.system_from, self.system_to))
         self.sensor_box = QComboBox()
         self.sensor_box.setEditable(True)
-        self.sensor_box.setToolTip(self.tr("1 つ選ぶか入力（空はすべてのセンサー）。「、」で区切って複数（どれかのセンサーの画像）"))
+        self.sensor_box.setToolTip(self.tr("1 つ選択するか入力（空はすべてのセンサー）。「、」区切りで複数指定可（いずれかのセンサーの画像）"))
         more.addRow(self.tr("センサー"), self.sensor_box)
         self.max_angle = QLineEdit()
         self.max_angle.setPlaceholderText(self.tr("上限（度）"))
@@ -273,7 +273,7 @@ class CatalogDock(
         self.where.setPlaceholderText(self.tr("SQL の条件"))
         more.addRow(self.tr("条件"), self.where)
         clear_more = QPushButton(self.tr("クリア"))
-        clear_more.setToolTip(self.tr("詳細条件をすべて空にする"))
+        clear_more.setToolTip(self.tr("詳細条件をすべてクリア"))
         clear_more.clicked.connect(self.clear_more)
         clear_row = QHBoxLayout()
         clear_row.addStretch(1)
@@ -379,8 +379,7 @@ class CatalogDock(
         """How an image opens: what closes before it, where the map goes, its CRS and its 向き."""
         # 「前の画像を閉じる」 (tsudo, 2026-11-10): looking through images one after another, the one opened before closes.
         self.close_previous = QCheckBox(self.tr("前の画像を閉じる"))
-        self.close_previous.setToolTip(self.tr("画像を開く・ファイルなしで記録するとき、前にここから開いた画像を地図から外す"
-                                               "（ファイルなしの画像は観測記録の一覧から外す。記録は残る。PC ごとに記憶）"))
+        self.close_previous.setToolTip(self.tr("画像を開くとき・ファイルなしで記録するとき、前にここから開いた画像を地図から除外（ファイルなしの画像は観測記録の一覧から除外。記録は残る。PC ごとに記憶）"))
         self.close_previous.setChecked(image_prefs.close_previous())
         self.close_previous.toggled.connect(image_prefs.set_close_previous)
         #: The layers opened last with 「前の画像を閉じる」 on (their ids), which close when the next images open.
@@ -412,13 +411,13 @@ class CatalogDock(
             self.orientation_box.addItem(self.tr(ORIENTATION_LABELS[key]), key)
         self.orientation_box.setCurrentIndex(max(0, self.orientation_box.findData(image_prefs.map_orientation())))
         self.orientation_box.setToolTip(self.tr(
-            "画像を開くとき（ファイルなしで記録するときも）、地図を回してこの向きを上に（PC ごとに記憶）\n"
-            "北が上: 回さない\n"
+            "画像を開くとき（ファイルなしで記録するときも）、地図を回転してこの向きを上にする（PC ごとに記憶）\n"
+            "北が上: 回転しない\n"
             "撮像方向が上: 衛星から地上を見る向きを上に（衛星が画面の下。光学の斜め撮りではビルが上へ倒れて見える）\n"
             "衛星が上: 衛星を画面の上に（SAR の影が下へ伸びる）\n"
             "進行方向が上: 衛星の進む向きを上に（SAR）\n"
-            "方位はカタログの方位角、クイック幾何補正で入力した方角、画像のメタデータの順に探す（ファイルなしの画像はカタログの方位角だけ）。"
-            "不明なとき・ほぼ真下から撮った光学画像は北が上のまま。開いた画像をすべて閉じると元に戻す"))
+            "方位はカタログの方位角、クイック幾何補正で入力した方角、画像のメタデータの順に参照（ファイルなしの画像はカタログの方位角のみ）。不明な場合と、ほぼ真下から撮像した光学画像は"
+            "北が上のまま。開いた画像をすべて閉じると元に戻す"))
         self.orientation_box.currentIndexChanged.connect(lambda _i: image_prefs.set_map_orientation(self.orientation_box.currentData()))
         #: Puts the map in the image's CRS and turns it, and back when those images close (ui/map_orient.py; shared with 画像補正).
         self.orienter = shared_orienter(self.canvas, self)
@@ -434,20 +433,17 @@ class CatalogDock(
         #: What can be done with the chosen images, in 「その他 ▾」 and the right-click menu (open, record, zoom too; not `actions`, QWidget's).
         self.image_actions: dict[str, QAction] = {}
         tips = {
-            "open": self.tr("選んだ画像をラスターレイヤーとして開く（ダブルクリックでも）"),
-            "zoom": self.tr("選んだ画像の範囲へ地図を移動"),
-            "copy": self.tr("選んだ画像のファイルのパスをクリップボードへ"),
-            "layer": self.tr("一覧の画像の範囲を地物レイヤーとして追加（属性つき）"),
-            "similar": self.tr("選んだ画像と同じ場所を写した画像を探す"),
+            "open": self.tr("選択した画像をラスターレイヤーとして開く（ダブルクリックも可）"),
+            "zoom": self.tr("選択した画像の範囲へ地図を移動"),
+            "copy": self.tr("選択した画像のファイルのパスをクリップボードへ"),
+            "layer": self.tr("一覧の画像の範囲を地物レイヤーとして追加（属性付き）"),
+            "similar": self.tr("選択した画像と同じ場所を撮像した画像を検索"),
             "pick": self.tr("地図上の範囲をクリックして一覧の画像を選択"),
-            "folder": self.tr("選んだ画像のフォルダをエクスプローラーで開く（パスの読み替えがあれば、読み替えた先にあるときはそちら。"
-                              "画像ファイルはそのファイルを選んだ状態で）"),
-            "event": self.tr("選んだ画像をイベントに追加"),
-            "join": self.tr("分割されたシーンを 1 枚の画像（結合画像）にして開く。複数選ぶか、1 件選んでつながるシーンを探す。"
-                            "結合はほかの人にも効き、どのシーンを開いても結合画像として開く"),
-            "unjoin": self.tr("選んだシーンの結合画像を解いて、シーンを別々の画像に戻す（ほかの人にも効く）"),
-            "record": self.tr("選んだ画像を、画像ファイルを開かずに観測記録の画像一覧へ（ID・撮像日時・範囲はカタログから。"
-                              "生データが別システムにしかない画像に。ダブルクリックでも）。背景地図の上をクリックして記録"),
+            "folder": self.tr("選択した画像のフォルダをエクスプローラーで開く（パスの読み替え先にある場合は、読み替え先を開く。画像ファイルは、そのファイルを選択した状態で開く）"),
+            "event": self.tr("選択した画像をイベントに追加"),
+            "join": self.tr("分割されたシーンを 1 枚の画像（結合画像）にして開く。複数選択するか、1 件選択してつながるシーンを検索。結合は他の人にも反映され、どのシーンを開いても結合画像として表示"),
+            "unjoin": self.tr("選択したシーンの結合画像を解除し、シーンを別々の画像に戻す（他の人にも反映）"),
+            "record": self.tr("選択した画像を、画像ファイルを開かずに観測記録の画像一覧へ追加（ID・撮像日時・範囲はカタログから取得。生データが別システムにしかない画像向け。ダブルクリックも可）。背景地図の上をクリックして記録"),
         }
         on_dock = ("open", "record", "zoom")
         for key, text, slot in [
@@ -460,7 +456,7 @@ class CatalogDock(
             ("similar", self.tr("類似画像の検索"), self._similar_of_chosen),
             ("event", self.tr("イベントに追加"), self.add_to_event),
             ("join", self.tr("結合して開く"), self.join_chosen),
-            ("unjoin", self.tr("結合を解く"), self.unjoin_chosen),
+            ("unjoin", self.tr("結合を解除"), self.unjoin_chosen),
         ]:
             action = QAction(text, self)
             action.setToolTip(tips[key])
@@ -476,7 +472,7 @@ class CatalogDock(
                 self.buttons[key] = button
         # 外部ソフトで開く (tsudo 2026-12-18, core/external_apps.py): the chosen images' files handed to a program of
         # `externalApps` (「ENVI で開く」, or 「外部ソフトで開く ▸」 for several), after 「フォルダを開く」.
-        self.external = ExternalEntry(self, lambda app: self.open_externally(app), self.tr("選んだ画像のファイル"))
+        self.external = ExternalEntry(self, lambda app: self.open_externally(app), self.tr("選択した画像のファイル"))
         self.image_actions["external"], self.image_actions["externals"] = self.external.actions()
         pick = QPushButton(self.tr("地図で選択"))
         pick.setToolTip(tips["pick"])
@@ -491,8 +487,7 @@ class CatalogDock(
             else:
                 self.more_menu.addAction(self.image_actions[key])
         more = QPushButton(self.tr("その他"))
-        more.setToolTip(self.tr("パスをコピー・フォルダを開く・外部ソフトで開く・レイヤーとして追加・類似画像の検索・イベントに追加・"
-                                "結合して開く・結合を解く（一覧の右クリックでも）"))
+        more.setToolTip(self.tr("パスをコピー・フォルダを開く・外部ソフトで開く・レイヤーとして追加・類似画像の検索・イベントに追加・結合して開く・結合を解除（一覧の右クリックも可）"))
         more.setMenu(self.more_menu)
         buttons.addWidget(more)
         self.buttons["more"] = more
@@ -511,10 +506,7 @@ class CatalogDock(
         for text, style in ((self.tr("塗りつぶし"), "fill"), (self.tr("枠のみ"), "outline"), (self.tr("非表示"), "hidden")):
             self.footprint_box.addItem(text, style)
         self.footprint_box.setCurrentIndex(max(0, self.footprint_box.findData(image_prefs.footprint_style())))
-        self.footprint_box.setToolTip(self.tr("地図上の画像の範囲（フットプリント）の表示\n"
-                                              "塗りつぶし: 範囲を薄く塗る\n"
-                                              "枠だけ: 塗らずに枠線だけ（画像 ID は範囲の上端に）\n"
-                                              "非表示: 中心のアイコンも含めて地図に出さない（「地図で選択」のクリックは効く）"))
+        self.footprint_box.setToolTip(self.tr("地図上の画像の範囲（フットプリント）の表示\n塗りつぶし: 範囲を薄く塗る\n枠のみ: 塗らずに枠線のみ（画像 ID は範囲の上端に表示）\n非表示: 中心のアイコンも含めて地図に表示しない（「地図で選択」のクリックは有効）"))
         # The icons at the footprints' middle (tsudo 2026-12-25, ui/catalog_icons.py).
         self.group_icons = QCheckBox(self.tr("重なったアイコンをまとめる"))
         self.group_icons.setToolTip(self.tr("フットプリントの中心のアイコン（光学・SAR・IR）が重なるとき、1 つにまとめて件数を表示。"

@@ -91,8 +91,8 @@ class GradesDialog(QDialog):
         self.period = QComboBox()
         self.period.addItems([self.tr(p) for p, _d in PERIODS])
         top.addWidget(self.period)
-        self.best = QCheckBox(self.tr("一人一問の最高点"))
-        self.best.setToolTip(self.tr("外すと、最新の点"))
+        self.best = QCheckBox(self.tr("1 人 1 問の最高点"))
+        self.best.setToolTip(self.tr("オフにすると、最新の点"))
         self.best.setChecked(True)
         top.addWidget(self.best)
         top.addStretch(1)
@@ -114,7 +114,7 @@ class GradesDialog(QDialog):
         box.addWidget(self.summary)
         lower = QHBoxLayout()
         left = QVBoxLayout()
-        left.addWidget(QLabel(self.tr("<b>取り違えの多い組み合わせ</b>（正しい種別 ＼ 答えた種別、回数）")))
+        left.addWidget(QLabel(self.tr("<b>取り違えの多い組み合わせ</b>（正しい種別 ＼ 解答した種別、回数）")))
         self.matrix = QTableWidget()
         self.matrix.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.matrix.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -193,7 +193,7 @@ class GradesDialog(QDialog):
         self._fill_matrix(kinds, counts)
         lines = advice(tries, table, counts, people)
         self.advice.setText("<br><br>".join(f"・{line}" for line in lines) if lines else
-                            self.tr("目立つ取り違えはまだない（提出が増えると、ここに表示）"))
+                            self.tr("目立つ取り違えなし（提出が増えると、ここに表示）"))
         self.csv_button.setEnabled(bool(table.people))
 
     def _fill_matrix(self, kinds: list, counts) -> None:

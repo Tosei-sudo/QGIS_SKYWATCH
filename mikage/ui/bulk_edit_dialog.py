@@ -136,7 +136,7 @@ class BulkEditDialog(QDialog):
         """The kind's levels under its field: a press puts the kind in the field and ticks the item."""
         edit, tick = self.inputs[key], self.ticks[key]
         levels = KindLevels()
-        levels.setToolTip(self.tr("押すと上の欄に入り、チェックも入る"))
+        levels.setToolTip(self.tr("押すと上の欄に入力し、チェックも入れる"))
 
         def chosen(path: list) -> None:
             tick.setChecked(True)

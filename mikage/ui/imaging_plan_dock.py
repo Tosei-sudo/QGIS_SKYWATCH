@@ -222,8 +222,7 @@ class ImagingPlanDock(
         self.min_sun.setDecimals(1)
         self.min_sun.setValue(10)
         self.min_sun.setSuffix("°")
-        self.min_sun.setToolTip(self.tr("日中のみ撮る衛星が撮像可能、対象の場所の太陽高度の下限。"
-                                        "衛星カタログ・センサーモードに太陽高度の下限がある衛星はその値を使う"))
+        self.min_sun.setToolTip(self.tr("日中のみ撮像する衛星が撮像可能な、対象の場所の太陽高度の下限。衛星カタログ・センサーモードに太陽高度の下限がある衛星はその値を使用"))
         options.addRow(self.tr("太陽高度（以上）"), self.min_sun)
         self.min_incidence = self._angle(self.tr("下限"))
         self.max_incidence = self._angle(self.tr("上限"))
@@ -252,8 +251,7 @@ class ImagingPlanDock(
         azimuth.addWidget(QLabel("〜"))
         azimuth.addWidget(self.max_azimuth)
         label = QLabel(self.tr("視線の方位"))
-        label.setToolTip(self.tr("対象から見た衛星の方位（北から時計回り）。北をまたぐときは 300〜30° のように入れる。"
-                                 "前後の傾きの上限がある衛星は、この方位から見える瞬間まで前後に振る（SAR のスクイント）"))
+        label.setToolTip(self.tr("対象から見た衛星の方位（北から時計回り）。北をまたぐ場合は 300〜30° のように入力。前後の傾きの上限がある衛星は、この方位から見える瞬間まで前後に傾ける（SAR のスクイント）"))
         for box in (self.min_azimuth, self.max_azimuth):
             box.setToolTip(label.toolTip())
         options.addRow(label, azimuth)
@@ -286,7 +284,7 @@ class ImagingPlanDock(
         self.each.toggled.connect(self._target_changed)
         features.addRow(self.each)
         self.name_field = QComboBox()
-        self.name_field.setToolTip(self.tr("一覧・CSV・レイヤーで対象の名前に使う属性。自動は name・名称 などを探し、なければ ID"))
+        self.name_field.setToolTip(self.tr("一覧・CSV・レイヤーで対象の名前に使用する属性。自動は name・名称 などを探し、なければ ID"))
         self.name_field.currentIndexChanged.connect(self._relabel)
         features.addRow(self.tr("名前の属性"), self.name_field)
         self.priority = QComboBox()
@@ -404,7 +402,7 @@ class ImagingPlanDock(
         self.first = QCheckBox(self.tr("衛星・対象ごとに最初の機会のみ"))
         self.first.toggled.connect(self.render)
         self.timeline_box = QCheckBox(self.tr("タイムライン"))
-        self.timeline_box.setToolTip(self.tr("衛星ごとの撮像を時間軸に並べて表示（薄い帯は撮像間隔で次の撮像不可の時間）"))
+        self.timeline_box.setToolTip(self.tr("衛星ごとの撮像を時間軸に並べて表示（薄い帯は、撮像間隔のため次の撮像が不可の時間）"))
         self.timeline_box.toggled.connect(self.draw_timeline)
         for w in (self.view, self.goal, self.share, self.first, self.timeline_box):
             view.addWidget(w)
@@ -458,26 +456,26 @@ class ImagingPlanDock(
         self.csv_button.setToolTip(self.tr("一覧を CSV で保存"))
         self.csv_button.clicked.connect(self.save_csv)
         self.layer_button = emphasize(QPushButton(self.tr("レイヤーとして追加")), LIGHT)
-        self.layer_button.setToolTip(self.tr("撮像範囲をレイヤーとして追加（撮像時刻付き。時系列コントローラーで絞り込める）"))
+        self.layer_button.setToolTip(self.tr("撮像範囲をレイヤーとして追加（撮像時刻付き。時系列コントローラーで絞り込み可能）"))
         self.layer_button.clicked.connect(self.add_layer)
         self.zoom_button = QPushButton(self.tr("範囲へ移動"))
         self.zoom_button.clicked.connect(self.zoom_to_chosen)
         self.move_button = QPushButton(self.tr("撮像範囲を移動"))
         self.move_button.setCheckable(True)
-        self.move_button.setToolTip(self.tr("選んだ回の撮像範囲（青）を地図上でドラッグして移動。衛星が向けられる範囲内で、角度と被覆を再計算"))
+        self.move_button.setToolTip(self.tr("選択した回の撮像範囲（青）を地図上でドラッグして移動。衛星が向けられる範囲内で、角度と被覆を再計算"))
         self.move_button.toggled.connect(self._move_toggled)
         self._later_actions()
         # 「レイヤーとして追加」「範囲へ移動」「臨時依頼を作成 ▾」 on one row, the rest in 「その他 ▾」 and the list's
         # right-click (tsudo 2026-12-01, 同時に出る UI を減らす).
         # SAR シミュレーション of the chosen pass (shown once that dock offers it: offer_sar_sim).
         self.sar_button = QPushButton(self.tr("この撮像で SAR シミュレーション"))
-        self.sar_button.setToolTip(self.tr("選んだ回の入射角と衛星の方位で、目標のまわりの建物と地形の SAR 画像を計算する"))
+        self.sar_button.setToolTip(self.tr("選択した回の入射角と衛星の方位で、目標の周辺の建物と地形の SAR 画像を計算"))
         self.sar_button.clicked.connect(self._sar_sim)
         self._sar_sim_with: Optional[Callable] = None
         # 入手時間の試算 with these targets and conditions (set by features/plan.py; shown with the stations' tables set).
         self.open_delivery_trial: Callable = lambda: None
         self.trial_button = QPushButton(self.tr("入手時間の試算…"))
-        self.trial_button.setToolTip(self.tr("この対象と条件で、撮った画像がどの地上局・処理を通っていつ登録されるかを衛星ごとに試算"))
+        self.trial_button.setToolTip(self.tr("この対象と条件で、撮像した画像がどの地上局・処理を通っていつ登録されるかを衛星ごとに試算"))
         self.trial_button.clicked.connect(lambda: self.open_delivery_trial())
         self.actions_more = MoreMenu(self, [self.csv_button, None, self.move_button, None, self.remind_button, None, self.sar_button,
                                             self.trial_button])
@@ -640,8 +638,8 @@ class ImagingPlanDock(
             if n_modes:
                 text += self.tr("（撮像モード {n} 種）").format(n=n_modes)
             if problems:
-                text += self.tr("（読めなかったもの {n} 件: {list}）").format(n=len(problems), list="、".join(problems[:3]) + (" …" if len(problems) > 3 else ""))
-            self.status.setText(text + self.tr("。対象と期間を選んで「計算」"))
+                text += self.tr("（読み込みに失敗したもの {n} 件: {list}）").format(n=len(problems), list="、".join(problems[:3]) + (" …" if len(problems) > 3 else ""))
+            self.status.setText(text + self.tr("。対象と期間を選択して「計算」"))
             waiting, self._waiting, self._waiting_failed = self._waiting, [], []
             for f in ([then] if then else []) + waiting:
                 f()

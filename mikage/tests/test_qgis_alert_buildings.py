@@ -148,4 +148,4 @@ def test_added_by_hand_from_the_notices(plugin):
     assert dialog.lines_table.item(0, 1).text() == "第1格納庫|解体済み|第1基地|建物の変化"
     # Added again: not twice.
     feed.add_to_alerts()
-    assert dialog.status.text() == "追加する建物の変化なし（すでに一覧にあるものは追加しない）"
+    assert dialog.status.text() == "追加する建物の変化なし（一覧に追加済みのものは対象外）"

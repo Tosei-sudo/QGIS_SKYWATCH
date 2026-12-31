@@ -269,7 +269,7 @@ def test_sent_to_the_table_with_the_roles_and_shown_least_used_first(plugin, mon
     assert by[("", "撮像依頼")].count >= 2 and by[("", "撮像依頼")].users == 1
     assert ("", "雲量マップ") in by and by[("", "雲量マップ")].users == 0
     assert dialog.tree.topLevelItemCount() == len(dialog.lines())
-    assert "使った人 1 人" in dialog.status.text()
+    assert "使用者 1 人" in dialog.status.text()
     # Only the observers: the planner's entries a pure observer does not have are not listed at 0.
     dialog.role.setCurrentIndex(dialog.role.findData("OBSERVER"))
     dialog.load()
@@ -328,7 +328,7 @@ def test_without_a_table_this_pcs_counts_are_kept_and_shown(tmp_path, monkeypatc
         assert wait_for(lambda: dialog._task is None and dialog.summary.lines)
         by = {line.feature: line for line in dialog.summary.lines}
         assert by["撮像計画"].count == 1 and by["撮像依頼"].count == 1 and dialog.summary.people == 1
-        assert "この PC の記録だけ" in dialog.source_label.text()
+        assert "この PC の記録のみ" in dialog.source_label.text()
         # Unloading writes what was counted since.
         p.run_menu_entry("撮像計画")
         folder = keeper.store

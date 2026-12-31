@@ -83,7 +83,7 @@ class ApiReferenceDialog(QDialog):
         rl.addWidget(self.example, 1)
         buttons = QHBoxLayout()
         copy = QPushButton(self.tr("例をコピー"))
-        copy.setToolTip(self.tr("API の取り方の 2 行と例をクリップボードへ"))
+        copy.setToolTip(self.tr("API の取得方法（2 行）と例をクリップボードへ"))
         copy.clicked.connect(lambda: self.copy_example())
         console = QPushButton(self.tr("Python コンソールを開く"))
         console.clicked.connect(lambda: self.open_console())

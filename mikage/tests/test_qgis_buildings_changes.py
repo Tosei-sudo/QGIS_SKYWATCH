@@ -95,7 +95,7 @@ def test_the_notices_tab_lists_the_buildings_demolished_lately_and_opens_one(plu
     assert wait_for(lambda: len(feed.rows) == 1 and feed._task is None), feed.status.text()
     # The town's warehouse, demolished too, is in no active geofence: not told.
     assert [feed.table.item(0, c).text() for c in range(1, 7)] == ["第1格納庫", "第1基地", bl.IN_USE, bl.DEMOLISHED, "画像 B", "佐藤"]
-    assert feed.status.text().startswith("ジオフェンスに当たる建物で建設中・解体済みになったもの 1 件（30 日以内、")
+    assert feed.status.text().startswith("ジオフェンスに該当する建物で建設中・解体済みになったもの 1 件（30 日以内、")
     # Another comes in while another tab is looked at: bold, counted on the tab.
     notices.tabs.setCurrentIndex(0)
     fake.layers[f"{REST}/5"].add({"CHANGE_ID": "C3", "BUILDING_ID": "BLD-2", "FIELD_NAME": "BUILDING_STATE", "OLD_VALUE": bl.IN_USE,
@@ -124,7 +124,7 @@ def test_the_states_it_went_through(plugin):
     rows = [[dock.states.item(r, c).text() for c in range(4)] for r in range(3)]
     assert [r[1] for r in rows] == [bl.BUILDING_UP, bl.IN_USE, "解体済み（現在）"]
     assert rows[0][0] == "（不明）" and rows[2][2:] == ["画像 B", "佐藤"] and rows[2][0] == bl.day_text(now - DAY)
-    assert "状態の移り変わり: 建設中 → 使用中 → 解体済み" in dock.detail.text()
+    assert "状態の推移: 建設中 → 使用中 → 解体済み" in dock.detail.text()
     assert dock.lower_tabs.isTabVisible(dock.states_tab)
 
 

@@ -141,7 +141,7 @@ class EventForm(QDialog):
         area.addWidget(self.area_text, 1)
         for text, tip, slot in [
             (self.tr("地図の表示範囲"), self.tr("現在の地図の表示範囲を範囲に設定"), lambda: self.use_extent()),
-            (self.tr("選択地物"), self.tr("アクティブなレイヤーの選択地物（ポリゴンはそのまま、ほかは外接矩形）を範囲に設定"), self.use_selection),
+            (self.tr("選択地物"), self.tr("アクティブなレイヤーの選択地物（ポリゴンはそのまま、他は外接矩形）を範囲に設定"), self.use_selection),
             (self.tr("消去"), self.tr("範囲なし"), lambda: self.set_rings(None)),
         ]:
             b = QPushButton(text)
@@ -313,7 +313,7 @@ class EventsDock(PluginDock):
         for key, text, tip, slot in [
             ("new", self.tr("新規…"), self.tr("イベントを作成（現在の地図の表示範囲が範囲の初期値）"), self.create),
             ("edit", self.tr("編集…"), self.tr("名前・種別・状態・期間・範囲・メモを変更"), self.edit),
-            ("close", self.tr("終了"), self.tr("終了に変更（終了日時が空なら現在）。終了したイベントは追加先に出ない"), self.toggle_status),
+            ("close", self.tr("終了"), self.tr("終了に変更（終了日時が空なら現在）。終了したイベントは追加先に表示されない"), self.toggle_status),
             ("delete", self.tr("削除"), self.tr("イベントと紐付けを削除（画像・記録・依頼そのものは残る）"), self.delete),
             ("zoom", self.tr("範囲へ移動"), self.tr("イベントの範囲へ地図を移動"), self.zoom),
             ("map", self.tr("地図に表示"), self.tr("範囲・画像の範囲・観測記録の位置をレイヤーとして追加"), self.show_on_map),
@@ -345,7 +345,7 @@ class EventsDock(PluginDock):
         self.org_box = QGroupBox(self.tr("組織"))
         ob = QVBoxLayout(self.org_box)
         ob.setContentsMargins(6, 2, 6, 2)
-        self.org_field = OrgField(ports.organizations, add_tip=self.tr("このイベントを組織に紐付ける（関与など）"))
+        self.org_field = OrgField(ports.organizations, add_tip=self.tr("このイベントを組織に紐付け（関与など）"))
         ob.addWidget(self.org_field)
         self.org_box.hide()
         self.body.addWidget(self.org_box)
@@ -385,8 +385,8 @@ class EventsDock(PluginDock):
             ("open", self.tr("開く"), self.tr("画像はレイヤーとして開く、記録は「観測記録」、依頼は「撮像依頼」、建物は「建物」で表示"),
              lambda: self.open_items(self.current_type())),
             ("catalog", self.tr("カタログで表示"), self.tr("このイベントの画像を画像カタログの一覧に表示"), self.show_in_catalog),
-            ("item_note", self.tr("メモ…"), self.tr("選んだ項目のメモ（このイベントでの扱い）"), self.edit_item_note),
-            ("unlink", self.tr("イベントから除外"), self.tr("選んだ項目をこのイベントから除外（項目そのものは残る）"), self.unlink),
+            ("item_note", self.tr("メモ…"), self.tr("選択した項目のメモ（このイベントでの扱い）"), self.edit_item_note),
+            ("unlink", self.tr("イベントから除外"), self.tr("選択した項目をこのイベントから除外（項目そのものは残る）"), self.unlink),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -395,7 +395,7 @@ class EventsDock(PluginDock):
         for key, text, tip, slot in [
             ("ref_link", self.tr("紐付け…"), "", self.link_here),
             ("ref_show", self.tr("参考情報で表示"), self.tr("このイベントの参考情報を「参考情報」ドックに表示"), self.show_references),
-            ("ref_unlink", self.tr("紐付けを解除"), self.tr("選んだ参考情報とこのイベントの紐付けを解除（参考情報そのものは残る）"), self.unlink_references),
+            ("ref_unlink", self.tr("紐付けを解除"), self.tr("選択した参考情報とこのイベントの紐付けを解除（参考情報そのものは残る）"), self.unlink_references),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -587,7 +587,7 @@ class EventsDock(PluginDock):
                     item = QTableWidgetItem(v)
                     if late:
                         item.setBackground(QBrush(QColor(SENDING_ROW)))
-                        item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま操作を継続可能）"))
+                        item.setToolTip(self.tr("送信中（サーバーの応答待ち。操作はそのまま継続可能）"))
                     if j >= 5:
                         item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
                     self.table.setItem(i, j, item)
@@ -656,11 +656,11 @@ class EventsDock(PluginDock):
         link = self.buttons["ref_link"]
         if on_references:
             link.setEnabled(e is not None and port is not None and port.can_link())
-            link.setToolTip(self.tr("参考情報を選んでこのイベントに紐付ける（新しく登録しても）"))
+            link.setToolTip(self.tr("参考情報を選択してこのイベントに紐付け（新規登録も可能）"))
         else:
             # As 「イベントに追加」 of the other docks: into an event 対応中, there already.
             link.setEnabled(ready and e is not None and e.open and e.id not in self.sending)
-            link.setToolTip(self.tr("ほかの画面で選んだ{what}をこのイベントに追加").format(what=TYPE_LABELS[self.current_type()]) if e is None or e.open
+            link.setToolTip(self.tr("他の画面で選択した{what}をこのイベントに追加").format(what=TYPE_LABELS[self.current_type()]) if e is None or e.open
                             else self.tr("終了したイベントには追加不可（「再開」で対応中に戻すと可能）"))
         self.buttons["ref_show"].setEnabled(e is not None and bool(self.reference_rows.get(e.id)))
         self.buttons["ref_unlink"].setEnabled(e is not None and bool(self.chosen_references()))
@@ -781,7 +781,7 @@ class EventsDock(PluginDock):
         if e is None:
             return
         n = len(self.links_of(e))
-        if confirm and not ask_no(self, TITLE, self.tr("「{name}」を削除（復元不可）\n紐付け {n} 件も消え、画像・記録・依頼そのものは残る")
+        if confirm and not ask_no(self, TITLE, self.tr("「{name}」を削除（復元不可）\n紐付け {n} 件も削除。画像・記録・依頼そのものは残る")
                                   .format(name=e.name, n=n), yes=self.tr("削除")):
             return
         s = self.settings
@@ -841,11 +841,11 @@ class EventsDock(PluginDock):
         catalog, records, requests, buildings = (port() if port else None for port in
                                                  (self.catalog, self.observation_port, self.requests, self.buildings))
         choices = {
-            "image": [(catalog, "event_items", self.tr("画像カタログで選んだ画像"), self.tr("画像カタログの一覧で選択")),
+            "image": [(catalog, "event_items", self.tr("画像カタログで選択した画像"), self.tr("画像カタログの一覧で選択")),
                       (records, "image_event_items", self.tr("観測記録の画像"), self.tr("「観測記録」で画像を選択"))],
-            "observation": [(records, "event_items", self.tr("観測記録で選んだ記録"), self.tr("「観測記録」の一覧で選択"))],
-            "request": [(requests, "event_items", self.tr("撮像依頼で選んだ依頼"), self.tr("「撮像依頼」の一覧で選択"))],
-            "building": [(buildings, "event_items", self.tr("建物で選んだ建物"), self.tr("「建物」の一覧で選択"))],
+            "observation": [(records, "event_items", self.tr("観測記録で選択した記録"), self.tr("「観測記録」の一覧で選択"))],
+            "request": [(requests, "event_items", self.tr("撮像依頼で選択した依頼"), self.tr("「撮像依頼」の一覧で選択"))],
+            "building": [(buildings, "event_items", self.tr("建物で選択した建物"), self.tr("「建物」の一覧で選択"))],
         }
         return [LinkChoice(what, getattr(dock, items), how) for dock, items, what, how in choices.get(type_, []) if dock is not None]
 
@@ -900,7 +900,7 @@ class EventsDock(PluginDock):
         links = self.chosen_links()
         if not links:
             return
-        if confirm and not ask_no(self, TITLE, self.tr("選んだ {n} 件をこのイベントから除外（項目そのものは残る）").format(n=len(links)),
+        if confirm and not ask_no(self, TITLE, self.tr("選択した {n} 件をこのイベントから除外（項目そのものは残る）").format(n=len(links)),
                                   yes=self.tr("除外")):
             return
         s = self.settings
@@ -913,7 +913,7 @@ class EventsDock(PluginDock):
         if not links:
             return
         if note is None:
-            note, ok = QInputDialog.getText(self, TITLE, self.tr("メモ（選んだ {n} 件）").format(n=len(links)), text=links[0].note)
+            note, ok = QInputDialog.getText(self, TITLE, self.tr("メモ（選択した {n} 件）").format(n=len(links)), text=links[0].note)
             if not ok:
                 return
         s = self.settings
@@ -986,7 +986,7 @@ class EventsDock(PluginDock):
         port = self.references() if self.references else None
         if e is None or not rows or port is None:
             return
-        if confirm and not ask_no(self, TITLE, self.tr("選んだ参考情報 {n} 件とこのイベントの紐付けを外す（参考情報そのものは残る）").format(n=len(rows)),
+        if confirm and not ask_no(self, TITLE, self.tr("選択した参考情報 {n} 件とこのイベントの紐付けを解除（参考情報そのものは残る）").format(n=len(rows)),
                                   yes=self.tr("紐付けを解除")):
             return
         port.unlink([link for link, _info in rows], lambda: self.read_references(e))
@@ -1035,7 +1035,7 @@ class EventsDock(PluginDock):
             if layer is None and x.source not in ("", LISTED) and os.path.isfile(x.source):
                 layer = image_layer(x.source, os.path.basename(x.source), image_id=x.item_id)
                 if not layer.isValid():
-                    problems.append(self.tr("開けない画像: {p}").format(p=x.source))
+                    problems.append(self.tr("読み込み不可の画像: {p}").format(p=x.source))
                     continue
                 if x.time is not None and observed_image(layer).time is None:
                     set_manual_time(layer, x.time)
@@ -1205,7 +1205,7 @@ class EventsDock(PluginDock):
         if problems:
             self.iface.messageBar().pushWarning(TITLE, plain_tip(" / ".join(problems)))
         said = [self.tr("画像 {n} 枚を表示").format(n=opened) if opened else "",
-                self.tr("ファイルなしの画像 {n} 件を観測記録へ").format(n=listed) if listed else ""]
+                self.tr("ファイルなしの画像 {n} 件を観測記録へ追加").format(n=listed) if listed else ""]
         # None opened: why, not 「画像の取得中…」 left (sequence audit 2026-12-16).
         self.say("、".join(x for x in said if x) or (self.tr("画像は表示不可: {p}").format(p=problems[0] + ("…" if len(problems) > 1 else ""))
                                                    if problems else self.tr("表示する画像なし")))

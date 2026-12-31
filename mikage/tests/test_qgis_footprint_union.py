@@ -58,7 +58,7 @@ def test_a_joined_images_overlapping_scenes_are_one_polygon():
 
 
 def test_footprints_overlap_only_when_they_share_area():
-    """結合ルール 「範囲が重なるシーンだけつなぐ」 (tsudo 2026-12-09): the polygons, not their boxes; touching is not overlapping."""
+    """結合ルール 「範囲が重なるシーンのみ結合」 (tsudo 2026-12-09): the polygons, not their boxes; touching is not overlapping."""
     from mikage.qgis_io.catalog_io import footprints_overlap
 
     # Two diagonal strips whose boxes overlap but whose polygons do not.

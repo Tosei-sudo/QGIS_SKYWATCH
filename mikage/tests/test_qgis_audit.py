@@ -61,7 +61,7 @@ def test_the_plugin_records_its_start_the_settings_and_its_end_and_sends_them(pl
     # 「監査ログ…」: what is recorded where; 「今すぐ送信」 sends without waiting for the interval.
     dialog = p.open_audit_log()
     text = dialog.summary.text()
-    assert str(tmp_path / "here") in text and "最後の送信: まだ" in text
+    assert str(tmp_path / "here") in text and "最後の送信: なし" in text
     dialog.send()
     share = tmp_path / "share" / log.computer()
     assert wait_for(lambda: share.is_dir() and len(records(share)) >= 2)

@@ -684,7 +684,7 @@ def test_notices_tab_makes_a_mail_of_the_rows(plugin, monkeypatch):
     body = parse_qs(urlsplit(opened[-1]).query)["body"][0]
     assert len(opened[-1]) <= 700 and body == "船A|停泊\r\n船B|航行\r\n（ほか 1 件省略。全文はクリップボードから貼り付け）\r\n以上"
     assert QApplication.clipboard().text() == f"船A|停泊\r\n船B|航行\r\n{long_text}\r\n以上"
-    assert "3 件のうち 2 件だけ" in iface.bar.currentItem().text()
+    assert "3 件のうち 2 件のみ" in iface.bar.currentItem().text()
     # The mail program not opened: the text on the clipboard, a warning.
     s.mail.max_length = 2000
     monkeypatch.setattr(alert_feed.QDesktopServices, "openUrl", lambda url: False)

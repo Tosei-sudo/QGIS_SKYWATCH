@@ -184,7 +184,7 @@ class ExerciseList(QDialog):
     def state_of(self, e: Exercise) -> str:
         tries = tries_of(self.results, e.key)
         if e.exam:
-            return self.tr("済（1 回だけ）") if tries else self.tr("未（1 回だけ）")
+            return self.tr("済（1 回のみ）") if tries else self.tr("未（1 回のみ）")
         return self.tr("済（{n} 回）").format(n=len(tries)) if tries else self.tr("未")
 
     def _fill(self) -> None:
@@ -225,8 +225,8 @@ class ExerciseList(QDialog):
         image = e.image_id or os.path.basename(e.image_source)
         before = f"（前の画像: {e.before_image_id or os.path.basename(e.before_image_source)}）" if e.type == CHANGE else ""
         limit = f"制限時間 {e.time_limit:g} 分・" if e.time_limit else ""
-        note = ("<br><span style='color:#b91c1c'>この試験は受験済み（1 回だけ）</span>" if taken else
-                "<br><span style='color:#c2410c'>試験: ヒントなし・1 回だけ・時間が来たら自動で提出</span>" if e.exam else "")
+        note = ("<br><span style='color:#b91c1c'>この試験は受験済み（1 回のみ）</span>" if taken else
+                "<br><span style='color:#c2410c'>試験: ヒントなし・1 回のみ・時間になると自動で提出</span>" if e.exam else "")
         self.detail.setText(
             f"<b>{e.order or ''}{'. ' if e.order else ''}{e.title}</b>（{e.type}・{e.difficulty or '—'}）<br>"
             f"指示: {e.instruction}<br>"
@@ -292,7 +292,7 @@ class ExerciseBar(QWidget):
         box.addWidget(self.state)
         row = QHBoxLayout()
         self.hint = QPushButton(self.tr("ヒント"))
-        self.hint.setToolTip(self.tr("あと何件あるかを表示（練習だけ）"))
+        self.hint.setToolTip(self.tr("残りの件数を表示（練習のみ）"))
         self.hint.setVisible(not exercise.exam)
         self.hint.clicked.connect(self.hint_pressed)
         self.area = QPushButton(self.tr("範囲へ移動"))
@@ -434,8 +434,8 @@ class ReviewWindow(QWidget):
             grid.addWidget(QLabel(f"−{outcome.penalty:g}（{len(outcome.extras)} 件）"), r, 2)
         grid.setColumnStretch(1, 1)
         box.addLayout(grid)
-        self.table = _table(["#", self.tr("結果"), self.tr("正しい答え"), self.tr("自分の答え"),
-                             self.tr("測った値" if e.type == MEASURE else "活動"), self.tr("点")])
+        self.table = _table(["#", self.tr("結果"), self.tr("正解"), self.tr("自分の解答"),
+                             self.tr("計測値" if e.type == MEASURE else "活動"), self.tr("点")])
         header = self.table.horizontalHeader()
         for c in range(self.table.columnCount()):
             header.setSectionResizeMode(c, QHeaderView.ResizeMode.Stretch if c in (2, 3) else QHeaderView.ResizeMode.ResizeToContents)
@@ -564,7 +564,7 @@ class ReviewWindow(QWidget):
             self.picture.setPixmap(pixmap if pixmap is not None else QPixmap())
             self.picture.setVisible(pixmap is not None)
         else:
-            self.explanation.setText(self.tr("<b>誤り</b><br>正解のどれにも当たらない記録（範囲の中で、対象の種別のもの）。地図で × の所を見直し") + self._articles(row))
+            self.explanation.setText(self.tr("<b>誤り</b><br>正解のいずれにも該当しない記録（範囲内で、対象の種別のもの）。地図で × の位置を見直し") + self._articles(row))
             self.picture.setVisible(False)
 
     @staticmethod
@@ -594,7 +594,7 @@ class ReviewWindow(QWidget):
 def open_to_tell(knowledge: Any, kinds: Sequence[str], article: str, beside: QWidget) -> None:
     """The articles for the right class and the one answered in ナレッジ's window, `article` shown."""
     leaves = "・".join(k.split(" > ")[-1] for k in kinds)
-    knowledge.open_class(f"見分け方: {leaves}", kinds, both="正解と答えを比較", article=article, beside=beside)
+    knowledge.open_class(f"見分け方: {leaves}", kinds, both="正解と解答を比較", article=article, beside=beside)
 
 
 class MyResults(QDialog):
@@ -612,7 +612,7 @@ class MyResults(QDialog):
         box = QVBoxLayout(self)
         tries = sorted(results, key=lambda r: r.get("finished") or "", reverse=True)
         self.table = _table([self.tr("日時"), self.tr("問題"), self.tr("形式"), self.tr("点"), self.tr("合否"), self.tr("時間"),
-                             self.tr("見つけた・見落とし・誤り")])
+                             self.tr("発見・見落とし・誤り")])
         header = self.table.horizontalHeader()
         for c in range(self.table.columnCount()):
             header.setSectionResizeMode(c, QHeaderView.ResizeMode.Stretch if c == 1 else QHeaderView.ResizeMode.ResizeToContents)
@@ -630,10 +630,10 @@ class MyResults(QDialog):
                 for c, cell in enumerate(cells):
                     self.table.setItem(r, c, cell)
         elsewhere = any(t.get("fromTable") for t in tries)
-        box.addWidget(QLabel(self.tr("解いた問題（新しい順。組織の結果の表から、他の PC で解いたものも）") if elsewhere
-                             else self.tr("この PC で解いた問題（新しい順）")))
+        box.addWidget(QLabel(self.tr("解答した問題（新しい順。組織の結果の表から取得し、他の PC での解答も含む）") if elsewhere
+                             else self.tr("この PC で解答した問題（新しい順）")))
         box.addWidget(self.table, 1)
-        box.addWidget(QLabel(self.tr("<b>取り違えやすい組み合わせ</b>（正しい種別 → 答えた種別、回数）")))
+        box.addWidget(QLabel(self.tr("<b>取り違えやすい組み合わせ</b>（正しい種別 → 解答した種別、回数）")))
         self.mistaken = mistaken(results)
         self.pairs = QLabel()
         self._render_pairs()
@@ -660,7 +660,7 @@ class MyResults(QDialog):
             found = to_tell(self.knowledge, [true, said])
             link = f'　<a href="{n}:{found[0]["id"]}">{html.escape(found[0]["title"])}</a>' if found else ""
             lines.append(f"{html.escape(true)} → {html.escape(said)}　{times} 回{link}")
-        self.pairs.setText("<br>".join(lines) if lines else self.tr("まだなし"))
+        self.pairs.setText("<br>".join(lines) if lines else self.tr("なし"))
 
     def _article_pressed(self, link: str) -> None:
         n, _colon, article = link.partition(":")

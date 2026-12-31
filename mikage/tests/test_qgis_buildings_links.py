@@ -159,7 +159,7 @@ def test_the_chosen_building_linked_from_the_event_and_from_the_info(plugin):
     events.tabs.setCurrentIndex(3)
     events.buttons["ref_link"].click()
     [line] = events._menu.actions()
-    assert line.text() == "建物で選んだ建物: 倉庫（サンプル）"
+    assert line.text() == "建物で選択した建物: 倉庫（サンプル）"
     line.trigger()
     events._menu.close()
     assert wait_for(lambda: events.item_tables["building"].rowCount() == 1 and events.task is None)
@@ -177,7 +177,7 @@ def test_the_chosen_building_linked_from_the_event_and_from_the_info(plugin):
     form.link_button.click()
     assert wait_for(lambda: references._link_menu is not None)
     line = references._link_menu.actions()[-1]
-    assert line.text().startswith("建物で選んだ建物: ")
+    assert line.text().startswith("建物で選択した建物: ")
     line.trigger()
     references._link_menu.close()
     assert wait_for(lambda: any(form.links.item(i).text().startswith("建物: ") for i in range(form.links.count())))

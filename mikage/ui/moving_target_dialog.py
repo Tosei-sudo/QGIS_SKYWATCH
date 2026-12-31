@@ -257,7 +257,7 @@ class MovingTargetDialog(QDialog):
             project.addMapLayer(out, False)
             group.addLayer(out)
             made.append(out)
-        self.note.setText(self.tr("存在予測 {n} 個の円と予測航跡をレイヤーに追加（時刻つき。時系列コントローラーで時刻を合わせると、その時刻の存在予測だけを表示）").format(n=f"{len(circles.features):,}"))
+        self.note.setText(self.tr("存在予測 {n} 個の円と予測航跡をレイヤーに追加（時刻付き。時系列コントローラーで時刻を合わせると、その時刻の存在予測のみを表示）").format(n=f"{len(circles.features):,}"))
         return tuple(made)
 
     def plan(self) -> None:

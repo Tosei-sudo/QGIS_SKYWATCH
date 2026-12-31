@@ -927,7 +927,7 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 
 ## 外部の 3D モデルを 3D の表に入れる（ArcGIS Pro）
 
-ドック「建物」の立体タブと「3D マップで見る」は、`TBL_BUILDING_3D` の行をそのまま描く（2026-12-06 tsudo のカード「SDE の 3D の表だけ」: プラグインはファイルを直接読まない）。PLATEAU の CityGML は [PLATEAU の建物を取り込む](#plateau-の建物を取り込む建物台帳見通し)。それ以外のモデル（OBJ・COLLADA・glTF・IFC など）は ArcGIS Pro で次のように入れる。
+ドック「建物」の立体タブと「3D マップで表示」は、`TBL_BUILDING_3D` の行をそのまま描く（2026-12-06 tsudo のカード「SDE の 3D の表だけ」: プラグインはファイルを直接読まない）。PLATEAU の CityGML は [PLATEAU の建物を取り込む](#plateau-の建物を取り込む建物台帳見通し)。それ以外のモデル（OBJ・COLLADA・glTF・IFC など）は ArcGIS Pro で次のように入れる。
 
 1. **台帳に建物があることを確かめる**: モデルを付ける建物の `BUILDING_ID`（ドック「建物」の詳細に出る）を控える。台帳にない建物は先にドックで外形を描いて足す
 2. **モデルをマルチパッチにする**（一時のファイル ジオデータベースに）:

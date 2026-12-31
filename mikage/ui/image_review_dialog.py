@@ -173,7 +173,7 @@ class ImageReviewDialog(QDialog):
         head = plain_label(QLabel(f"{when}  {image.name or image.id}"))
         theme.tint(head, "font-weight: bold;")
         layout.addWidget(head)
-        hint = plain_label(QLabel(self.tr("地名ごとに、判読に使用できるかを評価する（評価した行だけ保存。未選択に戻すとその行を消す）")))
+        hint = plain_label(QLabel(self.tr("地名ごとに、判読に使用できるかを評価（評価した行のみ保存。未選択に戻すとその行を削除）")))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         top = QHBoxLayout()
@@ -290,17 +290,17 @@ class ImageReviewDialog(QDialog):
         if not named:
             notes = [self.tr("地名の表が未設定のため画像全体だけ（管理者に連絡: namedAreas）")]
         elif not self.footprint:
-            notes = [self.tr("画像の範囲が分からないため画像全体だけ")]
+            notes = [self.tr("画像の範囲が不明のため画像全体のみ")]
         if more:
             notes.append(self.tr("多いため一部のみ（検索で絞り込み）"))
         if problem:
             notes.append(self.tr("地名の取得に失敗: {m}").format(m=problem))
         if drafts:
-            notes.append(self.tr("不可範囲から {n} 行に案を入れた（保存するまでは案）").format(n=drafts))
+            notes.append(self.tr("不可範囲から {n} 行に案を入力（保存するまでは案）").format(n=drafts))
         self.status.setText("。".join(notes))
         self.save_button.setEnabled(True)
         self.outside_button.setEnabled(named and bool(self.footprint))
-        self.outside_button.setToolTip(plain_tip(self.tr("評価に出す地域の基準（{r}）に合わない地名も並べる").format(r=rule)) if rule else "")
+        self.outside_button.setToolTip(plain_tip(self.tr("評価に表示する地域の基準（{r}）に合わない地名も表示").format(r=rule)) if rule else "")
         self._filter()
         if self.table.rowCount():
             self.table.selectRow(0)
@@ -368,7 +368,7 @@ class ImageReviewDialog(QDialog):
         seen.setMaxVisibleItems(seen.count())  # all the steps at once, no scrolling
         step = visible_step(visible)
         seen.setCurrentIndex(0 if step is None else VISIBLE_STEPS.index(step) + 1)
-        tip = self.tr("その地名が雲・霞・影などに隠れず見えている割合（10% 刻み）。分からなければ —")
+        tip = self.tr("その地名が雲・霞・影などに隠れず見えている割合（10% 刻み）。不明な場合は —")
         seen.setToolTip(tip)
 
         def clear_visible_draft() -> None:

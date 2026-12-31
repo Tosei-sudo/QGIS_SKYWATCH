@@ -386,7 +386,7 @@ def test_the_dock_says_when_it_rests(tmp_path, docked):
     box.on.setChecked(True)
     dock.apply()
     factor = 0.9 / (2.5 / iface.canvas.mapSettings().mapUnitsPerPixel())
-    assert box.note.text() == f"今の縮尺では休止。あと {factor:.1f} 倍ほど拡大すると働く"
+    assert box.note.text() == f"現在の縮尺では休止。あと {factor:.1f} 倍ほど拡大すると有効"
     shown(iface, layer, scale=8)
     box.show_note()
     assert "休止" not in box.note.text()
@@ -430,8 +430,8 @@ def test_a_group_s_optical_images_only(tmp_path, docked):
     dock.cleaning_box.on.setChecked(True)
     dock.apply()
     assert er.enhance_renderer(optical).settings.clean and er.enhance_renderer(sar).settings.clean is None
-    assert "光学でない 1 枚には適用なし" in dock.cleaning_box.note.text()
-    assert "補正の違う" not in dock.layer_label.text()
+    assert "光学以外の 1 枚は対象外" in dock.cleaning_box.note.text()
+    assert "補正の異なる" not in dock.layer_label.text()
 
 
 def test_without_onnx_runtime_it_stays_off_and_says_how_to_get_it(tmp_path, docked, monkeypatch):

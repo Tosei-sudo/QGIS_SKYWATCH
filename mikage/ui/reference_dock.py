@@ -842,7 +842,7 @@ class ReferenceDock(PluginDock):
                 for j, v in enumerate(values):
                     item = QTableWidgetItem(v)
                     if j == 1:
-                        item.setToolTip(plain_tip("\n".join(([self.tr("送信中（サーバーの返事待ち。そのまま操作を継続可能）")] if late else [])
+                        item.setToolTip(plain_tip("\n".join(([self.tr("送信中（サーバーの応答待ち。操作はそのまま継続可能）")] if late else [])
                                                             + detail_lines(x, self.area_name(x.area_id)))))
                     if late:
                         item.setBackground(QBrush(QColor(SENDING_ROW)))
@@ -1035,10 +1035,10 @@ class ReferenceDock(PluginDock):
         choices = []
         if records is not None:
             how = self.tr("「観測記録」の一覧で選択")
-            choices += [LinkChoice(self.tr("観測記録で選んだ記録"), lambda: records.reference_targets(OBSERVATION), how),
+            choices += [LinkChoice(self.tr("観測記録で選択した記録"), lambda: records.reference_targets(OBSERVATION), how),
                         LinkChoice(self.tr("観測記録で選択した対象物"), lambda: records.reference_targets(THING), how)]
         if buildings is not None:
-            choices.append(LinkChoice(self.tr("建物で選んだ建物"), lambda: [LinkTarget(BUILDING, x.item_id, x.label) for x in buildings.event_items()],
+            choices.append(LinkChoice(self.tr("建物で選択した建物"), lambda: [LinkTarget(BUILDING, x.item_id, x.label) for x in buildings.event_items()],
                                       self.tr("「建物」の一覧で選択")))
 
         def show(listed: list) -> None:

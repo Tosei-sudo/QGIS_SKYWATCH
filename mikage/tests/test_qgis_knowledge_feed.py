@@ -159,7 +159,7 @@ def test_the_one_who_wrote_it_is_told_what_became_of_it(start, config, monkeypat
     looked(feed, 2)
     assert {tuple(feed.table.item(r, c).text() for c in (1, 2, 3, 4)) for r in range(2)} == {
         ("差し戻し", "引き継ぎ", "sato", "例が要る"), ("承認されて公開", "級を足すときの ＜決まり＞", "sato", "")}
-    assert message(p).text() == "知らせ 2 件" and feed.unread == 2
+    assert message(p).text() == "通知 2 件" and feed.unread == 2
     # Looked at, they are not new at the next start either.
     feed.seen()
     feed.reset()

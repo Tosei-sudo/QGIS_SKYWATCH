@@ -106,7 +106,7 @@ def test_written_then_open_folder(monkeypatch):
         assert port.told == 1
         assert web.command("open_folder", {"path": "C:/出力/SYS-A"}) == {"message": "フォルダを表示"}
         assert shown == ["C:/出力/SYS-A"]
-        with pytest.raises(InputError, match="フォルダを開けない"):
+        with pytest.raises(InputError, match="フォルダの表示に失敗"):
             web.command("open_folder", {"path": ""})
         assert "plan_files" in REREAD and "open_folder" in COMMANDS
     finally:

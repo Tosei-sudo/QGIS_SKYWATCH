@@ -360,10 +360,10 @@ def test_a_read_that_read_nothing_does_not_draw_the_dock_again(bare, monkeypatch
     render = dock.render
     monkeypatch.setattr(dock, "render", lambda *a, **k: (renders.append(1), render(*a, **k)))
     # Read already: book.read_around says nothing (None), and the dock stays as it is.
-    dock.fetch("まわりの記録の取得", lambda b: b.read_around(image_id), got.append, changed=lambda said: said is not None)
+    dock.fetch("周辺の記録の取得", lambda b: b.read_around(image_id), got.append, changed=lambda said: said is not None)
     assert wait_for(lambda: got and not dock._running and not dock._queue)
     assert got == [None] and renders == []
     # Without `changed` (as every other read): drawn again, as before.
-    dock.fetch("まわりの記録の取得", lambda b: b.read_around(image_id), got.append)
+    dock.fetch("周辺の記録の取得", lambda b: b.read_around(image_id), got.append)
     assert wait_for(lambda: len(got) == 2 and not dock._running and not dock._queue)
     assert renders == [1]

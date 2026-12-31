@@ -197,7 +197,7 @@ def test_open_in_mikage_closes_the_previous_and_shows_the_map(plugin):
     images = search(p)
     feed.details(images["A"]["key"])
     done = feed.command("open", {"key": images["A"]["key"], "files": [0], "closePrevious": True})
-    assert done["opened"] == 1 and "開いた" in done["message"]
+    assert done["opened"] == 1 and "MIKAGE で表示" in done["message"]
     rasters = [layer for layer in QgsProject.instance().mapLayers().values() if isinstance(layer, QgsRasterLayer)]
     assert [layer.name() for layer in rasters] == ["A"]
     # The next one (its files not asked for: opened as the catalog dock does) closes A.
@@ -237,7 +237,7 @@ def test_open_in_mikage_turns_the_map_as_the_catalog_dock_says(turning):
     # A's 方位角 100° (the satellite to the east): the look, 280°, up in the UTM zone of its middle.
     assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654"
     assert abs(screen_way(canvas, 139.7, 35.6, 280)) < 0.2
-    assert done["message"] == "MIKAGE で開いた（1 枚）。地図: WGS 84 / UTM zone 54N、撮像方向が上（回転 79°、カタログの方位角から）"
+    assert done["message"] == "MIKAGE で表示（1 枚）。地図: WGS 84 / UTM zone 54N、撮像方向が上（回転 79°、カタログの方位角から）"
     _whole_in_view(canvas, (139.6, 35.5, 139.8, 35.7))
     # The next one closes A: turned for it, never north up in between.
     rotations = []
@@ -255,7 +255,7 @@ def test_open_in_mikage_turns_the_map_as_the_catalog_dock_says(turning):
     dock.match_crs.setChecked(False)
     dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("north"))
     done = feed.command("open", {"key": images["A"]["key"], "closePrevious": True})
-    assert done["message"] == "MIKAGE で開いた（1 枚）" and canvas.rotation() == 0
+    assert done["message"] == "MIKAGE で表示（1 枚）" and canvas.rotation() == 0
     assert canvas.mapSettings().destinationCrs().authid() == "EPSG:4326"
 
 

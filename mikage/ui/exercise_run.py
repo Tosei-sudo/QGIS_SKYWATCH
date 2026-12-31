@@ -44,7 +44,7 @@ LABEL = "判読の練習"
 #: The clicks a record takes in 測る (rear, front, a side: length, heading and width).
 MEASURE_POINTS = 3
 #: Said for the AI results (観測記録) while an exercise is solved (its results would tell the answers).
-AI_WITHHELD = "判読の練習の間は、AI の結果を表示しない（答えが分かってしまうため）"
+AI_WITHHELD = "判読の練習中は AI の結果を非表示（解答が分かってしまうため）"
 #: The map's margin round the area (a share of its size).
 MARGIN = 0.08
 
@@ -70,10 +70,10 @@ class FixedClasses:
         return list(self.fields) if self.fields is not None else None
 
     def save(self, taxa) -> None:
-        raise ValueError("判読の練習の間は分類は変更不可")
+        raise ValueError("判読の練習中は分類を変更不可")
 
     def save_fields(self, fields) -> None:
-        raise ValueError("判読の練習の間は分類は変更不可")
+        raise ValueError("判読の練習中は分類を変更不可")
 
 
 def marks_of(records: list, exercise: Exercise, before_things: set, image_id: Optional[str] = None) -> list[Mark]:
@@ -439,7 +439,7 @@ class ExerciseRun(QObject):
         if obs.form_part.form.isVisible():
             if not forced:
                 if self.bar is not None:
-                    self.bar.say("記録のフォームが開いている。「記録」か「取消」を押してから提出", BAD)
+                    self.bar.say("記録のフォームを表示中。「記録」か「取消」を押してから提出", BAD)
                 return None
             obs.form_part.close_form()
         self.finished_at = datetime.now()
@@ -454,14 +454,14 @@ class ExerciseRun(QObject):
             record["sent"] = False
         note = ""
         if self.trial:
-            note = "試しに解いた結果（残さず、組織の表にも送らない）"
+            note = "試行の結果（保存せず、組織の表にも送信しない）"
         else:
             try:
                 add_result(self.results_path, record)
             except OSError as error:
                 note = f"この PC への結果の保存に失敗: {error_text(error)}"
         if forced:
-            note = ("時間になったので提出" + note).strip()
+            note = ("制限時間になったため提出" + note).strip()
         if obs.active:
             obs.modes_part.record_button.setChecked(False)
         if self.bar is not None:

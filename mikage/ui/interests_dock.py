@@ -11,7 +11,7 @@ click a corner, a double or right click closes it, Esc starts again),
 polygons: one area of their parts). The
 new item waits in the form below the list (its shape drawn on the map) until
 it has a name and is saved. A chosen item is edited in the same form: name,
-colour, note, 「形を描き直す」, and for an area 「部分を足す」 / 「部分を消す」 (an area of
+colour, note, 「形を描き直す」, and for an area 「部分を追加」 / 「部分を削除」 (an area of
 several parts apart, tsudo 2026-12-03: a polygon drawn added, merged with the
 parts it overlaps; a part clicked taken away). 「削除」 deletes the chosen ones (asked first),
 「移動」 (or a double click) shows them on the map. 「地図に表示」 keeps them as
@@ -127,14 +127,14 @@ class InterestsDock(PluginDock):
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot, checkable in [
-            ("point", self.tr("地点を追加"), self.tr("地図をクリックした所に新しい地点（名前を入れて保存）"), self._point_mode, True),
+            ("point", self.tr("地点を追加"), self.tr("地図をクリックした位置に新しい地点（名前を入力して保存）"), self._point_mode, True),
             ("area", self.tr("地域を追加"), self.tr("地図に範囲を描いて新しい地域。クリックで頂点、ダブルクリックか右クリックで確定（ドラッグなら四角）、Esc でやり直し"),
              self._area_mode, True),
-            ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ地物の形から新しく作成（点は地点、面は地域）"), self.from_selection, False),
-            ("delete", self.tr("削除"), self.tr("選んだものを削除"), self.delete, False),
-            ("zoom", self.tr("範囲へ移動"), self.tr("選んだものへ地図を移動（ダブルクリックでも）"), self.zoom, False),
-            ("map", self.tr("地図に表示"), self.tr("「関心地点」「関心地域」のレイヤーとして地図に表示（次に QGIS を開いたときも）"), self._map_toggled, True),
-            ("org", self.tr("共有の地域に登録…"), self.tr("選んだ地域を共有の関心地域として登録（「共有」のタブで名前・カテゴリーなどを入れて保存。自分の地域は残る）"),
+            ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選択した地物の形から新しく作成（点は地点、面は地域）"), self.from_selection, False),
+            ("delete", self.tr("削除"), self.tr("選択したものを削除"), self.delete, False),
+            ("zoom", self.tr("範囲へ移動"), self.tr("選択したものへ地図を移動（ダブルクリックも可）"), self.zoom, False),
+            ("map", self.tr("地図に表示"), self.tr("「関心地点」「関心地域」のレイヤーとして地図に表示（次に QGIS を開いたときも表示）"), self._map_toggled, True),
+            ("org", self.tr("共有の地域に登録…"), self.tr("選択した地域を共有の関心地域として登録（「共有」のタブで名前・カテゴリーなどを入力して保存。自分の地域は残る）"),
              self.to_org, False),
         ]:
             b = QPushButton(text)
@@ -154,7 +154,7 @@ class InterestsDock(PluginDock):
         self.form = QGroupBox()
         form = QFormLayout(self.form)
         self.name = QLineEdit()
-        self.name.setPlaceholderText(self.tr("名前（カードの「写っている地物」に出る）"))
+        self.name.setPlaceholderText(self.tr("名前（カードの「写っている地物」に表示）"))
         self.name.textEdited.connect(lambda _t: self._form_edited())
         self.name.returnPressed.connect(self.save)
         self.color = QgsColorButton()
@@ -170,15 +170,15 @@ class InterestsDock(PluginDock):
         self.shape = plain_label(QLabel())
         self.reshape_button = QPushButton(self.tr("形を描き直す"))
         self.reshape_button.setCheckable(True)
-        self.reshape_button.setToolTip(self.tr("地点はクリックした所へ、地域は描き直した多角形に（保存で決まる）"))
+        self.reshape_button.setToolTip(self.tr("地点はクリックした位置へ、地域は描き直した多角形に変更（保存で確定）"))
         self.reshape_button.toggled.connect(self._reshape_mode)
-        self.add_part_button = QPushButton(self.tr("部分を足す"))
+        self.add_part_button = QPushButton(self.tr("部分を追加"))
         self.add_part_button.setCheckable(True)
-        self.add_part_button.setToolTip(self.tr("離れた所に多角形を描いて、この地域の部分として足す（重なる部分とは 1 つにまとまる。保存で決まる）"))
+        self.add_part_button.setToolTip(self.tr("離れた位置に多角形を描いて、この地域の部分として追加（重なる部分は 1 つに結合。保存で確定）"))
         self.add_part_button.toggled.connect(lambda on: self._use_tool("add" if on and self.draft is not None else None))
-        self.remove_part_button = QPushButton(self.tr("部分を消す"))
+        self.remove_part_button = QPushButton(self.tr("部分を削除"))
         self.remove_part_button.setCheckable(True)
-        self.remove_part_button.setToolTip(self.tr("地図で消す部分をクリック（部分が 2 つ以上のとき。保存で決まる）"))
+        self.remove_part_button.setToolTip(self.tr("地図で削除する部分をクリック（部分が 2 つ以上のとき。保存で確定）"))
         self.remove_part_button.toggled.connect(lambda on: self._use_tool("remove" if on and self.draft is not None else None))
         shape_row.addWidget(self.shape)
         shape_buttons = FlowLayout()
@@ -194,7 +194,7 @@ class InterestsDock(PluginDock):
         self.save_button.setDefault(True)
         self.save_button.clicked.connect(lambda _on=False: self.save())
         self.cancel_button = QPushButton(self.tr("取消"))
-        self.cancel_button.setToolTip(self.tr("新しいものは破棄、選んだものは保存した状態に戻す"))
+        self.cancel_button.setToolTip(self.tr("新しいものは破棄、選択したものは保存した状態に戻す"))
         self.cancel_button.clicked.connect(lambda _on=False: self.cancel())
         actions.addStretch(1)
         actions.addWidget(self.save_button)
@@ -509,11 +509,11 @@ class InterestsDock(PluginDock):
         if d is None or self._saving:
             return
         if not d.name.strip():
-            self.say(self.tr("名前を入れてから保存"))
+            self.say(self.tr("名前を入力してから保存"))
             self.name.setFocus()
             return
         if not d.has_shape:
-            self.say(self.tr("形なし（「形を描き直す」で地図に）"))
+            self.say(self.tr("形なし（「形を描き直す」で地図に描く）"))
             return
         self._saving = True
         self.say(self.tr("保存中…"))
@@ -574,12 +574,12 @@ class InterestsDock(PluginDock):
             return
         if which == "remove":
             map_tools.take(self.canvas, self.point_tool)
-            self._hint(self.tr("消す部分を地図でクリック（Esc かボタンで終了）"))
+            self._hint(self.tr("削除する部分を地図でクリック（Esc かボタンで終了）"))
             return
         kind = self.draft.kind if which == "reshape" and self.draft is not None else (POINT if which == "point" else AREA)
         map_tools.take(self.canvas, self.point_tool if kind == POINT else self.draw_tool)
         self._hint(self.tr("地図をクリック（Esc かボタンで終了）") if kind == POINT
-                 else self.tr("足す部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）") if which == "add"
+                 else self.tr("追加する部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）") if which == "add"
                  else self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）"))
 
     def _hint(self, text: str) -> None:
@@ -625,7 +625,7 @@ class InterestsDock(PluginDock):
             return
         self.table.clearSelection()
         self._fill(new_interest(POINT, self.settings, x=p.x(), y=p.y()))
-        self.say(self.tr("名前を入れて保存"))
+        self.say(self.tr("名前を入力して保存"))
 
     def _drawn(self, corners: list) -> None:
         rings = [[list(p) for p in corners] + [list(corners[0])]]
@@ -638,15 +638,15 @@ class InterestsDock(PluginDock):
             self._update_buttons()
             if which == "add":
                 after = len(polygons_of(self.draft.rings))
-                self.say(self.tr("部分を足した（{n} か所。保存で決まる）").format(n=after) if after > before
-                         else self.tr("重なる部分とまとめた（{n} か所。保存で決まる）").format(n=after))
+                self.say(self.tr("部分を追加（{n} か所。保存で確定）").format(n=after) if after > before
+                         else self.tr("重なる部分と結合（{n} か所。保存で確定）").format(n=after))
             return
         self.table.clearSelection()
         self._fill(new_interest(AREA, self.settings, rings=rings))
-        self.say(self.tr("名前を入れて保存"))
+        self.say(self.tr("名前を入力して保存"))
 
     def _remove_part_at(self, point, p) -> None:
-        """「部分を消す」: the part clicked taken away (not the last one); the button stays on for another."""
+        """「部分を削除」: the part clicked taken away (not the last one); the button stays on for another."""
         d = self.draft
         if d is None or d.kind != AREA or not d.has_shape:
             self._use_tool(None)
@@ -655,11 +655,11 @@ class InterestsDock(PluginDock):
         edge = place_of(self.canvas.mapSettings().destinationCrs(), QgsPointXY(point.x() + self.canvas.mapUnitsPerPixel() * 8, point.y())) or p
         index = part_at(d.rings, p.x(), p.y(), abs(edge.x() - p.x()) + abs(edge.y() - p.y()))
         if index is None:
-            self.say(self.tr("そこには部分なし。消す部分の中をクリック"))
+            self.say(self.tr("その位置に部分なし。削除する部分の中をクリック"))
             return
         if len(polygons_of(d.rings)) < 2:
             self._use_tool(None)
-            self.say(self.tr("最後の部分は削除不可（形を変えるときは「形を描き直す」）"))
+            self.say(self.tr("最後の部分は削除不可（形を変更するときは「形を描き直す」）"))
             return
         self.draft = replace(d, rings=without_part(d.rings, index))
         self._show_shape()
@@ -667,7 +667,7 @@ class InterestsDock(PluginDock):
         if left < 2:
             self._use_tool(None)
         self._update_buttons()
-        self.say(self.tr("部分を消した（残り {n} か所。保存で決まる）").format(n=left))
+        self.say(self.tr("部分を削除（残り {n} か所。保存で確定）").format(n=left))
 
     def from_selection(self) -> None:
         """
@@ -676,13 +676,13 @@ class InterestsDock(PluginDock):
         """
         layer = self.iface.activeLayer()
         if not isinstance(layer, QgsVectorLayer) or not layer.selectedFeatureCount():
-            self.say(self.tr("作業中のレイヤーで地物を選んでから"))
+            self.say(self.tr("先に作業中のレイヤーで地物を選択"))
             return
         transform = to_wgs84(layer.crs())
         taken = [(f, shape_of(f.geometry(), transform)) for f in layer.getSelectedFeatures()]
         taken = [(f, shape) for f, shape in taken if shape is not None]
         if not taken:
-            self.say(self.tr("選んだ地物に形なし"))
+            self.say(self.tr("選択した地物に形なし"))
             return
         kinds = self.settings.kinds
         areas = [(f, shape) for f, shape in taken if shape.polygons]
@@ -696,7 +696,7 @@ class InterestsDock(PluginDock):
             vertex = points[0][1].vertices[0]
             item = new_interest(POINT, self.settings, x=vertex[0], y=vertex[1])
         else:
-            self.say(self.tr("点（地点）か面（地域）の地物を選ぶ（線は使用不可）"))
+            self.say(self.tr("点（地点）か面（地域）の地物を選択（線は使用不可）"))
             return
         names = [str(f[n]) for f, _s in used for n in ("name", "NAME", "名前", "名称") if n in f.fields().names() and f[n]]
         item.name = names[0] if names else ""
@@ -708,7 +708,7 @@ class InterestsDock(PluginDock):
             more = self.tr("（選択 {n} 件のうち {m} 件）").format(n=len(taken), m=len(used))
         else:
             more = ""
-        self.say(self.tr("名前を確かめて保存") + more)
+        self.say(self.tr("名前を確認して保存") + more)
 
     # ---- deleting, moving, the map ---------------------------------------------------------------
 

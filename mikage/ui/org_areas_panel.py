@@ -8,7 +8,7 @@ its 上位の地域 when that is shown too, 2026-12-03), by 上位の地域 (PAR
 番号・メモ), by 用途 (関心地域 by default: the place names are thousands) and by
 国. A chosen row is edited in the form below: every attribute the layer has
 (an attribute the layer lacks has no field), and its shape: 「地図で描き直す」
-(a polygon drawn), 「部分を足す」 / 「部分を消す」 (an area of several parts apart, tsudo
+(a polygon drawn), 「部分を追加」 / 「部分を削除」 (an area of several parts apart, tsudo
 2026-12-03: a polygon drawn added, merged with the parts it overlaps; a part clicked taken away),
 「選択した地物から」 (the features selected in the current layer, several as one area's parts) or 「頂点を編集」 (QGIS's vertex tool on a copy of the shape, taken
 back when the button is let go or the area saved; also when the copy's layer
@@ -259,7 +259,7 @@ class OrgAreasPanel(QWidget):
         layout.addLayout(status_row)
 
         self.draw_tool = DrawTool(self.canvas, self._drawn)
-        # 「部分を消す」: a click on the part.
+        # 「部分を削除」: a click on the part.
         self.pick_tool = QgsMapToolEmitPoint(self.canvas)
         self.pick_tool.canvasClicked.connect(self._part_clicked)
         self.band = QgsRubberBand(self.canvas, QgsWkbTypes.GeometryType.PolygonGeometry)
@@ -365,13 +365,13 @@ class OrgAreasPanel(QWidget):
         self.redraw_button.setCheckable(True)
         self.redraw_button.setToolTip(self.tr("地図に多角形を描き直す（保存で確定）"))
         self.redraw_button.toggled.connect(lambda on: self._use_tool("redraw" if on else None))
-        self.add_part_button = QPushButton(self.tr("部分を足す"))
+        self.add_part_button = QPushButton(self.tr("部分を追加"))
         self.add_part_button.setCheckable(True)
-        self.add_part_button.setToolTip(self.tr("離れた所に多角形を描いて、この地域の部分として足す（重なる部分とは 1 つにまとまる。保存で決まる）"))
+        self.add_part_button.setToolTip(self.tr("離れた位置に多角形を描いて、この地域の部分として追加（重なる部分は 1 つに結合。保存で確定）"))
         self.add_part_button.toggled.connect(lambda on: self._use_tool("add" if on else None))
-        self.remove_part_button = QPushButton(self.tr("部分を消す"))
+        self.remove_part_button = QPushButton(self.tr("部分を削除"))
         self.remove_part_button.setCheckable(True)
-        self.remove_part_button.setToolTip(self.tr("地図で消す部分をクリック（部分が 2 つ以上のとき。保存で決まる）"))
+        self.remove_part_button.setToolTip(self.tr("地図で削除する部分をクリック（部分が 2 つ以上のとき。保存で確定）"))
         self.remove_part_button.toggled.connect(lambda on: self._use_tool("remove" if on else None))
         self.reselect_button = QPushButton(self.tr("選択した地物から"))
         self.reselect_button.setToolTip(self.tr("作業中のレイヤーで選択した面の地物の形に変更（複数選択するとすべてを部分に設定。保存で確定）"))
@@ -412,7 +412,7 @@ class OrgAreasPanel(QWidget):
         self.save_button.setDefault(True)
         self.save_button.clicked.connect(lambda _on=False: self.save())
         self.cancel_button = QPushButton(self.tr("取消"))
-        self.cancel_button.setToolTip(self.tr("新しいものは破棄、選んだものは保存した状態に戻す"))
+        self.cancel_button.setToolTip(self.tr("新しいものは破棄、選択したものは保存した状態に戻す"))
         self.cancel_button.clicked.connect(lambda _on=False: self.cancel())
         actions.addWidget(self.problem, 1)
         actions.addWidget(self.save_button)
@@ -1121,7 +1121,7 @@ class OrgAreasPanel(QWidget):
         shape went back made to follow again, their records' rules run again.
         """
         self._forget_bulk()
-        text = self.tr("今回の取り込みを取り消した")
+        text = self.tr("今回の取り込みを取り消し")
         self.saved_text = text
         self.render()
         self._follow(result.moved, text)
@@ -1544,10 +1544,10 @@ class OrgAreasPanel(QWidget):
         self._end_vertex_edit(keep=True)
         if which == "remove":
             map_tools.take(self.canvas, self.pick_tool)
-            self._hint(self.tr("消す部分を地図でクリック（Esc かボタンで終了）"))
+            self._hint(self.tr("削除する部分を地図でクリック（Esc かボタンで終了）"))
             return
         map_tools.take(self.canvas, self.draw_tool)
-        self._hint(self.tr("足す部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）") if which == "add"
+        self._hint(self.tr("追加する部分を地図に描く。頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）") if which == "add"
                  else self.tr("地図で頂点をクリック、ダブルクリックか右クリックで確定。ドラッグなら四角（Esc でやり直し）"))
 
     def _hint(self, text: str) -> None:
@@ -1586,11 +1586,11 @@ class OrgAreasPanel(QWidget):
             self._update_buttons()
             if which == "add":
                 after = len(polygons_of(shape))
-                self.say(self.tr("部分を足した（{n} か所。保存で決まる）").format(n=after) if after > before
-                         else self.tr("重なる部分とまとめた（{n} か所。保存で決まる）").format(n=after))
+                self.say(self.tr("部分を追加（{n} か所。保存で確定）").format(n=after) if after > before
+                         else self.tr("重なる部分と結合（{n} か所。保存で確定）").format(n=after))
             return
         self.start_new(rings=rings)
-        self.say(self.tr("名前を入れて保存"))
+        self.say(self.tr("名前を入力して保存"))
 
     def _selected_rings(self) -> Optional[list]:
         """The shape of the polygons selected in the current layer (several: one area of their parts, the overlapping ones merged)."""
@@ -1624,7 +1624,7 @@ class OrgAreasPanel(QWidget):
         if rings is None:
             return
         self.start_new(name=self._picked_name, rings=rings)
-        self.say(self.tr("名前を確かめて保存") + self._picked_text(rings))
+        self.say(self.tr("名前を確認して保存") + self._picked_text(rings))
 
     def shape_from_selection(self) -> None:
         if self.draft is None:
@@ -1639,7 +1639,7 @@ class OrgAreasPanel(QWidget):
         self.say(self.tr("形を選択した地物に変更（保存で確定）") + self._picked_text(rings))
 
     def _part_clicked(self, point, _button=None) -> None:
-        """「部分を消す」: the part clicked taken away (not the last one); the button stays on for another."""
+        """「部分を削除」: the part clicked taken away (not the last one); the button stays on for another."""
         d = self.draft
         if d is None or not d.has_shape:
             self._use_tool(None)
@@ -1654,11 +1654,11 @@ class OrgAreasPanel(QWidget):
         reach = abs(edge.x() - p.x()) + abs(edge.y() - p.y())
         index = part_at(d.rings, p.x(), p.y(), reach)
         if index is None:
-            self.say(self.tr("そこには部分なし。消す部分の中をクリック"))
+            self.say(self.tr("その位置に部分なし。削除する部分の中をクリック"))
             return
         if len(polygons_of(d.rings)) < 2:
             self._use_tool(None)
-            self.say(self.tr("最後の部分は削除不可（形を変えるときは「形を描き直す」）"))
+            self.say(self.tr("最後の部分は削除不可（形を変更するときは「形を描き直す」）"))
             return
         self.draft = replace(self._read_form(), rings=without_part(d.rings, index))
         self.shape_changed = True
@@ -1667,7 +1667,7 @@ class OrgAreasPanel(QWidget):
         if left < 2:
             self._use_tool(None)
         self._update_buttons()
-        self.say(self.tr("部分を消した（残り {n} か所。保存で決まる）").format(n=left))
+        self.say(self.tr("部分を削除（残り {n} か所。保存で確定）").format(n=left))
 
     # ---- 頂点を編集: QGIS's vertex tool on a copy ---------------------------------------------------
 

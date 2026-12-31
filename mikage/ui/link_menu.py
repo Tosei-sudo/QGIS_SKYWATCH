@@ -16,7 +16,7 @@ from .docks import menu_text
 class LinkChoice(NamedTuple):
     """One line of the menu."""
 
-    #: What it links, as 「観測記録で選んだ記録」.
+    #: What it links, as 「観測記録で選択した記録」.
     what: str
     #: Those chosen now (each with its `label`), asked when the menu opens.
     items: Callable[[], Sequence[Any]]

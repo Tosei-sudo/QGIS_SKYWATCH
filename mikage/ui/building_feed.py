@@ -37,7 +37,7 @@ DAY_MS = 86_400_000
 MAX_BACKOFF_MS = 300_000
 #: Polls this many times further apart while the list is not looked at.
 UNWATCHED_FACTOR = 2
-COLUMNS = ("日時", "建物", "ジオフェンス", "前", "後", "確認のもと", "誰")
+COLUMNS = ("日時", "建物", "ジオフェンス", "前", "後", "確認の根拠", "操作者")
 #: The geofences read again after this long (ms).
 FENCES_FOR_MS = 600_000
 
@@ -97,10 +97,10 @@ class BuildingFeed(QWidget):
         self.poll_button.setToolTip(self.tr("建物の変更記録の最新を今すぐ取得"))
         self.poll_button.clicked.connect(lambda: self.poll(force=True))
         self.go_button = QPushButton(self.tr("建物ドックで開く"))
-        self.go_button.setToolTip(self.tr("選んだ行の建物をドック「建物」で開く（ダブルクリックでも）"))
+        self.go_button.setToolTip(self.tr("選択した行の建物をドック「建物」で開く（ダブルクリックも可）"))
         self.go_button.clicked.connect(lambda: self.go(self.table.currentRow()))
         self.alert_button = QPushButton(self.tr("通報に追加"))
-        self.alert_button.setToolTip(self.tr("選んだ行（なければすべて）を「通報」の一覧に追加（通報文の作成）"))
+        self.alert_button.setToolTip(self.tr("選択した行（未選択の場合はすべて）を「通報」の一覧に追加（通報文の作成）"))
         self.alert_button.clicked.connect(lambda _on=False: self.add_to_alerts())
         self.alert_button.hide()
         for b in (self.poll_button, self.go_button, self.alert_button):
@@ -233,7 +233,7 @@ class BuildingFeed(QWidget):
             if why:
                 self.status.setText(self.tr("建物の状態の通知は使用不可: {m}（管理者に連絡）［E703］").format(m=why))
             else:
-                self.status.setText(self.tr("ジオフェンスに当たる建物で{states}になったもの {n} 件（{d:g} 日以内、{t} 確認{every}）").format(
+                self.status.setText(self.tr("ジオフェンスに該当する建物で{states}になったもの {n} 件（{d:g} 日以内、{t} 確認{every}）").format(
                     states="・".join(s.notice.states), n=len(found), d=s.notice.days, t=time_display.now_text("%H:%M:%S"),
                     every=self.tr("、{s:g} 秒ごと").format(s=s.notice.seconds) if s.notice.seconds > 0 else "")
                     + ("" if fences else self.tr("。有効なジオフェンスなし")))

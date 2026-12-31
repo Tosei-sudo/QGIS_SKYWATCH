@@ -131,11 +131,11 @@ class HelpDialog(QDialog):
         self.next_button = self._button(self.tr("▼ 次"), self.tr("次の一致へ（Enter・F3）"), self.find_next)
         top.addWidget(self.previous_button)
         top.addWidget(self.next_button)
-        browser = self._button(self.tr("ブラウザで開く"), self.tr("同じページを PC のブラウザで開く（印刷・拡大に）"),
+        browser = self._button(self.tr("ブラウザで開く"), self.tr("同じページを PC のブラウザで開く（印刷・拡大向け）"),
                                lambda: browser_io.open_url(QUrl.fromLocalFile(self.path)))
         top.addWidget(browser)
         # 「報告…」 while an エラーコード is shown (a status line's click, 「対処法」): 不具合・要望の連絡 (ui/error_help.py).
-        self.report_button = self._button(self.tr("このエラーを報告…"), self.tr("このエラーを「不具合・要望の連絡」で送る"),
+        self.report_button = self._button(self.tr("このエラーを報告…"), self.tr("このエラーを「不具合・要望の連絡」で送信"),
                                           lambda: error_help.report_code(self.code))
         self.report_button.hide()
         top.addWidget(self.report_button)
@@ -447,7 +447,7 @@ class HelpDialog(QDialog):
         if known is not None:
             return f"{self.code} {known.text}"
         if self.code in errors.RETIRED:
-            return self.tr("{c} は使われなくなったコード（{t}）").format(c=self.code, t=errors.RETIRED[self.code])
+            return self.tr("{c} は廃止されたコード（{t}）").format(c=self.code, t=errors.RETIRED[self.code])
         return self.tr("{c} は一覧になし").format(c=self.code)
 
     def _code_row(self) -> Optional[int]:

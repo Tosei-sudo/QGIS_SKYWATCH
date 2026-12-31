@@ -56,7 +56,7 @@ def test_a_long_reason_is_read_whole_in_a_narrow_short_list(holder):
     note = EmptyNote(table)
     holder.show()
     holder.resize(180, 60)
-    note.say("地図を拡大すると建物を表示（幅 5 km まで。現在は 113 km）。名前か ID なら「地図の範囲」を外して検索")
+    note.say("地図を拡大すると建物を表示（幅 5 km まで。現在は 113 km）。名前か ID で検索する場合は「地図の範囲」を外す")
     settle()
     port = table.viewport().geometry()
     assert table.width() <= 220 and port.contains(note.geometry())
@@ -91,7 +91,7 @@ def test_the_words_keep_to_what_is_in_sight_of_a_list_wider_than_its_dock(holder
     holder.layout().addWidget(area)
     holder.resize(300, 300)
     holder.show()
-    note.say("地図を拡大すると建物を表示（幅 5 km まで。現在は 113 km）。名前か ID なら「地図の範囲」を外して検索")
+    note.say("地図を拡大すると建物を表示（幅 5 km まで。現在は 113 km）。名前か ID で検索する場合は「地図の範囲」を外す")
     settle()
 
     def in_sight():

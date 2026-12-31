@@ -171,7 +171,7 @@ class FeedWeb:
 
     def ready(self) -> Optional[str]:
         if self.context.loading:
-            return "MIKAGE が設定ファイルを読んでいるところ（少し待って更新）"
+            return "MIKAGE が設定ファイルを読み込み中（しばらく待って更新）"
         return None
 
     def catalogs(self) -> list:
@@ -339,7 +339,7 @@ class FeedWeb:
             if failure:
                 raise FeedError(f"{label}の取得に失敗: {failure}")
             if time.monotonic() > deadline:
-                raise FeedError(f"{label}を取得中（少し待って更新）")
+                raise FeedError(f"{label}を取得中（しばらく待って更新）")
             if on_main_thread():  # (the tests: the reading finishes in QGIS's events)
                 QApplication.processEvents()
                 time.sleep(0.02)
@@ -459,11 +459,11 @@ class FeedWeb:
         if located is not None:
             used = self._read_ahead([Ask(catalog, record, located, files)])
             return self.main.call(used(lambda: self._together(lambda: self._shown(self.open_files(catalog, record, located, files), close_previous))),
-                                  late={"message": "MIKAGE で開いているところ"})
+                                  late={"message": "MIKAGE で画像を読み込み中"})
         scenes = self._scenes([(catalog, record)])
         used = self._read_ahead([Ask(catalog, r) for _c, _join, rs in self._units([(catalog, record)], scenes) for r in rs])
         return self.main.call(used(lambda: self._together(lambda: self._shown(self.open_images([(catalog, record)], scenes), close_previous))),
-                              late={"message": "MIKAGE で開いているところ（フォルダの選択などは QGIS で）"})
+                              late={"message": "MIKAGE で画像を読み込み中（フォルダの選択などは QGIS の画面で実行）"})
 
     def _read_ahead(self, asks: list) -> Callable[[Callable[[], Any]], Callable[[], Any]]:
         """
@@ -613,7 +613,7 @@ class FeedWeb:
         """
         bring_to_front(self.iface.mainWindow())
         if not layers:
-            return {"message": "開けなかった（理由は MIKAGE のメッセージバー）", "opened": 0}
+            return {"message": "画像の表示に失敗（理由は MIKAGE のメッセージバーに表示）", "opened": 0}
         dock = self.catalog() if self.catalog else None
         note = dock.orient_map(layers) if dock is not None else ""
         ids = [layer.id() for layer in layers]
@@ -624,7 +624,7 @@ class FeedWeb:
             self.last_opened = []
         if dock is not None:
             dock.zoom_to_layers(layers)
-        return {"message": "。".join(x for x in (f"MIKAGE で開いた（{len(layers)} 枚）", note) if x), "opened": len(layers)}
+        return {"message": "。".join(x for x in (f"MIKAGE で表示（{len(layers)} 枚）", note) if x), "opened": len(layers)}
 
     def see_on_map(self, record) -> dict:
         """「MIKAGE の地図に表示」: QGIS in front, the map at the image's footprint (a margin around it), flashed."""

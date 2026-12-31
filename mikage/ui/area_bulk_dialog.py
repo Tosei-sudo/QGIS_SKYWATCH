@@ -35,7 +35,7 @@ class AreaBulkDialog(QDialog):
         fit_text(self)
         self.setWindowTitle(self.tr("共有の関心地域の一括編集"))
         lay = QVBoxLayout(self)
-        head = plain_label(QLabel(self.tr("選んだ {n} 件の地域にまとめて入れる").format(n=count)))
+        head = plain_label(QLabel(self.tr("選択した {n} 件の地域に一括で設定").format(n=count)))
         head.setWordWrap(True)
         lay.addWidget(head)
         note = plain_label(QLabel(self.tr("チェックした項目のみ変更（他の項目は現状のまま）")))
@@ -105,7 +105,7 @@ class AreaBulkDialog(QDialog):
                 w.addItem(f"{a.name}（{a.id}）", a.id)
             w.completer().setFilterMode(Qt.MatchFlag.MatchContains)
             w.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
-            w.setToolTip(self.tr("名前か管理番号を入れて候補から選ぶ。自分自身や自分の下の地域になる地域は変えない"))
+            w.setToolTip(self.tr("名前か管理番号を入力し、候補から選択。上位が自分自身か配下の地域になる場合は変更しない"))
             return w
         if role == "ownerGroup":
             w = QComboBox()
@@ -132,7 +132,7 @@ class AreaBulkDialog(QDialog):
             w = QComboBox()
             w.addItem(self.tr("使用中"), True)
             w.addItem(self.tr("停止"), False)
-            w.setToolTip(self.tr("停止すると関心地域・地名のどちらにも使わない（行は残る）"))
+            w.setToolTip(self.tr("停止すると、関心地域・地名のどちらにも使用しない（行は残る）"))
             return w
         if role == "note":
             holder = QWidget()
@@ -147,7 +147,7 @@ class AreaBulkDialog(QDialog):
             row.addWidget(holder.mode)
             return holder
         w = QLineEdit()
-        w.setPlaceholderText(self.tr("カンマ区切りでいくつでも（今の別名は残す）"))
+        w.setPlaceholderText(self.tr("カンマ区切りで複数入力可（現在の別名は維持）"))
         w.textEdited.connect(lambda _t: self.ticks["alias"].setChecked(True))
         return w
 

@@ -91,7 +91,7 @@ class NorthArrow(QToolButton):
 
     def update_state(self, *_args) -> None:
         turned = abs(self.canvas_.rotation()) > _STILL
-        self.setToolTip(self.tr("北はこの向き（地図の回転 {r}）。クリックで北が上に戻る").format(r=turned_text(self.canvas_.rotation())))
+        self.setToolTip(self.tr("北はこの向き（地図の回転 {r}）。クリックで北を上に戻す").format(r=turned_text(self.canvas_.rotation())))
         self._place()
         self.setVisible(turned)
         self.raise_()
@@ -468,10 +468,10 @@ class MapOrienter(QObject):
             return True, self.tr("北が上")
         centre = centre_of(layer, self.project) if layer is not None else None
         if centre is None:
-            return False, self.tr("回さなかった: 画像の位置が不明")
+            return False, self.tr("回転なし: 画像の位置が不明")
         bearing, source = self._bearing(layer, orientation, found_of, typed_of)
         if bearing is None:
-            return False, self.tr("回さなかった: {why}").format(why=source)
+            return False, self.tr("回転なし: {why}").format(why=source)
         crs = crs_for(layer, centre, False, True, self.canvas.mapSettings().destinationCrs())
         self._turn_to(centre, crs, bearing, orientation)
         self.layer_ids.add(layer.id())
@@ -479,7 +479,7 @@ class MapOrienter(QObject):
         text = self.tr("回転 {r}（{way}、{source}から）").format(
             r=turned_text(self.canvas.rotation()), way=ORIENTATION_LABELS[orientation].split("（")[0], source=source)
         if crs is not None:
-            text += self.tr("。地図を {crs} に").format(crs=crs.description() or crs.authid())
+            text += self.tr("。地図の投影法を {crs} に変更").format(crs=crs.description() or crs.authid())
         return True, text
 
     def fitted(self, layers) -> Optional[object]:

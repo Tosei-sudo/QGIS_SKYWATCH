@@ -127,7 +127,7 @@ def test_an_organisations_exercise_is_offered_solved_and_its_try_sent(org, monke
     assert titles == ["組織の船を見つける", "組織の確認試験（船の判読・入門）"], titles
     assert d.course.count() == 3 and d.course.itemText(0) == "組織の入門" and len(d.exercises) == 8
     assert d.source.text() == "組織の問題 2 問・見本の問題（横須賀）6 問"
-    assert d.table.item(1, 7).text() == "済（1 回だけ）"
+    assert d.table.item(1, 7).text() == "済（1 回のみ）"
     asked = [form for url, form in fake.asked if url.startswith(ORG)]
     assert asked and not any("token" in form for form in asked)
     # (only this person's tries read from the results table)

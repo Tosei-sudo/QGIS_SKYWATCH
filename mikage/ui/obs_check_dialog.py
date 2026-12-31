@@ -2,7 +2,7 @@
 担当の点検と、閉じていない担当 (tsudo 2026-12-05, 観測記録の品質保証):
 
 - CheckDialog: what 「点検して完了」 found on one's work on an image (shown only when
-  something was found or left unchecked, or for 「点検だけ」)
+  something was found or left unchecked, or for 「点検のみ」)
   (core/obs/self_check.py), each finding shown on the map when chosen. No
   finding: 「完了」 (Enter); some: 「このまま完了」 with why (kept with the
   完了), or 「取消」 to put them right first (Esc, and Enter: a key pressed by
@@ -61,7 +61,7 @@ class CheckDialog(QDialog):
 
     def __init__(self, result, parent: Optional[QWidget] = None, show: Optional[Callable] = None, look_only: bool = False):
         super().__init__(parent)
-        #: 「点検だけ」 (the 分担 row's right-click): Enter closes it (完了 is still there, not the default).
+        #: 「点検のみ」 (the 分担 row's right-click): Enter closes it (完了 is still there, not the default).
         self.look_only = look_only
         fit_text(self)
         self.result = result
@@ -234,7 +234,7 @@ class OpenWorkDialog(QDialog):
         self.check_button.setToolTip(self.tr("自分の記録を点検して完了（注意がなければそのまま完了。注意があれば画面で表示）"))
         self.hand_button = QPushButton(self.tr("他の人に渡す…"))
         self.hand_button.setToolTip(self.tr("担当者を変更（記録はそのまま。続きは新しい担当者が点検して完了）"))
-        self.release_button = QPushButton(self.tr("手放す"))
+        self.release_button = QPushButton(self.tr("担当を解除"))
         self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像のみ）"))
         self.open_button = QPushButton(self.tr("開く") if why in (GATE, LEAVE) else self.tr("開いて続ける"))
         self.open_button.setToolTip(self.tr("その画像を表示（担当はそのまま）"))

@@ -157,17 +157,17 @@ class AlertDialog(QDialog):
         period.addWidget(self.end_edit, 1)
         form.addRow(self.tr("期間"), period)
         self.again_check = QCheckBox(self.tr("通報済みを含む"))
-        self.again_check.setToolTip(self.tr("通報の表にすでにある記録も抽出（再通報）"))
+        self.again_check.setToolTip(self.tr("通報の表に登録済みの記録も抽出（再通報）"))
         form.addRow(self.again_check)
         # 建物台帳's state changes too (tsudo 2026-11-30): shown with a ledger's changes table and 通報's geofences.
         self.buildings_check = QCheckBox(self.tr("建物の状態の変化も抽出"))
         self.buildings_check.setChecked(True)
-        self.buildings_check.setToolTip(self.tr("ジオフェンスに当たる建物で、期間内に建設中・解体済みなどになったもの（変更を記録した日時で）も行にする"))
+        self.buildings_check.setToolTip(self.tr("ジオフェンスに該当する建物のうち、期間内に建設中・解体済みなどに変わったもの（変更の記録日時で判定）も行に追加"))
         form.addRow(self.buildings_check)
         m.addLayout(form)
         row = QHBoxLayout()
         self.pick_button = QPushButton(self.tr("抽出"))
-        self.pick_button.setToolTip(self.tr("通報の条件と通報済みの記録を読み、条件に合う記録を抽出"))
+        self.pick_button.setToolTip(self.tr("通報の条件と通報済みの記録を読み込み、条件に合う記録を抽出"))
         self.pick_button.clicked.connect(self.pick)
         row.addWidget(self.pick_button)
         # 英訳 (`textAssist.tasks.translate`): the 備考 in English for a format that writes `note.en` (tsudo 2026-11-19).
@@ -178,7 +178,7 @@ class AlertDialog(QDialog):
         row.addWidget(self.translate_button)
         row.addStretch(1)
         self.drop_button = QPushButton(self.tr("選択を一覧から削除"))
-        self.drop_button.setToolTip(self.tr("選んだ行を送らずに一覧から除外（条件に合う記録は次の「抽出」でまた表示）"))
+        self.drop_button.setToolTip(self.tr("選択した行を送信せずに一覧から除外（条件に合う記録は次の「抽出」で再び表示）"))
         self.drop_button.clicked.connect(lambda _on=False: self.drop_rows())
         row.addWidget(self.drop_button)
         m.addLayout(row)
@@ -208,7 +208,7 @@ class AlertDialog(QDialog):
         self.copy_button.setToolTip(self.tr("通報の表に記録せず、クリップボードへコピー"))
         self.copy_button.clicked.connect(lambda: self.send(record=False))
         self.relog_button = QPushButton(self.tr("再記録"))
-        self.relog_button.setToolTip(self.tr("出力済みで通報の表への記録に失敗した通報を、もう一度記録（記録するまで他の人には通報済みと表示されない）"))
+        self.relog_button.setToolTip(self.tr("通報の表への記録に失敗した出力済みの通報を再度記録（記録するまで、他の人には通報済みと表示されない）"))
         self.relog_button.clicked.connect(lambda _on=False: self.log_again())
         self.relog_button.hide()
         row.addWidget(self.relog_button)
@@ -243,7 +243,7 @@ class AlertDialog(QDialog):
         self.log_table = QTableWidget(0, 6)
         self.log_table.setHorizontalHeaderLabels([self.tr("通報日時"), self.tr("フォーマット"), self.tr("通報者"), self.tr("行"), self.tr("観測ID"),
                                                   self.tr("通報後")])
-        self.log_table.horizontalHeaderItem(5).setToolTip(self.tr("通報した後に記録を直した（訂正あり）・消した（削除あり）"))
+        self.log_table.horizontalHeaderItem(5).setToolTip(self.tr("通報後に記録が修正された（訂正あり）・削除された（削除あり）"))
         for c in (0, 1, 2):
             self.log_table.horizontalHeader().setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         self.log_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
@@ -309,13 +309,13 @@ class AlertDialog(QDialog):
             select_.blockSignals(False)
         # The line says only what is missing, and who sets it (tsudo 2026-11-28: no server's tables on the screen);
         # what the conditions look at goes in 「抽出」's tooltip.
-        tip = self.tr("通報の条件と通報済みの記録を読み、条件に合う記録を抽出")
+        tip = self.tr("通報の条件と通報済みの記録を読み込み、条件に合う記録を抽出")
         if s is None:
             self.note.setText(self.tr("通報の設定なし（管理者に連絡: alertReports）"))
         else:
             uses = [w for w, on in ((self.tr("ジオフェンス"), s.geofences), (self.tr("地名"), s.named_areas), (self.tr("国"), s.countries)) if on]
             if uses:
-                tip += self.tr("（{w}も見る）").format(w="・".join(uses))
+                tip += self.tr("（{w}も対象）").format(w="・".join(uses))
             self.note.setText("" if s.table else self.tr("通報済みを記録する表がないため、通報済みの管理なし（管理者に連絡: alertReports.table）"))
         self.note.setVisible(bool(self.note.text()))
         self.pick_button.setToolTip(tip)
@@ -468,7 +468,7 @@ class AlertDialog(QDialog):
         s = self.settings
         records = [o for o in records if o.deleted_at is None and all(i.record.id != o.id for i in self.items)]
         if s is None or not records:
-            self._say(self.tr("追加する記録なし（すでに一覧にある記録は追加しない）") if s else self.tr("通報の設定なし（管理者に連絡: alertReports）"))
+            self._say(self.tr("追加する記録なし（一覧に追加済みの記録は対象外）") if s else self.tr("通報の設定なし（管理者に連絡: alertReports）"))
             return
         self.tabs.setCurrentIndex(0)
         client = self.dock.context.esri()
@@ -526,7 +526,7 @@ class AlertDialog(QDialog):
         have = {i.record.id for i in self.items}
         first = [i for i in alert_change_items(notices, (), None, categories, manual=True) if i.record.id not in have]
         if not first:
-            self._say(self.tr("追加する建物の変化なし（すでに一覧にあるものは追加しない）"))
+            self._say(self.tr("追加する建物の変化なし（一覧に追加済みのものは対象外）"))
             return
         self.tabs.setCurrentIndex(0)
         client = self.dock.context.esri()
@@ -647,7 +647,7 @@ class AlertDialog(QDialog):
         steps = ([self.tr("通報の表に記録")] if table else []) + \
                 ([self.tr("クリップボードへコピー")] if fmt is None or fmt.clipboard else []) + \
                 ([self.tr("ファイルに保存")] if fmt is not None and fmt.file else [])
-        self.send_button.setToolTip(self.tr("チェックした記録を{s}。外へは送らない（送るのは貼り付けた先で）").format(s="・".join(steps) or self.tr("記録")))
+        self.send_button.setToolTip(self.tr("チェックした記録を{s}。外部へは送信しない（送信は貼り付け先で行う）").format(s="・".join(steps) or self.tr("記録")))
 
     def _render_lines(self) -> None:
         fmt = self._format()
@@ -660,7 +660,7 @@ class AlertDialog(QDialog):
         # 「英訳を中止」 while it runs; else only while some 備考 has no English yet.
         self.translate_button.setEnabled(self.translator.running or missing)
         if english and missing and not self.translator.running:
-            self._say(self.tr("このフォーマットは備考の英訳（note.en）を使う: 「備考を英訳」で作成（未作成の行は空）"))
+            self._say(self.tr("このフォーマットは備考の英訳（note.en）を使用: 「備考を英訳」で作成（未作成の行は空）"))
         kept = self._kept_rows()
         self._filling = True
         self.lines_table.blockSignals(True)
@@ -685,13 +685,13 @@ class AlertDialog(QDialog):
                 self._near_rows.add(r)
             if item is not None and item.change is not None:
                 marks.append(self.tr("建物"))
-                tips.append(self.tr("建物の状態の変化: {b} {n}（ダブルクリックで建物ドック）").format(b=item.record.object_name, n=item.record.note))
+                tips.append(self.tr("建物の状態の変化: {b} {n}（ダブルクリックで建物ドックを表示）").format(b=item.record.object_name, n=item.record.note))
             if item is not None and item.manual:
                 tips.append(self.tr("手動で追加（条件に関係なく通報）"))
                 marks.append(self.tr("手動"))
             if item is not None and item.correction:
                 marks.append(self.tr("訂正"))
-                tips.append(self.tr("訂正: 通報した後に直した記録（行に「{t}」）").format(t=fmt.correction_text))
+                tips.append(self.tr("訂正: 通報後に修正した記録（行に「{t}」）").format(t=fmt.correction_text))
             if item is not None and rv.unconfirmed(item.record):
                 # 確認の流れ (tsudo 2026-12-05): 作業中 records go too, marked.
                 marks.append(self.tr("未確認"))
@@ -728,10 +728,10 @@ class AlertDialog(QDialog):
         near, abroad = near_in(item, fmt, at), near_countries_in(item, fmt, at)
         tips = []
         if near:
-            tips.append(self.tr("近傍の地域: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in near)))
+            tips.append(self.tr("近傍の地域: {n}（記録は範囲の外。通報文では区別なし）").format(n="、".join(n.text() for n in near)))
         if abroad:
             # (Said, not coloured: a ship is outside the land of any country.)
-            tips.append(self.tr("近傍の国: {n}（範囲の中ではない。通報文では区別なし）").format(n="、".join(n.text() for n in abroad)))
+            tips.append(self.tr("近傍の国: {n}（記録は範囲の外。通報文では区別なし）").format(n="、".join(n.text() for n in abroad)))
         return bool(near), tips
 
     def chosen(self) -> tuple[list[AlertItem], list[str]]:
@@ -757,7 +757,7 @@ class AlertDialog(QDialog):
     def _render_near(self) -> None:
         """How many of the lines ticked have a named area the record is only near (近傍)."""
         n = sum(1 for r in self._near_rows if self.lines_table.item(r, 0).checkState() == Qt.CheckState.Checked)
-        self.near_note.setText(self.tr("近傍の地域を使った行 {n} 件（橙）: 記録は範囲の外。地域と距離は行にマウスを重ねて確認").format(n=n) if n else "")
+        self.near_note.setText(self.tr("近傍の地域を使用した行 {n} 件（橙）: 記録は範囲の外。地域と距離は行にマウスポインタを合わせて確認").format(n=n) if n else "")
         self.near_note.setVisible(bool(n))
 
     def send(self, record: bool = True, after: Optional[Callable[[str], None]] = None) -> None:
@@ -836,7 +836,7 @@ class AlertDialog(QDialog):
             if job not in self._unlogged:
                 self._unlogged.append(job)
             self._render_relog()
-            text = self.tr("{n} 件は出力済み。通報の表への記録に失敗: {m}（「再記録」でもう一度。記録するまで他の人には通報済みと表示されない）").format(
+            text = self.tr("{n} 件は出力済み。通報の表への記録に失敗: {m}（「再記録」で再試行。記録するまで、他の人には通報済みと表示されない）").format(
                 n=len(items), m=message)
             self._say(text)
             self.dock.iface.messageBar().pushWarning(self.tr("通報"), plain_tip(text))
@@ -931,10 +931,10 @@ class AlertDialog(QDialog):
             for c, v in enumerate((when, row.format, row.reported_by, row.text, row.obs_id, after)):
                 cell = QTableWidgetItem(v)
                 if c == 4 and row.building_change:
-                    cell.setToolTip(self.tr("建物の状態の変化（変更 ID）。ダブルクリックで建物ドック"))
+                    cell.setToolTip(self.tr("建物の状態の変化（変更 ID）。ダブルクリックで建物ドックを表示"))
                 if c == 5 and after:
                     cell.setForeground(QColor("#c2410c"))
-                    cell.setToolTip(self.tr("通報した後に記録が変わった。いまの記録はダブルクリックで"))
+                    cell.setToolTip(self.tr("通報後に記録の変更あり。現在の記録はダブルクリックで表示"))
                 self.log_table.setItem(r, c, cell)
 
     def _selected_log(self) -> list[LogRow]:
@@ -955,7 +955,7 @@ class AlertDialog(QDialog):
             self._say(self.tr("削除する行を選択"))
             return
         if confirm and not ask_no(self, self.tr("通報記録の削除"),
-                                  self.tr("選んだ {n} 行を通報済みから削除（その記録は次の抽出でまた表示）").format(n=len(rows)), yes=self.tr("削除")):
+                                  self.tr("選択した {n} 行を通報済みから削除（その記録は次の抽出で再び表示）").format(n=len(rows)), yes=self.tr("削除")):
             return
         repo = self.log_repository()
 

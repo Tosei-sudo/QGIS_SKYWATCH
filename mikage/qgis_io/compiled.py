@@ -5,7 +5,7 @@ the plugin is loaded: before any thread of ours works.
 A compiled module (sip) puts its classes into the table PyQGIS looks through
 to wrap every object. Read for the first time while other threads use QGIS's
 classes (the reads from the server), it brings QGIS down (Segmentation
-fault). Found on 2026-12-27: 「3D マップで見る」 pressed while the buildings
+fault). Found on 2026-12-27: 「3D マップで表示」 pressed while the buildings
 were read; 12 of 12 in a test made for it. The Processing plugin reads the
 same two at QGIS's start, so only a QGIS without it was at risk.
 

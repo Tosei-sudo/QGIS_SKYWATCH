@@ -79,7 +79,7 @@ def test_the_rules_of_the_openers_teams_join_a_take_by_themselves(plugin, monkey
     assert wait_for(lambda: mark("T-2") == "T-2（結合 2/3）"), mark("T-2")
     assert [r.name for r in keeper.rules] == ["テイク"] and mark("A") == "A" and keeper.of("T-3").rule == "テイク"
     tip = dock.model.data(dock.model.index(dock.records.index(rows["T-2"]), id_column), 3)  # ToolTipRole
-    assert "結合ルール「テイク」でまとめた" in tip
+    assert "結合ルール「テイク」で結合" in tip
 
     # A scene opened from elsewhere, nothing of it known: its take read from the catalog and joined.
     keeper.forget_rules()
@@ -96,7 +96,7 @@ def test_the_rules_of_the_openers_teams_join_a_take_by_themselves(plugin, monkey
     # A rule's join is not taken apart; a join by hand of some of its scenes wins over it.
     dock.choose([rows["T-2"]])
     dock.unjoin_chosen()
-    assert "結合ルール「テイク」でまとめた画像のため、解除不可" in dock.status.text() and keeper.of("T-2") is not None
+    assert "結合ルール「テイク」で結合した画像のため、解除不可" in dock.status.text() and keeper.of("T-2") is not None
     QgsProject.instance().removeAllMapLayers()
     monkeypatch.setattr("mikage.ui.catalog_parts.joining.ask_join", lambda records, joined, where, files, parent: records)
     monkeypatch.setattr(dock, "_move_records", lambda join, scenes, then: then())
@@ -129,7 +129,7 @@ def test_a_team_without_rules_joins_by_hand_only_and_an_unreadable_rules_table_o
     del fake.layers[RULES]
     keeper.forget_rules()
     assert dock.open_records([r for r in dock.records if r.id == "T-2"]) == []
-    assert wait_for(lambda: "結合画像の表は読み込み不可のため開かない" in dock.status.text())
+    assert wait_for(lambda: "結合画像の表を読み込めないため、画像を開かずに中止" in dock.status.text())
     assert not joined_layers() and not [l for l in QgsProject.instance().mapLayers().values() if l.customProperty(IMAGE_ID) == "T-2"]
 
 
@@ -148,8 +148,8 @@ def test_the_administrators_window_makes_orders_tries_and_deletes_rules(plugin, 
     names = lambda: [dialog.model.item(r, 0).text() for r in range(dialog.model.rowCount())]  # noqa: E731
     assert dialog.status.text().startswith("結合ルール 2 件（使用中 2 件）")
     assert dialog.model.item(0, COLUMNS.index("同じ属性")).text() == "sensor, id:2"
-    assert dialog.model.item(0, COLUMNS.index("使うチーム")).text() == "第1班"
-    assert dialog.model.item(1, COLUMNS.index("使うチーム")).text() == "第1班、第2班"
+    assert dialog.model.item(0, COLUMNS.index("使用するチーム")).text() == "第1班"
+    assert dialog.model.item(1, COLUMNS.index("使用するチーム")).text() == "第1班、第2班"
 
     # 試す: the chosen rule on the catalog's list as it is.
     dialog.table.selectRow(0)
@@ -215,7 +215,7 @@ def test_the_administrators_window_makes_orders_tries_and_deletes_rules(plugin, 
     asked = []
     monkeypatch.setattr("mikage.ui.image_join_rules_dialog.ask_no", lambda parent, title, text, yes="": asked.append(text) or True)
     dialog.delete()
-    assert "チーム（第1班、第2班）が使っている" in asked[0]
+    assert "チーム（第1班、第2班）が使用中" in asked[0]
     assert wait_for(lambda: dialog.task is None and names() == ["テイク", "フレーム"]), dialog.status.text()
     dialog.close()
 

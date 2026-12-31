@@ -408,7 +408,7 @@ class DockLayoutMenu(QMenu):
         if not ok or not name:
             return
         if name in self.store.saved() and not ask_no(
-                self.window_, tr("ドックのレイアウトを保存"), tr("「{name}」を今の配置で置き換え").format(name=name), yes=tr("置き換え")):
+                self.window_, tr("ドックのレイアウトを保存"), tr("「{name}」を現在の配置で置き換え").format(name=name), yes=tr("置き換え")):
             return
         self.save_current(name)
         self.message(tr("ドックのレイアウト「{name}」を保存").format(name=name))

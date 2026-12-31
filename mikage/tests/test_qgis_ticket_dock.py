@@ -408,7 +408,7 @@ def test_the_notices_are_told_with_the_dock_closed_and_read_everywhere(start, de
     feed.look()
     assert wait_for(lambda: feed.unread == 3 or feed.unread == 2)
     message = next(i for i in bar.items() if i.title() == "チケット")
-    assert message.text() == "知らせ 2 件"
+    assert message.text() == "通知 2 件"
     buttons(message, "開く")[0].click()
     assert not notices.isHidden() and notices.tabs.currentIndex() == notices.tickets_tab
     feed.read_button.click()

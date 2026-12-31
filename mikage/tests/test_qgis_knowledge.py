@@ -171,11 +171,11 @@ def test_the_form_says_how_many_articles_there_are_and_the_window_follows_it(sta
     assert text.startswith("コンテナ船と貨物船の見分け方") and "甲板のクレーンの数と、荷の並び方で分ける。" in text and "荷が格子に並ぶ" in text
     assert window.kind_label.text() == "見分け方" and window.facts.text().startswith("更新 2026-")
     # What it compares can be chosen in the form; the one chosen already not.
-    assert decide_buttons(window) == [("コンテナ船に決める", False), ("貨物船に決める", True)]
+    assert decide_buttons(window) == [("コンテナ船に決定", False), ("貨物船に決定", True)]
     next(b for b in window.choices.findChildren(QPushButton) if "貨物船" in b.text() and b.isEnabled()).click()
     assert dock.kind_input.text() == CARGO and window.windowTitle() == "見分け方: 貨物船"
     # The article being read stays, its buttons where they were.
-    assert window.showing == "KN-SAMPLE01" and decide_buttons(window) == [("コンテナ船に決める", True), ("貨物船に決める", False)]
+    assert window.showing == "KN-SAMPLE01" and decide_buttons(window) == [("コンテナ船に決定", True), ("貨物船に決定", False)]
     choose(dock, SUPPORT)
     assert [t for t, _why in listed(window)][0] == "〇〇級の見分け方" and window.showing == "KN-SAMPLE02"
     # The form closed: what is read stays, nothing to choose.
@@ -257,10 +257,10 @@ def test_two_candidates_put_the_article_that_compares_them_on_top(start, world):
     dock.knowledge_part.knowledge_button.click()
     window = screens.window
     assert listed(window)[0] == ("コンテナ船と〇〇級の見分け方", "候補の 2 つを比較") and window.showing == "KN-COMPARE2"
-    assert [t for t, _on in decide_buttons(window)] == ["コンテナ船に決める", "〇〇級に決める"]
+    assert [t for t, _on in decide_buttons(window)] == ["コンテナ船に決定", "〇〇級に決定"]
     next(b for b in window.choices.findChildren(QPushButton) if "〇〇級" in b.text()).click()
     assert dock.kind_input.text() == SUPPORT and dock.form_cands == ()
-    assert window.showing == "KN-COMPARE2" and decide_buttons(window) == [("コンテナ船に決める", True), ("〇〇級に決める", False)]
+    assert window.showing == "KN-COMPARE2" and decide_buttons(window) == [("コンテナ船に決定", True), ("〇〇級に決定", False)]
 
 
 def test_a_link_opens_another_article_and_back(start):
@@ -277,7 +277,7 @@ def test_a_link_opens_another_article_and_back(start):
     assert window.view.article["id"] == "KN-SAMPLE02" and not window.back_button.isEnabled()
     # One that is not there: said, and asked again.
     window.view.anchorClicked.emit(QUrl("knowledge:KN-NOTHERE0"))
-    assert wait_for(lambda: "記事なし（KN-NOTHERE0）" in window.view.toPlainText() and "もう一度読む" in window.view.toPlainText())
+    assert wait_for(lambda: "記事なし（KN-NOTHERE0）" in window.view.toPlainText() and "再読み込み" in window.view.toPlainText())
 
 
 def test_pictures_are_read_one_after_another_and_shown_larger(start, world):
@@ -347,7 +347,7 @@ def test_without_an_article_to_put_it_in_or_its_image_the_window_says_so(start):
     assert wait_for(lambda: p.ports.knowledge().shelf.read) and dialog.article.count() == 0 and not dialog.add_button.isEnabled() and "この分類の記事なし" in dialog.status.text()
     o.image_id = "NOT-OPEN"
     dialog = dock.knowledge_part.add_example(o)
-    assert dialog.open_button.isVisible() and "表示していない" in dialog.shown.text() and not dialog.add_button.isEnabled()
+    assert dialog.open_button.isVisible() and "未表示" in dialog.shown.text() and not dialog.add_button.isEnabled()
     dialog.reject()
 
 
@@ -409,7 +409,7 @@ def test_the_classes_taken_for_another_have_their_article(start):
     # No article compares these: the one of the right class; none of either: no link.
     assert "〇〇級の見分け方</a>" in next(t for t in lines if t.startswith("船舶 &gt; 支援船")) and "<a" not in next(t for t in lines if t.startswith("航空機"))
     dialog.pairs.linkActivated.emit("0:KN-SAMPLE01")
-    assert listed(screens.window)[0] == ("コンテナ船と貨物船の見分け方", "正解と答えを比較") and screens.window.showing == "KN-SAMPLE01"
+    assert listed(screens.window)[0] == ("コンテナ船と貨物船の見分け方", "正解と解答を比較") and screens.window.showing == "KN-SAMPLE01"
     screens.close_window()
     # Over a dialog that holds QGIS: a window of its own, which can be used.
     dialog.setModal(True)

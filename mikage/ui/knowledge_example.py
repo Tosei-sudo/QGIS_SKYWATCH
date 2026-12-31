@@ -59,11 +59,11 @@ class ExampleDialog(QDialog):
         theme.tint(self.shown, "background: #1f2937; color: #e5e7eb;")
         box.addWidget(self.shown, 0, Qt.AlignmentFlag.AlignHCenter)
         line = QHBoxLayout()
-        hint = QLabel(tr("記録の位置から切り抜き。補正は今の表示のまま"))
+        hint = QLabel(tr("記録の位置から切り抜き。補正は現在の表示のまま"))
         theme.tint(hint, "color: #64748b;")
         line.addWidget(hint, 1)
         self.wider, self.closer = QToolButton(), QToolButton()
-        for button, text, tip, by in ((self.wider, "−", tr("広く写す"), STEP), (self.closer, "＋", tr("大きく写す"), 1 / STEP)):
+        for button, text, tip, by in ((self.wider, "−", tr("縮小（範囲を広げる）"), STEP), (self.closer, "＋", tr("拡大（範囲を狭める）"), 1 / STEP)):
             button.setText(text)
             button.setToolTip(tip)
             button.setAccessibleName(tip)
@@ -85,7 +85,7 @@ class ExampleDialog(QDialog):
         self._leaf = self.o.kind.split(" > ")[-1]
         self.caption = QLineEdit(self._leaf)
         self.caption.setMaxLength(400)
-        self.caption.setPlaceholderText(tr("写真の下に出る文。見分けた所を書く"))
+        self.caption.setPlaceholderText(tr("写真の下に表示する文。見分けた箇所を入力"))
         form.addRow(tr("説明"), self.caption)
         self.about = plain_label(QLabel())
         self.about.setWordWrap(True)
@@ -120,7 +120,7 @@ class ExampleDialog(QDialog):
             self.article.addItem(a["title"], a["id"])
         self.article.setCurrentIndex(max(self.article.findData(chosen), 0))
         self.article.setEnabled(bool(articles))
-        self.status.setText(error or tr("この分類の記事なし。統合データ分析の「ナレッジ」で、先に記事を書く"))
+        self.status.setText(error or tr("この分類の記事なし。先に、統合データ分析の「ナレッジ」で記事を作成"))
         self.status.setVisible(not articles)
         self._render()
 
@@ -142,7 +142,7 @@ class ExampleDialog(QDialog):
         self.open_button.setVisible(self.image() is None)
         if not layers:
             self.picture = None
-            self.shown.setText(tr("この記録の画像は表示していない") if self.image() is None else tr("ファイルのない画像のため、切り抜き不可"))
+            self.shown.setText(tr("この記録の画像は未表示") if self.image() is None else tr("ファイルのない画像のため、切り抜き不可"))
         else:
             if self.picture is None:
                 self.shown.setText(tr("描画中…"))

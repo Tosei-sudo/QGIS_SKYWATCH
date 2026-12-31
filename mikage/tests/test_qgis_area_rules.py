@@ -172,5 +172,5 @@ def test_an_import_and_its_undo(org, tmp_path):
     assert names(obs, touched(fake)) == ["中"] and panel.status.text().startswith("取り込み: 更新 1 件")
     fake.asked.clear()
     panel.import_undone(result)
-    assert wait_for(lambda: "観測記録 1 件の属性ルールを動かした" in panel.status.text() and "取り消した" in panel.status.text())
+    assert wait_for(lambda: "観測記録 1 件の属性ルールを動かした" in panel.status.text() and "今回の取り込みを取り消し" in panel.status.text())
     assert names(obs, touched(fake)) == ["中"]

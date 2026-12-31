@@ -31,8 +31,8 @@ def _kept(key: str) -> frozenset:
 
 class KnowledgeFeed(PolledFeed):
     NAME = "knowledge-feed"
-    WHAT = "ナレッジの知らせ"
-    COLUMNS = ("日時", "できごと", "記事", "誰", "内容")
+    WHAT = "ナレッジの通知"
+    COLUMNS = ("日時", "出来事", "記事", "操作者", "内容")
 
     def __init__(self, context, parent=None):
         super().__init__(context, parent)
@@ -42,7 +42,7 @@ class KnowledgeFeed(PolledFeed):
         #: The ids of those not looked at before the last answer (bold).
         self.new: frozenset = frozenset()
         self._answered = False
-        self.go_button = self.button(self.tr("開く"), self.tr("選んだ行（なければいちばん上）の記事をブラウザの「ナレッジ」で開く。ダブルクリックでも"),
+        self.go_button = self.button(self.tr("開く"), self.tr("選択した行（未選択の場合は一番上）の記事をブラウザの「ナレッジ」で開く。ダブルクリックも可"),
                                      lambda: self.go(self.row_meant()))
 
     # ---- reading -------------------------------------------------------------------------------------------------
@@ -71,7 +71,7 @@ class KnowledgeFeed(PolledFeed):
         ids = [n["id"] for n in self.rows]
         self.new = frozenset(ids) - _kept(SEEN_KEY)
         self.render_rows()
-        self.status.setText(self.tr("自分が見る記事 {n} 件（{t} 確認）。用が済むと一覧から消える").format(n=len(ids), t=time_display.now_text("%H:%M:%S")))
+        self.status.setText(self.tr("自分が確認する記事 {n} 件（{t} 確認）。対応が済むと一覧から消える").format(n=len(ids), t=time_display.now_text("%H:%M:%S")))
         told = _kept(TOLD_KEY)
         if told != frozenset(ids):
             qsettings.set_pref(TOLD_KEY, "|".join(ids))
@@ -82,7 +82,7 @@ class KnowledgeFeed(PolledFeed):
         fresh = [n for n in self.rows if n["id"] in self.new - told]
         if fresh:
             one = len({n["article"] for n in fresh}) == 1
-            self.tell(self.tr("ナレッジ"), self.line(fresh[0]) if len(fresh) == 1 else self.tr("知らせ {n} 件").format(n=len(fresh)),
+            self.tell(self.tr("ナレッジ"), self.line(fresh[0]) if len(fresh) == 1 else self.tr("通知 {n} 件").format(n=len(fresh)),
                       (lambda: self.open_article(fresh[0]["article"])) if one else lambda: self.open_list())
 
     def seen(self) -> None:
@@ -103,7 +103,7 @@ class KnowledgeFeed(PolledFeed):
 
     def line(self, n: dict) -> str:
         """「コンテナ船と貨物船の見分け方: 差し戻し 鈴木 表の 2 行目の…」, a notice in a line."""
-        return " ".join(t for t in (f"{n['title']}:", self.tr(KINDS.get(n["kind"], "知らせ")), n["who"], self.what(n)) if t)
+        return " ".join(t for t in (f"{n['title']}:", self.tr(KINDS.get(n["kind"], "通知")), n["who"], self.what(n)) if t)
 
     def render_rows(self) -> None:
         bold = QFont(self.table.font())
@@ -111,7 +111,7 @@ class KnowledgeFeed(PolledFeed):
         back = QBrush(QColor("#dc2626"))
         self.table.setRowCount(len(self.rows))
         for r, n in enumerate(self.rows):
-            for c, text in enumerate((time_display.text(n["at"], "%m/%d %H:%M"), self.tr(KINDS.get(n["kind"], "知らせ")), n["title"], n["who"], self.what(n))):
+            for c, text in enumerate((time_display.text(n["at"], "%m/%d %H:%M"), self.tr(KINDS.get(n["kind"], "通知")), n["title"], n["who"], self.what(n))):
                 item = QTableWidgetItem(text)
                 if c in (2, 4) and text:
                     item.setToolTip(plain_tip(text))

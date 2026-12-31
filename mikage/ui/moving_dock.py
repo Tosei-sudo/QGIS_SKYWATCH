@@ -78,7 +78,7 @@ class MovingDock(PluginDock):
 
         history = QHBoxLayout()
         file_button = QPushButton(_tr("履歴ファイルを開く…"))
-        file_button.setToolTip(_tr("CSV（時刻・緯度・経度の列）か GeoJSON。時系列コントローラーで時刻を動かすと、その時刻の位置を補間して表示"))
+        file_button.setToolTip(_tr("CSV（時刻・緯度・経度の列）か GeoJSON。時系列コントローラーで時刻を変更すると、その時刻の位置を補間して表示"))
         file_button.clicked.connect(lambda: self.open_history())
         history.addWidget(file_button)
         history.addStretch(1)
@@ -142,13 +142,13 @@ class MovingDock(PluginDock):
         self.list_columns = column_menus("moving-feeds", self.list, self)
         buttons = QHBoxLayout()
         self.close_button = QPushButton(_tr("切断"))
-        self.close_button.setToolTip(_tr("選んだフィードを切断してレイヤーを削除"))
+        self.close_button.setToolTip(_tr("選択したフィードを切断してレイヤーを削除"))
         self.close_button.clicked.connect(self.close_selected)
         align = QPushButton(_tr("撮像時刻に同期"))
         align.setToolTip(_tr("アクティブな画像の撮像時刻までの 30 分を時系列コントローラーで表示し、その時刻の位置を表示"))
         align.clicked.connect(lambda: self.align_to_image())
         live = QPushButton(_tr("ライブに復帰"))
-        live.setToolTip(_tr("時系列コントローラーを止めて、最新の位置に復帰"))
+        live.setToolTip(_tr("時系列コントローラーを停止して、最新の位置に復帰"))
         live.clicked.connect(self.go_live)
         for b in (self.close_button, align, live):
             buttons.addWidget(b)
@@ -313,7 +313,7 @@ class MovingDock(PluginDock):
 
         layer = layer or self.iface.activeLayer()
         if not isinstance(layer, QgsRasterLayer):
-            self.note.setText(_tr("撮像時刻を使う画像をレイヤーパネルで選択"))
+            self.note.setText(_tr("撮像時刻を使用する画像をレイヤーパネルで選択"))
             return False
         t = observed_image(layer).time
         if t is None:

@@ -42,8 +42,7 @@ from ..qgis_io.shift_io import can_shift, original_source
 from .fit import fit_text
 
 ENTRY = "クイック幾何補正"
-TIP = ("画像を地形（DEM）と目印の点で正しい位置に合わせる。画像の目印から背景地図の正しい位置へドラッグ（1 点で平行移動、"
-       "2 点で回転・縮尺、3 点以上でアフィン）。ファイルは変えない。保存すると、誰が画像を開いても補正される")
+TIP = ("画像を地形（DEM）と目印の点で正しい位置に合わせる。画像の目印から背景地図の正しい位置へドラッグ（1 点で平行移動、2 点で回転・縮尺、3 点以上でアフィン）。ファイルは変更しない。保存すると、誰が画像を開いても補正を適用")
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 #: The image's opacity while a point is dragged (the map shows through).
 FAINT = 0.4
@@ -158,7 +157,7 @@ class GeoFixPanel(QDialog):
         self.incidence.setDecimals(1)
         self.incidence.setSuffix("°")
         self.incidence.setValue(35)
-        self.incidence.setToolTip(tr("入射角（鉛直から測る）"))
+        self.incidence.setToolTip(tr("入射角（鉛直からの角度）"))
         form.addRow(tr("衛星の方角"), self.toward)
         form.addRow(tr("入射角"), self.incidence)
         self.typed_box = QWidget()
@@ -184,10 +183,10 @@ class GeoFixPanel(QDialog):
         self.save = QPushButton(tr("保存"))
         self.save.clicked.connect(lambda _on=False: controller.save())
         self.off = QPushButton(tr("補正を解除"))
-        self.off.setToolTip(tr("この画面だけ、ファイルの位置に戻す（保存した補正は残る）"))
+        self.off.setToolTip(tr("この画面でのみ、ファイルの位置に戻す（保存した補正は残る）"))
         self.off.clicked.connect(lambda _on=False: controller.take_off())
         self.records = QPushButton(tr("記録の位置合わせ…"))
-        self.records.setToolTip(tr("この画像の記録を、補正した画像が示す位置へ動かす"))
+        self.records.setToolTip(tr("この画像の記録を、補正した画像が示す位置へ移動"))
         self.records.clicked.connect(lambda _on=False: controller.offer_records(asked=True))
         self.forget = QPushButton(tr("保存した補正を削除"))
         self.forget.clicked.connect(lambda _on=False: controller.delete_saved())
@@ -208,14 +207,14 @@ class GeoFixPanel(QDialog):
                    dirty: bool, where: str, hint_toward: Optional[float]) -> None:
         """Everything shown, from the controller's state."""
         self.image.setText(tr("画像: {name}").format(name=layer.name()) if layer is not None else
-                           tr("ファイルの画像を選ぶと補正可能"))
+                           tr("ファイルの画像を選択すると補正可能"))
         if saved is not None:
             when = ""
             if saved.at:
                 when = time_display.text(saved.at, "%m/%d %H:%M")
             text = tr("保存済み（{where}、{by} {when}）").format(where=where, by=saved.by or tr("不明"), when=when)
             if dirty:
-                text += tr(" — 変更あり（未保存）")
+                text += tr("・変更あり（未保存）")
         else:
             text = tr("未保存（保存先: {where}）").format(where=where) if fix is not None and not fix.is_empty() else ""
         self.saved.setText(text)
@@ -316,7 +315,7 @@ class LayerFix(QObject):
                 self.panel.hide()
                 self.panel.blockSignals(False)
             if self.dirty and self.layer is not None and not sip.isdeleted(self.layer):
-                self.say(tr("{name} の補正は未保存（表示は補正したまま。「保存」で残る）").format(name=self.layer.name()))
+                self.say(tr("{name} の補正は未保存（表示には補正を適用中。残すには「保存」）").format(name=self.layer.name()))
 
     def _tool_set(self, new, old=None) -> None:
         if self.active and new is not self.tool:
@@ -476,11 +475,11 @@ class LayerFix(QObject):
         placement = cached_placement(layer)
         pixel = placement.pixel(a.x(), a.y()) if placement is not None else None
         if pixel is None:
-            self.warn(tr("ドラッグを始めた所が画像の上になし"))
+            self.warn(tr("ドラッグの開始位置が画像の範囲外"))
             return
         x, y = pixel
         if not (-0.05 * layer.width() <= x <= 1.05 * layer.width() and -0.05 * layer.height() <= y <= 1.05 * layer.height()):
-            self.warn(tr("ドラッグは画像の上の目印から始める"))
+            self.warn(tr("ドラッグは画像の上の目印から開始"))
             return
         self._changed(replace(fix, points=fix.points + (TiePoint(x, y, b.x(), b.y()),)))
 
@@ -536,7 +535,7 @@ class LayerFix(QObject):
         if saved is None or layer is None:
             return
         where = self.keeper.where()
-        if QMessageBox.question(self.panel, tr(ENTRY), tr("{name} の保存した補正を削除する？（{where}。この画面の表示はそのまま）").format(
+        if QMessageBox.question(self.panel, tr(ENTRY), tr("{name} の保存した補正を削除（{where}。この画面の表示はそのまま）").format(
                 name=layer.name(), where=where)) != QMessageBox.StandardButton.Yes:
             return
         self.keeper.delete(saved, lambda _n: (self.say(tr("保存した補正を削除")), self._deleted()), self.warn)
@@ -598,12 +597,11 @@ class LayerFix(QObject):
         moves, own, others = self.records_to_move()
         if not moves:
             if asked:
-                self.say(tr("動かす記録なし（観測記録ドックでこの画像を選ぶと、その記録を調べる）"))
+                self.say(tr("移動する記録なし（観測記録ドックでこの画像を選択すると、その記録を確認）"))
             return
         box = QMessageBox(self.panel or self.iface.mainWindow())
         box.setWindowTitle(tr(ENTRY))
-        box.setText(tr("この画像の記録 {n} 件が、補正した画像の示す位置からずれている（自分 {own} 件、他の人 {others} 件）。"
-                       "補正に合わせて動かす？").format(n=len(moves), own=own, others=others))
+        box.setText(tr("この画像の記録 {n} 件が、補正した画像の示す位置からずれている（自分 {own} 件、他の人 {others} 件）。補正に合わせて移動").format(n=len(moves), own=own, others=others))
         include = QCheckBox(tr("他の人の記録も移動"))
         include.setEnabled(others > 0)
         box.setCheckBox(include)

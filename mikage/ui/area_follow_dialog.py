@@ -83,8 +83,7 @@ class AreaChangeDialog(QDialog):
         self.setWindowTitle(title or self.tr("範囲の変更記録"))
         layout = QVBoxLayout(self)
         self.text = plain_label(QLabel(text or self.tr(
-            "地域の形が変わって、MIKAGE が依頼の範囲を合わせた記録（新しい順）。「更新」は、その依頼の最後の変更なら取り消し可能"
-            "（元の範囲に戻し、地域の形に合わせるはオフ）")))
+            "地域の形の変更に合わせて、MIKAGE が依頼の範囲を変更した記録（新しい順）。「更新」は、その依頼の最後の変更であれば取り消し可能（元の範囲に戻し、「地域の形に合わせる」をオフ）")))
         self.text.setWordWrap(True)
         layout.addWidget(self.text)
         top = QHBoxLayout()
@@ -111,10 +110,10 @@ class AreaChangeDialog(QDialog):
         layout.addWidget(self.status)
         buttons = QHBoxLayout()
         self.select_button = QPushButton(self.tr("依頼の一覧で選択"))
-        self.select_button.setToolTip(self.tr("この依頼を「撮像依頼」の一覧で選び、地図で表示"))
+        self.select_button.setToolTip(self.tr("この依頼を「撮像依頼」の一覧で選択し、地図で表示"))
         self.select_button.clicked.connect(self.select_request)
         self.undo_button = QPushButton(self.tr("元に戻す…"))
-        self.undo_button.setToolTip(self.tr("依頼の範囲を、地域の形に合わせる前に戻す（その依頼は地域の形に合わせるをオフ）"))
+        self.undo_button.setToolTip(self.tr("依頼の範囲を、地域の形に合わせる前に戻す（その依頼の「地域の形に合わせる」はオフ）"))
         # (A lambda: clicked's checked=False would land in `ask` and undo without asking.)
         self.undo_button.clicked.connect(lambda: self.undo())
         self.reload_button = QPushButton(self.tr("最新を取得"))
@@ -209,7 +208,7 @@ class AreaChangeDialog(QDialog):
             return
         dock = self.dock
         if not any(r.id == c.request_id for r in dock.shown):
-            self.status.setText(self.tr("「{name}」は一覧になし（絞り込みを外すか、削除済み）").format(name=c.name or c.request_id))
+            self.status.setText(self.tr("「{name}」は一覧になし（絞り込み中か、削除済み）").format(name=c.name or c.request_id))
             return
         dock.select([c.request_id])
         dock.chosen = next(r for r in dock.shown if r.id == c.request_id)
@@ -228,8 +227,7 @@ class AreaChangeDialog(QDialog):
             self.status.setText(self.tr("「{name}」は台帳になし（削除済み）").format(name=c.name or c.request_id))
             return False
         if ask and not ask_no(self, self.tr("元に戻す"), self.tr(
-                "「{name}」の範囲を、地域の形に合わせる前に戻す。この依頼は地域の形に合わせるをオフにする"
-                "（地域の形がまた変わっても、範囲はそのまま）").format(name=request.name), yes=self.tr("元に戻す")):
+                "「{name}」の範囲を、地域の形に合わせる前に戻す。この依頼の「地域の形に合わせる」はオフにする（以後、地域の形が変わっても範囲は変更しない）").format(name=request.name), yes=self.tr("元に戻す")):
             return False
         repo = dock.repository()
         store = self.store
@@ -241,7 +239,7 @@ class AreaChangeDialog(QDialog):
         def done(result):
             self.task = None
             saved, problems = result
-            text = "。".join([self.tr("「{name}」の範囲を元に戻した（地域の形に合わせるはオフ）").format(name=saved.name), *problems])
+            text = "。".join([self.tr("「{name}」の範囲を元に戻した（「地域の形に合わせる」はオフ）").format(name=saved.name), *problems])
             self.status.setText(text)
             dock.reload(lambda: (dock.select([saved.id]), then() if then else None))
             if self.given:

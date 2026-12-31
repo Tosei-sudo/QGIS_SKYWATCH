@@ -55,7 +55,7 @@ UNWATCHED_FACTOR = 2
 GROUPS_FOR_MS = 600_000
 #: When the tab was last looked at (ms, the newest notice's time then): those after it are new.
 SEEN_KEY = "notices/requestsSeenAt"
-COLUMNS = ("日時", "依頼", "チーム", "できごと", "誰", "理由・変更", "現在の状態")
+COLUMNS = ("日時", "依頼", "チーム", "出来事", "操作者", "理由・変更", "現在の状態")
 
 
 def _now() -> float:

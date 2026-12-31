@@ -48,7 +48,7 @@ class DashboardMap:
         audit.record("receive", "shapes", SENDER, result="ok" if n else "error", count=n,
                      detail={"layer": shapes.title, **({"errors": shapes.errors[:20]} if shapes.errors else {})})
         if not n:
-            raise DashboardError(f"地図に出せる図形なし（{' / '.join(shapes.errors[:3]) or '図形なし'}）")
+            raise DashboardError(f"地図に表示可能な図形なし（{' / '.join(shapes.errors[:3]) or '図形なし'}）")
         late = {"message": f"MIKAGE の地図に {n:,} 件を送信（QGIS が表示中）", "shown": n}
         return self.main.call(lambda: self._show(shapes), WAIT_S, late)
 
@@ -67,5 +67,5 @@ class DashboardMap:
         n = len(shapes.shapes)
         message = f"MIKAGE の地図に {n:,} 件を表示（レイヤー「{shapes.title}」）"
         if shapes.errors:
-            message += f"。読めなかったもの: {' / '.join(shapes.errors[:3])}"
+            message += f"。読み込みに失敗したもの: {' / '.join(shapes.errors[:3])}"
         return {"message": message, "shown": n}

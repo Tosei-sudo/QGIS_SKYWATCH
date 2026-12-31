@@ -110,7 +110,7 @@ def test_the_buildings_in_view_their_use_state_and_changes(plugin):
     dock.choose("BLD-0002")
     idle(dock)
     text = dock.detail.text()
-    assert "用途: 建物" in text and "高さ: 12 m（画像の影から（モック））" in text and "手で直した項目: 高さ（取り込みで上書きしない）" in text
+    assert "用途: 建物" in text and "高さ: 12 m（画像の影から（モック））" in text and "手動で編集した項目: 高さ（取り込みで上書きしない）" in text
     # Its named area: in the box 「地域」 (2026-12-03; no longer a line of the details).
     assert "地名:" not in text
     assert [dock.area_field.list.item(i).text() for i in range(dock.area_field.list.count())] == ["横須賀本港（隣接）"]
@@ -153,10 +153,10 @@ def test_the_empty_list_says_why(plugin, monkeypatch):
     dock.reload()
     assert dock.empty.shown_text() == ""  # those read before stay till the answer
     idle(dock)
-    assert dock.empty.shown_text() == "地図の範囲に建物なし（名前か ID なら「地図の範囲」を外して検索）"
+    assert dock.empty.shown_text() == "地図の範囲に建物なし（名前か ID で検索する場合は「地図の範囲」を外す）"
     # 「地図の範囲」 off: what to type, then what was not found.
     dock.in_view.setChecked(False)
-    assert dock.empty.shown_text() == "建物名か ID を入れて Enter（台帳を検索）" and dock.status.text() == ""
+    assert dock.empty.shown_text() == "建物名か ID を入力して Enter（台帳を検索）" and dock.status.text() == ""
     dock.search.setText("どこにもない")
     dock.find()
     assert dock.empty.shown_text() == "建物を取得中…"

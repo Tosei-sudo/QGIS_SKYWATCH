@@ -4,7 +4,7 @@
 ただ、重なってなくてもできるようにして」):
 
 - `AreaLinkField`: the chosen building's 欄「地域」: the areas it is linked to and
-  how (所属・隣接・関連), 「＋ 地域…」, and 「編集…」「外す」 in 「その他 ▾」 (those
+  how (所属・隣接・関連), 「＋ 地域…」, and 「編集…」「解除」 in 「その他 ▾」 (those
   who edit buildings); saved at once.
 - `AreaLinkDialog` (「＋ 地域…」): the areas near the building by how far its
   outline is from theirs (meeting it first; up to the distance asked, 500 m by
@@ -16,7 +16,7 @@
   it (ticked) and around it (not ticked), linked at once.
 
 The two lists stay open beside the map (not modal), so that the map can be
-clicked (「地図で選ぶ」).
+clicked (「地図で選択」).
 """
 from __future__ import annotations
 
@@ -124,13 +124,13 @@ class AreaLinkField(QWidget):
         layout.addWidget(self.text)
         row = FlowLayout()
         self.add_button = QPushButton(self.tr("＋ 地域…"))
-        self.add_button.setToolTip(self.tr("建物の近くの地域（重ならなくても）を距離の近い順に出して紐付ける。名前や地図のクリックでも選択可能"))
+        self.add_button.setToolTip(self.tr("建物の近くの地域（重ならないものも含む）を距離の近い順に表示して紐付け。名前や地図のクリックでも選択可能"))
         self.add_button.clicked.connect(lambda: self.add())
         self.edit_button = QPushButton(self.tr("編集…"))
-        self.edit_button.setToolTip(self.tr("選んだ紐付けの関係（所属・隣接・関連）とメモを編集"))
+        self.edit_button.setToolTip(self.tr("選択した紐付けの関係（所属・隣接・関連）とメモを編集"))
         self.edit_button.clicked.connect(lambda: self.edit())
-        self.remove_button = QPushButton(self.tr("外す"))
-        self.remove_button.setToolTip(self.tr("選んだ紐付けを外す（取り込みで作った紐付けは、次の取り込みで作り直されない）"))
+        self.remove_button = QPushButton(self.tr("解除"))
+        self.remove_button.setToolTip(self.tr("選択した紐付けを解除（取り込みで作成された紐付けは、次の取り込みで再作成されない）"))
         self.remove_button.clicked.connect(lambda: self.remove())
         self.more = MoreMenu(self, [self.edit_button, self.remove_button])
         self.more.add_to(self.list)
@@ -219,7 +219,7 @@ class AreaLinkField(QWidget):
     # ---- changing ------------------------------------------------------------------------------
 
     def add(self) -> Optional["AreaLinkDialog"]:
-        """「＋ 地域…」: the areas near the building (beside the map), saved when 「紐付ける」 is pressed."""
+        """「＋ 地域…」: the areas near the building (beside the map), saved when 「紐付け」 is pressed."""
         b = self.building
         book = self.host.area_book()
         if b is None or self.rows is None or book is None or book.settings is None or not self.editable():
@@ -289,7 +289,7 @@ class AreaKindDialog(QDialog):
         for k in ba.KINDS:
             self.kind_select.addItem(self.tr(k), k)
         self.kind_select.setCurrentIndex(max(0, self.kind_select.findData(link.kind)))
-        self.kind_select.setToolTip(self.tr("所属: その地域の施設の建物・隣接: 隣にある・関連: そのほか"))
+        self.kind_select.setToolTip(self.tr("所属: その地域の施設の建物・隣接: 隣にある・関連: その他"))
         form.addRow(self.tr("関係"), self.kind_select)
         self.note_edit = QLineEdit(link.note)
         form.addRow(self.tr("メモ"), self.note_edit)
@@ -312,7 +312,7 @@ class AreaKindDialog(QDialog):
 
 
 class _PickOnMap:
-    """「地図で選ぶ」 of a list beside the map: a click there gives (lon, lat) to `clicked`; off with Esc or the button."""
+    """「地図で選択」 of a list beside the map: a click there gives (lon, lat) to `clicked`; off with Esc or the button."""
 
     def __init__(self, canvas, button: QPushButton, clicked: Callable[[float, float], None]):
         self.canvas = canvas
@@ -361,7 +361,7 @@ def _limit_box(parent: QWidget) -> QSpinBox:
     spin.setSingleStep(100)
     spin.setValue(ba.NEAR_M)
     spin.setSuffix(" m")
-    spin.setToolTip(parent.tr("この距離までの地域・建物を出す（外形どうしの距離。重なれば 0）"))
+    spin.setToolTip(parent.tr("この距離までの地域・建物を表示（外形どうしの距離。重なる場合は 0）"))
     return spin
 
 
@@ -369,7 +369,7 @@ def _kind_box(parent: QWidget) -> QComboBox:
     box = QComboBox(parent)
     for k in ba.KINDS:
         box.addItem(parent.tr(k), k)
-    box.setToolTip(parent.tr("選んだ行の関係（所属: その地域の施設の建物・隣接: 隣にある・関連: そのほか）"))
+    box.setToolTip(parent.tr("選択した行の関係（所属: その地域の施設の建物・隣接: 隣にある・関連: その他）"))
     return box
 
 
@@ -406,7 +406,7 @@ class AreaLinkDialog(QDialog):
         self._areas: dict[str, object] = {}
         self.setWindowTitle(self.tr("地域に紐付ける: {b}").format(b=building.label))
         layout = QVBoxLayout(self)
-        intro = plain_label(QLabel(self.tr("「{b}」の近くの地域（外形どうしの距離の近い順。重ならなくても出す）。チェックした地域に紐付ける")
+        intro = plain_label(QLabel(self.tr("「{b}」の近くの地域（外形どうしの距離の近い順。重ならない地域も表示）。チェックした地域に紐付け")
                                        .format(b=building.label)))
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -422,7 +422,7 @@ class AreaLinkDialog(QDialog):
         self.use_select = QComboBox()
         for key, text in ((EVERY, "すべて"), (INTEREST, "共有の関心地域"), (PLACE, "地名")):
             self.use_select.addItem(self.tr(text), key)
-        self.use_select.setToolTip(self.tr("用途で絞り込み（「両方」の地域はどちらにも出る）"))
+        self.use_select.setToolTip(self.tr("用途で絞り込み（「両方」の地域はどちらにも表示）"))
         self.use_select.currentIndexChanged.connect(lambda _i: self.render())
         top.addWidget(self.use_select)
         self.search = QLineEdit()
@@ -431,8 +431,8 @@ class AreaLinkDialog(QDialog):
         self.search.setMinimumWidth(200)
         self.search.textChanged.connect(lambda _t: self.render())
         top.addWidget(self.search)
-        self.pick_button = QPushButton(self.tr("地図で選ぶ"))
-        self.pick_button.setToolTip(self.tr("地図をクリックしてその地点の地域を出す（Esc かもう一度押すと終了）"))
+        self.pick_button = QPushButton(self.tr("地図で選択"))
+        self.pick_button.setToolTip(self.tr("地図をクリックした地点の地域を表示（Esc か再度押すと終了）"))
         top.addWidget(self.pick_button)
         holder = QWidget()
         holder.setLayout(top)
@@ -448,7 +448,7 @@ class AreaLinkDialog(QDialog):
         self.tree.itemSelectionChanged.connect(self._selection_changed)
         layout.addWidget(self.tree, 1)
         kind_row = QHBoxLayout()
-        kind_row.addWidget(QLabel(self.tr("選んだ行の関係")))
+        kind_row.addWidget(QLabel(self.tr("選択した行の関係")))
         self.kind_select = _kind_box(self)
         self.kind_select.activated.connect(lambda _i: self.set_kind(self.kind_select.currentData()))
         kind_row.addWidget(self.kind_select)
@@ -621,7 +621,7 @@ class AreaLinkDialog(QDialog):
         elif self.failure:
             self.status.setText(self.tr("近くの地域は取得不可: {m}").format(m=self.failure))
         elif not listed:
-            self.status.setText(self.tr("{d} 以内に地域なし（距離を広げるか、名前・地図で選ぶ）").format(d=ba.distance_text(limit)))
+            self.status.setText(self.tr("{d} 以内に地域なし（距離を広げるか、名前・地図で選択）").format(d=ba.distance_text(limit)))
         else:
             self.status.setText(self.tr("{d} 以内 {n} 件").format(d=ba.distance_text(limit), n=len(self.near)))
         self._update()
@@ -673,7 +673,7 @@ class AreaLinkDialog(QDialog):
         return True
 
     def set_kind(self, kind: str) -> None:
-        """「選んだ行の関係」: the selected rows ticked with it."""
+        """「選択した行の関係」: the selected rows ticked with it."""
         for key in self._selected_keys():
             self.tick(key, kind)
         self.kind_select.setCurrentIndex(max(0, self.kind_select.findData(kind)))
@@ -682,7 +682,7 @@ class AreaLinkDialog(QDialog):
     def _update(self) -> None:
         n = len(self.ticked)
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        ok.setText(self.tr("紐付ける（{n}）").format(n=n) if n else self.tr("紐付ける"))
+        ok.setText(self.tr("紐付け（{n}）").format(n=n) if n else self.tr("紐付け"))
         ok.setEnabled(n > 0)
         self.kind_select.setEnabled(bool(self._selected_keys()))
 
@@ -726,21 +726,21 @@ class BulkAreaLinkDialog(QDialog):
         self._items: dict[str, QTreeWidgetItem] = {}
         self.setWindowTitle(self.tr("地域にまとめて紐付け"))
         layout = QVBoxLayout(self)
-        intro = plain_label(QLabel(self.tr("選んだ地域の中の建物（チェックあり）と周りの建物（チェックなし）を並べる。チェックした建物をこの地域に紐付ける")))
+        intro = plain_label(QLabel(self.tr("選択した地域の中の建物（チェックあり）と周辺の建物（チェックなし）を表示。チェックした建物をこの地域に紐付け")))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         top = FlowLayout()
         top.addWidget(QLabel(self.tr("地域")))
         self.area_label = plain_label(QLabel(self.tr("（未選択）")))
         top.addWidget(self.area_label)
-        self.choose_button = QPushButton(self.tr("選ぶ…"))
-        self.choose_button.setToolTip(self.tr("名前・よみがな・別名・管理番号で地域を選ぶ"))
+        self.choose_button = QPushButton(self.tr("選択…"))
+        self.choose_button.setToolTip(self.tr("名前・よみがな・別名・管理番号で地域を選択"))
         self.choose_button.clicked.connect(lambda: self.choose())
         top.addWidget(self.choose_button)
-        self.pick_button = QPushButton(self.tr("地図で選ぶ"))
-        self.pick_button.setToolTip(self.tr("地図をクリックしてその地点の地域（いちばん小さいもの）を選ぶ（Esc かもう一度押すと終了）"))
+        self.pick_button = QPushButton(self.tr("地図で選択"))
+        self.pick_button.setToolTip(self.tr("地図をクリックした地点の地域（最も小さいもの）を選択（Esc か再度押すと終了）"))
         top.addWidget(self.pick_button)
-        top.addWidget(QLabel(self.tr("周りの距離")))
+        top.addWidget(QLabel(self.tr("周辺の距離")))
         self.limit = _limit_box(self)
         self._limit_timer = QTimer(self)
         self._limit_timer.setSingleShot(True)
@@ -763,14 +763,14 @@ class BulkAreaLinkDialog(QDialog):
         self.tree.itemSelectionChanged.connect(self._selection_changed)
         layout.addWidget(self.tree, 1)
         row = QHBoxLayout()
-        self.all_button = QPushButton(self.tr("すべてチェック"))
+        self.all_button = QPushButton(self.tr("すべて選択"))
         self.all_button.clicked.connect(lambda: self.tick_all(True))
-        self.none_button = QPushButton(self.tr("チェックを外す"))
+        self.none_button = QPushButton(self.tr("すべて解除"))
         self.none_button.clicked.connect(lambda: self.tick_all(False))
         row.addWidget(self.all_button)
         row.addWidget(self.none_button)
         row.addStretch(1)
-        row.addWidget(QLabel(self.tr("選んだ行の関係")))
+        row.addWidget(QLabel(self.tr("選択した行の関係")))
         self.kind_select = _kind_box(self)
         self.kind_select.activated.connect(lambda _i: self.set_kind(self.kind_select.currentData()))
         row.addWidget(self.kind_select)
@@ -909,16 +909,16 @@ class BulkAreaLinkDialog(QDialog):
             self._items[b.id] = item
         self.tree.blockSignals(False)
         if self.area is None:
-            self.status.setText(self.tr("地域を選ぶ（「選ぶ…」か「地図で選ぶ」）"))
+            self.status.setText(self.tr("地域を選択（「選択…」か「地図で選択」）"))
         elif self.failure:
             self.status.setText(self.failure)
         elif self.near is None:
             self.status.setText(self.tr("地域の建物を取得中…"))
         else:
             inside = sum(1 for x in self.near if x.relation.inside)
-            text = self.tr("中 {i} 棟・周り {o} 棟（{d} 以内）").format(i=inside, o=len(self.near) - inside, d=ba.distance_text(self.limit_read))
+            text = self.tr("中 {i} 棟・周辺 {o} 棟（{d} 以内）").format(i=inside, o=len(self.near) - inside, d=ba.distance_text(self.limit_read))
             if self.cut:
-                text += self.tr("。建物が多いので {n} 棟まで読んだ（地域を小さく）").format(n=bl.MOST)
+                text += self.tr("。建物が多いため {n} 棟まで読み込み（地域を小さくすると全棟を表示可能）").format(n=bl.MOST)
             self.status.setText(text)
         self._update()
 
@@ -965,7 +965,7 @@ class BulkAreaLinkDialog(QDialog):
     def _update(self) -> None:
         n = len(self.ticked)
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        ok.setText(self.tr("紐付ける（{n} 棟）").format(n=n) if n else self.tr("紐付ける"))
+        ok.setText(self.tr("紐付け（{n} 棟）").format(n=n) if n else self.tr("紐付け"))
         ok.setEnabled(n > 0 and self.area is not None and bool(self.area.id))
         self.kind_select.setEnabled(any(i.flags() & Qt.ItemFlag.ItemIsUserCheckable for i in self.tree.selectedItems()))
         ready = self.near is not None and bool(self.near)
