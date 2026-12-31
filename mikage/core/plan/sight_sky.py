@@ -472,7 +472,7 @@ class SkyWindow:
     def text(self) -> str:
         from .sight import box_text
 
-        where = f"建物（{self.made_from}）から作った窓" if self.made_from else "建物から作った窓"
+        where = f"建物（{self.made_from}）から作成した窓" if self.made_from else "建物から作成した窓"
         if self.box is not None:
             return f"{box_text(self.box)}、{where}"
         return f"屋外の高さ {self.height:g} m の点、{where}"

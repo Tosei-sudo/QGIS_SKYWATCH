@@ -26,7 +26,7 @@ from ..qgis_io.change_io import MAX_POLYGONS, RESAMPLING, ChangeError, change_fi
 from .pansharpen_algorithm import file_of
 
 HERE = os.path.dirname(os.path.dirname(__file__))
-DIRECTION_LABELS = ["増加と減少", "増加だけ", "減少だけ"]
+DIRECTION_LABELS = ["増加と減少", "増加のみ", "減少のみ"]
 RESAMPLE_KEYS = list(RESAMPLING)
 RESAMPLE_LABELS = ["バイリニア", "最近傍（値の変化なし）"]
 
@@ -102,10 +102,10 @@ class ChangeAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
-            "同じ場所の 2 枚を比較し、値が下がった所を青、上がった所を赤（変化なしが白）で表示、大きく変わった所をポリゴン化。\n\n"
-            "2 枚は細かいほうの画像の格子にそろえて比較（重なる範囲）。座標系が違えば再投影。\n"
-            "しきい値は「変化なし」（差は 0、比は 1）からの隔たり。0 なら、変化の平均 ± 標準偏差の 2 倍を超えた所を変化と判定。\n"
-            "変化域は 4 近傍でつながる画素のまとまり。最小の大きさ未満のまとまりと穴は除く。属性は方向・面積（m²、楕円体）・画素数。"
+            "同じ場所の 2 枚を比較し、値が下がった箇所を青、上がった箇所を赤（変化なしが白）で表示、大きく変化した箇所をポリゴン化。\n\n"
+            "2 枚は解像度の高い方の画像の格子に合わせて比較（重なる範囲）。座標系が異なる場合は再投影。\n"
+            "しきい値は「変化なし」（差は 0、比は 1）からの隔たり。0 の場合は、変化の平均 ± 標準偏差の 2 倍を超えた箇所を変化と判定。\n"
+            "変化域は 4 近傍で連続する画素のまとまり。最小の大きさ未満のまとまりと穴は除く。属性は方向・面積（m²、楕円体）・画素数。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
@@ -113,7 +113,7 @@ class ChangeAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterBand(self.BEFORE_BAND, tr("前のバンド"), 1, self.BEFORE))
         self.addParameter(QgsProcessingParameterRasterLayer(self.AFTER, tr("後の画像")))
         self.addParameter(QgsProcessingParameterBand(self.AFTER_BAND, tr("後のバンド"), 1, self.AFTER))
-        self.addParameter(QgsProcessingParameterEnum(self.METHOD, tr("比べ方"), [tr(m.label) for m in CHANGE_METHODS], defaultValue=0))
+        self.addParameter(QgsProcessingParameterEnum(self.METHOD, tr("比較方法"), [tr(m.label) for m in CHANGE_METHODS], defaultValue=0))
         self.addParameter(QgsProcessingParameterBoolean(self.OUTLINE, tr("変化箇所をポリゴン化"), True))
         advanced = [
             QgsProcessingParameterNumber(self.THRESHOLD, tr("しきい値（0 で自動: 平均 ± 2σ）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0),
@@ -137,7 +137,7 @@ class ChangeAlgorithm(QgsProcessingAlgorithm):
             raise QgsProcessingException(tr("ファイルの画像（GDAL で開いたラスター）のみ対応"))
         bands = (self.parameterAsInt(parameters, self.BEFORE_BAND, context) or 1, self.parameterAsInt(parameters, self.AFTER_BAND, context) or 1)
         if file_of(before) == file_of(after) and bands[0] == bands[1]:
-            raise QgsProcessingException(tr("前と後に違う画像（バンド）を選択"))
+            raise QgsProcessingException(tr("変化前と変化後に異なる画像（バンド）を選択"))
         self._files = (file_of(before), bands[0], file_of(after), bands[1])
         self._name = f"{before.name()}_{after.name()}_{CHANGE_METHODS[self.parameterAsEnum(parameters, self.METHOD, context)].id}"[-120:]
         return True

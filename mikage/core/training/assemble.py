@@ -41,7 +41,7 @@ from typing import Any, Iterable, Optional, Sequence
 LEFT_OUT = ("roleGroups", "configItem", "users", "auditLog", "featureUse", "training", "imageCatalogs")
 #: What the left-out keys are, in Japanese (the file's head).
 LEFT_OUT_NAMES = {"roleGroups": "担当", "configItem": "設定ファイルの配布", "users": "利用者", "auditLog": "監査ログ",
-                  "featureUse": "機能の使われ方", "training": "練習モード", "imageCatalogs": "画像カタログ（mode で出す）"}
+                  "featureUse": "機能の使われ方", "training": "練習モード", "imageCatalogs": "画像カタログ（mode で表示）"}
 #: An ArcGIS service's root in a URL (…/rest/services/<folder/>name/FeatureServer).
 _SERVICE = re.compile(r"^(https?://[^?#]*?/rest/services/[^?#]*?/(?:FeatureServer|MapServer|ImageServer|GPServer|GeocodeServer|"
                       r"VectorTileServer|SceneServer|NAServer|GeometryServer))(?=$|[/?#])", re.IGNORECASE)
@@ -110,15 +110,15 @@ class Assembled:
     def head(self, source: str) -> str:
         """The practice's settings file's head (// lines): what it is made of."""
         lines = [
-            "練習モードの設定ファイル（MIKAGE が練習を始めるたびに本番の設定ファイルから組み立てる。手で直しても次に上書きされる）",
+            "練習モードの設定ファイル（MIKAGE が練習を始めるたびに本番の設定ファイルから組み立てる。手動で変更しても次回に上書きされる）",
             f"元: {source}",
             f"練習用のサービスに置き換えた URL: {self.replaced} 件（本番の training.services）",
         ]
         if self.kept:
-            lines.append(f"本番のまま読むサービス（練習中は書き込まない）: {len(self.kept)} 件")
+            lines.append(f"本番のまま読み込むサービス（練習中は書き込みなし）: {len(self.kept)} 件")
             lines.extend(f"  {url}" for url in self.kept)
         if self.left_out:
-            lines.append("外したもの: " + "・".join(LEFT_OUT_NAMES.get(k, k) for k in self.left_out))
+            lines.append("除外したもの: " + "・".join(LEFT_OUT_NAMES.get(k, k) for k in self.left_out))
         return "\n".join(lines)
 
 
@@ -205,7 +205,7 @@ def unused_services(value: Any, services: Sequence[tuple[str, str]]) -> list[str
     if not isinstance(value, dict) or not services:
         return []
     texts = [t.strip() for k, v in value.items() if k not in LEFT_OUT for t in _strings(v)]
-    return [f"training.services の「{p}」は、この設定ファイルのどの URL にもない（練習用に置き換えるものなし）"
+    return [f"training.services の「{p}」は、この設定ファイルのどの URL にもなし（練習用に置き換えるものなし）"
             for p, _t in services if not any(_under(t, p) for t in texts)]
 
 

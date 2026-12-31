@@ -77,7 +77,7 @@ class TestTheWaysIn:
         made = book.carry_all()
         assert sorted((o.object_id, o.kind) for o in made) == [("B", "船舶"), ("C", "船舶 > 護衛艦")]
         assert book.said[-1] == "2 の対象物を継続として記録（分類なしの 1 件を除く）"
-        assert book.carry_all() == [] and book.said[-1] == "継続・消失は分類なしの 1 件だけ。フォームで開いて分類を選択"
+        assert book.carry_all() == [] and book.said[-1] == "継続・消失は分類なしの 1 件のみ。フォームで開いて分類を選択"
         # A class said with it: carried over.
         assert book.carry("A", kind="船舶").kind == "船舶"
 
@@ -122,7 +122,7 @@ class TestTheList:
             "I2": (("",), 1, "船舶 > 護衛艦（既知の個体）"),
             "T1": (("",), 1, "車両 > トラック（名前と同じ分類）"),
             "S1": (("護衛艦",), 1, "船舶 > 護衛艦（種別の書き方）"),
-            "M1": (("",), 1, "船舶 > 貨物船（この対象物のほかの記録）"),
+            "M1": (("",), 1, "船舶 > 貨物船（この対象物の他の記録）"),
             "X1": (("手入力",), 1, ""),
         }
 

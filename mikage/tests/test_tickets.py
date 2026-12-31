@@ -91,10 +91,10 @@ def test_anyone_makes_a_project_and_is_its_first_manager(world):
     # The same request again (its answer was lost) makes nothing more; another person is not its 管理者.
     again = world.desk("suzuki").project_save({"newId": "TP-ABCDEFGH", "set": {"name": "業務"}, "template": "WORK"})
     assert again["options"] == answer["options"] and again["wrote"] == []
-    with pytest.raises(TicketError, match="管理者だけ"):
+    with pytest.raises(TicketError, match="管理者のみ"):
         world.desk("sato").project_save({"id": p["id"], "set": {"name": "別の名前"}})
     assert world.desk("sato", developer=True).project_save({"id": p["id"], "set": {"name": "別の名前"}})["project"]["name"] == "別の名前"
-    with pytest.raises(TicketError, match="ほかの人が"):
+    with pytest.raises(TicketError, match="他の人が"):
         world.desk("suzuki").project_save({"id": p["id"], "revision": 1, "set": {"name": "三つ目"}})
 
 
@@ -102,18 +102,18 @@ def test_only_the_teams_chosen_make_and_work(world):
     teams = {t["name"]: t["id"] for t in world.desk().home()["teams"]}
     team = teams["第1班"]
     inside = next(u for u in ("tester", "suzuki", "yamada", "sato", "tanaka") if any(t["id"] == team and t["mine"] for t in world.desk(u).home()["teams"]))
-    with pytest.raises(TicketError, match="チームを選ぶ"):
+    with pytest.raises(TicketError, match="チームを選択"):
         world.project(createAll=False)
     p = world.project(createAll=False, createTeams=[team], workAll=False, workTeams=[team], viewMode="MEMBERS")
-    with pytest.raises(TicketError, match="作れる人"):
+    with pytest.raises(TicketError, match="作成できる人"):
         world.make(p, "outsider")
     made = world.make(p, inside)
     assert made["no"].startswith("TKT-")
-    # 「見られる人」: the others do not have it in their lists, nor by its number.
+    # 「閲覧できる人」: the others do not have it in their lists, nor by its number.
     assert made["id"] in {r["id"] for r in world.desk(inside).list()["rows"]}
     listed = world.desk("outsider").list()
     assert made["id"] not in {r["id"] for r in listed["rows"]} and made["id"] in listed["gone"]
-    with pytest.raises(TicketError, match="見られる人"):
+    with pytest.raises(TicketError, match="閲覧できる人"):
         world.desk("outsider").ticket({"id": made["no"]})
     # But for one who is its 担当, who may change it too.
     world.desk("owner").save({"id": made["id"], "revision": 1, "set": {"assignee": "outsider"}})
@@ -129,7 +129,7 @@ def test_a_state_with_tickets_goes_only_with_where_they_move(world):
     ticket = world.make(p, state=states[names[1]])
     options = [o for o in world.desk().home()["options"] if o["project"] == p]
     without = [o for o in options if o["id"] != states[names[1]]]
-    with pytest.raises(TicketError, match="移す先を選んで"):
+    with pytest.raises(TicketError, match="移動先を選択して"):
         world.desk("owner").project_save({"id": p, "set": {}, "options": without})
     answer = world.desk("owner").project_save({"id": p, "set": {}, "options": [*without, {"type": "STATE", "name": "確認中", "stateClass": "DOING", "color": "teal"}],
                                                "moves": {states[names[1]]: states[names[0]]}})
@@ -150,11 +150,11 @@ def test_a_ticket_is_made_changed_and_its_changes_told(world):
     assert (first["no"], second["no"], first["revision"], first["stateClass"], first["reporter"]) == ("TKT-000001", "TKT-000002", 1, "TODO", "tester")
     assert first["watching"] and not first["unread"]
     done = next(i for n, i in states.items() if n == "完了")
-    row = world.desk("sato").save({"id": first["id"], "revision": 1, "set": {"state": done, "due": at("2026-12-29 23:59"), "labels": ["地図"]}, "note": "終わり"})["ticket"]
+    row = world.desk("sato").save({"id": first["id"], "revision": 1, "set": {"state": done, "due": at("2026-12-29 23:59"), "labels": ["地図"]}, "note": "終了"})["ticket"]
     assert row["stateClass"] == "DONE" and row["closedAt"] and row["respondedAt"] and row["revision"] == 2
     whole = world.desk().ticket({"id": "TKT-000001"})
     change = whole["changes"][-1]
-    assert [c["action"] for c in whole["changes"]] == ["CREATE", "UPDATE"] and change["note"] == "終わり"
+    assert [c["action"] for c in whole["changes"]] == ["CREATE", "UPDATE"] and change["note"] == "終了"
     assert {c["label"]: (c["from"], c["to"]) for c in change["changes"]} == {"状態": ("新規", "完了"), "期限": ("", "2026-12-29"), "ラベル": ("地図、急ぎ", "地図")}
     assert whole["ticket"]["unread"]
     world.desk().read({"ticket": first["id"]})
@@ -222,7 +222,7 @@ def test_links_children_and_what_blocks(world):
     a, b, c = world.make(p, title="一"), world.make(p, title="二"), world.make(p, title="三")
     world.desk().link({"ticket": a["id"], "type": "BLOCKS", "to": b["no"]})
     world.desk().link({"ticket": b["id"], "type": "BLOCKS", "to": c["id"]})
-    with pytest.raises(TicketError, match="輪"):
+    with pytest.raises(TicketError, match="循環"):
         world.desk().link({"ticket": c["id"], "type": "BLOCKS", "to": a["id"]})
     world.desk().link({"ticket": a["id"], "type": "ITEM", "item": {"kind": "IMAGE", "id": "IMG-1", "name": "画像 1"}})
     rows = {r["title"]: r for r in world.desk().list()["rows"]}
@@ -252,7 +252,7 @@ def test_comments_name_people_and_files_are_attached(world):
     whole = world.desk("suzuki").ticket({"id": t["id"]})
     assert [c["body"] for c in whole["comments"]] == ["@suzuki 見てください"] and whole["files"] == [file]
     assert base64.b64decode(world.desk("suzuki").file({"ticket": t["id"], "id": str(file["id"])})["data"]) == data
-    with pytest.raises(TicketError, match="書いた本人だけ"):
+    with pytest.raises(TicketError, match="投稿した本人のみ"):
         world.desk("suzuki").comment_edit({"id": "TC-ABCDEFGH", "body": "別"})
     world.desk().comment_edit({"id": "TC-ABCDEFGH", "body": "直した"})
     world.desk().detach({"ticket": t["id"], "id": file["id"]})
@@ -297,7 +297,7 @@ def test_the_order_of_states_and_the_items_needed(world):
     t = world.make(p, body="x", custom={"F2": "する"})
     assert t["custom"] == {"F2": "する"}
     assert world.desk().ticket({"id": t["id"]})["moves"] == [s["完了"]]
-    with pytest.raises(TicketError, match="へは進めない"):
+    with pytest.raises(TicketError, match="への変更は不可"):
         world.desk().save({"id": t["id"], "set": {"state": next(i for n, i in s.items() if n not in ("新規", "完了"))}})
     with pytest.raises(TicketError, match="担当・原因"):
         world.desk().save({"id": t["id"], "set": {"state": s["完了"]}})
@@ -339,7 +339,7 @@ def test_approval_before_a_state(world):
         world.desk().save({"id": t["id"], "set": {"state": s["完了"]}})
     assert world.desk().ticket({"id": t["id"]})["can"]["request"]
     assert world.desk().approval({"ticket": t["id"], "action": "request", "note": "お願いします"})["ticket"]["approval"] == "WAITING"
-    with pytest.raises(TicketError, match="承認する人"):
+    with pytest.raises(TicketError, match="承認者"):
         world.desk().approval({"ticket": t["id"], "action": "approve"})
     assert [n["kind"] for n in world.desk("boss").notices()["items"]] == ["APPROVAL"]
     with pytest.raises(TicketError, match="理由"):
@@ -454,7 +454,7 @@ def test_the_texts_to_hand_on(world):
     assert f"- 保存で落ちる（{t['no']}）" in world.desk().release_notes({"plan": release["id"]})["text"]
     then = world.make(p, title="配る")
     world.desk().link({"ticket": t["id"], "type": "BLOCKS", "to": then["id"]})
-    assert f"- このあとに進める: {then['no']} 配る" in world.desk().brief({"ticket": t["id"]})["text"]
+    assert f"- この後に進める: {then['no']} 配る" in world.desk().brief({"ticket": t["id"]})["text"]
     assert f"- 先に終わらせる: {t['no']} 保存で落ちる" in world.desk().brief({"ticket": then["id"]})["text"]
 
 

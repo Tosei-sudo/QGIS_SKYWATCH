@@ -830,7 +830,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
              "features": feats([{"attributes": {"CATEGORY_ID": i, "CATEGORY_NAME": n, "CATEGORY_NAME_EN": ne, "PARENT_ID": p or None,
                                                 "SORT_ORDER": o, "COLOR": c, "ACTIVE": 1}} for i, n, ne, p, o, c in AREA_CATEGORIES])},
             {"id": 6, "name": "管理番号リスト", "fields": AREA_LIST_FIELDS, "features": feats(_area_lists()[0])},
-            {"id": 7, "name": "管理番号リストの中身", "fields": AREA_LIST_ITEM_FIELDS, "features": feats(_area_lists()[1])}]},
+            {"id": 7, "name": "管理番号リストの項目", "fields": AREA_LIST_ITEM_FIELDS, "features": feats(_area_lists()[1])}]},
         {"name": "Work", "layers": [
             {"id": 0, "name": "分担", "fields": ASSIGNMENT_FIELDS, "features": []},
             {"id": 1, "name": "引き継ぎメモ", "fields": HANDOVER_FIELDS, "features": []},

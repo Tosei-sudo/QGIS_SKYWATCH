@@ -106,7 +106,7 @@ def test_set_then_move_and_the_log():
         "未配分 → 第1班の1 20 枚（SAR-Y スポットライト）", "第2班 → 第1班 10 枚（SAR-Y スポットライト）理由: 撮像の集中",
         "年の配分を設定（SAR-Y スポットライト 第1班 150・第2班 150）理由: 年度の初め"]
     assert out["log"][0]["actor"] == "tester" and out["log"][0]["at"] == NOW
-    for b, why in [({"from": "第2班", "to": "第1班", "scenes": 15}, "移せるのは「第2班」の残り 14 枚まで"),
+    for b, why in [({"from": "第2班", "to": "第1班", "scenes": 15}, "移動できるのは「第2班」の残り 14 枚まで"),
                    ({"from": "第2班", "to": "第9班", "scenes": 1}, "チーム「第9班」なし"),
                    ({"from": "第2班", "to": "第1班", "scenes": 1, "year": -1}, "去年の配分は変更不可"),
                    ({"from": "第2班", "to": "第1班", "scenes": 1, "mode": "なし"}, "年間撮像上限「SAR-Y（なし）」なし")]:
@@ -127,7 +127,7 @@ def test_who_may_and_without_the_tables():
     assert part.state(setup.ask())["canMove"] is False
     with pytest.raises(InputError, match="年間撮像上限は担当"):
         _list(setup)
-    with pytest.raises(InputError, match="配分を移すのは担当"):
+    with pytest.raises(InputError, match="配分の移動は担当"):
         part.ROUTES[("POST", "/move")](setup.ask(), {"sensor": "SAR-Y", "mode": "スポットライト", "from": "", "to": "第1班", "scenes": 1})
     plain = Setup(shares=False, log=False)
     assert not _list(plain)["editable"]

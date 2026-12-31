@@ -63,7 +63,7 @@ def test_csv_columns_with_maps_patterns_joined_times_and_row_filters():
     assert [(a.line, a.key, a.answer) for a in answers] == [
         (4, "000123", ADOPTED), (5, "77", REJECTED), (6, "78", WAITING), (7, "79", WAITING)]
     # A value the map does not name is not guessed (OK is 採用 only without a map).
-    assert problems == ["10 行目: 採否「OK」が不明（列の読み替え map に OK=採用 のように書く）", "only・skip で 2 行を読み飛ばし"]
+    assert problems == ["10 行目: 採否「OK」が不明（列の読み替え map に OK=採用 のように指定）", "only・skip で 2 行をスキップ"]
     first, second = answers[0], answers[1]
     assert first.planned_at == jst(2026, 11, 8, 10, 30) and first.satellite == "OPT-X 1" and first.system == "SYS-A"
     assert second.reason == "雲 予報 80%" and second.satellite == "OPT-X 2" and first.stated
@@ -72,7 +72,7 @@ def test_csv_columns_with_maps_patterns_joined_times_and_row_filters():
 
 def test_csv_without_headings_reads_columns_in_order_or_by_number():
     spec = spec_of({"header": False, "delimiter": ";", "columns": [
-        {"key": "ID", "target": "id"}, {"key": "(使わない)"}, {"key": "OK?", "target": "result"},
+        {"key": "ID", "target": "id"}, {"key": "(使用しない)"}, {"key": "OK?", "target": "result"},
         {"key": "LAT", "column": 6, "target": "centerLat"}, {"key": "LON", "column": 5, "target": "centerLon"}]})
     answers, problems = read_answers(b"R-1;x;yes;;139.7;35.3\nR-2;x;no\n", spec)
     assert problems == [] and [(a.line, a.key, a.answer) for a in answers] == [(1, "R-1", ADOPTED), (2, "R-2", REJECTED)]
@@ -187,7 +187,7 @@ def test_settings_problems():
         "s.columns[3].column は 1 からの列の番号で指定",
         "s.columns[3].pattern は正規表現として読み込み不可（missing ), unterminated subpattern at position 0）",
         "s.columns[4] はオブジェクトで指定",
-        "c.schema は format が json のときだけ",
+        "c.schema は format が json のときのみ指定可能",
         "j.schema に x-target: records の配列（結果の一覧）なし",
         "k.schema は JSON Schema かそのファイルのパスで指定",
     ]
@@ -234,7 +234,7 @@ def test_matching_by_any_key_day_and_system():
     assert problems == []
     assert same_key("k-0001") != same_key("K-1") and same_key("000123") == same_key("123")
     reading = match_answers(answers, day, requests, "SYS-A", d, spec, "a.csv", "A")
-    assert reading.problems == ["2 行目: 不明の X-404 はこの日このシステムに出力していないため読み飛ばし", "ほかのシステム（SYS-B）の行を読み飛ばし",
+    assert reading.problems == ["2 行目: 不明の X-404 はこの日このシステムに出力していないためスキップ", "他のシステム（SYS-B）の行をスキップ",
                                 "その日に出力していない依頼の 1 行を 2026-11-08 の出力の行に照合（2026-11-08 の採否として記録）"]
     # The first row is not ours and, being 不明, is nothing; 東京湾, planned by the system for the 9th, was handed out for
     # the 8th (the file's day) only: the 8th's row is answered (2026-11-20: rows are read for their days, none skipped).

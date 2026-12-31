@@ -159,7 +159,7 @@ def test_a_copy_that_fails_is_not_tried_again(copying, plugin, monkeypatch):
     # Read from the share, said once each.
     assert all(overviews_io.local_path(layer).startswith(str(place)) for layer in layers)
     failed = [text for text in said if "手元にコピー不可" in text]
-    assert len(failed) == 2 and "もうコピーしない" in failed[0], said
+    assert len(failed) == 2 and "コピーしない" in failed[0], said
     # Closed and opened again by its id: not tried again.
     QgsProject.instance().removeAllMapLayers()
     open_by_id(dock, monkeypatch)

@@ -121,7 +121,7 @@ def _put(table: SideTable, place: Place, part: Mapping[int, Sequence[Values]]) -
     for oid, (was, to) in part.items():
         said = now.get(oid)
         if said is None:
-            stay[oid] = "行がない"
+            stay[oid] = "行なし"
         elif not _is(said, to):
             if _is(said, was):
                 todo.append(_values(table, oid, to))
@@ -137,7 +137,7 @@ def _remove(table: SideTable, part: Mapping[int, Sequence[Values]]) -> tuple[int
     todo = [oid for oid, said in now.items() if _is(said, part[oid][0][WHOLE])]
     if todo:
         table.edit(deletes=todo)
-    return len(todo), {oid: "点検のあとに変わった行" for oid in now if oid not in todo}
+    return len(todo), {oid: "点検後に変更された行" for oid in now if oid not in todo}
 
 
 def _number(table: SideTable, place: Place, part: Mapping[int, Sequence[Values]]) -> tuple[int, dict[int, str]]:

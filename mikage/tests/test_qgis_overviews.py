@@ -462,7 +462,7 @@ def test_failing_gdaladdo_falls_back_to_qgis(tmp_path, no_cache, monkeypatch):
     monkeypatch.setattr(overviews_io.QgsMessageLog, "logMessage", lambda text, *a, **k: logged.append(text))
     path = image(tmp_path / "f.tif")
     assert build_external(path, OverviewOptions()).kind == BUILT and overview_count(path) == 4
-    assert any("something went wrong" in t and "QGIS の中で作り直し" in t for t in logged)
+    assert any("something went wrong" in t and "QGIS 内で作り直し" in t for t in logged)
 
 
 def test_cancel_stops_gdaladdo(tmp_path, no_cache, monkeypatch):

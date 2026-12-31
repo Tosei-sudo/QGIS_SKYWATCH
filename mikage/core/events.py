@@ -285,7 +285,7 @@ def save_event(client: EsriClient, settings: EventSettings, event: Event, token:
     result = client.apply_edits(s.url, updates=[feature], token=token)
     r = (result.update_results or [{}])[0]
     if not r.get("success"):
-        raise EsriError(code="E305", detail="イベントの更新: " + ((r.get("error") or {}).get("description") or "" or "ほかの人が削除済みか"))
+        raise EsriError(code="E305", detail="イベントの更新: " + ((r.get("error") or {}).get("description") or "" or "他の人が削除済みの可能性"))
     return event
 
 
@@ -384,7 +384,7 @@ def need_there(client: EsriClient, source: EsriSource, ids: Iterable[str], what:
     there = client.find(source.url, source.fields["id"], ids, token, out_fields=source.fields["id"]) if ids else {}
     gone = sum(1 for i in ids if i not in there)
     if gone:
-        raise EsriError(f"{what}{f' {gone} 件' if len(ids) > 1 else ''}はほかの人が削除済み。「最新を取得」のあとで選び直し", code="E302")
+        raise EsriError(f"{what}{f' {gone} 件' if len(ids) > 1 else ''}は他の人が削除済み。「最新を取得」の後に再選択", code="E302")
 
 
 def add_links(client: EsriClient, settings: EventSettings, event_ids: Sequence[str], items: Sequence[LinkItem],
@@ -421,7 +421,7 @@ def add_links(client: EsriClient, settings: EventSettings, event_ids: Sequence[s
             else:
                 failures.append((r.get("error") or {}).get("description") or "追加失敗")
     if failures:
-        raise EsriError(f"{len(failures)} 件をサーバーが受け付けない（{added} 件は追加済み）", code="E305", detail=failures[0])
+        raise EsriError(f"{len(failures)} 件をサーバーが拒否（{added} 件は追加済み）", code="E305", detail=failures[0])
     return added, skipped
 
 
@@ -440,7 +440,7 @@ def set_link_note(client: EsriClient, settings: EventSettings, links: Sequence[E
     results = client.apply_edits(s.url, updates=updates, token=token).update_results
     failed = [r for r in results if not r.get("success")]
     if failed:
-        raise EsriError(f"メモ {len(failed)} 件をサーバーが受け付けない", code="E305")
+        raise EsriError(f"メモ {len(failed)} 件をサーバーが拒否", code="E305")
     return sum(1 for x in links if x.oid is not None)
 
 
@@ -451,7 +451,7 @@ def remove_links(client: EsriClient, settings: EventSettings, links: Sequence[Ev
         results = client.delete_features(settings.links.url, ids[start:start + 500], token)
         failed = [r for r in results if not r.get("success")]
         if failed:
-            raise EsriError(f"紐付け {len(failed)} 件の解除をサーバーが受け付けない", code="E305", detail=(failed[0].get("error") or {}).get("description") or "")
+            raise EsriError(f"紐付け {len(failed)} 件の解除をサーバーが拒否", code="E305", detail=(failed[0].get("error") or {}).get("description") or "")
     return sum(1 for x in links if x.oid is not None)
 
 

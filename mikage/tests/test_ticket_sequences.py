@@ -59,12 +59,12 @@ def test_a_ticket_sent_again_leaves_what_others_did(world):  # noqa: F811
     made = world.desk().save(ask)["ticket"]
     world.desk("sato").save({"id": made["id"], "revision": 1, "set": {"title": "佐藤の題名", "priority": "LOW"}})
     answer = world.desk().save({**ask, "set": {"title": "直した題名", "priority": "HIGH", "body": "足した"}})
-    assert (answer["ticket"]["title"], answer["ticket"]["priority"]) == ("佐藤の題名", "LOW") and "そのまま" in answer["note"]
+    assert (answer["ticket"]["title"], answer["ticket"]["priority"]) == ("佐藤の題名", "LOW") and "変更なし" in answer["note"]
     # Another's id is not a way to their ticket.
     team = world.desk("owner").home()["teams"][0]["id"]
     p2 = world.project(viewMode="MEMBERS", createAll=False, createTeams=[team], workAll=False, workTeams=[team])
     hidden = world.desk("owner").save({"newId": "TK-HHHHHHHH", "project": p2, "set": {"title": "見えない"}})["ticket"]
-    with pytest.raises(TicketError, match="見られる人"):
+    with pytest.raises(TicketError, match="閲覧できる人"):
         world.desk("outsider").save({"newId": hidden["id"], "project": p, "set": {"title": "のっとり"}})
     assert world.desk("owner").ticket({"id": hidden["id"]})["ticket"]["title"] == "見えない"
 
@@ -81,7 +81,7 @@ def test_a_comment_sent_again_is_told(world):  # noqa: F811
     whole = world.desk().ticket({"id": t["id"]})
     assert [c["body"] for c in whole["comments"]] == ["見ました。直します"]
     assert whole["ticket"]["unread"] and whole["ticket"]["respondedAt"] and whole["ticket"]["labels"] == ["返事あり"] and "sato" in whole["watchers"]
-    with pytest.raises(TicketError, match="本人だけ"):
+    with pytest.raises(TicketError, match="本人のみ"):
         world.desk("tanaka").comment({**ask, "body": "別の人"})
 
 
@@ -115,7 +115,7 @@ def test_settings_sent_again(world):  # noqa: F811
     with pytest.raises(UnreachableError):
         lost(world.desk("owner"), "projects").project_save(body)
     assert world.desk("owner").project_save(body)["project"]["revision"] == 2
-    with pytest.raises(TicketError, match="ほかの人が"):
+    with pytest.raises(TicketError, match="他の人が"):
         world.desk("owner").project_save({**body, "set": {"description": "別の説明"}})
     # A 自動化, a new one and one changed.
     rule = {"newId": "TS-ABCDEFGH", "project": p, "type": "RULE", "set": {"name": "はじめ", "body": {"on": "COMMENT", "then": []}}}
@@ -127,7 +127,7 @@ def test_settings_sent_again(world):  # noqa: F811
     with pytest.raises(UnreachableError):
         lost(world.desk("owner"), "settings").setting_save(change)
     assert world.desk("owner").setting_save(change)["setting"]["name"] == "三つ目"
-    with pytest.raises(TicketError, match="ほかの人が"):
+    with pytest.raises(TicketError, match="他の人が"):
         world.desk("owner").setting_save({**change, "set": {"name": "四つ目"}})
     # A スプリント.
     plan = {"newId": "TN-ABCDEFGH", "project": p, "set": {"type": "SPRINT", "name": "1 週目"}}
@@ -210,5 +210,5 @@ def test_what_a_setting_names_may_be_gone(world):  # noqa: F811
     world.desk("sato").comment({"ticket": t["id"], "body": "見ました"})
     assert world.desk().ticket({"id": t["id"]})["ticket"]["labels"] == ["返事"]
     answer = world.desk().save({"project": p, "template": form["id"], "set": {"title": "年末の点検"}})
-    assert answer["ticket"]["impact"] == "HARD" and "テンプレート「点検」の「部品」は入れずに作成" in answer["note"]
+    assert answer["ticket"]["impact"] == "HARD" and "テンプレート「点検」の「部品」は未入力のまま作成" in answer["note"]
     assert [c["title"] for c in world.desk().ticket({"id": answer["ticket"]["id"]})["children"]] == ["確認"]

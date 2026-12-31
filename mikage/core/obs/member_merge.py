@@ -56,12 +56,12 @@ def individuals_of(taxa: Iterable[Taxon], kept: Optional[Iterable[str]] = None) 
 def refusal(known: Mapping[str, Individual], sources: Sequence[str], target: str) -> str:
     """Why individuals (個体 IDs) cannot be made one ("" when they can)."""
     if target not in known or any(i not in known for i in sources):
-        return "選んだ個体が分類体系にない（ほかの人が変更した可能性。「更新」で取得し直す）"
+        return "選択した個体が分類体系になし（他の人が変更した可能性。「更新」で再取得）"
     if not sources or target in sources or len(set(sources)) != len(sources):
         return "統合する個体を 2 つ以上選択"
     root = path_of(known[target].kind)[0]
     other = next((known[i] for i in sources if path_of(known[i].kind)[0] != root), None)
-    return f"大分類が違う個体は統合不可（「{other.name}」は{path_of(other.kind)[0]}、「{known[target].name}」は{root}）" if other else ""
+    return f"大分類が異なる個体は統合不可（「{other.name}」は{path_of(other.kind)[0]}、「{known[target].name}」は{root}）" if other else ""
 
 
 @dataclass

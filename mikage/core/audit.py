@@ -1158,11 +1158,11 @@ def verify(lines: Iterable[tuple[str, str]]) -> tuple[list[SessionCheck], list[s
             hashes = {h for h, _, _ in versions}
             h, where, rec = versions[0]
             if len(hashes) > 1:
-                check.problems.append(f"{seq} 番に内容の違う行が 2 つ以上（{where}）")
+                check.problems.append(f"{seq} 番に内容の異なる行が 2 つ以上（{where}）")
             if seq != expected:
                 check.problems.append(f"{expected}〜{seq - 1} 番の行なし" if seq - 1 > expected else f"{expected} 番の行なし")
             elif previous_hash is not None and (rec.get("prev") or "") != previous_hash:
-                check.problems.append(f"{seq - 1} 番の行が書き換えられている（{seq} 番の prev と合わない、{where}）")
+                check.problems.append(f"{seq - 1} 番の行が書き換えられている（{seq} 番の prev と不一致、{where}）")
             elif previous_hash is None and seq == 1 and rec.get("prev"):
                 check.problems.append(f"1 番の行の prev が空以外（{where}）")
             previous_hash = h
@@ -1209,7 +1209,7 @@ def check_text(folder: str) -> tuple[str, bool]:
     for s in sessions:
         mark = "問題" if s.problems else "OK"
         out.append(f"[{mark}] {s.session}  {s.user}@{s.computer}  {s.first} 〜 {s.last}  {s.lines} 行"
-                   + ("" if s.ended else "（終了の行なし: 動作中か、送られていない・異常終了）"))
+                   + ("" if s.ended else "（終了の行なし: 動作中か、未送信・異常終了）"))
         out.extend(f"  - {p}" for p in s.problems)
     if bad:
         out.append("")

@@ -59,7 +59,7 @@ def test_a_white_marks_form_deletes_the_thing_with_its_records_on_the_images_bef
     seen = _asked(monkeypatch, False)
     dock.remove_form_thing()
     assert len(seen) == 1 and seen[0].startswith("「さざなみ」の記録をすべて削除: 2 件・画像 2 枚")
-    assert "復元可能" in seen[0] and "ほかの人" not in seen[0]
+    assert "復元可能" in seen[0] and "他の人" not in seen[0]
     assert len([o for o in book.living() if o.object_id == ids["さざなみ"]]) == 2 and dock.form.isVisible()
     # 削除: every record of it (d1 and d2), the form closed, its white row gone; the other thing stays.
     seen = _asked(monkeypatch, True)
@@ -159,7 +159,7 @@ def test_a_shared_store_reads_the_thing_whole_in_a_task_and_says_whose_records_g
     seen = _asked(monkeypatch, True)
     dock.delete_key()
     assert wait_for(lambda: dock.status.text() == "「岩」の記録 2 件（画像 2 枚）を削除"), dock.status.text()
-    assert seen[0].startswith("「岩」の記録をすべて削除: 2 件・画像 2 枚") and "ほかの人の記録を含む: 鈴木 1 件" in seen[0]
+    assert seen[0].startswith("「岩」の記録をすべて削除: 2 件・画像 2 枚") and "他の人の記録を含む: 鈴木 1 件" in seen[0]
     assert all(r["attributes"]["DELETED_AT"] for r in layer.rows)
     # 「元に戻す」: sent back in a task.
     widget = iface.messageBar().items()[-1]

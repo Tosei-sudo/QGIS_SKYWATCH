@@ -207,7 +207,7 @@ def moved_members(taxa: Sequence[Taxon], members: Iterable[str], rows: Mapping[s
         if row is None or row["of"] == into.id:
             continue
         if same_name(row["name"]) in named:
-            raise ValueError(f"個体「{row['name']}」が「{into.kind}」に 2 つになる（先に「個体の統合」で 1 つにするか、選択から外す）")
+            raise ValueError(f"個体「{row['name']}」が「{into.kind}」に重複（先に「個体の統合」で 1 つにするか、選択から除外する）")
         named[same_name(row["name"])] = row["name"]
         at += 1
         out[key] = [dict(row), {**row, "of": into.id, "at": at}]
@@ -237,14 +237,14 @@ def new_path(taxa: Sequence[Taxon], name: str, parent: str) -> list[str]:
     """The path of a class of a name under another (分類 ID; "": a 大分類). ValueError: why there cannot be one."""
     above = next((t for t in taxa if t.id == parent), None)
     if parent and above is None:
-        raise ValueError("上の分類が分類体系にない（ほかの人が変更した可能性。「更新」で取得し直す）")
+        raise ValueError("上位の分類が分類体系になし（他の人が変更した可能性。「更新」で再取得）")
     name = segment_name(name)
     if not name:
         raise ValueError("新しい分類の名前を入力")
     path = [*(above.path if above is not None else ()), name]
     twin = next((t for t in taxa if t.path[:-1] == path[:-1] and same_name(t.path[-1]) == same_name(name)), None)
     if twin is not None:
-        raise ValueError(f"「{kind_of(twin.path)}」はもうある（「今ある分類から選ぶ」で選択）")
+        raise ValueError(f"「{kind_of(twin.path)}」は登録済み（「今ある分類から選ぶ」で選択）")
     return path
 
 

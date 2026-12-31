@@ -172,10 +172,10 @@ class UploadReport:
         parts = [f"{KINDS.get(k, k)} {n} 件" for k, n in self.sent.items() if n]
         out = ("送信: " + "・".join(parts)) if parts else "送信したものなし"
         if self.drafts:
-            out += (f"。ほかの人が先に変更した観測記録 {self.drafts} 件は送らずに送信待ちに保管"
+            out += (f"。他の人が先に変更した観測記録 {self.drafts} 件は未送信のまま送信待ちに保管"
                     "（一覧の「フォームで開く」で確認してから送信）")
         if self.kept:
-            out += f"。送れず残したもの {len(self.kept)} 件（{self.kept[0]}{' ほか' if len(self.kept) > 1 else ''}）"
+            out += f"。未送信で残したもの {len(self.kept)} 件（{self.kept[0]}{' 他' if len(self.kept) > 1 else ''}）"
         if self.notes:
             out += f"。{self.notes[0]}"
         return out

@@ -113,27 +113,27 @@ class ClassifyAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
-            "画像の画素を、色（バンドの値）の似たものどうしのクラスに分けて色分けし、クラスごとの面積を算出。\n\n"
+            "画像の画素を、色（バンドの値）の近いものどうしのクラスに分けて色分けし、クラスごとの面積を算出。\n\n"
             "自動（教師なし）: 画素の見本（最大 6 万画素）を k-means でクラスの数に分割。クラス 1 が最も暗い。\n"
             "学習ポリゴン（教師あり）: ポリゴンのレイヤーで見本を囲み、クラス名の属性の値ごとに 1 クラス（2 クラス以上）。"
-            "最尤法はクラスごとの平均とばらつき、最短距離法は平均のみで判定。最尤法は 1 クラスにつき「使うバンドの数 + 1」画素以上の見本が必要。\n"
-            "使うバンドの指定がなければ全バンドを使用。いずれかのバンドに値のない画素は分類なし（0）。\n"
+            "最尤法はクラスごとの平均とばらつき、最短距離法は平均のみで判定。最尤法は 1 クラスにつき「使用するバンドの数 + 1」画素以上の見本が必要。\n"
+            "使用するバンドの指定がなければ全バンドを使用。いずれかのバンドに値のない画素は分類なし（0）。\n"
             "結果はクラス番号の画像（8 ビット、0 はデータなし）と、クラスごとの画素数・面積（楕円体）・割合の表。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT, tr("分類する画像")))
-        self.addParameter(QgsProcessingParameterEnum(self.METHOD, tr("分け方"), [tr(x) for x in METHOD_LABELS], defaultValue=0))
-        self.addParameter(QgsProcessingParameterNumber(self.CLASSES, tr("クラスの数（自動のとき）"), QgsProcessingParameterNumber.Type.Integer,
+        self.addParameter(QgsProcessingParameterEnum(self.METHOD, tr("分類方法"), [tr(x) for x in METHOD_LABELS], defaultValue=0))
+        self.addParameter(QgsProcessingParameterNumber(self.CLASSES, tr("クラスの数（自動の場合）"), QgsProcessingParameterNumber.Type.Integer,
                                                        6, False, 2, MAX_CLASSES))
-        self.addParameter(QgsProcessingParameterFeatureSource(self.TRAINING, tr("学習用のレイヤー（教師ありのとき）"),
+        self.addParameter(QgsProcessingParameterFeatureSource(self.TRAINING, tr("学習用のレイヤー（教師ありの場合）"),
                                                               [QgsProcessing.SourceType.TypeVectorPolygon], optional=True))
         self.addParameter(QgsProcessingParameterField(self.FIELD, tr("クラス名の属性"), parentLayerParameterName=self.TRAINING, optional=True))
         self.addParameter(QgsProcessingParameterBoolean(self.OUTLINE, tr("クラスごとにポリゴン化"), False))
         advanced = [
-            QgsProcessingParameterBand(self.BANDS, tr("使うバンド（指定なしで全バンド）"), None, self.INPUT, optional=True, allowMultiple=True),
+            QgsProcessingParameterBand(self.BANDS, tr("使用するバンド（指定なしで全バンド）"), None, self.INPUT, optional=True, allowMultiple=True),
             QgsProcessingParameterNumber(self.MIN_PIXELS, tr("最小の大きさ（画素）"), QgsProcessingParameterNumber.Type.Integer, 9, False, 1),
-            QgsProcessingParameterNumber(self.SEED, tr("乱数の種（自動のとき）"), QgsProcessingParameterNumber.Type.Integer, 1, False, 0),
+            QgsProcessingParameterNumber(self.SEED, tr("乱数の種（自動の場合）"), QgsProcessingParameterNumber.Type.Integer, 1, False, 0),
         ]
         for p in advanced:
             p.setFlags(p.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)
@@ -160,7 +160,7 @@ class ClassifyAlgorithm(QgsProcessingAlgorithm):
                 raise QgsProcessingException(tr("学習用のレイヤー（見本を囲んだポリゴン）を選択"))
             field = self.parameterAsString(parameters, self.FIELD, context)
             if not field:
-                raise QgsProcessingException(tr("クラス名を入れた属性を選択"))
+                raise QgsProcessingException(tr("クラス名の属性を選択"))
             self._training = training_of(source, field, self._crs, context.transformContext())
             if len(self._training) < 2:
                 raise QgsProcessingException(tr("クラスが {n} つのみ（属性の値が 2 種類以上必要）").format(n=len(self._training)))

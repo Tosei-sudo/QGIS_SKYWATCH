@@ -40,7 +40,7 @@ def target_of(ask: Ask, item: Any) -> Target:
     """The image the page shows ({id, …}): the one open or listed in QGIS, else as the image catalog has it (the 結合画像 it is a scene of)."""
     image_id = text(field_of(item, "id"), 500)
     if not image_id:
-        raise InputError("画像なし（「画像を見る」などで画像を選ぶ）")
+        raise InputError("画像なし（「画像を見る」などで画像を選択）")
     here = _here(ask.book(), image_id)
     if here is not None:
         return _within(ask, Target(here, tuple(here.scenes) or (here.id,), image_id))
@@ -52,7 +52,7 @@ def target_of(ask: Ask, item: Any) -> Target:
             raise InputError(f"{image_id} は画像カタログになし（QGIS で開くと記録可能）")
         listed = ask.env.listed(found.record)
         if listed is None:
-            raise InputError(f"{image_id} の画像カタログの情報が読めない")
+            raise InputError(f"{image_id} の画像カタログの情報は読み込み不可")
         image = ObservedImage(listed.id, listed.name, listed.time, listed.box, None, "layer" if listed.time is not None else "",
                               satellite=listed.satellite, satellite_origin="layer" if listed.satellite else "", rings=listed.rings or None,
                               scenes=tuple(listed.scenes), level=listed.level)

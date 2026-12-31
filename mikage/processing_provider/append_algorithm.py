@@ -110,12 +110,12 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
         return tr(
             "入力レイヤーの地物を、既にある追加先レイヤーに追加（ArcGIS の「追加（Append）」と同じ）。\n\n"
             "追加先: プロジェクトのレイヤー（GeoPackage・Shapefile・PostGIS・スクラッチなど）か、ArcGIS フィーチャレイヤーの URL。"
-            "ArcGIS へはミカゲの書き込みと同じく、作成者・更新者の列・監査ログ・タイムゾーンの補正つきで送信。座標系は追加先に変換。\n"
-            "フィールドマップ: 「アペンド（既存レイヤーへ追加）…」の画面で保存した名前か、その JSON。空なら列名（大文字小文字・エイリアスも）で対応。"
+            "ArcGIS へは MIKAGE の書き込みと同じく、作成者・更新者の列・監査ログ・タイムゾーンの補正つきで送信。座標系は追加先に変換。\n"
+            "フィールドマップ: 「アペンド（既存レイヤーへ追加）…」の画面で保存した名前か、その JSON。空の場合は列名（大文字小文字・エイリアスも）で対応。"
             "JSON にない追加先の列も列名で対応。\n"
             "キー列: 追加先の列名（コンマ区切り）。同じ値の地物が追加先にあれば更新、なければ追加。\n"
-            "全部か無しか: 1 件でも失敗したら、今回の分をすべて取り消し。\n"
-            "ミカゲ自身の表（観測記録・撮像依頼など）は、管理者の担当だけが追加先にできる。"
+            "一括処理: 1 件でも失敗した場合は、今回の分をすべて取り消し。\n"
+            "MIKAGE 自身の表（観測記録・撮像依頼など）は、管理者の担当のみ追加先に指定可能。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
@@ -124,7 +124,7 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
                                                             optional=True))
         self.addParameter(QgsProcessingParameterString(self.TARGET_URL, tr("追加先の ArcGIS フィーチャレイヤーの URL（レイヤーの代わりに）"),
                                                        optional=True))
-        self.addParameter(QgsProcessingParameterEnum(self.SCHEMA_TYPE, tr("列の合わせ方（スキーマタイプ）"),
+        self.addParameter(QgsProcessingParameterEnum(self.SCHEMA_TYPE, tr("列の照合方法（スキーマタイプ）"),
                                                      [tr(ap.SCHEMA_NAMES[s]) for s in SCHEMAS], defaultValue=0))
         self.addParameter(QgsProcessingParameterString(self.FIELD_MAP, tr("フィールドマップ（保存した名前か JSON。空なら列名で対応）"),
                                                        multiLine=True, optional=True))
@@ -134,7 +134,7 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
                                                        optional=True))
         advanced = [
             QgsProcessingParameterBoolean(self.UPDATE_GEOMETRY, tr("更新する地物の形状も更新"), False),
-            QgsProcessingParameterBoolean(self.ENFORCE_DOMAINS, tr("ドメインに合わない値の地物は飛ばす"), True),
+            QgsProcessingParameterBoolean(self.ENFORCE_DOMAINS, tr("ドメインに合わない値の地物はスキップ"), True),
             QgsProcessingParameterBoolean(self.TRUNCATE, tr("長い文字列は切り詰めて追加"), False),
         ]
         for p in advanced:
@@ -142,7 +142,7 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
             self.addParameter(p)
         self.addParameter(QgsProcessingParameterBoolean(self.ALL_OR_NOTHING, tr("1 件でも失敗したら今回の分をすべて取り消し"), True))
         self.addOutput(QgsProcessingOutputString(self.OUTPUT, tr("追加先")))
-        for name, label in ((self.APPENDED, "追加した地物数"), (self.UPDATED, "更新した地物数"), (self.SKIPPED, "飛ばした地物数"),
+        for name, label in ((self.APPENDED, "追加した地物数"), (self.UPDATED, "更新した地物数"), (self.SKIPPED, "スキップした地物数"),
                             (self.FAILED, "失敗した地物数")):
             self.addOutput(QgsProcessingOutputNumber(name, tr(label)))
 
@@ -166,7 +166,7 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
         self._client, self._token = None, None
         if target.is_esri:
             if not url.lower().startswith(("http://", "https://")) and not target.url.lower().startswith(("http://", "https://")):
-                raise QgsProcessingException(tr("追加先の URL は http:// か https:// で始まる"))
+                raise QgsProcessingException(tr("追加先の URL は http:// か https:// で開始"))
             if plugin is None:
                 raise QgsProcessingException(tr("ArcGIS へ追加するにはプラグインの設定ファイルが必要"))
             role = append_io.own_table_of(target.url, plugin)
@@ -175,7 +175,7 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
             if role and callable(allowed) and not allowed("append.own_tables"):
                 from ..core.errors import tagged, text
 
-                raise QgsProcessingException(tagged(text("E206", f"（「{role}」はミカゲの画面で書く表。追加先にできるのは管理者の担当だけ）"), "E206"))
+                raise QgsProcessingException(tagged(text("E206", f"（「{role}」は MIKAGE の画面で編集する表。追加先に指定できるのは管理者の担当のみ）"), "E206"))
             self._client = plugin.esri()
             self._token = None
         selected = self.parameterAsBoolean(parameters, self.SELECTED, context)
@@ -249,9 +249,9 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
         feedback.pushInfo(the_plan.summary())
         skipped = [p for p in the_plan.rows if p.action == ap.SKIP]
         for p in skipped[:TOLD]:
-            feedback.pushWarning(tr("飛ばす: {i} の {n}: {r}").format(i=p.input, n=p.number, r="、".join(p.reasons)))
+            feedback.pushWarning(tr("スキップ: {i} の {n}: {r}").format(i=p.input, n=p.number, r="、".join(p.reasons)))
         if len(skipped) > TOLD:
-            feedback.pushWarning(tr("他 {n} 件を飛ばす").format(n=f"{len(skipped) - TOLD:,}"))
+            feedback.pushWarning(tr("他 {n} 件をスキップ").format(n=f"{len(skipped) - TOLD:,}"))
         self._plan = the_plan
         if target.is_esri and the_plan.writes:
             try:

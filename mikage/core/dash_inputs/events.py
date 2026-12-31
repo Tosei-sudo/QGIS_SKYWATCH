@@ -94,7 +94,7 @@ def _time(v: Any, what: str) -> Optional[int]:
         return None
     t = ms_of(v)
     if t is None or not math.isfinite(t):
-        raise InputError(f"{what}の日時が読めない")
+        raise InputError(f"{what}の日時は読み取り不可")
     return t
 
 
@@ -103,7 +103,7 @@ def rings_of(value: Any) -> Optional[list]:
     if value is None:
         return None
     if not isinstance(value, list):
-        raise InputError("範囲が読めない")
+        raise InputError("範囲は読み取り不可")
     out, n = [], 0
     for ring in value:
         pts = [[float(p[0]), float(p[1])] for p in ring if isinstance(p, list) and len(p) >= 2 and is_number(p[0]) and is_number(p[1])] \
@@ -133,7 +133,7 @@ def one(client, s: EventSettings, event_id: str) -> Event:
             a = f.get("attributes") or {}
             oid = a.get(info.object_id_field)
             return replace(e, oid=int(oid) if is_number(oid) else e.oid)
-    raise InputError("このイベントはもうない（ほかの人が削除済みか）")
+    raise InputError("このイベントは見つからない（他の人が削除済みの可能性）")
 
 
 def save(ask: Ask, body: Any) -> dict[str, Any]:
@@ -156,9 +156,9 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     status = _text(v.get("status"), 20) or OPEN
     if status not in STATUSES:
         raise InputError(f"状態は {'・'.join(STATUSES)} のどちらか")
-    start, end = _time(v.get("start"), "始まり"), _time(v.get("end"), "終わり")
+    start, end = _time(v.get("start"), "始まり"), _time(v.get("end"), "終了")
     if start is not None and end is not None and end < start:
-        raise InputError("終わりが始まりより前")
+        raise InputError("終了が開始より前")
     rings = rings_of(v.get("rings"))
     values = dict(name=name, kind=_text(v.get("kind")), status=status, start=start, end=end, note=typed(v.get("note"), "メモ", MAX_LONG))
     if base is not None:
@@ -260,7 +260,7 @@ def link(ask: Ask, body: Any) -> dict[str, Any]:
     ids = [i for i in (_text(x, 100) for x in (body.get("events") or [] if isinstance(body.get("events"), list) else [])) if i][:50]
     items = items_of(ask, body.get("items"))
     if not ids or not items:
-        raise InputError("イベントと入れる項目を選択")
+        raise InputError("イベントと追加する項目を選択")
     client = ask.client()
     if body.get("unlink") is True:
         keys = {(x.type, x.item_id) for x in items}

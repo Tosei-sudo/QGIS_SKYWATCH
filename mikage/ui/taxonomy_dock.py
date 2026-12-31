@@ -798,7 +798,7 @@ class TaxonomyDock(PluginDock):
             if not others:
                 self._say(self.tr("「{k}」に記録 {n} 件あり。移動先の分類を先に追加").format(k=kind_of(path), n=count))
                 return
-            into = path_of(self.ask_class(self, self.tr("大分類の削除"), self.tr("「{k}」の記録 {n} 件の移動先の分類（大分類だけでも可）").format(
+            into = path_of(self.ask_class(self, self.tr("大分類の削除"), self.tr("「{k}」の記録 {n} 件の移動先の分類（大分類のみでも可能）").format(
                 k=kind_of(path), n=count), others, self.tr("移動して削除")))
             if not into:
                 return

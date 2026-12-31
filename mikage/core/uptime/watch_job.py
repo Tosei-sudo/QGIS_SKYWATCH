@@ -55,7 +55,7 @@ TIMEOUT = 30
 DAILY_BEFORE = 30
 
 #: 「稼働状況」 of the 統合データ分析 page (mikage-analysis src/main.ts), as a mail names it.
-PAGE = "http://127.0.0.1:{port}/#logs/uptime （ミカゲを起動している PC で開けます）"
+PAGE = "http://127.0.0.1:{port}/#logs/uptime （MIKAGE を起動している PC で開けます）"
 
 log = logging.getLogger(f"mikage.{TOOL}")
 
@@ -206,7 +206,7 @@ def tell(state: State, settings: UptimeSettings, where: str, mail: MailSettings,
                     sent += 1
                 elif any(code < 500 for code, _why in refused.values()):  # (busy: the same one again next time)
                     mark(None)
-                failed += [f"{address} あてのメールをサーバーが断った: {code} {why}" for address, (code, why) in refused.items()]
+                failed += [f"{address} あてのメールをサーバーが拒否: {code} {why}" for address, (code, why) in refused.items()]
     except MailError as error:
         failed.append(str(error))
     return sent, failed
@@ -219,11 +219,11 @@ def _tickets(look: Look, state: State, muted: bool, where: str, save: Callable[[
     settings = look.config.tickets
     if settings is None or not settings.feedback_project:
         if look.daily and settings is not None:
-            log.info("注意: チケットの送り先（tickets.feedbackProject）なしのため、停止のチケットは作らない")
+            log.info("注意: チケットの送り先（tickets.feedbackProject）なしのため、停止のチケットは作成しない")
         return []
     if look.unreachable(settings.tables["url"].url):
         if ticketing.due(state.incidents, state.at, muted):
-            log.info("チケットは、チケットの表が使えるようになった回に書く")
+            log.info("チケットは、チケットの表が使用可能になった回に書き込み")
         return []
     record = RunAudit(look.config.audit_log, folder, TOOL)
     try:
@@ -232,7 +232,7 @@ def _tickets(look: Look, state: State, muted: bool, where: str, save: Callable[[
         record.finish()
     if done:
         log.info(f"チケットに {done} 件を書き込み")
-    return [f"停止のチケットは書き込み不可（次の回に書く）: {why}"] if why else []
+    return [f"停止のチケットは書き込み不可（次回に書き込み）: {why}"] if why else []
 
 
 # ---------------------------------------------------------------- the run
@@ -258,7 +258,7 @@ def keep_settings(args: argparse.Namespace, folder: str, context: Optional[ssl.S
     if why or text is None:
         if not os.path.isfile(copy):
             return  # (read_settings says what is wrong with it)
-        log.info(f"注意: 設定ファイルは読み込み不可（{why}）。前に読んだ設定で実行")
+        log.info(f"注意: 設定ファイルは読み込み不可（{why}）。前回読み込んだ設定で実行")
     else:
         write_whole(copy, lambda part: _write_text(part, text))
     args.config = copy
@@ -301,7 +301,7 @@ def run(args: argparse.Namespace, folder: str) -> int:
     store = Store(os.path.join(folder, STATE), settings.folder if results.level != STOP else "", pc)
     state, other = store.load()
     if other and now - state.at < OTHER and not args.dry_run:
-        log.info(f"ほかの PC（{other}）が確認しているため、今回は実行しない")
+        log.info(f"他の PC（{other}）が確認中のため、今回は実行しない")
         return 0
     client = signed_client(config, credentials(args), context, url_transport(context, TIMEOUT, agent=USER_AGENT), log, TIMEOUT)
     look = Look(client, config, settings, now, state.items, args.dry_run or daily_due(state, settings, now),
@@ -347,11 +347,11 @@ def keep(look: Look, before: State, store: Store, config: Any, context: Optional
         if sent:
             log.info(f"メール {sent} 通を送信")
     elif look.daily:
-        log.info("注意: メールの設定（notices.mail と、その groupAddress か uptime.mailTo）なしのため、知らせは記録だけ")
+        log.info("注意: メールの設定（notices.mail と、その groupAddress か uptime.mailTo）なしのため、通知は記録のみ")
     failed += _tickets(look, state, muted is not None, where, lambda: store.save(state), folder)
     if look.put_off:
         log.info("1 日 1 回の確認は、サーバーが応答する回に行う")
-    log.info(_count_text(items) + ("（知らせを止めている間）" if muted else ""))
+    log.info(_count_text(items) + ("（通知の停止中）" if muted else ""))
     if not store.shared:
         return failed  # (its own 対象 says why, and it is mailed)
     try:
@@ -369,23 +369,23 @@ def _say_changes(before: State, state: State) -> None:
         if was is None:
             log.info(f"{WORDS[i['level']]}: {i['title']}（{i['id']}）")
         elif was["to"] is None and i["to"] is not None:
-            log.info(f"終わり: {i['title']}（{i['id']}）")
+            log.info(f"終了: {i['title']}（{i['id']}）")
 
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="scheduled_watch.py",
         description="ArcGIS・画像の取り込み・定期処理・軌道と予報が動いているかを確かめ、結果を共有フォルダに残し、止まったときと戻ったときにメールを送る（QGIS なし）。"
-                    "表に書くのは停止のチケットだけで、自動の再起動はしない。Windows のタスクスケジューラなどから 5 分おきに実行する。")
+                    "表に書き込むのは停止のチケットのみ。自動の再起動はしない。Windows のタスクスケジューラなどから 5 分おきに実行する。")
     add_common_options(p, TOOL, 10, "1 回の実行の上限（分、既定 10）。過ぎたら残りの対象は次の回")
-    p.add_argument("--dry-run", action="store_true", help="確かめた結果を出すだけ（1 日 1 回の確認も行う）。記録もメールもなし")
-    p.add_argument("--mail-test", default="", metavar="アドレス", help="設定ファイルの notices.mail で確認のメールを 1 通だけ送り、ほかは何もしない")
+    p.add_argument("--dry-run", action="store_true", help="確認の結果を表示するのみ（1 日 1 回の確認も実行）。記録とメールはなし")
+    p.add_argument("--mail-test", default="", metavar="アドレス", help="設定ファイルの notices.mail で確認のメールを 1 通のみ送信し、他の処理は行わない")
     return p
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = parser().parse_args(argv)
-    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前の回の確認がまだ動いているため、今回は実行しない", run,
+    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前回の確認が実行中のため、今回は実行しない", run,
                     counted=not (args.dry_run or args.mail_test))
 
 

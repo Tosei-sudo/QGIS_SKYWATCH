@@ -176,7 +176,7 @@ def references(config: Any) -> list[Reference]:
     tables = of("knowledge", "tables") or {}
     link = ("targetKind", "target", "name", "CLASS", "MEMBER")
     add("knowledge", "ナレッジの記事", tables.get("links"), ("targetKind", "target"), _linked(*link), _ids("target"), ("name",))
-    add("knowledgeDrafts", "ナレッジの書きかけ・承認待ち", tables.get("revisions"), ("links", "state"), _drafts,
+    add("knowledgeDrafts", "ナレッジの下書き・承認待ち", tables.get("revisions"), ("links", "state"), _drafts,
         lambda f, _shift: [f"{f['state']} <> 'PUBLISHED' AND {f['links']} IS NOT NULL"])
     add("knowledgeFigures", "ナレッジの写真", tables.get("figures"), ("kind",), _named("kind"), _every("kind"))
     add("references", "参考情報", of("reference_info", "layer"), ("kind",), _named("kind"), _every("kind"))

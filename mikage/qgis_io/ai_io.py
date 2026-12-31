@@ -113,7 +113,7 @@ def grid_of(extent: QgsRectangle, pixel_size: float) -> Grid:
     width = max(1, math.ceil(extent.width() / pixel_size - 1e-9))
     height = max(1, math.ceil(extent.height() / pixel_size - 1e-9))
     if width * height > MAX_PIXELS:
-        raise AiError(f"範囲が広すぎ（{width:,} × {height:,} 画素）。範囲を狭めるか画素を大きく")
+        raise AiError(f"範囲が過大（{width:,} × {height:,} 画素）。範囲を狭めるか画素の拡大が必要")
     return Grid(extent.xMinimum(), extent.yMaximum(), pixel_size, pixel_size, width, height)
 
 

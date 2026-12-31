@@ -78,7 +78,7 @@ def test_an_esri_store_finds_what_is_asked_and_refuses_everything():
     fake, _layer, store = esri()
     store.save([obs(id="a", kind="船舶 > 護衛艦", object_name="あおば"), obs(id="b", kind="航空機", lon=FAR[0], lat=FAR[1]),
                 obs(id="c", kind="船舶", deleted_at=day(5))])
-    with pytest.raises(EsriError, match="全件は読まない"):
+    with pytest.raises(EsriError, match="全件取得は不可"):
         store.find(RecordQuery(living=True))
     assert [o.id for o in store.find(RecordQuery(kinds=("船舶",)))] == ["a", "c"]
     assert [o.id for o in store.find(RecordQuery(kinds=("船舶",), living=True))] == ["a"]
@@ -136,15 +136,15 @@ def test_a_shared_book_reads_around_the_image_and_asks_for_the_rest(tmp_path):
     said = []
     # No image yet: nothing read but the classification.
     book = book_of(store, tmp_path, said)
-    assert book.scoped and book.reload().endswith("画像を選ぶと、その画像とまわりの記録を取得") and book.records == []
+    assert book.scoped and book.reload().endswith("画像を選択すると、その画像と周辺の記録を取得") and book.records == []
     book.set_open_images(IMAGES, "L5")
     assert book.current.id == "d5" and book.needs_around()
     book.reload()
-    assert sorted(o.id for o in book.records) == ["here", "near"] and said[-1].endswith("この画像 1 件、まわりの記録 1 件")
+    assert sorted(o.id for o in book.records) == ["here", "near"] and said[-1].endswith("この画像 1 件、周辺の記録 1 件")
     assert not book.needs_around()
     # Another image: its surroundings added to those read.
     book.go_to("f")
-    assert book.needs_around() and book.read_around().endswith("この画像 1 件、まわりの記録 0 件")
+    assert book.needs_around() and book.read_around().endswith("この画像 1 件、周辺の記録 0 件")
     assert sorted(o.id for o in book.records) == ["far", "here", "near"] and book.read_around() is None
     # What a feature asks is merged in too.
     store.save([obs(id="new", image_id="z", image_time=day(9), object_id="Z", kind="航空機", lon=FAR[0] + 1, lat=FAR[1])])

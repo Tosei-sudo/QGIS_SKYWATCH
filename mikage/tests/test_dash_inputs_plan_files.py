@@ -173,10 +173,10 @@ def test_the_day_by_hand_then_the_files(world):
     ready = call(inputs, "/prepare", {"session": "p1"})
     assert ready["ok"] and ready["files"] == 1 and ready["earlier"] == 0 and ready["label"] == "A"
     assert ready["lines"][0].startswith("A: ") and str(out) in ready["lines"][0] and "（1 件）" in ready["lines"][0]
-    assert "A の分だけ書き出し" in ready["lines"][1]
+    assert "A の分のみ書き出し" in ready["lines"][1]
     # A change after the check: written only after asking again.
     call(inputs, "/change", {"session": "p1", "op": "boost", "keys": [keys["呉"]], "on": True})
-    with pytest.raises(InputError, match="確認のあとに変更"):
+    with pytest.raises(InputError, match="確認後に変更"):
         call(inputs, "/write", {"session": "p1", "token": ready["token"]})
     ready = call(inputs, "/prepare", {"session": "p1"})
     done = call(inputs, "/write", {"session": "p1", "token": ready["token"]})
@@ -192,12 +192,12 @@ def test_the_day_by_hand_then_the_files(world):
     # The folder written opens (MIKAGE's command); no other folder.
     assert call(inputs, "/open", {"session": "p1", "folder": str(out)})["message"] == "フォルダを表示"
     assert env.commands[-1] == ("open_folder", {"path": str(out)})
-    with pytest.raises(InputError, match="書き出したフォルダだけ"):
+    with pytest.raises(InputError, match="書き出したフォルダのみ"):
         call(inputs, "/open", {"session": "p1", "folder": "/etc"})
 
     # Again for A: the day's earlier rows (呉 taken, 横須賀 held back) are replaced (or kept) as the dock asks.
     ready = call(inputs, "/prepare", {"session": "p1"})
-    assert ready["earlier"] == 2 and "出力履歴（未判定）がすでに 2 件" in ready["earlierLine"] and "上書きするファイル 1 件" in ready["lines"]
+    assert ready["earlier"] == 2 and "出力履歴（未判定）が 2 件登録済み" in ready["earlierLine"] and "上書きするファイル 1 件" in ready["lines"]
 
 
 def test_without_a_calculation_or_a_folder(world, tmp_path):
@@ -223,4 +223,4 @@ def test_another_system_written_meanwhile_stops_the_writing(world):
     ready = call(inputs, "/prepare", {"session": "b"})
     call(inputs, "/write", {"session": "b", "token": ready["token"]})
     stopped = call(inputs, "/prepare", {"session": "a"})
-    assert stopped["ok"] is False and "B の出力履歴が変わったため書き出しを取りやめ" in stopped["text"]
+    assert stopped["ok"] is False and "B の出力履歴が変わったため書き出しを中止" in stopped["text"]

@@ -207,7 +207,7 @@ def test_a_record_not_measured_takes_its_class_sizes_upright_or_is_left_out(prov
     assert p["length_px"] == pytest.approx(24, abs=0.5) and p["width_px"] == pytest.approx(24, abs=0.5)
     assert by_id["r2"]["properties"]["size_from"] == "既定" and by_id["r2"]["properties"]["length_px"] == pytest.approx(20, abs=0.5)
     _, by_id, _, algorithm = export([layer], tmp_path / "measured.geojson", UNMEASURED=1)
-    assert by_id == {} and last_result().skipped == {"長さを測っていない記録": 2}
+    assert by_id == {} and last_result().skipped == {"長さが未計測の記録": 2}
 
 
 def test_what_the_ai_alone_says_is_written_and_marked(provider, tmp_path):

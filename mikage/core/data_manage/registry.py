@@ -225,7 +225,7 @@ def _areas(r: Registry, areas: Any) -> None:
     r.add("areaCategories", "地域のカテゴリー", areas.categories, ("name",), "id", called="カテゴリー", beside=("parent",))
     if areas.lists is not None:
         r.add("areaLists", "管理番号リスト", areas.lists.lists, ("name",), "id", _lower)
-        r.add("areaListItems", "管理番号リストの中身", areas.lists.items, ("list",), of=("list", "areaLists"))
+        r.add("areaListItems", "管理番号リストの項目", areas.lists.items, ("list",), of=("list", "areaLists"))
 
 
 def _organizations(r: Registry, organizations: Any) -> None:

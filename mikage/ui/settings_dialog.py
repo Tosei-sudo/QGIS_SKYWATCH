@@ -291,7 +291,7 @@ class SettingsDialog(QDialog):
         n, size = len(found), sum(c.bytes for c in found)
         # 裏で COG に変換 (`localCopy.cog`, qgis_io/cog_io.py): the COGs are kept with the copies.
         cogs = sum(1 for c in found if c.kind == COG)
-        when = self.tr("QGIS を閉じると消去") if options.location == "temp" else self.tr("次回も使う")
+        when = self.tr("QGIS を閉じると消去") if options.location == "temp" else self.tr("次回も使用")
         self.copies.setText(self.tr("{folder}（{n} 件{cogs}、{gb:.1f} GB。上限 {top:g} GB、{when}）").format(
             folder=folder, n=n, cogs=self.tr("、うち COG {c} 件").format(c=cogs) if cogs else "", gb=size / 1024 ** 3,
             top=options.max_gb, when=when))

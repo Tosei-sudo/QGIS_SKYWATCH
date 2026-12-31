@@ -17,7 +17,7 @@ from .result_file import ResultFile, result_file_of
 FORMATS = ("csv", "json")
 #: How a request's own area is written in a system's file (`areaShape`, tsudo 2026-11-14): as it is (a polygon,
 #: concave too), or the smallest rectangle turned any way that holds it (model.rotated_box).
-AREA_SHAPES = {"polygon": "依頼の範囲のまま", "rotatedBox": "範囲を囲む回転した最小の矩形"}
+AREA_SHAPES = {"polygon": "依頼の範囲を変更しない", "rotatedBox": "範囲を囲む回転した最小の矩形"}
 ENCODINGS = {"utf-8": "utf-8", "utf8": "utf-8", "utf-8-sig": "utf-8-sig", "utf-8-bom": "utf-8-sig",
              "cp932": "cp932", "shift_jis": "cp932", "sjis": "cp932", "shift-jis": "cp932"}
 
@@ -85,7 +85,7 @@ def use_time_of(value: Any, at: str, problems: list[str]) -> UseTime:
         elif is_number(n) and n > 0:
             limits[key] = float(n)
         else:
-            problems.append(f"{at}.{key} は 0 より大きい数（秒）で指定（上限なしは書かない）")
+            problems.append(f"{at}.{key} は 0 より大きい数（秒）で指定（上限なしは省略）")
             limits[key] = None
     return UseTime(float(setup), limits["perPass"], limits["perDay"])
 

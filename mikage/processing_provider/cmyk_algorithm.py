@@ -22,8 +22,8 @@ from .pansharpen_algorithm import _waiting, file_of
 
 HERE = os.path.dirname(os.path.dirname(__file__))
 TYPE_KEYS = [KEEP, BYTE]
-TYPE_LABELS = ["元のまま（8 ビットは 8 ビット、16 ビットは 16 ビット）", "8 ビット（0〜255）"]
-FOUND = {"marked": "ファイルの印（CMYK）から", "guessed": "印がないため、バンド 1〜4 を C・M・Y・K とみなして", "chosen": "選んだバンドで"}
+TYPE_LABELS = ["元の型を維持（8 ビットは 8 ビット、16 ビットは 16 ビット）", "8 ビット（0〜255）"]
+FOUND = {"marked": "ファイルの色情報（CMYK）から判定", "guessed": "色情報がないため、バンド 1〜4 を C・M・Y・K とみなす", "chosen": "選択したバンドを使用"}
 
 
 def tr(text: str) -> str:
@@ -91,13 +91,13 @@ class CmykToRgbAlgorithm(QgsProcessingAlgorithm):
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
             "CMYK（シアン・マゼンタ・イエロー・ブラック）の GeoTIFF を、3 バンドの RGB の GeoTIFF に変換。"
-            "座標系・位置（ジオリファレンス・GCP・RPC）・ノーデータ・透明な所は引き継ぎ。\n\n"
+            "座標系・位置（ジオリファレンス・GCP・RPC）・ノーデータ・透明な箇所は引き継ぎ。\n\n"
             "色は R = (1−C)(1−K)、G = (1−M)(1−K)、B = (1−Y)(1−K) の式で計算（ICC プロファイルは不使用のため、"
-            "印刷ソフトの色とは少し違うこともある）。\n"
-            "C・M・Y・K のバンドはファイルの印（PHOTOMETRIC=CMYK）から。印がなければバンド 1〜4 を C・M・Y・K とみなす"
-            "（詳細設定で 4 つとも選べば、その順番）。\n"
-            "インク 100 % の値は型から（8 ビットは 255、16 ビットは 65535）。出力の型は元のまま、または 8 ビット。\n"
-            "何枚もまとめて変換するときは、右クリックの「バッチプロセスとして実行」。"
+            "印刷ソフトの色とは少し異なる場合がある）。\n"
+            "C・M・Y・K のバンドはファイルの色情報（PHOTOMETRIC=CMYK）から判定。色情報がなければバンド 1〜4 を C・M・Y・K とみなす"
+            "（詳細設定で 4 つとも選択した場合は、その順番）。\n"
+            "インク 100 % の値は型から判定（8 ビットは 255、16 ビットは 65535）。出力の型は元の型、または 8 ビット。\n"
+            "複数の画像をまとめて変換する場合は、右クリックの「バッチプロセスとして実行」。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
@@ -107,7 +107,7 @@ class CmykToRgbAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterBand(self.M_BAND, tr("M（マゼンタ）のバンド"), None, self.INPUT, True),
             QgsProcessingParameterBand(self.Y_BAND, tr("Y（イエロー）のバンド"), None, self.INPUT, True),
             QgsProcessingParameterBand(self.K_BAND, tr("K（ブラック）のバンド"), None, self.INPUT, True),
-            QgsProcessingParameterNumber(self.FULL, tr("インク 100 % の値（空欄で型から）"), QgsProcessingParameterNumber.Type.Double,
+            QgsProcessingParameterNumber(self.FULL, tr("インク 100 % の値（空欄で型から判定）"), QgsProcessingParameterNumber.Type.Double,
                                          None, True, 0),
             QgsProcessingParameterEnum(self.DATA_TYPE, tr("出力の型"), [tr(x) for x in TYPE_LABELS], defaultValue=0),
         ]
@@ -133,7 +133,7 @@ class CmykToRgbAlgorithm(QgsProcessingAlgorithm):
         if not any(chosen):
             return None
         if not all(chosen):
-            raise QgsProcessingException(tr("C・M・Y・K のバンドは 4 つとも選択（すべて空欄でファイルの印から）"))
+            raise QgsProcessingException(tr("C・M・Y・K のバンドは 4 つとも選択（すべて空欄でファイルの色情報から判定）"))
         return tuple(self.parameterAsInt(parameters, k, context) for k in keys)
 
     def processAlgorithm(self, parameters, context, feedback) -> dict:  # noqa: N802 (QGIS's name)
@@ -153,7 +153,7 @@ class CmykToRgbAlgorithm(QgsProcessingAlgorithm):
         feedback.pushInfo(tr("{how}変換（バンド {bands}、インク 100 % = {full}）").format(how=tr(FOUND[r.found]), bands=letters,
                                                                                    full=f"{r.full:g}"))
         if r.found == "guessed":
-            feedback.reportError(tr("CMYK の印のない画像。色が違うときは、詳細設定で C・M・Y・K のバンドを選んで変換し直す"), False)
+            feedback.reportError(tr("CMYK の色情報のない画像。色が正しくない場合は、詳細設定で C・M・Y・K のバンドを選択して再変換"), False)
         feedback.pushInfo(tr("{w} × {h} px、RGB 3 バンド（{t}）").format(w=f"{r.width:,}", h=f"{r.height:,}", t=r.data_type))
         self._show = (self._name, None if r.data_type == "Byte" else r.out_full)
         return {self.OUTPUT: out}

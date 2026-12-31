@@ -105,26 +105,26 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
-            "選んだ画像の観測記録を、画像ファイルの画素での回転矩形（中心 X・Y、長さ、幅、角度、4 隅）として GeoJSON（EPSG:4326）に書き出す。"
+            "選択した画像の観測記録を、画像ファイルの画素での回転矩形（中心 X・Y、長さ、幅、角度、4 隅）として GeoJSON（EPSG:4326）に書き出す。"
             "AI の学習用。\n\n"
-            "画素: 画像ファイルのフル解像度の画素。左上が原点、x は右、y は下。記録時に残した画素（PIXEL_X・PIXEL_Y）を使うので、"
-            "位置ずらし・クイック幾何補正をした画像でも生画像の画素。残していない古い記録は、現在の画像の上の経緯度から求める"
-            "（属性 position_from）。継続・すべて継続で付けた記録は前の画像の位置を写したものなので、画像を位置ずらし・"
-            "クイック幾何補正で合わせてあれば、合わせた画像の上の位置で書く（合わせていなければ、地図で見える印のずれのまま）。\n"
-            "長さ・幅・角度: 記録の長さ・向き・幅（2〜4 点入力）の地上の矩形を画像の画素に移し、長さの向きにそろえた矩形に。"
-            "角度は前（後端→前端）の向きで、画像の上から時計回りの度（0〜360）。向きの不明な記録は角度なし、画像の軸にそろえた枠。"
-            "長さを測っていない記録は分類体系の全長・全幅（なければ既定の大きさ）で書くか、書かない。\n"
+            "画素: 画像ファイルのフル解像度の画素。左上が原点、x は右、y は下。記録時に保存した画素（PIXEL_X・PIXEL_Y）を使用するため、"
+            "位置ずらし・クイック幾何補正をした画像でも生画像の画素。画素が未保存の古い記録は、現在の画像上の経緯度から求める"
+            "（属性 position_from）。継続・すべて継続で作成した記録は前の画像の位置を引き継いだものであるため、画像を位置ずらし・"
+            "クイック幾何補正で補正済みの場合は、補正後の画像上の位置で出力する（未補正の場合は、地図に表示される印のずれを含む）。\n"
+            "長さ・幅・角度: 記録の長さ・向き・幅（2〜4 点入力）の地上の矩形を画像の画素に変換し、長さの向きに合わせた矩形にする。"
+            "角度は前（後端→前端）の向きで、画像の上から時計回りの度（0〜360）。向きの不明な記録は角度なし、画像の軸に合わせた枠。"
+            "長さが未計測の記録は分類体系の全長・全幅（なければ既定の大きさ）で出力するか、出力しない。\n"
             "ポリゴン: 画素の 4 隅を、画像ファイル自身の位置情報（位置ずらし・補正の前）で経緯度にしたもの。"
-            "生画像を開けばそのまま重なる（位置ずらし中の画像とはずれる）。\n"
-            "書かない記録: 消失・不可・数量 2 以上・削除済み。"
+            "生画像を開けば正しく重なる（位置ずらし中の画像とはずれる）。\n"
+            "出力しない記録: 消失・不可・数量 2 以上・削除済み。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterMultipleLayers(self.IMAGES, tr("画像（開いている画像。複数可）"),
                                                                QgsProcessing.SourceType.TypeRaster))
-        self.addParameter(QgsProcessingParameterString(self.KINDS, tr("対象の種別（カンマ区切り、空ならすべて）"), optional=True))
-        self.addParameter(QgsProcessingParameterEnum(self.UNMEASURED, tr("長さを測っていない記録"),
-                                                     [tr("分類体系の全長・全幅で書く（なければ既定の大きさ）"), tr("書かない")], defaultValue=0))
+        self.addParameter(QgsProcessingParameterString(self.KINDS, tr("対象の種別（カンマ区切り、空の場合はすべて）"), optional=True))
+        self.addParameter(QgsProcessingParameterEnum(self.UNMEASURED, tr("長さが未計測の記録"),
+                                                     [tr("分類体系の全長・全幅で出力（なければ既定の大きさ）"), tr("出力しない")], defaultValue=0))
         size = QgsProcessingParameterNumber(self.DEFAULT_SIZE, tr("大きさの不明な物体の枠（m）"), QgsProcessingParameterNumber.Type.Double,
                                             DEFAULT_SIZE, False, 0.1)
         size.setFlags(size.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)
@@ -150,11 +150,11 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
             moved = bool(layer.customProperty(SOURCE))
             self._files.append(ImageFile(image_id, name, now, raw, moved))
             if raw is None:
-                self._notes.append(tr("位置情報のない画像（ポリゴンなし、画素だけ書く）: {name}").format(name=name))
+                self._notes.append(tr("位置情報のない画像（ポリゴンなし、画素のみ出力）: {name}").format(name=name))
             elif moved:
-                self._notes.append(tr("位置ずらし・補正中の画像: ポリゴンは生画像の位置（ずらす前）に置く: {name}").format(name=name))
+                self._notes.append(tr("位置ずらし・補正中の画像: ポリゴンは生画像の位置（ずらす前）で出力: {name}").format(name=name))
         if not self._files:
-            raise QgsProcessingException(tr("画素の位置を求められる画像なし（GDAL で開く画像を指定）"))
+            raise QgsProcessingException(tr("画素の位置を取得できる画像なし（GDAL で開く画像を指定）"))
         book = train_algorithm.current_book()
         if book is None:
             raise QgsProcessingException(tr("観測記録の保存先が未選択（観測記録パネルで保存先を選択）"))
@@ -205,15 +205,15 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
         for note in self._notes:
             feedback.pushInfo(note)
         for why, n in sorted(written.skipped.items()):
-            feedback.pushInfo(tr("書かない記録: {why} {n} 件").format(why=why, n=n))
+            feedback.pushInfo(tr("出力対象外の記録: {why} {n} 件").format(why=why, n=n))
         if written.positions:
             feedback.pushInfo(tr("位置の出どころ: {t}").format(t="、".join(f"{k} {n}" for k, n in written.positions.items())))
         if written.sizes:
             feedback.pushInfo(tr("大きさの出どころ: {t}").format(t="、".join(f"{k} {n}" for k, n in written.sizes.items())))
         if written.unlooked:
-            feedback.pushInfo(tr("点検で自動継続の記録（人が個別に見ていない）: {n} 件（ai_continuation の値で見分けて、学習から外せる）").format(n=written.unlooked))
+            feedback.pushInfo(tr("点検で自動継続の記録（人による個別の確認なし）: {n} 件（ai_continuation の値で区別し、学習から除外可能）").format(n=written.unlooked))
         if written.unplaced:
-            feedback.pushWarning(tr("ポリゴンなし（画素だけ）: {n} 件").format(n=written.unplaced))
+            feedback.pushWarning(tr("ポリゴンなし（画素のみ）: {n} 件").format(n=written.unplaced))
         feedback.pushInfo(tr("{n} 件を書き出し（画像 {m} 枚、{s:.1f} 秒）: {path}").format(
             n=len(written.features), m=len(images), s=time.monotonic() - started, path=path))
         if not written.features:

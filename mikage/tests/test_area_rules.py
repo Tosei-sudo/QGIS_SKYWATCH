@@ -145,7 +145,7 @@ def test_the_update_sends_the_record_as_it_is_and_the_rule_runs():
         result = rerun(client, found[0], result=result)
     finally:
         edit_stamp.set_tracking(None)
-    assert result.text() == "観測記録 2 件の属性ルールを動かした" and result.found == 2 and result.failed == 0
+    assert result.text() == "観測記録 2 件の属性ルールを実行" and result.found == 2 and result.failed == 0
     sent = [json.loads(form["updates"]) for url, form in fake.asked if url.endswith("/applyEdits")]
     # Only the object id and the record's own id (as it was): no tracking fields (nobody's edit), nothing else.
     assert [sorted(u["attributes"]) for batch in sent for u in batch] == [["OBJECTID", "OBS_ID"]] * 2
@@ -172,10 +172,10 @@ def test_many_records_go_in_batches_and_failures_are_counted():
     assert [u for u, _f in fake.asked if u.endswith("/applyEdits")] == [OBS + "/applyEdits"] * 2
     assert steps == [(BATCH, BATCH + 33), (BATCH + 33, BATCH + 33)]
     assert result.done == BATCH + 31 and result.failed == 2
-    assert result.text() == f"観測記録 {BATCH + 31} 件の属性ルールを動かした。失敗 2 件（見つからない地物）"
+    assert result.text() == f"観測記録 {BATCH + 31} 件の属性ルールを実行。失敗 2 件（見つからない地物）"
     # Cancelled: what is left is not sent.
     result = rerun(client, found, cancelled=lambda: True)
-    assert result.cancelled and result.done == 0 and result.text() == "途中で止めた"
+    assert result.cancelled and result.done == 0 and result.text() == "途中で中止"
 
 
 def test_nothing_to_do_says_nothing_and_a_store_that_cannot_be_read_is_named():

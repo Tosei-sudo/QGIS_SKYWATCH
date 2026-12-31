@@ -239,7 +239,7 @@ def test_without_their_files_the_flight_and_why_not(without_files, plugin):  # n
     # Optical from nearly straight down: north up, said why.
     dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("look"))
     dock.record_without_files([records["N"]])
-    assert canvas.rotation() == 0 and "ほぼ真下" in dock.status.text()
+    assert canvas.rotation() == 0 and "ほぼ直下" in dock.status.text()
     QgsProject.instance().removeMapLayer(obs.listed_layer("N").id())
     # No 方位角 in the catalog (and no file to read): north up, said why.
     layer.add({"IMG_ID": "Z", "ACQ": 0, "SENSOR": "S1", "OFF_NADIR": 20, "PATH": "x"}, ring(139.6, 35.5, 139.8, 35.7))
@@ -277,7 +277,7 @@ def test_the_satellite_up_the_flight_and_why_not(opened):
     dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("look"))
     QgsProject.instance().removeMapLayer(a.id())
     [n] = dock.open_records([records["N"]])
-    assert canvas.rotation() == 0 and "ほぼ真下" in dock.status.text()
+    assert canvas.rotation() == 0 and "ほぼ直下" in dock.status.text()
 
 
 def test_a_projected_image_keeps_its_crs_and_the_first_of_several_decides(opened):
@@ -679,9 +679,9 @@ def test_a_false_azimuth_of_the_catalog_is_left_out_or_turned_by_the_settings_fi
         up, text, shown, tip = opened_with()
         assert (up, shown, tip) == (45, "45°", None) and "カタログの方位角から" in text
         up, text, shown, tip = opened_with(AzimuthRule("SENSOR", "FAKE*", use=False))
-        assert (up, shown, tip) == (120, "", "カタログの値 45° は設定で使わない") and "画像のメタデータから" in text
+        assert (up, shown, tip) == (120, "", "カタログの値 45° は設定により不使用") and "画像のメタデータから" in text
         up, text, shown, tip = opened_with(AzimuthRule("SENSOR", "FAKE-1", add=180))
-        assert (up, shown, tip) == (225, "225°", "カタログの値 45° に設定で 180° を足した値") and "設定で直したカタログの方位角から" in text
+        assert (up, shown, tip) == (225, "225°", "カタログの値 45° に設定で 180° を加算した値") and "設定で補正したカタログの方位角から" in text
         # Another sensor's rule: as the catalog has it.
         assert opened_with(AzimuthRule("SENSOR", "S1", use=False))[0] == 45
     finally:

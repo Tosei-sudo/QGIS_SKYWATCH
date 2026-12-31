@@ -141,7 +141,7 @@ def stop(quitting: bool = False) -> None:
         threading.excepthook = _thread_hook_before
     _thread_hook_before = None
     if quitting and _file is not None:
-        _write(f"----- {time.strftime('%Y-%m-%d %H:%M:%S')} MIKAGE 終了（{HELD_S:.0f} 秒たっても QGIS が閉じなければ、下に各スレッドの場所）\n")
+        _write(f"----- {time.strftime('%Y-%m-%d %H:%M:%S')} MIKAGE 終了（{HELD_S:.0f} 秒以内に QGIS が終了しない場合は、下に各スレッドの場所を記録）\n")
         keep_alive()
         return
     if _faults_ours:
@@ -219,7 +219,7 @@ def _tell(kind, value, tb, where: str) -> None:
         text = "".join(traceback.format_exception(kind, value, tb))
         _write(f"\n----- {time.strftime('%Y-%m-%d %H:%M:%S')} Python のエラー（スレッド {where}）\n{text}")
         QgsMessageLog.logMessage(text, QCoreApplication.translate("Python", "Python error"), Qgis.MessageLevel.Warning)
-        QgsMessageLog.logMessage(f"描画・裏の処理のスレッドで Python のエラー（QGIS のエラーの窓は出さない）: {key[0]}: {key[1]}"
+        QgsMessageLog.logMessage(f"描画・バックグラウンド処理のスレッドで Python のエラー（QGIS のエラー画面は表示しない）: {key[0]}: {key[1]}"
                                  + (f"。記録: {_path}" if _path else ""), LOG_TAG, Qgis.MessageLevel.Warning, notifyUser=False)
     except Exception:  # noqa: BLE001 (the hook itself never raises)
         pass

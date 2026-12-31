@@ -110,7 +110,7 @@ def path_mapping_of(value: Any, problems: list[str], index: int) -> Optional[Pat
         return _rewrite_of(value, at, problems)
     for key in ("overviewsBeside", "localCopy"):
         if key in value:
-            problems.append(f"{at} の {key} は pattern・to の読み替えにだけ書き込み可能")
+            problems.append(f"{at} の {key} は pattern・to の読み替えにのみ指定可能")
     prefix, label, url = value.get("prefix"), value.get("label"), value.get("url")
     if not isinstance(prefix, str) or not path_parts(prefix):
         problems.append(f"{at} に prefix（パスの先頭）なし")
@@ -306,6 +306,6 @@ def resolve_path(path: str, mappings: Sequence[PathMapping | PathRewrite], folde
         return Resolved("folder", mapping=mapping)
     hit = find_file(folder, rest)
     if not hit:
-        raise PathError(f"選んだフォルダ「{folder}」に {'/'.join(rest)} なし。メニュー「設定…」の「画像のフォルダの対応」で消去して選び直す",
+        raise PathError(f"選んだフォルダ「{folder}」に {'/'.join(rest)} なし。メニュー「設定…」の「画像のフォルダの対応」で消去して再選択",
                         detail=mapping.label)
     return Resolved("file", hit)

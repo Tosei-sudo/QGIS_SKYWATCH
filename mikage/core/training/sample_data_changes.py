@@ -4,7 +4,7 @@ from __future__ import annotations
 from .table_columns import COLUMNS
 
 #: The settings' key of each table (core/obs/data_changes.TABLES), by its layer's number.
-LAYERS = (("url", "TBL_DATA_CHANGE", "データの変更の記録"), ("items", "TBL_DATA_CHANGE_ITEM", "データの変更の中身"))
+LAYERS = (("url", "TBL_DATA_CHANGE", "データの変更の記録"), ("items", "TBL_DATA_CHANGE_ITEM", "データの変更の内容"))
 
 
 def data_change_layers() -> list[dict]:

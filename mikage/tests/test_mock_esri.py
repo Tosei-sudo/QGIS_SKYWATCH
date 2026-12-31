@@ -262,7 +262,7 @@ def test_errors_look_like_arcgis_errors(server):
     base, _, _, _ = server
     client = EsriClient(transport)
     url = f"{base}/arcgis/rest/services/Catalog/FeatureServer/0"
-    with pytest.raises(EsriError, match="サーバーが要求を受け付けない［E104］") as said:
+    with pytest.raises(EsriError, match="サーバーが要求を拒否［E104］") as said:
         client.ask(f"{url}/query", {"where": "NOPE = 1"})
     assert "where に存在しない属性" in said.value.detail
     # A text too long for its field fails that feature only.

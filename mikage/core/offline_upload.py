@@ -55,7 +55,7 @@ def upload_all(config: Any, client: Callable[[], EsriClient], gpkg: Callable[[],
             upload_requests(esri, r, None, report, now(), only)
     for kind, label, n in [(k, s, n) for k in KINDS for s, n in _stores_of(outbox, k, only).items()]:
         if work is None and kind != DRAFT:
-            report.kept.append(f"オフライン作業を使わない組織の設定のため送らない「{label}」の{KINDS.get(kind, kind)} {n} 件")
+            report.kept.append(f"オフライン作業を使用しない組織の設定のため未送信「{label}」の{KINDS.get(kind, kind)} {n} 件")
         elif label not in known.get(kind, set()):
             report.kept.append(f"設定ファイルにない保存先「{label}」の{KINDS[kind]} {n} 件")
     return report

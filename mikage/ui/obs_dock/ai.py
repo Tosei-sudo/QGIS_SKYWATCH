@@ -512,7 +512,7 @@ class AiPart(Part):
         # (Recorded meanwhile, by oneself or someone else: nothing left to do for it.)
         wanted = {m.object_id: m for m in matches if m.object_id in open_things}
         if any((m.object_id, m.result) not in same for m in wanted.values()):
-            dock.say(self.tr("AI の結果か記録が変わったため、点検をやり直し"))
+            dock.say(self.tr("AI の結果か記録が変わったため、再点検が必要"))
             again()
             return
         if not wanted:

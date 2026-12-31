@@ -78,7 +78,7 @@ class LocalJoins:
         joins = self._read()
         taken = next((j for j in joins if j.id != join.id and set(j.scenes) & set(join.scenes)), None)
         if taken is not None:
-            raise EsriError(f"{next(s for s in join.scenes if taken.has(s))} はすでに{taken.text()}に入っている", code="E301")
+            raise EsriError(f"{next(s for s in join.scenes if taken.has(s))} は{taken.text()}に登録済み", code="E301")
         self._write([j for j in joins if j.id != join.id] + [join])
         return join
 

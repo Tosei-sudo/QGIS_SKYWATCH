@@ -51,7 +51,7 @@ def test_requests_are_changed_one_by_one_and_others_saves_are_kept(monkeypatch):
             save_request(client, store, None, request(rid, priority=500, status="有効"), FIRST)
         mine = load_requests(client, store, None)
         [theirs] = [r for r in load_requests(client, store, None) if r.id == "R-2"]
-        theirs.note = "ほかの人"
+        theirs.note = "他の人"
         save_request(client, store, None, theirs, FIRST + H)
         mine = sorted(mine, key=lambda r: r.id)
         mine[3].status, mine[3].priority = "停止", 100  # R-4 already as asked (as read here)
@@ -63,7 +63,7 @@ def test_requests_are_changed_one_by_one_and_others_saves_are_kept(monkeypatch):
         assert "2 件を変更" in result.text() and "保存不可 1 件: R-2" in result.text()
         got = {r.id: r for r in load_requests(client, store, None)}
         assert (got["R-1"].priority, got["R-1"].status) == (100, "停止")
-        assert (got["R-2"].priority, got["R-2"].status, got["R-2"].note) == (500, "有効", "ほかの人")
+        assert (got["R-2"].priority, got["R-2"].status, got["R-2"].note) == (500, "有効", "他の人")
         assert got["R-4"].priority == 500
         rows = {r["attributes"]["REQ_ID"]: r["attributes"] for r in fake.layers[LEDGER].rows}
         assert rows["R-1"]["UPDATED_USER"] == "tsudo" and rows["R-1"]["UPDATED_DATE"] is not None
@@ -123,15 +123,15 @@ def test_records_someone_else_changed_are_left_and_the_rest_saved(tmp_path):
     said = []
     book, db = _book(mine, tmp_path, said)
     b = next(o for o in theirs.load() if o.id == "b")
-    theirs.save([replace(b, note="ほかの人", updated_at=day(25))])
+    theirs.save([replace(b, note="他の人", updated_at=day(25))])
     out = book.update_many(["a", "b", "c"], confidence="確定")
     assert sorted(o.id for o in out.saved) == ["a", "c"]
     assert (out.failed, out.conflicts) == (1, 1)
-    assert "保存不可 1 件（うち 1 件はほかの人が先に変更。" in said[-1]
+    assert "保存不可 1 件（うち 1 件は他の人が先に変更。" in said[-1]
     here = {o.id: o for o in book.records}
     assert (here["a"].confidence, here["b"].confidence) == ("確定", "")
     server = {o.id: o for o in theirs.load()}
-    assert (server["a"].confidence, server["b"].confidence, server["b"].note) == ("確定", "", "ほかの人")
+    assert (server["a"].confidence, server["b"].confidence, server["b"].note) == ("確定", "", "他の人")
     db.close()
 
 
@@ -167,16 +167,16 @@ def test_records_someone_else_changed_are_not_deleted_and_the_rest_are(tmp_path)
     said = []
     book, db = _book(mine, tmp_path, said)
     b = next(o for o in theirs.load() if o.id == "b")
-    theirs.save([replace(b, note="ほかの人", updated_at=day(25))])
+    theirs.save([replace(b, note="他の人", updated_at=day(25))])
     assert not book.removes_for_good()
     out = book.remove_many(["a", "b", "c"])
     assert sorted(o.id for o in out.removed) == ["a", "c"]
     assert (out.failed, out.conflicts) == (1, 1)
-    assert said[-1].startswith("2 件の記録を削除・削除不可 1 件（うち 1 件はほかの人が先に変更。")
+    assert said[-1].startswith("2 件の記録を削除・削除不可 1 件（うち 1 件は他の人が先に変更。")
     here = {o.id: o for o in book.records}
     assert here["a"].deleted_at is not None and here["c"].deleted_at is not None and here["b"].deleted_at is None
     server = {o.id: o for o in theirs.load()}
-    assert server["a"].deleted_at is not None and server["b"].deleted_at is None and server["b"].note == "ほかの人"
+    assert server["a"].deleted_at is not None and server["b"].deleted_at is None and server["b"].note == "他の人"
     db.close()
 
 
@@ -193,7 +193,7 @@ def test_records_are_removed_for_good_where_the_layer_has_no_soft_delete(tmp_pat
     fake.layers[URL].rows = [r for r in fake.layers[URL].rows if r["attributes"]["OBS_ID"] != "b"]
     out = book.remove_many(["a", "b", "c"])
     assert sorted(o.id for o in out.removed) == ["a", "c"] and out.failed == 1
-    assert "削除不可 1 件（1 件の削除をサーバーが受け付けない［E305］）" in said[-1]
+    assert "削除不可 1 件（1 件の削除をサーバーが拒否［E305］）" in said[-1]
     assert [o.id for o in book.records] == ["b"]
     assert fake.layers[URL].rows == []
     db.close()

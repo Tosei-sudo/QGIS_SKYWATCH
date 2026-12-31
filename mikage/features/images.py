@@ -220,7 +220,7 @@ class Images(Feature):
 
     def add_actions(self) -> None:
         feed_action = self.entry("notice_feed", "新着画像（ブラウザ）", "open_feed", name="SatObsNoticeFeed")
-        feed_action.setToolTip(tr("新着画像をブラウザの大きな画面で（左で画像カタログの条件を決め、定期的に更新。カードから MIKAGE で開く）"))
+        feed_action.setToolTip(tr("新着画像をブラウザの大きな画面で表示（左で画像カタログの条件を設定し、定期的に更新。カードから MIKAGE で開く）"))
         # 基礎情報 (2026-12-01): the named areas and their categories (also those of 建物's 用途) from the menu too.
         shared = self.entry("shared_areas", "地名・共有の関心地域", self.open_shared_areas, name="SatObsSharedAreas")
         shared.setToolTip(tr("地名と共有の関心地域の一覧と編集（関心地域・地点の「共有」タブ）"))
@@ -232,7 +232,7 @@ class Images(Feature):
         categories = self.entry("area_categories", "地域・建物のカテゴリー…", self.open_area_categories, name="SatObsAreaCategories")
         categories.setToolTip(tr("地名・共有の関心地域のカテゴリーと建物の用途の一覧と追加・変更（全員が編集可能）"))
         rules = self.entry("image_join_rules", "結合ルール…", self.open_join_rules, name="SatObsImageJoinRules")
-        rules.setToolTip(tr("分割されたシーンを 1 枚の画像（結合画像）にまとめるルールの一覧と編集。チームごとに使うルールは「チーム…」で選ぶ"))
+        rules.setToolTip(tr("分割されたシーンを 1 枚の画像（結合画像）にまとめるルールの一覧と編集。チームごとに使用するルールは「チーム…」で選択"))
         # 外部ソフトで開く (tsudo 2026-12-18): a file chosen in a window (an image outside the catalog too), and the raster
         # layers' right-click menu; both only with the settings file's `externalApps`.
         self.external_entry = self.entry("external_apps", EXTERNAL_ENTRY, self.open_file_externally, name="SatObsExternalApps")
@@ -256,7 +256,7 @@ class Images(Feature):
             if apply:
                 self.host.apply_roles()
         if self.external_entry is not None and apps:
-            self.external_entry.setToolTip(external_ui.tip(apps, tr("選んだファイル（カタログにない画像も）")))
+            self.external_entry.setToolTip(external_ui.tip(apps, tr("選択したファイル（カタログにない画像も対象）")))
         self._offer_on_layers(apps)
 
     def _offer_on_layers(self, apps) -> None:
@@ -322,7 +322,7 @@ class Images(Feature):
         """
         text = external_ui.said(app, handed, problems, left > 0)
         if left:
-            text += tr("。残り {n} 件は渡さない").format(n=left)
+            text += tr("。残り {n} 件は対象外").format(n=left)
         title = external_ui.link_text(app)
         if problems:
             self.iface.messageBar().pushWarning(title, plain_tip(text))

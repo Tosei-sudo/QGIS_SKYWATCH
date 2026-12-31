@@ -83,7 +83,7 @@ def why_slow(r: Raster) -> str:
 def why_not(r: Raster, min_mb: int) -> str:
     """Why an image is not made into a COG ('' when it is): as the log says it."""
     if r.driver in NOT_IMAGES:
-        return f"{r.driver}（ほかの画像を読む）"
+        return f"{r.driver}（他の画像を参照）"
     if r.subdatasets:
         return "複数の画像を含むファイル"
     if r.complex:

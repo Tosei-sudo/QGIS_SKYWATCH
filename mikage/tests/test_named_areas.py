@@ -157,7 +157,7 @@ def test_kinds_are_read_from_the_settings_in_order():
     assert parse_config({"namedAreas": AREAS})[0].named_areas.kinds == ()
     c, problems = parse_config({"namedAreas": {"url": AREAS, "kinds": ["港", {"name": "港"}, {"en": "x"}, 3, {"name": "湾", "en": 1, "a": 1}]}})
     assert c.named_areas.kind_names() == ["港", "湾"] and c.named_areas.kind_en("湾") == ""
-    assert len(problems) == 5 and any("重なって" in p for p in problems) and any("kinds[4].a" in p for p in problems)
+    assert len(problems) == 5 and any("重複" in p for p in problems) and any("kinds[4].a" in p for p in problems)
     c, problems = parse_config({"namedAreas": {"url": AREAS, "kinds": "港"}})
     assert c.named_areas.kinds == () and len(problems) == 1
 
@@ -198,7 +198,7 @@ def test_rows_whose_english_differs_are_aligned():
 
 def test_checks_before_saving():
     others = [OrgArea(oid=1, id="NA-1", name="A")]
-    assert check_area(OrgArea(name=""), others) == ["名前が必要", "形が必要（地図に描くか、選択した地物から）"]
+    assert check_area(OrgArea(name=""), others) == ["名前が必要", "形状が必要（地図に描くか、選択した地物から取得）"]
     assert check_area(OrgArea(oid=1, id="NA-1", name="A"), others) == []
     assert "管理番号「NA-1」は「A」が使用中" in check_area(OrgArea(oid=2, id="na-1", name="B"), others)
     assert check_area(OrgArea(oid=2, id="X 1", name="B", parent="X 1"), [])[0].startswith("管理番号に空白")
@@ -247,7 +247,7 @@ def test_categories_tree_order_and_delete(monkeypatch):
     uses = category_uses(s)
     assert rename_category_uses(client, uses, "PORT-NAVAL", "PORT-NAVY") == [("地域", 1)]
     gone, problems = delete_categories(client, s.categories, [cats[0], new], uses)
-    assert gone == ["NAVAL"] and "港湾: 地域 1 件があるので削除不可" in problems[0]
+    assert gone == ["NAVAL"] and "港湾: 地域 1 件があるため削除不可" in problems[0]
 
 
 def with_buildings(client, rows):
@@ -278,7 +278,7 @@ def test_a_category_in_use_anywhere_is_not_deleted():
     cats = {c.id: c for c in load_areas(client, s).categories}
     uses = category_uses(s, source)
     gone, problems = delete_categories(client, s.categories, [cats["AIRPORT"]], uses)
-    assert gone == [] and problems == ["空港: 建物 1 件があるので削除不可（使わないなら「有効」を外す）"]
+    assert gone == [] and problems == ["空港: 建物 1 件があるため削除不可（使用しない場合は「有効」をオフ）"]
     for r in areas.rows:
         r["attributes"]["CATEGORY_ID"] = None
     # One above stays with the one under it that is in use; both go once neither is.
@@ -300,13 +300,13 @@ def test_a_category_saved_over_others_changes():
     save_category_orders(client, s.categories, [replace(port, name="古い名前", order=7.0)])
     assert row["SORT_ORDER"] == 7 and row["CATEGORY_NAME"] == "港湾"
     # An id someone gave another category meanwhile: neither added over it nor taken.
-    categories.add({"CATEGORY_ID": "DOCK", "CATEGORY_NAME": "ほかの人のドック"})
+    categories.add({"CATEGORY_ID": "DOCK", "CATEGORY_NAME": "他の人のドック"})
     for c, original in ((AreaCategory(id="DOCK", name="自分のドック"), None), (replace(port, id="DOCK"), port)):
         with pytest.raises(ConflictError) as e:
             save_category(client, s.categories, c, original=original)
-        assert "「ほかの人のドック」で使用中" in str(e.value)
+        assert "「他の人のドック」で使用中" in str(e.value)
     # The same one saved again after a lost answer: updated.
-    assert save_category(client, s.categories, AreaCategory(id="DOCK", name="ほかの人のドック")).oid == 4 and len(categories.rows) == 4
+    assert save_category(client, s.categories, AreaCategory(id="DOCK", name="他の人のドック")).oid == 4 and len(categories.rows) == 4
     categories.lengths = {"CATEGORY_NAME": 5}
     with pytest.raises(ValueError):
         save_category(client, s.categories, AreaCategory(id="LONG", name="長い名前のカテゴリー"))

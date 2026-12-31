@@ -51,7 +51,7 @@ def _items(body: Any) -> list[dict[str, Any]]:
             out[image_id] = {"id": image_id, "catalog": text(field_of(item, "catalog"), 300), "sensor": text(field_of(item, "sensor"), 200),
                              "time": whole(field_of(item, "time"))}
     if not out:
-        raise InputError("画像 ID なし（画像 ID の列のある行を選ぶ）")
+        raise InputError("画像 ID なし（画像 ID の列のある行を選択）")
     return list(out.values())
 
 

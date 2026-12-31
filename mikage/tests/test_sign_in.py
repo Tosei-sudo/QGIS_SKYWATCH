@@ -51,7 +51,7 @@ def test_entries_and_what_is_wrong_with_them():
 def test_a_domain_named_twice_keeps_the_first():
     got, problems = rules([{"method": "iwa", "portal": PORTAL}, {"method": "none", "domains": ["gis.example.co.jp", "a.example.org"]}])
     assert [r.domains for r in got] == [("gis.example.co.jp",), ("a.example.org",)]
-    assert problems == ["signIn[1] の domains「gis.example.co.jp」は signIn[0] にもある（前のものを使う）"]
+    assert problems == ["signIn[1] の domains「gis.example.co.jp」は signIn[0] にも登録済み（前のものを使用）"]
 
 
 def test_the_most_precise_domain_wins():

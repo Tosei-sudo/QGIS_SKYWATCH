@@ -239,7 +239,7 @@ def test_an_image_with_dropped_tie_points_is_placed_by_them(tmp_path):
 
     placed = placement_io.layers_added([layer], Bar(), folder=str(tmp_path / "placed"))
     assert placed == [layer] and layer.isValid()
-    assert Bar.said == [("画像の位置", "STRIX_MLA をファイル内の基準点 9 点で配置（QGIS は 1 点目だけで北が上に置くため）")]
+    assert Bar.said == [("画像の位置", "STRIX_MLA をファイル内の基準点 9 点で配置（QGIS は 1 点目のみを使用し、北が上の向きで配置するため）")]
     # Turned as the tie points say: the bar where they put it, the corners where they are.
     assert value_at(layer, *bar_end) == pytest.approx(100)
     assert value_at(layer, *where(5, 50)) == pytest.approx(50)
@@ -280,7 +280,7 @@ def test_an_image_whose_matrix_gdal_drops_is_placed_by_it(tmp_path):
             self.said.append((title, text))
 
     assert placement_io.layers_added([layer], Bar(), folder=str(tmp_path / "placed")) == [layer]
-    assert Bar.said == [("画像の位置", "QPS_MLA をファイル内の変換行列（回転を含む）で配置（QGIS は画素の大きさと基準点だけで北が上に置くため）")]
+    assert Bar.said == [("画像の位置", "QPS_MLA をファイル内の変換行列（回転を含む）で配置（QGIS は画素の大きさと基準点のみを使用し、北が上の向きで配置するため）")]
     assert value_at(layer, *bar_end) == pytest.approx(100)
     assert value_at(layer, *where(5, 50)) == pytest.approx(50)
     assert value_at(layer, *where(W - 5, 50)) == pytest.approx(0)
@@ -288,11 +288,11 @@ def test_an_image_whose_matrix_gdal_drops_is_placed_by_it(tmp_path):
     assert placement_io.read_by(layer.source()) == path and file_name(layer) == "QPS_MLA.tif"
     # The MIKAGE log says how the file says where it is (what to ask for when an image is still off).
     told = placement_io.described(gdal.Open(path), path, placement_io.decide_path(path))
-    assert told == ("QPS_MLA.tif の位置情報: GDAL の読み = 北が上（画素 10 × 10）・画素の大きさ あり・基準点 1 点・変換行列 あり"
-                    "・RPC なし・GCP 0 点・AREA_OR_POINT=Area → ファイル内の変換行列（回転を含む）で配置（QGIS は画素の大きさと基準点だけで北が上に置くため）")
+    assert told == ("QPS_MLA.tif の位置情報: GDAL の読み取り結果 = 北が上（画素 10 × 10）・画素の大きさ あり・基準点 1 点・変換行列 あり・RPC なし・GCP 0 点・AREA_OR_POINT=Area → ファイル内の変換行列（回転を含む）で配置（QGIS は画素の大きさと基準点のみを使用し、北が上の向きで配置するため）"
+                    "")
     plain = write_geotiff(tmp_path / "plain.tif", picture(), scale=(PIXEL, PIXEL, 0), ties=grid_ties()[:1])
-    assert placement_io.described(gdal.Open(plain), plain, None).endswith("基準点 1 点・変換行列 なし・RPC なし・GCP 0 点"
-                                                                           "・AREA_OR_POINT=Area → GDAL の読みどおりに表示")
+    assert placement_io.described(gdal.Open(plain), plain, None).endswith("基準点 1 点・変換行列 なし・RPC なし・GCP 0 点・AREA_OR_POINT=Area → GDAL の読み取り結果どおりに表示"
+                                                                           "")
     (tmp_path / "x.png").write_bytes(b"")
     assert placement_io.described(None, str(tmp_path / "x.png"), None) is None
 

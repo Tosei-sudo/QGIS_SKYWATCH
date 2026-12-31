@@ -209,9 +209,9 @@ def ask_of(body: Any) -> Ask:
     prime = body.get("prime") is True
     question = _words(body.get("question", ""), "question", MAX_QUESTION * 10)
     if not question and not prime:
-        raise ProposeError("頼みが空（どう見せたいかを言葉で書く）")
+        raise ProposeError("依頼が空（見せ方を言葉で入力）")
     if len(question) > MAX_QUESTION:
-        raise ProposeError(f"頼みが長すぎる（{MAX_QUESTION} 文字まで）")
+        raise ProposeError(f"依頼の文字数が超過（{MAX_QUESTION} 文字まで）")
     part = _words(body.get("part", ""), "part", MAX_NAME)
     if part and part not in {n for n, _ in parts}:
         raise ProposeError(f"要求は読み込み不可（部品「{part}」は parts になし）")
@@ -310,7 +310,7 @@ def _one(pick: Pick, messages: Sequence[Message], begun: Sequence[str], options:
         return options[0]
     value = pick(messages, tuple(begun), tuple(options), after)
     if value not in options:
-        raise ProposeError("生成 AI の答えが一覧になし（もう一度）")
+        raise ProposeError("生成 AI の回答が一覧になし（再試行）")
     return value
 
 

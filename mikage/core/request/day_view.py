@@ -89,7 +89,7 @@ def view_of(plan, store_label: str, text_: str, folders: Sequence[str], now: flo
 def _find(plan, key: str):
     c = next((c for c in plan.candidates if c.key == key), None) if key else None
     if c is None:
-        raise ChangeError("候補が見つからない（「計算」し直す）")
+        raise ChangeError("候補が見つからない（再度「計算」）")
     return c
 
 
@@ -102,7 +102,7 @@ def apply_change(plan, body: Any) -> bool:
     keys = [k for k in (_text(x, 200) for x in (_field(body, "keys") or [])[:MOST] if isinstance(_field(body, "keys"), list)) if k]
     if op in ("take", "hold"):
         if not keys:
-            raise ChangeError("候補を選ぶ")
+            raise ChangeError("候補を選択")
         chosen = [_find(plan, k) for k in keys]
         before = _text(_field(body, "before"), 200)
         for c in chosen:
@@ -119,7 +119,7 @@ def apply_change(plan, body: Any) -> bool:
             plan.refit()
     elif op == "move":
         if not keys:
-            raise ChangeError("候補を選ぶ")
+            raise ChangeError("候補を選択")
         before = _text(_field(body, "before"), 200)
         anchor = _find(plan, before) if before else None
         for k in keys:

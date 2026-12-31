@@ -128,7 +128,7 @@ def same_keys_of(text: Any) -> tuple[tuple, list[str]]:
             continue
         m = _KEY.match(part)
         if m is None:
-            problems.append(f"「{part.strip()}」は「属性名」か「属性名:文字数」で書く")
+            problems.append(f"「{part.strip()}」は「属性名」か「属性名:文字数」で指定")
             continue
         name = m.group(1).strip()
         if name.casefold() in ROLES:
@@ -152,13 +152,13 @@ def check_rule(rule: JoinRule, others: Sequence[JoinRule] = ()) -> list[str]:
     """Why a rule cannot be saved as it is ([] when it can)."""
     out = []
     if not rule.name.strip():
-        out.append("名前を入れる")
+        out.append("名前を入力")
     elif any(o.name.strip().casefold() == rule.name.strip().casefold() and o.object_ids != rule.object_ids for o in others):
         out.append(f"「{rule.name.strip()}」という名前のルールがすでにある")
     if not rule.same:
-        out.append("同じでなければならない属性（例: sensor, id:20）を 1 つ以上入れる")
+        out.append("一致が必要な属性（例: sensor, id:20）を 1 つ以上入力")
     if rule.consecutive and not (math.isfinite(rule.step) and rule.step > 0):
-        out.append("連続とみなす差は 0 より大きい数")
+        out.append("連続とみなす時間差は 0 より大きい数")
     if not (math.isfinite(rule.within_min) and 0 < rule.within_min <= WITHIN_MAX):
         out.append(f"隣のシーンとの撮像日時の差は 0 より大きく {int(WITHIN_MAX)} 分以下")
     problem = too_long({role: (label, _texts(rule)[role]) for role, (label, _n) in TEXTS.items()}, {role: n for role, (_l, n) in TEXTS.items()})

@@ -166,7 +166,7 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         sources = fields.get("source") if isinstance(fields.get("source"), list) else [fields.get("source")]
         mapped["source"] = [s for s in sources if is_name(s)]
         if not mapped["source"]:
-            problems.append(f"{at} に fields.source（COG の URL かローカルパスの入った属性名）なし"
+            problems.append(f"{at} に fields.source（COG の URL かローカルパスの属性名）なし"
                             "（画像ファイルなしのカタログなら imageFiles: false）")
             return None
     _map_keywords(problems, at, fields, mapped)
@@ -185,14 +185,14 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         problems.append(f"{at} の orbitHeight は衛星の高度（km）で指定")
     mode = value.get("mode", "production")
     if mode not in MODES:
-        problems.append(f"{at} の mode は production（本番だけ）・training（練習モードだけ）・both（両方）のいずれかで指定")
+        problems.append(f"{at} の mode は production（本番のみ）・training（練習モードのみ）・both（両方）のいずれかで指定")
         mode = "production"
     group = value.get("group")
     if group is not None and not (isinstance(group, str) and group.strip()):
         problems.append(f"{at} の group は同じカタログの版どうしで同じ名前（文字列）で指定")
         group = None
     elif group is not None and not mapped.get("id"):
-        problems.append(f"{at} の group は fields.id（画像 ID の属性名）があるときだけ使用可能（版どうしの同じ画像を画像 ID で見分けるため）")
+        problems.append(f"{at} の group は fields.id（画像 ID の属性名）があるときのみ使用可能（版どうしの同じ画像を画像 ID で見分けるため）")
         group = None
     cross = value.get("crossSearch", True)
     if not isinstance(cross, bool):

@@ -209,7 +209,7 @@ DEFAULT_COUNTRY_FIELDS = {"code": "COUNTRY_CODE", "name": "COUNTRY_NAME", "nameE
 PLACE_CACHE_SECONDS = 600
 #: The parts of the score and their weights when the settings give none.
 DEFAULT_WEIGHTS = {"confidence": 1.0, "area": 1.0, "rule": 1.0, "rarity": 1.0}
-SCORE_PARTS = {"confidence": "確度", "area": "場所", "rule": "条件", "rarity": "珍しさ"}
+SCORE_PARTS = {"confidence": "確度", "area": "場所", "rule": "条件", "rarity": "希少度"}
 #: The log table's attributes by role.
 DEFAULT_LOG_FIELDS = {
     "obsId": "OBS_ID", "report": "REPORT_NAME", "text": "TEXT", "reportedAt": "REPORTED_AT", "reportedBy": "REPORTED_BY",
@@ -679,7 +679,7 @@ def _field_of(v: Any, at: str, problems: list[str]) -> Optional[AlertField]:
                                 "（ほかに {dd}・{mm}・{ss}・{h}・{hj}・{sign}）")
                 fmt = None
         elif source not in TIME_SOURCES:
-            problems.append(f"{at} の format は日時の項目（{'・'.join(TIME_SOURCES)}）と lat・lon だけに指定")
+            problems.append(f"{at} の format は日時の項目（{'・'.join(TIME_SOURCES)}）と lat・lon にのみ指定可能")
             fmt = None
     mapping = v.get("map")
     if "map" in v and not is_record(mapping):
@@ -690,12 +690,12 @@ def _field_of(v: Any, at: str, problems: list[str]) -> Optional[AlertField]:
         if zone is None:
             problems.append(f"{at} の timeZone は Asia/Tokyo・+09:00・UTC のように指定")
         elif source not in TIME_SOURCES:
-            problems.append(f"{at} の timeZone は日時の項目（{'・'.join(TIME_SOURCES)}）だけに指定")
+            problems.append(f"{at} の timeZone は日時の項目（{'・'.join(TIME_SOURCES)}）にのみ指定可能")
             zone = None
     join = _affix(v, "join", at, problems) if "join" in v and v["join"] is not None else None
     if join is not None and source not in LIST_SOURCES and not (keyed and keyed.group(1) in LIST_OBJECTS):
         problems.append(f"{at} の join は source が配列のときか、名前を並べる項目（{'・'.join(LIST_SOURCES)}・"
-                        f"{'・'.join(o + '.属性名' for o in LIST_OBJECTS)}）だけに指定")
+                        f"{'・'.join(o + '.属性名' for o in LIST_OBJECTS)}）にのみ指定可能")
         join = None
     kinds, near_km = _area_options(v, source, at, problems)
     return AlertField(
@@ -721,11 +721,11 @@ def _area_options(v: dict, source: str, at: str, problems: list[str]) -> tuple[t
     kinds, near_km = place_kinds_of(v.get("placeKinds"), at, problems), near_km_of(v.get("nearKm"), at, problems)
     places = f"地名の項目（{'・'.join(PLACE_FIELD_SOURCES)}・{'・'.join(o + '.属性名' for o in PLACE_OBJECTS)}）"
     if kinds and not _applies("placeKinds", source, kinds):
-        problems.append(f"{at} の placeKinds は{places}だけに指定")
+        problems.append(f"{at} の placeKinds は{places}にのみ指定可能")
         kinds = ()
     if near_km and not _applies("nearKm", source, near_km):
         problems.append(f"{at} の nearKm は{places}と国の項目（{'・'.join(COUNTRY_FIELD_SOURCES)}・"
-                        f"{'・'.join(o + '.属性名' for o in COUNTRY_OBJECTS)}）だけに指定")
+                        f"{'・'.join(o + '.属性名' for o in COUNTRY_OBJECTS)}）にのみ指定可能")
         near_km = None
     return kinds, near_km
 
@@ -752,7 +752,7 @@ def _parts_of(v: dict, at: str, problems: list[str]) -> Optional[AlertField]:
             parts.append(part)
     for key in _INHERITED:
         if key in v and v[key] not in (None, "") and key not in used:
-            problems.append(f"{at} の {key} は source のどの項目にも使われない")
+            problems.append(f"{at} の {key} は source のどの項目でも使用されない")
     if not parts:
         return None
     return AlertField(
@@ -859,7 +859,7 @@ def alert_format_of(value: Any, problems: list[str], at: str) -> Optional[AlertF
         if isinstance(value["correctionText"], str) and value["correctionText"].strip():
             fmt.correction_text = value["correctionText"].strip()
         else:
-            problems.append(f"{at}.correctionText は訂正の行に入れる文字列（「【訂正】」など）で指定")
+            problems.append(f"{at}.correctionText は訂正の行に付ける文字列（「【訂正】」など）で指定")
     if "file" in value:
         f = value["file"]
         f = {"path": f} if isinstance(f, str) else f
@@ -1059,7 +1059,7 @@ def alert_settings_of(value: Any, problems: list[str]) -> Optional[AlertSettings
         settings.table = esri_source_of(value["table"], f"{at}.table", DEFAULT_LOG_FIELDS, problems, editable=True)
     for where, source, what, _key in object_keys(settings):
         if what in OBJECT_LAYERS and getattr(settings, OBJECT_LAYERS[what][0]) is None:
-            problems.append(f"{at}.formats{where}: {source} は {OBJECT_LAYERS[what][1]}がないので常に空")
+            problems.append(f"{at}.formats{where}: {source} は {OBJECT_LAYERS[what][1]}がないため常に空")
     return settings
 
 
@@ -1101,14 +1101,14 @@ def sensor_problems(settings: Optional[AlertSettings], satellite_catalogs: Seque
     """What the settings file can not give the formats: `satellite.<key>` and `sensorKind` without a satellite catalog."""
     if settings is None or satellite_catalogs:
         return []
-    out = [f"alertReports.formats{where}: {source} は satelliteCatalogs（衛星カタログ）がないので常に空"
+    out = [f"alertReports.formats{where}: {source} は satelliteCatalogs（衛星カタログ）がないため常に空"
            for where, source, _key in satellite_keys(settings)]
     for fmt in settings.formats:
         tops = [*fmt.fields, *fmt.columns.values()]
         used = [s for s in KIND_SOURCES if any(f.source == s for top in tops for f in _fields_in(top))]
         if used:
-            out.append(f"alertReports.formats「{fmt.name}」: {'・'.join(used)} は satelliteCatalogs（衛星カタログ）がないので、"
-                       "衛星名の文字（TerraSAR-X の SAR など）からだけ判断")
+            out.append(f"alertReports.formats「{fmt.name}」: {'・'.join(used)} は satelliteCatalogs（衛星カタログ）がないため、"
+                       "衛星名の文字（TerraSAR-X の SAR など）のみから判断")
     return out
 
 
@@ -1127,7 +1127,7 @@ def place_kind_uses(settings: AlertSettings) -> list[tuple[str, str]]:
 def level_key_problems(settings: AlertSettings, levels: Iterable[ConfidenceLevel]) -> list[str]:
     """`confidence.<key>` no 確度 level of the settings has (always written empty)."""
     extra = {k.lower() for level in levels for k in level.extra}
-    return [f"alertReports.formats{where}: {source} は確度に「{key}」がないので常に空（{'・'.join(LEVEL_KEYS)} か確度に書いたキー）"
+    return [f"alertReports.formats{where}: {source} は確度に「{key}」がないため常に空（{'・'.join(LEVEL_KEYS)} か確度に指定したキー）"
             for where, source, what, key in object_keys(settings)
             if what == "confidence" and key not in LEVEL_KEYS and key.lower() not in extra]
 
@@ -1153,16 +1153,16 @@ def layer_key_problems(settings: AlertSettings, layer_fields: dict[str, Iterable
         role = "nameEn" if key == "en" else key
         if role in roles:
             if roles[role] not in names:
-                out.append(f"通報フォーマット{where}: {source} は {label}に {role} の属性「{roles[role]}」がないので空")
+                out.append(f"通報フォーマット{where}: {source} は {label}に {role} の属性「{roles[role]}」がないため空")
         elif not any(n.lower() == key.lower() for n in names):
             shown = "・".join(names[:12]) + ("…" if len(names) > 12 else "")
-            out.append(f"通報フォーマット{where}: {source} は {label}に属性「{key}」がないので空（属性: {shown or 'なし'}）")
+            out.append(f"通報フォーマット{where}: {source} は {label}に属性「{key}」がないため空（属性: {shown or 'なし'}）")
     named = settings.named_areas
     if named is not None and "named_areas" in layer_fields:
         kind = named.fields.get("kind", "")
         if kind not in layer_fields["named_areas"]:
             label = OBJECT_LAYERS["place"][1]
-            out.extend(f"通報フォーマット{where}: {source} の placeKinds は {label}に kind（種類）の属性「{kind}」がないので常に空"
+            out.extend(f"通報フォーマット{where}: {source} の placeKinds は {label}に kind（種類）の属性「{kind}」がないため常に空"
                        for where, source in place_kind_uses(settings))
     return out
 
@@ -1595,7 +1595,7 @@ def remove_log(client: EsriClient, settings: AlertSettings, rows: Sequence[LogRo
     results = client.delete_features(table.url, ids, token)
     failed = [r for r in results if not r.get("success")]
     if failed:
-        raise EsriError(f"通報記録 {len(failed)} 件の削除をサーバーが受け付けない", code="E305", detail=(failed[0].get("error") or {}).get("description") or "")
+        raise EsriError(f"通報記録 {len(failed)} 件の削除をサーバーが拒否", code="E305", detail=(failed[0].get("error") or {}).get("description") or "")
     return len(ids)
 
 
@@ -1894,7 +1894,7 @@ def score_items(items: Sequence[AlertItem], score: ScoreSettings, levels: Sequen
 
 
 def score_note(item: AlertItem) -> str:
-    """The score's parts as text (確度 100・場所 50・条件 100・珍しさ 33（類似 2 件）)."""
+    """The score's parts as text (確度 100・場所 50・条件 100・希少度 33（類似 2 件）)."""
     if item.score is None:
         return ""
     text = "・".join(f"{SCORE_PARTS[k]} {round(v * 100)}" for k, v in item.parts.items())
@@ -2269,7 +2269,7 @@ def write_log(client: EsriClient, settings: AlertSettings, report: AlertFormat, 
             else:
                 failures.append((r.get("error") or {}).get("description") or "追加失敗")
     if failures:
-        raise EsriError(f"{len(failures)} 件をサーバーが受け付けない（{added} 件は追加済み）", code="E305", detail=failures[0])
+        raise EsriError(f"{len(failures)} 件をサーバーが拒否（{added} 件は追加済み）", code="E305", detail=failures[0])
     return added
 
 

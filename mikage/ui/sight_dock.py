@@ -1264,7 +1264,7 @@ class SightDock(PluginDock):
         if s is None or s.openings is None or o is None or not o.line or self.denied("sight.edit"):
             return
         if o.top <= o.bottom:
-            self.status.setText(self.tr("開口部の上端が下端より上になし"))
+            self.status.setText(self.tr("開口部の上端が下端以下"))
             return
         if not o.name:
             o = replace(o, name=self.tr("{n}の{k}").format(n=self.label(), k=o.kind or "開口部"))

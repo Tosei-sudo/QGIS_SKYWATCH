@@ -1,7 +1,7 @@
 """
 「範囲の変更記録」 (地域の形に合わせる, 共有の関心地域, tsudo 2026-11-24): what
 MIKAGE did to the requests made from an area when the area's shape was
-changed (更新・保留・対象外, and those not following it: 形が違う), as just
+changed (更新・保留・対象外, and those not following it: 形状の相違), as just
 done after an area was saved in 共有の関心地域, or as logged in the change
 table (`requestStores[].areaChanges`, TBL_REQUEST_AREA_CHANGE). A 更新, the
 request's last change, can be undone: the request's area before comes back
@@ -55,7 +55,7 @@ def latest_updates(changes: list[AreaChange]) -> set[str]:
 
 
 def result_changes(result: FollowResult, at: Optional[float] = None, by: str = "") -> list[AreaChange]:
-    """What a run did (at `at`, by `by`), as rows (those not logged too: 形が違う)."""
+    """What a run did (at `at`, by `by`), as rows (those not logged too: 形状の相違)."""
     rows = [replace(c, at=c.at or at, by=c.by or by) for c in result.changes]
     for f in result.changed:
         rows.append(AreaChange(request_id=f.request.id, name=f.request.name, area_id=f.area_id, action=FOLLOW_CHANGED,

@@ -54,15 +54,15 @@ def analysis_table_of(value: Any, problems: list[str], at: str) -> Optional[Anal
     url = clean_url(raw)
     service = bool(SERVICE_URL.match(url))
     if not service and not LAYER_URL.match(url):
-        problems.append(f"{at} は …/FeatureServer（サービスの中をすべて）か …/FeatureServer/3（そのレイヤーだけ）の URL で指定")
+        problems.append(f"{at} は …/FeatureServer（サービス内のすべて）か …/FeatureServer/3（そのレイヤーのみ）の URL で指定")
         return None
     o = value if isinstance(value, dict) else {}
     name = o.get("name").strip() if isinstance(o.get("name"), str) else ""
     if name and service:
-        problems.append(f"{at}.name はレイヤーの URL のときだけ（サービスの中の表はレイヤーの名前）")
+        problems.append(f"{at}.name はレイヤーの URL のときのみ指定可能（サービス内の表はレイヤーの名前）")
         name = ""
     elif name and not _NAME.match(name):
-        problems.append(f"{at}.name「{name}」は文字・数字・_ で、数字以外から")
+        problems.append(f"{at}.name「{name}」は文字・数字・_ のみで、先頭は数字以外")
     label = o.get("label").strip() if isinstance(o.get("label"), str) else ""
     where = o.get("where").strip() if isinstance(o.get("where"), str) else ""
     return AnalysisTable(url, service, name, label, where)

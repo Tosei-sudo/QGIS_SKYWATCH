@@ -24,7 +24,7 @@ def test_the_ten_tables_or_none():
 
     problems = []
     assert tickets_settings_of({k: v for k, v in WHOLE.items() if k != "plans"}, problems) is None
-    assert problems == ["tickets に表の指定なし: plans（チケット管理は 10 個の表がそろうと使用可能）"]
+    assert problems == ["tickets に表の指定なし: plans（チケット管理は 10 個の表がすべて必要）"]
     problems = []
     assert tickets_settings_of("https://…", problems) is None and len(problems) == 1
 

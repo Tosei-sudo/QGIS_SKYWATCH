@@ -212,7 +212,7 @@ def open_view(main_window, box: Optional[Sequence[float]] = None, tilts: int = T
         return ""
     action = main_window.findChild(QAction, NEW_3D_ACTION) if main_window is not None else None
     if action is None:
-        return "QGIS の「新規 3D マップビュー」が見つからない（ビュー ▸ 3D マップビュー から開く）"
+        return "QGIS の「新規 3D マップビュー」が見つからない（ビュー ▸ 3D マップビュー から表示）"
     for widget, _box in _opened:
         holder = _holder(widget, main_window)
         if holder is not None:

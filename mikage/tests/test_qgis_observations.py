@@ -1092,7 +1092,7 @@ def test_clicks_off_the_earth_of_a_utm_map_do_nothing_and_say_why(plugin, monkey
         tool.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, x, y))
         tool.canvasDoubleClickEvent(mouse(QEvent.Type.MouseButtonDblClick, x, y))
         assert dock.rear is None and len(dock.book.here()) == records
-        assert "では位置の読み込み不可の場所" in dock.status.text()
+        assert "では位置を取得できない場所" in dock.status.text()
     # Pressed on the earth and let go off it: the last place on it counts.
     got = []
     tool._clicked = lambda lon, lat, mark: got.append((lon, lat))
@@ -1672,7 +1672,7 @@ def test_gives_scripts_an_esri_store_waiting_for_its_tasks(plugin, tmp_path):
     assert len(layer.rows) == 1 and a["objectName"] == "共有A"
     assert p.api.delete_observations(a["id"]) == 1 and p.api.observations(object=a["objectId"]) == []
     # A shared store is not read whole (2026-11-18): a script names what it wants.
-    with pytest.raises(ValueError, match="全件は読まない"):
+    with pytest.raises(ValueError, match="全件取得は不可"):
         p.api.observations()
     assert [o["id"] for o in p.api.observations(object=a["objectId"], deleted=True)] == [a["id"]]
 

@@ -223,7 +223,7 @@ def test_gp_services_in_the_settings_file():
     assert [(s.label, s.url) for s in config.gp_services] == [("https://h/GPServer", "https://h/GPServer"), ("解析", "https://h/ogc")]
     # A token left in the file: not used, said once.
     assert problems == ["gpServices[2] の url は http(s) の URL で指定",
-                        "token は使わない（gpServices[1].token）。サインインは signIn で指定（サーバーのドメインごとに iwa・saml・none）"]
+                        "token は使用不可（gpServices[1].token）。サインインは signIn で指定（サーバーのドメインごとに iwa・saml・none）"]
 
 
 class Server:
@@ -315,6 +315,6 @@ def test_server_errors_in_the_persons_words():
                      ("GET", "https://h/ogc/processes/x"): (500, {}, {"title": "壊れた", "detail": "原因"})})
     with pytest.raises(GpError, match="サインインが必要［E203］"):
         GpClient(server).read("https://h/GPServer")
-    with pytest.raises(GpError, match="サーバーの中でエラー［E103］") as said:
+    with pytest.raises(GpError, match="サーバー内でエラー［E103］") as said:
         GpClient(server).read_task("ogc", "https://h/ogc/processes/x")
     assert re.search(r"HTTP 500.*壊れた: 原因", said.value.detail)

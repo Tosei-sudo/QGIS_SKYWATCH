@@ -35,7 +35,7 @@ from mikage.ui.ticket_dock.dock import NAME, TITLE  # noqa: E402
 
 #: The plugin's own client (tests/conftest.py puts one without a network in its place).
 OWN_ESRI = PluginContext.esri
-ERROR = ErrorReport("E305", "観測記録", "記録の保存に失敗: サーバーが保存を受け付けない")
+ERROR = ErrorReport("E305", "観測記録", "記録の保存に失敗: サーバーが保存を拒否")
 
 
 @pytest.fixture

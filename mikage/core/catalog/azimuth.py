@@ -91,7 +91,7 @@ def azimuth_rules_of(entry: dict[str, Any], fields: dict[str, Any], problems: li
     found = [_rule_of(r, problems, f"{at}.azimuthRules[{i}]", fields.get("sensor", "")) for i, r in enumerate(value)]
     rules = tuple(r for r in found if r is not None)
     if rules and not fields.get("azimuth"):
-        problems.append(f"{at} の azimuthRules は fields.azimuth（方位角の属性名）があるときだけ使用")
+        problems.append(f"{at} の azimuthRules は fields.azimuth（方位角の属性名）があるときのみ使用")
         return ()
     return rules
 
@@ -104,27 +104,27 @@ def _rule_of(value: Any, problems: list[str], at: str, sensor: str) -> Optional[
     if is_number(match):
         match = js_string(match)
     if not isinstance(match, str) or not folded(match):
-        problems.append(f"{at}.match はカタログの値で指定（* は任意の文字、* だけならすべての画像）")
+        problems.append(f"{at}.match はカタログの値で指定（* は任意の文字、* のみならすべての画像）")
         return None
     match = ANY if folded(match) == ANY else match.strip()
     column = value.get("field") or sensor
     if match == ANY and not value.get("field"):
         column = ""
     elif not is_name(column):
-        problems.append(f"{at}.field はカタログの属性名で指定（省略は fields.sensor があるときだけ可能）")
+        problems.append(f"{at}.field はカタログの属性名で指定（省略は fields.sensor があるときのみ可能）")
         return None
     use, add = value.get("use"), value.get("add")
     if use is not None and not isinstance(use, bool):
-        problems.append(f"{at}.use は true か false で指定（false: カタログの方位角を使わない）")
+        problems.append(f"{at}.use は true か false で指定（false: カタログの方位角を使用しない）")
         return None
     if add is not None and not is_number(add):
-        problems.append(f"{at}.add は足す角度（度）の数値で指定")
+        problems.append(f"{at}.add は加算する角度（度）の数値で指定")
         return None
     if use is None and add is None:
-        problems.append(f"{at} に use（false: 使わない）か add（足す角度）を指定")
+        problems.append(f"{at} に use（false: 使用しない）か add（加算する角度）を指定")
         return None
     if use is False and add is not None:
-        problems.append(f"{at} は use: false（使わない）と add（足す角度）のどちらか一方だけ指定")
+        problems.append(f"{at} は use: false（使用しない）と add（加算する角度）のどちらか一方のみ指定")
         return None
     return AzimuthRule(column, match, use is not False, add or 0)
 
@@ -140,8 +140,8 @@ def corrected(rules: Sequence[AzimuthRule], azimuth: Optional[float], get: Calla
     if rule is None or rule.use and not rule.add % 360:
         return azimuth, ""
     if not rule.use:
-        return None, f"カタログの値 {js_string(azimuth)}° は設定で使わない"
-    return round((azimuth + rule.add) % 360, 6) % 360, f"カタログの値 {js_string(azimuth)}° に設定で {js_string(rule.add)}° を足した値"
+        return None, f"カタログの値 {js_string(azimuth)}° は設定により不使用"
+    return round((azimuth + rule.add) % 360, 6) % 360, f"カタログの値 {js_string(azimuth)}° に設定で {js_string(rule.add)}° を加算した値"
 
 
 # ---- the search's condition -----------------------------------------------------------------------

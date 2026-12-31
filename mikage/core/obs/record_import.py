@@ -60,8 +60,8 @@ TARGETS: list[tuple[str, str, tuple[str, ...]]] = [
     ("quantity", "数量", ("数量", "QUANTITY", "quantity", "count", "台数", "個数", "数")),
     # 可動部 (core/obs/parts.py, 2026-12-01): a column of JSON (標準（JSON）'s PARTS), or PART_COLUMNS: 標準（CSV）'s 「ブーム.状態」….
     ("parts", "可動部", ("可動部", "PARTS", "parts")),
-    ("lon", "経度（点がないとき）", ("経度", "LON", "lon", "lng", "longitude", "x")),
-    ("lat", "緯度（点がないとき）", ("緯度", "LAT", "lat", "latitude", "y")),
+    ("lon", "経度（点がない場合）", ("経度", "LON", "lon", "lng", "longitude", "x")),
+    ("lat", "緯度（点がない場合）", ("緯度", "LAT", "lat", "latitude", "y")),
 ]
 LABELS = {k: label for k, label, _names in TARGETS}
 #: The 「column」 of `parts` that stands for the columns 「ブーム.状態」「ブーム.角度（度）」… (as 標準（CSV） writes them).
@@ -70,7 +70,7 @@ PART_COLUMNS = "*"
 SAME_PLACE_M = 5.0
 
 NEW, UPDATE, SAME, DUPLICATE, EXISTING, ERROR = "new", "update", "same", "duplicate", "existing", "error"
-ACTION_LABELS = {NEW: "新規", UPDATE: "更新", SAME: "変更なし", DUPLICATE: "重複（飛ばす）", EXISTING: "既存（更新しない）", ERROR: "エラー"}
+ACTION_LABELS = {NEW: "新規", UPDATE: "更新", SAME: "変更なし", DUPLICATE: "重複（スキップ）", EXISTING: "既存（更新しない）", ERROR: "エラー"}
 
 
 def guess_mapping(columns: Sequence[str]) -> dict[str, str]:
@@ -143,9 +143,9 @@ class ImportOutcome:
     def text(self) -> str:
         parts = [f"新規 {self.added} 件・更新 {self.updated} 件を保存"]
         if self.renamed:
-            parts.append(f"名前を変えた対象物のほかの記録 {self.renamed} 件の名前も変更")
+            parts.append(f"名前を変更した対象物の他の記録 {self.renamed} 件の名前も変更")
         if self.not_renamed:
-            parts.append(f"名前を変えた対象物のほかの記録 {self.not_renamed} 件の名前は変更できず")
+            parts.append(f"名前を変更した対象物の他の記録 {self.not_renamed} 件の名前は変更に失敗")
         if self.queued:
             parts.append(f"確認待ちに {self.queued} 件")
         if self.sure:
@@ -153,11 +153,11 @@ class ImportOutcome:
         if self.review_problem:
             parts.append(f"確認待ちにできない画像あり（{self.review_problem}）")
         if self.conflicts:
-            parts.append(f"ほかの人が先に変えた {self.conflicts} 件は上書きせず")
+            parts.append(f"他の人が先に変更した {self.conflicts} 件は上書きなし")
         if self.failed:
             parts.append(f"保存できなかった {self.failed} 件" + (f"（{self.error}）" if self.error else ""))
         if self.parts_problem:
-            parts.append(f"可動部は保存不可（{self.parts_problem}。記録を次に保存したときに送り直す）")
+            parts.append(f"可動部は保存不可（{self.parts_problem}。次に記録を保存するときに再送）")
         return "、".join(parts)
 
 
@@ -269,7 +269,7 @@ def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef],
         if v.state and d.states and v.state not in d.states:
             warnings.append(f"{d.name}の状態「{v.state}」は{f'「{member}」の平面図' if member else '分類'}の状態（{'・'.join(d.states)}）になし")
         if v.angle is not None and not d.turns:
-            warnings.append(f"{d.name}は回る部品以外（角度は取り込まない）")
+            warnings.append(f"{d.name}は回転部品以外（角度は取り込み対象外）")
         angle = None if v.angle is None or not d.turns else (v.angle % 360 + 360) % 360
         pos = v.pos if d.moves else None
         if v.pos is not None and not d.moves:
@@ -317,7 +317,7 @@ def _kind_reader(taxonomy: Sequence[Any], former: FormerNames = NO_NAMES) -> Cal
 
 def _kind_wrong(kind: str, taxonomy: Sequence[Any]) -> str:
     """Why a row's record may not be of its 種別 ('' when it may; 分類の必須化, core/obs/kind_gate.py)."""
-    return "種別が空（分類は必須。大分類だけでも可）" if not kind else kind_problem(kind, list(taxonomy)).split("。")[0]
+    return "種別が空（分類は必須。大分類のみでも可能）" if not kind else kind_problem(kind, list(taxonomy)).split("。")[0]
 
 
 def query_for(rows: Iterable[SourceRow], mapping: dict[str, str], taxonomy: Sequence[Any] = (), former: FormerNames = NO_NAMES):
@@ -683,14 +683,14 @@ def _of_whole_things(planned: list[Planned], alive: Sequence[Observation], names
             if "object_name" in p.changes:
                 taken = names.find(p.record.object_name, p.record.kind) if _individual(taxonomy, p.record.object_name, p.record.kind) else None
                 if len(news) > 1:
-                    wrong = f"同じ対象物の名前が行によって違う（{'・'.join(news[:4])}）"
+                    wrong = f"同じ対象物の名前が行によって異なる（{'・'.join(news[:4])}）"
                 elif taken is not None and taken[0] != object_id:
-                    wrong = f"「{taken[1]}」はほかの対象物の名前（同じ対象物なら、観測記録ドックで統合）"
+                    wrong = f"「{taken[1]}」は他の対象物の名前（同じ対象物の場合は、観測記録ドックで統合）"
                 elif len(after) > 1:
                     p.warnings.append(f"名前は対象物の記録 {len(after)} 件すべてに反映")
             if not wrong and p in moved and rest:
-                wrong = (f"対象物「{p.record.object_name}」のほかの記録は「{'・'.join(dict.fromkeys(root_of(o.kind) for o in rest))}」。"
-                         "対象物のすべての記録の種別を変えるか、観測記録ドックで別の対象物に分ける")
+                wrong = (f"対象物「{p.record.object_name}」の他の記録は「{'・'.join(dict.fromkeys(root_of(o.kind) for o in rest))}」。"
+                         "対象物のすべての記録の種別を変えるか、観測記録ドックで別の対象物に分割")
             if wrong:
                 p.action, p.reason, p.changes = ERROR, wrong, {}
     return planned
@@ -700,7 +700,7 @@ def _kept_parts(parts: tuple, record: Observation, warnings: list[str]) -> tuple
     """The parts a record keeps (none on a 消失 record or one of several things: told when the row gave some)."""
     kept = kept_parts(parts, record.present, record.quantity)
     if parts and not kept:
-        warnings.append("消失・数量 2 以上の記録には可動部を付けない")
+        warnings.append("消失・数量 2 以上の記録には可動部を付与しない")
     return kept
 
 

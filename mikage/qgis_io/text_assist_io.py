@@ -82,10 +82,10 @@ def install_hint(system: Optional[str] = None) -> str:
     """How to add ONNX Runtime GenAI to QGIS's Python, on this system."""
     system = system or platform.system()
     if system == "Windows":
-        return "Windows 版の zip（onnxruntime-genai 同梱）を使うか、OSGeo4W Shell で「python -m pip install onnxruntime-genai」を実行"
+        return "Windows 版の zip（onnxruntime-genai 同梱）を使用するか、OSGeo4W Shell で「python -m pip install onnxruntime-genai」を実行"
     if system == "Darwin":
         return "ターミナルで「/Applications/QGIS.app/Contents/MacOS/bin/python3 -m pip install onnxruntime-genai」を実行"
-    return "QGIS が使う Python に「python3 -m pip install onnxruntime-genai」で追加"
+    return "QGIS が使用する Python に「python3 -m pip install onnxruntime-genai」で追加"
 
 
 _og: Any = None
@@ -929,7 +929,7 @@ class TextAssistant(QObject):
             except Cancelled:
                 raise
             except Exception as error:  # noqa: BLE001 (no GPU, its memory too small, no folder …: the CPU one)
-                _say(f"文章の手伝いのモデル {model.name} は GPU 用を読めなかったので CPU 用で実行（{_why(error)}）")
+                _say(f"文章の手伝いのモデル {model.name} は GPU 用の読み込みに失敗したため CPU 用で実行（{_why(error)}）")
             else:
                 writer.on_gpu = True
                 _say(f"文章の手伝いのモデル {model.name} は GPU 用で実行")
@@ -972,7 +972,7 @@ class TextAssistant(QObject):
         except Exception as error:  # noqa: BLE001
             if not getattr(writer, "on_gpu", False) or job.isCanceled():
                 raise
-            _say(f"文章の手伝いのモデル {model.name} は GPU で書けなかったので CPU 用で実行（{_why(error)}）")
+            _say(f"文章の手伝いのモデル {model.name} は GPU での生成に失敗したため CPU 用で実行（{_why(error)}）")
         if loaded is not None:
             loaded.append(None)
         writer = self._cpu_writer(model, base, job)
@@ -1136,7 +1136,7 @@ class TextAssistant(QObject):
             failed(self.tr("{t} のモデルが未設定（管理者に連絡: textAssist.tasks）［E703］").format(t=task))
             return None
         if not self.enabled:
-            failed(self.tr("生成 AI の機能を使わない設定（「担当と個人設定…」の「個人の設定」）"))
+            failed(self.tr("生成 AI の機能を使用しない設定（「担当と個人設定…」の「個人の設定」）"))
             return None
         if self.priming and asked is None and self._waiting is None:
             # Made ready meanwhile (prime): starts once it is, on the same Asked (cancelling it before then drops it).
@@ -1152,7 +1152,7 @@ class TextAssistant(QObject):
             self._waiting = start
             return waiting
         if self.asked is not None:
-            failed(self.tr("他の文章を作成中（終わってから）"))
+            failed(self.tr("他の文章を作成中（完了後に実行）"))
             return None
         key, base = self._key(model), self.context.source
         writer = self.writer if self._writer_key == key else None

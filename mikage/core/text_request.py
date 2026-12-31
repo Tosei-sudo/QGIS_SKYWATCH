@@ -1182,7 +1182,7 @@ def _draft_period(text: str, today: date, request: Optional[ImagingRequest], got
         said = _model_dates(got["期間"])
         if (said.start or said.end) and DATE_CUE.search(t):
             d.values["period"] = (said.start, said.end)
-            d.checks.append("期間は文から読み取り不可、モデルの読みを入力（日付を要確認）")
+            d.checks.append("期間は文から読み取り不可、モデルの解釈を入力（日付は要確認）")
         elif said.start or said.end:
             d.checks.append(f"期間「{said.words}」は文に手がかりなし（未入力）")
 
@@ -1194,7 +1194,7 @@ def _draft_often(text: str, got: dict, d: RequestDraft, t: str) -> None:
     many = many_times(text) if often is None else None
     if many:
         # 「今月末までに2回」: not 期間内1回 (the model's 「1回」 is not taken); the form's 達成条件 is the person's.
-        d.checks.append(f"回数「{many}」は入れられる頻度になし（達成条件は毎回か期間内1回。欄で選ぶ）")
+        d.checks.append(f"回数「{many}」に対応する頻度なし（達成条件は毎回か期間内1回。欄で選択）")
     elif "頻度" in got and often is None and bare(got["頻度"]) not in ("", "なし"):
         d.checks.append(f"頻度「{bare(got['頻度'])}」は文に手がかりなし（未入力）")
     steady, one_off = _STEADY.search(t), _ONE_OFF.search(t)
@@ -1284,14 +1284,14 @@ def _draft_quality(text: str, got: dict, d: RequestDraft, t: str, kind: str) -> 
         said = cloud_of("雲量" + bare(got["雲量"]).removeprefix("雲量"))
         if said and not _foreign(bare(got["雲量"]), text) and re.search(r"雲", t):
             cloud = said
-            d.checks.append("実施しない雲量はモデルの読み（要確認）")
+            d.checks.append("実施しない雲量はモデルの解釈（要確認）")
         else:
             d.checks.append(f"雲量「{bare(got['雲量'])}」は文から読み取り不可のため未入力")
     if cloud:
         d.values["cloud_no_go"], d.why["cloud_no_go"] = cloud
         own = kinds().named(kind) if kind else None
         if own is not None and own.radar:
-            d.checks.append(f"{own.name} の依頼に雲量（{own.name} には効かない）")
+            d.checks.append(f"{own.name} の依頼に雲量（{own.name} には適用されない）")
 
 
 def _draft_requester(text: str, got: dict, d: RequestDraft, t: str, editing: bool) -> None:
@@ -1327,7 +1327,7 @@ def _draft_places(text: str, place_names: Sequence[str], got: dict, d: RequestDr
                 if not any(fold(w) in fold(n) or fold(n) in fold(w) for n in names):
                     names.append(w)
             elif fold(w) not in ("なし", "不明"):
-                d.checks.append(f"地名「{w}」は文になし（使わず）")
+                d.checks.append(f"地名「{w}」は文になし（不使用）")
         d.places = sorted(names, key=lambda n: fold(text).find(fold(n)))
         if "name" not in d.values and not editing and names:
             d.values["name"] = (names[0] + (f" {kind}" if kind and kind != "任意" else ""))[:NAME_LIMIT]

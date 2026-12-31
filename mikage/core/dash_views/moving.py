@@ -51,13 +51,13 @@ def poll(ask: Ask, _body: Any = None) -> Any:
     if feed is None:
         raise ViewError(f"設定ファイルの movingFeeds に「{label}」なし")
     if feed.type != "poll":
-        raise ViewError(f"「{label}」は定期取得のフィードではない（ブラウザから直接接続）")
+        raise ViewError(f"「{label}」は定期取得のフィード以外（ブラウザから直接接続）")
     try:
         url = feed_url(feed.url, feed.type, _base(ask))
     except ValueError as e:
         if not feed.url.startswith(("./", "../", "/")):
             raise ViewError(f"「{label}」: {e}") from e
-        raise ViewError(f"「{label}」の相対の URL は設定ファイルが Web にあるときだけ使用可") from e
+        raise ViewError(f"「{label}」の相対の URL は設定ファイルが Web にあるときのみ使用可能") from e
     try:
         data = ask.fetch(url)
     except ViewError:

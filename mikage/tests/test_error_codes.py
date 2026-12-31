@@ -120,7 +120,7 @@ def test_python_s_own_errors_become_a_code_and_a_detail():
     assert errors.describe(PermissionError(errno.EACCES, "Permission denied", "a.csv"))[0] == "ファイルに書き込み不可（使用中・権限）［E402］"
     assert errors.describe(OSError(errno.ENOSPC, "No space left on device"))[0] == "ディスクの空きなし［E403］"
     assert errors.describe(OSError(errno.EIO, "Input/output error"))[0].endswith("［E407］")
-    assert errors.describe(ImportError("No module named 'numpy'"))[0] == "プラグインの部品が足りない［E902］"
+    assert errors.describe(ImportError("No module named 'numpy'"))[0] == "プラグインの部品が不足［E902］"
     shown, detail = errors.describe(KeyError("TITLE"))
     assert shown == "想定外のエラー［E901］" and detail == "KeyError: 'TITLE'"
     # The plugin's own words (guidance) as they are.

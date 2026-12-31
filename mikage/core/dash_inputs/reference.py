@@ -126,7 +126,7 @@ def _time(v: Any, what: str) -> Optional[int]:
         return None
     t = ms_of(v)
     if t is None or not math.isfinite(t):
-        raise InputError(f"{what}の日時が読めない")
+        raise InputError(f"{what}の日時は読み取り不可")
     return t
 
 
@@ -152,7 +152,7 @@ def _load(ask: Ask, s: ReferenceSettings, **what: Any) -> list[ReferenceInfo]:
 def _one(ask: Ask, s: ReferenceSettings, info_id: str) -> ReferenceInfo:
     found = _load(ask, s, ids=[info_id]) if info_id else []
     if not found:
-        raise InputError("この参考情報はもうない（ほかの人が削除済みか）")
+        raise InputError("この参考情報は見つからない（他の人が削除済みの可能性）")
     return found[0]
 
 
@@ -214,7 +214,7 @@ def delete(ask: Ask, body: Any) -> dict[str, Any]:
     s = _settings(ask)
     x = _one(ask, s, _text(body.get("id"), 100))
     if not can_delete(x, ask.user(), bool(ask.env.allows(DELETE_ANY))):
-        raise InputError(f"削除可能なのは作成者（{x.created_by}）か管理者だけ")
+        raise InputError(f"削除可能なのは作成者（{x.created_by}）か管理者のみ")
     removed = delete_info(ask.client(), s, x)
     ask.env.changed("reference", [x.id])
     return {"ok": True, "id": x.id, "title": x.title, "removed": removed, "wrote": wrote(s.layer, s.links)}
@@ -235,7 +235,7 @@ def link(ask: Ask, body: Any) -> dict[str, Any]:
         shown = {x.id for x in _load(ask, s, ids=ids)}
         ids = [i for i in ids if i in shown]
         if not ids:
-            raise InputError("この参考情報はもうない（ほかの人が削除済みか）")
+            raise InputError("この参考情報は見つからない（他の人が削除済みの可能性）")
     if body.get("unlink") is True:
         keys = {(t.type, t.item_id) for t in targets}
         gone = [x for x in load_links(client, s, ids) if (x.type, x.item_id) in keys]

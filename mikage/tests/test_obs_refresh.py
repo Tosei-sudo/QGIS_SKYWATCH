@@ -56,11 +56,11 @@ def test_others_records_are_merged_and_told(tmp_path):
     book, db = book_of(mine, tmp_path, said)
     assert book.refresh() is None  # nothing new
     b = next(o for o in theirs.load() if o.id == "b")
-    theirs.save([replace(b, note="ほかの人", updated_by="鈴木", updated_at=now_ms()), obs(id="c", updated_at=now_ms())])
+    theirs.save([replace(b, note="他の人", updated_by="鈴木", updated_at=now_ms()), obs(id="c", updated_at=now_ms())])
     text = book.refresh()
     assert text and "2 件を取得" in text
     here = {o.id: o for o in book.records}
-    assert set(here) == {"a", "b", "c"} and here["b"].note == "ほかの人"
+    assert set(here) == {"a", "b", "c"} and here["b"].note == "他の人"
     assert book.changed_by_others == {"b", "c"}
     assert book.refresh() is None  # read again: the same
     db.close()
@@ -89,7 +89,7 @@ def test_a_form_opened_before_someone_elses_change_does_not_save_over_it(tmp_pat
     book.refresh()
     values = FormValues(object=editing.object_name, kind=editing.kind, activity="航行", note="")
     assert book.submit(editing.lon, editing.lat, values, editing=editing) is None
-    assert "鈴木 さんが更新したため保存せず" in said[-1]
+    assert "鈴木 さんが更新したため未保存" in said[-1]
     assert next(o for o in theirs.load() if o.id == "a").note == "鈴木の変更"
     # Opened again (the record as read now): saved.
     saved = book.submit(editing.lon, editing.lat, replace(values, note="鈴木の変更"), editing=book.record("a"))
@@ -112,7 +112,7 @@ def test_nor_when_the_records_were_read_whole_again_since(tmp_path):
     values = FormValues(object=editing.object_name, kind=editing.kind, activity="航行", note="")
     for save in (book.submit, book.hold_submit):
         assert save(editing.lon, editing.lat, values, editing=editing) is None
-        assert "鈴木 さんが更新したため保存せず" in said[-1]
+        assert "鈴木 さんが更新したため未保存" in said[-1]
     assert next(o for o in theirs.load() if o.id == "a").note == "鈴木の変更"
     assert book.submit(editing.lon, editing.lat, values, editing=book.record("a")) is not None
     db.close()
@@ -175,7 +175,7 @@ def test_a_draft_of_a_change_is_not_sent_over_someone_elses_later_change(tmp_pat
     report = UploadReport()
     upload_drafts(stores(fake)[0], work, report)
     [d] = book.drafts()
-    assert report.drafts == 1 and d.needs_check and "ほかの人が変更したので未送信" in d.reason
+    assert report.drafts == 1 and d.needs_check and "他の人が変更したため未送信" in d.reason
     assert next(o for o in theirs.load() if o.id == "a").note == "鈴木の変更"
     # Not sent again by itself (要確認): only when chosen.
     assert work.sendable() == 0

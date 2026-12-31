@@ -73,14 +73,14 @@
            "fields": [{"name": "OBS_ID", "type": "String", "alias": "観測 ID", "length": 50}],
            "geometry": "Point", "wkid": 4326,
            "rows": [{"OBS_ID": "A1"}], "features": {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"_row": 0}, "geometry": {"type": "Point", "coordinates": [139.7, 35.6]}}]}},
-   "out": {"label": "書く", "kind": "write", "count": 120, "written": false, "plan": "中身を入れ替える",
+   "out": {"label": "書く", "kind": "write", "count": 120, "written": false, "plan": "内容を入れ替え",
            "target": "…\\owner.sde\\TBL_RECENT_OBS", "matched": ["OBS_ID"], "missing": [], "dropped": ["COUNT_N"]}
  }}
 ```
 
 - `rows`・`features` は部品ごとに先頭 50 行（`features` は WGS 84、`properties._row` が `rows` の番号）。文字は 200 字まで
 - 部品ごとに、あれば `where`（差し込んだ条件）・`dropped`（重複で除いた行の数）・`matched`（結ぶ相手のキーの数）
-- 失敗: `"ok": false`、`"failed": 部品の id`、その部品の `"error"`、`messages` に「<部品> で止まった: <理由>」。組み立ての問題で始まらなかったときは `problems`
+- 失敗: `"ok": false`、`"failed": 部品の id`、その部品の `"error"`、`messages` に「<部品> で停止: <理由>」。組み立ての問題で始まらなかったときは `problems`
 
 ## MIKAGE の窓口（`/<token>/mikage/etl/<what>`）
 

@@ -292,11 +292,11 @@ def rows(options: Optional[RasterSpeedOptions] = None) -> list[Row]:
     ours = gdal_set()
     now = gdal.GetConfigOption(THREADS)
     if THREADS in ours:
-        state = f"MIKAGE が設定（この PC の {cores()} コアから 1 つ残す）"
+        state = f"MIKAGE が設定（この PC の {cores()} コアのうち 1 つを残す）"
     elif THREADS in _theirs:
-        state = "環境変数などの値のまま"
+        state = "環境変数などの値を使用"
     elif threads_for(RasterSpeedOptions(), cores(), gdal_version()) is None:
-        state = "変えない（" + ("GDAL が 3.6 より前" if gdal_version() < 3060000 else "コアが 2 つ以下") + "）"
+        state = "変更しない（" + ("GDAL が 3.6 より前" if gdal_version() < 3060000 else "コアが 2 つ以下") + "）"
     else:
         state = "未変更"
     out.append(Row("GDAL の読み込みのスレッド（GDAL_NUM_THREADS）", now or "なし（1 コアで展開）", state))
@@ -304,9 +304,9 @@ def rows(options: Optional[RasterSpeedOptions] = None) -> list[Row]:
     if CACHE in ours:
         state = f"MIKAGE が設定（GDAL の既定 {ours['before_' + CACHE]:,} MB）"
     elif CACHE in _theirs:
-        state = "環境変数などの値のまま"
+        state = "環境変数などの値を使用"
     else:
-        state = "GDAL の既定のまま"
+        state = "GDAL の既定値を使用"
     out.append(Row("GDAL のブロックキャッシュ（GDAL_CACHEMAX）", f"{mb:,} MB", state))
     changed = {c.key: c for c in qgis_changed()}
     values = qgis_values()
@@ -321,49 +321,49 @@ def rows(options: Optional[RasterSpeedOptions] = None) -> list[Row]:
     if smooth_read.on():
         now, state = "画面の 1 画素に入る画素すべてから計算", "MIKAGE が使用（設定ファイルの rasterSpeed.smooth）"
     elif options.enabled and not options.smooth and not personal_off():
-        now, state = "画素を 1 つ選ぶ", "使わない（設定ファイルの rasterSpeed.smooth が false）"
+        now, state = "画素を 1 つ選択", "使用しない（設定ファイルの rasterSpeed.smooth が false）"
     else:
-        now, state = "画素を 1 つ選ぶ", "使わない"
+        now, state = "画素を 1 つ選択", "使用しない"
     out.append(Row("縮小・拡大した画像の描画", now, state))
     # 回した地図・大きな画像 (qgis_io/image_draw.py): the images opened from the catalog.
     if image_draw.turns():
-        now, state = "なめらかに回す", "MIKAGE が使用（設定ファイルの rasterSpeed.smoothTurn）"
+        now, state = "滑らかに回転", "MIKAGE が使用（設定ファイルの rasterSpeed.smoothTurn）"
     elif options.enabled and not options.smooth_turn and not personal_off():
-        now, state = "画素を 1 つ選ぶ", "使わない（設定ファイルの rasterSpeed.smoothTurn が false）"
+        now, state = "画素を 1 つ選択", "使用しない（設定ファイルの rasterSpeed.smoothTurn が false）"
     else:
-        now, state = "画素を 1 つ選ぶ", "使わない"
-    out.append(Row("回した地図の画像の描画", now, state))
+        now, state = "画素を 1 つ選択", "使用しない"
+    out.append(Row("回転した地図の画像の描画", now, state))
     if image_draw.PARTS_FIRST:
-        now, state = "粗い絵から順に出す", "MIKAGE が使用（設定ファイルの rasterSpeed.partsFirst）"
+        now, state = "粗い画像から順に表示", "MIKAGE が使用（設定ファイルの rasterSpeed.partsFirst）"
     elif options.enabled and not options.parts_first and not personal_off():
-        now, state = "読み終えてから出す", "使わない（設定ファイルの rasterSpeed.partsFirst が false）"
+        now, state = "読み込みの完了後に表示", "使用しない（設定ファイルの rasterSpeed.partsFirst が false）"
     else:
-        now, state = "読み終えてから出す", "使わない"
+        now, state = "読み込みの完了後に表示", "使用しない"
     out.append(Row("ピラミッドのない大きな画像の描画", now, state))
     # 縮小時のピラミッド (qgis_io/coarser_level.py): drawn by MIKAGE's renderers, off with the rest.
     if coarser_level.on():
         now, state = f"画面の {coarser_level.LIMIT:g} 倍まで粗い段", "MIKAGE が使用（設定ファイルの rasterSpeed.coarserLevel）"
     elif options.enabled and options.coarser_level <= 1 and not personal_off():
-        now, state = "GDAL の選択のまま", "使わない（設定ファイルの rasterSpeed.coarserLevel が 1）"
+        now, state = "GDAL の選択に従う", "使用しない（設定ファイルの rasterSpeed.coarserLevel が 1）"
     else:
-        now, state = "GDAL の選択のまま", "使わない"
-    out.append(Row("縮小表示で一段粗いピラミッドを読む", now, state))
+        now, state = "GDAL の選択に従う", "使用しない"
+    out.append(Row("縮小表示で一段粗いピラミッドを使用", now, state))
     # 座標系の違う画像の置き直し (qgis_io/warp_draw.py).
     if warp_draw.ON:
-        now, state = "GDAL で地図の座標系に置き直す", "MIKAGE が使用（設定ファイルの rasterSpeed.gdalWarp）"
+        now, state = "GDAL で地図の座標系に変換", "MIKAGE が使用（設定ファイルの rasterSpeed.gdalWarp）"
     elif options.enabled and not options.gdal_warp and not personal_off():
-        now, state = "QGIS の再投影", "使わない（設定ファイルの rasterSpeed.gdalWarp が false）"
+        now, state = "QGIS の再投影", "使用しない（設定ファイルの rasterSpeed.gdalWarp が false）"
     else:
-        now, state = "QGIS の再投影", "使わない"
-    out.append(Row("座標系の違う画像の描画", now, state))
+        now, state = "QGIS の再投影", "使用しない"
+    out.append(Row("座標系の異なる画像の描画", now, state))
     # 周囲の先描き (qgis_io/surround.py).
     if surround.on():
         now, state = "画像と背景地図を先に描く", "MIKAGE が使用（設定ファイルの rasterSpeed.surround）"
     elif options.enabled and not options.surround and not personal_off():
-        now, state = "離してから描く", "使わない（設定ファイルの rasterSpeed.surround が false）"
+        now, state = "マウスボタンを離した後に描画", "使用しない（設定ファイルの rasterSpeed.surround が false）"
     else:
-        now, state = "離してから描く", "使わない"
-    out.append(Row("地図の周囲（パン中に見える所）", now, state))
+        now, state = "マウスボタンを離した後に描画", "使用しない"
+    out.append(Row("地図の周囲（パン中に見える範囲）", now, state))
     return out
 
 
@@ -376,11 +376,11 @@ def summary() -> str:
     parts.append(f"ブロックキャッシュ {gdal.GetCacheMax() // MB:,} MB" + (f"（既定 {ours['before_' + CACHE]:,} MB）" if CACHE in ours else ""))
     changed = qgis_changed()
     parts.append(f"QGIS の設定の変更 {len(changed)} 件")
-    fast = (("、MIKAGE の速い描画" if fast_draw.on() else "、QGIS の色付け") + "、" + lagrange.shown()
+    fast = (("、MIKAGE の高速描画" if fast_draw.on() else "、QGIS の色付け") + "、" + lagrange.shown()
             + ("、縮小・拡大をなめらかに" if smooth_read.on() else "") + ("、回転をなめらかに" if image_draw.turns() else "")
-            + ("、大きな画像は粗い絵から" if image_draw.PARTS_FIRST else "") + "、" + coarser_level.shown()
-            + ("、座標系の違う画像は GDAL で置き直し" if warp_draw.ON else "、座標系の違う画像は QGIS の再投影")
+            + ("、大きな画像は粗い画像から表示" if image_draw.PARTS_FIRST else "") + "、" + coarser_level.shown()
+            + ("、座標系の異なる画像は GDAL で変換" if warp_draw.ON else "、座標系の異なる画像は QGIS の再投影")
             + ("、周囲の先描き" if surround.on() else ""))
     if personal_off():
-        return "使わない（" + "、".join(parts) + "）" + fast
+        return "使用しない（" + "、".join(parts) + "）" + fast
     return "、".join(parts) + fast

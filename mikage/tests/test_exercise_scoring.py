@@ -10,7 +10,7 @@ from mikage.core.training.api import (
     Answer, CAME, CHANGE, Exercise, FIND, fitted, GONE, hint, IDENTIFY, image_plans, Mark, MEASURE, result_record,
     sample_exercises, score, scoring_of, STAYED,
 )
-from mikage.core.training.exercises import heading_error, inside, kind_credit, measure_credit, metres
+from mikage.core.training.exercises import heading_error, inside, kind_credit, measure_credit, metres, state_text
 from mikage.core.training.results import add_result, best_of, exam_taken, mistaken, read_results
 
 LON, LAT = 139.75, 35.30
@@ -56,7 +56,9 @@ def test_misses_wrong_classes_and_records_of_nothing():
              Mark("z", LON + 0.5, LAT, kind="船舶")]           # outside the area: not counted
     o = score(e, marks)
     states = [i.state for i in o.items]
+    # The stored words (the results table's DETAIL), and the screen's.
     assert states == ["種別ちがい", "種別ちがい", "見落とし", "見落とし（加点）"]
+    assert [state_text(s) for s in states] == ["種別の相違", "種別の相違", "見落とし", "見落とし（加点）"]
     assert [m.id for m in o.extras] == ["x"] and o.penalty == 5
     third = 100 / 3
     first = third * (50 + 30 * 0.5 + 10) / 90
@@ -136,8 +138,8 @@ def test_fitted_to_the_classes_in_use_and_the_hint():
     assert [a.kind for a in f.answers] == ["船舶 > 貨物船", "船舶 > 支援船", "船舶 > 貨物船", "船舶 > 支援船"]
     assert [a.activity for a in f.answers] == ["停泊", "", "停泊", ""]
     assert fitted(e, ["航空機"]).answers[0].kind == ""
-    assert hint(e, [mark(e.answers[0])]) == "あと 2 隻"
-    assert "すべて見つかっている" in hint(e, [mark(a, i) for i, a in enumerate(e.answers[:3])])
+    assert hint(e, [mark(e.answers[0])]) == "残り 2 隻"
+    assert "すべて発見済み" in hint(e, [mark(a, i) for i, a in enumerate(e.answers[:3])])
 
 
 def test_results_are_kept_and_the_classes_taken_for_others(tmp_path):

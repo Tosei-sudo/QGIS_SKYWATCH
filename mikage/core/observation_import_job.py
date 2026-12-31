@@ -111,8 +111,8 @@ def _said(result: ei.ImportResult) -> str:
     lines += [f"注意: {n}" for n in result.notes]
     kept = [o for o in result.outcomes if o.action in (ei.CHANGED, ei.DELETED)]
     if kept:
-        lines.append(f"注意: MIKAGE で直された・削除された記録は上書きしない（{'、'.join(o.id for o in kept[:5])}"
-                     f"{' ほか' if len(kept) > 5 else ''}）")
+        lines.append(f"注意: MIKAGE で変更・削除された記録は上書きしない（{'、'.join(o.id for o in kept[:5])}"
+                     f"{' 他' if len(kept) > 5 else ''}）")
     return "\n".join(lines)
 
 
@@ -201,14 +201,14 @@ def run(args: argparse.Namespace, folder: str) -> int:
                     continue
                 if result.stopped:
                     # The server could not be reached: the file stays for the next run (what went in is 変更なし then).
-                    log.info(f"失敗: {os.path.basename(path)} は受け口に残し、次の回にもう一度")
+                    log.info(f"失敗: {os.path.basename(path)} は受け口に残し、次回に再実行")
                     _write_beside(path, result)
                     break
                 try:
                     to = _move(path, os.path.join(args.inbox, ERROR_FOLDER if result.problems else DONE_FOLDER))
                 except OSError as error:
                     # In use by another program (Windows): taken again at the next run (unchanged then) and moved.
-                    log.info(f"注意: {os.path.basename(path)} は移せない（{error.strerror or error}）。受け口に残し、次の回にもう一度")
+                    log.info(f"注意: {os.path.basename(path)} は移動不可（{error.strerror or error}）。受け口に残し、次回に再実行")
                     _write_beside(path, result)
                     continue
                 _write_beside(to, result)
@@ -228,14 +228,14 @@ def _write_beside(path: str, result: ei.ImportResult) -> None:
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="import_observations.py",
-        description="ほかの判読システムの観測記録（規定形式の JSON: observation-import.schema.json）を MIKAGE の観測記録に取り込む"
-                    "（QGIS なし）。Windows のタスクスケジューラなどから --inbox で定期的に実行する。")
+        description="他の判読システムの観測記録（規定形式の JSON: observation-import.schema.json）を MIKAGE の観測記録に取り込む（QGIS なし）。Windows のタスクスケジューラなどから --inbox で定期的に実行する。"
+                    "")
     p.add_argument("--file", default="", metavar="JSON", help="取り込むファイル 1 つ。結果は横に 〈名前〉.result.json")
     p.add_argument("--inbox", default="", metavar="フォルダ",
                    help=f"受け口のフォルダ。中の *.json を名前の順に取り込み、済んだものは {DONE_FOLDER}、読み込み不可のものは {ERROR_FOLDER} へ移す"
                         "（結果はその横に 〈名前〉.result.json）。サーバーに届かなかったファイルは残して次の回")
     p.add_argument("--store", default="", metavar="ラベル", help="保存先（observationStores の label）。省略時は最初の保存先")
-    p.add_argument("--dry-run", action="store_true", help="書かずに判定だけ（試行）。--inbox のファイルは移さない")
+    p.add_argument("--dry-run", action="store_true", help="書き込まずに判定のみ（試行）。--inbox のファイルは移動しない")
     add_common_options(p, TOOL, 15, "1 回の実行の上限（分、既定 15）。過ぎたら残りのファイルは次の回")
     p.epilog = f"--user のパスワードは環境変数 {PASSWORD_VARIABLE}。結果ファイルの形は {ei.RESULT_FORMAT}（docs/observation-import/README.md）"
     return p
@@ -243,7 +243,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = parser().parse_args(argv)
-    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前の回の取り込みがまだ動いているため、今回は実行しない", run,
+    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前回の取り込みが実行中のため、今回は実行しない", run,
                     counted=bool(args.inbox) and not args.dry_run)
 
 

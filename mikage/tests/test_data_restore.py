@@ -123,7 +123,7 @@ def test_one_recorded_again_on_the_image_stays_deleted(bin_):
     bin_.delete("k1", "k2", by="sato", days=2)
     bin_.store.save([record("k1-again", CARGO_SHIP, bin_.world.ids[SHIP], object_id="sazanami", object_name="さざなみ", image_id="IMG-1", created_at=bin_.now - DAY)])
     rows = {r["id"]: r["why"] for r in bin_.world.post("deleted_rows", records=["k1", "k2"])["rows"]}
-    assert "記録し直して" in rows["k1"] and rows["k2"] == ""
+    assert "記録済み" in rows["k1"] and rows["k2"] == ""
     told = bin_.world.post("restore", records=["k1", "k2"])
     assert told["restored"] == ["k2"] and [(x["id"], x["name"]) for x in told["left"]] == [("k1", "さざなみ")]
     assert bin_.row("k1")["DELETED_AT"] is not None

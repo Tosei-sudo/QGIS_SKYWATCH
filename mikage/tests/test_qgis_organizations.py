@@ -276,7 +276,7 @@ def test_one_used_by_someone_since_is_not_deleted_and_the_tree_read_again(plugin
     fake.layers[ORGS].add({"ORG_ID": "ORG-NEW", "ORG_NAME": "第21隊", "PARENT_ID": "ORG-FREE", "ACTIVE": 1})
     dock.delete(confirm=False)
     assert wait_for(lambda: "  第21隊" in names(dock.tree))
-    assert dock.status.text().startswith("「第3支援群」は下に 1 組織あるため削除不可（ほかの人が追加）")
+    assert dock.status.text().startswith("「第3支援群」は下に 1 組織あるため削除不可（他の人が追加）")
     assert len(fake.layers[ORGS].rows) == 6 and fake.layers[ORGS].rows[4]["attributes"]["ACTIVE"] == 1
 
 

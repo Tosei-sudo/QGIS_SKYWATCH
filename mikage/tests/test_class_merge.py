@@ -80,7 +80,7 @@ def test_refused():
     ids = {k: f"id {k}" for k in kinds(taxa)}
     assert "残せない" in refusal(taxa, [ids[A]], ids[f"{A} > コンテナ船"])
     assert "2 つ以上" in refusal(taxa, [], ids[B]) and "2 つ以上" in refusal(taxa, [ids[B]], ids[B])
-    assert "分類体系にない" in refusal(taxa, ["none"], ids[B])
+    assert "分類体系になし" in refusal(taxa, ["none"], ids[B])
     with pytest.raises(ValueError):
         merge(taxa, [A], f"{A} > コンテナ船")
 

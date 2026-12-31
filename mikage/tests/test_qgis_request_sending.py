@@ -120,7 +120,7 @@ def test_changed_by_someone_else_the_list_is_read_again_and_the_change_can_be_ma
     assert wait_for(lambda: dock.form is not None and dock.form.isVisible() and not dock.sending and dock.task is None)
     # What was typed is still there, why it was not saved and what to do said; the list as the other person left it.
     assert dock.form.priority.value() == 300 and "開き直して変更" in dock.form.message.text()
-    assert "ほかの人が先に変更" in dock.status.text() and row["PRIORITY"] == 150
+    assert "他の人が先に変更" in dock.status.text() and row["PRIORITY"] == 150
     assert wait_for(lambda: [r.note for r in dock.requests] == ["急ぎで見たい"])
     dock.form.close()
     dock.chosen = dock.requests[0]

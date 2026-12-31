@@ -131,7 +131,7 @@ def test_a_layer_and_a_chosen_file_go_to_the_program(plugin, tmp_path, monkeypat
 
     wms = QgsRasterLayer("type=xyz&url=https://tile.example/{z}/{x}/{y}.png", "地図", "wms")
     assert feature.open_layer_externally(feature.context.config.external_apps[0], wms) == []
-    assert any("外部ソフトに渡せるファイルなし" in w.text() for w in iface.bar.items())
+    assert any("外部ソフトで開けるファイルなし" in w.text() for w in iface.bar.items())
 
     # The menu's 「外部ソフトで開く…」: shown with `externalApps`, a file chosen in the window, handed over.
     assert p.allows(EXTERNAL_ENTRY)

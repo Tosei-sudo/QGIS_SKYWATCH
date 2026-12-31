@@ -550,11 +550,11 @@ def build(source: str, fix: GeoFix, dem_path: str = "", geoid: float = 0.0, shif
     notes = []
     if fix.terrain:
         if not dem_path:
-            notes.append("DEM の設定（dem）がないので地形は補正しない")
+            notes.append("DEM の設定（dem）がないため地形は補正しない")
         else:
             heights = Heights(dem_path)
         if base.how != "rpc" and look is None:
-            notes.append("撮像方向（入射角・衛星の方角）が分からないので地形は補正しない（パネルで入力）")
+            notes.append("撮像方向（入射角・衛星の方角）が不明のため地形補正なし（パネルで入力）")
     model = Model(base, fix, heights, geoid, shift, look)
     rpc, (low, high) = model.fit()
     folder = folder or fix_folder()

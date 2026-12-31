@@ -188,7 +188,7 @@ def test_a_menu_entry_run_another_way_says_whose_it_is(plugin, monkeypatch):
     monkeypatch.setattr(p.iface.messageBar(), "pushInfo", lambda title, text: told.append((title, text)))
     choose(p, "OBSERVER")
     assert not p.run_menu_entry("撮像計画ファイル出力")
-    assert told == [("撮像計画ファイル出力", "担当「撮像計画の担当」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用可能）")]
+    assert told == [("撮像計画ファイル出力", "担当「撮像計画の担当」の機能（メニュー「担当と個人設定…」で担当を選択すると使用可能）")]
 
 
 def settled(p):
@@ -289,7 +289,7 @@ def test_a_group_that_refuses_takes_the_role_back_and_says_why(portal):
     try:
         choose(p, "PLANNER", "ADMIN")
         assert settled(p) and p.role_keeper.codes == ["PLANNER"] and not visible(p, "監査ログ…")
-        assert said == ["「管理者」のグループに参加不可: 使う権限なし［E202］"]
+        assert said == ["「管理者」のグループに参加不可: 使用権限なし［E202］"]
     finally:
         p.unload()
 
@@ -310,4 +310,4 @@ def test_without_the_groups_the_choice_stays_on_this_pc(plugin):
     assert not p.role_keeper.load()  # nothing to read
     choose(p, "INTERPRETER")
     assert roles_io.stored_codes() == ["INTERPRETER"] and not p.role_keeper.waiting
-    assert p.role_keeper.where_kept().startswith("この PC だけに保存")
+    assert p.role_keeper.where_kept().startswith("この PC のみに保存")

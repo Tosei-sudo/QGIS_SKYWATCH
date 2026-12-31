@@ -219,7 +219,7 @@ def brief(desk: "TicketDesk", whole: Mapping[str, Any]) -> dict[str, str]:
         lines += ["## つながり", ""]
         from .service import LINK_NAMES
 
-        lines += [f"- {'このあとに進める' if x['type'] == 'BLOCKS' and x['direction'] == 'out' else LINK_NAMES.get(x['type'], '')}: {x['ticket']['no']} {x['ticket']['title']}" for x in near]
+        lines += [f"- {'この後に進める' if x['type'] == 'BLOCKS' and x['direction'] == 'out' else LINK_NAMES.get(x['type'], '')}: {x['ticket']['no']} {x['ticket']['title']}" for x in near]
         lines += [f"- 子: {c['no']} {c['title']}" for c in whole["children"]] + [""]
     if whole["files"]:
         lines += ["## 添付", "", *(f"- {x['name']}" for x in whole["files"]), ""]

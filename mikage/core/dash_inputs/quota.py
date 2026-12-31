@@ -203,7 +203,7 @@ def _write(ask: Ask, store, u, changes: dict, entry: ShareLog, said: str) -> dic
 
 def move(ask: Ask, body: Any) -> dict[str, Any]:
     """あるチーム（"" は未配分）の残りから別のチームへ（body = {store, year, sensor, mode, from, to, scenes, reason}）。"""
-    ask.need(FEATURE, "配分を移すの")
+    ask.need(FEATURE, "配分の移動")
     store = _store(ask, text(field_of(body, "store"), 200))
     user = ask.user()
     u, names = _usage(ask, store, body)

@@ -100,7 +100,7 @@ class ItemKeeper(QObject):
         if self.source is None:
             return self.LOCAL
         if self.pending():
-            return "未送信（次の起動か「適用」で送る）"
+            return "未送信（次の起動か「適用」で送信）"
         return self.SHARED
 
     def _use(self, value: str) -> None:
@@ -157,7 +157,7 @@ class ItemKeeper(QObject):
         def not_done(message: str) -> None:
             self.busy = False
             self.failure = message
-            self.said.emit(f"{self.LABEL}の保存に失敗（この PC では選んだ値で動作。次の起動で送り直し）: {message}")
+            self.said.emit(f"{self.LABEL}の保存に失敗（この PC では選択した値で動作。次の起動で再送）: {message}")
             if failed is not None:
                 failed(message)
 
@@ -195,8 +195,8 @@ class TeamKeeper(ItemKeeper):
     """The person's 主たるチーム (`primary`)."""
 
     ITEM, KEY, PENDING_KEY, LABEL = "team", KEY, PENDING_KEY, "主たるチーム"
-    SHARED = "どの PC でも同じ。記録の二重確認と新しい撮像依頼のチームに使う"
-    LOCAL = "この PC だけに保存（組織の利用者の表がないため、ほかの人の記録の二重確認には効かない）"
+    SHARED = "どの PC でも共通。記録の二重確認と新しい撮像依頼のチームに使用"
+    LOCAL = "この PC のみに保存（組織の利用者の表がないため、他の人の記録の二重確認には反映なし）"
 
     @property
     def primary(self) -> str:
@@ -221,7 +221,7 @@ class RecorderKeeper(ItemKeeper):
 
     ITEM, KEY, PENDING_KEY, LABEL = "recorder", RECORDER_KEY, RECORDER_PENDING_KEY, "記録者名"
     SHARED = "どの PC でも同じ記録者名"
-    LOCAL = "この PC だけに保存"
+    LOCAL = "この PC のみに保存"
 
     def choose(self, value: str) -> None:
         """The name typed; the user name itself (or nothing) is kept as none typed (it follows the user name)."""

@@ -149,19 +149,19 @@ def check_join(records: Sequence[Any], joined: Callable[[str], Optional[ImageJoi
         out.append(f"結合可能なのは {MOST_SCENES} 件まで（{len(ids)} 件を選択中）")
     sensors = list(dict.fromkeys((r.sensor or "").strip() for r in records if (r.sensor or "").strip()))
     if len(sensors) > 1:
-        out.append(f"センサーが違う画像は結合不可（{'・'.join(sensors)}）")
+        out.append(f"センサーが異なる画像は結合不可（{'・'.join(sensors)}）")
     untimed = [r.id for r in records if _time(r) is None and r.id]
     if untimed:
         out.append(f"撮像日時の不明な画像は結合不可（{'・'.join(untimed[:3])}{' ほか' if len(untimed) > 3 else ''}）")
     times = [t for t in (_time(r) for r in records) if t is not None]
     if times and max(times) - min(times) > MANUAL_WITHIN_MS:
         minutes = (max(times) - min(times)) / 60000
-        out.append(f"撮像日時が {MANUAL_WITHIN_MS // 60000} 分を超えて離れている画像は結合不可"
+        out.append(f"撮像日時が {MANUAL_WITHIN_MS // 60000} 分を超えて異なる画像は結合不可"
                    f"（{_clock(min(times))} 〜 {_clock(max(times))}、{minutes:.0f} 分）")
     for i in ids:
         j = joined(i)
         if j is not None:
-            out.append(f"{i} はすでに{j.text()}に入っている（先に「結合を解除」）")
+            out.append(f"{i} はすでに{j.text()}に登録済み（先に「結合を解除」）")
     return out
 
 
@@ -377,7 +377,7 @@ def save_join(client: EsriClient, source: EsriSource, join: ImageJoin, token: Op
     if taken:
         j = taken[0]
         shared = next((s for s in join.scenes if j.has(s)), j.id)
-        raise EsriError(f"{shared} はほかの人がすでに{j.text()}に入れた。一覧を検索し直して確認", code="E301")
+        raise EsriError(f"{shared} は他の人が先に{j.text()}に登録済み。一覧を再検索して確認", code="E301")
     if there:
         return join  # saved already (an answer lost on the way)
     info = client.layer(source.url, token, refresh=True)
@@ -407,5 +407,5 @@ def delete_join(client: EsriClient, source: EsriSource, join_id: str, token: Opt
     result = client.apply_edits(source.url, deletes=oids, token=token)
     failures = result.failures()
     if failures:
-        raise EsriError(code="E305", detail="結合を解除: " + "／".join(failures[:3]))
+        raise EsriError(code="E305", detail="結合の解除: " + "／".join(failures[:3]))
     return len(oids)

@@ -272,12 +272,12 @@ def test_the_sums_by_feature_and_person_over_pages_and_by_role(usage, tmp_path):
         fu.send(client, source, store, key)
     groups, capped = fu.table_groups(client, source, "2026-11-20", "2026-11-28", page=2)
     assert not capped and len(groups) == 6  # 3 a page: paged
-    summary = fu.summarize(groups, known=[("", "観測記録"), ("", "だれも使わない")])
+    summary = fu.summarize(groups, known=[("", "観測記録"), ("", "だれも使用しない")])
     by = {line.feature: line for line in summary.lines}
     assert summary.people == 3
     assert (by["観測記録"].count, by["観測記録"].users, by["観測記録"].main_place) == (5, 2, "MENU")
     assert by["観測記録"].places == {"MENU": 3, "TOOLBAR": 1, "KEY": 1}
-    assert by["だれも使わない"].users == 0 and summary.lines[0].feature == "だれも使わない"
+    assert by["だれも使用しない"].users == 0 and summary.lines[0].feature == "だれも使用しない"
     assert fu.START_FEATURE not in by and "古い日" not in by
     observers, _ = fu.table_groups(client, source, "2026-11-20", "2026-11-28", role="OBSERVER")
     assert {g[1] for g in observers} == {"観測記録", "画像カタログ"} and {g[3] for g in observers} == {"a" * 16}

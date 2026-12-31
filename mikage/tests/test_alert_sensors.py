@@ -154,8 +154,8 @@ def test_the_catalogs_are_read_only_when_a_format_writes_it():
 def test_settings_and_attribute_problems():
     c, problems = config([{"name": "速報", "fields": ["sensorKind", "sensorKind.en", "satellite.OPERATOR"]}], sats=False)
     assert problems == [
-        "alertReports.formats「速報」: satellite.OPERATOR は satelliteCatalogs（衛星カタログ）がないので常に空",
-        "alertReports.formats「速報」: sensorKind・sensorKind.en は satelliteCatalogs（衛星カタログ）がないので、衛星名の文字（TerraSAR-X の SAR など）からだけ判断",
+        "alertReports.formats「速報」: satellite.OPERATOR は satelliteCatalogs（衛星カタログ）がないため常に空",
+        "alertReports.formats「速報」: sensorKind・sensorKind.en は satelliteCatalogs（衛星カタログ）がないため、衛星名の文字（TerraSAR-X の SAR など）のみから判断",
     ]
     c, problems = config([{"name": "速報", "fields": [{"source": "satellite.operator", "join": "、"}, "satellite.series", "satellite.NOPE"]}])
     assert problems == []

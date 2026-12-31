@@ -470,7 +470,7 @@ class UnusableImages:
             found = load_reviews(self.client, self.source, ids, self.token, geometry=True)
         except EsriError as error:
             if not self.problems:
-                self.problems.append(f"画像の評価は読み込み不可のため、評価を見ずに照合した（{error}）")
+                self.problems.append(f"画像の評価は読み込み不可のため、評価を使用せずに照合（{error}）")
             found = {}
         for i in ids:
             self.rows[i] = found.get(i, [])

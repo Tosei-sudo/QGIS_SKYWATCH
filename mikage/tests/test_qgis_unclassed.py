@@ -38,7 +38,7 @@ def test_the_form_asks_for_a_class(plugin):  # noqa: F811
     dock.submit()
     # The form stays, 「基本」 in front, asking in red; nothing is kept as a draft.
     assert dock.form.isVisible() and dock.object_input.text() == "いずも" and book.records == [] and book.drafts() == []
-    assert dock.measure_note.isVisible() and dock.measure_note.text() == "分類を選択（大分類だけでも可）" and dock.kind_input.isVisibleTo(dock.form)
+    assert dock.measure_note.isVisible() and dock.measure_note.text() == "分類を選択（大分類のみでも可能）" and dock.kind_input.isVisibleTo(dock.form)
     # One of no class: said so; the levels do not offer it once typed on a record.
     dock.kind_input.setText("謎")
     dock._kind_changed()
@@ -65,7 +65,7 @@ def test_a_thing_without_a_class_opens_the_form_instead_of_being_carried_over(pl
     dock.step(1)
     assert [c.source.id for c in book.carried()] == ["a"]
     dock.carry("A")
-    assert dock.form.isVisible() and dock.pending[3].id == "a" and dock.measure_note.text() == "分類を選択（大分類だけでも可）"
+    assert dock.form.isVisible() and dock.pending[3].id == "a" and dock.measure_note.text() == "分類を選択（大分類のみでも可能）"
     assert book.here() == []
     dock.choose_kind(["船舶"])
     dock.submit()
@@ -123,7 +123,7 @@ def test_a_top_class_with_records_asks_where_they_go(plugin):  # noqa: F811
     editor._delete_key()
     # Not chosen: nothing deleted.
     [(text, offered)] = asked
-    assert text == "「車両」の記録 1 件の移動先の分類（大分類だけでも可）" and "車両" not in offered and "船舶" in offered
+    assert text == "「車両」の記録 1 件の移動先の分類（大分類のみでも可能）" and "車両" not in offered and "船舶" in offered
     assert editor._item_of("車両") is not None and book.record(a.id).kind == "車両"
     editor.ask_class = lambda *_a: "船舶"
     editor._delete_key()

@@ -118,7 +118,7 @@ FIELDS = {"id": "IMG_ID", "acquired": "ACQ", "source": "PATH"}
 def catalogs_production() -> dict:
     return {
         "imageCatalogs": [
-            {"label": "本番だけ", "url": f"{PROD}/A/FeatureServer/0", "fields": FIELDS},
+            {"label": "本番のみ", "url": f"{PROD}/A/FeatureServer/0", "fields": FIELDS},
             {"label": "練習用", "url": f"{PROD}/T/FeatureServer/0", "fields": FIELDS, "mode": "training",
              "thumbnail": "./ql/{id}.jpg"},
             {"label": "両方", "url": f"{PROD}/B/FeatureServer/0", "fields": FIELDS, "mode": "both"},
@@ -133,14 +133,14 @@ def test_a_catalogs_mode_says_where_it_is_shown():
     config, problems = parse_config(catalogs_production())
     assert problems == []
     # In production: the production's and both; the practice-only ones aside (判読練習の指導者's).
-    assert [c.label for c in config.image_catalogs] == ["本番だけ", "両方"]
+    assert [c.label for c in config.image_catalogs] == ["本番のみ", "両方"]
     assert [c.label for c in config.practice_catalogs] == ["練習用"]
     assert [c.mode for c in config.image_catalogs] == ["production", "both"]
     value = catalogs_production()
     value["imageCatalogs"][0]["mode"] = "practice"
     config, problems = parse_config(value)
     assert len(problems) == 1 and "mode" in problems[0] and "training" in problems[0]
-    assert [c.label for c in config.image_catalogs] == ["本番だけ", "両方"]  # (an unknown mode: production)
+    assert [c.label for c in config.image_catalogs] == ["本番のみ", "両方"]  # (an unknown mode: production)
 
 
 def test_the_productions_catalogs_shown_while_practising_come_after_the_practices():

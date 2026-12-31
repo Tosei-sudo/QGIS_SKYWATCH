@@ -199,7 +199,7 @@ def plan_ships(sats: Sequence, all_ships: Sequence[ShipState], options: PlanOpti
         return "位置報告のある移動目標なし"
     start, end = ship_window(ships, options.start, options.end)
     if end <= start:
-        return f"移動目標の位置は最後の報告から {MAX_HORIZON} 時間先までのみ推測。開始日時を報告の近くで指定"
+        return f"移動目標の位置は最後の報告から {MAX_HORIZON} 時間先までのみ推定。開始日時は報告に近い時刻を指定"
     planned = replace(options, start=start, end=end)
     targets, samples = sample_targets(ships, start, end)
     first = plan_access(sats, targets, planned, (lambda d: on_progress(d * 0.8)) if on_progress else None)
@@ -208,7 +208,7 @@ def plan_ships(sats: Sequence, all_ships: Sequence[ShipState], options: PlanOpti
         on_progress(1.0)
     circles, result = ship_plan(shots, first)
     if left > 0:
-        result.problems.append(f"移動目標が多いため最近報告のあった {MAX_SHIPS} 件だけを計算（ほか {left} 件）")
+        result.problems.append(f"移動目標が多いため最近報告のあった {MAX_SHIPS} 件のみを計算（他 {left} 件）")
     return circles, result, planned
 
 
@@ -460,7 +460,7 @@ def places_layers(targets: Sequence[ShipState], horizon: float, step_hours: floa
     from .track import wrap_line, wrap_polygon
 
     fields = [LayerField("kind", "string", "種類"), LayerField("target_id", "string", "目標ID"), LayerField("name", "string", "名前"),
-              LayerField("time", "date", "時刻"), LayerField("hours", "double", "報告からの時間"),
+              LayerField("time", "date", "時刻"), LayerField("hours", "double", "報告からの経過時間"),
               LayerField("radius_km", "double", "誤差の半径km"), LayerField("course", "double", "針路"),
               LayerField("speed_kn", "double", "速力ノット")]
     circles = [(wrap_polygon(p.ring), {"kind": "存在予測", "target_id": p.target.id, "name": p.target.name, "time": p.t,

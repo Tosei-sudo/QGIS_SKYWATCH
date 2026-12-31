@@ -23,8 +23,8 @@ def test_settings():
     assert problems == [
         "shapeReceiver.enabled は true か false で指定",
         "shapeReceiver.port は 1024〜65535 の整数で指定（既定 47631）",
-        "shapeReceiver.origins に「*」は指定不可（どのサイトからでも図形を受け取ることになる）",
-        "shapeReceiver.origins に「https://*」は指定不可（どのサイトからでも図形を受け取ることになる）",
+        "shapeReceiver.origins に「*」は指定不可（どのサイトからでも図形を受信する設定になる）",
+        "shapeReceiver.origins に「https://*」は指定不可（どのサイトからでも図形を受信する設定になる）",
         "shapeReceiver.origins の「ftp:/x」は送信元（https://host、chrome-extension://ID など）として読み込み不可",
         "shapeReceiver.origins の「3」は送信元（https://host、chrome-extension://ID など）として読み込み不可",
     ]
@@ -131,7 +131,7 @@ def test_pages_cannot_send_but_people_and_programs_can():
     assert response.status == 200 and show.calls[0][2] == Sender("https://intra.example.jp")
     # A refusal as a page says why.
     response, _, text, _ = answer(raw("GET", query, {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}))
-    assert response.status == 403 and "受け取らない" in text and "<" not in text.split("<p>")[1].split("</p>")[0]
+    assert response.status == 403 and "受信を拒否" in text and "<" not in text.split("<p>")[1].split("</p>")[0]
 
 
 def test_status_errors_and_nothing_to_show():

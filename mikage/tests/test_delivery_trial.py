@@ -120,10 +120,10 @@ def test_a_picture_in_words(trial):
     _sats, flows, _of, _ops, shots, _contacts = trial
     shot = next(s for s in shots if s.flow == 2)
     assert path_parts(shot, "委託-1") == [
-        "12/29 10:00 委託-1 撮像", "北海道局 13:00", "受信の終わり 13:10", "画像化処理 13:30", "海外からの転送 14:00", "検疫 14:40", "登録 14:40"]
+        "12/29 10:00 委託-1 撮像", "北海道局 13:00", "受信の終了 13:10", "画像化処理 13:30", "海外からの転送 14:00", "検疫 14:40", "登録 14:40"]
     late = Shot(2, DAY0 + 16 * HOUR + 30 * MIN, assumed=True)
     deliver_shots([late], flows)
-    assert path_parts(late, "委託-1")[-4:] == ["海外からの転送 20:30", "検疫は稼働時間の 翌 08:00 まで待つ", "検疫 翌 08:40", "登録 翌 08:40"]
+    assert path_parts(late, "委託-1")[-4:] == ["海外からの転送 20:30", "検疫は稼働時間の 翌 08:00 まで待機", "検疫 翌 08:40", "登録 翌 08:40"]
     kinds = [(kind, step, round((end - start) / MIN)) for kind, step, start, end in stretches(late.delivery)]
     assert kinds == [(WAIT, "", 180), (RECEIVE, "", 10), (STEP, "画像化処理", 20), (STEP, "海外からの転送", 30), (OFF_HOURS, "検疫", 690),
                      (STEP, "検疫", 40)]

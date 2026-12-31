@@ -431,7 +431,7 @@ class TestEsriObservationStore:
         store = EsriObservationStore(observation_store_of({"url": URL}, [], 0), EsriClient(refusing))
         a = obs(id="r3")
         store.save([a])
-        with pytest.raises(EsriError, match="1 件の削除をサーバーが受け付けない［E305］"):
+        with pytest.raises(EsriError, match="1 件の削除をサーバーが拒否［E305］"):
             store.remove([a])
         # Still known by its object id: saved again, it is updated, not added twice.
         store.save([replace(a, note="再保存")])
@@ -728,10 +728,10 @@ class TestEsriSavesTwiceAndTogether:
         mine.save([obs(id="r1", note="最初")])
         [a] = mine.load()
         [b] = theirs.load()
-        theirs.save([replace(b, note="ほかの人", updated_at=day(25))])
+        theirs.save([replace(b, note="他の人", updated_at=day(25))])
         with pytest.raises(ConflictError):
             mine.save([replace(a, note="自分", updated_at=day(26))])
-        assert layer.rows[0]["attributes"]["NOTE"] == "ほかの人"
+        assert layer.rows[0]["attributes"]["NOTE"] == "他の人"
         # Read again, then it saves.
         [a] = mine.load()
         mine.save([replace(a, note="自分", updated_at=day(27))])
@@ -808,7 +808,7 @@ def test_an_area_the_server_keeps_stays_known():
     store.save([a])
     oid = store.oids["KEEP"]
     fake.fail_next = {"deleteResults": [{"objectId": oid, "success": False, "error": {"description": "ロック中"}}]}
-    with pytest.raises(EsriError, match="不可範囲・誤検出 1 件の削除をサーバーが受け付けない［E305］") as said:
+    with pytest.raises(EsriError, match="不可範囲・誤検出 1 件の削除をサーバーが拒否［E305］") as said:
         store.remove([a])
     assert "ロック中" in said.value.detail and store.oids["KEEP"] == oid
     assert store.remove([a]) == [] and "KEEP" not in store.oids

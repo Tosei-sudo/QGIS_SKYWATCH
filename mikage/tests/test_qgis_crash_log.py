@@ -95,7 +95,7 @@ def test_a_drawing_thread_error_goes_to_the_file_and_the_log_and_opens_no_window
     assert before == []
     wait_for(lambda: len(heard) >= 2, 3000)  # the log's signal comes to the main thread later
     ours = [m for tag, m in heard if tag == "MIKAGE"]
-    assert len(ours) == 1 and ours[0].startswith("描画・裏の処理のスレッドで Python のエラー") and path in ours[0]
+    assert len(ours) == 1 and ours[0].startswith("描画・バックグラウンド処理のスレッドで Python のエラー") and path in ours[0]
     assert any("QgsRasterBlock has been deleted" in m for tag, m in heard if tag != "MIKAGE")
 
 
@@ -128,9 +128,9 @@ def test_a_python_thread_error_goes_to_the_file_too(started, monkeypatch, tmp_pa
 
 def test_every_thread_place_is_written(started):
     path, _before, _heard = started
-    crash_log.dump_threads("画面が 10 秒以上止まったまま（画面の処理: test）")
+    crash_log.dump_threads("画面が 10 秒以上停止中（画面の処理: test）")
     text = read(path)
-    assert "画面が 10 秒以上止まったまま" in text and "test_every_thread_place_is_written" in text
+    assert "画面が 10 秒以上停止中" in text and "test_every_thread_place_is_written" in text
 
 
 def test_a_main_thread_that_never_comes_back_is_written_without_python(started, monkeypatch):

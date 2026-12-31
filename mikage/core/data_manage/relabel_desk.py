@@ -113,7 +113,7 @@ class RelabelDesk(CheckDesk):
             raise PlanError("付け直す先の分類を選択")
         path = new_path(here.taxa, text_of(make.get("name")), text_of(make.get("parent"))[:255]) if make else path_of(index.by_id.get(target, ""))
         if not path:
-            raise PlanError("付け直す先の分類が分類体系にない（ほかの人が変更した可能性。「更新」で取得し直す）")
+            raise PlanError("付け直す先の分類が分類体系になし（他の人が変更した可能性。「更新」で再取得）")
         self._fits(here, path)
         found = finder.ids(things)
         looking = Relabel(here.taxa, index, members, Into(target, kind_of(path)))
@@ -129,7 +129,7 @@ class RelabelDesk(CheckDesk):
         names = own_names(relabel, plan)
         taken = name_taken(relabel, names, self._read(here, MarkQuery(names=tuple(names)))) if names else ""
         if taken:
-            raise PlanError(f"対象物「{taken}」が大分類「{path[0]}」に 2 つになる（選択から外すか、QGIS で先に名前を変更）")
+            raise PlanError(f"対象物「{taken}」が大分類「{path[0]}」に重複（選択から除外するか、QGIS で先に名前を変更）")
         rows = moved_members(here.taxa, plan.members, rows_of(here.taxa), relabel.into)
         if made is not None and plan.changes:
             rows = {f"{CLASS_ROW}{made.into.id}": [None, made.row()], **rows}
@@ -247,7 +247,7 @@ class RelabelDesk(CheckDesk):
         if not ready.shown["total"]:
             raise CheckError("付け直す記録なし")
         if len(layout_text(ready.detail)) > DETAIL:
-            raise CheckError("一度に付け直す個体か、条件の値が多すぎる（分けて付け直す）")
+            raise CheckError("一度に付け直す個体か、条件の値が過多（分けて付け直し）")
         items, kind = ready.items(), ready.shown["kind"]
         change = self._made({"kind": kind, "state": CHANGE_RUNNING, "before": "\n".join(ready.before), "after": ready.after, "names": [],
                              "detail": ready.detail, "reason": reason, "rows": 0, "total": ready.shown["total"], "by": self.user, "at": self.now(), "beat": self.now()})

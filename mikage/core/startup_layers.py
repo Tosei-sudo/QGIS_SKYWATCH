@@ -311,7 +311,7 @@ def layer_source(layer: StartupLayer, config_source: str, authcfg: Optional[str]
     if t == "wcs":
         params = {"identifier": layer.layer, **auth, "url": url}
         if layer.bbox:
-            notes.append("bbox は無視（全体を読む）")
+            notes.append("bbox は無視（全体を読み込み）")
         return LayerSource("raster", "wcs", urlencode(params, safe=":/"), layer.layer, notes=notes)
     if t == "ogc-coverage":
         return LayerSource("raster", "gdal", f"OGCAPI:{url.rstrip('/')}/collections/{layer.layer}", layer.layer)

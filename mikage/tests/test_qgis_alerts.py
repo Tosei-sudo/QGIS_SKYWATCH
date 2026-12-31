@@ -589,8 +589,8 @@ def test_pick_tells_attributes_the_layers_do_not_have(plugin):
     assert wait_for(lambda: dialog.status.text().startswith("1 件を抽出"))
     assert dialog.lines_table.item(0, 1).text() == "船A|JPN||神奈川県|"
     status = dialog.status.text()
-    assert "フォーマットの属性に注意" in status and "country.ISO_A3 は alertReports.countries（国）に属性「ISO_A3」がないので空" in status
-    assert "place.en は alertReports.namedAreas（地名）に nameEn の属性「NAME_EN」がないので空" in status and "place.pref" not in status
+    assert "フォーマットの属性に注意" in status and "country.ISO_A3 は alertReports.countries（国）に属性「ISO_A3」がないため空" in status
+    assert "place.en は alertReports.namedAreas（地名）に nameEn の属性「NAME_EN」がないため空" in status and "place.pref" not in status
     assert any(w.title() == "通報" and "ISO_A3" in w.text() for w in iface.messageBar().items())
     # The layer given the attributes: nothing more to say.
     countries.types["ISO_A3"] = "esriFieldTypeString"
@@ -682,7 +682,7 @@ def test_notices_tab_makes_a_mail_of_the_rows(plugin, monkeypatch):
     QApplication.clipboard().clear()
     feed.mail_button.click()
     body = parse_qs(urlsplit(opened[-1]).query)["body"][0]
-    assert len(opened[-1]) <= 700 and body == "船A|停泊\r\n船B|航行\r\n（ほか 1 件省略。全文はクリップボードから貼り付け）\r\n以上"
+    assert len(opened[-1]) <= 700 and body == "船A|停泊\r\n船B|航行\r\n（他 1 件省略。全文はクリップボードから貼り付け）\r\n以上"
     assert QApplication.clipboard().text() == f"船A|停泊\r\n船B|航行\r\n{long_text}\r\n以上"
     assert "3 件のうち 2 件のみ" in iface.bar.currentItem().text()
     # The mail program not opened: the text on the clipboard, a warning.

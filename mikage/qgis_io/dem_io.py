@@ -98,7 +98,7 @@ def _tile_values(body: bytes, west: float, south: float, east: float, north: flo
             said = f"{error.get('code', '')} {error.get('message', '')} {' '.join(map(str, error.get('details') or []))}".strip()
         except (ValueError, UnicodeDecodeError, AttributeError):
             said = body[:200].decode("utf-8", errors="replace")
-        raise DemError("イメージサーバーが標高を返さない", code="E509", detail=said)
+        raise DemError("イメージサーバーからの標高の応答なし", code="E509", detail=said)
     name = f"/vsimem/mikage-dem-{uuid.uuid4().hex}.tif"
     gdal.FileFromMemBuffer(name, body)
     try:

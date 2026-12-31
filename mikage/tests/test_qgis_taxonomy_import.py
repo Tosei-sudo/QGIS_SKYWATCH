@@ -68,7 +68,7 @@ def test_a_csv_is_tried_then_taken_in_with_a_backup_kept(plugin, backups):  # no
     assert "大分類 › 種別 › 級・型式" in dialog.level_names.text() and dialog.level_names.isEnabled()
     # Two columns as one level: told, nothing tried.
     dialog.combos[1].setCurrentIndex(0)
-    assert "重ならない" in dialog.uses_note.text() and not dialog.try_button.isEnabled()
+    assert "重複しない" in dialog.uses_note.text() and not dialog.try_button.isEnabled()
     dialog.combos[1].setCurrentIndex(1)
     assert dialog.uses_note.text() == "" and dialog.try_button.isEnabled()
 

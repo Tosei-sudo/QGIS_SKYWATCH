@@ -35,11 +35,11 @@ _BETWEEN = re.compile(r"\s*[;；,、]\s*")
 
 #: What does not agree, in the order the page lists it: the key, the title, what it means.
 GROUPS = (
-    ("gone", "登録のないものを指している", "消えた分類・個体・地域などを指したままの行"),
-    ("apart", "名前と ID が合っていない", "名前か ID のどちらかが古い、または ID が空の行"),
-    ("codes", "識別符号が空・重なっている", "1 行を指す ID がない行と、同じ ID の行"),
-    ("split", "大分類が割れた対象物", "1 つの対象物の記録が、2 つ以上の大分類に分かれている"),
-    ("same", "同じ名前の登録", "全角・半角、大文字・小文字、空白のちがいは同じと見る。別のものなら、そのままでよい"),
+    ("gone", "未登録の項目を参照", "削除済みの分類・個体・地域などを参照する行"),
+    ("apart", "名前と ID が不一致", "名前か ID のどちらかが古い、または ID が空の行"),
+    ("codes", "識別符号が空・重複", "行の ID がない行と、ID が重複する行"),
+    ("split", "大分類が分かれた対象物", "1 つの対象物の記録が、2 つ以上の大分類に分かれている行"),
+    ("same", "同じ名前の登録", "全角・半角、大文字・小文字、空白の違いは同じ名前とみなす。別の項目なら修正不要"),
 )
 
 Said = Mapping[str, Any]
@@ -463,13 +463,13 @@ def _records_apart(place: str, what: str, data: Data) -> list[Found]:
 def _apart_words(what: str, mark: ClassMark, fix: Mapping[str, str]) -> str:
     if what == "class":
         if not mark.kind:
-            return "種別のない記録（分類 ID だけ残っている）"
-        return f"{mark.kind} → {fix['kind']}" if "kind" in fix else f"{mark.kind}（分類 ID {'が違う' if mark.class_id else 'なし'}）"
+            return "種別のない記録（分類 ID のみ）"
+        return f"{mark.kind} → {fix['kind']}" if "kind" in fix else f"{mark.kind}（分類 ID {'が不一致' if mark.class_id else 'なし'}）"
     if what == "member":
         name = mark.object_name
         if "object_name" in fix:
             return f"{name} → {fix['object_name']}（{mark.kind}、統合した個体）"
-        return f"{name}（{mark.kind}、{'統合する前の対象物' if 'member_id' not in fix else '個体 ID が違う' if mark.member_id else '個体 ID なし'}）"
+        return f"{name}（{mark.kind}、{'統合する前の対象物' if 'member_id' not in fix else '個体 ID が不一致' if mark.member_id else '個体 ID なし'}）"
     return f"{mark.activity} → {fix['activity']}" if what == "activity" else mark.object_name or mark.kind
 
 
@@ -571,10 +571,10 @@ def _link_apart(place: str, link: Link, data: Data) -> list[Found]:
         now = "・".join(text(new[n]) for n in link.names if text(new.get(n)))
         if now and now != names:
             return f"{names or '名前なし'} → {now}"
-        return f"{names or i}（ID {'が違う' if i else 'なし'}）"
+        return f"{names or i}（ID {'が不一致' if i else 'なし'}）"
 
     lines = _aligned(_lines(data, place, groups, words), {key_of(*g): v for g, v in to.items()})
-    return lines + _lines(data, place, unsure, lambda g: f"{'・'.join(n for n in g if n)}（同じ名前の登録が 2 つ以上。ArcGIS Pro で ID を入れる）")
+    return lines + _lines(data, place, unsure, lambda g: f"{'・'.join(n for n in g if n)}（同じ名前の登録が 2 つ以上。ArcGIS Pro で ID を入力）")
 
 
 def _link_gone(place: str, link: Link, data: Data) -> list[Found]:
@@ -714,14 +714,14 @@ def checks_of(r: Registry) -> list[Check]:
         add(f"apart:{place}:class", place, "種別と分類 ID", partial(_records_apart, place, "class"), (ALIGN,))
         add(f"apart:{place}:member", place, "対象物の名前と個体 ID", partial(_records_apart, place, "member"), (ALIGN,))
         add(f"apart:{place}:candidates", place, "候補の種別と分類 ID", partial(_records_apart, place, "candidates"), (ALIGN,))
-        add(f"apart:{place}:activity", place, "活動の前の名前", partial(_records_apart, place, "activity"), (ALIGN,), note="MIKAGE は今の活動として読む")
+        add(f"apart:{place}:activity", place, "活動の前の名前", partial(_records_apart, place, "activity"), (ALIGN,), note="MIKAGE は今の活動として表示")
         add(f"split:{place}", place, "大分類が 2 つ以上の対象物", partial(_split, place), (ALIGN, POINT), put=_split_put)
     for k in r.kinds:
         if k.place not in r.records:
             add(f"gone:{k.place}:{k.role}", k.place, "分類体系にない分類", partial(_no_class, k), k.fixes, put=partial(_kind_put, k), to=CLASSES)
-            add(f"apart:{k.place}:{k.role}", k.place, "分類の前の名前", partial(_former_kind, k), (ALIGN,), note="MIKAGE は今の分類として読む")
+            add(f"apart:{k.place}:{k.role}", k.place, "分類の前の名前", partial(_former_kind, k), (ALIGN,), note="MIKAGE は今の分類として表示")
     for p in r.pointers:
-        note = "この PC だけの観測記録（共有していないもの）を指す行も出る" if p.to in (RECORDS, THINGS) else ""
+        note = "この PC のみの観測記録（未共有）を参照する行も表示" if p.to in (RECORDS, THINGS) else ""
         add(p.key, p.place, f"登録のない{p.label}", partial(_gone, p), p.fixes, put=partial(_pointed, p), to=p.to, note=note)
         if p.to in _MERGED and p.place not in r.records:
             add(p.key.replace("gone:", "apart:", 1), p.place, _MERGED[p.to], partial(_moved, p), (ALIGN,), to=p.to)
@@ -735,10 +735,10 @@ def checks_of(r: Registry) -> list[Check]:
     for key, place in r.places.items():
         if place.id:
             add(f"codes:{key}:empty", key, "ID が空の行", partial(_no_code, key), (NUMBER,) if place.given else ())
-            add(f"codes:{key}:twice", key, "同じ ID の行", partial(_code_twice, key), note="どの行を残すか、ArcGIS Pro で確かめて直す")
+            add(f"codes:{key}:twice", key, "同じ ID の行", partial(_code_twice, key), note="残す行を ArcGIS Pro で確認して修正")
         if place.called:
             add(f"same:{key}", key, f"同じ名前の{place.called}", _same_members if key == "individuals" else partial(_same_names, key))
-    add("gone:settings", "", "分類体系にない分類", _settings, note="設定ファイルを直す")
+    add("gone:settings", "", "分類体系にない分類", _settings, note="設定ファイルを修正")
     groups, places = [g[0] for g in GROUPS], [*r.places, ""]
     return sorted(out, key=lambda c: (groups.index(c.group), places.index(c.place)))
 

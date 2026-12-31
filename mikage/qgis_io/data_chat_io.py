@@ -268,10 +268,10 @@ class DataChat(QObject):
 
         def again(raw: str, error: str) -> None:
             if retried or self._cancelled:
-                answer.notes.append(self.tr("SQL を直せなかった: {e}").format(e=error))
+                answer.notes.append(self.tr("SQL の修正に失敗: {e}").format(e=error))
                 refuse(self.tr("SQL は実行不可: {e}").format(e=error))
                 return
-            answer.notes.append(self.tr("1 回目の SQL がエラー（{e}）。エラーを伝えて書き直させた").format(e=error))
+            answer.notes.append(self.tr("1 回目の SQL がエラー（{e}）。エラーを伝えて再作成").format(e=error))
             stage(self.tr("生成 AI が SQL を直し中…"))
             self._write_sql(schema, periods, dc.retry_messages(messages, raw, error), answer, refuse, finish, stage, retried=True)
 
@@ -337,7 +337,7 @@ class DataChat(QObject):
             flags = dc.check_answer(answer.question, answer.ran, text, rows) if text else [self.tr("文なし")]
             if flags:
                 answer.sentence, answer.by_model = plain, False
-                answer.notes.append(self.tr("生成 AI の文が表と合わないため、プログラムの文にした（{f}）。生成 AI の文: {t}").format(
+                answer.notes.append(self.tr("生成 AI の文が表と合わないため、プログラムの文に置き換え（{f}）。生成 AI の文: {t}").format(
                     f="・".join(flags), t=text[:200]))
             else:
                 answer.sentence, answer.by_model = text, True

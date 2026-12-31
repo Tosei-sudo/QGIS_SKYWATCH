@@ -129,9 +129,9 @@ class RoleKeeper(QObject):
         screen, tsudo 2026-11-28; roleGroups is in docs/admin).
         """
         if self.linked is None:
-            return "この PC だけに保存（組織の担当のグループがないため）"
+            return "この PC のみに保存（組織の担当のグループがないため）"
         if self.waiting:
-            return "担当のグループへの参加は未送信（次の起動か「適用」で送る）"
+            return "担当のグループへの参加は未送信（次の起動か「適用」で送信）"
         return f"「{self.user()}」さんとして、担当ごとのポータルのグループに参加（どの PC でも同じ担当）"
 
     def _use(self, codes: Sequence[str]) -> None:
@@ -205,7 +205,7 @@ class RoleKeeper(QObject):
             if again():
                 return
             self.failure = message
-            self.said.emit(f"担当のグループへの参加に失敗（この PC では選んだ担当で動作。次の起動で送り直し）: {message}")
+            self.said.emit(f"担当のグループへの参加に失敗（この PC では選択した担当で動作。次の起動で再送）: {message}")
             if failed is not None:
                 failed(message)
 

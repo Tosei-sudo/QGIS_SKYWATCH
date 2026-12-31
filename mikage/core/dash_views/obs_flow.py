@@ -366,7 +366,7 @@ def chip(ask: Ask, _body: Any) -> Picture:
     span = _clamped(ask.arg("span", 20) or 200, *SPANS, "広さ")
     stretch = text(ask.arg("stretch", 10)) or STRETCHES[0]
     if stretch not in STRETCHES:
-        raise ViewError("明るさの合わせ方が不正（image か chip）")
+        raise ViewError("明るさの調整方法が不正（image か chip）")
     found, wanted = _scene(ask, _image(ask, text(ask.arg("image", 500)), text(ask.arg("name", 500))), text(ask.arg("file", 1000)))
     f, _name, rule, own = _pick_file(ask, found, wanted, lon, lat)
     px, py = number(ask.arg("px", 40)), number(ask.arg("py", 40))

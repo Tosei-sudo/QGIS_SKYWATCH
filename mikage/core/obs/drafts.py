@@ -30,7 +30,7 @@ LIMIT = 200
 #: The outbox kind of the drafts (core/offline.py KINDS).
 KIND = "draft"
 #: Why a record being sent when QGIS ended is a draft (OutboxDrafts.left_over).
-LEFT_OVER = "送信中に QGIS が終了（届いたか不明。送り直しても二重にはならない）"
+LEFT_OVER = "送信中に QGIS が終了（送信の成否は不明。再送しても重複なし）"
 
 
 @dataclass

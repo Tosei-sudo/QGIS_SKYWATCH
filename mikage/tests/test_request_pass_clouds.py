@@ -108,7 +108,7 @@ def test_passes_minutes_apart_in_one_tenth_are_not_told_apart():
     assert raw_value(c, "cloudForecast", ctx) == 47 and raw_value(c, "weatherFlag", ctx) == "OK"
     [row] = history_of(plan, T, {"SYS": "a.csv"}, "RUN")
     assert row.cloud == 47.0
-    assert "この日いちばん雲の少ないパスは 41%" in cloud_tip(c)
+    assert "この日最も雲の少ないパスは 41%" in cloud_tip(c)
 
 
 def test_every_pass_too_cloudy_is_held_back_at_their_moment():

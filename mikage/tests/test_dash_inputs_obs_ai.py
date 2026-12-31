@@ -186,7 +186,7 @@ def test_the_surest_go_on_in_the_check(world):  # noqa: F811
     assert "確信度 0.63" in asked["check"]["matches"][0]["text"] and asked["check"]["findings"] == []
     # What the list said no longer holds: the 点検 once more
     again = world.ok("finish", {"image": IMAGE, "sure": True, "keep": {one: SURE, two: SURE}})
-    assert not again["ok"] and "やり直し" in again["text"] and len(world.records(SECOND)) == 1
+    assert not again["ok"] and "再点検が必要" in again["text"] and len(world.records(SECOND)) == 1
     done = world.ok("finish", {"image": IMAGE, "sure": True, "keep": {one: SURE}})
     assert done["ok"] and "AI の一致で 1 の対象物を継続" in done["said"] and "担当を完了" in done["said"]
     rows = {r["OBJECT_ID"]: r for r in world.records(SECOND)}

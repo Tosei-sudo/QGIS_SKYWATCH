@@ -271,7 +271,7 @@ def test_score_parts_weights_rarity_and_order():
     assert b.parts["confidence"] == 0.5 and b.parts["area"] == 0.5 and b.parts["rule"] == 0.4
     assert c.parts["area"] == 0.0 and c.similar == 0
     assert [i.record.id for i in items] == sorted(by, key=lambda k: -by[k].score)
-    assert score_note(a) == "確度 100・場所 100・条件 80・珍しさ 33（類似 2 件）"
+    assert score_note(a) == "確度 100・場所 100・条件 80・希少度 33（類似 2 件）"
     # Written as fields.
     fmt = s.format("詳細")
     fmt.fields = [AlertField(source="score", digits=0), AlertField(source="similar")]
@@ -452,7 +452,7 @@ def test_place_fields_by_kind():
         ([{"source": "place", "placeKinds": [True]}], "placeKinds は地名の種類"),
         ([{"source": "objectName", "placeKinds": "港"}], "placeKinds は地名の項目"),
         ([{"source": "area.name", "placeKinds": "港"}], "placeKinds は地名の項目"),
-        ([{"source": ["lat", "lon"], "placeKinds": "港"}], "placeKinds は source のどの項目にも使われない"),
+        ([{"source": ["lat", "lon"], "placeKinds": "港"}], "placeKinds は source のどの項目でも使用されない"),
     ):
         problems = []
         f = _one(fields, problems)
@@ -460,8 +460,8 @@ def test_place_fields_by_kind():
         assert all(not x.place_kinds for x in f.fields)
     # A layer without the kind's attribute: always empty (told at 抽出).
     assert layer_key_problems(s, {"named_areas": ["NAME", "PIER_NO"]}) == [
-        "通報フォーマット「a」: placeKind は alertReports.namedAreas（地名）に kind の属性「KIND」がないので空",
-        *(f"通報フォーマット「a」: {src} の placeKinds は alertReports.namedAreas（地名）に kind（種類）の属性「KIND」がないので常に空"
+        "通報フォーマット「a」: placeKind は alertReports.namedAreas（地名）に kind の属性「KIND」がないため空",
+        *(f"通報フォーマット「a」: {src} の placeKinds は alertReports.namedAreas（地名）に kind（種類）の属性「KIND」がないため常に空"
           for src in ("place", "place.PIER_NO", "places", "placeKind")),
     ]
     assert layer_key_problems(s, {"named_areas": ["NAME", "KIND", "PIER_NO"]}) == []
@@ -520,7 +520,7 @@ def test_the_nearest_place_up_to_a_limit():
         ([{"source": "place", "nearKm": 101}], "nearKm（近傍の限度 km）は"),
         ([{"source": "objectName", "nearKm": 5}], "nearKm は地名の項目"),
         ([{"source": "area.name", "nearKm": 5}], "nearKm は地名の項目"),
-        ([{"source": ["lat", "lon"], "nearKm": 5}], "nearKm は source のどの項目にも使われない"),
+        ([{"source": ["lat", "lon"], "nearKm": 5}], "nearKm は source のどの項目でも使用されない"),
     ):
         problems = []
         f = _one(fields, problems)
@@ -694,8 +694,8 @@ def test_several_values_in_one_field():
           {"source": "kind", "join": "/"}], problems)
     assert any("fields[0] の source の配列が空" in p for p in problems)
     assert any("fields[1].source[1] の source「x」" in p for p in problems)
-    assert any("fields[2] の timeZone は source のどの項目にも使われない" in p for p in problems)
-    assert any("fields[2] の level は source のどの項目にも使われない" in p for p in problems)
+    assert any("fields[2] の timeZone は source のどの項目でも使用されない" in p for p in problems)
+    assert any("fields[2] の level は source のどの項目でも使用されない" in p for p in problems)
     assert any("fields[3] の join は" in p for p in problems)
     assert len(problems) == 5
 
@@ -886,12 +886,12 @@ def test_values_of_a_layer_not_set_and_keys_no_level_has_are_settings_problems()
     _one(["country.code", {"source": "place.PREF", "fallback": "places.kind"}, ["area.CODE", "lat"], "rule.note", "confidence.en"],
          problems, columns={"CODE": "country.code"})
     assert problems == [
-        "alertReports.formats「a」: country.code は alertReports.countries（国）がないので常に空",
-        "alertReports.formats「a」: place.PREF は alertReports.namedAreas（地名）がないので常に空",
-        "alertReports.formats「a」: places.kind は alertReports.namedAreas（地名）がないので常に空",
-        "alertReports.formats「a」: area.CODE は alertReports.geofences（ジオフェンス）がないので常に空",
-        "alertReports.formats「a」: rule.note は alertReports.rules（条件テーブル）がないので常に空",
-        "alertReports.formats「a」の columns.CODE: country.code は alertReports.countries（国）がないので常に空",
+        "alertReports.formats「a」: country.code は alertReports.countries（国）がないため常に空",
+        "alertReports.formats「a」: place.PREF は alertReports.namedAreas（地名）がないため常に空",
+        "alertReports.formats「a」: places.kind は alertReports.namedAreas（地名）がないため常に空",
+        "alertReports.formats「a」: area.CODE は alertReports.geofences（ジオフェンス）がないため常に空",
+        "alertReports.formats「a」: rule.note は alertReports.rules（条件テーブル）がないため常に空",
+        "alertReports.formats「a」の columns.CODE: country.code は alertReports.countries（国）がないため常に空",
     ]
     config = {
         "observationVocabulary": {"confidences": [{"label": "確定", "code": "A"}, "推定"]},
@@ -901,8 +901,8 @@ def test_values_of_a_layer_not_set_and_keys_no_level_has_are_settings_problems()
     }
     _, problems = parse_config(config)
     assert problems == [
-        "alertReports.formats「a」: confidence.cod は確度に「cod」がないので常に空（label・name・en・nameEn・note・color か確度に書いたキー）",
-        "alertReports.formats「a」: confidence.Label は確度に「Label」がないので常に空（label・name・en・nameEn・note・color か確度に書いたキー）",
+        "alertReports.formats「a」: confidence.cod は確度に「cod」がないため常に空（label・name・en・nameEn・note・color か確度に指定したキー）",
+        "alertReports.formats「a」: confidence.Label は確度に「Label」がないため常に空（label・name・en・nameEn・note・color か確度に指定したキー）",
     ]
 
 
@@ -925,9 +925,9 @@ def test_layer_attributes_the_formats_read_are_checked_against_the_layers():
     fields = {"countries": ["OBJECTID", "COUNTRY_CODE", "COUNTRY_NAME", "ISO_A3"], "named_areas": ["NAME", "KIND", "CODE", "PREF"],
               "rules": ["KIND", "GEOFENCE_NAME", "NOTE"]}
     assert layer_key_problems(s, fields) == [
-        "通報フォーマット「a」: country.en は alertReports.countries（国）に nameEn の属性「COUNTRY_NAME_EN」がないので空",
-        "通報フォーマット「a」: country.ISO_A2 は alertReports.countries（国）に属性「ISO_A2」がないので空（属性: OBJECTID・COUNTRY_CODE・COUNTRY_NAME・ISO_A3）",
-        "通報フォーマット「b」の columns.PREF: places.PREFF は alertReports.namedAreas（地名）に属性「PREFF」がないので空（属性: NAME・KIND・CODE・PREF）",
+        "通報フォーマット「a」: country.en は alertReports.countries（国）に nameEn の属性「COUNTRY_NAME_EN」がないため空",
+        "通報フォーマット「a」: country.ISO_A2 は alertReports.countries（国）に属性「ISO_A2」がないため空（属性: OBJECTID・COUNTRY_CODE・COUNTRY_NAME・ISO_A3）",
+        "通報フォーマット「b」の columns.PREF: places.PREFF は alertReports.namedAreas（地名）に属性「PREFF」がないため空（属性: NAME・KIND・CODE・PREF）",
     ]
     # Read as checked: a role the layer's settings do not have is an attribute name.
     port = NamedArea(name="舞鶴港", rings=[], attributes={"NAME": "舞鶴港", "CODE": "P1"}, roles=dict(s.named_areas.fields))

@@ -91,7 +91,7 @@ def test_a_request_refused_whole_says_why_and_one_not_answered_keeps_no_values(t
         return json.dumps({"error": {"code": 500, "message": "ORA-01438", "details": ["token=abcdef"]}}).encode()
 
     def silent(url, form):
-        raise BusyError(detail="https://gis.example：60 秒たっても応答なし")
+        raise BusyError(detail="https://gis.example：60 秒待っても応答なし")
 
     for transport in (refused, silent):
         with pytest.raises(EsriError):

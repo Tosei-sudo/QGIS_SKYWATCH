@@ -316,7 +316,7 @@ def test_a_json_file_read_by_the_systems_schema(plugin):
     dock.import_file(str(path))
     assert wait_for(lambda: not dock.busy and reading), dock.status.text()
     assert reading[0].problems == ["スキーマ: $.results[0].state: 'MAYBE' は ['ACCEPT', 'REJECT', 'PENDING'] 以外",
-                                   "1 行目: 採否「MAYBE」が不明（列の読み替え map に MAYBE=採用 のように書く）"]
+                                   "1 行目: 採否「MAYBE」が不明（列の読み替え map に MAYBE=採用 のように指定）"]
     dock.close_all()
 
 

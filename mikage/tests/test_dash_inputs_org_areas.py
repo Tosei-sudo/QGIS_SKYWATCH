@@ -189,7 +189,7 @@ def test_saving_changes_only_what_was_sent_and_the_requests_follow_the_shape(wor
     rings = {r["attributes"]["REQ_ID"]: r["geometry"]["rings"] for r in fake.layers[LEDGER].rows}
     xs = sorted({p[0] for p in rings["R-1"][0]})
     assert xs[-1] == pytest.approx(139.82) and max(p[0] for p in rings["R-2"][0]) == pytest.approx(139.80)
-    assert any(s.startswith("地域の形に合わせた依頼 1 件") for s in v["said"]) and LEDGER in v["wrote"]
+    assert any(s.startswith("地域の形状に合わせて更新した依頼 1 件") for s in v["said"]) and LEDGER in v["wrote"]
     assert ("request", ["R-1"]) in env.changes
 
 
@@ -200,14 +200,14 @@ def test_what_cannot_be_saved_is_refused_with_why(world):
     for body, why in (
         ({"area": {"name": "名なし"}}, "形が必要"),
         ({"area": {"name": " "}, "rings": [NEW_RING]}, "名前が必要"),
-        ({"area": {"oid": port["oid"], "id": "NA-999999"}}, "撮像依頼 2 件がつながっているので管理番号は変更不可"),
+        ({"area": {"oid": port["oid"], "id": "NA-999999"}}, "撮像依頼 2 件と紐付いているため管理番号は変更不可"),
         ({"area": {"oid": port["oid"], "kind": "空港"}}, "種類「空港」は設定の一覧になし"),
         ({"area": {"oid": port["oid"], "category": "NOPE"}}, "カテゴリー「NOPE」はカテゴリーの表になし"),
         ({"area": {"oid": port["oid"], "color": "#12"}}, "色は #rrggbb"),
         ({"area": {"oid": port["oid"], "priority": 5000}}, "重要度は 1〜1000"),
         ({"area": {"oid": port["oid"], "use": "なんでも"}}, "用途は"),
         ({"area": {"oid": port["oid"]}, "seen": NOW - 1000 * DAY}, "先にこの地域を変更"),
-        ({"area": {"oid": 9999}}, "もうない"),
+        ({"area": {"oid": 9999}}, "見つからない"),
         ({"area": {"name": "外"}, "rings": [[[0, 0], [1, 0], [200, 1]]]}, "経度・緯度"),
     ):
         with pytest.raises(InputError, match=why):

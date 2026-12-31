@@ -227,7 +227,7 @@ def test_a_team_kept_on_the_portal(mailed, monkeypatch):
     monkeypatch.setattr(portal_groups, "portal_of", lambda url: None)
     mailed.make(p, "owner")
     done = run(mailed)
-    assert done["sent"] == 0 and done["notes"] == ["ポータルのグループの名簿を読めないチームには送信不可: 第1班"]
+    assert done["sent"] == 0 and done["notes"] == ["ポータルのグループの名簿が読み込み不可のチームには送信不可: 第1班"]
 
 
 def test_what_the_users_table_says_goes_first(mailed, monkeypatch):
@@ -362,7 +362,7 @@ def test_the_approval_of_requests(mailed, monkeypatch):
     # まとめ役 whose list cannot be read: said once.
     monkeypatch.setattr(approval_mail, "portal_users", lambda *_a: None)
     log("R-5", APPLY, "tb", "第2課")
-    assert run(mailed)["notes"] == ["撮像依頼 R-5 の通知のメールの宛先なし: まとめ役のポータルのグループ（名簿を読めない）"] and run(mailed)["notes"] == []
+    assert run(mailed)["notes"] == ["撮像依頼 R-5 の通知のメールの宛先なし: まとめ役のポータルのグループ（名簿は読み込み不可）"] and run(mailed)["notes"] == []
 
 
 def test_one_feature_that_cannot_be_read_does_not_stop_the_other(mailed, monkeypatch):
@@ -401,7 +401,7 @@ def test_an_address_the_server_refuses(mailed):
     done = run(mailed)
     # The others have it; it is not tried for ever.
     assert done["sent"] == 1 and mailed.exchange.mails[0][0] == ["tester@example.local"]
-    assert "dev@elsewhere.example あてのメールをサーバーが断った: 550 5.7.54" in done["failed"][0] and all(r["mailedAt"] for r in rows(mailed))
+    assert "dev@elsewhere.example あてのメールをサーバーが拒否: 550 5.7.54" in done["failed"][0] and all(r["mailedAt"] for r in rows(mailed))
     # Busy for all of them: the next time.
     mailed.config["notices"]["mail"].pop("groupAddress")
     mailed.exchange.answers["tester@example.local"] = "451 4.7.0 Temporary server error"

@@ -31,7 +31,7 @@ def test_an_object_and_what_cannot_be_read():
     got = local_copy_of({"enabled": "yes", "minMB": -1, "location": "disk", "folder": 3, "maxGB": 0}, problems)
     assert got == DEFAULT_LOCAL_COPY
     assert problems == ["localCopy.enabled は true か false で指定", "localCopy.minMB は 0 以上の数（MB）で指定",
-                        "localCopy.location は temp（QGIS を閉じたら消す）か cache（次回も使う）で指定",
+                        "localCopy.location は temp（QGIS の終了時に削除）か cache（次回も使用）で指定",
                         "localCopy.folder はフォルダのパス（文字列）で指定", "localCopy.maxGB は 0 より大きい数（GB）で指定"]
     problems = []
     assert local_copy_of("yes", problems) == DEFAULT_LOCAL_COPY and problems == ["localCopy は true・false かオブジェクトで指定"]
@@ -125,4 +125,4 @@ def test_a_rewrite_may_copy_or_never_copy_the_images_it_finds():
     assert never.local_copy is False and unsaid.local_copy is None
     assert prefix == PathMapping("\\\\nas\\img", "\\\\nas\\img")
     assert problems == ["pathMappings[3] の localCopy は true か false で指定",
-                        "pathMappings[4] の localCopy は pattern・to の読み替えにだけ書き込み可能"]
+                        "pathMappings[4] の localCopy は pattern・to の読み替えにのみ指定可能"]

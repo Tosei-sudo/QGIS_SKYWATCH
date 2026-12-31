@@ -111,5 +111,5 @@ def test_a_failure_is_said_and_one_is_asked_at_a_time(plugin, records):
     assert value is None and error.startswith("生成 AI で読み取り不可: ") and "E608" in error
     assert records[-1][3]["result"] == "error" and records[-1][3]["detail"]["refused"] == error
     with draft._one:
-        with pytest.raises(td.DraftError, match="ほかの文章を読み取り中"):
+        with pytest.raises(td.DraftError, match="他の文章を読み取り中"):
             draft(ASK)

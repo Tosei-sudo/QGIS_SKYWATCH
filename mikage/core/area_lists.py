@@ -107,7 +107,7 @@ def list_sources_of(value: dict, at: str, problems: list[str]) -> Optional[ListS
     if lists in (None, False, "") and items in (None, False, ""):
         return None
     if lists in (None, False, "") or items in (None, False, ""):
-        problems.append(f"{at}.lists と {at}.listItems は両方で指定（管理番号リストの表と、その中身の表）")
+        problems.append(f"{at}.lists と {at}.listItems は両方で指定（管理番号リストの表と、その項目の表）")
         return None
     a = esri_source_of(lists, f"{at}.lists", DEFAULT_LIST_FIELDS, problems, editable=True)
     b = esri_source_of(items, f"{at}.listItems", DEFAULT_ITEM_FIELDS, problems, editable=True)
@@ -172,7 +172,7 @@ def check_list(lst: AreaIdList, lists: Sequence[AreaIdList], teams: Sequence[str
         if not lst.team.strip():
             out.append("チームを選択")
         elif teams is not None and not any(same(lst.team, t) for t in teams):
-            out.append(f"「{lst.team}」は自分のチーム以外（自分が入っているチームだけ選択可能）")
+            out.append(f"「{lst.team}」は自分のチーム以外（所属するチームのみ選択可能）")
     if len(lst.note) > NOTE_MAX:
         out.append(f"メモは {NOTE_MAX} 文字まで")
     if len(lst.ids) > MOST_ITEMS:
@@ -251,7 +251,7 @@ def _items(client: EsriClient, sources: ListSources, list_ids: Sequence[str], to
     """The item rows of the lists `list_ids`."""
     source = sources.items
     info = client.layer(source.url, token, refresh=True)
-    _need(info.field_types, source, NEEDED_ITEM, "管理番号リストの中身の表")
+    _need(info.field_types, source, NEEDED_ITEM, "管理番号リストの項目の表")
     f = source.fields
     out: list[_Item] = []
     wanted = list(dict.fromkeys(i for i in list_ids if i))
@@ -408,7 +408,7 @@ def save_ids(client: EsriClient, sources: ListSources, lst: AreaIdList, ids: Seq
     if was is not None:
         _row_now(client, sources.lists, lst, token)
     info = client.layer(source.url, token, refresh=True)
-    _need(info.field_types, source, NEEDED_ITEM, "管理番号リストの中身の表")
+    _need(info.field_types, source, NEEDED_ITEM, "管理番号リストの項目の表")
     f, types, lengths = source.fields, info.field_types, info.field_lengths
     rows = _in_order(_items(client, sources, [lst.id], token))
     if was is not None:

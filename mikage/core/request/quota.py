@@ -225,13 +225,13 @@ def quotas_of(rows: Iterable[dict], f: dict, problems: Optional[list] = None, oi
             continue
         month = a.get(f["startMonth"])
         if _text(month) and q.start_month != _whole(month):
-            problems.append(f"年間撮像上限「{q.label}」の年の始まりの月は 1〜12 で（1 月として数える）")
+            problems.append(f"年間撮像上限「{q.label}」の年の開始月は 1〜12 で指定（1 月として集計）")
         if q.initial_used and q.count_from is None:
-            problems.append(f"年間撮像上限「{q.label}」の当初の消費枚数には数え始める日が必要（当初の消費枚数は数えない）")
+            problems.append(f"年間撮像上限「{q.label}」の当初の消費枚数には集計の開始日が必要（当初の消費枚数は集計対象外）")
             q.initial_used = 0
         key = (plain(q.sensor), plain(q.mode))
         if key in seen:
-            problems.append(f"年間撮像上限「{q.label}」の行が 2 つ以上（どちらの上限も守る）")
+            problems.append(f"年間撮像上限「{q.label}」の行が 2 つ以上（両方の上限を適用）")
         seen[key] = q
         out.append(q)
     return sorted(out, key=lambda q: (q.sensor.casefold(), q.mode != "", q.mode.casefold()))
@@ -423,7 +423,7 @@ class Usage:
         text = f"年の {round(self.elapsed(day) * 100)}% が過ぎて上限の {round(used * 100)}% を使用（見込み込み）"
         out = self.runs_out(day, spent)
         if out is not None and used < 1:
-            text += f"・このままだと {out.year}/{out.month}/{out.day} ごろ上限"
+            text += f"・現在のペースでは {out.year}/{out.month}/{out.day} 頃に上限へ到達"
         return text
 
     def low(self, spent: int = 0) -> bool:
@@ -572,7 +572,7 @@ def read_quota_data(client: EsriClient, store: RequestStoreConfig, token: Option
         return out
     read_teams(client, store, token, out, cancelled)
     if not store.shots:
-        out.problems.append("撮像の範囲の表がないため、年間撮像上限は当初の消費枚数だけで数える（管理者に連絡: requestStores[].shots）")
+        out.problems.append("撮像の範囲の表がないため、年間撮像上限は当初の消費枚数のみで集計（管理者に連絡: requestStores[].shots）")
         return out
     windows = [q.window(d) for q in out.quotas for d in days]
     first, last = min(w.first for w in windows), max(w.last for w in windows)
@@ -606,7 +606,7 @@ def read_teams(client: EsriClient, store: RequestStoreConfig, token: Optional[st
     try:
         data.shares = load_shares(client, store, token, cancelled, data.problems)
     except EsriError as error:
-        data.problems.append(f"チームの配分の取得に失敗（チームごとの上限は使わない）: {error}")
+        data.problems.append(f"チームの配分の取得に失敗（チームごとの上限は使用しない）: {error}")
         return
     if not data.shares or not store.groups:
         return
@@ -633,7 +633,7 @@ def read_request_teams(client: EsriClient, store: RequestStoreConfig, token: Opt
             for r in load_requests(client, store, token, cancelled, where=where):
                 data.request_teams[r.id] = r.group
     except EsriError as error:
-        data.problems.append(f"前からの撮像のチームの取得に失敗（未配分として数える）: {error}")
+        data.problems.append(f"過去の撮像のチームの取得に失敗（未配分として集計）: {error}")
 
 
 # --- The day's fitting ---------------------------------------------------------------------------
@@ -759,17 +759,17 @@ def plan_move(u: Usage, source: str, target: str, scenes: Any, teams: Sequence[s
         raise ShareError(f"{u.quota.label} は上限なしのため配分なし")
     n = _scenes(scenes)
     if n is None or n < 1:
-        raise ShareError("移す枚数は 1 以上の整数")
+        raise ShareError("移動する枚数は 1 以上の整数")
     src = _known(u, source, teams) if source else ""
     dst = _known(u, target, teams) if target else ""
     if team_key(src) == team_key(dst):
-        raise ShareError("移す先は別のチーム")
+        raise ShareError("移動先は別のチームを指定")
     if src and src not in u.shares:
         raise ShareError(f"「{src}」に配分なし（{u.pool_name(src) or UNSHARED_WORD}から使用）")
     pool = u.pool_of(src) if u.teams else None
     left = pool.remaining if pool is not None else (u.remaining or 0)
     if n > max(0, left):
-        raise ShareError(f"移せるのは「{src or UNSHARED_WORD}」の残り {max(0, left)} 枚まで")
+        raise ShareError(f"移動できるのは「{src or UNSHARED_WORD}」の残り {max(0, left)} 枚まで")
     out: dict = {}
     if src:
         out[src] = u.shares[src] - n

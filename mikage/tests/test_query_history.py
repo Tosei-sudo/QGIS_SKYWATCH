@@ -137,6 +137,6 @@ def test_a_mikage_without_it_says_so():
     s = AnalysisServer(lambda: b"", lambda: {}, lambda u, p: {})
     try:
         status, value = ask(s, "GET", "/mikage/history/list")
-        assert status == 404 and "履歴を残さない" in value["error"]["message"]
+        assert status == 404 and "履歴の保存に非対応" in value["error"]["message"]
     finally:
         s.stop()

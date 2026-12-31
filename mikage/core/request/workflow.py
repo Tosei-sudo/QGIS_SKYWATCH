@@ -502,7 +502,7 @@ def old_tle_text(plan: DayPlan) -> str:
     if not seen:
         return ""
     names = "・".join(f"{name}（{round(age)} 日{'前' if age > 0 else '後'}）" for name, age in seen.values())
-    return f"TLE が古い衛星（{OLD_TLE} 日超）: {names}。撮像時刻・範囲がずれることがある"
+    return f"TLE が古い衛星（{OLD_TLE} 日超）: {names}。撮像時刻・範囲に誤差が生じる可能性あり"
 
 
 def written_summary(files: Sequence[Written]) -> str:

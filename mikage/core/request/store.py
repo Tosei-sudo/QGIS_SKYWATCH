@@ -179,7 +179,7 @@ def request_store_of(value: Any, problems: list[str], index: int) -> Optional[Re
         problems.append(f"{at} の quotas は年間撮像上限のテーブルの URL（…/FeatureServer/23 など）で指定")
         quotas = None
     if quotas and not shots:
-        problems.append(f"{at} の quotas（年間撮像上限）は撮像ごとに数えるので shots（撮像の範囲）も指定")
+        problems.append(f"{at} の quotas（年間撮像上限）は撮像ごとに集計するため、 shots（撮像の範囲）も指定")
     shares = value.get("quotaShares")
     if shares is not None and (not isinstance(shares, str) or not _FEATURE_LAYER.search(shares.split("?", 1)[0])):
         problems.append(f"{at} の quotaShares はチームの配分のテーブルの URL（…/FeatureServer/58 など）で指定")
@@ -537,7 +537,7 @@ def _send_removal(client: EsriClient, store: RequestStoreConfig, token: Optional
         return  # already gone
     stamp = _number(found.get(f["updated"])) if f["updated"] in names else None
     if p.base is not None and stamp is not None and not _same_stamp(stamp, p.base):
-        raise ConflictError(f"「{req.name}」はオフライン中にほかの人が先に変更。削除は中止")
+        raise ConflictError(f"「{req.name}」はオフライン中に他の人が先に変更。削除は中止")
     _online_delete(client, store, token, req)
 
 
@@ -629,12 +629,12 @@ def _save_online(client: EsriClient, store: RequestStoreConfig, token: Optional[
             req.object_id = server_oid
         if tracked and req.updated is not None and server_stamp is not None and not _same_stamp(server_stamp, req.updated):
             if not any(_same_stamp(server_stamp, s) for s in (req.pending_update, *tried)):
-                raise ConflictError(f"「{req.name}」はほかの人が先に変更。「最新を取得」を押してから変更")
+                raise ConflictError(f"「{req.name}」は他の人が先に変更。「最新を取得」を押してから変更")
             # An earlier save of ours whose answer was lost went through: the ledger is as it left it (a save failing
             # now goes back to that, not to what was read before it: taken for someone else's change next time).
             req.updated = server_stamp
     elif req.object_id is not None:
-        raise ConflictError(f"「{req.name}」はほかの人が削除済み。「最新を取得」を押して確認", code="E302")
+        raise ConflictError(f"「{req.name}」は他の人が削除済み。「最新を取得」を押して確認", code="E302")
     missing = _clock_missing(store, req, names)
     if missing is not None:
         raise missing
@@ -767,11 +767,11 @@ def _send_requests(client: EsriClient, store: RequestStoreConfig, token: Optiona
                     req.object_id = server_oid
                 if tracked and req.updated is not None and server_stamp is not None and not _same_stamp(server_stamp, req.updated):
                     if not any(_same_stamp(server_stamp, s) for s in (req.pending_update, *tried.get(req.id, ()))):
-                        sent.failed.append((req, ConflictError(f"「{req.name}」はほかの人が先に変更。保存は中止（「最新を取得」を押してから変更）")))
+                        sent.failed.append((req, ConflictError(f"「{req.name}」は他の人が先に変更。保存は中止（「最新を取得」を押してから変更）")))
                         continue
                     req.updated = server_stamp  # (an earlier save of ours went through: as save_request does)
             elif req.object_id is not None:
-                sent.failed.append((req, ConflictError(f"「{req.name}」はほかの人が削除済み（「最新を取得」で確認）")))
+                sent.failed.append((req, ConflictError(f"「{req.name}」は他の人が削除済み（「最新を取得」で確認）")))
                 continue
             missing = _clock_missing(store, req, names)
             if missing is not None:

@@ -259,7 +259,7 @@ def test_the_page_asks_mikage(server):
     assert json.loads(request(server, "GET", "/mikage/dashboards/list")[2])["items"][0]["id"] == item["id"]
     # A save over a newer one: the code's words.
     status, _h, body = request(server, "POST", "/mikage/dashboards/save", {"id": item["id"], "revision": 0, "title": "x", "layout": LAYOUT})
-    assert status == 500 and json.loads(body)["error"]["message"] == "ほかの人が先に変更［E301］"
+    assert status == 500 and json.loads(body)["error"]["message"] == "他の人が先に変更［E301］"
     # Asked or posted by another page: refused.
     assert request(server, "GET", "/mikage/dashboards/list", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
     assert request(server, "POST", "/mikage/dashboards/save", {"title": "x", "layout": LAYOUT}, {"Origin": "https://evil.example"})[0] == 403
@@ -280,7 +280,7 @@ def test_without_dashboards_the_server_says_so():
     s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "", "config": {}, "problem": ""}, lambda url, params: {})
     try:
         status, _h, body = request(s, "GET", "/mikage/dashboards/list")
-        assert status == 404 and "ダッシュボードを扱わない" in json.loads(body)["error"]["message"]
+        assert status == 404 and "ダッシュボードに非対応" in json.loads(body)["error"]["message"]
     finally:
         s.stop()
 

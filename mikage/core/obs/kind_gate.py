@@ -22,7 +22,7 @@ from .former_names import NO_NAMES, FormerNames
 from .taxonomy import Taxon, class_by_name, find, find_member, kind_of, path_of, same_name
 
 #: What is said of a record without a class (the form too).
-CHOOSE = "分類を選択（大分類だけでも可）"
+CHOOSE = "分類を選択（大分類のみでも可能）"
 #: Why a draft without one waits (送信待ち).
 DRAFT_WAITS = "分類なし。フォームで開いて分類を選択"
 

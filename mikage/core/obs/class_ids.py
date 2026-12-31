@@ -307,11 +307,11 @@ class ClassSync:
         return bool(self.records)
 
     def summary(self) -> str:
-        parts = [f"分類 ID を入れる {self.filled} 件", f"種別を今の名前にする {self.renamed} 件", f"個体 ID を入れる {self.members} 件"]
+        parts = [f"分類 ID を入力 {self.filled} 件", f"種別を今の名前にする {self.renamed} 件", f"個体 ID を入力 {self.members} 件"]
         if self.things:
-            parts.append(f"統合した個体の名前と対象物をそろえる {self.things} 件")
+            parts.append(f"統合した個体の名前と対象物を統一 {self.things} 件")
         if self.candidates:
-            parts.append(f"候補の種別をそろえる {self.candidates} 件")
+            parts.append(f"候補の種別を統一 {self.candidates} 件")
         text = "・".join(parts)
         if self.unknown:
             text += f"（分類体系にない種別の記録 {sum(self.unknown.values())} 件はそのまま）"

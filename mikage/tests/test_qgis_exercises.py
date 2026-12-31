@@ -141,7 +141,7 @@ def test_misses_wrong_kinds_and_records_of_nothing_are_reviewed(practising):
     obs.submit()
     assert wait_for(lambda: not obs.form.isVisible())
     run.show_hint()
-    assert "あと 1 隻" in run.bar.state.text()
+    assert "残り 1 隻" in run.bar.state.text()
     # A form open is not submitted over.
     obs.map_clicked(a[3].lon, a[3].lat, None)
     assert run.submit() is None and "フォームを表示中" in run.bar.state.text()

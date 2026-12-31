@@ -69,7 +69,7 @@ def _point(v: Any) -> Optional[tuple[float, float]]:
     if v is None:
         return None
     if not (isinstance(v, list) and len(v) >= 2 and is_number(v[0]) and is_number(v[1])):
-        raise InputError("地点が読めない")
+        raise InputError("地点は読み取り不可")
     x, y = float(v[0]), float(v[1])
     if not (-180 <= x <= 180 and -90 <= y <= 90):
         raise InputError("地点は経度・緯度（-180〜180・-90〜90）で指定")
@@ -81,7 +81,7 @@ def _rings(value: Any) -> Optional[list]:
     if value is None:
         return None
     if not isinstance(value, list):
-        raise InputError("地域の形が読めない")
+        raise InputError("地域の形状は読み取り不可")
     out, n = [], 0
     for ring in value:
         pts = [[float(p[0]), float(p[1])] for p in ring if isinstance(p, list) and len(p) >= 2 and is_number(p[0]) and is_number(p[1])] \
@@ -114,7 +114,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         # 送られた項目だけ（ページは直した項目だけを送る）。ほかは今の表のまま（別の画面で直したものを戻さない）
         v = {"name": base.name, "note": base.note, **v}
     elif item_id:
-        raise InputError("この関心地域・地点はもうない（別の PC で削除済みか）")
+        raise InputError("この関心地域・地点は見つからない（別の PC で削除済みの可能性）")
     name = typed(v.get("name"), "名前", MAX_TEXT)
     if not name:
         raise InputError("名前を入力")
@@ -137,7 +137,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         if kind not in s.kinds:
             raise InputError(f"関心{KIND_LABELS[kind]}の保存先が未設定（管理者に連絡: interests.{'points' if kind == POINT else 'areas'}）")
         if kind == POINT and point is None or kind == AREA and not rings:
-            raise InputError(f"{'地点を地図のパネルで置く' if kind == POINT else '地域を地図のパネルで描く'}")
+            raise InputError(f"{'地点を地図のパネルで指定' if kind == POINT else '地域を地図のパネルで描く'}")
         new = new_interest(kind, s, name=name, note=typed(v.get("note"), "メモ", MAX_LONG),
                            **({"color": color} if color else {}),
                            **({"x": point[0], "y": point[1]} if kind == POINT else {"rings": rings}))
@@ -156,12 +156,12 @@ def delete(ask: Ask, body: Any) -> dict[str, Any]:
     s = _settings(ask)
     ids = {i for i in (_text(x, 100) for x in (body.get("ids") or [] if isinstance(body.get("ids"), list) else [])) if i}
     if not ids:
-        raise InputError("消す関心地域・地点を選択")
+        raise InputError("削除する関心地域・地点を選択")
     if len(ids) > MAX_DELETE:
         raise InputError(f"1 回に {MAX_DELETE} 件まで")
     items = [i for i in _mine(ask, s) if i.id in ids]
     if not items:
-        raise InputError("選んだものはもうない（別の PC で削除済みか）")
+        raise InputError("選択したものは見つからない（別の PC で削除済みの可能性）")
     done, failed = delete_interests(ask.client(), s, items)
     ask.env.changed("interests", [i.id for i in items])
     return {"ok": not failed, "done": done, "failed": failed, "wrote": wrote(*(s.source(k) for k in sorted({i.kind for i in items})))}

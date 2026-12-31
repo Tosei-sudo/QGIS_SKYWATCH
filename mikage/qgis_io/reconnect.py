@@ -63,7 +63,7 @@ def told(provider, block):
     """The block just read from `provider`, `failed` where it had no file to read: QGIS 3.34 says that it was read."""
     if block is not None and no_file(provider):
         block.setValid(False)
-        block.setError(QgsError("ファイルを開けない", LOG_TAG))  # (QGIS crashes on the summary of an error that is not there)
+        block.setError(QgsError("ファイルの読み込みに失敗", LOG_TAG))  # (QGIS crashes on the summary of an error that is not there)
     return block
 
 
@@ -206,7 +206,7 @@ class Reconnect(QObject):
         self._done[source] = time.monotonic()
         if layers:
             name = os.path.basename(source.split("|")[0])
-            QgsMessageLog.logMessage(f"{name}: ファイルとの接続が切れていたため開き直した（レイヤー {len(layers)} 件）",
+            QgsMessageLog.logMessage(f"{name}: ファイルとの接続が切れていたため再接続（レイヤー {len(layers)} 件）",
                                      LOG_TAG, Qgis.MessageLevel.Info, notifyUser=False)
 
 

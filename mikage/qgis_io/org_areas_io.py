@@ -276,7 +276,7 @@ class OrgAreaBook(QObject):
             n, problems = result
             self.load(lambda: done(n, problems))
 
-        self._start("種類の英語名をそろえる", work, finished, failed)
+        self._start("種類の英語名を統一", work, finished, failed)
 
     def country_at(self) -> Optional[Callable[[float, float], str]]:
         """The country code at a point (the countries' layer; "" outside every country), None without the layer (in a task)."""
@@ -384,7 +384,7 @@ class OrgAreaBook(QObject):
             return read_shapes(client, s.areas, oids, self._token(s.areas), oid_field) if s is not None else {}
 
         changes = list(changes)
-        self._start("観測記録の属性ルールの対象を探す", lambda task: find_all(client, stores, changes, read, None, task.isCanceled),
+        self._start("観測記録の属性ルールの対象を検索", lambda task: find_all(client, stores, changes, read, None, task.isCanceled),
                     lambda answer: done(*answer), failed)
         return True
 
@@ -405,7 +405,7 @@ class OrgAreaBook(QObject):
                 before += len(f.records)
             return result
 
-        self._start("観測記録の属性ルールを動かす", work, done, failed)
+        self._start("観測記録の属性ルールを実行", work, done, failed)
 
     def _category_uses(self) -> tuple[list, list]:
         """Where a category's id is kept (the areas, those under it, the buildings of the ledger) and each one's token."""
@@ -554,7 +554,7 @@ def _new_layer() -> QgsVectorLayer:
     layer.setCustomProperty(LAYER_PROPERTY, 1)
     layer.setCustomProperty("skipMemoryLayersCheck", 1)
     layer.setReadOnly(True)
-    layer.setAbstract("共有の関心地域（MIKAGE。編集はドック「関心地域・地点」の「共有」で。Esri から読み直す）")
+    layer.setAbstract("共有の関心地域（MIKAGE。編集はドック「関心地域・地点」の「共有」で。Esri から再取得）")
     _style(layer)
     return layer
 

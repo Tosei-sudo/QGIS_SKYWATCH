@@ -288,7 +288,7 @@ def result_file_of(value: Any, at: str, problems: list[str], zone: TimeZone = UT
         return None
     if schema is not None:
         if fmt != "json":
-            problems.append(f"{at}.schema は format が json のときだけ")
+            problems.append(f"{at}.schema は format が json のときのみ指定可能")
             schema = None
         elif not (is_record(schema) or isinstance(schema, str) and schema.strip()):
             problems.append(f"{at}.schema は JSON Schema かそのファイルのパスで指定")
@@ -873,11 +873,11 @@ def read_answers(data: bytes, spec: ResultFile, load_schema: Optional[SchemaLoad
             answer, raw = _answer_of(group)
             if answer is None:
                 shown = raw or '""'
-                problems.append(f"{line} 行目: 採否「{raw}」が不明（列の読み替え map に {shown}=採用 のように書く）")
+                problems.append(f"{line} 行目: 採否「{raw}」が不明（列の読み替え map に {shown}=採用 のように指定）")
                 continue
             stated = says
         elif says:
-            problems.append(f"{line} 行目: 採否が空（列の読み替え map に \"\"=不明 のように書くか default）")
+            problems.append(f"{line} 行目: 採否が空（列の読み替え map に \"\"=不明 のように指定するか default）")
             continue
         else:
             answer, stated = ADOPTED, False
@@ -892,12 +892,12 @@ def read_answers(data: bytes, spec: ResultFile, load_schema: Optional[SchemaLoad
             raw_day, fmt = _joined(group, "day")
             day = day_value(raw_day, spec, fmt) or ""
             if not day:
-                problems.append(f"{line} 行目: 対象日「{_text(raw_day)}」は日付として読み込み不可（この行は日を問わず読む）")
+                problems.append(f"{line} 行目: 対象日「{_text(raw_day)}」は日付として読み込み不可（この行は日を問わず読み込み）")
         out.append(Answer(
             line=line, key=key, answer=answer, reason=_text(_joined(group, "reason")[0])[:1000], planned_at=planned,
             satellite=_text(_first(group, "satellite")), name=_text(_joined(group, "name")[0]),
             external_id=_text(_first(group, "externalId")), rings=_rings(group, spec), keys=keys, day=day,
             system=_text(_first(group, "system")), stated=stated))
     if dropped:
-        problems.append(f"only・skip で {dropped} 行を読み飛ばし")
+        problems.append(f"only・skip で {dropped} 行をスキップ")
     return out, problems

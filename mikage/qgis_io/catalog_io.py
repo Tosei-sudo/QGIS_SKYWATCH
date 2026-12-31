@@ -492,7 +492,7 @@ def _local_images(record: CatalogRecord, catalog: CatalogConfig, path: str, give
     patterns = patterns_for(catalog.image_patterns, record.sensor, names)
     found = scan(path, patterns)
     if not found.files:
-        why = [f"{' / '.join(patterns)} に合うファイルなし。imagePatterns を確認"]
+        why = [f"{' / '.join(patterns)} に一致するファイルなし。imagePatterns を確認"]
         if found.stopped:
             why.append(found.stopped)
         if found.unreadable:
@@ -554,7 +554,7 @@ def open_joined(join: Any, records: Sequence[CatalogRecord], catalog: CatalogCon
     if not layers:
         raise PathError(f"{join.id} の結合画像の読み込みに失敗（{' / '.join(failed[:3])}）", code="E503")
     if failed and problems is not None:
-        problems.append(f"{join.id} の結合画像のうち開けないシーンあり（{' / '.join(failed[:3])}）")
+        problems.append(f"{join.id} の結合画像のうち読み込みに失敗したシーンあり（{' / '.join(failed[:3])}）")
     return layers
 
 

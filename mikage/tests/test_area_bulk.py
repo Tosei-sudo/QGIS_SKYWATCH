@@ -13,7 +13,7 @@ def test_plan_sets_the_items_and_keeps_parents_sane():
                         aliases=("湾", "Yokosuka"))
     lines = {line.before.name: line for line in plan_bulk(chosen, change, every)}
     # 東京湾 is 横須賀港's parent: not put under it; 横須賀港 not its own parent; 長浦港 has no 管理番号.
-    assert lines["東京湾"].after.parent == "" and "自分の下の地域" in lines["東京湾"].notes[0]
+    assert lines["東京湾"].after.parent == "" and "下位の地域になる" in lines["東京湾"].notes[0]
     assert lines["横須賀港"].after.parent == "NA-000001" and lines["横須賀港"].roles == ["priority", "note", "alias"]
     assert lines["横須賀港"].after.aliases == ("Yokosuka", "横須賀", "湾") and lines["横須賀港"].after.note == "点検済み"
     assert lines["長浦港"].after.parent == "" and "管理番号がない" in lines["長浦港"].notes[0]

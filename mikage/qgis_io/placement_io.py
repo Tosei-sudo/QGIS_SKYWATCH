@@ -57,9 +57,9 @@ class Decision:
     def told(self) -> str:
         """Why, in a few words (the message bar, the log)."""
         if self.how == TIES:
-            return f"ファイル内の基準点 {len(self.gcps)} 点で配置（QGIS は 1 点目だけで北が上に置くため）"
+            return f"ファイル内の基準点 {len(self.gcps)} 点で配置（QGIS は 1 点目のみを使用し、北が上の向きで配置するため）"
         if self.how == MATRIX:
-            return "ファイル内の変換行列（回転を含む）で配置（QGIS は画素の大きさと基準点だけで北が上に置くため）"
+            return "ファイル内の変換行列（回転を含む）で配置（QGIS は画素の大きさと基準点のみを使用し、北が上の向きで配置するため）"
         return f"ファイル内の RPC で配置（北が上の位置情報と向きが {self.turn:.0f}° 食い違うため）"
 
 
@@ -167,11 +167,11 @@ def described(ds, path: str, decision: Optional[Decision]) -> Optional[str]:
         read = f"北が上（画素 {abs(gt[1]):g} × {abs(gt[5]):g}）"
     else:
         read = "回転あり"
-    parts = [f"GDAL の読み = {read}"]
+    parts = [f"GDAL の読み取り結果 = {read}"]
     if tags is not None:
         parts.append(f"画素の大きさ {'あり' if tags.scale else 'なし'}・基準点 {len(tags.ties)} 点・変換行列 {'あり' if tags.matrix else 'なし'}")
     parts.append(f"RPC {'あり' if rpc else 'なし'}・GCP {gcps} 点・AREA_OR_POINT={ds.GetMetadataItem('AREA_OR_POINT') or '-'}")
-    shown = decision.told() if decision is not None else "GDAL の読みどおりに表示"
+    shown = decision.told() if decision is not None else "GDAL の読み取り結果どおりに表示"
     return f"{os.path.basename(path) or '?'} の位置情報: {'・'.join(parts)} → {shown}"
 
 
@@ -359,7 +359,7 @@ def _switch(layer, path: str, decision: Decision, folder: Optional[str] = None) 
     try:
         vrt = vrt_for(path, decision, folder)
     except (OSError, RuntimeError) as error:
-        QgsMessageLog.logMessage(f"{os.path.basename(path)} の置き直しの VRT は作成不可（{error}）。GDAL の読みどおりに表示",
+        QgsMessageLog.logMessage(f"{os.path.basename(path)} の再配置の VRT は作成不可（{error}）。GDAL の読み取り結果どおりに表示",
                                  "MIKAGE", Qgis.MessageLevel.Warning)
         return False
     layer.setCustomProperty(PLACED, path)
@@ -367,7 +367,7 @@ def _switch(layer, path: str, decision: Decision, folder: Optional[str] = None) 
     if not _point(layer, vrt):
         layer.removeCustomProperty(PLACED)
         layer.removeCustomProperty(PLACED_HOW)
-        QgsMessageLog.logMessage(f"{os.path.basename(path)} の置き直しの VRT を読み込み不可。GDAL の読みどおりに表示", "MIKAGE",
+        QgsMessageLog.logMessage(f"{os.path.basename(path)} の再配置の VRT は読み込み不可。GDAL の読み取り結果どおりに表示", "MIKAGE",
                                  Qgis.MessageLevel.Warning)
         return False
     QgsMessageLog.logMessage(f"{os.path.basename(path)}（レイヤー「{layer.name()}」）を{decision.told()}: {vrt}", "MIKAGE",
@@ -397,7 +397,7 @@ def layers_added(layers: Sequence, message_bar=None, folder: Optional[str] = Non
         except Exception as error:  # noqa: BLE001 (never keeps an image from being shown as GDAL reads it)
             from qgis.core import Qgis, QgsMessageLog
 
-            QgsMessageLog.logMessage(f"画像の置き直しに失敗（{getattr(layer, 'name', lambda: '?')()}: {error!r}）", "MIKAGE",
+            QgsMessageLog.logMessage(f"画像の再配置に失敗（{getattr(layer, 'name', lambda: '?')()}: {error!r}）", "MIKAGE",
                                      Qgis.MessageLevel.Warning)
             continue
         if decision is not None:

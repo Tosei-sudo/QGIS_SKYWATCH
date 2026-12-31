@@ -66,7 +66,7 @@ def test_what_each_role_sees():
 
 
 def test_a_feature_not_offered_says_which_roles_have_it():
-    assert roles.refusal("撮像計画ファイル出力") == "担当「撮像計画の担当」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用可能）"
+    assert roles.refusal("撮像計画ファイル出力") == "担当「撮像計画の担当」の機能（メニュー「担当と個人設定…」で担当を選択すると使用可能）"
     assert "「撮像計画の担当」「撮像を依頼する人」" in roles.refusal("requests.edit")
     assert roles.refusal("画像カタログ") == ""
 
@@ -81,7 +81,7 @@ def test_settings_of_the_groups():
     c, problems = parse_config({"signIn": SIGN_IN, "roleGroups": {"groups": {
         "PLANNER": "g1", "NIGHT": "g2", "ADMIN": "https://x/home/group.html?id=g3", "OBSERVER": "g1"}}})
     assert c.role_groups.groups == {"PLANNER": "g1"} and len(problems) == 3
-    assert "「NIGHT」は担当にない" in problems[0] and "グループの ID で指定" in problems[1] and "ほかの担当と同じ" in problems[2]
+    assert "「NIGHT」は担当にない" in problems[0] and "グループの ID で指定" in problems[1] and "他の担当と重複" in problems[2]
     for bad in ("https://x/arcgis/rest/services/M/FeatureServer/26", {"groups": {}}, {"groups": GROUPS, "portal": "gis"}):
         c, problems = parse_config({"signIn": SIGN_IN, "roleGroups": bad})
         assert c.role_groups is None and len(problems) == 1 and "roleGroups" in problems[0]
@@ -140,7 +140,7 @@ def test_a_group_that_refuses_is_told_and_the_others_go_on(monkeypatch):
     portal.invited, portal.asking = {"g-admin"}, {"g-trainer"}
     saved = roles.save_roles(client, groups, PORTAL, ["PLANNER", "TRAINER", "ADMIN"])
     assert saved.codes == ["PLANNER"]
-    assert saved.refused == ["「管理者」のグループに参加不可: 使う権限なし［E202］", "「AI 学習の担当」はグループの管理者の承認待ち"]
+    assert saved.refused == ["「管理者」のグループに参加不可: 使用権限なし［E202］", "「AI 学習の担当」はグループの管理者の承認待ち"]
     # (Joining is an edit in the 監査ログ, refused or not.)
     assert kept == [("edit", "group-join", "ok"), ("edit", "group-join", "ok"), ("edit", "group-join", "error")]
     # The portal not answering: an error, to be sent again.
@@ -159,12 +159,12 @@ def test_the_check_of_the_services_asks_the_groups_too():
     (result,) = check_all(client, config)
     texts = [(f.level, f.text) for f in result.findings]
     assert texts[0][0] == PROBLEM and texts[0][1].startswith("撮像計画の担当: グループ g-planner は読み込み不可")
-    assert texts[1:] == [(NOTE, "AI 学習の担当: 参加に承認が要るグループ（承認されるまで担当にならない）"),
-                         (NOTE, "管理者: 招待された人だけのグループ（担当を自分で選べない）")]
+    assert texts[1:] == [(NOTE, "AI 学習の担当: 参加に承認が必要なグループ（承認されるまで担当にならない）"),
+                         (NOTE, "管理者: 招待制のグループ（担当を自分で選択不可）")]
     portal.down = True
     assert len(check_all(client, config)[0].findings) == 1
     config, _ = parse_config({"roleGroups": SETTINGS["roleGroups"]})
-    assert "signIn にない" in check_all(client, config)[0].findings[0].text
+    assert "signIn になし" in check_all(client, config)[0].findings[0].text
 
 
 def test_practice_catalogs_in_production_are_for_instructors_who_chose_it_only():

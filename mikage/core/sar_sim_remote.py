@@ -66,7 +66,7 @@ def server_settings_of(value: Any, problems: list) -> Optional[ServerSettings]:
         return None
     jobs = entry.get("jobs", JOBS)
     if isinstance(jobs, bool) or not isinstance(jobs, int) or not 1 <= jobs <= MOST_JOBS:
-        problems.append(f"sarSimService の jobs は 1〜{MOST_JOBS} の整数（同時にサーバーへ送る区画の数）")
+        problems.append(f"sarSimService の jobs は 1〜{MOST_JOBS} の整数（同時にサーバーへ送信する区画の数）")
         jobs = JOBS
     return ServerSettings(url, jobs)
 
@@ -153,7 +153,7 @@ class Server:
                     elif r.state in _CANCELLED:
                         running.remove(r)
                         self._forget(r)
-                        raise ServerError(f"区画 {r.number + 1} のジョブがサーバーで取り消された")
+                        raise ServerError(f"区画 {r.number + 1} のジョブがサーバーで取り消し済み")
                     else:
                         r.delay = min(r.delay * 1.5, 5.0)
                         r.next_poll = self.clock() + r.delay
@@ -181,11 +181,11 @@ class Server:
         item = answer.get("item") if isinstance(answer.get("item"), dict) else {}
         item_id = item.get("itemID")
         if not answer.get("success", True) or not isinstance(item_id, str) or not re.fullmatch(r"[\w.-]{1,200}", item_id):
-            raise ServerError("区画のファイルをサーバーに送れなかった（Web ツールの「アップロード」が無効か、.zip を受け付けない）")
+            raise ServerError("区画のファイルのサーバーへの送信に失敗（Web ツールの「アップロード」が無効か、.zip に非対応）")
         job = self.ask(f"{s.task_url}/submitJob", {JOB_PARAM: json.dumps({"itemID": item_id})})
         job_id = job.get("jobId")
         if not isinstance(job_id, str) or not re.fullmatch(r"[\w.-]{1,200}", job_id):
-            raise ServerError("サーバーがジョブを受け付けなかった")
+            raise ServerError("サーバーがジョブを拒否")
         return _Running(k, job_id, item_id, next_poll=self.clock() + 1.0)
 
     def _job_url(self, r: _Running) -> str:

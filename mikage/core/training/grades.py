@@ -156,7 +156,7 @@ def advice(results: Sequence[dict], table: Grades, counts: Counter, people: dict
         right = counts.get((t, t), 0)
         share = n / (n + right) * 100 if n + right else 0
         lines.append(f"「{t}」を「{g}」と答えたのが {n} 回（{len(people.get((t, g), ()))} 人、{share:.0f} %）。"
-                     f"見分け方を解説に書くか、この 2 つを見分ける問題を追加")
+                     f"見分け方を解説に追記するか、この 2 つを見分ける問題を追加")
     hard = []
     for c in table.columns:
         passed, tried = table.passed_by(c.key)

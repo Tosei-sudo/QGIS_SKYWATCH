@@ -207,7 +207,7 @@ def test_the_place_of_the_form_off_the_earth_of_a_utm_map_is_not_taken(plugin):
     form.click_button.setChecked(True)
     form._clicked(QgsPointXY(-9e7, 9e7))
     assert form.place == (139.7, 35.6) and not form.click_button.isChecked()
-    assert form.problem.text().endswith("では位置の読み込み不可の場所")
+    assert form.problem.text().endswith("では位置を取得できない場所")
 
 
 def test_a_click_on_a_blank_map_is_no_place(plugin, monkeypatch):
@@ -426,17 +426,17 @@ def test_json_import_tries_then_imports_and_lists_what_came_in(plugin):
     assert dock.buttons["import"].isEnabled()
     dialog = dock.open_import(str(path))
     assert wait_for(lambda: dialog.plan is not None and idle(dock))
-    assert dialog.summary.text() == "新規 2・更新 1・重複（飛ばす） 1（注意 1 件）　一致しない地名 1 つは地名なし"
-    assert [dialog.table.item(i, 1).text() for i in range(4)] == ["更新", "新規", "重複（飛ばす）", "新規"]
-    assert dialog.table.item(0, 5).text() == "変わる: 要旨" and dialog.table.item(1, 4).text().startswith("東京湾")
-    assert dialog.table.item(3, 5).text() == "注意: 地名「伊勢湾」が見つからないので地名なし" and dialog.table.item(3, 4).text() == "地名なし"
+    assert dialog.summary.text() == "新規 2・更新 1・重複（スキップ） 1（注意 1 件）　一致しない地名 1 つは地名なし"
+    assert [dialog.table.item(i, 1).text() for i in range(4)] == ["更新", "新規", "重複（スキップ）", "新規"]
+    assert dialog.table.item(0, 5).text() == "変更: 要旨" and dialog.table.item(1, 4).text().startswith("東京湾")
+    assert dialog.table.item(3, 5).text() == "注意: 地名「伊勢湾」が見つからないため地名なし" and dialog.table.item(3, 4).text() == "地名なし"
     assert dialog.import_button.text() == "取り込み（3 件）" and dialog.import_button.isEnabled() and len(infos.rows) == 4
     dialog.problems_only.setChecked(True)
     assert dialog.table.rowCount() == 1
     dialog.problems_only.setChecked(False)
     assert dialog.run_import()
     assert wait_for(lambda: dialog.result is not None and idle(dock) and dock.focus is not None)
-    assert dialog.summary.text() == "取り込み済み: 追加 2・更新 1・紐付け 1・重複（飛ばす） 1"
+    assert dialog.summary.text() == "取り込み済み: 追加 2・更新 1・紐付け 1・重複（スキップ） 1"
     assert len(infos.rows) == 6 and infos.rows[0]["attributes"]["SUMMARY"] == "離礁作業中"
     no_area = infos.rows[5]["attributes"]
     assert not no_area.get("NAMED_AREA_ID") and no_area["NOTE"] == "地名（未紐付け）: 伊勢湾"
@@ -447,12 +447,12 @@ def test_json_import_tries_then_imports_and_lists_what_came_in(plugin):
     # The same file again: nothing to import.
     dialog.try_run()
     assert wait_for(lambda: dialog.plan is not None and idle(dock))
-    assert dialog.summary.text().startswith("変更なし 1・重複（飛ばす） 3") and not dialog.import_button.isEnabled()
+    assert dialog.summary.text().startswith("変更なし 1・重複（スキップ） 3") and not dialog.import_button.isEnabled()
     # A file that does not fit the schema is refused as a whole.
     bad = tmp_path / "bad.json"
     bad.write_text('{"items": []}', encoding="utf-8")
     assert not dialog.choose_file(str(bad))
-    assert dialog.summary.text() == "このファイルは取り込み不可" and "知らないキー「items」" in dialog.notes.text()
+    assert dialog.summary.text() == "このファイルは取り込み不可" and "未対応のキー「items」" in dialog.notes.text()
     # The Python API: tried, then saved.
     other = tmp_path / "other.json"
     other.write_text(json.dumps({"infos": [{"title": "API から", "time": "2026-11-21"}]}, ensure_ascii=False), encoding="utf-8")
@@ -532,7 +532,7 @@ def test_json_import_settles_areas_by_hand_linked_made_or_none(plugin):
     dialog.try_run()
     assert wait_for(lambda: dialog.plan is not None and idle(dock))
     assert [a.state for a in dialog.plan.areas] == ["found", "found", "no-area", "found"]
-    assert dialog.summary.text() == "重複（飛ばす） 4" and table.rowCount() == 1
+    assert dialog.summary.text() == "重複（スキップ） 4" and table.rowCount() == 1
     # 「元に戻す」: as the file writes it.
     table.selectRow(0)
     dialog.reset_button.click()
@@ -548,7 +548,7 @@ def test_json_import_settles_areas_by_hand_linked_made_or_none(plugin):
     assert [(a["text"], a["state"], (a["area"] or {}).get("id"), a["alias"]) for a in r["areas"]] == [
         ("相模の海", "linked", "NA-000002", True), ("どこか", "no-area", None, False), ("ないところ", "missing", None, False)]
     assert r["rows"][0]["area"] == {"text": "相模の海", "how": "linked", "id": "NA-000002"}
-    assert r["rows"][2]["warnings"] == ["地名「ないところ」が見つからない（対応の「NA-999」: 地名「NA-999」が見つからない）ので地名なし"]
+    assert r["rows"][2]["warnings"] == ["地名「ないところ」が見つからない（対応の「NA-999」: 地名「NA-999」が見つからない）ため地名なし"]
     r = p.api.import_reference_infos(str(other), save=True, areas={"相模の海": "NA-000002", "どこか": None}, add_aliases=False)
     assert (r["added"], r["aliases"]) == (3, []) and named.rows[1]["attributes"].get("NAME_ALIAS") in (None, "")
 

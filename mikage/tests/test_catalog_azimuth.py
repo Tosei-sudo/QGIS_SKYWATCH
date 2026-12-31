@@ -38,12 +38,12 @@ def test_the_first_rule_an_image_meets_leaves_its_azimuth_out_or_turns_it():
         return r.azimuth, r.azimuth_note
 
     assert of("SAT-C", 30) == (30, "") and of(None, 30) == (30, "")
-    assert of("SAT-A2", 30) == (None, "カタログの値 30° は設定で使わない")
+    assert of("SAT-A2", 30) == (None, "カタログの値 30° は設定により不使用")
     # Width, case and spaces around aside, as the 対比表 of 機密区分.
     assert of(" ｓａｔ-a ", 30)[0] is None
-    assert of("SAT-B", 30.5, "SPOT") == (210.5, "カタログの値 30.5° に設定で 180° を足した値")
+    assert of("SAT-B", 30.5, "SPOT") == (210.5, "カタログの値 30.5° に設定で 180° を加算した値")
     assert of("SAT-B2", 30) == (30, "")
-    assert of("SAT-C", 30, "Spot") == (300, "カタログの値 30° に設定で -90° を足した値")
+    assert of("SAT-C", 30, "Spot") == (300, "カタログの値 30° に設定で -90° を加算した値")
     assert of("SAT-B", 180)[0] == 0 and of("SAT-B", -10)[0] == 170
     # None in the catalog: none, whatever the rule.
     assert of("SAT-B", None) == (None, "") and of("SAT-A", "") == (None, "")
@@ -71,7 +71,7 @@ def test_an_exception_before_a_rule_of_every_image():
 
 @pytest.mark.parametrize("rules, words", [
     (5, "配列で指定"), ([5], "azimuthRules[0] は"), ([{"use": False}], "azimuthRules[0].match"), ([{"match": " ", "use": False}], "match"),
-    ([{"match": "A"}], "use（false: 使わない）か add"), ([{"match": "A", "use": "no"}], ".use は true か false"),
+    ([{"match": "A"}], "use（false: 使用しない）か add"), ([{"match": "A", "use": "no"}], ".use は true か false"),
     ([{"match": "A", "add": "180"}], ".add は"), ([{"match": "A", "use": False, "add": 180}], "どちらか一方"),
     ([{"field": "撮像", "match": "A", "use": False}], ".field は"),
 ])
@@ -85,7 +85,7 @@ def test_what_is_wrong_with_a_rule_is_said_and_the_others_stay(rules, words):
 
 def test_the_attributes_the_rules_need():
     c, problems = catalog([{"match": "A", "use": False}], fields={"azimuth": "AZIMUTH", "source": "PATH"})
-    assert "fields.sensor があるときだけ" in problems[0] and not c.azimuth_rules
+    assert "fields.sensor があるときのみ" in problems[0] and not c.azimuth_rules
     c, problems = catalog([{"match": "A", "use": False}], fields={"sensor": "SENSOR", "source": "PATH"})
     assert "fields.azimuth" in problems[0] and not c.azimuth_rules
     problems = []
@@ -97,8 +97,8 @@ def test_the_list_and_the_image_say_what_was_done():
     turned = record_of({"attributes": {"IMG_ID": "X", "SENSOR": "SAT-B", "AZIMUTH": 30, "PATH": "x.tif"}}, c)
     left_out = record_of({"attributes": {"IMG_ID": "Y", "SENSOR": "SAT-A", "AZIMUTH": 30, "PATH": "x.tif"}}, c)
     assert cell_text(turned, "azimuth") == "210°" and cell_text(left_out, "azimuth") == ""
-    assert ("方位角", "210°（カタログの値 30° に設定で 180° を足した値）") in catalog_info(turned, c)
-    assert ("方位角", "なし（カタログの値 30° は設定で使わない）") in catalog_info(left_out, c)
+    assert ("方位角", "210°（カタログの値 30° に設定で 180° を加算した値）") in catalog_info(turned, c)
+    assert ("方位角", "なし（カタログの値 30° は設定により不使用）") in catalog_info(left_out, c)
     # What the catalog holds is kept as it is.
     assert turned.feature()["attributes"]["AZIMUTH"] == 30
 
@@ -113,9 +113,9 @@ def test_versions_of_an_image_keep_what_was_done_with_the_azimuth_shown():
         return r
 
     [shown] = merge_records([version(second, "SAT-B", 210), version(first, "SAT-B", 30)], [first, second])
-    assert (shown.azimuth, shown.azimuth_note) == (210, "カタログの値 30° に設定で 180° を足した値")
+    assert (shown.azimuth, shown.azimuth_note) == (210, "カタログの値 30° に設定で 180° を加算した値")
     [shown] = merge_records([version(first, "SAT-A", 30), version(second, "SAT-A", None)], [first, second])
-    assert (shown.azimuth, shown.azimuth_note) == (None, "カタログの値 30° は設定で使わない")
+    assert (shown.azimuth, shown.azimuth_note) == (None, "カタログの値 30° は設定により不使用")
     [shown] = merge_records([version(first, "SAT-A", 30), version(second, "SAT-A", 75)], [first, second])
     assert (shown.azimuth, shown.azimuth_note) == (75, "")
 
@@ -175,6 +175,6 @@ def test_what_the_server_finds_is_what_the_list_shows():
 
 
 def test_the_map_says_where_the_direction_is_from_or_why_not():
-    assert bearing_up("look", Directions(toward=210, toward_from="adjusted")) == (30, "設定で直したカタログの方位角")
-    assert "カタログの方位角は設定で使わない" in bearing_up("look", Directions(not_used=True))[1]
+    assert bearing_up("look", Directions(toward=210, toward_from="adjusted")) == (30, "設定で補正したカタログの方位角")
+    assert "カタログの方位角は設定により不使用" in bearing_up("look", Directions(not_used=True))[1]
     assert "カタログの方位角・画像のメタデータになし" in bearing_up("look", Directions())[1]

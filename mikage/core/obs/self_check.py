@@ -56,7 +56,7 @@ TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT = "twice", "overlap", "un
 IMPOSSIBLE_MOVE = "impossibleMove"
 CHECKS = (TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT, IMPOSSIBLE_MOVE)
 CHECK_LABELS = {
-    TWICE: "同じ対象物を 2 回", OVERLAP: "ほかの人の記録と重なる", UNHANDLED: "前の画像の対象物が未処理",
+    TWICE: "同じ対象物を 2 回", OVERLAP: "他の人の記録と重複", UNHANDLED: "前の画像の対象物が未処理",
     UNKNOWN_KIND: "分類なし", READ_CONFLICT: "判読と矛盾", IMPOSSIBLE_MOVE: "ありえない移動",
 }
 #: Two records of the same kind by two people this close (m) are taken for one thing recorded twice.
@@ -335,7 +335,7 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
     if settings.on(READ_CONFLICT):
         for o in own:
             if conflicts_with(o.read_kind, o.kind, taxonomy):
-                out.append(Finding(READ_CONFLICT, f"{o.object_name or '（名前なし）'} の種別「{o.kind}」（同定）が判読「{o.read_kind}」と系統が違う",
+                out.append(Finding(READ_CONFLICT, f"{o.object_name or '（名前なし）'} の種別「{o.kind}」（同定）が判読「{o.read_kind}」と系統が異なる",
                                    (o.id,), o.lon, o.lat))
 
     if settings.on(IMPOSSIBLE_MOVE):

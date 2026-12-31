@@ -162,8 +162,8 @@ def test_a_run_the_gpu_fails_is_run_again_on_the_cpu_which_the_model_keeps_to(mo
     model = ai_runtime.create_model("m.onnx", "検出")
     gpu = model.session
     assert model.run(FEED)["out"][0, 0] == 1.0
-    assert (model.backend, model.on_gpu) == ("CPU（GPU で動かず）", False)
-    assert said == ["AI のモデル 検出 は GPU（DirectML）で動かなかったので CPU で実行（D3D12: device removed）"]
+    assert (model.backend, model.on_gpu) == ("CPU（GPU での動作に失敗）", False)
+    assert said == ["AI のモデル 検出 は GPU（DirectML）で動作しなかったため CPU で実行（D3D12: device removed）"]
     model.run(FEED)
     assert gpu.runs == 1 and model.session.runs == 2
     assert [p for p, _, _ in ort.sessions] == [DML, CPU]

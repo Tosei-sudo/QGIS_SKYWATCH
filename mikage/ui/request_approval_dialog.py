@@ -170,7 +170,7 @@ class RequestApprovalDialog(QDialog):
             if r.status == REQUEST_RETURNED:
                 for item in items:
                     item.setForeground(QBrush(QColor("#dc2626")))
-                items[1].setToolTip(self.tr("差し戻し中（申請者の出し直し待ち）"))
+                items[1].setToolTip(self.tr("差し戻し中（申請者の再申請待ち）"))
             items[7].setToolTip(plain_tip(cells[7]))
             items[8].setToolTip(self.tr("同じ時期に範囲が重なる他の依頼（有効・申請中。他のチームも）"))
             self.model.appendRow(items)

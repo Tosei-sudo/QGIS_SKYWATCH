@@ -232,4 +232,4 @@ def test_the_follow_up_does_not_count_an_image_unusable_over_the_area():
     # The table cannot be read: taken as before, said once.
     broken = UnusableImages(client, parse_config({"imageReviews": URL.replace("/30", "/31")})[0].image_reviews)
     assert follow_up(client, catalog, None, [replace(row)], {"R-1": req}, LAST + 86_400_000, 3, unusable=broken)
-    assert len(broken.problems) == 1 and "評価を見ずに照合" in broken.problems[0]
+    assert len(broken.problems) == 1 and "評価を使用せずに照合" in broken.problems[0]

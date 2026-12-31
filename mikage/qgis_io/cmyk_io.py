@@ -84,7 +84,7 @@ def bands_of(ds, chosen: Optional[tuple] = None) -> tuple[tuple, str]:
     if bands is None:
         if found == "rgb":
             raise CmykError("CMYK の画像以外（赤・緑・青のバンドのみ）。CMYK なら C・M・Y・K のバンドを選択", code="E504")
-        raise CmykError("CMYK の 4 バンドがない画像", code="E504")
+        raise CmykError("CMYK の 4 バンドを含まない画像", code="E504")
     return bands, found
 
 

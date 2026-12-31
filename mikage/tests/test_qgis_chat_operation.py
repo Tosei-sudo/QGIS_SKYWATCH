@@ -267,7 +267,7 @@ def test_the_generative_ai_is_opt_in(plugin, monkeypatch):
     # Nothing is asked of the model while off.
     failed = []
     assert a.ask("chat", "x", [{"role": "user", "content": "x"}], lambda *_: None, failed.append) is None
-    assert "使わない設定" in failed[0] and not a.prime("chat", [{"role": "user", "content": "x"}]) and a.writer is None
+    assert "使用しない設定" in failed[0] and not a.prime("chat", [{"role": "user", "content": "x"}]) and a.writer is None
     dialog = p.open_first_setup()
     assert dialog.ai.isEnabled() and not dialog.ai.isChecked()
     dialog.ai.setChecked(True)

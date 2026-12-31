@@ -68,7 +68,7 @@ def test_the_dry_run_says_what_each_feature_becomes():
     assert "種類「島」は設定の一覧になし（空）" in new.text()
     assert by[3].action == NEW and not by[3].ticked and "同じ名前の地域「長浦港」がある" in by[3].text()
     assert by[4].rows == [4, 5] and len(by[4].area.rings) == 2 and "地物 2 件を 1 つに" in by[4].text()
-    assert by[6].action == ERROR and "面の形なし" in by[6].text() and "点 1 件は取り込まない" in by[6].text()
+    assert by[6].action == ERROR and "面の形なし" in by[6].text() and "点 1 件は取り込み対象外" in by[6].text()
     assert by[7].action == ERROR and "線 1 件は取り込まない" in by[7].text()
     assert by[8].action == SAME and not by[8].ticked
     assert by[9].action == ERROR and "名前が 20 文字を超える" in by[9].text()
@@ -104,7 +104,7 @@ def test_values_are_read_or_noted():
     rows = [SourceRow(1, {"id": "NA-000101", "cat": "ない", "pr": "x"})]
     plan = plan_import(rows, ImportRequest(uses={"id": "id", "category": "cat", "priority": "pr"}), known_of(client, settings))
     line = plan.lines[0]
-    assert line.action == SAME and line.area.category == "PORT" and line.area.priority == 300 and "（今のまま）" in line.text()
+    assert line.action == SAME and line.area.category == "PORT" and line.area.priority == 300 and "（変更なし）" in line.text()
 
 
 def test_parents_by_number_or_name_in_the_file():
@@ -154,7 +154,7 @@ def test_a_number_taken_meanwhile_fails_that_area_only():
     plan = plan_import(rows, ImportRequest(uses={"name": "n", "id": "id"}), known_of(client, settings))
     areas.add({"NAME": "別の PC", "NAMED_AREA_ID": "NA-000900"}, box(130, 30, 130.1, 30.1))
     result = apply_import(client, settings, plan.chosen())
-    assert result.failed == [("A", "管理番号「NA-000900」はほかの地域が使用中")] and [a.name for a in result.added] == ["B"]
+    assert result.failed == [("A", "管理番号「NA-000900」は他の地域が使用中")] and [a.name for a in result.added] == ["B"]
     assert result.added[0].id == "NA-000901"
 
 
@@ -185,7 +185,7 @@ def test_what_was_saved_stays_in_the_result_when_a_later_step_fails(broken_off):
     result, areas, client, settings = broken_off(2)
     assert [(a.name, a.id) for a in result.added] == [("三浦半島", ""), ("城ヶ島", "")] and [a.name for a in result.updated] == ["横須賀港"]
     assert [name for name, _why in result.failed] == ["三浦半島", "城ヶ島", "城ヶ島"]
-    assert result.failed[0][1].startswith("管理番号: ") and result.failed[2][1] == "上位の地域の設定不可（上位の地域に管理番号がない）"
+    assert result.failed[0][1].startswith("管理番号: ") and result.failed[2][1] == "上位の地域の設定不可（上位の地域に管理番号なし）"
     assert undo_import(client, settings, result) == [] and len(areas.rows) == 4
     # The updates (the 3rd), then the parents (the 4th).
     result, *_rest = broken_off(3)

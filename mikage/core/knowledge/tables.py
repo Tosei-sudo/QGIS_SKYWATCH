@@ -74,7 +74,7 @@ def knowledge_settings_of(value: Any, problems: list[str]) -> Optional[Knowledge
             problems.append(f"{at}.{k} は使用不可のキー（{'・'.join(known)}）")
     missing = [k for k in TABLES if value.get(k) in (None, "", False)]
     if missing:
-        problems.append(f"{at} に表の指定なし: {'・'.join(missing)}（ナレッジは 4 個の表がそろうと使用可能）")
+        problems.append(f"{at} に表の指定なし: {'・'.join(missing)}（ナレッジは 4 個の表がすべて必要）")
         return None
     tables: dict[str, EsriSource] = {}
     for key, defaults in TABLES.items():

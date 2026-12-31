@@ -136,7 +136,7 @@ AGGREGATES: dict[str, tuple[str, str]] = {
     "min": ("最小", "MIN({c})"),
     "max": ("最大", "MAX({c})"),
 }
-JOIN_TYPES = {"inner": ("ある行だけ（内部結合）", "JOIN"), "left": ("なくても残す（左外部結合）", "LEFT JOIN")}
+JOIN_TYPES = {"inner": ("一致する行のみ（内部結合）", "JOIN"), "left": ("一致しない行も残す（左外部結合）", "LEFT JOIN")}
 
 _ID_COLUMNS = {"objectid", "fid", "gid", "oid", "globalid", "shape", "shape_length", "shape_area", "shape__length", "shape__area"}
 
@@ -527,7 +527,7 @@ class Database:
         try:
             cur = self.conn.execute(text, given)
             if cur.description is None:
-                raise AnalysisError("結果を返す SELECT 文（または WITH …）で書く")
+                raise AnalysisError("結果を返す SELECT 文（または WITH …）で記述")
             columns = [d[0] for d in cur.description]
             rows = cur.fetchmany(limit + 1)
         except sqlite3.Warning as error:
@@ -549,7 +549,7 @@ def _sql_message(error: Exception) -> str:
     if "one statement at a time" in text:
         return "一度に実行可能な文は 1 つ"
     if text.startswith("no such table:"):
-        return "該当する表なし: " + text.split(":", 1)[1].strip() + "（左の一覧の名前で書く）"
+        return "該当する表なし: " + text.split(":", 1)[1].strip() + "（左の一覧の名前で記述）"
     if text.startswith("no such column:"):
         return "該当する列なし: " + text.split(":", 1)[1].strip()
     return "SQL のエラー: " + text

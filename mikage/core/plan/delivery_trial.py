@@ -228,10 +228,10 @@ def path_parts(shot: Shot, name: str) -> list[str]:
                else f"{d.station.name} {day_clock(d.usual.contact, d.imaged)}"]
     else:
         out = [f"{first} {d.station.name}で受信開始"]
-    out.append(f"受信の終わり {day_clock(d.usual.received, d.imaged)}")
+    out.append(f"受信の終了 {day_clock(d.usual.received, d.imaged)}")
     for leg in d.usual.legs:
         if leg.waited >= MINUTE:
-            out.append(f"{leg.step.name}は稼働時間の {day_clock(leg.start, d.imaged)} まで待つ")
+            out.append(f"{leg.step.name}は稼働時間の {day_clock(leg.start, d.imaged)} まで待機")
         out.append(f"{leg.step.name} {day_clock(leg.end, d.imaged)}")
     out.append(f"登録 {day_clock(d.registered, d.imaged)}")
     return out

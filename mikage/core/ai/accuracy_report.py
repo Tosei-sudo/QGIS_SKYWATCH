@@ -261,7 +261,7 @@ def report_html(evaluation: Evaluation, conditions: Sequence[tuple[str, str]], n
         out.append('<div class="chart">' + _legend(evaluation) + svg + "</div>")
         rows = _sampled(list(evaluation.curve), TABLE_ROWS)
         out.append(f"<details><summary>PR カーブの値（全体、{len(evaluation.curve):,} 段"
-                   + (f"から {len(rows):,} 段を表示" if len(rows) < len(evaluation.curve) else "") + "）</summary><table><thead><tr>"
+                   + (f"から {len(rows):,} 行を表示" if len(rows) < len(evaluation.curve) else "") + "）</summary><table><thead><tr>"
                    + "".join(f"<th>{h}</th>" for h in ("確信度（以上）", "検出", TP, FP, FN, "適合率", "再現率", "F1")) + "</tr></thead><tbody>")
         out += ["<tr>" + "".join(f"<td>{v}</td>" for v in (f"{p.score:.3f}", f"{p.detections:,}", f"{p.tp:,}", f"{p.fp:,}", f"{p.fn:,}",
                                                           number_text(p.precision), number_text(p.recall), number_text(p.f1))) + "</tr>"

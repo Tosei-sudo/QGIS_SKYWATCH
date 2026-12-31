@@ -218,15 +218,15 @@ def records_as_features(records, files: Sequence[ImageFile], taxonomy, wanted=No
             continue
         size = object_size(kind_path(o.kind, taxonomy), taxonomy, o.length, o.heading, default_size, o.width)
         if measured_only and size.source not in SIZE_FROM_MEASURE:
-            out.skip("長さを測っていない記録")
+            out.skip("長さが未計測の記録")
             continue
         f, centre, position_from = file_for(o, image_files, o.id in carried)
         if f is None or centre is None:
-            out.skip("画像の上で位置が求まらない記録")
+            out.skip("画像上の位置が不明の記録")
             continue
         box = pixel_box(o, size, f, centre)
         if box is None:
-            out.skip("画像の上で位置が求まらない記録")
+            out.skip("画像上の位置が不明の記録")
             continue
         ring = ring_of(box, f.raw)
         if ring is None:

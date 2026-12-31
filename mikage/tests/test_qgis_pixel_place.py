@@ -371,7 +371,7 @@ def test_a_carried_record_follows_its_image_lined_up_and_a_drawn_one_keeps_its_p
     assert (carried.image_file, carried.pixel_x, carried.pixel_y) == ("d2.tif", pytest.approx(8.5), pytest.approx(9.5))
     assert (carried.lon, carried.lat) == (a.lon, a.lat)
     assert (book.record(drawn.id).pixel_x, book.record(drawn.id).pixel_y) == (pytest.approx(5.5), pytest.approx(4.5))
-    assert dock.status.text() == "継続の記録 1 件の画素位置を、合わせた画像の位置で求め直した"
+    assert dock.status.text() == "継続の記録 1 件の画素位置を、位置合わせ後の画像で再計算"
     # Taken back: as the file puts it again.
     shift_io.set_shift(layers[1], 0.0, 0.0, folder=str(tmp_path))
     _settle()
@@ -511,7 +511,7 @@ def test_a_shared_store_gets_the_pixel_of_a_carried_record_found_again_when_its_
     assert (row["PIXEL_X"], row["IMAGE_FILE"]) == (pytest.approx(10.5), "d2.tif")
     shift_io.set_shift(layers[1], 0.02, 0.0, folder=str(tmp_path))
     assert wait_for(lambda: next(r["attributes"] for r in layer.rows if r["attributes"]["IMAGE_ID"] == "d2.tif")["PIXEL_X"] == pytest.approx(8.5))
-    assert wait_for(lambda: dock.status.text() == "継続の記録 1 件の画素位置を、合わせた画像の位置で求め直した")
+    assert wait_for(lambda: dock.status.text() == "継続の記録 1 件の画素位置を、位置合わせ後の画像で再計算")
     # The first record (on d1) stays as it was.
     first = next(r["attributes"] for r in layer.rows if r["attributes"]["IMAGE_ID"] == "d1.tif")
     assert first["PIXEL_X"] == pytest.approx(10.5)

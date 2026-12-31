@@ -61,7 +61,7 @@ CLASS_ID = "classId"
 ADD, REPLACE = "add", "replace"
 #: What happens to a class.
 NEW, CHANGED, SAME, REMOVED, KEPT = "new", "changed", "same", "removed", "kept"
-STATUS_LABELS = {NEW: "＋ 新規", CHANGED: "✎ 変更", SAME: "そのまま", REMOVED: "－ 削除", KEPT: "そのまま"}
+STATUS_LABELS = {NEW: "＋ 新規", CHANGED: "✎ 変更", SAME: "変更なし", REMOVED: "－ 削除", KEPT: "変更なし"}
 #: The longest values the classification's table keeps (docs/admin/esri-tables.md TBL_TAXONOMY).
 MAX_PATH, MAX_MEMBERS, MAX_SPECS = 1000, 8000, 16000
 #: Level choices offered at least (more when the table has more columns).
@@ -106,7 +106,7 @@ class Use:
         if self.kind == NEW_MEMBER_SPEC:
             return "個体の諸元に追加（列の名前で）"
         return {LEVEL_NAMES: "階層名（この枝）", MEMBERS: "既知の個体", NAME_LABEL: "個体名の呼称", ACTIVITIES: "活動", PHOTOS: "参考写真（URL）",
-                CLASS_ID: "分類 ID", SKIP: "使わない"}[self.kind]
+                CLASS_ID: "分類 ID", SKIP: "使用しない"}[self.kind]
 
 
 SKIPPED = Use(SKIP)
@@ -159,7 +159,7 @@ def parse_use(text: Any, spec_fields: Sequence[SpecField] = ()) -> Use:
     for kind in (LEVEL_NAMES, MEMBERS, NAME_LABEL, ACTIVITIES, PHOTOS, NEW_SPEC, NEW_MEMBER_SPEC, CLASS_ID, SKIP):
         if word in (norm(Use(kind).label), norm(column_name(Use(kind).label)[0])):
             return Use(kind)
-    raise ValueError(f"列の使い方「{raw}」が不明（階層 1・既知の個体・諸元: 全長・個体の別名・使わない など）")
+    raise ValueError(f"列の使い方「{raw}」が不明（階層 1・既知の個体・諸元: 全長・個体の別名・使用しない など）")
 
 
 def norm(name: str) -> str:
@@ -255,10 +255,10 @@ def check_uses(uses: Sequence[Use]) -> Optional[str]:
     if not levels:
         return "階層の列なし。大分類の列に「階層 1」を選択"
     if levels != list(range(1, len(levels) + 1)):
-        return "階層の列は 1 から順に、重ならないように選択"
+        return "階層の列は 1 から順に、重複しないように選択"
     others = [u for u in uses if u.kind not in (LEVEL, SKIP, NEW_SPEC, NEW_MEMBER_SPEC)]
     if len(others) != len(set(others)):
-        return "同じ項目を 2 つの列で選択中。1 つの列だけを選択"
+        return "同じ項目を 2 つの列で選択中。1 つの列のみを選択"
     if any(u.kind in (MEMBER_SPEC, NEW_MEMBER_SPEC) for u in uses) and Use(MEMBERS) not in uses:
         return "個体の別名・諸元の列には、個体の名前の列（既知の個体）も選択"
     return None
@@ -375,7 +375,7 @@ class ClassResult(import_row.ImportRow):
         """What is shown beside it: the changes, the notes, the rows."""
         parts = [*self.changes, *self.notes]
         if not self.in_table and self.status == SAME:
-            parts.append("表になし（そのまま残す）")
+            parts.append("表になし（変更なし）")
         rows = f"行 {', '.join(str(n) for n in self.rows[:3])}{' ほか' if len(self.rows) > 3 else ''}" if self.rows else ""
         if rows and self.status in (NEW, CHANGED):
             return "、".join(parts) + (f"（{rows}）" if parts else rows)
@@ -422,7 +422,7 @@ class ImportPlan:
             parts.append(f"うち名前・場所の変更 {self.moves()}")
         if self.mode == REPLACE:
             parts.append(f"削除 {n[REMOVED]}")
-        parts.append(f"そのまま {n[SAME] + n[KEPT]}")
+        parts.append(f"変更なし {n[SAME] + n[KEPT]}")
         parts.append(f"除外する行 {len(self.errors)}")
         text = "・".join(parts)
         if self.records_moved:
@@ -491,7 +491,7 @@ def _by_ids(existing: list[Taxon], rows: Sequence[RowClass]) -> tuple[list[Taxon
             continue
         had = wanted.get(cid)
         if had is not None and not _same_path(had[0], r.path):
-            notes.setdefault(kind_of(r.path), []).append(f"行 {r.number} の分類 ID は行 {had[1]} と同じ（使わない）")
+            notes.setdefault(kind_of(r.path), []).append(f"行 {r.number} の分類 ID は行 {had[1]} と同じ（不使用）")
             continue
         wanted.setdefault(cid, (list(r.path), r.number))
     taxa = list(existing)
@@ -510,10 +510,10 @@ def _by_ids(existing: list[Taxon], rows: Sequence[RowClass]) -> tuple[list[Taxon
             actual = list(same.path) if same is not None else [*actual, name]
         other = next((t for t in taxa if t.path == actual), None)
         if other is not None and other.id != cid:
-            notes.setdefault(kind_of(now), []).append(f"行 {number} の「{kind_of(path)}」には別の分類があるので移さない")
+            notes.setdefault(kind_of(now), []).append(f"行 {number} の「{kind_of(path)}」には別の分類があるため移動しない")
             continue
         if within(kind_of(actual), now):
-            notes.setdefault(kind_of(now), []).append(f"行 {number} の「{kind_of(path)}」は自分の下位なので移さない")
+            notes.setdefault(kind_of(now), []).append(f"行 {number} の「{kind_of(path)}」は自分の下位のため移動しない")
             continue
         taxa = move_taxon(taxa, now, actual)
     return normalize(taxa), notes, unknown
@@ -640,7 +640,7 @@ class _Written:
 
 def _unused(r: RowClass, u: Use, v: str, had: tuple[str, int], of: str = "") -> str:
     """The note of a value another row wrote first."""
-    return f"行 {r.number} の{of}{_use_word(u)}「{v}」は使わない（行 {had[1]} の「{had[0]}」）"
+    return f"行 {r.number} の{of}{_use_word(u)}「{v}」は不使用（行 {had[1]} の「{had[0]}」）"
 
 
 def _written(rows: Sequence[RowClass], notes: list[str]) -> _Written:
@@ -669,7 +669,7 @@ def _member_values(r: RowClass, out: _Written, notes: list[str]) -> None:
     if len(named) != 1:
         if any(written.values()):
             why = "個体が 2 つ以上。1 行に 1 個体で" if named else "既知の個体が空欄"
-            notes.append(f"行 {r.number} の個体の別名・諸元は使わない（{why}）")
+            notes.append(f"行 {r.number} の個体の別名・諸元は不使用（{why}）")
         return
     mine = out.own.setdefault(named[0], {})
     for u, v in written.items():
@@ -687,13 +687,13 @@ def _take_members(t: Taxon, table: _Table, written: _Written, new: bool, notes: 
     gone = [m for m in now if m not in written.members] if table.replace else []
     after = [m for m in now if m not in gone] + add
     if len(",".join(after)) > MAX_MEMBERS:
-        notes.append(f"既知の個体が長すぎて保存不可のため取り込まない（{MAX_MEMBERS} 文字まで）")
+        notes.append(f"既知の個体が保存できる長さを超過したため取り込み対象外（{MAX_MEMBERS} 文字まで）")
         return []
     changes = []
     if add:
         changes.append(f"既知の個体 {_names(add)}" if new else f"既知の個体に {_names(add)} を追加")
     if gone:
-        changes.append(f"既知の個体から {_names(gone)} を外す")
+        changes.append(f"既知の個体から {_names(gone)} を除外")
     if changes:
         t.members = after or None
     return changes
@@ -706,7 +706,7 @@ def _take_photos(t: Taxon, table: _Table, written: _Written) -> list[str]:
     gone = [p for p in now if p not in written.photos and not p.startswith("local:")] if table.replace else []
     if add or gone:
         t.photos = [p for p in now if p not in gone] + add or None
-    return [*([f"参考写真 {len(add)} 枚を追加"] if add else []), *([f"参考写真 {len(gone)} 枚を外す"] if gone else [])]
+    return [*([f"参考写真 {len(add)} 枚を追加"] if add else []), *([f"参考写真 {len(gone)} 枚を解除"] if gone else [])]
 
 
 def _specs_after(specs: Optional[dict[str, str]], values: Iterable[tuple[str, str]], table: _Table, of: str = "") -> tuple[dict[str, str], list[str]]:
@@ -719,7 +719,7 @@ def _specs_after(specs: Optional[dict[str, str]], values: Iterable[tuple[str, st
             changes.append(f"{of}{name} {table.spec_text(name, old)} → {table.spec_text(name, value)}" if old else f"{of}{name} {table.spec_text(name, value)}")
         elif table.replace and not value and old:
             del specs[name]
-            changes.append(f"{of}{name}を消す")
+            changes.append(f"{of}{name}を削除")
     return specs, changes
 
 
@@ -731,7 +731,7 @@ def _take_specs(t: Taxon, table: _Table, written: _Written, notes: list[str]) ->
     """諸元 of the class."""
     specs, changes = _specs_after(t.specs, ((u.arg, written.value(u)) for u in table.specs(SPEC, NEW_SPEC)), table)
     if changes and _too_long(specs):
-        notes.append(f"諸元が長すぎて保存不可のため取り込まない（{MAX_SPECS} 文字まで）")
+        notes.append(f"諸元が保存できる長さを超過したため取り込み対象外（{MAX_SPECS} 文字まで）")
         return []
     if changes:
         t.specs = specs or None
@@ -748,7 +748,7 @@ def _take_member_specs(t: Taxon, table: _Table, written: _Written, notes: list[s
         m = t.member(name)
         mine, said = _specs_after(m.specs, ((u.arg, values.get(u, ("", 0))[0]) for u in uses), table, f"{name}の")
         if said and _too_long(mine):
-            notes.append(f"{name}の諸元が長すぎて保存不可のため取り込まない（{MAX_SPECS} 文字まで）")
+            notes.append(f"{name}の諸元が保存できる長さを超過したため取り込み対象外（{MAX_SPECS} 文字まで）")
         elif said:
             t.member_info = {**(t.member_info or {}), name: dc_replace(m, name=name, specs=mine or None)}
             out.extend(said)
@@ -771,7 +771,7 @@ def _take_texts(t: Taxon, table: _Table, written: _Written) -> list[str]:
             continue
         setattr(t, attr, want)
         shown = (" › " if attr == "levels" else "、").join(want) if isinstance(want, list) else want
-        changes.append(f"{word}を「{shown}」に" if want else f"{word}を消す")
+        changes.append(f"{word}を「{shown}」に" if want else f"{word}を削除")
     return changes
 
 
@@ -815,10 +815,10 @@ def _not_in_table(draft: _Draft, replace: bool, used_kinds: Iterable[str]) -> li
             continue
         if any(within(u, draft.taxa[k].path) for u in used):
             c.status = KEPT
-            c.notes.append("表にないが、記録があるので残す")
+            c.notes.append("表にないが、記録があるため残す")
         else:
             c.status = REMOVED
-            c.notes.append("表にないので削除")
+            c.notes.append("表にないため削除")
             removed.append(k)
     return removed
 
@@ -831,7 +831,7 @@ def _give_ids(draft: _Draft, unknown_ids: dict[str, str]) -> None:
         if k is None or cid in held:
             continue
         if draft.taxa[k].id:
-            draft.result(k).notes.append("表の分類 ID は使わない（この分類にはもう ID がある）")
+            draft.result(k).notes.append("表の分類 ID は不使用（この分類は ID を付与済み）")
             continue
         draft.taxa[k].id = cid
         held.add(cid)

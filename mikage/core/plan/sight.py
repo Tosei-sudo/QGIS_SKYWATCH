@@ -93,7 +93,7 @@ def is_box(window) -> bool:
 
 #: The examples offered (ひな形): (name, the box, what it is for).
 SIGHT_TEMPLATES = (
-    ("壁の開口部（光学）", SightBox(270, 6, 0, 4, 2, 0), "片側の壁にだけある扉・窓から、奥 2 m の床を見る"),
+    ("壁の開口部（光学）", SightBox(270, 6, 0, 4, 2, 0), "片側の壁のみにある扉・窓から、奥 2 m の床を見る"),
     ("軒下とすき間（SAR）", SightBox(90, 30, 0, 5, 3, 0, 8, 10), "軒下の奥 3 m の地面を、隣の建物とのすき間から照らす"),
 )
 
@@ -482,8 +482,8 @@ def ask_of(box: SightBox, label: str, picks: Sequence[SightPass], target_id: str
         ask.look_side = "右" if next(iter(sides)) == "right" else "左"
     alike = len(ways) == 1 and len(sides) == 1
     if not alike:
-        warnings.append("選んだ撮像機会の軌道方向か観測方向がそろっていないため、その条件は「任意」にした。"
-                        "窓の外から来るパスも選ばれうる")
+        warnings.append("選んだ撮像機会の軌道方向か観測方向が一致していないため、その条件は「任意」に変更。窓の外を通るパスも候補になる可能性あり"
+                        "")
     if any(swung(p.op) for p in picks):
         ask.time_of_day = BY_CLOCK
         ask.time_from, ask.time_to = clock_span([p.op.time for p in picks])

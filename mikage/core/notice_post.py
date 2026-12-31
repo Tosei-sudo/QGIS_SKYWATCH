@@ -30,11 +30,11 @@ HOUR = 3_600_000
 MAILED_FOR = 24 * HOUR
 #: The most mails of one run (the rest next time).
 MOST = 200
-END = "このメールは MIKAGE が自動で送っています。返信は届きません。"
+END = "このメールは MIKAGE が自動で送信しています。返信は受け取れません。"
 
 
 def test_letter(to: str) -> Letter:
-    return Letter((to,), "[MIKAGE] 通知メールの確認", "これは MIKAGE の通知メールの確認です。届いていれば、設定ファイルの notices.mail で送信できます。\n")
+    return Letter((to,), "[MIKAGE] 通知メールの確認", "これは MIKAGE の通知メールの確認です。受信できていれば、設定ファイルの notices.mail で送信できます。\n")
 
 
 def mail_test(config: Any, context: Optional["ssl.SSLContext"], to: str, log: "logging.Logger") -> int:
@@ -51,7 +51,7 @@ def mail_test(config: Any, context: Optional["ssl.SSLContext"], to: str, log: "l
         log.info(f"失敗: {error}")
         return 1
     for address, (code, why) in refused.items():
-        log.info(f"失敗: {address} あてをサーバーが断った: {code} {why}")
+        log.info(f"失敗: {address} あてをサーバーが拒否: {code} {why}")
     if not refused:
         log.info(f"確認のメールを送信: {mail.server}:{mail.port} から {to} へ（差出人 {mail.sender}）")
     return 1 if refused else 0
@@ -157,7 +157,7 @@ def run(table: NoticeTable, mail: MailSettings, sources: Sequence[Source], now: 
                 elif any(code < 500 for code, _why in refused.values()):  # (busy: the same one again next time)
                     table.mailed(parcel.oids, None)
                 for address, (code, why) in refused.items():
-                    out["failed"].append(f"{address} あてのメールをサーバーが断った: {code} {why}")
+                    out["failed"].append(f"{address} あてのメールをサーバーが拒否: {code} {why}")
     except MailError as error:
         out["failed"].append(str(error))
     return out

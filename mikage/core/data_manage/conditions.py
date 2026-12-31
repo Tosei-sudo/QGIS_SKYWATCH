@@ -74,7 +74,7 @@ class Conditions:
             if not isinstance(said, (list, tuple)) or not said:
                 return None
             if len(said) > most:
-                raise PlanError(f"1 つの条件に選べるのは {most:,} 個まで")
+                raise PlanError(f"1 つの条件で選択できるのは {most:,} 個まで")
             return tuple(dict.fromkeys(text_of(v)[:1000] for v in said))
 
         def number(value: Any) -> Optional[float]:
@@ -111,7 +111,7 @@ class Finder:
         #: The classes looked for, and those below where they are asked too.
         self.tops = [self.index.by_id[i] for i in c.classes or () if i in self.index.by_id]
         if len(self.tops) != len(c.classes or ()):
-            raise PlanError("条件の分類が分類体系にない（ほかの人が変更した可能性。「更新」で取得し直す）")
+            raise PlanError("条件の分類が分類体系になし（他の人が変更した可能性。「更新」で再取得）")
         self.kinds = set(self.tops) if not c.below else {k for k in self.index.by_kind for top in self.tops if within(k, path_of(top))}
         self.areas = self._areas(c.areas) if c.areas is not None else None
         #: What the records found say by role, as it is written.
@@ -124,7 +124,7 @@ class Finder:
         client = self.here.managed.changes.client
         shapes = read_shapes(client, settings.areas, oids, oid_field=client.layer(settings.areas.url).object_id_field)
         if len(shapes) != len(set(oids)):
-            raise PlanError("条件の地域がない（ほかの人が変更した可能性。「更新」で取得し直す）")
+            raise PlanError("条件の地域なし（他の人が変更した可能性。「更新」で再取得）")
         return [NamedArea("", rings, box=rings_box(rings)) for rings in shapes.values()]
 
     # ---- asked of the server ----

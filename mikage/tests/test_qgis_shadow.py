@@ -51,11 +51,11 @@ def test_clicks_off_the_earth_are_said(plugin, tmp_path, monkeypatch):
     utm = QgsCoordinateReferenceSystem("EPSG:32654")
     iface.canvas.setDestinationCrs(utm)
     nowhere = QgsPointXY(3e7, 0)
-    assert dock.click(nowhere) is None and dock.foot is None and "位置の読み込み不可の場所" in said[-1]
+    assert dock.click(nowhere) is None and dock.foot is None and "位置を取得できない場所" in said[-1]
     dock.click(QgsCoordinateTransform(WGS84, utm, QgsProject.instance()).transform(QgsPointXY(139.695, 35.695)))
     assert dock.foot is not None
     dock.move(nowhere)
-    assert dock.click(nowhere) is None and dock.foot is not None and "位置の読み込み不可の場所" in said[-1]
+    assert dock.click(nowhere) is None and dock.foot is not None and "位置を取得できない場所" in said[-1]
     # The view's middle off the earth: no image to read the Sun for, no error.
     iface.canvas.setExtent(QgsRectangle(2.9e7, -1e6, 3.1e7, 1e6))
     iface.setActiveLayer(None)

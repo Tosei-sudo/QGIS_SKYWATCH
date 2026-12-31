@@ -797,8 +797,8 @@ COMMIT;
 [建物台帳](features/buildings.md#建物台帳buildings)（`TBL_BUILDING`）と、見通し（[撮像計画](features/plan.md#見通し開口部すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。手で直した値は取り込みをやり直しても上書きしない。
 
 1. ブラウザで `tools/osm_buildings.html` を開く（ライブラリ不要。OSM のデータと背景の地図はネットから）
-2. 地図を四角く囲む（2 km 四方まで）か「いまの表示範囲」で範囲を決め、「OSM から読む」。読むもとは Overpass API（既定 `https://overpass-api.de/api/interpreter`、別のサーバーも可）か OSM API（`api.openstreetmap.org`、5 万点まで）。ネットにつながらない PC では、ほかで保存した `.osm`（XML）か Overpass の JSON を「ファイル」で読む
-3. 地図（LOD ごとの色、点線は高さが推定）と「3D」で確かめる。建物をクリックすると高さを直したり、「壁をクリックして口を足す」で窓・扉を足したりできる
+2. 地図を四角く囲む（2 km 四方まで）か「現在の表示範囲」で範囲を決め、「OSM から読み込み」。読むもとは Overpass API（既定 `https://overpass-api.de/api/interpreter`、別のサーバーも可）か OSM API（`api.openstreetmap.org`、5 万点まで）。ネットにつながらない PC では、ほかで保存した `.osm`（XML）か Overpass の JSON を「ファイル」で読む
+3. 地図（LOD ごとの色、点線は高さが推定）と「3D」で確かめる。建物をクリックすると高さを直したり、「壁をクリックして口を追加」で窓・扉を足したりできる
 4. 「ArcGIS に取り込むファイルを保存」で `mikage_buildings_<日付>_<緯度>_<経度>.json` を保存し、ArcGIS Pro の Python で、まず `--check` で点検してから取り込む
 
 ```bat
@@ -952,7 +952,7 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 4. **Web ツールとして共有する**: 履歴の 3 の結果を右クリック →「共有」→「Web ツールの共有」
    - 名前 `MikageSarSim`、フォルダは任意（例 `MIKAGE`）。共有先は MIKAGE を使う人のグループ
    - 「構成」→「実行モード」: **非同期**。「メッセージ レベル」: **情報**（失敗の理由が MIKAGE に出る）
-   - 「構成」の **アップロード** をオンにする（既定はオフ。オフだと MIKAGE が「区画のファイルをサーバーに送れなかった（Web ツールの「アップロード」が無効…）」と出す）。.zip は既定で受け付ける
+   - 「構成」の **アップロード** をオンにする（既定はオフ。オフだと MIKAGE が「区画のファイルのサーバーへの送信に失敗（Web ツールの「アップロード」が無効…）」と出す）。.zip は既定で受け付ける
    - 「最大使用時間」は既定の 600 秒でよい（区画 1 つは数秒〜1 分ほど。分解能 0.25 m・細かい などで足りなければ上げる）
    - インスタンスの最大数は、設定ファイルの `jobs`（同時に送る区画、既定 4）以上にする
    - 解析で「入力のデータがサーバーにコピーされる」と出るのは 2 の試しのファイルのことで、そのままでよい。ほかのファイルやフォルダーが出たら、1 のフォルダーにほかのファイルがないか見る
@@ -1027,7 +1027,7 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 | 日次の計算の Web ツールで「材料にない読み込み」 | 呼ぶ側の読み方が MIKAGE と違う（ページの材料なら、ページの不具合）。エラーの詳しい行に、なかった問い合わせのレイヤーと条件が出る |
 | 日次の計算の Web ツールで `ModuleNotFoundError: No module named 'mikage_daily'` | `mikage_daily.py` が一緒に公開されていない（手順 1 のフォルダーで 2 から） |
 | 空間 ETL で「ArcGIS Pro の Python がない: …」 | 設定ファイルの `spatialEtl.python` のパスを直す（[公開の準備](#空間-etl-の-web-ツールを公開する準備arcgis-enterprise) 1） |
-| 空間 ETL で「ArcGIS Pro の Python が答えずに終わった（終了コード …）」 | 続く行が Python のエラー。`No module named 'arcpy'` なら ArcGIS Pro の環境の python.exe でない。ライセンスのエラーなら ArcGIS Pro を一度起動してサインインする |
+| 空間 ETL で「ArcGIS Pro の Python が応答せずに終了（終了コード …）」 | 続く行が Python のエラー。`No module named 'arcpy'` なら ArcGIS Pro の環境の python.exe でない。ライセンスのエラーなら ArcGIS Pro を一度起動してサインインする |
 | 空間 ETL の .sd 作りで「サーバーに登録されていないデータがある…」 | かっこの中の場所（接続・フォルダ）をサーバーのデータストアに登録し、設定ファイルにも同じパスを書く（[公開の準備](#空間-etl-の-web-ツールを公開する準備arcgis-enterprise) 2） |
 | 設定ファイルに書かれない項目がある | そのテーブルを公開していない（`--skip` など）。出力の「サービスにないテーブル」を見る |
 | `× TBL_…: 属性 … を足せない（スキーマのロックが取れない）: ERROR 000464 …`（「変えられなかった表」） | その表を使っているものがある。いちばん確実なのは、実行のあいだ MIKAGE のサービスを止めること（[属性を足す](#属性を足すポリゴンにする)の手順）。サービスを止めずに足すなら、Server Manager でサービスの「パラメーター」の Lock Database Schema を外す。これは専用インスタンスのサービスだけでできる（共有インスタンスのサービスは外せない）。上書き公開で既定（ロックする）に戻ることがあるので、公開のあとに確かめる。サービスでなければ、ArcGIS Pro の地図・属性テーブル・別のサービスがその表を使っている。誰がつかんでいるかは、sde の管理者で接続した `.sde` を右クリック →「管理」→「ジオデータベースの管理」の「ロック」で見られる |

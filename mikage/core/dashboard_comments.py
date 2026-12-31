@@ -149,9 +149,9 @@ class Comments:
         author = text_of(gone[0][1].get("author"))
         if not self.owner:
             if not same_user(author, user):
-                raise DashboardError(f"書いた人（{author}）とダッシュボードの作成者以外は削除不可")
+                raise DashboardError(f"投稿者（{author}）とダッシュボードの作成者以外は削除不可")
             if any(text_of(r.get("parent")) == comment_id and not same_user(text_of(r.get("author")), user) for _oid, r in rows):
-                raise DashboardError("ほかの人の返信があるため削除不可。「対応済みにする」で閉じる（ダッシュボードの作成者は削除可）")
+                raise DashboardError("他の人の返信があるため削除不可。「対応済みにする」で閉じる（ダッシュボードの作成者は削除可能）")
         self.table.edit(deletes=[oid for oid, r in rows if comment_id in (text_of(r.get("id")), text_of(r.get("parent")))])
 
     def clear(self) -> None:

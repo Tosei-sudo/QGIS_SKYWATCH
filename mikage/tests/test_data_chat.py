@@ -116,8 +116,8 @@ def test_two_catalogs_told_apart_by_their_names():
     text = dc.schema_text(schema)
     assert "■ TBL_IMAGE_CATALOG 画像カタログ（1 行 = 1 画像）「光学」" in text
     assert "■ TBL_IMAGE_CATALOG_2 画像カタログ（1 行 = 1 画像）\n" in text
-    assert ("- 画像カタログは TBL_IMAGE_CATALOG（光学）・TBL_IMAGE_CATALOG_2（名前なし）の 2 つ。名前で言われたらその表、"
-            "言われなければ UNION ALL で全部を合わせる") in dc.rules_text(schema)
+    assert ("- 画像カタログは TBL_IMAGE_CATALOG（光学）・TBL_IMAGE_CATALOG_2（名前なし）の 2 つ。名前で言われたらその表、言われなければ UNION ALL で全部を合わせる"
+            "") in dc.rules_text(schema)
     # One of a kind: as before (no name, no rule).
     one = dc.schema_of(tables[:1], {})
     assert "■ TBL_IMAGE_CATALOG 画像カタログ（1 行 = 1 画像）\n" in dc.schema_text(one) and "UNION ALL" not in dc.rules_text(one)
@@ -180,7 +180,7 @@ def test_only_one_select_of_the_tables_offered_is_run():
     dc.check_sql("SELECT KIND, COUNT(*) FROM TBL_OBSERVATION GROUP BY KIND, ACTIVITY", names)
     for sql, said in [("UPDATE TBL_OBSERVATION SET KIND = 'x'", "SELECT 文以外"),
                       ("SELECT 1 FROM TBL_OBSERVATION; DELETE FROM TBL_OBSERVATION", "2 つ以上"),
-                      ("SELECT * FROM TBL_SATELLITE_OUTAGE", "つながっていない表: TBL_SATELLITE_OUTAGE"),
+                      ("SELECT * FROM TBL_SATELLITE_OUTAGE", "未接続の表: TBL_SATELLITE_OUTAGE"),
                       ("SELECT * FROM TBL_OBSERVATION JOIN TBL_ALERT_LOG l ON 1=1, TBL_EVENT", "TBL_ALERT_LOG・TBL_EVENT"),
                       ("SELECT 'it''s", "読み込み不可")]:
         with pytest.raises(dc.ChatError, match=said):
@@ -267,5 +267,5 @@ def test_a_question_on_the_data(text, asks):
 def test_how_it_was_found():
     text = dc.describe("SELECT 1 FROM T WHERE PLACE_NAME = 'x'", "SELECT 1 FROM T JOIN A _place …", {"T": 1234, "A": 2},
                        {"T": "DELETED_AT IS NULL"}, ["1 回目の SQL がエラー"])
-    assert "実行した SQL（地名の列をプログラムが結合に直したもの）" in text
-    assert "読んだ表: T 1,234 行（条件 DELETED_AT IS NULL）、A 2 行" in text and text.endswith("1 回目の SQL がエラー")
+    assert "実行した SQL（地名の列をプログラムが結合に変換したもの）" in text
+    assert "読み込んだ表: T 1,234 行（条件 DELETED_AT IS NULL）、A 2 行" in text and text.endswith("1 回目の SQL がエラー")

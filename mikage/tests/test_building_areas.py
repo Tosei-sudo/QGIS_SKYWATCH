@@ -132,7 +132,8 @@ def test_rows_read_and_written_and_never_read_as_links_when_taken_off(monkeypatc
     saved = ba.save_links(client, s, edits)
     assert (saved.added, saved.updated, saved.deleted, saved.problem) == (1, 1, 0, "")
     by_area = {r["attributes"]["NAMED_AREA_ID"]: r["attributes"] for r in table.rows if r["attributes"]["BUILDING_ID"] == "BLD-0002"}
-    assert by_area["NA-000101"]["LINK_KIND"] == ba.REMOVED and by_area["NA-000101"]["SOURCE"] == ba.MANUAL_SOURCE
+    # The stored word (docs/admin/esri-tables.md): the rows already in the tables have it, whatever the screens say.
+    assert by_area["NA-000101"]["LINK_KIND"] == ba.REMOVED == "外した" and by_area["NA-000101"]["SOURCE"] == ba.MANUAL_SOURCE
     assert by_area["NA-000110"]["SOURCE"] == ba.MANUAL_SOURCE and by_area["NA-000110"]["NOTE"] == "岸壁の隣"
     assert by_area["NA-000110"]["CREATED_USER"] == "田中"
     # 見通し reads no 外した row as a link.

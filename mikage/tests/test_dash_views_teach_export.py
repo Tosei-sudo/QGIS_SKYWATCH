@@ -101,14 +101,14 @@ def test_what_is_left_out_is_counted_and_the_kinds_and_sizes_asked_for(world):
     assert world.boxes([FIRST], kinds=["航空機"])[0]["skipped"] == {"消失の記録": 1, "対象外の種別": 1}
     world.change(FIRST, 1, LENGTH_M=None, WIDTH_M=None, HEADING=None)
     assert world.boxes([FIRST])[0]["count"] == 1
-    assert world.boxes([FIRST], measuredOnly=True)[0]["skipped"] == {"消失の記録": 1, "長さを測っていない記録": 1}
+    assert world.boxes([FIRST], measuredOnly=True)[0]["skipped"] == {"消失の記録": 1, "長さが未計測の記録": 1}
     # A deleted record is not one
     world.change(FIRST, 1, DELETED_AT=5)
     assert world.boxes([FIRST])[0] | {"text": ""} == {**left, "count": 0, "text": ""}
 
 
 def test_asked_wrongly_or_by_who_may_not(world):
-    assert world.ask({})[1]["error"]["message"] == "画像なし（書き出す画像を選ぶ）"
+    assert world.ask({})[1]["error"]["message"] == "画像なし（書き出す画像を選択）"
     part = lambda w: w.views.state()["parts"]["teach_export"]  # noqa: E731
     assert part(world)["ok"] and part(world)["capped"] and part(world)["store"]
     other = World(world.config, world.folder, roles=["OBSERVER"])

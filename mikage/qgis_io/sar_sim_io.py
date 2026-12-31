@@ -248,7 +248,7 @@ def read_scene(context, request: Request, frame: Frame, notes: list, cancelled: 
         raise
     except Exception as error:  # noqa: BLE001 (the countries only help: said, the DEM's empty cells still are water)
         land = None
-        notes.append(f"国レイヤーは読み込み不可のため、DEM の値なしだけで水面を決めた（{error}）")
+        notes.append(f"国レイヤーは読み込み不可のため、DEM の値なしのみで水面を判定（{error}）")
     if land is not None:
         sea = ~_burnt(land, frame, terrain)
         water |= sea
@@ -266,7 +266,7 @@ def read_scene(context, request: Request, frame: Frame, notes: list, cancelled: 
 def _buildings(context, request: Request, frame: Frame, terrain: ss.Terrain, notes: list, cancelled, progress) -> tuple:
     settings = getattr(context.config, "buildings", None)
     if settings is None:
-        notes.append("建物台帳が設定にないため、地形だけで計算")
+        notes.append("建物台帳が設定にないため、地形のみで計算")
         return np.zeros((0, 3, 3)), np.zeros(0, dtype=np.uint8)
     progress(0.35, "建物を読み込み中…")
     pad_lon = LOAD_MARGIN / frame.kx
@@ -339,7 +339,7 @@ def compute(context, request: Request, task, status: Callable[[str], None]) -> O
         notes.append(f"サーバーで計算（{len(plan.tiles)} 区画）")
     else:
         total = ss.run(scene, plan, lambda f, t: progress(0.15 + 0.8 * f, t), cancelled)
-    progress(0.96, "地図に置いています…")
+    progress(0.96, "地図に配置中…")
     picture = ss.picture(scene, plan, total)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     folder = os.path.join(result_root(), stamp)
@@ -366,10 +366,10 @@ def _on_server(context, scene: ss.Scene, plan: ss.Plan, cancelled, progress) -> 
         try:
             value = json.loads(answer.decode("utf-8-sig"))
         except (ValueError, UnicodeDecodeError):
-            raise ServerError("区画のファイルを送った答えが読み込み不可") from None
+            raise ServerError("区画のファイルの送信に対する応答が読み込み不可") from None
         if isinstance(value, dict) and isinstance(value.get("error"), dict):
             error = value["error"]
-            raise ServerError(f"区画のファイルをサーバーに送れなかった（{error.get('code')} {error.get('message') or ''}）")
+            raise ServerError(f"区画のファイルのサーバーへの送信に失敗（{error.get('code')} {error.get('message') or ''}）")
         return value if isinstance(value, dict) else {}
 
     total = ss.Total(plan.slant)
@@ -382,7 +382,7 @@ def _write_notes(folder: str, request: Request, plan: ss.Plan, notes: list, seco
     o = request.options
     value = {
         "範囲": list(request.box), "入射角": request.look.incidence, "衛星の方位": request.look.toward, "向きの出どころ": request.look_from,
-        "分解能": o.resolution, "反射の回数": o.bounces, "細かさ": o.quality, "スペックル": o.speckle,
+        "分解能": o.resolution, "反射の回数": o.bounces, "解像度": o.quality, "スペックル": o.speckle,
         "材質": {k: {"拡散": m.diffuse, "鏡面": m.mirror, "広がり": m.spread} for k, m in o.materials.items()},
         "計算": "サーバー" if request.server else "この PC", "区画": len(plan.tiles), "光線": total.rays,
         "秒": round(seconds, 1), "メモ": notes,

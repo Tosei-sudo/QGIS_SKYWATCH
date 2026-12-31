@@ -69,11 +69,11 @@ class RerunResult:
         """「観測記録 12 件の属性ルールを動かした」, with what failed ("" when there was nothing to do)."""
         parts = []
         if self.done or self.failed:
-            parts.append(f"観測記録 {self.done:,} 件の属性ルールを動かした")
+            parts.append(f"観測記録 {self.done:,} 件の属性ルールを実行")
         if self.failed:
             parts.append(f"失敗 {self.failed:,} 件（" + "、".join(self.reasons[:2]) + "）")
         if self.cancelled:
-            parts.append("途中で止めた")
+            parts.append("途中で中止")
         parts += self.problems[:2]
         return "。".join(parts)
 

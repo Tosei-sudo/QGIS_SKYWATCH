@@ -93,12 +93,12 @@ def question(s: ThingsToRemove, day_text=None) -> str:
         a, b = day_text(s.first), day_text(s.last)
         period = f"（{a}）" if a == b else f"（{a}〜{b}）"
     lines = [f"{names_text(s.names)}の記録をすべて削除: {s.records} 件・画像 {s.images} 枚{period}",
-             "誤って記録した対象物を、いなかったことにする（いたものがいなくなったときは「消失」）"]
+             "誤って記録した対象物を、記録ごと削除（実在した対象物がいなくなった場合は「消失」）"]
     notes = []
     if s.others:
         shown = "・".join(f"{who} {n} 件" for who, n in s.others[:NAMES_SHOWN])
         more = f" ほか {len(s.others) - NAMES_SHOWN} 人" if len(s.others) > NAMES_SHOWN else ""
-        notes.append(f"ほかの人の記録を含む: {shown}{more}")
+        notes.append(f"他の人の記録を含む: {shown}{more}")
     marks = []
     if s.sure:
         marks.append(f"確認済み {s.sure} 件")
@@ -110,8 +110,8 @@ def question(s: ThingsToRemove, day_text=None) -> str:
         lines.append("")
         lines.extend(notes)
     lines.append("")
-    lines.append("この保存先では完全に消え、復元不可" if s.for_good
-                 else "「管理 ▸ 削除済みも表示」で記録の「復元」を押すと、いっしょに削除した記録もまとめて復元可能")
+    lines.append("この保存先では完全に削除され、復元不可" if s.for_good
+                 else "「管理 ▸ 削除済みも表示」で記録の「復元」を押すと、同時に削除した記録もまとめて復元可能")
     return "\n".join(lines)
 
 

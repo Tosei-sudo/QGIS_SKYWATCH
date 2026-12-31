@@ -157,7 +157,7 @@ def test_reading_csv_and_json_files():
             "R-0004,OK,,明日,,,,\n")
     answers, problems = read_answers(text.encode("cp932"), spec)
     assert [(a.line, a.key, a.answer) for a in answers] == [(2, "R-0001", ADOPTED), (3, "R-0002", REJECTED), (4, "", ADOPTED), (6, "R-0004", ADOPTED)]
-    assert problems == ["5 行目: 採否「要確認」が不明（列の読み替え map に 要確認=採用 のように書く）", "6 行目: 撮像予定「明日」は日時として読み込み不可"]
+    assert problems == ["5 行目: 採否「要確認」が不明（列の読み替え map に 要確認=採用 のように指定）", "6 行目: 撮像予定「明日」は日時として読み込み不可"]
     assert answers[0].planned_at == datetime(2026, 11, 8, 10, 30, tzinfo=JST).timestamp() * 1000 and answers[0].external_id == "T-1"
     assert answers[1].reason == "雲" and answers[2].name == "定常 横須賀" and answers[2].rings == [[[139.6, 35.2], [139.7, 35.2], [139.7, 35.3], [139.6, 35.2]]]
     # A BOM (Excel's UTF-8) and names with other case are read.
@@ -202,7 +202,7 @@ def test_a_file_answers_the_day_of_one_system():
     day = load_day(client, s, None, DAY.isoformat())
     assert [r.request_id for r in handed_rows(day, "SYS-A")] == ["R-0001"]
     reading = match_answers(answers, day, requests, "SYS-A", DAY.isoformat(), spec, "a_result.csv")
-    assert reading.problems == ["4 行目: 不採用の 「横浜」 はこの日このシステムに出力していないため読み飛ばし"]
+    assert reading.problems == ["4 行目: 不採用の 「横浜」 はこの日このシステムに出力していないためスキップ"]
     assert reading.tally() == {ADOPTED: 1, REJECTED: 0, WAITING: 0, UNREQUESTED: 2, NOT_IN_FILE: 0}
     changes = answer_changes(reading)
     assert [v for _, v in changes] == [{"adoption": ADOPTED, "adoptionReason": None, "plannedAt": datetime(2026, 11, 8, 10, 30, tzinfo=JST).timestamp() * 1000,

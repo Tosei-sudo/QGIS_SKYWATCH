@@ -254,7 +254,7 @@ def test_when_it_interpolates(tmp_path):
     lagrange.set_threshold(4)  # (rasterSpeed.zoomInFrom)
     assert lagrange.zoomed(p, QgsRectangle(500, 270, 560, 300), 60, 30) is None  # ×3
     assert lagrange.zoomed(p, QgsRectangle(500, 270, 560, 300), 80, 40) is not None  # ×4
-    assert "（4 倍から）" in lagrange.shown()
+    assert "（4 倍以上）" in lagrange.shown()
     z = lagrange.zoomed(p, QgsRectangle(510.4, 280.1, 530.4, 290.1), 40, 20)  # ×6
     assert z is not None
     # The image's own pixels: a window on its grid, the 4 点 around each map pixel (and no more than the image).
@@ -277,7 +277,7 @@ def test_the_choice_in_the_dialog_stays_in_the_profile(tmp_path):
     assert type(layer.renderer()) is ZoomMultiBand  # Lagrange 4 点 unless the person chose otherwise
     dialog = plugin.open_raster_speed()
     assert dialog.zoom.currentData() == lagrange.LAGRANGE4
-    assert "最近傍（画素のまま）" in dialog.set_zoom(lagrange.NEAREST)
+    assert "最近傍（補間なし）" in dialog.set_zoom(lagrange.NEAREST)
     assert lagrange.method() == lagrange.NEAREST and type(layer.renderer()) is QgsMultiBandColorRenderer
     from mikage.qgis_io import raster_speed
 

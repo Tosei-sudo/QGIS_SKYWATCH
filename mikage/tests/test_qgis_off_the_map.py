@@ -20,7 +20,7 @@ from mikage.ui.request_form import RequestForm  # noqa: E402
 
 UTM = QgsCoordinateReferenceSystem("EPSG:32654")
 OFF = "地図の範囲外の場所。地図の中で指定"
-OFF_UTM = "地図の投影法（WGS 84 / UTM zone 54N）では位置の読み込み不可の場所"
+OFF_UTM = "地図の投影法（WGS 84 / UTM zone 54N）では位置を取得できない場所"
 
 
 @pytest.fixture

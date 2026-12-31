@@ -102,11 +102,11 @@ def test_a_tool_stops_and_its_ticket_is_made_once(world):
     [stop] = world.run()
     [t] = world.tickets()
     ticket = t["ticket"]
-    assert stop["ticket"] == ticket["no"] and ticket["title"] == "停止: 定期照合が動いていない" and ticket["project"] == FEEDBACK
+    assert stop["ticket"] == ticket["no"] and ticket["title"] == "停止: 定期照合が停止中" and ticket["project"] == FEEDBACK
     kinds = {o["id"]: o["name"] for o in world.desk().home()["options"]}
     assert (kinds[ticket["kind"]], ticket["priority"], ticket["reporter"], ticket["stateClass"]) == ("不具合", "HIGH", "svc_watch", "TODO")
     body = t["ticket"].get("body") or t.get("body")
-    assert "始まり\n2026-12-30 06:05" in body and f"出来事の ID: {stop['id']}" in body and "#logs/uptime （ミカゲ" in body and "影響\n撮像済み" in body
+    assert "開始\n2026-12-30 06:05" in body and f"出来事の ID: {stop['id']}" in body and "#logs/uptime （MIKAGE" in body and "影響\n撮像済み" in body
     # 開発者グループ was mailed of it: no 通知 of the ticket too.
     assert len(world.mails) == 1 and not world.notices()
     world.run()
@@ -134,14 +134,14 @@ def test_arcgis_stops_and_its_ticket_is_made_after_it_is_back(world):
     world.down.add("/arcgis/")
     world.run()
     [stop] = world.run()
-    assert not stop["ticket"] and "チケットは、チケットの表が使えるようになった回に書く" in world.log() and "失敗: 停止のチケット" not in world.log()
+    assert not stop["ticket"] and "チケットは、チケットの表が使用可能になった回に書き込み" in world.log() and "失敗: 停止のチケット" not in world.log()
     world.run()
     world.down.clear()
     [stop] = world.run()  # (the first answer: still 停止 for the states, and its table takes the ticket)
     assert stop["to"] is None and stop["ticket"] and not world.tickets()[0]["comments"]
     [stop] = world.run()
     [t] = world.tickets()
-    assert stop["to"] and len(t["comments"]) == 1 and "止まった対象\n- " in (t["ticket"].get("body") or t.get("body"))
+    assert stop["to"] and len(t["comments"]) == 1 and "停止した対象\n- " in (t["ticket"].get("body") or t.get("body"))
 
 
 def test_an_answer_lost_makes_no_second_ticket(world, monkeypatch):
@@ -153,7 +153,7 @@ def test_an_answer_lost_makes_no_second_ticket(world, monkeypatch):
         raise EsriError("応答なし")
     monkeypatch.setattr(TicketDesk, "_record", lost)
     [stop] = world.run(code=1)
-    assert not stop["ticket"] and "停止のチケットは書き込み不可（次の回に書く）: 応答なし" in world.log()
+    assert not stop["ticket"] and "停止のチケットは書き込み不可（次回に書き込み）: 応答なし" in world.log()
     [stop] = world.run()
     assert [t["ticket"]["no"] for t in world.tickets()] == [stop["ticket"]]
     # Another PC that lost the number too finds the same one.
@@ -169,14 +169,14 @@ def test_without_a_mail_the_ticket_makes_a_notice(world):
     world.desk().project_save({"id": FEEDBACK, "set": {"managers": ["dev"]}})
     leave_run(world.shared, last=EARLY - HOUR)
     [stop] = world.run()
-    assert world.notices() == [f"{stop['ticket']} 停止: 定期照合が動いていない"]
+    assert world.notices() == [f"{stop['ticket']} 停止: 定期照合が停止中"]
 
 
 def test_a_ticket_somebody_deleted_is_let_go(world):
     leave_run(world.shared, last=EARLY - HOUR)
     world.run()
     desk = world.desk()
-    desk._write("url", deletes=[r["oid"] for r in desk.tables.rows("url", desk.tables.equals("url", "title", "停止: 定期照合が動いていない"))])
+    desk._write("url", deletes=[r["oid"] for r in desk.tables.rows("url", desk.tables.equals("url", "title", "停止: 定期照合が停止中"))])
     leave_run(world.shared, last=world.at + 4 * MINUTE)
     [stop] = world.run()
     assert stop["ticketBack"] and not world.tickets()

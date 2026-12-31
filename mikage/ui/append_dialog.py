@@ -645,13 +645,13 @@ class AppendDialog(QDialog):
         if schema.geometry != ap.NO_GEOMETRY and target.crs.isValid():
             note += self.tr("・座標系 {c}（入力から変換）").format(c=target.crs.authid() or target.crs.description())
         if target.is_esri:
-            note += self.tr("。ArcGIS へ送信（作成者・更新者の列と監査ログはミカゲの書き込みと同じ）")
+            note += self.tr("。ArcGIS へ送信（作成者・更新者の列と監査ログは MIKAGE の書き込みと同じ）")
             role = append_io.own_table_of(target.url, self.context)
             if role:
                 if self.allows("append.own_tables"):
-                    note += self.tr("。注意: ミカゲ自身の「{r}」の表（画面の入力チェックなしで書き込み）").format(r=role)
+                    note += self.tr("。注意: MIKAGE 自身の「{r}」の表（画面の入力チェックなしで書き込み）").format(r=role)
                 else:
-                    self._blocked = tagged(code_text("E206", self.tr("（「{r}」はミカゲの画面で書き込む表。追加先に指定できるのは担当「管理者」のみ。観測記録は「観測記録の一括取り込み」を使用）").format(r=role)), "E206")
+                    self._blocked = tagged(code_text("E206", self.tr("（「{r}」は MIKAGE の画面で書き込む表。追加先に指定できるのは担当「管理者」のみ。観測記録は「観測記録の一括取り込み」を使用）").format(r=role)), "E206")
         else:
             layer = append_io.target_layer(target)
             if layer is not None and layer.isEditable():

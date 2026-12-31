@@ -107,7 +107,7 @@ class TestFile:
         assert ei.parse_value([]).problems == ["全体が { \"system\": …, \"records\": [ … ] } の形のオブジェクト以外"]
         assert "system（システムの名前）なし" in ei.parse_value({"records": [record()]}).problems
         assert ei.parse_value(data()).problems == ["records: 記録が 1 件未満"]
-        assert ei.parse_value(data(record(), extra=1)).problems == ["知らないキー「extra」"]
+        assert ei.parse_value(data(record(), extra=1)).problems == ["未対応のキー「extra」"]
         assert ei.parse_value(data(record(), defaults={"kind": "船舶"})).problems == ["defaults に書き込み不可のキー「kind」"]
         assert ei.parse_value(data(record(), system=" A")).problems == ["system: 空か前後に空白"]
         assert ei.parse_value(data(record(), format="other")).problems == ["format: mikage-observations 以外"]
@@ -124,8 +124,8 @@ class TestFile:
                                                 "観測日時（time）: 日時の形（2026-12-03T09:12:00+09:00 のように時差まで）以外",
                                                 "経度（lon）: 180 超過"}
         assert set(read.record_problems[2]) == {"向き（heading）: 数以外",
-                                                "画像（image）: 形が違う（{ \"id\": …, \"name\": …, \"satellite\": … } か null）"}
-        assert read.record_problems[3] == ["知らないキー「colour」"]
+                                                "画像（image）: 形式が不正（{ \"id\": …, \"name\": …, \"satellite\": … } か null）"}
+        assert read.record_problems[3] == ["未対応のキー「colour」"]
 
     def test_ids_are_made_of_the_system_and_its_ids(self):
         a = ei.record_id_of("A", "1")
@@ -186,7 +186,7 @@ class TestImport:
         store.remove([mine["A-2"]], T0 + 2000)
         result = run(fake, data(record("A-1", activity="航行"), record("A-2", activity="航行")), now=T0 + 5000)
         assert [o.action for o in result.outcomes] == [ei.CHANGED, ei.DELETED]
-        assert result.outcomes[0].reason == "田中 が MIKAGE で直した記録（上書きしない）"
+        assert result.outcomes[0].reason == "田中 が MIKAGE で編集した記録（上書きしない）"
         assert result.ok
         assert {o.ai.result_id: o.note for o in store.load()}["A-1"] == "直した"
 
@@ -202,7 +202,7 @@ class TestImport:
             found = real_find(query, *a, **kw)
             other = EsriObservationStore(store_config(settings()), EsriClient(fake))
             o = other.load()[0]
-            other.save([replace(o, note="ほかの人", updated_at=o.updated_at + 9000)])
+            other.save([replace(o, note="他の人", updated_at=o.updated_at + 9000)])
             return found
 
         monkeypatch.setattr(t.store, "find", find_then_change)
@@ -237,7 +237,7 @@ class TestImport:
         made = rows(layer)
         assert len({r["OBJECT_ID"] for r in made.values()}) == 1 and {r["OBJECT_NAME"] for r in made.values()} == {"DDH-183"}
         result = run(fake, data(record("C-1", objectId=made["A-1"]["OBJECT_ID"], kind="航空機")), now=T0 + 86_400_000)
-        assert result.outcomes[0].warnings == ["対象物「DDH-183」のほかの記録は「船舶」"]
+        assert result.outcomes[0].warnings == ["対象物「DDH-183」の他の記録は「船舶」"]
 
     def test_a_record_with_a_problem_is_left_and_the_rest_written(self):
         fake = FakeEsri()
@@ -309,7 +309,7 @@ class TestImport:
         obs_layer(fake, without=("SATELLITE", "QUANTITY", "SOURCE", "AI_LAYER", "AI_RESULT_ID", "CLASS_ID", "MEMBER_ID"))
         value = data(record("A-1", image={"id": "S", "satellite": "WV03"}, quantity=4))
         first = run(fake, value)
-        assert first.ok and first.notes == ["保存先に出どころの列（SOURCE・AI_LAYER・AI_RESULT_ID）なし。出どころ「外部判読」は入らない（管理者に連絡）"]
+        assert first.ok and first.notes == ["保存先に出どころの列（SOURCE・AI_LAYER・AI_RESULT_ID）なし。出どころ「外部判読」は保存不可（管理者に連絡）"]
         assert run(fake, value, now=T0 + 1000).counts()[ei.SAME] == 1
 
     def test_the_server_not_answering_is_told_to_send_again(self):
@@ -431,7 +431,7 @@ def test_a_file_another_program_holds_stays_for_the_next_run(tmp_path, served, m
     assert sorted(os.listdir(inbox)) == ["a.json", "a.result.json", "done"]
     assert set(rows(layer)) == {"A-1", "B-1"}
     log = open(next(p for p in (tmp_path / "state").iterdir() if p.name.startswith("import-")), encoding="utf-8").read()
-    assert "a.json は移せない" in log and "思わぬエラー" not in log
+    assert "a.json は移動不可" in log and "予期しないエラー" not in log
     # Let go of: moved at the next run.
     assert job.main(args) == 0
     assert sorted(os.listdir(inbox / "done")) == ["a.json", "a.result.json", "b.json", "b.result.json"]

@@ -105,7 +105,7 @@ class UnclassedPart:
         """The candidate of a thing (the module's text says which goes first)."""
         said = [o.kind for o in flow.observations if not self.odd_kind(o.kind)]
         if said:
-            thing.kind, thing.why = said[-1], "この対象物のほかの記録"
+            thing.kind, thing.why = said[-1], "この対象物の他の記録"
             return
         for text, why in ((thing.kinds[-1], "種別の書き方"), (thing.name, "名前と同じ分類")):
             meant = self.settled_kind(text)

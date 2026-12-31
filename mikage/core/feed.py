@@ -318,7 +318,7 @@ class FeedStore:
         def work(db: sqlite3.Connection) -> None:
             there = db.execute("SELECT 1 FROM saved WHERE name = ?", (name,)).fetchone()
             if there is None and db.execute("SELECT COUNT(*) FROM saved").fetchone()[0] >= MAX_SAVED:
-                raise FeedError(f"保存可能な条件は {MAX_SAVED} 件まで（使わないものを削除）")
+                raise FeedError(f"保存可能な条件は {MAX_SAVED} 件まで（不要な条件を削除）")
             db.execute("INSERT OR REPLACE INTO saved (name, body, updated) VALUES (?, ?, ?)", (name, body, now or time.time() * 1000))
 
         self._do(work)
@@ -331,7 +331,7 @@ class FeedStore:
             if db.execute("SELECT 1 FROM saved WHERE name = ?", (name,)).fetchone() is None:
                 raise FeedError(f"保存した条件「{name}」なし")
             if name != to and db.execute("SELECT 1 FROM saved WHERE name = ?", (to,)).fetchone() is not None:
-                raise FeedError(f"「{to}」はもうある（別の名前に）")
+                raise FeedError(f"「{to}」は登録済み（別の名前を入力）")
             db.execute("UPDATE saved SET name = ? WHERE name = ?", (to, name))
 
         self._do(work)
@@ -372,7 +372,7 @@ class FeedStore:
 def _name(value: Any) -> str:
     name = _text(value, 100)
     if not name:
-        raise FeedError("名前を入れる")
+        raise FeedError("名前を入力")
     return name
 
 
@@ -627,7 +627,7 @@ class Feed:
         """「向き」・「投影法を画像に合わせる」 as they are now (the page asks again as it comes in front: changed in the dock meanwhile)."""
         now = self._view()
         if now is None:
-            raise FeedError("QGIS が応答しない（少し待ってもう一度）")
+            raise FeedError("QGIS の応答なし（しばらく待って再度実行）")
         return now
 
     def set_view(self, body: Any) -> dict[str, Any]:
@@ -651,7 +651,7 @@ class Feed:
         """「保存…」 of an area drawn: kept in 保存した範囲 (as the image catalog's), and the areas offered again."""
         rings = _rings(_field(body, "rings"))
         if not rings:
-            raise FeedError("頂点が 3 つ以上の範囲だけ保存可能")
+            raise FeedError("頂点が 3 つ以上の範囲のみ保存可能")
         name = _text(_field(body, "name"), 100)
         if not name:
             raise FeedError("範囲の名前を入力")
@@ -666,7 +666,7 @@ class Feed:
             return entries[0]
         found = next((e for e in entries if e.label == label), None)
         if found is None:
-            raise FeedError(f"画像カタログ「{label}」が設定ファイルになし（カタログを選び直す）")
+            raise FeedError(f"画像カタログ「{label}」が設定ファイルになし（カタログを再選択）")
         return found
 
     def sensors(self, label: str) -> dict[str, Any]:
@@ -852,12 +852,12 @@ class Feed:
         if known is not None:
             return known
         if ref is None:
-            raise FeedError("この画像はもう一覧になし（最新を取得）")
+            raise FeedError("この画像は一覧になし（最新を取得）")
         self._read_refs(key, ref)
         with self._lock:
             known = self._known.get(key)
         if known is None:
-            raise FeedError("この画像はもう一覧になし（最新を取得）")
+            raise FeedError("この画像は一覧になし（最新を取得）")
         return known
 
     def _read_refs(self, key: str, ref: "ImageRef") -> None:
@@ -985,7 +985,7 @@ class Feed:
         with self._lock:
             found = {k: self._refs[k] for k in keys if k in self._refs}
         if not found:
-            raise FeedError("この画像はもう一覧になし（最新を取得）")
+            raise FeedError("この画像は一覧になし（最新を取得）")
         items = {k: Done(image_id=r.id.strip(), catalog=r.catalogs, sensor=r.sensor, image_time=r.acquired)
                  for k, r in found.items() if r.id.strip()}
         if not items:
@@ -1324,7 +1324,7 @@ class PlainEnv:
                     raise FeedError(problem)
                 notes += [note] if note else []
         if shape is None:
-            raise FeedError(gone(area) if kind != "layer" else "レイヤーは MIKAGE（QGIS）から開いたときだけ")
+            raise FeedError(gone(area) if kind != "layer" else "レイヤーは MIKAGE（QGIS）から開いたときのみ")
         return shape, notes
 
     def save_area(self, name: str, rings: list) -> dict[str, Any]:

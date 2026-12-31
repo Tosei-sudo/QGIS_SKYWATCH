@@ -88,7 +88,7 @@ def test_a_file_is_refused_as_a_whole_or_row_by_row():
     assert ri.parse_text("[]").problems == ['全体が { "infos": [ … ] } の形のオブジェクト以外']
     assert ri.parse_text('{"infos": []}').problems == ["infos: 参考情報が 1 件未満"]
     assert ri.parse_text('{"infos": [{"title": "a", "time": "2026-01-01"}], "version": 2, "extra": 1}').problems == [
-        "version: 1 以外の値", "知らないキー「extra」"]
+        "version: 1 以外の値", "未対応のキー「extra」"]
     assert ri.parse_text('{"infos": [{"title": "a", "time": "2026-01-01"}], "defaults": {"title": "x"}}').problems == [
         "defaults に書き込み不可のキー「title」"]
     data = file({"title": " ", "time": "2026/01/01"}, {"title": "a", "time": "2026-01-01", "lon": "139", "sumary": "x"},
@@ -96,7 +96,7 @@ def test_a_file_is_refused_as_a_whole_or_row_by_row():
     assert data.usable
     assert data.row_problems == {
         0: ["題名: 空", "出来事の日時: " + ri.TIME_WORDS],
-        1: ["経度と緯度は両方書く", "経度: 数以外", "知らないキー「sumary」"],
+        1: ["経度と緯度は両方を記入", "経度: 数以外", "未対応のキー「sumary」"],
         2: ["紐付け 1 番目の種類: event・thing・observation のどれか", "紐付け 1 番目の ID: 空", "紐付け 2 番目: type なし"],
         3: ["オブジェクト以外"],
     }
@@ -127,12 +127,12 @@ def test_new_rows_their_places_and_what_is_wrong(monkeypatch):
     assert bay.area_id == "NA-000001" and bay.has_place and in_rings(BAY, bay.lon, bay.lat) and asked == [[1]]
     assert bay.id.startswith("REF-")
     # An area found twice or nowhere: no area (a warning), the text kept in メモ (tsudo 2026-12-07 「地名なしでもOK」).
-    assert plan.rows[2].warnings == ["「大島」という地名が 2 つあるので地名なし"]
-    assert plan.rows[3].warnings == ["地名「NA-999」が見つからないので地名なし"]
+    assert plan.rows[2].warnings == ["「大島」という地名が 2 つあるため地名なし"]
+    assert plan.rows[3].warnings == ["地名「NA-999」が見つからないため地名なし"]
     assert [(r.info.area_id, r.info.note, r.info.has_place, r.area_how) for r in plan.rows[2:4]] == [
         ("", "地名（未紐付け）: 大島", False, ri.NO_AREA), ("", "地名（未紐付け）: NA-999", False, ri.NO_AREA)]
     assert plan.rows[4].problems == ["出来事の日時: 2026-02-30 は日時として読み込み不可"]
-    assert plan.rows[5].problems == ["経度と緯度の片方だけ（消すときは両方 null）"]
+    assert plan.rows[5].problems == ["経度と緯度の片方のみ（消去する場合は両方 null）"]
     assert plan.rows[6].problems == ["同じ情報ID「NAV-1」がファイルの前の行にもある"]
     assert plan.rows[7].warnings == ["確度「たぶん」は確度の段階（確定・推定・不明）になし", "分類「航空機」は分類体系になし"]
     assert plan.summary() == "新規 5・エラー 3（注意 3 件）"
@@ -192,10 +192,10 @@ def test_without_the_link_table_or_the_named_areas_and_with_shorter_attributes()
                 {"title": "長い要旨", "time": "2026-11-20", "summary": "123456"},
                 {"title": "あ" * 21, "time": "2026-11-20"})
     plan = ri.plan_import(client, s, data, ri.Known())
-    assert plan.notes == ["紐付けは使用不可の設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）",
-                          "地名のレイヤーがないので、area は確かめずに管理番号として保存する"]
+    assert plan.notes == ["紐付けは使用不可の設定のため、links は取り込み対象外（管理者に連絡: referenceInfo.links）",
+                          "地名のレイヤーがないため、area は確認せずに管理番号として保存"]
     assert plan.rows[0].action == ri.NEW and plan.rows[0].info.area_id == "NA-123" and plan.rows[0].links == []
-    assert plan.rows[0].warnings == ["紐付けは使用不可の設定なので links は飛ばす"]
+    assert plan.rows[0].warnings == ["紐付けは使用不可の設定のため links はスキップ"]
     # Longer than the layer's attribute: an error, never cut.
     assert plan.rows[1].problems == ["要旨が 5 文字を超える（6 文字）"] and plan.rows[2].problems == ["題名が 20 文字を超える（21 文字）"]
     result = ri.apply_import(client, s, data, ri.Known())
@@ -298,8 +298,8 @@ def test_area_lines_say_what_each_text_comes_to_with_similar_names():
     # Not settled: the rows go in without an area (tsudo 2026-12-07), the text in メモ once per row.
     assert [p.action for p in plan.rows] == [ri.NEW] * 4 and [p.area_how for p in plan.rows] == [ri.NO_AREA, ri.NO_AREA, "", ri.NO_AREA]
     assert [p.info.note for p in plan.rows] == ["地名（未紐付け）: 横須賀新港", "地名（未紐付け）: 大湊", "", "地名（未紐付け）: 横須賀新港"]
-    assert [p.warnings for p in plan.rows] == [["地名「横須賀新港」が見つからないので地名なし"], ["「大湊」という地名が 2 つあるので地名なし"], [],
-                                               ["地名「横須賀新港」が見つからないので地名なし"]]
+    assert [p.warnings for p in plan.rows] == [["地名「横須賀新港」が見つからないため地名なし"], ["「大湊」という地名が 2 つあるため地名なし"], [],
+                                               ["地名「横須賀新港」が見つからないため地名なし"]]
     assert ri.NameIndex([OrgArea(oid=1, name="東京湾"), OrgArea(oid=2, name="伊勢湾")]).similar("東京湾口") == [OrgArea(oid=1, name="東京湾")]
 
 
@@ -378,12 +378,12 @@ def test_an_area_that_cannot_be_made_stops_its_rows_only_and_an_update_takes_the
     assert plan.rows[0].action == ri.UPDATE and plan.rows[0].changes == ["地名", "地点"] and plan.areas[0].area.aliases == ()
     result = ri.apply_import(client, s, data, known(choices))
     assert (result.added, result.updated) == (1, 1)
-    assert result.failures == [(2, "地名「作れない」は作成不可: 形が必要（地図に描くか、選択した地物から）")]
+    assert result.failures == [(2, "地名「作れない」は作成不可: 形状が必要（地図に描くか、選択した地物から取得）")]
     assert load_infos(client, s, ids=["N-1"])[0].area_id == "NA-000005" and len(infos.rows) == 2
     # A text linked by hand to a 管理番号 or a name (the Python API) that is not there: the text as it was (no area, why told).
     plan = ri.plan_import(client, s, file({"title": "z", "time": "2026-11-23", "area": "どこにも"}),
                           known({ri.area_key("どこにも"): ri.AreaChoice(ri.LINK, OrgArea(id="NA-999"))}))
-    assert plan.rows[0].warnings == ["地名「どこにも」が見つからない（対応の「NA-999」: 地名「NA-999」が見つからない）ので地名なし"]
+    assert plan.rows[0].warnings == ["地名「どこにも」が見つからない（対応の「NA-999」: 地名「NA-999」が見つからない）ため地名なし"]
     assert plan.rows[0].action == ri.NEW and plan.rows[0].info.area_id == ""
 
 
@@ -420,4 +420,4 @@ def test_an_area_found_nowhere_goes_in_without_an_area_and_its_text_stays_in_the
     # A メモ that would grow past its length: left as it is, with a warning.
     full = ri.plan_import(client, s, file({"title": "長い", "time": "2026-11-22", "area": "沖合", "note": "x" * 1990}), known())
     assert full.rows[0].action == ri.NEW and full.rows[0].info.note == "x" * 1990
-    assert full.rows[0].warnings == ["地名「沖合」が見つからないので地名なし", "メモが 2000 文字を超えるので、地名「沖合」はメモに残さない"]
+    assert full.rows[0].warnings == ["地名「沖合」が見つからないため地名なし", "メモが 2000 文字を超えるため、地名「沖合」はメモに残さない"]

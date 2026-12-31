@@ -167,7 +167,7 @@ def places(geometry: Any, context: Any = None) -> list[str]:
 
 _DOC = {
     "mikage_record_count": ("mikage_record_count(画像 ID[, 種別])",
-                              "観測記録ドックで選んだ保存先の、その画像の記録の件数（在のみ・削除を除く）。種別を渡すとその分類と下位だけ。"
+                              "観測記録ドックで選択した保存先の、その画像の記録の件数（在のみ・削除を除く）。種別を渡すとその分類と下位のみ。"
                               "<br>例: <code>mikage_record_count(\"IMG_ID\", '船舶')</code>"),
     "mikage_object_names": ("mikage_object_names(画像 ID[, 種別])", "その画像に記録した対象物の名前の配列。<br>例: "
                               "<code>array_to_string(mikage_object_names(\"IMG_ID\"), '、')</code>"),
@@ -177,11 +177,11 @@ _DOC = {
     "mikage_kind_level": ("mikage_kind_level(種別, 階層)", "種別（船舶 > 支援船 > 〇〇級）の 1 つの階層。1 が大分類、-1 が最も下。"
                             "<br>例: <code>mikage_kind_level(\"KIND\", 1)</code>"),
     "mikage_place": ("mikage_place(図形)", "図形（の内側の点）を含む地名のポリゴンのうち最も小さいものの名前（設定ファイルの namedAreas）。"
-                       "地名は使った場所（1 度四方）ごとに読んで PC に控える。初めての場所は NULL で、裏で読み終わると地図を描き直す"
-                       "（フィールド計算機はもう一度実行）。<br>例: <code>mikage_place($geometry)</code>"),
+                       "地名は使用した場所（1 度四方）ごとに読み込み、PC に控えを保存する。初めての場所は NULL を返し、読み込みが完了すると地図を再描画する（フィールド計算機は再度実行）"
+                       "。<br>例: <code>mikage_place($geometry)</code>"),
     "mikage_places": ("mikage_places(図形)", "図形を含む地名の配列（小さい順）。"),
     "mikage_classification": ("mikage_classification()", "画面の帯と同じ機密区分の名前（設定ファイルの classification。区分がなければ空）。"
-                                "印刷レイアウトのラベルに置くと、印刷した地図にも区分が入る。<br>例: <code>[% mikage_classification() %]</code>"),
+                                "印刷レイアウトのラベルに指定すると、印刷した地図にも区分が表示される。<br>例: <code>[% mikage_classification() %]</code>"),
     "mikage_classification_note": ("mikage_classification_note()", "画面の帯と同じ機密区分の取扱いの一文（複製・転送は許可制 など）。"),
 }
 

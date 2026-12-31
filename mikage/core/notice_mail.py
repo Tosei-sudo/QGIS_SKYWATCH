@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 KEYS = ("server", "port", "startTls", "from", "address", "groupAddress", "titleLevel", "kinds")
 #: What is mailed (NOTICE_KIND, and its name): `kinds` chooses among them.
 KINDS = {
-    "TICKET_CREATE": "新しいチケット", "TICKET_RULE": "自動化の「知らせる」", "TICKET_ASSIGN": "担当に指定", "TICKET_MENTION": "コメントでの指名",
+    "TICKET_CREATE": "新しいチケット", "TICKET_RULE": "自動化の「通知」", "TICKET_ASSIGN": "担当に指定", "TICKET_MENTION": "コメントでの指名",
     "TICKET_COMMENT": "返信", "TICKET_DONE": "完了", "TICKET_APPROVAL": "チケットの承認", "TICKET_DUE": "期限（1 日以内）", "REQUEST_APPROVAL": "撮像依頼の承認",
 }
 #: In `address`, the place of the user name.
@@ -92,7 +92,7 @@ def mail_settings_of(value: Any, problems: list[str], at: str = "notices.mail") 
         problems.append(f"{at}.startTls は true か false で指定")
     kinds = value.get("kinds")
     if kinds is not None and not (isinstance(kinds, list) and kinds and all(isinstance(k, str) and k in KINDS for k in kinds)):
-        problems.append(f"{at}.kinds は {'・'.join(KINDS)} から選んだ配列で指定（省略はすべて）")
+        problems.append(f"{at}.kinds は {'・'.join(KINDS)} から選択した配列で指定（省略はすべて）")
     if len([p for p in problems[before:] if "使用不可のキー" not in p]):
         return None
     return MailSettings(texts["server"], texts["from"], port, tls, texts["address"], texts["groupAddress"], texts["titleLevel"],
@@ -188,7 +188,7 @@ class Postman:
             except smtplib.SMTPRecipientsRefused as error:
                 no = error.recipients
             except (OSError, UnicodeError, smtplib.SMTPException) as error:
-                raise MailError(f"メールサーバーが送信を受け付けない: {_why(error)}") from error
+                raise MailError(f"メールサーバーが送信を拒否: {_why(error)}") from error
             refused.update({a: (int(code), _text(why)) for a, (code, why) in no.items()})
         return refused
 

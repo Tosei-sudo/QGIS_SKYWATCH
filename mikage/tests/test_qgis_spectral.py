@@ -77,7 +77,7 @@ def test_points_and_boxes_give_the_bands_values(plugin):
     crs = iface.canvas.mapSettings().destinationCrs()
     iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
     for made in (dock.add_point(QgsPointXY(3e7, 0)), dock.add_box(QgsRectangle(0, 0, 3e7, 1e6))):
-        assert made is None and "UTM zone 54N）では位置の読み込み不可の場所" in dock.note.text()
+        assert made is None and "UTM zone 54N）では位置を取得できない場所" in dock.note.text()
     iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
     layer.setCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
     assert dock.add_point(QgsPointXY(-129, 0)) is None and dock.note.text() == "その地点に画像なし"

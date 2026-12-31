@@ -341,7 +341,7 @@ class ObservationApi:
                                 object_ids=(str(object),) if object is not None else (), names=(str(object),) if object is not None else (),
                                 kinds=(kind_of(path),) if path else (), start=t0, end=t1, living=not deleted)
             if query.everything():
-                raise ValueError(f"{b.label} の記録は全件は読まない（image・object・kind・start・end のどれかを指定）")
+                raise ValueError(f"{b.label} の記録の全件取得は不可（image・object・kind・start・end のいずれかを指定）")
             rows = self._fetch(b, query)
         else:
             rows = b.records
@@ -541,7 +541,7 @@ class ObservationApi:
         """Removes the local store's records and areas (不可範囲・誤検出) for good (only the deleted ones when asked)."""
         b = self._b()
         if not b.can_clear():
-            raise RuntimeError(f"{b.label} の記録は消去不可（この PC の記録だけ）")
+            raise RuntimeError(f"{b.label} の記録は消去不可（この PC の記録のみ可能）")
         records, areas = self._said(b, self._run("観測記録の消去", lambda bk: bk.clear(bool(deleted_only))), "消去")
         return {"observations": records, "areas": areas}
 
@@ -601,7 +601,7 @@ class ObservationApi:
         else:
             uses = list(uses)
             if len(uses) != len(columns):
-                raise ValueError(f"uses は列の数（{len(columns)}）だけ")
+                raise ValueError(f"uses は列の数（{len(columns)}）と同数")
             chosen = [ti.parse_use(u, b.known_fields()) for u in uses]
         problem = ti.check_uses(chosen)
         if problem:

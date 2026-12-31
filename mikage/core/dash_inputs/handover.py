@@ -48,9 +48,9 @@ def last(ask: Ask, _body: Any) -> dict[str, Any]:
 def _period(body: Any) -> tuple[int, int]:
     start, end = whole(field_of(body, "start")), whole(field_of(body, "end"))
     if start is None or end is None:
-        raise InputError("期間なし（始まりと終わり）")
+        raise InputError("期間なし（開始と終了）")
     if end <= start:
-        raise InputError("期間の終わりが始まりより前")
+        raise InputError("期間の終了が開始より前")
     return start, end
 
 
@@ -83,7 +83,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     start, end = _period(body)
     shown = typed(field_of(body, "text"), "引き継ぎメモ", MOST)
     if not shown:
-        raise InputError("メモなし（「作成」で作る）")
+        raise InputError("メモなし（「作成」で作成）")
     memo_text = shown.replace("\r\n", "\n").replace("\n", s.newline)
     # Pressed again after an answer lost on the way: the memo of that press (its moment, in whole seconds as the table keeps it), its file written once and its row added once.
     went = ask.made(lambda: {"now": ask.now // 1000 * 1000, "file": ("", False)})
@@ -111,7 +111,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
         last = last_memo(ask.client(), s.table, None, data.now) if ask.again else None
         if last is None or (last.written_at, last.written_by) != (data.now, user):
             cut = keep_memo(ask.client(), s.table, memo_text, data)
-        said.insert(0, "引き継ぎメモの表に保存" + (f"（長すぎるため切り詰め: {'・'.join(cut)}。全文はコピー・ファイルに）" if cut else ""))
+        said.insert(0, "引き継ぎメモの表に保存" + (f"（上限を超えたため切り詰め: {'・'.join(cut)}。全文はコピーかファイルで）" if cut else ""))
     elif not path:
         raise InputError("引き継ぎメモの保存先が未設定（管理者に連絡: handover.table）［E703］")
     return {"ok": True, "message": "・".join(said), "cut": cut, "file": path, "wrote": wrote(s.table)}

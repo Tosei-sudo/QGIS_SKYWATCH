@@ -161,8 +161,8 @@ def test_moving_what_a_team_has_left():
     assert plan_move(u, "第2班", "第3班", "24", teams=["第3班"]) == {"第2班": 126, "第3班": 24}
     assert plan_move(u, "第1班", "", 5) == {"第1班": 145}
     assert plan_move(u, "", "第1班", 50) == {"第1班": 200}
-    for args, why in [(("第2班", "第1班", 25), "移せるのは「第2班」の残り 24 枚まで"), (("", "第1班", 51), "移せるのは「未配分」の残り 50 枚まで"),
-                      (("第2班", "第2班", 1), "移す先は別のチーム"), (("第2班", "第1班", 0), "1 以上の整数"),
+    for args, why in [(("第2班", "第1班", 25), "移動できるのは「第2班」の残り 24 枚まで"), (("", "第1班", 51), "移動できるのは「未配分」の残り 50 枚まで"),
+                      (("第2班", "第2班", 1), "移動先は別のチームを指定"), (("第2班", "第1班", 0), "1 以上の整数"),
                       (("第2班", "第1班", 1.5), "1 以上の整数"), (("第3班", "第1班", 1), "「第3班」に配分なし（未配分から使用）"),
                       (("第2班", "第9班", 1), "チーム「第9班」なし")]:
         with pytest.raises(ShareError, match=why):
@@ -209,7 +209,7 @@ def test_the_store_reads_the_share_tables():
             {f["sensor"]: "opt-1", f["yearStart"]: "2026/01/01", f["team"]: "第1班 ", f["share"]: 9, "OBJECTID": 7},
             {f["sensor"]: "OPT 1", f["yearStart"]: "", f["team"]: "第2班", f["share"]: 1}]
     assert [(s.team, s.share) for s in shares_of(rows, f, problems)] == [("第1班", 5)]
-    assert problems == ["チームの配分「opt-1（全モード）第1班」の行が 2 つ以上（先の行を使う）"]
+    assert problems == ["チームの配分「opt-1（全モード）第1班」の行が 2 つ以上（先の行を使用）"]
 
 
 def test_shares_and_the_log_written_and_read_again():
@@ -225,6 +225,8 @@ def test_shares_and_the_log_written_and_read_again():
     add_log(client, store, None, [ShareLog(SET, "OPT 1", "", YEAR, shares=shares_text({"第1班": 150, "第3班": 0}), actor="suzuki", at=1000.0),
                                   ShareLog(MOVE, "OPT 1", "", YEAR, "第1班", "第3班", 20, reason="臨時の増加", actor="suzuki", at=2000.0)])
     log = load_log(client, store, None, YEAR)
+    # The stored words (docs/admin/esri-tables.md): the rows already in the table have them, whatever the screens say.
+    assert {e.action for e in log} == {"設定", "移す"}
     assert [e.text() for e in log] == ["第1班 → 第3班 20 枚（OPT 1）理由: 臨時の増加", "年の配分を設定（OPT 1 第1班 150・第3班 0）"]
     assert load_log(client, store, None, date(2027, 1, 1)) == []
     with pytest.raises(ShareError, match="quotaShares"):
@@ -253,4 +255,4 @@ def test_reading_the_quota_data_with_the_teams():
     broken = request_store_of({"label": "依頼", "url": LEDGER, "history": HISTORY, "shots": SHOTS, "quotas": QUOTAS,
                                "quotaShares": SHARES.replace("/63", "/99")}, [], 0)
     data = read_quota_data(client, broken, None, [date(2026, 11, 10)])
-    assert data.shares == [] and data.problems[0].startswith("チームの配分の取得に失敗（チームごとの上限は使わない）")
+    assert data.shares == [] and data.problems[0].startswith("チームの配分の取得に失敗（チームごとの上限は使用しない）")

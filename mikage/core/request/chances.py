@@ -205,7 +205,7 @@ def form_text(req: ImagingRequest, passes: Optional[Passes], sats: Sequence[Sate
     from .route import why_not
 
     if span is None:
-        return "撮像機会: 期間が終わっている", False
+        return "撮像機会: 期間は終了済み", False
     if passes is None:
         return "", False
     first, last, whole = span

@@ -77,7 +77,7 @@ def etl_settings_of(value: Any, problems: list) -> Optional[EtlSettings]:
             continue
         for name, path in given.items():
             if not isinstance(path, str) or not path.strip():
-                problems.append(f"spatialEtl の {key} の「{name}」にパスがない")
+                problems.append(f"spatialEtl の {key} の「{name}」にパスなし")
                 continue
             if name in seen:
                 problems.append(f"spatialEtl の名前「{name}」が connections と folders の両方にある")
@@ -89,7 +89,7 @@ def etl_settings_of(value: Any, problems: list) -> Optional[EtlSettings]:
             places[key][name] = path.strip()
     limit = value.get("tryLimit", TRY_LIMIT)
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MOST_TRY_LIMIT:
-        problems.append(f"spatialEtl の tryLimit は 1〜{MOST_TRY_LIMIT} の整数（試し実行で読む行の数）")
+        problems.append(f"spatialEtl の tryLimit は 1〜{MOST_TRY_LIMIT} の整数（試し実行で読み込む行の数）")
         limit = TRY_LIMIT
     minutes = value.get("timeoutMinutes", TIMEOUT_MINUTES)
     if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= 24 * 60:
@@ -118,8 +118,8 @@ def portal_of(settings: EtlSettings, rules: list) -> tuple[str, str]:
     if len(portals) == 1:
         return portals[0], ""
     if portals:
-        return "", "公開先のポータルが決まらない（signIn にポータルが複数。設定ファイルの spatialEtl.portal に書く）"
-    return "", "公開先のポータルがない（設定ファイルの spatialEtl.portal に書く）"
+        return "", "公開先のポータルの特定不可（signIn にポータルが複数。設定ファイルの spatialEtl.portal で指定）"
+    return "", "公開先のポータルなし（設定ファイルの spatialEtl.portal で指定）"
 
 
 def portal_access(portal: str, referer: str, renew: bool) -> dict:
@@ -139,7 +139,7 @@ def portal_access(portal: str, referer: str, renew: bool) -> dict:
     if rule is None or rule.method == "none":
         return out
     if rule.method == "saml":
-        return {**out, "why": "SAML のポータルのトークンは MIKAGE から渡せない（ページでサインインする）"}
+        return {**out, "why": "SAML のポータルのトークンは MIKAGE から受け渡し不可（ページでサインインが必要）"}
     tokens = sign_in.tokens()
     if tokens is None:
         return {**out, "why": NO_WINDOWS}
@@ -190,7 +190,7 @@ def process_engine(python: str, timeout_minutes: int = TIMEOUT_MINUTES) -> Engin
 
     def run(command: str, request: dict, folder: str, progress: Callable[[dict], None], cancelled: Callable[[], bool]) -> dict:
         if not os.path.isfile(python):
-            raise etl.EtlError(f"ArcGIS Pro の Python がない: {python}（設定ファイルの spatialEtl.python）")
+            raise etl.EtlError(f"ArcGIS Pro の Python なし: {python}（設定ファイルの spatialEtl.python）")
         engine = os.path.join(folder, "spatial_etl.py")
         shutil.copyfile(etl.__file__, engine)
         req, ans = os.path.join(folder, "request.json"), os.path.join(folder, "answer.json")
@@ -224,10 +224,10 @@ def process_engine(python: str, timeout_minutes: int = TIMEOUT_MINUTES) -> Engin
         if cancelled():
             raise Cancelled()
         if time.monotonic() > until:
-            raise etl.EtlError(f"{timeout_minutes} 分で終わらないので止めた（spatialEtl.timeoutMinutes）")
+            raise etl.EtlError(f"{timeout_minutes} 分以内に未完了のため中止（spatialEtl.timeoutMinutes）")
         if not os.path.isfile(ans):
             tail = (errors[0] if errors else b"").decode("utf-8", "replace").strip().splitlines()[-8:]
-            raise etl.EtlError("ArcGIS Pro の Python が答えずに終わった（終了コード " + str(proc.returncode) + "）"
+            raise etl.EtlError("ArcGIS Pro の Python が応答せずに終了（終了コード " + str(proc.returncode) + "）"
                                + ("\n" + "\n".join(tail) if tail else ""))
         with open(ans, encoding="utf-8") as f:
             return json.load(f)
@@ -299,7 +299,7 @@ class EtlJobs:
         if method == "GET" and what == "sd":
             job = self.jobs.get((query.get("id") or [""])[0])
             if not job or job.what != "stage" or job.state != "done" or not os.path.isfile(job.sd):
-                return 404, {"error": {"code": 404, "message": "サービス定義（.sd）がない"}}
+                return 404, {"error": {"code": 404, "message": "サービス定義（.sd）なし"}}
             with open(job.sd, "rb") as f:
                 return 200, SdFile(f.read(), os.path.basename(job.sd))
         if method != "POST" or not isinstance(body, dict):
@@ -307,7 +307,7 @@ class EtlJobs:
         if what == "portal":
             s = self.settings()
             if s is None:
-                return 409, {"error": {"code": 409, "message": "設定ファイルに spatialEtl（ArcGIS Pro の Python・接続・フォルダ）がない"}}
+                return 409, {"error": {"code": 409, "message": "設定ファイルに spatialEtl（ArcGIS Pro の Python・接続・フォルダ）なし"}}
             portal, why = portal_of(s, self.rules())
             if not portal:
                 return 200, {"portal": "", "user": "", "token": "", "expires": 0, "why": why}
@@ -328,9 +328,9 @@ class EtlJobs:
     def _places(self) -> dict:
         s = self.settings()
         if s is None:
-            return {"ready": False, "why": "設定ファイルに spatialEtl（ArcGIS Pro の Python・接続・フォルダ）がない", "places": [],
+            return {"ready": False, "why": "設定ファイルに spatialEtl（ArcGIS Pro の Python・接続・フォルダ）なし", "places": [],
                     "tryLimit": TRY_LIMIT, "portal": "", "portalWhy": ""}
-        why = "" if self._python_ok(s) else f"ArcGIS Pro の Python がない: {s.python}"
+        why = "" if self._python_ok(s) else f"ArcGIS Pro の Python なし: {s.python}"
         portal, portal_why = portal_of(s, self.rules())
         return {"ready": not why, "why": why, "tryLimit": s.try_limit, "portal": portal, "portalWhy": portal_why,
                 "places": [{"name": n, "kind": p["kind"]} for n, p in s.places().items()]}
@@ -341,20 +341,20 @@ class EtlJobs:
     def _start(self, what: str, body: dict) -> tuple[int, Any]:
         s = self.settings()
         if s is None:
-            return 409, {"error": {"code": 409, "message": "設定ファイルに spatialEtl（ArcGIS Pro の Python・接続・フォルダ）がない"}}
+            return 409, {"error": {"code": 409, "message": "設定ファイルに spatialEtl（ArcGIS Pro の Python・接続・フォルダ）なし"}}
         places = s.places()
         if what in ("try", "stage"):
             problems = [p for p in etl.check(body.get("pipeline"), places) if p["level"] == "error" or what == "stage"]
             if problems:
-                return 400, {"error": {"code": 400, "message": "組み立てに直すところがある"}, "problems": problems}
+                return 400, {"error": {"code": 400, "message": "組み立てに修正が必要な箇所あり"}, "problems": problems}
         key = pipeline_key(body.get("pipeline")) if what in ("try", "stage") else ""
         if what == "stage" and key not in self.tried:
-            return 409, {"error": {"code": 409, "message": "この組み立ては試し実行が通っていない（直したら試し実行し直す）"}}
+            return 409, {"error": {"code": 409, "message": "この組み立ては試し実行に未合格（修正後に再度試し実行）"}}
         local = what == "describe" and self._local_listing(body, places)
         with self._lock:
             running = [j for j in self.jobs.values() if j.state == "running" and j.what != "local"]
             if running and not local:
-                return 409, {"error": {"code": 409, "message": f"実行中（{_WORDS.get(running[0].what, running[0].what)}）。終わるか取り消してから"}}
+                return 409, {"error": {"code": 409, "message": f"実行中（{_WORDS.get(running[0].what, running[0].what)}）。終了か取り消しの後に実行"}}
             self._n += 1
             job_id = f"{int(time.time())}-{self._n}"
             if not self._root or not os.path.isdir(self._root):
@@ -436,7 +436,7 @@ class EtlJobs:
             self._root = None
 
 
-_WORDS = {"try": "試し実行", "stage": "サービス定義（.sd）を作る", "describe": "一覧を読む"}
+_WORDS = {"try": "試し実行", "stage": "サービス定義（.sd）を作成", "describe": "一覧の読み込み"}
 
 
 @dataclass(frozen=True)

@@ -56,7 +56,7 @@ def test_the_system_config():
     [s] = export_systems_of([{"system": "S", "columns": columns, "useTime": {"setupSeconds": -1, "perPass": 0, "perDay": "x"}}], problems)
     assert s.use_time == UseTime() and len(problems) == 3
     assert "useTime.setupSeconds は 0 以上の数（秒）で指定" in problems[0]
-    assert "useTime.perPass は 0 より大きい数（秒）で指定（上限なしは書かない）" in problems[1] and "useTime.perDay" in problems[2]
+    assert "useTime.perPass は 0 より大きい数（秒）で指定（上限なしは省略）" in problems[1] and "useTime.perDay" in problems[2]
     problems = []
     export_systems_of([{"system": "S", "columns": columns, "useTime": 300}], problems)
     assert problems and '{"setupSeconds": 秒, "perPass": 秒, "perDay": 秒}' in problems[0]
@@ -86,13 +86,13 @@ def test_held_past_the_seconds_a_pass():
     c, book, _ = _fit(UseTime(30, 100))
     assert c["R1"].result == TAKEN and (c["R4"].result, c["R4"].reason) == ("見送り", USE_PASS)
     [(text, low)] = book.texts()
-    assert text == f"ISS: 1 パス 100 秒まで（いちばん長いパス {c['R1'].pass_id} 31 秒）" and not low
+    assert text == f"ISS: 1 パス 100 秒まで（最も長いパス {c['R1'].pass_id} 31 秒）" and not low
     assert c["R1"].use_text.startswith("使用 21:59:29〜22:00:00（31 秒・パス ") and c["R1"].use_text in pass_text(c["R1"])
     # Room for both: the pass's total on each.
     c, book, _ = _fit(UseTime(30, 200))
     assert c["R1"].result == c["R4"].result == TAKEN
     assert c["R4"].use_text.endswith(f"パス {c['R4'].pass_id} で計 151 秒）")
-    assert book.texts() == [(f"ISS: 1 パス 200 秒まで（いちばん長いパス {c['R1'].pass_id} 151 秒）", False)]
+    assert book.texts() == [(f"ISS: 1 パス 200 秒まで（最も長いパス {c['R1'].pass_id} 151 秒）", False)]
     # Close to the limit: told as running low.
     assert _fit(UseTime(30, 160))[1].texts()[0][1]
 
@@ -102,7 +102,7 @@ def test_one_inside_a_pass_s_use_adds_nothing():
     inside = point(2, along(2.5), 600)
     c, book, _ = _fit(UseTime(30, 160), reqs=(NEAR, LATER, inside))
     assert all(x.result == TAKEN for x in c.values()) and c["R2"].member
-    assert book.texts() == [(f"ISS: 1 パス 160 秒まで（いちばん長いパス {c['R1'].pass_id} 151 秒）", True)]
+    assert book.texts() == [(f"ISS: 1 パス 160 秒まで（最も長いパス {c['R1'].pass_id} 151 秒）", True)]
 
 
 def test_taken_by_hand_past_the_limit_with_a_warning():
@@ -112,7 +112,7 @@ def test_taken_by_hand_past_the_limit_with_a_warning():
     assert c["R4"].result == TAKEN
     [w] = [w for w in c["R4"].warnings if w.startswith(USE_OVER)]
     assert w == "使用時間の上限を超える（ISS 1 パス 100 秒まで・このパスで 151 秒・手動で採用）"
-    assert book.texts()[0] == (f"ISS: 1 パス 100 秒まで（いちばん長いパス {c['R1'].pass_id} 151 秒）", True)
+    assert book.texts()[0] == (f"ISS: 1 パス 100 秒まで（最も長いパス {c['R1'].pass_id} 151 秒）", True)
     # The hand taken off: held again, the warning gone.
     c["R4"].manual = None
     c, _, _ = _fit(UseTime(30, 100), cands=out)
@@ -127,7 +127,7 @@ def test_held_past_the_seconds_a_day():
     assert c["R4"].result == TAKEN and book.texts() == [("ISS: 1 日 150 秒のうち 121 秒（残り 29 秒）", False)]
     # Both limits: each said.
     c, book, _ = _fit(UseTime(0, 200, 125))
-    assert book.texts() == [(f"ISS: 1 パス 200 秒まで（いちばん長いパス {c['R1'].pass_id} 121 秒）・1 日 125 秒のうち 121 秒（残り 4 秒）",
+    assert book.texts() == [(f"ISS: 1 パス 200 秒まで（最も長いパス {c['R1'].pass_id} 121 秒）・1 日 125 秒のうち 121 秒（残り 4 秒）",
                              True)]
 
 

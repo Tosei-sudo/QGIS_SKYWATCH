@@ -182,7 +182,7 @@ def _trim() -> None:
 def cache_minutes_of(minutes: Any, problems: list[str]) -> float:
     if is_number(minutes) and 0 <= minutes <= 24 * 60:
         return minutes
-    problems.append("analysisCacheMinutes はデータ分析の読み込みを覚えておく分数（0〜1440、0 で覚えない）で指定")
+    problems.append("analysisCacheMinutes はデータ分析の読み込み結果を保持する分数（0〜1440、0 で保持しない）で指定")
     return DEFAULT_MINUTES
 
 

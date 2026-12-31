@@ -160,7 +160,7 @@ def test_without_the_table_the_version_is_told_all_the_same(four):
     told = ask(dash.Dashboards(Broken(fake, "suzuki")), item, A)
     assert told["revision"] == 1 and told["editors"] == [] and "必要な項目なし" in told["note"]
     for body in ({"dashboard": item["id"], "window": "x"}, {"window": A}, None):
-        assert "送り方の誤り" in why(plain.handle("POST", "/editing", {}, body))
+        assert "送信形式が不正" in why(plain.handle("POST", "/editing", {}, body))
 
 
 def test_the_page_tells_a_conflict_from_other_errors():

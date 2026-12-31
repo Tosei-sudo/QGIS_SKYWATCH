@@ -83,11 +83,11 @@ MAP_VERSION = 1
 
 #: The schema types.
 NO_TEST, TEST, TEST_AND_SKIP = "NO_TEST", "TEST", "TEST_AND_SKIP"
-SCHEMA_NAMES = {NO_TEST: "フィールドマップで合わせる", TEST: "すべての列が一致しなければ中止", TEST_AND_SKIP: "列が一致しない入力は飛ばす"}
+SCHEMA_NAMES = {NO_TEST: "フィールドマップで合わせる", TEST: "すべての列が一致しなければ中止", TEST_AND_SKIP: "列が一致しない入力はスキップ"}
 
 #: What a feature becomes.
 ADD, UPDATE, SKIP = "add", "update", "skip"
-ACTION_NAMES = {ADD: "追加", UPDATE: "更新", SKIP: "飛ばす"}
+ACTION_NAMES = {ADD: "追加", UPDATE: "更新", SKIP: "スキップ"}
 
 
 @dataclass(frozen=True)
@@ -206,7 +206,7 @@ class InputRule:
             names = [str(v) for v in value if isinstance(v, str) and v.strip()]
             return InputRule(FIELDS, names) if names else InputRule(EMPTY)
         if not isinstance(value, dict):
-            problems.append(f"{where}: 指定の形が違う")
+            problems.append(f"{where}: 指定の形式が不正")
             return None
         source = value.get("from", FIELDS if "fields" in value else EXPRESSION if "expression" in value else VALUE if "value" in value else EMPTY)
         if source not in SOURCE_NAMES:
@@ -380,7 +380,7 @@ def fit_map(kept: FieldMap, schema: TargetSchema, inputs: Sequence[tuple], other
         if schema.field(target.target) is None:
             problems.append(f"追加先に列「{target.target}」なし（無視）")
         elif not schema.field(target.target).editable:
-            problems.append(f"追加先の列「{target.target}」は自動で入る（無視）")
+            problems.append(f"追加先の列「{target.target}」は自動で入力（指定は無視）")
     for target in schema.mappable:
         given = kept.entry(target.name)
         base = auto.entry(target.name)
@@ -400,7 +400,7 @@ def fit_map(kept: FieldMap, schema: TargetSchema, inputs: Sequence[tuple], other
                     for f in rule.fields:
                         real = names[name].get(f.lower())
                         if real is None:
-                            problems.append(f"入力「{name}」に列「{f}」なし（{target.name} から外した）")
+                            problems.append(f"入力「{name}」に列「{f}」なし（{target.name} から除外）")
                         else:
                             present.append(real)
                     rule.fields = present
@@ -425,7 +425,7 @@ def schema_problems(schema: TargetSchema, fields: Sequence[SourceField]) -> list
         if f is None:
             out.append(f"列「{t.name}」なし")
         elif not _same_kind(f.type, t.type):
-            out.append(f"列「{t.name}」の型が違う（{TYPE_NAMES.get(f.type, f.type)} → {TYPE_NAMES.get(t.type, t.type)}）")
+            out.append(f"列「{t.name}」の型が不一致（{TYPE_NAMES.get(f.type, f.type)} → {TYPE_NAMES.get(t.type, t.type)}）")
     for f in fields:
         t = targets.get(f.name.lower())
         if t is None:
@@ -517,10 +517,10 @@ def convert(value: Any, f: TargetField, truncate: bool = False) -> Converted:
         return Converted(text)
     if kind in (INTEGER, DOUBLE):
         if isinstance(value, (datetime, date)):
-            return Converted(None, f"「{f.name}」に日付は入らない（{text_of(value)}）")
+            return Converted(None, f"「{f.name}」に日付は入力不可（{text_of(value)}）")
         n = _number(value)
         if n is None or not math.isfinite(n):
-            return Converted(None, f"「{f.name}」に数値でない値は入らない（{text_of(value)}）")
+            return Converted(None, f"「{f.name}」に数値以外の値は入力不可（{text_of(value)}）")
         if kind == DOUBLE:
             return Converted(float(n))
         whole = int(round(n))
@@ -537,7 +537,7 @@ def convert(value: Any, f: TargetField, truncate: bool = False) -> Converted:
             # ms since the epoch (as Esri and the plugin keep moments).
             ms = float(value)
         if ms is None:
-            return Converted(None, f"「{f.name}」に日付として読み込み不可の値は入らない（{text_of(value)}）")
+            return Converted(None, f"「{f.name}」に日付以外の値は入力不可（{text_of(value)}）")
         if kind == DATE:
             if isinstance(value, date) and not isinstance(value, datetime):
                 return Converted(value)
@@ -553,7 +553,7 @@ def convert(value: Any, f: TargetField, truncate: bool = False) -> Converted:
             return Converted(True)
         if t in _FALSE:
             return Converted(False)
-        return Converted(None, f"「{f.name}」に真偽でない値は入らない（{text_of(value)}）")
+        return Converted(None, f"「{f.name}」に真偽以外の値は入力不可（{text_of(value)}）")
     return Converted(value if isinstance(value, (str, int, float)) else text_of(value))
 
 
@@ -712,9 +712,9 @@ class Plan:
         parts = [f"追加 {self.count(ADD):,} 件"]
         if self.count(UPDATE):
             parts.append(f"更新 {self.count(UPDATE):,} 件")
-        parts.append(f"飛ばす {self.count(SKIP):,} 件")
+        parts.append(f"スキップ {self.count(SKIP):,} 件")
         if self.skipped_inputs:
-            parts.append(f"飛ばした入力 {len(self.skipped_inputs)} 個")
+            parts.append(f"スキップした入力 {len(self.skipped_inputs)} 個")
         return "・".join(parts)
 
     def reason_counts(self) -> dict:
@@ -835,7 +835,7 @@ def plan(rows: Iterable[SourceRow], field_map: FieldMap, schema: TargetSchema, o
             key = tuple(key_text(values.get(k.name)) for k in keys)
             if all(k is not None for k in key):
                 if key in taken:
-                    p.reasons.append("入力の中でキーが重なる（先の 1 件だけ）")
+                    p.reasons.append("入力内でキーが重複（先の 1 件のみ）")
                 else:
                     taken.add(key)
                     match = existing.get(key) or []
@@ -883,9 +883,9 @@ def esri_schema(info: LayerInfo, tracked: Iterable[str] = ()) -> TargetSchema:
         name = f["name"]
         automatic = ""
         if esri_type in ESRI_AUTOMATIC or name.lower() == oid:
-            automatic = "サーバーが付ける"
+            automatic = "サーバーが自動で付与"
         elif f.get("editable") is False:
-            automatic = "サーバーが付ける"
+            automatic = "サーバーが自動で付与"
         elif name.lower() in stamped:
             automatic = "作成者・更新者（自動）"
         domain = None

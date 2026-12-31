@@ -190,7 +190,7 @@ def filter_geometry(text: str, kind: Optional[str]) -> dict:
         return {"x": nums[0], "y": nums[1]}
     if len(nums) == 4:
         return {"xmin": nums[0], "ymin": nums[1], "xmax": nums[2], "ymax": nums[3]}
-    raise ServiceError("geometry が読めない")
+    raise ServiceError("geometry は読み取り不可")
 
 
 # --- where clauses ----------------------------------------------------------------------------------------
@@ -224,7 +224,7 @@ def sql_where(where: Optional[str], columns: dict[str, str]) -> tuple[str, list[
     while pos < len(where):
         m = _TOKEN.match(where, pos)
         if not m:
-            raise ServiceError("where が読めない", details=[f"'{where[pos:pos + 20]}' 付近"])
+            raise ServiceError("where は読み取り不可", details=[f"'{where[pos:pos + 20]}' 付近"])
         pos = m.end()
         if m.lastgroup != "space":
             tokens.append((m.lastgroup, m.group()))
@@ -236,7 +236,7 @@ def sql_where(where: Optional[str], columns: dict[str, str]) -> tuple[str, list[
             literal = tokens[i + 1][1].lstrip("Nn")[1:-1].replace("''", "'")
             ms = ms_of_text(literal)
             if ms is None:
-                raise ServiceError(f"{up} の日時が読めない（{literal}）")
+                raise ServiceError(f"{up} の日時は読み取り不可（{literal}）")
             out.append(str(ms))
             i += 2
             continue
@@ -895,7 +895,7 @@ class Service:
         """outStatistics (with groupByFieldsForStatistics): one feature per group, its fields and the statistics named."""
         stats = self._json(form, "outStatistics", [])
         if not isinstance(stats, list) or not stats or not all(isinstance(x, dict) for x in stats):
-            raise ServiceError("outStatistics が読めない")
+            raise ServiceError("outStatistics は読み取り不可")
         columns = layer.columns()
         by_upper = {f["name"].upper(): f for f in layer.fields}
         groups = [g.strip().strip('"') for g in (form.get("groupByFieldsForStatistics") or "").split(",") if g.strip()]
@@ -1529,7 +1529,7 @@ class TrainingServer:
             except OSError:
                 continue
         if httpd is None:
-            raise OSError("練習用のサーバーを始められない（この PC の中の通信の口を開けない）［E110］")
+            raise OSError("練習用のサーバーの開始に失敗（この PC 内の通信に使用するポートを開けない）［E110］")
         base = f"http://127.0.0.1:{httpd.server_address[1]}"
         try:
             store = open_data(self.data, base, reset=reset, log=log)

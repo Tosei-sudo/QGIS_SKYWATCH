@@ -62,7 +62,7 @@ class DatasetAlgorithm(QgsProcessingAlgorithm):
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
             "カタログにない画像とその注釈（アノテーション）を、「AI 学習（物体検出）」の教師データセットにまとめる。"
-            "保存するのは画像と注釈のファイルの場所（絶対パス）と対応だけで、画像は複製しない。\n\n"
+            "保存するのは画像と注釈のファイルの場所（絶対パス）と対応のみで、画像は複製しない。\n\n"
             "注釈の形式: YOLO（画像ごとの .txt、クラス名は classes.txt・data.yaml などから、または下の欄。OBB も可）、"
             "DOTA（.txt）、Pascal VOC（.xml）、COCO（全画像で 1 つの .json）、ベクタ（GeoJSON・GeoPackage など、地図座標。"
             "画像ごと、または全画像で 1 つ）。回転した枠は外接する枠で学習。\n"
@@ -85,7 +85,7 @@ class DatasetAlgorithm(QgsProcessingAlgorithm):
                                                        optional=True))
         self.addParameter(QgsProcessingParameterString(self.CLASS_FIELD, tr("ベクタのクラスのフィールド（空で class・種別 など）"), optional=True))
         self.addParameter(QgsProcessingParameterString(self.CLASS_MAP, tr("クラスの対応（例 ship=船舶, plane=航空機 > 輸送機）"), optional=True))
-        self.addParameter(QgsProcessingParameterBoolean(self.RECURSIVE, tr("下のフォルダも含める"), True))
+        self.addParameter(QgsProcessingParameterBoolean(self.RECURSIVE, tr("下位のフォルダも含める"), True))
         self.addParameter(QgsProcessingParameterBoolean(self.BACKGROUND, tr("注釈のない画像も背景として含める"), False))
         self.addParameter(QgsProcessingParameterString(self.NAME, tr("データセットの名前（空でファイル名）"), optional=True))
         self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT, tr("教師データセット（追記は既存のファイルを指定）"),
@@ -122,7 +122,7 @@ class DatasetAlgorithm(QgsProcessingAlgorithm):
             if group.names:
                 feedback.pushInfo(tr("YOLO のクラス: {c}").format(c=", ".join(group.names)))
             else:
-                feedback.pushWarning(tr("YOLO のクラス名が不明（classes.txt・data.yaml なし）: クラスは番号のまま。"
+                feedback.pushWarning(tr("YOLO のクラス名が不明（classes.txt・data.yaml なし）: クラスは番号で処理。"
                                         "クラス名の欄か、クラスの対応（0=船舶 など）で指定"))
         if not group.items:
             raise QgsProcessingException(tr("画像と注釈の組なし（同じ名前のファイルが必要）"))

@@ -222,7 +222,7 @@ def test_practice_data_that_cannot_be_made_again_ends_the_practice(plugin, monke
     assert wait_for(lambda: training_io.active() is None and not training._busy)
     assert not session.server.running and p.context.source == settings.production_config_source()[0]
     assert settings.local_gpkg_path() == str(tmp_path / "production.gpkg")
-    assert any("練習データを作り直せなかったため練習モードを終了" in w.text() for w in iface.bar.items())
+    assert any("練習データの作り直しに失敗したため練習モードを終了" in w.text() for w in iface.bar.items())
     assert training._actions["練習モードを開始"].isEnabled() and not training._actions["練習モードを終了"].isEnabled()
 
 
@@ -326,11 +326,11 @@ def test_the_masters_only_read_are_the_productions(plugin):
         text = open(session.files.config, encoding="utf-8").read()
         assert f"{PRODUCTION}/Satellites" in text and '"signIn"' in text
         # The production's classes are not edited while practising.
-        blocked = [a for a in p.actions if a.text().endswith("（練習モードでは本番の分類体系を読むだけ）")]
+        blocked = [a for a in p.actions if a.text().endswith("（練習モードでは本番の分類体系は読み込みのみ）")]
         assert [a.text().split("（")[0] for a in blocked] == ["分類体系の編集", "分類体系の取り込み…"] and not any(a.isEnabled() for a in blocked)
     finally:
         p.end_training()
-    assert not [a for a in p.actions if a.text().endswith("（練習モードでは本番の分類体系を読むだけ）")]
+    assert not [a for a in p.actions if a.text().endswith("（練習モードでは本番の分類体系は読み込みのみ）")]
 
 
 @pytest.mark.parametrize("plugin", [dict(MASTERS, training={"fromProduction": False})], indirect=True)
@@ -379,7 +379,7 @@ def test_the_production_catalogs_chosen_for_practising_come_after_the_samples(pl
         assert [dock.catalog_box.itemText(i) for i in range(dock.catalog_box.count())] == [
             "練習用画像カタログ", "練習用の画像", "共通の画像", "すべてのカタログ"]
         assert dock.catalog_box.currentIndex() == 0
-        assert any("画像カタログ 2 件は本番から読み込み（読むだけ）" in s for s in _said(iface)), _said(iface)
+        assert any("画像カタログ 2 件は本番から読み込み（読み込みのみ）" in s for s in _said(iface)), _said(iface)
     finally:
         p.end_training()
     assert [c.label for c in p.context.config.image_catalogs] == ["本番カタログ", "共通の画像"]
@@ -432,7 +432,7 @@ def test_the_practice_settings_are_assembled_from_the_productions_and_its_tables
         with open(session.files.config, encoding="utf-8") as f:
             text = f.read()
         assert text.startswith("// 練習モードの設定ファイル") and "練習用のサービスに置き換えた URL: 2 件" in text
-        assert any("練習用に置き換えた URL 2 件、本番のまま読むサービス 1 件" in s for s in _said(iface)), _said(iface)
+        assert any("練習用に置き換えた URL 2 件、本番のまま読み込むサービス 1 件" in s for s in _said(iface)), _said(iface)
         assert any("置き換えていない本番の表は読み込みのみ" in t for t in texts), texts
         # The production's tables are not written while practising: but 判読の練習's results'.
         with pytest.raises(EsriError) as refused:

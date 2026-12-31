@@ -38,7 +38,7 @@ COLUMNS = {
 }
 #: Ways a script writes what a column is (parse_use).
 WORDS = ("階層 1", "level2", "Lv 0", "既知の個体", "諸元: 全長", "spec:全長", "spec：なし", "個体の別名", "memberAliases", "個体の諸元: 番号",
-         "memberSpec:なし", "newSpec", "諸元に追加", "class_id", "分類 ID", "使わない", "", None, "参考写真", "参考写真（URL）", "活動", "階層名",
+         "memberSpec:なし", "newSpec", "諸元に追加", "class_id", "分類 ID", "使用しない", "", None, "参考写真", "参考写真（URL）", "活動", "階層名",
          "呼称", "個体の諸元に追加（列の名前で）", "なんでも")
 
 

@@ -75,7 +75,7 @@ def test_a_time_at_its_own_resolution(tmp_path):
         assert status == 400 and "予報なし" in got["error"]["message"]
     _write(str(tmp_path / "gfs_tcdc_2026110800.tif"), [t0 + 24 * HOUR], [70])
     status, got = frame(t0)
-    assert status == 400 and "新しくなった" in got["error"]["message"]
+    assert status == 400 and "更新済み" in got["error"]["message"]
     info = views.handle("GET", "/cloud_map/info", {}, None)[1]
     assert info["file"] == "gfs_tcdc_2026110800.tif"
     assert set(frame(t0 + 24 * HOUR, info["version"])[1].data) == {70}
@@ -106,7 +106,7 @@ def test_a_region_without_the_time_it_was_made(tmp_path):
 
 def test_what_cannot_be_read_is_told(tmp_path):
     status, got = views_of(False).handle("GET", "/cloud_map/info", {}, None)
-    assert status == 400 and "使わない" in got["error"]["message"]
+    assert status == 400 and "使用しない" in got["error"]["message"]
     assert views_of(False).state()["parts"]["cloud_map"]["ok"] is False
     service = {"url": "https://api.open-meteo.com/v1/forecast", "label": "Open-Meteo"}
     assert views_of(service).state()["parts"]["cloud_map"] == {"label": "雲量マップ", "ok": True, "why": "", "source": "Open-Meteo", "local": False, "capped": True}

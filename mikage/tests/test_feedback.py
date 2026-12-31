@@ -19,8 +19,8 @@ QGIS version: 3.34.4
 
 
 def test_the_same_error_met_by_two_people_has_the_same_key():
-    a = error_of_message("「横須賀 3」の保存に失敗: サーバーが保存を受け付けない（12 件、\\\\server\\share\\a.tif）［E305］", "観測記録")
-    b = error_of_message("「呉」の保存に失敗: サーバーが保存を受け付けない（3 件、D:\\work\\b.tif）［E305］", "観測記録")
+    a = error_of_message("「横須賀 3」の保存に失敗: サーバーが保存を拒否（12 件、\\\\server\\share\\a.tif）［E305］", "観測記録")
+    b = error_of_message("「呉」の保存に失敗: サーバーが保存を拒否（3 件、D:\\work\\b.tif）［E305］", "観測記録")
     assert a.code == "E305" and "［" not in a.text and a.shown.endswith("［E305］")
     assert a.key == b.key and len(a.key) == 16
     # Another code, another dock or other words: another error.

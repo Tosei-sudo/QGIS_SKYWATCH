@@ -133,7 +133,7 @@ def test_a_target_its_opening_and_the_buildings_make_the_window(with_sight):
     if dock.shown:
         form = dock.request()
         assert form is not None and form.note.toPlainText().startswith(f"見通しの対象: {target.id}\n見通し（倉庫の軒下の奥（サンプル））")
-        assert "建物（3D で 1 棟・屋根の形と高さで 1 棟・平面形と高さで 1 棟）から作った窓" in form.note.toPlainText()
+        assert "建物（3D で 1 棟・屋根の形と高さで 1 棟・平面形と高さで 1 棟）から作成した窓" in form.note.toPlainText()
         form.close()
 
 

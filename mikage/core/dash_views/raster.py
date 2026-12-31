@@ -45,7 +45,7 @@ def gdal_module():
     try:
         from osgeo import gdal
     except ImportError:
-        raise ViewError("GDAL なし（MIKAGE のプラグインから開いたときに使用可）") from None
+        raise ViewError("GDAL なし（MIKAGE のプラグインから開いたときに使用可能）") from None
     return gdal
 
 
@@ -61,9 +61,9 @@ def _open(path: str):
     try:
         ds = gdal.Open(path, gdal.GA_ReadOnly)
     except RuntimeError as error:  # GDAL raising (gdal.UseExceptions)
-        raise ViewError(f"画像を開けない（{error}）") from None
+        raise ViewError(f"画像の読み込みに失敗: {error}") from None
     if ds is None:
-        raise ViewError(f"画像を開けない（{gdal.GetLastErrorMsg() or path}）")
+        raise ViewError(f"画像の読み込みに失敗: {gdal.GetLastErrorMsg() or path}")
     return ds
 
 
