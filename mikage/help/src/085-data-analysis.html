@@ -150,7 +150,7 @@
 <p class="pic"><img src="images/ana-54-flow-parts.png" alt="組み立て の図。観測記録 を 分類で絞り込み で貨物船とその下に絞り、まわりを集計 の右の口へ。左の口には 地名のポリゴン。右の欄は まわりを集計 の設定で、相手は 重なる（内側を含む）、付ける列は 件数 と IMAGE_TIME の最大。下に、東京湾・横須賀港・横須賀本港・長浦港 の件数と最新の日時の表"></p>
 <table>
 <tr><th>目的</th><th>部品</th><th>設定</th></tr>
-<tr><td>条件に合う行だけにする</td><td><span class="ui">絞り込み</span></td><td>列・比べ方・値。SQL で書くこともできます</td></tr>
+<tr><td>条件に合う行だけにする</td><td><span class="ui">絞り込み</span></td><td>列・比較方法・値。SQL で書くこともできます</td></tr>
 <tr><td>貨物船とその下の分類だけにする</td><td><span class="ui">分類で絞り込み</span></td><td>分類体系のツリーで選択します。選択した分類の下も残ります</td></tr>
 <tr><td>関心地域の中だけにする</td><td><span class="ui">AOI で絞り込み</span></td><td>関心地域か、地図で描いた形</td></tr>
 <tr><td>記録のない画像を探す</td><td><span class="ui">ある・ないで残す</span></td><td>左に画像、右に観測記録をつなぎ、<span class="ui">右に相手のない行</span> を選択します</td></tr>
@@ -164,7 +164,7 @@
 <tr><td>新しい順に 10 件だけ表示する</td><td><span class="ui">並べ替え・上位</span></td><td>順番と件数</td></tr>
 <tr><td>対象物ごとに最新の 1 件だけにする</td><td><span class="ui">重複を除外</span></td><td>同じかどうかを判定する列と、残す行</td></tr>
 <tr><td>同じ ID の行を横につなぐ</td><td><span class="ui">結合</span></td><td>つなぐ列と、右から付ける列</td></tr>
-<tr><td>イベントの期間中の記録・撮像に近い時刻の記録をつなぐ</td><td><span class="ui">時刻で結合</span></td><td>期間に入る・前後すべて・いちばん近い 1 つ。同じ対象物だけ、近くだけ、の条件も追加できます。終了が空のイベントは、現在まで続いているとみなします</td></tr>
+<tr><td>イベントの期間中の記録・撮像に近い時刻の記録をつなぐ</td><td><span class="ui">時刻で結合</span></td><td>期間内・前後すべて・最も近い 1 つ。同じ対象物だけ、近くだけ、の条件も追加できます。終了が空のイベントは、現在まで続いているとみなします</td></tr>
 <tr><td>2 つの結果を縦に並べる</td><td><span class="ui">縦に結合</span></td><td>なし。同じ名前の列どうしがつながります</td></tr>
 <tr><td>重なるもの・最寄りのものをつなぐ</td><td><span class="ui">位置で結合</span></td><td>重なる・近くのものすべて・最寄りの 1 つ</td></tr>
 <tr><td>地域ごとの件数や最新の日時を求める</td><td><span class="ui">まわりを集計</span></td><td>左に地域、右に観測記録。記録のない地域も 0 件で残ります</td></tr>
@@ -415,7 +415,7 @@
 <ul>
 <li>暗い画面にする: <span class="ui">設定…</span> の <span class="ui">明るさ</span> を <span class="ui">暗い</span> にすると、灰色の画面になります。暗い部屋の壁の画面でも見やすくなります</li>
 <li>案内を表示する: <span class="ui">設定…</span> の <span class="ui">開いたときの案内</span> に書いた文が、開くたびに最初に表示されます。見方やデータの説明に使います</li>
-<li>自動で更新する: <span class="ui">自動更新</span> で、1・5・10・30 分ごとに読み込み直します。更新するのは、ページを開いている間だけです。秒単位で更新するときは、パネルの <span class="ui">更新の間隔</span> とデータの <span class="ui">再読み込みの間隔</span> を設定します（<a href="#data-analysis-dashboard-ticks">更新の間隔と読み直す間隔</a>）</li>
+<li>自動で更新する: <span class="ui">自動更新</span> で、1・5・10・30 分ごとに読み込み直します。更新するのは、ページを開いている間だけです。秒単位で更新するときは、パネルの <span class="ui">更新の間隔</span> とデータの <span class="ui">再読み込みの間隔</span> を設定します（<a href="#data-analysis-dashboard-ticks">更新の間隔と再読み込みの間隔</a>）</li>
 <li>壁の画面に表示し続ける: <span class="ui">全画面</span> を使います</li>
 <li>他の人に見せる: 上の <span class="ui">共有…</span> で、チームや人に見せたり、共同で編集できるようにしたりします（<a href="#data-analysis-dashboard-share">チームで共有する</a>）</li>
 <li>共有されていない他の人のダッシュボードを編集する: <span class="ui">複製</span> で自分のダッシュボードにします</li>
@@ -1165,7 +1165,7 @@
 
 <h4 id="data-analysis-dashboard-satellites">衛星の現在の位置・更新の間隔・重ねるレイヤー</h4>
 <p>衛星カタログの TLE から、衛星の現在の位置・軌道・見える範囲を地図・3D マップ・表に表示します。位置は 1 秒ごとに進み、サーバーには問い合わせません。計算は MIKAGE の撮像計画・地図の衛星と同じです（SGP4）。</p>
-<p>他のパネルでも使用する設定は、<a href="#data-analysis-dashboard-ticks">更新の間隔と読み直す間隔</a> と <a href="#data-analysis-dashboard-layers">重ねるレイヤーを追加する</a> で説明します。</p>
+<p>他のパネルでも使用する設定は、<a href="#data-analysis-dashboard-ticks">更新の間隔と再読み込みの間隔</a> と <a href="#data-analysis-dashboard-layers">重ねるレイヤーを追加する</a> で説明します。</p>
 <p class="pic"><img src="images/ana-14-satellites.png" alt="テンプレート 衛星の現在の位置 から作成したダッシュボード。左の 衛星 のパネルは 光学・SAR ▸ 衛星シリーズ ▸ 衛星 のツリー。中央の 衛星の位置 の世界全体の地図に、現在の位置の点と衛星名。右の 先 60 分の軌道 の 3D マップは地球儀で、地球の周りに衛星が浮かび、そこから 60 分先までの軌道の線が地球を回っている。どちらの地図も夜の側が濃く塗られ、昼夜の境目と太陽高度 10° の線がある。下の 衛星の一覧 は 衛星・シリーズ・種別・緯度・経度・高度（km）・TLE の元期・TLE の経過日数・障害 の 4 行"></p>
 <ul>
 <li>一式で作成するときは、ダッシュボードの一覧の <span class="ui">テンプレートから</span> ▸ <span class="ui">衛星の現在の位置</span> を選択します。衛星の条件・地図・3D マップ・一覧が作成されます</li>
@@ -1221,7 +1221,7 @@
 <li>軌跡は前と後を合わせて 24 時間まで、見える範囲は 7 日までです</li>
 </ul>
 
-<h4 id="data-analysis-dashboard-ticks">更新の間隔と読み直す間隔</h4>
+<h4 id="data-analysis-dashboard-ticks">更新の間隔と再読み込みの間隔</h4>
 <p>パネルの計算だけを繰り返すときは <span class="ui">更新の間隔</span>、サーバーの表が変わったかどうかを調べて読み込み直すときは <span class="ui">再読み込みの間隔</span> を設定します。</p>
 <table>
 <tr><th>設定</th><th>場所</th><th>間隔</th></tr>
@@ -1794,7 +1794,7 @@
 <p>パネルの編集で、次の項目を設定します。</p>
 <table>
 <tr><th>項目</th><th>内容</th></tr>
-<tr><td>最初の表示</td><td>最初に開く表示（月・週・日）と、週の始まり（日曜・月曜）</td></tr>
+<tr><td>最初の表示</td><td>最初に開く表示（月・週・日）と、週の開始（日曜・月曜）</td></tr>
 <tr><td><span class="ui">開始</span>〜<span class="ui">終了</span></td><td>レイヤーごとの日時の列。終了は <span class="ui">なし（時点の予定）</span> にもできます</td></tr>
 <tr><td><span class="ui">題</span></td><td>予定に表示する文字。<code>{列名}</code> で値を入れます（例: <code>{SAT_NAME} の障害</code>）</td></tr>
 <tr><td><span class="ui">色</span></td><td>レイヤーの色と、色分けの列</td></tr>
@@ -1830,7 +1830,7 @@
 <tr><td><span class="ui">行</span>・<span class="ui">開始</span>・<span class="ui">終了</span>・<span class="ui">色分け</span></td><td>使用する列。終了は <span class="ui">なし（点）</span> にもできます</td></tr>
 <tr><td><span class="ui">進捗</span></td><td>数の列（0〜1 か 0〜100）を選択すると、帯の済んだ分を濃く塗り、% を表示します。値のない行は通常の帯のままです</td></tr>
 <tr><td><span class="ui">前の作業</span></td><td>前の作業の行の名前が入った列を選択すると、前の帯から次の帯へ矢印を引きます。複数あるときは「、」で区切ります。図の行にない名前は、件数を図の下に表示します</td></tr>
-<tr><td><span class="ui">見た目</span></td><td>行の並べ方（始まりの早い順・名前の順・データの順）</td></tr>
+<tr><td><span class="ui">見た目</span></td><td>行の並べ方（開始の早い順・名前の順・データの順）</td></tr>
 </table>
 
 <h4 id="data-analysis-dashboard-gantt">撮像依頼の段取り</h4>
@@ -1869,7 +1869,7 @@
 <h4 id="data-analysis-dashboard-analysis-network">地図の分析とネットワーク図をパネルで（空間・時空間の分析・ネットワーク図）</h4>
 <p><span class="ui">SQL・地図</span> の画面の <span class="ui">分析</span> とネットワーク図を、ダッシュボードのパネルに表示します。</p>
 <ol>
-<li><span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> の見出し「MIKAGE の表示: 見せ方」の下から、<span class="ui">空間・時空間の分析</span> か <span class="ui">ネットワーク図</span> を選択します</li>
+<li><span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> の見出し「MIKAGE の表示: 表示方法」の下から、<span class="ui">空間・時空間の分析</span> か <span class="ui">ネットワーク図</span> を選択します</li>
 <li>追加したパネルに表示される <span class="ui">データ「…」</span> を押します。そのデータの記録をそのまま使用します</li>
 <li>記録を絞り込むときは、<span class="ui">編集…</span> で問いを書きます</li>
 </ol>
@@ -2128,7 +2128,7 @@
 <tr><th>場合</th><th>選択肢</th></tr>
 <tr><td>他の画像の記録と分類が変わるとき</td><td><span class="ui">すべての記録を変更</span>・<span class="ui">別の対象物に分ける</span></td></tr>
 <tr><td>この画像に同じ対象物の記録があるとき</td><td><span class="ui">既存の記録を更新</span>・<span class="ui">2 件目として記録</span></td></tr>
-<tr><td>他の画像の担当が完了していないとき</td><td>その場で完了、担当を手放す</td></tr>
+<tr><td>他の画像の担当が完了していないとき</td><td>その場で完了するか、担当を解除</td></tr>
 </table>
 <h4 id="data-analysis-dashboard-obs-ai">観測記録の作成に表示される AI の結果</h4>
 <p>選択した画像に AI の結果があると、<span class="ui">観測記録の作成</span> と <span class="ui">画像を見る</span> に表示されます。対象は、外部の AI の表と、<span class="ui">検出結果を DB へ転記…</span> で転記した検出です。どの対象物に当たるかの判定方法と記録の内容は、QGIS の<a href="#obs-ai">AI の結果を見ながら記録する</a>と同じです。</p>
@@ -2175,7 +2175,7 @@
 <tr><th>枠</th><th>位置</th><th>表示される依頼</th></tr>
 <tr><td><span class="ui">申請中</span></td><td>左上</td><td>承認待ちの依頼。古い順</td></tr>
 <tr><td><span class="ui">差し戻し</span></td><td>申請中の下の帯</td><td>申請者の出し直しを待っている依頼。出し直されると申請中へ戻ります</td></tr>
-<tr><td><span class="ui">有効</span></td><td>右上</td><td>有効な依頼。終わりが近い順</td></tr>
+<tr><td><span class="ui">有効</span></td><td>右上</td><td>有効な依頼。終了日が近い順</td></tr>
 <tr><td><span class="ui">無効</span></td><td>下</td><td>停止中の依頼のうち、期間が残っていて再開できるもの。停止した順。名前・依頼者で検索でき、<span class="ui">さらに表示</span> で続きを表示します</td></tr>
 </table>
 <p>却下した依頼は、<span class="ui">却下 直近 30 日 n 件</span> を押すと一覧で確認できます。表示だけで、操作はできません。</p>
@@ -2194,7 +2194,7 @@
 <li>有効・停止の依頼を申請中や差し戻しへ戻す操作や、却下・差し戻し中の依頼の移動はできません。理由が表示され、カードは移動しません。有効な依頼を停止するときは、無効へ移動します</li>
 <li>内容を変更してから承認する（調整）ときは、MIKAGE の撮像依頼のフォームを使用します</li>
 <li>ボードを開いた後に他の人がその依頼を変更していたときは、書き込まずに「他の人が先に変更」と表示します。<span class="ui">最新を取得</span>（↻）を押してください</li>
-<li>他のパネル（表・衛星の条件など）で依頼を選択すると、ボードはその依頼だけになり、上に <span class="ui">ほかのパネルの選択で絞り込み</span> と表示されます</li>
+<li>他のパネル（表・衛星の条件など）で依頼を選択すると、ボードはその依頼だけになり、上に <span class="ui">他のパネルで絞り込み（n 件中）</span> と表示されます</li>
 <li>書き込んだ後は、QGIS の撮像依頼のドックも更新されます</li>
 </ul>
 <p>カードを押すと、その依頼が選択され、<span class="ui">撮像依頼の詳細</span> に次の内容が表示されます。表や地図のパネルで依頼を選択したときも同じです。</p>
@@ -2330,7 +2330,7 @@
 </ul>
 <p>配分を別のチームへ移すときは、行をドラッグします。</p>
 <ol>
-<li>チームの行（未配分も）を別のチームの行へドラッグします。離す前に <span class="ui">第1班へ移す</span> のように表示されます</li>
+<li>チームの行（未配分も）を別のチームの行へドラッグします。離す前に <span class="ui">第1班へ移動</span> のように表示されます</li>
 <li>表示された画面で、枚数と理由を入力して <span class="ui">配分を移動</span> を押します。移せるのは、移す元の残りまでです</li>
 </ol>
 <ul>
@@ -2341,7 +2341,7 @@
 <h4 id="data-analysis-dashboard-views">MIKAGE の表示の部品（MIKAGE と連動・接続の状態・通知の流れ・分担の状況）</h4>
 <p>MIKAGE の画面にある表示を、ダッシュボードのパネルとして表示する部品です。表示だけで、書き込みはしません。</p>
 <ul>
-<li><span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> の、<span class="ui">MIKAGE の表示: MIKAGE とのつながり</span>・<span class="ui">撮像計画</span>・<span class="ui">画像と地図</span>・<span class="ui">観測記録と基礎情報</span>・<span class="ui">表示方法</span> の見出しから追加します</li>
+<li><span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> の、<span class="ui">MIKAGE の表示: MIKAGE との連携</span>・<span class="ui">撮像計画</span>・<span class="ui">画像と地図</span>・<span class="ui">観測記録と基礎情報</span>・<span class="ui">表示方法</span> の見出しから追加します</li>
 <li>MIKAGE に問い合わせる部品（<span class="ui">MIKAGE と連動</span> など）は、MIKAGE から開いたダッシュボードだけに表示されます</li>
 <li>表示の方法は、部品ごとにパネルの編集で設定します</li>
 </ul>
@@ -2619,7 +2619,7 @@
 <p><b>いつもと違う点に印を付ける</b>には、グラフの <span class="ui">見た目</span> の <span class="ui">いつもと違うに印</span> で、<span class="ui">全体</span>・<span class="ui">同じ曜日</span>・<span class="ui">同じ月</span> を選択します。</p>
 <ul>
 <li>平均 ± 標準偏差の 2 倍の範囲から外れた点に、赤い印が付きます。1.5 倍・3 倍も選択できます</li>
-<li>折れ線・面のグラフでは、通常の範囲が帯で表示され、吹き出しに「ふだん 12〜20」と表示されます</li>
+<li>折れ線・面のグラフでは、通常の範囲が帯で表示され、吹き出しに「通常 12〜20」と表示されます</li>
 </ul>
 <p><b>期末の見通しを表示する</b>には、パネルの種類 <span class="ui">目標・見通し</span> を使用します。</p>
 <ul>
@@ -2630,7 +2630,7 @@
 <h4 id="data-analysis-dashboard-advanced-drill">段階を追って調べる・別のダッシュボードで開く・期間を再生する</h4>
 <table>
 <tr><th>機能</th><th>設定する場所</th><th>見る人の操作</th></tr>
-<tr><td>ドリルダウン</td><td>データから作成したグラフ・表の編集の <span class="ui">ドリルダウン</span> で、段（列とまとめ方）を設定します。日時の列では、<span class="ui">日時で詳細化</span> で年 → 月 → 日の段になります</td><td>値を右クリックして <span class="ui">「…」の中を見る</span> を選択すると、その値の内訳が次の段で表示されます。パネルの上のパンくず（全体 › 2026 年）を押すと戻ります</td></tr>
+<tr><td>ドリルダウン</td><td>データから作成したグラフ・表の編集の <span class="ui">ドリルダウン</span> で、段（列とまとめ方）を設定します。日時の列では、<span class="ui">日時で詳細化</span> で年 → 月 → 日の段になります</td><td>値を右クリックして <span class="ui">「…」の内訳を表示（ドリルダウン）</span> を選択すると、その値の内訳が次の段で表示されます。パネルの上のパンくず（全体 › 2026 年）を押すと戻ります</td></tr>
 <tr><td>ドリルスルー</td><td>グラフ・表の編集の <span class="ui">別のダッシュボードで開く</span> で、開くダッシュボードと、開いた先の共通の条件 <code>:名前</code> を設定します</td><td>値を右クリックして選択すると、押した値を条件に入れてそのダッシュボードが開きます。開いた先の左上の <span class="ui">「…」に戻る</span> で、元のダッシュボードに戻ります</td></tr>
 <tr><td>期間の再生</td><td><span class="ui">設定…</span> ▸ <span class="ui">期間の再生</span> を <span class="ui">1 日ずつ</span>・<span class="ui">1 週ずつ</span>・<span class="ui">1 か月ずつ</span> のいずれかにします</td><td>上に帯と ▶ が表示されます。▶ を押すと、データの日時の先頭から 1 こまずつ期間が進み、地図・グラフ・数値が一緒に変わります。帯を動かすと、任意のこまへ移動します。<span class="ui">すべて</span> を押すと全体に戻ります</td></tr>
 </table>
@@ -2722,10 +2722,10 @@
 <li>日・週・月ごとのグラフの棒では、その日・週・月と 1 つ前を比較します</li>
 </ul>
 <p>画像の ID がある記録では、増減を「画像が増えた分」と「画像 1 枚あたりの記録が増えた分」に分けて表示します（撮像の影響）。撮像した枚数が増えただけなのか、写っているものが増えたのかを見分けられます。種別のように、1 枚の画像の記録の一部だけを見ているときは表示されません。</p>
-<p><span class="ui">パネルとして残す</span> を押すと、表示中の列と段のままダッシュボードに追加されます。期間や他のパネルの選択が変わると、再計算されます。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の表示: 見せ方</span> ▸ <span class="ui">増減の要因</span> からも追加できます。</p>
+<p><span class="ui">パネルとして残す</span> を押すと、表示中の列と段のままダッシュボードに追加されます。期間や他のパネルの選択が変わると、再計算されます。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の表示: 表示方法</span> ▸ <span class="ui">増減の要因</span> からも追加できます。</p>
 <p>増減の要因は、データから作成した件数・合計のパネルで、データに日時の列があるときに使用できます。平均・中央値・指標のパネルと、SQL を書いたパネルでは表示されません。説明の文は決まった計算で作成し、生成 AI は使用しません。</p>
 <h4 id="data-analysis-dashboard-clock">時計（アナログ・デジタル・世界時計）</h4>
-<p>現在の時刻を表示するパネルです。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の表示: 見せ方</span> ▸ <span class="ui">時計</span> から追加します。最初は東京のアナログ時計が 1 つ表示されます。都市を追加すると世界時計になります（12 個まで）。</p>
+<p>現在の時刻を表示するパネルです。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の表示: 表示方法</span> ▸ <span class="ui">時計</span> から追加します。最初は東京のアナログ時計が 1 つ表示されます。都市を追加すると世界時計になります（12 個まで）。</p>
 <p class="pic"><img src="images/ana-27-clock.png" alt="上に 世界時計 のパネル。東京 10:08・UTC 01:08・北京 09:08・モスクワ 04:08・ロンドン 01:08・ワシントン 20:08 のアナログ時計が横に並び、夜の場所は暗い文字盤、下に日付と時差（ワシントンは −14 時間・前日）。左下はデジタルの一覧、右下は東京と UTC の大きなデジタル時計"></p>
 <p>設定は、パネルの「⋯」▸ <span class="ui">編集…</span> で変更します。</p>
 <table>
@@ -2745,7 +2745,7 @@
 <li>パネルの「⋯」▸ <span class="ui">ページの時刻に連動</span> にチェックを入れると、<a href="#data-analysis-dashboard-page-clock">ページの時刻</a> を表示します。既定はオフです</li>
 </ul>
 <h4 id="data-analysis-dashboard-talk">ミカゲと話す（質問して、答えをパネルに残す）</h4>
-<p>ダッシュボードの中で質問できるパネルです。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の表示: 見せ方</span> ▸ <span class="ui">ミカゲと話す</span> から追加します。生成 AI の設定（設定ファイルの <code>textAssist</code>）があり、MIKAGE から開いたときだけ使用できます。</p>
+<p>ダッシュボードの中で質問できるパネルです。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の表示: 表示方法</span> ▸ <span class="ui">ミカゲと話す</span> から追加します。生成 AI の設定（設定ファイルの <code>textAssist</code>）があり、MIKAGE から開いたときだけ使用できます。</p>
 <p class="pic"><img src="images/ana-25-talk.png" alt="左に ミカゲと話す のパネル。質問 撮像依頼は何件 に 33 件数 の答え、質問 チームごとの撮像依頼の数 に第1班・第2班・第3班・（空）の横棒グラフの答え（残した のボタン）、下に質問の欄と 聞く のボタン。右に、残した チームごとの撮像依頼の数 のグラフのパネル"></p>
 <ol>
 <li>質問を入力し、<span class="key">Enter</span> か <span class="ui">送信</span> を押します</li>
@@ -2937,7 +2937,7 @@
 <li>原因は、データベースやサーバーのメッセージからの推定です。<span class="ui">対応するサーバーのログ</span> の上に、結び付けた根拠（同じサービス・同じ人・時刻の差など）が表示されるので、正しいかを確認できます</li>
 <li><span class="ui">サーバーのみ</span> は、MIKAGE の監査ログに対応する行がない失敗です</li>
 <li>時刻の後ろの「?」は、時計のずれが不明で、補正していない行です</li>
-<li>数値の桁数を超えて拒否されたとき（ORA-01438）は、データベースの理由に列の名前が含まれません。MIKAGE が監査ログに残した「送った数値」を整数の桁の大きい順に表示し、最も疑わしい列に色を付けます</li>
+<li>数値の桁数を超えて拒否されたとき（ORA-01438）は、データベースの理由に列の名前が含まれません。MIKAGE が監査ログに残した「送信した数値」を整数の桁の大きい順に表示し、最も疑わしい列に色を付けます</li>
 <li>監査ログに値が残るのは、サーバーに拒否された行だけです。文字の列は、内容ではなく文字数だけを残します</li>
 <li><span class="ui">SQL で集計</span> を押すと、読み込んだ行を表 <code>LOGS</code> として SQL で集計できます。日ごと・人ごとの失敗の数などを調べられます</li>
 <li><span class="ui">CSV で保存…</span> は、表示されている行を保存します。<span class="ui">詳細をコピー</span> は、選択した失敗の内容を、そのまま問い合わせに貼り付けられる文でコピーします。どちらの操作も監査ログに残ります</li>
@@ -3006,7 +3006,7 @@
 </ul>
 <div class="note"><span class="ui">稼働状況</span> は、管理者が設定したときだけ表示されます。設定ファイルの <code>uptime</code> と、確認する PC のタスクの登録が必要です。</div>
 
-<h3 id="data-analysis-db-views">データベースのビューを読む（そのほかの表）</h3>
+<h3 id="data-analysis-db-views">データベースのビューを読む（その他の表）</h3>
 <p>ArcGIS ダッシュボード用に作成したデータベースのビュー（<code>VW_OBS_RECORD</code> など）も、SQL とダッシュボードで表として読み込めます。管理者が設定ファイルの <code>analysisTables</code> に、ビューを公開したサービスの URL（例 <code>…/MIKAGE_DASHBOARD/FeatureServer</code>）を書いておきます。</p>
 <ul>
 <li>ビューは、<span class="ui">SQL・地図</span> の画面の左の <span class="ui">データ</span> にある表の一覧で、MIKAGE の表の後の <span class="ui">その他の表</span> に並びます。名前を押すと SQL に入り、▸ を押すと列が表示されます</li>
