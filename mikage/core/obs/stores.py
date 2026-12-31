@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, Iterable, Optional, Protocol, Sequence
 
 from .. import classification
 from ..esri import DELETE_BATCH, ConflictError, EsriClient, EsriError, TooManyError, fit_value, numbers_sent, point_geometry, quote, ring_geometry
+from ..edit_stamp import tracked_fields
 from ..gpkg import AREAS, OBSERVATIONS, PHOTOS, TAXONOMY, GeoPackage, datetime_ms, datetime_text, encode_point, encode_polygon
 from ..together import read_together
 from ..util import is_number, js_string, ms_of
@@ -1658,6 +1659,19 @@ def _seen(row: dict[str, Any], order: str) -> dict[str, Any]:
     return {k: (_order_of(v) if k == order else _text(v)) for k, v in row.items()}
 
 
+def _added(layer: "_EsriLayer", rows: dict[str, dict[str, Any]]) -> dict[str, tuple[str, int]]:
+    """Who added each row and when, by its tracking fields (editTracking)."""
+    fields = tracked_fields(layer.known_types() or {})
+    by, at = (fields.get(role, ("", ""))[0] for role in ("createdBy", "createdAt"))
+    return {key: (_text(row.get(by)).strip(), _ms_of(row.get(at))) for key, row in rows.items()}
+
+
+def _ms_of(value: Any) -> int:
+    """A date as a row read has it (_seen: its text), in ms (0: none)."""
+    text = _text(value).strip()
+    return int(text) if text.isdigit() else ms_of(text) or 0
+
+
 def _edits(rows: dict[str, dict], oids: dict[str, int], read: dict[str, dict], order: str) -> tuple[list[str], dict[str, dict], list[int]]:
     """The rows to add (their keys), what to change of the others (_differing) and the object ids to delete, for a table to have `rows`."""
     differing = {k: _differing(row, read.get(k), order) for k, row in rows.items() if k in oids}
@@ -1757,6 +1771,8 @@ class EsriTaxonomyStore:
         self.oids: dict[str, int] = {}
         #: Each class's row as read (or last saved here): only rows changed here are sent (#74).
         self.rows: dict[str, dict[str, Any]] = {}
+        #: The 分類 ID of the classes renamed or moved, until the server took it.
+        self._sending: dict[str, str] = {}
         self._fields_row: tuple[Optional[int], Optional[list[SpecField]]] = (None, None)
         self._loaded = False
         self._layer = _EsriLayer(client, config.url, token, "分類の表", [config.fields["path"]])
@@ -1832,6 +1848,7 @@ class EsriTaxonomyStore:
                 taxa, members = self._load_members(taxa)
         _replace(self.oids, oids)
         _replace(self.rows, kept)
+        self._sending = {}
         self._fields_row = fields_row
         if members is not None:
             for mine, read in zip((self.member_oids, self.member_rows, self.member_ids), members):
@@ -1847,6 +1864,10 @@ class EsriTaxonomyStore:
         """A class was renamed or moved (saved already), with this many records: kept as its former name."""
         if self.changes is not None:
             self.changes.renamed(path, to, rows)
+
+    def added(self) -> tuple[dict[str, tuple[str, int]], dict[str, tuple[str, int]]]:
+        """Who added each class (by its kind) and individual (by its 個体 ID) and when (ms; 0: not said), as the rows last read say."""
+        return _added(self._layer, self.rows), _added(self._members, self.member_rows) if self._members is not None else {}
 
     def _load_members(self, taxa: list[Taxon]) -> tuple[list[Taxon], tuple[dict, dict, dict]]:
         """The classification with what the table of individuals says: each individual's details and id; one it has
@@ -1919,6 +1940,7 @@ class EsriTaxonomyStore:
             above, _, name = kind.rpartition(SEPARATOR)
             if above in moved and moved.get(kind) == SEPARATOR.join((moved[above], name)):
                 lost[kind].pop(f["path"], None)
+                lost[kind].pop(f["id"], None)
         self._changed_since(lost, f["order"])
         if self._members is not None:
             self._save_members(everything, failed)
@@ -1934,7 +1956,8 @@ class EsriTaxonomyStore:
         those now. Without 分類 ID in the table, or with a row there already at the new path, they go the old way.
         """
         id_field = self.config.fields.get("id")
-        was = {row[id_field]: kind for kind, row in self.rows.items() if kind in self.oids and row.get(id_field)}
+        ids = {kind: row.get(id_field) or self._sending.get(kind) for kind, row in self.rows.items() if kind in self.oids}
+        was = {i: kind for kind, i in ids.items() if i}
         moved = {}
         for t in taxa:
             kind = kind_of(t.path)
@@ -1945,9 +1968,14 @@ class EsriTaxonomyStore:
         return moved
 
     def _rekey(self, before: str, kind: str) -> None:
-        """A class's row is now that of `kind`. Its path is sent until the server took it (an answer lost, a rename given up)."""
+        """
+        A class's row is now that of `kind`. Its path is sent until the server took it (an answer lost, a rename given up), and its 分類 ID with
+        it: a row kept before ids has none, and the id read for it is that of the path it had.
+        """
+        f, row = self.config.fields, self.rows.pop(before, {})
         self.oids[kind] = self.oids.pop(before)
-        self.rows[kind] = {k: v for k, v in self.rows.pop(before, {}).items() if k != self.config.fields["path"]}
+        self._sending[kind] = row.get(f.get("id")) or self._sending.pop(before, "")
+        self.rows[kind] = {k: v for k, v in row.items() if k not in (f["path"], f.get("id"))}
 
     def _apply(self, url: str, oid: str, order: str, rows: dict[str, dict], oids: dict[str, int], read: dict[str, dict], what: str,
                failed: list[str]) -> dict[str, dict]:

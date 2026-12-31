@@ -44,10 +44,12 @@ SAID: dict[str, str] = {"url": "データの変更の記録", "items": "デー�
 #: CHANGE_KIND: classes merged, a class renamed or moved, individuals made one, 活動 put together; rows put right after データの点検, given their IDs.
 CLASS_MERGE, CLASS_RENAME, MEMBER_MERGE, ACTIVITY_MERGE = "CLASS_MERGE", "CLASS_RENAME", "MEMBER_MERGE", "ACTIVITY_MERGE"
 DATA_FIX, DATA_NUMBER = "DATA_FIX", "DATA_NUMBER"
+#: 新しく増えた項目 (core/data_manage/news.py), kept here too though they change no data: when it was begun, an item left as it is.
+REVIEW_START, REVIEW_KEEP = "REVIEW_START", "REVIEW_KEEP"
 #: STATE: being made (or left half way: 続きから), made, being taken back, taken back.
 RUNNING, DONE, UNDOING, UNDONE = "RUNNING", "DONE", "UNDOING", "UNDONE"
-#: The changes read at most.
-ROWS = 100_000
+#: The changes read at most; written at a time.
+ROWS, WRITTEN = 100_000, 200
 #: How much text one row of the items takes (ROW_VALUES), its JSON's escapes counted.
 VALUES_MAX = 90_000
 
@@ -150,6 +152,11 @@ class DataChanges:
 
     # ---- the changes --------------------------------------------------------------------------------
 
+    @property
+    def of_data(self) -> str:
+        """The where of what changed the data (without 新しく増えた項目's rows, one for each item looked at)."""
+        return f"{self.settings.tables['url'].fields['kind']} NOT IN ('{REVIEW_START}', '{REVIEW_KEEP}')"
+
     def changes(self, where: str = "1=1", but: Iterable[str] = ("detail",)) -> list[dict[str, Any]]:
         """The changes of `where` by role (`oid`: the row's object id), the oldest first."""
         return sorted(self._rows("url", where, but), key=lambda r: (r["at"] or 0, r["oid"]))
@@ -160,13 +167,23 @@ class DataChanges:
 
     def add(self, values: Mapping[str, Any]) -> str:
         """A change begun: its CHANGE_ID, given here."""
+        return self.add_all([values])[0]
+
+    def add_all(self, changes: Sequence[Mapping[str, Any]]) -> list[str]:
+        """Several, `WRITTEN` at a time: their CHANGE_IDs."""
         now = now_ms()
-        row = {"id": new_id("DC-"), "at": now, "beat": now, "by": user_name(), "rows": 0, "total": 0, **values}
-        self._write("url", adds=[row])
-        return row["id"]
+        rows = [{"id": new_id("DC-"), "at": now, "beat": now, "by": user_name(), "rows": 0, "total": 0, **values} for values in changes]
+        for n in range(0, len(rows), WRITTEN):
+            self._write("url", adds=rows[n:n + WRITTEN])
+        return [row["id"] for row in rows]
 
     def update(self, oid: int, values: Mapping[str, Any]) -> None:
-        self._write("url", updates=[(oid, values)])
+        self.update_all([oid], values)
+
+    def update_all(self, oids: Sequence[int], values: Mapping[str, Any]) -> None:
+        """Several changes given the same values."""
+        for n in range(0, len(oids), WRITTEN):
+            self._write("url", updates=[(oid, values) for oid in oids[n:n + WRITTEN]])
 
     def drop(self, oid: int) -> None:
         """A change begun by mistake (another was begun at the same time): its row taken off."""
@@ -231,5 +248,5 @@ def former_or_none(store: Any, before: FormerNames = NO_NAMES, log: Optional[Cal
         return before
 
 
-__all__ = ["ACTIVITY_MERGE", "CLASS_MERGE", "CLASS_RENAME", "DATA_FIX", "DATA_NUMBER", "VALUES_MAX", "DEFAULT_CHANGE_FIELDS", "DEFAULT_ITEM_FIELDS", "DONE", "DataChangeSettings", "DataChanges", "MEMBER_MERGE", "RUNNING",
+__all__ = ["ACTIVITY_MERGE", "CLASS_MERGE", "CLASS_RENAME", "DATA_FIX", "DATA_NUMBER", "VALUES_MAX", "DEFAULT_CHANGE_FIELDS", "DEFAULT_ITEM_FIELDS", "DONE", "DataChangeSettings", "DataChanges", "MEMBER_MERGE", "REVIEW_KEEP", "REVIEW_START", "RUNNING",
            "TABLES", "UNDOING", "UNDONE", "data_changes_of", "former_or_none"]

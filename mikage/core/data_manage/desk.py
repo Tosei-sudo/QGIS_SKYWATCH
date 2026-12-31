@@ -21,6 +21,7 @@ from ..obs.api import (
 )
 from . import job, lists
 from .check_desk import CheckDesk, CheckError
+from .news import NewsDesk
 from .plans import KINDS, Here, PlanError
 from .records import Managed
 from .references import Reference, references
@@ -67,7 +68,7 @@ class Job:
         self._ended(self.problem)
 
 
-class DataManageDesk(CheckDesk):
+class DataManageDesk(CheckDesk, NewsDesk):
     """One request of the page, by the person using MIKAGE (`kept`: what this window keeps between requests: the job)."""
 
     def __init__(self, client: EsriClient, config: Any, user: str, kept: Optional[dict] = None, now: Callable[[], int] = lambda: int(time.time() * 1000),
@@ -87,7 +88,7 @@ class DataManageDesk(CheckDesk):
     def home(self, _ask: Mapping[str, Any]) -> dict[str, Any]:
         """The classes in their order with their records, the changes, and the one half way; `people`: who the user names are."""
         taxa = self._taxa()
-        changes = self.managed.changes.changes()
+        changes = self._changes()
         former = FormerNames(c["names"] for c in changes if c["state"] in (CHANGE_DONE, CHANGE_RUNNING))
         classes, why = lists.classes(self.managed, taxa, ClassIndex(taxa, former))
         return {"user": self.user, "people": lists.people(self.client, self.config), "classes": classes, "why": why, **self._listed(changes)}
@@ -121,8 +122,11 @@ class DataManageDesk(CheckDesk):
                 "back": mine.work.back if here and running and c["state"] == CHANGE_UNDOING else None, "problem": mine.problem if here and half and not running else "",
                 "can": {"resume": half and not running, "undo": (c["kind"] in KINDS or c["kind"] == DATA_FIX) and free and not running and c["state"] in (CHANGE_DONE, CHANGE_RUNNING)}}
 
+    def _changes(self) -> list[dict[str, Any]]:
+        return self.managed.changes.changes(self.managed.changes.of_data)
+
     def changes(self, _ask: Mapping[str, Any]) -> dict[str, Any]:
-        return self._listed(self.managed.changes.changes())
+        return self._listed(self._changes())
 
     def change(self, ask: Mapping[str, Any]) -> dict[str, Any]:
         """{id}: a change with what it wrote (`counts` by table), what could not be, and what was left when it was taken back."""

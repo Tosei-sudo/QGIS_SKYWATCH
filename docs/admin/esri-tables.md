@@ -2006,17 +2006,17 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_DATA_CHANGE`（データの変更の記録）
 
-設定ファイルの `dataChanges.url`。[データ管理](../features/data-management.md)で分類を統合したときと、QGIS の「分類体系の編集」で分類の名前を変えた・移したときに、1 つの変更で 1 行。だれが・いつ・なぜ・何を何にしたかと、どこまで進んだかを残す。前の名前で届いたデータを今の分類として読むのにも使うので、**行を消さない**（消すと、その変更の前の名前は読めなくなる）。書くのは MIKAGE だけ。
+設定ファイルの `dataChanges.url`。[データ管理](../features/data-management.md)で分類を統合したときと、QGIS の「分類体系の編集」で分類の名前を変えた・移したときに、1 つの変更で 1 行。だれが・いつ・なぜ・何を何にしたかと、どこまで進んだかを残す。前の名前で届いたデータを今の分類として読むのにも使うので、**行を消さない**（消すと、その変更の前の名前は読めなくなる）。「新しく増えた項目」を始めたときと、項目を「このまま」にしたときも、ここに 1 行ずつ残す（データは変えない）。書くのは MIKAGE だけ。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `CHANGE_ID` | 変更ID | `String(64)` | 変更の ID（`DC-XXXXXXXX`）。**必須** | `id` |
-| `CHANGE_KIND` | したこと | `String(32)` | `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` データの点検で直した・`DATA_NUMBER` データの点検で識別符号を振った。**必須** | `kind` |
+| `CHANGE_KIND` | したこと | `String(32)` | `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` データの点検で直した・`DATA_NUMBER` データの点検で識別符号を振った・`REVIEW_START` 「新しく増えた項目」を始めた・`REVIEW_KEEP` 新しい項目を「このまま」にした（未確認に戻すと `STATE` が `UNDONE`）。**必須** | `kind` |
 | `STATE` | 状態 | `String(16)` | `RUNNING` 書き換えの途中・`DONE` 完了・`UNDOING` 元に戻す途中・`UNDONE` 元に戻した。**必須** | `state` |
 | `BEFORE_NAMES` | 変える前の名前 | `String(2000)` | 変える前の分類（`船舶 > 貨物`。統合で複数なら改行で区切る）。個体の統合では個体（`第二丸（船舶 > 貨物船）`）、活動の統合では活動。**必須** | `before` |
 | `AFTER_NAME` | 変えたあとの名前 | `String(1000)` | 変えたあとの分類（統合では残した分類・個体・活動）。**必須** | `after` |
 | `NAME_PAIRS` | 前の名前と今の名前 | `String(100000)` | 前の名前と今の名前の組の JSON（`[{ "from", "to", "fromId", "toId" }]`。ID は、ちがう分類になったときだけ。活動は `[{ "word", "to", "root" }]`、`root` は大分類。個体は `[{ "member", "to", "names", "kind" }]`、対象物は `[{ "thing", "to" }]`、どちらも ID）。前の名前の読み替えに使う。**必須** | `names` |
-| `DETAIL` | 中身 | `String(100000)` | 統合の指定・表ごとの件数・元に戻さなかったものの JSON。**必須** | `detail` |
+| `DETAIL` | 中身 | `String(100000)` | 統合の指定・表ごとの件数・元に戻さなかったものの JSON。`REVIEW_KEEP` は確認した項目（`{ "type", "id" }`）。**必須** | `detail` |
 | `REASON` | 理由 | `String(1000)` | 理由（画面で書いたもの）。**必須** | `reason` |
 | `ROW_COUNT` | 書き換えた件数 | `Integer` | 書き換えた件数（途中は、そこまでの件数）。**必須** | `rows` |
 | `TOTAL_COUNT` | 書き換える件数 | `Integer` | 書き換える件数。**必須** | `total` |
@@ -2029,14 +2029,14 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_DATA_CHANGE_ITEM`（データの変更の中身）
 
-設定ファイルの `dataChanges.items`。変更で書き換えた 1 件ずつの、前と後の値。何百件かを 1 行の JSON にまとめる。「元に戻す」と「続きから」が読む。古い変更を元に戻さないと決めたら、その行は消してよい。書くのは MIKAGE だけ。
+設定ファイルの `dataChanges.items`。変更で書き換えた 1 件ずつの、前と後の値。何百件かを 1 行の JSON にまとめる。「元に戻す」と「続きから」が読む。古い変更を元に戻さないと決めたら、その行は消してよい。ただし `REVIEW_START` の行（「新しく増えた項目」を始めたときにあった分類・個体・活動の控え）は消さない（消すと、すべてが新しい項目として出る）。書くのは MIKAGE だけ。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `ITEM_ID` | 中身ID | `String(64)` | 中身の ID（`DI-XXXXXXXX`）。**必須** | `id` |
 | `CHANGE_ID` | 変更ID | `String(64)` | 変更（`TBL_DATA_CHANGE`）の ID。**必須** | `change` |
 | `SORT_ORDER` | 順番 | `Integer` | 変更の中で書いた順。**必須** | `order` |
-| `TABLE_NAME` | 書き換えたデータ | `String(64)` | 書き換えたデータ（`taxonomy` 分類と個体、`records:…` 観測記録、`alertRules` 通報の条件など）。**必須** | `table` |
+| `TABLE_NAME` | 書き換えたデータ | `String(64)` | 書き換えたデータ（`taxonomy` 分類と個体、`records:…` 観測記録、`alertRules` 通報の条件など）。「新しく増えた項目」の控えは `class`・`member`・`word`。**必須** | `table` |
 | `ROW_COUNT` | 件数 | `Integer` | この行にまとめた件数。**必須** | `rows` |
 | `ROW_VALUES` | 前と後の値 | `String(100000)` | 前と後の値の JSON（`{ 行の ID: [前, 後] }`。変わる項目だけ）。**必須** | `values` |
 
