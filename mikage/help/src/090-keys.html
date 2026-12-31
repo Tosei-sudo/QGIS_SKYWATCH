@@ -1,6 +1,6 @@
 <h2 id="keys">キーボードショートカット</h2>
-<p>どれも QGIS の <span class="ui">設定 ▸ キーボードショートカット…</span> に名前付きで並んでいて（「観測記録」などで検索）、そこで変えられます。</p>
-<h3 id="keys-global">どこにいても効くキー</h3>
+<p>ショートカットは、QGIS の <span class="ui">設定 ▸ キーボードショートカット…</span> で変更できます。「観測記録」などの名前で検索すると見つかります。</p>
+<h3 id="keys-global">どの画面でも使用できるキー</h3>
 <table>
 <tr><th>キー</th><th>操作</th></tr>
 <tr><td><span class="key">Ctrl+Alt+O</span></td><td>観測記録ドックを開く</td></tr>
@@ -10,33 +10,34 @@
 <tr><td><span class="key">Ctrl+Alt+N</span></td><td>新着画像（ブラウザ）を開く</td></tr>
 <tr><td><span class="key">Ctrl+Alt+PageDown</span> ／ <span class="key">Ctrl+Alt+PageUp</span></td><td>観測記録: 次の画像 ／ 前の画像</td></tr>
 <tr><td><span class="key">Ctrl+Alt+E</span></td><td>観測記録: クリック記録の開始・終了</td></tr>
-<tr><td><span class="key">Ctrl+Alt+D</span></td><td>観測記録: 地図の印を隠す・戻す</td></tr>
+<tr><td><span class="key">Ctrl+Alt+D</span></td><td>観測記録: 地図の印の表示・非表示</td></tr>
 </table>
-<h3 id="keys-dock">そのドックを触っているときだけ効くキー</h3>
+<h3 id="keys-dock">ドックの操作中だけ使用できるキー</h3>
+<p>そのドックを一度クリックしてから押します。</p>
 <table>
 <tr><th>ドック</th><th>キー</th><th>操作</th></tr>
 <tr><td>観測記録</td><td><span class="key">PageDown</span> ／ <span class="key">PageUp</span></td><td>次の画像 ／ 前の画像</td></tr>
 <tr><td>観測記録</td><td><span class="key">R</span></td><td>クリック記録の開始・終了</td></tr>
-<tr><td>観測記録</td><td><span class="key">1</span>〜<span class="key">9</span></td><td>活動の n 番目を選ぶ（10 番目からはキーなし。ボタンで選ぶ）</td></tr>
-<tr><td>観測記録</td><td><span class="key">Alt+1</span>〜<span class="key">Alt+5</span></td><td>同一候補の n 番目を選ぶ</td></tr>
-<tr><td>観測記録</td><td><span class="key">Enter</span>・<span class="key">Ctrl+Enter</span></td><td>フォームの記録・更新（記録中は地図を触っていても効く）</td></tr>
+<tr><td>観測記録</td><td><span class="key">1</span>〜<span class="key">9</span></td><td>活動の n 番目を選択（10 番目以降はキーがないため、ボタンで選択）</td></tr>
+<tr><td>観測記録</td><td><span class="key">Alt+1</span>〜<span class="key">Alt+5</span></td><td>同一候補の n 番目を選択</td></tr>
+<tr><td>観測記録</td><td><span class="key">Enter</span>・<span class="key">Ctrl+Enter</span></td><td>フォームの記録・更新（記録中は地図の操作中も使用可能）</td></tr>
 <tr><td>観測記録</td><td><span class="key">Esc</span></td><td>最後の点の取り消し・入力の終了・印のドラッグや回転の取り消し</td></tr>
 <tr><td>観測記録</td><td><span class="key">L</span></td><td>クリック数の切り替え（1 → 2 → 3 → 4 点）</td></tr>
 <tr><td>観測記録</td><td><span class="key">M</span></td><td>フォームの対象物を地図で測る（後端 → 前端 → 側面）</td></tr>
-<tr><td>観測記録</td><td><span class="key">N</span></td><td>AI の次の要確認へ（確信度の低いものから）</td></tr>
+<tr><td>観測記録</td><td><span class="key">N</span></td><td>AI の次の要確認へ移動（確信度の低い順）</td></tr>
 <tr><td>観測記録</td><td><span class="key">K</span></td><td>不可範囲（雲など）の記録</td></tr>
-<tr><td>観測記録</td><td><span class="key">Backspace</span></td><td>不可範囲の最後の頂点を 1 つ戻す・連続記録の 1 つ取り消し</td></tr>
-<tr><td>観測記録</td><td><span class="key">H</span></td><td>地図の印を隠す・戻す</td></tr>
-<tr><td>観測記録（一覧）</td><td><span class="key">Delete</span></td><td>選んだ記録の削除（確認あり）</td></tr>
+<tr><td>観測記録</td><td><span class="key">Backspace</span></td><td>不可範囲の最後の頂点の取り消し・連続記録の 1 件の取り消し</td></tr>
+<tr><td>観測記録</td><td><span class="key">H</span></td><td>地図の印の表示・非表示</td></tr>
+<tr><td>観測記録（一覧）</td><td><span class="key">Delete</span></td><td>選択した記録の削除（確認画面を表示）</td></tr>
 <tr><td>撮像計画</td><td><span class="key">Ctrl+Enter</span> ／ <span class="key">Esc</span></td><td>計算 ／ 中止</td></tr>
 <tr><td>分類体系の編集</td><td><span class="key">Alt+↑↓</span> ／ <span class="key">Insert</span> ／ <span class="key">Delete</span></td><td>並べ替え ／ 下に追加 ／ 削除</td></tr>
 </table>
 
-<h3 id="keys-help">このヘルプの画面で効くキー</h3>
-<p>このヘルプの画面の中だけで効くキーです（QGIS のキーボードショートカットには並ばず、変えられません）。使い方は <a href="#help-search">このヘルプの探し方</a> にあります。</p>
+<h3 id="keys-help">ヘルプの画面で使用できるキー</h3>
+<p>このヘルプの画面だけで使用できるキーです。QGIS のキーボードショートカットには表示されず、変更できません。検索の方法は <a href="#help-search">このヘルプの探し方</a> にあります。</p>
 <table>
 <tr><th>キー</th><th>操作</th></tr>
 <tr><td><span class="key">Enter</span> ／ <span class="key">Shift+Enter</span></td><td>検索欄で: 次の一致 ／ 前の一致</td></tr>
-<tr><td><span class="key">F3</span> ／ <span class="key">Shift+F3</span></td><td>次の一致 ／ 前の一致（ページや目次を触っていても効く）</td></tr>
-<tr><td><span class="key">Ctrl+F</span></td><td>検索欄に戻る（入っている語を選んだ状態で）</td></tr>
+<tr><td><span class="key">F3</span> ／ <span class="key">Shift+F3</span></td><td>次の一致 ／ 前の一致（ページや目次の操作中も使用可能）</td></tr>
+<tr><td><span class="key">Ctrl+F</span></td><td>検索欄に戻る（入力済みの語を選択した状態）</td></tr>
 </table>

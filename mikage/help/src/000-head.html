@@ -62,27 +62,27 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <body>
 
 <h1>MIKAGE の使い方</h1>
-<p class="lead">衛星画像の撮像計画・撮像依頼から、届いた画像の判読と観測記録までを QGIS で行うプラグインの、毎日の作業の手引きです。設定ファイルの書き方やサーバー側の表の作り方は、管理者向けの説明（README）にあります。</p>
+<p class="lead">MIKAGE は、衛星画像の撮像計画・撮像依頼から、届いた画像の判読と観測記録までを QGIS で行うプラグインです。このヘルプでは、毎日の作業の手順を説明します。設定ファイルの書き方やサーバー側の表の作成方法は、管理者向けの説明（README）にあります。</p>
 
 <table>
-<tr><th>知りたいこと</th><th>見る所</th></tr>
-<tr><td>まず何をすればよいか</td><td><a href="#start">はじめに</a>・<a href="#first">最初にすること</a></td></tr>
-<tr><td>画面の見方・ドックの出し方</td><td><a href="#screen">画面のつくり</a>・<a href="#common">どの担当でも使う操作</a></td></tr>
-<tr><td>よくある作業の流れを画面の写真で追う</td><td><a href="#howto">画面つきの手順書</a>（画像の記録と分担の完了・撮像の依頼と確認・撮像計画の計算と採否・共有の関心地域の変更）</td></tr>
-<tr><td>撮像計画・撮像依頼を作る</td><td><a href="#plan">撮像計画の担当</a></td></tr>
+<tr><th>知りたいこと</th><th>参照する章</th></tr>
+<tr><td>最初に行うこと</td><td><a href="#start">はじめに</a>・<a href="#first">最初にすること</a></td></tr>
+<tr><td>画面の見方・ドックの開き方</td><td><a href="#screen">画面のつくり</a>・<a href="#common">どの担当でも使う操作</a></td></tr>
+<tr><td>よくある作業の手順を画面の写真で見る</td><td><a href="#howto">画面つきの手順書</a>（画像の記録と分担の完了・撮像の依頼と確認・撮像計画の計算と採否・共有の関心地域の変更）</td></tr>
+<tr><td>撮像計画・撮像依頼を作成する</td><td><a href="#plan">撮像計画の担当</a></td></tr>
 <tr><td>画像に写ったものを記録する</td><td><a href="#obs">観測記録の担当</a></td></tr>
 <tr><td>記録を点検・確認して確かなデータにする</td><td><a href="#quality">観測記録の確認（品質保証）</a></td></tr>
-<tr><td>似た艦の見分け方・分類の決まりを調べる、書き足す</td><td><a href="#knowledge">ナレッジ</a></td></tr>
-<tr><td>同じ意味で分かれてしまった分類・活動・個体を 1 つにまとめる（管理者）</td><td><a href="#data-manage">データ管理</a></td></tr>
-<tr><td>1 つの分類を 2 つに分ける、記録の分類や活動をまとめて変える（管理者）</td><td><a href="#data-manage-relabel">記録を付け直す</a></td></tr>
-<tr><td>新しく登録された分類・活動・個体を見て、残すか統合するかを決める（管理者）</td><td><a href="#data-manage-news">新しく増えた項目を確認する</a></td></tr>
-<tr><td>ほかの人が消した観測記録も含めて、まとめて元に戻す（管理者）</td><td><a href="#data-manage-deleted">削除データを復元する</a></td></tr>
-<tr><td>画像を見やすくする・比べる・測る</td><td><a href="#reading">画像判読</a></td></tr>
-<tr><td>ミカゲの不具合・要望を伝える</td><td><a href="#tickets-dock">不具合・要望を連絡する</a></td></tr>
-<tr><td>頼まれごとや作業を、担当と期限を決めて進める</td><td><a href="#tickets">チケットで仕事を進める</a></td></tr>
+<tr><td>似た艦の見分け方・分類の決まりを調べる、追記する</td><td><a href="#knowledge">ナレッジ</a></td></tr>
+<tr><td>重複した分類・活動・個体を 1 つに統合する（管理者）</td><td><a href="#data-manage">データ管理</a></td></tr>
+<tr><td>1 つの分類を 2 つに分ける、記録の分類や活動を一括で変更する（管理者）</td><td><a href="#data-manage-relabel">記録を付け直す</a></td></tr>
+<tr><td>新しく登録された分類・活動・個体を確認し、残すか統合するかを決める（管理者）</td><td><a href="#data-manage-news">新しく増えた項目を確認する</a></td></tr>
+<tr><td>他の人が削除した観測記録も含めて、一括で復元する（管理者）</td><td><a href="#data-manage-deleted">削除データを復元する</a></td></tr>
+<tr><td>画像を見やすくする・比較する・測る</td><td><a href="#reading">画像判読</a></td></tr>
+<tr><td>MIKAGE の不具合・要望を連絡する</td><td><a href="#tickets-dock">不具合・要望を連絡する</a></td></tr>
+<tr><td>依頼や作業を、担当と期限を決めて進める</td><td><a href="#tickets">チケットで仕事を進める</a></td></tr>
 <tr><td>キーで速く操作したい</td><td><a href="#keys">キーボードショートカット</a></td></tr>
 <tr><td>うまく動かない</td><td><a href="#trouble">困ったとき</a>・<a href="#offline">サーバーにつながらないとき</a></td></tr>
 <tr><td>言葉の意味</td><td><a href="#words">用語</a></td></tr>
-<tr><td>このヘルプで言葉を探す</td><td><a href="#help-search">このヘルプの探し方</a></td></tr>
+<tr><td>このヘルプで言葉を検索する</td><td><a href="#help-search">このヘルプの探し方</a></td></tr>
 </table>
 
