@@ -51,7 +51,7 @@ ANSWER_FIELDS = {
     "REQUIRED": "必ず見つけるもの（1）か加点（0）", "EXPLANATION": "解説", "REFERENCE_IMAGE": "参考写真のファイルか URL",
 }
 RESULT_FIELDS = {
-    "EXERCISE_ID": "問題の ID", "TITLE": "題名", "COURSE_NAME": "コース", "USER_NAME": "解答者", "EXERCISE_MODE": "練習 か 試験",
+    "EXERCISE_ID": "問題の ID", "TITLE": "題名", "COURSE_NAME": "コース", "USER_NAME": "解いた人", "EXERCISE_MODE": "練習 か 試験",
     "ATTEMPT": "何回目", "STARTED": "始めた日時", "FINISHED": "提出した日時", "SECONDS": "かかった秒数", "SCORE": "点（0〜100）",
     "PASSED": "合格（1・0）", "FOUND": "見つけた数", "MISSED": "見落とした数", "EXTRA": "誤りの数", "KIND_SCORE": "種別の正しさ（%）",
     "HINTS": "ヒントを見た回数", "DETAIL": "答えごとの結果（JSON）",

@@ -72,11 +72,11 @@ def main() -> None:
     dock.show()
     offer(dock.book, SHIP, PLANE)
     dock.book.add(139.7, 35.6, object="DDH-183", kind=SHIP, activity="停泊")
-    dock.step(1)
-    dock.set_active(True)
-    dock.map_clicked(139.71, 35.6, None)
-    dock.object_input.setText("ｄｄｈ 183")
-    dock._object_typed()
+    dock.images_part.step(1)
+    dock.modes_part.set_active(True)
+    dock.map_input_part.map_clicked(139.71, 35.6, None)
+    dock.form_part.object_input.setText("ｄｄｈ 183")
+    dock.form_part.object_typed()
     spin(300)
     asked = []
 
@@ -89,17 +89,17 @@ def main() -> None:
         return 0
 
     QMessageBox.exec = shot
-    form = dock.form.grab()
-    dock.submit()
+    form = dock.form_part.form.grab()
+    dock.form_part.submit()
     # The same thing again on this image; then its record given another 大分類.
-    dock.map_clicked(139.72, 35.6, None)
-    dock.object_input.setText("DDH-183")
-    dock._object_typed()
-    dock.submit()
-    dock.close_form()
-    dock.open_record(dock.book.here()[0])
-    dock.choose_kind(PLANE.split(" > "))
-    dock.submit()
+    dock.map_input_part.map_clicked(139.72, 35.6, None)
+    dock.form_part.object_input.setText("DDH-183")
+    dock.form_part.object_typed()
+    dock.form_part.submit()
+    dock.form_part.close_form()
+    dock.records_part.open_record(dock.book.here()[0])
+    dock.form_part.choose_kind(PLANE.split(" > "))
+    dock.form_part.submit()
     twice, across = asked
     form = form.copy(0, 0, form.width(), min(form.height(), 232))
     parts = [form, across, twice]

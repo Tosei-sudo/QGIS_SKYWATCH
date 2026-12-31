@@ -458,7 +458,7 @@
 <li>有効・用途を一括編集したとき、<span class="ui">元に戻す</span> を押したとき</li>
 </ul></li>
 <li>対象は、地域の前の形か現在の形の中にある記録と、その地域を地名にしていた記録です。記録の内容（種別・活動・位置など）や更新者・更新日時は変わりません</li>
-<li>終わると、保存のメッセージに続けて「観測記録 12 件の属性ルールを動かした」のように表示されます</li>
+<li>終わると、保存のメッセージに続けて「観測記録 12 件の属性ルールを実行」のように表示されます</li>
 <li>記録が 2,000 件を超えるときは、件数を示す確認画面が表示されます。計算は裏で進むため、他の作業を続けられます</li>
 <li>ArcGIS Pro など MIKAGE 以外で地域を編集したときは、<span class="ui">共有</span> のタブで地域を選択して <span class="ui">その他 ▸ 観測記録の属性ルールを実行…</span> を選択します。件数を確認した後、同じように計算し直します。このボタンは、職場で設定している場合だけ表示されます</li>
 </ul>
@@ -641,7 +641,7 @@
 <p class="pic"><img src="images/ref-import-01-dialog.png" alt="参考情報の取り込み（JSON）の画面。地名の対応に、見つからない表記と 2 つ以上ある表記が「地名なし」として出て、その行も新規で取り込める"></p>
 <ol>
 <li>ドック <a class="open" href="mikage:open/参考情報">参考情報</a> の <span class="ui">JSON 取り込み…</span> を押します</li>
-<li><span class="ui">参照</span> で JSON ファイルを選択すると、すぐに試行が始まります。現在の参考情報と照合するだけで、保存はしません。行ごとに <span class="ui">新規</span>・<span class="ui">更新</span>・<span class="ui">変更なし</span>・<span class="ui">重複（飛ばす）</span>・<span class="ui">エラー</span> と、変わる項目かエラーの理由が表示されます。<span class="ui">エラー・注意の行のみ</span> で絞り込めます</li>
+<li><span class="ui">参照</span> で JSON ファイルを選択すると、すぐに試行が始まります。現在の参考情報と照合するだけで、保存はしません。行ごとに <span class="ui">新規</span>・<span class="ui">更新</span>・<span class="ui">変更なし</span>・<span class="ui">重複（スキップ）</span>・<span class="ui">エラー</span> と、変わる項目かエラーの理由が表示されます。<span class="ui">エラー・注意の行のみ</span> で絞り込めます</li>
 <li>地名が一致しない行があると、<span class="ui">地名の対応</span> が開きます。必要に応じて地名を設定します（<a href="#references-import-areas">取り込みで地名を設定する</a>）</li>
 <li><span class="ui">取り込み（n 件）</span> を押すと保存されます。エラーの行は除き、残りを取り込みます。終わると、ドックには取り込んだ参考情報だけが表示されます。<span class="ui">すべてに戻す</span> で期間の一覧に戻ります</li>
 </ol>
