@@ -37,7 +37,7 @@ from . import theme
 from ..core import time_display
 from ..core.training.api import (
     best_of, CHANGE, exam_taken, EXAM, Exercise, ITEM_NAMES, kind_text, MEASURE, MISSED, MISSED_BONUS, mistaken, Outcome,
-    RIGHT, tries_of,
+    RIGHT, state_text, tries_of,
 )
 from .emphasis import emphasize
 from .fit import fit_text
@@ -452,7 +452,7 @@ class ReviewWindow(QWidget):
                     given_kind, given_more = answer_text(row, given=True)
                     color = STATE_COLORS.get(row.state, ORANGE)
                     mark = "●" if row.found else "○"
-                    cells = [_item(str(row.answer.number)), _item(f"{mark} {row.state}", color), _item(truth_kind), _item(given_kind),
+                    cells = [_item(str(row.answer.number)), _item(f"{mark} {state_text(row.state)}", color), _item(truth_kind), _item(given_kind),
                              _item(f"{given_more}（正: {truth_more}）" if row.found and given_more != truth_more else given_more),
                              _item(f"{row.earned:.0f}", align=Qt.AlignmentFlag.AlignRight)]
                 else:

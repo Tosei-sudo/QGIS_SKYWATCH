@@ -243,7 +243,7 @@ def trial_csv(shots: Sequence[Shot], flows: Sequence[Flow], label_of: Callable[[
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\r\n")
     w.writerow(["撮像（ローカル）", "撮像の時刻", "衛星", "種別", "システム", "対象", "地上局", "受信開始（ローカル）", "受信終了（ローカル）",
-                *(f"{n}の終了（ローカル）" for n in steps), "登録・標準（ローカル）", "登録・長め（ローカル）", "撮像から登録まで（分）",
+                *(f"{n}の終わり（ローカル）" for n in steps), "登録・標準（ローカル）", "登録・長め（ローカル）", "撮像から登録まで（分）",
                 "撮像から登録まで・長め（分）"])
     for shot in shots:
         flow, d = flows[shot.flow], shot.delivery

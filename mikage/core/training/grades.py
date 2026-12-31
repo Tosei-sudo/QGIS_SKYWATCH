@@ -182,7 +182,7 @@ def grades_csv(table: Grades) -> str:
     """The grid as CSV: a row per person, each exercise's score (空: not tried) and whether passed, and the progress."""
     out = io.StringIO()
     w = csv.writer(out)
-    head = ["解答者"]
+    head = ["解いた人"]
     for c in table.columns:
         head += [f"{c.title}（点）", f"{c.title}（合否）", f"{c.title}（回数）"]
     head += ["合格した問題", "問題の数"]
