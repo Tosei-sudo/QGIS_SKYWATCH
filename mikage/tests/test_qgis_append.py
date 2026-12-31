@@ -295,7 +295,7 @@ def test_the_plugins_own_tables_are_for_administrators_only(plugin):
     admin.set_target_url(GLOSSARY)
     assert wait_for(lambda: admin.target is not None)
     assert admin.target_select.currentText() == "設定ファイルの表: 備考の単語集（単語集）"
-    assert "注意: ミカゲ自身の「単語集」の表" in admin.target_note.text()
+    assert "注意: MIKAGE 自身の「単語集」の表" in admin.target_note.text()
     assert checked(admin).count(ap.ADD) == 4
     for x in (d, admin):
         x.close_all()

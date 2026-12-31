@@ -61,13 +61,13 @@ def ask_of(body: Any) -> WordsAsk:
         raise WordsError("要求は読み込み不可（question・written・error は文字列）")
     question = " ".join(question.split())
     if not question:
-        raise WordsError("問いが空（作りたいパネルを言葉で書く）")
+        raise WordsError("問いが空（作りたいパネルを言葉で入力）")
     if len(question) > MAX_QUESTION:
-        raise WordsError(f"問いが長すぎる（{MAX_QUESTION} 文字まで）")
+        raise WordsError(f"問いの文字数が超過（{MAX_QUESTION} 文字まで）")
     if len(written) > MAX_SQL:
-        raise WordsError(f"SQL が長すぎる（{MAX_SQL} 文字まで）")
+        raise WordsError(f"SQL の文字数が超過（{MAX_SQL} 文字まで）")
     if bool(written.strip()) != bool(error.strip()):
-        raise WordsError("直す SQL とそのエラーは 2 つそろえて送る")
+        raise WordsError("修正する SQL とそのエラーは両方必要")
     return WordsAsk(question, written.strip(), " ".join(error.split())[:MAX_ERROR])
 
 

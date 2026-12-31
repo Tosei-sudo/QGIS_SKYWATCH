@@ -797,8 +797,8 @@ COMMIT;
 [建物台帳](features/buildings.md#建物台帳buildings)（`TBL_BUILDING`）と、見通し（[撮像計画](features/plan.md#見通し開口部すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。手で直した値は取り込みをやり直しても上書きしない。
 
 1. ブラウザで `tools/osm_buildings.html` を開く（ライブラリ不要。OSM のデータと背景の地図はネットから）
-2. 地図を四角く囲む（2 km 四方まで）か「いまの表示範囲」で範囲を決め、「OSM から読む」。読むもとは Overpass API（既定 `https://overpass-api.de/api/interpreter`、別のサーバーも可）か OSM API（`api.openstreetmap.org`、5 万点まで）。ネットにつながらない PC では、ほかで保存した `.osm`（XML）か Overpass の JSON を「ファイル」で読む
-3. 地図（LOD ごとの色、点線は高さが推定）と「3D」で確かめる。建物をクリックすると高さを直したり、「壁をクリックして口を足す」で窓・扉を足したりできる
+2. 地図を四角く囲む（2 km 四方まで）か「現在の表示範囲」で範囲を決め、「OSM から読み込み」。読むもとは Overpass API（既定 `https://overpass-api.de/api/interpreter`、別のサーバーも可）か OSM API（`api.openstreetmap.org`、5 万点まで）。ネットにつながらない PC では、ほかで保存した `.osm`（XML）か Overpass の JSON を「ファイル」で読む
+3. 地図（LOD ごとの色、点線は高さが推定）と「3D」で確かめる。建物をクリックすると高さを直したり、「壁をクリックして口を追加」で窓・扉を足したりできる
 4. 「ArcGIS に取り込むファイルを保存」で `mikage_buildings_<日付>_<緯度>_<経度>.json` を保存し、ArcGIS Pro の Python で、まず `--check` で点検してから取り込む
 
 ```bat

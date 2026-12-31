@@ -132,7 +132,7 @@ class TicketMail:
                 (board.projects.get(ticket["project"]) or {}).get("name") or ticket["project"], ("題名", ticket["title"]),
                 [("通知", first["body"])] if by_rule else [],
                 config.classification.of_item("TBL_TICKET", ticket.get("level") or "", *(r["level"] for r in rows)),
-                [f"http://127.0.0.1:{config.analysis_port}/#tickets/{ticket['no']}", "（ミカゲを起動している PC で開けます）"])))
+                [f"http://127.0.0.1:{config.analysis_port}/#tickets/{ticket['no']}", "（MIKAGE を起動している PC で開けます）"])))
         return out, notes
 
 

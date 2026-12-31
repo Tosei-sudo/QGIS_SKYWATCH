@@ -444,7 +444,7 @@ class TablePart(Part):
         first = records[0]
         fields = [
             BulkField("kind", self.tr("種別"), words=dock.form_part.kinds_model.stringList(), value=first.kind,
-                      tip=self.tr("分類体系にある分類（下のボタンでも選択可能。大分類だけでも可）"), check=book.kind_problem, taxonomy=book.offered_taxonomy()),
+                      tip=self.tr("分類体系にある分類（下のボタンでも選択可能。大分類のみでも可能）"), check=book.kind_problem, taxonomy=book.offered_taxonomy()),
             BulkField("activity", self.tr("活動"), words=book.activity_words(first.kind), value=first.activity,
                       tip=self.tr("消失の記録は活動なしのまま")),
             BulkField("confidence", self.tr("確度"), choices=["", *(c.label for c in book.confidences())], value=first.confidence),

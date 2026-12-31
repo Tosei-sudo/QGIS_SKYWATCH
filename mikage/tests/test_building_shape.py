@@ -147,7 +147,7 @@ def test_an_l_shaped_building_and_a_courtyard():
         roofs = [f["rings"][0] for f in made.faces if f["kind"] == "roof"]
         assert sum(abs(bs.area2(r)) for r in roofs) == pytest.approx(bs.area2(outer), rel=1e-4)
     court = bs.volume_faces(*COURTYARD, 0.0, 9.0, 14.0, "gabled")
-    assert court.shape == "flat" and court.notes == ["中庭のある屋根は平らにした"] and len(court.faces[0]["rings"]) == 2
+    assert court.shape == "flat" and court.notes == ["中庭のある屋根は平らとして作成"] and len(court.faces[0]["rings"]) == 2
     assert [f["ring"] for f in court.faces if f["kind"] == "wall"] == [0] * 4 + [1] * 4
 
 
