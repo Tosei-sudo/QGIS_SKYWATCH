@@ -545,6 +545,8 @@ class RecordReturn:
             out["kind"] = self.back.kind(before["kind"], before.get("class_id", mark.class_id))
         if before.get("read_kind"):
             out["read_kind"] = self.back.kind(before["read_kind"], "")
+        if "activity" in before:
+            out["activity"] = self.back.activity(before["activity"], self.back.kind(mark.kind, mark.class_id))
         out = changed_of(mark, out)
         return out if not out or all(self._same(k, mark, after) for k in after if k != "class_id") else None
 
@@ -557,6 +559,9 @@ class RecordReturn:
             return plain_kind(self.back.kind(said, mark.class_id)) == plain_kind(self.back.kind(after[k], after.get("class_id", mark.class_id)))
         if k == "read_kind":
             return plain_kind(self.back.kind(said, "")) == plain_kind(self.back.kind(after[k], ""))
+        if k == "activity":
+            kind = self.back.kind(mark.kind, mark.class_id)
+            return self.back.activity(said, kind) == self.back.activity(after[k], kind)
         return k == "candidates" and self._classes(said) == self._classes(after[k])
 
     def _classes(self, text: str) -> list[tuple[str, str]]:

@@ -49,11 +49,11 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         Moment, NamedArea, poll_log, rings_box, USE_BOTH, USE_INTEREST, USE_PLACE,
     )
     from .areas import area_label, covering_areas
-    from .activity_merge import ActivityShift, merged_later, plan_words
+    from .activity_merge import ActivityShift, merged_later, plan_words, word_refusal
     from .class_ids import ClassIndex, ClassMark, MarkQuery, MemberIds, candidates_fix, class_fix, member_fix, plain_kind
     from .class_merge import BOTH, CLASS as CLASS_ROW, MEMBER as MEMBER_ROW, MergePlan, RecordReturn, RecordShift, plan_merge, rows_of, shifted, taxa_of, without
     from .data_changes import (
-        ACTIVITY_MERGE, CLASS_MERGE, CLASS_RELABEL, CLASS_RENAME, DATA_FIX, DATA_NUMBER, MEMBER_MERGE, DONE as CHANGE_DONE, DataChanges, RUNNING as CHANGE_RUNNING, UNDOING as CHANGE_UNDOING, UNDONE as CHANGE_UNDONE,
+        ACTIVITY_MERGE, ACTIVITY_RELABEL, CLASS_MERGE, CLASS_RELABEL, CLASS_RENAME, DATA_FIX, DATA_NUMBER, MEMBER_MERGE, DONE as CHANGE_DONE, DataChanges, RUNNING as CHANGE_RUNNING, UNDOING as CHANGE_UNDOING, UNDONE as CHANGE_UNDONE,
         REVIEW_KEEP, REVIEW_START, VALUES_MAX, former_or_none,
     )
     from .former_names import FormerNames, MemberPair, NamePair, NO_NAMES, ThingPair, WordPair, renamed as renamed_kind
@@ -691,8 +691,8 @@ __all__ = [
     "managed_table", "plain_kind", "plan_merge", "renamed_kind", "rows_of", "shifted", "taxa_of", "without",
     "ACTIVITY_MERGE", "ActivityShift", "Individual", "MEMBER_MERGE", "MemberIds", "MemberShift", "Shift", "WordPair", "activity_names", "individuals_of",
     "merged_later", "plan_members", "plan_things", "spellings_key", "plan_words",
-    "CLASS_RELABEL", "CLASS_ROW", "IN_CHUNK", "Into", "MEMBER_ROW", "MadeClass", "NamedArea", "Relabel", "RelabelPlan", "ThingsOf", "envelope", "kind_condition", "made_class",
-    "members_query", "moved_members", "name_taken", "new_path", "own_names", "plan_relabel", "rings_box", "time_condition", "written_condition",
+    "ACTIVITY_RELABEL", "CLASS_RELABEL", "CLASS_ROW", "IN_CHUNK", "Into", "MEMBER_ROW", "MadeClass", "NamedArea", "Relabel", "RelabelPlan", "ThingsOf", "envelope", "kind_condition", "made_class",
+    "members_query", "moved_members", "name_taken", "new_path", "own_names", "plan_relabel", "rings_box", "time_condition", "word_refusal", "written_condition",
     "DATA_FIX", "DATA_NUMBER", "FIELDS_ROW", "MemberPair", "ThingPair", "candidates_fix", "class_fix", "member_fix",
     "DATA_FIX", "DATA_NUMBER", "REVIEW_KEEP", "REVIEW_START", "FIELDS_ROW", "MemberPair", "ThingPair", "candidates_fix", "class_fix", "member_fix",
 ]

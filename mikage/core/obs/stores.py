@@ -969,17 +969,24 @@ class EsriObservationStore:
                                  taken if taken is not None else ms_of(a.get(f["created"]))))
         return out
 
-    def glance(self, where: str, roles: Sequence[str], extra: Optional[dict[str, str]] = None, limit: int = 1_000_000) -> list[Observation]:
+    def glance(self, where: str, roles: Sequence[str], extra: Optional[dict[str, str]] = None, said: Optional[dict[str, dict[str, Any]]] = None) -> list[Observation]:
         """
         The records of a where (deleted ones too), many at once: they say only what `roles` ask, besides which they are and their place. `extra`: the
-        query's own (a geometry). To be looked at, never saved: what was not asked is empty in them.
+        query's own (a geometry); `said`: filled with what each says by role, as it is written ({record id: …}; some roles an Observation has not).
+        To be looked at, never saved: what was not asked is empty in them.
         """
         types, oid = self._layer.ready()
         f = self.config.fields
         names = dict.fromkeys(n for n in (*(f[r] for r in ("id", "objectId", *roles)), oid) if n in types or n == oid)
         whole = " AND ".join(f"({p})" for p in (self.config.where, where) if p) or "1=1"
-        rows = self.client.query_all(self.config.url, whole, self.token, out_fields=",".join(names), extra=extra, limit=limit)
-        return [o for o in (self._record_of(row, oid) for row in rows) if o is not None]
+        out = []
+        for row in self.client.query_all(self.config.url, whole, self.token, out_fields=",".join(names), extra=extra, limit=1_000_000):
+            o = self._record_of(row, oid)
+            if o is not None:
+                out.append(o)
+                if said is not None:
+                    said[o.id] = {r: row["attributes"].get(f[r]) for r in roles}
+        return out
 
     def how_many(self, where: str, extra: Optional[dict[str, str]] = None) -> int:
         """How many records a where (with `extra`: glance) has."""

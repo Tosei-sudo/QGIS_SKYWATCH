@@ -2011,7 +2011,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `CHANGE_ID` | 変更ID | `String(64)` | 変更の ID（`DC-XXXXXXXX`）。**必須** | `id` |
-| `CHANGE_KIND` | したこと | `String(32)` | `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` データの点検で直した・`DATA_NUMBER` データの点検で識別符号を振った・`CLASS_RELABEL` 記録の付け直しで分類を変えた・`REVIEW_START` 「新しく増えた項目」を始めた・`REVIEW_KEEP` 新しい項目を「このまま」にした（未確認に戻すと `STATE` が `UNDONE`）。**必須** | `kind` |
+| `CHANGE_KIND` | したこと | `String(32)` | `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` データの点検で直した・`DATA_NUMBER` データの点検で識別符号を振った・`CLASS_RELABEL` 記録の付け直しで分類を変えた・`ACTIVITY_RELABEL` 記録の付け直しで活動を変えた・`REVIEW_START` 「新しく増えた項目」を始めた・`REVIEW_KEEP` 新しい項目を「このまま」にした（未確認に戻すと `STATE` が `UNDONE`）。**必須** | `kind` |
 | `STATE` | 状態 | `String(16)` | `RUNNING` 書き換えの途中・`DONE` 完了・`UNDOING` 元に戻す途中・`UNDONE` 元に戻した。**必須** | `state` |
 | `BEFORE_NAMES` | 変える前の名前 | `String(2000)` | 変える前の分類（`船舶 > 貨物`。統合で複数なら改行で区切る）。個体の統合では個体（`第二丸（船舶 > 貨物船）`）、活動の統合では活動。**必須** | `before` |
 | `AFTER_NAME` | 変えたあとの名前 | `String(1000)` | 変えたあとの分類（統合では残した分類・個体・活動）。**必須** | `after` |

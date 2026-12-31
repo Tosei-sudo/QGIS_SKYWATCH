@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Mapping, Op
 from .. import audit
 from ..dashboard_text import new_id, text_of
 from ..esri import EsriClient, EsriError
-from ..named_areas import settings_for
 from ..obs.api import (
     ACTIVITY_MERGE, CHANGE_DONE, CHANGE_RUNNING, CHANGE_UNDONE, CLASS_MERGE, MEMBER_MERGE, REVIEW_KEEP, REVIEW_START, ClassIndex, individuals_of, kind_of, large_class,
     path_of, within,
@@ -295,22 +294,9 @@ class NewsDesk:
 
     def _latest(self, records: Records, more: str, index: ClassIndex) -> list[dict[str, Any]]:
         rows = records.latest(more, ("kind", "classId", "activity", "imageTime", "namedAreaObjectId"), LATEST)
-        places = self._places([int(r["namedAreaObjectId"]) for r in rows if r["namedAreaObjectId"]])
+        places = lists.places(self.client, self.config, [int(r["namedAreaObjectId"]) for r in rows if r["namedAreaObjectId"]])
         return [{"kind": index.kind(text_of(r["kind"]), text_of(r["classId"])), "activity": text_of(r["activity"]), "at": r["imageTime"],
                  "place": places.get(r["namedAreaObjectId"], "")} for r in rows]
-
-    def _places(self, oids: Sequence[int]) -> dict[int, str]:
-        """The names of some 地名のポリゴン ({} when they cannot be read: the records are shown without)."""
-        settings = settings_for(self.config)
-        if not oids or settings is None:
-            return {}
-        source = settings.areas
-        try:
-            oid = self.client.layer(source.url).object_id_field
-            found = self.client.query_all(source.url, f"{oid} IN ({','.join(str(i) for i in dict.fromkeys(oids))})", out_fields=f"{oid},{source.fields['name']}", geometry=False)
-        except EsriError:
-            return {}
-        return {x["attributes"][oid]: text_of(x["attributes"].get(source.fields["name"])) for x in found}
 
     # ---- begun, left as it is, put back ----
 

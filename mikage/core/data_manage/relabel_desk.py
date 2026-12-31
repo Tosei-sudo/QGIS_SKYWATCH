@@ -1,7 +1,7 @@
 """
 What the page 「記録の付け直し」 asks (docs/features/data-management.md 「窓口」): what there is to narrow down by, the 対象物 found, what giving some of
-them another class would write, and that begun (a change like a merge: kept, gone on with, taken back). Which records change is worked out in
-core/obs/relabel.py, found by conditions.py, written by relabel_job.py.
+them another class would write, and that begun (a change like a merge: kept, gone on with, taken back); so too some records and another 活動. Which records
+change is worked out in core/obs/relabel.py (the 活動: relabel_words.py), found by conditions.py, written by relabel_job.py.
 """
 from __future__ import annotations
 
@@ -14,18 +14,18 @@ from .. import errors
 from ..dashboard_text import layout_text, text_of
 from ..esri import EsriError
 from ..obs.api import (
-    CHANGE_RUNNING, CHANGE_UNDOING, CHANGE_UNDONE, CLASS_RELABEL, CLASS_ROW, ClassMark, Into, MadeClass, MarkQuery, Relabel, RelabelPlan,
+    ACTIVITY_RELABEL, CHANGE_RUNNING, CHANGE_UNDOING, CHANGE_UNDONE, CLASS_RELABEL, CLASS_ROW, ClassIndex, ClassMark, Into, MadeClass, MarkQuery, Observation, Relabel, RelabelPlan,
     ThingsOf, activities_at, activity_names, individuals_of, kind_of, load_rules, made_class, members_query, moved_members, name_taken, new_path, own_names, path_of,
     plan_at, plan_relabel, rows_of, within,
 )
-from . import relabel_job
+from . import lists, relabel_job, relabel_words
 from .check_desk import CheckDesk, CheckError
-from .conditions import MOST, Conditions, Finder, choices, things_of
+from .conditions import MOST, SHOWN_ALONE, Conditions, Finder, choices, records_of, things_of
 from .job import CLASSES, Work
 from .plans import Here, PlanError, ids_of
 
 #: The kinds of a 付け直し (CHANGE_KIND), each with its name in the 監査ログ.
-RELABELS = {CLASS_RELABEL: "class-relabel"}
+RELABELS = {CLASS_RELABEL: "class-relabel", ACTIVITY_RELABEL: "activity-relabel"}
 #: What is listed of a kind on the page, and the classes named in the change's row.
 LISTED, NAMED = 20, 20
 #: The letters of DETAIL as it is begun: what could not be written is put in it at the end (TBL_DATA_CHANGE.DETAIL takes 100,000).
@@ -51,8 +51,19 @@ class _Planned:
         return self.relabel.into
 
 
+@dataclass
+class _Ready:
+    """A 付け直し as it is shown, and what it would be begun with: every record (and row of the classification) as it was and becomes, by table."""
+    shown: dict[str, Any]
+    items: Callable[[], dict[str, dict[str, list]]]
+    #: The change's row: what it was, what it becomes, its DETAIL.
+    before: Sequence[str]
+    after: str
+    detail: dict[str, Any]
+
+
 class RelabelDesk(CheckDesk):
-    """The part of the desk (desk.DataManageDesk) that gives records another class."""
+    """The part of the desk (desk.DataManageDesk) that gives records another class, or another 活動."""
 
     if TYPE_CHECKING:
         _here: Callable[[], Here]
@@ -63,21 +74,27 @@ class RelabelDesk(CheckDesk):
         return choices(self._here())
 
     def records(self, ask: Mapping[str, Any]) -> dict[str, Any]:
-        """{kind, where}: the 対象物 with records of these conditions."""
-        _kind_of(ask)
-        here = self._here()
+        """{kind, where}: the 対象物 with records of these conditions; for the 活動 the records themselves."""
+        alone, here = _kind_of(ask) == ACTIVITY_RELABEL, self._here()
         try:
-            total, found = (finder := Finder(here, Conditions.of(ask.get("where")))).found()
+            total, found = (finder := Finder(here, Conditions.of(ask.get("where")), seen=alone)).found(SHOWN_ALONE if alone else ())
         except PlanError as error:
             raise CheckError(str(error)) from None
-        members = here.member_ids
-        return {"found": {"total": total, "over": found is None, "things": things_of(
-            found or (), finder.index, lambda o: bool(members.find(o.object_name, finder.index.kind(o.kind, o.class_id), o.member_id)))}}
+        members, index = here.member_ids, finder.index
+
+        def who(o: Observation) -> bool:
+            return bool(members.find(o.object_name, index.kind(o.kind, o.class_id), o.member_id))
+
+        said = {"total": total, "over": found is None}
+        if not alone:
+            return {"found": {**said, "things": things_of(found or (), index, who)}}
+        areas = {o.id: int(oid) for o in found or () if (oid := finder.said[o.id]["namedAreaObjectId"])}
+        names = lists.places(self.client, self.config, areas.values())
+        return {"found": {**said, "records": records_of(found or (), index, who, {i: names.get(oid, "") for i, oid in areas.items()})}}
 
     # ---- worked out ----
 
     def _relabeled(self, ask: Mapping[str, Any]) -> _Planned:
-        _kind_of(ask)
         here, things = self._here(), ids_of(ask.get("things"), MOST)
         try:
             if not things:
@@ -116,7 +133,7 @@ class RelabelDesk(CheckDesk):
         rows = moved_members(here.taxa, plan.members, rows_of(here.taxa), relabel.into)
         if made is not None and plan.changes:
             rows = {f"{CLASS_ROW}{made.into.id}": [None, made.row()], **rows}
-        tidied = {"where": dict(ask["where"]), "rest": ask.get("rest") is not False, "count": len(things),
+        tidied = {"where": _kept(ask["where"]), "rest": ask.get("rest") is not False, "count": len(things),
                   **({"make": {"name": path[-1], "parent": text_of(make.get("parent"))[:255]}} if make else {"target": target})}
         return _Planned(here, relabel, plan, made, rows, tidied)
 
@@ -146,8 +163,42 @@ class RelabelDesk(CheckDesk):
     # ---- shown before it is made ----
 
     def relabel_preview(self, ask: Mapping[str, Any]) -> dict[str, Any]:
-        """{kind, where, things, target | make, rest}: what it would write."""
-        return {"preview": self._shown(self._relabeled(ask))}
+        """{kind, where, things, target | make, rest} (the 活動: {kind, where, records, activity}): what it would write."""
+        return {"preview": self._ready(ask).shown}
+
+    def _ready(self, ask: Mapping[str, Any]) -> _Ready:
+        return self._words(ask) if _kind_of(ask) == ACTIVITY_RELABEL else self._class(ask)
+
+    def _class(self, ask: Mapping[str, Any]) -> _Ready:
+        work = self._relabeled(ask)
+        shown = self._shown(work)
+        said = {"things": len(work.plan.things), "moved": shown["individuals"]["moved"], "made": work.made is not None}
+        detail = {"ask": work.ask, "to": {"id": work.into.id, "kind": work.into.kind}, "rest": work.ask["rest"], "seen": sorted(work.relabel.seen or ()), "members": work.plan.members,
+                  "counts": shown["counts"], "made": [work.into.id] if work.made is not None else [], "said": {"relabel": said}}
+        return _Ready(shown, lambda: {**({CLASSES: work.rows} if work.rows else {}), **_items(work.here, work.plan.changes, work.plan.marks)},
+                      _named(shown["before"], "分類"), work.into.kind, detail)
+
+    def _words(self, ask: Mapping[str, Any]) -> _Ready:
+        """What giving some records another 活動 would write."""
+        here, chosen, word = self._here(), ids_of(ask.get("records"), MOST), text_of(ask.get("activity")).strip()
+        try:
+            if not chosen:
+                raise PlanError("付け直す記録を選択")
+            if len(chosen) > MOST:
+                raise PlanError(f"一度に付け直す記録は {MOST:,} 件まで")
+            plan = relabel_words.planned(here, Conditions.of(ask.get("where")), chosen, word)
+        except PlanError as error:
+            raise CheckError(str(error)) from None
+        before, changes, after = plan.before(), plan.changes(), word or relabel_words.NO_WORD
+        things = len({o.object_id for o in plan.records.values()})
+        shown = {"kind": ACTIVITY_RELABEL, "before": relabel_words.words_of(before), "after": after, "things": things, "same": plan.same, "gone": plan.gone,
+                 "counts": _counted(len(changes)), "total": len(changes), "unlisted": relabel_words.unlisted(here, plan)[:LISTED],
+                 "rules": self._rules(plan.index, lambda r: not r.activities or word in r.activities,
+                                      lambda r: any(w in r.activities and (not r.kind or within(k, r.kind)) for k, w in before))}
+        shown["expect"] = _expect([word, sorted((i, o.activity) for i, o in plan.records.items())])
+        detail = {"ask": {"where": _kept(ask["where"]), "count": len(chosen), "activity": word}, "counts": shown["counts"],
+                  "said": {"relabel": {"things": things, "moved": 0, "made": False}}}
+        return _Ready(shown, lambda: _items(here, changes, plan.records), _named(shown["before"], "活動"), after, detail)
 
     def _shown(self, work: _Planned) -> dict[str, Any]:
         plan, relabel, taxa = work.plan, work.relabel, work.here.taxa
@@ -158,30 +209,29 @@ class RelabelDesk(CheckDesk):
         words = activity_names(activities_at(taxa, path_of(made.source))[0]) if made is not None else []
         shown = {
             "kind": CLASS_RELABEL, "before": [k or NO_KIND for k, _n in before.most_common()], "after": relabel.into.kind, "things": len(plan.things), "same": plan.same, "gone": plan.gone,
-            "counts": [{"key": "records", "label": "観測記録", "rows": len(plan.changes), "writable": True, "why": ""}], "total": len(plan.changes),
+            "counts": _counted(len(plan.changes)), "total": len(plan.changes),
             "deleted": sum(plan.marks[i].deleted for i in plan.changes),
             "rest": {"rows": len(plan.outside), "from": min(times, default=None), "to": max(times, default=None), "forced": plan.forced, "left": plan.left},
             "individuals": {"moved": len(moved), "names": sorted(moved.values())[:LISTED], "things": plan.others},
             "mixed": sorted(set(plan.mixed))[:LISTED],
             "made": {"name": path_of(made.into.kind)[-1], "from": made.source, "activities": words, "plan": plan_at(taxa, path_of(made.source))[0] is not None} if made else None,
         }
-        # What it would write, in short: the page sends it back, and one that would write something else now is shown again first.
         new = "new" if made else relabel.into.id
         said = [shown[k] for k in ("kind", "after", "before", "things", "mixed", "made")]
         said += [sorted(moved), sorted([i, *sorted({**to, "class_id": new}.items())] for i, to in plan.changes.items())]
-        return {**shown, "rules": self._rules(relabel, before),
-                "expect": hashlib.sha256(json.dumps(said, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]}
+        rules = self._rules(relabel.index, lambda r: within(relabel.into.kind, r.kind), lambda r: bool(r.kind) and any(within(k, r.kind) for k in before))
+        return {**shown, "rules": rules, "expect": _expect(said)}
 
-    def _rules(self, relabel: Relabel, before: Mapping[str, int]) -> dict[str, Any]:
-        """The 通報の条件 of the classes they had that are none of the class they are given."""
-        source, index = getattr(getattr(self.config, "alert_reports", None), "rules", None), relabel.index
+    def _rules(self, index: ClassIndex, still: Callable[[Any], bool], was: Callable[[Any], bool]) -> dict[str, Any]:
+        """The 通報の条件 the records met by their class (`was`) and meet no more (not `still`)."""
+        source = getattr(getattr(self.config, "alert_reports", None), "rules", None)
         if source is None:
             return {"count": 0, "list": [], "why": ""}
         try:
             rules = load_rules(self.client, source, now=lambda kind, words: (index.kind(kind, ""), index.activities(words, kind)))
         except EsriError as error:
             return {"count": 0, "list": [], "why": errors.detailed(error)}
-        lost = [r for r in rules if r.kind and any(within(k, r.kind) for k in before) and not within(relabel.into.kind, r.kind)]
+        lost = [r for r in rules if was(r) and not still(r)]
         return {"count": len(lost), "why": "",
                 "list": [{"kind": kind_of(r.kind), "activities": "・".join(r.activities), "area": r.area, "note": r.note} for r in lost[:LISTED]]}
 
@@ -191,36 +241,22 @@ class RelabelDesk(CheckDesk):
         """{…preview's, reason, expect}: begun ({change}); when it would write something else than was shown, that is answered ({preview, changed})."""
         reason = self._reason(ask)
         self._free()
-        work = self._relabeled(ask)
-        shown = self._shown(work)
-        if text_of(ask.get("expect")) != shown["expect"]:
-            return {"preview": shown, "changed": True}
-        if not work.plan.changes:
+        ready = self._ready(ask)
+        if text_of(ask.get("expect")) != ready.shown["expect"]:
+            return {"preview": ready.shown, "changed": True}
+        if not ready.shown["total"]:
             raise CheckError("付け直す記録なし")
-        items = {**({CLASSES: work.rows} if work.rows else {}), **self._items(work)}
-        said = {"things": len(work.plan.things), "moved": shown["individuals"]["moved"], "made": work.made is not None}
-        detail = {"ask": work.ask, "to": {"id": work.into.id, "kind": work.into.kind}, "rest": work.ask["rest"], "seen": sorted(work.relabel.seen or ()), "members": work.plan.members,
-                  "counts": shown["counts"], "made": [work.into.id] if work.made is not None else [], "said": {"relabel": said}}
-        if len(layout_text(detail)) > DETAIL:
+        if len(layout_text(ready.detail)) > DETAIL:
             raise CheckError("一度に付け直す個体か、条件の値が多すぎる（分けて付け直す）")
-        change = self._made({"kind": CLASS_RELABEL, "state": CHANGE_RUNNING, "before": "\n".join(_named(shown["before"])), "after": work.into.kind, "names": [],
-                             "detail": detail, "reason": reason, "rows": 0, "total": shown["total"], "by": self.user, "at": self.now(), "beat": self.now()})
+        items, kind = ready.items(), ready.shown["kind"]
+        change = self._made({"kind": kind, "state": CHANGE_RUNNING, "before": "\n".join(ready.before), "after": ready.after, "names": [],
+                             "detail": ready.detail, "reason": reason, "rows": 0, "total": ready.shown["total"], "by": self.user, "at": self.now(), "beat": self.now()})
 
         def do(job: Work) -> None:
             relabel_job.keep(job, items)
-            relabel_job.write(job)
+            relabel_job.WRITES[kind](job)
 
-        return self._begun(change, do, RELABELS[CLASS_RELABEL])
-
-    @staticmethod
-    def _items(work: _Planned) -> dict[str, dict[str, list]]:
-        """What each record was and becomes, by 保存先."""
-        out = {}
-        for records in work.here.managed.records:
-            kept = records.store.marks_kept()
-            theirs = {i: {k: v for k, v in new.items() if k in kept} for i, new in work.plan.changes.items() if i in records.store.oids}
-            out[records.table] = {i: records.item(work.plan.marks[i], new) for i, new in theirs.items() if new}
-        return out
+        return self._begun(change, do, RELABELS[kind])
 
     def relabel_again(self, change: dict[str, Any]) -> dict[str, Any]:
         """One (or its undo) left half way gone on with."""
@@ -232,7 +268,7 @@ class RelabelDesk(CheckDesk):
             ended = {"state": CHANGE_UNDONE, "undoneBy": self.user, "undoneAt": self.now(), "total": 0}
             self.managed.changes.update(change["oid"], ended)
             return {"change": self._value({**change, **ended}, None)}
-        return self._begun(change, relabel_job.write, action)
+        return self._begun(change, relabel_job.WRITES[change["kind"]], action)
 
     def relabel_back(self, change: dict[str, Any]) -> dict[str, Any]:
         work = self._work(change)
@@ -251,9 +287,33 @@ def _kind_of(ask: Mapping[str, Any]) -> str:
     return kind
 
 
-def _named(kinds: Sequence[str]) -> list[str]:
-    """The classes in the change's row, as many as it has room for."""
-    return [*kinds[:NAMED], f"ほか {len(kinds) - NAMED} 個の分類"] if len(kinds) > NAMED else list(kinds)
+def _named(names: Sequence[str], what: str) -> list[str]:
+    """The classes (or the 活動) in the change's row, as many as it has room for."""
+    return [*names[:NAMED], f"ほか {len(names) - NAMED} 個の{what}"] if len(names) > NAMED else list(names)
+
+
+def _kept(where: Mapping[str, Any]) -> dict[str, Any]:
+    """The conditions as the change keeps them (of the records asked for one by one, how many: they are its items)."""
+    return {**where, **({"records": len(where["records"])} if where.get("records") else {})}
+
+
+def _counted(rows: int) -> list[dict[str, Any]]:
+    return [{"key": "records", "label": "観測記録", "rows": rows, "writable": True, "why": ""}]
+
+
+def _expect(said: Any) -> str:
+    """What it would write, in short: the page sends it back, and one that would write something else now is shown again first."""
+    return hashlib.sha256(json.dumps(said, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _items(here: Here, changes: Mapping[str, Mapping[str, str]], were: Mapping[str, Any]) -> dict[str, dict[str, list]]:
+    """What each record was and becomes, by 保存先."""
+    out = {}
+    for records in here.managed.records:
+        kept = records.store.marks_kept()
+        theirs = {i: {k: v for k, v in new.items() if k in kept} for i, new in changes.items() if i in records.store.oids}
+        out[records.table] = {i: records.item(were[i], new) for i, new in theirs.items() if new}
+    return out
 
 
 __all__ = ["RELABELS", "RelabelDesk"]
