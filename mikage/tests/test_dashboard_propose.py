@@ -43,7 +43,7 @@ def test_the_request_is_checked():
     # (色分け may be left out unless the page says it cannot, the others the other way.)
     assert [f.required for f in dp.ask_of(_body(fields=[{"id": "split"}, {"id": "group"}, {"id": "x", "required": False}])).fields] == [False, True, False]
     assert dp.ask_of({"parts": PARTS, "prime": True}).prime
-    for body, why in [([], "JSON"), (_body(question=""), "頼みが空"), (_body(question="あ" * 201), "200 文字"), (_body(parts=[]), "parts が空"),
+    for body, why in [([], "JSON"), (_body(question=""), "依頼が空"), (_body(question="あ" * 201), "200 文字"), (_body(parts=[]), "parts が空"),
                       (_body(parts=[*PARTS, PARTS[0]]), "重複"), (_body(part="円グラフ"), "parts になし"), (_body(among=["画像"]), "data になし"),
                       (_body(fields=[{"id": "color"}]), "fields の id"), (_body(parts=[{"name": "あ"}] * 200), "個まで"), (_body(data=[3]), "columns")]:
         with pytest.raises(dp.ProposeError, match=why):
@@ -131,7 +131,7 @@ def test_the_servers_address():
         status, _h, body = request(s, "POST", path, _body(question="q"), headers={"Origin": f"http://127.0.0.1:{s.port}"})
         assert status == 200 and json.loads(body) == {"picks": ["表"]}
         status, _h, body = request(s, "POST", path, _body(question=""))
-        assert status == 200 and json.loads(body)["error"]["message"] == "頼みが空（どう見せたいかを言葉で書く）"
+        assert status == 200 and json.loads(body)["error"]["message"] == "依頼が空（見せ方を言葉で入力）"
         assert request(s, "POST", path, _body(), headers={"Origin": "https://evil.example"})[0] == 403
         assert request(s, "POST", path, _body(), headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
         assert request(s, "GET", path)[0] == 404 and request(s, "POST", path, b"{nope")[0] == 400

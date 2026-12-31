@@ -55,7 +55,7 @@ TIMEOUT = 30
 DAILY_BEFORE = 30
 
 #: 「稼働状況」 of the 統合データ分析 page (mikage-analysis src/main.ts), as a mail names it.
-PAGE = "http://127.0.0.1:{port}/#logs/uptime （ミカゲを起動している PC で開けます）"
+PAGE = "http://127.0.0.1:{port}/#logs/uptime （MIKAGE を起動している PC で開けます）"
 
 log = logging.getLogger(f"mikage.{TOOL}")
 

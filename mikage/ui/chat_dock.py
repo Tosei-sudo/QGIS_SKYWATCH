@@ -309,7 +309,7 @@ class ChatDock(PluginDock):
         self._started = 0.0
         self._stage_text = ""
 
-        intro = QLabel(self.tr("ミカゲのデータ（観測記録・撮像依頼・撮像予定・通報など）への質問と、操作の依頼（計画ファイルの出力、画像の検索、画面の表示など）を文で入力可能。質問では表を読み込むのみで、データは変更しない。"))
+        intro = QLabel(self.tr("MIKAGE のデータ（観測記録・撮像依頼・撮像予定・通報など）への質問と、操作の依頼（計画ファイルの出力、画像の検索、画面の表示など）を文で入力可能。質問では表を読み込むのみで、データは変更しない。"))
         intro.setWordWrap(True)
         self.body.addWidget(intro)
         self.scroll = QScrollArea()

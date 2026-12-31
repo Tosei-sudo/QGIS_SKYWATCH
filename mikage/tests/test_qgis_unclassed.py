@@ -123,7 +123,7 @@ def test_a_top_class_with_records_asks_where_they_go(plugin):  # noqa: F811
     editor._delete_key()
     # Not chosen: nothing deleted.
     [(text, offered)] = asked
-    assert text == "「車両」の記録 1 件の移動先の分類（大分類だけでも可）" and "車両" not in offered and "船舶" in offered
+    assert text == "「車両」の記録 1 件の移動先の分類（大分類のみでも可能）" and "車両" not in offered and "船舶" in offered
     assert editor._item_of("車両") is not None and book.record(a.id).kind == "車両"
     editor.ask_class = lambda *_a: "船舶"
     editor._delete_key()
