@@ -1,4 +1,5 @@
 // ダッシュボードの部品（入力・表示）を並べて撮るときの手順（計画と入力の写真で使う）。押す所は id・クラス・data-* で指す。
+import { readFileSync, writeFileSync } from "node:fs";
 import { mock, open, pages, settled, sleep } from "./lib.mjs";
 
 export const DAY = 86_400_000;
@@ -19,6 +20,8 @@ export const scene = (shots, size, run, mocked = { seed: false }, served = {}) =
   catch (e) { if (process.env.RAW) await page?.screenshot({ path: `${process.env.RAW}/_${shots[0] ?? "scene"}.png` }).catch(() => {}); throw e; } // どこで止まったか
   finally { s.close(); m.close(); }
 } });
+/** 場面の設定ファイルを直してからページを立てる（scene の mocked に渡す）。change: 中身 → 直した中身。 */
+export const config = (change) => ({ seed: (m) => writeFileSync(m.config, change(readFileSync(m.config, "utf-8"))) });
 /** 右下の知らせは写さない。base: 背景地図（"" は模擬サーバーの設定のまま）。 */
 async function ready(page, base) {
   await page.addStyleTag({ content: "#status, [data-sonner-toaster] { display: none !important; }" });
