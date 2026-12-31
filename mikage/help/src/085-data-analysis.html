@@ -1,474 +1,782 @@
 <h2 id="data-analysis">データを分析する（統合データ分析）</h2>
-<p>メニュー <a class="open" href="mikage:open/統合データ分析（ブラウザ）">解析・処理 ▸ 統合データ分析（ブラウザ）</a> で、ミカゲのデータを表・グラフ・地図・つながりの図で調べるページが、いつものブラウザ（Edge など。<a href="#first-setup">個人設定のブラウザ</a> で Chrome も選べます）に開きます。観測記録・撮像依頼・画像・地域・組織・建物・イベントなどをまたいで集計したり、記録のつながりをたどったり、場所と時期の偏りを調べたりできます。表は読むだけで、書き換えません。</p>
-<p>QGIS の中で SQL を書いて結果をレイヤーにするときは、これまでどおり <a class="open" href="mikage:open/データ分析">データ分析</a> のドックを使います（SQL の書き方は同じです）。</p>
-<p class="pic"><img src="images/ana-01-sql.png" alt="統合データ分析のページ。左上に ☰ メニュー（今の画面 SQL・地図）、左に データ・レイヤー・分析 のタブと表の一覧、中央に SQL の欄と、結果の 表・グラフ・地図 の切り替え、件数の棒グラフ"></p>
+<p>メニュー <a class="open" href="mikage:open/統合データ分析（ブラウザ）">解析・処理 ▸ 統合データ分析（ブラウザ）</a> を選択すると、ミカゲのデータを表・グラフ・地図・ネットワーク図で調べるページがブラウザに開きます。観測記録・撮像依頼・画像・地域・組織・建物・イベントなどをまたいだ集計、記録のつながりの追跡、場所と時期の偏りの分析ができます。表は読み込むだけで、書き換えません。</p>
+<p>使用するブラウザは、PC の既定のもの（Edge など）です。<a href="#first-setup">個人設定のブラウザ</a> で Chrome も選択できます。</p>
+<p>QGIS の中で SQL を書いて結果をレイヤーにするときは、従来どおり <a class="open" href="mikage:open/データ分析">データ分析</a> のドックを使います。SQL の書き方は同じです。</p>
+<p class="pic"><img src="images/ana-01-sql.png" alt="統合データ分析のページ。左上に ☰ メニュー（現在の画面 SQL・地図）、左に データ・レイヤー・分析 のタブと表の一覧、中央に SQL の欄と、結果の 表・グラフ・地図 の切り替え、件数の棒グラフ"></p>
 
-<h3 id="data-analysis-open">開き方と、読むもの</h3>
+<h3 id="data-analysis-open">ページを開く</h3>
+<p>ミカゲの設定ファイルとサインインを引き継いで開くため、ブラウザでサインインする必要はありません。ページはミカゲがこの PC の中だけに配信しており、他の PC からは開けません。Edge・Chrome の 111 以降で開きます。それより古いブラウザでは画面が崩れます。</p>
 <ul>
-<li>ミカゲの設定ファイルとサインインのまま開きます。ブラウザでサインインする必要はありません。ページはミカゲがこの PC の中だけで出していて、ほかの PC からは開けません</li>
-<li>アドレスはいつも <code>http://127.0.0.1:47632/</code> です。ブックマークしておけば、メニューを使わずに開けます（QGIS でミカゲを起動していることが条件です）</li>
-<li>よく使う画面は、その画面を出したままブックマークします。アドレスの終わりに画面の印（<code>#sql</code>・<code>#feed</code>・<code>#dashboard/DB-…</code>・<code>#tickets/TKT-000001</code> など）が付き、次からその画面で開きます。ページを読み込み直しても（F5）同じ画面に戻ります。QGIS の起動の途中に開いたときは、つながりしだいその画面になります。使えない画面のアドレスなら、右下に理由が出ます</li>
-<li>QGIS を閉じると、ページの上に <span class="ui">MIKAGE の起動待ち</span> と出ます。ページは開いたままで大丈夫です。QGIS を起動すると自動でつながり直し、編集中のダッシュボードもそのまま続けられます。待っている間は、保存と、まだ読んでいない表の読み込みができません</li>
-<li>QGIS を 2 つ起動しているときは、先に起動したほうがこのアドレスを使います。先のほうを閉じると、残ったほうに切り替わります</li>
-<li>Edge・Chrome の 111 以降で開きます（それより古いブラウザでは画面がくずれます）</li>
-<li>表は、ブラウザからサーバーへ直接読みます。ミカゲが渡すのはこのページ用の通行証（トークン）だけなので、ダッシュボードの自動更新や新着画像の検索で大きな表を読んでも、ミカゲ（QGIS）の動きは重くなりません。ページが読むのは設定ファイルの表だけで、書き換えはできません</li>
-<li>設定ファイルで日時の時間帯（timeZone）を決めた表も、ページがミカゲと同じ直しをして直接読みます。直接読めないサーバーの表は、これまでどおりミカゲを通して読みます（サーバーがこのページからの読み込みを許していない・SAML でサインインする、など）。左上の ☰ メニューの一番下に <span class="ui">通信: ArcGIS へ直接</span> か <span class="ui">通信: 直接・一部 MIKAGE 経由</span> と出て、マウスを乗せるとサーバーごとの読み方と理由が出ます</li>
-<li>地図の背景地図も、ブラウザから地図のサーバーへ直接読みます（設定ファイルの背景地図だけ）。直接読めない地図は、その場でミカゲを通す読み方に切り替えます。どちらでも背景地図ごと画像や PowerPoint に保存できます。<span class="ui">SQL・地図</span> の左の <span class="ui">レイヤー</span> にある背景地図の下に、どちらで読んでいるかが出ます</li>
-<li>ミカゲの設定ファイルを変えたときは、ページを読み込み直します（F5）。ミカゲを新しくしたあとに <span class="ui">MIKAGE の更新あり</span> と出たときは、<span class="ui">再読み込み</span> を押すと新しい画面になります。<span class="ui">画面の部品を読めない</span> と出たときも同じです（QGIS を閉じていたら、起動してから <span class="ui">もう一度</span>）</li>
-<li>読んだデータはページの中だけにあり、ページを閉じると消えます。続きをあとでするときは、左の <span class="ui">作業データ</span> の <span class="ui">保存…</span> でファイル（.sqlite）にします。業務のデータが入るので、置き場所に気をつけます</li>
-<li>左上の ☰ メニューの <span class="ui">このツールについて</span> で、ページの版と、中に入っている部品のライセンスが見られます</li>
-<li>ダッシュボードの地図は、GPU（グラフィックスの部品）のある PC では、記録が多いとき（1,000 件以上の点・観測記録の印）に GPU で描きます。GPU のない PC・仮想デスクトップでは、これまでの描き方のままです。今の描き方は <span class="ui">このツールについて</span> に出ます。地図の印がおかしく見えるときは、そこの <span class="ui">地図の描画</span> を <span class="ui">Canvas だけ</span> にすると GPU を使いません（この選択はこのブラウザに残ります）</li>
+<li>アドレスは常に <code>http://127.0.0.1:47632/</code> です。QGIS でミカゲを起動していれば、ブックマークからメニューを使わずに開けます</li>
+<li>よく使う画面は、その画面を表示した状態でブックマークします。アドレスの末尾に画面を示す文字（<code>#sql</code>・<code>#feed</code>・<code>#dashboard/DB-…</code>・<code>#tickets/TKT-000001</code> など）が付き、次回からその画面で開きます</li>
+<li>ページを再読み込みしても（<span class="key">F5</span>）同じ画面に戻ります。QGIS の起動の途中に開いたときは、接続が完了するとその画面になります</li>
+<li>使用できない画面のアドレスを開いたときは、右下に理由が表示されます</li>
+<li>QGIS を 2 つ起動しているときは、先に起動した方がこのアドレスを使います。先の方を閉じると、残った方に切り替わります</li>
+<li>ミカゲの設定ファイルを変更したときは、ページを再読み込みします（<span class="key">F5</span>）</li>
+</ul>
+<p>次の表示があるときは、表のとおりに操作します。</p>
+<table>
+<tr><th>表示</th><th>状態と操作</th></tr>
+<tr><td><span class="ui">MIKAGE の起動待ち</span></td><td>QGIS が閉じています。ページは開いたままでかまいません。QGIS を起動すると自動で再接続し、編集中のダッシュボードもそのまま続けられます。待っている間は、保存と、まだ読み込んでいない表の読み込みができません</td></tr>
+<tr><td><span class="ui">MIKAGE の更新あり</span></td><td>ミカゲが更新されています。<span class="ui">再読み込み</span> を押すと新しい画面になります</td></tr>
+<tr><td><span class="ui">画面の部品を読めない</span></td><td><span class="ui">再読み込み</span> を押します。QGIS を閉じていたときは、起動してから <span class="ui">もう一度</span> を押します</td></tr>
+</table>
+<h4 id="data-analysis-open-data">データの読み込み方と保存</h4>
+<p>表は、ブラウザがサーバーから直接読み込みます。ミカゲが渡すのはこのページ用の通行証（トークン）だけのため、ダッシュボードの自動更新や新着画像の検索で大きな表を読み込んでも、ミカゲ（QGIS）の動作は重くなりません。読み込むのは設定ファイルの表だけで、書き換えはできません。</p>
+<ul>
+<li>設定ファイルで日時の時間帯（timeZone）を設定した表も、ページがミカゲと同じ補正をして直接読み込みます</li>
+<li>サーバーがこのページからの読み込みを許可していないときや、SAML でサインインするときなど、直接読み込めないサーバーの表は、従来どおりミカゲを経由して読み込みます</li>
+<li>現在の読み込み方は、左上の ☰ メニューの一番下に <span class="ui">通信: ArcGIS へ直接</span> か <span class="ui">通信: 直接・一部 MIKAGE 経由</span> と表示されます。マウスポインタを合わせると、サーバーごとの読み込み方と理由が表示されます</li>
+<li>背景地図も、設定ファイルにあるものだけを、ブラウザが地図のサーバーから直接読み込みます。直接読み込めない背景地図は、その場でミカゲ経由に切り替えます。どちらの場合も、背景地図を含めて画像や PowerPoint に保存できます。読み込み方は、<span class="ui">SQL・地図</span> の左の <span class="ui">レイヤー</span> にある背景地図の下に表示されます</li>
+<li>読み込んだデータはページの中だけにあり、ページを閉じると消去されます。後で続けるときは、左の <span class="ui">作業データ</span> の <span class="ui">保存…</span> でファイル（.sqlite）に保存します。業務のデータが含まれるため、保存場所に注意します</li>
+</ul>
+<h4 id="data-analysis-open-about">ページのバージョンと地図の描画</h4>
+<p>左上の ☰ メニューの <span class="ui">このツールについて</span> で、ページのバージョン、含まれる部品のライセンス、地図の描画方法を確認できます。</p>
+<ul>
+<li>GPU（グラフィックスの部品）のある PC では、記録が多いとき（1,000 件以上の点・観測記録の印）に、ダッシュボードの地図を GPU で描画します。GPU のない PC・仮想デスクトップでは、従来の方法で描画します</li>
+<li>地図の印の表示に異常があるときは、<span class="ui">地図の描画</span> を <span class="ui">Canvas だけ</span> にすると GPU を使用しません。この設定はこのブラウザに保存されます</li>
 </ul>
 
 <h3 id="data-analysis-views">画面の切り替え（☰ メニュー）</h3>
-<p>左上の <span class="ui">☰</span> を押すと、画面が <span class="ui">判読</span>・<span class="ui">分析</span>・<span class="ui">管理</span> に分かれて並びます。選ぶとその画面に移ります。<span class="ui">☰</span> の横は、今の画面の名前です。</p>
-<p class="pic"><img src="images/ana-00-menu.png" alt="左上の ☰ メニューを開いたところ。判読に 新着画像・ナレッジ（赤い 1）、分析に ダッシュボード・SQL・地図・ネットワーク図、管理に チケット・データ管理・ログ分析。一番下に このツールについて と、設定ファイルの名前、通信: ArcGIS へ直接"></p>
+<p>左上の <span class="ui">☰</span> を押すと、画面が <span class="ui">判読</span>・<span class="ui">分析</span>・<span class="ui">管理</span> に分かれて並びます。選択するとその画面に切り替わります。<span class="ui">☰</span> の横は、現在の画面の名前です。</p>
+<p class="pic"><img src="images/ana-00-menu.png" alt="左上の ☰ メニューを開いた画面。判読に 新着画像・ナレッジ（赤い 1）、分析に ダッシュボード・SQL・地図・ネットワーク図、管理に チケット・データ管理・ログ分析。一番下に このツールについて と、設定ファイルの名前、通信: ArcGIS へ直接"></p>
 <ul>
-<li>赤い数字は、確かめるものの数です。チケットは未読の通知、ナレッジは承認待ちと差し戻し、データ管理は未確認の新しい項目と、途中で止まった変更です。<span class="ui">☰</span> の横には合計が出ます</li>
-<li>使えない画面は並びません。担当や設定ファイルによって、並ぶ画面が変わります</li>
-<li>2026-12-30 まで上に横に並んでいたタブは、このメニューになりました</li>
+<li>赤い数字は、確認が必要な項目の数です。チケットは未読の通知、ナレッジは承認待ちと差し戻し、データ管理は未確認の新しい項目と途中で停止した変更を数えます。<span class="ui">☰</span> の横には合計が表示されます</li>
+<li>使用できない画面は表示されません。並ぶ画面は、担当や設定ファイルによって異なります</li>
+<li>2026-12-30 までは、画面の上にタブとして横に並んでいました</li>
 </ul>
 <table>
-<tr><th>画面</th><th>できること</th></tr>
-<tr><td><span class="ui">ネットワーク図</span></td><td>記録を点、ID のつながり（紐付け）を線にした図です。名前や ID で探した点から <span class="ui">起点から</span> たどるか、<span class="ui">すべて</span> で期間内の記録をまとめて読みます。<span class="ui">段数</span> を変えると、起点からその段数で描き直します（自分で広げた点は残ります）。点を押すと右に詳細、ダブルクリックで 1 段広げ、2 点を選ぶと間の経路が出ます</td></tr>
-<tr><td><span class="ui">SQL・地図</span></td><td>SQL か SPARQL でデータに問い、結果を表・グラフ・地図で見ます。場所と時期の偏りの分析もここです（<a href="#data-analysis-sql-map">問いの結果を表・グラフ・地図で見る</a>）</td></tr>
-<tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で決めた条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td></tr>
-<tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>。はじめての方は<a href="#data-analysis-dashboard-tutorial">チュートリアル</a>から）</td></tr>
-<tr><td><span class="ui">チケット</span></td><td>頼まれごと・不具合・作業をプロジェクトごとにチケットにして、担当・状態・期限を決めて終わるまで追います。かんばん・計画・ロードマップ・レポートがあります。設定ファイルにチケット管理の設定があるときだけ出ます（<a href="#tickets">チケットで仕事を進める</a>）</td></tr>
-<tr><td><span class="ui">ナレッジ</span></td><td>似た艦の見分け方、判読の要領、分類の決まりを記事にして、探す・読む・書く所です。設定ファイルにナレッジの設定があるときだけ出ます（<a href="#knowledge">見分け方と決まりを調べる・書く</a>）</td></tr>
-<tr><td><span class="ui">データ管理</span></td><td>同じ意味で分かれてしまった分類・活動・個体を、記録ごと 1 つにまとめます。条件で絞った記録を、別の分類や活動にまとめて付け直すこともできます。新しく増えた分類・活動・個体を見て、残すか統合するかを決める所もあります。消えたものを指したままの行など、データの食い違いを探して直すことも、消した観測記録を復元することもできます。どれも元に戻せます。担当が管理者の人にだけ、設定ファイルにデータ管理の設定があるとき出ます（<a href="#data-manage">分かれてしまった分類・活動・個体をまとめる</a>）</td></tr>
-<tr><td><span class="ui">空間 ETL</span></td><td>読む表やファイルから、絞り込み・結合・空間結合などの部品をつないで処理を組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開します。設定ファイルに空間 ETL の設定があるときだけ出ます（<a href="#data-analysis-etl">データを組み立てて定期的に流す</a>）</td></tr>
-<tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。ArcGIS や画像の取り込みが動いているかも確かめられます（<a href="#data-analysis-logs-uptime">ArcGIS や定期処理が動いているか見る</a>）。ポータルの開発者グループに入っている人にだけ出ます</td></tr>
+<tr><th>画面</th><th>できること</th><th>表示される条件</th></tr>
+<tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で設定した条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td><td>常に表示</td></tr>
+<tr><td><span class="ui">ナレッジ</span></td><td>似た艦の見分け方、判読の要領、分類の決まりを記事にして、検索・閲覧・執筆します（<a href="#knowledge">見分け方と決まりを調べる・書く</a>）</td><td>設定ファイルにナレッジの設定があるとき</td></tr>
+<tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクで他の人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>）。初めての方は <a href="#data-analysis-dashboard-tutorial">チュートリアル</a> から始めます</td><td>常に表示</td></tr>
+<tr><td><span class="ui">SQL・地図</span></td><td>SQL か SPARQL でデータに問い、結果を表・グラフ・地図で表示します（<a href="#data-analysis-sql-map">問いの結果を表・グラフ・地図で見る</a>）。場所と時期の偏りの分析もこの画面で行います</td><td>常に表示</td></tr>
+<tr><td><span class="ui">ネットワーク図</span></td><td>記録を点、ID のつながり（紐付け）を線にした図です（<a href="#data-analysis-network">つながりをたどる</a>）</td><td>常に表示</td></tr>
+<tr><td><span class="ui">チケット</span></td><td>依頼・不具合・作業をプロジェクトごとにチケットにし、担当・状態・期限を設定して完了まで追跡します。かんばん・計画・ロードマップ・レポートがあります（<a href="#tickets">チケットで仕事を進める</a>）</td><td>設定ファイルにチケット管理の設定があるとき</td></tr>
+<tr><td><span class="ui">データ管理</span></td><td>同じ意味で分かれてしまった分類・活動・個体を、記録ごと 1 つにまとめます（<a href="#data-manage">分かれてしまった分類・活動・個体をまとめる</a>）。記録の付け直し、新しく増えた項目の確認、データの食い違いの修正、削除した観測記録の復元もできます。いずれも元に戻せます</td><td>担当が管理者で、設定ファイルにデータ管理の設定があるとき</td></tr>
+<tr><td><span class="ui">空間 ETL</span></td><td>表やファイルを読み込み、絞り込み・結合・空間結合などの部品をつないで処理を組み立てます。試し実行で確認してから、ArcGIS Enterprise の Web ツールとして公開します（<a href="#data-analysis-etl">データを組み立てて定期的に流す</a>）</td><td>設定ファイルに空間 ETL の設定があるとき</td></tr>
+<tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを照合し、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。<a href="#data-analysis-logs-versions">ミカゲのバージョン</a> と、ArcGIS や画像の取り込みの <a href="#data-analysis-logs-uptime">稼働状況</a> も確認できます</td><td>ポータルの開発者グループに入っているとき</td></tr>
 </table>
+<h4 id="data-analysis-network">つながりをたどる（ネットワーク図）</h4>
+<ul>
+<li>名前や ID で検索した点から <span class="ui">起点から</span> でたどるか、<span class="ui">すべて</span> で期間内の記録をまとめて読み込みます</li>
+<li><span class="ui">段数</span> を変更すると、起点からその段数で描き直します。自分で広げた点は残ります</li>
+<li>点をクリックすると、右に詳細が表示されます。ダブルクリックすると 1 段広がります</li>
+<li>点を 2 つ選択すると、その間の経路が表示されます</li>
+</ul>
 
 <h3 id="data-analysis-sql-map">問いの結果を表・グラフ・地図で見る（SQL・地図）</h3>
-<p><span class="ui">SQL・地図</span> の画面では、上の欄に問いを書いて <span class="ui">実行</span> を押し、結果の <span class="ui">表</span>・<span class="ui">グラフ</span>・<span class="ui">地図</span> を押して見せ方を切り替えます。選択した行は 3 つで共通です。グラフの棒を押してから <span class="ui">地図</span> にすると、同じ記録が選ばれています。</p>
-<p class="pic"><img src="images/ana-49-sql-map.png" alt="SQL・地図 の画面で結果を 地図 にしたところ。上の入力欄は 1 行にたたまれ、結果の 表・グラフ・地図 の地図が選ばれている。左は レイヤー のタブで、現在の結果（荷役の船舶、青）の横に 残す のボタン、その下に残したレイヤー 停泊している船舶（灰色）。地図には東京湾の 2 色の点、下に時間の帯"></p>
+<ol>
+<li><span class="ui">SQL・地図</span> の画面の上の欄に、問いを書きます</li>
+<li><span class="ui">実行</span> を押します</li>
+<li>結果の <span class="ui">表</span>・<span class="ui">グラフ</span>・<span class="ui">地図</span> を押して、表示方法を切り替えます</li>
+</ol>
+<p>選択した行は 3 つの表示方法で共通です。グラフの棒を押してから <span class="ui">地図</span> に切り替えると、同じ記録が選択されています。</p>
+<p class="pic"><img src="images/ana-49-sql-map.png" alt="SQL・地図 の画面で結果を 地図 にした状態。上の入力欄は 1 行にたたまれ、結果の 表・グラフ・地図 の地図が選択されている。左は レイヤー のタブで、現在の結果（荷役の船舶、青）の横に 残す のボタン、その下に残したレイヤー 停泊している船舶（灰色）。地図には東京湾の 2 色の点、下に時間の帯"></p>
 <h4 id="data-analysis-sql-map-ask">問いを書く</h4>
+<table>
+<tr><th>書き方</th><th>内容</th></tr>
+<tr><td><span class="ui">SQL</span></td><td>データ分析のドックと同じ書き方で集計します</td></tr>
+<tr><td><span class="ui">SPARQL</span></td><td>記録どうしのつながりを複数の段にわたってたどります。例: ある地域の下のすべての地域の記録、ある組織に紐付いた対象物。左の <span class="ui">データ</span> の <span class="ui">例</span> から始められます。結果はネットワーク図でも表示できます</td></tr>
+<tr><td><span class="ui">簡易集計</span></td><td>表・集約する列・集計を選択すると、SQL を作成します</td></tr>
+<tr><td><span class="ui">組み立て</span></td><td>表と部品をドラッグして線でつなぐと、SQL を作成します（<a href="#data-analysis-flow">SQL をドラッグで組み立てる</a>）</td></tr>
+<tr><td><span class="ui">例</span>（SQL のテンプレート）</td><td>左の <span class="ui">データ</span> の表の一覧の下にあります。押すと、設定ファイルの表と列の名前に合わせた SQL が入力欄に入り、<span class="ui">実行</span> を押すとそのまま動作します。<a href="#data-analysis-nearest-area">観測記録に最寄りの関心地域を付ける</a> SQL もあります</td></tr>
+</table>
 <ul>
-<li><span class="ui">SQL</span>: データ分析のドックと同じ書き方で集計します。SQL に出てくる表の、要る列と行だけを読みます。条件を WITH や副問い合わせの外に書いても、何段重ねても、中の表までサーバーで絞ります。<code>IN (SELECT …)</code> や <code>= (SELECT MAX(…) …)</code> は、中の答えを先に求めて、その値で外の表を読みます</li>
-<li><span class="ui">SPARQL</span>: 記録どうしのつながりを、何段もたどって問います（ある地域の下のすべての地域の記録、ある組織に紐付いた対象物、など）。左の <span class="ui">データ</span> の <span class="ui">例</span> から始められます。結果はネットワーク図でも見られます</li>
-<li><span class="ui">簡易集計</span>: 表・集約する列・集計を選ぶと SQL を作ります</li>
-<li><span class="ui">組み立て</span>: 表と部品をドラッグして線でつなぐと SQL を作ります（<a href="#data-analysis-flow">SQL をドラッグで組み立てる</a>）</li>
-<li><span class="ui">例</span>（SQL のテンプレート）: 左の <span class="ui">データ</span> の表の一覧の下にあります。押すと、設定ファイルの表と列の名前に合わせた SQL が入力欄に入ります。<span class="ui">実行</span> を押すとそのまま動きます。<a href="#data-analysis-nearest-area">観測記録に最寄りの関心地域を付ける</a> SQL もここです</li>
-<li><span class="ui">読み込み計画</span>: 読む前に表ごとの読み方と件数、すべての行を読む表はその理由が見られます（<code>LIMIT</code> のある WITH・副問い合わせの条件や、<code>OVER</code> の <code>PARTITION BY</code> にない列の条件は、その中の WHERE に書くと速くなります）。位置で結合する表は、どの表の形のまわりだけを読むかも出ます</li>
-<li>書き方は <a href="#data-analysis-reference">リファレンス</a> で調べられます。前に実行した問いは <a href="#data-analysis-history">履歴</a> から呼び出せます。関心地域や描いた形に重なる記録だけに絞れます（<a href="#data-analysis-aoi">AOI で絞る</a>）</li>
+<li>書き方は <a href="#data-analysis-reference">リファレンス</a> で調べられます</li>
+<li>以前に実行した問いは <a href="#data-analysis-history">履歴</a> から呼び出せます</li>
+<li>関心地域や描いた形に重なる記録だけに絞り込めます（<a href="#data-analysis-aoi">AOI で絞る</a>）</li>
+</ul>
+<p>SQL を実行すると、SQL に書かれた表のうち必要な列と行だけを読み込みます。条件を WITH や副問い合わせの外に書いても、何段重ねても、中の表までサーバーで絞り込みます。<code>IN (SELECT …)</code> や <code>= (SELECT MAX(…) …)</code> は、中の答えを先に求め、その値で外の表を読み込みます。</p>
+<p><span class="ui">読み込み計画</span> では、読み込む前に次のことを確認できます。</p>
+<ul>
+<li>表ごとの読み込み方と件数</li>
+<li>すべての行を読み込む表と、その理由。<code>LIMIT</code> のある WITH・副問い合わせの条件や、<code>OVER</code> の <code>PARTITION BY</code> にない列の条件は、その中の WHERE に書くと速くなります</li>
+<li>位置で結合する表で、どの表の形の周辺だけを読み込むか</li>
 </ul>
 <h4 id="data-analysis-sql-map-show">結果を見る</h4>
+<table>
+<tr><th>表示方法</th><th>内容</th></tr>
+<tr><td><span class="ui">表</span></td><td>長い形（SHAPE）は <span class="ui">面（24 点）</span> のように短く表示します。<span class="ui">CSV で保存</span> と <span class="ui">コピー</span> には、元の形がそのまま入ります</td></tr>
+<tr><td><span class="ui">グラフ</span></td><td>棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート・タイムライン（ガントチャート）・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダーから選択します。<span class="ui">見た目</span> で、積み上げ・右の軸・基準線や、系列ごとの色と凡例の表示を変更できます（<a href="#data-analysis-chart-look">グラフの形と見た目</a>）</td></tr>
+<tr><td><span class="ui">地図</span></td><td>結果に位置の列（SHAPE・経度と緯度・地域の ID・地名）があるときに表示できます。点・線（動き・2 点を結ぶ）・面・ヒートマップ・格子から描き方を選択します</td></tr>
+</table>
 <ul>
-<li><span class="ui">グラフ</span>: 棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート・タイムライン（ガントチャート）・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダーから選びます。<span class="ui">見た目</span> で、積み上げ・右の軸・基準線や系列ごとの色と凡例の表示を変えられます（<a href="#data-analysis-chart-look">グラフの形と見た目</a>）</li>
-<li><span class="ui">地図</span>: 結果に位置の列（SHAPE・経度と緯度・地域の ID・地名）があれば出ます。<code>SELECT *</code> なら SHAPE も入るので、そのまま出ます。列を並べて書くときは <code>SHAPE</code> も書きます。点・線（動き・2 点を結ぶ）・面・ヒートマップ・格子から描き方を選べます。レイヤーの設定の <span class="ui">ラベル</span> で、列の値を文字で出せます（<a href="#data-analysis-dashboard-labels">地図のラベル</a>）。時刻のあるレイヤーは、下の時間の帯で期間を絞ったり再生したりできます</li>
-<li><span class="ui">表</span>: 長い形（SHAPE）は <span class="ui">面（24 点）</span> のように短く出ます。<span class="ui">CSV で保存</span> と <span class="ui">コピー</span> には、元の形がそのまま入ります</li>
-<li>選択: 表の行・グラフの棒・地図の点を押します。<span class="ui">選択した行で絞り込み</span> は 3 つの見せ方すべてに効きます</li>
-<li><span class="ui">記録を付け直す…</span>: 記録 ID の列（<code>OBS_ID</code>）があると出ます。結果の記録の分類や活動を、まとめて変えられます。担当が管理者の人だけです（<a href="#data-manage-relabel-sql">SQL の結果から付け直す</a>）</li>
-<li>左の欄: <span class="ui">データ</span>（表の一覧・例・分析ノート・作業データ）・<span class="ui">レイヤー</span>（背景地図とレイヤーの設定）・<span class="ui">分析</span>（<a href="#data-analysis-spatial">空間・時空間の分析</a>）の 3 つです。結果を地図にすると <span class="ui">レイヤー</span> に、表やグラフに戻すと <span class="ui">データ</span> に切り替わります</li>
-<li>入力欄: 地図の間は 1 行にたたまれます。その 1 行を押すと開き、<span class="ui">たたむ</span> で戻ります</li>
+<li>地図に必要な列: <code>SELECT *</code> には SHAPE も含まれるため、そのまま表示されます。列を並べて書くときは <code>SHAPE</code> も書きます</li>
+<li>地図のラベル: レイヤーの設定の <span class="ui">ラベル</span> で、列の値を文字で表示できます（<a href="#data-analysis-dashboard-labels">地図のラベル</a>）</li>
+<li>地図の時間の帯: 時刻のあるレイヤーは、下の時間の帯で期間を絞り込んだり、再生したりできます</li>
+<li>選択: 表の行・グラフの棒・地図の点を押します。<span class="ui">選択した行で絞り込み</span> は、3 つの表示方法すべてに反映されます</li>
+<li><span class="ui">記録を付け直す…</span>: 結果に記録 ID の列（<code>OBS_ID</code>）があると表示されます。結果の記録の分類や活動をまとめて変更できます。使用できるのは、担当が管理者の人だけです（<a href="#data-manage-relabel-sql">SQL の結果から付け直す</a>）</li>
+<li>入力欄: 地図を表示している間は 1 行にたたまれます。その 1 行を押すと開き、<span class="ui">たたむ</span> で戻ります</li>
 </ul>
-<h4 id="data-analysis-sql-map-keep">結果を重ねる（残す）</h4>
-<p>問いを直して実行し直すと、地図のレイヤー <span class="ui">現在の結果</span> も新しい行に替わります。色や描き方は、列がそろっていればそのままです。前の結果も見比べたいときは、実行し直す前に <span class="ui">残す</span> を押します。そのレイヤーは今の行のまま残り、次の結果が上に重なります。名前は、SQL の 1 行目に <code>-- 停泊している船舶</code> のように書いておくと、その言葉になります（なければ「結果 1」のような番号）。</p>
+<p>左の欄は、次の 3 つを切り替えて使います。結果を地図にすると <span class="ui">レイヤー</span> に、表やグラフに戻すと <span class="ui">データ</span> に切り替わります。</p>
+<ul>
+<li><span class="ui">データ</span>: 表の一覧・例・分析ノート・作業データ</li>
+<li><span class="ui">レイヤー</span>: 背景地図とレイヤーの設定</li>
+<li><span class="ui">分析</span>: <a href="#data-analysis-spatial">空間・時空間の分析</a></li>
+</ul>
+<h4 id="data-analysis-sql-map-keep">前の結果を地図に残して重ねる</h4>
+<p>問いを変更して再び実行すると、地図のレイヤー <span class="ui">現在の結果</span> も新しい行に替わります。列がそろっていれば、色や描き方はそのままです。</p>
+<p>前の結果と見比べるときは、再び実行する前に <span class="ui">残す</span> を押します。そのレイヤーは現在の行のまま残り、次の結果が上に重なります。レイヤーの名前は「結果 1」のような番号です。SQL の 1 行目に <code>-- 停泊している船舶</code> のように書いておくと、その言葉が名前になります。</p>
 
 <h3 id="data-analysis-flow">SQL をドラッグで組み立てる（組み立て）</h3>
-<p>SQL を書かずに、表と部品を線でつないで問いを作ります。<span class="ui">SQL・地図</span> の画面の上の <span class="ui">組み立て</span> を押すと、入力欄が図に替わります。書きかけの SQL・SPARQL は残っているので、いつでも戻れます。</p>
-<p class="pic"><img src="images/ana-53-flow.png" alt="SQL・地図 の画面で 組み立て を選んだところ。上に部品の棚（絞り込み・分類で絞り込み・列を選ぶ など 20 個）。図には、観測記録 から 絞り込み、位置で結合、集計 へ線がつながり、地名のポリゴン が 位置で結合 の右の口に入る。カードごとに件数。右は選んだ 位置で結合 の設定。下に地域ごとの件数の棒グラフ"></p>
+<p>SQL を書かずに、表と部品を線でつないで問いを作成します。<span class="ui">SQL・地図</span> の画面の上の <span class="ui">組み立て</span> を押すと、入力欄が図に切り替わります。書きかけの SQL・SPARQL は残っているため、いつでも戻れます。</p>
+<p class="pic"><img src="images/ana-53-flow.png" alt="SQL・地図 の画面で 組み立て を選択した状態。上に部品の棚（絞り込み・分類で絞り込み・列を選ぶ など 20 個）。図には、観測記録 から 絞り込み、位置で結合、集計 へ線がつながり、地名のポリゴン が 位置で結合 の右の口に入る。カードごとに件数。右は選択した 位置で結合 の設定。下に地域ごとの件数の棒グラフ"></p>
 <ol>
-<li>左の <span class="ui">データ</span> の表の一覧から、使う表を図へドラッグします</li>
-<li>上の棚から部品をドラッグして、表の上に落とします。落とした部品は、その表の先につながります</li>
-<li>右の <span class="ui">設定</span> で、条件やまとめる列を選びます。足りないところは、カードに赤い字で出ます</li>
-<li><span class="ui">実行</span> を押すと、<span class="ui">結果</span> の印の付いた部品の答えが、下に表・グラフ・地図で出ます</li>
+<li>左の <span class="ui">データ</span> の表の一覧から、使用する表を図へドラッグします</li>
+<li>上の棚から部品をドラッグし、表の上に落とします。落とした部品は、その表の先につながります</li>
+<li>右の <span class="ui">設定</span> で、条件やまとめる列を選択します。不足している箇所は、カードに赤い字で表示されます</li>
+<li><span class="ui">実行</span> を押します。<span class="ui">結果</span> の印の付いた部品の答えが、下に表・グラフ・地図で表示されます</li>
 </ol>
 <table>
-<tr><th>落とす所</th><th>どうなるか</th></tr>
-<tr><td>空いた所</td><td>置くだけです。あとから線でつなぎます</td></tr>
-<tr><td>部品の上</td><td>その部品の先につながります。表を落とすと <span class="ui">結合</span> ができ、つなぐ列（画像の ID など）も選ばれます。違うときは右の欄で選び直します。<span class="ui">ある・ないで残す</span> など、右の口が空いている部品に表を落とすと、その口につながります</td></tr>
+<tr><th>落とす場所</th><th>結果</th></tr>
+<tr><td>空いた場所</td><td>配置だけします。後から線でつなぎます</td></tr>
+<tr><td>部品の上（部品を落とす）</td><td>その部品の先につながります</td></tr>
+<tr><td>部品の上（表を落とす）</td><td><span class="ui">結合</span> が作成され、つなぐ列（画像の ID など）も選択されます。異なるときは右の欄で選択し直します。<span class="ui">ある・ないで残す</span> など、右の口が空いている部品に落とすと、その口につながります</td></tr>
 <tr><td>線の上</td><td>線の間に入ります</td></tr>
 </table>
 <ul>
-<li>線を引く: 部品の右の口から、次の部品の左の口へドラッグします。結合の部品は口が 2 つあります。左が行を残す側、右が列を付ける側です</li>
-<li>消す: 部品か線を押して <span class="key">Delete</span> を押します。<span class="key">Ctrl+Z</span> か <span class="ui">元に戻す</span> で戻ります</li>
-<li>途中を見る: <span class="ui">途中の件数</span> で、部品ごとの行の数が出ます。カードの三角の印（<span class="ui">ここまでを実行</span>）で、その部品までの結果が見られます</li>
-<li><span class="ui">位置で結合</span>: 重なるもの・近くにあるものすべて・最寄りの 1 つから選びます。先に <span class="ui">絞り込み</span> で片方を減らすほど速くなります（<a href="#data-analysis-spatial-join">位置で結合する</a>）</li>
-<li>SQL を見る: 右の欄の <span class="ui">できた SQL</span> に出ます。<span class="ui">SQL で編集</span> を押すと SQL の入力欄に写るので、手で直せます。直した SQL から図には戻せません（図はそのまま残っています）</li>
-<li>残す: 棚の右の <span class="ui">図を保存</span> で図をファイル（.json）に保存し、<span class="ui">保存した図を開く</span> で開きます。ページを閉じると図は消えます。<span class="ui">ノートに追加</span>・<span class="ui">ダッシュボードに追加</span> では、できた SQL が残ります</li>
+<li>線を引く: 部品の右の口から、次の部品の左の口へドラッグします。結合の部品は口が 2 つあり、左が行を残す側、右が列を付ける側です</li>
+<li>削除する: 部品か線を押して <span class="key">Delete</span> を押します。<span class="key">Ctrl+Z</span> か <span class="ui">元に戻す</span> で戻ります</li>
+<li>途中を確認する: <span class="ui">途中の件数</span> で、部品ごとの行数が表示されます。カードの三角の印（<span class="ui">ここまでを実行</span>）を押すと、その部品までの結果が表示されます</li>
+<li>位置でつなぐ: <span class="ui">位置で結合</span> は、重なるもの・近くにあるものすべて・最寄りの 1 つから選択します。先に <span class="ui">絞り込み</span> で片方を減らすほど速くなります（<a href="#data-analysis-spatial-join">位置で結合する</a>）</li>
+<li>SQL を確認する: 作成された SQL は、右の欄の <span class="ui">できた SQL</span> に表示されます。<span class="ui">SQL で編集</span> を押すと SQL の入力欄に転記され、直接編集できます。編集した SQL から図には戻せませんが、図はそのまま残っています</li>
+<li>保存する: 棚の右の <span class="ui">図を保存</span> で図をファイル（.json）に保存し、<span class="ui">保存した図を開く</span> で開きます。ページを閉じると図は消去されます</li>
+<li><span class="ui">ノートに追加</span>・<span class="ui">ダッシュボードに追加</span> で残るのは、作成された SQL です</li>
 </ul>
 
 <h3 id="data-analysis-flow-parts">組み立ての部品を選ぶ</h3>
-<p>棚の部品は、色で 3 つに分かれます。緑は行や列を変えるもの、橙は 2 つの表をつなぐもの、紫は位置を使うものです。</p>
+<p>棚の部品は、色で 3 つに分かれています。緑は行や列を変えるもの、橙は 2 つの表をつなぐもの、紫は位置を使うものです。</p>
 <p class="pic"><img src="images/ana-54-flow-parts.png" alt="組み立て の図。観測記録 を 分類で絞り込み で貨物船とその下に絞り、まわりを集計 の右の口へ。左の口には 地名のポリゴン。右の欄は まわりを集計 の設定で、相手は 重なる（中にある）、付ける列は 件数 と IMAGE_TIME の最大。下に、東京湾・横須賀港・横須賀本港・長浦港 の件数と最新の日時の表"></p>
 <table>
-<tr><th>やりたいこと</th><th>部品</th><th>設定</th></tr>
+<tr><th>目的</th><th>部品</th><th>設定</th></tr>
 <tr><td>条件に合う行だけにする</td><td><span class="ui">絞り込み</span></td><td>列・比べ方・値。SQL で書くこともできます</td></tr>
-<tr><td>貨物船とその下の分類だけにする</td><td><span class="ui">分類で絞り込み</span></td><td>分類体系の木で選びます。選んだ分類の下も残ります</td></tr>
+<tr><td>貨物船とその下の分類だけにする</td><td><span class="ui">分類で絞り込み</span></td><td>分類体系のツリーで選択します。選択した分類の下も残ります</td></tr>
 <tr><td>関心地域の中だけにする</td><td><span class="ui">AOI で絞り込み</span></td><td>関心地域か、地図で描いた形</td></tr>
-<tr><td>記録のない画像を探す</td><td><span class="ui">ある・ないで残す</span></td><td>左に画像、右に観測記録をつなぎ、<span class="ui">右に相手のない行</span> を選びます</td></tr>
-<tr><td>いらない列を外す・名前を変える</td><td><span class="ui">列を選ぶ</span></td><td>残す列と、列の名前</td></tr>
-<tr><td>式で列を足す</td><td><span class="ui">計算する列</span></td><td>SQL の式</td></tr>
-<tr><td>長さで大型・中型・小型に分ける</td><td><span class="ui">区分を付ける</span></td><td>条件と区分の名前。上から順に見て、はじめに合ったものになります</td></tr>
+<tr><td>記録のない画像を探す</td><td><span class="ui">ある・ないで残す</span></td><td>左に画像、右に観測記録をつなぎ、<span class="ui">右に相手のない行</span> を選択します</td></tr>
+<tr><td>不要な列を外す・名前を変更する</td><td><span class="ui">列を選ぶ</span></td><td>残す列と、列の名前</td></tr>
+<tr><td>式で列を追加する</td><td><span class="ui">計算する列</span></td><td>SQL の式</td></tr>
+<tr><td>長さで大型・中型・小型に分ける</td><td><span class="ui">区分を付ける</span></td><td>条件と区分の名前。上から順に判定し、最初に合ったものになります</td></tr>
 <tr><td>月ごと・種類ごとに数える</td><td><span class="ui">集計</span></td><td>まとめる列と、件数・合計・平均など</td></tr>
-<tr><td>種類 × 活動の表を作る</td><td><span class="ui">クロス集計</span></td><td>縦の列と横の列を選び、<span class="ui">値を読み込む</span> を押します（横は 30 個まで）。並べていない値は「計」にだけ入ります</td></tr>
-<tr><td>前の記録から何日空いたかを見る。累計・移動平均・順位を出す</td><td><span class="ui">前後・累計・順位</span></td><td>まとまり（対象物など）、並び（日時など）、足す列</td></tr>
+<tr><td>種類 × 活動の表を作成する</td><td><span class="ui">クロス集計</span></td><td>縦の列と横の列を選択し、<span class="ui">値を読み込む</span> を押します（横は 30 個まで）。並べていない値は「計」にだけ入ります</td></tr>
+<tr><td>前の記録から何日空いたかを調べる。累計・移動平均・順位を求める</td><td><span class="ui">前後・累計・順位</span></td><td>まとまり（対象物など）、並び（日時など）、追加する列</td></tr>
 <tr><td>記録のない日も 0 件で並べる</td><td><span class="ui">抜けた日を埋める</span></td><td>日・週・月。期間を空にすると、記録のある最初の日から最後の日まで</td></tr>
-<tr><td>新しい順に 10 件だけ見る</td><td><span class="ui">並べ替え・上位</span></td><td>順番と件数</td></tr>
-<tr><td>対象物ごとに最新の 1 件だけにする</td><td><span class="ui">重複を除く</span></td><td>同じかを見る列と、残す行</td></tr>
+<tr><td>新しい順に 10 件だけ表示する</td><td><span class="ui">並べ替え・上位</span></td><td>順番と件数</td></tr>
+<tr><td>対象物ごとに最新の 1 件だけにする</td><td><span class="ui">重複を除く</span></td><td>同じかどうかを判定する列と、残す行</td></tr>
 <tr><td>同じ ID の行を横につなぐ</td><td><span class="ui">結合</span></td><td>つなぐ列と、右から付ける列</td></tr>
-<tr><td>イベントの期間中の記録・撮像に近い時刻の記録をつなぐ</td><td><span class="ui">時刻で結合</span></td><td>期間に入る・前後すべて・いちばん近い 1 つ。同じ対象物だけ、近くだけ、も加えられます。終わりが空のイベントは、今まで続いているとみなします</td></tr>
+<tr><td>イベントの期間中の記録・撮像に近い時刻の記録をつなぐ</td><td><span class="ui">時刻で結合</span></td><td>期間に入る・前後すべて・いちばん近い 1 つ。同じ対象物だけ、近くだけ、の条件も追加できます。終了が空のイベントは、現在まで続いているとみなします</td></tr>
 <tr><td>2 つの結果を縦に並べる</td><td><span class="ui">縦につなぐ</span></td><td>なし。同じ名前の列どうしがつながります</td></tr>
 <tr><td>重なるもの・最寄りのものをつなぐ</td><td><span class="ui">位置で結合</span></td><td>重なる・近くにあるものすべて・最寄りの 1 つ</td></tr>
-<tr><td>地域ごとの件数や最新の日時を出す</td><td><span class="ui">まわりを集計</span></td><td>左に地域、右に観測記録。記録のない地域も 0 件で残ります</td></tr>
+<tr><td>地域ごとの件数や最新の日時を求める</td><td><span class="ui">まわりを集計</span></td><td>左に地域、右に観測記録。記録のない地域も 0 件で残ります</td></tr>
 <tr><td>昼の撮像か夜の撮像かを見分ける</td><td><span class="ui">昼夜・雲量を付ける</span></td><td>日時の列と、付ける列（太陽高度・昼夜・雲量）。雲量は予報のある日時だけに入ります</td></tr>
-<tr><td>部品にないことをする</td><td><span class="ui">SQL を書く</span></td><td>線で入ってきた結果を <code>入力1</code>・<code>入力2</code> の名前で読む SELECT。番号は線をつないだ順です</td></tr>
+<tr><td>部品にない処理をする</td><td><span class="ui">SQL を書く</span></td><td>線で入ってきた結果を <code>入力1</code>・<code>入力2</code> の名前で読み込む SELECT。番号は線をつないだ順です</td></tr>
 </table>
 <ul>
-<li>線をつなぐと、撮像日時・始めと終わり・分類・つなぐ列は自動で選ばれます。違うときは右の欄で選び直します</li>
-<li>件数を 0 と出したいときは <span class="ui">まわりを集計</span> を使います。<span class="ui">位置で結合</span> のあとに <span class="ui">集計</span> で数えると、記録のない地域も 1 件になります（地域の行が 1 つ残るため）</li>
-<li><span class="ui">時刻で結合</span>・<span class="ui">まわりを集計</span> は、左の行と右の行を 1 組ずつ見ます。数百万組になると数秒かかり、その間は画面が止まります。先に <span class="ui">絞り込み</span> で行を減らします</li>
+<li>線をつなぐと、撮像日時・開始と終了・分類・つなぐ列は自動で選択されます。異なるときは右の欄で選択し直します</li>
+<li>記録のない地域の件数を 0 と表示するときは、<span class="ui">まわりを集計</span> を使います。<span class="ui">位置で結合</span> の後に <span class="ui">集計</span> で数えると、地域の行が 1 つ残るため、記録のない地域も 1 件になります</li>
+<li><span class="ui">時刻で結合</span>・<span class="ui">まわりを集計</span> は、左の行と右の行を 1 組ずつ照合します。数百万組になると数秒かかり、その間は画面が停止します。先に <span class="ui">絞り込み</span> で行を減らします</li>
 </ul>
 
 <h3 id="data-analysis-history">実行した SQL を呼び出す（履歴）</h3>
 <p><span class="ui">SQL・地図</span> の画面で実行した SQL と SPARQL は、<span class="ui">読み込み計画</span> の右の <span class="ui">履歴</span> に新しい順に並びます。QGIS やブラウザを閉じても、この PC に残ります。</p>
-<p class="pic"><img src="images/ana-40-history.png" alt="SQL・地図 の画面で 履歴 を開いたところ。上に検索の欄と 失敗を隠す・すべて削除。固定 に モノごとの記録（月次の報告用）、今日 と 昨日 に実行した SQL と SPARQL が並び、1 件ごとに時刻・行数・秒数・回数・値と 実行 のボタン。失敗した SQL には赤い字で理由"></p>
+<p class="pic"><img src="images/ana-40-history.png" alt="SQL・地図 の画面で 履歴 を開いた状態。上に検索の欄と 失敗を隠す・すべて削除。固定 に モノごとの記録（月次の報告用）、今日 と 昨日 に実行した SQL と SPARQL が並び、1 件ごとに時刻・行数・秒数・回数・値と 実行 のボタン。失敗した SQL には赤い字で理由"></p>
 <ul>
-<li>呼び出す: 行を押すと入力欄に戻ります（実行はしません）。右の <span class="ui">実行</span> は、呼び出してそのまま実行します。<code>:名前</code> の値と表の読み込み条件も、実行したときのものに戻ります</li>
-<li>キーで呼び出す: 入力欄で <span class="key">Alt+↑</span> を押すたびに 1 つ前、<span class="key">Alt+↓</span> で 1 つ後の履歴が出ます</li>
-<li>書きかけの入力: <span class="key">Alt+↓</span> で先まで戻るか、一覧の上の <span class="ui">呼び出す前の入力に戻す</span> を押すと戻ります</li>
+<li>呼び出す: 行を押すと入力欄に戻ります。この時点では実行されません。<code>:名前</code> の値と表の読み込み条件も、実行時のものに戻ります</li>
+<li>呼び出して実行する: 行の右の <span class="ui">実行</span> を押します</li>
+<li>キーで呼び出す: 入力欄で <span class="key">Alt+↑</span> を押すたびに 1 つ前、<span class="key">Alt+↓</span> で 1 つ後の履歴が表示されます</li>
+<li>書きかけの入力に戻る: <span class="key">Alt+↓</span> で最後まで進めるか、一覧の上の <span class="ui">呼び出す前の入力に戻す</span> を押します</li>
 <li>題を付ける: SQL の 1 行目に <code>-- モノごとの記録</code>（SPARQL は <code># モノごとの記録</code>）と書くと、一覧で題になります</li>
-<li>残しておく: 行にマウスを載せて、ピンの印（<span class="ui">固定</span>）を押すと、上に残ります。固定していないものは新しい 300 件までです</li>
-<li>消す: 行の <span class="ui">×</span> で 1 件、<span class="ui">すべて削除…</span> で固定のほかをすべて消します</li>
-<li>残るのは問いと値、日時、行数や失敗の理由だけです。結果の行は残りません。ダッシュボードのパネルが自分で読んだ分は並びません</li>
+<li>固定する: 行にマウスポインタを合わせ、ピンの印（<span class="ui">固定</span>）を押すと、一覧の上に残ります。固定していないものは新しい 300 件まで残ります</li>
+<li>削除する: 行の <span class="ui">×</span> で 1 件、<span class="ui">すべて削除…</span> で固定したもの以外をすべて削除します</li>
 </ul>
+<p>履歴に残るのは、問いと値、日時、行数や失敗の理由だけです。結果の行は残りません。ダッシュボードのパネルが自動で読み込んだ分は履歴に含まれません。</p>
 
 <h3 id="data-analysis-reference">SQL・SPARQL の書き方を調べる（リファレンス）</h3>
 <p><span class="ui">SQL・地図</span> の画面の <span class="ui">リファレンス</span>（<span class="ui">履歴</span> の右）を押すと、右に書き方と例の欄が開きます。欄を開いたまま、左で問いを書けます。ダッシュボードでは、問いや指標の入力欄の下に同じボタンがあります。</p>
-<p class="pic"><img src="images/ana-48-reference.png" alt="SQL・地図 の画面の右に リファレンス の欄を開いたところ。頭に SQL・SPARQL の切り替えと検索の欄。月ごと で探した 月ごとの件数を数える の説明・例・カーソルの位置に挿入・例に置き換え・コピー のボタンと、見本の表での結果。左の入力欄には、挿入した例と、その実行の結果"></p>
+<p class="pic"><img src="images/ana-48-reference.png" alt="SQL・地図 の画面の右に リファレンス の欄を開いた状態。上部に SQL・SPARQL の切り替えと検索の欄。月ごと で検索した 月ごとの件数を数える の説明・例・カーソルの位置に挿入・例に置き換え・コピー のボタンと、見本の表での結果。左の入力欄には、挿入した例と、その実行の結果"></p>
 <ul>
-<li>探す: 関数の名前（<code>COUNT</code>）、やりたいこと（「月ごと」「最新の 1 件」）、Oracle の書き方（<code>NVL</code>・<code>TO_CHAR</code>）のどれでも探せます。言葉が浮かばないときは、章の <span class="ui">やりたいことから</span> を見ます</li>
-<li>入力欄から開く: 調べたい語にカーソルを置いて <span class="key">F1</span> を押すと、その語の説明が出ます</li>
-<li>例を使う: 空の入力欄なら <span class="ui">入力欄に挿入</span> で例の文がそのまま入ります。書きかけのときは <span class="ui">カーソルの位置に挿入</span> で要る部分だけが入ります。<span class="ui">例に置き換え</span> を押したあとは、<span class="ui">置き換え前に戻す</span> で元の文に戻せます。どこに入るかは欄の下の <span class="ui">挿入先</span> に出ます</li>
-<li>例の結果は、小さな見本の表で計算したものです。自分のデータでの結果は、入力欄に入れて実行すると見られます</li>
-<li>エラーを直す: 実行して赤いエラーが出たら、文の終わりの <span class="ui">直し方</span> を押すと、当てはまる説明が開きます</li>
-<li>SQL と SPARQL: 使っている入力欄に合わせて切り替わります。欄の頭の <span class="ui">SQL</span>・<span class="ui">SPARQL</span> でも切り替えられます。SPARQL には、記録のつながりのたどり方、<code>種類:</code>・<code>関係:</code> に使える名前の一覧、SQL の書き方との対応もあります</li>
+<li>探す: 関数の名前（<code>COUNT</code>）、目的（「月ごと」「最新の 1 件」）、Oracle の書き方（<code>NVL</code>・<code>TO_CHAR</code>）のどれでも検索できます。言葉が思い浮かばないときは、章の <span class="ui">やりたいことから</span> を参照します</li>
+<li>入力欄から開く: 調べる語にカーソルを置いて <span class="key">F1</span> を押すと、その語の説明が表示されます</li>
+<li>エラーを直す: 実行して赤いエラーが表示されたら、文の末尾の <span class="ui">直し方</span> を押すと、該当する説明が開きます</li>
+<li>SQL と SPARQL: 使用中の入力欄に合わせて切り替わります。欄の上部の <span class="ui">SQL</span>・<span class="ui">SPARQL</span> でも切り替えられます</li>
+<li>SPARQL には、記録のつながりのたどり方、<code>種類:</code>・<code>関係:</code> に使用できる名前の一覧、SQL の書き方との対応もあります</li>
 </ul>
-<p>SPARQL の書き間違いは、何行目の何文字目かと理由が出ます。下の例では、<code>種類:観測記録</code> のあとの「.」か「;」が抜けています。</p>
-<p class="pic"><img src="images/ana-48-reference-sparql.png" alt="SPARQL の入力欄。5 行 3 文字目の ?記録 の前に . か ; が必要 と赤いエラーが出て、直し方 を押すと、右の欄に ;（同じ主語）と ,（同じ述語） の書き方と例が開いたところ"></p>
+<p>例の文は、ボタンで入力欄に入ります。入る場所は、欄の下の <span class="ui">挿入先</span> に表示されます。</p>
+<table>
+<tr><th>ボタン</th><th>入力欄に入るもの</th></tr>
+<tr><td><span class="ui">入力欄に挿入</span></td><td>例の文がそのまま入ります。入力欄が空のときに表示されます</td></tr>
+<tr><td><span class="ui">カーソルの位置に挿入</span></td><td>必要な部分だけが入ります。書きかけの文があるときに表示されます</td></tr>
+<tr><td><span class="ui">例に置き換え</span></td><td>入力欄の文が例の文に置き換わります。<span class="ui">置き換え前に戻す</span> で元の文に戻せます</td></tr>
+</table>
+<p>例の結果は、小さな見本の表で計算したものです。自分のデータでの結果は、例を入力欄に入れて実行すると確認できます。</p>
+<p>SPARQL に書き間違いがあると、何行目の何文字目かと理由が表示されます。下の例では、<code>種類:観測記録</code> の後の「.」か「;」が抜けています。</p>
+<p class="pic"><img src="images/ana-48-reference-sparql.png" alt="SPARQL の入力欄。5 行 3 文字目の ?記録 の前に . か ; が必要 と赤いエラーが表示され、直し方 を押すと、右の欄に ;（同じ主語）と ,（同じ述語） の書き方と例が開いた状態"></p>
 
 <h3 id="data-analysis-spatial-join">位置で結合する（空間結合）</h3>
-<p>「関心地域の中の記録」「記録から 10 km 以内の地域」のように、重なりや近さで 2 つの表を結びます。行の少ない側の表を先に読み、その形のまわりにある行だけをもう片方の表から読むので、大きな表どうしでも結合できます。答えは、すべての行を読んだときと同じです。</p>
+<p>「関心地域の中の記録」「記録から 10 km 以内の地域」のように、重なりや近さで 2 つの表を結合します。行の少ない側の表を先に読み込み、その形の周辺にある行だけをもう片方の表から読み込むため、大きな表どうしでも結合できます。結果は、すべての行を読み込んだときと同じです。</p>
 <table>
-<tr><th>結び方</th><th>SQL の条件</th></tr>
+<tr><th>結合の条件</th><th>SQL の書き方</th></tr>
 <tr><td>重なる（中にある）</td><td><code>ON ST_INTERSECTS(a.SHAPE, o.SHAPE)</code></td></tr>
 <tr><td>n km 以内</td><td><code>ON ST_NEAR(a.SHAPE, o.SHAPE, 10)</code> か <code>ON ST_DISTANCE_KM(a.SHAPE, o.SHAPE) &lt;= 10</code></td></tr>
 <tr><td>決まった地点から n km 以内</td><td><code>WHERE ST_NEAR(SHAPE, 'POINT (139.66 35.29)', 30)</code></td></tr>
 </table>
 <ul>
-<li>速くするには: 片方の表を期間・種類・名前で絞ります。絞った側の行が少ないほど、もう片方で読む範囲も狭くなります。<span class="ui">組み立て</span> の <span class="ui">位置で結合</span>、<code>EXISTS</code> や WITH の中、ダッシュボードの SQL でも同じです</li>
-<li>すべての行を読むとき: <code>LEFT JOIN</code> の左の表、<code>NOT</code> や <code>OR</code> の中の条件、km に表の列を書いたときは、位置では絞れません。ほかの条件で絞ってください</li>
-<li>確かめ方: <span class="ui">読み込み計画</span> の「位置の結合キー」に、先に読む表と範囲が出ます。実行したあとは、表ごとの読み込みの説明に「位置の範囲 12 か所」のように出ます</li>
-<li>左の行 × 右の行が数百万組になると計算に数秒かかり、その間は画面が止まります</li>
+<li>速くする: 片方の表を期間・種類・名前で絞り込みます。絞り込んだ側の行が少ないほど、もう片方で読み込む範囲も狭くなります。<span class="ui">組み立て</span> の <span class="ui">位置で結合</span>、<code>EXISTS</code> や WITH の中、ダッシュボードの SQL でも同じです</li>
+<li>位置で絞り込めない場合: <code>LEFT JOIN</code> の左の表、<code>NOT</code> や <code>OR</code> の中の条件、km に表の列を書いたときは、すべての行を読み込みます。他の条件で絞り込んでください</li>
+<li>読み込む範囲を確認する: <span class="ui">読み込み計画</span> の「位置の結合キー」に、先に読み込む表と範囲が表示されます。実行した後は、表ごとの読み込みの説明に「位置の範囲 12 か所」のように表示されます</li>
+<li>左の行 × 右の行が数百万組になると計算に数秒かかり、その間は画面が停止します</li>
 </ul>
 
 <h3 id="data-analysis-aoi">AOI（関心地域）で絞る</h3>
-<p>登録した関心地域や地図で描いた形に重なる記録だけを、集計・一覧・ダッシュボードの対象にします。ArcGIS からも AOI の周辺の記録だけを読むので、大きな表でも速くなります。</p>
-<p class="pic"><img src="images/ana-33-aoi-sql.png" alt="SQL・地図 の画面。SQL の 3 行目に IN_AOI(SHAPE, '横須賀港, 個人:サンプルの岸壁', 2)。右下の AOI を選択 を押した窓に、選んだ 横須賀港（共有）と サンプルの岸壁（個人）、地図で描く・見えている範囲のボタン、検索の欄、共有の関心地域・管理番号リスト・個人の関心地域・地点の木、周り 2 km まで の欄、書いてある IN_AOI を変更 と カーソルの位置に挿入 のボタン"></p>
+<p>登録した関心地域や地図で描いた形に重なる記録だけを、集計・一覧・ダッシュボードの対象にします。ArcGIS からも AOI の周辺の記録だけを読み込むため、大きな表でも速くなります。</p>
+<p class="pic"><img src="images/ana-33-aoi-sql.png" alt="SQL・地図 の画面。SQL の 3 行目に IN_AOI(SHAPE, '横須賀港, 個人:サンプルの岸壁', 2)。右下の AOI を選択 を押した画面に、選択した 横須賀港（共有）と サンプルの岸壁（個人）、地図で描く・見えている範囲のボタン、検索の欄、共有の関心地域・管理番号リスト・個人の関心地域・地点のツリー、周り 2 km まで の欄、書いてある IN_AOI を変更 と カーソルの位置に挿入 のボタン"></p>
 <ul>
-<li>簡易集計: <span class="ui">AOI を選択</span> で選ぶだけです。位置のない表は、位置のある表と結合すると選べます</li>
-<li>SQL: 条件に <code>IN_AOI(SHAPE, '横須賀港, 舞鶴港')</code> と書きます。最後に数を足すと、その km の周りまで入ります（<code>IN_AOI(SHAPE, '横須賀港', 2)</code>）。経度と緯度の列なら <code>IN_AOI(LON, LAT, '横須賀港')</code> です。SQL の下の <span class="ui">AOI を選択</span> で選び、<span class="ui">条件（WHERE）に追加</span> を押すと入ります。書いてある <code>IN_AOI</code> にカーソルを置いて押すと、その AOI を選び直せます</li>
-<li>ダッシュボードの SQL: データの SQL とパネルの SQL でも同じ関数と <span class="ui">AOI を選択</span> が使えます。<code>IN_AOI(SHAPE, :AOI)</code> と書くと、上の条件の欄で見る人が AOI を選べます（空ならすべて）</li>
-<li>選べる AOI: 共有の関心地域（名前・別名・管理番号）、管理番号リスト（<code>リスト:名前</code>）、国とカテゴリー（<code>国:名前</code>・<code>カテゴリー:名前</code>）、自分の個人の関心地域・地点（<code>個人:名前</code>）、地図で描いた形です。「、」か「,」で並べると、どれかに重なる記録が対象です。上位の地域を選ぶと、下の地域も入ります</li>
-<li>地図で描く: <span class="ui">地図で描く・見えている範囲…</span> で、多角形・四角・点を描くか、今見えている範囲をそのまま使います。描いた形は SQL やダッシュボードに文字で入り、関心地域としては登録しません<p class="pic"><img src="images/ana-33-aoi-draw.png" alt="地図で AOI を描く の窓。多角形・四角・点の切り替え、1 つ戻す、すべて消す、背景地図の欄。地図には描いた多角形がオレンジ、選択中のほかの AOI が青い破線。下に 見えている範囲を使う と 描いた形を使う のボタン"></p></li>
-<li>少しでも重なれば対象です。位置のない記録は対象になりません。見つからない名前があるときは、0 件にせず <span class="ui">AOI が見つからない</span> と知らせます。個人の関心地域はほかの人には見えないので、共有するダッシュボードには共有の関心地域か描いた形を使ってください</li>
-<li><span class="ui">読み込み計画</span> に、サーバーへ送る範囲（AOI を囲む四角の経度・緯度）が出ます。ほかの条件と <code>OR</code> でつないだときや、位置を計算で作った列では、範囲を送らずに読んでから絞ります</li>
-<li>ダッシュボードの条件で絞る方法は <a href="#data-analysis-dashboard-aoi">AOI ですべてのデータを絞る</a> を見てください。SPARQL とネットワーク図では使えません</li>
+<li>簡易集計: <span class="ui">AOI を選択</span> で選択します。位置のない表は、位置のある表と結合すると選択できます</li>
+<li>SQL: 入力欄の下の <span class="ui">AOI を選択</span> で選択し、<span class="ui">条件（WHERE）に追加</span> を押します。既に書いた <code>IN_AOI</code> にカーソルを置いて押すと、その AOI を選択し直せます</li>
+<li>ダッシュボード: データの SQL とパネルの SQL でも、同じ関数と <span class="ui">AOI を選択</span> を使用できます。条件の欄で絞り込む方法は、<a href="#data-analysis-dashboard-aoi">AOI ですべてのデータを絞る</a> を参照してください</li>
+<li>SPARQL とネットワーク図では使用できません</li>
+</ul>
+<p>SQL の条件は、次のように書きます。</p>
+<table>
+<tr><th>書き方</th><th>対象</th></tr>
+<tr><td><code>IN_AOI(SHAPE, '横須賀港, 舞鶴港')</code></td><td>どちらかの関心地域に重なる記録</td></tr>
+<tr><td><code>IN_AOI(SHAPE, '横須賀港', 2)</code></td><td>関心地域と、その周囲 2 km までに重なる記録。最後の数が km です</td></tr>
+<tr><td><code>IN_AOI(LON, LAT, '横須賀港')</code></td><td>位置を経度と緯度の列で持つ記録</td></tr>
+<tr><td><code>IN_AOI(SHAPE, :AOI)</code></td><td>ダッシュボードの上の条件の欄で、見る人が選択した AOI に重なる記録。空ならすべての記録</td></tr>
+</table>
+<p>AOI には次のものを指定できます。「、」か「,」で並べると、いずれかに重なる記録が対象になります。上位の地域を選択すると、下の地域も含まれます。</p>
+<table>
+<tr><th>AOI</th><th>SQL での書き方</th></tr>
+<tr><td>共有の関心地域</td><td>名前・別名・管理番号</td></tr>
+<tr><td>管理番号リスト</td><td><code>リスト:名前</code></td></tr>
+<tr><td>国・カテゴリー</td><td><code>国:名前</code>・<code>カテゴリー:名前</code></td></tr>
+<tr><td>自分の個人の関心地域・地点</td><td><code>個人:名前</code></td></tr>
+<tr><td>地図で描いた形</td><td><span class="ui">地図で描く・見えている範囲…</span> で入力します</td></tr>
+</table>
+<p><span class="ui">地図で描く・見えている範囲…</span> では、多角形・四角・点を描くか、現在表示されている範囲をそのまま使います。描いた形は SQL やダッシュボードに文字で入り、関心地域としては登録されません。</p>
+<p class="pic"><img src="images/ana-33-aoi-draw.png" alt="地図で AOI を描く の画面。多角形・四角・点の切り替え、1 つ戻す、すべて消す、背景地図の欄。地図には描いた多角形がオレンジ、選択中の他の AOI が青い破線。下に 見えている範囲を使う と 描いた形を使う のボタン"></p>
+<ul>
+<li>少しでも重なる記録は対象になります。位置のない記録は対象になりません</li>
+<li>見つからない名前があるときは、0 件にはせず、<span class="ui">AOI が見つからない</span> と表示します</li>
+<li>個人の関心地域は他の人には表示されません。共有するダッシュボードには、共有の関心地域か描いた形を使ってください</li>
+<li><span class="ui">読み込み計画</span> に、サーバーへ送る範囲（AOI を囲む四角の経度・緯度）が表示されます。他の条件と <code>OR</code> でつないだときや、位置を計算で作成した列では、範囲を送らずに読み込んでから絞り込みます</li>
 </ul>
 
 <h3 id="data-analysis-nearest-area">観測記録に最寄りの関心地域を付ける</h3>
-<p>観測記録 1 件ごとに、最も近い関心地域の名前・管理番号と、そこまでの距離（km）を付けます。<span class="ui">SQL・地図</span> の画面の左の <span class="ui">データ</span> を下まで送り、<span class="ui">例</span> の <span class="ui">最寄りの関心地域（直近 30 日・10 km 以内）</span> を押して <span class="ui">実行</span> を押します。観測記録には書き込みません。</p>
-<p class="pic"><img src="images/ana-50-nearest-area.png" alt="SQL・地図 の画面。左の データ の下の 例 で 最寄りの関心地域（直近 30 日・10 km 以内）を押したところ。上の入力欄に 観測記録に最寄りの関心地域を付ける の SQL、下の表に観測記録ごとの種別・撮像日時・管理番号・関心地域（横須賀港・横須賀本港・長浦港）・距離km。10 km 以内に関心地域のない記録は NULL"></p>
+<p>観測記録 1 件ごとに、最も近い関心地域の名前・管理番号と、そこまでの距離（km）を付けます。観測記録には書き込みません。</p>
+<ol>
+<li><span class="ui">SQL・地図</span> の画面で、左の <span class="ui">データ</span> を一番下までスクロールします</li>
+<li><span class="ui">例</span> の <span class="ui">最寄りの関心地域（直近 30 日・10 km 以内）</span> を押します</li>
+<li><span class="ui">実行</span> を押します</li>
+</ol>
+<p class="pic"><img src="images/ana-50-nearest-area.png" alt="SQL・地図 の画面。左の データ の下の 例 で 最寄りの関心地域（直近 30 日・10 km 以内）を押した状態。上の入力欄に 観測記録に最寄りの関心地域を付ける の SQL、下の表に観測記録ごとの種別・撮像日時・管理番号・関心地域（横須賀港・横須賀本港・長浦港）・距離km。10 km 以内に関心地域のない記録は NULL"></p>
 <ul>
 <li>距離: 関心地域の中にある記録は 0 です。外にある記録は、関心地域の縁までの距離です。10 km 以内に関心地域のない記録と、位置のない記録は空（NULL）になります</li>
-<li>対象の地域: 用途が <span class="ui">関心地域</span> か <span class="ui">両方</span> で、有効なものです。地域が重なっている所では、南北に短いほう（内側の地域）を付けます</li>
-<li>条件を変える: 遠さは SQL の先頭の <code>SELECT 10 AS 近さkm</code> の数、期間は <code>'-30 days'</code> を直します。広げるほど時間がかかり、計算の間は画面が止まります</li>
-<li>使い道: 結果を <span class="ui">地図</span> にすると位置と一緒に見られます。<span class="ui">ダッシュボードに追加</span> を押すと、パネルとして残せます</li>
+<li>対象の地域: 用途が <span class="ui">関心地域</span> か <span class="ui">両方</span> で、有効なものです。地域が重なっている場所では、南北に短い方（内側の地域）を付けます</li>
+<li>条件を変更する: 距離の上限は SQL の先頭の <code>SELECT 10 AS 近さkm</code> の数、期間は <code>'-30 days'</code> を編集します。広げるほど時間がかかり、計算の間は画面が停止します</li>
+<li>結果を使う: <span class="ui">地図</span> に切り替えると、位置と一緒に表示できます。<span class="ui">ダッシュボードに追加</span> を押すと、パネルとして残せます</li>
 </ul>
 
 <h3 id="data-analysis-spatial">場所と時期の偏りを調べる（空間・時空間の分析）</h3>
-<p><span class="ui">SQL・地図</span> の画面の左の <span class="ui">分析</span> で、地図に出しているレイヤーの位置・時刻・種類から計算します。押すと結果が地図になり、<span class="ui">現在の結果</span> をそのまま計算できます。計算は裏で行い、<span class="ui">取消</span> で止められます。答えは表とグラフ、地図のレイヤーで出ます。問いを実行し直したあとは、もう一度 <span class="ui">実行</span> を押すと新しい行で計算します。</p>
+<p>地図に表示しているレイヤーの位置・時刻・種類から計算します。</p>
+<ol>
+<li><span class="ui">SQL・地図</span> の画面の左の <span class="ui">分析</span> を押します。結果が地図に切り替わり、<span class="ui">現在の結果</span> をそのまま計算できます</li>
+<li>分析を選択して <span class="ui">実行</span> を押します。結果は表・グラフと、地図のレイヤーで表示されます</li>
+</ol>
+<p>計算はバックグラウンドで行います。<span class="ui">取消</span> で中止できます。問いを再び実行した後は、分析の <span class="ui">実行</span> も押し直すと、新しい行で計算します。</p>
 <table>
-<tr><th>分析</th><th>わかること</th></tr>
-<tr><td>クロス K 関数</td><td>ある種類のまわりに、別の種類が偶然より多いか少ないか（距離ごと）</td></tr>
-<tr><td>共起パターン（場所）</td><td>近くに一緒に現れやすい種類の組（2〜4 種類）。組を選ぶと、地図にその組の例が出ます</td></tr>
-<tr><td>共起パターン（まとまり）</td><td>同じ画像・同じ日などに一緒に出る種類の組と、「A があれば B も」の規則</td></tr>
+<tr><th>分析</th><th>分かること</th></tr>
+<tr><td>クロス K 関数</td><td>ある種類の周辺に、別の種類が偶然より多いか少ないか（距離ごと）</td></tr>
+<tr><td>共起パターン（場所）</td><td>近くに一緒に現れやすい種類の組（2〜4 種類）。組を選択すると、地図にその組の例が表示されます</td></tr>
+<tr><td>共起パターン（まとまり）</td><td>同じ画像・同じ日などに一緒に現れる種類の組と、「A があれば B も」の規則</td></tr>
 <tr><td>ノックス検定</td><td>近い場所・近い時期に起きた組が、偶然より多いか</td></tr>
-<tr><td>マンテル検定</td><td>場所の離れ方と時期の離れ方が、一緒に動くか</td></tr>
-<tr><td>時空間ホットスポット</td><td>格子 × 期間ごとに、件数がまわりより多い所（ホット）・少ない所（コールド）</td></tr>
-<tr><td>エマージングホットスポット</td><td>場所ごとの移り変わり（新しい・連続する・強まる・持続する・弱まる・散発する・振動する・過去の）。格子を押すと、その場所の時系列が出ます</td></tr>
+<tr><td>マンテル検定</td><td>場所の離れ方と時期の離れ方が、連動しているか</td></tr>
+<tr><td>時空間ホットスポット</td><td>格子 × 期間ごとに、件数が周囲より多い場所（ホット）・少ない場所（コールド）</td></tr>
+<tr><td>エマージングホットスポット</td><td>場所ごとの推移（新しい・連続する・強まる・持続する・弱まる・散発する・振動する・過去の）。格子を押すと、その場所の時系列が表示されます</td></tr>
 </table>
-<p>偶然かどうかは、種類や時刻を入れ替えて何度も（既定は 99 回）計算した結果と比べて決めます。同じ条件なら、何度計算しても同じ答えになります。点が多いときは、地図の時間の帯や範囲で絞ってから計算します。ダッシュボードのパネルでも同じ分析ができます（<a href="#data-analysis-dashboard-analysis-network">地図の分析とネットワーク図をパネルで</a>）。</p>
-<p class="pic"><img src="images/ana-02-hotspot.png" alt="SQL・地図 の画面の左の 分析 で 時空間ホットスポット を計算したところ。左に条件と段ごとの件数、右の地図に、横浜港の沖の 5 つの六角形がホットスポットとして赤く塗られている"></p>
+<p>偶然かどうかは、種類や時刻を入れ替えて繰り返し（既定は 99 回）計算した結果と比較して判定します。同じ条件であれば、何度計算しても同じ結果になります。点が多いときは、地図の時間の帯や範囲で絞り込んでから計算します。</p>
+<p>ダッシュボードのパネルでも同じ分析ができます（<a href="#data-analysis-dashboard-analysis-network">地図の分析とネットワーク図をパネルで</a>）。</p>
+<p class="pic"><img src="images/ana-02-hotspot.png" alt="SQL・地図 の画面の左の 分析 で 時空間ホットスポット を計算した状態。左に条件と段ごとの件数、右の地図に、横浜港の沖の 5 つの六角形がホットスポットとして赤く塗られている"></p>
 
 <h3 id="data-analysis-icons">アイコンと記号を変更する</h3>
 <ul>
-<li>ネットワーク図: 左の種類の一覧の <span class="ui">アイコン…</span> で、種類ごとに形（丸・四角・ひし形・三角・六角形・星）・色（自由に選べます）・図柄（48 個から）か自分の画像を変えます。変えたアイコンはこの PC のブラウザに残ります</li>
-<li>ほかの人と同じアイコンにするときは、<span class="ui">JSON で保存</span> でファイル（.json）にして渡し、受け取った人が <span class="ui">ファイルからインポート</span> で読みます</li>
-<li><span class="ui">SQL・地図</span> の地図: 点のレイヤーの <span class="ui">記号</span> の <span class="ui">変更…</span> で、レイヤーの記号を変えます。種類で色分けしたレイヤーでは、値ごとに記号と色を変えられます（多い 3 つのほかの値も選べます）。地図のレイヤーの決め方に入るので、分析ノートにも残ります</li>
+<li>ネットワーク図: 左の種類の一覧の <span class="ui">アイコン…</span> で、種類ごとに形（丸・四角・ひし形・三角・六角形・星）・色・図柄（48 個）を変更します。色は自由に選択でき、図柄の代わりに自分の画像も使用できます。変更したアイコンは、この PC のブラウザに保存されます</li>
+<li>他の人と同じアイコンにする: <span class="ui">JSON で保存</span> でファイル（.json）を保存して渡します。受け取った人は <span class="ui">ファイルからインポート</span> で読み込みます</li>
+<li><span class="ui">SQL・地図</span> の地図: 点のレイヤーの <span class="ui">記号</span> の <span class="ui">変更…</span> で、レイヤーの記号を変更します。種類で色分けしたレイヤーでは、値ごとに記号と色を変更できます。件数の多い 3 つ以外の値も選択できます。設定は分析ノートにも残ります</li>
 </ul>
-<p class="pic"><img src="images/ana-03-icons.png" alt="ネットワーク図の アイコン の画面。種類ごとに形・色・図柄を選ぶ欄が並び、図の点がそのアイコンで描かれている"></p>
+<p class="pic"><img src="images/ana-03-icons.png" alt="ネットワーク図の アイコン の画面。種類ごとに形・色・図柄を選択する欄が並び、図の点がそのアイコンで描かれている"></p>
 
 <h3 id="data-analysis-save">図と表を保存する（画像・PowerPoint・CSV）</h3>
-<p>PowerPoint に保存したグラフは PowerPoint のグラフなので、値が入っていて、あとで色や題を直せます。CSV は Excel でそのまま開けます。</p>
+<p>PowerPoint に保存したグラフは、値を含む PowerPoint のグラフです。後から色や題を編集できます。CSV は Excel でそのまま開けます。</p>
 <table>
 <tr><th>画面</th><th>画像（PNG）</th><th>PowerPoint</th><th>CSV</th></tr>
-<tr><td><span class="ui">ネットワーク図</span></td><td>上の <span class="ui">保存</span> ▸ <span class="ui">PNG で保存</span>（凡例つき）</td><td><span class="ui">保存</span> ▸ <span class="ui">PowerPoint で保存</span>（点・線・名前を図形で。点や線がとても多いときは画像）</td><td><span class="ui">保存</span> ▸ <span class="ui">点の一覧を CSV で保存</span>・<span class="ui">線の一覧を CSV で保存</span>。右の詳細の属性と記録の表の <span class="ui">CSV</span></td></tr>
-<tr><td><span class="ui">SQL・地図</span> の表とグラフ</td><td>グラフの <span class="ui">PNG で保存</span>（題と凡例つき）</td><td>グラフの <span class="ui">PowerPoint で保存</span></td><td>結果の <span class="ui">CSV で保存</span></td></tr>
-<tr><td><span class="ui">SQL・地図</span> の地図</td><td><span class="ui">PNG で保存</span>（凡例と背景地図の出典つき）</td><td><span class="ui">PowerPoint で保存</span>（地図の画像を 1 枚に）</td><td>レイヤーごとの <span class="ui">CSV で保存</span>（すべての行と列）</td></tr>
-<tr><td><span class="ui">SQL・地図</span> の <span class="ui">分析</span></td><td>図の <span class="ui">PNG で保存</span>（条件つき）</td><td>クロス K 関数・マンテル検定・エマージングホットスポットの格子の時系列はグラフ、ノックス検定は色つきの表、共起パターン（まとまり）の図は図形</td><td>答えの表。時空間ホットスポットは <span class="ui">格子ごと（CSV）</span> も</td></tr>
+<tr><td><span class="ui">ネットワーク図</span></td><td>上の <span class="ui">保存</span> ▸ <span class="ui">PNG で保存</span>（凡例付き）</td><td><span class="ui">保存</span> ▸ <span class="ui">PowerPoint で保存</span>。点・線・名前を図形で保存します。点や線が非常に多いときは画像になります</td><td><span class="ui">保存</span> ▸ <span class="ui">点の一覧を CSV で保存</span>・<span class="ui">線の一覧を CSV で保存</span>。右の詳細の属性と記録の表の <span class="ui">CSV</span></td></tr>
+<tr><td><span class="ui">SQL・地図</span> の表とグラフ</td><td>グラフの <span class="ui">PNG で保存</span>（題と凡例付き）</td><td>グラフの <span class="ui">PowerPoint で保存</span></td><td>結果の <span class="ui">CSV で保存</span></td></tr>
+<tr><td><span class="ui">SQL・地図</span> の地図</td><td><span class="ui">PNG で保存</span>（凡例と背景地図の出典付き）</td><td><span class="ui">PowerPoint で保存</span>（地図の画像を 1 枚に）</td><td>レイヤーごとの <span class="ui">CSV で保存</span>（すべての行と列）</td></tr>
+<tr><td><span class="ui">SQL・地図</span> の <span class="ui">分析</span></td><td>図の <span class="ui">PNG で保存</span>（条件付き）</td><td>クロス K 関数・マンテル検定・エマージングホットスポットの格子の時系列はグラフ、ノックス検定は色付きの表、共起パターン（まとまり）の図は図形</td><td>結果の表。時空間ホットスポットは <span class="ui">格子ごと（CSV）</span> も保存できます</td></tr>
 </table>
 
 <h3 id="data-analysis-level">統合データ分析の機密区分</h3>
-<p>職場で機密区分を設定しているとき、画面のいちばん上に、いまの画面の区分と取扱いの一文の帯が出ます（全画面にしても出ます）。使った表のうちいちばん高いレベルに、情報の種類を全部並べて出します（例: 秘密・営業情報・技術情報。<a href="#level-kinds">レベルと情報の種類</a>）。QGIS の地図の帯を出していない職場でも、ここには出ます。</p>
-<p class="pic"><img src="images/ana-38-level.png" alt="ダッシュボードの上端の機密区分の帯と、題の横の印を押して出した、表ごとの区分"></p>
+<p>職場で機密区分を設定しているときは、画面の一番上に、現在の画面の区分と取扱いの一文を示す帯が表示されます。全画面表示でも表示されます。QGIS の地図の帯を表示していない職場でも、この帯は表示されます。</p>
+<p>区分は、使用した表のうち最も高いレベルに、情報の種類をすべて並べたものです。例: 秘密・営業情報・技術情報（<a href="#level-kinds">レベルと情報の種類</a>）。</p>
+<p class="pic"><img src="images/ana-38-level.png" alt="ダッシュボードの上端の機密区分の帯と、題の横の印を押して表示した、表ごとの区分"></p>
 <ul>
-<li>ダッシュボードは、そのダッシュボードが使う表で決まります。題の横の印を押すと、どの表でその区分になったかが出ます。一覧にも印が付くので、開く前に分かります</li>
-<li>ダッシュボードの作成者は、<span class="ui">編集</span> ▸ <span class="ui">設定…</span> の <span class="ui">機密区分</span> で、より高い区分に上げられます。使う表の区分より低くはできません</li>
-<li>画像や記録に 1 件ごとの区分があるときは、読んだ行のいちばん高い区分まで上がり、行にある情報の種類が足されます</li>
-<li id="data-analysis-level-name">SQL とダッシュボードの列 <code>SECURITY_LEVEL</code> には、日本語の区分の名前が出ます（表に符号で入っている職場でも）。条件も <code>SECURITY_LEVEL = '機密性2'</code> のように名前で書きます。英語で出したいときは <code>LEVEL_NAME(SECURITY_LEVEL, 'en')</code>、符号は <code>LEVEL_NAME(SECURITY_LEVEL, 'code')</code> です。英語の列にして <span class="ui">CSV で保存</span> すれば、英語の表になります</li>
-<li id="data-analysis-category">情報の種類は列 <code>SECURITY_CATEGORY</code> に、名前を「・」でつないで出ます（<code>営業情報・技術情報</code>）。1 件にいくつか付くので、絞るときは <code>=</code> ではなく <code>HAS_CATEGORY(SECURITY_CATEGORY, '営業情報')</code> と書きます。英語は <code>CATEGORY_NAME(SECURITY_CATEGORY, 'en')</code>、符号は <code>CATEGORY_NAME(SECURITY_CATEGORY, 'code')</code> です</li>
-<li>外部の画像カタログは、職場のレベルと情報の種類に振り分けた <code>SECURITY_LEVEL</code>・<code>SECURITY_CATEGORY</code> の列が足されます。カタログの元の列もそのまま残ります</li>
-<li>保存したファイルの名前の頭に印（例: 【機2】）が付きます。画像（PNG）と PowerPoint は、右上に区分の名前、右下に取扱いの一文も入ります。観測記録の報告書は各ページの上に出ます</li>
-<li>表や値のコピーには印は付きません。引き継ぎメモのコピーは、文の 1 行目の頭に付きます</li>
-<li>保存とコピーをしたことは、ミカゲの監査ログに残ります（ファイル名・大きさ・使った表・区分。中身は残しません）。画面で起きたエラーと、開いたダッシュボードなどの主な操作も残ります（<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）</li>
+<li>ダッシュボードの区分は、そのダッシュボードが使用する表で決まります。題の横の印を押すと、どの表でその区分になったかが表示されます。一覧にも印が付くため、開く前に確認できます</li>
+<li>ダッシュボードの作成者は、<span class="ui">編集</span> ▸ <span class="ui">設定…</span> の <span class="ui">機密区分</span> で、より高い区分に上げられます。使用する表の区分より低くはできません</li>
+<li>画像や記録に 1 件ごとの区分があるときは、読み込んだ行の最も高い区分まで上がり、行にある情報の種類が追加されます</li>
+<li>外部の画像カタログには、職場のレベルと情報の種類に振り分けた <code>SECURITY_LEVEL</code>・<code>SECURITY_CATEGORY</code> の列が追加されます。カタログの元の列もそのまま残ります</li>
 </ul>
+<h4 id="data-analysis-level-name">SQL で区分を使う</h4>
+<p>SQL とダッシュボードの列 <code>SECURITY_LEVEL</code> には、日本語の区分の名前が表示されます。表に符号で保存している職場でも同じです。条件も <code>SECURITY_LEVEL = '機密性2'</code> のように名前で書きます。</p>
+<p id="data-analysis-category">情報の種類は列 <code>SECURITY_CATEGORY</code> に、名前を「・」でつないで表示されます（<code>営業情報・技術情報</code>）。1 件に複数付くため、絞り込むときは <code>=</code> ではなく <code>HAS_CATEGORY(SECURITY_CATEGORY, '営業情報')</code> と書きます。</p>
+<table>
+<tr><th>表示する値</th><th>レベル</th><th>情報の種類</th></tr>
+<tr><td>英語</td><td><code>LEVEL_NAME(SECURITY_LEVEL, 'en')</code></td><td><code>CATEGORY_NAME(SECURITY_CATEGORY, 'en')</code></td></tr>
+<tr><td>符号</td><td><code>LEVEL_NAME(SECURITY_LEVEL, 'code')</code></td><td><code>CATEGORY_NAME(SECURITY_CATEGORY, 'code')</code></td></tr>
+</table>
+<p>英語の列にして <span class="ui">CSV で保存</span> を押すと、英語の表になります。</p>
+<h4 id="data-analysis-level-files">保存・コピーしたものに付く印</h4>
+<table>
+<tr><th>保存・コピーするもの</th><th>付くもの</th></tr>
+<tr><td>保存したファイル</td><td>ファイルの名前の頭に印（例: 【機2】）</td></tr>
+<tr><td>画像（PNG）・PowerPoint</td><td>ファイルの名前の印に加え、右上に区分の名前、右下に取扱いの一文</td></tr>
+<tr><td>観測記録の報告書</td><td>各ページの上に表示</td></tr>
+<tr><td>引き継ぎメモのコピー</td><td>文の 1 行目の頭に印</td></tr>
+<tr><td>表や値のコピー</td><td>なし</td></tr>
+</table>
+<p>保存とコピーの操作は、ミカゲの監査ログに残ります。残るのはファイル名・大きさ・使用した表・区分で、データの内容は残りません。画面で起きたエラーと、開いたダッシュボードなどの主な操作も残ります（<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。</p>
 
-<h4 id="data-analysis-limit">ダッシュボードに出すデータの上限を決める</h4>
-<p>会議の画面や、決まった人に見せるダッシュボードで、区分の高いデータを出したくないときに使います。<span class="ui">編集</span> ▸ <span class="ui">設定…</span> の <span class="ui">表示の上限</span> で、たとえば <span class="ui">秘密まで</span> を選んで <span class="ui">反映</span>、<span class="ui">保存</span> と進むと、秘密を超えるデータはそのダッシュボードに出なくなります。</p>
-<p class="pic"><img src="images/ana-41-limit.png" alt="ダッシュボードの設定の「表示の上限」。秘密まで を選び、この上限で出なくなるものの一覧が出ている"></p>
+<h4 id="data-analysis-limit">ダッシュボードに表示するデータの上限を設定する</h4>
+<p>会議の画面や、決まった人に見せるダッシュボードで、区分の高いデータを表示しないときに使います。</p>
+<ol>
+<li><span class="ui">編集</span> ▸ <span class="ui">設定…</span> の <span class="ui">表示の上限</span> で、<span class="ui">秘密まで</span> などを選択します</li>
+<li>その場で表示される <span class="ui">この上限で出なくなるもの</span> で、表と件数、<span class="ui">表示なし</span> になるパネルを確認します。件数が表示されるのは、編集する人だけです</li>
+<li><span class="ui">反映</span>、<span class="ui">保存</span> の順に押します。<span class="ui">秘密まで</span> を選択した場合は、秘密を超えるデータがそのダッシュボードに表示されなくなります</li>
+</ol>
+<p class="pic"><img src="images/ana-41-limit.png" alt="ダッシュボードの設定の「表示の上限」。秘密まで を選択し、この上限で出なくなるものの一覧が表示されている"></p>
 <ul>
-<li>上限を超えるデータは 1 件ごとに除いてから、数えたり、グラフ・地図・保存するファイルにしたりします。件数も、残ったものの件数です</li>
-<li><span class="ui">出してよい情報の種類</span> のチェックを外すと、その種類の付いたデータは、レベルが低くても出ません</li>
-<li>選ぶと、その場で <span class="ui">この上限で出なくなるもの</span> が出ます。表と件数、<span class="ui">表示なし</span> になるパネルを確かめてから反映してください。件数が見えるのは編集する人だけです</li>
-<li>見る人には、題の横に <span class="ui">秘密まで表示</span> とだけ出ます。画面の帯と印は、残ったデータの区分になります</li>
-<li>表の全部が上限を超えるパネルは <span class="ui">表示の上限（秘密まで）を超えるため表示なし</span> になります。<span class="ui">引き継ぎメモ</span> と <span class="ui">観測記録の確認</span> は 1 件ごとに除けないので、上限のあるダッシュボードでは出ません</li>
-<li>画面から除くだけで、見られなくする機能ではありません。ArcGIS で見る権限のある人は、<span class="ui">SQL・地図</span> の画面などで同じデータを見られます</li>
-<li>前の版の MIKAGE では、上限のあるダッシュボードは開けません</li>
+<li>上限を超えるデータは、集計・グラフ・地図・ファイルの保存の前に 1 件ごとに除外します。件数も、残ったデータの件数です</li>
+<li><span class="ui">出してよい情報の種類</span> のチェックを外すと、その種類の付いたデータは、レベルが低くても表示されません</li>
+<li>見る人には、題の横に <span class="ui">秘密まで表示</span> とだけ表示されます。画面の帯と印は、残ったデータの区分になります</li>
+<li>表のすべてのデータが上限を超えるパネルは、<span class="ui">表示の上限（秘密まで）を超えるため表示なし</span> になります</li>
+<li><span class="ui">引き継ぎメモ</span> と <span class="ui">観測記録の確認</span> は 1 件ごとに除外できないため、上限のあるダッシュボードでは表示されません</li>
+<li>以前のバージョンの MIKAGE では、上限のあるダッシュボードは開けません</li>
 </ul>
+<p class="note">表示の上限は画面から除外するだけで、アクセスを制限する機能ではありません。ArcGIS で閲覧する権限のある人は、<span class="ui">SQL・地図</span> の画面などで同じデータを表示できます。</p>
 
 <h3 id="data-analysis-notes">分析ノートで繰り返す</h3>
-<p>結果の上の <span class="ui">ノートに追加</span> で、問い（SQL・SPARQL）と見せ方（グラフ・地図・分析の条件）を順にためていき、左の <span class="ui">データ</span> の <span class="ui">分析ノート</span> からファイル（.json）に保存します。ノートを開いて項目を選ぶと、同じ問いと分析をそのときのデータでやり直し、追加したときの見せ方（表・グラフ・地図）で出します。ノートにデータは入らないので、同じ分析をする人に渡せます。前に実行した問いをもう一度使うだけなら、<a href="#data-analysis-history">履歴</a> から呼び出せます。</p>
+<p>問い（SQL・SPARQL）と表示方法（グラフ・地図・分析の条件）を順に保存し、後から同じ分析をやり直せます。</p>
+<ol>
+<li>結果の上の <span class="ui">ノートに追加</span> で、問いと表示方法を追加していきます</li>
+<li>左の <span class="ui">データ</span> の <span class="ui">分析ノート</span> から、ファイル（.json）に保存します</li>
+<li>次回はノートを開いて項目を選択します。同じ問いと分析をその時点のデータで実行し、追加したときの表示方法（表・グラフ・地図）で表示します</li>
+</ol>
+<p>ノートにデータは含まれないため、同じ分析をする人に渡せます。以前に実行した問いを再び使うだけであれば、<a href="#data-analysis-history">履歴</a> から呼び出せます。</p>
 
 <h3 id="data-analysis-dashboard">ダッシュボードで並べて見る</h3>
-<p>☰ メニューの <span class="ui">ダッシュボード</span> で、数値・ゲージ・表・クロス集計表・リスト・詳細・グラフ・地図・文字・条件のパネルを 1 画面に並べます。並べ方は設定ファイルの <code>dashboards</code> の表に保存され、リンクを送ればほかの人も同じ画面を開けます。パネルに入っているのは問い（SQL・SPARQL）と見せ方だけで、開くたびに、開いた人のサインインでそのときのデータを読み直します。</p>
+<p>☰ メニューの <span class="ui">ダッシュボード</span> で、数値・ゲージ・表・クロス集計表・リスト・詳細・グラフ・地図・文字・条件のパネルを 1 画面に並べます。配置は設定ファイルの <code>dashboards</code> の表に保存され、リンクを送ると他の人も同じ画面を開けます。</p>
+<p>パネルに保存されるのは、問い（SQL・SPARQL）と表示方法だけです。開くたびに、開いた人のサインインでその時点のデータを読み込みます。</p>
 <p class="pic"><img src="images/ana-04-dashboard.png" alt="ダッシュボードの画面。上に 共通の条件 の欄、下に 件数の数値・種類ごとの棒グラフ・地図・表のパネルが並んでいる"></p>
+<h4 id="data-analysis-dashboard-make">作成して保存する</h4>
+<p>ダッシュボードは、次のどちらかの方法で作成します。最後に <span class="ui">保存</span> を押します。</p>
 <ul>
-<li>作る: <span class="ui">SQL・地図</span> の結果の上の <span class="ui">ダッシュボードに追加</span> か、左の分析ノートの項目の <span class="ui">ダッシュボードに追加</span> で、その問いと今の見せ方（表・グラフ・地図）をパネルにします。ダッシュボードの画面の <span class="ui">新しいダッシュボード</span> から始めて、<span class="ui">パネルを追加</span> で数値や文字などのパネルを足すこともできます。最後に <span class="ui">保存</span></li>
-<li>保存を待つ間: ボタンが <span class="ui">保存中…</span> に変わり、終わるまで画面は押せません。<span class="ui">複製</span>（<span class="ui">複製中…</span>）も、終わるまでもう一度は押せません。「保存に失敗」と出たときは、そのままもう一度 <span class="ui">保存</span> を押します。1 回目がサーバーに届いていても、同じダッシュボードが 2 つできることはありません。直しの保存が届いていたときは、「自分の前の保存が、答えだけ届かずに版 5 として残っていた」と出ます。ほかの人の変更ではありません</li>
-<li>題名と説明の <code>&lt;</code>・<code>&gt;</code> は、保存すると全角（＜・＞）になります（サーバーが HTML とみて断るのを避けるため）。SQL・式・文字のパネルの中身は、書いたまま残ります</li>
-<li>並べ方: <span class="ui">編集</span> の間は、パネルの題を持って動かし、辺と角（どこでも）を持って大きさを変えます（横は画面の 48 分の 1、縦は 1 段の 4 分の 1 ずつ。運んだパネルは上に詰まります。パネルを消したときも、下のパネルがその場で詰まります）。大きさを変えるときは境目を動かす感じで、接しているパネルの辺もいっしょに動き、隣は細く・低くなって譲ります（幅は画面の 6 分の 1、高さは 2 段まで。その先は、横は広がらず、縦は下のパネルが下へずれます）。縮めると接していたパネルが空いた分だけ広がり、ほかのパネルは動きません。パネルの <span class="ui">⋯</span> の <span class="ui">編集…</span> で題・問い・見せ方・式を、<span class="ui">SQL で開いて編集</span> で <span class="ui">SQL・地図</span> の画面の結果を見ながら直し、<span class="ui">パネルに反映</span> で戻ります</li>
-<li>大きさと見た目: <span class="ui">編集</span> の間の <span class="ui">大きさと見た目</span> で、大きさを数値で決めたり、文字の大きさ・色・枠を変えたりできます（<a href="#data-analysis-dashboard-look">大きさ・文字・色を変える</a>）</li>
-<li>高さ: <span class="ui">設定…</span> の <span class="ui">高さ</span> で選びます。<span class="ui">画面に合わせる</span>（はじめの値）は、パネルを画面の高さに合わせて伸び縮みさせ、1 画面に収めます。<span class="ui">縦にスクロール</span> は、パネルの高さを決めたまま下へいくらでも並べられ、縦にスクロールして見ます。<span class="ui">画面に合わせる</span> でも、編集中にパネルの大きさを変えたり運んだりしたあとは 1 段の高さを変えず、パネルを足す・消すときと編集を終えたときに画面に合わせ直します。編集中にパネルを画面の上下の端へ運ぶと、自動でスクロールします</li>
-<li>共通の条件: 問いに <code>:種類</code> のような名前を書くと、上に入れる欄が出て、同じ名前を使うパネルがまとめて変わります。空のときは空の文字（<code>''</code>）が入るので、<code>(:種類 = '' OR KIND = :種類)</code> と書けば「空ならすべて」になります</li>
-<li>押して絞り込み: パネルの編集で <span class="ui">押して絞り込み</span> に列と名前を決めると、グラフの棒・表の行・地図の点を押したとき、その値が共通の条件に入ります。もう一度押すと外れます</li>
-<li>自動更新: <span class="ui">自動更新</span> で 1・5・10・30 分ごとに読み直します（ページを開いている間だけ）。秒単位で動かすときは、パネルの <span class="ui">更新の間隔</span> とデータの <span class="ui">読み直す間隔</span> です（<a href="#data-analysis-dashboard-satellites">衛星の今の位置・更新の間隔</a>）。<span class="ui">全画面</span> で、壁の画面に出しておく使い方もできます。<span class="ui">設定…</span> の <span class="ui">明るさ</span> を <span class="ui">暗い</span> にすると、落ち着いた灰色の画面になり、暗い部屋の壁の画面でも見やすくなります</li>
-<li>開いたときの案内: <span class="ui">設定…</span> の <span class="ui">開いたときの案内</span> に書いた文が、開くたびに最初に出ます（見方やデータの説明に）</li>
-<li>見せる相手: 上の <span class="ui">共有…</span> で、チームや人に見せたり、いっしょに編集できるようにしたりします（<a href="#data-analysis-dashboard-share">チームで共有する</a>）。共有されていないほかの人のダッシュボードを直したいときは <span class="ui">複製</span> で自分のものにします</li>
+<li>問いの結果から作成する: <span class="ui">SQL・地図</span> の結果の上か、左の分析ノートの項目の <span class="ui">ダッシュボードに追加</span> を押します。その問いと現在の表示方法（表・グラフ・地図）がパネルになります</li>
+<li>空の画面から作成する: ダッシュボードの画面の <span class="ui">新しいダッシュボード</span> を押し、<span class="ui">パネルを追加</span> で数値や文字などのパネルを追加します</li>
+</ul>
+<p>保存の間は、ボタンが <span class="ui">保存中…</span> に変わり、完了するまで画面を操作できません。<span class="ui">複製</span>（<span class="ui">複製中…</span>）も、完了するまで再び押せません。</p>
+<ul>
+<li>「保存に失敗」と表示されたときは、そのまま再び <span class="ui">保存</span> を押します。1 回目がサーバーに届いていても、同じダッシュボードが 2 つ作成されることはありません</li>
+<li>1 回目の変更がサーバーに届いていたときは、「自分の前の保存が、答えだけ届かずに版 5 として残っていた」と表示されます。他の人の変更ではありません</li>
+<li>サーバーが HTML とみなして拒否するのを避けるため、題名と説明の <code>&lt;</code>・<code>&gt;</code> は、保存すると全角（＜・＞）になります。SQL・式・文字のパネルの内容は、書いたまま残ります</li>
+</ul>
+<h4 id="data-analysis-dashboard-layout">パネルを配置・編集する</h4>
+<p><span class="ui">編集</span> を押すと、パネルの位置・大きさ・内容を変更できます。</p>
+<table>
+<tr><th>操作</th><th>方法</th></tr>
+<tr><td>移動する</td><td>パネルの題をドラッグします。移動したパネルは上に詰まります。画面の上下の端へドラッグすると、自動でスクロールします</td></tr>
+<tr><td>大きさを変える</td><td>パネルの辺か角をドラッグします。横は画面の 48 分の 1、縦は 1 段の 4 分の 1 ずつ変わります</td></tr>
+<tr><td>内容を編集する</td><td>パネルの <span class="ui">⋯</span> の <span class="ui">編集…</span> で、題・問い・表示方法・式を編集します</td></tr>
+<tr><td>結果を見ながら編集する</td><td>パネルの <span class="ui">⋯</span> の <span class="ui">SQL で開いて編集</span> で <span class="ui">SQL・地図</span> の画面を開き、結果を見ながら編集します。<span class="ui">パネルに反映</span> でダッシュボードに戻ります</td></tr>
+</table>
+<p>大きさを変えると、接しているパネルの辺も一緒に動きます。</p>
+<ul>
+<li>広げると、隣のパネルが細く・低くなります。隣のパネルは、幅は画面の 6 分の 1、高さは 2 段まで縮みます。それ以上は、横には広がらず、縦は下のパネルが下へずれます</li>
+<li>縮めると、接していたパネルが空いた分だけ広がります。他のパネルは動きません</li>
+<li>パネルを削除すると、下のパネルが上に詰まります</li>
+<li><span class="ui">大きさと見た目</span> では、大きさを数値で指定したり、文字の大きさ・色・枠を変更したりできます（<a href="#data-analysis-dashboard-look">大きさ・文字・色を変える</a>）</li>
+</ul>
+<h4 id="data-analysis-dashboard-settings">画面全体の設定</h4>
+<p><span class="ui">設定…</span> の <span class="ui">高さ</span> は、次の 2 つから選択します。</p>
+<table>
+<tr><th>高さ</th><th>表示</th></tr>
+<tr><td><span class="ui">画面に合わせる</span>（既定）</td><td>パネルを画面の高さに合わせて伸縮し、1 画面に収めます。編集中にパネルの大きさや位置を変えても 1 段の高さは変わりません。パネルを追加・削除したときと編集を終えたときに、画面に合わせ直します</td></tr>
+<tr><td><span class="ui">縦にスクロール</span></td><td>パネルの高さを固定し、縦にスクロールして表示します。下へいくらでも並べられます</td></tr>
+</table>
+<ul>
+<li>暗い画面にする: <span class="ui">設定…</span> の <span class="ui">明るさ</span> を <span class="ui">暗い</span> にすると、灰色の画面になります。暗い部屋の壁の画面でも見やすくなります</li>
+<li>案内を表示する: <span class="ui">設定…</span> の <span class="ui">開いたときの案内</span> に書いた文が、開くたびに最初に表示されます。見方やデータの説明に使います</li>
+<li>自動で更新する: <span class="ui">自動更新</span> で、1・5・10・30 分ごとに読み込み直します。更新するのは、ページを開いている間だけです。秒単位で更新するときは、パネルの <span class="ui">更新の間隔</span> とデータの <span class="ui">読み直す間隔</span> を設定します（<a href="#data-analysis-dashboard-satellites">衛星の今の位置・更新の間隔</a>）</li>
+<li>壁の画面に表示し続ける: <span class="ui">全画面</span> を使います</li>
+<li>他の人に見せる: 上の <span class="ui">共有…</span> で、チームや人に見せたり、共同で編集できるようにしたりします（<a href="#data-analysis-dashboard-share">チームで共有する</a>）</li>
+<li>共有されていない他の人のダッシュボードを編集する: <span class="ui">複製</span> で自分のダッシュボードにします</li>
+</ul>
+<h4 id="data-analysis-dashboard-params">共通の条件で絞り込む</h4>
+<p>問いに <code>:種類</code> のような名前を書くと、画面の上に入力欄が表示されます。値を入力すると、同じ名前を使うパネルがまとめて変わります。</p>
+<ul>
+<li>入力欄が空のときは、空の文字（<code>''</code>）が入ります。<code>(:種類 = '' OR KIND = :種類)</code> と書くと、「空ならすべて」になります</li>
+<li>パネルの編集の <span class="ui">押して絞り込み</span> で列と名前を設定すると、グラフの棒・表の行・地図の点を押したとき、その値が共通の条件に入ります。もう一度押すと解除されます</li>
 </ul>
 <h4 id="data-analysis-dashboard-tutorial">チュートリアルで練習する</h4>
-<p>ダッシュボードを作るのがはじめての方は、一覧の <span class="ui">チュートリアル</span> から始めてください。右の欄の案内に沿って、本物の画面で 1 枚ずつ作りながら覚えます。グラフや集計の経験がなくても進められます。</p>
-<p class="pic"><img src="images/ana-45-tutorial-courses.png" alt="チュートリアルのコースを選ぶ窓。はじめてのダッシュボード（12 手順、済み）・選んで絞り込む（9 手順、手順 3 まで。最初から・続きから）・地図と一覧で確かめる・伝わる見せ方に直す・自分のデータで作る（各 8 手順、開始）の 5 コース"></p>
+<p>ダッシュボードを初めて作成する方は、一覧の <span class="ui">チュートリアル</span> から始めてください。右の欄の案内に沿って、本物の画面で 1 枚ずつ作成しながら学べます。グラフや集計の経験がなくても進められます。</p>
+<p class="pic"><img src="images/ana-45-tutorial-courses.png" alt="チュートリアルのコースを選択する画面。はじめてのダッシュボード（12 手順、済み）・選んで絞り込む（9 手順、手順 3 まで。最初から・続きから）・地図と一覧で確かめる・伝わる見せ方に直す・自分のデータで作る（各 8 手順、開始）の 5 コース"></p>
 <table>
-<tr><th>コース</th><th>作るもの</th><th>身につく考え方</th><th>手順</th></tr>
-<tr><td>1 はじめてのダッシュボード</td><td>数値・棒・折れ線を作り、並べて題を付ける</td><td>1 行 = 1 件の記録。項目 = 何ごとに、値 = 何を数えるか</td><td>12</td></tr>
-<tr><td>2 選んで絞り込む</td><td>棒を押して連動を見る。条件の欄と期間を付ける</td><td>全体 → 気になる所 → その中身の順に見る</td><td>9</td></tr>
-<tr><td>3 地図と一覧で確かめる</td><td>地図と一覧を足し、元の記録まで開く</td><td>気になる数は、元の記録まで戻って確かめる</td><td>8</td></tr>
-<tr><td>4 伝わる見せ方に直す</td><td>読みにくい画面を、グラフの種類・色・題・並べ方で直す</td><td>比べるなら棒、移り変わりなら折れ線。色は意味があるときだけ</td><td>8</td></tr>
-<tr><td>5 自分のデータで作る</td><td>本物の観測記録で 1 枚作り、保存して共有する</td><td>問いを先に決めてから作る</td><td>8</td></tr>
+<tr><th>コース</th><th>作成するもの</th><th>身につく考え方</th><th>手順</th></tr>
+<tr><td>1 はじめてのダッシュボード</td><td>数値・棒・折れ線を作成し、並べて題を付ける</td><td>1 行 = 1 件の記録。項目 = 何ごとに、値 = 何を数えるか</td><td>12</td></tr>
+<tr><td>2 選んで絞り込む</td><td>棒を押して連動を確認する。条件の欄と期間を付ける</td><td>全体 → 気になる所 → その内訳の順に見る</td><td>9</td></tr>
+<tr><td>3 地図と一覧で確かめる</td><td>地図と一覧を追加し、元の記録まで開く</td><td>気になる数は、元の記録まで戻って確認する</td><td>8</td></tr>
+<tr><td>4 伝わる見せ方に直す</td><td>読みにくい画面を、グラフの種類・色・題・並べ方で改善する</td><td>比べるなら棒、推移なら折れ線。色は意味があるときだけ</td><td>8</td></tr>
+<tr><td>5 自分のデータで作る</td><td>本物の観測記録で 1 枚作成し、保存して共有する</td><td>問いを先に決めてから作成する</td><td>8</td></tr>
 </table>
-<p class="pic"><img src="images/ana-45-tutorial-step.png" alt="コース 1 の手順 5 港ごとの件数を棒グラフに。中央の パネルの編集 の窓で 項目 の欄が 1 番の赤い枠で囲まれ、右の欄に タスク（項目で 港 を選ぶ・値は 件数 のまま・反映 を押す）と 考え方、下に 戻る・実演・とばす のボタン。左上に 練習中 の帯"></p>
+<p>右の欄の <b>タスク</b> のとおりに操作します。次に押す場所は、番号の付いた赤い枠で囲まれます。終わると <b>タスク完了</b> に変わり、分かったことが表示されるので、<span class="ui">次へ</span> を押します。違う場所を押したときは、直し方が表示されます。</p>
+<p class="pic"><img src="images/ana-45-tutorial-step.png" alt="コース 1 の手順 5 港ごとの件数を棒グラフに。中央の パネルの編集 の画面で 項目 の欄が 1 番の赤い枠で囲まれ、右の欄に タスク（項目で 港 を選ぶ・値は 件数 のまま・反映 を押す）と 考え方、下に 戻る・実演・とばす のボタン。左上に 練習中 の帯"></p>
+<table>
+<tr><th>ボタン</th><th>動作</th></tr>
+<tr><td><span class="ui">実演</span></td><td>代わりに操作して見せます</td></tr>
+<tr><td><span class="ui">とばす</span></td><td>その手順を完了した状態にして、次へ進みます</td></tr>
+<tr><td><span class="ui">戻る</span></td><td>前の手順の最初の画面に戻ります</td></tr>
+<tr><td><span class="ui">ヒント</span></td><td>コース 1〜4 の終わり近くにある、赤い枠のない手順（腕試し）で使います</td></tr>
+</table>
 <ul>
-<li>進め方: 右の欄の <b>タスク</b> のとおりに操作します。次に押す所は、番号の付いた赤い枠で囲まれます。終わると <b>タスク完了</b> に変わり、分かったことが出るので、<span class="ui">次へ</span> を押します。違う所を押したときは、直し方が出ます</li>
-<li>困ったとき: <span class="ui">実演</span> は、代わりに操作して見せます。<span class="ui">とばす</span> は、その手順を済ませた形にして次へ進みます。<span class="ui">戻る</span> は、前の手順のはじめの画面に戻します</li>
-<li>腕試し: コース 1〜4 の終わりの近くに、赤い枠のない手順があります。手が止まったら <span class="ui">ヒント</span> を押します</li>
-<li>途中でやめる: 右の欄の × か、一覧に戻ると終わります。次に開いたとき、<span class="ui">続きから</span> で同じ手順から始められます（覚えているのは、このブラウザの中だけです）</li>
-<li>コース 1〜4 は、架空の 5 つの港の、練習用の記録を使います。上に <b>練習中</b> の帯が出ている間は、<span class="ui">保存</span> を押しても MIKAGE の表には何も書き込みません</li>
-<li>コース 5 は、本物の観測記録を読んで作ります。<b>保存は本物</b>で、自分のダッシュボードとして残ります。手順のとおり <span class="ui">全員の一覧に表示</span> を外しておけば、ほかの人の一覧には出ません。いらなくなったら、<span class="ui">編集</span> ▸ 上の <span class="ui">…</span> ▸ <span class="ui">削除…</span> で消せます。MIKAGE から開いたときにだけ始められます</li>
+<li>途中でやめるときは、右の欄の × を押すか、一覧に戻ります。次に開いたとき、<span class="ui">続きから</span> で同じ手順から再開できます。進み具合は、このブラウザの中だけに保存されます</li>
+<li>コース 1〜4 では、架空の 5 つの港の練習用の記録を使います。上に <b>練習中</b> の帯が表示されている間は、<span class="ui">保存</span> を押しても MIKAGE の表には何も書き込みません</li>
+<li>コース 5 では、本物の観測記録を読み込みます。<b>保存も本物</b>で、自分のダッシュボードとして残ります。手順のとおり <span class="ui">全員の一覧に表示</span> を外しておくと、他の人の一覧には表示されません</li>
+<li>コース 5 で作成したダッシュボードが不要になったら、<span class="ui">編集</span> ▸ 上の <span class="ui">…</span> ▸ <span class="ui">削除…</span> で削除できます</li>
+<li>コース 5 は、MIKAGE から開いたときだけ開始できます</li>
 </ul>
 <h4 id="data-analysis-dashboard-look">大きさ・文字・色を変える</h4>
-<p><span class="ui">編集</span> ▸ <span class="ui">大きさと見た目</span> で右に欄が出ます。<span class="ui">このパネル</span> は押したパネルだけ、<span class="ui">全体</span> は画面とすべてのパネルです。変えるとすぐ画面に出るので、見ながら決めます。元に戻すのは Ctrl+Z です。</p>
-<p class="pic"><img src="images/ana-29-look-panel.png" alt="編集中のダッシュボード。右の 大きさと見た目 の欄の このパネル で、幅 24 / 48・高さ 12、文字の本文 140%・題 120%、背景 紺、グラフの配色 見分けやすい色 を選んでいる。左の 種別ごとの件数 のパネルだけが紺の背景に明るい棒のグラフになり、文字が大きい"></p>
+<p><span class="ui">編集</span> ▸ <span class="ui">大きさと見た目</span> を押すと、右に欄が表示されます。変更はすぐ画面に反映されます。<span class="key">Ctrl+Z</span> で元に戻せます。</p>
+<p class="pic"><img src="images/ana-29-look-panel.png" alt="編集中のダッシュボード。右の 大きさと見た目 の欄の このパネル で、幅 24 / 48・高さ 12、文字の本文 140%・題 120%、背景 紺、グラフの配色 見分けやすい色 を選択している。左の 種別ごとの件数 のパネルだけが紺の背景に明るい棒のグラフになり、文字が大きい"></p>
+<table>
+<tr><th>欄</th><th>変更できるもの</th></tr>
+<tr><td><span class="ui">このパネル</span>（クリックしたパネルだけ）</td><td>幅と高さの数値、文字の大きさ（本文・題。60〜250%）、背景・文字・題・枠線の色、グラフの配色、枠（<span class="ui">題を表示</span>・<span class="ui">枠線</span>・<span class="ui">角の丸み</span>）</td></tr>
+<tr><td><span class="ui">全体</span>（画面とすべてのパネル）</td><td><span class="ui">テンプレート</span>（標準・紺・生成り・強い対比）、画面の大きさ、パネルの間隔、文字と色</td></tr>
+</table>
+<p class="pic"><img src="images/ana-29-look-board.png" alt="右の欄の 全体 で テンプレート の 紺 を選択した状態。画面の背景・パネル・表・グラフが紺の色になり、欄には 横幅 画面いっぱい・高さ 画面に合わせる・パネルの間 8 px・文字 100% が並んでいる"></p>
 <ul>
-<li>このパネル: 幅と高さの数値、文字の大きさ（本文・題。60〜250%）、背景・文字・題・枠線の色、グラフの配色、枠（<span class="ui">題を表示</span>・<span class="ui">枠線</span>・<span class="ui">角の丸み</span>）。決めていない所は全体と同じです。<span class="ui">ほかのパネルにも同じ見た目</span> で、すべてのパネルをそろえられます</li>
-<li>全体: <span class="ui">テンプレート</span>（標準・紺・生成り・強い対比）を押すと、色がひとそろい変わります。続けて 1 つずつ直せます<p class="pic"><img src="images/ana-29-look-board.png" alt="右の欄の 全体 で テンプレート の 紺 を選んだところ。画面の背景・パネル・表・グラフが紺の色になり、欄には 横幅 画面いっぱい・高さ 画面に合わせる・パネルの間 8 px・文字 100% が並んでいる"></p></li>
-<li>画面の大きさ: <span class="ui">横幅</span> を <span class="ui">決めた幅</span> にすると、画面より広いダッシュボードも作れます（横にスクロール。狭ければ中央に）。<span class="ui">縦にスクロール</span> のときは <span class="ui">1 段の高さ</span> も決められます。<span class="ui">パネルの間</span> は 0〜32 px です</li>
-<li>文字の色は、決めなければ背景に合わせて読みやすい色になります。薄い字や線の色も背景に合わせて変わります。グラフと地図の印も、そのパネルの色で描きます</li>
-<li>グラフの配色: 標準・深い色・青の濃淡・見分けやすい色（色の見え方が人と違っても区別しやすい組み合わせ）。パネルの編集で棒や値に決めた色は、そのままです</li>
-<li><span class="ui">題を表示</span> を外したパネルの <span class="ui">⋯</span> は、パネルにマウスを乗せると右上に出ます</li>
-<li>決めた大きさと見た目は、ダッシュボードといっしょに保存され、開いた人にも同じに見えます。元の見た目には <span class="ui">標準に戻す</span> で戻ります</li>
+<li>テンプレート: 押すと、画面全体の色がまとめて変わります。続けて 1 つずつ変更できます</li>
+<li>パネルごとの設定: 設定していない項目は、全体の設定と同じになります。<span class="ui">ほかのパネルにも同じ見た目</span> を押すと、すべてのパネルを同じ見た目にそろえられます</li>
+<li>画面の幅: <span class="ui">横幅</span> を <span class="ui">決めた幅</span> にすると、画面より広いダッシュボードも作成できます。画面より広いときは横にスクロールし、狭いときは中央に表示します</li>
+<li>画面の高さ: <span class="ui">縦にスクロール</span> のときは、<span class="ui">1 段の高さ</span> も設定できます</li>
+<li>パネルの間隔: <span class="ui">パネルの間</span> は 0〜32 px です</li>
+<li>文字の色: 設定しないときは、背景に合わせて読みやすい色になります。薄い文字や線の色も背景に合わせて変わります。グラフと地図の印も、そのパネルの色で描きます</li>
+<li>グラフの配色: 標準・深い色・青の濃淡・見分けやすい色から選択します。見分けやすい色は、色の見え方が人と異なっていても区別しやすい組み合わせです。パネルの編集で棒や値に設定した色は変わりません</li>
+<li>題のないパネル: <span class="ui">題を表示</span> を外したパネルの <span class="ui">⋯</span> は、パネルにマウスポインタを合わせると右上に表示されます</li>
+<li>保存: 大きさと見た目はダッシュボードと一緒に保存され、他の人が開いても同じ表示になります。元の見た目に戻すときは <span class="ui">標準に戻す</span> を押します</li>
 </ul>
 <h4 id="data-analysis-dashboard-share">チームで共有する</h4>
-<p>保存したダッシュボードの上の <span class="ui">共有…</span>（画面が狭いときは人の絵のボタン）で、撮像依頼のチームか人を選んで共有します。ミカゲから開いたときに使えます。</p>
-<p class="pic"><img src="images/ana-36-share.png" alt="共有の窓。上に チームか人を追加 の欄と 編集できる・追加 のボタン。下に、作成者 suzuki（自分）と 作成者を変更…、第1班（チーム）編集できる、sato（第2班）編集できる、第2班（チーム）見るだけ の行。その下に 全員の一覧に表示 のチェック、公開の仕方 保存したらすぐ反映、リンクをコピー・やめる・保存 のボタン"></p>
+<p>保存したダッシュボードを、撮像依頼のチームか人と共有します。ミカゲから開いたときに使用できます。</p>
+<ol>
+<li>ダッシュボードの上の <span class="ui">共有…</span> を押します。画面が狭いときは、人のアイコンのボタンです</li>
+<li>チームか人の名前を入力し、候補から選択します</li>
+<li><span class="ui">編集できる</span> か <span class="ui">見るだけ</span> を選択し、<span class="ui">追加</span> を押します</li>
+<li><span class="ui">保存</span> を押します</li>
+</ol>
+<p class="pic"><img src="images/ana-36-share.png" alt="共有の画面。上に チームか人を追加 の欄と 編集できる・追加 のボタン。下に、作成者 suzuki（自分）と 作成者を変更…、第1班（チーム）編集できる、sato（第2班）編集できる、第2班（チーム）見るだけ の行。その下に 全員の一覧に表示 のチェック、公開の仕方 保存したらすぐ反映、リンクをコピー・やめる・保存 のボタン"></p>
+<p>上のチームに共有すると、その下のチームの人にも共有されます。チームの名前を <span class="ui">チーム…</span> で変更すると、共有の相手の名前も一緒に変わります。</p>
+<table>
+<tr><th>できること</th><th>作成者</th><th><span class="ui">編集できる</span> 人</th><th><span class="ui">見るだけ</span> の人</th></tr>
+<tr><td>編集して保存する・以前の版に戻す</td><td>できます</td><td>できます。誰が保存したかは <a href="#data-analysis-dashboard-comments">変更履歴</a> に残ります</td><td>できません。編集するときは <span class="ui">複製</span> します</td></tr>
+<tr><td>共有の相手を変更する・削除する</td><td>できます</td><td>できません。<span class="ui">共有…</span> で、誰と共有しているかは確認できます</td><td>できません。<span class="ui">共有…</span> で、誰と共有しているかは確認できます</td></tr>
+</table>
+<p>共有されたダッシュボードは、一覧の <span class="ui">共有された</span> に、自分の権限の札付きで表示されます。<span class="ui">全員の一覧に表示</span> にチェックを入れたものは、<span class="ui">全員の</span> にも表示されます。</p>
+<p class="pic"><img src="images/ana-36-shared-list.png" alt="ダッシュボードの一覧の 共有された を開いた状態。空港の動き（編集できる）・月次の報告（見るだけ）・港の週のまとめ（編集できる）の 3 枚"></p>
 <ul>
-<li>共有する: チームか人の名前を打って候補から選び、<span class="ui">編集できる</span> か <span class="ui">見るだけ</span> を決めて <span class="ui">追加</span>、最後に <span class="ui">保存</span>。上のチームに共有すると、その下のチームの人にも共有されます</li>
-<li><span class="ui">編集できる</span> 人は、編集して保存すること、前の版に戻すことができます。だれが保存したかは <a href="#data-analysis-dashboard-comments">変更履歴</a> に残ります。<span class="ui">見るだけ</span> の人が直したいときは <span class="ui">複製</span> です</li>
-<li>共有の相手を変えることと削除は、作成者だけができます。ほかの人が <span class="ui">共有…</span> を押すと、だれと共有しているかを見られます</li>
-<li>見つける: 共有されたダッシュボードは、一覧の <span class="ui">共有された</span> に、自分の権限の札つきで出ます。<span class="ui">全員の一覧に表示</span> にチェックしたものは、<span class="ui">全員の</span> にも出ます<p class="pic"><img src="images/ana-36-shared-list.png" alt="ダッシュボードの一覧の 共有された を開いたところ。空港の動き（編集できる）・月次の報告（見るだけ）・港の週のまとめ（編集できる）の 3 枚"></p></li>
-<li>リンク: <span class="ui">リンクをコピー</span>（上の鎖の絵のボタンでも）で送れます。共有は一覧に出す相手と編集できる人を決めるもので、見ることの制限ではありません。リンクを知っていれば、共有していない人も開けます</li>
-<li>作成者を変える: 作成者の行の <span class="ui">作成者を変更…</span> で、新しい作成者のユーザー名を入れます。前の作成者は <span class="ui">編集できる</span> 人として残ります。異動などで作成者がいなくなったものは、担当「管理者」が変えられます</li>
-<li>チームの名前を <span class="ui">チーム…</span> で変えると、共有の相手の名前もいっしょに変わります</li>
-<li>見ている間にほかの人が保存（公開）すると、上に「見ている間に yamada が版 5 を保存」と出ます（5 分ごとに確かめます）。<span class="ui">新しい版にする</span> で、期間・条件・選択をそのままに入れ替わります。大画面用と全画面では、押さなくても入れ替わります</li>
+<li>リンクを送る: <span class="ui">リンクをコピー</span> を押します。上の鎖のアイコンのボタンでも同じです</li>
+<li>共有で設定するのは、一覧に表示する相手と編集できる人です。閲覧を制限するものではなく、リンクを知っていれば共有していない人も開けます</li>
+<li>作成者を変更する: 作成者の行の <span class="ui">作成者を変更…</span> で、新しい作成者のユーザー名を入力します。前の作成者は <span class="ui">編集できる</span> 人として残ります。異動などで作成者がいなくなったダッシュボードは、担当「管理者」が変更できます</li>
+<li>表示中に他の人が保存（公開）したとき: 上に「見ている間に yamada が版 5 を保存」と表示されます。確認の間隔は 5 分です。<span class="ui">新しい版にする</span> を押すと、期間・条件・選択をそのままにして入れ替わります。大画面用と全画面では、押さなくても入れ替わります</li>
 </ul>
 <h4 id="data-analysis-dashboard-publish">承認してから公開する（確認用と公開中）</h4>
-<p>大画面や打ち合わせで使っているダッシュボードを、直している途中の姿で見せたくないときに使います。保存は <span class="ui">確認用</span> に入り、別の人が承認すると、全員が見る <span class="ui">公開中</span> に反映されます。</p>
+<p>大画面や打ち合わせで使用しているダッシュボードを、編集の途中の状態で見せないようにするときに使います。保存した変更は <span class="ui">確認用</span> に入り、別の人が承認すると、全員が見る <span class="ui">公開中</span> に反映されます。</p>
 <p class="pic"><img src="images/ana-38-publish-review.png" alt="承認する人の画面。題の横に 確認用・公開中 の切り替え、上の帯に yamada が公開を申請: 新しい画像の一覧を足しました と、変更 2 か所・差し戻し…・承認して公開 のボタン。画像の枚数 のパネルに 変更、新しい画像 のパネルに 追加 の印と色の枠。右の 公開の確認 に、公開中との違い 2 件と、自動の点検 3 枚のパネルをすべて読み込み・すべてのパネルにデータあり"></p>
 <ol>
-<li>作成者が、<a href="#data-analysis-dashboard-share">共有…</a> の <span class="ui">公開の仕方</span> を <span class="ui">承認してから公開</span> にして保存します（ダッシュボードごと。決めなければ、これまでどおり <span class="ui">保存したらすぐ反映</span>）。承認する人が要るので、<span class="ui">編集できる</span> 相手を 1 人以上入れておきます</li>
-<li>編集できる人が <span class="ui">編集</span> して保存すると、確認用に入ります。公開中は変わりません。題の横の <span class="ui">確認用</span>・<span class="ui">公開中</span> を押すと、同じ期間・条件のまま見比べられます</li>
-<li>できたら上の帯の <span class="ui">公開を申請…</span> を押し、見てほしいところなどのメモを付けて申請します</li>
-<li>申請した人以外の編集できる人が開くと、右に <span class="ui">公開の確認</span> が出ます。違いと点検を見て、<span class="ui">承認して公開</span> か <span class="ui">差し戻し…</span>（理由を書く）を押します</li>
+<li>作成者が、<a href="#data-analysis-dashboard-share">共有…</a> の <span class="ui">公開の仕方</span> を <span class="ui">承認してから公開</span> にして保存します。承認する人が必要なため、<span class="ui">編集できる</span> 相手を 1 人以上追加しておきます</li>
+<li>編集できる人が <span class="ui">編集</span> して保存します。変更は確認用に入り、公開中は変わりません</li>
+<li>題の横の <span class="ui">確認用</span>・<span class="ui">公開中</span> を押して、同じ期間・条件のまま見比べます</li>
+<li>上の帯の <span class="ui">公開を申請…</span> を押し、見てほしい箇所などのメモを付けて申請します</li>
+<li>申請した人以外の編集できる人が開くと、右に <span class="ui">公開の確認</span> が表示されます。違いと点検の結果を確認し、<span class="ui">承認して公開</span> か <span class="ui">差し戻し…</span> を押します。差し戻すときは理由を書きます</li>
 </ol>
+<p><span class="ui">公開の仕方</span> は、ダッシュボードごとの設定です。設定しなければ、従来どおり <span class="ui">保存したらすぐ反映</span> になります。</p>
 <ul>
-<li>気付く: 編集できる人には、ダッシュボードの一覧の <span class="ui">公開の申請</span> と、部品 <a href="#data-analysis-dashboard-views">通知の流れ</a> に申請が出ます。差し戻しと理由は、確認用の上の帯と通知の流れに出ます。メールでは知らせません</li>
-<li>公開中との違い: 変えた・足した・消したものの一覧です。パネルのものは、押すとそのパネルへ動きます。パネルの印と色の枠は、右の欄を閉じると消えます</li>
-<li>自動の点検: 読めないデータ、データのないパネル、誤りのある SQL や式がないかを見ます。見ている人の権限と、今の期間・条件での結果です。問題があっても公開はできます</li>
-<li>申請のあとに確認用を直して保存すると、申請は取り消しになります。もう一度申請してください</li>
-<li>急ぎのとき: 作成者だけは、帯の <span class="ui">⋯</span> の <span class="ui">承認なしで公開…</span> で公開できます。承認した人も、承認なしで公開したことも <a href="#data-analysis-dashboard-comments">変更履歴</a> に残ります</li>
-<li>公開したあとに問題が見つかったら、変更履歴の <span class="ui">この版に戻す</span> で前の版に戻します。申請と承認は要らず、すぐ全員に反映されます</li>
-<li>確認用が画面に出るのは、編集できる人だけです。ほかの人に見てもらいたいときは、確認用を開いて鎖の絵のボタンで確認用のリンクを送ります（開いた人は見るだけです）。<span class="ui">共有…</span> の <span class="ui">リンクをコピー</span> は、いつも公開中のリンクです</li>
+<li>申請に気付く: 編集できる人には、ダッシュボードの一覧の <span class="ui">公開の申請</span> と、部品 <a href="#data-analysis-dashboard-views">通知の流れ</a> に申請が表示されます。メールでは通知しません</li>
+<li>差し戻しに気付く: 差し戻しと理由は、確認用の上の帯と通知の流れに表示されます</li>
+<li>公開中との違い: 変更・追加・削除したものの一覧です。パネルの行を押すと、そのパネルへ移動します。パネルの印と色の枠は、右の欄を閉じると消えます</li>
+<li>自動の点検: 読み込めないデータ、データのないパネル、誤りのある SQL や式がないかを点検します。表示している人の権限と、現在の期間・条件での結果です。問題があっても公開はできます</li>
+<li>申請した後に確認用を編集して保存すると、申請は取り消されます。再び申請してください</li>
+<li>急ぐとき: 作成者だけは、帯の <span class="ui">⋯</span> の <span class="ui">承認なしで公開…</span> で公開できます。承認した人も、承認なしで公開したことも、<a href="#data-analysis-dashboard-comments">変更履歴</a> に残ります</li>
+<li>公開した後に問題が見つかったとき: 変更履歴の <span class="ui">この版に戻す</span> で以前の版に戻します。申請と承認は不要で、すぐ全員に反映されます</li>
+</ul>
+<p>確認用が画面に表示されるのは、編集できる人だけです。</p>
+<ul>
+<li>他の人に確認用を見てもらうときは、確認用を開き、鎖のアイコンのボタンで確認用のリンクを送ります。リンクを開いた人は、見るだけです。<span class="ui">共有…</span> の <span class="ui">リンクをコピー</span> は、常に公開中のリンクです</li>
 <li>確認用では、入力の部品（観測記録・撮像依頼など）は表示だけです。試している間に本物の記録が変わることはありません</li>
-<li>確認用が要らなくなったら、帯の <span class="ui">⋯</span> の <span class="ui">確認用を削除…</span>。公開中は残ります。<span class="ui">公開の仕方</span> を戻せるのは、確認用がないときです</li>
+<li>確認用が不要になったら、帯の <span class="ui">⋯</span> の <span class="ui">確認用を削除…</span> を押します。公開中は残ります</li>
+<li><span class="ui">公開の仕方</span> を元に戻せるのは、確認用がないときです</li>
 </ul>
-<h4 id="data-analysis-dashboard-comments">コメントを付ける・前の版に戻す</h4>
-<p>保存したダッシュボードの上の <span class="ui">コメント</span> と <span class="ui">履歴</span> で、右に欄が開きます。ミカゲから開いたときに使えます。画面が狭いときは、ボタンは絵だけになります。</p>
-<p class="pic"><img src="images/ana-34-comments.png" alt="ダッシュボードの右に コメント の欄を開いたところ。上に書く欄（付けるところ 画面全体、今の表示も残す（直近 30 日）にチェック、書く ボタン）。下に 日ごとの件数 へのコメントと返信、返信・対応済みにする のボタン、その下に 画面全体 へのコメント。左の 日ごとの件数 のパネルの題の行に、コメントの数 1 の印"></p>
+<h4 id="data-analysis-dashboard-comments">コメントを付ける・以前の版に戻す</h4>
+<p>保存したダッシュボードの上の <span class="ui">コメント</span> か <span class="ui">履歴</span> を押すと、右に欄が開きます。ミカゲから開いたときに使用できます。画面が狭いときは、ボタンはアイコンだけになります。</p>
+<p class="pic"><img src="images/ana-34-comments.png" alt="ダッシュボードの右に コメント の欄を開いた状態。上に書く欄（付けるところ 画面全体、今の表示も残す（直近 30 日）にチェック、書く ボタン）。下に 日ごとの件数 へのコメントと返信、返信・対応済みにする のボタン、その下に 画面全体 へのコメント。左の 日ごとの件数 のパネルの題の行に、コメントの数 1 の印"></p>
+<p>コメントは、そのダッシュボードを開ける人全員が書けます。</p>
 <ul>
-<li>書く: パネルに付けるときは、パネルの <span class="ui">⋯</span> の <span class="ui">コメント…</span>。画面全体に付けるときは、欄の <span class="ui">付けるところ</span> を <span class="ui">画面全体</span> にします。書けるのは、そのダッシュボードを開ける人全員です</li>
-<li>同じ表示で見る: <span class="ui">今の表示も残す</span> にチェックして書くと、期間・条件・選んだものもいっしょに残ります。読む人は <span class="ui">この表示にする</span> で、書いた人と同じ絞り込みにできます。「直近 30 日」のような期間は、あとの日に見ても、書いた日の 30 日間になります</li>
-<li>返信と対応済み: <span class="ui">返信</span> でやり取りし、済んだら <span class="ui">対応済みにする</span>。対応済みのものは隠れます（<span class="ui">対応済みも出す</span> で見られます）。パネルの題の行の印は、まだ対応していないコメントの数です</li>
-<li>消す: 書いた本人とダッシュボードの作成者が消せます。返信もいっしょに消え、元には戻せません</li>
-<li>気付く: 部品 <a href="#data-analysis-dashboard-views">通知の流れ</a> に、自分のダッシュボード・共有されたもの・全員の一覧のものへのコメントが出ます。行を押すと、そのコメントが開きます。メールでは知らせません</li>
+<li>パネルに付ける: パネルの <span class="ui">⋯</span> の <span class="ui">コメント…</span> を押します</li>
+<li>画面全体に付ける: 欄の <span class="ui">付けるところ</span> を <span class="ui">画面全体</span> にします</li>
+<li>同じ表示で見る: <span class="ui">今の表示も残す</span> にチェックを入れて書くと、期間・条件・選択したものも一緒に残ります。読む人は <span class="ui">この表示にする</span> で、書いた人と同じ絞り込みにできます。「直近 30 日」のような期間は、後の日に見ても、書いた日の 30 日間になります</li>
+<li>返信と対応済み: <span class="ui">返信</span> でやり取りし、対応が終わったら <span class="ui">対応済みにする</span> を押します。対応済みのコメントは非表示になり、<span class="ui">対応済みも出す</span> で表示できます。パネルの題の行の印は、対応が終わっていないコメントの数です</li>
+<li>削除する: 書いた本人とダッシュボードの作成者が削除できます。返信も一緒に削除され、元には戻せません</li>
+<li>気付く: 部品 <a href="#data-analysis-dashboard-views">通知の流れ</a> に、自分のダッシュボード・共有されたもの・全員の一覧のものへのコメントが表示されます。行を押すと、そのコメントが開きます。メールでは通知しません</li>
 </ul>
-<p class="pic"><img src="images/ana-34-revisions.png" alt="変更履歴の欄から 版 2 を見ているところ。上に 版 2（2026-12-20 15:48 suzuki）を表示中。見るだけ の帯と、今の版に戻る・この版に戻す・複製 のボタン。右の 変更履歴 に、版 4 はじめの期間を 直近 90 日 に（今の版）、版 3 説明を追加・自動更新を 5 分ごとに、版 2 グラフ 活動ごとの件数 の見せ方を変更（表示中）、版 1 新しく作成 が並ぶ"></p>
+<p>変更履歴には、保存するたびに、いつ・誰が・何を変更したかが 1 版ずつ残ります。残るのは新しい 25 版までで、古いものから削除されます。</p>
+<p class="pic"><img src="images/ana-34-revisions.png" alt="変更履歴の欄から 版 2 を見ている状態。上に 版 2（2026-12-20 15:48 suzuki）を表示中。見るだけ の帯と、今の版に戻る・この版に戻す・複製 のボタン。右の 変更履歴 に、版 4 はじめの期間を 直近 90 日 に（今の版）、版 3 説明を追加・自動更新を 5 分ごとに、版 2 グラフ 活動ごとの件数 の見せ方を変更（表示中）、版 1 新しく作成 が並ぶ"></p>
 <ul>
-<li>変更履歴: 保存するたびに、いつ・誰が・何を変えたかが 1 版ずつ残ります。残るのは新しい 25 版までで、古いものから消えます</li>
-<li><span class="ui">この版を見る</span>: 画面がその版になります。見るだけなので、保存してあるものは変わりません。<span class="ui">今の版に戻る</span> で戻ります。データはどの版でも今のものです</li>
-<li><span class="ui">この版に戻す</span>: 編集できる人（作成者と、<span class="ui">編集できる</span> で共有された人）だけのボタンです。その版の中身を新しい版として保存するので、戻す前の版も履歴に残ります。ほかの人は <span class="ui">複製</span> で、その版を自分のものにできます</li>
-<li>ダッシュボードを削除すると、コメントと変更履歴もいっしょに消えます。大画面用の画面では、どちらも出しません</li>
+<li><span class="ui">この版を見る</span>: 画面がその版に切り替わります。見るだけのため、保存してあるものは変わりません。データはどの版でも現在のものです。<span class="ui">今の版に戻る</span> で戻ります</li>
+<li><span class="ui">この版に戻す</span>: その版の内容を新しい版として保存します。戻す前の版も履歴に残ります。編集できる人（作成者と、<span class="ui">編集できる</span> で共有された人）だけに表示されます</li>
+<li>編集できない人は、<span class="ui">複製</span> でその版を自分のものにできます</li>
 </ul>
-<h4 id="data-analysis-dashboard-propose">どう見せたい？（見たいものを書くと、部品と中身を提案）</h4>
-<p>どの部品を使えばよいか迷ったときに、見たいものを言葉で書くと、ミカゲの生成 AI が <span class="ui">パネルを追加</span> の部品から 1 つを選び、中身も仮に入れます。<span class="ui">編集</span> ▸ <span class="ui">パネルを追加</span> のいちばん上の <span class="ui">どう見せたい？…</span> です。</p>
-<p class="pic"><img src="images/ana-36-propose.png" alt="どう見せたい？ の窓。「月ごとの観測記録の件数の推移を地名で色分け」に、折れ線グラフ（データ 観測記録、項目 撮像日時（月ごと）、値 件数、色分け 地名）の提案と、ほかの候補の 面グラフ・棒グラフ、下に 閉じる・編集してから追加・追加"></p>
-<ul>
-<li>書き方: 「チームごとの撮像依頼の件数を比べたい」「記録の集まっている場所を地図で」「艦艇がいつもの場所にいるか」のように、見たいことをそのまま書いて <span class="ui">提案</span> を押します。グラフ・表・地図・条件のほか、動静表・衛星の状況・撮像の機会などの MIKAGE の部品も選びます</li>
-<li>見て決める: 選ばれた部品の説明と、仮の中身（データ・項目・まとめ方・値・色分け）が出ます。合っていれば <span class="ui">追加</span>、直したければ <span class="ui">編集してから追加</span>、違う部品がよければ <span class="ui">ほかの候補</span> を押します。押すまで、ダッシュボードは変わりません。データがまだないダッシュボードでは、必要なデータ（観測記録・画像・撮像依頼など）も一緒に足します</li>
-<li>入らないもの: 期間や条件（「先月」「呉だけ」）は中身に入りません。追加したあと、期間の欄か <span class="ui">編集…</span> で指定します。目標・見通しの目標の値は仮の 100 なので、直してください</li>
-<li>生成 AI は一覧の名前から選ぶだけで、文章も数も書きません。ない部品や列が出ることはありませんが、頼みと違う部品を選ぶことはあります。初めの 1 回はモデルの読み込みと一覧の読み取りで 1〜2 分かかり（窓を開いたときに始めます）、続けて頼むと数秒です</li>
-<li><span class="ui">どう見せたい？…</span> が出ないとき: 設定ファイルに生成 AI の「部品の提案」（<code>textAssist.tasks.dashboardPart</code>）がないか、<a class="open" href="mikage:open/担当と個人設定…">担当と個人設定…</a> で <span class="ui">生成 AI の機能</span> を入れていません。SQL を書かせて作る <span class="ui">言葉で作る…</span> は、<a href="#data-analysis-dashboard-advanced">高度に使う</a> にあります</li>
-<h4 id="data-analysis-dashboard-together">同時に編集したとき（合わせて保存）</h4>
-<p>同じダッシュボードを 2 人で（自分の 2 つの画面でも）編集したときは、あとから <span class="ui">保存</span> を押した画面で、先に保存された変更と自分の変更を合わせます。先に保存した人の変更を消してしまうことはありません。</p>
-<p class="pic"><img src="images/ana-35-merge.png" alt="suzuki の変更と合わせて保存 の窓。両方を残す変更 に、自分の 自動更新を 5 分ごとに と、suzuki の グラフ 確からしさ を追加、グラフ 地名ごとの件数 の題を 港ごとの件数 に。どちらかを選ぶ変更 に、グラフ 種類ごとの件数 の 自分のもの（横棒グラフ・値の大きい順）と suzuki のもの（円グラフ）が見本つきで並ぶ。下に 自分の版を別のダッシュボードとして保存・編集に戻る・合わせて保存 のボタン"></p>
-<ul>
-<li>編集中の人: <span class="ui">編集</span> の間、ほかにも編集している人がいると、題の横に「suzuki も編集中」と出ます。画面が狭いときは名前だけです。マウスを乗せると、いつからかが分かります。ほかの人の編集を止めるものではありません</li>
-<li>先に保存されたとき: 上に「編集中に suzuki が版 13 を保存」と出ます（1 分ごとに確かめます）。<span class="ui">取り込む</span> を押すと、その変更が今の編集に入ります。押さずに続けても、保存のときに合わせます。取り込む前の変更は、<span class="ui">元に戻す</span> では戻せなくなります</li>
-<li>両方が残る変更: 別のパネルや別の設定を変えたときと、同じパネルでも片方が位置・大きさを、もう片方が中身を変えたとき。そのまま保存し、取り込んだ変更を上に出します</li>
-<li>どちらかを選ぶ変更: 同じパネルの中身や同じ設定を両方で変えたときと、片方で消したパネルをもう片方で直していたとき。窓に両方が並ぶので、残すほうを選んで <span class="ui">合わせて保存</span> を押します。はじめは <span class="ui">自分のもの</span> が選ばれています</li>
-<li>両方で動かしたパネルは自分の位置と大きさに、両方で変えた共通の条件のはじめの値は自分の値になります</li>
-<li>選ばなかったほうも残せます: 相手の版は <a href="#data-analysis-dashboard-comments">変更履歴</a> にあり、自分の版は窓の <span class="ui">自分の版を別のダッシュボードとして保存</span> で残せます</li>
-<li>保存していない変更があるままページを閉じる・読み直すと、ブラウザが「このサイトを離れますか」のように確かめます。<span class="ui">キャンセル</span> で編集に戻れます</li>
-<li>編集している間にダッシュボードが削除されたときや、共有が外れて保存できなくなったときは、<span class="ui">保存</span> で自分の版を別のダッシュボードとして残せます</li>
-<li>相手がパネルを動かす様子が、その場で映るわけではありません。変更が見えるのは、相手が保存したあとです</li>
-</ul>
-<h4 id="data-analysis-dashboard-impact">影響範囲（表や列を変える前に確かめる）</h4>
-<p>表の列を消す・名前を変えるなどの前に、どのダッシュボードのどのパネルが動かなくなるかを一覧で確かめられます。ダッシュボードの一覧の上の <span class="ui">影響範囲</span> で開きます。ミカゲから開いたときに、誰でも使えます。</p>
-<p class="pic"><img src="images/ana-36-impact.png" alt="影響範囲の画面。変えるもの 撮像依頼の出力履歴、列 撮像結果、変え方 列を消す・名前を変える を選んだところ。9 つのダッシュボードの 35 パネルに影響。うち 34 パネルは動かなくなる、と出て、下にダッシュボード・作成者・使っているところ・影響を受けるパネル・数・どうなるか の表。いちばん下に、ほかにこの表を使っているもの（MIKAGE 本体・ビュー・MIKAGE の部品）"></p>
+<p>ダッシュボードを削除すると、コメントと変更履歴も一緒に削除されます。大画面用の画面では、どちらも表示されません。</p>
+<h4 id="data-analysis-dashboard-propose">どう見せたい？（見たいものを書くと、部品と内容を提案）</h4>
+<p>どの部品を使うか迷ったときは、見たいものを言葉で書きます。ミカゲの生成 AI が <span class="ui">パネルを追加</span> の部品から 1 つを選択し、内容も仮に設定します。</p>
 <ol>
-<li><span class="ui">変えるもの</span> で表を、<span class="ui">列</span> で列を選びます。表をなくすときは <span class="ui">（表ごと）</span> です。<a href="#data-analysis-dashboard-shared">共通の指標</a>やその元のデータの定義を変えるときは、<span class="ui">変えるもの</span> の上のほうの <span class="ui">共通の指標（使われているもの）</span> から選びます</li>
-<li><span class="ui">変え方</span> を選びます。列を残したまま、中の値や意味を変えるときは <span class="ui">列は残して、値や意味を変える</span> です</li>
-<li>すぐに一覧が出ます。ダッシュボードの名前を押すと開き、一覧に戻るとこの画面に戻ります</li>
+<li><span class="ui">編集</span> ▸ <span class="ui">パネルを追加</span> の一番上の <span class="ui">どう見せたい？…</span> を押します</li>
+<li>見たいものをそのまま書いて <span class="ui">提案</span> を押します。例: 「チームごとの撮像依頼の件数を比べたい」「記録の集まっている場所を地図で」「艦艇がいつもの場所にいるか」</li>
+<li>選択された部品の説明と、仮の内容（データ・項目・まとめ方・値・色分け）を確認します</li>
+<li>合っていれば <span class="ui">追加</span> を押します。変更するときは <span class="ui">編集してから追加</span>、別の部品にするときは <span class="ui">ほかの候補</span> を押します</li>
 </ol>
+<p class="pic"><img src="images/ana-36-propose.png" alt="どう見せたい？ の画面。「月ごとの観測記録の件数の推移を地名で色分け」に、折れ線グラフ（データ 観測記録、項目 撮像日時（月ごと）、値 件数、色分け 地名）の提案と、他の候補の 面グラフ・棒グラフ、下に 閉じる・編集してから追加・追加"></p>
+<ul>
+<li>グラフ・表・地図・条件のほか、動静表・衛星の状況・撮像の機会などの MIKAGE の部品も提案の対象です</li>
+<li>追加するまで、ダッシュボードは変わりません。データがまだないダッシュボードには、必要なデータ（観測記録・画像・撮像依頼など）も一緒に追加します</li>
+<li>期間や条件（「先月」「呉だけ」）は、提案の内容に含まれません。追加した後、期間の欄か <span class="ui">編集…</span> で指定します</li>
+<li>目標・見通しの目標の値は仮の 100 のため、修正してください</li>
+<li>生成 AI は一覧の名前から選択するだけで、文章も数も書きません。存在しない部品や列が表示されることはありませんが、依頼と異なる部品を選択することはあります</li>
+<li>最初の 1 回は、モデルの読み込みと一覧の読み取りに 1〜2 分かかります。準備は画面を開いたときに始まります。続けて依頼すると数秒です</li>
+</ul>
+<p><span class="ui">どう見せたい？…</span> が表示されないときは、次のどちらかです。</p>
+<ul>
+<li>設定ファイルに、生成 AI の「部品の提案」（<code>textAssist.tasks.dashboardPart</code>）がない</li>
+<li><a class="open" href="mikage:open/担当と個人設定…">担当と個人設定…</a> で <span class="ui">生成 AI の機能</span> をオンにしていない</li>
+</ul>
+<p>生成 AI に SQL を書かせて作成する <span class="ui">言葉で作る…</span> は、<a href="#data-analysis-dashboard-advanced">高度に使う</a> を参照してください。</p>
+<h4 id="data-analysis-dashboard-together">同時に編集したとき（合わせて保存）</h4>
+<p>同じダッシュボードを 2 人で編集したときは、後から <span class="ui">保存</span> を押した画面で、先に保存された変更と自分の変更を合わせます。先に保存した人の変更が失われることはありません。自分の 2 つの画面で編集したときも同じです。</p>
+<p class="pic"><img src="images/ana-35-merge.png" alt="suzuki の変更と合わせて保存 の画面。両方を残す変更 に、自分の 自動更新を 5 分ごとに と、suzuki の グラフ 確からしさ を追加、グラフ 地名ごとの件数 の題を 港ごとの件数 に。どちらかを選ぶ変更 に、グラフ 種類ごとの件数 の 自分のもの（横棒グラフ・値の大きい順）と suzuki のもの（円グラフ）が見本付きで並ぶ。下に 自分の版を別のダッシュボードとして保存・編集に戻る・合わせて保存 のボタン"></p>
+<table>
+<tr><th>変更の種類</th><th>当てはまる場合</th><th>保存したとき</th></tr>
+<tr><td>両方が残る変更</td><td>別のパネルや別の設定を変更したとき。同じパネルでも、片方が位置・大きさを、もう片方が内容を変更したとき</td><td>そのまま保存し、取り込んだ変更を上に表示します</td></tr>
+<tr><td>どちらかを選ぶ変更</td><td>同じパネルの内容や同じ設定を両方で変更したとき。片方で削除したパネルを、もう片方で編集していたとき</td><td>画面に両方が並ぶので、残す方を選択して <span class="ui">合わせて保存</span> を押します。最初は <span class="ui">自分のもの</span> が選択されています</td></tr>
+<tr><td>自分の値になる変更</td><td>両方で動かしたパネル。両方で変更した、共通の条件の最初の値</td><td>自分の位置・大きさ・値になります</td></tr>
+</table>
+<p>選択しなかった方も残せます。相手の版は <a href="#data-analysis-dashboard-comments">変更履歴</a> にあり、自分の版は画面の <span class="ui">自分の版を別のダッシュボードとして保存</span> で残せます。</p>
+<ul>
+<li>編集中の人の表示: 他にも編集している人がいると、題の横に「suzuki も編集中」と表示されます。画面が狭いときは名前だけです。マウスポインタを合わせると、いつからかが分かります。他の人の編集を止めるものではありません</li>
+<li>先に保存されたとき: 上に「編集中に suzuki が版 13 を保存」と表示されます。確認の間隔は 1 分です。<span class="ui">取り込む</span> を押すと、その変更が現在の編集に入ります。押さずに続けても、保存のときに合わせます</li>
+<li>取り込む前の変更は、取り込んだ後は <span class="ui">元に戻す</span> で戻せなくなります</li>
+<li>相手がパネルを動かす様子は、リアルタイムには表示されません。変更が見えるのは、相手が保存した後です</li>
+<li>保存していない変更があるままページを閉じる・再読み込みすると、「このサイトを離れますか」のようなブラウザの確認画面が表示されます。<span class="ui">キャンセル</span> で編集に戻れます</li>
+<li>編集している間にダッシュボードが削除されたときや、共有が解除されて保存できなくなったときは、<span class="ui">保存</span> で自分の版を別のダッシュボードとして残せます</li>
+</ul>
+<h4 id="data-analysis-dashboard-impact">影響範囲（表や列を変える前に確認する）</h4>
+<p>表の列の削除や名前の変更などの前に、どのダッシュボードのどのパネルが動作しなくなるかを一覧で確認できます。ミカゲから開いたときに、誰でも使用できます。</p>
+<ol>
+<li>ダッシュボードの一覧の上の <span class="ui">影響範囲</span> を押します</li>
+<li><span class="ui">変えるもの</span> で表を、<span class="ui">列</span> で列を選択します。表をなくすときは、列に <span class="ui">（表ごと）</span> を選択します</li>
+<li><span class="ui">変え方</span> を選択します。列を残したまま、値や意味を変えるときは <span class="ui">列は残して、値や意味を変える</span> です</li>
+<li>すぐに一覧が表示されます。ダッシュボードの名前を押すと開き、一覧に戻るとこの画面に戻ります</li>
+</ol>
+<p class="pic"><img src="images/ana-36-impact.png" alt="影響範囲の画面。変えるもの 撮像依頼の出力履歴、列 撮像結果、変え方 列を消す・名前を変える を選択した状態。9 つのダッシュボードの 35 パネルに影響。うち 34 パネルは動かなくなる、と表示され、下にダッシュボード・作成者・使っているところ・影響を受けるパネル・数・どうなるか の表。一番下に、ほかにこの表を使っているもの（MIKAGE 本体・ビュー・MIKAGE の部品）"></p>
+<p><a href="#data-analysis-dashboard-shared">共通の指標</a> や、その元のデータの定義を変えるときは、<span class="ui">変えるもの</span> の上の方の <span class="ui">共通の指標（使われているもの）</span> から選択します。</p>
 <table>
 <tr><th>どうなるか</th><th>意味</th></tr>
-<tr><td>データごと止まる</td><td>データの SQL にその列があり、そのデータを使うパネルがすべて動かなくなります</td></tr>
-<tr><td>エラーになる</td><td>パネルの SQL・グラフの項目・つなぐ列・知らせなどにその列があり、そこだけ動かなくなります</td></tr>
-<tr><td>値が変わる</td><td>動きますが、出る値が変わります</td></tr>
-<tr><td>列が消えるだけ</td><td>表をそのまま出しているだけなので、パネルは動きます</td></tr>
-<tr><td>要確認</td><td>表は使っていますが、その列まで使うかは分かりません（ビュー・SPARQL・MIKAGE の部品・式）。開いて確かめてください</td></tr>
+<tr><td>データごと止まる</td><td>データの SQL にその列があり、そのデータを使うパネルがすべて動作しなくなります</td></tr>
+<tr><td>エラーになる</td><td>パネルの SQL・グラフの項目・つなぐ列・知らせなどにその列があり、そこだけ動作しなくなります</td></tr>
+<tr><td>値が変わる</td><td>動作しますが、表示される値が変わります</td></tr>
+<tr><td>列が消えるだけ</td><td>表をそのまま表示しているだけのため、パネルは動作します</td></tr>
+<tr><td>要確認</td><td>表は使っていますが、その列まで使うかは分かりません（ビュー・SPARQL・MIKAGE の部品・式）。開いて確認してください</td></tr>
+</table>
+<p>作成者に連絡するときは、<span class="ui">作成者へコメントで知らせる…</span> を押します。選択したダッシュボードに、まとめて <a href="#data-analysis-dashboard-comments">コメント</a> を書けます。文の後に、そのダッシュボードの影響を受ける箇所が自動で付きます。自分のものと大画面用のダッシュボードには書き込みません。</p>
+<p class="pic"><img src="images/ana-36-impact-tell.png" alt="作成者へコメントで知らせる の画面。上に書く文、下にダッシュボードと作成者・どうなるか が並び、知らせるものにチェック。右下に 8 件に知らせる のボタン"></p>
+<ul>
+<li>既に動作しないものを探す: 上の <span class="ui">今すでに動かないもの</span> で、現在の表にない列や表を使っているダッシュボードと理由が表示されます。横の数字は件数です</li>
+<li>他の人が全員の一覧に表示していないダッシュボードは、題名を表示せず、作成者と件数だけを表示します</li>
+<li>一覧は CSV で保存できます。作業の割り振りに使えます</li>
+<li>調べ方: ページの中に「その列だけを除いた空の表」を作成し、ダッシュボードの SQL が動作するかを試します。サーバーの表は変更せず、記録も読み込みません</li>
+<li>ArcGIS ダッシュボードと、PC に保存した分析ファイルは対象外です</li>
+</ul>
+<h4 id="data-analysis-dashboard-link">選択して他のパネルを絞り込む（連動）</h4>
+<p>グラフの棒・表の行・地図の点を選択すると、他のパネルがその記録だけに絞り込まれます。たとえば種類の棒を押すと、地図ではその種類の点が目立ち、表と日ごとのグラフはその種類だけになります。</p>
+<p class="pic"><img src="images/ana-06-link.png" alt="連動したダッシュボード。上に 選択中 に 種類（漁船ほか）と センサー（SAR-Y1）の札、種類とセンサーの棒グラフは選択した棒が濃く、他のグラフは絞り込んだ値が濃く全体が薄く重なり、地図は該当する点が目立っている"></p>
+<p>連動するのは、同じ「データ」から作成したパネルどうしです。別のデータどうしは、<a href="#data-analysis-dashboard-link-columns">つなぐ列</a> で連動させます。</p>
+<ol>
+<li><span class="ui">編集</span> ▸ <span class="ui">データ…</span> で、データを設定します。データは、記録 1 件が 1 行になる問いです（例: 観測記録の ID・種類・活動・撮像日時・位置）。SQL の結果の <span class="ui">ダッシュボードに追加</span> で、表示方法を <span class="ui">データ（連動の元）</span> にしても追加できます</li>
+<li><span class="ui">パネルを追加</span> の <span class="ui">元</span> をデータにします</li>
+<li><span class="ui">項目と値を選ぶ</span> か、データの名前を表の名前にした SQL で、パネルを作成します</li>
+</ol>
+<p><span class="ui">項目と値を選ぶ</span> では、次のものを設定します。</p>
+<ul>
+<li>項目の列。日時の列は、分／時／日／週／月／四半期／年ごとにまとめます。週は月曜から、四半期は 1〜3 月が Q1 です</li>
+<li>値。件数／合計／平均／最小／最大／中央値／標準偏差／値の種類の数から選択します</li>
+<li>色分け</li>
+</ul>
+<p>データは、開いたときと更新のときに 1 回だけ読み込みます。その後の絞り込みはページの中だけで行い、サーバーに何度も問い合わせません。<span class="ui">データ…</span> で名前を変えて <span class="ui">反映</span> を押すと、そのデータを使うパネル・つなぐ列・SQL・計算した指標も新しい名前になります。</p>
+<h4 id="data-analysis-dashboard-link-select">パネルで記録を選択する</h4>
+<table>
+<tr><th>パネル</th><th>選択のしかた</th></tr>
+<tr><td>グラフの棒・点</td><td>押します。<span class="key">Ctrl</span> か <span class="key">Shift</span> を押しながら押すと、追加・解除できます</td></tr>
+<tr><td>折れ線・散布図</td><td>ドラッグで範囲を選択します</td></tr>
+<tr><td>地図</td><td>右上の <span class="ui">四角で選ぶ</span>・<span class="ui">円で選ぶ</span>（中心から外へドラッグ）・<span class="ui">投げ縄で選ぶ</span> を使います</td></tr>
+<tr><td>表</td><td>行を押します</td></tr>
 </table>
 <ul>
-<li>作成者に知らせる: <span class="ui">作成者へコメントで知らせる…</span> で、選んだダッシュボードにまとめて<a href="#data-analysis-dashboard-comments">コメント</a>を書けます。文のあとに、そのダッシュボードの影響を受けるところが自動で付きます。自分のものと大画面用のダッシュボードには書きません<p class="pic"><img src="images/ana-36-impact-tell.png" alt="作成者へコメントで知らせる の窓。上に書く文、下にダッシュボードと作成者・どうなるか が並び、知らせるものにチェック。右下に 8 件に知らせる のボタン"></p></li>
-<li>今すでに動かないもの: 上の <span class="ui">今すでに動かないもの</span> で、今の表にない列や表を使っているダッシュボードと理由が出ます。横の数字は件数です</li>
-<li>自分だけのダッシュボード: ほかの人が全員の一覧に出していないものは、題名を出さず、作成者と件数だけを出します</li>
-<li>CSV で保存: 一覧を CSV で保存します。作業の割り振りに使えます</li>
-<li>調べ方: ページの中に「その列だけを除いた空の表」を作り、ダッシュボードの SQL が動くかを試します。サーバーの表は変えず、記録も読みません。ArcGIS ダッシュボードと、パソコンに保存した分析ファイルは対象外です</li>
+<li>選択しているものは、上に <span class="ui">選択中</span> として並びます。データのあるダッシュボードでは、選択していないときもこの 1 行があるため、選択してもパネルの位置は変わりません</li>
+<li><span class="ui">×</span> で 1 つずつ、<span class="ui">すべて解除</span> か <span class="key">Esc</span> でまとめて解除します</li>
+<li>選択したものは、リンクには含まれません</li>
 </ul>
-<h4 id="data-analysis-dashboard-link">選んでほかのパネルを絞り込む（連動）</h4>
-<p>グラフの棒・表の行・地図の点を選ぶと、ほかのパネルがその記録だけに絞り込まれます。種類の棒を押すと、地図はその種類の点が目立ち、表と日ごとのグラフはその種類だけになる、という使い方です。</p>
-<p class="pic"><img src="images/ana-06-link.png" alt="連動したダッシュボード。上に 選択中 に 種類（漁船ほか）と センサー（SAR-Y1）の札、種類とセンサーの棒グラフは選んだ棒が濃く、ほかのグラフは絞り込んだ値が濃く全体が薄く重なり、地図は該当する点が目立っている"></p>
+<p>選択に対する反応は、パネルの <span class="ui">⋯</span> ▸ <span class="ui">ほかの選択で</span> で設定します。</p>
+<table>
+<tr><th>反応</th><th>表示</th></tr>
+<tr><td><span class="ui">絞り込む</span>（グラフ・数値・表の既定）</td><td>選択した記録だけになります。グラフは絞り込んだ値を濃く、全体を薄く後ろに重ねます</td></tr>
+<tr><td><span class="ui">強調する</span>（地図の既定）</td><td>全体を表示したまま、該当するものを目立たせます。表では該当する行を選択し、先頭へ移動します</td></tr>
+<tr><td><span class="ui">連動しない</span></td><td>変わりません</td></tr>
+</table>
 <ul>
-<li>データ: 連動させるには、まず <span class="ui">編集</span> ▸ <span class="ui">データ…</span> で「データ」を決めます。データは、記録 1 件が 1 行になる問いです（例: 観測記録の ID・種類・活動・撮像日時・位置）。SQL の結果の <span class="ui">ダッシュボードに追加</span> で、見せ方を <span class="ui">データ（連動の元）</span> にしても足せます。データは開いたときと更新のときに 1 回だけ読み、そのあとの絞り込みはページの中だけで行います（サーバーに何度も問い合わせません）</li>
-<li>データから作るパネル: <span class="ui">パネルを追加</span> の <span class="ui">元</span> をデータにして、<span class="ui">項目と値を選ぶ</span>（項目の列・分／時／日／週／月／四半期／年ごと・件数／合計／平均／最小／最大／中央値／標準偏差／値の種類の数・色分け）か、データの名前を表の名前にした SQL で作ります。連動するのは、データから作ったパネルどうしです。週は月曜から、四半期は 1〜3 月が Q1 です</li>
-<li>選び方: グラフの棒や点を押す（Ctrl か Shift を押しながらで足す・外す）、折れ線・散布図はドラッグで範囲、地図は右上の <span class="ui">四角で選ぶ</span>・<span class="ui">円で選ぶ</span>（中心から外へドラッグ）・<span class="ui">投げ縄で選ぶ</span>、表は行を押します。選んでいるものは上に <span class="ui">選択中</span> として並び（データのあるダッシュボードでは選んでいないときもこの 1 行があり、選んでもパネルの位置は変わりません）、<span class="ui">×</span> で 1 つずつ、<span class="ui">すべて解除</span> か Esc でまとめて外します。選んだものはリンクには入りません</li>
-<li>地図の範囲で絞る: 地図の右上の <span class="ui">表示範囲で絞り込む</span> を押すと、ほかのパネルが今見えている範囲の記録だけになり、地図を動かすたびに変わります。上の <span class="ui">選択中</span> に <span class="ui">地図の範囲</span> と出て、<span class="ui">×</span> か Esc で外せます
-<ul>
-<li>位置のあるデータ（観測記録・画像の範囲・関心地域など）は、範囲に少しでも重なる記録だけになります。位置のないデータは、つなぐ列（下）でつながった記録だけになります。どちらもないデータのパネルは変わりません</li>
-<li>範囲に記録がなければ 0 件です。範囲を決めている地図には、範囲の外の記録も描いたままです</li>
-<li>地図が何枚もあるときは、最後に押した 1 枚の範囲を使います。画像カタログは、読み込んだ画像（期間の中、期間がなければ直近 90 日）から絞ります</li>
-<li>パネルの編集の <span class="ui">はじめから表示範囲で絞り込む</span> を付けて保存すると、開いたときから絞ります<p class="pic"><img src="images/ana-28-map-range.png" alt="地図の範囲で絞り込んだダッシュボード。上の 選択中 に 地図の範囲 の札。左の 観測の地図 は東京湾のまわりに寄せ、右上の 表示範囲で絞り込む のボタンが押された色。右の 観測の件数 は 115 件（絞り込み中・全体 260 件）、種類ごと の棒は絞り込んだ値が濃く全体が薄く重なり、海域ごと は 東京湾 の 1 行、画像の一覧 は東京湾にかかる画像だけ"></p></li>
-</ul></li>
-<li>ほかの選択への反応: パネルの <span class="ui">⋯</span> ▸ <span class="ui">ほかの選択で</span> で選びます。<span class="ui">絞り込む</span>（グラフ・数値・表のはじめの値。グラフは絞り込んだ値を濃く、全体を薄く後ろに重ねます）、<span class="ui">強調する</span>（地図のはじめの値。全体を出したまま該当するものを目立たせます。表は該当する行を選んで先頭へ）、<span class="ui">連動しない</span>。選んだパネル自身は絞り込まれず、選んだ棒や行に印が付きます。データの表は下に行の数（絞り込んだときは全体の行の数も）が出て、列の幅は全体の行の中身で決まるので、絞り込んでもスクロールしても変わりません</li>
-<li>データの名前: <span class="ui">データ…</span> で名前を変えて <span class="ui">反映</span> を押すと、そのデータを使うパネル・つなぐ列・SQL・計算した指標も新しい名前になります</li>
-<li>つなぐ列: 別のデータどうしは、<span class="ui">データ…</span> の下の <span class="ui">つなぐ列</span> で結びます（例: 観測記録の画像 ID ＝ 画像の画像 ID）。画像のセンサーの棒を押すと、そのセンサーの画像の観測記録に絞り込まれ、反対向きにも効きます</li>
-<li>分類でつなぐ: 分類体系を読んだデータと観測記録を分類 ID（CLASS_ID）か分類（PATH ＝ 種別 KIND）で結ぶと、分類の表で選んだ分類とその下の分類の記録に絞り込まれます（「船舶」を選べば「船舶 &gt; 貨物船」も。分類のツリーと同じ）。記録の分類は観測記録ドックと同じ決まりで決めます（種別が今の分類ならその分類、でなければ分類 ID の分類。分類 ID が空の記録も種別で入ります）。<span class="ui">つなぐ列を追加</span> は、どちらにもある列のうち OBJECTID や作成・更新の日時などを除いて、分類 ID・…ID の列を先に入れます</li>
-<li>位置でつなぐ: つなぎ方を <span class="ui">と位置が重なる</span> にして形状の列（SHAPE）どうしを結ぶと、地名の範囲を押したとき、その中の観測記録に絞り込まれます（反対向きは、選んだ記録が入る地名）。経度・緯度のまま見るので、縁の近くでは少しずれます。記録がとても多いと時間がかかります</li>
-<li>値がいくつも入る列: 撮像依頼の衛星（「ASNARO-2,StriX-α」）・衛星シリーズ・撮像モードのように値をいくつも入れる列は、どれか 1 つが合えばつながります。衛星名どうしは、衛星名の対応表の別名も同じ衛星です（OX2 と OPT-X2 など）。衛星を指定せずシリーズだけの依頼は、そのシリーズの衛星で合います。種別（光学・SAR）だけの依頼は、衛星を選んだときは出ません</li>
-<li>自動でつなぐ: MIKAGE の表のデータを <span class="ui">データ…</span> で足すと、読めたところで決まった列でつなぎます（観測記録・撮像依頼・画像・イベント・建物・参考情報・個体の ID、分類 ID、地名の ID、衛星名と撮像依頼の衛星・画像のセンサー）。画像と撮像依頼の両方があれば、データ「依頼の履歴」を足して、画像からその画像を撮像した依頼へたどります。足した組は右下に出ます。要らない組は <span class="ui">つなぐ列</span> の <span class="ui">×</span> で外します。<span class="ui">MIKAGE の表を自動でつなぐ</span> で、今あるデータどうしにも足せます</li>
-<li>近い道だけ: つないだデータが輪になるとき（画像 ─ 衛星 ─ 撮像依頼 と 画像 ─ 依頼の履歴 ─ 撮像依頼 など）、選んだものは近い道（ID の列でつないだ道が先）だけで届きます。衛星と画像を両方選ぶと、両方に合う依頼に絞り込まれます（下の画像は衛星 SAR-Y1 を選んだところ。撮像依頼は衛星の並びに SAR-Y1 がある依頼・別名 SY1 の依頼・シリーズ SAR-Y だけの依頼、画像は SAR-Y1 の画像）<p class="pic"><img src="images/ana-20-generic-link.png" alt="衛星で撮像依頼と画像を絞ったダッシュボード。上の 選択中 に 衛星 = SAR-Y1。左の 衛星 は 光学・SAR ▸ 衛星シリーズ ▸ 衛星 の木で SAR-Y1 にチェック。中の 撮像依頼 は 千葉港 岸壁（光学・衛星 OPT-X1,SAR-Y1）・富津 臨時（SAR・衛星 SY1）・木更津 臨時（任意・シリーズ SAR-Y）の 3 行、右の 画像 は SARY1_20261214_2048（SAR-Y1）の 1 行"></p></li>
+<li>選択したパネル自身は絞り込まれず、選択した棒や行に印が付きます</li>
+<li>データの表には、下に行数が表示されます。絞り込んだときは全体の行数も表示されます。列の幅は全体の行の内容で決まるため、絞り込んでもスクロールしても変わりません</li>
 </ul>
+<h4 id="data-analysis-dashboard-link-extent">地図の範囲で絞り込む</h4>
+<p>地図の右上の <span class="ui">表示範囲で絞り込む</span> を押すと、他のパネルが現在表示されている範囲の記録だけになり、地図を動かすたびに変わります。上の <span class="ui">選択中</span> に <span class="ui">地図の範囲</span> と表示され、<span class="ui">×</span> か <span class="key">Esc</span> で解除できます。</p>
+<p class="pic"><img src="images/ana-28-map-range.png" alt="地図の範囲で絞り込んだダッシュボード。上の 選択中 に 地図の範囲 の札。左の 観測の地図 は東京湾の周辺に寄せ、右上の 表示範囲で絞り込む のボタンが押された色。右の 観測の件数 は 115 件（絞り込み中・全体 260 件）、種類ごと の棒は絞り込んだ値が濃く全体が薄く重なり、海域ごと は 東京湾 の 1 行、画像の一覧 は東京湾にかかる画像だけ"></p>
+<ul>
+<li>位置のあるデータ（観測記録・画像の範囲・関心地域など）は、範囲に少しでも重なる記録だけになります</li>
+<li>位置のないデータは、<a href="#data-analysis-dashboard-link-columns">つなぐ列</a> でつながった記録だけになります。位置もつなぐ列もないデータのパネルは変わりません</li>
+<li>範囲に記録がなければ 0 件です。範囲を決めている地図には、範囲の外の記録も表示されたままです</li>
+<li>地図が複数あるときは、最後に押した 1 枚の範囲を使います</li>
+<li>画像カタログは、読み込んだ画像から絞り込みます。読み込むのは期間の中の画像で、期間がなければ直近 90 日です</li>
+<li>パネルの編集の <span class="ui">はじめから表示範囲で絞り込む</span> にチェックを入れて保存すると、開いたときから絞り込みます</li>
+</ul>
+<h4 id="data-analysis-dashboard-link-columns">別のデータどうしをつなぐ（つなぐ列）</h4>
+<p>別のデータどうしは、<span class="ui">データ…</span> の下の <span class="ui">つなぐ列</span> で結びます（例: 観測記録の画像 ID ＝ 画像の画像 ID）。画像のセンサーの棒を押すと、そのセンサーの画像の観測記録に絞り込まれます。反対向きにも絞り込まれます。</p>
+<p>MIKAGE の表のデータを <span class="ui">データ…</span> で追加すると、読み込みが終わった時点で、決まった列で自動的につなぎます。</p>
+<ul>
+<li>つなぐのは、観測記録・撮像依頼・画像・イベント・建物・参考情報・個体の ID、分類 ID、地名の ID、衛星名と撮像依頼の衛星・画像のセンサーです</li>
+<li>画像と撮像依頼の両方があるときは、データ「依頼の履歴」を追加し、画像からその画像を撮像した依頼へたどります</li>
+<li>追加した組は右下に表示されます。不要な組は <span class="ui">つなぐ列</span> の <span class="ui">×</span> で外します</li>
+<li><span class="ui">MIKAGE の表を自動でつなぐ</span> を押すと、既にあるデータどうしにも追加できます</li>
+<li><span class="ui">つなぐ列を追加</span> は、どちらにもある列のうち OBJECTID や作成・更新の日時などを除き、分類 ID・…ID の列を優先して設定します</li>
+</ul>
+<p>つなぐ列には、次の決まりがあります。</p>
+<table>
+<tr><th>つなぐもの</th><th>決まり</th></tr>
+<tr><td>分類</td><td>分類体系を読み込んだデータと観測記録を、分類 ID（CLASS_ID）か分類（PATH ＝ 種別 KIND）で結びます。分類の表で選択した分類と、その下の分類の記録に絞り込まれます。「船舶」を選択すると「船舶 &gt; 貨物船」も含まれ、分類のツリーと同じ動作です</td></tr>
+<tr><td>位置</td><td>つなぎ方を <span class="ui">と位置が重なる</span> にして、形状の列（SHAPE）どうしを結びます。地名の範囲を押すと、その中の観測記録に絞り込まれます。反対向きは、選択した記録が入る地名です</td></tr>
+<tr><td>複数の値が入る列</td><td>撮像依頼の衛星（「ASNARO-2,StriX-α」）・衛星シリーズ・撮像モードのような列は、いずれか 1 つが一致すればつながります</td></tr>
+<tr><td>衛星名</td><td>衛星名の対応表の別名も、同じ衛星として扱います（OX2 と OPT-X2 など）。衛星を指定せずシリーズだけの依頼は、そのシリーズの衛星と一致します。種別（光学・SAR）だけの依頼は、衛星を選択したときは表示されません</td></tr>
+</table>
+<ul>
+<li>記録の分類は、観測記録ドックと同じ決まりで判定します。種別が現在の分類にあればその分類、なければ分類 ID の分類です。分類 ID が空の記録も種別で判定します</li>
+<li>位置は経度・緯度のまま比較するため、縁の近くでは少しずれます。記録が非常に多いと時間がかかります</li>
+</ul>
+<p>つないだデータが輪になるとき（画像 ─ 衛星 ─ 撮像依頼 と 画像 ─ 依頼の履歴 ─ 撮像依頼 など）、選択は最も近い経路だけで伝わります。ID の列でつないだ経路が優先されます。衛星と画像を両方選択すると、両方に合う依頼に絞り込まれます。</p>
+<p>下の画像は、衛星 SAR-Y1 を選択した例です。画像は SAR-Y1 の画像だけになります。撮像依頼は、衛星の並びに SAR-Y1 がある依頼、別名 SY1 の依頼、シリーズ SAR-Y だけの依頼になります。</p>
+<p class="pic"><img src="images/ana-20-generic-link.png" alt="衛星で撮像依頼と画像を絞り込んだダッシュボード。上の 選択中 に 衛星 = SAR-Y1。左の 衛星 は 光学・SAR ▸ 衛星シリーズ ▸ 衛星 のツリーで SAR-Y1 にチェック。中の 撮像依頼 は 千葉港 岸壁（光学・衛星 OPT-X1,SAR-Y1）・富津 臨時（SAR・衛星 SY1）・木更津 臨時（任意・シリーズ SAR-Y）の 3 行、右の 画像 は SARY1_20261214_2048（SAR-Y1）の 1 行"></p>
 <h4 id="data-analysis-dashboard-kinds">パネルの種類</h4>
 <table>
-<tr><th>種類</th><th>見せるもの</th><th>決めること（パネルの編集）</th></tr>
-<tr><td><span class="ui">数値</span></td><td>1 つの値を大きく</td><td>上・中・下の文字（<code>{値}</code>・<code>{比べる値}</code>・<code>{差}</code>・<code>{比}</code>・<code>{行数}</code>・<code>{全体}</code>・<code>{列名}</code>）、単位とアイコン、換算（値に掛ける数）と小数の桁、<span class="ui">色の決まり</span>（値や差が条件に合えば文字と背景の色。上から最初に合ったもの）</td></tr>
-<tr><td><span class="ui">ゲージ</span></td><td>値を最小〜最大の中で</td><td>メーターか横の帯、最大は数か 1 行目の列（目標）、<span class="ui">色の帯</span>（この値まで → この色）、換算と桁</td></tr>
+<tr><th>種類</th><th>表示するもの</th><th>設定すること（パネルの編集）</th></tr>
+<tr><td><span class="ui">数値</span></td><td>1 つの値を大きく</td><td>上・中・下の文字、単位とアイコン、換算（値に掛ける数）と小数の桁、<span class="ui">色の決まり</span></td></tr>
+<tr><td><span class="ui">ゲージ</span></td><td>値を最小〜最大の中で</td><td>メーターか横の帯、最大（数か、1 行目の列の目標）、<span class="ui">色の帯</span>（この値まで → この色）、換算と桁</td></tr>
 <tr><td><span class="ui">表</span></td><td>行と列</td><td>問いと式</td></tr>
-<tr><td><span class="ui">クロス集計表</span></td><td>行と列の組ごとの件数や平均を、小計・合計つきの表で</td><td>行（3 段まで）・列（2 段まで）・値（3 つまで）、並べ方、数の濃さで色を付けるか（下の <a href="#data-analysis-dashboard-cross">クロス集計表</a>）</td></tr>
-<tr><td><span class="ui">リスト</span></td><td>行ごとに 2 行の文字</td><td>上の行・下の行（<code>{列名}</code> で値を入れる）、検索の欄。押すとその記録を選びます</td></tr>
-<tr><td><span class="ui">詳細</span></td><td>1 件の記録の列すべて</td><td>‹ › で前・次へ。ほかのパネルで選ぶと、選んだ記録だけを送ります</td></tr>
-<tr><td><span class="ui">グラフ</span></td><td>棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート・タイムライン（ガントチャート）・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー・ファネル</td><td>下の <a href="#data-analysis-chart-look">グラフの形と見た目</a>、1 つの列の値ごとに小さく並べる（下の <a href="#data-analysis-dashboard-facet">分けて並べる</a>）</td></tr>
-<tr><td><span class="ui">地図</span></td><td>記録の位置</td><td>点を押すと記録の属性を窓に出す、凡例・縮尺をはじめから出す、背景地図、ほかのパネルで選んだらその記録へ寄せて光らせる（下の <a href="#data-analysis-dashboard-operate">見る人の操作</a>）、はじめから表示範囲で絞り込む（上の <a href="#data-analysis-dashboard-link">連動</a>）、ほかのデータや問いを 8 つまで重ねる・パネルとレイヤーごとの更新の間隔（下の <a href="#data-analysis-dashboard-satellites">重ねるレイヤー</a>）、列の値を文字で出す（下の <a href="#data-analysis-dashboard-labels">地図のラベル</a>）、昼と夜を塗り分ける（下の <a href="#data-analysis-dashboard-daylight">日照域</a>）</td></tr>
-<tr><td><span class="ui">3D マップ</span></td><td>地球儀の上に、標高の起伏・高さのある記録・建物を立体で</td><td>高さの元と基準、地面まで下ろすか、建物、高さの強調、はじめの見え方。ほかは地図と同じ（下の <a href="#data-analysis-dashboard-map3d">3D マップ</a>）</td></tr>
-<tr><td><span class="ui">カレンダー</span></td><td>予定を月・週・日で</td><td>始まり・終わり・題・色・色分けの列、はじめの見え方と週の始まり、ほかの予定を 8 つまで重ねる（下の <a href="#data-analysis-dashboard-calendar">予定のカレンダー</a>）</td></tr>
+<tr><td><span class="ui">クロス集計表</span></td><td>行と列の組ごとの件数や平均を、小計・合計付きの表で</td><td>行（3 段まで）・列（2 段まで）・値（3 つまで）、並べ方、数の濃さで色を付けるか（下の <a href="#data-analysis-dashboard-cross">クロス集計表</a>）</td></tr>
+<tr><td><span class="ui">リスト</span></td><td>行ごとに 2 行の文字。押すとその記録を選択します</td><td>上の行・下の行（<code>{列名}</code> で値を入れる）、検索の欄</td></tr>
+<tr><td><span class="ui">詳細</span></td><td>1 件の記録の列すべて。‹ › で前・次へ進みます。他のパネルで選択すると、選択した記録だけを順に表示します</td><td>問い</td></tr>
+<tr><td><span class="ui">グラフ</span></td><td>棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート・タイムライン（ガントチャート）・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー・ファネル</td><td>グラフの形（下の <a href="#data-analysis-chart-look">グラフの形と見た目</a>）、1 つの列の値ごとに小さく並べるか（下の <a href="#data-analysis-dashboard-facet">分けて並べる</a>）</td></tr>
+<tr><td><span class="ui">地図</span></td><td>記録の位置</td><td>表の下の「地図の設定」を参照</td></tr>
+<tr><td><span class="ui">3D マップ</span></td><td>地球儀の上に、標高の起伏・高さのある記録・建物を立体で</td><td>高さの元と基準、地面まで下ろすか、建物、高さの強調、最初の見え方。その他は地図と同じ（下の <a href="#data-analysis-dashboard-map3d">3D マップ</a>）</td></tr>
+<tr><td><span class="ui">カレンダー</span></td><td>予定を月・週・日で</td><td>始まり・終わり・題・色・色分けの列、最初の見え方と週の始まり、重ねる他の予定（8 つまで。下の <a href="#data-analysis-dashboard-calendar">予定のカレンダー</a>）</td></tr>
 <tr><td><span class="ui">表示（MIKAGE）</span></td><td>MIKAGE の画面と同じ表示（部品ごと）</td><td>部品ごとの見え方（下の <a href="#data-analysis-dashboard-views">MIKAGE の表示の部品</a>）</td></tr>
-<tr><td><span class="ui">文字</span></td><td>説明の文</td><td>問いを書くと、本文の <code>{列名}</code>・<code>{行数}</code> に 1 行目の値が入ります（データから作ると、選んで絞った値）</td></tr>
-<tr><td><span class="ui">条件</span></td><td>選ぶ欄・ボタン・つまみ</td><td>下の <a href="#data-analysis-dashboard-selector">条件で絞る</a></td></tr>
+<tr><td><span class="ui">文字</span></td><td>説明の文</td><td>本文と問い。問いを書くと、本文の <code>{列名}</code>・<code>{行数}</code> に 1 行目の値が入ります。データから作成すると、選択して絞り込んだ値が入ります</td></tr>
+<tr><td><span class="ui">条件</span></td><td>選択する欄・ボタン・つまみ</td><td>下の <a href="#data-analysis-dashboard-selector">条件で絞る</a></td></tr>
 </table>
-<h4 id="data-analysis-dashboard-cross">クロス集計表（行 × 列の件数・平均を小計つきで）</h4>
-<p>種別 × 地名の件数のように、2 つ以上の列を組み合わせて数えます。<span class="ui">編集</span> ▸ <span class="ui">パネルを追加</span> ▸ <span class="ui">クロス集計表</span> で、データと、行・列・値を選びます。</p>
-<p class="pic"><img src="images/ana-34-cross-table.png" alt="クロス集計表。行は 船舶・航空機・車両 とその下の種別、列は 横浜港 から 横須賀港 までの地名と 合計。大きい数ほど濃い青。タンカー・東京港 の 88 を押したところで、上に 選択中 タンカー・東京港、下の 月ごとの件数 と 活動ごとの件数 は絞り込んだ値が濃く、全体が薄く重なっている"></p>
+<p><b>数値の設定</b></p>
 <ul>
-<li>行と列: 行は 3 段まで、列は 2 段まで重ねられます。日時の列は日・週・月ごとや曜日などで、数の列は幅ごとにまとめます。分類（「船舶 &gt; 貨物船」）は、どの段までで見るかを選べます。大分類の行の下に種別の行、のように同じ列を段を変えて重ねると、上の図の形になります</li>
-<li>値: 件数・合計・平均・中央値・標準偏差・最大・最小・値の種類の数と、<a href="#data-analysis-dashboard-advanced">計算した指標</a> から 3 つまで。小計と合計は、マスの数を足すのではなく元の記録から計算し直すので、平均や種類の数も正しい値です</li>
-<li>見せ方: 題の横の <span class="ui">行の %</span>・<span class="ui">列の %</span>・<span class="ui">全体の %</span>・<span class="ui">前の期間との差</span> で切り替えます。% は、件数か合計のあるときに出ます。<span class="ui">前の期間との差</span> は、上の期間を選んでいるときに使えます。比べる相手（前の期間・週・月・年）はパネルの編集の <span class="ui">比べる相手</span> で決めます</li>
-<li>並べ替えと折りたたみ: 列の見出しを押すと、その列の大きい順・小さい順になります。行の見出しの ▾ で、下の段をたたみます</li>
-<li>絞り込み: マスを押すとその行と列の記録に、行の見出しを押すとその行の記録に、ほかのパネルが絞り込まれます（Ctrl か Shift で足す・外す）</li>
-<li>右クリック: 件数・合計のマスを右クリックすると、<a href="#data-analysis-dashboard-factors">増減の要因を見る</a> や、元の記録を見るを選べます</li>
-<li>出る数: 行は 5,000、列は 100 までです。日時の列が多いときは、新しいほうを出します。出ていない分も合計には入っています</li>
-<li>保存: <span class="ui">⋯</span> ▸ <span class="ui">CSV で保存</span> は、折りたたみ・並び順・見せ方を、見えているとおりに書き出します</li>
+<li>文字には <code>{値}</code>・<code>{比べる値}</code>・<code>{差}</code>・<code>{比}</code>・<code>{行数}</code>・<code>{全体}</code>・<code>{列名}</code> を入れられます</li>
+<li><span class="ui">色の決まり</span> では、値や差が条件に合ったときの文字と背景の色を設定します。上から順に判定し、最初に合ったものを使います</li>
+</ul>
+<p><b>地図の設定</b></p>
+<ul>
+<li>点を押したときに記録の属性をポップアップで表示するか、凡例・縮尺を最初から表示するか、背景地図</li>
+<li>他のパネルで選択したときに、その記録へ寄せて光らせるか（下の <a href="#data-analysis-dashboard-operate">見る人の操作</a>）</li>
+<li>最初から表示範囲で絞り込むか（上の <a href="#data-analysis-dashboard-link">連動</a>）</li>
+<li>他のデータや問いを 8 つまで重ねる設定、パネルとレイヤーごとの更新の間隔（下の <a href="#data-analysis-dashboard-satellites">重ねるレイヤー</a>）</li>
+<li>列の値を文字で表示する設定（下の <a href="#data-analysis-dashboard-labels">地図のラベル</a>）</li>
+<li>昼と夜を塗り分ける設定（下の <a href="#data-analysis-dashboard-daylight">日照域</a>）</li>
+</ul>
+<h4 id="data-analysis-dashboard-cross">クロス集計表（行 × 列の件数・平均を小計付きで）</h4>
+<p>種別 × 地名の件数のように、2 つ以上の列を組み合わせて集計します。<span class="ui">編集</span> ▸ <span class="ui">パネルを追加</span> ▸ <span class="ui">クロス集計表</span> で、データと、行・列・値を選択します。</p>
+<p class="pic"><img src="images/ana-34-cross-table.png" alt="クロス集計表。行は 船舶・航空機・車両 とその下の種別、列は 横浜港 から 横須賀港 までの地名と 合計。大きい数ほど濃い青。タンカー・東京港 の 88 を押した状態で、上に 選択中 タンカー・東京港、下の 月ごとの件数 と 活動ごとの件数 は絞り込んだ値が濃く、全体が薄く重なっている"></p>
+<table>
+<tr><th>設定</th><th>内容</th></tr>
+<tr><td>行と列</td><td>行は 3 段まで、列は 2 段まで重ねられます。日時の列は日・週・月ごとや曜日などで、数の列は幅ごとにまとめます。分類（「船舶 &gt; 貨物船」）は、どの段まで表示するかを選択できます</td></tr>
+<tr><td>値</td><td>件数・合計・平均・中央値・標準偏差・最大・最小・値の種類の数と、<a href="#data-analysis-dashboard-advanced">計算した指標</a> から 3 つまで選択できます</td></tr>
+<tr><td>見せ方</td><td>題の横の <span class="ui">行の %</span>・<span class="ui">列の %</span>・<span class="ui">全体の %</span>・<span class="ui">前の期間との差</span> で切り替えます</td></tr>
+</table>
+<ul>
+<li>同じ列を段を変えて重ねると、大分類の行の下に種別の行が並び、上の図の形になります</li>
+<li>小計と合計は、マスの数を足すのではなく、元の記録から計算し直します。そのため、平均や種類の数も正しい値になります</li>
+<li>% は、値に件数か合計があるときに表示されます</li>
+<li><span class="ui">前の期間との差</span> は、上の期間を選択しているときに使用できます。比較する相手（前の期間・週・月・年）は、パネルの編集の <span class="ui">比べる相手</span> で設定します</li>
+<li>並べ替え: 列の見出しを押すと、その列の大きい順・小さい順になります</li>
+<li>折りたたみ: 行の見出しの ▾ を押すと、下の段をたたみます</li>
+<li>絞り込み: マスを押すとその行と列の記録に、行の見出しを押すとその行の記録に、他のパネルが絞り込まれます。<span class="key">Ctrl</span> か <span class="key">Shift</span> を押しながら押すと、追加・解除できます</li>
+<li>右クリック: 件数・合計のマスを右クリックすると、<a href="#data-analysis-dashboard-factors">増減の要因を見る</a> や、元の記録を見る操作を選択できます</li>
+<li>表示する数: 行は 5,000、列は 100 までです。日時の列が多いときは、新しい方を表示します。表示されていない分も合計に含まれます</li>
+<li>保存: <span class="ui">⋯</span> ▸ <span class="ui">CSV で保存</span> で、折りたたみ・並び順・見せ方を、表示のとおりに保存します</li>
 </ul>
 <h4 id="data-analysis-dashboard-facet">分けて並べる（同じグラフを地名や種別ごとに小さく）</h4>
-<p>1 枚のグラフに線や色を重ねる代わりに、地名や種別ごとの小さなグラフを並べて見比べます。グラフのパネルの編集の <span class="ui">分けて並べる</span> で、分ける列を選びます。棒・折れ線・面・散布図・ヒストグラム・円で使えます。</p>
+<p>1 枚のグラフに線や色を重ねる代わりに、地名や種別ごとの小さなグラフを並べて見比べます。グラフのパネルの編集の <span class="ui">分けて並べる</span> で、分ける列を選択します。棒・折れ線・面・散布図・ヒストグラム・円で使用できます。</p>
 <p class="pic"><img src="images/ana-35-small-charts.png" alt="分けて並べたグラフ。上のパネルは 地名ごとの、週ごとの件数 の折れ線が 6 つ（横浜港 676 件、東京港 601 件 ほか）で、縦軸はどれも 0〜60。横浜港だけ 10 月から増えている。下のパネルは 活動ごとの件数 の横棒を、貨物船・旅客機 など種別ごとに 8 つ"></p>
+<table>
+<tr><th>設定</th><th>内容</th></tr>
+<tr><td>並び</td><td><span class="ui">多い順</span>・<span class="ui">変化の大きい順</span>（期間の前半と後半の平均の差）・<span class="ui">名前の順</span></td></tr>
+<tr><td>縦軸</td><td><span class="ui">縦軸をそろえる</span>（既定）は、グラフどうしで大きさを比べるときに使います。<span class="ui">縦軸は 1 つずつ</span> は、数の少ない地名の増え方も確認するときに使います。横軸・項目の並び・色は、常にそろいます</td></tr>
+<tr><td>数</td><td>既定は 12 まで、最大 36 まで並べます。残りは下に「ほか 8」のように表示されます</td></tr>
+</table>
 <ul>
-<li>並び: <span class="ui">多い順</span>・<span class="ui">変化の大きい順</span>（期間の前半と後半の平均の差）・<span class="ui">名前の順</span></li>
-<li>縦軸: <span class="ui">縦軸をそろえる</span>（はじめの値）は、グラフどうしで大きさを比べるとき。<span class="ui">縦軸は 1 つずつ</span> は、数の少ない地名の増え方も見たいときに使います。横軸・項目の並び・色は、いつもそろいます</li>
-<li>数: はじめは 12 まで、最大 36 まで並べます。残りは下に「ほか 8」のように出ます。横に並ぶ数はパネルの大きさで変わり、入りきらない分は縦にスクロールします</li>
-<li>絞り込み: 名前を押すと、その地名（種別）の記録に、ほかのパネルが絞り込まれます。棒や点を押すと、その項目の記録だけになります。ほかのパネルで絞り込んだときは、全体を薄く重ねて「絞り込んだ件数 / 全体の件数」を出します</li>
-<li>名前を右クリックすると、その地名（種別）の <a href="#data-analysis-dashboard-factors">増減の要因を見る</a> を選べます（件数・合計のとき）</li>
-<li>件数と合計の折れ線・面は、記録のない週や月を 0 で描きます。平均などは、値のあるところだけを結びます</li>
+<li>横に並ぶ数はパネルの大きさによって変わり、入りきらない分は縦にスクロールします</li>
+<li>名前を押すと、その地名（種別）の記録に、他のパネルが絞り込まれます。棒や点を押すと、その項目の記録だけになります</li>
+<li>他のパネルで絞り込んだときは、全体を薄く重ね、「絞り込んだ件数 / 全体の件数」を表示します</li>
+<li>値が件数・合計のときは、名前を右クリックすると、その地名（種別）の <a href="#data-analysis-dashboard-factors">増減の要因を見る</a> を選択できます</li>
+<li>件数と合計の折れ線・面は、記録のない週や月を 0 で描きます。平均などは、値のある箇所だけを結びます</li>
 </ul>
 <h4 id="data-analysis-dashboard-selector">条件で絞る（上の欄・左の欄）</h4>
-<p><span class="ui">パネルを追加</span> ▸ <span class="ui">条件</span> で、見る人が値を選んでダッシュボード全体を絞る欄を作ります。<span class="ui">置くところ</span> を <span class="ui">上の欄</span>・<span class="ui">左の欄</span> にすると、パネルの升目の外にいつも出ておきます。</p>
-<p class="pic"><img src="images/ana-07-arcgis.png" alt="条件で絞ったダッシュボード。上の欄に 種類 のボタン（船舶 ＞ 貨物船 を選択中）、左の欄に 撮像日（直近 30 日 を選択中）と 長さ のつまみ。数値は赤い背景で 70 件・全体 422 件、ゲージ・円グラフ・週ごとの面グラフ・記録の一覧・地図と凡例・選んだ記録の詳細が並んでいる"></p>
+<p>見る人が値を選択し、ダッシュボード全体を絞り込む欄を作成します。</p>
+<ol>
+<li><span class="ui">パネルを追加</span> ▸ <span class="ui">条件</span> を押します</li>
+<li>値の選択方法と見せ方、値の適用先を設定します</li>
+<li><span class="ui">置くところ</span> を <span class="ui">上の欄</span>・<span class="ui">左の欄</span> にすると、パネルの配置の外に常に表示されます</li>
+</ol>
+<p class="pic"><img src="images/ana-07-arcgis.png" alt="条件で絞り込んだダッシュボード。上の欄に 種類 のボタン（船舶 ＞ 貨物船 を選択中）、左の欄に 撮像日（直近 30 日 を選択中）と 長さ のつまみ。数値は赤い背景で 70 件・全体 422 件、ゲージ・円グラフ・週ごとの面グラフ・記録の一覧・地図と凡例・選択した記録の詳細が並んでいる"></p>
+<table>
+<tr><th>選択方法</th><th>内容</th></tr>
+<tr><td><span class="ui">一覧から選ぶ</span></td><td>候補は、データの列の値と件数です。指定した候補だけにもできます。見せ方は、選択する欄・ボタン・チェックの一覧の 3 種類です。ボタンとチェックでは複数を選択できます</td></tr>
+<tr><td><span class="ui">数の範囲</span></td><td>つまみと入力欄で指定します。入力した数は <span class="key">Enter</span> を押すと反映されます</td></tr>
+<tr><td><span class="ui">日付の範囲</span></td><td>今日・昨日・直近 7 日・直近 30 日・直近 90 日・今月・先月・今年から選択するか、日付を入力します。選択した時点で反映されます</td></tr>
+</table>
+<table>
+<tr><th>値の適用先</th><th>動作</th></tr>
+<tr><td><span class="ui">データを絞る</span></td><td>グラフの棒を押したときと同じように、データから作成したパネルを絞り込み・強調します。上の <span class="ui">選択中</span> にも表示されます</td></tr>
+<tr><td><span class="ui">共通の条件</span></td><td>選択した値を <code>:名前</code> に入れます。範囲は 2 つの名前に入れます</td></tr>
+</table>
 <ul>
-<li>決め方: <span class="ui">一覧から選ぶ</span>（候補はデータの列の値と件数。決めた候補だけにもできます）、<span class="ui">数の範囲</span>（つまみと入力）、<span class="ui">日付の範囲</span>（今日・昨日・直近 7 日・直近 30 日・直近 90 日・今月・先月・今年、日付の入力）。入力した数は Enter で、日付は選んだときに効きます</li>
-<li>見せ方（一覧）: 選ぶ欄・ボタン・チェックの一覧。ボタンとチェックは複数を選べます</li>
-<li>入れる先: <span class="ui">データを絞る</span> は、グラフの棒を押したときと同じように、データから作ったパネルを絞り込み・強調します（上の <span class="ui">選択中</span> にも出ます）。<span class="ui">共通の条件</span> は、選んだ値を <code>:名前</code> に入れます（範囲は 2 つの名前）</li>
-<li>開いたとき: はじめに選んでおく値。<span class="ui">今の値にする</span> で、今選んでいる値を決めます。日付の決まった範囲（直近 30 日など）は、開くたび・更新のたびに今日から数え直します</li>
+<li>開いたときに選択しておく値も設定できます。<span class="ui">今の値にする</span> を押すと、現在選択している値になります</li>
+<li>直近 30 日などの日付の範囲は、開くたび・更新のたびに今日から計算し直します</li>
 </ul>
 <h4 id="data-analysis-dashboard-mikage-parts">MIKAGE の部品で絞り込む（分類のツリー・衛星・地域・チーム・人・イベント・組織）</h4>
 <p><span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> で、MIKAGE の基礎情報を読み込んで選択する条件の部品を作成します。基礎情報は、分類体系・衛星カタログ・地名と共有の関心地域・チーム・イベント・組織台帳です。用語と操作は観測記録ドックと同じです。</p>
@@ -1968,111 +2276,201 @@
 <p>ダッシュボードを使うには、管理者が設定ファイルに <code>dashboards</code>（表の場所）を書きます。ミカゲは起動のときにページの窓口を開くので、統合データ分析をメニューから開く前でもリンクが使えます。<span class="ui">コメント</span> と <span class="ui">履歴</span> のボタンが出ないときは、管理者が <code>dashboardComments</code> と <code>dashboardRevisions</code>（それぞれの表の場所）を足します。編集中の人の名前を出すには <code>dashboardEditing</code> を足します（なくても、合わせて保存は使えます）。</p>
 
 <h3 id="data-analysis-etl">データを組み立てて定期的に流す（空間 ETL）</h3>
-<p><span class="ui">空間 ETL</span> の画面で、読む表やファイルを選び、絞り込み・列の計算・結合・空間結合などの部品を線でつないで「組み立て」を作ります。ミカゲの試し実行で結果を確かめてから、ArcGIS Enterprise の Web ツールとして公開し、タスク スケジューラなどから定期的に呼び出します。設定ファイルに空間 ETL の設定（ArcGIS Pro の Python・SDE の接続・共有フォルダ・公開先のポータル）があるときだけ、この画面が出ます。</p>
-<p class="pic"><img src="images/ana-25-etl.png" alt="空間 ETL の画面。左に部品の棚（読む: MIKAGE の表・SDE・ファイル・フィーチャサービス、変換: 絞り込み・列・計算する列・緯度経度の列から点・座標系・バッファ・重心・ディゾルブ・クリップ・重複を除く・集計、統合: 縦につなぐ・属性で結ぶ）。中央に組み立て図（重複を除く → 地域を付ける（空間結合）→ 種類の名前、地域・種類の読む部品から線）で、部品ごとに試し実行の件数（4・2・3 など）。下に選んだ部品 地域を付ける の試し実行の結果の表（4 行、Join_Count・OBS_ID・KIND・OBSERVED_AT・COUNT_N・AREA_NAME）。右に部品の設定（対象 重複を除く・結合するもの 地域・関係 内側にある・行の数 1 対 1・付ける列 AREA_NAME・重なった数（Join_Count）を残す・どれにも入らない行 残す）"></p>
+<p><span class="ui">空間 ETL</span> の画面で、読み込む表やファイルを選択し、絞り込み・列の計算・結合・空間結合などの部品を線でつないで「組み立て」を作成します。ミカゲの試し実行で結果を確認してから、ArcGIS Enterprise の Web ツールとして公開し、タスク スケジューラなどから定期的に呼び出します。</p>
+<p>この画面は、設定ファイルに空間 ETL の設定（ArcGIS Pro の Python・SDE の接続・共有フォルダ・公開先のポータル）があるときだけ表示されます。</p>
+<p class="pic"><img src="images/ana-25-etl.png" alt="空間 ETL の画面。左に部品の棚（読む: MIKAGE の表・SDE・ファイル・フィーチャサービス、変換: 絞り込み・列・計算する列・緯度経度の列から点・座標系・バッファ・重心・ディゾルブ・クリップ・重複を除く・集計、統合: 縦につなぐ・属性で結ぶ）。中央に組み立て図（重複を除く → 地域を付ける（空間結合）→ 種類の名前、地域・種類の読む部品から線）で、部品ごとに試し実行の件数（4・2・3 など）。下に選択した部品 地域を付ける の試し実行の結果の表（4 行、Join_Count・OBS_ID・KIND・OBSERVED_AT・COUNT_N・AREA_NAME）。右に部品の設定（対象 重複を除く・結合するもの 地域・関係 内側にある・行の数 1 対 1・付ける列 AREA_NAME・重なった数（Join_Count）を残す・どれにも入らない行 残す）"></p>
 <ol>
-<li>左の棚から部品を図へドラッグします（押すと空いたところに置きます）。部品の右の口から、次の部品の左の口へ線を引きます。読む → 変換・統合・空間結合 → 書く の順につなぎます。線や部品は選んで Delete で消します</li>
-<li>部品を押すと、右に設定が出ます。読む部品は SDE の接続と表の名前（MIKAGE の表は一覧から選べます）、ファイルは共有フォルダの中のファイル、書く部品は書く先と書き方（入れ替え・追加・キーで更新）を決めます。列の候補は、試し実行の結果か <span class="ui">列と件数を読む</span> で出ます</li>
-<li>期間や距離など、呼び出すたびに変えたい値は <span class="ui">実行時の値</span> に足します。設定に <code>{名前}</code> と書くと差し込まれます。日時は <code>{基準日時-7d}</code>・<code>{基準日時-日数d}</code> のように足し引きでき、<code>{now}</code> は実行した時刻です。実行時の値は Web ツールの入力になります</li>
-<li><span class="ui">試し実行</span> を押すと、ミカゲが ArcGIS Pro の Python で組み立てを動かします。各ソースの先頭 500 行までで、どこにも書き込みません。部品ごとに件数が出て、部品を押すと下に結果の表・地図・メッセージが出ます。書く部品は、書いたらどうなるか（行数・書き方・書く先にない列）を <span class="ui">書く見込み</span> で出します。止まった部品は赤い枠になり、理由はメッセージに出ます</li>
-<li>組み立ては <span class="ui">保存</span> でファイル（.etl.json）にします。ブラウザには残りません。続きは <span class="ui">開く…</span> で開きます</li>
+<li>左の棚から部品を図へドラッグします。部品を押すと、空いた場所に配置されます</li>
+<li>部品の右の口から、次の部品の左の口へ線を引きます。読む → 変換・統合・空間結合 → 書く の順につなぎます。線や部品を削除するときは、選択して <span class="key">Delete</span> を押します</li>
+<li>部品を押し、右に表示される設定を入力します</li>
+<li><span class="ui">試し実行</span> を押し、結果を確認します</li>
+<li><span class="ui">保存</span> で組み立てをファイル（.etl.json）に保存します。ブラウザには残りません。続きは <span class="ui">開く…</span> で開きます</li>
 </ol>
+<p>部品の設定では、次のことを指定します。列の候補は、試し実行の結果か <span class="ui">列と件数を読む</span> で表示されます。</p>
+<table>
+<tr><th>部品</th><th>設定</th></tr>
+<tr><td>読む部品（SDE）</td><td>SDE の接続と表の名前。MIKAGE の表は一覧から選択できます</td></tr>
+<tr><td>読む部品（ファイル）</td><td>共有フォルダの中のファイル</td></tr>
+<tr><td>書く部品</td><td>書き込み先と書き方（入れ替え・追加・キーで更新）</td></tr>
+</table>
+<p>期間や距離など、呼び出すたびに変える値は、<span class="ui">実行時の値</span> に追加します。実行時の値は、Web ツールの入力になります。</p>
+<table>
+<tr><th>設定での書き方</th><th>入る値</th></tr>
+<tr><td><code>{名前}</code></td><td>実行時の値</td></tr>
+<tr><td><code>{基準日時-7d}</code>・<code>{基準日時-日数d}</code></td><td>日時を足し引きした値</td></tr>
+<tr><td><code>{now}</code></td><td>実行した時刻</td></tr>
+</table>
+<p><span class="ui">試し実行</span> では、ミカゲが ArcGIS Pro の Python で組み立てを実行します。読み込むのは各ソースの先頭 500 行までで、どこにも書き込みません。</p>
+<ul>
+<li>部品ごとに件数が表示されます。部品を押すと、下に結果の表・地図・メッセージが表示されます</li>
+<li>書く部品では、書き込んだ場合の結果（行数・書き方・書き込み先にない列）が <span class="ui">書く見込み</span> に表示されます</li>
+<li>停止した部品は赤い枠になり、理由がメッセージに表示されます</li>
+</ul>
 
 <h4 id="data-analysis-etl-publish">Web ツールとして公開する</h4>
-<p>試し実行が通った組み立てだけ、<span class="ui">Web ツールとして公開…</span> が押せます。組み立てを直したら、もう一度試し実行します。</p>
-<p class="pic"><img src="images/ana-25-publish.png" alt="Web ツールとして公開 の窓。左に公開先のポータルとサインインの名前、Web ツールの名前 Weekly_obs_areas・サーバーのフォルダ MIKAGE_ETL・共有するグループ（ETL 実行 にチェック、MIKAGE 管理者）・実行のしかた 非同期（ジョブ）と同期・実行時の値の表（基準日時 base_time 日時、日数 days 数 7）。右に 公開の前の点検（試し実行: 9 部品とも成功、公開の権限あり、同じ名前の Web ツールがある: 上書きする、SDE に入れ替え: SDE の書く先の表に毎回「入れ替え」、CSV で返す、データストアの点検）と進み（.sd を作る・.sd をサーバーへ上げる・Web ツールとして公開・グループに共有 がすべてチェック）、公開したあとの URL とポータルのアイテムへのリンク、タスク スケジューラ の説明。下に 呼び出し用のスクリプトを保存… と 公開した"></p>
+<p><span class="ui">Web ツールとして公開…</span> は、試し実行が成功した組み立てだけで押せます。組み立てを編集したら、再び試し実行します。公開には、ポータルの「サーバー サービスの公開」の権限が必要です。</p>
+<p class="pic"><img src="images/ana-25-publish.png" alt="Web ツールとして公開 の画面。左に公開先のポータルとサインインの名前、Web ツールの名前 Weekly_obs_areas・サーバーのフォルダ MIKAGE_ETL・共有するグループ（ETL 実行 にチェック、MIKAGE 管理者）・実行のしかた 非同期（ジョブ）と同期・実行時の値の表（基準日時 base_time 日時、日数 days 数 7）。右に 公開の前の点検（試し実行: 9 部品とも成功、公開の権限あり、同じ名前の Web ツールがある: 上書きする、SDE に入れ替え: SDE の書く先の表に毎回「入れ替え」、CSV で返す、データストアの点検）と進み（.sd を作る・.sd をサーバーへ上げる・Web ツールとして公開・グループに共有 がすべてチェック）、公開したあとの URL とポータルのアイテムへのリンク、タスク スケジューラ の説明。下に 呼び出し用のスクリプトを保存… と 公開した"></p>
+<ol>
+<li>Web ツールの名前（英数字と _）・サーバーのフォルダ・共有するグループを設定します。同じ名前の Web ツールがあるときは上書きします</li>
+<li>実行のしかたを、非同期のジョブか同期から選択します。すぐに終わるものは同期にします</li>
+<li><span class="ui">公開する</span> を押します</li>
+</ol>
+<p>公開は次の 4 段階で進みます。ArcGIS に書き込むのは、この公開のときだけです。</p>
+<ol>
+<li>ミカゲが .sd（公開するファイル）を作成します。ツールを 1 回実行しますが、書き込みはしません</li>
+<li>ブラウザからサーバーへアップロードします</li>
+<li>Web ツールとして公開します</li>
+<li>ポータルのアイテムをグループに共有します</li>
+</ol>
 <ul>
-<li>Web ツールの名前（英数字と _）・サーバーのフォルダ・共有するグループ・実行のしかた（非同期のジョブか、すぐ終わるものは同期）を決めて <span class="ui">公開する</span> を押します。同じ名前の Web ツールがあるときは上書きします</li>
-<li>公開は 4 段で進みます: ミカゲが .sd（公開するファイル）を作る（ツールを 1 回動かします。書き込みはしません）→ ブラウザからサーバーへ上げる → Web ツールとして公開する → ポータルのアイテムをグループに共有する。ArcGIS に書き込むのはこの公開のときだけです</li>
-<li>公開には、ポータルの「サーバー サービスの公開」の権限が要ります。SDE の接続と共有フォルダは、サーバーのデータストアに登録しておきます（登録がないと .sd を作るところで止まります）</li>
-<li>Web ツールはサーバーのアカウントで動き、呼んだ人のサインインは使いません。そのため MIKAGE の表は SDE から読みます</li>
-<li>公開したら、URL と、外から呼ぶための例が出ます。<span class="ui">呼び出し用のスクリプトを保存…</span> で PowerShell のファイル（run_etl_&lt;名前&gt;.ps1）を保存し、タスク スケジューラに登録します。タスクを動かす Windows の利用者でポータルにサインインし（統合 Windows 認証）、ジョブが終わるまで待って、件数とメッセージをログに書きます。失敗すると終了コード 1 で終わります。実行時の値は入力の名前で <code>-days 3</code> のように渡せます（省くと組み立ての既定の値。日時を空にすると実行した時刻）</li>
+<li>SDE の接続と共有フォルダは、サーバーのデータストアに登録しておきます。登録がないと、.sd を作成する段階で停止します</li>
+<li>Web ツールはサーバーのアカウントで動作し、呼び出した人のサインインは使用しません。そのため、MIKAGE の表は SDE から読み込みます</li>
+</ul>
+<p>公開が終わると、URL と、外部から呼び出すための例が表示されます。定期的に実行するときは、<span class="ui">呼び出し用のスクリプトを保存…</span> で PowerShell のファイル（run_etl_&lt;名前&gt;.ps1）を保存し、タスク スケジューラに登録します。</p>
+<ul>
+<li>スクリプトは、タスクを実行する Windows の利用者でポータルにサインインします（統合 Windows 認証）</li>
+<li>ジョブが終わるまで待ち、件数とメッセージをログに書き込みます。失敗すると終了コード 1 で終わります</li>
+<li>実行時の値は、入力の名前で <code>-days 3</code> のように渡せます。省略すると、組み立ての既定の値になります。日時を空にすると、実行した時刻になります</li>
 </ul>
 
 <h3 id="data-analysis-logs">保存の失敗の原因をログから調べる（ログ分析・開発者グループ向け）</h3>
-<p>「保存できない」と言われたときに、だれの・どの表の・どの値が、なぜ断られたかを 1 つの画面で調べます。ミカゲの監査ログと ArcGIS Server のログを読み、サーバーの時計のずれを直して、同じ時刻に並べます。読むだけで、ログもサーバーも変えません。ポータルの <b>開発者グループ</b> に入っている人にだけタブが出ます。</p>
-<p class="pic"><img src="images/ana-39-logs.png" alt="ログ分析の画面。上に 失敗の原因 と MIKAGE のバージョン の切り替え、期間・この PC・送信先フォルダ（全員）・ArcGIS Server の選択と、サーバーが 42 秒進み（補正して並べ替え済み）の表示。左上に原因ごとのまとめ（数値が列の桁数を超過、観測記録の表、6 回、3 人 ほか）、左下に時刻順の一覧、右に選んだ失敗の原因・断られた行の数値（PIXEL_Y 157,590.25 に色）・対処"></p>
+<p>「保存できない」と連絡を受けたときに、誰の・どの表の・どの値が、なぜ拒否されたかを 1 つの画面で調べます。ミカゲの監査ログと ArcGIS Server のログを読み込み、サーバーの時計のずれを補正して、同じ時刻に並べます。読み込むだけで、ログもサーバーも変更しません。</p>
+<p>この画面は、ポータルの <b>開発者グループ</b> に入っている人にだけ表示されます。</p>
+<p class="pic"><img src="images/ana-39-logs.png" alt="ログ分析の画面。上に 失敗の原因 と MIKAGE のバージョン の切り替え、期間・この PC・送信先フォルダ（全員）・ArcGIS Server の選択と、サーバーが 42 秒進み（補正して並べ替え済み）の表示。左上に原因ごとのまとめ（数値が列の桁数を超過、観測記録の表、6 回、3 人 ほか）、左下に時刻順の一覧、右に選択した失敗の原因・拒否された行の数値（PIXEL_Y 157,590.25 に色）・対処"></p>
 <ol>
-<li><span class="ui">期間</span> を選びます（はじめは今日）。読み終わると <span class="ui">原因ごとのまとめ</span> に、同じ原因の失敗が回数・人数・時間とともに並びます</li>
-<li>行を押すと、右の <span class="ui">選んだ失敗</span> に、原因の推定・断られた列と値・対処・対応するサーバーのログが出ます。同じ原因の失敗が何回もあるときは、右上の矢印で 1 回ずつ見られます<p class="pic"><img src="images/ana-39-logs-detail.png" alt="選んだ失敗の欄。原因（推定）は 数値が列の桁数を超過（ORA-01438）。断られた行の数値の表でいちばん上の PIXEL_Y 157,590.25（整数 6 桁）に色が付き、下に対処と、対応するサーバーのログ 2 行、詳細をコピー のボタン"></p></li>
-<li>直してもらう必要があるときは、同じ欄の <span class="ui">チケットを作成…</span> を押すと、エラーの内容が入った <a href="#tickets-from-logs">チケット</a> を作れます（チケット管理を用意しているとき）</li>
-<li><span class="ui">時刻順</span> では、その失敗と対応するサーバーの行に色が付きます。<span class="ui">成功した操作も</span> を入れると、失敗の前に何をしていたかも見られます</li>
+<li><span class="ui">期間</span> を選択します。既定は今日です。読み込みが終わると、<span class="ui">原因ごとのまとめ</span> に、同じ原因の失敗が回数・人数・時間とともに並びます</li>
+<li>行を押します。右の <span class="ui">選んだ失敗</span> に、原因の推定・拒否された列と値・対処・対応するサーバーのログが表示されます。同じ原因の失敗が複数あるときは、右上の矢印で 1 回ずつ表示できます</li>
+<li>修正を依頼するときは、同じ欄の <span class="ui">チケットを作成…</span> を押します。エラーの内容が入った <a href="#tickets-from-logs">チケット</a> を作成できます。チケット管理を設定しているときに使用できます</li>
 </ol>
+<p class="pic"><img src="images/ana-39-logs-detail.png" alt="選んだ失敗の欄。原因（推定）は 数値が列の桁数を超過（ORA-01438）。拒否された行の数値の表で一番上の PIXEL_Y 157,590.25（整数 6 桁）に色が付き、下に対処と、対応するサーバーのログ 2 行、詳細をコピー のボタン"></p>
+<p><span class="ui">時刻順</span> では、選択した失敗と対応するサーバーの行に色が付きます。<span class="ui">成功した操作も</span> をオンにすると、失敗の前に何をしていたかも確認できます。</p>
+<p>読み込むログは、次の 3 つです。</p>
+<table>
+<tr><th>ログ</th><th>内容</th></tr>
+<tr><td><span class="ui">この PC</span></td><td>この PC の監査ログ</td></tr>
+<tr><td><span class="ui">送信先フォルダ（全員）</span></td><td>設定ファイルの <code>auditLog</code> の <code>folder</code> にある監査ログ。各 PC からは一定の間隔で送られるため、直前の分はまだないことがあります</td></tr>
+<tr><td><span class="ui">ArcGIS Server</span></td><td>ArcGIS Server のログ。サインインしている人に、ArcGIS Server の管理者か公開者の権限が必要です。読み込めないときは、画面に理由が表示されます</td></tr>
+</table>
+<p>ArcGIS Server のログを読み込めないときは、サーバーのログのファイル（.log）を <span class="ui">ファイルを追加…</span> で選択すると、同じように照合できます。他の PC の監査ログのファイルも追加できます。</p>
 <ul>
-<li>数値の桁数を超えて断られたとき（ORA-01438）は、データベースの理由に列の名前が出ません。ミカゲが監査ログに残した「送った数値」を整数の桁の大きい順に出し、いちばん疑わしい列に色を付けます。値が残るのはサーバーに断られた行だけです。文字の列は、中身ではなく文字数だけを残します</li>
-<li>読むログ: <span class="ui">この PC</span> の監査ログ、<span class="ui">送信先フォルダ（全員）</span>（設定ファイルの <code>auditLog</code> の <code>folder</code>。各 PC からは決まった間隔で送られるので、直前の分はまだないことがあります）、<span class="ui">ArcGIS Server</span> のログです</li>
-<li>ArcGIS Server のログには、サインインしている人に ArcGIS Server の管理者か公開者の権限が必要です。読めないときは画面に理由が出ます。そのときは、サーバーのログのファイル（.log）を <span class="ui">ファイルを追加…</span> で選べば、同じように突き合わせます。ほかの PC の監査ログのファイルも足せます</li>
-<li>原因は、データベースやサーバーの文からの推定です。<span class="ui">対応するサーバーのログ</span> の上に、結び付けた決め手（同じサービス・同じ人・時刻の差など）が出るので、合っているかを確かめられます。<span class="ui">サーバーのみ</span> は、ミカゲの監査ログに対応する行がない失敗です</li>
-<li>時刻の後ろの「?」は、時計のずれが分からず、直していない行です</li>
-<li><span class="ui">SQL で集計</span> を押すと、読んだ行を表 <code>LOGS</code> として SQL で数えられます（日ごと・人ごとの失敗の数など）。<span class="ui">CSV で保存…</span> は出ている行を、<span class="ui">詳細をコピー</span> は選んだ失敗の内容を、そのまま問い合わせに貼れる文にします。どちらも監査ログに残ります</li>
+<li>原因は、データベースやサーバーのメッセージからの推定です。<span class="ui">対応するサーバーのログ</span> の上に、結び付けた根拠（同じサービス・同じ人・時刻の差など）が表示されるので、正しいかを確認できます</li>
+<li><span class="ui">サーバーのみ</span> は、ミカゲの監査ログに対応する行がない失敗です</li>
+<li>時刻の後ろの「?」は、時計のずれが不明で、補正していない行です</li>
+<li>数値の桁数を超えて拒否されたとき（ORA-01438）は、データベースの理由に列の名前が含まれません。ミカゲが監査ログに残した「送った数値」を整数の桁の大きい順に表示し、最も疑わしい列に色を付けます</li>
+<li>監査ログに値が残るのは、サーバーに拒否された行だけです。文字の列は、内容ではなく文字数だけを残します</li>
+<li><span class="ui">SQL で集計</span> を押すと、読み込んだ行を表 <code>LOGS</code> として SQL で集計できます。日ごと・人ごとの失敗の数などを調べられます</li>
+<li><span class="ui">CSV で保存…</span> は、表示されている行を保存します。<span class="ui">詳細をコピー</span> は、選択した失敗の内容を、そのまま問い合わせに貼り付けられる文でコピーします。どちらの操作も監査ログに残ります</li>
 </ul>
 
 <h3 id="data-analysis-logs-web">Web の画面で起きたエラーを調べる（ログ分析・開発者グループ向け）</h3>
-<p>統合データ分析（ブラウザ）で起きたエラーと主な操作も、ミカゲの監査ログに残ります。<span class="ui">ログ分析</span> では、出どころに <b>Web</b> と出ます。</p>
-<p class="pic"><img src="images/ana-39-logs-web.png" alt="ログ分析で Web のエラーを選んだところ。右の欄に、操作 Web・エラー（サーバーの読み込み）・6.04 秒、画面 ダッシュボード「朝の確認」、パネル イベントの推移、イベントの地図、イベントの表の名前と、対応するサーバーのログ（ORA-01652）"></p>
+<p>統合データ分析（ブラウザ）で起きたエラーと主な操作も、ミカゲの監査ログに残ります。<span class="ui">ログ分析</span> では、出どころに <b>Web</b> と表示されます。</p>
+<p class="pic"><img src="images/ana-39-logs-web.png" alt="ログ分析で Web のエラーを選択した状態。右の欄に、操作 Web・エラー（サーバーの読み込み）・6.04 秒、画面 ダッシュボード「朝の確認」、パネル イベントの推移、イベントの地図、イベントの表の名前と、対応するサーバーのログ（ORA-01652）"></p>
 <ul>
-<li>サーバーの表が読めなかったときは、出していた画面とパネルの名前・表・かかった時間が分かり、ArcGIS Server のログとも突き合わせます。画面に赤く出た知らせと、画面のプログラムの誤りも残ります</li>
-<li>操作は、開いたダッシュボード・Web ツールの公開・日次の計算が残ります。<span class="ui">成功した操作も</span> を入れると出ます。Web から保存した記録も「Web」と出ます</li>
-<li>表の中身と SQL の文は残しません</li>
-<li>同じエラーが続いたときは、はじめの 1 回のあとは 10 分ごとに回数だけ残ります</li>
-<li>QGIS を閉じている間のエラーは、ミカゲを起動し直して画面がつながったときに残ります。その前にブラウザの画面を閉じると残りません</li>
+<li>サーバーの表を読み込めなかったときは、表示していた画面とパネルの名前・表・かかった時間が分かります。ArcGIS Server のログとも照合します</li>
+<li>画面に赤く表示されたメッセージと、画面のプログラムの誤りも残ります</li>
+<li>操作は、開いたダッシュボード・Web ツールの公開・日次の計算が残ります。<span class="ui">成功した操作も</span> をオンにすると表示されます。Web から保存した記録も「Web」と表示されます</li>
+<li>表の内容と SQL の文は残りません</li>
+<li>同じエラーが続いたときは、最初の 1 回の後は 10 分ごとに回数だけが残ります</li>
+<li>QGIS を閉じている間のエラーは、ミカゲを再び起動して画面が接続したときに残ります。その前にブラウザの画面を閉じると残りません</li>
 </ul>
 
-<h3 id="data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る（ログ分析・開発者グループ向け）</h3>
-<p>新しいミカゲを配ったあと、まだ入れ替えていない人を探すときに使います。<span class="ui">ログ分析</span> の上の切り替えで <span class="ui">MIKAGE のバージョン</span> を押すと、監査ログの起動の記録から、人と PC ごとに最後に起動したミカゲのバージョンが並びます。</p>
+<h3 id="data-analysis-logs-versions">誰がどのバージョンのミカゲを使っているか見る（ログ分析・開発者グループ向け）</h3>
+<p>新しいミカゲを配布した後、まだ更新していない人を探すときに使います。<span class="ui">ログ分析</span> の上の切り替えで <span class="ui">MIKAGE のバージョン</span> を押すと、監査ログの起動の記録から、人と PC ごとに最後に起動したミカゲのバージョンが並びます。</p>
 <p class="pic"><img src="images/ana-39-logs-versions.png" alt="MIKAGE のバージョン の画面。上に 8 人・9 台、最新のバージョンと台数、古いバージョン 3 台。左の一覧に人・PC・MIKAGE のバージョン・状態（古い・新旧不明・最新）・QGIS・最後の起動・最後の記録、右にバージョンごとの台数"></p>
+<table>
+<tr><th>状態</th><th>意味</th></tr>
+<tr><td>古い</td><td>最新より古いバージョンです。一覧の上に並びます</td></tr>
+<tr><td><span class="ui">最新</span></td><td>読み込んだログの中で最も新しいバージョンです。まだ誰も起動していない新しいバージョンは分かりません</td></tr>
+<tr><td><span class="ui">新旧不明</span></td><td>作成日時の付いていないバージョンです。zip で直接配布したミカゲはどれも「0.4.0」のような番号だけのため、同じ番号どうしの新旧は見分けられません。社内のプラグインリポジトリから配布したものには作成日時が付きます</td></tr>
+</table>
 <ul>
-<li>古いバージョンの人が上に並びます。<span class="ui">古いバージョンだけ</span> で絞り込み、<span class="ui">CSV で保存…</span> で一覧を保存できます。右の <span class="ui">バージョンごとの台数</span> の行を押すと、そのバージョンの人だけになります</li>
-<li><span class="ui">最新</span> は、読んだログの中でいちばん新しいバージョンです。だれもまだ起動していない新しいバージョンは分かりません</li>
-<li><span class="ui">新旧不明</span> は、作成日時の付いていないバージョンです。zip で直接配ったミカゲはどれも「0.4.0」のような番号だけなので、同じ番号どうしの新旧は見分けられません。社内のプラグインリポジトリから配ったものには作成日時が付きます</li>
-<li>全員の分を見るには、設定ファイルの <code>auditLog</code> の <code>folder</code>（送信先の共有フォルダ）が必要です。ないときは、この PC の分だけが出ます。ほかの PC の監査ログのファイルを <span class="ui">ファイルを追加…</span> で足すこともできます</li>
-<li>選んだ期間（はじめは直近 30 日）に使っていない人は出ません</li>
+<li><span class="ui">古いバージョンだけ</span> で絞り込めます。<span class="ui">CSV で保存…</span> で一覧を保存できます</li>
+<li>右の <span class="ui">バージョンごとの台数</span> の行を押すと、そのバージョンの人だけが表示されます</li>
+<li>全員の分を表示するには、設定ファイルの <code>auditLog</code> の <code>folder</code>（送信先の共有フォルダ）が必要です。ないときは、この PC の分だけが表示されます。他の PC の監査ログのファイルを <span class="ui">ファイルを追加…</span> で追加することもできます</li>
+<li>選択した期間に使用していない人は表示されません。期間の既定は直近 30 日です</li>
 </ul>
 
 <h3 id="data-analysis-logs-uptime">ArcGIS や定期処理が動いているか見る（ログ分析・開発者グループ向け）</h3>
-<p>ミカゲが使うもの（ArcGIS のサービス・画像の取り込み・定期処理・衛星の軌道と雲量の予報）が動いているかを、決めた 1 台の PC が 5 分おきに確かめます。止まったときと直ったときに、開発者グループへメールが届きます。<span class="ui">ログ分析</span> の上の切り替えで <span class="ui">稼働状況</span> を押すと、今の状態と、これまでに止まった記録が見られます。メールのリンクでも同じ画面が開きます（ミカゲを起動している PC で）。</p>
-<p class="pic"><img src="images/ana-39-logs-uptime.png" alt="稼働状況 の画面。上に最後の確認の日時（5 分おき）、知らせを止める、最新を取得。左に停止 1・注意 2・正常 12 と、ArcGIS・画像の取り込み・定期処理・軌道と予報の対象ごとの状態、今の値、直前 24 時間の帯。停止している定期照合を選び、右に止まった時刻と長さ、分かったこと、影響、確かめること、最後のログ、知らせ、この時間のログ と チケットを開く のボタン。下に最近の出来事"></p>
+<p>ミカゲが使用するもの（ArcGIS のサービス・画像の取り込み・定期処理・衛星の軌道と雲量の予報）が動作しているかを、決めた 1 台の PC が 5 分おきに確認します。停止したときと復旧したときに、開発者グループへメールが届きます。</p>
+<p><span class="ui">ログ分析</span> の上の切り替えで <span class="ui">稼働状況</span> を押すと、現在の状態と、これまでに停止した記録が表示されます。ミカゲを起動している PC では、メールのリンクからも同じ画面が開きます。</p>
+<p class="pic"><img src="images/ana-39-logs-uptime.png" alt="稼働状況 の画面。上に最後の確認の日時（5 分おき）、知らせを止める、最新を取得。左に停止 1・注意 2・正常 12 と、ArcGIS・画像の取り込み・定期処理・軌道と予報の対象ごとの状態、今の値、直前 24 時間の帯。停止している定期照合を選択し、右に停止した時刻と長さ、分かったこと、影響、確かめること、最後のログ、知らせ、この時間のログ と チケットを開く のボタン。下に最近の出来事"></p>
 <table>
-<tr><th>状態</th><th>意味</th><th>知らせ</th></tr>
-<tr><td style="white-space:nowrap"><b>停止</b></td><td>使えません。サービスと画像のフォルダは 2 回続けて失敗したとき、定期処理は間隔の 3 倍動いていないときです</td><td>すぐにメール 1 通とチケット 1 件。直ったら、もう 1 通とチケットのコメント</td></tr>
-<tr><td style="white-space:nowrap"><b>注意</b></td><td>使えますが、放っておくと困ります。画像の登録が決めた時間より空いた、証明書の期限が近い、TLE が古い、など</td><td>平日の朝のまとめに載ります</td></tr>
+<tr><th>状態</th><th>意味</th><th>通知</th></tr>
+<tr><td style="white-space:nowrap"><b>停止</b></td><td>使用できません。サービスと画像のフォルダは 2 回続けて失敗したとき、定期処理は間隔の 3 倍動作していないときです</td><td>すぐにメール 1 通とチケット 1 件。復旧したら、もう 1 通とチケットのコメント</td></tr>
+<tr><td style="white-space:nowrap"><b>注意</b></td><td>使用できますが、放置すると支障が出ます。画像の登録が設定した時間より空いた、証明書の期限が近い、TLE が古い、などの場合です</td><td>平日の朝のまとめに載ります</td></tr>
 <tr><td style="white-space:nowrap"><b>正常</b></td><td>問題ありません</td><td>朝のまとめに件数だけ</td></tr>
 </table>
 <ul>
-<li>行を押すと、右に <b>分かったこと</b>・<b>影響</b>（止まると使えない機能）・<b>確かめること</b> が出ます。<span class="ui">この時間のログ</span> を押すと、止まっていた時間の <span class="ui">失敗の原因</span> に移ります</li>
-<li>停止ごとに、「不具合・要望の連絡」のプロジェクトへ <a href="#tickets">チケット</a> が 1 件できます（チケット管理を用意しているとき）。<span class="ui">チケットを開く</span> か、下の一覧の番号で開きます。直っても自動では完了になりません。原因と対応を書いて、完了にしてください。ArcGIS が止まっている間は書けないので、戻ってからできます</li>
-<li>色の帯は直前 24 時間の状態です。空いた所は、確かめていない時間です。下の <span class="ui">最近の出来事</span> には、この 7 日に止まったもの・注意になったものが並びます</li>
-<li>この画面は、確かめた結果のファイルを読むだけです。自動では新しくなりません。<span class="ui">最新を取得</span> で読み直します。ArcGIS が止まっていても見られます</li>
-<li>「最後の確認」が古いときは、確かめる PC か、そのタスクが止まっています。平日の朝のまとめは異常がなくても届くので、届かない朝も同じです</li>
+<li>行を押すと、右に <b>分かったこと</b>・<b>影響</b>（停止すると使用できない機能）・<b>確かめること</b> が表示されます。<span class="ui">この時間のログ</span> を押すと、停止していた時間の <span class="ui">失敗の原因</span> に切り替わります</li>
+<li>色の帯は直前 24 時間の状態です。空いた箇所は、確認していない時間です。下の <span class="ui">最近の出来事</span> には、この 7 日に停止したもの・注意になったものが並びます</li>
+<li>この画面は、確認した結果のファイルを読み込むだけです。自動では更新されません。<span class="ui">最新を取得</span> で読み込み直します。ArcGIS が停止していても表示できます</li>
+<li>「最後の確認」が古いときは、確認する PC か、そのタスクが停止しています。平日の朝のまとめは異常がなくても届くため、届かない朝も同じです</li>
+</ul>
+<p>停止ごとに、「不具合・要望の連絡」のプロジェクトへ <a href="#tickets">チケット</a> が 1 件作成されます。チケット管理を設定しているときの動作です。</p>
+<ul>
+<li><span class="ui">チケットを開く</span> か、下の一覧の番号で開きます</li>
+<li>復旧しても、自動では完了になりません。原因と対応を書いて、完了にしてください</li>
+<li>ArcGIS が停止している間は書き込めないため、復旧してから書きます</li>
 </ul>
 <h4 id="data-analysis-logs-mute">作業の前に知らせを止める</h4>
-<p>サービスの再公開やサーバーの更新で、止まると分かっているときに使います。<span class="ui">知らせを止める</span> を押し、作業の内容を書いて（省略できます）、<span class="ui">1 時間</span>・<span class="ui">4 時間</span>・<span class="ui">今日いっぱい</span> から選びます。</p>
+<p>サービスの再公開やサーバーの更新で、停止すると分かっているときに使います。</p>
+<ol>
+<li><span class="ui">知らせを止める</span> を押します</li>
+<li>作業の内容を書きます。省略もできます</li>
+<li><span class="ui">1 時間</span>・<span class="ui">4 時間</span>・<span class="ui">今日いっぱい</span> から選択します</li>
+</ol>
 <ul>
-<li>その間に止まって直ったものは、メールもチケットもありません。確認と記録は続けます。最近の出来事には「作業」として残ります</li>
-<li>期限を過ぎても止まったままなら、そのとき知らせます。早く終わったら <span class="ui">知らせを再開</span> を押します</li>
+<li>その間に停止して復旧したものは、メールもチケットもありません。確認と記録は続け、最近の出来事には「作業」として残ります</li>
+<li>期限を過ぎても停止したままのときは、その時点で通知します。早く終わったら <span class="ui">知らせを再開</span> を押します</li>
 </ul>
-<div class="note"><span class="ui">稼働状況</span> は、管理者が用意したときだけ出ます（設定ファイルの <code>uptime</code> と、確かめる PC のタスクの登録）。</div>
+<div class="note"><span class="ui">稼働状況</span> は、管理者が設定したときだけ表示されます。設定ファイルの <code>uptime</code> と、確認する PC のタスクの登録が必要です。</div>
 
 <h3 id="data-analysis-db-views">データベースのビューを読む（そのほかの表）</h3>
-<p>ArcGIS ダッシュボード用に作ったデータベースのビュー（<code>VW_OBS_RECORD</code> など）も、SQL とダッシュボードで表として読めます。管理者が設定ファイルの <code>analysisTables</code> に、ビューを公開したサービスの URL（例 <code>…/MIKAGE_DASHBOARD/FeatureServer</code>）を書いておきます。</p>
+<p>ArcGIS ダッシュボード用に作成したデータベースのビュー（<code>VW_OBS_RECORD</code> など）も、SQL とダッシュボードで表として読み込めます。管理者が設定ファイルの <code>analysisTables</code> に、ビューを公開したサービスの URL（例 <code>…/MIKAGE_DASHBOARD/FeatureServer</code>）を書いておきます。</p>
 <ul>
-<li><span class="ui">SQL・地図</span> の画面の左の <span class="ui">データ</span> にある表の一覧で、ミカゲの表のあとの <span class="ui">そのほかの表</span> に並びます。名前はサービスでのレイヤーの名前です（<code>MIKAGE.</code> は付きません）。名前を押すと SQL に入り、▸ で列が見られます</li>
-<li>ミカゲの表と同じく、SQL・簡易集計・ダッシュボードのデータとパネル・連動・自動更新で使えます。例: <code>SELECT ROOT_ORG_LABEL, COUNT(*) FROM VW_OBS_RECORD GROUP BY ROOT_ORG_LABEL</code></li>
-<li>ビューが増えても、サービスを上書きしたあとページを読み込み直せば（F5）並びます</li>
-<li>読むだけです。ネットワーク図・SPARQL・言葉で作るでは使えません。SQL の結果は、位置の列があれば地図に出せます</li>
+<li>ビューは、<span class="ui">SQL・地図</span> の画面の左の <span class="ui">データ</span> にある表の一覧で、ミカゲの表の後の <span class="ui">そのほかの表</span> に並びます。名前を押すと SQL に入り、▸ を押すと列が表示されます</li>
+<li>名前は、サービスでのレイヤーの名前です。<code>MIKAGE.</code> は付きません</li>
+<li>ミカゲの表と同じく、SQL・簡易集計・ダッシュボードのデータとパネル・連動・自動更新で使用できます。例: <code>SELECT ROOT_ORG_LABEL, COUNT(*) FROM VW_OBS_RECORD GROUP BY ROOT_ORG_LABEL</code></li>
+<li>SQL の結果に位置の列があれば、地図に表示できます</li>
+<li>ネットワーク図・SPARQL・言葉で作るでは使用できません。書き込みもできません</li>
+<li>ビューが増えたときは、サービスを上書きした後にページを再読み込みすると（<span class="key">F5</span>）、一覧に並びます</li>
 </ul>
 
 <h3 id="data-analysis-dates">日付と日時で集計する（日数の差・月ごと・曜日ごと）</h3>
 <p>撮像から登録までの日数のような日時の差や、年をまたいだ「7 月」「月曜」ごとの集計を、日付として計算します。</p>
-<p class="pic"><img src="images/ana-11-dates.png" alt="日付で集計したダッシュボード。センサーごとの登録までの日数の平均、登録までの日数の分布（0〜1・1〜2 … の縦棒）、撮像の月（1〜12 月）の縦棒（7 月を選択中）、撮像日ごとの画像の縦棒が並び、7 月を選んだので、ほかのグラフは 7 月の記録が濃く、全体が薄く重なっている"></p>
+<p class="pic"><img src="images/ana-11-dates.png" alt="日付で集計したダッシュボード。センサーごとの登録までの日数の平均、登録までの日数の分布（0〜1・1〜2 … の縦棒）、撮像の月（1〜12 月）の縦棒（7 月を選択中）、撮像日ごとの画像の縦棒が並び、7 月を選択したので、他のグラフは 7 月の記録が濃く、全体が薄く重なっている"></p>
+<h4 id="data-analysis-dates-sql">SQL で計算する</h4>
+<table>
+<tr><th>計算</th><th>書き方</th></tr>
+<tr><td>日時の差</td><td><code>DAYS_BETWEEN(始め, 終わり)</code> で日数、<code>HOURS_BETWEEN</code> で時間、<code>MINUTES_BETWEEN</code> で分を求めます。終わり − 始めの値で、小数も含みます。例: <code>AVG(DAYS_BETWEEN(ACQ_TIME, REG_TIME))</code></td></tr>
+<tr><td>現在の日時</td><td><code>NOW()</code></td></tr>
+<tr><td>直近 30 日</td><td><code>WHERE ACQ_TIME &gt;= date(NOW(), '-30 days')</code></td></tr>
+<tr><td>24 時間以内</td><td><code>datetime(NOW(), '-24 hours')</code> と比較します</td></tr>
+<tr><td>3 か月以内</td><td><code>date(NOW(), '-3 months')</code> と比較します</td></tr>
+<tr><td>日時の部分</td><td><code>YEAR</code>・<code>QUARTER</code>・<code>MONTH</code>・<code>DAY</code>・<code>HOUR</code>・<code>WEEKDAY</code>（月曜が 1、日曜が 7）。例: <code>GROUP BY MONTH(ACQ_TIME)</code> で、撮像の月ごとに集計します</td></tr>
+</table>
 <ul>
-<li>日時の差（SQL）: <code>DAYS_BETWEEN(始め, 終わり)</code> で日数、<code>HOURS_BETWEEN</code> で時間、<code>MINUTES_BETWEEN</code> で分です（終わり − 始め。小数も出ます）。例: <code>AVG(DAYS_BETWEEN(ACQ_TIME, REG_TIME))</code></li>
-<li>直近の期間に絞る（SQL）: <code>NOW()</code> が今の日時です。直近 30 日は <code>WHERE ACQ_TIME &gt;= date(NOW(), '-30 days')</code>、24 時間以内は <code>datetime(NOW(), '-24 hours')</code>、3 か月以内は <code>date(NOW(), '-3 months')</code> と比べます。<span class="ui">SQL・地図</span> の画面の左の <span class="ui">データ</span> で <span class="ui">例</span> にある「撮像から登録までの時間（直近 30 日・長い順）」を押すと、日時の差と合わせた SQL が入ります（撮像日時と登録日時のある画像カタログがあるとき）</li>
-<li>日時の部分（SQL）: <code>YEAR</code>・<code>QUARTER</code>・<code>MONTH</code>・<code>DAY</code>・<code>HOUR</code>・<code>WEEKDAY</code>（月曜が 1、日曜が 7）。例: <code>GROUP BY MONTH(ACQ_TIME)</code> で撮像の月ごとに集計します。どれも時刻の表示（日本時間・UTC）の時刻で計算します</li>
-<li>日時の列どうしの引き算に注意: ページの中の日時は「2026-12-19 09:30:00」の文字なので、<code>REG_TIME - ACQ_TIME</code> は日数にならず、年の差（たいてい 0）になります。結果の上に注意が出たら、<span class="ui">日数の差に直して実行</span> を押すと <code>DAYS_BETWEEN</code> に書き換えて実行し直します。左の表の列の一覧では、日時の列に「日時」と出ます</li>
-<li>計算する列（ダッシュボード）: <span class="ui">編集</span> ▸ <span class="ui">データ…</span> の <span class="ui">計算する列を追加</span> で、<span class="ui">2 つの日時の差</span>（例: ACQ_TIME から REG_TIME まで、単位は日・時間・分）か <span class="ui">前の記録からの間隔</span>（例: SENSOR_NAME ごとに、撮像日時の順で 1 つ前の記録からの日数）を、数の列としてデータに足します。足した列は、パネルの項目・値・条件・色の決まりで、ほかの列と同じに使えます</li>
-<li>まとめ方: パネルの <span class="ui">項目と値を選ぶ</span> で日時の列を項目にすると、分〜年ごとのほか、<span class="ui">月（1〜12 月）</span>・<span class="ui">曜日</span>・<span class="ui">日（1〜31 日）</span>・<span class="ui">時（0〜23 時）</span> で年をまたいでまとめます。<span class="ui">SQL・地図</span> の画面の <span class="ui">簡易集計</span> でも、日時の列の横で選べます</li>
-<li>幅ごと: 数の列を項目にすると、<span class="ui">幅ごと</span> で 0〜1・1〜2 … のように区切って数えます（日数の分布など）。幅ははじめ、値の範囲がおよそ 10 に分かれる数が入ります</li>
-<li>棒を押すと、ほかのパネルはその月・曜日・幅の記録に絞り込まれます</li>
-<li>日付の棒: 項目が日付（日ごと・週ごと・月ごと・四半期・年）、月（1〜12 月）・曜日・時、幅の棒グラフは、記録のない日や月も 0 の棒として時の順に並べ、縦棒で描きます（1,000 本まで）</li>
+<li>いずれも、時刻の表示（日本時間・UTC）で選択した時刻で計算します</li>
+<li><span class="ui">SQL・地図</span> の画面の左の <span class="ui">データ</span> で、<span class="ui">例</span> の「撮像から登録までの時間（直近 30 日・長い順）」を押すと、日時の差と期間の絞り込みを合わせた SQL が入ります。撮像日時と登録日時のある画像カタログがあるときに表示されます</li>
+<li>左の表の列の一覧では、日時の列に「日時」と表示されます</li>
+</ul>
+<p class="note">日時の列どうしの引き算に注意します。ページの中の日時は「2026-12-19 09:30:00」の文字のため、<code>REG_TIME - ACQ_TIME</code> は日数にならず、年の差（多くは 0）になります。結果の上に注意が表示されたら、<span class="ui">日数の差に直して実行</span> を押します。<code>DAYS_BETWEEN</code> に書き換えて、再び実行します。</p>
+<h4 id="data-analysis-dates-columns">ダッシュボードに計算する列を追加する</h4>
+<p><span class="ui">編集</span> ▸ <span class="ui">データ…</span> の <span class="ui">計算する列を追加</span> で、次の値を数の列としてデータに追加します。追加した列は、パネルの項目・値・条件・色の決まりで、他の列と同じように使用できます。</p>
+<table>
+<tr><th>計算する列</th><th>例</th></tr>
+<tr><td><span class="ui">2 つの日時の差</span></td><td>ACQ_TIME から REG_TIME まで。単位は日・時間・分</td></tr>
+<tr><td><span class="ui">前の記録からの間隔</span></td><td>SENSOR_NAME ごとに、撮像日時の順で 1 つ前の記録からの日数</td></tr>
+</table>
+<h4 id="data-analysis-dates-group">月・曜日・幅ごとにまとめる</h4>
+<ul>
+<li>日時の列: パネルの <span class="ui">項目と値を選ぶ</span> で日時の列を項目にすると、分〜年ごとのほか、<span class="ui">月（1〜12 月）</span>・<span class="ui">曜日</span>・<span class="ui">日（1〜31 日）</span>・<span class="ui">時（0〜23 時）</span> で、年をまたいでまとめられます。<span class="ui">SQL・地図</span> の画面の <span class="ui">簡易集計</span> でも、日時の列の横で選択できます</li>
+<li>数の列: 項目にすると、<span class="ui">幅ごと</span> で 0〜1・1〜2 … のように区切って数えます。日数の分布などに使います。幅の初期値は、値の範囲がおよそ 10 に分かれる数です</li>
+<li>棒を押すと、他のパネルはその月・曜日・幅の記録に絞り込まれます</li>
+</ul>
+<p>項目が次のいずれかの棒グラフは、記録のない日や月も 0 の棒として時の順に並べ、縦棒で描きます。表示できるのは 1,000 本までです。</p>
+<ul>
+<li>日付（日ごと・週ごと・月ごと・四半期・年）</li>
+<li>月（1〜12 月）・曜日・時</li>
+<li>幅</li>
 </ul>
