@@ -148,7 +148,7 @@ def test_an_applicant_asks_and_sees_why_it_came_back(plugin, monkeypatch):
     dock.edit()
     form = dock.form
     assert wait_for(lambda: "範囲が広い" in form.approval_label.text()), form.approval_label.text()
-    assert "まとめ役が直した項目: 優先度 中（500）→高（300）" in form.approval_label.text()
+    assert "まとめ役が修正した項目: 優先度 中（500）→高（300）" in form.approval_label.text()
     assert form.save_button.text() == "申請"
     form._save_clicked()
     assert wait_for(lambda: dock.task is None and ledger_row(fake, "横浜")["STATUS"] == "申請中"), dock.status.text()
@@ -189,7 +189,7 @@ def test_a_coordinator_approves_sends_back_and_turns_down(plugin, monkeypatch):
     dock.edit()
     form = dock.form
     assert all(b.isVisible() for b in form.decision_buttons.values())
-    assert "あなたはこのチームのまとめ役" in form.approval_label.text()
+    assert "自分はこのチームのまとめ役" in form.approval_label.text()
     monkeypatch.setattr(request_form.RequestForm, "ask_reason", lambda self, d: "重複")
     form.decide(REJECT)
     assert wait_for(lambda: dock.task is None and ledger_row(fake, "横浜")["STATUS"] == "却下"), dock.status.text()
@@ -238,7 +238,7 @@ def test_a_decision_whose_answer_is_lost_keeps_its_reason(plugin, monkeypatch):
     ledger_row(fake, "横浜")["UPDATED_AT"] += 60000
     dialog.table.selectRow(0)
     assert dialog.decide(RETURN)
-    assert wait_for(lambda: dock.task is None and "できなかったもの 1 件" in dialog.status.text()), dialog.status.text()
+    assert wait_for(lambda: dock.task is None and "失敗 1 件" in dialog.status.text()), dialog.status.text()
     assert dialog.table.selectionModel().hasSelection() and dialog.decide(RETURN)
     assert wait_for(lambda: dock.task is None and dialog.rows == []), dialog.status.text()
     assert given == ["", "", "期間を短く"] and rows(fake, LOG)[-1]["NOTE"] == "期間を短く"
@@ -303,7 +303,7 @@ def test_the_notices_of_the_approving(plugin):
     assert wait_for(lambda: not feed._polling and feed.rows), feed.status.text()
     assert [(n.record.name, n.record.action, n.now) for n in feed.rows] == [("大阪湾", "差し戻し", "差し戻し中")]
     assert feed.table.item(0, 5).text() == "範囲が広い" and feed.table.item(0, 1).font().bold()
-    assert told == ["承認の知らせ 1 件（通知 ▸ 依頼）"] and not feed.approvals_button.isVisibleTo(feed)
+    assert told == ["承認の通知 1 件（通知 ▸ 依頼）"] and not feed.approvals_button.isVisibleTo(feed)
     # Looked at: no longer new, and not new again at the next start.
     feed.seen()
     assert not feed.unseen and not feed.table.item(0, 1).font().bold()

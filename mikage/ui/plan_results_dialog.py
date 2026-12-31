@@ -100,7 +100,7 @@ class PlanResultsDialog(QDialog):
         top.addWidget(self.last)
         # 撮像の状態: check boxes, several at once (e.g. 未判定 and 未撮像).
         self.shown = CheckFilter(self.tr("すべての状態"), [(self.tr(s), s, "", COLORS[s]) for s in SHOWN[1:]],
-                                 tip=self.tr("この撮像の状態の行だけを表示（チェックしたもののどれか）"))
+                                 tip=self.tr("この撮像の状態の行のみを表示（チェックしたもののどれか）"))
         self.shown.setMinimumContentsLength(10)
         self.shown.changed.connect(lambda: self.render())
         top.addWidget(self.shown)
@@ -131,13 +131,13 @@ class PlanResultsDialog(QDialog):
         self.table_columns = column_menus("plan-results", self.table, self, hidden=(self.tr(MEMO),))
         hand = QHBoxLayout()
         self.taken_button = QPushButton(self.tr("撮像済みに変更"))
-        self.taken_button.setToolTip(self.tr("選んだ依頼を撮像済みに（繰り上げを戻し、期間内1回は完了）"))
+        self.taken_button.setToolTip(self.tr("選択した依頼を撮像済みに（繰り上げを戻し、期間内1回は完了）"))
         self.taken_button.clicked.connect(lambda: self.mark("撮像済み"))
         self.missed_button = QPushButton(self.tr("未撮像に変更"))
-        self.missed_button.setToolTip(self.tr("選んだ依頼を未撮像に（次回の計算で持ち越し・繰り上げ候補）"))
+        self.missed_button.setToolTip(self.tr("選択した依頼を未撮像に（次回の計算で持ち越し・繰り上げ候補）"))
         self.missed_button.clicked.connect(lambda: self.mark("未撮像"))
         self.link_button = QPushButton(self.tr("画像と紐付け…"))
-        self.link_button.setToolTip(self.tr("画像カタログの画像を選んで、ショットに手で紐付け（選んだ行のショットを表示）"))
+        self.link_button.setToolTip(self.tr("画像カタログの画像を選択して、ショットに手動で紐付け（選択した行のショットを表示）"))
         self.link_button.clicked.connect(lambda: self.link_images())
         for b in (self.taken_button, self.missed_button, self.link_button):
             hand.addWidget(b)

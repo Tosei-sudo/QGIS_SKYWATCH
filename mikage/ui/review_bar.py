@@ -49,7 +49,7 @@ class ReviewBar(QWidget):
         row.addWidget(self.label)
         self.button = QToolButton()
         self.button.setText(self.tr("評価…"))
-        self.button.setToolTip(self.tr("この画像が判読に使用できるかを、地名ごとに評価する（画像の評価）"))
+        self.button.setToolTip(self.tr("この画像が判読に使用できるかを、地名ごとに評価（画像の評価）"))
         self.button.clicked.connect(lambda _on=False: self.open())
         row.addWidget(self.button)
         self.setVisible(False)
@@ -121,7 +121,7 @@ class ReviewBar(QWidget):
         dialog = self.dialog
         if dialog is not None and dialog.task is not None and not dialog.isVisible() and dialog.image.id == self.image.id:
             # Saved from the window put away (a slow server, tsudo 2026-11-28): back when the save does not go.
-            text, tip, style = self.tr("評価: 送信中…"), self.tr("画像の評価を保存中（サーバーの返事待ち）"), "color: #0369a1;"
+            text, tip, style = self.tr("評価: 送信中…"), self.tr("画像の評価を保存中（サーバーの応答待ち）"), "color: #0369a1;"
         elif rows is None:
             text, tip, style = (self.tr("評価: 取得に失敗") if self.error else self.tr("評価: …")), self.error, ""
         else:

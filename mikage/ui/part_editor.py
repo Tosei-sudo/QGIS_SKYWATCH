@@ -58,7 +58,7 @@ class PartsEditor(QWidget):
         theme.tint(self.title, "font-weight: bold;")
         head.addWidget(self.title, 1)
         self.same_button = QPushButton(self.tr("前回と同じ"))
-        self.same_button.setToolTip(self.tr("可動部を前回の記録と同じにする（変わったところだけ押し直す）"))
+        self.same_button.setToolTip(self.tr("可動部を前回の記録と同じ状態に設定（変わった箇所だけ押し直す）"))
         self.same_button.clicked.connect(lambda _on=False: self.use_previous())
         head.addWidget(self.same_button)
         outer.addLayout(head)
@@ -68,7 +68,7 @@ class PartsEditor(QWidget):
         self.changed_label.hide()
         outer.addWidget(self.changed_label)
         self.plan_view = PlanView(interactive=True)
-        self.plan_view.setToolTip(self.tr("部品を押して選び、もう一度押すと次の状態。回る部品は先端をドラッグして角度。移動部品はレールに沿ってドラッグして位置。"
+        self.plan_view.setToolTip(self.tr("部品を押して選択し、再度押すと次の状態。回転部品は先端をドラッグして角度。移動部品はレールに沿ってドラッグして位置。"
                                           "キー: ←→ 部品、Space 次の状態、1〜9 状態、0 記録なし"))
         self.plan_view.picked.connect(self.choose)
         self.plan_view.stepped.connect(self.step)
@@ -176,7 +176,7 @@ class PartsEditor(QWidget):
             self.hide()
             return
         self.title.setText(self.tr("可動部（{c}）").format(c=title) if title else self.tr("可動部"))
-        self.title.setToolTip(self.tr("見えた部品だけ入力（入れていない部品は「記録なし」）"))
+        self.title.setToolTip(self.tr("見えた部品だけ入力（未入力の部品は「記録なし」）"))
         self.current = match(values, self.defs)
         self.before = match(self.previous, self.defs)
         if self.chosen not in {d.id for d in self.defs}:
@@ -251,7 +251,7 @@ class PartsEditor(QWidget):
         pos = v.pos if v is not None else None
         self.pos_text.setText(pos_note(pos, d, self.front))
         self.pos_input.setToolTip(self.tr("レールの端からの位置（0〜100%）。") + (
-            self.tr("「156 m」のように m でも入力可能。") if d.length_m > 0 else "") + self.tr("平面図で部品をドラッグしても入る"))
+            self.tr("「156 m」のように m でも入力可能。") if d.length_m > 0 else "") + self.tr("平面図で部品をドラッグしても入力可能"))
         if not places:
             return
         self.places.addWidget(QLabel(self.tr("定位置")))

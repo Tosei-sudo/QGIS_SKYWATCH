@@ -501,7 +501,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
 
     def _fill_local_ids(self, records: list[Observation]) -> None:
         """A store on this computer: its records (as read, before _resolved) given their 分類 ID and 個体 ID (and
-        old paths made the classes' now) as soon as read, quietly (「記録の種別をそろえる」 without asking: the person's own records)."""
+        old paths made the classes' now) as soon as read, quietly (「記録の種別の統一」 without asking: the person's own records)."""
         if self.scoped or not self.class_ids_kept or not callable(getattr(self.store, "relabel", None)):
             return
         plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates), o.object_id) for o in records],
@@ -3221,7 +3221,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
 
     def plan_class_sync(self) -> ClassSync:
         """
-        「記録の種別をそろえる」's look (nothing saved): the classification
+        「記録の種別の統一」's look (nothing saved): the classification
         read again, every record's kind and ids (a shared store asked for
         those attributes only), and what would change
         (class_ids.plan_sync). Raises ValueError when the store keeps no ids,
@@ -3243,7 +3243,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
 
     def sync_classes(self, plan: Optional[ClassSync] = None, quiet: bool = False) -> Optional[ClassSync]:
         """
-        「記録の種別をそろえる」: the records of a plan (planned now
+        「記録の種別の統一」: the records of a plan (planned now
         when not given) given their 分類 ID and 個体 ID, and their kinds the
         classes' paths now; nothing else of them changes (not their 修正日時).
         The plan done, None (said) when it could not be (part may be: said).

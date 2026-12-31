@@ -373,7 +373,7 @@ def test_the_vertex_tool_saves_with_its_button_and_keeps_the_shape_when_its_laye
     QgsProject.instance().removeMapLayer(editing.id())
     assert panel._edit_layer is None and not panel.vertex_button.isChecked()
     assert panel.shape.text() == "頂点 5" and panel.shape_changed and panel.save_button.isEnabled()
-    assert "そこまでの形をフォームに入れた" in panel.status.text()
+    assert "その時点の形をフォームに反映" in panel.status.text()
     panel.save()
     assert wait_for(lambda: not panel._saving)
     row = next(r for r in places.rows if r["attributes"].get("NAMED_AREA_ID") == "NA-000101")

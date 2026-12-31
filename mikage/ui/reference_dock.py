@@ -95,7 +95,7 @@ class ReferenceForm(QDialog):
         self.title_edit.setPlaceholderText(self.tr("例: 〇〇港で大型クレーンの設置を発表"))
         form.addRow(self.tr("題名"), self.title_edit)
         self.time_edit = _time_edit(info.time if info else None)
-        self.time_edit.setToolTip(self.tr("出来事が起きた・見られた日時（発表の日時以外）"))
+        self.time_edit.setToolTip(self.tr("出来事が発生した、または確認された日時（発表の日時以外）"))
         form.addRow(self.tr("出来事の日時"), self.time_edit)
         published = QHBoxLayout()
         self.has_published = QCheckBox(self.tr("あり"))
@@ -143,7 +143,7 @@ class ReferenceForm(QDialog):
             if self.level_fields.boxes:
                 form.addRow(self.tr("情報の種類"), self.level_fields.checks)
         self.summary_edit = QPlainTextEdit(info.summary if info else "")
-        self.summary_edit.setPlaceholderText(self.tr("何が書かれていたか（数行で）"))
+        self.summary_edit.setPlaceholderText(self.tr("記載内容の概要（数行で）"))
         self.summary_edit.setMinimumHeight(70)
         form.addRow(self.tr("要旨"), self.summary_edit)
         self.kind = QComboBox()
@@ -165,17 +165,17 @@ class ReferenceForm(QDialog):
         place.addLayout(place_buttons)
         self.click_button = QPushButton(self.tr("地図で指定"))
         self.click_button.setCheckable(True)
-        self.click_button.setToolTip(self.tr("地図でクリックした地点にする（Esc かもう一度押すと終了）"))
+        self.click_button.setToolTip(self.tr("地図でクリックした地点にする（Esc を押すか再度押すと終了）"))
         self.click_button.toggled.connect(self._click_mode)
         self.area_button = QPushButton(self.tr("地名から…"))
-        self.area_button.setToolTip(self.tr("地名（共有の関心地域・地名）を選び、その中心を地点にする"))
+        self.area_button.setToolTip(self.tr("地名（共有の関心地域・地名）を選択し、その中心を地点に設定"))
         self.area_button.clicked.connect(lambda: self.choose_area())
         self.area_button.setEnabled(dock.area_book() is not None and dock.area_book().settings is not None)
         centre = QPushButton(self.tr("地図の中心"))
-        centre.setToolTip(self.tr("現在の地図の中心を地点にする"))
+        centre.setToolTip(self.tr("現在の地図の中心を地点に設定"))
         centre.clicked.connect(lambda: self.use_centre())
         clear = QPushButton(self.tr("消去"))
-        clear.setToolTip(self.tr("地点と地名をなしにする"))
+        clear.setToolTip(self.tr("地点と地名を消去"))
         clear.clicked.connect(lambda: self.set_place(None, ""))
         for b in (self.click_button, self.area_button, centre, clear):
             place_buttons.addWidget(b)
@@ -189,10 +189,10 @@ class ReferenceForm(QDialog):
         self.links.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.links.setMaximumHeight(90)
         self.link_button = QPushButton(self.tr("紐付け…"))
-        self.link_button.setToolTip(self.tr("対応中のイベント、「観測記録」「建物」で選んだ項目をこの参考情報に紐付ける（すぐに保存）"))
+        self.link_button.setToolTip(self.tr("対応中のイベント、「観測記録」「建物」で選択した項目をこの参考情報に紐付ける（すぐに保存）"))
         self.link_button.clicked.connect(lambda: self.offer_items())
         self.unlink_button = QPushButton(self.tr("紐付けを解除"))
-        self.unlink_button.setToolTip(self.tr("選んだ紐付けを外す（イベント・対象物・記録そのものは残る）"))
+        self.unlink_button.setToolTip(self.tr("選択した紐付けを解除（イベント・対象物・記録そのものは残る）"))
         self.unlink_button.clicked.connect(lambda: self.unlink())
         holder = QVBoxLayout()
         holder.setContentsMargins(0, 0, 0, 0)
@@ -314,7 +314,7 @@ class ReferenceForm(QDialog):
                 centre = (inside.x(), inside.y())
             self.set_place(centre if centre is not None else self.place, a.id or "")
             if not a.id:
-                self.problem.setText(self.tr("この地名には管理番号なし（地点だけ設定）"))
+                self.problem.setText(self.tr("この地名には管理番号なし（地点のみ設定）"))
 
         book.shapes([area], shaped, lambda m: self.problem.setText(self.tr("地名の形は取得不可: {m}").format(m=m)))
 
@@ -1036,7 +1036,7 @@ class ReferenceDock(PluginDock):
         if records is not None:
             how = self.tr("「観測記録」の一覧で選択")
             choices += [LinkChoice(self.tr("観測記録で選んだ記録"), lambda: records.reference_targets(OBSERVATION), how),
-                        LinkChoice(self.tr("観測記録で選んだ対象物"), lambda: records.reference_targets(THING), how)]
+                        LinkChoice(self.tr("観測記録で選択した対象物"), lambda: records.reference_targets(THING), how)]
         if buildings is not None:
             choices.append(LinkChoice(self.tr("建物で選んだ建物"), lambda: [LinkTarget(BUILDING, x.item_id, x.label) for x in buildings.event_items()],
                                       self.tr("「建物」の一覧で選択")))
@@ -1122,7 +1122,7 @@ class ReferenceDock(PluginDock):
             return None
         if self._form is not None and not sip.isdeleted(self._form):
             if problem:
-                self.iface.messageBar().pushWarning(TITLE, plain_tip(problem + self.tr("（もう一度入力が必要）")))
+                self.iface.messageBar().pushWarning(TITLE, plain_tip(problem + self.tr("（再入力が必要）")))
                 return None
             self._form.close()
         form = ReferenceForm(self, info, self)
@@ -1237,10 +1237,10 @@ class ReferenceDock(PluginDock):
         if x is None:
             return
         if not self.may_delete(x):
-            self.say(self.tr("削除可能なのは作成者（{w}）か管理者だけ").format(w=x.created_by))
+            self.say(self.tr("削除可能なのは作成者（{w}）か管理者のみ").format(w=x.created_by))
             return
         n = len(self.links_of(x.id))
-        if confirm and not ask_no(self, TITLE, self.tr("「{t}」を削除（復元不可）\n紐付け {n} 件も消え、イベント・対象物・記録そのものは残る")
+        if confirm and not ask_no(self, TITLE, self.tr("「{t}」を削除（復元不可）\n紐付け {n} 件も削除され、イベント・対象物・記録そのものは残る")
                                   .format(t=x.title, n=n), yes=self.tr("削除")):
             return
         s = self.settings

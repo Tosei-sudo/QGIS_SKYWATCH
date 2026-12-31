@@ -66,7 +66,7 @@ ADDING_ROLE = Qt.ItemDataRole.UserRole + 1
 #: A known individual's row: its name (KIND_ROLE is its class's kind).
 MEMBER_ROLE = Qt.ItemDataRole.UserRole + 2
 FIELD_TYPES = [("text", "文字"), ("number", "数値"), ("list", "複数（読点区切り）"), ("url", "URL")]
-FIELD_USES = [("both", "分類・個体"), ("class", "分類だけ"), ("member", "個体だけ")]
+FIELD_USES = [("both", "分類・個体"), ("class", "分類のみ"), ("member", "個体のみ")]
 #: How known individuals' rows look apart from classes.
 MEMBER_COLOR = "#0f766e"
 #: A class with more known individuals than this is folded when first shown.
@@ -265,7 +265,7 @@ class TaxonomyDock(PluginDock):
         self.members_line = QLabel()
         self.members_line.setWordWrap(True)
         self.members_line.setToolTip(tr("この分類の既知の個体（実名）。記録時に対象物欄へ名前か別名を入力で分類も自動入力。"
-                                        "別名・諸元はツリーで個体を選んで編集"))
+                                        "別名・諸元はツリーで個体を選択して編集"))
         ml.addWidget(self.members_line, 1)
         self.add_members_button = self._button(tr("＋ 個体を追加…"), tr("既知の個体を追加（1 行に 1 つ、読点区切りも可）"), self.ask_members)
         ml.addWidget(self.add_members_button)
@@ -283,20 +283,20 @@ class TaxonomyDock(PluginDock):
         f.addRow(self.members_label, members)
         # A line per heading (core/obs/activities.py); Enter is a new line here.
         self.activities_input = LinesEdit()
-        self.activities_input.setToolTip(tr("この分類以下で選択可能な活動、読点区切り（大分類に設定すれば大分類ごとに切り替え）。空なら上位の分類、なければ既定の活動。\n"
-                                            "「停止: 停泊、錨泊」のように前に見出しを書くと、記録のボタンが見出しごとの行に分かれる（1 行に見出し 1 つ）"))
+        self.activities_input.setToolTip(tr("この分類以下で選択可能な活動、読点区切り（大分類に設定すれば大分類ごとに切り替え）。空欄なら上位の分類、なければ既定の活動。\n"
+                                            "「停止: 停泊、錨泊」のように前に見出しを付けると、記録のボタンが見出しごとの行に分かれる（1 行に見出し 1 つ）"))
         f.addRow(tr("活動"), self.activities_input)
         # 組織 (2026-12-02): the organisations that use this type (and the classes below it), for the classes whose
         # individuals are not known one by one; 観測記録's 「組織」 narrows to them (core/obs/org_scope.py).
         self.class_org_label = QLabel(tr("組織"))
         self.class_org = OrgField(lambda: self._org_ledger(), add_tip=tr(
-            "この分類を使う組織を紐付ける（個体を登録しない型など。下位の分類にも効く）。観測記録の「組織」で絞ると出る"))
+            "この分類を使用する組織を紐付け（個体を登録しない型など。下位の分類にも適用）。観測記録の「組織」で絞り込むと表示"))
         f.addRow(self.class_org_label, self.class_org)
         self.class_org_label.hide()
         # 可動部 (2026-12-01, 作り直し): the class's plan (平面図) and its movable parts, or the one of a class above it.
         self.parts_box = QWidget()
         self.parts_box.setToolTip(tr("この分類（と、自分の平面図のない下位の分類）の対象物を上から見た図と、その動く部分"
-                                     "（ドア・ハッチ・ブームなど）。記録のフォームで部品を押して状態を入れる"))
+                                     "（ドア・ハッチ・ブームなど）。記録のフォームで部品を押して状態を入力"))
         self.parts_layout = QVBoxLayout(self.parts_box)
         self.parts_layout.setContentsMargins(0, 6, 0, 0)
         self.plan_preview = PlanView(max_height=160, min_height=70)
@@ -310,9 +310,9 @@ class TaxonomyDock(PluginDock):
         theme.tint(self.parts_note, "color: #57606a;")
         self.parts_layout.addWidget(self.parts_note)
         row = QHBoxLayout()
-        self.edit_plan_button = self._button(tr("平面図を作成…"), tr("ひな形（船・航空機・車両・建物）から平面図を描き、部品と状態を決める"),
+        self.edit_plan_button = self._button(tr("平面図を作成…"), tr("ひな形（船・航空機・車両・建物）から平面図を描き、部品と状態を設定"),
                                              self.edit_plan)
-        self.remove_plan_button = self._button(tr("この分類の平面図を削除"), tr("この分類の平面図をなくす（上位の分類に平面図があればそれを使う。"
+        self.remove_plan_button = self._button(tr("この分類の平面図を削除"), tr("この分類の平面図を削除（上位の分類に平面図があればそれを使用。"
                                                                           "記録済みの値は残る）"), self.remove_plan)
         row.addWidget(self.edit_plan_button)
         row.addWidget(self.remove_plan_button)
@@ -328,7 +328,7 @@ class TaxonomyDock(PluginDock):
         self.specs_form = QFormLayout()
         sl.addLayout(self.specs_form)
         row = QHBoxLayout()
-        self.class_fields_button = self._button(tr("項目の追加・整理…"), tr("この分類以下で使う諸元の項目を足す・外す（大分類に足せば大分類ごとの項目）"),
+        self.class_fields_button = self._button(tr("項目の追加・整理…"), tr("この分類以下で使う諸元の項目を追加・除外（大分類に追加すると大分類ごとの項目）"),
                                                 lambda: self.edit_fields("class"))
         row.addWidget(self.class_fields_button)
         row.addStretch(1)
@@ -357,7 +357,7 @@ class TaxonomyDock(PluginDock):
         self.form_tabs.addTab(self.photos_box, tr("写真"))
         actions = QHBoxLayout()
         actions.addWidget(self._button(tr("変更"), "", self.apply))
-        actions.addWidget(self._button(tr("この画像で絞り込み"), tr("観測記録の一覧（この画像）を、この分類以下の記録だけに"), self._filter_obs))
+        actions.addWidget(self._button(tr("この画像で絞り込み"), tr("観測記録の一覧（この画像）を、この分類以下の記録のみに"), self._filter_obs))
         actions.addWidget(self._button(tr("下位分類の追加"), tr("下位分類の追加（Insert）"), self._add_below))
         self.delete_button = self._button(tr("削除"), "", self._delete_key)
         actions.addWidget(self.delete_button)
@@ -389,21 +389,21 @@ class TaxonomyDock(PluginDock):
         self.import_button = self._menu_button(tr("取り込み"), tr("分類体系の取り込み（表・JSON）"), [
             (tr("表から取り込み（CSV・Excel・レイヤー）…"), tr("大分類から階層ごとの列がある表を取り込む（試行してから保存）"),
              lambda: self.obs.outputs_part.open_taxonomy_import()),
-            (tr("JSON から取り込み（今の分類体系と置き換え）…"), tr("分類体系を JSON から取り込み（今の分類と置き換え）"), lambda: self.obs.outputs_part.load_taxonomy_file()),
+            (tr("JSON から取り込み（現在の分類体系と置き換え）…"), tr("分類体系を JSON から取り込み（現在の分類と置き換え）"), lambda: self.obs.outputs_part.load_taxonomy_file()),
         ])
         self.export_button = self._menu_button(tr("書き出し"), tr("分類体系の書き出し（表・JSON）"), [
-            (tr("表に書き出し（CSV。取り込みのひな形にも）…"), tr("1 行 1 分類、階層ごとの列の CSV（Excel で直して取り込める）"),
+            (tr("表に書き出し（CSV。取り込みのひな形にも）…"), tr("1 行 1 分類、階層ごとの列の CSV（Excel で編集して取り込み可能）"),
              lambda: self.obs.outputs_part.save_taxonomy_table_file()),
             (tr("JSON で保存（設定ファイルの形）"), tr("分類体系の JSON 保存（config.json の observationVocabulary.taxonomy に記載可）"),
              lambda: self.obs.outputs_part.save_taxonomy_file()),
         ])
         # 「その他 ▾」 (also the tree's right-click): 展開・折りたたみ・最新を取得, 記録の種別を統一 (分類 ID, 2026-12-01).
-        self.sync_button = self._button(tr("記録の種別を統一…"), tr("記録に分類 ID・個体 ID を入れ、古い名前のままの種別を今の名前に直す（件数を見てから実行）"),
+        self.sync_button = self._button(tr("記録の種別を統一…"), tr("記録に分類 ID・個体 ID を入力し、古い名前のままの種別を現在の名前に変更（件数を確認してから実行）"),
                                         lambda: self.obs.outputs_part.sync_record_classes())
         # 全体の諸元の項目 (the fields every class and individual uses; a class's own in its 諸元 tab, 2026-12-02).
-        self.whole_fields_button = self._button(tr("全体の諸元の項目…"), tr("すべての分類・個体で使う諸元の項目（大分類ごと・分類ごとの項目は、分類の「諸元」タブで）"),
+        self.whole_fields_button = self._button(tr("全体の諸元の項目…"), tr("すべての分類・個体で使用する諸元の項目（大分類ごと・分類ごとの項目は、分類の「諸元」タブで）"),
                                                 lambda: self.edit_fields("all"))
-        self.merge_button = self._button(tr("分類の統合…（ブラウザ）"), tr("統合データ分析の「データ管理」を開き、選んだ分類をほかの分類に統合（件数を見てから実行）"), self._merge)
+        self.merge_button = self._button(tr("分類の統合…（ブラウザ）"), tr("統合データ分析の「データ管理」を開き、選択した分類を他の分類に統合（件数を確認してから実行）"), self._merge)
         self.merge_button.hide()
         self.more = MoreMenu(self, [self.expand_button, self.fold_button, None, self.reload_button, None, self.whole_fields_button,
                                     self.sync_button, self.merge_button])
@@ -458,14 +458,14 @@ class TaxonomyDock(PluginDock):
         theme.tint(self.member_note, "color: palette(placeholder-text);")
         f.addRow(self.member_note)
         self.member_name_input = QLineEdit()
-        self.member_name_input.setToolTip(tr("正式な名前（記録の対象物の名前に入る）。変えると、古い名前を使った記録があれば古い名前を別名に残す"))
+        self.member_name_input.setToolTip(tr("正式な名前（記録の対象物の名前に使用）。変更すると、古い名前を使用した記録があれば古い名前を別名に残す"))
         f.addRow(tr("名前"), self.member_name_input)
         self.member_class_select = QComboBox()
-        self.member_class_select.setToolTip(tr("この個体の分類（変えると移動。記録の種別はそのまま）"))
+        self.member_class_select.setToolTip(tr("この個体の分類（変更すると移動。記録の種別はそのまま）"))
         f.addRow(tr("分類"), self.member_class_select)
         self.member_alias_input = QLineEdit()
         self.member_alias_input.setPlaceholderText(tr("艦番号・英名・旧名など"))
-        self.member_alias_input.setToolTip(tr("他の名前（読点区切り）。観測記録の対象物欄にこの名前で入れても、この個体として分かる"))
+        self.member_alias_input.setToolTip(tr("他の名前（読点区切り）。観測記録の対象物欄にこの名前で入力しても、この個体として認識"))
         f.addRow(tr("別名（読点区切り）"), self.member_alias_input)
         self.member_specs_box = QWidget()
         self.member_specs_box.setToolTip(tr("空欄は分類の値"))
@@ -474,7 +474,7 @@ class TaxonomyDock(PluginDock):
         self.member_specs_form = QFormLayout()
         ml.addLayout(self.member_specs_form)
         row = QHBoxLayout()
-        self.member_fields_button = self._button(tr("この個体の項目…"), tr("この個体だけの諸元の項目を足す・分類の項目を外す"),
+        self.member_fields_button = self._button(tr("この個体の項目…"), tr("この個体のみの諸元の項目を追加・分類の項目を除外"),
                                                  lambda: self.edit_fields("member"))
         row.addWidget(self.member_fields_button)
         row.addStretch(1)
@@ -483,7 +483,7 @@ class TaxonomyDock(PluginDock):
         # 組織 (組織台帳, 2026-11-30): the individual's 所属 and other organisations, with their dates.
         self.member_org_label = QLabel(tr("組織"))
         self.member_org = OrgField(lambda: self._org_ledger(),
-                                   add_tip=tr("この個体を組織に紐付ける（所属など。移ったときは前の紐付けに「終了」を入れて新しく追加）"))
+                                   add_tip=tr("この個体を組織に紐付ける（所属など。所属が変わったときは前の紐付けに「終了」を入力して新しく追加）"))
         f.addRow(self.member_org_label, self.member_org)
         self.member_org_label.hide()
         self.member_photos_box = QWidget()
@@ -506,7 +506,7 @@ class TaxonomyDock(PluginDock):
         pl.addStretch(1)
         # 可動部 (tsudo 2026-12-23: 「個体ごとに平面図を変えられるように」): the class's plan, or the individual's own.
         self.member_parts_box = QWidget()
-        self.member_parts_box.setToolTip(tr("この個体を上から見た図と、その動く部分。自分の平面図がなければ分類の平面図を使う"))
+        self.member_parts_box.setToolTip(tr("この個体を上から見た図と、その動く部分。自分の平面図がなければ分類の平面図を使用"))
         pl = QVBoxLayout(self.member_parts_box)
         pl.setContentsMargins(0, 6, 0, 0)
         self.member_plan_preview = PlanView(max_height=160, min_height=70)
@@ -521,7 +521,7 @@ class TaxonomyDock(PluginDock):
         pl.addWidget(self.member_parts_note)
         row = QHBoxLayout()
         self.member_edit_plan_button = self._button(tr("この個体用に作成…"), "", self.edit_plan)
-        self.member_remove_plan_button = self._button(tr("分類の平面図に戻す"), tr("この個体の平面図をなくし、分類の平面図を使う（記録済みの値は残る）"),
+        self.member_remove_plan_button = self._button(tr("分類の平面図に戻す"), tr("この個体の平面図を削除し、分類の平面図を使用（記録済みの値は残る）"),
                                                       self.remove_plan)
         row.addWidget(self.member_edit_plan_button)
         row.addWidget(self.member_remove_plan_button)
@@ -759,7 +759,7 @@ class TaxonomyDock(PluginDock):
                 self._member_armed = key
                 count = sum(1 for o in self.book.living() if o.object_name == self.member)
                 self.member_delete_button.setText(self.tr("削除?"))
-                self._say(self.tr("もう一度で個体「{m}」を削除（その名前の記録 {n} 件はそのまま）").format(m=self.member, n=count))
+                self._say(self.tr("再度押すと個体「{m}」を削除（その名前の記録 {n} 件はそのまま）").format(m=self.member, n=count))
                 QTimer.singleShot(4000, self._disarm)
                 return
             self._member_armed = None
@@ -774,12 +774,12 @@ class TaxonomyDock(PluginDock):
             self.delete_button.setText(self.tr("削除?"))
             if len(path) == 1:
                 # A 大分類 (分類の必須化, 2026-12-24): its records are not left without a class.
-                self._say(self.tr("もう一度で大分類「{k}」を削除（記録があれば、移し先の分類を選択）").format(k=self.selected))
+                self._say(self.tr("再度押すと大分類「{k}」を削除（記録があれば、移動先の分類を選択）").format(k=self.selected))
             elif self.book.scoped:
                 # A shared store: every record under it follows (asked of it then), not only those read here.
-                self._say(self.tr("もう一度で「{k}」を削除（その分類の記録の種別は上位の分類に）").format(k=self.selected))
+                self._say(self.tr("再度押すと「{k}」を削除（その分類の記録の種別は上位の分類に）").format(k=self.selected))
             else:
-                self._say(self.tr("もう一度で「{k}」を削除（記録 {n} 件の種別は上位の分類に）").format(k=self.selected, n=count))
+                self._say(self.tr("再度押すと「{k}」を削除（記録 {n} 件の種別は上位の分類に）").format(k=self.selected, n=count))
             QTimer.singleShot(4000, self._disarm)
             return
         self._armed = None
@@ -796,10 +796,10 @@ class TaxonomyDock(PluginDock):
         if count:
             others = [t for t in self.book.kept_taxonomy() if not within(kind_of(t.path), path)]
             if not others:
-                self._say(self.tr("「{k}」には記録が {n} 件ある。移し先の分類を先に追加").format(k=kind_of(path), n=count))
+                self._say(self.tr("「{k}」に記録 {n} 件あり。移動先の分類を先に追加").format(k=kind_of(path), n=count))
                 return
-            into = path_of(self.ask_class(self, self.tr("大分類の削除"), self.tr("「{k}」の記録 {n} 件の移し先の分類（大分類だけでも可）").format(
-                k=kind_of(path), n=count), others, self.tr("移して削除")))
+            into = path_of(self.ask_class(self, self.tr("大分類の削除"), self.tr("「{k}」の記録 {n} 件の移動先の分類（大分類だけでも可）").format(
+                k=kind_of(path), n=count), others, self.tr("移動して削除")))
             if not into:
                 return
         self.selected = kind_of(into) or None
@@ -838,9 +838,9 @@ class TaxonomyDock(PluginDock):
         self.edit_plan_button.setText(self.tr("平面図を編集…") if mine else self.tr("この分類用に作成…") if plan is not None
                                       else self.tr("平面図を作成…"))
         self.edit_plan_button.setToolTip(
-            self.tr("平面図と部品・状態を変える") if mine else
-            self.tr("上位の分類の平面図をもとに、この分類（と下位の分類）だけの平面図を作る（部品の ID は引き継ぐので、記録は上位の分類と一緒に数えられる）")
-            if plan is not None else self.tr("ひな形（船・航空機・車両・建物）から平面図を描き、部品と状態を決める"))
+            self.tr("平面図と部品・状態を編集") if mine else
+            self.tr("上位の分類の平面図をもとに、この分類（と下位の分類）のみの平面図を作成（部品の ID を引き継ぐため、記録は上位の分類と一緒に集計）")
+            if plan is not None else self.tr("ひな形（船・航空機・車両・建物）から平面図を描き、部品と状態を設定"))
         self.remove_plan_button.setVisible(mine)
         self._note_parts(self.parts_note, "")
 
@@ -866,10 +866,10 @@ class TaxonomyDock(PluginDock):
         self.member_parts_text.setText(text)
         self.member_edit_plan_button.setText(self.tr("平面図を編集…") if own is not None else self.tr("この個体用に作成…"))
         self.member_edit_plan_button.setToolTip(
-            self.tr("この個体の平面図と部品・状態を変える") if own is not None else
-            self.tr("分類の平面図の写しをもとに、この個体だけの平面図を作る（部品の ID は引き継ぐので、記録は分類と一緒に数えられる。"
-                    "作ったあとに分類の平面図を直しても、この個体の平面図は変わらない）") if base is not None else
-            self.tr("ひな形（船・航空機・車両・建物）から、この個体だけの平面図を描く"))
+            self.tr("この個体の平面図と部品・状態を編集") if own is not None else
+            self.tr("分類の平面図の写しをもとに、この個体のみの平面図を作成（部品の ID を引き継ぐため、記録は分類と一緒に集計。作成後に分類の平面図を編集しても、"
+                    "この個体の平面図は変わらない）") if base is not None else
+            self.tr("ひな形（船・航空機・車両・建物）から、この個体のみの平面図を描く"))
         kept = self.book.members_kept
         self.member_edit_plan_button.setEnabled(kept)
         self.member_remove_plan_button.setVisible(own is not None)
@@ -887,7 +887,7 @@ class TaxonomyDock(PluginDock):
         if missing:
             notes.append(self.tr("{f}がないため、平面図は保存されない（管理者に連絡）").format(f=missing.strip()))
         if not self.book.keeps_parts():
-            notes.append(self.tr("観測記録の保存先に可動部の表（parts）がないため、記録のフォームには出ない（管理者に連絡: TBL_OBS_PART）"))
+            notes.append(self.tr("観測記録の保存先に可動部の表（parts）がないため、記録のフォームには表示されない（管理者に連絡: TBL_OBS_PART）"))
         label.setText("\n".join(notes))
         label.setVisible(bool(notes))
 
@@ -916,7 +916,7 @@ class TaxonomyDock(PluginDock):
             self._own_plan = drawn
             self.apply()
         elif t.member(name).plan is None and base is not None and not plan_diff(drawn, base):
-            self._say(self.tr("分類の平面図と同じなので、「{n}」の平面図は作らない").format(n=name))
+            self._say(self.tr("分類の平面図と同じため、「{n}」の平面図は作成しない").format(n=name))
         else:
             self._save_member_plan(path, name, drawn)
 
@@ -1004,7 +1004,7 @@ class TaxonomyDock(PluginDock):
             def after(_to) -> None:
                 t = find(self.book.taxonomy(), path) if self.book is not None else None
                 member_id = t.member(name).id if t is not None else None
-                then(member_id) if member_id else failed(self.tr("個体「{n}」に ID が付かない（保存先に個体の表がないか）").format(n=name))
+                then(member_id) if member_id else failed(self.tr("個体「{n}」に ID なし（保存先に個体の表がない可能性）").format(n=name))
 
             self.obs.do(self.tr("個体の ID"), lambda b: _give_id(b, path, name), after, failed=failed)
         return give
@@ -1146,8 +1146,8 @@ class TaxonomyDock(PluginDock):
             return None
         if where == "all":
             return SpecFieldsDialog(self.tr("全体の諸元の項目"), book.spec_fields, None, False, None,
-                                    self.tr("すべての分類・個体で使う項目。大分類ごと・分類ごとの項目は、分類を選んで「諸元」タブの"
-                                            "「項目の追加・整理…」で足す"), self)
+                                    self.tr("すべての分類・個体で使用する項目。大分類ごと・分類ごとの項目は、分類を選択して「諸元」タブの"
+                                            "「項目の追加・整理…」で追加"), self)
         t = self._taxon()
         if t is None:
             return None
@@ -1159,10 +1159,10 @@ class TaxonomyDock(PluginDock):
             name = self.member
             return SpecFieldsDialog(self.tr("諸元の項目: {m}（{c}）").format(m=name, c=kind_of(path)), t.member(name).fields or [],
                                     inherited_fields(book.spec_fields, taxa, path, name), True, book.fields_lacking(member=True),
-                                    self.tr("個体「{m}」だけに足す項目と、分類から来る項目のうちこの個体で使わないもの").format(m=name), self)
+                                    self.tr("個体「{m}」のみに追加する項目と、分類から引き継ぐ項目のうちこの個体で使用しないもの").format(m=name), self)
         return SpecFieldsDialog(self.tr("諸元の項目: {c}").format(c=kind_of(path)), t.fields or [], inherited_fields(book.spec_fields, taxa, path),
                                 False, book.fields_lacking(),
-                                self.tr("「{c}」とその下の分類・個体で使う項目。大分類に足せば、その大分類だけの項目になる").format(c=kind_of(path)), self)
+                                self.tr("「{c}」とその下の分類・個体で使用する項目。大分類に追加すると、その大分類のみの項目になる").format(c=kind_of(path)), self)
 
     def edit_fields(self, where: str) -> None:
         """「項目の追加・整理…」「この個体の項目…」「全体の諸元の項目…」: the small window, saved with 「保存」."""
@@ -1247,7 +1247,7 @@ class TaxonomyDock(PluginDock):
             if self.member and (here is None or self.member not in (here.members or [])):
                 self.member = None
             self.note.setText(self.tr("保存先: {s}・{n} 分類").format(s=book.taxonomy_store.label, n=len(taxa))
-                              + (self.tr("（対象物と記録の数は取得した分だけ: 開いた画像とそのまわり）") if book.scoped else ""))
+                              + (self.tr("（対象物と記録の数は取得した分だけ: 開いた画像とその周辺）") if book.scoped else ""))
             failure = book.classes_failure
             if failure:
                 self.note.setText(self.tr("分類体系の取得に失敗: {why}。設定ファイルの分類を表示中（「その他 ▾」の「最新を取得」で再取得）").format(why=failure))
@@ -1465,10 +1465,10 @@ class TaxonomyDock(PluginDock):
         if not shown:
             return
         if self._parent_names_missing:
-            w.note.setText(self.tr("{f}がないため使えない（管理者に連絡）").format(f=self._parent_names_missing))
+            w.note.setText(self.tr("{f}がないため使用不可（管理者に連絡）").format(f=self._parent_names_missing))
             return
         if not w.boxes:
-            w.note.setText(self.tr("階層名を入れると、階層ごとに選べる"))
+            w.note.setText(self.tr("階層名を入力すると、階層ごとに選択可能"))
             return
         typed = replace(t, levels=_split(self.levels_input.text()), parent_name_levels=w.chosen())
         taxa = self.book.taxonomy()
@@ -1488,7 +1488,7 @@ class TaxonomyDock(PluginDock):
         known = {f.name for f in self.book.known_fields()} if self.book is not None else set()
         for k in values:
             if k not in names:
-                tip = self.tr("ここでは使わない項目（入っている値）") if k in known else self.tr("どの項目にもない値（取り込みなどで入ったもの）")
+                tip = self.tr("ここでは使用しない項目（入力済みの値）") if k in known else self.tr("どの項目にも該当しない値（取り込みなどで登録）")
                 rows.append((SpecField(k, "text"), tip))
         return rows
 
@@ -1513,9 +1513,9 @@ class TaxonomyDock(PluginDock):
             self.member_tabs.setCurrentIndex(0)
         label = name_label_of(taxa, path)
         self.member_form.setTitle(f"{kind_of(path)} ▸ {name}（{label or self.tr('個体')}）")
-        note = self.tr("分類「{c}」の個体。記録の対象物欄にこの名前か別名を入れると、この個体・分類で記録").format(c=path[-1])
+        note = self.tr("分類「{c}」の個体。記録の対象物欄にこの名前か別名を入力すると、この個体・分類で記録").format(c=path[-1])
         if not kept:
-            note += self.tr("。保存先（{s}）に個体の表がないので、別名・諸元・写真・備考は保存不可（管理者に連絡: taxonomyTable.members）").format(
+            note += self.tr("。保存先（{s}）に個体の表がないため、別名・諸元・写真・備考は保存不可（管理者に連絡: taxonomyTable.members）").format(
                 s=book.taxonomy_store.label)
         self.member_note.setText(note)
         self.member_name_input.setText(name)
@@ -1538,7 +1538,7 @@ class TaxonomyDock(PluginDock):
             above = inherited.get(f.name)
             if above and kind_of(above[1]) != kind_of([*path, name]):
                 box.setPlaceholderText(f"{spec_text(f, above[0])}（{above[1][-1]}）")
-                box.setToolTip(plain_tip(f"分類「{kind_of(above[1])}」の値。入力でこの個体だけ上書き"))
+                box.setToolTip(plain_tip(f"分類「{kind_of(above[1])}」の値。入力でこの個体のみ上書き"))
             elif f.type == "list":
                 box.setPlaceholderText("読点区切り")
             box.returnPressed.connect(self.apply_member)
@@ -1546,7 +1546,7 @@ class TaxonomyDock(PluginDock):
             if f.name == AFFILIATION and orgs:
                 # Written before (2026-11-30: not a default item now), shown as it is: the organisation is the link below.
                 box.setReadOnly(True)
-                box.setToolTip(self.tr("前に文字で書いた所属（読むだけ）。組織は下の「組織」で紐付ける"))
+                box.setToolTip(self.tr("以前に文字で入力した所属（読み取り専用）。組織は下の「組織」で紐付ける"))
             self.member_specs_form.addRow(self._spec_label(f, tip), box)
             self._member_spec_inputs[f.name] = box
         if not self._member_spec_inputs:

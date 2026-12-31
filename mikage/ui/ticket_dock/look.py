@@ -49,7 +49,7 @@ def set_ground(widget: QWidget, kind: str) -> QWidget:
 
 
 def link_button(text: str) -> QToolButton:
-    """A small button drawn as a link (「中身を表示」), beside what it shows."""
+    """A small button drawn as a link (「内容を表示」), beside what it shows."""
     button = QToolButton()
     button.setText(text)
     button.setAutoRaise(True)

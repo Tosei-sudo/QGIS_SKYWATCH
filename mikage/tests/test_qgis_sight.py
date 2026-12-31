@@ -115,7 +115,7 @@ def test_the_window_and_the_passes_through_it(plugin):
     assert dock.table.isColumnHidden(SQUINT_COLUMN) and not any(swung(s.op) for s in every)
     # Changing the box drops the passes found for the old one.
     dock.set_box(SightBox(91, 10, 0, 10, 0, 1))
-    assert dock.result is None and dock.model.rowCount() == 0 and "探し直す" in dock.status.text()
+    assert dock.result is None and dock.model.rowCount() == 0 and "再検索" in dock.status.text()
     dock.hide()
     assert dock.overlay.items == []
 
@@ -148,7 +148,7 @@ def test_a_request_from_the_passes(plugin):
     note = form.note.toPlainText()
     assert note.startswith("見通し（東の口）: 東向き（90°）の開口部") and "\n見通しから: " in note
     assert form.name.text() == "東の口"
-    assert "臨時依頼のフォームを開いた" in dock.status.text()
+    assert "臨時依頼のフォームを表示" in dock.status.text()
     form.close()
 
 
@@ -170,7 +170,7 @@ def test_passes_looking_forward_or_back(plugin, monkeypatch):
     turned = [s for s in dock.shown if swung(s.op)]
     straight = [s for s in dock.shown if not swung(s.op)]
     assert len(turned) == 1 and straight, [(s.op.squint, s.op.shift) for s in dock.shown]
-    assert "うち 1 回は前後に振って窓に入れる" in dock.status.text()
+    assert "うち 1 回は前後に振ると窓に入る" in dock.status.text()
     assert not dock.table.isColumnHidden(SQUINT_COLUMN)
     row = dock.shown.index(turned[0])
     item = dock.model.item(row, SQUINT_COLUMN)

@@ -202,7 +202,7 @@ class LayerShift(QObject):
             map_tools.take(self.canvas, self.tool)
             targets = self.targets()
             if not targets:
-                self.say(self.tr("ファイルの画像（またはそれを含むグループ）を選ぶと、ドラッグで位置をずらせる"))
+                self.say(self.tr("ファイルの画像（またはそれを含むグループ）を選択すると、ドラッグで位置ずらしが可能"))
             else:
                 self.say(self.tr("{name} を地図のドラッグか矢印キー（Shift で 10 倍）で移動。Esc で終了。{shift}").format(
                     name=self.target_name(targets), shift=self.readout_of(targets)))
@@ -277,7 +277,7 @@ class LayerShift(QObject):
             if crs not in deltas:
                 deltas[crs] = self._delta(map_crs, layer.crs(), centre, dx, dy)
             if deltas[crs] is None:
-                self.iface.messageBar().pushWarning(self.tr("位置ずらし"), self.tr("{name} は地図の座標系に変換不可のため、動かさない").format(
+                self.iface.messageBar().pushWarning(self.tr("位置ずらし"), self.tr("{name} は地図の座標系に変換不可のため、移動しない").format(
                     name=layer.name()))
                 continue
             x, y = get_shift(layer)
@@ -317,7 +317,7 @@ class LayerShift(QObject):
         for other in self.moved_together([layer])[1:]:
             delta = self._delta(layer.crs(), other.crs(), centre, dx - x0, dy - y0)
             if delta is None:
-                self.iface.messageBar().pushWarning(self.tr("位置ずらし"), self.tr("{name} は地図の座標系に変換不可のため、動かさない").format(
+                self.iface.messageBar().pushWarning(self.tr("位置ずらし"), self.tr("{name} は地図の座標系に変換不可のため、移動しない").format(
                     name=other.name()))
                 continue
             x, y = get_shift(other)
@@ -373,7 +373,7 @@ class LayerShift(QObject):
         readouts = {self.readout(layer) for layer in targets}
         if len(readouts) == 1:
             return readouts.pop()
-        return self.tr("ずらし量は画像ごとに違う（どれも同じだけ動かす）")
+        return self.tr("ずらし量は画像ごとに異なる（すべて同じ量だけ移動）")
 
     def target_name(self, targets: list) -> str:
         group = self.group()

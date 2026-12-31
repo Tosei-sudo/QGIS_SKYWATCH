@@ -1,7 +1,7 @@
 """
 記録フォームの確度の初期値 (settings file `defaultConfidence`, core/obs/first_confidence.py; tsudo 2026-12-25): what 「確度」 of a
 new record starts with, for all images or by the kind of the image's sensor (光学・SAR・IR). It comes before the last record's
-(「新規の記録は前回の値から始める」), which is for the images it says nothing about (tsudo 2026-12-25).
+(「新規の記録は前回の値から開始」), which is for the images it says nothing about (tsudo 2026-12-25).
 
 The kind is found as 通報's `sensorKind`: the image's 衛星名 in the satellite catalogs (with the alias table). They are read
 in the background, once per settings file and only when a level is given by kind; a form opened before they came gets its

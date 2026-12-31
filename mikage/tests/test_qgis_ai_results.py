@@ -430,7 +430,7 @@ def test_a_rule_of_the_settings_file_decides_what_continues(plugin):
     assert dock.continued[1].options[0].rule.label == "AIの範囲の中"
     obs = p.api.observation_dock
     assert wait_for(lambda: f"c:{ship.object_id}" in obs._row_keys and not obs._ai_timer.isActive())
-    assert "継続の判定のルール「AIの範囲の中」に当てはまる\n" in obs.table.item(obs._row_keys.index(f"c:{ship.object_id}"), 1).toolTip()
+    assert "継続の判定のルール「AIの範囲の中」に該当\n" in obs.table.item(obs._row_keys.index(f"c:{ship.object_id}"), 1).toolTip()
     saved = dock.import_rows([1])
     assert saved[0].object_id == ship.object_id and saved[0].ai.continuation == "自動継続:AIの範囲の中"
 

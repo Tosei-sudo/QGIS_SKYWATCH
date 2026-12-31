@@ -210,13 +210,13 @@ class PlaceScheduleDock(PluginDock):
         except TypeError:  # older bindings: no text for the empty entry
             self.layer_choice.setAllowEmptyLayer(True)
         self.layer_choice.setLayer(None)
-        self.layer_choice.setToolTip(self.tr("このレイヤーの地物（ポリゴン・点・線）ごとに 1 行。空ならクリックした地点だけ"))
+        self.layer_choice.setToolTip(self.tr("このレイヤーの地物（ポリゴン・点・線）ごとに 1 行。空欄ならクリックした地点のみ"))
         self.layer_choice.setMinimumWidth(180)
         self.layer_choice.layerChanged.connect(self._layer_changed)
         places.addWidget(self.layer_choice)
         self.name_field = QgsFieldComboBox()
         self.name_field.setAllowEmptyFieldName(True)
-        self.name_field.setToolTip(self.tr("地点の名前にする属性（空なら「レイヤー名 地物ID」）"))
+        self.name_field.setToolTip(self.tr("地点の名前にする属性（空欄なら「レイヤー名 地物ID」）"))
         self.name_field.setMinimumWidth(120)
         self.name_field.fieldChanged.connect(lambda _f: self.refit())
         places.addWidget(self.name_field)
@@ -225,7 +225,7 @@ class PlaceScheduleDock(PluginDock):
         places.addWidget(self.selected_only)
         self.pick = QPushButton(self.tr("地図で追加"))
         self.pick.setCheckable(True)
-        self.pick.setToolTip(self.tr("地図をクリックした地点を行に追加（もう一度押すと終了）。地図の右クリック「この地点の撮像予定」でも追加"))
+        self.pick.setToolTip(self.tr("地図をクリックした地点を行に追加（再度押すと終了）。地図の右クリック「この地点の撮像予定」でも追加"))
         self.pick.toggled.connect(self._pick_toggled)
         places.addWidget(self.pick)
         self.clear_button = QPushButton(self.tr("地点を消去"))
@@ -248,7 +248,7 @@ class PlaceScheduleDock(PluginDock):
         names = {PLANNED: "採用", UNREQUESTED: "要求外", AWAITING: "不明", DECLINED: "不採用", HELD_BACK: "見送り",
                  REQUEST: "依頼の日（計画前）"}
         tips = {UNREQUESTED: "システムの定常の計画", AWAITING: "採否の不明な計画", DECLINED: "システムが採用しなかった計画",
-                HELD_BACK: "出さなかった（見送った）依頼", REQUEST: "有効な依頼の、まだ計画のない日"}
+                HELD_BACK: "出力しなかった（見送った）依頼", REQUEST: "有効な依頼の、まだ計画のない日"}
         self.state_filter = CheckFilter(
             self.tr("すべての状態"), [(self.tr(names[k]), k, self.tr(tips.get(k, "")), COLORS[k]) for k in KINDS],
             presets=[(self.tr("見送り以外"), NOT_HELD_BACK), (self.tr("不採用・見送りを除く"), SHOWN)], key="placeSchedule/states",
@@ -289,7 +289,7 @@ class PlaceScheduleDock(PluginDock):
         legend.setTextFormat(Qt.TextFormat.RichText)
         legend.setWordWrap(True)
         legend.setToolTip(self.tr("縦棒は時刻の分かる計画、破線の枠は時刻未定の計画（その日）。薄い色はその依頼の範囲の外で、"
-                                  "撮像の範囲（衛星が撮る範囲）に入るもの。下の帯は依頼の日（まだ計画前）。赤い線は今"))
+                                  "撮像の範囲（衛星が撮像する範囲）に入るもの。下の帯は依頼の日（まだ計画前）。赤い線は現在時刻"))
         layout.addWidget(legend)
         self.chosen_label = plain_label(QLabel())
         self.chosen_label.setWordWrap(True)
@@ -571,7 +571,7 @@ class PlaceScheduleDock(PluginDock):
         if self.store is None:
             return self.tr("撮像依頼の保存先が未設定（管理者に連絡: requestStores）［E703］")
         if not self.clicked and self.layer_choice.currentLayer() is None:
-            return self.tr("上でレイヤーを選ぶか、「地図で追加」で地図をクリックすると、その地点のこの先の撮像計画が並ぶ")
+            return self.tr("上でレイヤーを選択するか、「地図で追加」で地図をクリックすると、その地点の今後の撮像計画を表示")
         if not self._loaded:
             return self.tr("取得中…")
         return self.tr("地点なし（選択中の地物なし、または形のない地物だけ）")
@@ -585,7 +585,7 @@ class PlaceScheduleDock(PluginDock):
         if self.cut:
             text += self.tr("（地点は最初の {n} 件まで）").format(n=MOST_PLACES)
         if not self.store.history:
-            text += self.tr("。出力履歴（history）がないため依頼の日だけ")
+            text += self.tr("。出力履歴（history）がないため依頼の日のみ")
         if self.shot_problem:
             text += self.tr("。撮像の範囲は読み込み不可（{m}）").format(m=self.shot_problem)
         self.status.setText(text)

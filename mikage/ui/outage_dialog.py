@@ -111,7 +111,7 @@ class OutageForm(QDialog):
         self.system = QComboBox()
         self.system.setEditable(True)
         self.system.addItems(list(systems))
-        self.system.setToolTip(self.tr("撮像計画ファイルを出すシステム。その衛星すべてにかかる"))
+        self.system.setToolTip(self.tr("撮像計画ファイルを出力するシステム。その衛星すべてに適用"))
         self.system.setCurrentText(outage.system if outage else "")
         form.addRow(self.tr("システム"), self.system)
         self.satellite = QComboBox()
@@ -125,11 +125,11 @@ class OutageForm(QDialog):
         form.addRow(self.tr("衛星"), self.satellite)
         self.sensor = QComboBox()
         self.sensor.setEditable(True)
-        self.sensor.setToolTip(self.tr("このセンサーだけなら選ぶ（空は全センサー）"))
+        self.sensor.setToolTip(self.tr("このセンサーのみの場合に選択（空欄は全センサー）"))
         form.addRow(self.tr("センサー"), self.sensor)
         self.mode = QComboBox()
         self.mode.setEditable(True)
-        self.mode.setToolTip(self.tr("このモードだけなら選ぶ（空は全モード）"))
+        self.mode.setToolTip(self.tr("このモードのみの場合に選択（空欄は全モード）"))
         form.addRow(self.tr("モード"), self.mode)
         self.satellite.currentTextChanged.connect(lambda _=None: self._fill_sensors())
         self.sensor.currentTextChanged.connect(lambda _=None: self._fill_modes())
@@ -152,7 +152,7 @@ class OutageForm(QDialog):
         notes = QFormLayout()
         self.other = QLineEdit(outage.other if outage else "")
         self.other.setMaxLength(OTHER_MAX)
-        self.other.setToolTip(self.tr("計算には使わず、注意として出す影響（画質の低下など）"))
+        self.other.setToolTip(self.tr("計算には使用せず、注意として表示する影響（画質の低下など）"))
         notes.addRow(self.tr("その他の影響"), self.other)
         self.note = QPlainTextEdit(outage.note if outage else "")
         self.note.setFixedHeight(60)
@@ -197,8 +197,8 @@ class OutageForm(QDialog):
         for w in (self.satellite, self.sensor, self.mode):
             self._show_row(w, not system)
         self.stop.setText(self.tr("受付停止") if system else self.tr("撮像停止"))
-        self.stop.setToolTip(self.tr("このシステムに出さない（その衛星すべての、期間中の撮像機会を使わない）") if system
-                             else self.tr("この衛星（センサー・モード）の撮像機会を使わない"))
+        self.stop.setToolTip(self.tr("このシステムには出力しない（その衛星すべての、期間中の撮像機会を使用しない）") if system
+                             else self.tr("この衛星（センサー・モード）の撮像機会を使用しない"))
         # A system's outage has the daily limits of the system besides a satellite's impacts (on each of its satellites).
         for key in SYSTEM_LIMITS:
             box, spin = self.limits[key]
@@ -219,14 +219,14 @@ class OutageForm(QDialog):
         group = QGroupBox(self.tr("影響（複数選択）"))
         grid = QGridLayout(group)
         self.stop = QCheckBox(self.tr("撮像停止"))
-        self.stop.setToolTip(self.tr("この衛星（センサー・モード）の撮像機会を使わない"))
+        self.stop.setToolTip(self.tr("この衛星（センサー・モード）の撮像機会を使用しない"))
         self.stop.setChecked(bool(o and o.stop))
         grid.addWidget(self.stop, 0, 0, 1, 3)
         grid.addWidget(QLabel(self.tr("使用不可の方向")), 1, 0)
         self.directions: dict = {}
         for k, (role, asc, side, label) in enumerate(DIRECTIONS):
             box = QCheckBox(self.tr(label))
-            box.setToolTip(self.tr("チェックした軌道の向き・観測方向の撮像機会を使わない（「昇交の左のみ撮像可能」は他の 3 つをチェック）"))
+            box.setToolTip(self.tr("チェックした軌道の向き・観測方向の撮像機会を使用しない（「昇交の左のみ撮像可能」は他の 3 つをチェック）"))
             box.setChecked(bool(o and (asc, side) in o.closed))
             self.directions[(asc, side)] = box
             grid.addWidget(box, 1 + k // 2, 1 + k % 2)
@@ -257,7 +257,7 @@ class OutageForm(QDialog):
             grid.addWidget(box, 3 + k, 0)
             grid.addWidget(spin, 3 + k, 1)
         self.no_night = QCheckBox(self.tr("夜間は撮像不可"))
-        self.no_night.setToolTip(self.tr("撮像の場所で太陽が地平線より下の撮像機会を使わない"))
+        self.no_night.setToolTip(self.tr("撮像の場所で太陽が地平線より下の撮像機会を使用しない"))
         self.no_night.setChecked(bool(o and o.no_night))
         grid.addWidget(self.no_night, 3 + len(rows), 0, 1, 3)
         return group
@@ -383,10 +383,10 @@ class OutageDialog(QDialog):
         self.edit_button = QPushButton(self.tr("編集…"))
         self.edit_button.clicked.connect(lambda: self.edit())
         self.recover_button = QPushButton(self.tr("復旧"))
-        self.recover_button.setToolTip(self.tr("選んだ障害の復旧日時を今に変更（あとで「編集…」で修正可能）"))
+        self.recover_button.setToolTip(self.tr("選択した障害の復旧日時を現在の日時に変更（あとで「編集…」で修正可能）"))
         self.recover_button.clicked.connect(lambda: self.recover())
         self.delete_button = QPushButton(self.tr("削除…"))
-        self.delete_button.setToolTip(self.tr("間違えて入れた障害を消す（復旧した障害は消さずに「復旧」）"))
+        self.delete_button.setToolTip(self.tr("誤って登録した障害を削除（復旧した障害は削除せずに「復旧」）"))
         self.delete_button.clicked.connect(lambda: self.delete())
         for b in (self.add_button, self.edit_button, self.recover_button, self.delete_button):
             row.addWidget(b)
@@ -533,7 +533,7 @@ class OutageDialog(QDialog):
             return
         names = "、".join(o.target for o in chosen[:5]) + (self.tr(" 他 {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
         if ask and not ask_no(self, self.tr("障害の削除"), self.tr(
-                "選んだ {n} 件の障害（{names}）を削除（復元不可）。復旧した障害は、削除せず「復旧」にすると履歴に残る").format(
+                "選択した {n} 件の障害（{names}）を削除（復元不可）。復旧した障害は、削除せず「復旧」にすると履歴に残る").format(
                 n=len(chosen), names=names), yes=self.tr("削除")):
             return
         source, client, token = self.source, self.context.esri(), None

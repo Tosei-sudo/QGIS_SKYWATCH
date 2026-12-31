@@ -146,16 +146,16 @@ class StartDialog(QDialog):
         title.setFont(font)
         box.addWidget(title)
         data = (self.tr("練習用のデータ（東京湾・横須賀の見本）に切り替え。本番には書き込まない") if builtin else
-                self.tr("本番の設定のサービスを組織の練習用のサービスに置き換えて切り替え。置き換えていない本番の表は読むだけで、書き込まない")
+                self.tr("本番の設定のサービスを組織の練習用のサービスに置き換えて切り替え。置き換えていない本番の表は読み込みのみで、書き込まない")
                 if assembled else self.tr("組織の練習用の設定ファイルに切り替え"))
-        read = ([self.tr("{m}は、本番の設定のもの（組織の実際の分類や衛星）を使用（読むだけで、書き換えない）").format(m=from_production)]
+        read = ([self.tr("{m}は、本番の設定のもの（組織の実際の分類や衛星）を使用（読み込みのみで、書き換えない）").format(m=from_production)]
                 if from_production else [])
         box.addWidget(_bullets([
             data,
             *read,
             self.tr("地図は新しいプロジェクトに変更。現在のプロジェクトに未保存の変更があれば、先に保存を確認"),
             self.tr("通報のメールはメールソフトを開かずに画面に表示し、ファイルは練習用のフォルダに出力"),
-            self.tr("担当は練習中だけ切り替え（終えると元に戻る）"),
+            self.tr("担当は練習中のみ切り替え（終了すると元に戻る）"),
             self.tr("「練習モードを終了」を押すか QGIS を閉じると本番に戻る。練習データは次の練習まで残る"),
         ]))
         #: Made again with today's dates (the sample's images are of the days before it was made).
@@ -163,7 +163,7 @@ class StartDialog(QDialog):
         if builtin and created is not None:
             made = datetime.fromtimestamp(created / 1000)
             days = ((now or datetime.now()).date() - made.date()).days
-            self.renew.setText(self.tr("練習データを今日の日付で再作成（{d} に作ったもの。練習で記録したものは消える）")
+            self.renew.setText(self.tr("練習データを今日の日付で再作成（{d} に作成したもの。練習で記録したものは削除）")
                                .format(d=made.strftime("%Y-%m-%d")))
             self.renew.setChecked(days >= 7)
             box.addWidget(self.renew)
@@ -174,7 +174,7 @@ class StartDialog(QDialog):
             box.addWidget(self.first)
         #: The courses offered once it has started (ticked by 「チュートリアル…」, and the first time); by 「判読の練習…」
         #: its exercises are, instead.
-        self.tutorial = QCheckBox(self.tr("始めたら、チュートリアル（操作を 1 つずつ案内するコース）を選択"))
+        self.tutorial = QCheckBox(self.tr("開始後に、チュートリアル（操作を 1 つずつ案内するコース）を選択"))
         self.tutorial.setChecked(not exercises and (tutorial or (builtin and created is None)))
         box.addWidget(self.tutorial)
         if exercises:
@@ -198,7 +198,7 @@ class PracticeMail(QDialog):
         fit_text(self)
         self.setWindowTitle(self.tr("通報のメール（練習モード）"))
         box = QVBoxLayout(self)
-        note = QLabel(self.tr("練習モードなのでメールソフトは開かない。本番では、この内容のメールをメールソフトで作成"))
+        note = QLabel(self.tr("練習モードのためメールソフトは開かない。本番では、この内容のメールをメールソフトで作成"))
         note.setWordWrap(True)
         theme.tint(note, f"background: {AMBER_BG}; color: {AMBER_TEXT}; padding: 6px; border-radius: 3px;")
         box.addWidget(note)

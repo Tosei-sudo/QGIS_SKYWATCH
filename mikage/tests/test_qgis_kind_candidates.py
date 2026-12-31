@@ -69,7 +69,7 @@ def test_candidates_are_picked_in_the_form_and_the_kind_is_their_common_class(pl
     dock.cands_button.setChecked(True)
     level(dock, "むらさめ型").click()
     assert dock.kind_input.text() == "船舶 > 護衛艦"
-    assert row_texts(dock) == ["候補の種別:", "あさぎり型 ×", "むらさめ型 ×", "やめる"]
+    assert row_texts(dock) == ["候補の種別:", "あさぎり型 ×", "むらさめ型 ×", "すべて解除"]
     assert level(dock, "あさぎり型").text() == "？あさぎり型" and level(dock, "むらさめ型").text() == "？むらさめ型"
     # Down another branch: 補給艦 then ましゅう型 (which takes 補給艦's place); the kind goes up to 船舶.
     level(dock, "補給艦").click()
@@ -79,7 +79,7 @@ def test_candidates_are_picked_in_the_form_and_the_kind_is_their_common_class(pl
     assert dock.kind_input.text() == "船舶"
     # Another 大分類: refused, said.
     level(dock, "航空機").click()
-    assert "候補は同じ大分類の中だけ" in row_texts(dock) and len(dock.form_cands) == 3
+    assert "候補は同じ大分類の中のみ" in row_texts(dock) and len(dock.form_cands) == 3
     # One taken off with ×.
     [x] = [b for b in dock.cands_box.findChildren(QToolButton) if b.text() == "ましゅう型 ×"]
     x.click()

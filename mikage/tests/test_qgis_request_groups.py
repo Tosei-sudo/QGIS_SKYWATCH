@@ -441,7 +441,7 @@ def test_others_only_look_and_a_map_service_is_not_written(plugin, tmp_path):
     listing.show()
     listing.run()
     assert wait_for(lambda: listing.task is None and listing.model.rowCount() == 3), listing.status.text()
-    assert "マップサービスなので変更不可" in listing.status.text() and not listing.add_button.isVisible()
+    assert "マップサービスのため変更不可" in listing.status.text() and not listing.add_button.isVisible()
     listing.close()
 
 
@@ -490,7 +490,7 @@ def test_groups_under_others_and_linked_to_a_portal_group(plugin, monkeypatch):
         assert not form.members_holder.isEnabled()
         assert wait_for(lambda: "2 人: tsudo@CORP（" in form.portal_members.text() or "2 人" in form.portal_members.text()), \
             form.portal_members.text()
-        assert form.portal_members.text().startswith("メンバーはポータルのグループ「第1課（自分も入っている）」の人")
+        assert form.portal_members.text().startswith("メンバーはポータルのグループ「第1課（自分を含む）」の人")
         form._accept()
         assert wait_for(lambda: dialog.task is None and dialog.model.rowCount() == 4), dialog.status.text()
         row = table.rows[-1]["attributes"]
@@ -589,7 +589,7 @@ def test_a_team_double_checks_its_records_when_set_by_the_planner(plugin):
     _pick(other, "第2班")
     form = other.edit()
     assert form.double_check.isVisibleTo(form) and not form.double_check.isEnabled() and form.double_check.isChecked()
-    assert form.double_check.toolTip() == "二重確認は撮像計画の担当が設定する"
+    assert form.double_check.toolTip() == "二重確認は撮像計画の担当が設定"
     form.note.setText("夜勤あり")
     form._accept()
     assert wait_for(lambda: other.task is None and other.status.text().startswith("「第2班」を更新")), other.status.text()
@@ -653,7 +653,7 @@ def test_the_planner_picks_a_teams_join_rules(plugin):
     assert dialog.model.item(_names(dialog).index("　第1課"), at).text() == "（上: 第1班）"
     _pick(dialog, "　第1課")
     form = dialog.edit()
-    assert form.join_rules_note.isVisibleTo(form) and "上のチームのルールも使う: ALOS ストリップ、フレーム" in form.join_rules_note.text()
+    assert form.join_rules_note.isVisibleTo(form) and "上のチームのルールも使用: ALOS ストリップ、フレーム" in form.join_rules_note.text()
     form.close()
     dialog.close()
 
@@ -665,7 +665,7 @@ def test_the_planner_picks_a_teams_join_rules(plugin):
     _pick(other, "第1班")
     form = other.edit()
     assert form.join_rules.isVisibleTo(form) and not form.join_rules.isEnabled()
-    assert form.join_rules.toolTip() == "チームの結合ルールは撮像計画の担当が設定する"
+    assert form.join_rules.toolTip() == "チームの結合ルールは撮像計画の担当が設定"
     form.note.setText("夜勤あり")
     form._accept()
     assert wait_for(lambda: other.task is None and other.status.text().startswith("「第1班」を更新")), other.status.text()
@@ -698,5 +698,5 @@ def test_a_renamed_team_is_renamed_where_a_dashboard_is_shared_with_it(plugin):
     assert json.loads(dashboards.rows[0]["attributes"]["SHARED_WITH"]) == [{"team": "第二班", "role": "edit"}, {"user": "sato", "role": "view"}]
     del fake.layers[url]
     rename("第二班", "第2班")
-    assert "ダッシュボードの共有の相手は変更できず" in dialog.status.text()
+    assert "ダッシュボードの共有の相手の変更に失敗" in dialog.status.text()
     dialog.close()

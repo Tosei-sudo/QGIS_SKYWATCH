@@ -37,7 +37,7 @@ def taken_over(o: Observation, mine: Callable[[str], bool], held: Optional[Seque
     Whether a record 作業中 not made by oneself is one's to finish at one's
     完了: its maker and its last changer are oneself or no longer hold the
     image (`held`: who does now; None, not known: only one changed last by
-    oneself). A 担当 handed over (「ほかの人に渡す」), a record sent back and
+    oneself). A 担当 handed over (「他の人に渡す」), a record sent back and
     put right by someone else, one changed by someone else while it waited
     (tsudo 2026-12-05: none is left 作業中 with nobody to finish it).
     """
@@ -173,7 +173,7 @@ class ReviewFlowPart:
 
         One's records are also the 作業中 ones nobody else works on any more
         (taken_over): changed last by oneself, or of a 担当 handed to one
-        (「ほかの人に渡す」). `holders()`: who holds the image now (read as
+        (「他の人に渡す」). `holders()`: who holds the image now (read as
         the 完了 is made); without it, only those one changed last.
         """
         store = self.reviews

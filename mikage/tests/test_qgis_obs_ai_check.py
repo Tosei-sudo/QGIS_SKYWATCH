@@ -91,7 +91,7 @@ def test_one_taken_out_of_the_list_is_unhandled_again(second, tmp_path):  # noqa
     dock.assignment_bar.check_button.click()
     dialog = dock.check_dialog()
     assert found(dialog) == [] and dialog.findings.isHidden() and dialog.reason.isHidden()
-    assert dialog.done_button.text() == "1 件を継続して完了" and "ほかに注意なし" in dialog.lead.text()
+    assert dialog.done_button.text() == "1 件を継続して完了" and "他に注意なし" in dialog.lead.text()
     # Not let through by a key pressed by habit.
     assert dialog.cancel_button.isDefault()
     dialog.matches.item(0).setCheckState(Qt.CheckState.Unchecked)

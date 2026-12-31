@@ -311,7 +311,7 @@ def test_ticking_follow_again_takes_the_areas_shape(plugin):
     assert form.area_id == "NA-000101" and not form.follow_check.isChecked()
     form.follow_check.click()
     assert wait_for(lambda: form.rings and form.rings[0][2][0] == 139.72), form.message.text()
-    assert "今の形" in form.message.text()
+    assert "現在の形" in form.message.text()
     form.close()
 
 

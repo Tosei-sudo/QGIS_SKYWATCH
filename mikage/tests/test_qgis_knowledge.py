@@ -312,7 +312,7 @@ def test_an_exam_has_no_articles_to_read(start):
     dock.knowledge_part.knowledge_button.click()
     dock.knowledge_part.withhold_knowledge(True)
     assert not screens.window.isVisible() and said(dock) == ("見分け方", False, "")
-    assert dock.knowledge_part.knowledge_button.toolTip() == "試験の間は使用不可"
+    assert dock.knowledge_part.knowledge_button.toolTip() == "試験中は使用不可"
     dock.knowledge_part.withhold_knowledge(False)
     assert said(dock)[0] == "見分け方 3"
 

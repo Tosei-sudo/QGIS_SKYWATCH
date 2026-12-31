@@ -85,7 +85,7 @@ class AiPart(Part):
         self.ai_record_button = emphasize(button(tr("新規を記録"), "", lambda: self.record_new()), LIGHT)
         self.ai_button = MenuToolButton()
         self.ai_button.setText(tr("AI"))
-        self.ai_button.setToolTip(tr("AI の結果の取得し直し・確信度の下限・一致の一括継続・要確認・追加学習"))
+        self.ai_button.setToolTip(tr("AI の結果の再取得・確信度の下限・一致の一括継続・要確認・追加学習"))
         self.ai_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.ai_menu = QMenu(self.ai_button)
         self.ai_button.setMenu(self.ai_menu)
@@ -276,16 +276,16 @@ class AiPart(Part):
                 tr("\n確信度 {s} 未満の結果は除外中（AI ▾ の「確信度の下限」）").format(s=score_text(feed.least)) if feed.least > 0 else "")
         option, e = feed.option(row, thing), feed.seen(row)
         text = "・".join(x for x in (score_text(feed.rows[row][1].score), km_text(option.distance) if option is not None else "") if x)
-        how = tr("この対象物と一致。「継続」で AI の位置・大きさで記録。そのままでも「点検して完了」の一覧に出て、継続になる（活動・備考は付かない）") \
+        how = tr("この対象物と一致。「継続」で AI の位置・大きさで記録。そのままでも「点検して完了」の一覧に表示され、継続になる（活動・備考は付かない）") \
             if thing in look.settled else tr("この対象物と一致。「継続」で AI の位置・大きさで記録") if word == tr("AI 一致") else \
-            tr("この対象物かもしれない結果（別の行に「AI 新規」としても表示）")
+            tr("この対象物の可能性がある結果（別の行に「AI 新規」としても表示）")
         if word == tr("AI 一致") and not look.records:
             how = tr("この対象物と一致")
         rule = option.rule if option is not None else None
         why = ""
         if rule is not None and not rule.default:
-            why = tr("継続の判定のルール「{r}」に当てはまる").format(r=rule.text) if thing in look.matched else \
-                tr("継続の判定のルール「{r}」に当てはまるが、紛らわしいものがある").format(r=rule.text)
+            why = tr("継続の判定のルール「{r}」に該当").format(r=rule.text) if thing in look.matched else \
+                tr("継続の判定のルール「{r}」に該当するが、紛らわしいものあり").format(r=rule.text)
         tip = "\n".join(x for x in (origin_text(e.ai), "・".join(option.reasons) if option is not None else "", why, how) if x)
         return f"{word} {text}".strip(), tip
 
@@ -304,10 +304,10 @@ class AiPart(Part):
             e, r = feed.seen(row), feed.rows[row][1]
             actions = []
             if look.records:
-                actions.append((tr("記録"), tr("AI の結果のとおりに、新しい対象物として記録（行を押すと、直してから記録）"),
+                actions.append((tr("記録"), tr("AI の結果のとおりに、新しい対象物として記録（行を押すと、修正してから記録）"),
                                 lambda t=r.tag: self.record_found([t])))
                 if self._ai_options(row):
-                    actions.append((tr("継続…"), tr("前後の画像の対象物の継続として記録（選ぶ）"), lambda t=r.tag: self._ask_continue(t)))
+                    actions.append((tr("継続…"), tr("前後の画像の対象物の継続として記録（対象物を選択）"), lambda t=r.tag: self._ask_continue(t)))
                 actions.append((tr("誤検出"), tr("誤検出として記録（追加学習では背景として学習。記録した誤検出の行を削除すると取り消し）"),
                                 lambda t=r.tag: self.reject_found([t])))
             table_part.row(dock.view_part.laid([e.object or tr("AI 新規"), feed.kind_text(row), e.activity, *extra, measure(e), e.note,
@@ -344,7 +344,7 @@ class AiPart(Part):
             a.triggered.connect(lambda _on=False: slot())
             return a
 
-        self.ai_again_action = action(tr("最新を取得"), tr("この画像の AI の結果を取得し直す"), self.reload_ai)
+        self.ai_again_action = action(tr("最新を取得"), tr("この画像の AI の結果を再取得"), self.reload_ai)
         self.ai_least_menu = menu.addMenu("")
         self.ai_least_menu.menuAction().setToolTip(tr("これより低い結果は一覧と地図から除外（確信度のない結果は常に表示）"))
         self.ai_least_menu.aboutToShow.connect(lambda: self._fill_scores(self.ai_least_menu, LEAST_CHOICES, self.feed.least, self.feed.set_least))
@@ -352,9 +352,9 @@ class AiPart(Part):
         self.ai_sure_menu.menuAction().setToolTip(tr("これ以上の一致は緑で表示し、要確認に含めない"))
         self.ai_sure_menu.aboutToShow.connect(lambda: self._fill_scores(self.ai_sure_menu, SURE_CHOICES, self.feed.sure, self.feed.set_sure))
         menu.addSeparator()
-        self.ai_carry_action = action("", tr("AI と一致した前後の画像の対象物だけを、AI の位置・大きさで継続として一括記録（一覧に表示中のもの。不可範囲内を除く）"),
+        self.ai_carry_action = action("", tr("AI と一致した前後の画像の対象物のみを、AI の位置・大きさで継続として一括記録（一覧に表示中のもの。不可範囲内を除く）"),
                                       self.carry_matched)
-        self.ai_next_action = action("", tr("要確認（未処理で、確信度が「確認不要」未満）のうち、確信度の最も低い結果を選んで地図で表示"), self.next_found)
+        self.ai_next_action = action("", tr("要確認（未処理で、確信度が「確認不要」未満）のうち、確信度の最も低い結果を選択して地図に表示"), self.next_found)
         menu.addSeparator()
         self.ai_train_action = action(tr("確認結果で追加学習…"), tr("この画像と、検出に使った学習済みモデル（あれば追加学習の元に）で「AI 学習（物体検出）」を開く"),
                                       lambda: self.feed.open_training())
@@ -421,7 +421,7 @@ class AiPart(Part):
             said += [tr("該当なし {k}").format(k=none)] if none else []
             text = "AI " + "・".join(said) + (tr("（範囲外の新規 {k}）").format(k=out) if out else "") + failed
         self.ai_label.setText(text)
-        green = tr("緑は、このまま「点検して完了」を押すと一覧に出て継続になるもの") if feed.checks() else \
+        green = tr("緑は、このまま「点検して完了」を押すと一覧に表示され、継続になるもの") if feed.checks() else \
             tr("緑は確信度 {s} 以上").format(s=score_text(feed.sure))
         self.ai_label.setToolTip(plain_tip(tr("AI 一致: 前後の画像の対象物と一致した結果（{green}）\n新規: どの対象物とも一致しない結果\n"
                                               "該当なし: 近くに AI の結果のない対象物（消失か、AI の見落とし）").format(green=green)
@@ -430,7 +430,7 @@ class AiPart(Part):
         several = len(chosen) > 1
         self.ai_record_button.setVisible(look.records and bool(new))
         self.ai_record_button.setText(tr("選択を記録") if several else tr("範囲内の新規を記録") if len(everywhere) > len(new) else tr("新規を記録"))
-        self.ai_record_button.setToolTip(tr("一覧で選んだ「AI 新規」だけを、新しい対象物として一括記録") if several else
+        self.ai_record_button.setToolTip(tr("一覧で選択した「AI 新規」のみを、新しい対象物として一括記録") if several else
                                          tr("一覧に表示中の「AI 新規」を、新しい対象物として一括記録（{n} 件）").format(n=len(new)))
 
     def reload_ai(self) -> None:
@@ -613,7 +613,7 @@ class AiPart(Part):
             menu.addAction(tr("AI の候補の位置で継続（{t}）").format(t=self.ai_origin(self._ai_source(maybe[0]))[0]),
                            lambda: self.continue_found(tag, maybe[0]))
         if matched:
-            menu.addAction(tr("AI の一致を外す（AI 新規として扱う）"), lambda: self.unmatch(matched))
+            menu.addAction(tr("AI の一致を解除（AI 新規として扱う）"), lambda: self.unmatch(matched))
         wrong = [*tags, *(feed.rows[look.matched[t]][1].tag for t in matched)]
         if wrong:
             menu.addAction(tr("AI の結果を誤検出に（{n} 件）").format(n=len(wrong)), lambda: self.reject_found(wrong))

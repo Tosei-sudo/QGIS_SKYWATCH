@@ -433,7 +433,7 @@ class MapInputPart(Part):
         if dock.overlay.isVisible():
             dock.overlay.updatePosition()
             dock.overlay.update()
-        # 「一覧は地図の表示範囲の記録だけ」 (in_view.py): the list follows once the map is still.
+        # 「一覧は地図の表示範囲の記録のみ」 (in_view.py): the list follows once the map is still.
         dock.in_view_part.view_moved()
 
     def _set_area_ring(self, ring: list) -> None:

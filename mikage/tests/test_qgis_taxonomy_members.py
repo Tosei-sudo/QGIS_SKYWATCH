@@ -86,7 +86,7 @@ def test_individuals_are_rows_of_the_tree_with_a_form_of_their_own(plugin):
     editor.add_members(IZUMO, ["くまの", "もがみ"])
     assert find(dock.book.taxonomy(), IZUMO).members == ["かが", "くまの", "もがみ"] and editor.member == "くまの"
     editor._delete_key()
-    assert "もう一度で個体「くまの」を削除" in editor.status.text()
+    assert "再度押すと個体「くまの」を削除" in editor.status.text()
     editor._delete_key()
     assert find(dock.book.taxonomy(), IZUMO).members == ["かが", "もがみ"] and editor.member is None
 

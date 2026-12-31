@@ -60,9 +60,9 @@ class OutboxDialog(QDialog):
         self.setWindowTitle(tr("送信待ち"))
         self.resize(820, 400)
         layout = QVBoxLayout(self)
-        note = QLabel(tr("まだ送っていない変更の一覧（この PC に保管）。オフライン中の作業と、保存に失敗した観測記録を表示。"
-                         "「送信」は選んだもの（選んでいなければ、要確認以外のすべて）を送信。"
-                         "「要確認」は他の人が先に変更した記録なので、「フォームで開く」で確認してから保存"))
+        note = QLabel(tr("未送信の変更の一覧（この PC に保管）。オフライン中の作業と、保存に失敗した観測記録を表示。"
+                         "「送信」は選択したもの（未選択なら、要確認以外のすべて）を送信。"
+                         "「要確認」は他の人が先に変更した記録のため、「フォームで開く」で確認してから保存"))
         note.setWordWrap(True)
         layout.addWidget(note)
         self.tree = QTreeWidget()
@@ -79,13 +79,13 @@ class OutboxDialog(QDialog):
         layout.addWidget(self.status)
         row = QHBoxLayout()
         self.send_button = QPushButton(tr("送信"))
-        self.send_button.setToolTip(tr("選んだもの（選んでいなければ要確認以外のすべて）を送信"))
+        self.send_button.setToolTip(tr("選択したもの（未選択なら要確認以外のすべて）を送信"))
         self.send_button.clicked.connect(lambda _on=False: self.send())
         self.open_button = QPushButton(tr("フォームで開く"))
-        self.open_button.setToolTip(tr("選んだ観測記録を「観測記録」ドックのフォームで開いて修正（先に画像を開く）"))
+        self.open_button.setToolTip(tr("選択した観測記録を「観測記録」ドックのフォームで開いて修正（先に画像を開く）"))
         self.open_button.clicked.connect(lambda _on=False: self.open_chosen())
         self.drop_button = QPushButton(tr("破棄"))
-        self.drop_button.setToolTip(tr("選んだものを送らずに破棄（復元不可）"))
+        self.drop_button.setToolTip(tr("選択したものを送らずに破棄（復元不可）"))
         self.drop_button.clicked.connect(lambda _on=False: self.drop())
         for b in (self.send_button, self.open_button, self.drop_button):
             row.addWidget(b)
@@ -159,7 +159,7 @@ class OutboxDialog(QDialog):
         keys = self.chosen_keys()
         if not keys:
             return 0
-        if ask and not ask_no(self, tr("送信待ちの破棄"), tr("選んだ {n} 件を送らずに破棄（復元不可）").format(n=len(keys)), yes=tr("破棄")):
+        if ask and not ask_no(self, tr("送信待ちの破棄"), tr("選択した {n} 件を送らずに破棄（復元不可）").format(n=len(keys)), yes=tr("破棄")):
             return 0
         n = self.controller.drop(keys)
         self.render()

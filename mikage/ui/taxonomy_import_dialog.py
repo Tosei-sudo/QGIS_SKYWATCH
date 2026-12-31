@@ -102,7 +102,7 @@ class TaxonomyImportDialog(QDialog):
         self.from_layer.toggled.connect(lambda _on: self._source_changed())
         main.addWidget(source)
 
-        columns = QGroupBox(self.tr("列の使い方（列名から推測。違うときは上の欄で選び直す）"))
+        columns = QGroupBox(self.tr("列の使い方（列名から推測。異なるときは上の欄で再選択）"))
         cl = QVBoxLayout(columns)
         self.preview = QTableWidget(0, 0)
         self.preview.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -129,9 +129,9 @@ class TaxonomyImportDialog(QDialog):
 
         how = QGroupBox(self.tr("取り込み方法"))
         hl = QVBoxLayout(how)
-        self.add_mode = QRadioButton(self.tr("追加・更新: 表の分類を加え、値のある欄だけ書き換える。表にない分類はそのまま残す"))
+        self.add_mode = QRadioButton(self.tr("追加・更新: 表の分類を追加し、値のある欄のみ書き換え。表にない分類はそのまま残る"))
         self.add_mode.setChecked(True)
-        self.replace_mode = QRadioButton(self.tr("置き換え: 表のとおりに変更。表にない分類は削除（記録のある分類は残す）"))
+        self.replace_mode = QRadioButton(self.tr("置き換え: 表のとおりに変更。表にない分類は削除（記録のある分類は残る）"))
         self.add_mode.toggled.connect(lambda _on: self._invalidate())
         hl.addWidget(self.add_mode)
         hl.addWidget(self.replace_mode)
@@ -189,7 +189,7 @@ class TaxonomyImportDialog(QDialog):
         if book is None:
             self.store_label.setText(self.tr("取り込み先: （保存先なし）"))
         else:
-            self.store_label.setText(self.tr("取り込み先: {s}（いま {n} 分類）").format(s=book.taxonomy_store.label, n=len(book.taxonomy())))
+            self.store_label.setText(self.tr("取り込み先: {s}（現在 {n} 分類）").format(s=book.taxonomy_store.label, n=len(book.taxonomy())))
         self._source_changed()
 
     def choose_file(self, path: Optional[str] = None) -> bool:
@@ -233,7 +233,7 @@ class TaxonomyImportDialog(QDialog):
                     self.source_name = os.path.basename(self.file_path) + (f"（{self.sheet.currentText()}）" if sheets else "")
                     note = self.tr("{r:,} 行・{c} 列を読み込み（1 行目を列名とみなす）").format(r=len(self.rows), c=len(self.columns))
                 else:
-                    note = self.tr("ファイルを選ぶ（CSV は UTF-8 か Shift_JIS、Excel は 1 行目が列名）")
+                    note = self.tr("ファイルを選択（CSV は UTF-8 か Shift_JIS、Excel は 1 行目が列名）")
             else:
                 layer = self.layer_select.currentLayer()
                 if isinstance(layer, QgsVectorLayer) and layer.isValid():
@@ -241,7 +241,7 @@ class TaxonomyImportDialog(QDialog):
                     self.source_name = layer.name()
                     note = self.tr("{r:,} 件・{c} 列を読み込み").format(r=len(self.rows), c=len(self.columns))
                 else:
-                    note = self.tr("レイヤーを選ぶ（Esri や Oracle の表、CSV を読み込んだレイヤーも）")
+                    note = self.tr("レイヤーを選択（Esri や Oracle の表、CSV を読み込んだレイヤーも）")
         except (OSError, ValueError, RuntimeError) as error:
             self.columns, self.rows = [], []
             note = self.tr("読み込みに失敗: {m}").format(m=error_text(error))
@@ -302,10 +302,10 @@ class TaxonomyImportDialog(QDialog):
         self.uses_note.setVisible(bool(problem))
         names = ti.level_names_of(self.columns, self.uses)
         if ti.Use(ti.LEVEL_NAMES) in self.uses:
-            self.level_names.setText(self.tr("列名を大分類の階層名に設定（「階層名」の列があるので、その列の値を使う）"))
+            self.level_names.setText(self.tr("列名を大分類の階層名に設定（「階層名」の列があるため、その列の値を使用）"))
             self.level_names.setEnabled(False)
         elif names and any(ti.generic_level_name(n) for n in names):
-            self.level_names.setText(self.tr("列名を大分類の階層名に設定（列名が「分類1」などの番号だけなので使わない）"))
+            self.level_names.setText(self.tr("列名を大分類の階層名に設定（列名が「分類1」などの番号のみのため使用しない）"))
             self.level_names.setEnabled(False)
         else:
             shown = " › ".join(names) if names else self.tr("階層の列の名前")

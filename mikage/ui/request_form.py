@@ -235,7 +235,7 @@ class RequestForm(QDialog):
         form.addRow(self.tr("管理番号"), numbers)
         # 依頼グループ: one of the table's groups in use (known["groupTable"]), or typed when there is no table.
         self.group = QComboBox()
-        self.group.setToolTip(self.tr("だれの依頼か（チーム）。撮像依頼・撮像計画ファイル出力・撮像予定の一覧をチームで絞り込める"))
+        self.group.setToolTip(self.tr("依頼元のチーム。撮像依頼・撮像計画ファイル出力・撮像予定の一覧をチームで絞り込み可能"))
         self._group_table = bool(known.get("groupTable"))
         if self._group_table:
             # (グループなし is not offered to the people of a group whose requests are approved: 自分のグループで出す)
@@ -248,7 +248,7 @@ class RequestForm(QDialog):
             self.group.addItem("", "")
             for name in known.get("groups", []):
                 self.group.addItem(name, name)
-            self.group.lineEdit().setPlaceholderText(self.tr("チームなし（チームの表がないので入力）"))
+            self.group.lineEdit().setPlaceholderText(self.tr("チームなし（チームの表がないため手入力）"))
         self.group.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.group.setMinimumContentsLength(16)
         group_row = QHBoxLayout()
@@ -261,7 +261,7 @@ class RequestForm(QDialog):
         self.category.currentTextChanged.connect(self._category_changed)
         self.achieve = QComboBox()
         self.achieve.addItems(ACHIEVES)
-        self.achieve.setToolTip(self.tr("毎回: 対象の日ごとに撮像。期間内1回: 期間内に 1 回撮れれば完了"))
+        self.achieve.setToolTip(self.tr("毎回: 対象の日ごとに撮像。期間内1回: 期間内に 1 回撮像できれば完了"))
         self.status = QComboBox()
         # 申請中・差し戻し・却下 come with 申請 and 承認 (core/request/approval.py), not chosen here.
         self.status.addItems(PLAIN_STATUSES)
@@ -315,12 +315,12 @@ class RequestForm(QDialog):
         self.times_min = QSpinBox()
         self.times_min.setRange(1, 24)
         self.times_min.setSuffix(self.tr(" 回以上"))
-        self.times_min.setToolTip(self.tr("その日にこの回数撮れたら達成（別々のパスで）"))
+        self.times_min.setToolTip(self.tr("その日にこの回数を撮像できれば達成（別々のパスで）"))
         self.times_max = QSpinBox()
         self.times_max.setRange(0, 24)
         self.times_max.setSpecialValueText(self.tr("下限と同じ"))
         self.times_max.setSuffix(self.tr(" 回以下"))
-        self.times_max.setToolTip(self.tr("下限を超える回は、他の依頼を置いたあとの空いた枠で出す。空欄（0）なら下限と同じ回数だけ"))
+        self.times_max.setToolTip(self.tr("下限を超える回は、他の依頼を割り当てた後の空いた枠で出力。空欄（0）なら下限と同じ回数のみ"))
         self.times_gap = _optional(0, 24, self.tr(" 時間"), 1)
         self.times_gap.setSpecialValueText(self.tr("間隔 1 時間"))
         self.times_gap.setToolTip(self.tr("同じ日の回と回の間の最短の間隔（既定 1 時間: 別のパスになる）"))
@@ -386,7 +386,7 @@ class RequestForm(QDialog):
         self.clock_from, self.clock_to = QTimeEdit(QTime(*DEFAULT_CLOCK[0])), QTimeEdit(QTime(*DEFAULT_CLOCK[1]))
         for edit in (self.clock_from, self.clock_to):
             edit.setDisplayFormat("HH:mm")
-            edit.setToolTip(self.tr("撮像してよい時刻（日本時間）。パスの時刻がこの間にあるときだけ撮る"))
+            edit.setToolTip(self.tr("撮像してよい時刻（日本時間）。パスの時刻がこの間にあるときのみ撮像"))
             edit.timeChanged.connect(self._clock_changed)
         self.clock_note = QLabel()
         clock.addWidget(QLabel(self.tr("時刻（日本時間）")))
@@ -445,8 +445,8 @@ class RequestForm(QDialog):
         self.resolution = _optional(0.01, 1000, " m", 2)
         self.resolution.setToolTip(self.tr("これより細かい分解能の衛星のみ"))
         self.cloud = _optional(0, 100, " %", 0)
-        self.cloud.setToolTip(self.tr("光学: 撮像時刻の雲量予報（軌道で詰めない衛星は日中の平均）がどのパスもこの値以上なら出力しない。"
-                                 "この値以上のパスは使わない（期間内1回で期限まで 2 日以内は警告付きで出力）"))
+        self.cloud.setToolTip(self.tr("光学: 撮像時刻の雲量予報（軌道で割り当てない衛星は日中の平均）がどのパスもこの値以上なら出力しない。"
+                                 "この値以上のパスは使用しない（期間内1回で期限まで 2 日以内は警告付きで出力）"))
         for w, label in ((self.resolution, "分解能"), (self.cloud, "実施しない雲量")):
             more.addWidget(QLabel(self.tr(label)))
             more.addWidget(w)
@@ -508,18 +508,17 @@ class RequestForm(QDialog):
         self.area_id = ""
         link = FlowLayout()
         self.area_button = QPushButton(self.tr("地域から…"))
-        self.area_button.setToolTip(self.tr("地名・共有の関心地域から選んで、その形を範囲に（名前・チーム・優先度も地域のものに。"
-                                            "地域とつながり、地域の形が直されたら範囲も合わせる）"))
+        self.area_button.setToolTip(self.tr("地名・共有の関心地域から選択して、その形を範囲に（名前・チーム・優先度も地域のものに。地域に紐付き、地域の形が変更されると範囲も合わせて変更"
+                                            "）"))
         self.area_button.clicked.connect(lambda _on=False: self.choose_area())
         self.link_label = plain_label(QLabel())
         self.follow_check = QCheckBox(self.tr("地域の形に合わせる"))
-        self.follow_check.setToolTip(self.tr("地域の形が直されたら、この依頼の範囲も合わせる（範囲を手で変えると外れる。"
-                                             "入れ直すと範囲を地域の今の形にする）"))
+        self.follow_check.setToolTip(self.tr("地域の形が変更されたら、この依頼の範囲も合わせて変更（範囲を手動で変えるとオフ。再度オンにすると範囲を地域の現在の形に変更）"))
         self.follow_check.clicked.connect(self._follow_clicked)
         self.previous_button = QPushButton(self.tr("前回と同じ条件"))
         self.previous_button.clicked.connect(lambda _on=False: self.same_as_before())
         self.unlink_button = QPushButton(self.tr("紐付けを解除"))
-        self.unlink_button.setToolTip(self.tr("地域との紐付けを外す（範囲はそのまま）"))
+        self.unlink_button.setToolTip(self.tr("地域との紐付けを解除（範囲はそのまま）"))
         self.unlink_button.clicked.connect(lambda _on=False: self.set_link("", False))
         for w in (self.area_button, self.link_label, self.follow_check, self.previous_button, self.unlink_button):
             link.addWidget(w)
@@ -531,8 +530,7 @@ class RequestForm(QDialog):
         # 撮像機会 (改修案 7): how often the satellites can take it as written, counted in the background; red when never.
         self.chances_label = plain_label(QLabel())
         self.chances_label.setWordWrap(True)
-        self.chances_label.setToolTip(self.tr("現在の範囲・期間・条件で通る衛星のパス（今後 {d} 日まで、雲は見ない）。"
-                                              "定点は繰り返しの日だけ数える").format(d=FORM_DAYS))
+        self.chances_label.setToolTip(self.tr("現在の範囲・期間・条件で通る衛星のパス（今後 {d} 日まで、雲は考慮しない）。定点は繰り返しの日のみ集計").format(d=FORM_DAYS))
         self.chances_label.setVisible(False)
         al.addWidget(self.chances_label)
         layout.addWidget(area)
@@ -560,9 +558,9 @@ class RequestForm(QDialog):
         box.rejected.connect(self.reject)
         # まとめ役 on a request waiting (申請中・差し戻し): 承認 (with what they changed), 差し戻し… and 却下… with a reason.
         self.decision_buttons = {}
-        for decision, text, tip in ((APPROVE, "承認", "直した内容で承認し、有効にする（撮像計画ファイルに出る）"),
-                                    (SEND_BACK, "差し戻し…", "理由をつけて申請者に戻す（申請者が直して出し直す）"),
-                                    (REJECT, "却下…", "理由をつけて却下する（終わり。行は残る）")):
+        for decision, text, tip in ((APPROVE, "承認", "修正した内容で承認し、有効に変更（撮像計画ファイルの出力対象）"),
+                                    (SEND_BACK, "差し戻し…", "理由を付けて申請者に戻す（申請者が修正して再申請）"),
+                                    (REJECT, "却下…", "理由を付けて却下（以降の編集・再申請は不可。行は残る）")):
             b = box.addButton(self.tr(text), QDialogButtonBox.ButtonRole.ActionRole)
             b.setToolTip(self.tr(tip))
             b.clicked.connect(lambda _on=False, d=decision: self.decide(d))
@@ -651,14 +649,14 @@ class RequestForm(QDialog):
         needs, coord = self.needs_approval(), self.coordinating()
         asking = needs and not coord and (new or r.status in (REQUEST_PENDING, REQUEST_RETURNED, "停止", "完了"))
         self.save_button.setText(self.tr("申請") if asking else self.tr("保存"))
-        self.save_button.setToolTip(self.tr("まとめ役の承認を申請（承認されるまで撮像計画ファイルに出ない）") if asking else "")
+        self.save_button.setToolTip(self.tr("まとめ役の承認を申請（承認されるまで撮像計画ファイルに出力されない）") if asking else "")
         waiting = not new and coord and r.status in (REQUEST_PENDING, REQUEST_RETURNED)
         for decision, b in self.decision_buttons.items():
             b.setVisible(waiting)
             needs_log = decision in NEEDS_REASON and not self.approval.get("log")
             b.setEnabled(not needs_log)
             if needs_log:
-                b.setToolTip(self.tr("承認の記録の表がないので理由は保存不可（管理者に連絡: requestStores[].approvals）"))
+                b.setToolTip(self.tr("承認の記録の表がないため理由は保存不可（管理者に連絡: requestStores[].approvals）"))
         rejected = not new and needs and not coord and r.status == REQUEST_REJECTED
         self.save_button.setEnabled(not rejected)
         lines = []
@@ -669,16 +667,16 @@ class RequestForm(QDialog):
         if needs:
             above = approvers(self._approval_groups(), self.group_value())
             if coord:
-                lines.append(self.tr("あなたはこのチームのまとめ役（保存するとそのまま有効）") if new
-                             else self.tr("あなたはこのチームのまとめ役"))
+                lines.append(self.tr("自分はこのチームのまとめ役（保存するとそのまま有効）") if new
+                             else self.tr("自分はこのチームのまとめ役"))
             elif new:
                 lines.append(self.tr("申請すると「申請中」になり、まとめ役（{g}）が承認すると有効").format(g="・".join(above)))
             elif rejected:
-                lines.append(self.tr("却下された依頼は編集不可（新しく依頼する）"))
+                lines.append(self.tr("却下された依頼は編集不可（新しい依頼を作成）"))
             if not coord and not new:
                 adjusted = approval_adjusted(r, self.records)
                 if adjusted:
-                    lines.append(self.tr("まとめ役が直した項目: {c}").format(c=changes_text(adjusted)))
+                    lines.append(self.tr("まとめ役が修正した項目: {c}").format(c=changes_text(adjusted)))
         self.approval_label.setText("\n".join(lines))
         self.approval_label.setVisible(bool(lines))
         color = {REQUEST_PENDING: "#b45309", REQUEST_RETURNED: "#b91c1c", REQUEST_REJECTED: "#7f1d1d"}.get(r.status, "#374151")
@@ -694,7 +692,7 @@ class RequestForm(QDialog):
         from qgis.PyQt.QtWidgets import QInputDialog
 
         text, ok = QInputDialog.getMultiLineText(self, self.tr("{d}の理由").format(d=decision.rstrip("…")),
-                                                 self.tr("理由（申請者のフォームと通知に出る）"))
+                                                 self.tr("理由（申請者のフォームと通知に表示）"))
         return text.strip() if ok and text.strip() else None
 
     def decide(self, decision: str) -> None:
@@ -920,7 +918,7 @@ class RequestForm(QDialog):
         for key, edit in (("management_no", self.management_no), ("identification_no", self.identification_no)):
             if fields.get(key):
                 edit.setPlaceholderText(self.tr("属性「{field}」から").format(field=fields[key]))
-                edit.setToolTip(plain_tip(self.tr("属性「{field}」の値で登録。ここに入れた値は属性が空の地物に").format(field=fields[key])))
+                edit.setToolTip(plain_tip(self.tr("属性「{field}」の値で登録。ここに入力した値は属性が空の地物に使用").format(field=fields[key])))
         self.canvas.refresh()
 
     def _area_changed(self) -> None:
@@ -965,7 +963,7 @@ class RequestForm(QDialog):
         """The area drawn or chosen by hand: no longer the area's shape (the link kept, for reference)."""
         if self.area_id and self.follow_check.isChecked():
             self.follow_check.setChecked(False)
-            self.message.setText(self.tr("範囲を手で変えたので「地域の形に合わせる」を外した（地域とのつながりは残る）"))
+            self.message.setText(self.tr("範囲を手動で変更したため「地域の形に合わせる」をオフに変更（地域との紐付けは残る）"))
 
     def _follow_clicked(self, on: bool) -> None:
         """「地域の形に合わせる」 ticked again: the request's area the area's shape as it is now."""
@@ -989,7 +987,7 @@ class RequestForm(QDialog):
         self.rings = [[list(p[:2]) for p in ring] for ring in area.rings]
         self.shape_kind = "範囲"
         self._area_changed()
-        self.message.setText(self.tr("範囲を地域「{name}」の今の形にした（保存はまだ）").format(name=area.name) if moved else "")
+        self.message.setText(self.tr("範囲を地域「{name}」の現在の形に変更（未保存）").format(name=area.name) if moved else "")
 
     def choose_area(self):
         """「地域から…」: an area chosen, then its shape (read when not yet) and name in the form."""
@@ -1039,7 +1037,7 @@ class RequestForm(QDialog):
         r = conditions_of(self.value(), before)
         self.rings = [list(x) for x in r.rings]
         self._fill(r)
-        self.message.setText(self.tr("前回の依頼「{name}」の条件を入力（保存はまだ）").format(name=before.name))
+        self.message.setText(self.tr("前回の依頼「{name}」の条件を入力（未保存）").format(name=before.name))
 
     # --- 依頼文から下書き ----------------------------------------------------------------------------
 
@@ -1145,7 +1143,7 @@ class RequestForm(QDialog):
             self._show_chances(*form_text(r, None, self._sats, None))
             return
         sats = list(self._sats)
-        self._show_chances(self.tr("撮像機会を数え中…"))
+        self._show_chances(self.tr("撮像機会を集計中…"))
 
         def work(task):
             return find_passes([r], span[0], span[1], sats, now, task.isCanceled)
@@ -1267,7 +1265,7 @@ class RequestForm(QDialog):
     def confirm_back(self) -> bool:
         """Asked before an approved request whose conditions were changed goes back to 申請中."""
         return ask_no(self, self.tr("撮像依頼"), self.tr(
-            "条件を変えたので、この依頼は「申請中」に戻り、まとめ役が承認するまで撮像計画ファイルに出ない（名前・番号・依頼者・メモだけなら戻らない）"),
+            "条件を変更したため、この依頼は「申請中」に戻り、まとめ役が承認するまで撮像計画ファイルに出力されない（名前・番号・依頼者・メモのみの変更なら戻らない）"),
             yes=self.tr("申請"))
 
     def _closed(self, _result=None) -> None:

@@ -17,7 +17,7 @@ one, which waits in the form until it has a name. 管理番号 left empty is giv
 on saving (NA-000123); 「管理番号のない n 件に付番…」 numbers the rows from
 before. 「地図に表示」 keeps the areas of interest as the layer 「共有の関心地域」.
 種類 is picked from the settings' `namedAreas.kinds` (tsudo 2026-12-05), its
-English shown beside it and written on saving; 「種類の英語名をそろえる（n 件）…」
+English shown beside it and written on saving; 「種類の英語名を統一（n 件）…」
 writes it on the rows whose English differs (the list's English changed later).
 「取り込み…」 (ui/area_import_dialog.py) adds and updates areas from a file or a
 layer; 「一括編集（n 件）…」 (ui/area_bulk_dialog.py) sets items on the chosen
@@ -82,9 +82,9 @@ SHOW_INTEREST, SHOW_PLACE, SHOW_ALL = "interest", "place", "all"
 SHOWS = ((SHOW_INTEREST, "関心地域"), (SHOW_PLACE, "地名"), (SHOW_ALL, "すべて"))
 COLUMNS = ("名前", "管理番号", "用途", "カテゴリー", "国", "種類", "担当チーム", "重要度", "依頼", "更新日時")
 _REQUESTS = COLUMNS.index("依頼")
-USE_TIPS = {USE_PLACE: "地名だけ（通報・観測記録の場所の名前。関心地域の一覧やカードには出ない）",
-            USE_INTEREST: "関心地域だけ（新着画像のカードと地図に出る。通報・観測記録の場所の名前には使わない）",
-            USE_BOTH: "地名にも関心地域にも使う"}
+USE_TIPS = {USE_PLACE: "地名のみ（通報・観測記録の場所の名前。関心地域の一覧やカードには表示されない）",
+            USE_INTEREST: "関心地域のみ（新着画像のカードと地図に表示。通報・観測記録の場所の名前には使用しない）",
+            USE_BOTH: "地名にも関心地域にも使用"}
 #: The vertex tool's copy of the shape (taken back into the form).
 EDIT_LAYER = "mikage/orgAreaEditing"
 #: A category's row in the list (カテゴリー別): its category's id (casefolded; "" for （カテゴリーなし）).
@@ -197,29 +197,29 @@ class OrgAreasPanel(QWidget):
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot, checkable in [
-            ("new", self.tr("新しい地域"), self.tr("地図に範囲を描いて新しい共有の関心地域。クリックで頂点、ダブルクリックか右クリックで確定（ドラッグなら四角）、Esc でやり直し"),
+            ("new", self.tr("新しい地域"), self.tr("地図に範囲を描いて新しい共有の関心地域を作成。クリックで頂点、ダブルクリックか右クリックで確定（ドラッグなら四角）、Esc でやり直し"),
              self._new_mode, True),
-            ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ面の地物の形から新しく作成"), self.from_selection, False),
+            ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選択した面の地物の形から新しく作成"), self.from_selection, False),
             ("import", self.tr("取り込み…"), self.tr("ファイル（Shapefile・GeoJSON・KML・GeoPackage など）やプロジェクトのレイヤーの地物から、"
                                                   "地域をまとめて追加・更新（管理番号が同じ地域を更新）"), self.open_import, False),
-            ("bulk", self.tr("一括編集…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数。カテゴリーの行はその下の地域すべて）の"
+            ("bulk", self.tr("一括編集…"), self.tr("選択した地域（Ctrl・Shift + クリックで複数。カテゴリーの行はその下の地域すべて）の"
                                                  "カテゴリー・種類・国などをまとめて変更"), self.open_bulk, False),
-            ("request", self.tr("撮像依頼…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名前・範囲・チーム・"
-                                                     "優先度は地域のもの。地域の形が直されたら依頼の範囲も合わせる"), self.make_requests, False),
-            ("lists", self.tr("管理番号リストに追加…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）を管理番号リストに追加"
+            ("request", self.tr("撮像依頼…"), self.tr("選択した地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名前・範囲・チーム・"
+                                                     "優先度は地域のもの。地域の形が変更されると依頼の範囲も合わせて変更"), self.make_requests, False),
+            ("lists", self.tr("管理番号リストに追加…"), self.tr("選択した地域（Ctrl・Shift + クリックで複数）を管理番号リストに追加"
                                                          "（画像カタログの範囲「管理番号リスト」で検索）"), self.add_chosen_to_list, False),
-            ("zoom", self.tr("範囲へ移動"), self.tr("選んだ地域へ地図を移動（ダブルクリックでも）"), self.zoom, False),
+            ("zoom", self.tr("範囲へ移動"), self.tr("選択した地域へ地図を移動（ダブルクリックでも）"), self.zoom, False),
             ("map", self.tr("地図に表示"), self.tr("関心地域を「共有の関心地域」のレイヤーとして地図に表示（次に QGIS を開いたときも）"),
              self._map_toggled, True),
             ("categories", self.tr("カテゴリー…"), self.tr("地域のカテゴリー（建物の用途も同じ）の一覧と追加・変更（全員が編集可能。メニュー「基礎情報」からも）"), self.open_categories, False),
             ("number", self.tr("付番…"), self.tr("管理番号のない行に番号を付ける（NA-000123 の形で、最大の番号の次から）"),
              self.number_blanks, False),
-            ("kindEn", self.tr("種類の英語名をそろえる…"),
-             self.tr("種類（英語）が設定ファイルの英語名と違う行を、設定の英語名にする（英語名のない種類・設定にない種類は空）"),
+            ("kindEn", self.tr("種類の英語名を統一…"),
+             self.tr("種類（英語）が設定ファイルの英語名と異なる行を、設定の英語名に変更（英語名のない種類・設定にない種類は空欄）"),
              self.align_kind_en, False),
-            ("rules", self.tr("観測記録の属性ルールを動かす…"),
-             self.tr("選んだ地域の中の観測記録を値を変えずに更新し、サーバーの属性ルール（記録の地名など）を計算し直す。"
-                     "ArcGIS Pro などで形を直したとき用（MIKAGE で保存したときは自動）"), self.rerun_rules_chosen, False),
+            ("rules", self.tr("観測記録の属性ルールを実行…"),
+             self.tr("選択した地域の中の観測記録を値を変えずに更新し、サーバーの属性ルール（記録の地名など）を再計算。ArcGIS Pro などで形を変更したとき用"
+                     "（MIKAGE で保存したときは自動）"), self.rerun_rules_chosen, False),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -310,11 +310,11 @@ class OrgAreasPanel(QWidget):
             self.rows[role] = (text, widget)
             return widget
 
-        self.name = row("name", "名前", QLineEdit(), self.tr("カード・地図・依頼に出る名前"))
-        self.kana = row("kana", "よみがな", QLineEdit(), self.tr("ひらがな（並べ替えと検索に使う）"))
-        self.alias = row("alias", "別名", QLineEdit(), self.tr("カンマ区切りでいくつでも（略称・旧名・英語の通称など。検索に使う）"))
-        self.area_id = row("id", "管理番号", QLineEdit(), self.tr("組織の管理番号（依頼・記録との紐付けに使う。全体で重ならない）。空なら保存時に自動で付番"))
-        self.area_id.setPlaceholderText(self.tr("空なら保存時に自動で付番（NA-000123）"))
+        self.name = row("name", "名前", QLineEdit(), self.tr("カード・地図・依頼に表示する名前"))
+        self.kana = row("kana", "よみがな", QLineEdit(), self.tr("ひらがな（並べ替えと検索に使用）"))
+        self.alias = row("alias", "別名", QLineEdit(), self.tr("カンマ区切りで複数可（略称・旧名・英語の通称など。検索に使用）"))
+        self.area_id = row("id", "管理番号", QLineEdit(), self.tr("組織の管理番号（依頼・記録との紐付けに使用。全体で重複不可）。空欄なら保存時に自動で付番"))
+        self.area_id.setPlaceholderText(self.tr("空欄なら保存時に自動で付番（NA-000123）"))
         self.use = row("use", "用途", QComboBox())
         for u in AREA_USES:
             self.use.addItem(u, u)
@@ -326,11 +326,10 @@ class OrgAreasPanel(QWidget):
         self.kind = QComboBox()
         self.kind_en = plain_label(QLabel())
         theme.tint(self.kind_en, "color: #6b7280")
-        self.kind_en.setToolTip(self.tr("種類（英語）。設定ファイルの英語名が保存で入る（なければ空）"))
+        self.kind_en.setToolTip(self.tr("種類（英語）。設定ファイルの英語名を保存時に自動で入力（なければ空欄）"))
         kind_layout.addWidget(self.kind, 1)
         kind_layout.addWidget(self.kind_en)
-        row("kind", "種類", kind_row, self.tr("階層の管理（都道府県・市町村・港・施設など）。設定ファイルの namedAreas.kinds から選ぶ。"
-                                             "通報の placeKinds にも使う"))
+        row("kind", "種類", kind_row, self.tr("階層の管理（都道府県・市町村・港・施設など）。設定ファイルの namedAreas.kinds から選択。通報の placeKinds にも使用"))
         self.category = row("category", "カテゴリー", QComboBox(), self.tr("地域のカテゴリー（「カテゴリー…」で追加・変更）"))
         country_row = QWidget()
         country_layout = QHBoxLayout(country_row)
@@ -343,18 +342,18 @@ class OrgAreasPanel(QWidget):
         country_layout.addWidget(self.country, 1)
         country_layout.addWidget(self.country_button)
         row("country", "国", country_row, self.tr("国コード（国のレイヤーの COUNTRY_CODE）。1 地域に 1 つ"))
-        self.parent_area = row("parent", "上位の地域", QComboBox(), self.tr("この地域を含む地域（その管理番号を入れる）。一覧の「上位の地域別」の木になる"))
+        self.parent_area = row("parent", "上位の地域", QComboBox(), self.tr("この地域を含む地域（その管理番号を入力）。一覧の「上位の地域別」のツリーに反映"))
         self.parent_area.setEditable(True)
-        self.owner_group = row("ownerGroup", "担当チーム", QComboBox(), self.tr("この地域を受け持つチーム（地域から撮像依頼を出すときの既定）"))
+        self.owner_group = row("ownerGroup", "担当チーム", QComboBox(), self.tr("この地域を担当するチーム（地域から撮像依頼を作成するときの既定）"))
         self.owner_group.setEditable(True)
-        self.priority = row("priority", "重要度", QSpinBox(), self.tr("1（最も高い）〜1000。空なら依頼の既定と同じ 500"))
+        self.priority = row("priority", "重要度", QSpinBox(), self.tr("1（最も高い）〜1000。空欄なら依頼の既定と同じ 500"))
         self.priority.setRange(0, PRIORITY_MAX)
         self.priority.setSpecialValueText(self.tr("既定（{n}）").format(n=PRIORITY_DEFAULT))
         self.color = row("color", "色", QgsColorButton(), self.tr("地図とカードの色。なしならカテゴリーの色"))
         self.color.setAllowOpacity(False)
         self.color.setShowNoColor(True)
         self.color.setNoColorString(self.tr("カテゴリーの色"))
-        self.active = row("active", "有効", QCheckBox(self.tr("使用中")), self.tr("外すと関心地域・地名のどちらにも使わない（行は残る）"))
+        self.active = row("active", "有効", QCheckBox(self.tr("使用中")), self.tr("オフにすると関心地域・地名のどちらにも使用しない（行は残る）"))
         self.name_en = row("nameEn", "英語名", QLineEdit())
         self.memo = row("note", "メモ", QPlainTextEdit())
         self.memo.setMaximumHeight(60)
@@ -364,7 +363,7 @@ class OrgAreasPanel(QWidget):
         self.shape = plain_label(QLabel())
         self.redraw_button = QPushButton(self.tr("形を描き直す"))
         self.redraw_button.setCheckable(True)
-        self.redraw_button.setToolTip(self.tr("地図に多角形を描き直す（保存で決まる）"))
+        self.redraw_button.setToolTip(self.tr("地図に多角形を描き直す（保存で確定）"))
         self.redraw_button.toggled.connect(lambda on: self._use_tool("redraw" if on else None))
         self.add_part_button = QPushButton(self.tr("部分を足す"))
         self.add_part_button.setCheckable(True)
@@ -375,11 +374,11 @@ class OrgAreasPanel(QWidget):
         self.remove_part_button.setToolTip(self.tr("地図で消す部分をクリック（部分が 2 つ以上のとき。保存で決まる）"))
         self.remove_part_button.toggled.connect(lambda on: self._use_tool("remove" if on else None))
         self.reselect_button = QPushButton(self.tr("選択した地物から"))
-        self.reselect_button.setToolTip(self.tr("作業中のレイヤーで選んだ面の地物の形にする（いくつか選べば全部を部分に。保存で決まる）"))
+        self.reselect_button.setToolTip(self.tr("作業中のレイヤーで選択した面の地物の形に変更（複数選択するとすべてを部分に設定。保存で確定）"))
         self.reselect_button.clicked.connect(lambda _on=False: self.shape_from_selection())
         self.vertex_button = QPushButton(self.tr("頂点を編集"))
         self.vertex_button.setCheckable(True)
-        self.vertex_button.setToolTip(self.tr("QGIS の頂点ツールで頂点を移動・追加・削除。終わったらもう一度押す（保存でも確定）"))
+        self.vertex_button.setToolTip(self.tr("QGIS の頂点ツールで頂点を移動・追加・削除。終了したら再度押す（保存でも確定）"))
         self.vertex_button.toggled.connect(self._vertex_mode)
         shape_layout.addWidget(self.shape)
         shape_buttons = FlowLayout()
@@ -673,7 +672,7 @@ class OrgAreasPanel(QWidget):
         if lst is not None:
             missing = lst.missing(s.areas.fields, ORG_ROLES)
             if missing:
-                parts.append(self.tr("地名のレイヤーに {f} がないので、その入力欄は出さない（管理者に連絡: 地名のレイヤーに項目を追加）").format(
+                parts.append(self.tr("地名のレイヤーに {f} がないため、その入力欄は非表示（管理者に連絡: 地名のレイヤーに項目を追加）").format(
                     f="・".join(missing)))
             if not lst.editable:
                 parts.append(self.tr("地名のレイヤーがマップサービスなので変更不可（管理者に連絡: namedAreas に …/FeatureServer/<n>）"))
@@ -948,8 +947,8 @@ class OrgAreasPanel(QWidget):
         # 管理番号: not changed while requests are linked to the area (they find it by it).
         linked = self._linked(self.draft)
         self.area_id.setEnabled(not linked)
-        self.area_id.setToolTip(self.tr("撮像依頼 {n} 件がつながっているので変更不可").format(n=linked) if linked
-                                else self.tr("組織の管理番号（依頼・記録との紐付けに使う。全体で重ならない）。空なら保存時に自動で付番"))
+        self.area_id.setToolTip(self.tr("撮像依頼 {n} 件が紐付いているため変更不可").format(n=linked) if linked
+                                else self.tr("組織の管理番号（依頼・記録との紐付けに使用。全体で重複不可）。空欄なら保存時に自動で付番"))
         self.buttons["map"].setEnabled(s is not None)
         self.buttons["map"].blockSignals(True)
         self.buttons["map"].setChecked(layer_of() is not None)
@@ -962,7 +961,7 @@ class OrgAreasPanel(QWidget):
         differ = (len(kind_en_differs(self.book.areas or [], s))
                   if ready and all(r in s.areas.fields and s.areas.fields[r] in self.book.list.fields for r in ("kind", "kindEn")) else 0)
         self.buttons["kindEn"].setVisible(editing and differ > 0)
-        self.buttons["kindEn"].setText(self.tr("種類の英語名をそろえる（{n} 件）…").format(n=differ))
+        self.buttons["kindEn"].setText(self.tr("種類の英語名を統一（{n} 件）…").format(n=differ))
         self.buttons["kindEn"].setEnabled(idle)
         self.reload_button.setEnabled(s is not None and not self.book.loading)
         self.form.setVisible(self.draft is not None)
@@ -999,7 +998,7 @@ class OrgAreasPanel(QWidget):
         if self._editing_vertices():
             # The form stays on the area being edited (its copy is not dropped by a click in the list).
             if self.draft is not None and any(a.key != self.draft.key for a in chosen):
-                self.say(self.tr("「{name}」の頂点を編集中。ほかの地域は「頂点を編集」をもう一度押して（または保存して）から選ぶ")
+                self.say(self.tr("「{name}」の頂点を編集中。他の地域は「頂点を編集」を再度押して（または保存して）から選択")
                          .format(name=self.draft.name or self.tr("新しい地域")))
         elif len(chosen) == 1:
             self._fill(replace(chosen[0]))
@@ -1075,7 +1074,7 @@ class OrgAreasPanel(QWidget):
         chosen = [a for a in self.chosen() if a.active]
         if port is None or not chosen:
             if self.chosen() and not chosen:
-                self.say(self.tr("停止中の地域からは依頼を作らない"))
+                self.say(self.tr("停止中の地域からの依頼は作成不可"))
             return None
         unnumbered = [a.name for a in chosen if not a.id]
         if unnumbered:
@@ -1198,18 +1197,18 @@ class OrgAreasPanel(QWidget):
             links = self.links()
             linked = sum(links_of(links, a.id).active for a in stopping if a.id) if links is not None else 0
             if stopping:
-                warnings.append(self.tr("停止する {n} 件は関心地域・地名のどちらにも使わなくなる").format(n=len(stopping)) + (
-                    self.tr("（つながる有効な撮像依頼 {r} 件はそのまま。止めるかは担当が決める）").format(r=linked) if linked else ""))
+                warnings.append(self.tr("停止する {n} 件は関心地域・地名のどちらにも使用されなくなる").format(n=len(stopping)) + (
+                    self.tr("（紐付いた有効な撮像依頼 {r} 件はそのまま。停止するかは担当が判断）").format(r=linked) if linked else ""))
         use = change.values.get("use")
         if use == USE_INTEREST:
             n = sum(1 for a in targets if a.use != USE_INTEREST and a.is_place)
             if n:
-                warnings.append(self.tr("{n} 件が地名でなくなる（通報・観測記録の場所の名前に使わない）").format(n=n))
+                warnings.append(self.tr("{n} 件が地名でなくなる（通報・観測記録の場所の名前に使用しない）").format(n=n))
         elif use == USE_PLACE:
             n = sum(1 for a in targets if a.use != USE_PLACE and a.is_interest)
             if n:
-                warnings.append(self.tr("{n} 件が関心地域でなくなる（新着画像のカードと地図に出ない）").format(n=n))
-        text = (self.tr("選んだ {n} 件の地域を変更する。").format(n=len(targets)) + "\n" + "\n".join("・" + t for t in lines)
+                warnings.append(self.tr("{n} 件が関心地域でなくなる（新着画像のカードと地図に表示されない）").format(n=n))
+        text = (self.tr("選択した {n} 件の地域を変更する。").format(n=len(targets)) + "\n" + "\n".join("・" + t for t in lines)
                 + ("\n\n" + "\n".join("⚠ " + w for w in warnings) if warnings else "")
                 + "\n\n" + self.tr("直後なら「元に戻す」で取り消し可能"))
         if ask and not ask_no(self, self.tr("共有の関心地域の一括編集"), text, yes=self.tr("変更")):
@@ -1241,7 +1240,7 @@ class OrgAreasPanel(QWidget):
             return False
         self.bulk_result = None
         self._bulk_running = True
-        self.say(self.tr("元に戻しています…"))
+        self.say(self.tr("元に戻し中…"))
         self._update_buttons()
 
         def done(undone) -> None:
@@ -1350,7 +1349,7 @@ class OrgAreasPanel(QWidget):
 
     def _followed(self, text: str, result) -> None:
         """The area's requests made to follow its new shape (地域の形に合わせる): said after the save."""
-        more = result.text() if result is not None else self.tr("依頼を地域の形に合わせられなかった（撮像依頼ドックに理由）")
+        more = result.text() if result is not None else self.tr("依頼の範囲を地域の形に合わせる処理に失敗（理由は撮像依頼ドックに表示）")
         self._said_more(text, "follow", more)
 
     def _said_more(self, text: str, key: str, more: str) -> None:
@@ -1382,7 +1381,7 @@ class OrgAreasPanel(QWidget):
 
         def failed(message: str) -> None:
             self._rules_running -= 1
-            self._said_more(text, "rules", self.tr("観測記録の属性ルールを動かせなかった: {m}").format(m=message))
+            self._said_more(text, "rules", self.tr("観測記録の属性ルールの実行に失敗: {m}").format(m=message))
             self._update_buttons()
 
         def found(stores: list, result) -> None:
@@ -1394,14 +1393,14 @@ class OrgAreasPanel(QWidget):
                 return
             many = n > area_rules.ASK_OVER
             if (by_hand or many) and not ask_no(self, self.tr("観測記録の属性ルール"), self.tr(
-                    "地域の中の観測記録 {n} 件を値を変えずに更新し、サーバーの属性ルールを計算し直す").format(n=f"{n:,}") + (
-                    self.tr("。件数が多いので時間がかかる（裏で進み、ほかの作業も可能）") if many else ""), yes=self.tr("動かす")):
+                    "地域の中の観測記録 {n} 件を値を変えずに更新し、サーバーの属性ルールを再計算").format(n=f"{n:,}") + (
+                    self.tr("。件数が多いため時間がかかる（バックグラウンドで進み、他の作業も可能）") if many else ""), yes=self.tr("実行")):
                 self._rules_running -= 1
                 self._said_more(text, "rules", self.tr(
-                    "観測記録 {n} 件の属性ルールは未実行（その他 ▸ 観測記録の属性ルールを動かす… でいつでも）").format(n=f"{n:,}"))
+                    "観測記録 {n} 件の属性ルールは未実行（その他 ▸ 観測記録の属性ルールを実行… でいつでも可）").format(n=f"{n:,}"))
                 self._update_buttons()
                 return
-            self._said_more(text, "rules", self.tr("観測記録 {n} 件の属性ルールを動かしています…").format(n=f"{n:,}"))
+            self._said_more(text, "rules", self.tr("観測記録 {n} 件の属性ルールを実行中…").format(n=f"{n:,}"))
 
             def done(result) -> None:
                 self._rules_running -= 1
@@ -1412,7 +1411,7 @@ class OrgAreasPanel(QWidget):
 
         self._rules_running += 1
         if by_hand:
-            self._said_more(text, "rules", self.tr("観測記録を探しています…"))
+            self._said_more(text, "rules", self.tr("観測記録を検索中…"))
         if not self.book.find_rule_records(changes, found, failed):
             self._rules_running -= 1
             return False
@@ -1420,11 +1419,11 @@ class OrgAreasPanel(QWidget):
         return True
 
     def rerun_rules_chosen(self) -> bool:
-        """「観測記録の属性ルールを動かす…」: the chosen areas' records (their shapes now), for areas changed outside MIKAGE."""
+        """「観測記録の属性ルールを実行…」: the chosen areas' records (their shapes now), for areas changed outside MIKAGE."""
         areas = [a for a in self.bulk_targets() if a.oid is not None]
         if not areas or self._rules_running:
             return False
-        text = self.tr("選んだ {n} 件の地域").format(n=len(areas)) if len(areas) > 1 else self.tr("「{name}」").format(name=areas[0].name)
+        text = self.tr("選択した {n} 件の地域").format(n=len(areas)) if len(areas) > 1 else self.tr("「{name}」").format(name=areas[0].name)
         self.saved_text = text
         self.say(text)
         return self._rerun_rules([area_rules.AreaChange(a.name, a.oid, a.rings) for a in areas], text, by_hand=True)
@@ -1447,14 +1446,14 @@ class OrgAreasPanel(QWidget):
         self._unchoose()
         self._fill(OrgArea(name=name, use=USE_INTEREST, rings=rings, color=color, note=note), shape_changed=True)
         self._mark_on_map()
-        self.say(self.tr("カテゴリーなどを入れて保存（管理番号は空なら自動で付番）"))
+        self.say(self.tr("カテゴリーなどを入力して保存（管理番号は空欄なら自動で付番）"))
 
     def number_blanks(self, ask: bool = True) -> None:
         n = blank_count(self.book.areas or [])
         if not n or self._saving:
             return
         if ask and not ask_no(self, self.tr("管理番号の付番"), self.tr(
-                "管理番号のない {n} 件に、最大の番号の次から番号を付ける（地名だけの行も。付けた番号は通報・記録の place.id に出る）").format(n=n),
+                "管理番号のない {n} 件に、最大の番号の次から番号を付ける（地名のみの行も。付けた番号は通報・記録の place.id に出力）").format(n=n),
                 yes=self.tr("付番")):
             return
         self._saving = True
@@ -1479,16 +1478,15 @@ class OrgAreasPanel(QWidget):
         if not n or self._saving:
             return
         if ask and not ask_no(self, self.tr("種類の英語名をそろえる"), self.tr(
-                "種類（英語）が設定ファイルの英語名と違う {n} 件を、設定の英語名にする（英語名のない種類・設定にない種類は空。"
-                "通報の placeKind.en に出る）").format(n=n), yes=self.tr("そろえる")):
+                "種類（英語）が設定ファイルの英語名と異なる {n} 件を、設定の英語名に変更（英語名のない種類・設定にない種類は空欄。通報の placeKind.en に出力）").format(n=n), yes=self.tr("そろえる")):
             return
         self._saving = True
-        self.say(self.tr("種類の英語名をそろえています…"))
+        self.say(self.tr("種類の英語名を統一中…"))
         self._update_buttons()
 
         def done(count: int, problems: list) -> None:
             self._saving = False
-            self.say(self.tr("{n} 件の種類の英語名をそろえた").format(n=count) + ("。" + " / ".join(problems[:3]) if problems else ""))
+            self.say(self.tr("{n} 件の種類の英語名を統一").format(n=count) + ("。" + " / ".join(problems[:3]) if problems else ""))
             self._update_buttons()
 
         def failed(message: str) -> None:
@@ -1598,7 +1596,7 @@ class OrgAreasPanel(QWidget):
         """The shape of the polygons selected in the current layer (several: one area of their parts, the overlapping ones merged)."""
         layer = self.iface.activeLayer()
         if not isinstance(layer, QgsVectorLayer) or not layer.selectedFeatureCount():
-            self.say(self.tr("作業中のレイヤーで面の地物を選んでから"))
+            self.say(self.tr("作業中のレイヤーで面の地物を選択してから操作"))
             return None
         transform = to_wgs84(layer.crs())
         shapes, names = [], []
@@ -1638,7 +1636,7 @@ class OrgAreasPanel(QWidget):
         self.shape_changed = True
         self._show_shape()
         self._update_buttons()
-        self.say(self.tr("形を選んだ地物にした（保存で決まる）") + self._picked_text(rings))
+        self.say(self.tr("形を選択した地物に変更（保存で確定）") + self._picked_text(rings))
 
     def _part_clicked(self, point, _button=None) -> None:
         """「部分を消す」: the part clicked taken away (not the last one); the button stays on for another."""
@@ -1736,8 +1734,7 @@ class OrgAreasPanel(QWidget):
             self._vertex_tool, self._tool_before = self.canvas.mapTool(), before
         self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         # QGIS's vertex tool moves click, click (a drag draws a box that picks vertices).
-        self.say(self.tr("頂点はクリックで掴んで移動先でクリック・辺をダブルクリックで追加・選んで Delete で削除・Ctrl+Z で戻す。"
-                         "終わったら「頂点を編集」をもう一度押すか「保存」"))
+        self.say(self.tr("頂点はクリックで掴んで移動先でクリック・辺をダブルクリックで追加・選択して Delete で削除・Ctrl+Z で戻す。終了したら「頂点を編集」を再度押すか「保存」"))
 
     def _end_vertex_edit(self, keep: bool, gone: bool = False) -> bool:
         """The copy's shape into the form (keep) and the copy's layer removed (unless it is going already: gone).
@@ -1865,8 +1862,8 @@ class OrgAreasPanel(QWidget):
             if going:
                 # Removed by hand (or with the project): what was done so far kept in the form, not dropped.
                 moved = self._end_vertex_edit(keep=True, gone=True)
-                self.say(self.tr("編集中のレイヤーが消えたので、そこまでの形をフォームに入れた（「保存」で決まる。「取消」で元の形）")
-                         if moved else self.tr("編集中のレイヤーが消えたので頂点の編集を終了（形の変更なし）"))
+                self.say(self.tr("編集中のレイヤーが削除されたため、その時点の形をフォームに反映（「保存」で確定。「取消」で元の形）")
+                         if moved else self.tr("編集中のレイヤーが削除されたため頂点の編集を終了（形の変更なし）"))
         layer = layer_of()
         if self._removing or layer is None or layer.id() not in set(ids):
             return

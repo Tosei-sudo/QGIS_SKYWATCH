@@ -25,7 +25,7 @@ class DraftsPart(Part):
         tr = self.tr
         self.drafts_button = QPushButton()
         theme.tint(self.drafts_button, "QPushButton { color: #b45309; font-weight: bold; }")
-        self.drafts_button.setToolTip(tr("まだ送っていない記録を一覧で表示（送信・修正・破棄）"))
+        self.drafts_button.setToolTip(tr("未送信の記録を一覧で表示（送信・修正・破棄）"))
         self.drafts_button.clicked.connect(lambda _on=False: self.open_drafts())
         self.drafts_button.hide()
         b.addWidget(self.drafts_button)

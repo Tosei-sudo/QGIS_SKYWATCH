@@ -62,11 +62,11 @@ if TYPE_CHECKING:
 
 HINT_STAMP = "ダブルクリック: 見本と同じ向きで記録 ／ 押してドラッグ: その向きに回して記録（白抜きの印をダブルクリックで継続）"
 HINT_ROW = {
-    0: "列の始め（最初の 1 つの中心）をクリック",
-    1: "列の終わり（最後の 1 つの中心）をクリック",
-    2: "最後の列の始め（最初の 1 つの中心）をクリック",
+    0: "列の先頭（最初の 1 つの中心）をクリック",
+    1: "列の末尾（最後の 1 つの中心）をクリック",
+    2: "最後の列の先頭（最初の 1 つの中心）をクリック",
 }
-HINT_READY = "数を合わせ（＋ / −）、空いている所はクリックで外して Enter で記録（もう一度クリックで戻す）"
+HINT_READY = "数を合わせ（＋ / −）、空いている箇所はクリックで除外して Enter で記録（再度クリックで戻す）"
 HOWS = [("sample", "見本のまま"), ("across", "列に直角"), ("along", "列に沿う")]
 
 
@@ -105,7 +105,7 @@ class ManyPanel(QGroupBox):
         self.sample_label.setWordWrap(True)
         f.addRow(tr("見本"), self.sample_label)
         self.pick_button = self._button(tr("開いている記録を見本に"), tr("フォームで開いている記録（白抜きの印なら元の記録）を見本に。"
-                                                                    "ふだんはフォームで最後に記録した記録が見本"), self.use_open_record)
+                                                                    "既定はフォームで最後に記録した記録"), self.use_open_record)
         f.addRow(self.pick_button)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
@@ -119,7 +119,7 @@ class ManyPanel(QGroupBox):
         self.shape_select = QComboBox()
         self.shape_select.addItem(tr("列"), "row")
         self.shape_select.addItem(tr("格子"), "grid")
-        self.shape_select.setToolTip(tr("列: 両端の 2 クリック ／ 格子: さらに最後の列の始めをクリック（平行四辺形も可）"))
+        self.shape_select.setToolTip(tr("列: 両端の 2 クリック ／ 格子: さらに最後の列の先頭をクリック（平行四辺形も可）"))
         self.shape_select.currentIndexChanged.connect(lambda _i: self._shape_changed())
         self.how_select = QComboBox()
         for how, label in HOWS:
@@ -152,7 +152,7 @@ class ManyPanel(QGroupBox):
         actions = QHBoxLayout()
         self.row_submit = self._button(tr("並べて記録（Enter）"), "", self.submit_row)
         actions.addWidget(self.row_submit)
-        actions.addWidget(self._button(tr("やり直し"), tr("並べる位置のクリックをやり直す"), self.restart_row))
+        actions.addWidget(self._button(tr("やり直し"), tr("並べる位置のクリックをやり直し"), self.restart_row))
         actions.addStretch(1)
         r.addRow(actions)
         f.addRow(self.row_box)
@@ -160,9 +160,9 @@ class ManyPanel(QGroupBox):
         # 似たものを探す
         find = QHBoxLayout()
         self.find_button = self._button(tr("似たものを探す"), tr(
-            "地図の表示範囲で見本に似たものを画像から探し、一覧に「AI 新規」として表示（記録・誤検出で確認）\n"
+            "地図の表示範囲で見本に似たものを画像から検索し、一覧に「AI 新規」として表示（記録・誤検出で確認）\n"
             "見本はこの画像の、長さと向きのある記録（2〜4 点で測ったもの）。同じ種別で大きさの近い記録もすべて見本に。\n"
-            "上位を確かめて（記録・誤検出）からもう一度押すと、それを学んで探し直す（誤検出がぐっと減る）"), self.find_similar)
+            "上位を確認（記録・誤検出）してから再度押すと、その結果を学習して再検索（誤検出が大きく減少）"), self.find_similar)
         self.angles_select = QComboBox()
         self.angles_select.addItem(tr("すべての向き"), "all")
         self.angles_select.addItem(tr("見本に近い向き"), "near")
@@ -172,7 +172,7 @@ class ManyPanel(QGroupBox):
         self.threshold_input.setSingleStep(0.05)
         self.threshold_input.setDecimals(2)
         self.threshold_input.setValue(0.6)
-        self.threshold_input.setToolTip(tr("似ている度合いのしきい値（0〜1、高いほど厳しい。0.6 で 9 割ほどが正解、0.8 以上はほぼ確実）"))
+        self.threshold_input.setToolTip(tr("類似度のしきい値（0〜1、高いほど厳しい。0.6 で 9 割ほどが正解、0.8 以上はほぼ確実）"))
         find.addWidget(self.find_button)
         find.addWidget(self.angles_select)
         find.addWidget(QLabel(tr("しきい値")))
@@ -187,7 +187,7 @@ class ManyPanel(QGroupBox):
         self.layout_.how = self.how_select.currentData() or "sample"
 
         actions = QHBoxLayout()
-        self.undo_button = self._button(tr("1 つ取り消し（Backspace）"), tr("最後に連続・並べるで記録したものを取り消す（並べたものはまとめて）"), self.undo)
+        self.undo_button = self._button(tr("1 つ取り消し（Backspace）"), tr("最後に連続・並べるで記録したものを取り消し（並べたものはまとめて）"), self.undo)
         actions.addWidget(self.undo_button)
         actions.addStretch(1)
         f.addRow(actions)
@@ -252,7 +252,7 @@ class ManyPanel(QGroupBox):
         book = self._book()
         problem = book.kind_problem(self._sample().kind) if book else ""
         if problem:
-            self.dock.say(tr("見本の分類が未選択。1 件をフォームで分類を選んで記録すると見本に"))
+            self.dock.say(tr("見本の分類が未選択。1 件をフォームで分類を選択して記録すると見本に"))
         return bool(problem)
 
     def use_record(self, record) -> None:
@@ -595,7 +595,7 @@ class ManyPanel(QGroupBox):
                 group = mine[-1][2]
                 self.waiting = [w for w in self.waiting if not (w[0] == image and w[2] == group)]
                 self.render()
-                self.dock.say(tr("見本で記録するところを取り消し"))
+                self.dock.say(tr("見本での記録を取り消し"))
                 self.dock.overlay_part.draw()
                 return True
         # Those deleted meanwhile (from the list, by someone else) are passed over: the last still there is taken back.
@@ -604,7 +604,7 @@ class ManyPanel(QGroupBox):
             last = next((m for m in reversed(self.made) if m[0] == image), None)
             if last is None:
                 self.render()
-                self.dock.say(tr("取り消せる記録なし（連続・並べるで記録したもので、まだあるものだけ）"))
+                self.dock.say(tr("取り消せる記録なし（対象は、連続・並べるで記録し、現在も残っている記録のみ）"))
                 return False
             self.made.remove(last)
             rows = [alive[i] for i in last[1] if i in alive]
@@ -719,7 +719,7 @@ class ManyPanel(QGroupBox):
             self.searching = False
             self.render()
             if found is None:
-                self.dock.say(tr("似たものを探すのを中止"))
+                self.dock.say(tr("似たものの検索を中止"))
                 return
             if not found:
                 self.dock.say(tr("見本に似たものなし（しきい値を下げる、向きを「すべて」に、地図を見本の周りへ）"))
@@ -732,7 +732,7 @@ class ManyPanel(QGroupBox):
             if old:
                 project.removeMapLayers(old)
             project.addMapLayer(out)
-            self.dock.say(tr("見本に似たもの {n} 件（{learnt}。一覧の「AI 新規」を記録・誤検出で確認。上位を確かめたらもう一度探すと学び直し）").format(
+            self.dock.say(tr("見本に似たもの {n} 件（{learnt}。一覧の「AI 新規」を記録・誤検出で確認。上位の確認後に再検索すると再学習）").format(
                 n=len(places), learnt=_learnt(len(pictures.alike), len(pictures.wrong))))
 
         def failed(message: str) -> None:

@@ -522,13 +522,13 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
         n = len(self.waiting_ids())
         sending = len(self.sending_ids())
         if down:
-            self.offline_note.setText(tr("オフラインで作業中（最後に取得した記録を表示）。保存した記録は「送信待ち」（青）に保管し、つながったときに送信")
+            self.offline_note.setText(tr("オフラインで作業中（最後に取得した記録を表示）。保存した記録は「送信待ち」（青）に保管し、接続の回復後に送信")
                                       + (tr("（送信待ち {n} 件）").format(n=n) if n else ""))
         elif n:
             self.offline_note.setText(tr("送信待ちの記録 {n} 件（青）。ステータスバーの「送信待ち」から送信").format(n=n)
                                       + (tr("。送信中 {m} 件").format(m=sending) if sending else ""))
         elif sending:
-            self.offline_note.setText(tr("送信中の記録 {n} 件（水色、サーバーの返事待ち）。そのまま記録を継続可能").format(n=sending))
+            self.offline_note.setText(tr("送信中の記録 {n} 件（水色、サーバーの応答待ち）。そのまま記録を継続可能").format(n=sending))
         self.offline_note.setVisible(down or bool(n) or bool(sending))
         if not down:
             # Back online: the images recorded on meanwhile taken (分担), then their 担当 shown to be closed.
@@ -963,10 +963,10 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
     def ask_remove(self, records: list[Observation]) -> bool:
         """Asks before deleting the chosen records (取消 by default)."""
         things = len({o.object_id for o in records})
-        what = self.tr("選んだ記録 {n} 件（対象物 {m} 件）を削除").format(n=len(records), m=things)
+        what = self.tr("選択した記録 {n} 件（対象物 {m} 件）を削除").format(n=len(records), m=things)
         how = (self.tr("この保存先では完全に消え、復元不可") if self.book.removes_for_good()
                else self.tr("「管理 ▸ 削除済みも表示」で復元可能"))
-        return ask_no(self, self.tr("選んだ記録の削除"), what + "\n\n" + how, yes=self.tr("削除"))
+        return ask_no(self, self.tr("選択した記録の削除"), what + "\n\n" + how, yes=self.tr("削除"))
 
     def remove_selected(self, records: Optional[list[Observation]] = None, ask: bool = True) -> Any:
         """Deletes the chosen records (a thing's row: all its records) after asking; what went through and what not is told."""
@@ -979,7 +979,7 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
         if ask and not self.ask_remove(records):
             return None
         ids = [o.id for o in records]
-        return self.do(self.tr("選んだ記録の削除"), lambda b: b.remove_many(ids))
+        return self.do(self.tr("選択した記録の削除"), lambda b: b.remove_many(ids))
 
     def close_down(self) -> None:
         """Called when the plugin unloads."""

@@ -102,7 +102,7 @@ class RecordsPart(Part):
         # records (each keeps its 判読の種別); why (根拠) and how sure (確度) go to the audit log with it (not reviewed).
         self.identify_basis = QLineEdit()
         self.identify_basis.setPlaceholderText(tr("例: 光学画像で艦番号を確認"))
-        self.identify_basis.setToolTip(tr("種別を変えたとき、そう分かった根拠（監査ログに残る）"))
+        self.identify_basis.setToolTip(tr("種別を変更したとき、その判断の根拠（監査ログに記録）"))
         self.identify_confidence = QComboBox()
         self.identify_confidence.setToolTip(tr("同定の確度（記録ごとの判読の確度とは別）"))
         more.addRow(tr("同定の根拠"), self.identify_basis)
@@ -115,9 +115,9 @@ class RecordsPart(Part):
         more.addRow(self.identify_warning)
         more.addRow(tr("同一の対象物として統合"), self.merge_select)
         actions = QHBoxLayout()
-        actions.addWidget(button(tr("名前・種別の変更"), tr("この対象物のすべての記録の名前・種別（同定）を上の値に変える。記録ごとの判読の種別はそのまま"),
+        actions.addWidget(button(tr("名前・種別の変更"), tr("この対象物のすべての記録の名前・種別（同定）を上の値に変更。記録ごとの判読の種別はそのまま"),
                                  self._rename_chosen))
-        actions.addWidget(button(tr("統合"), tr("この対象物の記録を、選んだ統合先の対象物の記録にする（同じ対象物を別々に記録していたとき）"),
+        actions.addWidget(button(tr("統合"), tr("この対象物の記録を、選択した統合先の対象物の記録に変更（同じ対象物を別々に記録していたとき）"),
                                  dock.one_thing_part.merge_chosen))
         actions.addWidget(button(tr("範囲へ移動"), tr("この対象物の記録すべての範囲へ地図を移動"), lambda: self._fit_flow(self.chosen_flow())))
         self.remove_all_button = button(tr("対象物ごと削除…"), tr(THING_REMOVAL_TIP), self.remove_chosen)
@@ -417,7 +417,7 @@ class RecordsPart(Part):
             self.identify_warning.hide()
             return
         kinds = "・".join(dict.fromkeys(read_kind_of(o) for o in reads))
-        self.identify_warning.setText(self.tr("判読と矛盾: 記録 {n} 件の判読の種別（{k}）と系統が違う。変えると確認で見直される")
+        self.identify_warning.setText(self.tr("判読と矛盾: 記録 {n} 件の判読の種別（{k}）と系統が異なる。変更すると確認での見直しの対象")
                                       .format(n=len(reads), k=kinds))
         self.identify_warning.show()
 
@@ -581,7 +581,7 @@ class RecordsPart(Part):
                 return
             if then is not None:
                 then()
-            self.dock.say(self.tr("{n} は画像カタログにないので、ファイルのない画像として一覧に追加").format(n=name or image_id))
+            self.dock.say(self.tr("{n} は画像カタログにないため、ファイルのない画像として一覧に追加").format(n=name or image_id))
 
         if dock is None or not hasattr(dock, "open_image_id"):
             listed()

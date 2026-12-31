@@ -231,7 +231,7 @@ def test_a_category_row_stands_for_the_areas_under_it(org, monkeypatch):
     asked = []
     monkeypatch.setattr(org_areas_panel, "ask_no", lambda _p, _t, text, **_k: asked.append(text) or False)
     assert not panel.bulk_edit(BulkChange(values={"active": False}), value_text=lambda _r, v: "停止")
-    assert "⚠ 停止する 2 件は関心地域・地名のどちらにも使わなくなる" in asked[0]
+    assert "⚠ 停止する 2 件は関心地域・地名のどちらにも使用されなくなる" in asked[0]
     # 上位の地域: not an area's own nor of one above it; the 管理番号 the other gets.
     panel.bulk_edit(BulkChange(values={"parent": "NA-000101", "priority": 100}), ask=False)
     assert wait_for(lambda: not panel._bulk_running and panel.bulk_result is not None), panel.status.text()

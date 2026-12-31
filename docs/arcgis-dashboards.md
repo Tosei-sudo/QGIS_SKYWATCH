@@ -268,7 +268,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 プラグインの記録のフォームの「組織」と同じ（`core/organizations.py` の `resolve`。[観測記録の組織](features/organizations.md#観測記録の組織記録対象物個体分類)）。見た日時（画像の撮像日時、なければ記録した日時）に有効な紐付け（`TBL_ORG_LINK`）のうち、次の最初に当たる段のもの:
 
-1. 記録そのもの（`ITEM_TYPE` = `observation`、`ITEM_ID` = `OBS_ID`。「この記録だけ…」で付けた例外）
+1. 記録そのもの（`ITEM_TYPE` = `observation`、`ITEM_ID` = `OBS_ID`。「この記録のみ…」で付けた例外）
 2. その記録の対象物（`thing`、`OBJECT_ID`）
 3. その記録の既知の個体（`member`、記録の `MEMBER_ID`）
 4. その記録の分類（`class`、2026-12-03）: 記録の種別（`KIND`）の分類か、その上位の分類のうち、いちばん近いもの。紐付けの `ITEM_ID`（分類 ID）で `TBL_TAXONOMY` の `PATH` を引き、種別がそのパスと同じか、その下（`パス > …`）の記録に当てる。個体を 1 つずつ登録しない分類（航空機の型・車両など）の記録向け

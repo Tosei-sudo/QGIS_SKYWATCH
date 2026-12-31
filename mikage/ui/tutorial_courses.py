@@ -74,7 +74,7 @@ def show(dock) -> None:
 
 def reveal(dock, name: str) -> tuple:
     """The button shown while a dock is not on the screen."""
-    return (f"{name}のドックを出す", lambda: show(dock))
+    return (f"{name}のドックを表示する", lambda: show(dock))
 
 
 def _transform(canvas) -> QgsCoordinateTransform:
@@ -155,45 +155,44 @@ def first_course(p) -> Course:
         shift = abs(now.center().x() - before.center().x()) + abs(now.center().y() - before.center().y())
         return shift > before.width() * 0.05 or abs(now.width() / before.width() - 1) > 0.1
 
-    return Course("first", "はじめての MIKAGE", "", "練習中の印、ボタンとドック、地図の動かし方、ヘルプ、練習の終え方。どの担当の人も最初に。",
+    return Course("first", "はじめての MIKAGE", "", "練習中の印、ボタンとドック、地図の移動、ヘルプ、練習の終了方法。どの担当の人も最初に行うコース。",
                   "training", [
-        S("1", "練習中の印を見る",
+        S("1", "練習中の印を確認する",
           "地図の上の黄色い帯、ステータスバーの「練習モード」、ドックの名前の【練習】が、練習中の印です。"
           "ここで記録・依頼したものは練習用のデータに入り、本番のサーバーには書き込みません。",
           target=lambda: p.band),
         S("2", "ツールバーのボタン",
           "MIKAGE の操作は、ツールバーのボタン（赤い枠）か、メニューの <b>MIKAGE</b> から始めます。"
-          "ボタンにマウスを重ねると、名前と説明が出ます。",
+          "ボタンにマウスポインタを合わせると、名前と説明が表示されます。",
           target=lambda: p.toolbar),
-        S("3", "担当を選ぶ",
-          "メニューの <b>MIKAGE ＞ 担当と個人設定…</b> で自分の担当（観測記録の担当・撮像を依頼する人など）を選ぶと、"
-          "担当に合ったボタンとドックが並びます。練習中に変えた担当は、練習を終えると元に戻ります。"
-          "チュートリアルのコースを始めると、そのコースの担当が足されます。",
+        S("3", "担当を選択する",
+          "メニューの <b>MIKAGE ＞ 担当と個人設定…</b> で自分の担当（観測記録の担当・撮像を依頼する人など）を選択すると、"
+          "担当に合ったボタンとドックが表示されます。練習中に変更した担当は、練習を終了すると元に戻ります。"
+          "チュートリアルのコースを始めると、そのコースの担当が追加されます。",
           target=lambda: p.button("担当と個人設定…") or p.toolbar),
-        S("4", "地図を動かす",
-          "<b>座標・地名へ移動</b> の欄（赤い枠）に「35.31 139.75」のように緯度・経度を入れて Enter を押すと、その場所へ移動します。"
-          "マウスのホイールで拡大・縮小、ドラッグで移動もできます。どれかで地図を動かすと、次に進みます。",
+        S("4", "地図を移動する",
+          "<b>座標・地名へ移動</b> の欄（赤い枠）に「35.31 139.75」のように緯度・経度を入力して Enter を押すと、その場所へ移動します。"
+          "マウスのホイールで拡大・縮小、ドラッグで移動もできます。いずれかの方法で地図を移動すると、次に進みます。",
           target=lambda: jump if shown(jump) else canvas,
           begin=lambda: QgsRectangle(canvas.extent()), done=moved,
-          demo=lambda: api.coordinates.jump("35.31 139.75"), ok="地図がその場所へ移ります"),
-        S("5", "ドックを出す",
+          demo=lambda: api.coordinates.jump("35.31 139.75"), ok="地図がその場所へ移動します"),
+        S("5", "ドックを表示する",
           "ツールバーの <b>画像カタログ</b> を押します。画面の左に、画像カタログのドックが開きます。"
-          "MIKAGE の機能の多くは、このようなドック（地図の横の欄）で使います。",
+          "MIKAGE の機能の多くは、このようなドック（地図の横の欄）で使用します。",
           target=lambda: catalog if shown(catalog) else p.button("画像カタログ"),
           done=lambda _b: shown(catalog), demo=lambda: show(catalog), ok="画像カタログのドックが開きます"),
-        S("6", "ドックをしまう",
-          "ドックの右上の × を押すと閉じます。ツールバーのボタンをもう一度押しても出し入れできます。"
-          "ドックの名前の所をドラッグすると、置き場所を変えたり、別の窓にしたりできます。",
+        S("6", "ドックを閉じる",
+          "ドックの右上の × を押すと閉じます。ツールバーのボタンを再度押しても、表示と非表示を切り替えられます。ドックの名前の部分をドラッグすると、配置の変更や、別のウィンドウへの切り離しができます。",
           target=lambda: catalog if shown(catalog) else None,
           done=lambda _b: not catalog.isVisible(), demo=catalog.hide),
         S("7", "ヘルプを開く",
-          "<b>使い方（ヘルプ）…</b> を押すと、ヘルプが開きます（メニューの MIKAGE からも）。"
-          "「画面つきの手順書」には、このチュートリアルと同じ操作が写真つきで載っています。",
+          "<b>使い方（ヘルプ）…</b> を押すと、ヘルプが開きます（メニューの MIKAGE からも開けます）。"
+          "「画面つきの手順書」には、このチュートリアルと同じ操作を写真付きで掲載しています。",
           target=lambda: p.button("使い方（ヘルプ）…") or p.toolbar,
           done=lambda _b: shown(p.help_window()), demo=lambda: p.trigger("使い方（ヘルプ）…"), ok="ヘルプが開きます"),
-        S("8", "練習を終える・最初に戻す",
-          "練習を終えるときは、地図の上の <b>練習モードを終了</b> を押します（QGIS を閉じても本番に戻ります）。"
-          "<b>練習データを初期化…</b> で、見本を最初の状態に戻せます。ほかのコースは <b>チュートリアル</b> から選びます。",
+        S("8", "練習を終了する・最初に戻す",
+          "練習を終了するときは、地図の上の <b>練習モードを終了</b> を押します（QGIS を閉じても本番に戻ります）。"
+          "<b>練習データを初期化…</b> で、見本を最初の状態に戻せます。他のコースは <b>チュートリアル</b> から選択します。",
           target=lambda: list(p.band.buttons.values()) if p.band is not None else None),
     ])
 
@@ -271,7 +270,7 @@ def obs_course(p) -> Course:
             obs.modes_part.record_button.setChecked(True)
         at = _new_ship(p)
         if at is None:
-            raise ValueError("観測記録のドックで画像が選ばれていません")
+            raise ValueError("観測記録のドックで画像が選択されていません")
         lon, lat = at
         d = 0.006
         fit(canvas, lon - d * 1.4, lat - d, lon + d * 1.4, lat + d)
@@ -330,7 +329,7 @@ def obs_course(p) -> Course:
     def setup() -> str:
         if p.builtin:
             p.to_sample()
-            return "地図を練習用の見本の場所（横須賀）に動かしました。"
+            return "地図を練習用の見本の場所（横須賀）に移動しました。"
         return ""
 
     no_ghost = "この画像には、前の画像の対象物（白抜きの印）が残っていません。"
@@ -338,101 +337,98 @@ def obs_course(p) -> Course:
     return Course("obs", "画像を探して記録し、担当を完了する", "OBSERVER",
                   "画像カタログで検索 → 画像を開く → クリック記録 → 前の画像の対象物を継続・消失 → 分担を完了（19 の手順）。",
                   "howto-obs", [
-        S("1-1", "画像カタログのドックを出す",
+        S("1-1", "画像カタログのドックを表示する",
           "ツールバーの <b>画像カタログ</b>（赤い枠）を押します。画面の左に、画像カタログのドックが開きます。",
           target=lambda: catalog if shown(catalog) else p.button("画像カタログ"),
           done=lambda _b: shown(catalog), demo=lambda: show(catalog), ok="画像カタログのドックが開きます"),
-        S("1-2", "探す範囲を選ぶ",
-          "<b>範囲</b> の ▼ を押して、どこに写っている画像を探すかを選びます。ふだんは <b>表示範囲</b> のままにして、"
-          "先に地図を見たい場所へ動かしておきます（練習では、地図はもう見本の場所にあります）。"
+        S("1-2", "検索する範囲を選択する",
+          "<b>範囲</b> の ▼ を押して、画像を検索する範囲を選択します。通常は <b>表示範囲</b> のままにして、先に地図を見たい場所へ移動しておきます（練習では、地図は既に見本の場所にあります）。"
           "見たい場所が地図の表示範囲と合わないときは、横の <b>範囲を描く</b> を押し、地図の上をドラッグして四角を描きます。",
           target=lambda: [catalog.area_box, catalog.draw_button], reveal=reveal(catalog, "画像カタログ"),
           demo=lambda: (catalog.area_box.setCurrentIndex(max(0, catalog.area_box.findData("extent"))), p.builtin and p.to_sample())),
-        S("1-3", "撮像日時を入れる",
-          f"<b>撮像日時</b> の左に最初の日、右に最後の日を入れます。最初は昨日と今日の日付が入っています。"
-          f"練習の見本は、この 1 週間に撮った画像なので、左を {first_day} にします（右は {last_day} のまま）。"
-          "日付だけなら、その日いっぱい（0:00〜23:59）が入ります。",
+        S("1-3", "撮像日時を入力する",
+          f"<b>撮像日時</b> の左に最初の日、右に最後の日を入力します。既定では昨日と今日の日付が入力されています。"
+          f"練習の見本は、この 1 週間に撮像した画像のため、左を {first_day} にします（右は {last_day} のまま）。"
+          "日付だけを入力すると、その日の 0:00〜23:59 が対象になります。",
           target=lambda: [catalog.acquired_from, catalog.acquired_to], reveal=reveal(catalog, "画像カタログ"),
           done=lambda _b: bool(catalog.acquired_to.text().strip()) and catalog.input_problem() is None
           and "" < catalog.conditions().acquired_from[:10] <= first_day,
           demo=lambda: (catalog.acquired_from.setText(first_day), catalog.acquired_to.setText(last_day))),
         S("1-4", "検索する",
-          "<b>検索</b> を押します。見つかった件数が横に出て、一覧に画像が新しい順に並びます。"
-          "0 件のときは、地図が画像のありそうな場所を映しているか、撮像日時の期間が短すぎないかを確かめます。",
+          "<b>検索</b> を押します。見つかった件数が横に表示され、一覧に画像が新しい順に並びます。"
+          "0 件のときは、地図が画像のありそうな場所を映しているか、撮像日時の期間が短すぎないかを確認します。",
           target=lambda: catalog.search_button, reveal=reveal(catalog, "画像カタログ"),
           begin=lambda: Counter(catalog.model.modelReset), done=searched, demo=catalog.search, ok="一覧に画像が並びます"),
-        S("2-1", "画像を選ぶ",
-          "一覧で、見たい画像の行をクリックします。地図に、その画像の写っている範囲が橙の枠で出ます。見たい場所に重なっているかを、ここで確かめます。",
+        S("2-1", "画像を選択する",
+          "一覧で、見たい画像の行をクリックします。地図に、その画像の写っている範囲が橙の枠で表示されます。見たい場所に重なっているかを、ここで確認します。",
           target=lambda: catalog.table, reveal=reveal(catalog, "画像カタログ"),
           done=lambda _b: bool(catalog.chosen()), demo=lambda: catalog.table.selectRow(0)),
         S("2-2", "開く",
           "<b>開く</b> を押します。行をダブルクリックしても開きます。"
-          "ボタンの下の <b>開き方と表示</b> を開いて <b>前の画像を閉じる</b> にチェックを入れると、次の画像を開いたときに、前に開いた画像が地図から外れます。",
+          "ボタンの下の <b>開き方と表示</b> を開いて <b>前の画像を閉じる</b> にチェックを入れると、次の画像を開いたときに、前に開いた画像が地図から除外されます。",
           target=lambda: catalog.buttons["open"], reveal=reveal(catalog, "画像カタログ"),
           begin=raster_ids, done=lambda before: before is not None and bool(raster_ids() - before), demo=open_first,
-          ok="画像が地図に入り、地図がその画像の範囲へ移ります"),
-        S("3-1", "観測記録のドックを出して、3 か所を確かめる",
+          ok="画像が地図に追加され、地図がその画像の範囲へ移動します"),
+        S("3-1", "観測記録のドックを表示し、3 か所を確認する",
           "ツールバーの <b>観測記録</b> を押します。画面の右に観測記録のドックが開きます。記録を始める前に、"
-          "<b>保存先</b>（記録を保存する所。練習では練習用観測記録）、<b>画像</b>（いま開いた画像）、"
-          "<b>分担の行</b>（だれがこの画像を担当しているか）を確かめます。前の画像で記録した対象物は、地図に白抜きの印で出ます。",
+          "<b>保存先</b>（記録を保存する場所。練習では練習用観測記録）、<b>画像</b>（現在開いている画像）、"
+          "<b>分担の行</b>（誰がこの画像を担当しているか）を確認します。前の画像で記録した対象物は、地図に白抜きの印で表示されます。",
           target=lambda: [obs.store_select, obs.images_part.image_select, obs.assignment_bar] if shown(obs) else p.button("観測記録"),
           done=lambda _b: shown(obs) and obs.book is not None and obs.book.loaded and obs.book.current is not None,
           demo=lambda: show(obs)),
         S("4-1", "クリック記録を押す",
           "<b>クリック記録</b>（R）を押します。ボタンが「クリック記録中」になり、この画像は自動で自分の担当になります。"
-          "クリック記録中は、地図のクリックが記録になります。地図はホイールで拡大・縮小し、ホイールを押したままドラッグして動かします。",
+          "クリック記録中は、地図のクリックが記録になります。地図はホイールで拡大・縮小し、ホイールを押したままドラッグして移動します。",
           target=lambda: obs.modes_part.record_button, reveal=reveal(obs, "観測記録"),
           done=lambda _b: obs.active, demo=lambda: obs.modes_part.record_button.setChecked(True), ok="「分担: 自分が担当中」になります"),
         S("5-1", "拡大して、記録する対象物をクリックする",
-          "記録する対象物（赤い枠の船など）が見分けられるところまで拡大して、対象物の上をクリックします。ドックに記録のフォームが開きます。",
+          "記録する対象物（赤い枠の船など）が見分けられる大きさまで拡大して、対象物の上をクリックします。ドックに記録のフォームが開きます。",
           target=lambda: ship_rect() or canvas, done=lambda _b: form_new(), demo=click_ship, ok="ドックに記録のフォームが開きます"),
-        S("6-1", "種別をたどる",
-          "フォームの青い枠のボタンを、大分類 → 種別 → 級 の順に押して種別をたどります。押した順に、上の <b>分類</b> の欄に「船舶 > 貨物船」のように入ります。"
-          "押したボタンをもう一度押すと、その段の選択が外れます。",
+        S("6-1", "種別を順に選択する",
+          "フォームの青い枠のボタンを、大分類 → 種別 → 級 の順に押して種別を選択します。押した順に、上の <b>分類</b> の欄に「船舶 > 貨物船」のように入力されます。押したボタンを再度押すと、その段の選択が解除されます。",
           target=lambda: (obs.form_part.kind_levels or obs.form_part.kind_input) if obs.form_part.form.isVisible() else None, reveal=form_reveal,
           done=lambda _b: obs.form_part.form.isVisible() and bool(obs.form_part.kind_input.text().strip()), demo=lambda: _choose_kind(obs)),
-        S("6-2", "活動と確度を選ぶ",
-          "橙の枠の活動のボタンを押すと、上の <b>活動</b> の欄に入ります。番号のついた 9 番目までは、数字キー 1〜9 でも選べます。<b>確度</b> の ▼ で、どのくらい確かかを選びます。",
+        S("6-2", "活動と確度を選択する",
+          "橙の枠の活動のボタンを押すと、上の <b>活動</b> の欄に入力されます。番号の付いた 9 番目までは、数字キー 1〜9 でも選択できます。<b>確度</b> の ▼ で、記録の確かさを選択します。",
           target=lambda: [obs.form_part.chips_box, obs.form_part.activity_input, obs.form_part.confidence_select] if obs.form_part.form.isVisible() else None, reveal=form_reveal,
           done=lambda _b: obs.form_part.form.isVisible() and bool(obs.form_part.activity_input.text().strip()), demo=choose_activity),
-        S("6-3", "備考を入れて記録する",
-          "必要なら <b>備考</b> に気づいたことを書き、<b>記録</b>（Enter）を押します。記録は、その場で保存先に保存されます。やめるときは <b>取消</b>（Esc）です。",
+        S("6-3", "備考を入力して記録する",
+          "必要なら <b>備考</b> に気付いたことを入力し、<b>記録</b>（Enter）を押します。記録は、すぐに保存先に保存されます。中止するときは <b>取消</b>（Esc）です。",
           target=lambda: [obs.form_part.note_input, obs.form_part.submit_button] if obs.form_part.form.isVisible() else None, reveal=form_reveal,
           # The image's records counted, not the list's rows: the list keeps to the map's view (obs_dock/in_view.py).
           begin=lambda: len(obs.book.here()) if obs.book is not None else None,
           done=lambda n: n is not None and not obs.form_part.form.isVisible() and obs.book is not None and len(obs.book.here()) > n,
           demo=submit_new, ok="地図の対象物に印と名前が付き、一覧に行が増えます"),
         S("7-1", "白抜きの印をクリックする",
-          "白抜きの印は、前の画像で記録した対象物です。この画像でもいるかを見て、印をクリックします。ドックにその対象物のフォームが開きます。",
+          "白抜きの印は、前の画像で記録した対象物です。この画像にもいるかを見て、印をクリックします。ドックにその対象物のフォームが開きます。",
           skip=lambda: "" if ghosts() or on_ghost() else no_ghost,
-          target=ghost_rect, reveal=("白抜きの印へ地図を動かす", go_to_ghost), done=lambda _b: on_ghost(), demo=click_ghost),
+          target=ghost_rect, reveal=("白抜きの印へ地図を移動する", go_to_ghost), done=lambda _b: on_ghost(), demo=click_ghost),
         S("7-2", "継続か消失を押す",
-          "まだいれば <b>継続</b>（Enter）、いなければ <b>消失</b> を押します。活動が変わっていれば、押す前に活動のボタンで選び直します。"
+          "まだいれば <b>継続</b>（Enter）、いなければ <b>消失</b> を押します。活動が変わっていれば、押す前に活動のボタンで選択し直します。"
           "一覧の灰色の行の右端にも 継続・消失 のボタンがあります。",
           skip=lambda: "" if ghosts() or on_ghost() else no_ghost,
           target=lambda: [obs.form_part.submit_button, obs.form_part.absent_button] if on_ghost() else ghost_rect(),
           begin=lambda: len(ghosts()), done=lambda n: n is not None and not obs.form_part.form.isVisible() and len(ghosts()) < n, demo=carry),
         S("7-3", "まとめて継続・消失にする",
-          "前の画像の対象物の数は、この欄に出ます。全部まだいるなら <b>すべて継続</b>、全部いなくなっていれば <b>すべて消失</b> で、まとめて記録できます"
-          "（練習では押さなくてもかまいません）。",
+          "前の画像の対象物の数は、この欄に表示されます。すべてまだいるなら <b>すべて継続</b>、すべていなくなっていれば <b>すべて消失</b> で、まとめて記録できます（練習では押さなくても構いません）。",
           target=lambda: [obs.view_part.carry_label, obs.view_part.carry_all_button, obs.view_part.absent_all_button], reveal=reveal(obs, "観測記録")),
-        S("8-1", "一覧を見て確かめる",
-          "一覧で、この画像で記録した対象物と、まだ確かめていない前の画像の対象物（灰色の行）を見分けます。灰色の行が残っていれば、7. と同じように継続か消失にします。"
-          "クリック記録 は、次の 9. で完了すると止まります（ここで止めなくてかまいません）。",
+        S("8-1", "一覧で記録を見直す",
+          "一覧で、この画像で記録した対象物と、まだ確認していない前の画像の対象物（灰色の行）を見分けます。灰色の行が残っていれば、7. と同じように継続か消失にします。"
+          "クリック記録 は、次の 9. で完了すると停止します（ここで停止しなくても構いません）。",
           target=lambda: obs.table_part.table, reveal=reveal(obs, "観測記録")),
         S("9-1", "点検して完了する",
-          "見終わったら、分担の行の緑の <b>点検して完了</b> を押します。自分の記録を点検して、注意がなければそのまま完了します（窓は出ません）。"
-          "注意（同じ対象物を 2 回・前の画像の対象物が未処理など）があれば窓が出るので、直してからもう一度押すか、理由を書いて <b>このまま完了</b> を押します。"
-          "途中でやめて、ほかの人に任せるときは、<b>分担…</b> から引き渡します（自分の記録がなければ <b>手放す</b> でも構いません）。",
+          "見終わったら、分担の行の緑の <b>点検して完了</b> を押します。自分の記録を点検して、注意がなければそのまま完了します（確認画面は表示されません）。"
+          "注意（同じ対象物を 2 回・前の画像の対象物が未処理など）があれば確認画面が表示されます。修正してから再度押すか、理由を入力して <b>このまま完了</b> を押します。"
+          "途中で中止して、他の人に任せるときは、<b>分担…</b> から引き渡します（自分の記録がなければ <b>手放す</b> でも構いません）。",
           target=lambda: obs.assignment_bar.check_button if obs.assignment_bar.check_button.isVisible() else obs.assignment_bar,
           reveal=reveal(obs, "観測記録"), done=lambda _b: "完了" in obs.assignment_bar.label.text(), demo=lambda: _done_assignment(obs),
           ok="分担の行が「担当者なし（自分の名前 さんが完了済み）」に変わります"),
-        S("9-2", "画像カタログでも完了を確かめる",
-          "画像カタログで <b>検索</b> し直すと、その画像の <b>分担</b> の列が「完了（名前）」になっています。ほかの人にも、見終わった画像だと分かります。",
+        S("9-2", "画像カタログで完了を確認する",
+          "画像カタログで <b>検索</b> し直すと、その画像の <b>分担</b> の列が「完了（名前）」になっています。他の人にも、見終わった画像だと分かります。",
           target=lambda: catalog.search_button if shown(catalog) else p.button("画像カタログ"),
           begin=lambda: Counter(catalog.model.modelReset), done=searched, demo=lambda: (show(catalog), catalog.search())),
         S("9-3", "次の画像へ進む",
-          "観測記録ドックの ◀（PageUp）と ▶（PageDown）で、開いている画像を撮像日時の順に切り替えます。真ん中の ▼ から選んでも切り替えられます。"
+          "観測記録ドックの ◀（PageUp）と ▶（PageDown）で、開いている画像を撮像日時の順に切り替えます。真ん中の ▼ から選択しても切り替えられます。"
           "まだ開いていない画像は、画像カタログから 2. と同じように開きます。",
           target=lambda: [obs.images_part.prev_button, obs.images_part.image_select, obs.images_part.next_button], reveal=reveal(obs, "観測記録")),
     ], setup=setup)
@@ -527,87 +523,86 @@ def request_course(p) -> Course:
 
     form_reveal = ("依頼のフォームを開き直す", open_form)
     no_groups = "この練習の台帳にはチームの表がありません。"
-    return Course("request", "撮像を依頼して、計画に入ったか確かめる", "REQUESTER",
+    return Course("request", "撮像を依頼して、計画に入ったかを確認する", "REQUESTER",
                   "撮像依頼を登録 → 撮像予定で採否を見る → 地点ごとの撮像予定で次の撮像を見る（16 の手順）。",
                   "howto-request", [
-        S("1-1", "撮像依頼のドックを出す",
+        S("1-1", "撮像依頼のドックを表示する",
           "ツールバーの <b>撮像依頼</b> を押します。画面の右に撮像依頼のドックが開き、登録済みの依頼が一覧に並びます。",
           target=lambda: requests.table if shown(requests) else p.button("撮像依頼"),
           done=lambda _b: shown(requests) and requests.loaded and requests.task is None, demo=lambda: show(requests)),
-        S("1-2", "自分のチームの依頼だけにする",
-          "チームの欄の ▼ を押して、<b>自分のチーム</b> にチェックを入れます。一覧が自分のチームの依頼だけになります。選んだものは次回も同じです。",
+        S("1-2", "自分のチームの依頼だけを表示する",
+          "チームの欄の ▼ を押して、<b>自分のチーム</b> にチェックを入れます。一覧に自分のチームの依頼だけが表示されます。選択した内容は次回も引き継がれます。",
           skip=lambda: "" if requests.group_filter.isVisible() or not shown(requests) else no_groups,
           target=lambda: requests.group_filter, reveal=reveal(requests, "撮像依頼"),
           done=lambda _b: MINE in requests.group_filter.chosen(), demo=lambda: requests.group_filter.choose(MINE)),
         S("1-3", "新しい依頼のフォームを開く",
-          "<b>新規…</b> を押します。依頼のフォームが開きます。新しい依頼は、前回保存した依頼の条件から始まります（名前・期間・範囲は毎回空です）。",
+          "<b>新規…</b> を押します。依頼のフォームが開きます。新しい依頼は、前回保存した依頼の条件から始まります（名前・期間・範囲は毎回空欄です）。",
           target=lambda: requests.new_button, reveal=reveal(requests, "撮像依頼"), ready=lambda: requests.loaded,
           done=lambda _b: form() is not None, demo=open_form, ok="依頼のフォームが開きます"),
-        S("2-1", "名前とチームを入れる",
-          f"<b>名前</b> に、あとで一覧や撮像予定で見分けられる名前を入れます（例: {REQUEST_NAME}）。"
-          "<b>管理番号・識別番号</b> は、職場で番号を付けているときだけ入れます。<b>チーム</b> で自分のチームを選びます。",
+        S("2-1", "名前とチームを入力する",
+          f"<b>名前</b> に、後で一覧や撮像予定で見分けられる名前を入力します（例: {REQUEST_NAME}）。"
+          "<b>管理番号・識別番号</b> は、職場で番号を付けているときだけ入力します。<b>チーム</b> で自分のチームを選択します。",
           target=lambda: _tab_or(form().tabs, 0, [form().name, form().group]) if form() else None, reveal=form_reveal,
           done=lambda _b: form() is not None and bool(form().name.text().strip()), demo=name_group),
-        S("2-2", "区分・達成条件・期間を入れる",
-          "<b>区分</b> と <b>達成条件</b> で、どう撮るかを選びます。期間中に 1 回撮ればよいなら「臨時」と「期間内1回」、毎日撮るなら「定点」と「毎回」です。"
-          "<b>期間</b> には、撮ってほしい最初と最後の日（日本時間）を入れます。",
+        S("2-2", "区分・達成条件・期間を設定する",
+          "<b>区分</b> と <b>達成条件</b> で、撮像の方法を選択します。期間中に 1 回撮像すればよい場合は「臨時」と「期間内1回」、毎日撮像する場合は「定点」と「毎回」です。"
+          "<b>期間</b> には、撮像を希望する最初と最後の日（日本時間）を入力します。",
           target=lambda: _tab_or(form().tabs, 0, [form().category, form().achieve, form().start, form().end]) if form() else None,
           reveal=form_reveal,
           demo=when),
-        S("2-3", "優先度を選ぶ",
-          "<b>優先度</b> の ▼ を押して、5 段階から選びます。上ほど優先されます。数値で細かく決めるときは、横の 詳細 で 1〜1000 を入れます（1 ほど高い）。",
+        S("2-3", "優先度を選択する",
+          "<b>優先度</b> の ▼ を押して、5 段階から選択します。上ほど優先されます。数値で細かく設定するときは、横の 詳細 で 1〜1000 を入力します（1 ほど高い）。",
           target=lambda: _tab_or(form().tabs, 0, [form().level]) if form() else None, reveal=form_reveal,
           demo=lambda: _set_level(form(), "高")),
-        S("2-4", "撮り方の条件を選ぶ",
-          "フォームのタブ <b>条件</b> を押します。空欄・「任意」・「指定なし」のままなら、どれでもよいという意味です。必要なところだけ入れます。"
-          "<b>種別</b> は 光学（ふつうの写真。雲があると写らない）・SAR（電波。夜・雲でも撮れる）・IR（赤外線。夜も撮れるが雲があると写らない）・任意。"
-          "<b>衛星</b> は撮る衛星を決めるときだけチェックします。入れたら、タブ <b>基本</b> に戻ります。",
+        S("2-4", "撮像の条件を設定する",
+          "フォームのタブ <b>条件</b> を押します。空欄・「任意」・「指定なし」のままなら、条件を限定しません。必要な項目だけ入力します。"
+          "<b>種別</b> は 光学（通常の写真。雲があると写らない）・SAR（電波。夜・雲でも撮像可能）・IR（赤外線。夜も撮像可能。雲があると写らない）・任意。"
+          "<b>衛星</b> は撮像する衛星を限定するときだけチェックします。入力後、タブ <b>基本</b> に戻ります。",
           target=lambda: _tab_or(form().tabs, 1, [form().kind, form().tree]) if form() else None, reveal=form_reveal,
           demo=lambda: (form().tabs.setCurrentIndex(1), form().kind.setCurrentText("光学"), form().tabs.setCurrentIndex(0))),
-        S("2-5", "範囲を決める",
+        S("2-5", "範囲を指定する",
           "<b>地図で矩形</b> を押して、地図の上で囲みたい範囲の角から反対の角までドラッグします。形を描くときは <b>地図で多角形</b>、"
-          "地点で決めるときは <b>地図で点</b>、レイヤーの地物の形を使うときは <b>選択中の地物</b> です。"
-          "範囲を決めると、その下に、期間内に衛星が撮れる回数が出ます。赤で「撮像機会なし」のときは、期間を延ばすか種別を任意にします。",
+          "地点で指定するときは <b>地図で点</b>、レイヤーの地物の形を使用するときは <b>選択中の地物</b> です。範囲を指定すると、その下に、期間内に衛星が撮像できる回数が表示されます。赤い字の「撮像機会なし」が表示されたときは、期間を延ばすか、種別を「任意」に変更します。",
           target=lambda: _tab_or(form().tabs, 0, [form().box_button, form().polygon_button, form().selected_button]) if form() else None,
           reveal=form_reveal,
-          done=lambda _b: form() is not None and bool(form().rings), demo=area, ok="範囲の下に、撮れる回数が出ます"),
-        S("2-6", "依頼者・メモを入れて保存する",
-          "<b>依頼者</b> に自分の名前、<b>メモ</b> に撮りたい理由など、計画の担当に伝えたいことを書きます。<b>保存</b> を押します。"
-          "保存できないときは、フォームの下に赤い字で理由が出ます。",
+          done=lambda _b: form() is not None and bool(form().rings), demo=area, ok="範囲の下に、撮像できる回数が表示されます"),
+        S("2-6", "依頼者・メモを入力して保存する",
+          "<b>依頼者</b> に自分の名前、<b>メモ</b> に撮像の理由など、計画の担当に伝えたいことを入力します。<b>保存</b> を押します。"
+          "保存できないときは、フォームの下に赤い字で理由が表示されます。",
           target=lambda: [_tab_or(form().tabs, 0, [form().requester, form().note]), save_button(form())] if form() else None,
           reveal=form_reveal,
-          begin=lambda: len(requests.requests), done=saved, demo=save, ok="保存した依頼が一覧に入ります"),
-        S("3-1", "保存した依頼を見る",
-          "保存した依頼が一覧に入ります。これで依頼は終わりです。直すときは、行を選んで <b>編集…</b> を押し、2. と同じフォームで直して保存します。",
+          begin=lambda: len(requests.requests), done=saved, demo=save, ok="保存した依頼が一覧に追加されます"),
+        S("3-1", "保存した依頼を確認する",
+          "保存した依頼が一覧に追加されます。これで依頼は完了です。変更するときは、行を選択して <b>編集…</b> を押し、2. と同じフォームで編集して保存します。",
           target=lambda: [requests.table, requests.edit_button], reveal=reveal(requests, "撮像依頼"), demo=choose_saved),
-        S("5-1", "撮像予定のドックを出す",
-          "計画に入ったかは、撮像計画の担当が計算・書き出しをしたあとに見ます。ツールバーの <b>撮像予定</b> を押します。"
-          "上にカレンダー、下にその日の計画の一覧が出ます。",
+        S("5-1", "撮像予定のドックを表示する",
+          "計画に入ったかは、撮像計画の担当が計算・書き出しをした後に確認します。ツールバーの <b>撮像予定</b> を押します。"
+          "上にカレンダー、下にその日の計画の一覧が表示されます。",
           target=lambda: [schedule.calendar, schedule.table] if shown(schedule) else p.button("撮像予定"),
           done=lambda _b: shown(schedule) and schedule.store is not None, demo=lambda: show(schedule)),
-        S("5-2", "日を選ぶ",
-          "カレンダーで見たい日をクリックします。計画のある日は太字で出ます（緑の太字は計画に入ったものがある日、青の太字は採否がまだ分からないものだけの日）。"
-          "練習では、「撮像計画を計算して出し、採否を入れる」のコースで書き出した日に計画が入ります。",
+        S("5-2", "日を選択する",
+          "カレンダーで見たい日をクリックします。計画のある日は太字で表示されます（緑の太字は計画に入ったものがある日、青の太字は採否がまだ不明なものだけの日）。練習では、「撮像計画を計算して出力し、採否を入力する」の"
+          "コースで書き出した日に計画が入ります。",
           target=lambda: schedule.calendar, reveal=reveal(schedule, "撮像予定"),
           begin=lambda: schedule.day, done=lambda day: bool(schedule.day) and schedule.day != day and not schedule.busy,
           demo=lambda: schedule.set_day(tomorrow)),
-        S("5-3", "自分のチームの依頼だけにする",
+        S("5-3", "自分のチームの依頼だけを表示する",
           "一覧の上のチームの欄の ▼ を押して、<b>自分のチーム</b> にチェックを入れます。",
           skip=lambda: "" if schedule.group_filter.isVisible() or not shown(schedule) else no_groups,
           target=lambda: schedule.group_filter, reveal=reveal(schedule, "撮像予定"),
           done=lambda _b: MINE in schedule.group_filter.chosen(), demo=lambda: schedule.group_filter.choose(MINE)),
-        S("6-1", "自分の依頼の行を読む",
-          "自分の依頼の行の <b>状態</b> を見ます。<b>採用</b>: システムの計画に入った。<b>不明</b>: システムの返事がまだない。"
-          "<b>不採用</b>: 計画に入らなかった（理由は 理由 の列に）。<b>見送り</b>: その日はシステムに出さなかった。"
-          "<b>まとめ</b> の列は、近くの依頼と 1 回の撮像でまとめて撮ることを表します。",
+        S("6-1", "自分の依頼の状態を確認する",
+          "自分の依頼の行の <b>状態</b> を見ます。<b>採用</b>: システムの計画に入った。<b>不明</b>: システムの回答がまだない。"
+          "<b>不採用</b>: 計画に入らなかった（理由は 理由 の列に）。<b>見送り</b>: その日はシステムに出力しなかった。"
+          "<b>まとめ</b> の列は、近くの依頼と 1 回の撮像でまとめて撮像することを表します。",
           target=lambda: schedule.table, reveal=reveal(schedule, "撮像予定")),
         S("6-2", "見送りも表示する",
-          "最初は、見送りは一覧に出ません。見送りも見るときは、状態の欄の ▼ を押して <b>見送り</b> にチェックを入れます。",
+          "既定では、見送りは一覧に表示されません。見送りも表示するときは、状態の欄の ▼ を押して <b>見送り</b> にチェックを入れます。",
           target=lambda: schedule.state_filter, reveal=reveal(schedule, "撮像予定"),
           done=lambda _b: schedule.state_filter.is_all() or HELD_BACK in schedule.state_filter.chosen(), demo=with_held_back),
-        S("7-1", "地点を足して、タイムラインを見る",
-          "ツールバーの <b>地点ごとの撮像予定</b> を押します。<b>地図で地点を追加</b> を押し、地図で依頼した場所をクリックします。"
-          "その地点の計画がタイムラインに日ごとに並び、名前の下に「次」の撮像（日時・状態・衛星）が出ます。",
+        S("7-1", "地点を追加し、タイムラインを見る",
+          "ツールバーの <b>地点ごとの撮像予定</b> を押します。<b>地図で追加</b> を押し、地図で依頼した場所をクリックします。"
+          "その地点の計画がタイムラインに日ごとに並び、名前の下に「次」の撮像（日時・状態・衛星）が表示されます。",
           target=lambda: places.pick if shown(places) else p.button("地点ごとの撮像予定"),
           begin=lambda: len(places.lanes), done=lambda count: count is not None and len(places.lanes) > count,
           demo=lambda: (show(places), places.add_point((w + e) / 2, (s + n) / 2, "岸壁の沖")), ok="タイムラインに地点の計画が並びます"),
@@ -658,7 +653,7 @@ def layer_course(p) -> Course:
         xs = [x for _n, _k, ring in PLACES for x, _y in ring]
         ys = [y for _n, _k, ring in PLACES for _x, y in ring]
         fit(canvas, min(xs) - 0.02, min(ys) - 0.01, max(xs) + 0.02, max(ys) + 0.01)
-        return f"練習用に、見たい場所のレイヤー「{PLACES_LAYER}」（紫の形 {len(PLACES)} か所）を地図に入れました。"
+        return f"練習用に、見たい場所のレイヤー「{PLACES_LAYER}」（紫の形 {len(PLACES)} か所）を地図に追加しました。"
 
     def start() -> None:
         layer = kept.get("layer") or places_layer()
@@ -697,30 +692,30 @@ def layer_course(p) -> Course:
     def batch():
         return _form(requests, batch=True)
 
-    return Course("layer", "たくさんの場所をまとめて依頼する（レイヤーから取り込み）", "REQUESTER",
-                  "港・岸壁の一覧のように、依頼したい場所がレイヤーになっているとき、地物ごとに 1 件の依頼をまとめて作る（4 の手順）。",
+    return Course("layer", "多数の場所をまとめて依頼する（レイヤーから取り込み）", "REQUESTER",
+                  "港・岸壁の一覧のように、依頼したい場所がレイヤーになっているとき、地物ごとに 1 件の依頼をまとめて作成（4 の手順）。",
                   "howto-request", [
-        S("4-1", "レイヤーを入れて、取り込みを始める",
-          "場所のレイヤーを QGIS に入れておき（地図に紫の形で出ているもの）、撮像依頼ドックの <b>その他</b> を押して <b>レイヤーから取り込み…</b> を選びます。",
+        S("4-1", "レイヤーを追加し、取り込みを開始する",
+          "場所のレイヤーを QGIS に追加しておき（地図に紫の形で表示されているもの）、撮像依頼ドックの <b>その他</b> を押して <b>レイヤーから取り込み…</b> を選択します。",
           target=lambda: requests.more.button, reveal=reveal(requests, "撮像依頼"),
           ready=lambda: requests.loaded and requests.task is None, done=lambda _b: dialog() is not None, demo=start),
-        S("4-2", "レイヤーと属性を選ぶ",
-          "取り込む <b>レイヤー</b> を選びます。依頼の名前にする属性（練習では「名称」）を選びます。管理番号にする属性があれば、それも選びます（「管理番号」）。",
+        S("4-2", "レイヤーと属性を選択する",
+          "取り込む <b>レイヤー</b> を選択します。依頼の名前にする属性（練習では「名称」）を選択します。管理番号にする属性があれば、それも選びます（「管理番号」）。",
           target=lambda: [dialog().layer, dialog().name_field, dialog().management_field] if dialog() else None,
-          reveal=("取り込みの窓を開き直す", start), demo=fields),
-        S("4-3", "取り込み方を確かめて次へ進む",
-          "一部の地物だけにするときは、先に地図で地物を選んでから <b>選択した地物のみ</b> にチェックを入れます。点の地物は、点の範囲の一辺の正方形が範囲になります。"
-          "<b>範囲・名前・番号だけ取り込み…</b> のまま <b>次へ</b> を押します。",
+          reveal=("取り込みの画面を開き直す", start), demo=fields),
+        S("4-3", "取り込み方を確認して次へ進む",
+          "一部の地物だけを取り込むときは、先に地図で地物を選択してから <b>選択した地物のみ</b> にチェックを入れます。点の地物は、点の範囲の一辺の正方形が範囲になります。"
+          "<b>範囲・名前・番号のみ取り込み…</b> のまま <b>次へ</b> を押します。",
           target=lambda: [dialog().selected_only, dialog().point_km, dialog().simple, dialog().ok] if dialog() else None,
-          reveal=("取り込みの窓を開き直す", start), done=lambda _b: batch() is not None, demo=go_next,
+          reveal=("取り込みの画面を開き直す", start), done=lambda _b: batch() is not None, demo=go_next,
           ok="依頼のフォームが「レイヤーから取り込み」として開きます"),
-        S("4-4", "残りの項目を 1 回だけ入れて保存する",
-          "<b>名前</b> には地物ごとの名前が入っています。区分・期間・優先度・条件など残りの項目は、1 件の依頼と同じように 1 回だけ入れます。"
-          "全部の地物に同じ値が入ります。<b>範囲</b> の欄に取り込む地物の数が出るので、確かめて <b>保存</b> を押します。",
+        S("4-4", "残りの項目を 1 回だけ入力して保存する",
+          "<b>名前</b> には地物ごとの名前が入力されています。区分・期間・優先度・条件など残りの項目は、1 件の依頼と同じように 1 回だけ入力します。すべての地物に同じ値が入力されます。"
+          "<b>範囲</b> の欄に取り込む地物の数が表示されるため、確認して <b>保存</b> を押します。",
           target=lambda: [_tab_or(batch().tabs, 0, [batch().area_label]), save_button(batch())] if batch() else None,
           begin=lambda: len(requests.requests),
           done=lambda count: count is not None and batch() is None and len(requests.requests) > count, demo=rest,
-          ok="状況欄に「3 件を取り込み」と出て、地物の数だけ依頼が一覧に入ります"),
+          ok="状況欄に「3 件を取り込み」と表示され、地物の数だけ依頼が一覧に追加されます"),
     ], setup=setup)
 
 
@@ -786,16 +781,16 @@ def plan_course(p) -> Course:
 
     def no_answer() -> str:
         if not systems():
-            return "この練習の衛星システムには、返ってくる採否のファイルの決まり（requestExports の resultFile）がありません。5. の手入力で練習します。"
+            return "この練習の衛星システムには、返ってくる採否のファイルの設定（requestExports の resultFile）がありません。5. の手入力で練習します。"
         if not schedule.day or not any(handed_out(schedule.rows, x.system) for x in systems()):
-            return "撮像予定で開いている日に、書き出した依頼がありません（3. で書き出すと、ここで採否を入れられます）。"
+            return "撮像予定で開いている日に、書き出した依頼がありません（3. で書き出すと、ここで採否を入力できます）。"
         return ""
 
     def answer_text() -> str:
-        where = "、".join(path for _s, path in kept["answers"]) or "（作れませんでした）"
-        return ("システムから採否のファイルが返ってきたら、<b>結果ファイルの取り込み…</b> を押してそのファイルを選びます。"
-                f"練習用に、システムから返ってきたファイルを作りました: <b>{where}</b><br>"
-                "読み取った採用・不採用の件数が出たら、確かめて <b>取り込み</b> を押します。")
+        where = "、".join(path for _s, path in kept["answers"]) or "（作成に失敗）"
+        return ("システムから採否のファイルが返ってきたら、<b>結果ファイルの取り込み…</b> を押してそのファイルを選択します。"
+                f"練習用に、システムから返ってきたファイルを作成しました: <b>{where}</b><br>"
+                "読み取った採用・不採用の件数が表示されたら、確認して <b>取り込み</b> を押します。")
 
     def import_answer() -> None:
         if not kept["answers"]:
@@ -829,35 +824,35 @@ def plan_course(p) -> Course:
             p.to_sample()
         return ""
 
-    return Course("plan", "撮像計画を計算して出し、採否を入れる", "PLANNER",
-                  "撮像計画ファイル出力で計算 → 調整システムに渡すファイルを書き出す → 返ってきた採否を入れる（8 の手順）。",
+    return Course("plan", "撮像計画を計算して出力し、採否を入力する", "PLANNER",
+                  "撮像計画ファイル出力で計算 → 調整システムに渡すファイルを書き出す → 返ってきた採否を入力（8 の手順）。",
                   "howto-plan", [
-        S("1-1", "対象日を選んで計算する",
-          "ツールバーの <b>撮像計画ファイル出力</b> を押してドックを出します。<b>対象日</b> に計画を作る日（ふつうは明日）を選び、<b>計算</b> を押します。",
+        S("1-1", "対象日を選択して計算する",
+          "ツールバーの <b>撮像計画ファイル出力</b> を押してドックを表示します。<b>対象日</b> に計画を作成する日（通常は明日）を選択し、<b>計算</b> を押します。",
           target=lambda: [files.day, files.run_button] if shown(files) else p.button("撮像計画ファイル出力"),
           begin=lambda: id(files.plan) if files.plan is not None else None, done=calculated, demo=calculate,
           ready=lambda: files.store is not None and files.task is None,
-          ok="状況欄に候補・採用・見送りの件数が出て、依頼が一覧に並びます"),
-        S("2-1", "列を読み、採用を変える",
-          "<b>採用</b> の列にチェックが入った行がファイルに出ます。チェックを外すと見送り、入れると枠を超えても採用になります。"
-          "<b>結果・理由</b> の列に、「採用：まとめ 2 件」「見送り：撮像機会なし」など、そうなった理由が出ます。",
+          ok="状況欄に候補・採用・見送りの件数が表示され、依頼が一覧に並びます"),
+        S("2-1", "列の内容を見て、採用を変更する",
+          "<b>採用</b> の列にチェックが入った行がファイルに出力されます。チェックを外すと見送り、入れると枠を超えても採用になります。"
+          "<b>結果・理由</b> の列に、「採用：まとめ 2 件」「見送り：撮像機会なし」など、その結果になった理由が表示されます。",
           target=lambda: files.table, reveal=reveal(files, "撮像計画ファイル出力")),
-        S("2-2", "地図で確かめる",
-          "<b>地図に表示</b> にチェックを入れます。依頼の範囲（採用は緑、まとめは青、見送りは灰）と撮像の範囲（紫の破線）が地図に出ます。行を選ぶと、その依頼へ地図が移ります。",
+        S("2-2", "地図で確認する",
+          "<b>地図に表示</b> にチェックを入れます。依頼の範囲（採用は緑、まとめは青、見送りは灰）と撮像の範囲（紫の破線）が地図に表示されます。行を選択すると、地図がその依頼へ移動します。",
           target=lambda: files.on_map, reveal=reveal(files, "撮像計画ファイル出力"),
           done=lambda _b: files.on_map.isChecked(), demo=on_map),
-        S("3-1", "出力先を確かめて書き出す",
-          f"<b>出力先</b> のフォルダを確かめて、<b>書き出し</b> を押します。練習では、出力先は練習用のフォルダ（{os.path.join(p.outputs, '撮像計画ファイル')}）です。",
+        S("3-1", "出力先を確認して書き出す",
+          f"<b>出力先</b> のフォルダを確認して、<b>書き出し</b> を押します。練習では、出力先は練習用のフォルダ（{os.path.join(p.outputs, '撮像計画ファイル')}）です。",
           target=lambda: [files.own_folders if files.folder.isHidden() else files.folder, files.write_button], reveal=reveal(files, "撮像計画ファイル出力"),
           begin=lambda: list(files.paths), done=lambda before: question_yes() is not None or (before is not None and list(files.paths) != before),
-          demo=write, ok="ファイル名と件数を聞かれます"),
-        S("3-2", "ファイル名と件数を確かめる",
-          "システムごとのファイル名と件数が出ます。確かめて <b>はい</b> を押します。",
+          demo=write, ok="ファイル名と件数の確認画面が表示されます"),
+        S("3-2", "ファイル名と件数を確認する",
+          "システムごとのファイル名と件数が表示されます。確認して <b>はい</b> を押します。",
           target=lambda: question_yes() or files.status, begin=lambda: list(files.paths),
           done=lambda before: question_yes() is None and files.task is None and before is not None and bool(files.paths) and list(files.paths) != before,
-          demo=answer_yes, ok="状況欄に書き出した件数が出ます。書き出したファイルを調整システムに渡します"),
+          demo=answer_yes, ok="状況欄に書き出した件数が表示されます。書き出したファイルを調整システムに渡します"),
         S("4-1", "撮像予定で対象日を開く",
-          "ツールバーの <b>撮像予定</b> を押します。カレンダーで対象日を選びます。書き出したばかりの依頼は、一覧で「不明」です。",
+          "ツールバーの <b>撮像予定</b> を押します。カレンダーで対象日を選択します。書き出したばかりの依頼は、一覧で「不明」です。",
           target=lambda: schedule.calendar if shown(schedule) else p.button("撮像予定"),
           done=lambda _b: shown(schedule) and schedule.day == plan_day().isoformat() and not schedule.busy, demo=open_day),
         S("4-2", "返ってきた採否を取り込む", answer_text,
@@ -865,11 +860,11 @@ def plan_course(p) -> Course:
           # (「やって見せる」 waits for the dock: one asked while it reads would do nothing)
           begin=answer_files, done=lambda count: count is not None and not schedule.busy and answered() > count,
           ready=lambda: not schedule.busy, demo=import_answer, ok="ファイルにあった依頼が「採用」になります。ファイルになかった依頼は「不明」のままです"),
-        S("5-1", "電話などで聞いた採否を入れる",
-          "「不明」のままの行を選びます。必要なら <b>理由</b> を書き、<b>不採用</b> か <b>採用</b> を押します。"
-          "間違えたときは、行を選んで <b>不明に戻す</b> を押します。",
+        S("5-1", "電話などで聞いた採否を入力する",
+          "「不明」のままの行を選択します。必要なら <b>理由</b> を入力し、<b>不採用</b> か <b>採用</b> を押します。"
+          "間違えたときは、行を選択して <b>不明に戻す</b> を押します。",
           target=lambda: [schedule.table, schedule.reason, schedule.reject_button], reveal=reveal(schedule, "撮像予定"),
-          begin=snapshot, done=answered_by_hand, ready=lambda: not schedule.busy, demo=by_hand, ok="行の状態が変わり、理由が 理由 の列に入ります"),
+          begin=snapshot, done=answered_by_hand, ready=lambda: not schedule.busy, demo=by_hand, ok="行の状態が変わり、理由が 理由 の列に入力されます"),
     ], setup=setup)
 
 

@@ -157,7 +157,7 @@ def test_the_tree_and_an_organisation_added_under_another(plugin):
     assert wait_for(lambda: dock.chosen() is not None and dock.chosen().name == "第11隊")
     assert "    第11隊" in names(dock.tree)
     # The picker's button says what it does.
-    picker = OrgPickDialog(p.org_ledger, dock, "上位の組織を選ぶ")
+    picker = OrgPickDialog(p.org_ledger, dock, "上位の組織の選択")
     assert picker.buttons.button(picker.buttons.StandardButton.Ok).text() == "選択"
     picker.reject()
     # A parent cannot be the organisation itself or one under it.
@@ -207,7 +207,7 @@ def test_the_dock_keeps_what_is_typed_and_says_what_it_shows(plugin):
     fake.fail_next = {"error": {"code": 500, "message": "busy"}}
     p.org_ledger.load()
     assert wait_for(lambda: not p.org_ledger.loading)
-    assert "最新を取得できなかった" in dock.status.text() and dock.form.name.text() == "第1支援群（改）"
+    assert "最新の取得に失敗" in dock.status.text() and dock.form.name.text() == "第1支援群（改）"
     # A long name's title shortened, the whole of it on hovering; a problem said beside 保存.
     long = replace(p.org_ledger.book.find("ORG-SAMPLE02"), name="第123特別任務混成航空支援群司令部付属整備補給隊")
     dock._show_form(long)
@@ -265,7 +265,7 @@ def test_an_order_not_a_number_is_said_and_a_large_one_kept(plugin):
     for wrong in ("一番上", "nan", "1e999"):
         dock.form.order.setText(wrong)
         dock.save()
-        assert dock.form_status.text() == "表示順は数で指定"
+        assert dock.form_status.text() == "表示順は数値で指定"
     assert fake.layers[ORGS].rows[1]["attributes"]["SORT_ORDER"] == 1234567
 
 

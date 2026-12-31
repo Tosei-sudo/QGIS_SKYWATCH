@@ -1,5 +1,5 @@
 """
-観測記録ドックの「一覧は地図の表示範囲の記録だけ」 (tsudo 2026-12-15: 「表示範囲の観測記録だけを出す方法があっても
+観測記録ドックの「一覧は地図の表示範囲の記録のみ」 (tsudo 2026-12-15: 「表示範囲の観測記録だけを出す方法があっても
 いいかも」「動作設定は、設定の中にオプトアウトで入れるのがいいかな？」): the list of the 「記録」 tab shows the
 records, the things of the images before and after and the 不可範囲・誤検出 the map shows (turned too), and follows
 the map once it has stopped moving (shown anew only when what it shows changes). The record open in the form and
@@ -73,7 +73,7 @@ class ViewTest:
 
 
 class InViewPart(Part):
-    """観測記録ドックの「一覧は地図の表示範囲の記録だけ」."""
+    """観測記録ドックの「一覧は地図の表示範囲の記録のみ」."""
 
     #: The view the list was shown for (None: the whole image), which 「すべて継続」「すべて消失」 then go by.
     in_view_now: Optional[ViewTest] = None
@@ -85,7 +85,7 @@ class InViewPart(Part):
 
     def __init__(self, dock):
         super().__init__(dock)
-        # 「一覧は地図の表示範囲の記録だけ」 (obs_dock/in_view.py): the list follows the map once it is still.
+        # 「一覧は地図の表示範囲の記録のみ」 (obs_dock/in_view.py): the list follows the map once it is still.
         self.view_timer = QTimer(self.dock)
         self.view_timer.setSingleShot(True)
         self.view_timer.timeout.connect(self._view_settled)
@@ -163,7 +163,7 @@ class InViewPart(Part):
             self._view_settled()
 
     def set_list_in_view(self, on: bool) -> None:
-        """「一覧は地図の表示範囲の記録だけ」 turned on or off (kept for next time, per PC)."""
+        """「一覧は地図の表示範囲の記録のみ」 turned on or off (kept for next time, per PC)."""
         dock = self.dock
         obs_prefs.set_list_in_view(on)
         if dock.manage_part.in_view_check.isChecked() != on:

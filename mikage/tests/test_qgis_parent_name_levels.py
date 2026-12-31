@@ -69,7 +69,7 @@ def test_the_boxes_follow_the_levels_typed(plugin):
     editor.levels_input.setText("大分類、種別、級、サブタイプ")
     assert [b.text() for b in editor.parent_names.boxes] == ["種別", "級", "サブタイプ"] and editor.parent_names.chosen() == ["サブタイプ"]
     editor.levels_input.setText("")
-    assert editor.parent_names.boxes == [] and editor.parent_names.note.text() == "階層名を入れると、階層ごとに選べる"
+    assert editor.parent_names.boxes == [] and editor.parent_names.note.text() == "階層名を入力すると、階層ごとに選択可能"
     # A class below that names no levels of its own: nothing to choose there; it does once it names some.
     editor.select(["船舶", "あさひ級"])
     assert not editor.parent_names.isVisibleTo(editor.form) and not editor.parent_names_label.isVisibleTo(editor.form)
@@ -83,7 +83,7 @@ def test_a_table_without_the_column_says_so_and_offers_no_box(plugin, monkeypatc
     monkeypatch.setattr(dock.book.taxonomy_store, "lacks", lambda role: {"parentNameLevels": "PARENT_NAME_LEVELS"}.get(role), raising=False)
     editor.render()
     assert not any(b.isEnabled() for b in editor.parent_names.boxes)
-    assert editor.parent_names.note.text() == "分類の表に属性 PARENT_NAME_LEVELS がないため使えない（管理者に連絡）"
+    assert editor.parent_names.note.text() == "分類の表に属性 PARENT_NAME_LEVELS がないため使用不可（管理者に連絡）"
 
 
 def test_the_forms_words_call_it_so_too(plugin):

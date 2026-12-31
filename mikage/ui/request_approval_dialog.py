@@ -69,7 +69,7 @@ class RequestApprovalDialog(QDialog):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.returned = QCheckBox(self.tr("差し戻し中も表示"))
-        self.returned.setToolTip(self.tr("申請者に差し戻して、出し直しを待っている依頼も並べる"))
+        self.returned.setToolTip(self.tr("申請者に差し戻して、再申請を待っている依頼も表示"))
         self.returned.toggled.connect(lambda _on: self.render())
         layout.addWidget(self.returned)
         split = QSplitter(Qt.Orientation.Vertical)
@@ -93,18 +93,18 @@ class RequestApprovalDialog(QDialog):
         layout.addWidget(split, 1)
         row = QHBoxLayout()
         self.open_button = QPushButton(self.tr("開く…"))
-        self.open_button.setToolTip(self.tr("選んだ依頼を入力画面で開く（直してから承認可能。直した項目は申請者に伝わる）"))
+        self.open_button.setToolTip(self.tr("選択した依頼を入力画面で開く（修正してから承認可能。修正した項目は申請者に表示）"))
         self.open_button.clicked.connect(lambda: self.open())
         self.map_button = QPushButton(self.tr("地図で表示"))
         self.map_button.clicked.connect(lambda: self.show_on_map())
         self.approve_button = emphasize(QPushButton(self.tr("承認")))
-        self.approve_button.setToolTip(self.tr("選んだ依頼を承認して有効にする（撮像計画ファイルに出る）"))
+        self.approve_button.setToolTip(self.tr("選択した依頼を承認して有効に変更（撮像計画ファイルの出力対象）"))
         self.approve_button.clicked.connect(lambda: self.decide(APPROVE))
         self.return_button = QPushButton(self.tr("差し戻し…"))
-        self.return_button.setToolTip(self.tr("理由をつけて申請者に戻す（申請者が直して出し直す）"))
+        self.return_button.setToolTip(self.tr("理由を付けて申請者に戻す（申請者が修正して再申請）"))
         self.return_button.clicked.connect(lambda: self.decide(SEND_BACK))
         self.reject_button = QPushButton(self.tr("却下…"))
-        self.reject_button.setToolTip(self.tr("理由をつけて却下する（終わり。行は残る）"))
+        self.reject_button.setToolTip(self.tr("理由を付けて却下（以降の編集・再申請は不可。行は残る）"))
         self.reject_button.clicked.connect(lambda: self.decide(REJECT))
         for b in (self.open_button, self.map_button, self.approve_button, self.return_button, self.reject_button):
             row.addWidget(b)
@@ -172,7 +172,7 @@ class RequestApprovalDialog(QDialog):
                     item.setForeground(QBrush(QColor("#dc2626")))
                 items[1].setToolTip(self.tr("差し戻し中（申請者の出し直し待ち）"))
             items[7].setToolTip(plain_tip(cells[7]))
-            items[8].setToolTip(self.tr("同じ時期に範囲が重なるほかの依頼（有効・申請中。ほかのチームも）"))
+            items[8].setToolTip(self.tr("同じ時期に範囲が重なる他の依頼（有効・申請中。他のチームも）"))
             self.model.appendRow(items)
         for i, r in enumerate(self.rows):
             if r.id in chosen:
@@ -180,11 +180,11 @@ class RequestApprovalDialog(QDialog):
         if not (self.dock.groups and coordinated(self.dock.groups, self.dock.user())):
             text = self.tr("まとめ役を務めるチームなし（チームのまとめ役は「チーム…」で撮像計画の担当が設定）")
         elif self.rows:
-            text = self.tr("承認待ち {n} 件（古い順）。選んで承認・差し戻し・却下。直してから承認するときは「開く…」").format(n=len(self.rows))
+            text = self.tr("承認待ち {n} 件（古い順）。選択して承認・差し戻し・却下。修正してから承認するときは「開く…」").format(n=len(self.rows))
         else:
             text = self.tr("承認待ちの依頼なし")
         if self.dock.store is not None and not self.dock.store.approvals:
-            text += self.tr("。承認の記録の表がないので、差し戻し・却下は不可（管理者に連絡: requestStores[].approvals）")
+            text += self.tr("。承認の記録の表がないため、差し戻し・却下は不可（管理者に連絡: requestStores[].approvals）")
         self.status.setText(text)
         self._chosen()
 
@@ -205,7 +205,7 @@ class RequestApprovalDialog(QDialog):
                 name=chosen[0].name, n=len(self.overlaps)) if self.overlaps else self.tr("「{name}」と同じ時期に範囲が重なる依頼なし").format(
                 name=chosen[0].name))
         else:
-            self.overlap_label.setText(self.tr("依頼を 1 件選ぶと、同じ時期に範囲が重なる依頼を表示"))
+            self.overlap_label.setText(self.tr("依頼を 1 件選択すると、同じ時期に範囲が重なる依頼を表示"))
         self._update_buttons()
 
     def _update_buttons(self) -> None:
@@ -237,7 +237,7 @@ class RequestApprovalDialog(QDialog):
         from qgis.PyQt.QtWidgets import QInputDialog
 
         text, ok = QInputDialog.getMultiLineText(self, self.tr("{d}の理由").format(d=decision),
-                                                 self.tr("理由（{n} 件の申請者のフォームに出る）").format(n=n), self.reason)
+                                                 self.tr("理由（{n} 件の申請者のフォームに表示）").format(n=n), self.reason)
         return text.strip() if ok and text.strip() else None
 
     def decide(self, decision: str) -> bool:

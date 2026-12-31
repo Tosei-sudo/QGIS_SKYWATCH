@@ -478,7 +478,7 @@ TO_APPLICANT = (ADJUST, APPROVE, RETURN, REJECT)
 TO_COORDINATOR = (APPLY, REAPPLY, WITHDRAW)
 #: Why a notice is told.
 AS_APPLICANT, AS_COORDINATOR = "あなたの申請", "まとめ役"
-#: How a request stands after each action (the 「いま」 column); 自動 tells nothing.
+#: How a request stands after each action (the 「現在の状態」 column); 自動 tells nothing.
 STANDING = {APPLY: "承認待ち", REAPPLY: "承認待ち", ADJUST: "承認待ち", APPROVE: "承認済み", OWN: "有効", RESUME: "有効",
             RETURN: "差し戻し中", REJECT: "却下", WITHDRAW: "取り下げ", STOP: "停止"}
 

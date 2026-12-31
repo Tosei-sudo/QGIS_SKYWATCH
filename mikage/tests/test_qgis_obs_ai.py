@@ -223,7 +223,7 @@ def test_the_scores_set_in_the_menu_are_followed(second):
 
 
 def test_only_the_new_results_in_view_are_recorded_at_once(second):
-    """「一覧は地図の表示範囲の記録だけ」: the buttons say so, as 「範囲内を継続」 does."""
+    """「一覧は地図の表示範囲の記録のみ」: the buttons say so, as 「範囲内を継続」 does."""
     _p, dock, _ship, _near, _far = second
     dock.unmatch([c.source.object_id for c in dock.book.carried()])
     assert dock.ai_label.text().startswith("AI 新規 2")

@@ -78,7 +78,7 @@ def test_nothing_found_finishes_without_a_window(plugin):
     finally:
         audit.record = keep
     assert [k.get("result") for a, k in seen if a[:2] == ("assignment", "obs-check")] == ["ok"]
-    assert wait_for(lambda: "注意なしで担当を完了" in dock.status.text() and "クリック記録を止めた" in dock.status.text())
+    assert wait_for(lambda: "注意なしで担当を完了" in dock.status.text() and "クリック記録を停止" in dock.status.text())
     assert not dock.active
 
 
@@ -168,7 +168,7 @@ def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
     assert not dock._went()
     leave = dock.open_work_dialog()
     assert dock.book.current.id == first.id and leave is not None and [x.image_id for x in leave.rows] == [first.id]
-    assert "a.tif に移る前に" in leave.lead.text() and leave.cancel_button.text() == "この画像に残る"
+    assert "a.tif に移動する前に" in leave.lead.text() and leave.cancel_button.text() == "この画像に残る"
     assert "未完了のため移動不可" in dock.status.text()
     # Every way of going: ▶◀ and the image list too (the window raised again, the dock kept on its image).
     dock.step(1)
@@ -197,7 +197,7 @@ def test_recording_goes_on_after_the_assignment_is_done_when_turned_off(plugin):
     dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
     dock.assignment_bar.check_button.click()
     assert wait_for(lambda: _own_row(work, first.id)["STATUS"] == "完了")
-    assert dock.active and "クリック記録を止めた" not in dock.status.text()
+    assert dock.active and "クリック記録を停止" not in dock.status.text()
     dock.stop_after_done_check.setChecked(True)
 
 
@@ -326,7 +326,7 @@ def test_offline_the_work_goes_on_and_the_images_are_taken_when_back(plugin):
     assert wait_for(lambda: _own_row(work, first.id) is not None and dock.assignment_bar.items)
     assert wait_for(lambda: dock.open_work_dialog() is not None)
     dialog = dock.open_work_dialog()
-    assert "オフラインの間" in dialog.lead.text() and {x.image_id for x in dialog.rows} == {first.id, "OLD"}
+    assert "オフライン中" in dialog.lead.text() and {x.image_id for x in dialog.rows} == {first.id, "OLD"}
 
 
 def test_the_image_closed_with_the_assignment_open_asks_it_closed(plugin):
@@ -348,7 +348,7 @@ def test_the_image_closed_with_the_assignment_open_asks_it_closed(plugin):
     QgsProject.instance().removeMapLayers(list(first.layer_ids))
     assert wait_for(lambda: dock.open_work_dialog() is not None)
     dialog = dock.open_work_dialog()
-    assert [x.image_id for x in dialog.rows] == [first.id] and "移る前に" in dialog.lead.text()
+    assert [x.image_id for x in dialog.rows] == [first.id] and "移動する前に" in dialog.lead.text()
     assert "閉じたが、担当は未完了" in dock.status.text()
     # Not open any more: 開く brings it back to go on (or 点検 / 渡す from here).
     assert dialog.open_button.isEnabled() and not dialog.release_button.isEnabled()

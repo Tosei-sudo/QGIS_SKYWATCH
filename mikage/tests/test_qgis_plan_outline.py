@@ -111,7 +111,7 @@ def click(canvas, point, button=LEFT):
 def test_the_pen_draws_the_outline_anew(dialog):
     canvas = dialog.canvas
     dialog.tool_buttons[PEN].click()
-    assert "一筆で囲む" in dialog.hint.text() and "置き換わる" in dialog.hint.text()
+    assert "一筆で囲む" in dialog.hint.text() and "置き換え" in dialog.hint.text()
     stroke(canvas, circle(100, 50, 40, 300))
     canvas.grab()
     assert 8 <= len(dialog.outline) <= 40 and area(dialog.outline) == pytest.approx(math.pi * 1600, rel=0.05)
@@ -134,7 +134,7 @@ def test_boxes_and_circles_added_and_cut(dialog):
     stroke(canvas, [(2, 80), (50, 120), (90, 150)])
     assert corners(dialog.outline) == {(0, 0), (200, 0), (200, 100), (90, 100), (90, 150), (0, 150)} and canvas.tool == BOX
     stroke(canvas, [(300, 0), (320, 40)])
-    assert "離れているため、足せない" in dialog.problem.text() and not dialog.problem.isHidden() and len(dialog.outline) == 6
+    assert "離れているため、追加不可" in dialog.problem.text() and not dialog.problem.isHidden() and len(dialog.outline) == 6
     dialog.mode_buttons[CUT].click()
     dialog.tool_buttons[CIRCLE].click()
     assert dialog.problem.isHidden()

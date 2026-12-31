@@ -117,7 +117,7 @@ def test_every_course_runs_to_its_end_by_its_demos(practising, key):
     assert [n for n, _how, _why in passed] == [s.number for s in course.steps]
     skipped = [(n, why) for n, how, why in passed if how == "skip"]
     assert skipped == [], skipped
-    assert tutorial.finished and "終えました" in tutorial.guide.title.text()
+    assert tutorial.finished and "完了しました" in tutorial.guide.title.text()
     progress = read_progress(training_io.active().files.progress)
     assert progress[key]["done"] is True
     if key == "obs":

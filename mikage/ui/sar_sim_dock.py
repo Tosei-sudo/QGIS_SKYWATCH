@@ -73,7 +73,7 @@ class SarSimDock(PluginDock):
         self._said_lock = threading.Lock()
         self._setting = False
 
-        intro = QLabel(_tr("建物と地形から、指定した向きの衛星が写す SAR 画像を計算し、反射の要素ごとのレイヤーで地図に出す"))
+        intro = QLabel(_tr("建物と地形から、指定した向きの衛星が撮像する SAR 画像を計算し、反射の要素ごとのレイヤーで地図に表示"))
         intro.setWordWrap(True)
         self.body.addWidget(intro)
 
@@ -87,7 +87,7 @@ class SarSimDock(PluginDock):
         area.addButton(self.in_box)
         self.draw_button = QPushButton(_tr("四角を描く"))
         self.draw_button.setCheckable(True)
-        self.draw_button.setToolTip(_tr("地図をドラッグして計算する範囲を描く"))
+        self.draw_button.setToolTip(_tr("地図をドラッグして計算範囲を描く"))
         self.draw_button.toggled.connect(self._draw_toggled)
         row = QHBoxLayout()
         for w in (self.in_view, self.in_box, self.draw_button):
@@ -111,8 +111,8 @@ class SarSimDock(PluginDock):
         self.toward.setSuffix("°")
         self.toward.setValue(90)
         self.toward.setToolTip(_tr("地面から見た衛星の方位（北から時計回り）"))
-        self.from_image = QPushButton(_tr("選んだ画像から"))
-        self.from_image.setToolTip(_tr("レイヤーパネルで選んだ SAR 画像の入射角と衛星の方位を、クイック幾何補正と同じ読み方で入れる"))
+        self.from_image = QPushButton(_tr("選択した画像から"))
+        self.from_image.setToolTip(_tr("レイヤーパネルで選択した SAR 画像の入射角と衛星の方位を、クイック幾何補正と同じ方法で読み取って入力"))
         self.from_image.clicked.connect(lambda: self.use_layer(self.iface.activeLayer()))
         angles = QHBoxLayout()
         angles.addWidget(QLabel(_tr("入射角")))
@@ -180,7 +180,7 @@ class SarSimDock(PluginDock):
         reset = QPushButton(_tr("既定に戻す"))
         reset.clicked.connect(self.reset_materials)
         grid.addWidget(reset, len(ss.MATERIAL_NAMES) + 1, 0, 1, 2)
-        tip = QLabel(_tr("拡散: 四方へ散る強さ。鏡面: 鏡のように跳ね返る割合。広がり: 鏡の返りの広がり"))
+        tip = QLabel(_tr("拡散: 四方へ散乱する強さ。鏡面: 鏡のように反射する割合。広がり: 鏡面反射の広がり"))
         tip.setWordWrap(True)
         grid.addWidget(tip, len(ss.MATERIAL_NAMES) + 2, 0, 1, 4)
         self.body.addWidget(self.details)
@@ -208,7 +208,7 @@ class SarSimDock(PluginDock):
         self.stop_button = QPushButton(_tr("中止"))
         self.stop_button.clicked.connect(self.stop)
         self.folder_button = QPushButton(_tr("結果のフォルダを開く"))
-        self.folder_button.setToolTip(_tr("計算の結果（GeoTIFF と条件）を残したフォルダ"))
+        self.folder_button.setToolTip(_tr("計算の結果（GeoTIFF と条件）を保存したフォルダ"))
         self.folder_button.clicked.connect(self.open_folder)
         for b in (self.run_button, self.stop_button, self.folder_button):
             buttons.addWidget(b)
@@ -247,7 +247,7 @@ class SarSimDock(PluginDock):
         service = getattr(self.context.config, "sar_sim_service", None)
         self.on_server.setEnabled(service is not None)
         self.on_server.setToolTip(_tr("サーバーの Web ツールで区画を同時に計算（同時に {n} 区画）").format(n=service.jobs) if service
-                                  else _tr("設定ファイルに sarSimService（SAR シミュレーションの Web ツール）がないので使用不可"))
+                                  else _tr("設定ファイルに sarSimService（SAR シミュレーションの Web ツール）がないため使用不可"))
         if service is None and self.on_server.isChecked():
             self.on_pc.setChecked(True)
         self.update_estimate()
@@ -288,24 +288,24 @@ class SarSimDock(PluginDock):
         self.look_label.setText(_tr("衛星は{d}（{a:.0f}°）・{o}").format(d=compass(look.toward), a=look.toward, o=self.look_from))
 
     def use_layer(self, layer) -> None:
-        """The direction of an image (its right-click, 「選んだ画像から」), read as クイック幾何補正 reads it (a task: the file may be far)."""
+        """The direction of an image (its right-click, 「選択した画像から」), read as クイック幾何補正 reads it (a task: the file may be far)."""
         from qgis.core import QgsRasterLayer
 
         self._show_dock()
         if not isinstance(layer, QgsRasterLayer):
-            self.say(_tr("レイヤーパネルで SAR 画像を選んでから押す"))
+            self.say(_tr("レイヤーパネルで SAR 画像を選択してから押す"))
             return
         name = layer.name()
         keeper = self.keeper()
 
         def done(look) -> None:
             if look is None:
-                self.say(_tr("「{n}」から入射角と衛星の方位は読み込み不可（手で入れる）").format(n=name))
+                self.say(_tr("「{n}」から入射角と衛星の方位は読み込み不可（手入力が必要）").format(n=name))
                 return
             self.set_look(look.incidence, look.toward, _tr("画像「{n}」").format(n=name))
-            self.say(_tr("「{n}」の向きを入れた").format(n=name))
+            self.say(_tr("「{n}」の向きを入力").format(n=name))
 
-        run_task(_tr("SAR 画像の向きを読む"), lambda _task: io.look_of_layer(layer, keeper), done,
+        run_task(_tr("SAR 画像の向きの読み込み"), lambda _task: io.look_of_layer(layer, keeper), done,
                  lambda m: self.say(m), hidden=True)
 
     def use_opportunity(self, op, name: str = "", centre: Optional[tuple] = None) -> None:
@@ -318,15 +318,15 @@ class SarSimDock(PluginDock):
         self.set_look(op.incidence, op.azimuth, _tr("撮像計画「{n}」").format(n=name) if name else _tr("撮像計画の候補"))
         if centre is not None:
             self._set_box(_around(*centre))
-            self.say(_tr("撮像計画の候補の向きと、目標のまわり {m:.0f} m 四方を入れた").format(m=AROUND))
+            self.say(_tr("撮像計画の候補の向きと、目標の周囲 {m:.0f} m 四方を入力").format(m=AROUND))
         else:
-            self.say(_tr("撮像計画の候補の向きを入れた。範囲を決めて「計算」"))
+            self.say(_tr("撮像計画の候補の向きを入力。範囲を設定して「計算」"))
 
     def use_place(self, lon: float, lat: float, name: str = "") -> None:
         """A box of AROUND m about a place (a building's middle)."""
         self._show_dock()
         self._set_box(_around(lon, lat))
-        self.say(_tr("「{n}」のまわり {m:.0f} m 四方を範囲にした").format(n=name or _tr("建物"), m=AROUND))
+        self.say(_tr("「{n}」の周囲 {m:.0f} m 四方を範囲に設定").format(n=name or _tr("建物"), m=AROUND))
 
     def _show_dock(self) -> None:
         self.show()
@@ -410,10 +410,10 @@ class SarSimDock(PluginDock):
         service = getattr(self.context.config, "sar_sim_service", None)
         if self.on_server.isChecked() and service is not None:
             at_once = min(service.jobs, tiles)
-            text = _tr("見込み: {t} 区画、サーバーで長くて約 {s}（同時に {n} 区画。サーバーの速さで変わる）").format(
+            text = _tr("見込み: {t} 区画、サーバーで最長約 {s}（同時に {n} 区画。サーバーの速さで変わる）").format(
                 t=tiles, s=_duration(seconds / at_once + tiles * 2), n=at_once)
         else:
-            text = _tr("見込み: {t} 区画、この PC で長くて約 {s}").format(t=tiles, s=_duration(seconds))
+            text = _tr("見込み: {t} 区画、この PC で最長約 {s}").format(t=tiles, s=_duration(seconds))
         self.estimate_label.setText(text)
 
     # ---- the run ------------------------------------------------------------------------------------
@@ -433,7 +433,7 @@ class SarSimDock(PluginDock):
         if pixels > ss.WARN_PIXELS:
             # (card 「上限なし（注意だけ出す）」: no limit, the time said first.)
             if not ask_no(self, _tr("SAR シミュレーション"),
-                          _tr("{p}を計算する。{e}。区画に分けて計算するのでメモリーは足りるが、時間がかかる。始めますか").format(
+                          _tr("{p}を計算。{e}。区画に分けて計算するためメモリーは不足しないが、時間がかかる。開始しますか？").format(
                               p=_pixels(pixels), e=self.estimate_label.text().replace(_tr("見込み: "), _tr("見込みは "))),
                           _tr("計算")):
                 return
@@ -451,13 +451,13 @@ class SarSimDock(PluginDock):
             self.last_folder = outcome.folder
             io.add_layers(outcome)
             notes = "。".join(outcome.notes)
-            self.say(_tr("計算した（{s}）。{n}").format(s=_duration(outcome.seconds), n=notes))
+            self.say(_tr("計算完了（{s}）。{n}").format(s=_duration(outcome.seconds), n=notes))
             self._update_buttons()
 
         def failed(message: str) -> None:
             self.task = None
             self.ticker.stop()
-            self.say(_tr("中止した") if message == "取消" else _tr("計算できなかった: {m}").format(m=message))
+            self.say(_tr("中止") if message == "取消" else _tr("計算に失敗: {m}").format(m=message))
             self._update_buttons()
 
         self.say(_tr("計算中…"))

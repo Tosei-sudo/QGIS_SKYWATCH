@@ -194,7 +194,7 @@ def test_rows_and_grids_are_laid_out_left_out_and_recorded_in_one(plugin):
     car = measured_sample(dock)
     dock.row_button.setChecked(True)
     assert dock.many.mode == "row" and dock.many.row_box.isVisibleTo(dock)
-    assert dock.status.text() == "列の始め（最初の 1 つの中心）をクリック"
+    assert dock.status.text() == "列の先頭（最初の 1 つの中心）をクリック"
     a, b = (139.62, 35.62), (139.66, 35.62)
     dock.map_clicked(*a, None)
     dock.map_hovered(*b)
@@ -225,7 +225,7 @@ def test_rows_and_grids_are_laid_out_left_out_and_recorded_in_one(plugin):
     c = (139.62, 35.60)
     for place in (a, b):
         dock.map_clicked(*place, None)
-    assert not dock.many.layout_.ready and dock.status.text() == "最後の列の始め（最初の 1 つの中心）をクリック"
+    assert not dock.many.layout_.ready and dock.status.text() == "最後の列の先頭（最初の 1 つの中心）をクリック"
     dock.map_clicked(*c, None)
     dock.many.columns_input.setValue(3)
     dock.many.rows_input.setValue(2)
@@ -303,7 +303,7 @@ def test_turning_a_mode_on_lets_a_new_record_being_made_go(plugin, monkeypatch):
         button.setChecked(True)
         assert not dock.form.isVisible() and dock.pending is None and dock.many.mode
         dock.set_many_mode("")
-    assert asked == ["「連続」に移る", "「並べる」に移る"]
+    assert asked == ["「連続」に切り替える", "「並べる」に切り替える"]
     # Nothing typed: let go without a question.
     dock.map_clicked(139.65, 35.63, None)
     dock.stamp_button.setChecked(True)

@@ -51,11 +51,11 @@ class ModesPart(Part):
         self.stamp_button = self.many_menu.addAction(tr("連続: 見本と同じものを続けて記録（S）"))
         self.stamp_button.setToolTip(tr("見本と同じものを続けて記録（S）\n"
                                         "ダブルクリック: 見本と同じ向きで記録\n"
-                                        "押してドラッグ: ドラッグした方へ向けて記録\n"
+                                        "押してドラッグ: ドラッグした方向に向けて記録\n"
                                         "Backspace: 1 つ取り消し"))
         self.row_button = self.many_menu.addAction(tr("並べる: 列・格子に並べて記録（G）"))
         self.row_button.setToolTip(tr("見本と同じものを列・格子に並べて記録（G）\n"
-                                      "列の両端（格子はさらに最後の列の始め）をクリックし、数を合わせて Enter"))
+                                      "列の両端（格子はさらに最後の列の先頭）をクリックし、数を合わせて Enter"))
         for action, mode in ((self.stamp_button, "stamp"), (self.row_button, "row")):
             action.setCheckable(True)
             action.toggled.connect(lambda on, m=mode: self.set_many_mode(m if on else ""))
@@ -87,7 +87,7 @@ class ModesPart(Part):
         「クリック記録」 pressed (R): turned off with something typed in the form, 保存・破棄・入力に戻る is
         asked first (再検証 R4); 入力に戻る: recording goes on, the form as it was.
         """
-        if not on and self.dock.active and not self.dock.images_part.let_form_go(self.tr("クリック記録を止める")):
+        if not on and self.dock.active and not self.dock.images_part.let_form_go(self.tr("クリック記録を停止する")):
             self.record_button.blockSignals(True)
             self.record_button.setChecked(True)
             self.record_button.blockSignals(False)
@@ -253,7 +253,7 @@ class ModesPart(Part):
         button = self.many_button
         button.setText({"stamp": self.tr("連続中"), "row": self.tr("並べる中")}.get(on, self.tr("連続記録")))
         button.setToolTip(self.tr("同じものが並ぶとき、見本と同じものを続けて記録（連続 S）・列や格子に並べて記録（並べる G）")
-                          if not on else self.tr("「{m}」で記録中。メニューで外すか Esc で終了").format(m=self.tr("連続") if on == "stamp" else self.tr("並べる")))
+                          if not on else self.tr("「{m}」で記録中。メニューで解除するか Esc で終了").format(m=self.tr("連続") if on == "stamp" else self.tr("並べる")))
         button.setCheckable(bool(on))
         button.setChecked(bool(on))
 
@@ -270,7 +270,7 @@ class ModesPart(Part):
             mode = ""
         pending = form_part.pending
         stays = bool(mode) and mode != dock.many.mode and pending is not None and pending[2] is None and pending[3] is None \
-            and not dock.images_part.let_form_go(self.tr("「{m}」に移る").format(m=self.tr("連続") if mode == "stamp" else self.tr("並べる")))
+            and not dock.images_part.let_form_go(self.tr("「{m}」に切り替える").format(m=self.tr("連続") if mode == "stamp" else self.tr("並べる")))
         if stays:
             # A new record with something typed (再検証 R7): asked first; 入力に戻る: the mode stays as it was.
             mode = dock.many.mode
@@ -327,7 +327,7 @@ class ModesPart(Part):
         if on and not dock.book.keeps_unseen_areas():
             dock.say(self.tr("この保存先では不可範囲は記録不可（管理者に連絡: UNSEEN_REASON）［E704］"))
             on = False
-        if on and not map_input_part.area_mode and not dock.images_part.let_form_go(self.tr("不可範囲の記録に移る")):
+        if on and not map_input_part.area_mode and not dock.images_part.let_form_go(self.tr("不可範囲の記録に切り替える")):
             # Something typed in the form (再検証 R5): asked first; 入力に戻る: no area, the form as it was.
             on = False
         if self.unseen_area_button.isChecked() != on:

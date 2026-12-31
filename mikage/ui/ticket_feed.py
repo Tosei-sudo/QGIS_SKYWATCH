@@ -46,8 +46,8 @@ class TicketFeed(PolledFeed):
         #: Opens a ticket (id, number): set by the feature.
         self.open_ticket: Callable[[str, str], Any] = lambda _id, _no: None
         self.names: dict[str, str] = {}
-        self.go_button = self.button(self.tr("開く"), self.tr("選んだ行（なければいちばん上）のチケットを開く。ダブルクリックでも"), lambda: self.go(self.row_meant()))
-        self.read_button = self.button(self.tr("すべて既読"), self.tr("知らせをすべて既読に（ブラウザの「チケット」でも既読になる）"), self.read_all)
+        self.go_button = self.button(self.tr("開く"), self.tr("選択した行（未選択なら一番上）のチケットを開く。ダブルクリックでも可"), lambda: self.go(self.row_meant()))
+        self.read_button = self.button(self.tr("すべて既読"), self.tr("通知をすべて既読に（ブラウザの「チケット」でも既読になる）"), self.read_all)
 
     # ---- reading -------------------------------------------------------------------------------------------------
 
@@ -79,7 +79,7 @@ class TicketFeed(PolledFeed):
             n["unread"] = False
         self._count(None if behind else notices.get("unread"))
         self.render_rows()
-        said = self.tr("自分あてのチケットの知らせ {n} 件（{t} 確認）").format(n=len(self.rows), t=time_display.now_text("%H:%M:%S"))
+        said = self.tr("自分宛てのチケットの通知 {n} 件（{t} 確認）").format(n=len(self.rows), t=time_display.now_text("%H:%M:%S"))
         self.status.setText("\n".join(x for x in (said, notices.get("problem") or "") if x))
         told = self._told_at()
         new = [n for n in self.rows if n.get("unread") and (n.get("at") or 0) > told]
@@ -164,5 +164,5 @@ class TicketFeed(PolledFeed):
             n["unread"] = False
         self._count(0)
         self.render_rows()
-        run_task(self.tr("チケットの知らせを既読に"), lambda _task: tickets_io.desk_of(context).notices_read({"at": at}), None,
+        run_task(self.tr("チケットの通知を既読に"), lambda _task: tickets_io.desk_of(context).notices_read({"at": at}), None,
                  lambda m: None if sip.isdeleted(self) else self.status.setText(self.tr("既読の送信に失敗: {m}").format(m=m)), hidden=True)

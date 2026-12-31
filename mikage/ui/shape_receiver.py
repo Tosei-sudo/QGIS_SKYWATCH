@@ -196,7 +196,7 @@ class ShapeReceiver(QObject):
         bar = self.iface.messageBar()
         title = self.tr("外部から図形を受け取る")
         if not n:
-            bar.pushWarning(title, plain_tip(self.tr("{who} からの図形を表示できなかった（{e}）").format(
+            bar.pushWarning(title, plain_tip(self.tr("{who} からの図形の表示に失敗（{e}）").format(
                 who=sender.text, e=" / ".join(shapes.errors[:5]) or self.tr("図形なし"))))
             return 0, shapes.title, shapes.errors
         layers = layers_of_shapes(shapes, sender.text)
@@ -205,7 +205,7 @@ class ShapeReceiver(QObject):
         self._bring_forward()
         text = self.tr("{who} から図形 {n} 個を受け取り、レイヤー「{layer}」に追加").format(who=sender.text, n=f"{n:,}", layer=shapes.title)
         if shapes.errors:
-            text += self.tr("（読めなかったもの: {e}）").format(e=" / ".join(shapes.errors[:5]))
+            text += self.tr("（読み込めなかったもの: {e}）").format(e=" / ".join(shapes.errors[:5]))
             bar.pushWarning(title, plain_tip(text))
         else:
             bar.pushSuccess(title, plain_tip(text))

@@ -84,7 +84,7 @@ class OutputsPart(Part):
 
     def sync_record_classes(self, ask: Optional[Callable[[str], bool]] = None) -> None:
         """
-        「記録の種別をそろえる」 (分類 ID, 2026-12-01): what would change looked
+        「記録の種別の統一」 (分類 ID, 2026-12-01): what would change looked
         at first (a shared store: in a task, its records' kinds and ids only),
         then, when the person says so, the records given
         their 分類 ID and 個体 ID and old paths made the classes' now.
@@ -107,29 +107,29 @@ class OutputsPart(Part):
                 dock.say(found)
                 return
             if not found.changed:
-                dock.say(self.tr("そろえる記録なし（{n} 件を確認）").format(n=found.looked))
+                dock.say(self.tr("統一が必要な記録なし（{n} 件を確認）").format(n=found.looked))
                 return
             lines = [self.tr("記録 {n} 件を確認しました。").format(n=found.looked), "",
-                     self.tr("・分類 ID を入れる: {n} 件").format(n=found.filled),
-                     self.tr("・種別を今の分類の名前にする: {n} 件").format(n=found.renamed),
-                     self.tr("・個体 ID を入れる: {n} 件").format(n=found.members)]
+                     self.tr("・分類 ID を入力: {n} 件").format(n=found.filled),
+                     self.tr("・種別を現在の分類の名前に変更: {n} 件").format(n=found.renamed),
+                     self.tr("・個体 ID を入力: {n} 件").format(n=found.members)]
             if found.unknown:
                 top = "、".join(f"{k}（{v}）" for k, v in found.unknown.most_common(3))
                 lines += ["", self.tr("分類体系にない種別の記録 {n} 件はそのまま: {k}").format(n=sum(found.unknown.values()), k=top)]
-            lines += ["", self.tr("記録の修正日時・更新者は変わりません。そろえますか？")]
+            lines += ["", self.tr("記録の修正日時・更新者は変わりません。統一しますか？")]
             text = "\n".join(lines)
             if not (ask(text) if ask is not None else self._ask_sync(text)):
                 return
-            dock.do(self.tr("記録の種別をそろえる"), lambda book: book.sync_classes(found))
+            dock.do(self.tr("記録の種別の統一"), lambda book: book.sync_classes(found))
 
         dock.do(self.tr("記録の種別の確認"), plan, confirm, read=True)
 
     def _ask_sync(self, text: str) -> bool:
         from qgis.PyQt.QtWidgets import QMessageBox
 
-        box = QMessageBox(QMessageBox.Icon.Question, self.tr("記録の種別をそろえる"), text, parent=self.dock)
+        box = QMessageBox(QMessageBox.Icon.Question, self.tr("記録の種別の統一"), text, parent=self.dock)
         go = box.addButton(self.tr("そろえる"), QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(self.tr("やめる"), QMessageBox.ButtonRole.RejectRole)
+        box.addButton(self.tr("取消"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         return box.clickedButton() is go
 

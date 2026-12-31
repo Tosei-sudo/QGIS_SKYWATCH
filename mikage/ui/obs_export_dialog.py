@@ -187,7 +187,7 @@ class ExportDialog(QDialog):
         self.review_select = QComboBox()
         for key, label in rv.REVIEW_FILTERS.items():
             self.review_select.addItem(self.tr(label), key)
-        self.review_select.setToolTip(self.tr("観測記録の確認の流れの状態で絞る（既定は担当が完了していない作業中の記録を除く）"))
+        self.review_select.setToolTip(self.tr("観測記録の確認の流れの状態で絞り込み（既定は担当が完了していない作業中の記録を除く）"))
         self.review_select.currentIndexChanged.connect(lambda _i: self.count())
         form.addRow(self.tr("確認の状態"), self.review_select)
         self.review_label = form.labelForField(self.review_select)
@@ -566,7 +566,7 @@ class ExportDialog(QDialog):
             # An image being worked on has 作業中 records only: 「0 件」 alone looked as if they were lost.
             left = len(self.records(review="all")[0]) - len(rows)
             if left:
-                text += self.tr("（ほかに、確認の状態で除いた記録 {n} 件）").format(n=left)
+                text += self.tr("（他に、確認の状態で除いた記録 {n} 件）").format(n=left)
         self.count_label.setText(text)
         self.save_button.setEnabled(bool(rows))
         assist = self.dock.context.text_assist

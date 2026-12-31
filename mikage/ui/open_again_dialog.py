@@ -79,7 +79,7 @@ class OpenAgainDialog(QDialog):
         buttons = QDialogButtonBox()
         self.open_button = buttons.addButton(self.tr("開く"), QDialogButtonBox.ButtonRole.AcceptRole)
         self.catalog_button = QPushButton(self.tr("カタログで再検索"))
-        self.catalog_button.setToolTip(self.tr("前回のファイルを使わず、画像カタログを画像 ID で検索"))
+        self.catalog_button.setToolTip(self.tr("前回のファイルを使用せず、画像カタログを画像 ID で検索"))
         buttons.addButton(self.catalog_button, QDialogButtonBox.ButtonRole.ActionRole)
         buttons.addButton(self.tr("取消"), QDialogButtonBox.ButtonRole.RejectRole)
         self.open_button.setDefault(True)

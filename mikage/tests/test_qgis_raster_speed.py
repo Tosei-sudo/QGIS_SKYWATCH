@@ -157,7 +157,7 @@ def test_the_dialog_turns_it_off_and_on(monkeypatch):
     assert "MIKAGE が変更（元: オフ）" in texts
     # 縮小・拡大をなめらかに (rasterSpeed.smooth, on by default): on and off with the rest, and by itself.
     assert smooth_read.on() and "MIKAGE が使用（設定ファイルの rasterSpeed.smooth）" in texts and dialog.smooth.isChecked()
-    assert "画素を選んで" in dialog.set_smooth(False) and not smooth_read.on() and smooth_read.ON
+    assert "画素を選択して" in dialog.set_smooth(False) and not smooth_read.on() and smooth_read.ON
     assert "使わない" in [dialog.table.item(r, 2).text() for r in range(dialog.table.rowCount())]
     assert dialog.set_smooth(True) == "縮小・拡大・回転した画像をなめらかに描画" and smooth_read.on()
     # 回した地図・ピラミッドのない大きな画像 (rasterSpeed.smoothTurn・partsFirst, on by default): the first with 「なめらかに描画」 too.

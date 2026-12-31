@@ -563,7 +563,7 @@ class AssignmentBar(QWidget):
 
     def hand_to(self, x: Assignment, to: str, then: Optional[Callable[[], None]] = None,
                 failed: Optional[Callable[[str], None]] = None) -> None:
-        """「ほかの人に渡す」: the row's 担当者 becomes `to` (the records stay; they finish it)."""
+        """「他の人に渡す」: the row's 担当者 becomes `to` (the records stay; they finish it)."""
         from dataclasses import replace
 
         to = to.strip()

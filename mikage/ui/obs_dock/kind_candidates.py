@@ -53,8 +53,8 @@ class KindCandidatesPart(Part):
         self.cands_button.setText(self.tr("候補"))
         self.cands_button.setCheckable(True)
         self.cands_button.setToolTip(self.tr(
-            "A か B か不明なとき: 押している間は、種別・個体のボタンを押すと候補に足す（もう一度で外す）\n"
-            "Ctrl を押しながら（ペンのボタン 1 を Ctrl にしていればそれでも）押しても同じ。候補は同じ大分類の中で {n} つまで。\n"
+            "A か B か不明なとき: 押している間は、種別・個体のボタンを押すと候補に追加（再度押すと解除）\n"
+            "Ctrl を押しながら（ペンのボタン 1 を Ctrl に割り当てている場合はそのボタンでも）押しても同じ。候補は同じ大分類の中で {n} つまで。\n"
             "種別は候補に共通の上の分類になる").format(n=CANDIDATES_MAX))
         line.addWidget(self.cands_button)
         section.set_field(row)
@@ -126,7 +126,7 @@ class KindCandidatesPart(Part):
                     self._set_kind_candidates(tuple(cands), view=kind)
                     return
         if not same_candidate_root(cands, c):
-            self._cands_note = self.tr("候補は同じ大分類の中だけ")
+            self._cands_note = self.tr("候補は同じ大分類の中のみ")
             self.render_kind_candidates()
             return
         out = toggled_candidates(cands, c)
@@ -201,7 +201,7 @@ class KindCandidatesPart(Part):
             return
         self.cands_layout.addWidget(QLabel(self.tr("候補の種別:")))
         for c in cands:
-            tip = self.tr("{c}\n押すと候補から外す").format(c=c.text())
+            tip = self.tr("{c}\n押すと候補から除外").format(c=c.text())
             b = chip_button(f"{dock.book.class_names.candidate(c)} ×", tip, lambda c=c: self.toggle_kind_candidate(c.kind, c.member))
             b.setCheckable(False)
             self.cands_layout.addWidget(b)
@@ -211,8 +211,8 @@ class KindCandidatesPart(Part):
                 theme.tint(more, "color: #6b7280;")
                 self.cands_layout.addWidget(more)
             stop = QToolButton()
-            stop.setText(self.tr("やめる"))
-            stop.setToolTip(self.tr("候補をすべて外す（種別はいまのまま）"))
+            stop.setText(self.tr("すべて解除"))
+            stop.setToolTip(self.tr("候補をすべて解除（種別は現在のまま）"))
             stop.clicked.connect(lambda _on=False: self.clear_kind_candidates())
             self.cands_layout.addWidget(stop)
         elif self._cands_past:
@@ -220,7 +220,7 @@ class KindCandidatesPart(Part):
             state = candidate_state(o) if o is not None else ""
             past = QLabel(self.tr("{names}（{state}）").format(
                 names=candidate_names(self._cands_past, names=dock.book.class_names), state=state or "決着"))
-            past.setToolTip(self.tr("判読のときの候補。同定で種別が決まった（{s}）。種別を変えると消える").format(
+            past.setToolTip(self.tr("判読時の候補。同定で種別が確定（{s}）。種別を変更すると候補は消去").format(
                 s=self.tr("候補にない種別") if state == CANDIDATE_OUTSIDE else self.tr("候補のどれか")))
             theme.tint(past, "color: #6b7280;")
             self.cands_layout.addWidget(past)
@@ -235,7 +235,7 @@ class KindCandidatesPart(Part):
         """The candidates' buttons in the levels and the individuals' row marked 「？」."""
         kinds = {c.kind for c in self.form_cands if not c.member}
         if kinds:
-            self.dock.form_part.kind_levels.mark(kinds, self.tr("候補（押すと外す）"))
+            self.dock.form_part.kind_levels.mark(kinds, self.tr("候補（押すと除外）"))
         members = {c.member for c in self.form_cands if c.member}
         for m, b in member_chips:
             try:
@@ -303,7 +303,7 @@ class KindCandidatesPart(Part):
         for key, c in cands.items():
             b = QToolButton()
             b.setText(self.tr("{c} に同定").format(c=self.dock.book.class_names.candidate(c)))
-            b.setToolTip(plain_tip(self.tr("{c}（記録 {n} 件の候補）\n押すと種別{name}に入れる。保存は「名前・種別の変更」").format(
+            b.setToolTip(plain_tip(self.tr("{c}（記録 {n} 件の候補）\n押すと種別{name}に入力。保存は「名前・種別の変更」").format(
                 c=c.text(), n=counts[key], name=self.tr("と名前") if c.member else "")))
             b.clicked.connect(lambda _on=False, c=c: self.identify_as(c))
             self.flow_cands_layout.addWidget(b)
@@ -329,5 +329,5 @@ class KindCandidatesPart(Part):
         at = records_part.merge_select.findData(other.object_id)
         if at >= 0:
             records_part.merge_select.setCurrentIndex(at)
-        self.flow_cands_note.setText(self.tr("「{m}」の記録が別の対象物としてある。同じ対象物なら「統合」（統合先に選んだ）").format(m=c.member))
+        self.flow_cands_note.setText(self.tr("「{m}」の記録が別の対象物として登録済み。同じ対象物なら「統合」（統合先に選択済み）").format(m=c.member))
         self.flow_cands_note.show()

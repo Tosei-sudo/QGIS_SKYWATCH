@@ -166,7 +166,7 @@ def test_unconfirmed_records_are_reported_marked_and_a_change_after_is_told(bare
 
     dock.canvas.setExtent(QgsRectangle(130.0, 30.0, 150.0, 40.0))
     export.count()
-    assert wait_for(lambda: export.count_label.text() == "該当する記録 1 件（ほかに、確認の状態で除いた記録 1 件）"), export.count_label.text()
+    assert wait_for(lambda: export.count_label.text() == "該当する記録 1 件（他に、確認の状態で除いた記録 1 件）"), export.count_label.text()
     export.review_select.setCurrentIndex(export.review_select.findData("all"))
     assert export.count_label.text() == "該当する記録 2 件"
     flt, _ = export.options()

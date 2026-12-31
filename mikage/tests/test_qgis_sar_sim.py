@@ -122,7 +122,7 @@ def test_the_buildings_dock_opens_a_run_around_a_building(plugin):
     _quick(dock)
     assert "区画" in dock.estimate_label.text()
     _run(dock)
-    assert "計算した" in dock.status.text()
+    assert "計算完了" in dock.status.text()
     text = dock.status.text()
     assert "平らな地面" in text and "建物" in text and "国レイヤーの外を水面" in text, text
 
@@ -178,7 +178,7 @@ def test_the_server_computes_the_tiles(plugin, monkeypatch):
     dock.set_look(40.0, 270.0, "テスト")
     _quick(dock)
     dock.on_server.setChecked(True)
-    assert "サーバーで長くて約" in dock.estimate_label.text()
+    assert "サーバーで最長約" in dock.estimate_label.text()
     _run(dock)
     assert "サーバーで計算" in dock.status.text(), dock.status.text()
     assert tool.jobs and sorted(tool.deleted) == sorted(tool.uploads)
@@ -246,5 +246,5 @@ def test_a_stopped_run_says_so_and_is_no_error(plugin, monkeypatch):
     assert wait_for(lambda: started, 30000), dock.status.text()
     dock.stop()
     assert wait_for(lambda: dock.task is None, 30000), dock.status.text()
-    assert dock.status.text() == "中止した"
+    assert dock.status.text() == "中止"
     assert not [m for m in logged if "E901" in m or "Traceback" in m]

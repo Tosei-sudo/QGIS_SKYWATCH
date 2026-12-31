@@ -111,7 +111,7 @@ class RecordImportDialog(QDialog):
         self.try_button.setToolTip(self.tr("各行がどうなるか（新規・更新・重複・エラー）を表示。まだ保存しない"))
         self.try_button.clicked.connect(lambda: self.try_run())
         self.import_button = QPushButton(self.tr("取り込み"))
-        self.import_button.setToolTip(self.tr("試行の結果の新規・更新を保存先に保存（重複・エラーの行は飛ばす）"))
+        self.import_button.setToolTip(self.tr("試行の結果の新規・更新を保存先に保存（重複・エラーの行はスキップ）"))
         self.import_button.clicked.connect(lambda: self.run_import())
         self.import_button.setEnabled(False)
         self.summary = plain_label(QLabel())
@@ -295,7 +295,7 @@ class RecordImportDialog(QDialog):
         if not (n_new or n_update):
             return False
         book = self.dock.book
-        question = self.tr("{s} に新規 {a} 件・更新 {u} 件を保存（重複・エラー {x} 件は飛ばす）").format(
+        question = self.tr("{s} に新規 {a} 件・更新 {u} 件を保存（重複・エラー {x} 件はスキップ）").format(
             s=book.label if book is not None else "", a=n_new, u=n_update, x=counts[ri.DUPLICATE] + counts[ri.ERROR] + counts[ri.EXISTING])
         if confirm and not ask_no(self, self.tr("観測記録の一括取り込み"), question, yes=self.tr("保存")):
             return False
