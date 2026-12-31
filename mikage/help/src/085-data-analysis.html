@@ -36,7 +36,7 @@
 <tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>。はじめての方は<a href="#data-analysis-dashboard-tutorial">チュートリアル</a>から）</td></tr>
 <tr><td><span class="ui">チケット</span></td><td>頼まれごと・不具合・作業をプロジェクトごとにチケットにして、担当・状態・期限を決めて終わるまで追います。かんばん・計画・ロードマップ・レポートがあります。設定ファイルにチケット管理の設定があるときだけ出ます（<a href="#tickets">チケットで仕事を進める</a>）</td></tr>
 <tr><td><span class="ui">ナレッジ</span></td><td>似た艦の見分け方、判読の要領、分類の決まりを記事にして、探す・読む・書く所です。設定ファイルにナレッジの設定があるときだけ出ます（<a href="#knowledge">見分け方と決まりを調べる・書く</a>）</td></tr>
-<tr><td><span class="ui">データ管理</span></td><td>同じ意味で分かれてしまった分類・活動・個体を、記録ごと 1 つにまとめます。条件で絞った記録を、別の分類にまとめて付け直すこともできます。新しく増えた分類・活動・個体を見て、残すか統合するかを決める所もあります。消えたものを指したままの行など、データの食い違いを探して直すことも、消した観測記録を復元することもできます。どれも元に戻せます。担当が管理者の人にだけ、設定ファイルにデータ管理の設定があるとき出ます（<a href="#data-manage">分かれてしまった分類・活動・個体をまとめる</a>）</td></tr>
+<tr><td><span class="ui">データ管理</span></td><td>同じ意味で分かれてしまった分類・活動・個体を、記録ごと 1 つにまとめます。条件で絞った記録を、別の分類や活動にまとめて付け直すこともできます。新しく増えた分類・活動・個体を見て、残すか統合するかを決める所もあります。消えたものを指したままの行など、データの食い違いを探して直すことも、消した観測記録を復元することもできます。どれも元に戻せます。担当が管理者の人にだけ、設定ファイルにデータ管理の設定があるとき出ます（<a href="#data-manage">分かれてしまった分類・活動・個体をまとめる</a>）</td></tr>
 <tr><td><span class="ui">空間 ETL</span></td><td>読む表やファイルから、絞り込み・結合・空間結合などの部品をつないで処理を組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開します。設定ファイルに空間 ETL の設定があるときだけ出ます（<a href="#data-analysis-etl">データを組み立てて定期的に流す</a>）</td></tr>
 <tr><td><span class="ui">ログ分析</span></td><td>ミカゲの監査ログと ArcGIS Server のログを同じ時刻に並べて、保存の失敗や Web の画面のエラーの原因を調べます（<a href="#data-analysis-logs">保存の失敗の原因をログから調べる</a>・<a href="#data-analysis-logs-web">Web の画面で起きたエラーを調べる</a>）。だれがどのバージョンのミカゲを使っているかも見られます（<a href="#data-analysis-logs-versions">だれがどのバージョンのミカゲを使っているか見る</a>）。ArcGIS や画像の取り込みが動いているかも確かめられます（<a href="#data-analysis-logs-uptime">ArcGIS や定期処理が動いているか見る</a>）。ポータルの開発者グループに入っている人にだけ出ます</td></tr>
 </table>
@@ -60,6 +60,7 @@
 <li><span class="ui">地図</span>: 結果に位置の列（SHAPE・経度と緯度・地域の ID・地名）があれば出ます。<code>SELECT *</code> なら SHAPE も入るので、そのまま出ます。列を並べて書くときは <code>SHAPE</code> も書きます。点・線（動き・2 点を結ぶ）・面・ヒートマップ・格子から描き方を選べます。レイヤーの設定の <span class="ui">ラベル</span> で、列の値を文字で出せます（<a href="#data-analysis-dashboard-labels">地図のラベル</a>）。時刻のあるレイヤーは、下の時間の帯で期間を絞ったり再生したりできます</li>
 <li><span class="ui">表</span>: 長い形（SHAPE）は <span class="ui">面（24 点）</span> のように短く出ます。<span class="ui">CSV で保存</span> と <span class="ui">コピー</span> には、元の形がそのまま入ります</li>
 <li>選択: 表の行・グラフの棒・地図の点を押します。<span class="ui">選択した行で絞り込み</span> は 3 つの見せ方すべてに効きます</li>
+<li><span class="ui">記録を付け直す…</span>: 記録 ID の列（<code>OBS_ID</code>）があると出ます。結果の記録の分類や活動を、まとめて変えられます。担当が管理者の人だけです（<a href="#data-manage-relabel-sql">SQL の結果から付け直す</a>）</li>
 <li>左の欄: <span class="ui">データ</span>（表の一覧・例・分析ノート・作業データ）・<span class="ui">レイヤー</span>（背景地図とレイヤーの設定）・<span class="ui">分析</span>（<a href="#data-analysis-spatial">空間・時空間の分析</a>）の 3 つです。結果を地図にすると <span class="ui">レイヤー</span> に、表やグラフに戻すと <span class="ui">データ</span> に切り替わります</li>
 <li>入力欄: 地図の間は 1 行にたたまれます。その 1 行を押すと開き、<span class="ui">たたむ</span> で戻ります</li>
 </ul>
