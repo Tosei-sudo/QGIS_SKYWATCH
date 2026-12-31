@@ -243,7 +243,7 @@ def _esri_layer(spec: WebMapLayer, name: str, authcfg: Optional[str], notes: lis
             layer.setCustomProperty(SETTINGS, json.dumps(unused, ensure_ascii=False))
             what = {"layerDefs": "レイヤーごとの定義式", "renderingRule": "表示ルール（renderingRule）", "where": "モザイクの条件",
                     "method": "モザイクの方法", "sortField": "モザイクの並び", "bandIds": "バンドの組合せ"}
-            notes.append((name, "・".join(dict.fromkeys(what.get(k, k) for k in unused)) + "は QGIS の ArcGIS プロバイダーで未対応（保存時はそのまま書き戻し）"))
+            notes.append((name, "・".join(dict.fromkeys(what.get(k, k) for k in unused)) + "は QGIS の ArcGIS プロバイダーで未対応（保存時は変更せずに書き戻し）"))
         return layer
     layer = QgsVectorLayer(f"crs='EPSG:4326' url='{ref.url}'{auth}", name, "arcgisfeatureserver")
     if not layer.isValid():

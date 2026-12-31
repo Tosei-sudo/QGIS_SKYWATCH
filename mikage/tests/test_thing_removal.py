@@ -34,15 +34,15 @@ def test_the_question_says_how_many_whose_and_whether_they_come_back():
     text = question(s, lambda t: f"D{int((t - day(1)) / 86_400_000) + 1}")
     lines = text.splitlines()
     assert lines[0] == "「さざなみ」の記録をすべて削除: 3 件・画像 3 枚（D1〜D3）"
-    assert "いなかったことにする" in lines[1] and "「消失」" in lines[1]
-    assert "ほかの人の記録を含む: 鈴木 1 件" in text
+    assert "記録ごと削除" in lines[1] and "「消失」" in lines[1]
+    assert "他の人の記録を含む: 鈴木 1 件" in text
     assert "確認済み 2 件・通報済み 1 件（通報記録に「削除あり」と表示）" in text
     assert lines[-1].startswith("「管理 ▸ 削除済みも表示」") and "まとめて復元可能" in lines[-1]
     # Not reviewed here: no 確認済み counted (an old record's empty state is not one); one's own only: no others.
     s = summarize(records[:2], ["田中"], reported=(), for_good=True)
     assert s.sure == 0 and s.others == [] and s.images == 2
     text = question(s)
-    assert "ほかの人" not in text and "確認済み" not in text and text.endswith("この保存先では完全に消え、復元不可")
+    assert "他の人" not in text and "確認済み" not in text and text.endswith("この保存先では完全に削除され、復元不可")
 
 
 def test_things_are_named_by_their_latest_record_and_many_cut_short():
@@ -103,12 +103,12 @@ def test_a_shared_store_reads_the_thing_whole_first(tmp_path):
     book, db = _book(mine, tmp_path, said)
     assert book.scoped and {o.id for o in book.records} == {"N", "B"}
     f2 = next(o for o in theirs.load() if o.id == "F2")
-    theirs.save([replace(f2, note="ほかの人", updated_at=day(25))])
+    theirs.save([replace(f2, note="他の人", updated_at=day(25))])
     out = book.remove_things(["A"])
     assert sorted(o.id for o in out.removed) == ["F0", "F1", "F2", "N"] and out.failed == 0
     assert said[-1] == "「さざなみ」の記録 4 件（画像 4 枚）を削除"
     server = {o.id: o for o in theirs.load()}
-    assert all(server[i].deleted_at is not None for i in ("N", "F0", "F1", "F2")) and server["F2"].note == "ほかの人"
+    assert all(server[i].deleted_at is not None for i in ("N", "F0", "F1", "F2")) and server["F2"].note == "他の人"
     assert server["B"].deleted_at is None
     # 復元 of one reads the thing again: those deleted with it come back together.
     one = next(o for o in book.records if o.id == "F0")

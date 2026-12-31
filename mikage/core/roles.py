@@ -56,13 +56,13 @@ ROLES: tuple[Role, ...] = (
     Role("PLANNER", "撮像計画の担当", frozenset({REQUEST, PLAN}), "撮像計画・撮像依頼・計画ファイルの出力と採否の入力・年間撮像上限・衛星・システムの障害情報"),
     Role("REQUESTER", "撮像を依頼する人", frozenset({REQUEST}), "撮像依頼の登録と、撮像予定（採否）の確認"),
     Role("OBSERVER", "観測記録の担当", frozenset({OBSERVE}),
-         "観測記録の記録・ほかの人の記録の確認・通報・分担・画像の評価・引き継ぎ・分類体系の編集・AI の結果の確認と記録"),
+         "観測記録の記録・他の人の記録の確認・通報・分担・画像の評価・引き継ぎ・分類体系の編集・AI の結果の確認と記録"),
     Role("INTERPRETER", "画像判読", frozenset({OBSERVE}), "画像補正・影から高さ・スペクトルで判読して観測記録へ"),
-    Role("TRAINER", "AI 学習の担当", frozenset({TRAIN}), "教師データセットの作成・アノテーション変換・AI 学習・精度評価と、観測記録と AI の結果を見る（記録はしない）"),
+    Role("TRAINER", "AI 学習の担当", frozenset({TRAIN}), "教師データセットの作成・アノテーション変換・AI 学習・精度評価と、観測記録と AI の結果の表示（記録は不可）"),
     #: (the records of the images are the answers taken: the observation dock too)
     Role("INSTRUCTOR", "判読練習の指導者", frozenset({INSTRUCT, OBSERVE}),
-         "判読の練習の問題づくり（組織の画像と正解）と、みんなの成績・取り違えやすい種別の確認"),
-    Role("ADMIN", "管理者", frozenset({ADMIN}), "接続と表の点検・監査ログ・設定ファイルの切り替え・ローカル記録の消去・ほかの人の参考情報の削除など"),
+         "判読の練習の問題の作成（組織の画像と正解）と、全員の成績・取り違えやすい種別の確認"),
+    Role("ADMIN", "管理者", frozenset({ADMIN}), "接続と表の点検・監査ログ・設定ファイルの切り替え・ローカル記録の消去・他の人の参考情報の削除など"),
 )
 BY_CODE = {r.code: r for r in ROLES}
 BY_NAME = {r.name: r for r in ROLES}
@@ -243,7 +243,7 @@ def refusal(feature: str) -> str:
     if feature in DEVELOPERS_ONLY:
         return "ポータルの「開発者グループ」のメンバーの機能"
     names = needed_roles(feature)
-    return (f"担当「{'」「'.join(names)}」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用可能）" if names else "")
+    return (f"担当「{'」「'.join(names)}」の機能（メニュー「担当と個人設定…」で担当を選択すると使用可能）" if names else "")
 
 
 # ---- the settings file and the portal's groups ----------------------------------------------
@@ -277,11 +277,11 @@ def role_groups_of(value: Any, problems: list[str]) -> Optional[RoleGroups]:
         elif not _GROUP_ID.match(group_id):
             problems.append(f"roleGroups.groups.{key} はポータルのグループの ID で指定")
         elif group_id in groups.values():
-            problems.append(f"roleGroups.groups.{key} のグループはほかの担当と同じ（担当ごとに別のグループを指定）")
+            problems.append(f"roleGroups.groups.{key} のグループが他の担当と重複（担当ごとに別のグループを指定）")
         else:
             groups[code] = group_id
     if not groups:
-        problems.append("roleGroups に使えるグループなし")
+        problems.append("roleGroups に使用可能なグループなし")
         return None
     return RoleGroups(groups, portal)
 
@@ -306,7 +306,7 @@ def role_group_problems(linked: Optional[RoleGroups], rules: Sequence[sign_in.Si
     if linked is None or portal_for(linked, rules) is not None:
         return []
     what = f"roleGroups.portal（{linked.portal}）" if linked.portal else "roleGroups"
-    return [f"{what} のポータルが signIn にない（iwa か saml のポータルを指定。担当は各自の PC だけに保存）"]
+    return [f"{what} のポータルが signIn にない（iwa か saml のポータルを指定。担当は各自の PC のみに保存）"]
 
 
 @dataclass(frozen=True)

@@ -128,7 +128,7 @@ def around(ask: Ask, body: Any) -> dict:
     target = target_of(ask, field_of(body, "image"))
     names = ask.env.names()
     again = field_of(body, "again") is not False
-    image = ask.env.run("この画像とまわりの記録の取得", lambda b: b.read_elsewhere(target.image, again), read=True)
+    image = ask.env.run("この画像と周辺の記録の取得", lambda b: b.read_elsewhere(target.image, again), read=True)
     _read_gaps(ask, target, image)
 
     def work(book: Any) -> dict:
@@ -206,7 +206,7 @@ def measure(ask: Ask, body: Any) -> dict:
     else:
         m = side_points(points[1], points[0], points[2:])
         if not m.length > 0 or m.length > LONGEST_M:
-            raise InputError(f"長さ {m.length:,.0f} m は 1 つの対象物として記録不可（点を置き直す）")
+            raise InputError(f"長さ {m.length:,.0f} m は 1 つの対象物として記録不可（点を指定し直し）")
         lon, lat, length, heading, width = m.lon, m.lat, m.length, m.heading, m.width
     kind = text(field_of(body, "kind"), 500)
     names = ask.env.names()
@@ -306,11 +306,11 @@ def save(ask: Ask, body: Any) -> dict:
         image = book.read_elsewhere(target.image, again=False)
         editing = book.record(edit_id) if edit_id else None
         if edit_id and (editing is None or editing.deleted_at is not None or editing.image_id != image.id):
-            raise InputError("直す記録が見つからない（最新を取得）")
+            raise InputError("編集する記録が見つからない（最新を取得）")
         if editing is not None and not ask.shows("TBL_OBSERVATION", editing.level):
             raise InputError("表示の上限を超える記録")
         if editing is not None and editing.updated_at != number(field_of(body, "updatedAt")):
-            raise InputError(f"{editing.object_name} は開いた後に更新されたため保存せず（開き直してから変更）")
+            raise InputError(f"{editing.object_name} は開いた後に更新されたため未保存（開き直してから変更）")
         problem = book.kind_problem(book.said_kind(values, editing))
         if problem:
             raise InputError(problem)
@@ -420,7 +420,7 @@ def _own_image(ask: Ask, body: Any) -> tuple[Optional[Target], str]:
 
 
 def _read_gaps_of(ask: Ask, target: Target) -> None:
-    image = ask.env.run("この画像とまわりの記録の取得", lambda b: b.read_elsewhere(target.image), read=True)
+    image = ask.env.run("この画像と周辺の記録の取得", lambda b: b.read_elsewhere(target.image), read=True)
     _read_gaps(ask, target, image)
 
 

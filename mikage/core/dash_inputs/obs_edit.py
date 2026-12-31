@@ -37,9 +37,9 @@ def _ids(body: Any) -> list[str]:
     ids = body.get("ids") if isinstance(body, dict) else None
     out = list(dict.fromkeys(i.strip() for i in ids if isinstance(i, str) and i.strip())) if isinstance(ids, list) else []
     if not out:
-        raise ObsEditError("直す記録を表・地図などで選択")
+        raise ObsEditError("編集する記録を表・地図などで選択")
     if len(out) > MOST:
-        raise ObsEditError(f"一度に直せるのは {MOST} 件まで（{len(out)} 件選択中）")
+        raise ObsEditError(f"一度に編集できるのは {MOST} 件まで（{len(out)} 件選択中）")
     return out
 
 
@@ -57,7 +57,7 @@ def change_of(body: Any) -> dict:
     """The values to set (only those sent): kind, activity, confidence, quantity (whole number ≥ 1), note, name."""
     v = body.get("set") if isinstance(body, dict) else None
     if not isinstance(v, dict):
-        raise ObsEditError("変える項目なし")
+        raise ObsEditError("変更する項目なし")
     out: dict = {}
     for key in KEYS:
         if key not in v or v[key] is None:
@@ -82,7 +82,7 @@ def change_of(body: Any) -> dict:
     if "name" in out and not out["name"]:
         raise ObsEditError("個体（対象物の名前）を入力")
     if not out:
-        raise ObsEditError("変える項目なし")
+        raise ObsEditError("変更する項目なし")
     return out
 
 
@@ -136,7 +136,7 @@ def _records(ask: Ask, body: Any) -> dict:
             "things": len({o.object_id for o in records}),
         }
 
-    return ask.env.run("直す記録の取得", work, read=True)
+    return ask.env.run("編集する記録の取得", work, read=True)
 
 
 def _save(ask: Ask, body: Any) -> dict:
@@ -151,23 +151,23 @@ def _save(ask: Ask, body: Any) -> dict:
     def work(book) -> dict:
         records = _fetch(ask, book, ids)
         if not records:
-            raise ObsEditError("選んだ記録が MIKAGE の観測記録に見つからない（削除済みか、保存先が別）")
+            raise ObsEditError("選択した記録が MIKAGE の観測記録にない（削除済みか、保存先が別）")
         said: list[str] = []
         saved = 0
         if name is not None:
             things = {o.object_id for o in records}
             if len(things) != 1:
-                raise ObsEditError(f"個体は 1 つの対象物の記録を選んだときだけ（{len(things)} 個の対象物を選択中）")
+                raise ObsEditError(f"個体は 1 つの対象物の記録を選択したときのみ変更可能（{len(things)} 個の対象物を選択中）")
             thing = next(iter(things))
             if not book.rename(thing, name):
-                raise ObsEditError(book.status or "個体の変更を保存できない（観測記録のドックの知らせを確認）")
+                raise ObsEditError(book.status or "個体の変更の保存に失敗（観測記録のドックのメッセージを確認）")
             said.append(f"対象物の個体を「{name}」に（その対象物の記録すべて）")
         if change:
             outcome = book.update_many([o.id for o in records], **change)
             saved = len(outcome.saved)
             said.append(outcome.text())
             if outcome.failed and not outcome.saved:
-                raise ObsEditError(outcome.text() + ("。MIKAGE の観測記録ドックの一括編集で選んで変更" if outcome.across else ""))
+                raise ObsEditError(outcome.text() + ("。MIKAGE の観測記録ドックの一括編集で変更" if outcome.across else ""))
         return {"said": "。".join(said), "saved": saved, "missing": len(ids) - len(records),
                 "images": list(dict.fromkeys(o.image_id for o in records if o.image_id))}
 

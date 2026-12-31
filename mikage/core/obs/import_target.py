@@ -89,7 +89,7 @@ class ImportTarget:
         try:
             found = buildings_holding(self.client, s, list(points))
         except EsriError as error:
-            return None, f"建物台帳は読み込み不可（{error}）。建物 ID は入れない（既にある記録の建物 ID はそのまま）"
+            return None, f"建物台帳は読み込み不可（{error}）。建物 ID は取り込まない（既存の記録の建物 ID はそのまま）"
         return {p: (b.id if b is not None else "") for p, b in zip(points, found)}, ""
 
     def levels(self, data: ImportFile) -> dict[str, str]:
@@ -132,7 +132,7 @@ def import_file(data: ImportFile, target: ImportTarget, save: bool = True, now: 
         result.notes.append(note)
     missing = target.missing_origin()
     if missing:
-        result.notes.append(f"保存先に出どころの列（{'・'.join(missing)}）なし。出どころ「外部判読」は入らない（管理者に連絡）")
+        result.notes.append(f"保存先に出どころの列（{'・'.join(missing)}）なし。出どころ「外部判読」は保存不可（管理者に連絡）")
     result.outcomes = plan(data, records, classes, now, buildings, lambda o: target.store.as_kept([o])[0], target.levels(data))
     if not save:
         return result

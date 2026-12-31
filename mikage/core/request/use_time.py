@@ -388,7 +388,7 @@ class UseBook:
                 longest = max(groups, key=seconds, default=None)
                 most = max([seconds(g) for g in groups] + counted, default=0.0)
                 label = self.pass_label(i, longest) if longest is not None and seconds(longest) >= max(counted, default=0.0) else ""
-                where = f"いちばん長いパス {label} " if label else "いちばん長いパス "
+                where = f"最も長いパス {label} " if label else "最も長いパス "
                 parts.append(f"1 パス {seconds_text(rule.per_pass)} 秒まで（{where}{seconds_text(most)} 秒）")
                 low = low or most >= rule.per_pass * (1 - LOW_SHARE)
             if rule.per_day is not None:

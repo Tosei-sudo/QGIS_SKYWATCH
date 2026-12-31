@@ -93,7 +93,7 @@ def _parts(text: str) -> tuple[list[Any], Optional[str]]:
     for m in _PLACEHOLDER.finditer(text):
         literal = text[last:m.start()]
         if "{" in literal or "}" in literal:
-            return out, "{ と } の対応が合わない（文字としての { } は {{ }}）"
+            return out, "{ と } の対応が不一致（文字としての { } は {{ }}）"
         out.append(literal)
         token = m.group(0)
         if token in ("{{", "}}"):
@@ -108,7 +108,7 @@ def _parts(text: str) -> tuple[list[Any], Optional[str]]:
         last = m.end()
     tail = text[last:]
     if "{" in tail or "}" in tail:
-        return out, "{ と } の対応が合わない（文字としての { } は {{ }}）"
+        return out, "{ と } の対応が不一致（文字としての { } は {{ }}）"
     out.append(tail)
     return out, None
 
@@ -136,7 +136,7 @@ def _part_problem(part: _Part) -> Optional[str]:
                 return f"{label} の日時の書式「{fmt}」は使用不可"
         return None
     if at and not _is_coordinate(name):
-        return f"{label} に @ は使用不可（日時のタイムゾーンか座標の 3857 だけ）"
+        return f"{label} に @ は使用不可（日時のタイムゾーンか座標の 3857 のみ）"
     if _is_coordinate(name):
         if at and at.lower() not in _CRS:
             return f"{label} の座標系「{at}」は 4326（経緯度）か 3857（Web メルカトル）で指定"
@@ -480,7 +480,7 @@ def footprint_layers_of(value: Any, problems: list[str], at: str) -> list[Footpr
         elif fmt:
             bad = [n for n in re.findall(r"\{([^{}]*)\}", fmt.replace("{{", "").replace("}}", "")) if n.strip() not in names]
             if bad:
-                problems.append(f"{where}.format の {{{bad[0]}}} は fields にない属性（fields に足すか、書式から外す）")
+                problems.append(f"{where}.format の {{{bad[0]}}} は fields にない属性（fields に追加するか、書式から削除）")
                 fmt = ""
         condition = entry.get("where")
         if condition is not None and not (isinstance(condition, str) and not condition_problem(condition)):
@@ -489,7 +489,7 @@ def footprint_layers_of(value: Any, problems: list[str], at: str) -> list[Footpr
             condition = None
         most = entry.get("max")
         if most is not None and not (is_number(most) and float(most).is_integer() and 1 <= most <= HARD_LIMIT):
-            problems.append(f"{where}.max はカードに出す地物の数の上限（1〜{HARD_LIMIT}。書かなければすべて）で指定")
+            problems.append(f"{where}.max はカードに表示する地物の数の上限（1〜{HARD_LIMIT}。省略時はすべて）で指定")
             most = None
         label = entry.get("label")
         background = row_colors_of(entry.get("background"), problems, f"{where}.background")

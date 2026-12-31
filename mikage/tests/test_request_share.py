@@ -118,7 +118,7 @@ def test_later_times_get_only_the_passes_left():
     rows = taken(out)
     assert [c.key for c in rows] == ["W", "W/2"]
     assert [(c.key, c.reason) for c in out if c.result == HELD] == [
-        (occurrence_key("W", k), "撮像機会なし（ほかの回との間隔）") for k in (2, 3, 4)]
+        (occurrence_key("W", k), "撮像機会なし（他の回との間隔）") for k in (2, 3, 4)]
     # The day counts once (not two times: the shots of one time).
     assert not any(w.startswith("回数が足りない") for c in rows for w in c.warnings)
 
@@ -306,7 +306,7 @@ def test_follow_up_keeps_a_partly_taken_area_open():
     assert 0.4 < found[0].coverage < 0.6
     saved = load_requests(client, store, None)[0]
     assert (saved.boost, saved.status) == (0, "有効")
-    assert "範囲の一部だけ撮像済みの依頼 1 件は完了にせず" in found_text(found)
+    assert "範囲の一部のみ撮像済みの依頼 1 件は未完了とし" in found_text(found)
     assert next_step(load_history(client, store, None)[0], saved, DAY) == "撮像済み（範囲の残りは次の出力へ）"
     # What the next day reads: the half taken, so the day's work leaves it out.
     covered, notes = read_covered(client, store, None, _catalog(), None, [saved], DAY, [], None)
@@ -416,4 +416,4 @@ def test_the_simulation_hands_out_the_rest_on_the_next_days():
     # Shared out (one request taken, two rows), only part of it: on to the next day, not 完了.
     assert (first.taken, first.partial, first.used["SYS"][0]) == (1, 1, 2)
     assert second.candidates == 1
-    assert dict((label, f(sim)) for label, f in SUMMARY)["範囲の一部だけ（残りを翌日以降へ）"] >= 1
+    assert dict((label, f(sim)) for label, f in SUMMARY)["範囲の一部のみ（残りを翌日以降へ）"] >= 1

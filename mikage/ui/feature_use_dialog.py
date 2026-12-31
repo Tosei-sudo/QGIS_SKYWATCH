@@ -33,7 +33,7 @@ from .fit import fit_text
 PERIODS = ((30, "直近 30 日"), (7, "直近 7 日"), (90, "直近 90 日"), (365, "直近 1 年"), (0, "すべて"))
 #: What is listed.
 KINDS = (("", "すべて"), ("entries", "メニュー・ツールバー・キー"), ("docks", "ドックの中"))
-COLUMNS = ("機能", "ドック", "回数", "使った人", "割合", "主にどこから", "表示した回数", "表示（分）")
+COLUMNS = ("機能", "ドック", "回数", "使用人数", "割合", "主な起動元", "表示した回数", "表示（分）")
 #: The columns sorted as numbers.
 NUMBERS = {2, 3, 4, 6, 7}
 #: Features nobody used: grey.

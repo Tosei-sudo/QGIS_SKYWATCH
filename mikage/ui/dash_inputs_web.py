@@ -125,7 +125,7 @@ class DashInputsWeb:
         if self.context.loading:
             return "MIKAGE が設定ファイルを読み込み中（しばらく待って更新）"
         if self.context.config is None:
-            return "MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選ぶ）"
+            return "MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選択）"
         return None
 
     def config(self) -> Any:
@@ -155,7 +155,7 @@ class DashInputsWeb:
         """work(book) through the dock's queue (its order: a save before the reads waiting), waited for."""
         dock = self.dock()
         if dock is None or getattr(dock, "book", None) is None:
-            raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選ぶ）")
+            raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選択）")
         done = threading.Event()
         box: dict[str, Any] = {}
 
@@ -328,7 +328,7 @@ def _open_record(env: DashInputsWeb, value: dict) -> str:
     """{imageId, imageName, recordId?}: 観測記録 opens the image (when not open) and goes to the record."""
     dock = env.dock()
     if dock is None or getattr(dock, "book", None) is None:
-        raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選ぶ）")
+        raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選択）")
     image_id, name, record = value.get("imageId") or "", value.get("imageName") or "", value.get("recordId") or ""
 
     def on_record() -> None:

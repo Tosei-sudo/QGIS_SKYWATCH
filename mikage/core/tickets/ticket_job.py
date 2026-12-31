@@ -90,13 +90,13 @@ def parser() -> argparse.ArgumentParser:
         prog="scheduled_tickets.py",
         description="チケットの繰り返しと、時間やデータの動きで始まる自動化を実行し、通知のメールを送る（QGIS なし）。Windows のタスクスケジューラなどから定期的に実行する。")
     add_common_options(p, TOOL, 15, "1 回の実行の上限（分、既定 15）。過ぎたら残りは次の回")
-    p.add_argument("--mail-test", default="", metavar="アドレス", help="設定ファイルの notices.mail で確認のメールを 1 通だけ送り、ほかは何もしない")
+    p.add_argument("--mail-test", default="", metavar="アドレス", help="設定ファイルの notices.mail で確認のメールを 1 通のみ送信し、他の処理は行わない")
     return p
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = parser().parse_args(argv)
-    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前の回がまだ動いているため、今回は実行しない", run, counted=not args.mail_test)
+    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前回の処理が実行中のため、今回は実行しない", run, counted=not args.mail_test)
 
 
 __all__ = ["main", "run"]

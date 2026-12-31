@@ -184,13 +184,13 @@ def test_good_pyramids_pass(tmp_path, how):
 
 
 @pytest.mark.parametrize("kind, where, says", [
-    ("cut", BESIDE, "読めない"),
-    ("empty", BESIDE, "GDAL が読めない"),
+    ("cut", BESIDE, "読み込み不可"),
+    ("empty", BESIDE, "GDAL で読み込み不可"),
     ("nodata", BESIDE, "すべて 0"),
     ("constant", BESIDE, "すべて 1"),
     ("other-size", BESIDE, "大きさ"),
-    ("other-image", BESIDE, "値が画像と合わない"),
-    ("half-image", BESIDE, "値が画像と合わない"),
+    ("other-image", BESIDE, "値が画像と不一致"),
+    ("half-image", BESIDE, "値が画像と不一致"),
     ("inside", INSIDE, "すべて 0"),
 ])
 def test_broken_pyramids_are_found(tmp_path, kind, where, says):
@@ -274,7 +274,7 @@ def test_broken_beside_is_read_without_then_built_again(tmp_path, fresh, no_cach
     assert not without_pyramid(layer) and not layer.customProperty(PROPERTY)
     assert layer.dataProvider().hasPyramids() and drawn(layer) > 3000
     assert overview_check.check(path).ok
-    assert any("作り直した" in s for s in bar.said)
+    assert any("作り直し済み" in s for s in bar.said)
     assert sorted(os.listdir(tmp_path)) == ["img.tif", "img.tif.ovr", "other"]
 
 
@@ -330,8 +330,8 @@ def test_read_only_folder_built_on_this_pc(tmp_path, fresh, no_cache):
         assert drawn(layer) > 3000 and layer.dataProvider().hasPyramids()
         ce = layer.renderer().redContrastEnhancement()
         assert 0 < ce.minimumValue() < ce.maximumValue() < 3100
-        assert bar.said == ["img.tif のピラミッドが壊れているため手元に作り直し中（完成までピラミッドなしで表示。引きの表示は低速）",
-                            f"img.tif のピラミッドを手元に作り直した（{READ_ONLY}）"]
+        assert bar.said == ["img.tif のピラミッドが壊れているため手元に作り直し中（完成までピラミッドなしで表示。縮小表示は低速）",
+                            f"img.tif のピラミッドを手元で作り直し済み（{READ_ONLY}）"]
         assert open(path + ".ovr", "rb").read() == before
         # Known by the image (観測記録, the history), and a project saved names the image.
         assert obs_images.image_path(layer) == path and layers_of(path) == [layer]
@@ -359,7 +359,7 @@ def test_inside_the_image_is_never_written(tmp_path, fresh):
     repair.request([layer], opts(tmp_path), bar)
     assert wait_for(lambda: reads_local(layer), 120000)
     assert fresh[0][1].verdict.where == INSIDE and drawn(layer) > 3000
-    assert bar.said[-1] == f"img.tif のピラミッドを手元に作り直した（{INSIDE_FILE}）"
+    assert bar.said[-1] == f"img.tif のピラミッドを手元で作り直し済み（{INSIDE_FILE}）"
     assert open(path, "rb").read() == before
 
 
@@ -469,7 +469,7 @@ def test_in_use_elsewhere_built_on_this_pc_then_put_there_next_time(tmp_path, fr
         assert wait_for(lambda: reads_local(layer), 120000)
         assert ended[0].kind == overviews_io.LOCAL and ended[0].why == LOCAL_IN_USE
         vrt = reads_local(layer)
-        assert drawn(layer) > 3000 and bar.said[-1] == f"img.tif のピラミッドを手元に作り直した（{IN_USE}）"
+        assert drawn(layer) > 3000 and bar.said[-1] == f"img.tif のピラミッドを手元で作り直し済み（{IN_USE}）"
         assert not overview_check.check(path).ok  # the one there as it was
         # The next time, no longer open elsewhere: the pyramid made here put in its place (not built again).
         refusing[0] = False
@@ -489,7 +489,7 @@ def test_in_use_elsewhere_built_on_this_pc_then_put_there_next_time(tmp_path, fr
     assert not reads_local(layer) and not reads_local(again) and not without_pyramid(again)
     assert layer.customProperty(local_copy_io.ORIGINAL) is None and drawn(layer) > 3000
     assert not os.path.exists(os.path.dirname(vrt))
-    assert bar.said[-1] == "img.tif のピラミッドを作り直した"
+    assert bar.said[-1] == "img.tif のピラミッドを作り直し済み"
 
 
 def test_replaced_by_someone_else_meanwhile(tmp_path, fresh, no_cache, monkeypatch):

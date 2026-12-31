@@ -175,9 +175,9 @@ class CloudCoverAlgorithm(QgsProcessingAlgorithm):
         return tr(
             "レイヤーの各地物に、時刻の属性の日時・ジオメトリの場所での雲量予報（％）を属性として書き込み（属性がなければ追加）。\n\n"
             "場所: ポイントはその点、ラインは中点、ポリゴンは内側の 0.25° 格子の平均（小さいポリゴンは内側の 1 点）。\n"
-            "雲量予報: 設定ファイルの cloudForecast（サービスなら過去 {past} 日〜{days} 日先、GFS のフォルダならフォルダ内の全ファイルをつないで過去分も）、"
+            "雲量予報: 設定ファイルの cloudForecast（サービスの場合は過去 {past} 日〜{days} 日先、GFS のフォルダの場合はフォルダ内の全ファイルを結合して過去分も使用）、"
             "または指定した GeoTIFF。予報の範囲外の地物は空（NULL）。\n"
-            "編集中のレイヤーは編集バッファへ書き込み（保存は手動）、それ以外はすぐ保存。"
+            "編集中のレイヤーは編集バッファへ書き込み（保存は手動）、それ以外は即時保存。"
         ).format(past=PAST_DAYS, days=FORECAST_DAYS)
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
@@ -185,9 +185,9 @@ class CloudCoverAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterField(self.TIME_FIELD, tr("時刻の属性"), parentLayerParameterName=self.INPUT))
         self.addParameter(QgsProcessingParameterEnum(self.ZONE, tr("タイムゾーンのない時刻"), [tr(x) for x in ZONE_LABELS], defaultValue=0))
         self.addParameter(QgsProcessingParameterString(self.FIELD, tr("書き込む属性名"), DEFAULT_FIELD))
-        self.addParameter(QgsProcessingParameterEnum(self.METHOD, tr("時刻の合わせ方"), [tr(x) for x in METHOD_LABELS], defaultValue=0))
+        self.addParameter(QgsProcessingParameterEnum(self.METHOD, tr("時刻の照合方法"), [tr(x) for x in METHOD_LABELS], defaultValue=0))
         self.addParameter(QgsProcessingParameterEnum(self.SOURCE, tr("雲量予報"), [tr(x) for x in SOURCE_LABELS], defaultValue=0))
-        self.addParameter(QgsProcessingParameterFile(self.FILE, tr("GeoTIFF（指定するとき）"), extension="tif", optional=True))
+        self.addParameter(QgsProcessingParameterFile(self.FILE, tr("GeoTIFF（指定する場合）"), extension="tif", optional=True))
         self.addParameter(QgsProcessingParameterBoolean(self.SELECTED, tr("選択した地物のみ"), False))
         self.addOutput(QgsProcessingOutputVectorLayer(self.OUTPUT, tr("書き込んだレイヤー")))
         self.addOutput(QgsProcessingOutputNumber(self.FILLED, tr("雲量を書き込んだ地物数")))
@@ -224,7 +224,7 @@ class CloudCoverAlgorithm(QgsProcessingAlgorithm):
         else:
             self._config = _forecast()
             if self._config is None:
-                raise QgsProcessingException(tr("雲量予報を使わない組織の設定。GeoTIFF を指定"))
+                raise QgsProcessingException(tr("雲量予報を使用しない組織の設定。GeoTIFF を指定"))
         self._auth = None
         if not self._config.local:
             from ..qgis_io import settings
@@ -264,7 +264,7 @@ class CloudCoverAlgorithm(QgsProcessingAlgorithm):
             features.append((f.id(), feature_time(f[self._time_field], self._zone), places))
         self._ids = [fid for fid, _, _ in features]
         wanted = [p for _, t, ps in features if t is not None for p in ps]
-        feedback.pushInfo(tr("地物 {n} 件・読む格子 {c} 点").format(n=f"{len(features):,}", c=f"{len({(round(x * 4), round(y * 4)) for x, y in wanted}):,}"))
+        feedback.pushInfo(tr("地物 {n} 件・読み込む格子 {c} 点").format(n=f"{len(features):,}", c=f"{len({(round(x * 4), round(y * 4)) for x, y in wanted}):,}"))
         forecasts = {}
         if wanted:
             config = self._config

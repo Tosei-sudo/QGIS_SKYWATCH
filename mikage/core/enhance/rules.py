@@ -69,7 +69,7 @@ def image_rule_of(value: Any, problems: list, index: int) -> Optional[ImageRule]
         if len(listed) in (1, 3) and all(valid(b) for b in listed):
             bands = [int(b) if isinstance(b, (int, float)) else b for b in listed]
         else:
-            problems.append(f"{at} の bands は [赤, 緑, 青] か 1 つのバンド（1 から数えた番号かバンド名）で指定")
+            problems.append(f"{at} の bands は [赤, 緑, 青] か 1 つのバンド（1 から始まる番号かバンド名）で指定")
 
     no_data = None
     if "noData" in value:

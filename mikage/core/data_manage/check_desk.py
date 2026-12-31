@@ -24,7 +24,7 @@ from .registry import ALIGN, CLASSES, CLEAR, MEMBERS, NUMBER, POINT, REMOVE, Pla
 #: The lines sent at a time, the rows offered to choose from, the lines chosen one by one at most.
 LINES, OFFERED, CHOSEN = 100, 50, 200
 #: What the page's buttons say.
-SAID = {ALIGN: "そろえる", POINT: "付け替える", CLEAR: "空にする", REMOVE: "紐付けを消す", NUMBER: "ID を振る"}
+SAID = {ALIGN: "統一", POINT: "付け替え", CLEAR: "空にする", REMOVE: "紐付けを消す", NUMBER: "ID を付与"}
 
 
 class CheckError(ValueError):
@@ -104,7 +104,7 @@ class CheckRun:
             if found and check.fixes:
                 table = data.table(check.place)
                 if not Reference.writable(table):
-                    out.locked, out.fixes = "編集不可の表（ArcGIS Pro で直す）", ()
+                    out.locked, out.fixes = "編集不可の表（ArcGIS Pro で修正）", ()
                 if REMOVE in out.fixes and not fix.removable(table):
                     out.fixes = tuple(f for f in out.fixes if f != REMOVE)
                 if POINT in out.fixes:
@@ -139,7 +139,7 @@ class CheckRun:
         check = next((c for c in self.checks if c.key == key), None)
         result = self.results.get(key)
         if check is None or result is None:
-            raise CheckError("点検中（終わってから）" if check is not None and self.alive else "その点検の結果なし（もう一度点検）")
+            raise CheckError("点検中（終了後に実行）" if check is not None and self.alive else "この点検の結果なし（再点検）")
         return check, result
 
 
@@ -171,7 +171,7 @@ class CheckDesk:
     def check_start(self, ask: Mapping[str, Any]) -> dict[str, Any]:
         run, job = self.kept.get("check"), self.kept.get("job")
         if job is not None and job.alive:
-            raise CheckError("変更の実行中（終わってから点検）")
+            raise CheckError("変更の実行中（終了後に点検）")
         if run is None or not run.alive:
             run = self.kept["check"] = CheckRun(self.client, self.config, self.managed, self.now)
             run.thread.start()
@@ -206,7 +206,7 @@ class CheckDesk:
         reason = self._reason(ask)
         run = self._looked()
         if run.alive:
-            raise CheckError("点検中（終わってから直す）")
+            raise CheckError("点検中（終了後に修正）")
         self._free()
         check, result = run.check(text_of(ask.get("key")))
         how = text_of(ask.get("how"))
@@ -239,12 +239,12 @@ class CheckDesk:
         else:
             ids = {text_of(i) for i in asked} if isinstance(asked, (list, tuple)) else set()
             if len(ids) > CHOSEN:
-                raise CheckError(f"一度に選べるのは {CHOSEN} 行まで（全部なら「全部」で直す）")
+                raise CheckError(f"一度に選択できるのは {CHOSEN} 行まで（すべての場合は「全部」で修正）")
             lines = [f for f in result.found if f.id in ids]
             if len(lines) != len(ids):
-                raise CheckError("点検の結果が変わった（もう一度選択）")
+                raise CheckError("点検の結果が変更済み（再度選択）")
         if not lines:
-            raise CheckError("直す行なし")
+            raise CheckError("修正する行なし")
         return lines
 
     @staticmethod
@@ -254,7 +254,7 @@ class CheckDesk:
             raise CheckError("残す分類は 1 つの対象物ごとに選択")
         target = own[0] if own else result.targets.get(to.upper()) if to and not lines[0].choices else None
         if target is None:
-            raise CheckError("付け替える先を選択")
+            raise CheckError("付け替え先を選択")
         return target
 
     @staticmethod
@@ -273,14 +273,14 @@ class CheckDesk:
                 if new is not None:
                     out[oid] = ({**{r: said.get(r) for r in (new or said)}, **was}, {**(to or {}), **new})
         if not out:
-            raise CheckError("直す行なし")
+            raise CheckError("修正する行なし")
         _fits(run, check, out)
         return out
 
     def _fixed_place(self, change: Mapping[str, Any]) -> Place:
         place = registry_of(self.config, self.managed).places.get((change["detail"].get("fix") or {}).get("place"))
         if place is None:
-            raise CheckError("直していた表が設定ファイルにない（管理者に連絡）")
+            raise CheckError("修正中の表が設定ファイルになし（管理者に連絡）")
         return place
 
     def fix_again(self, change: dict[str, Any]) -> dict[str, Any]:

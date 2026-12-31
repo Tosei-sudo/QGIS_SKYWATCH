@@ -136,7 +136,7 @@ def follow_store(client: EsriClient, config: PluginConfig, store: RequestStoreCo
     else:
         text = f"{len(due)} 行を照合、{found_text(found)}" + ("（台帳を更新）" if changed else "")
     if unusable is not None and unusable.left:
-        text += f"（画像の評価が「不可」の画像 {len(unusable.left)} 枚は数えず）"
+        text += f"（画像の評価が「不可」の画像 {len(unusable.left)} 枚は集計対象外）"
     return text, problems
 
 
@@ -182,13 +182,13 @@ def run(args: argparse.Namespace, folder: str) -> int:
     try:
         for store in stores:
             if cancelled():
-                log.info(f"失敗: {store.label}: 時間切れ（--time-limit {args.time_limit:g} 分）のため照合しない")
+                log.info(f"失敗: {store.label}: 制限時間を超過（--time-limit {args.time_limit:g} 分）のため未照合")
                 failed = True
                 continue
             rule = sign_in.rule_for(store.url)
             if store.authcfg and not signed and (rule is None or rule.method == "saml"):
-                log.info(f"注意: {store.label} は QGIS の認証設定（authcfg）を使う設定。このツールでは使用不可のため"
-                         " signIn の統合 Windows 認証か --user・--credential が要る")
+                log.info(f"注意: {store.label} は QGIS の認証設定（authcfg）を使用する設定。このツールでは使用不可のため"
+                         " signIn の統合 Windows 認証か --user・--credential が必要")
             try:
                 text, problems = follow_store(client, config, store, names_of, time.time() * 1000, cancelled)
             except UsageError:
@@ -201,7 +201,7 @@ def run(args: argparse.Namespace, folder: str) -> int:
             log.info(f"{store.label}: {text}")
             if problems:
                 failed = True
-                log.info(f"失敗: {store.label}: 保存できなかった行あり（{'、'.join(problems[:3])}）。次の回にもう一度")
+                log.info(f"失敗: {store.label}: 保存に失敗した行あり（{'、'.join(problems[:3])}）。次回に再実行")
     finally:
         record.finish()
     log.info(f"終了（{time.monotonic() - started:.1f} 秒）" if not failed else f"一部失敗で終了（{time.monotonic() - started:.1f} 秒）")
@@ -221,7 +221,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = parser().parse_args(argv)
-    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前の回の照合がまだ動いているため、今回は実行しない", run)
+    return run_main(args, TOOL, LOG_PREFIX, LOCK_NAME, "前回の照合が実行中のため、今回は実行しない", run)
 
 
 if __name__ == "__main__":

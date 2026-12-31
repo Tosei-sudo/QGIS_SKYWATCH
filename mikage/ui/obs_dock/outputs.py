@@ -128,7 +128,7 @@ class OutputsPart(Part):
         from qgis.PyQt.QtWidgets import QMessageBox
 
         box = QMessageBox(QMessageBox.Icon.Question, self.tr("記録の種別の統一"), text, parent=self.dock)
-        go = box.addButton(self.tr("そろえる"), QMessageBox.ButtonRole.AcceptRole)
+        go = box.addButton(self.tr("統一"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(self.tr("取消"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         return box.clickedButton() is go

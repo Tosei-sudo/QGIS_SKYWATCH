@@ -283,7 +283,7 @@ def convert(x: float, y: float, metres_per_pixel: float, rules: Rules, shape: Op
     elif shape is not None:
         length, size_from = shape.length * mpp, method
     else:
-        return None, "長さが決まらない（輪郭なし・長さ未入力）"
+        return None, "長さが不明（輪郭なし・長さ未入力）"
     # The width.
     if width:
         width_from = "属性"
@@ -297,7 +297,7 @@ def convert(x: float, y: float, metres_per_pixel: float, rules: Rules, shape: Op
         width, width_from = length * rules.ratio, "比率"
     if angle is None:
         if rules.unknown == "skip":
-            return None, "向きが決まらない"
+            return None, "向きが不明"
         if rules.unknown == "north":
             angle, dir_from = 0.0, "不明（北向き）"
     cx, cy = x, y

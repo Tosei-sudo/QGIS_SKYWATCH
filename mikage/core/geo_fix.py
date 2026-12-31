@@ -344,7 +344,7 @@ def fit_rpc(lon, lat, h, x, y) -> RpcFit:
     keep = np.isfinite(lon) & np.isfinite(lat) & np.isfinite(h) & np.isfinite(x) & np.isfinite(y)
     lon, lat, h, x, y = lon[keep], lat[keep], h[keep], x[keep], y[keep]
     if lon.size < 20:
-        raise ValueError("RPC の当てはめに点が足りない")
+        raise ValueError("RPC の補正に必要な点が不足")
 
     def off_scale(a):
         lo, hi = float(a.min()), float(a.max())

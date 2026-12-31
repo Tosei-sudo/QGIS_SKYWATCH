@@ -421,7 +421,7 @@ def test_finds_cars_like_the_sample_and_records_them_from_ai_results(plugin, tmp
     assert len(found) == 1, dock.status.text()
     [layer] = found
     first_id = layer.id()
-    assert layer.name() == "似たもの（乗用車・park.tif）"
+    assert layer.name() == "類似の対象物（乗用車・park.tif）"
     assert dock.status.text().startswith(f"見本に似たもの {len(places) - 1} 件（見本 1 件から。一覧の「AI 新規」を記録・誤検出で確認")
     features = list(layer.getFeatures())
     # Every other car (the 見本 itself not), each at its place, turned as it is.
@@ -449,7 +449,7 @@ def test_finds_cars_like_the_sample_and_records_them_from_ai_results(plugin, tmp
     assert wait_for(lambda: not dock.many.searching, 60000)
     assert dock.status.text().startswith("見本に似たもの ") and "件（見本 5 件・誤検出 1 件から。" in dock.status.text()
     [again] = [x for x in QgsProject.instance().mapLayers().values() if isinstance(x, QgsVectorLayer)]
-    assert again.id() != first_id and again.name() == "似たもの（乗用車・park.tif）"
+    assert again.id() != first_id and again.name() == "類似の対象物（乗用車・park.tif）"
     c0 = wrong.geometry.centroid().asPoint()
     checked = [(o.lon, o.lat) for o in [sample, *saved]] + [(c0.x(), c0.y())]
     left = [q for q in places if all(get_distance((q[0], q[1]), c) > 1 for c in checked)]

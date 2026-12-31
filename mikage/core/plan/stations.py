@@ -103,7 +103,7 @@ def station_settings_of(value: Any, problems: list[str]) -> Optional[StationSett
     if isinstance(value, str):
         value = {"url": value}
     if isinstance(value, list):
-        problems.append(f"{at} の座標の配列は使用不可。地上局は表（TBL_GROUND_STATION）に入れ、{at} にはその URL を指定")
+        problems.append(f"{at} の座標の配列は使用不可。地上局は表（TBL_GROUND_STATION）に登録し、{at} にはその URL を指定")
         return None
     if not is_record(value):
         problems.append(f'{at} は地上局の表（TBL_GROUND_STATION）の {{ "url", "links", "steps" }} で指定')
@@ -117,7 +117,7 @@ def station_settings_of(value: Any, problems: list[str]) -> Optional[StationSett
     if table is None:
         return None
     if not value.get("links"):
-        problems.append(f"{at}.links（地上局の紐付け TBL_GROUND_STATION_LINK）なし: 地上局を使える衛星なし")
+        problems.append(f"{at}.links（地上局の紐付け TBL_GROUND_STATION_LINK）なし: 地上局を使用可能な衛星なし")
     return StationSettings(table, more["links"], more["steps"])
 
 
@@ -273,7 +273,7 @@ def step_of(a: dict, fields: dict[str, str], problems: list[str]) -> Optional[Pr
     name = _text(a.get(fields["name"]))
     typical, long = _minutes(a.get(fields["typical"])), _minutes(a.get(fields["long"]))
     if not name or typical is None:
-        problems.append(f"工程「{name or '名前なし'}」: {'標準の分' if name else '工程名'}なし（計算に入れない）")
+        problems.append(f"工程「{name or '名前なし'}」: {'標準の分' if name else '工程名'}なし（計算の対象外）")
         return None
     texts = _text(a.get(fields["from"])), _text(a.get(fields["to"]))
     first, last = clock_minutes(texts[0]), clock_minutes(texts[1])
@@ -305,7 +305,7 @@ def load_network(client: EsriClient, settings: StationSettings, cancelled: Optio
     for row in _rows(client, settings.table, "地上局", NEEDED_STATION, True, cancelled):
         station = station_of(row, settings.table.fields, problems)
         if station is not None and station.id in stations:
-            problems.append(f"地上局「{station.name}」: 地上局 ID {station.id} が「{stations[station.id].name}」と重複（使わない）")
+            problems.append(f"地上局「{station.name}」: 地上局 ID {station.id} が「{stations[station.id].name}」と重複（不使用）")
         elif station is not None:
             stations[station.id] = station
     links, steps = [], []

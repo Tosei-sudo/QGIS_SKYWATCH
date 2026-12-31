@@ -153,7 +153,7 @@ def look_text(c) -> str:
         pairs.append((f"入射角 {round(last.incidence)}°", f"入射角 {round(look.incidence)}°"))
     before = "・".join(a for a, _ in pairs if a) or "—"
     now = "・".join(b for _, b in pairs if b) or "—"
-    return f"前回（{_short(last.day)}）と違う撮り方（{before} → {now}）"
+    return f"前回（{_short(last.day)}）と異なる撮像方法（{before} → {now}）"
 
 
 def wanted(requests: Sequence[ImagingRequest], day: date) -> list[ImagingRequest]:

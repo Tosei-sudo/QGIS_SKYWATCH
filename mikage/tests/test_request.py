@@ -508,7 +508,7 @@ def test_a_row_whose_requests_ledger_could_not_be_saved_is_followed_up_again():
     # stay 有効 with its raise, handed out every day).
     found, changed, problems, row, req = follow()
     assert (found, changed, row.captured, req.status, req.boost) == ([], False, "未判定", "有効", 200)
-    assert problems == ["台帳の更新 1 件の保存に失敗: サーバーが要求を受け付けない［E104］"]
+    assert problems == ["台帳の更新 1 件の保存に失敗: サーバーが要求を拒否［E104］"]
     locked["on"] = False
     found, changed, problems, row, req = follow()
     assert ([f.captured for f in found], changed, problems) == (["撮像済み"], True, [])
@@ -804,7 +804,7 @@ def test_deletes_are_checked():
 
     assert deleted_count({"deleteResults": [{"objectId": 1, "success": True}]}) == 1
     assert deleted_count({"deleteResults": []}) == 0
-    with pytest.raises(EsriError, match="1 件をサーバーが受け付けない［E305］") as said:
+    with pytest.raises(EsriError, match="1 件をサーバーが拒否［E305］") as said:
         deleted_count({"deleteResults": [{"objectId": 1, "success": True}, {"objectId": 2, "success": False, "error": {"description": "ロック中"}}]})
     assert "ロック中" in said.value.detail
     store = request_store_of({"label": "依頼", "url": LEDGER, "history": HISTORY}, [], 0)

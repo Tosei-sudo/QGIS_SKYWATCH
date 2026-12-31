@@ -171,7 +171,7 @@ def warped(source: str, crs, source_crs=None, pixel: Optional[tuple] = None, how
         return None  # (not for good: tried again at the next drawing)
     except Exception as e:  # noqa: BLE001 (QGIS's projector draws it)
         if not pixel:
-            fast_draw._tell(f"MIKAGE の置き直し: {os.path.basename(source)} は QGIS の再投影で描画", e)
+            fast_draw._tell(f"MIKAGE の座標変換: {os.path.basename(source)} は QGIS の再投影で描画", e)
     gone = []
     with _lock:
         if key in _warps:  # (made meanwhile by another drawing)
@@ -545,7 +545,7 @@ class WarpProjector(QgsRasterProjector):
                 except fast_draw.Unsupported:
                     pass
                 except Exception as e:  # noqa: BLE001 (QGIS's projector draws it instead of an empty area)
-                    fast_draw._tell("MIKAGE の置き直し: QGIS の再投影で描画", e)
+                    fast_draw._tell("MIKAGE の座標変換: QGIS の再投影で描画", e)
         return super().block(band_no, extent, width, height, feedback)
 
 

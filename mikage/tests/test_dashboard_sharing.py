@@ -157,7 +157,7 @@ def test_what_is_refused(table):
     info = layer.info
     layer.info = lambda: {**info(), "fields": [{**f, "length": 100} if f["name"] == "SHARED_WITH" else f for f in info()["fields"]]}
     many = [{"kind": "user", "name": f"user{i}", "role": VIEW} for i in range(9)]
-    assert "多すぎ" in why(suzuki.handle("POST", "/share", {}, {"id": port["id"], "members": many}))
+    assert "過多" in why(suzuki.handle("POST", "/share", {}, {"id": port["id"], "members": many}))
     with pytest.raises(EsriError, match="E302"):
         suzuki.handle("POST", "/share", {}, {"id": "DB-00000000", "members": []})
     assert layer.rows[0]["attributes"].get("SHARED_WITH") is None
@@ -189,8 +189,8 @@ def test_the_teams_could_not_be_read(table):
     save(tanaka, title="自分の")
     del fake.layers[TEAMS]
     answer = ok(tanaka.handle("GET", "/list", {}, None))
-    assert [x["title"] for x in answer["items"]] == ["自分の"] and "チームに共有されたダッシュボードは出せず" in answer["note"]
-    assert "編集できるか確かめられず" in why(tanaka.handle("POST", "/save", {}, {"id": port["id"], "revision": 1, "title": "x", "layout": LAYOUT}))
+    assert [x["title"] for x in answer["items"]] == ["自分の"] and "チームに共有されたダッシュボードは表示不可" in answer["note"]
+    assert "編集の可否の確認に失敗" in why(tanaka.handle("POST", "/save", {}, {"id": port["id"], "revision": 1, "title": "x", "layout": LAYOUT}))
     # Its 作成者 does not depend on them, and nothing is asked in vain.
     assert suzuki.env.asked == 0 and save(suzuki, id=port["id"], revision=1)["revision"] == 2 and "note" not in ok(suzuki.handle("GET", "/list", {}, None))
 

@@ -6,7 +6,7 @@ A class of the classification can have a plan (平面図): its thing seen from a
 plugin. An outline (from a template: 船・航空機・車両・建物, then changed by hand) and its parts' shapes:
 
 - 四角 (rect) and 丸 (circle): a door, a hatch, a ramp: their states (開・閉・半開), each with a colour;
-- 回る部品 (turn): a boom, a turret, an antenna: its angle from the thing's front (clockwise seen from above:
+- 回転部品 (turn): a boom, a turret, an antenna: its angle from the thing's front (clockwise seen from above:
   右 90° is the thing's right), and its states too (起立・伏せ);
 - 移動部品 (rail, 2026-12-23, tsudo 「移動部品って感じで、レール上の位置みたいな記録をしたい」): a gantry crane, a sliding roof: how
   far along its rail it is (0–100% from the rail's first end, so that rails of different lengths compare; in metres too
@@ -53,7 +53,7 @@ OTHER_STATE_COLOR = "#6b7280"
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 #: The shapes of a part on the plan.
-SHAPES = {"rect": "四角", "circle": "丸", "turn": "回る部品", "rail": "移動部品"}
+SHAPES = {"rect": "四角", "circle": "丸", "turn": "回転部品", "rail": "移動部品"}
 #: How long the JSON of a class's plan may be (the shared table's PART_PLAN is text of 4000).
 PLAN_LIMIT = 4000
 #: How far (degrees) a part turns to be a change.

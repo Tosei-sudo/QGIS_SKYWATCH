@@ -154,7 +154,7 @@ def test_an_image_open_in_qgis_is_opened_by_its_layer_with_its_correction(tmp_pa
     assert b["placed"] == "gcps" and b["types"] == ["UInt16"] * 4 and not b["eight"]
     assert b["look"] == {"bands": [3, 2, 1], "ops": [{"op": "contrast", "amount": 0.2}], "noData": [0.0], "from": "layer"}
     assert b["sun"] == {"elevation": 45.0, "azimuth": 150.0, "origin": "metadata", "item": "SUN_ELEVATION"}
-    assert fail(v, "POST", "open", body={"layer": "gone"}) == "そのレイヤーは QGIS で閉じられた（選び直す）"
+    assert fail(v, "POST", "open", body={"layer": "gone"}) == "そのレイヤーは QGIS で閉じられたため表示不可（再選択）"
     # Without QGIS: none, and why
     assert ok(views(Env({})), "GET", "layers") == {"layers": [], "why": NO_QGIS}
 
@@ -189,10 +189,10 @@ def test_a_tile_is_the_file_warped_and_corrected_as_the_dock_draws_it(tmp_path):
     status, picture = v.handle("GET", "/image_view/tile", {"look": [look["look"]], "z": ["15"], "x": ["0"], "y": ["0"]}, None)
     assert status == 200 and picture.data == EMPTY_TILE
     assert fail(v, "GET", "tile", {"look": look["look"], "z": 3, "x": 9, "y": 0}) == "タイルの番号が不正"
-    assert fail(v, "GET", "tile", {"look": "old", "z": 3, "x": 0, "y": 0}) == "表示の設定が古い（読み直す）"
+    assert fail(v, "GET", "tile", {"look": "old", "z": 3, "x": 0, "y": 0}) == "表示の設定が古い（再読み込み）"
     assert fail(v, "POST", "look", body={"handle": a["handle"], "bands": [0, 1], "ops": []}).startswith("バンドは 1 つ")
     assert fail(v, "POST", "look", body={"handle": a["handle"], "bands": [5], "ops": []}).startswith("バンドは 1 つ")
-    assert fail(v, "POST", "look", body={"handle": "gone", "bands": [0], "ops": []}).startswith("画像を開き直す")
+    assert fail(v, "POST", "look", body={"handle": "gone", "bands": [0], "ops": []}).startswith("画像の再表示が必要")
 
 
 def test_dra_takes_the_view_and_a_16_bit_image_is_stretched_from_its_values(tmp_path):

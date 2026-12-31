@@ -104,5 +104,5 @@ def test_a_failure_is_said_and_one_is_asked_at_a_time(plugin, records):
     assert value is None and error.startswith("生成 AI で提案不可: ") and "E608" in error
     assert records[-1][3]["result"] == "error" and records[-1][3]["detail"]["refused"] == error
     with propose._one:
-        with pytest.raises(dp.ProposeError, match="ほかの提案を作成中"):
+        with pytest.raises(dp.ProposeError, match="他の提案を作成中"):
             propose(_body())

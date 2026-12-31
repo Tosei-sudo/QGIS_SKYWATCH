@@ -180,7 +180,7 @@ class PluginContext(QObject):
                     # (The reason's エラーコード at the end, core/errors.py.)
                     self._show(source, None, config, [
                         errors.tagged(f"設定ファイルの取得に失敗: {errors.untagged(message)}。前回{f'（{when}）' if when else ''}"
-                                      "読めた設定で動作中（トークンは控えていないため、認証設定を選んでいないサービスは使用不可の場合あり）",
+                                      "読み込んだ設定で動作中（トークンは控えていないため、認証設定が未選択のサービスは使用不可の場合あり）",
                                       errors.code_of(message)), *problems])
                 else:
                     self._show(source, None, PluginConfig(), [f"設定ファイルの取得に失敗: {message}"])
@@ -305,7 +305,7 @@ class PluginContext(QObject):
         try:
             return load_outages(client or self.esri(), source, None, cancelled), ""
         except Exception as error:  # noqa: BLE001 (the calculation goes on with those known, said so)
-            return list(self._outages), f"衛星の障害情報は読み込み不可、前に読んだ {len(self._outages)} 件で計算（{error}）"
+            return list(self._outages), f"衛星の障害情報は読み込み不可のため、前回読み込んだ {len(self._outages)} 件で計算（{error}）"
 
     def known_outages(self) -> list[Outage]:
         """The outages last read (for the main thread, which does not wait for the table)."""
@@ -337,7 +337,7 @@ class PluginContext(QObject):
         try:
             network = load_network(client or self.esri(), source, cancelled)
         except Exception as error:  # noqa: BLE001 (the passes are told without their 登録見込み, said so)
-            return (kept[0] if kept is not None else None), f"地上局の表は読み込み不可{'、前に読んだ内容で計算' if kept is not None else ''}（{error}）"
+            return (kept[0] if kept is not None else None), f"地上局の表は読み込み不可{'、前回読み込んだ内容で計算' if kept is not None else ''}（{error}）"
         if self.config.ground_stations is source:
             self._network = (network, time.monotonic())
         return network, ""

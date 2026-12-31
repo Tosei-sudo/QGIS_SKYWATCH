@@ -87,7 +87,7 @@ def test_why_a_server_was_taken_as_down_is_in_the_log(setup, monkeypatch):
     assert client.query_all(URL, "1=1") == []  # (kept in the cache)
 
     def cut(url, form):
-        raise BusyError(detail=f"{url}：60 秒たっても応答なし")
+        raise BusyError(detail=f"{url}：60 秒待っても応答なし")
 
     slow = context.offline.transport(cut)
     for _ in range(3):
@@ -96,7 +96,7 @@ def test_why_a_server_was_taken_as_down_is_in_the_log(setup, monkeypatch):
     assert context.offline.offline
     down = [x for x in lines if "オフラインに切り替え" in x[2]]
     assert down == [("MIKAGE", qgis_core.Qgis.MessageLevel.Warning,
-                     f"オフラインに切り替え: サーバーの応答なし（時間切れ）（{URL}/query：60 秒たっても応答なし）［E102］")]
+                     f"オフラインに切り替え: サーバーの応答なし（時間切れ）（{URL}/query：60 秒待っても応答なし）［E102］")]
     controller.probe()
     assert wait_for(lambda: not context.offline.offline)
     APP.processEvents()
@@ -167,7 +167,7 @@ def test_one_list_of_what_waits_sends_the_chosen_opens_and_drops(setup, monkeypa
     shelf = OutboxDrafts(work)
     shelf.keep("共有", Draft(obs(id="d1", object_name="通信失敗"), reason="ネットワークに接続できません"))
     shelf.keep("共有", Draft(obs(id="d2", object_name="他人が変更"), editing_id="d2", base_updated=1,
-                             reason="ほかの人が先に更新していました", needs_check=True))
+                             reason="他の人が先に更新していました", needs_check=True))
     APP.processEvents()
     assert controller.button.text() == "送信待ち 3 件" and work.sendable() == 2
     dialog = controller.open_list()

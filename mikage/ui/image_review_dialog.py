@@ -288,7 +288,7 @@ class ImageReviewDialog(QDialog):
         self.table.resizeColumnToContents(LAST)
         notes = [self.tr("地名 {n} 件").format(n=len(rows) - 1) + (self.tr("（基準: {r}）").format(r=rule) if rule else "")]
         if not named:
-            notes = [self.tr("地名の表が未設定のため画像全体だけ（管理者に連絡: namedAreas）")]
+            notes = [self.tr("地名の表が未設定のため画像全体のみ（管理者に連絡: namedAreas）")]
         elif not self.footprint:
             notes = [self.tr("画像の範囲が不明のため画像全体のみ")]
         if more:

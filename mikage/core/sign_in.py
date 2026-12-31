@@ -171,7 +171,7 @@ def sign_in_rules_of(value: Any, problems: list[str]) -> list[SignInRule]:
         kept = []
         for d in rule.domains:
             if d in seen:
-                problems.append(f"signIn[{i}] の domains「{d}」は signIn[{seen[d]}] にもある（前のものを使う）")
+                problems.append(f"signIn[{i}] の domains「{d}」は signIn[{seen[d]}] にも登録済み（前のものを使用）")
             else:
                 seen[d] = i
                 kept.append(d)

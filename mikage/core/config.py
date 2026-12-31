@@ -196,7 +196,7 @@ def token_problem(value: Any) -> str:
     if not found:
         return ""
     more = f" ほか {len(found) - 1} 件" if len(found) > 1 else ""
-    return f"token は使わない（{found[0]}{more}）。サインインは signIn で指定（サーバーのドメインごとに iwa・saml・none）"
+    return f"token は使用不可（{found[0]}{more}）。サインインは signIn で指定（サーバーのドメインごとに iwa・saml・none）"
 
 
 def parse_config_text(text: str) -> tuple[PluginConfig, list[str]]:

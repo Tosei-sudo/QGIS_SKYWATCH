@@ -113,7 +113,7 @@ def train_model(stats: ClassStats, kind: str, names: Sequence[str]) -> ClassMode
         cov = cov + np.eye(dims) * max(1e-9, 1e-4 * float(np.trace(cov)) / dims)
         inv = invert_spd(cov)
         if inv is None:
-            raise errors.Failed(f"クラス「{names[c]}」の分散の算出に失敗（学習用の画素の値がそろいすぎ）", code="E609")
+            raise errors.Failed(f"クラス「{names[c]}」の分散の算出に失敗（学習用の画素の値がほぼ均一）", code="E609")
         inverses[c], constants[c] = inv[0], -0.5 * inv[1]
     return ClassModel(kind, means, inverses, constants)
 

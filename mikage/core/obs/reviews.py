@@ -140,7 +140,7 @@ class ReviewConfig:
 
 _KEYS = ("url", "fields", "areaWhere", "clusterMeters", "bufferMeters", "skipKinds")
 #: Keys no longer used: told, not refused.
-_GONE = {"skipRecorders": "使わなくなった（2026-12-07 から、二重確認はチームごと: 撮像依頼 ▸ チーム… の「観測記録を二重確認する」）"}
+_GONE = {"skipRecorders": "使用終了（2026-12-07 から、二重確認はチームごと: 撮像依頼 ▸ チーム… の「観測記録を二重確認する」）"}
 
 
 class Reviewing(Protocol):

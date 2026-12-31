@@ -96,14 +96,14 @@ KEY_LABELS = {"id": "情報ID", "title": "題名", "time": "出来事の日時",
               "links": "紐付け", "place": "地点"}
 #: What happens to a row.
 NEW, UPDATE, SAME, DUPLICATE, ERROR = "new", "update", "same", "duplicate", "error"
-ACTION_LABELS = {NEW: "新規", UPDATE: "更新", SAME: "変更なし", DUPLICATE: "重複（飛ばす）", ERROR: "エラー"}
+ACTION_LABELS = {NEW: "新規", UPDATE: "更新", SAME: "変更なし", DUPLICATE: "重複（スキップ）", ERROR: "エラー"}
 #: How a text of `area` is settled by hand (「地名の対応」): an existing area, a new one made on importing, no area.
 LINK, MAKE, NONE = "link", "make", "none"
 #: What a text of `area` comes to: found (by 管理番号, name or 別名), found nowhere, found twice or more, settled by hand
 #: (linked, made on importing, no area), or not looked for (no named area layer).
 FOUND, MISSING, AMBIGUOUS, LINKED, MADE, NO_AREA, UNCHECKED = "found", "missing", "ambiguous", "linked", "made", "no-area", "unchecked"
-AREA_LABELS = {FOUND: "一致", MISSING: "見つからない", AMBIGUOUS: "2 つ以上ある", LINKED: "繋ぎ変え", MADE: "取り込みで作る",
-               NO_AREA: "地名なし", UNCHECKED: "確かめない"}
+AREA_LABELS = {FOUND: "一致", MISSING: "見つからない", AMBIGUOUS: "2 つ以上ある", LINKED: "紐付けの変更", MADE: "取り込みで作る",
+               NO_AREA: "地名なし", UNCHECKED: "確認しない"}
 #: The line added to メモ when a text of `area` comes to no area (the text after it).
 UNLINKED_NOTE = "地名（未紐付け）: "
 #: Similar names offered for a text found nowhere: how many, how alike at least (0–1), for how many texts.
@@ -211,7 +211,7 @@ class AreaLine:
         if self.state == NO_AREA:
             return "地名なしで取り込み"
         if self.state == UNCHECKED:
-            return "確かめない（地名のレイヤーなし）"
+            return "確認しない（地名のレイヤーなし）"
         names = "・".join(f"{c.name}" + (f" {c.id}" if c.id else "") for c in self.candidates[:3])
         word = "候補" if self.state == MISSING else ""
         return f"✕ {self.label} → 地名なし" + (f"（{word + ': ' if word else ''}{names}）" if names else "")
@@ -219,7 +219,7 @@ class AreaLine:
     @property
     def no_area_warning(self) -> str:
         """Why the rows of a text found nowhere or twice go in without an area, in a line."""
-        return self.why.removesuffix("（管理番号で書く）") + "ので地名なし"
+        return self.why.removesuffix("（管理番号で指定）") + "ため地名なし"
 
 
 @dataclass
@@ -266,7 +266,7 @@ class Planned(import_row.ImportRow):
         if self.action == DUPLICATE and self.was is not None:
             parts.append(self.reason)
         elif self.changes:
-            parts.append(("変わる: " if self.action == UPDATE else "") + "・".join(self.changes))
+            parts.append(("変更: " if self.action == UPDATE else "") + "・".join(self.changes))
         return "　".join(parts + [f"注意: {w}" for w in self.warnings])
 
 
@@ -343,7 +343,7 @@ def _friendly(message: str) -> tuple[Optional[int], str]:
         top = re.match(r"^\$(?:\.(\w+))?: (.*)$", message)
         if top and top.group(2).startswith("定義になし "):
             name = top.group(2)[len("定義になし "):]
-            return None, f"defaults に書き込み不可のキー「{name}」" if top.group(1) == "defaults" else f"知らないキー「{name}」"
+            return None, f"defaults に書き込み不可のキー「{name}」" if top.group(1) == "defaults" else f"未対応のキー「{name}」"
         if top and not top.group(1) and top.group(2).startswith("型が "):
             return None, "全体が { \"infos\": [ … ] } の形のオブジェクト以外"
         if top and top.group(1) == "infos" and "要素が" in top.group(2):
@@ -366,12 +366,12 @@ def _friendly(message: str) -> tuple[Optional[int], str]:
         text = "空"
     elif text.startswith("定義になし "):
         name = text[len("定義になし "):]
-        return index, f"知らないキー「{name}」" + (f"（{where}）" if key else "")
+        return index, f"未対応のキー「{name}」" + (f"（{where}）" if key else "")
     elif text.startswith("必須の "):
         name = text[len("必須の "):-len(" なし")]
         return index, f"{KEY_LABELS.get(name, name)}（{name}）なし" if not key else f"{where}: {name} なし"
     elif " があるのに " in text:
-        return index, "経度と緯度は両方書く"
+        return index, "経度と緯度は両方を記入"
     elif "は ['event'" in text:
         text = "event・thing・observation のどれか"
     return index, f"{where}: {text}" if where else text
@@ -456,7 +456,7 @@ def match_area(text: str, areas: Sequence[OrgArea]) -> tuple[Optional[OrgArea], 
     if len(found) == 1:
         return found[0], "", found
     if found:
-        return None, f"「{text}」という地名が {len(found)} つある（管理番号で書く）", found
+        return None, f"「{text}」という地名が {len(found)} つある（管理番号で指定）", found
     return None, f"地名「{text}」が見つからない", []
 
 
@@ -668,7 +668,7 @@ def _note_unlinked(values: dict, base: ReferenceInfo, text: str, most: Optional[
         return
     longer = f"{note}\n{line}" if note else line
     if most and len(longer) > most:
-        p.warnings.append(f"メモが {most} 文字を超えるので、地名「{text}」はメモに残さない")
+        p.warnings.append(f"メモが {most} 文字を超えるため、地名「{text}」はメモに残さない")
         return
     values["note"] = longer
 
@@ -781,7 +781,7 @@ class _Planner:
         if "lon" in row and "lat" in row:
             lon, lat = row.get("lon"), row.get("lat")
             if (lon is None) != (lat is None):
-                problems.append("経度と緯度の片方だけ（消すときは両方 null）")
+                problems.append("経度と緯度の片方のみ（消去する場合は両方 null）")
             else:
                 values["lon"], values["lat"] = (float(lon), float(lat)) if lon is not None else (None, None)
         elif area_point is not None:
@@ -835,10 +835,10 @@ class _Planner:
         p.area_key, p.area = line.key, area
         p.area_how = line.state if line.state in (LINKED, MADE) else ""
         if not area.id and line.state != MADE:
-            p.warnings.append(f"地名「{area.name}」には管理番号なし（地点だけ）")
+            p.warnings.append(f"地名「{area.name}」には管理番号なし（地点のみ）")
         point = point_inside(area.rings or [])
         if point is None and "lon" not in row:
-            p.warnings.append(f"地名「{area.name}」の形がないので地点は{'そのまま' if there else 'なし'}")
+            p.warnings.append(f"地名「{area.name}」の形状がないため地点は{'変更なし' if there else 'なし'}")
         return point, ""
 
     def _look_at_words(self, info: ReferenceInfo, p: Planned) -> None:
@@ -852,7 +852,7 @@ class _Planner:
         """The links to add: those the info does not have, each once."""
         links = row.get("links") or []
         if links and not self.there.links_on:
-            p.warnings.append("紐付けは使用不可の設定なので links は飛ばす")
+            p.warnings.append("紐付けは使用不可の設定のため links はスキップ")
             return []
         had = set(self.there.linked.get(info.id, ()))
         targets = []
@@ -909,9 +909,9 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
     rows = [r if isinstance(r, dict) else {} for r in data.rows]
     there = _There(client, settings, rows, token, links_token)
     if not there.links_on and any(_has_links(r) for r in rows):
-        plan.notes.append("紐付けは使用不可の設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）")
+        plan.notes.append("紐付けは使用不可の設定のため、links は取り込み対象外（管理者に連絡: referenceInfo.links）")
     if known.areas is None and any(_value_text(r.get("area")) for r in rows):
-        plan.notes.append("地名のレイヤーがないので、area は確かめずに管理番号として保存する")
+        plan.notes.append("地名のレイヤーがないため、area は確認せずに管理番号として保存")
     lines = area_lines(rows, known)
     plan.areas = list(lines.values())
     plan.can_alias = known.can_alias and known.areas is not None
@@ -957,7 +957,7 @@ def apply_import(client: EsriClient, settings: ReferenceSettings, data: ImportFi
                 result.updated += 1
                 result.saved.append(p.info)
             else:
-                result.failures.append((p.number, (r.get("error") or {}).get("description") or "更新不可（ほかの人が削除済みか）"))
+                result.failures.append((p.number, (r.get("error") or {}).get("description") or "更新不可（他の人が削除済みの可能性）"))
                 p.links = []
         answered = len(answer.add_results or []) + len(answer.update_results or [])
         if answered < len(writes):
@@ -1008,7 +1008,7 @@ def _make_areas(plan: ImportPlan, known: Known, result: ImportResult) -> set[int
             p.area = made
             p.info = replace(p.info, area_id=made.id)
             if not made.id:
-                p.warnings.append(f"地名「{made.name}」に管理番号が付かない（地点だけ）")
+                p.warnings.append(f"地名「{made.name}」に管理番号が付かない（地点のみ）")
     return stopped
 
 

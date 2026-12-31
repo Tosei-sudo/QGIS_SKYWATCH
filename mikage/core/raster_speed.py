@@ -215,7 +215,7 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
             return None
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 1 and v == int(v):
             return int(v)
-        problems.append(f"rasterSpeed.{key} は \"auto\"・{what}（1 以上の整数）か false（変えない）で指定")
+        problems.append(f"rasterSpeed.{key} は \"auto\"・{what}（1 以上の整数）か false（変更しない）で指定")
         return 0
 
     enabled = value.get("enabled", True)
@@ -236,7 +236,7 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
     if "coarserLevel" in value:
         coarser = _magnification(value["coarserLevel"])
         if coarser is None:
-            problems.append(f"rasterSpeed.coarserLevel は 1 以上の数（倍率。1 で使わない）で指定（既定 {COARSER_LEVEL:g}）")
+            problems.append(f"rasterSpeed.coarserLevel は 1 以上の数（倍率。1 で使用しない）で指定（既定 {COARSER_LEVEL:g}）")
             coarser = COARSER_LEVEL
     warp = value.get("gdalWarp", True)
     if not isinstance(warp, bool):
@@ -311,7 +311,7 @@ QGIS_KEYS = (PARALLEL, MAX_THREADS, RENDER_CACHE, EARLY_RESAMPLING, ZOOMED_IN, Z
 LABELS = {
     PARALLEL: "複数の CPU コアで並列にレイヤーを描画",
     MAX_THREADS: "描画に使うコアの最大数",
-    RENDER_CACHE: "可能であれば描画キャッシュを使う",
+    RENDER_CACHE: "可能であれば描画キャッシュを使用",
     EARLY_RESAMPLING: "新しいラスターレイヤーの早期リサンプリング",
 }
 #: Short names, for the one line of the message bar.
@@ -389,18 +389,18 @@ def qgis_changes(values: Mapping[str, Any], cores: int) -> list[Change]:
     changes = []
     if not as_bool(values.get(PARALLEL), True):
         changes.append(Change(PARALLEL, values.get(PARALLEL), True,
-                              "オフだと画像を 1 枚ずつ順に描く（2 枚で約 1.5 倍の時間）"))
+                              "オフの場合、画像を 1 枚ずつ順に描画（2 枚で約 1.5 倍の時間）"))
     n = as_int(values.get(MAX_THREADS), -1)
     if 1 <= n < max(1, cores):
         changes.append(Change(MAX_THREADS, values.get(MAX_THREADS), -1,
                               f"{n} コアに制限されていた（この PC は {cores} コア）"))
     if not as_bool(values.get(RENDER_CACHE), True):
         changes.append(Change(RENDER_CACHE, values.get(RENDER_CACHE), True,
-                              "オフだと 1 枚の画像を変えるたびに全レイヤーを描き直す"))
+                              "オフの場合、1 枚の画像を変更するたびに全レイヤーを再描画"))
     smooth = [str(values.get(k) or NEAREST).strip().lower() for k in (ZOOMED_IN, ZOOMED_OUT)]
     if any(s != NEAREST for s in smooth) and not as_bool(values.get(EARLY_RESAMPLING), False):
         changes.append(Change(EARLY_RESAMPLING, values.get(EARLY_RESAMPLING), True,
-                              "既定のリサンプリングが最近傍でないので、GDAL が読み込み時に補間（縮小表示が約 3.5 倍速い）"))
+                              "既定のリサンプリングが最近傍以外のため、GDAL が読み込み時に補間（縮小表示が約 3.5 倍速い）"))
     return changes
 
 
@@ -408,23 +408,23 @@ def qgis_changes(values: Mapping[str, Any], cores: int) -> list[Change]:
 MANUAL = (
     ("画像の形式（データを用意する側）",
      "タイル化した GeoTIFF（COG。圧縮は DEFLATE か ZSTD、内部ピラミッド付き）にする。ストリップ（横一列ずつ）の圧縮 GeoTIFF は、"
-     "等倍で初めて見る場所の読み込みが 0.3〜0.5 秒（タイル化なら 0.04〜0.09 秒）。JPEG 2000 は展開が重い。"
+     "等倍で初めて表示する場所の読み込みが 0.3〜0.5 秒（タイル化なら 0.04〜0.09 秒）。JPEG 2000 は展開が重い。"
      "変換例: gdal_translate -of COG -co COMPRESS=DEFLATE 元.tif 新.tif"),
     ("共有フォルダの画像",
      "読み込みの速さはネットワークで決まる。設定ファイルの overviews.location を \"cache\" にすると、ピラミッド（.ovr）を"
-     "この PC に置くので、縮小表示は PC のディスクから読む。大きな画像を長く見るときは PC にコピーして開く"),
+     "この PC に保存するため、縮小表示は PC のディスクから読み込む。大きな画像を長時間表示する場合は PC にコピーして開く"),
     ("ウイルス対策ソフト（管理者）",
-     "リアルタイム検査が画像やピラミッドの読み込みのたびに走る。画像のフォルダとピラミッドのキャッシュフォルダ"
-     "（QGIS プロファイルの gdal_pam。設定ダイアログの「ピラミッドのキャッシュ」）を検査の除外にする"),
+     "リアルタイム検査が画像やピラミッドの読み込みのたびに動作する。画像のフォルダとピラミッドのキャッシュフォルダ"
+     "（QGIS プロファイルの gdal_pam。設定ダイアログの「ピラミッドのキャッシュ」）を検査の対象から除外する"),
     ("保存済みプロジェクトのレイヤーのリサンプリング",
-     "早期リサンプリングは新しく追加するレイヤーから。保存済みのレイヤーで縮小時に「バイリニア」などを使っていれば、"
+     "早期リサンプリングは新しく追加するレイヤーから有効。保存済みのレイヤーで縮小時に「バイリニア」などを使っていれば、"
      "レイヤーのプロパティ > シンボロジ > リサンプリングで「早期リサンプリング」をオン（または「最近傍」）にする"),
     ("16 ビット画像の色付け",
-     "QGIS 自身の色付けは 1 画面 約 0.09 秒で、上の設定では変わらない。標準では MIKAGE が同じ色で約 0.03 秒で描く。"
-     "下の「画像の色付けを MIKAGE で高速描画」を外していれば付ける。「画像補正」ドックで補正をオンにした画像は、もともと MIKAGE の色付けで描く"),
+     "QGIS 自身の色付けは 1 画面 約 0.09 秒で、上の設定では変化しない。標準では MIKAGE が同じ色で約 0.03 秒で描画。"
+     "下の「画像の色付けを MIKAGE で高速描画」がオフの場合はオンにする。「画像補正」ドックで補正をオンにした画像は、常に MIKAGE の色付けで描画"),
     ("電源の設定",
-     "ノート PC は電源につなぐ。Windows の電源モードを「最適なパフォーマンス」（高パフォーマンス）にする"),
-    ("値を固定したいとき（管理者）",
-     "GDAL_NUM_THREADS・GDAL_CACHEMAX を Windows の環境変数か QGIS の 設定 > オプション > システム > 環境変数 に書くと、"
-     "プラグインはその値に従い変更なし。設定ファイルの rasterSpeed で全体の停止も可能"),
+     "ノート PC は電源に接続する。Windows の電源モードを「最適なパフォーマンス」（高パフォーマンス）にする"),
+    ("値を固定する場合（管理者）",
+     "GDAL_NUM_THREADS・GDAL_CACHEMAX を Windows の環境変数か QGIS の 設定 > オプション > システム > 環境変数 に設定すると、"
+     "プラグインはその値に従い、変更しない。設定ファイルの rasterSpeed で全体の停止も可能"),
 )

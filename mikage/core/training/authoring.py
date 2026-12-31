@@ -253,13 +253,13 @@ def check(d: Draft, base: Scoring = DEFAULT_SCORING) -> tuple[list[str], list[st
         if out:
             notes.append(f"範囲の外の正解あり（{'・'.join(str(n) for n in out)} 番）")
     if not d.area and d.type in (FIND, CHANGE):
-        notes.append("範囲なし（画像の全体を探す問題になる）")
+        notes.append("範囲なし（画像の全体を探す問題として扱う）")
     if d.target_kinds and d.type == FIND:
         odd = [n for n, a in enumerate(d.answers, 1) if a.kind and not any(within(a.kind, t) for t in d.target_kinds)]
         if odd:
-            notes.append(f"対象の種別に入らない正解あり（{'・'.join(str(n) for n in odd)} 番）")
+            notes.append(f"対象の種別に含まれない正解あり（{'・'.join(str(n) for n in odd)} 番）")
     if not d.active:
-        notes.append("「公開」に印がないため、下書きとして保存（練習の一覧には出ない）")
+        notes.append("「公開」がオフのため、下書きとして保存（練習の一覧には非表示）")
     tried: list[str] = []
     if not problems:
         exercise_of_draft(d, base, tried)
@@ -290,7 +290,7 @@ def copied(d: Draft, eid: str) -> Draft:
 #: What an instructor types, by its column: said when longer than it.
 EXERCISE_TEXTS = {"TITLE": "題名", "INSTRUCTION": "指示文", "IMAGE_ID": "画像 ID", "IMAGE_SOURCE": "画像のファイル",
                   "BEFORE_IMAGE_ID": "前の画像 ID", "BEFORE_IMAGE_SOURCE": "前の画像のファイル", "TARGET_KINDS": "対象の種別",
-                  "DIFFICULTY": "難しさ", "COURSE_NAME": "コース", "SCORING": "採点の決まり", "ROLES": "対象の担当"}
+                  "DIFFICULTY": "難易度", "COURSE_NAME": "コース", "SCORING": "採点基準", "ROLES": "対象の担当"}
 ANSWER_TEXTS = {"KIND": "種別", "ACTIVITY": "活動", "EXPLANATION": "解説", "REFERENCE_IMAGE": "参考写真"}
 
 
@@ -399,10 +399,10 @@ def save_draft(client: Any, tables: ExerciseTables, d: Draft, token: Optional[st
         d, now = _exercise_id(client, tables, d, now, known, ex_columns, token)
     elif not overwrite:
         if now is None:
-            raise EsriError(f"問題「{d.title or d.id}」はほかの人が削除済み", code="E302")
+            raise EsriError(f"問題「{d.title or d.id}」は他の人が削除済み", code="E302")
         theirs = _someone_elses(now, d, known, ex_columns, an_columns) if known else ""
         if theirs:
-            raise EsriError(f"ほかの人が先に変更（{theirs}）", code="E301")
+            raise EsriError(f"他の人が先に変更（{theirs}）", code="E301")
     object_id = _write_exercise(client, tables, d, now, ex_info, token)
     return _write_answers(client, tables, replace(d, object_id=object_id), now.answers if now is not None else [], an_info, token)
 
@@ -451,7 +451,7 @@ def _write_answers(client: Any, tables: ExerciseTables, d: Draft, there: Sequenc
             a.object_id = r.get("objectId") if r.get("success") else None
         failures = result.failures()
         if failures:
-            raise EsriError("正解の表に保存不可の行あり。もう一度保存", code="E305", detail="、".join(failures[:3]))
+            raise EsriError("正解の表に保存不可の行あり。再度保存", code="E305", detail="、".join(failures[:3]))
     return replace(d, answers=answers, answer_ids_read=tuple(a.object_id for a in answers if a.object_id is not None))
 
 

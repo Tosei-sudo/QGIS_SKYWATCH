@@ -131,7 +131,7 @@ def test_a_record_open_in_the_form_changed_from_the_page_meanwhile_is_not_put_ba
     assert dock.note_input.text() == "書きかけ" and any("上書きしない" in w.text() for w in iface.bar.items())
     dock.submit()
     assert wait_for(lambda: not dock._running and not dock._queue)
-    assert row["NOTE"] == "二つ目" and "鈴木 さんが更新したため保存せず" in dock.status.text()
+    assert row["NOTE"] == "二つ目" and "鈴木 さんが更新したため未保存" in dock.status.text()
     assert [d.record.note for d in dock.book.drafts()] == ["書きかけ"]
 
 

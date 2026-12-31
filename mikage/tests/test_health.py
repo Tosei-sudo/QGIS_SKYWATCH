@@ -81,4 +81,4 @@ def test_a_table_without_the_ids_beside_its_names_is_told_to_go_by_the_names():
     config_links.use(c)
     ledger = next(r for r in check_all(EsriClient(fake), c) if r.target.path == "requestStores[0]")
     assert [f.text for f in ledger.findings if "TEAM_ID" in f.text] == [
-        "属性 TEAM_ID なし（役割 groupId。ID ではなく名前で判定。create_tables.py と assign_ids.py で足す）"]
+        "属性 TEAM_ID なし（役割 groupId。ID ではなく名前で判定。create_tables.py と assign_ids.py で追加）"]

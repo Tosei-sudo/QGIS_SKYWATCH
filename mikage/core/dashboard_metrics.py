@@ -125,7 +125,7 @@ class Metrics:
     def _asked(self, value: Any) -> dict[str, Any]:
         """A definition the page sent, checked by itself."""
         if not isinstance(value, dict):
-            raise DashboardError("送り方の誤り（JSON のオブジェクトで）")
+            raise DashboardError("送信形式が不正（JSON のオブジェクトで指定）")
         kind, name, text = value.get("kind"), text_of(value.get("name")), text_of(value.get("text"))
         if kind not in KINDS:
             raise DashboardError("種類が不明（データか指標）")
@@ -173,13 +173,13 @@ class Metrics:
                 if value.get("id") is None or number_of(value.get("revision")) != was["revision"]:
                     raise ConflictError()
                 if (was["kind"], was["name"]) != (asked["kind"], asked["name"]):
-                    raise DashboardError(f"「{was['name']}」の名前と種類は変更不可（ダッシュボードの SQL が名前で呼ぶため）。新しく足して、前のものは「廃止」に")
+                    raise DashboardError(f"「{was['name']}」の名前と種類は変更不可（ダッシュボードの SQL が名前で呼ぶため）。新しい指標を追加し、前の指標は「廃止」に変更")
                 if all(was[k] == asked[k] for k in CONTENT):
                     raise DashboardError(f"「{was['name']}」に変更なし")
                 if not asked["reason"]:
                     raise DashboardError("変更の理由を入力")
             elif any(x["kind"] == asked["kind"] and x["name"].casefold() == asked["name"].casefold() for x in now.values()):
-                raise DashboardError(f"「{asked['name']}」は登録済み（廃止したものも含めて、同じ名前は 1 つだけ）")
+                raise DashboardError(f"「{asked['name']}」は登録済み（廃止したものも含めて、名前の重複は不可）")
             version = {"id": metric_id, "revision": was["revision"] + 1 if was else 1, **asked}
             now[metric_id] = {**version, "user": self.user}
             out.append(version)
@@ -189,7 +189,7 @@ class Metrics:
             if v["kind"] == "data" and v["retired"]:
                 users = [x["name"] for x in now.values() if x["kind"] == "metric" and x["source"] == v["id"] and not x["retired"]]
                 if users:
-                    raise DashboardError(f"「{v['name']}」を使う指標（{'・'.join(users[:3])}）を先に「廃止」に")
+                    raise DashboardError(f"「{v['name']}」を使う指標（{'・'.join(users[:3])}）を先に「廃止」に変更")
         return out
 
     def save(self, body: Any) -> None:
@@ -205,7 +205,7 @@ class Metrics:
             raise EsriError(code="E205")
         items = body.get("items") if isinstance(body, dict) else None
         if not isinstance(items, list) or not items or len(items) > ITEMS_MAX:
-            raise DashboardError(f"送り方の誤り（items は 1〜{ITEMS_MAX} 件の配列で）")
+            raise DashboardError(f"送信形式が不正（items は 1〜{ITEMS_MAX} 件の配列で指定）")
         new = self._new_versions(items, self._versions())
         if not new:
             return

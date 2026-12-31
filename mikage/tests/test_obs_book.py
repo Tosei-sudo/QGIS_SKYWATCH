@@ -405,7 +405,7 @@ def test_a_classification_never_read_is_not_saved_over_the_stores(tmp_path):
     book.reload()
     # The configured classification is shown; saved, it would delete the classes of the store's it has not.
     assert not book.add_class(["航空機"]) and shared.saved == []
-    assert said[-1] == "共有 から分類を取得できていないので保存しない（分類を「更新」で取得してから）"
+    assert said[-1] == "共有 から分類が未取得のため保存不可（分類を「更新」で取得してから）"
     shared.up = True
     book.reload_taxonomy()
     assert book.add_class(["航空機"]) and shared.saved == [["船舶", "船舶 > 潜水艦", "航空機"]]

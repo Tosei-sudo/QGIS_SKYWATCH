@@ -34,8 +34,8 @@ PROPERTY = "satobs/timeZone"
 PROVIDERS = {"arcgisfeatureserver": True, "WFS": False, "OAPIF": False}
 
 _HELP = """<h3>mikage_time_zone(値, データのタイムゾーン, サービスのタイムゾーン)</h3>
-サービスが別のタイムゾーンで読んでいる日時を、データのタイムゾーンの時計の時刻として読んだ日時。
-文字列はそのタイムゾーンの時刻として読む（末尾の Z・+09:00 は無視）。"""
+サービスが別のタイムゾーンで解釈している日時を、データのタイムゾーンの時計の時刻として解釈した日時。
+文字列はそのタイムゾーンの時刻として解釈する（末尾の Z・+09:00 は無視）。"""
 
 
 def corrected(value, data: str, service: str):
@@ -98,7 +98,7 @@ def add_fields(layer: QgsVectorLayer, rule: TimeZoneRule, shift: TimeShift) -> l
             continue
         expression = f"{FUNCTION}({QgsExpression.quotedColumnRef(f.name())}, {QgsExpression.quotedString(shift.data.name)}, {QgsExpression.quotedString(shift.service.name)})"
         field = QgsField(name, QVariant.DateTime)
-        field.setComment(f"{f.name()} を {shift_text(shift)} として読んだ日時")
+        field.setComment(f"{f.name()} を {shift_text(shift)} として解釈した日時")
         layer.addExpressionField(expression, field)
         added.append(name)
     layer.setCustomProperty(PROPERTY, shift_text(shift))
@@ -146,7 +146,7 @@ class TimeZoneFields:
             if isinstance(info, dict) and _ERROR in info:
                 # Not silently: the corrected times are then off by the service's offset, if it has one (#86).
                 self.warn(f"「{name}」のサービス側のタイムゾーンは読み込み不可（{info[_ERROR]}）。UTC として補正"
-                          "（違うなら設定ファイルの timeZones に serviceTimeZone を指定）")
+                          "（異なる場合は設定ファイルの timeZones に serviceTimeZone を指定）")
                 info = {}
             target = QgsProject.instance().mapLayer(layer_id)
             if target is not None:

@@ -332,7 +332,7 @@ def test_a_merge_into_what_was_merged_since_is_taken_back_last(world):
     shown = world.post("preview", sources=[world.ids["船舶 > 貨物船"]], target=world.ids[kind_of(SUPPORT)])["preview"]
     second = world.post("merge", sources=shown["sources"], target=shown["target"], expect=shown["expect"])["change"]["id"]
     assert world.wait() == ""
-    assert "あとの統合を先に元に戻す" in world.refused("undo", id=first)
+    assert "後の統合を先に元に戻す" in world.refused("undo", id=first)
     for change in (second, first):
         world.post("undo", id=change)
         assert world.wait() == ""

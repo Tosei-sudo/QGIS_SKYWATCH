@@ -93,7 +93,7 @@ def boxes(ask: Ask, body: Any) -> dict[str, Any]:
     ask.need(FEATURE, LABEL)
     images = texts(field_of(body, "images"), MOST, 500)
     if not images:
-        raise ViewError("画像なし（書き出す画像を選ぶ）")
+        raise ViewError("画像なし（書き出す画像を選択）")
     kinds, measured = texts(field_of(body, "kinds")), field_of(body, "measuredOnly") is True
     try:
         asked = _inputs(ask)

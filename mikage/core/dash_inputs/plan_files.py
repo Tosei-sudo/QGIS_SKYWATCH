@@ -63,7 +63,7 @@ class PlanTools:
     #: (client, cancelled) → 衛星の別名。
     names: Optional[Callable[[Any, Any], Any]] = None
     #: JSON Schema の読み込み（requestExports[].schema がファイルのとき）。
-    schema: Callable[[str], dict] = lambda path: (_ for _ in ()).throw(OSError(f"スキーマを読めない: {path}"))
+    schema: Callable[[str], dict] = lambda path: (_ for _ in ()).throw(OSError(f"スキーマは読み込み不可: {path}"))
     #: 出力先を決めていないシステムのフォルダ（"" はなし）。
     folder: Callable[[], str] = lambda: ""
     #: 地域の形に合わせる: 保存先 → (覚えるキー, 地域の設定, トークン, (前回, 見た時刻))。None は使わない。
@@ -173,7 +173,7 @@ def _sessions(ask: Ask) -> OrderedDict:
 def _key(body: Any) -> str:
     key = text(field_of(body, "session"), 100)
     if not key:
-        raise InputError("パネルの印なし（ページを読み直す）")
+        raise InputError("パネルの識別子なし（ページを再読み込み）")
     return key
 
 
@@ -189,7 +189,7 @@ def _session(ask: Ask, body: Any) -> Session:
             kept.move_to_end(key)
     if old is not None or s is None:
         _drop([old])
-        raise InputError("計算の結果なし（「計算」からやり直す）")
+        raise InputError("計算の結果なし（「計算」から再実行）")
     return s
 
 
@@ -309,7 +309,7 @@ def run(ask: Ask, body: Any) -> dict[str, Any]:
     s, notes = None, []
     if settings is not None:
         s = _run_daily(ask, tools, store, day, systems, target, changes, settings, service, now, skipped)
-        notes = ["Web ツールに送る材料に足りない読み込みがあったため、この PC で計算"] if s is None else []
+        notes = ["Web ツールに送る材料に不足があったため、この PC で計算"] if s is None else []
     if s is None:
         if skipped:
             skipped.clear()
@@ -434,10 +434,10 @@ def _compute(d: Daily, changes: list, write: Optional[dict] = None) -> dict:
                 d.item = d.remote.put(d.data)
             result = d.remote.run(d.item, changes, write)
             if result.get("material") != d.stamp:
-                raise DailyRemoteError("Web ツールの結果が送った材料のものでない")
+                raise DailyRemoteError("Web ツールの結果が送信した材料と不一致")
             if result.get("mikage") != plugin_version():
-                raise DailyRemoteError(f"Web ツールの MIKAGE（{result.get('mikage')}）がこの MIKAGE（{plugin_version()}）と違う。"
-                                       "Web ツールの公開し直し")
+                raise DailyRemoteError(f"Web ツールの MIKAGE（{result.get('mikage')}）がこの MIKAGE（{plugin_version()}）と不一致。Web ツールの再公開が必要"
+                                       "")
             return result
         except DailyRemoteError as error:
             failed = error
@@ -552,7 +552,7 @@ def write_out(ask: Ask, body: Any) -> dict[str, Any]:
     token = text(field_of(body, "token"), 100)
     with s.lock:
         if s.ready is None or s.ready[3] != token:
-            raise InputError("確認のあとに変更あり（もう一度「書き出し」）")
+            raise InputError("確認後に変更あり（再度「書き出し」）")
         plan, run_at, ready = s.ready[:3]
         made = s.ready[4] if len(s.ready) > 4 else None
         s.ready = None
@@ -566,7 +566,7 @@ def write_out(ask: Ask, body: Any) -> dict[str, Any]:
         try:
             result = save_written(repo, plan, run_at, rows, writing, replace_earlier, ready.earlier)
         except Exception as error:  # noqa: BLE001 (the files are written: said, as the dock says it)
-            raise InputError(f"ファイルは書き出し済み。出力履歴と繰り上げの保存に失敗（もう一度「書き出し」で置き換えるとやり直し可能）: {error}") from None
+            raise InputError(f"ファイルは書き出し済み。出力履歴と繰り上げの保存に失敗（再度「書き出し」で置き換えるとやり直し可能）: {error}") from None
         text_ = written_text(ready, writing, rows, result, bool(repo.store.history))
         folders = list(dict.fromkeys(os.path.dirname(p) for p in writing.paths))
         s.folders = list(dict.fromkeys([*s.folders, *folders]))
@@ -590,7 +590,7 @@ def _write_daily(s: Session, shape: Any, run_at: float, ready: Any, made: dict) 
         try:
             made = _compute(d, d.changes, {"run": run_at, "failed": failed})["write"]
         except InputError as error:
-            raise InputError(f"ファイルの一部は書き出し済み。出力履歴を作れない（もう一度「書き出し」で置き換えるとやり直し可能）: {error}") from None
+            raise InputError(f"ファイルの一部は書き出し済み。出力履歴は作成不可（再度「書き出し」で置き換えるとやり直し可能）: {error}") from None
     return writing, rows_of_json(made.get("rows") or {})
 
 
@@ -599,7 +599,7 @@ def open_folder(ask: Ask, body: Any) -> dict[str, Any]:
     s = _session(ask, body)
     folder = text(field_of(body, "folder"), 2000)
     if folder not in s.folders:
-        raise InputError("書き出したフォルダだけ開ける")
+        raise InputError("書き出したフォルダのみ表示可能")
     return ask.env.command("open_folder", {"path": folder})
 
 

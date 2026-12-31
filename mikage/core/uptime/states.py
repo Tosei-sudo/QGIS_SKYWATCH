@@ -75,9 +75,9 @@ def settle(before: Optional[Item], seen: Seen, now: int) -> Item:
         if counts["bad"] >= seen.needs:
             level = STOP
         elif held != STOP:
-            waiting = f"{counts['bad']} 回目の失敗。{seen.needs} 回続くと停止"
+            waiting = f"{counts['bad']} 回目の失敗。{seen.needs} 回連続で停止と判定"
     elif held == STOP and counts["good"] < back:
-        waiting = f"戻って {counts['good']} 回目の確認。{back} 回続くと正常"
+        waiting = f"復旧後 {counts['good']} 回目の確認。{back} 回連続で正常と判定"
     elif seen.level == NOTE:
         level = NOTE if counts["poor"] >= seen.needs or held == NOTE else OK
     else:
@@ -162,7 +162,7 @@ def work(incidents: Sequence[Incident], mute: Optional[Mapping[str, Any]], now: 
             i["to"] = min(now, int(i.get("until") or now))
     if mute and held and all(i["id"] != held for i in out):
         out.append({"id": held, "level": WORK, "from": int(mute["from"]), "to": None, "until": int(mute["until"]), "place": "", "targets": [],
-                    "title": str(mute.get("title") or "知らせを止めて作業"), "why": "", "affects": "", "hints": "", "by": str(mute.get("by") or ""),
+                    "title": str(mute.get("title") or "通知を停止して作業"), "why": "", "affects": "", "hints": "", "by": str(mute.get("by") or ""),
                     "mail": {"stop": None, "back": None}, "ticket": "", "quiet": True})
     return out
 

@@ -28,7 +28,7 @@ CAPPED = True
 def _config(ask: Ask) -> Any:
     config = getattr(ask.config(), "cloud_forecast", None)
     if config is None:
-        raise ViewError("雲量予報は使わない（組織の設定）")
+        raise ViewError("雲量予報は使用しない（組織の設定）")
     return config
 
 
@@ -40,7 +40,7 @@ def state(ask: Ask) -> dict[str, Any]:
 def _local(ask: Ask) -> Any:
     config = _config(ask)
     if not config.local:
-        raise ViewError(f"{config.label} はページから直接問い合わせる（予報ファイルではない）")
+        raise ViewError(f"{config.label} はページから直接問い合わせる（予報ファイルの対象外）")
     return config
 
 
@@ -75,7 +75,7 @@ def info(ask: Ask, _body: Any) -> dict[str, Any]:
 def frame(ask: Ask, _body: Any) -> Picture:
     file = _file(ask)
     if ask.arg("version") != file["info"]["version"]:
-        raise ViewError("予報ファイルが新しくなった（「最新を取得」で読み直す）")
+        raise ViewError("予報ファイルが更新済み（「最新を取得」で反映）")
     time_text = ask.arg("time", 20)
     band = file["bands"].get(int(time_text)) if time_text.isascii() and time_text.isdigit() else None
     if band is None:

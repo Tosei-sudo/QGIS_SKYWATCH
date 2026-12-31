@@ -262,7 +262,7 @@ def look(ask: Ask, body: Any) -> dict:
     if not sources or not all(ask.shows("TBL_DETECTION" if s.detections else "TBL_AI_RESULT") for s in sources):
         return {"on": False}
     said, book = said_of(body), ask.book()
-    image = ask.env.run("この画像とまわりの記録の取得", lambda b: b.read_elsewhere(target.image, again=False), read=True)
+    image = ask.env.run("この画像と周辺の記録の取得", lambda b: b.read_elsewhere(target.image, again=False), read=True)
     read = results(ask, target, field_of(body, "again") is True)
     why = can_record(ask, book)
 
@@ -346,7 +346,7 @@ def _allowed(ask: Ask, book: Any) -> None:
 
 
 def _changed() -> InputError:
-    return InputError("AI の結果か記録が変わったため記録せず（最新を取得）")
+    return InputError("AI の結果か記録が変わったため未記録（最新を取得）")
 
 
 def entries(ask: Ask, target: Target, image: Any, said: Said, tags: Sequence[str]) -> list[ImportEntry]:
@@ -454,7 +454,7 @@ def record(ask: Ask, body: Any) -> dict:
 
     saved, words = ask.env.run("AI の結果の記録（ダッシュボード）", work)
     ask.env.changed("obs_new", [image.id])
-    left = f"{len(tags) - len(made)} 件は記録済み・誤検出か、分類なしのため除く" if len(made) < len(tags) else ""
+    left = f"{len(tags) - len(made)} 件は記録済み・誤検出か、分類なしのため除外" if len(made) < len(tags) else ""
     return {"ok": True, "said": "。".join(x for x in (words, left, warn) if x), "records": [full_value(o, ask.env.names()) for o in saved],
             "wrote": wrote_records(ask)}
 

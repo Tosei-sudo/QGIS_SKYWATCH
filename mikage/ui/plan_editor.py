@@ -1063,7 +1063,7 @@ class PlanEditorDialog(QDialog):
         else:
             length = far if far >= SMALLEST else DEFAULT_SIZE["turn"][0]
             rest = round(math.degrees(math.atan2(y1 - y0, x1 - x0)) / 5) * 5 % 360 if far >= SMALLEST else 0
-            part = PartDef(self._free_name(self.tr("回る部品")), new_part_id(), ("起立", "伏せ"), shape="turn", at=(x0, y0, length),
+            part = PartDef(self._free_name(self.tr("回転部品")), new_part_id(), ("起立", "伏せ"), shape="turn", at=(x0, y0, length),
                            rest=float(rest))
         self.parts.append(replace(part, at=tuple(_r(v) for v in part.at)))
         self.chosen = part.id

@@ -570,7 +570,7 @@ def test_an_area_of_several_parts(org, monkeypatch):
     crs = iface.canvas.mapSettings().destinationCrs()
     iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
     panel._part_clicked(QgsPointXY(3e7, 0))
-    assert "位置の読み込み不可の場所" in panel.status.text() and panel.remove_part_button.isChecked()
+    assert "位置を取得できない場所" in panel.status.text() and panel.remove_part_button.isChecked()
     iface.canvas.setDestinationCrs(crs)
     # A map showing nothing: said, nothing taken.
     with monkeypatch.context() as m:

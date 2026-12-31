@@ -38,7 +38,7 @@ from .model import JST
 from .store import RequestStoreConfig, _layer, _only
 
 #: The log's actions: shares set for a year at once, and scenes moved from one team (or 未配分) to another.
-SET, MOVE = "設定", "移す"
+SET, MOVE = "設定", "移動"
 #: The name of what no team has a share of.
 UNSHARED_WORD = "未配分"
 #: A reason or note kept this long at most.
@@ -119,7 +119,7 @@ def shares_of(rows: Iterable[dict], f: dict, problems: Optional[list] = None, oi
     for s in sorted(found, key=lambda s: s.object_id if s.object_id is not None else math.inf):
         key = (plain(s.sensor), plain(s.mode), s.year, team_key(s.team))
         if key in seen:
-            problems.append(f"チームの配分「{s.sensor}（{s.mode or '全モード'}）{s.team}」の行が 2 つ以上（先の行を使う）")
+            problems.append(f"チームの配分「{s.sensor}（{s.mode or '全モード'}）{s.team}」の行が 2 つ以上（先の行を使用）")
             continue
         seen.add(key)
         out.append(s)

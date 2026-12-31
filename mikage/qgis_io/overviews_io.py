@@ -706,7 +706,7 @@ def share_beside(path: str, options: OverviewOptions) -> bool:
     from .overview_repair import repair
 
     if os.path.exists(target) and not repair.broken(original):
-        QgsMessageLog.logMessage(f"手元のコピー: 共有フォルダの画像の隣にはもう {os.path.basename(target)} があるので置かない", LOG_TAG,
+        QgsMessageLog.logMessage(f"手元のコピー: 共有フォルダの画像の隣に {os.path.basename(target)} があるため保存しない", LOG_TAG,
                                  Qgis.MessageLevel.Info, notifyUser=False)
         return False
     part = os.path.join(folder, f".{os.path.basename(target)}.{uuid.uuid4().hex[:8]}.part")
@@ -716,7 +716,7 @@ def share_beside(path: str, options: OverviewOptions) -> bool:
             return False
         # (A broken one there, found when the image was opened from the share, is replaced: overview_repair.)
         os.replace(part, target)
-        QgsMessageLog.logMessage(f"手元のコピー: {os.path.basename(target)} を共有フォルダの画像の隣にも置いた（{target}）", LOG_TAG,
+        QgsMessageLog.logMessage(f"手元のコピー: {os.path.basename(target)} を共有フォルダの画像の隣にも保存（{target}）", LOG_TAG,
                                  Qgis.MessageLevel.Info, notifyUser=False)
         return True
     except OSError as error:
@@ -793,7 +793,7 @@ def gdaladdo() -> Optional[str]:
     if "gdaladdo" not in _told:
         _told.add("gdaladdo")
         QgsMessageLog.logMessage(f"ピラミッドは別のプロセスで作成（{found}）" if found else
-                                 "gdaladdo が見つからず: ピラミッドは QGIS の中で作成", LOG_TAG, Qgis.MessageLevel.Info)
+                                 "gdaladdo が見つからない: ピラミッドは QGIS 内で作成", LOG_TAG, Qgis.MessageLevel.Info)
     return found
 
 
@@ -935,7 +935,7 @@ def run_gdaladdo(exe: str, vrt: str, options: OverviewOptions, factors: Sequence
     except OSError:
         lines = []
     why = lines[-1] if lines else f"終了コード {process.returncode}"
-    QgsMessageLog.logMessage(f"gdaladdo でピラミッドは作成不可（{why}）: QGIS の中で作り直し", LOG_TAG, Qgis.MessageLevel.Info)
+    QgsMessageLog.logMessage(f"gdaladdo でピラミッドは作成不可（{why}）: QGIS 内で作り直し", LOG_TAG, Qgis.MessageLevel.Info)
     for leftover in (built, vrt + ".aux.xml"):
         try:
             os.remove(leftover)
@@ -977,7 +977,7 @@ def _build_attached(path: str, options: OverviewOptions, factors: list[int], con
         found = False
     if found:
         return Outcome(CACHED, path, tuple(factors), target, native=True)
-    QgsMessageLog.logMessage(f"{os.path.basename(path)}: キャッシュの .ovr を GDAL が見つけず、GDAL 自身に作り直させる", LOG_TAG, Qgis.MessageLevel.Info)
+    QgsMessageLog.logMessage(f"{os.path.basename(path)}: キャッシュの .ovr を GDAL が認識しないため、GDAL で作り直し", LOG_TAG, Qgis.MessageLevel.Info)
     try:
         os.remove(long_path(target))
     except OSError:
@@ -1183,7 +1183,7 @@ def pam_proxy() -> Optional[tuple]:
         if len(found) == 2:
             _pam = (found["alloc"], found["get"])
             return _pam
-    QgsMessageLog.logMessage("GDAL の PamAllocateProxy が見つからず（overviews.location の cache は使用不可）", LOG_TAG, Qgis.MessageLevel.Info)
+    QgsMessageLog.logMessage("GDAL の PamAllocateProxy が見つからない（overviews.location の cache は使用不可）", LOG_TAG, Qgis.MessageLevel.Info)
     return None
 
 
@@ -1422,7 +1422,7 @@ class OverviewQueue:
         try:
             if outcome is not None and outcome.kind == GONE:
                 # A copy deleted once no layer read it (localCopy made room): nothing to say on the screen.
-                QgsMessageLog.logMessage(f"{TITLE}: {path} は手元のコピーが消去済み（表示中のレイヤーなし）のため作成せず", LOG_TAG,
+                QgsMessageLog.logMessage(f"{TITLE}: {path} は手元のコピーが消去済み（表示中のレイヤーなし）のため未作成", LOG_TAG,
                                          Qgis.MessageLevel.Info, notifyUser=False)
                 if replacing is not None and path:
                     from .overview_repair import repair
@@ -1445,12 +1445,12 @@ class OverviewQueue:
                 reload_layers(outcome.path)
                 if bar is not None:
                     where = ("手元のコピーと共有フォルダの画像の隣" if outcome.shared else
-                             "手元のコピーの隣" if _copied(outcome.path) else "画像の隣。画像本体はそのまま")
+                             "手元のコピーの隣" if _copied(outcome.path) else "画像の隣。画像本体は変更なし")
                     bar.pushMessage(TITLE, f"{name}.ovr を作成（{where}）", Qgis.MessageLevel.Info, 5)
             elif outcome is not None and outcome.kind == OTHERS:
                 reload_layers(outcome.path)
                 if bar is not None:
-                    bar.pushMessage(TITLE, f"{name}.ovr はほかの人が先に作成（それを使う）", Qgis.MessageLevel.Info, 5)
+                    bar.pushMessage(TITLE, f"{name}.ovr は他の人が作成済み（それを使用）", Qgis.MessageLevel.Info, 5)
             elif outcome is not None and outcome.kind in (CACHED, TEMPORARY):
                 reload_layers(outcome.path)
                 if outcome.ovr:

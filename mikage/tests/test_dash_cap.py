@@ -86,7 +86,7 @@ def test_records_over_it_are_not_found(world):
     assert seen(f"{TOP}//営業") == ids[:1] and seen(f"{TOP}//営業,技術") == ids and seen(f"{SECRET}//") == [] and seen(OPEN) == []
     # Not written over either
     status, refused = ask(inputs, "/obs_edit/save", {"ids": ids[:1], "set": {"note": "x"}}, SECRET)
-    assert status == 400 and "見つからない" in refused["error"]["message"]
+    assert status == 400 and "観測記録にない" in refused["error"]["message"]
 
 
 def test_the_cards_count_the_records_within_it(world):

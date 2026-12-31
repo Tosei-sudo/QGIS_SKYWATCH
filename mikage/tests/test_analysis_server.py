@@ -229,7 +229,7 @@ def test_analysis_tables_in_the_settings_file():
         (VIEWS, True, "", "", ""), (VIEWS + "/2", False, "VW_Y", "Y", "A = 1")]
     config, problems = parse_config({"analysisTables": [3, VIEWS + "/query", {"url": VIEWS, "name": "A"}, {"url": VIEWS + "/1", "name": "1A"}]})
     assert [t.url for t in config.analysis_tables] == [VIEWS, VIEWS + "/1"]
-    assert len(problems) == 4 and "analysisTables[0]" in problems[0] and "レイヤーの URL のときだけ" in problems[2]
+    assert len(problems) == 4 and "analysisTables[0]" in problems[0] and "レイヤーの URL のときのみ" in problems[2]
     assert parse_config({"analysisTables": VIEWS})[0].analysis_tables[0].service
 
 
@@ -336,7 +336,7 @@ def test_a_web_map_mikage_cannot_read_sends_the_page_through_mikage():
                        route=lambda url, renew, referer: {"direct": True, "token": "t", "expires": 5})
     try:
         status, value = route_of(s, MAP_ITEM + "/data")
-        assert status == 200 and value["direct"] is False and "Web マップを MIKAGE が読めない" in value["why"]
+        assert status == 200 and value["direct"] is False and "Web マップは読み込み不可" in value["why"]
         assert route_of(s, HARBOR + "/0")[0] == 403
     finally:
         s.stop()

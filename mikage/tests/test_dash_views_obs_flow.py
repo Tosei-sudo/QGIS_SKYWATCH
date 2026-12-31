@@ -141,7 +141,7 @@ def test_a_chip_is_the_box_around_the_record_north_up_stretched_as_the_image(tmp
     # stretch=chip: DRA over the chip
     own = chip(v, image="A", lon=139.65, lat=35.27, span=500, size=64, stretch="chip")
     assert np.array_equal(own, obs_flow.corrected(f, [0, 1, 2], bands, valid, None))
-    assert fail(v, image="A", lon=139.65, lat=35.27, stretch="view") == "明るさの合わせ方が不正（image か chip）"
+    assert fail(v, image="A", lon=139.65, lat=35.27, stretch="view") == "明るさの調整方法が不正（image か chip）"
     # Part of the box outside the image: transparent there
     edge = chip(v, image="A", lon=139.6, lat=35.27, span=500, size=64)
     assert edge[..., 3].any() and not edge[..., 3].all() and not edge[:, 0, 3].any()

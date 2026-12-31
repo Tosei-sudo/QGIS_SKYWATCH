@@ -301,14 +301,14 @@ def _keep_minutes(value: dict, at: str, problems: list[str]) -> float:
     v = value["keepMinutes"]
     if is_number(v) and not isinstance(v, bool) and 0 <= v <= 1440:
         return float(v)
-    problems.append(f"{at}.keepMinutes は使い終えてからモデルを残しておく分数（0〜1440、0 ですぐ外す）で指定")
+    problems.append(f"{at}.keepMinutes は使用後にモデルをメモリに保持する分数（0〜1440、0 ですぐ解放）で指定")
     return 10.0
 
 
 def _unknown(value: dict, known: Sequence[str], at: str, problems: list[str]) -> None:
     unknown = sorted(set(value) - set(known))
     if unknown:
-        problems.append(f"{at} の {'・'.join(unknown)} は使わない（綴りの確認）")
+        problems.append(f"{at} の {'・'.join(unknown)} は未対応のキーのため不使用（綴りを確認）")
 
 
 def text_assist_settings_of(value: Any, problems: list[str]) -> Optional[TextAssistSettings]:
@@ -348,7 +348,7 @@ def _settings_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssi
             continue
         if not is_record(m) or not isinstance(m.get("path"), str) or not m["path"].strip():
             problems.append(f"{where} はモデルの場所（genai_config.json のあるフォルダ・.zip・.zip の URL）か {{ path, threads, gpu }}、"
-                            "サーバーのモデルなら {{ url, model }} で指定")
+                            "サーバーのモデルなら { url, model } で指定")
             continue
         threads = _int_of(m["threads"], f"{where}.threads", 0, 64, problems) if "threads" in m else None
         gpu = m.get("gpu", "")
@@ -364,13 +364,13 @@ def _settings_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssi
         problems.append(f"{at}.tasks はタスクごとのモデル {{ \"tidyNote\": \"モデルの名前\", … }} で指定")
         given = {}
     if not given:
-        problems.append(f"{at}.tasks にモデルを割り当てたタスクなし（文章の手伝いは何も出ない。"
+        problems.append(f"{at}.tasks にモデルを割り当てたタスクなし（文章の手伝いは表示なし。"
                         f"タスク: {'・'.join(f'{t}（{TASK_LABELS[t]}）' for t in TASKS)}）")
     for name in sorted(given, key=lambda n: TASKS.index(n) if n in TASKS else len(TASKS)):
         t = given[name]
         where = f"{at}.tasks.{name}"
         if name not in TASKS:
-            problems.append(f"{where} は使わない（タスク: {'・'.join(TASKS)}）")
+            problems.append(f"{where} は不使用（タスク: {'・'.join(TASKS)}）")
             continue
         if isinstance(t, str):
             t = {"model": t}
@@ -380,7 +380,7 @@ def _settings_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssi
         model = t["model"].strip()
         if model not in names:
             problems.append(f"{where} のモデル「{model}」は models になし（{'・'.join(sorted(names)) or 'models が空'}）。"
-                            f"{TASK_LABELS[name]}は出ない")
+                            f"{TASK_LABELS[name]}は表示なし")
             continue
         tokens = _int_of(t["maxTokens"], f"{where}.maxTokens", 16, 4096, problems) if "maxTokens" in t else None
         prompt = _text_of(t["prompt"], f"{where}.prompt", problems) if "prompt" in t else None
@@ -423,9 +423,9 @@ def _server_model_of(name: str, m: dict, where: str, problems: list[str]) -> Opt
         if is_number(v) and not isinstance(v, bool) and 5 <= v <= 3600:
             timeout = float(v)
         else:
-            problems.append(f"{where}.timeoutSeconds は 1 回の答えを待つ秒数（5〜3600）で指定")
+            problems.append(f"{where}.timeoutSeconds は 1 回の応答を待つ秒数（5〜3600）で指定")
     if "path" in m:
-        problems.append(f"{where} の path と url は一緒に使わない（url のサーバーを使う）")
+        problems.append(f"{where} の path と url は同時に使用不可（url のサーバーを使用）")
     _unknown(m, ("url", "model", "timeoutSeconds", "path"), where, problems)
     return TextModel(name, "", 0, url.strip(), remote.strip(), timeout)
 
@@ -623,7 +623,7 @@ class Draft:
         if self.foreign:
             out.append(f"元にない数字: {'・'.join(self.foreign)}")
         if self.longer:
-            out.append("元より大幅に長い（足された内容がないか確認）")
+            out.append("元より大幅に長い（追加された内容がないか確認）")
         return out
 
 
@@ -823,7 +823,7 @@ def note_draft(raw: str, note: str, glossary=None, root: str = "") -> Draft:
         notes.append(f"英語が混じる: {'・'.join(english)}")
     lost = unsure_lost(note, text)
     if lost:
-        notes.append(f"元の「{lost}」（不確か）が案では言い切りに")
+        notes.append(f"元の「{lost}」（不確か）が案では断定に")
     return Draft(text, foreign_numbers(note, text), longer, _key(text) == _key(note), tuple(notes))
 
 

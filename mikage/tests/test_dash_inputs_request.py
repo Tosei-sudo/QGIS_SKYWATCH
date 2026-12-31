@@ -64,6 +64,6 @@ def test_the_request_made():
     assert (r.name, r.group, r.named_area_id, r.area_follow, r.priority) == ("横須賀", "第1チーム", "NA-000001", True, 300)
     for bad, why in (({**body, "start": "12/20"}, "日付（年-月-日）"), ({**body, "end": "2026-12-01"}, "後に"),
                      ({**body, "kind": "赤外"}, "種別は"), ({**body, "level": "特急"}, "重要度は"), ({**body, "name": ""}, "名前"),
-                     ({**body, "start": "2026-12-01", "end": "2026-12-02"}, "すでに終わって")):
+                     ({**body, "start": "2026-12-01", "end": "2026-12-02"}, "終了済み")):
         with pytest.raises(part.RequestInputError, match=why):
             part.request_of(bad, base, SATS, today=date(2026, 12, 19))

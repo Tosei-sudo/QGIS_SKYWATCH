@@ -174,7 +174,7 @@ def test_reference_is_saved_linked_edited_and_deleted_by_its_creator(world):
         reference.delete(ask("sato"), {"id": info["id"]})
     gone = reference.delete(ask("admin", {reference.DELETE_ANY}), {"id": info["id"]})
     assert gone["removed"] == 1 and not fake.layers[INFOS].rows and not fake.layers[REF_LINKS].rows
-    with pytest.raises(InputError, match="もうない"):
+    with pytest.raises(InputError, match="見つからない"):
         reference.delete(a, {"id": info["id"]})
     # 最近の参考情報
     reference.save(a, {"info": {"title": "古いもの", "time": NOW - 40 * 86400000}})
@@ -210,7 +210,7 @@ def test_events_are_made_closed_and_hold_the_items_chosen(world):
     assert st["kinds"] == ["地震", "風水害"] and st["area"] and st["events"] == [] and ["image", "画像"] in st["types"]
     with pytest.raises(InputError, match="名前"):
         events.save(a, {"event": {"name": ""}})
-    with pytest.raises(InputError, match="終わりが始まりより前"):
+    with pytest.raises(InputError, match="終了が開始より前"):
         events.save(a, {"event": {"name": "x", "start": NOW, "end": NOW - 1}})
     out = events.save(a, {"event": {"name": "〇〇沖地震", "kind": "地震", "start": NOW, "rings": [RING]},
                           "items": [{"type": "image", "id": "IMG-1", "label": "IMG-1 WV03", "time": NOW, "layer": CATALOG + "/"},
@@ -256,7 +256,7 @@ def test_interests_are_each_persons_own(world):
     assert again["name"] == "東京湾口（南）" and again["rings"]
     # ほかの人には見えず、消せない
     assert interests.listed(ask("sato"), {})["items"] == []
-    with pytest.raises(InputError, match="もうない"):
+    with pytest.raises(InputError, match="見つからない"):
         interests.delete(ask("sato"), {"ids": [p["id"]]})
     out = interests.delete(ask("tsudo"), {"ids": [p["id"], area["item"]["id"]]})
     assert out["ok"] and sorted(out["wrote"]) == [POINTS, AREAS] and not fake.layers[POINTS].rows and not fake.layers[AREAS].rows

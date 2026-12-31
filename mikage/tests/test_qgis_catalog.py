@@ -469,7 +469,7 @@ def test_the_polygon_shows_while_it_is_drawn(plugin):
     assert other.points == [] and said == ["範囲は 3 点以上で確定（クリックで頂点を 1 つずつ追加。ドラッグなら四角）"]
     canvas.setExtent(QgsRectangle(-900, -600, 900, 600))
     other.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 1, 1))
-    assert other.points == [] and len(said) == 2 and "位置の読み込み不可の場所" in said[1]
+    assert other.points == [] and len(said) == 2 and "位置を取得できない場所" in said[1]
     other.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 1, 1, Qt.MouseButton.RightButton))
     assert len(said) == 2 and len(drawn) == 1
     canvas.unsetMapTool(other)
@@ -549,7 +549,7 @@ def test_a_drag_draws_a_rectangle_and_clicks_still_a_polygon(plugin):
     canvas.setExtent(QgsRectangle(-900, -600, 900, 600))
     drag(other, 1, 1, 200, 200)
     send(other, QEvent.Type.MouseButtonRelease, 200, 200, left, none)
-    assert len(drawn) == 2 and len(said) == 1 and "位置の読み込み不可の場所" in said[0]
+    assert len(drawn) == 2 and len(said) == 1 and "位置を取得できない場所" in said[0]
     canvas.unsetMapTool(other)
     other.remove()
 

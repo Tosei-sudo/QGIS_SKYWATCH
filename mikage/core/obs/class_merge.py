@@ -150,12 +150,12 @@ def refusal(taxa: Sequence[Taxon], sources: Sequence[str], target: str) -> str:
     """Why classes (分類 IDs) cannot be made one with another; "" when they can."""
     by_id = {t.id: t for t in taxa}
     if target not in by_id or any(i not in by_id for i in sources):
-        return "選んだ分類が分類体系にない（ほかの人が変更した可能性。「更新」で取得し直す）"
+        return "選択した分類が分類体系になし（他の人が変更した可能性。「更新」で再取得）"
     if not sources or target in sources or len(set(sources)) != len(sources):
         return "統合する分類を 2 つ以上選択"
     kept = by_id[target].path
     above = next((by_id[i].path for i in sources if by_id[i].path == kept[:len(by_id[i].path)]), None)
-    return f"「{kind_of(kept)}」は「{kind_of(above)}」の下の分類なので残せない。「{above[-1]}」を残す分類に選択" if above else ""
+    return f"「{kind_of(kept)}」は「{kind_of(above)}」の下の分類のため残せない。「{above[-1]}」を残す分類に選択" if above else ""
 
 
 def plan_merge(taxa: Sequence[Taxon], sources: Sequence[str], target: str, chosen: Optional[Mapping[str, str]] = None, keep_names: bool = True,

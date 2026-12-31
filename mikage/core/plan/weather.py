@@ -52,7 +52,7 @@ def cloud_forecast_of(value: Any, problems: list[str]) -> Optional[CloudForecast
                 return CloudForecastConfig("", label or "雲量予報（取り込み）", **{key: path.strip()})
         elif not paths and is_url(url):
             return CloudForecastConfig(url, label or "雲量予報")
-    problems.append('cloudForecast は { "url": "…/v1/forecast" }・{ "folder": "…" }・{ "file": "….tif" } のどれか 1 つか false で指定')
+    problems.append('cloudForecast は { "url": "…/v1/forecast" }・{ "folder": "…" }・{ "file": "….tif" } のいずれか 1 つか false で指定')
     return DEFAULT_CLOUD_FORECAST
 #: Places closer than this (degrees) share one forecast.
 GRID = 0.25

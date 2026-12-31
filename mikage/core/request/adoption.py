@@ -317,7 +317,7 @@ def _say_skipped(spec: ResultFile, other_systems: set, file_day: str, reading: R
                  unknown_links: int) -> None:
     """What was read past, and what was matched with another day, into reading.problems."""
     if other_systems:
-        reading.problems.append(f"ほかのシステム（{'・'.join(sorted(other_systems))}）の行を読み飛ばし")
+        reading.problems.append(f"他のシステム（{'・'.join(sorted(other_systems))}）の行をスキップ")
     for d, n in sorted(by_link_days.items()):
         reading.problems.append(f"外部連携IDで {d} の出力の行に照合した {n} 行（その日の採否として記録）")
     for d, n in sorted(off_days.items()):
@@ -402,7 +402,7 @@ def match_answers(answers: Sequence[Answer], day_rows: Sequence[HistoryRow], req
             # Not ours, or not handed to it that day: nothing to answer, and not in its plan.
             what = f"「{req.name}」" if req is not None else (a.key or "（キーなし）")
             when = "この日" if anchor == file_day else f" {anchor} に"
-            reading.problems.append(f"{a.line} 行目: {a.answer}の {what} は{when}このシステムに出力していないため読み飛ばし")
+            reading.problems.append(f"{a.line} 行目: {a.answer}の {what} は{when}このシステムに出力していないためスキップ")
             covered.add(anchor)
             return
         if not rows:
@@ -412,7 +412,7 @@ def match_answers(answers: Sequence[Answer], day_rows: Sequence[HistoryRow], req
         elif at == anchor and not late:
             covered.add(at)
         if req is not None and (req.id, time, at, part) in answered:
-            reading.problems.append(f"{a.line} 行目: 「{req.name}」が重複（後の行を使う）")
+            reading.problems.append(f"{a.line} 行目: 「{req.name}」が重複（後の行を使用）")
             reading.matches = [m for m in reading.matches
                                if not (m.request is not None and (m.request.id, m.time, m.day, m.part) == (req.id, time, at, part))]
         if req is not None:
@@ -462,7 +462,7 @@ def match_answers(answers: Sequence[Answer], day_rows: Sequence[HistoryRow], req
             elif req is None:
                 unknown_links += 1
         if twice:
-            reading.problems.append(f"{a.line} 行目: {a.key} は複数の依頼にあるため「{req.name}」とした")
+            reading.problems.append(f"{a.line} 行目: {a.key} は複数の依頼にあるため「{req.name}」として処理")
         if own is None:
             own = of_request(anchor, req, time) if req is not None else []
             if not own and req is not None and off_day(req, time, anchor):

@@ -647,7 +647,7 @@ def spec_fields_of(value: Any, problems: list[str], at: str = "specFields", mark
             if marks:
                 out.append(SpecField(f["name"].strip(), off=True))
             else:
-                problems.append(f"{at}[{i}].off は分類・個体の項目（fields）だけで指定")
+                problems.append(f"{at}[{i}].off は分類・個体の項目（fields）にのみ指定可能")
             continue
         kind = f.get("type", "text")
         if kind not in ("text", "number", "list", "url"):
@@ -1010,7 +1010,7 @@ def rename_member(items: list[Taxon], path: list[str], name: str, new: str, keep
         if name not in have:
             raise ValueError(f"個体「{name}」が分類「{kind_of(path)}」になし")
         if new != name and new in have:
-            raise ValueError(f"個体「{new}」は分類「{kind_of(path)}」にもうある")
+            raise ValueError(f"個体「{new}」は分類「{kind_of(path)}」に登録済み")
         m = info.pop(name, None) or Member(name)
         m.name = new
         if keep_old and new != name:
@@ -1044,7 +1044,7 @@ def move_member(items: list[Taxon], path: list[str], name: str, dst: list[str], 
     if target is None:
         raise ValueError(f"分類「{kind_of(dst)}」なし")
     if kind_of(dst) != kind_of(path) and name in (target.members or []):
-        raise ValueError(f"個体「{name}」は分類「{kind_of(dst)}」にもうある")
+        raise ValueError(f"個体「{name}」は分類「{kind_of(dst)}」に登録済み")
     member = _member_copy(src.member(name), name)
     member.id = member.id or default_member_id(path, name)
     out = remove_member(items, path, name)

@@ -144,9 +144,9 @@ def test_nothing_is_put_in_an_event_someone_deleted():
     client, s, _events, links = setup()
     a, b = save_event(client, s, new_event("地震A")), save_event(client, s, new_event("地震B"))
     delete_event(client, s, a)
-    with pytest.raises(EsriError, match="イベントはほかの人が削除済み"):
+    with pytest.raises(EsriError, match="イベントは他の人が削除済み"):
         add_links(client, s, [a.id], [LinkItem("image", "IMG1")])
-    with pytest.raises(EsriError, match="イベント 1 件はほかの人が削除済み"):
+    with pytest.raises(EsriError, match="イベント 1 件は他の人が削除済み"):
         add_links(client, s, [a.id, b.id], [LinkItem("image", "IMG1")])
     assert links.rows == []
 

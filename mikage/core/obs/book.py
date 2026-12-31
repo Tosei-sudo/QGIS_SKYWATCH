@@ -250,7 +250,7 @@ class BulkOutcome:
     rest: int = 0
 
     def text(self) -> str:
-        parts = [f"{len(self.saved)} 件の記録を一括変更" + (f"（同じ対象物のほかの記録 {self.rest} 件も）" if self.rest and self.saved else "")]
+        parts = [f"{len(self.saved)} 件の記録を一括変更" + (f"（同じ対象物の他の記録 {self.rest} 件も）" if self.rest and self.saved else "")]
         if self.unchanged:
             parts.append(f"変更不要 {self.unchanged} 件")
         if self.absent:
@@ -258,11 +258,11 @@ class BulkOutcome:
         if self.uncounted:
             parts.append(f"消失・不可の {self.uncounted} 件は数量なしのまま")
         if self.partless:
-            parts.append(f"可動部を変えなかった {self.partless} 件（消失・不可・数量 2 以上か、その可動部のない分類）")
+            parts.append(f"可動部を変更しなかった {self.partless} 件（消失・不可・数量 2 以上か、その可動部のない分類）")
         if self.parts_problem:
-            parts.append(f"可動部は保存不可（{self.parts_problem}。記録を次に保存したときに送り直す）")
+            parts.append(f"可動部は保存不可（{self.parts_problem}。次に記録を保存するときに再送）")
         if self.failed:
-            why = (f"うち {self.conflicts} 件はほかの人が先に変更。「最新を取得」を押してから変更" if self.conflicts else self.error)
+            why = (f"うち {self.conflicts} 件は他の人が先に変更。「最新を取得」を押してから変更" if self.conflicts else self.error)
             parts.append(f"保存不可 {self.failed} 件（{why}）")
         return "・".join(parts)
 
@@ -291,7 +291,7 @@ class RemoveOutcome:
         if self.missing:
             parts.append(f"削除済み {self.missing} 件")
         if self.failed:
-            why = (f"うち {self.conflicts} 件はほかの人が先に変更。「最新を取得」を押してから削除" if self.conflicts else self.error)
+            why = (f"うち {self.conflicts} 件は他の人が先に変更。「最新を取得」を押してから削除" if self.conflicts else self.error)
             parts.append(f"削除不可 {self.failed} 件（{why}）")
         return "・".join(parts)
 
@@ -564,9 +564,9 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         if message:
             return self._say(message)
         if image is None:
-            return self._say(f"{self.store.label}: 画像を選ぶと、その画像とまわりの記録を取得")
+            return self._say(f"{self.store.label}: 画像を選択すると、その画像と周辺の記録を取得")
         here = sum(1 for o in records if o.image_id == image.id and o.deleted_at is None)
-        return self._say(f"{self.store.label}: この画像 {here} 件、まわりの記録 {len(living(records)) - here} 件")
+        return self._say(f"{self.store.label}: この画像 {here} 件、周辺の記録 {len(living(records)) - here} 件")
 
     def _around_key(self, image: "ObservedImage") -> tuple:
         """What load_around asks for an image: its id, its footprint grown by the 同一候補 radius, its time."""
@@ -607,7 +607,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             self._around_failed[image.id] = (self._around_key(image), now_ms())
             return self._say(f"{self.store.label} から記録の取得に失敗: {_error_text(error)}")
         here = sum(1 for o in records if o.image_id == image.id and o.deleted_at is None)
-        return self._say(f"{self.store.label}: この画像 {here} 件、まわりの記録 {len(living(records)) - here} 件")
+        return self._say(f"{self.store.label}: この画像 {here} 件、周辺の記録 {len(living(records)) - here} 件")
 
     def _load_around(self, image: ObservedImage) -> list[Observation]:
         """The records around an image and its 不可範囲 read from a shared store and merged; the records. Raises what the store raises."""
@@ -745,7 +745,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             self.changed_by_others |= {o.id for o in news}
         if not news and not gone:
             return None
-        return self._say(f"{self.store.label}: ほかの人の記録 {len(news) + len(gone)} 件を取得")
+        return self._say(f"{self.store.label}: 他の人の記録 {len(news) + len(gone)} 件を取得")
 
     def reload_taxonomy(self) -> str:
         """
@@ -1426,7 +1426,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             return []
         saved = self._save_records(rows, "")
         if saved:
-            self._say(f"継続の記録 {len(saved)} 件の画素位置を、合わせた画像の位置で求め直した")
+            self._say(f"継続の記録 {len(saved)} 件の画素位置を、位置合わせ後の画像で再計算")
         return saved or []
 
     def _kept(self, rows: list[Observation]) -> list[Observation]:
@@ -1763,7 +1763,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             if now is not None:
                 # Read again since the form opened: someone else's change is not overwritten (#74).
                 who = now.updated_by or now.recorded_by
-                self._say(f"{editing.object_name} は開いた後に{who + ' さんが' if who else 'ほかの人が'}更新したため保存せず。閉じて開き直してから変更")
+                self._say(f"{editing.object_name} は開いた後に{who + ' さんが' if who else '他の人が'}更新したため未保存。閉じて開き直してから変更")
                 kept = self.draft(draft) if draft else None
                 self.keep_draft(Draft(self._by(self.record_from(image, lon, lat, editing, source, values, present, unseen)),
                                       {k: getattr(values, k) for k in FormValues.__dataclass_fields__}, present, editing.id,
@@ -2074,7 +2074,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
                 if h.replaces:
                     self.drop_draft(h.replaces)
                 continue
-            text = (f"{h.record.object_name} はほかの人が先に変更したため保存せず（送信待ちに保管）" if h.record.id in crossed
+            text = (f"{h.record.object_name} は他の人が先に変更したため未保存（送信待ちに保管）" if h.record.id in crossed
                     else f"{self.store.label} への保存に失敗: {why}")
             if h.record.id in again:
                 # Changed again meanwhile: that one is sent next (and kept if it is not saved either).
@@ -2307,7 +2307,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             return None
         taken = self.who_has(was.object_id, name, changes.get("kind")) if name != was.object_name else None
         if taken is not None:
-            self._say(f"「{taken.name}」はほかの対象物（{taken.kind}・記録 {len(taken.observations)} 件）の名前。同じ対象物なら統合する")
+            self._say(f"「{taken.name}」は他の対象物（{taken.kind}・記録 {len(taken.observations)} 件）の名前。同じ対象物の場合は統合")
             return None
         if across == SPLIT and "kind" in changes:
             changes["object_id"] = new_object_id()
@@ -2706,7 +2706,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         other = was is not None and (name != was.name or (kind is not None and root_of(kind) != root_of(before)))
         taken = self.who_has(object_id, name, kind) if other and not apart else None
         if taken is not None:
-            self._say(f"「{taken.name}」はほかの対象物（{taken.kind}・記録 {len(taken.observations)} 件）の名前。同じ対象物なら統合する")
+            self._say(f"「{taken.name}」は他の対象物（{taken.kind}・記録 {len(taken.observations)} 件）の名前。同じ対象物の場合は統合")
             return False
         identified = kind is not None and path_of(kind) != path_of(before)
         rows = self._settled([replace(o, object_name=name, **({"kind": kind, "read_kind": o.read_kind or o.kind} if kind is not None else {}),
@@ -2754,7 +2754,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         said = living(o for o in self.records if o.object_id == source)
         mine = flow_of(said) if said else None
         if mine is not None and root_of(mine.kind) and root_of(kind) and root_of(mine.kind) != root_of(kind):
-            self._say(f"大分類が違う対象物は統合不可（「{mine.name}」は{root_of(mine.kind)}、「{target.name}」は{root_of(kind)}）。先に種別を直す")
+            self._say(f"大分類が異なる対象物は統合不可（「{mine.name}」は{root_of(mine.kind)}、「{target.name}」は{root_of(kind)}）。先に種別を変更")
             return False
         if self.kind_problem(kind):
             # The thing merged into has no class (分類なし, an older record): the other's, on every record of both.
@@ -2811,7 +2811,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         rows, without = self._carried_apart([c for c in carried if c not in hidden], found)
         if image is None or not rows:
             if without:
-                self._say(f"継続・消失は分類なしの {without} 件だけ。フォームで開いて分類を選択")
+                self._say(f"継続・消失は分類なしの {without} 件のみ。フォームで開いて分類を選択")
             return []
         now = now_ms()
         by_ai = [c for c in rows if c.source.object_id in found]
@@ -2832,7 +2832,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         rows, without = self._carried_apart([c for c in carried if c not in hidden])
         if image is None or not rows:
             if without:
-                self._say(f"継続・消失は分類なしの {without} 件だけ。フォームで開いて分類を選択")
+                self._say(f"継続・消失は分類なしの {without} 件のみ。フォームで開いて分類を選択")
             return []
         now = now_ms()
         made = self._made_now(carried_into(c.source, image.ref, now, present=False, activity="") for c in rows)
@@ -3228,7 +3228,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         and what the stores raise.
         """
         if not self.class_ids_kept:
-            raise ValueError(f"{self.taxonomy_store.label}に分類 ID の列（CLASS_ID）がないため、記録に分類 ID の入力不可")
+            raise ValueError(f"{self.taxonomy_store.label}に分類 ID の列（CLASS_ID）がないため、記録に分類 ID の保存不可")
         self._read_taxonomy()
         if not self.scoped and not self.loaded:
             self.reload()
@@ -3258,7 +3258,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             return None
         if not plan.changed:
             if not quiet:
-                self._say(f"そろえる記録なし（{plan.looked} 件を確認）")
+                self._say(f"統一する記録なし（{plan.looked} 件を確認）")
             return plan
         failed = ""
         relabel = getattr(self.store, "relabel", None)
@@ -3274,10 +3274,10 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
 
         audit.record("edit", "class-sync", self.store.label, count=len(plan.records), detail={"summary": plan.summary()})
         if failed:
-            self._say(f"記録の種別をそろえる途中で失敗（{failed}）。もう一度実行すると残りをそろえる")
+            self._say(f"記録の種別の統一の途中で失敗（{failed}）。再度実行すると残りを統一")
             return None
         if not quiet:
-            self._say(f"記録の種別をそろえた: {plan.summary()}")
+            self._say(f"記録の種別を統一: {plan.summary()}")
         return plan
 
     # ---- the classification --------------------------------------------
@@ -3369,7 +3369,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         """The classification saved, then the records it changes; `renamed`: a class's path before and after, kept as its former name if it is another."""
         if self._classes == CLASSES_FAILED:
             # The configured classification is shown: saved, it would delete the store's classes it has not.
-            self._say(f"{self.taxonomy_store.label} から分類を取得できていないので保存しない（分類を「更新」で取得してから）")
+            self._say(f"{self.taxonomy_store.label} から分類が未取得のため保存不可（分類を「更新」で取得してから）")
             return False
         # A class without an id: the one of the class kept at its path (a classification set again from a file without ids),
         # unless another class holds it (renamed from there); else a new one (one kept before ids has its path's: with_ids).
@@ -3392,7 +3392,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             done += self._keep_former(*renamed, len(records))
         gone = getattr(self.taxonomy_store, "gone", None)
         if gone:
-            done += f"（ほかの人が削除済みの「{'」「'.join(gone[:3])}」を一覧から除外）"
+            done += f"（他の人が削除済みの「{'」「'.join(gone[:3])}」を一覧から除外）"
             self._taxonomy_again()
         if records:
             return self._save_records(records, done) is not None
@@ -3462,7 +3462,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         moved = kind_of(to) != kind_of(path)
         if moved:
             if find(taxa, to) is not None:
-                self._say(f"分類「{kind_of(to)}」は既存（別の名前で。1 つにまとめるなら、統合データ分析の「データ管理」▸「分類の統合」）")
+                self._say(f"分類「{kind_of(to)}」は既存（別の名前を入力。1 つにまとめる場合は、統合データ分析の「データ管理」▸「分類の統合」）")
                 return None
             try:
                 taxa = move_taxon(taxa, path, to)
@@ -3519,7 +3519,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         now = now_ms()
         up = list(into) if into else path[:-1]
         if into and (within(kind_of(up), path) or self.kind_problem(kind_of(up))):
-            self._say(f"移し先「{kind_of(up)}」は使えない（残る分類から選択）")
+            self._say(f"移し先「{kind_of(up)}」は使用不可（残る分類から選択）")
             return False
         if not up and any(within(o.kind, path) for o in self.records):
             self._say(f"大分類「{kind_of(path)}」には記録がある。記録の移し先の分類を選択してから削除")
@@ -3745,7 +3745,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             self._say(f"{self.taxonomy_store.label} から分類の取得に失敗: {_error_text(error)}")
             return None
         if tried is not None and plan.signature() != tried:
-            self._say("試行のあとで分類体系が変化（ほかの人の編集など）。もう一度試行")
+            self._say("試行の後に分類体系が変化（他の人の編集など）。再度試行")
             return None
         if not plan.changed:
             self._say(f"表から取り込む変更なし（{plan.summary()}）")

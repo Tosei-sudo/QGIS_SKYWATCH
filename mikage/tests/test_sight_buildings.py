@@ -47,7 +47,7 @@ def test_buildings_make_the_window_the_box_says():
     got = window.range_at(90)
     assert got[0] == pytest.approx(low, abs=0.5) and got[1] == pytest.approx(high, abs=0.5)
     assert window_text(window).startswith("方位 12〜168°")
-    assert "建物から作った窓" in box_text(window) and "東向き" in box_text(window)
+    assert "建物から作成した窓" in box_text(window) and "東向き" in box_text(window)
     # How deep the line reaches, as the box (the opening without what stands in front).
     assert window.reach(90, 45)[1] == pytest.approx(5.0, abs=0.01)
 

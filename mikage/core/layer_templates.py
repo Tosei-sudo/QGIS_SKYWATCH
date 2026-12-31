@@ -363,7 +363,7 @@ def design_fields(title: str, fields: list[FieldDesign]) -> Union[list[FieldSpec
         if any(ord(c) < 0x20 or c == '"' for c in name):
             errors.append(f"{label}の名前に使用不可の文字あり")
         if name.lower() in RESERVED:
-            errors.append(f"{label}は書き出しで使う名前なので、別の名前で指定")
+            errors.append(f"{label}は書き出しで使用する名前のため、別の名前で指定")
         if name.lower() in seen:
             errors.append(f"{label}が重複（大文字・小文字の区別なし）")
         seen.add(name.lower())

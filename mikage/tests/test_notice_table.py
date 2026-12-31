@@ -184,7 +184,7 @@ def test_the_notices_there_were_are_told_without_it(told, without):
     if without == "setting":
         assert "note" not in made and "problem" not in got.notices() and got.tick()["failed"] == []
     else:
-        assert made["note"].startswith("保存済み。通知だけ書き込みに失敗: ") and got.notices()["problem"].startswith("通知の表の読み込みに失敗: ")
+        assert made["note"].startswith("保存済み。通知のみ書き込みに失敗: ") and got.notices()["problem"].startswith("通知の表の読み込みに失敗: ")
         assert len(got.tick()["failed"]) == 1
 
 

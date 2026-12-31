@@ -134,7 +134,7 @@ def decide(ask: Ask, body: Any) -> dict[str, Any]:
     for i in ids:
         r = found.get(i)
         if r is None:
-            refused.append(f"{i}: もうない（削除済みか）")
+            refused.append(f"{i}: なし（削除済みの可能性）")
             continue
         if r.status != PENDING:
             refused.append(f"{r.name or i}: {r.status}（申請中以外）")

@@ -111,7 +111,7 @@ def find_alignment(reference_path: str, reference_band: int, target_path: str, t
     reference, target = gdal.Open(reference_path), gdal.Open(target_path)
     if reference is None or target is None:
         raise AlignError("画像の読み込みに失敗", code="E503")
-    for ds, band, what in ((reference, reference_band, "基準"), (target, target_band, "合わせる")):
+    for ds, band, what in ((reference, reference_band, "基準"), (target, target_band, "位置合わせ")):
         if not 1 <= band <= ds.RasterCount:
             raise AlignError(f"{what}画像にバンド {band} なし", code="E504")
     wkt = reference.GetProjection()

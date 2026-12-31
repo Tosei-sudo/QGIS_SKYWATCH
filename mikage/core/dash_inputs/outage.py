@@ -190,7 +190,7 @@ def _known(ask: Ask, ids: Any) -> list[Outage]:
     by_id = {o.id: o for o in outages}
     missing = [i for i in wanted if i not in by_id]
     if missing:
-        raise OutageInputError(f"{len(missing)} 件の障害が見つからない（ほかの PC で削除済みか）。一覧を更新")
+        raise OutageInputError(f"{len(missing)} 件の障害が見つからない（他の PC で削除済みの可能性）。一覧を更新")
     return [by_id[i] for i in wanted]
 
 
@@ -198,7 +198,7 @@ def _save(ask: Ask, body: Any) -> dict:
     _editing(ask)
     v = field_of(body, "outage")
     if not isinstance(v, dict):
-        raise OutageInputError("障害の中身なし")
+        raise OutageInputError("障害の内容なし")
     before = _known(ask, [v["id"]])[0] if isinstance(v.get("id"), str) and v.get("id") else None
     if before is not None:
         # 送られた項目だけ（ページは直した項目だけを送る）。ほかは今の表のまま（開いている間にほかの人が直したものを戻さない）

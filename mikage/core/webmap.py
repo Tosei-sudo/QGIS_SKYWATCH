@@ -768,7 +768,7 @@ def _ref_layer(layer: SaveLayer, common: dict) -> "dict | str":
         return {**common, "layerType": "WMTS", "url": service_root(ref.url), **({"format": ref.format} if ref.format else {}), "wmtsInfo": info}
     if ref.kind == "wfs":
         return {**common, "layerType": "WFS", "url": service_root(ref.url), "wfsInfo": {"name": ref.layer}}
-    return "書き出せない種類"
+    return "書き出しに未対応の種類"
 
 
 def _collection_layer(layer: SaveLayer, common: dict) -> "dict | str":

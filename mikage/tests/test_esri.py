@@ -100,7 +100,7 @@ def test_errors_and_answers_that_are_not_json():
     with pytest.raises(EsriError) as caught:
         client.ask(URL)
     # The server's own (English) words go to the log only, with the address.
-    assert str(caught.value) == "サーバーが要求を受け付けない［E104］"
+    assert str(caught.value) == "サーバーが要求を拒否［E104］"
     assert caught.value.detail == f"{URL}：400 Invalid query 'X' is not a field"
     with pytest.raises(EsriError, match=r"サーバーの応答は読み込み不可［E105］"):
         EsriClient(lambda url, form: b"<html>").ask(URL)
@@ -184,8 +184,8 @@ def test_a_row_added_twice_by_one_save_is_one_when_read():
     """Qt sends a POST again whose connection ended before the answer (core/added_rows.py)."""
     fake = FakeEsri()
     layer = fake.add_layer(URL, FakeLayer({"ROW_ID": "esriFieldTypeString", "NAME": "esriFieldTypeString"}))
-    layer.add({"ROW_ID": "old", "NAME": "ほかの人の行"})
-    layer.add({"ROW_ID": "old", "NAME": "ほかの人の行"})
+    layer.add({"ROW_ID": "old", "NAME": "他の人の行"})
+    layer.add({"ROW_ID": "old", "NAME": "他の人の行"})
     infos = LayerInfos()
     sent_again(fake)
     EsriClient(fake, layers=infos).apply_edits(URL, adds=[{"attributes": {"ROW_ID": i, "NAME": i}} for i in ("a", "b")], key="ROW_ID")
@@ -200,7 +200,7 @@ def test_a_row_added_twice_by_one_save_is_one_when_read():
     # Deleted and added again under its ID (元に戻す): not a second one.
     client.delete_features(URL, [5])
     layer.add({"ROW_ID": "a", "NAME": "戻した"})
-    assert [r["attributes"]["NAME"] for r in client.query_all(URL)] == ["ほかの人の行", "ほかの人の行", "b", "戻した"]
+    assert [r["attributes"]["NAME"] for r in client.query_all(URL)] == ["他の人の行", "他の人の行", "b", "戻した"]
 
 
 def test_rows_without_an_id_of_their_own_are_told_by_several_columns():

@@ -110,7 +110,7 @@ def config_item_problems(link: Optional[ConfigItem], rules: Sequence[sign_in.Sig
     """`configItem` without a portal: the item would silently never be read."""
     if link is None or portal_for(link, rules):
         return []
-    return ["configItem のポータルが不明（signIn に iwa か saml のポータルを書くか、configItem.portal を指定）"]
+    return ["configItem のポータルが不明（signIn に iwa か saml のポータルを記述するか、configItem.portal を指定）"]
 
 
 # ---------------------------------------------------------------- the settings file's text

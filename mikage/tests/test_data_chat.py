@@ -116,8 +116,8 @@ def test_two_catalogs_told_apart_by_their_names():
     text = dc.schema_text(schema)
     assert "■ TBL_IMAGE_CATALOG 画像カタログ（1 行 = 1 画像）「光学」" in text
     assert "■ TBL_IMAGE_CATALOG_2 画像カタログ（1 行 = 1 画像）\n" in text
-    assert ("- 画像カタログは TBL_IMAGE_CATALOG（光学）・TBL_IMAGE_CATALOG_2（名前なし）の 2 つ。名前で言われたらその表、"
-            "言われなければ UNION ALL で全部を合わせる") in dc.rules_text(schema)
+    assert ("- 画像カタログは TBL_IMAGE_CATALOG（光学）・TBL_IMAGE_CATALOG_2（名前なし）の 2 つ。名前で言われたらその表、言われなければ UNION ALL で全部を合わせる"
+            "") in dc.rules_text(schema)
     # One of a kind: as before (no name, no rule).
     one = dc.schema_of(tables[:1], {})
     assert "■ TBL_IMAGE_CATALOG 画像カタログ（1 行 = 1 画像）\n" in dc.schema_text(one) and "UNION ALL" not in dc.rules_text(one)

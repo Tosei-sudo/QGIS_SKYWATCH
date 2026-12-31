@@ -51,13 +51,13 @@ def test_columns_are_guessed_from_level_names_individuals_and_specification_fiel
     uses = ti.guess_uses(COLUMNS, EXISTING, DEFAULT_SPEC_FIELDS)
     assert [u.label for u in uses] == ["階層 1", "階層 2", "階層 3", "既知の個体", "諸元: 別名", "諸元: 全長"]
     # The usual level names, the observation export's 分類1…, and the classification's names for individuals.
-    assert [u.label for u in ti.guess_uses(["中分類", "小分類", "艦名", "メモ"], EXISTING)] == ["階層 1", "階層 2", "既知の個体", "使わない"]
+    assert [u.label for u in ti.guess_uses(["中分類", "小分類", "艦名", "メモ"], EXISTING)] == ["階層 1", "階層 2", "既知の個体", "使用しない"]
     assert [u.label for u in ti.guess_uses(["分類1", "分類2", "第 3 階層", "LEVEL_4", "活動", "参考写真"])] == [
         "階層 1", "階層 2", "階層 3", "階層 4", "活動", "参考写真（URL）"]
     # No level found: the columns on the left are.
     assert [u.label for u in ti.guess_uses(["A", "B", "別名"], (), DEFAULT_SPEC_FIELDS)] == ["階層 1", "階層 2", "諸元: 別名"]
     # An item twice: the second is not used.
-    assert [u.label for u in ti.guess_uses(["大分類", "個体名", "艦名"], EXISTING)] == ["階層 1", "既知の個体", "使わない"]
+    assert [u.label for u in ti.guess_uses(["大分類", "個体名", "艦名"], EXISTING)] == ["階層 1", "既知の個体", "使用しない"]
 
 
 def test_uses_are_checked_levels_from_one_and_items_once():
@@ -104,7 +104,7 @@ def test_names_are_trimmed_numbers_lose_their_point_and_separators_become_spaces
 def test_add_and_update_adds_classes_and_values_and_keeps_the_rest():
     p = plan()
     c = by_kind(p)
-    assert p.summary() == "新規 9・変更 3・そのまま 7・除外する行 1"
+    assert p.summary() == "新規 9・変更 3・変更なし 7・除外する行 1"
     assert p.errors == [(11, "途中の階層「種別」が空欄（車両 › （空欄） › 自走砲）")]
     # ｺﾝﾃﾅ船 is コンテナ船 (its name kept).
     assert c["船舶 > 貨物船 > コンテナ船"].status == ti.SAME
@@ -114,7 +114,7 @@ def test_add_and_update_adds_classes_and_values_and_keeps_the_rest():
     assert c["船舶 > 支援船 > 〇〇級"].text() == "既知の個体に ◇◇ を追加（行 5, 6）"
     assert c["船舶 > 支援船 > 補給艦"].status == ti.NEW
     assert c["船舶 > 支援船 > 補給艦"].text() == "別名 AOE、全長 221 m（行 7）"
-    assert c["その他"].status == ti.SAME and c["その他"].text() == "表になし（そのまま残す）"
+    assert c["その他"].status == ti.SAME and c["その他"].text() == "表になし（変更なし）"
     # Level names only for the 大分類 that had none.
     assert c["車両"].status == ti.CHANGED and c["車両"].changes == ["階層名を「大分類 › 種別 › 級・型式」に"]
     after = {kind_of(t.path): t for t in p.taxa}
@@ -133,8 +133,8 @@ def test_replacing_removes_what_the_table_lacks_but_keeps_classes_records_use():
     p = plan(ti.REPLACE)
     c = by_kind(p)
     assert c["その他"].status == ti.REMOVED and "その他" not in {kind_of(t.path) for t in p.taxa}
-    assert c["船舶 > 支援船 > 〇〇級"].changes == ["既知の個体に ◇◇ を追加", "既知の個体から □□ を外す"]
-    assert p.summary() == "新規 9・変更 3・削除 1・そのまま 6・除外する行 1"
+    assert c["船舶 > 支援船 > 〇〇級"].changes == ["既知の個体に ◇◇ を追加", "既知の個体から □□ を除外"]
+    assert p.summary() == "新規 9・変更 3・削除 1・変更なし 6・除外する行 1"
     assert p.removed_tops() == ["その他"]
     # A class records use stays (and the classes above it).
     existing = normalize([*EXISTING, Taxon(["その他", "ブイ"])])
@@ -155,7 +155,7 @@ def test_replacing_writes_a_columns_items_as_the_table_says():
     # A blank clears the column's item; 英名 (no column) stays; local photos are not the table's to take away.
     assert after["船舶"].specs == {"英名": "Ship"} and after["船舶"].activities is None
     assert after["船舶 > A"].photos == ["local:1", "https://x/b.png"]
-    assert by_kind(p)["船舶"].changes == ["別名を消す", "活動を消す"]
+    assert by_kind(p)["船舶"].changes == ["別名を削除", "活動を削除"]
     # 追加・更新 leaves them.
     p = plan(ti.ADD, rows=rows, columns=columns, existing=existing, level_names=False)
     after = {kind_of(t.path): t for t in p.taxa}
@@ -167,7 +167,7 @@ def test_values_written_differently_in_two_rows_of_a_class_take_the_first():
     rows = [["船舶", "A", "X1"], ["", "A", "X2"]]
     p = plan(rows=rows, columns=["大分類", "種別", "別名"], existing=[])
     c = by_kind(p)["船舶 > A"]
-    assert c.changes == ["別名 X1"] and c.notes == ["行 3 の別名「X2」は使わない（行 2 の「X1」）"]
+    assert c.changes == ["別名 X1"] and c.notes == ["行 3 の別名「X2」は不使用（行 2 の「X1」）"]
 
 
 def test_a_new_specification_field_is_added_with_its_unit_and_type():
@@ -194,7 +194,7 @@ def test_too_long_values_are_not_taken():
     many = "、".join(f"個体{i:04d}" for i in range(1200))
     p = plan(rows=[["船舶", many]], columns=["大分類", "個体名"], existing=[])
     c = by_kind(p)["船舶"]
-    assert c.notes == ["既知の個体が長すぎて保存不可のため取り込まない（8000 文字まで）"] and not p.taxa[0].members
+    assert c.notes == ["既知の個体が保存できる長さを超過したため取り込み対象外（8000 文字まで）"] and not p.taxa[0].members
     p = plan(rows=[["船舶", "あ" * 1001]], columns=["大分類", "種別"], existing=[])
     assert p.errors == [(2, "分類の長さが上限超過（1000 文字まで）")]
 
@@ -209,7 +209,7 @@ def test_level_names_that_only_number_the_levels_are_not_taken():
 def test_nothing_to_do_when_the_table_is_the_classification():
     head, rows = ti.taxonomy_table(EXISTING, DEFAULT_SPEC_FIELDS)
     p = plan(rows=rows, columns=head)
-    assert not p.changed and p.summary() == "新規 0・変更 0・そのまま 10・除外する行 0"
+    assert not p.changed and p.summary() == "新規 0・変更 0・変更なし 10・除外する行 0"
 
 
 def test_the_table_written_reads_back_as_the_same_classification(tmp_path):
@@ -300,7 +300,7 @@ def test_the_book_tries_then_takes_the_table_in_keeping_a_backup(book):
 def test_the_book_takes_nothing_when_the_classification_changed_since_the_dry_run_or_the_backup_fails(book):
     tried = book.plan_taxonomy_import(request())
     assert book.add_class(["船舶", "貨物船", "タンカー"])
-    assert book.import_taxonomy(request(), tried.signature()) is None and "もう一度試行" in book.said[-1]
+    assert book.import_taxonomy(request(), tried.signature()) is None and "再度試行" in book.said[-1]
 
     def broken(text):
         raise OSError("書き込めない")

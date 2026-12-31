@@ -278,7 +278,7 @@ def test_the_plan_editor():
     assert turn.shape == "turn" and turn.rest == 90.0 and turn.at == (200.0, 50.0, 60.0) and turn.turns
     dialog.choose(box.id)
     dialog.copy_part()
-    assert [p.name for p in dialog.parts] == ["部品 1", "部品 2", "回る部品 1"] and dialog.parts[1].at[0] > box.at[0]
+    assert [p.name for p in dialog.parts] == ["部品 1", "部品 2", "回転部品 1"] and dialog.parts[1].at[0] > box.at[0]
     dialog.name_input.setText("部品 1")
     dialog._name_typed()
     assert not dialog._check() and "部品の名前が重複: 部品 1" in dialog.problem.text()
@@ -295,7 +295,7 @@ def test_the_plan_editor():
     part = dialog.parts[0]
     assert part.states == ("開", "閉", "半開") and (part.value_name, part.value_unit) == ("開口", "%")
     dialog.remove_part()
-    assert [p.name for p in dialog.parts] == ["ハッチ 2", "回る部品 1"]
+    assert [p.name for p in dialog.parts] == ["ハッチ 2", "回転部品 1"]
     # The outline: a corner moved, one added, removed down to three (no fewer).
     n = len(dialog.outline)
     dialog.move_vertex(0, (5, 5))

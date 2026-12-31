@@ -130,7 +130,7 @@ def _friendly(message: str) -> tuple[Optional[int], str]:
             key, sub, text = top.group(1), top.group(2), top.group(3)
             if text.startswith("定義になし "):
                 name = text[len("定義になし "):]
-                return None, f"defaults に書き込み不可のキー「{name}」" if key == "defaults" else f"知らないキー「{name}」"
+                return None, f"defaults に書き込み不可のキー「{name}」" if key == "defaults" else f"未対応のキー「{name}」"
             if not key and text.startswith("型が "):
                 return None, "全体が { \"system\": …, \"records\": [ … ] } の形のオブジェクト以外"
             if not key and text.startswith("必須の "):
@@ -155,7 +155,7 @@ def _friendly(message: str) -> tuple[Optional[int], str]:
             name = text[len("必須の "):-len(" なし")]
             return index, f"{KEY_LABELS.get(name, name)}なし"
         if text.startswith("定義になし "):
-            return index, f"知らないキー「{text[len('定義になし '):]}」"
+            return index, f"未対応のキー「{text[len('定義になし '):]}」"
         if text.startswith("型が "):
             return index, "記録がオブジェクト以外"
         return index, text
@@ -178,11 +178,11 @@ def _words(key: Optional[str], text: str) -> str:
     if text.startswith("形式（") or text.endswith("文字未満"):
         return "空"
     if text.startswith("anyOf"):
-        return "形が違う（{ \"id\": …, \"name\": …, \"satellite\": … } か null）" if key == "image" else "形が違う"
+        return "形式が不正（{ \"id\": …, \"name\": …, \"satellite\": … } か null）" if key == "image" else "形式が不正"
     if text.startswith("必須の "):
         return f"{text[len('必須の '):-len(' なし')]} なし"
     if text.startswith("定義になし "):
-        return f"知らないキー「{text[len('定義になし '):]}」"
+        return f"未対応のキー「{text[len('定義になし '):]}」"
     return text
 
 
@@ -434,7 +434,7 @@ class _Planner:
         if was is not None and was.deleted_at is not None:
             return said.outcome(DELETED, "MIKAGE で削除された記録（上書きしない）", was)
         if was is not None and changed_by_person(was):
-            return said.outcome(CHANGED, f"{was.updated_by or 'ほかの人'} が MIKAGE で直した記録（上書きしない）", was)
+            return said.outcome(CHANGED, f"{was.updated_by or '他の人'} が MIKAGE で編集した記録（上書きしない）", was)
         values = self._values(said, was, *self._thing(said, was))
         if was is None:
             return said.outcome(NEW, "", self.kept(Observation(id=record_id, created_at=self.now, updated_at=self.now, deleted_at=None, **values)))
@@ -475,7 +475,7 @@ class _Planner:
         name, object_id = said.text("name"), said.text("objectId")
         if object_id:
             if object_id not in self.things:
-                said.warnings.append(f"対象物 ID「{object_id}」の記録はまだない")
+                said.warnings.append(f"対象物 ID「{object_id}」の記録なし")
         elif said.text("thing"):
             object_id = thing_id_of(self.system, said.text("thing"))
         elif was is not None:
@@ -487,7 +487,7 @@ class _Planner:
         there = self.things.get(object_id)
         top = root_of(said.kind)
         if there is not None and root_of(there.kind) not in ("", top) and (was is None or root_of(was.kind) != top):
-            said.warnings.append(f"対象物「{there.object_name}」のほかの記録は「{root_of(there.kind)}」")
+            said.warnings.append(f"対象物「{there.object_name}」の他の記録は「{root_of(there.kind)}」")
         if not name:
             known = there or was
             name = known.object_name if known is not None else path_of(said.kind)[-1] if path_of(said.kind) else "対象物"
@@ -593,10 +593,10 @@ def apply(store: Any, outcomes: Sequence[Outcome]) -> Saved:
             if not o.written or o.record is None or o.record.id in done:
                 continue
             if o.record.id in conflicts:
-                o.action, o.reason = CHANGED, "取り込みの間にほかの人が変更（上書きしない）"
+                o.action, o.reason = CHANGED, "取り込みの間に他の人が変更（上書きしない）"
             else:
                 o.action = ERROR
-                o.reason = f"保存不可（{text}）" + ("。同じファイルをもう一度送ると残りだけ入る" if stopped else "")
+                o.reason = f"保存不可（{text}）" + ("。同じファイルを再度送信すると残りのみ取り込み" if stopped else "")
         if reviews is not None:
             _queue_external(reviews, [r for r in rows if r.id in done])
         return Saved(stopped, text)

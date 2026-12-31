@@ -45,19 +45,19 @@ def _span(i: Incident) -> str:
 
 def body_of(i: Incident, pc: str, where: str) -> str:
     """What its ticket says."""
-    parts = [("停止していた時間", _span(i)) if i["to"] is not None else ("始まり", _at(i["from"])),
-             ("分かったこと", i["why"]), ("影響", i["affects"]), ("確かめること", i["hints"]),
-             ("止まった対象", "\n".join(f"- {t['name']}" for t in i["targets"]) if len(i["targets"]) > 1 else "")]
+    parts = [("停止していた時間", _span(i)) if i["to"] is not None else ("開始", _at(i["from"])),
+             ("判明したこと", i["why"]), ("影響", i["affects"]), ("確認事項", i["hints"]),
+             ("停止した対象", "\n".join(f"- {t['name']}" for t in i["targets"]) if len(i["targets"]) > 1 else "")]
     said = [f"{name}\n{text}" for name, text in parts if text]
-    return "\n\n".join([*said, f"出来事の ID: {i['id']}\n確認した PC: {pc}\nくわしい記録: {where}",
-                        "このチケットは稼働の確認が作成。原因と対応を書いて、完了にする。"])
+    return "\n\n".join([*said, f"出来事の ID: {i['id']}\n確認した PC: {pc}\n詳しい記録: {where}",
+                        "このチケットは稼働の確認が作成。原因と対応を記入して、完了に変更。"])
 
 
 def back_of(i: Incident) -> str:
     """What is said in it when the 出来事 is over."""
     if i.get("gone"):
         return f"確認の対象から外れたため、この停止の確認は終了（{_at(i['to'])}）。"
-    return f"復旧。停止していた時間: {_span(i)}\n原因と対応を書いて、このチケットを完了にする。"
+    return f"復旧。停止していた時間: {_span(i)}\n原因と対応を記入して、このチケットを完了に変更。"
 
 
 def file_tickets(incidents: Iterable[Incident], client: EsriClient, config: Any, now: int, muted: bool, pc: str, where: str,

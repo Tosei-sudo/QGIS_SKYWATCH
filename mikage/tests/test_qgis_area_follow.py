@@ -137,13 +137,13 @@ def test_an_area_saved_with_a_new_shape_moves_its_requests_at_once(plugin, monke
     panel.save()
     # Saved, then its requests: the one following takes the shape, the other is only shown.
     assert wait_for(lambda: getattr(requests, "follow_dialog", None) is not None), panel.status.text()
-    assert wait_for(lambda: requests.task is None and "地域の形に合わせた依頼 1 件" in requests.status.text()), requests.status.text()
+    assert wait_for(lambda: requests.task is None and "地域の形状に合わせて更新した依頼 1 件" in requests.status.text()), requests.status.text()
     # Said in the tab too (kept with the counts while the area stays chosen).
-    assert wait_for(lambda: panel.status.text().startswith("「横須賀港」を保存。地域の形に合わせた依頼 1 件")), panel.status.text()
+    assert wait_for(lambda: panel.status.text().startswith("「横須賀港」を保存。地域の形状に合わせて更新した依頼 1 件")), panel.status.text()
     dialog = requests.follow_dialog
     tree = dialog.tree
     shown = sorted((tree.topLevelItem(i).text(1), tree.topLevelItem(i).text(3)) for i in range(tree.topLevelItemCount()))
-    assert shown == [("形が違う", "横須賀港"), ("更新", "横須賀港")]
+    assert shown == [("形式が不正", "横須賀港"), ("更新", "横須賀港")]
     assert wait_for(lambda: {r.id: r for r in requests.requests}[following.id].rings[0][2][0] == 139.72)
     by_id = {r.id: r for r in requests.requests}
     assert by_id[kept.id].rings[0][2][0] == 139.70 and not by_id[kept.id].area_follow
@@ -214,9 +214,9 @@ def test_an_area_imported_with_a_new_shape_moves_its_requests_and_back_with_the_
     assert line.action == "更新" and line.changes == ["形"] and line.shape
     assert d.run_import(ask=False)
     assert wait_for(lambda: d.result is not None and not d._running), d.status.text()
-    assert wait_for(lambda: requests.task is None and "地域の形に合わせた依頼 1 件" in requests.status.text()), requests.status.text()
+    assert wait_for(lambda: requests.task is None and "地域の形状に合わせて更新した依頼 1 件" in requests.status.text()), requests.status.text()
     assert wait_for(lambda: {r.id: r for r in requests.requests}[following.id].rings[0][2][0] == 139.72)
-    assert wait_for(lambda: panel.status.text().startswith("取り込み: 更新 1 件。地域の形に合わせた依頼 1 件")), panel.status.text()
+    assert wait_for(lambda: panel.status.text().startswith("取り込み: 更新 1 件。地域の形状に合わせて更新した依頼 1 件")), panel.status.text()
     # Undone: the area's shape as it was, the request with it.
     assert d.undo(ask=False)
     assert wait_for(lambda: d.result is None and not d._running), d.status.text()
@@ -245,7 +245,7 @@ def test_an_area_changed_elsewhere_is_marked_and_followed_before_the_calculation
     daily.show()
     daily.run()
     assert wait_for(lambda: daily.plan is not None and daily.task is None), daily.status.text()
-    assert "地域の形に合わせた依頼 1 件" in daily.status.text()
+    assert "地域の形状に合わせて更新した依頼 1 件" in daily.status.text()
     assert [r["attributes"]["CHANGE_ACTION"] for r in changes.rows] == ["更新"]
     taken = next(c for c in daily.plan.candidates if c.request.id == following.id)
     assert taken.request.rings[0][2][0] == 139.72
@@ -287,7 +287,7 @@ def test_a_row_handed_out_with_the_area_before_is_a_candidate_to_write_again(plu
     panel = panel_of(p)
     redraw(panel, "横須賀港", [BIGGER])
     panel.save()
-    assert wait_for(lambda: requests.task is None and "地域の形に合わせた依頼 1 件" in requests.status.text()), requests.status.text()
+    assert wait_for(lambda: requests.task is None and "地域の形状に合わせて更新した依頼 1 件" in requests.status.text()), requests.status.text()
     schedule = p.api.schedule
     schedule.show()
     schedule.reload(refresh=True)

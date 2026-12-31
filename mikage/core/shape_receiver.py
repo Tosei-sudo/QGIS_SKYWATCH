@@ -101,7 +101,7 @@ def receiver_settings_of(value: Any, problems: list[str]) -> ReceiverSettings:
                 if pattern is None:
                     problems.append(f"shapeReceiver.origins の「{o}」は送信元（https://host、chrome-extension://ID など）として読み込み不可")
                 elif pattern in ("*", "http://*", "https://*"):
-                    problems.append(f"shapeReceiver.origins に「{o}」は指定不可（どのサイトからでも図形を受け取ることになる）")
+                    problems.append(f"shapeReceiver.origins に「{o}」は指定不可（どのサイトからでも図形を受信する設定になる）")
                 else:
                     kept.append(pattern)
             origins = tuple(kept)
@@ -191,7 +191,7 @@ def parse_request(data: bytes) -> Optional[Request]:
             raise HttpError(400, f"{name} が重複")
         headers[name] = value.strip()
     if "transfer-encoding" in headers:
-        raise HttpError(501, "Transfer-Encoding には非対応（Content-Length で送る）")
+        raise HttpError(501, "Transfer-Encoding には非対応（Content-Length で送信）")
     length = 0
     if "content-length" in headers:
         if not re.fullmatch(r"\d{1,10}", headers["content-length"]):
@@ -205,7 +205,7 @@ def parse_request(data: bytes) -> Optional[Request]:
     if len(body) < length:
         return None
     if not target.startswith("/"):
-        raise HttpError(400, "パスは / から")
+        raise HttpError(400, "パスは / から開始")
     path, _, query = target.partition("?")
     return Request(method, path.split("#", 1)[0], query.split("#", 1)[0], headers, bytes(body[:length]))
 
@@ -233,7 +233,7 @@ def sender_of(request: Request, settings: ReceiverSettings) -> Sender:
     if origin is not None:
         if origin.strip().lower() != "null" and origin_allowed(origin, settings.origins):
             return Sender(origin.strip(), cors=origin.strip())
-        raise HttpError(403, f"送信元 {origin} からは受け取らない（設定ファイル shapeReceiver.origins）")
+        raise HttpError(403, f"送信元 {origin} からの受信は不可（設定ファイル shapeReceiver.origins）")
     site, mode = h.get("sec-fetch-site"), h.get("sec-fetch-mode")
     if site is None and mode is None:
         return Sender("このパソコンのプログラム")
@@ -246,8 +246,8 @@ def sender_of(request: Request, settings: ReceiverSettings) -> Sender:
         ref_origin = f"{parts.scheme}://{parts.netloc}" if parts and parts.scheme and parts.netloc else ""
         if ref_origin and origin_allowed(ref_origin, settings.origins):
             return Sender(ref_origin)
-        raise HttpError(403, f"ページ {ref_origin or '（送信元不明）'} のリンクからは受け取らない（設定ファイル shapeReceiver.origins）")
-    raise HttpError(403, "ページの中からの読み込みでは受け取らない")
+        raise HttpError(403, f"ページ {ref_origin or '（送信元不明）'} のリンクからの受信は不可（設定ファイル shapeReceiver.origins）")
+    raise HttpError(403, "ページ内からの読み込みでの受信は不可")
 
 
 # --- Answers ----------------------------------------------------------------------------------------------------
@@ -307,7 +307,7 @@ def handle(request: Request, settings: ReceiverSettings, show: Show) -> Response
         sender = sender_of(request, settings)
     except HttpError as error:
         if wants_page:
-            return html_response(error.status, "MIKAGE: 受け取らなかった", error.message)
+            return html_response(error.status, "MIKAGE: 受信を拒否", error.message)
         return json_response(error.status, {"app": APP, "ok": False, "error": error.message})
     if request.method == "OPTIONS":
         if not sender.cors:
@@ -352,9 +352,9 @@ def _answer(page: bool, status: int, value: dict, sender: Sender) -> Response:
     if not page:
         return json_response(status, value, sender)
     if value.get("ok"):
-        skipped = f"\n読めなかったもの: {' / '.join(value['errors'][:10])}" if value.get("errors") else ""
+        skipped = f"\n読み込みに失敗したもの: {' / '.join(value['errors'][:10])}" if value.get("errors") else ""
         return html_response(status, "MIKAGE に送りました", f"図形 {value['count']:,} 個をレイヤー「{value['layer']}」に追加しました。"
-                                                           f"このタブは閉じてかまいません。{skipped}")
+                                                           f"このタブは閉じても問題ありません。{skipped}")
     return html_response(status, "MIKAGE: 図形を表示できなかった", value.get("error", ""))
 
 

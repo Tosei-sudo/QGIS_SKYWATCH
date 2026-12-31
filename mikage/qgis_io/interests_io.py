@@ -264,7 +264,7 @@ def _new_layer(kind: str, default: str) -> QgsVectorLayer:
     # Read from Esri each time: QGIS need not offer to keep them when the project closes.
     layer.setCustomProperty("skipMemoryLayersCheck", 1)
     layer.setReadOnly(True)
-    layer.setAbstract("個人の関心地域・地点（MIKAGE。編集はドック「関心地域・地点」で。Esri から読み直す）")
+    layer.setAbstract("個人の関心地域・地点（MIKAGE。編集はドック「関心地域・地点」で。Esri から再取得）")
     _style(layer, kind, default)
     return layer
 

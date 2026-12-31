@@ -58,7 +58,7 @@ def test_a_state_is_entered_only_as_the_project_allows():
     # Not by 進める順番: the state stays, the rest of the 自動化 is done, and why is told.
     end = {"on": "COMMENT", "then": [to("C"), {"do": "label", "value": "済"}]}
     out = ran({}, end)
-    assert out.set == {"labels": ["済"]} and out.note() == "自動化: 決まり1。「決まり1」の状態の変更は中止: 「新規」から「完了」へは進めない（プロジェクトの「進める順番」）"
+    assert out.set == {"labels": ["済"]} and out.note() == "自動化: 決まり1。「決まり1」の状態の変更は中止: 「新規」から「完了」への変更は不可（プロジェクトの「進める順番」）"
     assert "入力が必要: 担当" in ran({"state": "B"}, end).note()
     assert "承認が必要" in ran({"state": "B", "assignee": "sato", "kind": "K1"}, end).note()
     assert ran({"state": "B", "assignee": "sato", "kind": "K1", "approval": "APPROVED"}, end).set["state"] == "C"

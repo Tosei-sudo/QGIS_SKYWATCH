@@ -373,7 +373,7 @@ class EsriClient:
         out: list[dict[str, Any]] = []
 
         def too_many() -> "TooManyError":
-            return TooManyError(f"件数が上限（{limit:,} 件）を超えた。条件で絞って取得")
+            return TooManyError(f"件数が上限（{limit:,} 件）を超過。条件で絞り込んで取得")
 
         if info.supports_pagination:
             oid = info.object_id_field
@@ -610,7 +610,7 @@ def deleted_count(value: dict[str, Any], what: str = "削除") -> int:
     failed = [r for r in results if not r.get("success")]
     if failed:
         reason = (failed[0].get("error") or {}).get("description") or ""
-        raise EsriError(f"{len(failed)} 件をサーバーが受け付けない", code="E305", detail=reason)
+        raise EsriError(f"{len(failed)} 件をサーバーが拒否", code="E305", detail=reason)
     return len(results)
 
 
@@ -744,7 +744,7 @@ def numbers_sent(feature: dict[str, Any], types: dict[str, str]) -> str:
     """
     numbers = [(n, v) for n, v in (feature.get("attributes") or {}).items() if types.get(n) in _NUMBER_TYPES and is_number(v)]
     numbers.sort(key=lambda x: -abs(x[1]))
-    return f"送った数値: {'・'.join(f'{n} {v}' for n, v in numbers)}" if numbers else ""
+    return f"送信した数値: {'・'.join(f'{n} {v}' for n, v in numbers)}" if numbers else ""
 
 
 def quote(text: str) -> str:

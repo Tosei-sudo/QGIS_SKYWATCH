@@ -101,7 +101,7 @@ class Ask(Capped):
     def config(self) -> Any:
         c = self.env.config()
         if c is None:
-            raise ViewError("MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選ぶ）")
+            raise ViewError("MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選択）")
         return c
 
     def client(self) -> Any:

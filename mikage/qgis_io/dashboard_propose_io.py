@@ -23,7 +23,7 @@ from .text_assist_io import PICK_ROOM
 class DashboardPropose(MainAsk):
     """どう見せたい？ for core/analysis_server.py (`propose(body)`, called in a thread of the server's)."""
 
-    error, busy = dp.ProposeError, "ほかの提案を作成中"
+    error, busy = dp.ProposeError, "他の提案を作成中"
 
     def __init__(self, context, parent: Optional[QObject] = None):
         super().__init__(parent)

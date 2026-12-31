@@ -130,7 +130,7 @@ class Options:
         bounces = int(_number(value.get("bounces"), 1, 5, "反射の回数"))
         quality = value.get("quality")
         if quality not in QUALITIES:
-            raise SarSimError("細かさが読み込み不可")
+            raise SarSimError("解像度の指定が不正")
         materials = default_materials()
         given = value.get("materials") or {}
         if not isinstance(given, dict):
@@ -447,7 +447,7 @@ def run_tile(job: TileJob, progress: Optional[Callable[[float, str], None]] = No
     u0 = math.floor((U.min() + ou) / delta) * delta - ou
     v0 = math.floor((V.min() + ov) / delta) * delta - ov
     nu, nv = int(math.ceil((U.max() - u0) / delta)) + 1, int(math.ceil((V.max() - v0) / delta)) + 1
-    say(0.02, f"区画 {job.number}/{job.count}: 1 回目の当たり")
+    say(0.02, f"区画 {job.number}/{job.count}: 1 回目の反射")
     first, wbuf = _first_hits(tris, l, az, ev, u0, v0, nu, nv, delta, stop)
     iv, iu = np.nonzero(first >= 0)
     t1 = first[iv, iu]
@@ -499,7 +499,7 @@ def run_tile(job: TileJob, progress: Optional[Callable[[float, str], None]] = No
             sums.put("double" if b == 2 else "multi", rk, uk, back * seen)
             O, D, weight = Pk, mk, weight * ks[TRI]
             say(0.15 + 0.85 * (b - 1) / max(1, opt.bounces - 1), f"区画 {job.number}/{job.count}: {b} 回目の反射")
-    say(1.0, f"区画 {job.number}/{job.count}: 終わり")
+    say(1.0, f"区画 {job.number}/{job.count}: 終了")
     return sums.part(rays, time.perf_counter() - started)
 
 
@@ -963,7 +963,7 @@ def unpack_job(data: bytes) -> TileJob:
     if not isinstance(head, dict):
         raise SarSimError("ジョブのファイルに job.json なし")
     if head.get("version") != VERSION:
-        raise SarSimError(f"ジョブの版 {head.get('version')} はこの計算（版 {VERSION}）では読み込み不可。サーバーの Web ツールと MIKAGE の版を合わせる")
+        raise SarSimError(f"ジョブの版 {head.get('version')} はこの計算（版 {VERSION}）では読み込み不可。サーバーの Web ツールと MIKAGE の版の統一が必要")
     arrays = {}
     for name, (dtype, ndim) in _JOB_ARRAYS.items():
         a = files.get(f"{name}.npy")
@@ -1002,7 +1002,7 @@ def unpack_part(data: bytes, slant: Slant) -> Part:
     if not isinstance(head, dict):
         raise SarSimError("結果のファイルに part.json なし")
     if head.get("version") != VERSION:
-        raise SarSimError(f"サーバーの計算の版（{head.get('version')}）が MIKAGE（{VERSION}）と違う。Web ツールを公開し直す")
+        raise SarSimError(f"サーバーの計算の版（{head.get('version')}）が MIKAGE（{VERSION}）と不一致。Web ツールの再公開が必要")
     try:
         i0, j0, rays, seconds = int(head["i0"]), int(head["j0"]), int(head.get("rays", 0)), float(head.get("seconds", 0))
     except (KeyError, TypeError, ValueError):

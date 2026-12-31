@@ -464,7 +464,7 @@ def test_how_long_until_used_or_given_up(plugin, monkeypatch, tmp_path):
     label.show()
     label.repaint()
     label.repaint()
-    iface.messageBar().pushMessage("撮像計画", errors.tagged("保存に失敗: ほかの人が先に変更", "E301"), Qgis.MessageLevel.Warning, 0)
+    iface.messageBar().pushMessage("撮像計画", errors.tagged("保存に失敗: 他の人が先に変更", "E301"), Qgis.MessageLevel.Warning, 0)
     settle()
     w = waits(keeper)
     assert w.get((title, "E101", fu.ERROR)) == 1 and w.get((fu.MESSAGE_BAR, "E301", fu.ERROR)) == 1

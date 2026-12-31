@@ -788,7 +788,7 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
                                                             ("doubleCheck", g.double_check))
                if value and fields.get(role) not in info.field_types]
     if missing:
-        raise ValueError(f"チームの表に項目なし（管理者に連絡: {', '.join(missing)}。create_tables.py をもう一度実行）")
+        raise ValueError(f"チームの表に項目なし（管理者に連絡: {', '.join(missing)}。create_tables.py を再度実行）")
     problems = check_group(g, now)
     if problems:
         raise ValueError("、".join(problems))
@@ -974,15 +974,15 @@ def double_check_of(client: Any, request_stores: Sequence[Any], is_me: Callable[
     """
     store = next((s for s in request_stores if getattr(s, "groups", None)), None)
     if store is None:
-        return DoubleCheck(note="チームの表なし（全員を確認に回す）")
+        return DoubleCheck(note="チームの表なし（全員を確認の対象に設定）")
     name = store.group_fields.get("doubleCheck") or ""
     try:
         have = set(client.layer(store.groups, None, refresh=True).field_types)
         if not name or name not in have:
-            return DoubleCheck(note=f"チームの表に {name or 'DOUBLE_CHECK'} なし（全員を確認に回す）")
+            return DoubleCheck(note=f"チームの表に {name or 'DOUBLE_CHECK'} なし（全員を確認の対象に設定）")
         teams = load_groups(client, store.groups, store.group_fields, None, cancelled)
     except Exception as error:  # noqa: BLE001 (the safe side: reviewed)
-        return DoubleCheck(note=f"チームの表は読み込み不可（全員を確認に回す）: {error}")
+        return DoubleCheck(note=f"チームの表は読み込み不可（全員を確認の対象に設定）: {error}")
     primaries: dict = {}
     note = ""
     if users is not None:

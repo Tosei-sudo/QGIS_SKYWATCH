@@ -381,7 +381,7 @@ def handed_hit(outages: Sequence[Outage], satellite: str, sensor: str, mode: str
             if o.stop:
                 return o, o.stop_text
             if o.needs_pass:
-                return o, "障害中（撮り方が分からず確認不可）"
+                return o, "障害中（撮像方法が不明のため確認不可）"
             continue
         sun = None
         if o.no_night and center is not None:
@@ -488,7 +488,7 @@ def stop_text(o: Outage, now: float) -> str:
     elif o.recovered is not None or o.expected is not None:
         parts.append(f"{when_text(o.recovered if o.recovered is not None else o.expected)} まで")
     else:
-        parts.append("終わり未定")
+        parts.append("終了未定")
     rest = [i for i in o.impacts() if i != o.stop_text]
     return f"{o.system}: " + "、".join(parts + rest)
 

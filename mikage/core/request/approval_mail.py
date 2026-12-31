@@ -68,7 +68,7 @@ class RequestMail:
                 nobody = nobody or not people
                 users += [u for u in people if not same(u, r["by"])]
             to, without = self.book.split(dict.fromkeys(users))
-            without += ["まとめ役のポータルのグループ（名簿を読めない）"] if nobody else []
+            without += ["まとめ役のポータルのグループ（名簿は読み込み不可）"] if nobody else []
             if without:
                 notes.append(f"撮像依頼 {first['item']} の通知のメールの宛先なし: {'、'.join(without)}")
             out.append(Parcel(tuple(r["oid"] for r in rows), letter(

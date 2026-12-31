@@ -181,7 +181,7 @@ def _membership(client: EsriClient, portal: str, group_id: str, operation: str) 
     url = f"{_rest(portal)}/community/groups/{quote(group_id)}/{operation}"
     try:
         if client.ask(url).get("success") is not True:
-            raise EsriError(code="E104", detail=f"{url}：ポータルが受け付けず")
+            raise EsriError(code="E104", detail=f"{url}：ポータルが拒否")
     except EsriError as error:
         audit.record("edit", f"group-{operation}", url, result="error", error=f"{error} {error.detail}".strip())
         if error.code == "E203":

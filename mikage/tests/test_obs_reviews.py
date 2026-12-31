@@ -83,8 +83,8 @@ def test_the_settings_are_read_and_wrong_ones_told():
     assert not problems and (c.area_where, c.cluster_m, c.buffer_m, c.skip_kinds) == ("CATEGORY_ID IN ('C1')", 2000.0, 500.0, ("車両",))
     # skipRecorders: no longer used (2026-12-07: the teams' 二重確認); told, the rest read.
     c = review_table_of({"url": REVIEWS, "skipRecorders": ["外部A"]}, problems, "r")
-    assert c is not None and problems == ["r.skipRecorders は使わなくなった（2026-12-07 から、二重確認はチームごと: "
-                                          "撮像依頼 ▸ チーム… の「観測記録を二重確認する」）"]
+    assert c is not None and problems == ["r.skipRecorders は使用終了（2026-12-07 から、二重確認はチームごと: 撮像依頼 ▸ チーム… の「観測記録を二重確認する」）"
+                                          ""]
     problems.clear()
     assert review_table_of({"url": REVIEWS, "clusterMeters": -1, "odd": 1}, problems, "r") is not None and len(problems) == 2
     problems.clear()
@@ -313,7 +313,7 @@ def test_a_record_changed_after_it_was_reported_is_taken_again_as_a_correction()
     assert problems == [] and build_lines(items, fmt, Moment(now=day(6))) == ["【訂正】|d|航行"]
     assert build_lines(items, AlertFormat("既定"), Moment(now=day(6)))[0].endswith("|訂正")
     alert_format_of({"name": "x", "correctionText": ""}, problems, "f")
-    assert problems == ["f.correctionText は訂正の行に入れる文字列（「【訂正】」など）で指定"]
+    assert problems == ["f.correctionText は訂正の行に付ける文字列（「【訂正】」など）で指定"]
 
 
 # ---- 過去の記録の移行 (tools/arcgis/obs_quality_migrate.py; tsudo 2026-12-05) ----------------------------

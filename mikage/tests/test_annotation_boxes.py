@@ -112,7 +112,7 @@ def test_a_point_without_direction():
     assert max(xs) - min(xs) == pytest.approx(40)
     north, _ = convert(5, 5, 1.0, Rules(length=40, unknown="north"), None)
     assert north.angle == 0 and north.dir_from == "不明（北向き）"
-    assert convert(5, 5, 1.0, Rules(length=40, unknown="skip"), None) == (None, "向きが決まらない")
+    assert convert(5, 5, 1.0, Rules(length=40, unknown="skip"), None) == (None, "向きが不明")
     assert convert(5, 5, 1.0, Rules(), None)[0] is None
 
 

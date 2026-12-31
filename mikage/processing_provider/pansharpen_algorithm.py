@@ -22,7 +22,7 @@ from ..qgis_io import enhance_renderer as er
 from ..qgis_io.pansharpen_io import RESAMPLING, PanSharpenError, pan_sharpen_files
 
 HERE = os.path.dirname(os.path.dirname(__file__))
-METHOD_LABELS = ["Gram-Schmidt（推奨・色を維持）", "IHS（くっきり・色が変わることも）", "Brovey（コントラスト強め）"]
+METHOD_LABELS = ["Gram-Schmidt（推奨・色を維持）", "IHS（鮮明・色が変わる場合あり）", "Brovey（コントラスト強め）"]
 RESAMPLE_KEYS = list(RESAMPLING)
 RESAMPLE_LABELS = ["バイリニア", "バイキュービック"]
 WEIGHT_KEYS = ["auto", "equal"]
@@ -91,8 +91,8 @@ class PanSharpenAlgorithm(QgsProcessingAlgorithm):
         return tr(
             "高解像度のパンクロ画像の細部を、低解像度のマルチスペクトル画像に合成。"
             "結果はパンクロの解像度で、マルチスペクトル画像のバンド・型・ノーデータのまま（2 つの画像の重なる範囲）。\n\n"
-            "Gram-Schmidt: 色を最もよく維持。IHS: 最もくっきり、色が変わることも。Brovey: コントラスト強め。\n"
-            "輝度の重み「自動」はパンクロに合うようにバンドの重みを推定。強さ 100 % で標準、0 % で再サンプリングのみ。\n"
+            "Gram-Schmidt: 色を最もよく維持。IHS: 最も鮮明、色が変わる場合あり。Brovey: コントラスト強め。\n"
+            "輝度の重み「自動」はパンクロに合わせてバンドの重みを推定。強さ 100 % で標準、0 % で再サンプリングのみ。\n"
             "結果のレイヤーにはマルチスペクトル画像の画像補正（バンド割当・補正）を引き継ぎ。"
         )
 

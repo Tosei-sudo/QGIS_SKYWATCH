@@ -49,9 +49,9 @@ MOVES = {
 }
 #: 動かせない理由（今の状態ごと。ないものは「<状態>から<枠>へは不可」）。
 REFUSALS = {
-    (ACTIVE, "draft"): "承認済みは申請中へ戻せない（止めるときは無効へ）",
-    (ACTIVE, "returned"): "承認済みは差し戻し不可（止めるときは無効へ）",
-    (STOPPED, "draft"): "停止中は申請中へ戻せない（再開は有効へ）",
+    (ACTIVE, "draft"): "承認済みは申請中への変更不可（停止する場合は無効へ）",
+    (ACTIVE, "returned"): "承認済みは差し戻し不可（停止する場合は無効へ）",
+    (STOPPED, "draft"): "停止中は申請中への変更不可（再開は有効へ）",
     (STOPPED, "returned"): "停止中は差し戻し不可（再開は有効へ）",
 }
 
@@ -177,14 +177,14 @@ def move(ask: Ask, body: Any) -> dict[str, Any]:
     for i in ids:
         r = found.get(i)
         if r is None:
-            refused.append(f"{i}: もうない（削除済みか）")
+            refused.append(f"{i}: なし（削除済みの可能性）")
             continue
         name = r.name or i
         if r.status == LANES[to]:
             continue
         was = _num(seen.get(i))
         if was is not None and r.updated is not None and abs(was - r.updated) >= 1:
-            refused.append(f"{name}: ほかの人が先に変更（最新を取得）")
+            refused.append(f"{name}: 他の人が先に変更（最新を取得）")
             continue
         if not coordinates(groups, r.group, user):
             refused.append(f"{name}: 「{r.group or 'チームなし'}」のまとめ役以外")
@@ -192,7 +192,7 @@ def move(ask: Ask, body: Any) -> dict[str, Any]:
         how = MOVES.get((r.status, to))
         if how is None:
             why = (REFUSALS.get((r.status, to)) or ("却下済みは変更不可" if r.status == REJECTED else "")
-                   or ("差し戻し中（申請者の出し直し待ち）" if r.status == RETURNED else "") or f"{r.status}から{LANE_WORDS[to]}へは不可")
+                   or ("差し戻し中（申請者の再申請待ち）" if r.status == RETURNED else "") or f"{r.status}から{LANE_WORDS[to]}へは不可")
             refused.append(f"{name}: {why}")
             continue
         decision, becomes = how

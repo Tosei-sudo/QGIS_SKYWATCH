@@ -26,7 +26,7 @@ one edit (an SDE or geodatabase target is changed in one edit session, so a
 failure leaves it as it was; a file is written beside and moved over).
 
 The tools used run on ArcGIS Server Standard (Delete Identical and Feature To
-Point are Advanced: 重複を除く and 重心 are done with cursors here).
+Point are Advanced: 重複を除外 and 重心 are done with cursors here).
 
 Command line (what MIKAGE runs; one request, one answer, progress on stdout):
 
@@ -57,22 +57,22 @@ DRY_ENV = "MIKAGE_ETL_DRY"
 
 #: Node kinds → their input ports (a list port takes several nodes) and the words for them.
 KINDS: dict[str, dict] = {
-    "read": {"ports": {}, "label": "読む"},
+    "read": {"ports": {}, "label": "読み込み"},
     "filter": {"ports": {"in": "one"}, "label": "絞り込み"},
     "fields": {"ports": {"in": "one"}, "label": "列"},
-    "calc": {"ports": {"in": "one"}, "label": "計算する列"},
+    "calc": {"ports": {"in": "one"}, "label": "計算列"},
     "xy": {"ports": {"in": "one"}, "label": "緯度経度の列から点"},
     "project": {"ports": {"in": "one"}, "label": "座標系"},
     "buffer": {"ports": {"in": "one"}, "label": "バッファ"},
     "centroid": {"ports": {"in": "one"}, "label": "重心"},
     "dissolve": {"ports": {"in": "one"}, "label": "ディゾルブ"},
     "clip": {"ports": {"in": "one", "clip": "one"}, "label": "クリップ"},
-    "dedupe": {"ports": {"in": "one"}, "label": "重複を除く"},
+    "dedupe": {"ports": {"in": "one"}, "label": "重複を除外"},
     "stats": {"ports": {"in": "one"}, "label": "集計"},
-    "merge": {"ports": {"in": "many"}, "label": "縦につなぐ"},
-    "join": {"ports": {"target": "one", "join": "one"}, "label": "属性で結ぶ"},
+    "merge": {"ports": {"in": "many"}, "label": "縦に結合"},
+    "join": {"ports": {"target": "one", "join": "one"}, "label": "属性で結合"},
     "spatialjoin": {"ports": {"target": "one", "join": "one"}, "label": "空間結合"},
-    "write": {"ports": {"in": "one"}, "label": "書く"},
+    "write": {"ports": {"in": "one"}, "label": "書き出し"},
 }
 PARAM_TYPES = ("date", "number", "text", "choice")
 FIELD_TYPES = ("TEXT", "LONG", "DOUBLE", "DATE", "SHORT", "FLOAT", "BIGINTEGER")
@@ -135,7 +135,7 @@ def order(pipeline: dict) -> list[str]:
         if state.get(i) == 2:
             return
         if state.get(i) == 1:
-            raise EtlError("線が輪になっている: " + " → ".join(node_label(nodes[p]) for p in path + (i,) if p in nodes))
+            raise EtlError("線が循環: " + " → ".join(node_label(nodes[p]) for p in path + (i,) if p in nodes))
         state[i] = 1
         for _, src in inputs_of(nodes[i]):
             if src in nodes:
@@ -200,7 +200,7 @@ def check(pipeline: Any, places: Optional[dict] = None) -> list[dict]:
     if not isinstance(pipeline, dict):
         return [{"node": None, "message": "組み立てが JSON のオブジェクトでない"}]
     if pipeline.get("format") not in (None, FORMAT):
-        bad(None, f"組み立ての形式が違う（{pipeline.get('format')}）")
+        bad(None, f"組み立ての形式が不正（{pipeline.get('format')}）")
     if isinstance(pipeline.get("version"), int) and pipeline["version"] > VERSION:
         bad(None, f"組み立ての版 {pipeline['version']} はこの MIKAGE（版 {VERSION}）より新しい")
     params = pipeline.get("params") if isinstance(pipeline.get("params"), list) else []
@@ -216,12 +216,12 @@ def check(pipeline: Any, places: Optional[dict] = None) -> list[dict]:
         if p.get("type") not in PARAM_TYPES:
             bad(None, f"実行時の値「{name}」の種類は {', '.join(PARAM_TYPES)} のどれか")
         if p.get("type") == "choice" and not (isinstance(p.get("choices"), list) and p["choices"]):
-            bad(None, f"実行時の値「{name}」に選択肢がない")
+            bad(None, f"実行時の値「{name}」に選択肢なし")
         if p.get("key") not in (None, "") and not _field_name_ok(p.get("key")):
             bad(None, f"実行時の値「{name}」の英名「{p.get('key')}」は英数字と _（先頭は英字）")
     nodes = pipeline.get("nodes")
     if not isinstance(nodes, list) or not nodes:
-        bad(None, "部品がない")
+        bad(None, "部品なし")
         return out
     ids: dict[str, dict] = {}
     for n in nodes:
@@ -235,20 +235,20 @@ def check(pipeline: Any, places: Optional[dict] = None) -> list[dict]:
     for i, n in ids.items():
         kind = n.get("kind")
         if kind not in KINDS:
-            bad(i, f"部品の種類「{kind}」を知らない")
+            bad(i, f"部品の種類「{kind}」は未対応")
             continue
         given = n.get("inputs") if isinstance(n.get("inputs"), dict) else {}
         for port, how in KINDS[kind]["ports"].items():
             v = given.get(port)
             srcs = [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x]
             if not srcs or (how == "many" and len(srcs) < 2):
-                bad(i, f"{node_label(n)}: 入力（{_port_word(kind, port)}）がつながっていない" if how == "one" or not srcs
-                    else f"{node_label(n)}: 縦につなぐのは 2 つ以上")
+                bad(i, f"{node_label(n)}: 入力（{_port_word(kind, port)}）が未接続" if how == "one" or not srcs
+                    else f"{node_label(n)}: 縦に結合するには 2 つ以上の接続が必要")
             for s in srcs:
                 if s not in ids:
-                    bad(i, f"{node_label(n)}: つながった部品 {s} がない")
+                    bad(i, f"{node_label(n)}: 接続先の部品 {s} なし")
                 elif ids[s].get("kind") == "write":
-                    bad(i, f"{node_label(n)}: 書く部品の先にはつなげない")
+                    bad(i, f"{node_label(n)}: 書き出しの部品の先への接続は不可")
                 used.add(s)
         for value in _strings({k: v for k, v in n.items() if k not in ("label", "inputs", "pos")}):
             for p in placeholders(value):
@@ -259,9 +259,9 @@ def check(pipeline: Any, places: Optional[dict] = None) -> list[dict]:
             bad(i, f"{node_label(n)}: {message}")
     for i, n in ids.items():
         if n.get("kind") in KINDS and n.get("kind") != "write" and i not in used:
-            bad(i, f"{node_label(n)}: 先がどこにもつながっていない（書く部品まで線を引く）", "warn")
+            bad(i, f"{node_label(n)}: 出力が未接続（書き出しの部品まで線を引く）", "warn")
     if not any(n.get("kind") == "write" for n in ids.values()):
-        bad(None, "書く部品がない", "warn")
+        bad(None, "書き出しの部品なし", "warn")
     try:
         order(pipeline)
     except EtlError as e:
@@ -278,10 +278,10 @@ def _place_problem(spec: dict, places: Optional[dict], want: str) -> Optional[st
         return None
     name = _text(spec.get("connection") if want == "sde" else spec.get("folder"))
     if not name:
-        return "接続（.sde）を選ぶ" if want == "sde" else "フォルダを選ぶ"
+        return "接続（.sde）を選択" if want == "sde" else "フォルダを選択"
     place = places.get(name)
     if not isinstance(place, dict) or place.get("kind") != want:
-        return f"設定ファイルに{'接続' if want == 'sde' else 'フォルダ'}「{name}」がない（spatialEtl）"
+        return f"設定ファイルに{'接続' if want == 'sde' else 'フォルダ'}「{name}」なし（spatialEtl）"
     return None
 
 
@@ -292,58 +292,58 @@ def _read_problems(n: dict, places: Optional[dict], out: list[str]) -> None:
     if t == "sde":
         out += [p for p in [_place_problem(src, places, "sde")] if p]
         if not _text(src.get("name")):
-            out.append("読む表・フィーチャクラスを選ぶ")
+            out.append("読み込む表・フィーチャクラスを選択")
         elif not _dataset_name_ok(src.get("name")):
             out.append(f"表の名前「{src.get('name')}」は 所有者.表 か データセット/フィーチャクラス の形で")
     elif t == "file":
         out += [p for p in [_place_problem(src, places, "folder")] if p]
         path = _text(src.get("path"))
         if not path:
-            out.append("ファイルを選ぶ")
+            out.append("ファイルを選択")
         elif _escapes(path):
-            out.append("ファイルはフォルダの中から選ぶ（.. や絶対パスは不可）")
+            out.append("ファイルはフォルダ内から選択（.. や絶対パスは不可）")
         elif path.lower().endswith(".geojson") and src.get("geometry") not in GEOMETRIES:
-            out.append("GeoJSON は形の種類（点・線・面）を選ぶ")
+            out.append("GeoJSON は形の種類（点・線・面）を選択")
         elif path.lower().endswith(".gdb") and not _dataset_name_ok(src.get("layer")):
-            out.append("ジオデータベースの中のフィーチャクラス・表を選ぶ")
+            out.append("ジオデータベース内のフィーチャクラス・表を選択")
     elif t == "service":
         if not re.match(r"^https?://\S+/(FeatureServer|MapServer)/\d+/?$", _text(src.get("url")), re.IGNORECASE):
-            out.append("フィーチャサービスのレイヤーの URL（…/FeatureServer/0）を書く")
+            out.append("フィーチャサービスのレイヤーの URL（…/FeatureServer/0）を入力")
     else:
-        out.append("読むものの種類（SDE・ファイル・フィーチャサービス）を選ぶ")
+        out.append("読み込む対象の種類（SDE・ファイル・フィーチャサービス）を選択")
 
 
 def _fields_problems(n: dict, out: list[str]) -> None:
     """What is missing in a 列を選ぶ part (into `out`)."""
     fields = n.get("fields") if isinstance(n.get("fields"), list) else []
     if not fields:
-        out.append("残す列を選ぶ")
+        out.append("残す列を選択")
     names = [(_text(f.get("as")) or _text(f.get("name"))).upper() for f in fields if isinstance(f, dict)]
     if len(set(names)) != len(names):
         out.append("同じ名前の列が 2 つになる")
     for f in fields:
         if isinstance(f, dict) and f.get("type") not in (None, "", *FIELD_TYPES):
-            out.append(f"列 {f.get('name')} の型 {f.get('type')} は使えない")
+            out.append(f"列 {f.get('name')} の型 {f.get('type')} は使用不可")
 
 
 def _spatial_join_problems(n: dict, out: list[str]) -> None:
     """What is missing in a 場所で結ぶ part (into `out`)."""
     rel = n.get("relation")
     if rel not in RELATIONS:
-        out.append("関係（交差・内側・含む・距離内・最寄り）を選ぶ")
+        out.append("関係（交差・内側・含む・距離内・最寄り）を選択")
     if rel == "near" and not _number_or_param(n.get("distance")):
-        out.append("距離内は距離を書く")
+        out.append("距離内の場合は距離を入力")
     if n.get("distance") not in (None, "") and not _number_or_param(n.get("distance")):
-        out.append("距離を数か {実行時の値} で書く")
+        out.append("距離を数か {実行時の値} で入力")
     if n.get("mode", "one") not in ("one", "many"):
-        out.append("1 対 1 か 1 対多かを選ぶ")
+        out.append("1 対 1 か 1 対多かを選択")
     for f in n.get("fields") or []:
         if not isinstance(f, dict) or not _text(f.get("name")):
-            out.append("付ける列の名前がない")
+            out.append("追加する列の名前なし")
         elif f.get("stat", "FIRST") not in MERGE_RULES:
-            out.append(f"列 {f.get('name')} のまとめ方を選ぶ")
+            out.append(f"列 {f.get('name')} の集約方法を選択")
     if _text(n.get("distanceField")) and not _field_name_ok(n.get("distanceField")):
-        out.append("距離の列の名前（英数字と _）を直す")
+        out.append("距離の列の名前（英数字と _）を修正")
 
 
 def _write_problems(n: dict, places: Optional[dict], out: list[str]) -> None:
@@ -352,29 +352,29 @@ def _write_problems(n: dict, places: Optional[dict], out: list[str]) -> None:
     if t.get("type") == "sde":
         out += [p for p in [_place_problem(t, places, "sde")] if p]
         if not _table_name_ok(t.get("name"), owner=True):
-            out.append("書く表の名前（英数字と _、先頭は英字。所有者.表 も可）を書く")
+            out.append("書き出す表の名前（英数字と _、先頭は英字。所有者.表 も可能）を入力")
         if n.get("mode") not in WRITE_MODES:
-            out.append("書き方（入れ替え・追加・キーで更新）を選ぶ")
+            out.append("書き出し方法（入れ替え・追加・キーで更新）を選択")
         if n.get("mode") == "upsert" and not _text(n.get("key")):
-            out.append("キーで更新は、キーの列を選ぶ")
+            out.append("キーで更新する場合は、キーの列を選択")
     elif t.get("type") == "file":
         out += [p for p in [_place_problem(t, places, "folder")] if p]
         if t.get("format") not in FILE_FORMATS:
-            out.append("ファイルの形式を選ぶ")
+            out.append("ファイルの形式を選択")
         name = _text(t.get("name"))
         if not name:
-            out.append("ファイルの名前を書く")
+            out.append("ファイルの名前を入力")
         elif _escapes(name) or re.search(r'[\\/:*?"<>|]', _PLACEHOLDER.sub("x", name)):
-            out.append("ファイルの名前に \\ / : * ? \" < > | は使えない")
+            out.append("ファイルの名前に \\ / : * ? \" < > | は使用不可")
         if t.get("format") == "gdb" and not _table_name_ok(t.get("layer")):
-            out.append("ジオデータベースの中の名前（英数字と _）を書く")
+            out.append("ジオデータベース内の名前（英数字と _）を入力")
         if t.get("format") == "gdb" and n.get("mode") not in WRITE_MODES:
-            out.append("書き方（入れ替え・追加・キーで更新）を選ぶ")
+            out.append("書き出し方法（入れ替え・追加・キーで更新）を選択")
     elif t.get("type") == "result":
         if t.get("format") not in ("csv", "xlsx", "geojson"):
-            out.append("返すファイルの形式（csv・xlsx・geojson）を選ぶ")
+            out.append("返すファイルの形式（csv・xlsx・geojson）を選択")
     else:
-        out.append("書く先（SDE・ファイル・結果として返す）を選ぶ")
+        out.append("書き出し先（SDE・ファイル・結果として出力）を選択")
 
 
 def _node_problems(n: dict, places: Optional[dict]) -> list[str]:
@@ -383,41 +383,41 @@ def _node_problems(n: dict, places: Optional[dict]) -> list[str]:
     if kind == "read":
         _read_problems(n, places, out)
     elif kind == "filter" and not _text(n.get("where")):
-        out.append("条件を書く")
+        out.append("条件を入力")
     elif kind == "fields":
         _fields_problems(n, out)
     elif kind == "calc":
         if not _field_name_ok(n.get("field")):
-            out.append("計算する列の名前（英数字と _、先頭は英字）を書く")
+            out.append("計算する列の名前（英数字と _、先頭は英字）を入力")
         if n.get("type") not in FIELD_TYPES:
-            out.append("計算する列の型を選ぶ")
+            out.append("計算する列の型を選択")
         if not _text(n.get("expression")):
-            out.append("式（Arcade）を書く")
+            out.append("式（Arcade）を入力")
     elif kind == "xy":
         if not _text(n.get("x")) or not _text(n.get("y")):
-            out.append("経度（X）と緯度（Y）の列を選ぶ")
+            out.append("経度（X）と緯度（Y）の列を選択")
         if not _wkid_ok(n.get("wkid", 4326)):
-            out.append("座標系（WKID）を数で書く")
+            out.append("座標系（WKID）を数値で入力")
     elif kind == "project" and not _wkid_ok(n.get("wkid")):
-        out.append("座標系（WKID）を数で書く")
+        out.append("座標系（WKID）を数値で入力")
     elif kind == "buffer":
         if not _number_or_param(n.get("distance")):
-            out.append("距離を数か {実行時の値} で書く")
+            out.append("距離を数か {実行時の値} で入力")
         if n.get("unit", "Meters") not in UNITS:
-            out.append("距離の単位を選ぶ")
+            out.append("距離の単位を選択")
     elif kind in ("dissolve", "stats"):
         for s in n.get("stats") or []:
             if not isinstance(s, dict) or not _text(s.get("field")) or s.get("stat") not in STATS:
-                out.append("集計の列と方法を選ぶ")
+                out.append("集計の列と方法を選択")
         if kind == "stats" and not (n.get("stats") or n.get("groupBy")):
-            out.append("まとめる列か集計を選ぶ")
+            out.append("集約する列か集計を選択")
     elif kind == "dedupe" and not (isinstance(n.get("fields"), list) and n["fields"]):
-        out.append("同じとみなす列を選ぶ")
+        out.append("同じとみなす列を選択")
     elif kind == "join":
         if not _text(n.get("targetKey")) or not _text(n.get("joinKey")):
-            out.append("結ぶ列（キー）を両方選ぶ")
+            out.append("結合する列（キー）を両方選択")
         if n.get("mode", "one") not in ("one", "many"):
-            out.append("1 対 1 か 1 対多かを選ぶ")
+            out.append("1 対 1 か 1 対多かを選択")
     elif kind == "spatialjoin":
         _spatial_join_problems(n, out)
     elif kind == "write":
@@ -484,7 +484,7 @@ def param_values(pipeline: dict, given: Optional[dict], now: _dt.datetime) -> di
             out[name] = _date_of(v, name) if v not in (None, "") else now
         elif kind == "number":
             if v in (None, ""):
-                raise EtlError(f"実行時の値「{name}」がない（数）")
+                raise EtlError(f"実行時の値「{name}」なし（数値）")
             try:
                 out[name] = float(v)
             except (TypeError, ValueError):
@@ -520,7 +520,7 @@ def _value_of(p: str, values: dict) -> Any:
         return values[p]
     base = values.get(m.group("name").strip())
     if not isinstance(base, _dt.datetime):
-        raise EtlError(f"{{{p}}}: 足し引きできるのは日時の実行時の値")
+        raise EtlError(f"{{{p}}}: 加算・減算が可能なのは日時の実行時の値のみ")
     amount_text = m.group("amount").strip()
     try:
         amount = float(amount_text)
@@ -564,7 +564,7 @@ def _number(v: Any, values: dict) -> float:
 def place_path(places: dict, name: str, kind: str) -> str:
     place = places.get(name)
     if not isinstance(place, dict) or place.get("kind") != kind or not _text(place.get("path")):
-        raise EtlError(f"設定ファイルに{'接続' if kind == 'sde' else 'フォルダ'}「{name}」がない（spatialEtl）")
+        raise EtlError(f"設定ファイルに{'接続' if kind == 'sde' else 'フォルダ'}「{name}」なし（spatialEtl）")
     return place["path"]
 
 
@@ -622,7 +622,7 @@ class Runner:
                     if p["level"] == "error" or self.mode != "try"]
         if problems:
             self.report["problems"] = problems
-            self.report["messages"].append("組み立てに直すところがある（" + str(len(problems)) + " 件）")
+            self.report["messages"].append("組み立てに修正が必要な箇所あり（" + str(len(problems)) + " 件）")
             return self.report
         nodes = {n["id"]: n for n in self.pipeline["nodes"]}
         self.arcpy.env.overwriteOutput = True
@@ -647,7 +647,7 @@ class Runner:
             entry = self.report["nodes"].setdefault(e.node, {"label": node_label(nodes.get(e.node, {"id": e.node}))})
             entry["error"] = str(e)
             self.report["failed"] = e.node
-            self.report["messages"].append(f"{entry['label']} で止まった: {e}")
+            self.report["messages"].append(f"{entry['label']} で停止: {e}")
         finally:
             self.report["seconds"] = round(time.monotonic() - start, 1)
             self._clean()
@@ -675,7 +675,7 @@ class Runner:
         for p, src in inputs_of(node):
             if p == port:
                 return self.outputs[src]
-        raise EtlError(f"入力（{_port_word(node['kind'], port)}）がない")
+        raise EtlError(f"入力（{_port_word(node['kind'], port)}）なし")
 
     def _ins(self, node: dict, port: str = "in") -> list[str]:
         return [self.outputs[src] for p, src in inputs_of(node) if p == port]
@@ -858,7 +858,7 @@ class Runner:
         src, out = self._in(node), self._out(node)
         d = a.Describe(src)
         if not getattr(d, "shapeType", None):
-            raise EtlError("形のない表には重心がない")
+            raise EtlError("形状のない表の重心は計算不可")
         ws, name = _split(out)
         a.management.CreateFeatureclass(ws, name, "POINT", template=src, spatial_reference=d.spatialReference)
         names = _plain_fields(a, out)
@@ -916,7 +916,7 @@ class Runner:
         ins = self._ins(node)
         kinds = {getattr(self.arcpy.Describe(p), "shapeType", None) for p in ins}
         if len(kinds) > 1:
-            raise EtlError("形の種類が違うもの（" + "・".join(sorted(str(k or "表") for k in kinds)) + "）は縦につなげない")
+            raise EtlError("形の種類が異なるもの（" + "・".join(sorted(str(k or "表") for k in kinds)) + "）は縦の結合不可")
         out = self._out(node)
         self.arcpy.management.Merge(ins, out)
         self._finish(node, entry, out)
@@ -1040,7 +1040,7 @@ class Runner:
         ext = {"shp": ".shp", "csv": ".csv", "xlsx": ".xlsx", "geojson": ".geojson"}[t["format"]]
         path = os.path.join(folder, name if name.lower().endswith(ext) else name + ext)
         entry["target"] = path
-        entry["plan"] = "ファイルを書き直す" if self.arcpy.Exists(path) or os.path.exists(path) else "ファイルを作る"
+        entry["plan"] = "ファイルを書き直し" if self.arcpy.Exists(path) or os.path.exists(path) else "ファイルを作成"
         if self.mode != "full":
             entry["written"] = False
             return
@@ -1090,7 +1090,7 @@ class Runner:
         src_fields = {f.name.upper(): f for f in a.ListFields(src)
                       if f.type not in ("OID", "Geometry", "GlobalID") and f.name.upper() not in SYSTEM_FIELDS}
         if not exists:
-            entry["plan"] = "新しく作って入れる"
+            entry["plan"] = "新規に作成して追加"
             entry["fields"] = [{"name": f.name, "type": f.type} for f in src_fields.values()]
             if self.mode != "full":
                 entry["written"] = False
@@ -1108,13 +1108,13 @@ class Runner:
         tshape = getattr(a.Describe(path), "shapeType", None)
         sshape = getattr(a.Describe(src), "shapeType", None)
         if tshape and sshape and tshape.upper() != sshape.upper():
-            raise EtlError(f"書く先の形（{tshape}）と入力の形（{sshape}）が違う")
+            raise EtlError(f"書き出し先の形状（{tshape}）と入力の形状（{sshape}）が不一致")
         key = None
         if mode == "upsert":
             key = node["key"].upper()
             if key not in src_fields or key not in tgt:
-                raise EtlError(f"キーの列 {node['key']} が入力か書く先にない")
-        entry["plan"] = {"replace": "中身を入れ替える", "append": "行を足す", "upsert": "キーで更新し、ない行は足す"}[mode]
+                raise EtlError(f"キーの列 {node['key']} が入力か書き出し先になし")
+        entry["plan"] = {"replace": "内容を入れ替え", "append": "行を追加", "upsert": "キーで更新し、ない行は追加"}[mode]
         if self.mode != "full":
             entry["written"] = False
             return
@@ -1181,7 +1181,7 @@ def _field_of(a, path: str, name: str) -> str:
     have = {f.name.upper(): f.name for f in a.ListFields(path)}
     found = have.get(_text(name).upper())
     if not found:
-        raise EtlError(f"列 {name} がない")
+        raise EtlError(f"列 {name} なし")
     return found
 
 
@@ -1259,10 +1259,10 @@ def describe(arcpy, places: dict, request: dict) -> dict:
     name = request.get("place")
     place = places.get(name) if isinstance(places, dict) else None
     if not isinstance(place, dict):
-        raise EtlError(f"設定ファイルに「{name}」がない（spatialEtl）")
+        raise EtlError(f"設定ファイルに「{name}」なし（spatialEtl）")
     sub = _text(request.get("path"))
     if sub and _escapes(sub):
-        raise EtlError("フォルダの外は見られない")
+        raise EtlError("フォルダの外は参照不可")
     base = os.path.join(place["path"], sub) if sub else place["path"]
     items = []
     if place["kind"] == "folder" and not base.lower().endswith(".gdb"):
@@ -1474,14 +1474,14 @@ def stage(arcpy, pipeline: dict, places: dict, folder: str, service: dict, progr
     """
     problems = check(pipeline, places)
     if problems:
-        raise EtlError("組み立てに直すところがある: " + " / ".join(p["message"] for p in problems[:5]))
+        raise EtlError("組み立てに修正が必要な箇所あり: " + " / ".join(p["message"] for p in problems[:5]))
     name = tool_name(service.get("name") or pipeline.get("name"))
     tool_dir = os.path.join(folder, name)
     os.makedirs(tool_dir, exist_ok=True)
     for fname, text in toolbox_files(pipeline, places).items():
         with open(os.path.join(tool_dir, fname), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-    progress({"state": "running", "label": "Web ツールを 1 回動かす（書き込まない）"})
+    progress({"state": "running", "label": "Web ツールを 1 回実行（書き込みなし）"})
     os.environ[DRY_ENV] = "1"
     no_cache = sys.dont_write_bytecode
     sys.dont_write_bytecode = True  # no __pycache__ in the tool's folder (it is packed into the .sd)
@@ -1492,7 +1492,7 @@ def stage(arcpy, pipeline: dict, places: dict, folder: str, service: dict, progr
     finally:
         os.environ.pop(DRY_ENV, None)
         sys.dont_write_bytecode = no_cache
-    progress({"state": "running", "label": "サービス定義のドラフトを作る"})
+    progress({"state": "running", "label": "サービス定義のドラフトを作成"})
     sddraft = os.path.join(folder, name + ".sddraft")
     sd = os.path.join(folder, name + ".sd")
     messages = arcpy.CreateGPSDDraft(
@@ -1515,7 +1515,7 @@ def stage(arcpy, pipeline: dict, places: dict, folder: str, service: dict, progr
             text = f.read()
         with open(sddraft, "w", encoding="utf-8") as f:
             f.write(mark_replacement(text))
-    progress({"state": "running", "label": "サービス定義（.sd）を作る"})
+    progress({"state": "running", "label": "サービス定義（.sd）を作成"})
     if os.path.exists(sd):
         os.remove(sd)
     arcpy.server.StageService(sddraft, sd)
@@ -1543,7 +1543,7 @@ def main(argv: Optional[list] = None) -> int:
         places = request.get("places") or {}
         if command == "run":
             if request.get("mode", "try") != "try":
-                raise EtlError("MIKAGE から動かせるのは試し実行だけ（本番は公開した Web ツールで）")
+                raise EtlError("MIKAGE から実行できるのは試し実行のみ（本番は公開した Web ツールで実行）")
             runner = Runner(arcpy, request["pipeline"], request.get("values"), "try", places,
                             int(request.get("limit") or TRY_LIMIT), request.get("workspace") or "memory", _emit,
                             result_folder=request.get("resultFolder"))

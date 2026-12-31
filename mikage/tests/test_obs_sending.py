@@ -158,9 +158,9 @@ def test_a_refused_number_is_told_in_the_log_with_its_column(tmp_path):
     # The screen says how many and the code; the log, the server's reason and the numbers sent, the largest first.
     assert not rows.rows and len(sent.lost) == 1
     why = sent.lost[0][1]
-    assert "1 件をサーバーが受け付けない［E305］" in why and "ORA-01438" not in why
+    assert "1 件をサーバーが拒否［E305］" in why and "ORA-01438" not in why
     assert len(logged) == 1
-    assert "ORA-01438: この列に許容される指定精度より大きな値です・送った数値: PIXEL_Y 157587.99・PIXEL_X 1234.5・HEADING 90" in logged[0]
+    assert "ORA-01438: この列に許容される指定精度より大きな値です・送信した数値: PIXEL_Y 157587.99・PIXEL_X 1234.5・HEADING 90" in logged[0]
     db.close()
 
 
@@ -174,7 +174,7 @@ def test_a_pixel_of_no_image_is_left_out_rather_than_the_record_refused(tmp_path
     work = OfflineWork(str(tmp_path / "work"))
     shelf = OutboxDrafts(work)
     far = obs(id="far", kind="船舶", pixel_x=-1266200.97, pixel_y=13166547.74, image_file="a.tif")
-    shelf.keep(store.label, Draft(far, {}, True, kept_at=1, reason="1 件をサーバーが受け付けない［E305］"))
+    shelf.keep(store.label, Draft(far, {}, True, kept_at=1, reason="1 件をサーバーが拒否［E305］"))
     report = UploadReport()
     upload_drafts(store, work, report)
     assert shelf.all(store.label) == [] and [r["attributes"]["OBS_ID"] for r in rows.rows] == ["far"]

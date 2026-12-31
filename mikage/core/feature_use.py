@@ -776,13 +776,13 @@ def wait_csv(summary: WaitSummary, newline: str = "\r\n") -> str:
 
     buffer = io.StringIO()
     w = csv.writer(buffer, lineterminator=newline)
-    w.writerow(["ドック", "機能", "迷い", "メニューで選ぶまで（真ん中）", "開いてから使うまで（真ん中）", "30 秒を超えた", "使わずに閉じた",
+    w.writerow(["ドック", "機能", "迷い", "メニュー選択までの時間（中央値）", "開いてから使用までの時間（中央値）", "30 秒を超えた", "使用せずに閉じた回数",
                 "5 秒以内に閉じた", "ヘルプを開いた", "エラー", "人"])
     for line in summary.lines:
         w.writerow([line.dock, line.feature, line.score, middle(line.pick), middle(line.first), line.slow, line.given_up, line.quick,
                     line.help_from, errors_text(line.errors), len(line.people)])
     for h in summary.helps:
-        w.writerow(["ヘルプ", f"{'見つからなかった検索' if h.kind == HELP_MISS else '読んだ節'}: {h.text}", "", "", "", "", "", "", "", "", len(h.people)])
+        w.writerow(["ヘルプ", f"{'該当なしの検索' if h.kind == HELP_MISS else '表示した節'}: {h.text}", "", "", "", "", "", "", "", "", len(h.people)])
     return buffer.getvalue()
 
 
@@ -798,7 +798,7 @@ def csv_text(summary: UseSummary, newline: str = "\r\n") -> str:
 
     buffer = io.StringIO()
     w = csv.writer(buffer, lineterminator=newline)
-    w.writerow(["ドック", "機能", "回数", "使った人", "使った人の割合", "主にどこから", "表示した回数", "表示した時間（分）"])
+    w.writerow(["ドック", "機能", "回数", "使用人数", "使用した人の割合", "主な起動元", "表示した回数", "表示した時間（分）"])
     for line in summary.lines:
         share = f"{line.users / summary.people:.0%}" if summary.people else ""
         w.writerow([line.dock, line.feature, line.count, line.users, share, PLACES.get(line.main_place, line.main_place),

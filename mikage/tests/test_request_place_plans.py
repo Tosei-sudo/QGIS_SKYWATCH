@@ -130,7 +130,7 @@ def test_a_place_only_in_the_shot_and_a_request_s_repeat():
     place = Place("間", points=[[139.85, 35.5]])
     lane = lanes_of([place], rows, shots, [], DAY, 7, now)[0]
     assert [(m.row.name, m.by_shot) for m in lane.marks] == [("A", True)]
-    assert "撮像の範囲（衛星が撮る範囲）の中" in mark_tip(lane.marks[0], place)
+    assert "撮像の範囲（衛星の撮像範囲）内" in mark_tip(lane.marks[0], place)
     # Inside B's area: B's own mark, not one by the shot.
     lane = lanes_of([Place("B の中", points=[[139.96, 35.56]])], rows, shots, [], DAY, 7, now)[0]
     assert [(m.row.name, m.by_shot) for m in lane.marks] == [("B", False)]

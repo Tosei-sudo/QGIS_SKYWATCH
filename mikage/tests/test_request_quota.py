@@ -84,9 +84,9 @@ def test_the_rows_of_the_table_and_what_cannot_be_used():
     assert (pan.initial_used, pan.count_from, pan.object_id) == (300, date(2026, 10, 1), 3)
     # A month past 12 is January; an initial count with no day it was counted to is not counted (said so).
     assert quotas[0].initial_used == 0
-    assert problems == ["年間撮像上限「SAR-X（全モード）」の年の始まりの月は 1〜12 で（1 月として数える）",
-                        "年間撮像上限「SAR-X（全モード）」の当初の消費枚数には数え始める日が必要（当初の消費枚数は数えない）",
-                        "年間撮像上限「wv-110（パン）」の行が 2 つ以上（どちらの上限も守る）"]
+    assert problems == ["年間撮像上限「SAR-X（全モード）」の年の開始月は 1〜12 で指定（1 月として集計）",
+                        "年間撮像上限「SAR-X（全モード）」の当初の消費枚数には集計の開始日が必要（当初の消費枚数は集計対象外）",
+                        "年間撮像上限「wv-110（パン）」の行が 2 つ以上（両方の上限を適用）"]
 
 
 def test_which_satellites_and_shots_count_against_a_quota():
@@ -357,7 +357,7 @@ def test_reading_the_quotas_and_the_shots_of_their_years():
     assert read_quota_data(client, store, None, [date(2026, 11, 10)]).shots == []
     fake.layers[QUOTAS].add({"SENSOR": "OPT 1", "ANNUAL_LIMIT": 10})
     data = read_quota_data(client, replace(store, shots=None), None, [date(2026, 11, 10)])
-    assert data.shots == [] and data.problems == ["撮像の範囲の表がないため、年間撮像上限は当初の消費枚数だけで数える（管理者に連絡: requestStores[].shots）"]
+    assert data.shots == [] and data.problems == ["撮像の範囲の表がないため、年間撮像上限は当初の消費枚数のみで集計（管理者に連絡: requestStores[].shots）"]
     # A table without its sensor attribute cannot be used.
     with pytest.raises(EsriError, match=r"（管理者に連絡: NO_SUCH）［E704］"):
         read_quota_data(client, replace(store, quota_fields={**store.quota_fields, "sensor": "NO_SUCH"}), None, [date(2026, 11, 10)])

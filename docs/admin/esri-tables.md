@@ -1896,7 +1896,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_NOTICE`（通知）
 
-出来事を、知らせる相手ごとに 1 行ずつ置く汎用の通知（形なしのテーブル。2026-12-28 に追加。tsudo「チケット切られたら通知とかほしい」「SDEに汎用通知テーブル用意する？」）。今はチケットの起票と、自動化の「知らせる」（[汎用通知](../features/tickets.md#汎用通知notices)）。書くのは起票などをした人の MIKAGE で、読むのは宛先の人の MIKAGE。`notices`（URL か `{ "url", "fields", "where", "mail" }`、既定は下の名前）。設定や表がないときは、これまでの通知だけが届く。
+出来事を、知らせる相手ごとに 1 行ずつ置く汎用の通知（形なしのテーブル。2026-12-28 に追加。tsudo「チケット切られたら通知とかほしい」「SDEに汎用通知テーブル用意する？」）。今はチケットの起票と、自動化の「通知」（[汎用通知](../features/tickets.md#汎用通知notices)）。書くのは起票などをした人の MIKAGE で、読むのは宛先の人の MIKAGE。`notices`（URL か `{ "url", "fields", "where", "mail" }`、既定は下の名前）。設定や表がないときは、これまでの通知だけが届く。
 
 チームとグループは人に分けず 1 行で書き、だれが入っているかは読む側が見る（起票した人は「開発者グループ」の名簿を読めないため）。同じ出来事の行は `EVENT_KEY` が同じで、2 つの宛先に当てはまる人にも 1 回だけ出る。30 日より古い行は[チケットの定期処理](../features/tickets.md#定期処理タスクスケジューラ)が消す。
 
@@ -1904,7 +1904,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | --- | --- | --- | --- | --- |
 | `NOTICE_ID` | 通知ID | `String(64)` | `NT-` と 8 文字。**必須** | `id` |
 | `EVENT_KEY` | 出来事のキー | `String(255)` | 出来事 1 つに 1 つ（例 `TICKET:TK-7Q3KD9XM:CREATE`）。**必須** | `event` |
-| `NOTICE_KIND` | 通知の種類 | `String(32)` | `TICKET_CREATE` 新しいチケット・`TICKET_RULE` 自動化の「知らせる」と、[メール](../features/tickets.md#通知のメールnoticesmail)のために定期処理が書く種類（`TICKET_ASSIGN`・`REQUEST_APPROVAL` など。画面には出さない）。**必須** | `kind` |
+| `NOTICE_KIND` | 通知の種類 | `String(32)` | `TICKET_CREATE` 新しいチケット・`TICKET_RULE` 自動化の「通知」と、[メール](../features/tickets.md#通知のメールnoticesmail)のために定期処理が書く種類（`TICKET_ASSIGN`・`REQUEST_APPROVAL` など。画面には出さない）。**必須** | `kind` |
 | `TARGET_KIND` | 宛先の種類 | `String(16)` | `USER` 人・`TEAM` チーム・`GROUP` ポータルのグループ。**必須** | `targetKind` |
 | `TARGET_ID` | 宛先 | `String(255)` | ユーザー名（大文字・小文字は区別しない）・チームの `TEAM_ID`・グループの ID。**必須** | `target` |
 | `TITLE` | 題名 | `String(500)` | 題名（チケットは番号と題名） | `title` |

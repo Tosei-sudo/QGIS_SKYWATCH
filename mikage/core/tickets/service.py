@@ -224,7 +224,7 @@ class TicketDesk:
         """A ticket the person may see."""
         ticket = self._find(given)
         if not self._seen(board, ticket):
-            raise TicketError("このチケットは、プロジェクトの「見られる人」だけに表示")
+            raise TicketError("このチケットは、プロジェクトの「閲覧できる人」のみに表示")
         return ticket
 
     def _access(self, board: Board, ticket: Mapping[str, Any]) -> Access:
@@ -497,7 +497,7 @@ class TicketDesk:
             return ""
         o = board.options.get(i)
         if o is None or o["project"] != project or o["type"] != kind or not (o["active"] or i == now):
-            raise TicketError({STATE: "状態", KIND: "種類", PART: "部品"}[kind] + "がこのプロジェクトになし（最新を取得して選び直す）")
+            raise TicketError({STATE: "状態", KIND: "種類", PART: "部品"}[kind] + "がこのプロジェクトになし（最新を取得して再選択）")
         return i
 
     def _parent(self, value: Any, own: str) -> str:
@@ -584,12 +584,12 @@ class TicketDesk:
             return self._made_before(board, old, body)
         project = board.projects.get(id_of(body.get("project")))
         if project is None:
-            raise TicketError("プロジェクトなし（最新を取得して選び直す）")
+            raise TicketError("プロジェクトなし（最新を取得して再選択）")
         access = board.access[project["id"]]
         if project["archived"]:
             raise TicketError("終了したプロジェクトにはチケットを作成不可")
         if not access.create:
-            raise TicketError(f"「{project['name']}」のチケットを作れるのは、プロジェクトの「作れる人」だけ")
+            raise TicketError(f"「{project['name']}」のチケットを作成できるのは、プロジェクトの「作成できる人」のみ")
         template = self._template(board, project["id"], body)
         limited = {k: v for k, v in given.items() if access.work or k in MAKERS}
         base = self._of_template(board, project["id"], template, template["body"].get("set"), but=limited) if template is not None else {}
@@ -608,7 +608,7 @@ class TicketDesk:
         words = {k: v for k, v in _dict(body.get("set")).items() if k in ("title", "body")}
         answer = self._change({"id": old["id"], "revision": 1, "set": words})
         if answer.get("conflict"):
-            self._note("作成済みのチケット。ほかの人が変更した題名・内容はそのまま")
+            self._note("作成済みのチケット。他の人が変更した題名・内容は変更なし")
         project = board.projects.get(old["project"])
         template = self._template(board, old["project"], body)
         if project is not None and template is not None and same_user(old["reporter"], self.user):
@@ -625,7 +625,7 @@ class TicketDesk:
         wanted = {k: v for k, v in _dict(wanted).items() if k in SETTABLE and k not in ("project", *but)}
         out, refused = self._takes(board, project, wanted)
         for label, why in refused:
-            self._note(f"テンプレート「{template['name']}」の{label}は入れずに作成: {why}")
+            self._note(f"テンプレート「{template['name']}」の{label}は未入力のまま作成: {why}")
         return out
 
     def _make_children(self, board: Board, project: Mapping[str, Any], template: Optional[Mapping[str, Any]], ticket: Mapping[str, Any],
@@ -687,7 +687,7 @@ class TicketDesk:
         p, now = project["id"], self.now()
         states = board.states(p)
         if not states:
-            raise TicketError(f"「{project['name']}」に状態なし（プロジェクトの設定で状態を足す）")
+            raise TicketError(f"「{project['name']}」に状態なし（プロジェクトの設定で状態を追加）")
         values = {**{k: None for k in ("start", "due", "estimate")}, "kind": "", "part": "", "assignee": "", "labels": [], "custom": {},
                   "priority": "MIDDLE", "body": "", "title": "", **self._clean(board, p, given)}
         if not values["title"]:
@@ -704,7 +704,7 @@ class TicketDesk:
             if lacking:
                 raise TicketError(f"入力が必要: {'・'.join(lacking)}")
             if rules.needs_approval(approval, values["kind"]) and values["state"] in approval["states"]:
-                raise TicketError(f"「{board.options[values['state']]['name']}」に進むには承認が必要。ほかの状態で作ってから申請")
+                raise TicketError(f"「{board.options[values['state']]['name']}」に進むには承認が必要。他の状態で作成してから申請")
         values["level"] = self._kept_level(values.get("level") or "", values.get("parent") or "")
         self._within(project, values["level"])
         state = board.options[values["state"]]
@@ -757,7 +757,7 @@ class TicketDesk:
         try:
             self._write("changes", adds=[{"id": new_id(HEADS["changes"]), **r, "changes": fitted(r.get("changes") or [])} for r in rows])
         except EsriError as error:
-            self.notes.append(f"保存済み。変更の記録だけ書き込みに失敗: {error}")
+            self.notes.append(f"保存済み。変更の記録のみ書き込みに失敗: {error}")
 
     def _after(self, ran: rules.Effects, ticket: Mapping[str, Any], new: Optional[Mapping[str, Any]] = None) -> None:
         """What the 自動化 do besides the ticket's own items: comments, watchers and 通知 (`new`: the project the ticket was just made in)."""
@@ -797,7 +797,7 @@ class TicketDesk:
         try:
             self.told.post(rows)
         except EsriError as error:
-            self._note(f"保存済み。通知だけ書き込みに失敗: {error}")
+            self._note(f"保存済み。通知のみ書き込みに失敗: {error}")
 
     # ---- a ticket changed --------------------------------------------------------------------------------
 
@@ -853,7 +853,7 @@ class TicketDesk:
         if same_user(ticket["reporter"], self.user) and not finished(ticket) and roles <= REPORTERS:
             return
         names = "・".join(rules.FIELD_NAMES.get(r, r) for r in sorted(roles - REPORTERS) or sorted(roles))
-        raise TicketError(f"{names}を変更できるのは、プロジェクトの「進める人」と担当の本人だけ")
+        raise TicketError(f"{names}を変更できるのは、プロジェクトの「進める人」と担当の本人のみ")
 
     def _planned(self, board: Board, ticket: Mapping[str, Any], given: Mapping[str, Any], note: str = "") -> Optional[dict[str, Any]]:
         """The write a change of `ticket` needs (None: nothing changes): {ticket, values, record, ran}."""
@@ -865,7 +865,7 @@ class TicketDesk:
         values: dict[str, Any] = {}
         if moved:
             if board.access.get(project) is None or not board.access[project].create:
-                raise TicketError("移す先のプロジェクトのチケットを作れない")
+                raise TicketError("移動先のプロジェクトのチケットは作成不可")
             self._refuse(access, ticket, ["project"])
             values = self._moved(board, ticket, project)
             base |= values
@@ -975,7 +975,7 @@ class TicketDesk:
 
         states = board.states(project)
         if not states:
-            raise TicketError("移す先のプロジェクトに状態なし")
+            raise TicketError("移動先のプロジェクトに状態なし")
         state = named(STATE, ticket["state"]) or next((s["id"] for s in states if s["stateClass"] == ticket["stateClass"]), states[0]["id"])
         kinds = board.of(project, KIND)
         return {"state": state, "kind": named(KIND, ticket.get("kind") or "") or (kinds[0]["id"] if kinds else ""), "part": named(PART, ticket.get("part") or ""),
@@ -1019,7 +1019,7 @@ class TicketDesk:
         """The same change on many tickets; those that cannot take it are told, the others written."""
         ids = [i for i in dict.fromkeys(id_of(i) for i in body.get("ids") or []) if i]
         if not ids or len(ids) > BULK_MAX:
-            raise TicketError(f"チケットを 1〜{BULK_MAX} 件選ぶ")
+            raise TicketError(f"チケットを 1〜{BULK_MAX} 件選択")
         given, add, remove = _dict(body.get("set")), _names(body.get("addLabels")), set(_names(body.get("removeLabels")))
         note = _text(body.get("note"), 1000, True)
         with _writing:
@@ -1076,7 +1076,7 @@ class TicketDesk:
             if old is None:
                 self._write("comments", adds=[row])
             elif not same_user(old["author"], self.user) or old["ticket"] != ticket["id"]:
-                raise TicketError("コメントを直せるのは書いた本人だけ")
+                raise TicketError("コメントを編集できるのは投稿した本人のみ")
             elif old["body"] != text or files and old["files"] != files:  # (written before, its answer lost: as it is sent now)
                 self._write("comments", updates=[(old["oid"], {k: row[k] for k in ("body", "mentions", *(["files"] if files else []))})])
             if old is None or (ticket.get("activityAt") or 0) < (old["at"] or 0):  # (what follows a comment was not done yet)
@@ -1145,7 +1145,7 @@ class TicketDesk:
                 if values and "state" in values:
                     self._note(f"{ticket['no']} を「{self._option(board, values['state'])}」に変更（自動化）")
         except EsriError as error:
-            self._note(f"保存済み。ほかのチケットの自動化だけ失敗: {error}")
+            self._note(f"保存済み。他のチケットの自動化のみ失敗: {error}")
 
     def _comment(self, i: Any) -> dict[str, Any]:
         rows = self.tables.rows("comments", self.tables.equals("comments", "id", id_of(i))) if id_of(i) else []
@@ -1156,7 +1156,7 @@ class TicketDesk:
     def comment_edit(self, body: Mapping[str, Any]) -> dict[str, Any]:
         c, text = self._comment(body.get("id")), text_of(body.get("body"))
         if not same_user(c["author"], self.user):
-            raise TicketError("コメントを直せるのは書いた本人だけ")
+            raise TicketError("コメントを編集できるのは投稿した本人のみ")
         if not text:
             raise TicketError("コメントを入力")
         if len(text) > self.tables["comments"].room("body", 10000):
@@ -1167,7 +1167,7 @@ class TicketDesk:
     def comment_delete(self, body: Mapping[str, Any]) -> dict[str, Any]:
         c, board = self._comment(body.get("id")), self.board()
         if not same_user(c["author"], self.user) and not board.access.get(c["project"], Access(manage=self.developer)).manage:
-            raise TicketError("コメントを消せるのは、書いた本人とプロジェクトの管理者だけ")
+            raise TicketError("コメントを削除できるのは、投稿した本人とプロジェクトの管理者のみ")
         self._write("comments", deletes=[c["oid"]])
         return self._answer()
 
@@ -1188,14 +1188,14 @@ class TicketDesk:
         files, board = self._attach(), self.board()
         ticket = self._open(body.get("ticket"), board)
         if not self._access(board, ticket).work and not same_user(ticket["reporter"], self.user):
-            raise TicketError("添付できるのは、プロジェクトの「進める人」・担当・報告した本人だけ")
+            raise TicketError("添付できるのは、プロジェクトの「進める人」・担当・報告した本人のみ")
         name = re.sub(r'[\\/:*?"<>|\r\n]', "_", _text(body.get("name"), 200)) or "添付"
         data = body.get("bytes")
         if not isinstance(data, bytes):
             try:
                 data = base64.b64decode(str(body.get("data") or ""), validate=True)
             except (binascii.Error, ValueError):
-                raise TicketError("ファイルの中身が読み込み不可") from None
+                raise TicketError("ファイルの内容は読み込み不可") from None
         if not data or len(data) > FILE_MAX:
             raise TicketError(f"添付は 1 ファイル {FILE_MAX // 1024 // 1024} MB まで" if data else "空のファイルは添付不可")
         # (A ticket is never below its files: the mark before the name, and what QGIS's dock says of its picture of the screen.)
@@ -1245,7 +1245,7 @@ class TicketDesk:
         board = self.board()
         ticket, i = self._open(body.get("ticket"), board), _when(body.get("id"))
         if not self._access(board, ticket).work and not same_user(ticket["reporter"], self.user):
-            raise TicketError("添付を消せるのは、プロジェクトの「進める人」・担当・報告した本人だけ")
+            raise TicketError("添付を削除できるのは、プロジェクトの「進める人」・担当・報告した本人のみ")
         found = next((f for f in self._files(ticket["oid"]) if f["id"] == i), None)
         if found is not None:
             self.client.ask(f"{self.tables.url('url')}/{ticket['oid']}/deleteAttachments", {"attachmentIds": str(i)})
@@ -1260,25 +1260,25 @@ class TicketDesk:
             board = self.board()
             ticket, kind = self._open(body.get("ticket"), board), str(body.get("type") or "")
             if not self._access(board, ticket).work and not same_user(ticket["reporter"], self.user):
-                raise TicketError("つながりを変更できるのは、プロジェクトの「進める人」・担当・報告した本人だけ")
+                raise TicketError("つながりを変更できるのは、プロジェクトの「進める人」・担当・報告した本人のみ")
             now, i = self.now(), asked_id(body.get("newId"), HEADS["links"]) or new_id(HEADS["links"])
             row: dict[str, Any] = {"id": i, "ticket": ticket["id"], "type": kind, "user": self.user, "at": now}
             if kind == "ITEM":
                 item = _dict(body.get("item"))
                 row |= {"itemKind": _text(item.get("kind"), 16), "itemId": _text(item.get("id"), 255), "itemName": _text(item.get("name"), 1000)}
                 if not row["itemKind"] or not row["itemId"]:
-                    raise TicketError("つなぐデータを選ぶ")
+                    raise TicketError("つながりに追加するデータを選択")
                 said = row["itemName"] or row["itemId"]
                 same = [r for r in self.tables.rows("links", self.tables.equals("links", "ticket", ticket["id"])) if r["itemKind"] == row["itemKind"] and r["itemId"] == row["itemId"]]
             elif kind in ("BLOCKS", "DUPLICATE", "RELATED"):
                 other = self._open(body.get("to"), board)
                 if other["id"] == ticket["id"]:
-                    raise TicketError("自分自身とはつなげない")
+                    raise TicketError("自分自身とのつながりは追加不可")
                 row["to"], said = other["id"], f"{other['no']} {other['title']}"
                 near = self.tables.rows("links", self.tables.equals("links", "type", kind), limit=20000)
                 same = [r for r in near if (r["ticket"], r["to"]) == (ticket["id"], other["id"]) or kind != "BLOCKS" and (r["to"], r["ticket"]) == (ticket["id"], other["id"])]
                 if kind == "BLOCKS" and _reaches(near, other["id"], ticket["id"]):
-                    raise TicketError("順番が輪になるため、つなげない")
+                    raise TicketError("順番が循環するため、つながりは追加不可")
             else:
                 raise TicketError("つながりの種類が不明")
             if not same:
@@ -1295,7 +1295,7 @@ class TicketDesk:
             for r in rows[:1]:
                 ticket = self._open(r["ticket"], board)
                 if not self._access(board, ticket).work and not same_user(r.get("user") or "", self.user):
-                    raise TicketError("つながりを外せるのは、プロジェクトの「進める人」・担当・つないだ本人だけ")
+                    raise TicketError("つながりを解除できるのは、プロジェクトの「進める人」・担当・追加した本人のみ")
                 self._write("links", deletes=[x["oid"] for x in rows])
                 self._touch(ticket, self.now())
                 said = r.get("itemName") or r.get("itemId") or next(iter(self._numbers([r.get("to")]).values()), "")
@@ -1371,7 +1371,7 @@ class TicketDesk:
             board = self.board()
             ticket, hours = self._open(body.get("ticket"), board), _amount(body.get("hours"))
             if not self._access(board, ticket).work:
-                raise TicketError("作業時間を書けるのは、プロジェクトの「進める人」と担当だけ")
+                raise TicketError("作業時間を記録できるのは、プロジェクトの「進める人」と担当のみ")
             if hours is None or not 0 < hours <= 1000:
                 raise TicketError("作業時間は 0 より大きい時間で指定（1.5 = 1 時間半）")
             i = asked_id(body.get("newId"), HEADS["works"]) or new_id(HEADS["works"])
@@ -1380,7 +1380,7 @@ class TicketDesk:
             if old is None:
                 self._write("works", adds=[{"id": i, "ticket": ticket["id"], "project": ticket["project"], "user": self.user, **values}])
             elif not same_user(old["user"], self.user) or old["ticket"] != ticket["id"]:
-                raise TicketError("作業時間を直せるのは書いた本人だけ")
+                raise TicketError("作業時間を編集できるのは記録した本人のみ")
             elif any((old.get(k) or "") != (v or "") for k, v in values.items()):  # (written before, its answer lost: as it is sent now)
                 self._write("works", updates=[(old["oid"], values)])
             spent = self._spent(ticket)
@@ -1396,7 +1396,7 @@ class TicketDesk:
                 return self._answer(spent=None)
             ticket = self._open(rows[0]["ticket"], board)
             if not same_user(rows[0]["user"], self.user) and not self._access(board, ticket).manage:
-                raise TicketError("作業時間を消せるのは、書いた本人とプロジェクトの管理者だけ")
+                raise TicketError("作業時間を削除できるのは、記録した本人とプロジェクトの管理者のみ")
             self._write("works", deletes=[r["oid"] for r in rows])
             return self._answer(spent=self._spent(ticket))
 
@@ -1412,7 +1412,7 @@ class TicketDesk:
                 raise TicketError("このチケットに承認は不要")
             if action == "request":
                 if not access.work and not same_user(ticket["reporter"], self.user):
-                    raise TicketError("承認を申請できるのは、プロジェクトの「進める人」・担当・報告した本人だけ")
+                    raise TicketError("承認を申請できるのは、プロジェクトの「進める人」・担当・報告した本人のみ")
                 if state not in ("", "NEEDED", "RETURNED"):
                     raise TicketError(f"すでに{rules.APPROVAL_NAMES[state]}")
                 new = "WAITING"
@@ -1422,7 +1422,7 @@ class TicketDesk:
                 changes = sorted(self.tables.rows("changes", self.tables.equals("changes", "ticket", ticket["id"])), key=lambda c: c["at"] or 0)
                 asked = next((c["actor"] for c in reversed(changes) if c["action"] == "REQUEST"), "")
                 if not rules.approver(setting, self.user, self.people().my_teams, access.manage):
-                    raise TicketError("承認できるのは、プロジェクトの「承認する人」だけ")
+                    raise TicketError("承認できるのは、プロジェクトの「承認者」のみ")
                 if same_user(asked, self.user) and not setting.get("self"):
                     raise TicketError("申請した本人は承認できない")
                 if action == "return" and not note:
@@ -1455,7 +1455,7 @@ class TicketDesk:
             if old is None and not new:
                 raise TicketError("プロジェクトなし（最新を取得）")
             if old is not None and not board.access[i].manage:
-                raise TicketError("プロジェクトの設定を変更できるのは、プロジェクトの管理者だけ")
+                raise TicketError("プロジェクトの設定を変更できるのは、プロジェクトの管理者のみ")
             values = self._project_values(given, old)
             wanted = body.get("options") if isinstance(body.get("options"), list) else None
             if new:
@@ -1488,9 +1488,9 @@ class TicketDesk:
         else:
             late = late and bool(changed or adds or updates or deletes)  # (the same again: saved before, its answer lost)
         if late:
-            raise TicketError("ほかの人がプロジェクトの設定を保存済み（最新を取得して、もう一度変更）")
+            raise TicketError("他の人がプロジェクトの設定を保存済み（最新を取得して、再度変更）")
         if "managers" in changed and not changed["managers"]:
-            raise TicketError("管理者を 1 人以上選ぶ")
+            raise TicketError("管理者を 1 人以上選択")
         if changed.get("maxLevel"):
             self._roomy({**old, **values})
         if wanted is not None:
@@ -1535,9 +1535,9 @@ class TicketDesk:
         if not (out.get("name") or old and "name" not in out):
             raise TicketError("プロジェクトの名前を入力")
         merged = {"createAll": True, "workAll": True, **(old or {}), **out}
-        for flag, teams, said in (("createAll", "createTeams", "作れる人"), ("workAll", "workTeams", "進める人")):
+        for flag, teams, said in (("createAll", "createTeams", "作成できる人"), ("workAll", "workTeams", "進める人")):
             if not merged[flag] and not merged.get(teams):
-                raise TicketError(f"「{said}」のチームを選ぶ（全員にするなら「全員」）")
+                raise TicketError(f"「{said}」のチームを選択（全員の場合は「全員」）")
         return out
 
     def _roomy(self, project: Mapping[str, Any]) -> None:
@@ -1547,7 +1547,7 @@ class TicketDesk:
         over = [r["no"] for r in unique(rows) if self._over(project, r["level"])]
         if over:
             some = "・".join(over[:5]) + (" など" if len(over) > 5 else "")
-            raise TicketError(f"機密区分の上限を超えるチケットが {len(over)} 件（{some}）。先にチケットの区分を下げるか、ほかのプロジェクトへ移す")
+            raise TicketError(f"機密区分の上限を超えるチケットが {len(over)} 件（{some}）。先にチケットの区分を下げるか、他のプロジェクトへ移動")
 
     def _options(self, board: Board, project: str, given: Sequence[Any], moves: Mapping[str, str]) -> tuple[list[dict], list[tuple[int, dict]], list[int]]:
         """(adds, updates, deletes) that make the project's choices `given`; one used by tickets is stopped rather than deleted."""
@@ -1583,11 +1583,11 @@ class TicketDesk:
         for i in gone:
             to = moves.get(i)
             if have[i]["type"] == STATE and to and not (to in rows and rows[to]["type"] == STATE and rows[to]["active"]):
-                raise TicketError("移す先の状態がこのプロジェクトになし")
+                raise TicketError("移動先の状態がこのプロジェクトになし")
         used = self._used(project, gone)
         lost = [have[i]["name"] for i in gone if have[i]["type"] == STATE and used.get(i) and not moves.get(i)]
         if lost:
-            raise TicketError(f"チケットのある状態は、移す先を選んでから消す: {'・'.join(lost)}")
+            raise TicketError(f"チケットのある状態は、移動先を選択してから削除: {'・'.join(lost)}")
         # (Used before, or named in the 変更の記録: stopped, so that its name is still said.)
         updates += [(board.oids["options"][i], {"active": False}) for i in gone if used.get(i)]
         return adds, updates, [board.oids["options"][i] for i in gone if not used.get(i)]
@@ -1610,7 +1610,7 @@ class TicketDesk:
         for t in rows:
             to = moves[t["state"]]
             if to not in board.options:  # (a state added in the same save: written with its id first)
-                raise TicketError("足したばかりの状態へは、いちど保存してから移す")
+                raise TicketError("追加した直後の状態へは、一度保存してから移動")
             after = {**t, "state": to}
             values = {"state": to, **self._clock(board, project, t, after, now)}
             items = self._items(board, project, t, values, self._words(board), t["revision"] + 1)
@@ -1646,7 +1646,7 @@ class TicketDesk:
         if p is None:
             raise TicketError("プロジェクトなし（最新を取得）")
         if not board.access[project].work:
-            raise TicketError(f"{what}を変更できるのは、プロジェクトの「進める人」だけ")
+            raise TicketError(f"{what}を変更できるのは、プロジェクトの「進める人」のみ")
         return p
 
     def plan_save(self, body: Mapping[str, Any]) -> dict[str, Any]:
@@ -1674,7 +1674,7 @@ class TicketDesk:
             if not merged.get("name"):
                 raise TicketError("名前を入力")
             if merged.get("start") and merged.get("end") and merged["start"] > merged["end"]:
-                raise TicketError("始める日が終える日より後")
+                raise TicketError("開始日が終了日より後")
             if old is None:
                 i = asked_id(body.get("newId"), HEADS["plans"]) or new_id(HEADS["plans"])
                 self._write("plans", adds=[{"type": "SPRINT", "status": "PLANNED", "order": max((p["order"] for p in board.plans.values()), default=0) + 1, **values,
@@ -1722,7 +1722,7 @@ class TicketDesk:
                 raise TicketError("スプリント・リリースなし（削除済み）")
             self._worker(board, plan["project"], "スプリント・リリース")
             if to and (to == i or to not in board.plans or board.plans[to]["project"] != plan["project"] or board.plans[to]["type"] != plan["type"]):
-                raise TicketError("移す先がこのプロジェクトになし")
+                raise TicketError("移動先がこのプロジェクトになし")
             moved = self._replan(board, plan, [t for t in self._in_plan(plan) if not finished(t)], to)
             self._write("plans", updates=[(board.oids["plans"][i], {"status": "DONE", **({} if plan["end"] else {"end": self.now()})})])
             self._forget()
@@ -1769,7 +1769,7 @@ class TicketDesk:
                 i = old["id"]
                 if any(v != old.get(k) for k, v in values.items()):  # (the same again: saved before, its answer lost)
                     if revision is not None and revision < old["revision"]:
-                        raise TicketError("ほかの人が保存済み（最新を取得して、もう一度変更）")
+                        raise TicketError("他の人が保存済み（最新を取得して、再度変更）")
                     self._write("settings", updates=[(board.oids["settings"][i], {**values, "revision": old["revision"] + 1})])
             self._forget()
             return self._answer(setting=self.board().settings[i])
@@ -1778,9 +1778,9 @@ class TicketDesk:
         """A TicketError unless the person may write this setting (one's own search: anyone; the rest: the 管理者)."""
         if kind == "SEARCH":
             if old is not None and not same_user(old["owner"], self.user) and not (project and board.access.get(project, Access()).manage or self.developer):
-                raise TicketError("保存した検索を変更できるのは、作った本人とプロジェクトの管理者だけ")
+                raise TicketError("保存した検索を変更できるのは、作成した本人とプロジェクトの管理者のみ")
         elif project not in board.projects or not board.access[project].manage:
-            raise TicketError("プロジェクトの設定を変更できるのは、プロジェクトの管理者だけ")
+            raise TicketError("プロジェクトの設定を変更できるのは、プロジェクトの管理者のみ")
 
     def setting_delete(self, body: Mapping[str, Any]) -> dict[str, Any]:
         with _writing:
@@ -1849,7 +1849,7 @@ class TicketDesk:
         board = self.board()
         project = board.projects.get(id_of(body.get("project")))
         if project is None or not board.access[project["id"]].create:
-            raise TicketError("プロジェクトなし（最新を取得して選び直す）")
+            raise TicketError("プロジェクトなし（最新を取得して再選択）")
         text = body.get("text")
         if not isinstance(text, str):
             raise TicketError("文章が空")

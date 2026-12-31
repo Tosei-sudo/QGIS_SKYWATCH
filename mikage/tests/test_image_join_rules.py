@@ -41,18 +41,18 @@ def test_the_keys_are_roles_or_attributes_whole_or_their_first_characters():
     assert keys == (SameKey("sensor"), SameKey("id", 20), SameKey("PASS_ID")) and problems == []
     assert rule(same="sensor, id:20").same_text() == "sensor, id:20"
     _keys, problems = same_keys_of("id:0, a:b:c")
-    assert problems == ["「id:0」の文字数は 1 以上", "「a:b:c」は「属性名」か「属性名:文字数」で書く"]
+    assert problems == ["「id:0」の文字数は 1 以上", "「a:b:c」は「属性名」か「属性名:文字数」で指定"]
     assert rule(consecutive="FRAME_NO", step=1, within_min=2).text() == "sensor, id:8 が同じ・FRAME_NO が 1 ずつ・2 分以内"
 
 
 def test_a_rule_needs_a_name_of_its_own_keys_and_a_time_within_an_hour():
     assert check_rule(rule()) == []
-    assert check_rule(JoinRule(name=" ", same=())) == ["名前を入れる", "同じでなければならない属性（例: sensor, id:20）を 1 つ以上入れる"]
+    assert check_rule(JoinRule(name=" ", same=())) == ["名前を入力", "一致が必要な属性（例: sensor, id:20）を 1 つ以上入力"]
     saved = rule(object_ids=(3,))
     assert check_rule(rule(name="ストリップ "), [saved]) == ["「ストリップ」という名前のルールがすでにある"]
     assert check_rule(rule(object_ids=(3,)), [saved]) == []
     assert check_rule(rule(within_min=61)) == ["隣のシーンとの撮像日時の差は 0 より大きく 60 分以下"]
-    assert check_rule(rule(consecutive="FRAME_NO", step=0)) == ["連続とみなす差は 0 より大きい数"]
+    assert check_rule(rule(consecutive="FRAME_NO", step=0)) == ["連続とみなす時間差は 0 より大きい数"]
 
 
 def test_the_scenes_of_a_take_join_by_their_shared_keys_and_time():

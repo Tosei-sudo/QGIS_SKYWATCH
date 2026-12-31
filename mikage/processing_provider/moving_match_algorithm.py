@@ -106,16 +106,16 @@ class MovingMatchAlgorithm(QgsProcessingAlgorithm):
         return tr(
             "検出（AI の結果などのポイント・ポリゴン）を、「移動体（AIS・ADS-B）」で開いたフィード・履歴ファイルと照合。\n\n"
             "検出の時刻に各移動体がいた位置（前後の報告から補間）が距離内にあれば、近いものと一致と判定。"
-            "時刻は各検出の image_time、選んだ画像の撮像時刻、入力した日時のいずれか。\n"
-            "結果は検出の写しに ais_status（一致・なし・時刻なし）・ais_id・ais_name・ais_dist_m・ais_dt_s を加えたレイヤー。不一致の検出は赤で表示。"
+            "時刻は各検出の image_time、選択した画像の撮像時刻、入力した日時のいずれか。\n"
+            "結果は検出のコピーに ais_status（一致・なし・時刻なし）・ais_id・ais_name・ais_dist_m・ais_dt_s を加えたレイヤー。不一致の検出は赤で表示。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterFeatureSource(self.INPUT, tr("検出レイヤー"), [QgsProcessing.SourceType.TypeVectorAnyGeometry]))
         self.addParameter(QgsProcessingParameterVectorLayer(self.FEED, tr("移動体のフィード（移動体ドックで開いたもの）"), [QgsProcessing.SourceType.TypeVectorPoint]))
         self.addParameter(QgsProcessingParameterEnum(self.TIME_FROM, tr("時刻"), [tr(x) for x in TIME_LABELS], defaultValue=0))
-        self.addParameter(QgsProcessingParameterRasterLayer(self.IMAGE, tr("画像（画像の撮像時刻のとき）"), optional=True))
-        self.addParameter(QgsProcessingParameterDateTime(self.TIME, tr("日時（入力のとき）"), optional=True))
+        self.addParameter(QgsProcessingParameterRasterLayer(self.IMAGE, tr("画像（画像の撮像時刻を使用する場合）"), optional=True))
+        self.addParameter(QgsProcessingParameterDateTime(self.TIME, tr("日時（入力する場合）"), optional=True))
         self.addParameter(QgsProcessingParameterNumber(self.WINDOW, tr("時間の幅（± 分）"), QgsProcessingParameterNumber.Type.Double, 10, False, 0))
         self.addParameter(QgsProcessingParameterNumber(self.DISTANCE, tr("距離（m）"), QgsProcessingParameterNumber.Type.Double, 500, False, 1))
         self.addParameter(QgsProcessingParameterFeatureSink(self.OUTPUT, tr("照合結果")))

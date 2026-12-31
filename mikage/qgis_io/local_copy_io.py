@@ -338,14 +338,14 @@ def copy_of(path: str, options: Optional[LocalCopyOptions] = None) -> Optional[s
     # The one used last of those whole and of the image as it is (an older one may be left open: drop).
     for info in sorted(found, key=lambda i: i.used, reverse=True):
         if not still_same(info, st.st_size, st.st_mtime):
-            _log(f"{info.folder} は使わない: 共有フォルダの画像が変わった（大きさ {info.size:,} → {st.st_size:,}、"
+            _log(f"{info.folder} は不使用: 共有フォルダの画像が変更済み（大きさ {info.size:,} → {st.st_size:,}、"
                  f"更新日時 {_stamp(info.mtime)} → {_stamp(st.st_mtime)}）")
             continue
         # (Not an .aux.xml: GDAL keeps it, and deletes it once nothing is left in it, its statistics cleared.)
         missing = [f for f in info.files if not os.path.isfile(os.path.join(info.folder, *f.split("/")))
                    and not f.lower().endswith(".aux.xml")]
         if missing:
-            _log(f"{info.folder} は使わない: ファイルが欠けている（{'、'.join(missing)}）")
+            _log(f"{info.folder} は不使用: ファイルが不足（{'、'.join(missing)}）")
             continue
         try:
             _write_meta(CopyInfo(info.folder, info.source, info.size, info.mtime, info.files, info.bytes, time.time()))
@@ -384,7 +384,7 @@ def _fresh_folder(path: str, base: str, busy: set, name: Optional[str] = None) -
             continue
         if drop(folder):
             if skipped:
-                _log(f"{os.path.basename(path)} の前のコピーのフォルダ {'、'.join(skipped)} の消去に失敗したため {folder} にコピー")
+                _log(f"{os.path.basename(path)} の以前のコピーのフォルダ {'、'.join(skipped)} の消去に失敗したため {folder} にコピー")
             return folder
         skipped.append(f"{os.path.basename(folder)}（使用中のファイル）")
     raise CopyError("手元のフォルダの消去に失敗", detail=os.path.join(base, name))
@@ -490,7 +490,7 @@ def clear_unused(project: Optional[QgsProject] = None) -> tuple[int, int]:
         if drop(info.folder):
             n += 1
             size += info.bytes
-    _log(f"使っていないコピー・COG を消去: {n} 件、{_mb(size)}（表示中 {len(busy)} 件は残す）")
+    _log(f"未使用のコピー・COG を消去: {n} 件、{_mb(size)}（表示中 {len(busy)} 件は残す）")
     # Room made: the images not copied (or made into COGs) for want of it may be tried again.
     from .cog_io import queue as cogs
 
@@ -545,15 +545,15 @@ def make_copy(path: str, options: LocalCopyOptions, busy: set = frozenset(),
     busy = set(busy) | working()
     evict = to_evict(have, total, int(options.max_gb * GB), busy)
     freed = sum(c.bytes for c in evict or [])
-    room = (f"コピー {_mb(total)}、今のコピー {len(have)} 件 {_mb(sum(c.bytes for c in have))}（表示中 {len(busy)} 件）、"
+    room = (f"コピー {_mb(total)}、現在のコピー {len(have)} 件 {_mb(sum(c.bytes for c in have))}（表示中 {len(busy)} 件）、"
             f"上限 {options.max_gb:g} GB、ディスクの空き {_mb(usage.free)}（残す {_mb(reserve_for(usage.total))}）")
     if evict is None or usage.free + freed - total < reserve_for(usage.total):
-        _log(f"{os.path.basename(path)} は入らないのでコピーしない: {room}" +
-             ("。表示していないコピーを全部消しても上限を超える" if evict is None else ""), Qgis.MessageLevel.Warning)
+        _log(f"{os.path.basename(path)} は容量不足のためコピーしない: {room}" +
+             ("。表示していないコピーをすべて消去しても上限を超過" if evict is None else ""), Qgis.MessageLevel.Warning)
         return Outcome(NO_ROOM, path, bytes=total)
     if evict:
         gone = [old for old in evict if drop(old.folder)]
-        _log(f"場所を空けるため使っていないコピーを {len(gone)} / {len(evict)} 件消去（{_mb(sum(c.bytes for c in gone))}）: "
+        _log(f"空き容量を確保するため未使用のコピーを {len(gone)} / {len(evict)} 件消去（{_mb(sum(c.bytes for c in gone))}）: "
              + "、".join(os.path.basename(c.source) for c in evict))
         try:
             # As deleted (a copy still open on Windows stays).
@@ -561,7 +561,7 @@ def make_copy(path: str, options: LocalCopyOptions, busy: set = frozenset(),
         except OSError:
             pass
         if usage.free - total < reserve_for(usage.total):
-            _log(f"{os.path.basename(path)} は入らないのでコピーしない（消せないコピーがある）: ディスクの空き {_mb(usage.free)}",
+            _log(f"{os.path.basename(path)} は容量不足のためコピーしない（消去できないコピーあり）: ディスクの空き {_mb(usage.free)}",
                  Qgis.MessageLevel.Warning)
             return Outcome(NO_ROOM, path, bytes=total)
     folder = _fresh_folder(path, base, set(busy))
@@ -589,8 +589,8 @@ def make_copy(path: str, options: LocalCopyOptions, busy: set = frozenset(),
             replace(part, target, REPLACE_WAITS, cancelled)
         after = os.stat(path)
         if not still_same(CopyInfo(folder, path, before.st_size, before.st_mtime, (), 0, 0), after.st_size, after.st_mtime):
-            _log(f"{os.path.basename(path)} はコピー中に共有フォルダで変わった（大きさ {before.st_size:,} → {after.st_size:,}、"
-                 f"更新日時 {_stamp(before.st_mtime)} → {_stamp(after.st_mtime)}）。コピーは消して共有フォルダから表示",
+            _log(f"{os.path.basename(path)} はコピー中に共有フォルダで変更された（大きさ {before.st_size:,} → {after.st_size:,}、"
+                 f"更新日時 {_stamp(before.st_mtime)} → {_stamp(after.st_mtime)}）。コピーを消去し、共有フォルダから表示",
                  Qgis.MessageLevel.Warning)
             drop(folder)
             return Outcome(CHANGED, path)
@@ -599,7 +599,7 @@ def make_copy(path: str, options: LocalCopyOptions, busy: set = frozenset(),
         ok = copied is not None and (copied.RasterXSize, copied.RasterYSize, copied.RasterCount) == shape
         copied = None
         if not ok:
-            raise CopyError("コピーは画像として読み込み不可", detail=f"{image}（{gdal.GetLastErrorMsg() or '大きさかバンド数が違う'}）")
+            raise CopyError("コピーは画像として読み込み不可", detail=f"{image}（{gdal.GetLastErrorMsg() or '大きさかバンド数が異なる'}）")
         names = _without_broken_pyramid(image, folder, names)
         _write_meta(CopyInfo(folder, path, before.st_size, before.st_mtime, tuple(names), done, time.time()), REPLACE_WAITS)
     except OSError as error:
@@ -646,11 +646,11 @@ def _without_broken_pyramid(image: str, folder: str, names: list[str]) -> list[s
     try:
         os.remove(ovr)
     except OSError as error:
-        _log(f"{os.path.basename(ovr)} は壊れているが手元のコピーから削除不可（{error}）", Qgis.MessageLevel.Warning)
+        _log(f"{os.path.basename(ovr)} は破損しているが手元のコピーから削除不可（{error}）", Qgis.MessageLevel.Warning)
         return names
     clear_statistics(image)
-    _log(f"共有フォルダの {os.path.basename(ovr)} は壊れているので手元のコピーには入れない（{verdict.reason}）。"
-         "ピラミッドは手元で作り直す")
+    _log(f"共有フォルダの {os.path.basename(ovr)} は破損しているため手元のコピーに含めない（{verdict.reason}）。"
+         "ピラミッドは手元で作り直し")
     # (GDAL deletes an .aux.xml left empty.)
     return [n for n in names if os.path.isfile(os.path.join(folder, *n.split("/")))]
 
@@ -688,7 +688,7 @@ def _switch_layer(layer: QgsRasterLayer, copy: str, original: str, back: Optiona
                             options)
         if not back or not original_of(back):
             layer.removeCustomProperty(ORIGINAL)
-        _log(f"レイヤー「{layer.name()}」を {copy} に切り替えられず、元のまま（読み込みに失敗: "
+        _log(f"レイヤー「{layer.name()}」を {copy} への切り替えに失敗。変更なし（読み込みに失敗: "
              f"{why or gdal.GetLastErrorMsg() or '理由不明'}）", Qgis.MessageLevel.Warning)
         ok = False
     else:
@@ -866,7 +866,7 @@ class CopyQueue:
                 if pyramids is not None:
                     self._pyramids[key] = pyramids
                 _log(f"{name}（レイヤー「{layer.name()}」）はコピー{'中' if self._current and place_key(self._current) == key else '待ち'}"
-                     "。終わったらこのレイヤーも手元から表示")
+                     "。完了後にこのレイヤーも手元から表示")
                 continue
             why = why_not(path, options)
             if why:
@@ -879,7 +879,7 @@ class CopyQueue:
             made = None if placed else cog_of(path, options)
             if made:
                 # Made into a COG before (this QGIS, or kept): read at once, not copied (cog_io).
-                _log(f"{name}（レイヤー「{layer.name()}」）は前に作った COG を使う: {made}")
+                _log(f"{name}（レイヤー「{layer.name()}」）は作成済みの COG を使用: {made}")
                 if to_cog(path, made):
                     self._reused += 1
                     self._tell()
@@ -887,14 +887,14 @@ class CopyQueue:
             made = copy_of(path, options)
             if made:
                 # Copied before (this QGIS, or kept): read there at once.
-                _log(f"{name}（レイヤー「{layer.name()}」）は前のコピーを使う: {made}")
+                _log(f"{name}（レイヤー「{layer.name()}」）は以前のコピーを使用: {made}")
                 if switch_layers(path, made):
                     self._reused += 1
                     self._tell()
                 continue
             given = self.given_up(path)
             if given:
-                _log(f"{name}（レイヤー「{layer.name()}」）は前に手元にコピーできなかったのでコピーしない（{given}）。"
+                _log(f"{name}（レイヤー「{layer.name()}」）は以前に手元へのコピーに失敗したためコピーしない（{given}）。"
                      "共有フォルダから表示")
                 continue
             _log(f"{name}（レイヤー「{layer.name()}」）をコピー待ちに追加（待ち {len(self._waiting) + 1} 件"
@@ -937,8 +937,8 @@ class CopyQueue:
             self._given_up[place_key(path)] = (why, st.st_size, st.st_mtime)
         except OSError:
             self._given_up[place_key(path)] = (why, -1, 0.0)
-        _log(f"{os.path.basename(path)} はこの QGIS ではもうコピーしない（{why}）。共有フォルダの画像が変わったら"
-             "またコピーする（空き不足は「未使用のコピーを消去」でも）")
+        _log(f"{os.path.basename(path)} は QGIS の再起動までコピーしない（{why}）。共有フォルダの画像が変更された場合は再度コピー（空き不足は「未使用のコピーを消去」でも解消可能）"
+             "")
 
     def cancel_all(self) -> None:
         """Stops all (the plugin is unloaded)."""
@@ -956,7 +956,7 @@ class CopyQueue:
         path, options = self._waiting.pop(0)
         self._current = path
         busy = in_use()
-        _log(f"{os.path.basename(path)} のコピーを始める（あと {len(self._waiting)} 件待ち）")
+        _log(f"{os.path.basename(path)} のコピーを開始（あと {len(self._waiting)} 件待ち）")
 
         def work(task: FunctionTask) -> Outcome:
             return make_copy(path, options, busy, task.progress, task.isCanceled)
@@ -980,9 +980,9 @@ class CopyQueue:
             if switched:
                 self._switched += 1
             elif copied:
-                _log(f"{name} のコピーはできたが、その画像のレイヤーはすでに閉じた状態（次に開くときに使用）")
+                _log(f"{name} のコピーは作成済みだが、その画像のレイヤーはすでに閉じた状態（次に開くときに使用）")
             if error is not None:
-                _log(f"{name} のコピーが終わらず: {error}", Qgis.MessageLevel.Info if error == "取消" else Qgis.MessageLevel.Warning)
+                _log(f"{name} のコピーが未完了: {error}", Qgis.MessageLevel.Info if error == "取消" else Qgis.MessageLevel.Warning)
             if switched and pyramids is not None:
                 # Its pyramids, from the copy (put beside the image on the share too where they would have gone).
                 overviews_io.queue.request(switched, pyramids, bar)
@@ -997,14 +997,14 @@ class CopyQueue:
                 if layers:
                     overviews_io.queue.request(layers, pyramids, bar)
             if outcome is not None and outcome.kind == NO_ROOM and bar is not None:
-                bar.pushMessage(TITLE, f"{name} は手元にコピーせず共有フォルダから表示（手元の空きか localCopy.maxGB が足りない。"
+                bar.pushMessage(TITLE, f"{name} は手元にコピーせず共有フォルダから表示（手元の空きか localCopy.maxGB が不足。"
                                        f"{outcome.bytes / GB:.1f} GB）", Qgis.MessageLevel.Info, 8)
             elif outcome is not None and outcome.kind == CHANGED and bar is not None:
-                bar.pushMessage(TITLE, f"{name} はコピー中に共有フォルダで変わったので、共有フォルダから表示", Qgis.MessageLevel.Info, 8)
+                bar.pushMessage(TITLE, f"{name} はコピー中に共有フォルダで変更されたため、共有フォルダから表示", Qgis.MessageLevel.Info, 8)
             elif error is not None and error != "取消":
                 # The task logged it with its detail.
                 if bar is not None:
-                    bar.pushMessage(TITLE, f"{name} は手元にコピー不可（共有フォルダから表示。この QGIS ではもうコピーしない）: {error}",
+                    bar.pushMessage(TITLE, f"{name} は手元にコピー不可（共有フォルダから表示。QGIS の再起動までコピーしない）: {error}",
                                     Qgis.MessageLevel.Warning, 10)
             if self.finished is not None:
                 self.finished(outcome, error)
@@ -1021,10 +1021,10 @@ class CopyQueue:
         if self.message_bar is None:
             return
         if n:
-            text = f"{n + again} 枚の画像を手元にコピーし、手元から表示（共有フォルダの画像はそのまま。" \
-                   f"{'QGIS を閉じると消去' if current.location == 'temp' else '次回も使う'}）"
+            text = f"{n + again} 枚の画像を手元にコピーし、手元から表示（共有フォルダの画像は変更なし。" \
+                   f"{'QGIS を閉じると消去' if current.location == 'temp' else '次回も使用'}）"
         else:
-            text = f"{again} 枚の画像を前に手元にコピーしたもので表示（共有フォルダの画像はそのまま）"
+            text = f"{again} 枚の画像を手元のコピー済みの画像で表示（共有フォルダの画像は変更なし）"
         self.message_bar.pushMessage(TITLE, text, Qgis.MessageLevel.Info, 5)
 
 

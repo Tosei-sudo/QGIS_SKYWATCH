@@ -168,7 +168,7 @@ def _json_arg(text: Optional[str], what: str, default: Any) -> Any:
     try:
         return json.loads(text)
     except ValueError as error:
-        raise DailyError(f"{what}が JSON でない（{error}）") from None
+        raise DailyError(f"{what}が JSON 以外（{error}）") from None
 
 
 def serve(material_path: str, changes_text: str = "", write_text: str = "", use: bool = True) -> str:
@@ -180,7 +180,7 @@ def serve(material_path: str, changes_text: str = "", write_text: str = "", use:
         with open(material_path, "rb") as f:
             material, material_stamp = unpack(f.read())
     except OSError as error:
-        raise DailyError(f"材料を読めない（{error}）") from None
+        raise DailyError(f"材料の読み込みに失敗: {error}") from None
     except MaterialError as error:
         raise DailyError(str(error)) from None
     changes = _json_arg(changes_text, "手の変更", [])
@@ -388,7 +388,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     t = sub.add_parser("toolbox", help="Web ツールのフォルダー（MikageDaily.pyt・mikage_daily.py・sample_material.zip）を書き出す")
     t.add_argument("folder")
-    t.add_argument("--no-sample", action="store_true", help="試しの材料を書かない")
+    t.add_argument("--no-sample", action="store_true", help="テスト用の材料は書き込まない")
     c = sub.add_parser("compute", help="材料を手元で計算する（Web ツールと同じ）")
     c.add_argument("material")
     c.add_argument("--changes", default="", help="手の変更（JSON の配列）")

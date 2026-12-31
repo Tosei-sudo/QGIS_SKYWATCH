@@ -320,7 +320,7 @@ def test_the_screen_says_every_kind_of_information_and_what_it_is_made_of(marked
     assert band.accessibleName() == "機密性3・営業情報・技術情報（持出禁止）" and band.grab().toImage() != plain
     assert made_of(band.level).splitlines() == [
         "機密区分: 機密性3・営業情報・技術情報（持出禁止）", "内訳:", "　開いている観測記録: 機密性3・技術情報", "　開いている画像: 機密性3・技術情報",
-        "　撮像依頼台帳: 機密性2・営業情報", "　ほかの表: 機密性2"]
+        "　撮像依頼台帳: 機密性2・営業情報", "　他の表: 機密性2"]
 
 
 def test_a_records_kinds_are_its_images_and_those_ticked(marked):

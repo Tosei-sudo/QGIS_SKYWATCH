@@ -347,7 +347,7 @@ _told: set = set()
 def _tell(error: Exception) -> None:
     if repr(error) not in _told:
         _told.add(repr(error))
-        QgsMessageLog.logMessage(f"見えている範囲だけの描画: {error!r}", LOG_TAG, Qgis.MessageLevel.Warning, notifyUser=False)
+        QgsMessageLog.logMessage(f"表示範囲のみの描画: {error!r}", LOG_TAG, Qgis.MessageLevel.Warning, notifyUser=False)
 
 
 def _say(layer: QgsRasterLayer, crs: QgsCoordinateReferenceSystem, projector: QgsRasterProjector, extent: QgsRectangle,

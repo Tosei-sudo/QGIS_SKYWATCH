@@ -53,7 +53,7 @@ ITEMS = {FIND: (FIND_ITEM, KIND_ITEM, ACTIVITY_ITEM), IDENTIFY: (KIND_ITEM, ACTI
 ITEM_NAMES = {FIND_ITEM: "見つける", KIND_ITEM: "種別", ACTIVITY_ITEM: "活動", MEASURE_ITEM: "測る", CHANGE_ITEM: "変化"}
 #: How an answer came out (shown in the review).
 RIGHT, WRONG_KIND, WRONG_ACTIVITY, OFF_MEASURE, WRONG_CHANGE, MISSED, MISSED_BONUS = (
-    "正しい", "種別ちがい", "活動ちがい", "測るのずれ", "変化ちがい", "見落とし", "見落とし（加点）")
+    "正しい", "種別の相違", "活動の相違", "測るのずれ", "変化の相違", "見落とし", "見落とし（加点）")
 EXTRA = "誤り"
 EARTH = 6_371_008.8
 _SPLIT = re.compile(r"\s*[>›＞]\s*")
@@ -545,9 +545,9 @@ def hint(exercise: Exercise, marks: Sequence[Mark]) -> str:
     left = sum(1 for i, a in enumerate(exercise.answers) if a.required and i not in pairs)
     unit = exercise.unit()
     if exercise.type == IDENTIFY:
-        return f"印のある対象物は {len(exercise.answers)} {unit}。まだ記録していないのは {left} {unit}" if left else "印のある対象物はすべて記録済み"
+        return f"印のある対象物は {len(exercise.answers)} {unit}。未記録は {left} {unit}" if left else "印のある対象物はすべて記録済み"
     if exercise.type == MEASURE:
-        return f"印のある対象物は {len(exercise.answers)} {unit}。まだ測っていないのは {left} {unit}" if left else "印のある対象物はすべて記録済み"
+        return f"印のある対象物は {len(exercise.answers)} {unit}。未計測は {left} {unit}" if left else "印のある対象物はすべて記録済み"
     if not left:
-        return "記録するものは、すべて見つかっている。種別・活動を見直して提出"
-    return f"あと {left} {unit}"
+        return "記録する対象物はすべて発見済み。種別・活動を見直して提出"
+    return f"残り {left} {unit}"

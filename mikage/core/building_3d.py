@@ -522,9 +522,9 @@ def write_3d(client: EsriClient, s: bl.BuildingSettings, m: Model, token: Option
     problem = write_problem(client, s, token)
     if problem is None:
         return "", False
-    fallback = "台帳の数値は保存した（見通しは数値から作る。3D の表は ArcGIS Pro の import_buildings.py --from-ledger で作り直し可能）"
+    fallback = "台帳の数値は保存済み（見通しは数値から計算。3D の表は ArcGIS Pro の import_buildings.py --from-ledger で作り直し可能）"
     if problem:
-        return f"3D の表には書かなかった: {problem}。{fallback}", False
+        return f"3D の表には未反映: {problem}。{fallback}", False
     t = s.three_d
     made = m.made()
     base = m.building.base if m.building.base is not None else 0.0
@@ -551,11 +551,11 @@ def write_3d(client: EsriClient, s: bl.BuildingSettings, m: Model, token: Option
             result = client.apply_edits(t.url, adds=[feature], token=token)
             first = (result.add_results or [{}])[0]
     except EsriError as error:
-        return f"3D の表に書けなかった（サーバーの答え: {error}）。{fallback}", False
+        return f"3D の表への書き込みに失敗（サーバーの応答: {error}）。{fallback}", False
     if not first.get("success"):
         why = (first.get("error") or {}).get("description") or "理由なし"
-        return f"3D の表に書けなかった（サーバーの答え: {why}）。{fallback}", False
-    return f"3D の表に書いた（LOD {made.lod}）", True
+        return f"3D の表への書き込みに失敗（サーバーの応答: {why}）。{fallback}", False
+    return f"3D の表に書き込み済み（LOD {made.lod}）", True
 
 
 # ---- what the dock shows ------------------------------------------------------------------------
@@ -566,7 +566,7 @@ def shape_source(building: bl.LedgerBuilding, rows: Sequence[ThreeDRow]) -> str:
     if building.demolished:
         return "なし（解体済み）"
     if bs.shape_key(building.roof_shape):
-        return "数値から（屋根の形と高さ）"
+        return "数値から作成（屋根の形と高さ）"
     row = next((r for r in rows if r.polygons), None)
     if row is not None:
         return f"3D の表（{row.source or '出典なし'}）"

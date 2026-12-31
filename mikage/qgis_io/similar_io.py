@@ -110,7 +110,7 @@ def prepare(layer, view: QgsRectangle, view_crs: QgsCoordinateReferenceSystem, s
     (longitude, latitude), learnt from and not found again.
     """
     if not sample.measured or sample.lon is None or sample.lat is None:
-        raise SimilarError("見本に長さと向きが必要（2〜4 点で測って記録した記録を見本に）")
+        raise SimilarError("見本に長さと向きが必要（2〜4 点で計測した記録を見本に指定）")
     context = context or QgsProject.instance().transformContext()
     crs = local_crs(sample.lon, sample.lat)
     try:
@@ -130,7 +130,7 @@ def prepare(layer, view: QgsRectangle, view_crs: QgsCoordinateReferenceSystem, s
     if length / mpp < FEWEST_PIXELS:
         if pixels > MOST_PIXELS:
             raise SimilarError(f"表示範囲が過大（見本が {length / mpp:.0f} 画素）。地図を拡大してから検索")
-        raise SimilarError(f"見本が過小（画像の画素で {length / mpp:.0f} 画素）。もっと細かい画像で検索")
+        raise SimilarError(f"見本が過小（画像の画素で {length / mpp:.0f} 画素）。より高解像度の画像で検索")
     w = max(1, int(math.ceil(area.width() / mpp)))
     h = max(1, int(math.ceil(area.height() / mpp)))
     grid = Grid(area.xMinimum(), area.yMaximum(), mpp, mpp, w, h)
@@ -196,7 +196,7 @@ def found_layer(places: Sequence[tuple[float, float, float, float]], sample: Sam
     """
     outlined = bool(sample.width and sample.width > 0)
     kind = (path_of(sample.kind) or ["対象物"])[-1]
-    layer = QgsVectorLayer(f"{'Polygon' if outlined else 'Point'}?crs=EPSG:4326", f"似たもの（{kind}・{image_name or image_id}）", "memory")
+    layer = QgsVectorLayer(f"{'Polygon' if outlined else 'Point'}?crs=EPSG:4326", f"類似の対象物（{kind}・{image_name or image_id}）", "memory")
     fields = QgsFields()
     for name, kind_ in (("class", QVariant.String), ("class_id", QVariant.Int), ("score", QVariant.Double), ("image", QVariant.String),
                         ("image_id", QVariant.String), ("image_time", QVariant.DateTime), ("model", QVariant.String),

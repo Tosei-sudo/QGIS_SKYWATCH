@@ -141,7 +141,7 @@ def _first_look(f, enhance: str, rule) -> dict[str, Any]:
             try:
                 bands = [b - 1 for b in resolve_bands(rule.bands, count, [b.label.split(" ", 1)[1] if " " in b.label else "" for b in f.bands])]
             except ValueError as error:
-                note = f"画像ルール「{rule.label}」のバンドは使えない（{error}）"
+                note = f"画像ルール「{rule.label}」のバンドは使用不可（{error}）"
         values = (rule.no_data or {}).get("values") if isinstance(rule.no_data, dict) else None
         return {"bands": bands, "ops": list(rule.pipeline.ops) if rule.pipeline is not None else None,
                 "noData": [float(v) for v in values or [] if isinstance(v, (int, float))], "from": "rule", "rule": rule.label, "note": note}
@@ -165,7 +165,7 @@ def open_image(ask: Ask, body: Any) -> dict[str, Any]:
     if layer_id:
         found = next((x for x in _open_layers(ask) if x.get("layer") == layer_id), None)
         if found is None:
-            raise ViewError("そのレイヤーは QGIS で閉じられた（選び直す）")
+            raise ViewError("そのレイヤーは QGIS で閉じられたため表示不可（再選択）")
         files, index = [(str(found.get("path") or ""), str(found.get("name") or ""))], 0
         image_id, time, catalog, enhance = str(found.get("image") or ""), found.get("time"), "", str(found.get("enhance") or "")
         placed = layer_placed(found)
@@ -178,7 +178,7 @@ def open_image(ask: Ask, body: Any) -> dict[str, Any]:
         placed = placed_file(ask, found, index)
         record, record_file = image_id, files[index][1] or file_label(files[index][0])
     else:
-        raise ViewError("画像なし（ほかのパネルで画像を選ぶか、QGIS で開いている画像を選ぶ）")
+        raise ViewError("画像なし（他のパネルで画像を選択するか、QGIS で開いている画像を選択）")
     name = files[index][1] or file_label(files[index][0])
     rule = _rule_for(config, name)
     mode = config.complex_images
@@ -200,7 +200,7 @@ def open_image(ask: Ask, body: Any) -> dict[str, Any]:
 def _handle(ask: Ask, key: Any) -> dict[str, Any]:
     found = _get(_kept(ask).handles, text(key, 100))
     if found is None:
-        raise ViewError("画像を開き直す（MIKAGE が覚えている時間を過ぎた）")
+        raise ViewError("画像の再表示が必要（MIKAGE の保持時間を超過）")
     return found
 
 
@@ -278,7 +278,7 @@ def tile(ask: Ask, _body: Any) -> Picture:
 
     look = _get(_kept(ask).looks, ask.arg("look", 100))
     if look is None:
-        raise ViewError("表示の設定が古い（読み直す）")
+        raise ViewError("表示の設定が古い（再読み込み）")
     z, x, y = (whole(ask.arg(k, 20)) for k in ("z", "x", "y"))
     if z is None or x is None or y is None or not 0 <= z <= MAX_ZOOM or not (0 <= x < 1 << z and 0 <= y < 1 << z):
         raise ViewError("タイルの番号が不正")

@@ -105,7 +105,7 @@ def test_a_carried_genai_that_cannot_be_copied_is_not_used_and_the_person_is_tol
     from mikage.core.win64 import NotCopied
 
     def refused(package, folder, root=None, first=False):
-        raise NotCopied(f"{package} をプラグインのフォルダの外に写せず（書き込めず）")
+        raise NotCopied(f"{package} をプラグインのフォルダの外へのコピーに失敗（書き込めず）")
 
     monkeypatch.setattr(text_assist_io, "load_ort", lambda *a: None)
     monkeypatch.setattr(text_assist_io, "_og", None)
@@ -113,7 +113,7 @@ def test_a_carried_genai_that_cannot_be_copied_is_not_used_and_the_person_is_tol
     monkeypatch.setattr(text_assist_io, "VENDORED_PYTHON", sys.version_info[:2])
     monkeypatch.setattr(text_assist_io, "add_package", refused)
     (tmp_path / "onnxruntime_genai").mkdir()
-    with pytest.raises(text_assist_io.RuntimeMissing, match="onnxruntime_genai をプラグインのフォルダの外に写せず.*直接は読まない"):
+    with pytest.raises(text_assist_io.RuntimeMissing, match="onnxruntime_genai をプラグインのフォルダの外へのコピーに失敗.*直接の読み込みは不可"):
         text_assist_io.load_genai(str(tmp_path), "Windows")
 
 
@@ -442,8 +442,8 @@ def test_the_handover_draft_is_made_from_the_memo_made_first(plugin, tmp_path):
     messages, max_tokens, one_line = loaded[0].asked[0]
     assert (max_tokens, one_line) == (320, False)
     assert messages[-1]["content"].startswith("引き継ぎメモ:\n引き継ぎメモ") and "■ 申し送り" not in messages[-1]["content"]
-    assert messages[-1]["content"].endswith("書きかけの申し送り（生かして書く）:\n北側は未確認\n\n"
-                                          "書くこと: 書きかけの申し送り（言い直すだけ。メモの一覧のことは書かない）")
+    assert messages[-1]["content"].endswith("書きかけの申し送り（生かして書く）:\n北側は未確認\n\n書くこと: 書きかけの申し送り（言い直すだけ。メモの一覧のことは書かない）"
+                                          "")
     assert draft.panel.draft.text == "北側の 315 隻は未確認。次は港内から。"
     assert draft.panel.warning.text() == "確認: 元にない数字: 315"
     assert draft.panel.append_button.isVisible() and draft.panel.replace_button.isVisible()
@@ -592,7 +592,7 @@ def test_the_gpu_folder_is_loaded_first_and_the_cpu_one_when_it_cannot_be(plugin
     _tidied(dock, tidy, "とまってる。")
     assert tidy.panel.draft is not None and loaded[-1].folder.endswith("cpu") and a.writer is loaded[-1]
     assert not getattr(a.writer, "on_gpu", False)
-    assert said == ["文章の手伝いのモデル m は GPU 用を読めなかったので CPU 用で実行（モデルは読み込み不可（gpu）［E604］: DML: no adapter）"]
+    assert said == ["文章の手伝いのモデル m は GPU 用の読み込みに失敗したため CPU 用で実行（モデルは読み込み不可（gpu）［E604］: DML: no adapter）"]
     a.unload()
 
 
@@ -615,7 +615,7 @@ def test_a_reply_the_gpu_cannot_write_is_written_on_the_cpu_which_the_model_keep
     assert tidy.panel.draft is not None and tidy.panel.draft.text == "停泊中。"
     assert [os.path.basename(w.folder) for w in loaded] == ["gpu", "cpu"] and a.writer is loaded[1]
     assert said == ["文章の手伝いのモデル m は GPU 用で実行",
-                    "文章の手伝いのモデル m は GPU で書けなかったので CPU 用で実行（D3D12: device removed）"]
+                    "文章の手伝いのモデル m は GPU での生成に失敗したため CPU 用で実行（D3D12: device removed）"]
     # Kept to the CPU while it stays loaded (not the GPU tried again each time).
     _tidied(dock, tidy, "とまってる。")
     assert len(loaded) == 2 and a.writer is loaded[1]
@@ -733,7 +733,7 @@ def test_reading_ahead_the_gpu_cannot_do_is_done_on_the_cpu(plugin, tmp_path, sa
     assert a.prime("tidyNote", MESSAGES)
     assert wait_for(lambda: not a.busy and a.writer is not None)
     assert a.writer is loaded[1] and loaded[1].folder.endswith("cpu") and loaded[1].primed_with == [MESSAGES]
-    assert said[-1] == "文章の手伝いのモデル m は GPU で書けなかったので CPU 用で実行（DML: E_OUTOFMEMORY）"
+    assert said[-1] == "文章の手伝いのモデル m は GPU での生成に失敗したため CPU 用で実行（DML: E_OUTOFMEMORY）"
     a.unload()
 
 
@@ -759,7 +759,7 @@ def test_a_directml_model_on_a_genai_without_directml_runs_the_cpu_one(genai, pl
     assert wait_for(lambda: tidy.panel.draft is not None or tidy.panel.label.text().startswith("作成に失敗"), 60000)
     assert tidy.panel.draft is not None, tidy.panel.label.text()
     assert tidy.panel.draft.text == "Tidy note." and a.writer.folder == str(tmp_path / "models" / "cpu") and not a.writer.on_gpu
-    assert len(said) == 1 and said[0].startswith("文章の手伝いのモデル m は GPU 用を読めなかったので CPU 用で実行（モデルは読み込み不可（gpu）［E604］: ")
+    assert len(said) == 1 and said[0].startswith("文章の手伝いのモデル m は GPU 用の読み込みに失敗したため CPU 用で実行（モデルは読み込み不可（gpu）［E604］: ")
     assert "DML" in said[0]
     a.unload()
 
@@ -905,7 +905,7 @@ def test_the_summary_of_the_records_chosen_and_of_the_export(plugin, tmp_path):
     assert wait_for(lambda: dialog.copy_button.isEnabled())
     messages, max_tokens, _one = loaded[0].asked[0]
     assert max_tokens == 500 and messages[1]["content"].startswith("観測記録:\n記録: 2 件（あり 2・消失 0）\n船舶: 2 件（停泊 2）")
-    assert dialog.text_edit.toPlainText() == "船舶 2 件が停泊、ほかに 5 隻。" and "選んだ記録: 2 件" in dialog.head.text()
+    assert dialog.text_edit.toPlainText() == "船舶 2 件が停泊、ほかに 5 隻。" and "選択した記録: 2 件" in dialog.head.text()
     assert dialog.panel.warning.text() == "確認: 元にない数字: 5"
     dialog.copy()
     assert QApplication.clipboard().text() == "船舶 2 件が停泊、ほかに 5 隻。"

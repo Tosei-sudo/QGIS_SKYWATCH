@@ -61,8 +61,8 @@ def test_it_is_begun_once_and_what_was_there_before_is_known(grown):
     before = grown.get("news")
     assert before["started"] is None and before["news"] == [] and grown.get("news_count") == {"count": None}
     assert {c["days"]: c["count"] for c in before["choices"]} == {0: 0, 30: 3, 90: 8}
-    assert "まだ始めていない" in grown.refused("news_keep", items=[{"type": "class", "id": CLASS_ID}])
-    assert "いつから" in grown.refused("news_start", days=7)
+    assert "未開始" in grown.refused("news_keep", items=[{"type": "class", "id": CLASS_ID}])
+    assert "期間を選択" in grown.refused("news_start", days=7)
     v = grown.post("news_start", days=30)
     assert said(v["news"]) == NEW and v["kept"] == [] and v["choices"] == []
     assert (v["started"]["by"], v["started"]["days"]) == ("tester", 30) and grown.get("news_count") == {"count": 3}

@@ -72,7 +72,7 @@ def test_size_and_token():
 
 
 @pytest.mark.parametrize("pattern, problem", [
-    ("https://q/{id", "{ と } の対応が合わない"),
+    ("https://q/{id", "{ と } の対応が不一致"),
     ("https://q/{name}", "{name} は使用不可"),
     ("https://q/{acquired:%Y@Mars/Base}", "タイムゾーン「Mars/Base」が不明"),
     ("https://q/{bbox@4612}", "座標系「4612」"),
@@ -122,7 +122,7 @@ def test_catalog_reads_thumbnail_and_footprint_layers():
     ({"url": PLACES}, "fields は表示する属性名"),
     ({"url": PLACES, "fields": ["NAME"], "format": "{NAME_EN}"}, "{NAME_EN} は fields にない属性"),
     ({"url": PLACES, "fields": ["NAME"], "where": "1=1; DROP TABLE X"}, "where は 1 つの条件式"),
-    ({"url": PLACES, "fields": ["NAME"], "max": 0}, "max はカードに出す地物の数の上限"),
+    ({"url": PLACES, "fields": ["NAME"], "max": 0}, "max はカードに表示する地物の数の上限"),
 ])
 def test_footprint_layer_problems(entry, problem):
     problems = []

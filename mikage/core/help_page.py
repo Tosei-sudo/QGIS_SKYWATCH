@@ -50,7 +50,7 @@ def code_tables() -> str:
             out.append(f'<tr><td class="code"><a name="{c.code}">{c.code}</a></td><td>{e(c.text)}</td><td>{e(c.cause)}</td><td>{e(c.remedy)}</td></tr>\n')
         out.append("</table>\n")
     if errors.RETIRED:
-        out.append("<p>使われなくなったコード（ほかの原因には使いません）: "
+        out.append("<p>使用されなくなったコード（他の原因には使用しません）: "
                    + "、".join(f"{e(k)}（{e(v)}）" for k, v in sorted(errors.RETIRED.items())) + "</p>\n")
     return "".join(out)
 

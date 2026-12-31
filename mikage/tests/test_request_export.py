@@ -250,7 +250,7 @@ def test_the_docs_result_file_samples_hold():
     with open(os.path.join(root, "sys-a.result.csv.example"), encoding="utf-8") as f:
         answers, problems = read_answers(f.read().encode("cp932"), a.result_file)
     # (the cancelled row skipped by its 状態)
-    assert problems == ["only・skip で 1 行を読み飛ばし"]
+    assert problems == ["only・skip で 1 行をスキップ"]
     assert [(x.line, x.key, x.answer, x.satellite, x.external_id) for x in answers] == [
         (3, "00000123", "採用", "OPT-X 2", "P-1101"), (4, "00000124", "不採用", "", ""), (5, "00000125", "不明", "", ""),
         (6, "", "採用", "OPT-X 1", "P-1102")]

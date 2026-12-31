@@ -208,7 +208,7 @@ def test_a_uses_id_changed_goes_to_the_buildings_listed(plugin):
     # One only a building has is not deleted.
     gone = []
     book.delete_categories([c for c in book.categories if c.id == "DEPOT"], lambda *a: gone.append(a), gone.append)
-    assert wait_for(lambda: gone) and gone[0][0] == [] and "建物 1 件があるので削除不可" in gone[0][1][0]
+    assert wait_for(lambda: gone) and gone[0][0] == [] and "建物 1 件があるため削除不可" in gone[0][1][0]
 
 
 def test_a_value_edited_by_hand_is_marked_kept_and_put_back(plugin):
@@ -334,7 +334,7 @@ def test_a_click_off_the_earth_is_said(plugin, monkeypatch):
     settings.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
     monkeypatch.setattr(iface.canvas, "mapSettings", lambda: settings)
     dock._picked(QgsPointXY(5e7, 5e7), None)
-    assert "では位置の読み込み不可の場所" in dock.status.text()
+    assert "では位置を取得できない場所" in dock.status.text()
     # A map showing nothing yet (a new project): a pixel is a degree there, no place either.
     monkeypatch.setattr(geometry, "shows_nothing", lambda _canvas: True)
     dock._picked(QgsPointXY(138, -20), None)

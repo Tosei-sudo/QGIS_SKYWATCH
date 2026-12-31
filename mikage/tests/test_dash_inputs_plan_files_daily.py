@@ -180,7 +180,7 @@ def test_another_mikage_on_the_server_is_not_used(daily):
 
     tool.alter = older
     view = call(dinputs, "/run", {"session": "p", "day": today()})
-    assert view["computed"]["on"] == "here" and "Web ツールの MIKAGE（0.0.1）" in view["computed"]["why"] and "公開し直し" in view["text"]
+    assert view["computed"]["on"] == "here" and "Web ツールの MIKAGE（0.0.1）" in view["computed"]["why"] and "公開が必要" in view["text"]
 
 
 def test_a_change_refused_is_refused_and_the_tool_kept(daily):
@@ -207,7 +207,7 @@ def test_the_pages_plan_is_checked_by_its_stamp(daily):
         assert "same" not in call(parts, "/run", {"session": "w", "day": today()})
         # The data changed since the page worked the day out (a candidate gone): its changes that no longer apply are
         # skipped, said, and the plan is not the one seen (the tool refuses the whole list: dropped one by one).
-        gone = {"op": "take", "keys": ["もうない"]}
+        gone = {"op": "take", "keys": ["見つからない"]}
         view = call(parts, "/run", {"session": "w", "day": today(), "changes": [changes[0], gone, changes[1], gone], "stamp": seen["stamp"]})
         assert view["same"] is False and view["stamp"] == seen["stamp"]
         assert [x.split("：")[0].split(": ")[0] for x in view["skipped"]] == ["手の変更（2 番目）", "手の変更（4 番目）"]
@@ -216,7 +216,7 @@ def test_the_pages_plan_is_checked_by_its_stamp(daily):
     with pytest.raises(InputError, match="手の変更（1 番目）"):
         call(inputs, "/run", {"session": "w", "day": today(), "changes": [{"op": "drop"}]})
     with pytest.raises(InputError, match="手の変更（1 番目）"):
-        call(dinputs, "/run", {"session": "w", "day": today(), "changes": [{"op": "take", "keys": ["もうない"]}]})
+        call(dinputs, "/run", {"session": "w", "day": today(), "changes": [{"op": "take", "keys": ["見つからない"]}]})
     with pytest.raises(InputError, match="配列"):
         call(dinputs, "/run", {"session": "w", "day": today(), "changes": {"op": "reset"}})
     # The same panel run again: its earlier upload deleted.
@@ -289,7 +289,7 @@ def test_the_calls_wait_for_the_job_and_cancel_a_late_one():
     assert asked == ["submitJob", ["jobs", "j1"], ["jobs", "j1"], ["jobs", "j1"], ["results", "result"]]
 
     states = iter(["esriJobExecuting"] * 100)
-    with pytest.raises(RemoteError, match="10 秒で終わらなかった"):
+    with pytest.raises(RemoteError, match="10 秒以内に未完了"):
         remote.run("i1")
     assert asked[-1] == ["j1", "cancel"]
     with pytest.raises(RemoteError, match="アップロード"):
@@ -343,7 +343,7 @@ def test_the_mock_serves_the_tool_over_http(tmp_path):
         assert result["kind"] == "mikage-daily-result" and result["view"]["cards"]
         bad = post(base + "/DailyPlan/submitJob", {"material": json.dumps({"itemID": item}), "changes": "{"})
         state = post(f"{base}/DailyPlan/jobs/{bad['jobId']}", {})
-        assert state["jobStatus"] == "esriJobFailed" and "JSON でない" in state["messages"][0]["description"]
+        assert state["jobStatus"] == "esriJobFailed" and "JSON 以外" in state["messages"][0]["description"]
         assert post(f"{base}/uploads/{item}/delete", {}) == {"success": True} and item not in service.uploads
     finally:
         server.shutdown()

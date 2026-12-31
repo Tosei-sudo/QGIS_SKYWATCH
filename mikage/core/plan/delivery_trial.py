@@ -228,10 +228,10 @@ def path_parts(shot: Shot, name: str) -> list[str]:
                else f"{d.station.name} {day_clock(d.usual.contact, d.imaged)}"]
     else:
         out = [f"{first} {d.station.name}で受信開始"]
-    out.append(f"受信の終わり {day_clock(d.usual.received, d.imaged)}")
+    out.append(f"受信の終了 {day_clock(d.usual.received, d.imaged)}")
     for leg in d.usual.legs:
         if leg.waited >= MINUTE:
-            out.append(f"{leg.step.name}は稼働時間の {day_clock(leg.start, d.imaged)} まで待つ")
+            out.append(f"{leg.step.name}は稼働時間の {day_clock(leg.start, d.imaged)} まで待機")
         out.append(f"{leg.step.name} {day_clock(leg.end, d.imaged)}")
     out.append(f"登録 {day_clock(d.registered, d.imaged)}")
     return out
@@ -243,7 +243,7 @@ def trial_csv(shots: Sequence[Shot], flows: Sequence[Flow], label_of: Callable[[
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\r\n")
     w.writerow(["撮像（ローカル）", "撮像の時刻", "衛星", "種別", "システム", "対象", "地上局", "受信開始（ローカル）", "受信終了（ローカル）",
-                *(f"{n}の終わり（ローカル）" for n in steps), "登録・標準（ローカル）", "登録・長め（ローカル）", "撮像から登録まで（分）",
+                *(f"{n}の終了（ローカル）" for n in steps), "登録・標準（ローカル）", "登録・長め（ローカル）", "撮像から登録まで（分）",
                 "撮像から登録まで・長め（分）"])
     for shot in shots:
         flow, d = flows[shot.flow], shot.delivery

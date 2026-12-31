@@ -232,5 +232,5 @@ def pick_pan(first: tuple, second: tuple) -> Union[int, str]:
         pan = 0 if pixel_a < pixel_b else 1
     pan_pixel, ms_pixel = (pixel_a, pixel_b) if pan == 0 else (pixel_b, pixel_a)
     if same or pan_pixel > ms_pixel:
-        return "パンクロ（バンドの少ない方）の画素がマルチスペクトルより細かくない"
+        return "パンクロ（バンドの少ない方）の画素がマルチスペクトルより細かくないため処理不可"
     return pan

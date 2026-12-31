@@ -222,11 +222,11 @@ def test_a_read_the_material_lacks_is_said(sample):
 
 def test_the_reading_never_writes_and_the_replay_neither(sample):
     rec = dm.Recorder(sample.client)
-    with pytest.raises(dm.EsriError, match="書き込まない"):
+    with pytest.raises(dm.EsriError, match="書き込み不可"):
         rec.apply_edits("https://x.invalid/arcgis/rest/services/A/FeatureServer/0", adds=[{}])
-    with pytest.raises(dm.EsriError, match="書き込まない"):
+    with pytest.raises(dm.EsriError, match="書き込み不可"):
         rec.ask("https://x.invalid/arcgis/rest/services/A/FeatureServer/0/applyEdits", {})
-    with pytest.raises(dm.EsriError, match="書き込まない"):
+    with pytest.raises(dm.EsriError, match="書き込み不可"):
         dm.Replay({}).ask("https://x.invalid/arcgis/rest/services/A/FeatureServer/0/deleteFeatures", {})
 
 
@@ -257,7 +257,7 @@ def test_materials_refused(tmp_path):
     path.write_text("{}", encoding="utf-8")
     with pytest.raises(dm.MaterialError):
         day_tool.serve(str(path))
-    with pytest.raises(dm.MaterialError, match="材料の形が違う"):
+    with pytest.raises(dm.MaterialError, match="材料の形式が不正"):
         dm.check({"kind": dm.KIND, "version": 1, "day": "2026-12-21", "now": 0, "store": "", "settings": {}, "satellites": [{}],
                   "outages": [], "forecast": {"asked": False}, "reads": {"layers": [], "answers": []}})
 
@@ -281,7 +281,7 @@ def test_serve_takes_json_text(sample, tmp_path):
     text = day_tool.serve(str(path), json.dumps([{"op": "hold", "keys": keys[:1]}]), json.dumps({"run": NOW}))
     out = json.loads(text)
     assert out["view"]["cards"] and out["write"]["files"] and out["material"] == dm.stamp(dm.material_text(material))
-    with pytest.raises(day_tool.DailyError, match="手の変更が JSON でない"):
+    with pytest.raises(day_tool.DailyError, match="手の変更が JSON 以外"):
         day_tool.serve(str(path), "[{")
     with pytest.raises(day_tool.DailyError, match="書き出しの時刻"):
         day_tool.serve(str(path), "", "{}")
@@ -366,7 +366,7 @@ def test_the_toolbox_runs_with_arcpy(sample, toolbox, tmp_path, monkeypatch):
     tool.execute(params, None)
     assert json.loads(params[3].value)["kind"] == "mikage-daily-result"
     params[1].valueAsText = "[{"
-    with pytest.raises(Exception, match="JSON でない"):
+    with pytest.raises(Exception, match="JSON 以外"):
         tool.execute(params, None)
     assert any("エラー" in m for m in messages)
 

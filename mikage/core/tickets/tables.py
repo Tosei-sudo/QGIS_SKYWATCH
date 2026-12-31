@@ -125,7 +125,7 @@ def tickets_settings_of(value: Any, problems: list[str]) -> Optional[TicketSetti
     tables: dict[str, EsriSource] = {}
     missing = [k for k in TABLES if value.get(k) in (None, "", False)]
     if missing:
-        problems.append(f"{at} に表の指定なし: {'・'.join(missing)}（チケット管理は 10 個の表がそろうと使用可能）")
+        problems.append(f"{at} に表の指定なし: {'・'.join(missing)}（チケット管理は 10 個の表がすべて必要）")
     for key, defaults in TABLES.items():
         if key in missing:
             continue

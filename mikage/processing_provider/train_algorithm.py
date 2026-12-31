@@ -168,23 +168,23 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         return tr(
             "画像と、そこに記録した物体から物体検出モデルを学習し、ONNX で保存。保存したモデルは「物体検出（AI）」の"
             "「学習済み」で利用。\n\n"
-            "画像: 地図上の画像（カタログの画像など）と、教師データセット（「教師データセットの作成」で作る外部の画像と注釈の一覧。"
+            "画像: 地図上の画像（カタログの画像など）と、教師データセット（「教師データセットの作成」で作成する外部の画像と注釈の一覧。"
             "1 つのファイルに複数のフォルダを追記可能）。"
-            "どちらか、または両方。データセットの画像はすべて注釈済みとみなし背景も学習。画素は画像のまま"
+            "どちらか、または両方。データセットの画像はすべて注釈済みとみなし背景も学習。画素は画像と同じ"
             "（地図上にある画像なら「画素の大きさ」も適用）。\n"
-            "教師データ: 観測記録なら各画像の記録（消失を除く）。枠の大きさは記録の長さ・向き、なければ分類体系の諸元（全長・全幅）、"
+            "教師データ: 観測記録の場合は各画像の記録（消失を除く）。枠の大きさは記録の長さ・向き、なければ分類体系の諸元（全長・全幅）、"
             "なければ既定の大きさ。担当が完了した画像（学習する大分類の記録がどれも作業中・差し戻しでない）は、"
             "不可範囲を除く画像全体を「すべて記録済み」とみなし背景も学習。"
-            "観測記録で「誤検出」とした AI の結果は、必ずその周りを背景として学習。"
-            "ベクタレイヤーなら点・ポリゴンとクラスのフィールド（種別、または分類の名前・別名）。image_id のある地物はその画像だけに使用。\n"
-            "クラス: 分類体系の種別。深さを指定すると上位の分類にまとめて学習（例 1 で「船舶」）。対象の種別を指定するとその配下だけ。\n"
-            "バンド: 空なら表示のまま（RGB）。番号を指定するとバンドの値で学習（1 つなら単バンド、例 1,2,3,4 でマルチバンド）。"
+            "観測記録で「誤検出」とした AI の結果は、必ずその周囲を背景として学習。"
+            "ベクタレイヤーの場合は点・ポリゴンとクラスのフィールド（種別、または分類の名前・別名）。image_id のある地物はその画像のみに使用。\n"
+            "クラス: 分類体系の種別。深さを指定すると上位の分類にまとめて学習（例 1 で「船舶」）。対象の種別を指定するとその配下のみ。\n"
+            "バンド: 空の場合は表示と同じ（RGB）。番号を指定するとバンドの値で学習（1 つの場合は単バンド、例 1,2,3,4 でマルチバンド）。"
             "値は学習時の平均・標準偏差で正規化し、モデルに保存。\n"
             "追加学習: このプラグインで学習したモデルを指定すると、その重みから学習を継続。新しい種別はクラスとして追加。"
-            "以前のクラスを忘れないよう、以前の画像も一緒に指定すると効果的。\n"
+            "以前のクラスの精度を維持するため、以前の画像も合わせて指定すると効果的。\n"
             "ネットワーク: 高精度は残差ブロックとバッチ正規化の自作ネットワーク（GIoU・品質つき分類・重みの移動平均）。"
             "軽量は 1 回の更新が 2/3 ほどの時間で済むが精度は低め。\n"
-            "チケット: 番号（TKT-000123）を指定すると、学習が終わったときにモデルの名前と精度をチケットの履歴に残し、"
+            "チケット: 番号（TKT-000123）を指定すると、学習の終了時にモデルの名前と精度をチケットの履歴に記録し、"
             "きっかけが「AI の学習が終わった」の自動化を実行。\n\n"
             "追加ライブラリ不要（NumPy で学習、CPU のみ）。小さな物体は画素を小さく、大きな物体は画素を大きく。"
         )
@@ -202,16 +202,16 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             [QgsProcessing.SourceType.TypeVectorPoint, QgsProcessing.SourceType.TypeVectorPolygon], optional=True))
         self.addParameter(QgsProcessingParameterField(self.CLASS_FIELD, tr("クラスのフィールド（種別）"), parentLayerParameterName=self.LABELS,
                                                       optional=True))
-        self.addParameter(QgsProcessingParameterString(self.KINDS, tr("対象の種別（カンマ区切り、空ならすべて）"), optional=True))
-        self.addParameter(QgsProcessingParameterNumber(self.DEPTH, tr("分類の深さ（0 で記録のまま、1 で最上位）"),
+        self.addParameter(QgsProcessingParameterString(self.KINDS, tr("対象の種別（カンマ区切り、空の場合はすべて）"), optional=True))
+        self.addParameter(QgsProcessingParameterNumber(self.DEPTH, tr("分類の深さ（0 で記録と同じ、1 で最上位）"),
                                                        QgsProcessingParameterNumber.Type.Integer, 0, False, 0, 10))
-        self.addParameter(QgsProcessingParameterString(self.BANDS, tr("バンド（空で表示のまま RGB、例 1 / 1,2,3,4）"), optional=True))
+        self.addParameter(QgsProcessingParameterString(self.BANDS, tr("バンド（空の場合は表示と同じ RGB、例 1 / 1,2,3,4）"), optional=True))
         self.addParameter(QgsProcessingParameterFile(self.BASE_MODEL, tr("追加学習の元のモデル（空で新規）"), extension="onnx", optional=True))
         self.addParameter(QgsProcessingParameterNumber(self.EPOCHS, tr("エポック数"), QgsProcessingParameterNumber.Type.Integer, 30, False, 1, 1000))
         self.addParameter(QgsProcessingParameterEnum(self.TILE, tr("入力の大きさ（画素）"), [str(t) for t in TILE_SIZES], defaultValue=1))
         self.addParameter(QgsProcessingParameterEnum(self.NETWORK, tr("ネットワーク"),
-                                                     [tr("高精度（残差ネットワーク・BN）"), tr("軽量（速い・精度は低め）")], defaultValue=0))
-        self.addParameter(QgsProcessingParameterEnum(self.SIZE, tr("モデルの大きさ"), [tr("小（速い）"), tr("中"), tr("大（高精度・遅い）")],
+                                                     [tr("高精度（残差ネットワーク・BN）"), tr("軽量（高速・精度は低め）")], defaultValue=0))
+        self.addParameter(QgsProcessingParameterEnum(self.SIZE, tr("モデルの大きさ"), [tr("小（高速）"), tr("中"), tr("大（高精度・低速）")],
                                                      defaultValue=0))
         self.addParameter(QgsProcessingParameterNumber(self.PIXEL_SIZE, tr("画素の大きさ（画像の単位、0 で画像の画素）"),
                                                        QgsProcessingParameterNumber.Type.Double, 0, False, 0))
@@ -220,15 +220,15 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
                                          20, False, 0.1),
             QgsProcessingParameterNumber(self.BATCH, tr("バッチの大きさ"), QgsProcessingParameterNumber.Type.Integer, 8, False, 1, 64),
             QgsProcessingParameterNumber(self.LEARNING_RATE, tr("学習率（0 で自動）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0, 0.1),
-            QgsProcessingParameterNumber(self.VALIDATION, tr("検証に使う割合（%）"), QgsProcessingParameterNumber.Type.Integer, 15, False, 0, 50),
+            QgsProcessingParameterNumber(self.VALIDATION, tr("検証に使用する割合（%）"), QgsProcessingParameterNumber.Type.Integer, 15, False, 0, 50),
             QgsProcessingParameterBoolean(self.REMEMBER, tr("「物体検出（AI）」のモデルに追加"), True),
-            QgsProcessingParameterString(self.TICKET, tr("終わりを知らせるチケット（番号、例 TKT-000123）"), optional=True),
+            QgsProcessingParameterString(self.TICKET, tr("終了を通知するチケット（番号、例 TKT-000123）"), optional=True),
         ]
         for p in advanced:
             p.setFlags(p.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)
             self.addParameter(p)
         self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT, tr("学習したモデル（ONNX）"), tr("ONNX モデル (*.onnx)")))
-        self.addParameter(QgsProcessingParameterFeatureSink(self.BOXES, tr("学習に使った枠"), QgsProcessing.SourceType.TypeVectorPolygon,
+        self.addParameter(QgsProcessingParameterFeatureSink(self.BOXES, tr("学習に使用した枠"), QgsProcessing.SourceType.TypeVectorPolygon,
                                                             optional=True, createByDefault=False))
 
     # ---- on the main thread ----
@@ -357,7 +357,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         feedback.pushInfo(tr("ネットワーク: {net}・{size}").format(
             net=tr("高精度（残差・BN）") if model.arch == "res" else tr("軽量"), size=model.widths))
         feedback.pushInfo(tr("入力: {input}・{t}×{t} 画素").format(
-            input=tr("バンド {b} の値").format(b=", ".join(map(str, model.input.bands))) if model.input.mode == "bands" else tr("表示のまま（RGB）"),
+            input=tr("バンド {b} の値").format(b=", ".join(map(str, model.input.bands))) if model.input.mode == "bands" else tr("表示と同じ（RGB）"),
             t=model.tile))
 
         # The windows of every image.
@@ -483,10 +483,10 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             except TrainError as e:
                 raise QgsProcessingException(tr(str(e)))
             if bands and (model.input.mode != "bands" or model.input.bands != bands):
-                raise QgsProcessingException(tr("バンドの指定が元のモデル（{was}）と異なる。空欄で元のモデルのまま").format(
-                    was=", ".join(map(str, model.input.bands)) if model.input.mode == "bands" else "表示のまま RGB"))
+                raise QgsProcessingException(tr("バンドの指定が元のモデル（{was}）と異なる。空欄の場合は元のモデルと同じ").format(
+                    was=", ".join(map(str, model.input.bands)) if model.input.mode == "bands" else "表示と同じ RGB"))
             if options.tile != model.tile:
-                feedback.pushInfo(tr("入力の大きさは元のモデルの {t} 画素のまま").format(t=model.tile))
+                feedback.pushInfo(tr("入力の大きさは元のモデルの {t} 画素を維持").format(t=model.tile))
             options.tile = model.tile
             options.size = model.widths
             classes = class_order(found, self._taxonomy, model.classes)
@@ -530,7 +530,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         """The objects and background of a map image, in a grid's pixels (records that know their pixel in the file there)."""
         placed, moved = placed_by_pixels(gathered.labels, image["id"], image.get("placement"), image.get("lined_up", False))
         if moved and feedback is not None:
-            feedback.pushInfo(tr("{name}: 記録のピクセル位置で置いた物体 {n} 件").format(name=image["name"], n=moved))
+            feedback.pushInfo(tr("{name}: 記録のピクセル位置で配置した物体 {n} 件").format(name=image["name"], n=moved))
 
         unsure, _moved = placed_by_pixels(gathered.unsure, image["id"], image.get("placement"), image.get("lined_up", False))
 
@@ -601,7 +601,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         feedback.pushInfo(tr("{name}: 物体 {objects} 件・範囲 {windows}（背景のみ {neg}）・画素 {px:g}").format(
             name=image["name"], objects=len(kept), windows=len(part.windows), neg=part.negatives + part.hard, px=image["pixel"]))
         if part.hard:
-            feedback.pushInfo(tr("{name}: 誤検出として確認した {n} 件の周りを背景として学習").format(name=image["name"], n=part.hard))
+            feedback.pushInfo(tr("{name}: 誤検出として確認した {n} 件の周囲を背景として学習").format(name=image["name"], n=part.hard))
         return (part, grid, kept), ""
 
     def postProcessAlgorithm(self, context, feedback) -> dict:  # noqa: N802 (QGIS's name)

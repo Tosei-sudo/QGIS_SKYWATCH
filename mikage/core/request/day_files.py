@@ -185,7 +185,7 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
     passes = day_passes(requests, day, hit, now, cancelled).leave_gone(now) if orbits else None
     check()
     if passes is not None and passes.problems:
-        notes.append("TLE の読み込み不可の衛星は軌道なしで件数だけで詰める（" + "、".join(passes.problems[:3]) + "）")
+        notes.append("TLE の読み込み不可の衛星は軌道を使わず件数のみで割り当て（" + "、".join(passes.problems[:3]) + "）")
     # The passes of the next days over the 期間内1回 requests: their chances left (改修案 4, chances.py).
     ahead = None
     looked = wanted(requests, day, missed_ids(history)) if store.look_ahead_days > 0 else []
@@ -201,7 +201,7 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
         except stop:
             raise
         except Exception as error:  # noqa: BLE001 (the day goes on without it, said so)
-            notes.append(f"前回の撮り方は読み込み不可、それなしで計算（{said(error)}）")
+            notes.append(f"前回の撮像方法は読み込み不可のため、考慮せずに計算（{said(error)}）")
     quotas = QuotaData()
     if store.quotas:
         # What the yearly quotas have left (年間撮像上限): the shots of their years, as 照合 left them.
@@ -220,14 +220,14 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
         except stop:
             raise
         except Exception as error:  # noqa: BLE001 (the day goes on with its own shots only, said so)
-            notes.append(f"前後の日の撮像の使用時間は読み込み不可、この日の撮像だけで計算（{said(error)}）")
+            notes.append(f"前後の日の撮像の使用時間は読み込み不可のため、この日の撮像のみで計算（{said(error)}）")
     times = _handed_times(repo, day, now, history, notes, cancelled, stop, said)
     outage_line = summary_text(day_sats, *day_bounds(day), now)
     if outage_line:
         notes.insert(0, outage_line)
     redo = redo_count(history, requests, jst_day(now))
     if redo:
-        notes.append(f"地域の形が変わって出し直し候補の行 {redo} 件（撮像予定の理由欄）")
+        notes.append(f"地域の形状の変更により出し直し候補となった行 {redo} 件（撮像予定の理由欄）")
     return Gathered(requests, history, forecasts, passes, notes, groups, quotas, covered, looked, ahead, last_looks, others,
                     day_sats, list(outages), followed, times)
 
@@ -297,7 +297,7 @@ def chances_text(plan: Optional[DayPlan]) -> str:
     later = sum(1 for c in own if chance_text(c) and c.later)
     parts = []
     if scarce:
-        parts.append(f"残りの撮像機会が少なく先に置いた依頼 {scarce} 件")
+        parts.append(f"残りの撮像機会が少なく先に割り当てた依頼 {scarce} 件")
     if later:
         parts.append(f"晴れる日を待つ依頼 {later} 件")
     return "・" + "・".join(parts) if parts else ""
@@ -324,7 +324,7 @@ def day_text(plan: DayPlan, notes: Sequence[str], no_systems: bool = False) -> s
         text += f"（うち 他のシステムで書き出し済み {pinned} 件）"
     past = sum(1 for c in own if c.past is not None and not c.pinned)
     if past:
-        text += f"（うち 書き出し済みで撮像時刻を超過 {past} 件: もう書き出さず、前の行を残す）"
+        text += f"（うち 書き出し済みで撮像時刻を超過 {past} 件: 書き出しの対象外、前回の行は残る）"
     text += merged_text(plan) + shared_text(plan) + chances_text(plan)
     if no_systems:
         text += "（出力するシステムなし。管理者に連絡: requestExports）"
@@ -439,9 +439,9 @@ def changed_text(plan: DayPlan, changed: Sequence[str], gone: Sequence[str] = ()
     """Why writing stopped: another system's history changed since 「計算」, or passes to write went by (`gone`)."""
     if gone:
         names = "・".join(gone[:3]) + (" …" if len(gone) > 3 else "")
-        return f"計算のあとに撮像時刻を超過した依頼 {len(gone)} 件（{names}）のため書き出しを取りやめ。「計算」し直してから書き出し"
+        return f"計算後に撮像時刻を超過した依頼 {len(gone)} 件（{names}）のため書き出しを中止。再度「計算」してから書き出し"
     labels = {s.system: s.label for s in plan.systems}
-    return f"計算のあとに {'・'.join(labels.get(s, s) for s in changed)} の出力履歴が変わったため書き出しを取りやめ。「計算」し直してから書き出し"
+    return f"計算後に {'・'.join(labels.get(s, s) for s in changed)} の出力履歴が変わったため書き出しを中止。再度「計算」してから書き出し"
 
 
 def file_label(w: Any) -> str:
@@ -526,15 +526,15 @@ def prepare(plan: DayPlan, run: float, files: list, fallback: str, earlier: int 
     left = leftovers(plan, run, targets, fallback)
     lines = [f"{file_label(w)}: {os.path.join(f, w.file_name)}（{w.count} 件）" for w, f in targets]
     if target:
-        lines.append(f"{label} の分だけ書き出し（他のシステムのファイルと出力履歴はそのまま）")
+        lines.append(f"{label} の分のみ書き出し（他のシステムのファイルと出力履歴は変更なし）")
     if broken:
         lines += ["書き出さないもの（スキーマに不一致など）:"] + [f"{file_label(w)}: {'、'.join(w.errors[:3])}" for w in broken]
         if any(w.parts > 1 for w in broken):
-            lines.append("（分けたファイルのどれかが合わないシステムは、全部のファイルを書き出さない）")
+            lines.append("（分割したファイルのいずれかが不正なシステムは、全ファイルの書き出しを中止）")
     if existing:
         lines.append(f"上書きするファイル {len(existing)} 件")
     if left:
-        lines.append(f"前の書き出しで残っている番号違いのファイル {len(left)} 件を削除: "
+        lines.append(f"前回の書き出しで残っている番号違いのファイル {len(left)} 件を削除: "
                      + "、".join(n for _, _, n in left[:5]) + (" …" if len(left) > 5 else ""))
     return Ready(targets, broken, lines, earlier, label, existing, left)
 
@@ -542,8 +542,8 @@ def prepare(plan: DayPlan, run: float, files: list, fallback: str, earlier: int 
 def earlier_line(ready: Ready) -> str:
     """What is asked when the day's history has rows already (replace them, or add)."""
     whose = f"{ready.label} の" if ready.label else ""
-    return (f"この日の{whose}出力履歴（未判定）がすでに {ready.earlier} 件ある。置き換えると前回の行を消して今回の行を保存。"
-            "採否は、今回も同じシステムに出す依頼には引き継ぎ、今回出さない依頼の行は採否ごと残る。撮像時刻を超過した行もそのまま残る")
+    return (f"この日の{whose}出力履歴（未判定）が {ready.earlier} 件登録済み。置き換えると前回の行を削除して今回の行を保存。"
+            "採否は、今回も同じシステムに出力する依頼には引き継ぎ、今回出力しない依頼の行は採否ごと残る。撮像時刻を超過した行もそのまま残る")
 
 
 @dataclass
@@ -715,7 +715,7 @@ def written_text(ready: Ready, writing: Writing, rows: Rows, result: SavedRows, 
     if writing.problems:
         text += "・" + "、".join(writing.problems)
     if result.notes:
-        text += f"。保存に失敗したもの（もう一度「書き出し」で置き換えるとやり直し可能）: {'、'.join(result.notes[:5])}"
+        text += f"。保存に失敗したもの（再度「書き出し」で置き換えるとやり直し可能）: {'、'.join(result.notes[:5])}"
     return text
 
 

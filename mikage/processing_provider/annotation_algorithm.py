@@ -46,7 +46,7 @@ from . import detect_algorithm
 HERE = os.path.dirname(os.path.dirname(__file__))
 #: How the outline round a point is found.
 METHODS = ("sam", "threshold", "none")
-METHOD_LABELS = ["SAM（Segment Anything）", "簡易（明るさのしきい値、モデル不要）", "画像を見ない（属性と入力値だけ）"]
+METHOD_LABELS = ["SAM（Segment Anything）", "簡易（明るさのしきい値、モデル不要）", "画像を使用しない（属性と入力値のみ）"]
 WIDTH_LABELS = ["輪郭の縦横比 × 長さ", "輪郭の実測", "長さ × 比率", "入力値（m）"]
 UNKNOWN_LABELS = ["外接する正方形（どの向きでも収まる）", "北（画像の上）向きの矩形", "変換しない"]
 #: Attributes read when no field is chosen (case ignored).
@@ -167,12 +167,12 @@ def common_parameters(alg) -> None:
     alg.addParameter(QgsProcessingParameterEnum(alg.SAM_MODEL, tr("SAM のモデル（設定ファイルの aiModels）"), labels, defaultValue=0))
     alg.addParameter(QgsProcessingParameterFile(alg.ENCODER, tr("SAM のエンコーダー（.onnx、モデルの代わり）"), extension="onnx", optional=True))
     alg.addParameter(QgsProcessingParameterFile(alg.DECODER, tr("SAM のデコーダー（.onnx）"), extension="onnx", optional=True))
-    alg.addParameter(QgsProcessingParameterNumber(alg.LENGTH, tr("長さ（m、0 で輪郭から測る）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0))
+    alg.addParameter(QgsProcessingParameterNumber(alg.LENGTH, tr("長さ（m、0 で輪郭から計測）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0))
     alg.addParameter(QgsProcessingParameterString(alg.LENGTHS, tr("クラスごとの長さ（例 船舶=120, 車両=5。長さより優先）"), optional=True))
     alg.addParameter(QgsProcessingParameterEnum(alg.WIDTH_MODE, tr("幅の決め方"), [tr(x) for x in WIDTH_LABELS], defaultValue=0))
-    alg.addParameter(QgsProcessingParameterNumber(alg.RATIO, tr("幅 / 長さの比率（「長さ × 比率」と輪郭がないとき）"),
+    alg.addParameter(QgsProcessingParameterNumber(alg.RATIO, tr("幅 / 長さの比率（「長さ × 比率」と、輪郭がない場合）"),
                                                   QgsProcessingParameterNumber.Type.Double, 0.25, False, 0.01, 10))
-    alg.addParameter(QgsProcessingParameterNumber(alg.WIDTH, tr("幅（m、「入力値」のとき）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0))
+    alg.addParameter(QgsProcessingParameterNumber(alg.WIDTH, tr("幅（m、「入力値」の場合）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0))
     alg.addParameter(QgsProcessingParameterEnum(alg.UNKNOWN, tr("向きが不明な点"), [tr(x) for x in UNKNOWN_LABELS], defaultValue=0))
     recenter = QgsProcessingParameterBoolean(alg.RECENTER, tr("枠の中心を輪郭の中心に合わせる"), True)
     recenter.setFlags(recenter.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)
@@ -189,7 +189,7 @@ def rules_of(alg, parameters, context) -> Rules:
                   alg.parameterAsDouble(parameters, alg.WIDTH, context), alg.parameterAsDouble(parameters, alg.RATIO, context) or 0.25,
                   UNKNOWN_MODES[alg.parameterAsEnum(parameters, alg.UNKNOWN, context)], alg.parameterAsBool(parameters, alg.RECENTER, context))
     if rules.width_mode == "fixed" and not rules.width > 0:
-        raise QgsProcessingException(tr("幅を「入力値」にするときは幅（m）を指定"))
+        raise QgsProcessingException(tr("幅を「入力値」にする場合は幅（m）を指定"))
     return rules
 
 
@@ -209,7 +209,7 @@ def sam_source(alg, parameters, context) -> Optional[tuple]:
         m = models[index]
         return m.label, m.encoder, m.decoder, m, base
     raise QgsProcessingException(tr("SAM のモデルを選択（設定ファイルの aiModels か、エンコーダーとデコーダーの ONNX）。"
-                                    "モデルがなければ「簡易（明るさのしきい値）」か「画像を見ない」"))
+                                    "モデルがない場合は「簡易（明るさのしきい値）」か「画像を使用しない」"))
 
 
 class AnnotationBase(QgsProcessingAlgorithm):
@@ -285,21 +285,21 @@ class PointsToBoxesAlgorithm(AnnotationBase):
 
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
-            "点のアノテーション（観測記録・点のレイヤー）を、物の向きに合わせた矩形（長さ × 幅）のポリゴンにする。"
-            "「AI 学習」の教師や、回転矩形（OBB）の教師データに。\n\n"
-            "向き: 点の属性（heading・向き。2 点で測った観測記録の向き）→ 点のまわりの物の輪郭の長辺（SAM か、明るさのしきい値）"
-            "→ 分からなければ「向きが不明な点」のとおり。輪郭の長辺は前後を区別しない（0〜180°）。\n"
-            "長さ: 点の属性（length_m・長さ）→ クラスごとの長さ → 長さ（m）→ 0 なら輪郭の長辺。\n"
-            "幅: 点の属性（width_m・幅。3 点・4 点で測った幅）→ 「幅の決め方」（輪郭の縦横比 × 長さ／輪郭の実測／長さ × 比率／入力値）。"
-            "輪郭がなければ長さ × 比率。\n"
-            "SAM は設定ファイルの aiModels（encoder・decoder）か ONNX ファイル。点のまわり（物の長さの 4 倍、長さが分からなければ 200 m 四方）を"
-            "1024 画素に描いて解析するので、小さな物も拡大して見る。onnxruntime が必要（Windows 版は同梱）。\n"
-            "出力は元の属性に box_length_m・box_width_m・box_heading・box_size_from・box_dir_from を加えたポリゴン。点以外の地物はそのまま。"
+            "点のアノテーション（観測記録・点のレイヤー）を、物体の向きに合わせた矩形（長さ × 幅）のポリゴンに変換する。「AI 学習」の教師データや、回転矩形（OBB）の教師データに使用する。"
+            "\n\n"
+            "向き: 点の属性（heading・向き。2 点で計測した観測記録の向き）→ 点の周囲の物体の輪郭の長辺（SAM か、明るさのしきい値）"
+            "→ 不明な場合は「向きが不明な点」の設定に従う。輪郭の長辺は前後を区別しない（0〜180°）。\n"
+            "長さ: 点の属性（length_m・長さ）→ クラスごとの長さ → 長さ（m）→ 0 の場合は輪郭の長辺。\n"
+            "幅: 点の属性（width_m・幅。3 点・4 点で計測した幅）→ 「幅の決め方」（輪郭の縦横比 × 長さ／輪郭の実測／長さ × 比率／入力値）。"
+            "輪郭がない場合は長さ × 比率。\n"
+            "SAM は設定ファイルの aiModels（encoder・decoder）か ONNX ファイル。点の周囲（物体の長さの 4 倍、長さが不明な場合は 200 m 四方）を"
+            "1024 画素に描いて解析するため、小さな物体も拡大して処理する。onnxruntime が必要（Windows 版は同梱）。\n"
+            "出力は元の属性に box_length_m・box_width_m・box_heading・box_size_from・box_dir_from を加えたポリゴン。点以外の地物は変更しない。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterFeatureSource(self.INPUT, tr("点のアノテーション"), [QgsProcessing.SourceType.TypeVector]))
-        self.addParameter(QgsProcessingParameterRasterLayer(self.RASTER, tr("画像（輪郭を求める。「画像を見ない」なら不要）"), optional=True))
+        self.addParameter(QgsProcessingParameterRasterLayer(self.RASTER, tr("画像（輪郭の算出に使用。「画像を使用しない」の場合は不要）"), optional=True))
         common_parameters(self)
         for key, label in ((self.CLASS_FIELD, "クラスのフィールド（クラスごとの長さ用。空で class・種別 など）"),
                            (self.LENGTH_FIELD, "長さのフィールド（空で length_m・長さ など）"),
@@ -315,7 +315,7 @@ class PointsToBoxesAlgorithm(AnnotationBase):
         layer = self.parameterAsRasterLayer(parameters, self.RASTER, context)
         self._method = METHODS[self.parameterAsEnum(parameters, self.METHOD, context)]
         if layer is None and self._method != "none":
-            raise QgsProcessingException(tr("輪郭を求めるには画像を指定（または「画像を見ない」）"))
+            raise QgsProcessingException(tr("輪郭の算出には画像を指定（または「画像を使用しない」）"))
         self._chosen = sam_source(self, parameters, context)
         self._rules = rules_of(self, parameters, context)
         # Drawn off the main thread: a copy of the layer.
@@ -350,7 +350,7 @@ class PointsToBoxesAlgorithm(AnnotationBase):
                                      ("width", self.WIDTH_FIELD, WIDTH_FIELDS), ("heading", self.HEADING_FIELD, HEADING_FIELDS))}
         found = [f"{k}={src_fields.at(i).name()}" for k, i in idx.items() if i >= 0]
         if found:
-            feedback.pushInfo(tr("使う属性: {f}").format(f="、".join(found)))
+            feedback.pushInfo(tr("使用する属性: {f}").format(f="、".join(found)))
         mpp = metres_per_pixel(self._grid, self._raster_crs, self._transform_context) if self._grid is not None else 0.0
         outliner = self.outliner(self._method, self._chosen, self._layer, self._grid, self._raster_crs, self._transform_context, feedback)
         converter = Converter(self._rules, outliner, self._grid, self._raster_crs, self._transform_context, mpp)
@@ -376,7 +376,7 @@ class PointsToBoxesAlgorithm(AnnotationBase):
                     out.setGeometry(g)
                     out.setAttributes(attrs)
                     sink.addFeature(out, QgsFeatureSink.Flag.FastInsert)
-                    converter.count("点以外（そのまま）")
+                    converter.count("点以外（変更なし）")
                 else:
                     converter.skip("点・ポリゴン以外")
                 continue
@@ -439,13 +439,13 @@ class DatasetPointsToBoxesAlgorithm(AnnotationBase):
 
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
-            "「教師データセットの作成」の JSON を読み、点のアノテーションを物の向きに合わせた矩形にした新しい教師データセットを書く。"
+            "「教師データセットの作成」の JSON を読み込み、点のアノテーションを物体の向きに合わせた矩形にした新しい教師データセットを作成する。"
             "向き・長さ・幅の決め方は「アノテーション変換（点→矩形）」と同じ。\n\n"
             "点とみなす注釈: YOLO・DOTA・VOC・COCO では幅・高さが「点とみなす大きさ」以下の枠（YOLO の w=h=0 など）、ベクタでは点の地物"
-            "（向き・長さ・幅の属性も使う）。それ以外の枠・ポリゴンはそのまま残す。\n"
+            "（向き・長さ・幅の属性も使用）。それ以外の枠・ポリゴンは変更しない。\n"
             "出力: 保存先の JSON と、その横のフォルダ「〈名前〉_labels」。画素の注釈は画像ごとの DOTA（.txt、回転矩形）に、"
-            "ベクタは GeoPackage に書く。クラス名とクラスの対応は元のまま。画像は複製しない。\n"
-            "地図座標のない画像（PNG など）の長さは「画素の大きさ」で m から画素に（0 なら長さ・幅を画素で解釈）。"
+            "ベクタは GeoPackage に出力する。クラス名とクラスの対応は変更しない。画像は複製しない。\n"
+            "地図座標のない画像（PNG など）の長さは「画素の大きさ」で m から画素に換算（0 の場合は長さ・幅を画素で解釈）。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
@@ -488,7 +488,7 @@ class DatasetPointsToBoxesAlgorithm(AnnotationBase):
         self._pixel = self.parameterAsDouble(parameters, self.PIXEL_SIZE, context)
         missing = set(missing_files(dataset))
         if missing:
-            feedback.pushWarning(tr("見つからないファイル {n} 件（その画像はそのまま残す）: {e}").format(n=len(missing), e=sorted(missing)[0]))
+            feedback.pushWarning(tr("見つからないファイル {n} 件（その画像は変更なし）: {e}").format(n=len(missing), e=sorted(missing)[0]))
         out = Dataset(f"{dataset.name or os.path.splitext(os.path.basename(path))[0]}（矩形）", stats={"from": os.path.abspath(path)})
         converted = 0
         reader = Reader()
@@ -533,14 +533,14 @@ class DatasetPointsToBoxesAlgorithm(AnnotationBase):
                 # Background images (no annotations), and files not there, stay as they are (in their own format, so kept apart).
                 new.items.append(Item(item.image, "", item.key) if not item.labels else item)
                 if item.labels:
-                    feedback.pushWarning(tr("{name}: ファイルがないため変換せず").format(name=os.path.basename(item.image)))
+                    feedback.pushWarning(tr("{name}: ファイルがないため未変換").format(name=os.path.basename(item.image)))
                 continue
             name = os.path.basename(item.image)
             try:
                 boxes = reader.boxes(group, item)
                 converter, grid, layer = self._converter(item.image, feedback)
             except (DatasetError, AiError) as e:
-                feedback.pushWarning(tr("{name}: {e}（変換せずそのまま）").format(name=name, e=e))
+                feedback.pushWarning(tr("{name}: {e}（未変換）").format(name=name, e=e))
                 new.items.append(item)
                 continue
             rows = []
@@ -589,7 +589,7 @@ class DatasetPointsToBoxesAlgorithm(AnnotationBase):
             try:
                 layer = vector_layer(labels)
             except DatasetError as e:
-                feedback.pushWarning(tr("{e}（そのまま）").format(e=e))
+                feedback.pushWarning(tr("{e}（変更なし）").format(e=e))
                 new.items += items
                 continue
             self.class_map = group.class_map

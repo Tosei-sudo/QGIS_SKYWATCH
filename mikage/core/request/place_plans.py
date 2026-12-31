@@ -431,7 +431,7 @@ def mark_tip(m: Mark, place: Place) -> str:
     """A mark's details (plain text): what, when, by which system and satellite, how much of the place."""
     lines = []
     if m.state == REQUEST:
-        lines.append(f"{day_text(m.day)}: 依頼 {len(m.requests)} 件（この日の計算でシステムに出す候補。まだ計画前）")
+        lines.append(f"{day_text(m.day)}: 依頼 {len(m.requests)} 件（この日の計算でシステムに出す候補。計画前）")
         for q in m.requests[:8]:
             period = ""
             if math.isfinite(q.start) and math.isfinite(q.end):
@@ -460,7 +460,7 @@ def mark_tip(m: Mark, place: Place) -> str:
     if pct and place.kind == "範囲":
         lines.append(f"{place.name} の {pct} を含む")
     if m.by_shot:
-        lines.append("依頼の範囲の外、撮像の範囲（衛星が撮る範囲）の中")
+        lines.append("依頼の範囲外、撮像の範囲（衛星の撮像範囲）内")
     return "\n".join(lines)
 
 
@@ -470,7 +470,7 @@ def tally_text(lanes: Sequence[Lane]) -> str:
     asked = sum(1 for lane in lanes if lane.next is not None and not lane.next.is_plan)
     parts = [f"地点 {len(lanes)}", f"計画あり {plans}"]
     if asked:
-        parts.append(f"依頼だけ {asked}")
+        parts.append(f"依頼のみ {asked}")
     parts.append(f"予定なし {len(lanes) - plans - asked}")
     return "・".join(parts)
 

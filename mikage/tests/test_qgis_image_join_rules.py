@@ -38,10 +38,10 @@ def with_rules(dock, fake, monkeypatch, picked=("テイク",)):
                                             | {"STEP": "esriFieldTypeDouble", "WITHIN_MIN": "esriFieldTypeDouble",
                                                "ACTIVE": "esriFieldTypeSmallInteger", "SORT_ORDER": "esriFieldTypeInteger"}, ""))
     rules.add({"RULE_NAME": "テイク", "SAME_KEYS": "sensor, id:2", "WITHIN_MIN": 1, "ACTIVE": 1, "SORT_ORDER": 1})
-    rules.add({"RULE_NAME": "使わない", "SAME_KEYS": "sensor", "WITHIN_MIN": 60, "ACTIVE": 1, "SORT_ORDER": 2})
+    rules.add({"RULE_NAME": "使用しない", "SAME_KEYS": "sensor", "WITHIN_MIN": 60, "ACTIVE": 1, "SORT_ORDER": 2})
     teams = fake.add_layer(GROUPS, FakeLayer({"GROUP_NAME": S, "MEMBERS": S, "JOIN_RULES": S}, ""))
     teams.add({"GROUP_NAME": "第1班", "MEMBERS": "tsudo", "JOIN_RULES": ", ".join(picked) or None})
-    teams.add({"GROUP_NAME": "第2班", "MEMBERS": "sato", "JOIN_RULES": "使わない"})
+    teams.add({"GROUP_NAME": "第2班", "MEMBERS": "sato", "JOIN_RULES": "使用しない"})
     fake.add_layer(LEDGER, FakeLayer({"REQ_ID": S}, "esriGeometryPolygon"))
     parsed = parse_config({"imageJoinRules": RULES, "requestStores": [{"label": "撮像依頼", "url": LEDGER, "groups": GROUPS}]})[0]
     dock.context.config = dataclasses.replace(dock.context.config, image_join_rules=parsed.image_join_rules,
@@ -140,7 +140,7 @@ def test_the_administrators_window_makes_orders_tries_and_deletes_rules(plugin, 
     p, iface, folder, fake, layer = plugin
     dock = p.api.image_catalog
     keeper_of(dock.context).local = LocalJoins(str(tmp_path / "image_joins.json"))
-    rules, teams = with_rules(dock, fake, monkeypatch, picked=("テイク", "使わない"))
+    rules, teams = with_rules(dock, fake, monkeypatch, picked=("テイク", "使用しない"))
     scenes(layer, folder, time.time() * 1000 - 5 * DAY)
     searched(dock)
     dialog = p.feature(Images).open_join_rules()
@@ -194,7 +194,7 @@ def test_the_administrators_window_makes_orders_tries_and_deletes_rules(plugin, 
     form.name.setText("撮像のテイク")
     form._accept()
     assert wait_for(lambda: dialog.task is None and dialog.status.text().startswith("「撮像のテイク」を保存・1 チームに新しい名前を反映")), dialog.status.text()
-    assert teams.rows[0]["attributes"]["JOIN_RULES"] == "撮像のテイク, 使わない"
+    assert teams.rows[0]["attributes"]["JOIN_RULES"] == "撮像のテイク, 使用しない"
     assert name_links.rename(dock.context.esri(), RULES, ("撮像のテイク",), ("テイク",)) == ({"チームの結合ルール": 1}, [])
     rules.rows[0]["attributes"]["RULE_NAME"] = "テイク"
     dialog.run()
@@ -205,8 +205,8 @@ def test_the_administrators_window_makes_orders_tries_and_deletes_rules(plugin, 
     dialog.table.selectRow(2)
     assert dialog.up_button.isEnabled() and not dialog.down_button.isEnabled()
     dialog.move(-1)
-    assert wait_for(lambda: dialog.task is None and names() == ["テイク", "フレーム", "使わない"]), dialog.status.text()
-    assert {r["attributes"]["RULE_NAME"]: r["attributes"]["SORT_ORDER"] for r in rules.rows} == {"テイク": 1, "使わない": 3, "フレーム": 2}
+    assert wait_for(lambda: dialog.task is None and names() == ["テイク", "フレーム", "使用しない"]), dialog.status.text()
+    assert {r["attributes"]["RULE_NAME"]: r["attributes"]["SORT_ORDER"] for r in rules.rows} == {"テイク": 1, "使用しない": 3, "フレーム": 2}
     assert [r.name for r in dialog.selected()] == ["フレーム"]
 
     # 削除…: the teams using it are named in the question.

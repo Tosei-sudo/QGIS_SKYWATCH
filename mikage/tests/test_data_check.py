@@ -110,12 +110,12 @@ def test_records_of_a_class_that_is_none_are_given_one_and_taken_back(world, pag
                       record("x3", ["船舶", "旧分類"], deleted_at=5), record("x4", ["航空機", "?"])])
     check = page.look()[f"gone:{RECORDS}:kind"]
     assert said(check) == [("船舶 > 旧分類", "旧分類", 2), ("航空機 > ?", "?", 1)]
-    assert check["fixes"] == [{"how": "point", "label": "付け替える", "pick": "class", "undo": True}] and check["rows"] == 3
+    assert check["fixes"] == [{"how": "point", "label": "付け替え", "pick": "class", "undo": True}] and check["rows"] == 3
     before = page.everything()
     line, support = check["found"][0]["id"], world.ids[kind_of(SUPPORT)]
-    assert "付け替える先を選択" in world.refused("fix", key=check["key"], how="point", rows=[line])
+    assert "付け替え先を選択" in world.refused("fix", key=check["key"], how="point", rows=[line])
     assert "使用不可" in world.refused("fix", key=check["key"], how="clear", rows=[line])
-    assert "変わった" in world.refused("fix", key=check["key"], how="point", rows=["none"], to=support)
+    assert "変更済み" in world.refused("fix", key=check["key"], how="point", rows=["none"], to=support)
 
     change = page.fix(check["key"], "point", rows=[line], to=support, reason="古い分類")
     assert (change["kind"], change["state"], change["before"], change["after"], change["rows"], change["total"], change["reason"], change["left"]) == (
@@ -140,7 +140,7 @@ def test_records_whose_name_and_ids_do_not_agree_are_made_to(world, page):
                       record("y5", ["船舶", "貨物船"], ship, building_id="BLD-NONE"),
                       record("y6", ["船舶"], world.ids["船舶"], candidates=(KindCandidate("船舶 > 貨物船", ""), KindCandidate("船舶 > 支援船", support)))])
     checks = page.look()
-    assert ("船舶 > 貨物船（分類 ID が違う）", "貨物船", 1) in said(checks[f"apart:{RECORDS}:class"])
+    assert ("船舶 > 貨物船（分類 ID が不一致）", "貨物船", 1) in said(checks[f"apart:{RECORDS}:class"])
     assert said(checks[f"apart:{RECORDS}:member"]) == [("第一丸（船舶 > 貨物船、個体 ID なし）", "第一丸", 1)]
     assert [r["count"] for r in checks[f"apart:{RECORDS}:candidates"]["found"]] == [1]
     assert said(checks[f"gone:{RECORDS}:memberId"]) == [("member-gone", "別の船", 1)]
@@ -170,7 +170,7 @@ def test_a_team_kept_by_its_name_and_its_id_is_read_as_it_is_written(world, page
     checks = page.look()
     assert sorted(said(checks["apart:requests:TEAM_ID"])) == sorted([("旧第1班 → 第1班", "横須賀 定点", 1), ("第2班（ID なし）", others[0], 1)])
     assert said(checks["gone:requests:TEAM_ID"]) == [("なくなった班", others[1], 1)]
-    assert said(checks["apart:teams:PARENT_TEAM_ID"]) == [("第1班（ID が違う）", "第2班", 1)]
+    assert said(checks["apart:teams:PARENT_TEAM_ID"]) == [("第1班（ID が不一致）", "第2班", 1)]
     before = page.everything()
     one = page.fix("apart:requests:TEAM_ID", "align")
     listed = world.get("choices", key="gone:requests:TEAM_ID", text="第2")
@@ -190,11 +190,11 @@ def test_a_name_two_rows_have_is_for_a_person_to_give_an_id(world, page):
     page.add("teams", {"GROUP_NAME": "第2班", "TEAM_ID": "TEAM-000077"})
     page.set("requests", "REQ_NAME", names[0], REQUEST_GROUP="第2班", TEAM_ID=None)
     page.set("requests", "REQ_NAME", names[1], REQUEST_GROUP="第1班", TEAM_ID=None)
-    key, unsure = "apart:requests:TEAM_ID", ("第2班（同じ名前の登録が 2 つ以上。ArcGIS Pro で ID を入れる）", names[0], 1)
+    key, unsure = "apart:requests:TEAM_ID", ("第2班（同じ名前の登録が 2 つ以上。ArcGIS Pro で ID を入力）", names[0], 1)
     assert said(page.look()[key]) == [("第1班（ID なし）", names[1], 1), unsure]
     page.fix(key, "align")
     assert {r["REQ_NAME"]: r["TEAM_ID"] for r in page.raw("requests") if r["REQ_NAME"] in names} == {names[0]: None, names[1]: "TEAM-000001"}
-    assert said(page.found()[key]) == [unsure] and "直す行なし" in world.refused("fix", key=key, how="align")
+    assert said(page.found()[key]) == [unsure] and "修正する行なし" in world.refused("fix", key=key, how="align")
 
 
 def test_a_name_of_no_row_is_told_only_where_it_should_be_one(world, page):
@@ -287,7 +287,7 @@ def test_a_link_to_what_is_gone_is_taken_off_and_put_back(world, page):
     key = "gone:eventLinks:item:observation"
     # (A record deleted is still there, to be restored; an 画像 is not looked for.)
     assert said(checks[key]) == [("消えた記録", "東京湾 船舶事故（サンプル）", 1)] and [f["how"] for f in checks[key]["fixes"]] == ["remove"]
-    assert "この PC だけ" in checks[key]["note"]
+    assert "この PC のみ" in checks[key]["note"]
     assert said(checks["gone:areas:parent"]) == [("NA-777777", "横須賀港", 1)]
     before = page.everything()
     changes = [page.fix(key, "remove"), page.fix("gone:areas:parent", "point", to="na-000001"), page.fix("gone:areas:category", "clear")]
@@ -313,7 +313,7 @@ def test_rows_without_an_id_are_given_one(world, page, tmp_path):
     checks = page.look()
     assert said(checks["gone:requests:TEAM_ID"]) == [("第9班", "横須賀 定点", 1)]
     assert [r[0] for r in said(checks["codes:teams:empty"])] == ["第9班", "第10班"]
-    assert checks["codes:teams:empty"]["fixes"] == [{"how": "number", "label": "ID を振る", "pick": "", "undo": False}]
+    assert checks["codes:teams:empty"]["fixes"] == [{"how": "number", "label": "ID を付与", "pick": "", "undo": False}]
     for key in ("teams", "satellites", "organizations", "taxonomy"):
         change = page.fix(f"codes:{key}:empty", "number")
         assert (change["kind"], change["state"], change["can"]["undo"]) == ("DATA_NUMBER", "DONE", False)
@@ -327,7 +327,7 @@ def test_rows_without_an_id_are_given_one(world, page, tmp_path):
     assert next(r["ORG_ID"] for r in page.raw("orgTable") if r["ORG_NAME"] == "番号なし").startswith("ORG-")
     # The classes are given the ID they were read with.
     assert {r["PATH"]: r["CLASS_ID"] for r in page.raw("classes") if not r["PATH"].startswith("#")} == {k: v for k, v in world.ids.items()}
-    assert "そのまま使う" in world.refused("undo", id=change["id"])
+    assert "そのまま使用" in world.refused("undo", id=change["id"])
     assert not any(c["lines"] for k, c in page.look().items() if k.startswith("codes:"))
 
 
@@ -441,7 +441,7 @@ def test_a_table_that_cannot_be_edited_or_read_is_told(world, page, monkeypatch)
 
     monkeypatch.setattr(Reference, "writable", staticmethod(lambda table: "Alerts" not in table.source.url))
     check = page.look()["gone:rules:kind"]
-    assert (check["lines"], check["fixes"], check["locked"]) == (1, [], "編集不可の表（ArcGIS Pro で直す）")
+    assert (check["lines"], check["fixes"], check["locked"]) == (1, [], "編集不可の表（ArcGIS Pro で修正）")
     assert "編集不可" in world.refused("fix", key=check["key"], how="point", to="x")
     layer = world.client.layer
 

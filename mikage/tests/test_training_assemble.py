@@ -99,7 +99,7 @@ def test_a_service_named_that_no_url_is_under_is_a_problem_of_the_settings_file(
     value["training"]["services"][f"{PROD}/Typo/FeatureServer"] = PRACTICE + "2"
     config, problems = parse_config(value)
     assert [p for p in problems if "training" in p] == [
-        f"training.services の「{PROD}/Typo/FeatureServer」は、この設定ファイルのどの URL にもない（練習用に置き換えるものなし）"]
+        f"training.services の「{PROD}/Typo/FeatureServer」は、この設定ファイルのどの URL にもなし（練習用に置き換えるものなし）"]
     assert config.training.assembled and not config.training.builtin
     # Only the left-out keys' URLs under it: nothing to make the practice's either.
     assert unused_services({"users": f"{MIKAGE}/20"}, ((MIKAGE, PRACTICE),)) != []

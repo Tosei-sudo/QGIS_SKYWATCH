@@ -27,7 +27,7 @@ WHAT = "チケット: 文章から仮入力"
 class TicketDraft(MainAsk):
     """文章から仮入力 for core/analysis_server.py (`ticket_draft(body)`, called in a thread of the server's)."""
 
-    busy = "ほかの文章を読み取り中"
+    busy = "他の文章を読み取り中"
 
     def __init__(self, context, parent: Optional[QObject] = None):
         super().__init__(parent)

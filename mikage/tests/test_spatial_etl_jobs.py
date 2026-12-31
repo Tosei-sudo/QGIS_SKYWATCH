@@ -51,7 +51,7 @@ def test_the_settings_file_key():
     assert s.try_limit == jobs.TRY_LIMIT
     assert problems == ["spatialEtl の connections の「読み」は .sde のファイル",
                         "spatialEtl の名前「本番」が connections と folders の両方にある",
-                        "spatialEtl の tryLimit は 1〜5000 の整数（試し実行で読む行の数）"]
+                        "spatialEtl の tryLimit は 1〜5000 の整数（試し実行で読み込む行の数）"]
     assert s.places() == {"本番": {"kind": "sde", "path": "\\\\gisfs\\etl\\owner.sde"},
                           "共有": {"kind": "folder", "path": "\\\\gisfs\\etl\\data"}}
     config, problems = parse_config_text(json.dumps({"spatialEtl": {"connections": {}}}))
@@ -73,9 +73,9 @@ def test_places_say_why_they_cannot_be_used(tmp_path):
     assert off.handle("POST", "/try", {}, {"pipeline": _pipeline()})[0] == 409
     missing = jobs.EtlJobs(lambda: SETTINGS)
     assert missing.handle("GET", "/places", {}, None)[1] == {
-        "ready": False, "why": "ArcGIS Pro の Python がない: C:/ArcGIS/python.exe", "tryLimit": 500,
+        "ready": False, "why": "ArcGIS Pro の Python なし: C:/ArcGIS/python.exe", "tryLimit": 500,
         "places": [{"name": "本番", "kind": "sde"}], "portal": "",
-        "portalWhy": "公開先のポータルがない（設定ファイルの spatialEtl.portal に書く）"}
+        "portalWhy": "公開先のポータルなし（設定ファイルの spatialEtl.portal で指定）"}
 
 
 def test_try_then_stage_and_the_sd(window):
@@ -104,7 +104,7 @@ def test_try_then_stage_and_the_sd(window):
     changed = _pipeline()
     changed["nodes"][3]["where"] = "OBSERVED_AT >= {基準日時-1d}"
     status, value = window.handle("POST", "/stage", {}, {"pipeline": changed, "service": {"name": "RecentObs"}})
-    assert (status, value["error"]["message"]) == (409, "この組み立ては試し実行が通っていない（直したら試し実行し直す）")
+    assert (status, value["error"]["message"]) == (409, "この組み立ては試し実行に未合格（修正後に再度試し実行）")
 
 
 def test_a_pipeline_with_problems_is_not_started(window):
@@ -135,7 +135,7 @@ def test_describe_lists_a_folder_here_and_a_connection_with_arcgis_pro(tmp_path)
                                               {"name": "sub", "kind": "folder"}]}
         assert asked == []  # フォルダは MIKAGE が見る（Pro を待たない）
         out = _wait(e, e.handle("POST", "/describe", {}, {"place": "共有", "path": "../.."})[1]["job"])
-        assert out["state"] == "failed" and out["error"] == "フォルダの外は見られない"
+        assert out["state"] == "failed" and out["error"] == "フォルダの外は参照不可"
         tables = _wait(e, e.handle("POST", "/describe", {}, {"place": "本番"})[1]["job"])
         assert {"name": "TBL_KIND", "kind": "table"} in tables["answer"]["items"]
         fields = _wait(e, e.handle("POST", "/describe", {}, {"source": {"type": "sde", "connection": "本番", "name": "TBL_AREA"}})[1]["job"])
@@ -143,7 +143,7 @@ def test_describe_lists_a_folder_here_and_a_connection_with_arcgis_pro(tmp_path)
         assert [f["name"] for f in fields["answer"]["fields"]] == ["AREA_NAME"]
         assert asked == ["describe", "describe"]
         outside = _wait(e, e.handle("POST", "/describe", {}, {"source": {"type": "file", "folder": "共有", "path": "../x.csv"}})[1]["job"])
-        assert outside["error"] == "ファイルはフォルダの中から選ぶ（.. や絶対パスは不可）"
+        assert outside["error"] == "ファイルはフォルダ内から選択（.. や絶対パスは不可）"
     finally:
         e.stop()
 
@@ -166,7 +166,7 @@ def test_one_run_at_a_time_and_cancel():
         first = e.handle("POST", "/try", {}, {"pipeline": _pipeline()})[1]["job"]
         started.wait(5)
         status, value = e.handle("POST", "/try", {}, {"pipeline": _pipeline()})
-        assert (status, value["error"]["message"]) == (409, "実行中（試し実行）。終わるか取り消してから")
+        assert (status, value["error"]["message"]) == (409, "実行中（試し実行）。終了か取り消しの後に実行")
         assert e.handle("POST", "/cancel", {}, {"id": first}) == (200, {"cancelled": True})
         assert _wait(e, first)["state"] == "cancelled"
         second = e.handle("POST", "/try", {}, {"pipeline": _pipeline()})[1]["job"]
@@ -202,7 +202,7 @@ def test_arcgis_pros_python_runs_a_copy_of_the_engine_in_its_own_folder(tmp_path
     assert sorted(os.listdir(tmp_path)) == ["answer.json", "request.json", "spatial_etl.py"]
     env = jobs._clean_env()
     assert "PYTHONHOME" not in env and "GDAL_DATA" not in env and env["PYTHONUTF8"] == "1"
-    with pytest.raises(jobs.etl.EtlError, match="ArcGIS Pro の Python がない"):
+    with pytest.raises(jobs.etl.EtlError, match="ArcGIS Pro の Python なし"):
         jobs.process_engine(str(tmp_path / "none.exe"))("run", {}, str(tmp_path), lambda p: None, lambda: False)
 
 
@@ -214,7 +214,7 @@ def test_the_command_refuses_anything_but_a_try(tmp_path, monkeypatch):
     req, ans = tmp_path / "r.json", tmp_path / "a.json"
     req.write_text(json.dumps({"pipeline": _pipeline(), "mode": "full"}), encoding="utf-8")
     etl.main(["run", str(req), str(ans)])
-    assert json.loads(ans.read_text(encoding="utf-8"))["error"] == "MIKAGE から動かせるのは試し実行だけ（本番は公開した Web ツールで）"
+    assert json.loads(ans.read_text(encoding="utf-8"))["error"] == "MIKAGE から実行できるのは試し実行のみ（本番は公開した Web ツールで実行）"
 
 
 def test_the_window_on_the_pages_server(window):

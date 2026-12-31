@@ -128,14 +128,14 @@ def overviews_of(value: Any, problems: list[str]) -> OverviewOptions:
         if text in LOCATIONS:
             location = text
         else:
-            problems.append("overviews.location は auto（書き込めれば画像の隣）・cache（常にキャッシュ）・temp（一時フォルダ。QGIS を閉じたら消す）のどれかで指定")
+            problems.append("overviews.location は auto（書き込み可能な場合は画像の隣）・cache（常にキャッシュ）・temp（一時フォルダ。QGIS の終了時に削除）のいずれかで指定")
     scope = DEFAULT_OVERVIEWS.scope
     if "scope" in value:
         text = str(value["scope"]).strip().lower()
         if text in SCOPES:
             scope = text
         else:
-            problems.append("overviews.scope は all（QGIS に追加した画像すべて）か catalog（画像カタログから開いた画像だけ）で指定")
+            problems.append("overviews.scope は all（QGIS に追加した画像すべて）か catalog（画像カタログから開いた画像のみ）で指定")
     threads = DEFAULT_OVERVIEWS.threads
     if "threads" in value:
         v = value["threads"]

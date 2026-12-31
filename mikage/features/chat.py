@@ -229,7 +229,7 @@ class Chat(Feature):
                 if places:
                     then(found_choice(text, places[0], POINT_KM), "")
                 else:
-                    then(None, tr("見つからず（{e}）").format(e="、".join(errors)) if errors else tr("見つからず"))
+                    then(None, tr("見つからない（{e}）").format(e="、".join(errors)) if errors else tr("見つからない"))
 
             run_task(tr("地名・住所の検索"), lambda task: search.search(text, task.isCanceled), found,
                      lambda m: then(None, m), hidden=True)
@@ -282,9 +282,9 @@ class Chat(Feature):
                 picked[id(catalog)] = list(pick.sensors)
                 return list(pick.sensors)
             if any(w in KINDS for w in pick.missing) and not pick.listed:
-                return tr("センサーの一覧が読み込み不可、{k}で検索不可（衛星・種別を消すか、衛星の名前で）").format(
+                return tr("センサーの一覧が読み込み不可、{k}で検索不可（衛星・種別を消去するか、衛星の名前を指定）").format(
                     k="・".join(w for w in pick.missing if w in KINDS))
-            return tr("「{w}」に当たるセンサーなし（衛星・種別を直すか消す）").format(w="、".join(words))
+            return tr("「{w}」に該当するセンサーなし（衛星・種別を変更するか消去）").format(w="、".join(words))
 
         first, last = reading.period or (None, None)
         where = place.label if place is not None else tr("地図の表示範囲")
@@ -378,7 +378,7 @@ class Chat(Feature):
             return []
         if not pick.sensors:
             if any(w in KINDS for w in pick.missing) and not pick.listed:
-                raise RuntimeError(tr("画像カタログのセンサーの一覧が読み込み不可、{k}で検索不可（衛星・種別を消すか、衛星の名前で）")
+                raise RuntimeError(tr("画像カタログのセンサーの一覧が読み込み不可、{k}で検索不可（衛星・種別を消去するか、衛星の名前を指定）")
                                    .format(k="・".join(w for w in pick.missing if w in KINDS)))
-            raise RuntimeError(tr("「{w}」に当たるセンサーが画像カタログになし（衛星・種別を直すか消す）").format(w="、".join(words)))
+            raise RuntimeError(tr("「{w}」に該当するセンサーが画像カタログになし（衛星・種別を変更するか消去）").format(w="、".join(words)))
         return pick.sensors

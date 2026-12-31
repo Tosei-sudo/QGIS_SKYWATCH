@@ -161,9 +161,9 @@ def find_images(folder: str, patterns: Sequence[str], walk: Optional[Callable[[s
             stopped = "取消"
             break
         if seen > max_entries:
-            more, stopped = True, f"ファイル・フォルダが {max_entries:,} を超えたため途中まで"
+            more, stopped = True, f"ファイル・フォルダが {max_entries:,} を超えたため途中までで終了"
             break
         if clock() - started > max_seconds:
-            more, stopped = True, f"{int(max_seconds)} 秒を超えたため途中まで"
+            more, stopped = True, f"{int(max_seconds)} 秒を超えたため途中までで終了"
             break
     return FolderImages(sorted(found, key=natural_key), more, stopped, len(errors))

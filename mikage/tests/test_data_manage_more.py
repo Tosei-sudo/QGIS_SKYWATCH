@@ -189,12 +189,12 @@ def test_what_was_put_on_since_is_taken_back_first(ships):
     ships.wait()
     second = made(ships, {**WORDS, "sources": ["入港"], "target": "着岸"})
     ships.wait()
-    assert "「入港」はあとで「着岸」に統合" in ships.refused("undo", id=first)
+    assert "「入港」は後で「着岸」に統合" in ships.refused("undo", id=first)
     one = made(ships, MEMBERS)
     ships.wait()
     two = made(ships, {**MEMBERS, "sources": ["member-ship"], "target": "member-2"})
     ships.wait()
-    assert "あとの統合を先に元に戻す" in ships.refused("undo", id=one)
+    assert "後の統合を先に元に戻す" in ships.refused("undo", id=one)
     for change in (two, one, second, first):
         ships.post("undo", id=change)
         assert ships.wait() == ""

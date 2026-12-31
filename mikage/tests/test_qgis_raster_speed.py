@@ -94,8 +94,8 @@ def test_values_someone_else_set_are_left(monkeypatch):
     assert gdal.GetConfigOption(THREADS) == "2" and gdal.GetCacheMax() == before
     assert raster_speed.gdal_set() == {}
     rows = {row.what: row for row in raster_speed.rows()}
-    assert rows["GDAL の読み込みのスレッド（GDAL_NUM_THREADS）"].state == "環境変数などの値のまま"
-    assert rows["GDAL のブロックキャッシュ（GDAL_CACHEMAX）"].state == "環境変数などの値のまま"
+    assert rows["GDAL の読み込みのスレッド（GDAL_NUM_THREADS）"].state == "環境変数などの値を使用"
+    assert rows["GDAL のブロックキャッシュ（GDAL_CACHEMAX）"].state == "環境変数などの値を使用"
 
 
 def test_qgis_options_slower_than_its_defaults_are_changed_once_and_can_be_put_back():
@@ -105,8 +105,8 @@ def test_qgis_options_slower_than_its_defaults_are_changed_once_and_can_be_put_b
     s.setValue(ZOOMED_OUT, "bilinear")
     plugin, iface = start()
     canvas = iface.mapCanvas()
-    wait_for(lambda: any("速く描くため QGIS のオプション" in w.text() for w in messages(iface)), ms=5000)
-    item = next(w for w in messages(iface) if "速く描くため QGIS のオプション" in w.text())
+    wait_for(lambda: any("高速化のため QGIS のオプション" in w.text() for w in messages(iface)), ms=5000)
+    item = next(w for w in messages(iface) if "高速化のため QGIS のオプション" in w.text())
     assert "3 件" in item.text() and "並列描画・描画キャッシュ・早期リサンプリング" in item.text()
     assert "複数の CPU コアで並列にレイヤーを描画: オフ → オン" in item.toolTip()
     # In QGIS's options and on the map canvas right away; early resampling for the layers added from now on.
@@ -125,7 +125,7 @@ def test_qgis_options_slower_than_its_defaults_are_changed_once_and_can_be_put_b
     # Not again at the next start: the person chose them so.
     plugin, iface = start()
     APP.processEvents()
-    assert not any("速く描くため QGIS のオプション" in w.text() for w in messages(iface))
+    assert not any("高速化のため QGIS のオプション" in w.text() for w in messages(iface))
     assert not raster_speed.as_bool(s.value(PARALLEL), True)
     plugin.unload()
 
@@ -158,7 +158,7 @@ def test_the_dialog_turns_it_off_and_on(monkeypatch):
     # 縮小・拡大をなめらかに (rasterSpeed.smooth, on by default): on and off with the rest, and by itself.
     assert smooth_read.on() and "MIKAGE が使用（設定ファイルの rasterSpeed.smooth）" in texts and dialog.smooth.isChecked()
     assert "画素を選択して" in dialog.set_smooth(False) and not smooth_read.on() and smooth_read.ON
-    assert "使わない" in [dialog.table.item(r, 2).text() for r in range(dialog.table.rowCount())]
+    assert "使用しない" in [dialog.table.item(r, 2).text() for r in range(dialog.table.rowCount())]
     assert dialog.set_smooth(True) == "縮小・拡大・回転した画像をなめらかに描画" and smooth_read.on()
     # 回した地図・ピラミッドのない大きな画像 (rasterSpeed.smoothTurn・partsFirst, on by default): the first with 「なめらかに描画」 too.
     assert image_draw.turns() and "MIKAGE が使用（設定ファイルの rasterSpeed.smoothTurn）" in texts
@@ -236,11 +236,11 @@ def test_the_settings_file_can_stop_it(tmp_path):
     APP.processEvents()
     assert not raster_speed.as_bool(s.value(PARALLEL), True) and coarser_level.LIMIT == 3 and not warp_draw.ON
     texts = [r.state for r in raster_speed.rows()]
-    assert "使わない（設定ファイルの rasterSpeed.gdalWarp が false）" in texts
-    assert "使わない（設定ファイルの rasterSpeed.surround が false）" in texts and not surround.on()
-    assert "使わない（設定ファイルの rasterSpeed.smooth が false）" in texts and not smooth_read.on()
-    assert "使わない（設定ファイルの rasterSpeed.smoothTurn が false）" in texts and not image_draw.turns()
-    assert "使わない（設定ファイルの rasterSpeed.partsFirst が false）" in texts and not image_draw.PARTS_FIRST
+    assert "使用しない（設定ファイルの rasterSpeed.gdalWarp が false）" in texts
+    assert "使用しない（設定ファイルの rasterSpeed.surround が false）" in texts and not surround.on()
+    assert "使用しない（設定ファイルの rasterSpeed.smooth が false）" in texts and not smooth_read.on()
+    assert "使用しない（設定ファイルの rasterSpeed.smoothTurn が false）" in texts and not image_draw.turns()
+    assert "使用しない（設定ファイルの rasterSpeed.partsFirst が false）" in texts and not image_draw.PARTS_FIRST
     if CORES >= 3 and raster_speed.gdal_version() >= 3060000:
         assert gdal.GetConfigOption(THREADS) == str(CORES - 1)
     plugin.unload()

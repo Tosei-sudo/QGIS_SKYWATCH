@@ -310,7 +310,7 @@ class OfflineObservationStore(_Waiting):
                     original = record_of(p) or o
                     keep_draft(Draft(original, _form_values(original), original.present, editing_id=o.id,
                                      base_updated=int(p.base) if p.base is not None else None, kept_at=at,
-                                     reason="オフライン中の変更。ほかの人が先に更新したため送信せず。フォームで開いて修正",
+                                     reason="オフライン中の変更。他の人が先に更新したため未送信。フォームで開いて修正",
                                      needs_check=True))
                     self.work.drop(self.kind, self.label, [o.id])
                     report.drafts += 1
@@ -465,7 +465,7 @@ def upload_drafts(store: Any, work: OfflineWork, report: UploadReport, now: Call
     by_id: dict[str, Draft] = {}
     for d in drafts:
         if d.editing_id in gone:
-            wait(d, f"{d.record.object_name}: 元の記録が見つからず（削除されたか）", check=True)
+            wait(d, f"{d.record.object_name}: 元の記録が見つからない（削除済みの可能性）", check=True)
             report.drafts += 1
             continue
         if d.editing and hasattr(inner, "expect"):
@@ -492,7 +492,7 @@ def upload_drafts(store: Any, work: OfflineWork, report: UploadReport, now: Call
         if record_id in saved:
             continue
         if record_id in conflicts:
-            wait(d, f"{d.record.object_name}: あとでほかの人が変更したので未送信（フォームで開いて修正）", check=True)
+            wait(d, f"{d.record.object_name}: 後で他の人が変更したため未送信（フォームで開いて修正）", check=True)
             report.drafts += 1
         else:
             wait(d, error_text or "送信に失敗")

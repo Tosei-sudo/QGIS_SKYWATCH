@@ -65,17 +65,17 @@ class AlignAlgorithm(QgsProcessingAlgorithm):
         return tr(
             "画像の模様を照合（位相相関）して基準の画像とのずれを自動で算出し、ずれを補正した画像を作成。\n\n"
             "重なる範囲全体を粗く照合してから、格子状の数か所を基準の画像の解像度で照合してタイポイントにし、"
-            "平行移動（中央値）かアフィン（最小二乗、外れ値は除外）で補正。アフィンは照合できた所が 6 か所以上のときのみ、少なければ平行移動。\n"
+            "平行移動（中央値）かアフィン（最小二乗、外れ値は除外）で補正。アフィンは照合に成功した箇所が 6 か所以上の場合のみ。少ない場合は平行移動。\n"
             "照合には各画像の選択バンドを使用、結果にはすべてのバンドを保持（基準の画像の格子）。"
-            "明るさの違う画像どうしでも照合できるが、模様の少ない画像（水面など）は照合不可。"
+            "明るさの異なる画像どうしでも照合できるが、模様の少ない画像（水面など）は照合不可。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterRasterLayer(self.REFERENCE, tr("基準の画像")))
         self.addParameter(QgsProcessingParameterBand(self.REFERENCE_BAND, tr("基準のバンド（照合用）"), 1, self.REFERENCE))
-        self.addParameter(QgsProcessingParameterRasterLayer(self.TARGET, tr("合わせる画像")))
-        self.addParameter(QgsProcessingParameterBand(self.TARGET_BAND, tr("合わせる画像のバンド（照合用）"), 1, self.TARGET))
-        self.addParameter(QgsProcessingParameterEnum(self.HOW, tr("直し方"), [tr(x) for x in HOW_LABELS], defaultValue=0))
+        self.addParameter(QgsProcessingParameterRasterLayer(self.TARGET, tr("位置を合わせる画像")))
+        self.addParameter(QgsProcessingParameterBand(self.TARGET_BAND, tr("位置を合わせる画像のバンド（照合用）"), 1, self.TARGET))
+        self.addParameter(QgsProcessingParameterEnum(self.HOW, tr("補正方法"), [tr(x) for x in HOW_LABELS], defaultValue=0))
         advanced = [
             QgsProcessingParameterEnum(self.PATCHES, tr("照合する所（縦横）"), [f"{n} × {n}" for n in PATCHES], defaultValue=1),
             QgsProcessingParameterEnum(self.RESAMPLE, tr("再サンプリング"), [tr(x) for x in RESAMPLE_LABELS], defaultValue=0),
@@ -89,11 +89,11 @@ class AlignAlgorithm(QgsProcessingAlgorithm):
         reference = self.parameterAsRasterLayer(parameters, self.REFERENCE, context)
         target = self.parameterAsRasterLayer(parameters, self.TARGET, context)
         if reference is None or target is None:
-            raise QgsProcessingException(tr("基準の画像と合わせる画像を開く必要あり"))
+            raise QgsProcessingException(tr("基準の画像と位置を合わせる画像を開く必要あり"))
         if not file_of(reference) or not file_of(target):
             raise QgsProcessingException(tr("ファイルの画像（GDAL で開いたラスター）のみ対応"))
         if reference.id() == target.id() or file_of(reference) == file_of(target):
-            raise QgsProcessingException(tr("基準と違う画像を選択"))
+            raise QgsProcessingException(tr("基準と異なる画像を選択"))
         self._files = (file_of(reference), file_of(target))
         self._units = "°" if reference.crs().isGeographic() else " m"
         self._look = (str(target.customProperty(er.PROPERTY) or ""), f"{target.name()}_aligned")

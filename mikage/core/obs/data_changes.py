@@ -39,7 +39,7 @@ TABLES: dict[str, dict[str, str]] = {"url": DEFAULT_CHANGE_FIELDS, "items": DEFA
 NEEDED: dict[str, tuple[str, ...]] = {
     "url": tuple(r for r in DEFAULT_CHANGE_FIELDS if r not in ("undoneBy", "undoneAt", "doneAt")), "items": tuple(DEFAULT_ITEM_FIELDS),
 }
-SAID: dict[str, str] = {"url": "データの変更の記録", "items": "データの変更の中身"}
+SAID: dict[str, str] = {"url": "データの変更の記録", "items": "データの変更の内容"}
 
 #: CHANGE_KIND: classes merged, a class renamed or moved, individuals made one, 活動 put together; rows put right after データの点検, given their IDs;
 #: the records of some 対象物 given another class, some records another 活動 (記録の付け直し).
@@ -80,7 +80,7 @@ def data_changes_of(value: Any, problems: list[str]) -> Optional[DataChangeSetti
             problems.append(f"{at}.{k} は使用不可のキー（{'・'.join(known)}）")
     missing = [k for k in TABLES if value.get(k) in (None, "", False)]
     if missing:
-        problems.append(f"{at} に表の指定なし: {'・'.join(missing)}（「データ管理」は 2 個の表がそろうと使用可能）")
+        problems.append(f"{at} に表の指定なし: {'・'.join(missing)}（「データ管理」は 2 個の表がすべて必要）")
         return None
     tables: dict[str, EsriSource] = {}
     for key, defaults in TABLES.items():
@@ -245,7 +245,7 @@ def former_or_none(store: Any, before: FormerNames = NO_NAMES, log: Optional[Cal
         return read() if read is not None else NO_NAMES
     except Exception as error:  # noqa: BLE001
         if log is not None:
-            log(f"{SAID['url']}の取得に失敗（前の名前の読み替えは前に読んだまま）: {errors.detailed(error)}")
+            log(f"{SAID['url']}の取得に失敗（前の名前の読み替えは前回の取得分を使用）: {errors.detailed(error)}")
         return before
 
 

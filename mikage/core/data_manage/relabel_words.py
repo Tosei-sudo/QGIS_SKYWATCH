@@ -57,7 +57,7 @@ def planned(here: Here, conditions: Conditions, chosen: Sequence[str], word: str
     finder = Finder(here, conditions, seen=True)
     _total, found = finder.found()
     if found is None:
-        raise PlanError(f"条件に合う記録が {MOST:,} 件を超えた（条件を足す）")
+        raise PlanError(f"条件に合う記録が {MOST:,} 件を超過（条件の追加が必要）")
     out = WordsPlan(word, finder.index)
     theirs = [o for o in found if o.id in wanted]
     out.gone = len(wanted) - len(theirs)

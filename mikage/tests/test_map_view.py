@@ -26,7 +26,7 @@ def test_not_known_or_from_straight_down_stays_north_up_with_the_reason():
     assert up is None and "進行方向が不明" in why
     # Optical from nearly straight down: its satellite's direction means little.
     up, why = bearing_up("satellite", Directions(toward=100.0, off_nadir=1.5))
-    assert up is None and "ほぼ真下" in why and "1.5°" in why
+    assert up is None and "ほぼ直下" in why and "1.5°" in why
     assert bearing_up("look", Directions(toward=100.0, off_nadir=3.0))[0] == 280.0
 
 

@@ -152,7 +152,7 @@ def test_a_record_set_right_to_another_large_class_is_asked_about(world):
             "lon": here["lon"], "lat": here["lat"], "values": {"kind": other, "object": here["name"]}}
     asked = world.ok("save", body)
     assert (asked["ok"], asked["ask"]) == (False, "across")
-    assert "ほかの記録 1 件" in world.ok("save", {**body, "across": "whole"})["said"]
+    assert "他の記録 1 件" in world.ok("save", {**body, "across": "whole"})["said"]
     assert {r["KIND"] for r in world.records() if r["OBJECT_ID"] == thing["objectId"]} == {other}
 
 
@@ -222,7 +222,7 @@ def test_a_thing_carried_over_and_asked_about_when_it_is_there(world):
     other = {**world.form(THIRD, source=source["id"]), "values": {"kind": "車両", "object": ""}}
     world.ok("finish", {"image": {"id": SECOND}, "sure": True})
     asked = world.ok("save", other)
-    assert asked["ask"] == "across" and "別の対象物に分けるか" in asked["text"]
+    assert asked["ask"] == "across" and "別の対象物に分割するか" in asked["text"]
     split = world.ok("save", {**other, "across": "split"})
     assert split["record"]["objectId"] != source["objectId"] and split["record"]["kind"] == "車両"
 
@@ -289,7 +289,7 @@ def test_the_work_open_elsewhere_comes_first(world):
     assert (asked["ok"], asked["ask"]) == (False, "open") and [x["image"] for x in asked["work"]["open"]] == [SECOND]
     assert world.records(THIRD) == [] and world.ok("carry", {"image": {"id": THIRD}, "things": ["OBJ-1"], "seen": "present"})["ask"] == "open"
     # One's own record is there: closed by 点検して完了, not given back
-    assert "手放せない" in world.no("release", {"image": {"id": SECOND}})
+    assert "担当の解除は不可" in world.no("release", {"image": {"id": SECOND}})
     found = world.ok("finish", {"image": {"id": SECOND}})
     assert not found["ok"] and {f["label"] for f in found["check"]["findings"]} and found["check"]["own"] == 1 and found["work"]["mine"] == "作業中"
     kept = []
@@ -309,7 +309,7 @@ def test_a_work_with_nothing_recorded_is_given_back(world):
     world.inputs.handle("POST", "/work/take", {}, {"image": {"id": SECOND}})
     assert world.ok("around", {"image": {"id": SECOND}})["work"]["mine"] == "作業中"
     got = world.ok("release", {"image": {"id": SECOND}})
-    assert "手放した" in got["said"] and world.work() == [] and got["work"]["mine"] == ""
+    assert "担当を解除" in got["said"] and world.work() == [] and got["work"]["mine"] == ""
     assert "自分の担当なし" in world.no("finish", {"image": {"id": SECOND}})
 
 

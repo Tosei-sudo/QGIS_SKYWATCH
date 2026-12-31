@@ -60,13 +60,13 @@ def test_each_request_keeps_its_checks_and_result_in_a_batch():
     store, fake, client, mine = _ledger(5)
     # R-001 saved by someone else meanwhile, R-002 deleted by someone else, a new one added in the same batch.
     theirs = next(r for r in load_requests(client, store, None) if r.id == "R-001")
-    save_request(EsriClient(fake), store, None, replace(theirs, note="ほかの人"), FIRST + H)
+    save_request(EsriClient(fake), store, None, replace(theirs, note="他の人"), FIRST + H)
     fake.layers[LEDGER].rows = [r for r in fake.layers[LEDGER].rows if r["attributes"]["REQ_ID"] != "R-002"]
     todo = [replace(r, priority=50) for r in mine] + [request("R-NEW", priority=50)]
     out = save_requests(client, store, None, todo, FIRST + 2 * H)
     assert sorted(r.id for r in out.saved) == ["R-000", "R-003", "R-004", "R-NEW"]
     assert out.conflicts == 2 and sorted(r.id for r, _e in out.failed) == ["R-001", "R-002"]
-    assert any("削除済み" in str(e) for _r, e in out.failed) and any("ほかの人が先に変更" in str(e) for _r, e in out.failed)
+    assert any("削除済み" in str(e) for _r, e in out.failed) and any("他の人が先に変更" in str(e) for _r, e in out.failed)
     rows = {r["attributes"]["REQ_ID"]: r["attributes"] for r in fake.layers[LEDGER].rows}
     assert "R-002" not in rows and rows["R-001"]["PRIORITY"] == 500 and rows["R-NEW"]["PRIORITY"] == 50
     assert next(r for r in out.saved if r.id == "R-NEW").object_id is not None
@@ -192,7 +192,7 @@ def test_offline_the_requests_are_kept_and_sent_together_later(tmp_path):
     fake.asked.clear()
     cfg, _ = parse_config({"requestStores": [{"label": "依頼", "url": LEDGER}]})
     report = upload_all(cfg, lambda: client_of(work, switch), lambda: None)
-    assert report.sent == {"request": 2} and len(report.kept) == 1 and "ほかの人" in report.kept[0]
+    assert report.sent == {"request": 2} and len(report.kept) == 1 and "他の人" in report.kept[0]
     assert len(_asked(fake, "applyEdits")) == 1
     assert [p.item_id for p in work.pending("request")] == ["R1"] and work.pending("request")[0].note
     online = {r.id: r.priority for r in load_requests(EsriClient(fake), store, None)}

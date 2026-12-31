@@ -964,7 +964,7 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
         """Asks before deleting the chosen records (取消 by default)."""
         things = len({o.object_id for o in records})
         what = self.tr("選択した記録 {n} 件（対象物 {m} 件）を削除").format(n=len(records), m=things)
-        how = (self.tr("この保存先では完全に消え、復元不可") if self.book.removes_for_good()
+        how = (self.tr("この保存先では完全に削除され、復元不可") if self.book.removes_for_good()
                else self.tr("「管理 ▸ 削除済みも表示」で復元可能"))
         return ask_no(self, self.tr("選択した記録の削除"), what + "\n\n" + how, yes=self.tr("削除"))
 

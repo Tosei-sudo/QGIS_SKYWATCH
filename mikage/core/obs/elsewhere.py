@@ -210,8 +210,8 @@ class ElsewherePart:
             return [], gone
         rows, without = self._carried_apart([c for c in asked if c not in hidden], by_ai)
         if not rows:
-            self._say(f"継続・消失は分類なしの {without} 件だけ。「観測記録の直し」か QGIS で分類を選択" if without
-                      else f"不可範囲内の {len(hidden)} 件だけ。1 件ずつ記録するか、不可にする" if hidden else "この画像に記録済み（最新を取得）")
+            self._say(f"継続・消失は分類なしの {without} 件のみ。「観測記録の直し」か QGIS で分類を選択" if without
+                      else f"不可範囲内の {len(hidden)} 件のみ。1 件ずつ記録するか、不可に変更" if hidden else "この画像に記録済み（最新を取得）")
             return [], gone
         changes: dict[str, Any] = {} if still else {"present": False, "activity": "", "unseen": unseen}
         now = now_ms()

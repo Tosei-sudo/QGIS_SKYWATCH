@@ -63,7 +63,7 @@ def test_the_tab_shows_the_3d_and_where_it_came_from(plugin):
     idle(dock)
     assert dock.lower_tabs.isTabVisible(dock.shape_tab)
     text = dock.shape_facts.text()
-    assert "形状の出典: 数値から（屋根の形と高さ）・LOD 3" in text and "屋根: 切妻" in text and "高さ: 10 m（軒 9 m）" in text, text
+    assert "形状の出典: 数値から作成（屋根の形と高さ）・LOD 3" in text and "屋根: 切妻" in text and "高さ: 10 m（軒 9 m）" in text, text
     assert "開口部: 1 件" in text
     assert dock.shape_view.faces and not dock.shape_view.editable
     # The hangar: its 3D made elsewhere, shown as it is (its top 15 m).
@@ -118,7 +118,7 @@ def test_the_handles_and_the_numbers_change_the_shape_and_saving_writes_four_tab
     assert w.dirty()
     assert w.save()
     text = saved(w)
-    assert "3D の表に書いた（LOD 3）" in text and "開口部 2 件を保存" in text, text
+    assert "3D の表に書き込み済み（LOD 3）" in text and "開口部 2 件を保存" in text, text
     row = ledger_row(fake, "BLD-0001")
     assert (row["ROOF_SHAPE"], row["HEIGHT_M"], row["ROOF_DIRECTION"]) == ("寄棟", 13.0, 0.0)
     assert {"HEIGHT_M", "ROOF_SHAPE", "ROOF_DIRECTION"} <= set(row["MANUAL_FIELDS"].split(","))
@@ -162,7 +162,7 @@ def test_a_3d_made_in_pro_is_asked_about(plugin, monkeypatch):
     w.roof_buttons["gabled"].click()
     monkeypatch.setattr(w, "ask_replace", lambda: True)
     assert w.save()
-    assert "3D の表に書いた" in saved(w)
+    assert "3D の表に書き込み済み" in saved(w)
     (three,) = [r["attributes"] for r in rows(fake, 3) if r["attributes"]["BUILDING_ID"] == "BLD-0003"]
     assert three["SOURCE"] == b3.MIKAGE_SOURCE
     assert not w.banner.isVisible()
@@ -178,7 +178,7 @@ def test_a_server_that_takes_no_3d_keeps_the_numbers(plugin):
     assert w.direction.isEnabled()
     assert w.save()
     text = saved(w)
-    assert "3D の表には書かなかった" in text and "--from-ledger" in text, text
+    assert "3D の表には未反映" in text and "--from-ledger" in text, text
     assert ledger_row(fake, "BLD-0002")["ROOF_SHAPE"] == "片流れ"
     assert not [r for r in rows(fake, 3) if r["attributes"]["BUILDING_ID"] == "BLD-0002"]
 

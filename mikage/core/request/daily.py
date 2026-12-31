@@ -162,7 +162,7 @@ PART = "この日の撮像機会で範囲の約 "
 #: The start of the warning of a pass too cloudy at its moment taken all the same (near the deadline, by hand).
 SHOT_CLOUD = "撮像時刻の雲量 "
 #: Held back as the passes left are too close to the request's other times that day (1 日の回数).
-GAP = "撮像機会なし（ほかの回との間隔）"
+GAP = "撮像機会なし（他の回との間隔）"
 #: Held back as its passes that day are all outside its 時刻 (時間帯 by the clock, tsudo 2026-11-26).
 OFF_CLOCK = "撮像機会なし（指定の時刻にパスなし）"
 #: Held back as its passes that day were gone by when the day was worked out (passes.leave_gone, 2026-12-28).
@@ -174,7 +174,7 @@ SAME_PASS = 10 * 60000.0
 #: Why a request is held back, the first that applies told.
 WHY_HELD = (QUOTA, TEAM_QUOTA, USE_DAY, USE_PASS, OVER, BUSY, CLOUDY, GAP, OUTAGE, PASSED, OFF_CLOCK, NO_PASS)
 #: The start of the warning of a request taken fewer times than its 1 日の回数 asks (the day does not count).
-FEW = "回数が足りない（"
+FEW = "回数が不足（"
 #: Held back as its area is taken already (撮像済み), or about to be by what was handed out on earlier days (撮像待ち).
 TAKEN_ALREADY = "撮像済み（範囲の約 "
 WAITING = "撮像待ち（"
@@ -1306,10 +1306,10 @@ def cloud_tip(c: Candidate) -> str:
     if c.mixed:
         no_go = round(optical_no_go(c.request))
         cloudy = cloudy_names(c)
-        head = f"種別「任意」: 雲量は{cloudy}のパスだけに効き、{no_go}% 以上の{cloudy}のパスは使わない（{clear_names(c)} には効かない）"
+        head = f"種別「任意」: 雲量は{cloudy}のパスのみに適用し、{no_go}% 以上の{cloudy}のパスは使用しない（{clear_names(c)} には適用しない）"
         if c.forecast is None:
             return head if c.satellite is not None and c.satellite.sar else head + "。雲量予報なし"
-        return head + "。" + ("撮像時刻の予報" if c.shot_cloud is not None else f"いちばん雲の少ない{cloudy}のパスの予報" if c.timed
+        return head + "。" + ("撮像時刻の予報" if c.shot_cloud is not None else f"最も雲の少ない{cloudy}のパスの予報" if c.timed
                              else "日中（地方時 9〜15 時）の平均")
     if not c.weather:
         return ""
@@ -1319,11 +1319,11 @@ def cloud_tip(c: Candidate) -> str:
     if c.shot_cloud is not None and c.planned is not None:
         text = f"撮像時刻 {time_text(c.planned)} の予報（{how}）"
         if c.timed and c.cloud is not None and round(c.cloud) != round(c.shot_cloud):
-            text += f"。この日いちばん雲の少ないパスは {round(c.cloud)}%（優先度の 1 の位はこちら）"
+            text += f"。この日最も雲の少ないパスは {round(c.cloud)}%（優先度の 1 の位はこちら）"
         return text
     if c.timed:
-        return f"この日いちばん雲の少ないパスの撮像時刻の予報（{how}）"
-    return "日中（地方時 9〜15 時）の平均（軌道で詰めない衛星）"
+        return f"この日最も雲の少ないパスの撮像時刻の予報（{how}）"
+    return "日中（地方時 9〜15 時）の平均（軌道による割り当ての対象外の衛星）"
 
 
 def pass_text(c: Candidate) -> str:
@@ -1337,7 +1337,7 @@ def pass_text(c: Candidate) -> str:
     parts = [f"{time_text(c.planned)}{time_display.zone_note()}", f"オフナディア角 {look['offNadir']:.1f}°", f"入射角 {look['incidence']:.1f}°",
              "昇交" if shot.ascending else "降交", f"{shot.side}観測", f"連続 {shot.frames} シーン"]
     if len(c.shots) > 1:
-        parts.append(f"ほかに {len(c.shots) - 1} 回の撮像")
+        parts.append(f"他に {len(c.shots) - 1} 回の撮像")
     if c.coverage is not None:
         parts.append(f"範囲の約 {round(c.coverage * 100)}%")
     if c.use_text:

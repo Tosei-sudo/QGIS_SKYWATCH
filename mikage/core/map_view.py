@@ -48,7 +48,7 @@ ORIENTATION_LABELS = {
 NEAR_NADIR = 3.0
 EARTH_RADIUS = 6371.0
 #: Where a direction was found, as the dock says it.
-SOURCES = {"catalog": "カタログの方位角", "adjusted": "設定で直したカタログの方位角", "typed": "幾何補正で入力した方角", "file": "画像のメタデータ",
+SOURCES = {"catalog": "カタログの方位角", "adjusted": "設定で補正したカタログの方位角", "typed": "幾何補正で入力した方角", "file": "画像のメタデータ",
            "columns": "画像の列の向き", "rows": "画像の行の向き", "look": "観測の向き"}
 
 
@@ -81,10 +81,10 @@ def bearing_up(orientation: str, d: Directions) -> tuple[Optional[float], str]:
             return None, "進行方向が不明（画像のメタデータ・観測の向き・画像の行の向きのどれもなし）"
         return d.heading % 360, SOURCES.get(d.heading_from, d.heading_from)
     if d.toward is None:
-        return None, ("衛星の方位が不明（カタログの方位角は設定で使わない・画像のメタデータになし）" if d.not_used
+        return None, ("衛星の方位が不明（カタログの方位角は設定により不使用・画像のメタデータになし）" if d.not_used
                       else "衛星の方位が不明（カタログの方位角・画像のメタデータになし）")
     if d.off_nadir is not None and abs(d.off_nadir) < NEAR_NADIR:
-        return None, f"ほぼ真下から撮った画像（オフナディア {abs(d.off_nadir):.1f}°）"
+        return None, f"ほぼ直下の撮像（オフナディア {abs(d.off_nadir):.1f}°）"
     up = d.toward if orientation == "satellite" else d.toward + 180
     return up % 360, SOURCES.get(d.toward_from, d.toward_from)
 

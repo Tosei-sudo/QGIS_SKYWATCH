@@ -50,16 +50,16 @@ class GeodesicBufferAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
-            "WGS 84 楕円体上の距離（m）で地物を拡張（負の距離でポリゴンを縮小）。レイヤーの座標系によらず同じ距離。\n\n"
-            "点の丸いバッファは本当の測地線の円。線・ポリゴンは地物ごとに中心の正距方位図法で拡張して戻す。"
+            "WGS 84 楕円体上の距離（m）で地物を拡張（負の距離でポリゴンを縮小）。距離はレイヤーの座標系に依存しない。\n\n"
+            "点の丸いバッファは正確な測地線の円。線・ポリゴンは地物ごとに中心の正距方位図法で拡張して元の座標系に変換。"
             "QGIS 本体の「バッファ」はレイヤーの座標系の単位（経緯度なら度）で拡張。\n"
-            "バッファが空になる地物（負の距離の点・線、縮んで消えるポリゴン）は除外。"
+            "バッファが空になる地物（負の距離の点・線、縮小でなくなるポリゴン）は除外。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterFeatureSource(self.INPUT, tr("入力レイヤー"), [QgsProcessing.SourceType.TypeVectorAnyGeometry]))
         self.addParameter(QgsProcessingParameterNumber(self.DISTANCE, tr("距離（m、負でポリゴンを縮小）"), QgsProcessingParameterNumber.Type.Double, 100))
-        self.addParameter(QgsProcessingParameterNumber(self.SEGMENTS, tr("円弧の細かさ（90° あたりの分割数）"), QgsProcessingParameterNumber.Type.Integer,
+        self.addParameter(QgsProcessingParameterNumber(self.SEGMENTS, tr("円弧の分割数（90° あたり）"), QgsProcessingParameterNumber.Type.Integer,
                                                        16, False, 1, 90))
         self.addParameter(QgsProcessingParameterEnum(self.CAP, tr("線の端"), [tr(x) for x in CAP_LABELS], defaultValue=0))
         self.addParameter(QgsProcessingParameterBoolean(self.DISSOLVE, tr("結果を 1 つに融合（ディゾルブ）"), False))
@@ -137,15 +137,15 @@ class GeodesicCentroidAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
-            "地物ごとの重心を、地上（WGS 84 楕円体）で算出。地物の中心の正距方位図法で重心を求めて戻すため、"
-            "経緯度や Web メルカトルの伸びに引っ張られない。\n\n"
+            "地物ごとの重心を、地上（WGS 84 楕円体）で算出。地物の中心の正距方位図法で重心を求めて元の座標系に変換するため、経緯度や Web メルカトルの歪みの影響を受けない"
+            "。\n\n"
             "ポリゴンは面積（穴は差し引き）、線は長さ、点は等しく重み付け。属性は元の地物から引き継ぎ。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterFeatureSource(self.INPUT, tr("入力レイヤー"), [QgsProcessing.SourceType.TypeVectorAnyGeometry]))
         self.addParameter(QgsProcessingParameterBoolean(self.PER_PART, tr("マルチポリゴンはパートごとに作成"), False))
-        self.addParameter(QgsProcessingParameterBoolean(self.INSIDE, tr("重心が外に出る形は内側の点を使用"), False))
+        self.addParameter(QgsProcessingParameterBoolean(self.INSIDE, tr("重心が外側になる形状は内側の点を使用"), False))
         self.addParameter(QgsProcessingParameterFeatureSink(self.OUTPUT, tr("重心"), QgsProcessing.SourceType.TypeVectorPoint))
 
     def processAlgorithm(self, parameters, context, feedback) -> dict:  # noqa: N802 (QGIS's name)

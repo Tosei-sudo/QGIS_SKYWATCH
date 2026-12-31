@@ -125,13 +125,13 @@ def request_of(body: Any, base: ImagingRequest, sats: Sequence, area: Any = None
     the 共有の関心地域 chosen (its name, shape, team and priority taken, as 「地域から…」), else the rings sent.
     """
     v = body if isinstance(body, dict) else {}
-    first, last = _day(v.get("start"), "期間の始め"), _day(v.get("end"), "期間の終わり")
+    first, last = _day(v.get("start"), "期間の始め"), _day(v.get("end"), "期間の終了")
     if last < first:
-        raise RequestInputError("期間の終わりは始めより後に")
+        raise RequestInputError("期間の終了は開始より後に設定")
     if (last - first).days > MOST_DAYS:
         raise RequestInputError("期間が長すぎ（10 年まで）")
     if today is not None and last < today:
-        raise RequestInputError("期間がすでに終わっている")
+        raise RequestInputError("期間は終了済み")
     kind = _text(v.get("kind"), 50) or "任意"
     if kind not in KINDS:
         raise RequestInputError(f"種別は {'・'.join(KINDS)} のいずれか")
@@ -249,12 +249,12 @@ def _area(ask: Ask, value: Any):
         raise RequestInputError("共有の関心地域の表が未設定（管理者に連絡: namedAreas）")
     found = areas_by_id(ask.client(), settings, [area_id]).get(area_id.upper()) or []
     if not found:
-        raise RequestInputError(f"共有の関心地域「{area_id}」が見つからない（地域の一覧を更新）")
+        raise RequestInputError(f"共有の関心地域「{area_id}」が見つからない（最新を取得）")
     if len(found) > 1:
         raise RequestInputError(f"共有の関心地域「{area_id}」が {len(found)} 件ある（管理者に連絡: 管理番号の重複）")
     area = found[0]
     if not area.rings:
-        raise RequestInputError(f"共有の関心地域「{area.name or area_id}」に形がない")
+        raise RequestInputError(f"共有の関心地域「{area.name or area_id}」に形状なし")
     return area
 
 
