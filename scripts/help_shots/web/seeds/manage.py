@@ -164,34 +164,37 @@ def deleted():
         at = NOW - int(hours * HOUR)
         return {"DELETED_AT": at, "UPDATED_AT": at, "UPDATED_DATE": at, "UPDATED_USER": by, "UPDATED_BY": by}
 
-    def record(kind, image, seen, name=None, words="停泊", who="鈴木", **more):
+    def record(kind, image, name=None, words="停泊", who="鈴木", **more):
         n = len(out) + 1
-        made = NOW - int((seen - 2) * HOUR)
-        out.append({"attributes": FIRST | {"OBS_ID": uid(990_000 + n), "OBJECT_ID": uid(991_000 + n), "OBJECT_NAME": name or kind.split(" > ")[-1], "KIND": kind, "CLASS_ID": None, "MEMBER_ID": None, "IMAGE_ID": image, "IMAGE_NAME": f"{image}.tif", "IMAGE_TIME": NOW - int(seen * HOUR),
+        made = taken(image) + 2 * HOUR
+        out.append({"attributes": FIRST | {"OBS_ID": uid(990_000 + n), "OBJECT_ID": uid(991_000 + n), "OBJECT_NAME": name or kind.split(" > ")[-1], "KIND": kind, "CLASS_ID": None, "MEMBER_ID": None, "IMAGE_ID": image, "IMAGE_NAME": f"{image}.tif", "IMAGE_TIME": taken(image),
                                            "ACTIVITY": words, "OBSERVER": who, "NOTE": "", "REVIEW_STATE": "", "UNSEEN_REASON": "", "CREATED_AT": made, "UPDATED_AT": made, "DELETED_AT": None} | more, "geometry": {"x": 139.7 + n / 100, "y": 35.4}})
 
     def image(head, hours, clock):
         return f"{head}_{datetime.fromtimestamp(NOW / 1000 - hours * 3600, timezone.utc):%Y%m%d}_{clock}"
 
+    def taken(name):  # 画像の ID の日時（UTC）を撮像日時にする
+        return int(datetime.strptime(name.split("_", 1)[1], "%Y%m%d_%H%M").replace(tzinfo=timezone.utc).timestamp() * 1000)
+
     one, two, cloudy = image("PNEO", 58, "0131"), image("S1A", 67, "2042"), image("PNEO", 58, "0205")
     slip, cloud = gone(3.1, "sato"), gone(20.2, "takahashi")
     for kind, words in ((CARGO, "停泊"), (CARGO, "荷役"), (BOX, "荷役"), ("船舶 > タンカー", "停泊"), ("船舶 > 漁船", "航行")):
-        record(kind, one, 58, words=words, **slip)
+        record(kind, one, words=words, **slip)
     for kind in (CARGO, "船舶 > タンカー", BOX):
-        record(kind, two, 67, who="高橋", **slip)
-    record(CARGO, one, 58, "ひかり丸", "入港", OBJECT_ID=uid(992_000), **slip)
-    record(CARGO, one, 58, "ひかり丸", "入港", OBJECT_ID=uid(992_000), CREATED_AT=NOW - HOUR)  # 削除の後に記録し直したもの
+        record(kind, two, who="高橋", **slip)
+    record(CARGO, one, "ひかり丸", "入港", OBJECT_ID=uid(992_000), **slip)
+    record(CARGO, one, "ひかり丸", "入港", OBJECT_ID=uid(992_000), CREATED_AT=NOW - HOUR)  # 削除の後に記録し直したもの
     for kind in (CARGO, "船舶 > タンカー"):
-        record(kind, cloudy, 57.5, words="", PRESENT=None, UNSEEN_REASON="雲", **cloud)
-    record("船舶 > 支援船", image("WV3", 110, "0148"), 110, "ＡＡ－101", who="渡辺", **gone(76, "watanabe"))
-    record("航空機 > 輸送機", image("WV3", 210, "0152"), 210, words="駐機", **gone(150, "sato") | {"UPDATED_DATE": NOW - 90 * HOUR, "UPDATED_USER": "tanaka"})
+        record(kind, cloudy, words="", PRESENT=None, UNSEEN_REASON="雲", **cloud)
+    record("船舶 > 支援船", image("WV3", 110, "0148"), "ＡＡ－101", who="渡辺", **gone(76, "watanabe"))
+    record("航空機 > 輸送機", image("WV3", 210, "0152"), words="駐機", **gone(150, "sato") | {"UPDATED_DATE": NOW - 90 * HOUR, "UPDATED_USER": "tanaka"})
     server.add(RECORDS, out)
 
-    def area(k, name, seen, reason="", source="", **more):
+    def area(k, name, reason="", source="", **more):
         x = 139.6 + k / 10
-        return {"attributes": {"AREA_ID": uid(995_000 + k), "IMAGE_ID": name, "IMAGE_NAME": f"{name}.tif", "IMAGE_TIME": NOW - int(seen * HOUR), "UNSEEN_REASON": reason, "SOURCE": source, "OBSERVER": "鈴木", "CREATED_AT": NOW - int((seen - 2) * HOUR)} | more,
+        return {"attributes": {"AREA_ID": uid(995_000 + k), "IMAGE_ID": name, "IMAGE_NAME": f"{name}.tif", "IMAGE_TIME": taken(name), "UNSEEN_REASON": reason, "SOURCE": source, "OBSERVER": "鈴木", "CREATED_AT": taken(name) + 2 * HOUR} | more,
                 "geometry": {"rings": [[[x, 35.3], [x + .1, 35.3], [x + .1, 35.4], [x, 35.4], [x, 35.3]]], "spatialReference": {"wkid": 4326}}}
-    server.add(AREAS, [area(1, cloudy, 57.5, "雲", **cloud | {"DELETED_AT": cloud["DELETED_AT"] - 1500}), area(2, image("S1A", 90, "2050"), 90, source="AI誤検出", **gone(52, "watanabe"))])
+    server.add(AREAS, [area(1, cloudy, "雲", **cloud | {"DELETED_AT": cloud["DELETED_AT"] - 1500}), area(2, image("S1A", 90, "2050"), source="AI誤検出", **gone(52, "watanabe"))])
 
 
 print("records", base())
