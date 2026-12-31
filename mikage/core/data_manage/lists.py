@@ -22,7 +22,7 @@ def _sum(counts: Iterable[Count]) -> Count:
     return sum(n for n, _t in counts), max((t for _n, t in counts), default=0)
 
 
-def _added(managed: Managed, read: Callable[[Any], Iterable[tuple[Any, Count]]]) -> tuple[dict[Any, Count], str]:
+def added(managed: Managed, read: Callable[[Any], Iterable[tuple[Any, Count]]]) -> tuple[dict[Any, Count], str]:
     """The records of every 保存先 added up by what `read` says of each; and why they could not be."""
     counts: dict[Any, Count] = {}
     try:
@@ -42,7 +42,7 @@ def people(client: EsriClient, config: Any) -> list[dict[str, str]]:
 
 def classes(managed: Managed, taxa: Sequence[Taxon], index: ClassIndex) -> tuple[list[dict[str, Any]], str]:
     """The classes in their order (`rows`: its own records, `below`: with those below it), and why they were not counted ("" they were)."""
-    counts, why = _added(managed, lambda records: records.counts(index).items())
+    counts, why = added(managed, lambda records: records.counts(index).items())
     below: dict[tuple[str, ...], Count] = {}
     for t in taxa:
         for d in range(1, len(t.path) + 1):
@@ -68,7 +68,7 @@ def written_alike(known: Iterable[Individual]) -> list[tuple[str, ...]]:
 
 def individuals(here: Here) -> dict[str, Any]:
     """The known individuals in the classification's order, and those of a 大分類 written alike (their names, or a name and another's 別名)."""
-    counts, why = _added(here.managed, lambda records: ((i, (n, t)) for (i,), n, t in records.added_up(("memberId",)) if i))
+    counts, why = added(here.managed, lambda records: ((i, (n, t)) for (i,), n, t in records.added_up(("memberId",)) if i))
     known = individuals_of(here.taxa, here.kept_members)
     out = []
     for x in known:
@@ -83,7 +83,7 @@ def activities(here: Here) -> dict[str, Any]:
     class names and no record says (`root` ""). As they are written: one left in its former name is seen here.
     """
     index = ClassIndex(here.taxa, here.former)
-    counts, why = _added(here.managed, lambda records: (((large_class(index.kind(kind, class_id)), word), (n, t))
+    counts, why = added(here.managed, lambda records: (((large_class(index.kind(kind, class_id)), word), (n, t))
                                                         for (kind, class_id, word), n, t in records.added_up(("kind", "classId", "activity")) if word))
     named: dict[tuple[str, str], list[str]] = {}
     for t in here.taxa:
@@ -100,4 +100,4 @@ def activities(here: Here) -> dict[str, Any]:
     return {"activities": out, "why": why}
 
 
-__all__ = ["activities", "classes", "individuals", "people", "written_alike"]
+__all__ = ["activities", "added", "classes", "individuals", "people", "written_alike"]

@@ -46,17 +46,18 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .alert_mail import build_mail
     from .alerts import (
         AlertSettings, AREA_USES, area_use_of, DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, load_geofences, load_named_areas, LogRow,
-        Moment, poll_log, USE_BOTH, USE_INTEREST, USE_PLACE,
+        Moment, NamedArea, poll_log, rings_box, USE_BOTH, USE_INTEREST, USE_PLACE,
     )
     from .areas import area_label, covering_areas
     from .activity_merge import ActivityShift, merged_later, plan_words
     from .class_ids import ClassIndex, ClassMark, MarkQuery, MemberIds, candidates_fix, class_fix, member_fix, plain_kind
-    from .class_merge import BOTH, MergePlan, RecordReturn, RecordShift, plan_merge, rows_of, shifted, taxa_of, without
+    from .class_merge import BOTH, CLASS as CLASS_ROW, MEMBER as MEMBER_ROW, MergePlan, RecordReturn, RecordShift, plan_merge, rows_of, shifted, taxa_of, without
     from .data_changes import (
-        ACTIVITY_MERGE, CLASS_MERGE, CLASS_RENAME, DATA_FIX, DATA_NUMBER, MEMBER_MERGE, DONE as CHANGE_DONE, DataChanges, RUNNING as CHANGE_RUNNING, UNDOING as CHANGE_UNDOING, UNDONE as CHANGE_UNDONE,
+        ACTIVITY_MERGE, CLASS_MERGE, CLASS_RELABEL, CLASS_RENAME, DATA_FIX, DATA_NUMBER, MEMBER_MERGE, DONE as CHANGE_DONE, DataChanges, RUNNING as CHANGE_RUNNING, UNDOING as CHANGE_UNDOING, UNDONE as CHANGE_UNDONE,
         VALUES_MAX, former_or_none,
     )
     from .former_names import FormerNames, MemberPair, NamePair, NO_NAMES, ThingPair, WordPair, renamed as renamed_kind
+    from .relabel import Into, MadeClass, Relabel, RelabelPlan, ThingsOf, made_class, members_query, moved_members, name_taken, new_path, own_names, plan_relabel
     from .member_merge import Individual, MemberShift, individuals_of, plan_members, plan_things
     from .shift import Shift
     from .assignments import Assignment, progress_of, progress_text, same_person, STATUSES, update, with_status, work_text
@@ -106,7 +107,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .record_import import SourceRow
     from .report import marked_page as marked_report, report_file_name, report_level, ReportSelection
     from .satellites import clean, load_satellite_choices, NO_CHOICES, satellite_in_metadata, SatelliteChoices
-    from .scope import merged
+    from .scope import IN_CHUNK, envelope, kind_condition, merged, time_condition, written_condition
     from .setup import LOCAL_LABEL, managed_table, store_sets, store_vocabulary, StoreSet
     from .similar import ANGLES_ALL, ANGLES_NEAR, Cancelled, find_similar
     from .size_match import candidate_text as size_candidate_text, SizeCandidate
@@ -690,5 +691,7 @@ __all__ = [
     "managed_table", "plain_kind", "plan_merge", "renamed_kind", "rows_of", "shifted", "taxa_of", "without",
     "ACTIVITY_MERGE", "ActivityShift", "Individual", "MEMBER_MERGE", "MemberIds", "MemberShift", "Shift", "WordPair", "activity_names", "individuals_of",
     "merged_later", "plan_members", "plan_things", "spellings_key", "plan_words",
+    "CLASS_RELABEL", "CLASS_ROW", "IN_CHUNK", "Into", "MEMBER_ROW", "MadeClass", "NamedArea", "Relabel", "RelabelPlan", "ThingsOf", "envelope", "kind_condition", "made_class",
+    "members_query", "moved_members", "name_taken", "new_path", "own_names", "plan_relabel", "rings_box", "time_condition", "written_condition",
     "DATA_FIX", "DATA_NUMBER", "FIELDS_ROW", "MemberPair", "ThingPair", "candidates_fix", "class_fix", "member_fix",
 ]

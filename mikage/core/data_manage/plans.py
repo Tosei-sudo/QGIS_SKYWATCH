@@ -65,6 +65,10 @@ class Here:
         """The 個体 IDs that have a row in the table of the individuals."""
         return set(self.managed.taxonomy.member_oids)
 
+    @property
+    def member_ids(self) -> MemberIds:
+        return MemberIds(self.taxa, self.fields, self.kept_members, self.former)
+
 
 @dataclass(frozen=True)
 class ChangeKind:
@@ -131,10 +135,6 @@ def _called(x: Individual) -> str:
     return f"{x.name}（{x.kind}）"
 
 
-def _member_ids(here: Here) -> MemberIds:
-    return MemberIds(here.taxa, here.fields, here.kept_members, here.former)
-
-
 def _member_pair(x: Individual, to: str) -> MemberPair:
     return MemberPair(x.id, to, x.names, x.kind)
 
@@ -143,7 +143,7 @@ def _plan_members(here: Here, ask: Mapping[str, Any]) -> Plan:
     sources, target, chosen = _asked(ask, "個体")
     keep = ask.get("keepNames") is not False
     plan = plan_members(here.taxa, sources, target, chosen, keep, here.fields, here.kept_members)
-    index, ids = ClassIndex(here.taxa, here.former), _member_ids(here)
+    index, ids = ClassIndex(here.taxa, here.former), here.member_ids
     whose = MemberShift(index, ids, plan.kept, plan.gone)
     things, mixed, twice = {}, [], {}
     for records in here.managed.records:
@@ -160,7 +160,7 @@ def _plan_members(here: Here, ask: Mapping[str, Any]) -> Plan:
 
 
 def _member_shift(here: Here, detail: Mapping[str, Any], names: Sequence[Any]) -> Shift:
-    return MemberShift(ClassIndex(here.taxa, here.former), _member_ids(here), Individual.of_json(detail["kept"]), [Individual.of_json(x) for x in detail["merged"]],
+    return MemberShift(ClassIndex(here.taxa, here.former), here.member_ids, Individual.of_json(detail["kept"]), [Individual.of_json(x) for x in detail["merged"]],
                        {p.before: p.after for p in names if isinstance(p, ThingPair)})
 
 

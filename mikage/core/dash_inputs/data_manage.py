@@ -21,7 +21,8 @@ def _routed(name: str, body: bool) -> Callable[[Ask, Any], Any]:
         value = (given if isinstance(given, dict) else {}) if body else {k: v[0] if isinstance(v, (list, tuple)) and v else v for k, v in ask.query.items()}
         env = ask.env
         try:
-            desk = DataManageDesk(ask.client(), ask.config(), ask.user(), ask.kept.setdefault("data_manage", {}), changed=lambda: env.changed("data_manage", []))
+            desk = DataManageDesk(ask.client(), ask.config(), ask.user(), ask.kept.setdefault("data_manage", {}), changed=lambda: env.changed("data_manage", []),
+                                  name=lambda: next(iter(env.names()), ""))
             return getattr(desk, name)(value)
         except (CheckError, EsriError) as error:
             raise InputError(str(error)) from None
@@ -35,9 +36,9 @@ def stop(kept: dict) -> None:
 
 
 ROUTES = {
-    **{("GET", f"/{n}"): _routed(n, False) for n in ("home", "individuals", "activities", "changes", "change", "progress", "check", "check_rows", "choices")},
+    **{("GET", f"/{n}"): _routed(n, False) for n in ("home", "individuals", "activities", "changes", "change", "progress", "check", "check_rows", "choices", "conditions")},
     # (POST though it writes nothing: what is chosen may be long.)
-    **{("POST", f"/{n}"): _routed(n, True) for n in ("preview", "merge", "resume", "undo", "fix")},
+    **{("POST", f"/{n}"): _routed(n, True) for n in ("preview", "merge", "resume", "undo", "fix", "records", "relabel_preview", "relabel")},
     ("POST", "/check"): _routed("check_start", True),
 }
 

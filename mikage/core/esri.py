@@ -510,9 +510,9 @@ class EsriClient:
                     out[str(a[field]).strip()] = a
         return out
 
-    def count(self, url: str, where: str, token: Optional[str] = None) -> int:
-        """How many features match now (`returnCountOnly`); EsriError when the answer has no count."""
-        n = self.ask(f"{url}/query", {"where": where, "returnCountOnly": "true"}, token).get("count")
+    def count(self, url: str, where: str, token: Optional[str] = None, extra: Optional[dict[str, str]] = None) -> int:
+        """How many features match now (`returnCountOnly`; `extra`: as query_all's, a geometry); EsriError when the answer has no count."""
+        n = self.ask(f"{url}/query", {"where": where, "returnCountOnly": "true", **(extra or {})}, token).get("count")
         if not is_number(n):
             raise EsriError(code="E104", detail="returnCountOnly: count なし")
         return int(n)

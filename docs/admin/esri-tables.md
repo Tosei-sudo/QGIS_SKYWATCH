@@ -2006,12 +2006,12 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_DATA_CHANGE`（データの変更の記録）
 
-設定ファイルの `dataChanges.url`。[データ管理](../features/data-management.md)で分類を統合したときと、QGIS の「分類体系の編集」で分類の名前を変えた・移したときに、1 つの変更で 1 行。だれが・いつ・なぜ・何を何にしたかと、どこまで進んだかを残す。前の名前で届いたデータを今の分類として読むのにも使うので、**行を消さない**（消すと、その変更の前の名前は読めなくなる）。書くのは MIKAGE だけ。
+設定ファイルの `dataChanges.url`。[データ管理](../features/data-management.md)で分類を統合したとき・記録を付け直したときと、QGIS の「分類体系の編集」で分類の名前を変えた・移したときに、1 つの変更で 1 行。だれが・いつ・なぜ・何を何にしたかと、どこまで進んだかを残す。前の名前で届いたデータを今の分類として読むのにも使うので、**行を消さない**（消すと、その変更の前の名前は読めなくなる）。書くのは MIKAGE だけ。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `CHANGE_ID` | 変更ID | `String(64)` | 変更の ID（`DC-XXXXXXXX`）。**必須** | `id` |
-| `CHANGE_KIND` | したこと | `String(32)` | `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` データの点検で直した・`DATA_NUMBER` データの点検で識別符号を振った。**必須** | `kind` |
+| `CHANGE_KIND` | したこと | `String(32)` | `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` データの点検で直した・`DATA_NUMBER` データの点検で識別符号を振った・`CLASS_RELABEL` 記録の付け直しで分類を変えた。**必須** | `kind` |
 | `STATE` | 状態 | `String(16)` | `RUNNING` 書き換えの途中・`DONE` 完了・`UNDOING` 元に戻す途中・`UNDONE` 元に戻した。**必須** | `state` |
 | `BEFORE_NAMES` | 変える前の名前 | `String(2000)` | 変える前の分類（`船舶 > 貨物`。統合で複数なら改行で区切る）。個体の統合では個体（`第二丸（船舶 > 貨物船）`）、活動の統合では活動。**必須** | `before` |
 | `AFTER_NAME` | 変えたあとの名前 | `String(1000)` | 変えたあとの分類（統合では残した分類・個体・活動）。**必須** | `after` |
