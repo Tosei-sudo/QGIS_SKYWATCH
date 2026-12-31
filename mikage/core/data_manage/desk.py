@@ -21,6 +21,7 @@ from ..obs.api import (
 )
 from . import job, lists
 from .check_desk import CheckError
+from .deleted import DeletedDesk
 from .news import NewsDesk
 from .plans import KINDS, Here, PlanError
 from .records import Managed
@@ -69,7 +70,7 @@ class Job:
         self._ended(self.problem)
 
 
-class DataManageDesk(RelabelDesk, NewsDesk):
+class DataManageDesk(RelabelDesk, NewsDesk, DeletedDesk):
     """One request of the page, by the person using MIKAGE (`kept`: what this window keeps between requests: the job)."""
 
     def __init__(self, client: EsriClient, config: Any, user: str, kept: Optional[dict] = None, now: Callable[[], int] = lambda: int(time.time() * 1000),

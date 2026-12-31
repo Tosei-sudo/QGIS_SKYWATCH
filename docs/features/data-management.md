@@ -18,6 +18,8 @@
 | 1 | 分類の付け直し | MIKAGE の側はできている |
 | 2 | 活動の付け直し、SQL の結果からの受け渡し | まだ |
 
+「削除データの復元」（2026-12-31、設計方針 https://claude.ai/artifact/NMtnoVap7QMFjvf2epaji4 。tsudo「ソフトデリートだけ復元できればいい」で範囲を絞った）は、MIKAGE の側ができている。
+
 ## だれが使えるか
 
 担当「管理者」の人だけ（`data.manage`）。ほかの人にはメニューが出ず、窓口も断る。設定ファイルに `dataChanges` がないとき、分類体系を表（`taxonomyTable`）に持たないときも出ない。QGIS の「分類体系の編集」を使える人は変わらない。
@@ -177,6 +179,24 @@
 - 出さないもの: 設定ファイルの `activities` にある言葉（MIKAGE が選ばせているもの）、統合した前の活動のまま届いた言葉
 - 確認済みは「未確認に戻す」で戻せる。最後にしたことが効く
 
+## 削除データの復元
+
+消しても行が残るもの（削除日時が入るだけのもの）を、全員分並べて復元する。
+
+| 対象 | 対象外 |
+| --- | --- |
+| 観測記録 | この PC だけにある記録（QGIS の「削除済みも表示」から復元） |
+| 不可範囲・誤検出 | 消すと行ごとなくなる表（撮像依頼・イベント・参考情報・建物・分類・個体など）。復元できない |
+
+- **「削除」を押した 1 回が 1 行**。種類・削除日時・削除した人が同じ行をまとめる。不可範囲と一緒に消えた「不可」の記録（同じ人が、同じ画像で、1 分以内）は、その不可範囲の行に入る
+- **削除した人**は、行を最後に書いた人（`editTracking` の `UPDATED_USER`）。削除のあとに統合などで行が書き換わっていれば（5 分より後の書き込み）「不明」
+- **復元しない記録**: 削除のあとに、同じ画像へ同じ対象物を記録し直したもの（1 つの対象物は 1 画像に 1 件）。QGIS の「復元」と同じ決まり。理由を一覧に出す
+- **書くのは削除日時・修正日時・更新者だけ**。分類などは今の値のまま。確認待ち・差し戻しの記録は作業中に戻る（これも QGIS と同じ）
+- ほかの人が先に復元していれば、何も書かずに `left` に出す
+- 一覧に出せるのは 20,000 件、一度に復元できるのは 5,000 件まで。500 件ずつ書き、途中で止まれば `problem` に理由を返す。残りはもう一度押せば続く
+- 変更の記録（`TBL_DATA_CHANGE`）には残さない。だれが何を復元したかは監査ログ（`data-restore`）
+- 削除日時の列がないか `softDelete: false` の保存先は、消すと完全に消える。名前を `forGood` に返す
+
 ## 前の名前の読み替え
 
 統合・名前の変更・移動の前の名前（と ID）で届いたものは、今の分類・活動・個体として読む（`core/obs/former_names.py`、個体は `core/obs/class_ids.py` の `MemberIds.settled`）。続けて変わったものは、順にたどる。元に戻した変更はたどらない。今ある分類の名前は、いつもその分類。
@@ -218,6 +238,8 @@
 | `GET /news_item` | `type`、`id` | `{ people: [{ name, rows }], latest: [{ kind, activity, place, at }] }`。使っている人（記録の多い順。分類は、下の分類の記録も）と、活動・個体の最近の記録 3 件。`place` は地名のポリゴンの名前 |
 | `GET /choices` | `key`、`text` | `{ total, choices: [{ id, name, note }] }`。付け替える先の候補。50 件まで |
 | `GET /conditions` | なし | `{ areas: [{ id, name, kind }], satellites: [値], observers: [値], confidences: [値], most, why }`。付け直しの条件に選べるもの。値は `{ name, rows }`（記録に書いてあるとおり。空の値は `name` が `""`）、`most` は一度に出せる記録の数 |
+| `GET /deleted` | `from`（ms。この時刻より後に削除したもの。省略は全部） | `{ total, over, most, lines: [削除の行], forGood: [消すと完全に消える保存先の名前] }`。`over` が真なら多すぎて出していない（`total` は件数、`most` は上限）。新しい順 |
+| `POST /deleted_rows` | `{ records: [記録の ID], areas: [不可範囲・誤検出の ID] }` | `{ rows: [削除したもの] }`。もう復元されたものは入らない |
 | `POST /records` | `{ kind, where: 条件 }` | `{ found: { total, over, things: [対象物] } }`。`over` が真なら多すぎて出していない（`total` は件数） |
 | `POST /relabel_preview` | 付け直しの指定 | `{ preview }`。何も書かない |
 
@@ -231,6 +253,7 @@
 | `POST /news_start` | `{ days: 0・30・90 }` | `GET /news` と同じ。ほかの人が先に始めていれば、それを返す |
 | `POST /news_keep` | `{ items: [{ type, id }] }`（1,000 個まで） | `{ items, by, at }`。「このまま」にする。`items`: 今もあって確認済みになったもの |
 | `POST /news_back` | 同じ | 同じ。未確認に戻す |
+| `POST /restore` | `{ records, areas }`（`/deleted_rows` と同じ） | `{ restored: [ID], left: [{ id, name, why }], problem }`。`left` は復元しなかったもの、`problem` は途中で止まった理由（空なら最後まで） |
 | `POST /resume` | `{ id }` | `{ change }`。途中の統合・付け直し・点検の直しか、途中の「元に戻す」の続き |
 | `POST /undo` | `{ id }` | `{ change }` |
 
@@ -273,6 +296,9 @@
 
 - **新しい項目**: `{ type: "class"・"member"・"word", id, name, kind, typed, by, team, at }`。`kind` は、分類なら上の分類（なければ空）、個体なら分類、活動なら大分類。`typed`: どの分類の活動にもなく、記録に手で入力された言葉。`by` は登録した人の名前（`TBL_USERS` の記録者名。なければ書いてあるまま）、`team` は主たるチーム、`at` は登録日（ms。不明なら null）。確認済みは `how`（`keep` このまま・`merge` 統合で残した・`made` 「データ管理」で作った）・`decidedBy`・`decidedAt` も
 
+- **削除の行**: `{ id, type: "record"・"unseen"（不可範囲）・"wrong"（誤検出）, at: 削除日時（ms）, by, team, names: [対象物の名前。3 つまで], things: 対象物の数, kinds: [分類の名前か、不可の理由。3 つまで], images: 画像の数, image: 1 枚目の画像の名前, records: [記録の ID], areas: [不可範囲・誤検出の ID] }`。`by` は不明なら空。`unseen` の `records` は、一緒に消えた「不可」の記録
+- **削除したもの**: `{ id, type, name, kind: 分類の名前か不可の理由, activity, unseen: 不可の理由, note, imageId, imageName, time: 撮像日時, recorder, created: 記録した日時, why: 復元できない理由（空なら復元できる） }`
+
 ### ページで作るもの
 
 - **似た名前の組**: 分類の名前と別名の近さ（`NAME_SIMILAR`）を、`home` の分類からページで計算する。「新しく増えた項目」の似た名前も同じ
@@ -303,4 +329,5 @@
 - 付け直しも同じフォルダーにある: `conditions.py` 条件と、当たる記録・対象物、`relabel_desk.py` ページの問い合わせ、`relabel_job.py` 書く・元に戻す。どの記録が何になるかは `core/obs/relabel.py`（サーバーには聞かない）
 - 点検も同じフォルダーにある: `registry.py` 点検する表と、その間の紐付けの一覧（表を足すときはここに足す）、`checks.py` 食い違いの見つけ方、`fix.py` 直す・元に戻す、`check_desk.py` ページの問い合わせ。名前と ID の紐付けは `core/config_links.py` をそのまま使う。点検と直しの間は、読んだ名前を今の名前に置き換えない（`core/name_links.py` の `as_written`）
 - `core/data_manage/news.py`: 新しく増えた項目。今あるもの（`Now`）と、控え・決めたこと（`Review`）を比べる
-- 監査ログ: `edit` の `class-merge`・`member-merge`・`activity-merge`、付け直しの `class-relabel`、点検の `data-fix` と、元に戻したときの `…-undo`、新しく増えた項目の `news-start`・`news-keep`・`news-back`
+- `core/data_manage/deleted.py`: 削除データの復元。消えた行を読み、まとめ、復元する
+- 監査ログ: `edit` の `class-merge`・`member-merge`・`activity-merge`、付け直しの `class-relabel`、点検の `data-fix` と、元に戻したときの `…-undo`、新しく増えた項目の `news-start`・`news-keep`・`news-back`、復元の `data-restore`
