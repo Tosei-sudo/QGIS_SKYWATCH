@@ -68,24 +68,24 @@ class TablePart(Part):
         dock = self.dock
         outputs_part, records_part = dock.outputs_part, dock.records_part
         tr = self.tr
-        self.bulk_button = button(tr("一括編集…"), tr("選んだ記録（Ctrl・Shift + クリックで複数）の種別・活動・確度をまとめて変更"),
+        self.bulk_button = button(tr("一括編集…"), tr("選択した記録（Ctrl・Shift + クリックで複数）の種別・活動・確度をまとめて変更"),
                                   lambda: self.bulk_edit())
         self.bulk_button.hide()
         # The rest of what is done with the records chosen: 「その他 ▾」, also the list's right-click.
         self.chosen_more_button = MenuToolButton()
         self.chosen_more_button.setText(tr("その他"))
-        self.chosen_more_button.setToolTip(tr("選んだ記録の削除・対象物ごと削除・通報・イベント・参考情報・まとめ・実例に追加（一覧の右クリックでも同じ）"))
+        self.chosen_more_button.setToolTip(tr("選択した記録の削除・対象物ごと削除・通報・イベント・参考情報・まとめ・実例に追加（一覧の右クリックでも可）"))
         self.chosen_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.chosen_menu = QMenu(self.chosen_more_button)
         self.chosen_menu.setToolTipsVisible(True)
         self.chosen_more_button.setMenu(self.chosen_menu)
         self.chosen_more_button.hide()
-        self.remove_chosen_button = self.chosen_menu.addAction(tr("選んだ記録を削除…（Delete）"))
-        self.remove_chosen_button.setToolTip(tr("選んだ記録（Ctrl・Shift + クリックで複数）をまとめて削除"))
+        self.remove_chosen_button = self.chosen_menu.addAction(tr("選択した記録を削除…（Delete）"))
+        self.remove_chosen_button.setToolTip(tr("選択した記録（Ctrl・Shift + クリックで複数）をまとめて削除"))
         self.remove_chosen_button.triggered.connect(lambda _on=False: dock.remove_selected())
         # 対象物ごと削除 (tsudo 2026-12-16): the things of the rows chosen, the white ones (前後の画像の対象物) too.
         self.remove_things_button = self.chosen_menu.addAction(tr("対象物ごと削除…"))
-        self.remove_things_button.setToolTip(tr("選んだ行の対象物を、ほかの画像の記録も含めてすべて削除（誤って記録したとき。"
+        self.remove_things_button.setToolTip(tr("選択した行の対象物を、他の画像の記録も含めてすべて削除（誤って記録したとき。"
                                                 "いたものがいなくなったときは「消失」）"))
         self.remove_things_button.triggered.connect(lambda _on=False: dock.thing_removal_part.remove_chosen_things())
         self.remove_things_button.setVisible(False)
@@ -93,24 +93,24 @@ class TablePart(Part):
         delete_key.setContext(Qt.ShortcutContext.WidgetShortcut)
         delete_key.activated.connect(lambda: dock.thing_removal_part.delete_key())
         self.alert_add_button = self.chosen_menu.addAction(tr("通報に追加"))
-        self.alert_add_button.setToolTip(tr("選んだ記録を通報文に追加（通報の条件に合わなくても）"))
+        self.alert_add_button.setToolTip(tr("選択した記録を通報文に追加（通報の条件に合わなくても）"))
         self.alert_add_button.triggered.connect(lambda _on=False: outputs_part.add_to_alerts())
         self.event_add_button = self.chosen_menu.addAction(tr("イベントに追加…"))
-        self.event_add_button.setToolTip(tr("選んだ記録を対応中のイベント（地震対応など）に追加"))
+        self.event_add_button.setToolTip(tr("選択した記録を対応中のイベント（地震対応など）に追加"))
         self.event_add_button.triggered.connect(lambda _on=False: outputs_part.add_to_event())
         # 参考情報 (referenceInfo.links): the records and their things linked to infos, and their infos listed.
         self.reference_submenu = self.chosen_menu.addMenu(tr("参考情報"))
         self.reference_submenu.setToolTipsVisible(True)
         self.reference_submenu.aboutToShow.connect(lambda: outputs_part.fill_reference_menu(self.reference_submenu))
         self.reference_button = self.reference_submenu.menuAction()
-        self.reference_button.setToolTip(tr("選んだ記録・その対象物を参考情報に紐付ける、紐付けた参考情報を表示"))
+        self.reference_button.setToolTip(tr("選択した記録・その対象物を参考情報に紐付ける、紐付けた参考情報を表示"))
         # まとめ (`textAssist.tasks.summary`): a few sentences on the records chosen (tsudo 2026-11-19).
         self.summary_button = self.chosen_menu.addAction(tr("要約…"))
-        self.summary_button.setToolTip(tr("選んだ記録を数文にまとめて下書きを作成（この PC の生成 AI）"))
+        self.summary_button.setToolTip(tr("選択した記録を数文にまとめて下書きを作成（この PC の生成 AI）"))
         self.summary_button.triggered.connect(lambda _on=False: self.summarize())
         # 実例としてナレッジに追加 (2026-12-30, ui/knowledge_example.py): one record's picture into an article.
         self.example_add_button = self.chosen_menu.addAction(tr("実例としてナレッジに追加…"))
-        self.example_add_button.setToolTip(tr("選んだ記録（1 件）の画像を切り抜いて、見分け方などの記事の「実例」に追加"))
+        self.example_add_button.setToolTip(tr("選択した記録（1 件）の画像を切り抜いて、見分け方などの記事の「実例」に追加"))
         self.example_add_button.triggered.connect(lambda _on=False: dock.knowledge_part.add_example(self._one_chosen()))
         for action in (self.remove_chosen_button, self.alert_add_button, self.event_add_button, self.reference_button, self.summary_button,
                        self.example_add_button):
@@ -223,7 +223,7 @@ class TablePart(Part):
             # Confirmed and listed at once, the server not answered yet (a slow server: sent behind the screen).
             item.setBackground(QColor(SENDING_ROW))
             item.setForeground(QColor("#075985"))
-            item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま記録を継続可能）"))
+            item.setToolTip(self.tr("送信中（サーバーの応答待ち。そのまま記録を継続可能）"))
         elif waiting:
             # Not the local store: saved offline, on its way to this store's server.
             item.setBackground(QColor(WAITING_ROW))
@@ -454,10 +454,10 @@ class TablePart(Part):
             lowest = classification.current().of_table("TBL_OBSERVATION")
             fields.append(BulkField("level", self.tr("機密区分"), choices=[v.name for v in levels[lowest.rank if lowest is not None else 0:]],
                                     value=classification.own("TBL_OBSERVATION", first.level, part="level"),
-                                    tip=self.tr("画像と表の区分より下にはならない（それより低い区分を選ぶと、画像の区分）")))
+                                    tip=self.tr("画像と表の区分より下にはならない（それより低い区分を選択すると、画像の区分）")))
             if classification.current().categories and book.keeps_category():
                 fields.append(BulkField("category", self.tr("情報の種類に追加"), choices=[c.name for c in classification.current().categories],
-                                        tip=self.tr("選んだ記録の情報の種類に加える（今あるものは残る）")))
+                                        tip=self.tr("選択した記録の情報の種類に追加（既存のものは残る）")))
         if book.keeps_quantity():
             many = quantity_of(first)
             fields.append(BulkField("quantity", self.tr("数量"), value=str(many) if many >= 2 else "",
@@ -473,8 +473,8 @@ class TablePart(Part):
                         seen.setdefault(d.id, d)
             for d in seen.values():
                 fields.append(BulkField(f"part:{d.id}", self.tr("{p}の状態").format(p=d.name), choices=[*d.states, NONE],
-                                        tip=self.tr("{p} のある対象物の記録だけ（消失・不可・数量 2 以上は変えない）。角度・数値はそのまま").format(p=d.name)))
-        what = self.tr("選んだ記録 {n} 件（対象物 {m} 件）").format(n=len(records), m=things)
+                                        tip=self.tr("{p} のある対象物の記録のみ（消失・不可・数量 2 以上は変更しない）。角度・数値はそのまま").format(p=d.name)))
+        what = self.tr("選択した記録 {n} 件（対象物 {m} 件）").format(n=len(records), m=things)
         dialog = BulkEditDialog(self.tr("観測記録の一括編集"), what, fields, dock)
         ids = [o.id for o in records]
         dialog.accepted.connect(lambda: self.apply_bulk(ids, dialog.values()))

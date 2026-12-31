@@ -281,7 +281,7 @@ def test_the_plan_editor():
     assert [p.name for p in dialog.parts] == ["部品 1", "部品 2", "回る部品 1"] and dialog.parts[1].at[0] > box.at[0]
     dialog.name_input.setText("部品 1")
     dialog._name_typed()
-    assert not dialog._check() and "同じ名前の部品がある: 部品 1" in dialog.problem.text()
+    assert not dialog._check() and "部品の名前が重複: 部品 1" in dialog.problem.text()
     dialog.name_input.setText("ハッチ 2")
     dialog._name_typed()
     assert dialog._check()

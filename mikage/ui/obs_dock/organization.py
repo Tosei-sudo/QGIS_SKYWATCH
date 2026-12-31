@@ -9,7 +9,7 @@ record's form shows the organisation at its image's time — its own link, else
 its thing's, else its individual's, else its class's or the nearest class's
 above (2026-12-03, tsudo chose 「分類を 4 段目に足す」 for the records of
 classes whose individuals are not known: core/organizations.resolve) — and
-「この記録だけ…」 links the record itself (a saved one) when it is an exception.
+「この記録のみ…」 links the record itself (a saved one) when it is an exception.
 
 「組織で絞る」 (tsudo 2026-12-02: 「分類が増えると大変になってくるので、所属
 組織でフィルターする方法があってもいいかも」「場所は、大分類の上に」): a row
@@ -59,14 +59,14 @@ class OrganizationPart(Part):
         """組織 (組織台帳, 2026-11-30): the record's organisation at its image's time."""
         tr = self.tr
         self.record_org_label = QLabel(tr("組織"))
-        self.record_org = OrgField(lambda: self.org_ledger(), add_text=tr("この記録だけ…"))
+        self.record_org = OrgField(lambda: self.org_ledger(), add_text=tr("この記録のみ…"))
         fd.addRow(self.record_org_label, self.record_org)
         self.record_org_label.hide()
 
     def build_flow_organization(self, more: QFormLayout) -> None:
         """組織 (2026-11-30): the thing's own (所属不明 linked later), else its individual's."""
         tr = self.tr
-        self.flow_org = OrgField(lambda: self.org_ledger(), add_tip=tr("この対象物を組織に紐付ける（個体の組織と違うとき・所属不明だった対象物）"))
+        self.flow_org = OrgField(lambda: self.org_ledger(), add_tip=tr("この対象物を組織に紐付ける（個体の組織と異なるとき・所属不明だった対象物）"))
         more.addRow(tr("組織"), self.flow_org)
 
 
@@ -112,7 +112,7 @@ class OrganizationPart(Part):
         levels = ([(THING, object_id, self.tr("対象物"))] if object_id else []) + self._member_level(name, kind) + self._class_levels(kind)
         field.set_item(OBSERVATION, editing.id if editing is not None else "", self._record_label(editing, name), levels, at)
         field.add_button.setEnabled(field.add_button.isEnabled() and editing is not None)
-        field.add_button.setToolTip(self.tr("この記録だけ別の組織にする（他の記録は対象物・個体の組織のまま）")
+        field.add_button.setToolTip(self.tr("この記録のみ別の組織に設定（他の記録は対象物・個体の組織のまま）")
                                     if editing is not None else self.tr("保存した記録で使用可能（新しい記録は対象物・個体の組織になる）"))
 
     def _record_label(self, editing, name: str) -> str:
@@ -142,8 +142,8 @@ class OrganizationPart(Part):
         line.setContentsMargins(0, 0, 0, 0)
         self.org_filter_select = OrgFilterCombo(chars=12)
         self.org_filter_select.setObjectName("obsOrgFilter")
-        self.org_filter_select.setToolTip(self.tr("種別のボタンと個体を、この組織（とその下の組織）のものに絞る\n"
-                                                  "個体・対象物・分類の組織の紐付け（画像の撮影時点）から。手入力は絞らない"))
+        self.org_filter_select.setToolTip(self.tr("種別のボタンと個体を、この組織（とその下の組織）のものに絞り込み\n"
+                                                  "個体・対象物・分類の組織の紐付け（画像の撮像時点）に基づく。手入力は対象外"))
         self.org_filter_select.activated.connect(self._org_filter_activated)
         self.org_filter_clear = QToolButton()
         self.org_filter_clear.setText("×")
@@ -264,7 +264,7 @@ class OrganizationPart(Part):
                 o = book.find(self.org_filter)
                 if o is not None:
                     items.append((o.name, o.id, book.label(o.id)))
-            items.append((self.tr("選択…"), PICK, self.tr("組織台帳から選ぶ（名前・よみがな・別名で探す）")))
+            items.append((self.tr("選択…"), PICK, self.tr("組織台帳から選択（名前・よみがな・別名で検索）")))
         elif self.org_filter:
             items.append((self.org_filter, self.org_filter, led.status_text()))
         if items != self._org_filter_items:
@@ -282,7 +282,7 @@ class OrganizationPart(Part):
         self.org_filter_clear.setVisible(bool(self.org_filter))
         if scope is not None and scope.is_empty():
             self.org_filter_note.setText(self.tr("紐付けなし"))
-            self.org_filter_note.setToolTip(self.tr("この組織（とその下）に、画像の撮影時点で紐付いた個体・対象物・分類なし"))
+            self.org_filter_note.setToolTip(self.tr("この組織（とその下）に、画像の撮像時点で紐付いた個体・対象物・分類なし"))
         else:
             self.org_filter_note.setText("")
             self.org_filter_note.setToolTip("")

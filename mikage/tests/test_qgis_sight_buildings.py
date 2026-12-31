@@ -171,7 +171,7 @@ def test_the_3d_hole_and_an_opening_drawn_are_saved(with_sight, monkeypatch):
     settled(dock)
     drawn = dock.opening
     assert drawn.oid is None and drawn.building == "BLD-0001" and round(drawn.facing) == 270 and drawn.width == pytest.approx(6, abs=0.05)
-    assert "開口部を描いた" in dock.status.text() and not dock.draw_button.isChecked()
+    assert "開口部を描画" in dock.status.text() and not dock.draw_button.isChecked()
     assert dock.opening_combo.currentText().startswith("開口部（未保存）")
     dock.save_opening()
     settled(dock)

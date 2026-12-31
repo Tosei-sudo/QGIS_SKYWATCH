@@ -105,7 +105,7 @@ class ViewPart(Part):
                                         records_part.absent_all)
         # 自動位置補正 (tsudo 2026-12-05): the image moved under the things of the images before (ui/obs_dock/lineup.py).
         self.lineup_button = button(tr("自動位置補正"), tr(
-            "この画像のずれを推定して位置ずらし（画像と AI 結果を動かす。継続の記録は動かさない）\n"
+            "この画像のずれを推定して位置ずらし（画像と AI 結果を移動。継続の記録は移動しない）\n"
             "補正基準: 前後の画像の対象物と AI 結果の並び → 前の画像の模様 → 背景地図（写真・地図の輪郭）\n"
             "戻すにはメッセージの「元に戻す」"), self.dock.lineup_part.auto_lineup)
         self.unseen_inside_button = button("", tr("不可範囲内で記録のない前後の画像の対象物を、この画像で「不可」として一括記録"),
@@ -137,7 +137,7 @@ class ViewPart(Part):
         row.addWidget(self.dock.records_part.build_root_filter())
         # 「この画像」: only one's own records (記録者 is oneself: the 「記録者」 name or the user name).
         self.mine_only = QCheckBox(tr("自分の記録のみ"))
-        self.mine_only.setToolTip(tr("自分の記録だけを表示"))
+        self.mine_only.setToolTip(tr("自分の記録のみを表示"))
         self.mine_only.toggled.connect(lambda _on: self.render())
         row.addWidget(self.mine_only)
         b.addWidget(self.class_filter_row)
@@ -291,19 +291,19 @@ class ViewPart(Part):
         if chosen:
             self.carry_label.setText(text + tr("・選択 {n} 件").format(n=len(chosen)))
             self.carry_all_button.setText(tr("選択を継続"))
-            self.carry_all_button.setToolTip(tr("一覧で選んだ前後の画像の対象物（白抜きの印）だけを、この画像でも継続として一括記録。不可範囲内のものは除く\n"
+            self.carry_all_button.setToolTip(tr("一覧で選択した前後の画像の対象物（白抜きの印）のみを、この画像でも継続として一括記録。不可範囲内のものは除く\n"
                                                 "選択を 1 行以下にすると「すべて継続」"))
             self.absent_all_button.setText(tr("選択を{w}").format(w=word))
-            self.absent_all_button.setToolTip(tr("一覧で選んだ前後の画像の対象物（白抜きの印）だけを、{a}。不可範囲内のものは除く\n"
+            self.absent_all_button.setToolTip(tr("一覧で選択した前後の画像の対象物（白抜きの印）のみを、{a}。不可範囲内のものは除く\n"
                                                  "選択を 1 行以下にすると「すべて{w}」").format(a=as_word, w=word))
         elif dock.in_view_part.out_of_view_carried:
-            # 「一覧は地図の表示範囲の記録だけ」 (in_view.py) left some out: those in view only (tsudo 2026-12-15 「範囲内だけ」).
+            # 「一覧は地図の表示範囲の記録のみ」 (in_view.py) left some out: those in view only (tsudo 2026-12-15 「範囲内だけ」).
             self.carry_label.setText(text)
             self.carry_all_button.setText(tr("範囲内を継続"))
-            self.carry_all_button.setToolTip(tr("地図の表示範囲にある前後の画像の対象物（白抜きの印）だけを、この画像でも継続として一括記録。"
+            self.carry_all_button.setToolTip(tr("地図の表示範囲にある前後の画像の対象物（白抜きの印）のみを、この画像でも継続として一括記録。"
                                                 "範囲外と不可範囲内のものは除く\n地図を動かすと範囲が変わる。画像全体は 管理 ▸ 設定"))
             self.absent_all_button.setText(tr("範囲内を{w}").format(w=word))
-            self.absent_all_button.setToolTip(tr("地図の表示範囲にある前後の画像の対象物（白抜きの印）だけを、{a}。"
+            self.absent_all_button.setToolTip(tr("地図の表示範囲にある前後の画像の対象物（白抜きの印）のみを、{a}。"
                                                  "範囲外と不可範囲内のものは除く\n地図を動かすと範囲が変わる。画像全体は 管理 ▸ 設定").format(a=as_word))
         else:
             self.carry_label.setText(text)
@@ -383,7 +383,7 @@ class ViewPart(Part):
         table_part = dock.table_part
         # The AI results as the records are now (ui/obs_dock/ai.py).
         ai_part.follow_ai_of(book, image)
-        # The map's view the list keeps to (「一覧は地図の表示範囲の記録だけ」, in_view.py; None: the whole image).
+        # The map's view the list keeps to (「一覧は地図の表示範囲の記録のみ」, in_view.py; None: the whole image).
         view = in_view_part.in_view_now = in_view_part.view_test()
         # Only what the list shows (大分類, 自分の記録のみ, the view), which is all 「すべて継続」「すべて消失」 record.
         filtered = records_part.carry_shown(view=False)
@@ -468,7 +468,7 @@ class ViewPart(Part):
         self.count_label.setText(text + (self.tr("（数量 計 {n}）").format(n=f"{sum(counted):,}") if any(n >= 2 for n in counted) else "")
                                  + (self.tr("・削除済みも表示") if self.dock.manage_part.deleted_check.isChecked() else ""))
         self.count_label.setToolTip(self.tr("この画像の記録の件数（大分類・「自分の記録のみ」で絞り込み中は 表示 / 全体）\n"
-                                            "表示範囲: 地図に見えている範囲の記録だけを一覧に表示中（管理 ▸ 設定の「一覧は地図の表示範囲の記録だけ」）\n"
+                                            "表示範囲: 地図に見えている範囲の記録のみを一覧に表示中（管理 ▸ 設定の「一覧は地図の表示範囲の記録のみ」）\n"
                                             "数量 計: 表示中の記録が表す対象物の数の合計（数量のない記録は 1、消失・不可は 0）"))
 
     def _render_carry(self, book, image, carried: list, hidden: list, shown_carry) -> None:
@@ -567,7 +567,7 @@ class ViewPart(Part):
         for o in here:
             gone = o.deleted_at is not None
             buttons = table_part.small((tr("復元"), tr("削除した記録を復元"), lambda o=o: dock.thing_removal_part.restore_row(o))) if gone else \
-                table_part.small((tr("流れ"), tr("この対象物の流れ（帯グラフ・表・地図の軌跡）を一覧の下に表示。もう一度押すと閉じる"),
+                table_part.small((tr("流れ"), tr("この対象物の流れ（帯グラフ・表・地図の軌跡）を一覧の下に表示。再度押すと閉じる"),
                                   lambda o=o: records_part.toggle_flow(o.object_id), o.object_id == records_part.chosen))
             # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
             # 候補の種別 (2026-12-10) while not settled, or when found out to be none of them: 「護衛艦（候補: あさぎり型・むらさめ型）」.

@@ -43,7 +43,7 @@ from .fold import Fold
 from .table_fill import filling
 
 COLUMNS = ("行", "動作", "題名", "出来事の日時", "場所", "内容")
-AREA_COLUMNS = ("ファイルの書き方", "行", "対応")
+AREA_COLUMNS = ("ファイルの表記", "行", "対応")
 #: The lines 地名の対応 shows without scrolling.
 AREA_ROWS = 5
 #: How a row's area was settled by hand, after its name in 「場所」.
@@ -74,9 +74,9 @@ class ReferenceImportDialog(QDialog):
         self.resize(940, 600)
         main = QVBoxLayout(self)
         intro = plain_label(QLabel(self.tr(
-            "JSON ファイルの参考情報をまとめて登録・更新します。id が同じものは更新（書いたキーだけ）、id のないものは"
-            "題名・出来事の日時・出典が同じなら重複として飛ばします。形は JSON Schema "
-            "mikage/resources/schemas/reference-info.schema.json のとおり。")))
+            "JSON ファイルの参考情報をまとめて登録・更新。id が同じものは更新（書いたキーのみ）、id のないものは"
+            "題名・出来事の日時・出典が同じなら重複としてスキップ。形式は JSON Schema "
+            "mikage/resources/schemas/reference-info.schema.json のとおり")))
         intro.setWordWrap(True)
         main.addWidget(intro)
         row = QHBoxLayout()
@@ -86,7 +86,7 @@ class ReferenceImportDialog(QDialog):
         choose = QPushButton(self.tr("参照"))
         choose.clicked.connect(lambda: self.choose_file())
         self.try_button = QPushButton(self.tr("再試行"))
-        self.try_button.setToolTip(self.tr("ファイルを読み直して、現在の参考情報と照らし合わせる（保存はしない）"))
+        self.try_button.setToolTip(self.tr("ファイルを再読み込みして、現在の参考情報と照合（保存はしない）"))
         self.try_button.clicked.connect(lambda: self.try_run())
         self.try_button.setEnabled(False)
         row.addWidget(self.file_edit, 1)
@@ -159,21 +159,21 @@ class ReferenceImportDialog(QDialog):
         box.addWidget(self.area_table)
         buttons = FlowLayout()
         self.link_button = QPushButton(self.tr("既存の地名に紐付け…"))
-        self.link_button.setToolTip(self.tr("選んだ書き方を、選んだ地名にする（似た名前が候補として上に出ます）"))
+        self.link_button.setToolTip(self.tr("選択した表記を、選択した地名に紐付け（似た名前を候補として上に表示）"))
         self.link_button.clicked.connect(lambda _on=False: self.link_chosen())
         self.make_button = QPushButton(self.tr("新しい地名を作成…"))
-        self.make_button.setToolTip(self.tr("見つからない書き方を新しい地名にする（保存は「取り込み」のとき）"))
+        self.make_button.setToolTip(self.tr("見つからない表記を新しい地名として作成（保存は「取り込み」のとき）"))
         self.make_button.clicked.connect(lambda _on=False: self.make_chosen())
         self.none_button = QPushButton(self.tr("地名なしで取り込み"))
-        self.none_button.setToolTip(self.tr("選んだ書き方を地名なしにする（新規は地名なし、更新は今の地名のまま。書き方はメモに残す）"))
+        self.none_button.setToolTip(self.tr("選択した表記を地名なしに設定（新規は地名なし、更新は現在の地名のまま。表記はメモに残る）"))
         self.none_button.clicked.connect(lambda _on=False: self.set_choice(self.chosen_lines(), ri.AreaChoice(ri.NONE)))
         self.reset_button = QPushButton(self.tr("元に戻す"))
-        self.reset_button.setToolTip(self.tr("決めた対応をやめて、ファイルどおりに探す"))
+        self.reset_button.setToolTip(self.tr("設定した対応を解除し、ファイルの表記のまま検索"))
         self.reset_button.clicked.connect(lambda _on=False: self.set_choice(self.chosen_lines(), None))
         for b in (self.link_button, self.make_button, self.none_button, self.reset_button):
             buttons.addWidget(b)
         box.addLayout(buttons)
-        self.alias_check = QCheckBox(self.tr("見つからなかった書き方は、紐付けた地名の別名に追加（次回から自動で一致）"))
+        self.alias_check = QCheckBox(self.tr("見つからなかった表記は、紐付けた地名の別名に追加（次回から自動で一致）"))
         self.alias_check.setChecked(True)
         self.alias_check.toggled.connect(lambda _on: self.try_run())
         box.addWidget(self.alias_check)
@@ -200,12 +200,11 @@ class ReferenceImportDialog(QDialog):
         unsettled = plan.unsettled
         rows = sum(len(a.rows) for a in unsettled)
         self.areas_fold.set_summary(self.tr("一致しない {n} つ・{r} 行は地名なし").format(n=len(unsettled), r=rows) if unsettled
-                                    else self.tr("すべて決まっている {n} つ").format(n=len(lines)))
+                                    else self.tr("すべて設定済み {n} つ").format(n=len(lines)))
         if unsettled:
-            self.areas_hint.setText(self.tr("一致しない書き方 {n} つ（{r} 行）は地名なしで取り込みます（書き方はメモに残る）。"
-                                            "地名を付けるなら選んで下のボタンで").format(n=len(unsettled), r=rows))
+            self.areas_hint.setText(self.tr("一致しない表記 {n} つ（{r} 行）は地名なしで取り込み（表記はメモに残る）。地名を付ける場合は、選択して下のボタンで設定").format(n=len(unsettled), r=rows))
         else:
-            self.areas_hint.setText(self.tr("ファイルの地名の書き方 {n} つ。選んで「既存の地名に紐付け…」で紐付けを変更").format(n=len(lines)))
+            self.areas_hint.setText(self.tr("ファイルの地名の表記 {n} つ。選択して「既存の地名に紐付け…」で紐付けを変更").format(n=len(lines)))
         chosen = {a.key for a in self.chosen_lines()}
         shown = self._shown_lines()
         self.area_table.blockSignals(True)
@@ -249,8 +248,8 @@ class ReferenceImportDialog(QDialog):
         idle = not self._running
         self.link_button.setEnabled(idle and bool(lines))
         self.make_button.setEnabled(idle and bool(lines) and all(a.natural == ri.MISSING for a in lines))
-        self.make_button.setToolTip(self.tr("見つからない書き方を新しい地名にする（保存は「取り込み」のとき）") if lines and all(
-            a.natural == ri.MISSING for a in lines) else self.tr("作成可能なのは、どの地名にも一致しなかった書き方だけ"))
+        self.make_button.setToolTip(self.tr("見つからない表記を新しい地名として作成（保存は「取り込み」のとき）") if lines and all(
+            a.natural == ri.MISSING for a in lines) else self.tr("作成可能なのは、どの地名にも一致しなかった表記のみ"))
         self.none_button.setEnabled(idle and bool(lines))
         self.reset_button.setEnabled(idle and any(a.key in self.choices for a in lines))
 
@@ -281,7 +280,7 @@ class ReferenceImportDialog(QDialog):
                     first.append(a.area)
             texts = "、".join(f"「{a.text}」" for a in lines[:3]) + (self.tr(" 他 {n} つ").format(n=len(lines) - 3) if len(lines) > 3 else "")
             dialog = AreaPickDialog(book, self, self.tr("既存の地名に紐付け"), first=first,
-                                    intro=self.tr("ファイルの書き方 {t} を、選んだ地名にします").format(t=texts))
+                                    intro=self.tr("ファイルの表記 {t} を、選択した地名に紐付け").format(t=texts))
             dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.tr("この地名に紐付け"))
             if dialog.exec() != QDialog.DialogCode.Accepted or dialog.chosen() is None:
                 return False
@@ -398,7 +397,7 @@ class ReferenceImportDialog(QDialog):
         self.import_button.setEnabled(n > 0)
         if n:
             self.status.setText(self.tr("試行では未保存。「取り込み」で保存") +
-                                (self.tr("（エラーの {e} 件は取り込まない）").format(e=errors) if errors else ""))
+                                (self.tr("（エラーの {e} 件は除外）").format(e=errors) if errors else ""))
         else:
             self.status.setText(self.tr("取り込む項目なし"))
         self._render_areas()
@@ -443,7 +442,7 @@ class ReferenceImportDialog(QDialog):
                         item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
                     self.table.setItem(i, j, item)
         if len(rows) > SHOWN_ROWS:
-            self.status.setText(self.tr("表は初めの {n} 行だけ（取り込むのはすべて）").format(n=SHOWN_ROWS))
+            self.status.setText(self.tr("表は先頭の {n} 行のみ（取り込みはすべて）").format(n=SHOWN_ROWS))
 
     # ---- the import ----------------------------------------------------------------------------
 
@@ -473,19 +472,19 @@ class ReferenceImportDialog(QDialog):
             lines = []
             if result.areas_made:
                 lines.append(self.tr("地名: ") + "、".join(
-                    f"{a.name}（{a.id}）" + (self.tr("…同じ名前の地名があったのでそれを使用") if there else "") for _t, a, there in result.areas_made))
+                    f"{a.name}（{a.id}）" + (self.tr("…同じ名前の地名があるためそれを使用") if there else "") for _t, a, there in result.areas_made))
             if result.aliases:
                 lines.append(self.tr("別名を追加: ") + "、".join(f"{a.name} ← {t}" for t, a in result.aliases))
             lines += result.notes
             if result.failures:
-                lines.append(self.tr("保存できなかったもの（もう一度取り込めば続きから入る）:"))
+                lines.append(self.tr("保存に失敗したもの（再度取り込むと続きから保存）:"))
                 lines += [self.tr("行 {n}: {m}").format(n=n, m=m) if n else m for n, m in result.failures[:10]]
             if lines:
                 theme.tint(self.notes, f"color: {COLOURS[ri.ERROR] if result.failures else WARNING_COLOUR};")
                 self.notes.setText("\n".join(lines))
                 self.notes.show()
             self.import_button.setText(self.tr("取り込み"))
-            self.status.setText(self.tr("ドック「参考情報」に取り込んだものを出しています（「すべてに戻す」で期間の一覧）"))
+            self.status.setText(self.tr("ドック「参考情報」に取り込んだものを表示中（「すべてに戻す」で期間の一覧）"))
 
         def failed(message: str) -> None:
             if sip.isdeleted(self):

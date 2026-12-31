@@ -231,7 +231,7 @@ def test_only_the_creator_or_an_administrator_deletes(plugin):
     dock.set_allows(lambda feature: feature != DELETE_ANY)  # not an administrator
     dock.choose("REF-4")
     dock.delete(confirm=False)
-    assert "作成者（佐藤）か管理者だけ" in dock.status.text() and len(infos.rows) == 4
+    assert "作成者（佐藤）か管理者のみ" in dock.status.text() and len(infos.rows) == 4
     dock.set_allows(lambda feature: True)  # 管理者
     dock.delete(confirm=False)
     assert wait_for(lambda: len(infos.rows) == 3 and idle(dock))
@@ -341,7 +341,7 @@ def test_links_are_added_from_the_infos_form(plugin):
     assert wait_for(lambda: getattr(dock, "_link_menu", None) is not None)
     menu = dock._link_menu
     assert _menu_lines(menu) == [("イベント", True), ("観測記録で選択した記録なし（「観測記録」の一覧で選択）", False),
-                                 ("観測記録で選んだ対象物なし（「観測記録」の一覧で選択）", False)]
+                                 ("観測記録で選択した対象物なし（「観測記録」の一覧で選択）", False)]
     assert _menu_lines(menu.actions()[0].menu()) == [("対応中のイベントなし", False)]
     menu.close()
     # An event, and a record chosen while the form is open.

@@ -356,7 +356,7 @@ def test_tidy_offers_a_draft_and_replace_takes_it(plugin, tmp_path):
     dock.note_input.setText("岸壁に停泊中")
     tidy.tidy()
     assert tidy.panel.label.text().startswith("作成中")
-    assert wait_for(lambda: tidy.panel.label.text() == "直すところなし")
+    assert wait_for(lambda: tidy.panel.label.text() == "修正箇所なし")
     assert len(loaded) == 1 and a.writer is loaded[0]
 
 
@@ -466,12 +466,12 @@ def test_a_handover_draft_of_only_what_the_memo_lacks_is_no_draft(plugin, tmp_pa
     # Nothing in the memo to tell and nothing written: the model is not asked.
     draft.button.click()
     assert wait_for(lambda: dialog.text_edit.toPlainText().startswith("引き継ぎメモ"))
-    assert wait_for(lambda: draft.panel.label.text().startswith("申し送ることがメモになし"))
+    assert wait_for(lambda: draft.panel.label.text().startswith("申し送る内容がメモになし"))
     assert not loaded and draft.panel.draft is None
     dialog.memo_edit.setPlainText("北側は未確認")
     draft.button.click()
     assert wait_for(lambda: draft.panel.label.text().startswith("案の作成に失敗"))
-    assert draft.panel.label.text() == "案の作成に失敗（メモにない内容の文だけ）" and draft.panel.draft is None
+    assert draft.panel.label.text() == "案の作成に失敗（メモにない内容の文のみ）" and draft.panel.draft is None
     assert draft.panel.warning.text().startswith("メモにない内容の文を除いた: 「通報したものは現時点ではありません。」")
     dialog.close()
 
@@ -812,8 +812,8 @@ def test_the_fields_read_from_the_note_fill_only_the_empty_ones(plugin, tmp_path
     assert loaded[0].until is not None and loaded[0].until("種別: a\n活動: b\n確度: c\n長さ: d\n幅: e\n向き: f\nモノ: g\n")
     # The 種別 made finer; the 活動 and 確度 written are kept (shown only); 幅 30 is not in the 備考. A 3B model: no caution.
     assert fields.panel.label.text().endswith("種別 船舶 > 補給艦・長さ 120 m・対象物 おうみ")
-    assert fields.panel.warning.text() == ("確認: 幅 30 は備考にない数字。活動は入力済みのため変えない（案: 停泊）。"
-                                           "確度は入力済みのため変えない（案: 推定）")
+    assert fields.panel.warning.text() == ("確認: 幅 30 は備考にない数字。活動は入力済みのため変更しない（案: 停泊）。"
+                                           "確度は入力済みのため変更しない（案: 推定）")
     assert fields.panel.replace_button.text() == "欄に入力"
     fields.panel.replace_button.click()
     assert dock.kind_input.text() == "船舶 > 補給艦" and dock.length_input.text() == "120" and dock.object_input.text() == "おうみ"
@@ -822,7 +822,7 @@ def test_the_fields_read_from_the_note_fill_only_the_empty_ones(plugin, tmp_path
     # All there already: nothing to put in.
     loaded[0].replies.append("種別: 補給艦\nモノ: おうみ")
     fields.pick()
-    assert wait_for(lambda: fields.panel.label.text() == "空いている欄に入れる値なし")
+    assert wait_for(lambda: fields.panel.label.text() == "空欄に入力する値なし")
 
 
 def test_a_small_model_for_a_larger_task_is_cautioned(plugin, tmp_path):

@@ -197,7 +197,7 @@ class ToolbarButtonsDialog(QDialog):
             row.addWidget(move)
         row.addStretch(1)
         self.reset_button = QPushButton(tr("担当の標準に戻す"))
-        self.reset_button.setToolTip(tr("この担当で選んだボタンを忘れ、プラグインの標準に戻す"))
+        self.reset_button.setToolTip(tr("この担当で選択したボタンを消去し、プラグインの標準に戻す"))
         self.reset_button.clicked.connect(lambda: self.fill(standard(self.role_name)))
         row.addWidget(self.reset_button)
         layout.addLayout(row)

@@ -55,7 +55,7 @@ UNWATCHED_FACTOR = 2
 GROUPS_FOR_MS = 600_000
 #: When the tab was last looked at (ms, the newest notice's time then): those after it are new.
 SEEN_KEY = "notices/requestsSeenAt"
-COLUMNS = ("日時", "依頼", "チーム", "出来事", "操作者", "理由・変更", "いま")
+COLUMNS = ("日時", "依頼", "チーム", "出来事", "操作者", "理由・変更", "現在の状態")
 
 
 def _now() -> float:
@@ -115,10 +115,10 @@ class RequestFeed(QWidget):
         self.poll_button.setToolTip(self.tr("承認の記録の最新を今すぐ取得"))
         self.poll_button.clicked.connect(lambda: self.poll(force=True))
         self.go_button = QPushButton(self.tr("依頼を開く"))
-        self.go_button.setToolTip(self.tr("選んだ行の依頼を撮像依頼の入力画面で開く（ダブルクリックでも）"))
+        self.go_button.setToolTip(self.tr("選択した行の依頼を撮像依頼の入力画面で開く（ダブルクリックでも）"))
         self.go_button.clicked.connect(lambda: self.go(self.table.currentRow()))
         self.approvals_button = QPushButton(self.tr("依頼の承認…"))
-        self.approvals_button.setToolTip(self.tr("自分がまとめ役のチームの申請中の依頼を一覧で見て、承認・差し戻し・却下"))
+        self.approvals_button.setToolTip(self.tr("自分がまとめ役のチームの申請中の依頼を一覧で表示して、承認・差し戻し・却下"))
         self.approvals_button.clicked.connect(lambda _on=False: self.open_approvals())
         self.approvals_button.hide()
         for b in (self.poll_button, self.go_button, self.approvals_button):
@@ -269,18 +269,18 @@ class RequestFeed(QWidget):
     def _say(self, user: str, groups: list, found: list) -> None:
         own = any(needs_approval(groups, g.name) for g in groups)
         if not own:
-            text = self.tr("承認の要るチームなし（まとめ役のいるチームなし）")
+            text = self.tr("承認が必要なチームなし（まとめ役のいるチームなし）")
         else:
-            text = self.tr("あなたの申請への承認・差し戻し・却下と、まとめ役のチームの申請 {n} 件（{d} 日以内、{t} 確認、{s} 秒ごと）").format(
+            text = self.tr("自分の申請への承認・差し戻し・却下と、まとめ役のチームの申請 {n} 件（{d} 日以内、{t} 確認、{s} 秒ごと）").format(
                 n=len(found), d=DAYS, t=time_display.now_text("%H:%M:%S"), s=POLL_SECONDS)
         if not user.strip():
-            text = self.tr("ユーザー名が分からないので、自分あての知らせは選択不可（管理者に連絡: editTracking）")
+            text = self.tr("ユーザー名が不明のため、自分宛ての通知は選択不可（管理者に連絡: editTracking）")
         self.status.setText(text)
 
     def _tell(self, n: int) -> None:
         bar = self.message_bar() if self.message_bar else None
         if bar is not None:
-            bar.pushInfo(self.tr("撮像依頼"), self.tr("承認の知らせ {n} 件（通知 ▸ 依頼）").format(n=n))
+            bar.pushInfo(self.tr("撮像依頼"), self.tr("承認の通知 {n} 件（通知 ▸ 依頼）").format(n=n))
 
     # --- The list ---------------------------------------------------------------------------------
 
@@ -297,8 +297,8 @@ class RequestFeed(QWidget):
                 if n.key in self.unseen:
                     item.setFont(bold)
                 if col == 1:
-                    item.setToolTip(plain_tip(self.tr("あなたの申請した依頼") if n.told_as == AS_APPLICANT
-                                              else self.tr("あなたがまとめ役のチームの依頼")))
+                    item.setToolTip(plain_tip(self.tr("自分が申請した依頼") if n.told_as == AS_APPLICANT
+                                              else self.tr("自分がまとめ役のチームの依頼")))
                 elif col == 5 and v:
                     item.setToolTip(plain_tip(v))
                 self.table.setItem(r, col, item)

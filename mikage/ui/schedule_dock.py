@@ -242,14 +242,14 @@ class ScheduleDock(PluginDock):
         # Rows of filters and buttons wrap, so that a dock at its usual width shows them all without scrolling sideways.
         filters = FlowLayout()
         self.system_filter = QComboBox()
-        self.system_filter.setToolTip(self.tr("このシステムの計画だけを表示"))
+        self.system_filter.setToolTip(self.tr("このシステムの計画のみを表示"))
         # 状態 and 依頼グループ: check boxes, several at once (e.g. 採用 and 不採用 side by side). Unless chosen before:
         # all but 見送り (tsudo, 2026-11-16: 「初期値を、見送り以外にしてほしい」).
         self.state_filter = CheckFilter(
             self.tr("すべての状態"), [(s, s, "", STATE_COLORS[s]) for s in STATES],
             presets=[(self.tr("見送り以外"), NOT_HELD_BACK), (self.tr("計画に入ったもの（採用・要求外）"), IN_PLAN)],
             key="schedule/states", default=NOT_HELD_BACK,
-            tip=self.tr("この状態の計画だけを表示（チェックしたもののどれか）。次回も同じ選択"))
+            tip=self.tr("この状態の計画のみを表示（チェックしたもののどれか）。次回も同じ選択"))
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText(self.tr("名前・番号・依頼者・チーム・衛星・画像 ID"))
@@ -287,10 +287,10 @@ class ScheduleDock(PluginDock):
         self.answer_label = QLabel(self.tr("採否"))
         answer.addWidget(self.answer_label)
         self.adopt_button = QPushButton(self.tr("採用"))
-        self.adopt_button.setToolTip(self.tr("選んだ依頼（出力したもの）をシステムが採用したとして記録（手入力）"))
+        self.adopt_button.setToolTip(self.tr("選択した依頼（出力したもの）をシステムが採用したとして記録（手入力）"))
         self.adopt_button.clicked.connect(lambda: self.answer(ADOPTED))
         self.reject_button = QPushButton(self.tr("不採用"))
-        self.reject_button.setToolTip(self.tr("選んだ依頼をシステムが採用しなかったとして記録（手入力。理由は右の欄）"))
+        self.reject_button.setToolTip(self.tr("選択した依頼をシステムが採用しなかったとして記録（手入力。理由は右の欄）"))
         self.reject_button.clicked.connect(lambda: self.answer(REJECTED))
         self.wait_button = QPushButton(self.tr("不明に戻す"))
         self.wait_button.clicked.connect(lambda: self.answer(WAITING))
@@ -309,7 +309,7 @@ class ScheduleDock(PluginDock):
         self.add_button.setToolTip(self.tr("依頼していない計画（システム側の定常の撮像など）を手で追加"))
         self.add_button.clicked.connect(lambda: self.open_unrequested())
         self.delete_button = QPushButton(self.tr("削除"))
-        self.delete_button.setToolTip(self.tr("選んだ要求外の計画を削除（依頼の行は残る）"))
+        self.delete_button.setToolTip(self.tr("選択した要求外の計画を削除（依頼の行は残る）"))
         self.delete_button.clicked.connect(lambda: self.delete_unrequested())
         layout.addLayout(more)
         self.on_map = QCheckBox(self.tr("地図に表示"))
@@ -680,7 +680,7 @@ class ScheduleDock(PluginDock):
         if hit_count:
             what = (self.tr("衛星・システムの障害") if len(hit_kinds) > 1 else self.tr("システムの障害") if True in hit_kinds
                     else self.tr("衛星の障害"))
-            text += self.tr("。{what}の影響あり {n} 件（予定は変えない。出し直すかは担当が判断）").format(what=what, n=hit_count)
+            text += self.tr("。{what}の影響あり {n} 件（予定は変更しない。再出力するかは担当が判断）").format(what=what, n=hit_count)
         self.status.setText(text)
 
     def _row_items(self, r, state, name, hit, note, redo, mark):
@@ -689,8 +689,8 @@ class ScheduleDock(PluginDock):
                                             r.system, r.satellite, shot_text(r, self.rows, self.shots), _when(r.planned_at),
                                             captured_text(r), image_text(r), r.requester, note)] + [memo_item(self.note_of(r))]
         if hit is not None:
-            tip = (self.tr("システムの障害（{s}）: {t}。出し直すかは担当が決める（予定は変えない）") if hit[0].for_system
-                   else self.tr("衛星の障害（{s}）: {t}。出し直すかは担当が決める（予定は変えない）")).format(
+            tip = (self.tr("システムの障害（{s}）: {t}。再出力するかは担当が判断（予定は変更しない）") if hit[0].for_system
+                   else self.tr("衛星の障害（{s}）: {t}。再出力するかは担当が判断（予定は変更しない）")).format(
                 s=hit[0].status(_now_ms()), t=hit[0].short_text(_now_ms()))
             for col in ((_SYSTEM, _NOTE) if hit[0].for_system else (_SATELLITE, _NOTE)):
                 items[col].setForeground(QBrush(QColor(OUTAGE_COLOR)))
@@ -705,13 +705,13 @@ class ScheduleDock(PluginDock):
         if source:
             items[0].setToolTip(plain_tip(self.tr("採否の入力元: {s}").format(s=source)))
         elif state == AWAITING:
-            items[0].setToolTip(self.tr("システムの採否が不明（画像が入れば採用になる）"))
+            items[0].setToolTip(self.tr("システムの採否が不明（画像が登録されれば採用に変更）"))
         if image_text(r):
             items[_TAKEN].setToolTip(plain_tip(self.tr("画像 {i}").format(i=r.image_id)))
         if mark:
             # Taken, but the image is rated unusable there: marked, left as it is (設計 2).
             items[_TAKEN].setText(self.tr("撮像済み（要確認）"))
-            tip = self.tr("{m}。撮像済みのまま（出し直すか、「計画と実績の照合」で未撮像にするかは担当が決める）").format(m=mark)
+            tip = self.tr("{m}。撮像済みのまま（再出力するか、「計画と実績の照合」で未撮像に変更するかは担当が判断）").format(m=mark)
             for col in (_TAKEN, _NOTE):
                 items[col].setForeground(QBrush(QColor(OUTAGE_COLOR)))
                 items[col].setToolTip(plain_tip(tip))
@@ -719,7 +719,7 @@ class ScheduleDock(PluginDock):
             items[_NOTE].setToolTip(plain_tip(row_note(r)))  # reasons from the systems' files
         if redo and hit is None:
             items[_NOTE].setForeground(QBrush(QColor(REDO_COLOR)))
-            items[_NOTE].setToolTip(plain_tip(note + (self.tr("。「撮像計画ファイル出力」でこの日を書き出し直すと新しい範囲で出る")
+            items[_NOTE].setToolTip(plain_tip(note + (self.tr("。「撮像計画ファイル出力」でこの日を再度書き出すと新しい範囲で出力")
                                                       if redo == FOLLOW_REDO else "")))
         return items
 
@@ -940,10 +940,10 @@ class ScheduleDock(PluginDock):
             lines.append(self.tr("出力したがファイルにない依頼 {n} 件: {what}").format(
                 n=t[NOT_IN_FILE], what=REJECTED if reading.missing_as == REJECTED else self.tr("不明のまま")))
         if reading.replaced:
-            lines.append(self.tr("前に結果ファイルから入れたこのシステムの要求外 {n} 件（{d} の分と、他の日の同じ計画）は置き換える").format(
+            lines.append(self.tr("以前に結果ファイルから取り込んだこのシステムの要求外 {n} 件（{d} の分と、他の日の同じ計画）は置き換え").format(
                 n=len(reading.replaced), d=days_text(reading.days or days)))
         if reading.problems:
-            lines += ["", self.tr("読めなかった行など:")] + reading.problems[:8] + (["…"] if len(reading.problems) > 8 else [])
+            lines += ["", self.tr("読み込めなかった行など:")] + reading.problems[:8] + (["…"] if len(reading.problems) > 8 else [])
         return ask_no(self, self.tr("結果ファイルの取り込み"), "\n".join(lines), yes=self.tr("取り込み"))
 
     def _save_reading(self, reading: Reading) -> None:
@@ -1158,7 +1158,7 @@ class UnrequestedDialog(QDialog):
         form.addRow(self.tr("日時"), timed)
         self.note = QLineEdit()
         # Kept as the row's reason: the list shows it in 「理由」 (its own 「メモ」 column is the requests' note).
-        self.note.setToolTip(self.tr("一覧の「理由」の列に出る"))
+        self.note.setToolTip(self.tr("一覧の「理由」の列に表示"))
         form.addRow(self.tr("メモ"), self.note)
         area = QHBoxLayout()
         self.box_button = QPushButton(self.tr("範囲を描く"))

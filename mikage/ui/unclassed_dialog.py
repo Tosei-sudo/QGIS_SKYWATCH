@@ -55,12 +55,12 @@ class UnclassedDialog(QDialog):
         self.summary = plain_label(QLabel())
         self.summary.setWordWrap(True)
         row.addWidget(self.summary, 1)
-        self.reload_button = self._button(tr("最新を取得"), tr("すべての画像から、分類なしの記録をもう一度探す"), lambda: self.reload())
+        self.reload_button = self._button(tr("最新を取得"), tr("すべての画像から、分類なしの記録を再検索"), lambda: self.reload())
         row.addWidget(self.reload_button)
         layout.addLayout(row)
 
         self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels([tr("対象物"), tr("今の種別"), tr("記録"), tr("画像"), tr("最後の撮像日時"), tr("候補")])
+        self.table.setHorizontalHeaderLabels([tr("対象物"), tr("現在の種別"), tr("記録"), tr("画像"), tr("最後の撮像日時"), tr("候補")])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -73,7 +73,7 @@ class UnclassedDialog(QDialog):
         layout.addWidget(self.table, 1)
         self.columns = column_menus("unclassed", self.table, self)
 
-        self.box = QGroupBox(tr("選んだ対象物の分類"))
+        self.box = QGroupBox(tr("選択した対象物の分類"))
         lay = QVBoxLayout(self.box)
         self.levels = KindLevels()
         self.levels.chosen.connect(self.choose_kind)
@@ -81,8 +81,8 @@ class UnclassedDialog(QDialog):
         layout.addWidget(self.box)
 
         row = QHBoxLayout()
-        self.set_button = self._button("", tr("上で選んだ分類を、選んだ対象物のすべての記録に設定"), lambda: self.set_kind())
-        self.take_button = self._button("", tr("選んだ行の「候補」のとおりに、分類を設定（同じ名前の対象物があれば統合）"), lambda: self.take_candidates())
+        self.set_button = self._button("", tr("上で選択した分類を、選択した対象物のすべての記録に設定"), lambda: self.set_kind())
+        self.take_button = self._button("", tr("選択した行の「候補」のとおりに、分類を設定（同じ名前の対象物があれば統合）"), lambda: self.take_candidates())
         self.open_button = self._button(tr("開いて確認"), tr("画像を開き（開いていなければ前回のファイルか画像カタログから）、記録をフォームで表示"),
                                         lambda: self.open_row(self.table.currentRow()))
         for b in (self.set_button, self.take_button, self.open_button):
@@ -158,7 +158,7 @@ class UnclassedDialog(QDialog):
         chosen = self.chosen()
         self._render_levels()
         ready = [t for t in chosen if t.candidate]
-        self.set_button.setText(self.tr("選んだ {n} 件に設定").format(n=len(chosen)))
+        self.set_button.setText(self.tr("選択した {n} 件に設定").format(n=len(chosen)))
         self.set_button.setEnabled(bool(chosen and self.kind))
         self.take_button.setText(self.tr("候補のとおりに設定（{n} 件）").format(n=len(ready)))
         self.take_button.setEnabled(bool(ready))
@@ -194,7 +194,7 @@ class UnclassedDialog(QDialog):
     def set_kind(self) -> None:
         """The class chosen set on every record of the things chosen."""
         chosen, kind = self.chosen(), self.kind
-        if not chosen or not kind or not self._sure(len(chosen), self.tr("選んだ {n} の対象物の記録すべてを「{k}」にする").format(n=len(chosen), k=kind)):
+        if not chosen or not kind or not self._sure(len(chosen), self.tr("選択した {n} の対象物の記録すべてを「{k}」に変更").format(n=len(chosen), k=kind)):
             return
         kinds = {t.object_id: kind for t in chosen}
         self.dock.do(self.tr("分類の設定"), lambda b: b.class_things(kinds), self._done, failed=self.status.setText)
@@ -202,7 +202,7 @@ class UnclassedDialog(QDialog):
     def take_candidates(self) -> None:
         """The candidates of the things chosen: their class set, or merged into the 対象物 of the same name."""
         ready = [t for t in self.chosen() if t.candidate]
-        if not ready or not self._sure(len(ready), self.tr("選んだ {n} の対象物を「候補」のとおりに設定").format(n=len(ready))):
+        if not ready or not self._sure(len(ready), self.tr("選択した {n} の対象物を「候補」のとおりに設定").format(n=len(ready))):
             return
         self.dock.do(self.tr("分類の設定"), lambda b: b.take_candidates(ready), self._done, failed=self.status.setText)
 

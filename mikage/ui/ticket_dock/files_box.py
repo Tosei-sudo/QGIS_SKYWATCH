@@ -90,7 +90,7 @@ class FilesBox(QWidget):
     def _draw(self) -> None:
         self.row.clear()
         self.add_button = QPushButton(tr("ファイルを追加…"))
-        self.add_button.setToolTip(tr("画像・記録などのファイルを付ける（1 つ {m} まで）。切り取った画面は、文章の欄に貼り付けても付く").format(m=size_text(self.most)))
+        self.add_button.setToolTip(tr("画像・記録などのファイルを添付（1 つ {m} まで）。切り取った画面は、文章の欄への貼り付けでも添付可能").format(m=size_text(self.most)))
         self.add_button.clicked.connect(lambda _on=False: self.pick())
         self.row.addWidget(self.add_button)
         for i, item in enumerate(self.items):
@@ -108,7 +108,7 @@ class FilesBox(QWidget):
         name.clicked.connect(lambda _on=False, a=item: show_file(self, a.name, a.type, a.data))
         off = QToolButton()
         off.setText("×")
-        off.setToolTip(tr("このファイルを付けない"))
+        off.setToolTip(tr("このファイルを添付から除外"))
         off.clicked.connect(lambda _on=False, a=item: self.remove(a))
         h.addWidget(name)
         h.addWidget(off)
@@ -120,7 +120,7 @@ class FilesBox(QWidget):
             self._draw()
 
     def pick(self) -> None:
-        paths, _kind = QFileDialog.getOpenFileNames(self, tr("付けるファイル"))
+        paths, _kind = QFileDialog.getOpenFileNames(self, tr("添付するファイル"))
         self.add_paths(paths)
 
     def add_paths(self, paths) -> None:
@@ -142,7 +142,7 @@ class FilesBox(QWidget):
             self.refused.emit(tr("{n} は {s}。1 つ {m} まで").format(n=item.name, s=size_text(len(item.data)), m=size_text(self.most)))
             return False
         if not item.data:
-            self.refused.emit(tr("{n} は中身が空").format(n=item.name))
+            self.refused.emit(tr("{n} の内容が空").format(n=item.name))
             return False
         why = self.over(item)
         if why:
@@ -260,7 +260,7 @@ class PictureDialog(QDialog):
 
 
 class TextDialog(QDialog):
-    """「中身を表示」 of what is written with a report (versions, the last operations, the error's traceback)."""
+    """「内容を表示」 of what is written with a report (versions, the last operations, the error's traceback)."""
 
     def __init__(self, title: str, text: str, parent: Optional[QWidget] = None, sent: bool = False):
         super().__init__(parent)
@@ -270,7 +270,7 @@ class TextDialog(QDialog):
         self.resize(640, 420)
         v = QVBoxLayout(self)
         if not sent:
-            v.addWidget(plain_label(QLabel(tr("この内容がそのまま付く"))))
+            v.addWidget(plain_label(QLabel(tr("この内容をそのまま添付"))))
         self.text = QPlainTextEdit(text)
         self.text.setReadOnly(True)
         self.text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)

@@ -433,7 +433,7 @@ def test_the_practice_settings_are_assembled_from_the_productions_and_its_tables
             text = f.read()
         assert text.startswith("// 練習モードの設定ファイル") and "練習用のサービスに置き換えた URL: 2 件" in text
         assert any("練習用に置き換えた URL 2 件、本番のまま読むサービス 1 件" in s for s in _said(iface)), _said(iface)
-        assert any("置き換えていない本番の表は読むだけ" in t for t in texts), texts
+        assert any("置き換えていない本番の表は読み込みのみ" in t for t in texts), texts
         # The production's tables are not written while practising: but 判読の練習's results'.
         with pytest.raises(EsriError) as refused:
             network._guarded(f"{PRODUCTION}/Masters/FeatureServer/1/applyEdits")

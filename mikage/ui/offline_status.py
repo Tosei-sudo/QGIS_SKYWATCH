@@ -53,10 +53,10 @@ def ask_upload(parent: Optional[QWidget], work: OfflineWork, back: bool) -> str:
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Question)
     box.setWindowTitle(tr("オフライン中の作業"))
-    head = (tr("接続が回復。") if back else tr("オフライン中の作業がまだ送信待ち。"))
+    head = (tr("接続が回復。") if back else tr("オフライン中の作業が送信待ち。"))
     box.setText(head + tr("送信待ちの変更を送信"))
     box.setInformativeText(counts_text(work) + "\n\n" + tr(
-        "送信: 送信待ちの変更を保存（他の人が先に変更した観測記録は「要確認」として残る）\n破棄: 送らずに消去（復元不可）\n後で: このまま残し、ステータスバーの「送信待ち」からいつでも送信可能"))
+        "送信: 送信待ちの変更を保存（他の人が先に変更した観測記録は「要確認」として残る）\n破棄: 送らずに消去（復元不可）\nあとで: このまま残し、ステータスバーの「送信待ち」からいつでも送信可能"))
     upload = box.addButton(tr("送信"), QMessageBox.ButtonRole.AcceptRole)
     discard = box.addButton(tr("破棄"), QMessageBox.ButtonRole.DestructiveRole)
     box.addButton(tr("あとで"), QMessageBox.ButtonRole.RejectRole)
@@ -80,8 +80,8 @@ def slow_text(slowness) -> str:
 
 
 def slow_tip() -> str:
-    return tr("サーバーの返事に時間がかかっている（つながってはいる。オフラインには切り替えない）。"
-              "\n観測記録は確定するとすぐ「送信中」（水色）で表示し、裏で送る。そのまま作業を継続可能")
+    return tr("サーバーの応答に時間がかかっている（接続は維持。オフラインには切り替えない）。"
+              "\n観測記録は確定するとすぐ「送信中」（水色）で表示し、バックグラウンドで送信。そのまま作業を継続可能")
 
 #: After a server comes back with nothing to send, the docks read again within this (ms), at a moment of
 #: each PC's own: everyone's PC sees it back within the same probe, and all reading at once slowed it again.
@@ -223,14 +223,14 @@ class OfflineController(QObject):
             self.button.setText(tr("⚠ オフライン作業中") + (tr("（送信待ち {n} 件）").format(n=total) if total else ""))
             theme.tint(self.button, "QToolButton { color: #b45309; font-weight: bold; }")
             since = _when(work.since())
-            self.button.setToolTip(tr("つながらないため、最後に取得した内容で作業中{since}。"
-                                      "\n{kept}の変更は送信待ちとして保管し、つながったら送信を確認（ほかの保存は不可）\n{why}").format(
+            self.button.setToolTip(tr("接続不可のため、最後に取得した内容で作業中{since}。"
+                                      "\n{kept}の変更は送信待ちとして保管し、接続の回復後に送信を確認（他の保存は不可）\n{why}").format(
                 kept=tr(KEPT),
                 since=tr("（{t} から）").format(t=since) if since else "", why="\n".join(work.reasons())))
         elif total:
             self.button.setText(tr("送信待ち {n} 件").format(n=total) + (f"・{slow}" if slow else ""))
             theme.tint(self.button, "QToolButton { color: #b45309; }")
-            self.button.setToolTip(tr("まだ送っていない変更あり。クリックで一覧・送信・破棄") + (f"\n{slow_tip()}" if slow else ""))
+            self.button.setToolTip(tr("未送信の変更あり。クリックで一覧・送信・破棄") + (f"\n{slow_tip()}" if slow else ""))
         elif slow:
             self.button.setText(slow)
             theme.tint(self.button, "QToolButton { color: #a16207; }")
@@ -247,8 +247,8 @@ class OfflineController(QObject):
         if down and not self._was_down:
             self.iface.messageBar().pushWarning(
                 tr("オフライン作業"),
-                (tr("つながらないので、最後に取得した内容で作業を続行") if not work.forced else tr("手動でオフラインに切り替え"))
-                + tr("。{kept}の変更は送信待ちとして保管（ほかの保存は不可）").format(kept=tr(KEPT)))
+                (tr("接続不可のため、最後に取得した内容で作業を続行") if not work.forced else tr("手動でオフラインに切り替え"))
+                + tr("。{kept}の変更は送信待ちとして保管（他の保存は不可）").format(kept=tr(KEPT)))
         back = self._was_down and not down
         self._was_down = down
         if back:

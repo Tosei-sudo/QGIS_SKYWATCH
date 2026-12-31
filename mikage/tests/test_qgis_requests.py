@@ -522,7 +522,7 @@ def test_a_day_worked_out_for_one_ledger_is_not_taken_for_another_chosen_meanwhi
     assert wait_for(lambda: daily.task is None), daily.status.text()
     # The first ledger's day is not shown (nor written) under the second.
     assert daily.plan is None and not daily.write_button.isEnabled()
-    assert "撮像依頼の保存先が変わったため結果を使わない" in daily.status.text()
+    assert "撮像依頼の保存先が変わったため、結果を破棄" in daily.status.text()
 
 
 def test_the_form_picks_satellites_in_the_imaging_plan_tree(plugin):
@@ -646,7 +646,7 @@ def test_the_folder_of_the_settings_is_shown_and_the_box_only_when_used(plugin):
 
     configured(**{"SYS-A": "a"})
     assert not daily.own_folders.isHidden() and shown() == [f"A の出力先（システムの設定）: {tmp_path / 'a'}"]
-    assert boxed() == {True} and daily.folder_label.text() == "ほかのシステムの出力先"
+    assert boxed() == {True} and daily.folder_label.text() == "他のシステムの出力先"
     # The one written alone: its own folder, or the box.
     daily.system_filter.setCurrentIndex(daily.system_filter.findData("SYS-A"))
     assert len(shown()) == 1 and boxed() == {False}

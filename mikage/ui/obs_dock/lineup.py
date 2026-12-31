@@ -96,7 +96,7 @@ class LineupPart(Part):
         own = [o for o in placed if is_mine(o.recorded_by, names)]
         box = QMessageBox(dock)
         box.setWindowTitle(self.tr(TITLE))
-        box.setText(self.tr("この画像に手で置いた記録 {n} 件（自分 {own} 件、他の人 {others} 件）。画像と一緒に動かす？").format(
+        box.setText(self.tr("この画像に手動で置いた記録 {n} 件（自分 {own} 件、他の人 {others} 件）。画像と一緒に移動しますか？").format(
             n=len(placed), own=len(own), others=len(placed) - len(own)))
         include = QCheckBox(self.tr("他の人の記録も移動"))
         include.setEnabled(len(placed) > len(own))
@@ -128,8 +128,8 @@ class LineupPart(Part):
                 dock.do(self.tr("記録を元の位置へ"), lambda b: b.move_many(records))
                 said = self.tr("・記録 {k} 件").format(k=len(records))
             elif records:
-                said = self.tr("。保存先を変えたか設定を読み直したため、記録 {k} 件は動かした位置のまま").format(k=len(records))
-            dock.say(self.tr("自動位置補正を元に戻した（画像 {n} 枚{r}）").format(n=n, r=said))
+                said = self.tr("。保存先の変更か設定の再読み込みがあったため、記録 {k} 件は移動後の位置のまま").format(k=len(records))
+            dock.say(self.tr("自動位置補正を取り消し（画像 {n} 枚{r}）").format(n=n, r=said))
             bar.popWidget(widget)
 
         button.clicked.connect(undo)

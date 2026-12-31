@@ -74,11 +74,11 @@ class ResultsPart:
             what = self.tr("ステレオペア") if pairing == "stereo" else self.tr("干渉ペア")
             if pairs:
                 first = pairs[0].b if pairing == "stereo" else pairs[0].a
-                self.status.setText(self.tr("{what} {n} 組。最初の 2 回目は {time}。行を選ぶと 1 回目（青）と 2 回目（番号 2）の撮像範囲を地図に表示").format(
+                self.status.setText(self.tr("{what} {n} 組。最初の 2 回目は {time}。行を選択すると 1 回目（青）と 2 回目（番号 2）の撮像範囲を地図に表示").format(
                     what=what, n=f"{len(pairs):,}", time=local_text(first.time)) + problems)
             else:
                 hint = (self.tr("交会角・日数の条件の緩和、またはオフナディア角の上限の引き上げが必要") if pairing == "stereo"
-                        else self.tr("SAR 衛星を選び、期間を回帰日数より長くするか、入射角の差の条件の緩和が必要"))
+                        else self.tr("SAR 衛星を選択し、期間を回帰日数より長くするか、入射角の差の条件の緩和が必要"))
                 self.status.setText(self.tr("条件に合う{what}なし。{hint}").format(what=what, hint=hint) + problems)
         elif not combining:
             self.status.setText(summary_all(result.opportunities, sats, problems))

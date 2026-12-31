@@ -193,7 +193,7 @@ def test_shots_handed_out_are_marked_in_the_schedule_and_not_changed(plugin):
     assert wait_for(lambda: dock._loaded and not dock.busy and dock.day == day.isoformat() and dock.outages), dock.status.text()
     notes = [dock.model.item(i, SCHEDULE_COLUMNS.index("理由")).text() for i in range(dock.model.rowCount())]
     assert notes and all(n.startswith("衛星の障害の影響あり（使用不可の方向）") for n in notes), notes
-    assert "衛星の障害の影響あり 2 件（予定は変えない" in dock.status.text()
+    assert "衛星の障害の影響あり 2 件（予定は変更しない" in dock.status.text()
     assert "片側のみ" in dock.model.item(0, SCHEDULE_COLUMNS.index("衛星")).toolTip()
     # Nothing written back.
     assert [dict(r["attributes"]) for r in fake.layers[base.HISTORY].rows] == before
@@ -269,5 +269,5 @@ def test_shots_handed_to_a_stopped_system_are_marked(plugin):
     assert wait_for(lambda: dock._loaded and not dock.busy and dock.day == day.isoformat() and dock.outages), dock.status.text()
     notes = [dock.model.item(i, SCHEDULE_COLUMNS.index("理由")).text() for i in range(dock.model.rowCount())]
     assert notes and all(n.startswith("システムの障害の影響あり（受付停止）") for n in notes), notes
-    assert "システムの障害の影響あり 2 件（予定は変えない" in dock.status.text(), dock.status.text()
+    assert "システムの障害の影響あり 2 件（予定は変更しない" in dock.status.text(), dock.status.text()
     assert "年末年始" in dock.model.item(0, SCHEDULE_COLUMNS.index("システム")).toolTip()

@@ -103,7 +103,7 @@ class OrganizationsDock(PluginDock):
         for key, text, tip, slot in [
             ("new", self.tr("追加"), self.tr("最上位に新しい組織を追加"), lambda: self.create(below=False)),
             ("child", self.tr("下位に追加"), self.tr("選択した組織の下に新しい組織を追加"), lambda: self.create(below=True)),
-            ("delete", self.tr("削除"), self.tr("選んだ組織を台帳から削除（紐付けや下の組織があるときは削除せず「有効」を解除）"), self.delete),
+            ("delete", self.tr("削除"), self.tr("選択した組織を台帳から削除（紐付けや下の組織があるときは削除せず「有効」を解除）"), self.delete),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -151,7 +151,7 @@ class OrganizationsDock(PluginDock):
         self.below = QCheckBox(self.tr("下位の組織を含む"))
         self.below.toggled.connect(lambda _on: self.render_links())
         self.past = QCheckBox(self.tr("過去の紐付けも表示"))
-        self.past.setToolTip(self.tr("「終了」を過ぎた紐付け（移った・やめた）も表示"))
+        self.past.setToolTip(self.tr("「終了」を過ぎた紐付け（異動・終了）も表示"))
         self.past.toggled.connect(lambda _on: self.render_links())
         checks.addWidget(self.below)
         checks.addWidget(self.past)
@@ -171,10 +171,10 @@ class OrganizationsDock(PluginDock):
         lb.addWidget(self.links)
         flow = FlowLayout()
         for key, text, tip, slot in [
-            ("open", self.tr("開く"), self.tr("選んだ項目をそのドックで開く"), lambda: self.open_item(self.links.currentItem())),
-            ("edit_link", self.tr("編集…"), self.tr("選んだ紐付けの関係・開始・終了・出典・メモを編集"), self.edit_link),
-            ("unlink", self.tr("解除"), self.tr("選んだ紐付けを解除（項目と組織は残る）"), self.unlink),
-            ("map", self.tr("地図に表示"), self.tr("紐付いた地名と建物の範囲を地図に表示して拡大（もう一度押すと消去）"), self.show_on_map),
+            ("open", self.tr("開く"), self.tr("選択した項目をそのドックで開く"), lambda: self.open_item(self.links.currentItem())),
+            ("edit_link", self.tr("編集…"), self.tr("選択した紐付けの関係・開始・終了・出典・メモを編集"), self.edit_link),
+            ("unlink", self.tr("解除"), self.tr("選択した紐付けを解除（項目と組織は残る）"), self.unlink),
+            ("map", self.tr("地図に表示"), self.tr("紐付いた地名と建物の範囲を地図に表示して拡大（再度押すと消去）"), self.show_on_map),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -247,7 +247,7 @@ class OrganizationsDock(PluginDock):
         if s is None:
             self.note.setText(self.tr("設定ファイルに組織台帳（organizations）なし。管理者に連絡"))
         elif s.links is None:
-            self.note.setText(self.tr("組織の紐付けの表（organizations.links）がないので、組織に項目の紐付け不可"))
+            self.note.setText(self.tr("組織の紐付けの表（organizations.links）がないため、組織に項目の紐付け不可"))
         book = led.book
         keep = self._want or (self.chosen().id if self.chosen() is not None else "") or (self._form_id or "")
         self.tree.blockSignals(True)
@@ -319,11 +319,11 @@ class OrganizationsDock(PluginDock):
             text = self.tr("{m} 組織が該当（全 {n} 組織）").format(m=m, n=n) if m else self.tr("該当する組織なし（全 {n} 組織）").format(n=n)
         else:
             hidden = n - m
-            text = self.tr("{m} 組織").format(m=m) + (self.tr("（今はない {k} 組織は非表示）").format(k=hidden) if hidden else "")
+            text = self.tr("{m} 組織").format(m=m) + (self.tr("（廃止済みの {k} 組織は非表示）").format(k=hidden) if hidden else "")
         if self.ledger.loading:
             text += self.tr("。最新を取得中…")
         elif self.ledger.failure:
-            text += self.tr("。最新を取得できなかった: {why}").format(why=self.ledger.failure)
+            text += self.tr("。最新の取得に失敗: {why}").format(why=self.ledger.failure)
         return text
 
     def _sync_form(self) -> None:
@@ -452,13 +452,13 @@ class OrganizationsDock(PluginDock):
         problems = delete_problems(o, book)
         if problems:
             if o.active and (not confirm or ask_no(self, self.tr("組織の削除"), self.tr(
-                    "「{n}」は{why}ため削除不可。「有効」を外して今はない組織にする？").format(n=o.name, why="・".join(problems)),
+                    "「{n}」は{why}ため削除不可。「有効」を外して廃止済みにしますか？").format(n=o.name, why="・".join(problems)),
                     self.tr("有効を外す"))):
                 self.ledger.save_org(_inactive(o), lambda _s: self.say(self.tr("「{n}」の「有効」を解除").format(n=o.name)), self.say, o)
             else:
                 self.say(self.tr("「{n}」は{why}ため削除不可").format(n=o.name, why="・".join(problems)))
             return
-        if confirm and not ask_no(self, self.tr("組織の削除"), self.tr("「{n}」を台帳から消す？").format(n=o.name), self.tr("削除")):
+        if confirm and not ask_no(self, self.tr("組織の削除"), self.tr("「{n}」を台帳から削除しますか？").format(n=o.name), self.tr("削除")):
             return
         self.ledger.delete_org(o, lambda: self.say(self.tr("「{n}」を削除").format(n=o.name)), self.say)
 
@@ -540,7 +540,7 @@ class OrganizationsDock(PluginDock):
         picked = self._picked_links()
         if not picked:
             return
-        if confirm and not ask_no(self, self.tr("紐付けを解除"), self.tr("選んだ {n} 件の紐付けを解除（項目と組織は残る。移ったときは「編集…」で「終了」を入力）").format(
+        if confirm and not ask_no(self, self.tr("紐付けを解除"), self.tr("選択した {n} 件の紐付けを解除（項目と組織は残る。所属が変わったときは「編集…」で「終了」を入力）").format(
                 n=len(picked)), self.tr("解除")):
             return
         self.ledger.delete_links(picked, lambda n: self.say(self.tr("{n} 件の紐付けを解除").format(n=n)), self.say)
@@ -585,7 +585,7 @@ class OrganizationsDock(PluginDock):
         areas = [a for a in (port.find_id(i) for i in area_ids) if a is not None] if port is not None else []
         if not areas and not buildings:
             if area_ids:
-                self.say(self.tr("地名が見つからない（共有の関心地域の地名のレイヤーを読んでいないか、ない）"))
+                self.say(self.tr("地名が見つからない（共有の関心地域の地名のレイヤーが未取得か、該当する地名なし）"))
             return False
 
         def drawn(with_shapes: list) -> None:

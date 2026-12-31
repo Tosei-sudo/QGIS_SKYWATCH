@@ -60,7 +60,7 @@ def test_offline_then_back_asks_and_sends(setup, monkeypatch):
     # What waits is said by name: a building or an organisation saved now is refused (「変更は送信待ち」 said of all of it).
     said = " ".join(item.text() for item in iface.messageBar().items())
     for text in (said, controller.button.toolTip()):
-        assert "観測記録・不可範囲・撮像依頼の変更は送信待ちとして保管" in text and "ほかの保存は不可" in text
+        assert "観測記録・不可範囲・撮像依頼の変更は送信待ちとして保管" in text and "他の保存は不可" in text
     assert controller.timer.isActive()
     asked = []
 

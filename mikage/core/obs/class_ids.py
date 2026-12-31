@@ -14,7 +14,7 @@ the dashboards read, kept to the class's path now (a rename rewrites it).
   merged into another, renamed before it had ids). An empty kind is never
   read from the id (an older plugin cleared it).
 - `ClassIndex.class_id` / `MemberIds.find`: the ids a record is saved with.
-- `plan_sync`: 「記録の種別をそろえる」: the records whose ids
+- `plan_sync`: 「記録の種別の統一」: the records whose ids
   are missing or whose kind is an old path, and what they become.
 """
 from __future__ import annotations
@@ -286,7 +286,7 @@ class MemberPlans:
 
 @dataclass
 class ClassSync:
-    """「記録の種別をそろえる」: the changes ({id: {kind, class_id, member_id}}, those that change) and what they are."""
+    """「記録の種別の統一」: the changes ({id: {kind, class_id, member_id}}, those that change) and what they are."""
     records: dict[str, dict[str, str]] = field(default_factory=dict)
     #: Records given a 分類 ID, and their kinds written as their classes' paths now.
     filled: int = 0
@@ -371,7 +371,7 @@ def fix_of(mark: ClassMark, index: ClassIndex, members: Optional[MemberIds] = No
 
 def plan_sync(records: Iterable[ClassMark], taxa: Sequence[Taxon], fields: Optional[Sequence[SpecField]] = None,
               kept_members: Optional[Iterable[str]] = None, former: FormerNames = NO_NAMES) -> ClassSync:
-    """What 「記録の種別をそろえる」 changes (see the module; `kept_members` as MemberIds' `kept`)."""
+    """What 「記録の種別の統一」 changes (see the module; `kept_members` as MemberIds' `kept`)."""
     index = ClassIndex(taxa, former)
     members = MemberIds(taxa, fields, kept_members, former)
     out = ClassSync()

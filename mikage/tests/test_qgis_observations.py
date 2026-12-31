@@ -320,7 +320,7 @@ def test_clears_the_local_records_after_asking(plugin, monkeypatch):
 
 def test_the_kind_chosen_is_the_next_new_records_default_in_later_sessions_too(plugin):
     """
-    With 「管理 ▸ 設定」's 「新規の記録は前回の値から始める」 on (tsudo 2026-12-02: opt-in; off, a new record starts
+    With 「管理 ▸ 設定」's 「新規の記録は前回の値から開始」 on (tsudo 2026-12-02: opt-in; off, a new record starts
     empty): the last kind, activity and 確度 start the next new record, in later sessions too.
     """
     p, iface, dock, layers, tmp_path = plugin
@@ -1624,7 +1624,7 @@ def test_edits_the_classification_as_a_tree(plugin, tmp_path):
     # Deleted in two presses: the records keep the class above.
     editor.select(["航空機", "補助艦"])
     editor._delete_key()
-    assert editor._item_of("航空機 > 補助艦") is not None and "もう一度で" in editor.status.text()
+    assert editor._item_of("航空機 > 補助艦") is not None and "再度押すと" in editor.status.text()
     editor._delete_key()
     assert editor._item_of("航空機 > 補助艦") is None and dock.book.living()[0].kind == "航空機"
     # 「全体の諸元の項目…」: one added and saved.
@@ -1864,7 +1864,7 @@ def test_several_rows_chosen_carry_or_lose_just_those(plugin):
     choose(f"c:{ids['A']}", f"c:{ids['C']}")
     assert (dock.carry_all_button.text(), dock.absent_all_button.text()) == ("選択を継続", "選択を消失")
     assert dock.carry_label.text() == "前後の画像の対象物 4 件・選択 2 件" and dock.carry_all_button.isVisibleTo(dock)
-    assert "一覧で選んだ" in dock.carry_all_button.toolTip()
+    assert "一覧で選択した" in dock.carry_all_button.toolTip()
     dock.carry_all()
     assert dock.status.text() == "2 の対象物を継続として記録"
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("C", True)]
@@ -1921,7 +1921,7 @@ def test_a_thing_of_an_image_after_is_not_there_yet(plugin):
     assert dock.absent_button.text() == "消失"
     dock.close_form()
     dock.open_form(sources["B"].lon, sources["B"].lat, source=sources["B"])
-    assert (dock.absent_button.text(), dock.absent_button.toolTip()) == ("不在", "この画像での不在（いない）を記録。消失は、見えたあとの最初の 1 回だけ")
+    assert (dock.absent_button.text(), dock.absent_button.toolTip()) == ("不在", "この画像での不在（いない）を記録。消失は、見えたあとの最初の 1 回のみ")
     dock.submit(False)
     assert dock.status.text() == "B（不在）を記録"
     gone_b = next(o for o in book.here() if o.object_name == "B")
@@ -1944,7 +1944,7 @@ def test_a_thing_of_an_image_after_is_not_there_yet(plugin):
 
 def test_the_list_keeps_to_the_maps_view(plugin):
     """
-    「一覧は地図の表示範囲の記録だけ」 (tsudo 2026-12-15, on unless turned off in 管理 ▸ 設定): the list shows what the
+    「一覧は地図の表示範囲の記録のみ」 (tsudo 2026-12-15, on unless turned off in 管理 ▸ 設定): the list shows what the
     map shows and follows it once still; the form's record and the rows chosen stay; 「すべて継続」「すべて消失」 read
     「範囲内を継続」「範囲内を消失」 and record only the things in view (the card's 「範囲内だけ」).
     """
@@ -2323,7 +2323,7 @@ def test_an_esri_store_is_not_asked_until_an_image_is_chosen(bare):
     assert taxonomy.isVisible() and (taxonomy.note.text() == "観測記録を取得中…") == (taxonomy.tree.topLevelItemCount() == 0)
     assert wait_for(lambda: dock.book.loaded) and wait_for(lambda: taxonomy.tree.topLevelItemCount() > 0)
     # (A shared store: the counts are of the records read, around the images opened.)
-    assert taxonomy.note.text().startswith("保存先: ") and taxonomy.note.text().endswith("分類（対象物と記録の数は取得した分だけ: 開いた画像とそのまわり）")
+    assert taxonomy.note.text().startswith("保存先: ") and taxonomy.note.text().endswith("分類（対象物と記録の数は取得した分だけ: 開いた画像とその周辺）")
 
 
 @pytest.mark.parametrize("configured", [["船舶"], []])
@@ -2645,11 +2645,11 @@ def test_something_typed_is_asked_about_before_the_form_goes_otherwise(plugin, m
     dock._open_row(a, editing=a)
     assert asked[-1] == "「あおば」を開く" and kept()
     dock.record_button.click()
-    assert asked[-1] == "クリック記録を止める" and kept() and dock.active and dock.record_button.isChecked()
+    assert asked[-1] == "クリック記録を停止する" and kept() and dock.active and dock.record_button.isChecked()
     dock.unseen_area_button.click()
-    assert asked[-1] == "不可範囲の記録に移る" and kept() and not dock.area_mode and not dock.unseen_area_button.isChecked()
+    assert asked[-1] == "不可範囲の記録に切り替える" and kept() and not dock.area_mode and not dock.unseen_area_button.isChecked()
     dock.stamp_button.trigger()
-    assert asked[-1] == "「連続」に移る" and kept() and not dock.many.mode and not dock.stamp_button.isChecked()
+    assert asked[-1] == "「連続」に切り替える" and kept() and not dock.many.mode and not dock.stamp_button.isChecked()
     assert len(asked) == 6 and len(book.living()) == 1
     # 保存: recorded, then what was asked for (the mark's record in the form).
     dock.kind_input.setText("船舶 > 護衛艦")
@@ -2664,7 +2664,7 @@ def test_something_typed_is_asked_about_before_the_form_goes_otherwise(plugin, m
     # 破棄: nothing recorded, 「クリック記録」 stops.
     answer[0] = "discard"
     dock.record_button.click()
-    assert asked[-1] == "クリック記録を止める" and not dock.active and not dock.form.isVisible()
+    assert asked[-1] == "クリック記録を停止する" and not dock.active and not dock.form.isVisible()
     assert book.record(a.id).note == ""
     # Another map tool chosen: recording stops, the form typed stays (Enter saves it).
     dock.set_active(True)

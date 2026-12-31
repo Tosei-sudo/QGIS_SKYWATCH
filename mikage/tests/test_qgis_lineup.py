@@ -162,7 +162,7 @@ def test_the_ai_results_arrangement_moves_the_image_and_a_record_put_on_it_by_ha
     # The carried records stay where the ships stood; the boat moved with the picture.
     assert sorted((round(o.lon, 6), round(o.lat, 6)) for o in book.here() if o.object_name != "はしけ") == sorted(
         (round(lon, 6), round(lat, 6)) for lon, lat in SHIPS)
-    assert asked == ["この画像に手で置いた記録 1 件（自分 1 件、他の人 0 件）。画像と一緒に動かす？"]
+    assert asked == ["この画像に手動で置いた記録 1 件（自分 1 件、他の人 0 件）。画像と一緒に移動しますか？"]
     assert book.record(boat.id).lon == pytest.approx(boat.lon - OFF, abs=STEP * 0.3)
     assert book.record(boat.id).lat == pytest.approx(boat.lat, abs=1e-9)
     assert shift_io.get_shift(layers[0]) == (0.0, 0.0)
@@ -170,7 +170,7 @@ def test_the_ai_results_arrangement_moves_the_image_and_a_record_put_on_it_by_ha
     _undo(iface)
     assert shift_io.get_shift(layers[1]) == (0.0, 0.0)
     assert (book.record(boat.id).lon, book.record(boat.id).lat) == (boat.lon, boat.lat)
-    assert dock.status.text() == "自動位置補正を元に戻した（画像 1 枚・記録 1 件）"
+    assert dock.status.text() == "自動位置補正を取り消し（画像 1 枚・記録 1 件）"
 
 
 def test_without_ai_results_the_image_before_says_it(plugin):

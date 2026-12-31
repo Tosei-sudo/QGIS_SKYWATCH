@@ -327,7 +327,7 @@ def test_with_a_group_chosen_every_image_under_it_moves_by_the_same(group_plugin
     assert shift_io.get_shift(a) == pytest.approx((20 * per_pixel, 10 * per_pixel))
     assert shift_io.get_shift(b) == pytest.approx((5 + 20 * per_pixel, 10 * per_pixel))
     assert shift_io.get_shift(alone) == (0, 0)
-    assert "ずらし量は画像ごとに違う" in shift.readout_of(shift.targets())
+    assert "ずらし量は画像ごとに異なる" in shift.readout_of(shift.targets())
     tool.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier))
     assert shift_io.get_shift(a)[0] == pytest.approx(21 * per_pixel)
     assert shift_io.get_shift(b)[0] == pytest.approx(5 + 21 * per_pixel)

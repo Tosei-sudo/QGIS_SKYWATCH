@@ -263,7 +263,7 @@ class NoteTidy(_TaskButton):
             if not draft.text:
                 self.panel.say(self.tr("案の作成に失敗（モデルの答えが空）"))
             elif draft.same:
-                self.panel.say(self.tr("直すところなし"))
+                self.panel.say(self.tr("修正箇所なし"))
             else:
                 self.panel.offer(draft, seconds)
 
@@ -295,14 +295,14 @@ class NoteFields(_TaskButton):
         super().__init__(assistant, QToolButton(), ProposalPanel(), parent or edit)
         button = self.button
         button.setText(self.tr("項目を抽出"))
-        button.setToolTip(self.tr("備考から種別・活動・確度・長さ・幅・向き・対象物を拾い、空いている欄に入れる案を表示。「欄に入力」を押すまで欄は変わらない"))
+        button.setToolTip(self.tr("備考から種別・活動・確度・長さ・幅・向き・対象物を抽出し、空欄に入力する案を表示。「欄に入力」を押すまで欄は変わらない"))
         self.panel.replace_button.setText(self.tr("欄に入力"))
         self.edit = edit
         self.form = form
         self.values: dict = {}
         self.given = ""
         button.clicked.connect(lambda _on=False: self.pick())
-        self.panel.replace_button.setToolTip(self.tr("空いている欄に案の値を入力（記録の保存はまだ）"))
+        self.panel.replace_button.setToolTip(self.tr("空欄に案の値を入力（記録は未保存）"))
         self.panel.replace_button.clicked.connect(lambda _on=False: self.take())
         edit.textChanged.connect(self._text_changed)
         self._settings_changed()
@@ -339,10 +339,10 @@ class NoteFields(_TaskButton):
                     kept[k] = v
                 elif not _same_value(now.get(k), v):
                     shown = FieldsDraft({k: v}).text.split(" ", 1)[-1]
-                    notes.append(self.tr("{f}は入力済みのため変えない（案: {v}）").format(f=self.NAMES[k], v=shown))
+                    notes.append(self.tr("{f}は入力済みのため変更しない（案: {v}）").format(f=self.NAMES[k], v=shown))
             self.values = kept
             if not kept:
-                self.panel.say(self.tr("空いている欄に入れる値なし"), notes)
+                self.panel.say(self.tr("空欄に入力する値なし"), notes)
                 return
             shown = FieldsDraft(kept)
             self.panel.offer(_with_caution(self.assistant, self.task, Draft(shown.text, notes=tuple(notes))), seconds)
@@ -434,7 +434,7 @@ class HandoverDraft(_TaskButton):
         written = self.memo_edit.toPlainText()
         if not handover_topics(memo) and not written.strip():
             # Nothing to tell: a model asked anyway writes of what the memo does not have.
-            self.panel.say(self.tr("申し送ることがメモになし（期限が近い依頼・担当中の画像・通報なし）"))
+            self.panel.say(self.tr("申し送る内容がメモになし（期限が近い依頼・担当中の画像・通報なし）"))
             return False
 
         def done(text: str, seconds: float) -> None:
@@ -442,7 +442,7 @@ class HandoverDraft(_TaskButton):
             if draft.text:
                 self.panel.offer(draft, seconds)
             elif draft.notes:
-                self.panel.say(self.tr("案の作成に失敗（メモにない内容の文だけ）"), draft.notes)
+                self.panel.say(self.tr("案の作成に失敗（メモにない内容の文のみ）"), draft.notes)
             else:
                 self.panel.say(self.tr("案の作成に失敗（モデルの答えが空）"))
 
@@ -563,7 +563,7 @@ class SummaryDialog(QDialog):
         self.count = len(records)
         self.level = classification.of_items("observation-summary", (o.level for o in records))
         box = QVBoxLayout(self)
-        self.head = QLabel(self.tr("{w}{n} 件の記録のまとめ（生成 AI の下書き。記録と照らしてから使う）").format(
+        self.head = QLabel(self.tr("{w}{n} 件の記録のまとめ（生成 AI の下書き。記録と照合してから使用）").format(
             w=f"{what}: " if what else "", n=self.count))
         self.head.setWordWrap(True)
         box.addWidget(self.head)

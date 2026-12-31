@@ -139,7 +139,7 @@ class BuildingPart(Part):
         if self._building_near is None:
             text += self.tr("（近くの建物を取得中…）")
         self.building_text.setText(problem or text)
-        self.building_text.setToolTip(self.tr("建物台帳の建物。点を置くと、点を含む建物が入る（解体済みは除く）。"
+        self.building_text.setToolTip(self.tr("建物台帳の建物。点を置くと、点を含む建物を自動で入力（解体済みは除く）。"
                                               "「選択」で近く（{m:g} m 以内）の建物に変更・解除").format(m=bl.NEAR_M))
         self.dock.form_part.render_form_tabs()
 
@@ -193,7 +193,7 @@ class BuildingPart(Part):
 
         def got(found) -> None:
             if dock.book is not None and not dock.book.keeps_building():
-                failed(self.tr("{s}は建物 ID を持たない（管理者に連絡: BUILDING_ID）").format(s=dock.book.store.label))
+                failed(self.tr("{s}に建物 ID の項目なし（管理者に連絡: BUILDING_ID）").format(s=dock.book.store.label))
                 return
             then(sorted(found or [], key=lambda o: -(o.image_time or o.created_at or 0)))
 

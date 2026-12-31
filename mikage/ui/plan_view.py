@@ -620,7 +620,7 @@ class PlanView(QWidget):
         if where == "mover":
             text += "\nドラッグで位置（0% {a}〜100% {b}）".format(**dict(zip("ab", end_names(part, self.front))))
         if part.states:
-            return text + ("\n押すと次の状態" if pid == self.chosen else "\n押すと選択、もう一度押すと次の状態")
+            return text + ("\n押すと次の状態" if pid == self.chosen else "\n押すと選択、再度押すと次の状態")
         return text
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt)

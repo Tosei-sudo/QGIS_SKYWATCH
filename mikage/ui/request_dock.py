@@ -161,11 +161,11 @@ class RequestDock(PluginDock):
         self.category_filter.addItems([self.tr("すべての区分"), "定点", "臨時"])
         # 状態 and 依頼グループ: check boxes, several at once (rows of any of those ticked shown).
         self.status_filter = CheckFilter(self.tr("すべての状態"), [(s, s) for s in STATUSES], key="requests/status",
-                                         tip=self.tr("この状態の依頼だけを表示（チェックしたもののどれか）。次回も同じ選択"))
+                                         tip=self.tr("この状態の依頼のみを表示（チェックしたもののどれか）。次回も同じ選択"))
         self.group_filter = GroupFilter("requests")
         # 地域: the requests of one organisation's area (共有の関心地域), or those of none; shown once a request has one.
         self.area_filter = QComboBox()
-        self.area_filter.setToolTip(self.tr("この地域（共有の関心地域）から作った依頼だけを表示"))
+        self.area_filter.setToolTip(self.tr("この地域（共有の関心地域）から作成した依頼のみを表示"))
         self.area_filter.addItem(self.tr("すべての地域"), ALL_AREAS)
         self.area_filter.setVisible(False)
         self.area_filter.currentIndexChanged.connect(lambda _: self.render())
@@ -179,7 +179,7 @@ class RequestDock(PluginDock):
         top.addWidget(self.groups_button)
         # 撮像依頼の承認制: the requests waiting for this user's approval (まとめ役 only), opening 「依頼の承認」.
         self.approvals_button = QPushButton(self.tr("承認待ち"))
-        self.approvals_button.setToolTip(self.tr("自分がまとめ役のチームの申請中の依頼を一覧で見て、承認・差し戻し・却下"))
+        self.approvals_button.setToolTip(self.tr("自分がまとめ役のチームの申請中の依頼を一覧で表示して、承認・差し戻し・却下"))
         self.approvals_button.clicked.connect(lambda: self.approval_window() if self.approval_window else None)
         self.approvals_button.setVisible(False)
         top.addWidget(self.approvals_button)
@@ -217,24 +217,24 @@ class RequestDock(PluginDock):
         self.edit_button = QPushButton(self.tr("編集…"))
         self.edit_button.clicked.connect(lambda: self.edit())
         self.delete_button = QPushButton(self.tr("削除"))
-        self.delete_button.setToolTip(self.tr("選んだ依頼を保存先から削除"))
+        self.delete_button.setToolTip(self.tr("選択した依頼を保存先から削除"))
         self.delete_button.clicked.connect(self._delete_clicked)
         self.bulk_button = QPushButton(self.tr("一括編集…"))
-        self.bulk_button.setToolTip(self.tr("選んだ依頼（Ctrl・Shift + クリックで複数）の優先度・状態・種別をまとめて変更"))
+        self.bulk_button.setToolTip(self.tr("選択した依頼（Ctrl・Shift + クリックで複数）の優先度・状態・種別をまとめて変更"))
         self.bulk_button.clicked.connect(lambda: self.bulk_edit())
         self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.clicked.connect(lambda: self.reload())
         self.event_button = QPushButton(self.tr("イベントに追加"))
-        self.event_button.setToolTip(self.tr("選んだ依頼を対応中のイベント（地震対応など）に追加"))
+        self.event_button.setToolTip(self.tr("選択した依頼を対応中のイベント（地震対応など）に追加"))
         self.event_button.clicked.connect(lambda: self.add_to_event())
         self.import_button = QPushButton(self.tr("レイヤーから取り込み…"))
-        self.import_button.setToolTip(self.tr("レイヤーと名前・管理番号・識別番号の属性を選び、地物の範囲と名前・番号で依頼を登録。"
+        self.import_button.setToolTip(self.tr("レイヤーと名前・管理番号・識別番号の属性を選択し、地物の範囲と名前・番号で依頼を登録。"
                                               "期間・優先度・衛星などは入力画面でまとめて指定"))
         self.import_button.clicked.connect(lambda: self.import_layer())
         #: The side of a point feature's square last used.
         self.point_km = 10.0
         self.export_button = QPushButton(self.tr("レイヤーとして追加"))
-        self.export_button.setToolTip(self.tr("一覧に出ている依頼を一時レイヤーとして追加（区分で「定点」を選ぶと定点のみ）"))
+        self.export_button.setToolTip(self.tr("一覧に表示中の依頼を一時レイヤーとして追加（区分で「定点」を選択すると定点のみ）"))
         self.export_button.clicked.connect(lambda: self.export_layer())
         # 地域の形に合わせる: what MIKAGE did to the requests' areas when their areas' shapes changed (shown with the table).
         self.changes_button = QPushButton(self.tr("範囲の変更記録…"))
@@ -455,7 +455,7 @@ class RequestDock(PluginDock):
             if r.id in self.sending:
                 for item in items:
                     item.setBackground(QBrush(QColor(SENDING_ROW)))
-                items[0].setToolTip(self.tr("送信中（台帳の返事待ち。そのまま操作を継続可能）"))
+                items[0].setToolTip(self.tr("送信中（台帳の応答待ち。そのまま操作を継続可能）"))
             elif r.id in waiting:
                 for item in items:
                     item.setBackground(QBrush(QColor("#dbeafe")))
@@ -590,8 +590,8 @@ class RequestDock(PluginDock):
         if not rows:
             return None
         self.follow_dialog = AreaChangeDialog(self, rows, self.tr("地域の形に合わせた依頼"), self.tr(
-            "地域の形が変わったので、つながる依頼の範囲を合わせた（有効・停止で、地域の形に合わせるの依頼）。"
-            "保留は次の「計算」でまた試す。「更新」は取り消し可能"))
+            "地域の形の変更に合わせて、紐付いた依頼の範囲を変更（有効・停止のうち、「地域の形に合わせる」がオンの依頼）。保留は次の「計算」で再試行"
+            "。「更新」は取り消し可能"))
         self.follow_dialog.show()
         return self.follow_dialog
 
@@ -675,7 +675,7 @@ class RequestDock(PluginDock):
 
         areas = [a for a in areas if a.rings]
         if not areas:
-            self.status.setText(self.tr("地域に形なし（地名のレイヤーで形を入れてから）"))
+            self.status.setText(self.tr("地域に形なし（地名のレイヤーで形を設定してから操作）"))
             return None
         self.status.setText("")
         if len(areas) == 1:
@@ -858,7 +858,7 @@ class RequestDock(PluginDock):
             saved, failed, problem = result
             text = self.tr("{d}: {n} 件").format(d=decision, n=saved)
             if failed:
-                text += self.tr("（できなかったもの {m} 件: {list}）").format(m=len(failed), list="、".join(failed[:3]))
+                text += self.tr("（失敗 {m} 件: {list}）").format(m=len(failed), list="、".join(failed[:3]))
             if problem:
                 text += "。" + problem
             self.reload(lambda: (self.status.setText(text), then(text) if then else None))
@@ -1034,7 +1034,7 @@ class RequestDock(PluginDock):
             if store is not self.store:
                 # Another ledger chosen meanwhile: its form would save to that one; what was typed is told, not lost silently.
                 self.iface.messageBar().pushWarning(self.tr("撮像依頼"), plain_tip(
-                    text + self.tr("（保存先「{s}」。もう一度登録が必要）").format(s=store.label)))
+                    text + self.tr("（保存先「{s}」。再登録が必要）").format(s=store.label)))
                 return
             self._settle(request.id, self.sending.get(request.id), shown)
             if clashed:
@@ -1055,7 +1055,7 @@ class RequestDock(PluginDock):
                 if self.form is not None:
                     self.form.message.setText(text)
             else:
-                self.iface.messageBar().pushWarning(self.tr("撮像依頼"), plain_tip(text + self.tr("（もう一度登録が必要）")))
+                self.iface.messageBar().pushWarning(self.tr("撮像依頼"), plain_tip(text + self.tr("（再登録が必要）")))
 
         self._start(self.tr("撮像依頼の保存"), work, done, failed, wait=True)
 
@@ -1191,7 +1191,7 @@ class RequestDock(PluginDock):
         else:
             fields.append(BulkField("group", self.tr("チーム"), words=known["groups"], value=first.group,
                                     tip=self.tr("空欄でチームなし")))
-        dialog = BulkEditDialog(self.tr("撮像依頼の一括編集"), self.tr("選んだ依頼 {n} 件").format(n=len(chosen)), fields, self)
+        dialog = BulkEditDialog(self.tr("撮像依頼の一括編集"), self.tr("選択した依頼 {n} 件").format(n=len(chosen)), fields, self)
         dialog.accepted.connect(lambda: self.apply_bulk(chosen, RequestChange(**group_value(dialog.values()))))
         dialog.finished.connect(lambda _r: delete_later(dialog))
         dialog.open()

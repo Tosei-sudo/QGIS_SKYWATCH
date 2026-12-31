@@ -104,7 +104,7 @@ def set_carry_last_values(on: bool) -> None:
 
 def stop_after_record() -> bool:
     """
-    「記録したらクリック記録を止める」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-02: 「記録モードにして、確定したとき、マップ
+    「記録したらクリック記録を停止」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-02: 「記録モードにして、確定したとき、マップ
     移動するために外す人もいるので、一回確定したら記録モードが外せるオプションがほしい」): off unless turned on.
     """
     return pref("observations/stopAfterRecord") == "1"
@@ -116,7 +116,7 @@ def set_stop_after_record(on: bool) -> None:
 
 def stop_after_done() -> bool:
     """
-    「担当を完了したらクリック記録を止める」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-05: 「完了を記録したら、観測記録の
+    「担当を完了したらクリック記録を停止」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-05: 「完了を記録したら、観測記録の
     作成モードから抜けるオプションがほしい。これはオプトアウトかな」): on unless turned off.
     """
     return pref("observations/stopAfterDone") != "0"
@@ -128,7 +128,7 @@ def set_stop_after_done(on: bool) -> None:
 
 def list_in_view() -> bool:
     """
-    「一覧は地図の表示範囲の記録だけ」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-15: 「表示範囲の観測記録だけを出す方法が
+    「一覧は地図の表示範囲の記録のみ」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-15: 「表示範囲の観測記録だけを出す方法が
     あってもいいかも」「動作設定は、設定の中にオプトアウトで入れるのがいいかな？」): on unless turned off.
     """
     return pref("observations/listInView") != "0"

@@ -77,7 +77,7 @@ class CheckDialog(QDialog):
         head.addWidget(self.matches_all)
         layout.addLayout(head)
         self.matches = QListWidget()
-        self.matches.setToolTip(self.tr("前後の画像の対象物と、確信度の高い AI の結果が一致したもの。選ぶと地図で表示。\n"
+        self.matches.setToolTip(self.tr("前後の画像の対象物と、確信度の高い AI の結果が一致したもの。選択すると地図に表示。\n"
                                         "チェックを外したものは継続にせず、未処理のまま残る"))
         for m in result.matches:
             item = QListWidgetItem(m.text)
@@ -103,7 +103,7 @@ class CheckDialog(QDialog):
         reason_row = QHBoxLayout()
         self.reason_label = QLabel(self.tr("理由"))
         self.reason = QLineEdit()
-        self.reason.setPlaceholderText(self.tr("このまま完了する理由（任意。確認する人に残る）"))
+        self.reason.setPlaceholderText(self.tr("このまま完了する理由（任意。確認者向けに記録）"))
         reason_row.addWidget(self.reason_label)
         reason_row.addWidget(self.reason, 1)
         layout.addLayout(reason_row)
@@ -148,13 +148,13 @@ class CheckDialog(QDialog):
         checked = [i.data(Qt.ItemDataRole.UserRole).object_id for i in self._match_items() if i.checkState() == Qt.CheckState.Checked]
         self.settled = result = self.result.settle(checked)
         n, k = len(result.findings), len(result.matches)
-        self.matches_label.setText(self.tr("AI の一致で継続にする {k} 件（確信度の低い順）。選ぶと地図で表示、違うものはチェックを外す").format(k=k))
+        self.matches_label.setText(self.tr("AI の一致で継続にする {k} 件（確信度の低い順）。選択すると地図に表示。異なるものはチェックを外す").format(k=k))
         self.matches_all.setCheckState(Qt.CheckState.Checked if k == self.matches.count() else
                                        Qt.CheckState.PartiallyChecked if k else Qt.CheckState.Unchecked)
         if n:
-            lead = self.tr("注意 {n} 件。選ぶと地図で表示。直してから完了するか、理由を書いてこのまま完了").format(n=n)
+            lead = self.tr("注意 {n} 件。選択すると地図に表示。修正してから完了するか、理由を入力してこのまま完了").format(n=n)
         elif self.result.matches:
-            lead = self.tr("ほかに注意なし（自分の記録 {n} 件を点検）").format(n=result.own_records)
+            lead = self.tr("他に注意なし（自分の記録 {n} 件を点検）").format(n=result.own_records)
         elif self.look_only and not result.skipped:
             lead = self.tr("注意なし（自分の記録 {n} 件を点検）").format(n=result.own_records)
         else:
@@ -211,14 +211,14 @@ class OpenWorkDialog(QDialog):
         self.setMinimumWidth(560)
         layout = QVBoxLayout(self)
         if why == GATE:
-            lead = self.tr("{target} で記録する前に、作業中の担当を閉じる（点検して完了・ほかの人に渡す・担当を解除）").format(target=target)
+            lead = self.tr("{target} で記録する前に、作業中の担当を閉じる（点検して完了・他の人に渡す・担当を解除）").format(target=target)
         elif why == LEAVE:
-            lead = self.tr("{target} に移る前に、自分の記録がある担当を閉じる（点検して完了・ほかの人に渡す）。閉じるまでこの画像から移動不可").format(
-                target=target or self.tr("ほかの画像"))
+            lead = self.tr("{target} に移動する前に、自分の記録がある担当を閉じる（点検して完了・他の人に渡す）。閉じるまでこの画像から移動不可").format(
+                target=target or self.tr("他の画像"))
         elif why == BACK_ONLINE:
-            lead = self.tr("オフラインの間に記録した画像を担当にした。点検して完了するか、続けるなら開く")
+            lead = self.tr("オフライン中に記録した画像を担当に設定。点検して完了するか、続ける場合は開く")
         else:
-            lead = self.tr("前回から作業中の担当がある（QGIS が途中で終わった?）。開いて続けるか、点検して完了・渡す")
+            lead = self.tr("前回から作業中の担当あり（QGIS が途中で終了した可能性）。開いて続けるか、点検して完了・他の人に渡す")
         self.lead = _bold(plain_label(QLabel(lead)))
         layout.addWidget(self.lead)
         self.list = QListWidget()
@@ -231,11 +231,11 @@ class OpenWorkDialog(QDialog):
         row = QHBoxLayout()
         self.check_button = QPushButton(self.tr("点検して完了"))
         theme.tint(self.check_button, CHECK_STYLE)
-        self.check_button.setToolTip(self.tr("自分の記録を点検して完了（注意がなければそのまま完了。注意があれば窓で見せる）"))
-        self.hand_button = QPushButton(self.tr("ほかの人に渡す…"))
-        self.hand_button.setToolTip(self.tr("担当者を替える（記録はそのまま。続きはその人が点検して完了）"))
+        self.check_button.setToolTip(self.tr("自分の記録を点検して完了（注意がなければそのまま完了。注意があれば画面で表示）"))
+        self.hand_button = QPushButton(self.tr("他の人に渡す…"))
+        self.hand_button.setToolTip(self.tr("担当者を変更（記録はそのまま。続きは新しい担当者が点検して完了）"))
         self.release_button = QPushButton(self.tr("担当を解除"))
-        self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像だけ）"))
+        self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像のみ）"))
         self.open_button = QPushButton(self.tr("開く") if why in (GATE, LEAVE) else self.tr("開いて続ける"))
         self.open_button.setToolTip(self.tr("その画像を表示（担当はそのまま）"))
         for b in (self.check_button, self.hand_button, self.release_button, self.open_button):
@@ -276,9 +276,9 @@ class OpenWorkDialog(QDialog):
         n = self._own_count(x.image_id) if x is not None else None
         self.release_button.setEnabled(x is not None and not self.busy and n == 0)
         if x is not None and n:
-            self.release_button.setToolTip(self.tr("自分の記録が {n} 件あるため解除不可（点検して完了か、ほかの人に渡す）").format(n=n))
+            self.release_button.setToolTip(self.tr("自分の記録が {n} 件あるため解除不可（点検して完了か、他の人に渡す）").format(n=n))
         else:
-            self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像だけ）"))
+            self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像のみ）"))
 
     def say(self, text: str) -> None:
         self.note.setText(text)
@@ -307,7 +307,7 @@ class OpenWorkDialog(QDialog):
         if x is None:
             return
         if to is None:
-            to, ok = QInputDialog.getText(self, self.tr("ほかの人に渡す"), self.tr("{name} の新しい担当者（ユーザー名）").format(name=x.label))
+            to, ok = QInputDialog.getText(self, self.tr("他の人に渡す"), self.tr("{name} の新しい担当者（ユーザー名）").format(name=x.label))
             if not ok:
                 return
         to = (to or "").strip()

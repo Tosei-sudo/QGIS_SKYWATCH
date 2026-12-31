@@ -389,7 +389,7 @@ class SatellitePassDock(PluginDock):
         """The words of 日照条件 for the kinds in use (光学 only in daylight; SAR・IR always)."""
         for i, sun in ((1, 10), (2, 0)):
             self.daylight.setItemText(i, self.tr("{k}衛星は日中のみ（太陽高度 {s}° 以上）").format(k=daylight_names(), s=sun))
-        self.daylight.setToolTip(self.tr("{k}衛星の撮像可能な範囲を、衛星直下の太陽高度がこの値以上の所だけに限定。"
+        self.daylight.setToolTip(self.tr("{k}衛星の撮像可能な範囲を、衛星直下の太陽高度がこの値以上の範囲のみに限定。"
                                          "衛星カタログに太陽高度の下限がある衛星はその値（{a} は常に表示）")
                                  .format(k=daylight_names(), a=always_names()))
 
@@ -506,7 +506,7 @@ class SatellitePassDock(PluginDock):
         start = self.start.ms()
         end = self.end.ms()
         if end <= start:
-            return self.tr("終了は開始より後で指定")
+            return self.tr("終了は開始より後の日時を指定")
         note = ""
         if end - start > MAX_DAYS * 86400000:
             end = start + MAX_DAYS * 86400000

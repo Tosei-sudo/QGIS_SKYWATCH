@@ -96,7 +96,7 @@ class ShotLinkDialog(QDialog):
         top.addWidget(self.system)
         # 撮像の状態: check boxes, several at once (e.g. 未判定 and 未撮像).
         self.shown = CheckFilter(self.tr("すべての状態"), [(self.tr(s), s, "", COLORS[s]) for s in SHOWN[1:]],
-                                 tip=self.tr("この撮像の状態の行だけを表示（チェックしたもののどれか）"))
+                                 tip=self.tr("この撮像の状態の行のみを表示（チェックしたもののどれか）"))
         self.shown.setMinimumContentsLength(10)
         self.shown.changed.connect(lambda: self.render_shots())
         top.addWidget(self.shown)
@@ -134,12 +134,12 @@ class ShotLinkDialog(QDialog):
         self.days.valueChanged.connect(lambda _=None: self.search())
         find.addWidget(self.days)
         self.only_fitting = QCheckBox(self.tr("依頼の衛星のみ"))
-        self.only_fitting.setToolTip(self.tr("依頼が衛星・シリーズを指定していれば、その衛星（別名を含む）の画像だけを表示"))
+        self.only_fitting.setToolTip(self.tr("依頼が衛星・シリーズを指定していれば、その衛星（別名を含む）の画像のみを表示"))
         self.only_fitting.setChecked(True)
         self.only_fitting.toggled.connect(lambda _=None: self.render_images())
         find.addWidget(self.only_fitting)
         self.search_button = QPushButton(self.tr("画像を検索"))
-        self.search_button.setToolTip(self.tr("選んだショットの範囲に重なる画像を、前後の日も含めて画像カタログから探す"))
+        self.search_button.setToolTip(self.tr("選択したショットの範囲に重なる画像を、前後の日も含めて画像カタログから検索"))
         self.search_button.clicked.connect(lambda: self.search(force=True))
         find.addWidget(self.search_button)
         find.addStretch(1)
@@ -163,7 +163,7 @@ class ShotLinkDialog(QDialog):
         self.link_button.setToolTip(self.tr("ショットの依頼をすべて撮像済みにし、画像 ID を記録（繰り上げを戻し、期間内1回は完了）"))
         self.link_button.clicked.connect(lambda: self.link())
         self.unlink_button = QPushButton(self.tr("紐付けを解除（未判定に戻す）"))
-        self.unlink_button.setToolTip(self.tr("ショットの依頼を未判定に戻す（次の照合でまた画像を探す。完了にした依頼は有効に戻す）"))
+        self.unlink_button.setToolTip(self.tr("ショットの依頼を未判定に戻す（次の照合で再度画像を検索。完了にした依頼は有効に戻す）"))
         self.unlink_button.clicked.connect(lambda: self.unlink("未判定"))
         self.missed_button = QPushButton(self.tr("未撮像に変更"))
         self.missed_button.setToolTip(self.tr("ショットの依頼を未撮像に（次回の計算で持ち越し・繰り上げ候補）"))
@@ -343,7 +343,7 @@ class ShotLinkDialog(QDialog):
         repo = dock.repository()
         catalog_token = None
         requests = self.requests
-        self.status.setText(self.tr("{c} から画像を探し中…").format(c=catalog.label))
+        self.status.setText(self.tr("{c} から画像を検索中…").format(c=catalog.label))
 
         def work(task):
             names = self.context.satellite_names(repo.client, task.isCanceled)
@@ -358,7 +358,7 @@ class ShotLinkDialog(QDialog):
             text = (self.tr("画像 {n} 件（依頼の衛星 {f} 件）").format(n=len(found), f=fitting) if found
                     else self.tr("このショットの範囲に重なる画像なし（前後 {d} 日）").format(d=n))
             if len(found) >= MAX_IMAGES:
-                text += self.tr("。多すぎるため {m} 件だけ表示（前後の日数を減らすと絞れる）").format(m=MAX_IMAGES)
+                text += self.tr("。多数のため {m} 件のみ表示（前後の日数を減らすと絞り込み可能）").format(m=MAX_IMAGES)
             self.status.setText(text)
             self._finished()
             chosen = self.chosen_unit()
@@ -463,7 +463,7 @@ class ShotLinkDialog(QDialog):
             return
         notes = []
         if unit.captured == "撮像済み" and unit.image_id and unit.image_id != image.image_id:
-            notes.append(self.tr("このショットは画像 {i} と紐付け済み（この画像に替わる）").format(i=unit.image_id))
+            notes.append(self.tr("このショットは画像 {i} と紐付け済み（この画像に変更）").format(i=unit.image_id))
         if image.used_by:
             notes.append(self.tr("この画像は {w} とも紐付け済み").format(w=link_text(image.used_by)))
         if not image.matches:
@@ -480,7 +480,7 @@ class ShotLinkDialog(QDialog):
             return
         findings = unlink_findings(unit, captured)
         if findings:
-            text = (self.tr("ショット（{n}）の紐付けを外し、未判定に") if captured == "未判定"
+            text = (self.tr("ショット（{n}）の紐付けを解除し、未判定に") if captured == "未判定"
                     else self.tr("ショット（{n}）を未撮像に")).format(n="・".join(unit.names))
             self._save(findings, text)
 

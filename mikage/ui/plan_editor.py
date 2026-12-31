@@ -567,7 +567,7 @@ class PlanEditorDialog(QDialog):
         row.setContentsMargins(0, 0, 0, 0)
         self.base_label = plain_label(QLabel())
         self.base_label.setWordWrap(True)
-        self.base_label.setToolTip(plain_tip(self.tr("この個体の平面図は写し（分類の平面図をあとで直しても変わらない）。違いは、分類の今の平面図と比べたもの")))
+        self.base_label.setToolTip(plain_tip(self.tr("この個体の平面図は写し（分類の平面図を後から編集しても変わらない）。違いは、分類の現在の平面図との比較")))
         row.addWidget(self.base_label, 1)
         self.outline_button = QPushButton(self.tr("輪郭を分類と同じに戻す"))
         self.outline_button.clicked.connect(lambda _on=False: self.restore_outline())
@@ -589,7 +589,7 @@ class PlanEditorDialog(QDialog):
         side.addWidget(self.part_list, 1)
         row = QHBoxLayout()
         self.copy_button = QPushButton(self.tr("複製して並べる"))
-        self.copy_button.setToolTip(self.tr("同じ状態の部品を横に作る（ハッチ 1 → ハッチ 2）"))
+        self.copy_button.setToolTip(self.tr("同じ状態の部品を横に作成（ハッチ 1 → ハッチ 2）"))
         self.copy_button.clicked.connect(self.copy_part)
         self.remove_button = QPushButton(self.tr("削除"))
         self.remove_button.clicked.connect(self.remove_part)
@@ -597,7 +597,7 @@ class PlanEditorDialog(QDialog):
         row.addWidget(self.remove_button)
         side.addLayout(row)
         self.restore_button = QPushButton(self.tr("分類と同じに戻す"))
-        self.restore_button.setToolTip(self.tr("選んだ部品を、分類の平面図のとおりに戻す"))
+        self.restore_button.setToolTip(self.tr("選択した部品を、分類の平面図のとおりに戻す"))
         self.restore_button.clicked.connect(lambda _on=False: self.restore_part())
         self.restore_button.setVisible(self.base is not None)
         side.addWidget(self.restore_button)
@@ -610,12 +610,12 @@ class PlanEditorDialog(QDialog):
         form.addRow(self.tr("形"), self.shape_label)
         self._rail_form(form)
         self.set_select = QComboBox()
-        self.set_select.setToolTip(self.tr("よく使う状態の組（一度作った組もここに出る）"))
+        self.set_select.setToolTip(self.tr("よく使う状態の組（一度作成した組もここに表示）"))
         self.set_select.activated.connect(self._set_chosen)
         form.addRow(self.tr("状態の組"), self.set_select)
         self.states_input = QLineEdit()
         self.states_input.setPlaceholderText(self.tr("開、閉、半開"))
-        self.states_input.setToolTip(self.tr("状態の選択肢（読点区切り）。空で状態は記録しない"))
+        self.states_input.setToolTip(self.tr("状態の選択肢（読点区切り）。空欄なら状態は記録しない"))
         self.states_input.editingFinished.connect(self._states_typed)
         form.addRow(self.tr("状態"), self.states_input)
         self.colors_box = QWidget()
@@ -627,7 +627,7 @@ class PlanEditorDialog(QDialog):
         number = QHBoxLayout()
         self.value_input = QLineEdit()
         self.value_input.setPlaceholderText(self.tr("仰角"))
-        self.value_input.setToolTip(self.tr("数値を 1 つ記録するときの名前（空なら記録しない）"))
+        self.value_input.setToolTip(self.tr("数値を 1 つ記録するときの名前（空欄なら記録しない）"))
         self.value_input.editingFinished.connect(self._value_typed)
         self.unit_input = QLineEdit()
         self.unit_input.setPlaceholderText("°")
@@ -704,7 +704,7 @@ class PlanEditorDialog(QDialog):
             label.setFont(font)
             return label
 
-        select = tool("select", self.tr("選択"), self.tr("部品・輪郭の角を選んで動かす（角のつまみで大きさ）"))
+        select = tool("select", self.tr("選択"), self.tr("部品・輪郭の角を選択して移動（角のつまみで大きさを変更）"))
         select.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         select.setMinimumWidth(self.fontMetrics().horizontalAdvance(select.text()) + 24)
         rows.addWidget(select, 0, 0, 2, 1)
@@ -712,7 +712,7 @@ class PlanEditorDialog(QDialog):
         bar = QHBoxLayout()
         bar.setSpacing(6)
         self.template_select = QComboBox()
-        self.template_select.setToolTip(self.tr("輪郭をひな形に置き換える（部品はそのまま）"))
+        self.template_select.setToolTip(self.tr("輪郭をひな形に置き換え（部品はそのまま）"))
         self.template_select.addItem(self.tr("ひな形…"), None)
         for key, (label, _pts) in PLAN_TEMPLATES.items():
             self.template_select.addItem(label, key)
@@ -727,9 +727,9 @@ class PlanEditorDialog(QDialog):
         bar.addSpacing(8)
         self.modes = QButtonGroup(self)
         self.mode_buttons: dict[str, QRadioButton] = {}
-        for key, text, tip in ((NEW, self.tr("描き直す"), self.tr("描いた形を新しい輪郭にする（部品はそのまま）")),
-                               (ADD, self.tr("足す"), self.tr("描いた形を今の輪郭に足して 1 つにする（L 字の建物など）。重ねて描く")),
-                               (CUT, self.tr("削る"), self.tr("今の輪郭から、描いた形の分を切り取る（切り欠き）"))):
+        for key, text, tip in ((NEW, self.tr("描き直す"), self.tr("描いた形を新しい輪郭に設定（部品はそのまま）")),
+                               (ADD, self.tr("追加"), self.tr("描いた形を現在の輪郭に追加して 1 つに結合（L 字の建物など）。重ねて描く")),
+                               (CUT, self.tr("切り取り"), self.tr("現在の輪郭から、描いた形の分を切り取り（切り欠き）"))):
             r = QRadioButton(text)
             r.setToolTip(tip)
             self.modes.addButton(r)
@@ -739,7 +739,7 @@ class PlanEditorDialog(QDialog):
         bar.addStretch(1)
         self.undo_button, self.redo_button = QToolButton(), QToolButton()
         for b, text, tip, slot in ((self.undo_button, self.tr("↶ 元に戻す"), self.tr("輪郭と部品の変更を 1 つ戻す（Ctrl+Z）"), self.undo),
-                                   (self.redo_button, self.tr("↷ やり直し"), self.tr("戻した変更をもう一度する（Ctrl+Y）"), self.redo)):
+                                   (self.redo_button, self.tr("↷ やり直し"), self.tr("戻した変更をやり直し（Ctrl+Y）"), self.redo)):
             b.setText(text)
             b.setToolTip(tip)
             b.clicked.connect(lambda _on=False, slot=slot: slot())
@@ -751,13 +751,13 @@ class PlanEditorDialog(QDialog):
         bar.setSpacing(6)
         for key, text, tip in (("rect", self.tr("□ 四角"), self.tr("ドラッグで四角い部品（ドア・ハッチ・ランプ）を描く")),
                                ("circle", self.tr("○ 丸"), self.tr("中心から外へドラッグで丸い部品（砲塔の台座など）を描く")),
-                               ("turn", self.tr("／ 回転部品"), self.tr("回る中心から先端へドラッグで回る部品（ブーム・砲身・アンテナ）を描く")),
-                               ("rail", self.tr("⇔ 移動部品"), self.tr("レールの端から端へドラッグで、レールの上を動く部品（門型クレーン・移動屋根・スライド扉）を描く"))):
+                               ("turn", self.tr("／ 回転部品"), self.tr("回転の中心から先端へドラッグで回転部品（ブーム・砲身・アンテナ）を描く")),
+                               ("rail", self.tr("⇔ 移動部品"), self.tr("レールの端から端へドラッグで、レールの上を動く移動部品（門型クレーン・移動屋根・スライド扉）を描く"))):
             bar.addWidget(tool(key, text, tip))
         bar.addSpacing(16)
         bar.addWidget(QLabel(self.tr("下絵")))
         self.photo_select = QComboBox()
-        self.photo_select.setToolTip(self.tr("なぞるための写真（保存はされない）。選んだときの輪郭の大きさに合わせて敷く"))
+        self.photo_select.setToolTip(self.tr("なぞるための写真（保存はされない）。選択時の輪郭の大きさに合わせて配置"))
         self.photo_select.addItem(self.tr("なし"), None)
         for i, (title, _pix) in enumerate(self.photos):
             self.photo_select.addItem(title, i)
@@ -766,7 +766,7 @@ class PlanEditorDialog(QDialog):
         bar.addWidget(self.photo_select)
         turn = QToolButton()
         turn.setText(self.tr("↻ 回転"))
-        turn.setToolTip(self.tr("下絵を 90° 回す"))
+        turn.setToolTip(self.tr("下絵を 90° 回転"))
         turn.clicked.connect(self._turn_photo)
         bar.addWidget(turn)
         bar.addStretch(1)
@@ -783,15 +783,15 @@ class PlanEditorDialog(QDialog):
         """How the tool chosen is used."""
         tool = self.canvas.tool
         words = {
-            "select": self.tr("部品はドラッグで動かし、角のつまみで大きさ（回る部品は先端で長さと向き）。移動部品はレールの上を動き、レールの線をドラッグするとレールごと動く。"
-                              "輪郭・レールの角はドラッグ、線のダブルクリックで角を足し、右クリックで消す。←↑→↓ で少し動かす"),
-            PEN: self.tr("輪郭を一筆で囲む。離すと始点とつながって閉じ、角に整う（角はあとから 1 つずつ直せる）"),
+            "select": self.tr("部品はドラッグで移動、角のつまみで大きさを変更（回転部品は先端で長さと向きを変更）。移動部品はレールの上を動き、レールの線をドラッグするとレールごと動く。"
+                              "輪郭・レールの角はドラッグ、線のダブルクリックで角を追加、右クリックで削除。←↑→↓ で少しずつ移動"),
+            PEN: self.tr("輪郭を一筆で囲む。離すと始点とつながって閉じ、角に整う（角は後から 1 つずつ修正可能）"),
             BOX: self.tr("輪郭の四角を、角から反対の角へドラッグで描く"),
             CIRCLE: self.tr("輪郭の丸を、中心から外へドラッグで描く"),
             POLYGON: self.tr("輪郭の頂点をクリック。ダブルクリック・右クリック・Enter・始点のクリックで確定、Backspace で 1 つ戻り、Esc でやり直し"),
         }
-        how = {NEW: self.tr("今の輪郭と置き換わる"), ADD: self.tr("今の輪郭に重ねて描くと 1 つになる"), CUT: self.tr("今の輪郭から、描いた分がなくなる")}
-        text = words.get(tool, self.tr("平面図の上をドラッグで部品を描く（クリックだけなら決まった大きさ）。Esc で選択に戻る"))
+        how = {NEW: self.tr("現在の輪郭と置き換え"), ADD: self.tr("現在の輪郭に重ねて描くと 1 つに結合"), CUT: self.tr("現在の輪郭から、描いた分を切り取り")}
+        text = words.get(tool, self.tr("平面図の上をドラッグで部品を描く（クリックのみなら既定の大きさ）。Esc で選択に戻る"))
         self.hint.setText(f"{text}。{how[self.outline_mode()]}" if tool in OUTLINE_TOOLS else text)
 
     def _rail_form(self, form: QFormLayout) -> None:
@@ -799,17 +799,17 @@ class PlanEditorDialog(QDialog):
         self.end_inputs = (QLineEdit(), QLineEdit())
         ends = QHBoxLayout()
         for edit, percent in zip(self.end_inputs, ("0%", "100%")):
-            edit.setToolTip(self.tr("レールの {p} の端の名前（陸側・海側、閉・開など。空なら船首側・船尾側のような向き）").format(p=percent))
+            edit.setToolTip(self.tr("レールの {p} の端の名前（陸側・海側、閉・開など。空欄なら船首側・船尾側のような向き）").format(p=percent))
             edit.editingFinished.connect(self._rail_typed)
             ends.addWidget(QLabel(percent))
             ends.addWidget(edit, 1)
         self.length_input = QLineEdit()
         self.length_input.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 9)
-        self.length_input.setToolTip(self.tr("レールの実際の長さ（m）。入れると位置を m でも表示・入力できる。空なら % だけ"))
+        self.length_input.setToolTip(self.tr("レールの実際の長さ（m）。入力すると位置を m でも表示・入力可能。空欄なら % のみ"))
         self.length_input.editingFinished.connect(self._rail_typed)
         length = QHBoxLayout()
         length.addWidget(self.length_input)
-        length.addWidget(QLabel(self.tr("m（空なら % だけ）")), 1)
+        length.addWidget(QLabel(self.tr("m（空欄なら % のみ）")), 1)
         self.stop_table = QTableWidget(0, 2)
         self.stop_table.setHorizontalHeaderLabels([self.tr("名前"), "%"])
         self.stop_table.verticalHeader().setVisible(False)
@@ -817,10 +817,10 @@ class PlanEditorDialog(QDialog):
         self.stop_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.stop_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.stop_table.setColumnWidth(1, self.fontMetrics().horizontalAdvance("0") * 7)
-        self.stop_table.setToolTip(self.tr("名前を付けた位置（格納位置など）。記録のフォームでボタンになる。ダブルクリックで名前と位置を直す"))
+        self.stop_table.setToolTip(self.tr("名前を付けた位置（格納位置など）。記録のフォームにボタンで表示。ダブルクリックで名前と位置を編集"))
         self.stop_table.cellChanged.connect(lambda _r, _c: self._stops_typed())
         self.add_stop_button = QPushButton(self.tr("＋ 現在の位置"))
-        self.add_stop_button.setToolTip(self.tr("平面図で部品のある位置を定位置に加える"))
+        self.add_stop_button.setToolTip(self.tr("平面図で部品のある位置を定位置に追加"))
         self.add_stop_button.clicked.connect(lambda _on=False: self.add_stop())
         self.remove_stop_button = QPushButton(self.tr("削除"))
         self.remove_stop_button.clicked.connect(lambda _on=False: self.remove_stop())
@@ -900,9 +900,9 @@ class PlanEditorDialog(QDialog):
         size = len(plan_json(self.result_plan()))
         problems = []
         if twice:
-            problems.append(self.tr("同じ名前の部品がある: {n}").format(n="・".join(twice)))
+            problems.append(self.tr("部品の名前が重複: {n}").format(n="・".join(twice)))
         if size > PLAN_LIMIT:
-            problems.append(self.tr("平面図が大きすぎて共有の分類テーブルに入らない（{s} / {m} 文字。部品を減らすか名前を短く）").format(
+            problems.append(self.tr("平面図のデータが過大のため、共有の分類体系の表に保存不可（{s} / {m} 文字。部品を減らすか名前を短くする）").format(
                 s=size, m=PLAN_LIMIT))
         self.problem.setText("\n".join(problems))
         self.problem.setVisible(bool(problems))
@@ -986,12 +986,12 @@ class PlanEditorDialog(QDialog):
         outline, why = drawn_on(self.outline, shape, how)
         if why:
             self.problem.setText({
-                OPEN: self.tr("囲まれた形がない（線で囲んで描く）"),
-                APART: self.tr("今の輪郭と離れているため、足せない（重ねて描く）"),
-                SPLIT: self.tr("輪郭が 2 つに分かれるため、削れない（輪郭は 1 つながりの形）"),
-                HOLE: self.tr("中に穴のある輪郭にはできない（輪郭は 1 本の線）"),
-                NOTHING: self.tr("輪郭が残らないため、削れない") if self.outline else self.tr("削る輪郭がない（「描き直す」で描く）"),
-                SAME: self.tr("今の輪郭の中なので、足しても変わらない") if how == ADD else self.tr("今の輪郭にかかっていないので、削っても変わらない"),
+                OPEN: self.tr("囲まれた形なし（線で囲んで描く）"),
+                APART: self.tr("現在の輪郭と離れているため、追加不可（重ねて描く）"),
+                SPLIT: self.tr("輪郭が 2 つに分かれるため、切り取り不可（輪郭は 1 つながりの形）"),
+                HOLE: self.tr("中に穴のある輪郭は作成不可（輪郭は 1 本の線）"),
+                NOTHING: self.tr("輪郭が残らないため、切り取り不可") if self.outline else self.tr("切り取る輪郭なし（「描き直す」で描く）"),
+                SAME: self.tr("現在の輪郭の中のため、追加しても変化なし") if how == ADD else self.tr("現在の輪郭と重なっていないため、切り取っても変化なし"),
             }[why])
             self.problem.show()
             return
@@ -1320,7 +1320,7 @@ class PlanEditorDialog(QDialog):
         self.value_input.setText(part.value_name)
         self.unit_input.setText(part.value_unit)
         self._render_colors(part)
-        notes = [self.tr("分類と違うところ: {w}").format(w="・".join(what)) for p, what in self.diff.changed if p.id == part.id]
+        notes = [self.tr("分類との違い: {w}").format(w="・".join(what)) for p, what in self.diff.changed if p.id == part.id]
         if part.moves:
             notes.append(self.tr("レール上の位置（0〜100%）を記録する"))
         if part.turns:

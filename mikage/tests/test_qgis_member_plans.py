@@ -102,7 +102,7 @@ def test_the_plan_editor_beside_the_class():
     assert dialog.remove_button.text() == "削除" and not dialog.restore_button.isEnabled()
     dialog.choose("boom")
     assert dialog.remove_button.text() == "この個体になし" and dialog.restore_button.isEnabled()
-    assert "分類と違うところ:" in dialog.part_note.text() and "位置・大きさ" in dialog.part_note.text()
+    assert "分類との違い:" in dialog.part_note.text() and "位置・大きさ" in dialog.part_note.text()
     # The part it does not have, pressed where the class has it (dashed): chosen, and back in its place.
     at = canvas.shape_rect(plan_of(PLAN).part("hatch1")).center()
     QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(round(at.x()), round(at.y())))

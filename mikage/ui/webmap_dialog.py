@@ -254,7 +254,7 @@ class WebMapSaveDialog(QDialog):
         if result.included:
             self.summary.setText(_tr("{n} レイヤーを書き込み: {names}").format(n=len(result.included), names="、".join(result.included)))
         else:
-            self.summary.setText(_tr("書き込めるレイヤーなし（表示範囲と背景地図のみ書き込み）"))
+            self.summary.setText(_tr("書き込み可能なレイヤーなし（表示範囲と背景地図のみ書き込み）"))
         self.skipped.clear()
         for title, reason in result.skipped:
             self.skipped.addItem(_list_item(_tr("書き込み不可: {title} — {reason}").format(title=title, reason=reason), True))
@@ -379,7 +379,7 @@ class WebMapDialogs(QObject):
     def open_file(self, path: str, portal: Optional[str] = None, authcfg: Optional[str] = None) -> None:
         try:
             if os.path.getsize(path) > MAX_WEBMAP_READ:
-                raise ValueError(_tr("ファイルが大きすぎ"))
+                raise ValueError(_tr("ファイルサイズが上限超過"))
             with open(path, "rb") as f:
                 try:
                     data = json.loads(f.read().decode("utf-8-sig"))

@@ -128,7 +128,7 @@ def test_a_records_image_not_open_is_opened_before_its_record(plugin, monkeypatc
     dock.open_record(gone_image)
     assert book.current.id == "IMG9" and not book.current.file and book.current.time == ms(4)
     assert dock.form.isVisible() and dock.pending[2].id == gone_image.id
-    assert dock.status.text() == "IMG9 は画像カタログにないので、ファイルのない画像として一覧に追加"
+    assert dock.status.text() == "IMG9 は画像カタログにないため、ファイルのない画像として一覧に追加"
     dock.close_form()
     dock.set_active(False)
     dock._unlist()

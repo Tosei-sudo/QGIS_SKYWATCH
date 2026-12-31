@@ -274,16 +274,16 @@ class PartsBoardDialog(QDialog):
 
         filters = QHBoxLayout()
         self.class_select = QComboBox()
-        self.class_select.setToolTip(self.tr("平面図のある分類（その分類以下の記録を見る）"))
+        self.class_select.setToolTip(self.tr("平面図のある分類（その分類以下の記録を集計）"))
         self.class_select.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.period_select = QComboBox()
         for days, text in PERIODS:
             self.period_select.addItem(self.tr("直近 {t}").format(t=text), days)
         self.period_select.setCurrentIndex(1)
         self.view_check = QCheckBox(self.tr("表示範囲のみ"))
-        self.view_check.setToolTip(self.tr("地図に表示している範囲の記録だけを見る（変えたら「集計」）"))
+        self.view_check.setToolTip(self.tr("地図に表示している範囲の記録のみを集計（変更後は「集計」を押す）"))
         self.count_button = QPushButton(self.tr("集計"))
-        self.count_button.setToolTip(self.tr("記録を読み直して数える"))
+        self.count_button.setToolTip(self.tr("記録を再取得して集計"))
         filters.addWidget(QLabel(self.tr("分類")))
         filters.addWidget(self.class_select)
         filters.addWidget(self.period_select)
@@ -316,7 +316,7 @@ class PartsBoardDialog(QDialog):
         tl = QVBoxLayout(trend)
         choose = QHBoxLayout()
         self.part_select = QComboBox()
-        self.part_select.setToolTip(self.tr("推移を見る部品"))
+        self.part_select.setToolTip(self.tr("推移を表示する部品"))
         self.unit_select = QComboBox()
         self.unit_select.addItem(self.tr("自動"), "")
         for key, text in UNITS.items():
@@ -336,7 +336,7 @@ class PartsBoardDialog(QDialog):
         # 変わった記録.
         self.changes_table = QTableWidget(0, 6)
         self.changes_table.setHorizontalHeaderLabels([self.tr("撮像日時"), self.tr("対象物"), self.tr("部品"), self.tr("変化"),
-                                                      self.tr("今の値"), self.tr("記録者")])
+                                                      self.tr("現在の値"), self.tr("記録者")])
         self.changes_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.changes_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.changes_table.verticalHeader().setVisible(False)
@@ -347,7 +347,7 @@ class PartsBoardDialog(QDialog):
 
         buttons = QHBoxLayout()
         self.thing_button = QPushButton(self.tr("対象物の詳細"))
-        self.thing_button.setToolTip(self.tr("選んだ対象物の流れ（可動部の推移）"))
+        self.thing_button.setToolTip(self.tr("選択した対象物の流れ（可動部の推移）"))
         self.thing_button.setEnabled(False)
         close = QPushButton(self.tr("閉じる"))
         buttons.addWidget(self.thing_button)
@@ -428,7 +428,7 @@ class PartsBoardDialog(QDialog):
             self._show(None, self.tr("観測記録の保存先なし"))
             return
         if not path:
-            self._show(None, self.tr("平面図のある分類なし（分類体系の編集で分類に平面図を作る）"))
+            self._show(None, self.tr("平面図のある分類なし（分類体系の編集で分類に平面図を作成）"))
             return
         if not defs:
             self._show(None, self.tr("この分類の平面図に記録する部品なし"))

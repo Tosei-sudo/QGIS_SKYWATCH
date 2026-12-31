@@ -21,7 +21,7 @@ from .part import Part
 
 TITLE = "対象物ごと削除"
 #: The tip of every 「対象物ごと削除…」.
-TIP = "誤って記録した対象物を、ほかの画像の記録も含めてすべて削除（いなかったことにする。いたものがいなくなったときは「消失」）"
+TIP = "誤って記録した対象物を、他の画像の記録も含めてすべて削除（いなかったことにする。いたものがいなくなったときは「消失」）"
 
 
 class ThingRemovalPart(Part):
@@ -129,7 +129,7 @@ class ThingRemovalPart(Part):
                 if dock.book is book:
                     dock.records_part.restore(kept)
                 else:
-                    dock.say(self.tr("保存先を変えたか設定を読み直したため、元に戻すのは不可。「削除済みも表示」の行の「復元」で復元可能"))
+                    dock.say(self.tr("保存先の変更か設定の再読み込みがあったため、取り消し不可。「削除済みも表示」の行の「復元」で復元可能"))
 
             button.clicked.connect(undo)
             widget.layout().addWidget(button)
@@ -166,11 +166,11 @@ class ThingRemovalPart(Part):
     def ask_restore_together(self, record: Observation, group: list[Observation]) -> Optional[bool]:
         """True: every record deleted with it back; False: only this one; None: nothing (取消)."""
         images = len({o.image_id for o in group if o.image_id})
-        text = self.tr("「{name}」の記録は、ほかの {n} 件といっしょに削除（対象物ごと削除。全 {all} 件・画像 {m} 枚）").format(
+        text = self.tr("「{name}」の記録は、他の {n} 件と一緒に削除（対象物ごと削除。全 {all} 件・画像 {m} 枚）").format(
             name=record.object_name, n=len(group) - 1, all=len(group), m=images)
         box = QMessageBox(QMessageBox.Icon.Question, self.tr("記録の復元"), text, parent=self.dock)
         together = box.addButton(self.tr("まとめて復元"), QMessageBox.ButtonRole.AcceptRole)
-        one = box.addButton(self.tr("この記録だけ"), QMessageBox.ButtonRole.ActionRole)
+        one = box.addButton(self.tr("この記録のみ"), QMessageBox.ButtonRole.ActionRole)
         cancel = box.addButton(CANCEL, QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(together)
         box.setEscapeButton(cancel)

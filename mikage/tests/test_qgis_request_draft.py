@@ -247,5 +247,5 @@ def test_editing_changes_only_what_the_text_names(plugin):
     row.edit.setPlainText("よろしくお願いします")
     row.button.click()
     assert wait_for(lambda: row.panel.isVisible() and not row.panel.cancel_button.isVisible())
-    assert row.panel.label.text().startswith("直すところなし") and not row.panel.replace_button.isVisible()
+    assert row.panel.label.text().startswith("修正箇所なし") and not row.panel.replace_button.isVisible()
     dock.form.close()

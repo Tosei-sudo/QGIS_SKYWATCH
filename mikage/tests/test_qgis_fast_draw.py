@@ -267,7 +267,7 @@ def test_the_switch_in_the_dialog_stays_in_the_profile(tmp_path):
     assert fast_draw.DEFAULT and fast_draw.on() and type(layer.renderer()) is FastMultiBand
     dialog = plugin.open_raster_speed()
     assert dialog.fast.isVisible() and dialog.fast.isChecked() and "試作" not in dialog.fast.text()
-    assert "今 MIKAGE が描いている画像: 1 件" in dialog.fast_note.text()
+    assert "MIKAGE が描画中の画像: 1 件" in dialog.fast_note.text()
     from mikage.qgis_io import raster_speed
 
     assert "MIKAGE の速い描画" in raster_speed.summary() and "試作" not in raster_speed.summary()

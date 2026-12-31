@@ -162,7 +162,7 @@ class PlanFileDock(PluginDock):
         self.day_now = NowBoxes(self, (self.day, _today), held=lambda: self.plan is not None)
         top.addWidget(self.day)
         self.run_button = emphasize(QPushButton(self.tr("計算")))
-        self.run_button.setToolTip(self.tr("撮像済みの確認、最新の依頼の取得、雲量予報のあと、その日の依頼を枠に詰める"))
+        self.run_button.setToolTip(self.tr("撮像済みの確認、最新の依頼の取得、雲量予報のあと、その日の依頼を枠に割り当て"))
         self.run_button.clicked.connect(lambda: self.run())
         top.addWidget(self.run_button)
         self.sim_button = QPushButton(self.tr("上限シミュレーション…"))
@@ -185,17 +185,17 @@ class PlanFileDock(PluginDock):
         layout.addWidget(self.status)
         filters = FlowLayout()
         self.system_filter = QComboBox()
-        self.system_filter.setToolTip(self.tr("このシステムの依頼だけを表示（見送りは、そのシステムで撮像可能なものも）。次回も同じ選択"))
+        self.system_filter.setToolTip(self.tr("このシステムの依頼のみを表示（見送りは、そのシステムで撮像可能なものも）。次回も同じ選択"))
         self.series_filter = QComboBox()
-        self.series_filter.setToolTip(self.tr("この衛星シリーズの依頼だけを表示（採用は割り当てた衛星、見送りは撮像可能な衛星のシリーズ）。次回も同じ選択"))
+        self.series_filter.setToolTip(self.tr("この衛星シリーズの依頼のみを表示（採用は割り当てた衛星、見送りは撮像可能な衛星のシリーズ）。次回も同じ選択"))
         # 依頼グループ: only what is shown (the files are written per system, whoever's the requests are).
         self.group_filter = GroupFilter("plan_files")
-        self.group_filter.setToolTip(self.tr("チームで絞り込み（チェックしたチームのどれか。表示だけで、書き出しはシステム単位）。次回も同じ選択"))
+        self.group_filter.setToolTip(self.tr("チームで絞り込み（チェックしたチームのどれか。表示のみで、書き出しはシステム単位）。次回も同じ選択"))
         # 結果 and 依頼グループ: check boxes, several at once (rows of any of those ticked shown).
         self.result_filter = CheckFilter(
             self.tr("すべての結果"), [(TAKEN, TAKEN, "", "#16a34a"), (HELD, HELD, "", "#9ca3af"),
                                     (self.tr("繰り上げ候補"), BOOST, self.tr("優先度の繰り上げを勧める依頼（未撮像になったもの・期限まで 2 日以内の期間内1回）"), "#b45309")],
-            key="plan_files/results", tip=self.tr("この結果の依頼だけを表示（チェックしたもののどれか）。次回も同じ選択"))
+            key="plan_files/results", tip=self.tr("この結果の依頼のみを表示（チェックしたもののどれか）。次回も同じ選択"))
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText(self.tr("名前・ID・番号・衛星"))
@@ -238,7 +238,7 @@ class PlanFileDock(PluginDock):
         self.on_map = QCheckBox(self.tr("地図に表示"))
         self.on_map.setChecked(True)
         self.on_map.setToolTip(self.tr("表示中の依頼の範囲（採用は緑、まとめは青、見送りは灰）と、書き出す撮像の範囲（破線）を地図に表示。"
-                                       "行を選ぶとその依頼へ移動し、同じ撮像の依頼も太線で表示"))
+                                       "行を選択するとその依頼へ移動し、同じ撮像の依頼も太線で表示"))
         self.on_map.toggled.connect(lambda _on: self.draw())
         moves.addWidget(self.on_map)
         layout.addLayout(moves)
@@ -262,7 +262,7 @@ class PlanFileDock(PluginDock):
         self.folder_label = QLabel(self.tr("出力先"))
         out.addWidget(self.folder_label)
         self.folder = QLineEdit(request_prefs.request_export_folder())
-        self.folder.setPlaceholderText(self.tr("出力先が決まっていないシステムのフォルダ"))
+        self.folder.setPlaceholderText(self.tr("出力先が未設定のシステムのフォルダ"))
         out.addWidget(self.folder, 1)
         self.browse_button = QPushButton(self.tr("参照"))
         self.browse_button.clicked.connect(self._browse)
@@ -272,7 +272,7 @@ class PlanFileDock(PluginDock):
         out.addWidget(self.no_folder, 1)
         self.write_button = emphasize(QPushButton(self.tr("書き出し")))
         self.write_button.setToolTip(self.tr("採用の依頼をシステムごとのファイルに書き出し、出力履歴と繰り上げを保存。"
-                                             "システムを選んでいればそのシステムの分だけ（他のシステムのファイル・出力履歴はそのまま）"))
+                                             "システムを選択中ならそのシステムの分のみ（他のシステムのファイル・出力履歴はそのまま）"))
         self.write_button.clicked.connect(lambda: self.write())
         out.addWidget(self.write_button)
         layout.addLayout(out)
@@ -422,7 +422,7 @@ class PlanFileDock(PluginDock):
         of the history as it was (「計算」 again before writing from here).
         """
         if self.plan is not None and self.task is None:
-            note = self.tr("ダッシュボードの「撮像計画ファイル出力」で書き出しあり。ここから書き出す前に「計算」し直す")
+            note = self.tr("ダッシュボードの「撮像計画ファイル出力」で書き出しあり。ここから書き出す前に再度「計算」が必要")
             text = self.status.text()
             if note not in text:
                 self.status.setText(f"{text}。{note}" if text else note)
@@ -499,7 +499,7 @@ class PlanFileDock(PluginDock):
             self.task = None
             if store is not self.store:
                 # Another ledger chosen (or the settings read again) meanwhile: its day is not this one's to write.
-                self.status.setText(self.tr("計算のあいだに撮像依頼の保存先が変わったため結果を使わない（「計算」し直す）"))
+                self.status.setText(self.tr("計算中に撮像依頼の保存先が変わったため、結果を破棄（再度「計算」が必要）"))
                 self._update_buttons()
                 return
             self.context.set_outages(gathered.outages)
@@ -591,7 +591,7 @@ class PlanFileDock(PluginDock):
         take = QStandardItem()
         take.setCheckable(True)
         take.setCheckState(Qt.CheckState.Checked if c.result == TAKEN else Qt.CheckState.Unchecked)
-        take.setToolTip(self.tr("外すと見送り、入れると枠を超えても採用"))
+        take.setToolTip(self.tr("チェックを外すと見送り、入れると枠を超えても採用"))
         prio = f"{priority_text(r.priority)} → {c.priority}"
         if c.system:
             prio += f"（{convert_priority(c.priority, c.system.priority)}）"
@@ -765,7 +765,7 @@ class PlanFileDock(PluginDock):
         self.own_folders.setText(text)
         self.own_folders.setToolTip(plain_tip("\n".join(f"{s}: {f}" for s, f in listed)))
         self.own_folders.setVisible(bool(text))
-        self.folder_label.setText(self.tr("ほかのシステムの出力先") if listed else self.tr("出力先"))
+        self.folder_label.setText(self.tr("他のシステムの出力先") if listed else self.tr("出力先"))
         for w in (self.folder_label, self.folder, self.browse_button):
             w.setVisible(box)
         self.no_folder.setVisible(not box)
@@ -861,7 +861,7 @@ class PlanFileDock(PluginDock):
 
         def failed(message):
             self.task = None
-            self.status.setText(self.tr("ファイルは書き出し済み。出力履歴と繰り上げの保存に失敗（もう一度「書き出し」で置き換えるとやり直し可能）: {m}").format(m=message))
+            self.status.setText(self.tr("ファイルは書き出し済み。出力履歴と繰り上げの保存に失敗（再度「書き出し」で置き換えるとやり直し可能）: {m}").format(m=message))
             self._update_buttons()
 
         self.task = run_task(self.tr("出力履歴の保存"), work, done, failed)

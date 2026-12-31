@@ -68,11 +68,11 @@ def test_fields_are_set_for_a_class_and_below_taken_off_and_set_for_an_individua
                                                  SpecField("搭載機数", off=True)]
     assert rows(editor.specs_form) == ["英名", "全長（m）", "水中排水量（t）"]
     assert find(book.taxonomy(), SHIP).specs == {"排水量": "10000"}
-    # Set again below (the same name): 「ここで定義し直し」, not taken off.
+    # Set again below (the same name): 「ここで再定義」, not taken off.
     d = editor.fields_dialog("class")
     d.add_field("全長", "number", "ft")
     [i] = [i for i in range(d.above_table.rowCount()) if d.above_table.item(i, 0).text() == "全長（m）"]
-    assert d.above_table.cellWidget(i, 3).text() == "ここで定義し直し" and not d.above_table.cellWidget(i, 3).isEnabled()
+    assert d.above_table.cellWidget(i, 3).text() == "ここで再定義" and not d.above_table.cellWidget(i, 3).isEnabled()
     assert [f.name for f in d.fields() if not f.off] == ["水中排水量", "全長"]
 
     # かが: 改修年 its own, 搭載機数 taken off for it alone.

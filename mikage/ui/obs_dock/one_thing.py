@@ -25,7 +25,7 @@ from .part import Part
 OVER, SECOND = "over", "second"
 #: The answers of the question about a name another thing has (名前の変更).
 MERGE, APART = "merge", "apart"
-#: From how far (m) on 「今の記録を更新」 says that the record moves (nearer: the same thing clicked at another spot of it).
+#: From how far (m) on 「既存の記録を更新」 says that the record moves (nearer: the same thing clicked at another spot of it).
 MOVED = 50.0
 
 
@@ -110,12 +110,12 @@ class OneThingPart(Part):
                 other = dock.book.flow_by_name(name)
                 if other is not None and large_class(other.kind) != large_class(form_part.kind_input.text()) \
                         and (known is None or known.object_id != other.object_id):
-                    text = self.tr("「{n}」は{r}の対象物にもある（大分類が違うため、別の対象物として記録）").format(n=other.name, r=large_class(other.kind))
+                    text = self.tr("「{n}」は{r}の対象物にもある（大分類が異なるため、別の対象物として記録）").format(n=other.name, r=large_class(other.kind))
                     button, does = self._use_button(other.name, other.kind)
                 hit = self.member_typed(name)
                 if not text and hit is not None and not self.may_bring(hit.path):
                     # A known individual of another 大分類, not recorded yet: its class is not put over the one chosen.
-                    text = self.tr("「{n}」は{r}の既知の個体にもある（大分類が違うため、別の対象物として記録）").format(n=hit.name, r=hit.path[0])
+                    text = self.tr("「{n}」は{r}の既知の個体にもある（大分類が異なるため、別の対象物として記録）").format(n=hit.name, r=hit.path[0])
                     button, does = self._use_button(hit.name, kind_of(hit.path))
         self._thing_hint_does = does
         self.thing_hint_label.setText(text)
@@ -219,11 +219,11 @@ class OneThingPart(Part):
         """
         first, root = things[0], large_class(kind)
         rest = sum(a.rest for a in things)
-        lines = [self.tr("「{n}」のほかの記録 {c} 件は「{w}」").format(n=first.name, c=first.rest, w=first.was)]
+        lines = [self.tr("「{n}」の他の記録 {c} 件は「{w}」").format(n=first.name, c=first.rest, w=first.was)]
         if len(things) > 1:
-            lines.append(self.tr("（ほか {n} の対象物も、選んでいない記録が別の大分類）").format(n=len(things) - 1))
-        lines += ["", self.tr("すべての記録を変更: ほかの記録 {c} 件の種別も「{k}」に").format(c=rest, k=kind),
-                  self.tr("別の対象物に分ける: {t}だけを新しい対象物（{r}）にし、ほかの記録はそのまま").format(t=chosen or self.tr("この記録"), r=root)]
+            lines.append(self.tr("（ほか {n} の対象物も、未選択の記録が別の大分類）").format(n=len(things) - 1))
+        lines += ["", self.tr("すべての記録を変更: 他の記録 {c} 件の種別も「{k}」に").format(c=rest, k=kind),
+                  self.tr("別の対象物に分ける: {t}のみを新しい対象物（{r}）にし、他の記録はそのまま").format(t=chosen or self.tr("この記録"), r=root)]
         return ask_which(self.dock, self.tr("対象物の大分類"), "\n".join(lines),
                          [(WHOLE, self.tr("すべての記録を変更")), (SPLIT, self.tr("別の対象物に分ける"))], self._back_text())
 
@@ -237,7 +237,7 @@ class OneThingPart(Part):
             lines.append(self.tr("同じ対象物として継続: 「{w}」の記録 {c} 件も「{n}」（記録 {m} 件）にまとめる（元に戻すには 1 件ずつ修正が必要）").format(
                 w=named.was, c=named.records, n=named.name, m=named.others))
         else:
-            lines.append(self.tr("同じ対象物として継続: 「{w}」の記録 {c} 件の名前も「{n}」に変える").format(w=named.was, c=named.records, n=named.name))
+            lines.append(self.tr("同じ対象物として継続: 「{w}」の記録 {c} 件の名前も「{n}」に変更").format(w=named.was, c=named.records, n=named.name))
         lines.append(self.tr("別の対象物として記録: 「{w}」の記録はそのまま（白抜きの印も残る）").format(w=named.was))
         return ask_which(self.dock, self.tr("対象物の継続"), "\n".join(lines),
                          [(WHOLE, self.tr("同じ対象物として継続")), (APART, self.tr("別の対象物として記録"))], self._back_text())
@@ -249,9 +249,9 @@ class OneThingPart(Part):
         lines = [self.tr("「{n}」はこの画像に記録済み（{w}）").format(n=twin.object_name, w=what), ""]
         choices = []
         if new:
-            lines.append(self.tr("今の記録を更新: 新しい記録は作らず、記録済みの 1 件をこの入力で更新") + self._moved(twin))
-            choices.append((OVER, self.tr("今の記録を更新")))
-        lines.append(self.tr("2 件目として記録: 同じ対象物の記録が 1 画像に 2 件になる（点検の注意に出る）"))
+            lines.append(self.tr("既存の記録を更新: 新しい記録は作成せず、記録済みの 1 件をこの入力で更新") + self._moved(twin))
+            choices.append((OVER, self.tr("既存の記録を更新")))
+        lines.append(self.tr("2 件目として記録: 同じ対象物の記録が 1 画像に 2 件になる（点検の注意に表示）"))
         choices.append((SECOND, self.tr("2 件目として記録")))
         return ask_which(self.dock, self.tr("記録済みの対象物"), "\n".join(lines), choices, self._back_text())
 
@@ -259,7 +259,7 @@ class OneThingPart(Part):
         """How far the record there goes to where the form is ('' about the same place): said before it is taken elsewhere."""
         at = self.dock.form_part.pending
         away = get_distance((twin.lon, twin.lat), at[:2]) if at is not None else 0
-        return self.tr("（場所も約 {d} 先のここへ移る）").format(d=km_text(away)) if away >= MOVED else ""
+        return self.tr("（場所も約 {d} 離れたこの位置へ移動）").format(d=km_text(away)) if away >= MOVED else ""
 
     def _back_text(self) -> str:
         """The button that changes nothing: back to the form, when it is open."""
@@ -295,7 +295,7 @@ class OneThingPart(Part):
     def ask_taken(self, other: ObjectFlow, name: str) -> str:
         """A name another thing has: MERGE (the two are one), APART (two things of that name) or '' (取消)."""
         text = "\n".join([
-            self.tr("「{n}」はほかの対象物（{k}・記録 {c} 件）の名前").format(n=other.name, k=other.kind, c=len(other.observations)), "",
+            self.tr("「{n}」は他の対象物（{k}・記録 {c} 件）の名前").format(n=other.name, k=other.kind, c=len(other.observations)), "",
             self.tr("統合: 同じ対象物として 1 つにまとめる（元に戻すには 1 件ずつ修正が必要）"),
             self.tr("別の対象物のまま変更: 「{n}」という対象物が 2 つになる").format(n=name)])
         return ask_which(self.dock, self.tr("名前の変更"), text, [(MERGE, self.tr("統合")), (APART, self.tr("別の対象物のまま変更"))])

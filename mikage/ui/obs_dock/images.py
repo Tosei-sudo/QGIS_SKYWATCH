@@ -169,7 +169,7 @@ class ImagesPart(Part):
         self.satellite_input.setEditable(True)
         self.satellite_input.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.satellite_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.satellite_input.setToolTip(tr("この画像を撮った衛星（センサー）を選択か入力。"
+        self.satellite_input.setToolTip(tr("この画像を撮像した衛星（センサー）を選択または入力。"
                                            "衛星名が空の、この画像の記録と不可範囲にも入力"))
         self.satellite_input.lineEdit().setPlaceholderText(tr("例: WV03"))
         self.satellite_input.lineEdit().returnPressed.connect(self.set_image_satellite)
@@ -387,7 +387,7 @@ class ImagesPart(Part):
                 read_number(text)
         except ValueError:
             # (as the form: not saved without the number; it is put right in the form, from the list)
-            dock.say(self.tr("「{t}」は数値が読み込み不可のため「保存できなかった観測記録」に保管（画像を開き直し、一覧からフォームで開いて直す）").format(t=title))
+            dock.say(self.tr("「{t}」は数値が読み込み不可のため「保存できなかった観測記録」に保管（画像を開き直し、一覧からフォームで開いて修正）").format(t=title))
             return
         editing = book.record(kept.editing_id) if kept.editing_id else None
         source = book.record(kept.source_id) if kept.source_id else None
@@ -685,10 +685,10 @@ class ImagesPart(Part):
     def ask_unsaved(self, title: str, image_name: str, can_return: bool) -> str:
         """「保存」「破棄」「元の画像に戻る」 for what is typed in the form: 'save', 'discard' or 'back' (also Esc)."""
         lines = [self.tr("入力中の「{t}」は未保存").format(t=title),
-                 self.tr("保存: 元の画像（{n}）に記録してから移る").format(n=image_name),
+                 self.tr("保存: 元の画像（{n}）に記録してから移動").format(n=image_name),
                  self.tr("破棄: 入力を破棄して移動")]
         if can_return:
-            lines.append(self.tr("元の画像に戻る: 移らずに入力を続ける"))
+            lines.append(self.tr("元の画像に戻る: 移動せずに入力を続ける"))
         return self._ask_about_typed(lines, self.tr("元の画像に戻る") if can_return else "")
 
     def form_holds(self, editing=None, source=None) -> bool:
@@ -725,11 +725,11 @@ class ImagesPart(Part):
         return True
 
     def ask_leave(self, title: str, doing: str) -> str:
-        """「保存」「破棄」「入力に戻る」 before `doing` (「クリック記録を止める」…): 'save', 'discard' or 'back' (also Esc)."""
+        """「保存」「破棄」「入力に戻る」 before `doing` (「クリック記録を停止する」…): 'save', 'discard' or 'back' (also Esc)."""
         lines = [self.tr("入力中の「{t}」は未保存").format(t=title),
                  self.tr("保存: 記録してから{d}").format(d=doing),
                  self.tr("破棄: 入力を破棄して{d}").format(d=doing),
-                 self.tr("入力に戻る: {d}のをやめ、入力を続ける").format(d=doing)]
+                 self.tr("入力に戻る: {d}のを中止し、入力を続ける").format(d=doing)]
         return self._ask_about_typed(lines, self.tr("入力に戻る"))
 
     def _ask_about_typed(self, lines: list, back_label: str) -> str:

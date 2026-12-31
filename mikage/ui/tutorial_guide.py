@@ -235,7 +235,7 @@ class GuideWindow(QWidget):
         row = QHBoxLayout()
         self.back = QPushButton(self.tr("◀ 戻る"))
         self.demo = QPushButton(self.tr("実演"))
-        self.demo.setToolTip(self.tr("この手順を MIKAGE がやって見せます（練習データなので、そのまま記録などになります）"))
+        self.demo.setToolTip(self.tr("この手順を MIKAGE が実演します（練習データに実際に記録されます）"))
         self.manual = QPushButton(self.tr("手順書を表示"))
         self.manual.setToolTip(self.tr("ヘルプの「画面つきの手順書」のこのコースを開きます"))
         self.next = QPushButton(self.tr("次へ ▶"))
@@ -376,7 +376,7 @@ class Tutorial(QObject):
             g.demo.setEnabled(step.demo is not None)
             if step.done is None:
                 self.state = "read"
-                g.say(self.tr("読んだら「次へ」を押します。"))
+                g.say(self.tr("読み終えたら「次へ」を押します。"))
             else:
                 self._seen_undone = not self._check()
                 self.state = "wait" if self._seen_undone else "already"
@@ -405,11 +405,11 @@ class Tutorial(QObject):
     def _say_state(self) -> None:
         step, g = self.step, self.guide
         if self.state == "wait":
-            g.say(self.tr("できると、次の手順に進みます。") + (self.tr("　こうなれば OK: {t}").format(t=step.ok) if step and step.ok else ""))
+            g.say(self.tr("完了すると、次の手順に進みます。") + (self.tr("　こうなれば OK: {t}").format(t=step.ok) if step and step.ok else ""))
         elif self.state == "already":
-            g.say(self.tr("この手順はもうできています。「次へ」で進みます（やり直してもかまいません）。"), BLUE)
+            g.say(self.tr("この手順は既に完了しています。「次へ」で進みます（やり直しても構いません）。"), BLUE)
         elif self.state == "done":
-            g.say(self.tr("✔ できました") + (f"　{step.ok}" if step and step.ok else ""), GREEN)
+            g.say(self.tr("✔ 完了しました") + (f"　{step.ok}" if step and step.ok else ""), GREEN)
 
     def tick(self) -> None:
         step = self.step
@@ -435,7 +435,7 @@ class Tutorial(QObject):
             self._waited = True
         elif self._waited:
             self._waited = False
-            self._say_state() if self.state != "read" else self.guide.say(self.tr("読んだら「次へ」を押します。"))
+            self._say_state() if self.state != "read" else self.guide.say(self.tr("読み終えたら「次へ」を押します。"))
         if self.state in ("wait", "already"):
             done = self._check()
             if done and self._seen_undone:
@@ -492,7 +492,7 @@ class Tutorial(QObject):
         if self.problem:
             self.guide.say(self.tr("実演に失敗: {m}").format(m=self.problem), RED)
         elif step.done is None:
-            self.guide.say(self.tr("やって見せました。「次へ」で進みます。"), BLUE)
+            self.guide.say(self.tr("実演しました。「次へ」で進みます。"), BLUE)
 
     def _reveal(self) -> None:
         step = self.step
@@ -506,10 +506,10 @@ class Tutorial(QObject):
         self.frame.show_rect(None)
         g = self.guide
         g.count.setText(self.tr("完了"))
-        g.title.setText(self.tr("「{c}」を終えました").format(c=self.course.title))
-        g.text.setText(self.tr("おつかれさまでした。同じ操作を本番のデータでもします。もう一度するときや、他のコースは、"
-                               "メニューの「チュートリアル…」か地図の上の「チュートリアル」から選びます。"))
-        g.say(self.tr("✔ コースを終えました"), GREEN)
+        g.title.setText(self.tr("「{c}」を完了しました").format(c=self.course.title))
+        g.text.setText(self.tr("お疲れさまでした。本番のデータでも同じ操作をします。再度行うときや、他のコースに進むときは、"
+                               "メニューの「チュートリアル…」か地図の上の「チュートリアル」から選択します。"))
+        g.say(self.tr("✔ コースを完了しました"), GREEN)
         g.demo.setVisible(False)
         g.reveal.hide()
         g.back.setEnabled(True)
@@ -552,7 +552,7 @@ class CourseList(QDialog):
         self.choice: Optional[tuple] = None
         box = QVBoxLayout(self)
         note = QLabel(self.tr("練習用のデータで、ヘルプの「画面つきの手順書」と同じ操作を 1 つずつ案内します。"
-                              "案内の窓の言うとおりに操作すると、次の手順に進みます。わからないときは「実演」を押します。"))
+                              "案内の画面の指示に従って操作すると、次の手順に進みます。分からないときは「実演」を押します。"))
         note.setWordWrap(True)
         box.addWidget(note)
         self.tree = QTreeWidget()
@@ -570,7 +570,7 @@ class CourseList(QDialog):
                 state = self.tr("未着手")
             role = role_names.get(course.role, "") if course.role else self.tr("全員")
             if course.role and course.role in roles:
-                role += self.tr("（あなたの担当）")
+                role += self.tr("（自分の担当）")
             item = QTreeWidgetItem([course.title, role, str(len(course.steps)), state])
             item.setToolTip(0, plain_tip(course.summary))
             item.setData(0, Qt.ItemDataRole.UserRole, course.key)

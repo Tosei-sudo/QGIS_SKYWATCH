@@ -420,7 +420,7 @@ def _record_put(said: Said, _found: Found, target: Optional[Target]) -> Optional
     return {r: v for r, v in new.items() if r in said}
 
 
-#: 「記録の種別をそろえる」 in parts: the attributes each writes, the first the one it is about.
+#: 「記録の種別の統一」 in parts: the attributes each writes, the first the one it is about.
 _APART = {"class": ("classId", "kind", "readKind"), "member": ("memberId", "objectName", "objectId", "kind", "classId", "readKind"), "candidates": ("candidates",),
           "activity": ("activity",)}
 _ROLES = {"kind": "kind", "class_id": "classId", "read_kind": "readKind", "member_id": "memberId", "object_name": "objectName", "object_id": "objectId",
@@ -438,7 +438,7 @@ def _apart(what: str, mark: ClassMark, data: Data) -> dict[str, str]:
 
 def _records_apart(place: str, what: str, data: Data) -> list[Found]:
     """
-    「記録の種別をそろえる」, of the records there are, by `what`: the class's name and ID, the individual's ID (with its name, class and 対象物, of
+    「記録の種別の統一」, of the records there are, by `what`: the class's name and ID, the individual's ID (with its name, class and 対象物, of
     one merged into another since), 候補の種別; and a 活動 put together with another since.
     """
     roles = _has(data, place, _APART[what])

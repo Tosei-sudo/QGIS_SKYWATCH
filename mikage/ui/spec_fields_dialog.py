@@ -28,7 +28,7 @@ from .fit import fit_text
 from .docks import plain_tip
 
 FIELD_TYPES = [("text", "文字"), ("number", "数値"), ("list", "複数（読点区切り）"), ("url", "URL")]
-FIELD_USES = [("both", "分類・個体"), ("class", "分類だけ"), ("member", "個体だけ")]
+FIELD_USES = [("both", "分類・個体"), ("class", "分類のみ"), ("member", "個体のみ")]
 #: Where a field is set, as shown.
 WHOLE = "全体"
 
@@ -42,7 +42,7 @@ def where_tip(x: FieldAt) -> str:
     if not x.at:
         return "全体の項目（すべての分類・個体）"
     if x.member:
-        return f"個体「{x.at[-1]}」だけの項目"
+        return f"個体「{x.at[-1]}」のみの項目"
     return f"分類「{kind_of(x.at)}」以下の項目"
 
 
@@ -86,11 +86,11 @@ class SpecFieldsDialog(QDialog):
             layout.addWidget(warn)
         self.above_table: Optional[QTableWidget] = None
         if inherited is not None:
-            layout.addWidget(QLabel(self.tr("分類から来る項目（「使う」を外すと、この個体では使わない）") if member
-                                    else self.tr("上から引き継ぐ項目（「使う」を外すと、この分類以下では使わない）")))
+            layout.addWidget(QLabel(self.tr("分類から引き継ぐ項目（「使用」を外すと、この個体では使用しない）") if member
+                                    else self.tr("上から引き継ぐ項目（「使用」を外すと、この分類以下では使用しない）")))
             t = self.above_table = QTableWidget(0, 4)
             t.setObjectName("specFieldsAbove")
-            t.setHorizontalHeaderLabels([self.tr("項目"), self.tr("種類"), self.tr("どこの項目"), self.tr("使用")])
+            t.setHorizontalHeaderLabels([self.tr("項目"), self.tr("種類"), self.tr("定義元"), self.tr("使用")])
             t.verticalHeader().hide()
             t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
             t.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -99,14 +99,14 @@ class SpecFieldsDialog(QDialog):
             t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
             t.setMinimumHeight(160)
             layout.addWidget(t, 3)
-        here = self.tr("この個体だけの項目") if member else (self.tr("この分類以下の項目") if inherited is not None else self.tr("全体の項目"))
+        here = self.tr("この個体のみの項目") if member else (self.tr("この分類以下の項目") if inherited is not None else self.tr("全体の項目"))
         layout.addWidget(QLabel(here))
         t = self.own_table = QTableWidget(0, 4 if member else 5)
         t.setObjectName("specFieldsOwn")
         heads = [self.tr("項目"), self.tr("種類"), self.tr("単位"), *([] if member else [self.tr("対象")]), ""]
         t.setHorizontalHeaderLabels(heads)
         if not member:
-            t.horizontalHeaderItem(3).setToolTip(self.tr("分類・個体のどちらの欄に出すか"))
+            t.horizontalHeaderItem(3).setToolTip(self.tr("分類・個体のどちらの欄に表示するか"))
         t.verticalHeader().hide()
         head = t.horizontalHeader()
         head.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -159,13 +159,13 @@ class SpecFieldsDialog(QDialog):
             if x.field.name in mine:
                 use.setChecked(True)
                 use.setEnabled(False)
-                use.setText(self.tr("ここで定義し直し"))
+                use.setText(self.tr("ここで再定義"))
                 use.setToolTip(self.tr("下の表に同じ名前の項目がある（ここ以下はその種類・単位）"))
             else:
                 use.setChecked(x.field.name not in self.off)
                 use.setEnabled(not self.lacking)
-                use.setToolTip(self.tr("外すと、この個体の欄に出さない（入っている値は残る）") if self.member
-                               else self.tr("外すと、この分類以下の分類・個体の欄に出さない（入っている値は残る）"))
+                use.setToolTip(self.tr("外すと、この個体の欄に表示しない（入力済みの値は残る）") if self.member
+                               else self.tr("外すと、この分類以下の分類・個体の欄に表示しない（入力済みの値は残る）"))
                 use.toggled.connect(lambda on, n=x.field.name: self.set_used(n, on))
             t.setCellWidget(i, 3, use)
 

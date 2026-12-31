@@ -929,7 +929,7 @@ class EsriObservationStore:
     def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
         """
         Every record's kind, 分類 ID, 対象物の名前 and 個体 ID (only those
-        attributes: 「記録の種別をそろえる」 looks over the whole layer), or
+        attributes: 「記録の種別の統一」 looks over the whole layer), or
         those of some classes (`kinds` and below, or with one of `ids`).
         """
         types, _oid = self._layer.ready()

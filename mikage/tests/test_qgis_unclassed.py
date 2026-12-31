@@ -104,7 +104,7 @@ def test_the_records_without_a_class_are_listed_and_put_right(plugin):  # noqa: 
     # A class chosen by its levels, on every record of the thing.
     _choose(window.table, [0])
     window.choose_kind(["航空機"])
-    assert window.set_button.isEnabled() and window.set_button.text() == "選んだ 1 件に設定"
+    assert window.set_button.isEnabled() and window.set_button.text() == "選択した 1 件に設定"
     window.set_button.click()
     assert [dock.book.record(i).kind for i in "bc"] == ["航空機", "航空機"]
     assert wait_for(lambda: window.summary.text() == "分類なしの記録なし") and window.table.rowCount() == 0
@@ -119,11 +119,11 @@ def test_a_top_class_with_records_asks_where_they_go(plugin):  # noqa: F811
     asked = []
     editor.ask_class = lambda _parent, _title, text, taxa, _yes: asked.append((text, [t.path[0] for t in taxa])) or ""
     editor._delete_key()
-    assert "移し先の分類を選択" in editor.status.text()
+    assert "移動先の分類を選択" in editor.status.text()
     editor._delete_key()
     # Not chosen: nothing deleted.
     [(text, offered)] = asked
-    assert text == "「車両」の記録 1 件の移し先の分類（大分類だけでも可）" and "車両" not in offered and "船舶" in offered
+    assert text == "「車両」の記録 1 件の移動先の分類（大分類だけでも可）" and "車両" not in offered and "船舶" in offered
     assert editor._item_of("車両") is not None and book.record(a.id).kind == "車両"
     editor.ask_class = lambda *_a: "船舶"
     editor._delete_key()
@@ -142,7 +142,7 @@ def test_the_window_that_asks_for_a_class(plugin):  # noqa: F811
     from mikage.ui.class_choice import ClassNamesDialog, ClassPickDialog
 
     taxa = [Taxon(["船舶"]), Taxon(["船舶", "護衛艦"]), Taxon(["車両"])]
-    pick = ClassPickDialog("大分類の削除", "移し先", taxa, "移して削除")
+    pick = ClassPickDialog("大分類の削除", "移し先", taxa, "移動して削除")
     assert not pick.go.isEnabled()
     pick.choose(["船舶"])
     assert pick.go.isEnabled() and pick.kind == "船舶"

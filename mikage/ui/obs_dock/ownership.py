@@ -155,7 +155,7 @@ class OwnershipPart(Part):
             again()
 
         def failed(message: str) -> None:
-            text = self.tr("担当は取得不可のため記録しない: {m}").format(m=message)
+            text = self.tr("担当の取得に失敗したため記録を中止: {m}").format(m=message)
             dock.say(text)
             dock.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
 
@@ -193,7 +193,7 @@ class OwnershipPart(Part):
             book.go_to(back.id)
             dock.images_part.choose_layer_of(book.current)
             dock.view_part.render()
-        dock.say(self.tr("{name} の担当が未完了のため移動不可（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
+        dock.say(self.tr("{name} の担当が未完了のため移動不可（点検して完了するか、他の人に渡す）").format(name=rows[0].label))
         dialog = self.open_work_dialog()
         if dialog is not None and dialog.why == LEAVE:
             dialog.raise_()
@@ -224,7 +224,7 @@ class OwnershipPart(Part):
         rows = [x for x in self.work_to_finish(dock.book.current) if x.image_id == was.id]
         if not rows or self.open_work_dialog() is not None:
             return
-        dock.say(self.tr("{name} を閉じたが、担当は未完了（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
+        dock.say(self.tr("{name} を閉じたが、担当は未完了（点検して完了するか、他の人に渡す）").format(name=rows[0].label))
         self.ask_open_work(rows, LEAVE, dock.book.current)
 
     # ---- one's 担当 not closed --------------------------------------------------------
@@ -506,7 +506,7 @@ class OwnershipPart(Part):
 
         def failed(message: str) -> None:
             self._checking().discard(x.image_id)
-            self.dock.say(self.tr("{name}: AI の一致の継続を保存できず（担当は作業中のまま）: {m}").format(name=x.label, m=message))
+            self.dock.say(self.tr("{name}: AI の一致の継続の保存に失敗（担当は作業中のまま）: {m}").format(name=x.label, m=message))
             if cancelled:
                 cancelled()
 
@@ -546,7 +546,7 @@ class OwnershipPart(Part):
             parts = [self.tr("{name}: 注意なしで担当を完了").format(name=x.label) if quiet else
                      self.tr("{name}: 担当を完了").format(name=x.label), *queued_text]
             if stopped:
-                parts.append(self.tr("クリック記録を止めた"))
+                parts.append(self.tr("クリック記録を停止"))
             line = "。".join(parts)
             dock.say(line)
             if quiet:
@@ -590,7 +590,7 @@ class OwnershipPart(Part):
             if quiet:
                 try:
                     dock.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(self.tr(
-                        "{name}: 確認待ちに変更不可（担当は作業中のまま）。もう一度「点検して完了」: {m}").format(name=x.label, m=message)))
+                        "{name}: 確認待ちに変更不可（担当は作業中のまま）。再度「点検して完了」が必要: {m}").format(name=x.label, m=message)))
                 except Exception:  # noqa: BLE001
                     pass
             cancelled()
@@ -658,7 +658,7 @@ class OwnershipPart(Part):
             return ""
         dc = kept[0]
         if dc.teams is None:
-            return self.tr("完了すると、自分の記録は確認待ち（ほかの人が確認）")
+            return self.tr("完了すると、自分の記録は確認待ち（他の人が確認）")
         me = edit_stamp.user_name()
         by, primary = dc.by(me), dc.primary_of(me)
         if by:

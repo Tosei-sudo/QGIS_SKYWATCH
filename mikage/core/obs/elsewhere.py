@@ -152,7 +152,7 @@ class ElsewherePart:
                        **same_thing)
 
     def change_elsewhere(self, twin: Observation, values: Any, present: bool = True, unseen: str = "") -> Optional[Observation]:
-        """「今の記録を更新」: the form saved on the record its thing has on the image already (typed_over); None: not saved."""
+        """「既存の記録を更新」: the form saved on the record its thing has on the image already (typed_over); None: not saved."""
         now = self.record(twin.id)
         if now is None or now.deleted_at is not None:
             self._say("記録済みの記録が見つからない（最新を取得）")

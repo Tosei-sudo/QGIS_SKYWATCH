@@ -255,14 +255,14 @@ class FormPart(Part):
         self.measure_button = QToolButton()
         self.measure_button.setText(tr("地図で測る"))
         self.measure_button.setToolTip(tr("地図で後端 → 前端 → 側面をクリックして、長さ・幅・向きを入力（M）\n"
-                                          "点数はドックの点数（1 点のときは 3 点）。▼ で点数を選択\n記録の位置は測った中心に移る"))
+                                          "点数はドックの点数（1 点のときは 3 点）。▼ で点数を選択\n記録の位置は測った中心に移動"))
         self.measure_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.measure_button.clicked.connect(lambda _on=False: self.dock.map_input_part.measure_form())
         measure_menu = QMenu(self.measure_button)
         for n, label in ((2, tr("2 点（長さ・向き）")), (3, tr("3 点（＋片側面）")), (4, tr("4 点（＋両側面）"))):
             measure_menu.addAction(label, lambda n=n: self.dock.map_input_part.measure_form(n))
         self.measure_button.setMenu(measure_menu)
-        self.measure_hint = plain_label(QLabel(tr("2〜4 点の記録では地図から入る。手でも入力可能")))
+        self.measure_hint = plain_label(QLabel(tr("2〜4 点の記録では地図から自動で入力。手入力も可能")))
         self.measure_hint.setWordWrap(True)
         theme.tint(self.measure_hint, "color: #6b7280;")
         measure_line = QHBoxLayout()
@@ -293,7 +293,7 @@ class FormPart(Part):
         tr = self.tr
         # 機密区分 (tsudo 2026-12-23「観測記録にも」, 2026-12-24「詳細の方に」): its image's, to be raised (ui/obs_dock/form.py _fill_level).
         self.level_label = QLabel(tr("機密区分"))
-        self.level_fields = LevelFields(self.dock, tr("画像の区分を自動で付ける。画像と表の区分より下は選択不可"))
+        self.level_fields = LevelFields(self.dock, tr("画像の区分を自動で設定。画像と表の区分より下は選択不可"))
         self.level_select = self.level_fields.select
         self.level_select.setObjectName("obsLevel")
         self.level_fields.changed.connect(self.render_form_tabs)
@@ -307,7 +307,7 @@ class FormPart(Part):
         self.origin_label = QLabel(tr("出どころ"))
         self.origin_text = plain_label(QLabel())
         self.origin_text.setWordWrap(True)
-        self.origin_text.setToolTip(tr("この記録を作った AI の結果（記録を直しても変わらない）"))
+        self.origin_text.setToolTip(tr("この記録の作成に使用した AI の結果（記録を編集しても変わらない）"))
         fd.addRow(self.origin_label, self.origin_text)
 
     def _build_buttons(self, form_box: QVBoxLayout) -> None:
@@ -527,7 +527,7 @@ class FormPart(Part):
             at = time_key(editing) if editing is not None else image.time if image is not None and image.time is not None else now_ms()
             word = dock.book.absent_word(known.object_id, at, editing.id if editing is not None else "")
             self.absent_button.setText(self.tr(word))
-            self.absent_button.setToolTip(self.tr("この画像での不在（いない）を記録。消失は、見えたあとの最初の 1 回だけ") if word == AWAY
+            self.absent_button.setToolTip(self.tr("この画像での不在（いない）を記録。消失は、見えたあとの最初の 1 回のみ") if word == AWAY
                                           else self.tr("この画像での消失（見当たらず）を記録"))
 
     def _fill_measures(self, measured: Optional[tuple], found: Optional[Any], known: Optional[Observation]) -> None:
@@ -747,7 +747,7 @@ class FormPart(Part):
         # Offered first by the next new record, in later sessions too.
         dock.book.remember(values.kind, values.activity if present else None, values.confidence)
         self.close_form()
-        # 「記録したらクリック記録を止める」 (管理 ▸ 設定, opt-in): the map's own tool back, to move the map at once
+        # 「記録したらクリック記録を停止」 (管理 ▸ 設定, opt-in): the map's own tool back, to move the map at once
         # (not in 連続・並べる, made for many in a row; nor when saved on the way to something else, `image`: 保存 asked).
         if image is None and dock.active and not dock.many.mode and obs_prefs.stop_after_record():
             dock.modes_part.set_active(False)
@@ -1092,7 +1092,7 @@ class FormPart(Part):
             chosen = typed if typed in {m for _at, m in members[MEMBER_CHIPS_MAX:]} else ""
             more.setChecked(bool(chosen))
             more.setProperty("chosen", bool(chosen))
-            tip = self.tr("{label}をすべて（{all} 件）一覧で選ぶ。名前・別名で絞り込める").format(label=label or "個体", all=len(members))
+            tip = self.tr("{label}をすべて（{all} 件）一覧から選択。名前・別名で絞り込み可能").format(label=label or "個体", all=len(members))
             more.setToolTip(plain_tip(tip + (self.tr("\n選択中: {m}").format(m=chosen) if chosen else "")))
         except RuntimeError:
             # The row was let go (drawn again later in this click).
@@ -1233,7 +1233,7 @@ class FormPart(Part):
             text = self.tr("「{t}」は既知の個体「{n}」（{k}）").format(t=typed, n=hit.name, k=kind)
         self.member_hint_label.setText(text)
         self.member_hint_button.setText(self.tr("{n} にする").format(n=hit.name))
-        self.member_hint_button.setToolTip(plain_tip(self.tr("対象物の名前を既知の個体の名前「{n}」に（語彙をそろえる）").format(n=hit.name)))
+        self.member_hint_button.setToolTip(plain_tip(self.tr("対象物の名前を既知の個体の名前「{n}」に（表記を統一）").format(n=hit.name)))
         self._hinted_member = hit.name
         self.member_hint.show()
 
@@ -1354,7 +1354,7 @@ class FormPart(Part):
             lines.append(self.tr("全幅 {f:g} m").format(f=c.width) + (self.tr("・測った幅 {n:g} m").format(n=round(width, 1)) if width else ""))
         if c.members:
             lines.append(self.tr("同じ全長の個体: {m}").format(m="、".join(c.members)))
-        lines.append(self.tr("押すと種別と対象物の名前を入れる") if c.member else self.tr("押すと種別を入れる"))
+        lines.append(self.tr("押すと種別と対象物の名前を入力") if c.member else self.tr("押すと種別を入力"))
         return "\n".join(lines)
 
     def pick_size_candidate(self, c) -> None:

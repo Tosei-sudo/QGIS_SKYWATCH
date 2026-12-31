@@ -27,8 +27,7 @@ except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction
 
 ENTRY = "クイックパンシャープン"
-TIP = ("レイヤーパネルで選んだ 2 つの画像（パンクロとマルチスペクトル）を、地図に見えている範囲だけその場でパンシャープンして表示。"
-       "ファイルは作らない。もう一度選ぶと解除")
+TIP = ("レイヤーパネルで選択した 2 つの画像（パンクロとマルチスペクトル）を、地図に見えている範囲のみその場でパンシャープンして表示。ファイルは作成しない。再度選択すると解除")
 
 
 def tr(text: str) -> str:
@@ -124,7 +123,7 @@ class QuickPanSwitch(QObject):
             bar.pushWarning(tr(ENTRY), str(error))
             self.sync()
             return False
-        bar.pushInfo(tr(ENTRY), tr("「{ms}」を「{pan}」の細部で表示（地図に見えている範囲だけ・ファイルは作らない）。パンクロは非表示に")
+        bar.pushInfo(tr(ENTRY), tr("「{ms}」を「{pan}」の細部で表示（地図に見えている範囲のみ・ファイルは作成しない）。パンクロは非表示に")
                      .format(ms=ms.name(), pan=pan.name()))
         self.sync()
         return True
@@ -146,7 +145,7 @@ class QuickPanSwitch(QObject):
 
 
 #: The methods (short: the dock is narrow) and what the Processing algorithm says of them.
-METHOD_LABELS = (("gram-schmidt", "Gram-Schmidt（推奨）", "色を最もよく維持"), ("ihs", "IHS", "最もくっきり。色が変わることも"),
+METHOD_LABELS = (("gram-schmidt", "Gram-Schmidt（推奨）", "色を最もよく維持"), ("ihs", "IHS", "最も鮮明。色が変わる場合あり"),
                  ("brovey", "Brovey", "コントラスト強め"))
 #: The pause after the strength is moved before drawing, ms.
 STRENGTH_DELAY = 250
@@ -166,8 +165,8 @@ class QuickPanBox(QGroupBox):
         form = QFormLayout(self)
         self.label = QLabel()
         self.label.setWordWrap(True)
-        self.label.setToolTip(tr("地図に見えている範囲だけを表示のたびに計算（ファイルは作らない）。"
-                                 "マルチスペクトルの画素より粗い縮小表示では合成しない（違いが出ないため）"))
+        self.label.setToolTip(tr("地図に見えている範囲のみを表示のたびに計算（ファイルは作成しない）。"
+                                 "マルチスペクトルの画素より粗い縮小表示では合成しない（違いが現れないため）"))
         form.addRow(self.label)
         self.method = QComboBox()
         self.method.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)

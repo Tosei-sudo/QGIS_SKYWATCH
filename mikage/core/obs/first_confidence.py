@@ -5,7 +5,7 @@
 
 One level for every image (`"推定"`), or one for each kind of sensor (`{ "光学": "確定", "SAR": "推定", "*": "不明" }`: the
 names of `satelliteKinds`, `*` the others and an image whose kind is not known). None written, or a kind neither named
-nor under `*`: 「確度なし」, as before, or the last record's with 「新規の記録は前回の値から始める」. One written comes before the
+nor under `*`: 「確度なし」, as before, or the last record's with 「新規の記録は前回の値から開始」. One written comes before the
 last record's, `""` (確度なし) too (tsudo 2026-12-25: 「前のやつよりも既定値を優先してほしい」). The image's kind is read as 通報's `sensorKind` (alert_sensors.sensor_of: its 衛星名
 in the satellite catalogs, else what the name's own letters say).
 

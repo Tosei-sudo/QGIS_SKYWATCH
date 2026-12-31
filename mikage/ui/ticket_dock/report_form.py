@@ -1,6 +1,6 @@
 """
 「不具合・要望の連絡」's form: 種類・題名・内容・影響, and what goes with them. The versions, the last operations, the image open
-and the picture of the screen are gathered as the report is begun, so that what 「中身を表示」 shows is what is sent; each
+and the picture of the screen are gathered as the report is begun, so that what 「内容を表示」 shows is what is sent; each
 is left out by its check box. A report begun from an error (「報告…」) has the error's words and code, and the picture
 taken as the button was pressed; one begun here takes the picture only when it is ticked.
 
@@ -52,7 +52,7 @@ class Draft:
 
 
 class InfoRow(QWidget):
-    """A check box of 付ける情報, 「中身を表示」 after it."""
+    """A check box of 付ける情報, 「内容を表示」 after it."""
 
     def __init__(self, text: str, show: Callable[[], Any], parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -60,7 +60,7 @@ class InfoRow(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         self.box = QCheckBox(text)
         self.box.setChecked(True)
-        self.look = link_button(tr("中身を表示"))
+        self.look = link_button(tr("内容を表示"))
         self.look.clicked.connect(lambda _on=False: show())
         row.addWidget(self.box)
         row.addWidget(self.look)
@@ -117,13 +117,13 @@ class ReportForm(QWidget):
         self.title.setPlaceholderText(tr("例: 観測記録の一覧で並べ替えが戻る"))
         rows.addRow(tr("題名"), self.title)
         self.body = PasteText()
-        self.body.setPlaceholderText(tr("何をしたら、どうなったか。要望は、何のために要るか。切り取った画面は貼り付け可能"))
+        self.body.setPlaceholderText(tr("操作とその結果。要望の場合は、必要な理由。切り取った画面は貼り付け可能"))
         self.body.setFixedHeight(self.body.fontMetrics().lineSpacing() * 5 + 14)
         rows.addRow(tr("内容"), self.body)
         self.impact = Chips(optional=True)
         self.impact.set_choices([(v, tr(t)) for v, t in IMPACTS])
         rows.addRow(tr("影響"), self.impact)
-        self.level = LevelFields(self, tr("このチケットの区分。表の区分と、付けるキャプチャ・ファイルの区分より下は選択不可"))
+        self.level = LevelFields(self, tr("このチケットの区分。表の区分と、添付するキャプチャ・ファイルの区分より下は選択不可"))
         self.level.changed.connect(self._level_chosen)
         rows.addRow(tr("機密区分"), self.level.select)
         rows.addRow(tr("情報の種類"), self.level.checks)
@@ -141,7 +141,7 @@ class ReportForm(QWidget):
         self.picture_row.box.toggled.connect(self._picture_wanted)
         self.picture_row.look.setEnabled(False)
         self.again = link_button(tr("再撮影"))
-        self.again.setToolTip(tr("今の QGIS の画面で取り直す"))
+        self.again.setToolTip(tr("現在の QGIS の画面で再撮影"))
         self.again.clicked.connect(lambda _on=False: self._new_picture())
         self.again.hide()
         self.picture_row.layout().insertWidget(2, self.again)
@@ -152,7 +152,7 @@ class ReportForm(QWidget):
         self.files.refused.connect(self.say)
         self.files.over = self._over
         self.files.changed.connect(self._draw_level)
-        rows.addRow(tr("付ける情報"), info)
+        rows.addRow(tr("添付する情報"), info)
         rows.addRow(tr("添付"), self.files)
 
         self.alike = QFrame()
@@ -164,10 +164,10 @@ class ReportForm(QWidget):
 
         buttons = FlowLayout()
         self.send_button = emphasize(QPushButton(tr("送信")), STRONG)
-        self.send_button.setToolTip(tr("チケットにして送信（Ctrl+Enter でも）。返事と状態は下の「自分の報告」と「通知」に出る"))
+        self.send_button.setToolTip(tr("チケットとして送信（Ctrl+Enter でも可）。返信と状態は下の「自分の報告」と「通知」に表示"))
         self.send_button.clicked.connect(lambda _on=False: self.send())
         self.clear_button = QPushButton(tr("消去"))
-        self.clear_button.setToolTip(tr("書きかけの内容を消す"))
+        self.clear_button.setToolTip(tr("入力中の内容を消去"))
         self.clear_button.clicked.connect(lambda _on=False: self.reset())
         buttons.addWidget(self.send_button)
         buttons.addWidget(self.clear_button)
@@ -383,7 +383,7 @@ class ReportForm(QWidget):
                 buttons.addWidget(QLabel(tr("自分の報告")))
             else:
                 same = QPushButton(tr("自分も同じ"))
-                same.setToolTip(tr("新しいチケットを作らず、このチケットに 1 人加える。返事と状態の変化は自分にも届く"))
+                same.setToolTip(tr("新しいチケットを作成せず、このチケットに 1 人追加。返信と状態の変化は自分にも通知"))
                 same.clicked.connect(lambda _on=False, i=row["id"]: self.same.emit(i))
                 buttons.addWidget(same)
             open_ = QPushButton(tr("開く"))

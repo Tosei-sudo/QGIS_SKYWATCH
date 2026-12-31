@@ -113,15 +113,15 @@ class KnowledgePart(Part):
 
     def _knowledge_tip(self, port: Any, kinds: tuple, hits: list, articles: list) -> str:
         if self.withheld:
-            return self.tr("試験の間は使用不可")
+            return self.tr("試験中は使用不可")
         if not kinds:
-            return self.tr("分類を選ぶと、その分類の見分け方・要領・ルールの記事の数を表示")
+            return self.tr("分類を選択すると、その分類の見分け方・要領・ルールの記事の数を表示")
         if not hits:
             shelf = port.shelf
             return self.tr("この分類の記事なし") if shelf.read else plain_tip(shelf.error or self.tr("読み込み中…"))
         lines = [f"{a.get('title') or ''}（{why_text(h, '', self._both(kinds))}）" for h, a in zip(hits, articles)]
         more = [self.tr("ほか {n} 件").format(n=len(lines) - TIP_MOST)] if len(lines) > TIP_MOST else []
-        return plain_tip("\n".join([self.tr("押すと横の窓で開く"), *lines[:TIP_MOST], *more]))
+        return plain_tip("\n".join([self.tr("押すと横の画面で開く"), *lines[:TIP_MOST], *more]))
 
     def _title(self) -> str:
         path = path_of(self.dock.form_part.kind_input.text())

@@ -66,7 +66,7 @@ class ParentNameLevels(QWidget):
             box.setChecked(name in chosen)
             box.setEnabled(self._usable)
             box.setToolTip(plain_tip(self.tr("「{n}」の分類を、上の分類の名前を付けて表示する（通報・地図・報告書・書き出し）。"
-                                             "「改良型」のように、それだけでは何の型か分からない名前の階層に").format(n=name)))
+                                             "「改良型」のように、それだけでは何の型か判別できない名前の階層に使用").format(n=name)))
             box.toggled.connect(lambda _on: self.changed.emit())
             self._boxes_layout.addWidget(box)
             self.boxes.append(box)

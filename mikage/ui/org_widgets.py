@@ -128,11 +128,11 @@ class OrgForm(QWidget):
         self.parent_text = plain_label(QLabel())
         self.parent_text.setWordWrap(True)
         self.parent_button = QPushButton(self.tr("選択…"))
-        self.parent_button.setToolTip(self.tr("この組織の上の組織を選ぶ（艦隊 ▸ 群 ▸ 隊 のように木になる）"))
+        self.parent_button.setToolTip(self.tr("この組織の上位の組織を選択（艦隊 ▸ 群 ▸ 隊 のようにツリーで表示）"))
         self.parent_button.clicked.connect(self._choose_parent)
         self.parent_clear = QToolButton()
         self.parent_clear.setText("×")
-        self.parent_clear.setToolTip(self.tr("上位の組織を外す（最上位の組織にする）"))
+        self.parent_clear.setToolTip(self.tr("上位の組織を解除（最上位の組織に変更）"))
         self.parent_clear.clicked.connect(lambda: self.set_parent(""))
         pl.addWidget(self.parent_text, 1)
         pl.addWidget(self.parent_button)
@@ -143,9 +143,9 @@ class OrgForm(QWidget):
         self.country.setEditable(True)
         self.country.setToolTip(self.tr("国のコード（地名の国の表 TBL_COUNTRY と同じ）"))
         self.active = QCheckBox(self.tr("有効"))
-        self.active.setToolTip(self.tr("解隊・再編でなくなった組織は外す（台帳には残り、紐付けもそのまま）"))
+        self.active.setToolTip(self.tr("解隊・再編でなくなった組織はオフにする（台帳には残り、紐付けもそのまま）"))
         self.order = QLineEdit()
-        self.order.setPlaceholderText(self.tr("同じ上位の中の順（空: 名前の順）"))
+        self.order.setPlaceholderText(self.tr("同じ上位の中の順（空欄: 名前の順）"))
         self.note = QPlainTextEdit()
         self.note.setMaximumHeight(60)
         self.id_text = plain_label(QLabel())
@@ -217,7 +217,7 @@ class OrgForm(QWidget):
             return
         mine = self.original.id if self.original else ""
         exclude = ({mine.casefold()} | {o.id.casefold() for o in book.descendants(mine)}) if mine else set()
-        dialog = OrgPickDialog(self.ledger, self, self.tr("上位の組織を選ぶ"), exclude=exclude, allow_new=False)
+        dialog = OrgPickDialog(self.ledger, self, self.tr("上位の組織の選択"), exclude=exclude, allow_new=False)
         if dialog.exec() and dialog.chosen() is not None:
             self.set_parent(dialog.chosen().id)
 
@@ -241,8 +241,8 @@ class OrgForm(QWidget):
     def problems(self) -> list[str]:
         book = self._book()
         if book is None:
-            return [self.tr("組織台帳を読んでいない")]
-        wrong = [self.tr("表示順は数で指定")] if self.order.text().strip() and _order_of(self.order.text()) is None else []
+            return [self.tr("組織台帳が未取得")]
+        wrong = [self.tr("表示順は数値で指定")] if self.order.text().strip() and _order_of(self.order.text()) is None else []
         return check_org(self.value(), book, self.original) + wrong
 
     def edited(self) -> bool:
@@ -310,7 +310,7 @@ class OrgPickDialog(QDialog):
         layout = QVBoxLayout(self)
         top = QHBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText(self.tr("名前・英語名・よみがな・別名・ID で探す（複数の語はすべて）"))
+        self.search.setPlaceholderText(self.tr("名前・英語名・よみがな・別名・ID で検索（複数の語はすべてを含むもの）"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _t: self.render())
         self.all = QCheckBox(self.tr("廃止済みの組織も"))
@@ -334,7 +334,7 @@ class OrgPickDialog(QDialog):
         self.new_button = None
         if allow_new:
             self.new_button = self.buttons.addButton(self.tr("新しい組織…"), QDialogButtonBox.ButtonRole.ActionRole)
-            self.new_button.setToolTip(self.tr("台帳にない組織を足して選ぶ（探した語が名前に入る。選んでいる組織の下に）"))
+            self.new_button.setToolTip(self.tr("台帳にない組織を追加して選択（検索した語を名前に入力。選択中の組織の下に追加）"))
             self.new_button.clicked.connect(self._new)
         self.buttons.accepted.connect(self._accept)
         self.buttons.rejected.connect(self.reject)
@@ -372,7 +372,7 @@ class OrgPickDialog(QDialog):
             parents.append(item)
         self.tree.expandAll()
         found = sum(1 for _d, o in rows if wanted(o))
-        more = self.tr("（{n} 件まで表示。語を足して絞り込む）").format(n=MOST) if len(rows) > MOST else ""
+        more = self.tr("（{n} 件まで表示。語を追加して絞り込み）").format(n=MOST) if len(rows) > MOST else ""
         self.status.setText(self.tr("{n} 組織").format(n=found) + more if found else self.tr("該当なし（「新しい組織…」で追加）"))
         self._update()
 
@@ -454,8 +454,8 @@ class OrgLinkDialog(QDialog):
         more.setContentsMargins(0, 0, 0, 0)
         self.start_on, self.start = QCheckBox(), QDateEdit()
         self.end_on, self.end = QCheckBox(), QDateEdit()
-        for on, edit, ms, text, tip in ((self.start_on, self.start, link.start, self.tr("開始"), self.tr("外すと「前から」")),
-                                         (self.end_on, self.end, link.end, self.tr("終了"), self.tr("外すと「今も」"))):
+        for on, edit, ms, text, tip in ((self.start_on, self.start, link.start, self.tr("開始"), self.tr("オフにすると「前から」")),
+                                         (self.end_on, self.end, link.end, self.tr("終了"), self.tr("オフにすると「今も」"))):
             edit.setCalendarPopup(True)
             edit.setDisplayFormat("yyyy-MM-dd")
             edit.setDate(_qdate(ms))
@@ -470,7 +470,7 @@ class OrgLinkDialog(QDialog):
             rl.addWidget(edit, 1)
             more.addRow(text, row)
         self.source = QLineEdit(link.source)
-        self.source.setPlaceholderText(self.tr("何で知ったか（画像・報道・名簿など）"))
+        self.source.setPlaceholderText(self.tr("情報の出どころ（画像・報道・名簿など）"))
         self.note = QLineEdit(link.note)
         more.addRow(self.tr("出典"), self.source)
         more.addRow(self.tr("メモ"), self.note)
@@ -597,16 +597,16 @@ class OrgField(QWidget):
         layout.addWidget(self.text)
         row = FlowLayout()
         self.add_button = QPushButton(add_text or self.tr("＋ 組織…"))
-        self.add_button.setToolTip(add_tip or self.tr("組織を選んで紐付ける（台帳になければ新しく追加）"))
+        self.add_button.setToolTip(add_tip or self.tr("組織を選択して紐付ける（台帳になければ新しく追加）"))
         self.add_button.clicked.connect(lambda: self.add())
         self.edit_button = QPushButton(self.tr("編集…"))
-        self.edit_button.setToolTip(self.tr("選んだ紐付けの組織・関係・開始・終了・出典・メモを編集（移ったときは「終了」を入れて新しく追加）"))
+        self.edit_button.setToolTip(self.tr("選択した紐付けの組織・関係・開始・終了・出典・メモを編集（所属が変わったときは「終了」を入力して新しく追加）"))
         self.edit_button.clicked.connect(lambda: self.edit())
         self.remove_button = QPushButton(self.tr("解除"))
-        self.remove_button.setToolTip(self.tr("選んだ紐付けを解除（間違いのとき。移ったときは「編集…」で「終了」を入力）"))
+        self.remove_button.setToolTip(self.tr("選択した紐付けを解除（間違いのとき。所属が変わったときは「編集…」で「終了」を入力）"))
         self.remove_button.clicked.connect(lambda: self.remove())
         self.open_button = QPushButton(self.tr("組織を開く"))
-        self.open_button.setToolTip(self.tr("選んだ紐付けの組織を「組織」ドックで開く"))
+        self.open_button.setToolTip(self.tr("選択した紐付けの組織を「組織」ドックで開く"))
         self.open_button.clicked.connect(lambda: self.open_org())
         self.past = QCheckBox(self.tr("過去分も"))
         self.past.setToolTip(self.tr("「終了」を過ぎた紐付けも表示"))

@@ -110,15 +110,15 @@ class ReviewDialog(QDialog):
         layout.addLayout(line)
         buttons = QHBoxLayout()
         self.take_button = QPushButton(self.tr("確認する"))
-        self.take_button.setToolTip(self.tr("この確認を取る（確認中）。ほかの人は取れなくなる"))
+        self.take_button.setToolTip(self.tr("この確認を担当（確認中に変更）。他の人は担当不可"))
         self.take_button.clicked.connect(self.take)
         self.done_button = QPushButton(self.tr("確認済み"))
         self.done_button.clicked.connect(self.finish)
         self.return_button = QPushButton(self.tr("差し戻し"))
-        self.return_button.setToolTip(self.tr("理由を書いて、記録した人に戻す"))
+        self.return_button.setToolTip(self.tr("理由を入力して、記録者に戻す"))
         self.return_button.clicked.connect(self.send_back)
         self.release_button = QPushButton(self.tr("確認をやめる"))
-        self.release_button.setToolTip(self.tr("確認待ちに戻す（ほかの人が取得可能）"))
+        self.release_button.setToolTip(self.tr("確認待ちに戻す（他の人が取得可能）"))
         self.release_button.clicked.connect(self.release)
         self.open_button = QPushButton(self.tr("画像を開く"))
         self.open_button.clicked.connect(self.open_image)
@@ -353,7 +353,7 @@ class ReviewDialog(QDialog):
     def release(self) -> None:
         r = self.chosen
         if r is not None:
-            self._act(self.tr("確認をやめる"), lambda b: b.release_review(r), self.tr("確認待ちに戻した: {l}").format(l=r.label))
+            self._act(self.tr("確認をやめる"), lambda b: b.release_review(r), self.tr("確認待ちに戻す: {l}").format(l=r.label))
 
     def open_image(self) -> None:
         """「画像を開く」: the chosen review's image, the map on its first record there (its records not read yet: the image)."""

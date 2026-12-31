@@ -193,4 +193,4 @@ def test_undone_after_the_settings_were_read_again_says_where_they_are_restored(
     [button] = [b for w in iface.messageBar().items() for b in w.findChildren(QPushButton) if b.text() == "元に戻す"]
     dock.reset_stores()
     button.click()
-    assert dock.status.text().startswith("保存先を変えたか設定を読み直したため、元に戻すのは不可。「削除済みも表示」")
+    assert dock.status.text().startswith("保存先の変更か設定の再読み込みがあったため、取り消し不可。「削除済みも表示」")

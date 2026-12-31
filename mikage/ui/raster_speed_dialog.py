@@ -64,16 +64,16 @@ class RasterSpeedDialog(QDialog):
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
         intro = QLabel(tr(
-            "大きな画像を速く描くための設定を使用。GDAL の 2 つはこの QGIS の中だけで、プラグインを止めると元に戻る。"
-            "QGIS のオプションは、既定より遅い値のものだけをこのプロファイルで 1 回だけ変更（設定 > オプション > レンダリング でも変更可能）"))
+            "大きな画像を高速に描画するための設定を使用。GDAL の 2 つはこの QGIS の中だけで、プラグインを停止すると元に戻る。"
+            "QGIS のオプションは、既定より遅い値のみをこのプロファイルで 1 回だけ変更（設定 > オプション > レンダリング でも変更可能）"))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.use = QCheckBox(tr("高速描画の設定を使用"))
         self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、縮小・拡大・回転した画像と大きな画像は"
-                               "これまでの描き方に、座標系の違う画像は QGIS の再投影に戻す。周囲の先描きもしない。次の起動からも使わない"))
+                               "従来の描き方に、座標系の異なる画像は QGIS の再投影に戻す。周囲の先描きもしない。次の起動からも使用しない"))
         layout.addWidget(self.use)
         self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels([tr("項目"), tr("今の値"), tr("状態")])
+        self.table.setHorizontalHeaderLabels([tr("項目"), tr("現在の値"), tr("状態")])
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -90,7 +90,7 @@ class RasterSpeedDialog(QDialog):
         layout.addWidget(self.status)
         self.fast = QCheckBox(tr("画像の色付けを MIKAGE で高速描画"))
         self.fast.setToolTip(tr(
-            "QGIS の「マルチバンドカラー」「単バンドグレー」で描く 8・16 ビットの画像を、その設定のまま MIKAGE が同じ色で描く。"
+            "QGIS の「マルチバンドカラー」「単バンドグレー」で描画する 8・16 ビットの画像を、その設定のまま MIKAGE が同じ色で描画。"
             "外すと QGIS の描画に戻す"))
         self.fast_note = QLabel()
         self.fast_note.setWordWrap(True)
@@ -101,12 +101,11 @@ class RasterSpeedDialog(QDialog):
         # 縮小・拡大をなめらかに (qgis_io/smooth_read.py): a map pixel is made of every image pixel it covers.
         self.smooth = QCheckBox(tr("縮小・拡大・回転した画像をなめらかに描画"))
         self.smooth.setToolTip(tr(
-            "縮小して見るとき、画面の 1 画素を、そこに入る画像の画素すべてから計算する。地図を回して見るとき（「向き」）も、画素を混ぜて回す。"
-            "外すと、画素を 1 つ選んで描く（これまでの描き方）"))
+            "縮小表示のとき、画面の 1 画素を、そこに入る画像の画素すべてから計算。地図の回転表示のとき（「向き」）も、画素を混ぜて回転。外すと、画素を 1 つ選択して描画（従来の描き方）"))
         self.smooth_note = QLabel(tr(
             "縮小したときの線の途切れ・ギザギザ・ざらつきがなくなる。等倍と、ピラミッドの段と同じ倍率（1/2・1/4…）は"
-            "同じ見た目のまま速くなる。no data や画像の外の画素は混ぜない。上の「画像の色付けを MIKAGE で高速描画」で描く画像と、"
-            "「画像補正」の画像が対象（クラス分けの色、疑似カラーなどはこれまでどおり）。地図を回したときになめらかになるのは、"
+            "同じ見た目のまま速くなる。no data や画像の外の画素は混ぜない。上の「画像の色付けを MIKAGE で高速描画」で描画する画像と、「画像補正」"
+            "の画像が対象（クラス分けの色、疑似カラーなどは従来どおり）。地図の回転時になめらかになるのは、"
             "画像カタログ・新着画像などから開いた画像。標準でオン。このプロファイルだけの設定"))
         self.smooth_note.setWordWrap(True)
         layout.addWidget(self.smooth)
@@ -114,10 +113,10 @@ class RasterSpeedDialog(QDialog):
         # 周囲の先描き (qgis_io/surround.py): a drag uncovers no blank.
         self.surround = QCheckBox(tr("地図の周囲を先に描き、パン中も画像と背景地図を表示"))
         self.surround.setToolTip(tr(
-            "地図を描き終えるたびに、周囲（縦横 3 画面分）を裏で少し粗く描いておく。外すと、パン中の範囲外は離すまで空白"))
+            "地図を描き終えるたびに、周囲（縦横 3 画面分）をバックグラウンドで少し粗く描画。外すと、パン中の範囲外は離すまで空白"))
         self.surround_note = QLabel(tr(
-            "パン中とホイールでの縮小中は少し粗く見え、離すとこれまでどおり細かく描画。ピラミッドのない大きな画像、"
-            "サーバーのレイヤー、ラベルは先に描かない。背景地図が画像のタイルのときは、読むタイルが約 2〜3 倍に増える。"
+            "パン中とホイールでの縮小中は少し粗い表示になり、離すと従来どおり細かく描画。ピラミッドのない大きな画像、"
+            "サーバーのレイヤー、ラベルは先に描画しない。背景地図が画像のタイルのときは、読み込むタイルが約 2〜3 倍に増える。"
             "標準でオン。このプロファイルだけの設定"))
         self.surround_note.setWordWrap(True)
         layout.addWidget(self.surround)
@@ -130,7 +129,7 @@ class RasterSpeedDialog(QDialog):
         self.zoom = QComboBox()
         for m in lagrange.METHODS:
             self.zoom.addItem(tr(lagrange.LABELS[m]), m)
-        self.zoom.setToolTip(tr("画像を拡大して見るときの画素の描き方"))
+        self.zoom.setToolTip(tr("拡大表示のときの画素の描き方"))
         row.addWidget(self.zoom)
         row.addStretch(1)
         layout.addLayout(row)
@@ -199,17 +198,17 @@ class RasterSpeedDialog(QDialog):
         return tr(
             "画像を {t} 倍以上に拡大したとき（画像の 1 画素が画面の {t} 画素以上）、画素の四角を Lagrange 補間でなめらかに描画。"
             "画素の中心は元の値のままで、位置はずれない。{t} 倍未満は上の「なめらかに描画」の描き方（外していれば最近傍）で、倍率は設定ファイルの rasterSpeed.zoomInFrom。"
-            "4 点が標準、6 点は輪郭がよりくっきり（明暗の境に細い縁が少し出る）。"
+            "4 点が標準、6 点は輪郭がより鮮明（明暗の境に細い縁が少し現れる）。"
             "最近傍は、どの倍率の拡大でも画素の四角のまま。このプロファイルだけの設定").format(t=f"{lagrange.THRESHOLD:g}")
 
     def _fast_text(self) -> str:
         text = tr(
             "QGIS の色付け（引き伸ばし・no data・不透明度）を MIKAGE が代わりに描画。"
             "色は QGIS と画素単位で同じで、大きな 16 ビット画像の 1 画面が約 0.12 秒から約 0.05 秒に短縮。"
-            "QGIS のシンボロジの設定はそのまま使用でき、プロジェクトには QGIS の設定として保存（MIKAGE のない QGIS でも開ける）。"
+            "QGIS のシンボロジの設定はそのまま使用でき、プロジェクトには QGIS の設定として保存（MIKAGE のない QGIS でも表示可能）。"
             "標準でオン。外すとこのプロファイルだけ QGIS の描画に戻す")
         if self._fast is not None and fast_draw.on():
-            text += "。" + tr("今 MIKAGE が描いている画像: {n} 件").format(n=self._fast.count())
+            text += "。" + tr("MIKAGE が描画中の画像: {n} 件").format(n=self._fast.count())
         return text
 
     def _toggled(self, on: bool) -> None:
@@ -242,7 +241,7 @@ class RasterSpeedDialog(QDialog):
             return
         n = self._fast.refresh()
         if on:
-            self.status.setText(tr("画像の色付けを MIKAGE で描画（今の画像 {n} 件と、これから開く画像）").format(n=n))
+            self.status.setText(tr("画像の色付けを MIKAGE で描画（現在の画像 {n} 件と、今後開く画像）").format(n=n))
         else:
             self.status.setText(tr("画像の色付けを QGIS の描画に変更"))
         self.fast_note.setText(self._fast_text())
@@ -258,7 +257,7 @@ class RasterSpeedDialog(QDialog):
                 pass
         self.refresh()
         self.status.setText(tr("縮小・拡大・回転した画像をなめらかに描画") if on
-                            else tr("縮小・拡大・回転した画像を、画素を選んで描画（これまでの描き方）"))
+                            else tr("縮小・拡大・回転した画像を、画素を選択して描画（従来の描き方）"))
 
     def _surround_toggled(self, on: bool) -> None:
         surround.set_personal(on)

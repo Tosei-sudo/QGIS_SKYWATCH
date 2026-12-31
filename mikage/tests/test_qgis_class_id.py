@@ -34,7 +34,7 @@ def test_the_records_kept_before_are_given_their_ids_once_the_person_says_so(plu
     book.store.save([_old("r1", "船舶 > 護衛艦", "かが"), _old("r2", "自由な種別")])
     asked: list[str] = []
     dock.sync_record_classes(ask=lambda text: asked.append(text) and False)
-    assert "・分類 ID を入れる: 1 件" in asked[0] and "・個体 ID を入れる: 1 件" in asked[0] and "分類体系にない種別の記録 1 件はそのまま: 自由な種別（1）" in asked[0]
+    assert "・分類 ID を入力: 1 件" in asked[0] and "・個体 ID を入力: 1 件" in asked[0] and "分類体系にない種別の記録 1 件はそのまま: 自由な種別（1）" in asked[0]
     assert {m.id: m.class_id for m in book.store.class_marks()}["r1"] == ""
     dock.sync_record_classes(ask=lambda text: True)
     kept = {o.id: o for o in book.store.load()}

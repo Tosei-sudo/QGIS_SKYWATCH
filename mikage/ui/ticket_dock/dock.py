@@ -280,7 +280,7 @@ class TicketDock(PluginDock):
         elif self.rows:
             said = tr("{n} 件").format(n=len(self.rows)) + (tr("・未読 {n} 件").format(n=unread) if unread else "")
         else:
-            said = self._nowhere() or tr("報告なし。送ったものの状態と返信がここに出る")
+            said = self._nowhere() or tr("報告なし。送信した報告の状態と返信をここに表示")
         self.status.setText(said)
         self._hold()
 
@@ -408,7 +408,7 @@ class TicketDock(PluginDock):
             self.form.set_busy(False)
             row = next((r for r in answer["rows"] if r["id"] == ticket), {})
             self.form.reset()
-            self.form.say(tr("{no} に「自分も同じ」を追加（計 {n} 人）。返信と状態の変化は通知に出る").format(no=row.get("no") or "", n=answer["count"]))
+            self.form.say(tr("{no} に「自分も同じ」を追加（計 {n} 人）。返信と状態の変化は通知に表示").format(no=row.get("no") or "", n=answer["count"]))
             self.rows = _newest_first(answer["rows"])
             self._rows_at = time.monotonic()
             self._render()
@@ -444,7 +444,7 @@ class TicketDock(PluginDock):
 
         def failed(message: str) -> None:
             self.form.set_busy(False)
-            self.form.say(tr("送信に失敗: {m}。内容は残っているので、もう一度「送信」が可能").format(m=message))
+            self.form.say(tr("送信に失敗: {m}。入力した内容は残るため、再度「送信」が可能").format(m=message))
 
         self._run(tr("不具合・要望の送信"), work, done, failed, writes=True)
 
@@ -452,7 +452,7 @@ class TicketDock(PluginDock):
         self._left = (ticket, no, left) if left else None
         self.resend_button.setVisible(bool(left))
         said = (tr("{no} を送信。添付 {n} 件の送信に失敗: {w}").format(no=no, n=len(left), w=why) if left
-                else tr("{no} を送信。返信と状態の変化は「自分の報告」と「通知」に出る").format(no=no))
+                else tr("{no} を送信。返信と状態の変化は「自分の報告」と「通知」に表示").format(no=no))
         self.form.say(_with_note(said, {"note": note}))
 
     def _resend(self) -> None:

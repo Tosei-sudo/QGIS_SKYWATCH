@@ -77,7 +77,7 @@ class SettingsDialog(QDialog):
             self.source.setReadOnly(True)
             self.source.setToolTip(self.tr("設定ファイルの切り替えは担当「管理者」の機能（メニュー「担当と個人設定…」）"))
             browse.setEnabled(False)
-            load.setToolTip(self.tr("今の設定ファイルを再読み込み"))
+            load.setToolTip(self.tr("現在の設定ファイルを再読み込み"))
         buttons_row = QHBoxLayout()
         buttons_row.addWidget(browse)
         buttons_row.addWidget(load)
@@ -107,7 +107,7 @@ class SettingsDialog(QDialog):
         self.cache = QLabel()
         self.cache.setWordWrap(True)
         self.clear_cache = QPushButton(self.tr("縮小版を消去"))
-        self.clear_cache.setToolTip(self.tr("書き込み不可のフォルダの画像に作った縮小版（表示を速くする控え）を消す。使用中のことがあるので、次に QGIS を起動したときに消去"))
+        self.clear_cache.setToolTip(self.tr("書き込み不可のフォルダの画像用に作成した縮小版（表示を速くする控え）を消去。使用中の場合があるため、次に QGIS を起動したときに消去"))
         self.clear_cache.clicked.connect(self._clear_cache)
         kept.addWidget(QLabel(self.tr("画像の縮小版")), 0, 0)
         kept.addWidget(self.cache, 0, 1)
@@ -116,7 +116,7 @@ class SettingsDialog(QDialog):
         self.places = QLabel()
         self.places.setWordWrap(True)
         self.clear_places = QPushButton(self.tr("控えを消去"))
-        self.clear_places.setToolTip(self.tr("通報・書き出し・式の関数で使った地名と国の形の控えを消去（次に使うとき取得し直す）"))
+        self.clear_places.setToolTip(self.tr("通報・書き出し・式の関数で使用した地名と国の形の控えを消去（次の使用時に再取得）"))
         self.clear_places.clicked.connect(self._clear_places)
         kept.addWidget(QLabel(self.tr("地名・国の控え")), 1, 0)
         kept.addWidget(self.places, 1, 1)
@@ -125,7 +125,7 @@ class SettingsDialog(QDialog):
         self.last_inputs = QLabel(self.tr("前回の入力を次の入力の初期値に使用（このユーザープロファイルに保存）"))
         self.last_inputs.setWordWrap(True)
         self.forget_inputs = QPushButton(self.tr("記憶した値を消去"))
-        self.forget_inputs.setToolTip(self.tr("撮像依頼・撮像計画の衛星と条件・観測記録の種別などで覚えた前回の入力を消し、各フォームの既定値に戻す"))
+        self.forget_inputs.setToolTip(self.tr("撮像依頼・撮像計画の衛星と条件・観測記録の種別などで記憶した前回の入力を消去し、各フォームの既定値に戻す"))
         self.forget_inputs.clicked.connect(self._forget_inputs)
         kept.addWidget(QLabel(self.tr("入力の初期値")), 2, 0)
         kept.addWidget(self.last_inputs, 2, 1)
@@ -147,7 +147,7 @@ class SettingsDialog(QDialog):
         self.copies.setWordWrap(True)
         self.clear_copies = QPushButton(self.tr("未使用のコピーを消去"))
         self.clear_copies.setToolTip(self.tr("共有フォルダの大きな画像を手元にコピーしたもの・描画の遅い画像を COG に変換したもののうち、"
-                                             "開いていないものを消す（次に開くとき、またコピー・変換する）"))
+                                             "開いていないものを消去（次に開くとき、再度コピー・変換）"))
         self.clear_copies.clicked.connect(self._clear_copies)
         kept.addWidget(QLabel(self.tr("手元のコピー")), 3, 0)
         kept.addWidget(self.copies, 3, 1)
@@ -157,7 +157,7 @@ class SettingsDialog(QDialog):
         self.folders = QLabel()
         self.folders.setWordWrap(True)
         self.clear_folders = QPushButton(self.tr("対応を消去"))
-        self.clear_folders.setToolTip(self.tr("画像のフォルダの読み替えで、この PC で選んだフォルダを消去（次に画像を開くとき、フォルダを選び直す）"))
+        self.clear_folders.setToolTip(self.tr("画像のフォルダの読み替えで、この PC で選択したフォルダの記憶を消去（次に画像を開くとき、フォルダを再選択）"))
         self.clear_folders.clicked.connect(self._clear_folders)
         kept.addWidget(QLabel(self.tr("画像のフォルダの対応")), 4, 0)
         kept.addWidget(self.folders, 4, 1)
@@ -214,7 +214,7 @@ class SettingsDialog(QDialog):
         self.admin_name = self.tr("接続") if admin_rows else self.tr("管理者向け")
         self.admin_tab = self.tabs.addTab(admin_page, self.admin_name)
         if not admin_rows:
-            self.tabs.setTabToolTip(self.admin_tab, self.tr("設定ファイル・接続の認証・設定ファイルの問題（ふだんは使わない。管理者に言われたときに）"))
+            self.tabs.setTabToolTip(self.admin_tab, self.tr("設定ファイル・接続の認証・設定ファイルの問題（通常は使用しない。管理者の指示があったときに使用）"))
         layout.addWidget(self.status)
         layout.addWidget(buttons)
 
@@ -235,7 +235,7 @@ class SettingsDialog(QDialog):
 
     def _show_sign_in(self) -> None:
         lines = self.context.sign_in.lines()
-        self.sign_in.setText("\n".join(lines) if lines else self.tr("組織のサインインの設定なし（サーバーごとに接続の表で QGIS の認証設定を選ぶ）"))
+        self.sign_in.setText("\n".join(lines) if lines else self.tr("組織のサインインの設定なし（サーバーごとに接続の表で QGIS の認証設定を選択）"))
         self.sign_in_again.setEnabled(any(r.method == "iwa" for r in sign_in.rules()))
 
     def _check_sign_in(self) -> None:
@@ -249,9 +249,9 @@ class SettingsDialog(QDialog):
         """In use or not, in plain words (GDAL's threads and cache are in 「詳しく…」 and the log: raster_speed.summary)."""
         zoom = self.tr("、") + self.tr(lagrange.shown())
         if raster_speed.personal_off():
-            self.raster.setText(self.tr("使わない（「詳細…」で切り替え）") + zoom)
+            self.raster.setText(self.tr("使用しない（「詳細…」で切り替え）") + zoom)
             return
-        text = self.tr("描画を速くする設定を使用中（QGIS の設定の変更 {n} 件。中身は「詳細…」）").format(n=len(raster_speed.qgis_changed()))
+        text = self.tr("描画を速くする設定を使用中（QGIS の設定の変更 {n} 件。内容は「詳細…」）").format(n=len(raster_speed.qgis_changed()))
         self.raster.setText(text + (self.tr("、MIKAGE の高速描画") if fast_draw.on() else "") + zoom)
 
     def _raster_details(self) -> None:
@@ -269,7 +269,7 @@ class SettingsDialog(QDialog):
             temp = self.tr("一時フォルダ {folder}（{n} 件、{mb:.1f} MB。QGIS を閉じると消去）").format(
                 folder=overviews_io.temp_folder(options, make=False), n=n, mb=size / 1048576)
         if not folder:
-            text = self.tr("なし（書き込み不可のフォルダの画像には縮小版を作らない）")
+            text = self.tr("なし（書き込み不可のフォルダの画像には縮小版を作成しない）")
             self.cache.setText(temp + "\n" + text if temp else text)
             self.clear_cache.setEnabled(False)
             return
@@ -283,7 +283,7 @@ class SettingsDialog(QDialog):
     def _show_copies(self) -> None:
         options = local_copy_io.current
         if not options.enabled:
-            self.copies.setText(self.tr("使わない（組織の設定）"))
+            self.copies.setText(self.tr("使用しない（組織の設定）"))
             self.clear_copies.setEnabled(False)
             return
         folder = local_copy_io.base_folder(options)
@@ -308,7 +308,7 @@ class SettingsDialog(QDialog):
     def _show_folders(self) -> None:
         folders = image_prefs.path_folders()
         if not folders:
-            self.folders.setText(self.tr("なし（共有フォルダの画像を開くときに選んだフォルダがここに出る）"))
+            self.folders.setText(self.tr("なし（共有フォルダの画像を開くときに選択したフォルダをここに表示）"))
         else:
             pairs = [f"{prefix} → {folder}" for prefix, folder in sorted(folders.items())]
             self.folders.setText("、".join(pairs[:3]) + (self.tr(" 他 {n} 件").format(n=len(pairs) - 3) if len(pairs) > 3 else ""))
@@ -320,7 +320,7 @@ class SettingsDialog(QDialog):
 
     def _show_places(self) -> None:
         squares, shapes, size = place_cache.PLACES.info()
-        self.places.setText(self.tr("1 度四方 {s} マス、ポリゴン {n} 件、{mb:.1f} MB（使った場所だけ。上限 {top} MB、古いものから消す）").format(
+        self.places.setText(self.tr("1 度四方 {s} マス、ポリゴン {n} 件、{mb:.1f} MB（使用した場所のみ。上限 {top} MB、古いものから消去）").format(
             s=squares, n=shapes, mb=size / 1048576, top=place_cache.DISK_BYTES // 1048576))
         self.clear_places.setEnabled(squares > 0 or shapes > 0)
 
@@ -330,7 +330,7 @@ class SettingsDialog(QDialog):
 
     def _forget_inputs(self) -> None:
         last_inputs.forget_all()
-        self.last_inputs.setText(self.tr("消去済み。次に開くフォームから既定値（開いているフォームは今の値のまま）"))
+        self.last_inputs.setText(self.tr("消去済み。次に開くフォームから既定値（開いているフォームは現在の値のまま）"))
 
     def _browse(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, self.tr("設定ファイルの選択"), self.source.text(), self.tr("設定ファイル (*.json *.jsonc);;すべてのファイル (*)"))

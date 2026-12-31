@@ -2,7 +2,7 @@
 The record form of the observation dock stays put (tsudo 2026-12-02: 「分類の選択肢の数によって、同じモノでも選択ボタンの
 位置が変わるのが非常にストレス」 and 「継続候補と長さからの候補が出たとき、ちょっと見切れている気がする」): its kind
 buttons do not move as levels are chosen (ui/kind_levels.py captions' width, form.py _hold_form), it is in view once
-filled (docks.py scroll_to); and 「記録したらクリック記録を止める」 (管理 ▸ 設定, opt-in).
+filled (docks.py scroll_to); and 「記録したらクリック記録を停止」 (管理 ▸ 設定, opt-in).
 """
 import pytest
 

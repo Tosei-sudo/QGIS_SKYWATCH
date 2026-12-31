@@ -97,7 +97,7 @@ def test_the_button_says_that_clicks_measure(plugin):
     button = dock.measure_button
     assert button.text() == "計測" and not button.isChecked()
     dock.toggleViewAction().trigger()
-    assert iface.canvas.mapTool() is dock.tool and button.text() == "計測中" and "押すと終わる" in button.toolTip()
+    assert iface.canvas.mapTool() is dock.tool and button.text() == "計測中" and "押すと終了" in button.toolTip()
     # Another tool taken (its signal is held back then): 「計測」 again; pressed, on again; pressed once more, off.
     iface.canvas.setMapTool(QgsMapToolPan(iface.canvas))
     assert not button.isChecked() and button.text() == "計測"

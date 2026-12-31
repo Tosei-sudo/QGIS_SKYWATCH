@@ -105,7 +105,7 @@ def test_one_name_in_two_top_classes_is_two_things(dock, asked):
     dock.step(1)
     typed(dock, "5123", PLANE)
     assert dock.kind_input.text() == PLANE  # the class chosen stays
-    assert hint(dock) == ("「5123」は船舶の対象物にもある（大分類が違うため、別の対象物として記録）", "船舶の「5123」にする")
+    assert hint(dock) == ("「5123」は船舶の対象物にもある（大分類が異なるため、別の対象物として記録）", "船舶の「5123」にする")
     dock.submit()
     [o] = dock.book.here()
     assert o.object_id != "A" and (o.object_name, o.kind) == ("5123", PLANE)
@@ -283,7 +283,7 @@ def test_a_record_of_another_top_class_than_its_things_others_is_asked_about(doc
     dock.submit()
     title, text, answers, back = asked.questions[-1]
     assert (title, answers, back) == ("対象物の大分類", [WHOLE, SPLIT], "入力に戻る")
-    assert text.splitlines()[0] == "「5123」のほかの記録 2 件は「船舶」" and "ほかの記録 2 件の種別も「航空機 > 哨戒機」に" in text
+    assert text.splitlines()[0] == "「5123」の他の記録 2 件は「船舶」" and "他の記録 2 件の種別も「航空機 > 哨戒機」に" in text
     assert dock.form.isVisible() and dock.kind_input.text() == PLANE and book.record("a").kind == SHIP and book.drafts() == []
     asked.answers = [SPLIT]
     dock.submit()
@@ -308,7 +308,7 @@ def test_a_second_record_of_a_thing_on_an_image_is_asked_about(dock, asked):
     title, text, answers, back = asked.questions[-1]
     assert (title, answers, back) == ("記録済みの対象物", [OVER, SECOND], "入力に戻る") and text.startswith("「いずも」はこの画像に記録済み")
     # Far from the record there: said, as the record would move (ありえない操作の検証 2026-12-28: another ship given its name).
-    assert "記録済みの 1 件をこの入力で更新（場所も約 4.5 km 先のここへ移る）" in text
+    assert "記録済みの 1 件をこの入力で更新（場所も約 4.5 km 離れたこの位置へ移動）" in text
     assert dock.form.isVisible() and len(book.here()) == 1
     # The record there changed instead: no second one.
     asked.answers = [OVER]
@@ -340,7 +340,7 @@ def test_records_changed_together_are_asked_about_once(dock, asked):
     outcome = dock.apply_bulk(["a", "b"], {"kind": PLANE})
     assert outcome.across and not outcome.saved and {o.kind for o in book.living()} == {SHIP}
     title, text, answers, back = asked.questions[-1]
-    assert (title, answers, back) == ("対象物の大分類", [WHOLE, SPLIT], "") and "「5123」のほかの記録 1 件は「船舶」" in text and "選んだ記録だけを新しい対象物" in text
+    assert (title, answers, back) == ("対象物の大分類", [WHOLE, SPLIT], "") and "「5123」の他の記録 1 件は「船舶」" in text and "記録のみを新しい対象物" in text
     asked.answers = [SPLIT]
     assert len(dock.apply_bulk(["a", "b"], {"kind": PLANE}).saved) == 2
     assert book.record("a").object_id == book.record("b").object_id != "A" and book.record("c").kind == SHIP
@@ -368,7 +368,7 @@ def test_a_name_another_thing_has_is_merged_or_given_knowingly(dock, asked):
     asked.answers = [""]
     renamed(dock, "A", "ddh184")
     title, text, answers, _back = asked.questions[-1]
-    assert (title, answers) == ("名前の変更", [MERGE, APART]) and text.startswith("「DDH-184」はほかの対象物（船舶 > 護衛艦・記録 1 件）の名前")
+    assert (title, answers) == ("名前の変更", [MERGE, APART]) and text.startswith("「DDH-184」は他の対象物（船舶 > 護衛艦・記録 1 件）の名前")
     assert book.record("a").object_name == "あおば"
     asked.answers = [APART]
     renamed(dock, "A", "ddh184")
@@ -448,7 +448,7 @@ def test_a_shared_store_is_asked_for_the_things_other_records_first(bare, asked)
     asked.answers = [WHOLE]
     dock.submit()
     assert wait_for(lambda: asked.questions and settled())
-    assert "ほかの記録 1 件" in asked.questions[-1][1] and len(asked.questions) == 1
+    assert "他の記録 1 件" in asked.questions[-1][1] and len(asked.questions) == 1
     kinds = {r["OBS_ID"]: r["KIND"] for r in (row["attributes"] if "attributes" in row else row for row in layer.rows)}
     assert kinds == {"near": PLANE, "far": PLANE} and not dock.form.isVisible()
 

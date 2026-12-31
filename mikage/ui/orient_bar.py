@@ -50,7 +50,7 @@ class OrientToolbar(QObject):
         self.toolbar.addSeparator()
         self.enhance_box = QCheckBox(self.tr("補正"))
         self.enhance_box.setObjectName("MikageToolbarEnhance")
-        self.enhance_box.setToolTip(self.tr("選んでいる画像（グループでは中の画像すべて）の画像補正をオン・オフ（画像補正ドックの「補正」と同じ）"))
+        self.enhance_box.setToolTip(self.tr("選択している画像（グループでは中の画像すべて）の画像補正をオン・オフ（画像補正ドックの「補正」と同じ）"))
         self.enhance_box.clicked.connect(self._enhance_clicked)
         self.dra_box = QCheckBox(self.tr("DRA"))
         self.dra_box.setObjectName("MikageToolbarDra")
@@ -61,7 +61,7 @@ class OrientToolbar(QObject):
         self.clean_box = QCheckBox(self.tr("クリーニング"))
         self.clean_box.setObjectName("MikageToolbarCleaning")
         self.clean_box.setToolTip(self.tr("光学の画像のノイズとぼけを抑えて表示（画像補正ドックの「クリーニング（光学）」と同じ。等倍以上に"
-                                          "拡大した表示で働く）。オンにすると補正もオン"))
+                                          "拡大した表示で有効）。オンにすると補正もオン"))
         self.clean_box.clicked.connect(self._clean_clicked)
         self.clean_action = self.toolbar.addWidget(self.clean_box)
         self.row.changed.connect(self.sync)

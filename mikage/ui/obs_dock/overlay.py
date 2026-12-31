@@ -39,7 +39,7 @@ class OverlayPart(Part):
         """How the images and their records are drawn on the map, in 「画像 ▾」."""
         tr = self.tr
         self.only = menu.addAction(tr("この画像のみ地図に表示"))
-        self.only.setToolTip(tr("この画像だけを地図に表示（背景の地図は隠さない）"))
+        self.only.setToolTip(tr("この画像のみを地図に表示（背景の地図は隠さない）"))
         self.only.setCheckable(True)
         self.only.toggled.connect(self.dock.images_part.apply_only)
         # 「印」: how the records are drawn on the map (filled marks hid what they mark).
@@ -51,8 +51,8 @@ class OverlayPart(Part):
         self.mark_style_select.currentIndexChanged.connect(lambda _i: self.set_mark_style(self.mark_style_select.currentData()))
         # Opt-out (tsudo 2026-12-25: 通報と同じ「分類名(名前)」を地図でも, 「オプトアウトにして」): on by default.
         self.class_label_check = menu.addAction(tr("地図のラベルに分類名を表示"))
-        self.class_label_check.setToolTip(tr("オン（最初）のとき、地図の記録のラベルは、いちばん細かい分類名と名前「いずも型(かが)」。\n"
-                                             "名前のない対象物は分類名だけ。オフのとき、名前だけ。報告書の地図も同じ（PC ごとに記憶）"))
+        self.class_label_check.setToolTip(tr("オン（既定）のとき、地図の記録のラベルは、最も細かい分類名と名前「いずも型(かが)」。\n"
+                                             "名前のない対象物は分類名のみ。オフのとき、名前のみ。報告書の地図も同じ（PC ごとに記憶）"))
         self.class_label_check.setCheckable(True)
         self.class_label_check.setChecked(obs_prefs.class_in_labels())
         self.class_label_check.toggled.connect(self.set_class_in_labels)

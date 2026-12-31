@@ -24,7 +24,7 @@ ANSWER_MOST = 9_000
 
 
 def context_text(context: Optional[dict]) -> str:
-    """What went with a ticket (`context`), as 「中身を表示」 shows it."""
+    """What went with a ticket (`context`), as 「内容を表示」 shows it."""
     c = context or {}
     lines = [f"MIKAGE {c['version']}" if c.get("version") else "", f"QGIS {c['qgis']}" if c.get("qgis") else "", c.get("os") or ""]
     if c.get("image"):
@@ -92,7 +92,7 @@ class TicketView(QWidget):
         v.addWidget(self.facts)
         self.body = self._words()
         v.addWidget(self.body)
-        self.context_button = link_button(tr("付けた情報を表示"))
+        self.context_button = link_button(tr("添付した情報を表示"))
         self.context_button.clicked.connect(lambda _on=False: self._show_context())
         v.addWidget(self.context_button)
         self.files_row = QWidget()
@@ -107,7 +107,7 @@ class TicketView(QWidget):
         self.flow.setSpacing(6)
         v.addLayout(self.flow)
         self.answer = PasteText()
-        self.answer.setPlaceholderText(tr("返信。直っていないときも、ここに書く"))
+        self.answer.setPlaceholderText(tr("返信。未解決のときも、ここに入力"))
         self.answer.setFixedHeight(self.answer.fontMetrics().lineSpacing() * 3 + 14)
         v.addWidget(self.answer)
         self.files = FilesBox()
@@ -249,7 +249,7 @@ class TicketView(QWidget):
 
     def _show_context(self) -> None:
         if self.whole:
-            TextDialog(tr("付けた情報"), context_text(self.whole["ticket"].get("context")), self.window(), sent=True).open()
+            TextDialog(tr("添付した情報"), context_text(self.whole["ticket"].get("context")), self.window(), sent=True).open()
 
     # ---- the answer --------------------------------------------------------------------------------------------
 

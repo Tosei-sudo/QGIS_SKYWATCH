@@ -83,7 +83,7 @@ class ActivityRows(QWidget):
                 caption.setTextFormat(Qt.TextFormat.PlainText)
                 caption.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
                 if row.extra:
-                    caption.setToolTip(plain_tip(self.tr("分類の「活動」にない、記録で使った言葉。分類体系の編集で「活動」に足すと上に並ぶ")))
+                    caption.setToolTip(plain_tip(self.tr("分類の「活動」に未登録で、記録に使用した言葉。分類体系の編集で「活動」に追加すると上に表示")))
                 self.grid.addWidget(caption, at, 0)
                 self._captions.append(caption)
                 show_now(caption, self.box)

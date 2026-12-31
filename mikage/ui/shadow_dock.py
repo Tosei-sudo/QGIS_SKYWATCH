@@ -223,7 +223,7 @@ class ShadowHeightDock(PluginDock):
         self.time.setDisplayFormat("yyyy-MM-dd HH:mm:ss")
         self.time.setCalendarPopup(True)
         self.time.setDateTime(QDateTime.currentDateTimeUtc())
-        self.time.setToolTip(self.tr("撮像日時（UTC）。変えると太陽高度と方位を計算"))
+        self.time.setToolTip(self.tr("撮像日時（UTC）。変更すると太陽高度と方位を計算"))
         self.time.editingFinished.connect(self._time_typed)
         form.addRow(self.tr("撮像日時（UTC）"), self.time)
         self.body.addLayout(form)
@@ -234,7 +234,7 @@ class ShadowHeightDock(PluginDock):
         self.body.addWidget(self.list, 1)
         buttons = QHBoxLayout()
         self.clear_button = QPushButton(self.tr("消去"))
-        self.clear_button.setToolTip(self.tr("測った高さをすべて消す"))
+        self.clear_button.setToolTip(self.tr("測った高さをすべて消去"))
         self.clear_button.clicked.connect(self.clear)
         self.layer_button = QPushButton(self.tr("レイヤーとして追加"))
         self.layer_button.clicked.connect(self.add_layer)
@@ -277,8 +277,8 @@ class ShadowHeightDock(PluginDock):
         """What the button says: 「計測中」 while the map's clicks measure (it was 「計測」, pressed, and pressing it to start turned it off)."""
         on = self.measure_button.isChecked()
         self.measure_button.setText(self.tr("計測中") if on else self.tr("計測"))
-        self.measure_button.setToolTip(self.tr("地図のクリックで計測中（押すと終わる）") if on
-                                       else self.tr("地図のクリックで計測（他の道具に切り替えたあとに戻す）"))
+        self.measure_button.setToolTip(self.tr("地図のクリックで計測中（押すと終了）") if on
+                                       else self.tr("地図のクリックで計測（他のツールに切り替えた後の再開）"))
 
     def _tool_set(self, new, old=None) -> None:
         if new is not self.tool and self.measure_button.isChecked():

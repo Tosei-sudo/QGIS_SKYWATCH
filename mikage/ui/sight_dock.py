@@ -386,11 +386,10 @@ class SightDock(PluginDock):
         self.body.addWidget(self.tabs, 1)
         form = QFormLayout()
         self.target_combo = QComboBox()
-        self.target_combo.setToolTip(self.tr("保存した見たい点（対象）。選ぶと名前・点・高さ・開口部・遮蔽物を入れる。"
-                                             "「（新しい対象）」のまま「保存」で新しく保存し、選んでから「保存」でその対象を書き換える"))
+        self.target_combo.setToolTip(self.tr("保存した見たい点（対象）。選択すると名前・点・高さ・開口部・遮蔽物を入力。「（新しい対象）」のまま「保存」で新規に保存、選択してから「保存」でその対象を上書き"))
         self.target_combo.activated.connect(self._target_chosen)
         self.target_save = QPushButton(self.tr("保存"))
-        self.target_save.setToolTip(self.tr("名前・点・高さ・開口部・遮蔽物を対象として保存する（設定ファイルに sight.targets がなければこの PC に）"))
+        self.target_save.setToolTip(self.tr("名前・点・高さ・開口部・遮蔽物を対象として保存（設定ファイルに sight.targets がなければこの PC に）"))
         self.target_save.clicked.connect(self.save_target)
         self.target_delete = QPushButton(self.tr("削除"))
         self.target_delete.clicked.connect(self.delete_target)
@@ -408,7 +407,7 @@ class SightDock(PluginDock):
         self.lat.setValue(35.6812)
         self.pick = QPushButton(self.tr("地図で選択"))
         self.pick.setCheckable(True)
-        self.pick.setToolTip(self.tr("地図をクリックして見たい点を選ぶ"))
+        self.pick.setToolTip(self.tr("地図をクリックして見たい点を選択"))
         self.pick.toggled.connect(self._pick_toggled)
         place = QHBoxLayout()
         place.addWidget(QLabel(self.tr("経度")))
@@ -441,14 +440,13 @@ class SightDock(PluginDock):
         self.buildings_label = QLabel()
         self.buildings_label.setWordWrap(True)
         self.reread = QPushButton(self.tr("最新を取得"))
-        self.reread.setToolTip(self.tr("点のまわりの建物と開口部の最新を取得"))
+        self.reread.setToolTip(self.tr("点の周辺の建物と開口部の最新を取得"))
         self.reread.clicked.connect(self.read_buildings)
         # The wrapped text on a row of its own: a form row with a button gives it one line only.
         places_form.addRow(self.buildings_label)
-        self.use_buildings = QCheckBox(self.tr("建物で窓を作る（遮蔽物の入力は使わない）"))
+        self.use_buildings = QCheckBox(self.tr("建物で窓を作成（遮蔽物の入力は使用しない）"))
         self.use_buildings.setChecked(True)
-        self.use_buildings.setToolTip(self.tr("点のまわりの建物（3D か平面形と高さ）の面に視線が当たらない方向を窓にする。"
-                                              "外すと下の開口部と遮蔽物の値だけで計算する"))
+        self.use_buildings.setToolTip(self.tr("点の周辺の建物（3D か平面形と高さ）の面に視線が当たらない方向を窓に設定。オフにすると下の開口部と遮蔽物の値のみで計算"))
         self.use_buildings.toggled.connect(self.box_changed)
         # The building holding the point, in the building ledger's dock (set by the plan feature with the 「建物」 dock).
         self.building_button = QPushButton(self.tr("建物ドックで開く"))
@@ -466,7 +464,7 @@ class SightDock(PluginDock):
         self.opening_combo.activated.connect(self._opening_chosen)
         self.draw_button = QPushButton(self.tr("開口部を描く"))
         self.draw_button.setCheckable(True)
-        self.draw_button.setToolTip(self.tr("地図で壁に沿って開口部の両端をクリックし、最後に開口部の外側をクリックする（建物の壁の近くなら壁の上に置く）"))
+        self.draw_button.setToolTip(self.tr("地図で壁に沿って開口部の両端をクリックし、最後に開口部の外側をクリック（建物の壁の近くなら壁の上に配置）"))
         self.draw_button.toggled.connect(self._draw_toggled)
         opening_row = QHBoxLayout()
         opening_row.addWidget(self.opening_combo, 1)
@@ -477,9 +475,9 @@ class SightDock(PluginDock):
         self.state = QComboBox()
         self.state.addItems(list(OPEN_STATES))
         self.state.setCurrentText(UNKNOWN)
-        self.state.setToolTip(self.tr("開口部が開いているか（最後に確かめたときの）。変えると確認日を今にする"))
+        self.state.setToolTip(self.tr("開口部の開閉（最後に確認したときの状態）。変更すると確認日を現在の日時に更新"))
         self.state_source = QLineEdit()
-        self.state_source.setPlaceholderText(self.tr("確認のもと（例: 画像 ID・現地の報告）"))
+        self.state_source.setPlaceholderText(self.tr("確認の根拠（例: 画像 ID・現地の報告）"))
         kind_row = QHBoxLayout()
         kind_row.addWidget(self.kind)
         kind_row.addWidget(QLabel(self.tr("開閉")))
@@ -490,7 +488,7 @@ class SightDock(PluginDock):
         self.state.activated.connect(lambda _i: self._opening_edited(state=True))
         self.state_source.editingFinished.connect(self._opening_edited)
         self.opening_save = QPushButton(self.tr("開口部を保存"))
-        self.opening_save.setToolTip(self.tr("開口部（線・向き・高さ・種類・開閉）を開口部の表に保存する"))
+        self.opening_save.setToolTip(self.tr("開口部（線・向き・高さ・種類・開閉）を開口部の表に保存"))
         self.opening_save.clicked.connect(self.save_opening)
         self.opening_delete = QPushButton(self.tr("開口部を削除"))
         self.opening_delete.clicked.connect(self.delete_opening)
@@ -608,7 +606,7 @@ class SightDock(PluginDock):
         """「計算」."""
         actions = QHBoxLayout()
         self.run_button = QPushButton(self.tr("計算"))
-        self.run_button.setToolTip(self.tr("期間中の撮像機会のうち、視線が窓に入るものを探す"))
+        self.run_button.setToolTip(self.tr("期間中の撮像機会のうち、視線が窓に入るものを検索"))
         self.run_button.clicked.connect(self.run)
         actions.addStretch(1)
         actions.addWidget(self.run_button)
@@ -634,8 +632,7 @@ class SightDock(PluginDock):
         self.table_columns = column_menus("sight-passes", self.table, self)
         buttons = QHBoxLayout()
         self.request_button = QPushButton(self.tr("臨時依頼を作成"))
-        self.request_button.setToolTip(self.tr("選んだ撮像機会（選んでいなければ一覧のすべて）で撮像依頼のフォームを開く。"
-                                               "軌道方向・観測方向・入射角を、同じ角度で来るパスが選ばれるように入れる"))
+        self.request_button.setToolTip(self.tr("選択した撮像機会（未選択なら一覧のすべて）で撮像依頼のフォームを開く。軌道方向・観測方向・入射角に、同じ角度のパスが選択される条件を入力"))
         self.request_button.clicked.connect(self.request)
         buttons.addStretch(1)
         buttons.addWidget(self.request_button)
@@ -742,7 +739,7 @@ class SightDock(PluginDock):
         if self.result is not None and self.result["key"] != key:
             self.result = None
             self._list()
-            self.status.setText(self.tr("開口部や点の値が変わった。「計算」で撮像機会を探し直す"))
+            self.status.setText(self.tr("開口部や点の値に変更あり。「計算」で撮像機会を再検索"))
         self._draw_map()
 
     def _show_window(self) -> None:
@@ -799,7 +796,7 @@ class SightDock(PluginDock):
         """Makes a point (WGS84) the one to see."""
         self.lon.setValue(lon)
         self.lat.setValue(lat)
-        self.status.setText(self.tr("見たい点を {lat}, {lon} に設定。開口部と遮蔽物を入れて「計算」").format(lat=f"{lat:.5f}", lon=f"{lon:.5f}"))
+        self.status.setText(self.tr("見たい点を {lat}, {lon} に設定。開口部と遮蔽物を入力して「計算」").format(lat=f"{lat:.5f}", lon=f"{lon:.5f}"))
 
     def sight_at(self, lon: float, lat: float) -> None:
         """Opens the dock with a point (WGS84) to see (the map's right-click menu)."""
@@ -862,7 +859,7 @@ class SightDock(PluginDock):
         self.blocked.setEnabled(not sky)
         for w in (self.block_label, self.block_distance, self.block_height):
             w.setEnabled(self.blocked.isChecked() and not sky)
-        self.blocked.setToolTip(self.tr("建物で窓を作るときは使わない（建物そのものが遮蔽物）") if sky else
+        self.blocked.setToolTip(self.tr("建物で窓を作成するときは使用しない（建物そのものが遮蔽物）") if sky else
                                 self.tr("開口部と平行に、横に長く続く壁として扱う（実際より見える方向が狭くなる側）"))
         rect = self._opening_rect(self.lon_lat())
         if rect is not None:
@@ -872,7 +869,7 @@ class SightDock(PluginDock):
                 w.blockSignals(False)
             depth, offset = rect.depth_of(0.0, 0.0), rect.offset_of(0.0, 0.0)
             if depth < 0:
-                self.offset_text.setText(self.tr("点が開口部の外側（{d:.1f} m 前）にある。点か開口部の向きを確認").format(d=-depth))
+                self.offset_text.setText(self.tr("点が開口部の外側（{d:.1f} m 前）。点か開口部の向きを確認").format(d=-depth))
             else:
                 side = self.tr("右") if offset >= 0 else self.tr("左")
                 self.offset_text.setText(self.tr("点は開口部の中央から{side}へ {x:.1f} m・奥へ {d:.1f} m（開口部の線から計算）").format(
@@ -887,7 +884,7 @@ class SightDock(PluginDock):
             if self.buildings is not None:
                 self.buildings = None
                 self._fill_openings()
-            self.buildings_label.setText(self.tr("点のまわりの建物を読み込み待ち…"))
+            self.buildings_label.setText(self.tr("点の周辺の建物を読み込み待ち…"))
             self._read_timer.start()
         self.box_changed()
 
@@ -1223,7 +1220,7 @@ class SightDock(PluginDock):
         b = _snap(*_local(origin, *clicks[1]), outlines)
         c = _local(origin, *clicks[2])
         if math.hypot(b[0] - a[0], b[1] - a[1]) < 0.1:
-            self.status.setText(self.tr("開口部の両端の間隔が過小。もう一度「開口部を描く」"))
+            self.status.setText(self.tr("開口部の両端の間隔が過小。再度「開口部を描く」"))
             self.draw_button.setChecked(False)
             return None
         facing = facing_of(a[:2], b[:2], c)
@@ -1237,7 +1234,7 @@ class SightDock(PluginDock):
         self._take_opening(opening, DRAWN)
         self.box_changed()
         on = self.tr("（建物 {b} の壁の上）").format(b=building) if building else ""
-        self.status.setText(self.tr("開口部を描いた: 幅 {w:.1f} m・{c}向き{on}。高さを確かめて「開口部を保存」で表に保存").format(
+        self.status.setText(self.tr("開口部を描画: 幅 {w:.1f} m・{c}向き{on}。高さを確認して「開口部を保存」で表に保存").format(
             w=opening.width, c=compass(facing), on=on))
         return opening
 
@@ -1292,7 +1289,7 @@ class SightDock(PluginDock):
         client = self.context.esri()
 
         def asked(names: list) -> None:
-            text = self.tr("開口部「{n}」を開口部の表から削除します。").format(n=o.name or o.kind)
+            text = self.tr("開口部「{n}」を開口部の表から削除。").format(n=o.name or o.kind)
             if names:
                 text += self.tr("この開口部から見る対象 {k} 件（{t}）は開口部なしになる。").format(k=len(names), t="、".join(names[:5]))
             if not ask_no(self, self.tr("開口部を削除"), text, yes=self.tr("削除")):
@@ -1427,7 +1424,7 @@ class SightDock(PluginDock):
         t = self.target
         if t is None:
             return
-        if not ask_no(self, self.tr("対象を削除"), self.tr("対象「{n}」を削除します。").format(n=t.name), yes=self.tr("削除")):
+        if not ask_no(self, self.tr("対象を削除"), self.tr("対象「{n}」を削除。").format(n=t.name), yes=self.tr("削除")):
             return
         s = self.sight
 
@@ -1517,13 +1514,13 @@ class SightDock(PluginDock):
             self._run_after = True
             if self.read_task is None and self.window_task is None:
                 self._make_window()
-            self.status.setText(self.tr("建物から窓を計算中。終わると撮像機会を探す"))
+            self.status.setText(self.tr("建物から窓を計算中。完了後に撮像機会を検索"))
             return
         self._run_after = False
         box = self.window if self.window is not None else self.box()
         key = self.window_key
         if window_text(box) == "なし":
-            self.status.setText(self.tr("窓がないため計算しない（開口部の高さ・点の高さ・遮蔽物を確認）"))
+            self.status.setText(self.tr("窓がないため計算を中止（開口部の高さ・点の高さ・遮蔽物を確認）"))
             return
         target_id = self.target.id if self.target is not None and not self.target.local else ""
         closed = self.opening is not None and self.opening.state == CLOSED
@@ -1604,7 +1601,7 @@ class SightDock(PluginDock):
             if p.overlap:
                 items[OVERLAP_COLUMN].setToolTip(self.tr("点と同じ距離に、衛星に向いた建物の面（屋根・壁）がある。SAR では同じ画素に重なって写る"))
             if p.edge:
-                items[3].setToolTip(self.tr("窓の縁から 1° 以内。軌道の誤差で外れることがある"))
+                items[3].setToolTip(self.tr("窓の縁から 1° 以内。軌道の誤差で外れる場合あり"))
             items[SQUINT_COLUMN].setToolTip(plain_tip(squint_title(op, p.sat)))
             self.model.appendRow(items)
         swings = squinting(result["sats"])
@@ -1616,11 +1613,11 @@ class SightDock(PluginDock):
         text = self.tr("撮像機会 {n} 回のうち、窓に入るのは {k} 回（{when}）").format(n=len(every), k=len(inside), when=when)
         turned = sum(1 for p in inside if swung(p.op))
         if turned:
-            text += self.tr("。うち {m} 回は前後に振って窓に入れる").format(m=turned)
+            text += self.tr("。うち {m} 回は前後に振ると窓に入る").format(m=turned)
         if hidden:
             text += self.tr("。中まで日が差さない {h} 回は除外").format(h=hidden)
         if not inside and every and not swings:
-            text += self.tr("。真横でしか撮らない衛星では、開口部の向きによっては窓に入らない（前後に振れる衛星なら入ることがある）")
+            text += self.tr("。真横でしか撮像しない衛星では、開口部の向きによっては窓に入らない（前後に振れる衛星なら入る場合あり）")
         overlapping = sum(1 for p in shown if p.overlap)
         if overlapping:
             text += self.tr("。SAR の {m} 回は点と同じ距離に建物の面が重なる（「重なり」の列）").format(m=overlapping)
@@ -1670,7 +1667,7 @@ class SightDock(PluginDock):
         if not asks:
             return None
         if len(asks) > 1 and not ask_no(self, self.tr("臨時依頼を作成"), self.tr(
-                "真横の機会と前後に振る機会で 2 件に分けて作ります。前後に振る機会は真横の角度が窓の外のため、"
+                "真横の機会と前後に振る機会で 2 件に分けて作成。前後に振る機会は真横の角度が窓の外のため、"
                 "入射角の条件を入れると日次の撮像計画ファイルで外れてしまう。真横の依頼のフォームを閉じると、前後に振る依頼のフォームが開く"),
                 yes=self.tr("2 件に分けて作成")):
             return None
@@ -1690,11 +1687,11 @@ class SightDock(PluginDock):
         for op in ops:
             op.target = 0
         if ask.swung:
-            text = self.tr("前後に振る撮像機会 {n} 回で臨時依頼のフォームを開いた（軌道方向 {o}・観測方向 {s}・時刻 {a}〜{b}。"
-                           "角度の条件は入れず、前後の傾きは備考に）").format(
+            text = self.tr("前後に振る撮像機会 {n} 回で臨時依頼のフォームを表示（軌道方向 {o}・観測方向 {s}・時刻 {a}〜{b}。"
+                           "角度の条件は入力せず、前後の傾きは備考に）").format(
                 n=len(picks), o=ask.orbit_dir, s=ask.look_side, a=ask.time_from, b=ask.time_to)
         else:
-            text = self.tr("撮像機会 {n} 回で臨時依頼のフォームを開いた（軌道方向 {o}・観測方向 {s}・入射角 {a}〜{b}°）").format(
+            text = self.tr("撮像機会 {n} 回で臨時依頼のフォームを表示（軌道方向 {o}・観測方向 {s}・入射角 {a}〜{b}°）").format(
                 n=len(picks), o=ask.orbit_dir, s=ask.look_side, a=f"{ask.incidence_min:g}", b=f"{ask.incidence_max:g}")
         if self._pending:
             text += self.tr("。閉じると前後に振る機会の依頼のフォームを開く")
