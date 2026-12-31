@@ -315,6 +315,6 @@ def test_server_errors_in_the_persons_words():
                      ("GET", "https://h/ogc/processes/x"): (500, {}, {"title": "壊れた", "detail": "原因"})})
     with pytest.raises(GpError, match="サインインが必要［E203］"):
         GpClient(server).read("https://h/GPServer")
-    with pytest.raises(GpError, match="サーバーの中でエラー［E103］") as said:
+    with pytest.raises(GpError, match="サーバー内でエラー［E103］") as said:
         GpClient(server).read_task("ogc", "https://h/ogc/processes/x")
     assert re.search(r"HTTP 500.*壊れた: 原因", said.value.detail)

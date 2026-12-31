@@ -111,7 +111,7 @@ def _said(result: ei.ImportResult) -> str:
     lines += [f"注意: {n}" for n in result.notes]
     kept = [o for o in result.outcomes if o.action in (ei.CHANGED, ei.DELETED)]
     if kept:
-        lines.append(f"注意: MIKAGE で変更された・削除された記録は上書きしない（{'、'.join(o.id for o in kept[:5])}"
+        lines.append(f"注意: MIKAGE で変更・削除された記録は上書きしない（{'、'.join(o.id for o in kept[:5])}"
                      f"{' 他' if len(kept) > 5 else ''}）")
     return "\n".join(lines)
 

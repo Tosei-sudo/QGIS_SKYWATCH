@@ -98,16 +98,16 @@ _NUMERIC_TYPES = {"esrifieldtypeoid", "esrifieldtypesmallinteger", "esrifieldtyp
                   "esrifieldtypesingle", "esrifieldtypedouble"}
 
 # Why a table's conditions stay on the PC (「読み込み計画」; those of the SQL itself: analysis_tree.py).
-WHY_TWICE = "SQL に同じ表が 2 回以上あり、条件のない（送れない）使い方がある"
-WHY_STRAY = "SQL の読み解けない所でも、この表を使う"
-WHY_ROWID = "rowid を読む（行を減らすと値が変わる）"
-WHY_REFUSED = "サーバーが受け付けない"
+WHY_TWICE = "SQL に同じ表が 2 回以上あり、条件のない（送信不可の）使い方を含む"
+WHY_STRAY = "SQL の解析できない箇所でも、この表を使用"
+WHY_ROWID = "rowid を参照（行を減らすと値が変わる）"
+WHY_REFUSED = "サーバーが条件を拒否"
 WHY_ALWAYS = "指定なし（すべての行で真）"
-WHY_SMALL = "SQL に同じ表が 2 回以上あり、使い方ごとに分けて読んでも早くならない（行が少ない）"
-WHY_LATE = "副問い合わせの答えが、表を読む前に決まらない"
-WHY_NOT = "NOT・<> の中の文字・日付の条件（Oracle で残る行が SQLite と違うことがある）"
-WHY_NONE_SENT = "SQL の条件に、サーバーへ送れるものなし（理由は下に）"
-WHY_NONE = "SQL に、この表の行を絞る条件なし"
+WHY_SMALL = "SQL に同じ表が 2 回以上あり、使い方ごとに分けて読み込んでも速くならない（行数が少ない）"
+WHY_LATE = "副問い合わせの結果が、表の読み込み前に確定しない"
+WHY_NOT = "NOT・<> の中の文字・日付の条件（Oracle で残る行が SQLite と異なる場合あり）"
+WHY_NONE_SENT = "SQL の条件に、サーバーへ送信できるものなし（理由は下に表示）"
+WHY_NONE = "SQL に、この表の行を絞り込む条件なし"
 
 
 # ---- the columns the SQL reads -----------------------------------------------------------------
@@ -385,7 +385,7 @@ def esri_text(part: Part, fields: dict[str, tuple], values: Optional[dict[str, A
                 return no("LIKE のパターンが値でない（未入力・列）")
             text, reason = like_text(field_name(p[1]), pattern, escape)
             return text if text else no(reason)
-        return no("文字の大小比較・<>（Oracle の並び順や NULL の扱いが SQLite と違うことがある）")
+        return no("文字の大小比較・<>（Oracle の並び順や NULL の扱いが SQLite と異なる場合あり）")
 
     def by_id(p: tuple, positive: bool, shown: name_links.Shown) -> Optional[str]:
         """A condition on a column of names kept beside an ID: the rows with the name, and those whose ID has it now."""
@@ -415,11 +415,11 @@ def esri_text(part: Part, fields: dict[str, tuple], values: Optional[dict[str, A
             if f is None:
                 return no(f"表にない列: {c[2]}")
             if not _FIELD.fullmatch(f[0]):
-                return no(f"サーバーに送れない列名: {f[0]}")
+                return no(f"サーバーに送信できない列名: {f[0]}")
             if f[1] == _LEVEL:
-                return no("機密区分の列（区分の名前に読み替えてから比べる）")
+                return no("機密区分の列（区分の名前に読み替えてから比較）")
             if f[1] == _NAMES:
-                return no("ID から名前を引く列（いまの名前にしてから比べる）")
+                return no("ID から名前を取得する列（現在の名前に置き換えてから比較）")
             kinds.add(_kind(f[1]))
         if None in kinds:
             return no("数・文字・日付以外の列（GUID など）")
@@ -428,7 +428,7 @@ def esri_text(part: Part, fields: dict[str, tuple], values: Optional[dict[str, A
         kind = kinds.pop()
         shown = next((f[2] for f in (fields[c[2].lower()] for c in columns) if len(f) > 2), None)
         if shown is not None:
-            return by_id(p, positive, shown) if len(columns) == 1 else no("ID から名前を引く列と、ほかの列の比較")
+            return by_id(p, positive, shown) if len(columns) == 1 else no("ID から名前を取得する列と、他の列の比較")
         if p[0] == "null":
             return f"{field_name(p[1])} IS {'NOT ' if p[2] else ''}NULL" if p[1][0] == "col" else no("列のない式")
         if kind == "number":
@@ -460,7 +460,7 @@ def esri_text(part: Part, fields: dict[str, tuple], values: Optional[dict[str, A
                 return no(WHY_LATE)
             name, b = field_name(column), bounds(other, column)
             if b is None:
-                return no("日付は 'YYYY-MM-DD…' の値と比べると送れる")
+                return no("日付は 'YYYY-MM-DD…' の値との比較なら送信可能")
             if op in (">", ">="):
                 return f"{name} >= {b[0]}"
             if op in ("<", "<="):
@@ -471,21 +471,21 @@ def esri_text(part: Part, fields: dict[str, tuple], values: Optional[dict[str, A
         if p[0] == "between" and is_column(p[1]):
             low, high = bounds(p[2], p[1]), bounds(p[3], p[1])
             if low is None or high is None:
-                return no("日付は 'YYYY-MM-DD…' の値と比べると送れる")
+                return no("日付は 'YYYY-MM-DD…' の値との比較なら送信可能")
             return within(field_name(p[1]), low[0], high[2])
         if p[0] == "in" and is_column(p[1]):
             if any(o[0] == "late" for o in p[2]):
                 return no(WHY_LATE)
             found = [bounds(o, p[1]) for o in p[2]]
             if len(found) > DAYS or None in found:
-                return no(f"日付の IN（'YYYY-MM-DD…' の値 {DAYS} 個までなら送れる）")
+                return no(f"日付の IN（'YYYY-MM-DD…' の値 {DAYS} 個まで送信可能）")
             texts = list(dict.fromkeys(within(field_name(p[1]), b[0], b[1]) for b in found))
             return texts[0] if len(texts) == 1 else "(" + " OR ".join(texts) + ")"
         if p[0] == "like" and is_column(p[1]) and not p[3]:
             # '2026-12%': within the month.
             m = re.match(r"\d{4}(?:-\d{2}(?:-\d{2})?)?", re.split("[%_]", value(p[2]) or "")[0], re.ASCII)
             b = bounds(("str", m.group(0)), p[1]) if m else None
-            return within(field_name(p[1]), b[0], b[1]) if b else no("日付の LIKE（'2026-12%' のように始めが年・月・日のパターンなら送れる）")
+            return within(field_name(p[1]), b[0], b[1]) if b else no("日付の LIKE（'2026-12%' のように先頭が年・月・日のパターンなら送信可能）")
         return no("日付の LIKE")
 
     def walk(t: tuple, positive: bool) -> Optional[str]:
@@ -510,7 +510,7 @@ def esri_text(part: Part, fields: dict[str, tuple], values: Optional[dict[str, A
     if not isinstance(tree, tuple):
         return "1=0", ""  # no row is left
     text = walk(tree, True)
-    return (text, "") if text else (None, "、".join(dict.fromkeys(why)) or "送れない")
+    return (text, "") if text else (None, "、".join(dict.fromkeys(why)) or "送信不可")
 
 
 # ---- join keys ---------------------------------------------------------------------------------
@@ -1196,7 +1196,7 @@ class _Tables:
         at = next(i for i, c in enumerate(columns) if c.oid)
         by_id = {row[at]: row for row in [*had.rows, *rows]}
         if len(by_id) > self.limit:
-            raise AnalysisError(f"{s.r.table.name}: 件数が上限（{self.limit:,} 件）を超えたため読み込みを中止（条件で絞るか、古い行を整理）", code="E_TOO_MANY")
+            raise AnalysisError(f"{s.r.table.name}: 件数が上限（{self.limit:,} 件）を超えたため読み込みを中止（条件で絞り込むか、古い行を整理）", code="E_TOO_MANY")
         # In the order of the table, as read at once.
         self.out[s.r].rows = [by_id[i] for i in sorted(by_id)]
         self.early.put(s.r.table.name, columns, self.out[s.r].rows)
@@ -1309,9 +1309,9 @@ def _note(r: TableRead, logs: Sequence[_Log]) -> str:
             + ([f"結合キーの範囲 {log.span[0]}〜{log.span[1]}"] if log.span else [])
 
     if "fallback" in notes or r.refused:
-        text = "サーバーで絞り込めず、読み込み条件だけで読み込み"
+        text = "サーバーでの絞り込み不可。読み込み条件のみで読み込み"
     elif all(log.key == 0 for log in logs):
-        return "結合する行がないので読み込みなし"
+        return "結合する行がないため読み込みなし"
     else:
         done = what(logs[0]) if len(logs) == 1 else \
             [f"{len(logs)} 回に分けて（{'／'.join('なし' if log.key == 0 else 'と'.join(what(log)) or 'すべて' for log in logs)}）"]
@@ -1335,11 +1335,11 @@ def _ago(seconds: float) -> str:
 def describe(reading: Reading, conditions: dict[str, str], cache_minutes: float = 0) -> str:
     """The plan of reading, in Japanese (for 「読み込み計画」)."""
     plan = reading.plan
-    lines = ["読み込み計画（実行前の見込み。結合キーの値は、前の表を読んでから決まる）", ""]
+    lines = ["読み込み計画（実行前の見込み。結合キーの値は、前の表の読み込み後に確定）", ""]
     if plan is None:
-        lines += ["・SQL を読み解けないので、条件と結合キーはサーバーへ送らない（main.表 など）。", ""]
+        lines += ["・SQL を解析できないため、条件と結合キーはサーバーへ送信しない（main.表 など）。", ""]
     elif not reading.compiled:
-        lines += ["・読む列は決められない（全部の列を読む）。", ""]
+        lines += ["・読み込む列を特定できないため、すべての列を読み込み。", ""]
     names = plan.names if plan else {}
     for i, r in enumerate(reading.tables, 1):
         t = r.table
@@ -1348,15 +1348,15 @@ def describe(reading: Reading, conditions: dict[str, str], cache_minutes: float 
         alias = f"  SQL では {'・'.join(uses)}" if any(fold(a) != fold(t.name) for a in uses) else ""
         lines.append(f"{i}. {title}{alias}")
         if not r.esri:
-            lines.append("   プロジェクトのレイヤー（PC で読む）" + (f"。読み込み条件: {conditions[t.name]}" if conditions.get(t.name) else ""))
+            lines.append("   プロジェクトのレイヤー（PC で読み込み）" + (f"。読み込み条件: {conditions[t.name]}" if conditions.get(t.name) else ""))
         elif r.info is None:
-            lines.append(f"   レイヤーの情報を読めない: {r.problem}")
+            lines.append(f"   レイヤーの情報の取得に失敗: {r.problem}")
         else:
             base = _base(t, conditions.get(t.name, "")) or []
             if r.count is not None:
-                lines.append(f"   件数: {r.count:,} 行（サーバーの答え）")
+                lines.append(f"   件数: {r.count:,} 行（サーバーの応答）")
             if len(r.legs) > 1:
-                lines.append(f"   使い方ごとに、{len(r.legs)} 回に分けて読む（合わせて 1 つの表に）")
+                lines.append(f"   使い方ごとに、{len(r.legs)} 回に分けて読み込み（1 つの表に統合）")
             before = {x.table.name for x in reading.tables[:i - 1]}
             for n, leg in enumerate(r.legs, 1):
                 pad = "   "
@@ -1366,36 +1366,36 @@ def describe(reading: Reading, conditions: dict[str, str], cache_minutes: float 
                     lines.append(f"   ({n}) SQL では {shown}" + (f": 条件に合うのは {leg.count:,} 行" if leg.count is not None else ""))
                 lines += dict.fromkeys(pad + x for x in _describe_leg(plan, r, leg, base, before))
             if r.whole and not r.pushed and not base:
-                lines.append(f"   すべての行を読む理由: {r.whole}")
+                lines.append(f"   すべての行を読み込む理由: {r.whole}")
             if r.wanted is not None:
                 read = [c.name for c in r.columns if fold(c.name) in r.wanted or c.oid]
-                lines.append(f"   読む列: {len(read)} / {len(r.columns)}（{', '.join(read)}）")
+                lines.append(f"   読み込む列: {len(read)} / {len(r.columns)}（{', '.join(read)}）")
             else:
-                lines.append(f"   読む列: すべて（{len(r.columns)}）")
+                lines.append(f"   読み込む列: すべて（{len(r.columns)}）")
             got = analysis_cache.age(t.url, analysis_cache.stamp_of(r.info.raw), cache_minutes)
             if got is not None:
-                lines.append(f"   キャッシュ: {_ago(got)}に読んだ答えがある（同じ問い合わせはサーバーに聞かない）")
+                lines.append(f"   キャッシュ: {_ago(got)}に取得した結果あり（同じ問い合わせはサーバーに送信しない）")
         lines += dict.fromkeys(f"   送らない条件: {text} … {why}" for text, why in r.kept)
         lines.append("")
     if plan is not None:
         for text, why in plan.kept.get("", []):
-            lines.append(f"・PC だけで見る条件: {text} … {why}")
+            lines.append(f"・PC のみで判定する条件: {text} … {why}")
     return "\n".join(lines).rstrip() + "\n"
 
 
 def _describe_leg(plan: Optional[Plan], r: TableRead, leg: Leg, base: Sequence[str], before: set[str]) -> list[str]:
     """What narrows one reading of a table. `before`: the tables read before it."""
     where = " AND ".join([*base, *(f"({p})" for p in [*r.pushed, *leg.pushed])]) \
-        or (f"なし（{'結合キーだけ' if leg.keys else '先に求める条件だけ'}）" if leg.linked else "なし（すべての行）")
+        or (f"なし（{'結合キーのみ' if leg.keys else '先に求める条件のみ'}）" if leg.linked else "なし（すべての行）")
     lines = [f"サーバーへ送る WHERE: {where}"]
-    lines += [f"先に答えを求めて送る条件: {p.text or '結合の相手の列と同じ条件'}（副問い合わせの表を読んでから、その値で）" for p in leg.late]
+    lines += [f"先に結果を求めて送る条件: {p.text or '結合の相手の列と同じ条件'}（副問い合わせの表の読み込み後に、その値で絞り込み）" for p in leg.late]
     for k in leg.keys:
-        how = f"の値で {k.target_column} を絞る（IN で {CHUNK} 件ずつ、数値で多いときは範囲。全部読むほうが早ければ使わない" \
-            + ("。NULL の行も読む" if k.nulls else "") + "）"
+        how = f"の値で {k.target_column} を絞り込み（IN で {CHUNK} 件ずつ、数値で件数が多い場合は範囲。すべて読み込むほうが速い場合は使用しない" \
+            + ("。NULL の行も読み込み" if k.nulls else "") + "）"
         source = plan.tables.get(k.source)
         if k.ask is not None and all(plan.tables[u] in before or plan.tables[u] == r.table.name for u in plan.asks[k.ask].uses):
             text = plan.asks[k.ask].text
-            lines.append(f"結合キー: 先に求める {text[:80] + '…' if len(text) > 80 else text} の答え{how}")
+            lines.append(f"結合キー: 先に求める {text[:80] + '…' if len(text) > 80 else text} の結果{how}")
         elif source is not None and (source in before or source == r.table.name):
-            lines.append(f"結合キー: 先に読む {'この表' if source == r.table.name else source} の {k.source_column} {how}")
+            lines.append(f"結合キー: 先に読み込む {'この表' if source == r.table.name else source} の {k.source_column} {how}")
     return lines

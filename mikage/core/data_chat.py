@@ -504,7 +504,7 @@ def check_sql(sql: str, names: Sequence[str]) -> None:
     if any(t == ("punct", ";") for t in toks[:-1]):
         raise ChatError("SQL が 2 つ以上ある")
     if any(k == "word" and v.upper() in _WRITES for k, v in toks):
-        raise ChatError("表を変える SQL は実行しない（読み取りだけ）")
+        raise ChatError("表を変更する SQL は実行不可（読み取りのみ）")
     known = {fold(n) for n in names}
     own = {fold(analysis_condition.token_name(*toks[i - 1])) for i, t in enumerate(toks) if i and t == ("kw", "AS")
            and i + 1 < len(toks) and toks[i + 1] == ("punct", "(") and toks[i - 1][0] in ("word", "qid")}
@@ -517,7 +517,7 @@ def check_sql(sql: str, names: Sequence[str]) -> None:
                 if fold(name) not in known and fold(name) not in own and name not in unknown:
                     unknown.append(name)
     if unknown:
-        raise ChatError(f"つながっていない表: {'・'.join(unknown)}")
+        raise ChatError(f"未接続の表: {'・'.join(unknown)}")
 
 
 def _in_from(toks: list, at: int) -> bool:
@@ -990,11 +990,11 @@ def is_question(text: str) -> bool:
 
 def describe(sql: str, ran: str, counts: dict[str, int], conditions: dict[str, str], notes: Iterable[str] = ()) -> str:
     """「どう調べたか」: the SQL the model wrote (and what was run, when code rewrote it), the tables read and how many rows each gave."""
-    lines = ["SQL（生成 AI が書いたもの）:", sql.strip()]
+    lines = ["SQL（生成 AI が作成）:", sql.strip()]
     if ran.strip() != sql.strip():
-        lines += ["", "実行した SQL（地名の列をプログラムが結合に直したもの）:", ran.strip()]
+        lines += ["", "実行した SQL（地名の列をプログラムが結合に変換したもの）:", ran.strip()]
     if counts:
-        lines += ["", "読んだ表: " + "、".join(f"{n} {c:,} 行" + (f"（条件 {conditions[n]}）" if conditions.get(n) else "")
+        lines += ["", "読み込んだ表: " + "、".join(f"{n} {c:,} 行" + (f"（条件 {conditions[n]}）" if conditions.get(n) else "")
                                            for n, c in counts.items())]
     lines += [n for n in notes if n]
     return "\n".join(lines)

@@ -290,7 +290,7 @@ def test_no_keys_reads_nothing_and_what_the_server_refuses_is_read_as_before(mon
     fake, tables = ai_and_catalog(page=5)
     sql = build_sql(Builder("TBL_AI_RESULT", [Join("TBL_IMAGE_CATALOG", "IMAGE_ID", "IMG_ID")], "t0.MODEL = 'none'", [], [Figure("count")]))
     rows, reads = run(fake, tables, sql)
-    assert rows == [(0,)] and reads["TBL_IMAGE_CATALOG"] == (0, "結合する行がないので読み込みなし") and asked(fake, CAT) == []
+    assert rows == [(0,)] and reads["TBL_IMAGE_CATALOG"] == (0, "結合する行がないため読み込みなし") and asked(fake, CAT) == []
 
     answer = fake.answer
 
@@ -303,11 +303,11 @@ def test_no_keys_reads_nothing_and_what_the_server_refuses_is_read_as_before(mon
     sql = sql.replace("'none'", "'m1'")
     rows, reads = run(fake, tables, sql)
     assert rows == [(3,)]
-    assert reads == {"TBL_AI_RESULT": (5, "サーバーで絞り込めず、読み込み条件だけで読み込み"),
-                     "TBL_IMAGE_CATALOG": (40, "サーバーで絞り込めず、読み込み条件だけで読み込み")}
+    assert reads == {"TBL_AI_RESULT": (5, "サーバーでの絞り込み不可。読み込み条件のみで読み込み"),
+                     "TBL_IMAGE_CATALOG": (40, "サーバーでの絞り込み不可。読み込み条件のみで読み込み")}
     # Without joins (no count asked first): the refused read is read again without it.
     rows, reads = run(fake, tables, "SELECT COUNT(*) FROM TBL_AI_RESULT WHERE MODEL = 'm1'")
-    assert rows == [(3,)] and reads == {"TBL_AI_RESULT": (5, "サーバーで絞り込めず、読み込み条件だけで読み込み")}
+    assert rows == [(3,)] and reads == {"TBL_AI_RESULT": (5, "サーバーでの絞り込み不可。読み込み条件のみで読み込み")}
 
 
 def test_keys_go_in_chunks_many_number_keys_as_a_range_and_a_project_layer_gives_keys_too(monkeypatch):
@@ -413,13 +413,13 @@ def test_the_plan_of_reading_says_what_goes_to_the_server():
                             count_all=True)
     text = describe(reading, {"TBL_IMAGE_CATALOG": "N < 30"})
     assert fake.asked and all(form.get("returnCountOnly") == "true" for u, form in fake.asked if u.endswith("/query"))
-    assert "1. TBL_AI_RESULT（AI）  SQL では a" in text and "件数: 3 行（サーバーの答え）" in text
-    assert "サーバーへ送る WHERE: (MODEL = 'm1')" in text and "読む列: 4 / 5（OBJECTID, IMAGE_ID, MODEL, NOTE）" in text
+    assert "1. TBL_AI_RESULT（AI）  SQL では a" in text and "件数: 3 行（サーバーの応答）" in text
+    assert "サーバーへ送る WHERE: (MODEL = 'm1')" in text and "読み込む列: 4 / 5（OBJECTID, IMAGE_ID, MODEL, NOTE）" in text
     assert "送らない条件: a.\"NOTE\" <> 'x' … 文字の大小比較" in text
     assert "2. TBL_IMAGE_CATALOG（画像）  SQL では c" in text and "サーバーへ送る WHERE: (N < 30)" in text
     # Only the keys of a table read before (the smaller one first).
-    assert "結合キー: 先に読む TBL_AI_RESULT の IMAGE_ID の値で IMG_ID を絞る" in text and "TBL_IMAGE_CATALOG の IMG_ID の値" not in text
-    assert "PC だけで見る条件: length(c.PATH) > 3 … 関数" in text
+    assert "結合キー: 先に読み込む TBL_AI_RESULT の IMAGE_ID の値で IMG_ID を絞り込み" in text and "TBL_IMAGE_CATALOG の IMG_ID の値" not in text
+    assert "PC のみで判定する条件: length(c.PATH) > 3 … 関数" in text
     # An error of the SQL: before anything is read.
     with pytest.raises(AnalysisError, match="列なし"):
         prepare_reads(EsriClient(fake), [(t, None) for t in tables], "SELECT NOPE FROM TBL_AI_RESULT", {}, {}, False)
