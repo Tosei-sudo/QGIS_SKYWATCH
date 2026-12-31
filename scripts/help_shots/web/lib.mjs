@@ -276,10 +276,10 @@ export async function save(page, title = "", description = "") {
   await settled(page);
 }
 
-/** 見本を作って動き続ける Python のサーバーを立て、「準備完了」を待つ（ログ分析の logs.py）。返り値は、作業フォルダを data に、設定ファイルを config に持つ m。 */
+/** 見本を作って動き続ける Python のサーバーを立て、「準備完了」を待つ（seeds/logs.py。ログ分析）。返り値は、作業フォルダを data に、設定ファイルを config に持つ m。 */
 export async function demo(script, ...args) {
   const data = mkdtempSync(join(tmpdir(), "mikage-shots-"));
-  const server = start([join(HERE, script), data, ...args], { cwd: REPO, env, stdio: ["ignore", "pipe", "inherit"] });
+  const server = start([join(HERE, "seeds", script), data, ...args], { cwd: REPO, env, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((ok, fail) => {
     server.stdout.on("data", (b) => { if (String(b).includes("準備完了")) ok(); });
     server.on("exit", (code) => fail(new Error(`${script} が終わった（${code}）`)));

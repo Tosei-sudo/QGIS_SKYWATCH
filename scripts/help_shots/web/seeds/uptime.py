@@ -7,7 +7,7 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))))
 from mikage.core.uptime.keys import UptimeSettings  # noqa: E402
 from mikage.core.uptime.states import DAY, HOUR, MINUTE, NOTE, OK, STOP, Seen, follow, settle, work  # noqa: E402
 from mikage.core.uptime.store import State, Store  # noqa: E402

@@ -1,4 +1,4 @@
-// ログ分析（失敗の原因・Web のエラー・MIKAGE のバージョン・稼働状況）。見本は logs.py・uptime.py。
+// ログ分析（失敗の原因・Web のエラー・MIKAGE のバージョン・稼働状況）。見本は seeds の logs.py・uptime.py。
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,7 +55,7 @@ export const scenes = [
     shots: ["ana-39-logs-uptime"],
     run: async () => {
       const data = mkdtempSync(join(tmpdir(), "mikage-shots-"));
-      python(join(HERE, "uptime.py"), join(data, "up"));
+      python(join(HERE, "seeds", "uptime.py"), join(data, "up"));
       // チケットの表はつながらない（「チケットを開く」を出すためだけ）
       const tickets = Object.fromEntries(["url", "projects", "options", "comments", "changes", "links", "watches", "works", "plans", "settings"].map((k, i) => [k, `http://127.0.0.1:9/arcgis/rest/services/Tickets/FeatureServer/${i}`]));
       const m = { config: join(data, "config.json"), close: () => rmSync(data, { recursive: true, force: true }) };

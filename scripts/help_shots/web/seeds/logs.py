@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))))
 from mikage.core import audit, errors  # noqa: E402
 from mikage.core.audit import AuditLog, AuditSettings  # noqa: E402
 from mikage.core.config import load_jsonc, read_config_file  # noqa: E402
