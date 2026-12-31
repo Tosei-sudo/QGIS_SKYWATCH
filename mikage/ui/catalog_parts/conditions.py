@@ -128,8 +128,7 @@ class ConditionsPart:
         labels = "・".join(entry.keyword_labels())
         self.keyword.setPlaceholderText(self.tr("{labels} に部分一致").format(labels=labels))
         self.keyword.setToolTip(self.tr(
-            "{labels} のどれかに入力した語を含む画像を検索。空白で区切ると、すべての語を含む画像。"
-            "大文字・小文字、ひらがな・カタカナ、全角・半角は区別しない。Enter で検索").format(labels=labels))
+            "{labels} のいずれかに入力した語を含む画像を検索。空白で区切ると、すべての語を含む画像を検索。大文字・小文字、ひらがな・カタカナ、全角・半角は区別しない。Enter で検索").format(labels=labels))
 
     def conditions(self) -> CatalogSearch:
         """
@@ -168,17 +167,17 @@ class ConditionsPart:
             try:
                 first = read_day_time(without_zone(start.text()))
             except ValueError:
-                return unread(label, start, self.tr("日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で"))
+                return unread(label, start, self.tr("日付は 2026-11-09、時刻も指定する場合は 2026-11-09 10:30 の形式で"))
             try:
                 read_day_time(without_zone(end.text()), first[:10])
             except ValueError:
                 alone = not first and bool(end.text().strip()) and _is_clock(end.text())
-                kind = (self.tr("時刻だけなら左に日付を") if alone
-                        else self.tr("日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で"))
+                kind = (self.tr("時刻のみの場合は左に日付を") if alone
+                        else self.tr("日付は 2026-11-09、時刻も指定する場合は 2026-11-09 10:30 の形式で"))
                 return unread(label, end, kind)
             a, b = _period(start, end)
             if b and a[:len(b)] > b:
-                return self.tr("{label}の終わりが始まりより前").format(label=label)
+                return self.tr("{label}の終了が開始より前").format(label=label)
         for label, edit in numbers:
             try:
                 read_number(edit.text())

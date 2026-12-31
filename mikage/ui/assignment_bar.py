@@ -3,7 +3,7 @@ The 分担 line of the observation dock, under the image: who holds the image
 shown (core/obs/assignments.py), and a button to take it (「この画像を担当」),
 or, when it is yours, to look it over and finish it (「点検して完了」: no
 window when nothing is found, tsudo 2026-12-07; 「点検だけ」 on the
-right-click) or give it back (「手放す」, only with none of one's records on it). An image someone else
+right-click) or give it back (「担当を解除」, only with none of one's records on it). An image someone else
 holds says so in orange, so that nobody records it twice. In 協業 (the
 default, `mode: "shared"`) everyone holding it is named, each with the
 大分類 of the records they made in it, and anyone may join.
@@ -36,8 +36,7 @@ from .docks import ask_no, plain_label
 from .obs_check_dialog import CHECK_STYLE
 
 #: The hint of 「点検して完了」 (where one's records then go is added: the teams' 二重確認).
-CHECK_TIP = ("この画像の自分の記録を点検して、担当を完了に。注意がなければそのまま完了、注意があれば窓で見せる"
-             "（完了せずに見直すだけなら、右クリックの「点検だけ（完了しない）」）")
+CHECK_TIP = ("この画像の自分の記録を点検し、担当を完了にする。注意がなければそのまま完了し、注意があれば画面で表示（完了せずに見直す場合は、右クリックの「点検のみ（完了しない）」）")
 
 #: Seconds the assignments read stay fresh.
 FRESH_S = 60
@@ -85,23 +84,23 @@ class AssignmentBar(QWidget):
         # (no window); something found, its window. It stands out. Looking over only: 「点検だけ」 on the right-click.
         self.check_button = self._button(self.tr("点検して完了"), self.tr(CHECK_TIP), lambda: self.dock.ownership_part.check_assignment(self.holder()))
         theme.tint(self.check_button, CHECK_STYLE)
-        self.check_only_action = QAction(self.tr("点検だけ（完了しない）"), self)
-        self.check_only_action.setToolTip(self.tr("自分の記録を点検して窓で見せる（完了はしない。窓から完了も可能）"))
+        self.check_only_action = QAction(self.tr("点検のみ（完了しない）"), self)
+        self.check_only_action.setToolTip(self.tr("自分の記録を点検し、結果を画面で表示（完了にはしない。表示した画面から完了も可能）"))
         self.check_only_action.triggered.connect(lambda _on=False: self.check_only())
-        self.release_button = self._button(self.tr("手放す"), self.tr("この画像の担当を解除（自分の記録がないときだけ。あるときは点検して完了か、「分担…」でほかの人に渡す）"),
+        self.release_button = self._button(self.tr("担当を解除"), self.tr("この画像の担当を解除（自分の記録がない場合のみ。ある場合は点検して完了か、「分担…」で他の人に渡す）"),
                                            self.give_back)
         self.list_button = self._button(self.tr("分担…"), self.tr("全員の分担と引き継ぎメモ"), lambda: self.dock.outputs_part.open_handover(0))
         self.setVisible(False)
 
     def check_only(self):
-        """「点検だけ（完了しない）」: one's records on the image looked over, the window shown whatever was found."""
+        """「点検のみ（完了しない）」: one's records on the image looked over, the window shown whatever was found."""
         x = self.holder()
         if x is None:
             return None
         return self.dock.ownership_part.check_assignment(x, look_only=True)
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt)
-        """The right-click on the row (its buttons too): 「点検だけ（完了しない）」 while 「点検して完了」 is offered."""
+        """The right-click on the row (its buttons too): 「点検のみ（完了しない）」 while 「点検して完了」 is offered."""
         if not self.check_button.isVisible():
             super().contextMenuEvent(event)
             return
@@ -310,7 +309,7 @@ class AssignmentBar(QWidget):
         if self.claiming is not None:
             return
         if not user:
-            failed(self.tr("ユーザー名がないので分担は取得不可（管理者に連絡: editTracking.user）［E205］"))
+            failed(self.tr("ユーザー名がないため分担は取得不可（管理者に連絡: editTracking.user）［E205］"))
             return
         repo = self.repository()
         now = int(time.time() * 1000)
@@ -322,7 +321,7 @@ class AssignmentBar(QWidget):
         def taken(x: Assignment) -> None:
             self.claiming = None
             if source is not self.source:
-                failed(self.tr("設定が変わったため中止"))
+                failed(self.tr("設定が変更されたため中止"))
                 return
             # Known as one's own at once (the reading below may still be on its way).
             self.items = [x, *(i for i in self.items if i.oid is None or i.oid != x.oid)]
@@ -402,7 +401,7 @@ class AssignmentBar(QWidget):
             return self.tr("分担: {who}が担当中").format(who=names), "color: #2e7d32;"
         if mine:
             return self.tr("分担: {who}で担当中（協業）").format(who=names), "color: #2e7d32;"
-        return self.tr("分担: {who}が担当中。一緒に担当可能").format(who=names), "color: #1565c0;"
+        return self.tr("分担: {who}が担当中。共同で担当可能").format(who=names), "color: #1565c0;"
 
     def render(self) -> None:
         # No image chosen: hidden with the rest of the dock (tsudo 2026-11-10; everyone's 分担 is in the menu).
@@ -485,7 +484,7 @@ class AssignmentBar(QWidget):
         if source is None or image is None:
             return
         if not user:
-            self.dock.status.setText(self.tr("ユーザー名がないので分担は取得不可（管理者に連絡: editTracking.user）［E205］"))
+            self.dock.status.setText(self.tr("ユーザー名がないため分担は取得不可（管理者に連絡: editTracking.user）［E205］"))
             return
         repo = self.repository()
         now = int(time.time() * 1000)
@@ -547,7 +546,7 @@ class AssignmentBar(QWidget):
             done, held = result
             text = self.tr("取り込んだ画像 {n} 件の担当を完了に").format(n=done)
             if held:
-                text += self.tr("（ほかの人が担当中で残した画像: {names}）").format(names="・".join(held))
+                text += self.tr("（他の人が担当中のため未変更の画像: {names}）").format(names="・".join(held))
             self.dock.status.setText(text)
             self.read_at = 0.0
             self.reload()
@@ -569,7 +568,7 @@ class AssignmentBar(QWidget):
         to = to.strip()
         if self.source is None or x is None or not to or same_person(to, x.assignee):
             if failed:
-                failed(self.tr("渡す相手がいない"))
+                failed(self.tr("渡す相手なし"))
             return
         repo = self.repository()
         new = replace(x, assignee=to)
@@ -601,12 +600,12 @@ class AssignmentBar(QWidget):
             return
         own = self.dock.ownership_part.own_records_on(x.image_id, x.assignee)
         if own:
-            message = self.tr("{name} に自分の記録が {n} 件あるため解除不可（点検して完了か、ほかの人に渡す）").format(name=x.label, n=own)
+            message = self.tr("{name} に自分の記録が {n} 件あるため解除不可（点検して完了か、他の人に渡す）").format(name=x.label, n=own)
             self.dock.status.setText(message)
             if failed:
                 failed(message)
             return
-        if confirm and not ask_no(self, self.tr("分担を手放す"), self.tr("{name} の担当を解除").format(name=x.label), yes=self.tr("手放す")):
+        if confirm and not ask_no(self, self.tr("担当の解除"), self.tr("{name} の担当を解除").format(name=x.label), yes=self.tr("担当を解除")):
             if failed:
                 failed("")
             return

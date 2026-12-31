@@ -40,7 +40,7 @@ from .fit import fit_text
 from .table_fill import filling
 
 #: The columns of the systems' table.
-SYSTEM_COLUMNS = ("使う", "システム", "件数上限", "枚数上限", *(f"{c}枠" for c in CATEGORIES))
+SYSTEM_COLUMNS = ("使用", "システム", "件数上限", "枚数上限", *(f"{c}枠" for c in CATEGORIES))
 DAY_COLUMNS = ("日", "候補", "採用", "まとめ", "枠超過", "年間上限", "使用時間", "障害", "回送", "雲量", "該当なし", "機会なし", "繰り上げ", "持ち越し", "欠測", "期限切れ",
                "使用")
 EXPIRED_COLUMNS = ("期限", "依頼", "区分", "優先度", "最終日の理由")
@@ -85,8 +85,7 @@ class LimitSimDialog(QDialog):
 
     def _build(self, day: date) -> None:
         layout = QVBoxLayout(self)
-        hint = QLabel(self.tr("日ごとの上限や使うシステムを変えたとき、今後何件が枠超過・次のシステムへ回送・期限切れになるかを試算。"
-                              "採用した依頼は撮像できたものとして計算"))
+        hint = QLabel(self.tr("日ごとの上限や使用するシステムを変更した場合に、今後何件が枠超過・次のシステムへ回送・期限切れになるかを試算。採用した依頼は撮像できたものとして計算"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         top = QHBoxLayout()
@@ -102,7 +101,7 @@ class LimitSimDialog(QDialog):
         self.days.setValue(14)
         top.addWidget(self.days)
         self.weather = QCheckBox(self.tr("雲量予報を考慮"))
-        self.weather.setToolTip(self.tr("予報のある日だけ雲量で見送り・優先度に反映。予報のない日は晴れとして計算"))
+        self.weather.setToolTip(self.tr("予報のある日のみ、雲量を見送り・優先度に反映。予報のない日は晴れとして計算"))
         forecast = self.context.config.cloud_forecast
         self.weather.setChecked(forecast is not None)
         self.weather.setEnabled(forecast is not None)

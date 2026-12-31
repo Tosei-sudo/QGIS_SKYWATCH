@@ -932,7 +932,7 @@ class RequestGroupDialog(QDialog):
             if moved:
                 parts.append(self.tr("{tables}に新しい名前を反映").format(tables="、".join(f"{t} {n} 件" for t, n in moved.items())))
             if problems:
-                parts.append(self.tr("新しい名前を反映できず: {m}").format(m="、".join(problems)))
+                parts.append(self.tr("新しい名前の反映に失敗: {m}").format(m="、".join(problems)))
             if shared:
                 parts.append(shared)
             self.note = "・".join(parts)

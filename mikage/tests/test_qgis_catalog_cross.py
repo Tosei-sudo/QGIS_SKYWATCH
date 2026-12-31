@@ -177,7 +177,7 @@ def test_slow_and_failing_catalogs_do_not_hold_up_the_others(plugin, tmp_path):
         # 画像あり listed first; the ledger waited for, レーダー (no such service) named.
         assert wait_for(lambda: [r.id for r in dock.records] == ["A", "C", "B"] and "レーダー" in dock.status.text())
         lines = dock.status.text().splitlines()
-        assert lines[0] == "2 カタログ 3 件。台帳 を待っています", lines
+        assert lines[0] == "2 カタログ 3 件。台帳 は応答待ち", lines
         assert any(line.startswith("レーダー: 画像カタログの検索に失敗（") for line in lines[1:]), lines
         assert not dock.search_button.isEnabled()
     finally:

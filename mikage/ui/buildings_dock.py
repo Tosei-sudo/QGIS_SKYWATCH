@@ -19,7 +19,7 @@ attribute back to its source's value (「出典の値に戻す…」: an import 
 it again) and delete it. What they change is marked as edited by hand, so an
 import leaves it (tools/arcgis/import_buildings.py).
 
-「地図で選ぶ」 (and the map's 「ここの建物」) chooses the building under a
+「地図で選択」 (and the map's 「ここの建物」) chooses the building under a
 click; 見通し's 「建物ドックで開く」 shows its building here.
 
 段階 2 (つながり): the records of 観測記録 at the building (BUILDING_ID: the tab
@@ -94,11 +94,11 @@ from .ports import Ports
 TITLE = "建物"
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 COLUMNS = ("建物名", "用途", "状態", "高さ", "階数", "建物 ID")
-HISTORY_COLUMNS = ("日時", "項目", "前", "後", "確認の根拠", "誰")
+HISTORY_COLUMNS = ("日時", "項目", "前", "後", "確認の根拠", "操作者")
 #: The records of 観測記録 at the building (BUILDING_ID).
 RECORD_COLUMNS = ("撮像日時", "対象物", "種別", "活動", "画像")
 #: The states it went through (段階 3), the oldest first.
-STATE_COLUMNS = ("時期", "状態", "確認の根拠", "誰")
+STATE_COLUMNS = ("時期", "状態", "確認の根拠", "操作者")
 #: The outlines' colours by state ("" and 不明 the last), and the one chosen.
 STATE_COLORS = {bl.IN_USE: "#2563eb", bl.BUILDING_UP: "#f59e0b", bl.DEMOLISHED: "#9ca3af", bl.UNKNOWN: "#7c3aed"}
 CHOSEN_COLOR = "#f97316"
@@ -191,7 +191,7 @@ class BuildingForm(QDialog):
         # What it was seen on (the change rows' 確認のもと and image).
         self.source_edit = QLineEdit(dock.last_source)
         self.source_edit.setPlaceholderText(self.tr("例: 画像 2026-11-28 の判読、〇〇の資料"))
-        self.source_edit.setToolTip(self.tr("変更の記録に残る（何を見て直したか）"))
+        self.source_edit.setToolTip(self.tr("変更の記録に残る（何を根拠に編集したか）"))
         form.addRow(self.tr("確認の根拠"), self.source_edit)
         self.image_edit = QLineEdit(dock.last_image)
         self.image_edit.setPlaceholderText(self.tr("画像 ID（任意）"))
@@ -286,7 +286,7 @@ class BuildingsDock(PluginDock):
         self.observations = ports.observations
         #: 影から高さ (its port): 「立体の編集」 takes its last height as the ridge.
         self.shadow = ports.shadow
-        #: SAR シミュレーション (offer_sar_sim): `simulate(lon, lat, name)` for 「この建物のまわりを SAR シミュレーション」.
+        #: SAR シミュレーション (offer_sar_sim): `simulate(lon, lat, name)` for 「この建物の周辺を SAR シミュレーション」.
         self._sar_sim_with = None
         #: The buildings listed (in view or found), as read; those shown after the words and the state.
         self.buildings: list[bl.LedgerBuilding] = []
@@ -305,7 +305,7 @@ class BuildingsDock(PluginDock):
         #: 「立体の編集」 (made when first opened) and the building the tab 「立体」 was last fitted to.
         self.shape_window: Optional[Building3DWindow] = None
         self._shape_for = ""
-        #: 「3D マップで見る」 reading the buildings (True while it does).
+        #: 「3D マップで表示」 reading the buildings (True while it does).
         self.scene_task = None
         #: Each building's events (their names) and reference infos ([(link, info)]), read as it is chosen.
         self.event_names: dict[str, list[str]] = {}
@@ -347,7 +347,7 @@ class BuildingsDock(PluginDock):
         self.state_filter.currentIndexChanged.connect(lambda _i: self.render())
         self.in_view = QCheckBox(self.tr("地図の範囲"))
         self.in_view.setChecked(True)
-        self.in_view.setToolTip(self.tr("地図に見えている建物を表示（地図を動かすと再取得）。外すと検索した建物"))
+        self.in_view.setToolTip(self.tr("地図の範囲の建物を表示（地図を動かすと再取得）。オフにすると検索した建物を表示"))
         self.in_view.toggled.connect(self._in_view_toggled)
         self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.clicked.connect(lambda: self.reload())
@@ -378,15 +378,15 @@ class BuildingsDock(PluginDock):
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot in [
-            ("new", self.tr("新規（外形を描く）"), self.tr("地図で外形を描いて建物を追加（クリックで角、ダブルクリックか右クリックで閉じる。ドラッグなら四角。Esc でやめる）"),
+            ("new", self.tr("新規（外形を描く）"), self.tr("地図で外形を描いて建物を追加（クリックで角、ダブルクリックか右クリックで閉じる。ドラッグなら四角。Esc で取消）"),
              self.create),
             ("edit", self.tr("編集…"), self.tr("建物名・用途・状態・高さ・階数・メモを編集（編集した項目は取り込みで上書きされない）"), self.edit),
             ("redraw", self.tr("外形を描き直す"), self.tr("地図で外形を描き直す（前の外形は変更の記録に残る）"), self.redraw),
-            ("revert", self.tr("出典の値に戻す…"), self.tr("手で編集した項目を、編集前の出典（取り込み）の値に戻す。次の取り込みで上書きされる"),
+            ("revert", self.tr("出典の値に戻す…"), self.tr("手動で編集した項目を、編集前の出典（取り込み）の値に戻す。次の取り込みで上書きされる"),
              self.offer_revert),
-            ("delete", self.tr("削除"), self.tr("建物を台帳から消す（名前と外形は変更の記録に残る）"), self.delete),
+            ("delete", self.tr("削除"), self.tr("建物を台帳から削除（名前と外形は変更の記録に残る）"), self.delete),
             ("zoom", self.tr("地図へ"), self.tr("建物の外形へ地図を移動"), self.zoom),
-            ("pick", self.tr("地図で選択"), self.tr("地図をクリックしてその建物を選ぶ（Esc かもう一度押すと終了）"), None),
+            ("pick", self.tr("地図で選択"), self.tr("地図をクリックしてその建物を選択（Esc か再度押すと終了）"), None),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -397,15 +397,15 @@ class BuildingsDock(PluginDock):
         self.buttons["pick"].toggled.connect(self._pick_mode)
         # つながり (段階 2): the other features with this building.
         for key, text, tip, slot in [
-            ("event", self.tr("イベントに追加"), self.tr("選んだ建物をイベントに入れる（イベントのタブ「建物」から表示可能）"), self.offer_event),
-            ("reference", self.tr("参考情報に紐付け…"), self.tr("参考情報を選んでこの建物に紐付ける（新しく登録しても）"), self.link_reference),
+            ("event", self.tr("イベントに追加"), self.tr("選択した建物をイベントに追加（イベントのタブ「建物」から表示可能）"), self.offer_event),
+            ("reference", self.tr("参考情報に紐付け…"), self.tr("参考情報を選択してこの建物に紐付け（新規登録も可能）"), self.link_reference),
             ("references", self.tr("参考情報を表示"), self.tr("この建物に紐付けた参考情報を「参考情報」ドックに表示"), self.show_references),
-            ("areas", self.tr("地域にまとめて紐付け…"), self.tr("地域を 1 つ選び、その中と周りの建物をまとめて地域に紐付ける"),
+            ("areas", self.tr("地域にまとめて紐付け…"), self.tr("地域を 1 つ選択し、その中と周辺の建物をまとめて地域に紐付け"),
              self.link_area_buildings),
             ("request", self.tr("撮像依頼…"), self.tr("建物の外形を範囲にして撮像依頼のフォームを開く"), self.request_here),
             ("images", self.tr("この建物の画像"), self.tr("建物の外形で画像カタログを検索（期間は指定なし）"), self.search_images),
-            ("sar", self.tr("この建物のまわりを SAR シミュレーション"),
-             self.tr("建物のまわり 400 m 四方を範囲にして「SAR シミュレーション」を開く"), self.sar_sim_here),
+            ("sar", self.tr("この建物の周辺を SAR シミュレーション"),
+             self.tr("建物周辺の 400 m 四方を範囲にして「SAR シミュレーション」を開く"), self.sar_sim_here),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -433,7 +433,7 @@ class BuildingsDock(PluginDock):
         self.org_box = QGroupBox(self.tr("組織"))
         ob = QVBoxLayout(self.org_box)
         ob.setContentsMargins(6, 2, 6, 2)
-        self.org_field = OrgField(ports.organizations, add_tip=self.tr("この建物を組織に紐付ける（使用・管理など）"))
+        self.org_field = OrgField(ports.organizations, add_tip=self.tr("この建物を組織に紐付け（使用・管理など）"))
         ob.addWidget(self.org_field)
         self.org_box.hide()
         self.body.addWidget(self.org_box)
@@ -462,7 +462,7 @@ class BuildingsDock(PluginDock):
         self.states.verticalHeader().hide()
         self.states.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.states.horizontalHeader().setStretchLastSection(True)
-        self.states.setToolTip(self.tr("状態の移り変わり（古い順）。時期は状態を変えたときの確認日（なければ変更した日）"))
+        self.states.setToolTip(self.tr("状態の推移（古い順）。時期は状態を変更したときの確認日（ない場合は変更した日）"))
         self.states_tab = self.lower_tabs.addTab(self.states, self.tr("状態の推移"))
         self.records = QTableWidget(0, len(RECORD_COLUMNS))
         self.records.setHorizontalHeaderLabels([self.tr(c) for c in RECORD_COLUMNS])
@@ -490,10 +490,10 @@ class BuildingsDock(PluginDock):
         self.shape_facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         shape_row.addWidget(self.shape_facts, 1)
         self.shape_button = QPushButton(self.tr("立体の編集…"))
-        self.shape_button.setToolTip(self.tr("屋根の形・棟と軒の高さ・棟の向き・扉や窓を、別の窓で図のドラッグか数値の入力で編集"))
+        self.shape_button.setToolTip(self.tr("屋根の形・棟と軒の高さ・棟の向き・扉や窓を、別の画面で図のドラッグか数値の入力で編集"))
         self.shape_button.clicked.connect(lambda: self.open_shape())
         shape_row.addWidget(self.shape_button, 0, Qt.AlignmentFlag.AlignTop)
-        self.map3d_button = QPushButton(self.tr("3D マップで見る"))
+        self.map3d_button = QPushButton(self.tr("3D マップで表示"))
         self.map3d_button.setToolTip(self.tr("地図の範囲の建物を、QGIS の 3D マップビューで画像の上に立体で表示（表示のみ。3D の表の形、"
                                              "なければ台帳の外形と高さ）"))
         self.map3d_button.clicked.connect(lambda: self.show_3d_map())
@@ -614,7 +614,7 @@ class BuildingsDock(PluginDock):
         elif self.search.text().strip():
             self.find()
         else:
-            self._hold(("search", ""), self.tr("建物名か ID を入れて Enter（台帳を検索）"))
+            self._hold(("search", ""), self.tr("建物名か ID を入力して Enter（台帳を検索）"))
 
     def say(self, text: str) -> None:
         self.status.setText(text)
@@ -697,7 +697,7 @@ class BuildingsDock(PluginDock):
         lat = (box[1] + box[3]) / 2
         width = (box[2] - box[0]) * _m_per_degree(lat)
         if width > s.view_width:
-            self._hold(("view", box), self.tr("地図を拡大すると建物を表示（幅 {w:g} km まで。現在は {n:,.0f} km）。名前か ID なら「地図の範囲」を外して検索")
+            self._hold(("view", box), self.tr("地図を拡大すると建物を表示（幅 {w:g} km まで。現在は {n:,.0f} km）。名前か ID で検索する場合は「地図の範囲」を外す")
                        .format(w=s.view_width / 1000, n=width / 1000))
             return
         self._read(self.tr("建物の取得"), ("view", box), lambda client: bl.load_in_box(client, s, box), then)
@@ -716,7 +716,7 @@ class BuildingsDock(PluginDock):
             self.in_view.setChecked(False)
             self.in_view.blockSignals(False)
         if not text:
-            hint = self.tr("建物名か ID を入れて Enter（台帳を検索）")
+            hint = self.tr("建物名か ID を入力して Enter（台帳を検索）")
             if self.buildings:
                 self.say(hint)
             else:
@@ -738,7 +738,7 @@ class BuildingsDock(PluginDock):
             return self.held
         reading = self.read_task is not None
         none = (self.tr("「{t}」に該当する建物なし（台帳の建物名・ID を検索）").format(t=key) if by == "search" else
-                self.tr("地図の範囲に建物なし（名前か ID なら「地図の範囲」を外して検索）"))
+                self.tr("地図の範囲に建物なし（名前か ID で検索する場合は「地図の範囲」を外す）"))
         return why_empty(self.tr("建物"), missing="" if self.settings is not None else self.tr("建物台帳は使用不可（管理者に連絡）"),
                          read=bool(by) and not reading and not self.failure, loading=reading, failure=self.failure, total=len(self.buildings),
                          narrowed=(quoted(self.search.text()) if by == "view" else "", self.tr("状態「{s}」").format(s=state) if state else ""), none=none)
@@ -947,7 +947,7 @@ class BuildingsDock(PluginDock):
                 for j, v in enumerate(values):
                     item = QTableWidgetItem(v)
                     if j == 0 and b.manual:
-                        item.setToolTip(plain_tip(self.tr("手で直した項目: {f}").format(f=self._manual_text(b))))
+                        item.setToolTip(plain_tip(self.tr("手動で編集した項目: {f}").format(f=self._manual_text(b))))
                     if b.demolished:
                         item.setForeground(QColor("#6b7280"))
                     self.table.setItem(i, j, item)
@@ -997,7 +997,7 @@ class BuildingsDock(PluginDock):
         fields = self.settings.ledger.fields if self.settings is not None else bl.DEFAULT_BUILDING_FIELDS
         steps = bl.state_timeline(b, self.changes.get(b.id, []), fields)
         if len(steps) > 1:
-            lines.append(self.tr("状態の移り変わり: {s}").format(s=" → ".join(st.state for st in steps)))
+            lines.append(self.tr("状態の推移: {s}").format(s=" → ".join(st.state for st in steps)))
         height = b.height_text()
         if height:
             lines.append(self.tr("高さ: {h}").format(h=height) + (self.tr("（{s}）").format(s=b.height_source) if b.height_source else ""))
@@ -1009,7 +1009,7 @@ class BuildingsDock(PluginDock):
         if outline:
             lines.append(self.tr("外形: {o}").format(o=outline))
         if b.manual:
-            lines.append(self.tr("手で直した項目: {f}（取り込みで上書きしない）").format(f=self._manual_text(b)))
+            lines.append(self.tr("手動で編集した項目: {f}（取り込みで上書きしない）").format(f=self._manual_text(b)))
         if b.source:
             lines.append(self.tr("出典: {s}").format(s=b.source) + (f"（{_local_day(b.source_date)}）" if b.source_date else ""))
         openings = self.openings.get(b.id)
@@ -1086,7 +1086,7 @@ class BuildingsDock(PluginDock):
         if model is None:
             empty = self.tr("外形なし（「外形を描き直す」で描く）")
         elif not faces:
-            empty = self.tr("高さがないので立体なし（「立体の編集…」で高さを入れる）")
+            empty = self.tr("高さがないため立体なし（「立体の編集…」で高さを入力）")
         else:
             empty = ""
         self.shape_view.set_faces(faces, model.outer if model is not None else [], fit=fit, empty_text=empty)
@@ -1126,7 +1126,7 @@ class BuildingsDock(PluginDock):
 
     def show_3d_map(self) -> None:
         """
-        「3D マップで見る」: the buildings of the map's view as QGIS 3D faces
+        「3D マップで表示」: the buildings of the map's view as QGIS 3D faces
         (core/building_scene.py, read in a task), in QGIS's 3D map view.
         """
         s = self.settings
@@ -1154,7 +1154,7 @@ class BuildingsDock(PluginDock):
             if sip.isdeleted(self) or s is not self.settings:
                 return
             if not scene.pieces:
-                self.say("・".join([self.tr("地図の範囲に立体にできる建物なし"), *scene.problems]))
+                self.say("・".join([self.tr("地図の範囲に立体で表示可能な建物なし"), *scene.problems]))
                 return
             moved = scene_io.make_projected(self.canvas, QgsProject.instance(), (box[0] + box[2]) / 2, lat)
             layer = scene_io.show_pieces(scene.pieces)
@@ -1180,7 +1180,7 @@ class BuildingsDock(PluginDock):
             self.area_field.set_building(b, self.links[building_id])
 
     def link_area_buildings(self, area=None) -> Optional[BulkAreaLinkDialog]:
-        """「地域にまとめて紐付け…」: one area's buildings (in it and around it), linked to it when 「紐付ける」 is pressed."""
+        """「地域にまとめて紐付け…」: one area's buildings (in it and around it), linked to it when 「紐付け」 is pressed."""
         s, book = self.settings, self.area_book()
         if s is None or s.area_links is None or book is None or book.settings is None or self.denied(bl.EDIT):
             return None
@@ -1327,7 +1327,7 @@ class BuildingsDock(PluginDock):
         self.building_at(p.x(), p.y())
 
     def building_at(self, lon: float, lat: float) -> None:
-        """The building holding a point chosen (the smallest; the map's 「ここの建物」, 「地図で選ぶ」)."""
+        """The building holding a point chosen (the smallest; the map's 「ここの建物」, 「地図で選択」)."""
         self.show()
         self.raise_()
         s = self.settings
@@ -1476,7 +1476,7 @@ class BuildingsDock(PluginDock):
                                          self.tr("建物 {i}").format(i=b.id))
 
     def offer_sar_sim(self, simulate) -> None:
-        """「この建物のまわりを SAR シミュレーション」 shown: `simulate(lon, lat, name)` (SAR シミュレーション's dock)."""
+        """「この建物の周辺を SAR シミュレーション」 shown: `simulate(lon, lat, name)` (SAR シミュレーション's dock)."""
         self._sar_sim_with = simulate
         self._update_buttons()
 
@@ -1643,7 +1643,7 @@ class BuildingsDock(PluginDock):
             text = self.tr("「{b}」の{w}を出典の値（{v}）に戻す。次の取り込みで上書きされる").format(
                 b=b.label, w=what, v=found.old or self.tr("空"))
         else:
-            text = self.tr("「{b}」の{w}は前の値の記録なし。手で直した印だけ外す（次の取り込みで上書きされる）").format(b=b.label, w=what)
+            text = self.tr("「{b}」の{w}は編集前の値の記録なし。手動編集の印のみ解除（次の取り込みで上書きされる）").format(b=b.label, w=what)
         if confirm and not ask_no(self, TITLE, text, yes=self.tr("戻す")):
             return
         client = self.context.esri()

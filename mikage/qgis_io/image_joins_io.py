@@ -433,7 +433,7 @@ class JoinKeeper(QObject):
 
     def delete(self, join: ImageJoin, done: Optional[Callable[[int], None]] = None,
                failed: Optional[Callable[[str], None]] = None) -> None:
-        """「結合を解く」: a joined image taken apart (for everyone, when shared); its scenes are images of their own again."""
+        """「結合を解除」: a joined image taken apart (for everyone, when shared); its scenes are images of their own again."""
         def forget(n: int) -> None:
             with self._lock:
                 self.index.remove(join.id)

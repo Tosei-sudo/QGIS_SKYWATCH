@@ -169,7 +169,7 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     assert [(o.object_name, o.kind, o.lon, o.lat) for o in saved] == [("トラックA", "車両", 139.72, 35.65)]
     assert dock.kind_text(1) == "車両"
     assert dock.import_rows(list(range(len(dock.rows)))) == []
-    assert dock.status == "取り込む結果なし（取り込み済み・誤検出か、位置なし）"
+    assert dock.status == "取り込む結果なし（取り込み済み・誤検出・位置なしのいずれか）"
     assert len(living(book.records)) == 2
 
     # Shown again later (read from the cache), the recorded ones stay marked.
@@ -215,7 +215,7 @@ def test_an_image_not_from_the_catalog_reads_by_its_file_name_and_importing_need
     dock.load("IMG2")
     assert wait_for(lambda: len(dock.rows) == 2)
     assert dock.import_rows([0]) == []
-    assert dock.status == "画像 IMG2 が観測記録の画像一覧になし（画像を開いて）"
+    assert dock.status == "画像 IMG2 は観測記録の画像一覧になし（先に画像を開く）"
 
 
 def test_the_results_go_just_above_their_image_in_its_group(plugin):

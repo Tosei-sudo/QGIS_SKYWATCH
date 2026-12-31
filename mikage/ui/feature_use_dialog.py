@@ -38,7 +38,7 @@ COLUMNS = ("機能", "ドック", "回数", "使った人", "割合", "主にど
 NUMBERS = {2, 3, 4, 6, 7}
 #: Features nobody used: grey.
 UNUSED_COLOR = "#6b7280"
-WAIT_COLUMNS = ("機能", "ドック", "迷い", "メニューで選ぶまで", "開いてから使うまで", "30 秒を超えた", "使わずに閉じた", "5 秒以内に閉じた",
+WAIT_COLUMNS = ("機能", "ドック", "迷い", "メニューで選択するまで", "開いてから使用するまで", "30 秒を超えた", "使わずに閉じた", "5 秒以内に閉じた",
                 "ヘルプを開いた", "エラー", "人")
 HELP_COLUMNS = ("種類", "節・検索語", "回数", "人")
 #: The tabs.
@@ -98,9 +98,7 @@ class FeatureUseDialog(QDialog):
         self.setWindowTitle(tr("機能の使われ方"))
         self.resize(1000, 600)
         layout = QVBoxLayout(self)
-        intro = QLabel(tr("メニュー・ツールバー・キーから選んだ機能と、ドックの中のボタン・タブ・リストを使った回数（日と担当ごとの合計）。"
-                          "使った人の少ない順で、その担当で見えているのに使われていない機能は 0。"
-                          "入力した文字（ヘルプで見つからなかった検索語のほか）や選んだ値、画像や記録の中身、利用者名は記録しない"))
+        intro = QLabel(tr("メニュー・ツールバー・キーから選択した機能と、ドック内のボタン・タブ・リストの使用回数（日と担当ごとの合計）。使用者の少ない順で、その担当で表示されているのに使用されていない機能は 0。入力した文字（ヘルプで見つからなかった検索語を除く）や選択した値、画像や記録の内容、利用者名は記録しない"))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         row = QHBoxLayout()
@@ -111,7 +109,7 @@ class FeatureUseDialog(QDialog):
         row.addWidget(self.period)
         row.addWidget(QLabel(tr("担当")))
         self.role = QComboBox()
-        self.role.addItem(tr("すべての人"), "")
+        self.role.addItem(tr("全員"), "")
         for r in roles.ROLES:
             self.role.addItem(tr(r.name), r.code)
         self.role.addItem(tr("担当なし"), fu.NO_ROLE)
@@ -135,9 +133,7 @@ class FeatureUseDialog(QDialog):
         waits = QWidget()
         box = QVBoxLayout(waits)
         box.setContentsMargins(0, 4, 0, 0)
-        note = QLabel(tr("メニューで選ぶまで・ドックや画面を開いてから使う（OK する）までの時間の真ん中あたり（QGIS が手前にあった間だけ。"
-                         "5 分を超えたものは席を外していたとみて除く）、使わずに閉じた回数、そこからヘルプを開いた回数、出たエラーコード。"
-                         "迷いは 30 秒を超えた・使わずに閉じた・ヘルプ・エラーの合計で、多い順"))
+        note = QLabel(tr("メニューで選択するまで・ドックや画面を開いてから使用する（OK する）までの時間の中央付近の値（QGIS が前面にあった間のみ。5 分を超えたものは離席とみなして除外）、使用せずに閉じた回数、そこからヘルプを開いた回数、表示されたエラーコード。迷いは 30 秒を超えた・使用せずに閉じた・ヘルプ・エラーの合計で、多い順"))
         note.setWordWrap(True)
         box.addWidget(note)
         self.wait_tree = _tree(WAIT_COLUMNS)
@@ -181,7 +177,7 @@ class FeatureUseDialog(QDialog):
             if k.last_error:
                 lines.append(tr("送信に失敗: {e}").format(e=k.last_error))
         else:
-            lines.append(tr("読み込み元: この PC の記録だけ（設定ファイルに使われ方の表 featureUse がないため）"))
+            lines.append(tr("読み込み元: この PC の記録のみ（設定ファイルに使われ方の表 featureUse がないため）"))
         return "\n".join(lines)
 
     def load(self) -> None:
@@ -236,7 +232,7 @@ class FeatureUseDialog(QDialog):
         s, w = self.summary, self.waits
         tab = self.tabs.currentIndex()
         if tab == WAITS:
-            text = tr("迷いのあった機能 {n} 件・30 秒を超えた {s} 回・使わずに閉じた {g} 回（5 秒以内 {q} 回）・ヘルプを開いた {h} 回・エラー {e} 回").format(
+            text = tr("迷いのあった機能 {n} 件・30 秒を超えた {s} 回・使用せずに閉じた {g} 回（5 秒以内 {q} 回）・ヘルプを開いた {h} 回・エラー {e} 回").format(
                 n=sum(1 for line in w.lines if line.score), s=sum(line.slow for line in w.lines), g=sum(line.given_up for line in w.lines),
                 q=sum(line.quick for line in w.lines), h=sum(line.help_from for line in w.lines), e=sum(line.error_count for line in w.lines))
         elif tab == HELP:
@@ -245,10 +241,10 @@ class FeatureUseDialog(QDialog):
         else:
             lines = self.lines()
             unused = sum(1 for line in lines if not line.users)
-            text = tr("使った人 {p} 人・機能 {n} 件（未使用 {u} 件）・使った回数 {c} 回").format(
+            text = tr("使用者 {p} 人・機能 {n} 件（未使用 {u} 件）・使用回数 {c} 回").format(
                 p=s.people, n=len(lines), u=unused, c=sum(line.count for line in lines))
         if s.capped:
-            text += "\n" + tr("サーバーの上限で一部だけ（期間か担当を絞る）")
+            text += "\n" + tr("サーバーの上限により一部のみ（期間か担当を絞り込む）")
         return text
 
     def _tab_changed(self) -> None:

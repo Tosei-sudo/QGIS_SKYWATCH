@@ -176,7 +176,7 @@ class CheckFilter(QComboBox):
             font = row.font()
             font.setItalic(True)
             row.setFont(font)
-            row.setToolTip(plain_tip(self.tr("{v} だけにチェック").format(v=JOIN.join(self._text_of(v) for v in values))))
+            row.setToolTip(plain_tip(self.tr("{v} のみにチェック").format(v=JOIN.join(self._text_of(v) for v in values))))
             self._model.appendRow(row)
         if self._items:
             line = QStandardItem("")

@@ -66,7 +66,7 @@ class NoteAssist(QObject):
         self.label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.fix_button = QPushButton(self.tr("単語集の表記に統一"))
         self.fix_button.setAutoDefault(False)
-        self.fix_button.setToolTip(self.tr("表記ゆれをすべて単語集の語に書き換える（Ctrl+Z で取り消し可能）"))
+        self.fix_button.setToolTip(self.tr("表記ゆれをすべて単語集の語に書き換え（Ctrl+Z で取り消し可能）"))
         self.fix_button.clicked.connect(self.fix)
         row.addWidget(self.label, 1)
         row.addWidget(self.fix_button, 0, Qt.AlignmentFlag.AlignTop)
@@ -99,13 +99,12 @@ class NoteAssist(QObject):
         g = self.glossary
         words = self.keeper.glossary
         if words:
-            self.edit.setPlaceholderText(self.tr("単語集の語を候補に表示（Tab で先頭、↓ で選んで Enter）"))
-            tip = self.tr("単語集（{n} 語）と既知の個体の名前・別名から、打っている語の候補を表示。Tab で先頭の候補、↓ で選んで Enter・"
-                          "クリックで入れる。表記ゆれは欄の下に表示").format(n=len(words))
+            self.edit.setPlaceholderText(self.tr("単語集の語を候補に表示（Tab で先頭、↓ で選択して Enter）"))
+            tip = self.tr("単語集（{n} 語）と既知の個体の名前・別名から、入力中の語の候補を表示。Tab で先頭の候補、↓ で選択して Enter・クリックで入力。表記ゆれは欄の下に表示").format(n=len(words))
             self.edit.setToolTip(f"{self._tip}\n{tip}" if self._tip else tip)
         elif g:
             self.edit.setPlaceholderText(self._placeholder)
-            tip = self.tr("既知の個体の名前・別名を候補に表示。Tab で先頭の候補、↓ で選んで Enter・クリックで入力")
+            tip = self.tr("既知の個体の名前・別名を候補に表示。Tab で先頭の候補、↓ で選択して Enter・クリックで入力")
             self.edit.setToolTip(f"{self._tip}\n{tip}" if self._tip else tip)
         else:
             self.edit.setPlaceholderText(self._placeholder)

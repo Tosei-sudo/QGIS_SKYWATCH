@@ -720,7 +720,7 @@ class FeatureUseKeeper(QObject):
         self._next_send = time.monotonic() + self.settings.send_minutes * 60
         if error:
             if error != self.last_error:
-                QgsMessageLog.logMessage(tr("機能の使われ方: 送信に失敗（この PC に残し、次に送る）: {e}").format(e=error), LOG_TAG,
+                QgsMessageLog.logMessage(tr("機能の使われ方: 送信に失敗（この PC に保持し、次回送信）: {e}").format(e=error), LOG_TAG,
                                          Qgis.MessageLevel.Info, notifyUser=False)
             self.last_error = error
             return

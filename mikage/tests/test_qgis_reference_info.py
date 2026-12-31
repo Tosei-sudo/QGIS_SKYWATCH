@@ -340,7 +340,7 @@ def test_links_are_added_from_the_infos_form(plugin):
     form.link_button.click()
     assert wait_for(lambda: getattr(dock, "_link_menu", None) is not None)
     menu = dock._link_menu
-    assert _menu_lines(menu) == [("イベント", True), ("観測記録で選んだ記録なし（「観測記録」の一覧で選択）", False),
+    assert _menu_lines(menu) == [("イベント", True), ("観測記録で選択した記録なし（「観測記録」の一覧で選択）", False),
                                  ("観測記録で選んだ対象物なし（「観測記録」の一覧で選択）", False)]
     assert _menu_lines(menu.actions()[0].menu()) == [("対応中のイベントなし", False)]
     menu.close()
@@ -353,7 +353,7 @@ def test_links_are_added_from_the_infos_form(plugin):
     menu = dock._link_menu
     of_events = menu.actions()[0].menu()
     assert _menu_lines(of_events) == [("座礁 && 流出", True)]
-    assert [t for t, on in _menu_lines(menu) if on][1] == "観測記録で選んだ記録: 船A / 貨物船 / 停泊 / d1.tif"
+    assert [t for t, on in _menu_lines(menu) if on][1] == "観測記録で選択した記録: 船A / 貨物船 / 停泊 / d1.tif"
     of_events.actions()[0].trigger()
     menu.close()
     assert wait_for(lambda: form.links.count() == 1 and idle(dock))

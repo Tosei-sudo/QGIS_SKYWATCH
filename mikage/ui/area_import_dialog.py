@@ -35,14 +35,14 @@ except AttributeError:  # older bindings: the enum unscoped
 SHOWN = 2000
 COLOURS = {ai.NEW: "#15803d", ai.UPDATE: "#b45309", ai.SAME: "#64748b", ai.ERROR: "#b91c1c"}
 NOTE_COLOUR = "#b45309"
-NOT_USED = "（使わない）"
+NOT_USED = "（使用しない）"
 #: The items on the left (a column only) and on the right (a column, or a value for every new area).
 LEFT = ("name", "kana", "alias", "id", "nameEn", "parent", "priority", "color", "active", "note")
 RIGHT = ("use", "kind", "category", "country", "ownerGroup")
 TIPS = {
     "name": "新しい地域には必須",
-    "id": "既存の地域と同じ管理番号なら、その地域を更新（列の値のある項目のみ）。ない行は新しい地域（保存時に自動で付番）",
-    "parent": "上位の地域の管理番号か名前（このファイルの中の地域の名前も）",
+    "id": "管理番号が既存の地域と同じ行は、その地域を更新（列に値のある項目のみ）。管理番号のない行は新しい地域（保存時に自動で付番）",
+    "parent": "上位の地域の管理番号か名前（このファイル内の地域の名前も可）",
     "use": "地名・関心地域・両方",
     "kind": "設定の種類の一覧にある名前",
     "category": "カテゴリーの ID か名前",
@@ -123,7 +123,7 @@ class AreaImportDialog(QDialog):
         self.from_layer.toggled.connect(lambda _on: self._source_changed())
         main.addWidget(source)
 
-        columns = QGroupBox(self.tr("列の対応（列名から推測。違うときは選び直す）"))
+        columns = QGroupBox(self.tr("列の対応（列名から推定。異なる場合は選択し直す）"))
         cl = QHBoxLayout(columns)
         self.left, self.right = QGridLayout(), QGridLayout()
         self.left.setColumnStretch(1, 1)
@@ -131,8 +131,8 @@ class AreaImportDialog(QDialog):
         self.right.setColumnStretch(1, 1)
         self.right.setColumnStretch(2, 1)
         self.right.addWidget(plain_label(QLabel(self.tr("列"))), 0, 1)
-        new_head = plain_label(QLabel(self.tr("新しい地域に入れる値")))
-        new_head.setToolTip(self.tr("列なし（使わない）か空の行の、新しい地域の値。更新する地域は変えない"))
+        new_head = plain_label(QLabel(self.tr("新しい地域に設定する値")))
+        new_head.setToolTip(self.tr("列なし（使用しない）か空の行に設定する、新しい地域の値。更新する地域には適用しない"))
         self.right.addWidget(new_head, 0, 2)
         self.labels: dict[str, QLabel] = {}
         half = (len(LEFT) + 1) // 2  # (two columns: the window keeps room for the dry run's table)
@@ -169,7 +169,7 @@ class AreaImportDialog(QDialog):
         self.radius.valueChanged.connect(lambda _v: self.points.isChecked() and self._invalidate())
         point_row.addWidget(self.points)
         point_row.addWidget(self.radius)
-        point_row.addWidget(plain_label(QLabel(self.tr("の円にして取り込む（オフなら点は取り込まない。線はいつも取り込まない）"))), 1)
+        point_row.addWidget(plain_label(QLabel(self.tr("の円として取り込む（オフの場合、点は取り込まない。線は常に取り込まない）"))), 1)
         hl.addLayout(point_row)
         self.keep_shapes = QCheckBox(self.tr("既存の地域の形は変えない（属性のみ更新）"))
         self.keep_shapes.toggled.connect(lambda _on: self._invalidate())
@@ -178,7 +178,7 @@ class AreaImportDialog(QDialog):
 
         run_row = QHBoxLayout()
         self.try_button = QPushButton(self.tr("試行（保存しない）"))
-        self.try_button.setToolTip(self.tr("地物ごとに、新しい地域・更新・変更なし・取り込み不可かを表示。まだ保存しない"))
+        self.try_button.setToolTip(self.tr("地物ごとに、新しい地域・更新・変更なし・取り込み不可のいずれかを表示。この時点では保存しない"))
         self.try_button.setAutoDefault(False)
         self.try_button.clicked.connect(lambda: self.try_run())
         self.import_button = QPushButton(self.tr("取り込み"))
@@ -194,7 +194,7 @@ class AreaImportDialog(QDialog):
         main.addLayout(run_row)
 
         self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels([self.tr("取り込む"), self.tr("結果"), self.tr("名前"), self.tr("管理番号"), self.tr("地物"),
+        self.table.setHorizontalHeaderLabels([self.tr("取り込み"), self.tr("結果"), self.tr("名前"), self.tr("管理番号"), self.tr("地物"),
                                               self.tr("内容")])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -208,7 +208,7 @@ class AreaImportDialog(QDialog):
 
         bottom = QHBoxLayout()
         self.undo_button = QPushButton(self.tr("今回の取り込みを取り消し"))
-        self.undo_button.setToolTip(self.tr("今回足した地域を削除し、更新した地域を取り込み前の値と形に戻す（この窓を閉じるまで）"))
+        self.undo_button.setToolTip(self.tr("今回追加した地域を削除し、更新した地域を取り込み前の値と形に戻す（この画面を閉じるまで）"))
         self.undo_button.setAutoDefault(False)
         self.undo_button.setEnabled(False)
         self.undo_button.clicked.connect(lambda: self.undo())
@@ -260,7 +260,7 @@ class AreaImportDialog(QDialog):
         """The items shown and the lists of the values for new areas, as the layer and the settings are now."""
         s = self.book.settings
         n = len(self.book.areas or [])
-        self.target.setText(self.tr("取り込み先: 地名・共有の関心地域（地名の表。いま {n} 件）").format(n=n) if s is not None
+        self.target.setText(self.tr("取り込み先: 地名・共有の関心地域（地名の表。現在 {n} 件）").format(n=n) if s is not None
                             else self.tr("共有の関心地域は使用不可（管理者に連絡: namedAreas）［E703］"))
         roles = self.roles()
         for role, combo in self.combos.items():
@@ -345,7 +345,7 @@ class AreaImportDialog(QDialog):
                 [self.tr("線 {n}").format(n=lines)] if lines else [])
             text = self.tr("地物 {n} 件（{p}）。座標系 {crs}").format(n=len(self.rows), p="・".join(parts), crs=layer.crs().authid() or "?")
             if self.total > len(self.rows):
-                text += self.tr("。{max} 件を超えるので先頭の {max} 件のみ").format(max=ai.MAX_FEATURES)
+                text += self.tr("。{max} 件を超えるため、先頭の {max} 件のみ").format(max=ai.MAX_FEATURES)
             self.source_note.setText(text)
             self.source_name = (os.path.basename(self.file_path) + (f" ▸ {layer.name()}" if many else "")) if self.from_file.isChecked() \
                 else layer.name()
@@ -477,8 +477,8 @@ class AreaImportDialog(QDialog):
         moved = sum(1 for line in updated if line.shape)
         text = self.tr("「{s}」から 新規 {n} 件・更新 {u} 件を取り込む。").format(s=self.source_name, n=new, u=len(updated))
         if moved:
-            text += self.tr("形の変わる地域 {m} 件につながる撮像依頼は、地域の形に合わせる。").format(m=moved)
-        text += self.tr("この窓を閉じるまでは「今回の取り込みを取り消し」で取り消し可能")
+            text += self.tr("形の変わる地域 {m} 件に紐付く撮像依頼の範囲は、地域の形に合わせて変更する。").format(m=moved)
+        text += self.tr("この画面を閉じるまでは「今回の取り込みを取り消し」で取り消し可能")
         if ask and not ask_no(self, self.tr("共有の関心地域の取り込み"), text, yes=self.tr("取り込み")):
             return False
         self._running = True
@@ -493,7 +493,7 @@ class AreaImportDialog(QDialog):
         self.status.setText(result.text())
         self.plan = None
         self._invalidate()
-        self.summary.setText(self.tr("取り込んだ。続けるときはもう一度「試行」"))
+        self.summary.setText(self.tr("取り込み完了。続ける場合は再度「試行」"))
         self.panel.imported(result)
 
     def _failed(self, message: str) -> None:
@@ -506,7 +506,7 @@ class AreaImportDialog(QDialog):
         if result is None or self._running:
             return False
         if ask and not ask_no(self, self.tr("今回の取り込みを取り消し"), self.tr(
-                "今回足した地域 {n} 件を削除し、更新した地域 {u} 件を取り込み前に戻す").format(n=len(result.added), u=len(result.updated)),
+                "今回追加した地域 {n} 件を削除し、更新した地域 {u} 件を取り込み前に戻す").format(n=len(result.added), u=len(result.updated)),
                 yes=self.tr("取り消し")):
             return False
         self._running = True
@@ -516,7 +516,7 @@ class AreaImportDialog(QDialog):
         def done(problems: list) -> None:
             self._running = False
             self.result = None
-            self.status.setText(self.tr("今回の取り込みを取り消した") + ("。" + " / ".join(problems[:3]) if problems else ""))
+            self.status.setText(self.tr("今回の取り込みを取り消し") + ("。" + " / ".join(problems[:3]) if problems else ""))
             self._invalidate()
             self.panel.import_undone(result)
 

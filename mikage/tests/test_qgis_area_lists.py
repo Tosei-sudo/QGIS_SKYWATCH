@@ -268,7 +268,7 @@ def test_the_form_offers_only_the_users_teams(plugin):
     lst = book.lists[0]
     form = area_list_dialog.ListForm(lst, book.teams, book.has_teams, False, book.problems, "t")
     # Not its maker: 公開範囲 stays as it is.
-    assert not form.share.isEnabled() and "作成者だけ" in form.hint.text()
+    assert not form.share.isEnabled() and "作成者のみ" in form.hint.text()
     mine = next(x for x in book.lists if x.name == "自分の確認用")
     form = area_list_dialog.ListForm(mine, book.teams, book.has_teams, True, book.problems, "t")
     form.share.setCurrentIndex(form.share.findData(TEAM))

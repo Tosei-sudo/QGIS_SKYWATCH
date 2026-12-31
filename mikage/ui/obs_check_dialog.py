@@ -234,7 +234,7 @@ class OpenWorkDialog(QDialog):
         self.check_button.setToolTip(self.tr("自分の記録を点検して完了（注意がなければそのまま完了。注意があれば窓で見せる）"))
         self.hand_button = QPushButton(self.tr("ほかの人に渡す…"))
         self.hand_button.setToolTip(self.tr("担当者を替える（記録はそのまま。続きはその人が点検して完了）"))
-        self.release_button = QPushButton(self.tr("手放す"))
+        self.release_button = QPushButton(self.tr("担当を解除"))
         self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像だけ）"))
         self.open_button = QPushButton(self.tr("開く") if why in (GATE, LEAVE) else self.tr("開いて続ける"))
         self.open_button.setToolTip(self.tr("その画像を表示（担当はそのまま）"))

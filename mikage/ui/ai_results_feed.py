@@ -589,7 +589,7 @@ class AiResultsFeed(QObject):
             self._reading_around = None
 
         # (Read already for 観測記録, as when it is asked for both at once: nothing read, 観測記録 not drawn again.)
-        dock.fetch(_tr("まわりの記録の取得"), lambda b: b.read_around(image_id), done, failed, changed=lambda said: said is not None)
+        dock.fetch(_tr("周辺の記録の取得"), lambda b: b.read_around(image_id), done, failed, changed=lambda said: said is not None)
 
     def _refresh_imported(self, expand: bool = True) -> None:
         """What is recorded (and recorded as wrong) on the image; `expand`: and which rows that makes 取り込み済み (誤) too."""
@@ -1106,10 +1106,10 @@ class AiResultsFeed(QObject):
         if not image_id or not any(i.id == image_id for i in book.images):
             if background_layer(image_id or "") is not None:
                 # Open, but without a time it is taken as a background (操作性点検 1, 2026-11-23).
-                self.say(_tr("画像 {id} は撮像日時が読み込み不可のため背景として扱い中（レイヤーを右クリック ▸ 「観測記録の画像にする」）").format(
+                self.say(_tr("画像 {id} は撮像日時を読み込めないため、背景として扱い中（レイヤーを右クリック ▸ 「観測記録の画像にする」）").format(
                     id=image_id))
             else:
-                self.say(_tr("画像 {id} が観測記録の画像一覧になし（画像を開いて）").format(id=image_id or ""))
+                self.say(_tr("画像 {id} は観測記録の画像一覧になし（先に画像を開く）").format(id=image_id or ""))
             return None
         return book
 
@@ -1176,7 +1176,7 @@ class AiResultsFeed(QObject):
         self._refresh_imported()
         made, skipped, wrong = self.entries(rows)
         if not made:
-            self.say(_tr("取り込む結果なし（取り込み済み・誤検出か、位置なし）") if rows else _tr("結果を選択"))
+            self.say(_tr("取り込む結果なし（取り込み済み・誤検出・位置なしのいずれか）") if rows else _tr("結果を選択"))
             return []
 
         def after(saved) -> None:
@@ -1324,7 +1324,7 @@ class AiResultsFeed(QObject):
             specs.append((ring, origin_for(r, source, self._sent_as(row), rejected=True)))
             tags.append(r.tag)
         if not specs:
-            self.say(_tr("誤検出にする結果なし（取り込み済み・誤検出済か、位置なし）") if rows else _tr("結果を選択"))
+            self.say(_tr("誤検出にする結果なし（取り込み済み・誤検出済み・位置なしのいずれか）") if rows else _tr("結果を選択"))
             return []
 
         def after(saved) -> None:
@@ -1338,7 +1338,7 @@ class AiResultsFeed(QObject):
 
         if not dock.ownership_part.owns(dock.ownership_part.image_named(image_id), lambda: self.reject_rows(rows, then)):
             return []
-        result = dock.do(_tr("AI誤検出の記録"), lambda b: b.add_rejections(specs, image=image_id), after)
+        result = dock.do(_tr("AI 誤検出の記録"), lambda b: b.add_rejections(specs, image=image_id), after)
         return result or []
 
     def _image_layer(self) -> Optional[QgsRasterLayer]:

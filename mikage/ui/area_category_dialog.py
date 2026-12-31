@@ -52,7 +52,7 @@ class AreaCategoryForm(QDialog):
         self.cid = QLineEdit(category.id if category else "")
         self.cid.setMaxLength(64)
         self.cid.setPlaceholderText(self.tr("PORT-NAVAL など（英数字と - _）"))
-        self.cid.setToolTip(self.tr("地域が持つカテゴリーの値（CATEGORY_ID）。名前を変えても地域とのつながりは変わらない"))
+        self.cid.setToolTip(self.tr("地域が持つカテゴリーの値（CATEGORY_ID）。名前を変更しても地域との紐付けは維持"))
         self.cid.textChanged.connect(lambda _t: self._note())
         form.addRow(self.tr("ID"), self.cid)
         self.name = QLineEdit(category.name if category else "")
@@ -158,18 +158,18 @@ class AreaCategoryDialog(QDialog):
         self.empty = EmptyNote(self.tree)
         row = QHBoxLayout()
         self.add_button = QPushButton(self.tr("新規…"))
-        self.add_button.setToolTip(self.tr("カテゴリーを作成（選んでいるカテゴリーの下に）"))
+        self.add_button.setToolTip(self.tr("カテゴリーを作成（選択中のカテゴリーの下に）"))
         self.add_button.clicked.connect(lambda: self.add())
         self.edit_button = QPushButton(self.tr("編集…"))
         self.edit_button.clicked.connect(lambda: self.edit())
         self.up_button = QPushButton(self.tr("上へ"))
-        self.up_button.setToolTip(self.tr("同じ上位の中で 1 つ上に"))
+        self.up_button.setToolTip(self.tr("同じ階層の中で 1 つ上へ"))
         self.up_button.clicked.connect(lambda: self.move(-1))
         self.down_button = QPushButton(self.tr("下へ"))
-        self.down_button.setToolTip(self.tr("同じ上位の中で 1 つ下に"))
+        self.down_button.setToolTip(self.tr("同じ階層の中で 1 つ下へ"))
         self.down_button.clicked.connect(lambda: self.move(1))
         self.delete_button = QPushButton(self.tr("削除…"))
-        self.delete_button.setToolTip(self.tr("地域・建物・下のカテゴリーがないカテゴリーを削除（使わなくなったものは「編集…」で有効を外す）"))
+        self.delete_button.setToolTip(self.tr("地域・建物・下のカテゴリーがないカテゴリーを削除（使用しなくなったものは「編集…」で「有効」のチェックを外す）"))
         self.delete_button.clicked.connect(lambda: self.delete())
         for b in (self.add_button, self.edit_button, self.up_button, self.down_button, self.delete_button):
             row.addWidget(b)
@@ -341,7 +341,7 @@ class AreaCategoryDialog(QDialog):
         used = [c for c in chosen if counts.get(c.id.casefold())]
         if used:
             names = "、".join(f"{c.name}（{counts[c.id.casefold()]} 件）" for c in used[:5])
-            self.status.setText(self.tr("地域があるカテゴリーは削除不可: {names}。使わなくなったものは「編集…」で「有効」を外す").format(names=names))
+            self.status.setText(self.tr("地域があるカテゴリーは削除不可: {names}。使用しなくなったものは「編集…」で「有効」のチェックを外す").format(names=names))
             return
         under = [c for c in self.book.categories if c.parent and c.parent.casefold() in {x.id.casefold() for x in chosen}
                  and c.id.casefold() not in {x.id.casefold() for x in chosen}]

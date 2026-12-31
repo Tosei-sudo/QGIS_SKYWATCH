@@ -89,7 +89,7 @@ class SearchPart:
         """
         box = self.corners_area(corners) if corners else self.view_area()
         if box is None:
-            why = self.tr("地図に表示中のものなし（文に場所を書くか、画像かレイヤーを開くと検索可能）")
+            why = self.tr("地図に表示中のものなし（文に場所を入力するか、画像かレイヤーを開くと検索可能）")
             done(self._merged_versions([(catalog, [], None, why) for catalog in catalogs]))
             return
         search = CatalogSearch(acquired_from=start, acquired_to=end)
@@ -295,7 +295,7 @@ class SearchPart:
             text += self.tr("（同じ画像 {m} 件を 1 件に）").format(m=merged)
         waiting = [p.catalog.label for p in searched if p.reading]
         if waiting:
-            text += self.tr("。{labels} を待っています").format(labels="・".join(waiting))
+            text += self.tr("。{labels} は応答待ち").format(labels="・".join(waiting))
         problems = [p.problem for p in listed.parts if p.problem]
         return "\n".join([text, *problems])
 

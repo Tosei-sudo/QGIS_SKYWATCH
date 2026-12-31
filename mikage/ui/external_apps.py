@@ -36,7 +36,7 @@ def one_text(app: ExternalApp) -> str:
 
 
 def tip(apps: Sequence[ExternalApp], what: str) -> str:
-    """The entries' tooltip: what is handed to which program (`what`: 「選んだ画像のファイル」…)."""
+    """The entries' tooltip: what is handed to which program (`what`: 「選択した画像のファイル」…)."""
     names = "・".join(a.label for a in apps)
     return tr("{what}を {names} で開く（ファイルのパスを渡して起動。設定ファイルの externalApps）").format(what=what, names=names)
 
@@ -111,9 +111,7 @@ class LinkBoxes(QWidget):
         for app, text in zip(apps, texts):
             box = QCheckBox(text)
             box.setToolTip(plain_tip(tr(
-                "MIKAGE で画像を開くとき、元の画像のファイルを {label} でも開く（ブラウザの新着画像などから開いたときも。PC ごとに記憶）\n"
-                "一度に {m} ファイルまで。サーバー上（URL）の画像とファイルのない画像は対象外\n"
-                "開いている窓に加わるか新しい窓になるかは {label} しだい。「前の画像を閉じる」でも {label} の画像は閉じない"
+                "MIKAGE で画像を開くとき、元の画像のファイルを {label} でも開く（ブラウザの新着画像などから開いた場合も対象。PC ごとに記憶）\n一度に {m} ファイルまで。サーバー上（URL）の画像とファイルのない画像は対象外\n開いているウィンドウに追加されるか、新しいウィンドウになるかは {label} によって異なる。「前の画像を閉じる」でも {label} の画像は閉じない"
             ).format(label=app.label, m=MOST_AT_ONCE)))
             box.setChecked(app.label in ticked)
             box.toggled.connect(lambda on, label=app.label: self._ticked(label, on))
@@ -143,7 +141,7 @@ def pick_app(apps: Sequence[ExternalApp], parent: Optional[QWidget] = None) -> O
     menu = QMenu(parent)
     menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     menu.setToolTipsVisible(True)
-    title = menu.addAction(tr("どの外部ソフトで開くか"))
+    title = menu.addAction(tr("使用する外部ソフト"))
     title.setEnabled(False)
     menu.addSeparator()
     entries = {menu.addAction(a.label): a for a in apps}
@@ -174,6 +172,6 @@ def said(app: ExternalApp, handed: list[str], problems: list[str], more: bool = 
     if text and more:
         text += tr("（先頭の {m} 件）").format(m=MOST_AT_ONCE)
     if problems:
-        why = problems[-1] if len(problems) == 1 else tr("{n} 件は開けない（{p}）").format(n=len(problems), p=problems[-1])
+        why = problems[-1] if len(problems) == 1 else tr("{n} 件は対象外（{p}）").format(n=len(problems), p=problems[-1])
         text = "　".join(t for t in (text, why) if t)
     return text

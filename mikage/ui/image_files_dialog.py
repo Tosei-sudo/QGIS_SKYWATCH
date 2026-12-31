@@ -74,7 +74,7 @@ class ImageFilesDialog(QDialog):
         self.list.itemChanged.connect(lambda *_: self._count())
         self.list.itemDoubleClicked.connect(lambda item, _column: self._open_only(item))
         layout.addWidget(self.list, 1)
-        hint = QLabel(_tr("ダブルクリックでその画像だけを開く"))
+        hint = QLabel(_tr("ダブルクリックでその画像のみを開く"))
         hint.setEnabled(False)
         layout.addWidget(hint)
         row = QHBoxLayout()

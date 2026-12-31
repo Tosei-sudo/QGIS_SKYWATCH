@@ -1,6 +1,6 @@
 """
 担当の決まりと点検 in QGIS (tsudo 2026-12-05, 観測記録の品質保証): 「点検して完了」 (no window when nothing
-is found, 2026-12-07), its window and 「点検だけ」, one's 担当 on
+is found, 2026-12-07), its window and 「点検のみ」, one's 担当 on
 another image closed before recording on the next, the 担当 left open shown at the start, the 担当 not
 moving said in the 分担 list, the form kept through a QGIS closed half way, offline.
 """
@@ -112,7 +112,7 @@ def test_who_asks_for_a_check_under_way_is_told_how_it_ends(plugin):
 
 
 def test_looking_over_only_shows_the_window_and_leaves_it_open(plugin):
-    """「点検だけ（完了しない）」 (the 分担 row's right-click, tsudo 2026-12-07): the window even with nothing found, Enter closes it."""
+    """「点検のみ（完了しない）」 (the 分担 row's right-click, tsudo 2026-12-07): the window even with nothing found, Enter closes it."""
     p, iface, dock, tmp_path = plugin
     fake, work, _ = _setup(p, tmp_path, mode="exclusive")
     bar = dock.assignment_bar
@@ -120,7 +120,7 @@ def test_looking_over_only_shows_the_window_and_leaves_it_open(plugin):
     image = dock.book.current
     assert wait_for(lambda: _own_row(work, image.id) is not None and bar.check_button.isVisible())
     dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
-    assert bar.check_only_action.text() == "点検だけ（完了しない）"
+    assert bar.check_only_action.text() == "点検のみ（完了しない）"
     bar.check_only_action.trigger()
     dialog = dock.check_dialog()
     assert dialog is not None and dialog.findings.count() == 0 and dialog.look_only
@@ -148,7 +148,7 @@ def test_the_row_offers_looking_over_only_on_its_right_click(plugin):
     bar.contextMenuEvent(event)
     assert event.isAccepted() and bar._menu.actions() == [bar.check_only_action]
     bar._menu.close()
-    assert "点検だけ" in bar.check_button.toolTip()
+    assert "点検のみ" in bar.check_button.toolTip()
 
 
 def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):

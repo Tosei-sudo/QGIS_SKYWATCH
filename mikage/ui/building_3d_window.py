@@ -275,7 +275,7 @@ class Building3DWindow(QWidget):
                 b=self.model.building.label, n=building.label), yes=self.tr("破棄して開く")):
             return False
         self.loading = building.id
-        self.setWindowTitle(self.tr("立体の編集 — {b}（{i}）").format(b=building.label, i=building.id))
+        self.setWindowTitle(self.tr("立体の編集: {b}（{i}）").format(b=building.label, i=building.id))
         self.result.setText("")
         self.show()
         self.raise_()
@@ -297,7 +297,7 @@ class Building3DWindow(QWidget):
         def failed(message: str) -> None:
             if self.loading == building.id:
                 self._opened(building, [], [])
-                self.result.setText(self.tr("開口部と 3D を読めなかった（開口部なしで開いた）: {m}").format(m=message))
+                self.result.setText(self.tr("開口部と 3D の読み込みに失敗（開口部なしで表示）: {m}").format(m=message))
 
         self.read_task = run_task(self.tr("立体の読み込み"), work, done, failed, hidden=True)
         return True
@@ -361,7 +361,7 @@ class Building3DWindow(QWidget):
         shadow = self.dock.shadow_height()
         self.shadow_button.setVisible(shadow is not None)
         if shadow is not None:
-            self.shadow_button.setText(self.tr("「影から高さ」で測った {h:.1f} m を入れる").format(h=shadow[0]))
+            self.shadow_button.setText(self.tr("「影から高さ」で計測した {h:.1f} m を入力").format(h=shadow[0]))
         if rows:
             self._fill_openings()
         else:
@@ -369,8 +369,7 @@ class Building3DWindow(QWidget):
         pro = self.pro_rows()
         self.banner.setVisible(bool(pro))
         if pro:
-            self.banner.setText(self.tr("この建物には 3D の表に別に作った立体があります（出典: {s}）。数値で保存すると、その立体を置き換えます"
-                                        "（保存の前に聞きます）。置き換えなければ、台帳の高さだけを保存できます。")
+            self.banner.setText(self.tr("3D の表に、別に作成した立体あり（出典: {s}）。数値で保存すると、その立体を置き換え（保存の前に確認）。置き換えない場合は、台帳の高さのみ保存可能")
                                 .format(s="・".join(dict.fromkeys(r.source or self.tr("出典なし") for r in pro))))
         source = self.tr("形状の出典: 数値") + (self.tr("（保存すると 3D の表の立体を置き換える）") if pro else "")
         changed = m.differences(self.initial) if self.initial is not None else []
@@ -381,7 +380,7 @@ class Building3DWindow(QWidget):
             notes.append(self.tr("壁にない開口部 {n} 件はそのまま（外形の壁から 1 m 以上離れている）").format(n=len(m.off_wall)))
         self.notes.setText("。".join(notes))
         self.notes.setVisible(bool(notes))
-        self.opening_hint.setText(self.tr("行を選択すると図で強調") if m.openings else self.tr("壁のダブルクリックでも追加"))
+        self.opening_hint.setText(self.tr("行を選択すると図で強調") if m.openings else self.tr("壁のダブルクリックでも追加可能"))
 
     def _fill_openings(self) -> None:
         m = self.model
@@ -409,7 +408,7 @@ class Building3DWindow(QWidget):
             self.table.setCellWidget(i, 4, state)
             drop = QToolButton()
             drop.setText("×")
-            drop.setToolTip(self.tr("この開口部を消す（保存で開口部の表から削除）"))
+            drop.setToolTip(self.tr("この開口部を削除（保存時に開口部の表からも削除）"))
             drop.clicked.connect(lambda _on=False, oid=o.id: self.remove_opening(oid))
             self.table.setCellWidget(i, 5, drop)
         self.table.blockSignals(False)
@@ -548,8 +547,7 @@ class Building3DWindow(QWidget):
         """A 3D made elsewhere: True to replace it, False for the ledger's heights alone, None to stop."""
         pro = self.pro_rows()
         box = QMessageBox(QMessageBox.Icon.Question, self.tr(TITLE), plain_tip(self.tr(
-            "「{b}」には 3D の表に別に作った立体があります（出典: {s}）。数値で保存すると、その立体を数値から作った形に置き換えます。"
-            "置き換えなければ、台帳の高さ（棟・軒・階数）と開口部のみを保存します（見通しはその立体の軒と屋根を台帳の高さに上げ下げする）。")
+            "「{b}」は 3D の表に、別に作成した立体あり（出典: {s}）。数値で保存すると、その立体を数値から作成した形に置き換える。置き換えない場合は、台帳の高さ（棟・軒・階数）と開口部のみを保存（見通しは、その立体の軒と屋根を台帳の高さに合わせて上下させて計算）。")
             .format(b=self.model.building.label, s="・".join(dict.fromkeys(r.source or self.tr("出典なし") for r in pro)))), parent=self)
         replace_button = box.addButton(self.tr("置き換えて保存"), QMessageBox.ButtonRole.AcceptRole)
         heights = box.addButton(self.tr("台帳の高さのみ保存"), QMessageBox.ButtonRole.ActionRole)

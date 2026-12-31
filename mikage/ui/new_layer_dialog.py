@@ -41,11 +41,11 @@ COLUMNS = [
     ("alias", "エイリアス", "属性テーブル・フォームでの表示名（空欄は属性名のまま）"),
     ("type", "型", ""),
     ("required", "必須", "値の空欄を禁止"),
-    ("defaultValue", "既定値", "新しい地物に最初から入る値（日付は 2026-10-17 や 2026-10-17 09:30）"),
+    ("defaultValue", "既定値", "新しい地物に最初から設定する値（日付は 2026-10-17 や 2026-10-17 09:30）"),
     ("length", "文字数の上限", "文字列のみ"),
     ("min", "最小", "数値のみ"),
     ("max", "最大", "数値のみ"),
-    ("codes", "候補値", "例: 1=住宅, 2=店舗（値だけでも可）。フォームで選択可能な値"),
+    ("codes", "候補値", "例: 1=住宅, 2=店舗（値のみも可）。フォームで選択可能な値"),
 ]
 COL = {key: i for i, (key, _, _) in enumerate(COLUMNS)}
 #: Where a template comes from, as the list groups them.
@@ -459,12 +459,12 @@ class ScratchDialogHook(QObject):
         h.setContentsMargins(0, 0, 0, 0)
         h.addWidget(QLabel(self.tr("テンプレート")))
         combo = QComboBox(row)
-        combo.addItem(self.tr("使わない（QGIS 標準）"), None)
+        combo.addItem(self.tr("使用しない（QGIS 標準）"), None)
         for source, template in self.templates():
             combo.addItem(template.name, (source, template.name))
             if template.description:
                 combo.setItemData(combo.count() - 1, template.description, Qt.ItemDataRole.ToolTipRole)
-        combo.setToolTip(self.tr("選ぶとテンプレート付きの作成画面に切り替え（エイリアス・必須・候補値・既定値も設定）"))
+        combo.setToolTip(self.tr("選択するとテンプレート付きの作成画面に切り替え（エイリアス・必須・候補値・既定値も設定）"))
         h.addWidget(combo, 1)
 
         def picked(i: int) -> None:

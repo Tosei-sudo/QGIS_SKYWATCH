@@ -43,7 +43,7 @@ FLOATING_KEY = "docksFloating"
 #: Off in the tests (conftest), where a page popping up in every plugin test would get in the way.
 ENABLED = True
 
-POINT_CHOICES = [(1, "1 点（位置だけ）"), (2, "2 点（後端 → 前端で長さ・向き）"), (3, "3 点（＋片側の側面で幅）"), (4, "4 点（＋両側の側面で幅）")]
+POINT_CHOICES = [(1, "1 点（位置のみ）"), (2, "2 点（後端 → 前端で長さ・向き）"), (3, "3 点（＋片側の側面で幅）"), (4, "4 点（＋両側の側面で幅）")]
 
 
 def tr(text: str) -> str:
@@ -152,7 +152,7 @@ class FirstSetupDialog(QDialog):
         self.setWindowTitle(tr("最初の設定") if first else tr("担当と個人設定"))
         layout = QVBoxLayout(self)
         intro = QLabel(tr("MIKAGE へようこそ。担当と使い方を選択\nあとでメニュー「担当と個人設定…」から変更可能") if first else
-                       tr("担当を変えると、メニュー・ツールバー・ドックに出る機能が変わる"))
+                       tr("担当を変更すると、メニュー・ツールバー・ドックに表示される機能が変わる"))
         # (Its lines broken by hand: see the roles below.)
         layout.addWidget(intro)
 
@@ -183,7 +183,7 @@ class FirstSetupDialog(QDialog):
             self.role_checks[role.name] = check
         self._show_roles(self._current_names())
         self.touched = False
-        rule = QLabel(tr("チェックした担当で使う機能だけを、メニュー・ツールバー・ドックのボタンに表示\nどれも選ばないときは、管理者の機能のほかはすべて表示"))
+        rule = QLabel(tr("チェックした担当で使用する機能のみを、メニュー・ツールバー・ドックのボタンに表示\nいずれも選択しない場合は、管理者の機能を除いてすべて表示"))
         box.addSpacing(6)
         box.addWidget(rule)
         self.where = QLabel()
@@ -201,7 +201,7 @@ class FirstSetupDialog(QDialog):
         docks_box = QGroupBox(tr("ドックの表示"))
         docks_layout = QVBoxLayout(docks_box)
         self.joined = QRadioButton(tr("メイン画面に連結（タブでまとめる）"))
-        self.floating = QRadioButton(tr("別ウィンドウで表示（ドックごとに独立したウィンドウ。別の画面にも配置可能）"))
+        self.floating = QRadioButton(tr("別ウィンドウで表示（ドックごとに独立したウィンドウ。別のモニターにも配置可能）"))
         group = QButtonGroup(self)
         group.addButton(self.joined)
         group.addButton(self.floating)
@@ -225,8 +225,7 @@ class FirstSetupDialog(QDialog):
         form.addRow(tr("観測記録のクリック数"), self.points)
         # 主たるチーム (tsudo 2026-12-09, core/users.py): one of one's teams, in a shared table.
         self.team = QComboBox()
-        self.team.setToolTip(tr("自分が主に入っているチーム。観測記録の二重確認（担当を完了したとき確認待ちにするか）は"
-                                "このチームとその上のチームの設定で決まる。新しい撮像依頼のチームの初期値にもなる"))
+        self.team.setToolTip(tr("自分が主に所属するチーム。観測記録の二重確認（担当を完了したとき確認待ちにするか）は、このチームとその上のチームの設定で決まる。新しい撮像依頼のチームの初期値にも使用"))
         self.team_note = QLabel()
         self._team_groups: Optional[list] = None
         self._show_teams()
@@ -250,16 +249,14 @@ class FirstSetupDialog(QDialog):
         for id_, label in theme.LOOKS:
             self.look.addItem(tr(label), id_)
         self.look.setCurrentIndex(max(0, self.look.findData(theme.look())))
-        self.look.setToolTip(tr("このプラグインのドックと画面の見た目。標準: これまでどおり。スマート: 見出しを紺に、"
-                                "一覧や入力欄を白いカードにした見た目。QGIS の暗いテーマにも合わせる。QGIS の画面は変えない"))
+        self.look.setToolTip(tr("このプラグインのドックと画面の見た目。標準: 従来どおり。スマート: 見出しを紺に、一覧や入力欄を白いカードにした見た目。QGIS の暗いテーマにも対応。QGIS の画面は変更しない"))
         form.addRow(tr("画面の見た目"), self.look)
         # 時刻の表示 (tsudo 2026-12-15 「日本時間とUTCで個人で切り替えられるように」): 日本時間 unless chosen.
         self.time_zone = QComboBox()
         for id_, label in time_display.CHOICES:
             self.time_zone.addItem(tr(label), id_)
         self.time_zone.setCurrentIndex(max(0, self.time_zone.findData(settings.time_zone_choice())))
-        self.time_zone.setToolTip(tr("画面の日時と、日時の入力欄の時刻。UTC では日時の後ろに「UTC」が付く。"
-                                     "ファイル・通報の書式・Esri に書く値と、撮像依頼の時間帯（日本時間）は変わらない"))
+        self.time_zone.setToolTip(tr("画面の日時と、日時の入力欄の時刻。UTC では日時の後ろに「UTC」を付けて表示。ファイル・通報の書式・Esri に書き込む値と、撮像依頼の時間帯（日本時間）は変わらない"))
         form.addRow(tr("時刻の表示"), self.time_zone)
         # ブラウザ (tsudo 2026-12-19: Windows' default browser cannot be changed from Edge, and dashboards are wanted in Chrome):
         # the settings file's unless chosen.
@@ -272,12 +269,10 @@ class FirstSetupDialog(QDialog):
                 label = f"{label}（この PC になし）"
             self.browser.addItem(tr(label), id_)
         self.browser.setCurrentIndex(max(0, self.browser.findData(browser_io.person_choice())))
-        self.browser.setToolTip(tr("統合データ分析・ダッシュボード・新着画像、ヘルプの「ブラウザで開く」、参考情報や分類体系のリンクを開くブラウザ。"
-                                   "Google Chrome は Windows の既定のブラウザが Edge のままでも MIKAGE が起動して開く（この PC にないときは"
-                                   "既定のブラウザ）。メールとフォルダは Windows のまま"))
+        self.browser.setToolTip(tr("統合データ分析・ダッシュボード・新着画像、ヘルプの「ブラウザで開く」、参考情報や分類体系のリンクを開くブラウザ。Google Chrome は、Windows の既定のブラウザが Edge のままでも MIKAGE が起動して開く（この PC にない場合は既定のブラウザ）。メールとフォルダは Windows の設定のまま"))
         form.addRow(tr("ブラウザ"), self.browser)
         # 生成 AI (tsudo 2026-11-21: 「生成AIの機能はオプトインにしよう」): off until turned on here.
-        self.ai = QCheckBox(tr("使う（文章の手伝い・ミカゲと話す。この PC で動く生成 AI）"))
+        self.ai = QCheckBox(tr("使用する（文章の手伝い・ミカゲと話す。この PC で動作する生成 AI）"))
         self.ai.setChecked(text_assist is not None and text_assist.enabled)
         self._ai_offered()
         if text_assist is not None:
@@ -326,7 +321,7 @@ class FirstSetupDialog(QDialog):
 
     def _teams_failed(self, message: str) -> None:
         try:
-            self._show_teams(tr("チームは読み込み不可（今の主たるチームのまま）: {0}").format(message))
+            self._show_teams(tr("チームは読み込み不可（現在の主たるチームのまま）: {0}").format(message))
         except RuntimeError:
             pass
 
@@ -339,7 +334,7 @@ class FirstSetupDialog(QDialog):
         names = [] if groups is None else [n for n in mine(groups, self.team_keeper.user()) if find_group(groups, n).active]
         self.team.blockSignals(True)
         self.team.clear()
-        self.team.addItem(tr("（決めない）"), "")
+        self.team.addItem(tr("（指定しない）"), "")
         for n in names:
             self.team.addItem(n, n)
         if chosen and not any(same(chosen, n) for n in names):
@@ -353,12 +348,12 @@ class FirstSetupDialog(QDialog):
         elif groups is None:
             text = ""
         elif not names:
-            text = tr("自分が入っているチームなし（撮像依頼 ▸ チーム… でメンバーに追加）")
+            text = tr("所属するチームなし（撮像依頼 ▸ チーム… でメンバーに追加）")
         else:
-            text = tr("決めないときは、入っているチームのどれかが二重確認なら確認待ち")
+            text = tr("指定しない場合は、所属するチームのいずれかが二重確認なら確認待ち")
         where = self.team_keeper.where_kept() if self.team_keeper is not None else ""
         self.team_note.setText("\n".join(t for t in (text, tr(where)) if t))
-        self.team_note.setToolTip(tr("前回送れなかった理由: {0}").format(self.team_keeper.failure)
+        self.team_note.setToolTip(tr("前回の送信に失敗した理由: {0}").format(self.team_keeper.failure)
                                   if self.team_keeper is not None and self.team_keeper.failure else "")
 
     def chosen_team(self) -> str:
@@ -368,7 +363,7 @@ class FirstSetupDialog(QDialog):
         """「生成 AI の機能」 can be turned on only when the settings give a task a model."""
         configured = self.text_assist is not None and self.text_assist.configured
         self.ai.setEnabled(configured)
-        self.ai.setToolTip(tr("使うと、備考を整える・依頼文から下書き・ミカゲと話すなどが出る（モデルは使うときに読み込む）")
+        self.ai.setToolTip(tr("オンにすると、備考を整える・依頼文から下書き・ミカゲと話すなどを表示（モデルは使用するときに読み込み）")
                            if configured else tr("生成 AI のモデルが未設定（管理者に連絡: textAssist）［E703］"))
 
     def _current_names(self) -> list[str]:
@@ -392,7 +387,7 @@ class FirstSetupDialog(QDialog):
         if self.keeper is not None:
             self.where.setText(tr(self.keeper.where_kept()))
             # Why it could not be sent (a server's message can be long): on the mouse.
-            self.where.setToolTip(tr("前回送れなかった理由: {0}").format(self.keeper.failure) if self.keeper.failure else "")
+            self.where.setToolTip(tr("前回の送信に失敗した理由: {0}").format(self.keeper.failure) if self.keeper.failure else "")
             self.where.setVisible(True)
         else:
             self.where.setVisible(False)

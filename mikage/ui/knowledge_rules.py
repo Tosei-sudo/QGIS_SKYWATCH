@@ -45,7 +45,7 @@ class RulesButton(QPushButton):
         self.setText(tr("分類のルール {n}").format(n=len(titles)) if titles else tr("分類のルール"))
         self.setEnabled(bool(titles))
         if titles:
-            self.setToolTip(plain_tip("\n".join([tr("ナレッジの「分類のルール」を横の窓で開く"), *titles[:TOLD], *(["…"] if len(titles) > TOLD else [])])))
+            self.setToolTip(plain_tip("\n".join([tr("ナレッジの「分類のルール」を横の画面で開く"), *titles[:TOLD], *(["…"] if len(titles) > TOLD else [])])))
         else:
             self.setToolTip(tr("ナレッジに「分類のルール」の記事なし") if shelf.read else plain_tip(shelf.error or tr("読み込み中…")))
 

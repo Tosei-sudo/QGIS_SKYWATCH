@@ -177,8 +177,8 @@ class AuditKeeper(QObject):
         self.record_clocks()
         s = self.log.status
         for key, error, title, text in (
-            ("send", s.send_error, tr("監査ログ"), tr("送信先フォルダへの送信に失敗: {e}。この PC に残し、送れるようになったら送信")),
-            ("write", s.write_error, tr("監査ログ"), tr("この PC のログへの書き込みに失敗: {e}。書けるようになるまでメモリに保持")),
+            ("send", s.send_error, tr("監査ログ"), tr("送信先フォルダへの送信に失敗: {e}。この PC に保持し、送信可能になり次第送信")),
+            ("write", s.write_error, tr("監査ログ"), tr("この PC のログへの書き込みに失敗: {e}。書き込み可能になるまでメモリに保持")),
         ):
             if not error:
                 if self._told.pop(key, None) is not None:
@@ -247,7 +247,7 @@ class AuditDialog(QDialog):
         self.send_button.clicked.connect(lambda _on=False: self.send())
         row.addWidget(self.send_button)
         self.check_button = QPushButton(tr("送信先を点検"))
-        self.check_button.setToolTip(tr("送信先フォルダのログの行の番号と、前の行のハッシュの連なりを確認（読むだけ）"))
+        self.check_button.setToolTip(tr("送信先フォルダのログの行の番号と、前の行のハッシュの連なりを確認（読み取りのみ）"))
         self.check_button.clicked.connect(lambda _on=False: self.check_folder())
         row.addWidget(self.check_button)
         self.local_button = QPushButton(tr("この PC のフォルダ"))
@@ -278,16 +278,16 @@ class AuditDialog(QDialog):
         target = self.target()
         if target:
             lines.append(tr("送信先: {f}（{m:g} 分ごと・{fmt}・{enc}）").format(f=target, m=s.send_minutes, fmt=s.format, enc=s.file_encoding))
-            lines.append(tr("最後の送信: {w}").format(w=f"{_when(st.last_sent)}（{_size(st.sent_bytes)}）" if st.last_sent else tr("まだ")))
+            lines.append(tr("最後の送信: {w}").format(w=f"{_when(st.last_sent)}（{_size(st.sent_bytes)}）" if st.last_sent else tr("なし")))
             lines.append(tr("未送信: {n}").format(n=_size(log.unsent())))
             if st.send_error:
                 lines.append(tr("送信に失敗: {e}（{t} から）").format(e=st.send_error, t=_when(st.failing_since)))
         else:
-            lines.append(tr("送信先: なし（この PC だけに残す。auditLog.folder で指定）"))
+            lines.append(tr("送信先: なし（この PC にのみ保存。auditLog.folder で指定）"))
         if st.write_error:
             lines.append(tr("書き込みに失敗: {e}").format(e=st.write_error))
         if st.lost:
-            lines.append(tr("書けずに失われた行: {n}").format(n=st.lost))
+            lines.append(tr("書き込めずに失われた行: {n}").format(n=st.lost))
         self.summary.setText("\n".join(lines))
         self.send_button.setEnabled(bool(target) and s.enabled)
         self.check_button.setEnabled(bool(target) and self._task is None)

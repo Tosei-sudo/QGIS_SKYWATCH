@@ -123,7 +123,7 @@ class DashInputsWeb:
 
     def ready(self) -> Optional[str]:
         if self.context.loading:
-            return "MIKAGE が設定ファイルを読んでいるところ（少し待って更新）"
+            return "MIKAGE が設定ファイルを読み込み中（しばらく待って更新）"
         if self.context.config is None:
             return "MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選ぶ）"
         return None
@@ -267,7 +267,7 @@ class DashInputsWeb:
             try:
                 value = json.loads(answer.decode("utf-8-sig"))
             except (ValueError, UnicodeDecodeError):
-                raise EsriError("材料を送った答えが読み込み不可") from None
+                raise EsriError("材料の送信に対する応答は読み込み不可") from None
             if isinstance(value, dict) and isinstance(value.get("error"), dict):
                 raise EsriError(f"{value['error'].get('code')} {value['error'].get('message') or ''}".strip())
             return value if isinstance(value, dict) else {}
@@ -377,7 +377,7 @@ def _open_folder(env: DashInputsWeb, value: dict) -> str:
 
     path = value.get("path") or ""
     if not path or not env.main.call(lambda: show_folder(path), WAIT_S, late=True):
-        raise InputError("フォルダを開けない")
+        raise InputError("フォルダの表示に失敗")
     return "フォルダを表示"
 
 

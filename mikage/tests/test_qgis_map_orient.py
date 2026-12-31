@@ -186,7 +186,7 @@ def test_images_recorded_without_their_files_turn_the_map_by_the_catalogs_azimut
     # A map in degrees: the UTM zone of the footprint's middle; the look (方位角 100° + 180°) up.
     assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654"
     assert abs(screen_way(canvas, 139.7, 35.6, 280)) < 0.2
-    assert dock.status.text() == "A を観測記録へ（ファイルなし）\n地図: WGS 84 / UTM zone 54N、撮像方向が上（回転 79°、カタログの方位角から）", \
+    assert dock.status.text() == "A を観測記録へ追加（ファイルなし）\n地図: WGS 84 / UTM zone 54N、撮像方向が上（回転 79°、カタログの方位角から）", \
         dock.status.text()
     assert dock.orienter.arrow.isVisibleTo(canvas)
     # The whole footprint in the turned view.
@@ -252,7 +252,7 @@ def test_without_their_files_the_flight_and_why_not(without_files, plugin):  # n
     # 北が上 chosen: nothing said, nothing changed.
     dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("north"))
     dock.record_without_files([records["A"]])
-    assert dock.status.text() == "A を観測記録へ（ファイルなし）" and canvas.rotation() == 0
+    assert dock.status.text() == "A を観測記録へ追加（ファイルなし）" and canvas.rotation() == 0
 
 
 def test_the_satellite_up_the_flight_and_why_not(opened):
@@ -390,7 +390,7 @@ def test_the_enhance_docks_buttons_turn_the_map_for_its_image(opened, plugin):  
     row.buttons["look"].click()
     assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654"
     assert abs(screen_way(canvas, 139.7, 35.6, 280)) < 0.2
-    assert row.note.text() == "回転 79°（撮像方向が上、カタログの方位角から）。地図を WGS 84 / UTM zone 54N に", row.note.text()
+    assert row.note.text() == "回転 79°（撮像方向が上、カタログの方位角から）。地図の投影法を WGS 84 / UTM zone 54N に変更", row.note.text()
     assert [w for w, b in row.buttons.items() if b.isChecked()] == ["look"]
     # 衛: the satellite up; the map already in UTM.
     row.buttons["satellite"].click()
@@ -400,7 +400,7 @@ def test_the_enhance_docks_buttons_turn_the_map_for_its_image(opened, plugin):  
     # 進: not known for this image: the map left as it is, said why.
     row.buttons["flight"].click()
     assert abs(screen_way(canvas, 139.7, 35.6, 100)) < 0.2
-    assert row.note.text().startswith("回さなかった: 進行方向が不明")
+    assert row.note.text().startswith("回転なし: 進行方向が不明")
     assert [w for w, b in row.buttons.items() if b.isChecked()] == ["satellite"]
     # Turned by hand: no button down, nothing said.
     canvas.setRotation(33)

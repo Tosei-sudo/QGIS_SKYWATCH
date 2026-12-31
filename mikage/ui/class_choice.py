@@ -36,7 +36,7 @@ class ClassNamesDialog(QDialog):
         fit_text(self)
         self.setWindowTitle(self.tr("分類の選択"))
         lay = QVBoxLayout(self)
-        head = QLabel(self.tr("分類体系にないクラス。どの分類として記録するか選択（大分類だけでも可）"))
+        head = QLabel(self.tr("分類体系にないクラス。どの分類として記録するか選択（大分類のみも可）"))
         head.setWordWrap(True)
         lay.addWidget(head)
         form = QFormLayout()

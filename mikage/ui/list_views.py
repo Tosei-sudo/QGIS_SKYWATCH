@@ -161,8 +161,7 @@ class ListViews(QObject):
         if button:
             self.button = MenuToolButton()
             self.button.setText(self.tr("ビュー"))
-            self.button.setToolTip(self.tr("一覧の見え方（列の表示と順番、並べ替え、絞り込み）を名前を付けて保存・切り替え。"
-                                           "列の表示と順番は見出しの右クリックでも"))
+            self.button.setToolTip(self.tr("一覧の見え方（列の表示と順番、並べ替え、絞り込み）に名前を付けて保存・切り替え。列の表示と順番は見出しの右クリックでも変更可能"))
             self.button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             menu = QMenu(self.button)
             menu.aboutToShow.connect(lambda: self._fill(menu))
@@ -442,7 +441,7 @@ class ListViews(QObject):
         menu.exec(self.header.mapToGlobal(pos))
 
     def ask_save(self) -> Optional[str]:
-        name, ok = QInputDialog.getText(self.view, self.tr("ビューの保存"), self.tr("ビューの名前（列・並べ替え・絞り込みを保存。自分の PC だけ）"),
+        name, ok = QInputDialog.getText(self.view, self.tr("ビューの保存"), self.tr("ビューの名前（列・並べ替え・絞り込みを保存。自分の PC のみ）"),
                                         QLineEdit.EchoMode.Normal, self.current.get(self.key, ""))
         if not ok or not name.strip():
             return None
@@ -463,7 +462,7 @@ class ListViews(QObject):
             a = menu.addAction(self.tr("（保存したビューなし）"))
             a.setEnabled(False)
         menu.addSeparator()
-        menu.addAction(self.tr("今の表示を名前を付けて保存…"), self.ask_save)
+        menu.addAction(self.tr("現在の表示に名前を付けて保存…"), self.ask_save)
         if chosen in names:
             menu.addAction(self.tr("「{n}」に上書き保存").format(n=menu_text(chosen)), lambda: self.save(chosen))
         if names:

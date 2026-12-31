@@ -115,7 +115,7 @@ class CloudDock(PluginDock):
         self.next_button.setToolTip(self.tr("次の時刻"))
         self.next_button.clicked.connect(lambda: self.slider.setValue(self.slider.value() + 1))
         self.now_button = QPushButton(self.tr("今"))
-        self.now_button.setToolTip(self.tr("今に最も近い予報時刻"))
+        self.now_button.setToolTip(self.tr("現在に最も近い予報時刻"))
         self.now_button.clicked.connect(self.to_now)
         for b in (self.prev_button, self.play_button, self.next_button, self.now_button):
             b.setEnabled(False)
@@ -153,7 +153,7 @@ class CloudDock(PluginDock):
     def describe(self) -> None:
         config = self.context.config.cloud_forecast
         if config is None:
-            self.source.setText(self.tr("雲量予報は使わない（組織の設定）。ファイルを開いて表示"))
+            self.source.setText(self.tr("雲量予報は不使用（組織の設定）。ファイルを開いて表示"))
         elif config.local:
             where = config.file or config.folder
             self.source.setText(self.tr("{label}: {where}").format(label=config.label, where=where))

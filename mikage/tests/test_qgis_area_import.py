@@ -72,7 +72,7 @@ def test_areas_imported_from_a_file_and_the_import_undone(org, tmp_path):
         ({"NAME": "灯台"}, {"type": "Point", "coordinates": [139.75, 35.25]}),
     ])
     d = open_import(panel)
-    assert "いま 3 件" in d.target.text()
+    assert "現在 3 件" in d.target.text()
     assert d.choose_file(path)
     assert "地物 4 件（面 3・点 1）" in d.source_note.text() and "EPSG:4326" in d.source_note.text()
     # Columns guessed from the layer's own field names; 用途 for new areas 関心地域 by default.
@@ -113,10 +113,10 @@ def test_areas_imported_from_a_file_and_the_import_undone(org, tmp_path):
     # 今回の取り込みを取り消し: the new area deleted, 横須賀港 as it was.
     assert d.undo(ask=False)
     assert wait_for(lambda: not d._running and d.result is None), d.status.text()
-    assert d.status.text() == "今回の取り込みを取り消した" and not d.undo_button.isEnabled()
+    assert d.status.text() == "今回の取り込みを取り消し" and not d.undo_button.isEnabled()
     assert attributes() == before
     assert places.rows[1]["geometry"]["rings"][0][2] == [139.70, 35.60]
-    assert wait_for(lambda: panel.status.text().startswith("今回の取り込みを取り消した"))
+    assert wait_for(lambda: panel.status.text().startswith("今回の取り込みを取り消し"))
     d.close()
 
 
@@ -169,7 +169,7 @@ def test_the_import_from_the_menu(org):
     assert dock.isVisible() and dock.tabs.currentWidget() is panel
     assert wait_for(lambda: panel.import_dialog is not None and panel.import_dialog.isVisible())
     d = panel.import_dialog
-    assert "いま 3 件" in d.target.text()
+    assert "現在 3 件" in d.target.text()
     # Chosen again: the same window.
     p.entry_action("地名・共有の関心地域の取り込み…").trigger()
     assert panel.import_dialog is d

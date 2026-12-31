@@ -56,10 +56,10 @@ def test_the_shapes_become_layers_and_the_map_goes_there(shown):
     m.show("新着画像", ["LINESTRING (139 35, 140 36)"])
     assert sorted(layer.name() for layer in layers()) == ["新着画像", "観測記録"]
     # Nothing readable: why, and no layer.
-    with pytest.raises(DashboardError, match="地図に出せる図形なし"):
+    with pytest.raises(DashboardError, match="地図に表示可能な図形なし"):
         m.show("x", ["POINT (abc)"])
     # A shape not readable among others: shown, and told.
-    assert "読めなかったもの" in m.show("観測記録", ["POINT (139 35)", "NOT A SHAPE"])["message"]
+    assert "読み込みに失敗したもの" in m.show("観測記録", ["POINT (139 35)", "NOT A SHAPE"])["message"]
 
 
 def test_the_page_s_request_waits_for_qgis_s_main_thread(shown):

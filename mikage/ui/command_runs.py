@@ -66,7 +66,7 @@ def plan_files(dock, r: Reading, systems) -> str:
     code = system_of(r)
     choose(dock.system_filter, code)
     dock.run()
-    return tr("撮像計画ファイル出力: {d}・{s} を計算（書き出しは画面で）").format(d=d.isoformat(), s=system_label(systems, code))
+    return tr("撮像計画ファイル出力: {d}・{s} を計算（書き出しは画面で実行）").format(d=d.isoformat(), s=system_label(systems, code))
 
 
 def schedule(dock, r: Reading) -> str:
@@ -103,7 +103,7 @@ def follow(dock, r: Reading) -> str:
             edit.setDate(qdate(d))
     dialog.run(follow=False)
     first, last = dialog.span()
-    return tr("計画と実績の照合: {a}〜{b} を表示（照合は画面の「照合」で）").format(a=first.isoformat(), b=last.isoformat())
+    return tr("計画と実績の照合: {a}〜{b} を表示（照合は画面の「照合」で実行）").format(a=first.isoformat(), b=last.isoformat())
 
 
 def quotas(dialog, r: Reading) -> str:
@@ -132,8 +132,8 @@ def new_request(dock, r: Reading) -> str:
     if row is not None and row.offered:
         row.edit.setPlainText(r.text)
         QTimer.singleShot(0, row.ask)
-        return tr("撮像依頼: 新規の依頼に文から下書き（保存は画面で）")
-    return tr("撮像依頼: 新規の依頼（保存は画面で）")
+        return tr("撮像依頼: 新規の依頼に文から下書き（保存は画面で実行）")
+    return tr("撮像依頼: 新規の依頼（保存は画面で実行）")
 
 
 def outage(dialog, r: Reading) -> str:
@@ -146,7 +146,7 @@ def outage(dialog, r: Reading) -> str:
             form.kind.setCurrentIndex(1)
             form.system.setCurrentText(r.systems[0])
         form.note.setPlainText(r.text)
-    return tr("衛星・システムの障害情報: 登録の画面（保存は画面で）")
+    return tr("衛星・システムの障害情報: 登録の画面（保存は画面で実行）")
 
 
 # ---- 画像 (features/images.py) --------------------------------------------------------------------------
@@ -225,7 +225,7 @@ def obs_export(dock, r: Reading) -> str:
         dialog.apply_search(found)
 
     dialog.prepare(fill)
-    return tr("観測記録の書き出し: 文の条件を入れた（保存は画面で）")
+    return tr("観測記録の書き出し: 文の条件を入力済み（保存は画面で実行）")
 
 
 def handover(dock) -> str:
@@ -235,7 +235,7 @@ def handover(dock) -> str:
 
 def alert(dock) -> str:
     dock.open_alerts(0)
-    return tr("通報文の作成（送信は画面で）")
+    return tr("通報文の作成（送信は画面で実行）")
 
 
 # ---- 地図 (features/maps.py) ----------------------------------------------------------------------------

@@ -92,7 +92,7 @@ def test_a_satellite_said_and_the_value_changed_by_hand(plugin):
     assert card.chosen().sensors == ["OPT 1"] and card.sensors_note.text() == "→ OPT 1（1 センサー）"
     # A name of no sensor of the catalog: said, the button off until it is put right or cleared.
     card.sensors.setText("NOPE")
-    assert card.sensors_note.text() == "当たるセンサーが画像カタログになし" and not card.run_button.isEnabled()
+    assert card.sensors_note.text() == "該当するセンサーが画像カタログになし" and not card.run_button.isEnabled()
     card.sensors.setText("光学")
     assert card.sensors_note.text().startswith("→ OPT 1（1 センサー）") and card.run_button.isEnabled()
     card.run_button.click()

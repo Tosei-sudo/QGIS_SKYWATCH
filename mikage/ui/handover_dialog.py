@@ -99,7 +99,7 @@ class HandoverDialog(QDialog):
         self.note_button = QPushButton(self.tr("メモ…"))
         self.note_button.clicked.connect(lambda _on=False: self.change_note())
         self.hand_button = QPushButton(self.tr("引き渡し…"))
-        self.hand_button.setToolTip(self.tr("選んだ画像の担当者を変更（交代で続きを任せるときなど）"))
+        self.hand_button.setToolTip(self.tr("選択した画像の担当者を変更（交代で続きを任せるときなど）"))
         self.hand_button.clicked.connect(lambda _on=False: self.hand_over())
         self.release_button = QPushButton(self.tr("解除"))
         self.release_button.clicked.connect(lambda _on=False: self.give_back())
@@ -143,7 +143,7 @@ class HandoverDialog(QDialog):
         h.addLayout(form)
         row = QHBoxLayout()
         self.make_button = QPushButton(self.tr("作成"))
-        self.make_button.setToolTip(self.tr("期間の観測記録・通報・未処理の撮像依頼・分担を読んでメモを作成"))
+        self.make_button.setToolTip(self.tr("期間の観測記録・通報・未処理の撮像依頼・分担を読み込んでメモを作成"))
         self.make_button.clicked.connect(lambda _on=False: self.make())
         row.addWidget(self.make_button)
         row.addWidget(self.memo_draft.button)
@@ -236,7 +236,7 @@ class HandoverDialog(QDialog):
                     item.setBackground(QColor("#fff3e0"))
                     if c == 3:
                         item.setForeground(QColor("#e65100"))
-                        item.setToolTip(self.tr("長く記録がない作業中の担当。本人に確かめてから「引き渡し」で引き取り可能"))
+                        item.setToolTip(self.tr("長く記録がない作業中の担当。本人に確認してから「引き渡し」で引き取り可能"))
                 self.table.setItem(r, c, item)
         if self.bar.source is None:
             self._say(self.tr("分担の表なし（管理者に連絡: assignments）"))
@@ -299,7 +299,7 @@ class HandoverDialog(QDialog):
             # Someone else's 完了 skipped their 点検 and left their records 作業中 (tsudo 2026-12-05: 抜け穴): theirs to close,
             # or handed to oneself first.
             self.status_select.setCurrentText(x.status)
-            self._say(self.tr("{name} の完了は担当者（{who} さん）が「点検して完了」から。代わりに閉じるなら「引き渡し」で自分に替えてから点検して完了").format(
+            self._say(self.tr("{name} の完了は、担当者（{who} さん）の「点検して完了」で実行。代わりに閉じる場合は、「引き渡し」で自分に変更してから点検して完了").format(
                 name=x.label, who=x.assignee or self.tr("（名前なし）")))
             return
         if confirm and not self._mine_or_ask(x, self.tr("状態の変更")):
@@ -337,7 +337,7 @@ class HandoverDialog(QDialog):
         x = self.selected()
         if x is None:
             return
-        if confirm and not same_person(x.assignee, edit_stamp.user_name()) and not self._mine_or_ask(x, self.tr("分担を手放す")):
+        if confirm and not same_person(x.assignee, edit_stamp.user_name()) and not self._mine_or_ask(x, self.tr("担当の解除")):
             return
         self.bar.give_back(x, confirm=confirm)
 
@@ -386,7 +386,7 @@ class HandoverDialog(QDialog):
             if self._after_make is not None:
                 self._after_make = None
                 self.memo_draft.waiting = False
-                self.memo_draft.panel.say(self.tr("期間の終わりが始まりより前のため、下書きなし"))
+                self.memo_draft.panel.say(self.tr("期間の終了が開始より前のため、下書きなし"))
             return
         book = self.dock.book
         scoped = book is not None and book.scoped
@@ -411,7 +411,7 @@ class HandoverDialog(QDialog):
             self.text_edit.setPlainText(text.replace("\r\n", "\n"))
             self._data = data
             self._say(self.tr("引き継ぎメモを作成（編集してから保存・コピー）") if not data.problems
-                      else self.tr("一部を読めずに作成: {p}").format(p="・".join(data.problems)))
+                      else self.tr("一部を読み込めないまま作成: {p}").format(p="・".join(data.problems)))
             then, self._after_make = self._after_make, None
             if then is not None:
                 then()

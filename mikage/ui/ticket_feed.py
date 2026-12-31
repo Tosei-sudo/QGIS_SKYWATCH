@@ -35,7 +35,7 @@ def _what(n: dict[str, Any]) -> str:
 class TicketFeed(PolledFeed):
     NAME = "ticket-feed"
     WHAT = "チケットの知らせ"
-    COLUMNS = ("日時", "番号", "題名", "できごと", "誰", "内容")
+    COLUMNS = ("日時", "番号", "題名", "出来事", "操作者", "内容")
 
     def __init__(self, context, parent=None):
         super().__init__(context, parent)
@@ -100,7 +100,7 @@ class TicketFeed(PolledFeed):
 
     def _tell(self, new: list) -> None:
         first, one = new[0], len({n["ticket"] for n in new}) == 1
-        self.tell(self.tr("チケット"), self.line(first) if len(new) == 1 else self.tr("知らせ {n} 件").format(n=len(new)),
+        self.tell(self.tr("チケット"), self.line(first) if len(new) == 1 else self.tr("通知 {n} 件").format(n=len(new)),
                   (lambda: self.open_ticket(first["ticket"], first.get("no") or "")) if one else lambda: self.open_list())
 
     # ---- the list ------------------------------------------------------------------------------------------------

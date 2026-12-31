@@ -54,11 +54,10 @@ class CleaningBox(QGroupBox):
 
         v = QVBoxLayout(self)
         self.on = QCheckBox(self.tr("オン"))
-        self.on.setToolTip(self.tr("ノイズとぼけを抑え、細かいところを見やすく表示（画像のファイルと画素の値は元のまま）。"
-                                   "等倍以上に拡大した表示で働く"))
+        self.on.setToolTip(self.tr("ノイズとぼけを抑え、細部を見やすく表示（画像のファイルと画素の値は元のまま）。等倍以上に拡大した表示で有効"))
         self.on.toggled.connect(self._toggled)
         self.finish = QCheckBox(self.tr("仕上げ"))
-        self.finish.setToolTip(self.tr("明暗の差と色を少し強める"))
+        self.finish.setToolTip(self.tr("明暗の差と色を少し強調"))
         self.finish.setChecked(True)
         self.finish.toggled.connect(self._changed)
         row = QHBoxLayout()
@@ -269,7 +268,7 @@ class CleaningBox(QGroupBox):
             return ""
         lines = []
         if others:
-            lines.append(self.tr("光学でない {n} 枚には適用なし").format(n=len(others)))
+            lines.append(self.tr("光学以外の {n} 枚は対象外").format(n=len(others)))
         ran, failure = cleaning.status()
         first = next(layer for layer in layers if layer not in others)
         renderer = er.enhance_renderer(first)
@@ -281,7 +280,7 @@ class CleaningBox(QGroupBox):
         elif renderer is not None and renderer.state.pan is not None:
             lines.append(self.tr("クイックパンシャープン中は休止"))
         elif larger is not None and larger < cleaning.FROM:
-            lines.append(self.tr("今の縮尺では休止。あと {n} 倍ほど拡大すると働く").format(n=f"{cleaning.FROM / larger:.1f}"))
+            lines.append(self.tr("現在の縮尺では休止。あと {n} 倍ほど拡大すると有効").format(n=f"{cleaning.FROM / larger:.1f}"))
         elif ran:
             lines.append(self.tr("計算: {where}").format(where=ran))
         return "\n".join(lines)

@@ -835,7 +835,7 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
                 reading.discard(key)
 
         # (book.read_around says nothing, None, when the records were read already.)
-        self.do(self.tr("まわりの記録の取得"), work, failed=lambda _m: reading.discard(key), read=True, changed=read_something)
+        self.do(self.tr("周辺の記録の取得"), work, failed=lambda _m: reading.discard(key), read=True, changed=read_something)
 
     def fetch(self, description: str, work: Callable[[ObservationBook], Any], then: Callable[[Any], None],
               failed: Optional[Callable[[str], None]] = None, changed: Optional[Callable[[Any], bool]] = None) -> None:

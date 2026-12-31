@@ -231,18 +231,18 @@ def test_items_chosen_in_the_other_docks_are_added_from_here(plugin):
     # Nothing chosen: said how; then the images chosen.
     button.click()
     assert [(a.text(), a.isEnabled()) for a in dock._menu.actions()] == [
-        ("画像カタログで選んだ画像なし（画像カタログの一覧で選択）", False), ("観測記録の画像なし（「観測記録」で画像を選択）", False)]
+        ("画像カタログで選択した画像なし（画像カタログの一覧で選択）", False), ("観測記録の画像なし（「観測記録」で画像を選択）", False)]
     dock._menu.close()
     catalog.table.selectAll()
     button.click()
-    assert dock._menu.actions()[0].text() == "画像カタログで選んだ画像（2 件）"
+    assert dock._menu.actions()[0].text() == "画像カタログで選択した画像（2 件）"
     dock._menu.actions()[0].trigger()
     dock._menu.close()
     assert wait_for(lambda: len(links.rows) == 2 and dock.task is None and dock.item_tables["image"].rowCount() == 2)
     assert dock.chosen().id == quake.id
     # Each tab has its own: a record, a request.
     dock.tabs.setCurrentIndex(TYPES.index("observation"))
-    assert [c.what for c in dock.link_choices("observation")] == ["観測記録で選んだ記録"]
+    assert [c.what for c in dock.link_choices("observation")] == ["観測記録で選択した記録"]
     assert button.isEnabled() and "観測記録" in button.toolTip()
     # An event 終了 takes none (as 「イベントに追加」 of the other docks): the button says so.
     dock.toggle_status()

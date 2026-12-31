@@ -60,8 +60,7 @@ SHOWN_IMAGES = 10
 ITEMS = 60
 #: How often the stage is shown while it works (ms).
 SHOW_MS = 300
-FOOTNOTE = ("答えの文は生成 AI が書き、表と照合してから出す。表と数はプログラムが読んで数えたもの（生成 AI は表の中身を作らない）。"
-            "操作はカードのボタンを押すまで何もしない。書き出し・取り込み・保存・送信は開いた画面のボタンで。")
+FOOTNOTE = ("回答の文は生成 AI が作成し、表と照合してから表示。表と数値はプログラムが読み込んで集計したもの（生成 AI は表の内容を作成しない）。操作は、カードのボタンを押すまで実行しない。書き出し・取り込み・保存・送信は、開いた画面のボタンで実行。")
 JST = timezone(timedelta(hours=9))
 NOTE_STYLE = "QLabel { color: palette(mid); }"
 
@@ -117,7 +116,7 @@ class AnswerCard(QFrame):
         elif answer.by_model:
             how = self.tr("文: 生成 AI（表と照合済み）")
         else:
-            how = self.tr("文: プログラム（生成 AI の文は使わなかった）")
+            how = self.tr("文: プログラム（生成 AI の文は不使用）")
         took = self.tr("{s:.0f} 秒").format(s=answer.seconds) if answer.seconds >= 1 else ""
         self.how = QLabel(" · ".join(x for x in (how, took) if x))
         theme.tint(self.how, NOTE_STYLE)
@@ -145,7 +144,7 @@ class AnswerCard(QFrame):
             lay.addWidget(t)
             self.table = t
             if len(result.rows) > SHOWN_ROWS:
-                more = QLabel(self.tr("表示は先頭 {n:,} 行（全 {m:,} 行は CSV・コピー・データ分析で）").format(n=SHOWN_ROWS, m=len(result.rows)))
+                more = QLabel(self.tr("表示は先頭 {n:,} 行（全 {m:,} 行は CSV・コピー・データ分析で確認）").format(n=SHOWN_ROWS, m=len(result.rows)))
                 theme.tint(more, NOTE_STYLE)
                 lay.addWidget(more)
         self.detail = QPlainTextEdit(answer.describe())
@@ -159,7 +158,7 @@ class AnswerCard(QFrame):
         self.toggle.setCheckable(True)
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.toggle.setArrowType(Qt.ArrowType.RightArrow)
-        self.toggle.setToolTip(plain_tip(self.tr("生成 AI が書いた SQL、読んだ表と行数、途中で直したこと")))
+        self.toggle.setToolTip(plain_tip(self.tr("生成 AI が作成した SQL、読み込んだ表と行数、途中の修正内容")))
         self.toggle.toggled.connect(self._toggled)
         self.toggle.setEnabled(bool(answer.describe().strip()))
         flow.addWidget(self.toggle)
@@ -170,14 +169,14 @@ class AnswerCard(QFrame):
             if len(shown.ids) == 1:
                 entries.append(("open", self.tr("画像を開く"), self.tr("この画像を開く（画像 ID で開く）"),
                                 lambda: dock.open_shown(shown, [0])))
-            entries.append(("catalog", self.tr("カタログで表示"), self.tr("表の画像を画像カタログに一覧（そこから開く）"),
+            entries.append(("catalog", self.tr("カタログで表示"), self.tr("表の画像を画像カタログに一覧表示（一覧から開く）"),
                             lambda: dock.list_in_catalog(shown)))
         elif shown is not None:
-            entries.append(("record", self.tr("記録を開く"), self.tr("表の最初の記録を観測記録のフォームに（ほかは「2件目を開いて」のように）"),
+            entries.append(("record", self.tr("記録を開く"), self.tr("表の先頭の記録を観測記録のフォームで開く（他の記録は「2件目を開いて」のように入力）"),
                             lambda: dock.open_shown(shown, [0])))
         if result is not None and not answer.refused:
             entries += [
-                ("analysis", self.tr("データ分析で開く"), self.tr("この SQL を「データ分析」に入れる（続きの集計・保存・レイヤーにする）"),
+                ("analysis", self.tr("データ分析で開く"), self.tr("この SQL を「データ分析」に入力（続きの集計・保存・レイヤーとして追加が可能）"),
                  lambda: dock.open_in_analysis(self.answer)),
                 ("csv", self.tr("CSV で保存"), self.tr("表を CSV ファイルに保存"), lambda: dock.save_csv(self.answer)),
                 ("copy", self.tr("表をコピー"), self.tr("表をタブ区切りでクリップボードへ"), lambda: dock.copy(self.answer)),
@@ -215,7 +214,7 @@ class ImagesCard(QFrame):
         if not n:
             said = self.tr("{w}: 画像なし").format(w=found.said)
         elif total is not None and total > n:
-            said = self.tr("{w}: {t:,} 枚（新しい {n:,} 枚を読んだ）").format(w=found.said, t=total, n=n)
+            said = self.tr("{w}: {t:,} 枚（新しい {n:,} 枚を読み込み）").format(w=found.said, t=total, n=n)
         else:
             said = self.tr("{w}: {n:,} 枚").format(w=found.said, n=n)
         if several:
@@ -250,15 +249,15 @@ class ImagesCard(QFrame):
                     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
                     grid.addWidget(label, i, j)
                 b = QPushButton(self.tr("開く"))
-                b.setToolTip(plain_tip(self.tr("この画像を開く（画像カタログの一覧から開くのと同じ）")))
+                b.setToolTip(plain_tip(self.tr("この画像を開く（画像カタログの一覧から開く場合と同じ）")))
                 b.clicked.connect(lambda _on=False, i=i: dock.open_shown(self.shown, [i]))
                 grid.addWidget(b, i, len(texts))
                 self.open_buttons.append(b)
             grid.setColumnStretch(len(texts) - 1, 1)
             lay.addLayout(grid)
-            more = self.tr("番号で「2枚目を開いて」「いちばん新しいのを開いて」とも書き込み可能")
+            more = self.tr("「2枚目を開いて」「いちばん新しいのを開いて」のような入力も可能")
             if n > SHOWN_IMAGES:
-                more = self.tr("新しい {k} 枚を表示（他は「カタログで表示」で）。").format(k=SHOWN_IMAGES) + more
+                more = self.tr("新しい {k} 枚を表示（他は「カタログで表示」で確認）。").format(k=SHOWN_IMAGES) + more
             hint = QLabel(more)
             hint.setWordWrap(True)
             theme.tint(hint, NOTE_STYLE)
@@ -310,8 +309,7 @@ class ChatDock(PluginDock):
         self._started = 0.0
         self._stage_text = ""
 
-        intro = QLabel(self.tr("ミカゲのデータ（観測記録・撮像依頼・撮像予定・通報など）への質問と、操作の頼み"
-                               "（計画ファイルの出力、画像の検索、画面を開く…）を文で書けます。質問は表を読むだけで変えません。"))
+        intro = QLabel(self.tr("ミカゲのデータ（観測記録・撮像依頼・撮像予定・通報など）への質問と、操作の依頼（計画ファイルの出力、画像の検索、画面の表示など）を文で入力可能。質問では表を読み込むのみで、データは変更しない。"))
         intro.setWordWrap(True)
         self.body.addWidget(intro)
         self.scroll = QScrollArea()
@@ -342,8 +340,7 @@ class ChatDock(PluginDock):
         self.field.setClearButtonEnabled(True)
         self.field.setPlaceholderText(self.tr("例: 先月の舞鶴の記録は何件？ / 呉の今週のSAR画像ある？ / Aシステムの明日の計画ファイルを出力"))
         self.field.setToolTip(plain_tip(self.tr(
-            "質問か、したいことを書いて Enter。質問は表から答える（続けて「では先々月は？」）。操作はカードが出て、ボタンを押すまで何もしない。"
-            "答えの画像・記録は「2枚目を開いて」のように開く操作も可能（「新しい会話」で前の質問と一覧を忘れる）")))
+            "質問か、実行したい操作を入力して Enter。質問には表をもとに回答（続けて「では先々月は？」も可）。操作はカードを表示し、ボタンを押すまで実行しない。回答の画像・記録は「2枚目を開いて」のように開く操作も可能（「新しい会話」で前の質問と一覧を消去）")))
         self.field.returnPressed.connect(lambda: self.send())
         row.addWidget(self.field, 1)
         self.send_button = QPushButton(self.tr("送信"))
@@ -352,13 +349,13 @@ class ChatDock(PluginDock):
         self.body.addLayout(row)
         flow = FlowLayout()
         self.cancel_button = QPushButton(self.tr("取消"))
-        self.cancel_button.setToolTip(plain_tip(self.tr("作成中の答えを止める")))
+        self.cancel_button.setToolTip(plain_tip(self.tr("作成中の回答を中止")))
         self.cancel_button.clicked.connect(lambda _on=False: self.cancel())
         self.new_button = QPushButton(self.tr("新しい会話"))
-        self.new_button.setToolTip(plain_tip(self.tr("前の質問と答えの一覧を忘れて、新しく話す（カードは残る）")))
+        self.new_button.setToolTip(plain_tip(self.tr("前の質問と回答の一覧を消去し、新しい会話を開始（カードは残る）")))
         self.new_button.clicked.connect(lambda _on=False: self.new_conversation())
         self.clear_button = QPushButton(self.tr("会話を消去"))
-        self.clear_button.setToolTip(plain_tip(self.tr("文とカードを全部消す（前の質問も忘れる）")))
+        self.clear_button.setToolTip(plain_tip(self.tr("文とカードをすべて消去（前の質問も消去）")))
         self.clear_button.clicked.connect(lambda _on=False: self.clear())
         for b in (self.cancel_button, self.new_button, self.clear_button):
             flow.addWidget(b)
@@ -388,7 +385,7 @@ class ChatDock(PluginDock):
         self.field.setEnabled(on)
         self._update_buttons()
         if not on:
-            self.say(self.tr("使用不可: 生成 AI のモデルがないか（管理者に連絡: textAssist.tasks.chat）、個人の設定で生成 AI の機能を使わない"))
+            self.say(self.tr("使用不可: 生成 AI のモデルなし（管理者に連絡: textAssist.tasks.chat）、または個人の設定で生成 AI の機能がオフ"))
         elif not self.busy:
             self.say("")
 
@@ -459,7 +456,7 @@ class ChatDock(PluginDock):
             self.apply()
             return False
         if self.busy:
-            self.say(self.tr("前の文に答えている途中（終わってから。止めるなら「取消」）"))
+            self.say(self.tr("前の文に回答中（終了後に送信。中止する場合は「取消」）"))
             return False
         h = self.host
         ops = h.operations() if h is not None else []
@@ -544,7 +541,7 @@ class ChatDock(PluginDock):
             if op is not None:
                 self._stop()
                 self._operation(text, ops, self._read(op, text, "model"), seconds,
-                                self.tr("表からは回答不可のため、操作として読んだ") if question else "")
+                                self.tr("表からは回答不可のため、操作として解釈") if question else "")
                 return
             if refused is not None:
                 self._answered(refused)
@@ -563,7 +560,7 @@ class ChatDock(PluginDock):
                 return
             self._stop()
             if message != "取消":
-                self._operation(text, ops, None, problem=self.tr("生成 AI で読み込み不可: {m}（下で選べば、文から値を読む）").format(m=message))
+                self._operation(text, ops, None, problem=self.tr("生成 AI による読み取りに失敗: {m}（下で選択すると、文から値を読み取り）").format(m=message))
             else:
                 self.note(self.tr("取消"))
 
@@ -581,8 +578,8 @@ class ChatDock(PluginDock):
             if answer.refused and answer.refused != "取消" and ops:
                 self._stop()
                 found = word_matches(text, ops, self.chat.words())
-                why = (self.tr("候補: {c}。下で選べば、文から値を読む").format(c="・".join(o.name for o in found)) if found else
-                       self.tr("表からも回答不可、合う操作もなし（生成 AI の答え: {a}）。下で選べば、文から値を読む").format(
+                why = (self.tr("候補: {c}。下で選択すると、文から値を読み取り").format(c="・".join(o.name for o in found)) if found else
+                       self.tr("表からは回答不可で、該当する操作もなし（生成 AI の回答: {a}）。下で選択すると、文から値を読み取り").format(
                            a=raw.strip().splitlines()[0][:40] if raw.strip() else self.tr("なし")))
                 self._operation(text, ops, None, problem=why)
                 return
@@ -691,7 +688,7 @@ class ChatDock(PluginDock):
     def new_conversation(self) -> None:
         self.chat.new_conversation()
         self.shown, self._found = None, None
-        self.say(self.tr("新しい会話（前の質問と一覧は使わない）"))
+        self.say(self.tr("新しい会話（前の質問と一覧は使用しない）"))
         self._update_buttons()
 
     def clear(self) -> None:
@@ -718,7 +715,7 @@ class ChatDock(PluginDock):
             self.say(self.tr("「データ分析」の起動に失敗"))
             return False
         opened_in_analysis(dock, answer, answer.conditions)
-        self.say(self.tr("「データ分析」に SQL を入れた（実行は「実行」で）"))
+        self.say(self.tr("「データ分析」に SQL を入力（「実行」で実行）"))
         return True
 
     def save_csv(self, answer: Answer, path: Optional[str] = None) -> Optional[str]:
@@ -726,7 +723,7 @@ class ChatDock(PluginDock):
             return None
         level = classification.of("data-chat-csv", *answer.counts)
         if path is None:
-            path, _f = QFileDialog.getSaveFileName(self, self.tr("答えの表を保存"), classification.file_name("data_chat.csv", level),
+            path, _f = QFileDialog.getSaveFileName(self, self.tr("回答の表を保存"), classification.file_name("data_chat.csv", level),
                                                    self.tr("CSV (*.csv)"))
             if not path:
                 return None

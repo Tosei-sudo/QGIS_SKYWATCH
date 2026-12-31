@@ -549,12 +549,12 @@ def test_an_area_of_several_parts(org, monkeypatch):
     panel.add_part_button.setChecked(True)
     assert iface.canvas.mapTool() is panel.draw_tool
     panel._drawn([[139.80, 35.55], [139.85, 35.55], [139.85, 35.60]])
-    assert panel.shape.text() == "2 か所・頂点 7" and "部分を足した（2 か所" in panel.status.text()
+    assert panel.shape.text() == "2 か所・頂点 7" and "部分を追加（2 か所" in panel.status.text()
     assert not panel.add_part_button.isChecked() and panel.remove_part_button.isEnabled() and panel.save_button.isEnabled()
     # One overlapping the first part: merged with it.
     panel.add_part_button.setChecked(True)
     panel._drawn([[139.69, 35.56], [139.75, 35.56], [139.75, 35.59], [139.69, 35.59]])
-    assert panel.shape.text().startswith("2 か所") and "まとめた" in panel.status.text()
+    assert panel.shape.text().startswith("2 か所") and "重なる部分と結合" in panel.status.text()
     panel.save()
     assert wait_for(lambda: not panel._saving and len(places.rows[1]["geometry"]["rings"]) == 2)
     # Read back: one area of two parts, the cards' matching and the map layer take both.

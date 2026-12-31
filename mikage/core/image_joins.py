@@ -161,7 +161,7 @@ def check_join(records: Sequence[Any], joined: Callable[[str], Optional[ImageJoi
     for i in ids:
         j = joined(i)
         if j is not None:
-            out.append(f"{i} はすでに{j.text()}に入っている（先に「結合を解く」）")
+            out.append(f"{i} はすでに{j.text()}に入っている（先に「結合を解除」）")
     return out
 
 
@@ -400,12 +400,12 @@ def save_join(client: EsriClient, source: EsriSource, join: ImageJoin, token: Op
 
 
 def delete_join(client: EsriClient, source: EsriSource, join_id: str, token: Optional[str] = None) -> int:
-    """「結合を解く」: a joined image's rows deleted; how many there were (0: someone else had taken it apart)."""
+    """「結合を解除」: a joined image's rows deleted; how many there were (0: someone else had taken it apart)."""
     oids = [r.oid for r in _rows(client, source, "joinId", [join_id], token) if r.oid is not None]
     if not oids:
         return 0
     result = client.apply_edits(source.url, deletes=oids, token=token)
     failures = result.failures()
     if failures:
-        raise EsriError(code="E305", detail="結合を解く: " + "／".join(failures[:3]))
+        raise EsriError(code="E305", detail="結合を解除: " + "／".join(failures[:3]))
     return len(oids)

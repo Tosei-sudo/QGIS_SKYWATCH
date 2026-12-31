@@ -42,7 +42,7 @@ class AreaListsPart:
     def _build_area_list_row(self) -> QWidget:
         """The row shown for 範囲「管理番号リスト」: the list to search over and what can be done with it."""
         self.list_box = QComboBox()
-        self.list_box.setToolTip(self.tr("事前に作った管理番号リスト。選ぶとその地域を地図に表示（見えない場所ならそこへ移動）"))
+        self.list_box.setToolTip(self.tr("作成済みの管理番号リスト。選択するとその地域を地図に表示（表示範囲の外ならそこへ移動）"))
         self.list_box.activated.connect(lambda *_: self._area_list_chosen(move=True))
         self.list_box.currentIndexChanged.connect(lambda *_: self._area_list_chosen(move=False))
         self.list_menu_button = MenuToolButton()
