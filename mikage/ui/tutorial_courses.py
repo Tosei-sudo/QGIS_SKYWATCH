@@ -692,7 +692,7 @@ def layer_course(p) -> Course:
     def batch():
         return _form(requests, batch=True)
 
-    return Course("layer", "多数の場所をまとめて依頼する（レイヤーから取り込み）", "REQUESTER",
+    return Course("layer", "たくさんの場所をまとめて依頼する（レイヤーから取り込み）", "REQUESTER",
                   "港・岸壁の一覧のように、依頼したい場所がレイヤーになっているとき、地物ごとに 1 件の依頼をまとめて作成（4 の手順）。",
                   "howto-request", [
         S("4-1", "レイヤーを追加し、取り込みを開始する",
