@@ -125,7 +125,7 @@ def test_too_many_are_counted_and_what_cannot_be_asked_is_refused(ships, monkeyp
     monkeypatch.setattr(conditions, "MOST", n - 1)
     assert found(w, classes=[w.ids[SHIP]]) == {"total": n, "over": True, "things": []}
     assert w.refused("records", kind="CLASS_RELABEL", where={}) == "条件を 1 つ以上選択"
-    assert w.refused("records", kind="ACTIVITY_RELABEL", where={"text": "あ"}) == "その種類の付け直しは使用不可"
+    assert w.refused("records", kind="CLASS_MERGE", where={"text": "あ"}) == "その種類の付け直しは使用不可"
     assert "分類体系にない" in w.refused("records", kind="CLASS_RELABEL", where={"classes": ["gone"]})
     assert "地域がない" in w.refused("records", kind="CLASS_RELABEL", where={"areas": ["99999"]})
 

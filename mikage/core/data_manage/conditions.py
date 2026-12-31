@@ -8,6 +8,7 @@ dates) is looked at again here. More than MOST are counted only: the person adds
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
@@ -27,18 +28,22 @@ from .records import Records
 
 #: The most records shown (and given another class) at once: measured on the stand-in, docs/features/data-management.md.
 MOST = 20_000
+#: The types of a column of numbers.
+NUMBER = re.compile(r"Integer|Double|Single")
 #: The most values of a condition; the areas at once; a polygon's corners sent to the server (its box, of one with more).
 VALUES, AREAS, CORNERS = 1000, 50, 3000
-#: The 対象物 whose records are asked for one by one (of more, all that the conditions find are read).
-ONE_BY_ONE = 1000
+#: The 対象物 whose records are asked for one by one (of more, all that the conditions find are read); the records asked for at a time by their IDs.
+ONE_BY_ONE, BY_ID = 1000, 500
 
 #: The conditions by a value as it is written, with the attribute's role, and what the page calls it.
 WRITTEN = {"satellites": ("satellite", "衛星"), "observers": ("recordedBy", "記録者"), "confidences": ("confidence", "確度")}
 #: What is read of a record to show its 対象物.
 SHOWN = ("imageId", "imageName", "imageTime", "objectName", "kind", "classId", "memberId", "activity", "present", "unseen", "length", "pixelX", "pixelY", "imageFile",
          "created")
+#: What is read more of a record shown by itself (`present`: 在不在 is read with it).
+SHOWN_ALONE = ("recordedBy", "namedAreaObjectId")
 #: What `_holds` looks at.
-LOOKED = ("imageTime", "created", "kind", "classId", "activity")
+LOOKED = ("imageTime", "created", "kind", "classId", "activity", "present", "unseen")
 
 
 @dataclass(frozen=True)
@@ -56,18 +61,20 @@ class Conditions:
     observers: Optional[tuple[str, ...]] = None
     confidences: Optional[tuple[str, ...]] = None
     words: tuple[str, ...] = ()
+    #: These records (those of a table on another page: a result of SQL).
+    records: Optional[tuple[str, ...]] = None
 
     @classmethod
     def of(cls, where: Any) -> "Conditions":
         """PlanError: nothing is asked, or it cannot be."""
         where = where if isinstance(where, Mapping) else {}
 
-        def values(name: str) -> Optional[tuple[str, ...]]:
+        def values(name: str, most: int = VALUES) -> Optional[tuple[str, ...]]:
             said = where.get(name)
             if not isinstance(said, (list, tuple)) or not said:
                 return None
-            if len(said) > VALUES:
-                raise PlanError(f"1 つの条件に選べるのは {VALUES:,} 個まで")
+            if len(said) > most:
+                raise PlanError(f"1 つの条件に選べるのは {most:,} 個まで")
             return tuple(dict.fromkeys(text_of(v)[:1000] for v in said))
 
         def number(value: Any) -> Optional[float]:
@@ -80,7 +87,7 @@ class Conditions:
         start, end = number(where.get("from")), number(where.get("to"))
         out = cls(values("classes"), where.get("below") is True, values("activities"), int(start) if start is not None else None, int(end) if end is not None else None,
                   tuple(int(a) for a in areas if a.isdigit()) if areas else None, number(length.get("min")), number(length.get("max")),
-                  *(values(name) for name in WRITTEN), tuple(text_of(where.get("text"))[:200].split()))
+                  *(values(name) for name in WRITTEN), tuple(text_of(where.get("text"))[:200].split()), values("records", MOST))
         if out == cls(below=out.below):
             raise PlanError("条件を 1 つ以上選択")
         return out
@@ -88,17 +95,17 @@ class Conditions:
 
 @dataclass
 class _Ask:
-    """One question to a 保存先: a where, and the area it is about (its polygon asked as `extra`)."""
+    """One question to a 保存先: a where, and the areas it is about, any of which (None: anywhere); the polygon of one is asked as `extra`."""
     where: str
     extra: Optional[dict[str, str]] = None
-    area: Optional[NamedArea] = None
+    areas: Optional[Sequence[NamedArea]] = None
 
 
 class Finder:
-    """The conditions with the classification as it is, asked of the 保存先."""
+    """The conditions with the classification as it is, asked of the 保存先 (`seen`: only of the records that saw it, neither 消失 nor 不可)."""
 
-    def __init__(self, here: Here, conditions: Conditions):
-        self.here, self.conditions = here, conditions
+    def __init__(self, here: Here, conditions: Conditions, seen: bool = False):
+        self.here, self.conditions, self.seen = here, conditions, seen
         self.index = ClassIndex(here.taxa, here.former)
         c = conditions
         #: The classes looked for, and those below where they are asked too.
@@ -106,9 +113,11 @@ class Finder:
         if len(self.tops) != len(c.classes or ()):
             raise PlanError("条件の分類が分類体系にない（ほかの人が変更した可能性。「更新」で取得し直す）")
         self.kinds = set(self.tops) if not c.below else {k for k in self.index.by_kind for top in self.tops if within(k, path_of(top))}
-        self.areas = self._areas(c.areas) if c.areas is not None else [None]
+        self.areas = self._areas(c.areas) if c.areas is not None else None
+        #: What the records found say by role, as it is written.
+        self.said: dict[str, dict[str, Any]] = {}
 
-    def _areas(self, oids: Sequence[int]) -> list[Optional[NamedArea]]:
+    def _areas(self, oids: Sequence[int]) -> list[NamedArea]:
         settings = settings_for(self.here.config)
         if settings is None:
             raise PlanError("地域は使用不可（設定ファイルに地名のレイヤーなし）")
@@ -150,6 +159,9 @@ class Finder:
             out.append(self._period(f, types))
         for word in c.words:
             out.append("(" + " OR ".join(contains(f[r], word, any_case=True) for r in ("objectName", "note") if f[r] in types) + ")")
+        if self.seen:  # (`_holds` looks again.)
+            out += [f"({f['present']} IS NULL OR {f['present']} <> 0)"] if NUMBER.search(types.get(f["present"], "")) else []
+            out += [written_condition(f["unseen"], [""])] if f["unseen"] in types else []
         return out
 
     @staticmethod
@@ -168,31 +180,32 @@ class Finder:
 
     def _asks(self, records: Records, things: Optional[Sequence[str]] = None) -> list[_Ask]:
         f = records.config.fields
-        ands = self._wheres(records)
-        if things is None:
-            types = records.client.layer(records.config.url).field_types
-            wheres = [" AND ".join([*ands, *([f"{f['deleted']} IS NULL"] if f["deleted"] in types else [])])]
-        elif len(things) > ONE_BY_ONE:
-            wheres = [" AND ".join(ands)]
-        else:
-            wheres = [" AND ".join([*ands, f"{f['objectId']} IN ({','.join(quote(t) for t in things[n:n + IN_CHUNK])})"]) for n in range(0, len(things), IN_CHUNK)]
-        return [_Ask(where, _shape(area), area) for where in wheres for area in self.areas]
+        ands, these = self._wheres(records), self.conditions.records
+        if things is None and f["deleted"] in records.client.layer(records.config.url).field_types:
+            ands.append(f"{f['deleted']} IS NULL")
+        if these is not None:
+            return [_Ask(" AND ".join([*ands, some]), None, self.areas) for some in _some(f["id"], these, BY_ID)]
+        one_by_one = things is not None and len(things) <= ONE_BY_ONE
+        wheres = [" AND ".join([*ands, some]) for some in _some(f["objectId"], things, IN_CHUNK)] if one_by_one else [" AND ".join(ands)]
+        return [_Ask(where, _shape(area), [area]) for where in wheres for area in self.areas] if self.areas is not None else [_Ask(where) for where in wheres]
 
     # ---- looked at here ----
 
-    def _holds(self, o: Observation, area: Optional[NamedArea]) -> bool:
+    def _holds(self, o: Observation, areas: Optional[Sequence[NamedArea]]) -> bool:
         c, t = self.conditions, time_key(o)
         kind = plain_kind(self.index.kind(o.kind, o.class_id))
         return ((c.classes is None or kind in self.kinds) and (c.activities is None or self.index.activity(o.activity, kind) in c.activities)
-                and (c.start is None or t >= c.start) and (c.end is None or t < c.end) and (area is None or area.contains(o.lon, o.lat)))
+                and (c.start is None or t >= c.start) and (c.end is None or t < c.end) and (areas is None or any(a.contains(o.lon, o.lat) for a in areas))
+                and (not self.seen or (o.present and not o.unseen)))
 
-    def found(self) -> tuple[int, Optional[list[Observation]]]:
-        """How many records there are that are not deleted, and they (None: more than MOST)."""
+    def found(self, more: Sequence[str] = ()) -> tuple[int, Optional[list[Observation]]]:
+        """How many records there are that are not deleted, and they (None: more than MOST). `more`: read of them too, besides SHOWN."""
         asks = [(records, ask) for records in self.here.managed.records for ask in self._asks(records)]
-        total = sum(read_together(*[lambda r=r, a=a: r.store.how_many(a.where, a.extra) for r, a in asks]))
-        if total > MOST:
-            return total, None
-        found = self._read(asks, SHOWN)
+        if self.conditions.records is None:
+            total = sum(read_together(*[lambda r=r, a=a: r.store.how_many(a.where, a.extra) for r, a in asks]))
+            if total > MOST:
+                return total, None
+        found = self._read(asks, (*SHOWN, *more))
         return len(found), list(found.values())
 
     def ids(self, things: Sequence[str]) -> set[str]:
@@ -200,13 +213,16 @@ class Finder:
         return set(self._read([(records, ask) for records in self.here.managed.records for ask in self._asks(records, things)], LOOKED))
 
     def _read(self, asks: Sequence[tuple[Records, _Ask]], roles: Sequence[str]) -> dict[str, Observation]:
-        answers = read_together(*[lambda r=r, a=a: r.store.glance(a.where, roles, a.extra) for r, a in asks])
-        return {o.id: o for (_records, ask), rows in zip(asks, answers) for o in rows if self._holds(o, ask.area)}
+        answers = read_together(*[lambda r=r, a=a: r.store.glance(a.where, roles, a.extra, self.said) for r, a in asks])
+        return {o.id: o for (_records, ask), rows in zip(asks, answers) for o in rows if self._holds(o, ask.areas)}
 
 
-def _shape(area: Optional[NamedArea]) -> Optional[dict[str, str]]:
-    if area is None:
-        return None
+def _some(name: str, values: Sequence[str], at_once: int) -> list[str]:
+    """The wheres of the values of a list, some at a time."""
+    return [f"{name} IN ({','.join(quote(v) for v in values[n:n + at_once])})" for n in range(0, len(values), at_once)]
+
+
+def _shape(area: NamedArea) -> dict[str, str]:
     if sum(len(r) for r in area.rings) > CORNERS:
         return envelope(area.box)
     return {"geometry": json.dumps({"rings": esri_rings(area.rings), "spatialReference": {"wkid": 4326}}), "geometryType": "esriGeometryPolygon", "inSR": "4326",
@@ -234,6 +250,16 @@ def things_of(found: Iterable[Observation], index: ClassIndex, who: Any) -> list
                     "length": next((o.length for o in rows if o.length is not None), None), "rows": len(rows), "last": time_key(last),
                     "record": _picture(seen) if seen is not None else None})
     return sorted(out, key=lambda t: (-t["last"], t["id"]))
+
+
+def records_of(found: Iterable[Observation], index: ClassIndex, who: Any, places: Mapping[str, str]) -> list[dict[str, Any]]:
+    """The records found one by one, the last taken first (`places`: the 地名 each is in)."""
+    out = []
+    for o in found:
+        kind = plain_kind(index.kind(o.kind, o.class_id))
+        out.append({"id": o.id, "name": o.object_name, "kind": kind, "classId": index.class_id(kind), "member": who(o), "length": o.length,
+                    "activity": index.activity(o.activity, kind), "area": places.get(o.id, ""), "observer": o.recorded_by, "last": time_key(o), "record": _picture(o)})
+    return sorted(out, key=lambda r: (-r["last"], r["id"]))
 
 
 # ---- what there is to choose from ---------------------------------------------------------------------------------
@@ -265,4 +291,4 @@ def _named(here: Here) -> tuple[list[dict[str, str]], str]:
             if a.active and a.oid is not None and (a.name or a.id)], ""
 
 
-__all__ = ["Conditions", "Finder", "MOST", "choices", "things_of"]
+__all__ = ["Conditions", "Finder", "MOST", "ONE_BY_ONE", "SHOWN_ALONE", "choices", "records_of", "things_of"]
