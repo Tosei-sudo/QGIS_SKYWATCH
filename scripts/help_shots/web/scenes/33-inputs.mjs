@@ -111,7 +111,7 @@ export const scenes = [
   scene(["ana-17-inputs-3"], { w: 1600, h: 920 }, async (page) => {
     await blank(page);
     await add(page, "addInput-obs_edit", "addInput-alert", "addInput-request", "addInput-outage");
-    await arrange(page, { obs_edit: [0, 0, 4, 9], alert: [4, 0, 4, 5], outage: [4, 5, 4, 4], request: [8, 0, 4, 9] }, { title: "手元の作業（入力 3 段目）", description: "観測記録の直し・通報・撮像依頼・衛星の障害情報" });
+    await arrange(page, { obs_edit: [0, 0, 4, 9], alert: [4, 0, 4, 5], outage: [4, 5, 4, 4], request: [8, 0, 4, 9] }, { title: "手元の作業（入力 3 段目）", description: "観測記録の編集・通報・撮像依頼・衛星の障害情報" });
     // 衛星の障害情報: 1 件登録して一覧に
     const out = part(page, "outage");
     await out.locator(".addOutage").click();
@@ -121,7 +121,7 @@ export const scenes = [
     await out.locator("label.check").nth(1).click();
     await out.locator(".saveOutage").click();
     await out.locator("[data-outage]").first().waitFor({ timeout: 30_000 });
-    // 観測記録の直し: 1 件目の活動と確度を変え、備考を書き換える（保存前）
+    // 観測記録の編集: 1 件目の活動と確度を変え、備考を書き換える（保存前）
     const fix = part(page, "obs_edit");
     await choose(panel(page, "obs_edit").locator("select").first(), 1);
     await fix.locator(".obsEditRecords li").first().waitFor({ timeout: 20_000 });

@@ -21,14 +21,14 @@ export const scenes = [
     await page.evaluate(() => {
       const d = window.__analysis.dash, l = d.layout.value;
       d.setDataDefs([...l.data, { name: "観測記録", lang: "sql", text: "SELECT * FROM TBL_OBSERVATION", key: "OBS_ID" }], l.links);
-      d.putPanel({ ...d.blankPanel("table"), id: "list", title: "選んだ観測記録", data: "観測記録", x: 0, y: 4, w: 4, h: 9, link: "filter", text: 'SELECT OBJECT_NAME AS "対象物", KIND AS "種別", ACTIVITY AS "活動", IMAGE_ID AS "画像" FROM "観測記録"' });
+      d.putPanel({ ...d.blankPanel("table"), id: "list", title: "選択した観測記録", data: "観測記録", x: 0, y: 4, w: 4, h: 9, link: "filter", text: 'SELECT OBJECT_NAME AS "対象物", KIND AS "種別", ACTIVITY AS "活動", IMAGE_ID AS "画像" FROM "観測記録"' });
     });
     await arrange(page, { follow: [0, 0, 4, 4], connections: [8, 0, 4, 13] });
     await addMap(page, "map", "観測記録の地図", [4, 0, 4, 13], { data: "観測記録", text: 'SELECT * FROM "観測記録"', mapOpts: { legend: false } });
     await settled(page);
     writeFileSync(NOW, JSON.stringify({ follow: { image: { id: image, name: `${image}（OPT-X1）` }, records: records.map((r) => ({ id: r.OBS_ID, image: r.IMAGE_ID })), extent: [139.725, 35.28, 139.77, 35.322] } }));
     await page.waitForFunction(() => window.__analysis.dash.selections.value.length > 0, null, { timeout: 40_000 });
-    await arrange(page, {}, { title: "手元の判読（MIKAGE と連動）", description: "QGIS で開いた画像・選んだ記録・地図の範囲に付いてくる。右は設定ファイルの表のつながり" });
+    await arrange(page, {}, { title: "手元の判読（MIKAGE と連動）", description: "QGIS で開いた画像・選択した記録・地図の範囲に連動。右は設定ファイルの表の接続の状態" });
     await part(page, "connections").locator(".connRow[data-state=slow]").first().waitFor({ timeout: 60_000 });
     await page.waitForFunction(() => !document.querySelector("[data-part=connections] .connRow[data-state=wait]"), null, { timeout: 60_000 });
     await settled(page);

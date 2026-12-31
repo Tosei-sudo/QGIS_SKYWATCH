@@ -54,7 +54,7 @@ export const scenes = [
     const data = await page.evaluate(() => window.__analysis.dash.layout.value.panels[0].data);
     await arrange(page, { org_areas: [0, 0, 6, 13] });
     await addMap(page, "map", "共有の関心地域の地図", [6, 0, 6, 13], { data, text: `SELECT * FROM "${data}" WHERE AREA_USE <> '地名'`, mapOpts: { legend: false } });
-    await arrange(page, {}, { title: "共有の関心地域の見直し", description: "一覧で見直し、地図で範囲を直す" });
+    await arrange(page, {}, { title: "共有の関心地域の見直し", description: "一覧で見直し、地図で範囲を編集" });
     const list = part(page, "org_areas");
     await list.locator(".orgAreaRow").nth(3).waitFor({ timeout: 40_000 });
     await list.locator("select:has(option[value=stale])").selectOption("stale");
