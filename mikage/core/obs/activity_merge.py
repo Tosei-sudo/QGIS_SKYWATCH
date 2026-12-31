@@ -20,13 +20,18 @@ from .taxonomy import Taxon, kind_of, path_of
 _PARTS = re.compile(r"[,、，:：\n\r]")
 
 
+def word_refusal(word: str) -> str:
+    """Why a 活動 cannot be called so ("" it can)."""
+    return f"「{word}」は活動の名前に使えない（区切りの文字 , 、 : を含む）" if _PARTS.search(word) else ""
+
+
 def refusal(taxa: Sequence[Taxon], sources: Sequence[str], target: str, root: str) -> str:
     """Why 活動 cannot be put together ("" when they can)."""
     if root and not any(t.path[:1] == [root] for t in taxa):
         return f"大分類「{root}」が分類体系にない（「更新」で取得し直す）"
     if not sources or not target or target in sources:
         return "統合する活動を 2 つ以上選択"
-    return f"「{target}」は活動の名前に使えない（区切りの文字 , 、 : を含む）" if _PARTS.search(target) else ""
+    return word_refusal(target)
 
 
 @dataclass
@@ -84,4 +89,4 @@ def merged_later(target: str, root: str, later: Sequence[Sequence[WordPair]]) ->
     return next((p.after for pairs in later for p in pairs if p.before == target and (not root or not p.root or p.root == root)), None)
 
 
-__all__ = ["ActivityShift", "WordPlan", "merged_later", "plan_words", "refusal"]
+__all__ = ["ActivityShift", "WordPlan", "merged_later", "plan_words", "refusal", "word_refusal"]

@@ -9,11 +9,11 @@ offline, would write it back without a word; so it is asked, as of any record so
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from ..esri import EsriError
 from ..obs.api import (
-    CHANGE_DONE, CHANGE_UNDONE, CLASS_ROW, MEMBER_ROW, ClassIndex, ClassMark, Into, MarkQuery, NamePair, RecordReturn, RecordShift, Relabel, kind_of, large_class, rows_of, same_name, shifted, taxa_of, without,
+    ACTIVITY_RELABEL, CHANGE_DONE, CHANGE_UNDONE, CLASS_RELABEL, CLASS_ROW, MEMBER_ROW, ClassIndex, ClassMark, Into, MarkQuery, NamePair, RecordReturn, RecordShift, Relabel, kind_of, large_class, rows_of, same_name, shifted, taxa_of, without,
 )
 from .job import CLASSES, LISTED, PASSES, Work, records_back
 from .plans import Here
@@ -72,17 +72,41 @@ def write(work: Work) -> None:
     here = Here(work.managed, work.config, work.classes(), work.former())
     relabel = Relabel(here.taxa, ClassIndex(here.taxa, here.former), here.member_ids, into, set(work.detail["seen"]))
     order = 1 + max((i["order"] for i in work.managed.changes.items(work.change["id"], but=("values",))), default=0)
+    root = large_class(into.kind)
+
+    def whole(m: ClassMark, was: Mapping[str, str]) -> None:
+        who = relabel.who(m)
+        if work.detail["rest"] or who or large_class(relabel.was(m)) != root or large_class(was.get("kind", "")) != root:
+            done.things.setdefault(m.object_id, set()).add(who)
+
     for records in work.managed.records:
-        _records(work, records, relabel, kept.get(records.table, {}), done)
+        _records(work, records, kept.get(records.table, {}), done, whole)
     for records in work.managed.records:
         order = _meanwhile(work, records, relabel, kept.get(records.table, {}), done, order)
+    _done(work, done)
+
+
+def write_words(work: Work) -> None:
+    """The records given the 活動, from where it is."""
+    kept, done = work.items(), _Written()
+    for records in work.managed.records:
+        _records(work, records, kept.get(records.table, {}), done)
+    _done(work, done)
+
+
+#: How each kind of 付け直し is written.
+WRITES: dict[str, Callable[[Work], None]] = {CLASS_RELABEL: write, ACTIVITY_RELABEL: write_words}
+
+
+def _done(work: Work, done: _Written) -> None:
     work.detail["left"], work.detail["leftCount"] = done.left[:LISTED], len(done.left)
     work.change["rows"] = done.rows
     work.tell(state=CHANGE_DONE, doneAt=work.now(), detail=work.detail, total=done.rows)
 
 
-def _records(work: Work, records: Records, relabel: Relabel, items: Mapping[str, Sequence], done: _Written) -> None:
-    ids, root = list(items), large_class(relabel.into.kind)
+def _records(work: Work, records: Records, items: Mapping[str, Sequence], done: _Written, each: Callable[[ClassMark, Mapping[str, str]], None] = lambda _m, _was: None) -> None:
+    """The records of a 保存先 written, some at a time (`each`: told of every one that is as it should be, with what it was)."""
+    ids = list(items)
     for n in range(0, len(ids), CHUNK):
         work.at(records.table)
         part = ids[n:n + CHUNK]
@@ -96,9 +120,7 @@ def _records(work: Work, records: Records, relabel: Relabel, items: Mapping[str,
             else:
                 done.left.append(_left(records, i, m))
                 continue
-            who = relabel.who(m)
-            if work.detail["rest"] or who or large_class(relabel.was(m)) != root or large_class(was.get("kind", "")) != root:
-                done.things.setdefault(m.object_id, set()).add(who)
+            each(m, was)
         if todo:
             work.at(records.table + ":write")
             records.store.relabel(todo, work.stamp())
@@ -135,6 +157,8 @@ def _meanwhile(work: Work, records: Records, relabel: Relabel, items: Mapping[st
 
 def held(work: Work, items: Items) -> str:
     """Why it is not taken back now ("" it is): something the classification was made of since."""
+    if "to" not in work.detail:  # (A 活動.)
+        return ""
     rows, into = rows_of(work.classes()), _into(work)
     if f"{CLASS_ROW}{into.id}" not in rows and work.former().id_now(into.id, {k[len(CLASS_ROW):] for k in rows if k.startswith(CLASS_ROW)}):
         return f"「{into.kind}」は今の分類体系にない（あとの統合を先に元に戻す）"
@@ -189,4 +213,4 @@ def _used(work: Work, made: Into) -> bool:
     return False
 
 
-__all__ = ["Items", "held", "keep", "undo", "write"]
+__all__ = ["Items", "WRITES", "held", "keep", "undo"]

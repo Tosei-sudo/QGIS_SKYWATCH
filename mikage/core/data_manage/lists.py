@@ -6,7 +6,9 @@ from __future__ import annotations
 from typing import Any, Callable, Iterable, Sequence
 
 from .. import errors
+from ..dashboard_text import text_of
 from ..esri import EsriClient, EsriError
+from ..named_areas import settings_for
 from ..obs.api import ALIAS_FIELD, ClassIndex, Individual, Taxon, activity_names, individuals_of, kind_of, large_class, same_writing, spellings_key, split_list
 from ..tickets.api import load_people
 from .plans import Here
@@ -15,6 +17,8 @@ from .records import Managed
 #: (how many records, when the last was taken)
 Count = tuple[int, int]
 NONE: Count = (0, 0)
+#: The polygons asked for at a time by their object ids.
+AT_ONCE = 500
 
 
 def _sum(counts: Iterable[Count]) -> Count:
@@ -38,6 +42,23 @@ def people(client: EsriClient, config: Any) -> list[dict[str, str]]:
     """Who the user names are, for those who made the changes."""
     names = load_people(client, config, "").names
     return sorted(({"user": u, "name": n} for u, n in names.items()), key=lambda p: p["name"].casefold())
+
+
+def places(client: EsriClient, config: Any, oids: Iterable[int]) -> dict[int, str]:
+    """The names of some 地名のポリゴン ({} when they cannot be read: the records are shown without)."""
+    settings, ids = settings_for(config), sorted(set(oids))
+    if not ids or settings is None:
+        return {}
+    source, out = settings.areas, {}
+    try:
+        oid = client.layer(source.url).object_id_field
+        for n in range(0, len(ids), AT_ONCE):
+            some = f"{oid} IN ({','.join(str(i) for i in ids[n:n + AT_ONCE])})"
+            for x in client.query_all(source.url, some, out_fields=f"{oid},{source.fields['name']}", geometry=False):
+                out[x["attributes"][oid]] = text_of(x["attributes"].get(source.fields["name"]))
+    except EsriError:
+        return {}
+    return out
 
 
 def classes(managed: Managed, taxa: Sequence[Taxon], index: ClassIndex) -> tuple[list[dict[str, Any]], str]:
@@ -100,4 +121,4 @@ def activities(here: Here) -> dict[str, Any]:
     return {"activities": out, "why": why}
 
 
-__all__ = ["activities", "added", "classes", "individuals", "people", "written_alike"]
+__all__ = ["activities", "added", "classes", "individuals", "people", "places", "written_alike"]
