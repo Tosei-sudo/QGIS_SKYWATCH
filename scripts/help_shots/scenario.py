@@ -360,19 +360,19 @@ def flow_obs():
     fit_right(canvas, *ship_area, strip=OBS_MAP, border=70)
     yield 1500
     quiet_bar()
-    shoot(path("obs-09-dock"), win, marks=[(obs.store_select, "1"), (obs.image_select, "2"), (obs.assignment_bar, "3")],
-          crop=dock_and_map(obs, OBS_MAP, bottom=below_rows(obs.table, 180)), width=WIDE)
+    shoot(path("obs-09-dock"), win, marks=[(obs.store_select, "1"), (obs.images_part.image_select, "2"), (obs.assignment_bar, "3")],
+          crop=dock_and_map(obs, OBS_MAP, bottom=below_rows(obs.table_part.table, 180)), width=WIDE)
     # 4 クリック記録: the image is taken (分担) first.
-    obs.record_button.setChecked(True)
+    obs.modes_part.record_button.setChecked(True)
     yield lambda: obs.active
     yield lambda: obs.assignment_bar.read_at > 0 and obs.assignment_bar.check_button.isVisible()
     yield 500
     quiet_bar()
-    shoot(path("obs-10-record"), obs, marks=[(obs.record_button, "1"), (obs.assignment_bar.label, "2")],
-          crop=[obs.store_select, obs.record_button, obs.status], margin=6)
+    shoot(path("obs-10-record"), obs, marks=[(obs.modes_part.record_button, "1"), (obs.assignment_bar.label, "2")],
+          crop=[obs.store_select, obs.modes_part.record_button, obs.status], margin=6)
     # 7-3 (shot now, while the marks of the image before are all there): すべて継続・すべて消失.
-    shoot(path("obs-16-all"), obs, marks=[(obs.carry_label, "1"), (obs.carry_all_button, "2", "top"), (obs.absent_all_button, "3", "top")],
-          crop=[obs.record_button, obs.carry_label, obs.absent_all_button], margin=(6, 30))
+    shoot(path("obs-16-all"), obs, marks=[(obs.view_part.carry_label, "1"), (obs.view_part.carry_all_button, "2", "top"), (obs.view_part.absent_all_button, "3", "top")],
+          crop=[obs.modes_part.record_button, obs.view_part.carry_label, obs.view_part.absent_all_button], margin=(6, 30))
     # 5 Close to the ship to record.
     new = next(s for s in ships if s["n"] == 2)
     d = 0.007
@@ -382,76 +382,76 @@ def flow_obs():
     k = 0.0011
     near = map_rect(canvas, new["lon"] - k, new["lat"] - k, new["lon"] + k, new["lat"] + k)
     shoot(path("obs-11-click"), canvas, marks=[(near, "1")], crop=near.adjusted(-260, -150, 260, 150), pad=0)
-    obs.map_clicked(new["lon"], new["lat"], None)
-    yield lambda: obs.form.isVisible()
+    obs.map_input_part.map_clicked(new["lon"], new["lat"], None)
+    yield lambda: obs.form_part.form.isVisible()
     yield 500
     # 6-1 種別: 大分類 → 種別 → 級.
-    obs.choose_kind(["船舶", "貨物船"])
+    obs.form_part.choose_kind(["船舶", "貨物船"])
     yield 500
-    grid, levels = obs.kind_levels.grid, obs.kind_levels
-    marks = [(grid_row(grid, levels.row_at[r], obs.form), str(r + 1)) for r in range(min(3, levels.rows))] if grid is not None else []
-    shoot(path("obs-12-kind"), obs.form, marks=marks + [(obs.kind_input, "")],
-          crop=[obs.object_label, obs.object_input, obs.kind_section], margin=(8, 6))
+    grid, levels = obs.form_part.kind_levels.grid, obs.form_part.kind_levels
+    marks = [(grid_row(grid, levels.row_at[r], obs.form_part.form), str(r + 1)) for r in range(min(3, levels.rows))] if grid is not None else []
+    shoot(path("obs-12-kind"), obs.form_part.form, marks=marks + [(obs.form_part.kind_input, "")],
+          crop=[obs.form_part.object_label, obs.form_part.object_input, obs.form_part.kind_section], margin=(8, 6))
     # 6-2 活動・確度.
-    obs._pick_activity("停泊")
-    obs.confidence_select.setCurrentIndex(max(0, obs.confidence_select.findData("推定")))
+    obs.form_part.pick_activity("停泊")
+    obs.form_part.confidence_select.setCurrentIndex(max(0, obs.form_part.confidence_select.findData("推定")))
     yield 500
-    shoot(path("obs-13-activity"), obs.form, marks=[(obs.chips_box, "1"), (obs.activity_input, "2", "right"), (obs.confidence_select, "3")],
-          crop=[obs.activity_section, obs.confidence_select], margin=(8, 6))
+    shoot(path("obs-13-activity"), obs.form_part.form, marks=[(obs.form_part.chips_box, "1"), (obs.form_part.activity_input, "2", "right"), (obs.form_part.confidence_select, "3")],
+          crop=[obs.form_part.activity_section, obs.form_part.confidence_select], margin=(8, 6))
     # 6-3 備考・記録.
-    obs.note_input.setText("岸壁の沖で停泊")
+    obs.form_part.note_input.setText("岸壁の沖で停泊")
     yield 500
-    shoot(path("obs-14-submit"), obs.form, marks=[(obs.note_input, "1"), (obs.submit_button, "2")],
-          crop=[obs.note_input, obs.submit_button], margin=(8, 8))
-    obs.submit()
-    yield lambda: not obs.form.isVisible()
+    shoot(path("obs-14-submit"), obs.form_part.form, marks=[(obs.form_part.note_input, "1"), (obs.form_part.submit_button, "2")],
+          crop=[obs.form_part.note_input, obs.form_part.submit_button], margin=(8, 8))
+    obs.form_part.submit()
+    yield lambda: not obs.form_part.form.isVisible()
     yield 1000
     # こうなれば OK: on the map and in the list.
     fit_right(canvas, *ship_area, strip=OBS_MAP, border=70)
     yield 1800
     quiet_bar()
-    mine = obs.table.model().rowCount()
+    mine = obs.table_part.table.model().rowCount()
     kept = None
     for r in range(mine):
-        if "岸壁の沖" in " ".join(str(obs.table.model().index(r, c).data() or "") for c in range(obs.table.model().columnCount())):
+        if "岸壁の沖" in " ".join(str(obs.table_part.table.model().index(r, c).data() or "") for c in range(obs.table_part.table.model().columnCount())):
             kept = r
     k2 = 0.0016
     spot = map_rect(canvas, new["lon"] - k2, new["lat"] - k2, new["lon"] + k2, new["lat"] + k2).translated(canvas.mapTo(win, canvas.rect().topLeft()))
-    shoot(path("obs-15-recorded"), win, marks=[(spot, "1")] + ([(table_row(obs.table, kept, win), "2")] if kept is not None else []),
-          crop=dock_and_map(obs, OBS_MAP, bottom=below_rows(obs.table, 180)), width=WIDE)
+    shoot(path("obs-15-recorded"), win, marks=[(spot, "1")] + ([(table_row(obs.table_part.table, kept, win), "2")] if kept is not None else []),
+          crop=dock_and_map(obs, OBS_MAP, bottom=below_rows(obs.table_part.table, 180)), width=WIDE)
     # 7 前の画像にいた対象物 (白抜きの印): click it, 継続.
-    ghost = next((m for m in obs.scene().marks if m.role == "ghost"), None)
+    ghost = next((m for m in obs.overlay_part.scene().marks if m.role == "ghost"), None)
     if ghost is not None:
         canvas.setExtent(QgsRectangle(ghost.lon - d * 1.4, ghost.lat - d, ghost.lon + d * 1.4, ghost.lat + d))
         canvas.refresh()
         yield 1500
         near = map_rect(canvas, ghost.lon - k, ghost.lat - k, ghost.lon + k, ghost.lat + k)
         shoot(path("obs-17-ghost"), canvas, marks=[(near, "1")], crop=near.adjusted(-260, -150, 260, 150), pad=0)
-        obs.map_clicked(ghost.lon, ghost.lat, ghost)
-        yield lambda: obs.form.isVisible()
-        obs._pick_activity("停泊")
+        obs.map_input_part.map_clicked(ghost.lon, ghost.lat, ghost)
+        yield lambda: obs.form_part.form.isVisible()
+        obs.form_part.pick_activity("停泊")
         yield 500
-        shoot(path("obs-18-carry"), obs.form, marks=[(obs.submit_button, "1"), (obs.absent_button, "2", "top")],
-              crop=[obs.note_input, obs.submit_button, obs.absent_button], margin=(8, 30))
+        shoot(path("obs-18-carry"), obs.form_part.form, marks=[(obs.form_part.submit_button, "1"), (obs.form_part.absent_button, "2", "top")],
+              crop=[obs.form_part.note_input, obs.form_part.submit_button, obs.form_part.absent_button], margin=(8, 30))
         # 対象物ごと削除 (tsudo 2026-12-16): the form's 「その他 ▾」 opened on it (nothing deleted; closed again).
         # Opened up and to the left of the button, over the form (below it is QGIS's status bar), room for ① above the button.
-        more = obs.form_more_menu
-        size, button = more.sizeHint(), obs.form_more_button
+        more = obs.form_part.form_more_menu
+        size, button = more.sizeHint(), obs.form_part.form_more_button
         more.popup(button.mapToGlobal(QPoint(-size.width() - 8, -size.height() - 6)))
         yield 700
-        more.setActiveAction(obs.remove_thing_button)
+        more.setActiveAction(obs.form_part.remove_thing_button)
         yield 400
-        r = more.actionGeometry(obs.remove_thing_button)
-        form, menu = global_rect(obs.form), global_rect(more)
-        top = min(global_rect(obs.note_input).top(), menu.top()) - 10
-        bottom = max(global_rect(obs.submit_button).bottom(), menu.bottom()) + 8
+        r = more.actionGeometry(obs.form_part.remove_thing_button)
+        form, menu = global_rect(obs.form_part.form), global_rect(more)
+        top = min(global_rect(obs.form_part.note_input).top(), menu.top()) - 10
+        bottom = max(global_rect(obs.form_part.submit_button).bottom(), menu.bottom()) + 8
         left, right = min(form.left(), menu.left()) - 4, max(form.right(), menu.right()) + 4
         shoot_screen(path("obs-remove-thing"), QRect(left, top, right - left, bottom - top),
-                     marks=[(obs.form_more_button, "1", "top"), (QRect(more.mapToGlobal(r.topLeft()), r.size()), "2")])
+                     marks=[(obs.form_part.form_more_button, "1", "top"), (QRect(more.mapToGlobal(r.topLeft()), r.size()), "2")])
         more.hide()
         yield 300
         # What is asked before it (取消: nothing deleted, the form still open).
-        later(obs.remove_form_thing)
+        later(obs.thing_removal_part.remove_form_thing)
         yield lambda: isinstance(modal(), QMessageBox)
         yield 500
         box = modal()
@@ -459,8 +459,8 @@ def flow_obs():
         box.escapeButton().click()
         yield lambda: modal() is None
         yield 300
-        obs.submit()
-        yield lambda: not obs.form.isVisible()
+        obs.form_part.submit()
+        yield lambda: not obs.form_part.form.isVisible()
         yield 1000
     else:
         log("no ghost: obs-17/18 not taken")
@@ -468,24 +468,24 @@ def flow_obs():
     fit_right(canvas, *ship_area, strip=OBS_MAP, border=70)
     yield 2000
     quiet_bar()
-    model = obs.table.model()
+    model = obs.table_part.table.model()
     grey = [r for r in range(model.rowCount()) if "前の画像" in " ".join(str(model.index(r, c).data() or "") for c in range(model.columnCount()))]
     done = [r for r in range(model.rowCount()) if r not in grey]
     marks = []
     if done:
-        marks.append((union(*[table_row(obs.table, r, win) for r in done]), "1"))
+        marks.append((union(*[table_row(obs.table_part.table, r, win) for r in done]), "1"))
     if grey:
-        marks.append((union(*[table_row(obs.table, r, win) for r in grey]), "2"))
-    shoot(path("obs-19-list"), win, marks=marks, crop=dock_and_map(obs, OBS_MAP, bottom=below_rows(obs.table, 180)), width=WIDE)
+        marks.append((union(*[table_row(obs.table_part.table, r, win) for r in grey]), "2"))
+    shoot(path("obs-19-list"), win, marks=marks, crop=dock_and_map(obs, OBS_MAP, bottom=below_rows(obs.table_part.table, 180)), width=WIDE)
     log(f"obs rows: done {done} grey {grey}")
     yield 500
     # 9 点検して完了 (2026-12-07: nothing found, 完了 without a window; something found, its window's このまま完了).
     shoot(path("obs-20-done-before"), obs, marks=[(obs.assignment_bar.check_button, "1")], crop=[obs.assignment_bar], margin=(4, 5))
     obs.assignment_bar.check_button.click()
-    yield lambda: obs.check_dialog() is not None or "完了" in obs.assignment_bar.label.text()
-    if obs.check_dialog() is not None:
+    yield lambda: obs.ownership_part.check_dialog() is not None or "完了" in obs.assignment_bar.label.text()
+    if obs.ownership_part.check_dialog() is not None:
         log("点検: findings, このまま完了")
-        obs.check_dialog().accept()
+        obs.ownership_part.check_dialog().accept()
     yield lambda: "完了" in obs.assignment_bar.label.text()
     yield 500
     shoot(path("obs-21-done-after"), obs, marks=[(obs.assignment_bar.label, "")], crop=[obs.assignment_bar], margin=(4, 5))
@@ -505,8 +505,8 @@ def flow_obs():
     # 9-3 次の画像.
     layout(right=[obs], widths=(OBS_WIDTH,))
     yield 800
-    shoot(path("obs-23-next"), obs, marks=[(obs.prev_button, "1", "top"), (obs.image_select, "2", "top"), (obs.next_button, "3", "top")],
-          crop=[obs.prev_button, obs.next_button], margin=(8, 30))
+    shoot(path("obs-23-next"), obs, marks=[(obs.images_part.prev_button, "1", "top"), (obs.images_part.image_select, "2", "top"), (obs.images_part.next_button, "3", "top")],
+          crop=[obs.images_part.prev_button, obs.images_part.next_button], margin=(8, 30))
     log("obs labels: " + obs.assignment_bar.label.text())
     # The images opened are not part of the next steps.
     for layer in list(QgsProject.instance().mapLayers().values()):
@@ -1580,23 +1580,23 @@ def flow_level():
     if obs.store_select.findText("モック観測記録") >= 0:
         obs.store_select.setCurrentIndex(obs.store_select.findText("モック観測記録"))
     yield lambda: obs.book is not None and obs.book.loaded and obs.book.current is not None
-    obs.refresh_images()
+    obs.images_part.refresh_images()
     ship = next(p for p in sample_images() if p["id"] == newest.id)["ships"][1]
     fit_right(canvas, ship["lon"] - 0.004, ship["lat"] - 0.004, ship["lon"] + 0.004, ship["lat"] + 0.004, strip=560, border=70)
-    obs.record_button.setChecked(True)
+    obs.modes_part.record_button.setChecked(True)
     yield lambda: obs.active
     yield 1500
-    obs.map_clicked(ship["lon"], ship["lat"], None)
-    yield lambda: obs.form.isVisible()
-    obs.kind_input.setText("船舶 > 貨物船")
-    obs.form_tabs.setCurrentWidget(obs.detail_page)
-    yield lambda: obs.level_select.isVisible()
+    obs.map_input_part.map_clicked(ship["lon"], ship["lat"], None)
+    yield lambda: obs.form_part.form.isVisible()
+    obs.form_part.kind_input.setText("船舶 > 貨物船")
+    obs.form_part.form_tabs.setCurrentWidget(obs.form_part.detail_page)
+    yield lambda: obs.form_part.level_select.isVisible()
     yield 800
-    scroll_to(obs, obs.submit_button)
+    scroll_to(obs, obs.form_part.submit_button)
     yield 500
     quiet_bar()
     shoot(path("obs-level"), win, width=WIDE, crop=window_part(win.width() - OBS_WIDTH - 560, win.width(), rect_in(canvas, win).top(), rect_in(obs, win).bottom()),
-          marks=[(with_label(obs.level_select, win, "機密区分"), "1"), (with_label(obs.level_fields.checks, win, "情報の種類"), "2")])
+          marks=[(with_label(obs.form_part.level_select, win, "機密区分"), "1"), (with_label(obs.form_part.level_fields.checks, win, "情報の種類"), "2")])
 
 
 def flow_trial():
@@ -1663,14 +1663,14 @@ def flow_screen():
     lons, lats = [s["lon"] for s in ships], [s["lat"] for s in ships]
     canvas.setExtent(QgsRectangle(min(lons) - 0.02, min(lats) - 0.02, max(lons) + 0.02, max(lats) + 0.02))
     canvas.refresh()
-    obs.record_button.setChecked(True)
+    obs.modes_part.record_button.setChecked(True)
     yield lambda: obs.active
     yield 1500
     ship = ships[1]
-    obs.map_clicked(ship["lon"], ship["lat"], None)
-    yield lambda: obs.form.isVisible()
-    obs.choose_kind(["船舶"])
-    obs.pick_activity("停泊")
+    obs.map_input_part.map_clicked(ship["lon"], ship["lat"], None)
+    yield lambda: obs.form_part.form.isVisible()
+    obs.form_part.choose_kind(["船舶"])
+    obs.form_part.pick_activity("停泊")
     yield 800
     basic = obs.widget().widget().grab().toImage()
     looks = [("標準", whole_dock(obs))]
@@ -1681,21 +1681,21 @@ def flow_screen():
     yield 800
     side_by_side(path("look-smart"), [[looks[0]], [looks[1]]])
     # 「詳細」 with the length and heading of two points; then 「管理」.
-    obs.close_form()
-    obs.set_two_point(True)
-    obs.map_clicked(ship["lon"] - 0.0003, ship["lat"] - 0.0004, None)
-    obs.map_clicked(ship["lon"] + 0.0003, ship["lat"] + 0.0004, None)
-    yield lambda: obs.form.isVisible()
-    obs.form_tabs.setCurrentWidget(obs.detail_page)
+    obs.form_part.close_form()
+    obs.modes_part.set_two_point(True)
+    obs.map_input_part.map_clicked(ship["lon"] - 0.0003, ship["lat"] - 0.0004, None)
+    obs.map_input_part.map_clicked(ship["lon"] + 0.0003, ship["lat"] + 0.0004, None)
+    yield lambda: obs.form_part.form.isVisible()
+    obs.form_part.form_tabs.setCurrentWidget(obs.form_part.detail_page)
     yield 800
-    detail = obs.form.grab().toImage()
-    obs.close_form()
-    obs.set_two_point(False)
+    detail = obs.form_part.form.grab().toImage()
+    obs.form_part.close_form()
+    obs.modes_part.set_two_point(False)
     obs.tabs.setCurrentIndex(1)
     yield 800
     manage = without_blank_end(obs.tabs.grab().toImage())
     obs.tabs.setCurrentIndex(0)
-    obs.record_button.setChecked(False)
+    obs.modes_part.record_button.setChecked(False)
     side_by_side(path("obs-screen"), [[("タブ「記録」（新しい記録のフォームは「基本」）", basic)],
                                       [("フォームのタブ「詳細」（2 点で記録）", detail), ("タブ「管理」（設定は PC ごと）", manage)]])
 
