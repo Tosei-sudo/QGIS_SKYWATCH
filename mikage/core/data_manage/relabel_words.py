@@ -12,8 +12,8 @@ from ..obs.api import ClassIndex, Observation, activities_at, activity_names, pa
 from .conditions import MOST, ONE_BY_ONE, Conditions, Finder
 from .plans import Here, PlanError
 
-#: What a record that says no 活動 is said to say.
-NO_WORD = "活動なし"
+#: What a record that says no 活動 is said to say (「活動なし」 is a 活動 of its own: model.DEFAULT_ACTIVITIES).
+NO_WORD = "記入なし"
 
 
 @dataclass

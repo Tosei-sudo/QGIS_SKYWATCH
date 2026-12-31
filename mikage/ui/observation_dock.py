@@ -809,6 +809,7 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
             # A form being typed when QGIS closed half way: kept as a record not saved (tsudo 2026-12-05).
             if book is self.book:
                 self.ownership_part.restore_backup()
+                self._editing_changed()
             for f in self._after_read.pop(key, []):
                 f()
 
@@ -939,8 +940,8 @@ class ObservationDock(OutsidePart, DoorsPart, PluginDock):
         if self.form_part.pending is None or self.form_part.pending[2] is None or self.book is None:
             return
         editing = self.form_part.pending[2]
-        now = self.book.record(editing.id)
-        if now is None or now == editing:
+        now = self.book.changed_since(editing)
+        if now is None:
             return
         who = now.updated_by or now.recorded_by or self.tr("他の人")
         if not self.form_part.draft_id and self.form_part.filled is not None and self.form_part.form_values() == self.form_part.filled:

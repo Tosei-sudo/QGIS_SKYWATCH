@@ -104,7 +104,7 @@
 **活動の付け直し**は、対象物ではなく記録ごとに選んで変える。活動は画像ごとに違うため。
 
 - 一覧に消失・不可・削除済みの記録は出さない。変えるのは選んだ記録の活動だけで、同じ対象物のほかの記録は変えない
-- 付け直す先は今ある活動か「活動なし」。分類の活動の一覧にない活動でも付け直せる（一覧にない分類を `unlisted` に出す）
+- 付け直す先は今ある活動か「記入なし」（活動が空。分類体系の「活動なし」とは別）。分類の活動の一覧にない活動でも付け直せる（一覧にない分類を `unlisted` に出す）
 - 修正日時・更新者が変わること、通報の条件を書き換えずに一覧に出すこと、元に戻せることは、分類の付け直しと同じ
 - 20,000 件を測ると、一覧に 2 秒、件数の数え直しに 3 秒、書き換えに 6 秒かかった（2026-12-31、見本のサーバー）
 
@@ -262,14 +262,14 @@
   - `before`・`after` は、個体なら「第二丸（船舶 > 貨物船）」、大分類を決めた活動の `after` なら「入港（船舶）」
   - `others`: 大分類をまたぐとき、元の大分類に残る同じ対象物の記録
   - `expect`: 見ていた中身の印。`merge` にそのまま渡す
-- **条件**: `{ classes?: [分類の ID], below?: 下の分類も（既定 偽）, activities?: [言葉。"" は活動なし], from?: ms, to?: ms（from 以上 to 未満）, areas?: [地域の id], length?: { min?: m, max?: m }, satellites?, observers?, confidences?: [値], text?: 対象物の名前と備考の文字（空白で区切ると、すべてを含むもの）, records?: [記録の ID。20,000 件まで] }`。1 つもなければ断る
+- **条件**: `{ classes?: [分類の ID], below?: 下の分類も（既定 偽）, activities?: [言葉。"" は記入なし], from?: ms, to?: ms（from 以上 to 未満）, areas?: [地域の id], length?: { min?: m, max?: m }, satellites?, observers?, confidences?: [値], text?: 対象物の名前と備考の文字（空白で区切ると、すべてを含むもの）, records?: [記録の ID。20,000 件まで] }`。1 つもなければ断る
 - **対象物**: `{ id, name, kind: 分類の名前, classId, member: 登録のある個体か, length: m か null, rows: 条件に合う記録の数, last: ms, record }`。`kind`・`last` は条件に合う記録のうちいちばん新しいもの、`length` は長さのある新しいもの。並びは `last` の新しい順。`record` は絵にする記録 `{ id, imageId, imageName, imageFile, pixelX, pixelY, lon, lat, time }`（見えている記録のうち新しいもの。なければ null）
-- **記録**（活動の付け直し）: `{ id, name: 対象物の名前, kind, classId, member, length, activity: 今の活動（"" は活動なし）, area: 地名のポリゴンの名前（"" はなし）, observer: 記録者, last: ms, record: 対象物と同じ形 }`。並びは `last` の新しい順
+- **記録**（活動の付け直し）: `{ id, name: 対象物の名前, kind, classId, member, length, activity: 今の活動（"" は記入なし）, area: 地名のポリゴンの名前（"" はなし）, observer: 記録者, last: ms, record: 対象物と同じ形 }`。並びは `last` の新しい順
 - **付け直しの指定**: `{ kind: "CLASS_RELABEL", where: 条件, things: [対象物の id], target?: 分類の ID, make?: { name, parent: 上の分類の ID（"" は大分類） }, rest?: 条件の外の記録も（既定 真） }`。`target` か `make` のどちらか 1 つ
 - **付け直しの preview**: `{ kind, before: [今の分類の名前], after, things: 付け直す対象物の数, same, gone, counts, total, deleted, rest: { rows: 条件の外で付け直す記録の数, from, to: その撮像日時の範囲, forced: 必ず全部付け直すので条件の外の記録も入る対象物の数, left: 条件の外で変えない記録の数 }, individuals: { moved, names: [20 個まで], things: 選んでいないが、同じ個体なので一緒に付け直す対象物の数 }, mixed: [名前。20 個まで], made: { name, from: 写した元の分類, activities: [言葉], plan: 平面図があるか } | null, rules: { count, list: [{ kind, activities, area, note }]（20 個まで）, why }, expect }`
   - `rules`: 今の分類に当たっていて、付け直す先には当たらない通報の条件
-- **活動の付け直しの指定**: `{ kind: "ACTIVITY_RELABEL", where: 条件, records: [記録の id], activity: 付け直す先の活動（"" は活動なし） }`
-- **活動の付け直しの preview**: `{ kind, before: [今の活動。多い順。活動のない記録は「活動なし」], after, things: 対象物の数, same: もうその活動の記録の数, gone: もう条件に合わないので変えない記録の数, counts, total, unlisted: [{ kind: 分類, rows }]（20 個まで）, rules, expect }`。`rules` は、今の活動に当たっていて、付け直す先の活動には当たらない通報の条件
+- **活動の付け直しの指定**: `{ kind: "ACTIVITY_RELABEL", where: 条件, records: [記録の id], activity: 付け直す先の活動（"" は記入なし） }`
+- **活動の付け直しの preview**: `{ kind, before: [今の活動。多い順。活動が空の記録は「記入なし」], after, things: 対象物の数, same: もうその活動の記録の数, gone: もう条件に合わないので変えない記録の数, counts, total, unlisted: [{ kind: 分類, rows }]（20 個まで）, rules, expect }`。`rules` は、今の活動に当たっていて、付け直す先の活動には当たらない通報の条件
 - **変更**: `{ id, kind, state, before: [前の名前], after, reason, rows, total, by, at, doneAt, undoneBy, undoneAt, running, back, problem, can: { resume, undo } }`
   - `kind`: `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` 点検で直した・`DATA_NUMBER` 点検で ID を振った・`CLASS_RELABEL` 分類の付け直し・`ACTIVITY_RELABEL` 活動の付け直し。点検の `before` は「表: 点検の名前」、`after` は「「○○」に付け替え」「そろえる」など
   - `state`: `RUNNING` 書き換えの途中・`DONE` 完了・`UNDOING` 元に戻す途中・`UNDONE` 元に戻した
