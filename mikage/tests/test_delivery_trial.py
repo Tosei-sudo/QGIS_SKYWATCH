@@ -141,7 +141,7 @@ def test_the_csv_file(trial):
     rows = list(csv.DictReader(io.StringIO(text.lstrip("﻿"))))
     assert text.startswith("﻿") and "\r\n" in text and len(rows) == len(shots)
     assert {r["システム"] for r in rows if r["衛星"] == "OPT-1"} == {"システム A"}
-    assert "海外からの転送の終了（ローカル）" in rows[0]
+    assert "海外からの転送の終わり（ローカル）" in rows[0]
     last = {r["衛星"]: r for r in rows}
     assert (last["委託-1"]["撮像の時刻"], last["委託-1"]["撮像から登録まで（分）"]) == ("仮定", "280")
     assert (last["委託-2"]["撮像の時刻"], last["委託-2"]["撮像から登録まで（分）"]) == ("仮定（受信開始）", "70")

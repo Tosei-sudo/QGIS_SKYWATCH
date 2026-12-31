@@ -37,8 +37,8 @@ from ..util import is_number
 from .model import JST
 from .store import RequestStoreConfig, _layer, _only
 
-#: The log's actions: shares set for a year at once, and scenes moved from one team (or 未配分) to another.
-SET, MOVE = "設定", "移動"
+#: The log's actions: shares set for a year at once, and scenes moved from one team (or 未配分) to another. Stored: not words of the screen.
+SET, MOVE = "設定", "移す"
 #: The name of what no team has a share of.
 UNSHARED_WORD = "未配分"
 #: A reason or note kept this long at most.

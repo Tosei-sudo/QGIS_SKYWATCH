@@ -138,8 +138,8 @@ def test_ai_results_of_one_model_counted_per_image_and_class(plugin):
     text = out["text"]
     assert all(f.get("returnCountOnly") == "true" for u, f in _fake.asked if u.endswith("/query"))
     assert "TBL_AI_RESULT（外部 AI の結果（船舶検出））  SQL では t0" in text and "サーバーへ送る WHERE: (SCORE >= 0.5) AND (MODEL = 'yolo')" in text
-    assert "読む列: 4 / 5（OBJECTID, IMAGE_ID, CLS, MODEL）" in text and "キャッシュ: 1 分以内に読んだ答えがある" in text
-    assert "サーバーへ送る WHERE: なし（結合キーだけ）" in text
+    assert "読み込む列: 4 / 5（OBJECTID, IMAGE_ID, CLS, MODEL）" in text and "キャッシュ: 1 分以内に取得した結果あり" in text
+    assert "サーバーへ送る WHERE: なし（結合キーのみ）" in text
     assert dock.plan_dialog is not None and dock.plan_dialog.isVisible() and dock.plan_dialog.text.toPlainText() == text
     dock.plan_dialog.close()
 

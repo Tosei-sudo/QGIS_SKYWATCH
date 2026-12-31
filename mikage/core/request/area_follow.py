@@ -10,7 +10,7 @@ changed by a metre or more (area_link.rings_moved):
 
 - `follows`: what each linked request needs: 更新 (a 有効・停止 request
   following its area), 対象外 (its area is stopped, gone, or its 管理番号 is
-  on two rows: nothing changed, the reason shown), 形が違う (a request not
+  on two rows: nothing changed, the reason shown), 形状の相違 (a request not
   following its area: shown only). 完了 requests are left as they are.
 - `apply_follows`: the 更新 saved (each on its own: one someone else
   changed first is 保留, tried again next time) and logged with the
@@ -39,7 +39,7 @@ from .store import HistoryRow, RequestStoreConfig, _layer, _only, load_requests,
 #: What was done to a request (the change log's ACTION).
 UPDATE, HOLD, SKIP, UNDO = "更新", "保留", "対象外", "元に戻す"
 #: A request whose area is not its area's any more, not following it (shown, never logged).
-CHANGED = "形式が不正"
+CHANGED = "形状の相違"
 #: The requests whose area follows their area's (完了 ones keep theirs).
 FOLLOWED = ("有効", "停止", "申請中", "差し戻し")
 #: How many changes the log list reads at most.
@@ -129,7 +129,7 @@ class FollowResult:
     changes: list = field(default_factory=list)
     #: Not saved (someone else changed them first, or the ledger refused): tried again next time.
     held: list = field(default_factory=list)
-    #: Not changed (対象外) and not followed (形が違う).
+    #: Not changed (対象外) and not followed (形状の相違).
     skipped: list = field(default_factory=list)
     changed: list = field(default_factory=list)
     #: What could not be done (the log not written).

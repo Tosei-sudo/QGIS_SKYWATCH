@@ -232,7 +232,7 @@ def test_a_link_edited_taken_off_and_the_imports_kept_as_taken_off(plugin):
     assert field.remove()
     idle(dock)
     row = link_rows(fake, "BLD-0003")["NA-000130"]
-    assert (row["LINK_KIND"], row["SOURCE"]) == ("除外", "手で紐付け")
+    assert (row["LINK_KIND"], row["SOURCE"]) == ("外した", "手で紐付け")
     assert shown_links(dock) == ["横須賀本港（隣接）"]
     # Added again: that row is a link again (no second row).
     d = near_dialog(dock)

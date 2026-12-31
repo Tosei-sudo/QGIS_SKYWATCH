@@ -297,7 +297,7 @@ def test_this_pcs_rows_summed_like_the_table():
     line = summary.lines[0]
     assert (line.count, line.shown, line.minutes, line.users, summary.people) == (3, 1, 30.0, 1, 1)
     text = fu.csv_text(summary)
-    assert text.splitlines()[0].startswith("ドック,機能,回数,使用人数") and ",観測記録,3,1,100%,メニュー,1,30" in text
+    assert text.splitlines()[0].startswith("ドック,機能,回数,使った人") and ",観測記録,3,1,100%,メニュー,1,30" in text
 
 
 def test_periods_and_days():
@@ -355,5 +355,5 @@ def test_the_waits_summed_by_feature_the_most_hesitated_over_first():
         (fu.HELP_MISS, "座標 #", 1, 1), (fu.HELP_PAGE, "最初にすること", 3, 2)]
     assert (w.searches, w.misses) == (4, 1)
     text = fu.wait_csv(w)
-    assert text.splitlines()[0].startswith("ドック,機能,迷い,メニュー選択までの時間") and ",撮像依頼,8,5 秒まで,5〜30 秒,2,2,2,1,E104 ×2・E101,2" in text
-    assert "該当なしの検索: 座標 #" in text
+    assert text.splitlines()[0].startswith("ドック,機能,迷い,メニューで選ぶまで") and ",撮像依頼,8,5 秒まで,5〜30 秒,2,2,2,1,E104 ×2・E101,2" in text
+    assert "見つからなかった検索: 座標 #" in text

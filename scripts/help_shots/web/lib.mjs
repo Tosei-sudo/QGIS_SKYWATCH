@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 
 export const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO = resolve(HERE, "..", "..", "..");
-const IMAGES = join(REPO, "mikage", "help", "images");
+/** 置く所（OUT で変えられる。試し撮り用）。 */
+const IMAGES = process.env.OUT || join(REPO, "mikage", "help", "images");
 const PAGE = process.env.PAGE_HTML || join(REPO, "mikage", "web", "analysis", "index.html");
 const PY = process.env.PYTHON || "python3";
 /** 写真に写る利用者。 */
@@ -32,7 +33,7 @@ const { chromium } = playwright();
 /** 場面の「今日」も日本時間で数える。 */
 process.env.TZ = "Asia/Tokyo";
 const freePort = () => new Promise((ok) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
-const env = { ...process.env, USERNAME: USER, USER, TZ: "Asia/Tokyo", LANG: "C.UTF-8", PYTHONPATH: REPO, PYTHONUNBUFFERED: "1" };
+const env = { QT_QPA_PLATFORM: "offscreen", ...process.env, USERNAME: USER, USER, TZ: "Asia/Tokyo", LANG: "C.UTF-8", PYTHONPATH: REPO, PYTHONUNBUFFERED: "1" };
 
 const children = new Set();
 /** 立てたサーバーは、途中で失敗しても終わるときに必ず止める。 */
@@ -285,4 +286,22 @@ export async function demo(script, ...args) {
     setTimeout(() => fail(new Error(`${script} の準備が終わらない`)), 60_000).unref();
   });
   return { data, config: join(data, "config.json"), close: () => { server.kill(); rmSync(data, { recursive: true, force: true }); } };
+}
+
+// ---- チケット・ナレッジ・データ管理・新着画像（scenes/5*.mjs） ----
+
+/** 撮影のデータを追加する Python（seeds/<file>）を、模擬サーバーのデータのフォルダとサービスのアドレスを渡して流す。 */
+export const seedWith = (file, ...args) => (m) => python(join(HERE, "seeds", file), m.data, m.rest, ...args);
+/** 利用者の表（seeds/common.py の PEOPLE）を持つ模擬サーバー。設定ファイルの users は、データを追加する Python が書く。 */
+export async function mockWithPeople(seed, options = {}) {
+  const folder = mkdtempSync(join(tmpdir(), "mikage-people-"));
+  try {
+    python(join(HERE, "seeds", "common.py"), join(folder, "people.json"));
+    return await mock({ ...options, seed, args: ["--services", join(folder, "people.json"), ...(options.args ?? [])] });
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+}
+/** 右下の一時のメッセージを閉じる。 */
+export async function quiet(page) {
+  const x = page.locator("#status button");
+  for (let i = 0; i < 10 && (await x.count()); i++) await x.first().click({ timeout: 1000 }).catch(() => {});
 }
