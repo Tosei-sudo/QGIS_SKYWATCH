@@ -95,7 +95,7 @@ def picture(w: QWidget, area=None, scale: float = 2.0) -> QImage:
             b.setIcon(QIcon())  # (Windows shows none)
     for box in [*w.findChildren(QLabel), *w.findChildren(QLineEdit)]:  # a file made for the picture: as on a PC
         if TEMP in box.text():
-            box.setText(re.sub(re.escape(TEMP) + r"/\S*/", "C:/data/", box.text()))
+            box.setText(re.sub(re.escape(TEMP) + r"\S*/", "C:/data/", box.text()))
     for _ in range(3):
         QTest.qWait(20)
     if area is None:
