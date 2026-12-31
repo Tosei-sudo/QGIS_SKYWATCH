@@ -14,7 +14,10 @@ export const box = (x, y, d) => ({ rings: [[[x, y], [x, y + d], [x + d, y + d], 
 /** 場面 1 つ: 模擬サーバーとページを立てて撮り、必ず閉じる。 */
 export const scene = (shots, size, run, mocked = { seed: false }, served = {}) => ({ shots, run: async (how) => {
   const m = await mock(mocked), s = await pages(m, served);
-  try { await run(await open(s.url, { ...size, view: "viewDashboard" }), m, how); } finally { s.close(); m.close(); }
+  let page;
+  try { page = await open(s.url, { ...size, view: "viewDashboard" }); await run(page, m, how); }
+  catch (e) { if (process.env.RAW) await page?.screenshot({ path: `${process.env.RAW}/_${shots[0] ?? "scene"}.png` }).catch(() => {}); throw e; } // どこで止まったか
+  finally { s.close(); m.close(); }
 } });
 /** 右下の知らせは写さない。base: 背景地図（"" は模擬サーバーの設定のまま）。 */
 async function ready(page, base) {

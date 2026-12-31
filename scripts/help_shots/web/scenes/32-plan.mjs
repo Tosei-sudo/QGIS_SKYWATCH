@@ -43,7 +43,7 @@ SELECT printf('OBS-%03d', i) AS OBS_ID, name AS "個体", printf('画像-%02d', 
 FROM r JOIN names ON k = who`;
 
 export const scenes = [
-  scene(["ana-24-limit-sim"], { w: 784, h: 1130 }, async (page, m) => {
+  scene(["ana-24-limit-sim"], { w: 784, h: 1200 }, async (page, m) => {
     await m.edit("Requests/FeatureServer/0", { adds: CAPPED.map(([name, fixed, x, y, pr, kind, team, due, time = "任意"], k) => request(`CAP-L${k + 1}`, name, x, y, {
       MANAGEMENT_NO: `M-${k + 21}`, CATEGORY: fixed ? "定点" : "臨時", ACHIEVE: fixed ? "毎回" : "期間内1回", REPEAT: fixed ? "毎日" : "", PRIORITY: pr, KIND: kind, REQUEST_GROUP: `第${team}班`,
       TIME_OF_DAY: time, CLOUD_NO_GO: kind === "光学" ? 60 : null, START_AT: today() - 2 * DAY, END_AT: today() + due * DAY + 23 * H })) });
@@ -62,7 +62,7 @@ export const scenes = [
   { shots: ["ana-22-calendar"], run: async (how) => calendar.run(how) },
   scene(["ana-23-timeline"], { w: 1000, h: 800 }, async (page, m) => {
     const now = today();
-    const reqs = [["千葉港 岸壁", "定点", "有効", -12, 20], ["館山 定点", "定点", "有効", -5, 25], ["富津 臨時", "臨時", "申請中", 1, 6], ["大洗 臨時", "臨時", "完了", -20, -3], ["勝浦 定点", "定点", "無効", -15, 12],
+    const reqs = [["千葉港 岸壁", "定点", "有効", -12, 20], ["館山 定点", "定点", "有効", -5, 25], ["富津 臨時", "臨時", "申請中", 1, 6], ["大洗 臨時", "臨時", "完了", -20, -3], ["勝浦 定点", "定点", "停止", -15, 12],
       ["下田 臨時", "臨時", "有効", -2, 3]];
     await m.edit("Requests/FeatureServer/0", { adds: reqs.map(([name, cat, st, a, b], k) => request(`TL-${k + 1}`, name, 139.8 + k * 0.1, 35.3, { CATEGORY: cat, STATUS: st, START_AT: now + a * DAY, END_AT: now + b * DAY })) });
     const sats = ["OPT-X1", "OPT-X2", "SAR-Y1"], shots = [];
