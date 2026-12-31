@@ -66,7 +66,7 @@ export const scenes = [{
     const way = lineZ([[138.62, 35.30, 1800], [138.66, 35.315, 2500], [138.70, 35.31, 3300], [138.74, 35.30, 4000], [138.78, 35.315, 3500], [138.82, 35.33, 2600]]);
     const one = (id, x, title, drop) => P(id, "map3d", title, [x, 0, 4, 3], { text: `SELECT '経路' AS 名前, '${way}' AS SHAPE`, mapOpts: { popup: true, legend: false, base: "gsi-photo" },
       map: [L("経路", "area", { icon: { color: "#f97316" }, height: { from: "z", base: "sea", ...(drop ? { drop } : {}) } })], map3d: { view: { lon: 138.722, lat: 35.325, dist: 21000, az: 0, el: 20 } } });
-    await dashboard(page, { title: "地面まで下ろす", panels: [one("m", 0, "幕"), one("n", 4, "頂点の縦線", "posts"), one("o", 8, "下ろさない", "none")] });
+    await dashboard(page, { title: "地面まで下ろす", panels: [one("m", 0, "幕"), one("n", 4, "頂点の縦線", "posts"), one("o", 8, "なし", "none")] });
     for (const id of ["m", "n", "o"]) await ready(page, id);
     await sleep(3000);
     const b = await panel(page, "m").boundingBox();

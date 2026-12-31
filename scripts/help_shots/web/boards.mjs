@@ -101,12 +101,12 @@ export async function template(page, id) {
   await settled(page);
 }
 
-/** 編集を終えた画面にする（保存はしない）。題名と説明も。 */
+/** 編集を終えた画面にする（保存はしない）。題名と説明も（title が null ならテンプレートのまま）。 */
 export async function finish(page, title, description = "", editing = false) {
   await page.evaluate(([title, description, editing]) => {
     const d = window.__analysis.dash;
     d.editing.value = editing;
-    if (d.item.value) d.item.value = { ...d.item.value, title, description };
+    if (d.item.value && title !== null) d.item.value = { ...d.item.value, title, description };
     d.dirty.value = false;
   }, [title, description, editing]);
   await settled(page);

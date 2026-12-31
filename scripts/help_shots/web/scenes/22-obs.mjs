@@ -189,16 +189,14 @@ export const scenes = [{
   shots: ["ana-47-taxonomy-review"],
   run: () => board({ w: 1240, h: 913, base: "", mock: { args: ["--services", usersFile()] }, before: messyTaxonomy }, async (page) => {
     await template(page, "taxonomyReview");
-    const { title, description } = await page.evaluate(() => { const i = window.__analysis.dash.item.value; return { title: i.title, description: i.description }; });
-    await finish(page, title, description);
+    await finish(page, null);
     await snap(page, "ana-47-taxonomy-review", { of: { x: 0, y: 48, width: 1240, height: 786 } });
   }),
 }, {
   shots: ["ana-46-teach-export"],
   run: () => board({ w: 1230, h: 980, base: "", before: moreRecords }, async (page) => {
     await template(page, "teachData");
-    const { title, description } = await page.evaluate(() => { const i = window.__analysis.dash.item.value; return { title: i.title, description: i.description }; });
-    await finish(page, title, description);
+    await finish(page, null);
     await choose(page, "t1", { list: ["船舶"] });
     await panel(page, "t2").locator("[role=checkbox]").first().click();
     await settled(page);

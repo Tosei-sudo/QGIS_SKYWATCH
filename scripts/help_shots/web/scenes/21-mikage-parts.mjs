@@ -165,7 +165,7 @@ export const scenes = [{
   run: () => board({ w: 1500, h: 1200, now: Date.parse(`${dayAgo(0)}T05:20:00+09:00`) }, async (page) => {
     await template(page, "satellites");
     await named(page, "t1", "OPT-X");
-    await finish(page, "衛星の今の位置", "衛星カタログの衛星の今の位置・今見える範囲・先 60 分の軌道・TLE の元期");
+    await finish(page, null);
     await tiles(page, 6000);
     await snap(page, "ana-14-satellites");
   }),
