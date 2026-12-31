@@ -5,7 +5,7 @@
 //
 // 場面は scenes/*.mjs に書く（shots.mjs の頭）。Playwright は NODE_PATH か MIKAGE_ANALYSIS（mikage-analysis のフォルダ）の node_modules から読む。
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -29,6 +29,8 @@ function playwright() {
 }
 const { chromium } = playwright();
 
+/** 場面の「今日」も日本時間で数える。 */
+process.env.TZ = "Asia/Tokyo";
 const freePort = () => new Promise((ok) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const env = { ...process.env, USERNAME: USER, USER, TZ: "Asia/Tokyo", LANG: "C.UTF-8", PYTHONPATH: REPO, PYTHONUNBUFFERED: "1" };
 
@@ -59,7 +61,7 @@ export async function mock({ seed = true, args = [] } = {}) {
     await sleep(200);
   }
   const edit = async (layer, edits) => {
-    const body = new URLSearchParams({ f: "json", ...Object.fromEntries(Object.entries(edits).map(([k, v]) => [k, JSON.stringify(v)])) });
+    const body = new URLSearchParams({ f: "json", ...Object.fromEntries(Object.entries(edits).map(([k, v]) => [k, k === "deletes" ? v.join(",") : JSON.stringify(v)])) });
     const r = await (await fetch(`${rest}/${layer}/applyEdits`, { method: "POST", body })).json();
     const bad = r.error || [...(r.addResults ?? []), ...(r.updateResults ?? []), ...(r.deleteResults ?? [])].find((x) => !x.success);
     if (bad) throw new Error(`${layer}: ${JSON.stringify(bad)}`);
@@ -70,9 +72,9 @@ export async function mock({ seed = true, args = [] } = {}) {
   return m;
 }
 
-/** ページのサーバー（MIKAGE の analysis_server）。args: --roles などの追加の引数。user: 開く人。 */
-export async function pages(m, { args = [], user = USER } = {}) {
-  const server = start(["-m", "mikage.core.analysis_server", "--page", PAGE, "--config", m.config, ...args], { cwd: REPO, env: { ...env, USERNAME: user, USER: user }, stdio: ["ignore", "pipe", process.env.VERBOSE ? "inherit" : "ignore"] });
+/** ページのサーバー（MIKAGE の analysis_server）。args: --roles などの追加の引数。user: 開く人。vars: 足す環境変数。 */
+export async function pages(m, { args = [], user = USER, vars = {} } = {}) {
+  const server = start(["-m", "mikage.core.analysis_server", "--page", PAGE, "--config", m.config, ...args], { cwd: REPO, env: { ...env, USERNAME: user, USER: user, ...vars }, stdio: ["ignore", "pipe", process.env.VERBOSE ? "inherit" : "ignore"] });
   const url = await new Promise((ok, fail) => {
     let out = "";
     server.stdout.on("data", (b) => { out += b; const u = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S*/); if (u) ok(u[0]); });
@@ -92,7 +94,7 @@ export async function open(url, { w = 1440, h = 900, dark = false, view = "", no
   const context = await (await chrome()).newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, locale: "ja-JP", timezoneId: "Asia/Tokyo", colorScheme: dark ? "dark" : "light", ignoreHTTPSErrors: true });
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log("  ページのエラー:", e.message));
-  if (process.env.VERBOSE) page.on("console", (x) => { if (x.type() === "error") console.log("  console:", x.text().slice(0, 300)); });
+  if (process.env.VERBOSE) page.on("console", (x) => { if (x.type() === "error") console.log("  console:", x.text().slice(0, 300), x.location().url?.slice(0, 120)); });
   if (now) await page.clock.install({ time: now });
   await page.goto(url);
   await page.waitForFunction(() => window.__analysis?.S.cfg, null, { timeout: 60_000 });
@@ -173,4 +175,114 @@ export async function shoot(page, name, { of = null, height = 0, width = 760, ma
   await page.screenshot({ path: raw, clip });
   await page.evaluate(() => document.querySelectorAll(".shotMark").forEach((x) => x.remove()));
   console.log("  " + python(join(HERE, "shrink.py"), raw, join(IMAGES, `${name}.png`), width).trim());
+}
+
+/** レイヤーの全件を読む（返り値は地物の並び。位置は経度・緯度）。 */
+export async function rows(m, layer, where = "1=1") {
+  const q = new URLSearchParams({ f: "json", where, outFields: "*", returnGeometry: "true", outSR: "4326", resultRecordCount: "5000" });
+  const r = await (await fetch(`${m.rest}/${layer}/query?${q}`)).json();
+  if (r.error) throw new Error(`${layer}: ${JSON.stringify(r.error)}`);
+  return r.features;
+}
+
+/** 決まった順の乱数（0〜1）。撮るたびに変わらない。 */
+export function dice(seed) {
+  let s = seed;
+  const next = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  next();
+  return { next, pick: (list) => list[Math.floor(next() * list.length)], between: (a, b) => a + next() * (b - a) };
+}
+export const DAY = 86_400_000;
+export const HOUR = 3_600_000;
+/** 四角（経度・緯度の西・南・東・北）。 */
+export const box = (w, s, e, n) => ({ rings: [[[w, s], [w, n], [e, n], [e, s], [w, s]]] });
+
+/** 背景地図を選ぶ（gsi-pale など。設定ファイルの既定に戻るのは、ページを開き直したとき）。 */
+export const baseMap = (page, id) => page.evaluate((id) => window.__analysis.map.chooseBaseMap(id, false), id);
+
+/** テンプレートからダッシュボードを作り、結果がそろうまで待つ（保存はしない）。 */
+export async function template(page, id, { editing = false } = {}) {
+  await page.evaluate(() => window.__analysis.dash.close(true));
+  await page.click("#dashTemplates");
+  await page.click(`.dashTemplate[data-template=${id}]`);
+  await page.waitForFunction(() => { const v = Object.values(window.__analysis.dash.dataResults.value); return v.length > 0 && v.every((x) => x.state !== "running"); }, null, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+  await settled(page);
+  await page.evaluate((editing) => { const d = window.__analysis.dash; d.editing.value = editing; d.dirty.value = false; }, editing);
+  await settled(page);
+}
+
+/** 結果のまとめ（パネルごとの行の数か、エラーの文）。場面を作るときの確認用。 */
+export const report = (page) => page.evaluate(() => Object.entries(window.__analysis.dash.results.value).map(([k, v]) => `${k}:${v.error ? `ERR ${v.error}` : v.answer?.rows?.length ?? v.state}`).join(" "));
+
+/** 地図のタイルと動きが落ち着くまで待つ。 */
+export const calm = async (page, ms = 3000) => { await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {}); await page.waitForTimeout(ms); await tidy(page); };
+/** 右下の知らせを閉じ、キーボードの選択の枠を外す。 */
+export async function tidy(page) {
+  for (let i = 0; i < 4 && await page.locator("#status .msg button").count(); i++) await page.locator("#status .msg button").first().click({ timeout: 1000 }).catch(() => {});
+  await page.evaluate(() => document.activeElement?.blur?.());
+}
+
+/** 模擬サーバーの設定ファイルに項目を足す。patch: 足す項目か、設定を受け取って直す関数。返り値は、その設定ファイルを使う m。 */
+export function configure(m, patch) {
+  const raw = JSON.parse(python("-c", 'import json, sys; from mikage.core.config import load_jsonc; print(json.dumps(load_jsonc(open(sys.argv[1], encoding="utf-8-sig").read())))', m.config));
+  if (typeof patch === "function") patch(raw); else Object.assign(raw, patch);
+  const config = join(m.data, `config.shot${++configs}.json`);
+  writeFileSync(config, JSON.stringify(raw), "utf-8");
+  return { ...m, config };
+}
+let configs = 0;
+
+/** 開いたページを閉じてから、ページのサーバーと模擬サーバーを止める（読みかけの通信が断られないように）。 */
+export async function stop(page, ...servers) {
+  await page?.context().close().catch(() => {});
+  for (const s of servers) s?.close();
+}
+
+/**
+ * ダッシュボードを作り、項目と値を選ぶ決め方（build）のパネルの SQL とグラフをページに作らせる（保存はしない）。
+ * props: 期間・帯・知らせなど、ダッシュボード全体の決め方（setLayoutProps）。
+ */
+export async function assemble(page, { panels, data = [], links = [], props = {}, title = "", description = "" }) {
+  await page.evaluate(([panels, data, links, props]) => {
+    const d = window.__analysis.dash;
+    d.create(panels.map((p) => (p.build && !p.text ? { ...p, text: "SELECT 1" } : p)), data, links, { period: props.period });
+    for (const p of panels) if (p.build && !p.text) d.putPanel(p);
+    d.setLayoutProps(props);
+  }, [panels, data, links, props]);
+  await page.waitForFunction(() => { const v = Object.values(window.__analysis.dash.dataResults.value); return v.every((x) => x.state !== "running"); }, null, { timeout: 60_000 });
+  await sleep(500);
+  await settled(page);
+  await page.evaluate(([title, description]) => {
+    const d = window.__analysis.dash;
+    d.item.value = { ...d.item.value, title, description };
+    d.editing.value = false;
+    d.dirty.value = false;
+  }, [title, description]);
+  await settled(page);
+}
+
+/** 編集を終えて保存する（ヘッダーに、保存したダッシュボードのボタンが並ぶ）。title がなければ今の題で。 */
+export async function save(page, title = "", description = "") {
+  await page.evaluate(([title, description]) => {
+    const d = window.__analysis.dash;
+    if (title) d.item.value = { ...d.item.value, title, description };
+    d.editing.value = true;
+    d.dirty.value = true;
+  }, [title, description]);
+  await page.click("#dashSave");
+  await page.waitForFunction(() => { const d = window.__analysis.dash; return d.item.value?.id && !d.editing.value; }, null, { timeout: 30_000 });
+  await settled(page);
+}
+
+/** 見本を作って動き続ける Python のサーバーを立て、「準備完了」を待つ（ログ分析の logs.py）。返り値は、作業フォルダを data に、設定ファイルを config に持つ m。 */
+export async function demo(script, ...args) {
+  const data = mkdtempSync(join(tmpdir(), "mikage-shots-"));
+  const server = start([join(HERE, script), data, ...args], { cwd: REPO, env, stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((ok, fail) => {
+    server.stdout.on("data", (b) => { if (String(b).includes("準備完了")) ok(); });
+    server.on("exit", (code) => fail(new Error(`${script} が終わった（${code}）`)));
+    setTimeout(() => fail(new Error(`${script} の準備が終わらない`)), 60_000).unref();
+  });
+  return { data, config: join(data, "config.json"), close: () => { server.kill(); rmSync(data, { recursive: true, force: true }); } };
 }
