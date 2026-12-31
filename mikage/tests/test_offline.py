@@ -257,7 +257,7 @@ def test_records_made_offline_wait_and_are_sent_without_overwriting_others(tmp_p
     assert set(here) == {"a", "b", "c"} and here["a"].confidence == "確定"
     # Someone else changes b on the server meanwhile.
     b = next(o for o in theirs.load() if o.id == "b")
-    theirs.save([replace(b, note="ほかの人", updated_at=day(25))])
+    theirs.save([replace(b, note="他の人", updated_at=day(25))])
 
     switch.down = False
     assert work.probe(switch)
@@ -265,12 +265,12 @@ def test_records_made_offline_wait_and_are_sent_without_overwriting_others(tmp_p
     report = upload_all(cfg, lambda: client_of(work, switch), lambda: db, now=lambda: day(26))
     server = {o.id: o for o in theirs.load()}
     assert (server["a"].confidence, server["c"].object_name) == ("確定", "船舶-3")
-    assert (server["b"].confidence, server["b"].note) == ("", "ほかの人")
+    assert (server["b"].confidence, server["b"].note) == ("", "他の人")
     assert server["a"].updated_at == day(26)  # sent now: others' refresh sees it
     # b waits in the same outbox, to be looked at (要確認): not sent again by itself.
     assert report.sent == {"observation": 2} and report.drafts == 1 and work.counts() == {"draft": 1}
     drafts = OutboxDrafts(work).all("共有")
-    assert [d.id for d in drafts] == ["b"] and drafts[0].editing and "ほかの人が先に更新" in drafts[0].reason
+    assert [d.id for d in drafts] == ["b"] and drafts[0].editing and "他の人が先に更新" in drafts[0].reason
     assert drafts[0].needs_check and work.sendable() == 0 and work.pending("draft")[0].op == "check"
     assert "送信待ちに保管" in report.text()
     again = upload_all(cfg, lambda: client_of(work, switch), lambda: db, now=lambda: day(27))
@@ -280,7 +280,7 @@ def test_records_made_offline_wait_and_are_sent_without_overwriting_others(tmp_p
     again = upload_all(cfg, lambda: client_of(work, switch), lambda: db, now=lambda: day(28),
                        only=chosen)
     assert again.sent == {} and again.drafts == 1 and work.counts() == {"draft": 1}
-    assert next(o for o in theirs.load() if o.id == "b").note == "ほかの人"
+    assert next(o for o in theirs.load() if o.id == "b").note == "他の人"
     db.close()
     work.close()
 
@@ -367,7 +367,7 @@ def test_a_request_changed_by_someone_else_meanwhile_stays_waiting(tmp_path):
     work.probe(switch)
     cfg, _ = parse_config({"requestStores": [{"label": "依頼", "url": LEDGER}]})
     report = upload_all(cfg, lambda: client_of(work, switch), lambda: None)
-    assert report.sent == {} and len(report.kept) == 1 and "ほかの人" in report.kept[0]
+    assert report.sent == {} and len(report.kept) == 1 and "他の人" in report.kept[0]
     assert load_requests(EsriClient(fake), store, None)[0].priority == 900
     assert work.pending("request")[0].note
     assert work.discard() == 1 and work.total() == 0

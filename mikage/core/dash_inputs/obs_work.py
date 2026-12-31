@@ -90,10 +90,10 @@ def take_first(ask: Ask, image: Any) -> tuple[Optional[dict], str]:
             repo.take(image.id, user, ask.now, image.name, image.time)
             ask.env.changed("work", [image.id])
     except TakenError as error:
-        raise InputError(f"担当は取得不可のため記録しない: {error}") from None
+        raise InputError(f"担当は取得不可のため未記録: {error}") from None
     except EsriError as error:
         if not source.shared:
-            raise InputError(f"担当は取得不可のため記録しない: {error}") from None
+            raise InputError(f"担当は取得不可のため未記録: {error}") from None
         return None, f"担当は取得不可（記録は保存）: {error}"
     own[(user, image.id)] = time.monotonic()
     return None, ""
@@ -101,7 +101,7 @@ def take_first(ask: Ask, image: Any) -> tuple[Optional[dict], str]:
 
 def open_first(first: dict) -> dict:
     """What a write answers instead of writing (take_first)."""
-    return {"ok": False, "ask": "open", "text": "ほかの画像の担当が未完了（先に点検して完了するか、手放す）", "work": first}
+    return {"ok": False, "ask": "open", "text": "他の画像の担当が未完了（先に点検を完了するか、担当を解除）", "work": first}
 
 
 def _mine(ask: Ask, image_id: str) -> tuple[Any, AssignmentRepository, Assignment]:
@@ -199,7 +199,7 @@ def finish(ask: Ask, image: Any, image_id: str, why: str, sure: bool, ai: Option
     if result.matches or ai is not None and ai.keep:
         settled = _kept(ask, image, result, ai.keep)
         if settled is None:
-            return {"ok": False, "check": check_value(ask, ask.book(), result), "text": "AI の結果か記録が変わったため、点検をやり直し"}
+            return {"ok": False, "check": check_value(ask, ask.book(), result), "text": "AI の結果か記録が変わったため、再点検が必要"}
         result = settled
         ai.carry(result.matches)
     note = result.summary() + (f"。理由: {why}" if why else "")
@@ -235,8 +235,8 @@ def release(ask: Ask, image_id: str) -> str:
     own = ask.env.run("担当の画像の記録の取得", lambda b: [o for o in b.fetch(RecordQuery(image_ids=(image_id,)))
                                                  if o.image_id == image_id and o.deleted_at is None and is_mine(o.recorded_by, names)], read=True)
     if own:
-        raise InputError(f"自分の記録 {len(own)} 件があるため手放せない（点検して完了）")
+        raise InputError(f"自分の記録 {len(own)} 件があるため担当の解除は不可（点検して完了）")
     repo.release(x)
     _own(ask).pop((ask.user(), image_id), None)
     ask.env.changed("work", [image_id])
-    return f"{x.label}: 担当を手放した"
+    return f"{x.label}: 担当を解除"

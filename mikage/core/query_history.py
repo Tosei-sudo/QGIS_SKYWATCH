@@ -97,10 +97,10 @@ class QueryHistory:
         r = run if isinstance(run, dict) else {}
         lang, text = r.get("lang"), r.get("text")
         if lang not in LANGUAGES or not isinstance(text, str) or not text.strip():
-            raise HistoryError("履歴に残す問いなし")
+            raise HistoryError("履歴に残すクエリなし")
         text, values, conditions = text.strip(), _pairs(r.get("values")), _pairs(r.get("conditions"))
         if len(text) + sum(len(k) + len(v) for pairs in (values, conditions) for k, v in pairs.items()) > MAX_TEXT:
-            raise HistoryError(f"問いの長さが上限超過（値を含めて {MAX_TEXT:,} 文字まで）")
+            raise HistoryError(f"クエリの長さが上限超過（値を含めて {MAX_TEXT:,} 文字まで）")
         now = self._now() * 1000
         at = min(_number(r.get("at")) or now, now)
         rows = _number(r.get("rows"))
@@ -126,7 +126,7 @@ class QueryHistory:
 
         def work(db: sqlite3.Connection) -> None:
             if pinned and db.execute("SELECT COUNT(*) FROM queries WHERE pinned = 1").fetchone()[0] >= MAX_PINNED:
-                raise HistoryError(f"固定は {MAX_PINNED} 件まで（使わないものの固定を解除）")
+                raise HistoryError(f"固定は {MAX_PINNED} 件まで（不要な固定を解除）")
             if db.execute("UPDATE queries SET pinned = ? WHERE key = ?", (int(pinned), key if isinstance(key, str) else "")).rowcount == 0:
                 raise HistoryError("この履歴はなし（別のページで削除）")
 

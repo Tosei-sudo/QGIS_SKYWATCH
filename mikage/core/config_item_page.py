@@ -97,7 +97,7 @@ def _shown(p: Published) -> dict:
 
 def _config(value: Any) -> dict:
     if not isinstance(value, dict):
-        raise Refused(400, "設定（config）はオブジェクトで送る")
+        raise Refused(400, "設定（config）はオブジェクトで送信")
     return value
 
 
@@ -145,7 +145,7 @@ class ConfigPage:
         """The item and how to ask, for a member of its group (the groups read again when they are old)."""
         link = self.env.link()
         if link is None:
-            raise Refused(404, "設定ファイルに configItem なし（ポータルの設定ファイルの場所と、公開する人のグループを書く）")
+            raise Refused(404, "設定ファイルに configItem なし（ポータルの設定ファイルの場所と、公開する人のグループを記述）")
         client = self.env.client()
         why = portal_groups.refresh(client, link.portal)
         if not link.group:
@@ -153,7 +153,7 @@ class ConfigPage:
         if not portal_groups.is_member(link.group) and not why:
             why = portal_groups.refresh(client, link.portal, 0)  # (added to the group a moment ago)
         if not portal_groups.is_member(link.group):
-            raise Refused(403, why or "ポータルの「開発者グループ」のメンバーだけが使用可能")
+            raise Refused(403, why or "ポータルの「開発者グループ」のメンバーのみ使用可能")
         if not link.item:
             item = self._in_group(client, link)
             if item:
@@ -202,7 +202,7 @@ class ConfigPage:
     def version(self, link: ConfigItem, client: EsriClient, body: dict) -> dict:
         found = next((p for p in self._versions(link, client) if p.version.number == body.get("number")), None)
         if found is None:
-            raise Refused(404, "その版はポータルになし（残るのは前の 10 版）")
+            raise Refused(404, "その版はポータルになし（残るのは直前の 10 版）")
         return {"config": load_jsonc(found.text), "version": _shown(found),
                 "files": {path: base64.b64encode(data).decode("ascii") for path, data in found.files.items()}}
 
@@ -242,12 +242,12 @@ class ConfigPage:
             versions = []  # (put in the portal by hand: a good one goes over it)
         now = versions[0] if versions else None
         if (now.version.number if now is not None else 0) != (body.get("base") or 0):
-            raise Refused(409, f"開いている間に{now.version.shown}が公開された（{now.version.by}）。違いを確認してから、もう一度公開"
-                          if now is not None else "ポータルの版が変わった。違いを確認してから、もう一度公開")
+            raise Refused(409, f"開いている間に{now.version.shown}が公開された（{now.version.by}）。違いを確認してから、再度公開"
+                          if now is not None else "ポータルの版が変更済み。違いを確認してから、再度公開")
         rules = parse_config(value)[0].sign_in
         if not any(r.method in ("iwa", "saml") and r.portal and r.portal.rstrip("/") == link.portal for r in rules):
             # (Every PC would work by it, and then not be able to sign in to the portal for the version that mends it.)
-            raise Refused(400, f"signIn にこのポータル（{link.portal}）なし。公開すると、全員の MIKAGE がポータルの次の版を読めなくなる")
+            raise Refused(400, f"signIn にこのポータル（{link.portal}）なし。公開すると、全員の MIKAGE がポータルの次の版を読み込み不可になる")
         needs = _text(body.get("needs"))
         if needs not in ("", self.env.mikage, now.version.needs if now is not None else ""):
             raise Refused(400, "必要な MIKAGE の版は、この PC の版か、今の指定のどちらか")
@@ -259,7 +259,7 @@ class ConfigPage:
             else:
                 files[path] = data
         if missing:
-            raise Refused(400, f"付属ファイルなし: {'・'.join(missing)}（「付属ファイル」で選ぶ）")
+            raise Refused(400, f"付属ファイルなし: {'・'.join(missing)}（「付属ファイル」で選択）")
         user = portal_groups.user_of(link.portal)
         number = max(now.version.number if now is not None else 0, self.env.number()) + 1
         version = Version(number, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), user, _text(body.get("memo"))[:MAX_MEMO], needs)
@@ -313,7 +313,7 @@ class ConfigPage:
         """The item made in the person's own content (the first publishing)."""
         answer = self._answer(self.env.send(f"{rest(link.portal)}/content/users/{quote(user)}/addItem", {
             "f": "json", "type": ITEM_TYPE, "title": ITEM_TITLE, "tags": "MIKAGE,設定ファイル", "typeKeywords": ITEM_KEYWORD,
-            "snippet": "MIKAGE の設定ファイル。MIKAGE が起動時に読む。変更は MIKAGE の「設定ファイル作成ツール…」から"}, ZIP_NAME, data), "アイテムの作成")
+            "snippet": "MIKAGE の設定ファイル。MIKAGE が起動時に読み込み。変更は MIKAGE の「設定ファイル作成ツール…」から"}, ZIP_NAME, data), "アイテムの作成")
         item = _text(answer.get("id"))
         if answer.get("success") is not True or not item:
             raise EsriError("ポータルでのアイテム作成に失敗", code="E104")

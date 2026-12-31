@@ -80,7 +80,7 @@ def status_mark() -> QLabel:
     """The mark at the right of the status bar."""
     mark = QLabel(" 練習モード ")
     mark.setObjectName(STATUS_NAME)
-    mark.setToolTip("練習用のデータで動作中。本番には書き込まない")
+    mark.setToolTip("練習用のデータで動作中。本番への書き込みなし")
     theme.tint(mark, f"background: {AMBER}; color: white; font-weight: bold; padding: 1px 6px; border-radius: 3px;")
     return mark
 

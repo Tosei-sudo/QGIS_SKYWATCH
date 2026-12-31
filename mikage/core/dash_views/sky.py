@@ -117,7 +117,7 @@ def _window(ask: Ask, settings: Any, target: Any) -> dict[str, Any]:
         made = "opening"
         what = window_text(box)
     else:
-        raise ViewError("建物も開口部もなく窓を作れない（見通しのドックで開口部を選ぶか、設定ファイルに建物の表）")
+        raise ViewError("建物も開口部もないため窓は作成不可（見通しのドックで開口部を選択するか、設定ファイルに建物の表を指定）")
     rows = [[round(a, 2), round(lo, 2), round(hi, 2)] for a, lo, hi in window_profile(box)]
     out = {"box": box, "rows": rows, "made": made, "text": what, "problems": problems,
            "opening": opening.label() if opening is not None else "", "closed": bool(opening is not None and opening.state == CLOSED)}
@@ -148,7 +148,7 @@ def _sky(ask: Ask, body: Any) -> dict[str, Any]:
         raise ViewError(f"期間は 1〜{MAX_DAYS} 日")
     target_id = text(field_of(body, "target"), 200)
     if not target_id:
-        raise ViewError("見通しの対象を選ぶ")
+        raise ViewError("見通しの対象を選択")
     if field_of(body, "fresh") is True:
         for k in [k for k in ask.kept if isinstance(k, str) and (k == "sky:targets" or k.startswith("sky:window:"))]:
             ask.kept.pop(k, None)

@@ -170,7 +170,7 @@ def check(client: EsriClient, target: Target, stamps: Iterable[str] = (), stamps
             raw = client.ask(target.url, {})
     except EsriError as error:
         signin = getattr(error, "code", "") in SIGN_IN_CODES or "トークン" in str(error) or "権限" in str(error)
-        say(Finding(PROBLEM, f"サインインが通らない: {error}（{_sign_in_hint(target.url)}）" if signin else f"応答なし: {error}"))
+        say(Finding(PROBLEM, f"サインインに失敗: {error}（{_sign_in_hint(target.url)}）" if signin else f"応答なし: {error}"))
         return result
     if not _LAYER.search(target.url):
         say(Finding(OK, "応答あり"))
@@ -178,18 +178,18 @@ def check(client: EsriClient, target: Target, stamps: Iterable[str] = (), stamps
     types = {n.lower(): t for n, t in info.field_types.items()}
     linked = {link.id for link in name_links.links_at(target.url)} | {link.to.id for link in name_links.links_to(target.url)}
     if not types:
-        say(Finding(NOTE, "属性の一覧が返らない（レイヤーの URL か確認）"))
+        say(Finding(NOTE, "属性の一覧が取得不可（レイヤーの URL か確認）"))
     else:
         for role, names in target.fields.items():
             missing = [n for n in names if n.lower() not in types]
             if missing and len(missing) == len(names):
                 level = PROBLEM if role in NEEDED_ROLES and not set(missing) <= linked else NOTE
-                what = "この表は使用不可" if level == PROBLEM else "その項目を使う機能が働かない"
+                what = "この表は使用不可" if level == PROBLEM else "その項目を使用する機能が動作しない"
                 if set(missing) <= linked:
-                    what = "ID ではなく名前で判定。create_tables.py と assign_ids.py で足す"
+                    what = "ID ではなく名前で判定。create_tables.py と assign_ids.py で追加"
                 say(Finding(level, f"属性 {'・'.join(missing)} なし（役割 {role}。{what}）"))
             elif missing:
-                say(Finding(NOTE, f"属性 {'・'.join(missing)} なし（役割 {role}。ほかの名前は有る）"))
+                say(Finding(NOTE, f"属性 {'・'.join(missing)} なし（役割 {role}。他の属性名はあり）"))
         if target.written and stamps_on:
             lacking = [n for n in stamps if n.lower() not in types]
             if lacking:
@@ -197,7 +197,7 @@ def check(client: EsriClient, target: Target, stamps: Iterable[str] = (), stamps
     if target.written:
         caps = _capabilities(raw)
         if caps and not ({"create", "update", "editing"} & caps):
-            say(Finding(PROBLEM, f"編集不可（capabilities: {raw.get('capabilities')}）。このプラグインは書き込む"))
+            say(Finding(PROBLEM, f"編集不可（capabilities: {raw.get('capabilities')}）。このプラグインは書き込みが必要"))
         elif caps and "update" not in caps and "editing" not in caps:
             say(Finding(NOTE, f"追加のみ（capabilities: {raw.get('capabilities')}）。変更・削除は失敗する"))
     if not result.findings:
@@ -210,12 +210,12 @@ def check_role_groups(client: EsriClient, linked: roles.RoleGroups, portal: Opti
     result = Result(Target("roleGroups", portal or linked.portal, label="担当のグループ"))
     say = result.findings.append
     if portal is None:
-        say(Finding(PROBLEM, "ポータルが signIn にない（担当は各自の PC だけに保存）"))
+        say(Finding(PROBLEM, "ポータルが signIn になし（担当は各自の PC のみに保存）"))
         return result
     for role in roles.ROLES:
         group_id = linked.groups.get(role.code)
         if group_id is None:
-            say(Finding(NOTE, f"{role.name}: グループの指定なし（この担当は各自の PC だけに保存）"))
+            say(Finding(NOTE, f"{role.name}: グループの指定なし（この担当は各自の PC のみに保存）"))
             continue
         try:
             raw = portal_groups.group_info(client, portal, group_id)
@@ -225,9 +225,9 @@ def check_role_groups(client: EsriClient, linked: roles.RoleGroups, portal: Opti
                 break  # (the portal itself: the others would say the same)
             continue
         if raw.get("isInvitationOnly") is True:
-            say(Finding(NOTE, f"{role.name}: 招待された人だけのグループ（担当を自分で選べない）"))
+            say(Finding(NOTE, f"{role.name}: 招待制のグループ（担当を自分で選択不可）"))
         elif raw.get("autoJoin") is not True:
-            say(Finding(NOTE, f"{role.name}: 参加に承認が要るグループ（承認されるまで担当にならない）"))
+            say(Finding(NOTE, f"{role.name}: 参加に承認が必要なグループ（承認されるまで担当にならない）"))
     if not result.findings:
         say(Finding(OK, "グループあり・自分で参加可"))
     return result

@@ -195,7 +195,7 @@ def test_a_write_that_fails_says_why():
 
 def test_what_keeps_a_draft_from_being_written_and_what_is_worth_a_look():
     problems, notes = authoring.check(a_draft())
-    assert problems == [] and notes == ["「公開」に印がないため、下書きとして保存（練習の一覧には出ない）"]
+    assert problems == [] and notes == ["「公開」がオフのため、下書きとして保存（練習の一覧には非表示）"]
     problems, _notes = authoring.check(a_draft(title=" ", image_id="", answers=[]))
     assert problems[:3] == ["題名なし", "画像なし（画像 ID か画像のファイルを指定）", "正解なし（観測記録から取り込むか、地図で追加）"]
     # 測る: answers measured; 変化を見つける: the image before and what changed; 見分ける: a kind or an activity.
@@ -209,8 +209,8 @@ def test_what_keeps_a_draft_from_being_written_and_what_is_worth_a_look():
     d = a_draft(active=True)
     d.answers.append(DraftAnswer(139.80, 35.31, kind="航空機"))
     problems, notes = authoring.check(d)
-    assert problems == [] and notes == ["範囲の外の正解あり（3 番）", "対象の種別に入らない正解あり（3 番）"]
-    assert authoring.check(a_draft(area=[], active=True))[1] == ["範囲なし（画像の全体を探す問題になる）"]
+    assert problems == [] and notes == ["範囲の外の正解あり（3 番）", "対象の種別に含まれない正解あり（3 番）"]
+    assert authoring.check(a_draft(area=[], active=True))[1] == ["範囲なし（画像の全体を探す問題として扱う）"]
     assert authoring.check(a_draft(pass_score=120))[0] == ["合格点は 0〜100"]
 
 

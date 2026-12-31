@@ -63,7 +63,7 @@ class Scene:
     def text(self) -> str:
         parts = [f"{self.shown} 棟（3D の表から {self.with_3d} 棟）"]
         if self.left_out:
-            parts.append(f"地図の中心から遠い {self.left_out} 棟は非表示（{MOST} 棟まで）")
+            parts.append(f"地図の中心から遠い {self.left_out} 棟は非表示（表示は {MOST} 棟まで）")
         if self.no_height:
             parts.append(f"高さのない {self.no_height} 棟は非表示")
         return "・".join(parts)

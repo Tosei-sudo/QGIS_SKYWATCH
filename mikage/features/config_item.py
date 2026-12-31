@@ -76,7 +76,7 @@ class ConfigItems(Feature):
         bar = self.iface.messageBar()
         item = bar.createMessage(tr("設定ファイル"), plain_tip(tr("新しい版あり（{v}）。次の起動で反映").format(v=described(version))))
         button = QPushButton(tr("今すぐ読み込み"), item)
-        button.setToolTip(tr("設定ファイルを読み直す（入力中の内容と一覧は消える）"))
+        button.setToolTip(tr("設定ファイルを再読み込み（入力中の内容と一覧は消去）"))
         button.clicked.connect(lambda _on=False: self._read_now())
         item.layout().addWidget(button)
         self._message = item

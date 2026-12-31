@@ -142,7 +142,7 @@ def notice_settings_of(value: Any, at: str, problems: list[str]) -> Optional[Not
         if is_number(raw) and float(raw) >= 0:
             out["seconds"] = 0.0 if float(raw) == 0 else max(MIN_NOTICE_SECONDS, float(raw))
         else:
-            problems.append(f"{at}.seconds は 0 以上の秒数で指定（0 は手動だけ。既定 {base.seconds:g}）")
+            problems.append(f"{at}.seconds は 0 以上の秒数で指定（0 は手動のみ。既定 {base.seconds:g}）")
     if "days" in value:
         raw = value["days"]
         if is_number(raw) and 0 < float(raw) <= 3650:
@@ -589,7 +589,7 @@ def check_building(b: LedgerBuilding) -> list[str]:
     if b.roof_direction is not None and not 0 <= b.roof_direction < 360:
         out.append("棟の向きは 0 以上 360 未満（度。北 0・東 90）")
     if b.roof_shape and b.roof_shape != ROOF_NAMES["flat"] and b.height is None:
-        out.append("屋根の形には高さが要る")
+        out.append("屋根の形には高さが必要")
     return out
 
 
@@ -1054,9 +1054,9 @@ def write_changes(client: EsriClient, s: BuildingSettings, changes: Sequence[Bui
         result = client.apply_edits(c.url, adds=[change_feature(x, c.fields, layer) for x in changes], token=token,
                                     key=c.fields["id"])
     except EsriError as error:
-        return f"変更記録を書けなかった: {error}"
+        return f"変更記録の書き込みに失敗: {error}"
     bad = [r for r in result.add_results if not r.get("success")]
-    return f"変更記録 {len(bad)} 件を書けなかった" if bad else ""
+    return f"変更記録 {len(bad)} 件の書き込みに失敗" if bad else ""
 
 
 def save_building(client: EsriClient, s: BuildingSettings, building: LedgerBuilding, before: Optional[LedgerBuilding] = None,

@@ -370,7 +370,7 @@ class TablePart(Part):
             return None
         from ...core import time_display
 
-        dialog = SummaryDialog(dock.context.text_assist, records, time_display.text, self.tr("選んだ記録"), dock)
+        dialog = SummaryDialog(dock.context.text_assist, records, time_display.text, self.tr("選択した記録"), dock)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
         dialog.start()

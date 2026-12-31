@@ -114,7 +114,7 @@ def add_area(areas: Sequence[SavedArea], name: str, rings: Sequence[Sequence[Seq
         raise ValueError("範囲の名前を入力")
     kept = closed_rings(rings)
     if not kept:
-        raise ValueError("頂点が 3 つ以上の範囲だけ保存可能")
+        raise ValueError("頂点が 3 つ以上の範囲のみ保存可能")
     old = by_name(areas, name)
     area = SavedArea(old.id if old else uuid.uuid4().hex, name, kept, saved)
     rest = [a for a in areas if a.id != area.id]
@@ -128,7 +128,7 @@ def rename_area(areas: Sequence[SavedArea], area_id: str, name: str) -> list[Sav
         raise ValueError("範囲の名前を入力")
     other = by_name(areas, name)
     if other is not None and other.id != area_id:
-        raise ValueError(f"「{name}」はほかの範囲の名前")
+        raise ValueError(f"「{name}」は他の範囲が使用中")
     return [replace(a, name=name) if a.id == area_id else a for a in areas]
 
 

@@ -463,7 +463,7 @@ def test_the_line_of_an_error_does_not_repeat_the_values_a_server_refused(tmp_pa
         heard.append(message)
 
     def work(_task):
-        raise EsriError("1 件をサーバーが受け付けない", code="E305", detail="ORA-01438", values="送った数値: PIXEL_Y 157587.99")
+        raise EsriError("1 件をサーバーが拒否", code="E305", detail="ORA-01438", values="送信した数値: PIXEL_Y 157587.99")
 
     QgsApplication.messageLog().messageReceived.connect(got)
     try:
@@ -473,4 +473,4 @@ def test_the_line_of_an_error_does_not_repeat_the_values_a_server_refused(tmp_pa
     log.write_queued()
     text = "\n".join(lines_of(day_file(log)))
     assert "ORA-01438" in text and "PIXEL_Y" not in text and "157587" not in text
-    assert any("ORA-01438・送った数値: PIXEL_Y 157587.99" in m for m in heard)
+    assert any("ORA-01438・送信した数値: PIXEL_Y 157587.99" in m for m in heard)

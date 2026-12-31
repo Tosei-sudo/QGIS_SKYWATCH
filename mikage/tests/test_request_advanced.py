@@ -291,14 +291,14 @@ def test_the_last_satellite_goes_first_then_a_pass_taken_the_same_way():
     assert c.result == TAKEN and c.satellite.name == "ISS 2" and look_text(c) == ""
     # Its satellite gone: the one with a pass looking the same way (右) before the other.
     c = looked(req, LastLook("2026-10-01", "OLD-1", "", "昇交", "右", 0.5))
-    assert c.satellite.name == "ISS 2" and look_text(c) == "前回（10/1）と違う撮り方（OLD-1 → ISS 2）"
+    assert c.satellite.name == "ISS 2" and look_text(c) == "前回（10/1）と異なる撮像方法（OLD-1 → ISS 2）"
     # The satellite named first by the request keeps its place (the hand's order wins).
     c = looked(replace(req, satellites=["ISS", "ISS 2"]), LastLook("2026-10-01", "ISS 2"))
     assert c.satellite.name == "ISS"
     # No pass of the day taken that way: taken all the same, the difference said.
     c = looked(req, LastLook("2026-10-01", "ISS", "", "降交", "左", 30.0))
     assert c.result == TAKEN and c.satellite.name == "ISS"
-    assert look_text(c) == "前回（10/1）と違う撮り方（降交・入射角 30° → 昇交・入射角 0°）"
+    assert look_text(c) == "前回（10/1）と異なる撮像方法（降交・入射角 30° → 昇交・入射角 0°）"
 
 
 def test_mismatch_and_satellite_rank():
@@ -375,7 +375,7 @@ def test_the_pace_is_the_share_used_over_the_share_of_the_year_gone():
     # 100 in 183 days: the 365 reached in 668 days, past the year (none said).
     assert u.runs_out(mid) is None
     assert u.runs_out(mid, spent=150) == date(DAY.year, 1, 1) + timedelta(days=math.ceil(365 / (250 / 183)) - 1)
-    assert u.pace_text(mid, 150).startswith("年の 50% が過ぎて上限の 68% を使用（見込み込み）・このままだと ")
+    assert u.pace_text(mid, 150).startswith("年の 50% が過ぎて上限の 68% を使用（見込み込み）・現在のペースでは ")
     assert _usage(limit=None).pace(mid) is None and _usage(limit=None).pace_text(mid) == ""
 
 
@@ -435,7 +435,7 @@ def test_the_form_line_counts_the_passes_ahead():
     text, red = form_text(weekly, find_passes([weekly], first, weekly.end, [A, B], now), [A, B], form_span(weekly, now))
     assert text.startswith("撮像機会なし") and red
     # Its period over, or no orbit known.
-    assert form_text(req, None, [A, B], form_span(req, req.end + 1)) == ("撮像機会: 期間が終わっている", False)
+    assert form_text(req, None, [A, B], form_span(req, req.end + 1)) == ("撮像機会: 期間は終了済み", False)
     assert form_text(req, Passes(), [A, B], span)[1] is False
 
 
@@ -444,7 +444,7 @@ def test_the_form_line_counts_the_passes_ahead():
 def test_an_old_tle_is_said_after_the_calculation():
     from mikage.core.request.workflow import old_tle_text
 
-    for n, text in ((0, ""), (20, "TLE が古い衛星（14 日超）: ISS 2（20 日前）。撮像時刻・範囲がずれることがある")):
+    for n, text in ((0, ""), (20, "TLE が古い衛星（14 日超）: ISS 2（20 日前）。撮像時刻・範囲に誤差が生じる可能性あり")):
         d = DAY + timedelta(days=n)
         first, last = day_bounds(d)
         req = replace(fixed(category="臨時"), start=first, end=last)

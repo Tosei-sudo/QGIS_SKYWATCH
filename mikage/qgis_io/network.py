@@ -219,7 +219,7 @@ def answered(job: _Job, url: str, limit: int = 0, feedback=None):
             _retire(line, quit_request=True)
             if cancelled:
                 raise Cancelled()
-            raise BusyError(detail=f"{_address(url)}：{limit / 1000:g} 秒たっても応答なし")
+            raise BusyError(detail=f"{_address(url)}：{limit / 1000:g} 秒待っても応答なし")
     _give_back(line)
     if feedback is not None and feedback.isCanceled():
         raise Cancelled()

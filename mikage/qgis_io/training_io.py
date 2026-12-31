@@ -256,9 +256,9 @@ def write_config(f: TrainingFiles, base: str, files: str, production: Optional[P
         value, taken = masters.with_production(own, production.value, production.names,
                                                production.source, os.path.join(f.outputs, "撮像計画ファイル"))
         if value != own:
-            read = f"{masters.names_text(taken)}は本番の設定ファイルから（読むだけ）" if taken else "パスの置き換えは本番の設定ファイルから"
-            head = ("練習モードの設定ファイル（MIKAGE が練習を始めるたびに書き出す。手で直しても次に上書きされる）\n"
-                    f"書き込む表はすべてこの PC の中の練習用サーバー。{read}")
+            read = f"{masters.names_text(taken)}は本番の設定ファイルから取得（読み込みのみ）" if taken else "パスの置き換えは本番の設定ファイルから取得"
+            head = ("練習モードの設定ファイル（MIKAGE が練習を始めるたびに書き出す。手動で変更しても次回に上書きされる）\n"
+                    f"書き込む表はすべてこの PC 内の練習用サーバー。{read}")
             text = masters.config_text(value, head)
     with open(f.config, "w", encoding="utf-8") as out:
         out.write(text)

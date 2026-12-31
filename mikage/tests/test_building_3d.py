@@ -99,7 +99,7 @@ def test_saving_writes_the_ledger_the_openings_and_the_3d():
     door = m.add_opening(south, 0.25)
     m.remove_opening(m.openings[0].id)
     saved = b3.save_model(client, SETTINGS, m, before, source="IMG-1（影の長さ）")
-    assert saved.wrote_3d and saved.three_d == "3D の表に書いた（LOD 3）"
+    assert saved.wrote_3d and saved.three_d == "3D の表に書き込み済み（LOD 3）"
     assert (saved.openings_saved, saved.openings_removed, saved.problems) == (1, 1, [])
     ledger = next(r["attributes"] for r in rows(fake, 2) if r["attributes"]["BUILDING_ID"] == "BLD-0001")
     assert (ledger["ROOF_SHAPE"], ledger["ROOF_DIRECTION"]) == ("寄棟", 80.0)
@@ -153,7 +153,7 @@ def test_a_3d_made_in_pro_is_kept_or_replaced():
     assert saved.wrote_3d
     assert [r["attributes"]["SOURCE"] for r in rows(fake, 3) if r["attributes"]["BUILDING_ID"] == "BLD-0003"] == [b3.MIKAGE_SOURCE]
     b = bl.load_by_ids(client, SETTINGS, ["BLD-0003"])[0]
-    assert b.roof_shape == "切妻" and b3.shape_source(b, b3.load_3d(client, SETTINGS, "BLD-0003", b.centre)) == "数値から（屋根の形と高さ）"
+    assert b.roof_shape == "切妻" and b3.shape_source(b, b3.load_3d(client, SETTINGS, "BLD-0003", b.centre)) == "数値から作成（屋根の形と高さ）"
 
 
 class RefusingEsri(FakeEsri):
@@ -173,7 +173,7 @@ def test_a_server_that_takes_no_3d_keeps_the_numbers_and_says_why():
     m.set_roof("skillion")
     saved = b3.save_model(client, SETTINGS, m, before)
     assert not saved.wrote_3d and "Multipatch geometry is not supported." in saved.three_d
-    assert "--from-ledger" in saved.three_d and "台帳の数値は保存した" in saved.three_d
+    assert "--from-ledger" in saved.three_d and "台帳の数値は保存済み" in saved.three_d
     ledger = next(r["attributes"] for r in rows(fake, 2) if r["attributes"]["BUILDING_ID"] == "BLD-0002")
     assert ledger["ROOF_SHAPE"] == "片流れ"
     # A layer the service does not let edit: not tried at all.

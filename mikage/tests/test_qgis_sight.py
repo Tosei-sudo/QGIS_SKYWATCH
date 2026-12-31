@@ -175,7 +175,7 @@ def test_passes_looking_forward_or_back(plugin, monkeypatch):
     row = dock.shown.index(turned[0])
     item = dock.model.item(row, SQUINT_COLUMN)
     assert item.text() == squint_text(turned[0].op, turned[0].sat) and item.text().startswith(("前", "後"))
-    assert "振って撮像" in item.toolTip()
+    assert "傾けて撮像" in item.toolTip()
     # Both kinds chosen (none chosen: all of them): asked, then one request after the other.
     asked = []
     monkeypatch.setattr(sight_dock, "ask_no", lambda _parent, _title, text, yes="": asked.append(text) or True)

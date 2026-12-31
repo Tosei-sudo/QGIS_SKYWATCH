@@ -126,8 +126,8 @@ def test_too_many_are_counted_and_what_cannot_be_asked_is_refused(ships, monkeyp
     assert found(w, classes=[w.ids[SHIP]]) == {"total": n, "over": True, "things": []}
     assert w.refused("records", kind="CLASS_RELABEL", where={}) == "条件を 1 つ以上選択"
     assert w.refused("records", kind="CLASS_MERGE", where={"text": "あ"}) == "その種類の付け直しは使用不可"
-    assert "分類体系にない" in w.refused("records", kind="CLASS_RELABEL", where={"classes": ["gone"]})
-    assert "地域がない" in w.refused("records", kind="CLASS_RELABEL", where={"areas": ["99999"]})
+    assert "分類体系になし" in w.refused("records", kind="CLASS_RELABEL", where={"classes": ["gone"]})
+    assert "地域なし" in w.refused("records", kind="CLASS_RELABEL", where={"areas": ["99999"]})
 
 
 # ---- given another class -------------------------------------------------------------------------------------------
@@ -197,7 +197,7 @@ def test_an_individual_moves_with_all_its_records(ships):
     t.members, t.member_info = [*t.members, "第一丸"], {**(t.member_info or {}), "第一丸": Member("第一丸", id="member-9")}
     store.save(taxa)
     w.store.save([record("m9", CARGO_SHIP, w.ids[SHIP], object_id="maru-9", object_name="第一丸", member_id="member-9")])
-    assert "2 つになる" in w.refused("relabel_preview", **ask_of(w, ["maru-9"], target=w.ids[AID]))
+    assert "に重複" in w.refused("relabel_preview", **ask_of(w, ["maru-9"], target=w.ids[AID]))
 
 
 def test_a_thing_of_two_individuals_and_one_of_the_class_already_are_left(ships):
@@ -221,7 +221,7 @@ def test_one_that_is_not_what_was_looked_for_any_more_is_left(ships):
 def test_a_name_another_thing_of_the_large_class_has_is_refused(ships):
     w = ships
     w.store.save([record("k1", ["車両"], w.ids[CAR], object_id="car", object_name="5123")])
-    assert "対象物「5123」が大分類「車両」に 2 つになる" in w.refused("relabel_preview", **ask_of(w, ["named"], target=w.ids[CAR]))
+    assert "対象物「5123」が大分類「車両」に重複" in w.refused("relabel_preview", **ask_of(w, ["named"], target=w.ids[CAR]))
     assert w.post("relabel_preview", **ask_of(w, ["named"], target=w.ids[AID]))["preview"]["total"] == 1
 
 
@@ -244,7 +244,7 @@ def test_a_class_is_made_beside_the_one_they_had_and_goes_when_it_is_taken_back(
     row = next(r for r in w.client.query_all(w.parsed.data_changes.tables["url"].url, "1=1", geometry=False))["attributes"]
     assert json.loads(row["DETAIL"])["made"] == [taxa[new].id] and not row["NAME_PAIRS"]
     assert w.get("change", id=change)["change"]["relabel"] == {"things": 2, "moved": 1, "made": True}
-    assert "もうある" in w.refused("relabel_preview", **ask_of(w, ["small"], make={"name": "ばら積み 船", "parent": w.ids["船舶"]}))
+    assert "登録済み" in w.refused("relabel_preview", **ask_of(w, ["small"], make={"name": "ばら積み 船", "parent": w.ids["船舶"]}))
     w.post("undo", id=change)
     assert w.wait() == ""
     assert w.everything() == before
@@ -346,7 +346,7 @@ def test_one_whose_class_was_merged_since_is_taken_back_last(ships):
     ask = {"sources": [w.ids[AID]], "target": w.ids[BOX]}
     second = w.post("merge", **ask, expect=w.post("preview", **ask)["preview"]["expect"])["change"]["id"]
     assert w.wait() == ""
-    assert "あとの統合を先に元に戻す" in w.refused("undo", id=first)
+    assert "後の統合を先に元に戻す" in w.refused("undo", id=first)
     for change in (second, first):
         w.post("undo", id=change)
         assert w.wait() == ""

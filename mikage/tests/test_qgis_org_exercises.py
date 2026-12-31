@@ -108,7 +108,7 @@ def test_an_organisations_exercise_is_offered_solved_and_its_try_sent(org, monke
     layers["results"].add(tables.result_attributes({
         "exerciseId": "ORG-EXAM", "title": "組織の確認試験", "user": user, "mode": EXAM, "attempt": 1, "started": "2026-11-20T09:00:00",
         "finished": "2026-11-20T09:15:00", "seconds": 900, "score": 72, "passed": False, "found": 3, "missed": 1}))
-    layers["results"].add(tables.result_attributes({"exerciseId": "ORG-FIND", "user": "ほかの人", "mode": PRACTICE, "score": 10}))
+    layers["results"].add(tables.result_attributes({"exerciseId": "ORG-FIND", "user": "他の人", "mode": PRACTICE, "score": 10}))
     dialogs = []
 
     def choose(self):

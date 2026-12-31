@@ -22,7 +22,7 @@ def test_what_may_be_set():
     assert part.change_of({"set": {"kind": " 船舶 > 護衛艦 ", "quantity": "3", "note": "x", "activity": None}}) == \
         {"kind": "船舶 > 護衛艦", "quantity": 3, "note": "x"}
     assert part.change_of({"set": {"note": ""}}) == {"note": ""}
-    for bad, why in (({}, "変える項目なし"), ({"set": {}}, "変える項目なし"), ({"set": {"quantity": 0}}, "1 以上の整数"),
+    for bad, why in (({}, "変更する項目なし"), ({"set": {}}, "変更する項目なし"), ({"set": {"quantity": 0}}, "1 以上の整数"),
                      ({"set": {"quantity": 1.5}}, "1 以上の整数"), ({"set": {"kind": ""}}, "種別を選択"), ({"set": {"name": " "}}, "個体"),
                      ({"set": {"note": 3}}, "文字でない")):
         with pytest.raises(part.ObsEditError, match=why):
@@ -100,11 +100,11 @@ def test_someone_elses_change_is_kept(shared):
     _env, ask = ask_of(book)
     part.ROUTES[("POST", "/records")](ask, {"ids": ["a"]})
     a = next(o for o in theirs.load() if o.id == "a")
-    theirs.save([replace(a, note="ほかの人", updated_at=day(25))])
+    theirs.save([replace(a, note="他の人", updated_at=day(25))])
     # Read again just before the change: only what the page changes is written, the other's 備考 stays.
     part.ROUTES[("POST", "/save")](ask, {"ids": ["a"], "set": {"confidence": "推定"}})
     a = next(o for o in theirs.load() if o.id == "a")
-    assert (a.note, a.confidence) == ("ほかの人", "推定")
+    assert (a.note, a.confidence) == ("他の人", "推定")
     with pytest.raises(InputError, match="観測記録の直しは担当「観測記録の担当」"):
         part.state(ask_of(book, features=set())[1])
     with pytest.raises(InputError, match="観測記録の保存先が未選択"):

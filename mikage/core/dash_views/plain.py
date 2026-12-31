@@ -15,7 +15,7 @@ from typing import Any, Callable, Optional, Sequence
 from .common import FoundImage, Placed, ViewError
 
 #: What a part that needs QGIS is told here.
-NO_QGIS = "QGIS なし（MIKAGE のプラグインから開いたときに使用可）"
+NO_QGIS = "QGIS なし（MIKAGE のプラグインから開いたときに使用可能）"
 
 
 class PlainViewEnv:

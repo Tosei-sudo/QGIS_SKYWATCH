@@ -93,13 +93,13 @@ def _items(ask, ids: Sequence[str]) -> tuple[list[AlertItem], set[str], list[str
             try:
                 history = book.fetch(wanted) if wanted is not None else records
             except Exception as error:  # noqa: BLE001 (the score's rarity only)
-                notes.append(f"珍しさの計算に失敗: {error}")
+                notes.append(f"希少度の計算に失敗: {error}")
                 history = records
         return records, book.confidences(), _shown(ask, history), notes
 
     records, levels, history, notes = ask.env.run("通報する記録の取得", read, read=True)
     if not records:
-        raise AlertInputError("選んだ記録が MIKAGE の観測記録に見つからない（削除済みか、保存先が別）")
+        raise AlertInputError("選択した記録が MIKAGE の観測記録にない（削除済みか、保存先が別）")
     try:
         fences = load_geofences(client, s.geofences, None) if s.geofences else []
         points = points_of(records)
@@ -223,7 +223,7 @@ def _mail(ask, s, fmt, items: Sequence[AlertItem], lines: Sequence[str], at: Mom
     else:
         if not opened:
             return {"opened": False, "practice": True, "subject": draft.subject, "body": draft.text, "to": list(m.to),
-                    "said": "練習モードなので、メールソフトは開かない（中身はここに表示）"}
+                    "said": "練習モードのため、メールソフトは起動しない（内容はここに表示）"}
     if draft.cut or not opened:
         ask.env.command("copy", {"text": draft.text})
     audit.record("mail", "alert-dashboard", ", ".join(m.to), result="ok" if opened else "error", count=len(rows),
@@ -234,7 +234,7 @@ def _mail(ask, s, fmt, items: Sequence[AlertItem], lines: Sequence[str], at: Mom
     if not opened:
         said = f"メールソフトの起動に失敗。本文 {draft.total} 件をクリップボードへコピー（メールに貼り付けて送信）"
     elif draft.cut:
-        said = f"本文が長いので {draft.total} 件のうち {draft.shown} 件だけ入力。全文をクリップボードへコピー"
+        said = f"本文が長いため {draft.total} 件のうち {draft.shown} 件のみ入力。全文をクリップボードへコピー"
     else:
         said = "メールソフトにメールを作成（送信はメールソフトで）"
     return {"opened": opened, "cut": draft.cut, "said": said}

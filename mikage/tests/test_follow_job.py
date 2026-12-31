@@ -211,7 +211,7 @@ def test_one_run_at_a_time(tmp_path):
     try:
         assert not RunLock(held.path).acquire()
         assert follow_job.main(["--config", str(tmp_path / "none.json"), "--folder", str(tmp_path / "state"), "--quiet"]) == 0
-        assert "まだ動いている" in next((tmp_path / "state").glob("follow-*.log")).read_text(encoding="utf-8")
+        assert "実行中の" in next((tmp_path / "state").glob("follow-*.log")).read_text(encoding="utf-8")
     finally:
         held.release()
     again = RunLock(held.path)

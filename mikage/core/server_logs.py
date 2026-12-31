@@ -174,7 +174,7 @@ def _why(error: Exception) -> str:
         denied = code in ("E201", "E202", "E203")
     hint = ("サインインした利用者に、サーバーの管理者か公開者の権限が必要。または Web Adaptor の「管理用アクセス」がオフ" if denied
             else "Web Adaptor の「管理用アクセス」がオフの可能性" if code == "E104" or isinstance(error, AdminError) else "")
-    return f"{audit.mask(said)}{f'。{hint}' if hint else ''}。サーバーのログのファイルを「ファイルを追加…」で読むことも可能"
+    return f"{audit.mask(said)}{f'。{hint}' if hint else ''}。サーバーのログのファイルを「ファイルを追加…」で読み込むことも可能"
 
 
 def read(client: EsriClient, site: Site, start: int, end: int, level: str = "WARNING", most: int = MOST) -> Lines:

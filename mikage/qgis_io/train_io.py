@@ -163,7 +163,7 @@ QUANTITY_FIELDS = ("quantity", "QUANTITY", "数量")
 #: Fields that may say how the AI's record was made (観測記録's 継続の判定, as its layer and the Esri table write it).
 CONTINUATION_FIELDS = ("ai_continuation", "AI_CONTINUATION", "継続の判定")
 #: Why a record is neither learned from nor taken for background.
-UNLOOKED = "点検で自動継続の記録（人が個別に見ていない）"
+UNLOOKED = "点検で自動継続の記録（人による個別の確認なし）"
 #: Fields that may say which image a feature belongs to (as AI layers and observation layers write it).
 IMAGE_FIELDS = ("image_id", "IMAGE_ID")
 

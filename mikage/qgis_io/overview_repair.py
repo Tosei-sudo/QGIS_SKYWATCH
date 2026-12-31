@@ -82,9 +82,9 @@ PROPERTY = "mikage/brokenPyramid"
 BUILDING_OFF = "ピラミッドの自動作成がオフ（overviews）のため作り直し不可（管理者に .ovr の削除か作り直しを依頼）"
 #: Why a pyramid was built on this PC (overviews_io's Outcome.why), and what the message bar says of it.
 LOCAL_IN_USE, LOCAL_READ_ONLY, LOCAL_INSIDE = "in-use", "read-only", "inside"
-IN_USE = "ほかの PC で開いていて置き換え不可。次に開いたときに置き換えを再試行"
-READ_ONLY = "フォルダに書き込めないため。元の .ovr はそのまま"
-INSIDE_FILE = "画像ファイルの中のピラミッドのため。画像本体はそのまま"
+IN_USE = "他の PC で開いていて置き換え不可。次に開いたときに置き換えを再試行"
+READ_ONLY = "フォルダへの書き込みが不可のため。元の .ovr は変更なし"
+INSIDE_FILE = "画像ファイル内のピラミッドのため。画像本体は変更なし"
 LOCAL_WHY = {LOCAL_IN_USE: IN_USE, LOCAL_READ_ONLY: READ_ONLY, LOCAL_INSIDE: INSIDE_FILE}
 #: The folder of the pyramids built on this PC (in the cache folder, or this QGIS's temporary one), and the file
 #: written last in each of theirs: the image's place, size and time, the VRT's name, why.
@@ -557,7 +557,7 @@ class PyramidRepair(QObject):
             return
         while self._waiting and not os.path.exists(self._waiting[0][0]):
             # Gone meanwhile (a copy on this PC deleted once no layer read it): nothing to check.
-            _log(f"{self._waiting.pop(0)[0]} はもうないため点検せず")
+            _log(f"{self._waiting.pop(0)[0]} はすでにないため未点検")
         if not self._waiting:
             return
         path, options, _force = self._waiting.pop(0)
@@ -588,9 +588,9 @@ class PyramidRepair(QObject):
                 self._rebuilt.discard(_key(path))
                 self.use_with(path, rebuilt=True)
                 self._remove_stale(verdict)
-                _log(f"{path} のピラミッドを作り直した（点検 {verdict.ms:.0f} ms で正常）")
+                _log(f"{path} のピラミッドを作り直し済み（点検 {verdict.ms:.0f} ms で正常）")
                 if self.message_bar is not None:
-                    self.message_bar.pushMessage(TITLE, f"{os.path.basename(path)} のピラミッドを作り直した", Qgis.MessageLevel.Success, 5)
+                    self.message_bar.pushMessage(TITLE, f"{os.path.basename(path)} のピラミッドを作り直し済み", Qgis.MessageLevel.Success, 5)
             elif verdict.ok:
                 self._follow(path, found)
             else:
@@ -634,18 +634,18 @@ class PyramidRepair(QObject):
             self._rebuilt.discard(_key(path))
             mode, why = "cannot", "作り直しても点検に不合格"
         elif mode != "cannot" and self._copying(path):
-            _log(f"{name}: 手元にコピー中のため、コピーのほうで点検・作り直し")
+            _log(f"{name}: 手元にコピー中のため、コピーで点検・作り直し")
             return
         if mode == "cannot":
             found.cannot = why
             if found.local:
-                _log(f"{name}: {why}。手元に前に作り直したピラミッドで表示（{found.local}）")
+                _log(f"{name}: {why}。手元の作り直し済みのピラミッドで表示（{found.local}）")
             else:
-                self._tell(found, errors.tagged(f"{name} のピラミッドが壊れている。{why}（ピラミッドなしで表示。引きの表示は低速）", "E512"),
+                self._tell(found, errors.tagged(f"{name} のピラミッドが壊れている。{why}（ピラミッドなしで表示。縮小表示は低速）", "E512"),
                            Qgis.MessageLevel.Warning, 15)
             return
         if mode == "local" and found.local:
-            _log(f"{name}: 手元に前に作り直したピラミッドで表示（{LOCAL_WHY.get(why, why)}。{found.local}）")
+            _log(f"{name}: 手元の作り直し済みのピラミッドで表示（{LOCAL_WHY.get(why, why)}。{found.local}）")
             return
         ready = found.local + ".ovr" if found.local and mode == "replace" and verdict.where == BESIDE else ""
         found.rebuilding = True
@@ -653,10 +653,10 @@ class PyramidRepair(QObject):
         overviews_io.queue.rebuild(path, options, verdict, ovr_state(verdict.ovr) if verdict.ovr else (-1, 0),
                                    local=mode == "local", why=why, ready=ready)
         if ready:
-            _log(f"{name}: 手元に前に作り直したピラミッドで表示し、それで {verdict.ovr} の置き換えを再試行")
+            _log(f"{name}: 手元の作り直し済みのピラミッドで表示し、それで {verdict.ovr} の置き換えを再試行")
         else:
             where = "手元に" if mode == "local" else ""
-            self._tell(found, f"{name} のピラミッドが壊れているため{where}作り直し中（完成までピラミッドなしで表示。引きの表示は低速）",
+            self._tell(found, f"{name} のピラミッドが壊れているため{where}作り直し中（完成までピラミッドなしで表示。縮小表示は低速）",
                        Qgis.MessageLevel.Warning, 10)
 
     @staticmethod
@@ -805,7 +805,7 @@ class PyramidRepair(QObject):
                 # (Its name, an image's in the cache folder, may be long: long_path.)
                 os.remove(long_path(ovr))
                 self._stale.discard(ovr)
-                _log(f"壊れた {ovr} を削除")
+                _log(f"破損した {ovr} を削除")
             except FileNotFoundError:
                 self._stale.discard(ovr)
             except OSError:
@@ -846,9 +846,9 @@ class PyramidRepair(QObject):
             if again:
                 _log(f"{name}: {why}（手元に作り直したピラミッドで表示を継続）")
             else:
-                _log(f"{name}: ピラミッドを手元に作り直した（{why}。{outcome.ovr}）")
+                _log(f"{name}: ピラミッドを手元で作り直し済み（{why}。{outcome.ovr}）")
                 if self.message_bar is not None:
-                    self.message_bar.pushMessage(TITLE, f"{name} のピラミッドを手元に作り直した（{why}）", Qgis.MessageLevel.Success, 8)
+                    self.message_bar.pushMessage(TITLE, f"{name} のピラミッドを手元で作り直し済み（{why}）", Qgis.MessageLevel.Success, 8)
             return
         if kind in (overviews_io.BUILT, overviews_io.CACHED, overviews_io.TEMPORARY, overviews_io.OTHERS):
             self._rebuilt.add(_key(path))
@@ -866,7 +866,7 @@ class PyramidRepair(QObject):
                overviews_io.UNSUPPORTED: "この GDAL ではキャッシュに配置不可",
                overviews_io.READ_ONLY: "フォルダは書き込み不可、キャッシュフォルダもなし"}.get(kind) or error or kind or "理由不明"
         if found is not None and found.local:
-            _log(f"{name}: ピラミッドを作り直し不可（{why}）。手元に前に作り直したピラミッドで表示を継続", Qgis.MessageLevel.Warning)
+            _log(f"{name}: ピラミッドを作り直し不可（{why}）。手元の作り直し済みのピラミッドで表示を継続", Qgis.MessageLevel.Warning)
             return
         if self.message_bar is not None and error != "取消":
             self.message_bar.pushMessage(TITLE, errors.tagged(f"{name} のピラミッドは作り直し不可: {why}（ピラミッドなしで表示を継続）", "E512"),

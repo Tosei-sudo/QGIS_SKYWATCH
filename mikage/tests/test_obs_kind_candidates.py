@@ -179,7 +179,7 @@ def test_the_sync_reads_them_by_their_class_ids():
     plan = plan_sync([ClassMark("r1", "船舶", "", candidates=kept)], taxa)
     fixed = candidates_of(plan.records["r1"]["candidates"])
     assert fixed[0].kind == "船舶 > 支援船" and fixed[1].class_id and fixed[1].member_id == "m-izumo"
-    assert "候補の種別をそろえる 1 件" in plan.summary()
+    assert "候補の種別を統一 1 件" in plan.summary()
 
 
 # ---- stores --------------------------------------------------------------------------------------

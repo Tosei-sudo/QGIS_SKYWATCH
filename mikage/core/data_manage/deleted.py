@@ -252,7 +252,7 @@ class DeletedDesk:
         if not any(ids.values()):
             raise CheckError("復元するものを選択")
         if sum(map(len, ids.values())) > AT_ONCE:
-            raise CheckError(f"一度に復元できるのは {AT_ONCE:,} 件まで（分けて復元する）")
+            raise CheckError(f"一度に復元できるのは {AT_ONCE:,} 件まで（分けて復元）")
         tables = Tables.of(self.client, self.managed)
         rows = [(t, g) for some, wanted in ((tables.records, ids["records"]), (tables.areas, ids["areas"])) if wanted for t in some for g in t.of(wanted)]
         there = {g.id for _t, g in rows}
@@ -272,7 +272,7 @@ class DeletedDesk:
         """{records, areas}: brought back: `restored` (IDs), `left` ([{id, name, why}]) and `problem`: why it stopped half way ("": it did not)."""
         tables, rows, others = self._wanted(ask)
         held = stuck(tables.records, (g for _t, g in rows))
-        left = [{"id": g.id, "name": _name(g), "why": AGAIN} for _t, g in rows if g.id in held] + [{"id": i, "name": "", "why": "復元済み（ほかの人が先に復元）"} for i in others]
+        left = [{"id": g.id, "name": _name(g), "why": AGAIN} for _t, g in rows if g.id in held] + [{"id": i, "name": "", "why": "復元済み（他の人が先に復元）"} for i in others]
         now, who = self.now(), self.name() or self.user
         done: list[Gone] = []
         problem = ""
@@ -298,7 +298,7 @@ class DeletedDesk:
 
 
 #: Why a record is not brought back.
-AGAIN = "削除のあとに、同じ画像へ同じ対象物を記録し直してある（1 つの対象物は 1 画像に 1 件）"
+AGAIN = "削除後に、同じ画像へ同じ対象物を記録済み（1 つの対象物は 1 画像に 1 件）"
 _CALLED = {UNSEEN: "不可範囲", WRONG: "誤検出"}
 
 

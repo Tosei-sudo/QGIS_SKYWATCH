@@ -97,7 +97,7 @@ def _asked(ask: Mapping[str, Any], what: str) -> tuple[list[str], str, dict[str,
 
 def _fitting(*values: Any) -> None:
     if sum(len(layout_text(v)) for v in values) > VALUES_MAX:
-        raise PlanError("一度に統合する数が多すぎる（分けて統合）")
+        raise PlanError("一度に統合する数が過多（分けて統合）")
 
 
 # ---- 分類 -------------------------------------------------------------------------------------------------
@@ -126,7 +126,7 @@ def _class_shift(here: Here, detail: Mapping[str, Any], names: Sequence[Any]) ->
 
 
 def _class_held(change: Mapping[str, Any], rows: Mapping[str, Any], _later: Sequence[Mapping[str, Any]]) -> str:
-    return "" if f"C:{change['detail']['ask']['target']}" in rows else f"「{change['after']}」は今の分類体系にない（あとの統合を先に元に戻す）"
+    return "" if f"C:{change['detail']['ask']['target']}" in rows else f"「{change['after']}」は今の分類体系になし（後の統合を先に元に戻す）"
 
 
 # ---- 個体 -------------------------------------------------------------------------------------------------
@@ -165,7 +165,7 @@ def _member_shift(here: Here, detail: Mapping[str, Any], names: Sequence[Any]) -
 
 
 def _member_held(change: Mapping[str, Any], rows: Mapping[str, Any], _later: Sequence[Mapping[str, Any]]) -> str:
-    return "" if f"M:{change['detail']['ask']['target']}" in rows else f"「{change['after']}」は今の分類体系にない（あとの統合を先に元に戻す）"
+    return "" if f"M:{change['detail']['ask']['target']}" in rows else f"「{change['after']}」は今の分類体系になし（後の統合を先に元に戻す）"
 
 
 # ---- 活動 -------------------------------------------------------------------------------------------------
@@ -190,7 +190,7 @@ def _word_shift(here: Here, detail: Mapping[str, Any], _names: Sequence[Any]) ->
 def _word_held(change: Mapping[str, Any], _rows: Mapping[str, Any], later: Sequence[Mapping[str, Any]]) -> str:
     ask = change["detail"]["ask"]
     into = merged_later(ask["target"], ask["root"], [[p for p in c["names"] if isinstance(p, WordPair)] for c in later])
-    return f"「{ask['target']}」はあとで「{into}」に統合（あとの統合を先に元に戻す）" if into else ""
+    return f"「{ask['target']}」は後で「{into}」に統合（後の統合を先に元に戻す）" if into else ""
 
 
 KINDS: dict[str, ChangeKind] = {k.key: k for k in (

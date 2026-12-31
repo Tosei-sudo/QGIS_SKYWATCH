@@ -117,7 +117,7 @@ class ReviewDialog(QDialog):
         self.return_button = QPushButton(self.tr("差し戻し"))
         self.return_button.setToolTip(self.tr("理由を入力して、記録者に戻す"))
         self.return_button.clicked.connect(self.send_back)
-        self.release_button = QPushButton(self.tr("確認をやめる"))
+        self.release_button = QPushButton(self.tr("確認を中止"))
         self.release_button.setToolTip(self.tr("確認待ちに戻す（他の人が取得可能）"))
         self.release_button.clicked.connect(self.release)
         self.open_button = QPushButton(self.tr("画像を開く"))
@@ -150,7 +150,7 @@ class ReviewDialog(QDialog):
         if book is None:
             self.reviews = []
             self._render()
-            self.status.setText(self.tr("この保存先では記録の確認をしない（設定ファイルの observationStores[].reviews）"))
+            self.status.setText(self.tr("この保存先は記録の確認の対象外（設定ファイルの observationStores[].reviews）"))
             return
         which = self.which.currentData()
         f = book.reviews.config.fields
@@ -239,7 +239,7 @@ class ReviewDialog(QDialog):
         if r.note:
             lines.append(self.tr("メモ: {n}").format(n=r.note.replace("\n", " / ")))
         if r.previous:
-            lines.append(self.tr("差し戻しのあとの再提出"))
+            lines.append(self.tr("差し戻し後の再提出"))
         if r.self_review or (r.state == rv.REVIEWING and r.reviewed_by_self(self.dock.my_names())):
             lines.append(self.tr("注意: 確認される本人による確認"))
         return "\n".join(lines)
@@ -300,7 +300,7 @@ class ReviewDialog(QDialog):
     def _ask_self(self, review) -> bool:
         answer = QMessageBox.question(
             self, self.tr("記録の確認"),
-            self.tr("自分の記録の確認になる。確認者が本人だったことは確認の記録に残る。続けますか？"),
+            self.tr("自分の記録の確認になる。確認者が本人であることは確認の記録に残る。続行しますか？"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         return answer == QMessageBox.StandardButton.Yes
 
@@ -353,7 +353,7 @@ class ReviewDialog(QDialog):
     def release(self) -> None:
         r = self.chosen
         if r is not None:
-            self._act(self.tr("確認をやめる"), lambda b: b.release_review(r), self.tr("確認待ちに戻す: {l}").format(l=r.label))
+            self._act(self.tr("確認を中止"), lambda b: b.release_review(r), self.tr("確認待ちに戻す: {l}").format(l=r.label))
 
     def open_image(self) -> None:
         """「画像を開く」: the chosen review's image, the map on its first record there (its records not read yet: the image)."""

@@ -200,13 +200,13 @@ class TestTheBook:
         assert {(m.id, m.class_id) for m in book.store.class_marks()} == {("r1", ""), ("r2", "")}
         plan = book.plan_class_sync()
         assert (plan.filled, plan.members) == (2, 1) and book.sync_classes(plan) is plan
-        assert book.said[-1].startswith("記録の種別をそろえた: 分類 ID を入れる 2 件")
+        assert book.said[-1].startswith("記録の種別を統一: 分類 ID を入力 2 件")
         book.reload()
         plan = book.plan_class_sync()
         assert not plan.changed
         [r1, r2] = sorted(book.store.load(), key=lambda o: o.id)
         assert (r1.class_id, r2.member_id, r1.updated_at) == (id_of(book, SHIP), "m-kaga", day(20))
-        assert book.sync_classes(plan) is not None and "そろえる記録なし" in book.said[-1]
+        assert book.sync_classes(plan) is not None and "統一する記録なし" in book.said[-1]
 
     def test_an_import_by_id_renames_the_class_and_its_records_follow(self, book):
         r = book.submit(139.7, 35.6, FormValues(kind="船舶 > 支援船 > 補給艦"))
@@ -427,7 +427,7 @@ class TestEsri:
         # The class someone deleted changed here: said why, and the list as it is now.
         layer.rows = [r for r in layer.rows if r["attributes"]["PATH"] != "建物"]
         assert book.update_class(["建物"], members=["本館"]) is None
-        assert "「建物」はほかの人が削除済み［E302］" in book.status
+        assert "「建物」は他の人が削除済み［E302］" in book.status
         assert [kind_of(t.path) for t in book.kept_taxonomy()] == ["車両", "船舶"]
         assert book.add_class(["自分の分類"]) and book.status == "分類「自分の分類」を追加"
 

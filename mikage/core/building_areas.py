@@ -321,7 +321,7 @@ def save_links(client: EsriClient, s, edits: LinkEdits, token: Optional[str] = N
             why = (failed[0].get("error") or {}).get("description") or ""
             bad.append(f"{what} {len(failed)} 件" + (f"（{why}）" if why else ""))
     if bad:
-        out.problem = "書けなかった: " + "・".join(bad)
+        out.problem = "書き込みに失敗: " + "・".join(bad)
     if out.added:
         _take_off_twice(client, s, edits.adds, result.add_results, token)
     return out

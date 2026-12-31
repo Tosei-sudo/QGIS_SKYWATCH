@@ -269,7 +269,7 @@ class OneThingPart(Part):
 
     def bulk_across(self, ids: Sequence[str], values: dict, outcome: Any) -> Any:
         """A 一括編集 held back (some of the things would be of two 大分類): asked which, and made again so."""
-        said = self.ask_across(outcome.across, values["kind"], self.tr("選んだ記録"))
+        said = self.ask_across(outcome.across, values["kind"], self.tr("選択した記録"))
         return self.dock.table_part.apply_bulk(list(ids), values, said) if said else None
 
     # ---- 「名前・種別の変更」 -------------------------------------------------------------------

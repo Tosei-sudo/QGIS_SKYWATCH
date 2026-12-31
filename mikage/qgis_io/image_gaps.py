@@ -67,7 +67,7 @@ def _block(provider, band: int, rect: QgsRectangle):
     block = reconnect.told(provider, provider.block(band, rect, SAMPLES, SAMPLES))
     if block is None or not block.isValid():
         why = block.error().summary() if block is not None else ""
-        raise GapsUnread(gdal.GetLastErrorMsg() or why or "画素を読めない")
+        raise GapsUnread(gdal.GetLastErrorMsg() or why or "画素の読み込みに失敗")
     return block
 
 
@@ -103,7 +103,7 @@ class _LayerGaps:
         if self.provider is None:
             self.provider = self._open()
         if self.provider is None:
-            raise GapsUnread(gdal.GetLastErrorMsg() or "ファイルを開けない")
+            raise GapsUnread(gdal.GetLastErrorMsg() or "ファイルの読み込みに失敗")
         return self.provider
 
     def _around(self, lon: float, lat: float, reach_m: float) -> QgsRectangle:

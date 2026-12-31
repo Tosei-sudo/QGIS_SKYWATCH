@@ -13,7 +13,7 @@ LABEL = "稼働状況"
 
 
 def _settings(ask: Ask) -> Any:
-    ask.need("logs.read", "知らせの停止")
+    ask.need("logs.read", "通知の停止")
     settings = ask.config().uptime
     if settings is None:
         raise InputError("設定ファイルに稼働の確認の設定なし（uptime）")

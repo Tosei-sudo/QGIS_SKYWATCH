@@ -195,7 +195,7 @@ class KnowledgeDesk:
         try:
             work()
         except EsriError as error:
-            self.notes.append(f"保存済み。{what}だけ書き込みに失敗: {error}")
+            self.notes.append(f"保存済み。{what}のみ書き込みに失敗: {error}")
 
     def _answer(self, **values: Any) -> dict[str, Any]:
         return {**values, "wrote": list(self.written), **({"note": "。".join(dict.fromkeys(self.notes))} if self.notes else {})}
@@ -308,7 +308,7 @@ class KnowledgeDesk:
         if found is None:
             raise KnowledgeError("版なし")
         if found["state"] != PUBLISHED and not same_user(found["by"], self.user) and not self._manages(self._article(found["article"])):
-            raise KnowledgeError("公開前の版は、書いた人と管理人だけに表示")
+            raise KnowledgeError("公開前の版は、作成者と管理人のみに表示")
         return self._revision(found)
 
     def index(self) -> list[dict[str, Any]]:
@@ -436,7 +436,7 @@ class KnowledgeDesk:
             return level
         out = classification.raised(TABLE, level, *(r["level"] for r in self.tables.found("figures", "id", ids)))
         if out != level:
-            self.notes.append(f"載せた写真に合わせて、機密区分を「{classification.own(TABLE, out)}」に変更")
+            self.notes.append(f"挿入した写真に合わせて、機密区分を「{classification.own(TABLE, out)}」に変更")
         return out
 
     def _own_row(self, article: str) -> Optional[dict[str, Any]]:
@@ -495,7 +495,7 @@ class KnowledgeDesk:
             i = _id(body.get("id")) or new_id(HEADS["url"])
             article, base = self._article(i), _whole(body.get("base")) or 0
             if article is not None and article["archived"]:
-                raise KnowledgeError("しまった記事は変更不可（戻すと編集可能）")
+                raise KnowledgeError("保管した記事は変更不可（戻すと編集可能）")
             given, note = self._given(body, article), _line(body.get("note"), 400, "変更のひとこと")
             row = self._own_row(i)
             if row is not None and row["state"] == WAITING:
@@ -562,10 +562,10 @@ class KnowledgeDesk:
         with _writing:
             row = next(iter(self.tables.rows("revisions", self.tables.equals("revisions", "id", _id(body.get("id"))))), None)
             if row is None or row["state"] != WAITING:
-                raise KnowledgeError("承認待ちの版なし（取り下げ、またはほかの管理人が処理済み）")
+                raise KnowledgeError("承認待ちの版なし（取り下げ済みか、他の管理人が処理済み）")
             article = self._article(row["article"])
             if not self._manages(article):
-                raise KnowledgeError("承認できるのは、記事の管理人と、担当「管理者」の人だけ")
+                raise KnowledgeError("承認できるのは、記事の管理人と、担当「管理者」の人のみ")
             note, now = _line(body.get("note"), 900, "理由"), self.now()
             decided = {"decidedBy": self.user, "decidedAt": now, "decidedNote": note}
             if body.get("action") == "return":
@@ -586,7 +586,7 @@ class KnowledgeDesk:
         with _writing:
             article = self._known(body.get("id"))
             if not self._can(article)["check"]:
-                raise KnowledgeError("ルールを確かめるのは管理人")
+                raise KnowledgeError("ルールを確認できるのは管理人のみ")
             now = self.now()
             values = {"checkedBy": self.user, "checkedAt": now, "reviewAt": self._later(now, article["reviewMonths"])}
             self._write("url", updates=[(article["oid"], values)])
@@ -597,7 +597,7 @@ class KnowledgeDesk:
         with _writing:
             article = self._known(body.get("id"))
             if not self._can(article)["archive"]:
-                raise KnowledgeError("しまえるのは、最初に書いた人と管理人だけ" if not is_rule(article["kind"]) else "ルールをしまえるのは管理人だけ")
+                raise KnowledgeError("保管できるのは、最初の作成者と管理人のみ" if not is_rule(article["kind"]) else "ルールを保管できるのは管理人のみ")
             self._write("url", updates=[(article["oid"], {"archived": body.get("archived") is not False})])
             return self._answer()
 
@@ -606,7 +606,7 @@ class KnowledgeDesk:
         with _writing:
             article = self._known(body.get("id"))
             if not self._manages(article):
-                raise KnowledgeError("管理人を変えられるのは管理人だけ")
+                raise KnowledgeError("管理人を変更できるのは管理人のみ")
             given = text_of(body.get("user"))
             user = self.people().user(given) if given else ""
             if given and not user:
@@ -661,7 +661,7 @@ class KnowledgeDesk:
                                               "imageTime": _whole(body.get("imageTime")), "by": self.user, "at": self.now()}])
                 row = next(iter(self.tables.rows("figures", self.tables.equals("figures", "id", i))), None)
             if row is None:
-                raise KnowledgeError("写真の行の書き込みを確認不可（もう一度）")
+                raise KnowledgeError("写真の行の書き込みを確認不可（再度実行）")
             answer = files.post(f"{self.tables.url('figures')}/{row['oid']}/addAttachment", name, data).get("addAttachmentResult")
             if not isinstance(answer, dict) or not answer.get("success"):
                 self._after("写真の行の削除", lambda: self._write("figures", deletes=[row["oid"]]))
@@ -677,10 +677,10 @@ class KnowledgeDesk:
             try:
                 data = base64.b64decode(str(body.get("data") or ""), validate=True)
             except (binascii.Error, ValueError):
-                raise KnowledgeError("写真の中身が読み込み不可") from None
+                raise KnowledgeError("写真の内容は読み込み不可") from None
         kind = next((k for head, k in PICTURES if data.startswith(head)), "")
         if not kind:
-            raise KnowledgeError("写真は PNG・JPEG・GIF だけ")
+            raise KnowledgeError("写真は PNG・JPEG・GIF のみ")
         if len(data) > FILE_MAX:
             raise KnowledgeError(f"写真は 1 枚 {FILE_MAX // 1024 // 1024} MB まで")
         name = "".join("_" if c in '\\/:*?"<>|\r\n' else c for c in text_of(body.get("name")))[:180].strip()
@@ -691,9 +691,9 @@ class KnowledgeDesk:
         """{article, caption, and a picture as figure_add's}: 実例に追加: the picture put under 「実例」 of an article, as a version of its own."""
         article = self._known(body.get("article"))
         if article["archived"]:
-            raise KnowledgeError("しまった記事は変更不可（戻すと編集可能）")
+            raise KnowledgeError("保管した記事は変更不可（戻すと編集可能）")
         if is_rule(article["kind"]) and not self._manages(article):
-            raise KnowledgeError("ルールの記事には追加不可（管理人だけ）")
+            raise KnowledgeError("ルールの記事には追加不可（管理人のみ）")
         figure = self.figure_add(body)["figure"]
         with _writing:
             article = self._known(article["id"])

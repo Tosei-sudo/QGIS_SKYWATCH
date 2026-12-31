@@ -97,7 +97,7 @@ TITLE_MAX, DESCRIPTION_MAX = 255, 1000
 #: The most shapes 「MIKAGE の地図で見る」 takes at once (as many as 「受け取った図形」 shows: the page sends the first ones).
 SHOW_MAX = MAX_SHAPES
 #: Where QGIS's map is not at hand (`python3 -m mikage.core.analysis_server`).
-NO_MAP = "MIKAGE の地図で見るのは、MIKAGE（QGIS）から開いたときのみ可能"
+NO_MAP = "MIKAGE の地図での表示は、MIKAGE（QGIS）から開いたときのみ可能"
 #: The feature (core/roles.FEATURES) of handing over somebody else's dashboard.
 HAND_OVER = "dashboards.owner"
 
@@ -175,7 +175,7 @@ class _Past:
                 self.history.keep(self.had, [*self.kept, version_of(saved, number, user, changes, approved)])
             except (Coded, DashboardError) as error:
                 self.why = str(error)
-        return f"変更履歴に残せず: {self.why}" if self.why else ""
+        return f"変更履歴の記録に失敗: {self.why}" if self.why else ""
 
 
 class DashboardEnv(Protocol):
@@ -266,10 +266,10 @@ class Dashboards:
         if not callable(show):
             raise DashboardError(NO_MAP)
         if not isinstance(body, dict):
-            raise DashboardError("送り方の誤り（JSON のオブジェクトで）")
+            raise DashboardError("送信形式が不正（JSON のオブジェクトで指定）")
         shapes = body.get("shapes")
         if not isinstance(shapes, list) or not all(isinstance(s, str) for s in shapes):
-            raise DashboardError("送り方の誤り（shapes は WKT の文字列の配列で）")
+            raise DashboardError("送信形式が不正（shapes は WKT の文字列の配列で指定）")
         shapes = [s for s in shapes if s.strip()]
         if not shapes:
             raise DashboardError("位置のある記録なし")
@@ -288,7 +288,7 @@ class Dashboards:
     @staticmethod
     def _of(body: Any) -> Any:
         if not isinstance(body, dict):
-            raise DashboardError("送り方の誤り（JSON のオブジェクトで）")
+            raise DashboardError("送信形式が不正（JSON のオブジェクトで指定）")
         return body.get("dashboard")
 
     def comments(self, dashboard_id: Any, change: Optional[Callable[[Comments], None]] = None, refresh: bool = False) -> dict[str, Any]:
@@ -324,7 +324,7 @@ class Dashboards:
         """
         dashboard_id, window = clean_id(self._of(body)), asked_id(body.get("window"), WINDOW_HEAD)
         if not dashboard_id or not window:
-            raise DashboardError("送り方の誤り（dashboard と window の ID）")
+            raise DashboardError("送信形式が不正（dashboard と window の ID）")
         table, user = self._beside("editing"), self.env.user().strip()
         if body.get("on") is False:
             if table is not None:
@@ -452,7 +452,7 @@ class Dashboards:
         """The dashboard of a 確認用."""
         oid, found = self._by_id(client, source, info, dashboard_id, whole=False)
         if found is None or oid is None:
-            raise DashboardError(f"確認用のもとのダッシュボード {dashboard_id} なし（削除済み）")
+            raise DashboardError(f"確認用の元のダッシュボード {dashboard_id} なし（削除済み）")
         return oid, found
 
     def _viewer(self) -> Viewer:
@@ -492,7 +492,7 @@ class Dashboards:
         return {"ready": True, "why": "", "user": user, "items": values, "sharing": sharing, "reviews": reviews, "administers": self._administers(),
                 "comments": self._beside("comments") is not None, "revisions": self._beside("revisions") is not None,
                 "metrics": self._beside("metrics") is not None,
-                **({"note": f"チームに共有されたダッシュボードは出せず: {viewer.why}"} if viewer.why else {})}
+                **({"note": f"チームに共有されたダッシュボードは表示不可: {viewer.why}"} if viewer.why else {})}
 
     @staticmethod
     def _each(rows: list[tuple[Optional[int], Dashboard]]) -> list[Dashboard]:
@@ -581,7 +581,7 @@ class Dashboards:
         text = layout_text(layout)
         room = lengths.get(f["layout"])
         if room and len(text) > room:
-            raise DashboardError(f"構成が過大（{len(text):,} 文字。表の上限は {room:,} 文字）。パネルか式を減らす")
+            raise DashboardError(f"構成が過大（{len(text):,} 文字。表の上限は {room:,} 文字）。パネルか式の削減が必要")
 
         def fit(role: str, value: Any) -> Any:
             name = f[role]
@@ -619,7 +619,7 @@ class Dashboards:
             role = viewer.role(whose.owner, whose.members)
             if role not in (OWNER, EDIT):
                 if viewer.why:
-                    raise DashboardError(f"編集できるか確かめられず: {viewer.why}")
+                    raise DashboardError(f"編集の可否の確認に失敗: {viewer.why}")
                 others = "と「編集できる」で共有された人" if self._has(source, info, "members") else ""
                 raise DashboardError(f"作成者（{whose.owner}）{others}以外は変更不可。「複製」で自分のダッシュボードとして保存")
             if role != OWNER:
@@ -633,7 +633,7 @@ class Dashboards:
                 if revision:
                     raise EsriError(code="E302", detail=NO_DRAFT)
                 if original.mode != REVIEW:
-                    raise DashboardError("公開の仕方が「承認してから公開」ではないため、確認用は作成不可")
+                    raise DashboardError("公開方法が「承認してから公開」以外のため、確認用は作成不可")
                 adding = True
             elif not revision and found.revision == 1 and same_user(found.owner, user):
                 revision = 1  # An earlier press got through (its answer did not).
@@ -699,7 +699,7 @@ class Dashboards:
     def _one_to_change(self, body: Any) -> tuple[SideTable, int, Dashboard]:
         """The table (its columns read again), and the row of the dashboard whose people are changed (`id`: its 確認用's does too)."""
         if not isinstance(body, dict):
-            raise DashboardError("送り方の誤り（JSON のオブジェクトで）")
+            raise DashboardError("送信形式が不正（JSON のオブジェクトで指定）")
         dashboard_id = clean_id(body.get("id"))
         dashboard_id = original_id(dashboard_id) or dashboard_id
         if not dashboard_id:
@@ -728,7 +728,7 @@ class Dashboards:
                     # (Without the teams' IDs: told by their names.)
                     text = {"members": members_text(members, strict)}
                 if len(text["members"]) > room:
-                    raise DashboardError("共有の相手が多すぎ（人の代わりにチームを選ぶ）")
+                    raise DashboardError("共有の相手が過多（人の代わりにチームを選択）")
             table.edit(updates=[table.attributes({**values, **text}, oid)])
 
         write_twice(write)
@@ -774,7 +774,7 @@ class Dashboards:
         self._can_review(table)
         mode = mode_of(body.get("publishing"))
         if mode and not draft_id(found.id):
-            raise DashboardError(f"ID が {found.id} のダッシュボードは「承認してから公開」にできず。「複製」したものなら可能")
+            raise DashboardError(f"ID が {found.id} のダッシュボードは「承認してから公開」に設定不可。「複製」したものなら可能")
         if mode and not any(m.role == EDIT for m in found.members):
             raise DashboardError("公開を承認できる人なし。「共有…」で「編集できる」相手を追加")
         if not mode and self._draft(table.client, table.source, table.info, found.id)[1] is not None:
@@ -791,7 +791,7 @@ class Dashboards:
         viewer = self._viewer()
         role = viewer.role(found.owner, found.members)
         if role not in (OWNER, EDIT):
-            raise DashboardError(f"編集できるか確かめられず: {viewer.why}" if viewer.why else "申請・承認・公開は「編集できる」人のみ可能")
+            raise DashboardError(f"編集の可否の確認に失敗: {viewer.why}" if viewer.why else "申請・承認・公開は「編集できる」人のみ可能")
         return role
 
     def _under_review(self, body: Any, whole: bool = False) -> tuple[SideTable, int, Dashboard, int, Dashboard, str]:
@@ -882,7 +882,7 @@ class Dashboards:
         def write(strict: bool) -> None:
             text = layout_text(new.layout or {}, strict)
             if len(text) > table.room("layout", 1_000_000_000):
-                raise DashboardError("構成が過大。パネルか式を減らす")
+                raise DashboardError("構成が過大。パネルか式の削減が必要")
             table.edit(updates=[table.attributes({
                 "title": plain_text(new.title, strict), "description": plain_text(new.description, strict) or None, "layout": text,
                 "revision": found.revision + 1}, oid)])

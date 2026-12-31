@@ -157,7 +157,7 @@ def test_the_trial_shows_each_satellites_way_and_its_pictures(plugin):
     assert dialog.grab().width() > 0
     dialog.save_csv(str(tmp_path / "trial.csv"))
     rows = (tmp_path / "trial.csv").read_text(encoding="utf-8-sig").splitlines()
-    assert len(rows) == 1 + len(dialog.shots) and "検疫の終わり（ローカル）" in rows[0] and "システム A" in rows[1]
+    assert len(rows) == 1 + len(dialog.shots) and "検疫の終了（ローカル）" in rows[0] and "システム A" in rows[1]
 
 
 def test_a_station_unticked_is_left_out_of_the_trial_only(plugin):

@@ -223,7 +223,7 @@ def test_shots_handed_out_are_only_told():
     assert handed_hit([side], "ISS", "", "", [], T, "昇交", "左")[1] == "使用不可の方向"
     assert handed_hit([side], "ISS", "", "", [], T, "降交", "左") is None
     # Not known how it is taken: told so, not left out.
-    assert handed_hit([side], "ISS", "", "", [], T)[1] == "障害中（撮り方が分からず確認不可）"
+    assert handed_hit([side], "ISS", "", "", [], T)[1] == "障害中（撮像方法が不明のため確認不可）"
     assert handed_hit([outage(other="画質")], "ISS", "", "", [], T) is None
     night = outage(no_night=True)
     from mikage.core.plan.orbit import sun_elevation

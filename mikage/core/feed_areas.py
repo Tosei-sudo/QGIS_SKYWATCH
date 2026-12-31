@@ -63,7 +63,7 @@ def area_choice(kind: str, value: dict[str, Any]) -> Optional[dict[str, Any]]:
 def gone(area: dict[str, Any], label: str = "") -> str:
     """Why a chosen area cannot be searched over: it is not there any more (choose again)."""
     what = label or NAMES.get(area.get("kind", ""), "範囲")
-    return f"{what}「{area.get('name') or area.get('id')}」なし（範囲を選び直す）"
+    return f"{what}「{area.get('name') or area.get('id')}」なし（範囲を再選択）"
 
 
 def polygon(rings: Sequence) -> Optional[dict[str, Any]]:

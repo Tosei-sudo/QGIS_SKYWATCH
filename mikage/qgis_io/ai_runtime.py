@@ -63,8 +63,8 @@ class RuntimeMissing(AiError):
 
 
 #: Said when the Windows zip's runtime could not be copied out of the plugin's folder (core/win64.NotCopied).
-NOT_COPIED = ("プラグインのフォルダから直接は読まない（QGIS を閉じるまで更新・アンインストールができなくなるため）。"
-              "%LOCALAPPDATA% か一時フォルダの書き込み・空き容量を確認")
+NOT_COPIED = ("プラグインのフォルダからの直接の読み込みは不可（QGIS を閉じるまで更新・アンインストールが不可になるため）。%LOCALAPPDATA% か一時フォルダの書き込み・空き容量を確認"
+              "")
 
 
 def install_hint(system: Optional[str] = None) -> str:
@@ -73,8 +73,8 @@ def install_hint(system: Optional[str] = None) -> str:
     if system == "Windows":
         return "OSGeo4W Shell で「python -m pip install onnxruntime」を実行、または Windows 版の zip（onnxruntime 同梱）を使用"
     if system == "Darwin":
-        return "ターミナルで「/Applications/QGIS.app/Contents/MacOS/bin/python3 -m pip install onnxruntime」を実行（QGIS-LTR.app なら置き換え）"
-    return "QGIS が使う Python に「python3 -m pip install onnxruntime」で追加（ディストリビューションのパッケージがあればそれでも可）"
+        return "ターミナルで「/Applications/QGIS.app/Contents/MacOS/bin/python3 -m pip install onnxruntime」を実行（QGIS-LTR.app の場合は置き換え）"
+    return "QGIS が使用する Python に「python3 -m pip install onnxruntime」で追加（ディストリビューションのパッケージがある場合はそれも可能）"
 
 
 _ort: Any = None
@@ -354,9 +354,9 @@ class LoadedModel:
             raise error
         gpu = self.backend
         self.session = _session(load_ort(), self.path, "CPUExecutionProvider")
-        self.provider, self.backend = "CPUExecutionProvider", "CPU（GPU で動かず）"
+        self.provider, self.backend = "CPUExecutionProvider", "CPU（GPU での動作に失敗）"
         self.fell_at = time.monotonic()
-        _say(f"AI のモデル {self.name} は {_on(gpu)}動かなかったので CPU で実行（{first_line(error)}）")
+        _say(f"AI のモデル {self.name} は {_on(gpu)}動作しなかったため CPU で実行（{first_line(error)}）")
 
 
 #: Providers that run on a GPU, in the order they are tried.

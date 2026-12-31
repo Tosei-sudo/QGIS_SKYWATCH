@@ -68,13 +68,13 @@ def squint_text(op: Opportunity, sat: SatelliteSpec) -> str:
 def squint_title(op: Opportunity, sat: SatelliteSpec) -> str:
     """What looking forward or back does for an opportunity (the list's tip)."""
     if sat.maxSquint <= 0:
-        return "この衛星は前後に振らない（衛星カタログ・センサーモードに前後の傾きの上限なし）"
+        return "この衛星は前後の傾けなし（衛星カタログ・センサーモードに前後の傾きの上限なし）"
     head = (f"真横から {js_round(abs(op.shift) / 1000)} 秒{'前' if op.shift < 0 else '後'}に、{'前' if op.squint > 0 else '後ろ'}へ "
-            f"{js_round(abs(op.squint), 1)}° 振って撮像" if op.shift else "真横で撮像")
+            f"{js_round(abs(op.squint), 1)}° 傾けて撮像" if op.shift else "真横で撮像")
     text = f"{head}（上限 {js_round(sat.maxSquint, 1)}°）"
     if op.squintSpan:
         a, b, x, y = op.squintSpan
-        text += f"。前後に振ると {local_text(a)[11:]}〜{local_text(b)[11:]} の間（視線の方位 {js_round(x, 0)}〜{js_round(y, 0)}°）に撮像可能"
+        text += f"。前後に傾けると {local_text(a)[11:]}〜{local_text(b)[11:]} の間（視線の方位 {js_round(x, 0)}〜{js_round(y, 0)}°）に撮像可能"
     return text
 
 
@@ -391,7 +391,7 @@ def describe_problems(problems: Sequence[str], too_soon: int, outaged: int = 0, 
 def summary_all(ops: Sequence[Opportunity], sats, problems_text: str) -> str:
     first = ops[0]
     return (f"{len(ops):,} 回。最短は {local_text(first.time)}（{satellite_label(sats[first.satellite])}、オフナディア角 {js_round(first.offNadir)}°）。"
-            f"行を選ぶと地図に軌道と撮像範囲を表示{problems_text}")
+            f"行を選択すると地図に軌道と撮像範囲を表示{problems_text}")
 
 
 def summary_cover(plans, targets, problems_text: str) -> str:
@@ -415,8 +415,8 @@ def summary_cover(plans, targets, problems_text: str) -> str:
     if len(plans) > 1:
         scenes = f"全 {len(shots)} シーン" + (f"（うち {len(shared)} シーンで {sum(shared)} 地点をまとめて撮像）" if shared else "") + "。"
     ranked = "優先度の高い対象から撮像を割り当て。" if len({t.priority for t in targets}) > 1 else ""
-    busy = f"撮像間隔・1 日の上限のため見送ったパス {blocked} 回。" if blocked else ""
-    return f"{summary}。{scenes}{ranked}{busy}行を選ぶと、その回と同じ対象のほかの回（番号つき）を地図に表示{problems_text}"
+    busy = f"撮像間隔・1 日の上限のため割り当てなしのパス {blocked} 回。" if blocked else ""
+    return f"{summary}。{scenes}{ranked}{busy}行を選択すると、その回と同じ対象の他の回（番号つき）を地図に表示{problems_text}"
 
 
 NO_OPPORTUNITY = "期間内に撮像可能な機会なし。期間の延長、またはオフナディア角・入射角・軌道・向きの制限や日照条件の見直しが必要"

@@ -72,7 +72,7 @@ def replace_retrying(part: str, target: str, waits: Sequence[float] = REPLACE_WA
             if wait is None or not refused(error) or cancelled():
                 log(f"{os.path.basename(part)} → {os.path.basename(target)} の名前の付け替えに失敗（{tries} 回目、{error}）", True)
                 raise
-            log(f"{os.path.basename(target)} の名前の付け替えを Windows が拒否（{error}）。{wait:g} 秒待ってやり直す（{tries} 回目）", False)
+            log(f"{os.path.basename(target)} の名前の付け替えを Windows が拒否（{error}）。{wait:g} 秒後に再試行（{tries} 回目）", False)
             time.sleep(wait)
 
 #: Where the copies go: deleted when QGIS closes, or kept (up to `maxGB`).
@@ -132,7 +132,7 @@ def local_copy_of(value: Any, problems: list[str]) -> LocalCopyOptions:
     location = value.get("location", d.location)
     location = location.strip().lower() if isinstance(location, str) else location
     if location not in LOCATIONS:
-        problems.append("localCopy.location は temp（QGIS を閉じたら消す）か cache（次回も使う）で指定")
+        problems.append("localCopy.location は temp（QGIS の終了時に削除）か cache（次回も使用）で指定")
         location = d.location
     folder = value.get("folder", d.folder)
     if not isinstance(folder, str):

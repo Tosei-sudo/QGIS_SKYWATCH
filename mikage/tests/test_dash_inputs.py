@@ -200,7 +200,7 @@ def test_the_handover_memo_made_kept_and_read_back(mock):
     assert status == 200 and last["last"] is None and last["end"] - last["start"] == 12 * 3_600_000
     status, made = call(inputs, "/handover/make", {"start": last["start"], "end": last["end"], "memo": "次は浦賀を優先"})
     assert status == 200 and made["text"].startswith("引き継ぎメモ") and "次は浦賀を優先" in made["text"] and made["problems"] == []
-    assert call(inputs, "/handover/make", {"start": last["end"], "end": last["start"]})[1]["error"]["message"] == "期間の終わりが始まりより前"
+    assert call(inputs, "/handover/make", {"start": last["end"], "end": last["start"]})[1]["error"]["message"] == "期間の終了が開始より前"
     status, kept = call(inputs, "/handover/save", {"start": last["start"], "end": last["end"], "memo": "次は浦賀を優先", "text": made["text"]})
     assert status == 200 and kept["ok"] and kept["wrote"] == [config["handover"]["table"]]
     status, again = call(inputs, "/handover/last", {})
@@ -241,7 +241,7 @@ def test_the_input_addresses_on_the_server(mock):
     plain = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "c", "config": {}, "problem": ""}, lambda u, p: {})
     try:
         status, value = request(plain, "GET", "/mikage/input/state")
-        assert status == 404 and "書き込まない" in value["error"]["message"]
+        assert status == 404 and "書き込みに非対応" in value["error"]["message"]
     finally:
         plain.stop()
 

@@ -58,7 +58,7 @@ KIND_LEVELS: dict[str, tuple[str, ...]] = {
 #: A rule that says nothing of the kind: any but another top class (船舶 and 航空機 are never one).
 NOT_OTHER = ("same", "related", "sibling", "unknown")
 #: What each `kind` is called (the rule's name made from its conditions).
-KIND_TEXT = {"same": "同じ分類", "related": "同系の分類", "sibling": "同じ大分類", "any": "分類は見ない"}
+KIND_TEXT = {"same": "同じ分類", "related": "同系の分類", "sibling": "同じ大分類", "any": "分類は確認しない"}
 
 
 @dataclass

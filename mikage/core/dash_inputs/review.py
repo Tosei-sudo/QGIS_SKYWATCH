@@ -86,16 +86,16 @@ def _rows(ask: Ask, image, source, outside: bool = False) -> tuple[list[dict[str
             rows.append(_row(key, p.area_id, p.name, p.rings, None, ("", (), None), p.records, outside=True))
     notes = [f"地名 {count} 件" + (f"（基準: {text}）" if text else "")]
     if named is None:
-        notes = ["地名の表が未設定のため画像全体だけ（管理者に連絡: namedAreas）"]
+        notes = ["地名の表が未設定のため画像全体のみ（管理者に連絡: namedAreas）"]
     elif not image.footprint:
-        notes = ["画像の範囲が不明のため画像全体だけ（画像カタログに画像 ID なし）" if not image.found else "画像の範囲が不明のため画像全体だけ"]
+        notes = ["画像の範囲が不明のため画像全体のみ（画像カタログに画像 ID なし）" if not image.found else "画像の範囲が不明のため画像全体のみ"]
     if more:
         notes.append("地名が多いため一部のみ")
     if problem:
         notes.append(f"地名の取得に失敗: {problem}")
     drafts = sum(1 for r in rows if r["draft"])
     if drafts:
-        notes.append(f"不可範囲から {drafts} 行に案（保存するまでは案）")
+        notes.append(f"不可範囲から {drafts} 行に案を入力（保存するまで未確定）")
     return rows, notes, text
 
 
@@ -154,7 +154,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
             note=text(field_of(item, "note"), 20_000), image_name=image.name, image_time=image.time, satellite=image.satellite,
             rings=row["_rings"] or None))
     if not wanted and not cleared:
-        raise InputError("変更なし（評価を選んでから保存）")
+        raise InputError("変更なし（評価を選択してから保存）")
     try:
         result = save_reviews(ask.client(), source, image.id, wanted, cleared, user=user)
     except ValueError as error:

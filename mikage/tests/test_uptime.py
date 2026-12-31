@@ -99,7 +99,7 @@ def test_it_has_stopped_after_two_failures_and_is_back_after_two_answers():
     items = rounds([OK, STOP, OK, STOP, STOP, OK, OK])
     assert [i["level"] for i in items] == [OK, OK, OK, OK, STOP, STOP, OK]
     # Since the first of the two failures; said meanwhile that it is being looked at again.
-    assert items[4]["since"] == 15 * MINUTE and "1 回目の失敗" in items[3]["waiting"] and "戻って 1 回目" in items[5]["waiting"]
+    assert items[4]["since"] == 15 * MINUTE and "1 回目の失敗" in items[3]["waiting"] and "復旧後 1 回目" in items[5]["waiting"]
     assert not items[4]["waiting"] and not items[6]["waiting"]
     # The very first look failed: not known yet.
     assert [i["level"] for i in rounds([STOP, STOP])] == [NONE, STOP]
@@ -168,7 +168,7 @@ def test_what_is_mailed_when():
 def test_planned_work_is_in_the_list():
     mute = {"id": "INC-1", "from": 0, "until": HOUR, "by": "tsudo"}
     incidents = work([], mute, MINUTE)
-    assert [(i["id"], i["level"], i["to"], i["title"]) for i in incidents] == [("INC-1", "work", None, "知らせを止めて作業")]
+    assert [(i["id"], i["level"], i["to"], i["title"]) for i in incidents] == [("INC-1", "work", None, "通知を停止して作業")]
     assert len(work(incidents, mute, 2 * MINUTE)) == 1
     assert work(incidents, None, 2 * HOUR)[0]["to"] == HOUR and work(incidents, None, 30 * MINUTE)[0]["to"] == 30 * MINUTE
 
@@ -250,7 +250,7 @@ def test_the_tools_are_looked_at_by_their_last_run(tmp_path):
     # Three of its own intervals without a run: stopped at once (no second look needed).
     assert one(EARLY + 15 * MINUTE).level == OK
     job = one(EARLY + 16 * MINUTE)
-    assert (job.level, job.needs, job.title) == (STOP, 1, "定期照合が動いていない") and "15 分を過ぎても" in job.why and "GIS-PC02" in job.hints
+    assert (job.level, job.needs, job.title) == (STOP, 1, "定期照合が停止中") and "15 分を過ぎても" in job.why and "GIS-PC02" in job.hints
     assert one(EARLY + 16 * MINUTE, every=60).level == OK and one(EARLY + 181 * MINUTE, every=60).level == STOP
     # As the settings say, not as it has run; 0: not looked at.
     assert one(EARLY + 61 * MINUTE, UptimeSettings(str(tmp_path), job_minutes={"scheduled_follow": 60})).level == OK
@@ -418,7 +418,7 @@ def test_a_quiet_run_keeps_everything_and_tells_nobody(world):
         "ArcGIS Server": OK, "画像カタログ（光学）": OK, "MIKAGE の表（MIKAGE）": OK, "結果の共有フォルダ": OK, "定期照合": OK, "画像フォルダ": OK, "光学": OK,
         "属性と編集の可否": NOTE}  # (the first run makes the looks of once a day; the made-up tables lack their columns)
     assert items["光学"]["value"] == "最後の登録 05:00（1 時間 5 分前・上限 12 時間）" and items["光学"]["extra"] == {}
-    assert items["MIKAGE の表（MIKAGE）"]["affects"] == "使えなくなる機能: 分担・引き継ぎメモ・通知"
+    assert items["MIKAGE の表（MIKAGE）"]["affects"] == "使用不可になる機能: 分担・引き継ぎメモ・通知"
     # One row of a service, however many of its layers the settings name; the page's folder has it all.
     assert sum("/MIKAGE/FeatureServer/" in p and p.endswith("/query") for p in world.httpd.asked) == 1
     assert not world.mails and "停止 0・注意 1・正常 7" in world.log()
@@ -444,7 +444,7 @@ def test_the_server_stops_and_is_back(world):
     # The services behind it are not asked, and it is one 出来事 and one mail. The catalog's date stays as it was.
     world.httpd.asked.clear()
     assert world.told() == [f"停止: ArcGIS Server の応答なし（ほか 2 件） → {DEV}"]
-    assert "始まり: 06:10" in world.last[0] and "止まった対象 3 件" in world.last[0] and "INC-20261230-0" in world.last[0]
+    assert "開始: 06:10" in world.last[0] and "停止した対象 3 件" in world.last[0] and "INC-20261230-0" in world.last[0]
     assert items["光学"]["level"] == OK
     world.run()
     assert not world.told() and [p for p in world.httpd.asked if "FeatureServer" in p] == []
@@ -516,7 +516,7 @@ def test_the_morning_summary(world):
     leave_run(world.shared, last=WEDNESDAY - 6 * HOUR)
     world.run(at=WEDNESDAY - HOUR)
     stop, summary = sorted(world.told())
-    assert stop.startswith("停止: 定期照合が動いていない") and summary == f"稼働状況 12/30（水）: 停止 1・注意 1 → {DEV}"
+    assert stop.startswith("停止: 定期照合が停止中") and summary == f"稼働状況 12/30（水）: 停止 1・注意 1 → {DEV}"
     text = next(t for t in world.last if "の稼働状況です" in t)
     assert "停止 1・注意 1・正常 6" in text and "定期処理・定期照合: 最後の実行 03:00（5 分おき）" in text and "ArcGIS Server の応答なし（ほか 2 件）（15 分で復旧）" in text
     world.run()
@@ -554,7 +554,7 @@ def test_a_mail_that_does_not_go_is_sent_the_next_time(world):
     world.run(code=1)
     world.config["notices"]["mail"]["port"] = port
     world.run()
-    assert [t.split(":")[0] for t in world.told()] == ["停止して復旧"] and "分かったこと" in world.last[0]
+    assert [t.split(":")[0] for t in world.told()] == ["停止して復旧"] and "判明したこと" in world.last[0]
 
 
 def test_without_a_mail_it_is_only_kept(world):
@@ -563,7 +563,7 @@ def test_without_a_mail_it_is_only_kept(world):
     world.httpd.down.add("/arcgis")
     world.run()
     world.run()
-    assert not world.mails and "知らせは記録だけ" in world.log() and world.incidents()[-1]["level"] == STOP
+    assert not world.mails and "通知は記録のみ" in world.log() and world.incidents()[-1]["level"] == STOP
     world.config["uptime"]["mailTo"] = ["a@example.local", "b@example.local"]
     world.run()
     assert world.told() == ["停止: ArcGIS Server の応答なし（ほか 2 件） → a@example.local・b@example.local"]
@@ -610,7 +610,7 @@ def test_the_settings_file_cannot_be_read(world):
     path.unlink()
     world.at += 5 * MINUTE
     assert watch_job.main(["--config", str(path), "--folder", str(world.own), "--quiet"]) == 0
-    assert "前に読んだ設定で実行" in world.log() and store.read_state(str(world.shared)).at == world.at
+    assert "前回読み込んだ設定で実行" in world.log() and store.read_state(str(world.shared)).at == world.at
 
 
 def test_planned_work_holds_the_mails(world):

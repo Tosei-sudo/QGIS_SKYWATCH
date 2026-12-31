@@ -251,7 +251,7 @@ class MikagePlugin:
             # MIKAGE and MIKAGE 練習版 turned on together: the one started first runs, this one does nothing.
             self.stood_aside = True
             self.iface.messageBar().pushWarning(
-                tr(edition.name()), tr("{o} が有効なため、{n} は動かさない。どちらか一方だけを有効にして QGIS を起動し直す（プラグインの管理）")
+                tr(edition.name()), tr("{o} が有効なため、{n} は動作しない。どちらか一方のみを有効にして QGIS を再起動（プラグインの管理）")
                 .format(o=edition.other_name(), n=edition.name()))
             return
         # 「最初の設定」 only the first time in this profile (asked before anything is written; not after an update).

@@ -38,7 +38,7 @@ KEEP = 25
 #: The most of what changed.
 CHANGES_MAX = 2000
 #: What changed, of a version put in by the save after it: from before the history began, or one its own save could not keep.
-BEFORE, MISSED = "変更履歴を残し始める前の版", "保存時に変更履歴へ残せなかった版"
+BEFORE, MISSED = "変更履歴の記録を開始する前の版", "保存時に変更履歴への記録に失敗した版"
 
 
 def revisions_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:

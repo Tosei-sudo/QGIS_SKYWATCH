@@ -91,7 +91,7 @@ type Home = {
   templates: { id: "DEV" | "WORK" | "AI" | "EMPTY"; name: string; about: string; options: Option[] }[];
   feedbackProject: string; attachments: boolean; fileMax: number;
   levels: boolean; maxLevels: boolean;                   // チケットの機密区分・プロジェクトの上限を使えるか（設定の classification と表の列）
-  notices: boolean; noticeGroup: boolean;                // 汎用通知（自動化の「知らせる」）・その宛先の「開発者グループ」を使えるか（設定の notices・configItem.group）
+  notices: boolean; noticeGroup: boolean;                // 汎用通知（自動化の「通知」）・その宛先の「開発者グループ」を使えるか（設定の notices・configItem.group）
 };
 type Project = {
   id: string; name: string; description: string; color: string; template: string; owner: string; managers: string[];
@@ -235,7 +235,7 @@ type Report = {
 - 読むもの: 設定の表と選択肢、`OVERDUE`・`STALE` は対象のチケットだけ、`DATA` はつながりのある終わっていないチケットと、つないだ ID の行だけ（20 件ずつまとめて聞く）。その種類の自動化がなければ聞かない
 - 消すもの: 30 日より古い[汎用通知](#汎用通知notices)の行（`notices` があるとき）
 - 送るもの: [通知のメール](#通知のメールnoticesmail)（`notices.mail` があるとき。直前 24 時間のコメント・変更の記録・撮像依頼の承認の記録と、期限の近いチケットを読む）
-- 書くもの: チケット・変更の記録・コメントと、設定の行の `RAN_AT`（動いたときと、動かなくても 1 時間ごと）。統合データ分析の設定の画面は、`RAN_AT` が 2 時間より古いと「定期処理が動いていない」と出す
+- 書くもの: チケット・変更の記録・コメントと、設定の行の `RAN_AT`（動いたときと、動かなくても 1 時間ごと）。統合データ分析の設定の画面は、`RAN_AT` が 2 時間より古いと「定期処理が停止中」と出す
 - 止まっていた分: 繰り返しは止まっていた間の回をすべて、期限切れ・動きなしは前の回からの分を、次に動いたときにする
 - サインイン・通信・多重起動・ログ・終了コードは[定期照合](requests.md#定期照合タスクスケジューラ)と同じ（`--user`・`--credential`・`--ca-file`・`--time-limit`（既定 15 分）・`--folder`・`--keep-days`・`--quiet`）。実行するアカウントには、チケットの表への書き込みと、依頼・出力履歴・画像・観測記録・AI の検出結果・通報の表を読む権限が要る
 - 履歴に出る名前: タスクを実行するアカウント。`--editor 定期処理` のように決めた名前にもできる
@@ -292,7 +292,7 @@ type Report = {
 | 出来事 | 宛先 |
 | --- | --- |
 | チケットが作られた | プロジェクトの管理者。`feedbackProject`（「不具合・要望の連絡」）は「開発者グループ」（`configItem.group`）の全員にも。きっかけ `CREATE` の自動化に「知らせる」があれば、その宛先にも（1 つの出来事としてまとめる） |
-| 自動化の「知らせる」（`notify`） | 選んだ人（`users`）・チーム（`teams`、`TEAM_ID`）・開発者グループ（`developers`）。どのきっかけでも使える。内容は自動化の名前 |
+| 自動化の「通知」（`notify`） | 選んだ人（`users`）・チーム（`teams`、`TEAM_ID`）・開発者グループ（`developers`）。どのきっかけでも使える。内容は自動化の名前 |
 
 - した本人には、名前では知らせない。同じ出来事は、管理者でグループにも入っている人にも 1 回だけ出る
 - チケットを見られない人（プロジェクトの「見られる人」が「進める人だけ」など）には出ない
@@ -332,7 +332,7 @@ type Report = {
 
 | `NOTICE_KIND` | できごと | 宛先 |
 | --- | --- | --- |
-| `TICKET_CREATE`・`TICKET_RULE` | 新しいチケット・自動化の「知らせる」 | [上の表](#汎用通知notices) |
+| `TICKET_CREATE`・`TICKET_RULE` | 新しいチケット・自動化の「通知」 | [上の表](#汎用通知notices) |
 | `TICKET_ASSIGN` | 担当に指定された | 新しい担当 |
 | `TICKET_MENTION`・`TICKET_COMMENT` | コメントで名前を指定された・返信が付いた | 指定された人・報告した人と担当とウォッチしている人 |
 | `TICKET_DONE` | 完了になった | 報告した人・担当・ウォッチしている人 |

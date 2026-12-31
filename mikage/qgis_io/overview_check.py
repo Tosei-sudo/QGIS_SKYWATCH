@@ -153,20 +153,20 @@ def _shape_problem(ds, levels: int) -> str:
     for b in range(1, count + 1):
         band = ds.GetRasterBand(b)
         if band.GetOverviewCount() != levels:
-            return f"バンド {b} の段の数 {band.GetOverviewCount()} がバンド 1 の {levels} と違う"
+            return f"バンド {b} の段の数 {band.GetOverviewCount()} がバンド 1 の {levels} と異なる"
     for i in range(levels):
         level = first.GetOverview(i)
         if level is None:
-            return f"段 {i + 1} がない"
+            return f"段 {i + 1} なし"
         f = (_factor(width, level.XSize) + _factor(height, level.YSize)) // 2
         if f < 2 or abs(math.ceil(width / f) - level.XSize) > 1 or abs(math.ceil(height / f) - level.YSize) > 1:
-            return f"段 {i + 1} の大きさ {level.XSize}×{level.YSize} が画像 {width}×{height} と合わない（別の画像のものか）"
+            return f"段 {i + 1} の大きさ {level.XSize}×{level.YSize} が画像 {width}×{height} と不一致（別の画像のものの可能性）"
         for b in range(1, count + 1):
             other = ds.GetRasterBand(b).GetOverview(i)
             if other is None or (other.XSize, other.YSize) != (level.XSize, level.YSize):
-                return f"段 {i + 1} のバンド {b} の大きさが違う"
+                return f"段 {i + 1} のバンド {b} の大きさが異なる"
             if other.DataType != ds.GetRasterBand(b).DataType:
-                return f"段 {i + 1} のバンド {b} の型 {gdal.GetDataTypeName(other.DataType)} が画像の {gdal.GetDataTypeName(ds.GetRasterBand(b).DataType)} と違う"
+                return f"段 {i + 1} のバンド {b} の型 {gdal.GetDataTypeName(other.DataType)} が画像の {gdal.GetDataTypeName(ds.GetRasterBand(b).DataType)} と異なる"
     return ""
 
 
@@ -245,7 +245,7 @@ def check(path: str, vrt: bool = False) -> Verdict:
         if where == NONE:
             if ovr:
                 size = os.path.getsize(ovr) if os.path.exists(ovr) else 0
-                return verdict(False, BESIDE, ovr, f"{os.path.basename(ovr)} を GDAL が読めない（{size:,} バイト。壊れているか空）")
+                return verdict(False, BESIDE, ovr, f"{os.path.basename(ovr)} は GDAL で読み込み不可（{size:,} バイト。破損か空）")
             return verdict(True, NONE)
         if where == OTHER:
             return verdict(True, OTHER)
@@ -261,7 +261,7 @@ def check(path: str, vrt: bool = False) -> Verdict:
             level = ds.GetRasterBand(b).GetOverview(last)
             values = _read(level, 0, 0, level.XSize, level.YSize, errors)
             if values is None:
-                return verdict(False, where, ovr, f"段 {last + 1} が読めない（{(errors.messages or ['?'])[0]}）", last + 1)
+                return verdict(False, where, ovr, f"段 {last + 1} は読み込み不可（{(errors.messages or ['?'])[0]}）", last + 1)
             smallest.append(values)
         if gdal.DataTypeIsComplex(first.DataType):
             return verdict(True, where, ovr)
@@ -335,11 +335,11 @@ def check(path: str, vrt: bool = False) -> Verdict:
                 if any(answers) and len(looked) < len(places):
                     answers += [fails(i, place) for place in places[len(looked):]]
             except Unreadable:
-                return verdict(False, where, ovr, f"段 {i + 1}（1/{f}）が読めない（{(errors.messages or ['?'])[0]}）", i + 1)
+                return verdict(False, where, ovr, f"段 {i + 1}（1/{f}）は読み込み不可（{(errors.messages or ['?'])[0]}）", i + 1)
             checked = sum(1 for a in answers if a is not None)
             failed = sum(1 for a in answers if a)
             if failed * 2 >= checked > 0 and (failed >= 2 or checked == 1):
-                return verdict(False, where, ovr, f"段 {i + 1}（1/{f}）の値が画像と合わない（{checked} か所中 {failed} か所。"
+                return verdict(False, where, ovr, f"段 {i + 1}（1/{f}）の値が画像と不一致（{checked} か所中 {failed} か所。"
                                                   "ノーデータ・0・別の画像のものなど）", i + 1)
         return verdict(True, where, ovr)
 

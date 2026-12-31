@@ -241,7 +241,7 @@ def over_level(project: Mapping[str, Any], level: str) -> str:
         return ""
     top, own, least = s.find(most), s.of_item(TICKET, level), s.of_table(TICKET)
     if top is None:
-        return f"「{project['name']}」の機密区分の上限「{most}」が設定ファイルの一覧になし（プロジェクトの設定で選び直す）"
+        return f"「{project['name']}」の機密区分の上限「{most}」が設定ファイルの一覧になし（プロジェクトの設定で再選択）"
     # (What every ticket has by its table is never too high: the settings file may say so after the project did.)
     if own is None or own.rank <= max(top.rank, least.rank if least is not None else 0):
         return ""
@@ -302,7 +302,7 @@ class Gate:
         """Why a ticket cannot go from `now` to `to` ("": it can)."""
         if to in moves(self.flow, [i for i, s in self.states.items() if s.get("active", True)], now):
             return ""
-        return f"「{self.name(now)}」から「{self.name(to)}」へは進めない（プロジェクトの「進める順番」）"
+        return f"「{self.name(now)}」から「{self.name(to)}」への変更は不可（プロジェクトの「進める順番」）"
 
     def entry(self, to: str, ticket: Mapping[str, Any]) -> str:
         """Why `ticket` (as it would be) cannot be in `to` ("": it can)."""

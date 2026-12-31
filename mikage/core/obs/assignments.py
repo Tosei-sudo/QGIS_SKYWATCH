@@ -114,7 +114,7 @@ def assignment_source_of(value: Any, problems: list[str]) -> Optional[Assignment
         mode = MODES[0]
     stale = value.get("staleHours", STALE_HOURS) if isinstance(value, dict) else STALE_HOURS
     if isinstance(stale, bool) or not isinstance(stale, (int, float)) or stale < 0:
-        problems.append("assignments.staleHours は 0 以上の数（時間、0 で目立たせない）で指定")
+        problems.append("assignments.staleHours は 0 以上の数（時間、0 で強調しない）で指定")
         stale = STALE_HOURS
     checks = check_settings_of(value.get("checks") if isinstance(value, dict) else None, problems)
     return AssignmentSource(**{f.name: getattr(source, f.name) for f in dataclass_fields(EsriSource)}, claim_on_record=claim,
@@ -296,7 +296,7 @@ def update(client: EsriClient, source: EsriSource, x: Assignment, before: Assign
     if f["assignee"] in values:
         now = [r for r in load_assignments(client, source, token, f"{client.layer(source.url, token).object_id_field} = {int(x.oid)}")]
         if not now or not same_person(now[0].assignee, before.assignee) or now[0].done != before.done:
-            raise ConflictError(f"{x.label} の分担はほかの人が先に変更。「最新を取得」を押して確認")
+            raise ConflictError(f"{x.label} の分担は他の人が先に変更。「最新を取得」を押して確認")
     oid = client.layer(source.url, token).object_id_field
     r = (client.apply_edits(source.url, updates=[{"attributes": {**values, oid: x.oid}}], token=token).update_results or [{}])[0]
     if not r.get("success"):

@@ -115,7 +115,7 @@ class TicketMail:
         board, config = desk.board(), desk.config
         members, unread = load_members(desk.client, config)
         tickets = {r["id"]: r for r in desk.tables.found("url", "id", [rows[0]["item"] for rows in events])}
-        notes = [f"ポータルのグループの名簿を読めないチームには送信不可: {'、'.join(unread)}"] if unread and any(
+        notes = [f"ポータルのグループの名簿が読み込み不可のチームには送信不可: {'、'.join(unread)}"] if unread and any(
             r["targetKind"] == TEAM for rows in events for r in rows) else []
         out = []
         for rows in events:
@@ -128,9 +128,9 @@ class TicketMail:
                 continue
             by_rule = first["kind"] == TICKET_RULE
             out.append(Parcel(oids, letter(
-                self.mail, config, to, "チケットの知らせ" if by_rule else first["body"], ticket["no"],
+                self.mail, config, to, "チケットの通知" if by_rule else first["body"], ticket["no"],
                 (board.projects.get(ticket["project"]) or {}).get("name") or ticket["project"], ("題名", ticket["title"]),
-                [("知らせ", first["body"])] if by_rule else [],
+                [("通知", first["body"])] if by_rule else [],
                 config.classification.of_item("TBL_TICKET", ticket.get("level") or "", *(r["level"] for r in rows)),
                 [f"http://127.0.0.1:{config.analysis_port}/#tickets/{ticket['no']}", "（ミカゲを起動している PC で開けます）"])))
         return out, notes

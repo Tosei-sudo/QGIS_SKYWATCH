@@ -248,7 +248,7 @@ def no_place_text(crs: QgsCoordinateReferenceSystem) -> str:
     """What is said of a click on a map in `crs` that is no place on the earth (place_of None)."""
     if crs.isGeographic():  # (beyond 180° or 90° on a map zoomed far out: not its projection's doing)
         return QCoreApplication.translate("MapPlace", "地図の範囲外の場所。地図の中で指定")
-    return QCoreApplication.translate("MapPlace", "地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs))
+    return QCoreApplication.translate("MapPlace", "地図の投影法（{crs}）では位置を取得できない場所").format(crs=crs_name(crs))
 
 
 def no_click_text(canvas) -> str:

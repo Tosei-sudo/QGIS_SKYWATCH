@@ -119,7 +119,7 @@ def test_bands_not_marked_guessed_chosen_or_refused(tmp_path):
     with pytest.raises(io.CmykError, match="CMYK の画像以外"):
         io.cmyk_to_rgb(rgba, str(tmp_path / "x.tif"))
     three = write(tmp_path / "three.tif", INKS[:3], marked=False, options=["PHOTOMETRIC=MINISBLACK"])
-    with pytest.raises(io.CmykError, match="4 バンドがない"):
+    with pytest.raises(io.CmykError, match="4 バンドを含まない"):
         io.cmyk_to_rgb(three, str(tmp_path / "x.tif"))
     with pytest.raises(io.CmykError, match="E503"):
         io.cmyk_to_rgb(str(tmp_path / "none.tif"), str(tmp_path / "x.tif"))
@@ -203,7 +203,7 @@ def test_the_algorithm(tmp_path):
         feedback = QgsProcessingFeedback()
         results, ok = algorithm.run({"INPUT": image.id(), "OUTPUT": out}, context, feedback)
         assert ok and (np.abs(read(out)[1] / 257 - np.array(RGB)) <= 1).all()
-        assert "ファイルの印（CMYK）から変換" in feedback.textLog()
+        assert "ファイルの色情報（CMYK）から判定変換" in feedback.textLog()
         layer = QgsRasterLayer(out, "x")
         context.layerToLoadOnCompletionDetails(out).postProcessor().postProcessLayer(layer, context, feedback)
         # Named after the image, drawn from 0 to 65535 (not QGIS's stretch).
@@ -224,7 +224,7 @@ def test_the_algorithm(tmp_path):
         # Not CMYK: refused with the reason.
         feedback = QgsProcessingFeedback()
         _, ok = algorithm.run({"INPUT": small.id(), "OUTPUT": str(tmp_path / "y.tif")}, context, feedback)
-        assert not ok and "CMYK の 4 バンドがない画像［E504］" in feedback.textLog()
+        assert not ok and "CMYK の 4 バンドを含まない画像［E504］" in feedback.textLog()
     finally:
         QgsApplication.processingRegistry().removeProvider(provider)
         QgsProject.instance().removeAllMapLayers()

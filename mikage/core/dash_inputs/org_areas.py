@@ -237,7 +237,7 @@ def _row(ask: Ask, s: NamedAreaSettings, oid: int) -> Optional[OrgArea]:
 def _oid(body: dict) -> int:
     oid = body.get("oid")
     if not is_number(oid) or isinstance(oid, bool) or int(oid) != oid:
-        raise InputError("地域を一覧から選ぶ")
+        raise InputError("地域を一覧から選択")
     return int(oid)
 
 
@@ -262,7 +262,7 @@ def get(ask: Ask, body: Any) -> dict[str, Any]:
     s = _settings(ask)
     a = _row(ask, s, _oid(body))
     if a is None:
-        raise InputError("この地域はもうない（別の PC で削除済みか）")
+        raise InputError("この地域は見つからない（別の PC で削除済みの可能性）")
     stores, problems = _requests(ask)
     linked = _linked(stores, a.id)
     links = links_of(area_links(r for _st, rs in stores for r in rs), a.id)
@@ -350,11 +350,11 @@ def images(ask: Ask, body: Any) -> dict[str, Any]:
 def rings_of(value: Any) -> list:
     """ページの形（経度・緯度の輪の並び。穴も輪のまま: MIKAGE が入れ子で向きを決める）→ 閉じた輪。"""
     if not isinstance(value, list):
-        raise InputError("地域の形が読めない")
+        raise InputError("地域の形状は読み取り不可")
     out, n = [], 0
     for ring in value[:MOST_RINGS + 1]:
         if not isinstance(ring, list):
-            raise InputError("地域の形が読めない")
+            raise InputError("地域の形状は読み取り不可")
         pts = []
         for p in ring:
             if not (isinstance(p, list) and len(p) >= 2 and is_number(p[0]) and is_number(p[1])
@@ -454,12 +454,12 @@ def _to_change(ask: Ask, s: NamedAreaSettings, oid: int, seen: Any) -> OrgArea:
     """変える前の今の行。読んだとき（seen）のあとにほかの人が変えていれば断る。"""
     before = _row(ask, s, oid)
     if before is None:
-        raise InputError("この地域はもうない（別の PC で削除済みか）")
+        raise InputError("この地域は見つからない（別の PC で削除済みの可能性）")
     ask.made(lambda: True)
     # （答えが届かず同じ変更をもう一度押したとき、先に通った自分の変更は「ほかの人」ではない）
     mine = ask.again and before.updated_by.strip().casefold() == ask.user().casefold()
     if is_number(seen) and before.updated_at is not None and before.updated_at > float(seen) + 1000 and not mine:
-        raise InputError(f"ほかの人（{before.updated_by or '不明'}）が先にこの地域を変更（最新を取得してから直す）")
+        raise InputError(f"他の人（{before.updated_by or '不明'}）が先にこの地域を変更（最新を取得してから編集）")
     return before
 
 
@@ -477,7 +477,7 @@ def _follow(ask: Ask, s: NamedAreaSettings, area_id: str, stores: list[tuple[Any
         try:
             result = follow_area(ask.client(), st, None, s, area_id, float(ask.now))
         except EsriError as error:
-            said.append(f"{st.label}: 依頼を地域の形に合わせられなかった（{error}）")
+            said.append(f"{st.label}: 依頼の範囲の更新に失敗: {error}")
             continue
         if result.text():
             said.append(result.text())
@@ -497,7 +497,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     s = _settings(ask)
     ask.user()  # (an InputError when who writes is not known)
     if not _editable(s):
-        raise InputError("地名のレイヤーがマップサービスなので変更不可（管理者に連絡: namedAreas に …/FeatureServer/<n>）")
+        raise InputError("地名のレイヤーがマップサービスのため変更不可（管理者に連絡: namedAreas に …/FeatureServer/<n>）")
     v = field_of(body, "area")
     v = v if isinstance(v, dict) else {}
     lst = _loaded(ask, s)
@@ -521,7 +521,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     if before is not None and before.id and area.id.strip().casefold() != before.id.strip().casefold():
         n = links_of(area_links(r for _st, rs in stores for r in rs), before.id).total
         if n:
-            problems.append(f"撮像依頼 {n} 件がつながっているので管理番号は変更不可")
+            problems.append(f"撮像依頼 {n} 件と紐付いているため管理番号は変更不可")
     if problems:
         raise InputError("、".join(problems))
     shape_changed = before is None or shape is not None
@@ -568,7 +568,7 @@ def _rules(ask: Ask, s: NamedAreaSettings, before: Optional[OrgArea], saved: Org
     if not n:
         return [result.text()] if result.text() else []
     if n > area_rules.ASK_OVER:
-        return [f"観測記録 {n:,} 件の属性ルールは未実行（件数が多いので MIKAGE の「共有」タブ その他 ▸ 観測記録の属性ルールを動かす… で）"]
+        return [f"観測記録 {n:,} 件の属性ルールは未実行（件数が多いため MIKAGE の「共有」タブ その他 ▸ 観測記録の属性ルールを実行… で実行）"]
     for f in found:
         area_rules.rerun(client, f, None, lambda: False, lambda _d, _a: None, result)
     return [result.text()]

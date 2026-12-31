@@ -132,7 +132,7 @@ def load_dataset(path: str) -> Dataset:
     for g in data.get("groups") or []:
         fmt = str(g.get("format", ""))
         if fmt not in FORMATS:
-            raise DatasetError(f"知らない注釈の形式「{fmt}」: {os.path.basename(path)}")
+            raise DatasetError(f"未対応の注釈の形式「{fmt}」: {os.path.basename(path)}")
         items = [Item(str(i["image"]), str(i.get("labels", "")), str(i.get("key", ""))) for i in g.get("items") or [] if i.get("image")]
         groups.append(Group(fmt, items, [str(n) for n in g.get("names") or []], str(g.get("class_field", "")),
                             {str(k): str(v) for k, v in (g.get("class_map") or {}).items()}, str(g.get("added", ""))))
@@ -451,7 +451,7 @@ class Reader:
     def boxes(self, group: Group, item: Item) -> list[PixelBox]:
         """The objects of an image (fractions for YOLO); an image without an annotation file has none (background)."""
         if group.format == "vector":
-            raise DatasetError("ベクタの注釈は QGIS で読む", code="")
+            raise DatasetError("ベクタの注釈は QGIS で読み込み", code="")
         if not item.labels:
             return []
         try:
@@ -547,7 +547,7 @@ def make_group(image_folder: str, labels: str, fmt: str = "", names: Sequence[st
     else:
         raise DatasetError(f"注釈のフォルダ・ファイルなし: {labels}", code="E401")
     if fmt not in FORMATS:
-        raise DatasetError(f"知らない注釈の形式「{fmt}」")
+        raise DatasetError(f"未対応の注釈の形式「{fmt}」")
     if background:
         items += [Item(i) for i in alone]
         items.sort(key=lambda i: i.image)

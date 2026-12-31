@@ -280,7 +280,7 @@ def _can_change(layer) -> bool:
 def _put(layer, changes: dict) -> bool:
     """The features moved: in the edit buffer while the layer is being edited, else in its data."""
     if layer.isEditable():
-        layer.beginEditCommand(_tr("位置ずらしに追随"))
+        layer.beginEditCommand(_tr("位置ずらしに追従"))
         for fid, g in changes.items():
             layer.changeGeometry(fid, g)
         layer.endEditCommand()

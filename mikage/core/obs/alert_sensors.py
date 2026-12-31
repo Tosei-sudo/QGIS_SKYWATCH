@@ -242,7 +242,7 @@ def row_key_problems(settings: AlertSettings, rows: Sequence[SatelliteRow]) -> l
     names = {k.lower() for r in rows for k in r.attributes}
     shown = sorted({k for r in rows for k in r.attributes})
     listed = "・".join(shown[:12]) + ("…" if len(shown) > 12 else "")
-    return [f"通報フォーマット{where}: {source} は衛星カタログに属性「{key}」がないので空（属性: {listed or 'なし'}）"
+    return [f"通報フォーマット{where}: {source} は衛星カタログに属性「{key}」がないため空（属性: {listed or 'なし'}）"
             for where, source, key in satellite_keys(settings) if key not in roles and key.lower() not in names]
 
 

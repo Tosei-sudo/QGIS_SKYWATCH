@@ -382,7 +382,7 @@ class HandoverDialog(QDialog):
         start = self.start_edit.ms()
         end = self.end_edit.ms()
         if end <= start:
-            self._say(self.tr("期間の終わりが始まりより前"))
+            self._say(self.tr("期間の終了が開始より前"))
             if self._after_make is not None:
                 self._after_make = None
                 self.memo_draft.waiting = False
@@ -469,7 +469,7 @@ class HandoverDialog(QDialog):
 
     def copy(self) -> None:
         if not self.text_edit.toPlainText().strip():
-            self._say(self.tr("メモなし（「作成」で作る）"))
+            self._say(self.tr("メモなし（「作成」で作成）"))
             return
         self._copy(self._text())
         self._say(self.tr("クリップボードへコピー"))
@@ -478,7 +478,7 @@ class HandoverDialog(QDialog):
         """Keeps the memo (table, file) and copies it."""
         data = getattr(self, "_data", None)
         if data is None or not self.text_edit.toPlainText().strip():
-            self._say(self.tr("メモなし（「作成」で作る）"))
+            self._say(self.tr("メモなし（「作成」で作成）"))
             return
         s, text = self.settings, self._text()
         data.memo = self.memo_edit.toPlainText()

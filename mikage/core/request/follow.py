@@ -285,7 +285,7 @@ def shortfall(client: EsriClient, store: RequestStoreConfig, token: Optional[str
                 rows.setdefault(r.request_id, {})[r.object_id if r.object_id is not None else id(r)] = r
     except EsriError as error:
         if problems is not None:
-            problems.append(f"撮像済みの範囲の割合を確かめられず完了とした（{error}）")
+            problems.append(f"撮像済みの範囲の割合を確認できないため完了扱い（{error}）")
         return set()
     for f in findings:
         if f.captured == "撮像済み" and f.row.request_id in mine:
@@ -564,7 +564,7 @@ def found_text(found: Sequence[Finding]) -> str:
     text = f"撮像済み {taken} 件・未撮像 {len(found) - taken} 件を確認"
     part = len({f.row.request_id for f in found if f.coverage is not None and f.coverage < GOAL})
     if part:
-        text += f"（範囲の一部だけ撮像済みの依頼 {part} 件は完了にせず、残りを次の出力へ）"
+        text += f"（範囲の一部のみ撮像済みの依頼 {part} 件は未完了とし、残りを次の出力へ）"
     return text
 
 

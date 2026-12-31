@@ -80,10 +80,10 @@ def plan_bulk(areas: Sequence[OrgArea], change: BulkChange, every: Sequence[OrgA
         for role, value in change.values.items():
             if role == "parent" and value:
                 if not area.id:
-                    notes.append("管理番号がないので上位の地域は付けない")
+                    notes.append("管理番号がないため上位の地域は設定不可")
                     continue
                 if area.id.casefold() in _ancestors(value, parents):
-                    notes.append("上位の地域が自分自身か自分の下の地域になる（今のまま）")
+                    notes.append("上位の地域が自分自身か下位の地域になる（変更なし）")
                     continue
             after = replace(after, **{_FIELDS[role]: value})
         if change.country_from_shape and country_of is not None:
@@ -91,7 +91,7 @@ def plan_bulk(areas: Sequence[OrgArea], change: BulkChange, every: Sequence[OrgA
             if code:
                 after = replace(after, country=code)
             else:
-                notes.append("形から国が不明（今のまま）")
+                notes.append("形状から国の判定不可（変更なし）")
         if change.note is not None:
             note = change.note.strip()
             if change.note_append and area.note.strip():
@@ -166,7 +166,7 @@ def describe(change: BulkChange, value_text: Callable[[str, Any], str]) -> list[
     out = []
     for role in change.roles():
         if role == "country" and change.country_from_shape:
-            out.append("国: 形から判定")
+            out.append("国: 形状から判定")
         elif role == "note":
             out.append("メモ: " + ("末尾に追加「" if change.note_append else "置き換え「") + (change.note or "").strip()[:40] + "」")
         elif role == "alias":

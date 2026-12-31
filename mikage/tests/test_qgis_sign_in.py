@@ -220,11 +220,11 @@ def test_a_saml_portal_gets_one_oauth2_configuration_kept_up_to_date():
     manager = QgsApplication.authManager()
     if sign_in_io.OAUTH2_METHOD not in manager.authMethodsKeys():
         # (This QGIS has no OAuth2 method: the reason is told, nothing is made.)
-        assert sign_in_io.make_saml_config(rule) == (None, "QGIS に認証方式 OAuth2 なし（QGIS の入れ直しを管理者に）")
+        assert sign_in_io.make_saml_config(rule) == (None, "QGIS に認証方式 OAuth2 なし（管理者に QGIS の再インストールを依頼）")
         context = Context({"signIn": [{"method": "saml", "portal": rule.portal, "clientId": "AbC123", "label": "地図ポータル"}]})
         keeper = sign_in_io.SignInKeeper(context)
         context.configChanged.emit()
-        assert keeper.lines() == ["map.example.com: SAML（OAuth2）（QGIS に認証方式 OAuth2 なし（QGIS の入れ直しを管理者に））"]
+        assert keeper.lines() == ["map.example.com: SAML（OAuth2）（QGIS に認証方式 OAuth2 なし（管理者に QGIS の再インストールを依頼））"]
         assert sign_in.authcfg_for(sign_in.rule_for("https://map.example.com/server/rest/services")) is None
         keeper.close()
         return

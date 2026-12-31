@@ -309,7 +309,7 @@ def test_what_the_ai_alone_says_is_no_right_answer(provider):
     assert numbers(results) == (1, 1, 0)
     assert set(rows_of(context, results["JUDGED_DETECTIONS"], "det_id")) == {"1", "4"}
     text = "\n".join(feedback.notes)
-    assert "点検で自動継続の記録の場所の検出 1 件は対象外" in text and "点検で自動継続（人が個別に見ていない） 2 件" in text
+    assert "点検で自動継続の記録の場所の検出 1 件は対象外" in text and "点検で自動継続（人による個別の確認なし） 2 件" in text
 
 
 def test_a_shared_store_is_asked_in_a_task(provider):

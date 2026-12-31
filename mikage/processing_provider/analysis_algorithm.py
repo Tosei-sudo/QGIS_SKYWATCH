@@ -149,7 +149,7 @@ class AnalysisAlgorithm(QgsProcessingAlgorithm):
             except AnalysisError as error:
                 sql = str(error)
         return tr("「データ分析」でプロジェクトに保存した分析「{n}」を実行し、結果をレイヤーとして出力する。"
-                  "SQL の :名前 は入力欄になる（既定値は最後に入れた値）。Esri の表を読む分析はバックグラウンドで実行する。").format(
+                  "SQL の :名前 は入力欄として表示する（既定値は最後に入力した値）。Esri の表を読み込む分析はバックグラウンドで実行する。").format(
             n=self._analysis_name) + ("\n\n" + sql if sql else "")
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
@@ -164,7 +164,7 @@ class AnalysisAlgorithm(QgsProcessingAlgorithm):
                 p = parameter_name(n, taken)
                 self._params[n] = p
                 self.addParameter(QgsProcessingParameterString(p, f":{n}", self._analysis.values.get(n) or None, False, False))
-        limit = QgsProcessingParameterNumber(LIMIT, tr("1 つの表から読む上限（行）"), QgsProcessingParameterNumber.Type.Integer,
+        limit = QgsProcessingParameterNumber(LIMIT, tr("1 つの表から読み込む上限（行）"), QgsProcessingParameterNumber.Type.Integer,
                                              DEFAULT_TABLE_LIMIT, False, 1, 10_000_000)
         limit.setFlags(limit.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)
         self.addParameter(limit)
@@ -201,7 +201,7 @@ class AnalysisAlgorithm(QgsProcessingAlgorithm):
             raise QgsProcessingException(str(error)) from None
         esri = [t for t, _r in prepared if t.source == "esri"]
         if esri and plugin is None:
-            raise QgsProcessingException(tr("Esri の表を読むにはプラグインの設定ファイルが必要"))
+            raise QgsProcessingException(tr("Esri の表の読み込みにはプラグインの設定ファイルが必要"))
         client = plugin.esri() if esri else None
         minutes = getattr(config, "analysis_cache_minutes", 0) if config is not None else 0
         self._prepared = (a, sql, values, prepared, client, limit, minutes)
@@ -211,7 +211,7 @@ class AnalysisAlgorithm(QgsProcessingAlgorithm):
         from ..qgis_io import analysis_io
 
         a, sql, values, prepared, client, limit, minutes = self._prepared
-        feedback.pushInfo(tr("読む表: {t}").format(t="、".join(t.name for t, _r in prepared)))
+        feedback.pushInfo(tr("読み込む表: {t}").format(t="、".join(t.name for t, _r in prepared)))
         try:
             result, counts, notes = analysis_io.run(client, prepared, sql, values, dict(a.conditions),
                                                     limit, _Progress(feedback), minutes)
@@ -221,7 +221,7 @@ class AnalysisAlgorithm(QgsProcessingAlgorithm):
             raise QgsProcessingException(str(error)) from None
         except RuntimeError as error:
             # Esri is asked off the main thread only (qgis_io/network.py).
-            raise QgsProcessingException(tr("Esri の表を読む分析はバックグラウンドで実行する（処理ツールボックスのダイアログ・"
+            raise QgsProcessingException(tr("Esri の表を読み込む分析はバックグラウンドで実行する（処理ツールボックスのダイアログ・"
                                             "モデラー・バッチ処理から）: {m}").format(m=error)) from None
         for n, c in counts.items():
             feedback.pushInfo(tr("{n}: {c:,} 行").format(n=n, c=c) + (f"（{notes[n]}）" if n in notes else ""))

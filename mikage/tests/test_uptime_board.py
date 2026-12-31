@@ -100,7 +100,7 @@ def test_the_notices_are_held_from_the_page(world):  # noqa: F811
     world.config["editTracking"] = {"user": "tsudo"}
     page = Page(world)
     world.run()
-    assert page.do("mute", {"for": "2w"}, 400) == "知らせを止める長さを選択"
+    assert page.do("mute", {"for": "2w"}, 400) == "通知を停止する期間を選択"
     began = world.at
     shown = page.do("mute", {"for": "1h", "title": " サービスの再公開 "})
     assert {k: shown["mute"][k] for k in ("from", "until", "by", "title")} == {"from": began, "until": began + HOUR, "by": "tsudo", "title": "サービスの再公開"}

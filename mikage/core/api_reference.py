@@ -61,7 +61,7 @@ ENTRIES: list[Entry] = [
     Entry("import_taxonomy", "観測記録の関数", "分類体系の取り込み（表から）",
           "CSV・Excel のファイル、またはレイヤーの表（大分類から階層ごとの列）を分類体系に取り込む。save=False（既定）は試行だけで、"
           "各分類がどうなるか（summary・classes・errors）を返す。save=True で保存（取り込む前の分類体系は控えの JSON に残す）。"
-          "uses は列ごとの使い方（「階層 1」「既知の個体」「諸元: 全長」「使わない」など。省略で列名から推測）、mode は \"add\"（追加・更新）か \"replace\"（置き換え）。",
+          "uses は列ごとの使い方（「階層 1」「既知の個体」「諸元: 全長」「使用しない」など。省略で列名から推測）、mode は \"add\"（追加・更新）か \"replace\"（置き換え）。",
           'r = api.import_taxonomy("C:/data/分類一覧.xlsx", sheet="分類一覧")\nprint(r["summary"])\napi.import_taxonomy("C:/data/分類一覧.xlsx", save=True)'),
 
     Entry("known_individuals", "観測記録の関数", "既知の個体の一覧",

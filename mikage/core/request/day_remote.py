@@ -63,11 +63,11 @@ class Remote:
         except RemoteError:
             raise
         except Exception as error:  # noqa: BLE001 (said as the tool's failure)
-            raise RemoteError(f"材料を Web ツールに送れなかった（{error}）") from None
+            raise RemoteError(f"材料を Web ツールへの送信に失敗: {error}") from None
         item = answer.get("item") if isinstance(answer, dict) and isinstance(answer.get("item"), dict) else {}
         item_id = item.get("itemID")
         if not isinstance(item_id, str) or not _ID.fullmatch(item_id) or answer.get("success") is False:
-            raise RemoteError("材料を Web ツールに送れなかった（Web ツールの「アップロード」が無効か、.zip を受け付けない）")
+            raise RemoteError("材料を Web ツールへの送信に失敗（Web ツールの「アップロード」が無効か、.zip に非対応）")
         return item_id
 
     def run(self, item_id: str, changes: Sequence = (), write: Optional[dict] = None) -> dict:
@@ -85,10 +85,10 @@ class Remote:
         try:
             job = self.ask(f"{task}/submitJob", params)
         except Exception as error:  # noqa: BLE001 (said as the tool's failure)
-            raise RemoteError(f"Web ツールにジョブを送れなかった（{error}）") from None
+            raise RemoteError(f"Web ツールにジョブの送信に失敗: {error}") from None
         job_id = job.get("jobId") if isinstance(job, dict) else None
         if not isinstance(job_id, str) or not _ID.fullmatch(job_id):
-            raise RemoteError("Web ツールがジョブを受け付けなかった")
+            raise RemoteError("Web ツールがジョブを拒否")
         url = f"{task}/jobs/{quote(job_id, safe='')}"
         end = self.clock() + self.service.timeout
         delay = 0.5
@@ -102,32 +102,32 @@ class Remote:
                     except Exception:  # noqa: BLE001 (said without its reason)
                         pass
                 if state in _CANCELLED:
-                    raise RemoteError("Web ツールのジョブが取り消された")
+                    raise RemoteError("Web ツールのジョブが取り消し済み")
                 raise RemoteError(f"Web ツールの計算が失敗（{said(job) or state}）")
             if self.clock() >= end:
                 self._cancel(url)
-                raise RemoteError(f"Web ツールの計算が {self.service.timeout} 秒で終わらなかった（dailyService の timeoutSeconds）")
+                raise RemoteError(f"Web ツールの計算が {self.service.timeout} 秒以内に未完了（dailyService の timeoutSeconds）")
             self.sleep(min(delay, max(0.0, end - self.clock())))
             delay = min(delay * 1.5, 3.0)
             try:
                 job = self.ask(url, {})
             except Exception as error:  # noqa: BLE001 (said as the tool's failure)
-                raise RemoteError(f"Web ツールのジョブの状態を読めない（{error}）") from None
+                raise RemoteError(f"Web ツールのジョブの状態の読み込みに失敗: {error}") from None
             state = str(job.get("jobStatus") or "") if isinstance(job, dict) else ""
         try:
             answer = self.ask(f"{url}/results/{RESULT_PARAM}", {})
         except Exception as error:  # noqa: BLE001 (said as the tool's failure)
-            raise RemoteError(f"Web ツールの結果を読めない（{error}）") from None
+            raise RemoteError(f"Web ツールの結果の読み込みに失敗: {error}") from None
         value = answer.get("value") if isinstance(answer, dict) else None
         if isinstance(value, str):
             try:
                 value = json.loads(value)
             except ValueError:
-                raise RemoteError("Web ツールの結果が JSON でない") from None
+                raise RemoteError("Web ツールの結果が JSON 以外") from None
         if not isinstance(value, dict) or value.get("kind") != RESULT_KIND:
             raise RemoteError("Web ツールの結果が日次の計算の結果でない（URL の確認）")
         if value.get("version") != RESULT_VERSION:
-            raise RemoteError(f"Web ツールの結果の版（{value.get('version')}）をこの MIKAGE は読めない（Web ツールの公開し直し）")
+            raise RemoteError(f"Web ツールの結果の版（{value.get('version')}）はこの MIKAGE では読み込み不可（Web ツールの再公開が必要）")
         return value
 
     def _cancel(self, url: str) -> None:

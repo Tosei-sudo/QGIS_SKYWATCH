@@ -107,7 +107,7 @@ def ai_result_source_of(value: Any, problems: list[str], index: int) -> Optional
         elif name not in (None, ""):
             problems.append(f"{at} の fields.{role} は属性名（英数字と _）で指定")
     if "imageId" not in mapped:
-        problems.append(f"{at} に fields.imageId（画像 ID の入った属性名）なし")
+        problems.append(f"{at} に fields.imageId（画像 ID の属性名）なし")
         return None
     kinds: dict[str, str] = {}
     if is_record(value.get("kinds")):

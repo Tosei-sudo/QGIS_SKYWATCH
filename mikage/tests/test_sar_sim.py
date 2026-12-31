@@ -186,7 +186,7 @@ def test_options_are_checked():
     options.materials["水面"] = ss.Material(0.01, 0.8, 5.0)
     back = ss.Options.from_json(json.loads(json.dumps(options.to_json())))
     assert back == options
-    for bad, what in (({"resolution": 0}, "分解能"), ({"bounces": 9}, "反射の回数"), ({"quality": "x"}, "細かさ"),
+    for bad, what in (({"resolution": 0}, "分解能"), ({"bounces": 9}, "反射の回数"), ({"quality": "x"}, "解像度"),
                       ({"materials": {"鉄": [0.1, 0.1, 2]}}, "鉄"), ({"materials": {"壁": [0.1, 2.0, 2]}}, "壁")):
         value = {**ss.Options().to_json(), **bad}
         with pytest.raises(ss.SarSimError, match=what):

@@ -118,7 +118,7 @@ def test_a_draft_is_one_s_own_until_it_is_published(world):
     assert world.desk("sato").list()["mine"] == [] and i not in {a["id"] for a in world.desk("sato").list()["articles"]}
     with pytest.raises(KnowledgeError, match="記事なし"):
         world.desk("sato").article({"id": i})
-    with pytest.raises(KnowledgeError, match="書いた人と管理人だけ"):
+    with pytest.raises(KnowledgeError, match="作成者と管理人のみ"):
         world.desk("sato").revision({"id": made["draft"]})
     with pytest.raises(KnowledgeError, match="題名"):
         world.write(id=i, title=" ")
@@ -186,14 +186,14 @@ def test_reviews_come_round_and_an_article_can_be_put_away(world):
         world.desk("sato").checked({"id": "KN-RULERULE"})
     assert world.desk("boss").checked({"id": "KN-RULERULE"})["reviewAt"] > world.time + 80 * DAY
     assert world.desk("boss").notices()["items"] == []
-    with pytest.raises(KnowledgeError, match="管理人だけ"):
+    with pytest.raises(KnowledgeError, match="管理人のみ"):
         world.desk("sato").archive({"id": "KN-RULERULE", "archived": True})
     world.write(id="KN-ABCDEFGH")
-    with pytest.raises(KnowledgeError, match="最初に書いた人"):
+    with pytest.raises(KnowledgeError, match="最初の作成者"):
         world.desk("sato").archive({"id": "KN-ABCDEFGH", "archived": True})
     world.desk("suzuki").archive({"id": "KN-ABCDEFGH", "archived": True})
     assert "KN-ABCDEFGH" not in {a["id"] for a in world.desk().fitting({"kind": ["船舶 > 貨物船 > コンテナ船"]})["articles"]}
-    with pytest.raises(KnowledgeError, match="しまった記事"):
+    with pytest.raises(KnowledgeError, match="保管した記事"):
         world.write(id="KN-ABCDEFGH", base=1)
     world.desk("suzuki").archive({"id": "KN-ABCDEFGH", "archived": False})
     assert world.write(id="KN-ABCDEFGH", base=1, body="もう一度")["revision"] == 2

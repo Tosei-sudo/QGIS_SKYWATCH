@@ -197,7 +197,7 @@ def kinds_of(value: Any, at: str, problems: list[str]) -> tuple[AreaKind, ...]:
             problems.append(f'{here} は種類の名前（"施設" か {{ "name": "港", "en": "Port" }}）')
             continue
         if any(o.name == name.strip() for o in out):
-            problems.append(f"{here} の「{name.strip()}」が重なっている")
+            problems.append(f"{here} の「{name.strip()}」が重複")
             continue
         out.append(AreaKind(name.strip(), en.strip()))
     return tuple(out)
@@ -610,7 +610,7 @@ def check_area(area: OrgArea, others: Iterable[OrgArea], settings: Optional[Name
     if not area.name.strip():
         problems.append("名前が必要")
     if area.oid is None and not area.has_shape:
-        problems.append("形が必要（地図に描くか、選択した地物から）")
+        problems.append("形状が必要（地図に描くか、選択した地物から取得）")
     if area.id and not re.fullmatch(r"[^'\"\s]{1,255}", area.id):
         problems.append("管理番号に空白や引用符は使用不可")
     if area.id:
@@ -726,7 +726,7 @@ def add_alias(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, al
     rows = client.query_all(source.url, f"{oid_field} = {int(area.oid)}", token, out_fields=",".join(dict.fromkeys(fields)),
                             geometry=False, limit=10)
     if not rows:
-        raise EsriError(code="E305", detail="別名: 地名が見つからない（別の PC で削除済みか）")
+        raise EsriError(code="E305", detail="別名: 地名が見つからない（別の PC で削除済みの可能性）")
     now = area_of(rows[0].get("attributes") or {}, f, oid_field)
 
     def norm(text: str) -> str:
@@ -782,7 +782,7 @@ def save_area(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, to
     feature: dict[str, Any] = {"attributes": attributes}
     if area.oid is None or shape_changed:
         if not area.has_shape:
-            raise ValueError("形が必要（地図に描くか、選択した地物から）")
+            raise ValueError("形状が必要（地図に描くか、選択した地物から取得）")
         feature["geometry"] = area.esri_geometry()
     if area.oid is None:
         result = client.apply_edits(source.url, adds=[feature], token=token)
@@ -836,7 +836,7 @@ def number_area(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, 
         same = sorted(o for o, i in ids_in_use(client, source, token) if i.casefold() == new.casefold())
         if not same or same[0] == area.oid:
             return replace(area, id=new)
-    raise EsriError(code="E305", detail="管理番号の付与に失敗（ほかの PC と同時に付番が続いた）。少し待って保存し直す")
+    raise EsriError(code="E305", detail="管理番号の付与に失敗（他の PC と付番が競合）。しばらく待って再度保存")
 
 
 def number_blanks(client: EsriClient, settings: NamedAreaSettings, token: Optional[str] = None,
@@ -868,7 +868,7 @@ def number_blanks(client: EsriClient, settings: NamedAreaSettings, token: Option
                 problems.append(f"#{r.get('objectId')}: " + ((r.get("error") or {}).get("description") or "更新失敗"))
     dup = duplicate_ids(ids_in_use(client, source, token))
     if dup:
-        problems.append("管理番号が重なっている: " + "、".join(dup[:5]) + ("…" if len(dup) > 5 else ""))
+        problems.append("管理番号が重複: " + "、".join(dup[:5]) + ("…" if len(dup) > 5 else ""))
     return done, problems
 
 
@@ -1151,7 +1151,7 @@ def save_category(client: EsriClient, source: EsriSource, c: AreaCategory, token
         if oid is None and is_number(at) and _text(hit.get(f.get("name", ""))) == c.name.strip():
             oid = int(at)  # saved already (an answer lost on the way, then 保存 again): updated, not added twice
         elif is_number(at) and at != oid:
-            raise ConflictError(f"ID「{c.id.strip()}」はほかの人が「{_text(hit.get(f.get('name', '')))}」で使用中。「最新を取得」のあとで付け直す")
+            raise ConflictError(f"ID「{c.id.strip()}」は他の人が「{_text(hit.get(f.get('name', '')))}」で使用中。「最新を取得」の後に付け直し")
     if oid is None:
         result = client.apply_edits(source.url, adds=[{"attributes": attributes}], token=token)
         r = (result.add_results or [{}])[0]
@@ -1163,7 +1163,7 @@ def save_category(client: EsriClient, source: EsriSource, c: AreaCategory, token
         result = client.apply_edits(source.url, updates=[{"attributes": attributes}], token=token)
         r = (result.update_results or [{}])[0]
         if not r.get("success"):
-            raise EsriError(code="E305", detail="更新: " + ((r.get("error") or {}).get("description") or "ほかの人が削除済みか"))
+            raise EsriError(code="E305", detail="更新: " + ((r.get("error") or {}).get("description") or "他の人が削除済みの可能性"))
     return replace(c, oid=oid)
 
 
@@ -1293,7 +1293,7 @@ def delete_categories(client: EsriClient, source: EsriSource, categories: Sequen
         if c.oid is None:
             problems.append(f"{c.name}: 未保存")
         elif used:
-            problems.append(f"{c.name}: {used}があるので削除不可（使わないなら「有効」を外す）")
+            problems.append(f"{c.name}: {used}があるため削除不可（使用しない場合は「有効」をオフ）")
         else:
             free.append(c)
     if free:

@@ -201,7 +201,7 @@ def test_the_models_address():
     s = AnalysisServer(*page)
     try:
         status, _h, body = request(s, "POST", path, ask)
-        assert status == 404 and "文章を読み取らない" in body.decode()
+        assert status == 404 and "文章の読み取りに非対応" in body.decode()
     finally:
         s.stop()
 

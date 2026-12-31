@@ -155,7 +155,7 @@ def test_the_dock_adds_edits_and_deletes_my_items(interests):
     crs = iface.canvas.mapSettings().destinationCrs()
     iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:32654"))
     dock._clicked(QgsPointXY(3e7, 0))
-    assert "UTM zone 54N）では位置の読み込み不可の場所" in dock.status.text() and dock.buttons["point"].isChecked()
+    assert "UTM zone 54N）では位置を取得できない場所" in dock.status.text() and dock.buttons["point"].isChecked()
     iface.canvas.setDestinationCrs(crs)
     dock._clicked(QgsPointXY(139.9, 35.4))
     assert iface.canvas.mapTool() is not dock.point_tool and not dock.buttons["point"].isChecked()

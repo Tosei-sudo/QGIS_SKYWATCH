@@ -146,7 +146,7 @@ def test_the_span_it_could_take_the_point_in():
     assert first < op.time < last and 20000 < op.time - first < 120000
     assert abs((a - b + 540) % 360 - 180) > 20
     assert squint_span(SAR, satrec_of(SAR), TARGET, op.time) is None
-    assert "前後に振ると" in squint_title(op, sat) and squint_title(op, SAR).startswith("この衛星は前後に振らない")
+    assert "前後に傾けると" in squint_title(op, sat) and squint_title(op, SAR).startswith("この衛星は前後の傾けなし")
 
 
 def test_list_csv_and_layer_show_it_only_for_satellites_that_can():

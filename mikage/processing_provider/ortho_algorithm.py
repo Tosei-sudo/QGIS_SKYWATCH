@@ -61,19 +61,19 @@ class SimpleOrthoAlgorithm(QgsProcessingAlgorithm):
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
             "RPC のない、平らな地面（基準高）に載せた画像を、標高データと衛星の方向（方位角・仰角）で地形のずれを補正。\n\n"
-            "基準高より h m 高い所は、衛星と反対の向きに h ÷ tan（仰角）m ずれて写るため、その分を戻す。"
-            "標高データに値のない所は動かさない。\n"
-            "方位角・仰角を入れなければ画像のメタデータ（GDAL が読む項目、同じ名前の .IMD）から読み取り。"
-            "基準高を入れなければ画像の範囲の平均標高。\n"
-            "結果は元の画像と同じ格子・すべてのバンド。RPC のある画像は QGIS の「ワープ（再投影）」で RPC と DEM を使って補正。"
+            "基準高より h m 高い所は、衛星と反対の向きに h ÷ tan（仰角）m ずれて写るため、その分を補正する。"
+            "標高データに値のない箇所は補正しない。\n"
+            "方位角・仰角が空欄の場合は画像のメタデータ（GDAL が読み取る項目、同じ名前の .IMD）から読み取り。"
+            "基準高が空欄の場合は画像の範囲の平均標高。\n"
+            "結果は元の画像と同じ格子・すべてのバンド。RPC のある画像は QGIS の「ワープ（再投影）」で RPC と DEM を使用して補正。"
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT, tr("補正する画像")))
         self.addParameter(QgsProcessingParameterRasterLayer(self.DEM, tr("標高データ（DEM、m）")))
-        self.addParameter(QgsProcessingParameterNumber(self.AZIMUTH, tr("衛星の方位角 °（空欄でメタデータから）"), QgsProcessingParameterNumber.Type.Double,
+        self.addParameter(QgsProcessingParameterNumber(self.AZIMUTH, tr("衛星の方位角 °（空欄でメタデータから取得）"), QgsProcessingParameterNumber.Type.Double,
                                                        None, True, 0, 360))
-        self.addParameter(QgsProcessingParameterNumber(self.ELEVATION, tr("衛星の仰角 °（空欄でメタデータから）"), QgsProcessingParameterNumber.Type.Double,
+        self.addParameter(QgsProcessingParameterNumber(self.ELEVATION, tr("衛星の仰角 °（空欄でメタデータから取得）"), QgsProcessingParameterNumber.Type.Double,
                                                        None, True, 1, 90))
         advanced = [
             QgsProcessingParameterNumber(self.REFERENCE, tr("基準高 m（空欄で平均標高）"), QgsProcessingParameterNumber.Type.Double, None, True, -500, 9000),
@@ -92,7 +92,7 @@ class SimpleOrthoAlgorithm(QgsProcessingAlgorithm):
         if not file_of(image) or not file_of(dem):
             raise QgsProcessingException(tr("ファイルの画像（GDAL で開いたラスター）のみ対応"))
         if file_of(image) == file_of(dem):
-            raise QgsProcessingException(tr("画像と違う標高データを選択"))
+            raise QgsProcessingException(tr("画像と異なる標高データを選択"))
         self._files = (file_of(image), file_of(dem))
         found = sensor_view_of(file_of(image))
         azimuth = self._number(parameters, self.AZIMUTH, context)

@@ -59,7 +59,7 @@ def test_the_day_split_into_files(plugin):
     assert names == [f"SYS-A_{day}_1.csv", f"SYS-A_{day}_2.csv"]
     lines = asked[0]
     assert lines[0] == f"A（1/2）: {out / names[0]}（1 件）" and lines[1] == f"A（2/2）: {out / names[1]}（1 件）"
-    assert lines[-1] == f"前の書き出しで残っている番号違いのファイル 2 件を削除: SYS-A_{day}.csv、SYS-A_{day}_3.csv"
+    assert lines[-1] == f"前回の書き出しで残っている番号違いのファイル 2 件を削除: SYS-A_{day}.csv、SYS-A_{day}_3.csv"
     for name in names:
         rows = list(csv.reader(io.StringIO((out / name).read_text(encoding="cp932"))))
         assert rows[0] == ["ID", "名称", "日", "優先度"] and len(rows) == 2

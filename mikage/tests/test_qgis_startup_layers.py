@@ -269,7 +269,7 @@ def test_an_esri_feature_service_by_number_name_or_url_and_why_not(esri, tmp_pat
     assert wait_for(lambda: seen)
     assert seen[0] == [
         "points（esri）の読み込みに失敗: サービスにこの名前のレイヤーなし（あるのは 観測記録・不可範囲・誤検出・分類体系・分類の既知の個体・観測記録の可動部・観測記録の確認）",
-        "Observations 9（esri）の読み込みに失敗: サーバーが要求を受け付けない［E104］（400 レイヤーなし Observations/FeatureServer/9）",
+        "Observations 9（esri）の読み込みに失敗: サーバーが要求を拒否［E104］（400 レイヤーなし Observations/FeatureServer/9）",
         "Observations 0（esri）の読み込みに失敗: サインインが必要［E203］",
     ]
     plugin.unload()

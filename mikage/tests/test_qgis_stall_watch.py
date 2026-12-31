@@ -192,19 +192,19 @@ def test_a_stop_still_lasting_is_told_while_it_lasts(watch, monkeypatch, tmp_pat
             time.sleep(1.3)
 
         stop_screen(0, stuck_drawing)
-        wait_for(lambda: [m for m in heard if "止まった（" in m], 5000)
+        wait_for(lambda: [m for m in heard if "秒停止（" in m], 5000)
         with open(path, encoding="utf-8") as f:
             text = f.read()
     finally:
         crash_log.stop()
     # Told by the looking thread while the main thread was still stopped: at each of STUCK_S, once.
     assert [round(late, 1) >= limit for (late, _line), limit in zip(w.stuck, (0.5, 0.9))] == [True, True]
-    assert "秒以上止まったまま（画面の処理: test_qgis_stall_watch.stuck_drawing ← " in w.stuck[0][1]
+    assert "秒以上停止中（画面の処理: test_qgis_stall_watch.stuck_drawing ← " in w.stuck[0][1]
     # Every thread's place in the file, the main thread's in the stop among them.
-    assert text.count("止まったまま") == 2 and "in stuck_drawing" in text
+    assert text.count("秒以上停止中") == 2 and "in stuck_drawing" in text
     # In the log too, with where the file is; and, as always, once it is back: the stop.
-    assert len([m for m in heard if "止まったまま" in m and m.endswith(path)]) == 2
-    assert [m for m in heard if "止まった（" in m][0].startswith("画面が 1.")
+    assert len([m for m in heard if "秒以上停止中" in m and m.endswith(path)]) == 2
+    assert [m for m in heard if "秒停止（" in m][0].startswith("画面が 1.")
 
 
 def test_a_stop_is_told_while_it_lasts_once_each(watch, monkeypatch):

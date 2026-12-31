@@ -103,7 +103,7 @@ class TestMembers:
                                  {"name": "x", "use": "?"}, {"name": "y", "off": True}], problems)
         assert [f.to_json() for f in fields] == [{"name": "全長", "type": "text"}, {"name": "番号", "type": "text", "use": "member"},
                                                  {"name": "排水量", "type": "text", "use": "class"}, {"name": "x", "type": "text"}]
-        assert problems == ["specFields[3].use は both・class・member のいずれかで指定", "specFields[4].off は分類・個体の項目（fields）だけで指定"]
+        assert problems == ["specFields[3].use は both・class・member のいずれかで指定", "specFields[4].off は分類・個体の項目（fields）にのみ指定可能"]
         number, tonnage = fields[1], fields[2]
         assert number.used_by(True) and not number.used_by(False)
         assert tonnage.used_by(False) and not tonnage.used_by(True)
@@ -350,8 +350,8 @@ class TestTable:
         assert izumo.specs["全長"] == "248"
         changes = {c.kind: c for c in p.classes}["船舶 > いずも型"]
         assert "いずもの別名 DDH-183、Izumo" in changes.changes and "かがの番号 184 → 185" in changes.changes
-        assert "行 4 の個体の別名・諸元は使わない（個体が 2 つ以上。1 行に 1 個体で）" in changes.notes
-        assert "行 5 の個体の別名・諸元は使わない（既知の個体が空欄）" in {c.kind: c for c in p.classes}["船舶 > ひゅうが型"].notes
+        assert "行 4 の個体の別名・諸元は不使用（個体が 2 つ以上。1 行に 1 個体で）" in changes.notes
+        assert "行 5 の個体の別名・諸元は不使用（既知の個体が空欄）" in {c.kind: c for c in p.classes}["船舶 > ひゅうが型"].notes
         # The new field is for individuals, the 大分類's (the rows are under 船舶 alone).
         assert [(f.name, f.type, f.use) for f in find(p.taxa, ["船舶"]).fields] == [("母港", "text", "member")]
         # Replacing: a blank clears the individual's value.

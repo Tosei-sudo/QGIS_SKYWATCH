@@ -112,7 +112,7 @@ def test_many_images_at_once_hand_over_the_first_ones_together(linked):
     got = handed(bin_folder, MOST_AT_ONCE)
     assert sorted(got) == [f"{folder / f'many{i}.tif'}|none" for i in range(MOST_AT_ONCE)]
     nothing_more(p, bin_folder, MOST_AT_ONCE)
-    assert any(w.text() == "記録係 で 5 件を開く（先頭の 5 件）。残り 2 件は渡さない" for w in iface.bar.items())
+    assert any(w.text() == "記録係 で 5 件を開く（先頭の 5 件）。残り 2 件は対象外" for w in iface.bar.items())
 
 
 def test_a_program_not_there_is_told_once(linked, tmp_path):

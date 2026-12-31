@@ -112,6 +112,6 @@ def test_the_servers_address():
     s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "", "config": {}, "problem": ""}, lambda u, p: {})
     try:
         status, _h, body = request(s, "POST", "/mikage/words", {"question": "q"})
-        assert status == 404 and "言葉でパネルを作らない" in body.decode()
+        assert status == 404 and "「言葉で作る」に非対応" in body.decode()
     finally:
         s.stop()

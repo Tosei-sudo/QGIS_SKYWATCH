@@ -196,7 +196,7 @@ class DataManageDesk(RelabelDesk, NewsDesk, DeletedDesk):
             rows, writable = len(reference.changes(table, shift)), reference.writable(table)
         except EsriError as error:
             return {**said, "rows": 0, "writable": False, "why": errors.detailed(error)}
-        return {**said, "rows": rows, "writable": writable, "why": "" if writable else "編集不可の表（書き換えずに、前の名前のまま今の名前として読む）"}
+        return {**said, "rows": rows, "writable": writable, "why": "" if writable else "編集不可の表（書き換えずに、前の名前を今の名前として表示）"}
 
     def preview(self, ask: Mapping[str, Any]) -> dict[str, Any]:
         """{kind?, sources, target, …} (plans.py): what the merge would write."""
@@ -236,7 +236,7 @@ class DataManageDesk(RelabelDesk, NewsDesk, DeletedDesk):
         opened = self._open()
         made = changes.change(change_id)
         if made is None:
-            raise DataManageError("変更の記録を書けない（管理者に連絡）")
+            raise DataManageError("変更の記録は書き込み不可（管理者に連絡）")
         if opened is not None and opened["id"] != change_id:
             changes.drop(made["oid"])
             self._free()
@@ -270,9 +270,9 @@ class DataManageDesk(RelabelDesk, NewsDesk, DeletedDesk):
         """{id}: a merge taken back."""
         change = self._change(ask)
         if change["kind"] == DATA_NUMBER:
-            raise DataManageError("振った ID はそのまま使う（ほかの表が指しているかもしれないため、元に戻さない）")
+            raise DataManageError("付与した ID はそのまま使用（他の表が参照している可能性があるため、元に戻さない）")
         if change["kind"] not in (*KINDS, *RELABELS, DATA_FIX):
-            raise DataManageError("元に戻せるのは統合と記録の付け直しと、点検で直したものだけ（名前の変更は「分類体系の編集」でもう一度変更）")
+            raise DataManageError("元に戻せるのは統合と記録の付け直しと、点検で修正したもののみ（名前の変更は「分類体系の編集」で再度変更）")
         if change["state"] == CHANGE_UNDONE:
             raise DataManageError("元に戻し済み")
         self._idle(change)

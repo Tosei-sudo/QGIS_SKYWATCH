@@ -122,14 +122,14 @@ def uptime_settings_of(value: Any, problems: list[str]) -> Optional[UptimeSettin
     """`uptime`: the shared folder, or `{ "folder", … }`; None when there is no folder (said in `problems`)."""
     entry = {"folder": value} if isinstance(value, str) else value
     if not is_record(entry):
-        problems.append('uptime は結果を置く共有フォルダのパスか { "folder", … } で指定')
+        problems.append('uptime は結果を保存する共有フォルダのパスか { "folder", … } で指定')
         return None
     for k in entry:
         if k not in KEYS:
             problems.append(f"uptime.{k} は使用不可のキー（{'・'.join(KEYS)}）")
     folder = entry.get("folder")
     if not isinstance(folder, str) or not folder.strip() or re.match(r"^[a-z][a-z0-9+.-]+://", folder.strip(), re.IGNORECASE):
-        problems.append("uptime.folder に結果を置く共有フォルダのパスを指定")
+        problems.append("uptime.folder に結果を保存する共有フォルダのパスを指定")
         return None
     numbers = {}
     for key, attr, least in NUMBERS:

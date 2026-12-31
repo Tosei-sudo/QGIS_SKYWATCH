@@ -205,8 +205,8 @@ class DrawThreads(QObject):
         if lost > self.told:
             self.told = lost
             self._log(QCoreApplication.translate(
-                "DrawThreads", "地図の描画: QGIS の描画のスレッド {n} 個が {s} 秒以上戻らず（サーバーや共有フォルダの応答待ちの"
-                "まま）、その分を増やして描画を継続").format(n=lost, s=int(LOST)), Qgis.MessageLevel.Warning)
+                "DrawThreads", "地図の描画: QGIS の描画のスレッド {n} 個が {s} 秒以上応答なし（サーバーや共有フォルダの応答待ちの"
+                "まま）、その分を追加して描画を継続").format(n=lost, s=int(LOST)), Qgis.MessageLevel.Warning)
 
     def _give(self, most: int) -> None:
         if most != self._given:
@@ -248,7 +248,7 @@ class DrawThreads(QObject):
         if self.sent_home >= max(1, 2 * self._said_home):
             self._said_home = self.sent_home
             self._log(QCoreApplication.translate(
-                "DrawThreads", "地図の描画: 中断した問い合わせの応答を待ち続けていた QGIS の描画のスレッドを片付けた（起動してから {n} 個）"
+                "DrawThreads", "地図の描画: 中断した問い合わせの応答を待ち続けていた QGIS の描画のスレッドを整理（起動してから {n} 個）"
             ).format(n=self.sent_home), Qgis.MessageLevel.Info)
         return left
 

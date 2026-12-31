@@ -140,13 +140,13 @@ MAX_BODY = 4 * 1024 * 1024
 ATTACH, MAX_ATTACH = ("/mikage/input/tickets/attach", "/mikage/input/knowledge/figure_add"), 14 * 1024 * 1024
 #: What the page is told when it asks for anything but reading.
 READ_ONLY = ("MIKAGE から開いたときは、設定ファイルの表（analysisTables のサービスを含む）と、設定ファイルのポータルの Web マップ"
-             "（とその中のレイヤー）の情報と query だけを読む（書き込みとほかの操作はしない）")
+             "（とその中のレイヤー）の情報と query のみを読み込む（書き込みと他の操作はしない）")
 #: Form fields MIKAGE sets itself.
 OWN_FIELDS = ("f", "token")
 #: The most a background map's answer may be (a style JSON, a sprite or a tile).
 MAX_BASE = 32 * 1024 * 1024
 #: What the page is told when it asks for anything but a background map of the settings.
-BASE_ONLY = "MIKAGE を通して読むのは、設定ファイルの baseMaps の背景地図（タイル・スタイル・VectorTileServer）と dem の標高だけ"
+BASE_ONLY = "MIKAGE を経由して読み込むのは、設定ファイルの baseMaps の背景地図（タイル・スタイル・VectorTileServer）と dem の標高のみ"
 #: Addresses a style may name (keys of a style JSON, a TileJSON or a VectorTileServer's information).
 _STYLE_KEYS = {"url", "tiles", "sprite", "glyphs"}
 #: The most addresses learned from styles (a style names a few; many is not a style).
@@ -758,7 +758,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._fail(403, "この PC の 127.0.0.1 からのみ接続可能")
             return True
         if not self._navigating():
-            self._fail(403, "ほかのページからは使用不可")
+            self._fail(403, "他のページからは使用不可")
             return True
         self._to(f"/#dashboard/{m.group(1)}" + (f"?{split.query}" if split.query else ""))
         return True
@@ -810,7 +810,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._config_item("GET", where[len(CONFIG_ITEM):], None)
         elif where == BUILDER and owner.builder is not None:
             if not self._navigating():
-                return self._fail(403, "ほかのページからは使用不可")
+                return self._fail(403, "他のページからは使用不可")
             self._send(200, owner.builder(), "text/html; charset=utf-8")
         else:
             self._fail(404, "ない")
@@ -828,7 +828,7 @@ class _Handler(BaseHTTPRequestHandler):
         """ダッシュボード's address (core/dashboards.Dashboards.handle): its JSON."""
         dashboards = self.server.owner.dashboards
         if dashboards is None:
-            return self._fail(404, "この MIKAGE はダッシュボードを扱わない")
+            return self._fail(404, "この MIKAGE はダッシュボードに非対応")
         query = parse_qs(urlsplit(self.path).query)
         try:
             status, value = dashboards.handle(method, path, query, body)
@@ -840,7 +840,7 @@ class _Handler(BaseHTTPRequestHandler):
         """A dashboard's 入力 part (core/dash_inputs.Inputs.handle): its JSON."""
         inputs = self.server.owner.inputs
         if inputs is None:
-            return self._fail(404, "この MIKAGE はダッシュボードから書き込まない（MIKAGE の「統合データ分析（ブラウザ）」から開き直す）")
+            return self._fail(404, "この MIKAGE はダッシュボードからの書き込みに非対応（MIKAGE の「統合データ分析（ブラウザ）」から開き直し）")
         query = parse_qs(urlsplit(self.path).query)
         try:
             status, value = inputs.handle(method, path, query, body)
@@ -854,7 +854,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         views = self.server.owner.views
         if views is None:
-            return self._fail(404, "この MIKAGE はダッシュボードの表示の部品を出さない（MIKAGE の「統合データ分析（ブラウザ）」から開き直す）")
+            return self._fail(404, "この MIKAGE はダッシュボードの表示の部品に非対応（MIKAGE の「統合データ分析（ブラウザ）」から開き直し）")
         query = parse_qs(urlsplit(self.path).query)
         try:
             status, value = views.handle(method, path, query, body)
@@ -872,7 +872,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         etl = self.server.owner.etl
         if etl is None:
-            return self._fail(404, "この MIKAGE は空間 ETL を動かさない（MIKAGE の「統合データ分析（ブラウザ）」から開き直す）")
+            return self._fail(404, "この MIKAGE は空間 ETL に非対応（MIKAGE の「統合データ分析（ブラウザ）」から開き直し）")
         query = parse_qs(urlsplit(self.path).query)
         try:
             status, value = etl.handle(method, path, query, body, self.server.origin + "/")
@@ -886,7 +886,7 @@ class _Handler(BaseHTTPRequestHandler):
         """クエリの履歴 (core/query_history.QueryHistory.handle): its JSON."""
         history = self.server.owner.history
         if history is None:
-            return self._fail(404, "この MIKAGE はクエリの履歴を残さない（MIKAGE の「統合データ分析（ブラウザ）」から開き直す）")
+            return self._fail(404, "この MIKAGE はクエリの履歴の保存に非対応（MIKAGE の「統合データ分析（ブラウザ）」から開き直し）")
         try:
             status, value = history.handle(method, path, body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
@@ -897,7 +897,7 @@ class _Handler(BaseHTTPRequestHandler):
         """設定ファイル作成ツール's questions and 「公開」 (core/config_item_page.ConfigPage.handle): its JSON."""
         page = self.server.owner.config_item
         if page is None:
-            return self._fail(404, "この MIKAGE は設定ファイルを公開しない（MIKAGE の「設定ファイル作成ツール…」から開き直す）")
+            return self._fail(404, "この MIKAGE は設定ファイルの公開に非対応（MIKAGE の「設定ファイル作成ツール…」から開き直し）")
         try:
             status, value = page.handle(method, path, parse_qs(urlsplit(self.path).query), body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
@@ -917,7 +917,7 @@ class _Handler(BaseHTTPRequestHandler):
         owner = self.server.owner
         url = body.get("url") if isinstance(body, dict) else None
         if not isinstance(url, str):
-            return self._fail(400, "要求は読み込み不可（{url, renew} の JSON で送る）")
+            return self._fail(400, "要求は読み込み不可（{url, renew} の JSON で送信）")
         if body.get("base") is True:
             if not base_map_roots((owner.settings() or {}).get("config")).allows(url):
                 return self._fail(403, BASE_ONLY)
@@ -933,9 +933,9 @@ class _Handler(BaseHTTPRequestHandler):
                 try:
                     owner.learn_map(data, owner.ask(data, {}))
                 except Exception as error:  # noqa: BLE001 (the page reads it through MIKAGE then, and sees why)
-                    return self._json(200, {"direct": False, "why": f"Web マップを MIKAGE が読めない（{error_value(error)['error']['message']}）"})
+                    return self._json(200, {"direct": False, "why": f"Web マップは読み込み不可（{error_value(error)['error']['message']}）"})
         if owner.route is None:
-            return self._json(200, {"direct": False, "why": "この MIKAGE はページから直接読ませない"})
+            return self._json(200, {"direct": False, "why": "この MIKAGE はページからの直接の読み込みに非対応"})
         try:
             value = for_page(owner.route(clean_url(url), body.get("renew") is True, self.server.origin + "/"), body.get("zones") is True)
         except Exception as error:  # noqa: BLE001 (read through MIKAGE then, and why)
@@ -954,7 +954,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _words(self, body: Any) -> None:
         """言葉で作る (core/dashboard_words.py): the SQL written, or why not ({error}); the model may take a while."""
-        self._assisted(self.server.owner.words, body, "この MIKAGE は言葉でパネルを作らない（生成 AI の「ミカゲと話す」の設定なし）")
+        self._assisted(self.server.owner.words, body, "この MIKAGE は「言葉で作る」に非対応（生成 AI の「ミカゲと話す」の設定なし）")
 
     def _propose(self, body: Any) -> None:
         """どう見せたい？ (core/dashboard_propose.py): the parts or the settings chosen, or why not ({error})."""
@@ -962,7 +962,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _ticket_draft(self, body: Any) -> None:
         """文章から仮入力 (core/ticket_draft.py): the kind and the title of a text, or why not ({error})."""
-        self._assisted(self.server.owner.ticket_draft, body, "この MIKAGE は文章を読み取らない（生成 AI の「チケットの下書き」の設定なし）")
+        self._assisted(self.server.owner.ticket_draft, body, "この MIKAGE は文章の読み取りに非対応（生成 AI の「チケットの下書き」の設定なし）")
 
     def _assisted(self, answer: Optional[Callable[[Any], dict]], body: Any, without: str) -> None:
         """What MIKAGE's generative AI answers (`without`: said when it is not set up)."""
@@ -978,7 +978,7 @@ class _Handler(BaseHTTPRequestHandler):
         """新着画像's address (core/feed.Feed.handle): its JSON, or a thumbnail's bytes."""
         feed = self.server.owner.feed
         if feed is None:
-            return self._fail(404, "この MIKAGE は新着画像を出さない（MIKAGE の「新着画像」から開き直す）")
+            return self._fail(404, "この MIKAGE は新着画像の表示に非対応（MIKAGE の「新着画像」から開き直し）")
         query = parse_qs(urlsplit(self.path).query)
         try:
             status, value, kind = feed.handle(method, path, query, body)
@@ -994,7 +994,7 @@ class _Handler(BaseHTTPRequestHandler):
         owner = self.server.owner
         url = (parse_qs(urlsplit(self.path).query).get("u") or [""])[0]
         if owner.fetch is None:
-            return self._fail(404, "この MIKAGE は背景地図を通さない")
+            return self._fail(404, "この MIKAGE は背景地図の中継に非対応")
         if not owner.base_allowed(url):
             return self._fail(403, BASE_ONLY)
         # Where the map's server sends the request on to is let in as the address asked is (#545: a redirect read anything).
@@ -1038,7 +1038,7 @@ class _Handler(BaseHTTPRequestHandler):
         owner = self.server.owner
         origin = self.headers.get("Origin")
         if origin is not None and origin != self.server.origin:
-            return self._fail(403, "ほかのページからは使用不可")
+            return self._fail(403, "他のページからは使用不可")
         if where != "/mikage/esri" and where not in self._ASKED and not where.startswith(
                 (FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/", HISTORY + "/", CONFIG_ITEM + "/")):
             return self._fail(404, "ない")
@@ -1052,7 +1052,7 @@ class _Handler(BaseHTTPRequestHandler):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
-                return self._fail(400, "要求は読み込み不可（JSON で送る）")
+                return self._fail(400, "要求は読み込み不可（JSON で送信）")
             if (answer := self._ASKED.get(where)) is not None:
                 return answer(self, body)
             if where.startswith(DASHBOARDS + "/"):
@@ -1074,7 +1074,7 @@ class _Handler(BaseHTTPRequestHandler):
             if not isinstance(url, str) or not isinstance(params, dict):
                 raise ValueError
         except (ValueError, KeyError, TypeError, UnicodeDecodeError):
-            return self._fail(400, "要求は読み込み不可（{url, params} の JSON で送る）")
+            return self._fail(400, "要求は読み込み不可（{url, params} の JSON で送信）")
         why = refusal(url, owner.layers(), owner.hosts())
         if why:
             return self._fail(403, why)

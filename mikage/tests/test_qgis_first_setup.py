@@ -49,7 +49,7 @@ def test_the_page_comes_on_the_first_start_only():
     assert list(page.role_checks) == ["撮像計画の担当", "撮像を依頼する人", "観測記録の担当", "画像判読", "AI 学習の担当", "判読練習の指導者", "管理者"]
     assert page.chosen_roles() == []
     assert "観測記録" in page.role_checks["観測記録の担当"].toolTip()  # the docks it opens
-    assert page.where.text().startswith("この PC だけに保存")  # no table of roles in the settings file
+    assert page.where.text().startswith("この PC のみに保存")  # no table of roles in the settings file
     # Nothing drawn over anything else: no text cut to fewer lines than it needs, nothing squeezed sideways.
     from qgis.PyQt.QtWidgets import QLabel
 

@@ -132,7 +132,7 @@ class DetectAlgorithm(QgsProcessingAlgorithm):
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
             "ONNX に書き出した YOLO（Ultralytics の v5・v8・v11 以降、回転矩形・インスタンスセグメンテーション、YOLOX、Detectron2）で、"
-            "画像の物体を検出してポリゴン化。画像は表示のまま（バンドの組み合わせ・コントラスト）で解析。\n\n"
+            "画像の物体を検出してポリゴン化。画像は表示と同じ状態（バンドの組み合わせ・コントラスト）で解析。\n\n"
             "モデルは設定ファイルの aiModels、または ONNX ファイルを指定。Ultralytics のモデルはクラス名と入力の大きさを内蔵。\n"
             "範囲を画素の大きさで描画し、モデルの入力の大きさのタイル（重なりあり）に分けて解析。小さな物体は画素を小さく（拡大）。\n"
             "onnxruntime が必要（Windows 版の zip は同梱）。"
@@ -150,7 +150,7 @@ class DetectAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(self.SCORE, tr("確信度のしきい値（0 でモデルの既定）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0, 0.99),
             QgsProcessingParameterNumber(self.IOU, tr("重なりの判定（IoU、0 でモデルの既定）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0, 0.95),
             QgsProcessingParameterNumber(self.OVERLAP, tr("タイルの重なり（%）"), QgsProcessingParameterNumber.Type.Integer, 20, False, 0, 50),
-            QgsProcessingParameterString(self.CLASSES, tr("検出するクラス（カンマ区切り、空ならすべて）"), optional=True),
+            QgsProcessingParameterString(self.CLASSES, tr("検出するクラス（カンマ区切り、空の場合はすべて）"), optional=True),
         ]
         for p in advanced:
             p.setFlags(p.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)

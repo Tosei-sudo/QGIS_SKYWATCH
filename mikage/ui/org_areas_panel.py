@@ -675,7 +675,7 @@ class OrgAreasPanel(QWidget):
                 parts.append(self.tr("地名のレイヤーに {f} がないため、その入力欄は非表示（管理者に連絡: 地名のレイヤーに項目を追加）").format(
                     f="・".join(missing)))
             if not lst.editable:
-                parts.append(self.tr("地名のレイヤーがマップサービスなので変更不可（管理者に連絡: namedAreas に …/FeatureServer/<n>）"))
+                parts.append(self.tr("地名のレイヤーがマップサービスのため変更不可（管理者に連絡: namedAreas に …/FeatureServer/<n>）"))
             if s.categories is None:
                 parts.append(self.tr("カテゴリーの表なし（管理者に連絡: namedAreas.categories）"))
             elif lst.category_failure:
@@ -1279,7 +1279,7 @@ class OrgAreasPanel(QWidget):
         saved = self._saved(d)
         linked = self._linked(d)
         if saved is not None and linked and d.id.strip().upper() != saved.id.strip().upper():
-            problems.append(self.tr("撮像依頼 {n} 件がつながっているので管理番号は変更不可").format(n=linked))
+            problems.append(self.tr("撮像依頼 {n} 件と紐付いているため管理番号は変更不可").format(n=linked))
         if problems:
             self.problem.setText("、".join(problems))
             # The tab of a field named in a problem forward (the problem is under the tabs).
@@ -1477,8 +1477,8 @@ class OrgAreasPanel(QWidget):
         n = len(kind_en_differs(self.book.areas or [], s)) if s is not None else 0
         if not n or self._saving:
             return
-        if ask and not ask_no(self, self.tr("種類の英語名をそろえる"), self.tr(
-                "種類（英語）が設定ファイルの英語名と異なる {n} 件を、設定の英語名に変更（英語名のない種類・設定にない種類は空欄。通報の placeKind.en に出力）").format(n=n), yes=self.tr("そろえる")):
+        if ask and not ask_no(self, self.tr("種類の英語名を統一"), self.tr(
+                "種類（英語）が設定ファイルの英語名と異なる {n} 件を、設定の英語名に変更（英語名のない種類・設定にない種類は空欄。通報の placeKind.en に出力）").format(n=n), yes=self.tr("統一")):
             return
         self._saving = True
         self.say(self.tr("種類の英語名を統一中…"))

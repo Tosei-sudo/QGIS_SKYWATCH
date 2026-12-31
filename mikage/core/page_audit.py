@@ -117,7 +117,7 @@ def take(body: Any) -> dict:
     """Records what the page says it did: {taken: how many} (one that cannot be read is left out)."""
     events = body.get("events") if isinstance(body, dict) else None
     if not isinstance(events, list):
-        raise ValueError("要求は読み込み不可（{events} の JSON で送る）")
+        raise ValueError("要求は読み込み不可（{events} の JSON で送信）")
     with audit.from_page():
         return {"taken": sum(_take(e) for e in events[:MAX_EVENTS])}
 

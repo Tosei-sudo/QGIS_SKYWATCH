@@ -64,7 +64,7 @@ def oauth2_config(rule: SignInRule) -> str:
         "configType": 1,  # Custom
         # ArcGIS's own header (QGIS older than 3.34 sends Authorization: Bearer, which ArcGIS Enterprise 11 also reads).
         "customHeader": "X-Esri-Authorization",
-        "description": "MIKAGE の設定ファイルの signIn から作成（変えると次の起動で戻ります）",
+        "description": "MIKAGE の設定ファイルの signIn から作成（変更しても次の起動で復元）",
         "grantFlow": 0,  # Authorization Code
         "id": "",
         "name": f"MIKAGE: {rule.label}",
@@ -94,9 +94,9 @@ def _auth_ready(method: str) -> str:
     if manager.isDisabled():
         return "QGIS の認証の仕組みは使用不可"
     if method not in manager.authMethodsKeys():
-        return f"QGIS に認証方式 {method} なし（QGIS の入れ直しを管理者に）"
+        return f"QGIS に認証方式 {method} なし（管理者に QGIS の再インストールを依頼）"
     if not manager.masterPasswordIsSet() and not manager.setMasterPassword(True):
-        return "QGIS のマスターパスワードが必要（入れると使用可能）"
+        return "QGIS のマスターパスワードが必要（入力すると使用可能）"
     return ""
 
 
@@ -191,7 +191,7 @@ class SignInState:
             line += f" ・ サインイン中: {name}"
             me = edit_stamp.user_name()
             if me and not sign_in.same_person(self.user.username, me):
-                line += f"（注意: Windows の利用者名 {me} と違う）"
+                line += f"（注意: Windows の利用者名 {me} と異なる）"
         if self.note:
             line += f"（注意: {self.note}）"
         return line
@@ -257,7 +257,7 @@ class SignInKeeper(QObject):
                 if authcfg:
                     authcfgs[r.portal] = self._headers[r.portal] = authcfg
                 else:
-                    states[r.portal] = SignInState(r, note=f"地図に足したレイヤーにはトークンが付かない: {why}")
+                    states[r.portal] = SignInState(r, note=f"地図に追加したレイヤーにはトークンなし: {why}")
         sign_in.set_authcfgs(authcfgs)
         self.states = states
         self.changed.emit()

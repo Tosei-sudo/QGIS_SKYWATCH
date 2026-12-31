@@ -111,7 +111,7 @@ def test_handed_out_before_it_went_by_it_stays_as_it_was(times):
     assert c["R1"].result == TAKEN and near(c["R1"].planned, MORNING) and past_text(c["R1"]) == HANDED_PAST == "書き出し済み（撮像時刻を超過）"
     assert HANDED_PAST in card_json(c["R1"], NOON)["notes"] and not card_json(c["R2"], NOON)["notes"]
     assert room_text(plan.candidates, plan.systems) == {"SYS": "2/2 件・2 枚"}
-    assert "（うち 書き出し済みで撮像時刻を超過 1 件: もう書き出さず、前の行を残す）" in day_text(plan, [])
+    assert "（うち 書き出し済みで撮像時刻を超過 1 件: 書き出しの対象外、前回の行は残る）" in day_text(plan, [])
     # Only the new one is written, and its row alone saved; the earlier row stays when the day is written over.
     [written] = render(plan.candidates, plan.systems, DAY, NOON)
     assert written.ids == ("R2",)
@@ -175,7 +175,7 @@ def test_gone_by_between_the_calculation_and_the_writing():
     built = build_files(plan, None, T, None)
     assert built.files is None and built.gone == ["点1"]
     assert changed_text(plan, built.changed, built.gone) == (
-        "計算のあとに撮像時刻を超過した依頼 1 件（点1）のため書き出しを取りやめ。「計算」し直してから書き出し")
+        "計算後に撮像時刻を超過した依頼 1 件（点1）のため書き出しを中止。再度「計算」してから書き出し")
     # Held back by hand, it stops nothing.
     apply_change(plan, {"op": "hold", "keys": ["R1"]})
     assert gone_since(plan, T) == []

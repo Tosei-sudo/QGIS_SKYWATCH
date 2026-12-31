@@ -206,10 +206,10 @@ def cog_of(original: str, options: Optional[LocalCopyOptions] = None) -> Optiona
         return None
     for info in sorted(found, key=lambda i: i.used, reverse=True):
         if not still_same(info, st.st_size, st.st_mtime):
-            _log(f"{info.folder} は使わない: 元の画像が変わった（大きさ {info.size:,} → {st.st_size:,}）")
+            _log(f"{info.folder} は不使用: 元の画像が変更済み（大きさ {info.size:,} → {st.st_size:,}）")
             continue
         if not os.path.isfile(info.image):
-            _log(f"{info.folder} は使わない: COG がない")
+            _log(f"{info.folder} は不使用: COG なし")
             continue
         try:
             local_copy_io._write_meta(CopyInfo(info.folder, info.source, info.size, info.mtime, info.files, info.bytes,
@@ -304,18 +304,18 @@ def make_cog(original: str, source: str, options: LocalCopyOptions, resampling: 
     evict = to_evict(have, need, int(options.max_gb * GB), busy)
     freed = sum(c.bytes for c in evict or [])
     if evict is None or usage.free + freed - need < reserve_for(usage.total):
-        _log(f"{os.path.basename(original)} は入らないので COG にしない（最大 {_mb(need)}、上限 {options.max_gb:g} GB、"
+        _log(f"{os.path.basename(original)} は容量不足のため COG に変換しない（最大 {_mb(need)}、上限 {options.max_gb:g} GB、"
              f"ディスクの空き {_mb(usage.free)}）", Qgis.MessageLevel.Warning)
         return Outcome(NO_ROOM, original, bytes=need)
     if evict:
         gone = [old for old in evict if local_copy_io.drop(old.folder)]
-        _log(f"場所を空けるため使っていないコピー・COG を {len(gone)} / {len(evict)} 件消去（{_mb(sum(c.bytes for c in gone))}）")
+        _log(f"空き容量を確保するため未使用のコピー・COG を {len(gone)} / {len(evict)} 件消去（{_mb(sum(c.bytes for c in gone))}）")
     folder = local_copy_io._fresh_folder(original, base, busy, folder_name(original))
     started(folder)
     name = file_name(original)
     compress = compression(_compressions())
     _log(f"変換開始: {source} → {folder}（{raster.width:,} × {raster.height:,} × {raster.bands} バンド、画素 {_mb(raster.pixel_bytes)}、"
-         f"{compress}{'、ピラミッドは作り直す' if fresh else ''}）")
+         f"{compress}{'、ピラミッドは作り直し' if fresh else ''}）")
     try:
         os.makedirs(folder, exist_ok=True)
         # What gdal_translate reads: a VRT of the image (named in it in UTF-8: no path with Japanese letters goes on
@@ -339,7 +339,7 @@ def make_cog(original: str, source: str, options: LocalCopyOptions, resampling: 
             (raster.width, raster.height, raster.bands)
         check = None
         if not good:
-            raise CogError("COG は画像として読み込み不可", detail=f"{target}（{gdal.GetLastErrorMsg() or '大きさかバンド数が違う'}）")
+            raise CogError("COG は画像として読み込み不可", detail=f"{target}（{gdal.GetLastErrorMsg() or '大きさかバンド数が異なる'}）")
         final = os.path.join(folder, name)
         local_copy_io.replace(target, final, REPLACE_WAITS, cancelled)
         for leftover in ("source.vrt", "gdal_translate.log"):
@@ -350,7 +350,7 @@ def make_cog(original: str, source: str, options: LocalCopyOptions, resampling: 
         sidecars = _sidecars(source, folder, name)
         after = os.stat(original)
         if not still_same(CopyInfo(folder, original, before.st_size, before.st_mtime, (), 0, 0), after.st_size, after.st_mtime):
-            _log(f"{os.path.basename(original)} は変換中に変わった。COG は消して元のまま表示", Qgis.MessageLevel.Warning)
+            _log(f"{os.path.basename(original)} は変換中に変更された。COG を消去し、元の画像を表示", Qgis.MessageLevel.Warning)
             local_copy_io.drop(folder)
             return Outcome(CHANGED, original)
         files = (name, *sidecars)
@@ -624,7 +624,7 @@ class DrawWatch(QObject):
         self.throttle.release(DRAWING)
 
     def _give_back(self) -> None:
-        _log(f"地図の描画が {LONGEST_HOLD_MS // 1000} 秒終わらないため、COG への変換を続ける")
+        _log(f"地図の描画が {LONGEST_HOLD_MS // 1000} 秒終わらないため、COG への変換を続行")
         self.throttle.release(DRAWING)
 
     def stop(self) -> None:
@@ -676,7 +676,7 @@ def _drop_copies(original: str, project: Optional[QgsProject] = None) -> int:
             continue
         if local_copy_io.drop(folder):
             n += 1
-            _log(f"{os.path.basename(original)} の手元のコピーは COG に替えたので消去（{_mb(info.bytes)}）")
+            _log(f"{os.path.basename(original)} の手元のコピーは COG に置き換えたため消去（{_mb(info.bytes)}）")
     return n
 
 
@@ -732,7 +732,7 @@ class CogQueue:
                 continue
             if placement_io.read_by(path):
                 # Placed as its file says (placement_io): read through its VRT, as it is.
-                _log(f"{os.path.basename(path)}（レイヤー「{layer.name()}」）は COG にしない: ファイルの通りに置き直して表示中")
+                _log(f"{os.path.basename(path)}（レイヤー「{layer.name()}」）は COG に変換しない: ファイルの位置情報に合わせて再配置して表示中")
                 continue
             original = image_of(path)
             key = place_key(original)
@@ -741,7 +741,7 @@ class CogQueue:
             name = os.path.basename(original)
             made = cog_of(original, options)
             if made:
-                _log(f"{name}（レイヤー「{layer.name()}」）は前に作った COG を使う: {made}")
+                _log(f"{name}（レイヤー「{layer.name()}」）は作成済みの COG を使用: {made}")
                 if switch_layers(original, made):
                     self._reused += 1
                     self._tell()
@@ -758,7 +758,7 @@ class CogQueue:
             from ..core.cog import why_slow
 
             _log(f"{name}（レイヤー「{layer.name()}」）を COG への変換待ちに追加（{why_slow(raster) if raster else ''}。"
-                 "表示・コピー・ピラミッドのあと、地図を描いていない間に変換）")
+                 "表示・コピー・ピラミッドの後、地図の描画中以外に変換）")
             self._waiting.append(original)
             known.add(key)
             queued.append(original)
@@ -805,7 +805,7 @@ class CogQueue:
         """The next image started when its copy and pyramids are done; one closed meanwhile dropped (stopped)."""
         if self._task is not None:
             if self._current and not layers_of(self._current):
-                _log(f"{os.path.basename(self._current)} は閉じたので COG への変換を取消")
+                _log(f"{os.path.basename(self._current)} は閉じられたため COG への変換を取消")
                 self._closed = True
                 self._task.cancel()
             return
@@ -813,7 +813,7 @@ class CogQueue:
             layers = layers_of(original)
             if not layers:
                 self._waiting.remove(original)
-                _log(f"{os.path.basename(original)} は閉じたので COG にしない")
+                _log(f"{os.path.basename(original)} は閉じられたため COG に変換しない")
                 continue
             ready = self._ready(original, layers)
             if ready is None:
@@ -882,12 +882,12 @@ class CogQueue:
             if switched:
                 self._switched += 1
             elif made:
-                _log(f"{name} の COG はできたが、その画像のレイヤーはすでに閉じた状態（次に開くときに使用）")
+                _log(f"{name} の COG は作成済みだが、その画像のレイヤーはすでに閉じた状態（次に開くときに使用）")
             if error is not None:
-                _log(f"{name} の COG への変換が終わらず: {error}",
+                _log(f"{name} の COG への変換が未完了: {error}",
                      Qgis.MessageLevel.Info if error == "取消" else Qgis.MessageLevel.Warning)
                 if error != "取消" and bar is not None:
-                    bar.pushMessage(TITLE, f"{name} は COG に変換不可（元のまま表示。この QGIS ではもう変換しない）: {error}",
+                    bar.pushMessage(TITLE, f"{name} は COG に変換不可（元の画像を表示。QGIS の再起動まで変換しない）: {error}",
                                     Qgis.MessageLevel.Warning, 10)
             if self.finished is not None:
                 self.finished(outcome, error)
@@ -905,10 +905,10 @@ class CogQueue:
         if self.message_bar is None:
             return
         if n:
-            text = (f"{n + again} 枚の画像を COG に変換して表示（拡大しての描画が速くなる。元の画像はそのまま。"
-                    f"{'QGIS を閉じると消去' if local_copy_io.current.location == 'temp' else '次回も使う'}）")
+            text = (f"{n + again} 枚の画像を COG に変換して表示（拡大しての描画が速くなる。元の画像は変更なし。"
+                    f"{'QGIS を閉じると消去' if local_copy_io.current.location == 'temp' else '次回も使用'}）")
         else:
-            text = f"{again} 枚の画像を前に作った COG で表示（元の画像はそのまま）"
+            text = f"{again} 枚の画像を作成済みの COG で表示（元の画像は変更なし）"
         self.message_bar.pushMessage(TITLE, text, Qgis.MessageLevel.Info, 5)
 
 

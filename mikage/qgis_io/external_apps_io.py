@@ -136,7 +136,7 @@ def layer_file(layer) -> str:
     path = image_path(layer)
     lowered = path.lower()
     if not path or re.match(r"^(https?:|/vsicurl|/vsis3|/vsiaz|/vsigs|/vsiadls|/vsioss|/vsiswift)", lowered) or layer.providerType() != "gdal":
-        raise Failed(f"「{layer.name()}」の画像はサーバー上（URL・サービス）。外部ソフトに渡せるファイルなし", code="")
+        raise Failed(f"「{layer.name()}」の画像はサーバー上（URL・サービス）。外部ソフトで開けるファイルなし", code="")
     if lowered.startswith("/vsi"):
-        raise Failed(f"「{layer.name()}」の画像は圧縮ファイルなどの中。外部ソフトに渡せるファイルなし", code="")
+        raise Failed(f"「{layer.name()}」の画像は圧縮ファイルなどの中。外部ソフトで開けるファイルなし", code="")
     return path

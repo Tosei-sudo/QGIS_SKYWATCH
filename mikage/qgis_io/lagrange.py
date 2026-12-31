@@ -46,7 +46,7 @@ DEFAULT = LAGRANGE4
 #: Interpolated from an image pixel of this many map pixels on (both ways): `rasterSpeed.zoomInFrom` (set_threshold).
 THRESHOLD = ZOOM_IN_FROM
 LABELS = {
-    NEAREST: "最近傍（画素のまま）",
+    NEAREST: "最近傍（補間なし）",
     LAGRANGE4: "Lagrange 4 点（3 次）",
     LAGRANGE6: "Lagrange 6 点（5 次）",
 }
@@ -93,7 +93,7 @@ def set_threshold(value: float) -> bool:
 def shown() -> str:
     """The choice in a few words (the settings dialog, the log)."""
     chosen = method()
-    return "拡大時の補間 " + LABELS[chosen] + ("" if chosen == NEAREST else f"（{THRESHOLD:g} 倍から）")
+    return "拡大時の補間 " + LABELS[chosen] + ("" if chosen == NEAREST else f"（{THRESHOLD:g} 倍以上）")
 
 
 def taps(chosen: Optional[str] = None) -> int:

@@ -118,8 +118,8 @@ def test_appends_into_a_qgis_layer_through_the_field_map_and_takes_it_back(plugi
     assert d.cell_text("NOTE", "入力").startswith("式: ")
     plan = checked(d)
     assert [r.action for r in plan.rows] == [ap.ADD, ap.ADD, ap.SKIP, ap.ADD]
-    assert plan.rows[2].reasons == ["マルチの形状（2 個）は 1 つのポイントに入らない"]
-    assert d.run_button.isEnabled() and "追加 3 件・飛ばす 1 件" in d.summary.text()
+    assert plan.rows[2].reasons == ["マルチの形状（2 個）は 1 つのポイントに変換不可"]
+    assert d.run_button.isEnabled() and "追加 3 件・スキップ 1 件" in d.summary.text()
     assert d.run(confirm=False)
     assert target.featureCount() == 3 and not target.isEditable()
     rows = sorted((f["NAME"], f["KIND"], f["SIZE_M"], f["NOTE"]) for f in target.getFeatures())
@@ -202,7 +202,7 @@ def test_a_cell_is_changed_in_its_window_several_fields_merged(plugin):
     d.set_schema_type(ap.TEST_AND_SKIP)
     assert not d.map_box.isEnabled() and d.edit_cell(row, append_dialog.FIRST_INPUT, rule, exec_=False) is None
     plan = checked(d)
-    assert plan.rows == [] and "飛ばした入力 1 個" in d.summary.text() and "列が一致しない入力: 入力" in d.summary.text()
+    assert plan.rows == [] and "スキップした入力 1 個" in d.summary.text() and "列が一致しない入力: 入力" in d.summary.text()
     d.set_schema_type(ap.TEST)
     plan = checked(d)
     assert plan.stopped and not d.run_button.isEnabled() and "中止" in d.summary.text()

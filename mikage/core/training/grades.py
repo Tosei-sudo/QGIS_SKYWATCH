@@ -156,7 +156,7 @@ def advice(results: Sequence[dict], table: Grades, counts: Counter, people: dict
         right = counts.get((t, t), 0)
         share = n / (n + right) * 100 if n + right else 0
         lines.append(f"「{t}」を「{g}」と答えたのが {n} 回（{len(people.get((t, g), ()))} 人、{share:.0f} %）。"
-                     f"見分け方を解説に書くか、この 2 つを見分ける問題を追加")
+                     f"見分け方を解説に追記するか、この 2 つを見分ける問題を追加")
     hard = []
     for c in table.columns:
         passed, tried = table.passed_by(c.key)
@@ -182,7 +182,7 @@ def grades_csv(table: Grades) -> str:
     """The grid as CSV: a row per person, each exercise's score (空: not tried) and whether passed, and the progress."""
     out = io.StringIO()
     w = csv.writer(out)
-    head = ["解いた人"]
+    head = ["解答者"]
     for c in table.columns:
         head += [f"{c.title}（点）", f"{c.title}（合否）", f"{c.title}（回数）"]
     head += ["合格した問題", "問題の数"]

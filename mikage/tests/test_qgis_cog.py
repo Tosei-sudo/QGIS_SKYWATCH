@@ -205,14 +205,14 @@ def test_a_copy_a_moved_layer_reads_is_kept(place, tmp_path):
     path = image(place / "share" / "a.tif")
     options = local_copy_io.current
     copy = local_copy_io.make_copy(path, options).copy
-    still, moved = added(path, "そのまま"), added(path, "ずらした")
+    still, moved = added(path, "変更なし"), added(path, "ずらした")
     assert len(local_copy_io.switch_layers(path, copy)) == 2
     (tmp_path / "shifted").mkdir()
     shift_io.set_shift(moved, 0.001, 0.0, folder=str(tmp_path / "shifted"))
     folder = local_copy_io.place_key(os.path.dirname(copy))
     QgsProject.instance().removeMapLayer(still.id())
     assert folder in local_copy_io.in_use()
-    still = added(copy, "そのまま")
+    still = added(copy, "変更なし")
     cog = make_cog(path, copy, options).cog
     assert cog_io.switch_layers(path, cog) == [still]
     assert os.path.isfile(copy)

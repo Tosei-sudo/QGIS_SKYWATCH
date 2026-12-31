@@ -272,12 +272,12 @@ def test_the_sums_by_feature_and_person_over_pages_and_by_role(usage, tmp_path):
         fu.send(client, source, store, key)
     groups, capped = fu.table_groups(client, source, "2026-11-20", "2026-11-28", page=2)
     assert not capped and len(groups) == 6  # 3 a page: paged
-    summary = fu.summarize(groups, known=[("", "観測記録"), ("", "だれも使わない")])
+    summary = fu.summarize(groups, known=[("", "観測記録"), ("", "だれも使用しない")])
     by = {line.feature: line for line in summary.lines}
     assert summary.people == 3
     assert (by["観測記録"].count, by["観測記録"].users, by["観測記録"].main_place) == (5, 2, "MENU")
     assert by["観測記録"].places == {"MENU": 3, "TOOLBAR": 1, "KEY": 1}
-    assert by["だれも使わない"].users == 0 and summary.lines[0].feature == "だれも使わない"
+    assert by["だれも使用しない"].users == 0 and summary.lines[0].feature == "だれも使用しない"
     assert fu.START_FEATURE not in by and "古い日" not in by
     observers, _ = fu.table_groups(client, source, "2026-11-20", "2026-11-28", role="OBSERVER")
     assert {g[1] for g in observers} == {"観測記録", "画像カタログ"} and {g[3] for g in observers} == {"a" * 16}
@@ -297,7 +297,7 @@ def test_this_pcs_rows_summed_like_the_table():
     line = summary.lines[0]
     assert (line.count, line.shown, line.minutes, line.users, summary.people) == (3, 1, 30.0, 1, 1)
     text = fu.csv_text(summary)
-    assert text.splitlines()[0].startswith("ドック,機能,回数,使った人") and ",観測記録,3,1,100%,メニュー,1,30" in text
+    assert text.splitlines()[0].startswith("ドック,機能,回数,使用人数") and ",観測記録,3,1,100%,メニュー,1,30" in text
 
 
 def test_periods_and_days():
@@ -355,5 +355,5 @@ def test_the_waits_summed_by_feature_the_most_hesitated_over_first():
         (fu.HELP_MISS, "座標 #", 1, 1), (fu.HELP_PAGE, "最初にすること", 3, 2)]
     assert (w.searches, w.misses) == (4, 1)
     text = fu.wait_csv(w)
-    assert text.splitlines()[0].startswith("ドック,機能,迷い,メニューで選ぶまで") and ",撮像依頼,8,5 秒まで,5〜30 秒,2,2,2,1,E104 ×2・E101,2" in text
-    assert "見つからなかった検索: 座標 #" in text
+    assert text.splitlines()[0].startswith("ドック,機能,迷い,メニュー選択までの時間") and ",撮像依頼,8,5 秒まで,5〜30 秒,2,2,2,1,E104 ×2・E101,2" in text
+    assert "該当なしの検索: 座標 #" in text

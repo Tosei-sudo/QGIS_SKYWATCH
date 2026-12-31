@@ -11,7 +11,7 @@ URL = "https://example.com/arcgis/rest/services/Things/FeatureServer/0"
 
 def schema(**extra):
     fields = [
-        ap.TargetField("OBJECTID", ap.INTEGER, editable=False, automatic="サーバーが付ける"),
+        ap.TargetField("OBJECTID", ap.INTEGER, editable=False, automatic="サーバーが自動で付与"),
         ap.TargetField("NAME", ap.STRING, "名称", 8, nullable=False),
         ap.TargetField("KIND", ap.INTEGER, "種別", domain=ap.Domain(coded={1: "船", 2: "車"})),
         ap.TargetField("SIZE_M", ap.DOUBLE, "大きさ", domain=ap.Domain(low=0, high=500)),
@@ -85,7 +85,7 @@ def test_values_take_the_fields_type_and_length():
     f = ap.TargetField("N", ap.INTEGER)
     assert ap.convert("１２", f).value == 12
     assert ap.convert(2.6, f).value == 3 and "丸め" in ap.convert(2.6, f).note
-    assert "数値でない" in ap.convert("abc", f).problem
+    assert "数値以外の値は入力不可" in ap.convert("abc", f).problem
     assert ap.convert("", f).value is None
     text = ap.TargetField("T", ap.STRING, length=3)
     assert ap.convert(12.0, text).value == "12"
@@ -94,7 +94,7 @@ def test_values_take_the_fields_type_and_length():
     when = ap.TargetField("W", ap.DATETIME)
     assert ap.convert("2026-11-24T00:00:00Z", when).value == datetime(2026, 11, 24, tzinfo=timezone.utc)
     assert ap.convert(1_763_942_400_000, when).value == datetime(2025, 11, 24, tzinfo=timezone.utc)
-    assert "日付として読み込み不可" in ap.convert("someday", when).problem
+    assert "日付以外の値は入力不可" in ap.convert("someday", when).problem
     day = ap.TargetField("D", ap.DATE)
     assert ap.convert("2026/11/24", day).value == date(2026, 11, 24)
     assert ap.convert(date(2026, 1, 2), day).value == date(2026, 1, 2)
@@ -131,7 +131,7 @@ def test_the_plan_adds_and_skips_with_reasons():
     assert "文字数が過多" in p.rows[1].reasons[0]
     assert "ドメインになし" in p.rows[2].reasons[0] and "1（船）" in p.rows[2].reasons[0]
     assert p.rows[3].reasons == ["必須の列「NAME」が空"]
-    assert p.summary() == "追加 1 件・飛ばす 5 件"
+    assert p.summary() == "追加 1 件・スキップ 5 件"
     assert set(p.reason_counts()) >= {"必須の列「NAME」が空", "形状がポイント以外"}
     # Values outside a domain may go as they are; long text cut.
     p = ap.plan(rows[:3] + rows[4:5], m, schema(), ap.Options(enforce_domains=False, truncate=True))
@@ -159,11 +159,11 @@ def test_schema_types_stop_or_skip_inputs_that_do_not_match():
             ap.SourceField("seen_at", ap.DATETIME), ap.SourceField("note")]
     assert ap.schema_problems(s, same) == []
     problems = ap.schema_problems(s, SOURCE)
-    assert "列「KIND」の型が違う（文字列 → 整数）" in problems and "列「SIZE_M」なし" in problems and "追加先に列「memo」なし" in problems
+    assert "列「KIND」の型が不一致（文字列 → 整数）" in problems and "列「SIZE_M」なし" in problems and "追加先に列「memo」なし" in problems
     rows = [ap.SourceRow("good", 1, {"name": "a"}), ap.SourceRow("bad", 1, {"name": "b"})]
     m = ap.auto_map(s, [("good", same), ("bad", SOURCE)])
     p = ap.plan(rows, m, s, ap.Options(schema_type=ap.TEST_AND_SKIP), skipped_inputs={"bad": "列「SIZE_M」なし"})
-    assert [r.input for r in p.rows] == ["good"] and "飛ばした入力 1 個" in p.summary()
+    assert [r.input for r in p.rows] == ["good"] and "スキップした入力 1 個" in p.summary()
     p = ap.plan(rows, m, s, ap.Options(schema_type=ap.TEST), skipped_inputs={"bad": "列「SIZE_M」なし"})
     assert p.stopped and p.rows == [] and "中止" in p.summary()
 
@@ -178,7 +178,7 @@ def test_matching_keys_update_the_target_feature_and_only_the_mapped_fields():
     assert p.rows[0].values == {"NAME": "ふね", "KIND": None, "SEEN_AT": None, "NOTE": "新"}
     assert p.rows[0].geometry is None  # (not asked to update the geometry)
     assert p.rows[2].reasons == ["追加先に同じキーの地物が 2 件ある"]
-    assert p.rows[3].reasons == ["入力の中でキーが重なる（先の 1 件だけ）"]
+    assert p.rows[3].reasons == ["入力内でキーが重複（先の 1 件のみ）"]
     assert p.before[7].attributes["NOTE"] == "前"
     p = ap.plan(rows[:1], m, schema(), ap.Options(match_fields=["NAME"], update_geometry=True), existing)
     assert p.rows[0].geometry == {"x": 1, "y": 2}
@@ -210,7 +210,7 @@ def test_an_esri_layers_fields_with_lengths_domains_and_what_the_server_fills():
     assert [f.name for f in s.mappable] == ["NAME", "KIND", "DEPTH", "DAY"]
     assert s.field("name").length == 20 and not s.field("NAME").nullable and s.field("NAME").alias == "名称"
     assert s.field("KIND").domain.coded == {1: "船"} and s.field("DEPTH").domain.high == 100 and s.field("DEPTH").has_default
-    assert s.field("CREATED_USER").automatic == "作成者・更新者（自動）" and s.field("GlobalID").automatic == "サーバーが付ける"
+    assert s.field("CREATED_USER").automatic == "作成者・更新者（自動）" and s.field("GlobalID").automatic == "サーバーが自動で付与"
     assert ap.esri_value(date(2026, 11, 24), s.field("DAY")) == "2026-11-24"
     assert ap.esri_value(datetime(2026, 11, 24, tzinfo=timezone.utc), ap.TargetField("W", ap.DATETIME)) == 1_795_478_400_000
 

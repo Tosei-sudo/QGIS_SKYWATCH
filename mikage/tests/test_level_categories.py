@@ -105,7 +105,7 @@ class TestOneText:
         cl.hold("画像", ["TS//特許"])
         assert names(cl.screen()) == "極秘・営業情報・技術情報・特許"
         assert [(what, m.name) for what, m in cl.parts()] == [("開いている画像", "極秘・特許"), ("TBL_IMAGING_REQUEST", "秘密・営業情報"), ("TBL_SATELLITE", "秘密・技術情報"),
-                                                              ("ほかの表", "秘密")], "those without a mark left out"
+                                                              ("他の表", "秘密")], "those without a mark left out"
 
 
 class TestSettings:
@@ -121,7 +121,7 @@ class TestSettings:
         found, problems = self.read(tables={"TBL_A": {"level": "秘密", "categories": ["人事"]}, "TBL_B": {"level": "なぞ"}, "TBL_C": {"categories": ["B"]}, "TBL_D": 3,
                                             "TBL_E": {"level": "秘密", "categories": "B"}})
         said = [p for p in problems if "tables" in p]
-        assert len(said) == 5 and "情報の種類「人事」" in said[0] and all("いちばん高い「極秘」" in p for p in said[1:])
+        assert len(said) == 5 and "情報の種類「人事」" in said[0] and all("最も高い「極秘」" in p for p in said[1:])
         assert found.of_table("TBL_A").name == "秘密・人事" and found.of_table("TBL_B").name == found.of_table("TBL_D").name == "極秘"
         assert found.of_table("TBL_C").name == "極秘・営業情報"
         for bad in ({"name": "a,b"}, {"name": "a", "code": "x//y"}):

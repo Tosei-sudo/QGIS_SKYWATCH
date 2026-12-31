@@ -124,7 +124,7 @@ def choose(first, second) -> tuple:
         raise QuickPanError(got)
     pan, ms = (first, second) if got == 0 else (second, first)
     if ms.customProperty(PAIR_PROPERTY):
-        raise QuickPanError("2 時期の色分け重ね合わせ中の画像は対象外（重ね合わせを解除してから）")
+        raise QuickPanError("2 時期の色分け重ね合わせ中の画像は対象外（重ね合わせの解除後に実行）")
     if _in(pan, ms.crs()).intersect(ms.extent()).isEmpty():
         raise QuickPanError("2 つの画像の重なりなし")
     return pan, ms

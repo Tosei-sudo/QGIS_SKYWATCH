@@ -101,7 +101,7 @@ class MapInputPart(Part):
             self.dock.say(self.tr("地図に表示中のものなし（画像かレイヤーを開くと記録可能）"))
             return
         crs = self.dock.canvas.mapSettings().destinationCrs()
-        self.dock.say(self.tr("地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs)))
+        self.dock.say(self.tr("地図の投影法（{crs}）では位置を取得できない場所").format(crs=crs_name(crs)))
 
     def map_clicked(self, lon: float, lat: float, mark: Optional[Mark]) -> None:
         """A click on the map while recording (or making an area)."""

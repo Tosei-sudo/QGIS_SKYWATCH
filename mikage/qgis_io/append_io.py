@@ -325,7 +325,7 @@ def fit_geometry(g: Optional[QgsGeometry], transform: Optional[QgsCoordinateTran
     if single and g.isMultipart():
         parts = g.asGeometryCollection()
         if len(parts) != 1:
-            return None, f"マルチの形状（{len(parts)} 個）は 1 つの{ap.GEOMETRY_NAMES[schema.geometry]}に入らない", ""
+            return None, f"マルチの形状（{len(parts)} 個）は 1 つの{ap.GEOMETRY_NAMES[schema.geometry]}に変換不可", ""
         g = parts[0]
         note = "マルチの形状を 1 つに変換"
     if target.is_esri:

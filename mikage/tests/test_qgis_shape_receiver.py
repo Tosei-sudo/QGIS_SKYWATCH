@@ -121,7 +121,7 @@ def test_an_extension_sends_points_and_polygons_and_the_map_goes_there(plugin):
 def test_pages_are_refused_and_nothing_is_added(plugin):
     p, iface, port = plugin
     status, answer, headers = send(port, body=b"geom=35,139", headers={"Origin": "https://evil.example"})
-    assert status == 403 and "送信元 https://evil.example からは受け取らない" in answer["error"] and "Access-Control-Allow-Origin" not in headers
+    assert status == 403 and "送信元 https://evil.example からの受信は不可" in answer["error"] and "Access-Control-Allow-Origin" not in headers
     status, _, _ = send(port, "GET", "/show?geom=35,139", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors"})
     assert status == 403
     status, answer, _ = send(port, "GET", "/show?geom=abc")

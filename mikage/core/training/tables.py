@@ -51,7 +51,7 @@ ANSWER_FIELDS = {
     "REQUIRED": "必ず見つけるもの（1）か加点（0）", "EXPLANATION": "解説", "REFERENCE_IMAGE": "参考写真のファイルか URL",
 }
 RESULT_FIELDS = {
-    "EXERCISE_ID": "問題の ID", "TITLE": "題名", "COURSE_NAME": "コース", "USER_NAME": "解いた人", "EXERCISE_MODE": "練習 か 試験",
+    "EXERCISE_ID": "問題の ID", "TITLE": "題名", "COURSE_NAME": "コース", "USER_NAME": "解答者", "EXERCISE_MODE": "練習 か 試験",
     "ATTEMPT": "何回目", "STARTED": "始めた日時", "FINISHED": "提出した日時", "SECONDS": "かかった秒数", "SCORE": "点（0〜100）",
     "PASSED": "合格（1・0）", "FOUND": "見つけた数", "MISSED": "見落とした数", "EXTRA": "誤りの数", "KIND_SCORE": "種別の正しさ（%）",
     "HINTS": "ヒントを見た回数", "DETAIL": "答えごとの結果（JSON）",
@@ -190,7 +190,7 @@ def exercise_of(feature: dict, base: Scoring, problems: list[str]) -> Optional[E
     a = feature.get("attributes") or {}
     eid = _text(a, "EXERCISE_ID")
     if not eid:
-        problems.append("問題の表: EXERCISE_ID が空の行あり（読まない）")
+        problems.append("問題の表: EXERCISE_ID が空の行あり（読み込み対象外）")
         return None
     where = f"問題 {eid}"
     if not _flag(a, "ACTIVE", True, problems, where):
@@ -245,7 +245,7 @@ def answer_of(feature: dict, problems: list[str]) -> Optional[tuple[str, Answer]
     eid = _text(a, "EXERCISE_ID")
     at = _point(feature.get("geometry"))
     if not eid or at is None:
-        problems.append("答えの表: EXERCISE_ID か位置のない行あり（読まない）")
+        problems.append("答えの表: EXERCISE_ID か位置のない行あり（読み込み対象外）")
         return None
     where = f"問題 {eid} の答え"
     change_words = _text(a, "CHANGE_KIND")
@@ -281,7 +281,7 @@ def org_exercises(exercise_rows: Iterable[dict], answer_rows: Iterable[dict], ba
         if e is None:
             continue
         if e.id in seen:
-            problems.append(f"問題 {e.id}: EXERCISE_ID が重複（初めの行だけ読む）")
+            problems.append(f"問題 {e.id}: EXERCISE_ID が重複（先頭の行のみ読み込み）")
             continue
         seen.add(e.id)
         mine = sorted(answers.get(e.id, []), key=lambda x: (x.number <= 0, x.number))

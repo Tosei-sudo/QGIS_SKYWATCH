@@ -434,7 +434,7 @@ class FeedWeb:
         except ValueError as error:
             raise FeedError(str(error)) from None
         if area is None:
-            raise FeedError("QGIS が応答しない（少し待ってもう一度）")
+            raise FeedError("QGIS の応答なし（しばらく待って再度実行）")
         return saved_choices([area])[0]
 
     # ---- how the map is turned for the images opened (the image catalog dock's own settings) -----------

@@ -700,7 +700,7 @@ def _drawn_by(renderer, base, argb_of, band_no, extent, width, height, feedback)
             except CalledOff:
                 raise
             except Exception as e:  # noqa: BLE001 (QGIS's own drawing instead of an empty area)
-                _tell("MIKAGE の速い描画: QGIS の描画に切り替え", e)
+                _tell("MIKAGE の高速描画: QGIS の描画に切り替え", e)
         try:
             shrink = coarser_level.shrunk(renderer, extent, width, height)
             if shrink is not None:
@@ -710,7 +710,7 @@ def _drawn_by(renderer, base, argb_of, band_no, extent, width, height, feedback)
         except CalledOff:
             raise
         except Exception as e:  # noqa: BLE001 (drawn as before instead of an empty area)
-            _tell("MIKAGE の縮小時のピラミッド: GDAL の選んだ段で描画", e)
+            _tell("MIKAGE の縮小時のピラミッド: GDAL の選択した段で描画", e)
         if argb_of is not None:
             try:
                 return _output(argb_of(renderer, extent, width, height, feedback), width, height)
@@ -719,7 +719,7 @@ def _drawn_by(renderer, base, argb_of, band_no, extent, width, height, feedback)
             except CalledOff:
                 raise
             except Exception as e:  # noqa: BLE001 (QGIS's own drawing instead of an empty area)
-                _tell("MIKAGE の速い描画: QGIS の描画に切り替え", e)
+                _tell("MIKAGE の高速描画: QGIS の描画に切り替え", e)
     block = base.block(renderer, band_no, extent, width, height, feedback)
     if reconnect.no_file(renderer.input()):
         return _output(np.zeros(width * height, dtype=np.uint32), width, height)  # (not what was in memory)

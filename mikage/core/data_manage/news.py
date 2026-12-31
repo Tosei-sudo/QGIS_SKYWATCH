@@ -274,7 +274,7 @@ class NewsDesk:
         now, type_, id_ = Now(self._here()), text_of(ask.get("type")), text_of(ask.get("id"))
         root, word = now.root(id_) if type_ == WORD else (now.index.of_id(id_), "")
         if type_ not in TYPES or not id_ or (type_ == CLASS and not root):
-            raise CheckError("その項目なし（ほかの人が変更した可能性。「更新」で取得し直す）")
+            raise CheckError("その項目なし（他の人が変更した可能性。「更新」で再取得）")
         people: dict[str, int] = {}
         latest: list[dict[str, Any]] = []
         who = self._who()
@@ -304,7 +304,7 @@ class NewsDesk:
         """{days}: begun: what was added before is known. (Its row is written last: broken off before, it is not begun.)"""
         days = ask.get("days")
         if days not in DAYS:
-            raise CheckError(f"いつから増えたものを見るかを選択（{'・'.join(str(d) for d in DAYS)} 日前）")
+            raise CheckError(f"増えた項目を表示する期間を選択（{'・'.join(str(d) for d in DAYS)} 日前）")
         if Review(self.managed, self.kept).start is None:
             now, at = Now(self._here()), self.now()
             since = at - days * DAY_MS
@@ -327,14 +327,14 @@ class NewsDesk:
         if not keys:
             raise CheckError("項目を選択")
         if len(keys) > MOST:
-            raise CheckError(f"一度に選べるのは {MOST:,} 個まで")
+            raise CheckError(f"一度に選択できるのは {MOST:,} 個まで")
         return keys
 
     def _looked_at(self, ask: Mapping[str, Any]) -> tuple[list[Item], dict[Key, Item], dict[Key, list[int]]]:
         """The items asked for that are still there (a 活動 always is), those of them that were looked at, and the rows that say so."""
         asked, review = self._asked(ask), Review(self.managed, self.kept)
         if review.start is None:
-            raise CheckError("「新しく増えた項目」はまだ始めていない")
+            raise CheckError("「新しく増えた項目」は未開始")
         now = Now(self._here())
         keys = [now.key(*key) for key in asked]
         there = {i.key: i for i in now.named()}

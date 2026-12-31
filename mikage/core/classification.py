@@ -303,7 +303,7 @@ class Classification:
         level = split(name)[0]
         if not _key(level) or not self.levels or self.find(level) is not None:
             return ""
-        return f"機密区分「{level}」は区分（{'・'.join(v.name for v in self.levels)}）になし。いちばん高い「{self.levels[-1].name}」で登録"
+        return f"機密区分「{level}」は区分（{'・'.join(v.name for v in self.levels)}）になし。最も高い「{self.levels[-1].name}」で登録"
 
     def of_table(self, table: str) -> Optional[Marking]:
         """
@@ -683,7 +683,7 @@ def screen() -> Optional[Marking]:
 
 def parts() -> list[tuple[str, Marking]]:
     """What the screen's 区分 is made of, the highest first: each table's of its own, 「ほかの表」 and what is open (`hold`), those shown."""
-    every = [*_current.tables.items(), *([("ほかの表", _current.default)] if _current.default is not None else []),
+    every = [*_current.tables.items(), *([("他の表", _current.default)] if _current.default is not None else []),
              *((f"開いている{key}", m) for key, m in _held.items())]
     return sorted(((what, m) for what, m in every if m.shown), key=lambda x: -x[1].rank)
 
@@ -757,14 +757,14 @@ def _entries(values: list, at: str, make: Callable[[Any, str, int, list[str]], O
             continue
         other = next((x for x in out if _key(entry.code) in x.keys), None) if entry.code else None
         if other is not None:
-            problems.append(f"{at} の「{entry.name}」の code（符号）「{entry.code}」が「{other.name}」と重複。使わない")
+            problems.append(f"{at} の「{entry.name}」の code（符号）「{entry.code}」が「{other.name}」と重複。不使用")
             entry = replace(entry, code="")
         clash = next((x for x in out if _key(entry.name) in x.keys), None)
         if clash is not None:
             problems.append(f"{at} の「{entry.name}」が「{clash.name}」の符号と重複")
             continue
         out.append(entry)
-    for key, said in (("code", "符号）なし。名前のまま登録する"), ("en", "英語）なし。書き出しの英語の列には日本語の名前を書く")):
+    for key, said in (("code", "符号）なし。名前のまま登録"), ("en", "英語）なし。書き出しの英語の列は日本語の名前で出力")):
         without = [x.name for x in out if not getattr(x, key)]
         if without and len(without) < len(out):
             problems.append(f"{at} の{'・'.join(f'「{n}」' for n in without)}に {key}（{said}")
@@ -790,11 +790,11 @@ def _unlisted(settings: Classification, text: str, at: str) -> list[str]:
     level, categories = split(text)
     out = []
     if settings.find(level) is None:
-        out.append(f"{at} は classification.levels の名前か符号（{_names(settings.levels)}）で指定。いちばん高い「{settings.levels[-1].name}」として扱う")
+        out.append(f"{at} は classification.levels の名前か符号（{_names(settings.levels)}）で指定。最も高い「{settings.levels[-1].name}」として処理")
     known = {k for c in settings.categories for k in c.keys}
     for c in settings.categories_of(categories):
         if _key(c.name) not in known:
-            out.append(f"{at} の情報の種類「{c.name}」は classification.categories（{_names(settings.categories) or 'なし'}）になし。書いたまま表示する")
+            out.append(f"{at} の情報の種類「{c.name}」は classification.categories（{_names(settings.categories) or 'なし'}）になし。入力どおりに表示")
     return out
 
 
@@ -825,7 +825,7 @@ def classification_of(value: Any, problems: list[str]) -> Classification:
     def named(said: Any, at: str) -> Marking:
         text = _marking_text(said)
         if text is None and said is not None:
-            problems.append(f"{at} は{_MARKING} で指定。いちばん高い「{levels[-1].name}」として扱う")
+            problems.append(f"{at} は{_MARKING} で指定。最も高い「{levels[-1].name}」として処理")
         else:
             problems.extend(_unlisted(all_, text or "", at))
         found = all_.find(text)
@@ -844,7 +844,7 @@ def classification_of(value: Any, problems: list[str]) -> Classification:
         problems.append("classification.tables は { 表の名前: 区分の名前 } で指定")
     bar = value.get("qgisBar", False)
     if not isinstance(bar, bool):
-        problems.append("classification.qgisBar は true か false で指定（true: QGIS の地図の上端とステータスバーに出す）")
+        problems.append("classification.qgisBar は true か false で指定（true: QGIS の地図の上端とステータスバーに表示）")
         bar = False
     return replace(all_, default=default, tables=tables, qgis_bar=bar)
 
@@ -879,7 +879,7 @@ def words_of(value: Any, problems: list[str], at: str, level: str = "", category
             match = str(match)
         said = _marking_text({k: r[k] for k in ("level", "categories") if r.get(k) is not None})
         if not is_name(column):
-            problems.append(f"{here}.field はカタログの属性名で指定（省略は fields.securityLevel があるときだけ可能）")
+            problems.append(f"{here}.field はカタログの属性名で指定（省略は fields.securityLevel があるときのみ可能）")
         elif not isinstance(match, str) or not _key(match):
             problems.append(f"{here}.match はカタログの値で指定（* は任意の文字。空の値は {at}.default で指定）")
         elif not said:
@@ -898,7 +898,7 @@ def words_problems(settings: Classification, words: Words, at: str) -> list[str]
     if not words.rules and not words.default:
         return []
     if not settings:
-        return [f"{at} は classification（機密区分の表示）がないため使わない"]
+        return [f"{at} は classification（機密区分の表示）がないため不使用"]
     out: list[str] = []
     for r in words.rules:
         # (A line of kinds of information alone says no level: nothing to look up.)

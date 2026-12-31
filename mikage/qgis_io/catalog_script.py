@@ -438,7 +438,7 @@ class CatalogScript:
             offset = result.next_offset
         note = ""
         if result.next_offset is None and total is not None and total > len(out) and (limit is None or len(out) < int(limit)):
-            note = f"{catalog.label}: {total} 件中 {len(out)} 件だけ（サービスが続きを返さない）"
+            note = f"{catalog.label}: {total} 件中 {len(out)} 件のみ取得（サービスが続きを返さない）"
         return out, note
 
     @staticmethod

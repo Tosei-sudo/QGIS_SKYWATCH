@@ -1,5 +1,5 @@
 """
-MIKAGE の速い描画 (qgis_io/fast_draw.py, on for everyone since 2026-12-18): the very pixels QGIS's multiband colour and single band gray renderers
+MIKAGE の高速描画 (qgis_io/fast_draw.py, on for everyone since 2026-12-18): the very pixels QGIS's multiband colour and single band gray renderers
 give (byte for byte, every enhancement, opacity, alpha band, no data, the layer's empty transparency), what is left to
 QGIS, the layers of the project drawn so (added later, after a style change, saved as QGIS's own), and the switch in
 「地図の描画の速さ」.
@@ -270,7 +270,7 @@ def test_the_switch_in_the_dialog_stays_in_the_profile(tmp_path):
     assert "MIKAGE が描画中の画像: 1 件" in dialog.fast_note.text()
     from mikage.qgis_io import raster_speed
 
-    assert "MIKAGE の速い描画" in raster_speed.summary() and "試作" not in raster_speed.summary()
+    assert "MIKAGE の高速描画" in raster_speed.summary() and "試作" not in raster_speed.summary()
     assert "QGIS の描画に変更" in dialog.set_fast(False)
     assert not fast_draw.on() and type(layer.renderer()) is QgsMultiBandColorRenderer
     assert "QGIS の色付け" in raster_speed.summary()

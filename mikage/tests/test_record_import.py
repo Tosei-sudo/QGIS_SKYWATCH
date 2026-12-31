@@ -58,11 +58,11 @@ def test_the_dry_run_tells_new_duplicates_errors_and_continues_known_things():
     # 護衛艦 alone: the one class it can mean.
     assert planned[3].record.kind == "船舶 > 護衛艦" and planned[3].record.object_id == planned[4].record.object_id
     # A class is required (2026-12-24).
-    assert [p.reason for p in planned[9:]] == ["「未知」は分類体系にない", "種別が空（分類は必須。大分類だけでも可）"]
+    assert [p.reason for p in planned[9:]] == ["「未知」は分類体系にない", "種別が空（分類は必須。大分類のみでも可能）"]
     assert planned[5].reason == "画像 ID が空"
     assert planned[6].reason == "長さ（m）が数以外、有無が読み込み不可（?）、確度「ほぼ」なし（確定・推定）"
     assert "位置なし" in planned[7].reason
-    assert ri.summary(planned) == "新規 4 件、重複（飛ばす） 2 件、エラー 5 件"
+    assert ri.summary(planned) == "新規 4 件、重複（スキップ） 2 件、エラー 5 件"
 
 
 def test_records_with_their_id_are_updated_only_when_asked():
@@ -114,7 +114,7 @@ def test_the_import_saves_in_one_go_and_keeps_others_changes(tmp_path):
     said = []
     book, _db = _book(mine, tmp_path, said)
     b = next(o for o in theirs.load() if o.id == "b")
-    theirs.save([replace(b, note="ほかの人", updated_at=day(25))])
+    theirs.save([replace(b, note="他の人", updated_at=day(25))])
     mapping = {"id": "ID", "image_id": "IMG", "note": "NOTE", "lon": "X", "lat": "Y", "kind": "KIND"}
     source = rows({"ID": "a", "IMG": "img", "NOTE": "取込", "X": "", "Y": ""}, {"ID": "b", "IMG": "img", "NOTE": "取込", "X": "", "Y": ""},
                   {"ID": "", "IMG": "d5", "NOTE": "新規", "X": "141", "Y": "36", "KIND": "船舶"})
@@ -122,9 +122,9 @@ def test_the_import_saves_in_one_go_and_keeps_others_changes(tmp_path):
     assert [p.action for p in planned] == ["update", "update", "new"]
     outcome = ri.apply(book, planned)
     assert (outcome.added, outcome.updated, outcome.conflicts) == (1, 1, 1)
-    assert said[-1].startswith("新規 1 件・更新 1 件を保存、ほかの人が先に変えた 1 件は上書きせず")
+    assert said[-1].startswith("新規 1 件・更新 1 件を保存、他の人が先に変更した 1 件は上書きなし")
     saved = {o.id: o for o in theirs.load()}
-    assert saved["a"].note == "取込" and saved["b"].note == "ほかの人" and len(saved) == 3
+    assert saved["a"].note == "取込" and saved["b"].note == "他の人" and len(saved) == 3
     new = next(o for o in saved.values() if o.id not in ("a", "b"))
     assert (new.image_id, new.note) == ("d5", "新規") and next(o for o in book.records if o.id == new.id).recorded_by == "田中"
     assert {o.id for o in book.records} == set(saved)
@@ -185,9 +185,9 @@ def test_a_name_changed_on_one_row_is_given_to_every_record_of_the_thing(tmp_pat
     assert (p.action, same.action) == ("update", "same") and p.warnings == ["名前は対象物の記録 3 件すべてに反映"]
     # Two names for one thing, and a name another thing has (written another way too).
     planned = planned_of(there, row("d1", "いずも", record_id="r1"), row("d2", "ひゅうが", record_id="r2"))
-    assert [p.reason for p in planned] == ["同じ対象物の名前が行によって違う（いずも・ひゅうが）"] * 2
+    assert [p.reason for p in planned] == ["同じ対象物の名前が行によって異なる（いずも・ひゅうが）"] * 2
     [p] = planned_of(there, row("d1", "か が", record_id="r1"))
-    assert p.action == "error" and p.reason.startswith("「かが」はほかの対象物の名前")
+    assert p.action == "error" and p.reason.startswith("「かが」は他の対象物の名前")
 
     from mikage.core.gpkg import open_local
 
@@ -198,14 +198,14 @@ def test_a_name_changed_on_one_row_is_given_to_every_record_of_the_thing(tmp_pat
     outcome = ri.apply(book, planned_of(book.records, row("d1", "いずも", record_id="r1")))
     assert {o.id: o.object_name for o in book.records} == {"r1": "いずも", "r2": "いずも", "r3": "いずも", "k": "かが"}
     assert (outcome.updated, outcome.renamed, outcome.not_renamed) == (1, 2, 0) and [o.id for o in outcome.saved] == ["r1"]
-    assert outcome.text() == "新規 0 件・更新 1 件を保存、名前を変えた対象物のほかの記録 2 件の名前も変更"
+    assert outcome.text() == "新規 0 件・更新 1 件を保存、名前を変更した対象物の他の記録 2 件の名前も変更"
     db.close()
 
 
 def test_one_record_is_not_given_another_large_class_than_its_thing():
     there = [obs(id=f"r{i}", object_id="S", object_name="甲", kind="船舶", image_id=f"d{i}") for i in (1, 2)]
     [p] = planned_of(there, row("d1", "甲", "航空機", record_id="r1"))
-    assert p.action == "error" and p.reason.startswith("対象物「甲」のほかの記録は「船舶」。")
+    assert p.action == "error" and p.reason.startswith("対象物「甲」の他の記録は「船舶」。")
     # Every record of it, or a class below the same 大分類: as said.
     assert [p.action for p in planned_of(there, row("d1", "甲", "航空機", record_id="r1"), row("d2", "甲", "航空機", record_id="r2"))] == ["update"] * 2
     assert [p.action for p in planned_of(there, row("d1", "甲", "護衛艦", record_id="r1"))] == ["update"]

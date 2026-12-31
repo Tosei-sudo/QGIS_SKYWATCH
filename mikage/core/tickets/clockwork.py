@@ -42,7 +42,7 @@ def tick(desk: "TicketDesk", cancelled: Callable[[], bool] = lambda: False) -> d
         if s["type"] != "REPEAT" and (s["type"] != "RULE" or on not in ("OVERDUE", "STALE")):
             continue
         if cancelled():
-            failed.append("時間切れのため、残りは次の回")
+            failed.append("制限時間を超過したため、残りは次回に処理")
             break
         try:
             did = 0
@@ -146,7 +146,7 @@ def _by_data(desk: "TicketDesk", board: "Board", settings: list[dict], cancelled
                         or isinstance(since, (int, float)) and fact.at < since):
                     continue
                 if cancelled():
-                    return count, [*failed, "時間切れのため、残りは次の回"]
+                    return count, [*failed, "制限時間を超過したため、残りは次回に処理"]
                 try:
                     # (Read now: someone may have changed it since the tickets were listed.)
                     ticket = ticket or desk._find(i)

@@ -188,7 +188,7 @@ class TestImages:
 
         assert problems({"rules": [{"match": "S", "level": THREE}], "default": "機密性１"}) == []
         [a, b] = problems({"rules": [{"match": "S", "level": "極秘"}], "default": "公開"})
-        assert "rules の「S」" in a and ONE in a and "default" in b and f"いちばん高い「{THREE}」" in b
+        assert "rules の「S」" in a and ONE in a and "default" in b and f"最も高い「{THREE}」" in b
         [kind] = rule(match="S-TEC*", level=THREE, categories=["技術情報"])
         assert "情報の種類「技術情報」" in kind and "classification.categories（なし）" in kind
         assert len(problems("S")) == len(problems({"rules": {"S": THREE}})) == len(problems({"rules": ["S"]})) == len(problems({"default": 1})) == 1

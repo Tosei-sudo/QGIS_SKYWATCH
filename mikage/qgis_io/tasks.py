@@ -218,7 +218,7 @@ class FunctionTask(QgsTask):
             _answering -= 1
             took = (time.perf_counter() - started) * 1000
             if took >= SLOW_MS:
-                QgsMessageLog.logMessage(f"{self.description()}: 結果の表示に {took:.0f} ms（その間 QGIS の画面が止まる）",
+                QgsMessageLog.logMessage(f"{self.description()}: 結果の表示に {took:.0f} ms（その間 QGIS の画面が停止）",
                                          LOG_TAG, Qgis.MessageLevel.Info, notifyUser=False)
 
     def _finished(self, ok: bool) -> None:
@@ -238,7 +238,7 @@ class FunctionTask(QgsTask):
                 QgsMessageLog.logMessage(f"{self.description()}: 結果の表示で失敗\n{traceback.format_exc()}", LOG_TAG, Qgis.MessageLevel.Critical)
             else:
                 # The window that asked was closed meanwhile: nothing to show the answer in (#88).
-                QgsMessageLog.logMessage(f"{self.description()}: 結果の表示先が閉じられていたため表示せず", LOG_TAG, Qgis.MessageLevel.Info)
+                QgsMessageLog.logMessage(f"{self.description()}: 結果の表示先が閉じられていたため未表示", LOG_TAG, Qgis.MessageLevel.Info)
         except Exception:  # noqa: BLE001 (a failing callback is logged, never taken down with QGIS)
             QgsMessageLog.logMessage(f"{self.description()}: 結果の表示で失敗\n{traceback.format_exc()}", LOG_TAG, Qgis.MessageLevel.Critical)
 
@@ -467,7 +467,7 @@ def _look_after(task: Optional[FunctionTask]) -> None:
         return
     at_work = sum(1 for t in QgsApplication.taskManager().tasks() if t.status() == QgsTask.TaskStatus.Running)
     if at_work < QThread.idealThreadCount():
-        QgsMessageLog.logMessage(f"{task.description()}: QGIS の中で始まらないままになっていたため、改めて開始",
+        QgsMessageLog.logMessage(f"{task.description()}: QGIS 内で開始されなかったため、再度開始",
                                  LOG_TAG, Qgis.MessageLevel.Info, notifyUser=False)
         stand_in = _StandIn(task)
         _stand_ins.add(stand_in)
@@ -506,7 +506,7 @@ def wait(description: str, work: Callable[[FunctionTask], Any]) -> Any:
     message. On the main thread only (off it, call the work there).
     """
     if _holding:  # (QGIS is starting: the task would wait for it, and QGIS for the task)
-        raise WaitFailed("QGIS とプラグインの起動中は使用不可（起動が終わってから実行）")
+        raise WaitFailed("QGIS とプラグインの起動中は使用不可（起動の完了後に実行）")
     loop = QEventLoop()
     got: dict = {}
 

@@ -81,13 +81,13 @@ EXERCISE_ROLE = "OBSERVER"
 NOT_IN_PRACTICE = ("設定…", "サーバー処理…", "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…", "移動体（AIS・ADS-B）")
 NOTE = "（練習モードでは使用不可）"
 #: While the taxonomy is the production's (read only: its table is not edited while practising).
-TAXONOMY_EDIT, TAXONOMY_NOTE = "分類体系の編集", "（練習モードでは本番の分類体系を読むだけ）"
+TAXONOMY_EDIT, TAXONOMY_NOTE = "分類体系の編集", "（練習モードでは本番の分類体系は読み込みのみ）"
 #: 「分類体系の取り込み…」 (the table import) is changing it too.
 TAXONOMY_IMPORT = "分類体系の取り込み…"
 #: The practice's background map (a layer of the practice's project).
 BASEMAP_NAME = "練習用の背景地図"
-BAND_TEXT = "練習用のデータで動作中。本番には書き込まない"
-EDITION_BAND_TEXT = "MIKAGE 練習版。練習用のデータだけで動作"
+BAND_TEXT = "練習用のデータで動作中。本番への書き込みなし"
+EDITION_BAND_TEXT = "MIKAGE 練習版。練習用のデータのみで動作"
 
 
 class TutorialPlace:
@@ -228,7 +228,7 @@ class Training(Feature):
         if training_io.recover():
             if self.host.role_keeper is not None:
                 self.host.role_keeper.use_stored()
-            self.iface.messageBar().pushInfo(tr("練習モード"), tr("前回は練習モードのまま QGIS が終わったため、担当などを練習の前に復元"))
+            self.iface.messageBar().pushInfo(tr("練習モード"), tr("前回は練習モードのまま QGIS が終了したため、担当などを練習の前に復元"))
         self.context.configChanged.connect(self._config_read)
 
     def add_actions(self) -> None:
@@ -487,16 +487,16 @@ class Training(Feature):
         self._screens(True)
         self._entries_state()
         read_names = masters.read_text(taken, production.value if production is not None else None)
-        read = tr("{m}は本番から読み込み（読むだけ）。").format(m=read_names) if read_names else ""
+        read = tr("{m}は本番から読み込み（読み込みのみ）。").format(m=read_names) if read_names else ""
         if made is not None:
-            read = tr("本番の設定ファイルから組み立て（練習用に置き換えた URL {n} 件、本番のまま読むサービス {k} 件）。").format(
+            read = tr("本番の設定ファイルから組み立て（練習用に置き換えた URL {n} 件、本番のまま読み込むサービス {k} 件）。").format(
                 n=made.replaced, k=len(made.kept)) + read
         if edition.training_only():
             self.iface.messageBar().pushMessage(tr(edition.name()), tr("練習モードで開始。") + read + tr("操作の案内は地図の上の「チュートリアル」"),
                                                 Qgis.MessageLevel.Success, 8)
         else:
             bar = self.iface.messageBar()
-            self._said = bar.createMessage(tr("練習モード"), tr("練習モードを開始。") + read + tr("終えるときは地図の上の「練習モードを終了」"))
+            self._said = bar.createMessage(tr("練習モード"), tr("練習モードを開始。") + read + tr("終了は地図の上の「練習モードを終了」"))
             push_message(bar, self._said, Qgis.MessageLevel.Success, 8)
         tutorial, exercises, trial = self._tutorial_after_start, self._exercises_after_start, self._trial
         self._tutorial_after_start = self._exercises_after_start = False
@@ -594,7 +594,7 @@ class Training(Feature):
             return False
         answer = QMessageBox.question(
             self.window(), tr("練習データを初期化"),
-            tr("練習データを最初の見本に戻す。練習で記録したもの・依頼・計画ファイルなどは消える"),
+            tr("練習データを最初の見本に戻す。練習で記録したもの・依頼・計画ファイルなどは削除"),
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
         if answer != QMessageBox.StandardButton.Ok:
             return False
@@ -633,9 +633,9 @@ class Training(Feature):
             # 練習モード, back on the production (MIKAGE 練習版, which never ends it: the server started again on what is there).
             if not edition.training_only():
                 self.end_training()
-                self.iface.messageBar().pushWarning(tr("練習モード"), tr("練習データを作り直せなかったため練習モードを終了"))
+                self.iface.messageBar().pushWarning(tr("練習モード"), tr("練習データの作り直しに失敗したため練習モードを終了"))
             elif not again(made=False):
-                self.iface.messageBar().pushWarning(tr("練習モード"), tr("練習データを作り直せなかった。MIKAGE を開き直す"))
+                self.iface.messageBar().pushWarning(tr("練習モード"), tr("練習データの作り直しに失敗。MIKAGE を開き直し"))
 
         self._prepare(files, reset=True, then=lambda: again() or not_made(), otherwise=not_made)
         return True
@@ -836,7 +836,7 @@ class Training(Feature):
                 try:
                     mine = read_results_of(client, tables, user, tokens[tables.results])
                 except Exception as error:  # noqa: BLE001 (the exercises still offered; the tries of this computer only)
-                    problems.append(tr("結果の表の取得に失敗（この PC の結果だけで集計）: {e}").format(e=error_text(error)))
+                    problems.append(tr("結果の表の取得に失敗（この PC の結果のみで集計）: {e}").format(e=error_text(error)))
             return found, mine, problems, sent
 
         def done(result) -> None:
@@ -938,7 +938,7 @@ class Training(Feature):
             return None
         if exercise.exam and not trial and exam_taken(self.all_results(), exercise.key):
             # (an exam once: this computer's tries and the results table's, another computer's too)
-            self.iface.messageBar().pushInfo(tr("判読の練習"), tr("「{t}」は試験で、受験済み（1 回だけ）").format(t=exercise.title))
+            self.iface.messageBar().pushInfo(tr("判読の練習"), tr("「{t}」は試験で、受験済み（1 回のみ）").format(t=exercise.title))
             return None
         self._stop_tutorial()
         self._stop_exercise()
@@ -1033,7 +1033,7 @@ class Training(Feature):
                 failed(" / ".join(why) or tr("追加に失敗"))
 
         def failed(message: str) -> None:
-            said(tr("組織の表への送信に失敗（次に「判読の練習…」を開くときに送り直し）: {m}").format(m=message))
+            said(tr("組織の表への送信に失敗（次に「判読の練習…」を開くときに再送）: {m}").format(m=message))
 
         run_task(tr("判読の練習: 結果の送信"), work, done, failed)
 
@@ -1063,7 +1063,7 @@ class Training(Feature):
         if self._busy:
             return False
         if self.practising:
-            self.iface.messageBar().pushInfo(tr("判読の練習"), tr("問題は本番の MIKAGE で作成（練習モードを終えてから）"))
+            self.iface.messageBar().pushInfo(tr("判読の練習"), tr("問題は本番の MIKAGE で作成（練習モードの終了後）"))
             return False
         if self.settings.exercises is None:
             self.iface.messageBar().pushInfo(tr("判読の練習"), tr("問題の表と正解の表が未設定（管理者に連絡: training.exercises）［E703］"))
@@ -1124,7 +1124,7 @@ class Training(Feature):
             except Cancelled:
                 raise
             except Exception as error:  # noqa: BLE001 (the results still shown, their exercises by their titles)
-                exercises, note = [], tr("問題の表の取得に失敗（結果にある問題だけ表示）: {e}").format(e=error_text(error))
+                exercises, note = [], tr("問題の表の取得に失敗（結果にある問題のみ表示）: {e}").format(e=error_text(error))
             return results, exercises, note
 
         def done(result) -> None:

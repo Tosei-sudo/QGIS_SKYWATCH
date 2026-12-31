@@ -107,7 +107,7 @@ def place_of(frame) -> str:
         f = f.f_back
         depth += 1
     if not mine:
-        return f"ほかの Python（{outside}）" if outside else QGIS_OWN
+        return f"他の Python（{outside}）" if outside else QGIS_OWN
     text = " ← ".join(mine)
     return f"{text}（{outside}）" if outside else text
 
@@ -223,7 +223,7 @@ class StallWatch(QObject):
         """(The looking thread.) A stop still lasting: the log, and every Python thread's place in the crash file."""
         try:
             doing = describe_places(places) or "画面の処理: 不明"
-            line = f"画面が {late:.0f} 秒以上止まったまま（{doing}）"
+            line = f"画面が {late:.0f} 秒以上停止中（{doing}）"
             crash_log.dump_threads(line)
             where = crash_log.path()
             self.stuck.append((late, line))
@@ -267,7 +267,7 @@ class StallWatch(QObject):
         if self._held:
             parts.append(f"この前の {QUIET_S:.0f} 秒にも {self._held} 回（最長 {self._held_longest / 1000:.2f} 秒）")
             self._held, self._held_longest = 0, 0.0
-        line = f"画面が {late / 1000:.2f} 秒止まった（{'／'.join(parts)}）"
+        line = f"画面が {late / 1000:.2f} 秒停止（{'／'.join(parts)}）"
         self.told.append((late, line))
         QgsMessageLog.logMessage(line, LOG_TAG, Qgis.MessageLevel.Info, notifyUser=False)
 

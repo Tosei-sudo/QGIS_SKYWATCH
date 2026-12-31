@@ -63,7 +63,7 @@ def test_a_moved_shape_runs_the_rules_of_the_records_around_it(org, tmp_path):
     panel.redraw_button.setChecked(True)
     panel._drawn([[139.65, 35.50], [139.70, 35.50], [139.70, 35.56], [139.65, 35.56]])
     panel.save()
-    assert wait_for(lambda: "観測記録 2 件の属性ルールを動かした" in panel.status.text()), panel.status.text()
+    assert wait_for(lambda: "観測記録 2 件の属性ルールを実行" in panel.status.text()), panel.status.text()
     sent = touched(fake)
     assert names(obs, sent) == ["中", "南"]
     # The object id and the record's own id only: no tracking fields, no shape.
@@ -81,7 +81,7 @@ def test_a_moved_shape_runs_the_rules_of_the_records_around_it(org, tmp_path):
     panel.active.setChecked(False)
     panel._form_edited()
     panel.save()
-    assert wait_for(lambda: "観測記録 2 件の属性ルールを動かした" in panel.status.text()), panel.status.text()
+    assert wait_for(lambda: "観測記録 2 件の属性ルールを実行" in panel.status.text()), panel.status.text()
     assert names(obs, touched(fake)) == ["中", "南"]
 
 
@@ -117,7 +117,7 @@ def test_by_hand_for_the_chosen_areas_after_asking(org, tmp_path, monkeypatch):
     assert "観測記録 2 件" in asked[0] and touched(fake) == []
     monkeypatch.setattr(org_areas_panel, "ask_no", lambda _p, _t, text, yes="": True)
     assert panel.rerun_rules_chosen()
-    assert wait_for(lambda: "観測記録 2 件の属性ルールを動かした" in panel.status.text()), panel.status.text()
+    assert wait_for(lambda: "観測記録 2 件の属性ルールを実行" in panel.status.text()), panel.status.text()
     assert names(obs, touched(fake)) == ["中", "南"] and panel.status.text().startswith("「横須賀港」")
 
 
@@ -147,11 +147,11 @@ def test_a_bulk_edit_of_use_and_its_undo(org, tmp_path):
     targets = [a for a in panel.book.areas if a.name in ("横須賀港", "長浦")]
     fake.asked.clear()
     assert panel.bulk_edit(BulkChange(values={"use": "関心地域"}), targets, ask=False)
-    assert wait_for(lambda: "観測記録 1 件の属性ルールを動かした" in panel.status.text()), panel.status.text()
+    assert wait_for(lambda: "観測記録 1 件の属性ルールを実行" in panel.status.text()), panel.status.text()
     assert names(obs, touched(fake)) == ["中"] and panel.status.text().startswith("1 件を一括編集")
     fake.asked.clear()
     assert panel.bulk_undo()
-    assert wait_for(lambda: "観測記録 1 件の属性ルールを動かした" in panel.status.text() and "元に戻した" in panel.status.text())
+    assert wait_for(lambda: "観測記録 1 件の属性ルールを実行" in panel.status.text() and "元に戻した" in panel.status.text())
     assert names(obs, touched(fake)) == ["中"]
 
 
@@ -168,9 +168,9 @@ def test_an_import_and_its_undo(org, tmp_path):
                                                               box(139.65, 35.55, 139.70, 35.60)["rings"])])
     fake.asked.clear()
     panel.imported(result)
-    assert wait_for(lambda: "観測記録 1 件の属性ルールを動かした" in panel.status.text()), panel.status.text()
+    assert wait_for(lambda: "観測記録 1 件の属性ルールを実行" in panel.status.text()), panel.status.text()
     assert names(obs, touched(fake)) == ["中"] and panel.status.text().startswith("取り込み: 更新 1 件")
     fake.asked.clear()
     panel.import_undone(result)
-    assert wait_for(lambda: "観測記録 1 件の属性ルールを動かした" in panel.status.text() and "今回の取り込みを取り消し" in panel.status.text())
+    assert wait_for(lambda: "観測記録 1 件の属性ルールを実行" in panel.status.text() and "今回の取り込みを取り消し" in panel.status.text())
     assert names(obs, touched(fake)) == ["中"]

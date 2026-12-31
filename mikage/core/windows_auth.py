@@ -172,7 +172,7 @@ class _Sspi(Context):
 def sspi_context(scheme: str, target: str) -> Context:
     """The Windows logon's context for one exchange (Negotiate: Kerberos, else NTLM)."""
     if not available():
-        raise SspiError("統合 Windows 認証は Windows だけ")
+        raise SspiError("統合 Windows 認証は Windows のみ対応")
     return _Sspi(scheme, target)
 
 
@@ -209,7 +209,7 @@ def _connection(url: str, timeout: float, ssl_context: Optional[ssl.SSLContext])
         return http.client.HTTPSConnection(host, u.port, timeout=timeout, context=ssl_context or ssl.create_default_context())
     if u.scheme == "http" and host in _LOCAL_HOSTS:
         return http.client.HTTPConnection(host, u.port, timeout=timeout)
-    raise EsriError(code="E104", detail=f"{url.split('?', 1)[0]}：統合 Windows 認証は https だけ")
+    raise EsriError(code="E104", detail=f"{url.split('?', 1)[0]}：統合 Windows 認証は https のみ対応")
 
 
 def ask(url: str, form: Optional[dict] = None, timeout: float = 60.0, context: Optional[ContextFactory] = None,
@@ -282,7 +282,7 @@ def ask(url: str, form: Optional[dict] = None, timeout: float = 60.0, context: O
         return answer
     if status == 401:
         _asked.pop(host, None)
-        raise EsriError(code="E203", detail=f"{address}：HTTP 401（Windows のサインインが通らない）")
+        raise EsriError(code="E203", detail=f"{address}：HTTP 401（Windows のサインインに失敗）")
     if status >= 500:
         raise BusyError(code="E103", detail=f"{address}：HTTP {status}")
     raise EsriError(code={403: "E202"}.get(status, "E104"), detail=f"{address}：HTTP {status}")

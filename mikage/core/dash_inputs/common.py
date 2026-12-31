@@ -142,7 +142,7 @@ IMAGE_S = 300
 #: Saves whose end the page did not see, kept at most (Ask.made).
 SAVES = 200
 #: What a part that cannot leave out one item at a time (no `CAPPED`) says under a 表示の上限.
-NOT_CAPPED = "表示の上限のあるダッシュボードでは使用不可（1 件ごとに除けない部品）"
+NOT_CAPPED = "表示の上限のあるダッシュボードでは使用不可（1 件ごとに除外できない部品）"
 
 
 class Capped:
@@ -207,7 +207,7 @@ class Ask(Capped):
     def config(self) -> Any:
         c = self.env.config()
         if c is None:
-            raise InputError("MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選ぶ）")
+            raise InputError("MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選択）")
         return c
 
     def client(self) -> Any:
@@ -230,7 +230,7 @@ class Ask(Capped):
     def book(self) -> Any:
         book = self.env.book()
         if book is None:
-            raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選ぶ）")
+            raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選択）")
         return book
 
 
@@ -287,7 +287,7 @@ def _image_of(ask: Ask, item: Any) -> InputImage:
         item = {"id": item}
     image_id = text(field_of(item, "id"), 500)
     if not image_id:
-        raise InputError("画像 ID なし（画像 ID の列のある行を選ぶ）")
+        raise InputError("画像 ID なし（画像 ID の列のある行を選択）")
     kept: OrderedDict = ask.kept.setdefault("images", OrderedDict())
     old = kept.get(image_id)
     if old is not None and time.monotonic() - old[0] < IMAGE_S:

@@ -140,7 +140,7 @@ def test_a_link_twice_is_one_and_none_goes_to_an_info_someone_deleted():
     [link] = load_links(client, s, [a.id])
     assert remove_links(client, s, [link]) == 1 and links.rows == []
     delete_info(client, s, a)
-    with pytest.raises(EsriError, match="参考情報はほかの人が削除済み"):
+    with pytest.raises(EsriError, match="参考情報は他の人が削除済み"):
         add_links(client, s, [a.id], [LinkTarget(EVENT, "E1", "地震")])
     assert links.rows == []
 

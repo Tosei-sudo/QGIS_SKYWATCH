@@ -66,7 +66,7 @@ class _NoPostRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if req.get_method() == "POST":
-            raise EsriError(f"転送された（{_address(req.full_url)} → {_address(newurl)}）。設定ファイルの URL を転送先に直す")
+            raise EsriError(f"転送された（{_address(req.full_url)} → {_address(newurl)}）。設定ファイルの URL を転送先に変更")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -91,9 +91,9 @@ def _open(opener: urllib.request.OpenerDirector, request: urllib.request.Request
         if status == 401:
             schemes = " ".join(error.headers.get_all("WWW-Authenticate") or []) if error.headers else ""
             if re.search(r"negotiate|ntlm", schemes, re.IGNORECASE):
-                hint = "。統合 Windows 認証のサービス（設定ファイルの signIn に method \"iwa\" で書く）"
+                hint = "。統合 Windows 認証のサービス（設定ファイルの signIn に method \"iwa\" で指定）"
             else:
-                hint = "。サインインが要る（設定ファイルの signIn か --user・--credential）"
+                hint = "。サインインが必要（設定ファイルの signIn か --user・--credential）"
         raise EsriError(f"接続不可（{address}：HTTP {status}{hint}）") from None
     except urllib.error.URLError as error:
         reason = error.reason
@@ -266,7 +266,7 @@ class SignIn:
             raise EsriError(f"{root} の情報にトークンの発行先（tokenServicesUrl）なし")
         token_url = urljoin(root + "/", token_url.strip())
         if not token_url.lower().startswith("https://"):
-            raise EsriError(f"トークンの発行先が https でないためパスワードを送らない（{_address(token_url)}）")
+            raise EsriError(f"トークンの発行先が https でないためパスワードを送信しない（{_address(token_url)}）")
         value = _answer(self.transport(token_url, {"username": self.user, "password": self.password, "client": "requestip",
                                                    "expiration": str(self.minutes), "f": "json"}), "サインイン")
         token = value.get("token")
@@ -490,7 +490,7 @@ class RunAudit:
         if self.due(now) and self.log.unsent() > 0:
             result = self.log.send_safely(now)
             if result.error:
-                logger_of(self.tool).info(f"注意: 監査ログは送信不可（{result.error}）。次の回に送る")
+                logger_of(self.tool).info(f"注意: 監査ログは送信不可（{result.error}）。次回に送信")
 
     def due(self, now: Optional[float] = None) -> bool:
         """Whether the lines kept here are sent now: `sendMinutes` since the last send (or never sent)."""
@@ -520,7 +520,7 @@ def add_common_options(p: argparse.ArgumentParser, tool: str, time_limit: float,
     p.add_argument("--keep-days", type=float, default=30, help="ログを残す日数（既定 30）")
     p.add_argument("--time-limit", type=float, default=time_limit, help=time_limit_help)
     p.add_argument("--ca-file", default="", help="信頼する認証局の証明書（PEM）。社内の認証局のサーバー用")
-    p.add_argument("--quiet", action="store_true", help="画面には出さず、ログファイルにだけ書く")
+    p.add_argument("--quiet", action="store_true", help="画面に表示せず、ログファイルのみに出力")
 
 
 def signed_client(config: Any, signed: Optional[tuple[str, str]], context: Optional[ssl.SSLContext],
@@ -572,7 +572,7 @@ def run_main(args: argparse.Namespace, tool: str, prefix: str, lock_name: str, b
             log.info(f"失敗: {error}")
             code = 2
         except Exception as error:  # noqa: BLE001 (said in the log, with where it happened)
-            log.exception(f"失敗: 思わぬエラー（{type(error).__name__}: {audit.mask(str(error))}）")
+            log.exception(f"失敗: 予期しないエラー（{type(error).__name__}: {audit.mask(str(error))}）")
         finally:
             if record is not None:
                 record.finish(code)

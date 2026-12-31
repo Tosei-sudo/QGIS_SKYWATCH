@@ -380,7 +380,7 @@ def save_info(client: EsriClient, settings: ReferenceSettings, info: ReferenceIn
     result = client.apply_edits(s.url, updates=[feature], token=token)
     r = (result.update_results or [{}])[0]
     if not r.get("success"):
-        raise EsriError(code="E305", detail="参考情報の更新: " + ((r.get("error") or {}).get("description") or "ほかの人が削除済みか"))
+        raise EsriError(code="E305", detail="参考情報の更新: " + ((r.get("error") or {}).get("description") or "他の人が削除済みの可能性"))
     return info
 
 
@@ -499,7 +499,7 @@ def add_link_pairs(client: EsriClient, settings: ReferenceSettings, pairs: Seque
             else:
                 failures.append((r.get("error") or {}).get("description") or "追加失敗")
     if failures:
-        raise EsriError(f"{len(failures)} 件をサーバーが受け付けない（{added} 件は追加済み）", code="E305", detail=failures[0])
+        raise EsriError(f"{len(failures)} 件をサーバーが拒否（{added} 件は追加済み）", code="E305", detail=failures[0])
     return added, skipped
 
 
@@ -512,7 +512,7 @@ def remove_links(client: EsriClient, settings: ReferenceSettings, links: Sequenc
         results = client.delete_features(settings.links.url, ids[start:start + 500], token)
         failed = [r for r in results if not r.get("success")]
         if failed:
-            raise EsriError(f"紐付け {len(failed)} 件の解除をサーバーが受け付けない", code="E305",
+            raise EsriError(f"紐付け {len(failed)} 件の解除をサーバーが拒否", code="E305",
                             detail=(failed[0].get("error") or {}).get("description") or "")
     return sum(1 for x in links if x.oid is not None)
 

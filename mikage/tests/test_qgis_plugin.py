@@ -438,7 +438,7 @@ def test_a_settings_url_that_cannot_be_read_falls_back_to_the_last_one_read(monk
         context = PluginContext()
         context.reload()
         assert wait_for(lambda: not context.loading)
-        assert context.config.request_stores[0].label == "台帳" and any("token は使わない" in p for p in context.problems)
+        assert context.config.request_stores[0].label == "台帳" and any("token は使用不可" in p for p in context.problems)
         assert "SECRET" not in QgsSettings().value("mikage/config_cache", "")
         answers["next"] = EsriError("接続不可")
         context.reload()

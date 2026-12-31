@@ -58,7 +58,7 @@ def test_state_and_lines(setup):
     assert "舞鶴" in got["items"][1]["line"] and "舞鶴" not in got["items"][0]["line"]
     assert got["text"].startswith("【注目】") and not any(i["reported"] for i in got["items"])
     assert part.ROUTES[("POST", "/lines")](ask, {"ids": ["a"], "format": "詳細"})["format"] == "詳細"
-    with pytest.raises(part.AlertInputError, match="見つからない"):
+    with pytest.raises(part.AlertInputError, match="観測記録にない"):
         part.ROUTES[("POST", "/lines")](ask, {"ids": ["zz"]})
 
 

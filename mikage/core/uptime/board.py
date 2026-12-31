@@ -130,7 +130,7 @@ def _write(settings: UptimeSettings, value: Mapping[str, Any]) -> None:
 def mute(settings: UptimeSettings, user: str, span: str, title: str, now: int) -> None:
     """「知らせを止める」 for a while (`span`: SPANS): nobody is told of what stops; the looks and their record go on."""
     if span not in SPANS:
-        raise BoardError("知らせを止める長さを選択")
+        raise BoardError("通知を停止する期間を選択")
     # (Held on: the same 作業, with a new end.)
     held = _in_folder(settings, lambda folder: read_mute(folder, now)) or {"id": new_id(now), "from": now}
     _write(settings, {"id": held["id"], "from": held["from"], "set": now, "until": now + SPANS[span] if SPANS[span] else _end_of_day(now),

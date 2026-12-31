@@ -142,6 +142,6 @@ def test_a_server_without_the_window_says_why():
     s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "c.json", "config": CONFIG, "problem": ""}, lambda url, params: {})
     try:
         status, _h, body = request(s, "GET", "/mikage/view/state")
-        assert status == 404 and "表示の部品を出さない" in json.loads(body)["error"]["message"]
+        assert status == 404 and "表示の部品に非対応" in json.loads(body)["error"]["message"]
     finally:
         s.stop()

@@ -18,7 +18,7 @@ class RowFiles:
         try:
             value = json.loads(answer.decode("utf-8-sig"))
         except (ValueError, UnicodeDecodeError):
-            raise EsriError("添付を送った答えが読み込み不可") from None
+            raise EsriError("添付の送信に対する応答が読み込み不可") from None
         if isinstance(value, dict) and isinstance(value.get("error"), dict):
             error = value["error"]
             said = " ".join(str(x) for x in (error.get("code"), error.get("message"), *(error.get("details") or [])) if x)

@@ -280,6 +280,6 @@ class Plan:
             f"{target.name}（{kind}）へ",
             f"新規 {len(self.adds)} 件・更新 {len(self.updates)} 件・転記済みで変更なし {self.same} 件",
             f"（{statuses}）" if statuses else "",
-            f"。形が合わない {self.skipped} 件は送信対象外" if self.skipped else "",
+            f"。形状の合わない {self.skipped} 件は送信対象外" if self.skipped else "",
             f"。転記先にない属性 {missing} 個は書き込み対象外" if missing else "",
         ])

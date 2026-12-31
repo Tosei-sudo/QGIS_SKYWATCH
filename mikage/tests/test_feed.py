@@ -216,7 +216,7 @@ def test_mikage_keeps_the_saved_and_last_conditions_and_what_was_read(tmp_path):
     store.set_last({"conditions": {"catalog": "画像"}, "interval": 30, "name": "横須賀"})
     store.rename("横須賀", "横須賀港")
     assert store.last()["name"] == "横須賀港" and store.last()["interval"] == 30
-    with pytest.raises(FeedError, match="もうある"):
+    with pytest.raises(FeedError, match="登録済み"):
         store.rename("厚木", "横須賀港")
     with pytest.raises(FeedError, match="名前"):
         store.save("  ", {}, 5)
@@ -286,7 +286,7 @@ def test_marking_done_and_taking_it_back_and_the_history(feed):
     assert status == 200 and value["done"] == {"id:new": None} and value["wrote"] == [DONE] and ("NEW", "sato") in rows() and ("NEW", "tsudo") not in rows()
     # A card gone, or no table: told.
     assert feed.handle("POST", "/done", {}, {"keys": ["id:nothing"], "done": True})[1]["error"]["message"] == \
-        "この画像はもう一覧になし（最新を取得）"
+        "この画像は一覧になし（最新を取得）"
     env.done = None
     assert "imageDone" in feed.handle("POST", "/done", {}, {"keys": ["id:new"], "done": True})[1]["error"]["message"]
     assert "imageDone" in feed.handle("GET", "/history", {}, None)[1]["error"]["message"]
@@ -342,7 +342,7 @@ def test_the_areas_offered_and_an_area_drawn_saved(feed):
     status, value, _k = feed.handle("POST", "/areas/save", {}, {"name": "湾の入口", "rings": [[[139, 35], [139.1, 35], [139.1, 35.1]]]})
     assert status == 200 and value["saved"]["name"] == "湾の入口" and value["areas"]["saved"][0]["name"] == "湾の入口"
     assert feed.handle("POST", "/areas/save", {}, {"name": "x", "rings": [[[139, 35]]]})[1]["error"]["message"] == \
-        "頂点が 3 つ以上の範囲だけ保存可能"
+        "頂点が 3 つ以上の範囲のみ保存可能"
     assert feed.handle("POST", "/areas/save", {}, {"name": " ", "rings": [[[139, 35], [139.1, 35], [139.1, 35.1]]]})[1]["error"]["message"] == \
         "範囲の名前を入力"
 
@@ -411,7 +411,7 @@ def test_the_page_searches_by_mikages_plan_and_mikage_reads_a_card_only_when_it_
     feed.thumb(found[0]["key"])
     assert len(queries()) == 2
     # Not one the page found, or bad: nothing to read
-    with pytest.raises(FeedError, match="もう一覧になし"):
+    with pytest.raises(FeedError, match="一覧になし"):
         feed.thumb("id:nothing")
     assert feed.marks({"images": [{"key": "x", "versions": [{"catalog": "画像", "oid": "a"}]}, 3]})["records"] == {}
     with pytest.raises(FeedError, match="画像の一覧なし"):
@@ -435,7 +435,7 @@ def test_a_cards_files_and_features_are_found_once(feed):
     assert feed.details("id:far")["files"] == {"names": [], "problem": "フォルダが見つからない"}
     env.where["FAR"] = Where("x")
     assert feed.details("id:far")["files"]["names"] == ["x"]
-    with pytest.raises(FeedError, match="もう一覧になし"):
+    with pytest.raises(FeedError, match="一覧になし"):
         feed.details("id:nothing")
 
 
@@ -512,7 +512,7 @@ def test_how_the_map_is_turned_is_read_and_chosen(tmp_path):
     # QGIS busy: nothing on the page's first answer (its boxes not shown), why when asked again.
     env.map_view = None
     assert feed.handle("GET", "/state", {}, None)[1]["view"] is None
-    assert "応答しない" in feed.handle("GET", "/view", {}, None)[1]["error"]["message"]
+    assert "応答なし" in feed.handle("GET", "/view", {}, None)[1]["error"]["message"]
 
 
 def test_saving_renaming_and_deleting_through_the_addresses(feed):

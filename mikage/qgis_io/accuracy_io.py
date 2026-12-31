@@ -32,7 +32,7 @@ IMAGE_FIELD = "image_id"
 #: Why a record is not a right answer (the log's words).
 DELETED, GONE, UNSEEN, MANY, OUTSIDE = "削除済み", "消失", "不可", "数量 2 以上", "範囲外"
 #: A record the AI alone says is there (core/obs/ai_origin.unlooked): an AI is not measured by an AI's word.
-UNLOOKED = "点検で自動継続（人が個別に見ていない）"
+UNLOOKED = "点検で自動継続（人による個別の確認なし）"
 
 
 @dataclass
@@ -132,7 +132,7 @@ def layer_shapes(features: Iterable, crs: QgsCoordinateReferenceSystem, transfor
             if g.type() != QgsWkbTypes.GeometryType.PolygonGeometry:
                 g = g.convertGeometryCollectionToSubclass(QgsWkbTypes.GeometryType.PolygonGeometry)
             if g.isNull() or g.isEmpty():
-                skipped["形が壊れている"] += 1
+                skipped["形状が不正"] += 1
                 continue
         cls = text_of(plain(f[class_field])) if class_field else ""
         if kind_of is not None and cls:

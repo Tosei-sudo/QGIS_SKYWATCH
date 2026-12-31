@@ -346,5 +346,5 @@ def read_covered(client, store, token: Optional[str], catalog, catalog_token: Op
         if outlines:
             out.setdefault(rid, Covered()).taken.extend(outlines)
     if failed:
-        notes.append(f"撮像済みの範囲を読めなかった依頼 {failed} 件は撮像済みを除かずに計算")
+        notes.append(f"撮像済みの範囲の読み込みに失敗した依頼 {failed} 件は、撮像済みを除外せずに計算")
     return out, notes

@@ -190,19 +190,19 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self) -> str:  # noqa: N802 (QGIS's name)
         return tr(
-            "AI の検出結果を正解と照らし合わせ、適合率（precision）・再現率（recall）・F1・AP を全体とクラスごとに出す。"
-            "PR カーブは報告（HTML）に。観測記録・AI 結果は変えない。\n\n"
-            "検出レイヤー: 物体検出（AI）の結果、外部 AI 結果のレイヤー、ほかのツールの結果（多角形・点）。\n"
-            "正解レイヤー: 空なら観測記録（検出レイヤーの画像の記録）。長さ・幅・向きのある記録は外形の矩形、"
-            "ほかは記録の点。消失・不可・数量 2 以上・削除済みの記録は正解にしない。不可範囲の中の検出は数えない。"
-            "観測記録と比べるときは、AI のクラスを観測記録の種別に読み替え（設定ファイルの aiModels の kinds、分類体系の名前・別名）。\n"
-            "判定: 確信度の高い検出から順に、まだ組になっていない正解のうち最もよく重なるものと 1 対 1 で組にする（COCO と同じ）。"
-            "多角形どうしは IoU がしきい値以上、点は相手の多角形の中、点どうしは一致の距離以内で組になる。\n"
-            "クラス整合: オンで、クラスが同じか上下の関係（「船舶」と「船舶 > 貨物船」）のときだけ組にする。大文字・小文字は区別しない。\n"
-            "報告は大分類のみ: オンで、報告（HTML）の表と PR カーブを大分類（「船舶 > 貨物船」は「船舶」）に集計する。"
+            "AI の検出結果を正解と照らし合わせ、適合率（precision）・再現率（recall）・F1・AP を全体とクラスごとに算出する。PR カーブは報告（HTML）に出力する。観測記録・AI 結果は変更しない。"
+            "\n\n"
+            "検出レイヤー: 物体検出（AI）の結果、外部 AI 結果のレイヤー、他のツールの結果（多角形・点）。\n"
+            "正解レイヤー: 空の場合は観測記録（検出レイヤーの画像の記録）。長さ・幅・向きのある記録は外形の矩形、その他は記録の点。"
+            "消失・不可・数量 2 以上・削除済みの記録は正解に含めない。不可範囲内の検出は集計しない。"
+            "観測記録と比較する場合は、AI のクラスを観測記録の種別に読み替え（設定ファイルの aiModels の kinds、分類体系の名前・別名）。\n"
+            "判定: 確信度の高い検出から順に、未対応の正解のうち最も重なりの大きいものと 1 対 1 で対応付ける（COCO と同じ）。"
+            "多角形どうしは IoU がしきい値以上、点は相手の多角形の内側、点どうしは一致の距離以内で対応付ける。\n"
+            "クラス整合: オンの場合、クラスが同じか上下の関係（「船舶」と「船舶 > 貨物船」）のときのみ対応付ける。大文字・小文字は区別しない。\n"
+            "報告は大分類のみ: オンの場合、報告（HTML）の表と PR カーブを大分類（「船舶 > 貨物船」は「船舶」）に集計する。"
             "判定と全体の数は変わらず、結果の表・判定つきのレイヤーは細かいクラスのまま。\n"
-            "確信度の列: PR カーブ・AP と確信度の下限に使用（空なら score）。\n"
-            "画像 ID の列: 両方のレイヤーにあれば画像ごとに比べ、検出のない画像の正解は数えない。\n"
+            "確信度の列: PR カーブ・AP と確信度の下限に使用（空の場合は score）。\n"
+            "画像 ID の列: 両方のレイヤーにあれば画像ごとに比較し、検出のない画像の正解は集計しない。\n"
             "出力: 結果の表（クラスごと）、判定つきの検出・正解（緑: 正検出、赤: 誤検出、橙: 見落とし）、PR カーブの表、報告（HTML）。"
         )
 
@@ -213,7 +213,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
         iou = QgsProcessingParameterNumber(self.IOU, tr("IoU のしきい値"), QgsProcessingParameterNumber.Type.Double, 0.5, False, 0.01, 1.0)
         iou.setMetadata({"widget_wrapper": {"decimals": 2}})
         self.addParameter(iou)
-        self.addParameter(QgsProcessingParameterBoolean(self.SAME_CLASS, tr("クラスが一致したときだけ正解（クラス整合）"), True))
+        self.addParameter(QgsProcessingParameterBoolean(self.SAME_CLASS, tr("クラスが一致した場合のみ正解（クラス整合）"), True))
         self.addParameter(QgsProcessingParameterBoolean(self.TOP_CLASS, tr("報告は大分類のみ（「船舶 > 貨物船」は「船舶」に集計）"), False))
         self.addParameter(QgsProcessingParameterField(self.SCORE_FIELD, tr("確信度の列（PR カーブ。空なら score）"), parentLayerParameterName=self.DETECTIONS,
                                                       type=QgsProcessingParameterField.DataType.Numeric, optional=True))
@@ -223,7 +223,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
                                         optional=True),
             QgsProcessingParameterField(self.TRUTH_CLASS, tr("正解のクラスの列（空なら kind・class）"), parentLayerParameterName=self.TRUTHS,
                                         optional=True),
-            QgsProcessingParameterString(self.IMAGE_FIELD, tr("画像 ID の列（両方にあれば画像ごとに比べる）"), IMAGE_FIELD, optional=True),
+            QgsProcessingParameterString(self.IMAGE_FIELD, tr("画像 ID の列（両方にあれば画像ごとに比較）"), IMAGE_FIELD, optional=True),
             QgsProcessingParameterNumber(self.NEAR, tr("点どうしの一致の距離（m）"), QgsProcessingParameterNumber.Type.Double, 10, False, 0),
             QgsProcessingParameterExtent(self.EXTENT, tr("評価する範囲（指定なしで全体）"), optional=True),
         ]
@@ -424,9 +424,9 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
             (tr("検出レイヤー"), self._det_name),
             (tr("正解"), self._truth_name if self._ids else tr("{name}（レイヤー）").format(name=self._truth_name)),
             (tr("IoU のしきい値"), f"{iou_min:g}"),
-            (tr("クラス整合"), tr("オン（同じか上下の関係のクラスだけ）") if same_class else tr("オフ（クラスを見ない）")),
+            (tr("クラス整合"), tr("オン（同じか上下の関係のクラスのみ）") if same_class else tr("オフ（クラスを区別しない）")),
             (tr("確信度の列"), self._score_field or tr("なし")),
-            (tr("比べ方"), tr("画像ごと（{n} 枚）").format(n=len({d.image for d in dets} | {t.image for t in truths})) if by_image else tr("全体で")),
+            (tr("比較方法"), tr("画像ごと（{n} 枚）").format(n=len({d.image for d in dets} | {t.image for t in truths})) if by_image else tr("全体で")),
         ]
         if least > 0:
             conditions.append((tr("確信度の下限"), f"{least:g}"))
@@ -458,7 +458,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
                 dets = [d for d in dets if not inside_any(d, areas)]
                 notes.append(tr("不可範囲の中の検出 {n} 件は対象外").format(n=len(hidden)))
         if not dets and not truths:
-            raise QgsProcessingException(tr("比べる検出も正解もなし（レイヤー・範囲・画像 ID の列を確認）"))
+            raise QgsProcessingException(tr("比較する検出も正解もなし（レイヤー・範囲・画像 ID の列を確認）"))
         return dets, truths
 
     def _kind_reader(self, fields):

@@ -56,17 +56,17 @@ def letter(kind: str, incident: Incident, to: Sequence[str], now: int, pc: str, 
     lines = [incident["title"], ""]
     if kind == "stop":
         subject = f"[MIKAGE] 停止: {incident['title']}"
-        lines += _lines(("始まり", clock(incident["from"], now)), ("分かったこと", incident["why"]), ("影響", incident["affects"]), ("確かめること", incident["hints"]))
+        lines += _lines(("開始", clock(incident["from"], now)), ("判明したこと", incident["why"]), ("影響", incident["affects"]), ("確認事項", incident["hints"]))
         if len(incident["targets"]) > 1:
-            lines += ["", f"止まった対象 {len(incident['targets'])} 件:", *(f"- {t['name']}" for t in incident["targets"])]
-        lines += ["", "戻ったら、もう 1 通送ります。同じ停止では重ねて送りません。"]
+            lines += ["", f"停止した対象 {len(incident['targets'])} 件:", *(f"- {t['name']}" for t in incident["targets"])]
+        lines += ["", "復旧したら、もう 1 通送信します。同じ停止では重ねて送信しません。"]
     else:
         subject = f"[MIKAGE] {'復旧' if kind == 'back' else '停止して復旧'}: {incident['title']}"
         lines += _lines(("停止していた時間", f"{clock(incident['from'], now)} から {clock(incident['to'], now)} まで（{lasted(incident['to'] - incident['from'])}）"),
-                        ("分かったこと", incident["why"] if kind == "both" else ""))
+                        ("判明したこと", incident["why"] if kind == "both" else ""))
     if incident.get("ticket"):
-        lines += _lines(("チケット", f"{incident['ticket']}（原因と対応を書いて完了にする）"))
-    lines += ["", f"出来事の ID: {incident['id']}", f"確認した PC: {pc}", f"くわしい記録: {where}", "", END]
+        lines += _lines(("チケット", f"{incident['ticket']}（原因と対応を記入して完了に変更）"))
+    lines += ["", f"出来事の ID: {incident['id']}", f"確認した PC: {pc}", f"詳しい記録: {where}", "", END]
     return Letter(tuple(to), subject, "\n".join(lines) + "\n")
 
 
@@ -91,7 +91,7 @@ def _shown(i: Item, now: int) -> str:
 
 def _past(i: Incident, now: int) -> str:
     """An 出来事 in a line."""
-    how = "続いている" if i["to"] is None else lasted(i["to"] - i["from"]) + ("で復旧" if i["level"] == STOP else "")
+    how = "継続中" if i["to"] is None else lasted(i["to"] - i["from"]) + ("で復旧" if i["level"] == STOP else "")
     return f"- {clock(i['from'], now)} {WORDS[i['level']]} {i['title']}（{how}）"
 
 
@@ -101,7 +101,7 @@ def summary(items: Mapping[str, Item], incidents: Sequence[Incident], since: int
     n = counts(items.values())
     lines = [f"{_day(now)} {_jst(now):%H:%M} の稼働状況です。", "", f"停止 {n[STOP]}・注意 {n[NOTE]}・正常 {n[OK]}" + (f"・判定なし {n[NONE]}" if n[NONE] else "")]
     if muted:
-        lines += [f"知らせは {muted} まで止めています。"]
+        lines += [f"通知は {muted} まで停止しています。"]
     for level in (STOP, NOTE):
         shown = [i for i in items.values() if i["level"] == level]
         if shown:
@@ -109,14 +109,14 @@ def summary(items: Mapping[str, Item], incidents: Sequence[Incident], since: int
             lines += [_shown(i, now) for group in GROUPS for i in shown if i["group"] == group]
     past = [i for i in incidents if i["level"] in (STOP, WORK) and (i["to"] or now) >= since]
     if past:
-        lines += ["", "■ 前のまとめからの出来事"]
+        lines += ["", "■ 前回のまとめからの出来事"]
         lines += [_past(i, now) for i in past[-MOST:]]
         if len(past) > MOST:
             lines.append(f"  ほか {len(past) - MOST} 件")
     if not n[STOP] and not n[NOTE] and not past:
         lines += ["", "問題はありません。"]
-    lines += ["", f"確認した PC: {pc}", f"くわしい記録: {where}", "",
-              "このまとめは、異常がなくても平日の朝に送ります。届かない朝は、確認する PC かそのタスクが止まっています。", END]
+    lines += ["", f"確認した PC: {pc}", f"詳しい記録: {where}", "",
+              "このまとめは、異常がなくても平日の朝に送信します。届かない場合は、確認用の PC かそのタスクが停止しています。", END]
     head = f"停止 {n[STOP]}・注意 {n[NOTE]}" if n[STOP] or n[NOTE] else "異常なし"
     return Letter(tuple(to), f"[MIKAGE] 稼働状況 {_day(now)}: {head}", "\n".join(lines) + "\n")
 

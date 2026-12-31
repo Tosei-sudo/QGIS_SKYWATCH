@@ -571,7 +571,7 @@ def _need_orgs(client: EsriClient, s: EsriSource, ids: Iterable[str], token: Opt
     there = {i.casefold() for i in client.find(s.url, s.fields["id"], ids, token, out_fields=s.fields["id"])} if ids else set()
     gone = [i for i in ids if i.casefold() not in there]
     if gone:
-        raise EsriError(f"組織「{gone[0]}」はほかの人が削除済み。「最新を取得」のあとで選び直し", code="E302")
+        raise EsriError(f"組織「{gone[0]}」は他の人が削除済み。「最新を取得」の後に再選択", code="E302")
 
 
 def _org_values(o: Organization) -> dict[str, Any]:
@@ -619,7 +619,7 @@ def save_org(client: EsriClient, settings: OrgSettings, o: Organization, token: 
     result = client.apply_edits(s.url, updates=[{"attributes": attributes}], token=token)
     r = (result.update_results or [{}])[0]
     if not r.get("success"):
-        raise EsriError(code="E305", detail="組織の更新: " + ((r.get("error") or {}).get("description") or "ほかの人が削除済みか"))
+        raise EsriError(code="E305", detail="組織の更新: " + ((r.get("error") or {}).get("description") or "他の人が削除済みの可能性"))
     return replace(o, oid=oid)
 
 
@@ -650,7 +650,7 @@ def delete_org(client: EsriClient, settings: OrgSettings, o: Organization, token
         if n:
             used.append(f"下に {n} 組織ある")
     if used:
-        raise InUseError(f"「{o.name}」は{'・'.join(used)}ため削除不可（ほかの人が追加）")
+        raise InUseError(f"「{o.name}」は{'・'.join(used)}ため削除不可（他の人が追加）")
     results = client.delete_features(s.url, [o.oid], token)
     if results and not all(r.get("success") for r in results):
         raise EsriError(code="E305", detail="組織の削除: " + ((results[0].get("error") or {}).get("description") or ""))
@@ -706,9 +706,9 @@ def save_links(client: EsriClient, settings: OrgSettings, links: Sequence[OrgLin
             failures.append((r.get("error") or {}).get("description") or "追加失敗")
     for _i, r in zip(update_at, result.update_results):
         if not r.get("success"):
-            failures.append((r.get("error") or {}).get("description") or "ほかの人が削除済みか")
+            failures.append((r.get("error") or {}).get("description") or "他の人が削除済みの可能性")
     if failures:
-        raise EsriError(f"紐付け {len(failures)} 件をサーバーが受け付けない", code="E305", detail=failures[0])
+        raise EsriError(f"紐付け {len(failures)} 件をサーバーが拒否", code="E305", detail=failures[0])
     return out
 
 
@@ -721,7 +721,7 @@ def delete_links(client: EsriClient, settings: OrgSettings, links: Sequence[OrgL
         results = client.delete_features(s.url, ids[start:start + 500], token)
         failed = [r for r in results if not r.get("success")]
         if failed:
-            raise EsriError(f"紐付け {len(failed)} 件の解除をサーバーが受け付けない", code="E305",
+            raise EsriError(f"紐付け {len(failed)} 件の解除をサーバーが拒否", code="E305",
                             detail=(failed[0].get("error") or {}).get("description") or "")
         removed += len(results) or len(ids[start:start + 500])
     return removed

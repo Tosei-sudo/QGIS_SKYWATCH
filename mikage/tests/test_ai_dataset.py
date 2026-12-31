@@ -216,6 +216,6 @@ def test_not_a_dataset(tmp_path):
         load_dataset(write(tmp_path / "x.json", '{"type": "FeatureCollection"}'))
     with pytest.raises(DatasetError, match="読み込み不可"):
         load_dataset(str(tmp_path / "none.json"))
-    with pytest.raises(DatasetError, match="知らない注釈"):
+    with pytest.raises(DatasetError, match="未対応の注釈"):
         load_dataset(write(tmp_path / "y.json", json.dumps({"format": "satobs-dataset", "groups": [{"format": "kitti", "items": []}]})))
     assert Reader().boxes(Group("yolo"), Item("a.png")) == []

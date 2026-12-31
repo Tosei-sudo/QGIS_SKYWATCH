@@ -112,7 +112,7 @@ def test_the_satellites_by_kind_or_name(mock):
 
 def test_what_cannot_be_asked(mock):
     v = Views(PlainViewEnv(lambda: {"config": mock}, _ask_directly))
-    for body, said in (({}, "見通しの対象を選ぶ"), ({"target": "NO-SUCH"}, "見通しの対象「NO-SUCH」なし"),
+    for body, said in (({}, "見通しの対象を選択"), ({"target": "NO-SUCH"}, "見通しの対象「NO-SUCH」なし"),
                        ({"target": "x", "days": 15}, "期間は 1〜14 日"), ({"target": "x", "days": 0}, "期間は 1〜14 日")):
         status, answer = v.handle("POST", "/sky/sky", {}, body)
         assert status == 400 and answer["error"]["message"] == said

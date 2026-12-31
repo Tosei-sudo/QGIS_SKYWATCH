@@ -130,7 +130,7 @@ def test_the_followers_take_the_new_shape_and_the_area_before_is_logged():
     result = follow_area(client, store, None, settings, "na-000101", NOW + 1)
     assert [r.id for r in result.saved] == ["a"] and result.saved[0].rings == [BIGGER]
     assert [f.request.id for f in result.changed] == ["b"] and not result.held and not result.problems
-    assert result.text() == "地域の形に合わせた依頼 1 件"
+    assert result.text() == "地域の形状に合わせて更新した依頼 1 件"
     after = {r.id: r for r in load_requests(client, store, None)}
     assert after["a"].rings == [BIGGER] and after["a"].area_follow
     assert after["b"].rings == [RING] and after["c"].rings == [RING]
@@ -153,7 +153,7 @@ def test_a_stopped_area_saved_in_mikage_is_logged_as_not_followed():
     save_request(client, store, None, req("a"), NOW)
     result = follow_area(client, store, None, settings, "NA-000101", NOW + 1)
     assert not result.saved and [f.request.id for f in result.skipped] == ["a"]
-    assert result.text() == "地域の形に合わせた依頼 0 件（対象外 1 件）"
+    assert result.text() == "地域の形状に合わせて更新した依頼 0 件（対象外 1 件）"
     assert [r["attributes"]["CHANGE_ACTION"] for r in changes.rows] == [SKIP]
 
 
@@ -166,7 +166,7 @@ def test_one_changed_by_someone_else_first_is_held_and_tried_again():
     todo = follows([a], {"NA-000101": [Area("NA-000101", "横須賀港", [BIGGER])]})
     result = apply_follows(client, store, None, todo, NOW + 120_000)
     assert not result.saved and [f.request.id for f, _why in result.held] == ["a"]
-    assert "ほかの人が先に" in result.held[0][1] and result.text() == "地域の形に合わせた依頼 0 件（保留 1 件）"
+    assert "他の人が先に" in result.held[0][1] and result.text() == "地域の形状に合わせて更新した依頼 0 件（保留 1 件）"
     assert [r["attributes"]["CHANGE_ACTION"] for r in changes.rows] == [HOLD]
     assert load_requests(client, store, None)[0].rings == [RING]
 

@@ -85,7 +85,7 @@ def test_a_qgis_left_open_does_not_write_the_old_one_back(ships, what):  # noqa:
     mine = next(o for o in open_.load() if o.id == "p1")
     begin(w, **(ask_of(w, ["p1"], "荷役") if what == "word" else {"kind": "CLASS_RELABEL", "where": {"classes": [w.ids[SHIP]]}, "things": ["big"], "target": w.ids[AID]}))
     assert w.wait() == ""
-    with pytest.raises(EsriError, match="ほかの人が先に変更"):
+    with pytest.raises(EsriError, match="他の人が先に変更"):
         open_.save([replace(mine, note="前の様子のまま保存")])
     now = next(o for o in open_.load() if o.id == "p1")
     assert (now.kind, now.activity, now.note) == ((SHIP, "荷役", "") if what == "word" else (AID, "停泊", ""))
@@ -192,4 +192,4 @@ def test_only_the_chosen_of_the_result_are_asked_for(ships, monkeypatch):  # noq
     assert (shown["total"], shown["gone"]) == (1, 1)
     assert w.post("relabel_preview", **ask_of(w, ["p1", "q1"], "荷役"))["preview"]["total"] == 2
     monkeypatch.setattr(conditions, "MOST", 1)
-    assert "超えた" in w.refused("relabel_preview", **ask_of(w, ["p1", "q1"], "荷役"))
+    assert "超過" in w.refused("relabel_preview", **ask_of(w, ["p1", "q1"], "荷役"))

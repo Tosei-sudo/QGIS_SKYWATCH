@@ -46,7 +46,7 @@ def test_which_images():
     assert why_not(raster(size=(4000, 4000)), 300).startswith("小さい（画素 92 MB")
     assert why_not(raster(size=(4000, 4000)), 0) == ""
     assert why_not(raster(block=(512, 512)), 0) == "描画の速い形式（タイル）"
-    assert why_not(raster("VRT"), 0) == "VRT（ほかの画像を読む）"
+    assert why_not(raster("VRT"), 0) == "VRT（他の画像を参照）"
     assert why_not(raster(complex=True, sample=4), 0) == "複素数の画素"
     assert why_not(raster(subdatasets=True), 0) == "複数の画像を含むファイル"
     # A JPEG 2000 file is small, its pixels are not.

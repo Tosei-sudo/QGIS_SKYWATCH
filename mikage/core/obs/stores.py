@@ -664,7 +664,7 @@ class _EsriParts:
                     updates.append((o.id, key, {"attributes": {**attributes, oid: have[key][0]}}, attributes))
             deletes += [(o.id, key, row[0]) for key, row in have.items() if key not in want]
             deletes += [(o.id, "", x) for x in self.extra.get(o.id, [])]
-        lost = PartsError(f"移動部品の位置は保存不可（記録とほかの可動部は保存。管理者に連絡: {self.config.fields['pos']}）", code="E305")
+        lost = PartsError(f"移動部品の位置は保存不可（記録と他の可動部は保存。管理者に連絡: {self.config.fields['pos']}）", code="E305")
         if not (adds or updates or deletes):
             if unplaced:
                 raise lost
@@ -698,7 +698,7 @@ class _EsriParts:
             else:
                 failed.append((r.get("error") or {}).get("description") or "更新失敗")
         if failed:
-            raise PartsError(f"可動部 {len(failed)} 件をサーバーが受け付けない（記録は保存）", code="E305", detail=failed[0])
+            raise PartsError(f"可動部 {len(failed)} 件をサーバーが拒否（記録は保存）", code="E305", detail=failed[0])
         if unplaced:
             raise lost
 
@@ -812,7 +812,7 @@ class EsriReviewStore:
 
         r = self.get(review_id)
         if r is None:
-            raise ReviewTaken("確認の記録が見つからない（消された?）", code="E305")
+            raise ReviewTaken("確認の記録が見つからない（削除済みの可能性）", code="E305")
         if r.state != WAITING and not (r.state == REVIEWING and r.reviewer == reviewer):
             who = f"{r.reviewer} さんが" if r.reviewer else ""
             raise ReviewTaken(f"{who}{r.state}にしている", code="E305")
@@ -1026,7 +1026,7 @@ class EsriObservationStore:
         self.last_saved = done
         missed = len(changes) - len(done)
         if missed:
-            raise EsriError(f"記録 {missed} 件の種別・分類 ID をサーバーが受け付けない", code="E305", detail=reason)
+            raise EsriError(f"記録 {missed} 件の種別・分類 ID をサーバーが拒否", code="E305", detail=reason)
         return done
 
     def set_review_states(self, states: dict[str, str]) -> set[str]:
@@ -1122,14 +1122,14 @@ class EsriObservationStore:
         error (TooManyError: a period or condition narrower then).
         """
         if query.everything():
-            raise EsriError("条件なしで全件は読まない（期間・画像・範囲などを指定）")
+            raise EsriError("条件なしの全件取得は不可（期間・画像・範囲などを指定）")
         types, _ = self._layer.ready()
         extra = envelope(query.box) if query.box else None
         out: list[Observation] = []
         for where in query.wheres(self.config.fields, types, self.config.where):
             out = merged(out, self._read(where, extra, limit))
             if len(out) > limit:
-                raise TooManyError(f"件数が上限（{limit:,} 件）を超えた。期間や条件で絞って取得")
+                raise TooManyError(f"件数が上限（{limit:,} 件）を超過。期間や条件で絞り込んで取得")
         # What the layer could not be asked (an attribute it lacks) is tested here.
         return [o for o in out if query.matches(o)]
 
@@ -1332,9 +1332,9 @@ class EsriObservationStore:
                 else:
                     failed.append(((r.get("error") or {}).get("description") or "更新失敗", numbers_sent(f, types)))
         if conflicts or failed:
-            parts = [f"{len(conflicts)} 件はほかの人が先に変更。「最新を取得」を押してから変更"] if conflicts else []
+            parts = [f"{len(conflicts)} 件は他の人が先に変更。「最新を取得」を押してから変更"] if conflicts else []
             if failed:
-                parts.append(f"{len(failed)} 件をサーバーが受け付けない")
+                parts.append(f"{len(failed)} 件をサーバーが拒否")
             if failed:
                 raise EsriError("・".join(parts), code="E305", detail=failed[0][0], values=failed[0][1])
             raise ConflictError("・".join(parts))
@@ -1415,7 +1415,7 @@ class EsriObservationStore:
         if self.parts is not None:
             self.parts.drop([i for i in self.last_removed])
         if failed:
-            raise EsriError(f"{len(failed)} 件の削除をサーバーが受け付けない", code="E305", detail=reason)
+            raise EsriError(f"{len(failed)} 件の削除をサーバーが拒否", code="E305", detail=reason)
         return []
 
 
@@ -1489,7 +1489,7 @@ class EsriAreaStore:
         ids = [i for i in dict.fromkeys(image_ids) if i]
         if not ids:
             if not ands:
-                raise EsriError("条件なしで全件は読まない（画像・期間を指定）")
+                raise EsriError("条件なしの全件取得は不可（画像・期間を指定）")
             return [a for a in self._read(" AND ".join(ands)) if area_in(a, (), start, end)]
         out: dict[str, ObsArea] = {}
         for i in range(0, len(ids), 100):
@@ -1549,7 +1549,7 @@ class EsriAreaStore:
             if not r.get("success"):
                 failed.append((r.get("error") or {}).get("description") or "更新失敗")
         if failed:
-            raise EsriError(f"{len(failed)} 件をサーバーが受け付けない", code="E305", detail=failed[0])
+            raise EsriError(f"{len(failed)} 件をサーバーが拒否", code="E305", detail=failed[0])
 
     def expect_new(self, area_ids: Iterable[str]) -> None:
         """Areas made just now with ids of their own: the next save adds them without asking about them first."""
@@ -1589,7 +1589,7 @@ class EsriAreaStore:
             if self.oids.get(a.id, -1) not in failed:
                 self.oids.pop(a.id, None)
         if failed:
-            raise EsriError(f"不可範囲・誤検出 {len(failed)} 件の削除をサーバーが受け付けない", code="E305", detail=reason)
+            raise EsriError(f"不可範囲・誤検出 {len(failed)} 件の削除をサーバーが拒否", code="E305", detail=reason)
         return []
 
 
@@ -1973,9 +1973,9 @@ class EsriTaxonomyStore:
         if self._members is not None:
             self._save_members(everything, failed)
         if self._lost:
-            raise EsriError(f"「{'」「'.join(self._lost[:3])}」はほかの人が削除済み", code="E302", detail=failed[0] if failed else "")
+            raise EsriError(f"「{'」「'.join(self._lost[:3])}」は他の人が削除済み", code="E302", detail=failed[0] if failed else "")
         if failed:
-            raise EsriError(f"分類 {len(failed)} 件をサーバーが受け付けない", code="E305", detail=failed[0])
+            raise EsriError(f"分類 {len(failed)} 件をサーバーが拒否", code="E305", detail=failed[0])
 
     def _keep_rows(self, taxa: list[Taxon]) -> dict[str, str]:
         """

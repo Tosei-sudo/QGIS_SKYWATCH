@@ -83,7 +83,7 @@ LIFT_MIN = 0.1
 LINK_KINDS = ("所属", "隣接", "関連")
 #: LINK_KIND of a link taken off by hand that the import had made (core/building_areas.py, 2026-12-03): kept as a row so that the
 #: import does not make it again, never read as a link.
-REMOVED_KIND = "外した"
+REMOVED_KIND = "除外"
 NEEDED_OPENING = ("id", "facing", "top")
 NEEDED_TARGET = ("id", "name")
 NEEDED_FOOTPRINT = ("id", "height")
@@ -341,7 +341,7 @@ def save_opening(client: EsriClient, settings: SightSettings, opening: Opening, 
     s = settings.openings
     layer = _layer(client, s, NEEDED_OPENING, "開口部のテーブル", token)
     if opening.top <= opening.bottom:
-        raise ValueError("開口部の上端が下端より上になし")
+        raise ValueError("開口部の上端が下端以下")
     _fits(opening, {"name": "名前", "note": "メモ"}, s.fields, layer)
     feature = opening_feature(opening, s.fields, layer)
     if opening.oid is None:
@@ -874,7 +874,7 @@ def _read_buildings3d(client: EsriClient, settings: SightSettings, lon_lat: Sequ
             base = _number(a.get(s.fields.get("base", ""))) if s.fields.get("base") else None
             raw3d.append((bid, _text(a.get(s.fields.get("name", ""))), int(lod) if lod else 1, base, polygons, ()))
         if no_z:
-            out.problems.append(f"建物の 3D のうち {no_z} 棟に高さ（Z）なし（returnZ に答えないサーバーか）")
+            out.problems.append(f"建物の 3D のうち {no_z} 棟に高さ（Z）なし（returnZ に非対応のサーバーの可能性）")
     except EsriError as error:
         if "取消" in str(error):
             raise
@@ -1080,7 +1080,7 @@ def _doors_of(client: EsriClient, settings: SightSettings, lon_lat: Sequence[flo
     except EsriError as error:
         if "取消" in str(error):
             raise
-        problems.append(f"開口部は読み込み不可（屋根の形のある建物の扉・窓は穴にしない）: {error}")
+        problems.append(f"開口部は読み込み不可（屋根の形のある建物の扉・窓は開口に反映しない）: {error}")
         return out
     outers = {bid: bs.outline_rings(rings)[0] for bid, rings in outlines.items()}
     for o in openings:

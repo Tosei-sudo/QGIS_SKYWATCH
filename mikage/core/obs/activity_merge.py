@@ -22,7 +22,7 @@ _PARTS = re.compile(r"[,、，:：\n\r]")
 
 def word_refusal(word: str) -> str:
     """Why a 活動 cannot be called so ("" it can)."""
-    return f"「{word}」は活動の名前に使えない（区切りの文字 , 、 : を含む）" if _PARTS.search(word) else ""
+    return f"「{word}」は活動の名前に使用不可（区切りの文字 , 、 : を含む）" if _PARTS.search(word) else ""
 
 
 def refusal(taxa: Sequence[Taxon], sources: Sequence[str], target: str, root: str) -> str:

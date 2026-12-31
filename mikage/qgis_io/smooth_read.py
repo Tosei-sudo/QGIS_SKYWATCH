@@ -145,7 +145,7 @@ def _open(key: tuple, turn: int) -> Image:
         raise Gone()
     dataset = gdal.OpenEx(key[0], gdal.OF_RASTER, open_options=list(key[1]))
     if dataset is None:
-        raise RuntimeError(f"{key[0]} を開けない")
+        raise RuntimeError(f"{key[0]} の読み込みに失敗")
     levels = [(1.0, dataset)]
     band = dataset.GetRasterBand(1)
     for i in range(band.GetOverviewCount()):
@@ -245,7 +245,7 @@ def read(provider, bands, extent: QgsRectangle, width: int, height: int, feedbac
         return None
     except Exception as e:  # noqa: BLE001 (drawn as before instead of an empty area)
         from .fast_draw import _tell
-        _tell("MIKAGE の縮小・拡大の描画: 画素を選んで描画", e)
+        _tell("MIKAGE の縮小・拡大の描画: 画素を選択して描画", e)
         return None
 
 
@@ -348,9 +348,9 @@ def _fill(dataset, bands: list, kind: int, column: int, row: int, planes: np.nda
     try:
         read = dataset.ReadRaster(column, row, w, h, buf_type=kind, band_list=bands, buf_obj=planes)
     except RuntimeError as e:  # (gdal.UseExceptions)
-        raise Lost(f"読み込めない: {e}") from e
+        raise Lost(f"読み込みに失敗: {e}") from e
     if read is None:
-        raise Lost(f"読み込めない: {gdal.GetLastErrorMsg()}")
+        raise Lost(f"読み込みに失敗: {gdal.GetLastErrorMsg()}")
 
 
 def _warped_pixels(image: Image, at: int, bands, types, x: math.Axis, y: math.Axis) -> list:

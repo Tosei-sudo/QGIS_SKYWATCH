@@ -203,7 +203,7 @@ def test_one_in_use_on_the_server_is_not_deleted():
     orgs.add({"ORG_ID": "ORG-D11", "ORG_NAME": "第11隊", "PARENT_ID": "ORG-G1"})
     with pytest.raises(EsriError) as e:
         delete_org(client, s, g1)
-    assert e.value.code == "E301" and e.value.message == "「第1支援群」は紐付けが 1 件ある・下に 1 組織あるため削除不可（ほかの人が追加）"
+    assert e.value.code == "E301" and e.value.message == "「第1支援群」は紐付けが 1 件ある・下に 1 組織あるため削除不可（他の人が追加）"
     assert len(orgs.rows) == 2
     links.rows.clear()
     orgs.rows[1]["attributes"]["PARENT_ID"] = None

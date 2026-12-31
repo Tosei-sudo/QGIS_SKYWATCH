@@ -102,11 +102,11 @@ def mode_of(value: Any) -> Optional[str]:
 def approver(role: str, user: str, asked: Asked) -> str:
     """Why this person may not approve (or send back) the 申請 ("": they may)."""
     if asked.state != "asked":
-        return "公開の申請なし（取り消したか、申請のあとに編集された）"
+        return "公開の申請なし（取り消し済みか、申請後に編集済み）"
     if role not in (OWNER, EDIT):
         return "承認・差し戻しは「編集できる」人のみ可能"
     if same_user(asked.by, user):
-        return "自分の申請は承認・差し戻し不可。ほかの「編集できる」人に依頼"
+        return "自分の申請は承認・差し戻し不可。他の「編集できる」人に依頼"
     return ""
 
 

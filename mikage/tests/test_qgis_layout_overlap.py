@@ -297,10 +297,10 @@ def test_a_long_heading_is_shortened_not_cut_and_never_widens_the_dock():
     assert fold.title() == "詳細条件" and fold.toolTip() == ""
     # A tooltip a part gave its fold is kept.
     fold.set_open(False)
-    fold.setToolTip("ふだんは使わない")
+    fold.setToolTip("ふだんは使用しない")
     holder.resize(260, 120)
     settle(10)
-    assert fold.title().endswith("…）") and fold.toolTip() == "ふだんは使わない"
+    assert fold.title().endswith("…）") and fold.toolTip() == "ふだんは使用しない"
     holder.close()
 
 

@@ -37,7 +37,7 @@ def _into(work: Work) -> Into:
 
 
 def _left(records: Records, i: str, m: Any) -> dict[str, Any]:
-    return {"table": records.table, "id": i, "what": (m.object_name or m.kind) if m is not None else "行がない", "kind": m.kind if m is not None else ""}
+    return {"table": records.table, "id": i, "what": (m.object_name or m.kind) if m is not None else "行なし", "kind": m.kind if m is not None else ""}
 
 
 # ---- made -------------------------------------------------------------------------------------------------------
@@ -161,13 +161,13 @@ def held(work: Work, items: Items) -> str:
         return ""
     rows, into = rows_of(work.classes()), _into(work)
     if f"{CLASS_ROW}{into.id}" not in rows and work.former().id_now(into.id, {k[len(CLASS_ROW):] for k in rows if k.startswith(CLASS_ROW)}):
-        return f"「{into.kind}」は今の分類体系にない（あとの統合を先に元に戻す）"
+        return f"「{into.kind}」は今の分類体系になし（後の統合を先に元に戻す）"
     for key, (was, _to) in items.get(CLASSES, {}).items():
         now = rows.get(key)
         if was is None or now is None or now["of"] == was["of"]:
             continue
         if f"{CLASS_ROW}{was['of']}" not in rows:
-            return f"個体「{was['name']}」の元の分類が今の分類体系にない（あとの統合を先に元に戻す）"
+            return f"個体「{was['name']}」の元の分類が今の分類体系になし（後の統合を先に元に戻す）"
         if any(k != key and k.startswith(MEMBER_ROW) and r["of"] == was["of"] and same_name(r["name"]) == same_name(now["name"]) for k, r in rows.items()):
             return f"個体「{now['name']}」が元の分類にもある（「個体の統合」で先に 1 つにする）"
     return ""

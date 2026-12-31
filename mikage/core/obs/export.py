@@ -254,7 +254,7 @@ def _column_of(v: Any, at: str, problems: list[str]) -> Optional[ExportColumn]:
             problems.append(f"{at}.{key} は文字列で指定")
     kinds = place_kinds_of(v.get("placeKinds"), at, problems)
     if kinds and source not in PLACE_SOURCES:
-        problems.append(f"{at} の placeKinds は地名の項目（{'・'.join(PLACE_SOURCES)}）だけに指定")
+        problems.append(f"{at} の placeKinds は地名の項目（{'・'.join(PLACE_SOURCES)}）にのみ指定可能")
         kinds = ()
     return ExportColumn(
         key=v["key"].strip(), source=source, value=v.get("value"),

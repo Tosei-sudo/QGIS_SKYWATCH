@@ -56,7 +56,7 @@ class MainAsk(QObject):
     def waited(self, begin: Callable[[Callable[..., None]], None]) -> dict:
         """What `begin(finish)`, run on QGIS's main thread, finishes with: `finish(value, "")` or `finish(None, why)` once."""
         if not self._one.acquire(blocking=False):
-            raise self.error(f"{self.busy}（少し待って再実行）")
+            raise self.error(f"{self.busy}（しばらく待って再実行）")
         try:
             done = threading.Event()
             box: dict = {}
@@ -68,7 +68,7 @@ class MainAsk(QObject):
             self._main.asked.emit(lambda: begin(finish))
             if not done.wait(WAIT_S):
                 self._main.asked.emit(self.cancel)
-                raise self.error("生成 AI の答えが時間内になし（もう一度）")
+                raise self.error("生成 AI の応答が制限時間内になし（再度実行）")
             if box.get("error"):
                 raise self.error(box["error"])
             return box["value"]
@@ -83,7 +83,7 @@ class MainAsk(QObject):
 class DashboardWords(MainAsk):
     """言葉で作る for core/analysis_server.py (`words(body)`, called in a thread of the server's)."""
 
-    error, busy = dw.WordsError, "ほかの問いを作成中"
+    error, busy = dw.WordsError, "他の問いを作成中"
 
     def __init__(self, context, parent: Optional[QObject] = None):
         super().__init__(parent)
@@ -128,7 +128,7 @@ class DashboardWords(MainAsk):
                 value = dw.panel_of(raw, schema, ask)
             except dc.ChatError as error:
                 if retried:
-                    refuse(f"SQL を直せなかった: {error}", True)
+                    refuse(f"SQL の修正に失敗: {error}", True)
                     return
                 self._write(schema, dc.retry_messages(messages, raw, str(error)), ask, finish, refuse, started, True)
                 return

@@ -94,11 +94,11 @@ class TestNames:
         kept(book, *(dict(id=i, object_id="A", object_name="あおば", image_id=f"d{n}", image_time=day(n)) for n, i in enumerate("abc", 1)))
         o = on(book, 1).submit(139.7, 35.6, FormValues(object="いずも", kind=SHIP), editing=book.record("a"))
         assert o.object_id == "A" and {r.object_name for r in book.records} == {"いずも"}
-        assert book.said[-1] == "いずもを更新。対象物のほかの記録 2 件の名前も変更"
+        assert book.said[-1] == "いずもを更新。対象物の他の記録 2 件の名前も変更"
         # A script too; not one another thing has.
         assert book.update("b", object_name="かが") and {r.object_name for r in book.records} == {"かが"}
         kept(book, dict(id="z", object_id="Z", object_name="ひゅうが"))
-        assert book.update("b", object_name="ひゅうが") is None and "ほかの対象物" in book.status
+        assert book.update("b", object_name="ひゅうが") is None and "他の対象物" in book.status
         # Typed in the form, the name of another thing: this record is that one's, the rest stay.
         o = on(book, 2).submit(139.7, 35.6, FormValues(object="ひゅうが", kind=SHIP), editing=book.record("b"))
         assert o.object_id == "Z" and book.record("a").object_name == "かが"
@@ -107,7 +107,7 @@ class TestNames:
         kept(book, dict(id="a", object_id="A", object_name="あおば"), dict(id="k", object_id="K", object_name="DDH-184"),
              dict(id="p", object_id="P", object_name="5123", kind=PLANE))
         assert not book.rename("A", "ddh 184") and book.record("a").object_name == "あおば"
-        assert book.status == "「DDH-184」はほかの対象物（船舶 > 護衛艦・記録 1 件）の名前。同じ対象物なら統合する"
+        assert book.status == "「DDH-184」は他の対象物（船舶 > 護衛艦・記録 1 件）の名前。同じ対象物の場合は統合"
         assert book.who_has("A", "ddh 184").object_id == "K" and book.who_has("A", "5123") is None
         assert book.who_has("A", "5123", PLANE).object_id == "P"
         assert book.rename("A", "ddh 184", apart=True) and book.record("a").object_name == "ddh 184"
@@ -193,7 +193,7 @@ class TestIndividualOfAThingCarriedOver:
         assert book.form_identified("d2", said, None, a) is None and book.touches_rest(said, None, a)
         o = book.submit(139.7, 35.6, said, source=a)
         assert o.object_id == "A" and {r.object_name for r in book.records} == {"いずも"} and not book.carried()
-        assert book.said[-1] == "いずもを記録。対象物のほかの記録 1 件の名前も変更"
+        assert book.said[-1] == "いずもを記録。対象物の他の記録 1 件の名前も変更"
 
     def test_one_with_a_name_is_asked_about(self, book):
         a, said = self.thing(book, "かが"), FormValues(object="いずも", kind=SHIP)
@@ -231,7 +231,7 @@ class TestOneTopClass:
         self.rows(book)
         a, plane = on(book, 1).record("a"), FormValues(object="5123", kind=PLANE)
         assert book.submit(139.7, 35.6, plane, editing=a) is None and book.record("a").kind == SHIP and book.drafts() == []
-        assert book.status == ("「5123」のほかの記録 2 件は「船舶」。対象物のすべての記録を「航空機」にするか、別の対象物に分けるかを選択")
+        assert book.status == ("「5123」の他の記録 2 件は「船舶」。対象物のすべての記録を「航空機」にするか、別の対象物に分割するかを選択")
         across = book.form_across(plane, a, None)
         assert (across.name, across.was, across.rest) == ("5123", "船舶", 2)
         # Within its 大分類, and the name of another thing: no question.
@@ -240,7 +240,7 @@ class TestOneTopClass:
         assert o.object_id != "A" and (o.object_name, o.kind) == ("5123", PLANE) and book.record("b").kind == SHIP
         o = on(book, 2).submit(139.7, 35.6, FormValues(object="5123", kind=PLANE, across=WHOLE), editing=book.record("b"))
         assert o.object_id == "A" and [(book.record(i).kind, book.record(i).read_kind) for i in "bc"] == [(PLANE, PLANE), (PLANE, SHIP)]
-        assert "対象物のほかの記録 1 件の種別も変更" in book.said[-1]
+        assert "対象物の他の記録 1 件の種別も変更" in book.said[-1]
 
     def test_carried_over(self, book):
         kept(book, dict(id="a", object_id="A", object_name="5123", image_id="d1", image_time=day(1)))
@@ -260,7 +260,7 @@ class TestOneTopClass:
     def test_several_at_once(self, book):
         self.rows(book)
         out = book.update_many(["a", "b"], kind=PLANE)
-        assert not out.saved and out.failed == 2 and [(x.name, x.rest) for x in out.across] == [("5123", 1)] and "分けるかを選択" in out.text()
+        assert not out.saved and out.failed == 2 and [(x.name, x.rest) for x in out.across] == [("5123", 1)] and "分割するかを選択" in out.text()
         out = book.update_many(["a", "b"], kind=PLANE, across=SPLIT)
         assert len({book.record(i).object_id for i in "ab"}) == 1 and book.record("a").object_id != "A" and len(out.saved) == 2
         assert book.record("c").kind == SHIP
@@ -281,7 +281,7 @@ class TestOneTopClass:
         kept(book, dict(id="a", object_id="A", object_name="5123"), dict(id="p", object_id="P", object_name="P-1", kind=PLANE, image_id="d2"),
              dict(id="x", object_id="X", object_name="X", kind="", image_id="d3"))
         assert not book.merge("A", "P") and book.record("a").object_id == "A"
-        assert book.status == "大分類が違う対象物は統合不可（「5123」は船舶、「P-1」は航空機）。先に種別を直す"
+        assert book.status == "大分類が異なる対象物は統合不可（「5123」は船舶、「P-1」は航空機）。先に種別を変更"
         # One without a class (an older record) can be.
         assert book.merge("X", "P") and book.record("x").kind == PLANE
 

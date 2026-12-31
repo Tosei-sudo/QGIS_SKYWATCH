@@ -133,9 +133,9 @@ def test_deleted_by_its_writer_or_the_owner(three):
     first = comment(tanaka, item, "一")[0]
     reply = comment(sato, item, "二", parent=first["id"])[-1]
     body = {"dashboard": item["id"], "id": first["id"]}
-    assert "書いた人（tanaka）" in why(sato.handle("POST", "/comment-delete", {}, body))
+    assert "投稿者（tanaka）" in why(sato.handle("POST", "/comment-delete", {}, body))
     # Somebody else's words would go with it.
-    assert "ほかの人の返信" in why(tanaka.handle("POST", "/comment-delete", {}, body))
+    assert "他の人の返信" in why(tanaka.handle("POST", "/comment-delete", {}, body))
     assert [c["id"] for c in ok(sato.handle("POST", "/comment-delete", {}, {**body, "id": reply["id"]}))["items"]] == [first["id"]]
     comment(sato, item, "三", parent=first["id"])
     assert ok(suzuki.handle("POST", "/comment-delete", {}, body)) == {"items": []} and not rows.rows
@@ -217,7 +217,7 @@ def test_the_history_never_stops_a_save(three):
     info = rows.info
     rows.info = lambda: {**info(), "fields": [{**f, "length": 50} if f["name"] == "LAYOUT" else f for f in info()["fields"]]}
     answer = ok(suzuki.handle("POST", "/save", {}, {"id": item["id"], "revision": 1, "title": "x", "layout": LAYOUT}))
-    assert answer["item"]["revision"] == 2 and answer["note"].startswith("変更履歴に残せず: 構成が変更履歴の表の上限（50 文字）")
+    assert answer["item"]["revision"] == 2 and answer["note"].startswith("変更履歴の記録に失敗: 構成が変更履歴の表の上限（50 文字）")
     del rows.types["LAYOUT"]
     rows.info = info
     answer = ok(suzuki.handle("POST", "/save", {}, {"id": item["id"], "revision": 2, "title": "y", "layout": LAYOUT}))

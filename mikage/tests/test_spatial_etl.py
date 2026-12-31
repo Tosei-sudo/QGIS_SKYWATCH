@@ -20,7 +20,7 @@ NOW = dt.datetime(2026, 12, 20, 9, 0)
 
 
 def _pipeline(**write):
-    """観測 → 最近だけ → 重複を除く → 種類の名前を結ぶ → 地域で空間結合 → TBL_OUT に書く."""
+    """観測 → 最近だけ → 重複を除外 → 種類の名前を結ぶ → 地域で空間結合 → TBL_OUT に書く."""
     target = {"type": "sde", "connection": "本番", "name": "TBL_OUT"}
     return {
         "format": etl.FORMAT, "version": 1, "name": "最近の観測と地域", "description": "テスト",
@@ -64,8 +64,8 @@ def test_check_names_what_to_fix_in_the_persons_words():
     p["nodes"][0]["source"]["connection"] = "検証"  # 設定にない接続
     got = _messages(p)
     assert ("recent", "絞り込み: {基準日-7d} の「基準日」は実行時の値にない", "error") in got
-    assert ("named", "属性で結ぶ: 入力（結合するもの）がつながっていない", "error") in got
-    assert ("obs", "読む: 設定ファイルに接続「検証」がない（spatialEtl）", "error") in got
+    assert ("named", "属性で結合: 入力（結合するもの）が未接続", "error") in got
+    assert ("obs", "読み込み: 設定ファイルに接続「検証」なし（spatialEtl）", "error") in got
     # 設定を見ないとき (Web ツールの中) は接続の名前を問わない
     assert not any(node == "obs" for node, *_ in _messages(p, None))
 
@@ -73,23 +73,23 @@ def test_check_names_what_to_fix_in_the_persons_words():
 def test_a_loop_and_a_node_leading_nowhere():
     p = _pipeline()
     p["nodes"][3]["inputs"] = {"in": "uniq"}  # recent ← uniq ← recent
-    with pytest.raises(etl.EtlError, match="輪"):
+    with pytest.raises(etl.EtlError, match="循環"):
         etl.order(p)
-    assert any("輪" in m for _, m, _ in _messages(p))
+    assert any("循環" in m for _, m, _ in _messages(p))
     p = _pipeline()
     p["nodes"].append({"id": "spare", "kind": "buffer", "inputs": {"in": "obs"}, "distance": 100})
-    assert ("spare", "バッファ: 先がどこにもつながっていない（書く部品まで線を引く）", "warn") in _messages(p)
+    assert ("spare", "バッファ: 出力が未接続（書き出しの部品まで線を引く）", "warn") in _messages(p)
     p["nodes"] = [n for n in p["nodes"] if n["kind"] != "write"]
-    assert (None, "書く部品がない", "warn") in _messages(p)
+    assert (None, "書き出しの部品なし", "warn") in _messages(p)
 
 
 @pytest.mark.parametrize("node, message", [
-    ({"kind": "read", "source": {"type": "file", "folder": "共有", "path": "../secret.csv"}}, "フォルダの中から"),
+    ({"kind": "read", "source": {"type": "file", "folder": "共有", "path": "../secret.csv"}}, "フォルダ内から"),
     ({"kind": "read", "source": {"type": "file", "folder": "共有", "path": "a.geojson"}}, "形の種類"),
     ({"kind": "read", "source": {"type": "service", "url": "https://gis.example/arcgis/rest/services/x"}}, "FeatureServer/0"),
     ({"kind": "calc", "inputs": {"in": "obs"}, "field": "1BAD", "type": "TEXT", "expression": "1"}, "計算する列の名前"),
     ({"kind": "buffer", "inputs": {"in": "obs"}, "distance": "遠く"}, "距離を数か"),
-    ({"kind": "spatialjoin", "inputs": {"target": "obs", "join": "area"}, "relation": "near"}, "距離内は距離"),
+    ({"kind": "spatialjoin", "inputs": {"target": "obs", "join": "area"}, "relation": "near"}, "距離内の場合は距離"),
     ({"kind": "merge", "inputs": {"in": ["obs"]}}, "2 つ以上"),
     ({"kind": "write", "inputs": {"in": "obs"}, "target": {"type": "sde", "connection": "本番", "name": "TBL_OUT"},
       "mode": "upsert"}, "キーの列"),
@@ -145,7 +145,7 @@ def test_a_try_run_reads_a_few_rows_writes_nothing_and_shows_every_node():
     assert sj["features"]["features"][0]["geometry"] == {"type": "Point", "coordinates": [5.0, 5.0]}
     assert sj["geometry"] == "Point" and sj["wkid"] == 4326
     out = nodes["out"]
-    assert out["written"] is False and out["plan"] == "中身を入れ替える" and out["count"] == 3
+    assert out["written"] is False and out["plan"] == "内容を入れ替え" and out["count"] == 3
     assert out["matched"] == ["OBS_ID", "KIND_NAME", "AREA_NAME"] and "Join_Count" in out["dropped"]
     assert a.rows(os.path.join(SDE, "TBL_OUT")) == before
     assert not [p for p in a.data if p.startswith("memory")]  # 途中のものは消す
@@ -189,7 +189,7 @@ def test_a_failed_write_leaves_the_target_as_it_was():
     report = _runner(a, mode="full").run()
     assert not report["ok"] and report["failed"] == "out"
     assert "insert failed" in report["nodes"]["out"]["error"]
-    assert report["messages"] == ["書く で止まった: ERROR 999999: insert failed (test)"]
+    assert report["messages"] == ["書き出し で停止: ERROR 999999: insert failed (test)"]
     assert a.rows(out) == before
 
 
@@ -202,8 +202,8 @@ def test_a_missing_target_is_made_and_a_file_is_moved_into_place(tmp_path):
                        "target": {"type": "file", "folder": "共有", "format": "csv", "name": "最近の観測"}})
     places = dict(PLACES, 共有={"kind": "folder", "path": str(tmp_path)})
     tried = etl.Runner(a, p, None, "try", places, now=NOW).run()
-    assert tried["nodes"]["out"]["plan"] == "新しく作って入れる"
-    assert tried["nodes"]["csv"].items() >= {"plan": "ファイルを作る", "written": False}.items()
+    assert tried["nodes"]["out"]["plan"] == "新規に作成して追加"
+    assert tried["nodes"]["csv"].items() >= {"plan": "ファイルを作成", "written": False}.items()
     assert not list(tmp_path.iterdir())
     report = etl.Runner(a, p, None, "full", places, now=NOW).run()
     assert report["ok"], report
@@ -273,7 +273,7 @@ def test_merging_points_with_areas_is_refused_with_the_reason():
         {"id": "w", "kind": "write", "inputs": {"in": "m"}, "target": {"type": "result", "format": "geojson"}}]}
     report = etl.Runner(a, p, None, "try", PLACES).run()
     assert report["failed"] == "m"
-    assert report["messages"] == ["まとめる で止まった: 形の種類が違うもの（Point・Polygon）は縦につなげない"]
+    assert report["messages"] == ["まとめる で停止: 形の種類が異なるもの（Point・Polygon）は縦の結合不可"]
 
 
 def test_a_run_with_problems_does_not_start():
@@ -357,7 +357,7 @@ def test_stage_runs_the_tool_without_writing_and_makes_the_sd(tmp_path, clean_mo
     report = json.loads(a.gp_result.params[2].value)
     assert report["ok"] is True
     assert [p.name for p in a.gp_result.params] == ["param1", "param2", "report"]
-    assert any(m.startswith("書く: ") and m.endswith(" 件（中身を入れ替える）") for m in a.messages)
+    assert any(m.startswith("書き出し: ") and m.endswith(" 件（内容を入れ替え）") for m in a.messages)
 
 
 def test_stage_refuses_data_the_server_would_copy(tmp_path, clean_modules):
@@ -374,7 +374,7 @@ def test_stage_refuses_data_the_server_would_copy(tmp_path, clean_modules):
 def test_stage_refuses_an_unfinished_pipeline(tmp_path):
     p = _pipeline()
     p["nodes"].append({"id": "spare", "kind": "buffer", "inputs": {"in": "obs"}, "distance": 100})
-    with pytest.raises(etl.EtlError, match="先がどこにもつながっていない"):
+    with pytest.raises(etl.EtlError, match="出力が未接続"):
         etl.stage(FakeArcpy(), p, PLACES, str(tmp_path), {"name": "x"})
 
 
@@ -420,6 +420,6 @@ def test_the_command_answers_in_a_file_with_progress_on_stdout(tmp_path, monkeyp
     assert {"name": "TBL_KIND", "kind": "table"} in items
     req.write_text(json.dumps({"place": "ない"}, ensure_ascii=False), encoding="utf-8")
     etl.main(["describe", str(req), str(ans)])
-    assert json.loads(ans.read_text(encoding="utf-8")) == {"ok": False, "error": "設定ファイルに「ない」がない（spatialEtl）",
+    assert json.loads(ans.read_text(encoding="utf-8")) == {"ok": False, "error": "設定ファイルに「ない」なし（spatialEtl）",
                                                          "kind": "EtlError"}
     assert etl.main(["walk", str(req), str(ans)]) == 2

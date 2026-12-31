@@ -48,19 +48,19 @@ def _p(name: str) -> Choice:
 
 
 TEMPLATES: tuple[Template, ...] = (
-    Template("DEV", "開発管理", "不具合・要望を受けて直し、リリースするまで", (
+    Template("DEV", "開発管理", "不具合・要望の受け付けから、修正・リリースまで", (
         _s("新規", TODO, "gray"), _s("受付済み", TODO, "blue"), _s("対応中", DOING, "orange"), _s("確認待ち", DOING, "purple"),
         _s("保留", DOING, "gray", True), _s("完了", DONE, "green"), _s("対応しない", DONE, "gray"),
         _k("不具合", "red"), _k("要望", "blue"), _k("質問", "teal"), _k("作業", "gray"),
         _p("QGIS の画面"), _p("統合データ分析"), _p("撮像依頼・撮像計画"), _p("観測記録"), _p("設定・配布"))),
-    Template("WORK", "業務管理", "依頼を受けて分担し、確認を経て終えるまで", (
+    Template("WORK", "業務管理", "依頼の受け付けから、分担・確認・完了まで", (
         _s("依頼", TODO, "gray"), _s("作業中", DOING, "orange"), _s("上長確認", DOING, "purple"), _s("完了", DONE, "green"), _s("取りやめ", DONE, "gray"),
         _k("作業", "blue"), _k("定例", "teal"), _k("調整", "purple"), _k("問い合わせ", "orange"))),
     Template("AI", "AI 管理", "AI モデルの学習・評価・公開と、誤検出の改善", (
         _s("候補", TODO, "gray"), _s("データ準備", DOING, "blue"), _s("学習中", DOING, "orange"), _s("評価", DOING, "purple"), _s("公開", DONE, "green"),
         _s("見送り", DONE, "gray"),
         _k("モデルの学習", "purple"), _k("誤検出の改善", "red"), _k("教師データ", "blue"), _k("評価", "teal"))),
-    Template("EMPTY", "空", "状態は「未着手」「進行中」「完了」の 3 つだけ。あとから足す", (
+    Template("EMPTY", "空", "状態は「未着手」「進行中」「完了」の 3 つのみ。後から追加可能", (
         _s("未着手", TODO, "gray"), _s("進行中", DOING, "orange"), _s("完了", DONE, "green"), _k("作業", "blue"))),
 )
 BY_ID = {t.id: t for t in TEMPLATES}

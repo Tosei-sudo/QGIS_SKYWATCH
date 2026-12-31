@@ -43,7 +43,7 @@ USES = {
     "detectionOutputs": "検出結果の転記先", "aiResultSources": "外部 AI の結果", "featureUse": "機能の使われ方", "dashboards": "ダッシュボード",
     "dashboardComments": "ダッシュボードのコメント", "dashboardRevisions": "ダッシュボードの変更履歴", "dashboardMetrics": "ダッシュボードの共通の指標",
     "dashboardEditing": "ダッシュボードを編集中の人", "tickets": "チケット管理", "notices": "通知", "knowledge": "ナレッジ",
-    "analysisTables": "統合データ分析のそのほかの表",
+    "analysisTables": "統合データ分析のその他の表",
 }
 
 
@@ -127,7 +127,7 @@ def _seen(t: Tried, settings: UptimeSettings, said: str, **what: Any) -> Seen:
     value = f"{said} {seconds_text(t.seconds)}"
     if t.seconds > settings.slow_seconds:
         return Seen(level=NOTE, value=value, needs=SLOWS, group="arcgis", **{
-            **what, "title": f"{of(what['name'])}応答が遅い", "why": f"応答に {seconds_text(t.seconds)}（{settings.slow_seconds:g} 秒を超えた確認が {SLOWS} 回続いた）"})
+            **what, "title": f"{of(what['name'])}応答が遅い", "why": f"応答に {seconds_text(t.seconds)}（{settings.slow_seconds:g} 秒を超えた確認が {SLOWS} 回連続）"})
     return Seen(level=OK, value=value, group="arcgis", **what)
 
 
@@ -141,8 +141,8 @@ def check_portals(client: EsriClient, config: Any, settings: UptimeSettings) -> 
         name = "ポータル" if len(portals) == 1 else f"ポータル（{place_of(portal)}）"
         t = tried(lambda url=portal: client.ask(f"{url}/sharing/rest/info", {}))
         out.append(_seen(t, settings, "応答", id=f"portal:{portal}", name=name, place=place_of(portal), head=True, title=f"{of(name)}応答なし",
-                         affects="サインインと、設定ファイルの配布が止まる",
-                         hints=f"{portal} をブラウザで開けるか。Portal for ArcGIS と Web Adaptor（IIS）のサービスが動いているか"))
+                         affects="サインインと、設定ファイルの配布が停止",
+                         hints=f"{portal} をブラウザで開けるか確認。Portal for ArcGIS と Web Adaptor（IIS）のサービスが動作しているか"))
     return out
 
 
@@ -154,8 +154,8 @@ def check_sites(client: EsriClient, config: Any, settings: UptimeSettings) -> li
         name = "ArcGIS Server" if len(sites) == 1 else f"ArcGIS Server（{site.name}）"
         t = tried(lambda url=site.url: client.ask(f"{url}/rest/info", {}))
         out.append(_seen(t, settings, "応答", id=f"site:{site.url}", name=name, place=place_of(site.url), head=True, title=f"{of(name)}応答なし",
-                         affects="このサーバーの表と画像カタログを使う機能がすべて止まる",
-                         hints=f"{site.url}/rest/info をブラウザで開けるか。ArcGIS Server と Web Adaptor（IIS）のサービスが動いているか"))
+                         affects="このサーバーの表と画像カタログを使用する機能がすべて停止",
+                         hints=f"{site.url}/rest/info をブラウザで開けるか確認。ArcGIS Server と Web Adaptor（IIS）のサービスが動作しているか"))
     return out
 
 
@@ -203,11 +203,11 @@ def check_services(client: EsriClient, config: Any, settings: UptimeSettings, he
     for s in services:
         said = "1 件の読み取り" if s.layer is not None else "応答"
         what: dict[str, Any] = {
-            "id": f"service:{s.url}", "name": s.name, "place": _portal_down(s.url, heads) or place_of(s.url), "affects": f"使えなくなる機能: {s.uses}",
+            "id": f"service:{s.url}", "name": s.name, "place": _portal_down(s.url, heads) or place_of(s.url), "affects": f"使用不可になる機能: {s.uses}",
             "title": f"{of(s.name)}{'読み取りに失敗' if s.layer is not None else '応答なし'}",
-            "hints": f"{s.url} をブラウザで開けるか。ArcGIS Server Manager でサービスが「開始」か。ほかのサービスも同時に止まったなら Oracle が動いているか"}
+            "hints": f"{s.url} をブラウザで開けるか確認。ArcGIS Server Manager でサービスが「開始」か。他のサービスも同時に停止した場合は Oracle が動作しているか"}
         if s.url not in answers:
-            out.append(Seen(level=STOP, value="ArcGIS Server の応答なし", why="ArcGIS Server の応答がないため、確かめていない", needs=FAILS, group="arcgis", **what))
+            out.append(Seen(level=STOP, value="ArcGIS Server の応答なし", why="ArcGIS Server の応答がないため未確認", needs=FAILS, group="arcgis", **what))
         elif answers[s.url] is not None:
             out.append(_seen(answers[s.url], settings, said, **what))
         else:
@@ -242,12 +242,12 @@ def check_certificates(urls: Iterable[str], settings: UptimeSettings, now: int, 
         shown = host if port == 443 else f"{host}:{port}"
         what: dict[str, Any] = {
             "id": f"certificate:{shown}", "group": "arcgis", "name": f"サーバー証明書（{shown}）", "place": host, "daily": True,
-            "affects": "期限が切れると、MIKAGE とブラウザのどちらもこのサーバーにつながらない", "hints": "証明書を更新し、IIS と ArcGIS の割り当てを新しいものに替える"}
+            "affects": "期限が切れると、MIKAGE とブラウザのどちらからもこのサーバーに接続不可", "hints": "証明書を更新し、IIS と ArcGIS の割り当てを新しい証明書に変更"}
         try:
             left = (ends_of(host, port, context) - now) / DAY
         except ssl.SSLCertVerificationError as error:
             if error.verify_code == _EXPIRED:
-                out.append(Seen(level=STOP, value="期限切れ", title=f"サーバー証明書（{shown}）の期限切れ", why="証明書の期限が切れている", **what))
+                out.append(Seen(level=STOP, value="期限切れ", title=f"サーバー証明書（{shown}）の期限切れ", why="証明書の期限切れ", **what))
             else:
                 out.append(Seen(level=NOTE, value="確認不可", title=f"サーバー証明書（{shown}）は確認不可",
                                 why=f"この PC では証明書を信頼できない（{error.verify_message or error.reason}）。社内の認証局なら --ca-file で指定", **what))
@@ -257,7 +257,7 @@ def check_certificates(urls: Iterable[str], settings: UptimeSettings, now: int, 
             continue
         near = left <= settings.certificate_days
         out.append(Seen(level=NOTE if near else OK, value=f"残り {int(left)} 日", title=f"サーバー証明書（{shown}）の期限が近い" if near else "",
-                        why=f"証明書の期限まで {int(left)} 日（{settings.certificate_days:g} 日前から知らせる）" if near else "", **what))
+                        why=f"証明書の期限まで {int(left)} 日（{settings.certificate_days:g} 日前から通知）" if near else "", **what))
     return out, kept
 
 
@@ -272,7 +272,7 @@ def check_tables(client: EsriClient, config: Any, cancelled: Callable[[], bool] 
     return Seen("tables", "arcgis", "属性と編集の可否", NOTE if bad else OK, f"{len(results)} 件を点検: 問題 {len(bad)}・注意 {notes}", daily=True,
                 title=f"接続と表の点検で問題 {len(bad)} 件" if bad else "",
                 why="\n".join(lines[:5]) + (f"\nほか {len(lines) - 5} 件" if len(lines) > 5 else ""),
-                affects="その表や項目を使う機能が働かない" if bad else "", hints="MIKAGE のメニュー「接続と表の点検…」で全件を見る" if bad else "")
+                affects="その表や項目を使用する機能が動作しない" if bad else "", hints="MIKAGE のメニュー「接続と表の点検…」で全件を表示" if bad else "")
 
 
 __all__ = ["Service", "USES", "check_certificates", "check_portals", "check_services", "check_sites", "check_tables", "place_of", "services_of", "tried"]

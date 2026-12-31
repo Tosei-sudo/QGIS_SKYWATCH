@@ -232,7 +232,7 @@ def test_the_dem_is_read_from_an_image_service_in_tiles_and_kept(tmp_path):
     # Asked again for the area: the file kept.
     assert dem_io.fetch_dem(dem, box, ask, lambda *_: pytest.fail("read again"), folder=str(tmp_path)) == path
     # An error answer, or a file set instead of a service.
-    with pytest.raises(dem_io.DemError, match="標高を返さない"):
+    with pytest.raises(dem_io.DemError, match="標高の応答なし"):
         dem_io.fetch_dem(dem, (10, 10, 10.1, 10.1), ask, lambda *_: b'{"error": {"code": 400, "message": "Invalid"}}', folder=str(tmp_path))
     assert dem_io.fetch_dem(DemSettings(file=path), box, ask, post) == path
     with pytest.raises(dem_io.DemError, match="見つからない"):

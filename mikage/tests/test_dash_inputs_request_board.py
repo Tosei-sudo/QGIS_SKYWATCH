@@ -171,11 +171,11 @@ def test_moves_that_the_rules_do_not_allow_are_refused_with_why(world):
     assert out["saved"] == [] and not out["ok"] and out["wrote"] == []
     why = "\n".join(out["failed"])
     assert "承認済みは差し戻し不可" in why and "却下済みは変更不可" in why
-    assert "承認済みは申請中へ戻せない" in board.move(k, {"store": "撮像依頼", "ids": ["R-1"], "to": "draft"})["failed"][0]
-    assert "出し直し待ち" in board.move(k, {"store": "撮像依頼", "ids": ["B-1"], "to": "active"})["failed"][0]
+    assert "承認済みは申請中への変更不可" in board.move(k, {"store": "撮像依頼", "ids": ["R-1"], "to": "draft"})["failed"][0]
+    assert "再申請待ち" in board.move(k, {"store": "撮像依頼", "ids": ["B-1"], "to": "active"})["failed"][0]
     # 読んだあとにほかの人が変えたものは保存しない
     late = board.move(k, {"store": "撮像依頼", "ids": ["R-2"], "to": "active", "seen": {"R-2": updated(fake, "R-2") - 5000}})
-    assert "ほかの人が先に変更" in late["failed"][0] and status(fake, "R-2") == "申請中"
+    assert "他の人が先に変更" in late["failed"][0] and status(fake, "R-2") == "申請中"
     # 申請中 → 無効 = 却下（理由が要る）。同じ枠へは何もしない
     with pytest.raises(InputError, match="却下の理由"):
         board.move(k, {"store": "撮像依頼", "ids": ["R-2", "R-1"], "to": "off"})

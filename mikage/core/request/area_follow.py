@@ -39,7 +39,7 @@ from .store import HistoryRow, RequestStoreConfig, _layer, _only, load_requests,
 #: What was done to a request (the change log's ACTION).
 UPDATE, HOLD, SKIP, UNDO = "更新", "保留", "対象外", "元に戻す"
 #: A request whose area is not its area's any more, not following it (shown, never logged).
-CHANGED = "形が違う"
+CHANGED = "形式が不正"
 #: The requests whose area follows their area's (完了 ones keep theirs).
 FOLLOWED = ("有効", "停止", "申請中", "差し戻し")
 #: How many changes the log list reads at most.
@@ -81,7 +81,7 @@ def follows(requests: Sequence[ImagingRequest], areas: Mapping[str, Sequence[Any
             out.append(Follow(r, key, SKIP, f"地域 {r.named_area_id} が地名の表になし（削除か管理番号の変更）"))
             continue
         if len(rows) > 1:
-            out.append(Follow(r, key, SKIP, f"管理番号 {r.named_area_id} の地域が {len(rows)} 件（重なりを直すまで合わせない）",
+            out.append(Follow(r, key, SKIP, f"管理番号 {r.named_area_id} の地域が {len(rows)} 件（重複を解消するまで更新しない）",
                               area_name=rows[0].name))
             continue
         a = rows[0]
@@ -92,12 +92,12 @@ def follows(requests: Sequence[ImagingRequest], areas: Mapping[str, Sequence[Any
             continue
         new = [[list(p[:2]) for p in ring] for ring in a.rings]
         if not r.area_follow:
-            out.append(Follow(r, key, CHANGED, f"地域「{a.name}」の形が変わった（地域の形に合わせるがオフなので、依頼の範囲はそのまま）",
+            out.append(Follow(r, key, CHANGED, f"地域「{a.name}」の形状が変更済み（「地域の形に合わせる」がオフのため、依頼の範囲は変更なし）",
                               new, a.name))
         elif not a.active:
-            out.append(Follow(r, key, SKIP, f"地域「{a.name}」が使用停止（依頼の範囲はそのまま。依頼を止めるかは担当が決める）", new, a.name))
+            out.append(Follow(r, key, SKIP, f"地域「{a.name}」が使用停止（依頼の範囲は変更なし。依頼を停止するかは担当者が判断）", new, a.name))
         else:
-            out.append(Follow(r, key, UPDATE, f"地域「{a.name}」の形に合わせた", new, a.name))
+            out.append(Follow(r, key, UPDATE, f"地域「{a.name}」の形状に合わせて更新", new, a.name))
     return out
 
 
@@ -140,7 +140,7 @@ class FollowResult:
         if not (self.saved or self.held or self.skipped):
             return ""
         more = [f"{label} {len(items)} 件" for label, items in (("保留", self.held), ("対象外", self.skipped)) if items]
-        return f"地域の形に合わせた依頼 {len(self.saved)} 件" + (f"（{'・'.join(more)}）" if more else "")
+        return f"地域の形状に合わせて更新した依頼 {len(self.saved)} 件" + (f"（{'・'.join(more)}）" if more else "")
 
 
 def change_of(f: Follow, action: str, reason: str, rings: Optional[list] = None) -> AreaChange:
@@ -169,8 +169,8 @@ def apply_follows(client: EsriClient, store: RequestStoreConfig, token: Optional
             logged.append(change_of(f, UPDATE, f.reason))
         for r, error in sent.failed:
             f = by_id[r.id]
-            why = ("ほかの人が先に依頼を変更（次の計算でまた試す）" if isinstance(error, ConflictError)
-                   else f"保存不可（{error}。次の計算でまた試す）")
+            why = ("他の人が先に依頼を変更（次の計算で再試行）" if isinstance(error, ConflictError)
+                   else f"保存不可（{error}。次の計算で再試行）")
             out.held.append((f, why))
             logged.append(change_of(f, HOLD, why))
     if log_skips:
@@ -263,14 +263,14 @@ def undo_change(client: EsriClient, store: RequestStoreConfig, token: Optional[s
     with the area it had. The request as saved, and what could not be logged.
     """
     if not change.undoable:
-        raise EsriError("元に戻せるのは「更新」の記録だけ")
+        raise EsriError("元に戻せるのは「更新」の記録のみ")
     before = [[list(p[:2]) for p in ring] for ring in request.rings]
     saved = save_request(client, store, token, replace(request, rings=[[list(p[:2]) for p in ring] for ring in change.rings],
                                                        area_follow=False), now)
     problems: list[str] = []
     when = f"（{change.change_id[:8]}）" if change.change_id else ""
     log = AreaChange(request_id=request.id, name=request.name, area_id=change.area_id, action=UNDO,
-                     reason=f"地域の形に合わせた変更{when}を元に戻した。地域の形に合わせるはオフ", rings=before,
+                     reason=f"地域の形状に合わせた変更{when}を元に戻し、「地域の形に合わせる」をオフに変更", rings=before,
                      change_id=str(uuid.uuid4()).upper())
     if store.area_changes:
         try:
@@ -364,8 +364,8 @@ def redo_mark(row: HistoryRow, current: Optional[Sequence], today: date) -> str:
 
 
 def redo_text(mark: str) -> str:
-    return {REDO: "出し直し候補（地域の形が変わった。書き出し直すと新しい形で出る）",
-            KEPT: "システムには前の形で採用済み（地域の形が変わった。書き出し直しても採否は新しい形に引き継なし）"}.get(mark, "")
+    return {REDO: "出し直し候補（地域の形状が変更済み。書き出し直すと新しい形状で出力）",
+            KEPT: "システムには前の形で採用済み（地域の形状が変更済み。書き出し直しても採否は新しい形状に引き継なし）"}.get(mark, "")
 
 
 def redo_count(rows: Sequence[HistoryRow], requests: Sequence[ImagingRequest], today: date) -> int:

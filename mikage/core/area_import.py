@@ -344,7 +344,7 @@ def _shape_of(rows: Sequence[SourceRow], radius: float, join: Callable[[list], l
         elif r.line:
             lines += 1
     if points:
-        notes.append(f"点 {points} 件は取り込まない（「点は半径 … m の円にして取り込む」にチェックで取り込める）")
+        notes.append(f"点 {points} 件は取り込み対象外（「点は半径 … m の円にして取り込む」にチェックで取り込み可能）")
     if lines:
         notes.append(f"線 {lines} 件は取り込まない")
     if not shapes:
@@ -436,7 +436,7 @@ class _Planner:
             if found:
                 texts[role] = found[0]
                 if len({norm(t) for t in found}) > 1:
-                    line.notes.append(f"地物ごとに{LABELS[role]}が違う（最初の「{found[0]}」）")
+                    line.notes.append(f"地物ごとに{LABELS[role]}が異なる（先頭の「{found[0]}」）")
         return texts
 
     def _new(self, area_id: str, texts: dict[str, str], line: Line) -> OrgArea:
@@ -459,7 +459,7 @@ class _Planner:
                 continue
             v, why = self.values.read(role, text)
             if why:
-                line.notes.append(why + ("（今のまま）" if line.before is not None else f"（{FALLBACK.get(role, '空')}）"))
+                line.notes.append(why + ("（変更なし）" if line.before is not None else f"（{FALLBACK.get(role, '空')}）"))
                 if line.before is not None or v is None:
                     continue
             area = _with(area, role, v)
@@ -493,7 +493,7 @@ class _Planner:
             parent, line.parent_line = self._parent(text, line, ids)
             if line.parent_line:
                 continue
-            left = "（今のまま）" if line.before is not None else "（空）"
+            left = "（変更なし）" if line.before is not None else "（空）"
             if not parent:
                 line.notes.append(f"上位の地域「{text}」が見つからない{left}")
             elif line.area.id and norm(parent) == norm(line.area.id):
@@ -638,7 +638,7 @@ class _Saving:
                 updates.append((line, a))
                 continue
             if a.id and a.id.casefold() in taken:
-                self.result.failed.append((a.name, f"管理番号「{a.id}」はほかの地域が使用中"))
+                self.result.failed.append((a.name, f"管理番号「{a.id}」は他の地域が使用中"))
                 continue
             if line.country_from_shape and country_at is not None and a.has_shape:
                 p = point_inside(a.rings or [])
@@ -728,7 +728,7 @@ class _Saving:
             if above is not None and above.id and column in self.types:
                 parents.append((line, above.id))
             else:
-                why = "上位の地域に管理番号がない" if above is not None and not above.id else "上位の地域が取り込めなかった"
+                why = "上位の地域に管理番号なし" if above is not None and not above.id else "上位の地域の取り込みに失敗"
                 self.result.failed.append((line.area.name, f"上位の地域の設定不可（{why}）"))
         return parents
 

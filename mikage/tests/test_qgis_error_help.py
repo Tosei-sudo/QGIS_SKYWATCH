@@ -75,7 +75,7 @@ def test_the_message_bar_and_a_status_line_open_the_help_at_the_code(plugin):
 
     # A dock's status line: the hand and a click while its text has a code; plain text all the while.
     label = plain_label(QLabel())
-    label.setText(errors.tagged("保存に失敗: ほかの人が先に変更", "E301"))
+    label.setText(errors.tagged("保存に失敗: 他の人が先に変更", "E301"))
     label.show()
     QApplication.sendEvent(label, QEvent(QEvent.Type.Enter))
     assert label.cursor().shape() == Qt.CursorShape.PointingHandCursor and label.textFormat() == Qt.TextFormat.PlainText
@@ -106,12 +106,12 @@ def test_a_message_back_on_top_keeps_one_button():
         bar.pushMessage("観測記録", errors.tagged("記録の取得に失敗: サーバーに接続不可", "E101"), Qgis.MessageLevel.Warning, 0)
         first = bar.currentItem()
         assert len(_help_buttons(first)) == 1
-        for text in ("保存した", errors.tagged("保存に失敗: ほかの人が先に変更", "E301"), "3 件を読み込んだ"):
+        for text in ("保存した", errors.tagged("保存に失敗: 他の人が先に変更", "E301"), "3 件を読み込んだ"):
             bar.pushMessage("観測記録", text, Qgis.MessageLevel.Info, 0)
             bar.popWidget(bar.currentItem())
             assert bar.currentItem() is first and len(_help_buttons(first)) == 1, text
         # Two with a code, each back on top in turn: one each, for its own code.
-        bar.pushMessage("観測記録", errors.tagged("保存に失敗: ほかの人が先に変更", "E301"), Qgis.MessageLevel.Warning, 0)
+        bar.pushMessage("観測記録", errors.tagged("保存に失敗: 他の人が先に変更", "E301"), Qgis.MessageLevel.Warning, 0)
         second = bar.currentItem()
         bar.pushMessage("観測記録", "保存した", Qgis.MessageLevel.Success, 0)
         bar.popWidget(bar.currentItem())

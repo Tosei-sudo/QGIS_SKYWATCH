@@ -41,7 +41,7 @@ def test_the_classes_of_one_large_class_only():
 
 
 @pytest.mark.parametrize("sources, target, root, why", [
-    ([], "入港", "", "2 つ以上"), (["入港"], "入港", "", "2 つ以上"), (["入航"], "", "", "2 つ以上"), (["入航"], "入港、停泊", "", "使えない"), (["入航"], "入港", "車両", "ない")])
+    ([], "入港", "", "2 つ以上"), (["入港"], "入港", "", "2 つ以上"), (["入航"], "", "", "2 つ以上"), (["入航"], "入港、停泊", "", "使用不可"), (["入航"], "入港", "車両", "ない")])
 def test_what_cannot_be_put_together(sources, target, root, why):
     with pytest.raises(ValueError, match=why):
         plan_words(taxa(), sources, target, root)
@@ -100,7 +100,7 @@ def test_an_individual_registered_twice_is_made_one():
 
 
 @pytest.mark.parametrize("sources, target, why", [
-    (["m1"], "m1", "2 つ以上"), ([], "m1", "2 つ以上"), (["m7"], "m1", "ない"), (["m9"], "m1", "大分類が違う個体は統合不可")])
+    (["m1"], "m1", "2 つ以上"), ([], "m1", "2 つ以上"), (["m7"], "m1", "なし"), (["m9"], "m1", "大分類が異なる個体は統合不可")])
 def test_individuals_that_cannot_be_made_one(sources, target, why):
     with pytest.raises(ValueError, match=why):
         plan_members(taxa(), sources, target)
@@ -189,7 +189,7 @@ def test_late_records_are_put_right_together():
     plan = plan_sync([ClassMark("1", BOX, "b", "アサヒ丸", "m2", BOX, object_id="t2"), ClassMark("2", CARGO, "c", "あさひ丸", "m1", CARGO, object_id="t1")],
                      merged(), kept_members=["m1", "m3", "m9"], former=FormerNames([MERGED]))
     assert plan.records == {"1": {"kind": CARGO, "class_id": "c", "object_name": "あさひ丸", "member_id": "m1", "object_id": "t1"}}
-    assert plan.things == 1 and "統合した個体の名前と対象物をそろえる 1 件" in plan.summary()
+    assert plan.things == 1 and "統合した個体の名前と対象物を統一 1 件" in plan.summary()
 
 
 def test_individuals_as_kept():

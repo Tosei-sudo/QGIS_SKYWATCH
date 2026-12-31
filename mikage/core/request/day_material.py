@@ -155,7 +155,7 @@ class Recorder:
 
     def ask(self, url: str, params: Optional[dict] = None, token: Optional[str] = None) -> dict:
         if audit.is_edit(url):
-            raise EsriError("日次の計算の材料を読むあいだは書き込まない", code="E104", detail=_url(url))
+            raise EsriError("日次の計算の材料の読み込み中は書き込み不可", code="E104", detail=_url(url))
         key = ask_key(url, params)
         entry = {"op": "ask", "url": _url(url),
                  "params": {str(k): (str(v) if k == "where" else _canon(v)) for k, v in (params or {}).items() if k not in _SKIP}}
@@ -171,7 +171,7 @@ class Recorder:
         return EsriClient.find(self, url, field_, values, token, out_fields)  # type: ignore[arg-type]
 
     def apply_edits(self, *args, **kwargs):
-        raise EsriError("日次の計算の材料を読むあいだは書き込まない", code="E104")
+        raise EsriError("日次の計算の材料の読み込み中は書き込み不可", code="E104")
 
     delete_features = apply_edits
 
@@ -248,14 +248,14 @@ class Replay:
 
     def ask(self, url: str, params: Optional[dict] = None, token: Optional[str] = None) -> dict:
         if audit.is_edit(url):
-            raise EsriError("日次の計算では書き込まない", code="E104", detail=_url(url))
+            raise EsriError("日次の計算では書き込み不可", code="E104", detail=_url(url))
         return self._answer(ask_key(url, params), f"{_url(url)}（{_where((params or {}).get('where'))}）")
 
     def find(self, url: str, field_: str, values, token: Optional[str] = None, out_fields: str = "*") -> dict:
         return EsriClient.find(self, url, field_, values, token, out_fields)  # type: ignore[arg-type]
 
     def apply_edits(self, *args, **kwargs):
-        raise EsriError("日次の計算では書き込まない", code="E104")
+        raise EsriError("日次の計算では書き込み不可", code="E104")
 
     delete_features = apply_edits
 
@@ -462,7 +462,7 @@ def read_material(repo: ScheduleRepository, systems: Sequence, sats: list, day: 
         if getattr(s, "format", "") == "json" and isinstance(path, str) and path not in schemas:
             try:
                 if load_schema is None:
-                    raise OSError("JSON Schema を読む手立てなし")
+                    raise OSError("JSON Schema の読み込み手段なし")
                 schemas[path] = {"schema": load_schema(path)}
             except (OSError, ValueError) as error:
                 schemas[path] = {"error": str(error)}
@@ -494,7 +494,7 @@ def check(material: Any) -> dict:
 
     problems = validate(material, material_schema())
     if problems:
-        raise MaterialError("材料の形が違う: " + "、".join(problems[:3]) + (" ほか" if len(problems) > 3 else ""))
+        raise MaterialError("材料の形式が不正: " + "、".join(problems[:3]) + (" ほか" if len(problems) > 3 else ""))
     return material
 
 
@@ -540,7 +540,7 @@ def gather_material(material: dict, *, use: bool = True, cancelled: Optional[Cal
     forecast = material.get("forecast") or {}
 
     def fetch(url: str) -> bytes:
-        raise Missing("日次の計算では雲量予報を取りに行かない", code="E104", detail=url)
+        raise Missing("日次の計算では雲量予報を取得しない", code="E104", detail=url)
 
     def clouds(config, places, fetch_, cancelled_):
         if isinstance(forecast.get("error"), str):
@@ -557,7 +557,7 @@ def gather_material(material: dict, *, use: bool = True, cancelled: Optional[Cal
     def load_schema(path: str) -> dict:
         given = schemas.get(path)
         if not isinstance(given, dict):
-            raise OSError("材料にない（MIKAGE が書き出すときに読む）")
+            raise OSError("材料になし（MIKAGE が書き出し時に読み込み）")
         if "schema" in given and isinstance(given["schema"], dict):
             return given["schema"]
         raise OSError(str(given.get("error") or "材料にない"))
@@ -604,7 +604,7 @@ def unpack(data: bytes) -> tuple[dict, str]:
     try:
         material = json.loads(text)
     except ValueError as error:
-        raise MaterialError(f"材料が JSON でない（{error}）") from None
+        raise MaterialError(f"材料が JSON 以外（{error}）") from None
     return check(material), stamp(text)
 
 

@@ -249,13 +249,13 @@ def test_without_classification_no_level_is_asked(dock, desk):
 def test_an_error_shown_is_reported_and_one_known_is_joined(start, desk):
     p = start()
     bar, dock = p.iface.messageBar(), p.docks[NAME]
-    bar.pushMessage("観測記録", errors.tagged("記録の保存に失敗: サーバーが保存を受け付けない", "E305"), Qgis.MessageLevel.Critical, 0)
+    bar.pushMessage("観測記録", errors.tagged("記録の保存に失敗: サーバーが保存を拒否", "E305"), Qgis.MessageLevel.Critical, 0)
     item = bar.currentItem()
     assert len(buttons(item, "対処法")) == 1 and len(buttons(item, "報告…")) == 1
     buttons(item, "報告…")[0].click()
     assert wait_for(lambda: not dock.isHidden() and dock.home and dock.form.kinds.value())
     form = dock.form
-    assert form.title.text() == "観測記録: 記録の保存に失敗: サーバーが保存を受け付けない" and "［E305］" in form.error_label.text()
+    assert form.title.text() == "観測記録: 記録の保存に失敗: サーバーが保存を拒否" and "［E305］" in form.error_label.text()
     assert form.kinds.value() == ID_OF["不具合"] and form.picture_row.on() and form.picture is not None
     assert wait_for(lambda: desk.asked("similar")) and form.alike.isHidden()
     form.send()
@@ -267,7 +267,7 @@ def test_an_error_shown_is_reported_and_one_known_is_joined(start, desk):
     # The same error, reported by another: 「自分も同じ」 instead of a second ticket (their name and title as plain text).
     desk.tickets.clear()
     known = desk.add("保存が <b>断られる</b>", "suzuki", "対応中", errorKey=key, errorCode="E305")
-    dock.report_error(ErrorReport("E305", "観測記録", "記録の保存に失敗: サーバーが保存を受け付けない"))
+    dock.report_error(ErrorReport("E305", "観測記録", "記録の保存に失敗: サーバーが保存を拒否"))
     assert wait_for(lambda: not form.alike.isHidden())
     assert buttons(form.alike, "開く")
     assert all(b.height() >= b.sizeHint().height() for b in buttons(form.alike, "開く"))  # (not squeezed)

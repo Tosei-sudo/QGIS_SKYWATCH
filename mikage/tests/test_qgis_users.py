@@ -84,7 +84,7 @@ def test_the_primary_team_is_chosen_among_ones_teams_and_kept_in_the_table(world
         # One's teams in use (not 第1課, not the stopped 旧体制), the table's choice shown.
         assert wait_for(lambda: page.team.isEnabled())
         assert choices(page) == ["（指定しない）", "第2課", "総務"] and page.chosen_team() == "総務"
-        assert "どの PC でも同じ" in page.team_note.text()
+        assert "どの PC でも共通" in page.team_note.text()
         page.team.setCurrentIndex(page.team.findData("第2課"))
         page.relayout.setChecked(False)
         page.accept()
@@ -191,9 +191,9 @@ def test_without_the_tables(tmp_path, monkeypatch):
     try:
         keeper = team_keeper_of(p.context)
         assert not keeper.load() and not load_person(p.context)
-        assert keeper.where_kept().startswith("この PC だけに保存")
+        assert keeper.where_kept().startswith("この PC のみに保存")
         recorder_keeper_of(p.context).choose("鈴木")
-        assert settings.recorder_setting() == "鈴木" and recorder_keeper_of(p.context).where_kept() == "この PC だけに保存"
+        assert settings.recorder_setting() == "鈴木" and recorder_keeper_of(p.context).where_kept() == "この PC のみに保存"
         page = p.open_first_setup()
         # No teams table: nothing to choose.
         assert not page.team.isEnabled() and "チームの表が未設定" in page.team_note.text()

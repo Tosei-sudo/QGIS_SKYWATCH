@@ -1216,7 +1216,7 @@ class RequestForm(QDialog):
             out.append(self.tr("範囲なし"))
         out += too_long_texts(r)
         if r.end < r.start:
-            out.append(self.tr("期間の終わりが始まりより前"))
+            out.append(self.tr("期間の終了が開始より前"))
         if r.category == "定点" and repeat_of(r.repeat).kind == "毎日" and self.repeat_kind.currentText() == "曜日":
             out.append(self.tr("曜日を 1 つ以上選択"))
         for low, high, label in ((r.off_nadir_min, r.off_nadir_max, "オフナディア角"), (r.incidence_min, r.incidence_max, "入射角")):

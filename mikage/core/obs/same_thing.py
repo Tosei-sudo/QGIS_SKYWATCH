@@ -244,8 +244,8 @@ class SameThingPart:
         """Why nothing is changed: the things that would be of two 大分類."""
         first = things[0]
         many = f"ほか {len(things) - 1} の対象物も。" if len(things) > 1 else ""
-        return (f"「{first.name}」のほかの記録 {first.rest} 件は「{first.was}」。{many}対象物のすべての記録を「{root_of(kind)}」にするか、"
-                "別の対象物に分けるかを選択")
+        return (f"「{first.name}」の他の記録 {first.rest} 件は「{first.was}」。{many}対象物のすべての記録を「{root_of(kind)}」にするか、"
+                "別の対象物に分割するかを選択")
 
     def form_across(self, values: Any, editing: Optional[Observation], source: Optional[Observation]) -> Optional[Across]:
         """What the form's 種別 would make of its thing (None: nothing, or its name says another thing)."""
@@ -357,15 +357,15 @@ class SameThingPart:
         if not (whole or renamed):
             return ""
         if not self.read_whole([record.object_id]):
-            return "ほかの記録は変更できず（取得に失敗）"
+            return "他の記録は変更に失敗（取得に失敗）"
         rows = self.rest_as(record, whole, renamed)
         if not rows:
             return ""
         recast = any(root_of(o.kind) != root_of(was.kind) for o in rows)
         what = "種別と名前" if recast and renamed else "種別" if recast else "名前"
         if self._save_records(rows, "") is None:
-            return f"対象物のほかの記録 {len(rows)} 件の{what}は変更できず"
-        return f"対象物のほかの記録 {len(rows)} 件の{what}も変更"
+            return f"対象物の他の記録 {len(rows)} 件の{what}は変更に失敗"
+        return f"対象物の他の記録 {len(rows)} 件の{what}も変更"
 
     def _made_one(self, record: Observation, was: Observation) -> str:
         """After a thing carried over was said to be another one recorded (form_identified): the two made one (merge)."""

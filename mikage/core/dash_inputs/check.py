@@ -23,13 +23,13 @@ WHICH = [(OPEN, "確認待ち・確認中"), (RETURNED, "自分に差し戻し")
 STATE_COLORS = {rv.WAITING: "#fef3c7", rv.REVIEWING: "#dbeafe", rv.RETURNED: "#fee2e2", rv.DONE: "#dcfce7"}
 #: Reviews listed at most.
 MOST = 300
-SELF_QUESTION = "自分の記録の確認になる。確認者が本人だったことは確認の記録に残る。続けますか？"
+SELF_QUESTION = "自分の記録の確認になる。確認者が本人であることは確認の記録に残る。続行しますか？"
 
 
 def _book(ask: Ask):
     book = ask.book()
     if getattr(book, "reviews", None) is None:
-        raise InputError("この保存先では記録の確認をしない（設定ファイルの observationStores[].reviews）")
+        raise InputError("この保存先は記録の確認の対象外（設定ファイルの observationStores[].reviews）")
     return book
 
 
@@ -68,7 +68,7 @@ def _review(ask: Ask, body: Any):
         raise InputError("確認の記録の ID なし")
     r = ask.env.run("確認の記録の取得", lambda b: b.reviews.get(review_id))
     if r is None:
-        raise InputError("確認の記録が見つからない（消された?。最新を取得）")
+        raise InputError("確認の記録が見つからない（削除済みの可能性。最新を取得）")
     return book, r
 
 
@@ -80,7 +80,7 @@ def _detail(ask: Ask, r) -> list[str]:
     if r.note:
         lines.append("メモ: " + r.note.replace("\n", " / "))
     if r.previous:
-        lines.append("差し戻しのあとの再提出")
+        lines.append("差し戻し後の再提出")
     if r.self_review or (r.state == rv.REVIEWING and r.reviewed_by_self(ask.env.names())):
         lines.append("注意: 確認される本人による確認")
     return lines
@@ -131,7 +131,7 @@ def act(ask: Ask, body: Any) -> dict[str, Any]:
                 raise InputError("差し戻しの理由を入力")
             label, work, said = "差し戻し", (lambda b: b.return_review(r, note, findings)), f"差し戻し: {r.label}"
         else:
-            label, work, said = "確認をやめる", (lambda b: b.release_review(r)), f"確認待ちに戻した: {r.label}"
+            label, work, said = "確認を中止", (lambda b: b.release_review(r)), f"確認待ちに戻した: {r.label}"
     else:
         raise InputError("操作が不明（take・done・return・release）")
     try:
