@@ -4,12 +4,15 @@ back; and the records of a result of SQL as a condition of either 付け直し.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Optional
 
 import pytest
 
 from mikage.core.data_manage import conditions, job, relabel_job, relabel_words
 from mikage.core.data_manage.records import Managed
+from mikage.core.esri import EsriError
+from mikage.core.obs.stores import EsriObservationStore
 from mikage.tests.test_data_manage import SUPPORT, World, broken_at, world  # noqa: F401 (world: the fixture)
 from mikage.tests.test_data_relabel import AID, SHIP, T0, begin, names, ships  # noqa: F401 (ships: the fixture)
 
@@ -59,12 +62,12 @@ def test_they_are_given_the_word_and_taken_back(ships):  # noqa: F811
     w, before = ships, everything(ships)
     ask = ask_of(w, ["p1", "p2", "q1", "n1", "gone"], "荷役")
     shown = w.post("relabel_preview", **ask)["preview"]
-    assert (shown["before"], shown["after"], shown["total"], shown["things"], shown["same"], shown["gone"]) == (["活動なし", "停泊"], "荷役", 3, 2, 0, 2)
+    assert (shown["before"], shown["after"], shown["total"], shown["things"], shown["same"], shown["gone"]) == (["記入なし", "停泊"], "荷役", 3, 2, 0, 2)
     change = begin(w, **ask)
     assert w.wait() == ""
     assert {i: x for i, x in words(w).items() if x} == {"p1": "荷役", "p2": "荷役", "q1": "荷役"}
     done = w.get("change", id=change)["change"]
-    assert (done["kind"], done["state"], done["before"], done["after"], done["rows"], done["left"]) == ("ACTIVITY_RELABEL", "DONE", ["活動なし", "停泊"], "荷役", 3, [])
+    assert (done["kind"], done["state"], done["before"], done["after"], done["rows"], done["left"]) == ("ACTIVITY_RELABEL", "DONE", ["記入なし", "停泊"], "荷役", 3, [])
     assert done["relabel"] == {"things": 2, "moved": 0, "made": False} and done["can"] == {"resume": False, "undo": True}
     row = next(r for r in w.rows("records") if r["OBS_ID"] == "p1")
     assert row["UPDATED_BY"] and row["UPDATED_AT"] != 1  # Who and when, for a QGIS left open.
@@ -74,10 +77,24 @@ def test_they_are_given_the_word_and_taken_back(ships):  # noqa: F811
     assert w.wait() == "" and everything(w) == before
 
 
+@pytest.mark.parametrize("what", ("class", "word"))
+def test_a_qgis_left_open_does_not_write_the_old_one_back(ships, what):  # noqa: F811
+    """(The former class is there still, so it could not be told from one chosen on purpose: the 修正日時 tells.)"""
+    w = ships
+    open_ = EsriObservationStore(w.parsed.observation_stores[0], w.client)
+    mine = next(o for o in open_.load() if o.id == "p1")
+    begin(w, **(ask_of(w, ["p1"], "荷役") if what == "word" else {"kind": "CLASS_RELABEL", "where": {"classes": [w.ids[SHIP]]}, "things": ["big"], "target": w.ids[AID]}))
+    assert w.wait() == ""
+    with pytest.raises(EsriError, match="ほかの人が先に変更"):
+        open_.save([replace(mine, note="前の様子のまま保存")])
+    now = next(o for o in open_.load() if o.id == "p1")
+    assert (now.kind, now.activity, now.note) == ((SHIP, "荷役", "") if what == "word" else (AID, "停泊", ""))
+
+
 def test_none_may_be_said_and_a_name_that_parts_the_list_is_refused(ships):  # noqa: F811
     w = ships
     shown = w.post("relabel_preview", **ask_of(w, ["p1", "p2"], ""))["preview"]
-    assert (shown["before"], shown["after"], shown["total"], shown["same"], shown["unlisted"]) == (["停泊"], "活動なし", 1, 1, [])
+    assert (shown["before"], shown["after"], shown["total"], shown["same"], shown["unlisted"]) == (["停泊"], "記入なし", 1, 1, [])
     begin(w, **ask_of(w, ["p1"], ""))
     assert w.wait() == "" and words(w)["p1"] == ""
     assert "区切りの文字" in w.refused("relabel_preview", **ask_of(w, ["p1"], "停泊、荷役"))

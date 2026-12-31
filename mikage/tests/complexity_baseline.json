@@ -57,7 +57,7 @@
   "core.obs.book:ObservationBook.record_from": 52,
   "core.obs.book:ObservationBook.refresh": 43,
   "core.obs.book:ObservationBook.send_held": 41,
-  "core.obs.book:ObservationBook.submit": 36,
+  "core.obs.book:ObservationBook.submit": 34,
   "core.obs.book:ObservationBook.update_class": 35,
   "core.obs.book:ObservationBook.update_many": 35,
   "core.obs.continuation:_option": 31,

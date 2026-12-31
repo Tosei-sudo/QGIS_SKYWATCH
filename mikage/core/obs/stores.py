@@ -541,7 +541,7 @@ class _EsriLayer:
 
 
 #: How far apart two 更新日時 may be and still be the same save (services that keep whole seconds).
-_STAMP_SLACK_MS = 1000
+STAMP_SLACK_MS = 1000
 #: The most records one question may bring (TooManyError past it: a narrower period or condition then).
 FIND_LIMIT = 200_000
 #: How many records near an image's footprint are read, at or before its time and after it (load_around).
@@ -1285,8 +1285,8 @@ class EsriObservationStore:
             if updated:
                 server, seen = ms_of(a.get(updated)), self.stamps.get(o.id)
                 ours = [s for s in (self.pending.get(o.id), *self.tried.get(o.id, ())) if s is not None]
-                if (server is not None and seen is not None and abs(server - seen) > _STAMP_SLACK_MS
-                        and not any(abs(server - s) <= _STAMP_SLACK_MS for s in ours)):
+                if (server is not None and seen is not None and abs(server - seen) > STAMP_SLACK_MS
+                        and not any(abs(server - s) <= STAMP_SLACK_MS for s in ours)):
                     conflicts.append(o.id)
         return conflicts
 

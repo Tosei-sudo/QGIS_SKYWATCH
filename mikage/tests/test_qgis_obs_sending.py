@@ -104,6 +104,37 @@ def test_a_record_not_saved_comes_back_in_the_form(bare):
     assert wait_for(lambda: dock.book.drafts() == [])
 
 
+def test_a_record_open_in_the_form_changed_from_the_page_meanwhile_is_not_put_back(bare):
+    """「記録の付け直し」 (データ管理) writes past the dock, which then reads all again: what is open is told, and not saved over."""
+    p, iface, dock, tmp_path = bare
+    layer = _shared(p, dock, tmp_path, FakeEsri())
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.object_input.setText("あおば")
+    dock.kind_input.setText("車両")
+    dock.submit()
+    assert wait_for(lambda: len(layer.rows) == 1 and not dock.sending_ids() and not dock._running and not dock._queue)
+    row = layer.rows[0]["attributes"]
+
+    def written(note):
+        row.update(NOTE=note, UPDATED_BY="鈴木", UPDATED_AT=row["UPDATED_AT"] + 60_000)
+        dock.written_outside("data_manage", [])
+        assert wait_for(lambda: dock.book.living()[0].note == note and not dock._running and not dock._queue)
+
+    # Nothing typed yet: filled again. Typed over: told, and not saved.
+    [o] = dock.book.living()
+    dock.form_part.open_form(o.lon, o.lat, editing=o)
+    written("一つ目")
+    assert dock.form.isVisible() and dock.note_input.text() == "一つ目"
+    dock.note_input.setText("書きかけ")
+    written("二つ目")
+    assert dock.note_input.text() == "書きかけ" and any("上書きしない" in w.text() for w in iface.bar.items())
+    dock.submit()
+    assert wait_for(lambda: not dock._running and not dock._queue)
+    assert row["NOTE"] == "二つ目" and "鈴木 さんが更新したため保存せず" in dock.status.text()
+    assert [d.record.note for d in dock.book.drafts()] == ["書きかけ"]
+
+
 def test_why_the_server_refused_a_record_goes_to_the_log(bare, monkeypatch):
     """The bar says how many and the code; the server's own reason is in the log's 「MIKAGE」 tab (tsudo 2026-12-24)."""
     p, iface, dock, tmp_path = bare

@@ -53,7 +53,7 @@ from .scope import RecordQuery, grown, merged
 from .move_check import LOOK_DAYS, compared
 from .size_match import SizeCandidate, size_candidates
 from .stores import (
-    AreaStore, ObservationStore, PartsError, TaxonomyStore, ai_missing, building_supported, candidates_supported, parts_supported, quantity_supported,
+    AreaStore, ObservationStore, PartsError, STAMP_SLACK_MS, TaxonomyStore, ai_missing, building_supported, candidates_supported, parts_supported, quantity_supported,
     category_supported, level_supported, satellite_supported, unseen_supported,
 )
 from .taxonomy import (
@@ -415,6 +415,8 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         self._areas_sending: dict[str, ObsArea] = {}
         #: The records a refresh found changed (by someone else): a form opened on one before is not saved over it.
         self.changed_by_others: set[str] = set()
+        #: Record id → the 更新日時 of its last save from here (changed_since: any other one read is someone else's).
+        self._own_stamps: dict[str, Optional[float]] = {}
         #: A shared store (Esri) is read only as needed (scope.py, 2026-11-18): the records around the images recorded on
         #: (`_around`: image id → its footprint and time when read) and what features asked for. A local store is read whole.
         self.scoped = bool(getattr(store, "scoped", False))
@@ -1543,7 +1545,30 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         expect_new = getattr(self.store, "expect_new", None)
         if fresh and callable(expect_new):
             expect_new(fresh)
+        self._store_save(rows)
+
+    def _store_save(self, rows: list[Observation]) -> None:
+        """store.save, the 更新日時 sent known as our own from before it is (an answer lost: the store may have them all the same)."""
+        with self.lock:
+            self._own_stamps.update((o.id, o.updated_at) for o in rows)
         self.store.save(rows)
+
+    def changed_since(self, opened: Observation) -> Optional[Observation]:
+        """
+        A record as it is known now, when someone else changed it since it was
+        read as `opened` (a form's): found by a refresh, or read again whole
+        (「最新を取得」, 「データ管理」 written from the page). None: it was not, or
+        only from here.
+        """
+        now = self.record(opened.id)
+        if now is None or now == opened or opened.id in self.sending_ids():
+            return None
+        if opened.id in self.changed_by_others:
+            return now
+        at, was, ours = now.updated_at, opened.updated_at, self._own_stamps.get(opened.id)
+        if at is None or was is None or abs(at - was) <= STAMP_SLACK_MS or (ours is not None and abs(at - ours) <= STAMP_SLACK_MS):
+            return None
+        return now
 
     # ---- 分類の必須化 (core/obs/kind_gate.py) ------------------------------
 
@@ -1734,9 +1759,9 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             self._say(problem)
             return None
         if editing is not None:
-            now = self.record(editing.id)
-            if now is not None and now != editing and editing.id in self.changed_by_others:
-                # Read again since the form opened (refresh): someone else's change is not overwritten (#74).
+            now = self.changed_since(editing)
+            if now is not None:
+                # Read again since the form opened: someone else's change is not overwritten (#74).
                 who = now.updated_by or now.recorded_by
                 self._say(f"{editing.object_name} は開いた後に{who + ' さんが' if who else 'ほかの人が'}更新したため保存せず。閉じて開き直してから変更")
                 kept = self.draft(draft) if draft else None
@@ -1813,8 +1838,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             self._say(problem)
             return None
         if editing is not None:
-            now = self.record(editing.id)
-            if now is not None and now != editing and editing.id in self.changed_by_others:
+            if self.changed_since(editing) is not None:
                 return self.submit(lon, lat, values, present, editing, source, draft, unseen, image)
         asked = self.not_one_thing(image, values, editing, source)
         if asked:
@@ -2362,7 +2386,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         by = self.observer()
         rows = self._reviewed(self._classed(self._leveled([replace(o, updated_by=by) for o in rows])), True)
         try:
-            self.store.save(rows)
+            self._store_save(rows)
             saved = rows
         except PartsError as error:
             # The records went through; their parts did not (sent again at their next save).
@@ -2446,7 +2470,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         by = self.observer()
         rows = self._leveled(self._named(self._placed([replace(o, updated_by=by) for o in rows])))
         try:
-            self.store.save(rows)
+            self._store_save(rows)
             saved = rows
         except Exception as error:  # noqa: BLE001 (told; the part that went through is kept)
             done = getattr(self.store, "last_saved", set())

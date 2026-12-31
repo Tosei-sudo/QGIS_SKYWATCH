@@ -97,6 +97,39 @@ def test_a_form_opened_before_someone_elses_change_does_not_save_over_it(tmp_pat
     db.close()
 
 
+def test_nor_when_the_records_were_read_whole_again_since(tmp_path):
+    """「最新を取得」, and 「データ管理」 written from the page: read again whole, no refresh finds what changed."""
+    fake = layer()
+    mine, theirs = stores(fake)
+    mine.save([obs(id="a", updated_at=now_ms())])
+    said = []
+    book, db = book_of(mine, tmp_path, said)
+    editing = book.record("a")
+    a = next(o for o in theirs.load() if o.id == "a")
+    theirs.save([replace(a, note="鈴木の変更", updated_by="鈴木", updated_at=now_ms() + 5000)])
+    book.reload()
+    assert book.changed_by_others == set() and book.changed_since(editing).note == "鈴木の変更"
+    values = FormValues(object=editing.object_name, kind=editing.kind, activity="航行", note="")
+    for save in (book.submit, book.hold_submit):
+        assert save(editing.lon, editing.lat, values, editing=editing) is None
+        assert "鈴木 さんが更新したため保存せず" in said[-1]
+    assert next(o for o in theirs.load() if o.id == "a").note == "鈴木の変更"
+    assert book.submit(editing.lon, editing.lat, values, editing=book.record("a")) is not None
+    db.close()
+
+
+def test_a_change_made_here_meanwhile_is_not_someone_elses(tmp_path):
+    fake = layer()
+    mine, _ = stores(fake)
+    mine.save([obs(id="a", updated_at=now_ms() - 60_000)])
+    book, db = book_of(mine, tmp_path)
+    editing = book.record("a")
+    assert book.update_many(["a"], confidence="高").saved
+    book.reload()
+    assert book.record("a").updated_at != editing.updated_at and book.changed_since(editing) is None
+    db.close()
+
+
 def test_refresh_minutes():
     problems = []
     assert observation_store_of({"url": URL, "refreshMinutes": 5}, problems, 0).refresh_minutes == 5
