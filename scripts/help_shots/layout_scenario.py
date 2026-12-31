@@ -237,16 +237,16 @@ def filled():
         yield 1500
         yield from at_widths("obs", obs, [660] + WIDTHS)
         show_alone(obs, WIDTHS[0])
-        obs.record_button.setChecked(True)
+        obs.modes_part.record_button.setChecked(True)
         yield lambda: obs.active
         yield 1000
         c = canvas.extent().center()
-        obs.map_clicked(c.x(), c.y(), None)
-        yield lambda: obs.form.isVisible()
+        obs.map_input_part.map_clicked(c.x(), c.y(), None)
+        yield lambda: obs.form_part.form.isVisible()
         yield 500
         yield from at_widths("obs-form", obs, [660] + WIDTHS)
-        obs.close_form()
-        obs.record_button.setChecked(False)
+        obs.form_part.close_form()
+        obs.modes_part.record_button.setChecked(False)
         yield 500
 
     def plan_steps():
