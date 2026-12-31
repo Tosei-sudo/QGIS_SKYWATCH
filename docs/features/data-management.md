@@ -308,7 +308,7 @@
 
 - **新しい項目**: `{ type: "class"・"member"・"word", id, name, kind, typed, by, team, at }`。`kind` は、分類なら上の分類（なければ空）、個体なら分類、活動なら大分類。`typed`: どの分類の活動にもなく、記録に手で入力された言葉。`by` は登録した人の名前（`TBL_USERS` の記録者名。なければ書いてあるまま）、`team` は主たるチーム、`at` は登録日（ms。不明なら null）。確認済みは `how`（`keep` このまま・`merge` 統合で残した・`made` 「データ管理」で作った）・`decidedBy`・`decidedAt` も
 
-- **削除の行**: `{ id, type: "record"・"unseen"（不可範囲）・"wrong"（誤検出）, at: 削除日時（ms）, by, team, names: [対象物の名前。3 つまで], things: 対象物の数, kinds: [分類の名前か、不可の理由。3 つまで], images: 画像の数, image: 1 枚目の画像の名前, records: [記録の ID], areas: [不可範囲・誤検出の ID] }`。`by` は不明なら空。`unseen` の `records` は、一緒に消えた「不可」の記録
+- **削除の行**: `{ id, type: "record"・"unseen"（不可範囲）・"wrong"（誤検出）, at: 削除日時（ms）, by, team, names: [対象物の名前], things: 対象物の数, kinds: [分類の名前か、不可の理由。多い順], images: [画像の名前], records: [記録の ID], areas: [不可範囲・誤検出の ID] }`。`by` は不明なら空。`unseen` の `records` は、一緒に消えた「不可」の記録
 - **削除したもの**: `{ id, type, name, kind: 分類の名前か不可の理由, activity, unseen: 不可の理由, note, imageId, imageName, time: 撮像日時, recorder, created: 記録した日時, why: 復元できない理由（空なら復元できる） }`
 
 ### ページで作るもの

@@ -22,7 +22,7 @@ from .check_desk import CheckError
 from .plans import Here
 from .records import CHUNK, Managed
 
-#: The most rows listed, and shown or brought back at once; the names a line says.
+#: The most rows listed, and shown or brought back at once; the names the audit log says.
 MOST, AT_ONCE, NAMED = 20_000, 5000, 3
 #: A 不可範囲 takes its 不可 records with it: they are deleted right after it (ms).
 WITH_AREA_MS = 60_000
@@ -240,10 +240,10 @@ class DeletedDesk:
     def _line(line: Line, index: ClassIndex, who: Callable[[str], dict[str, str]]) -> dict[str, Any]:
         rows, first = line.rows, line.first
         things = Counter(g.text("objectId") or g.id for g in rows) if first.type == RECORD else Counter()
-        names = list(dict.fromkeys(g.text("objectName") for g in rows)) if first.type == RECORD else []
+        names = list(dict.fromkeys(g.text("objectName") for g in rows if g.text("objectName"))) if first.type == RECORD else []
         kinds = Counter(_kind(g, index) for g in rows)
-        return {"id": first.id, "type": first.type, "at": first.at, **who(first.by), "names": names[:NAMED], "things": len(things), "kinds": [k for k, _n in kinds.most_common(NAMED)],
-                "images": len({g.text("imageId") for g in rows if g.text("imageId")}), "image": first.text("imageName"),
+        return {"id": first.id, "type": first.type, "at": first.at, **who(first.by), "names": names, "things": len(things), "kinds": [k for k, _n in kinds.most_common() if k],
+                "images": list({g.text("imageId"): g.text("imageName") for g in rows if g.text("imageId")}.values()),
                 "records": [g.id for g in (rows if first.type == RECORD else line.with_)], "areas": [g.id for g in rows] if first.type != RECORD else []}
 
     def _wanted(self, ask: Mapping[str, Any]) -> tuple[Tables, list[tuple[Table, Gone]], list[str]]:

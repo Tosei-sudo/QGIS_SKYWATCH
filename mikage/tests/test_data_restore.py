@@ -76,8 +76,8 @@ def test_each_press_of_delete_is_a_line_the_last_first(bin_):
     bin_.delete("one", by="suzuki", days=1)
     bin_.delete("A-2", by="sato", days=3, areas=True)
     lines = bin_.lines()
-    assert [(x["type"], x["by"], x["names"], x["things"], x["kinds"], x["images"], len(x["records"]), x["areas"]) for x in lines] == [
-        ("record", "suzuki", ["一号"], 1, ["船舶 > 支援船"], 1, 1, []), ("record", "sato", ["さざなみ"], 1, [SHIP], 3, 3, []), ("wrong", "sato", [], 0, [""], 1, 0, ["A-2"])]
+    assert [(x["type"], x["by"], x["names"], x["things"], x["kinds"], len(x["images"]), len(x["records"]), x["areas"]) for x in lines] == [
+        ("record", "suzuki", ["一号"], 1, ["船舶 > 支援船"], 1, 1, []), ("record", "sato", ["さざなみ"], 1, [SHIP], 3, 3, []), ("wrong", "sato", [], 0, [], 1, 0, ["A-2"])]
     assert lines[1]["at"] == at and lines[1]["records"] == ["k3", "k2", "k1"]
     # What is not deleted, and what was deleted before the period, is not there.
     assert [x["names"] for x in bin_.lines(**{"from": str(bin_.now - int(1.5 * DAY))})] == [["一号"]]
