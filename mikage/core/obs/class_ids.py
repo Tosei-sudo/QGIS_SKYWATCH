@@ -46,8 +46,9 @@ class ClassMark:
     object_id: str = ""
     deleted: bool = False
     activity: str = ""
-    #: The image it is of (told, never changed).
+    #: The image it is of, and when it was taken (when the record was made, for one of no time): told, never changed.
     image: str = ""
+    time: Optional[float] = None
 
 
 @dataclass(frozen=True)

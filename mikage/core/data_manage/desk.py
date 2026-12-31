@@ -20,11 +20,12 @@ from ..obs.api import (
     CHANGE_DONE, CHANGE_RUNNING, CHANGE_UNDOING, CHANGE_UNDONE, CLASS_MERGE, DATA_FIX, DATA_NUMBER, ClassIndex, FormerNames, Shift, Taxon,
 )
 from . import job, lists
-from .check_desk import CheckDesk, CheckError
+from .check_desk import CheckError
 from .news import NewsDesk
 from .plans import KINDS, Here, PlanError
 from .records import Managed
 from .references import Reference, references
+from .relabel_desk import RELABELS, RelabelDesk
 
 LABEL = "データ管理"
 #: A change whose last sign of life is older than this is left half way (ms).
@@ -68,12 +69,13 @@ class Job:
         self._ended(self.problem)
 
 
-class DataManageDesk(CheckDesk, NewsDesk):
+class DataManageDesk(RelabelDesk, NewsDesk):
     """One request of the page, by the person using MIKAGE (`kept`: what this window keeps between requests: the job)."""
 
     def __init__(self, client: EsriClient, config: Any, user: str, kept: Optional[dict] = None, now: Callable[[], int] = lambda: int(time.time() * 1000),
-                 changed: Callable[[], None] = lambda: None):
-        self.client, self.config, self.user, self.now, self.changed = client, config, user, now, changed
+                 changed: Callable[[], None] = lambda: None, name: Callable[[], str] = lambda: ""):
+        #: `name`: the 記録者 name of the user, as the records say who changed them.
+        self.client, self.config, self.user, self.now, self.changed, self.name = client, config, user, now, changed, name
         self.kept: dict = {} if kept is None else kept
         managed = Managed.of(config, client)
         if managed is None:
@@ -120,7 +122,7 @@ class DataManageDesk(CheckDesk, NewsDesk):
         return {"id": c["id"], "kind": c["kind"], "state": c["state"], "before": [x for x in c["before"].split("\n") if x], "after": c["after"], "reason": c["reason"], "rows": c["rows"], "total": c["total"], "by": c["by"],
                 "at": c["at"], "doneAt": c["doneAt"], "undoneBy": c["undoneBy"], "undoneAt": c["undoneAt"], "running": running,
                 "back": mine.work.back if here and running and c["state"] == CHANGE_UNDOING else None, "problem": mine.problem if here and half and not running else "",
-                "can": {"resume": half and not running, "undo": (c["kind"] in KINDS or c["kind"] == DATA_FIX) and free and not running and c["state"] in (CHANGE_DONE, CHANGE_RUNNING)}}
+                "can": {"resume": half and not running, "undo": c["kind"] in (*KINDS, *RELABELS, DATA_FIX) and free and not running and c["state"] in (CHANGE_DONE, CHANGE_RUNNING)}}
 
     def _changes(self) -> list[dict[str, Any]]:
         return self.managed.changes.changes(self.managed.changes.of_data)
@@ -247,6 +249,8 @@ class DataManageDesk(CheckDesk, NewsDesk):
             raise DataManageError("その変更は完了済み")
         if change["kind"] in (DATA_FIX, DATA_NUMBER):
             return self.fix_again(change)
+        if change["kind"] in RELABELS:
+            return self.relabel_again(change)
         if change["state"] == CHANGE_UNDOING:
             return self._begun(change, job.undo)
         if not change["detail"].get("prepared"):
@@ -266,13 +270,15 @@ class DataManageDesk(CheckDesk, NewsDesk):
         change = self._change(ask)
         if change["kind"] == DATA_NUMBER:
             raise DataManageError("振った ID はそのまま使う（ほかの表が指しているかもしれないため、元に戻さない）")
-        if change["kind"] not in (*KINDS, DATA_FIX):
-            raise DataManageError("元に戻せるのは統合と、点検で直したものだけ（名前の変更は「分類体系の編集」でもう一度変更）")
+        if change["kind"] not in (*KINDS, *RELABELS, DATA_FIX):
+            raise DataManageError("元に戻せるのは統合と記録の付け直しと、点検で直したものだけ（名前の変更は「分類体系の編集」でもう一度変更）")
         if change["state"] == CHANGE_UNDONE:
             raise DataManageError("元に戻し済み")
         self._idle(change)
         if change["kind"] == DATA_FIX:
             return self.fix_back(change)
+        if change["kind"] in RELABELS:
+            return self.relabel_back(change)
         work = self._work(change)
         try:
             job.back_rows(work, work.items().get(job.CLASSES, {}))
@@ -290,7 +296,7 @@ class DataManageDesk(CheckDesk, NewsDesk):
             raise DataManageError(f"実行中（{change['by']}）")
 
     def _work(self, change: dict[str, Any]) -> job.Work:
-        return job.Work(self.client, self.config, self.managed, references(self.config), change, self.now, self.user)
+        return job.Work(self.client, self.config, self.managed, references(self.config), change, self.now, self.user, self.name())
 
     def _begun(self, change: dict[str, Any], do: Callable[[job.Work], None], action: str = "") -> dict[str, Any]:
         """`do` begun in a thread (`action`: its name in the 監査ログ, a merge's its kind's)."""

@@ -210,7 +210,7 @@ def _local_origin_values(ai: Any, roles: dict) -> dict[str, Any]:
 
 def _mark_of(o: Observation) -> ClassMark:
     return ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates), o.object_id, o.deleted_at is not None,
-                     o.activity, o.image_id)
+                     o.activity, o.image_id, time_key(o))
 
 
 def _marked(items: list, now: Optional[int]) -> list:
@@ -940,7 +940,7 @@ class EsriObservationStore:
         """The marks of the records a merge of classes is about (each once)."""
         types, _oid = self._layer.ready()
         wheres = mark_wheres(self.config.fields, types, query)
-        return list({m.id: m for where in wheres for m in self._marks(where)}.values())
+        return list({m.id: m for found in read_together(*[lambda where=where: self._marks(where) for where in wheres]) for m in found}.values())
 
     def marks_kept(self) -> set[str]:
         """What `relabel` sets here (ClassMark's names): those the layer has an attribute for."""
@@ -952,7 +952,7 @@ class EsriObservationStore:
         f = self.config.fields
         whole = " AND ".join(f"({p})" for p in (self.config.where, where) if p) or "1=1"
         names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], f["readKind"], f["candidates"], f["objectId"], f["deleted"], f["activity"],
-                             f["imageId"], oid)
+                             f["imageId"], f["imageTime"], f["created"], oid)
                  if n in types or n == oid]
         out = []
         for feature in self.client.query_all(self.config.url, whole, self.token, out_fields=",".join(names), geometry=False, limit=5_000_000):
@@ -962,21 +962,42 @@ class EsriObservationStore:
                 continue
             if is_number(a.get(oid)):
                 self.oids[record_id] = int(a[oid])
+            taken = ms_of(a.get(f["imageTime"]))
             out.append(ClassMark(record_id, _text(a.get(f["kind"])), _text(a.get(f["classId"])).strip(), _text(a.get(f["objectName"])),
                                  _text(a.get(f["memberId"])).strip(), _text(a.get(f["readKind"])).strip(), _text(a.get(f["candidates"])),
-                                 _text(a.get(f["objectId"])), a.get(f["deleted"]) not in (None, ""), _text(a.get(f["activity"])), _text(a.get(f["imageId"]))))
+                                 _text(a.get(f["objectId"])), a.get(f["deleted"]) not in (None, ""), _text(a.get(f["activity"])), _text(a.get(f["imageId"])),
+                                 taken if taken is not None else ms_of(a.get(f["created"]))))
         return out
 
-    def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
+    def glance(self, where: str, roles: Sequence[str], extra: Optional[dict[str, str]] = None, limit: int = 1_000_000) -> list[Observation]:
+        """
+        The records of a where (deleted ones too), many at once: they say only what `roles` ask, besides which they are and their place. `extra`: the
+        query's own (a geometry). To be looked at, never saved: what was not asked is empty in them.
+        """
+        types, oid = self._layer.ready()
+        f = self.config.fields
+        names = dict.fromkeys(n for n in (*(f[r] for r in ("id", "objectId", *roles)), oid) if n in types or n == oid)
+        whole = " AND ".join(f"({p})" for p in (self.config.where, where) if p) or "1=1"
+        rows = self.client.query_all(self.config.url, whole, self.token, out_fields=",".join(names), extra=extra, limit=limit)
+        return [o for o in (self._record_of(row, oid) for row in rows) if o is not None]
+
+    def how_many(self, where: str, extra: Optional[dict[str, str]] = None) -> int:
+        """How many records a where (with `extra`: glance) has."""
+        whole = " AND ".join(f"({p})" for p in (self.config.where, where) if p) or "1=1"
+        return self.client.count(self.config.url, whole, self.token, extra)
+
+    def relabel(self, changes: dict[str, dict[str, str]], stamp: Optional[tuple[str, float]] = None) -> set[str]:
         """
         Sets some records' kind, 分類 ID, 個体 ID and the like ({record id:
         {MARK_ROLES}}, those given) and nothing else: not their
         修正日時 (tidying the classification's names is not a change of
-        what was seen). The ids done; raises when some are not (last_saved: those done).
+        what was seen), unless `stamp` says who changed them and when (they were
+        given another class: 記録の付け直し). The ids done; raises when some are not (last_saved: those done).
         """
         types, oid = self._layer.ready()
         f = self.config.fields
         names = {k: f[role] for k, role in MARK_ROLES.items()}
+        stamped = {f[r]: fit_value(v, types[f[r]]) for r, v in zip(("updatedBy", "updated"), stamp or ()) if f[r] in types}
         rows, ids = [], []
         for rid, c in changes.items():
             if rid not in self.oids:
@@ -984,7 +1005,7 @@ class EsriObservationStore:
             attributes = {names[k]: fit_value(v or (None if k != "kind" else ""), types[names[k]]) for k, v in c.items()
                           if k in names and names[k] in types}
             if attributes:
-                rows.append({"attributes": {**attributes, oid: self.oids[rid]}})
+                rows.append({"attributes": {**attributes, **stamped, oid: self.oids[rid]}})
                 ids.append(rid)
         done: set[str] = set()
         reason = ""

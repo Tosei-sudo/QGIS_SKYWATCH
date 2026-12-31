@@ -11,6 +11,13 @@
 | 3 | データの点検 | できている |
 | 4 | 新しく増えた項目の確認（2026-12-31、設計方針 https://claude.ai/artifact/UPx8ehsrAhmpbTmzcFgRXJ を承認） | できている |
 
+「記録の付け直し」（2026-12-31、設計方針 https://claude.ai/artifact/BcW2ZRJLjSYpAhVxZacmaW を承認）は、これに続けて次の順に作る。
+
+| 段階 | すること | 状態 |
+| --- | --- | --- |
+| 1 | 分類の付け直し | MIKAGE の側はできている |
+| 2 | 活動の付け直し、SQL の結果からの受け渡し | まだ |
+
 ## だれが使えるか
 
 担当「管理者」の人だけ（`data.manage`）。ほかの人にはメニューが出ず、窓口も断る。設定ファイルに `dataChanges` がないとき、分類体系を表（`taxonomyTable`）に持たないときも出ない。QGIS の「分類体系の編集」を使える人は変わらない。
@@ -70,6 +77,35 @@
 - **同じ画像に両方の記録があれば、押す前に知らせる**（`twice`）。1 枚の画像に同じ船は 2 度写らないので、別の個体のおそれがある。二重に記録しただけのこともあるので、止めはしない
 - 個体の表（`taxonomyTable.members`）に行がある個体だけが対象
 - 統合した個体の記録が、あとから前の個体 ID・前の対象物（OBJECT_ID）・前の名前で届いたら、残す個体の記録として読み、保存する。書き換わる項目は上の表と同じ。前の名前だけで見分けるのは、残す個体の別名に残してあり、同じ大分類にその名前の個体がないときだけ
+
+## 記録の付け直し
+
+条件で絞った記録の対象物を選び、別の分類にまとめて付け直す。画像をまたげる。1 つの分類を 2 つに分けるときに使う。統合とちがい、元の分類はそのまま残る。
+
+| 対象 | 付け直したあと |
+| --- | --- |
+| 同じ対象物の記録 | 条件の外の記録も、削除済みの記録も変える。「条件に合う記録だけ」も選べる。大分類が変わる対象物と個体は、必ず全部変える |
+| 個体の登録 | 付け直す先の分類へ移し、その個体の記録（ほかの対象物のものも）を全部変える。付け直す先に同じ名前の個体があれば断る |
+| 判読の種別 | 種別と同じだった記録だけ変える。条件に合う記録とは別の分類だった記録（SAR で「船舶」と読んだもの）は、読んだときのまま |
+| 候補の種別 | 消す |
+| 対象物の名前 | 分類の名前をそのまま付けているものだけ、新しい分類の名前にする |
+| 確認の状態、可動部の値、活動 | 変えない |
+| **修正日時・更新者** | **変える** |
+| 通報の条件・ダッシュボード | 書き換えない。当たらなくなる条件と、手で直すものを一覧に出す |
+| 通報の記録・監査ログ | 変えない（その時の事実） |
+
+- **修正日時を変える理由**: 元の分類が残るので、前の名前の読み替えが効かない。開いたままの QGIS やオフラインの PC が、前の分類で黙って上書きするおそれがある。修正日時が変わっていれば「ほかの人が先に変更」で止まる
+- **変えない対象物**: 別の個体の記録がまざっているもの（`mixed` に名前を出す。どちらの個体かを先に決める）、もう付け直す先の分類のもの（`same`）、一覧を出したあとにほかの人が変えて、条件に合わなくなったもの（`gone`）
+- 大分類が変わる付け直しで、付け直す先の大分類に同じ名前の別の対象物があれば断る（名前で対象物を探すので、次の記録がどちらに付くか決まらなくなる）
+- **条件**: 種類どうしは「かつ」、1 つの種類の中は「または」。前の名前で書いてある記録も、今の分類として当てる。撮像日時のない記録は、記録した日時で当てる
+- **一度に出せる記録は 20,000 件まで**。多ければ件数だけを返す。見本のサーバーで 20,000 件（対象物 6,700 個）を測ると、一覧に 2 秒、件数の数え直しに 3 秒、書き換えに 8 秒かかった（2026-12-31）。60,000 件では一覧に 14 秒かかった
+- **新しい分類を作る**とき: 選んだ記録がいちばん多い分類から、活動・個体の名前の呼び方・平面図・諸元の項目を写す。上の分類から引き継ぐものは写さない。諸元の値・別名・写真も写さない。元の分類と同じ段なら、そのすぐ下に並ぶ。作った分類の ID は変更の記録の `DETAIL` の `made` に残る
+
+進み方は点検の直しに近い。全部の前後の値を `TBL_DATA_CHANGE_ITEM` に残す → 分類の表（新しい分類、個体の移動）→ 記録を 500 件ずつ → その間に足された同じ対象物の記録、の順に書く。
+
+- 書く直前に読み直す。押したあとに人が変えた記録は書かずに、`left` に出す
+- 前後の値を残している途中で止まったものは、まだ何も書いていない。「続きから」を押すと、その変更を取り消して終わる
+- 元に戻すと、記録・個体・分類の表が元に戻る（修正日時と更新者は、戻した人と日時になる）。付け直したあとに人が変えた記録は戻さず、`left` に出す。この付け直しで作った分類は、ほかの記録などが使っていれば残し、`stay` に出す
 
 ## 統合に共通のこと
 
@@ -181,17 +217,21 @@
 | `GET /news_count` | なし | `{ count }`。未確認の数。☰ メニューの印に使う。始めていなければ null |
 | `GET /news_item` | `type`、`id` | `{ people: [{ name, rows }], latest: [{ kind, activity, place, at }] }`。使っている人（記録の多い順。分類は、下の分類の記録も）と、活動・個体の最近の記録 3 件。`place` は地名のポリゴンの名前 |
 | `GET /choices` | `key`、`text` | `{ total, choices: [{ id, name, note }] }`。付け替える先の候補。50 件まで |
+| `GET /conditions` | なし | `{ areas: [{ id, name, kind }], satellites: [値], observers: [値], confidences: [値], most, why }`。付け直しの条件に選べるもの。値は `{ name, rows }`（記録に書いてあるとおり。空の値は `name` が `""`）、`most` は一度に出せる記録の数 |
+| `POST /records` | `{ kind, where: 条件 }` | `{ found: { total, over, things: [対象物] } }`。`over` が真なら多すぎて出していない（`total` は件数） |
+| `POST /relabel_preview` | 付け直しの指定 | `{ preview }`。何も書かない |
 
 ### 書く
 
 | アドレス | 渡すもの | 返すもの |
 | --- | --- | --- |
 | `POST /merge` | 統合の指定 + `reason`・`expect` | 始めたら `{ change }`。見ていた件数とちがえば、書かずに `{ preview, changed: true }` |
+| `POST /relabel` | 付け直しの指定 + `reason`・`expect` | 始めたら `{ change }`。見ていた中身とちがえば、書かずに `{ preview, changed: true }` |
 | `POST /fix` | `{ key, how, rows?, to?, reason? }` | `{ change }`。`rows`: 点検の行の `id`（200 行まで。省略は全部）。`to`: 付け替える先の ID |
 | `POST /news_start` | `{ days: 0・30・90 }` | `GET /news` と同じ。ほかの人が先に始めていれば、それを返す |
 | `POST /news_keep` | `{ items: [{ type, id }] }`（1,000 個まで） | `{ items, by, at }`。「このまま」にする。`items`: 今もあって確認済みになったもの |
 | `POST /news_back` | 同じ | 同じ。未確認に戻す |
-| `POST /resume` | `{ id }` | `{ change }`。途中の統合・点検の直しか、途中の「元に戻す」の続き |
+| `POST /resume` | `{ id }` | `{ change }`。途中の統合・付け直し・点検の直しか、途中の「元に戻す」の続き |
 | `POST /undo` | `{ id }` | `{ change }` |
 
 始めたあとは `running` が偽になるまで `progress` を聞く。`state` が `DONE`・`UNDONE` なら完了、それ以外で `running` が偽なら止まっている（`problem` に理由）。
@@ -213,11 +253,17 @@
   - `before`・`after` は、個体なら「第二丸（船舶 > 貨物船）」、大分類を決めた活動の `after` なら「入港（船舶）」
   - `others`: 大分類をまたぐとき、元の大分類に残る同じ対象物の記録
   - `expect`: 見ていた中身の印。`merge` にそのまま渡す
+- **条件**: `{ classes?: [分類の ID], below?: 下の分類も（既定 偽）, activities?: [言葉。"" は活動なし], from?: ms, to?: ms（from 以上 to 未満）, areas?: [地域の id], length?: { min?: m, max?: m }, satellites?, observers?, confidences?: [値], text?: 対象物の名前と備考の文字（空白で区切ると、すべてを含むもの） }`。1 つもなければ断る
+- **対象物**: `{ id, name, kind: 分類の名前, classId, member: 登録のある個体か, length: m か null, rows: 条件に合う記録の数, last: ms, record }`。`kind`・`last` は条件に合う記録のうちいちばん新しいもの、`length` は長さのある新しいもの。並びは `last` の新しい順。`record` は絵にする記録 `{ id, imageId, imageName, imageFile, pixelX, pixelY, lon, lat, time }`（見えている記録のうち新しいもの。なければ null）
+- **付け直しの指定**: `{ kind: "CLASS_RELABEL", where: 条件, things: [対象物の id], target?: 分類の ID, make?: { name, parent: 上の分類の ID（"" は大分類） }, rest?: 条件の外の記録も（既定 真） }`。`target` か `make` のどちらか 1 つ
+- **付け直しの preview**: `{ kind, before: [今の分類の名前], after, things: 付け直す対象物の数, same, gone, counts, total, deleted, rest: { rows: 条件の外で付け直す記録の数, from, to: その撮像日時の範囲, forced: 必ず全部付け直すので条件の外の記録も入る対象物の数, left: 条件の外で変えない記録の数 }, individuals: { moved, names: [20 個まで], things: 選んでいないが、同じ個体なので一緒に付け直す対象物の数 }, mixed: [名前。20 個まで], made: { name, from: 写した元の分類, activities: [言葉], plan: 平面図があるか } | null, rules: { count, list: [{ kind, activities, area, note }]（20 個まで）, why }, expect }`
+  - `rules`: 今の分類に当たっていて、付け直す先には当たらない通報の条件
 - **変更**: `{ id, kind, state, before: [前の名前], after, reason, rows, total, by, at, doneAt, undoneBy, undoneAt, running, back, problem, can: { resume, undo } }`
-  - `kind`: `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` 点検で直した・`DATA_NUMBER` 点検で ID を振った。点検の `before` は「表: 点検の名前」、`after` は「「○○」に付け替え」「そろえる」など
+  - `kind`: `CLASS_MERGE` 分類の統合・`MEMBER_MERGE` 個体の統合・`ACTIVITY_MERGE` 活動の統合・`CLASS_RENAME` 分類の名前の変更か移動・`DATA_FIX` 点検で直した・`DATA_NUMBER` 点検で ID を振った・`CLASS_RELABEL` 分類の付け直し。点検の `before` は「表: 点検の名前」、`after` は「「○○」に付け替え」「そろえる」など
   - `state`: `RUNNING` 書き換えの途中・`DONE` 完了・`UNDOING` 元に戻す途中・`UNDONE` 元に戻した
   - `rows`・`total`: 書き換えた件数と、書き換える件数。`back`: 元に戻している間に、戻し終わった件数（この PC で実行中のときだけ。ほかは null）
 - **中身**: `{ counts, failed: [{ key, label, why }], stay: [消せなかった分類の名前], left: [{ table, id, what }], leftCount }` と、preview の種類ごとの中身。`failed` は書き換えられなかった表、`left` は元に戻さなかったもの（200 件まで。全部の数は `leftCount`）、`stay` は途中でほかの人が下に分類や個体を足したために残した分類
+  - 付け直しの `relabel`: `{ things: 対象物の数, moved: 移した個体の数, made: 新しい分類を作ったか }`。`left` は、`DONE` なら押したあとにほかの人が変えたので付け直さなかった記録、`UNDONE` なら戻さなかった記録
   - 点検の直しの `fix`: `{ key, how, lines: [直した行の what。200 行まで], count, to: { id, name, note } | null }`。`left` は、`DONE` なら点検のあとに変わっていたので直さなかった行、`UNDONE` なら戻さなかった行
 - **点検**: `{ running, done, total, step, at, endedAt, problem, groups: [{ id, label, note, checks: [項目] }] }`。`done`・`total` は終わった項目の数と全部の数、`step` は見ている項目の名前。終わった項目から `checks` に入る。直したあとは、もう一度点検する項目が `checks` から消え、`running` が真になる。`at`・`endedAt` は全部を点検したとき
   - **項目**: `{ key, table: 表の名前, label, note, lines: 行の数, rows: 表の行の数, why, locked, fixes: [{ how, label, pick, undo }] }`。食い違いがない項目も `lines` が 0 で入る
@@ -254,6 +300,7 @@
 - `core/obs/class_merge.py`・`member_merge.py`・`activity_merge.py`: 統合の計算（分類・個体・記録が何になるか）。サーバーには聞かない。記録とほかの表が何になるかは、どれも `core/obs/shift.py` の `Shift` の形
 - `core/obs/data_changes.py`: 変更の記録の表 2 つ
 - `core/data_manage/`: `desk.py` ページの問い合わせ、`lists.py` 一覧と件数、`plans.py` 統合の種類（足すときは `KINDS` に 1 つ）、`job.py` 統合と「元に戻す」の実行、`records.py` 観測記録、`references.py` ほかの表。表を足すときは `references.py` の `references` に 1 行足す
+- 付け直しも同じフォルダーにある: `conditions.py` 条件と、当たる記録・対象物、`relabel_desk.py` ページの問い合わせ、`relabel_job.py` 書く・元に戻す。どの記録が何になるかは `core/obs/relabel.py`（サーバーには聞かない）
 - 点検も同じフォルダーにある: `registry.py` 点検する表と、その間の紐付けの一覧（表を足すときはここに足す）、`checks.py` 食い違いの見つけ方、`fix.py` 直す・元に戻す、`check_desk.py` ページの問い合わせ。名前と ID の紐付けは `core/config_links.py` をそのまま使う。点検と直しの間は、読んだ名前を今の名前に置き換えない（`core/name_links.py` の `as_written`）
 - `core/data_manage/news.py`: 新しく増えた項目。今あるもの（`Now`）と、控え・決めたこと（`Review`）を比べる
-- 監査ログ: `edit` の `class-merge`・`member-merge`・`activity-merge`、点検の `data-fix` と、元に戻したときの `…-undo`、新しく増えた項目の `news-start`・`news-keep`・`news-back`
+- 監査ログ: `edit` の `class-merge`・`member-merge`・`activity-merge`、付け直しの `class-relabel`、点検の `data-fix` と、元に戻したときの `…-undo`、新しく増えた項目の `news-start`・`news-keep`・`news-back`

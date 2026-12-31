@@ -48,6 +48,8 @@ class Work:
     change: dict[str, Any]
     now: Callable[[], int]
     user: str = ""
+    #: The 記録者 name of the user.
+    name: str = ""
     stopped: Callable[[], bool] = lambda: False
     #: How many rows have been gone through while it is taken back.
     back: int = 0
@@ -73,6 +75,10 @@ class Work:
         if self.stopped():
             raise Stopped()
         self.step(name)
+
+    def stamp(self) -> tuple[str, int]:
+        """Who changes the records, as they say it (更新者名), and when."""
+        return self.name or self.user, self.now()
 
     # ---- the classification ----------------------------------------------------------------------------
 
@@ -187,14 +193,15 @@ def undo(work: Work) -> None:
         left.append({"table": CLASSES, "id": key, "what": "、".join(names)})
     back = RecordReturn(ClassIndex(work.classes(), work.former()))
     for records in work.managed.records:
-        left += _records_back(work, records, back, kept.get(records.table, {}))
+        left += records_back(work, records, back, kept.get(records.table, {}))
     for reference in work.references:
         left += _reference_back(work, reference, kept.get(reference.key, {}))
     work.detail["left"], work.detail["leftCount"] = left[:LISTED], len(left)
     work.tell(state=CHANGE_UNDONE, undoneBy=work.user, undoneAt=work.now(), detail=work.detail)
 
 
-def _records_back(work: Work, records: Records, back: RecordReturn, items: Mapping[str, Sequence]) -> list[dict[str, Any]]:
+def records_back(work: Work, records: Records, back: RecordReturn, items: Mapping[str, Sequence], stamped: bool = False) -> list[dict[str, Any]]:
+    """The records as they were (`stamped`: who did it and when is written, as it was when they were changed); those left, changed since."""
     left, ids = [], list(items)
     for n in range(0, len(ids), CHUNK):
         work.at(records.table)
@@ -206,7 +213,7 @@ def _records_back(work: Work, records: Records, back: RecordReturn, items: Mappi
             elif new:
                 todo[i] = new
         if todo:
-            records.store.relabel(todo)
+            records.store.relabel(todo, work.stamp() if stamped else None)
         work.back += len(marks)
         work.tell()
     return left
@@ -236,4 +243,4 @@ def _reference_back(work: Work, reference: Reference, items: Mapping[str, Sequen
     return left
 
 
-__all__ = ["CLASSES", "Stopped", "Work", "back_rows", "merge", "undo"]
+__all__ = ["CLASSES", "Stopped", "Work", "back_rows", "merge", "records_back", "undo"]
