@@ -344,7 +344,7 @@ def _shape_of(rows: Sequence[SourceRow], radius: float, join: Callable[[list], l
         elif r.line:
             lines += 1
     if points:
-        notes.append(f"点 {points} 件は取り込み対象外（「点は半径 … m の円にして取り込む」にチェックで取り込み可能）")
+        notes.append(f"点 {points} 件は取り込み対象外（「点は半径 … m の円として取り込む」にチェックで取り込み可能）")
     if lines:
         notes.append(f"線 {lines} 件は取り込まない")
     if not shapes:
