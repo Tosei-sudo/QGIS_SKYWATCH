@@ -95,6 +95,30 @@
 <li>すべての行を読み込む表と、その理由。<code>LIMIT</code> のある WITH・副問い合わせの条件や、<code>OVER</code> の <code>PARTITION BY</code> にない列の条件は、その中の WHERE に書くと速くなります</li>
 <li>位置で結合する表で、どの表の形の周辺だけを読み込むか</li>
 </ul>
+<h4 id="data-analysis-sql-hints">候補から選んで書く</h4>
+<p>入力欄で文字を打つと、カーソルの位置に次に書けるものが一覧で表示されます。選択して <span class="key">Tab</span> か <span class="key">Enter</span> を押すと入力されます。</p>
+<p class="pic"><img src="images/ana-55-sql-hints.png" alt="SQL・地図 の画面の入力欄。WITH 船 AS で作った表から SELECT する文の WHERE の後に、入力の候補の一覧が表示されている。上から 名前（モノの名前）、回数（= COUNT(*)）、関数の ROUND・DATE・NOW。回数 が選択され、一覧の下に 回数 = COUNT(*)（船）と、キーの説明"></p>
+<table>
+<tr><th>書いている位置</th><th>表示される候補</th></tr>
+<tr><td><code>FROM</code> の後</td><td>表</td></tr>
+<tr><td><code>JOIN</code> の後</td><td><code>ON</code> の条件まで付いた表</td></tr>
+<tr><td><code>SELECT</code>・<code>WHERE</code> などの後</td><td>列と関数。列と表は「撮像日時」のような日本語名でも検索できます</td></tr>
+<tr><td>列と <code>=</code> の後</td><td>その列の値。日時の列には、直近 7 日・今月などの期間</td></tr>
+<tr><td>名前を書く位置</td><td>その SQL の中で付けた名前。<code>WITH</code> の表と列・表の別名・<code>AS</code> の列・<code>:名前</code> が対象です。SPARQL では <code>?変数</code></td></tr>
+</table>
+<table>
+<tr><th>操作</th><th>キー</th></tr>
+<tr><td>候補を選択</td><td><span class="key">↑</span> <span class="key">↓</span></td></tr>
+<tr><td>選択した候補を入力</td><td><span class="key">Tab</span> か <span class="key">Enter</span>（クリックでも入力できます）</td></tr>
+<tr><td>一覧を閉じる</td><td><span class="key">Esc</span></td></tr>
+<tr><td>一覧を表示</td><td><span class="key">Ctrl+Space</span></td></tr>
+<tr><td>入力する前に戻す</td><td><span class="key">Ctrl+Z</span></td></tr>
+</table>
+<ul>
+<li>ダッシュボードのデータ・パネル・レイヤー・指標の入力欄と、<span class="ui">組み立て</span> の式の入力欄でも使用できます</li>
+<li>列の値は、このページで読み込んだ行から表示します。表示されないときは、その列を含む SQL を一度実行します</li>
+<li>よく使う列と関数が上に並びます。自分の <a href="#data-analysis-history">履歴</a> での使用回数も数えます</li>
+</ul>
 <h4 id="data-analysis-sql-map-show">結果を見る</h4>
 <table>
 <tr><th>表示方法</th><th>内容</th></tr>
