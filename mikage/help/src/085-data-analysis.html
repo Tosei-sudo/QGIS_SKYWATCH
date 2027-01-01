@@ -39,7 +39,7 @@
 
 <h3 id="data-analysis-views">画面の切り替え（☰ メニュー）</h3>
 <p>左上の <span class="ui">☰</span> を押すと、画面が <span class="ui">判読</span>・<span class="ui">分析</span>・<span class="ui">管理</span> に分かれて並びます。選択するとその画面に切り替わります。<span class="ui">☰</span> の横は、現在の画面の名前です。</p>
-<p class="pic"><img src="images/ana-00-menu.png" alt="左上の ☰ メニューを開いた画面。判読に 新着画像・ナレッジ（赤い 1）、分析に ダッシュボード・SQL・地図・ネットワーク図、管理に チケット・データ管理・ログ分析。一番下に このツールについて と、設定ファイルの名前、通信: ArcGIS へ直接"></p>
+<p class="pic"><img src="images/ana-00-menu.png" alt="左上の ☰ メニューを開いた画面。判読に 新着画像・外形の入力・ナレッジ（赤い 1）、分析に ダッシュボード・SQL・地図・ネットワーク図、管理に チケット・データ管理・ログ分析。一番下に このツールについて と、設定ファイルの名前、通信: ArcGIS へ直接"></p>
 <ul>
 <li>赤い数字は、確認が必要な項目の数です。チケットは未読の通知、ナレッジは承認待ちと差し戻し、データ管理は未確認の新しい項目と途中で停止した変更を数えます。<span class="ui">☰</span> の横には合計が表示されます</li>
 <li>使用できない画面は表示されません。並ぶ画面は、担当や設定ファイルによって異なります</li>
@@ -48,6 +48,7 @@
 <table>
 <tr><th>画面</th><th>できること</th><th>表示される条件</th></tr>
 <tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で設定した条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td><td>常に表示</td></tr>
+<tr><td><span class="ui">外形の入力</span></td><td>1 点・2 点で測った観測記録を、次々に表示される画像の上で囲み、長さ・幅・向きを入力します（<a href="#obs-outline-input">1 点・2 点の記録をまとめて 3 点にする</a>）</td><td>観測記録の担当・画像判読のとき</td></tr>
 <tr><td><span class="ui">ナレッジ</span></td><td>似た艦の見分け方、判読の要領、分類の決まりを記事にして、検索・閲覧・執筆します（<a href="#knowledge">見分け方と決まりを調べる・書く</a>）</td><td>設定ファイルにナレッジの設定があるとき</td></tr>
 <tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクで他の人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>）。初めての方は <a href="#data-analysis-dashboard-tutorial">チュートリアル</a> から始めます</td><td>常に表示</td></tr>
 <tr><td><span class="ui">SQL・地図</span></td><td>SQL か SPARQL でデータに問い、結果を表・グラフ・地図で表示します（<a href="#data-analysis-sql-map">問いの結果を表・グラフ・地図で見る</a>）。場所と時期の偏りの分析もこの画面で行います</td><td>常に表示</td></tr>
