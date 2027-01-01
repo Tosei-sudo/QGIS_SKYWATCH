@@ -236,6 +236,8 @@ class Candidate:
     # --- set by fitting ---
     result: str = HELD
     reason: str = ""
+    #: The names of the requests whose shots are in the way of one left out of a plan improved (optimize.rivals_of).
+    rivals: tuple = ()
     system: Optional[ExportSystem] = None
     satellite: Optional[SatelliteSpec] = None
     scenes: int = 1
@@ -598,6 +600,19 @@ def pace_text(c: Candidate) -> str:
     return f"{c.paced[0]}は年間上限のペースより先行のため後回し"
 
 
+def rival_text(c: Candidate) -> str:
+    """The requests in the way of one left out of a plan improved: 「重なる依頼: 〇〇 ほか 1 件」 ("" otherwise)."""
+    if c.result != HELD or not c.rivals:
+        return ""
+    more = f" ほか {len(c.rivals) - 1} 件" if len(c.rivals) > 1 else ""
+    return f"重なる依頼: {c.rivals[0]}{more}"
+
+
+def reason_text(c: Candidate) -> str:
+    """Why one is left out, with what is in its way: 「衛星の空きなし（撮像間隔・1 日の回数）・重なる依頼: 〇〇 ほか 1 件」."""
+    return "・".join(x for x in (c.reason, rival_text(c)) if x)
+
+
 def past_text(c: Candidate) -> str:
     """Handed out before for a pass gone by since: 「書き出し済み（撮像時刻を超過）」 ("" otherwise)."""
     return HANDED_PAST if c.past is not None and c.result == TAKEN else ""
@@ -710,14 +725,14 @@ def occurrence_text(c: Candidate) -> str:
     return f"{c.occurrence} 回目・追加"
 
 
-def _room_fits(system: ExportSystem, room: Room, category: str, rows: int, scenes: int) -> bool:
+def room_fits(system: ExportSystem, room: Room, category: str, rows: int, scenes: int) -> bool:
     limit = room.limit if room.limit is not None else system.limit
     return (("count" not in limit or room.count + rows <= limit["count"])
             and ("scenes" not in limit or room.scenes + scenes <= limit["scenes"])
             and (not rows or category not in system.quota or room.by_category.get(category, 0) + rows <= system.quota[category]))
 
 
-def _cloud_near(ops: Sequence, ms: float) -> Optional[float]:
+def cloud_near(ops: Sequence, ms: float) -> Optional[float]:
     """The cover told the pass nearest a moment (its own request's area); None when none was told."""
     known = [o for o in ops if o.cloud is not None]
     return min(known, key=lambda o: abs(o.time - ms)).cloud if known else None
@@ -726,16 +741,16 @@ def _cloud_near(ops: Sequence, ms: float) -> Optional[float]:
 def _placement_cloud(p: Placement, ops: Sequence) -> Optional[float]:
     """The cover over a request's area at the moment of a placement's pass (the mean over its shots for a big area)."""
     times = [p.into.time] if p.into is not None else [s.time for s in p.shots]
-    values = [v for v in (_cloud_near(ops, t) for t in times) if v is not None]
+    values = [v for v in (cloud_near(ops, t) for t in times) if v is not None]
     return sum(values) / len(values) if values else None
 
 
-def _tenth(cloud: Optional[float]) -> int:
+def tenth(cloud: Optional[float]) -> int:
     """How passes are told apart by the weather: the cover's tenth (no forecast after every tenth)."""
     return 10 if cloud is None else cloud_step(cloud)
 
 
-class _Allocation:
+class Allocation:
     """One day's candidates fitted into the systems' limits (allocate): what the day has taken so far, and the ways to put a candidate in."""
 
     def __init__(self, cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: Sequence[SatelliteSpec],
@@ -770,14 +785,28 @@ class _Allocation:
         #: left a candidate without a pass (by id of the candidate).
         self.day_span = day_bounds(self.day) if self.day is not None else None
         self.hits: dict = {}
+        #: The candidates put in by hand past a limit (their ids), which the others cannot make good.
+        self.strained: set = set()
+        #: Each request's passes of the day, by satellite (`told`), why it has none (`held_why`), and the satellites that
+        #: can take each candidate: asked for again and again, always the same.
+        self._told: dict = {}
+        self._no_pass: dict = {}
+        self._able: dict = {}
         for c in self.out:
             self.times.setdefault(c.request.id, []).append(c)
             c.result, c.shots = HELD, []
             c.part, c.parts, c.gain, c.cells = 0, 0, None, None
             c.skip = {p.pass_key for p in self.held_parts if p.main is c and p.pass_key}
 
+    def told(self, c: Candidate, i: int) -> list:
+        """The passes of a satellite (its index) over a candidate on the day (Passes.of, worked out once)."""
+        key = (c.request.id, i)
+        if key not in self._told:
+            self._told[key] = self.passes.of(c.request, self.day, i)
+        return self._told[key]
+
     def orbits(self, system: ExportSystem, sat: SatelliteSpec) -> bool:
-        return self.book is not None and system.orbit and self.book.known(self.index.get(id(sat), -1))
+        return self.book is not None and system.orbit and self.index.get(id(sat), -1) in self.passes.known
 
     def left(self, system: ExportSystem, sat: SatelliteSpec) -> float:
         """How many more the satellite takes today (shots, or requests when counted)."""
@@ -811,14 +840,18 @@ class _Allocation:
         c.result, c.system, c.satellite = TAKEN, system, sat
         c.shots = self.book.take(c, p)
         c.coverage = p.coverage
+        self.under(c, cloud)
+        c.gain, c.cells = p.gain, p.cells
+        self.spend(c, system, sat, p)
+
+    def under(self, c: Candidate, cloud: Optional[float]) -> None:
+        """The cover of the pass a candidate is taken on, with the warning of one too cloudy for it."""
         c.shot_cloud = cloud
         no_go = c.no_go
         if cloud is not None and no_go is not None and cloud >= no_go and (c.cloud is None or c.cloud < no_go or c.mixed):
             # Only too cloudy passes had room, and it goes all the same (the day's own cover was said in gather otherwise).
             why = "期限間近" if c.near else "手動で採用" if c.manual == TAKEN else "書き出し済み"
             c.warnings.append(f"{SHOT_CLOUD}{round(cloud)}%（実施しない雲量 {round(no_go)}% 以上・{why}のため出力）")
-        c.gain, c.cells = p.gain, p.cells
-        self.spend(c, system, sat, p)
 
     def spend(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec, p: Placement) -> None:
         """A placement's rows (one a shot of an area too big for one), scenes and quota off the system's day."""
@@ -837,9 +870,9 @@ class _Allocation:
         if not c.weather:
             return 0
         if not self.orbits(system, sat):
-            return _tenth(c.cloud)
-        told = [o.cloud for o in self.passes.of(c.request, self.day, self.index[id(sat)]) if o.cloud is not None]
-        return _tenth(min(told)) if told else 10
+            return tenth(c.cloud)
+        told = [o.cloud for o in self.told(c, self.index[id(sat)]) if o.cloud is not None]
+        return tenth(min(told)) if told else 10
 
     def weighed(self, c: Candidate, sat: SatelliteSpec) -> bool:
         """Whether the weather weighs a satellite's passes for a candidate: optical, or either kind's optical satellites."""
@@ -849,7 +882,7 @@ class _Allocation:
         """The cover of an optical satellite's least cloudy pass over a candidate (the day's when counted); None when not told."""
         if not self.orbits(system, sat):
             return c.cloud
-        told = [o.cloud for o in self.passes.of(c.request, self.day, self.index[id(sat)]) if o.cloud is not None]
+        told = [o.cloud for o in self.told(c, self.index[id(sat)]) if o.cloud is not None]
         return min(told) if told else None
 
     def overcast(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> bool:
@@ -867,7 +900,7 @@ class _Allocation:
         """For a 定点 request with a last look: how close the satellite's closest pass over it comes to it ((0, 0) otherwise)."""
         if c.last_look is None or not self.orbits(system, sat):
             return 0, 0
-        ops = self.passes.of(c.request, self.day, self.index[id(sat)])
+        ops = self.told(c, self.index[id(sat)])
         return min((mismatch(c.last_look, pass_look(o)) for o in ops), default=(9, 0))
 
     def over(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> bool:
@@ -876,20 +909,22 @@ class _Allocation:
 
     def held_why(self, c: Candidate, i: int) -> str:
         """Why a candidate has no pass of a satellite (its index) that day."""
-        # No pass but those an outage left out (衛星の障害): said as such.
-        blocked = self.passes.blocked_on(c.request, self.day, i)
+        key = (c.request.id, i)
+        if key not in self._no_pass:
+            # No pass but those an outage left out (衛星の障害): said as such.
+            blocked = self.passes.blocked_on(c.request, self.day, i)
+            self._no_pass[key] = blocked, (OUTAGE if blocked else PASSED if self.passes.gone_on(c.request, self.day, i)
+                                           else OFF_CLOCK if self.passes.off_clock_on(c.request, self.day, i) else NO_PASS)
+        blocked, why = self._no_pass[key]
         if blocked:
             self.hits.setdefault(id(c), []).extend(blocked)
-            return OUTAGE
-        if self.passes.gone_on(c.request, self.day, i):
-            return PASSED
-        return OFF_CLOCK if self.passes.off_clock_on(c.request, self.day, i) else NO_PASS
+        return why
 
     def passes_of(self, c: Candidate, sat: SatelliteSpec) -> list:
         """The satellite's passes for a candidate, but those left out by hand: handed out before for passes gone by since, those alone."""
         i = self.index[id(sat)]
         if c.past is None:
-            ops = self.passes.of(c.request, self.day, i)
+            ops = self.told(c, i)
         else:
             moments = c.past[2]
             ops = [o for o in self.passes.gone_on(c.request, self.day, i) if not moments or any(abs(o.time - t) <= SAME_PASS for t in moments)]
@@ -928,7 +963,7 @@ class _Allocation:
     def fits_of(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec):
         """Whether an area's shots (how many, their scenes, the shots) still fit the system's day, the satellite's quota and use time."""
         room = self.rooms[system.system]
-        return lambda shots, scenes, made=(): (_room_fits(system, room, c.request.category, shots, scenes)
+        return lambda shots, scenes, made=(): (room_fits(system, room, c.request.category, shots, scenes)
                                                and self.book_quota.over(sat, scenes, team_of(c)) is None
                                                and self.use_book.check_shots(system, sat, made) is None)
 
@@ -943,27 +978,17 @@ class _Allocation:
         ops = self.options_of(c, system, sat, why, forced)
         if ops is None:
             return False
-        told = self.passes.of(c.request, self.day, i)
+        told = self.told(c, i)
         joins = self.book.joins(c, i, ops, system.merge, system.merge_margin) if start is None else []
         options = joins + self.book.new_shots(c, i, ops, forced, start, self.fits_of(c, system, sat))
         clouds = {id(p): _placement_cloud(p, told) for p in options} if self.weighed(c, sat) else {}
-        last = c.last_look
-        limited = system.use_time.limited
-        if self.weighed(c, sat) or last is not None or limited:
-            # The less cloudy first, by tenths; within a tenth, for a satellite with use time limits the placements
-            # that stretch its passes least (whole seconds; one inside a pass's use adds none), then a 定点 request's
-            # passes taken as its last image first (the same direction and side, then the incidence closest; 改修案 5,
-            # geometry.py); then as before (into a shot planned, then the smaller angle).
-            looks = {id(p): mismatch(last, look_of(p)) for p in options} if last is not None else {}
-            grows = {id(p): round(self.use_book.growth(system, sat, p)) for p in options} if limited else {}
-            options.sort(key=lambda p: (p.busy, _tenth(clouds[id(p)]) if clouds else 0, grows.get(id(p), 0),
-                                        looks.get(id(p), (0, 0))))
+        self._in_order(options, c, system, sat, clouds)
         room = self.rooms[system.system]
         for p in options:
             if p.busy and not forced:
                 why.add(BUSY)
                 continue
-            fits = _room_fits(system, room, c.request.category, placement_rows(p), p.scenes)
+            fits = room_fits(system, room, c.request.category, placement_rows(p), p.scenes)
             if not fits and not forced:
                 why.add(OVER)
                 continue
@@ -976,6 +1001,8 @@ class _Allocation:
                 why.add(over[0])
                 continue
             self.placed(c, system, sat, p, clouds.get(id(p)))
+            if p.busy or not fits or held is not None or over is not None:
+                self.strained.add(id(c))
             if over is not None:
                 c.warnings.append(self.use_book.warning(sat, over))
             if p.busy:
@@ -987,6 +1014,19 @@ class _Allocation:
             # No pass it fits on (its reach, its angles), or none the satellite has time for.
             why.add(BUSY if self.book.saw_busy else NO_PASS)
         return False
+
+    def _in_order(self, options: list, c: Candidate, system: ExportSystem, sat: SatelliteSpec, clouds: dict) -> None:
+        """Sorts the placements a candidate could take on a satellite (`clouds`: the cover of each, when it is weighed)."""
+        last, limited = c.last_look, system.use_time.limited
+        if clouds or last is not None or limited:
+            # The less cloudy first, by tenths; within a tenth, for a satellite with use time limits the placements
+            # that stretch its passes least (whole seconds; one inside a pass's use adds none), then a 定点 request's
+            # passes taken as its last image first (the same direction and side, then the incidence closest; 改修案 5,
+            # geometry.py); then as before (into a shot planned, then the smaller angle).
+            looks = {id(p): mismatch(last, look_of(p)) for p in options} if last is not None else {}
+            grows = {id(p): round(self.use_book.growth(system, sat, p)) for p in options} if limited else {}
+            options.sort(key=lambda p: (p.busy, tenth(clouds[id(p)]) if clouds else 0, grows.get(id(p), 0),
+                                        looks.get(id(p), (0, 0))))
 
     def sorted_able(self, c: Candidate, system: ExportSystem, able: Sequence[SatelliteSpec]) -> list[SatelliteSpec]:
         """The satellites (modes) of a system a candidate tries, in order: those it names, else the less cloudy and finer first."""
@@ -1030,38 +1070,59 @@ class _Allocation:
         """Whether a candidate is already handed out, for good (Candidate.fixed), to a system there still is."""
         return c.fixed is not None and c.fixed[0] in self.by_name
 
-    def fit(self, c: Candidate) -> None:
+    def put(self, c: Candidate, forced: Optional[bool] = None) -> None:
+        """Puts a candidate where it goes, an area too big for one shot with the satellites sharing it (`forced`: see _fit)."""
+        self.fit(c, forced)
+        if c.result == TAKEN:
+            self.share(c)
+            self.explode(c)
+
+    def fit(self, c: Candidate, forced: Optional[bool] = None) -> None:
         self.hits.pop(id(c), None)
-        self._fit(c)
+        self._fit(c, forced)
         if c.reason == OUTAGE:
             c.reason = outage_reason(self.hits.get(id(c), ()), self.clock)
+        self.tell_outage(c)
+
+    def tell_outage(self, c: Candidate) -> None:
         if c.result == TAKEN and c.satellite is not None and self.day_span is not None:
             # On a satellite with an outage on the day (outside its passes, or one the calculation does not use): told.
             warning = warning_of(c.satellite, self.day_span[0], self.day_span[1], self.clock)
             if warning:
                 c.warnings.append(warning)
 
-    def _fit(self, c: Candidate) -> None:
-        c.result, c.reason, c.system, c.satellite = HELD, "", None, None
+    def clear(self, c: Candidate) -> None:
+        """Takes a candidate back to before its fitting, with the satellites that can take it (`able`)."""
+        c.result, c.reason, c.rivals, c.system, c.satellite = HELD, "", (), None, None
         c.paced = None
         c.shots, c.coverage, c.shot_cloud, c.optical_cloud, c.cloudy_kinds = [], None, None, None, ()
+        c.part, c.parts, c.gain, c.cells = 0, 0, None, None
         c.warnings = [w for w in c.warnings if not _manual_warning(w)]
+        self.strained.discard(id(c))
+        if id(c) not in self._able:
+            self._able[id(c)] = {
+                system.system: able for system in _systems_for(c.request, self.systems)
+                if (able := [s for s in self.members[system.system] if why_not(c.request, s) is None])}
+        c.able = dict(self._able[id(c)])
+
+    def _fit_fixed(self, c: Candidate, start: Optional[bytearray]) -> None:
+        """Puts one already handed out (`fixed`) where it was handed out, whatever the limits."""
+        system = self.by_name[c.fixed[0]]
+        choices = c.able.get(system.system) or self.members[system.system]
+        sat = next((s for s in choices if c.fixed[1] in (s.name, s.id)), choices[0] if choices else None)
+        if sat is not None and self.orbits(system, sat) and self.by_orbit(c, system, sat, set(), forced=True, start=start):
+            c.warnings = [w for w in c.warnings if not _manual_warning(w)]
+            return
+        named = sat is not None and (c.request.modes or c.request.satellites)
+        self.counted(c, system, sat, scenes_of(c.request, *((sat.swath, sat.length) if named else system.scene_km)))
+
+    def _fit(self, c: Candidate, forced: Optional[bool] = None) -> None:
+        """Finds a candidate its place; `forced`: past the limits when they leave it no room (None: when taken by hand)."""
+        self.clear(c)
         req = c.request
-        c.able = {}
-        for system in _systems_for(req, self.systems):
-            able = [s for s in self.members[system.system] if why_not(req, s) is None]
-            if able:
-                c.able[system.system] = able
         start = self.start_of(c)
         if self.fixed(c):
-            system = self.by_name[c.fixed[0]]
-            choices = c.able.get(system.system) or self.members[system.system]
-            sat = next((s for s in choices if c.fixed[1] in (s.name, s.id)), choices[0] if choices else None)
-            if sat is not None and self.orbits(system, sat) and self.by_orbit(c, system, sat, set(), forced=True, start=start):
-                c.warnings = [w for w in c.warnings if not _manual_warning(w)]
-                return
-            scenes = scenes_of(req, *(((sat.swath, sat.length) if sat is not None and (req.modes or req.satellites) else system.scene_km)))
-            self.counted(c, system, sat, scenes)
+            self._fit_fixed(c, start)
             return
         if c.manual == HELD:
             c.reason = "手動で見送り"
@@ -1069,7 +1130,8 @@ class _Allocation:
         if c.held and c.manual != TAKEN:
             c.reason = c.held
             return
-        forced = c.manual == TAKEN
+        if forced is None:
+            forced = c.manual == TAKEN
         tried_any = False
         why: set = set()
         for system in _systems_for(req, self.systems):
@@ -1078,25 +1140,25 @@ class _Allocation:
                 continue
             tried_any = True
             able = self.sorted_able(c, system, able)
-            room = self.rooms[system.system]
-            self._try_satellites(c, req, system, able, start, forced, why, room)
+            self._try_satellites(c, system, able, start, forced, why)
             # By hand, on its first satellite whatever the limits: but not for a pass gone by (撮像時刻を超過).
             sat = next((s for s in able if not self.over(c, system, s)), None) if forced else None
             if c.result != TAKEN and sat is not None:
                 if not (self.orbits(system, sat) and self.by_orbit(c, system, sat, set(), forced=True, start=start)):
                     self.counted(c, system, sat, scenes_of(req, *system.scene_km))
+                    self.strained.add(id(c))
                     c.warnings.append(f"{NO_PASS}（手動で採用）" if self.orbits(system, sat) else "枠超過（手動で採用）")
             if c.result != TAKEN:
                 continue
-            if c.held:
-                c.warnings.append(f"{c.held}（手動で採用）")
-            self._passed_over(c, system, able)
+            self.tell_taken(c, system, able)
             break
         if c.result != TAKEN:
             c.reason = (NO_SYSTEM if not tried_any else PASSED if forced else next((r for r in WHY_HELD if r in why), OVER))
 
-    def _passed_over(self, c: Candidate, system: ExportSystem, able: list) -> None:
-        """Either kind gone to SAR: the optical satellites it passed over for the clouds (kind_text)."""
+    def tell_taken(self, c: Candidate, system: ExportSystem, able: Sequence[SatelliteSpec]) -> None:
+        """One held back taken by hand; either kind gone to SAR: the optical satellites passed over for the clouds (kind_text)."""
+        if c.held:
+            c.warnings.append(f"{c.held}（手動で採用）")
         if c.mixed and c.satellite is not None and c.satellite.sar:
             # Either kind gone to SAR: the optical satellites it passed over for the clouds (kind_text).
             over = [s for s in able if self.overcast(c, system, s)]
@@ -1104,8 +1166,8 @@ class _Allocation:
             c.optical_cloud = min(told) if told else c.optical_cloud
             c.cloudy_kinds = tuple(dict.fromkeys((*c.cloudy_kinds, *(s.kind_name for s in over))))
 
-    def _try_satellites(self, c: Candidate, req: ImagingRequest, system: ExportSystem, able: list,
-                        start: Optional[bytearray], forced: bool, why: set, room: Room) -> None:
+    def _try_satellites(self, c: Candidate, system: ExportSystem, able: list,
+                        start: Optional[bytearray], forced: bool, why: set) -> None:
         """Puts a candidate on the first of the satellites of a system that has room for it (`why`: what stopped the others)."""
         for sat in able:
             if self.orbits(system, sat):
@@ -1124,20 +1186,30 @@ class _Allocation:
                 c.cloudy_kinds = tuple(dict.fromkeys((*c.cloudy_kinds, sat.kind_name)))
                 why.add(CLOUDY)
                 continue
-            scenes = scenes_of(req, *(((sat.swath, sat.length) if req.modes or req.satellites else system.scene_km)))
-            used = self.per_sat.get(platform_key(sat), 0)
-            if (not sat.maxPerDay or used + 1 <= sat.maxPerDay) and _room_fits(system, room, req.category, 1, scenes):
-                held = self.book_quota.over(sat, scenes, team_of(c))
-                if held is not None:
-                    why.add(held.reason)
-                    continue
-                over = self.use_book.check_counted(system, sat, scenes)
-                if over is not None:
-                    why.add(over[0])
-                    continue
-                self.counted(c, system, sat, scenes)
-                break
-            why.add(OVER)
+            scenes = self.scenes_counted(c, system, sat)
+            over = self.no_room_counted(c, system, sat, scenes)
+            if over:
+                why.add(over)
+                continue
+            self.counted(c, system, sat, scenes)
+            break
+
+    @staticmethod
+    def scenes_counted(c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> int:
+        """The scenes of a request fitted by counting: of its satellite's when it names one (or a mode), else of the system's."""
+        named = c.request.modes or c.request.satellites
+        return scenes_of(c.request, *((sat.swath, sat.length) if named else system.scene_km))
+
+    def no_room_counted(self, c: Candidate, system: ExportSystem, sat: SatelliteSpec, scenes: int) -> str:
+        """What leaves a request no room on a satellite fitted by counting ("" when it has some)."""
+        used = self.per_sat.get(platform_key(sat), 0)
+        if sat.maxPerDay and used + 1 > sat.maxPerDay or not room_fits(system, self.rooms[system.system], c.request.category, 1, scenes):
+            return OVER
+        held = self.book_quota.over(sat, scenes, team_of(c))
+        if held is not None:
+            return held.reason
+        over = self.use_book.check_counted(system, sat, scenes)
+        return over[0] if over is not None else ""
 
     def share(self, c: Candidate) -> None:
         """
@@ -1152,7 +1224,7 @@ class _Allocation:
         if (self.book is None or system is None or not system.share or c.cells is None or c.coverage is None
                 or c.coverage >= GOAL or c.satellite is None):
             return
-        used = {platform_key(c.satellite)}
+        used = {platform_key(c.satellite), *(platform_key(self.sats[s.sat]) for s in c.shots)}
         for sat in self.sorted_able(c, system, c.able.get(system.system, ())):
             if c.coverage >= GOAL:
                 break
@@ -1187,7 +1259,7 @@ class _Allocation:
         c.part, c.parts = 1, 1 + len(rest)
         c.shots, c.gain = [head], head.gain
         if self.weighed(c, c.satellite):
-            c.shot_cloud = _cloud_near(self.passes.of(c.request, self.day, head.sat), head.time)
+            c.shot_cloud = cloud_near(self.told(c, head.sat), head.time)
         parts = []
         for n, shot in enumerate(rest, 2):
             sat = self.sats[shot.sat]
@@ -1199,7 +1271,7 @@ class _Allocation:
             p.past = c.past
             p.warnings = [w for w in c.warnings if not _manual_warning(w)]
             if self.weighed(c, sat):
-                p.shot_cloud = _cloud_near(self.passes.of(c.request, self.day, shot.sat), shot.time)
+                p.shot_cloud = cloud_near(self.told(c, shot.sat), shot.time)
             shot.members = [p]
             parts.append(p)
         self.parts_of[id(c)] = parts
@@ -1215,10 +1287,11 @@ class _Allocation:
         # Those already handed out (another system's, or for a pass gone by) first: they hold their room there, whatever
         # comes before them.
         for c in [c for c in self.out if self.fixed(c)] + [c for c in self.out if not self.fixed(c)]:
-            self.fit(c)
-            if c.result == TAKEN:
-                self.share(c)
-                self.explode(c)
+            self.put(c)
+        return self.finish()
+
+    def finish(self) -> list[Candidate]:
+        """What is told of the candidates once all have their places; the candidates with the shots of the areas shared out."""
         for c in self.out:
             if c.result == TAKEN and c.shots:
                 c.scenes = 0 if c.member else sum(s.frames for s in c.shots)
@@ -1261,7 +1334,7 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
     day's passes) is bound to the day's shots, for the systems' use time
     limits (UseBook.texts afterwards).
     """
-    return _Allocation(cands, systems, sats, passes, day, quotas, uses).run()
+    return Allocation(cands, systems, sats, passes, day, quotas, uses).run()
 
 
 def room_text(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: Sequence[SatelliteSpec] = (),

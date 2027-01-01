@@ -23,7 +23,7 @@ from mikage.tests.test_qgis_training import _feature, made, plugin  # noqa: E402
 from mikage.ui import tutorial_courses, tutorial_guide  # noqa: E402
 from mikage.ui.tutorial_courses import courses, question_yes  # noqa: E402
 
-COURSES = {"first": 8, "obs": 19, "request": 16, "layer": 4, "plan": 8}
+COURSES = {"first": 8, "obs": 19, "request": 16, "layer": 4, "plan": 9}
 
 
 @pytest.fixture

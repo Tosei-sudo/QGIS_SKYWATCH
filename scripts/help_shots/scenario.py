@@ -737,6 +737,16 @@ def flow_plan():
     under = rect_in(files.on_map, win).bottom() + 8
     shoot(path("plan-02-calc"), win, marks=[(files.status, "1"), (table_rows(files.table, win), "2")],
           crop=dock_and_map(files, PLAN_MAP, bottom=under), width=WIDE)
+    # 1-2 最適化: the button before, and what it did.
+    top = [with_label(files.day, files), files.run_button, files.again_button]
+    shoot(path("plan-14-improve"), files, marks=[(files.run_button, "1", "top")], crop=[*top, files.status], margin=(8, 30))
+    files.improve()
+    yield lambda: files.task is None
+    log(f"improved {files.improved_line.text()}")
+    assert any(c.request.name == MINE and c.result == TAKEN for c in files.plan.candidates), "the example request is left out"
+    yield 500
+    shoot(path("plan-15-improved"), files, marks=[(files.run_button, "1", "top"), (files.improved_line, "2")],
+          crop=[*top, files.back_button, files.improved_line], margin=(8, 30))
     # 2-1 一覧: 採用 column.
     shoot(path("plan-03-table"), files, marks=[(column_cells(files.table, COLUMNS.index("採用"), files), "1", "top")],
           crop=[files.status, table_rows(files.table, files)], margin=(4, 30))

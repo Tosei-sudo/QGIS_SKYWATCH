@@ -33,7 +33,7 @@ from .. import audit, classification, errors
 from ..esri import EsriError
 from ..plan.api import attach, fetch_clouds, on_day, summary_text
 from .chances import ahead_span, chances_of, wanted
-from .daily import HELD, TAKEN, chance_text, satellite_name
+from .daily import HELD, TAKEN, chance_text, occurrence_key, satellite_name
 from .export import encoded, files_of, leftover_files, render, write
 from .follow import missed_ids
 from .area_follow import follow_areas, redo_count
@@ -48,6 +48,9 @@ from .workflow import (
     DayPlan, Rewrite, boost_changes, clouds_of, forecast_places, gone_since, handed_today, history_of, keep_answers, missed_done,
     new_run_id, not_written, old_tle_text, orbiting, plan_day, radar_of, shots_of, written_summary,
 )
+
+#: The most names told of each thing 「最適化」 did (improved_names).
+NAMES = 20
 
 
 def _said(error: BaseException) -> str:
@@ -235,10 +238,10 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
 def _handed_times(repo: ScheduleRepository, day: date, now: float, history: list, notes: list,
                   cancelled: Optional[Callable[[], bool]], stop: tuple, said: Callable[[BaseException], str]) -> dict:
     """
-    When the shots of a day begun that were handed out already were planned for (SHOT_ID → ms): what was handed out for
-    a pass gone by since stays as it was (workflow.gone_rows).
+    When the shots of a day that were handed out already were planned for (SHOT_ID → ms): what was handed out for a pass
+    gone by since stays as it was (workflow.gone_rows), and 「最適化」 keeps to the rest (DayPlan.written_at).
     """
-    if not (repo.store.shots and day_bounds(day)[0] < now and handed_today(history, day)):
+    if not (repo.store.shots and handed_today(history, day)):
         return {}
     where = shot_days_where(repo.store, day.isoformat(), day.isoformat())
     try:
@@ -286,6 +289,28 @@ def merged_text(plan: Optional[DayPlan]) -> str:
     if not leads:
         return ""
     return f"・まとめ {len(leads)} 組（{sum(len(c.together) for c in leads)} 件を {len(leads)} 回の撮像に）"
+
+
+def improved_text(plan: Optional[DayPlan]) -> str:
+    """「最適化: 採用 54 → 61 件（入った 10・外れた 3・時刻か衛星の変更 12）」: what 「最適化」 did to the plan of 「計算」 ("" without)."""
+    kept = plan.kept if plan is not None else None
+    if kept is None:
+        return ""
+    parts = [f"{word} {len(keys)}" for word, keys in (("入った", kept.added), ("外れた", kept.removed), ("時刻か衛星の変更", kept.moved)) if keys]
+    taken = f"採用 {kept.before} → {kept.after} 件" if kept.added or kept.removed else f"採用 {kept.after} 件のまま"
+    text = f"最適化: {taken}（{'・'.join(parts) or '変更なし'}）"
+    return text + ("。途中で停止" if not kept.whole else "" if plan.settled else "。その後に手動の変更あり")
+
+
+def improved_names(plan: DayPlan) -> str:
+    """The requests 「最適化」 put in, left out and moved, by name, a line each (its tooltip)."""
+    names = {occurrence_key(c.request.id, c.occurrence): c.request.name or c.request.id for c in plan.candidates}
+    kept, lines = plan.kept, []
+    for word, keys in (("入った", kept.added), ("外れた", kept.removed), ("時刻か衛星の変更", kept.moved)) if kept is not None else ():
+        known = [names[k] for k in keys if k in names]
+        if known:
+            lines.append(f"{word}: {'・'.join(known[:NAMES])}{f' ほか {len(known) - NAMES} 件' if len(known) > NAMES else ''}")
+    return "\n".join(lines)
 
 
 def chances_text(plan: Optional[DayPlan]) -> str:
