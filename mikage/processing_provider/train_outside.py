@@ -255,6 +255,6 @@ class OutsideTraining:
         if best:
             feedback.pushInfo(tr("検証（エポック {e}）: mAP50 {m50:.3f}・mAP50-95 {m:.3f}").format(e=best["epoch"], m50=best["map50"], m=best["map"]))
         else:
-            feedback.pushInfo(tr("検証なし（検証に使用する割合が 0、または範囲が少ない）"))
+            feedback.pushInfo(tr("検証なし（検証の前に中止、検証に使用する割合が 0、または範囲が少ない）"))
         accuracy = f"mAP50 {best['map50']:.3f}・mAP50-95 {best['map']:.3f}" if best else ""
         return Outcome(result["stopped"], accuracy, self.boxes)
