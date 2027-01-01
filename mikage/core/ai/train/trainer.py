@@ -28,7 +28,7 @@ from .metrics import Scores, evaluate
 from .net import (
     RES_WIDTHS, STRIDE, WIDTHS, Adam, Network, architecture, grow_classes, init_buffers, init_params, res_architecture, yolo_output,
 )
-from .onnx_io import FORMAT, META_KEY, model_bytes, names_text, read_model, training_state
+from .onnx_io import FORMAT, META_KEY, model_bytes, names_text, read_meta, read_model, training_state
 
 #: Input sizes offered (multiples of 16, the network's coarsest level).
 TILE_SIZES = (128, 256, 384, 512)
@@ -146,7 +146,7 @@ def new_model(classes: Sequence[str], input_spec: InputSpec, tile: int, size: st
 def load_model(data: bytes) -> Model:
     """A model trained here, read back from its ONNX file to train it further."""
     try:
-        meta, inits = read_model(data)
+        meta = read_meta(data)  # (whose it is, first: the weights of another's may be of kinds not read here)
     except (ValueError, IndexError) as e:
         raise TrainError("モデルは読み込み不可", code="E604", detail=str(e))
     state = training_state(meta)
@@ -158,6 +158,10 @@ def load_model(data: bytes) -> Model:
         raise TrainError(f"{state['outside']} で学習したモデル。追加学習には、そのプラグインが必要")
     if arch not in ARCHS or size not in WIDTHS:
         raise TrainError("モデルの形式が不明（新しい版のプラグインで学習したモデルの可能性）", code="E604")
+    try:
+        _, inits = read_model(data)
+    except (ValueError, IndexError) as e:
+        raise TrainError("モデルは読み込み不可", code="E604", detail=str(e))
     classes = [str(c) for c in state.get("classes", [])]
     layers = layers_of(arch, size, len(classes))
     wanted = init_params(layers, 1, np.random.default_rng(0))
