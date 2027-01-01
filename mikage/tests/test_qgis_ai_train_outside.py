@@ -28,6 +28,7 @@ from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
 from mikage.core.obs.areas import ObsArea  # noqa: E402
 from mikage.core.obs.model import Observation, default_taxonomy  # noqa: E402
 from mikage.processing_provider import train_algorithm  # noqa: E402
+from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.qgis_io.outside_trainers import trainers  # noqa: E402
 from mikage.qgis_io.prefs.ai import trained_models  # noqa: E402
 
@@ -102,6 +103,7 @@ def provider():
     QgsApplication.processingRegistry().addProvider(p)
     yield p
     train_algorithm.set_book(lambda: None)
+    qsettings.set_pref("trained_models", "[]")
     QgsApplication.processingRegistry().removeProvider(p)
     QgsProject.instance().removeAllMapLayers()
 
