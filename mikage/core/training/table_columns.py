@@ -122,8 +122,8 @@ COLUMNS: dict[str, dict[str, Any]] = {
     },
     # 外部 AI の結果
     "TBL_AI_RESULT": {
-        "RESULT_ID": _s(128), "IMAGE_ID": _s(255), "CLASS": _s(255), "SCORE": D, "MODEL": _s(255), "DETECTED_AT": T, "OBJECT_NAME": _s(255),
-        "KIND": _s(1000), "ACTIVITY": _s(255), "LENGTH_M": D, "HEADING": D, "WIDTH_M": D, "NOTE": _s(4000),
+        "RESULT_ID": _s(128), "IMAGE_ID": _s(255), "CLASS": _s(255), "SCORE": D, "MODEL": _s(255), "JOB_ID": _s(128), "DETECTED_AT": T,
+        "OBJECT_NAME": _s(255), "KIND": _s(1000), "ACTIVITY": _s(255), "LENGTH_M": D, "HEADING": D, "WIDTH_M": D, "NOTE": _s(4000),
     },
     # 検出結果の転記先
     "TBL_DETECTION": {

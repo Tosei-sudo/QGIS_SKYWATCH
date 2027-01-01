@@ -62,7 +62,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
 from ..core import buildings as bl
 from ..core import roles
 from ..core.ai.api import SURE_SCORE, is_rejection, queue, rejected_tags, state_of
-from ..core.ai_match import continued_as, matched, model_kinds, settles, thing_chosen
+from ..core.ai_match import continued_as, earlier_rejections, matched, model_kinds, rejected_before, settles, thing_chosen
 from ..core.ai_results import (
     AiResult, AiResultSource, detected_kind, fetch, import_entry, kind_for, origin_for, recorded_tags, result_sources, result_tag, rules_for,
     same_run,
@@ -194,6 +194,8 @@ class AiResultsFeed(QObject):
         #: The tags of results of detection layers recorded on the image, with the run and the point (or ring).
         self._run_marks: list[tuple[str, Optional[int], QgsPointXY]] = []
         self._run_rejects: list[tuple[str, Optional[int], QgsGeometry]] = []
+        #: The 誤検出 of the results of a model's earlier runs, no longer read (fields.jobId), by their source's label.
+        self._earlier_rejects: dict[str, list] = {}
         #: Results of a detectionOutputs table not listed (the person's own layer has them), in the last list.
         self.hidden = 0
         #: How many results the image has, whatever their score.
@@ -605,6 +607,9 @@ class AiResultsFeed(QObject):
         self._run_marks = [(o.ai, QgsPointXY(o.lon, o.lat)) for o in here
                            if o.ai is not None and not o.ai.from_reading and o.ai.layer not in tables]
         self._run_rejects = []
+        found = self.cache.get(self.image_id or "", [])
+        tags = {r.tag for _s, results, _e in found for r in results}
+        self._earlier_rejects = {s.label: earlier_rejections(s, tags, areas) for s, _results, _e in found}
         for a in areas:
             if is_rejection(a) and a.ai.layer not in tables and len(a.ring) >= 3:
                 ring = QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y, *_rest in a.ring]])
@@ -659,8 +664,10 @@ class AiResultsFeed(QObject):
         The same result listed in one place but recorded (or rejected) from
         another: a detection layer's row sent to a table, recorded from the
         table (its tag there); a table's row recorded from the layer it came
-        from (the layer's tag in the record; before it was sent, its run and place).
+        from (the layer's tag in the record; before it was sent, its run and place);
+        one judged wrong in an earlier run of its model.
         """
+        self._reject_as_before()
         tables = self._table_labels()
         for row, (source, r) in enumerate(self.rows):
             if r.tag in self.imported or r.tag in self.rejected:
@@ -696,6 +703,14 @@ class AiResultsFeed(QObject):
                 continue
             inside = g.pointOnSurface() if not point else g
             if any(same_run(r.detected_at, ai.detected_at) and ring.contains(inside) for ai, ring in self._run_rejects):
+                self.rejected.add(r.tag)
+
+    def _reject_as_before(self) -> None:
+        """The results where a person judged one of an earlier run of their model wrong (`_earlier_rejects`): wrong too."""
+        for source, r in self.rows:
+            old = None if source.local or r.tag in self.imported else self._earlier_rejects.get(source.label)
+            place = self._place(r) if old else None
+            if place is not None and rejected_before(r, place[0], place[1], ring_of(r), old):
                 self.rejected.add(r.tag)
 
     def state(self, row: int) -> str:

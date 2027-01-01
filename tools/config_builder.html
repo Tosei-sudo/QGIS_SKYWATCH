@@ -742,6 +742,7 @@ dialog.publish > .foot .spacer { flex: 1; }
    "class",
    "score",
    "model",
+   "jobId",
    "detectedAt",
    "name",
    "kind",
@@ -4358,11 +4359,14 @@ const SPEC = [
       field: I("detectionOutputs", "転記先", [LABEL, URL_("編集可能なレイヤー", undefined, "edit"), R("fields", "属性名", K.roles.detectionOutputs, { req: true, requiredSome: true }),
         M("statusValues", "状態の書き方", { keys: K.detectionStatuses, value: "auto" }), M("constants", "固定の属性", { each: (k, x) => (!isAttr(k) ? "属性名（英数字と _）で指定" : typeof x === "object" && x !== null ? "値（文字・数・真偽）で指定" : ""), value: "auto", keyHelp: "属性名", valueHelp: "値" }),
         B("aiResults", "AI の結果として読み込み", { help: "既定 true。転記した検出結果を他の人も観測記録ドックで確認可能（fields.imageId が必要）。false で読み込まない" }), TZ, STZ], { check: checkZoneUrl }) },
-    { key: "aiResultSources", label: "外部 AI の結果", doc: "ai-結果外部aiプラグイン内の物体検出", help: "カタログから開いた画像の外部 AI の結果を表示する。fields.imageId が必須。",
+    { key: "aiResultSources", label: "外部 AI の結果", doc: "ai-結果外部aiプラグイン内の物体検出", help: "カタログから開いた画像の外部 AI の結果を表示する。fields.imageId が必須。fields.jobId（実行の ID）を指定すると、同じ画像・同じモデルの結果は最新の実行の分だけを表示する（fields.model も必要）。",
       field: I("aiResultSources", "結果", [LABEL, URL_(), R("fields", "属性名", K.roles.aiResultSources, { req: true, blank: true, required: ["imageId"] }), M("kinds", "クラス → 種別", { each: (_k, x) => (filled(x) ? "" : "種別（「船舶 > 支援船」など）で指定") }),
         N("minScore", "最低の確信度（0〜1）", { min: 0, max: 1 }), N("maxResults", "最大件数"),
         CONTINUATION("この AI の結果のみに適用する継続の判定（指定したキーのみ aiContinuation より優先）"),
-        T("activity", "取り込み時の活動"), T("confidence", "取り込み時の確度"), WHERE, TZ, STZ], { check: checkZoneUrl }) },
+        T("activity", "取り込み時の活動"), T("confidence", "取り込み時の確度"), WHERE, TZ, STZ], { check: (it, at, p) => {
+          checkZoneUrl(it, at, p);
+          if (isObj(it.fields) && filled(it.fields.jobId) && !filled(it.fields.model)) p.push(`${at}: fields.jobId は fields.model（モデルの属性名）が必要`);
+        } }) },
     { key: "aiContinuation", label: "AI結果の継続の判定", doc: "継続の判定aicontinuation", help: "AI結果の取り込み時に、前後の画像の対象物と同じ（継続）とみなすルール。ルール内の条件はすべて満たす必要があり、ルールはいずれか 1 つに該当すれば自動継続（上から順）。省略時は 50 m 以内（または長さの半分以内）・分類が同じか上下・長さの差 30% 以内。外部 AI・転記先・プラグイン内の検出すべてに適用（aiResultSources の continuation が優先）。",
       field: CONTINUATION("継続の判定", "aiContinuation") },
   ] },

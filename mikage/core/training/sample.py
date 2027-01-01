@@ -304,14 +304,14 @@ def ai_features(plan: dict) -> list[dict]:
     out = []
     for ship in plan["ships"]:
         out.append({"attributes": {"DET_ID": f"{plan['id']}-{ship['n']}", "IMAGE_ID": plan["id"], "CLASS": "ship",
-                                   "SCORE": round(rnd.uniform(0.55, 0.98), 2), "MODEL": "mock-detector-1",
+                                   "SCORE": round(rnd.uniform(0.55, 0.98), 2), "MODEL": "mock-detector-1", "JOB_ID": f"JOB-{plan['id']}-1",
                                    "DETECTED_AT": plan["acquired"] + 4 * HOUR, "LENGTH_M": ship["length"], "WIDTH_M": ship["width"],
                                    "HEADING": round(ship["heading"] % 180, 1), "STATUS": "ok"},
                     "geometry": {"rings": [ship_ring(ship)]}})
     west, south, _, north = plan["box"]
     lon, lat = west + 0.004, (south + north) / 2
     out.append({"attributes": {"DET_ID": f"{plan['id']}-fp", "IMAGE_ID": plan["id"], "CLASS": "plane", "SCORE": 0.31, "MODEL": "mock-detector-1",
-                               "DETECTED_AT": plan["acquired"] + 4 * HOUR, "STATUS": "ok"},
+                               "JOB_ID": f"JOB-{plan['id']}-1", "DETECTED_AT": plan["acquired"] + 4 * HOUR, "STATUS": "ok"},
                 "geometry": {"rings": [ship_ring({"lon": lon, "lat": lat, "heading": 0, "length": 40, "width": 40})]}})
     return out
 
@@ -776,8 +776,8 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 5, "name": "観測記録の確認", "fields": OBS_REVIEW_FIELDS, "features": []}]},
         {"name": "AI", "layers": [{
             "id": 0, "name": "外部AI結果", "geometryType": "polygon",
-            "fields": {"DET_ID": {"type": S, "length": 128}, "IMAGE_ID": S, "CLASS": S, "SCORE": D, "MODEL": S, "DETECTED_AT": T,
-                       "LENGTH_M": D, "WIDTH_M": D, "HEADING": D, "STATUS": S},
+            "fields": {"DET_ID": {"type": S, "length": 128}, "IMAGE_ID": S, "CLASS": S, "SCORE": D, "MODEL": S, "JOB_ID": S,
+                       "DETECTED_AT": T, "LENGTH_M": D, "WIDTH_M": D, "HEADING": D, "STATUS": S},
             "features": feats([f for p in plans for f in ai_features(p)])}]},
         {"name": "Detections", "layers": [{
             "id": 0, "name": "検出結果（転記先）", "geometryType": "polygon",
@@ -1074,8 +1074,8 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   ],
   "aiResultSources": [
     {{ "label": "モック外部AI", "url": "{rest}/AI/FeatureServer/0",
-      "fields": {{ "imageId": "IMAGE_ID", "id": "DET_ID", "class": "CLASS", "score": "SCORE", "model": "MODEL", "detectedAt": "DETECTED_AT",
-                  "length": "LENGTH_M", "width": "WIDTH_M", "heading": "HEADING" }},
+      "fields": {{ "imageId": "IMAGE_ID", "id": "DET_ID", "class": "CLASS", "score": "SCORE", "model": "MODEL", "jobId": "JOB_ID",
+                  "detectedAt": "DETECTED_AT", "length": "LENGTH_M", "width": "WIDTH_M", "heading": "HEADING" }},
       "where": "STATUS <> 'rejected'", "minScore": 0.3, "kinds": {{ "ship": "船舶", "plane": "航空機" }}, "activity": "停泊", "confidence": "推定" }}
   ],
   "detectionOutputs": [
