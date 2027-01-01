@@ -12,12 +12,14 @@ time, and their things' records then) are read by the store
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from ..esri import like_text, quote
 from .. import sql
+from ..shapes import esri_rings
 from ..util import utc_text
 from .class_ids import MarkQuery
 from .flows import time_key
@@ -235,6 +237,18 @@ def envelope(box: Sequence[float]) -> dict:
     w, s, e, n = box
     return {"geometry": f'{{"xmin":{w},"ymin":{s},"xmax":{e},"ymax":{n},"spatialReference":{{"wkid":4326}}}}',
             "geometryType": "esriGeometryEnvelope", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}
+
+
+#: A polygon's corners sent to the server at most (its box, of one with more: what is found is looked at again).
+CORNERS = 3000
+
+
+def inside(rings: Sequence[Any], box: Sequence[float]) -> dict:
+    """The query's geometry for a polygon (WGS 84 rings with their box)."""
+    if sum(len(r) for r in rings) > CORNERS:
+        return envelope(box)
+    return {"geometry": json.dumps({"rings": esri_rings(rings), "spatialReference": {"wkid": 4326}}), "geometryType": "esriGeometryPolygon", "inSR": "4326",
+            "spatialRel": "esriSpatialRelIntersects"}
 
 
 def merged(known: Iterable[Observation], read: Iterable[Observation]) -> list[Observation]:

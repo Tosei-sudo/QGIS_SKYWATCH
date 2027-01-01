@@ -70,6 +70,8 @@ class InputEnv(Protocol):
 
     def files_of_rows(self) -> Any: ...  # a file POSTed to and read from an ArcGIS row's attachments (core/tickets Files), None: not here
 
+    def folder(self) -> str: ...  # where what MIKAGE keeps on this PC goes (the QGIS profile's), '' nowhere
+
     def finishing(self) -> tuple: ...  # 完了: (areas_for, double_check) of book.submit_work, None each without
 
 

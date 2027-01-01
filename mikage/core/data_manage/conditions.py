@@ -7,7 +7,6 @@ dates) is looked at again here. More than MOST are counted only: the person adds
 """
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence
@@ -16,9 +15,8 @@ from ..dashboard_text import text_of
 from ..esri import EsriError, contains, quote
 from ..named_areas import area_of, area_sort_key, read_shapes, settings_for
 from ..obs.api import (
-    IN_CHUNK, ClassIndex, NamedArea, Observation, envelope, kind_condition, plain_kind, rings_box, time_condition, time_key, within, path_of, written_condition,
+    IN_CHUNK, ClassIndex, NamedArea, Observation, inside, kind_condition, plain_kind, rings_box, time_condition, time_key, within, path_of, written_condition,
 )
-from ..shapes import esri_rings
 from ..together import read_together
 from ..util import is_number
 from .. import errors
@@ -30,8 +28,8 @@ from .records import Records
 MOST = 20_000
 #: The types of a column of numbers.
 NUMBER = re.compile(r"Integer|Double|Single")
-#: The most values of a condition; the areas at once; a polygon's corners sent to the server (its box, of one with more).
-VALUES, AREAS, CORNERS = 1000, 50, 3000
+#: The most values of a condition; the areas at once.
+VALUES, AREAS = 1000, 50
 #: The 対象物 whose records are asked for one by one (of more, all that the conditions find are read); the records asked for at a time by their IDs.
 ONE_BY_ONE, BY_ID = 1000, 500
 
@@ -187,7 +185,7 @@ class Finder:
             return [_Ask(" AND ".join([*ands, some]), None, self.areas) for some in _some(f["id"], these, BY_ID)]
         one_by_one = things is not None and len(things) <= ONE_BY_ONE
         wheres = [" AND ".join([*ands, some]) for some in _some(f["objectId"], things, IN_CHUNK)] if one_by_one else [" AND ".join(ands)]
-        return [_Ask(where, _shape(area), [area]) for where in wheres for area in self.areas] if self.areas is not None else [_Ask(where) for where in wheres]
+        return [_Ask(where, inside(area.rings, area.box), [area]) for where in wheres for area in self.areas] if self.areas is not None else [_Ask(where) for where in wheres]
 
     # ---- looked at here ----
 
@@ -220,13 +218,6 @@ class Finder:
 def _some(name: str, values: Sequence[str], at_once: int) -> list[str]:
     """The wheres of the values of a list, some at a time."""
     return [f"{name} IN ({','.join(quote(v) for v in values[n:n + at_once])})" for n in range(0, len(values), at_once)]
-
-
-def _shape(area: NamedArea) -> dict[str, str]:
-    if sum(len(r) for r in area.rings) > CORNERS:
-        return envelope(area.box)
-    return {"geometry": json.dumps({"rings": esri_rings(area.rings), "spatialReference": {"wkid": 4326}}), "geometryType": "esriGeometryPolygon", "inSR": "4326",
-            "spatialRel": "esriSpatialRelIntersects"}
 
 
 # ---- what is found, for the page --------------------------------------------------------------------------------

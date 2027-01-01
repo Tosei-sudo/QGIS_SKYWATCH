@@ -245,6 +245,11 @@ def mercator(lon: float, lat: float) -> tuple[float, float]:
     return lon * HALF / 180, math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * HALF / math.pi
 
 
+def lon_lat(x: float, y: float) -> tuple[float, float]:
+    """The place of a point of Web Mercator (mercator's other way)."""
+    return x * 180 / HALF, math.degrees(2 * math.atan(math.exp(y * math.pi / HALF)) - math.pi / 2)
+
+
 def tile_box(z: int, x: int, y: int) -> tuple[float, float, float, float]:
     """A tile's box in Web Mercator (minx, miny, maxx, maxy): the XYZ scheme (y from the north)."""
     size = 2 * HALF / (1 << z)
@@ -512,7 +517,7 @@ def file_label(path: str) -> str:
 
 
 __all__ = [
-    "Band", "EMPTY_TILE", "Facts", "Grid", "HALF", "STATS_SIZE", "TILE", "box_of", "coarse", "facts", "file_label", "gdal_module", "gdal_path",
+    "Band", "EMPTY_TILE", "Facts", "Grid", "HALF", "STATS_SIZE", "TILE", "box_of", "coarse", "facts", "file_label", "gdal_module", "gdal_path", "lon_lat",
     "mercator", "metres_between", "overlaps", "pixel_of", "pixel_size", "place_of", "placed_facts", "png_bytes", "read_box", "read_pixels", "stats_in",
     "tile_box", "values_at",
 ]

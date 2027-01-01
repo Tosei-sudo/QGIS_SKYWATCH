@@ -107,7 +107,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .record_import import SourceRow
     from .report import marked_page as marked_report, report_file_name, report_level, ReportSelection
     from .satellites import clean, load_satellite_choices, NO_CHOICES, satellite_in_metadata, SatelliteChoices
-    from .scope import IN_CHUNK, envelope, kind_condition, merged, time_condition, written_condition
+    from .scope import IN_CHUNK, envelope, inside, kind_condition, merged, time_condition, written_condition
     from .setup import LOCAL_LABEL, managed_table, store_sets, store_vocabulary, StoreSet
     from .similar import ANGLES_ALL, ANGLES_NEAR, Cancelled, find_similar
     from .size_match import candidate_text as size_candidate_text, SizeCandidate
@@ -118,6 +118,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         member_index, member_names, member_photos_at, member_specs_at, MemberHit, name_label_of, nest, photos_at, same_name, spec_text,
         SpecField, specs_at, split_list, Taxon,
     )
+    from .unmeasured import count_by as unmeasured_by, find_unmeasured, measured_before, points_of as outline_points, Unmeasured
     from .alerts import (
         AlertItem, OBJECT_LAYERS, select as alert_select, write_file as alert_write_file, build_lines, earlier_query, history_query,
         layer_key_problems, load_rules, manual_items, name_places, near_countries_in, near_in, new_batch as new_alert_batch, object_keys, report_text,
@@ -644,12 +645,13 @@ class ObservationApi:
 
 
 __all__ = [
+    "Unmeasured", "find_unmeasured", "unmeasured_by", "measured_before",
     "AI_DETECTED", "AI_EXTERNAL", "AI_REJECTED", "AiOrigin", "EXTERNAL_READING", "of_layer_run", "origin_label", "origin_text",
     "score_text", "external_import", "import_file", "ImportTarget", "read_data", "result_path", "store_config", "write_result",
     "AlertLogRepository", "AssignmentRepository", "AREA_USES", "area_use_of", "DEFAULT_COUNTRY_FIELDS", "DEFAULT_PLACE_FIELDS",
     "USE_BOTH", "USE_INTEREST", "USE_PLACE",
     "activities_at", "ActivityRow", "activity_entries", "activity_text", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "covering_areas", "Assignment", "BASES",
-    "bearing", "box_ring", "is_box", "ring_km2", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "UnclassedThing", "ThingAcross", "Identified", "SAID", "SPLIT", "WHOLE", "large_class", "same_writing", "clean",
+    "bearing", "box_ring", "is_box", "inside", "ring_km2", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "UnclassedThing", "ThingAcross", "Identified", "SAID", "SPLIT", "WHOLE", "large_class", "same_writing", "clean",
     "csv_file_name", "default_class_id", "default_count", "ends_of", "entry_of", "EsriTaxonomyStore", "ExportContext", "ExportFilter", "ExportSettings",
     "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "NO_BUILDING", "get_distance", "Glossary",
     "heading_text", "image_time", "is_local_photo", "is_mine", "items_of", "joined_image", "js_round", "KIND", "kind_of",
@@ -658,7 +660,7 @@ __all__ = [
     "MatchCandidate", "Measure", "Member", "MemberHit", "member_index", "member_names", "member_photos_at", "member_specs_at", "merged", "Moment", "MOST", "my_names", "name_label_of", "nest", "NO_CHOICES",
     "NO_GLOSSARY", "now_ms", "ObjectFlow", "Observation", "observation_layers", "ObservationApi", "ObservationBook",
     "ObservationLayer", "observations_csv", "ObservedImage", "OfflineAreaStore", "OrgScope", "org_scope", "orgs_with_classes", "classes_up", "OfflineObservationStore", "OutboxDrafts",
-    "outline_of", "parse_time", "path_of", "photo_url", "photos_at", "place_cache", "PLACE_SOURCES", "points_of", "poll_log",
+    "outline_of", "outline_points", "parse_time", "path_of", "photo_url", "photos_at", "place_cache", "PLACE_SOURCES", "points_of", "poll_log",
     "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_kind_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",
     "same_name", "satellite_in_metadata", "SatelliteChoices", "select_records", "settings_for", "side_points", "SourceRow", "spec_text",

@@ -300,6 +300,11 @@ class DashInputsWeb:
 
         return RowFiles()
 
+    def folder(self) -> str:
+        from ..qgis_io import settings
+
+        return self.main.call(settings.profile_folder, WAIT_S, late="")
+
     def finishing(self) -> tuple:
         """The dock's named areas of a review (`reviews.areaWhere`) and its reading of the teams' 二重確認."""
         dock = self.dock()
