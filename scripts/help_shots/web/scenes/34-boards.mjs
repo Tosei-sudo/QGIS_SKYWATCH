@@ -83,7 +83,7 @@ export const scenes = [
     await blank(page);
     await add(page, "addInput-plan_files");
     await arrange(page, { plan_files: [0, 0, 12, 9] }, { title: "明日の撮像計画", description: "撮像計画ファイル出力（採用・見送りと順番、書き出し）" });
-    const plan = part(page, "plan_files"), card = (name) => plan.locator(".planCard", { hasText: name }).first(), ready = () => plan.locator("button.planRun:not([disabled])").waitFor({ timeout: 40_000 });
+    const plan = part(page, "plan_files"), card = (name) => plan.locator(".planCard", { hasText: name }).first(), ready = () => plan.locator("button.planImprove:not([disabled])").waitFor({ timeout: 40_000 });
     await plan.locator("select:has(option[value=MOCK-OPT])").selectOption("MOCK-OPT");
     await plan.locator("button.planRun").click();
     await card("那覇").waitFor({ timeout: 60_000 });
