@@ -17,8 +17,8 @@ in order of priority.
    missed on a day of its repeat (weekday, interval) is carried over to the
    next day planned, even when that is not one of its days (持ち越し).
 4. Order: output priority, then the nearer deadline, then the older request.
-   Within the same hundred of the output priority (101–200, 201–300 …; a
-   raise moves a request up one) those near their deadline or with few
+   Within the same hundred of the priority before the weather (101–200,
+   201–300 …; a raise moves a request up one) those near their deadline or with few
    chances left (chances.py: 「今日を逃すと残り 1 回」) come first, and an
    optical request whose day is cloudy and that has a much clearer pass in
    the next days comes last (改修案 4, tsudo 2026-11-12).
@@ -610,8 +610,10 @@ def part_text(c: Candidate) -> str:
     return f"分担 {c.part}/{c.parts}"
 
 
-#: The width of the steps of the output priority within which the chances weigh the order (改修案 4): the hundreds, as a
+#: The width of the steps of the priority within which the chances weigh the order (改修案 4): the hundreds, as a
 #: raise (繰り上げ) moves a request up one of them and leaves its last two digits (its place among the others there).
+#: Counted before the weather (Candidate.base): the levels' own values (100, 300, 500 …) end a hundred, and the cloud's
+#: tenth in the ones digit (100 → 102) would put a cloudy one into the next, behind those not near (tsudo 2027-01-01).
 BAND = 100
 
 
@@ -620,7 +622,7 @@ def _order_key(c: Candidate):
     created = c.request.created if c.request.created is not None else math.inf
     # Within its hundred: near its deadline or few chances left first, a clearer day ahead last.
     urgency = 0 if c.near else 2 if c.later else 1
-    return ((c.priority - 1) // BAND, urgency, c.priority, end, created, c.request.name)
+    return ((c.base - 1) // BAND, urgency, c.priority, end, created, c.request.name)
 
 
 def ordered(cands: Sequence[Candidate]) -> list[Candidate]:
