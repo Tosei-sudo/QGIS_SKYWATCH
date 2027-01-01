@@ -783,6 +783,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `CLASS` | クラス | `String(255)` | AI のクラス（`kinds` で種別に読み替え） | `class` |
 | `SCORE` | 確信度 | `Double` | 0〜1 | `score` |
 | `MODEL` | モデル | `String(255)` | モデルの名前 | `model` |
+| `JOB_ID` | ジョブID | `String(128)` | AI の 1 回の実行の ID。同じ画像・同じモデルの結果は、最新の実行の分だけを出す（[最新の実行だけを出す](../features/ai.md#最新の実行だけを出すfieldsjobid)）。空の結果はすべて出す | `jobId` |
 | `DETECTED_AT` | 検出日時 | `Date` | 検出した日時 | `detectedAt` |
 | `OBJECT_NAME` | モノの名前 | `String(255)` | 対象物の名前 | `name` |
 | `KIND` | 種別 | `String(1000)` | 種別（分類のパス） | `kind` |
@@ -2185,9 +2186,9 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   },
   "aiResultSources": [
     { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/17",                        // TBL_AI_RESULT
-      "fields": { "id": "RESULT_ID", "imageId": "IMAGE_ID", "class": "CLASS", "score": "SCORE", "model": "MODEL", "detectedAt": "DETECTED_AT",
-                  "name": "OBJECT_NAME", "kind": "KIND", "activity": "ACTIVITY", "length": "LENGTH_M", "heading": "HEADING", "width": "WIDTH_M",
-                  "note": "NOTE" } }
+      "fields": { "id": "RESULT_ID", "imageId": "IMAGE_ID", "class": "CLASS", "score": "SCORE", "model": "MODEL", "jobId": "JOB_ID",
+                  "detectedAt": "DETECTED_AT", "name": "OBJECT_NAME", "kind": "KIND", "activity": "ACTIVITY", "length": "LENGTH_M",
+                  "heading": "HEADING", "width": "WIDTH_M", "note": "NOTE" } }
   ],
   "detectionOutputs": [
     { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/18",                        // TBL_DETECTION

@@ -268,6 +268,30 @@ def test_a_joined_image_has_the_results_of_all_its_scenes(world, monkeypatch):  
     assert (row["AI_RESULT_ID"], row["IMAGE_FILE"]) == (f"{SECOND}-2", f"{SECOND}/{SECOND}.tif")
 
 
+def run_again(world, image, job, hours):  # noqa: F811
+    """The AI's model run again on an image, finding the same once more ({DET_ID before: after})."""
+    url = world.config["aiResultSources"][0]["url"]
+    found = [f for f in world.env.client().query_all(url, f"IMAGE_ID = '{image}'", None) if not f["attributes"]["DET_ID"].endswith("again")]
+    rows = [{"attributes": {**{k: v for k, v in f["attributes"].items() if k != "OBJECTID"}, "DET_ID": f["attributes"]["DET_ID"] + "-again", "JOB_ID": job,
+                            "DETECTED_AT": f["attributes"]["DETECTED_AT"] + hours * 3_600_000}, "geometry": f["geometry"]} for f in found]
+    assert world.env.client().apply_edits(url, adds=rows).failures() == []
+
+
+def test_a_model_run_again_takes_the_place_of_its_run_before(world):  # noqa: F811
+    world.ok("ai_record", {"image": IMAGE, "tags": [NEW]})
+    world.ok("ai_reject", {"image": IMAGE, "tags": [PLANE]})
+    run_again(world, SECOND, "JOB-2", 24)
+    got = look(world, again=True)
+    # Not each ship twice: the run after's alone, its new one the record made from the run before's, its false alarm wrong still.
+    again = {t: t.replace("]", "-again]") for t in (SURE, OTHER, NEW, PLANE)}
+    assert got["total"] == 4 and {t: r["state"] for t, r in by_tag(got).items()} == {again[SURE]: "matched", again[OTHER]: "matched", again[NEW]: "here"}
+    assert got["rejected"] == 1 and len(world.records(SECOND)) == 1
+    # Without fields.jobId, both runs as before.
+    (entry,) = world.config["aiResultSources"]
+    world.config = {**world.config, "aiResultSources": [{**entry, "fields": {k: v for k, v in entry["fields"].items() if k != "jobId"}}]}
+    assert look(world, again=True)["total"] == 8
+
+
 def test_only_for_those_who_record_the_ais_results(world):  # noqa: F811
     world.env.allows = lambda feature: feature != "ai_results.import"
     got = look(world)

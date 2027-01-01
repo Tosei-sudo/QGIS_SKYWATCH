@@ -7,16 +7,19 @@ them 「点検して完了」 continues by itself (`aiContinuation.checkScore`).
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Collection, Optional, Sequence
 
-from .ai.api import DetectModelConfig
-from .ai_results import ImportEntry
+from .ai.api import DetectModelConfig, is_rejection
+from .ai_place import holds
+from .ai_results import AiResult, AiResultSource, ImportEntry, result_tag
 from .obs.api import (
     AUTO, SAME_IMAGE_RULES, AiMatch, CarryOver, Continuation, ContinuationFound, Observation, class_by_name, continuations, find, living, path_of,
 )
 
 #: What AI_CONTINUATION says of a thing chosen by a person to be continued (not the one matched).
 BY_HAND = "選択継続"
+#: A result within this of the middle of an earlier run's 誤検出 is the same one (m; as SAME_IMAGE_RULES has it of a record).
+SAME_PLACE_M = 5.0
 
 
 def model_kinds(config: Any, model: str) -> dict[str, str]:
@@ -40,6 +43,33 @@ def matched(found: Sequence[tuple[int, ContinuationFound]], image_id: str, recor
     left = [(row, f) for row, f in found if row not in recorded and f.rules.on]
     of = continuations([f for _row, f in left], carried, taxonomy) if left else []
     return recorded, {row: c for (row, _f), c in zip(left, of) if c.options}
+
+
+def earlier_rejections(source: AiResultSource, tags: Collection[str], areas: Sequence[Any]) -> list[Any]:
+    """
+    The 誤検出 (of the image's `areas`) of a source's results no longer read: those of a model's earlier runs, when only the
+    latest is (`fields.jobId`). `tags`: the results read, whatever their score (one of theirs is that result's alone: of two
+    found at a place, one may be right).
+    """
+    if "jobId" not in source.fields:
+        return []
+    return [a for a in areas if is_rejection(a) and a.ai.layer == source.label and len(a.ring) >= 3
+            and result_tag(a.ai.layer, a.ai.result_id) not in tags]
+
+
+def rejected_before(result: AiResult, lon: float, lat: float, ring: Optional[Sequence[Any]], rejections: Sequence[Any]) -> bool:
+    """
+    Whether a person judged what a result says wrong in an earlier run of its model (`rejections`: earlier_rejections): the
+    result's place in such a 誤検出, whose middle is in the result's outline (`ring`) or within SAME_PLACE_M of its place.
+    """
+    for a in rejections:
+        if a.ai.model != result.model or not holds({"rings": [a.ring]}, lon, lat, 0):
+            continue
+        xs, ys = [p[0] for p in a.ring], [p[1] for p in a.ring]
+        x, y = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        if ring and holds({"rings": [ring]}, x, y, 0) or holds({"x": lon, "y": lat}, x, y, SAME_PLACE_M):
+            return True
+    return False
 
 
 def thing_chosen(c: Optional[Continuation], pick: Optional[str]) -> Optional[Observation]:

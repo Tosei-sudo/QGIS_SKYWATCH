@@ -23,7 +23,9 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Optional, Sequence
 
 from ..ai.api import SURE_SCORE, is_rejection, rejected_tags
-from ..ai_match import AiLook, Row, continued_as, in_form, look_of, match_of, matched, model_kinds, settles
+from ..ai_match import (
+    AiLook, Row, continued_as, earlier_rejections, in_form, look_of, match_of, matched, model_kinds, rejected_before, settles,
+)
 from ..ai_place import holds, moved, place_of, rejection_ring, ring_of
 from ..ai_results import (
     AiResult, AiResultSource, ImportEntry, detected_kind, fetch, import_entry, kind_for, origin_for, recorded_tags, result_sources, rules_for, same_run,
@@ -158,7 +160,8 @@ class Found:
 def _done(book: Any, image_id: str, rows: Sequence[Read], tables: set[str]) -> tuple[set[str], set[str]]:
     """
     The results recorded on the image and recorded as wrong there, by tag. One recorded from a detection layer before it was
-    sent to a table is known by its run and its place (as ui/ai_results_feed.py `_expand_states`).
+    sent to a table is known by its run and its place, one recorded as wrong in an earlier run of its model by its place (as
+    ui/ai_results_feed.py `_expand_states`).
     """
     here = [o for o in living(book.records) if o.image_id == image_id]
     areas = [a for a in book.areas if a.deleted_at is None and a.image_id == image_id and is_rejection(a)]
@@ -173,7 +176,14 @@ def _done(book: Any, image_id: str, rows: Sequence[Read], tables: set[str]) -> t
             recorded.add(r.tag)
         elif any(same_run(r.detected_at, a.ai.detected_at) and holds({"rings": [a.ring]}, x.place[0], x.place[1], 0) for a in wrong):
             rejected.add(r.tag)
-    return recorded, rejected
+    return recorded, rejected | (_wrong_before(rows, areas) - recorded)
+
+
+def _wrong_before(rows: Sequence[Read], areas: Sequence[Any]) -> set[str]:
+    """The results where a person judged one of an earlier run of their model wrong (`fields.jobId`), by tag."""
+    tags = {x.result.tag for x in rows}
+    before = {s.label: earlier_rejections(s, tags, areas) for s in {x.source.label: x.source for x in rows}.values()}
+    return {x.result.tag for x in rows if x.place is not None and rejected_before(x.result, x.place[0], x.place[1], x.ring, before[x.source.label])}
 
 
 def can_record(ask: Ask, book: Any) -> str:

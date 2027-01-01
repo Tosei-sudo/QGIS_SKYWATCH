@@ -391,6 +391,7 @@ TABLES = (
         F("CLASS", "クラス", "TEXT", 255, "class"),
         F("SCORE", "確信度", "DOUBLE", None, "score"),
         F("MODEL", "モデル", "TEXT", 255, "model"),
+        F("JOB_ID", "ジョブID", "TEXT", 128, "jobId"),
         F("DETECTED_AT", "検出日時", "DATE", None, "detectedAt"),
         F("OBJECT_NAME", "モノの名前", "TEXT", 255, "name"),
         F("KIND", "種別", "TEXT", 1000, "kind"),

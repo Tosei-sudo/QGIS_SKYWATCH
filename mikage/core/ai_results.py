@@ -23,15 +23,21 @@ detection layer's result already sent to a table names the table's row; one
 recorded from the layer before it was sent names the layer's feature and its
 run (検出日時), and is known in the table by its run and its place, until the
 sending points it at the row (book.repoint_ai).
+
+A system may run the same model again on an image, leaving the results of
+every run in the table. With `fields.jobId` (the attribute naming the run) only
+those of each model's latest run on the image are read (`latest_where`; tsudo
+2027-01-01 「JobIDがあって、モデルが一緒だったら、最新の実行結果だけ」).
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from .esri import EsriClient, quote
+from .esri import EsriClient, EsriError, LayerInfo, quote
 from .obs.api import AI_DETECTED, AI_EXTERNAL, AI_REJECTED, AiOrigin
 from .obs.continuation import KIND_LEVELS, Rule, Rules, default_rules
 from .setting import setting
@@ -44,6 +50,7 @@ RESULT_ROLES = {
     "class": "クラス",
     "score": "確信度",
     "model": "モデル",
+    "jobId": "ジョブID",
     "detectedAt": "検出日時",
     "name": "対象物の名前",
     "kind": "種別",
@@ -84,17 +91,8 @@ class AiResultSource:
     continuation: dict[str, Any] = field(default_factory=dict)
 
 
-def ai_result_source_of(value: Any, problems: list[str], index: int) -> Optional[AiResultSource]:
-    """One `aiResultSources` entry; None (with the reason in `problems`) when it cannot be used."""
-    at = f"aiResultSources[{index}]"
-    if not is_record(value):
-        problems.append(f"{at} はオブジェクトで指定")
-        return None
-    url = value.get("url")
-    if not is_url(url) or not _LAYER.search(url.split("?", 1)[0]):
-        problems.append(f"{at} の url は …/FeatureServer/0 のようなレイヤーの URL で指定")
-        return None
-    fields = value.get("fields")
+def _attributes(fields: Any, problems: list[str], at: str) -> Optional[dict[str, str]]:
+    """The attribute names by role of an entry's `fields`; None (with the reason in `problems`) without the image id's."""
     if not is_record(fields):
         problems.append(f"{at} に fields（役割ごとの属性名）なし")
         return None
@@ -108,6 +106,25 @@ def ai_result_source_of(value: Any, problems: list[str], index: int) -> Optional
             problems.append(f"{at} の fields.{role} は属性名（英数字と _）で指定")
     if "imageId" not in mapped:
         problems.append(f"{at} に fields.imageId（画像 ID の属性名）なし")
+        return None
+    if "jobId" in mapped and "model" not in mapped:
+        problems.append(f"{at} の fields.jobId は fields.model（モデルの属性名）と一緒に指定")
+        del mapped["jobId"]
+    return mapped
+
+
+def ai_result_source_of(value: Any, problems: list[str], index: int) -> Optional[AiResultSource]:
+    """One `aiResultSources` entry; None (with the reason in `problems`) when it cannot be used."""
+    at = f"aiResultSources[{index}]"
+    if not is_record(value):
+        problems.append(f"{at} はオブジェクトで指定")
+        return None
+    url = value.get("url")
+    if not is_url(url) or not _LAYER.search(url.split("?", 1)[0]):
+        problems.append(f"{at} の url は …/FeatureServer/0 のようなレイヤーの URL で指定")
+        return None
+    mapped = _attributes(value.get("fields"), problems, at)
+    if mapped is None:
         return None
     kinds: dict[str, str] = {}
     if is_record(value.get("kinds")):
@@ -308,16 +325,61 @@ def result_sources(config: Any) -> list[AiResultSource]:
     return out
 
 
+NUMERIC = ("esriFieldTypeInteger", "esriFieldTypeSmallInteger", "esriFieldTypeDouble", "esriFieldTypeSingle", "esriFieldTypeBigInteger",
+           "esriFieldTypeOID")
+
+
 def image_where(source: AiResultSource, image_id: str, field_type: Optional[str] = None) -> str:
     """The query of one image's results: its id (a number for a numeric field), and the source's own condition."""
     name = source.fields["imageId"]
-    numeric = field_type in ("esriFieldTypeInteger", "esriFieldTypeSmallInteger", "esriFieldTypeDouble",
-                             "esriFieldTypeSingle", "esriFieldTypeBigInteger", "esriFieldTypeOID")
-    if numeric and re.fullmatch(r"-?\d+(\.\d+)?", image_id.strip()):
+    if field_type in NUMERIC and re.fullmatch(r"-?\d+(\.\d+)?", image_id.strip()):
         clause = f"{name} = {image_id.strip()}"
     else:
         clause = f"{name} = {quote(image_id)}"
     return f"{clause} AND ({source.where})" if source.where else clause
+
+
+def _superseded(groups: Sequence[dict[str, Any]], model: str, job: str) -> list[dict[str, Any]]:
+    """Those of the (model, job) groups of an image's results a later run of the same model took the place of; none without a job id."""
+    runs = [(text_of(_get(a, model)), text_of(_get(a, job)), ms_of(_get(a, "LAST_TIME")) or 0, _number(_get(a, "LAST_ROW")) or 0, a) for a in groups]
+    latest: dict[str, tuple] = {}
+    for name, run, *last, _a in runs:
+        if run:
+            latest[name] = max(latest.get(name, ([],)), (last, run))
+    return [a for name, run, *_last, a in runs if run and latest[name][1] != run]
+
+
+def latest_where(client: EsriClient, source: AiResultSource, where: str, info: LayerInfo, token: Optional[str] = None) -> str:
+    """
+    The query of an image's results (`where`) without those of each model's earlier runs (`fields.jobId`; as it is when none
+    is set, or no model ran twice). A model's latest run is the one with the latest 検出日時 (without one, the row added
+    last); results without a job id are all kept. The server is asked for the runs first: read with the others, the earlier
+    ones, first in the table, would use up `maxResults`.
+    """
+    model, job, when = (source.fields.get(role, "") for role in ("model", "jobId", "detectedAt"))
+    if not model or not job:
+        return where
+    types = {name.upper(): kind for name, kind in info.field_types.items()}
+    missing = [name for name in (model, job) if name.upper() not in types]
+    if missing:
+        raise EsriError(f"外部 AI の結果の表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
+    stats = [{"statisticType": "max", "onStatisticField": info.object_id_field, "outStatisticFieldName": "LAST_ROW"}]
+    if types.get(when.upper()) in ("esriFieldTypeDate", *NUMERIC):
+        stats.append({"statisticType": "max", "onStatisticField": when, "outStatisticFieldName": "LAST_TIME"})
+    answer = client.ask(f"{source.url}/query", {"where": where, "outStatistics": json.dumps(stats), "returnGeometry": "false",
+                                                "groupByFieldsForStatistics": f"{model},{job}"}, token)
+    groups = [x.get("attributes") or {} for x in answer.get("features") or []]
+    earlier = _superseded(groups, model, job)
+    if not earlier:
+        return where
+
+    def says(name: str, value: Any) -> str:
+        if value is None:
+            return f"{name} IS NULL"
+        return f"{name} = {value if types[name.upper()] in NUMERIC else quote(str(value))}"
+
+    kept = [f"({says(model, _get(a, model))} AND {says(job, _get(a, job))})" for a in groups if a not in earlier]
+    return f"({where}) AND ({' OR '.join(kept)})"
 
 
 @dataclass
@@ -401,7 +463,7 @@ def fetch(client: EsriClient, source: AiResultSource, image_id: str, token: Opti
           cancelled: Optional[Callable[[], bool]] = None) -> list[AiResult]:
     """The results of one image in a source (it asks the server: not on the screen's thread)."""
     info = client.layer(source.url, token)
-    where = image_where(source, image_id, info.field_types.get(source.fields["imageId"]))
+    where = latest_where(client, source, image_where(source, image_id, info.field_types.get(source.fields["imageId"])), info, token)
     features = client.query_all(source.url, where, token, limit=source.max_results, cancelled=cancelled, cut=True)
     return [result_of(source, f, info.object_id_field) for f in features]
 

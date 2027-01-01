@@ -15,7 +15,7 @@ APP = start_app()
 
 from qgis.core import QgsGeometry, QgsPointXY, QgsProject, QgsRasterLayer, QgsSettings, QgsWkbTypes  # noqa: E402
 
-from mikage.core.ai.review import ACCEPTED  # noqa: E402
+from mikage.core.ai.review import ACCEPTED, REJECTED_STATE  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
@@ -58,10 +58,11 @@ def plugin(tmp_path, monkeypatch, request):
     settings.set_config_source(str(path))
     fake = FakeEsri()
     polygons = fake.add_layer(POLYGONS, FakeLayer({"IMAGE_ID": "esriFieldTypeString", "CLS": "esriFieldTypeString", "SCORE": "esriFieldTypeDouble",
-                                                   "DET_ID": "esriFieldTypeString"}, "esriGeometryPolygon"))
+                                                   "DET_ID": "esriFieldTypeString", "MODEL": "esriFieldTypeString", "JOB_ID": "esriFieldTypeString"},
+                                                 "esriGeometryPolygon"))
     # A ship about 100 m by 20 m off Tokyo Bay's shore, a weak one, and one in another image.
-    polygons.add({"IMAGE_ID": "IMG1", "CLS": "ship", "SCORE": 0.9, "DET_ID": "d-1"}, box(139.70, 35.60, 0.0011, 0.00018))
-    polygons.add({"IMAGE_ID": "IMG1", "CLS": "ship", "SCORE": 0.2, "DET_ID": "d-2"}, box(139.65, 35.62, 0.0003, 0.0003))
+    polygons.add({"IMAGE_ID": "IMG1", "CLS": "ship", "SCORE": 0.9, "DET_ID": "d-1", "MODEL": "m", "JOB_ID": "j1"}, box(139.70, 35.60, 0.0011, 0.00018))
+    polygons.add({"IMAGE_ID": "IMG1", "CLS": "ship", "SCORE": 0.2, "DET_ID": "d-2", "MODEL": "m", "JOB_ID": "j1"}, box(139.65, 35.62, 0.0003, 0.0003))
     polygons.add({"IMAGE_ID": "IMG2", "CLS": "ship", "SCORE": 0.8, "DET_ID": "d-3"}, box(139.66, 35.61, 0.0005, 0.0002))
     # The ship of IMG1 again, about 10 m east.
     polygons.add({"IMAGE_ID": "IMG2", "CLS": "ship", "SCORE": 0.9, "DET_ID": "d-4"}, box(139.7001, 35.60, 0.0011, 0.00018))
@@ -433,6 +434,30 @@ def test_a_rule_of_the_settings_file_decides_what_continues(plugin):
     assert "継続の判定のルール「AIの範囲の中」に該当\n" in obs.table.item(obs._row_keys.index(f"c:{ship.object_id}"), 1).toolTip()
     saved = dock.import_rows([1])
     assert saved[0].object_id == ship.object_id and saved[0].ai.continuation == "自動継続:AIの範囲の中"
+
+
+@pytest.mark.parametrize("plugin", [{"ships": {"fields": {"imageId": "IMAGE_ID", "class": "CLS", "score": "SCORE", "id": "DET_ID", "model": "MODEL",
+                                                          "jobId": "JOB_ID"}}}], indirect=True)
+def test_a_model_run_again_takes_the_place_of_its_run_before(plugin):
+    """`fields.jobId`: the results of the latest run alone, a place judged wrong in the run before wrong still."""
+    p, iface, tmp_path = plugin
+    dock, fake = p.api.ai_results, p.context.esri().transport
+    image = open_catalog_image(tmp_path, "IMG1")
+    iface.setActiveLayer(image)
+    assert wait_for(lambda: len(dock.rows) == 3)
+    assert len(dock.import_rows([0])) == 1 and len(dock.reject_rows([1])) == 1
+    for lon, lat, size, det in ((139.70001, 35.60, 0.0011, "r-1"), (139.65001, 35.62, 0.0003, "r-2"), (139.66, 35.61, 0.0003, "r-3")):
+        fake.layers[POLYGONS].add({"IMAGE_ID": "IMG1", "CLS": "ship", "SCORE": 0.6, "DET_ID": det, "MODEL": "m", "JOB_ID": "j2"}, box(lon, lat, size, 0.0002))
+    dock.load("IMG1", again=True)
+    assert wait_for(lambda: [r.key for _s, r in dock.rows] == ["r-1", "r-2", "r-3", "1"])
+    # The record made from the run before's is the first's too, the one judged wrong is wrong, the rest is to be looked at.
+    assert list(dock.recorded) == [0] and dock.state(1) == REJECTED_STATE and not recorded(dock)[2] and dock.state(2) not in (ACCEPTED, REJECTED_STATE)
+    # The judgement taken back: to be looked at again.
+    book = p.api.observation_dock.book
+    (wrong,) = [a for a in book.areas if a.deleted_at is None]
+    book.remove_areas([wrong])
+    dock.show_results()
+    assert dock.state(1) not in (ACCEPTED, REJECTED_STATE)
 
 
 @pytest.mark.parametrize("plugin", [{"top": {"aiContinuation": False}}], indirect=True)

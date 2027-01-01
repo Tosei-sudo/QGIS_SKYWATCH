@@ -293,6 +293,13 @@ def test_settings_the_plugin_reads_are_no_problem_here():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node only here")
+def test_the_ais_job_id_needs_the_models_name_as_in_the_plugin():
+    source = {"url": "https://example.com/arcgis/rest/services/AI/FeatureServer/0", "fields": {"imageId": "IMAGE_ID", "jobId": "JOB_ID"}}
+    (wrong, right) = page_says([{"aiResultSources": [source]}, {"aiResultSources": [{**source, "fields": {**source["fields"], "model": "MODEL"}}]}])
+    assert len(wrong) == 1 and "fields.jobId は fields.model" in wrong[0] and right == []
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node only here")
 def test_the_differences_shown_before_publishing():
     """「公開…」's 今の版との違い: the lists by their items' names, an order changed as one line, what is only in one of the two."""
     now = {"browser": "chrome", "signIn": [1], "imageCatalogs": [{"label": "A", "url": "a", "fields": {"id": "ID"}}, {"label": "B", "url": "b"}, {"label": "C", "url": "c"}],
