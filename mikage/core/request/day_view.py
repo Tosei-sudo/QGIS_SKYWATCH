@@ -9,7 +9,8 @@ from __future__ import annotations
 from typing import Any, Optional, Sequence
 
 from .daily import (
-    HELD, TAKEN, chance_text, cover_text, kind_text, merge_text, occurrence_text, pace_text, part_text, past_text, room_text, satellite_name,
+    HELD, TAKEN, chance_text, cover_text, kind_text, merge_text, occurrence_text, pace_text, part_text, past_text, reason_text,
+    room_text, satellite_name,
 )
 from .day_files import move_before, plan_stamp, reset as reset_plan
 from .export import convert_priority
@@ -50,7 +51,7 @@ def card_json(c, now: float) -> dict[str, Any]:
         "key": c.key, "id": r.id, "name": r.name or r.id, "times": occurrence_text(c), "group": r.group, "category": r.category,
         "priority": priority_text(r.priority), "out": c.priority,
         "outText": convert_priority(c.priority, c.system.priority) if c.system else "",
-        "result": c.result, "reason": c.reason if not taken else "", "merged": merged, "notes": note, "warnings": list(c.warnings),
+        "result": c.result, "reason": reason_text(c) if not taken else "", "merged": merged, "notes": note, "warnings": list(c.warnings),
         "system": c.system.label if c.system else "", "systemId": c.system.system if c.system else "",
         "satellite": satellite_name(c), "time": _num(c.planned) if taken else None,
         "scenes": (0 if c.member else c.scenes) if taken else None, "member": bool(c.member) and taken,

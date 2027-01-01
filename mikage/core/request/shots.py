@@ -272,6 +272,12 @@ class Book:
         self.passes = passes
         self.shots: list[Shot] = []
         self._frames: dict = {}
+        #: Each satellite's platform, and what is worked out again and again for the same pass (the same answers): a
+        #: request's reach and own area in a shot's frame, and the scenes that take the most of an area's open points.
+        self.platforms = [platform_key(s) for s in self.sats]
+        self._extents: dict = {}
+        self._areas: dict = {}
+        self._scenes: dict = {}
         #: Whether the last new_shots left out a pass the satellite had no time for.
         self.saw_busy = False
 
@@ -286,18 +292,35 @@ class Book:
         return self._frames[key]
 
     def _extent(self, req: ImagingRequest, frame: Frame) -> Optional[tuple]:
-        points = self.passes.points.get(req.id)
-        if not points:
-            return None
-        angles = [track_angles(p, frame) for p in points]
-        xs, ys = [a[0] for a in angles], [a[1] for a in angles]
-        return min(xs), max(xs), min(ys), max(ys)
+        # The frames are kept (`_frame`), so that one is told by its id.
+        key = (req.id, id(frame))
+        if key not in self._extents:
+            points = self.passes.points.get(req.id)
+            angles = [track_angles(p, frame) for p in points or ()]
+            xs, ys = [a[0] for a in angles], [a[1] for a in angles]
+            self._extents[key] = (min(xs), max(xs), min(ys), max(ys)) if angles else None
+        return self._extents[key]
+
+    def _area_box(self, req: ImagingRequest, frame: Frame) -> Optional[tuple]:
+        key = (req.id, id(frame))
+        if key not in self._areas:
+            self._areas[key] = area_box(req, frame)
+        return self._areas[key]
+
+    def _best_scene(self, req: ImagingRequest, op: Opportunity, cells: bytearray):
+        """best_scene for a pass over an area, on its points still open (`cells`: those taken)."""
+        key = (req.id, op.satellite, op.time, bytes(cells))
+        if key not in self._scenes:
+            spec = self.sats[op.satellite]
+            self._scenes[key] = best_scene(op.cells.tolist(), op.cellsAlong.tolist(), spec.swath / R, spec.length / R,
+                                           max(1, spec.scenesPerPass), lambda i: not cells[i])
+        return self._scenes[key]
 
     # --- The satellites' time --------------------------------------------------------------------
 
     def of_platform(self, sat: int) -> list[Shot]:
-        key = platform_key(self.sats[sat])
-        return [s for s in self.shots if platform_key(self.sats[s.sat]) == key]
+        key = self.platforms[sat]
+        return [s for s in self.shots if self.platforms[s.sat] == key]
 
     def busy(self, sat: int, start: float, end: float, leave: Optional[Shot] = None) -> bool:
         """Whether a shot from `start` to `end` oversteps its satellite's interval or day (`leave`: the shot it is)."""
@@ -380,7 +403,7 @@ class Book:
             if extent is None:
                 continue
             reqs = [m.request for m in shot.members] + [c.request]
-            areas = [area_box(r, shot.frame) for r in reqs]
+            areas = [self._area_box(r, shot.frame) for r in reqs]
             fit = self._fit(sat, reqs, shot.extents + [extent] + [a for a in areas if a is not None], shot.radius, shot.ascending, margin)
             if fit is None:
                 continue
@@ -484,6 +507,14 @@ class Book:
                     squinted=dict(offNadir=found.offNadir, incidence=found.incidence))
         return None if self.clashes(shot.sat, slid.start, slid.end) else slid
 
+    def _no_time(self, sat: int, shot: Shot, taken: Sequence[Shot]) -> bool:
+        """Whether its satellite has no time for one more shot of an area (`taken`: those before it, not planned yet)."""
+        spec = self.sats[sat]
+        gap = spec.minInterval * 60000
+        return (self.busy(sat, shot.start, shot.end) or self.pass_full(sat, shot, taken)
+                or any(t.start - gap < shot.end and shot.start < t.end + gap for t in taken)
+                or bool(spec.maxPerDay) and len(self.of_platform(sat)) + len(taken) + 1 > spec.maxPerDay)
+
     def _area(self, c, sat: int, ops: Sequence[Opportunity], forced: bool, start: Optional[bytearray] = None,
               fits: Optional[Callable[[int, int, list], bool]] = None) -> Optional[Placement]:
         """
@@ -492,7 +523,7 @@ class Book:
         GOAL of it is taken (and while `fits` the system's day).
         """
         spec = self.sats[sat]
-        sw, sl, most = spec.swath / R, spec.length / R, max(1, spec.scenesPerPass)
+        sl = spec.length / R
         cells = bytearray(start) if start is not None else None
         before = sum(cells) if cells is not None else 0
         taken: list[Shot] = []
@@ -503,12 +534,12 @@ class Book:
         for op in sorted(ops, key=lambda o: o.time):
             if op.cells is None or op.cellsAlong is None:
                 continue
-            across, along = op.cells.tolist(), op.cellsAlong.tolist()
-            if cells is None or len(cells) != len(across):
-                cells = bytearray(len(across))
+            points = len(op.cells)
+            if cells is None or len(cells) != points:
+                cells = bytearray(points)
                 before = 0
-            best = best_scene(across, along, sw, sl, most, lambda i: not cells[i])
-            if best is None or best.count / len(across) < MIN_GAIN:
+            best = self._best_scene(c.request, op, cells)
+            if best is None or best.count / points < MIN_GAIN:
                 continue
             got = self._frame(sat, op.time)
             if got is None:
@@ -519,10 +550,7 @@ class Book:
                 continue
             shot = Shot(sat, op.time, frame, radius, ascending, [c], [(best.window[0], best.window[1], best.along[0], best.along[1])],
                         best.window, best.along, max(1, math.floor((best.along[1] - best.along[0]) / sl + 0.5)))
-            gap = spec.minInterval * 60000
-            busy = (self.busy(sat, shot.start, shot.end) or self.pass_full(sat, shot, taken)
-                    or any(t.start - gap < shot.end and shot.start < t.end + gap for t in taken)
-                    or bool(spec.maxPerDay) and len(self.of_platform(sat)) + len(taken) + 1 > spec.maxPerDay)
+            busy = self._no_time(sat, shot, taken)
             if busy and not forced:
                 self.saw_busy = True
                 continue
@@ -532,7 +560,7 @@ class Book:
             for k in best.members:
                 cells[k] = 1
             share = sum(cells) / len(cells)
-            shot.gain = best.count / len(across)
+            shot.gain = best.count / points
             taken.append(shot)
             if share >= GOAL:
                 break
@@ -549,6 +577,87 @@ class Book:
         if target is None or not target.cells:
             return None
         return mask_of(target.cells, outlines)
+
+    # --- A plan kept (improve.py) ------------------------------------------------------------------
+
+    def near(self, sat: int, op: Opportunity, time: float, whole: bool = True) -> bool:
+        """Whether a request's pass is the one a shot kept is on (`time`: its frame's; `whole`: for a shot taking its requests whole)."""
+        got = self._frame(sat, time)
+        if got is None:
+            return False
+        spec = self.sats[sat]
+        span = max(1, spec.scenesPerPass) * spec.length / R / track_rate(got[1]) * 1000 if whole else 0.0
+        return abs(op.time - op.shift - time) <= span + (60000 if whole else 1)
+
+    def again(self, sat: int, time: float, cands: Sequence, margin_m: float = 0.0, squinted: Optional[dict] = None) -> Optional[Shot]:
+        """
+        The shot of a plan kept, made again for the requests it takes now (some may have been left out by hand
+        since): its frame's moment and, looking forward or back, `squinted` (shift, squint, offNadir, incidence).
+        None when they no longer fit in one.
+        """
+        got = self._frame(sat, time)
+        if got is None or not cands or squinted and (len(cands) > 1 or abs(squinted["squint"]) > self.sats[sat].maxSquint + 1e-6):
+            return None
+        frame, radius, ascending = got
+        reqs = [c.request for c in cands]
+        extents = [self._extent(r, frame) for r in reqs]
+        if any(e is None for e in extents):
+            return None
+        look = dict(offNadir=squinted["offNadir"], incidence=squinted["incidence"]) if squinted else None
+        several = len(cands) > 1
+        areas = [a for a in (self._area_box(r, frame) for r in reqs) if a is not None] if several else []
+        fit = self._fit(sat, reqs, extents + areas, radius, ascending, max(0.0, margin_m) / 1000 / R if several else 0.0, look)
+        if fit is None:
+            return None
+        window, along, frames = fit
+        return Shot(sat, time, frame, radius, ascending, list(cands), extents, window, along, frames,
+                    shift=squinted["shift"] if squinted else 0.0, squint=squinted["squint"] if squinted else 0.0, squinted=look)
+
+    def _open_in(self, req: ImagingRequest, op: Opportunity, cells: bytearray, window: tuple, along: tuple) -> list:
+        """The points of an area still open that the scenes of a shot kept take."""
+        best = self._best_scene(req, op, cells)
+        if best is not None and best.window == window and best.along == along:
+            return best.members
+        # What was open when it was planned has changed since.
+        inside = ((op.cells >= window[0] - _EPS) & (op.cells <= window[1] + _EPS)
+                  & (op.cellsAlong >= along[0] - _EPS) & (op.cellsAlong <= along[1] + _EPS))
+        return [int(k) for k in np.flatnonzero(inside) if not cells[k]]
+
+    def parts_again(self, c, sat: int, ops: Sequence[Opportunity], kept: Sequence[tuple], start: Optional[bytearray],
+                    fits: Callable[[int, int, list], bool]) -> Optional[Placement]:
+        """
+        The shots one satellite takes of an area too big for one in a plan kept (`kept`: (moment, window, along) each),
+        made again on what is still open (`start`); those that no longer fit are left out. None when none does.
+        """
+        spec = self.sats[sat]
+        cells = bytearray(start) if start is not None else None
+        before = sum(cells) if cells is not None else 0
+        taken: list[Shot] = []
+        for time, window, along in kept:
+            op = next((o for o in ops if o.cells is not None and o.cellsAlong is not None and self.near(sat, o, time, False)), None)
+            got = self._frame(sat, time) if op is not None else None
+            if got is None:
+                continue
+            if cells is None or len(cells) != len(op.cells):
+                cells = bytearray(len(op.cells))
+                before = 0
+            frame, radius, ascending = got
+            mid = (window[0] + window[1]) / 2
+            if (window[1] - window[0] > spec.swath / R + _EPS or along[1] - along[0] > max(1, spec.scenesPerPass) * spec.length / R + _EPS
+                    or not _conditions_ok(c.request, look_at(mid, radius), mid, ascending)):
+                continue
+            new = self._open_in(c.request, op, cells, tuple(window), tuple(along))
+            shot = Shot(sat, op.time, frame, radius, ascending, [c], [(*window, *along)], tuple(window), tuple(along),
+                        max(1, math.floor((along[1] - along[0]) * R / spec.length + 0.5)), gain=len(new) / len(cells))
+            if (not new or self._no_time(sat, shot, taken) or not fits(len(taken) + 1, sum(s.frames for s in taken) + shot.frames, taken + [shot])):
+                continue
+            for k in new:
+                cells[k] = 1
+            taken.append(shot)
+        if not taken:
+            return None
+        share = sum(cells) / len(cells)
+        return Placement(shots=taken, scenes=sum(s.frames for s in taken), coverage=share, gain=share - before / len(cells), cells=cells)
 
     # --- Taking a placement ----------------------------------------------------------------------
 

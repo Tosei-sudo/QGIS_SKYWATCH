@@ -15,6 +15,9 @@ A day begun (2026-12-28): what was handed out for a pass gone by since
 (gone_rows) stays as it was handed out. Its row is kept when the day is
 written again (`DayPlan.gone`, keep_answers), its place in the day too
 (daily.Candidate.past), and it is in no file written now.
+
+「最適化」 (optimize.py) makes the plan of 「計算」 better (`DayPlan.improved`);
+the plan found is kept (`DayPlan.kept`) through the hand's changes after it.
 """
 from __future__ import annotations
 
@@ -23,16 +26,17 @@ import math
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Collection, Optional, Sequence
+from typing import Callable, Collection, Optional, Sequence
 
 from ..plan.api import SatelliteSpec
 from ..plan.api import CloudSeries
 from .area_link import rings_moved
-from .daily import HELD, TAKEN, Candidate, allocate, asks_weather, carries_over, gather, occurrence_key
+from .daily import HELD, TAKEN, Candidate, allocate, asks_weather, carries_over, gather, occurrence_key, reason_text
 from .export import Written, convert_priority, row_rings
 from .follow import missed_ids
 from .link_id import link_ids
 from .model import ImagingRequest, occurs_on
+from .optimize import Day, Kept, Wishes, improved, outcome_of, worth
 from .passes import Passes
 from .quota import QuotaBook
 from .route import system_of_satellite
@@ -136,6 +140,10 @@ class DayPlan:
     #: How long the day's shots use their satellites, with the other days' on the same passes (軌道の使用時間,
     #: use_time.py; bound to the shots by each fitting).
     uses: UseBook = field(default_factory=UseBook)
+    #: The plan 「最適化」 found (optimize.py), which every fitting keeps; None for the plan of 「計算」.
+    kept: Optional[Kept] = None
+    #: (satellite, moment or None) each of `written` was written out with, where known: 「最適化」 keeps to it.
+    written_at: dict = field(default_factory=dict)
 
     def refit(self) -> list[Candidate]:
         """Fits again (after a change by hand), those written for a system other than the target pinned there."""
@@ -143,8 +151,37 @@ class DayPlan:
             w = self.written.get(c.key)
             c.pinned = w if self.target and w and w[0] != self.target else None
             c.past = self.past.get((c.request.id, c.occurrence))
-        self.candidates = allocate(self.candidates, self.systems, self.sats, self.passes, self.day, self.quotas, self.uses)
+        if self.kept is not None:
+            self.candidates = self._whole_day().refitted(self.kept)
+        else:
+            self.candidates = allocate(self.candidates, self.systems, self.sats, self.passes, self.day, self.quotas, self.uses)
         return self.candidates
+
+    def _whole_day(self) -> Day:
+        return Day(self.candidates, self.systems, self.sats, self.passes, self.day, self.quotas, self.uses,
+                   Wishes(frozenset(r.request_id for r in self.missed_rows), self.written_at))
+
+    @property
+    def improvable(self) -> bool:
+        """Whether 「最適化」 has anything to work on: requests on the satellites' passes."""
+        return worth(self.day, self.passes, self.candidates)
+
+    def improved(self, progress: Optional[Callable[[int, int], None]] = None, stopped: Optional[Callable[[], bool]] = None) -> Kept:
+        """
+        「最適化」: a better plan than the one it has (optimize.improved), for `keep`. The plan stays as it is
+        meanwhile, so that it can run beside the screen.
+        """
+        return improved(self._whole_day(), progress=progress, stopped=stopped)
+
+    def keep(self, kept: Optional[Kept]) -> None:
+        """Takes the plan 「最適化」 found (None: back to that of 「計算」), with the hand's changes."""
+        self.kept = kept
+        self.refit()
+
+    @property
+    def settled(self) -> bool:
+        """Whether the plan is the one 「最適化」 found, all its steps done and nothing changed since."""
+        return self.kept is not None and self.kept.whole and outcome_of(self.candidates) == self.kept.outcome
 
     def others_handed(self) -> frozenset:
         """The (request id, system) pairs handed out earlier by the systems not written from here."""
@@ -219,6 +256,7 @@ def plan_day(requests: Sequence[ImagingRequest], day: date, systems: Sequence[Ex
                    passes=passes, quotas=quotas, uses=uses if uses is not None else UseBook())
     today = handed_today(history, day)
     plan.written = {occurrence_key(r.request_id, r.occurrence, r.part): (r.system, r.satellite) for r in today}
+    plan.written_at = {occurrence_key(r.request_id, r.occurrence): (r.satellite, (times or {}).get(r.shot_id)) for r in today if r.part <= 1}
     plan.handed = frozenset((r.request_id, r.system) for r in today)
     gone = gone_rows(today, times or {}, passes, requests, systems, sats, day)
     plan.gone = frozenset(r.place for r in gone)
@@ -346,7 +384,7 @@ def history_of(plan: DayPlan, run: float, files: dict, run_id: Optional[str] = N
             continue
         # Held back: named with the system written, when only one is (its rows are replaced when it is written again).
         name = c.system.system if c.system else (system or "")
-        result, reason = c.result, c.reason or "・".join(c.warnings)
+        result, reason = c.result, reason_text(c) or "・".join(c.warnings)
         file = file_of(files, name, c.key)
         if result == TAKEN and file is None:
             result, reason = HELD, f"書き出しに失敗: {failures.get(name) or 'ファイルなし'}"

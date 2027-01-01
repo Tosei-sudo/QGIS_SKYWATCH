@@ -26,7 +26,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .covered import read_covered
     from .day_files import (
         build_files, chances_text as plan_chances_text, changed_text, day_text, earlier_count, earlier_line, file_label, FileShape, fit_day,
-        follow_step, frozen, gather_day, Gathered, leftovers, merged_text as plan_merged_text, move_before, others_changed, own_folders,
+        improved_names, improved_text, follow_step, frozen, gather_day, Gathered, leftovers, merged_text as plan_merged_text, move_before, others_changed, own_folders,
         plan_stamp, prepare, Ready, reset as reset_plan, rows_of, save_written,
         shared_text as plan_shared_text, write_files, Writing, written_text,
     )
@@ -82,7 +82,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .daily import (
         HELD, TAKEN, chance_text, cloud_tip, cover_text, time_text as daily_time_text, kind_text, merge_text,
-        occurrence_text, pace_text, part_text, pass_text, past_text, room_text, satellite_name,
+        occurrence_text, pace_text, part_text, pass_text, past_text, reason_text, room_text, satellite_name,
     )
     from .linking import (
         MAX_IMAGES, find_images, gap_text, link_findings, link_text, time_text as linking_time_text, units_of,
@@ -133,7 +133,7 @@ __all__ = [
     "FOLLOW_SKIP", "FOLLOW_UNDO", "FOLLOW_UPDATE", "FOLLOWED", "followed_where", "FollowResult", "FollowRun", "follows", "forecast_places",
     "FORM_DAYS", "form_span", "form_text", "found_text", "from_area", "frozen", "gap_text", "gather_day", "gather_material", "Gathered", "GROUP_NAME_MAX", "GROUP_NOTE_MAX",
     "group_tree", "groups_of", "handed_out", "handed_where", "HEAD", "HELD", "HELD_BACK", "history_has", "history_of", "history_where",
-    "HistoryRow", "horizon_days", "IMAGE_ARRIVED", "ImagingRequest", "in_days", "in_window", "JST", "jst_day", "keep_answers",
+    "HistoryRow", "horizon_days", "IMAGE_ARRIVED", "improved_names", "improved_text", "ImagingRequest", "in_days", "in_window", "JST", "jst_day", "keep_answers",
     "kind_text", "LABEL", "latest_approval", "Lane", "lane_at", "lanes_of", "Layout", "layout", "leftover_files", "leftovers", "level_of", "link_findings",
     "link_text", "linking_time_text", "links_of", "listed", "load_changes", "load_day", "load_days", "load_groups",
     "load_history", "load_requests", "load_shots", "load_shots_where", "load_system_rows", "LOOK_SIDES", "look_text", "main",
@@ -145,7 +145,7 @@ __all__ = [
     "PACE_AHEAD", "pace_text", "part_text", "pass_text", "past_text", "PENDING", "picked", "Picked", "Place", "PLACE_KINDS",
     "PLAIN_STATUSES", "material_settings", "others_changed", "own_folders", "plan_chances_text", "plan_day", "plan_merged_text", "plan_shared_text", "plan_stamp", "plan_view", "PLANNED", "pack_material", "prepare", "previous_for", "primary_team", "join_rules_picked", "PRIORITY_LEVELS", "PRIORITY_MAX", "PRIORITY_MIN", "priority_text",
     "QUOTA_REJECTED", "QuotaData", "add_share_log", "load_share_log", "plan_share_move", "plan_share_set", "save_shares", "SHARE_MOVE",
-    "SHARE_SET", "ShareError", "ShareLog", "shares_text", "team_key", "TEAM_QUOTA", "TeamUse", "UNSHARED_WORD", "radar_of", "read_answers", "read_covered", "read_groups", "read_last_looks",
+    "SHARE_SET", "ShareError", "ShareLog", "shares_text", "team_key", "TEAM_QUOTA", "TeamUse", "UNSHARED_WORD", "radar_of", "read_answers", "read_covered", "read_groups", "reason_text", "read_last_looks",
     "read_other_uses", "read_quota_data", "read_window", "Reading", "Ready", "redo_count", "redo_mark", "redo_text", "REJECT",
     "remembered", "render", "reset_plan", "Repeat", "repeat_of", "repeat_text", "read_material", "replaced_where", "REQUEST",
     "REQUEST_KINDS", "request_of_row", "REQUEST_ACTIVE", "REQUEST_PENDING", "REQUEST_REJECTED", "REQUEST_RETURNED", "REQUEST_STOPPED", "RequestChange",

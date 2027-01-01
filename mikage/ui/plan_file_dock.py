@@ -16,6 +16,12 @@ shows every candidate: ticking 採用 or not,
 moving rows up and down and ticking a raise are kept and the fitting is
 done again. 「書き出し」 writes one file per system (CSV, or JSON checked
 against its schema), then the history and the raises taken.
+「最適化」 makes the plan worked out better (core/request/optimize.py; tsudo
+2027-01-01: 「分けつつ、ステップにして、基本は計算ボタン、計算が終わったら最適化
+ボタンにして、日付変えたらまた計算ボタンに戻る」): one button goes from step to
+step (`stage`): 計算, 最適化, 止める while it runs, 最適化済み, and 最適化し直す once
+the hand changed the plan after it. 「計算し直す」 and 「最適化前の案に戻す」 are
+beside it.
 「上限シミュレーション…」 tries other daily limits over the coming days
 without writing anything (limit_sim_dialog.py).
 
@@ -32,6 +38,7 @@ writes every system's file, as before.
 """
 from __future__ import annotations
 
+import threading
 import time
 from datetime import date
 from typing import Optional
@@ -50,7 +57,7 @@ from ..core.named_areas import settings_for as named_area_settings
 from ..core.request.api import ScheduleRepository
 from ..core.request.api import (
     HELD, TAKEN, chance_text, cloud_tip, cover_text, kind_text, merge_text, occurrence_text, pace_text, part_text, pass_text, past_text,
-    room_text, satellite_name, daily_time_text as time_text,
+    reason_text, room_text, satellite_name, daily_time_text as time_text,
 )
 from ..core.request.api import convert_priority, row_rings
 from ..core.request.api import look_text
@@ -60,7 +67,7 @@ from ..core.request.api import RequestStoreConfig
 from ..core.request.api import DayPlan
 # 計算 and 書き出し themselves (core/request/day_files.py: the dashboards' 入力 part 撮像計画ファイル出力 does the same).
 from ..core.request.api import (
-    build_files, changed_text, day_text, earlier_line, fit_day, frozen, gather_day, own_folders, prepare, reset_plan, rows_of, save_written,
+    build_files, changed_text, day_text, earlier_line, fit_day, frozen, gather_day, improved_names, improved_text, own_folders, prepare, reset_plan, rows_of, save_written,
     write_files, written_text,
 )
 from ..core.request.api import plan_chances_text, plan_merged_text, plan_shared_text
@@ -87,6 +94,16 @@ COLUMNS = ("採用", "システム", "衛星", "撮像時刻", "依頼", "チー
 RESULT_COLUMN = COLUMNS.index("結果・理由")
 #: The column of 繰り上げ (checked to take the raise).
 BOOST_COLUMN = COLUMNS.index("繰り上げ")
+#: The steps of the button (`PlanFileDock.stage`), as written on it.
+CALCULATE, IMPROVE, STOP, IMPROVED, IMPROVE_AGAIN = "計算", "最適化", "止める", "最適化済み", "最適化し直す"
+#: What each says when pointed at.
+STAGE_TIPS = {
+    CALCULATE: "撮像済みの確認、最新の依頼の取得、雲量予報のあと、その日の依頼を枠に割り当て",
+    IMPROVE: "計算した案から撮像をいくつか外して置き直し、優先度の高い依頼がより多く入る案を探す（書き出しは最適化しなくても可能）",
+    STOP: "最適化を止めて、その時点の案を使う",
+    IMPROVED: "この案は最適化済み。手動で採用・見送り・繰り上げを変えると、もう一度最適化できる",
+    IMPROVE_AGAIN: "手動の変更を残したまま、全体をもう一度最適化",
+}
 #: How 「該当システムなし」 is kept in the settings (an empty value is 「すべてのシステム」).
 _NO_SYSTEM_KEPT = "*none*"
 
@@ -121,6 +138,10 @@ class PlanFileDock(PluginDock):
         #: The 上限シミュレーション window, while open.
         self.simulation = None
         self._rendering = False
+        #: Set to stop 「最適化」 while it runs; None when it does not.
+        self._stop: Optional[threading.Event] = None
+        #: What 「計算」 could not read, told again with the plan after 「最適化」.
+        self._notes: list = []
         #: The candidates the table shows (row → candidate), after the filters.
         self.shown: list = []
         #: The system and series filters kept from last time, until their choices are there.
@@ -161,10 +182,21 @@ class PlanFileDock(PluginDock):
         # (A day worked out stays while its list is shown.)
         self.day_now = NowBoxes(self, (self.day, _today), held=lambda: self.plan is not None)
         top.addWidget(self.day)
-        self.run_button = emphasize(QPushButton(self.tr("計算")))
-        self.run_button.setToolTip(self.tr("撮像済みの確認、最新の依頼の取得、雲量予報のあと、その日の依頼を枠に割り当て"))
-        self.run_button.clicked.connect(lambda: self.run())
+        self.run_button = emphasize(QPushButton(self.tr(CALCULATE)))
+        self.run_button.clicked.connect(lambda: self.press())
         top.addWidget(self.run_button)
+        self.again_button = QPushButton(self.tr("計算し直す"))
+        self.again_button.setToolTip(self.tr("同じ日の依頼と雲量予報を読み直して、最初から計算（最適化と手動の変更は消える）"))
+        self.again_button.clicked.connect(lambda: self.run())
+        self.back_button = QPushButton(self.tr("最適化前の案に戻す"))
+        self.back_button.setToolTip(self.tr("「計算」の案に戻す（手動の採用・見送り・繰り上げは残る）"))
+        self.back_button.clicked.connect(lambda: self.back())
+        for b in (self.again_button, self.back_button):
+            b.setFlat(True)
+            b.hide()
+            top.addWidget(b)
+        # Another day: to be worked out first.
+        self.day.dateChanged.connect(lambda _day: self._update_buttons())
         self.sim_button = QPushButton(self.tr("上限シミュレーション…"))
         self.sim_button.setToolTip(self.tr("日ごとの上限や使うシステムを変えたときの枠超過・期限切れを、今後の日数で試算（依頼は変わらない）"))
         self.sim_button.clicked.connect(self.open_simulation)
@@ -183,6 +215,12 @@ class PlanFileDock(PluginDock):
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.status)
+        # What 「最適化」 did to the plan of 「計算」, in a line (the requests by name when pointed at).
+        self.improved_line = plain_label(QLabel())
+        self.improved_line.setWordWrap(True)
+        self.improved_line.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.improved_line.hide()
+        layout.addWidget(self.improved_line)
         filters = FlowLayout()
         self.system_filter = QComboBox()
         self.system_filter.setToolTip(self.tr("このシステムの依頼のみを表示（見送りは、そのシステムで撮像可能なものも）。次回も同じ選択"))
@@ -310,7 +348,7 @@ class PlanFileDock(PluginDock):
         self.store_choice.blockSignals(False)
         self.store_choice.setVisible(len(stores) > 1)
         self.store = stores[0] if stores else None
-        self.plan = None
+        self._forget()
         self.groups = []
         self.group_filter.set_groups([], ())
         self._fill_systems()
@@ -327,7 +365,7 @@ class PlanFileDock(PluginDock):
     def _store_chosen(self, index: int) -> None:
         stores = self.context.config.request_stores
         self.store = stores[index] if 0 <= index < len(stores) else None
-        self.plan = None
+        self._forget()
         self.groups = []
         self.group_filter.set_groups([], ())
         self.render()
@@ -428,8 +466,8 @@ class PlanFileDock(PluginDock):
                 self.status.setText(f"{text}。{note}" if text else note)
 
     def close_all(self) -> None:
-        """Stops nothing running but forgets the day (when the plugin is unloaded)."""
-        self.plan = None
+        """Stops nothing running but 「最適化」, and forgets the day (when the plugin is unloaded)."""
+        self._forget()
         self.chosen = None
         self.overlay.remove()
         if self.simulation is not None:
@@ -459,7 +497,36 @@ class PlanFileDock(PluginDock):
             return next((c for c in catalogs if c.label == store.catalog), None)
         return catalogs[0] if catalogs else None
 
+    def _forget(self) -> None:
+        """The day worked out is none any more (and is not made better any further)."""
+        self.plan = None
+        if self._stop is not None:
+            self._stop.set()
+
     # --- Working out the day --------------------------------------------------------------------
+
+    def stage(self) -> str:
+        """The step the day is at, as written on its button: CALCULATE, IMPROVE, STOP, IMPROVED or IMPROVE_AGAIN."""
+        plan = self.plan
+        if self._stop is not None:
+            return STOP
+        if plan is None or plan.day != self.chosen_day() or not plan.improvable:
+            # (Nothing to improve: no request on a satellite's pass.)
+            return CALCULATE
+        if plan.kept is None:
+            return IMPROVE
+        return IMPROVED if plan.settled else IMPROVE_AGAIN
+
+    def press(self) -> None:
+        """The button of the step pressed."""
+        stage = self.stage()
+        if stage == STOP:
+            self._stop.set()
+            self.run_button.setEnabled(False)
+        elif stage == CALCULATE:
+            self.run()
+        elif stage != IMPROVED:
+            self.improve()
 
     def run(self) -> None:
         """Works the day out (satellites first, then the services in a task)."""
@@ -467,7 +534,9 @@ class PlanFileDock(PluginDock):
             return
         self.day_now.refresh()
         self.status.setText(self.tr("衛星カタログを取得中…"))
-        self.run_button.setEnabled(False)
+        self.run_button.setText(self.tr(CALCULATE))
+        for b in (self.run_button, self.again_button, self.back_button):
+            b.setEnabled(False)
         self.satellites(self._run_with, self._satellites_failed)
 
     def _satellites_failed(self, message: str) -> None:
@@ -513,9 +582,10 @@ class PlanFileDock(PluginDock):
             self.group_filter.set_groups(self.groups, (r.group for r in gathered.requests))
             self.requests_changed(gathered.requests)
             self.plan = fit_day(gathered, day, systems, store.look_ahead_days, self.target())
+            self._notes = gathered.notes
             self._fill_series()
             self.render()
-            self.status.setText(day_text(self.plan, gathered.notes, not systems))
+            self._tell_day()
             self._update_buttons()
 
         def failed(message):
@@ -524,6 +594,54 @@ class PlanFileDock(PluginDock):
             self._update_buttons()
 
         self.task = run_task(self.tr("本日分の計算"), work, done, failed)
+
+    def _tell_day(self) -> None:
+        self.status.setText(day_text(self.plan, self._notes, not self.context.config.request_exports))
+
+    def improve(self) -> None:
+        """Makes the plan better (「最適化」) in a task; the plan shown stays until the better one is there."""
+        plan = self.plan
+        if plan is None or self.task is not None or not plan.improvable:
+            return
+        stop = self._stop = threading.Event()
+        said = self.tr("最適化中… {n}%（「止める」でその時点の案を使う）")
+        self.status.setText(said.format(n=0))
+
+        def work(task):
+            return plan.improved(lambda step, steps: task.progress(100 * step / steps), lambda: stop.is_set() or task.isCanceled())
+
+        def ended():
+            self.task = self._stop = None
+
+        def done(kept):
+            ended()
+            if plan is not self.plan:
+                # Another ledger chosen (or the settings read again) meanwhile.
+                self._update_buttons()
+                return
+            # (A system chosen meanwhile: what was written for the others is pinned.)
+            plan.target = self.target()
+            plan.keep(kept)
+            self.render()
+            self._tell_day()
+
+        def failed(message):
+            ended()
+            if plan is self.plan:
+                self.status.setText(self.tr("最適化に失敗（案は最適化する前のまま）: {m}").format(m=message))
+            self._update_buttons()
+
+        self.task = run_task(self.tr("撮像計画の最適化"), work, done, failed)
+        self.task.progressChanged.connect(lambda percent: self.status.setText(said.format(n=round(percent))) if self._stop is stop else None)
+        self._update_buttons()
+
+    def back(self) -> None:
+        """「最適化前の案に戻す」: the plan of 「計算」, with the hand's changes."""
+        if self.plan is None or self.task is not None or self.plan.kept is None:
+            return
+        self.plan.keep(None)
+        self.render()
+        self._tell_day()
 
     def merged_text(self) -> str:
         """「・まとめ 2 組（5 件）」: requests put into one shot, after a calculation."""
@@ -562,6 +680,9 @@ class PlanFileDock(PluginDock):
         parts = [self.tr("表示 {n}/{m} 件").format(n=len(self.shown), m=total)] if len(self.shown) != total else []
         self.room.setText("　".join(parts + [f"{s.label} {rooms[s.system]}" for s in listed]))
         self._render_limits(plan)
+        self.improved_line.setText(improved_text(plan))
+        self.improved_line.setToolTip(plain_tip(improved_names(plan)) if plan else "")
+        self.improved_line.setVisible(bool(self.improved_line.text()))
         if self.chosen is not None and not any(c is self.chosen for c in self.shown):
             self.chosen = None
         self.draw()
@@ -596,7 +717,7 @@ class PlanFileDock(PluginDock):
         if c.system:
             prio += f"（{convert_priority(c.priority, c.system.priority)}）"
         cloud = "" if not (c.weather or c.mixed) else ("—" if c.forecast is None else f"{round(c.forecast)}%")
-        reason = c.reason if c.result == HELD else ""
+        reason = reason_text(c) if c.result == HELD else ""
         merged = merge_text(c) if c.result == TAKEN else ""
         note = "・".join(x for x in (reason, past_text(c), merged, part_text(c), cover_text(c), kind_text(c), chance_text(c), look_text(c), pace_text(c), *c.warnings) if x)
         boost = QStandardItem(f"+{c.boost_offer - r.boost}（{c.boost_reason}）" if c.boost_offer is not None else "")
@@ -722,8 +843,8 @@ class PlanFileDock(PluginDock):
             self.table.selectRow(row)
 
     def move(self, step: int) -> None:
-        """Moves the chosen row up or down past the next row shown (kept as a place in the order)."""
-        if self.plan is None or self.task is not None:
+        """Moves the chosen row up or down past the next row shown (kept as a place in the order; not once improved)."""
+        if self.plan is None or self.task is not None or self.plan.kept is not None:
             return
         row = self.table.currentIndex().row()
         rows = self.shown
@@ -744,10 +865,20 @@ class PlanFileDock(PluginDock):
     def _update_buttons(self) -> None:
         busy = self.task is not None
         has = self.plan is not None and bool(self.plan.candidates)
-        self.run_button.setEnabled(not busy and self.store is not None)
+        stage = self.stage()
+        self.run_button.setText(self.tr(stage))
+        self.run_button.setToolTip(self.tr(STAGE_TIPS[stage]))
+        self.run_button.setEnabled(stage == STOP and not self._stop.is_set() or not busy and self.store is not None and stage != IMPROVED)
+        kept = self.plan is not None and self.plan.kept is not None
+        self.again_button.setVisible(stage not in (CALCULATE, STOP))
+        self.back_button.setVisible(kept and stage != STOP)
+        for b in (self.again_button, self.back_button):
+            b.setEnabled(not busy)
         self.sim_button.setEnabled(self.store is not None)
         for b in (self.up_button, self.down_button, self.reset_button):
-            b.setEnabled(has and not busy)
+            b.setEnabled(has and not busy and not (kept and b is not self.reset_button))
+            if b is not self.reset_button:
+                b.setToolTip(self.tr("最適化した案では並び順を使わない（「最適化前の案に戻す」で使用可）") if kept else "")
         target = self.target()
         self.write_button.setEnabled(has and not busy and self.system_filter.currentData() != NO_SYSTEM and any(
             c.to_write and (target is None or c.system.system == target) for c in self.plan.candidates))
