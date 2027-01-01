@@ -634,10 +634,7 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
             with self.lock:
                 return [o for o in self.records if query.matches(o)]
         self.know_classes()
-        if query.kinds and not query.class_ids and self.class_ids_kept:
-            # A record kept with an old path of the class (a rename not written to it) is of it too.
-            index = self._class_index()[0]
-            query = replace(query, class_ids=tuple(dict.fromkeys(i for k in query.kinds for i in index.below(k))))
+        query = self.with_class_ids(query)
         if self.former.members and (query.object_ids or query.member_ids):
             # Those written of an individual (or its 対象物) before it was merged into this one.
             query = replace(query, object_ids=(*query.object_ids, *self.former.things_became(query.object_ids)),
@@ -646,6 +643,13 @@ class ObservationBook(ReviewFlowPart, SameThingPart, UnclassedPart, ElsewherePar
         with self.lock:
             self.records = self._with_sending(merged(self.records, found))
         return found
+
+    def with_class_ids(self, query: RecordQuery) -> RecordQuery:
+        """A query of classes with their 分類 ID too: a record kept with an old path of the class (a rename not written to it) is of it."""
+        if not query.kinds or query.class_ids or not self.class_ids_kept:
+            return query
+        index = self._class_index()[0]
+        return replace(query, class_ids=tuple(dict.fromkeys(i for k in query.kinds for i in index.below(k))))
 
     def fetch_areas(self, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> list[ObsArea]:
         """The areas (不可範囲・誤検出) of some images or a period (as fetch)."""

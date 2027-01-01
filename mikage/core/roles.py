@@ -116,6 +116,8 @@ FEATURES: dict[str, frozenset] = {
     "記録の確認…": frozenset({OBSERVE}),
     "reviews.decide": frozenset({OBSERVE}),
     "検出結果を DB へ転記…": frozenset({OBSERVE}),
+    #: 外形の入力: the records of one or two points measured on their images (統合データ分析's screen; `observations.record` there).
+    "外形の入力（ブラウザ）": frozenset({OBSERVE}),
     #: The classes of the records: changed by those who record (also from 観測記録's 「詳細」), not the administrators' only.
     "分類体系の編集": frozenset({OBSERVE}),
     #: The classification from a table (as its editor's 「取り込み ▾」).

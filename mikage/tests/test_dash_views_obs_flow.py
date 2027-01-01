@@ -126,7 +126,7 @@ def test_the_part_is_listed_and_says_whether_it_can_cut_chips():
     assert "obs_flow" in PARTS
     s = views(Env({})).state()["parts"]["obs_flow"]
     assert s["ok"] and s["label"] == "対象物の流れ" and s["chips"] and s["gdal"] and s["chipsWhy"] == ""
-    assert s["sizes"] == [32, 512] and s["spans"] == [10.0, 20000.0]
+    assert s["sizes"] == [32, 2048] and s["spans"] == [10.0, 20000.0]
 
 
 def test_a_chip_is_the_box_around_the_record_north_up_stretched_as_the_image(tmp_path):
@@ -157,7 +157,7 @@ def test_a_chip_is_the_box_around_the_record_north_up_stretched_as_the_image(tmp
 def test_the_size_and_the_ground_are_kept_within_bounds(tmp_path):
     path = rgb_image(tmp_path / "a.tif")
     v = views(Env({"A": FoundImage("A", [(path, "a.tif")])}))
-    assert chip(v, image="A", lon=139.65, lat=35.27, span=500, size=4000).shape == (512, 512, 4)
+    assert chip(v, image="A", lon=139.65, lat=35.27, span=500, size=4000, tall=64).shape == (64, 2048, 4)
     assert chip(v, image="A", lon=139.65, lat=35.27, span=500, size=1).shape == (32, 32, 4)
     assert chip(v, image="A", lon=139.65, lat=35.27).shape == (128, 128, 4)
     assert fail(v, image="A", lon=139.65, lat=35.27, span="wide") == "広さが不正"

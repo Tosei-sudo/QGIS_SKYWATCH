@@ -178,6 +178,8 @@ class AnalysisWeb:
                 "knowledge": config is not None and config.knowledge is not None and self.inputs is not None,
                 # 「データ管理」 (core/data_manage), for the role 管理者.
                 "dataManage": config is not None and config.data_changes is not None and self.inputs is not None and self.dashboards.env.allows("data.manage"),
+                # 「外形の入力」 (core/dash_inputs/outline.py), for those who record.
+                "outline": config is not None and self.inputs is not None and self.views is not None and self.dashboards.env.allows("observations.record"),
                 "logs": config is not None and self.views is not None and self.dashboards.env.allows("logs.read")}
 
     def _route(self, url: str, renew: bool, referer: str) -> dict:

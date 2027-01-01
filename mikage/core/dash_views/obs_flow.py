@@ -17,7 +17,8 @@ in MIKAGE: a chip of empty sea stays dark, so 消失 reads as nothing there), or
   `px`・`py` its pixel there, IMAGE_FILE・PIXEL_X・PIXEL_Y; `stretch` image (default) or chip): a PNG of size × size px covering span × span m
   of the ground, north up, the record at its centre. With the record's own pixel of its file, the centre is
   that pixel (a record put on a moved image (位置ずらし) sits where the person saw it); else its place.
-  Transparent outside the image.
+  Transparent outside the image. 「外形の入力」 (core/dash_inputs/outline.py) has a wider one cut: `tall` its height (px, the
+  ground as large a pixel), `dx`・`dy` how far its middle is from that centre (m to the east and the north).
 
 Read only: nothing is written, the reads live in memory, the page keeps the pictures in memory only.
 """
@@ -41,8 +42,10 @@ LABEL = "対象物の流れ"
 CAPPED = True
 
 #: The side of a chip the page may ask (px), and the ground it may cover (m).
-SIZES = (32, 512)
+SIZES = (32, 2048)
 SPANS = (10.0, 20000.0)
+#: How far from the record a chip's middle may be (m). A chip with more pixels than this a side is packed lightly (it is read on this computer).
+FAR, LARGE = 20000.0, 512
 #: How many images (looked up by id) and files (their facts) are kept, and for how long an image found (or not) is trusted (s).
 IMAGES = 128
 FILES = 32
@@ -357,34 +360,47 @@ def _clamped(value: Any, lo: float, hi: float, name: str) -> float:
     return min(hi, max(lo, v))
 
 
+def centre_of(ask: Ask, image: str, name: str, file: str, lon: float, lat: float, px: Optional[float], py: Optional[float]) -> tuple[Facts, Any, float, float]:
+    """
+    (The file of the image a record's chip is cut from, its image rule, where its centre is: longitude, latitude): the
+    record's own pixel of its own file (`file`, `px`, `py`: where the person saw it), else its place.
+    """
+    found, wanted = _scene(ask, _image(ask, image, name), file)
+    f, _name, rule, own = _pick_file(ask, found, wanted, lon, lat)
+    if own and px is not None and py is not None and math.isfinite(px) and math.isfinite(py):
+        lon, lat = place_of(f, px, py) or (lon, lat)
+    return f, rule, lon, lat
+
+
 def chip(ask: Ask, _body: Any) -> Picture:
     """A record's chip: the box of `span` m around it in its image, north up, `size` px a side, corrected as 画像補正."""
     lon, lat = number(ask.arg("lon", 40)), number(ask.arg("lat", 40))
     if lon is None or lat is None or not (math.isfinite(lon) and math.isfinite(lat)) or abs(lat) > 85:
         raise ViewError("記録の場所（経度・緯度）なし")
     size = int(_clamped(ask.arg("size", 10) or 128, *SIZES, "大きさ"))
+    tall = int(_clamped(ask.arg("tall", 10) or size, *SIZES, "高さ"))
     span = _clamped(ask.arg("span", 20) or 200, *SPANS, "広さ")
+    dx, dy = (_clamped(ask.arg(k, 40) or 0, -FAR, FAR, "ずれ") for k in ("dx", "dy"))
     stretch = text(ask.arg("stretch", 10)) or STRETCHES[0]
     if stretch not in STRETCHES:
         raise ViewError("明るさの調整方法が不正（image か chip）")
-    found, wanted = _scene(ask, _image(ask, text(ask.arg("image", 500)), text(ask.arg("name", 500))), text(ask.arg("file", 1000)))
-    f, _name, rule, own = _pick_file(ask, found, wanted, lon, lat)
-    px, py = number(ask.arg("px", 40)), number(ask.arg("py", 40))
-    if own and px is not None and py is not None and math.isfinite(px) and math.isfinite(py):
-        lon, lat = place_of(f, px, py) or (lon, lat)
-    half = span / 2 / max(0.01, math.cos(math.radians(lat)))
+    f, rule, lon, lat = centre_of(ask, text(ask.arg("image", 500)), text(ask.arg("name", 500)), text(ask.arg("file", 1000)), lon, lat,
+                                  number(ask.arg("px", 40)), number(ask.arg("py", 40)))
+    metre = 1 / max(0.01, math.cos(math.radians(lat)))
+    half, up = span / 2 * metre, span / 2 * metre * tall / size
     x, y = mercator(lon, lat)
+    x, y = x + dx * metre, y + dy * metre
     no_data = _no_data(rule)
     shown = _bands(f, rule)
-    arrays, valid = read_box(f, shown, (x - half, y - half, x + half, y + half), size, size, no_data)
+    arrays, valid = read_box(f, shown, (x - half, y - up, x + half, y + up), size, tall, no_data)
     if not valid.any():
         raise ViewError("記録の場所が画像の外")
     look = _whole_look(ask, f, shown, no_data, rule) if stretch == "image" else None
-    return Picture(png_bytes(drawn(arrays, valid, look) if look is not None else corrected(f, shown, arrays, valid, rule)))
+    return Picture(png_bytes(drawn(arrays, valid, look) if look is not None else corrected(f, shown, arrays, valid, rule), 1 if max(size, tall) > LARGE else 6))
 
 
 ROUTES = {
     ("GET", "/chip"): chip,
 }
 
-__all__ = ["LABEL", "ROUTES", "chip", "corrected", "drawn", "image_level", "look_of", "on_map", "state"]
+__all__ = ["LABEL", "ROUTES", "centre_of", "chip", "corrected", "drawn", "image_level", "look_of", "on_map", "state"]

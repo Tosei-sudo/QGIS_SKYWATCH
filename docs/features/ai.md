@@ -1,6 +1,6 @@
 # AI
 
-物体検出・クリック抽出・AI 学習・AI 結果。（[README](../../README.md) から機能ごとに分けた説明。）
+物体検出・クリック抽出・外形の入力・AI 学習・AI 結果。（[README](../../README.md) から機能ごとに分けた説明。）
 
 ## AI（物体検出・クリック抽出）
 
@@ -12,6 +12,33 @@
 - メニューの「AI ▸ 検出結果を DB へ転記…」: AI のレイヤー（`class` の属性があるポリゴン・ポイントのレイヤー）の地物を、設定ファイルの `detectionOutputs` の Esri フィーチャーレイヤーへ書き込む。属性は役割ごとの対応（画像ID・ファイル名・撮像日時・検出日時・転記日時・クラス・クラス番号・確信度・モデル・状態・経度・緯度・面積・長辺・短辺・向き・備考）で、型に合わせて変換。状態はモデルのまま（AI）・人が直した（修正: 形かクラスを変更）・人が加えた（手動）。新しい地物は追加、転記後に変えた地物は更新、残りは送らない（何を送ったかはレイヤーに記録し、プロジェクトと一緒に保存）。「選択した地物のみ」も可。ポイントのレイヤーへはポリゴンの中の点を送る。`detectionOutputs` の形はビューアと同じ（`{"label", "url", "fields": {役割: 属性名}, "statusValues", "constants"}`。プラグインだけの `aiResults` はビューアでは無視。ビューアの `token` はプラグインでは使わない（問題の一覧に出る。サインインは `signIn`））。転記した結果はドック「AI 結果」でほかの人も確かめられる（[AI 結果](#ai-結果外部aiプラグイン内の物体検出)）
 - 実行に `onnxruntime` が要る。Windows 版の zip（下の「導入」）には同梱。ほかは QGIS の Python に入れる: OSGeo4W シェルで `python -m pip install onnxruntime`、macOS は `/Applications/QGIS.app/Contents/MacOS/bin/python3 -m pip install onnxruntime`、Linux は `python3 -m pip install onnxruntime`。GPU 版（`onnxruntime-gpu`（CUDA）・`onnxruntime-windowsml`（DirectML））を入れれば GPU で動く
 - GPU（2026-11-29）: Windows 版の zip の ONNX Runtime は DirectML 版（[導入](../admin/install.md#windows-版onnxruntimeonnxruntime-genaisgp4tzdata-を同梱)の決まりで、文章の手伝いの部品が動かない組み合わせなら CPU 版）なので、PC に DirectX 12 対応の GPU（NVIDIA・AMD・Intel の内蔵も）があれば物体検出・クリック抽出・アノテーション変換の SAM は GPU で動く。GPU が 2 つある PC（内蔵と外付けのノート PC など）は速い方を使い、NPU は使わない。GPU がない PC（仮想マシン・GPU のないリモートデスクトップなど）や GPU で読めないモデルは CPU で動き、GPU で実行中に失敗した（ドライバーのリセット・GPU のメモリー不足など）ときは CPU でやり直して、そのモデルはしばらく CPU で動く（10 分たってから次に使うとき、GPU でもう一度試す。文章の手伝いのモデルが GPU のメモリーを使っていたときなど、一時的な失敗のため）。どこで動いたかは解析の表示（「GPU（DirectML）」「CPU」）に出て、GPU を使えなかった理由は QGIS のログの「MIKAGE」タブに 1 行出る。QGIS の OpenCL の設定（「設定 ▸ オプション ▸ アクセラレーション」）は関係しない（QGIS の OpenCL が効くのは Processing の傾斜・斜面方位・陰影起伏・起伏度と、陰影起伏の描画だけで、MIKAGE はどれも使っていない）。AI 学習は今までどおり CPU。文章の手伝い（ミカゲと話すも）は、GPU 用に変換したモデルを設定に足したときだけ GPU で動く（[文章の手伝い](observations.md#文章の手伝い小さな生成-aitextassist)の「GPU で動かす」）
+
+## 外形の入力（ブラウザ）
+
+1 点（場所だけ）・2 点（後端 → 前端）で測った観測記録を、次々に出る画像の上で囲んで 3 点（長さ・幅・向き）にする画面（2027-01-01、tsudo「観測記録が、1または2点の時、3点に加工するツールが欲しいな」「作業リストがあって、もう無心に画像を囲っていくWebツールみたいな」）。メニューの「AI ▸ 外形の入力（ブラウザ）」で統合データ分析の画面（`#outline`）が開く。画像を QGIS で開かなくてよい。AI（Segment Anything）で幅を出す段は、今は作らない（同日、tsudo「とりあえずSAMは組み込まなくていいや」）。
+
+- 並べる記録: 在の記録のうち、画像 ID があり幅がないもの。数量 2 以上・消失・不可・削除済みは除く。撮像日時の新しい画像から、画像ごとに西から東へ
+- 条件: 対象（1 点・2 点）・分類（下の分類も）・撮像日・衛星・地域（地名のポリゴンの中）・記録者
+- 測り方: 1 点の記録は後端 → 前端 → 側面の 3 回、2 点の記録は側面の 1 回。最後のクリックで裏で保存し、次の記録へ進む。幅は、前後を結ぶ線から側面までの 2 倍（観測記録のドックの 3 点と同じ。`side_points`）
+- 前回の外形: 同じ対象物（`OBJECT_ID`）に 3 点の記録があれば、撮像日時のいちばん近いものを候補に出し、Enter で記録する（2 点の記録は幅だけ）
+- 書くもの: 1 点の記録は長さ・幅・向き・場所（外形の真ん中）・画素の位置、2 点の記録は幅だけ。ほかの項目と確認の状態は変えない。画像の担当は取らない（判読し直すのではなく、測るだけのため）
+- 一覧の取得後に変わった記録（`UPDATED_AT` で見る）には上書きしない
+- この PC に残すもの（`mikage/outline_input.sqlite`）: 最後の条件・後回しの記録の ID・日ごとの入力の数。入力前の形は MIKAGE を閉じるまで
+
+画素の位置と場所: 切り出しの真ん中は、記録の画素の位置（`IMAGE_FILE`・`PIXEL_X`・`PIXEL_Y`）があればその画素、なければ記録の経度・緯度。ページは押した点を、切り出しの真ん中からの距離（東・北、m）で送り、MIKAGE が経度・緯度に直して測る。画像を位置ずらししていても、見えたとおりに測れる。切り出しは Web メルカトルで北が上。地図の 1 m は MIKAGE の測る 1 m より 0.1% 長い（長半径の球と平均半径の球の違い）。
+
+窓口（`mikage/input/outline/…`。`core/dash_inputs/outline.py`。担当は `observations.record`、ページの設定 `mikage/config` の `outline` が真のときだけメニューに出る）:
+
+| 道 | 送るもの | 答え |
+| --- | --- | --- |
+| `GET state` |  | `store`（保存先の名前）・`where`（最後の条件）・`today` |
+| `POST choices` |  | `kinds`・`satellites`・`observers`（名前と、幅のない記録の数）・`areas` |
+| `POST list` | `where`（`points`・`kinds`・`from`・`to`・`satellites`・`observers`・`area`）・`without`（読めなかった画像の ID） | `records`（200 件まで。`points`・`before` つき）・`total`・`off`（後回しの数）・`today` |
+| `POST save` | `id`・`updatedAt` と、`points`（後端・前端・側面、か側面だけ）・`at`（切り出しの真ん中）か、`before`（前回の外形の記録 ID） | `ok`・`said`・`record`・`today`。変わっていたら `ok: false` と `why` |
+| `POST back` | `id`・`updatedAt` | `save` と同じ（入力前の形に戻す） |
+| `POST off` | `ids`（`on: false` で取り消し）か `back: true`（すべて戻す） | `ok` |
+
+絵は部品「対象物の流れ」の切り出し（`mikage/view/obs_flow/chip`）。この画面のために、大きさを 2048 画素まで、高さ（`tall`）と真ん中のずれ（`dx`・`dy`）を足した。画面は mikage-analysis の `src/outline/`。テスト: `mikage/tests/test_dash_inputs_outline.py`、ツールの `tests/unit/outline.test.ts`・`tests/e2e/outline.test.ts`。
 
 ## AI 学習（物体検出）
 

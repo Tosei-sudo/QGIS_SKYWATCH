@@ -23,7 +23,7 @@ def _layers() -> list:
 
 class Ai(Feature):
     COMMANDS = ("open_detect", "open_train", "open_dataset", "open_points_to_boxes", "open_dataset_points_to_boxes", "open_pixel_boxes", "open_transfer",
-                "open_accuracy")
+                "open_accuracy", "open_outline")
 
     def __init__(self, host):
         super().__init__(host)
@@ -51,6 +51,8 @@ class Ai(Feature):
         # The AI tools: 「物体検出（AI）…」 as a Processing algorithm (its models from the settings file), 「クリック抽出（AI）」 as a map tool.
         self.entry("ai_detect", "物体検出（AI）…", "open_detect")
         self.entry("ai_train", "AI 学習（物体検出）…", "open_train")
+        # The records of one or two points measured on their images, one after another: a screen of 統合データ分析 (core/dash_inputs/outline.py).
+        self.entry("outline_input", "外形の入力（ブラウザ）", "open_outline")
         self.entry("ai_dataset", "教師データセットの作成…", "open_dataset")
         # The records as boxes in their image files' pixels (GeoJSON), for training elsewhere.
         self.entry("ai_pixel_boxes", "観測記録をピクセル座標で書き出す…", "open_pixel_boxes")
@@ -92,6 +94,11 @@ class Ai(Feature):
         from ..processing_provider.pixel_box_algorithm import default_inputs as pixel_inputs
 
         processing.execAlgorithmDialog("mikage:records_to_pixel_boxes", pixel_inputs(_layers(), self.iface.activeLayer()))
+
+    def open_outline(self) -> None:
+        page = self.ports.analysis_web()
+        if page is not None:
+            page.open_page("outline")
 
     def open_accuracy(self) -> None:
         """「AI 検出の精度評価」 with the active AI results (else those of the active image), the records as the right answers."""

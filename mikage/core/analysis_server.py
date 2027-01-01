@@ -1207,6 +1207,7 @@ def main(argv: Optional[list] = None) -> None:
                 "words": bool(args.words), "propose": bool(args.propose), "ticketDraft": bool(args.ticket_draft), "direct": direct_on(config), "inputs": True, "views": True, "history": True, "etl": "spatialEtl" in config,
                 "tickets": "tickets" in config, "knowledge": "knowledge" in config,
                 "dataManage": "dataChanges" in config and (roles is None or allows("data.manage", roles)),
+                "outline": bool(config.get("observationStores")) and (roles is None or allows("observations.record", roles)),
                 "logs": roles is None or allows("logs.read", roles)}
 
     def zones() -> None:

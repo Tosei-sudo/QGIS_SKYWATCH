@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
-from .ai_origin import found_by
+from .ai_origin import found_by, looked_at
 from .flows import CarryOver, absent_word_of, carried_into, now_ms
 from .model import Observation, new_observation_id, unseen_label
 from .same_thing import WHOLE
@@ -182,6 +182,20 @@ class ElsewherePart:
         if said:
             self._say(f"{self.status}。{said}")
         return saved[0]
+
+    # ---- the outline of a record -------------------------------------------------------------------
+
+    def outline_elsewhere(self, was: Observation, shape: Mapping[str, Any], done: str) -> Optional[Observation]:
+        """
+        A record measured again (「外形の入力」: core/dash_inputs/outline.py): `shape` its length, width and heading, its place (lon,
+        lat) and its pixel (image_file, pixel_x, pixel_y), those that change. What was seen is not read again, so its 確認の状態
+        stays, and the 担当 of the image is not asked for. None: not saved, `status` says why.
+        """
+        bad = set(shape) - {"lon", "lat", "length", "width", "heading", "image_file", "pixel_x", "pixel_y"}
+        if bad:
+            raise ValueError(f"変更不可の項目: {', '.join(sorted(bad))}")
+        saved = self._save_records([replace(was, **shape, updated_at=now_ms(), ai=looked_at(was.ai))], done)
+        return saved[0] if saved else None
 
     # ---- the things of the images before and after ------------------------------------------------
 

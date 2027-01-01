@@ -147,6 +147,9 @@ class PlainInputEnv:
     def files_of_rows(self) -> Any:
         return self.row_files
 
+    def folder(self) -> str:
+        return ""
+
     def finishing(self) -> tuple:
         """No named areas (the 地域 made from the records), everyone's records reviewed."""
         return None, None
