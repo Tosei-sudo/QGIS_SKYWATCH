@@ -1452,6 +1452,7 @@ tsudo「全体として並び順関係なく最適化するとしたらどうい
 - **上へ・下へ**は、最適化した案では使えない（並び順で決めていないため）。
 - **見送りの理由**に「重なる依頼: 〇〇 ほか n 件」を足す（出力履歴の `REASON` にも入る）。
 - **速さ**（架空のデータ、4 コアの開発機）: 依頼 150 件・衛星 12 機で 8 秒前後、300 件・24 機で 25 秒前後。手で変えたあとの置き直しは 0.1 秒まで。
+- **ダッシュボードの部品と Web ツール**（`core/dash_inputs/plan_files.py`・`core/request/day_view.py`）: 最適化を手の変更の 1 つ（`optimize`・`unoptimize`）として扱う。Web ツールには、見つけた案（`Kept`）を添えて送り直す（[daily-webtool.md](daily-webtool.md)）。
 - **上限シミュレーション（§17）には入れない**。日数 × 2 通りの計算になり、待ち時間が長くなるため。
 
-テスト: `tests/test_request_optimize.py`（`tests/plan_world.py` の架空の 1 日。制約は、案の撮像だけから数え直して確かめる）・`tests/test_qgis_plan_optimize.py`（ボタンの段階）。
+テスト: `tests/test_request_optimize.py`（`tests/plan_world.py` の架空の 1 日。制約は、案の撮像だけから数え直して確かめる）・`tests/test_qgis_plan_optimize.py`（ボタンの段階）・`tests/test_dash_inputs_plan_files_optimize.py`（部品と Web ツール）。

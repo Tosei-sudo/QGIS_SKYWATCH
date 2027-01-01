@@ -291,6 +291,22 @@ def merged_text(plan: Optional[DayPlan]) -> str:
     return f"・まとめ {len(leads)} 組（{sum(len(c.together) for c in leads)} 件を {len(leads)} 回の撮像に）"
 
 
+#: The steps of a day worked out, as written on the button 「最適化」 (`improve_stage`).
+IMPROVE, IMPROVED, IMPROVE_AGAIN = "最適化", "最適化済み", "最適化し直す"
+
+
+def improve_stage(plan: Optional[DayPlan]) -> str:
+    """
+    What the button says for a day worked out: IMPROVE before, IMPROVED after, IMPROVE_AGAIN when the hand changed it
+    since (or it was stopped); "" when there is nothing to improve (no request on a satellite's pass).
+    """
+    if plan is None or not plan.improvable:
+        return ""
+    if plan.kept is None:
+        return IMPROVE
+    return IMPROVED if plan.settled else IMPROVE_AGAIN
+
+
 def improved_text(plan: Optional[DayPlan]) -> str:
     """「最適化: 採用 54 → 61 件（入った 10・外れた 3・時刻か衛星の変更 12）」: what 「最適化」 did to the plan of 「計算」 ("" without)."""
     kept = plan.kept if plan is not None else None
@@ -746,6 +762,6 @@ def written_text(ready: Ready, writing: Writing, rows: Rows, result: SavedRows, 
 
 __all__ = [
     "Built", "FileShape", "Gathered", "Ready", "Rows", "SavedRows", "Writing", "build_files", "chances_text", "changed_text", "day_text",
-    "earlier_count", "earlier_line", "file_label", "fit_day", "follow_step", "frozen", "gather_day", "leftovers", "merged_text", "move_before", "others_changed", "own_folders", "plan_stamp", "prepare", "reset", "rows_of",
+    "earlier_count", "earlier_line", "file_label", "IMPROVE", "IMPROVE_AGAIN", "IMPROVED", "improve_stage", "fit_day", "follow_step", "frozen", "gather_day", "leftovers", "merged_text", "move_before", "others_changed", "own_folders", "plan_stamp", "prepare", "reset", "rows_of",
     "save_written", "shared_text", "write_files", "written_text", "HELD", "TAKEN",
 ]

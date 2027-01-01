@@ -67,7 +67,8 @@ from ..core.request.api import RequestStoreConfig
 from ..core.request.api import DayPlan
 # 計算 and 書き出し themselves (core/request/day_files.py: the dashboards' 入力 part 撮像計画ファイル出力 does the same).
 from ..core.request.api import (
-    build_files, changed_text, day_text, earlier_line, fit_day, frozen, gather_day, improved_names, improved_text, own_folders, prepare, reset_plan, rows_of, save_written,
+    build_files, changed_text, day_text, earlier_line, fit_day, frozen, gather_day, IMPROVE, improve_stage, IMPROVE_AGAIN, IMPROVED,
+    improved_names, improved_text, own_folders, prepare, reset_plan, rows_of, save_written,
     write_files, written_text,
 )
 from ..core.request.api import plan_chances_text, plan_merged_text, plan_shared_text
@@ -94,8 +95,8 @@ COLUMNS = ("採用", "システム", "衛星", "撮像時刻", "依頼", "チー
 RESULT_COLUMN = COLUMNS.index("結果・理由")
 #: The column of 繰り上げ (checked to take the raise).
 BOOST_COLUMN = COLUMNS.index("繰り上げ")
-#: The steps of the button (`PlanFileDock.stage`), as written on it.
-CALCULATE, IMPROVE, STOP, IMPROVED, IMPROVE_AGAIN = "計算", "最適化", "止める", "最適化済み", "最適化し直す"
+#: The steps of the button (`PlanFileDock.stage`) besides those of a day worked out (`improve_stage`), as written on it.
+CALCULATE, STOP = "計算", "止める"
 #: What each says when pointed at.
 STAGE_TIPS = {
     CALCULATE: "撮像済みの確認、最新の依頼の取得、雲量予報のあと、その日の依頼を枠に割り当て",
@@ -509,12 +510,10 @@ class PlanFileDock(PluginDock):
         plan = self.plan
         if self._stop is not None:
             return STOP
-        if plan is None or plan.day != self.chosen_day() or not plan.improvable:
-            # (Nothing to improve: no request on a satellite's pass.)
+        if plan is None or plan.day != self.chosen_day():
             return CALCULATE
-        if plan.kept is None:
-            return IMPROVE
-        return IMPROVED if plan.settled else IMPROVE_AGAIN
+        # (Nothing to improve: no request on a satellite's pass.)
+        return improve_stage(plan) or CALCULATE
 
     def press(self) -> None:
         """The button of the step pressed."""

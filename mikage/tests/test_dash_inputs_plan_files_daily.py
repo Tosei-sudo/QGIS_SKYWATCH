@@ -25,6 +25,7 @@ from mikage.core.job_tools import plugin_version
 from mikage.core.request import day_files
 from mikage.core.request.day_remote import DailyService, Remote, RemoteError, daily_service_of
 from mikage.core.request.day_sample import register_daily, service_transport, service_upload
+from mikage.core.request.day_tool import RESULT_VERSION
 from mikage.core.request.model import jst_day
 from mikage.core.training.server import Service, Store, make_handler
 from mikage.tests.test_dash_inputs_plan_files import CONFIG, HISTORY, Env, call, names, world  # noqa: F401 (world: the fixture)
@@ -275,7 +276,7 @@ def test_the_calls_wait_for_the_job_and_cancel_a_late_one():
         if url.endswith("/submitJob"):
             return {"jobId": "j1", "jobStatus": "esriJobSubmitted"}
         if url.endswith("/results/result"):
-            return {"paramName": "result", "value": json.dumps({"kind": "mikage-daily-result", "version": 1, "view": {}})}
+            return {"paramName": "result", "value": json.dumps({"kind": "mikage-daily-result", "version": RESULT_VERSION, "view": {}})}
         if url.endswith("/cancel"):
             return {"jobStatus": "esriJobCancelling"}
         return {"jobId": "j1", "jobStatus": next(states)}

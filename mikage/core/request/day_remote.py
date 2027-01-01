@@ -37,6 +37,10 @@ class RemoteError(Exception):
     """The web tool could not work the day out (said in Japanese)."""
 
 
+class RemoteStopped(Exception):
+    """The job was stopped by hand (Remote.run's `stopped`): no result."""
+
+
 Ask = Callable[[str, dict], dict]
 Upload = Callable[[str, str, bytes], dict]
 
@@ -70,11 +74,13 @@ class Remote:
             raise RemoteError("材料を Web ツールへの送信に失敗（Web ツールの「アップロード」が無効か、.zip に非対応）")
         return item_id
 
-    def run(self, item_id: str, changes: Sequence = (), write: Optional[dict] = None) -> dict:
+    def run(self, item_id: str, changes: Sequence = (), write: Optional[dict] = None,
+            stopped: Optional[Callable[[], bool]] = None) -> dict:
         """
         A job of the material `item_id` with the hand's `changes` (and `write`):
         its result (day_tool.compute's), RemoteError when it fails, is
-        cancelled or takes longer than `timeoutSeconds` (then cancelled).
+        cancelled or takes longer than `timeoutSeconds` (then cancelled);
+        RemoteStopped once `stopped` says so (the job cancelled).
         """
         from .day_tool import RESULT_KIND, RESULT_VERSION
 
@@ -104,6 +110,9 @@ class Remote:
                 if state in _CANCELLED:
                     raise RemoteError("Web ツールのジョブが取り消し済み")
                 raise RemoteError(f"Web ツールの計算が失敗（{said(job) or state}）")
+            if stopped is not None and stopped():
+                self._cancel(url)
+                raise RemoteStopped()
             if self.clock() >= end:
                 self._cancel(url)
                 raise RemoteError(f"Web ツールの計算が {self.service.timeout} 秒以内に未完了（dailyService の timeoutSeconds）")
@@ -151,4 +160,4 @@ def said(job: dict) -> str:
     return " / ".join(e for e in errors[-3:] if e)[:300]
 
 
-__all__ = ["DailyService", "Remote", "RemoteError", "TASK", "daily_service_of", "said"]
+__all__ = ["DailyService", "Remote", "RemoteError", "RemoteStopped", "TASK", "daily_service_of", "said"]
