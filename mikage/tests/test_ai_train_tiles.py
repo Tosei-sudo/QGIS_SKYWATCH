@@ -108,7 +108,14 @@ def test_metadata_written_into_a_model():
 def test_a_model_of_another_plugin_says_what_is_missing():
     import json
 
+    from mikage.core.ai.train import onnx_io
+
     data = with_meta(new_model(["船舶"], InputSpec(), 256, "small").onnx(), {"satobs": json.dumps(
         {"format": "satobs-detector", "version": 1, "outside": "LibreYOLO26", "arch": {"name": "libreyolo26", "size": "small"}})})
-    with pytest.raises(TrainError, match="LibreYOLO26 で学習したモデル。追加学習には、そのプラグインが必要"):
-        load_model(data)
+    # Real ones hold weights of kinds not read here (an int32 kept as such): told whose they are all the same.
+    odd = onnx_io._bytes(7, onnx_io._bytes(5, onnx_io._int(1, 1) + onnx_io._int(2, 6) + onnx_io._bytes(5, b"\x01") + onnx_io._str(8, "odd")))
+    for model in (data, data + odd):
+        with pytest.raises(TrainError, match="LibreYOLO26 で学習したモデル。追加学習には、そのプラグインが必要"):
+            load_model(model)
+    with pytest.raises(TrainError, match="このプラグインで学習したモデルのみ追加学習可能"):
+        load_model(odd)
