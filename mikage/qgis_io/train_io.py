@@ -292,15 +292,15 @@ def area_geometries(areas: Sequence[Area], grid: Grid, crs: QgsCoordinateReferen
                 continue
             shape = QgsGeometry.fromRect(QgsRectangle(0, 0, grid.width, grid.height))
             for cloud in a.hidden:
-                for part in _in_pixels(cloud, a.crs, grid, crs, transform_context):
+                for part in in_pixels(cloud, a.crs, grid, crs, transform_context):
                     shape = shape.difference(part)
-            out += _in_pixels(shape, None, grid, None, transform_context) if not shape.isEmpty() else []
+            out += in_pixels(shape, None, grid, None, transform_context) if not shape.isEmpty() else []
             continue
-        out += _in_pixels(a.geometry, a.crs, grid, crs, transform_context)
+        out += in_pixels(a.geometry, a.crs, grid, crs, transform_context)
     return out
 
 
-def _in_pixels(geometry: QgsGeometry, source: Optional[QgsCoordinateReferenceSystem], grid: Grid,
+def in_pixels(geometry: QgsGeometry, source: Optional[QgsCoordinateReferenceSystem], grid: Grid,
                crs: Optional[QgsCoordinateReferenceSystem], transform_context) -> list[QgsGeometry]:
     """
     A shape's polygons in an image's pixels, each with its holes (`source`
@@ -352,7 +352,7 @@ def unsure_shapes(labels: Sequence[Label], grid: Grid, crs: QgsCoordinateReferen
     for label in labels:
         if label.image_id is not None and image_id is not None and label.image_id != image_id:
             continue
-        for shape in _in_pixels(label.geometry, label.crs, grid, crs, transform_context):
+        for shape in in_pixels(label.geometry, label.crs, grid, crs, transform_context):
             ring = np.array([(p.x(), p.y()) for p in shape.convexHull().asPolygon()[0][:-1]], float)
             centre = ring.mean(axis=0)
             out.append(centre + (ring - centre) * BLANK_SCALE)

@@ -1018,6 +1018,28 @@ def test_ai_accuracy_dialog(accuracy, out, monkeypatch):
     d.close()
 
 
+
+def test_ai_train_dialog(accuracy, out, tmp_path, monkeypatch):
+    import types
+
+    import qgis.utils
+    from qgis.core import QgsApplication
+
+    monkeypatch.syspath_prepend(os.path.join(QgsApplication.pkgDataPath(), "python", "plugins"))
+    from processing.gui.AlgorithmDialog import AlgorithmDialog
+
+    # (MIKAGE for AI as it is seen from here: what it offers, docs/features/ai.md 「学習の方法を足す入口」)
+    trainer = types.SimpleNamespace(api=1, key="libreyolo26", label="LibreYOLO26（回転矩形、MIKAGE for AI）", tiles=(640, 1024))
+    monkeypatch.setitem(qgis.utils.plugins, "mikage_for_ai", types.SimpleNamespace(mikage_trainers=lambda: [trainer]))
+    d = AlgorithmDialog(QgsApplication.processingRegistry().algorithmById("mikage:train_detector").create())
+    d.setParameters({"NETWORK": 2, "TILE": [str(t) for t in d.algorithm()._tiles].index("640")})
+    d.resize(760, 860)
+    d.show()
+    splitter = d.findChild(QSplitter)
+    splitter.setSizes([splitter.width(), 0])  # the explanation at the right folded
+    save(picture(d), out, "ai-train-dialog")
+    d.close()
+
 # ---- 設定ファイルの作成ツール（ブラウザ）
 
 CONFIG = {

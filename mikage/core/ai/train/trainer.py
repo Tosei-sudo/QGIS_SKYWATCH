@@ -154,6 +154,8 @@ def load_model(data: bytes) -> Model:
         raise TrainError("このプラグインで学習したモデルのみ追加学習可能（他の ONNX は物体検出（AI）で利用）")
     arch = state.get("arch", {}).get("name", "fpn4")
     size = state.get("arch", {}).get("size")
+    if arch not in ARCHS and state.get("outside"):
+        raise TrainError(f"{state['outside']} で学習したモデル。追加学習には、そのプラグインが必要")
     if arch not in ARCHS or size not in WIDTHS:
         raise TrainError("モデルの形式が不明（新しい版のプラグインで学習したモデルの可能性）", code="E604")
     classes = [str(c) for c in state.get("classes", [])]
