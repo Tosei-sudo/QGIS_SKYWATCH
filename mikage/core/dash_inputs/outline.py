@@ -243,8 +243,18 @@ def _beside(o: Observation, side: tuple[float, float]) -> dict[str, Any]:
     return {"width": _width(d * math.sin(b - h))}
 
 
-def _from_start(ask: Ask, o: Observation, points: list[tuple[float, float]]) -> dict[str, Any]:
-    """Rear, front and side: length, heading, width, its middle and the pixel of it."""
+def _cut_at(o: Observation, at: Any) -> tuple:
+    """Where the picture was cut (the page's {lon, lat, file, px, py}: a record measured twice has moved since its picture), or where the record is."""
+    lon, lat = number(field_of(at, "lon")), number(field_of(at, "lat"))
+    if lon is None or lat is None:
+        return o.image_file or "", o.lon, o.lat, o.pixel_x, o.pixel_y
+    if get_distance((o.lon, o.lat), (lon, lat)) > FAR_M:
+        raise InputError("指定した点の場所が不正")
+    return text(field_of(at, "file"), 1000), lon, lat, number(field_of(at, "px")), number(field_of(at, "py"))
+
+
+def _from_start(ask: Ask, o: Observation, points: list[tuple[float, float]], at: Any) -> dict[str, Any]:
+    """Rear, front and side on the picture cut at `at`: length, heading, width, its middle and the pixel of it."""
     from ..dash_views.common import ViewError
     from ..dash_views.obs_flow import centre_of
 
@@ -252,7 +262,7 @@ def _from_start(ask: Ask, o: Observation, points: list[tuple[float, float]]) -> 
     if views is None:
         raise InputError("画像の読み込みは不可（MIKAGE の表示の窓口なし）")
     try:
-        _f, _rule, lon, lat = centre_of(views.ask(ask.query), o.image_id, o.image_name, o.image_file or "", o.lon, o.lat, o.pixel_x, o.pixel_y)
+        _f, _rule, lon, lat = centre_of(views.ask(ask.query), o.image_id, o.image_name, *_cut_at(o, at))
     except ViewError as error:
         raise InputError(str(error)) from None
     rear, front, side = _off_from(lon, lat, points)
@@ -318,8 +328,9 @@ def _write(ask: Ask, o: Observation, shape: Mapping[str, Any], done: str, name: 
 
 def save(ask: Ask, body: Any) -> dict:
     """
-    A record measured ({id, updatedAt, points: rear, front and side, or the side alone of one with its length and heading}, or {…, before: the
-    record whose shape it has}): {ok: True, said, record, today}, or {ok: False, why}: left as it is (changed or deleted since it was listed).
+    A record measured ({id, updatedAt, points: rear, front and side, or the side alone of one with its length and heading, at: where the
+    picture was cut (`_cut_at`)}, or {…, before: the record whose shape it has}): {ok: True, said, record, today}, or {ok: False, why}:
+    left as it is (changed or deleted since it was listed).
     """
     ask.need(FEATURE, LABEL)
     ask.user()
@@ -335,7 +346,7 @@ def save(ask: Ask, body: Any) -> dict:
             raise InputError("前回の外形の記録なし（削除済み）")
         shape = _as_before(o, found[before_id])
     elif len(points) == 3:
-        shape = _from_start(ask, o, points)
+        shape = _from_start(ask, o, points, field_of(body, "at"))
     elif outline_points(o) == 1:
         raise InputError("長さと向きのない記録（後端・前端・側面の 3 点を指定）")
     else:

@@ -152,6 +152,7 @@ QGIS の設定（`QgsSettings`）の `app/plugin_repositories/<名前>/url` に�
 | ポータルから配った設定ファイルの控え（[`configItem`](config-file.md#設定ファイルの配布configitem)） | ユーザープロファイルの `mikage/portal_config/`（定期照合・チケットの定期処理・稼働の確認・観測記録の取り込みは、それぞれのフォルダの `portal_config/`） |
 | 観測記録・不可範囲・分類体系・写真・通知（ローカル） | ユーザープロファイルの `mikage/observations.gpkg` |
 | 新着画像（ブラウザ）の保存した条件・最後の条件（判読済みは ArcGIS の `TBL_IMAGE_DONE`） | ユーザープロファイルの `mikage/feed.sqlite` |
+| 外形の入力（ブラウザ）の条件・後回しの記録・日ごとの入力の数 | ユーザープロファイルの `mikage/outline_input.sqlite` |
 | 統合データ分析（ブラウザ）で実行した SQL・SPARQL の履歴（結果の行は入らない） | ユーザープロファイルの `mikage/query_history.sqlite` |
 | URL で指定した AI のモデル | ユーザープロファイルの `ai_models/` |
 | `pathMappings` で選んだフォルダ、類似画像の許容差、カーソル位置の表記、担当とドックの表示（最初の設定）、新規スクラッチレイヤーの保存済みテンプレート、Web マップのポータル | `QgsSettings` |

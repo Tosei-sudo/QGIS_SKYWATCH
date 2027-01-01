@@ -127,6 +127,11 @@ def test_three_points_from_the_middle_of_the_picture(screen):
     # Measured again from the picture around its new place: once today
     again = screen.save(saved, points=[[-40, 0], [40, 0], [0, 12]])
     assert (again["record"]["length"], again["record"]["width"], again["record"]["heading"], again["today"]) == (79.9, 24, 90, 1)
+    # … or on the picture first cut (the page's prefetched one), which says where that was
+    cut = {k: r[k] for k in ("lon", "lat", "file", "px", "py")}
+    again = screen.save(again["record"], points=[[0, -50], [0, 70], [10, 5]], at=cut)
+    assert [again["record"][k] for k in ("length", "width")] == [119.9, 20] and again["record"]["lat"] == pytest.approx(saved["lat"], abs=2e-7)
+    assert "場所が不正" in screen.no("save", {"id": r["id"], "updatedAt": again["record"]["updatedAt"], "points": [[0, -50], [0, 70], [10, 5]], "at": {**cut, "lat": 20}})
     # Taken back: as it was before the first
     was = screen.ok("back", {"id": r["id"], "updatedAt": again["record"]["updatedAt"]})
     assert {k: was["record"][k] for k in ("lon", "lat", "length", "width", "heading", "file", "px", "py", "points")} == \
