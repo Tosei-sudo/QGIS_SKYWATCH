@@ -182,6 +182,28 @@ def test_failures_go_back_to_the_page_with_the_servers_code(server):
     assert error_value(EsriError(code="E203", detail="x：499 Token Required"))["error"]["code"] == 499
 
 
+def test_what_fails_after_a_part_answered_is_told_too(server, monkeypatch):
+    """Never a connection closed without a word: the page would read it as 「MIKAGE に接続不可」 (2027-01-01)."""
+    import types
+
+    told = []
+    monkeypatch.setattr("mikage.core.page_audit.broke", lambda path, error, seconds=None: told.append((path, str(error))))
+    # A part's answer JSON has no word for, and the settings that cannot be read.
+    server.views = types.SimpleNamespace(handle=lambda *_a: (200, {"n": object()}))
+    status, _h, body = request(server, "GET", "/mikage/view/image_view/open")
+    assert status == 500 and "JSON" in json.loads(body)["error"]["message"]
+
+    def settings():
+        raise ValueError("設定ファイルは読み込み不可")
+
+    server.settings = settings
+    status, _h, body = request(server, "GET", "/mikage/config")
+    assert status == 500 and json.loads(body)["error"]["message"] == "設定ファイルは読み込み不可"
+    assert [path for path, _e in told] == ["/mikage/view/image_view/open", "/mikage/config"]
+    # The next request is answered as always.
+    assert request(server, "GET", "/mikage/alive")[0] == 200
+
+
 def test_requests_it_cannot_read(server):
     assert request(server, "POST", "/mikage/esri", b"not json")[0] == 400
     assert request(server, "POST", "/mikage/esri", {"params": {}})[0] == 400

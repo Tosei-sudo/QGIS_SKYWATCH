@@ -684,6 +684,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: int, body: bytes, kind: str, extra: Optional[dict] = None) -> None:
         extra = dict(extra or {})
+        self._sent = True
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
@@ -765,17 +766,30 @@ class _Handler(BaseHTTPRequestHandler):
 
     #: When the request being answered came (time.perf_counter).
     _started = 0.0
+    #: Whether its answer has begun.
+    _sent = False
 
     def do_GET(self) -> None:  # noqa: N802 (the base class's name)
         self._for_page(self._get)
 
     def _for_page(self, answer: Callable[[], None]) -> None:
-        """Answers a request: what MIKAGE records meanwhile (a dashboard's 入力 part writing…) was asked by the page."""
+        """
+        Answers a request: what MIKAGE records meanwhile (a dashboard's 入力 part writing…) was asked by the page. Always
+        answered: a connection closed without a word would read as 「MIKAGE に接続不可」 on the page, though MIKAGE is here.
+        """
         from .audit import from_page
 
-        self._started = time.perf_counter()
+        self._started, self._sent = time.perf_counter(), False
         with from_page():
-            answer()
+            try:
+                answer()
+            except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
+                # (ConnectionError: the page has gone.)
+                if self._sent or isinstance(error, ConnectionError):
+                    raise
+                # (The request's body may be left unread: the connection is not used again.)
+                self.close_connection = True
+                self._broke(error)
 
     def _get(self) -> None:
         if self._share():

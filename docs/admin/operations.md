@@ -127,7 +127,7 @@ MIKAGE での操作と起きたエラーを「いつ・だれが（どの PC で
 
   | `kind`・`action` | もの |
   | --- | --- |
-  | `error`・`web-read` | サーバーの表の読み込みの失敗（`target` にレイヤーの URL、`detail.ms` にかかった時間） |
+  | `error`・`web-read` | サーバーの表の読み込みの失敗（`target` にレイヤーの URL、`detail.ms` にかかった時間）。`target` が `mikage/…` のものは、QGIS を起動したままで MIKAGE に届かなかったとき（2027-01-01 から。「MIKAGE への通信の途切れ」。VPN・Wi-Fi などでネットワークが切り替わると、ブラウザが 127.0.0.1 あての要求も取り消す。ページはつながりを確かめて読み直す） |
   | `error`・`web-shown` | 画面に赤で出た知らせ（上の失敗と、MIKAGE が断ったものを除く） |
   | `error`・`web-script` | ページのプログラムの誤り（`detail.traceback` に起きた所） |
   | `error`・`web-window` | ページの頼みを MIKAGE が処理できなかったとき（サーバーやファイルの失敗。入力の直すところを断っただけのときは残さない） |
