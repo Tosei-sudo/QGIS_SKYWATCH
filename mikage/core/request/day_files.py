@@ -299,7 +299,7 @@ def improved_text(plan: Optional[DayPlan]) -> str:
     parts = [f"{word} {len(keys)}" for word, keys in (("入った", kept.added), ("外れた", kept.removed), ("時刻か衛星の変更", kept.moved)) if keys]
     taken = f"採用 {kept.before} → {kept.after} 件" if kept.added or kept.removed else f"採用 {kept.after} 件のまま"
     text = f"最適化: {taken}（{'・'.join(parts) or '変更なし'}）"
-    return text + ("" if kept.whole else "。途中で停止")
+    return text + ("。途中で停止" if not kept.whole else "" if plan.settled else "。その後に手動の変更あり")
 
 
 def improved_names(plan: DayPlan) -> str:

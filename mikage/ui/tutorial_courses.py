@@ -737,6 +737,9 @@ def plan_course(p) -> Course:
     def calculated(before) -> bool:
         return files.plan is not None and files.task is None and id(files.plan) != before
 
+    def improved(_before) -> bool:
+        return files.plan is not None and files.task is None and files.plan.kept is not None
+
     def on_map() -> None:
         files.on_map.setChecked(True)
         files.draw()
@@ -825,7 +828,7 @@ def plan_course(p) -> Course:
         return ""
 
     return Course("plan", "撮像計画を計算して出力し、採否を入力する", "PLANNER",
-                  "撮像計画ファイル出力で計算 → 調整システムに渡すファイルを書き出す → 返ってきた採否を入力（8 の手順）。",
+                  "撮像計画ファイル出力で計算 → 調整システムに渡すファイルを書き出す → 返ってきた採否を入力（9 の手順）。",
                   "howto-plan", [
         S("1-1", "対象日を選択して計算する",
           "ツールバーの <b>撮像計画ファイル出力</b> を押してドックを表示します。<b>対象日</b> に計画を作成する日（通常は明日）を選択し、<b>計算</b> を押します。",
@@ -833,6 +836,12 @@ def plan_course(p) -> Course:
           begin=lambda: id(files.plan) if files.plan is not None else None, done=calculated, demo=calculate,
           ready=lambda: files.store is not None and files.task is None,
           ok="状況欄に候補・採用・見送りの件数が表示され、依頼が一覧に並びます"),
+        S("1-2", "最適化する",
+          "計算が終わると、<b>計算</b> が <b>最適化</b> に変わります。押すと、計算の案から撮像をいくつか外して割り当て直し、優先度の高い依頼がより多く入る案を探します。最適化しなくても書き出せます。",
+          target=lambda: files.run_button, reveal=reveal(files, "撮像計画ファイル出力"),
+          done=improved, demo=files.improve,
+          ready=lambda: files.task is None,
+          ok="ボタンが <b>最適化済み</b> に変わり、採用の件数の変化が表示されます"),
         S("2-1", "列の内容を見て、採用を変更する",
           "<b>採用</b> の列にチェックが入った行がファイルに出力されます。チェックを外すと見送り、入れると枠を超えても採用になります。"
           "<b>結果・理由</b> の列に、「採用：まとめ 2 件」「見送り：撮像機会なし」など、その結果になった理由が表示されます。",

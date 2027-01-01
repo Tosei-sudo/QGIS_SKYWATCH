@@ -192,7 +192,6 @@ class PlanFileDock(PluginDock):
         self.back_button.setToolTip(self.tr("「計算」の案に戻す（手動の採用・見送り・繰り上げは残る）"))
         self.back_button.clicked.connect(lambda: self.back())
         for b in (self.again_button, self.back_button):
-            b.setFlat(True)
             b.hide()
             top.addWidget(b)
         # Another day: to be worked out first.
@@ -632,7 +631,16 @@ class PlanFileDock(PluginDock):
             self._update_buttons()
 
         self.task = run_task(self.tr("撮像計画の最適化"), work, done, failed)
-        self.task.progressChanged.connect(lambda percent: self.status.setText(said.format(n=round(percent))) if self._stop is stop else None)
+        told = [0]
+
+        def tell(percent):
+            # By fives: each line told lays the whole dock out again.
+            n = int(percent // 5) * 5
+            if self._stop is stop and n != told[0]:
+                told[0] = n
+                self.status.setText(said.format(n=n))
+
+        self.task.progressChanged.connect(tell)
         self._update_buttons()
 
     def back(self) -> None:

@@ -85,7 +85,7 @@ class LimitSimDialog(QDialog):
 
     def _build(self, day: date) -> None:
         layout = QVBoxLayout(self)
-        hint = QLabel(self.tr("日ごとの上限や使用するシステムを変更した場合に、今後何件が枠超過・次のシステムへ回送・期限切れになるかを試算。採用した依頼は撮像できたものとして計算"))
+        hint = QLabel(self.tr("日ごとの上限や使用するシステムを変更した場合に、今後何件が枠超過・次のシステムへ回送・期限切れになるかを試算。採用した依頼は撮像できたものとして計算。最適化なしの見込み"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         top = QHBoxLayout()
