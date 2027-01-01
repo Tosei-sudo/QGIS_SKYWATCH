@@ -27,14 +27,14 @@ import json
 import os
 import sys
 import zipfile
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from ..esri import EsriError
 from .day_material import MaterialError, gather_material, material_text, stamp, unpack
 
-#: What a result is, and its version (MIKAGE reads only its own).
+#: What a result is, and its version (MIKAGE reads only its own; 2: 最適化, 2027-01-01).
 RESULT_KIND = "mikage-daily-result"
-RESULT_VERSION = 1
+RESULT_VERSION = 2
 
 
 class DailyError(MaterialError):
@@ -131,11 +131,11 @@ def _files_and_rows(plan: Any, got: Any, write: dict) -> dict:
 
 
 def compute(material: dict, changes: Sequence = (), write: Optional[dict] = None, *, material_stamp: str = "",
-            use: bool = True, now: Optional[float] = None) -> dict:
+            use: bool = True, now: Optional[float] = None, stopped: Optional[Callable[[], bool]] = None) -> dict:
     """
     A material's day: fitted, the hand's `changes` (plan_files.change's
     bodies) applied in order, its view; with `write`, the files and rows.
-    `use` False in MIKAGE (its own settings already in force).
+    `use` False in MIKAGE (its own settings already in force). `stopped`: to stop 最適化 (the plan as far as it got).
     """
     from ..job_tools import plugin_version
     from .day_files import day_text, fit_day
@@ -145,7 +145,7 @@ def compute(material: dict, changes: Sequence = (), write: Optional[dict] = None
     plan = fit_day(got.gathered, got.day, got.systems, got.store.look_ahead_days, material.get("target") or None)
     for i, body in enumerate(changes or []):
         try:
-            apply_change(plan, body)
+            apply_change(plan, body, stopped)
         except ChangeError as error:
             refused = DailyError(f"手の変更（{i + 1} 番目）: {error}")
             refused.change = i

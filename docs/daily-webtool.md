@@ -25,20 +25,21 @@
 | 名前 | 種類 | 中身 |
 |---|---|---|
 | `material` | ファイル（必須） | 材料の .zip（中に `material.json`）か JSON。アップロード（`…/GPServer/uploads/upload`）して `{"itemID": "…"}` で渡す |
-| `changes` | 文字列（任意） | 手の変更の JSON の配列。部品の「採用・見送りの変更」（`/plan_files/change`）の中身と同じ: `{"op": "take" \| "hold", "keys": [...], "before"?: key, "last"?: true}`・`{"op": "move", "keys", "before"?}`・`{"op": "boost", "keys", "on"}`・`{"op": "reset"}`・`{"op": "system", "system"}`。この順に当てる |
+| `changes` | 文字列（任意） | 手の変更の JSON の配列。部品の「採用・見送りの変更」（`/plan_files/change`）の中身と同じ: `{"op": "take" \| "hold", "keys": [...], "before"?: key, "last"?: true}`・`{"op": "move", "keys", "before"?}`・`{"op": "boost", "keys", "on"}`・`{"op": "reset"}`・`{"op": "system", "system"}`・`{"op": "optimize", "plan"?}`（最適化。`plan` は `view.improve.kept` をそのまま。あれば探し直さずにその案を当てる）・`{"op": "unoptimize"}`（最適化前の案に戻す）。この順に当てる。最適化した案では、`move` は断り、`take` の場所は使わない |
 | `write` | 文字列（任意） | 書き出しのとき `{"run": ミリ秒, "failed"?: {ファイル名: 理由}}`。`run` は書き出しの時刻（ファイル名と出力履歴に入る）。`failed` は MIKAGE が書けなかったファイル（その依頼は見送りの行になる。ドックと同じ） |
 | `result` | 文字列（出力） | 結果の JSON |
 
-ツールは前の呼び出しを覚えない。手の変更のたびに、同じ材料（アップロードした itemID を使い回す）と、それまでの手の変更を全部送る。
+ツールは前の呼び出しを覚えない。手の変更のたびに、同じ材料（アップロードした itemID を使い回す）と、それまでの手の変更を全部送る。最適化は、終わったら見つけた案を `plan` に入れて覚える（`day_view.remembered`）。次の変更で探し直さず、同じ案になる。
 
-## 結果（版 1）
+## 結果（版 2）
 
 ```json
 {
-  "kind": "mikage-daily-result", "version": 1, "mikage": "1.x.x",
+  "kind": "mikage-daily-result", "version": 2, "mikage": "1.x.x",
   "material": "3f2a…（材料の JSON の SHA-256 の先頭 16 桁）",
   "view": {"day": "2026-12-21", "store": "…", "target": "", "text": "2026-12-21: 候補 14 件・採用 9 件…", "counts": {…},
-           "rooms": [...], "quota": [...], "low": false, "cards": [...], "shown": 9, "total": 14, "folders": [], "stamp": "9c1d…"},
+           "rooms": [...], "quota": [...], "low": false, "cards": [...], "shown": 9, "total": 14, "folders": [], "stamp": "9c1d…",
+           "improve": {"stage": "最適化済み", "text": "最適化: 採用 54 → 61 件（…）", "names": "入った: …", "kept": {"shots": [...], …}}},
   "misses": [],
   "write": {"run": 1797728400000, "target": null, "taken": 9, "others": [], "failures": {},
             "files": [{"system", "fileName", "text", "count", "errors", "warnings", "part", "parts", "ids", "links"}],
@@ -47,6 +48,8 @@
 ```
 
 - `view` は部品「撮像計画ファイル出力」の表示と同じ（`/plan_files/run` の答え）。`stamp` は計画の印（候補の採否・順・システム・衛星・時刻・枚数・まとめ・繰り上げ・手の変更から作る 16 桁）。ページが MIKAGE に書き出しを頼むときは、見ていた計画の印を添える。MIKAGE は読み直して計算し直し、印が同じときだけ書く
+- `view.improve` は最適化の様子。`stage` はボタンの言葉（最適化・最適化済み・最適化し直す。`""` は最適化できる依頼がない）、`text` は計算の案との差、`kept` は見つけた案（最適化していなければ `null`）
+- 版 2（2027-01-01）で最適化を足した。版 1 のツールの答えは使わない（MIKAGE もページも、公開し直すまでこの PC で計算する）
 - `misses` は材料になかった読み込み（ページの材料の読み方が MIKAGE と違う）。なかったものは、サーバーを読めなかったときと同じに扱う（年間上限なしで計算、などと `text` に出る）。台帳などなくては計算できないものがないと、ツールはエラー「材料にない読み込み」で終わる
 - `write.files` は書き出すシステムのファイル（`target` があればそのシステムだけ）。`errors` があるシステムは書かない（スキーマに合わないなど）。`text` は文字列のまま。MIKAGE がシステムの文字コード（`encoding`）にして書く
 - `write.rows` は MIKAGE が保存する行（出力履歴 `HistoryRow`・撮像の範囲 `ShotRow` の項目そのまま、依頼の繰り上げ、期限切れの行の片付け）。全部のファイルを書けたときのもの。書けなかったファイルがあれば、`write.failed` にそれを入れてもう一度呼ぶ
@@ -94,7 +97,7 @@ JSON Schema: `mikage/core/request/daily_material.schema.json`。ツールは形�
 - `layers` は計算がレイヤーの情報を見るもの（`client.layer`）。`features` の問い合わせだけのレイヤーには要らない
 - 答えを探すときの照らし合わせ: URL は末尾の `/` なし、`where` は引用符の外の空白を 1 つに、`outFields` は名前の集まり（順と大小文字を問わない）、JSON の値（`geometry` など）はキーの順と空白を問わない。`f`・`token` は見ない
 
-何を読むかは MIKAGE の「計算」（`day_files.gather_day`）が決める。依頼の台帳（全件）、依頼グループ、まだ追う出力履歴（`history_where(open_rows=True)`）、撮像済み・撮像待ちの範囲（その行の撮像の範囲を `SHOT_ID IN (…)` で、撮像済みの行を依頼ごとに、画像カタログを日と範囲で）、前回の撮り方（`LOOK_BACK_DAYS` 前からの撮像済みの行と撮像の範囲）、年間上限（上限・配分・期間の撮像の範囲・その出力履歴）、軌道の使用時間（前後の日の撮像の範囲）、書き出し済みの撮像の時刻（対象日がもう始まっていて、その日の採用・未判定の行があるときだけ。対象日の撮像の範囲を `shot_days_where(対象日, 対象日)` で、形なし）。`where` の組み立てと分け方（`IN` の件数: 撮像済み・撮像待ち 100、前回の撮り方 200、年間上限 500 ずつ）は MIKAGE の関数のとおりにする。ページの読み方が MIKAGE と同じかは、同じモックのデータで MIKAGE とページが作った材料を比べて確かめる（ツールに渡して `misses` が空、`view` が同じ）。
+何を読むかは MIKAGE の「計算」（`day_files.gather_day`）が決める。依頼の台帳（全件）、依頼グループ、まだ追う出力履歴（`history_where(open_rows=True)`）、撮像済み・撮像待ちの範囲（その行の撮像の範囲を `SHOT_ID IN (…)` で、撮像済みの行を依頼ごとに、画像カタログを日と範囲で）、前回の撮り方（`LOOK_BACK_DAYS` 前からの撮像済みの行と撮像の範囲）、年間上限（上限・配分・期間の撮像の範囲・その出力履歴）、軌道の使用時間（前後の日の撮像の範囲）、書き出し済みの撮像の時刻（その日の採用・未判定の行があるときだけ。対象日の撮像の範囲を `shot_days_where(対象日, 対象日)` で、形なし）。`where` の組み立てと分け方（`IN` の件数: 撮像済み・撮像待ち 100、前回の撮り方 200、年間上限 500 ずつ）は MIKAGE の関数のとおりにする。ページの読み方が MIKAGE と同じかは、同じモックのデータで MIKAGE とページが作った材料を比べて確かめる（ツールに渡して `misses` が空、`view` が同じ）。
 
 手元での確かめ方（MIKAGE のフォルダの親で）:
 
@@ -124,7 +127,7 @@ python3 -m mikage.core.request.day_tool compute material.zip --changes '[{"op":"
 部品の動き（`use` が `server` のとき。ドックは今までどおりこの PC で計算する）:
 
 1. 「計算」: MIKAGE が地域の形に合わせてから材料を読み（`read_material`）、.zip にしてアップロードし、手の変更なしで計算させる。答えの `view` をそのまま出す
-2. 手の変更: それまでの手の変更を全部つけて計算し直させる（アップロードは使い回す）。ツールが断った変更（手元でも断られるもの）は足さない
+2. 手の変更: それまでの手の変更を全部つけて計算し直させる（アップロードは使い回す）。ツールが断った変更（手元でも断られるもの）は足さない。最適化も手の変更の 1 つとして送る。途中で止めると（`/plan_files/stop`）、ジョブを取り消して前の案のまま。この PC で計算しているときは、その時点の案になる
 3. 書き出しの確認: `write: {"run"}` で計算させ、ファイルと行を受け取る。ほかのシステムの出力履歴（`others`）と前回の出力履歴の数は MIKAGE が読んで確かめる
 4. 書き出し: 受け取ったファイルを MIKAGE がシステムのフォルダに書く（監査ログの行に `computed`・`material`）。書けなかったファイルがあれば `failed` をつけて行を作り直させ、行を保存する
 5. パネルを閉じたとき（計算し直し・6 時間・パネル 8 つを超えた分）はアップロードを消す
@@ -140,7 +143,7 @@ python3 -m mikage.core.request.day_tool compute material.zip --changes '[{"op":"
 - 設定: 部品の state の `daily`（`{"service": "…/GPServer", "task": "…/GPServer/DailyPlan", "use", "timeoutSeconds", "mikage"}`、設定がなければ `null`）。`mikage` はこの MIKAGE の版で、ページは版の違うツールの答えを使わない（MIKAGE に計算を頼む）。ページは設定ファイルを自分で読まない。直接呼ぶのは `use` が `server` のときだけ
 - トークン: `mikage/token {url}` は、`use` が `server` のとき、`dailyService` のサービスの URL の下（GPServer・`uploads/upload`・`uploads/{id}/delete`・`DailyPlan/submitJob`・`jobs/{id}`・`jobs/{id}/results/result`）にも答える（`core/analysis_server.daily_covers`）。`direct: false` のときは、ページはツールを呼ばずに MIKAGE の `run` に計算を頼む
 - 読むだけの例外: このツールのアップロード・submitJob・ジョブ・結果・アップロードの削除だけ
-- 書き出しの頼み: `POST mikage/input/plan_files/run {session, store?, day, system?, changes?, stamp?}`。`changes` は `/change` に送るのと同じ本体（`op`・`keys`・`before`・`last`・`on`・`system`。`session` なし）を順に並べたもの（2000 件まで）。MIKAGE は自分で材料を読み、ツールかこの PC で計算して `changes` を順に当て、今の `run` と同じ答えを返し、`stamp` を送ったときは `same`（`view.stamp` が同じか）を足す。`same` なら同じ `session` で `prepare` → `write` を続ける。違えば MIKAGE の計画を見せて「データが変わったため計画が変わった」と出す
+- 書き出しの頼み: `POST mikage/input/plan_files/run {session, store?, day, system?, changes?, stamp?}`。`changes` は `/change` に送るのと同じ本体（`op`・`keys`・`before`・`last`・`on`・`system`・`plan`。`session` なし）を順に並べたもの（2000 件まで）。MIKAGE は自分で材料を読み、ツールかこの PC で計算して `changes` を順に当て、今の `run` と同じ答えを返し、`stamp` を送ったときは `same`（`view.stamp` が同じか）を足す。`same` なら同じ `session` で `prepare` → `write` を続ける。違えば MIKAGE の計画を見せて「データが変わったため計画が変わった」と出す
 - `stamp` を送ったときは、計算のあとで台帳などが変わって当てられなくなった手の変更（その候補がもうない など）を飛ばして計算し、`same: false` と `skipped`（飛ばした変更のわけ: `["手の変更（2 番目）: 候補が見つからない…"]`）を返す。Web ツールは並び全体を断るので、断られた変更を 1 つずつ外して計算し直す。`stamp` なしの `run` は今までどおり断る（`手の変更（n 番目）: …`）
 
 ## 模擬の Web ツール（開発・テスト）

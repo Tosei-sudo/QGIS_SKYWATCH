@@ -101,7 +101,6 @@
   "core.request.covered:taken_outlines": 39,
   "core.request.daily:gather": 38,
   "core.request.day_files:gather_day": 36,
-  "core.request.day_view:apply_change": 33,
   "core.request.export:raw_value": 51,
   "core.request.follow:follow_up": 53,
   "core.request.pick:picked": 36,

@@ -8,6 +8,8 @@
   ページのパネルごと（`session`）に残す。
 * 手の変更（`change`）: 採用・見送り（ドックの「採用」のチェックと同じ。入れると枠を超えても採用）、順番（上に
   あるほど先に詰める。ドックの「上へ・下へ」と同じ置き方）、繰り上げ、手の変更を戻す。変えるたびに詰め直す。
+  「最適化」（optimize。core/request/optimize.py）と「最適化前の案に戻す」（unoptimize）も同じ窓口で、途中で止めるのは
+  `stop`（この PC で計算しているときはその時点の案、Web ツールなら前の案のまま）。
 * 書き出し（`prepare` → `write`）: ドックと同じ確認（ファイル・件数・上書き・前回の出力履歴の置き換え／追加）の
   あと、この PC の各システムの出力先（なければドックで決めたフォルダ）にファイルを書き、出力履歴・撮像の範囲・
   繰り上げを保存する。書いたフォルダは「フォルダを開く」（MIKAGE の操作 open_folder）で開ける。
@@ -32,8 +34,9 @@ from ..jsonc import load_jsonc
 from ..plan.api import load_outages
 from ..request.api import (
     apply_plan_change, build_files, catalog_of, ChangeError, changed_text, compute_daily, DailyError, DailyRemote, DailyRemoteError,
+    DailyRemoteStopped,
     day_text, earlier_count, earlier_line, FileShape, fit_day, frozen, gather_day, JST, others_changed, pack_material, plan_view, prepare,
-    read_material, rows_of, rows_of_json, save_written, ScheduleRepository, unpack_material, write_files, written_of, written_text,
+    read_material, remembered_change, rows_of, rows_of_json, save_written, ScheduleRepository, unpack_material, write_files, written_of, written_text,
 )
 from .common import Ask, InputError, field_of, text, wrote
 from .sats import satellite_names, satellites
@@ -44,7 +47,7 @@ FEATURE = "撮像計画ファイル出力"
 SESSIONS, KEEP_S = 8, 6 * 3600
 #: 「計算」 に添える手の変更の数（ページが Web ツールで計算した計画）と、その本体の名前（change のもの）。
 MOST_CHANGES = 2000
-CHANGE_FIELDS = ("op", "keys", "before", "last", "on", "system")
+CHANGE_FIELDS = ("op", "keys", "before", "last", "on", "system", "plan")
 _LOCK = threading.Lock()
 
 
@@ -164,6 +167,8 @@ class Session:
     lock: threading.Lock = field(default_factory=threading.Lock)
     #: Web ツールで計算するパネル（なければ plan をこの PC で計算）。
     daily: Optional[Daily] = None
+    #: 変更を当てている間だけ: 最適化を止める印（stop が立てる）。
+    halt: Optional[threading.Event] = None
 
 
 def _sessions(ask: Ask) -> OrderedDict:
@@ -420,10 +425,11 @@ def _run_daily(ask: Ask, tools: PlanTools, store: Any, day: date, systems: list,
     return Session(None, store, [], str(d.result["view"].get("text") or ""), time.monotonic(), daily=d)
 
 
-def _compute(d: Daily, changes: list, write: Optional[dict] = None) -> dict:
+def _compute(d: Daily, changes: list, write: Optional[dict] = None, stopped: Optional[Callable[[], bool]] = None) -> dict:
     """
     The day of the panel's material with `changes` (and `write`): on the web tool, or here when it cannot
     (then this panel stays here: said in its text). A change or 書き出し the calculation refuses → InputError.
+    `stopped`: to stop 最適化 (the web tool's job has no plan then; here, the plan as far as it got).
     """
     from ..job_tools import plugin_version
 
@@ -432,17 +438,19 @@ def _compute(d: Daily, changes: list, write: Optional[dict] = None) -> dict:
         try:
             if d.item is None:
                 d.item = d.remote.put(d.data)
-            result = d.remote.run(d.item, changes, write)
+            result = d.remote.run(d.item, changes, write, stopped)
             if result.get("material") != d.stamp:
                 raise DailyRemoteError("Web ツールの結果が送信した材料と不一致")
             if result.get("mikage") != plugin_version():
                 raise DailyRemoteError(f"Web ツールの MIKAGE（{result.get('mikage')}）がこの MIKAGE（{plugin_version()}）と不一致。Web ツールの再公開が必要"
                                        "")
             return result
+        except DailyRemoteStopped:
+            raise InputError("最適化を中止（案は変更なし）") from None
         except DailyRemoteError as error:
             failed = error
     try:
-        result = compute_daily(d.material, changes, write, material_stamp=d.stamp, use=False)
+        result = compute_daily(d.material, changes, write, material_stamp=d.stamp, use=False, stopped=stopped)
     except DailyError as error:
         # Refused here too: the request itself (a change of a request no longer there …), not the web tool.
         if error.change is not None:
@@ -461,30 +469,45 @@ def _compute(d: Daily, changes: list, write: Optional[dict] = None) -> dict:
 def change(ask: Ask, body: Any) -> dict[str, Any]:
     """
     {session, op, keys?, before?, on?, system?}: take（採用）・hold（見送り）・move（before の前へ。なければ最後）・
-    boost（繰り上げ on/off）・reset（手の変更を戻す）・system（書き出すシステム）。take に before があれば順番も。
+    boost（繰り上げ on/off）・reset（手の変更を戻す）・system（書き出すシステム）・optimize（最適化。stop で止まる）・
+    unoptimize（最適化前の案に戻す）。take に before があれば順番も。
     """
     ask.need(FEATURE, "採用・見送りの変更")
     s = _session(ask, body)
-    op = text(field_of(body, "op"), 20)
+    with s.lock:
+        halt = s.halt = threading.Event()
+        try:
+            return _changed(s, body, halt.is_set, float(ask.now))
+        finally:
+            s.halt = None
+
+
+def _changed(s: Session, body: Any, stopped: Callable[[], bool], now: float) -> dict[str, Any]:
     d = s.daily
     if d is not None:
-        with s.lock:
-            # Web ツール: 手の変更を全部送り直して計算し直す（断られた変更は足さない）。
+        # Web ツール: 手の変更を全部送り直して計算し直す（断られた変更は足さない）。
+        s.ready = None
+        change_ = _change_body(body)
+        d.result = _compute(d, [*d.changes, change_], stopped=stopped)
+        d.changes = [*d.changes, remembered_change(change_, d.result.get("view"))]
+        return _view(s, now)
+    if text(field_of(body, "op"), 20) != "system":
+        s.ready = None
+    try:
+        if apply_plan_change(s.plan, body, stopped):
             s.ready = None
-            changes = [*d.changes, _change_body(body)]
-            d.result = _compute(d, changes)
-            d.changes = changes
-            return _view(s, float(ask.now))
-    with s.lock:
-        if s.ready is not None and op != "system":
-            s.ready = None
-        try:
-            if apply_plan_change(s.plan, body):
-                s.ready = None
-        except ChangeError as error:
-            raise InputError(str(error)) from None
-        s.text = day_text(s.plan, s.notes, not s.plan.systems)
-        return _view(s, float(ask.now))
+    except ChangeError as error:
+        raise InputError(str(error)) from None
+    s.text = day_text(s.plan, s.notes, not s.plan.systems)
+    return _view(s, now)
+
+
+def stop(ask: Ask, body: Any) -> dict[str, Any]:
+    """{session}: 途中の最適化を止める（その答えは change のほうに返る）。stopped: 止めるものがあったか。"""
+    halt = _session(ask, body).halt
+    if halt is not None:
+        halt.set()
+    return {"stopped": halt is not None}
 
 
 # ---- 書き出し -------------------------------------------------------------------------------------------
@@ -606,6 +629,7 @@ def open_folder(ask: Ask, body: Any) -> dict[str, Any]:
 ROUTES = {
     ("POST", "/run"): run,
     ("POST", "/change"): change,
+    ("POST", "/stop"): stop,
     ("POST", "/prepare"): prepare_files,
     ("POST", "/write"): write_out,
     ("POST", "/open"): open_folder,
