@@ -239,6 +239,36 @@ def read_model(data: bytes) -> tuple[dict[str, str], dict[str, np.ndarray]]:
     return meta, inits
 
 
+def read_meta(data: bytes) -> dict[str, str]:
+    """An ONNX model's metadata alone (any model's: its weights are not looked at)."""
+    out = {}
+    for f, _, v in fields(data):
+        if f == 14:
+            kv = {k: x.decode("utf-8") for k, _, x in fields(v)}
+            out[kv.get(1, "")] = kv.get(2, "")
+    return out
+
+
+def with_meta(data: bytes, meta: dict[str, str]) -> bytes:
+    """The model with `meta` for its metadata of those names (the rest of it, byte for byte, as it was)."""
+    kept, i = [], 0
+    while i < len(data):
+        start = i
+        key, i = _read_varint(data, i)
+        wire = key & 7
+        if wire == 2:
+            n, i = _read_varint(data, i)
+            i += n
+        elif wire == 0:
+            _, i = _read_varint(data, i)
+        else:
+            i += 4 if wire == 5 else 8
+        if key >> 3 == 14 and read_meta(data[start:i]).keys() & meta.keys():
+            continue
+        kept.append(data[start:i])
+    return b"".join(kept) + b"".join(_bytes(14, _str(1, k) + _str(2, v)) for k, v in meta.items())
+
+
 def training_state(meta: dict[str, str]) -> Optional[dict]:
     """What a model trained here says of itself (`satobs` metadata), None for any other model."""
     try:

@@ -21,7 +21,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .detect import (
         band_picture, blocks_of, box_corners, class_filter, class_name, crop_of, detect_tile, Detection, is_empty, nms, offset,
-        tiles_of, wanted,
+        PAD, tiles_of, wanted,
     )
     from .mask_outline import mask_outline, ring_area
     from .pixel_boxes import box_properties, collection, feature, geojson_text, METRE_DIGITS, PixelBox as PixelRect, turned_box, upright_box
@@ -36,9 +36,11 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         PixelBox, Reader, save_dataset,
     )
     from .train.labels import class_of, class_order, footprint, kind_path, METRES_PER_DEGREE, object_size
+    from .train.onnx_io import FORMAT as MODEL_FORMAT, META_KEY as MODEL_KEY, names_text, read_meta, training_state, with_meta
+    from .train.tiles import held_back, in_tile, label_line, place_share, rectangle, text_share, tile_starts
     from .train.trainer import (
         add_classes, band_statistics, history_entry, InputSpec, load_model, new_model, normalize, split, TILE_SIZES, train,
-        TrainError, TrainOptions, Window,
+        TrainError, TrainOptions, TrainRun, Window,
     )
     from .transfer import (
         action_of, BATCH, bearing_text, DetectionOutput, missing_fields, Plan, signature_of, status_of, Target, target_of,
@@ -65,4 +67,6 @@ __all__ = [
     "box_properties", "collection", "feature", "METRE_DIGITS", "PixelRect", "turned_box", "upright_box",
     "ACCURACY_ALL", "classes_agree", "JUDGEMENT_CODES", "Counts", "Evaluation", "FN", "FP", "Judged", "Labelled", "match", "number_text",
     "Overlap", "PrPoint", "accuracy_summary", "TP", "report_html",
+    "held_back", "in_tile", "label_line", "MODEL_FORMAT", "MODEL_KEY", "names_text", "PAD", "place_share", "read_meta", "rectangle", "text_share",
+    "tile_starts", "TrainRun", "training_state", "with_meta",
 ]

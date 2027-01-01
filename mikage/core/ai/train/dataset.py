@@ -299,11 +299,18 @@ class PixelBox:
     x2: float
     y2: float
     fraction: bool = False
+    #: Its four corners (x1, y1 … x4, y4) where it was annotated as a turned rectangle; the box above is the one around them.
+    corners: tuple = field(default=(), compare=False)
 
     def in_pixels(self, width: int, height: int) -> "PixelBox":
         if not self.fraction:
             return self
-        return PixelBox(self.name, self.x1 * width, self.y1 * height, self.x2 * width, self.y2 * height)
+        return PixelBox(self.name, self.x1 * width, self.y1 * height, self.x2 * width, self.y2 * height,
+                        corners=tuple(v * (height if i % 2 else width) for i, v in enumerate(self.corners)))
+
+    def ring(self) -> tuple:
+        """Its four corners: as annotated, else the upright box'."""
+        return self.corners or (self.x1, self.y1, self.x2, self.y1, self.x2, self.y2, self.x1, self.y2)
 
 
 def read_yolo(text: str, names: Sequence[str]) -> list[PixelBox]:
@@ -321,7 +328,7 @@ def read_yolo(text: str, names: Sequence[str]) -> list[PixelBox]:
         name = names[number] if 0 <= number < len(names) else str(number)
         if len(values) >= 8:
             xs, ys = values[0:8:2], values[1:8:2]
-            out.append(PixelBox(name, min(xs), min(ys), max(xs), max(ys), True))
+            out.append(PixelBox(name, min(xs), min(ys), max(xs), max(ys), True, tuple(values[:8])))
         else:
             cx, cy, w, h = values[:4]
             out.append(PixelBox(name, cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, True))
@@ -340,7 +347,7 @@ def read_dota(text: str) -> list[PixelBox]:
         except ValueError:
             continue
         xs, ys = values[0::2], values[1::2]
-        out.append(PixelBox(p[8], min(xs), min(ys), max(xs), max(ys)))
+        out.append(PixelBox(p[8], min(xs), min(ys), max(xs), max(ys), corners=tuple(values)))
     return out
 
 
@@ -354,6 +361,7 @@ def read_voc(text: str) -> list[PixelBox]:
     for o in root.iter("object"):
         name = (o.findtext("name") or "").strip()
         b = o.find("bndbox")
+        corners: tuple = ()
         try:
             if b is not None:
                 x1, y1, x2, y2 = (float(b.findtext(k) or "nan") for k in ("xmin", "ymin", "xmax", "ymax"))
@@ -366,11 +374,13 @@ def read_voc(text: str) -> list[PixelBox]:
                 hw = (abs(w * math.cos(a)) + abs(h * math.sin(a))) / 2
                 hh = (abs(w * math.sin(a)) + abs(h * math.cos(a))) / 2
                 x1, y1, x2, y2 = cx - hw, cy - hh, cx + hw, cy + hh
+                corners = tuple(v for dx, dy in ((-w, -h), (w, -h), (w, h), (-w, h))
+                                for v in (cx + (dx * math.cos(a) - dy * math.sin(a)) / 2 - 1, cy + (dx * math.sin(a) + dy * math.cos(a)) / 2 - 1))
         except ValueError:
             continue
         if name and all(v == v for v in (x1, y1, x2, y2)):
             # VOC counts pixels from 1.
-            out.append(PixelBox(name, x1 - 1, y1 - 1, x2, y2))
+            out.append(PixelBox(name, x1 - 1, y1 - 1, x2, y2, corners=corners))
     return out
 
 

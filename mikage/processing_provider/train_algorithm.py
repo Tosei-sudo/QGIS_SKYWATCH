@@ -20,7 +20,9 @@ band (単バンド) or several (マルチバンド). A model trained before can 
 trained further (追加学習), new classes added to it.
 
 Training runs on NumPy alone (see core/ai/train): nothing to install, in
-the normal zip as in the Windows one.
+the normal zip as in the Windows one. Another plugin can bring a network of
+its own to the list (MIKAGE for AI: LibreYOLO26, rectangles that turn with
+the object); what is trained on is the same (processing_provider/train_outside.py).
 """
 from __future__ import annotations
 
@@ -55,7 +57,10 @@ from ..qgis_io.train_io import (
     Gathered, area_geometries, labels_from_book, labels_from_features, pixel_boxes, placed_by_pixels, thin, unsure_shapes, windows_of,
 )
 from ..qgis_io.network import on_main_thread
+from ..qgis_io.outside_trainers import trainers
 from ..qgis_io.tasks import error_text, wait
+from ..qgis_io.train_files import turned_labels
+from . import train_outside
 from .detect_algorithm import image_info
 
 HERE = os.path.dirname(os.path.dirname(__file__))
@@ -115,6 +120,12 @@ def parse_bands(text: str) -> list[int]:
     if any(b < 1 for b in out) or len(set(out)) != len(out):
         raise QgsProcessingException(tr("バンドの番号は 1 以上で重複なし"))
     return out
+
+
+def corners_of(box) -> list[tuple[float, float]]:
+    """The corners of an upright box (centre x, centre y, width, height, …)."""
+    cx, cy, w, h = (float(v) for v in box[:4])
+    return [(cx + dx * w / 2, cy + dy * h / 2) for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
 
 def _normalized(feedback, model, windows: list) -> list:
@@ -183,7 +194,9 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             "追加学習: このプラグインで学習したモデルを指定すると、その重みから学習を継続。新しい種別はクラスとして追加。"
             "以前のクラスの精度を維持するため、以前の画像も合わせて指定すると効果的。\n"
             "ネットワーク: 高精度は残差ブロックとバッチ正規化の自作ネットワーク（GIoU・品質つき分類・重みの移動平均）。"
-            "軽量は 1 回の更新が 2/3 ほどの時間で済むが精度は低め。\n"
+            "軽量は 1 回の更新が 2/3 ほどの時間で済むが精度は低め。"
+            "別のプラグイン「MIKAGE for AI」をインストールした PC では、向きのある枠を学習する LibreYOLO26 も選択可能"
+            "（入力は 640・1024 画素、表示と同じ RGB のみ）。\n"
             "チケット: 番号（TKT-000123）を指定すると、学習の終了時にモデルの名前と精度をチケットの履歴に記録し、"
             "きっかけが「AI の学習が終わった」の自動化を実行。\n\n"
             "追加ライブラリ不要（NumPy で学習、CPU のみ）。小さな物体は画素を小さく、大きな物体は画素を大きく。"
@@ -208,9 +221,13 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterString(self.BANDS, tr("バンド（空の場合は表示と同じ RGB、例 1 / 1,2,3,4）"), optional=True))
         self.addParameter(QgsProcessingParameterFile(self.BASE_MODEL, tr("追加学習の元のモデル（空で新規）"), extension="onnx", optional=True))
         self.addParameter(QgsProcessingParameterNumber(self.EPOCHS, tr("エポック数"), QgsProcessingParameterNumber.Type.Integer, 30, False, 1, 1000))
-        self.addParameter(QgsProcessingParameterEnum(self.TILE, tr("入力の大きさ（画素）"), [str(t) for t in TILE_SIZES], defaultValue=1))
+        # The networks of other plugins (MIKAGE for AI), as they are when the tool is opened: after the tool's own, so theirs keep their numbers.
+        self._trainers = trainers()
+        self._tiles = [*TILE_SIZES, *sorted({t for trainer in self._trainers for t in trainer.tiles} - set(TILE_SIZES))]
+        self.addParameter(QgsProcessingParameterEnum(self.TILE, tr("入力の大きさ（画素）"), [str(t) for t in self._tiles], defaultValue=1))
         self.addParameter(QgsProcessingParameterEnum(self.NETWORK, tr("ネットワーク"),
-                                                     [tr("高精度（残差ネットワーク・BN）"), tr("軽量（高速・精度は低め）")], defaultValue=0))
+                                                     [tr("高精度（残差ネットワーク・BN）"), tr("軽量（高速・精度は低め）"), *(t.label for t in self._trainers)],
+                                                     defaultValue=0))
         self.addParameter(QgsProcessingParameterEnum(self.SIZE, tr("モデルの大きさ"), [tr("小（高速）"), tr("中"), tr("大（高精度・低速）")],
                                                      defaultValue=0))
         self.addParameter(QgsProcessingParameterNumber(self.PIXEL_SIZE, tr("画素の大きさ（画像の単位、0 で画像の画素）"),
@@ -234,6 +251,13 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
     # ---- on the main thread ----
 
     def prepareAlgorithm(self, parameters, context, feedback) -> bool:  # noqa: N802 (QGIS's name)
+        try:
+            return self._prepare(parameters, context, feedback)
+        except Exception:
+            self._layers = []  # (as in processAlgorithm)
+            raise
+
+    def _prepare(self, parameters, context, feedback) -> bool:
         layers = [l for l in self.parameterAsLayerList(parameters, self.IMAGES, context) if isinstance(l, QgsRasterLayer)]
         # Several datasets: paths separated by `;` (one dataset file can also hold several folders).
         dataset_paths = [p.strip() for p in (self.parameterAsFile(parameters, self.DATASET, context) or "").split(";") if p.strip()]
@@ -264,6 +288,21 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         kinds = [k.strip() for k in re.split(r"[,、，]", self.parameterAsString(parameters, self.KINDS, context) or "") if k.strip()]
         default_size = self.parameterAsDouble(parameters, self.DEFAULT_SIZE, context) or 20.0
         self._label_options = (taxonomy, depth, kinds, default_size)
+        self._prepare_labels(parameters, context, book, bool(layers))
+        self._base_path = self.parameterAsFile(parameters, self.BASE_MODEL, context)
+        network = self.parameterAsEnum(parameters, self.NETWORK, context)
+        self._trainer = train_outside.trainer_for(self._trainers[network - len(NETWORKS)] if network >= len(NETWORKS) else None, self._base_path)
+        if self._trainer is not None:
+            train_outside.check(self._trainer, parse_bands(self.parameterAsString(parameters, self.BANDS, context)), self._base_path)
+        self._ticket = (self.parameterAsString(parameters, self.TICKET, context) or "").strip()
+        self._ticket_desk = _desk() if self._ticket else None
+        if self._ticket and self._ticket_desk is None:
+            raise QgsProcessingException(tr("チケット管理は使用不可（設定ファイルに tickets なし、または練習モード）。チケットの欄を空にして実行"))
+        return True
+
+    def _prepare_labels(self, parameters, context, book, layers: bool) -> None:
+        """What the objects of the map's images are taken from: the records or a layer."""
+        taxonomy, depth, kinds, default_size = self._label_options
         source = SOURCES[self.parameterAsEnum(parameters, self.SOURCE, context)]
         if not layers:
             self._gathered = Gathered()
@@ -296,12 +335,6 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             except ValueError as e:
                 raise QgsProcessingException(tr(str(e)))
             self._source_label = tr("レイヤー（{field}）").format(field=field)
-        self._base_path = self.parameterAsFile(parameters, self.BASE_MODEL, context)
-        self._ticket = (self.parameterAsString(parameters, self.TICKET, context) or "").strip()
-        self._ticket_desk = _desk() if self._ticket else None
-        if self._ticket and self._ticket_desk is None:
-            raise QgsProcessingException(tr("チケット管理は使用不可（設定ファイルに tickets なし、または練習モード）。チケットの欄を空にして実行"))
-        return True
 
     # ---- in the algorithm's thread ----
 
@@ -325,7 +358,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         bands = parse_bands(self.parameterAsString(parameters, self.BANDS, context))
         options = TrainOptions(
             epochs=self.parameterAsInt(parameters, self.EPOCHS, context),
-            tile=TILE_SIZES[self.parameterAsEnum(parameters, self.TILE, context)],
+            tile=self._tiles[self.parameterAsEnum(parameters, self.TILE, context)],
             size=SIZES[self.parameterAsEnum(parameters, self.SIZE, context)],
             batch=self.parameterAsInt(parameters, self.BATCH, context),
             validation=self.parameterAsInt(parameters, self.VALIDATION, context) / 100,
@@ -350,6 +383,10 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         found = sorted({l.cls for l in gathered.labels} | external.classes)
         if not found:
             raise QgsProcessingException(tr("学習可能な物体なし（種別のある記録・地物、またはデータセットの注釈が必要）"))
+        source = "・".join([s for s in [self._source_label] if s] + [tr("データセット「{name}」").format(name=n) for n in external.read])
+        if self._trainer is not None:
+            options.lr = rate
+            return self._train_outside(parameters, context, feedback, options, gathered, external, found, source, started)
 
         model, new = self._model_to_train(parameters, context, feedback, bands, options, rate, found)
         model.depth = self.parameterAsInt(parameters, self.DEPTH, context)
@@ -421,38 +458,62 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         if run.stopped:
             feedback.pushWarning(tr("中止。エポック {n} までの学習結果を保存").format(n=run.epochs))
         model.history.append(history_entry(run, names, counts, options, os.path.basename(self._base_path) if self._base_path else "", new))
-        model.history[-1]["source"] = "・".join(
-            [s for s in [self._source_label] if s] + [tr("データセット「{name}」").format(name=n) for n in external.read])
+        model.history[-1]["source"] = source
 
-        path = self.parameterAsFileOutput(parameters, self.OUTPUT, context)
-        if not path.lower().endswith(".onnx"):
-            path += ".onnx"
+        path = self._model_path(parameters, context)
         try:
             with open(path, "wb") as f:
                 f.write(model.onnx())
         except OSError as e:
             raise QgsProcessingException(tr("モデルの保存に失敗: {e}").format(e=error_text(e)))
-        self._remember = self.parameterAsBool(parameters, self.REMEMBER, context)
-        self._path = path
         if run.best is not None:
             feedback.pushInfo(tr("検証（エポック {e}）: mAP50 {m50:.3f}・mAP50-95 {m:.3f}・適合率 {p:.2f}・再現率 {r:.2f}（{n} 件中）").format(
                 e=run.best_epoch, m50=run.best.map50, m=run.best.map, p=run.best.precision, r=run.best.recall, n=run.best.objects))
-        feedback.pushInfo(tr("保存: {path}（{s:.0f} 秒）").format(path=path, s=time.monotonic() - started))
-        if self._ticket and not run.stopped:
-            accuracy = f"mAP50 {run.best.map50:.3f}・mAP50-95 {run.best.map:.3f}" if run.best is not None else ""
-            try:
-                _asked(tr("チケットに記録"), lambda: self._ticket_desk.trained({"ticket": self._ticket, "name": os.path.basename(path), "text": accuracy}))
-                feedback.pushInfo(tr("チケット {no} の履歴に記録").format(no=self._ticket))
-            except Exception as error:  # noqa: BLE001 (the model is saved: the training is not lost for it)
-                feedback.pushWarning(tr("チケットへの記録に失敗: {e}").format(e=error_text(error)))
-
+        accuracy = f"mAP50 {run.best.map50:.3f}・mAP50-95 {run.best.map:.3f}" if run.best is not None else ""
+        self._saved(parameters, context, feedback, path, started, run.stopped, accuracy)
         answer = {self.OUTPUT: path}
-        self._write_boxes(parameters, context, model, used_boxes, answer)
+        rows = [(image, grid, [(corners_of(box), int(box[4])) for box in kept]) for image, grid, kept in used_boxes]
+        self._write_boxes(parameters, context, model.classes, rows, answer)
         feedback.setProgress(100)
         return answer
 
-    def _write_boxes(self, parameters, context, model, used_boxes: list, answer: dict) -> None:
-        """The boxes trained on, as a layer."""
+    def _model_path(self, parameters, context) -> str:
+        path = self.parameterAsFileOutput(parameters, self.OUTPUT, context)
+        return path if path.lower().endswith(".onnx") else path + ".onnx"
+
+    def _saved(self, parameters, context, feedback, path: str, started: float, stopped: bool, accuracy: str) -> None:
+        """The model is there: remembered when asked (postProcessAlgorithm), and its ticket told."""
+        self._remember = self.parameterAsBool(parameters, self.REMEMBER, context)
+        self._path = path
+        feedback.pushInfo(tr("保存: {path}（{s:.0f} 秒）").format(path=path, s=time.monotonic() - started))
+        if not self._ticket or stopped:
+            return
+        try:
+            _asked(tr("チケットに記録"), lambda: self._ticket_desk.trained({"ticket": self._ticket, "name": os.path.basename(path), "text": accuracy}))
+            feedback.pushInfo(tr("チケット {no} の履歴に記録").format(no=self._ticket))
+        except Exception as error:  # noqa: BLE001 (the model is saved: the training is not lost for it)
+            feedback.pushWarning(tr("チケットへの記録に失敗: {e}").format(e=error_text(error)))
+
+    def _train_outside(self, parameters, context, feedback, options: TrainOptions, gathered: Gathered, external, found: list, source: str,
+                       started: float) -> dict:
+        """The training by another plugin's trainer (train_outside.py)."""
+        plan = train_outside.plan(self._trainer, self._base_path, options.tile, options.size, found, self._taxonomy, feedback)
+        path = self._model_path(parameters, context)
+        outcome = train_outside.OutsideTraining(
+            list(zip(self._layers, self._images)), lambda image: self._labels_of(gathered, image, feedback, turned_labels), plan, options,
+            self._transform_context, feedback, self.parameterAsInt(parameters, self.DEPTH, context),
+            self.parameterAsDouble(parameters, self.PIXEL_SIZE, context)).run(external, source, path)
+        if outcome is None:
+            return {}
+        self._saved(parameters, context, feedback, path, started, outcome.stopped, outcome.accuracy)
+        answer = {self.OUTPUT: path}
+        rows = [(image, grid, [(o.ring, o.cls) for o in objects]) for image, grid, objects in outcome.boxes]
+        self._write_boxes(parameters, context, plan.classes, rows, answer)
+        feedback.setProgress(100)
+        return answer
+
+    def _write_boxes(self, parameters, context, classes: list, used_boxes: list, answer: dict) -> None:
+        """The boxes trained on (by image: the image, its grid, and each box' corners in its pixels and class), as a layer."""
         sink_crs = self._images[0]["crs"] if self._images else (used_boxes[0][0]["crs"] if used_boxes else QgsCoordinateReferenceSystem())
         fields = QgsFields()
         for name, kind in (("class", QVariant.String), ("image", QVariant.String)):
@@ -461,13 +522,13 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         if sink is not None:
             for image, grid, boxes in used_boxes:
                 to = QgsCoordinateTransform(image["crs"], sink_crs, self._transform_context)
-                for cx, cy, w, h, c in boxes:
-                    corners = [grid.to_map(cx + dx * w / 2, cy + dy * h / 2) for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
-                    g = QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in corners]])
+                for ring, c in boxes:
+                    corners = [grid.to_map(float(x), float(y)) for x, y in ring]
+                    g = QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in [*corners, corners[0]]]])
                     g.transform(to)
                     f = QgsFeature(fields)
                     f.setGeometry(g)
-                    f.setAttributes([model.classes[int(c)], image["name"]])
+                    f.setAttributes([classes[c], image["name"]])
                     sink.addFeature(f, QgsFeatureSink.Flag.FastInsert)
             answer[self.BOXES] = dest
 
@@ -526,8 +587,8 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             raise QgsProcessingException(tr("観測記録の取得に失敗: {e}").format(e=error_text(error)))
         self._gathered = labels_from_book(records, areas, *self._label_options, known=self._label_known)
 
-    def _labels_of(self, gathered: Gathered, image: dict, feedback=None) -> Callable:
-        """The objects and background of a map image, in a grid's pixels (records that know their pixel in the file there)."""
+    def _labels_of(self, gathered: Gathered, image: dict, feedback=None, boxes_of: Callable = pixel_boxes) -> Callable:
+        """The objects (as `boxes_of` gives them) and background of a map image, in a grid's pixels (records that know their pixel in the file there)."""
         placed, moved = placed_by_pixels(gathered.labels, image["id"], image.get("placement"), image.get("lined_up", False))
         if moved and feedback is not None:
             feedback.pushInfo(tr("{name}: 記録のピクセル位置で配置した物体 {n} 件").format(name=image["name"], n=moved))
@@ -535,7 +596,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         unsure, _moved = placed_by_pixels(gathered.unsure, image["id"], image.get("placement"), image.get("lined_up", False))
 
         def labels(grid, classes):
-            return (pixel_boxes(placed, grid, image["crs"], self._transform_context, classes, image["id"]),
+            return (boxes_of(placed, grid, image["crs"], self._transform_context, classes, image["id"]),
                     area_geometries(gathered.areas, grid, image["crs"], self._transform_context, image["id"]),
                     area_geometries(gathered.areas, grid, image["crs"], self._transform_context, image["id"], hard=True),
                     unsure_shapes(unsure, grid, image["crs"], self._transform_context, image["id"]))
