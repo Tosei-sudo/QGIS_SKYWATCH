@@ -232,6 +232,25 @@ def test_scarce_is_near_its_deadline_and_first_in_its_hundred():
     assert [c.request.id for c in ordered(cands)] == ["R4", "R2", "R1", "R3"]
 
 
+def test_the_hundreds_are_counted_before_the_weather():
+    # The levels' own values end a hundred: the cloud's tenth (100 → 102) must not put a request near its deadline into the
+    # next, behind a SAR one (100) or an optical one under a clear sky (100) not near (tsudo, 2027-01-01).
+    near = once(1, priority=100, days=1)
+    sar = once(2, priority=100, kind="SAR", achieve="毎回", days=1)
+    clear = once(3, priority=100, achieve="毎回", days=1)
+    below = once(4, priority=101, kind="SAR", days=1)
+    cands = gather([sar, clear, below, near], DAY, MIXED, {"R1": 20.0, "R3": 5.0}, set())
+    got = {c.request.id: c for c in cands}
+    assert got["R1"].near and got["R1"].boost_offer is None and got["R1"].priority == 102 and got["R3"].priority == 100
+    assert [c.request.id for c in ordered(cands)][0] == "R1"
+    # The next hundred stays behind, near its deadline or not.
+    assert [c.request.id for c in ordered(cands)][-1] == "R4"
+    # Within the hundred those alike still go by the output priority, the clouds counted.
+    cloudy = once(5, priority=300, achieve="毎回")
+    dry = once(6, priority=300, kind="SAR", achieve="毎回")
+    assert [c.request.id for c in ordered(gather([cloudy, dry], DAY, MIXED, {"R5": 40.0}, set()))] == ["R6", "R5"]
+
+
 def test_one_waiting_for_a_clearer_day_gives_way_when_room_is_short():
     reqs = [once(1, priority=340), once(2, priority=350)]
     left = {"R1": Chances(1, 5, DAY + timedelta(days=4), True, (DAY + timedelta(days=1), 5.0))}
